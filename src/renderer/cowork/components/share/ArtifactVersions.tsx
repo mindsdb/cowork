@@ -5,7 +5,9 @@ import { useState } from 'react';
 import { Button, Spinner } from '../ui';
 import i18n, { useTranslation } from '../../../lib/i18n';
 
-function formatWhen(iso) {
+type Version = { md5: string; title?: string; publishedAt?: string; isCurrent?: boolean };
+
+function formatWhen(iso?: string) {
   if (!iso) return '';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
@@ -13,15 +15,19 @@ function formatWhen(iso) {
 }
 
 // Newest first, so the highest version number is at index 0.
-function versionLabel(v, i, total) {
+function versionLabel(v: Version, i: number, total: number) {
   return v.title || i18n.t('publish.version', { ns: 'artifacts', number: total - i });
 }
 
+type ArtifactVersionsProps = {
+  pub: { versions: readonly Version[]; busy: boolean; activate: (md5: string) => Promise<unknown> };
+};
+
 /** `pub` is the artifact's usePublish controller. */
-export function ArtifactVersions({ pub }) {
+export function ArtifactVersions({ pub }: ArtifactVersionsProps) {
   const { t } = useTranslation('artifacts');
   const [activatingMd5, setActivatingMd5] = useState('');
-  const activate = async (md5) => {
+  const activate = async (md5: string) => {
     if (pub.busy) return;
     setActivatingMd5(md5);
     try { await pub.activate(md5); } finally { setActivatingMd5(''); }

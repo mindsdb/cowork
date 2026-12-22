@@ -7,15 +7,14 @@
 import { useState } from 'react';
 import { usePresence } from './usePresence';
 
-/**
- * @param {{
- *   id?: string,
- *   mode: string | null,
- *   label?: string,
- *   children: (mode: string) => import('react').ReactNode,
- * }} props
- */
-export function ViewerSidePanel({ id, mode, label, children }) {
+type ViewerSidePanelProps = {
+  id?: string;
+  mode: string | null;
+  label?: string;
+  children: (mode: string) => React.ReactNode;
+};
+
+export function ViewerSidePanel({ id, mode, label, children }: ViewerSidePanelProps) {
   const presence = usePresence(!!mode);
   // While it slides out the panel keeps the content it was closed on.
   const [lastMode, setLastMode] = useState(mode);

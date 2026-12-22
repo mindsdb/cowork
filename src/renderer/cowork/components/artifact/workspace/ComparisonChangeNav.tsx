@@ -4,7 +4,7 @@ import { Kbd, Tooltip } from '../../ui';
 import { shortcutHint } from '../../ui/ActionBar';
 import { useTranslation } from '../../../../lib/i18n';
 
-function isEditable(element) {
+function isEditable(element: EventTarget | null) {
   if (!element) return false;
   if (element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement) return true;
   if (element instanceof HTMLInputElement) return !['radio', 'checkbox', 'button', 'submit'].includes(element.type);
@@ -13,7 +13,7 @@ function isEditable(element) {
 
 // Alt+↓ / Alt+↑, so plain arrows keep scrolling the focused pane. Typing
 // fields keep Alt+Arrow for moving the caret by word or paragraph.
-export function changeStepFromKey(event) {
+export function changeStepFromKey(event: KeyboardEvent) {
   if (!event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return 0;
   if (isEditable(event.target)) return 0;
   if (event.key === 'ArrowDown') return 1;
@@ -23,12 +23,14 @@ export function changeStepFromKey(event) {
 
 // "2 of 5 changes" with previous / next. Stepping wraps around at either end,
 // like find-in-page, so the next change after the last is the first.
-export function ComparisonChangeNav({ index, count, onStep }) {
+type ComparisonChangeNavProps = { index: number; count: number; onStep: (direction: 1 | -1) => void };
+
+export function ComparisonChangeNav({ index, count, onStep }: ComparisonChangeNavProps) {
   const { t } = useTranslation('artifacts');
 
   useEffect(() => {
     if (count < 1) return undefined;
-    const onKeyDown = (event) => {
+    const onKeyDown = (event: KeyboardEvent) => {
       const direction = changeStepFromKey(event);
       if (!direction || event.defaultPrevented) return;
       event.preventDefault();
@@ -40,8 +42,8 @@ export function ComparisonChangeNav({ index, count, onStep }) {
 
   if (count < 1) return null;
   const buttons = [
-    { direction: -1, label: t('comparison.previousChange'), icon: Ico.chevUp(14), keys: 'Alt+ArrowUp', hint: 'Alt+↑' },
-    { direction: 1, label: t('comparison.nextChange'), icon: Ico.chevDown(14), keys: 'Alt+ArrowDown', hint: 'Alt+↓' },
+    { direction: -1 as const, label: t('comparison.previousChange'), icon: Ico.chevUp(14), keys: 'Alt+ArrowUp', hint: 'Alt+↑' },
+    { direction: 1 as const, label: t('comparison.nextChange'), icon: Ico.chevDown(14), keys: 'Alt+ArrowDown', hint: 'Alt+↓' },
   ];
 
   return (

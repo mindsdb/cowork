@@ -1,13 +1,22 @@
 // The ⋯ menu at the end of a preview's header, shared by the artifact viewer
 // and the doc pane: the surface's own `items`, then Delete. Everyone sees
 // Delete; for someone who may not manage the artifact it is disabled and says why.
+import type { MenuItem } from '../ui/Menu';
 import Ico from '../Icons';
 import { Menu } from '../ui';
 import { IconButton } from './ArtifactViewerIconButton';
 import { useTranslation } from '../../../lib/i18n';
 
+type MoreActionsMenuProps = {
+  items?: readonly MenuItem[];
+  canManage: boolean;
+  deleteDisabled?: boolean;
+  onDelete: () => void;
+  triggerClassName?: string;
+};
+
 /** `triggerClassName` draws the trigger as a plain button of the caller's own style. */
-export function MoreActionsMenu({ items = [], canManage, deleteDisabled, onDelete, triggerClassName }) {
+export function MoreActionsMenu({ items = [], canManage, deleteDisabled, onDelete, triggerClassName }: MoreActionsMenuProps) {
   const { t } = useTranslation('artifacts');
   const deleteLabel = t('common.delete');
   const all = [

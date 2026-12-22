@@ -1,6 +1,6 @@
 /*
  * The Artifacts page's own Stop sharing, Update and Delete, and a delete from
- * the viewer it opens, say when Cowork left a shared link live (linkLeftLive.js)
+ * the viewer it opens, say when Cowork left a shared link live (linkLeftLive.ts)
  * instead of reporting the page as gone. The viewer closes once its card leaves
  * the page's list, so the page tells that delete's notice itself.
  */

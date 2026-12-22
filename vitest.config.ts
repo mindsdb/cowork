@@ -130,7 +130,7 @@ export default defineConfig({
         // (and as which page outside the app).
         'src/renderer/cowork/components/doc/canvasOps.js': { statements: 100, branches: 100 },
         'src/renderer/cowork/components/doc/chartGeometry.js': { statements: 100, branches: 95 },
-        'src/renderer/cowork/components/doc/docArtifact.js': { statements: 100, branches: 100 },
+        'src/renderer/cowork/components/doc/docArtifact.ts': { statements: 100, branches: 100 },
         // The block menu's options, as data: a slip there copies, moves or
         // deletes the wrong block, which nothing on screen flags.
         'src/renderer/cowork/components/doc/blockMenu.js': { statements: 100, branches: 100 },

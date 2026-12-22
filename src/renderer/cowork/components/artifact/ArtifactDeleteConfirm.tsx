@@ -5,21 +5,21 @@ import { useState } from 'react';
 import { ConfirmModal } from '../ConfirmModal';
 import { useTranslation } from '../../../lib/i18n';
 
-export function useArtifactDeleteConfirm() {
+export function useArtifactDeleteConfirm<T = unknown>() {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   // Optional artifact passed to `request`, handed to `work` on confirm; null
   // when the caller deletes a fixed artifact.
-  const [target, setTarget] = useState(null);
+  const [target, setTarget] = useState<T | null>(null);
   return {
     busy,
     target,
-    request: (artifact = null) => {
+    request: (artifact: T | null = null) => {
       setTarget(artifact);
       setOpen(true);
     },
     // The dialog's props, confirming with `work(target)`, which handles its own errors.
-    dialog: (work) => ({
+    dialog: (work: (target: T | null) => unknown) => ({
       open,
       busy,
       onConfirm: async () => {
@@ -36,7 +36,12 @@ export function useArtifactDeleteConfirm() {
   };
 }
 
-export function ArtifactDeleteConfirm({ title, dialog }) {
+type ArtifactDeleteConfirmProps = {
+  title: string;
+  dialog: ReturnType<ReturnType<typeof useArtifactDeleteConfirm>['dialog']>;
+};
+
+export function ArtifactDeleteConfirm({ title, dialog }: ArtifactDeleteConfirmProps) {
   const { t } = useTranslation('artifacts');
   return (
     <ConfirmModal

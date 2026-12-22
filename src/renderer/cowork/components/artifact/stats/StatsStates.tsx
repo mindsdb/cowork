@@ -5,7 +5,9 @@ import { Button } from '../../ui';
 import i18n, { useTranslation } from '../../../../lib/i18n';
 
 // Refusals with a known cause. Only a transient outage is worth a Retry.
-const CODED_ERRORS = {
+type StatsError = { code?: string; message?: string; status?: number };
+type Failure = { message: string; retry: boolean };
+const CODED_ERRORS: Partial<Record<string, { key: string; retry: boolean }>> = {
   stats_owned_by_other_account: { key: 'otherAccount', retry: false },
   stats_unavailable: { key: 'unavailable', retry: false },
   publish_credential_missing: { key: 'reconnect', retry: false },
@@ -13,7 +15,7 @@ const CODED_ERRORS = {
   stats_temporarily_unavailable: { key: 'temporarilyUnavailable', retry: true },
 };
 
-export function describeStatsError(error) {
+export function describeStatsError(error?: StatsError | null): Failure | null {
   if (!error) return null;
   const coded = error.code ? CODED_ERRORS[error.code] : null;
   if (coded) return { message: i18n.t(`artifacts:stats.errors.${coded.key}`), retry: coded.retry };
@@ -28,7 +30,7 @@ export function describeStatsError(error) {
 
 const BLOCK = 'rounded-lg bg-surface-2 animate-pulse motion-reduce:animate-none';
 
-export function StatsSkeleton({ label, compact = false }) {
+export function StatsSkeleton({ label, compact = false }: { label?: string; compact?: boolean }) {
   const { t } = useTranslation('artifacts');
   if (compact) {
     return (
@@ -50,7 +52,7 @@ export function StatsSkeleton({ label, compact = false }) {
 }
 
 // `failure` is a described error (`{ message, retry }`).
-export function StatsFailure({ failure, onRetry }) {
+export function StatsFailure({ failure, onRetry }: { failure: Failure; onRetry: () => void }) {
   const { t } = useTranslation('artifacts');
   return (
     <div

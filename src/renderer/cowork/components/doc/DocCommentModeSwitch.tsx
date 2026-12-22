@@ -6,7 +6,9 @@ import Ico from '../Icons';
 import { ModeSwitch } from '../artifact/ModeSwitch';
 import { useTranslation } from '../../../lib/i18n';
 
-export default function DocCommentModeSwitch({ commenting, onChange }) {
+type DocCommentModeSwitchProps = { commenting: boolean; onChange: (on: boolean) => void };
+
+export default function DocCommentModeSwitch({ commenting, onChange }: DocCommentModeSwitchProps) {
   const { t } = useTranslation('docs');
   const { t: tArtifacts } = useTranslation('artifacts');
   return (

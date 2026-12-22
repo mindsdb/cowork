@@ -4,24 +4,25 @@
 // middle of it; once there is something (an edit, a comment, a view) it moves
 // to the bottom, out of the way.
 
+type PanelGuideProps = {
+  title: string;
+  text?: string;
+  placement?: 'center' | 'bottom';
+  active?: boolean;
+  isError?: boolean;
+  status?: boolean;
+  children?: React.ReactNode;
+  after?: React.ReactNode;
+};
+
 /**
- * @param {{
- *   title: string,
- *   text?: string,
- *   placement?: 'center' | 'bottom',
- *   active?: boolean,
- *   isError?: boolean,
- *   status?: boolean,
- *   children?: import('react').ReactNode,
- *   after?: import('react').ReactNode,
- * }} props
  *  `status`: announce changes to its text (Live edit's status line).
  *  `children`: under the text, inside the card (a button).
  *  `after`: under the card, moving with it (Live edit's Source code).
  */
 export function PanelGuide({
   title, text = '', placement = 'center', active = false, isError = false, status = false, children = null, after = null,
-}) {
+}: PanelGuideProps) {
   return (
     // Keyed on the placement so the move plays its settle animation.
     <div key={placement} className="artifact-panel-guide-slot" data-placement={placement}>

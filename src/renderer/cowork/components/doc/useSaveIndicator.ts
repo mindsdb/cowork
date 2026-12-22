@@ -6,7 +6,7 @@
 import { createContext, useCallback, useContext, useId, useLayoutEffect, useRef, useState } from 'react';
 
 /** `(key, pending)`: each editable says when its typed text starts and stops waiting. */
-export const PendingEdits = createContext(/** @type {((key: string, pending: boolean) => void) | null} */ (null));
+export const PendingEdits = createContext<((key: string, pending: boolean) => void) | null>(null);
 
 /**
  * An editable's side of PendingEdits: `dirty` holds whether it has typed text
@@ -16,7 +16,7 @@ export function usePendingEdit() {
   const dirty = useRef(false);
   const key = useId();
   const report = useContext(PendingEdits);
-  const setDirty = useCallback((next) => {
+  const setDirty = useCallback((next: boolean) => {
     if (dirty.current === next) return;
     dirty.current = next;
     report?.(key, next);
@@ -30,17 +30,17 @@ export function usePendingEdit() {
  * a blur) is committed, not dropped. A layout cleanup, so the element and its
  * text are still there to read.
  */
-export function useFlushOnUnmount(flush) {
+export function useFlushOnUnmount(flush: () => void) {
   const latest = useRef(flush);
   useLayoutEffect(() => { latest.current = flush; });
   useLayoutEffect(() => () => latest.current(), []);
 }
 
 /** `{ saving, onPendingChange }`; give `onPendingChange` to a PendingEdits provider around the editor. */
-export function useSaveIndicator(writing) {
-  const waiting = useRef(new Set());
+export function useSaveIndicator(writing: boolean) {
+  const waiting = useRef(new Set<string>());
   const [typing, setTyping] = useState(false);
-  const onPendingChange = useCallback((key, pending) => {
+  const onPendingChange = useCallback((key: string, pending: boolean) => {
     if (pending) waiting.current.add(key);
     else waiting.current.delete(key);
     setTyping(waiting.current.size > 0);

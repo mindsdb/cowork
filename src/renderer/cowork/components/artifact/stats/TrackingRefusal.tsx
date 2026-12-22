@@ -13,7 +13,9 @@ import { useConsoleLink } from '../../../hooks/useConsoleLink';
 export const CREDITS_REQUIRED_CODE = 'credits_required';
 export const TRACKING_OFF_CODE = 'tracking_off';
 
-export function TrackingRefusal({ error, className = '' }) {
+type TrackingRefusalProps = { error?: { code?: string; message?: string } | null; className?: string };
+
+export function TrackingRefusal({ error, className = '' }: TrackingRefusalProps) {
   const { t } = useTranslation('artifacts');
   const usage = useHubUsageContext()?.usage;
   const isBillingOwner = !!usage?.isBillingOwner;

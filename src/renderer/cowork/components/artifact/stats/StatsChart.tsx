@@ -6,21 +6,24 @@ import { useTranslation } from '../../../../lib/i18n';
 
 // Canvas cannot resolve var(). Theme tokens are defined on body, not :root,
 // so they are read from the canvas itself, which inherits them.
-function themeColor(element, name, fallback) {
+function themeColor(element: Element, name: string, fallback: string) {
   const value = getComputedStyle(element).getPropertyValue(name).trim();
   return value || fallback;
 }
 
 // Stable default: the chart rebuilds whenever `daily` changes identity.
-const NO_DAYS = [];
+type Day = { date: string; views: number };
+const NO_DAYS: readonly Day[] = [];
 
-export function StatsChart({ daily = NO_DAYS }) {
+type StatsChartProps = { daily?: readonly Day[] };
+
+export function StatsChart({ daily = NO_DAYS }: StatsChartProps) {
   const { t } = useTranslation('artifacts');
-  const canvasRef = useRef(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     let cancelled = false;
-    let chart = null;
+    let chart: import('chart.js').Chart<'bar', number[], string> | null = null;
     (async () => {
       const { Chart, registerables } = await import('chart.js');
       const canvas = canvasRef.current;
