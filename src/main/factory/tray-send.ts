@@ -1300,16 +1300,18 @@ function listBusyOverIdle(
 }
 
 /* Why the agent list's read holds a send, or null when it doesn't. The list
-   holds only where the screen's verdict doesn't read the box clear: there a
-   row that waits on the user (`waitingFor`) holds the send with
-   `needs_you`, and a row that reads busy over the sidecar's idle answer
+   holds only where the screen shows something over the box: there a row
+   that waits on the user (`waitingFor`) holds the send with `needs_you`,
+   and a row that reads busy over the sidecar's idle answer
    (listBusyOverIdle) holds it with `no_input_state`. A box the screen reads
    clear (it shows, is empty and nothing covers it) takes the message
-   whatever the list says, and the screen's own checks decide. */
+   whatever the list says, and the screen's own checks decide. Text in the
+   box holds the send with `unsent_text` past this check, so Send anyway
+   can type it. */
 export function agentListHold(
   read: ClaudeAgentRead | null, writerState: TraySendAnswer['writer_state'], screenTurn: TrayScreenTurn | null, verdict: ScreenVerdict,
 ): TrayQueuedReason | null {
-  if (!read || verdict.kind === 'clear') return null;
+  if (!read || verdict.kind !== 'blocked') return null;
   if (read.waitingFor !== null) return 'needs_you';
   return listBusyOverIdle(read, writerState, screenTurn) ? 'no_input_state' : null;
 }

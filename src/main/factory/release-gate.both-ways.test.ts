@@ -178,6 +178,9 @@ const DIALOG_SCREENS: readonly GateScreen[] = ['bash-dialog', 'ask-dialog', 'tru
 /* The composite rows' screens whose verdict reads the box clear, over
    which the agent list holds nothing. */
 const CLEAR_SCREENS: readonly GateScreen[] = ['idle-empty', 'running-empty'];
+/* The composite rows' screens whose verdict reads text in the box, over
+   which the agent list holds nothing either: the prompt check decides. */
+const TEXT_SCREENS: readonly GateScreen[] = ['draft'];
 
 /* The verdicts the agentListHold rows run under: one that doesn't read the
    box clear, where the list holds as the base's did, and a clear box. */
@@ -452,7 +455,7 @@ interface Cell {
   /* The base held the row for what its tab shows that typing must never
      go over: for the grid's rows, a dialog (a screen that shows a dialog,
      as dialogShows reads it, or a `dialog` blocker, or the agent list's
-     waitingFor where the screen doesn't read the box clear); for a key row,
+     waitingFor where the screen shows something over the box); for a key row,
      any of the row's truths (KeyTruth). */
   readonly baseHeldForShown: boolean;
   readonly inputs: CellInputs;
@@ -480,6 +483,10 @@ function onDialogScreen(inputs: CellInputs): boolean {
 
 function onClearScreen(inputs: CellInputs): boolean {
   return (CLEAR_SCREENS as readonly (string | undefined)[]).includes(inputs.screen);
+}
+
+function onTextScreen(inputs: CellInputs): boolean {
+  return (TEXT_SCREENS as readonly (string | undefined)[]).includes(inputs.screen);
 }
 
 /* The key rows' modes for a send that goes at once, and for one that goes
@@ -527,6 +534,19 @@ const EXPLAINED: readonly Explained[] = [
     when: "the fresh list read waits on the user, the screen reads the box clear",
     matches: (i) => i.agent === 'waiting' && onClearScreen(i),
     reason: "The list's waitingFor holds only where the screen doesn't read the box clear, so the prompt check, which the base never reached, decides: a clear prompt types, a draft holds unless Send anyway, and input Cowork can't follow holds.",
+  },
+  {
+    layer: 'gate', modes: HEAD_MODES, bases: ['held:needs_you'], heads: ['typed', 'held:input_not_clear', 'held:unsent_text'],
+    when: 'the fresh list read waits on the user, the screen shows text in the box',
+    matches: (i) => i.agent === 'waiting' && onTextScreen(i),
+    reason: "The list's waitingFor holds only where the screen shows something over the box. Text in the box is the prompt check's to hold, which the base never reached: a draft holds as `unsent_text`, so the queue offers Send anyway; Send anyway types after the draft, as it does with no ask; and text Cowork can't follow holds. Nothing covers the box, so Cowork's Enter submits the box and answers no ask.",
+  },
+  {
+    layer: 'gate', modes: HEAD_MODES.filter((mode) => !SEND_NOW_MODES.includes(mode)), bases: ['held:no_input_state'],
+    heads: ['typed', 'held:input_not_clear', 'held:unsent_text'],
+    when: 'list reads busy, writer idle, the screen shows text in the box',
+    matches: (i) => i.agent === 'busy' && i.writer === 'idle' && onTextScreen(i),
+    reason: "A busy list over the sidecar's idle answer holds only where the screen shows something over the box, so the prompt check, which the base never reached, decides the text in the box as it does for the ask's row above.",
   },
   {
     layer: 'gate', modes: HEAD_MODES.filter((mode) => !SEND_NOW_MODES.includes(mode)), bases: ['held:no_input_state'],
@@ -781,7 +801,8 @@ describe('the release gate, both ways', () => {
         const row: HeadRow = { ...inputs, mode, poll };
         const baseCell = atBase.get(gateKey(inputs))!;
         const baseHeldForDialog = baseCell.startsWith('held:')
-          && ((baseCell === 'held:needs_you' && !CLEAR_SCREENS.includes(inputs.screen)) || DIALOG_SCREENS.includes(inputs.screen));
+          && ((baseCell === 'held:needs_you' && !CLEAR_SCREENS.includes(inputs.screen) && !TEXT_SCREENS.includes(inputs.screen))
+            || DIALOG_SCREENS.includes(inputs.screen));
         cells.push({
           layer: 'gate', mode, key: `${gateKey(inputs)}|poll=${poll}`, base: baseCell, head: await runHead(row, screens), baseHeldForShown: baseHeldForDialog,
           inputs: inputsOf({ ...inputs, poll }),

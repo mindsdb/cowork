@@ -1628,8 +1628,13 @@ describe("a released item's typing", () => {
     });
   });
 
-  it.each<[string, (terminal: FakeTerminal) => void, ClaudeAgentRead | null, 'needs_you' | 'writer_paused']>([
-    ['the agent list shows the writer waiting on the user over text in the box', (terminal) => { terminal.screenFor = () => inputScreen('my draft'); }, agentRead({ waitingFor: 'permission prompt' }), 'needs_you'],
+  /* A draft under an ask holds as unsent text, not as the ask, so the
+     queue offers Send anyway. */
+  it.each<[string, (terminal: FakeTerminal) => void, ClaudeAgentRead | null, 'unsent_text' | 'writer_paused']>([
+    ["the user's draft sits in the box while the agent list shows the writer waiting on the user", (terminal) => {
+      terminal.screenFor = () => inputScreen('my draft');
+      terminal.prompt = { kind: 'draft' };
+    }, agentRead({ waitingFor: 'permission prompt' }), 'unsent_text'],
     ['factory-m0 holds the input', (terminal) => { terminal.held = 'writer_paused'; }, null, 'writer_paused'],
   ])('holds a text send while %s', async (_name, arrange, read, reason) => {
     const terminal = new FakeTerminal();
@@ -4133,12 +4138,13 @@ describe("the agent list's hold", () => {
   const DIALOG: ScreenVerdict = { kind: 'blocked', blocker: 'dialog' };
   const MENU: ScreenVerdict = { kind: 'blocked', blocker: 'menu' };
   const TEXT: ScreenVerdict = { kind: 'text', glyphShown: true };
-  /* The list holds only where the screen doesn't read the box clear. */
+  /* The list holds only where the screen shows something over the box. */
   it.each<[string, Partial<ClaudeAgentRead> | null, 'idle' | 'working', 'idle' | 'working' | null, ScreenVerdict, string | null]>([
     ['no read', null, 'idle', null, MENU, null],
     ['a row that waits on the user, over a dialog', { waitingFor: 'permission prompt' }, 'idle', 'idle', DIALOG, 'needs_you'],
     ['a row that waits on the user, over a menu', { waitingFor: 'permission prompt' }, 'idle', null, MENU, 'needs_you'],
-    ['a row that waits on the user, over text in the box', { waitingFor: 'permission prompt' }, 'idle', null, TEXT, 'needs_you'],
+    ['a row that waits on the user, over text in the box', { waitingFor: 'permission prompt' }, 'idle', null, TEXT, null],
+    ['a busy row the sidecar answered idle, screen working, over text in the box', { status: 'busy' }, 'idle', 'working', TEXT, null],
     ['a row that waits on the user, over a clear box', { waitingFor: 'permission prompt' }, 'idle', 'idle', CLEAR, null],
     ['a busy row that waits on the user, over a clear box with the turn working', { status: 'busy', waitingFor: 'permission prompt' }, 'working', 'working', CLEAR, null],
     ['a busy row the sidecar answered idle, screen working, over a menu', { status: 'busy' }, 'idle', 'working', MENU, 'no_input_state'],
