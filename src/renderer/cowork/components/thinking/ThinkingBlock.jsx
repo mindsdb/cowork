@@ -19,15 +19,13 @@
 // and auto-collapses when the turn finishes — the finished header is a
 // calm one-liner the user can reopen on demand.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
-import Ico from '../Icons';
-import { Tooltip } from '../ui';
+import { Collapsible } from '../ui';
 import { ThinkingStep } from './ThinkingStep';
 import { WorkingIndicator } from './WorkingIndicator';
 import { truncateLabel } from '../../lib/responseStreamAdapter';
 import { isActivatableStep, isObjectStep } from '../../lib/stepTargets';
-import { useFold } from '../../hooks/useFold';
 import { formatDuration, useElapsed } from '../../lib/duration';
 import { useTranslation } from '../../../lib/i18n';
 
@@ -75,7 +73,6 @@ export function ThinkingBlock({
     return () => cancelAnimationFrame(raf);
   }, [collapseOnMount, isActive]);
 
-  const { mounted: stepsMounted, folded: stepsFolded } = useFold(isExpanded);
   const hasAutoExpanded = useRef(false);
 
   // Auto-expand the first time inspectable work appears — including a
@@ -112,116 +109,80 @@ export function ThinkingBlock({
     [steps]
   );
 
-  const toggleExpanded = useCallback(() => setIsExpanded((p) => !p), []);
-
   // Nothing to show: not active and no recorded work. A finished block of
   // object rows only (a skill-draft turn) is left out too: the card under
   // the answer already shows the object, and the fold would hold nothing else.
   if (!isActive && !steps.some((s) => !isObjectStep(s))) return null;
 
   return (
-    <div className="w-full">
-      <Tooltip content={isExpanded ? t('thinking.hide') : t('thinking.show')}>
-        <button
-          type="button"
-          onClick={toggleExpanded}
-          aria-expanded={isExpanded}
-          className={clsx(
-            // Only as wide as its label, so hovering empty space beside it does
-            // nothing.
-            'group flex w-fit max-w-full cursor-pointer items-center gap-1 rounded-md py-1 text-left',
-            'border-0 bg-transparent'
-          )}
+    <Collapsible
+      variant="inline"
+      open={isExpanded}
+      onOpenChange={setIsExpanded}
+      tooltip={isExpanded ? t('thinking.hide') : t('thinking.show')}
+      hideChevron={isActive}
+      triggerClassName="py-1"
+      title={isActive ? (
+        <WorkingIndicator
+          slotId={slotId}
+          label={
+            isExpanded
+              ? <WorkingLabel startedAt={startedAt} />
+              : (
+                <>
+                  {currentLabel || t('thinking.thinking')}
+                  {modelWaitText && <span className="text-ink-4"> · {modelWaitText}</span>}
+                </>
+              )
+          }
+        />
+      ) : finalDuration ? t('thinking.workedFor', { duration: finalDuration }) : t('thinking.thoughtProcess')}
+      meta={timedOutCount > 0 ? (
+        <span
+          className="rounded-md border border-line bg-surface-2 px-1.5 py-px text-2xs uppercase tracking-wider text-danger"
+          title={t('thinking.timedOutTitle', { count: timedOutCount })}
         >
-          {isActive ? (
-            <WorkingIndicator
-              slotId={slotId}
-              label={
-                isExpanded
-                  ? <WorkingLabel startedAt={startedAt} />
-                  : (
-                    <>
-                      {currentLabel || t('thinking.thinking')}
-                      {modelWaitText && <span className="text-ink-4"> · {modelWaitText}</span>}
-                    </>
-                  )
-              }
-            />
-          ) : (
-            <>
-              {/* Same size as the answer body (14.5px) — the header reads
-                  as part of the message, not as fine print. */}
-              <span className="flex-none text-[14.5px] text-ink-3 group-hover:text-ink">
-                {finalDuration ? t('thinking.workedFor', { duration: finalDuration }) : t('thinking.thoughtProcess')}
-              </span>
-              <span
-                className={clsx(
-                  'inline-flex flex-none items-center self-center text-ink-4 group-hover:text-ink',
-                  'transition-transform duration-layout',
-                  isExpanded && 'rotate-180'
-                )}
-              >
-                {Ico.chevDown(16)}
-              </span>
-            </>
-          )}
-
-          {timedOutCount > 0 && (
-            <span
-              className="ml-2 flex-none rounded-md border border-line bg-surface-2 px-1.5 py-px text-2xs uppercase tracking-wider text-danger"
-              title={t('thinking.timedOutTitle', { count: timedOutCount })}
-            >
-              {t('thinking.timedOutBadge', { count: timedOutCount })}
-            </span>
-          )}
-        </button>
-      </Tooltip>
-
-      {stepsMounted && (hasSteps || (isActive && currentThought?.text)) && (
-        <div className={clsx('fold', stepsFolded && 'is-folded')}>
-        <div className="fold__inner">
-        <div className="ml-0 mt-1">
-          {steps.map((step, index) => (
-            <ThinkingStep
-              key={step.id}
-              step={step}
-              isFirst={index === 0}
-              isLast={!currentThought?.text && index === steps.length - 1}
-              onActivate={isActivatableStep(step) ? onActivateStep : undefined}
-            />
-          ))}
-          {/* Live train-of-thought — the model's inner dialogue, NOT a
-              persisted step. Rail-aligned under the steps so it fits the
-              timeline, but deliberately styled distinct from a step row:
-              a small pulsing dot instead of a boxed step icon, and
-              italic shimmering text instead of a solid label, so it reads
-              as live inner monologue rather than a discrete action. The
-              text updates smoothly in place as new deltas arrive and the
-              whole line disappears the moment the burst ends or the turn
-              completes (ENG-1108/1109). */}
-          {isActive && currentThought?.text && (
-            <div className="flex gap-1.5">
-              <div className="flex w-4 flex-col items-center">
-                <div className={clsx('w-px flex-1', hasSteps ? 'bg-line-2' : 'bg-transparent')} />
-                <div className="my-0.5 flex h-4 w-4 flex-none items-center justify-center">
-                  <span className="pulse-dot inline-block h-1.5 w-1.5 flex-none rounded-full bg-ink-4" />
-                </div>
-                <div className="w-px flex-1 bg-transparent" />
-              </div>
-              <div className="flex min-w-0 flex-1 items-center py-1.5">
-                <span
-                  className="thinking-shimmer min-w-0 truncate px-1 text-sm italic"
-                  title={currentThought.text}
-                >
-                  {truncateLabel(currentThought.text)}
-                </span>
-              </div>
+          {t('thinking.timedOutBadge', { count: timedOutCount })}
+        </span>
+      ) : null}
+    >
+      {steps.map((step, index) => (
+        <ThinkingStep
+          key={step.id}
+          step={step}
+          isFirst={index === 0}
+          isLast={!currentThought?.text && index === steps.length - 1}
+          onActivate={isActivatableStep(step) ? onActivateStep : undefined}
+        />
+      ))}
+      {/* Live train-of-thought — the model's inner dialogue, NOT a
+          persisted step. Rail-aligned under the steps so it fits the
+          timeline, but deliberately styled distinct from a step row:
+          a small pulsing dot instead of a boxed step icon, and
+          italic shimmering text instead of a solid label, so it reads
+          as live inner monologue rather than a discrete action. The
+          text updates smoothly in place as new deltas arrive and the
+          whole line disappears the moment the burst ends or the turn
+          completes (ENG-1108/1109). */}
+      {isActive && currentThought?.text && (
+        <div className="flex gap-1.5">
+          <div className="flex w-4 flex-col items-center">
+            <div className={clsx('w-px flex-1', hasSteps ? 'bg-line-2' : 'bg-transparent')} />
+            <div className="my-0.5 flex h-4 w-4 flex-none items-center justify-center">
+              <span className="pulse-dot inline-block h-1.5 w-1.5 flex-none rounded-full bg-ink-4" />
             </div>
-          )}
-        </div>
-        </div>
+            <div className="w-px flex-1 bg-transparent" />
+          </div>
+          <div className="flex min-w-0 flex-1 items-center py-1.5">
+            <span
+              className="thinking-shimmer min-w-0 truncate px-1 text-sm italic"
+              title={currentThought.text}
+            >
+              {truncateLabel(currentThought.text)}
+            </span>
+          </div>
         </div>
       )}
-    </div>
+    </Collapsible>
   );
 }
