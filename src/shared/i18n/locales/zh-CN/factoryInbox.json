@@ -865,7 +865,9 @@
     "doneStepsLabel": "{count, plural, other {已完成 # 个步骤}}",
     "openAsk": "{step} 需要你处理。打开回答。",
     "openSignOff": "{step} 需要你处理。前往签核。",
-    "openSignOffDetails": "{step} 需要你处理。打开签核详情。"
+    "openSignOffDetails": "{step} 需要你处理。打开签核详情。",
+    "cutOff": "{count, plural, other {# 个请求被中断了}}",
+    "newestFirst": "最新的在前"
   },
   "session": {
     "label": "{agent} 的会话"

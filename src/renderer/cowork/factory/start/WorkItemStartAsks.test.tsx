@@ -13,8 +13,8 @@ import baseColumn from './answeredCardMatrix.base-34dfd7a4.json';
 import codexTabBaseColumn from './answeredCardMatrix.base-0fe98455.json';
 import askFirstFile from './askFirstMatrix.json';
 import askFirstModesFile from './askFirstMatrix.modes.json';
-import { agent, ask, minutesAgo, snapshot } from '../inbox/inboxFixtures';
-import { parseInboxSnapshot } from '../inbox/inboxModel';
+import { agent, ask, keptAsk, minutesAgo, snapshot } from '../inbox/inboxFixtures';
+import { parseInboxSnapshot, terminalPrompts } from '../inbox/inboxModel';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import type { ClaudePermissionReading, CodexPermissionReading } from '../../../../shared/factory-permission';
 import type { WorktreeCall, WorktreePreview } from '../../../../shared/factory-worktree';
@@ -400,6 +400,42 @@ it("folds a repeated agent's question and its request to end into one card on th
     closeRequests={asks.filter(item => item.kind === 'session_close')} agentRow={sessionId => (sessionId === 's1' ? row : undefined)} />);
   expect(screen.getAllByRole('heading', { name: 'Build is asking repeatedly' })).toHaveLength(1);
   expect(screen.queryByRole('heading', { name: 'End Build?' })).toBeNull();
+});
+
+it("shows the work item's open cut-off requests on its page, and leaves another item's and a closed one out", () => {
+  const ITEM = '00000001-0000-4000-8000-000000000001';
+  const on = { session_id: 'build-1', work_item_id: ITEM };
+  const asks = [
+    keptAsk('kept-plan', { shown: { shows: 'plan', plan: '1. Retry.', plan_truncated: false }, original_kind: 'plan_review',
+      actions: ['ask_again', 'dismiss'], answer_max_chars: null }, on),
+    keptAsk('kept-question', {}, on),
+    keptAsk('kept-pr', { shown: { shows: 'draft_pr', draft_pr: { repo: 'mindsdb/cowork', head: 'feat/retry', base: 'staging', title: 'Retry' } },
+      original_kind: 'reaches_people', actions: ['ask_again', 'dismiss'], answer_max_chars: null }, on),
+    keptAsk('kept-elsewhere', {}, { ...on, work_item_id: '00000002-0000-4000-8000-000000000002' }),
+    keptAsk('kept-closed', {}, { ...on, state: 'withdrawn' }),
+  ];
+  render(<WorkItemStartAsks workItemMode="manual" storeKey="owner" asks={asks} answer={vi.fn()} workItemId={ITEM} projectId="p1" />);
+  expect(screen.getAllByRole('group', { name: /^Cut-off request / }).map(row => row.getAttribute('data-factory-ask')).sort())
+    .toEqual(['kept-plan', 'kept-pr', 'kept-question']);
+});
+
+it.each(WORK_ITEM_MODES)("lists Build's permission and a hook's sign-off with no hand-off in a %s work item, with no Sign off to send", mode => {
+  const ITEM = '00000001-0000-4000-8000-000000000001';
+  const on = { session_id: 'build-1', work_item_id: ITEM, harness: 'claude_code', source: 'hook', answerable_in: ['inbox', 'tab'] } as const;
+  const asks = [
+    ask('deploy', { ...on, kind: 'permission', summary: 'Run make deploy?', opened_at: minutesAgo(2), tool_name: 'Bash',
+      grant: { type: 'command', command: 'make deploy', arguments: [], paths: [], hosts: [], choices: [], patch: null, program: null, withheld: null } }),
+    ask('sign-off', { ...on, kind: 'sign_off', handoff: null, summary: 'Build opened PR #812. Sign it off, or send it back with a note.', opened_at: minutesAgo(1) }),
+  ];
+  /* The page takes the hosted agent's terminal prompts as the Inbox picks them. */
+  const prompts = terminalPrompts(asks, { projectId: 'p1', workItemId: ITEM, epoch: undefined, agent: () => undefined });
+  render(<WorkItemStartAsks workItemMode={mode} storeKey="owner" asks={asks} prompts={prompts} answer={vi.fn()} workItemId={ITEM} projectId="p1" />);
+  const signOff = askRow(/^Sign-off Build opened PR #812/);
+  expect(askRow(/make deploy/)).toBeVisible();
+  expect(signOff).toBeVisible();
+  expect(within(signOff).queryByRole('button', { name: /^Sign off/ })).toBeNull();
+  const tags = document.querySelectorAll('.factory-ask__auto-tag--you');
+  expect(tags).toHaveLength(mode === 'auto' ? 2 : 0);
 });
 
 it("shows its own page questions on the work item's page, and opens the finding at the item", async () => {

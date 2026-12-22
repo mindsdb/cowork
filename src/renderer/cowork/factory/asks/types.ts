@@ -1063,9 +1063,13 @@ export function isEndedCard(ask: FactoryAsk): boolean {
   return ask.handoff?.kind === 'ended';
 }
 
+/** An ask the work item's page lists. A sign-off with no hand-off, as a
+ * hook can open, shows too, since the stage row's Sign-off step names it
+ * (signOffAsk) and goes to its row, as the agent page lists it
+ * (agentPageAsks). */
 export function isWorkItemCard(ask: FactoryAsk): boolean {
-  return Boolean(ask.handoff) || isAgentQuestion(ask) || isPageQuestion(ask) || isEngineAsk(ask) || isAntonAsk(ask)
-    || Boolean(agentProposal(ask)) || isExternalWriteAsk(ask) || isRepositoryAddAsk(ask);
+  return Boolean(ask.handoff) || ask.kind === 'sign_off' || isAgentQuestion(ask) || isPageQuestion(ask) || isEngineAsk(ask) || isAntonAsk(ask)
+    || Boolean(agentProposal(ask)) || isExternalWriteAsk(ask) || isRepositoryAddAsk(ask) || ask.kind === 'kept_ask';
 }
 
 export function isOpenMemoryChange(ask: FactoryAsk): ask is FactoryAsk & { memory_change: MemoryChange } {

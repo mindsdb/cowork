@@ -396,11 +396,14 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
   }
 
   /* A Stop here's error row shows above the cards too. In full, an answered
-     ask leaves, as it leaves the rows it stands for. */
+     ask leaves, as it leaves the rows it stands for. Opened on cut-off
+     requests, the popover lists them newest first, as its heading says. */
   if (!rows) {
+    const open = sorted.filter(ask => ask.state === 'open');
+    const full = inFull?.kind === 'kept_ask' ? open.sort((a, b) => openingOrder(b, a)) : open;
     return <div className="flex flex-col gap-2 empty:hidden">
       {stopHereRows.length > 0 && <AskRows count={stopHereRows.length}>{stopHereRows}</AskRows>}
-      {(inFull ? sorted.filter(ask => ask.state === 'open') : sorted).map(ask => render(ask, false))}
+      {(inFull ? full : sorted).map(ask => render(ask, false))}
     </div>;
   }
   /* An open ask is a row, and so is a kept Start until its agent starts or

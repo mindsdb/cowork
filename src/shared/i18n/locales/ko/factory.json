@@ -772,7 +772,14 @@
       "dismiss": "닫기",
       "roomLeft": "{count, plural, other {#자 남음}}",
       "overLimit": "{count, plural, other {#자 초과}}",
-      "draftPrHead": "{repo}의 {base}에 {head}"
+      "draftPrHead": "{repo}의 {base}에 {head}",
+      "shows": {
+        "plan": "계획",
+        "question": "질문",
+        "questions": "질문",
+        "draft_pr": "초안 PR",
+        "linear_write": "Linear 요청"
+      }
     },
     "permission": {
       "lasting": "지금부터 허용",

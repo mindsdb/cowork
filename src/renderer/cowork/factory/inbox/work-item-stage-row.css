@@ -297,6 +297,107 @@ button.factory-stage-row__step:focus-visible {
   width: min(520px, calc(100vw - 40px));
 }
 
+.factory-stage-row__answers:has(.factory-stage-row__cut-head) {
+  width: min(600px, calc(100vw - 40px));
+}
+
+/* Over cut-off requests: their count in the warning's text color, then the
+   order the cards take. The count is a span, since Dark's bold rule
+   (globals.css) paints every b in the brightest ink. */
+.factory-stage-row__cut-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+  padding: 0 2px 8px;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.factory-stage-row__cut-count {
+  color: var(--warning-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* R7-Asks-Kept's cut-off request cards: plain cards 10px apart on the
+   popover's 12px padding, rather than a live ask's amber card, with their
+   buttons on a row of their own under the text. */
+.factory-stage-row__answers:has(.factory-stage-row__cut-head) { padding: 12px; }
+.factory-stage-row__answers div:has(> .factory-ask--kept) + div:has(> .factory-ask--kept) { margin-top: 2px; }
+.factory-stage-row__answers .factory-ask--kept {
+  border-color: var(--line-2);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.factory-stage-row__answers .factory-ask--kept > .code-decision-tray { align-items: stretch; gap: 6px; }
+.factory-stage-row__answers .factory-ask--kept > .code-decision-tray > .factory-ask__body { flex-basis: 100%; }
+.factory-stage-row__answers .factory-ask--kept :is(.factory-ask__body, .factory-ask__rest) { gap: 6px; }
+.factory-stage-row__answers .factory-ask--kept .code-decision-tray__question {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.factory-stage-row__answers .factory-ask--kept :is(.factory-ask__kept-line, .factory-ask__kept-cut, .factory-ask__kept-room) { line-height: 1.5; }
+.factory-stage-row__answers .factory-ask--kept :is(.factory-ask__rest p, .factory-ask__plan-frame) { margin: 0; }
+.factory-stage-row__answers .factory-ask--kept code {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 11.5px var(--font-mono);
+}
+.factory-stage-row__answers .factory-ask--kept .factory-ask__kept-head { color: var(--ink-2); font-size: 13px; }
+.factory-stage-row__answers .factory-ask--kept .factory-ask__kept-note { color: var(--ink-3); font-size: 12px; line-height: 1.5; }
+.factory-stage-row__answers .factory-ask--kept .factory-ask__kept-offer { color: var(--ink-2); font-size: 12.5px; line-height: 1.5; }
+/* The room left sits 4px under the answer, as the board's field group does. */
+.factory-stage-row__answers .factory-ask--kept .factory-ask__rest .factory-ask__kept-room { margin-top: -2px; color: var(--ink-3); text-align: right; }
+.factory-stage-row__answers .factory-ask--kept .factory-ask__answer-label { gap: 4px; }
+.factory-stage-row__answers .factory-ask--kept .factory-ask__answer-label > span { color: var(--ink-3); font-size: 12px; }
+.factory-stage-row__answers .factory-ask--kept .factory-ask__answer-input {
+  padding: 7px 9px;
+  border-color: var(--line-2);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--bg) 50%, var(--surface));
+  font-size: 13px;
+  line-height: 1.5;
+}
+/* The plan sits in its own box, its list's numbers in line with its text. */
+.factory-stage-row__answers .factory-ask--kept .factory-ask__plan {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--bg) 50%, var(--surface));
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.factory-stage-row__answers .factory-ask--kept .factory-ask__plan :is(ol, ul) { margin: 0; padding-left: 0; list-style-position: inside; }
+.factory-stage-row__answers .factory-ask--kept .factory-ask__plan li { margin-top: 0; color: inherit; }
+.factory-stage-row__answers .factory-ask--kept .factory-ask__plan li::marker { color: inherit; }
+.factory-stage-row__answers .factory-ask--kept .code-decision-tray__actions {
+  position: static;
+  gap: 8px;
+  background: none;
+}
+.factory-stage-row__answers .factory-ask--kept .btn.sm {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 7px;
+  background: none;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 500;
+}
+.factory-stage-row__answers .factory-ask--kept .btn.sm.primary {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+  color: var(--factory-link-ink);
+  font-weight: 600;
+}
+
 /* The repeated permission's command takes the first line. Its state and
    Details share the next line, aligned with the words beside the shield. */
 .factory-stage-row__answers .factory-asks__repeated .factory-ask-row {

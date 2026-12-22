@@ -6,7 +6,7 @@ import { factoryLaunch } from '../../../platform/host';
 import { focusAsk } from '../asks/focusAsk';
 import { FactoryAskCards, type FactoryAskCardsProps } from '../asks/FactoryAskCards';
 import type { FactoryAsk, NextStagePick } from '../asks/types';
-import { agent, ask, snapshot, workItem, workItemUuid } from './inboxFixtures';
+import { agent, ask, keptAsk, minutesAgo, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxAgent, type InboxEntry, type InboxWorkItem } from './inboxModel';
 import { WorkItemStageRow, type WorkItemNotification, type WorkItemStageRowProps } from './WorkItemStageRow';
 
@@ -209,6 +209,50 @@ describe('the stage row', () => {
       await userEvent.click(terminal);
       expect(openTerminal).toHaveBeenCalledWith('build', 'p1');
       expect(answer).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('cut-off requests', () => {
+    const answer = vi.fn(async () => {});
+    const on = { session_id: 'build', work_item_id: ID };
+    const plan = keptAsk('k-plan', { shown: { shows: 'plan', plan: '1. Wrap the call in withRetry.', plan_truncated: true }, original_kind: 'plan_review',
+      cut: 'restart', actions: ['ask_again', 'dismiss'], answer_max_chars: null }, { ...on, opened_at: minutesAgo(9) });
+    const asked = keptAsk('k-question', { cut: 'quit' }, { ...on, opened_at: minutesAgo(6) });
+    const draft = keptAsk('k-draft', {
+      shown: { shows: 'draft_pr', draft_pr: { repo: 'mindsdb/cowork', head: 'feat/add-retry-sync-job', base: 'staging', title: 'Retry the sync job' } },
+      original_kind: 'reaches_people', cut: 'timeout', actions: ['ask_again', 'dismiss'], answer_max_chars: null,
+    }, { ...on, opened_at: minutesAgo(3) });
+    const stage = (asks: FactoryAsk[]) => <WorkItemStageRow entry={{ ...entryOf(waiting), asks }} agent={waiting} live stepsFit events={[]}
+      answers={<FactoryAskCards layout="rows" asks={asks} onAnswer={answer} onOpenTerminal={vi.fn()} />} />;
+
+    it('asks with their count, and Answer opens them under the count in full, newest first, unfolded', async () => {
+      render(stage([plan, asked, draft]));
+      expect(region()).toHaveTextContent('Build asks:3 requests were cut off');
+      expect(stepsOf('Build').map(step => step.textContent)).toEqual(['Build plan', 'CodeNeeds you', 'Sign-off']);
+      await userEvent.click(screen.getByRole('button', { name: 'Answer' }));
+      const popup = within(await screen.findByRole('dialog', { name: 'What Build asks' }));
+      const head = popup.getByText('3 requests were cut off');
+      expect(head).toHaveClass('factory-stage-row__cut-count');
+      expect(head.parentElement).toHaveTextContent('3 requests were cut off·newest first');
+      const cards = popup.getAllByRole('article');
+      expect(cards.map(card => within(card).getByRole('heading').textContent))
+        .toEqual(['The draft PR request was cut off', 'Which database should the export read?', 'The plan’s approval was cut off']);
+      expect(head.compareDocumentPosition(cards[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(cards.map(card => card.querySelector('.factory-ask__kept-line')?.textContent))
+        .toEqual(['Cut-off request · draft PR', 'Cut-off request · question', 'Cut-off request · plan']);
+      expect(within(cards[2]).getByText('This copy of the plan may be cut. Ask again to see all of it.')).toBeVisible();
+      expect(within(cards[1]).getByRole('textbox', { name: 'Your answer' })).toBeVisible();
+      expect(within(cards[1]).getByRole('button', { name: 'Send answer' })).toBeVisible();
+      expect(within(cards[0]).getByText('The agent stopped waiting after ten minutes.')).toHaveClass('factory-ask__kept-cut');
+    });
+
+    it("reads a lone one by its card's heading, with no count over the card", async () => {
+      render(stage([plan]));
+      expect(region()).toHaveTextContent('Build asks:The plan’s approval was cut off');
+      await userEvent.click(screen.getByRole('button', { name: 'Answer' }));
+      const popup = within(await screen.findByRole('dialog', { name: 'What Build asks' }));
+      expect(popup.getAllByRole('article')).toHaveLength(1);
+      expect(popup.queryByText(/requests? (was|were) cut off/)).toBeNull();
     });
   });
 

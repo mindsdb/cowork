@@ -134,7 +134,7 @@ vi.mock('./AgentTerminal', async () => {
 import type { FactoryAsk } from '../asks/types';
 import { currentLocale } from '../../../lib/i18n';
 import { clockTime } from '../inbox/inboxLabels';
-import { agent, ask, DRAFT_PR_GRANT, draftPrAsk, minutesAgo, NOW, workItem, snapshot, workItemUuid } from '../inbox/inboxFixtures';
+import { agent, ask, DRAFT_PR_GRANT, draftPrAsk, keptAsk, minutesAgo, NOW, workItem, snapshot, workItemUuid } from '../inbox/inboxFixtures';
 import type { InboxAgent, InboxSnapshot, InboxWorkItem } from '../inbox/inboxModel';
 import { createSendQueueStore, SendQueueStoreProvider } from '../queue/sendQueueStore';
 import { listSendRecords } from '../queue/sendRecords';
@@ -335,6 +335,57 @@ describe('an agent in the workspace', () => {
     expect(chat.getByRole('button', { name: action })).toBeVisible();
     expect(container.querySelectorAll('[data-factory-ask="draft"]')).toHaveLength(1);
     expect(inbox.answer).not.toHaveBeenCalled();
+  });
+
+  it('shows each of its open cut-off requests above Terminal: a plan, a question and a draft PR', async () => {
+    const on = { session_id: AGENT.sessionId, work_item_id: AGENT.workItemId };
+    const askAgainOnly = { actions: ['ask_again', 'dismiss'] as Array<'ask_again' | 'dismiss'>, answer_max_chars: null };
+    const asks = [
+      keptAsk('k-plan', { shown: { shows: 'plan', plan: '1. Wrap the call in withRetry.', plan_truncated: true }, original_kind: 'plan_review',
+        cut: 'restart', ...askAgainOnly }, { ...on, opened_at: minutesAgo(9) }),
+      keptAsk('k-question', { cut: 'quit' }, { ...on, opened_at: minutesAgo(6) }),
+      keptAsk('k-draft', { shown: { shows: 'draft_pr', draft_pr: { repo: 'mindsdb/cowork', head: 'feat/retry', base: 'staging', title: 'Retry' } },
+        original_kind: 'reaches_people', cut: 'timeout', ...askAgainOnly }, { ...on, opened_at: minutesAgo(3) }),
+      keptAsk('k-other', {}, { ...on, session_id: OTHER.sessionId }),
+    ];
+    const { container } = render(<FactoryAgentTab {...props} inbox={{ ...loaded, asks }} receipt={AGENT} section="terminal" />);
+    await screen.findByRole('group', { name: /^Cut-off request The plan’s approval was cut off/ });
+    expect([...container.querySelectorAll('.factory-agent-tab__cards [data-factory-ask]')].map(row => row.getAttribute('data-factory-ask')))
+      .toEqual(['k-draft', 'k-question', 'k-plan']);
+  });
+
+  describe("the work item's Manual | Auto switch", () => {
+    const patches = () => vi.mocked(authFetch).mock.calls.filter(([, init]) => init?.method === 'PATCH');
+    function answerPatch(response: () => Response) {
+      const previous = vi.mocked(authFetch).getMockImplementation()!;
+      vi.mocked(authFetch).mockImplementation(async (url, init) => (init?.method === 'PATCH' ? response() : previous(url, init)));
+    }
+
+    it('sits in the header before End agent, in place of the mode as a label, and PATCHes the mode the user picks', async () => {
+      answerPatch(() => Response.json({ ...item, mode: 'auto' }));
+      const { container } = render(<FactoryAgentTab {...props} receipt={AGENT} section="terminal" />);
+      const header = container.querySelector('header') as HTMLElement;
+      const mode = within(header).getByRole('group', { name: 'Mode' });
+      const end = within(header).getByRole('button', { name: /^End/ });
+      expect(mode.compareDocumentPosition(end) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(container.querySelector('.factory-agent-tab__mode')).toBeNull();
+      expect(within(mode).getByRole('button', { name: 'Manual' })).toHaveAttribute('aria-pressed', 'true');
+      await userEvent.click(within(mode).getByRole('button', { name: 'Auto' }));
+      await waitFor(() => expect(patches()).toHaveLength(1));
+      const [url, init] = patches()[0];
+      expect(String(url)).toBe(`http://localhost/api/v1/factory/work-items/${item.id}`);
+      expect(init?.body).toBe('{"mode":"auto"}');
+      expect(within(mode).getByRole('button', { name: 'Auto' })).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('goes back and names a refused switch beside it', async () => {
+      answerPatch(() => Response.json({ detail: 'window_proof_required' }, { status: 403, headers: { 'X-Cowork-Reason': 'window_proof_required' } }));
+      const { container } = render(<FactoryAgentTab {...props} receipt={AGENT} section="terminal" />);
+      const header = container.querySelector('header') as HTMLElement;
+      await userEvent.click(within(header).getByRole('button', { name: 'Auto' }));
+      expect(await within(header).findByRole('alert')).toHaveTextContent('Mode · Couldn’t update Fix the flaky login test.');
+      expect(within(header).getByRole('button', { name: 'Manual' })).toHaveAttribute('aria-pressed', 'true');
+    });
   });
 
   it('keeps an in-flight Plan sign-off and its retry when switching from Chat to Terminal', async () => {
