@@ -6,16 +6,16 @@
 import { useEffect, useState } from 'react';
 import { Alert, Button } from '../ui';
 import Spinner from '../ui/Spinner';
-import { host } from '../../../platform/host';
+import { host, type CustomMcpFinishResult } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
 import { takeCustomMcpCompletion } from '../../lib/customMcpFinish';
 import { nudgeCustomMcpSignIns } from '../../lib/customMcpWebConnect';
-import { connectErrorMessage } from './CustomMcpConnectModal';
+import { connectErrorMessage } from './customMcpError';
 
-const EXPIRED = { ok: false, code: 'expired', reason: '' };
+const EXPIRED: CustomMcpFinishResult = { ok: false, code: 'expired', reason: '' };
 
 // Once per page load: the id is used once, and a remount must not post again.
-let finishing = null;
+let finishing: Promise<CustomMcpFinishResult> | null = null;
 
 function finishOnce() {
   if (!finishing) {
@@ -38,7 +38,7 @@ export function resetCustomMcpFinishForTests() {
 
 export default function CustomMcpFinishPage() {
   const { t } = useTranslation('library');
-  const [result, setResult] = useState(null);
+  const [result, setResult] = useState<CustomMcpFinishResult | null>(null);
 
   useEffect(() => {
     let live = true;
