@@ -10,11 +10,18 @@
  */
 
 import { Alert, Spinner } from './ui';
-import { LOAD_STATUS } from '../lib/sharingContract';
+import { LOAD_STATUS, type LoadStatus as LoadStatusValue } from '../lib/sharingContract';
 import { useTranslation } from '../../lib/i18n';
 
 /** A notice with a Retry link at its end. `variant` is the Alert's. */
-export function RetryAlert({ message, onRetry, variant = 'danger', className }) {
+type RetryAlertProps = {
+  message: React.ReactNode;
+  onRetry?: () => void;
+  variant?: React.ComponentProps<typeof Alert>['variant'];
+  className?: string;
+};
+
+export function RetryAlert({ message, onRetry, variant = 'danger', className }: RetryAlertProps) {
   const { t } = useTranslation('shell');
   return (
     <Alert variant={variant} className={className}>
@@ -32,14 +39,9 @@ export function RetryAlert({ message, onRetry, variant = 'danger', className }) 
   );
 }
 
-/**
- * @param {{
- *   status: import('../lib/sharingContract').LoadStatus,
- *   what: string,
- *   onRetry?: () => void,
- * }} props
- */
-export function LoadStatus({ status, what, onRetry }) {
+type LoadStatusProps = { status: LoadStatusValue; what: string; onRetry?: () => void };
+
+export function LoadStatus({ status, what, onRetry }: LoadStatusProps) {
   const { t } = useTranslation('shell');
   if (status === LOAD_STATUS.ERROR) {
     return <RetryAlert message={t('loadStatus.failed', { what })} onRetry={onRetry} />;

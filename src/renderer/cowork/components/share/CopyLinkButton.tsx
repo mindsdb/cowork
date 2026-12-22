@@ -9,7 +9,9 @@ import { useTranslation } from '../../../lib/i18n';
 
 const COPIED_MS = 1400;
 
-export function CopyLinkButton({ url, onCopied, joined = false }) {
+type CopyLinkButtonProps = { url: string; onCopied?: () => void; joined?: boolean };
+
+export function CopyLinkButton({ url, onCopied, joined = false }: CopyLinkButtonProps) {
   const { t } = useTranslation('artifacts');
   const [copied, setCopied] = useState(false);
   useEffect(() => {

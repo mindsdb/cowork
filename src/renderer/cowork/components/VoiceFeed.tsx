@@ -6,11 +6,15 @@ import { useTranslation } from '../../lib/i18n';
 // there is no call but something new to see. `cards` is nav `feed`'s `cards`.
 
 const SHOWN = 5;
-const STATUS_KEY = { working: 'voiceFeed.working', done: 'voiceFeed.done', failed: 'voiceFeed.failed', asked: 'voiceFeed.asked' };
+const STATUS_KEY: Record<string, string> = { working: 'voiceFeed.working', done: 'voiceFeed.done', failed: 'voiceFeed.failed', asked: 'voiceFeed.asked' };
 // Who served it (draft.12 tiers): on the screen, an answer from the screen, or Anton.
-const TIER_KEY = { act: 'voiceFeed.tierAct', think: 'voiceFeed.tierThink', agent: 'voiceFeed.tierAgent' };
+const TIER_KEY: Record<string, string> = { act: 'voiceFeed.tierAct', think: 'voiceFeed.tierThink', agent: 'voiceFeed.tierAgent' };
 
-export default function VoiceFeed({ cards = [], agentLabel = 'Anton', standalone = false }) {
+type FeedCard = { id: string; text: string; kind?: string; status?: string; tier?: string };
+
+type VoiceFeedProps = { cards?: FeedCard[]; agentLabel?: string; standalone?: boolean };
+
+export default function VoiceFeed({ cards = [], agentLabel = 'Anton', standalone = false }: VoiceFeedProps) {
   const { t } = useTranslation('chat');
   const shown = (Array.isArray(cards) ? cards : []).filter((c) => c && String(c.text || '').trim()).slice(-SHOWN);
   if (!shown.length) return null;
@@ -22,8 +26,8 @@ export default function VoiceFeed({ cards = [], agentLabel = 'Anton', standalone
           <li key={c.id} className={`voice-feed__item is-${c.kind === 'tell' ? 'tell' : c.status || 'working'}`}>
             <span className="voice-feed__text">{String(c.text)}</span>
             <span className="voice-feed__status">
-              {c.kind === 'tell' ? t('voiceFeed.fromAnton', { agent: agentLabel }) : t(STATUS_KEY[c.status] || STATUS_KEY.working)}
-              {c.kind !== 'tell' && TIER_KEY[c.tier] && <span className="voice-feed__tier"> · {t(TIER_KEY[c.tier], { agent: agentLabel })}</span>}
+              {c.kind === 'tell' ? t('voiceFeed.fromAnton', { agent: agentLabel }) : t(STATUS_KEY[c.status ?? 'working'] || STATUS_KEY.working)}
+              {c.kind !== 'tell' && c.tier && TIER_KEY[c.tier] && <span className="voice-feed__tier"> · {t(TIER_KEY[c.tier], { agent: agentLabel })}</span>}
             </span>
           </li>
         ))}

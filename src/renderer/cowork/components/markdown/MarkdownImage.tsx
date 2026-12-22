@@ -14,9 +14,16 @@ import { useEffect, useState } from 'react';
 
 const REMOTE_IMAGE_RE = /^https?:\/\//i;
 
-export function MarkdownImage({ src = '', alt = '', title, loadImage }) {
+type MarkdownImageProps = {
+  src?: string;
+  alt?: string;
+  title?: string;
+  loadImage: (src: string) => Promise<Blob> | null | undefined;
+};
+
+export function MarkdownImage({ src = '', alt = '', title, loadImage }: MarkdownImageProps) {
   const remote = REMOTE_IMAGE_RE.test(src);
-  const [blob, setBlob] = useState(null);
+  const [blob, setBlob] = useState<Blob | null>(null);
   const [failed, setFailed] = useState(false);
   const [objectUrl, setObjectUrl] = useState('');
 

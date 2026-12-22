@@ -10,17 +10,17 @@ import { Component } from 'react';
 import { Alert } from '../ui';
 import i18n from '../../../lib/i18n';
 
-export class FormErrorBoundary extends Component {
-  constructor(props) {
+export class FormErrorBoundary extends Component<React.PropsWithChildren, { error: Error | null }> {
+  constructor(props: React.PropsWithChildren) {
     super(props);
     this.state = { error: null };
   }
 
-  static getDerivedStateFromError(error) {
+  static getDerivedStateFromError(error: Error) {
     return { error };
   }
 
-  componentDidCatch(error, info) {
+  componentDidCatch(error: Error, info: React.ErrorInfo) {
     diagnostic("renderer.cowork.components.datavault.FormErrorBoundary", "ERROR", "datavaultformpanel_render_crash", '[DataVaultFormPanel] render crash', error, info);
   }
 

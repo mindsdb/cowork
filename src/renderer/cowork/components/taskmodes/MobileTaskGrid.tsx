@@ -2,16 +2,18 @@ import { useState } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import Ico from '../Icons';
 import { Modal, ModalBody, ModalHeader } from '../ui/Modal';
-import { TASK_MODES } from './taskModes';
+import { TASK_MODES, type TaskMode } from './taskModes';
 
 const featured = TASK_MODES.filter(({ id }) => ['slides', 'website', 'spreadsheet', 'wide-research'].includes(id));
 
-export default function MobileTaskGrid({ onPick }) {
+type MobileTaskGridProps = { onPick: (mode: TaskMode) => void };
+
+export default function MobileTaskGrid({ onPick }: MobileTaskGridProps) {
   const { t } = useTranslation('chat');
   const [open, setOpen] = useState(false);
   const allActions = t('taskModes.allActions');
 
-  function action(mode) {
+  function action(mode: TaskMode) {
     return (
       <button type="button" key={mode.id} onClick={() => { setOpen(false); onPick(mode); }}>
         {Ico[mode.icon](20)}

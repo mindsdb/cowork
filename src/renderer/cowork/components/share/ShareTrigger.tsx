@@ -14,17 +14,14 @@ export const SHARE_TRIGGER_STYLE = Object.freeze({
   background: 'var(--surface)', color: 'var(--ink)', border: '1px solid var(--line)', padding: '7px 10px',
 });
 
-/**
- * @param {{
- *   shared: boolean,
- *   kind?: string,
- *   hint?: string | null,
- *   disabled?: boolean,
- *   disabledReason?: string,
- *   onClick: () => void,
- * }} props
- */
-export const ShareTrigger = forwardRef(function ShareTrigger({
+type ShareTriggerProps = React.ComponentPropsWithoutRef<'button'> & {
+  shared: boolean;
+  kind?: string;
+  hint?: string | null;
+  disabledReason?: string;
+};
+
+export const ShareTrigger = forwardRef<HTMLButtonElement, ShareTriggerProps>(function ShareTrigger({
   shared, kind = 'specific', hint = null, disabled = false, disabledReason = '', onClick, ...rest
 }, ref) {
   const { t } = useTranslation('artifacts');

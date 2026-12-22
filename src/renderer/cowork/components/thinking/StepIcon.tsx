@@ -2,9 +2,10 @@
 // our existing Ico glyphs (Lucide-equivalent), keeping mdb-ai's naming
 // so a verbatim port doesn't need lookups changed.
 
+import type { IconSize } from '../ui/Icon';
 import Ico from '../Icons';
 
-const ICON_MAP = {
+const ICON_MAP: Partial<Record<string, typeof Ico.sparkle>> = {
   sparkle:  Ico.sparkle,
   code:     Ico.code,
   search:   Ico.search,
@@ -20,7 +21,9 @@ const ICON_MAP = {
   globe:    Ico.globe,
 };
 
-export function StepIcon({ type, size = 12 }) {
+type StepIconProps = { type: string; size?: IconSize };
+
+export function StepIcon({ type, size = 12 }: StepIconProps) {
   const draw = ICON_MAP[type] || Ico.sparkle;
   return draw(size);
 }

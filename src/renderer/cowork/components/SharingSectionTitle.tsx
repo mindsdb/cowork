@@ -6,12 +6,14 @@
 import Ico from './Icons';
 import { cn } from '../lib/cn';
 
-const SECTION_ICONS = {
+const SECTION_ICONS: Partial<Record<string, typeof Ico.user>> = {
   mine: Ico.user,
   shared_with_me: Ico.people,
 };
 
-export function SharingSectionTitle({ section, className }) {
+type SharingSectionTitleProps = { section: { id: string; title: string }; className?: string };
+
+export function SharingSectionTitle({ section, className }: SharingSectionTitleProps) {
   const icon = SECTION_ICONS[section.id];
   return (
     <h2 className={cn('flex items-center gap-2', className)}>

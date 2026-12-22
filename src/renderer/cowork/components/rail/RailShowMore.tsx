@@ -7,7 +7,9 @@
 
 import { useTranslation } from '../../../lib/i18n';
 
-export function RailShowMore({ hiddenCount, expanded, onToggle }) {
+type RailShowMoreProps = { hiddenCount: number; expanded: boolean; onToggle: () => void };
+
+export function RailShowMore({ hiddenCount, expanded, onToggle }: RailShowMoreProps) {
   const { t } = useTranslation('shell');
   if (hiddenCount <= 0) return null;
   return (

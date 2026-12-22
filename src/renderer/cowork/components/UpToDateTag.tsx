@@ -18,7 +18,7 @@ export const SAVED_FLASH_MS = 1800;
  * 'saving' while `busy`, 'saved' for a moment after it ends without `failed`,
  * null otherwise.
  */
-export function useSaveStatus(busy, failed = false) {
+export function useSaveStatus(busy: boolean, failed = false) {
   const [saved, setSaved] = useState(false);
   const wasBusy = useRef(busy);
   useEffect(() => {
@@ -35,7 +35,9 @@ export function useSaveStatus(busy, failed = false) {
 }
 
 // `label` replaces the idle wording, as a doc's "Updates as you edit" does.
-export function UpToDateTag({ state = null, label: idleLabel } = {}) {
+type UpToDateTagProps = { state?: 'saving' | 'saved' | null; label?: string };
+
+export function UpToDateTag({ state = null, label: idleLabel }: UpToDateTagProps = {}) {
   const { t } = useTranslation('shell');
   const label = state === 'saving' ? t('upToDateSaving') : state === 'saved' ? t('upToDateSaved') : (idleLabel ?? t('upToDate'));
   return (

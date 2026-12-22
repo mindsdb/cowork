@@ -2,6 +2,21 @@ import { useId } from 'react';
 import { Tooltip } from './ui';
 import Ico from './Icons';
 
+type Starter = {
+  id: string;
+  title: string;
+  description?: string;
+  thumb: React.ReactNode;
+  onOpen: () => void;
+};
+
+type StarterRowProps = {
+  heading: string;
+  items: readonly Starter[];
+  more?: { label: string; onClick: () => void } | null;
+  className?: string;
+};
+
 /**
  * A row of examples to start from, for a page with nothing of the person's
  * own yet: the empty Artifacts page's gallery examples (ENG-4923) and the
@@ -11,7 +26,7 @@ import Ico from './Icons';
  * the tile's picture (an image, or an icon with a caption). `more` adds the
  * trailing "+" tile: `{ label, onClick }`.
  */
-export default function StarterRow({ heading, items, more = null, className = '' }) {
+export default function StarterRow({ heading, items, more = null, className = '' }: StarterRowProps) {
   if (!items?.length) return null;
   return (
     <section className={`gallery-starters ${className}`.trim()} aria-label={heading}>
@@ -30,7 +45,7 @@ export default function StarterRow({ heading, items, more = null, className = ''
   );
 }
 
-function StarterTile({ item }) {
+function StarterTile({ item }: { item: Starter }) {
   const descId = useId();
   return (
     <button
