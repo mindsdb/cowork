@@ -15,10 +15,10 @@ import { PLATFORM_UI } from '../../lib/deployment';
 import i18n from '../../lib/i18n';
 
 /* User-facing copy, translated when it is read (never at import). */
-const tr = (key: 'tasksNote' | 'artifactsNote', vars: { other: 'desktop' | 'web' }) => i18n.t(`messages.surface.${key}`, { ns: 'projects', ...vars });
+const tr = (key, vars) => i18n.t(`messages.surface.${key}`, { ns: 'projects', ...vars });
 
 /** Empty-state copy that points at the other app. */
-export function surfaceCopy(isWeb: boolean, platformUi = PLATFORM_UI) {
+export function surfaceCopy(isWeb, platformUi = PLATFORM_UI) {
   if (isWeb && !platformUi) return { tasksNote: '', artifactsNote: '' };
   const other = isWeb ? 'desktop' : 'web';
   return {
