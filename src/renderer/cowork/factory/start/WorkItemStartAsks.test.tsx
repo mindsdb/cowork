@@ -421,11 +421,11 @@ it("shows the work item's open cut-off requests on its page, and leaves another 
 
 it.each(WORK_ITEM_MODES)("lists Build's permission and a hook's sign-off with no hand-off in a %s work item, with no Sign off to send", mode => {
   const ITEM = '00000001-0000-4000-8000-000000000001';
-  const on = { session_id: 'build-1', work_item_id: ITEM, harness: 'claude_code', source: 'hook', answerable_in: ['inbox', 'tab'] } as const;
+  const on: Partial<FactoryAsk> = { session_id: 'build-1', work_item_id: ITEM, harness: 'claude_code', source: 'hook', answerable_in: ['inbox', 'tab'] };
   const asks = [
-    ask('deploy', { ...on, kind: 'permission', summary: 'Run make deploy?', opened_at: minutesAgo(2), tool_name: 'Bash',
+    ask('deploy', { ...on, kind: 'permission', summary: 'Run make deploy?', opened_at: minutesAgo(2),
       grant: { type: 'command', command: 'make deploy', arguments: [], paths: [], hosts: [], choices: [], patch: null, program: null, withheld: null } }),
-    ask('sign-off', { ...on, kind: 'sign_off', handoff: null, summary: 'Build opened PR #812. Sign it off, or send it back with a note.', opened_at: minutesAgo(1) }),
+    ask('sign-off', { ...on, kind: 'sign_off', summary: 'Build opened PR #812. Sign it off, or send it back with a note.', opened_at: minutesAgo(1) }),
   ];
   /* The page takes the hosted agent's terminal prompts as the Inbox picks them. */
   const prompts = terminalPrompts(asks, { projectId: 'p1', workItemId: ITEM, epoch: undefined, agent: () => undefined });
