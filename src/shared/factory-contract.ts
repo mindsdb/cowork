@@ -2941,10 +2941,13 @@ export type TrayQueuedReason = (typeof TRAY_QUEUED_REASONS)[number];
    readScreenTurn. `idle` only on a positive idle sign: "? for shortcuts" in
    a normal-mode footer under an empty input, or the finished turn's row
    right above the input box. `working` only on a positive running sign: the
-   running-turn footer or status row. Desktop main sends no screen read when
-   the screen can't tell, as during a streamed reply in a vim launch or with
-   a draft in the input. The sidecar reads it only to end a drained turn that
-   no hook of the writer's confirmed. */
+   running-turn footer or status row. The read's turn is null when the
+   screen can't tell, as during a streamed reply in a vim launch or with a
+   draft in the input, and desktop main sends no screen read when it can't
+   tell the turn and the input box doesn't read clear either
+   (TrayScreenRead.box). The sidecar reads the turn to end a drained turn
+   that no hook of the writer's confirmed, and, under a clear box, to answer
+   the writer idle or working. */
 export const TRAY_SCREEN_TURNS = ['idle', 'working'] as const;
 export type TrayScreenTurn = (typeof TRAY_SCREEN_TURNS)[number];
 /* What the writer's screen showed at the user's take-back key
@@ -3147,11 +3150,18 @@ export interface TraySendNote {
   readonly number: number;
 }
 /* Mirrored as TrayScreenRead: what desktop main's mirror of one hosted tab
-   read of its turn. The sidecar ignores a read of any session other than the
-   writer it resolves for the page. */
+   read of its turn and its input box. The sidecar ignores a read of any
+   session other than the writer it resolves for the page. `turn` is null
+   when the screen shows no positive sign of its turn. `box` is `clear` when
+   the tab's input box shows, is empty and nothing covers it; the sidecar
+   then answers its writer `idle` or `working` from the turn, whatever its
+   own record of the agent says, except while the writer is stopped, gone,
+   stopping, at its limit or in its trust, approval or setup states. Absent
+   reads as null. */
 export interface TrayScreenRead {
   readonly session_id: string;
-  readonly turn: TrayScreenTurn;
+  readonly turn: TrayScreenTurn | null;
+  readonly box?: 'clear' | null;
 }
 /* Mirrored as TrayThreadReply in cowork-server's cowork/factory/tray_contracts.py.
    Only the current line comes from the reader. The sidecar uses the thread's
@@ -3174,8 +3184,8 @@ export interface TraySendRequest {
   readonly notes: readonly TraySendNote[];
   /** Main generates the transport attempt after validating the renderer's reply. */
   readonly thread_reply?: TrayThreadReply & { readonly handoff_attempt?: string };
-  /* Null when the screen can't tell: no mirror, or a screen with no
-     positive sign of its turn. */
+  /* Null when the screen reads neither: no mirror, or a screen with no
+     positive sign of its turn and no clear input box. */
   readonly screen: TrayScreenRead | null;
 }
 
@@ -3409,9 +3419,10 @@ export interface TraySendList {
 
 /* Mirrored as TrayRelease: desktop main's body for a queued send's release
    check. `screen` is the writer's screen read, as TraySendRequest.screen
-   carries it, or null when the screen can't tell. `send_now` is the user's
-   Send now: the sidecar answers `to_type` whatever the writer's state, except
-   while the writer waits on the user (`needs_you`), waits for Resume
+   carries it, or null when the screen reads neither its turn nor a clear
+   box. `send_now` is the user's Send now: the sidecar answers `to_type`
+   whatever the writer's state, except while the writer waits on the user
+   (`needs_you`) under a read that doesn't show its box clear, waits for Resume
    (`stopped`), or its terminal is gone. `attempt_id` names the release
    attempt (TRAY_RELEASE_ATTEMPT_ID_PATTERN): desktop main makes one for each
    release and posts it again while it doesn't know how the release came
