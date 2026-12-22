@@ -1014,7 +1014,13 @@ function AppCore() {
       // A stop (spoken, or the Stop control) ends Anton's desktop requests too: the server drops what it still had queued.
       onStop: () => { void voiceAntonEpoch({ stop: true }); },
       // Step-by-step mode, only when the shell was started with COWORK_VOICE_STEP_MODE=1.
-      stepTurn: host.voiceStepMode ? createStepTurns({ nav: (op, args) => host.computerNav(op, args), step: voiceStep, os: host.computerOs() === 'win32' ? 'win' : 'mac', callSince: () => callStartRef.current }) : null,
+      // A stuck step consults the person's reasoning model once (POST /voice/consult, kind "step"); "One moment." when slow.
+      stepTurn: host.voiceStepMode ? createStepTurns({
+        nav: (op, args) => host.computerNav(op, args), step: voiceStep, os: host.computerOs() === 'win32' ? 'win' : 'mac', callSince: () => callStartRef.current,
+        consult: (body) => voiceConsult(body), consultOutcome: voiceConsultOutcome,
+        say: (line) => callNeedsSeenRef.current.voiceCall?.tell(`Say exactly this now, once, and nothing more: "${line}"`, { source: 'step-consult', priority: 2, said: line, ack: true, event: `step-consult:${Date.now()}` }),
+        log: import.meta.env.DEV ? (row) => sendDevText(host.computerNav, 'route_log', row) : null,
+      }) : null,
       decide: decideTool,
       openApp: (name) => host.runComputerAction('open_app', { name }),
       // "clock", "Zoom": the installed app it means, with its bundle id (main's app catalog).

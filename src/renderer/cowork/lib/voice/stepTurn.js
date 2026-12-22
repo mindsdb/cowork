@@ -12,7 +12,22 @@ import { createStepMemory, runStep, screenFromGiven } from './stepMacros.js';
  * eval also passes newMemory() (a call's memory, primed with its start) and observe(result) (the step's record).
  * Returns stepTurn(text, app) -> Promise<string | null>: the line for the voice to say, or null for today's path.
  */
-export function createStepTurns({ nav, step, os = 'mac', callSince = () => 0, log = null, newMemory = createStepMemory, observe = null }) {
+/* A step stuck (its check failed, its target wasn't found, or it errored): the person's reasoning model is consulted
+   once (POST /voice/consult, kind "step"), and its one recovery pick runs in front, checked like any step. Never for
+   a refusal, a confirm, or a question asked on purpose; never twice for one instruction. */
+const CONSULT_SLOW_MS = 1000;
+const CONSULT_MOST_MS = 8000;
+const NEVER_RECOVERY = new Set(['anton', 'refuse', 'confirm', 'ask', 'none', 'stop', 'yes', 'no']);
+/** Whether a step's result is stuck (worth one consult): failed or not found, never refused, confirmed or asked on purpose. */
+export function stepStuck(res) {
+  if (!res) return false;
+  const macro = res.record?.macro || res.macro || '';
+  if (['refuse', 'confirm', 'ask', 'scope', 'none'].includes(macro) || res.unsafe) return false;
+  if (macro === 'name_lookup') return true;
+  return res.ok === false && !res.asks;
+}
+
+export function createStepTurns({ nav, step, os = 'mac', callSince = () => 0, log = null, newMemory = createStepMemory, observe = null, consult = null, consultOutcome = null, say = null }) {
   let memory = newMemory();
   let since = null;
   const see = async (app = '') => screenFromGiven(await Promise.resolve(nav('plan_given', { app })).catch(() => null));
@@ -28,7 +43,7 @@ export function createStepTurns({ nav, step, os = 'mac', callSince = () => 0, lo
       return null;
     }
     const goalId = `step-${Date.now().toString(36)}`;
-    const res = await runStep(pick, {
+    const deps = {
       memory, os,
       see: () => see(''),
       // Every step in front of the person (run_actions' visible lane), never in the background.
@@ -39,11 +54,38 @@ export function createStepTurns({ nav, step, os = 'mac', callSince = () => 0, lo
       // approval (no second pill). Typed and other paths keep main's pill.
       voiceAsk: (target) => Promise.resolve(nav('voice_ask', { target })).catch(() => null),
       permit: () => Promise.resolve(nav('confirm_spoken', {})).catch(() => null),
-    }).catch(() => null);
+    };
+    let res = await runStep(pick, deps).catch(() => null);
     if (!res) return null;
+    // Stuck: one consult, its one recovery pick run in front and checked; else today's line or question.
+    if (consult && stepStuck(res)) res = (await consultOnce(text, app, pick, res, deps)) || res;
     observe?.(res);
     log?.({ intent: 'step_mode', macro: res.record?.macro ?? pick.macro, ok: Boolean(res.ok), asks: Boolean(res.asks) });
     if (!res.line) return 'Nothing to do yet. Say nothing, or a few words at most.';
     return res.asks ? `Ask exactly this: ${res.line}` : `${res.line} Say that in a few words.`;
   };
+
+  async function consultOnce(text, app, pick, res, deps) {
+    const started = Date.now();
+    const tried = res.record || { macro: pick.macro, params: pick.params || {} };
+    const view = await Promise.resolve(nav('plan_given', { app })).catch(() => null);
+    const asked = memory.request(String(text || '').slice(0, 1000), screenFromGiven(view));
+    const body = { kind: 'step', say: asked.say, context: asked.context, tried, check: { ok: false, line: String(res.line || '').slice(0, 300), checked: res.checked || null }, error: res.error || null };
+    let slow = null;
+    if (say) slow = setTimeout(() => { say('One moment.'); }, CONSULT_SLOW_MS);
+    const answer = await Promise.race([Promise.resolve(consult(body)).catch(() => null), new Promise((r) => { setTimeout(() => r({ timeout: true }), CONSULT_MOST_MS); })]);
+    clearTimeout(slow);
+    const row = { intent: 'step_consult', tried: tried.macro, model: answer?.model || null, ms: Date.now() - started };
+    const recovery = answer?.pick && answer.pick.macro && !NEVER_RECOVERY.has(answer.pick.macro) ? answer.pick : null;
+    if (!recovery) {
+      log?.({ ...row, pick: null, outcome: answer?.timeout ? 'timeout' : answer?.unavailable ? 'unavailable' : 'cant' });
+      return null;
+    }
+    const again = await runStep(recovery, deps).catch(() => null);
+    const worked = Boolean(again?.ok && !again.asks);
+    log?.({ ...row, pick: recovery.macro, outcome: worked ? 'recovered' : 'still_stuck' });
+    if (answer.id) void Promise.resolve(consultOutcome?.(answer.id, worked)).catch(() => {});
+    // The recovery's own check says how it went; when it is stuck too, the first honest line or question stands.
+    return worked ? again : null;
+  }
 }

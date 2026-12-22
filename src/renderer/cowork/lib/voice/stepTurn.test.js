@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createStepTurns } from './stepTurn';
+import { createStepTurns, stepStuck } from './stepTurn';
 import { createComputerTasks, namesPlaceInside, withInputs } from './computerTasks';
 import { appsAsked } from './intent';
 import { nameFit, nameFromInstruction, opensHelp, runStep, createStepMemory } from './stepMacros';
@@ -175,5 +175,51 @@ describe('step-by-step mode in a call (COWORK_VOICE_STEP_MODE)', () => {
     // "Hey, can you open Slack": the app is taken from the words, whatever GPT-Live does with them.
     expect(appsAsked('Hey, can you open Slack')).toEqual([{ name: 'Slack' }]);
     expect(appsAsked('can you go to the channel acme hub payments')).toEqual([]);
+  });
+  // The owner approved one consult when a step is stuck (made-up names): after "Mi" the list shows acmehub-payments,
+  // the heard name matches nothing well, the consult answers "press the row acmehub-payments", and it arrives.
+  it('a stuck step consults once: the recovery pick runs in front, is checked, and the arrival is read back', async () => {
+    const chan = (name) => `${name} (Channel) - Example Co - Slack`;
+    const world = { title: chan('general'), switcher: null };
+    const ALL = ['Minura Example', 'acmehub_daily_stats', 'acmehub-payments'];
+    const elements = () => [
+      { n: 1, role: 'button', label: 'general' },
+      ...(world.switcher !== null ? [{ n: 3, role: 'textfield', label: 'switcher', value: world.switcher, focused: true }, ...ALL.map((x, i) => ({ n: 10 + i, role: 'option', label: x }))] : []),
+    ];
+    const nav = vi.fn(async (op, args) => {
+      if (op === 'plan_given') return { given: { stage: { app: 'Slack', window: world.title, elements: elements() }, windows: [{ app: 'Slack', title: world.title, desktop: 1 }] } };
+      if (op === 'run_actions') {
+        for (const a of args.actions) {
+          if (a.kind === 'key.press' && a.args?.combo === 'cmd+k') world.switcher = '';
+          else if (a.kind === 'key.type' && world.switcher !== null) world.switcher += a.args.text;
+          else if (a.kind === 'element.press' && world.switcher !== null && ALL.includes(a.target?.label)) { world.title = chan(a.target.label); world.switcher = null; }
+        }
+        return { results: args.actions.map((a) => ({ id: a.id, status: 'done' })) };
+      }
+      return { ok: true };
+    });
+    const step = vi.fn(async () => ({ macro: 'open_place', params: { name: 'mint hop payment' } }));
+    const consult = vi.fn(async () => ({ id: 'c1', model: 'example-reasoner', pick: { macro: 'click', params: { label: 'acmehub-payments' } } }));
+    const consultOutcome = vi.fn();
+    const rows = [];
+    const said = vi.fn();
+    const stepTurn = createStepTurns({ nav, step, consult, consultOutcome, say: said, log: (r) => rows.push(r) });
+    const line = await stepTurn('go to the channel mint hop payment', 'Slack');
+    expect(consult).toHaveBeenCalledTimes(1);
+    expect(consult.mock.calls[0][0]).toMatchObject({ kind: 'step', say: 'go to the channel mint hop payment', tried: { macro: 'name_lookup' }, check: { ok: false }, context: { front_app: 'Slack' } });
+    expect(world.title).toBe(chan('acmehub-payments'));
+    expect(line).not.toMatch(/^Ask exactly this/);
+    expect(consultOutcome).toHaveBeenCalledWith('c1', true);
+    expect(rows.find((r) => r.intent === 'step_consult')).toMatchObject({ tried: 'name_lookup', pick: 'click', model: 'example-reasoner', outcome: 'recovered' });
+    expect(said).not.toHaveBeenCalled();
+    // Can't, or no answer: today's question stands; and never for a refusal, a confirm, or a question on purpose.
+    world.title = chan('general'); world.switcher = null;
+    const cant = createStepTurns({ nav, step, consult: async () => ({ cant: true }), log: (r) => rows.push(r) });
+    expect(await cant('go to the channel mint hop payment', 'Slack')).toMatch(/^Ask exactly this/);
+    expect(rows.filter((r) => r.intent === 'step_consult').at(-1)).toMatchObject({ outcome: 'cant' });
+    expect(stepStuck({ ok: true, macro: 'refuse' })).toBe(false);
+    expect(stepStuck({ ok: true, asks: true, macro: 'confirm' })).toBe(false);
+    expect(stepStuck({ ok: true, asks: true, macro: 'ask' })).toBe(false);
+    expect(stepStuck({ ok: false, line: "That didn't work." })).toBe(true);
   });
 });
