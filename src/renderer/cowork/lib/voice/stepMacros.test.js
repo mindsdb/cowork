@@ -910,10 +910,15 @@ describe('a click on a name that is only text inside one row (APP-GMAIL-02)', ()
     expect(act.mock.calls[0][0][0].target).toMatchObject({ element_id: 1 });
     // "Delete this" next names the mail by its subject.
     expect(memory.get().last_object.name).toBe('Lunch on Friday?');
+    // Said by its subject: the line still says the whole row, and the subject is what "delete this" names.
+    const s2 = { ...s, elements: [...s.elements.slice(0, 2), { n: 4, role: 'statictext', name: 'Lunch on Friday?' }] };
+    const memory2 = createStepMemory();
+    const r2 = await runStep({ macro: 'click', params: { label: 'Lunch on Friday?' } }, { see: async () => s2, act, memory: memory2, os: 'mac' });
+    expect(r2.line).toContain('Kenzie Example, Lunch on Friday?');
+    expect(memory2.get().last_object.name).toBe('Lunch on Friday?');
     // The name said stays the one said and checked; the line says the row that opened.
     expect(r.params.label).toBe('Kenzie Example');
-    expect(r.line).toContain('Lunch on Friday?');
-    expect(r.line).not.toContain('Kenzie Example,');
+    expect(r.line).toContain('Kenzie Example, Lunch on Friday?');
   });
   it('"the pricing one" never asks about the address printed under the result', async () => {
     const s = { app: 'Chrome', window: 'acme pricing - Google Search', elements: [

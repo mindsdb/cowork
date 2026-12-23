@@ -1385,10 +1385,13 @@ export async function runStep(pick, deps) {
     if (exact.length && exact.every((e) => /statictext|^text$/i.test(e.role || ''))) {
       const holders = els.filter((e) => /row|link|button|cell|option|listitem/i.test(e.role || '') && String(e.name || '').split(/,\s*/).some((part) => same(part, params.label)));
       // Pressed by its element; the name said stays what is said and checked ("Opened Lunch on Friday?").
-      // What the row holds besides the name said (a mail's subject): what the line says opened, and what "delete
-      // this" then names.
-      const rest = holders[0] ? String(holders[0].name).split(/,\s*/).filter((part) => !same(part, params.label)).join(', ') : '';
-      if (holders.length === 1 && holders[0].n !== undefined) params = { ...params, element_id: holders[0].n, ...(rest ? { row: rest } : {}) };
+      // The line says the whole row ("Opened Kenzie Example, Lunch on Friday?"), the name said and what came with
+      // it. "Delete this" then names what follows the name said in the row (a mail's subject after its sender),
+      // or the name said when nothing follows it.
+      const parts = holders[0] ? String(holders[0].name).split(/,\s*/) : [];
+      const at = parts.findIndex((part) => same(part, params.label));
+      const after = at >= 0 ? parts.slice(at + 1).join(', ') : '';
+      if (holders.length === 1 && holders[0].n !== undefined) params = { ...params, element_id: holders[0].n, row: holders[0].name, item: after || params.label };
     }
   }
   // "Change it to 4500" on a sheet's selected cell (no field focused, a Name box naming the cell): what a cell said by
@@ -1935,7 +1938,7 @@ export async function runStep(pick, deps) {
     if (inTerminal && macro === 'submit' && res.ok && !res.asks) memory.set({ typed: null });
     // A search types its words into the search box: "type it" next replaces them there too.
     if (macro === 'search') memory.set({ typed: { field: 'Search', text: params.text || '' } });
-    if (params.label) memory.set({ last_object: { kind: macro, name: params.row || params.label } });
+    if (params.label) memory.set({ last_object: { kind: macro, name: params.item || params.label } });
     if (macro === 'open_place' && res.ok) memory.confirm(params.name, memory.get().heard);
     const record = { macro, params: { ...params, ...(def.place && app ? { app } : {}) } };
     if (macro === 'set_value' && params.step) record.params.delta = (params.step === 'down' ? -1 : 1) * Math.max(1, Number(params.count) || 1);
