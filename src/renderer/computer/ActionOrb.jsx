@@ -13,6 +13,8 @@ import { planFlight, pointAt } from './flight';
 
 /** How long the bear orb's ripple lasts when the action orb merges back. */
 export const MERGE_MS = 380;
+/** Where it waits, thinking, while it hasn't left: beside the bear orb, up and to its side. */
+export const BESIDE = { x: -38, y: -30 };
 
 /**
  * @param {{x: number, y: number}} home - the bear orb's centre
@@ -27,6 +29,8 @@ export function useActionOrb(home, reducedMotion) {
   const frame = useRef(0);
   const rest = useRef(null);
   const mergeTimer = useRef(null);
+  // Out beside the bear orb only to think (it never flew to a target).
+  const beside = useRef(false);
   const stop = () => { cancelAnimationFrame(frame.current); clearTimeout(rest.current); };
 
   // To `to` over `ms` (the flight's own length when null), along the widget's curve; then `landed`.
@@ -50,6 +54,7 @@ export function useActionOrb(home, reducedMotion) {
 
   const merge = useCallback(() => {
     at.current = null;
+    beside.current = false;
     setOrb(null);
     if (reducedMotion()) return;
     setMerging(true);
@@ -66,12 +71,25 @@ export function useActionOrb(home, reducedMotion) {
   const aim = useCallback((event) => {
     const shown = { label: event.label || '', dir: event.dir || null, from: event.from || null };
     if (typeof event.x !== 'number' || typeof event.y !== 'number') {
+      // Thinking with the orb home: it comes out beside the bear orb, and goes back in when the thinking is over.
+      if (event.stage === 'clear') {
+        if (beside.current) { beside.current = false; merge(); return; }
+        setOrb((o) => (o && o.stage === 'think' ? { ...o, stage: 'aim' } : o));
+        return;
+      }
+      if (!at.current && event.stage === 'think') {
+        beside.current = true;
+        const p = { x: homeRef.current.x + BESIDE.x, y: homeRef.current.y + BESIDE.y };
+        fly(p, reducedMotion() ? 0 : 240, { ...shown, stage: 'think' });
+        return;
+      }
       if (at.current) { clearTimeout(rest.current); setOrb((o) => (o ? { ...o, stage: event.stage } : o)); }
       return;
     }
+    beside.current = false;
     fly({ x: event.x, y: event.y }, typeof event.ms === 'number' ? event.ms : null, { ...shown, stage: 'aim' },
       () => setOrb((o) => (o ? { ...o, stage: event.stage } : o)));
-  }, [fly]);
+  }, [fly, merge, reducedMotion]);
 
   /** main's `aim_end`: how the steps ended, shown where it is; then home after a rest. A stop: gone at once. */
   const end = useCallback((how) => {

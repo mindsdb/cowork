@@ -710,9 +710,20 @@ export class ComputerHost {
     if (how === 'stopped') this.aimAt = null;
   }
 
-  /** A stage shown where the orb is, while it's out. */
-  aimStage(stage: 'think' | 'ask' | 'look'): void {
-    if (this.aimAt && Date.now() - this.aimEndedAt < AIM_REST_MS) this.deps.widget.sendEvent({ kind: 'aim', stage, label: '', ms: 0 });
+  /** A stage shown where the orb is while it's out; 'think' with the orb home shows it beside the bear orb (the step
+      picker, Jev, a consult or a compose working); 'clear' ends that. Never while the person hid the widget. */
+  private aimThinking = false;
+  aimStage(stage: 'think' | 'ask' | 'look' | 'clear'): void {
+    const widget = this.deps.widget;
+    if (!widget.open || !widget.visible) return;
+    const out = Boolean(this.aimAt) && (this.aimEndedAt === 0 || Date.now() - this.aimEndedAt < AIM_REST_MS);
+    if (stage === 'clear') {
+      if (this.aimThinking) widget.sendEvent({ kind: 'aim', stage: 'clear', label: '', ms: 0 });
+      this.aimThinking = false;
+      return;
+    }
+    if (stage === 'think') this.aimThinking = true;
+    if (out || stage === 'think') widget.sendEvent({ kind: 'aim', stage, label: '', ms: 0 });
   }
 
   private setActing(busy: boolean): void {

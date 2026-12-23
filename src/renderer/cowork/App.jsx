@@ -237,6 +237,7 @@ import { widgetActions, widgetsOnScreen } from './lib/voice/screenWidgets';
 import { createSeenCallBack } from './lib/voice/seenCallBack';
 import { createComputerTasks, itemLines } from './lib/voice/computerTasks';
 import { createStepTurns } from './lib/voice/stepTurn';
+import { createAimThinking } from './lib/voice/aimThinking';
 import { getAskBefore } from './lib/voice/computerAskPrefs';
 import {
   callNeedActions, createCallNeeds, openNeeds,
@@ -257,6 +258,9 @@ import { stopEverything, voiceWorkPending } from './lib/voice/stopKeys';
 import { operatorCallRow, sendDevText } from './lib/voice/devText';
 import { SharedArtifactPreview } from './components/artifact/SharedArtifactPreview';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+
+// The action orb thinks while the step picker, Jev, a consult or a compose works (one count for the whole window).
+const aimThinking = createAimThinking((stage) => (host.computerCapabilities().includes('open_app') ? host.computerNav('aim_stage', { stage }) : null));
 
 // Dev: the speech log's rows that go to the text log only (voice-text.jsonl), not to voice-turns.jsonl.
 const DEV_TEXT_ONLY = new Set(['speech_submit', 'said', 'agent_audio', 'mic', 'call_start']);
@@ -1023,12 +1027,14 @@ function AppCore() {
       // Step-by-step mode, only when the shell was started with COWORK_VOICE_STEP_MODE=1.
       // A stuck step consults the person's reasoning model once (POST /voice/consult, kind "step"); "One moment." when slow.
       stepTurn: host.voiceStepMode ? createStepTurns({
-        nav: (op, args) => host.computerNav(op, args), step: voiceStep, os: host.computerOs() === 'win32' ? 'win' : 'mac', callSince: () => callStartRef.current,
-        consult: (body) => voiceConsult(body), consultOutcome: voiceConsultOutcome,
+        nav: (op, args) => host.computerNav(op, args), step: aimThinking(voiceStep), os: host.computerOs() === 'win32' ? 'win' : 'mac', callSince: () => callStartRef.current,
+        // A consult and a compose (the consult route) think on the action orb too.
+        consult: aimThinking((body) => voiceConsult(body)), consultOutcome: voiceConsultOutcome,
         say: (line) => callNeedsSeenRef.current.voiceCall?.tell(`Say exactly this now, once, and nothing more: "${line}"`, { source: 'step-consult', priority: 2, said: line, ack: true, ackWithin: 1500, event: `step-consult:${Date.now()}` }),
         log: import.meta.env.DEV ? (row) => sendDevText(host.computerNav, 'route_log', row) : null,
       }) : null,
-      decide: decideTool,
+      // Jev deciding: the action orb thinks.
+      decide: aimThinking(decideTool),
       openApp: (name) => host.runComputerAction('open_app', { name }),
       // "clock", "Zoom": the installed app it means, with its bundle id (main's app catalog).
       resolveApp: (name) => host.computerNav('resolve_app', { name }),

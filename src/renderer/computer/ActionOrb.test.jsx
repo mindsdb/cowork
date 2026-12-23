@@ -79,6 +79,23 @@ describe('the action orb', () => {
     expect(hook.result.current.merging).toBe(false);
   });
 
+  it('thinks beside the bear orb while it is home, and goes back in when the thinking is over; out, it thinks where it is', () => {
+    const hook = renderHook(() => useActionOrb(home, motion));
+    act(() => hook.result.current.aim({ kind: 'aim', stage: 'think', label: '', ms: 0 }));
+    run(300);
+    expect(hook.result.current.orb).toMatchObject({ stage: 'think', x: home.x - 38, y: home.y - 30 });
+    act(() => hook.result.current.aim({ kind: 'aim', stage: 'clear', label: '', ms: 0 }));
+    expect(hook.result.current.orb).toBeNull();
+    expect(hook.result.current.merging).toBe(true);
+    // Out at a target: the thinking shows there, and clearing it leaves the orb there.
+    act(() => hook.result.current.aim({ kind: 'aim', stage: 'click', label: '', ms: 300, x: 50, y: 60 }));
+    run(400);
+    act(() => hook.result.current.aim({ kind: 'aim', stage: 'think', label: '', ms: 0 }));
+    expect(hook.result.current.orb).toMatchObject({ stage: 'think', x: 50, y: 60 });
+    act(() => hook.result.current.aim({ kind: 'aim', stage: 'clear', label: '', ms: 0 }));
+    expect(hook.result.current.orb).toMatchObject({ stage: 'aim', x: 50, y: 60 });
+  });
+
   it('draws the stage as data-action, the scroll direction, and the label', () => {
     const { container, rerender } = render(<ActionOrb orb={null} />);
     expect(container.firstChild).toBeNull();

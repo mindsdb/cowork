@@ -11,9 +11,11 @@ export interface AimPoint { x: number; y: number }
 /** What the orb shows: where it is going, and what the step does there. */
 export type AimStage =
   | 'aim' | 'click' | 'double' | 'type' | 'scroll' | 'drag'
-  | 'look' | 'think' | 'ask' | 'done' | 'stuck' | 'stopped';
+  | 'look' | 'think' | 'ask' | 'done' | 'stuck' | 'stopped'
+  /** The thinking it showed is over (the step came back). */
+  | 'clear';
 
-export const AIM_STAGES: readonly AimStage[] = ['aim', 'click', 'double', 'type', 'scroll', 'drag', 'look', 'think', 'ask', 'done', 'stuck', 'stopped'];
+export const AIM_STAGES: readonly AimStage[] = ['aim', 'click', 'double', 'type', 'scroll', 'drag', 'look', 'think', 'ask', 'done', 'stuck', 'stopped', 'clear'];
 
 /** The first flight, out of the widget orb: the short end of the widget's own flight (flight.ts, 0.55–1.2 s). */
 export const AIM_FIRST_MS = 550;

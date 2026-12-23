@@ -194,7 +194,8 @@ export interface NavDeps {
   /** The steps ended: the orb shows how, then goes home into the widget orb. */
   aimEnd?: (how: 'done' | 'stuck' | 'stopped' | 'ask') => void;
   /** A stage the orb shows where it is (the step picker thinking, a question asked out loud). */
-  aimStage?: (stage: 'think' | 'ask' | 'look') => void;
+  /** A stage the orb shows where it is, or beside the bear orb when it is home; 'clear' when the step came back. */
+  aimStage?: (stage: 'think' | 'ask' | 'look' | 'clear') => void;
   /** "Show the orb while acting" (Settings › Computer control), kept by main; on by default. */
   showOrb?: () => boolean;
   saveShowOrb?: (on: boolean) => void;
@@ -1840,7 +1841,7 @@ export function createComputerNav(deps: NavDeps) {
     deps.saveShowOrb?.(on);
     return showOrb();
   }
-  const aimStage = (stage: 'think' | 'ask' | 'look'): void => { deps.aimStage?.(stage); };
+  const aimStage = (stage: 'think' | 'ask' | 'look' | 'clear'): void => { deps.aimStage?.(stage); };
   function setAskBefore(ask: AskBefore): AskBefore {
     deps.saveAskBefore?.(ask);
     return askBefore();
@@ -2050,7 +2051,7 @@ export function registerComputerNav(
     if (op === 'show_orb') return { on: nav.showOrb() };
     if (op === 'set_show_orb') return { on: nav.setShowOrb(given.on !== false) };
     if (op === 'aim_stage') {
-      if (given.stage === 'think' || given.stage === 'ask' || given.stage === 'look') nav.aimStage(given.stage);
+      if (given.stage === 'think' || given.stage === 'ask' || given.stage === 'look' || given.stage === 'clear') nav.aimStage(given.stage);
       return { ok: true };
     }
     if (op === 'set_ask_before') return { ask: nav.setAskBefore(askBeforeOf(given.ask)) };

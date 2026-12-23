@@ -715,6 +715,26 @@ describe('the action orb', () => {
     expect(widget.sendEvent).not.toHaveBeenCalled();
   });
 
+  it('thinks beside the bear orb when it is home, where it is when out, and clears only what it showed', async () => {
+    const { h, widget } = host();
+    h.aimStage('clear');
+    expect(widget.sendEvent).not.toHaveBeenCalled();
+    h.aimStage('think');
+    expect(widget.sendEvent).toHaveBeenLastCalledWith({ kind: 'aim', stage: 'think', label: '', ms: 0 });
+    // An ask with the orb home shows nothing.
+    widget.sendEvent.mockClear();
+    h.aimStage('ask');
+    expect(widget.sendEvent).not.toHaveBeenCalled();
+    h.aimStage('clear');
+    expect(widget.sendEvent).toHaveBeenLastCalledWith({ kind: 'aim', stage: 'clear', label: '', ms: 0 });
+    widget.sendEvent.mockClear();
+    h.aimStage('clear');
+    expect(widget.sendEvent).not.toHaveBeenCalled();
+    await h.aim({ stage: 'click', point: { x: 50, y: 50 }, label: '' }, async () => {});
+    h.aimStage('ask');
+    expect(widget.sendEvent).toHaveBeenLastCalledWith({ kind: 'aim', stage: 'ask', label: '', ms: 0 });
+  });
+
   it('never flies while the person hid the widget', async () => {
     const { h, widget } = host();
     (widget as unknown as { visible: boolean }).visible = false;

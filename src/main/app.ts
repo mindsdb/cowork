@@ -2201,7 +2201,7 @@ function setupIPC() {
     saveShowOrb: (on) => computerShowOrb.set(on),
     aim: (aim) => (computerShowOrb.get() ? computerControl.aim(aim) : Promise.resolve()),
     aimEnd: (how) => computerControl.aimEnd(how),
-    aimStage: (stage) => { if (computerShowOrb.get()) computerControl.aimStage(stage); },
+    aimStage: (stage) => { if (stage === 'clear' || computerShowOrb.get()) computerControl.aimStage(stage); },
     dryRun: process.env.COWORK_COMPUTER_DRY_RUN === '1',
     // switch_app: the same matching and launch as open_app.
     openApp: (name) => openComputerApp(name, computerActionDeps()),
