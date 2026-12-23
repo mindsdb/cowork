@@ -45,6 +45,7 @@ import type { StepIconName } from '../../components/steps/stepIcons';
 import '../../code/code.css';
 import { trustAnswerLabel } from '../agents/terminalPromptText';
 import { clockTime, dateTitle, dayLabel, stepTimeLabel, stepWords } from '../inbox/inboxLabels';
+import { workWordKey } from '../inbox/stageState';
 import type { WatchCause } from '../inbox/inboxModel';
 import { useNow } from '../inbox/useNow';
 import { PartTime } from '../parts';
@@ -244,7 +245,7 @@ function StepHeader({ step, label, endedAt, current, state, now }: {
     {endedAt !== null ? <Check aria-hidden size={12} className="factory-chat__step-check" /> : <span aria-hidden className="factory-chat__step-dot" />}
     <span className="factory-chat__step-name">{label ?? t('steps.' + step, { defaultValue: stepWords(step) })}</span>
     {endedAt !== null
-      ? <span className="factory-chat__step-state">{t('workItemPage.steps.done')}{' '}
+      ? <span className="factory-chat__step-state">{t(workWordKey('done'))}{' '}
         <span title={dateTitle(endedAt, i18n.language)}>{stepTimeLabel(endedAt, now, i18n.language)}</span></span>
       : state && <span className="factory-chat__step-state">{state}</span>}
   </h3>;

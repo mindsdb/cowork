@@ -106,7 +106,7 @@ import {
   useWorkItemControlCalls,
   type WorkItemControl,
 } from './WorkItemControls';
-import { CostCard, StepsCard } from './WorkItemPanel';
+import { CostCard, StagesCard } from './WorkItemPanel';
 import { WorkItemModeLine, WorkItemModeSwitch, useWorkItemMode } from './WorkItemMode';
 import { DueEditor, PriorityEditor, PropertyEditorFailure, usePropertyEditor, WorkItemProperties, type PropertyRequest } from './WorkItemProperties';
 import { useStartingAgent } from './useStartingAgent';
@@ -123,7 +123,7 @@ import { useWorkItemHistory } from './useWorkItemHistory';
 import { awaitsNextAgent, closeCard, currentAgent, showsDraftFrame, signOffAgent, startCard, waitsForTicket } from './workItemControlView';
 import { WorkItemPlanLine } from './WorkItemPlanLine';
 import {
-  activityEntries, agentGroups, costSummary, creatorAgent, stepRows, ticketSource, versionAgent, workItemFindings, type ActivityFilter,
+  activityEntries, agentGroups, costSummary, creatorAgent, stageCardRows, ticketSource, versionAgent, workItemFindings, type ActivityFilter,
   type BlockLabel, type DescriptionChange,
 } from './workItemView';
 import { SafeCodeExternalLink } from '../../code/SafeCodeExternalLink';
@@ -649,7 +649,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
                     <WorkItemProperties item={item} projectName={projectName?.(item.project_id)} creator={creator}
                       request={request} onRequestHandled={() => setRequest(null)} />
                   </PanelCard>
-                  <PanelCard title={t('workItemPage.cards.steps')}><StepsCard rows={stepRows(entry)} /></PanelCard>
+                  <PanelCard title={t('workItemPage.cards.stages')}><StagesCard rows={stageCardRows(entry)} /></PanelCard>
                   <PanelCard title={t('workItemPage.cards.cost')}><CostCard summary={cost} /></PanelCard>
                   {tab !== 'activity' && <PanelCard title={t('workItemPage.activity.title')} action={<button type="button" className="factory-panel-card__action"
                     onClick={() => setTab('activity')}>{t('workItemPage.activity.seeAll')}</button>}>

@@ -18,6 +18,7 @@ import { createSendQueueStore, SendQueueStoreProvider } from '../queue/sendQueue
 import {
   AgentRow, attemptRowId, AttemptRow, changeCardCoordinators, CoordinatorRow, coordinatorsDot, type AgentRowProps, type AttemptRowProps,
 } from './AgentRow';
+import { agentWork } from '../inbox/stageState';
 
 const clock = (at: string) => new Intl.DateTimeFormat('en', { timeStyle: 'short' }).format(Date.parse(at));
 
@@ -28,7 +29,7 @@ const cost: SessionCost = {
 
 function rowOf(row: InboxAgent, props: Partial<AgentRowProps> = {}) {
   return <ListGroup aria-label="Agents">
-    <AgentRow agent={row} step={null} attempts={[]} attemptsOpen={false} onToggleAttempts={vi.fn()} listId="agents" cost={undefined}
+    <AgentRow agent={row} work={agentWork(row, null, [])} step={null} attempts={[]} attemptsOpen={false} onToggleAttempts={vi.fn()} listId="agents" cost={undefined}
       showCost={false} asks={0} now={NOW} models={undefined} artifacts={[]} onEnd={vi.fn()} onDeleteRecords={vi.fn()} onOpenPage={vi.fn()} onOpenArtifact={vi.fn()} {...props} />
   </ListGroup>;
 }
@@ -68,7 +69,7 @@ describe("a state column's room", () => {
   it("marks the state of an agent at a usage limit, whose time can outgrow the column, and no other row's", () => {
     const limited: InboxAgent = { ...build, state: 'limit_reached', line_code: 'limit_reached', state_since: minutesAgo(300), last_signal_at: minutesAgo(90) };
     const view = render(rowOf(limited));
-    expect(stateOf('n1')).toHaveTextContent(/^Waiting on you · no news since /);
+    expect(stateOf('n1')).toHaveTextContent(/^Needs you · no news since /);
     expect(stateOf('n1')).toHaveClass(LIMITED);
     expect(stateOf('n1')).toHaveAttribute('title', dateTitle(minutesAgo(90), 'en'));
     view.rerender(rowOf(build));
@@ -225,14 +226,14 @@ describe('an Agents row', () => {
     const ended = within(row).getByText('Failed: it exited with code 1');
     const records = within(row).getByText('Records deleted · its findings and PRs stay');
     expect(ended.compareDocumentPosition(records) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(stateOf('n1')).toHaveTextContent(/^Failed · records deleted$/);
+    expect(stateOf('n1')).toHaveTextContent(/^Stopped · records deleted$/);
     expect(row).not.toHaveTextContent(clock(minutesAgo(60)));
 
     /* With Show cost on, "records deleted" stands once, in the time's place,
        and the cost column stays empty: no cost and none of its notes. */
     view.rerender(rowOf(failed, { cost, showCost: true }));
     expect(within(row).getAllByText(/records deleted/i)).toHaveLength(2);
-    expect(stateOf('n1')).toHaveTextContent(/^Failed · records deleted$/);
+    expect(stateOf('n1')).toHaveTextContent(/^Stopped · records deleted$/);
     expect(row.querySelector('.factory-agents__cost')).toHaveTextContent(/^$/);
     expect(row).not.toHaveTextContent(/\$|conversations|served by|no price|cost unavailable/);
   });
@@ -291,10 +292,10 @@ describe('an Agents row', () => {
 
   it('keeps its one time in its state with Show cost on, and its cost alone in the cost column', () => {
     const view = render(rowOf(build, { cost }));
-    expect(stateOf('n1')).toHaveTextContent(/^Waiting on you · 17 min$/);
+    expect(stateOf('n1')).toHaveTextContent(/^Needs you · 17 min$/);
     expect(screen.queryByText('$3.10')).toBeNull();
     view.rerender(rowOf(build, { cost, showCost: true }));
-    expect(stateOf('n1')).toHaveTextContent(/^Waiting on you · 17 min$/);
+    expect(stateOf('n1')).toHaveTextContent(/^Needs you · 17 min$/);
     expect(screen.getByText('$3.10')).toHaveClass('factory-agents__cost');
     expect(document.querySelector('[data-session-id="n1"]')).not.toHaveTextContent('42 min');
   });
@@ -313,12 +314,12 @@ describe('an Agents row', () => {
 
   it('says its state as a word in the state\'s ink, then one time, with the full date and time on hover', () => {
     const cases: [Partial<InboxAgent>, RegExp, string][] = [
-      [{ group: 'needs_you', state: 'needs_you', line_code: 'needs_you' }, /^Waiting on you · 17 min$/, 'text-warning-text'],
+      [{ group: 'needs_you', state: 'needs_you', line_code: 'needs_you' }, /^Needs you · 17 min$/, 'text-warning-text'],
       [{ group: 'working', state: 'working', line_code: 'working' }, /^Working · 17 min$/, 'text-[color:color-mix(in_srgb,var(--accent)_65%,var(--ink))]'],
-      [{ group: 'idle', state: 'idle', line_code: 'idle' }, /^Idle · 17 min$/, 'text-ink-2'],
+      [{ group: 'idle', state: 'idle', line_code: 'idle' }, /^Stopped · 17 min$/, 'text-ink-2'],
       [{ group: 'stopped', state: 'stopped', line_code: 'stopped' }, /^Stopped · 17 min$/, 'text-ink-2'],
-      [{ group: 'stopped', state: 'failed', line_code: 'failed' }, /^Failed · 17 min$/, 'text-danger'],
-      [{ group: 'ended', state: 'done', line_code: 'done' }, /^Ended · 17 min$/, 'text-ink-2'],
+      [{ group: 'stopped', state: 'failed', line_code: 'failed' }, /^Stopped · 17 min$/, 'text-danger'],
+      [{ group: 'ended', state: 'done', line_code: 'done' }, /^Done · 17 min$/, 'text-ink-2'],
     ];
     for (const [fields, text, ink] of cases) {
       const view = render(rowOf({ ...build, ...fields }));
@@ -336,12 +337,12 @@ describe('an Agents row', () => {
     const view = render(rowOf(build, { step: { kind: 'step', step: 'plan' } }));
     const row = () => document.querySelector<HTMLElement>('[data-session-id="n1"]')!;
     expect(row().querySelector('.factory-agents__step')).toHaveTextContent(/^Build plan$/);
-    expect(within(row()).getByRole('button', { name: 'Build · Waiting on you · 17 min · Build plan · Claude · your sign-in · Opus 5.5' })).toBeVisible();
+    expect(within(row()).getByRole('button', { name: 'Build · Needs you · 17 min · Build plan · Claude · your sign-in · Opus 5.5' })).toBeVisible();
     view.rerender(rowOf(build, { step: { kind: 'signed_off' } }));
     expect(row().querySelector('.factory-agents__step')).toHaveTextContent(/^Signed off$/);
     view.rerender(rowOf(build, { step: null }));
     expect(row().querySelector('.factory-agents__step')).toHaveTextContent(/^$/);
-    expect(within(row()).getByRole('button', { name: 'Build · Waiting on you · 17 min · Claude · your sign-in · Opus 5.5' })).toBeVisible();
+    expect(within(row()).getByRole('button', { name: 'Build · Needs you · 17 min · Claude · your sign-in · Opus 5.5' })).toBeVisible();
   });
 
   it('shows its chips: harness and model, effort, Ultracode or the Codex access mode, and its asks', () => {
@@ -417,7 +418,7 @@ describe('an Agents row', () => {
     expect(within(row).getByText('Answer')).toBeVisible();
     expect(within(row).getByText('Anton · Sonnet 5.5')).toBeVisible();
     expect(row).not.toHaveTextContent('Medium');
-    expect(stateOf('a1')).toHaveTextContent(/^Idle · 3 h$/);
+    expect(stateOf('a1')).toHaveTextContent(/^Stopped · 3 h$/);
   });
 
   it("names an Anton agent's MindsHub model by the name Cowork's composer gives it", () => {
@@ -432,7 +433,7 @@ describe('an Agents row', () => {
     const line = screen.getByText('Its chat was deleted');
     expect(line).toBeVisible();
     expect(line).toHaveClass('text-ink-2');
-    expect(stateOf('a1')).toHaveTextContent(/^Ended · 20 min$/);
+    expect(stateOf('a1')).toHaveTextContent(/^Done · 20 min$/);
   });
 
   it("says on its own line that a working agent started without Cowork's skills and tools, beside its watch line", () => {
@@ -815,8 +816,8 @@ describe("an Anton row's page and artifacts", () => {
     ['stopped', { group: 'stopped', state: 'stopped', line_code: 'stopped_no_note' }, 'Stopped, no note'],
     ['interrupted', { group: 'stopped', state: 'interrupted', line_code: 'interrupted' },
       'Interrupted when Cowork closed, in the middle of a step'],
-    /* A plain "Failed" line would only repeat the state's word. */
-    ['failed', { group: 'stopped', state: 'failed', line_code: 'failed' }, null],
+    /* The state reads Stopped, so the line says that it failed. */
+    ['failed', { group: 'stopped', state: 'failed', line_code: 'failed' }, 'Failed'],
     ['ended', { group: 'ended', state: 'done', line_code: 'chat_deleted' }, 'Its chat was deleted'],
   ] as const)('keeps its own line, not the page, while it is %s', (_name, fields, text) => {
     render(rowOf({ ...working, ...fields }));
@@ -867,7 +868,7 @@ describe("a step's earlier attempts", () => {
   const second = agent('b2', build.work_item_id, { name: 'build-2', group: 'ended', state: 'done', line_code: 'done', state_since: minutesAgo(9) });
   const attempts = [{ agent: second, number: 2 }, { agent: first, number: 1 }];
   const attemptOf = (props: Partial<AttemptRowProps> = {}) => <ListGroup aria-label="Agents">
-    <AttemptRow attempt={attempts[0]} stepTitle="Build" end={null} listId="agents" cost={undefined} showCost={false} now={NOW} {...props} />
+    <AttemptRow attempt={attempts[0]} work="done" stepTitle="Build" end={null} listId="agents" cost={undefined} showCost={false} now={NOW} {...props} />
   </ListGroup>;
 
   it('offers no button on a step that ran once', () => {
@@ -904,13 +905,13 @@ describe("a step's earlier attempts", () => {
     const row = document.querySelector<HTMLElement>('[data-session-id="b2"]')!;
     expect(row).toHaveAttribute('id', attemptRowId('agents', 'b2'));
     expect(row).toHaveClass('factory-agents__attempt');
-    expect(row.querySelector('.factory-agents__state')).toHaveTextContent(/^Ended · 9 min$/);
+    expect(row.querySelector('.factory-agents__state')).toHaveTextContent(/^Done · 9 min$/);
     expect(row.querySelector('.factory-agents__step')).toHaveTextContent(/^Sent back with a note“Keep the slow tests in their own job.”$/);
     expect(within(row).getByText('$0.41')).toHaveClass('factory-agents__cost');
     /* An attempt has no dot, no chips and no menu. */
     expect(row.querySelector('.factory-dot, .factory-row__chips')).toBeNull();
     expect(within(row).getAllByRole('button').map(button => button.getAttribute('aria-label'))).toEqual([
-      'Build · Attempt 2 · Ended · 9 min · Sent back with a note · $0.41', 'Open attempt 2 of Build, read-only',
+      'Build · Attempt 2 · Done · 9 min · Sent back with a note · $0.41', 'Open attempt 2 of Build, read-only',
     ]);
     await userEvent.click(within(row).getByRole('button', { name: 'Open attempt 2 of Build, read-only' }));
     await userEvent.click(within(row).getByRole('button', { name: /^Build · Attempt 2/ }));
@@ -1020,7 +1021,7 @@ describe("the coordinator's row", () => {
   it('says its state and how long it has been in it, as any row does, and never how long it has been open', () => {
     const since = { state_since: minutesAgo(6) };
     const view = show(coordinator({ group: 'needs_you', state: 'needs_you', line_code: 'needs_you', ...since }));
-    expectLine('The general project', 'Claude · your sign-in · Opus 5.5', /^Waiting on you · 6 min$/);
+    expectLine('The general project', 'Claude · your sign-in · Opus 5.5', /^Needs you · 6 min$/);
     expect(detail()).toBeNull();
     view.unmount();
 
@@ -1174,7 +1175,7 @@ describe("the coordinator's row", () => {
     working.unmount();
 
     show(coordinator({ group: 'ended', state: 'done', line_code: 'done', records_deleted: true }));
-    expectLine('The general project', 'Claude · your sign-in · Opus 5.5', /^Ended · records deleted$/);
+    expectLine('The general project', 'Claude · your sign-in · Opus 5.5', /^Done · records deleted$/);
     expect(screen.getByText(records)).toBeVisible();
   });
 
@@ -1183,8 +1184,8 @@ describe("the coordinator's row", () => {
       [{ group: 'idle', state: 'idle', line_code: 'idle' }, 'Idle', 'idle'],
       [{ group: 'working', state: 'working', line_code: 'working' }, 'Working', 'working'],
       [{ group: 'stopped', state: 'stopped', line_code: 'stopped', state_since: minutesAgo(20) }, 'Stopped', 'stopped'],
-      [{ group: 'ended', state: 'done', line_code: 'done' }, 'Ended', 'done'],
-      [{ group: 'needs_you', state: 'needs_you', line_code: 'needs_you' }, 'Waiting on you', 'needs_you'],
+      [{ group: 'ended', state: 'done', line_code: 'done' }, 'Done', 'done'],
+      [{ group: 'needs_you', state: 'needs_you', line_code: 'needs_you' }, 'Needs you', 'needs_you'],
     ];
     for (const [fields, word, dot] of cases) {
       const view = show(coordinator(fields));
@@ -1228,7 +1229,7 @@ describe("the coordinator's row", () => {
     const row = document.querySelector<HTMLElement>('[data-session-id="coord"]')!;
     expect(row.querySelector('.factory-dot')).toHaveAttribute('data-state', 'needs_you');
     /* The card waits on the user, so the working coordinator reads as waiting, in the warning ink. */
-    expect(stateOf('coord')!.querySelector('.factory-agents__word')).toHaveTextContent(/^Waiting on you$/);
+    expect(stateOf('coord')!.querySelector('.factory-agents__word')).toHaveTextContent(/^Needs you$/);
     expect(stateOf('coord')!.querySelector('.factory-agents__word')).toHaveClass('text-warning-text');
   });
 });

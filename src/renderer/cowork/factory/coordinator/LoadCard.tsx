@@ -20,7 +20,7 @@ type Translate = (key: string, vars?: Record<string, unknown>) => string;
 const MEMORY_STEPS: Readonly<Record<MemoryLevel, number>> = { normal: 1, warning: 2, critical: 3 };
 
 /* A harness line's words after its name, in two parts: what runs, "2
-   running", and who of those waits on the user, "both waiting on you", or
+   running", and who of those waits on the user, "both need you", or
    null when none does. The board draws the second part in the warning tone. */
 export interface HarnessWords {
   running: string;

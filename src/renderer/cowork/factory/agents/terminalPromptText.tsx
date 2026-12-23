@@ -10,7 +10,7 @@ const PATH = 'font-mono text-[11.5px]';
 
 /* A terminal prompt's line (terminalPromptLine) as the Agents row and the
    agent's Chat draw it: a trust wait that names its folder by its path sets
-   the path in code type, "Waiting to trust `~/code/cowork/docs`, inside
+   the path in code type, "Needs you to trust `~/code/cowork/docs`, inside
    mindsdb/cowork". null for any other line. `t` is the `factoryAgents`
    translator. */
 export function terminalPromptText(t: Translate, row: PromptRow | null): ReactNode {

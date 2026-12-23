@@ -34,10 +34,11 @@
     "droppedRunning": "{count, plural, one {Dropped, # agent still running} other {Dropped, # agents still running}}",
     "unpushed": "Unpushed branch: {branch}",
     "checkFailed": "Cowork could not check all local changes. Try again before continuing.",
-    "openCount": "{count, plural, one {One thing is still open} other {# things are still open}}",
+    "openCount": "{count, plural, one {# thing is still open} other {# things are still open}}",
     "running": "{name} is still running.",
+    "needsYou": "{name} needs you.",
     "stopHelp": "It writes a note on where it is, then ends.",
-    "keepHelp": "The work item stays under In progress until the agent ends.",
+    "keepHelp": "The work item stays open until {name} ends.",
     "closeHelp": "Closing withdraws the open asks. The work item moves to Done, and you can reopen it.",
     "dropHelp": "The work item is dropped. You can undo the drop.",
     "closeWaits": "Close waits until Cowork reconnects.",
@@ -160,7 +161,7 @@
   "row": {
     "took": "Done · took {took}",
     "tookWithEstimate": "Done · took {took}, estimate {estimate}",
-    "waitsOnYou": "Waits on you",
+    "waitsOnYou": "Needs you",
     "waiting": "waiting {time}",
     "running": "running {time}",
     "idleSince": "Idle since {day}",
@@ -332,6 +333,15 @@
     "failed": "Failed",
     "done": "Ended"
   },
+  "workStates": {
+    "needs_you": "Needs you",
+    "working": "Working",
+    "stopped": "Stopped",
+    "done": "Done",
+    "idle": "Idle",
+    "sent_back": "Sent back",
+    "not_started": "Not started"
+  },
   "prStates": {
     "draft": "draft",
     "open": "open",
@@ -348,10 +358,11 @@
     "partsFailed": "{count} failed",
     "segment": {
       "done": "{agent} done",
-      "waiting": "{agent} waits on you",
-      "running": "{agent} running",
-      "idle": "{agent} idle",
-      "next": "{agent} next"
+      "needs_you": "{agent} needs you",
+      "working": "{agent} working",
+      "stopped": "{agent} stopped",
+      "sent_back": "{agent} sent back",
+      "not_started": "{agent} next"
     },
     "barWithStep": "{step}. {states}",
     "signedOff": "Signed off"
@@ -458,7 +469,7 @@
     "views": "Work item views",
     "overview": "Overview",
     "rightHalf": "The agents, the findings and the details",
-    "waits": "What waits on you",
+    "waits": "What needs you",
     "findingsFailed": "Couldn’t load this work item’s findings.",
     "descriptionFailed": "Couldn’t load the description’s history.",
     "loadError": "Couldn’t load this work item.",
@@ -471,7 +482,7 @@
       "description": "Description",
       "findings": "Findings",
       "properties": "Properties",
-      "steps": "Steps",
+      "stages": "Stages",
       "cost": "Time and cost"
     },
     "findings": {
@@ -490,13 +501,8 @@
       "createdBy": "{day}, by you",
       "createdByAgent": "{day}, by {agent}"
     },
-    "steps": {
-      "none": "No steps yet.",
-      "done": "Done",
-      "notStarted": "Not started",
-      "waitsOnYou": "Waiting on you",
-      "waitsOnYouStep": "{step} · waiting on you",
-      "current": "In progress"
+    "stages": {
+      "none": "No stages yet."
     },
     "cost": {
       "work": "Work",
@@ -608,7 +614,7 @@
       "pick": "Pick one in Project settings"
     },
     "mode": {
-      "autoNote": "Auto answers only what opens from now on, and only on MindsHub. On your own sign-in or key, what reaches the Inbox still waits on you. On any sign-in, each Claude Code agent that starts from now on runs in Claude Code’s auto mode, which decides the asks it can. Linear, GitHub and push still wait on you. Auto starts the next agent only if the proposal and the kind’s row (or the default when that row is unavailable) both select a MindsHub harness. It can still approve plans, sign off, and answer questions with a suggested option for agents running on MindsHub."
+      "autoNote": "Auto answers only what opens from now on, and only on MindsHub. On your own sign-in or key, what reaches the Inbox still needs you. On any sign-in, each Claude Code agent that starts from now on runs in Claude Code’s auto mode, which decides the asks it can. Linear, GitHub and push still need you. Auto starts the next agent only if the proposal and the kind’s row (or the default when that row is unavailable) both select a MindsHub harness. It can still approve plans, sign off, and answer questions with a suggested option for agents running on MindsHub."
     },
     "startCard": {
       "kind": "Kind",
@@ -667,7 +673,7 @@
       "label": "Kind"
     },
     "step": {
-      "label": "Step"
+      "label": "Stage"
     },
     "project": {
       "label": "Project"
@@ -699,7 +705,7 @@
   "changes": {
     "label": "Changes the coordinator proposes",
     "appliedLabel": "Changes applied",
-    "heading": "Plan · waits on you",
+    "heading": "Changes · Needs you",
     "applied": "Applied, {applied} of {total}",
     "dismiss": "Dismiss",
     "apply": "Apply selected",

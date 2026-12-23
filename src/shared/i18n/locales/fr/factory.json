@@ -303,7 +303,7 @@
       "pill": "Mode : {mode}",
       "foot": "Votre choix est conservé pour ce projet.",
       "notes": {
-        "manual": "Vous attend à chaque demande.",
+        "manual": "A besoin de vous à chaque demande.",
         "auto": "Le mode auto de Claude Code décide des demandes qu’il peut. Linear, GitHub et push vous attendent toujours."
       }
     },
@@ -704,7 +704,7 @@
     },
     "autoTag": {
       "answers": "Auto répond à celle-ci",
-      "waits": "Vous attend"
+      "waits": "A besoin de vous"
     },
     "kept": {
       "cut": {
@@ -796,7 +796,7 @@
     "zoomDiagramNamed": "Agrandir le diagramme : {alt}",
     "actualSize": "Taille réelle",
     "needsWord": {
-      "open": "En attente de votre avis",
+      "open": "A besoin de vous",
       "answered": "Répondu"
     }
   },
@@ -1111,7 +1111,7 @@
   "agent": {
     "position": "Agent {position} sur {total}",
     "signOffStep": {
-      "open": "Validation, en attente de vous. Ouvrir la validation.",
+      "open": "La validation a besoin de vous. Ouvrir la validation.",
       "signedOff": "Validé {time}"
     },
     "continue": {
@@ -1161,7 +1161,6 @@
     "close": "Fermer la page de {agent}",
     "running": "En cours",
     "exited": "Terminé avec le code {code}",
-    "ended": "Clôturé",
     "restarting": "Redémarrage",
     "resume": "Reprendre",
     "resumeAgent": "Reprendre {agent}",
@@ -1456,8 +1455,7 @@
       "done": "Terminé {value}",
       "failed": "Échec {value}",
       "dropped": "Abandonné {value}",
-      "combined": "Fusionné {value}",
-      "ended": "Clôturé {value}"
+      "combined": "Fusionné {value}"
     },
     "group": {
       "count": "{shown, number} / {total, number}",
@@ -1744,7 +1742,7 @@
       "second_start": "Un second démarrage a trouvé le coordinateur de ce projet déjà en cours d’exécution.",
       "proposed": "Le coordinateur a demandé à être remplacé."
     },
-    "waitsOnYou": "Coordinateur, en attente de votre réponse",
+    "waitsOnYou": "Coordinateur, a besoin de vous",
     "restartTitle": "Redémarrer le coordinateur à partir de sa note ?",
     "restartBody": "Il s’est arrêté ({time}). Il redémarrera à partir de sa dernière note.",
     "stoppedAt": "Arrêté ({time})",
@@ -2058,17 +2056,17 @@
     "load": {
       "title": "Charge",
       "headline": "{count, plural, one {# agent en cours} other {# agents en cours}}",
-      "waiting": "{count} vous attendent",
+      "waiting": "{count, plural, one {# a besoin de vous} other {# ont besoin de vous}}",
       "none": "aucun en cours",
       "running": "{count, plural, other {# en cours}}",
       "withWaiting": "{running}, {waiting}",
-      "waitingSome": "{waiting} vous attendent",
-      "waitingOne": "qui vous attend",
-      "waitingBoth": "qui vous attendent tous les deux",
-      "waitingAll": "qui vous attendent tous",
+      "waitingSome": "{waiting, plural, one {# a besoin de vous} other {# ont besoin de vous}}",
+      "waitingOne": "a besoin de vous",
+      "waitingBoth": "tous les deux ont besoin de vous",
+      "waitingAll": "tous ont besoin de vous",
       "openHarness": "{harness} : {line}. Afficher ces agents dans la liste des agents",
       "memory": "Pression mémoire : {level}",
-      "note": "Compte les agents qui travaillent ou vous attendent. Les agents inactifs ou arrêtés et le coordinateur ne comptent pas."
+      "note": "Compte les agents qui travaillent ou ont besoin de vous. Les agents inactifs ou arrêtés et le coordinateur ne comptent pas."
     },
     "properties": {
       "title": "Propriétés",

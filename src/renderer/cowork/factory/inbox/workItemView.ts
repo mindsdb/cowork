@@ -4,7 +4,7 @@
  * versions and the work item's history (useWorkItemHistory), with no
  * drawing: the agents grouped by state with each one's state words, the
  * Findings card's pages,
- * the Steps card's rows, the Time and cost card's sums and shares, the
+ * the Stages card's rows, the Time and cost card's sums and shares, the
  * Activity timeline with its filters, and the labels over the description's
  * blocks that agents added. WorkItemPage draws it.
  */
@@ -15,49 +15,50 @@ import { normalizeLineBreaks } from '../../components/markdown/markdownEditorTex
 import { isEndedCard, type FactoryAsk } from '../asks/types';
 import { GROUP_ORDER } from '../agents/agentsModel';
 import type { PageSummary, PageVersion } from '../library/pages';
-import { writerOpenAsk } from '../library/trayModel';
 import type { WorkItem, WorkItemPart } from '../workItems';
 import { agentPart, buildsAPart } from '../../../../shared/factory-worktree';
-import { dotState, type DotState } from '../parts/StateDot';
+import type { DotState } from '../parts/StateDot';
 import type { PartTimeKind } from '../parts/PartTime';
 import {
-  AGENT_GROUPS, BLOCKING_ASK_KINDS, INACTIVE_SESSION_STATES, isAgentHarness, type AgentGroup, type InboxAgent, type InboxEntry,
+  BLOCKING_ASK_KINDS, isAgentHarness, type AgentGroup, type InboxAgent, type InboxEntry,
   type InboxSnapshot, type SessionCost,
 } from './inboxModel';
-import { waitsElsewhere } from './inboxLabels';
-import type { PartsCount, SegmentState } from './progress';
+import type { PartsCount } from './progress';
 import { openedHandoff } from './handoffEvents';
-import { sentBackAsk } from './stageRowView';
+import { agentWork, sentBackAsk, workDot, type AgentWork, type StageState } from './stageState';
 import { signedOffAt } from './workItemControlView';
 
-/* The dot each group's bar shows. The sidecar files only `done` under
-   `ended` (state_group in cowork-server's cowork/factory/session_state.py),
-   so that bar reads Done. */
-const GROUP_DOTS: Readonly<Record<AgentGroup, DotState>> = {
-  needs_you: 'needs_you', working: 'working', idle: 'idle', stopped: 'stopped', ended: 'done',
+/* The time each state's rows show, with its icon: how long a Needs you agent
+   has waited, how long a Working one has run, the day a Stopped one stopped,
+   and when a Done one finished. */
+const STATE_TIMES: Readonly<Record<AgentRowGroup, PartTimeKind>> = {
+  needs_you: 'waiting', working: 'running', stopped: 'stopped', done: 'done',
 };
 
-/* The time each group's rows show, with its icon: how long a Needs you agent
-   has waited, how long a Working one has run, how long an Idle one has sat,
-   the day a Stopped one stopped, and when a Done one finished. */
-const GROUP_TIMES: Readonly<Record<AgentGroup, PartTimeKind>> = {
-  needs_you: 'waiting', working: 'running', idle: 'idle', stopped: 'stopped', ended: 'done',
+/* The groups of a work item's agents: the four states an agent reads
+   (agentWork), in the page's order. Its coordinator joins no work item. */
+export const AGENT_ROW_GROUPS = ['needs_you', 'working', 'stopped', 'done'] as const satisfies readonly AgentWork[];
+export type AgentRowGroup = (typeof AGENT_ROW_GROUPS)[number];
+
+/* How the rows of each group sort: as the Agents list sorts the group. */
+const ROW_ORDER: Readonly<Record<AgentRowGroup, AgentGroup>> = {
+  needs_you: 'needs_you', working: 'working', stopped: 'stopped', done: 'ended',
 };
 
-/* What an agent's row reads in its state column (WI-Linear-a6), first match
-   first: `waiting` ("Waiting on you") while the agent waits on the user,
-   `waiting_elsewhere` ("Waiting") while it waits outside Cowork or at a
-   usage limit, `working` while a turn runs, then `failed` and `stopped`,
-   then `signed_off` ("Signed off 2:16 PM") once the user signed it off, and
-   otherwise `done` or `idle`. Before the work item's history has loaded,
-   whether the user signed the agent off is not known, so a row that would
-   read Done, Idle or Signed off reads `unknown`, with no words. */
+/* What an agent's row reads in its state column (WI-Linear-a6): its state in
+   one word (agentWork), `sent_back` while a stopped agent's redo waits on the
+   user's Start, or, on a done agent the user signed off, `signed_off`
+   ("Signed off 2:16 PM"). Before the work item's history has loaded, whether
+   the user signed the agent off is not known, so a done row reads `unknown`,
+   with no words. */
 export type AgentRowState =
-  | { kind: 'waiting' | 'waiting_elsewhere' | 'working' | 'failed' | 'stopped' | 'sent_back' | 'done' | 'idle' | 'unknown' }
+  | { kind: AgentRowGroup | 'sent_back' | 'unknown' }
   | { kind: 'signed_off'; at: string };
 
 export interface AgentRowView {
   agent: InboxAgent;
+  /* The group its row lists under. */
+  group: AgentRowGroup;
   dot: DotState;
   state: AgentRowState;
   /* Its open asks that wait on the user. */
@@ -77,15 +78,15 @@ export interface PartRowView extends Omit<AgentRowView, 'parts'> {
   /* The work item's part, once the work item lists it; until then the row
      knows only its label. */
   part: WorkItemPart | undefined;
-  /* Why a stopped part stopped, while its row reads Stopped or Failed. */
+  /* Why a stopped part stopped, while its row reads Stopped. */
   failure: string | null;
   /* The row offers Run again, which starts the part's agent again on its
-     part: while the row reads Stopped or Failed. */
+     part: while the row reads Stopped. */
   runAgain: boolean;
 }
 
 export interface AgentGroupView {
-  group: AgentGroup;
+  group: AgentRowGroup;
   dot: DotState;
   rows: AgentRowView[];
 }
@@ -119,25 +120,14 @@ export function agentAskCount(asks: readonly FactoryAsk[], agent: InboxAgent): n
   return asks.filter(ask => ask.session_id === agent.session_id && ask.state === 'open' && BLOCKING_ASK_KINDS.has(ask.kind)).length;
 }
 
-/* A row's state (AgentRowState). `holds`: an open ask holds the agent on
-   the user, by the sidecar's own rule (writerOpenAsk), which leaves out a
-   hand-off's next-agent card, an ended card, a request to end and a Library
-   page's question. As in the sidecar, an open ask holds no agent in an
-   inactive state (INACTIVE_SESSION_STATES), such as a Start work that ended
-   with its draft's sign-off still open. `events`: the work item's history,
-   or null before it has loaded. */
-export function agentRowState(agent: Pick<InboxAgent, 'session_id' | 'state' | 'group'>, holds: boolean,
-  events: readonly WorkItemEvent[] | null): AgentRowState {
-  const held = holds && !(agent.state !== null && INACTIVE_SESSION_STATES.has(agent.state));
-  if (held || agent.group === 'needs_you') return { kind: 'waiting' };
-  if (waitsElsewhere(agent)) return { kind: 'waiting_elsewhere' };
-  if (agent.group === 'working') return { kind: 'working' };
-  if (agent.state === 'failed') return { kind: 'failed' };
-  if (agent.group === 'stopped') return { kind: 'stopped' };
+/* A row's state (AgentRowState) in `group`. `events`: the work item's
+   history, or null before it has loaded. */
+function agentRowState(agent: InboxAgent, group: AgentRowGroup, asks: readonly FactoryAsk[], events: readonly WorkItemEvent[] | null): AgentRowState {
+  if (group === 'stopped' && sentBackAsk(asks, agent)) return { kind: 'sent_back' };
+  if (group !== 'done') return { kind: group };
   if (events === null) return { kind: 'unknown' };
   const at = signedOffAt(events, agent.session_id);
-  if (at) return { kind: 'signed_off', at };
-  return { kind: agent.group === 'ended' ? 'done' : 'idle' };
+  return at ? { kind: 'signed_off', at } : { kind: 'done' };
 }
 
 /* Each part's agent on the work item, by its session, with the agent it
@@ -156,25 +146,22 @@ export function partParents(entry: Pick<InboxEntry, 'item' | 'agents'>): Map<str
 }
 
 /* An agent's row, before the parts of its split nest under it. A stopped
-   agent whose Send back's redo waits on the user's Start reads Sent back,
-   as the stage row does. */
-function agentRow(agent: InboxAgent, snapshot: InboxSnapshot | null, events: readonly WorkItemEvent[] | null): Omit<AgentRowView, 'parts'> {
-  const held = agentRowState(agent, writerOpenAsk(snapshot, agent.session_id), events);
-  const state: AgentRowState = held.kind === 'stopped' && sentBackAsk(snapshot?.open_asks ?? [], agent) ? { kind: 'sent_back' } : held;
+   agent whose Send back's redo waits on the user's Start reads Sent back and
+   lists under Needs you, as WI-SentBack-Strip draws it. */
+function agentRow(item: InboxEntry['item'], agent: InboxAgent, snapshot: InboxSnapshot | null,
+  events: readonly WorkItemEvent[] | null): Omit<AgentRowView, 'parts'> {
+  const asks = snapshot?.open_asks ?? [];
+  const work = agentWork(agent, item, asks);
+  const own: AgentRowGroup = work === 'idle' ? 'stopped' : work;
+  const state = agentRowState(agent, own, asks, events);
+  const group = state.kind === 'sent_back' ? 'needs_you' : own;
   return {
-    agent,
-    dot: state.kind === 'sent_back' ? 'needs_you' : agent.state ? dotState(agent.state) : GROUP_DOTS[agent.group],
-    state,
-    asks: agentAskCount(snapshot?.open_asks ?? [], agent),
-    /* A row that waits elsewhere, or on a Send back's Start, says how long
-       it has waited, whichever group the sidecar files it in. */
-    time: agent.state === 'failed' ? 'failed' : state.kind === 'waiting_elsewhere' || state.kind === 'sent_back' ? 'waiting' : GROUP_TIMES[agent.group],
+    agent, group, state,
+    dot: workDot(group, agent),
+    asks: agentAskCount(asks, agent),
+    time: agent.state === 'failed' ? 'failed' : STATE_TIMES[group],
   };
 }
-
-/* The row states in which a part's row reads its part's failure and offers
-   Run again. */
-const STOPPED_ROWS: ReadonlySet<AgentRowState['kind']> = new Set(['stopped', 'failed']);
 
 /* A part's agent's row. A part the work item marks failed reads Stopped
    while its agent no longer runs or waits, whatever the agent's own state,
@@ -182,16 +169,13 @@ const STOPPED_ROWS: ReadonlySet<AgentRowState['kind']> = new Set(['stopped', 'fa
    starts the agent, the row reads the agent's own state again. */
 function partRow(item: InboxEntry['item'], agent: InboxAgent, snapshot: InboxSnapshot | null,
   events: readonly WorkItemEvent[] | null): PartRowView {
-  const row = agentRow(agent, snapshot, events);
+  const row = agentRow(item, agent, snapshot, events);
   const part = agentPart(item, agent);
-  const active = row.state.kind === 'waiting' || row.state.kind === 'waiting_elsewhere' || row.state.kind === 'working';
-  const failed = part?.state === 'failed' && !active;
-  const state: AgentRowState = failed ? { kind: 'stopped' } : row.state;
-  const stopped = STOPPED_ROWS.has(state.kind);
+  const failed = part?.state === 'failed' && row.group === 'done';
+  const stopped = failed || row.state.kind === 'stopped';
   return {
     ...row,
-    ...(failed && { dot: 'stopped', time: 'stopped' }),
-    state,
+    ...(failed && { group: 'stopped', state: { kind: 'stopped' }, dot: 'stopped', time: 'stopped' }),
     label: part?.label ?? agent.part_label ?? '',
     part,
     failure: stopped ? part?.failure ?? null : null,
@@ -209,9 +193,7 @@ function byLabel(a: PartRowView, b: PartRowView): number {
    it (GROUP_ORDER), so Done lists the latest end first. A part's agent never
    fills a group: its row nests under the agent that split the work
    (partParents), in that agent's group. The agents' pages show once, in the
-   Findings card (workItemFindings), never under an agent. A stopped agent
-   whose Send back's redo waits on the user's Start lists under Needs you,
-   as WI-SentBack-Strip draws it. `events` is the
+   Findings card (workItemFindings), never under an agent. `events` is the
    work item's history, or null before it has loaded. */
 export function agentGroups(entry: Pick<InboxEntry, 'item' | 'agents'>, snapshot: InboxSnapshot | null,
   events: readonly WorkItemEvent[] | null): AgentGroupView[] {
@@ -223,50 +205,44 @@ export function agentGroups(entry: Pick<InboxEntry, 'item' | 'agents'>, snapshot
     nested.set(parent.session_id, [...nested.get(parent.session_id) ?? [], partRow(entry.item, agent, snapshot, events)]);
   }
   const rows = entry.agents.filter(agent => !parents.has(agent.session_id)).map((agent): AgentRowView => ({
-    ...agentRow(agent, snapshot, events),
+    ...agentRow(entry.item, agent, snapshot, events),
     parts: [...nested.get(agent.session_id) ?? []].sort(byLabel),
   }));
-  const groupOf = (row: AgentRowView): AgentGroup => (row.state.kind === 'sent_back' ? 'needs_you' : row.agent.group);
-  return AGENT_GROUPS.flatMap(group => {
-    const shown = rows.filter(row => groupOf(row) === group).sort((a, b) => GROUP_ORDER[group](a.agent, b.agent));
-    return shown.length ? [{ group, dot: GROUP_DOTS[group], rows: shown }] : [];
+  return AGENT_ROW_GROUPS.flatMap(group => {
+    const shown = rows.filter(row => row.group === group).sort((a, b) => GROUP_ORDER[ROW_ORDER[group]](a.agent, b.agent));
+    return shown.length ? [{ group, dot: workDot(group), rows: shown }] : [];
   });
 }
 
-/* The Steps card's state for one agent of the kind's flow. */
-export type StepState = 'done' | 'waiting' | 'current' | 'not_started';
-
-export interface StepRow {
+/* One row of the Stages card: a stage of the kind's flow in its state. */
+export interface StageCardRow {
   agent: FlowAgent;
-  state: StepState;
-  /* The current agent's step, such as `plan`, on its row only. */
+  state: StageState;
+  /* The current stage's step, such as `plan`, until the stage is done. */
   step: string | null;
+  /* The skill's own name for that step, when it declares one. */
   label?: string;
-  /* Its parts count, such as 1 of 2 parts done, on the current agent's row
-     while the work is split and the row reads its step; null otherwise. */
+  /* Its parts count, such as 1 of 2 parts done, on the current stage's row
+     while the work is split and the stage works; null otherwise. */
   parts: PartsCount | null;
 }
 
-const STEP_STATES: Readonly<Record<SegmentState, StepState>> = {
-  done: 'done', waiting: 'waiting', running: 'current', idle: 'current', next: 'not_started',
-};
-
-/* One row per agent of the kind's flow, in the progress line's states. */
-export function stepRows(entry: Pick<InboxEntry, 'progress'>): StepRow[] {
-  const { segments, agent, step, parts } = entry.progress;
+/* One row per stage of the kind's flow, in the progress line's states. */
+export function stageCardRows(entry: Pick<InboxEntry, 'progress'>): StageCardRow[] {
+  const { segments, agent, step, label, parts } = entry.progress;
   return segments.map(segment => {
-    const state = STEP_STATES[segment.state];
-    const current = segment.agent === agent;
+    const current = segment.agent === agent && segment.state !== 'done';
     return {
-      ...(current && entry.progress.label && { label: entry.progress.label }),
-      agent: segment.agent, state, step: (state === 'waiting' || state === 'current') && current ? step : null,
-      parts: state === 'current' && current ? parts : null,
+      ...segment, ...(current && label && { label }),
+      step: current ? step : null, parts: current && segment.state === 'working' ? parts : null,
     };
   });
 }
 
 export interface CostRow {
   agent: InboxAgent;
+  /* What the agent reads (agentWork). */
+  work: AgentWork;
   /* Micro-USD in whole cents, or null when Cowork can't see the agent's
      cost. */
   usd: number | null;
@@ -318,7 +294,7 @@ export function wholeCents(amounts: readonly number[]): number[] {
    has no row of its own: its time and cost count in the row of the agent it
    nests under (partParents), which shows no cost only when none of them has
    one. */
-export function costSummary(entry: Pick<InboxEntry, 'item' | 'agents'>, costs: readonly SessionCost[]): CostSummary {
+export function costSummary(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>, costs: readonly SessionCost[]): CostSummary {
   const bySession = new Map(costs.map(cost => [cost.session_id, cost]));
   const parents = partParents(entry);
   const rows = new Map<string, { agent: InboxAgent; usd: number | null; workSeconds: number }>();
@@ -340,7 +316,7 @@ export function costSummary(entry: Pick<InboxEntry, 'item' | 'agents'>, costs: r
   return {
     workSeconds: priced.reduce((sum, row) => sum + row.workSeconds, 0),
     usd,
-    rows: priced.map((row, index) => ({ agent: row.agent, usd: row.usd === null ? null : amounts[index],
+    rows: priced.map((row, index) => ({ agent: row.agent, work: agentWork(row.agent, entry.item, entry.asks), usd: row.usd === null ? null : amounts[index],
       share: row.usd === null || usd <= 0 ? null : shares[index], workSeconds: row.workSeconds })),
   };
 }

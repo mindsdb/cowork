@@ -271,8 +271,8 @@
     "compareHint": "Modalità Confronta: confronta i modelli su un’attività",
     "factory": "Factory",
     "factoryHint": "Modalità Factory: fai lavorare gli agenti sugli elementi di lavoro",
-    "factoryWaiting": "Qualcosa ti aspetta",
-    "factoryWaitingName": "Factory, qualcosa ti aspetta"
+    "factoryWaiting": "Qualcosa ha bisogno di te",
+    "factoryWaitingName": "Factory, qualcosa ha bisogno di te"
   },
   "search": {
     "label": "Cerca in {product}",

@@ -4,7 +4,7 @@
  * The row shows the steps its page passes, in their order, whatever they
  * are: a done step carries a check, and the current one the warning mark.
  * The Sign-off step shows its sign-off's state. While a sign-off ask of
- * the agent waits, the step is a button that reads "Sign-off Waiting on
+ * the agent waits, the step is a button that reads "Sign-off Needs
  * you" and opens that ask's card: it reveals the card and focuses it, and
  * answers nothing. Once the user signed the agent off, the step is a done
  * step that reads "Signed off" with the answer's time today, its weekday
@@ -28,6 +28,7 @@ import { dateTitle, dayLabel } from '../inbox/inboxLabels';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import { useNow } from '../inbox/useNow';
 import { useWorkItemHistory } from '../inbox/useWorkItemHistory';
+import { workWordKey } from '../inbox/stageState';
 import { signedOffAt } from '../inbox/workItemControlView';
 import type { WorkItem } from '../workItems';
 
@@ -91,7 +92,6 @@ export function AgentSteps({ steps, definitions, current, signOff, onOpenAsk }: 
 }) {
   const { t } = useTranslation('factory');
   const { t: translateInbox } = useTranslation('factoryInbox');
-  const { t: translateAgents } = useTranslation('factoryAgents');
   const list = useRef<HTMLOListElement>(null);
   const [focusing, setFocusing] = useState<FocusRequest | null>(null);
   /* The card may mount only after the section it sits in shows, as an
@@ -121,7 +121,7 @@ export function AgentSteps({ steps, definitions, current, signOff, onOpenAsk }: 
           onOpenAsk(pending);
           setFocusing({ ask: pending });
         }}>
-        <b>{label}</b>{name === 'sign_off' ? translateAgents('state.needs_you') : translateInbox('agentStates.needs_you')}<ChevronRight aria-hidden size={12} />
+        <b>{label}</b>{translateInbox(workWordKey('needs_you'))}<ChevronRight aria-hidden size={12} />
       </button>;
     }
     if (name === 'sign_off' && signedAt) {

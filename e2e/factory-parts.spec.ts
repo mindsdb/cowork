@@ -826,7 +826,7 @@ test.describe("a Claude Code agent's own plan and question", () => {
         const name = await text.innerText();
         const whole = await text.evaluate(element => element.scrollWidth);
         expect.soft(words.width, name).toBeGreaterThanOrEqual(Math.min(whole, 72));
-        const tag = row.getByText('Waits on you', { exact: true });
+        const tag = row.getByText('Needs you', { exact: true });
         await expect(tag).toHaveCount(mode === 'auto' ? 1 : 0);
         if (mode === 'auto') {
           const tagged = await box(tag);
@@ -857,7 +857,7 @@ test.describe("a Claude Code agent's own plan and question", () => {
     await openAgent(page, '?case=auto-rows');
     const rows = page.locator('[data-state="manual 900"] .factory-ask-row');
     await expect(rows).toHaveCount(5);
-    await expect(page.locator('[data-state^="manual"]').getByText('Waits on you')).toHaveCount(0);
+    await expect(page.locator('[data-state^="manual"]').getByText('Needs you', { exact: true })).toHaveCount(0);
     for (const row of await rows.all()) {
       const bounds = await box(row);
       expect(bounds.height).toBe(44);
@@ -897,7 +897,7 @@ test.describe("an agent's sign-off on its page", () => {
 
   test('the waiting Sign-off step has the 6% warning fill, and a step not started the surface fill and the ink', async ({ page }) => {
     await openSignOff(page, '?case=sign-off-waiting');
-    const waiting = page.getByRole('button', { name: 'Sign-off, waiting on you. Open the sign-off.' });
+    const waiting = page.getByRole('button', { name: 'Sign-off needs you. Open the sign-off.' });
     await expect(waiting).toBeVisible();
     const [red, green, blue, alpha] = channels(await style(waiting, 'background-color'));
     expect([red, green, blue]).toEqual([251, 191, 36]);

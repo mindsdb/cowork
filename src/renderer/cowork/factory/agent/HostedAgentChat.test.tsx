@@ -200,7 +200,7 @@ describe("a hosted agent's Chat", () => {
       kind: 'repository', target: 'res_1', name: 'mindsdb/cowork-server', folder: '/Users/me/wt/cowork-server', library: false, working: true,
       answerable: true,
     } as const;
-    const prompt = 'Waiting to trust mindsdb/cowork-server and 2 more folders';
+    const prompt = 'Needs you to trust mindsdb/cowork-server and 2 more folders';
     const view = render(<HostedAgentChat {...props} watchLevel="agent_list" terminalPrompt={prompt} trustWait={{ projectId: 'p1', folder }} />);
     const line = screen.getByText(prompt).closest('p')!;
     expect(line).toHaveTextContent(`${prompt} Answer Open Terminal`);
@@ -218,8 +218,8 @@ describe("a hosted agent's Chat", () => {
 
   it('offers only Open Terminal on the notice when no folder takes Answer', () => {
     history({ events: [] });
-    render(<HostedAgentChat {...props} watchLevel="agent_list" terminalPrompt="Waiting to trust ~/code/cowork/docs" />);
-    const line = screen.getByText('Waiting to trust ~/code/cowork/docs').closest('p')!;
+    render(<HostedAgentChat {...props} watchLevel="agent_list" terminalPrompt="Needs you to trust ~/code/cowork/docs" />);
+    const line = screen.getByText('Needs you to trust ~/code/cowork/docs').closest('p')!;
     expect(within(line).getAllByRole('button').map(button => button.textContent)).toEqual(['Open Terminal']);
   });
 
@@ -229,8 +229,8 @@ describe("a hosted agent's Chat", () => {
       kind: 'repository', target: 'res_1', name: 'mindsdb/cowork-server', folder: '/Users/me/wt/cowork-server', library: false, working: true,
       answerable: true,
     } as const;
-    render(<HostedAgentChat {...props} watchLevel="agent_list" terminalPrompt="Waiting to trust mindsdb/cowork-server" trustWait={{ projectId: 'p1', folder }} />);
-    const line = screen.getByText('Waiting to trust mindsdb/cowork-server').closest('p')!;
+    render(<HostedAgentChat {...props} watchLevel="agent_list" terminalPrompt="Needs you to trust mindsdb/cowork-server" trustWait={{ projectId: 'p1', folder }} />);
+    const line = screen.getByText('Needs you to trust mindsdb/cowork-server').closest('p')!;
     /* Both links carry the class the notice's rule reads, inside the notice's line. */
     for (const link of within(line).getAllByRole('button')) {
       expect(link).toHaveClass('factory-chat__open-terminal');
