@@ -38,6 +38,40 @@ function press(key: string, modifiers: KeyboardEventInit = {}) {
 }
 
 describe('Factory work item list shortcuts', () => {
+  it.each(['Open', 'Close', 'Drop'])('targets the right-clicked row for %s while another item is open', async action => {
+    const model = inbox();
+    const close = vi.fn();
+    const drop = vi.fn();
+    render(<WorkItemActionsProvider value={{ close, drop }}>
+      <InboxSidebarSection inbox={model} active envLines={[]} selection={{ workItemId: workItemUuid(3) }} />
+    </WorkItemActionsProvider>);
+    fireEvent.contextMenu(screen.getByRole('button', { name: /B runs/ }));
+    expect(model.showItem).not.toHaveBeenCalled();
+    const menu = screen.getByRole('menu', { name: 'B runs' });
+    expect(within(menu).getAllByRole('menuitem')).toHaveLength(3);
+    await userEvent.click(within(menu).getByRole('menuitem', { name: new RegExp('^' + action) }));
+    if (action === 'Open') expect(model.showItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(2));
+    else {
+      expect(action === 'Close' ? close : drop).toHaveBeenCalledExactlyOnceWith([workItemUuid(2)]);
+      expect(model.showItem).not.toHaveBeenCalled();
+    }
+  });
+
+  it('offers only Open and Drop on a draft to-do and disables Drop while reconnecting', () => {
+    const data = fourGroups();
+    data.work_items[3].item_type = 'todo';
+    const model = inbox(data);
+    model.load.live = false;
+    render(<WorkItemActionsProvider value={{ close: vi.fn(), drop: vi.fn() }}>
+      <InboxSidebarSection inbox={model} active envLines={[]} />
+    </WorkItemActionsProvider>);
+    fireEvent.contextMenu(screen.getByRole('button', { name: /D to-do/ }));
+    const menu = within(screen.getByRole('menu', { name: 'D to-do' }));
+    expect(menu.getAllByRole('menuitem')).toHaveLength(2);
+    expect(menu.getByRole('menuitem', { name: 'Open' })).not.toHaveAttribute('aria-disabled', 'true');
+    expect(menu.getByRole('menuitem', { name: /^Drop/ })).toHaveAttribute('aria-disabled', 'true');
+  });
+
   it('moves keyboard focus across visible groups, skips folded rows, and opens by ID', async () => {
     const model = inbox();
     render(<InboxSidebarSection inbox={model} active envLines={[]} />);
