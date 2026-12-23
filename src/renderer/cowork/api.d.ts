@@ -1229,6 +1229,8 @@ export function voiceConsultOutcome(id: string, worked: boolean): Promise<void>;
 export const VOICE_V2_JOBS: readonly string[];
 export function voiceV2(job: string, body?: Record<string, unknown>): Promise<Record<string, any>>;
 export function voiceStep(body: { say: string; context: Record<string, unknown> }): Promise<Record<string, any>>;
+/** ENG-5836 step-loop.1: the goal, the screen and the steps so far in; one next step out ({unavailable: true} on any failure). */
+export function voiceNext(body: Record<string, unknown>): Promise<Record<string, any>>;
 /** ENG-5836: tells the server a new stop epoch for Anton's desktop work (its runs end); true when it took it. */
 export function voiceAntonEpoch(body?: Record<string, unknown>): Promise<boolean>;
 export function voiceExtract(body: { goal: string; read: { app: string; lines: string[] }; recent?: string[] }): Promise<{ found: Record<string, string>; missing: string[]; note: string }>;

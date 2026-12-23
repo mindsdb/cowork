@@ -280,7 +280,7 @@ export const ROUTED_MATCH = 0.34;
 // Words that say nothing of which request it was.
 const COMMON = new Set(['the', 'and', 'for', 'with', 'that', 'this', 'please', 'can', 'you', 'actually', 'instead', 'just', 'now', 'then', 'open', 'want', 'like', 'what', 'how']);
 
-export function createComputerTasks({ nav, decide, openApp, resolveApp = null, tell, endCall, askBefore = undefined, showApp = null, onFinished = null, consult = null, consultOutcome = null, extract = null, record = null, log = null, fastPath = null, plan = null, routeV2 = null, resolveV2 = null, nextV2 = null, turnV2 = null, thinkV2 = null, callSince = null, reopenWidget = null, askAnton = null, onStop = null, stepTurn = null }) {
+export function createComputerTasks({ nav, decide, openApp, resolveApp = null, tell, endCall, askBefore = undefined, showApp = null, onFinished = null, consult = null, consultOutcome = null, extract = null, record = null, log = null, fastPath = null, plan = null, routeV2 = null, resolveV2 = null, nextV2 = null, turnV2 = null, thinkV2 = null, callSince = null, reopenWidget = null, askAnton = null, onStop = null, stepTurn = null, stepLoop = null }) {
   let task = null;
   // A stop also stops what main is running now (v2 kills it within a tick; v1 has nothing between steps).
   const stopTask = (t, note, opts) => {
@@ -838,9 +838,22 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       // "Stop" handed over as a goal is never a task to start: the running one stops (heard stopped it already, mostly).
       if (saysStop(goal) || (fastPath?.() && heardAsStop(goal))) {
         if (isActive(task)) stopTask(task, 'Stopped: you said stop.', { heard: true });
+        stepLoop?.stop();
         return narrated(TAKEN_LINES.stop_task);
       }
       if (task?.get().status === 'waiting_confirm') return narrated("That waits for the person's own yes or no, said out loud or on the pill.");
+      /* The step loop (COWORK_VOICE_LOOP, ENG-5836 step-loop.1): every request is a goal run one decided step at a
+         time. Words said while a run goes on join it as a correction (no restart, no new run); the reply to its
+         question resumes it; anything else is a run of its own. */
+      if (stepLoop && !isActive(task)) {
+        const text = withInputs(goal, inputs);
+        if (stepLoop.running()) {
+          stepLoop.correct(text);
+          return narrated('Going on with that.');
+        }
+        if (stepLoop.parked()) return stepLoop.answer(text).then((line) => line ?? 'Going on with that.');
+        return stepLoop.run(text, { app: app || '' });
+      }
       if (plan && fastPath?.() && !isActive(task)) {
         const text = withInputs(goal, inputs);
         // One owner per request (ENG-5836, the owner's 18:33 call: the answer to "point me to it?" started a new

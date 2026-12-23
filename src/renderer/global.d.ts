@@ -5,6 +5,8 @@ interface AntonTronAPI {
   codeControlPlaneOrigin?: string | null;
   codeModeAvailable?: boolean;
   voiceStepMode?: boolean;
+  /** The voice step loop (COWORK_VOICE_LOOP). */
+  voiceLoop?: boolean;
   /** True on shells whose main process guards the document preview frame. */
   supportsDocumentPreview?: boolean;
   /** The name to mount an artifact frame with, on shells that scope artifact frames to their own routes. */

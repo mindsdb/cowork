@@ -3788,6 +3788,17 @@ export async function voiceStep(body) {
   }
 }
 
+/* The voice step loop (ENG-5836 step-loop.1, POST /voice/next): the goal, the screen now and every step so far in,
+   one exact next step out. Never throws: a server without it, or any failure, answers {unavailable: true}. */
+export async function voiceNext(body) {
+  try {
+    const answer = await req('/voice/next', { method: 'POST', timeoutMs: 30_000, headers: await hubHeaders(), body: JSON.stringify(body || {}) });
+    return answer && typeof answer === 'object' && answer.step && typeof answer.step.action === 'string' ? answer : { unavailable: true };
+  } catch {
+    return { unavailable: true };
+  }
+}
+
 export async function voiceV2(job, body) {
   if (!VOICE_V2_JOBS.includes(job)) return { unavailable: true };
   try {

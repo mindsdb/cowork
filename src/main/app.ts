@@ -2195,7 +2195,8 @@ function setupIPC() {
     // A browser's tabs: its own scripting on a Mac (osascript, never a shell), its tab strip through the helper on Windows.
     tabs: computerOs?.browserTabs() ?? null,
     askBefore: () => computerAskBefore.get(),
-    voiceStepMode: () => /^(?:1|true)$/i.test(process.env.COWORK_VOICE_STEP_MODE ?? ''),
+    // The step loop (COWORK_VOICE_LOOP) asks about a send out loud the same way.
+    voiceStepMode: () => /^(?:1|true)$/i.test(process.env.COWORK_VOICE_STEP_MODE ?? '') || /^(?:1|true)$/i.test(process.env.COWORK_VOICE_LOOP ?? ''),
     saveAskBefore: (ask) => computerAskBefore.set(ask),
     // The action orb: out of the widget orb to each voice step's target, while "Show the orb while acting" is on.
     showOrb: () => computerShowOrb.get(),

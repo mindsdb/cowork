@@ -1,0 +1,306 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createComputerTasks } from './computerTasks';
+import { createStepLoop, guardStep, loopState, shortHash, stateDigest, stepActions, stepResult } from './stepLoop';
+
+/* A chat app made up for the tests (the owner's 10:38 call, its names replaced): a sidebar of channels, a Search
+   button that opens a search dialog with a Query field, and results after Return. main is scripted: plan_given reads
+   the screen, run_actions changes it as the app would. */
+function chatApp({ query = '', dialog = false, results = false, top = 0 } = {}) {
+  const s = { query, dialog, results, top };
+  const channels = Array.from({ length: 30 }, (_, i) => `#channel-${String(i + 1).padStart(2, '0')}`);
+  const read = () => {
+    const els = [
+      { n: 1, role: 'button', label: 'Search', x: 700, y: 40, w: 300, h: 28, path: 'Window > Toolbar' },
+      { n: 2, role: 'scrollarea', label: 'Channels', x: 130, y: 500, w: 220, h: 600, path: 'Window > Sidebar' },
+      // The sidebar's rows: 20 px apart; those above 200 or below 800 are out of view.
+      ...channels.map((c, i) => ({ n: 10 + i, role: 'row', label: c, x: 130, y: 210 + (i - s.top) * 40, w: 200, h: 30, path: 'Window > Sidebar > Channels' })),
+      { n: 3, role: 'scrollarea', label: 'Messages', x: 800, y: 500, w: 1000, h: 800, path: 'Window > Main' },
+      { n: 4, role: 'statictext', label: 'Welcome to #general', x: 800, y: 300, w: 400, h: 20, path: 'Window > Main > Messages' },
+    ];
+    if (s.dialog) {
+      els.unshift({ n: 50, role: 'textfield', label: 'Query', value: s.query, focused: true, dialog: 'Search', x: 700, y: 120, w: 500, h: 30, path: 'Window > Search' },
+        { n: 51, role: 'button', label: 'Clear', dialog: 'Search', x: 960, y: 120, w: 40, h: 30, path: 'Window > Search' });
+    }
+    if (s.results) els.push({ n: 60, role: 'row', label: 'acmehub_daily_stats: 3 results', x: 800, y: 200, w: 600, h: 30, path: 'Window > Main > Results' });
+    return { given: { stage: { app: 'Chat Example', window: s.results ? 'Search results – Chat Example' : 'general – Chat Example', table_id: `t${Math.random().toString(36).slice(2, 6)}`, elements: els } } };
+  };
+  const sent = [];
+  const nav = vi.fn(async (op, args) => {
+    if (op === 'plan_given') return read();
+    if (op === 'run_actions') {
+      sent.push(...args.actions);
+      for (const a of args.actions) {
+        if (a.kind === 'element.press' && a.target.element_id === 1) s.dialog = true;
+        if (a.kind === 'element.type' && a.target.element_id === 50) s.query = a.args.text;
+        if (a.kind === 'element.clear' && a.target.element_id === 50) s.query = '';
+        if (a.kind === 'key.type' && s.dialog) s.query += a.args.text;
+        if (a.kind === 'key.press' && a.args.combo === 'return' && s.dialog && s.query) { s.results = true; s.dialog = false; }
+        if (a.kind === 'pointer.scroll') {
+          const p = a.target.point;
+          // Only a scroll over the sidebar moves its rows.
+          if (p.x >= 20 && p.x <= 240 && p.y >= 200 && p.y <= 800) s.top = Math.max(0, s.top + (a.args.direction === 'down' ? 12 : -12) * a.args.amount);
+        }
+      }
+      return { results: args.actions.map((a) => ({ id: a.id, status: 'done', ...(a.kind === 'element.press' ? { verified: true } : {}) })) };
+    }
+    return { ok: true };
+  });
+  return { nav, sent, s };
+}
+
+const el = (state, pred) => state.elements.find(pred);
+
+/** A decider that reads the state the way the server's model would, made up for these goals. */
+function fakeDecider() {
+  return vi.fn(async ({ goal, corrections, state, history }) => {
+    const q = el(state, (e) => e.label === 'Query');
+    const said = [goal, ...corrections].join(' ').toLowerCase();
+    const t = (e) => ({ id: e.id, role: e.role, label: e.label, frame: e.frame });
+    if (/scroll down on channels/.test(said)) {
+      if (history.length) return { step: { action: 'done', say: 'Scrolled the channels.', expect: '', why: 'moved' } };
+      const side = el(state, (e) => e.name === 'sidebar');
+      return { step: { action: 'scroll', scroll_area_id: side.id, direction: 'down', amount: 'page', expect: 'the channel list moves', why: 'the sidebar holds the channels' } };
+    }
+    if (/type minds/.test(said)) {
+      if (q && q.value === 'Minds') return { step: { action: 'done', say: 'The search says Minds.', expect: '', why: 'replaced' } };
+      return { step: { action: 'replace', target: t(q), text: 'Minds', expect: 'Query is exactly Minds', why: 'replace what is there' } };
+    }
+    if (el(state, (e) => /3 results/.test(e.label))) return { step: { action: 'done', say: 'Found 3 results for acmehub daily stats.', expect: '', why: 'results show' } };
+    if (!q) return { step: { action: 'click', target: t(el(state, (e) => e.label === 'Search')), expect: 'the search dialog opens', why: 'start a search', say: 'Opening search.' } };
+    if (!q.value) return { step: { action: 'type', target: t(q), text: 'acmehub daily stats', expect: 'Query says acmehub daily stats', why: 'the words to find' } };
+    return { step: { action: 'key', keys: 'return', target: t(q), expect: 'results show', why: 'run the search' } };
+  });
+}
+
+describe('the step loop: the 10:38 call as a loop', () => {
+  it('"search for acmehub daily stats": search opens, the words are typed, Return, results; each step checked', async () => {
+    const { nav, sent } = chatApp();
+    const next = fakeDecider();
+    const say = vi.fn();
+    const loop = createStepLoop({ nav, next, say });
+    const line = await loop.run('search for acmehub daily stats');
+    expect(line).toBe('Found 3 results for acmehub daily stats.');
+    expect(sent.map((a) => a.kind)).toEqual(['element.press', 'element.focus', 'key.type', 'element.focus', 'key.press']);
+    expect(sent.find((a) => a.kind === 'key.type').args.text).toBe('acmehub daily stats');
+    // Each turn carried every step so far with its result: all three ran and were verified.
+    const last = next.mock.calls.at(-1)[0];
+    expect(last.history.map((h) => [h.step.action, h.result.ok, h.result.verified])).toEqual([['click', true, true], ['type', true, true], ['key', true, true]]);
+    expect(last.history[1].result.line).toBe('Query says "acmehub daily stats".');
+    expect(last.history[0].result.changes.dialog_opened).toBe('Search');
+    // Only a step's own `say` is spoken during the run.
+    expect(say.mock.calls).toEqual([['Opening search.']]);
+  });
+
+  it('"type Minds" replaces what the field holds with exactly "Minds", never the goal\'s words', async () => {
+    const { nav, sent, s } = chatApp({ dialog: true, query: 'the search term into the open dialog. Minds' });
+    const loop = createStepLoop({ nav, next: fakeDecider() });
+    expect(await loop.run('type Minds')).toBe('The search says Minds.');
+    expect(sent).toEqual([expect.objectContaining({ kind: 'element.type', args: { text: 'Minds' } })]);
+    expect(s.query).toBe('Minds');
+  });
+
+  it('"scroll down on channels" scrolls the sidebar\'s channel list, never the main pane', async () => {
+    const { nav, sent, s } = chatApp();
+    const next = fakeDecider();
+    const loop = createStepLoop({ nav, next });
+    expect(await loop.run('scroll down on channels')).toBe('Scrolled the channels.');
+    const p = sent[0].target.point;
+    expect(sent[0].kind).toBe('pointer.scroll');
+    expect(p.x).toBeLessThan(250);
+    expect(s.top).toBeGreaterThan(0);
+    const r = next.mock.calls.at(-1)[0].history[0].result;
+    expect(r).toMatchObject({ ok: true, verified: true });
+    expect(r.line).toMatch(/^The list moved: now from "#channel-/);
+  });
+});
+
+describe('the step loop: corrections, budget, failures', () => {
+  it('words said during a run join it as a correction; the run goes on, no restart', async () => {
+    const { nav } = chatApp();
+    let loop;
+    const next = vi.fn(async ({ corrections, history }) => {
+      if (history.length === 0) { loop.correct('no, only the first one'); return { step: { action: 'wait', ms: 100, expect: '', why: 'x' } }; }
+      return { step: { action: 'done', say: corrections.length ? 'Heard the correction.' : 'No correction.', expect: '', why: 'x' } };
+    });
+    loop = createStepLoop({ nav, next });
+    expect(await loop.run('do it')).toBe('Heard the correction.');
+    expect(next.mock.calls[1][0].corrections).toEqual(['no, only the first one']);
+    expect(next.mock.calls[1][0].run_id).toBe(next.mock.calls[0][0].run_id);
+  });
+
+  it('each step in the history carries who decided it (the reply\'s by)', async () => {
+    const { nav } = chatApp();
+    const next = vi.fn(async ({ history }) => (history.length ? { step: { action: 'done', why: 'x' }, by: 'decisions' } : { step: { action: 'wait', ms: 100, why: 'x' }, by: 'planning' }));
+    await createStepLoop({ nav, next }).run('wait');
+    expect(next.mock.calls[1][0].history[0].by).toBe('planning');
+  });
+
+  it('done and fail say `say`, else `why`', async () => {
+    const { nav } = chatApp();
+    expect(await createStepLoop({ nav, next: async () => ({ step: { action: 'fail', why: 'No search box here.' } }) }).run('x')).toBe('No search box here.');
+  });
+
+  it('the server\'s own guard ask with no step to run (neither model answered) is said as the question', async () => {
+    const { nav, sent } = chatApp();
+    const loop = createStepLoop({ nav, next: async () => ({ step: { action: 'ask', question: 'I couldn\'t work out the next step. What should I do?' }, by: 'guard', reason: 'decisions_failed: timeout; no_planning_model' }) });
+    expect(await loop.run('x')).toBe("I couldn't work out the next step. What should I do?");
+    expect(sent).toEqual([]);
+    expect(loop.parked()).toBe(true);
+  });
+
+  it('stops at the step budget and says where it got to', async () => {
+    const { nav } = chatApp();
+    const next = vi.fn(async () => ({ step: { action: 'wait', ms: 100, expect: '', why: 'x' } }));
+    const loop = createStepLoop({ nav, next, mostSteps: 3 });
+    expect(await loop.run('wait forever')).toBe('I stopped after 3 steps. Waited.');
+    expect(next).toHaveBeenCalledTimes(3);
+  });
+
+  it('a server without the loop: says it, runs nothing', async () => {
+    const { nav, sent } = chatApp();
+    const loop = createStepLoop({ nav, next: async () => ({ unavailable: true }) });
+    expect(await loop.run('search')).toBe("I couldn't get the next step.");
+    expect(sent).toEqual([]);
+  });
+
+  it('a step naming an element no longer there is said as not run, and goes back to the decider', async () => {
+    const { nav, sent } = chatApp();
+    const next = vi.fn(async ({ history }) => (history.length ? { step: { action: 'fail', why: history[0].result.error, expect: '' } } : { step: { action: 'click', target: { id: 'egone' }, expect: '', why: 'x' } }));
+    const loop = createStepLoop({ nav, next });
+    expect(await loop.run('click it')).toBe('No element egone on screen now.');
+    expect(sent).toEqual([]);
+  });
+});
+
+describe('the step loop: sends, deletes and a terminal Return are asked first', () => {
+  const composer = () => {
+    let sentMsg = false;
+    const read = () => ({ given: { stage: { app: 'Slack', window: 'general', table_id: 't1', elements: [
+      { n: 7, role: 'textarea', label: 'Message #general', value: sentMsg ? '' : 'see you at 3', focused: true, x: 500, y: 700, w: 600, h: 40 },
+      { n: 8, role: 'button', label: 'Send', x: 820, y: 700, w: 40, h: 30 },
+    ] } } });
+    const nav = vi.fn(async (op, args) => {
+      if (op === 'plan_given') return read();
+      if (op === 'run_actions') { if (args.actions.some((a) => a.target?.element_id === 8)) sentMsg = true; return { results: args.actions.map((a) => ({ id: a.id, status: 'done', verified: true })) }; }
+      return { ok: true };
+    });
+    return { nav };
+  };
+
+  it('a Send press becomes the question with the text; nothing is pressed until the yes', async () => {
+    const { nav } = composer();
+    const next = vi.fn(async ({ history }) => (history.some((h) => h.step.action === 'click') ? { step: { action: 'done', say: 'Sent.', expect: '', why: 'x' } } : { step: { action: 'click', target: { id: loopState(await nav('plan_given')).state.elements[1].id }, expect: '', why: 'send it' } }));
+    const loop = createStepLoop({ nav, next });
+    expect(await loop.run('send it')).toBe('Send "see you at 3" in Slack? Say yes to go ahead.');
+    expect(nav.mock.calls.filter(([op]) => op === 'run_actions')).toEqual([]);
+    expect(nav).toHaveBeenCalledWith('voice_ask', { target: 'c8' });
+    expect(loop.parked()).toBe(true);
+    expect(await loop.answer('yes')).toBe('Sent.');
+    expect(nav).toHaveBeenCalledWith('confirm_spoken', {});
+    expect(nav.mock.calls.filter(([op]) => op === 'run_actions')).toHaveLength(1);
+  });
+
+  it('a no leaves it, nothing pressed', async () => {
+    const { nav } = composer();
+    const id = loopState(await nav('plan_given')).state.elements[1].id;
+    const loop = createStepLoop({ nav, next: async () => ({ step: { action: 'click', target: { id }, expect: '', why: 'x' } }) });
+    await loop.run('send it');
+    expect(await loop.answer('no')).toBe('OK, I left it.');
+    expect(nav.mock.calls.filter(([op]) => op === 'run_actions')).toEqual([]);
+  });
+
+  it('Return in a terminal, or in a message box holding text, is guarded; elsewhere it is not', () => {
+    const view = (app, value) => loopState({ given: { stage: { app, window: 'w', elements: [{ n: 1, role: 'textarea', label: 'shell', value, focused: true, x: 1, y: 1, w: 10, h: 10 }] } } });
+    expect(guardStep({ action: 'key', keys: 'return' }, view('Terminal', 'rm -rf build'))).toMatchObject({ action: 'ask', question: 'Run "rm -rf build" in Terminal? Say yes to go ahead.', guard: { kind: 'terminal' } });
+    expect(guardStep({ action: 'key', keys: 'return' }, view('Slack', 'hi'))).toMatchObject({ action: 'ask' });
+    expect(guardStep({ action: 'key', keys: 'return' }, view('Chrome', 'acme pricing'))).toBe(null);
+    expect(guardStep({ action: 'key', keys: 'cmd+k' }, view('Terminal', 'x'))).toBe(null);
+  });
+});
+
+describe('state and steps', () => {
+  it('ids are stable across reads, and the same control twice gets a #2', () => {
+    const { s } = chatApp();
+    void s;
+    const read = () => ({ given: { stage: { app: 'A', window: 'w', table_id: `t${Math.random()}`, elements: [{ n: 1, role: 'button', label: 'OK', path: 'W', x: 1, y: 1, w: 2, h: 2 }, { n: 9, role: 'button', label: 'OK', path: 'W', x: 5, y: 1, w: 2, h: 2 }] } } });
+    const a = loopState(read());
+    const b = loopState(read());
+    expect(a.state.elements.map((e) => e.id)).toEqual(b.state.elements.map((e) => e.id));
+    expect(a.state.elements[1].id).toBe(`${a.state.elements[0].id}#2`);
+    expect(a.ids.get(a.state.elements[1].id).n).toBe(9);
+  });
+
+  it('names the sidebar and the main pane, with each one\'s visible range; dialogs get ids on their elements', async () => {
+    const { nav } = chatApp({ dialog: true });
+    const v = loopState(await nav('plan_given'));
+    const side = v.state.elements.find((e) => e.name === 'sidebar');
+    expect(side.label).toBe('Channels');
+    expect(side.scroll).toMatchObject({ axis: 'vertical', total: 30 });
+    expect(side.scroll.visible[0]).toBe(0);
+    expect(v.state.elements.find((e) => e.name === 'main').label).toBe('Messages');
+    expect(v.state.dialogs).toEqual([{ id: 'd1', title: 'Search', role: 'dialog' }]);
+    expect(v.state.elements.find((e) => e.label === 'Query')).toMatchObject({ dialog: 'd1', focused: true, frame: [450, 105, 500, 30] });
+  });
+
+  it('keeps at most 250 elements, dialogs and the focus first', () => {
+    const many = Array.from({ length: 400 }, (_, i) => ({ n: i + 2, role: 'statictext', label: `line ${i}`, x: 1, y: i, w: 1, h: 1 }));
+    const v = loopState({ given: { stage: { app: 'A', window: 'w', elements: [...many, { n: 1, role: 'textfield', label: 'Find', focused: true, dialog: 'Find', x: 1, y: 1, w: 1, h: 1 }] } } });
+    expect(v.state.elements).toHaveLength(250);
+    expect(v.state.elements.some((e) => e.label === 'Find')).toBe(true);
+  });
+
+  it('maps each action to main\'s verified primitives; type sends only its text', () => {
+    const v = loopState({ given: { stage: { app: 'A', window: 'w', table_id: 't9', elements: [{ n: 4, role: 'textfield', label: 'To', x: 100, y: 50, w: 200, h: 20 }] } } });
+    const id = v.state.elements[0].id;
+    expect(stepActions({ action: 'click', target: { id } }, v)).toEqual([{ id: 'l1', kind: 'element.press', target: { element_id: 4, table_id: 't9', label: 'To' } }]);
+    expect(stepActions({ action: 'type', target: { id }, text: 'dana' }, v).at(-1)).toEqual({ id: 'l1', kind: 'key.type', args: { text: 'dana' } });
+    expect(stepActions({ action: 'replace', target: { id }, text: '' }, v)[0].kind).toBe('element.clear');
+    expect(stepActions({ action: 'right_click', target: { id } }, v)[0]).toMatchObject({ kind: 'pointer.click', target: { point: { x: 100, y: 50 } }, args: { button: 'right' } });
+    expect(stepActions({ action: 'browse', url: 'example.org' }, v, 'win').map((a) => a.args.combo || a.args.text)).toEqual(['ctrl+l', 'example.org', 'return']);
+    expect(stepActions({ action: 'open_app', app: 'Notes' }, v)[0]).toMatchObject({ kind: 'app.open', target: { app: 'Notes' } });
+    expect(stepActions({ action: 'go_to_window', app: 'Chrome', window: 'Docs' }, v)[0]).toMatchObject({ kind: 'window.focus', target: { app: 'Chrome', window_title: 'Docs' } });
+    expect(stepActions({ action: 'scroll', scroll_area_id: 'nope' }, v)).toEqual({ error: 'No scroll area nope on screen now.' });
+    expect(stepActions({ action: 'teleport' }, v)).toEqual({ error: 'Not a step to run: teleport.' });
+  });
+
+  it('a result claims nothing beyond the read: a press that changed nothing is said so', () => {
+    const v = loopState({ given: { stage: { app: 'A', window: 'w', elements: [{ n: 1, role: 'button', label: 'Go', x: 1, y: 1, w: 1, h: 1 }] } } });
+    const r = stepResult({ action: 'click', target: { id: v.state.elements[0].id, label: 'Go' } }, { results: [{ id: 'l1', status: 'done' }] }, v, v);
+    expect(r).toMatchObject({ ok: true, verified: false, changed: false, line: 'I pressed Go, but nothing on screen changed.' });
+    const failed = stepResult({ action: 'click', target: { label: 'Go' } }, { results: [{ id: 'l1', status: 'failed', error: 'refused' }] }, v, v);
+    expect(failed).toMatchObject({ ok: false, error: 'refused', line: "That didn't run: refused" });
+  });
+
+  it('digest and hash are stable', () => {
+    expect(shortHash('abc')).toBe(shortHash('abc'));
+    expect(stateDigest({ front_app: 'A', window: 'w', elements: [] })).toHaveLength(12);
+  });
+});
+
+describe('the step loop in the call (computerTasks, COWORK_VOICE_LOOP)', () => {
+  it('operate_computer runs the goal as a loop; words said mid-run join it, no second run; stop ends it', async () => {
+    const { nav } = chatApp();
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    const next = vi.fn(async ({ history, corrections }) => {
+      if (!history.length) { await gate; return { step: { action: 'wait', ms: 100, why: 'x' } }; }
+      return { step: { action: 'done', say: corrections.length ? `Done, with "${corrections[0]}".` : 'Done.', why: 'x' } };
+    });
+    const loop = createStepLoop({ nav, next });
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), stepLoop: loop });
+    const first = tasks.operateNow({ goal: 'search for acmehub daily stats', app: 'Chat Example' });
+    await vi.waitFor(() => expect(next).toHaveBeenCalledTimes(1));
+    expect(await tasks.operateNow({ goal: 'only in Northwind', app: '' })).toEqual({ text: 'Going on with that.', narrated: true });
+    release();
+    expect(await first).toBe('Done, with "only in Northwind".');
+    expect(new Set(next.mock.calls.map((c) => c[0].run_id)).size).toBe(1);
+  });
+
+  it('the reply to the run\'s question resumes it', async () => {
+    const { nav } = chatApp();
+    const next = vi.fn(async ({ history }) => (history.length ? { step: { action: 'done', say: `You said ${history[0].result.answer}.`, why: 'x' } } : { step: { action: 'ask', question: 'Which channel, Northwind or Example Co?' } }));
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), stepLoop: createStepLoop({ nav, next }) });
+    expect(await tasks.operateNow({ goal: 'open the channel', app: '' })).toBe('Which channel, Northwind or Example Co?');
+    expect(await tasks.operateNow({ goal: 'Northwind', app: '' })).toBe('You said Northwind.');
+  });
+});

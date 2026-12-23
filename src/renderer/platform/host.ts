@@ -102,6 +102,10 @@ export const codeModeAvailable: boolean =
    Off unless the shell was started with COWORK_VOICE_STEP_MODE=1; an older shell has no flag (off). */
 export const voiceStepMode: boolean = isElectron && bridge.voiceStepMode === true;
 
+/* The voice step loop (ENG-5836 step-loop.1): each request is a goal run one decided step at a time, with the screen
+   read and each step checked. Off unless the shell was started with COWORK_VOICE_LOOP=1; an older shell has no flag. */
+export const voiceLoop: boolean = isElectron && bridge.voiceLoop === true;
+
 /* Whether this shell may mount the sandboxed document preview frame. Web
    always may. A desktop shell may only when its preload reports exactly true,
    so an older shell, or one whose bridge omits the flag, keeps opening those
@@ -2677,6 +2681,7 @@ export const host = {
   keepScreenAwake,
   codeModeAvailable,
   voiceStepMode,
+  voiceLoop,
   supportsDocumentPreview,
   registersArtifactFrames,
   registerArtifactFrame,

@@ -482,6 +482,13 @@ describe('electron mode (bridge present)', () => {
     expect((await importHost()).voiceStepMode).toBe(false);
   });
 
+  it('voiceLoop is on only when the shell says so (COWORK_VOICE_LOOP); off on an older shell', async () => {
+    (window as unknown as Record<string, unknown>).antontron = { voiceLoop: true };
+    expect((await importHost()).voiceLoop).toBe(true);
+    (window as unknown as Record<string, unknown>).antontron = {};
+    expect((await importHost()).voiceLoop).toBe(false);
+  });
+
   it('hears the in-app browser registration only on a shell that hosts the browser', async () => {
     const stop = vi.fn();
     const subscribe = vi.fn(() => stop);

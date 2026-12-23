@@ -163,7 +163,7 @@ import { EAGER as WARMED_CONVERSATIONS, fetchSessions, fetchSession, fetchSessio
          deleteDatasource,
          fetchInFlightStatus, tailInFlight, fetchInFlightList, submitAnswer,
          fetchRecommendedModels, createConversation, revealInferenceKey,
-         SHORT_REQUEST_TIMEOUT_MS, listDatasourceConnections, listSharedDatasourceConnections, listCustomConnections, fetchVoiceStatus, readBrowserApproveSteps, decide as decideTool, voiceConsult, voiceV2, voiceConsultOutcome, voiceExtract, voiceAntonEpoch, voiceStep} from './api';
+         SHORT_REQUEST_TIMEOUT_MS, listDatasourceConnections, listSharedDatasourceConnections, listCustomConnections, fetchVoiceStatus, readBrowserApproveSteps, decide as decideTool, voiceConsult, voiceV2, voiceConsultOutcome, voiceExtract, voiceAntonEpoch, voiceStep, voiceNext} from './api';
 import { describeNotionReferencePages, loadNotionPageTexts } from './lib/notionReferencePages';
 import { answerBody, initialStreamState, liveTurnEndedAt, reduceStream, roundText, settleRound, settleStreamingRow, visibleFirstTake } from './lib/responseStreamAdapter';
 import { rebaseFigureSources } from './lib/figureSources';
@@ -237,6 +237,7 @@ import { widgetActions, widgetsOnScreen } from './lib/voice/screenWidgets';
 import { createSeenCallBack } from './lib/voice/seenCallBack';
 import { createComputerTasks, itemLines } from './lib/voice/computerTasks';
 import { createStepTurns } from './lib/voice/stepTurn';
+import { createStepLoop } from './lib/voice/stepLoop';
 import { createAimThinking } from './lib/voice/aimThinking';
 import { getAskBefore } from './lib/voice/computerAskPrefs';
 import {
@@ -1024,9 +1025,17 @@ function AppCore() {
       reopenWidget: (name = '') => reopenWorkWidgetRef.current(name),
       // A stop (spoken, or the Stop control) ends Anton's desktop requests too: the server drops what it still had queued.
       onStop: () => { void voiceAntonEpoch({ stop: true }); },
+      /* The step loop, only when the shell was started with COWORK_VOICE_LOOP=1: each request is a goal the server
+         decides one step at a time (POST /voice/next), each step run in front and checked. A step's own `say` is
+         spoken as it runs, through the arbiter as a line it owes (never dropped as progress). */
+      stepLoop: host.voiceLoop ? createStepLoop({
+        nav: (op, args) => host.computerNav(op, args), next: aimThinking(voiceNext), os: host.computerOs() === 'win32' ? 'win' : 'mac',
+        say: (line) => callNeedsSeenRef.current.voiceCall?.tell(`Say exactly this now, once, and nothing more: "${line}"`, { source: 'step-loop', priority: 2, said: line, ack: true, ackWithin: 1500, event: `step-loop:${Date.now()}` }),
+        log: import.meta.env.DEV ? (row) => sendDevText(host.computerNav, 'route_log', row) : null,
+      }) : null,
       // Step-by-step mode, only when the shell was started with COWORK_VOICE_STEP_MODE=1.
       // A stuck step consults the person's reasoning model once (POST /voice/consult, kind "step"); "One moment." when slow.
-      stepTurn: host.voiceStepMode ? createStepTurns({
+      stepTurn: host.voiceStepMode && !host.voiceLoop ? createStepTurns({
         nav: (op, args) => host.computerNav(op, args), step: aimThinking(voiceStep), os: host.computerOs() === 'win32' ? 'win' : 'mac', callSince: () => callStartRef.current,
         // A consult and a compose (the consult route) think on the action orb too.
         consult: aimThinking((body) => voiceConsult(body)), consultOutcome: voiceConsultOutcome,
