@@ -1491,6 +1491,7 @@
       "stop_pending_ask": "se detendrá cuando termine esta herramienta",
       "stop_pending_limit": "Detención pendiente. Si en su terminal aparece «Continuing automatically», pulsa Esc allí para cancelar.",
       "stopped_then_sent": "Se detuvo y después envió tu siguiente mensaje",
+      "stopped_then_peer_message": "Se detuvo y después llegó un mensaje de otra sesión",
       "stopped": "Detenido",
       "stopping_wrap_up": "Deteniendo… escribe su nota",
       "stop_wrap_up_waits_ask": "El cierre espera esta solicitud",

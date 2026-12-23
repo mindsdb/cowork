@@ -588,9 +588,12 @@ describe("an Agents row's Stop now and Force stop", () => {
     }
   });
 
-  it('takes a new Stop now after the agent was stopped and sent the next message', async () => {
-    render(rowOf({ ...build, group: 'working', state: 'working', line_code: 'stopped_then_sent' }));
-    expect(screen.getByText('Stopped, then sent your next message')).toBeVisible();
+  it.each([
+    ['stopped_then_sent', 'Stopped, then sent your next message'],
+    ['stopped_then_peer_message', 'Stopped, then another session’s message came in'],
+  ] as const)('takes a new Stop now after a stop that ended with %s', async (line_code, line) => {
+    render(rowOf({ ...build, group: 'working', state: 'working', line_code }));
+    expect(screen.getByText(line)).toBeVisible();
     expect(await menuItems('Build')).toContain('Stop now');
   });
 

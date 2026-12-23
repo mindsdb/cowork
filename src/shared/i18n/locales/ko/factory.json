@@ -1555,6 +1555,7 @@
       "stop_pending_ask": "이 도구가 완료되면 중지합니다",
       "stop_pending_limit": "중지 대기 중입니다. 터미널에 ‘Continuing automatically’가 표시되면 그곳에서 Esc 키를 눌러 취소하세요.",
       "stopped_then_sent": "중지한 후 다음 메시지를 보냈습니다",
+      "stopped_then_peer_message": "중지한 후 다른 세션에서 메시지가 왔습니다",
       "stopped": "중지됨",
       "stopping_wrap_up": "중지 중… 메모 작성 중",
       "stop_wrap_up_waits_ask": "마무리가 이 요청을 기다리는 중",

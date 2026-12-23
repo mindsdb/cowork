@@ -287,6 +287,7 @@ async function captureOne(shape: ExtraFolderShape, sidecar: SidecarFolders, pare
     },
   };
   const deps: FactoryLauncherDeps = {
+    installSendGate: () => {},
     client: client as unknown as LaunchClient,
     projectChecks: async () => [],
     preflight: async (harness) => runLaunchPreflight({

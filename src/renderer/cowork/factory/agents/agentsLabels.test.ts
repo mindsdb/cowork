@@ -453,7 +453,7 @@ describe('lineTone', () => {
     for (const code of ['failed', 'failed_exit', 'trust_not_accepted', 'managed_settings_rejected'] as const) {
       expect(lineTone(code)).toBe('failure');
     }
-    for (const code of ['interrupted', 'limit_reached', 'waiting_outside', 'wait_ended', 'stopped_then_sent', 'archived'] as const) {
+    for (const code of ['interrupted', 'limit_reached', 'waiting_outside', 'wait_ended', 'stopped_then_sent', 'stopped_then_peer_message', 'archived'] as const) {
       expect(lineTone(code)).toBe('plain');
     }
     expect(lineTone(null)).toBe('plain');
@@ -548,7 +548,7 @@ describe("the lines of a stop that hasn't finished, and the button beside one", 
   it('holds no line of an agent that works, waits, stopped or ended', () => {
     const others = LINE_CODES.filter(code => !STOP_LINES.has(code));
     for (const code of ['working', 'needs_you', 'starting', 'limit_reached', 'idle', 'stopped', 'stopped_wrote_note', 'stopped_no_note',
-      'stopped_then_sent', 'interrupted', 'interrupted_step', 'failed', 'done'] as const) {
+      'stopped_then_sent', 'stopped_then_peer_message', 'interrupted', 'interrupted_step', 'failed', 'done'] as const) {
       expect(others, code).toContain(code);
     }
   });

@@ -1491,6 +1491,7 @@
       "stop_pending_ask": "s’arrêtera après l’exécution de cet outil",
       "stop_pending_limit": "Arrêt en attente. Si son terminal affiche « Continuing automatically », appuyez sur Échap dans le terminal pour annuler.",
       "stopped_then_sent": "Arrêté, puis votre message suivant a été envoyé",
+      "stopped_then_peer_message": "Arrêté, puis un message d’une autre session est arrivé",
       "stopped": "Arrêté",
       "stopping_wrap_up": "Arrêt en cours… rédige sa note",
       "stop_wrap_up_waits_ask": "La clôture attend cette demande",

@@ -1555,6 +1555,7 @@
       "stop_pending_ask": "このツールの完了後に停止します",
       "stop_pending_limit": "停止待ちです。ターミナルに「Continuing automatically」と表示されたら、そこでEscキーを押してキャンセルしてください。",
       "stopped_then_sent": "停止後、次のメッセージを送信しました",
+      "stopped_then_peer_message": "停止後、別のセッションからメッセージが届きました",
       "stopped": "停止済み",
       "stopping_wrap_up": "停止中… メモを書いています",
       "stop_wrap_up_waits_ask": "締めくくりはこのリクエストを待っています",

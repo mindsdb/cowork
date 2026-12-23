@@ -1491,6 +1491,7 @@
       "stop_pending_ask": "stoppt, sobald dieses Werkzeug fertig ist",
       "stop_pending_limit": "Stopp vorgemerkt. Wenn im Terminal „Continuing automatically“ steht, drücken Sie dort Esc, um abzubrechen.",
       "stopped_then_sent": "Gestoppt und dann Ihre nächste Nachricht gesendet",
+      "stopped_then_peer_message": "Gestoppt, dann kam eine Nachricht aus einer anderen Sitzung an",
       "stopped": "Gestoppt",
       "stopping_wrap_up": "Wird gestoppt… schreibt seine Notiz",
       "stop_wrap_up_waits_ask": "Der Abschluss wartet auf diese Anfrage",

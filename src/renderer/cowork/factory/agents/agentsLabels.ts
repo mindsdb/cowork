@@ -148,7 +148,7 @@ export function stateLine(t: Translate, inbox: Translate, agent: InboxAgent, now
       return reset ? t('line.limitReachedAt', { time: reset }) : t('line.limitReached');
     }
     case 'stopping_now': case 'stop_no_row': case 'stop_dialog': case 'stop_force_offered': case 'stop_unconfirmed':
-    case 'stop_pending_ask': case 'stop_pending_limit': case 'stopped_then_sent': case 'stop_codex_unconfirmed':
+    case 'stop_pending_ask': case 'stop_pending_limit': case 'stopped_then_sent': case 'stopped_then_peer_message': case 'stop_codex_unconfirmed':
     case 'stopping_wrap_up': case 'stop_wrap_up_waits_ask': case 'stop_wrap_up_waits_limit': case 'stopped_no_note':
     case 'stop_wrap_up_waits_draft': case 'stop_wrap_up_typed_not_sent': case 'stop_wrap_up_waits_outside':
       return t('stop.lines.' + agent.line_code, { ns: 'factory' });
@@ -203,7 +203,8 @@ const STOP_TAKEN_LINES: ReadonlySet<LineCode> = new Set([
    Stop (STOP_TAKEN_LINES), and the three a Stop now leaves when Cowork can't
    end the turn or see it end, which name the terminal's Esc, its open dialog
    or a stop the agent hasn't confirmed. A line that says how a stop ended
-   (stopped_then_sent, stopped_wrote_note, stopped_no_note) is none of them. */
+   (stopped_then_sent, stopped_then_peer_message, stopped_wrote_note,
+   stopped_no_note) is none of them. */
 export const STOP_LINES: ReadonlySet<LineCode> = new Set([
   ...STOP_TAKEN_LINES, 'stop_no_row', 'stop_dialog', 'stop_unconfirmed',
 ]);
