@@ -1432,7 +1432,6 @@ export default function ArtifactsView({
         title={t('artifactsView.bulkDeleteTitle', { count: pendingBulkDelete.length })}
         message={t('artifactsView.bulkDeleteMessage')}
         confirmLabel={t('common.delete')}
-        cancelLabel={t('common.cancel')}
         destructive
         onClose={() => setPendingBulkDelete([])}
         onConfirm={async () => {

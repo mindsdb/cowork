@@ -57,7 +57,7 @@ export function ReportContentButton({ conversationId, messageId, artifactTarget,
       <Trigger aria-label={t('reportContent.title')} disabled={sent} onClick={() => setOpen(true)}>{Ico.warning(14)}</Trigger>
     </Tooltip>
     {sent && <span role="status" className="s-caption">{t('reportContent.sent')}</span>}
-    <ConfirmModal open={open} title={t('reportContent.title')} message={t('reportContent.message')}
+    <ConfirmModal open={open} title={t('reportContent.confirmTitle')} message={t('reportContent.message')}
       confirmLabel={t('reportContent.submit')} busy={busy} confirmDisabled={retryAt !== null}
       error={retryAt !== null ? t('reportContent.retryAt', { when: retryAt })
         : error ? t(`reportContent.${error}`) : undefined}

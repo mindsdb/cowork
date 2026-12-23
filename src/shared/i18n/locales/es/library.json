@@ -218,8 +218,8 @@
       "tryInChat": "Probar en el chat",
       "edit": "Editar",
       "noEditPermission": "No tienes permiso para editar esta habilidad.",
-      "uninstall": "Desinstalar",
-      "noUninstallPermission": "No tienes permiso para desinstalar esta habilidad."
+      "remove": "Quitar",
+      "noRemovePermission": "No tienes permiso para quitar esta habilidad."
     },
     "sharedAriaLabel": "Compartida: {name}",
     "moreActionsFor": "Más acciones para {name}",
@@ -238,7 +238,8 @@
     },
     "remove": {
       "title": "¿Quitar la habilidad \"{name}\"?",
-      "ownSharedNote": "Está compartida, así que todos con quienes se comparte también la pierden."
+      "ownSharedNote": "Está compartida, así que todos con quienes se comparte también la pierden.",
+      "message": "Esta acción no se puede deshacer."
     },
     "disableEveryone": {
       "title": "¿Desactivar {name} para todos con quienes se comparte?",
@@ -411,7 +412,7 @@
     "passwordNote": "El servidor guarda la contraseña cifrada y nunca se vuelve a mostrar. Las consultas se ejecutan en solo lectura.",
     "working": "Procesando…",
     "tryAgain": "Reintentar",
-    "removeTitle": "¿Quitar {name}?",
+    "removeTitle": "¿Quitar \"{name}\"?",
     "removeMessage": "Se eliminan las credenciales guardadas y las conversaciones que usan esta conexión pierden el acceso. Puedes volver a agregarla más tarde.",
     "description": "Descripción",
     "type": "Tipo",

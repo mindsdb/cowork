@@ -2,7 +2,6 @@
   "common": {
     "cancel": "キャンセル",
     "delete": "削除",
-    "keep": "残す",
     "remove": "削除",
     "time": {
       "justNow": "たった今",
@@ -100,7 +99,10 @@
       "removeDriveFileMessage": "Coworkはこのファイルにアクセスできなくなります。Google ドライブ上のファイル自体は変更されません。",
       "removeFileFailed": "ファイルを削除できませんでした。",
       "deleteAttachmentMessage": "ファイルはこのタスクのアップロードから削除され、以降のやり取りでは参照されなくなります。この操作は元に戻せません。",
-      "deleteAttachmentFailed": "添付ファイルを削除できませんでした。"
+      "deleteAttachmentFailed": "添付ファイルを削除できませんでした。",
+      "removeNotionPageMessage": "このプロジェクトでは、エージェントがこのページを参照しなくなります。Notion上のページ自体は変更されません。",
+      "pageFallbackName": "ページ",
+      "removePageFailed": "ページを削除できませんでした。"
     },
     "progress": {
       "title": "進行状況"

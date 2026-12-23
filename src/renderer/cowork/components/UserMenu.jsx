@@ -438,7 +438,6 @@ export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = fal
         title={LOGOUT_CONFIRM_COPY.title}
         message={LOGOUT_CONFIRM_COPY.message}
         confirmLabel={LOGOUT_CONFIRM_COPY.confirmLabel}
-        cancelLabel={t('common.cancel')}
         destructive
         busy={loggingOut}
         // Same as the settings Account section: dismissable while the

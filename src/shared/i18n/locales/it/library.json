@@ -218,8 +218,8 @@
       "tryInChat": "Prova in chat",
       "edit": "Modifica",
       "noEditPermission": "Non hai l’autorizzazione per modificare questa competenza.",
-      "uninstall": "Disinstalla",
-      "noUninstallPermission": "Non hai l’autorizzazione per disinstallare questa competenza."
+      "remove": "Rimuovi",
+      "noRemovePermission": "Non hai l’autorizzazione per rimuovere questa competenza."
     },
     "sharedAriaLabel": "Condivisa: {name}",
     "moreActionsFor": "Altre azioni per {name}",
@@ -238,7 +238,8 @@
     },
     "remove": {
       "title": "Rimuovere la competenza «{name}»?",
-      "ownSharedNote": "È condivisa, quindi la perderanno anche tutte le persone con cui è condivisa."
+      "ownSharedNote": "È condivisa, quindi la perderanno anche tutte le persone con cui è condivisa.",
+      "message": "L’operazione non può essere annullata."
     },
     "disableEveryone": {
       "title": "Disattivare {name} per tutte le persone con cui è condivisa?",
@@ -411,7 +412,7 @@
     "passwordNote": "La password è conservata in forma crittografata dal server e non viene più mostrata. Le query vengono eseguite in sola lettura.",
     "working": "Elaborazione…",
     "tryAgain": "Riprova",
-    "removeTitle": "Rimuovere {name}?",
+    "removeTitle": "Rimuovere «{name}»?",
     "removeMessage": "Le credenziali memorizzate vengono eliminate e le conversazioni che usano questa connessione perdono l’accesso. Puoi aggiungerla di nuovo in seguito.",
     "description": "Descrizione",
     "type": "Tipo",

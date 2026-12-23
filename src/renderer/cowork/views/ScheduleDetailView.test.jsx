@@ -262,7 +262,7 @@ describe('ScheduleDetailView — header and summary', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Delete' }));
     let dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Delete scheduled task?')).toBeInTheDocument();
-    await user.click(within(dialog).getByRole('button', { name: 'Keep' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(props.onDelete).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole('button', { name: 'More actions' }));

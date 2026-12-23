@@ -663,7 +663,6 @@
     "deleteTitle": "Geplante Aufgabe löschen?",
     "deleteMessage": "„{title}“ wird endgültig gelöscht. Dies kann nicht rückgängig gemacht werden.",
     "delete": "Löschen",
-    "keep": "Behalten",
     "deleting": "Wird gelöscht…",
     "edit": "Bearbeiten",
     "noProject": "Kein Projekt",
@@ -901,7 +900,7 @@
     "couldNotSave": "Speichern fehlgeschlagen",
     "couldNotDelete": "Löschen fehlgeschlagen",
     "deleteConfirm": {
-      "title": "{name} löschen?",
+      "title": "„{name}“ löschen?",
       "message": "Dies kann nicht rückgängig gemacht werden."
     },
     "delete": "Löschen",

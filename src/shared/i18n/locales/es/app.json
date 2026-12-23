@@ -4,8 +4,6 @@
     "untitledTask": "Tarea sin título",
     "newTask": "Nueva tarea",
     "delete": "Eliminar",
-    "keep": "Conservar",
-    "cancel": "Cancelar",
     "connect": "Conectar"
   },
   "connect": {
@@ -34,10 +32,6 @@
     "savedValuesDescription": "Edita los valores guardados para esta conexión."
   },
   "disconnect": {
-    "title": "¿Desconectar {name}?",
-    "titleFallback": "¿Desconectar esta conexión?",
-    "message": "Se eliminan la conexión {engine} guardada y sus credenciales almacenadas. Puedes volver a conectarla más tarde.",
-    "confirm": "Desconectar",
     "busy": "Desconectando…"
   },
   "oauth": {

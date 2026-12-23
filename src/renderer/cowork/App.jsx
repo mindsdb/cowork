@@ -85,6 +85,7 @@ import SharePointSetupModal, { SHAREPOINT_ENGINE } from './components/sharepoint
 import TeamsBotModal, { TEAMS_BOT_ENGINE } from './components/teams/TeamsBotModal';
 import CustomMcpConnectModal from './components/connector/CustomMcpConnectModal';
 import { disconnectCustomMcp, isCustomMcp } from './lib/customMcp';
+import { disconnectPrompt } from './components/connector/ConnectionCard';
 import { useSharePointImport } from './components/sharepoint/useSharePointImport';
 import { applyConnectorTestEvent } from './components/datavault/connectorTestStore';
 import { handleArtifactCheckEvent } from './lib/artifactCheck';
@@ -9237,13 +9238,10 @@ function AppCore() {
 
       <ConfirmModal
         open={pendingDisconnect != null}
-        title={pendingDisconnect?.name
-          ? tApp('disconnect.title', { name: pendingDisconnect.name })
-          : tApp('disconnect.titleFallback')}
-        message={tApp('disconnect.message', { engine: pendingDisconnect?.engine || '' })}
-        confirmLabel={tApp('disconnect.confirm')}
+        {...(pendingDisconnect && disconnectPrompt(
+          connectors.find((c) => c.engine === pendingDisconnect.engine && c.name === pendingDisconnect.name) || pendingDisconnect,
+        ))}
         busyLabel={tApp('disconnect.busy')}
-        destructive
         busy={disconnectBusy}
         error={disconnectError}
         onClose={() => { setPendingDisconnect(null); setDisconnectError(''); }}
@@ -9255,7 +9253,6 @@ function AppCore() {
         title={pendingDeleteTaskIds.length > 1 ? tApp('deleteTasks.title', { count: pendingDeleteTaskIds.length }) : tApp('deleteTask.title')}
         message={pendingDeleteTaskIds.length > 1 ? tApp('deleteTasks.message') : tApp('deleteTask.message')}
         confirmLabel={tApp('common.delete')}
-        cancelLabel={tApp('common.keep')}
         destructive
         onClose={() => setPendingDeleteTaskIds([])}
         onConfirm={async () => {
@@ -9272,7 +9269,6 @@ function AppCore() {
         title={tApp('deleteTurn.title')}
         message={tApp('deleteTurn.message', { agent: agentLabel })}
         confirmLabel={tApp('common.delete')}
-        cancelLabel={tApp('common.keep')}
         destructive
         onClose={() => setPendingDeleteTurn(null)}
         onConfirm={async () => {
@@ -9303,7 +9299,6 @@ function AppCore() {
           />
         ) : null}
         confirmLabel={tApp('deleteProject.confirm')}
-        cancelLabel={tApp('common.keep')}
         destructive
         onClose={() => setPendingDeleteProject(null)}
         onConfirm={async () => {
@@ -9328,7 +9323,6 @@ function AppCore() {
         title={tApp('drive.connectTitle')}
         message={tApp('drive.connectMessage')}
         confirmLabel={tApp('common.connect')}
-        cancelLabel={tApp('common.cancel')}
         onConfirm={confirmDriveConnect}
         onClose={cancelDriveConnect}
       />
@@ -9372,7 +9366,6 @@ function AppCore() {
         title={tApp('notion.connectTitle')}
         message={tApp('notion.connectMessage')}
         confirmLabel={tApp('common.connect')}
-        cancelLabel={tApp('common.cancel')}
         onConfirm={confirmNotionConnect}
         onClose={cancelNotionConnect}
       />

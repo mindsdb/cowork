@@ -61,7 +61,7 @@ const tr = (key, vars) => i18n.t(key, { ns: 'library', ...vars });
    someone else shares with the caller. */
 const sharedSkillNote = () => tr('skills.sharedSkillNote');
 
-/* Why Edit or Uninstall is disabled, shown beside the menu item. Only an
+/* Why Edit or Remove is disabled, shown beside the menu item. Only an
    explicit `shared: true` names sharing. A built-in offers neither. */
 function lockedActionHint(skill) {
   if (isSharedSkill(skill)) return tr('skills.lockedHint.sharedWithYou');
@@ -678,7 +678,7 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
       : [{ id: 'enable-everyone', label: t('skills.menu.enableEveryone'), icon: Ico.power(14), onClick: () => setEnabledForEveryone(skill, true) }];
   };
   /* The skill's menu: Try in chat, on or off for everyone where the caller
-     edits a skill others see, then Edit and Uninstall where they apply. */
+     edits a skill others see, then Edit and Remove where they apply. */
   const skillMenuItems = (skill) => [
     { id: 'try', label: t('skills.menu.tryInChat'), icon: Ico.chats(14), onClick: () => onTryInChat?.(`/${skill.label}`, skill.projects?.[0]) },
     ...everyoneMenuItems(skill),
@@ -691,10 +691,10 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
     },
     { divider: true },
     {
-      id: 'uninstall', label: t('skills.menu.uninstall'), icon: Ico.trash(14), danger: true,
+      id: 'remove', label: t('skills.menu.remove'), icon: Ico.trash(14), danger: true,
       disabled: !canUseSharedResource(skill, 'canDelete'),
       hint: !canUseSharedResource(skill, 'canDelete') ? lockedActionHint(skill) : undefined,
-      title: !canUseSharedResource(skill, 'canDelete') ? t('skills.menu.noUninstallPermission') : undefined,
+      title: !canUseSharedResource(skill, 'canDelete') ? t('skills.menu.noRemovePermission') : undefined,
       onClick: () => remove(skill),
     }]),
   ];
@@ -935,7 +935,7 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
       <ConfirmModal
         open={!!removing}
         title={removing ? t('skills.remove.title', { name: removing.label }) : ''}
-        message={removing && isOwnSharedSkill(removing) ? t('skills.remove.ownSharedNote') : undefined}
+        message={removing && isOwnSharedSkill(removing) ? t('skills.remove.ownSharedNote') : t('skills.remove.message')}
         confirmLabel={t('recipients.removeTooltip')}
         destructive
         onClose={() => setRemoving(null)}

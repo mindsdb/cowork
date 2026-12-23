@@ -4,8 +4,6 @@
     "untitledTask": "未命名任务",
     "newTask": "新建任务",
     "delete": "删除",
-    "keep": "保留",
-    "cancel": "取消",
     "connect": "连接"
   },
   "connect": {
@@ -34,10 +32,6 @@
     "savedValuesDescription": "编辑此连接中存储的值。"
   },
   "disconnect": {
-    "title": "断开 {name}？",
-    "titleFallback": "断开此连接？",
-    "message": "已保存的 {engine} 连接及其存储的凭据将被删除。你之后可以重新连接。",
-    "confirm": "断开连接",
     "busy": "正在断开…"
   },
   "oauth": {

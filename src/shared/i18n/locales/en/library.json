@@ -218,8 +218,8 @@
       "tryInChat": "Try in chat",
       "edit": "Edit",
       "noEditPermission": "You do not have permission to edit this skill.",
-      "uninstall": "Uninstall",
-      "noUninstallPermission": "You do not have permission to uninstall this skill."
+      "remove": "Remove",
+      "noRemovePermission": "You do not have permission to remove this skill."
     },
     "sharedAriaLabel": "Shared: {name}",
     "moreActionsFor": "More actions for {name}",
@@ -238,10 +238,11 @@
     },
     "remove": {
       "title": "Remove skill \"{name}\"?",
-      "ownSharedNote": "It's shared, so everyone it's shared with loses it too."
+      "ownSharedNote": "It's shared, so everyone it's shared with loses it too.",
+      "message": "This can't be undone."
     },
     "disableEveryone": {
-      "title": "Turn off {name} for everyone it's shared with?",
+      "title": "Disable {name} for everyone it's shared with?",
       "message": "Anton won't use it in anyone's tasks until an editor turns it back on."
     }
   },
@@ -411,7 +412,7 @@
     "passwordNote": "The password is held encrypted by the server and is never shown again. Queries run read only.",
     "working": "Working…",
     "tryAgain": "Try again",
-    "removeTitle": "Remove {name}?",
+    "removeTitle": "Remove \"{name}\"?",
     "removeMessage": "The stored credentials are deleted and conversations that use this connection lose access. You can add it again later.",
     "description": "Description",
     "type": "Type",

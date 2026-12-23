@@ -663,7 +663,6 @@
     "deleteTitle": "¿Eliminar la tarea programada?",
     "deleteMessage": "\"{title}\" se eliminará de forma permanente. Esta acción no se puede deshacer.",
     "delete": "Eliminar",
-    "keep": "Conservar",
     "deleting": "Eliminando…",
     "edit": "Editar",
     "noProject": "Sin proyecto",
@@ -901,7 +900,7 @@
     "couldNotSave": "No se pudo guardar",
     "couldNotDelete": "No se pudo eliminar",
     "deleteConfirm": {
-      "title": "¿Eliminar {name}?",
+      "title": "¿Eliminar \"{name}\"?",
       "message": "Esta acción no se puede deshacer."
     },
     "delete": "Eliminar",

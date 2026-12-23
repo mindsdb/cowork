@@ -2,7 +2,6 @@
   "common": {
     "cancel": "Abbrechen",
     "delete": "Löschen",
-    "keep": "Behalten",
     "remove": "Entfernen",
     "time": {
       "justNow": "gerade eben",
@@ -100,7 +99,10 @@
       "removeDriveFileMessage": "Cowork hat dann keinen Zugriff mehr auf diese Datei. Die Datei selbst bleibt in Google Drive unverändert.",
       "removeFileFailed": "Datei konnte nicht entfernt werden.",
       "deleteAttachmentMessage": "Die Datei wird aus den Uploads dieser Aufgabe entfernt und ist in späteren Antworten nicht mehr sichtbar. Dies kann nicht rückgängig gemacht werden.",
-      "deleteAttachmentFailed": "Anhang konnte nicht gelöscht werden."
+      "deleteAttachmentFailed": "Anhang konnte nicht gelöscht werden.",
+      "removeNotionPageMessage": "Der Agent wird in diesem Projekt nicht mehr auf diese Seite verwiesen. Die Seite selbst bleibt in Notion unverändert.",
+      "pageFallbackName": "Seite",
+      "removePageFailed": "Die Seite konnte nicht entfernt werden."
     },
     "progress": {
       "title": "Fortschritt"

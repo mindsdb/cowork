@@ -141,7 +141,6 @@
       "error": "La connexion n’a pas abouti : {error}",
       "button": "Se connecter ou s’inscrire à MindsHub"
     },
-    "cancel": "Annuler",
     "signingOut": "Déconnexion…",
     "signOut": "Se déconnecter",
     "delete": {

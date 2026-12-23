@@ -25,7 +25,7 @@ import { ArtifactViewer } from '../artifact';
 import { docPageTarget, isDocArtifact } from '../doc/docArtifact';
 import DocModal from '../doc/DocModal';
 import { OverflowMenu } from '../OverflowMenu';
-import { ConfirmModal } from '../ConfirmModal';
+import { ArtifactDeleteConfirm } from '../artifact/ArtifactDeleteConfirm';
 import { host } from '../../../platform/host';
 import { useOrgMode } from '../../../lib/orgMode';
 import { useLiveApps } from '../../../lib/liveApps';
@@ -311,7 +311,7 @@ export function WorkingFolderLive({
   /* The neutral counterpart of rowError: what a click did, when it did
      something other than what a click usually does. */
   const [rowNote, setRowNote] = useState('');
-  // Pending artifact-delete payload — drives the ConfirmModal, same
+  // Pending artifact-delete payload — drives ArtifactDeleteConfirm, same
   // lifted-state pattern as the project-files / task-uploads deletes
   // in ContextCard and the task / project deletes in App.jsx.
   const [pendingDeleteArtifact, setPendingDeleteArtifact] = useState(null);
@@ -462,7 +462,7 @@ export function WorkingFolderLive({
     setRowNote('');
     // Optimistic remove — mirrors the Project Files / Task Uploads
     // deletes so the row vanishes the same frame the user confirms.
-    // Reached only after the ConfirmModal is accepted (see the
+    // Reached only after ArtifactDeleteConfirm is accepted (see the
     // menu's Delete item, which sets `pendingDeleteArtifact`).
     const previous = a;
     setArtifacts((prev) => prev.filter((r) => r.path !== a.path));
@@ -691,18 +691,16 @@ export function WorkingFolderLive({
         <LiveAppShareDialog artifact={shareTarget} onClose={() => setShareTarget(null)} />
       )}
 
-      <ConfirmModal
-        open={!!pendingDeleteArtifact}
-        title={t('rail.artifacts.deleteTitle', { name: pendingDeleteArtifact?.title || pendingDeleteArtifact?.path?.split('/').pop() || t('rail.artifacts.deleteFallbackName') })}
-        message={t('rail.artifacts.deleteMessage')}
-        confirmLabel={t('common.delete')}
-        cancelLabel={t('common.keep')}
-        destructive
-        onClose={() => setPendingDeleteArtifact(null)}
-        onConfirm={() => {
-          const target = pendingDeleteArtifact;
-          setPendingDeleteArtifact(null);
-          if (target) onDeleteArtifact(target);
+      <ArtifactDeleteConfirm
+        title={pendingDeleteArtifact?.title || pendingDeleteArtifact?.path?.split('/').pop()}
+        dialog={{
+          open: !!pendingDeleteArtifact,
+          onClose: () => setPendingDeleteArtifact(null),
+          onConfirm: () => {
+            const target = pendingDeleteArtifact;
+            setPendingDeleteArtifact(null);
+            if (target) onDeleteArtifact(target);
+          },
         }}
       />
 

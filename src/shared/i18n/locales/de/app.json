@@ -4,8 +4,6 @@
     "untitledTask": "Unbenannte Aufgabe",
     "newTask": "Neue Aufgabe",
     "delete": "Löschen",
-    "keep": "Behalten",
-    "cancel": "Abbrechen",
     "connect": "Verbinden"
   },
   "connect": {
@@ -34,10 +32,6 @@
     "savedValuesDescription": "Bearbeiten Sie die für diese Verbindung gespeicherten Werte."
   },
   "disconnect": {
-    "title": "{name} trennen?",
-    "titleFallback": "Diese Verbindung trennen?",
-    "message": "Die gespeicherte {engine}-Verbindung und ihre gespeicherten Zugangsdaten werden gelöscht. Sie können sie später erneut verbinden.",
-    "confirm": "Trennen",
     "busy": "Wird getrennt…"
   },
   "oauth": {

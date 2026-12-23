@@ -1042,7 +1042,8 @@
     "sent": "Report received.",
     "failed": "Could not send the report. Please try again.",
     "rateLimited": "Daily report limit reached. Please try again later.",
-    "retryAt": "Daily report limit reached. Try again on {when, date, short} at {when, time, short}."
+    "retryAt": "Daily report limit reached. Try again on {when, date, short} at {when, time, short}.",
+    "confirmTitle": "Report this content?"
   },
   "voiceFeed": {
     "title": "Voice activity",

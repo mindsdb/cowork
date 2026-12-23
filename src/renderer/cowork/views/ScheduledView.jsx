@@ -308,7 +308,6 @@ export default function ScheduledView({
           ? t('scheduleCommon.deleteMessage', { title: deletingTask.title || untitled })
           : ''}
         confirmLabel={t('scheduleCommon.delete')}
-        cancelLabel={t('scheduleCommon.keep')}
         destructive
         busy={deleteBusy}
         busyLabel={t('scheduleCommon.deleting')}

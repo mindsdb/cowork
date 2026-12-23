@@ -1158,7 +1158,6 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
         title={t('rail.context.deleteFileTitle', { name: pendingDeleteFile?.path || pendingDeleteFile?.name || t('rail.context.fileFallbackName') })}
         message={t('rail.context.deleteFileMessage')}
         confirmLabel={t('common.delete')}
-        cancelLabel={t('common.keep')}
         destructive
         onClose={() => setPendingDeleteFile(null)}
         onConfirm={async () => {
@@ -1199,7 +1198,6 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
         title={t('rail.context.removeDriveFileTitle', { name: pendingDeleteDriveFile?.name || t('rail.context.fileFallbackName') })}
         message={t('rail.context.removeDriveFileMessage')}
         confirmLabel={t('common.remove')}
-        cancelLabel="Keep"
         destructive
         onClose={() => setPendingDeleteDriveFile(null)}
         onConfirm={async () => {
@@ -1220,10 +1218,9 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
 
       <ConfirmModal
         open={!!pendingDeleteNotionPage}
-        title={`Remove "${pendingDeleteNotionPage?.name || 'page'}" from project files?`}
-        message="The agent will no longer be pointed to this page in this project. The page itself is not affected in Notion."
-        confirmLabel="Remove"
-        cancelLabel="Keep"
+        title={t('rail.context.removeDriveFileTitle', { name: pendingDeleteNotionPage?.name || t('rail.context.pageFallbackName') })}
+        message={t('rail.context.removeNotionPageMessage')}
+        confirmLabel={t('common.remove')}
         destructive
         onClose={() => setPendingDeleteNotionPage(null)}
         onConfirm={async () => {
@@ -1233,10 +1230,10 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
           setNotionPages((prev) => prev.filter((p) => !(p.id === target.id && p._connectionName === target._connectionName)));
           try {
             const res = await onRemoveNotionPage(target.id, target._connectionName, project?.name);
-            if (!res?.ok) throw new Error(res?.reason || 'Could not remove the page.');
+            if (!res?.ok) throw new Error(res?.reason || t('rail.context.removePageFailed'));
           } catch (err) {
             diagnostic("renderer.cowork.components.rail.ContextCard", "ERROR", "context_remove_notion_page_failed", '[context] remove notion page failed', err);
-            setUploadError(err?.message || 'Could not remove the page.');
+            setUploadError(err?.message || t('rail.context.removePageFailed'));
             reloadNotionPages();
           }
         }}
@@ -1247,7 +1244,6 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
         title={t('rail.context.deleteFileTitle', { name: pendingDeleteAttachment?.name || pendingDeleteAttachment?.id || t('rail.context.attachmentFallbackLower') })}
         message={t('rail.context.deleteAttachmentMessage')}
         confirmLabel={t('common.delete')}
-        cancelLabel={t('common.keep')}
         destructive
         onClose={() => setPendingDeleteAttachment(null)}
         onConfirm={async () => {

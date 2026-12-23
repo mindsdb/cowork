@@ -2,7 +2,6 @@
   "common": {
     "cancel": "取消",
     "delete": "删除",
-    "keep": "保留",
     "remove": "移除",
     "time": {
       "justNow": "刚刚",
@@ -100,7 +99,10 @@
       "removeDriveFileMessage": "Cowork 将无法再访问此文件。Google Drive 中的文件本身不受影响。",
       "removeFileFailed": "无法移除文件。",
       "deleteAttachmentMessage": "该文件将从此任务的上传内容中移除，之后的对话轮次将无法看到它。此操作无法撤销。",
-      "deleteAttachmentFailed": "无法删除附件。"
+      "deleteAttachmentFailed": "无法删除附件。",
+      "removeNotionPageMessage": "智能体在此项目中将不再参考此页面。Notion 中的页面本身不受影响。",
+      "pageFallbackName": "页面",
+      "removePageFailed": "无法移除页面。"
     },
     "progress": {
       "title": "进度"

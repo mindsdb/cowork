@@ -291,7 +291,6 @@ export function ChatFoldersSection({ conversationId, refreshKey = 0 }) {
         })}
         message={t('rail.workingFolders.removeMessage')}
         confirmLabel={t('common.remove')}
-        cancelLabel={t('common.keep')}
         destructive
         onClose={() => setPendingRemove(null)}
         onConfirm={async () => {
