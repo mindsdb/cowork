@@ -2,8 +2,8 @@
  * The card at the top of the work items list after Cowork closed
  * unexpectedly: when it closed, how many agents were open, and each agent by
  * its kind, with its work item's title or, for the coordinator, its project.
- * An agent the restore brought back reads "Back", or "Back, idle" when it
- * came back idle. An agent that one of its Project's extra folders kept from
+ * An agent the Inbox confirms came back reads "Back", or "Back, idle" when
+ * it came back idle. An agent that one of its Project's extra folders kept from
  * coming back names the folder, with Retry and Project settings. An agent
  * that the Library folder check kept from coming back, since one of its
  * config folders is, holds or sits inside a Project's Library folder, names
@@ -27,6 +27,7 @@ import Button from '../../components/ui/Button';
 import { displayFolder } from '../../terminal/userTerminalLabels';
 import { libraryFolderOverlapText } from '../launch/LaunchChecks';
 import { useAgentResume, type ResumeOptions } from '../resume/AgentResume';
+import { openFactoryAgentTerminal } from '../agent/agentPage';
 import { agentTitle } from '../agents/agentsLabels';
 import { useOpenFactoryProjectSettings } from '../projectSettings/FactoryProjectSettings';
 import { dateTitle, dayLabel, type Translate } from './inboxLabels';
@@ -141,6 +142,8 @@ export interface RestoreNoticeAgent {
   readonly projectId: string;
   readonly state?: SessionState | null;
   readonly lineCode?: LineCode | null;
+  readonly launchSeq?: number | null;
+  readonly canResume?: boolean;
 }
 
 /* The notice's Project settings. It reads App's Project settings opener, so
@@ -153,28 +156,31 @@ function ProjectSettingsButton({ projectId }: { projectId: string }) {
 
 /* What follows an agent's name on its row: why it isn't back, with Retry,
    and Project settings for a missing extra folder, or how it came back. */
-function RowEnd({ t, agent, notice, projectId, retrying, onRetry, interrupted, notBack, onResume }: {
+function RowEnd({ t, agent, notice, listed, retrying, onRetry, onResume }: {
   t: Translate;
   agent: RestoreCardAgent | null;
   notice: RestoreStopNotice | undefined;
-  projectId: string | undefined;
+  listed: RestoreNoticeAgent | undefined;
   retrying: boolean;
   onRetry: () => void;
-  interrupted: boolean;
-  notBack: boolean;
   onResume: (sessionId: string, options: ResumeOptions) => Promise<boolean>;
 }) {
   const { t: factoryT } = useTranslation('factory');
   const [resuming, setResuming] = useState(false);
   const [continued, setContinued] = useState(false);
-  if (notice) {
+  /* The first snapshot can still describe the process that crashed. A
+     newer refused launch supersedes a previous folder notice on Retry. */
+  const state = agent?.previousLaunchSeq !== undefined && (listed?.launchSeq ?? 0) <= agent.previousLaunchSeq
+    ? null : listed?.state;
+  const notBack = state === 'stopped' && listed?.lineCode === 'not_back';
+  if (notice && !(agent && notBack)) {
     const missing = 'folder' in notice;
     return <>
       <span className="factory-restore__missing">{missing
         ? t('restoreCard.extraFolder', { folder: displayFolder(notice.folder, host.homeDir) })
         : libraryFolderOverlapText(notice.overlap, factoryT)}</span>
       <Button size="sm" variant="primary" disabled={retrying} focusableWhenDisabled onClick={onRetry}>{t('restoreCard.retry')}</Button>
-      {missing && projectId !== undefined && <ProjectSettingsButton projectId={projectId} />}
+      {missing && listed && <ProjectSettingsButton projectId={listed.projectId} />}
     </>;
   }
   const resume = async (sessionId: string, options: ResumeOptions) => {
@@ -182,30 +188,39 @@ function RowEnd({ t, agent, notice, projectId, retrying, onRetry, interrupted, n
     try { return await onResume(sessionId, options); }
     finally { setResuming(false); }
   };
-  if (agent && notBack) {
+  if (!agent) return null;
+  if (notBack) {
     const agentName = agentTitle(t, { name: agent.name, flow_agent: agent.flowAgent });
     return <>
       <span className="factory-restore__missing factory-restore__missing--short">{t('line.notBack', { ns: 'factoryAgents' })}</span>
-      <Button size="sm" variant="primary" disabled={resuming} aria-label={factoryT('agent.resumeAgent', { agent: agentName })}
-        onClick={event => { void resume(agent.sessionId, { origin: 'agents', anchor: event.currentTarget, agentName }); }}>{factoryT('agent.resume')}</Button>
+      {listed?.canResume && <Button size="sm" variant="primary" disabled={resuming} aria-label={factoryT('agent.resumeAgent', { agent: agentName })}
+        onClick={event => { void resume(agent.sessionId, { origin: 'agents', anchor: event.currentTarget, agentName }); }}>{factoryT('agent.resume')}</Button>}
     </>;
   }
-  if (agent && interrupted && !continued) return <span className="factory-restore__continue">
+  /* A failed spawn may have left a stopped Codex agent. A subsequent
+     Resume has its own launch and can still bring that agent back. */
+  if (agent.back === 'not_back' && agent.previousLaunchSeq === undefined) return null;
+  if (!state) return <span className="factory-restore__status">{t('add.checking', { ns: 'factoryAgents' })}</span>;
+  /* A person with their own telemetry exporter can see a running Codex
+     prompt before any hook tells Cowork that the agent started. */
+  if (state === 'starting' || state === 'waiting_on_trust' || state === 'waiting_on_setup' || state === 'waiting_on_approval') {
+    return <span className="factory-restore__continue">
+      <span className="factory-restore__question">{t('line.starting', { ns: 'factoryAgents' })}</span>
+      <Button size="sm" onClick={() => openFactoryAgentTerminal(agent.sessionId)}>{factoryT('asks.openTerminal')}</Button>
+    </span>;
+  }
+  if (state === 'stopped' || state === 'failed' || state === 'done' || state === 'stopping') return null;
+  const interrupted = agent.back === 'back' && agent.interrupted && listed?.canResume && (state === 'interrupted'
+    || (state === 'idle' && listed.lineCode === 'interrupted_step'));
+  if (interrupted && !continued) return <span className="factory-restore__continue">
     <span className="factory-restore__question">{t('restoreCard.interrupted')}</span>
     <Button size="sm" variant="primary" disabled={resuming} onClick={async event => {
       if (await resume(agent.sessionId, { origin: 'restore', anchor: event.currentTarget })) setContinued(true);
     }}>{t('restoreCard.continue')}</Button>
   </span>;
-  const back = agent && backLabel(t, agent);
-  return back && <span className="factory-restore__status">
-    <Check size={14} className="factory-restore__check" aria-hidden />{back}
+  return <span className="factory-restore__status">
+    <Check size={14} className="factory-restore__check" aria-hidden />{agent.back === 'back_idle' ? t('restoreCard.backIdle') : t('restoreCard.back')}
   </span>;
-}
-
-function backLabel(t: Translate, agent: RestoreCardAgent): string | null {
-  if (agent.back === 'back') return t('restoreCard.back');
-  if (agent.back === 'back_idle') return t('restoreCard.backIdle');
-  return null;
 }
 
 export function RestoreCard({ noticeAgent }: {
@@ -273,11 +288,7 @@ export function RestoreCard({ noticeAgent }: {
         return <li key={JSON.stringify([card?.closedAt, sessionId])} className="factory-restore__row">
           <span className="factory-restore__name">{agentTitle(t, name)}</span>
           {detail && <span className="factory-restore__detail">· {detail}</span>}
-          <RowEnd t={t} agent={agent} notice={noticeFor(sessionId)} projectId={listed?.projectId} retrying={retrying} onRetry={onRetry}
-            interrupted={agent?.back === 'back' && agent.interrupted === true && (!listed?.state || listed.state === 'interrupted'
-              || (listed.state === 'idle' && listed.lineCode === 'interrupted_step'))}
-            notBack={listed?.state === 'stopped' && listed.lineCode === 'not_back'}
-            onResume={requestResume} />
+          <RowEnd t={t} agent={agent} notice={noticeFor(sessionId)} listed={listed} retrying={retrying} onRetry={onRetry} onResume={requestResume} />
         </li>;
       })}
     </ul>}

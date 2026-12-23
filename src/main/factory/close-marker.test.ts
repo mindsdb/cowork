@@ -283,14 +283,15 @@ describe('parseRestoreCard', () => {
     ['agent session id', { agents: [{ ...card().agents[0], sessionId: '../x' }] }],
     ['agent flow agent', { agents: [{ ...card().agents[0], flowAgent: 'planner' }] }],
     ['agent title', { agents: [{ ...card().agents[0], workItemTitle: 7 }] }],
+    ['previous launch', { agents: [{ ...card().agents[0], previousLaunchSeq: -1 }] }],
   ])('refuses a bad %s', (_field, override) => {
     expect(parseRestoreCard({ ...card(), ...override })).toBeNull();
   });
 
-  it('keeps explicit interrupted offers and leaves an older card without one', () => {
+  it('keeps interrupted offers and the previous launch, and accepts an older card without them', () => {
     const old = card();
     expect(parseRestoreCard(old)).toEqual(old);
-    const current = { ...old, agents: old.agents.map(agent => ({ ...agent, interrupted: true })) };
+    const current = { ...old, agents: old.agents.map(agent => ({ ...agent, interrupted: true, previousLaunchSeq: 42 })) };
     expect(parseRestoreCard(current)).toEqual(current);
   });
 

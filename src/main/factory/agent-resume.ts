@@ -333,15 +333,23 @@ export function createAgentResume(deps: ResumeDependencies) {
     } else {
       const harness = target.harness;
       let process = deps.launcher.resumeProcess(id);
-      if (process && process.info.launchSeq !== target.launch_seq) return STALE;
+      if (process && (process.resumeSeq !== target.launch_seq || (process.info.harness ?? 'claude_code') !== harness)) return STALE;
       if (!process?.info.running) {
         if (!await deps.stopPrevious(target, target.harness, connection.current) || !connection.current()) return UNAVAILABLE;
         const result = await deps.launcher.relaunch(id, {
           ...(target.launch_mode === 'mindshub' && { hostedProjectId: target.project_id }),
           seq: target.launch_seq, intent: 'resume', harness: target.harness, announce: false, confirmationCurrent: connection.current,
         });
-        if (!result.ok) return result.reason === 'stale_launch' ? STALE : UNAVAILABLE;
+        if (!result.ok && !(harness === 'codex_tab' && result.reason === 'exited')) return result.reason === 'stale_launch' ? STALE : UNAVAILABLE;
         process = deps.launcher.resumeProcess(id);
+        if (harness === 'codex_tab') {
+          /* A refusal can beat registration or arrive just after it. Show
+             the error in that launch's retained terminal in either case. */
+          if (!connection.current() || !process) return UNAVAILABLE;
+          if (!process.relaunched || process.info.harness !== harness || process.info.sessionId !== id
+            || process.info.launchSeq !== result.codexLaunchSeq || process.resumeSeq !== result.codexLaunchSeq) return STALE;
+          return process.info.running || process.info.resumable ? manual(id) : UNAVAILABLE;
+        }
       }
       if (!connection.current() || !process?.info.running || process.info.launchSeq === undefined) return UNAVAILABLE;
       if ((process.info.harness ?? 'claude_code') !== target.harness) return STALE;
