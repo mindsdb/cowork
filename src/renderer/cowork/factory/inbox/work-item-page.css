@@ -741,8 +741,26 @@
   align-items: center;
   white-space: normal;
 }
-.factory-wi-findings__meta svg {
-  color: var(--green);
+.factory-wi-findings__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.factory-wi-findings__status[data-state="synced"] svg {
+  color: var(--success);
+}
+.factory-wi-findings__status[data-state="conflict"] {
+  color: var(--warning-text);
+}
+.factory-wi-findings__status[data-state="conflict"]::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warning);
+}
+.factory-wi-findings__status[data-state="unavailable"] {
+  color: var(--danger-text);
 }
 .factory-wi-findings__sections {
   display: flex;

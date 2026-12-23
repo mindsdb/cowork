@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react';
+import { Check, CircleAlert } from 'lucide-react';
 import { marked } from 'marked';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from '../../../lib/i18n';
@@ -83,8 +83,14 @@ export function WorkItemFindings({ page, workItemId, ticket, agents, onOpenFindi
     <button type="button" className="factory-wi-findings__row" onClick={() => onOpenFinding(page)}>
       <Icon of={PageGlyph} size={14} className="factory-wi-findings__icon" />
       <span className="factory-wi-findings__title">{page.title}</span>
-      <span className="factory-wi-findings__meta">{location}{syncLabel &&
-        <><span aria-hidden="true">·</span>{sync?.state === 'synced' && <Icon of={Check} size={12} />}{syncLabel}</>}</span>
+      <span className="factory-wi-findings__meta">{location}{sync && syncLabel && <>
+        <span aria-hidden="true">·</span>
+        <span className="factory-wi-findings__status" data-state={sync.state}>
+          {sync.state === 'synced' && <Icon of={Check} size={12} />}
+          {sync.state === 'unavailable' && <Icon of={CircleAlert} size={12} />}
+          {syncLabel}
+        </span>
+      </>}</span>
       <time className="factory-wi-findings__meta" dateTime={page.updated_at} title={dateTitle(page.updated_at, i18n.language)}>
         {author ? t('workItemPage.findings.changedBy', { author, date }) : date}
       </time>
