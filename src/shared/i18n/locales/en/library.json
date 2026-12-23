@@ -316,7 +316,6 @@
       "ownAuto": "Yours alone. {product} saves this on its own as you work, so it can't be edited. You can delete it.",
       "shared": "Read only. Only the memory author or an organization admin can change it."
     },
-    "saved": "Saved {name} memory.",
     "delete": {
       "title": "Delete \"{name}\" memory?",
       "message": "This clears the saved content.",
@@ -342,7 +341,28 @@
     },
     "searchPlaceholder": "Search memories",
     "content": "Memory",
-    "nothingSaved": "Nothing saved yet."
+    "kind": {
+      "profile": "Profile",
+      "rules": "Rule",
+      "lessons": "Lesson"
+    },
+    "kinds": {
+      "profile": "Profile",
+      "rules": "Rules",
+      "lessons": "Lessons"
+    },
+    "never": "Never:",
+    "filterKind": "Kind",
+    "filterAll": "All",
+    "changed": "This memory has changed since you opened it. Cancel to see it as it is now.",
+    "noteFor": "{kinds}: {note}",
+    "deleteKind": "Delete {name}",
+    "deleteOne": {
+      "title": "Delete this memory?",
+      "message": "{product} will forget this: “{text}”",
+      "done": "Memory deleted."
+    },
+    "edit": "Edit memory"
   },
   "publish": {
     "title": "Share",

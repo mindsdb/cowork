@@ -30,7 +30,6 @@ const lessons = { ...rules, category: 'lessons', content: 'Lessons from a teamma
 
 const serve = (items, projects = PROJECTS) => api.fetchMemory.mockResolvedValue(groupMemoryItems(items, projects));
 const show = (projects = PROJECTS) => render(<ToastProvider><MemoriesView projects={projects} /></ToastProvider>);
-const open = async (name) => fireEvent.click(await screen.findByRole('button', { name }));
 const openMenu = async (label, item) => {
   fireEvent.click(await screen.findByRole('button', { name: label }));
   return screen.findByRole('menuitem', { name: item });
@@ -46,41 +45,46 @@ beforeEach(() => {
 });
 
 describe('MemoriesView list', () => {
-  it('groups memories by where they apply and previews what each holds', async () => {
-    serve([rules, { scope: 'global', category: 'profile', content: '# Profile\n- Works in **marketing**.\n- Likes tables.', capabilities: WRITABLE }]);
+  it('shows each memory on its own row, grouped by where it applies', async () => {
+    serve([rules, {
+      scope: 'global', category: 'rules', capabilities: WRITABLE,
+      content: '# Rules\n\n## Always\n- Use **tables**. <!-- source:user ts:2025-03-01 -->\n- Be brief. <!-- source:user ts:2025-03-09 -->\n\n## Never\n- Send an email.\n- Never call.',
+    }]);
     show();
-    expect(await screen.findByText('Works in marketing. Likes tables.')).toBeInTheDocument();
+    expect(await screen.findByText('Use tables.')).toBeInTheDocument();
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Global', 'Billing team']);
+    expect(screen.getByText('Mar 9, 2025')).toBeInTheDocument();
+    // Newest first, and a rule under "Never" says so once.
+    expect([...document.querySelectorAll('[data-memory] [data-item-activator]')].map((b) => b.textContent))
+      .toEqual(['Be brief.', 'Use tables.', 'Never: Send an email.', 'Never call.', 'Original rules.']);
   });
 
-  it('opens a memory on its own page and goes back', async () => {
+  it('leaves out a file, and a project, with nothing in it', async () => {
+    serve([{ ...rules, scope: 'global', project_id: null }, { ...rules, content: '# Rules\n\n## Always\n' }]);
     show();
-    await open('Rules');
-    expect(screen.getByRole('heading', { level: 1, name: 'Rules' })).toBeInTheDocument();
-    expect(screen.getByTestId('prompt-text')).toHaveTextContent('Original rules.');
-    await open('Memories');
-    expect(await screen.findByText('Lessons from a teammate.')).toBeInTheDocument();
+    await screen.findByText('Original rules.');
+    expect(screen.queryByText('Billing team')).toBeNull();
   });
 
   it('names a project the caller cannot see without its id', async () => {
     serve([rules], []);
     show([]);
     expect(await screen.findByText('Project memory')).toBeInTheDocument();
-    await open('Rules');
-    expect(screen.getByText('Project memory')).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/null|project-1/);
   });
 
-  it('offers search only on a long list, and stops filtering once the list is short', async () => {
-    const many = Array.from({ length: 9 }, (_, i) => ({ ...rules, category: `topic${i}`, content: `Note ${i}` }));
-    serve(many);
+  it('offers search and a filter only on a long list, and drops them once it is short', async () => {
+    const notes = Array.from({ length: 8 }, (_, i) => `- Note ${i}`);
+    serve([{ ...rules, content: notes.join('\n') }, lessons]);
     show();
     fireEvent.change(await screen.findByPlaceholderText('Search memories'), { target: { value: 'note 3' } });
     expect(screen.getByText('Note 3')).toBeInTheDocument();
     expect(screen.queryByText('Note 4')).toBeNull();
 
-    serve(many.filter((m) => m.category !== 'topic3'));
-    fireEvent.click(await openMenu('More actions for Topic3', 'Delete'));
+    api.deleteMemory.mockResolvedValue({});
+    fireEvent.click(await openMenu('More actions for Note 3', 'Delete'));
+    const short = [{ ...rules, content: notes.filter((_, i) => i !== 3).join('\n') }, lessons];
+    api.saveMemory.mockImplementation(async () => { serve(short); });
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
     expect(await screen.findByText('Note 4')).toBeInTheDocument();
     expect(screen.queryByPlaceholderText('Search memories')).toBeNull();
@@ -105,74 +109,105 @@ describe('MemoriesView list', () => {
 });
 
 describe('MemoriesView editing', () => {
-  const edit = async (from, to) => {
-    const box = await screen.findByDisplayValue(from);
-    fireEvent.change(box, { target: { value: to } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  const two = { ...rules, content: '- Original rules. <!-- ts:2025-03-01 -->\n- Keep me.' };
+  const startEdit = async (text) => {
+    const row = await screen.findByRole('button', { name: text });
+    row.focus();
+    fireEvent.click(row);
+    return screen.findByRole('textbox', { name: 'Memory' });
   };
+  const type = (box, value) => fireEvent.change(box, { target: { value } });
+  const saved = (content, projectId = 'project-1') => ({ scope: 'Project', category: 'rules', content, projectId });
 
-  it('saves to the opened memory, says so, and reads the list afresh', async () => {
+  it('changes one memory in a modal and keeps the rest of the file', async () => {
+    serve([two, lessons]);
     show();
-    await open('Rules');
-    await open('Edit');
-    serve([{ ...rules, content: 'Updated rules.' }, lessons]);
-    await edit('Original rules.', 'Updated rules.');
+    const box = await startEdit('Original rules.');
+    expect(screen.getByRole('dialog', { name: 'Edit memory' })).toHaveTextContent('Billing team · Rule');
+    await waitFor(() => expect(box).toHaveFocus());
+    type(box, 'Updated rules.');
+    const content = two.content.replace('Original', 'Updated');
+    api.saveMemory.mockImplementation(async () => { serve([{ ...two, content }, lessons]); });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
-    await waitFor(() => expect(api.saveMemory).toHaveBeenCalledWith({
-      scope: 'Project', category: 'rules', content: 'Updated rules.', projectId: 'project-1',
-    }));
-    // Regression: a save used to report itself in the red error banner.
-    expect(await screen.findByText('Saved Rules memory.')).toBeInTheDocument();
-    expect(document.querySelector('[data-type="danger"]')).toBeNull();
+    const row = await screen.findByRole('button', { name: 'Updated rules.' });
+    expect(api.saveMemory).toHaveBeenCalledWith(saved(content));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(row).toHaveFocus());
+  });
+
+  it('saves into the file as it is now, not as it was when the page loaded', async () => {
+    serve([two]);
+    show();
+    type(await startEdit('Original rules.'), 'Updated rules.');
+    const grown = `- Learned meanwhile.\n${two.content}`;
+    serve([{ ...two, content: grown }]);
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
+    await waitFor(() => expect(api.saveMemory).toHaveBeenCalledWith(saved(grown.replace('Original', 'Updated'))));
     expect(api.fetchMemory).toHaveBeenLastCalledWith(undefined, { forceFresh: true });
-    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
-    expect(await screen.findByTestId('prompt-text')).toHaveTextContent('Updated rules.');
+  });
+
+  it('does not save over a memory the agent changed meanwhile', async () => {
+    show();
+    type(await startEdit('Original rules.'), 'Updated rules.');
+    serve([{ ...rules, content: 'Rewritten by the agent.' }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('This memory has changed'));
+    expect(api.saveMemory).not.toHaveBeenCalled();
+    expect(screen.getByDisplayValue('Updated rules.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(await screen.findByText('Rewritten by the agent.')).toBeInTheDocument();
   });
 
   it('writes the right project when two unnamed ones share a label', async () => {
     serve([rules, { ...rules, project_id: 'project-2', content: 'Answer in pallets.' }], []);
     show([]);
-    fireEvent.click((await screen.findAllByRole('button', { name: 'More actions for Rules' }))[1]);
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit' }));
-    await edit('Answer in pallets.', 'Answer in crates.');
-    await waitFor(() => expect(api.saveMemory).toHaveBeenCalledWith(expect.objectContaining({
-      content: 'Answer in crates.', projectId: 'project-2',
-    })));
+    type(await startEdit('Answer in pallets.'), 'Answer in crates.');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.saveMemory).toHaveBeenCalledWith(saved('Answer in crates.', 'project-2')));
   });
 
-  it('closes on Cancel without saving', async () => {
+  it('closes on Cancel or Escape without saving', async () => {
     show();
-    await open('Rules');
-    await open('Edit');
-    await screen.findByDisplayValue('Original rules.');
-    await open('Cancel');
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    type(await startEdit('Original rules.'), 'Draft');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    const box = await startEdit('Original rules.');
+    expect(box).toHaveValue('Original rules.');
+    fireEvent.keyDown(box, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
     expect(api.saveMemory).not.toHaveBeenCalled();
   });
 
   it('keeps the draft open when the save fails', async () => {
     api.saveMemory.mockRejectedValue(new Error('No room left'));
     show();
-    await open('Rules');
-    await open('Edit');
-    await edit('Original rules.', 'Updated rules.');
+    type(await startEdit('Original rules.'), 'Updated rules.');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('No room left')).toBeInTheDocument();
     expect(screen.getByDisplayValue('Updated rules.')).toBeInTheDocument();
   });
 
-  it('deletes only after the person confirms, then returns to the list', async () => {
+  it('deletes one memory only after the person confirms', async () => {
+    serve([two]);
     show();
-    await open('Rules');
-    fireEvent.click(await openMenu('More actions', 'Delete'));
-    const dialog = await screen.findByRole('dialog', { name: 'Delete "Rules" memory?' });
-    expect(api.deleteMemory).not.toHaveBeenCalled();
-    serve([lessons]);
+    fireEvent.click(await openMenu('More actions for Original rules.', 'Delete'));
+    const dialog = await screen.findByRole('dialog', { name: 'Delete this memory?' });
+    expect(dialog).toHaveTextContent('Original rules.');
+    expect(api.saveMemory).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(api.saveMemory).toHaveBeenCalledWith(saved('- Keep me.')));
+    expect(api.deleteMemory).not.toHaveBeenCalled();
+  });
+
+  it('clears the file with its last memory', async () => {
+    serve([{ ...rules, content: '# Rules\n\n## Always\n- Original rules.' }]);
+    show();
+    fireEvent.click(await openMenu('More actions for Original rules.', 'Delete'));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(api.deleteMemory).toHaveBeenCalledWith({
       scope: 'Project', category: 'rules', projectId: 'project-1',
     }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Memories' })).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByText('Original rules.')).toBeNull());
+    expect(api.saveMemory).not.toHaveBeenCalled();
   });
 });
 
@@ -182,27 +217,31 @@ describe('MemoriesView permissions', () => {
   delete undecided.capabilities;
 
   it.each([
-    ['one marked read only', lessons, 'Lessons', 'Read only. Only the memory author'],
-    ['one with no decision from the server', undecided, 'Rules', 'Read only. Only the memory author'],
-    ['the deployment\'s rules', { ...rules, scope: 'managed', project_id: null, capabilities: WRITABLE }, 'Rules', 'Your operator sets these rules for everyone'],
-  ])('offers no action on %s and says why', async (_, item, name, note) => {
+    ['one marked read only', lessons, 'Read only. Only the memory author'],
+    ['one with no decision from the server', undecided, 'Read only. Only the memory author'],
+    ['the deployment\'s rules', { ...rules, scope: 'managed', project_id: null, capabilities: WRITABLE }, 'Your operator sets these rules for everyone'],
+  ])('offers no action on %s and says why', async (_, item, note) => {
     serve([item]);
     show();
-    await screen.findByRole('button', { name });
-    expect(screen.queryByRole('button', { name: /More actions/ })).toBeNull();
-    await open(name);
+    const text = await screen.findByText(item.content);
+    expect(text.closest('button')).toBeNull();
     expect(screen.getByRole('note')).toHaveTextContent(note);
-    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
     expect(screen.queryByRole('button', { name: /More actions/ })).toBeNull();
+  });
+
+  it('says which memories are read only when only some are', async () => {
+    show();
+    expect(await screen.findByRole('note')).toHaveTextContent('Lessons: Read only.');
   });
 
   it('lets a person delete, not edit, memory saved for them automatically', async () => {
     serve([own]);
     show();
-    await open('Profile');
-    expect(screen.getByRole('note')).toHaveTextContent('Yours alone. Cowork saves this on its own');
-    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
-    expect(await openMenu('More actions', 'Delete')).toBeInTheDocument();
+    expect(await screen.findByRole('note')).toHaveTextContent('Yours alone. Cowork saves this on its own');
+    expect(screen.queryByRole('button', { name: 'Favorite part P-1111.' })).toBeNull();
+    fireEvent.click(await openMenu('More actions for Global', 'Delete Profile'));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(api.deleteMemory).toHaveBeenCalledWith({ scope: 'Global', category: 'profile', projectId: null }));
   });
 });
 

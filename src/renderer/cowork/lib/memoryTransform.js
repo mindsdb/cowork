@@ -86,19 +86,6 @@ export function groupMemoryItems(items, projects) {
   return { sections };
 }
 
-/** A memory's text on one line, for a list row: no headings, bullets,
- *  emphasis or the agent's own HTML comments. */
-export function memorySummary(content) {
-  return String(content || '')
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/^\s*#{1,6}\s.*$/gm, '')
-    .replace(/^\s*(?:[-*+>]|\d+\.)\s+/gm, '')
-    .replace(/\*\*|__|`/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 300);
-}
-
 /** How many slots hold something learned; the deployment's rules are not. */
 export function countNonEmptyMemory(data) {
   return (data?.sections || [])

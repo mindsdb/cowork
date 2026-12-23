@@ -316,7 +316,6 @@
       "ownAuto": "Nur für Sie. {product} speichert dies während Ihrer Arbeit selbstständig, daher kann es nicht bearbeitet werden. Sie können es löschen.",
       "shared": "Schreibgeschützt. Nur der Verfasser der Erinnerung oder ein Administrator der Organisation kann sie ändern."
     },
-    "saved": "Erinnerung „{name}“ gespeichert.",
     "delete": {
       "title": "Erinnerung „{name}“ löschen?",
       "message": "Dadurch wird der gespeicherte Inhalt gelöscht.",
@@ -342,7 +341,28 @@
     },
     "searchPlaceholder": "Erinnerungen durchsuchen",
     "content": "Erinnerung",
-    "nothingSaved": "Noch nichts gespeichert."
+    "kind": {
+      "profile": "Profil",
+      "rules": "Regel",
+      "lessons": "Erfahrung"
+    },
+    "kinds": {
+      "profile": "Profil",
+      "rules": "Regeln",
+      "lessons": "Erfahrungen"
+    },
+    "never": "Nie:",
+    "filterKind": "Art",
+    "filterAll": "Alle",
+    "changed": "Diese Erinnerung hat sich geändert, seit du sie geöffnet hast. Brich ab, um den aktuellen Stand zu sehen.",
+    "noteFor": "{kinds}: {note}",
+    "deleteKind": "{name} löschen",
+    "deleteOne": {
+      "title": "Diese Erinnerung löschen?",
+      "message": "{product} vergisst dann: „{text}“",
+      "done": "Erinnerung gelöscht."
+    },
+    "edit": "Erinnerung bearbeiten"
   },
   "publish": {
     "title": "Teilen",

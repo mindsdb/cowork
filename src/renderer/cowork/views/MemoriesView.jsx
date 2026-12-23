@@ -1,28 +1,30 @@
-// Memories: what the agent has learned, one row per memory grouped by where it
-// applies, then a page for the one opened. Laid out like Skills.
+// Memories: what the agent has learned, one row per memory, grouped by where it
+// applies and edited in a modal. The server keeps a file per kind (profile,
+// rules, lessons) and saves whole files; lib/memoryEntries splits them into rows.
 //
 // The server decides who may change what. An action the caller can't take is
-// left out, and the memory's page says why in a note.
+// left out, and a note under the group says why.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Ico from '../components/Icons';
-import { Alert, Button } from '../components/ui';
+import { Alert, Button, Textarea } from '../components/ui';
+import { Modal, ModalBody, ModalFooter, ModalHeader } from '../components/ui/Modal';
 import { useToastManager } from '../components/ui/Toast';
 import {
-  CollectionState, Fact, Facts, FilterRow, ListGroup, ListItem, PageHeader, SearchInput, useCollectionShortcut,
+  CollectionState, FilterChips, FilterMenu, FilterRow, ListGroup, ListItem, PageHeader, SearchInput, useCollectionShortcut,
 } from '../components/collection';
 import { ConfirmModal, useConfirm } from '../components/ConfirmModal';
-import ContextFileModal from '../components/project/ContextFileModal';
+import { useFitTextarea } from '../components/chat/useFitTextarea';
 import { RetryAlert } from '../components/LoadStatus';
 import OverflowMenu from '../components/OverflowMenu';
-import PromptBlock from '../components/PromptBlock';
 import SharedResourceAttribution from '../components/SharedResourceAttribution';
 import {
   deleteMemory, fetchMemory, fetchMemoryCapabilities, findMemoryEntry, labelCategory, resetMemory, saveMemory,
 } from '../api';
-import { memorySummary } from '../lib/memoryTransform';
+import { localDate } from '../lib/formatTime';
+import { memoryEntries, plainMemory, replaceMemoryEntry } from '../lib/memoryEntries';
 import { projectLabelByName } from '../lib/projectLabel';
-import { canUseSharedResource } from '../lib/sharedResourceAccess';
+import { canUseSharedResource, sharedResourceAttribution } from '../lib/sharedResourceAccess';
 import { productName } from '../../lib/deploymentBrand';
 import { STOCK_SHORT_NAME } from '../../../shared/product-name';
 import { useTranslation } from '../../lib/i18n';
@@ -59,6 +61,110 @@ function readOnlyNote(memory, t) {
   return t('memory.readOnly.shared');
 }
 
+// A kind the page doesn't know, from a newer server, goes by its own name.
+const KINDS = ['profile', 'rules', 'lessons'];
+const kindName = (category, t) => (KINDS.includes(category) ? t(`memory.kind.${category}`) : labelCategory(category));
+const kindsName = (category, t) => (KINDS.includes(category) ? t(`memory.kinds.${category}`) : labelCategory(category));
+
+/* The agent notes a day, not a time, so it is read as local midnight. */
+function learnedDay(day) {
+  if (!day) return null;
+  const thisYear = day.startsWith(String(new Date().getFullYear()));
+  return localDate(`${day}T00:00`, { month: 'short', day: 'numeric', ...(thisYear ? {} : { year: 'numeric' }) });
+}
+
+/* A rule under "Never" may not say so itself: "Send an email without asking". */
+const needsNever = (entry) => entry.heading === 'never' && !/^(never|don['’]t|do not|avoid|no)\b/i.test(entry.text);
+
+/* Its own component because a modal draws its body after the modal mounts, and
+   the box is measured when it appears. */
+function MemoryTextarea({ boxRef, ...props }) {
+  useFitTextarea(boxRef, props.value);
+  return <Textarea ref={boxRef} className="resize-none" {...props} />;
+}
+
+function EditMemoryModal({ row, onSave, onClose }) {
+  const { t } = useTranslation('library');
+  const { t: tShell } = useTranslation('shell');
+  const [text, setText] = useState(row.text);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const ref = useRef(null);
+
+  const changed = text.trim() !== row.text;
+  const ready = changed && !!text.trim() && !busy;
+  const save = async () => {
+    if (!ready) return;
+    setBusy(true);
+    setError('');
+    try {
+      await onSave(text);
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  };
+  // A memory is one line, so Enter saves; one that already spans lines keeps it.
+  const onKeyDown = (e) => {
+    if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing || row.text.includes('\n')) return;
+    e.preventDefault();
+    save();
+  };
+
+  return (
+    <Modal
+      open onClose={onClose} size="sm" labelledBy="edit-memory-title" initialFocus={ref}
+      dismissible={!busy} closeOnBackdrop={!changed}
+    >
+      <ModalHeader
+        id="edit-memory-title" title={t('memory.edit')} onClose={onClose}
+        subtitle={`${row.groupName} · ${kindName(row.file.category, t)}`}
+      />
+      <ModalBody>
+        <div className="grid gap-2">
+          {needsNever(row) && <span className="text-sm text-ink-3">{t('memory.never')}</span>}
+          <MemoryTextarea
+            boxRef={ref} value={text} onChange={setText} onKeyDown={onKeyDown} readOnly={busy}
+            aria-label={t('memory.content')}
+          />
+          {error && <Alert variant="danger">{error}</Alert>}
+        </div>
+      </ModalBody>
+      <ModalFooter cancel={<Button variant="subtle" onClick={onClose} disabled={busy}>{tShell('common.cancel')}</Button>}>
+        <Button variant="primary" onClick={save} disabled={!ready}>
+          {busy ? t('skillCard.saving') : t('skillModal.save')}
+        </Button>
+      </ModalFooter>
+    </Modal>
+  );
+}
+
+/* What a row can't say: who wrote a shared file, and why one can't be edited. */
+function GroupNotes({ files }) {
+  const { t } = useTranslation('library');
+  const fixed = files.filter((file) => !canEdit(file));
+  const reasons = [...new Set(fixed.map((file) => readOnlyNote(file, t)))];
+  const named = (kinds, note) => t('memory.noteFor', { kinds: kinds.map((f) => kindsName(f.category, t)).join(', '), note });
+  return (
+    <div className="flex flex-col gap-1 pt-2 text-sm text-ink-3 empty:hidden">
+      {reasons.map((reason) => {
+        const about = fixed.filter((file) => readOnlyNote(file, t) === reason);
+        return (
+          <p key={reason} className="m-0" role="note">
+            {about.length === files.length ? reason : named(about, reason)}
+          </p>
+        );
+      })}
+      {files.filter(sharedResourceAttribution).map((file) => (
+        <div key={file.path} className="flex flex-wrap items-baseline gap-x-2">
+          {files.length > 1 && <span>{kindsName(file.category, t)}</span>}
+          <SharedResourceAttribution resource={file} leadingSeparator={files.length > 1} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function NothingRemembered() {
   const { t } = useTranslation('library');
   return (
@@ -76,15 +182,14 @@ function NothingRemembered() {
 
 export default function MemoriesView({ projects = [] }) {
   const { t } = useTranslation('library');
-  const { t: tShell } = useTranslation('shell');
   const toastManager = useToastManager();
   const toast = (title, type = 'success') => toastManager.add({ title, type });
   const [confirm, confirmModal] = useConfirm();
   const [sections, setSections] = useState(null);
   const [loadError, setLoadError] = useState('');
-  const [selectedPath, setSelectedPath] = useState(null);
   const [editing, setEditing] = useState(null);
   const [search, setSearch] = useState('');
+  const [kind, setKind] = useState('all');
   const searchRef = useRef(null);
   useCollectionShortcut(searchRef);
   const [canReset, setCanReset] = useState(false);
@@ -107,29 +212,74 @@ export default function MemoriesView({ projects = [] }) {
     return () => { cancelled = true; };
   }, []);
 
-  const selected = findMemoryEntry(sections, selectedPath);
-  const inNamedProject = selected?.scope === 'Project' && !!selected.projectName;
-  const total = (sections || []).reduce((count, section) => count + section.files.length, 0);
+  const groups = useMemo(() => (sections || []).map((section) => ({
+    key: section.files[0]?.path,
+    name: scopeName(section, projects, t),
+    files: section.files.filter((file) => memoryEntries(file.content).length > 0),
+    rows: section.files.flatMap((file) => (
+      memoryEntries(file.content)
+        .map((entry) => ({ ...entry, file, groupName: scopeName(section, projects, t), key: `${file.path}:${entry.index}` }))
+        .sort((a, b) => (b.learnedOn || '').localeCompare(a.learnedOn || ''))
+    )),
+  })).filter((group) => group.rows.length > 0), [sections, projects, t]);
+  const total = groups.reduce((count, group) => count + group.rows.length, 0);
   const searchable = total >= SEARCH_FROM;
-  const shown = useMemo(() => {
-    // A list that shrank past the search box is no longer filtered by it.
-    const query = searchable ? search.trim().toLowerCase() : '';
-    return (sections || [])
-      .map((section) => {
-        const name = scopeName(section, projects, t);
-        return {
-          ...section,
-          name,
-          files: section.files.filter((file) => (
-            `${name}\n${labelCategory(file.category)}\n${file.content || ''}`.toLowerCase().includes(query)
-          )),
-        };
-      })
-      .filter((section) => section.files.length > 0);
-  }, [sections, search, searchable, projects, t]);
+  // A list that shrank past the toolbar is no longer filtered by it.
+  const query = searchable ? search.trim().toLowerCase() : '';
+  const onlyKind = searchable ? kind : 'all';
+  const shown = groups.map((group) => ({
+    ...group,
+    rows: group.rows.filter((row) => (
+      (onlyKind === 'all' || row.file.category === onlyKind)
+      && `${group.name}\n${kindName(row.file.category, t)}\n${plainMemory(row.text)}`.toLowerCase().includes(query)
+    )),
+  })).filter((group) => group.rows.length > 0);
+  const clearFilters = () => { setSearch(''); setKind('all'); };
+  const filters = [{
+    id: 'kind',
+    label: t('memory.filterKind'),
+    value: kind,
+    allValue: 'all',
+    options: [
+      { value: 'all', label: t('memory.filterAll') },
+      ...[...new Set(groups.flatMap((group) => group.files.map((file) => file.category)))]
+        .map((category) => ({ value: category, label: kindsName(category, t) })),
+    ],
+    onChange: setKind,
+  }];
 
-  const remove = async (memory) => {
-    const name = labelCategory(memory.category);
+  /* Saves are whole files, so the change goes into the file as it is now: the
+     agent may have saved something since the page loaded. */
+  const change = async (row, text) => {
+    const fresh = await fetchMemory(undefined, { forceFresh: true });
+    const file = findMemoryEntry(fresh?.sections, row.file.path);
+    const content = file ? replaceMemoryEntry(file.content, row, text) : null;
+    if (content === null) {
+      setSections(fresh?.sections || []);
+      throw new Error(t('memory.changed'));
+    }
+    if (memoryEntries(content).length === 0 && canDelete(file)) await deleteMemory(slotOf(file));
+    else await saveMemory({ ...slotOf(file), content });
+    await load({ forceFresh: true });
+  };
+
+  const removeRow = async (row) => {
+    if (!(await confirm({
+      title: t('memory.deleteOne.title'),
+      message: t('memory.deleteOne.message', { product: PRODUCT_NAME, text: plainMemory(row.text) }),
+      confirmLabel: t('memory.delete.confirm'),
+      destructive: true,
+    }))) return;
+    try {
+      await change(row, null);
+      toast(t('memory.deleteOne.done'));
+    } catch (err) {
+      toast(err.message || t('memory.deleteFailed'), 'danger');
+    }
+  };
+
+  const removeFile = async (file) => {
+    const name = kindsName(file.category, t);
     if (!(await confirm({
       title: t('memory.delete.title', { name }),
       message: t('memory.delete.message'),
@@ -137,13 +287,39 @@ export default function MemoriesView({ projects = [] }) {
       destructive: true,
     }))) return;
     try {
-      await deleteMemory(slotOf(memory));
-      setSelectedPath(null);
+      await deleteMemory(slotOf(file));
       toast(t('memory.deleted', { name }));
       await load({ forceFresh: true });
     } catch (err) {
       toast(err.message || t('memory.deleteFailed'), 'danger');
     }
+  };
+
+  const rowMenu = (row) => canEdit(row.file) && (
+    <OverflowMenu
+      label={t('skills.moreActionsFor', { name: plainMemory(row.text) })}
+      items={[
+        { id: 'edit', label: t('skills.menu.edit'), icon: Ico.edit(14), onClick: () => setEditing(row) },
+        { id: 'delete', label: t('memory.delete.confirm'), icon: Ico.trash(14), danger: true, onClick: () => removeRow(row) },
+      ]}
+    />
+  );
+  /* Memory the agent saves on its own can't be edited, so not a line of it can
+     be taken out either; the server only deletes the whole kind. */
+  const groupMenu = (group) => {
+    const files = group.files.filter((file) => canDelete(file) && !canEdit(file));
+    return files.length > 0 && (
+      <OverflowMenu
+        label={t('skills.moreActionsFor', { name: group.name })}
+        items={files.map((file) => ({
+          id: file.category,
+          label: t('memory.deleteKind', { name: kindsName(file.category, t) }),
+          icon: Ico.trash(14),
+          danger: true,
+          onClick: () => removeFile(file),
+        }))}
+      />
+    );
   };
 
   const reset = async () => {
@@ -161,127 +337,85 @@ export default function MemoriesView({ projects = [] }) {
     }
   };
 
-  const deleteItem = (memory) => ({
-    id: 'delete', label: t('memory.delete.confirm'), icon: Ico.trash(14), danger: true, onClick: () => remove(memory),
-  });
-  const rowMenu = (memory) => {
-    const items = [
-      ...(canEdit(memory) ? [{ id: 'edit', label: t('skills.menu.edit'), icon: Ico.edit(14), onClick: () => setEditing(memory) }] : []),
-      ...(canDelete(memory) ? [deleteItem(memory)] : []),
-    ];
-    return items.length > 0 && (
-      <OverflowMenu label={t('skills.moreActionsFor', { name: labelCategory(memory.category) })} items={items} />
-    );
-  };
-
   const loadFailed = loadError && (
     <RetryAlert message={loadError} onRetry={() => load({ forceFresh: true })} className={`${PAGE} mb-4`} />
   );
 
   return (
     <>
-      {/* Keyed by page, so a memory opens at its top. */}
-      <div key={selected?.path || 'list'} className="scroll-clean titlebar-fade titlebar-fade--page flex-1 overflow-y-auto pb-10">
-        {selected ? (
-          <>
-            <PageHeader
-              crumbs={[{ label: t('memory.title'), onClick: () => setSelectedPath(null) }]}
-              title={labelCategory(selected.category)}
-              subtitle={(
-                <Facts label={t('skillDetail.details')}>
-                  <Fact label={inNamedProject ? t('skillDetail.project') : undefined}>
-                    {scopeName(selected, projects, t)}
-                  </Fact>
-                </Facts>
-              )}
-              actions={(
-                <>
-                  {canEdit(selected) && <Button onClick={() => setEditing(selected)}>{t('skills.menu.edit')}</Button>}
-                  {canDelete(selected) && <OverflowMenu icon={Ico.moreVert(16)} size="md" triggerClassName="-mr-2" items={[deleteItem(selected)]} />}
-                </>
-              )}
+      <div className="scroll-clean titlebar-fade titlebar-fade--page flex-1 overflow-y-auto pb-10">
+        <PageHeader
+          title={t('memory.title')}
+          actions={canReset ? (
+            <OverflowMenu
+              icon={Ico.moreVert(16)}
+              size="md"
+              triggerClassName="-mr-2"
+              items={[{
+                id: 'reset', label: t('memory.reset.confirm'), icon: Ico.trash(14), danger: true,
+                onClick: () => { setResetError(''); setResetOpen(true); },
+              }]}
             />
-            {loadFailed}
-            <div className={`${PAGE} flex flex-col gap-6 max-sm:gap-4`}>
-              <div className="flex flex-col gap-2 empty:hidden">
-                <SharedResourceAttribution resource={selected} />
-                {!canEdit(selected) && <p className="m-0 text-sm text-ink-3" role="note">{readOnlyNote(selected, t)}</p>}
-              </div>
-              <PromptBlock title={t('memory.content')} text={selected.content} empty={t('memory.nothingSaved')} />
-            </div>
-          </>
-        ) : (
-          <>
-            <PageHeader
-              title={t('memory.title')}
-              actions={canReset ? (
-                <OverflowMenu
-                  icon={Ico.moreVert(16)}
-                  size="md"
-                  triggerClassName="-mr-2"
-                  items={[{
-                    id: 'reset', label: t('memory.reset.confirm'), icon: Ico.trash(14), danger: true,
-                    onClick: () => { setResetError(''); setResetOpen(true); },
-                  }]}
-                />
-              ) : null}
-            />
-            {searchable && (
-              <FilterRow
-                search={<SearchInput inputRef={searchRef} value={search} onChange={setSearch} placeholder={t('memory.searchPlaceholder')} />}
-              />
-            )}
-            {loadFailed}
-            {sections && total === 0 && <NothingRemembered />}
-            {(total > 0 || (!sections && !loadError)) && (
-              <CollectionState
-                loading={!sections}
-                total={total}
-                shown={shown.length}
-                query={search}
-                onClear={() => setSearch('')}
-                skeleton="group"
-                skeletonCount={3}
-                skeletonClassName={PAGE}
-                empty={{ className: PAGE }}
-              >
-                <div className={`${PAGE} flex flex-col gap-6`}>
-                  {shown.map((section) => (
-                    <ListGroup key={section.files[0].path} title={<h2>{section.name}</h2>}>
-                      {section.files.map((memory) => (
-                        <ListItem
-                          key={memory.path}
-                          leading={Ico.doc(16)}
-                          title={labelCategory(memory.category)}
-                          description={memorySummary(memory.content) || t('memory.nothingSaved')}
-                          onActivate={() => setSelectedPath(memory.path)}
-                          actions={rowMenu(memory)}
-                        />
-                      ))}
-                    </ListGroup>
-                  ))}
+          ) : null}
+        />
+        {searchable && (
+          <FilterRow
+            search={<SearchInput inputRef={searchRef} value={search} onChange={setSearch} placeholder={t('memory.searchPlaceholder')} />}
+            filter={<FilterMenu filters={filters} />}
+            chips={kind !== 'all' && <FilterChips filters={filters} onClear={clearFilters} />}
+          />
+        )}
+        {loadFailed}
+        {sections && total === 0 && <NothingRemembered />}
+        {(total > 0 || (!sections && !loadError)) && (
+          <CollectionState
+            loading={!sections}
+            total={total}
+            shown={shown.length}
+            query={search}
+            onClear={clearFilters}
+            skeleton="group"
+            skeletonCount={3}
+            skeletonClassName={PAGE}
+            empty={{ className: PAGE }}
+          >
+            <div className={`${PAGE} flex flex-col gap-6`}>
+              {shown.map((group) => (
+                <div key={group.key}>
+                  <ListGroup title={<h2>{group.name}</h2>} actions={groupMenu(group)}>
+                    {group.rows.map((row) => (
+                      <ListItem
+                        key={row.key}
+                        data-memory={row.key}
+                        // A memory is read here, so it wraps instead of truncating.
+                        title={(
+                          <span className="block whitespace-pre-line font-normal leading-normal [overflow-wrap:anywhere]">
+                            {needsNever(row) && <span className="text-ink-3">{t('memory.never')} </span>}
+                            {plainMemory(row.text)}
+                          </span>
+                        )}
+                        // One width, so kinds line up from group to group.
+                        context={<span className="block min-w-16">{kindName(row.file.category, t)}</span>}
+                        time={<span className="block min-w-11">{learnedDay(row.learnedOn)}</span>}
+                        onActivate={canEdit(row.file) ? () => setEditing(row) : undefined}
+                        actions={rowMenu(row)}
+                      />
+                    ))}
+                  </ListGroup>
+                  <GroupNotes files={group.files} />
                 </div>
-              </CollectionState>
-            )}
-          </>
+              ))}
+            </div>
+          </CollectionState>
         )}
       </div>
-      <ContextFileModal
-        open={!!editing}
-        startInEditMode
-        title={editing ? labelCategory(editing.category) : ''}
-        subtitle={editing ? scopeName(editing, projects, t) : ''}
-        initialContent={editing?.content || ''}
-        placeholder={tShell('rail.context.memoryPlaceholder')}
-        saver={async (content) => { await saveMemory({ ...slotOf(editing), content }); }}
-        remover={null}
-        onChanged={() => {
-          toast(t('memory.saved', { name: labelCategory(editing.category) }));
-          setEditing(null);
-          load({ forceFresh: true });
-        }}
-        onClose={() => setEditing(null)}
-      />
+      {editing && (
+        <EditMemoryModal
+          row={editing}
+          onSave={async (text) => { await change(editing, text); setEditing(null); }}
+          onClose={() => setEditing(null)}
+        />
+      )}
       <ConfirmModal
         open={resetOpen}
         title={t('memory.reset.title')}

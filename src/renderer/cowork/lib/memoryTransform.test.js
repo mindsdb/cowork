@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { countNonEmptyMemory, groupMemoryItems, scopeToApi, memorySummary } from './memoryTransform';
+import { countNonEmptyMemory, groupMemoryItems, scopeToApi } from './memoryTransform';
 
 describe('groupMemoryItems shared-resource metadata', () => {
   it('retains attribution and capabilities on grouped memory entries', () => {
@@ -83,15 +83,6 @@ describe('groupMemoryItems deployment rules', () => {
     const grouped = groupMemoryItems([{ scope: 'tenant', category: 'rules', content: 'x' }], []);
 
     expect(grouped.sections.map((section) => section.scope)).toEqual(['Global']);
-  });
-});
-
-describe('memorySummary', () => {
-  it('reads as one plain line', () => {
-    expect(memorySummary('# Rules\n\n- Use **US dollars**. <!-- confidence:high -->\n1. Run `make`.\n> Weeks start on Monday.'))
-      .toBe('Use US dollars. Run make. Weeks start on Monday.');
-    expect(memorySummary('')).toBe('');
-    expect(memorySummary(null)).toBe('');
   });
 });
 

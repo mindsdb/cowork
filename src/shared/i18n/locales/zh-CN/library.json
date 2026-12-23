@@ -316,7 +316,6 @@
       "ownAuto": "仅你可见。{product} 会在你工作时自动保存此内容，因此无法编辑。你可以删除它。",
       "shared": "只读。只有记忆的作者或组织管理员可以更改。"
     },
-    "saved": "已保存“{name}”记忆。",
     "delete": {
       "title": "删除“{name}”记忆？",
       "message": "这将清除已保存的内容。",
@@ -342,7 +341,28 @@
     },
     "searchPlaceholder": "搜索记忆",
     "content": "记忆",
-    "nothingSaved": "尚未保存任何内容。"
+    "kind": {
+      "profile": "个人资料",
+      "rules": "规则",
+      "lessons": "经验"
+    },
+    "kinds": {
+      "profile": "个人资料",
+      "rules": "规则",
+      "lessons": "经验"
+    },
+    "never": "绝不：",
+    "filterKind": "类型",
+    "filterAll": "全部",
+    "changed": "此记忆在你打开后已更改。取消即可查看当前内容。",
+    "noteFor": "{kinds}：{note}",
+    "deleteKind": "删除{name}",
+    "deleteOne": {
+      "title": "删除这条记忆？",
+      "message": "{product} 将忘记：“{text}”",
+      "done": "已删除记忆。"
+    },
+    "edit": "编辑记忆"
   },
   "publish": {
     "title": "分享",
