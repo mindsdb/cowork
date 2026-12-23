@@ -777,6 +777,85 @@ describe('a click said with where the thing is ("eng oncall in the sidebar")', (
   });
 });
 
+describe('a control the screen read lists several times over (a grid\'s header cell)', () => {
+  it('is pressed by its number; two controls of that name in different places are not guessed between', async () => {
+    const s = { app: 'Chrome', window: 'Budget – Sheets', elements: [
+      { n: 11, role: 'cell', name: 'Column C', x: 300, y: 80 }, { n: 12, role: 'cell', name: 'Column C', x: 301, y: 80 }, { n: 13, role: 'cell', name: 'Column C', x: 302, y: 81 },
+      { n: 20, role: 'button', name: 'Reply', x: 10, y: 100 }, { n: 21, role: 'button', name: 'Reply', x: 10, y: 400 },
+    ] };
+    const act = vi.fn(async (actions) => ({ results: actions.map((a) => ({ id: a.id, status: 'done', verified: true })) }));
+    await runStep({ macro: 'click', params: { label: 'Column C' } }, { see: async () => s, act, memory: createStepMemory(), os: 'mac' });
+    expect(act.mock.calls[0][0][0].target).toMatchObject({ element_id: 11 });
+    await runStep({ macro: 'click', params: { label: 'Reply' } }, { see: async () => s, act, memory: createStepMemory(), os: 'mac' });
+    expect(act.mock.calls.at(-1)[0][0].target.element_id).toBeUndefined();
+  });
+});
+
+describe('"open that last one in a new tab" on a search page', () => {
+  it('is the last result, by its place', async () => {
+    const s = { app: 'Chrome', window: 'acme pricing - Google Search', elements: [
+      { n: 1, role: 'link', name: 'Images' },
+      { n: 2, role: 'statictext', name: 'https://pricing.example.com' }, { n: 3, role: 'link', name: 'Pricing – Acme Example' },
+      { n: 4, role: 'statictext', name: 'https://docs.example.com' }, { n: 5, role: 'link', name: 'Acme Docs – Getting started' },
+      { n: 6, role: 'link', name: 'Next' },
+    ] };
+    const act = vi.fn(async (actions) => ({ results: actions.map((a) => ({ id: a.id, status: 'done' })) }));
+    await runStep({ macro: 'click', params: { label: 'that last one', new_tab: true } }, { see: async () => s, act, memory: createStepMemory(), os: 'mac' });
+    expect(act.mock.calls[0][0][0]).toMatchObject({ target: { element_id: 5 } });
+  });
+});
+
+describe('"switch to the q2 tab" on a page with its own tabs', () => {
+  it('presses the page\'s tab of that name', async () => {
+    const s = { app: 'Chrome', window: 'Budget – Sheets', elements: [{ n: 1, role: 'tab', name: 'Budget – Sheets', value: '1' }, { n: 7, role: 'tab', name: 'Q1' }, { n: 8, role: 'tab', name: 'Q2' }] };
+    const act = vi.fn(async (actions) => ({ results: actions.map((a) => ({ id: a.id, status: 'done', verified: true })) }));
+    await runStep({ macro: 'tab', params: { op: 'title', title: 'q2' } }, { see: async () => s, act, memory: createStepMemory(), os: 'mac' });
+    expect(act.mock.calls[0][0][0]).toMatchObject({ kind: 'element.press', target: { label: 'Q2' } });
+  });
+});
+
+describe('a confirm says what it acts on', () => {
+  const act = vi.fn(async (actions) => ({ results: actions.map((a) => ({ id: a.id, status: 'done' })) }));
+  it('"send it" in a mail draft names who it goes to, from the To field', async () => {
+    const s = { app: 'Chrome', window: 'Inbox – Example Mail', elements: [{ n: 1, role: 'textfield', name: 'To', value: 'minura@example.com' }, { n: 2, role: 'textarea', name: 'Message Body', value: 'Looks good' }, { n: 3, role: 'button', name: 'Send' }] };
+    const r = await runStep({ macro: 'confirm', params: { action: 'send' } }, { see: async () => s, act, memory: createStepMemory(), os: 'mac' });
+    expect(r.line).toBe('Send "Looks good" to minura@example.com? Say yes to go ahead.');
+  });
+  it('"delete this slide" names the slide by its title box', async () => {
+    const s = { app: 'Chrome', window: 'Deck – Slides', elements: [{ n: 1, role: 'textfield', name: 'Title box', value: 'Risks' }, { n: 2, role: 'button', name: 'Delete slide' }] };
+    const r = await runStep({ macro: 'confirm', params: { action: 'delete', target: 'slide' } }, { see: async () => s, act, memory: createStepMemory(), os: 'mac' });
+    expect(r.line).toBe('Delete "Risks"? Say yes to go ahead.');
+  });
+  it('"delete this" after opening a mail names the mail opened', async () => {
+    const memory = createStepMemory();
+    memory.set({ last_macro: { macro: 'click', params: { label: 'Billing Example, Invoice INV-0042' } }, last_object: { kind: 'click', name: 'Billing Example, Invoice INV-0042' } });
+    const s = { app: 'Chrome', window: 'Inbox – Example Mail', elements: [{ n: 1, role: 'button', name: 'Delete' }] };
+    const r = await runStep({ macro: 'confirm', params: { action: 'delete' } }, { see: async () => s, act, memory, os: 'mac' });
+    expect(r.line).toBe('Delete "Billing Example, Invoice INV-0042"? Say yes to go ahead.');
+  });
+});
+
+describe('"the first suggestion" under a To field (APP-GMAIL-04)', () => {
+  it('presses the suggestion a page shows as text with its address, and claims it only from the field after', async () => {
+    const s = { app: 'Chrome', window: 'Inbox – Example Mail', elements: [
+      { n: 1, role: 'textfield', name: 'To', value: 'minura', focused: true },
+      { n: 2, role: 'statictext', name: 'Minura Testperson <minura@example.com>' },
+    ] };
+    let now = s;
+    const act = vi.fn(async (actions) => { now = { ...s, elements: [{ n: 1, role: 'textfield', name: 'To', value: 'minura' }] }; return { results: actions.map((a) => ({ id: a.id, status: 'done' })) }; });
+    const r = await runStep({ macro: 'pick_option', params: { option: 'Minura Testperson', menu: 'To' } }, { see: async () => now, act, memory: createStepMemory(), os: 'mac', wait: async () => {} });
+    expect(act.mock.calls[0][0][0].target).toMatchObject({ label: 'Minura Testperson <minura@example.com>' });
+    // The field never took it: no "Chose".
+    expect(r).toMatchObject({ ok: false, line: 'To still shows minura.' });
+  });
+  it('a name typed into a field with no suggestions says what the field says, never "Chose"', () => {
+    const before = { app: 'Chrome', window: 'w', elements: [{ n: 1, role: 'textfield', name: 'To', value: '' }] };
+    const after = { app: 'Chrome', window: 'w', elements: [{ n: 1, role: 'textfield', name: 'To', value: 'Minura Testperson' }] };
+    const r = check('pick_option', { option: 'Minura Testperson', menu: 'To' }, { results: [{ status: 'done' }] }, before, after, {});
+    expect(r.line).toBe('To says "Minura Testperson".');
+  });
+});
+
 describe('a press that only retitles its own window (a mail row opened)', () => {
   it('says what was pressed opened, not the new title', () => {
     const before = { app: 'Chrome', window: 'Inbox (3) – Example Mail', elements: [{ n: 1, role: 'row', name: 'Kenzie Example, Lunch on Friday?' }] };

@@ -672,6 +672,9 @@ export const STEP_MACROS = {
       // what the list gives (the address), never the name typed over it.
       const listed = p.option && els.filter((e) => /option/i.test(e.role || '') && phraseOf(e.name).startsWith(phraseOf(p.option)));
       if (listed?.length === 1) return [press(listed[0].name, listed[0].role)];
+      // A suggestion a page shows as text (a name with its address, "Minura Testperson <minura@example.com>"): pressed.
+      const addressed = p.option && els.filter((e) => /<[^<>@\s]+@[^<>\s]+>/.test(String(e.name || '')) && phraseOf(e.name).startsWith(phraseOf(p.option)));
+      if (addressed?.length === 1) return [press(addressed[0].name, addressed[0].role)];
       // A text field (a web page's date box): what it holds is replaced, never added to.
       if (p.option && els.some((e) => same(e.name, p.menu) && /text\s*field/i.test(e.role || ''))) return [{ kind: 'element.focus', target: { label: p.menu } }, selectAll(c.os), typeText(p.option)];
       return [{ kind: 'element.select', target: { label: p.menu || '' }, args: { option: p.option || String(p.nth || 1) } }];
@@ -1177,6 +1180,15 @@ export async function runStep(pick, deps) {
       const app = p.app || shown?.app || '';
       if (isTerminal(app, (shown?.elements || []).find((e) => e.focused)?.name || '')) return runStep({ macro: 'type_text', params: { text: String(p.text), submit: true, payload: true }, place: pick.place }, deps);
     }
+    // "Delete this", "delete this slide": the thing a delete acts on, said in the question (never "Delete it?"): what
+    // the last step opened or pressed, else the title of what is open (a slide's title box).
+    if (['delete', 'delete_message', 'trash'].includes(p.action) && (!p.target || /^(?:it|this|that|this one|the )?\s*(?:slide|email|mail|message|row|item|file|event|note|one|page)?$/i.test(String(p.target).trim()))) {
+      const shown = await Promise.resolve(deps.see()).catch(() => null);
+      const titled = (shown?.elements || []).find((e) => /text\s*field/i.test(e.role || '') && /^title(?:\s+box)?$/i.test(String(e.name || '').trim()) && String(e.value ?? '').trim());
+      const last = ['click', 'open_place'].includes(m.last_macro?.macro) && m.last_object?.name ? m.last_object.name : '';
+      const named = last || (titled ? String(titled.value).trim() : '');
+      if (named) p = { ...p, target: named };
+    }
     // The thing named loosely ("the go no go meeting"): the one item on screen whose name holds those words, by its
     // own name (up to its first comma: a calendar chip's "Launch go/no-go, 4:00 PM, …").
     if (p.target && p.action !== 'send') {
@@ -1190,7 +1202,9 @@ export async function runStep(pick, deps) {
     const now = p.action === 'send' ? await Promise.resolve(deps.see()).catch(() => null) : null;
     if (p.action === 'send' && (!p.to || !p.text)) {
       const box = (now?.elements || []).find((e) => /textarea|composer/.test(lower(e.role) + lower(e.name)));
-      const to = conversationName(now);
+      // A mail draft's own To field says where it goes; else the conversation in view.
+      const toField = (now?.elements || []).find((e) => /text\s*field|combo/i.test(e.role || '') && /^(?:to|para|an|à|a)$/i.test(String(e.name || '').trim()) && String(e.value ?? '').trim());
+      const to = toField ? String(toField.value).trim().replace(/,\s*$/, '') : conversationName(now);
       p = { ...p, ...(!p.text && box?.value ? { text: box.value } : {}), ...(!p.to && to ? { to } : {}) };
     }
     // The words to send, said with the send ("send see you at three"), go in the empty message box first: the draft
@@ -1394,6 +1408,17 @@ export async function runStep(pick, deps) {
     const holds = (screen.elements || []).filter((e) => typeof e.value === 'string' && lower(e.value).includes(lower(params.find)) && /text|area|field|combo|search/i.test(e.role || ''));
     if (holds.length === 1 && holds[0].name) params = { ...params, field: holds[0].name };
   }
+  // A label that only says which in order ("that last one", "the second result", "el primero"): by its place.
+  if (macro === 'click' && params.label && !params.nth) {
+    const said = /^(?:(?:that|the|this|el|la)\s+)?(first|second|third|fourth|fifth|last|primero|primera|segundo|segunda|tercero|tercera|[uú]ltimo|[uú]ltima)\s*(one|result|link|row|item|email|message|file|event|option|suggestion|resultado|enlace)?$/i.exec(String(params.label).trim());
+    const ORDER = { first: 1, primero: 1, primera: 1, second: 2, segundo: 2, segunda: 2, third: 3, tercero: 3, tercera: 3, fourth: 4, fifth: 5, last: -1, último: -1, ultimo: -1, última: -1, ultima: -1 };
+    if (said && !(screen.elements || []).some((e) => same(e.name, params.label))) {
+      const of = { one: '', item: '', resultado: 'result', enlace: 'link', email: 'row' }[lower(said[2] || 'one')] ?? lower(said[2]);
+      const rest = { ...params, nth: ORDER[lower(said[1])] };
+      delete rest.label;
+      params = of ? { ...rest, of } : rest;
+    }
+  }
   // "the second link", "the last message": order the matching elements, pick.
   if (macro === 'click' && params.nth && !params.label) {
     const KIND = { event: /button|link|cell/, suggestion: /option|suggestion/, result: /result|row|link|cell/, message: /text|message/, link: /link/, row: /row/, file: /row/, button: /button/, tab: /tab/ };
@@ -1523,6 +1548,12 @@ export async function runStep(pick, deps) {
   if (macro === 'drag' && !params.what) return finish({ ok: false, line: "I don't know what to drag; nothing is selected. Say which one." });
   if (macro === 'drag') params = { ...params, what: resolveLabel(params.what), to: resolveLabel(params.to) };
   if (macro === 'files' && params.name) params = { ...params, name: resolveLabel(params.name, /row|cell/) };
+  // A tab said by a name that is a tab on the page itself (a sheet's "Q2" tab, a settings pane's tab), not a browser
+  // tab's title: that tab pressed.
+  if (macro === 'tab' && params.op === 'title' && params.title) {
+    const own = (screen.elements || []).find((e) => /^tab$/i.test(e.role || '') && same(e.name, params.title));
+    if (own) { macro = 'click'; def = STEP_MACROS.click; params = { label: own.name }; }
+  }
   // A press on a button of the open dialog is the dialog macro.
   if (macro === 'click' && params.label && screen.dialog && !screen.dialog.system) {
     const b = (screen.dialog.buttons || []).find((x) => same(x, params.label));
@@ -1676,7 +1707,11 @@ export async function runStep(pick, deps) {
   const byName = (label) => {
     const named = (screen.elements || []).filter((e) => typeof e.n === 'number' && same(e.name, label));
     const controls = named.filter((e) => !/statictext|^text$|heading/i.test(e.role || ''));
-    return (controls.length === 1 ? controls[0] : named.length === 1 ? named[0] : null);
+    // One control read several times over (a grid's header cell and the cells inside it: same name, same role, the
+    // same place): the first.
+    const near = (a, b) => typeof a.x === 'number' && typeof a.y === 'number' && typeof b.x === 'number' && typeof b.y === 'number' && Math.abs(a.x - b.x) <= 4 && Math.abs(a.y - b.y) <= 4;
+    const once = controls.length > 1 && controls.every((e) => e.role === controls[0].role && near(e, controls[0]));
+    return (controls.length === 1 || once ? controls[0] : named.length === 1 ? named[0] : null);
   };
   const steps = def.steps(params, ctx).map((a, i) => {
     const named = a.target?.label && a.target.element_id === undefined && /^(?:element|pointer)\./.test(a.kind) ? byName(a.target.label) : null;
@@ -1722,7 +1757,9 @@ export async function runStep(pick, deps) {
   let screenAfter = await deps.see();
   // A scroll shows on screen a beat later in some apps (a web view's tree catches up): read again before saying
   // nothing moved, so this turn's line, and the next turn's start, are what the screen settled on.
-  if (['scroll', 'pick_option', 'toggle', 'set_value'].includes(macro) && ok(ran)) {
+  // A change that lands a beat after the step reports done (a value, a scroll, an app's window coming to the front):
+  // read again briefly before it is said as not done.
+  if (['scroll', 'pick_option', 'toggle', 'set_value', 'app_open', 'window_pick'].includes(macro) && ok(ran)) {
     const wait = deps.wait || ((ms) => new Promise((r) => { setTimeout(r, ms); }));
     for (let i = 0; i < 3 && !check(macro, params, ran, screen, screenAfter, ctx).ok; i += 1) { await wait(150); screenAfter = await deps.see(); }
   }
@@ -2227,6 +2264,12 @@ export function check(macro, params, ran, before, after, ctx) {
         return now?.checked ? { ok: true, line: `Chose ${quote(radio.name)}.`, checked: 'value' } : { ok: false, line: `${quote(radio.name)} isn't selected.`, checked: 'value' };
       }
       const ctl = els.find((e) => same(e.name, params.menu) && e.value !== undefined && !/statictext|^text$/i.test(e.role || ''));
+      // A field the option was typed into (no suggestion pressed, no menu chosen from): what it says, never "Chose",
+      // since the name typed is not the choice a suggestion makes (the address).
+      const typed = (ran?.results || []).length && (params.option && (before.elements || []).some((e) => same(e.name, params.menu) && /text\s*field|search/i.test(e.role || '')));
+      if (ctl && params.option && typed && !(before.elements || []).some((e) => /option/i.test(e.role || '') || /<[^<>@\s]+@[^<>\s]+>/.test(String(e.name || '')))) {
+        return { ok: true, line: `${quote(ctl.name)} says "${quote(String(ctl.value))}".`, checked: 'value' };
+      }
       if (ctl && params.option) {
         return same(String(ctl.value), params.option) || lower(String(ctl.value)).startsWith(lower(params.option))
           ? { ok: true, line: `Chose ${quote(String(ctl.value))}.`, checked: 'value' }

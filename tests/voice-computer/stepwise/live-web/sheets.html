@@ -17,7 +17,7 @@
 <header><strong>Sheets</strong><span>Budget 2026</span></header>
 <div id="menus" role="menubar" aria-label="Menu bar"></div>
 <div id="bar"><input id="namebox" aria-label="Name box"><span>fx</span><input id="fx" aria-label="Formula bar"></div>
-<div id="gridwrap" tabindex="0" role="grid" aria-label="Grid"><table id="grid"></table></div>
+<div id="gridwrap" tabindex="0" role="grid" aria-label="Grid"><input id="catcher" aria-hidden="true" tabindex="-1" autocomplete="off" spellcheck="false" style="position:absolute;width:1px;height:1px;opacity:0;border:0;padding:0"><table id="grid"></table></div>
 <div id="tabs" role="tablist" aria-label="Sheets"></div>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -83,9 +83,22 @@ function commit(move = 'down') {
   render(); $('gridwrap').focus();
 }
 function moveBy(dc, dr) { const p = parse(S.cell); S.cell = addr(Math.max(0, Math.min(COLS.length - 1, p.c + dc)), Math.max(1, Math.min(ROWS, p.r + dr))); S.selection = S.cell; render(); }
+/* Typed text comes in through a key catcher hidden from the accessibility tree, as a real web sheet takes it (a key
+   event can carry several characters at once; its keydown holds only the last). On the selected cell it starts the
+   edit; while editing, before the cell's editor has the focus, it is added. */
+const catcher = $('catcher');
+$('gridwrap').addEventListener('focus', () => catcher.focus());
+catcher.addEventListener('input', () => {
+  const t = catcher.value; catcher.value = '';
+  if (!t) return;
+  if (S.editing) { editText += t; const i = document.getElementById('editor'); if (i) i.value = editText; $('fx').value = editText; return; }
+  edit(S.cell, t);
+});
 $('gridwrap').addEventListener('keydown', (e) => {
+  const typed = (e.target === catcher || e.target.id === 'editor') && e.key.length === 1 && !e.metaKey && !e.ctrlKey;
   if (S.editing) {
-    // Keys typed before the cell's editor takes the focus (a quick typist, as a real sheet keeps them).
+    // Keys typed before the cell's editor takes the focus (a quick typist, as a real sheet keeps them): the catcher's.
+    if (typed) return;
     if (e.key.length === 1 && !e.metaKey && !e.ctrlKey) { e.preventDefault(); editText += e.key; const i = document.getElementById('editor'); if (i) { i.value = editText; } $('fx').value = editText; return; }
     if (e.key === 'Enter') { e.preventDefault(); commit('down'); } else if (e.key === 'Tab') { e.preventDefault(); commit('right'); } else if (e.key === 'Escape') { S.editing = null; render(); $('gridwrap').focus(); }
     return;
@@ -96,6 +109,7 @@ $('gridwrap').addEventListener('keydown', (e) => {
   const arrows = { ArrowDown: [0, 1], ArrowUp: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], Tab: [1, 0], Enter: [0, 1] };
   if (arrows[e.key]) { e.preventDefault(); moveBy(...arrows[e.key]); return; }
   if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); for (const a of selected()) delete cells()[a]; render(); return; }
+  if (typed) return;
   if (e.key.length === 1) { e.preventDefault(); edit(S.cell, e.key); }
 });
 // The Name box: an address and Return selects that cell.

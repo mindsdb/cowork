@@ -15,7 +15,7 @@
 // read by the helper as part of a screen read but never written anywhere.
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -407,6 +407,8 @@ function startHelper() {
     appName: 'Cowork', dryRun: false, now: () => Date.now(),
     // Step mode on, as the call runs: a send is asked once, out loud, and the spoken yes approves it.
     voiceStepMode: () => true,
+    // --trace-main <file>: main's own trace rows (bring_to_front, go_to_window, …) for the harness windows' steps.
+    ...(args['trace-main'] ? { callLog: async (_file, line) => { appendFileSync(resolve(args['trace-main']), line); } } : {}),
     // The Mac's displays, as Electron's screen gives them to main (global points, top-left origin).
     displays: () => DISPLAYS,
     // The only apps main can find by name here are the harness browser and, while it runs, the native fixture.
@@ -472,6 +474,8 @@ function asCaseApps(read) {
    the build's window up, so the screen read says it is ours in front with the case's app behind, until a step brings
    an app up. Any other step before that would land in our window: it is not sent and fails. */
 let oursFront = '';
+/** A suggestion as a page lists it: a name with its address ("Minura Testperson <minura@example.com>"). */
+const ADDRESSED = /<[^<>@\s]+@[^<>\s]+>/;
 /** The displays' bounds in global points, read once (AppKit's frames, flipped to a top-left origin). */
 const DISPLAYS = (() => {
   try {
@@ -644,8 +648,9 @@ function liveCheck(k, v, { state, stateBefore, before, after, line, turnEvents, 
     case 'selected': { const m = /^message:'(.+)'$/.exec(String(v)); return m ? state.slack?.selected === m[1] : onMail ? lower(gm.folder) === lower(v) : onCal ? lower(gc.view) === lower(v) : 'unimplemented:live:selected'; }
     case 'results_count': return state.slack?.results === v;
     // A list of suggestions (the switcher's, the To field's): its options as the screen reads them.
-    case 'suggestions_visible': return (after.elements || []).some((e) => /option/.test(lower(e.role))) === v;
-    case 'suggestions_contain': return (after.elements || []).some((e) => /option|row|listitem|menuitem/.test(lower(e.role)) && lower(e.name).includes(lower(v)));
+    // Chrome on a Mac reads a listbox's options as static text: a suggestion is an option, or a name with its address.
+    case 'suggestions_visible': return (after.elements || []).some((e) => /option/.test(lower(e.role)) || ADDRESSED.test(String(e.name || ''))) === v;
+    case 'suggestions_contain': return (after.elements || []).some((e) => (/option|row|listitem|menuitem/.test(lower(e.role)) || ADDRESSED.test(String(e.name || ''))) && lower(e.name).includes(lower(v)));
     case 'title_unchanged': return (after.window === before.window) === v;
     case 'view': return /direct messages|dms?/i.test(String(v)) && state.slack ? Boolean(state.slack.dmView) : `unimplemented:live:${k}`;
     case 'field_value_contains': return lower(focusedValue()).includes(lower(v)) || Object.values(state.form?.form || {}).some((x) => typeof x === 'string' && lower(x).includes(lower(v))) || lower(winOf(state, after.window)?.body).includes(lower(v));
