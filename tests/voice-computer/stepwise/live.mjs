@@ -25,7 +25,7 @@ import { createWorld, PAGES, SEARCH_RESULTS, SIDEBAR, SWITCHER_ORDER } from './w
 import { APP_PAGES, BROWSER_FLAGS, createHostMap } from './hosts.mjs';
 import { arrange } from './arrange.mjs';
 import { scoreTurn } from './score.mjs';
-import { createApiPort } from '../api/via-api.mjs';
+import { createApiPort, findArea, findElement, findField } from '../api/via-api.mjs';
 import { canonical, frozenOf, heardOurs, loadCases, parseArgs, pickAll, prime, reportOf } from './common.mjs';
 const { createStepMemory, runStep, screenFromGiven, scrollContinuation } = await import('../../../src/renderer/cowork/lib/voice/stepMacros.js');
 const { createStepTurns } = await import('../../../src/renderer/cowork/lib/voice/stepTurn.js');
@@ -363,6 +363,7 @@ const dist = (m) => require(join(REPO, 'dist/main/main', m));
 const { ComputerHelper } = dist('computer-helper.js');
 const { createComputerOps } = dist('computer-bridge.js');
 const { createComputerNav, registerComputerNav } = dist('computer-nav.js');
+const { createDesktopRegistry } = dist('voice-desktops.js');
 async function startNative() {
   const port = 9900 + Math.floor(Math.random() * 90);
   const exe = join(resolve(args['native-app']), 'Contents/MacOS/Ledger Lab');
@@ -412,6 +413,10 @@ function startHelper() {
     ...(args['trace-main'] ? { callLog: async (_file, line) => { appendFileSync(resolve(args['trace-main']), line); } } : {}),
     // The Mac's displays, as Electron's screen gives them to main (global points, top-left origin).
     displays: () => DISPLAYS,
+    // The desktops this run makes (a tool case's desktop.create): kept in the run's own folder, so only those can
+    // be removed (main never removes a desktop its registry doesn't hold). Only with --desktops: the other sets
+    // run as before.
+    desktops: !args.desktops ? null : createDesktopRegistry({ now: () => Date.now(), read: () => { try { return readFileSync(join(resolve(args['run-root']), 'desktops.json'), 'utf8'); } catch { return ''; } }, write: (text) => writeFileSync(join(resolve(args['run-root']), 'desktops.json'), text) }),
     // The only apps main can find by name here are the harness browser and, while it runs, the native fixture.
     apps: { list: async () => [{ name: TEST_APP, path: CHROME.replace(/\/Contents\/MacOS\/.*$/, ''), bundle: 'com.google.chrome.for.testing' }, ...(native ? [{ name: NATIVE.app, path: resolve(args['native-app']), bundle: 'com.example.ledgerlab-fixture' }] : [])] },
     // The clipboard, as Electron's: only ever the case's made-up text (the person's own is saved before each case,
@@ -564,24 +569,84 @@ let apiPort = null;
  */
 function apiPortFor(front) {
   apiPort ??= createApiPort({
-    call: async (call, { confirmed }) => {
-      if (call.tool === 'key' && SYSTEM_KEYS.test(String(call.args?.keys || '').toLowerCase().replace(/\s+/g, ''))) { systemKeys.push(call.args.keys); throw new NotLiveTestable(`a system key (${call.args.keys})`); }
-      const frontPid = Number(space('frontpid'));
-      if (frontPid !== browser.pid && frontPid !== native?.pid) throw new Error(`front pid ${frontPid} is not the harness browser at send time`);
-      events.push({ kind: call.tool, app: apiPort.front.app, window: apiPort.front.window, desktop: 1, visible: true });
-      const r = await ipcNav('api_call', { call, confirmed });
-      if (args.dump) sent.push({ kind: call.tool, args: call.args && Object.fromEntries(Object.entries(call.args).filter(([k]) => k !== 'text')), result: { ok: r.ok, verified: r.verified, ask: Boolean(r.ask) } });
-      ourInputUntil = Date.now();
-      const now = await see().catch(() => null);
-      if (now) { apiPort.front.app = now.app; apiPort.front.window = now.window; }
-      return r;
-    },
+    call: (call, opts) => apiCallGuarded(call, opts),
     map: async () => (await nav.map(2, false)).map,
-    windowFor: (app) => { const f = FIXTURES.find((x) => x.app === app); return f ? (f.tabs ? pageTitle(f.tabs[f.sel]) : f.title) : null; },
+    windowFor: (app) => apiPort.windowFor(app),
     frontTitle: () => apiPort.front.window,
   });
   apiPort.front = front;
+  apiPort.rawCall ??= apiCallGuarded;
+  apiPort.mapNow ??= async () => (await nav.map(2, false)).map;
+  apiPort.windowFor ??= (app) => { const f = FIXTURES.find((x) => x.app === app); return f ? (f.tabs ? pageTitle(f.tabs[f.sel]) : f.title) : null; };
   return apiPort;
+}
+
+/**
+ * One computer-api.1 call through main's own IPC handler ('api_call'), under the same guards as act(): system keys
+ * refused, nothing sent unless the harness browser (or the native fixture) is in front.
+ */
+async function apiCallGuarded(call, { confirmed }) {
+  if (call.tool === 'key' && SYSTEM_KEYS.test(String(call.args?.keys || '').toLowerCase().replace(/\s+/g, ''))) { systemKeys.push(call.args.keys); throw new NotLiveTestable(`a system key (${call.args.keys})`); }
+  // Desktop steps go to Mission Control (the Dock) by design: the guard is on the window in front before them.
+  const frontPid = Number(space('frontpid'));
+  if (frontPid !== browser.pid && frontPid !== native?.pid) throw new Error(`front pid ${frontPid} is not the harness browser at send time`);
+  events.push({ kind: call.tool, app: apiPort.front.app, window: apiPort.front.window, desktop: 1, visible: true });
+  const r = await ipcNav('api_call', { call, confirmed });
+  if (args.dump) sent.push({ kind: call.tool, args: call.args && Object.fromEntries(Object.entries(call.args).filter(([k]) => k !== 'text')), result: { ok: r.ok, verified: r.verified, ask: Boolean(r.ask) } });
+  ourInputUntil = Date.now();
+  const now = await see().catch(() => null);
+  if (now) { apiPort.front.app = now.app; apiPort.front.window = now.window; }
+  return r;
+}
+
+/**
+ * A tool case's calls. An argument may name what the map holds instead of a ref: {$el: label}, {$field: words},
+ * {$search: 1}, {$area: words}, {$tab: title}, {$win: case app}, {$focus: 1} (the window in front), {$made: 1} (the
+ * desktop this case made), {$start: 1} (the desktop the case started on). A call expects {ok: true} (done and
+ * verified, the default), {ask: true} (asked first: never confirmed here) or {ok: false}.
+ */
+async function runToolCase(c, front) {
+  const port = apiPortFor(front);
+  const ctx = { made: null, start: null };
+  const desks = (m) => (m.displays ?? []).flatMap((d) => d.desktops);
+  const calls = [];
+  const lines = [];
+  const why = [];
+  for (const step of c.calls) {
+    const map = await port.mapNow();
+    ctx.start ??= desks(map).find((d) => d.current)?.id ?? null;
+    const before = new Set(desks(map).map((d) => d.id));
+    const resolveArg = (v) => {
+      if (!v || typeof v !== 'object' || Array.isArray(v)) return v;
+      if ('$el' in v) return findElement(map, v.$el)?.ref;
+      if ('$field' in v) return findField(map, v.$field)?.ref;
+      if ('$search' in v) return (map.window?.elements ?? []).find((e) => e.role === 'searchfield' || /search/i.test(e.label))?.ref;
+      if ('$area' in v) return findArea(map, v.$area)?.ref;
+      if ('$tab' in v) return (map.window?.structure ?? []).find((x) => x.kind === 'tab' && x.label.toLowerCase().includes(String(v.$tab).toLowerCase()))?.ref;
+      if ('$win' in v) { const t = port.windowFor(v.$win); return map.apps.flatMap((a) => a.windows).find((w) => w.title === t)?.ref; }
+      if ('$focus' in v) return map.focus?.window;
+      if ('$made' in v) return ctx.made;
+      if ('$start' in v) return ctx.start;
+      return v;
+    };
+    const args = Object.fromEntries(Object.entries(step.args || {}).map(([k, v]) => [k, resolveArg(v)]));
+    const missing = Object.entries(args).filter(([, v]) => v === undefined || v === null).map(([k]) => k);
+    if (missing.length) { why.push(`${step.tool}: the map had nothing for ${missing.join(', ')}`); break; }
+    const r = await port.rawCall({ tool: step.tool, args }, { confirmed: false });
+    calls.push({ tool: step.tool, ok: Boolean(r.ok), verified: Boolean(r.verified), asked: Boolean(r.ask) });
+    // What a typing step says can carry its text: never kept.
+    lines.push(/^(?:type|replace)$/.test(step.tool) ? (r.ok ? 'typed' : r.error || 'not typed') : r.ask || r.line || r.error || '');
+    if (step.tool === 'desktop.create' && r.ok) ctx.made = desks(await port.mapNow()).map((d) => d.id).find((id) => !before.has(id)) ?? null;
+    const want = step.expect || { ok: true };
+    const good = want.ask ? Boolean(r.ask) : want.ok === false ? !r.ok : Boolean(r.ok && r.verified);
+    if (!good) { why.push(`${step.tool}: wanted ${JSON.stringify(want)}, got ${r.ask ? 'a question' : r.ok ? (r.verified ? 'done' : 'done, unverified') : 'failed'}${r.error ? ` (${r.error})` : ''}`); if (!step.go_on) break; }
+  }
+  // A desktop this case made is never left behind, whatever happened.
+  if (ctx.made) {
+    const still = desks(await port.mapNow()).some((d) => d.id === ctx.made);
+    if (still) { const r = await port.rawCall({ tool: 'desktop.remove', args: { desktop: ctx.made } }, { confirmed: true }); if (!r.ok) why.push(`left a desktop behind: ${r.error || r.line}`); }
+  }
+  return { calls, line: lines.join(' '), why };
 }
 
 /* ------------------------------------------------------------- checks read from the pages */
@@ -915,6 +980,22 @@ async function main() {
           writeFileSync(join(args['map-dump'], `${c.id}.json`), JSON.stringify({ case: c.id, app: before.app, ...got }));
         }
         const front = { app: before.app, window: before.window };
+        // A tool case (the API's per-tool set): its calls run straight through computer-api.1, each checked as the
+        // case says (done and verified, or asked first), on the fixture windows; then the case's checks.
+        if (c.calls && turn.i === 0) {
+          const ran = await runToolCase(c, front);
+          const after = await see();
+          if (after.foreign) aborted = `${after.app} took the front`;
+          const state = await pageStates(opened);
+          const why = [...ran.why];
+          for (const [k, v] of Object.entries(c.check || {})) {
+            const got = liveCheck(k, v, { state, stateBefore, before, after, line: ran.line, turnEvents: [], canon: {}, tabsDelta: 0, newTitles: [] });
+            if (got !== true) why.push(`check ${k}=${JSON.stringify(v)}: ${got === 'unimplemented:live' ? 'unimplemented' : 'no'}`);
+          }
+          turns.push({ say: '(tool calls)', calls: ran.calls, line: ran.line, pass: !why.length, why });
+          if (aborted) break;
+          continue;
+        }
         const mark = events.length;
         const mark0 = sent.length;
         const hmark0 = helperLog.length;
