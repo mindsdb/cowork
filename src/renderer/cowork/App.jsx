@@ -9065,7 +9065,7 @@ function AppCore() {
                   <button
                     type="button"
                     onClick={async () => { setSettingsOpen(false); await handleSsoSignIn(); }}
-                    className="inline-flex items-center gap-1.5 py-1 px-3 shrink-0" style={{ borderRadius: 7, border: '1px solid var(--line)', background: 'transparent', color: 'var(--ink-3)', fontFamily: 'var(--font-body)', fontSize: 12.5, cursor: 'pointer', transition: 'background var(--dur-hover) ease, color var(--dur-hover) ease, border-color var(--dur-hover) ease' }}
+                    className="inline-flex items-center gap-1.5 py-1 px-3 shrink-0" style={{ borderRadius: 7, border: '1px solid var(--line)', background: 'transparent', color: 'var(--ink-3)', fontFamily: 'var(--font-body)', fontSize: 'var(--text-sm)', cursor: 'pointer', transition: 'background var(--dur-hover) ease, color var(--dur-hover) ease, border-color var(--dur-hover) ease' }}
                     onMouseOver={(e) => { e.currentTarget.style.background = 'var(--surface-2)'; e.currentTarget.style.color = 'var(--ink)'; }}
                     onMouseOut={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--ink-3)'; }}
                   >{tSettings('header.signIn')}</button>
@@ -9337,7 +9337,7 @@ function AppCore() {
                 key={c.name}
                 type="button"
                 onClick={() => resolveDriveAccountChoice(c)}
-                className="flex items-center gap-2.5 py-2.5 px-3" style={{ borderRadius: 8, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--ink)', fontFamily: 'var(--font-body)', fontSize: 13.5, cursor: 'pointer', textAlign: 'left', transition: 'background var(--dur-hover) ease' }}
+                className="flex items-center gap-2.5 py-2.5 px-3" style={{ borderRadius: 8, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--ink)', fontFamily: 'var(--font-body)', fontSize: 'var(--text-base)', cursor: 'pointer', textAlign: 'left', transition: 'background var(--dur-hover) ease' }}
                 onMouseOver={(e) => { e.currentTarget.style.background = 'var(--surface-2)'; }}
                 onMouseOut={(e) => { e.currentTarget.style.background = 'var(--surface)'; }}
               >

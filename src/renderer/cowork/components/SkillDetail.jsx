@@ -193,7 +193,7 @@ export default function SkillDetail({
               : !enabled && <Badge variant="muted" size="md">{t('skillDetail.disabled')}</Badge>}
           </div>
           {skill.description && (
-            <p className="m-0 max-w-[72ch] text-base leading-[1.55] text-ink-3 select-text">
+            <p className="m-0 max-w-[72ch] text-base leading-normal text-ink-3 select-text">
               {skill.description}
             </p>
           )}

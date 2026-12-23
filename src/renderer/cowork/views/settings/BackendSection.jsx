@@ -231,7 +231,7 @@ export default function BackendSection({
                 had room to spare. Viewport-relative so it scales with the
                 modal (min(820px, 88vh)); still capped + scrollable so a very
                 long log can't push the section controls off-screen. */}
-            <pre className="m-0 py-2.5 px-3 bg-surface-2 border border-solid border-line rounded-lg font-[family-name:var(--font-mono)] text-sm leading-[1.55] text-ink-2 max-h-[min(520px,52vh)] overflow-auto whitespace-pre-wrap break-words select-text">{log || t('backend.noLog')}</pre>
+            <pre className="m-0 py-2.5 px-3 bg-surface-2 border border-solid border-line rounded-lg font-[family-name:var(--font-mono)] text-sm leading-normal text-ink-2 max-h-[min(520px,52vh)] overflow-auto whitespace-pre-wrap break-words select-text">{log || t('backend.noLog')}</pre>
           </div>
         </div>
 

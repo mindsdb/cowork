@@ -45,7 +45,7 @@ function Metric({ label, value, hint = '' }) {
       <Tooltip content={hint}>
         <span
           tabIndex={hint ? 0 : undefined}
-          className="truncate text-[18px] font-semibold leading-6 tabular-nums text-ink"
+          className="truncate text-lg font-semibold leading-6 tabular-nums text-ink"
         >
           {value}
         </span>
@@ -266,7 +266,7 @@ export function StatsPanel({
         font-[family-name:var(--font-body)]"
     >
       <div className="flex shrink-0 items-center justify-between">
-        <span className="text-[18px] font-semibold leading-7 text-ink">{t('stats.title')}</span>
+        <span className="text-lg font-semibold leading-7 text-ink">{t('stats.title')}</span>
         <Tooltip content={t('stats.close')}>
           <Button variant="subtle" size="xs" icon
             aria-label={t('stats.close')}

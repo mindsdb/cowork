@@ -1,27 +1,8 @@
 {
   "arbitrary-leading": {
     "src/renderer/cowork/components/ModelSelect.jsx": 3,
-    "src/renderer/cowork/components/ServerOfflineHelpModal.jsx": 1,
-    "src/renderer/cowork/components/SharedResourceAttribution.jsx": 1,
-    "src/renderer/cowork/components/SkillDetail.jsx": 1,
-    "src/renderer/cowork/components/UsageBar.jsx": 1,
-    "src/renderer/cowork/components/artifact/PreviewErrorsButton.jsx": 1,
     "src/renderer/cowork/components/collection/FilterMenu.tsx": 1,
-    "src/renderer/cowork/components/datavault/ConnectorTestPrompt.jsx": 2,
-    "src/renderer/cowork/components/datavault/DataVaultForm.jsx": 3,
-    "src/renderer/cowork/components/datavault/DataVaultFormPanel.jsx": 2,
-    "src/renderer/cowork/components/markdown/MarkdownContent.jsx": 4,
-    "src/renderer/cowork/components/onboarding/OnboardingItem.jsx": 1,
-    "src/renderer/cowork/components/project/ContextFileModal.jsx": 2,
-    "src/renderer/cowork/components/rail/SharedLiveApps.jsx": 1,
-    "src/renderer/cowork/components/rail/WorkingFolderLive.jsx": 1,
-    "src/renderer/cowork/components/taskmodes/TaskModeSamples.jsx": 1,
-    "src/renderer/cowork/components/usage/UsageGauge.jsx": 3,
-    "src/renderer/cowork/views/ArtifactsView.jsx": 3,
-    "src/renderer/cowork/views/ScheduleDetailView.jsx": 1,
-    "src/renderer/cowork/views/settings/AccountSection.jsx": 2,
-    "src/renderer/cowork/views/settings/BackendSection.jsx": 1,
-    "src/renderer/cowork/views/settings/SettingsView.jsx": 1
+    "src/renderer/cowork/components/markdown/MarkdownContent.jsx": 4
   },
   "arbitrary-radius": {
     "src/renderer/cowork/components/ModelSelect.jsx": 2,
@@ -72,40 +53,25 @@
   },
   "arbitrary-text-size": {
     "src/renderer/cowork/components/NoticeBell.jsx": 1,
-    "src/renderer/cowork/components/artifact/comments/CommentsPanel.jsx": 1,
     "src/renderer/cowork/components/artifact/comments/InboxCard.jsx": 1,
     "src/renderer/cowork/components/artifact/quickEdit/QuickEditBar.jsx": 1,
-    "src/renderer/cowork/components/artifact/stats/StatsPanel.jsx": 2,
-    "src/renderer/cowork/components/artifact/workspace/LiveEditPanel.jsx": 1,
     "src/renderer/cowork/components/connector/ConnectorPicker.jsx": 1,
-    "src/renderer/cowork/components/datavault/DataVaultForm.jsx": 1,
     "src/renderer/cowork/components/datavault/DataVaultFormPanel.jsx": 1,
-    "src/renderer/cowork/components/gallery/GalleryColumn.jsx": 2,
-    "src/renderer/cowork/components/project/ContextFileModal.jsx": 1,
-    "src/renderer/cowork/components/thinking/FirstTake.jsx": 1,
-    "src/renderer/cowork/components/thinking/ThinkingBlock.jsx": 1,
-    "src/renderer/cowork/components/thinking/WorkingIndicator.tsx": 1,
-    "src/renderer/cowork/views/CompareView.jsx": 1,
-    "src/renderer/cowork/views/settings/AccountSection.jsx": 4,
-    "src/renderer/cowork/views/settings/BackendSection.jsx": 1,
-    "src/renderer/cowork/views/settings/UsageSection.jsx": 2
+    "src/renderer/cowork/views/settings/AccountSection.jsx": 2,
+    "src/renderer/cowork/views/settings/BackendSection.jsx": 1
   },
   "css-font-size": {
-    "src/renderer/cowork/code/code-skills.css": 2,
-    "src/renderer/cowork/code/code.css": 19,
-    "src/renderer/cowork/code/event-timeline.css": 1,
-    "src/renderer/cowork/code/review-file.css": 1,
     "src/renderer/cowork/components/browser/browser-panel.css": 3,
     "src/renderer/cowork/components/doc/appearancePanel.css": 2,
     "src/renderer/cowork/components/doc/doc.css": 9,
-    "src/renderer/cowork/styles/globals.css": 13
+    "src/renderer/cowork/styles/globals.css": 10
   },
   "css-radius-px": {
     "src/renderer/computer/computer-widget.css": 1,
     "src/renderer/cowork/code/code-skills.css": 1,
     "src/renderer/cowork/code/code.css": 7,
     "src/renderer/cowork/code/personal-skill.css": 2,
-    "src/renderer/cowork/components/artifact/artifactWorkspace.css": 6,
+    "src/renderer/cowork/components/artifact/artifactWorkspace.css": 4,
     "src/renderer/cowork/components/chat/chat.css": 2,
     "src/renderer/cowork/components/doc/doc.css": 6,
     "src/renderer/cowork/styles/globals.css": 4
@@ -121,7 +87,7 @@
     "src/renderer/cowork/code/skill-detail.css": 3,
     "src/renderer/cowork/code/task-control.css": 3,
     "src/renderer/cowork/code/task-repositories.css": 1,
-    "src/renderer/cowork/components/artifact/artifactWorkspace.css": 8,
+    "src/renderer/cowork/components/artifact/artifactWorkspace.css": 7,
     "src/renderer/cowork/components/browser/browser-panel.css": 3,
     "src/renderer/cowork/components/chat/chat.css": 1,
     "src/renderer/cowork/components/doc/appearancePanel.css": 1,
@@ -141,18 +107,8 @@
   },
   "inline-font-size": {
     "src/renderer/MobileShellRoot.tsx": 4,
-    "src/renderer/cowork/App.jsx": 2,
     "src/renderer/cowork/code/TerminalScreen.tsx": 1,
-    "src/renderer/cowork/components/CodingTerminal.jsx": 1,
-    "src/renderer/cowork/components/NotionPagePickerModal.jsx": 1,
-    "src/renderer/cowork/components/SkillModal.jsx": 1,
-    "src/renderer/cowork/components/artifact/ArtifactViewerBody.jsx": 2,
-    "src/renderer/cowork/components/project/NewProjectModal.jsx": 1,
-    "src/renderer/cowork/components/rail/ScheduledBox.jsx": 1,
-    "src/renderer/cowork/components/schedule/ScheduleTaskModal.jsx": 1,
-    "src/renderer/cowork/components/thinking/CodeBlock.jsx": 1,
-    "src/renderer/cowork/views/UtilitiesView.jsx": 1,
-    "src/renderer/cowork/views/settings/SettingsView.jsx": 2
+    "src/renderer/cowork/components/CodingTerminal.jsx": 1
   },
   "inline-px": {
     "src/renderer/MobileShellRoot.tsx": 2,
@@ -235,11 +191,8 @@
     "src/renderer/cowork/components/artifact/stats/ActivityList.jsx": 1,
     "src/renderer/cowork/components/artifact/stats/PageBars.jsx": 1,
     "src/renderer/cowork/components/artifact/stats/TrackingRefusal.jsx": 1,
-    "src/renderer/cowork/components/artifact/workspace/ArtifactComparison.jsx": 2,
     "src/renderer/cowork/components/artifact/workspace/ArtifactHtmlComparison.jsx": 2,
     "src/renderer/cowork/components/artifact/workspace/ArtifactRevisionBar.jsx": 1,
-    "src/renderer/cowork/components/artifact/workspace/ComparisonChangeNav.jsx": 1,
-    "src/renderer/cowork/components/artifact/workspace/LiveEditPanel.jsx": 5,
     "src/renderer/cowork/components/artifacts/ArtifactRefPill.jsx": 1,
     "src/renderer/cowork/components/browser/BrowserFrame.jsx": 2,
     "src/renderer/cowork/components/browser/LocalBrowserStage.jsx": 1,
@@ -308,7 +261,7 @@
     "src/renderer/cowork/views/UtilitiesView.jsx": 1,
     "src/renderer/cowork/views/settings/BrowserSettingsSection.jsx": 2,
     "src/renderer/cowork/views/settings/DecisionModelSettingsGroup.jsx": 1,
-    "src/renderer/cowork/views/settings/SettingsView.jsx": 17,
+    "src/renderer/cowork/views/settings/SettingsView.jsx": 13,
     "src/renderer/cowork/views/settings/UpdatesSection.jsx": 1,
     "src/renderer/cowork/views/settings/settingsLayout.jsx": 1
   },

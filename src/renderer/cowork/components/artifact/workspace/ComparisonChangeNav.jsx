@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import Ico from '../../Icons';
-import { Kbd, Tooltip } from '../../ui';
+import { Button, Kbd, Tooltip } from '../../ui';
 import { shortcutHint } from '../../ui/ActionBar';
 import { useTranslation } from '../../../../lib/i18n';
 
@@ -54,14 +54,16 @@ export function ComparisonChangeNav({ index, count, onStep }) {
           key={direction}
           content={<span className="inline-flex items-center gap-1.5">{label}<Kbd>{shortcutHint(hint)}</Kbd></span>}
         >
-          <button
-            type="button"
+          <Button
+            variant="subtle"
+            size="sm"
+            icon
             aria-label={label}
             aria-keyshortcuts={keys}
             onClick={() => onStep(direction)}
           >
             {icon}
-          </button>
+          </Button>
         </Tooltip>
       ))}
     </div>

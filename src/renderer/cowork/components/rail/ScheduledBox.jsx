@@ -41,7 +41,7 @@ function ScheduledList({ items, onSelect }) {
               padding: clickable ? '6px 8px' : 0,
               borderRadius: 'var(--r)',
               fontFamily: FONT_BODY,
-              fontSize: 12.5, color: 'var(--ink-2)',
+              fontSize: 'var(--text-sm)', color: 'var(--ink-2)',
               cursor: clickable ? 'pointer' : 'default',
               transition: clickable
                 ? 'background var(--dur-hover) ease, color var(--dur-hover) ease'

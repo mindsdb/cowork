@@ -359,13 +359,13 @@ function ArtifactBubble({ artifact, projects = [], onOpenViewer, onOpenComments,
               height stays uniform whether or not there's a filename. */}
           <div className="flex flex-col gap-0.5 min-w-0 flex-1">
             <div
-              className="flex items-baseline min-w-0 font-[family-name:var(--font-display)] text-base font-semibold leading-[1.2]"
+              className="flex items-baseline min-w-0 font-[family-name:var(--font-display)] text-base font-semibold leading-tight"
               title={base}
             >
               <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-ink">{base}</span>
             </div>
             <div
-              className="flex items-baseline min-w-0 font-[family-name:var(--font-body)] text-sm leading-[1.2] min-h-[1.2em]"
+              className="flex items-baseline min-w-0 font-[family-name:var(--font-body)] text-sm leading-tight min-h-[1.2em]"
               title={received || (secondary ? secondary.name + secondary.ext : undefined)}
             >
               {received ? (
@@ -410,7 +410,7 @@ function ArtifactBubble({ artifact, projects = [], onOpenViewer, onOpenComments,
           />
         </div>
         {liveLines?.state && (
-          <div className="font-[family-name:var(--font-body)] text-sm leading-[1.35] text-ink-3">{liveLines.state}</div>
+          <div className="font-[family-name:var(--font-body)] text-sm leading-snug text-ink-3">{liveLines.state}</div>
         )}
       </div>
 

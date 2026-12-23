@@ -10,5 +10,5 @@
 .code-personal-skill__import p { max-width: 360px; margin: 0; color: var(--ink-3); font-size: var(--text-13); line-height: 1.6; }
 .code-personal-skill__import small { color: var(--ink-4); font-size: var(--text-xs); }
 .code-personal-skill__preview { margin-top: var(--space-5); min-width: 0; color: var(--ink-2); font-size: var(--text-sm); overflow-wrap: anywhere; }
-.code-personal-skill__preview pre { max-height: 160px; margin: var(--space-2) 0 0; padding: var(--space-3); overflow: auto; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); font: 11px/1.6 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.code-personal-skill__preview pre { max-height: 160px; margin: var(--space-2) 0 0; padding: var(--space-3); overflow: auto; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); font: var(--text-xs)/1.6 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .code-personal-skill__state { min-height: 180px; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: var(--space-4); color: var(--ink-3); }

@@ -166,9 +166,9 @@ export function ThinkingBlock({
             />
           ) : (
             <>
-              {/* Same size as the answer body (14.5px) — the header reads
+              {/* Same size as the answer body — the header reads
                   as part of the message, not as fine print. */}
-              <span className="flex-none text-[14.5px] text-ink-3 group-hover:text-ink">
+              <span className="flex-none text-base text-ink-3 group-hover:text-ink">
                 {finalDuration ? t('thinking.workedFor', { duration: finalDuration }) : t('thinking.thoughtProcess')}
               </span>
               <span

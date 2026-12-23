@@ -35,7 +35,7 @@ export function CodeBlock({ code = '', language = 'python', maxHeight = 360, wra
     padding: 'var(--space-3) var(--space-3-5)',
     background: 'var(--surface-2)',
     fontFamily: 'var(--font-mono)',
-    fontSize: 12.5,
+    fontSize: 'var(--text-sm)',
     lineHeight: 1.5,
     maxHeight,
     overflow: 'auto',

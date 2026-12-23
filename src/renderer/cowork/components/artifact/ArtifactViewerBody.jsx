@@ -237,14 +237,14 @@ export function ArtifactViewerBody({
         ) : (
           <pre style={{
             margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-word',
-            fontFamily: FONT_MONO, fontSize: 12.5, color: 'var(--ink-2)', lineHeight: 1.55,
+            fontFamily: FONT_MONO, fontSize: 'var(--text-sm)', color: 'var(--ink-2)', lineHeight: 1.55,
           }}>{textPreview.content}</pre>
         )}
         {(textPreview.truncated || (csvPreview && csvPreview.truncated)) && (
           <div style={{
             marginTop: 'var(--space-4-5)', padding: 'var(--space-2-5) var(--space-3-5)', borderRadius: 'var(--r-8)',
             background: 'var(--surface-2)', border: '1px solid var(--line)',
-            color: 'var(--ink-3)', fontSize: 12.5, fontFamily: FONT_BODY,
+            color: 'var(--ink-3)', fontSize: 'var(--text-sm)', fontFamily: FONT_BODY,
             display: 'flex', alignItems: 'center', justifyContent: 'space-between',
             gap: 'var(--space-3)', flexWrap: 'wrap',
           }}>

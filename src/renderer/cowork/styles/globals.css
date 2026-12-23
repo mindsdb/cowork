@@ -2576,7 +2576,7 @@ body[data-theme="dark"] .orbit-morph[data-state="done"] {
 /* Steps: one card-like panel, a quiet head row, then a timeline whose rail
    joins the step marks (accent below a finished step). */
 .takeover__panel { overflow: hidden; border: 1px solid var(--card-border); border-radius: var(--card-radius); background: var(--card-surface); }
-.takeover__panel-head { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--card-border); font-size: 12.5px; color: var(--ink-3); }
+.takeover__panel-head { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--card-border); font-size: var(--text-sm); color: var(--ink-3); }
 .takeover__panel-head > :first-child { font-weight: 600; color: var(--ink); }
 .takeover__steps { list-style: none; margin: 0; padding: var(--space-2) 0; font-size: var(--text-13); }
 .takeover__steps:empty { display: none; }
@@ -2601,12 +2601,12 @@ li[data-state="failed"] > .takeover__step-mark { border-color: var(--danger); co
 .takeover__link:disabled { opacity: 0.5; cursor: default; }
 .takeover__link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
 .takeover__panel-body { display: flex; gap: var(--space-2); padding: var(--space-3) var(--space-4); font-size: var(--text-13); line-height: 1.5; color: var(--ink-2); }
-.takeover__panel-foot { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); padding: var(--space-2-5) var(--space-4); border-top: 1px solid var(--card-border); font-size: 12.5px; color: var(--ink-3); }
+.takeover__panel-foot { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); padding: var(--space-2-5) var(--space-4); border-top: 1px solid var(--card-border); font-size: var(--text-sm); color: var(--ink-3); }
 /* TakeoverLog: selectable, so an error can be copied. */
 .takeover__log { border-top: 1px solid var(--card-border); background: var(--surface-2); }
 .takeover__log > pre {
   height: 132px; overflow-y: auto; margin: 0; padding: var(--space-2-5) var(--space-4); box-sizing: border-box;
-  font-family: var(--font-mono); font-size: 11.5px; line-height: 1.6; color: var(--ink-3); white-space: pre-wrap; user-select: text;
+  font-family: var(--font-mono); font-size: var(--text-sm); line-height: 1.6; color: var(--ink-3); white-space: pre-wrap; user-select: text;
   -webkit-mask-image: linear-gradient(to bottom, transparent, #000 28px); mask-image: linear-gradient(to bottom, transparent, #000 28px);
 }
 .takeover__log-empty { color: var(--ink-4); }

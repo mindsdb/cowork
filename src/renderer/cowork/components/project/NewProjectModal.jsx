@@ -285,7 +285,7 @@ export default function NewProjectModal({ open, onClose, onCreated, from }) {
                 background: 'var(--surface-2)',
                 border: '1px solid var(--line)',
                 color: 'var(--ink)',
-                fontFamily: FONT_BODY, fontSize: 13.5,
+                fontFamily: FONT_BODY, fontSize: 'var(--text-base)',
                 outline: 'none',
               }}
             />

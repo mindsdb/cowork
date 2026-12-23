@@ -78,7 +78,7 @@ export default function UsageBar({ warning, isBillingOwner = false, usageKnown =
         data-usage-notice={shown.kind}
         // Tall enough to show the copy, then tucked under the composer: the
         // bottom padding is what the composer's rounded top covers.
-        className={`usage-bar relative w-full rounded-t-[var(--r-xl)] border border-b-0 border-solid pl-4 pr-9 pt-2 pb-5.5 -mb-3.5 font-body text-13 leading-[1.45] ${tone}`}
+        className={`usage-bar relative w-full rounded-t-[var(--r-xl)] border border-b-0 border-solid pl-4 pr-9 pt-2 pb-5.5 -mb-3.5 font-body text-13 leading-normal ${tone}`}
       >
         <span className="font-semibold">{shown.title}.</span>{' '}
         <span>{shown.body}</span>

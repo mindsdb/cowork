@@ -53,15 +53,6 @@ import { productName } from '../../../lib/deploymentBrand';
 import { STOCK_WORDMARK } from '../../../../shared/product-name';
 import { MobileLanguageOptions } from './LanguageSection';
 
-// Small icon button that lives inside a text field (clear / reveal / copy).
-// CORE carries the shape; the states add color/background/cursor so no state
-// ever stacks two utilities for the same property.
-const FIELD_ICON_BTN_CORE =
-  'inline-flex items-center justify-center w-[28px] h-[26px] rounded-md border-0 p-0';
-const FIELD_ICON_BTN_BASE = `${FIELD_ICON_BTN_CORE} bg-transparent text-ink-3 cursor-pointer`;
-// Variant absolutely positioned against the field's right edge.
-const FIELD_ICON_BTN = `${FIELD_ICON_BTN_BASE} absolute right-1 top-1/2 -translate-y-1/2`;
-
 // Native <input type="color"> rendered as a small swatch well.
 const COLOR_SWATCH_INPUT =
   'w-[64px] h-[32px] p-0.5 border border-solid border-line-2 rounded-md bg-surface cursor-pointer';
@@ -523,14 +514,13 @@ function ClearableTextInput({ value, onChange, placeholder, ariaLabel }) {
       />
       {hasValue && (
         <Tooltip content={t('fields.clearTooltip')}>
-          <button
-            type="button"
+          <Button variant="subtle" size="sm" icon
             onClick={() => onChange('')}
             aria-label={t('fields.clearAriaLabel')}
-            className={FIELD_ICON_BTN}
+            className="absolute right-1 top-1/2 -translate-y-1/2"
           >
             {Ico.close(14)}
-          </button>
+          </Button>
         </Tooltip>
       )}
     </div>
@@ -650,10 +640,6 @@ function ApiKeyInput({ value, onChange, placeholder, disabled, revealName }) {
     onChange('');
   };
 
-  const btnClass = FIELD_ICON_BTN_BASE;
-  const btnClassActive = `${FIELD_ICON_BTN_CORE} cursor-pointer text-ink bg-surface-2`;
-  const btnClassDisabled = `${FIELD_ICON_BTN_CORE} bg-transparent text-ink-3 opacity-35 cursor-not-allowed`;
-
   // When the field is holding the server sentinel and the user hasn't
   // toggled reveal, render the input as empty + a long bullet placeholder.
   // The literal "***" rendered as type=password is only 3 dots wide, which
@@ -683,17 +669,15 @@ function ApiKeyInput({ value, onChange, placeholder, disabled, revealName }) {
       <div className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex items-center gap-0.5">
         <span className="relative inline-flex">
           <Tooltip content={copyHint}>
-            <button
-              type="button"
+            <Button variant="subtle" size="sm" icon
               onClick={onCopy}
               onBlur={() => { if (copyState === 'failed') setCopyState('idle'); }}
               disabled={!canCopy}
               title={!canCopy ? copyHint : undefined}
               aria-label={copyState === 'copied' ? t('apiKey.copiedAriaLabel') : t('apiKey.copyAriaLabel')}
-              className={canCopy ? btnClass : btnClassDisabled}
             >
               {copyState === 'copied' ? Ico.check(14) : Ico.copy(14)}
-            </button>
+            </Button>
           </Tooltip>
           {(copyState === 'copied' || copyState === 'failed') && (
             <span
@@ -712,27 +696,23 @@ function ApiKeyInput({ value, onChange, placeholder, disabled, revealName }) {
           )}
         </span>
         <Tooltip content={show ? t('apiKey.hide') : (revealing ? t('apiKey.revealing') : t('apiKey.reveal'))}>
-          <button
-            type="button"
+          <Button variant={show ? "tinted" : "subtle"} size="sm" icon
             onClick={onToggleShow}
             disabled={revealing}
             aria-label={show ? t('apiKey.hide') : t('apiKey.reveal')}
             aria-pressed={show}
-            className={show ? btnClassActive : btnClass}
           >
             {show ? Ico.eyeOff(14) : Ico.eye(14)}
-          </button>
+          </Button>
         </Tooltip>
         <Tooltip content={t('apiKey.clearTooltip')}>
-          <button
-            type="button"
+          <Button variant="subtle" size="sm" icon
             onClick={onClearField}
             disabled={!hasValue}
             aria-label={t('apiKey.clearAriaLabel')}
-            className={hasValue ? btnClass : btnClassDisabled}
           >
             {Ico.close(14)}
-          </button>
+          </Button>
         </Tooltip>
       </div>
     </div>
@@ -1583,7 +1563,7 @@ export default function SettingsView({
                             aria-describedby={nameEmpty ? errorId : undefined}
                             aria-required="true"
                             style={{
-                              width: 220, fontSize: 13.5, fontWeight: 600,
+                              width: 220, fontSize: 'var(--text-base)', fontWeight: 600,
                               borderColor: nameEmpty ? 'color-mix(in srgb, var(--danger) 55%, transparent)' : undefined,
                             }}
                           />
@@ -1616,7 +1596,7 @@ export default function SettingsView({
                     <div>
                       {titleNode}
                       {PROVIDER_TYPE_DESC[p.type] && (PLATFORM_UI || p.type !== 'minds-cloud') && (
-                        <div className="text-sm text-ink-3 mt-1.5 max-w-[380px] leading-[1.45]">
+                        <div className="text-sm text-ink-3 mt-1.5 max-w-[380px] leading-normal">
                           {t(PROVIDER_TYPE_DESC[p.type])}
                         </div>
                       )}
@@ -1755,7 +1735,7 @@ export default function SettingsView({
                       <Button
                         variant="subtle"
                         onClick={() => addProviderOfType(type)}
-                        style={{ fontSize: 12.5, padding: 'var(--space-1) var(--space-2-5)', fontWeight: 400 }}
+                        style={{ fontSize: 'var(--text-sm)', padding: 'var(--space-1) var(--space-2-5)', fontWeight: 400 }}
                       >{typeLabels[type] || type}</Button>
                     </Tooltip>
                   ))}

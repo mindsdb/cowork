@@ -238,7 +238,7 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
                 onChange={(v) => setField('declarative', v)}
                 placeholder={t('skillModal.instructionsPlaceholder')}
                 className="min-[720px]:flex-1"
-                style={{ ...skillFieldStyle, minHeight: 198, fontFamily: 'var(--font-mono)', fontSize: 12.5 }}
+                style={{ ...skillFieldStyle, minHeight: 198, fontFamily: 'var(--font-mono)', fontSize: 'var(--text-sm)' }}
               />
             </Field>
             {inlineError && <Alert variant="danger">{inlineError}</Alert>}

@@ -115,7 +115,7 @@ export default function NotionPagePickerModal({ open, connections = NO_CONNECTIO
                   padding: 'var(--space-2) var(--space-2-5)', borderRadius: 'var(--r-8)',
                   border: `1px solid ${checked ? 'var(--accent)' : 'var(--line)'}`,
                   background: checked ? 'var(--surface-2)' : 'var(--surface)',
-                  color: 'var(--ink)', fontFamily: 'var(--font-body)', fontSize: 13.5,
+                  color: 'var(--ink)', fontFamily: 'var(--font-body)', fontSize: 'var(--text-base)',
                   cursor: 'pointer', textAlign: 'left',
                 }}
               >

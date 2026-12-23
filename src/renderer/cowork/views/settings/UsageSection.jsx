@@ -205,7 +205,7 @@ function FreeTokensCard({ free, windows = [], isBillingOwner, upgrade = null }) 
               <div className="flex items-baseline justify-between mb-2">
                 <div className="text-13 text-ink-2 tabular-nums">
                   {leftBefore}
-                  <span className="text-[20px] font-semibold text-ink">{formatPercentShort(fractionLeft)}</span>
+                  <span className="text-xl font-semibold text-ink">{formatPercentShort(fractionLeft)}</span>
                   {leftAfter}
                 </div>
               </div>
@@ -288,7 +288,7 @@ function BalanceCard({ balance, auto, spend, isBillingOwner, usage = null, upgra
         {auto?.enabled && auto.status === 'payment_failed' && <Badge variant="danger" size="xs" dot>{t('usage.autoTopUp.badgeFailed')}</Badge>}
         {auto?.enabled && (auto.status === 'cap_reached' || auto.status === 'pending_action') && <Badge variant="warning" size="xs" dot>{t('usage.autoTopUp.badgePaused')}</Badge>}
       </div>
-      <div className={`text-[26px] font-semibold tabular-nums leading-tight ${amountTone}`}>{formatUsd(balance.usd)}</div>
+      <div className={`text-2xl font-semibold tabular-nums leading-tight ${amountTone}`}>{formatUsd(balance.usd)}</div>
       <div className="text-sm text-ink-3 mt-1">
         {empty
           ? t(asksAdmin ? 'usage.balance.emptyMobile' : billingCopyKey('usage.balance.empty'))

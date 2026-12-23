@@ -613,7 +613,7 @@ export function WorkingFolderLive({
                     <span className="flex flex-col min-w-0">
                       <span className="text-sm text-ink truncate">{title}</span>
                       {sublines.map((line) => (
-                        <span key={line} className="text-xs leading-[1.35] text-ink-4 [overflow-wrap:anywhere]">{line}</span>
+                        <span key={line} className="text-xs leading-snug text-ink-4 [overflow-wrap:anywhere]">{line}</span>
                       ))}
                     </span>
                   ) : (

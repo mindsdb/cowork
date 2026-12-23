@@ -1369,7 +1369,7 @@ function SidePane({ label, name, side, task, turns, usage, usageOpen, onToggleUs
             {label.toUpperCase()}
           </span>
           <ProviderIcon maker={makerOf(side?.model, name)} size={16} />
-          <h2 className="m-0 flex-1 min-w-0 text-[16px] leading-6 font-semibold text-ink truncate" title={name}>{name}</h2>
+          <h2 className="m-0 flex-1 min-w-0 text-lg leading-6 font-semibold text-ink truncate" title={name}>{name}</h2>
           {busy && <Button size="xs" variant="subtle" onClick={onStop}>{t('liveAppShare.stop')}</Button>}
           {!busy && !side?.continuedAt && turns.length > 0 && (
             <Tooltip content={t('compare.continueTooltip')}>

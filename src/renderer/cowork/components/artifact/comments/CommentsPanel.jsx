@@ -215,7 +215,7 @@ export function CommentsPanel({
     >
       {/* Header */}
       <div className="flex items-center justify-between shrink-0">
-        <span className="text-[18px] font-semibold leading-7 text-ink">{tr('comments.panel.title')}</span>
+        <span className="text-lg font-semibold leading-7 text-ink">{tr('comments.panel.title')}</span>
         <Tooltip content={tr('comments.panel.close')}>
           <Button variant="subtle" size="xs" icon
             aria-label={tr('comments.panel.close')}
@@ -228,7 +228,7 @@ export function CommentsPanel({
 
       {/* Notices */}
       {expired && (
-        <div className="shrink-0 rounded-md px-2 py-1.5 text-sm leading-4 bg-[#FEF3C7] text-[#B45309]">
+        <div className="shrink-0 rounded-md px-2 py-1.5 text-sm leading-4 bg-warning-bg text-warning-text">
           {tr('comments.panel.expired')}
         </div>
       )}
@@ -238,7 +238,7 @@ export function CommentsPanel({
         <div
           key={error}
           role="status"
-          className="artifact-comments-warning shrink-0 rounded-md px-2 py-1.5 text-sm leading-4 bg-[#FEF3C7] text-[#B45309]"
+          className="artifact-comments-warning shrink-0 rounded-md px-2 py-1.5 text-sm leading-4 bg-warning-bg text-warning-text"
         >
           {error}
         </div>

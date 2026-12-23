@@ -905,7 +905,7 @@ function BrowserInstead({ spec, busy, onUseBrowser }) {
       <span className="text-ink-3 inline-flex" aria-hidden>{Ico.globe(16)}</span>
       <span className="flex flex-col gap-0.5 min-w-0">
         <span className="font-medium text-13">{t('dataVault.browserInstead.title')}</span>
-        <span className="text-sm text-ink-3 leading-[1.35]">
+        <span className="text-sm text-ink-3 leading-snug">
           {t('dataVault.browserInstead.help', { name })}
         </span>
       </span>
@@ -974,11 +974,11 @@ function MethodPicker({ spec, methods, onPick, onAuthorize, busy, onUseBrowser }
         >
           <FormLogo logo={spec?.logo} logoUrl={spec?.logo_url} color={spec?.logo_color} connectorId={spec?._connector_id || spec?.engine} />
           <span className="flex flex-col gap-0.5 min-w-0 flex-[1_1_auto] [overflow-wrap:anywhere] [word-break:break-word]">
-            <span className="font-semibold text-[14.5px] text-ink">
+            <span className="font-semibold text-base text-ink">
               {busy ? t('datasource.working') : label}
             </span>
             {helper && !busy && (
-              <span className="text-sm font-normal text-ink-3 leading-[1.35]">
+              <span className="text-sm font-normal text-ink-3 leading-snug">
                 {helper}
               </span>
             )}
@@ -1090,7 +1090,7 @@ function MethodPicker({ spec, methods, onPick, onAuthorize, busy, onUseBrowser }
               // blows out the card's width. `[overflow-wrap:anywhere]`
               // lets the browser break mid-token where needed; `min-w-0`
               // on the parent card unlocks shrink below intrinsic width.
-              <div className="text-sm text-ink-3 leading-[1.45] [overflow-wrap:anywhere] [word-break:break-word] min-w-0">{m.description}</div>
+              <div className="text-sm text-ink-3 leading-normal [overflow-wrap:anywhere] [word-break:break-word] min-w-0">{m.description}</div>
             )}
             {hasHelp && (
               hasHowTo ? (

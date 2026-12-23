@@ -1004,7 +1004,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
           /* Probe returned failure — show error card + Try again. */
           <div className="flex flex-col gap-3 pt-1 px-0 pb-0.5">
             <Alert variant="danger" title={t('dataVault.connectionFailed')}>
-              <div className="text-sm text-ink-2 leading-[1.55]">
+              <div className="text-sm text-ink-2 leading-normal">
                 {spec.form_error}
               </div>
               {spec.subtitle && (
@@ -1156,7 +1156,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
             />
             {replacePrompt && (
               <Alert variant="warning" title={t('dataVault.replace.title')} className="mt-2.5">
-                <div className="text-sm text-ink-2 leading-[1.55]">
+                <div className="text-sm text-ink-2 leading-normal">
                   {replacePrompt.label
                     ? t('dataVault.replace.messageLabeled', { provider: providerNameFromSpec(spec), label: replacePrompt.label })
                     : t('dataVault.replace.message', { provider: providerNameFromSpec(spec) })}

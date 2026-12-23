@@ -38,7 +38,7 @@ export default function OnboardingItem({ step, done, onStart }) {
       <Checkbox done={done} />
       <span className="flex-1 min-w-0">
         <span
-          className="block text-13 font-[550] leading-[1.35] [text-decoration-color:var(--ink-4)]"
+          className="block text-13 font-[550] leading-snug [text-decoration-color:var(--ink-4)]"
           style={{
             color: done ? 'var(--ink-4)' : 'var(--ink)',
             textDecoration: done ? 'line-through' : 'none',

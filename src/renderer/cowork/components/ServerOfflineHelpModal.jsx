@@ -302,7 +302,7 @@ export default function ServerOfflineHelpModal({
           {/* Recent log */}
           <div>
             <div className="section-label mb-1.5">{t('serverHelp.recentLog')}</div>
-            <pre className="m-0 py-2.5 px-3 bg-surface-2 border border-solid border-line rounded-card-row font-[family-name:var(--font-mono)] text-sm leading-[1.55] text-ink-2 max-h-[280px] overflow-auto whitespace-pre-wrap break-words select-text">{log || t('serverHelp.noLog')}</pre>
+            <pre className="m-0 py-2.5 px-3 bg-surface-2 border border-solid border-line rounded-card-row font-[family-name:var(--font-mono)] text-sm leading-normal text-ink-2 max-h-[280px] overflow-auto whitespace-pre-wrap break-words select-text">{log || t('serverHelp.noLog')}</pre>
           </div>
 
           {!dataStorePanel && failureExplanation}

@@ -31,7 +31,7 @@ function PrivateHostQuestion({ host }) {
   return (
     <div className="flex flex-col gap-2">
       <div className="s-h3">{t('dataVault.connectionTest.privateTitle')}</div>
-      <div className="text-sm text-ink-2 leading-[1.55]">
+      <div className="text-sm text-ink-2 leading-normal">
         {t('dataVault.connectionTest.privateBody', {
           product: productName('Cowork'),
           request: REQUEST_TOKEN,
@@ -53,7 +53,7 @@ function TestPreview({ preview }) {
   return (
     <div className="flex flex-col gap-2">
       <div className="s-h3">{t('dataVault.connectionTest.previewTitle')}</div>
-      <div className="text-sm text-ink-2 leading-[1.55]">
+      <div className="text-sm text-ink-2 leading-normal">
         {t('dataVault.connectionTest.previewBody', { product: productName('Cowork') })}
       </div>
       <div className="flex flex-col gap-1">

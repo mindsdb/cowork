@@ -26,7 +26,7 @@ export function LiveEditPanel({ slotRef, onClose }) {
   return (
     <div className="artifact-live-edit-panel flex flex-col gap-3 bg-surface px-3 py-2 font-[family-name:var(--font-body)]">
       <div className="flex shrink-0 items-center justify-between">
-        <span className="text-[18px] font-semibold leading-7 text-ink">{t('layers.source')}</span>
+        <span className="text-lg font-semibold leading-7 text-ink">{t('layers.source')}</span>
         <div className="flex items-center gap-1.5">
           {/* The editor's header actions (Source code) render here. */}
           <div className="artifact-live-edit-header-slot" data-live-edit-header-slot="" />
@@ -81,14 +81,14 @@ export function LiveEditControls({
   // header (a bare slot) it stays with the status card.
   const headerTarget = target.closest?.('.artifact-live-edit-panel')?.querySelector('[data-live-edit-header-slot]') || null;
   const sourceButton = advanced && (
-    <button
-      type="button"
-      className={`artifact-live-edit-advanced${headerTarget ? ' is-header' : ''}`}
+    <Button
+      size={headerTarget ? 'xs' : 'sm'}
+      className="self-start"
       onClick={advanced.onToggle}
     >
       {advanced.on ? Ico.edit(14) : Ico.code(14)}
       {advanced.on ? t('htmlEditor.back') : t('htmlEditor.sourceCode')}
-    </button>
+    </Button>
   );
   return createPortal(
     <div className="artifact-live-edit-controls">
@@ -136,14 +136,16 @@ export function UnsavedChanges({ changes, onUndo }) {
             </div>
             {onUndo && (
               <Tooltip content={t('liveEditPanel.changes.undo')}>
-                <button
-                  type="button"
-                  className="artifact-live-edit-change-undo"
+                <Button
+                  variant="subtle"
+                  size="xxs"
+                  icon
+                  className="shrink-0"
                   aria-label={t('liveEditPanel.changes.undoNamed', { label: change.label, text: change.text })}
                   onClick={() => onUndo(change.id)}
                 >
                   <XIcon />
-                </button>
+                </Button>
               </Tooltip>
             )}
           </li>
@@ -180,27 +182,27 @@ export function SaveDiscardButtons({ actions }) {
   if (!dirty && !saving) {
     if (!justSaved) return null;
     return (
-      <button type="button" className="artifact-save-edit is-saved" disabled aria-live="polite">
+      <Button variant="tinted" size="sm" disabled aria-live="polite">
         {Ico.check(14)} {t('revisionBar.saved')}
-      </button>
+      </Button>
     );
   }
   return (
     <>
-      <button type="button" className="is-secondary artifact-discard-edit" disabled={saving} onClick={actions.onDiscard}>
+      <Button size="sm" disabled={saving} onClick={actions.onDiscard}>
         {t('revisionBar.discard')}
-      </button>
+      </Button>
       <Tooltip content={t('revisionBar.saveTooltip')}>
-        <button
-          type="button"
-          className="artifact-save-edit"
+        <Button
+          variant="tinted"
+          size="sm"
           disabled={saving}
           aria-busy={saving}
           aria-live="polite"
           onClick={actions.onSave}
         >
           {saving ? <Spinner /> : Ico.save(14)} {saving ? t('revisionBar.saving') : t('revisionBar.save')}
-        </button>
+        </Button>
       </Tooltip>
     </>
   );

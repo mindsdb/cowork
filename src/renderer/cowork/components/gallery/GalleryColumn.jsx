@@ -185,7 +185,7 @@ function Detail({ entry, position, total, query, onBack, onGallery = onBack, onS
           <Crumb label={crumb.label} onClick={crumb.onClick} />
         </nav>
         <Example entry={entry} openExternal={openExternal} />
-        <h3 ref={headingRef} tabIndex={-1} className="outline-none m-0 text-[18px] font-semibold text-ink leading-snug">{entryText(entry, english).title}</h3>
+        <h3 ref={headingRef} tabIndex={-1} className="outline-none m-0 text-lg font-semibold text-ink leading-snug">{entryText(entry, english).title}</h3>
         {entry.description && <p className="m-0 text-13 leading-relaxed text-ink-2">{entry.description}</p>}
         {entry.answer && (
           <section className="flex flex-col gap-2">
@@ -448,7 +448,7 @@ export default function GalleryColumn({
                 <span aria-hidden="true" className="inline-grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[color-mix(in_srgb,var(--accent)_12%,transparent)] text-accent">
                   {(Ico[useCase.icon] ?? Ico.sparkle)(18)}
                 </span>
-                <h2 id="home-gallery-title" className="m-0 text-[19px] font-semibold text-ink">{modeLabel}</h2>
+                <h2 id="home-gallery-title" className="m-0 text-xl font-semibold text-ink">{modeLabel}</h2>
               </div>
               {useCase.summary && <p className="m-0 text-13 leading-snug text-ink-2">{useCase.summary}</p>}
             </div>

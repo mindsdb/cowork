@@ -106,7 +106,7 @@ function PreviewErrorsPopover({ errors, onDismiss }) {
                       key={index}
                       className="py-1.5 border-b border-t-0 border-x-0 border-solid border-line last:border-b-0"
                     >
-                      <span className="block text-sm leading-[1.45] text-danger [overflow-wrap:anywhere]">
+                      <span className="block text-sm leading-normal text-danger [overflow-wrap:anywhere]">
                         {error.message}
                       </span>
                       {kind && (

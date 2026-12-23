@@ -292,7 +292,7 @@ export default function ScheduleDetailView({
         />
 
         {task.prompt && (
-          <section aria-label={t('scheduleDetail.promptAriaLabel')} className="rounded-card-row bg-surface-2 px-3.5 py-3 text-13 leading-[1.55] text-ink-2 whitespace-pre-wrap max-h-[168px] overflow-y-auto">
+          <section aria-label={t('scheduleDetail.promptAriaLabel')} className="rounded-card-row bg-surface-2 px-3.5 py-3 text-13 leading-normal text-ink-2 whitespace-pre-wrap max-h-[168px] overflow-y-auto">
             {task.prompt}
           </section>
         )}

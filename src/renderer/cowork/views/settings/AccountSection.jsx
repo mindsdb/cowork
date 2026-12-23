@@ -155,7 +155,7 @@ export default function AccountSection({ isSsoConnected = false, ssoError = '', 
         </div>
         <div className="flex-1 min-w-0">
           {accountUser.name && (
-            <div className="text-md font-[650] text-ink leading-[1.25] overflow-hidden text-ellipsis whitespace-nowrap">
+            <div className="text-md font-[650] text-ink leading-tight overflow-hidden text-ellipsis whitespace-nowrap">
               {accountUser.name}
             </div>
           )}
@@ -199,7 +199,7 @@ export default function AccountSection({ isSsoConnected = false, ssoError = '', 
     <div className={`${CARD_BASE} pt-8 px-7 pb-7 flex flex-col items-start gap-6 bg-[color-mix(in_srgb,var(--accent)_5%,var(--surface-glass))] border-[color-mix(in_srgb,var(--accent)_28%,transparent)]`}>
       {/* Header */}
       <div>
-        <div className="text-[18px] font-bold text-ink leading-[1.25] mb-1.5">
+        <div className="text-lg font-bold text-ink leading-tight mb-1.5">
           {t('account.signIn.title')}
         </div>
         <div className="text-base text-ink-3 leading-relaxed max-w-[440px]">
@@ -221,7 +221,7 @@ export default function AccountSection({ isSsoConnected = false, ssoError = '', 
               <div className="text-13 font-[650] text-ink mb-0.5 flex items-center gap-1.5">
                 {label}
                 {soon && (
-                  <span className="text-[9.5px] font-semibold tracking-[0.05em] uppercase py-px px-1 rounded-full bg-surface-2 border border-solid border-line text-ink-3">{t('account.signIn.comingSoon')}</span>
+                  <span className="text-2xs font-semibold tracking-[0.05em] uppercase py-px px-1 rounded-full bg-surface-2 border border-solid border-line text-ink-3">{t('account.signIn.comingSoon')}</span>
                 )}
               </div>
               <div className="text-sm text-ink-3 leading-normal">{desc}</div>
