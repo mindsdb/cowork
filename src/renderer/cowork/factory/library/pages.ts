@@ -71,6 +71,8 @@ export interface PageSummary {
   writer_name?: string | null;
   writer_session_id: string | null;
   writer_flow_agent: FlowAgent | null;
+  /** The work item already owns the Linear document and its sync controls. */
+  is_findings_document?: boolean;
   work_item_id: string | null;
   work_item_title: string | null;
   /* The page's newest version. A file the Save of a project's own Library
@@ -146,8 +148,6 @@ export function sharedTitles(titles: Iterable<string | null>): Set<string> {
 }
 
 export interface PageDetail extends PageSummary {
-  /** Only the stable, shared page for this work item. Older sidecars omit it. */
-  is_findings_document?: boolean;
   writer_context?: TrayWriterContext | null;
   // Absent on older sidecars. Only a recorded attachment can create a file card.
   attachment?: { name: string } | null;
