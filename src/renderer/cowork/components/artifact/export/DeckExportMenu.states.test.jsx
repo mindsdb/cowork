@@ -204,16 +204,26 @@ describe('a deck\'s menu through a copy', () => {
 
 describe('the message a copy leaves', () => {
   it('stays until it is closed when it has a button', async () => {
-    const startCopy = sendToChat();
-    const { rerender } = render(<Page chat={[]} startCopy={startCopy} />);
-    await userEvent.click(screen.getByRole('button', { name: /export/i }));
-    await userEvent.click(await screen.findByRole('menuitem', { name: /PowerPoint/ }));
-    rerender(<Page chat={[{ role: 'user', content: prompt }, { role: '_streaming' }]} startCopy={startCopy} />);
-    rerender(<Page chat={[{ role: 'user', content: prompt }, madeIt]} startCopy={startCopy} />);
-    await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/PowerPoint ready/));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      const startCopy = sendToChat();
+      const { rerender } = render(<Page chat={[]} startCopy={startCopy} />);
+      await user.click(screen.getByRole('button', { name: /export/i }));
+      await user.click(await screen.findByRole('menuitem', { name: /PowerPoint/ }));
+      rerender(<Page chat={[{ role: 'user', content: prompt }, { role: '_streaming' }]} startCopy={startCopy} />);
+      rerender(<Page chat={[{ role: 'user', content: prompt }, madeIt]} startCopy={startCopy} />);
+      await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/PowerPoint ready/));
 
-    await userEvent.click(screen.getByRole('button', { name: 'Close this message' }));
-    expect(screen.queryByRole('status')).toBeNull();
+      // Longer than a plain message stays: the copy's only Download is here.
+      await act(async () => { await vi.advanceTimersByTimeAsync(7_000); });
+      expect(screen.getByRole('status').textContent).toMatch(/PowerPoint ready/);
+
+      await user.click(screen.getByRole('button', { name: 'Close this message' }));
+      expect(screen.queryByRole('status')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('goes after a few seconds when it has none', async () => {
