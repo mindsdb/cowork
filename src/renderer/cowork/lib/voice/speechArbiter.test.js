@@ -53,6 +53,23 @@ function timeline() {
 }
 
 describe('the speech arbiter', () => {
+  it('the watchdog lets go of a line sent that never started (the owner\'s 05:24 call)', () => {
+    const { arbiter, sent, log, item } = timeline();
+    arbiter.submit(item('delegation-result', P2, { retry: false }));
+    expect(sent).toHaveLength(1);
+    expect(arbiter.stuck()).toBe(true);
+    expect(arbiter.busy()).toBe(true);
+    arbiter.unstick();
+    expect(arbiter.stuck()).toBe(false);
+    expect(arbiter.busy()).toBe(false);
+    expect(log.some((e) => e.event === 'speech_drop' && e.why === 'unstuck')).toBe(true);
+    // Something playing is never let go.
+    arbiter.agentAudio(true);
+    arbiter.agentDelta('Hello there.');
+    arbiter.unstick();
+    expect(arbiter.busy()).toBe(true);
+  });
+
   it('logs what each item is: its key, its words and what it sends (dev, the voice test harness)', () => {
     const { arbiter, log, item } = timeline();
     arbiter.submit(item('task-done', P1, { key: 't1:done', said: 'Filled the form.' }));

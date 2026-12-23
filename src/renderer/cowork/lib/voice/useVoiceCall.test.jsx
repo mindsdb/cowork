@@ -14,7 +14,7 @@ vi.mock('../../../platform/host', () => ({ host: { keepScreenAwake } }));
 
 import { startVoiceSession } from '../../api';
 import {
-  ABANDONED_CONNECT_MS, BARGE_CONFIRM_MS, BARGE_HOLD_MS, BARGE_LEVEL, createBargeIn, ANALYZE_MAX_MS, CUT_OFF_CLOSE_MS, AWAY_MS, FOLD_MS, IDLE_MS, LINGER_MS, MAX_SPOKEN_CHARS, STOP_SETTLE_MS, callTiming, keepsScreenOn, levelOf, useVoiceCall, voiceCallRunning, voiceStartFailure, REPEAT_MS, requestFor, freshPending, claimsScreenAction, bareAcknowledgement, ACK_WAIT_MS, undelegatedRequest, asksSomething, SCREEN_CLAIM_RULE,
+  ABANDONED_CONNECT_MS, BARGE_CONFIRM_MS, BARGE_HOLD_MS, BARGE_LEVEL, createBargeIn, ANALYZE_MAX_MS, CUT_OFF_CLOSE_MS, AWAY_MS, FOLD_MS, IDLE_MS, LINGER_MS, MAX_SPOKEN_CHARS, STOP_SETTLE_MS, callTiming, keepsScreenOn, levelOf, useVoiceCall, voiceCallRunning, voiceStartFailure, REPEAT_MS, requestFor, freshPending, claimsScreenAction, bareAcknowledgement, ACK_WAIT_MS, undelegatedRequest, asksSomething, SCREEN_CLAIM_RULE, danglingEnd, continuesRequest, WATCHDOG_MS, DANGLING_WAIT_MS, TURN_END_MS,
   HOLD_CONTEXT_MS, INJECTION_INCOMPLETE, REINJECT_WAIT_MS, injectionToRetry, trimInjection,
 } from './useVoiceCall';
 
@@ -249,6 +249,103 @@ describe('a voice call', () => {
     // An acknowledgement isn't a claim: no correction is sent.
     expect(peer.channel.sent.some((e) => e.type === 'session.thinking.append' && /nothing on the screen was done yet/.test(e.content))).toBe(false);
   });
+  it('words that hang on a word needing more are not a whole request; a piece that carries one on is no request of its own', () => {
+    for (const t of ['Can you open the chat? Can you open the channel that', 'open the one called', 'the channel that says', 'go to the']) expect(danglingEnd(t), t).toBe(true);
+    for (const t of ['Click that', 'Do that', 'Open Slack', 'Open the channel that says Acme Hub daily stats', 'Open the channel that.', '']) expect(danglingEnd(t), t).toBe(false);
+    for (const t of ['says Acme Hub daily stats', 'called alerts-build', 'that says inbound-leads']) expect(continuesRequest(t), t).toBe(true);
+    for (const t of ['Open Slack', 'Hello', 'Acme Hub daily stats']) expect(continuesRequest(t), t).toBe(false);
+  });
+
+  it('replay 05:24: a sentence split by a pause is one request, never handed over on "…the channel that"', async () => {
+    const onAsk = vi.fn().mockResolvedValue('acmehub_daily_stats is open.');
+    const logs = [];
+    await started({ onAsk, context: () => '', onSpeechLog: (e) => logs.push(e) });
+    act(() => {
+      peer.channel.emit({ type: 'session.started' });
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Can you open the chat? Can you open the channel that' });
+      peer.channel.emit({ type: 'session.output_transcript.delta', delta: 'Yeah.' });
+    });
+    // Past the old 2.5 s timer: the words hang on "that", so nothing goes over.
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_400); });
+    expect(onAsk).not.toHaveBeenCalled();
+    act(() => {
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: ' says Acme Hub daily stats' });
+      peer.channel.emit({ type: 'session.delegation.created', delegation: { id: 'item_d', target: 'client' } });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(DANGLING_WAIT_MS + 2_000); });
+    expect(onAsk).toHaveBeenCalledTimes(1);
+    expect(onAsk.mock.calls[0][0]).toMatch(/channel that says Acme Hub daily stats/);
+    expect(logs.some((e) => e.event === 'delegation' && e.source === 'fragments')).toBe(false);
+  });
+
+  it('a late piece that carries on a request still being answered joins it: one request, and the first one\'s question is never asked', async () => {
+    let first;
+    const onAsk = vi.fn()
+      .mockImplementationOnce(() => new Promise((r) => { first = r; }))
+      .mockResolvedValueOnce('acmehub_daily_stats is open.');
+    const logs = [];
+    await started({ onAsk, context: () => '', onSpeechLog: (e) => logs.push(e) });
+    act(() => {
+      peer.channel.emit({ type: 'session.started' });
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Open the channel' });
+      peer.channel.emit({ type: 'session.output_transcript.delta', delta: 'Sure.' });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(ACK_WAIT_MS + TURN_END_MS + 500); });
+    expect(onAsk).toHaveBeenCalledTimes(1);
+    act(() => {
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'called Acme Hub daily stats' });
+      peer.channel.emit({ type: 'session.delegation.created', delegation: { id: 'item_m', target: 'client' } });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+    expect(onAsk).toHaveBeenCalledTimes(2);
+    expect(onAsk.mock.calls[1][0]).toBe('Open the channel called Acme Hub daily stats');
+    expect(logs.some((e) => e.event === 'request_merged')).toBe(true);
+    await act(async () => { first('Which channel would you like me to open?'); await vi.advanceTimersByTimeAsync(6_000); });
+    expect(peer.channel.sent.some((e) => /Which channel would you like/.test(String(e.content || '')))).toBe(false);
+  });
+
+  it('replay 05:24: a turn nothing answers or hands over is handed over by the watchdog; the call never goes deaf', async () => {
+    const onAsk = vi.fn().mockResolvedValue('acmehub_daily_stats is open.');
+    const logs = [];
+    await started({ onAsk, context: () => '', onSpeechLog: (e) => logs.push(e) });
+    act(() => {
+      peer.channel.emit({ type: 'session.started' });
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Can you click on Acme Hub daily stats' });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(WATCHDOG_MS - 500); });
+    expect(onAsk).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+    expect(onAsk).toHaveBeenCalledTimes(1);
+    expect(onAsk.mock.calls[0][0]).toBe('Can you click on Acme Hub daily stats');
+    expect(logs.some((e) => e.event === 'watchdog')).toBe(true);
+    expect(logs.some((e) => e.event === 'delegation' && e.source === 'watchdog')).toBe(true);
+    // A plain "Hello" left unanswered goes over too.
+    await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
+    act(() => { peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Hello' }); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(WATCHDOG_MS + 500); });
+    expect(onAsk).toHaveBeenCalledTimes(2);
+  });
+
+  it('the watchdog stays out of a turn the voice answered, or handed over itself', async () => {
+    const onAsk = vi.fn().mockResolvedValue('Done.');
+    const logs = [];
+    await started({ onAsk, context: () => '', onSpeechLog: (e) => logs.push(e) });
+    act(() => {
+      peer.channel.emit({ type: 'session.started' });
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Thanks' });
+      peer.channel.emit({ type: 'session.output_transcript.delta', delta: 'Anytime.' });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(WATCHDOG_MS + 1_000); });
+    expect(onAsk).not.toHaveBeenCalled();
+    act(() => {
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Open Slack' });
+      peer.channel.emit({ type: 'session.delegation.created', delegation: { id: 'item_w', target: 'client' } });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(WATCHDOG_MS + 1_000); });
+    expect(onAsk).toHaveBeenCalledTimes(1);
+    expect(logs.some((e) => e.event === 'watchdog')).toBe(false);
+  });
+
   it('a bare acknowledgement is only that', () => {
     for (const line of ['Sure.', 'Okay.', 'On it!', 'Okay, on it.', 'Yeah.', 'Mm.', 'Claro.', 'Got it.']) expect(bareAcknowledgement(line), line).toBe(true);
     for (const line of ['Sure, which channel?', "Okay, I'll open it.", 'Slack is up.', '']) expect(bareAcknowledgement(line), line).toBe(false);
@@ -842,27 +939,38 @@ describe('a quiet call', () => {
     expect(peer.channel.sent.at(-1)).toEqual({ type: 'session.close' });
   });
 
-  it('after handing Anton work, fades out after five quiet seconds, listens a moment, then hangs up away', async () => {
+  it('never goes quiet while Anton work the call started runs; once it is done, fades after AWAY_MS, then hangs up', async () => {
+    // The owner's 05:27 call: "Anton's on it", then call_end by "idle" 9 s later, with the widget still building.
+    let running = true;
     const onAway = vi.fn();
-    const { result } = await started({ onAsk: vi.fn(), context: () => '', busy: () => true, onAway });
+    const { result } = await started({ onAsk: vi.fn(), context: () => '', busy: () => running, onAway });
     act(() => peer.channel.emit({ type: 'session.started' }));
     act(() => result.current.armAway());
-    await act(async () => { await vi.advanceTimersByTimeAsync(AWAY_MS + 1_000); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(IDLE_MS * 2); });
+    expect(result.current.lingering).toBe(false);
+    expect(peer.channel.sent.some((e) => e.type === 'session.close')).toBe(false);
+    running = false;
+    await act(async () => { await vi.advanceTimersByTimeAsync(AWAY_MS - 2_000); });
+    expect(result.current.lingering).toBe(false);
+    await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
     expect(result.current.lingering).toBe(true);
     // Still listening through the fade, so the person can bring it back.
     expect(track.enabled).toBe(true);
     expect(track.stop).not.toHaveBeenCalled();
     expect(result.current.micOn).toBe(true);
-    expect(onAway).not.toHaveBeenCalled();
     await act(async () => { await vi.advanceTimersByTimeAsync(LINGER_MS); });
-    expect(onAway).toHaveBeenCalledTimes(1);
+    expect(onAway).not.toHaveBeenCalled();
     expect(track.enabled).toBe(false);
     expect(peer.channel.sent.at(-1)).toEqual({ type: 'session.close' });
   });
 
+  it('the quiet rule is never shorter than AWAY_MS (no hang-up seconds after a line)', () => {
+    expect(AWAY_MS).toBeGreaterThanOrEqual(20_000);
+  });
+
   it('comes back when the person speaks while it fades', async () => {
     const onAway = vi.fn();
-    const { result } = await started({ onAsk: vi.fn(), context: () => '', busy: () => true, onAway });
+    const { result } = await started({ onAsk: vi.fn(), context: () => '', busy: () => false, onAway });
     act(() => peer.channel.emit({ type: 'session.started' }));
     act(() => result.current.armAway());
     await act(async () => { await vi.advanceTimersByTimeAsync(AWAY_MS + 1_000); });
@@ -872,26 +980,26 @@ describe('a quiet call', () => {
     expect(onAway).not.toHaveBeenCalled();
     expect(peer.channel.sent.some((e) => e.type === 'session.close')).toBe(false);
     // An ordinary call again, as with the call button: well past the quick rule, it stays.
-    await act(async () => { await vi.advanceTimersByTimeAsync(AWAY_MS * 4); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(AWAY_MS * 2); });
     expect(result.current.lingering).toBe(false);
     expect(peer.channel.sent.some((e) => e.type === 'session.close')).toBe(false);
   });
 
   it('the call button while it fades makes it an ordinary call again', async () => {
-    const { result } = await started({ onAsk: vi.fn(), context: () => '', busy: () => true, onAway: vi.fn() });
+    const { result } = await started({ onAsk: vi.fn(), context: () => '', busy: () => false, onAway: vi.fn() });
     act(() => peer.channel.emit({ type: 'session.started' }));
     act(() => result.current.armAway());
     await act(async () => { await vi.advanceTimersByTimeAsync(AWAY_MS + 1_000); });
     act(() => result.current.resume());
     expect(result.current.lingering).toBe(false);
     // The quick rule is gone: well past it, still on.
-    await act(async () => { await vi.advanceTimersByTimeAsync(AWAY_MS * 4); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(AWAY_MS * 2); });
     expect(result.current.lingering).toBe(false);
     expect(peer.channel.sent.some((e) => e.type === 'session.close')).toBe(false);
   });
 
   it('a call-back analyzes with the microphone off, opens it once Anton speaks, and picks up from the last line', async () => {
-    const hook = renderHook(() => useVoiceCall({ onAsk: vi.fn(), context: () => '', busy: () => true, onAway: vi.fn() }));
+    const hook = renderHook(() => useVoiceCall({ onAsk: vi.fn(), context: () => '', busy: () => false, onAway: vi.fn() }));
     await act(() => hook.result.current.start());
     act(() => peer.channel.emit({ type: 'session.started' }));
     act(() => hook.result.current.armAway());
@@ -910,7 +1018,7 @@ describe('a quiet call', () => {
     expect(greet.content).toContain('The last thing you said before hanging up was: "On it. I\'ll get back to you when it\'s done."');
     expect(greet.content).toMatch(/ask whether they need anything else/);
     // Analyzing holds off the quiet rule.
-    await act(async () => { await vi.advanceTimersByTimeAsync(AWAY_MS + LINGER_MS + 1_000); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(ANALYZE_MAX_MS - 2_000); });
     expect(hook.result.current.lingering).toBe(false);
     act(() => peer.channel.emit({ type: 'session.output_transcript.delta', delta: "Hey, it's done." }));
     expect(hook.result.current.analyzing).toBe(false);
@@ -989,7 +1097,7 @@ describe('a call-back that hears nothing', () => {
 
 describe('news for the call', () => {
   it('is said on a live call, and wakes one fading out', async () => {
-    const { result } = await started({ onAsk: vi.fn(), context: () => '', busy: () => true, onAway: vi.fn() });
+    const { result } = await started({ onAsk: vi.fn(), context: () => '', busy: () => false, onAway: vi.fn() });
     act(() => peer.channel.emit({ type: 'session.started' }));
     act(() => result.current.armAway());
     await act(async () => { await vi.advanceTimersByTimeAsync(AWAY_MS + 1_000); });

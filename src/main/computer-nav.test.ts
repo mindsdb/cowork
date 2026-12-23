@@ -1729,8 +1729,8 @@ describe('typing into a terminal, and the clipboard', () => {
   it("types at the terminal's prompt by keystrokes: nothing focused, selected or cleared", async () => {
     const { nav, ops } = setup();
     await nav.observe('Terminal');
-    expect(await nav.actBody({ table_id: 't9', frame_seq: 9, commands: [{ op: 'el_type', n: 1, text: 'ls' }, { op: 'press', keys: ['return'] }] })).toMatchObject({ ok: true });
-    expect(ops.act.mock.calls[0][0].commands).toEqual([{ op: 'type', text: 'ls' }, { op: 'press', keys: ['return'] }]);
+    expect(await nav.actBody({ table_id: 't9', frame_seq: 9, commands: [{ op: 'el_type', n: 1, text: 'ls' }] })).toMatchObject({ ok: true });
+    expect(ops.act.mock.calls[0][0].commands).toEqual([{ op: 'type', text: 'ls' }]);
     // A field still gets focus, select all, then the text.
     await nav.actBody({ table_id: 't9', commands: [{ op: 'el_type', n: 2, text: 'x' }] });
     expect(ops.act.mock.calls[1][0].commands).toEqual([{ op: 'el_focus', n: 2 }, { op: 'press', keys: ['cmd', 'a'] }, { op: 'el_type', n: 2, text: 'x' }]);
@@ -1738,6 +1738,26 @@ describe('typing into a terminal, and the clipboard', () => {
     await nav.actBody({ table_id: 't9', commands: [{ op: 'type', text: 'pwd' }] });
     expect(ops.act.mock.calls[2][0].commands).toEqual([{ op: 'type', text: 'pwd' }]);
     expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'type' }] })).toEqual({ error: 'There was nothing to type.' });
+  });
+
+  it('Return after text typed in a terminal is a send: it asks about what was typed, and a spoken yes lets that one Return go (the owner\'s 05:33 call)', async () => {
+    const { deps, ops } = navDeps({ askBefore: () => ({ delete: true, buy: false, send: true }), voiceStepMode: () => true });
+    ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'Terminal', bundle: 'com.apple.Terminal', items } });
+    const nav = createComputerNav(deps);
+    await nav.observe('Terminal');
+    // In one batch: the text, then Return.
+    expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'el_type', n: 1, text: 'ship it' }, { op: 'press', keys: ['return'] }] })).toEqual({ ask: 'Send "ship it" to the terminal', label: 'terminal', target: 'terminal' });
+    expect(ops.act).not.toHaveBeenCalled();
+    // A newline in the text is Return too.
+    expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'type', text: 'ship it\n' }] })).toMatchObject({ ask: 'Send "ship it" to the terminal' });
+    // Typed in one step, Return in the next.
+    expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'el_type', n: 1, text: 'ship it' }] })).toMatchObject({ ok: true });
+    expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'press', keys: ['return'] }] })).toMatchObject({ ask: 'Send "ship it" to the terminal' });
+    // The spoken yes: that Return goes, once; then nothing is left to send, and a bare Return is just a key.
+    expect(nav.askSpoken('terminal')).toEqual({ ok: true });
+    expect(nav.confirmSpoken()).toEqual({ ok: true });
+    expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'press', keys: ['return'] }] })).toMatchObject({ ok: true });
+    expect(await nav.actBody({ table_id: 't9', commands: [{ op: 'press', keys: ['return'] }] })).toMatchObject({ ok: true });
   });
 
   it("copies a field's text, never a password's; sets and reads the clipboard", async () => {

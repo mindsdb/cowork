@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ASK_BEFORE_DEFAULTS, askBeforeOf, asksBefore, isActingRole, isMessageBox, isRiskyControl, postsMessage, riskCategory,
+  ASK_BEFORE_DEFAULTS, askBeforeOf, asksBefore, isActingRole, isMessageBox, isRiskyControl, isTerminal, postsMessage, riskCategory,
 } from './voice-risky-actions';
 
 describe('isRiskyControl', () => {
@@ -74,6 +74,14 @@ describe('the "Ask before" categories', () => {
     expect(postsMessage('Mail', 'return')).toBe(false);
     expect(postsMessage('Mail', 'cmd+return')).toBe(true);
     expect(postsMessage('Notes', 'return')).toBe(false);
+    // A terminal (the owner's 05:33 call): Return runs what is at its prompt, or sends it to the program there.
+    for (const app of ['Terminal', 'iTerm2', 'Warp', 'Ghostty', 'Windows Terminal']) expect(postsMessage(app, 'return'), app).toBe(true);
+    expect(postsMessage('Terminal', 'shift+return')).toBe(false);
+    expect(postsMessage('Terminal', 'cmd+return')).toBe(false);
+    expect(isTerminal('Terminal')).toBe(true);
+    expect(isTerminal('Code', 'Terminal 1, zsh')).toBe(true);
+    expect(isTerminal('Code', 'editor.ts')).toBe(false);
+    expect(isTerminal('Notes')).toBe(false);
     // Web mail in a browser, by its window's title.
     expect(postsMessage('Google Chrome', 'cmd+return', 'Inbox (3) – dana@example.com – Gmail')).toBe(true);
     expect(postsMessage('Google Chrome', 'return', 'Inbox (3) – dana@example.com – Gmail')).toBe(false);

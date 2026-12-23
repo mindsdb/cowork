@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { STEP_MACROS, WIDGET_MACROS, META_MACROS, check, createStepMemory, namedTarget, namesApp, stepApp, eventOpen, joinHighlighted, joinSpelled, nameFit, nameJoined, nameKey, nameTokens, placeShown, sameName, matchName, paletteOpen, resolvePick, runStep, screenFromGiven, soundKey, terminalRunning, widgetLabel } from './stepMacros';
+import { STEP_MACROS, WIDGET_MACROS, META_MACROS, check, createStepMemory, namedTarget, namesApp, stepApp, eventOpen, joinHighlighted, joinSpelled, nameFit, nameJoined, nameKey, nameTokens, placeShown, sameName, matchName, paletteOpen, resolvePick, runStep, screenFromGiven, soundKey, terminalRunning, typePayload, widgetLabel } from './stepMacros';
 
 const CONTRACT = JSON.parse(readFileSync(join(__dirname, '../../../../../tests/voice-computer/recorded/step_macros.json'), 'utf8'));
 
@@ -756,12 +756,45 @@ describe('what a step records and reads back', () => {
   });
 });
 
+describe('what a type step types: the payload only (the owner\'s 05:33 call)', () => {
+  it('the quoted words; never where they go, nor what comes after', () => {
+    expect(typePayload('\u201cship it\u201d into the currently open terminal prompt and submit it.')).toBe('ship it');
+    expect(typePayload('"see you at 3" in the message box')).toBe('see you at 3');
+    expect(typePayload("'hello there' and press enter")).toBe('hello there');
+    expect(typePayload('ship it into the terminal prompt and press enter')).toBe('ship it');
+    expect(typePayload('ship it and submit it')).toBe('ship it');
+    expect(typePayload('npm test in the terminal')).toBe('npm test');
+    // Plain dictation stays as it is, apostrophes and all.
+    expect(typePayload("I'm running late, sorry")).toBe("I'm running late, sorry");
+    expect(typePayload('meet me in the lobby')).toBe('meet me in the lobby');
+  });
+  it("the operator's own text (inputs) wins over its goal", () => {
+    expect(typePayload('Type the reply into the chat and send it', { candidate: 'On my way' })).toBe('On my way');
+  });
+  it('keys that went out are never "nothing was typed", and a type is never tried twice', async () => {
+    const s = { app: 'Terminal', window: 'demo — agent — 80×24', elements: [{ n: 1, role: 'group', name: '' }] };
+    const act = vi.fn(async (actions) => ({ results: actions.map((a) => ({ id: a.id, status: 'done' })) }));
+    const r = await runStep({ macro: 'type_text', params: { text: 'ship it' } }, { see: async () => s, act, memory: createStepMemory(), os: 'mac' });
+    expect(r).toMatchObject({ ok: true, checked: 'unverified' });
+    expect(r.line).toBe('I typed "ship it" in the terminal, but I couldn\'t check it on screen.');
+    expect(r.line).not.toMatch(/nothing was typed/);
+  });
+});
+
 describe('step-macros.7: the first apps', () => {
   it('type_text submit presses Return after the text', async () => {
     const s = { app: 'Terminal', window: 'demo — zsh — 80×24', elements: [{ n: 1, role: 'terminal', name: 'shell', focused: true }] };
     const act = vi.fn(async (actions) => ({ results: actions.map((a) => ({ id: a.id, status: 'done' })) }));
-    await runStep({ macro: 'type_text', params: { text: 'ls', submit: true } }, { see: async () => s, act, memory: createStepMemory(), os: 'mac' });
-    expect(act.mock.calls[0][0].map((a) => a.kind === 'key.type' ? a.args.text : a.args?.combo)).toEqual(['ls', 'return']);
+    const memory = createStepMemory();
+    const voiceAsk = vi.fn(async () => ({ ok: true }));
+    // Return in a terminal is a send (the owner's 05:33 call): the text goes in, and Return waits for a yes.
+    const asked = await runStep({ macro: 'type_text', params: { text: 'ls', submit: true } }, { see: async () => s, act, memory, os: 'mac', voiceAsk });
+    expect(act.mock.calls[0][0].map((a) => a.kind === 'key.type' ? a.args.text : a.args?.combo)).toEqual(['ls']);
+    expect(asked).toMatchObject({ asks: true, line: 'Send "ls" to the terminal?' });
+    expect(voiceAsk).toHaveBeenCalledWith('terminal');
+    // The yes: Return, once.
+    await runStep(memory.get().offer, { see: async () => s, act, memory, os: 'mac', permit: vi.fn() });
+    expect(act.mock.calls[1][0].map((a) => a.args?.combo)).toEqual(['return']);
   });
   it('the request says when a process runs in the front terminal and when the editor\'s palette is open', () => {
     expect(terminalRunning({ app: 'Terminal', window: 'demo — npm — 80×24' })).toBe(true);

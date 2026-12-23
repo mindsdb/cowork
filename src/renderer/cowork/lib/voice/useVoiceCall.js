@@ -27,8 +27,11 @@
 //   card away (`closing`) and hangs up.
 // - A call that goes quiet (nobody speaks and Anton has no work running) for
 //   IDLE_MS stops listening: the card folds away and the call ends.
-// - Right after the call hands Anton work (`armAway`), and after a call-back
-//   says its news, a quiet AWAY_MS is enough. Either way the card first fades
+// - While Anton work the call started still runs (`busy`), the call never goes
+//   quiet by itself: its result must come back in the call (the owner's 05:27
+//   call hung up "idle" 9 s after "Anton's on it").
+// - Once that work is done (`armAway`), and after a call-back says its news, a
+//   quiet AWAY_MS is enough. Either way the card first fades
 //   out while the call still listens for LINGER_MS (`lingering`): speech
 //   brings it back, and so does the call button (`resume`), and either drops
 //   the quick rule, so the call is an ordinary one again. Then it hangs up;
@@ -130,6 +133,37 @@ export function undelegatedRequest(parts, since) {
 }
 // Pieces of a request heard while a result was said: handed over once the voice has had this long to do it itself.
 export const FRAGMENT_WAIT_MS = 2500;
+/* The owner's 05:24 call: "Can you open the chat? Can you open the channel that" was handed over on its own while the
+   person was still saying "says Acme Hub daily stats", and the operator asked "Which chat or channel?". Pieces go over
+   only once the person's turn is over (TURN_END_MS of quiet), and not while the words hang on a word that needs more
+   ("that", "the", "called", "says"…): those get DANGLING_WAIT_MS for the rest. */
+export const TURN_END_MS = 1200;
+export const DANGLING_WAIT_MS = 6000;
+const DANGLING = new Set(['that', 'the', 'to', 'a', 'an', 'called', 'says', 'say', 'named', 'titled', 'of', 'for', 'with', 'in', 'on', 'at', 'from', 'and', 'or', 'my', 'your', 'our', 'which', 'who', 'about', 'into', 'is', 'like', 'el', 'la', 'los', 'las', 'que', 'de', 'del', 'con', 'en', 'llamado', 'llamada', 'dice', 'un', 'una', 'y']);
+const CONTINUES = new Set(['says', 'said', 'called', 'named', 'titled', 'that', 'which', 'with', 'in', 'on', 'to', 'the', 'about', 'from', 'for', 'of', 'and', 'or', 'que', 'llamado', 'llamada', 'dice', 'con', 'de']);
+const VERB_ONLY = new RegExp(`^(?:${REQUEST_VERB.slice(3, -1)}|do|like|see|try|want|need|use)$`, 'i');
+const wordsOf = (text) => String(text || '').toLowerCase().replace(/[\u2019]/g, "'").replace(/\[[^\]]*\]/g, ' ').match(/[\p{L}\p{N}']+/gu) || [];
+/** Whether the words end on one that needs more ("…the channel that"): the person isn't done. A sentence's end mark isn't. */
+export function danglingEnd(text) {
+  const t = String(text || '').trim();
+  if (!t || /[.?!]$/.test(t)) return false;
+  const words = wordsOf(t);
+  const last = words.at(-1) || '';
+  // "Click that", "do that": the thing itself, said. "The channel that": more to come.
+  if (last === 'that' && (words.length < 2 || VERB_ONLY.test(words.at(-2)))) return false;
+  return DANGLING.has(last);
+}
+/** Whether a piece carries on the request before it ("says Acme Hub daily stats"), rather than being one of its own. */
+export function continuesRequest(text) {
+  return CONTINUES.has(wordsOf(text)[0] || '');
+}
+/** Whether the person said any words at all (not only a sound the transcript names, "[sigh]"). */
+export const anyWords = (text) => wordsOf(text).length > 0;
+/* The owner's 05:24 call: after "One moment." the person spoke five times over 70 s and nothing answered or was handed
+   over. A turn that gets no reply and no hand-over within WATCHDOG_MS of its end is handed over from here. */
+export const WATCHDOG_MS = 4000;
+// A piece that carries on a request handed over this recently, still unanswered (or answered with a question), joins it.
+export const MERGE_MS = 8000;
 const CLOSE_WAIT_MS = 8000;
 // A session made for a call hung up while it was being made: how long it gets
 // to connect so it can be closed, and then to confirm the close.
@@ -173,8 +207,9 @@ const LINE_MAX_MS = 12000;
 export const FOLD_MS = 360;
 // A call this long with nobody speaking and no work running ends by itself.
 export const IDLE_MS = 60_000;
-// Quiet this long after handing Anton work, or after a call-back's news: fade out.
-export const AWAY_MS = 5_000;
+// Quiet this long after the call's Anton work is done, or after a call-back's news: fade out. Never shorter
+// (the owner's 05:27 call: five seconds after "Anton's on it" was no time to answer).
+export const AWAY_MS = 20_000;
 // How long a faded call still listens before it hangs up.
 export const LINGER_MS = 3_500;
 const IDLE_CHECK_MS = 1_000;
@@ -527,10 +562,17 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
   // Each response's words, by its id: what a line claims is read when it is done.
   const responseWords = useRef(new Map());
   const fragmentTimer = useRef(null);
+  // The call must never go silent: a turn with no reply and no hand-over is handed over from here.
+  const watchdogTimer = useRef(null);
+  // The latest request handed over: { request, mine, at, answered, asked }; requests merged into a later one.
+  const inFlight = useRef(null);
+  const superseded = useRef(new Set());
   // A request answered (a delegation's, or one handed over here), and a response's end read: the latest of each, for
   // callbacks made before them (the arbiter is made once per call).
   const answerRef = useRef(null);
   const afterResponseRef = useRef(null);
+  const delegateHereRef = useRef(null);
+  const watchdogRef = useRef(null);
   // A call-back before its first word: the card says it is analyzing, and the
   // microphone stays off until Anton speaks.
   const [analyzing, setAnalyzing] = useState(false);
@@ -558,6 +600,10 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     clearTimeout(lingerTimer.current);
     clearTimeout(analyzeTimer.current);
     clearTimeout(stopTimer.current);
+    clearTimeout(watchdogTimer.current);
+    clearTimeout(fragmentTimer.current);
+    inFlight.current = null;
+    superseded.current = new Set();
     lingeringRef.current = false;
     setLingering(false);
     analyzingRef.current = false;
@@ -718,13 +764,14 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
 
   /* A request the voice didn't hand over (pieces said while it spoke, or a line that claims what nothing did): handed
      over from here, and its answer said as an instruction (no delegation to answer in). */
-  const delegateHere = useCallback((asking, request, { correct = '', acked = '' } = {}) => {
+  const delegateHere = useCallback((asking, request, { correct = '', acked = '', why = '' } = {}) => {
     if (!asking || call.current !== asking || !request) return;
     delegatedAt.current = Date.now();
     clearTimeout(fragmentTimer.current);
+    clearTimeout(watchdogTimer.current);
     heard.current.pending = '';
     heard.current.parts = [];
-    onSpeechLogRef.current?.({ event: 'delegation', request, source: correct ? 'unbacked_claim' : acked ? 'bare_ack' : 'fragments' });
+    onSpeechLogRef.current?.({ event: 'delegation', request, source: why || (correct ? 'unbacked_claim' : acked ? 'bare_ack' : 'fragments') });
     if (correct) inject('unbacked', `You said "${correct.slice(0, 200)}", but nothing on the screen was done yet: never say you did something on the screen that no result told you. It is being done now; say only the result when it comes.`);
     const reply = (kind, content, item = {}) => speak(asking, { type: 'session.instructions.append', kind, content, source: `delegation-${kind}`, priority: P2, retry: false, ...item });
     void answerRef.current(asking, request, false, reply);
@@ -741,14 +788,48 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     if (!claim && !ack && !String(done.source || '').startsWith('delegation-')) return;
     clearTimeout(fragmentTimer.current);
     // A hand-over of the voice's own can land just after its line: given that long first.
-    fragmentTimer.current = setTimeout(() => {
+    const armed = Date.now();
+    const handOver = () => {
       const still = undelegatedRequest(heard.current.parts, delegatedAt.current);
-      if (still && call.current === owner) delegateHere(owner, still, claim ? { correct: words.trim() } : ack ? { acked: words.trim() } : {});
-    }, claim ? TRANSCRIPT_SETTLE_MS + 300 : ack ? ACK_WAIT_MS : FRAGMENT_WAIT_MS);
+      if (!still || call.current !== owner) return;
+      // Only once their turn is over, and not on a word that needs more (unless the rest never comes).
+      const quiet = Date.now() - heardAt.current;
+      const waitMore = quiet < TURN_END_MS || (danglingEnd(still) && quiet < DANGLING_WAIT_MS);
+      if (waitMore && Date.now() - armed < DANGLING_WAIT_MS + FRAGMENT_WAIT_MS) {
+        fragmentTimer.current = setTimeout(handOver, Math.max(150, TURN_END_MS - quiet));
+        return;
+      }
+      delegateHere(owner, still, claim ? { correct: words.trim() } : ack ? { acked: words.trim() } : {});
+    };
+    fragmentTimer.current = setTimeout(handOver, claim ? TRANSCRIPT_SETTLE_MS + 300 : ack ? ACK_WAIT_MS : FRAGMENT_WAIT_MS);
   }, [delegateHere]);
+  useInsertionEffect(() => { delegateHereRef.current = delegateHere; });
+
+  /* The watchdog (the owner's 05:24 call went deaf for 70 s): the person's turn ended WATCHDOG_MS ago and nothing
+     answered it, nor handed it over. Whatever held the call (a line sent that never started, contexts held for it) is
+     let go, and their words are handed over from here. A call must never go silent. */
+  const watchdog = useCallback((owner) => {
+    if (!owner || call.current !== owner || owner.ending || analyzingRef.current || lingeringRef.current) return;
+    // A computer task hears the person itself (onUtterance), and its narrator answers.
+    if (keepListeningRef.current?.()) return;
+    const since = Math.max(delegatedAt.current, lastAgentDelta.current);
+    if (since >= heardAt.current) return;
+    const words = (heard.current.parts || []).filter((p) => p.at > since).map((p) => p.text).join('').replace(/\s+/g, ' ').trim();
+    if (!anyWords(words)) return;
+    // Anton is working on their last request: only a new request goes over, never small talk over the work.
+    if (workingRef.current && !asksSomething(words)) return;
+    onSpeechLogRef.current?.({ event: 'watchdog', waited_ms: Date.now() - heardAt.current, held: owner.held?.length || 0, stuck: Boolean(owner.arbiter?.stuck?.()) });
+    const due = owner.held || [];
+    owner.held = [];
+    due.forEach((h) => sendContext(owner, h.kind, h.text));
+    owner.arbiter?.unstick?.();
+    delegateHereRef.current?.(owner, words, { why: 'watchdog' });
+  }, [sendContext]);
+  useInsertionEffect(() => { watchdogRef.current = watchdog; });
   useInsertionEffect(() => { afterResponseRef.current = afterResponse; });
 
-  const answer = useCallback(async (asking, request, repeat, reply) => {
+  const answer = useCallback(async (asking, asked, repeat, reply) => {
+    let request = asked;
     if (repeat) {
       reply('repeat', SAY_NOTHING, { silent: true });
       return;
@@ -769,9 +850,20 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
       void goodbyeRef.current?.(asking);
       return;
     }
+    // A piece that carries on the request before it, still being answered, joins it: one request, one answer (the
+    // owner's 05:24 call: "…the channel that" and "says Acme Hub daily stats" were two).
+    const before = inFlight.current;
+    if (before && Date.now() - before.at < MERGE_MS && (!before.answered || before.asked) && !request.includes(before.request)
+      && (danglingEnd(before.request) || continuesRequest(request))) {
+      superseded.current.add(before.mine);
+      onSpeechLogRef.current?.({ event: 'request_merged', request: `${before.request} ${request}` });
+      request = `${before.request} ${request}`.replace(/\s+/g, ' ').trim();
+    }
     // Which request this is: a later one (the person asked something else since) makes this one's answer old news.
     delegations.current += 1;
     const mine = delegations.current;
+    const flight = { request, mine, at: Date.now(), answered: false, asked: false };
+    inFlight.current = flight;
     setWorking(true);
     workingRef.current = true;
     // What GPT-Live said as it handed this over, for the operator's history;
@@ -803,7 +895,10 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     // What the person hears of it, without what it tells GPT-Live (the owner's 03:34 call): a question is one by those words.
     const words = personWords(content);
     const asks = /\?\s*$/.test(words);
-    const overtaken = delegations.current !== mine && !asks;
+    flight.answered = true;
+    flight.asked = asks;
+    // Merged into a later request: that one answers, even where this one would ask.
+    const overtaken = delegations.current !== mine && (!asks || superseded.current.has(mine));
     if (!String(content || '').trim() || overtaken) reply('result', SAY_NOTHING, { silent: true });
     // "Say that again": the same words, on purpose.
     // Still old news if the person asks something else while it waits its turn to be said (ENG-5836 smoke:
@@ -896,6 +991,8 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
         if (!heard.current.utterance) onSpeechStartRef.current?.();
         heard.current.utterance += delta;
         heardAt.current = Date.now();
+        clearTimeout(watchdogTimer.current);
+        watchdogTimer.current = setTimeout(() => watchdogRef.current?.(call.current), danglingEnd(heard.current.utterance) ? DANGLING_WAIT_MS : WATCHDOG_MS);
         // What they are saying so far, before the pause that ends it: a plain "switch to Slack" goes up sooner.
         onPartialRef.current?.(heard.current.utterance.slice(segmentSent.current).trim());
         // Once they pause: "stop listening" hangs up at once.
@@ -926,6 +1023,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
         // Where each of GPT-Live's replies starts, for which of the person's words a delegation carries.
         if (Date.now() - lastAgentDelta.current > REPLY_GAP_MS) agentStarts.current = [...agentStarts.current, Date.now()].slice(-20);
         lastAgentDelta.current = Date.now();
+        clearTimeout(watchdogTimer.current);
         call.current?.arbiter?.agentDelta(delta, { end_ms: typeof event.end_ms === 'number' ? event.end_ms : null });
         call.current?.transcript?.agent(delta, call.current?.arbiter?.responseId?.() ?? null);
         { const rid = call.current?.arbiter?.responseId?.(); if (rid) responseWords.current.set(rid, `${responseWords.current.get(rid) || ''}${delta}`.slice(-600)); }
@@ -949,6 +1047,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
       case 'session.delegation.created':
         delegatedAt.current = Date.now();
         clearTimeout(fragmentTimer.current);
+        clearTimeout(watchdogTimer.current);
         call.current?.arbiter?.delegated?.();
         if (event.delegation?.target === 'client' && event.delegation?.id) void handleDelegation(event.delegation.id);
         break;
@@ -1303,6 +1402,8 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
       if (workingRef.current || !call.current || call.current.ending || lingeringRef.current || analyzingRef.current) return;
       // A computer task runs: the person may speak to it at any moment, so the call never fades or hangs up under it.
       if (keepListeningRef.current?.()) { lastActive.current = Date.now(); return; }
+      // Anton work the call started runs: its result comes back in this call, so the call never goes quiet under it.
+      if (busyRef.current?.()) { lastActive.current = Date.now(); return; }
       const limit = awayArmed.current ? AWAY_MS : IDLE_MS;
       if (Date.now() - lastActive.current < limit) return;
       lingeringRef.current = true;
@@ -1310,11 +1411,9 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
       clearTimeout(lingerTimer.current);
       lingerTimer.current = setTimeout(() => {
         if (!lingeringRef.current || !call.current) return;
-        if (busyRef.current?.()) {
-          // What the call-back picks up from.
-          lastSaid.current = agentLine.current.trim().slice(-300);
-          onAwayRef.current?.();
-        }
+        // What a call-back picks up from.
+        lastSaid.current = agentLine.current.trim().slice(-300);
+        if (busyRef.current?.()) onAwayRef.current?.();
         call.current.microphone?.getAudioTracks().forEach((t) => { t.enabled = false; });
         setMicOn(false);
         void endRef.current?.('idle');

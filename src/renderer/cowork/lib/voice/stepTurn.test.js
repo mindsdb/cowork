@@ -229,6 +229,9 @@ describe('step-by-step mode in a call (COWORK_VOICE_STEP_MODE)', () => {
     expect(rows.filter((r) => r.intent === 'step_consult').at(-1)).toMatchObject({ outcome: 'unavailable' });
     expect(stepStuck({ ok: true, macro: 'refuse' })).toBe(false);
     expect(stepStuck({ ok: true, asks: true, macro: 'confirm' })).toBe(false);
+    // Keys that went out are never typed again (the owner's 05:33 call): only a type that never ran is stuck.
+    expect(stepStuck({ ok: false, checked: 'field', record: { macro: 'type_text' } })).toBe(false);
+    expect(stepStuck({ ok: false, checked: 'failed', record: { macro: 'type_text' } })).toBe(true);
     expect(stepStuck({ ok: true, asks: true, macro: 'ask' })).toBe(false);
     expect(stepStuck({ ok: false, line: "That didn't work." })).toBe(true);
   });

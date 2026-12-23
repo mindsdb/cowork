@@ -534,6 +534,17 @@ export function createSpeechArbiter({ now = Date.now, setTimer = setTimeout, cle
     },
     /** Whether something is speaking, or about to. */
     busy,
+    /** Whether a line was sent and never started. */
+    stuck: () => Boolean(current && !current.started),
+    /** The call's watchdog (the owner's 05:24 call): a line sent that never started holds nothing any more. */
+    unstick() {
+      if (!current || current.started) return;
+      if (current.item) drop(current.item, 'unstuck');
+      current = null;
+      if (startCheck) clearTimer(startCheck);
+      startCheck = null;
+      schedule();
+    },
     /** GPT-Live handed the person's turn over (a delegation): its reply is the delegation's answer (rule 10). */
     delegated() {
       replyAt = now();

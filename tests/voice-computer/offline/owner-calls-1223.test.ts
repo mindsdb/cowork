@@ -22,7 +22,7 @@ import type { RuntimeAction } from '../../../src/main/voice-runtime';
 
 type Row = {
   id: string; call: string; at: string; primitive: string; front?: string; channel?: string; remembered?: string;
-  world?: { pointer_opens?: boolean; go_to_fails?: boolean };
+  world?: { pointer_opens?: boolean; go_to_fails?: boolean; row_below_fold?: string };
   heard: string | string[]; goal?: string; app?: string; words?: string; pick?: Record<string, unknown>; logged: string;
   expect: { channel?: string; line?: string; line_not?: string; scroll_right_of_sidebar?: boolean; request?: string; raised?: number[]; front?: string; chrome_title?: string; error?: string };
 };
@@ -73,7 +73,13 @@ function world(r: Row) {
     }),
     act: vi.fn(async (body: { commands: { op: string; n?: number; x?: number; y?: number }[] }) => {
       for (const c of body.commands) {
-        const hit = c.op === 'click' ? itemsOf(s.front).find((i) => Math.abs((c.x ?? 0) - i.x) * 2 <= (i.w ?? 0) && Math.abs((c.y ?? 0) - i.y) * 2 <= (i.h ?? 0)) : undefined;
+        // el_press on a row is the helper's PressRoute: the row read again, its centre hit-tested (scrolled into view
+        // first when something else is there), then a real click. A raw click lands where the read said the row was:
+        // a row below the sidebar's fold (`row_below_fold`) is not there, and the click opens nothing.
+        const visible = (i: HelperItem) => !(r.world?.row_below_fold && i.name === r.world.row_below_fold);
+        const routed = c.op === 'el_press' ? itemsOf(s.front).find((i) => i.n === c.n && i.role === 'row') : undefined;
+        const clicked = c.op === 'click' ? itemsOf(s.front).find((i) => Math.abs((c.x ?? 0) - i.x) * 2 <= (i.w ?? 0) && Math.abs((c.y ?? 0) - i.y) * 2 <= (i.h ?? 0)) : undefined;
+        const hit = routed ?? (clicked && visible(clicked) ? clicked : undefined);
         // Slack takes an Accessibility press on a row as done and does nothing; a real click opens it.
         if (hit && pointerOpens && s.front === 'Slack' && hit.role === 'row') s.channel = String(hit.name);
         if (hit && s.front === 'Google Chrome' && hit.role === 'row') s.mail = String(hit.name);
@@ -129,7 +135,7 @@ async function turn(r: Row) {
 describe("the owner's calls, 2026-12-22 22:40, 2026-12-23 02:36 and 04:35: end-to-end replays", () => {
   it('has a row for every primitive, every call', () => {
     expect(new Set(ROWS.map((r) => r.primitive))).toEqual(new Set(['press', 'scroll', 'hand_over', 'go_to', 'step_app']));
-    expect(new Set(ROWS.map((r) => r.call.slice(-5)))).toEqual(new Set(['22:40', '02:36', '04:35']));
+    expect(new Set(ROWS.map((r) => r.call.slice(-5)))).toEqual(new Set(['22:40', '02:36', '04:35', '05:24']));
   });
 
   it.each(of('press'))('%s: a press is said only after the screen changed; a row that took the press is clicked', async (_id, r) => {

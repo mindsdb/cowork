@@ -11,7 +11,7 @@
  * "type it", "the other one", "again", "a bit more", corrections and spellings.
  */
 import { CHAT_APPS, ratio } from './placeNames.js';
-import { isMessageBox, postsMessage } from '../../../../shared/voice-risky-actions';
+import { isMessageBox, isTerminal, postsMessage } from '../../../../shared/voice-risky-actions';
 
 // Our own windows: never a target, never left in front while acting on another app.
 // The app's name is "Cowork" behind any brand word ("<Brand> Cowork"); the product name lives in shared/product-name.ts.
@@ -242,6 +242,26 @@ export function terminalRunning(screen = {}) {
   const proc = parts.length >= 2 ? parts[parts.length - 1] : '';
   return Boolean(proc) && !SHELLS.test(proc) && !/[/~]/.test(proc);
 }
+/* The owner's 05:33 call: the operator's goal `Type “ship it” into the currently open terminal prompt and submit it.`
+   was typed whole, "into the …" and "and submit it" with it. The text to type is the payload only: the operator's
+   own text (inputs) when it gave one, else the quoted words, else the words without where they go ("into the
+   terminal prompt") or what comes after ("and submit it", "and press enter"): those are never typed, and
+   submitting is a step of its own. */
+const QUOTED = /[“"]([^“”"]{1,2000})[”"]|‘([^‘’]{1,2000})’|(?:^|\s)'([^']{1,2000})'(?=[\s.,!?;:]|$)/;
+const THEN_ACT = /[\s,]+(?:and|then|y)\s+(?:then\s+)?(?:submit|send|press|hit|run|execute|enter|envía|envia|pulsa|ejecuta)\b.*$/i;
+const WHERE_TO = /\s+(?:into|in|on|onto|inside|at|to|en)\s+(?:the|this|that|my|your|its|el|la)\s+(?:[\w’'-]+\s+){0,4}(?:prompt|terminal|field|box|window|chat|input|bar|editor|console|shell|tab|line|composer|area|document|doc|page|session|cell)\b.*$/i;
+/** What a type step types: the payload only. `candidate`: the operator's own text (operate_computer's inputs). */
+export function typePayload(text, { candidate = '' } = {}) {
+  const given = String(candidate || '').trim();
+  if (given) return given;
+  const t = String(text ?? '');
+  const q = QUOTED.exec(t);
+  if (q) return q[1] ?? q[2] ?? q[3];
+  let x = t.replace(THEN_ACT, '');
+  x = x.replace(WHERE_TO, '');
+  return x === t ? t : x.replace(/[\s.,;:!]+$/, '');
+}
+
 /** The code editor's command palette is open: its quick-input field has the focus. */
 export function paletteOpen(screen = {}) {
   if (!/^(?:code|visual studio code|vs ?code|cursor|vscode lab)$/i.test(String(screen.app || '').trim())) return false;
@@ -1028,8 +1048,15 @@ export async function runStep(pick, deps) {
     const text = String(wrote?.text || '').trim();
     if (!text) return fail("I couldn't write it just now, so nothing was typed.");
     const { compose: _c, ...rest } = pick.params;
-    const res = await runStep({ ...pick, params: { ...rest, text } }, deps);
+    const res = await runStep({ ...pick, params: { ...rest, text, payload: true } }, deps);
     return { ...res, record: { ...(res.record || {}), params: { ...(res.record?.params || {}), composed: true } } };
+  }
+  // Only the payload is typed (typePayload); the text itself never goes to a log.
+  if (['type_text', 'replace_text'].includes(pick.macro) && typeof pick.params?.text === 'string' && !pick.params.payload) {
+    const text = typePayload(pick.params.text, { candidate: deps.candidate });
+    if (text !== pick.params.text) deps.log?.({ intent: 'type_payload', trimmed: true, from_inputs: Boolean(String(deps.candidate || '').trim()) });
+    if (!text.trim() && pick.params.text.trim()) return { ok: true, asks: true, line: 'What should I type?', macro: 'ask', params: {}, record: { macro: 'ask', params: {} } };
+    pick = { ...pick, params: { ...pick.params, text, payload: true } };
   }
   // A request sentence handed over as the name or query: the name it carries, or a question (never typed as is).
   const said = pick.params?.name ?? pick.params?.query ?? (pick.macro === 'search' ? pick.params?.text : undefined);
@@ -1476,11 +1503,24 @@ export async function runStep(pick, deps) {
   // Destructive or a send: ask first, unless the person already said yes. Whatever the macro, steps that would
   // post a chat app's non-empty message (Return in the message box, or pressing Send) are a send.
   const box = (screen.elements || []).find((e) => isMessageBox(app, e.role, e.name, screen.window)) || null;
+  // A terminal (the owner's 05:33 call): Return after typed text runs it or sends it to the program there, a send too.
+  const term = isTerminal(app, (screen.elements || []).find((e) => e.focused)?.name || '');
+  const termTyped = term && m.typed?.terminal ? String(m.typed.text || '') : '';
   const otherFocus = (screen.elements || []).some((e) => e.focused && e !== box && /field|search|combo|switcher/.test(lower(e.role) + lower(e.name)));
   // Text reaches the message box unless a step first opens another field (a switcher, search or find).
   // The step that would post: its index, and whether it is the Send control or Return (in a typed text's newline
   // too), or -1.
   const postAt = (st) => {
+    if (term) {
+      let filled = Boolean(termTyped.trim());
+      for (const [i, a] of st.entries()) {
+        const text = String(a.args?.text || '');
+        if (a.kind === 'key.type' && /\n/.test(text) && (filled || text.split('\n')[0].trim())) return i;
+        if (a.kind === 'key.type' && text.trim()) filled = true;
+        if (filled && a.kind === 'key.press' && /^(?:return|enter)$/i.test(String(a.args?.combo || ''))) return i;
+      }
+      return -1;
+    }
     if (!box) return -1;
     let filled = Boolean(String(box.value || '').trim());
     let elsewhere = otherFocus;
@@ -1508,17 +1548,19 @@ export async function runStep(pick, deps) {
       const draft = [...planned.slice(0, posts), ...(typedPost && String(at.args.text).replace(/\n+$/, '').trim() ? [{ ...at, args: { ...at.args, text: String(at.args.text).replace(/\n+$/, '') } }] : [])];
       if (draft.some((a) => /^(?:key\.type|element\.(?:type|set))$/.test(a.kind))) {
         const wrote = await deps.act(draft.map((a, i) => ({ id: `d${i + 1}`, ...a }))).catch(() => null);
-        if (!ok(wrote)) return finish({ ok: false, line: "I couldn't put the message in the box, so nothing was sent." });
+        if (!ok(wrote)) return finish({ ok: false, line: term ? "I couldn't type it in the terminal, so nothing was sent." : "I couldn't put the message in the box, so nothing was sent." });
         shown = (await deps.see()) || screen;
-        memory.set({ typed: { field: 'composer' } });
+        const typedNow = draft.filter((a) => a.kind === 'key.type').map((a) => String(a.args?.text || '')).join('');
+        memory.set({ typed: term ? { field: 'terminal', terminal: true, text: `${termTyped}${typedNow}` } : { field: 'composer' } });
       }
       then = at.kind === 'element.press' ? { macro: 'click', params: { label: at.target?.label || 'Send', confirmed: true }, place: { app } } : { macro: 'submit', params: { confirmed: true }, place: { app } };
     }
     memory.set({ offer: then, question: { kind: 'yes_no' } });
-    const text = (shown.elements || []).find((e) => /textarea|composer/.test(lower(e.role) + lower(e.name)))?.value;
-    const to = String((shown.elements || []).find((e) => e.role === 'heading')?.name || '').replace(/^#\s*/, '#');
+    const text = term ? String(memory.get().typed?.text ?? termTyped) : (shown.elements || []).find((e) => /textarea|composer/.test(lower(e.role) + lower(e.name)))?.value;
+    const to = term ? 'the terminal' : String((shown.elements || []).find((e) => e.role === 'heading')?.name || '').replace(/^#\s*/, '#');
     const edited = (screen.windows || []).find((w) => w.edited && same(w.app, params.app || app) && (params.what === 'app' || same(w.title, screen.window)));
-    if (kind === 'send') {
+    if (kind === 'send' && term) await Promise.resolve(deps.voiceAsk?.('terminal')).catch(() => null);
+    else if (kind === 'send') {
       // Main's question too, for what the yes will post with (the Send control, or Return in the message box): the
       // spoken yes is the only confirmation it needs.
       const by = then.macro === 'click'
@@ -1717,7 +1759,14 @@ export async function runStep(pick, deps) {
     memory.set({ scope: '', last_macro: { macro, params: { ...params }, place }, offer: res.asks ? memory.get().offer : null, question: res.asks ? memory.get().question : null });
     const v = valueOf(macro, params);
     if (v) memory.value(v);
-    if (macro === 'type_text' || macro === 'replace_text') memory.set({ typed: { field: params.field || res.field || '', text: params.text || '' } });
+    // In a terminal: what this step left at its prompt, unsent (a Return later sends it, and asks first).
+    const inTerminal = isTerminal(place.app, (screen.elements || []).find((e) => e.focused)?.name || '');
+    const before = inTerminal && m.typed?.terminal ? String(m.typed.text || '') : '';
+    if (inTerminal && (macro === 'type_text' || macro === 'replace_text')) {
+      const sent = res.ok && !res.asks && params.submit;
+      memory.set({ typed: { field: 'terminal', terminal: true, text: sent ? '' : macro === 'replace_text' ? String(params.text || '') : `${before}${String(params.text || '').replace(/\n+$/, '')}` } });
+    } else if (macro === 'type_text' || macro === 'replace_text') memory.set({ typed: { field: params.field || res.field || '', text: params.text || '' } });
+    if (inTerminal && macro === 'submit' && res.ok && !res.asks) memory.set({ typed: null });
     // A search types its words into the search box: "type it" next replaces them there too.
     if (macro === 'search') memory.set({ typed: { field: 'Search', text: params.text || '' } });
     if (params.label) memory.set({ last_object: { kind: macro, name: params.label } });
@@ -1934,7 +1983,15 @@ export function check(macro, params, ran, before, after, ctx) {
       const bar = ref && (before.elements || []).some((e) => /^name box$/i.test(String(e.name || '').trim())) ? els.find((e) => /^formula bar$/i.test(String(e.name || '').trim())) : null;
       if (bar) return String(bar.value ?? '').trim() === want.trim() ? { ok: true, line: `${ref.toUpperCase()} says "${quote(want)}".`, checked: 'field', field: ref.toUpperCase() } : { ok: false, line: `${ref.toUpperCase()} shows "${quote(bar.value || '')}", not ${quote(want)}.`, checked: 'field' };
       if (fieldValue.toLowerCase().includes(want.toLowerCase())) return { ok: true, line: `${focused?.name ? `${focused.name} says` : 'It says'} "${quote(fieldValue)}".`, checked: 'field', field: focused?.name || '' };
-      return { ok: false, line: focused ? `${focused.name || 'The field'} shows "${quote(fieldValue)}", not ${quote(want)}.` : 'No text field has the focus, so nothing was typed.', checked: 'field' };
+      // A terminal shows no focused text field (the owner's 05:33 call): its text area, or its last line, says it.
+      // Keys that went out were typed, whatever can be read back: never "nothing was typed" after them, and never
+      // typed a second time (an unverifiable type isn't a failed one).
+      if (isTerminal(app, focused?.name || '')) {
+        const shows = els.some((e) => /text|area|shell|terminal/.test(lower(e.role) + lower(e.name)) && lower(String(e.value ?? e.name ?? '')).includes(lower(want)));
+        return shows ? { ok: true, line: `Typed "${quote(want)}" in the terminal.`, checked: 'terminal' } : { ok: true, line: `I typed "${quote(want)}" in the terminal, but I couldn't check it on screen.`, checked: 'unverified' };
+      }
+      if (!focused) return { ok: true, line: `I typed "${quote(want)}", but I couldn't see a text field to check it in.`, checked: 'unverified' };
+      return { ok: false, line: `${focused.name || 'The field'} shows "${quote(fieldValue)}", not ${quote(want)}.`, checked: 'field', typed: true };
     }
     case 'replace_text':
       if (fieldValue === String(params.text || '')) return { ok: true, line: params.text ? `It says ${quote(params.text)} now.` : `Cleared${focused?.name ? ` ${focused.name}` : ''}.`, checked: 'field', field: focused?.name || '' };

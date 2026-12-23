@@ -110,6 +110,17 @@ export function isMessageBox(app: string, role: string, name: string, window?: s
   return false;
 }
 
+/* A terminal (the owner's 05:33 call: "ship it" was typed into a Claude Code session and Return pressed, unasked):
+   Return after typed text runs it, or sends it to the program running there, so it is a send like a chat's. Terminal
+   apps by name, and a code editor whose focused element is its terminal. */
+export const TERMINAL_APPS = /^(?:terminal|iterm2?|warp|ghostty|alacritty|kitty|wezterm|hyper|tabby|windows terminal|windowsterminal|command prompt|powershell|terminal lab)$/i;
+const EDITORS = /^(?:code|visual studio code|vs ?code|cursor|windsurf|vscode lab)$/i;
+/** Whether text typed here goes to a terminal: a terminal app, or an editor's terminal (by its focused element's name). */
+export function isTerminal(app: string, focusedName = ''): boolean {
+  const a = String(app || '').trim();
+  return TERMINAL_APPS.test(a) || (EDITORS.test(a) && /\bterminal\b/i.test(String(focusedName || '')));
+}
+
 /** Whether a key combo ("return", "cmd+return", or its parts) posts what the message box of this app holds. */
 export function postsMessage(app: string, combo: string | string[], window?: string): boolean {
   const keys = (Array.isArray(combo) ? combo : String(combo || '').split('+')).map((k) => String(k).trim().toLowerCase());
@@ -118,6 +129,7 @@ export function postsMessage(app: string, combo: string | string[], window?: str
   const mods = keys.slice(0, -1);
   if (mods.includes('shift') || mods.includes('alt') || mods.includes('option')) return false;
   if (sameApp(CHAT_APPS, app)) return mods.every((m) => m === 'cmd' || m === 'ctrl' || m === 'command' || m === 'control');
+  if (TERMINAL_APPS.test(String(app || '').trim())) return mods.length === 0;
   if (isMail(app, window)) return mods.length === 1 && ['cmd', 'ctrl', 'command', 'control'].includes(mods[0]);
   return false;
 }

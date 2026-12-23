@@ -37,7 +37,7 @@ import { anchorsFrom, demonstration, personFilled, repeatDemonstration, type Dem
 import type { PageElement, PageSnapshot, StepRequest } from '../shared/browser-contract';
 import { ComputerError } from '../shared/computer-contract';
 import { aimOf, type AimOf } from '../shared/voice-aim';
-import { ASK_BEFORE_DEFAULTS, askBeforeOf, asksBefore, isMessageBox, isRiskyControl, postsMessage, riskCategory, type AskBefore } from '../shared/voice-risky-actions';
+import { ASK_BEFORE_DEFAULTS, askBeforeOf, asksBefore, isMessageBox, isRiskyControl, isTerminal, postsMessage, riskCategory, type AskBefore } from '../shared/voice-risky-actions';
 import type { ComputerOps } from './computer-bridge';
 import { appNames, namesSameApp, NOT_ON_THIS_COMPUTER, resolveApp, type AppMatchOptions, type InstalledApp } from './computer-actions';
 import { isBrowserApp, tabsSummary, type BrowserTabs } from './browser-tabs';
@@ -616,13 +616,28 @@ export function createComputerNav(deps: NavDeps) {
   /* A key that posts the message box's text (Return in a chat app's box, cmd+Return in a mail app's): a send,
      like the Send button, whatever path sent the key. With "Sending, posting or calling" on it stops and asks
      about what the box shows; the yes is for that box, once. Never in a dry run. */
-  function guardKey(command: Record<string, unknown>, ask: AskBefore): ActAnswer | null {
-    if (command.op !== 'press' || !last || last.source !== 'app' || !ask.send) return null;
-    const keys = Array.isArray(command.keys) ? command.keys.map(String) : [];
+  function guardKey(command: Record<string, unknown>, ask: AskBefore, typedBefore = ''): ActAnswer | null {
+    // Typed text with a newline in it is Return too.
+    const typedReturn = (command.op === 'type' || command.op === 'el_type') && /\n/.test(String(command.text ?? ''));
+    if ((command.op !== 'press' && !typedReturn) || !last || last.source !== 'app' || !ask.send) return null;
+    const keys = typedReturn ? ['return'] : Array.isArray(command.keys) ? command.keys.map(String) : [];
+    if (typedReturn) typedBefore += String(command.text).split(/\r?\n/)[0];
     const app = last.app;
     // Web mail in a browser is known by its window's title ("… – Gmail").
     const title = windowTitle([...last.items.values()]);
-    if (!postsMessage(app, keys, title)) return null;
+    // A terminal (the owner's 05:33 call): Return after text typed there runs it, or sends it to the program running
+    // there. It has no message box to read, so what was typed is what this side typed, since the last Return.
+    const focusedName = String([...last.items.values()].find((i) => i.focused)?.name ?? '');
+    if (isTerminal(app, focusedName)) {
+      const key = keys.map((k) => k.toLowerCase());
+      if (key.length !== 1 || !['return', 'enter'].includes(key[0])) return null;
+      const typed = typedBefore || (termTyped && termTyped.app === app && deps.now() - termTyped.at < TERM_TYPED_MS ? termTyped.text : '');
+      if (!typed.trim()) return null;
+      if (deps.dryRun) return { dryRun: true, label: 'terminal' };
+      if (takeApproval({ n: -1 } as HelperItem, 'terminal')) return null;
+      return { ask: `Send "${clip(typed, 60)}" to the terminal`, label: 'terminal', target: 'terminal' };
+    }
+    if (typedReturn || !postsMessage(app, keys, title)) return null;
     const box = [...last.items.values()].find((i) => i.focused && isMessageBox(app, i.role, String(i.name ?? ''), title));
     if (!box || !String(box.value ?? '').trim()) return null;
     const label = clip(box.name, MAX_LABEL_CHARS) || box.role;
@@ -631,11 +646,31 @@ export function createComputerNav(deps: NavDeps) {
     return { ask: `Send "${clip(String(box.value), 60)}"`, label, target: `c${box.n}` };
   }
 
+  /* What a run typed into a terminal since its last Return there (guardKey's "what would be sent"). */
+  function noteTerminalTyping(commands: Record<string, unknown>[]): void {
+    if (!last || last.source !== 'app') return;
+    const focusedName = String([...last.items.values()].find((i) => i.focused)?.name ?? '');
+    if (!isTerminal(last.app, focusedName)) return;
+    for (const c of commands) {
+      if (c.op === 'type' || c.op === 'el_type') {
+        const text = String(c.text ?? '');
+        const line = text.split(/\r?\n/).at(-1) ?? '';
+        termTyped = { app: last.app, text: /\n/.test(text) ? line : `${termTyped?.app === last.app ? termTyped.text : ''}${text}`, at: deps.now() };
+      }
+      const keys = Array.isArray(c.keys) ? c.keys.map((k) => String(k).toLowerCase()) : [];
+      if (c.op === 'press' && keys.length === 1 && ['return', 'enter'].includes(keys[0])) termTyped = null;
+      if (c.op === 'press' && keys.join('+') === 'ctrl+c') termTyped = null;
+    }
+  }
+
   /* The person's yes, for one action only: the table, the item and its label
      main's own confirm asked about. It is made only by main's pill answering
      yes, or by a spoken yes reported while that very question is pending
      (confirm_spoken), and the click it allows uses it up. */
   type Approval = { table_id: string; n: number; label: string; spoken?: { app: string; until: number } };
+  // What this side typed into a terminal since its last Return there: a Return now would send it.
+  const TERM_TYPED_MS = 10 * 60_000;
+  let termTyped: { app: string; text: string; at: number } | null = null;
   let pendingAsk: (Approval & { until: number }) | null = null;
   let approval: Approval | null = null;
   function takeApproval(item: HelperItem, label: string): boolean {
@@ -656,6 +691,12 @@ export function createComputerNav(deps: NavDeps) {
   const VOICE_ASK_MS = 60_000;
   function askSpoken(target: string): { ok: boolean } {
     if (!deps.voiceStepMode?.()) return { ok: false };
+    // A terminal's Return (guardKey): the question is about what was typed there, in that app.
+    if (target === 'terminal' && last?.source === 'app') {
+      pendingAsk = { table_id: last.table_id, n: -1, label: 'terminal', until: deps.now() + VOICE_ASK_MS, spoken: { app: last.app, until: deps.now() + VOICE_ASK_MS * 2 } };
+      approval = null;
+      return { ok: true };
+    }
     const n = /^c(\d+)$/.exec(target)?.[1];
     const item = last?.source === 'app' && n ? last.items.get(Number(n)) : undefined;
     if (!item || !last || last.source !== 'app' || (riskCategory(item.role, clip(item.name, MAX_LABEL_CHARS)) !== 'send' && !isMessageBox(last.app, item.role, String(item.name ?? ''), windowTitle([...last.items.values()])))) return { ok: false };
@@ -730,13 +771,15 @@ export function createComputerNav(deps: NavDeps) {
     const asked = Array.isArray(given.commands) ? given.commands.filter((c): c is Record<string, unknown> => !!c && typeof c === 'object') : [];
     if (!asked.length) return { error: "That step wasn't one I can take." };
     let label = '';
+    let typedHere = '';
     for (const command of asked) {
       if ((command.op === 'el_type' || command.op === 'type') && typeof command.text !== 'string') return { error: 'There was nothing to type.' };
       const item = itemFor(command);
       const presses = command.op === 'el_press' || command.op === 'click';
       // A press on nothing in the table could be anything: never run it unchecked.
       if (!item && presses) return { error: 'The window changed before I could act.' };
-      const keyStop = guardKey(command, ask);
+      const keyStop = guardKey(command, ask, typedHere);
+      if (command.op === 'el_type' || command.op === 'type') typedHere += String(command.text);
       if (keyStop) return keyStop;
       if (!item) continue;
       label ||= clip(item.name, MAX_LABEL_CHARS) || item.role;
@@ -780,6 +823,7 @@ export function createComputerNav(deps: NavDeps) {
         // The real reason, said plainly, when the code alone says nothing ("That didn't work.").
         return { error: why && !/^(?:stale_target|stopped)$/.test(code) ? `${actError(code).replace(/\.$/, '')}: ${why}.` : actError(code), label, results, ...(code ? { code } : {}) };
       }
+      noteTerminalTyping(commands);
       return { ok: true, label, results };
     } catch (error) {
       if (error instanceof ComputerError && error.code === 'permission_missing') return { error: await missing('accessibility', error), label };
@@ -1758,7 +1802,11 @@ export function createComputerNav(deps: NavDeps) {
       // A Chromium or Electron app's row: the pointer at its middle from the start.
       const byPointer = !!verify && pointerFirst(verify.table.app, verify.item.role) && Number.isFinite(verify.item.x) && Number.isFinite(verify.item.y);
       const before = verify ? pressStateOf([...verify.table.items.values()], verify.item, await frontNow()) : null;
-      const commands = byPointer && verify ? [{ op: 'click', x: Math.round(verify.item.x), y: Math.round(verify.item.y), button: 'left', count: 1 }] : helperCommands(pointedAt(action, table, n), { n, win: onPc() });
+      // The press goes to the helper as el_press, never as a click at the read's point (the owner's 05:24 call: a click
+      // at the row's point from the read opened nothing, where el_press had worked at 04:36): the helper reads the row
+      // again, hit-tests its centre in global points, scrolls it into view when something else is there, and only then
+      // clicks it (PressRoute); a raw click trusts a point that may be under a header, out of view, or moved since.
+      const commands = byPointer && verify ? [{ op: 'el_press', n: verify.item.n }] : helperCommands(pointedAt(action, table, n), { n, win: onPc() });
       let answer: Record<string, unknown>;
       // A window action on one of Cowork's widgets: main moves its own windows, no helper.
       const widgetId = typeof action.target?.window_id === 'number' && deps.canvas?.ids().has(action.target.window_id) ? action.target.window_id : null;
@@ -1814,7 +1862,8 @@ export function createComputerNav(deps: NavDeps) {
       }
       let checked: { verified: boolean | null; via: string } | null = null;
       if (verify && before && !answer.error && !('ask' in answer) && stops === began) {
-        checked = await pressVerified(verify.table.app, verify.item, before, byPointer);
+        const route = String(((answer as { results?: { via?: unknown }[] }).results ?? [])[0]?.via ?? '');
+        checked = await pressVerified(verify.table.app, verify.item, before, byPointer, route);
         if (checked.verified === false) answer = { error: `Nothing on screen changed after pressing ${clip(verify.item.name, 60) || 'it'}.`, code: 'unchanged' };
       }
       const status = 'ask' in answer ? 'asked' : answer.error ? 'failed' : 'done';
@@ -1841,24 +1890,37 @@ export function createComputerNav(deps: NavDeps) {
   /* A press checked (the owner's 04:35 call): the screen read again until it changed, within pressVerifyMs; nothing
      changed, one real click with the pointer at the element's middle (the helper's guards: never on our own window,
      never another app), then read again. A control that sends, deletes or pays is never pressed twice. */
-  async function pressVerified(app: string, item: HelperItem, before: PressState, pointerUsed: boolean): Promise<{ verified: boolean | null; via: string }> {
+  async function pressVerified(app: string, item: HelperItem, before: PressState, pointerUsed: boolean, route = ''): Promise<{ verified: boolean | null; via: string }> {
     const via = pointerUsed ? 'pointer' : 'press';
     const began0 = stops;
+    const started = deps.now();
+    let after: PressState | null = null;
+    let reads = 0;
+    // What the log needs to tell a click that missed from a check that missed (the owner's 05:24 call): the target's
+    // box in the read (frame pixels, centre), the helper's route (hid-events: a hit-tested click; ax-press), the app
+    // and title in front before and after, how many reads and how long.
+    const about = () => ({
+      role: item.role, route: route || null, box: [item.x, item.y, item.w ?? null, item.h ?? null], frame_seq: last?.source === 'app' ? last.frame_seq : null,
+      front_before: clip(before.app, 40), title_before: clip(before.title, 80), front_after: after ? clip(after.app, 40) : null, title_after: after ? clip(after.title, 80) : null,
+      count_before: before.count, count_after: after?.count ?? null, reads, ms: deps.now() - started,
+    });
     // true: it changed; false: nothing changed in time; null: the window couldn't be read (or a stop came), unknown.
     const changedWithin = async (): Promise<boolean | null> => {
       const until = deps.now() + (deps.pressVerifyMs ?? PRESS_VERIFY_MS);
       do {
         await new Promise((r) => { setTimeout(r, PRESS_POLL_MS); });
         const read = await observe(app, false, true);
+        reads += 1;
         if ('error' in read) return null;
         const now = last?.source === 'app' ? last : null;
-        if (now && pressChanged(before, pressStateOf([...now.items.values()], item, await frontNow()))) return true;
+        after = now ? pressStateOf([...now.items.values()], item, await frontNow()) : after;
+        if (now && after && pressChanged(before, after)) return true;
       } while (deps.now() < until && stops === began0);
       return stops === began0 ? false : null;
     };
     const first = await changedWithin();
     if (first !== false) {
-      traceMain('press_verified', { via, verified: first, role: item.role, fallback: false });
+      traceMain('press_verified', { via, verified: first, fallback: false, ...about() });
       return { verified: first, via };
     }
     const label = clip(item.name, MAX_LABEL_CHARS);
@@ -1866,12 +1928,12 @@ export function createComputerNav(deps: NavDeps) {
     const again = now ? [...now.items.values()].filter((i) => i.role === item.role && clip(i.name, MAX_LABEL_CHARS) === label)
       .sort((a, b) => Math.hypot(a.x - item.x, a.y - item.y) - Math.hypot(b.x - item.x, b.y - item.y))[0] : undefined;
     if (pointerUsed || !now || !again || !Number.isFinite(again.x) || !Number.isFinite(again.y) || isRiskyControl(item.role, label) || stops !== began0) {
-      traceMain('press_verified', { via, verified: false, role: item.role, fallback: false });
+      traceMain('press_verified', { via, verified: false, fallback: false, ...about() });
       return { verified: false, via };
     }
     const clicked = await actBody({ table_id: now.table_id, frame_seq: now.frame_seq, commands: [{ op: 'click', x: Math.round(again.x), y: Math.round(again.y), button: 'left', count: 1 }] });
     const second = clicked.error ? false : await changedWithin();
-    traceMain('press_verified', { via: 'pointer', verified: second, role: item.role, fallback: true });
+    traceMain('press_verified', { via: 'pointer', verified: second, fallback: true, ...about() });
     return { verified: second, via: 'pointer' };
   }
 
@@ -2087,7 +2149,8 @@ const WINDOW_STEP_OPS = new Set(['move', 'resize', 'frame', 'tile', 'maximize', 
    after the screen changed: the front window's title or app, the focus, the element's value, a menu or dialog that
    opened, rows that came or went. Chromium and Electron apps take an Accessibility press on many rows as done and do
    nothing, so their navigation rows are clicked with the pointer from the start. */
-export const PRESS_VERIFY_MS = 1200;
+// Long enough for a chat app's channel switch to render and its title to follow (Slack's can take over a second).
+export const PRESS_VERIFY_MS = 2000;
 const PRESS_POLL_MS = 150;
 const CHROMIUM_APPS = /^(?:slack|google chrome|chrome|chromium|brave browser|microsoft edge|arc|vivaldi|opera|visual studio code|code|cursor|discord|microsoft teams|teams|notion|figma|obsidian|spotify|linear|whatsapp|signal|postman)$/i;
 const NAV_ROLES = /^(?:row|cell|link|treeitem|listitem|outlinerow)$/i;

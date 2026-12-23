@@ -57,11 +57,13 @@ describe('one verified press (the 04:35 call: "Pressed acme-stats" when nothing 
     expect(state.clicks.map((c) => c.op)).toEqual(['el_press', 'click']);
   });
 
-  it("a Chromium or Electron app's row is clicked with the pointer from the start, and once only", async () => {
-    const { nav, state } = world('Slack', ROWS, (c) => c.op === 'click');
+  it("a Chromium or Electron app's row goes to the helper as el_press (its hit-tested click), once, and is never clicked again at the read's point", async () => {
+    // The owner's 05:24 call: a click at the row's point from the read opened nothing; the helper's el_press reads the
+    // row again, hit-tests it, scrolls it into view if need be, then clicks it.
+    const { nav, state } = world('Slack', ROWS, (c) => c.op === 'el_press');
     await nav.planGiven('Slack');
     const out = await nav.runActions([{ id: 'p', lane: 'fg', kind: 'element.press', target: { element_id: 2 } }], 'g');
-    expect(state.clicks).toEqual([{ op: 'click', x: 120, y: 230, button: 'left', count: 1 }]);
+    expect(state.clicks).toEqual([{ op: 'el_press', n: 2 }]);
     expect(out.results).toEqual([{ id: 'p', status: 'done', verified: true, via: 'pointer' }]);
     expect(pointerFirst('Slack', 'row')).toBe(true);
     expect(pointerFirst('Google Chrome', 'link')).toBe(true);

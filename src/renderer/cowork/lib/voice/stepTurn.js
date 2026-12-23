@@ -31,6 +31,8 @@ export function stepStuck(res) {
   const macro = res.record?.macro || res.macro || '';
   if (['refuse', 'confirm', 'ask', 'scope', 'none'].includes(macro) || res.unsafe) return false;
   if (macro === 'name_lookup') return true;
+  // Keys went out (the owner's 05:33 call typed "ship it" twice): a type is never tried again, only one that never ran.
+  if (['type_text', 'replace_text'].includes(macro) && res.checked !== 'failed') return false;
   return res.ok === false && !res.asks;
 }
 
