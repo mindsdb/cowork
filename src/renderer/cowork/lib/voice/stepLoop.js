@@ -355,7 +355,7 @@ export function evidenceMoved(fact, history, goal = '') {
   return (kind === 'minimized' || kind === 'fullscreen') && (history || []).some((h) => String(h?.call?.tool || '').startsWith('window.') && h?.result?.verified);
 }
 
-export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, now = () => Date.now(), stopped = () => false, mostSteps = LOOP_MOST_STEPS, mostMs = LOOP_MOST_MS, api = false }) {
+export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, now = () => Date.now(), stopped = () => false, mostSteps = LOOP_MOST_STEPS, mostMs = LOOP_MOST_MS, api = false, decider = '' }) {
   let run = null;
   let parked = null;
   const read = async (app = '') => loopState(await Promise.resolve(nav('plan_given', { app })).catch(() => null));
@@ -372,7 +372,8 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
       const map = await readMap();
       if (!map) return finish(r, "I can't see the screen right now.");
       // A map the server already holds for this run goes by its digest; on map_resend, whole, once.
-      const ask = (sent) => Promise.resolve(next({ goal: r.goal, corrections: r.corrections.slice(), run_id: r.id, map: sent, history: r.history.slice(-HISTORY_MOST) })).catch(() => null);
+      // `decider`: the server's mode for this loop ('simple'), sent only when set: unset, the request is as before.
+      const ask = (sent) => Promise.resolve(next({ goal: r.goal, corrections: r.corrections.slice(), run_id: r.id, map: sent, history: r.history.slice(-HISTORY_MOST), ...(decider ? { decider } : {}) })).catch(() => null);
       const same = map.digest && r.sentDigest === map.digest;
       let reply = await ask(same ? { digest: map.digest } : map);
       if (same && reply?.resend) reply = await ask(map);

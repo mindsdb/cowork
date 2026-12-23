@@ -404,6 +404,21 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
     expect(bodies[1].history[0]).toMatchObject({ call: { tool: 'ask' }, result: { answer: 'Dana Sample', yes: false } });
   });
 
+  it("asks the server for the simple decider only when the shell set it; otherwise the request is as before", async () => {
+    const replies = () => [{ call: { tool: 'ask', args: { question: 'Which one?' } }, by: 'decisions' }, { call: { tool: 'fail', args: { why: 'none' } } }];
+    for (const [decider, want] of [['simple', 'simple'], ['', undefined]]) {
+      const { nav } = apiMain();
+      const bodies = [];
+      const r = replies();
+      const loop = createStepLoop({ nav, next: vi.fn(async (b) => { bodies.push(structuredClone(b)); return r.shift(); }), api: true, decider });
+      await loop.run('open it');
+      await loop.answer('the first');
+      // Every round, the asked call's answer included.
+      expect(bodies.map((b) => b.decider)).toEqual([want, want]);
+      if (!decider) expect(bodies.every((b) => !Object.hasOwn(b, 'decider'))).toBe(true);
+    }
+  });
+
   it('a map the server holds goes by its digest; on map_resend it goes whole, once', async () => {
     const { nav, map } = apiMain();
     const sent = [];

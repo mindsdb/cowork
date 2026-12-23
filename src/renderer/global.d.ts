@@ -9,6 +9,8 @@ interface AntonTronAPI {
   voiceLoop?: boolean;
   /** The step loop over computer-map.1 and computer-api.1 (COWORK_VOICE_COMPUTER_API). */
   voiceComputerApi?: boolean;
+  /** On that loop, the server's decider: 'simple' (COWORK_VOICE_DECIDER=simple), else today's. */
+  voiceDecider?: string;
   /** True on shells whose main process guards the document preview frame. */
   supportsDocumentPreview?: boolean;
   /** The name to mount an artifact frame with, on shells that scope artifact frames to their own routes. */

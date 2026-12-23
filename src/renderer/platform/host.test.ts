@@ -489,6 +489,15 @@ describe('electron mode (bridge present)', () => {
     expect((await importHost()).voiceLoop).toBe(false);
   });
 
+  it("voiceDecider is 'simple' only when the shell says so (COWORK_VOICE_DECIDER=simple); '' otherwise and on an older shell", async () => {
+    (window as unknown as Record<string, unknown>).antontron = { voiceDecider: 'simple' };
+    expect((await importHost()).voiceDecider).toBe('simple');
+    (window as unknown as Record<string, unknown>).antontron = { voiceDecider: 'fancy' };
+    expect((await importHost()).voiceDecider).toBe('');
+    (window as unknown as Record<string, unknown>).antontron = {};
+    expect((await importHost()).voiceDecider).toBe('');
+  });
+
   it('voiceComputerApi is on only when the shell says so (COWORK_VOICE_COMPUTER_API); off on an older shell', async () => {
     (window as unknown as Record<string, unknown>).antontron = { voiceComputerApi: true };
     expect((await importHost()).voiceComputerApi).toBe(true);
