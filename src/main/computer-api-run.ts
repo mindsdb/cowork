@@ -361,7 +361,10 @@ export function createComputerApi(nav: ApiNav) {
       const before = read;
       const bad = checkCall(call, before);
       if (bad) return { ok: false, verified: false, changed: false, error: bad.error, line: bad.error, digest: before.digest };
-      const question = confirmed ? null : guardQuestion(call, before, { lastTyped, lastField });
+      // What was typed counts only while the field it went into is still on screen (pass 11: a compose typed in an
+      // earlier goal, long gone, made Gmail's Reply ask with its text).
+      const fieldThere = !!lastField && !!findRef(before, lastField)?.element;
+      const question = confirmed ? null : guardQuestion(call, before, fieldThere ? { lastTyped, lastField } : {});
       if (question) return { ok: false, verified: false, changed: false, error: 'asked first', line: question, digest: before.digest, ask: question };
       let ran: Ran | null;
       let after: ComputerMap | null = null;

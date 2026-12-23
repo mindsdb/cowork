@@ -225,16 +225,17 @@ describe('matching a map element to main\'s read', () => {
 /* A made-up form in front (an event editor): a title field, a checkbox, a pop-up, a slider, a Send button, and a
    list to drag onto. main's read numbers the same elements; runActions changes them as the app would. */
 function form() {
-  const f = { all: false, title: 'Lunch on Fri', allDay: '0', repeat: 'Never', volume: '3', dragged: false, focused: '', clip: '', level: 30, muted: false };
+  const f = { gone: false, all: false, title: 'Lunch on Fri', allDay: '0', repeat: 'Never', volume: '3', dragged: false, focused: '', clip: '', level: 30, muted: false };
   const refs = new RefTable();
   const els = (): Array<Omit<RawNode, 'k' | 'p'> & { key: string }> => [
-    { key: 'textfield:title', role: 'AXTextField', title: 'Title', value: f.title, focused: f.focused === 'title', frame: [100, 100, 300, 24], settable: ['AXValue'] },
+    ...(f.gone ? [] : [{ key: 'textfield:title', role: 'AXTextField', title: 'Title', value: f.title, focused: f.focused === 'title', frame: [100, 100, 300, 24] as [number, number, number, number], settable: ['AXValue'] }]),
     { key: 'checkbox:all day', role: 'AXCheckBox', title: 'All day', value: f.allDay, frame: [100, 140, 80, 20], actions: ['AXPress'] },
     { key: 'popupbutton:repeat', role: 'AXPopUpButton', title: 'Repeat', value: f.repeat, frame: [100, 180, 120, 24], actions: ['AXPress', 'AXShowMenu'] },
     { key: 'slider:alert volume', role: 'AXSlider', title: 'Alert volume', value: f.volume, frame: [100, 220, 200, 20], settable: ['AXValue'], actions: ['AXIncrement', 'AXDecrement'] },
     { key: 'button:send', role: 'AXButton', title: 'Send', frame: [500, 400, 60, 30], actions: ['AXPress'] },
     { key: 'row:groceries', role: 'AXRow', title: f.dragged ? 'Groceries (1)' : 'Groceries', frame: [600, 100, 200, 24] },
     { key: 'link:agenda', role: 'AXLink', title: 'Agenda', url: 'https://example.org/agenda', frame: [600, 140, 80, 20], actions: ['AXPress'] },
+    { key: 'button:reply', role: 'AXButton', title: 'Reply', frame: [700, 400, 60, 30], actions: ['AXPress'] },
   ];
   const read = () => buildMap({
     session: { frontmost: { app: 'Calendar Example', pid: 5 }, running: [{ app: 'Calendar Example', pid: 5 }], desktops: { current: 1, list: [{ id: 1, number: 1, display: 1, index: 1 }] }, everywhere: [{ id: 3, pid: 5, app: 'Calendar Example', title: 'New Event', on_screen: true, desktop: 1, x: 0, y: 0, width: 900, height: 600 }] },
@@ -293,6 +294,14 @@ describe('computer-api.1 DO in the window', () => {
     expect(await api.run({ tool: 'type', args: { element: ref('Title'), text: ' with Dana' } })).toMatchObject({ verified: true, line: 'Title says "Lunch with Dana".' });
     expect(sent.slice(-2).map((a) => a.kind)).toEqual(['element.focus', 'key.type']);
     expect(await api.run({ tool: 'clear', args: { element: ref('Title') } })).toMatchObject({ verified: true, line: 'Title is empty.' });
+  });
+
+  it("the text typed counts as a draft only while its field is on screen (a long-gone compose makes no Reply ask)", async () => {
+    const { nav, ref, f } = form();
+    const api = createComputerApi(nav);
+    await api.run({ tool: 'replace', args: { element: ref('Title'), text: 'on my way' } });
+    f.gone = true;
+    expect(await api.run({ tool: 'click', args: { element: ref('Reply') } })).not.toHaveProperty('ask');
   });
 
   it('type with no field named and nothing focused types nothing (keys would land on the page)', async () => {
