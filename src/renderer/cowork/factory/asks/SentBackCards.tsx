@@ -17,6 +17,7 @@ import { CircleX } from 'lucide-react';
 import { host } from '../../../platform/host';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import type { FlowAgent } from '../../../../shared/factory-contract';
+import Button from '../../components/ui/Button';
 import { clockTime } from '../inbox/inboxLabels';
 import { useOpenFactoryProjectSettings } from '../projectSettings/FactoryProjectSettings';
 import { displayFolder } from '../../terminal/userTerminalLabels';
@@ -75,9 +76,9 @@ function FolderRefusedCard({ ask, name, onEditNote }: { ask: FactoryAsk; name: s
       <b>{t('handoff.sentBack.refusedTitle', { agent: name })}</b>
       <p>{folder !== null ? <>{before}<code>{folder}</code>{after}</> : t('handoff.sentBack.extraFolderUnnamed', { agent: name })}</p>
       <div className="factory-ask__sent-back-actions">
-        <button type="button" className="factory-ask__sent-back-primary" onClick={() => openProjectSettings(ask.project_id)}>
-          {t('handoff.sentBack.openSettings')}</button>
-        {onEditNote && <button type="button" className="factory-ask__sent-back-secondary" onClick={onEditNote}>{t('handoff.sentBack.editNote')}</button>}
+        <Button variant="primary" size="sm" onClick={() => openProjectSettings(ask.project_id)}>
+          {t('handoff.sentBack.openSettings')}</Button>
+        {onEditNote && <Button size="sm" onClick={onEditNote}>{t('handoff.sentBack.editNote')}</Button>}
       </div>
     </div>
   </div>;

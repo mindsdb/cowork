@@ -10,7 +10,7 @@ import { ENGINE_WITHDRAWALS, EVENT_SOURCES, FINAL_HANDOFF_WITHDRAWAL, FLOW_AGENT
 import { writesCode } from '../../../../shared/factory-worktree';
 import { type AskOption, type FactoryAsk, type NextStagePick, type RuleItem, type SignOffThen } from './types';
 import { AskAnswerRefused } from './useFactoryAsks';
-import { askRow, closeDetails, openDetails } from './askRowsTesting';
+import { askRow, closeDetails, openDetails, openMore, pickMore } from './askRowsTesting';
 import * as factoryRead from '../factoryRead';
 import { parseInboxSnapshot } from '../inbox/inboxModel';
 import english from '../../../../shared/i18n/locales/en/factory.json';
@@ -466,7 +466,7 @@ describe('Factory ask cards', () => {
 
   it('sends a Deny with a note, and a plain Deny with none', async () => {
     const view = render(list([base]));
-    await userEvent.click(screen.getByRole('button', { name: 'Deny with a note' }));
+    await pickMore('Deny with a note');
     const send = screen.getByRole('button', { name: 'Deny and send the note' });
     expect(send).toBeDisabled();
     await userEvent.type(screen.getByRole('textbox', { name: 'Tell the agent what to do instead' }), 'Run the unit tests only.');
@@ -564,7 +564,7 @@ describe('shared ask outcomes and controls', () => {
     const ask = { ...base, harness: 'claude_code' as const };
     const view = render(list([ask]));
     expect(screen.getByRole('button', { name: 'Allow once' })).toBeEnabled();
-    await userEvent.click(screen.getByRole('button', { name: 'Open Terminal' }));
+    await pickMore('Open Terminal');
     expect(onOpenTerminal).toHaveBeenCalledWith('start-12', 'demo');
     view.rerender(list([{ ...ask, grant: null }]));
     expect(screen.queryByRole('button', { name: 'Allow once' })).not.toBeInTheDocument();
@@ -768,6 +768,15 @@ describe('Codex · MindsHub engine asks', () => {
     view.rerender(cards([{ ...engine, state: 'answered', decision: 'allow_once' }]));
     expect(screen.getByText(/· Allowed once by you$/)).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull();
+  });
+
+  it('draws Deny outlined, as on the other agents, with a ⋯ menu only where a note goes in it', async () => {
+    const view = render(cards([engine]));
+    expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Deny' })).toHaveClass('btn', 'default');
+    view.rerender(cards([{ ...base, harness: 'claude_code' }]));
+    expect(screen.getByRole('button', { name: 'Deny' })).toHaveClass('btn', 'default');
+    expect((await openMore()).getByRole('menuitem', { name: 'Deny with a note' })).toBeVisible();
   });
 
   it("offers the engine's own session choice for the task", async () => {
@@ -1080,14 +1089,14 @@ describe('Codex tab asks', () => {
     const view = render(list([held({ opened_at: new Date(opened).toISOString(), expires_at: new Date(opened + 30_000).toISOString() })]));
     expect(screen.getByText(/· Time is up$/)).toBeVisible();
     expect(screen.getByRole('button', { name: 'Allow once' })).toBeDisabled();
-    await userEvent.click(screen.getByRole('button', { name: 'Open Terminal' }));
+    await pickMore('Open Terminal');
     expect(onOpenTerminal).toHaveBeenCalledExactlyOnceWith('start-12', 'demo');
     view.rerender(list([held({ disconnected: true })]));
     expect(screen.getByText('Reconnecting to Cowork…')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Allow once' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Open Terminal' })).toBeVisible();
+    expect((await openMore()).getByRole('menuitem', { name: 'Open Terminal' })).toBeVisible();
     view.rerender(list([held()]));
-    expect(screen.queryByRole('button', { name: 'Open Terminal' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Open Terminal' })).toBeNull();
   });
 
   it("offers no Open Terminal on a Codex tab's ask_user question or sign-off that is past its time or lost the sidecar", () => {
@@ -1736,10 +1745,10 @@ it('offers Open the agent on a Codex · MindsHub plan, except in the agent’s o
   const cards = (asks: FactoryAsk[], inAgentView?: boolean) => <FactoryAskCards asks={asks} inAgentView={inAgentView}
     onAnswer={onAnswer} onOpenAgent={onOpenAgent} onOpenTerminal={onOpenTerminal} />;
   const view = render(cards([codexPlan('debug')]));
-  await userEvent.click(screen.getByRole('button', { name: 'Open the agent' }));
+  await pickMore('Open the agent');
   expect(onOpenAgent).toHaveBeenCalledExactlyOnceWith('start-12', 'demo');
   view.rerender(cards([codexPlan('debug')], true));
-  expect(screen.queryByRole('button', { name: 'Open the agent' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
   expect(screen.getByRole('button', { name: 'Approve fix plan' })).toBeEnabled();
   /* A Claude Code split plan keeps its card as it was. */
   view.rerender(cards([{ ...codexPlan('build'), harness: 'claude_code', parts: [planPart] }]));
@@ -1863,16 +1872,12 @@ describe('the one-box card', () => {
     expect(within(card()).getAllByRole('button')[0]).toHaveTextContent(/^Start work · Add retry to sync job · Allowed once by you$/);
   });
 
-  it('puts Open Terminal in the row of buttons, after the text', () => {
+  it('ends the row of buttons in ⋯, with Deny with a note and Open Terminal in it', async () => {
     render(list([{ ...base, harness: 'claude_code' }]));
-    const terminal = screen.getByRole('button', { name: 'Open Terminal' });
-    expect(terminal).not.toHaveClass('factory-ask__link');
-    const tray = screen.getByRole('region');
-    expect(terminal.parentElement).toBe(tray);
-    const body = tray.querySelector('.factory-ask__body')!;
-    const actions = tray.querySelector('.code-decision-tray__actions')!;
-    expect(body.compareDocumentPosition(terminal) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(terminal.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const actions = screen.getByRole('region').querySelector<HTMLElement>('.code-decision-tray__actions')!;
+    expect(within(actions).getAllByRole('button').map(button => button.textContent)).toEqual(['Deny', 'Allow once', '']);
+    expect(within(actions).getByRole('button', { name: 'More actions' })).toHaveClass('btn', 'default', 'sm');
+    expect((await openMore(actions)).getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Deny with a note', 'Open Terminal']);
   });
 });
 
@@ -2596,7 +2601,7 @@ describe('a sign-off that says what it leads to', () => {
     </InboxSnapshotProvider>;
   /* Stop here, then its confirm's Stop here. */
   async function stopHere() {
-    await userEvent.click(screen.getByRole('button', { name: 'Stop here' }));
+    await pickMore('Stop here');
     await userEvent.click(within(screen.getByRole('dialog', { name: 'Stop here?' })).getByRole('button', { name: 'Stop here' }));
   }
   const NOT_CLOSED = 'Plan is signed off, but the work item didn’t close. Close it from its page.';
@@ -2652,7 +2657,7 @@ describe('a sign-off that says what it leads to', () => {
   ])("in a %s work item, confirms %s's Stop here with the stages it skips, and Keep working sends nothing", async (kind, flowAgent, skips, closes) => {
     const close = vi.fn<LifecycleActions['close']>();
     render(page([signOff(flowAgent, { next_agent: flowAgent === 'start_work' ? (kind === 'debug' ? 'debug' : 'build') : 'review' })], { kind, close }));
-    await userEvent.click(screen.getByRole('button', { name: 'Stop here' }));
+    await pickMore('Stop here');
     const dialog = within(screen.getByRole('dialog', { name: 'Stop here?' }));
     expect(dialog.getByText(skips)).toBeVisible();
     expect(dialog.getByText(closes)).toBeVisible();
@@ -2744,37 +2749,39 @@ describe('a sign-off that says what it leads to', () => {
     expect(screen.queryByText(NOT_CLOSED)).toBeNull();
   });
 
-  it("holds Stop here, as it holds Sign off, while Plan's draft is missing", () => {
+  it("holds Stop here, as it holds Sign off, while Plan's draft is missing", async () => {
     render(page([{ ...signOff('start_work'), summary: ' ' }]));
     expect(screen.getByRole('button', { name: 'Start build' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Stop here' })).toBeDisabled();
+    const stop = (await openMore()).getByRole('menuitem', { name: /^Stop here/ });
+    expect(stop).toHaveAttribute('aria-disabled', 'true');
+    /* The menu says why, under the label. */
+    expect(stop).toHaveTextContent('Stop hereNo report written');
   });
 
-  /* The hand-off board's order (3c), on the card. */
-  it('draws Revise plan · Stop here, a rule, then the picks joined to Start build on the card, and Open draft PR alone where no next agent starts', async () => {
+  /* The board's Button row, on the card. */
+  it('draws Revise plan, the picks joined to Start build and ⋯ on the card, and Open draft PR alone where no next agent starts', async () => {
     const view = render(page([signOff('start_work')]));
     await waitFor(() => expect(pill()).toHaveTextContent('Claude · Opus 5.5 · High'));
     const card = document.querySelector<HTMLElement>('.code-decision-tray__actions')!;
     expect(within(card).getAllByRole('button').map(button => button.textContent))
-      .toEqual(['Revise plan', 'Stop here', 'Claude · Opus 5.5 · High', 'Start build⌘↵']);
+      .toEqual(['Revise plan', 'Claude · Opus 5.5 · High', 'Start build⌘↵', '']);
     expect(card.querySelector('.factory-ask__way-forward')).toContainElement(screen.getByRole('button', { name: 'Start build' }));
     view.rerender(page([signOff('build', { next_agent: null, goes_on: 'draft_pr', send_back_to: 'build' })]));
     expect(screen.queryByRole('button', { name: /’s picks/ })).toBeNull();
     expect(document.querySelector('.factory-ask__way-forward')).toBeNull();
     const primary = screen.getByRole('button', { name: 'Open draft PR' });
     expect(primary).toHaveClass('primary');
-    expect(primary.parentElement).toHaveClass('factory-ask__ahead');
-    expect(primary.previousElementSibling).toHaveClass('factory-ask__handoff-rule');
-    expect(within(card).getAllByRole('button').map(button => button.textContent)).toEqual(['Revise build', 'Stop here', 'Open draft PR⌘↵']);
+    expect(primary.parentElement).toHaveClass('factory-ask__buttons');
+    expect(within(card).getAllByRole('button').map(button => button.textContent)).toEqual(['Revise build', 'Open draft PR⌘↵', '']);
   });
 
   it("offers no Stop here after Review, nor while the work item's kind is unknown", () => {
     const view = render(page([signOff('review', { next_agent: null, goes_on: 'own_work', send_back_to: 'build' })]));
     expect(screen.getByRole('button', { name: 'Ask for reviews' })).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Stop here' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
     view.rerender(page([signOff('start_work')], { kind: null }));
     expect(screen.getByRole('button', { name: 'Start build' })).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Stop here' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
   });
 
   it("opens the pill on the sidecar's next pick, and records exactly that pick before Sign off when the pill is untouched", async () => {

@@ -1761,6 +1761,7 @@
     "replace": "Replace",
     "keepThisOne": "Keep this one",
     "openNote": "Open its note",
+    "noNote": "No note yet",
     "leaveStopped": "Leave it stopped",
     "reviewNote": "Review its note",
     "writing": "Waiting for the coordinator to write its note and stop.",
@@ -1918,7 +1919,7 @@
     "import": "Import a file",
     "editRow": "Edit {name}",
     "reimportRow": "Re-import {name}",
-    "clearRow": "Clear {name}",
+    "moreRow": "More for {name}",
     "importRow": "Import a file into {name}",
     "clear": {
       "button": "Clear",

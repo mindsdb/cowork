@@ -538,7 +538,7 @@ interface SelectionToolbarProps {
   onCancel: () => void;
 }
 
-function SelectionToolbar({ at, onHighlight, onNote, onComment, onTodo, picking, saving, failed, onAttach, onCancel }: SelectionToolbarProps) {
+export function SelectionToolbar({ at, onHighlight, onNote, onComment, onTodo, picking, saving, failed, onAttach, onCancel }: SelectionToolbarProps) {
   const { t: library } = useTranslation('factoryLibrary');
   const { t } = useTranslation('factory');
   /* A press on the toolbar keeps the page's selection, which the buttons act on. */
@@ -546,14 +546,14 @@ function SelectionToolbar({ at, onHighlight, onNote, onComment, onTodo, picking,
   return <div role="toolbar" aria-label={t('tray.toolbar.label')} className="library-tray-toolbar" tabIndex={-1}
     style={{ top: at.top, left: at.left }} onMouseDown={keepSelection}>
     {picking ? <>
-      <button type="button" disabled={saving} onClick={onAttach}>{library('margin.attach')}</button>
-      <button type="button" disabled={saving} onClick={onCancel}>{library('history.cancel')}</button>
+      <Button variant="subtle" size="sm" disabled={saving} onClick={onAttach}>{library('margin.attach')}</Button>
+      <Button variant="subtle" size="sm" disabled={saving} onClick={onCancel}>{library('history.cancel')}</Button>
       {failed && <span role="alert">{library('margin.failed')}</span>}
     </> : <>
-      <button type="button" onClick={onHighlight}>{t('tray.toolbar.highlight')}<Kbd>h</Kbd></button>
-      <button type="button" onClick={onNote}>{t('tray.toolbar.note')}<Kbd>n</Kbd></button>
-      {onComment && <button type="button" onClick={onComment}>{library('margin.comment')}</button>}
-      <button type="button" onClick={onTodo}>{t('tray.toolbar.todo')}<Kbd>⇧C</Kbd></button>
+      <Button variant="subtle" size="sm" onClick={onHighlight}>{t('tray.toolbar.highlight')}<Kbd>h</Kbd></Button>
+      <Button variant="subtle" size="sm" onClick={onNote}>{t('tray.toolbar.note')}<Kbd>n</Kbd></Button>
+      {onComment && <Button variant="subtle" size="sm" onClick={onComment}>{library('margin.comment')}</Button>}
+      <Button variant="subtle" size="sm" onClick={onTodo}>{t('tray.toolbar.todo')}<Kbd>⇧C</Kbd></Button>
     </>}
   </div>;
 }

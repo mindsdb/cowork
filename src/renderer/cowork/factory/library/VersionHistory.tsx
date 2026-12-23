@@ -2,6 +2,7 @@ import { useId, useRef, useState, type RefObject } from 'react';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
+import { MoreMenu } from '../../components/ui/MoreMenu';
 import Modal from '../../components/ui/Modal';
 import { dateTitle } from '../inbox/inboxLabels';
 import { useNow } from '../inbox/useNow';
@@ -132,7 +133,7 @@ export function VersionHistory({
             </li>;
           })}
         </ol>
-        {picked && <div className="mt-1 flex flex-wrap items-center gap-1.5">
+        {picked && <div className="mt-1 flex items-center gap-1.5">
           <PickedActions picked={picked} head={picked === newest ? null : newest.version.version}
             connected={connected} readOnlyReason={readOnlyReason} onCompare={onCompare} onOpen={onOpen} onRestore={confirm} />
         </div>}
@@ -150,20 +151,20 @@ interface PickedActionsProps extends Pick<VersionHistoryProps, 'connected' | 're
   onRestore: (version: number) => void;
 }
 
-/* What the picked entry offers. The entry that holds the head has nothing
-   to compare with it, open or restore. */
+/* What the picked entry offers: Compare and Restore, then its run's diff and
+   its text in the ⋯ menu. The entry that holds the head has nothing to
+   compare with it, open or restore, so its run's diff is its one button. */
 function PickedActions({ picked, head, connected, readOnlyReason, onCompare, onOpen, onRestore }: PickedActionsProps) {
   const { t } = useTranslation('factoryLibrary');
   const { run, version: { version } } = picked;
+  const showDiff = run && { label: t('edit.newer.showDiff'), onClick: () => onCompare(run.base_version, run.last_version) };
+  if (head === null) return showDiff && <Button size="sm" onClick={showDiff.onClick}>{showDiff.label}</Button>;
   return <>
-    {run && <Button size="sm" onClick={() => onCompare(run.base_version, run.last_version)}>{t('edit.newer.showDiff')}</Button>}
-    {head !== null && <>
-      <Button size="sm" onClick={() => onCompare(version, head)}>{t('history.compare')}</Button>
-      {onOpen && <Button size="sm" onClick={() => onOpen(version)}>{t('pageView.openVersion', { version })}</Button>}
-      {readOnlyReason ? <span className="font-body text-[12.5px] text-ink-2">
-        {t('file.readOnly', { reason: readOnlyReason })}</span>
-        : connected && <Button size="sm" onClick={() => onRestore(version)}>{t('history.restore', { version })}</Button>}
-    </>}
+    <Button size="sm" onClick={() => onCompare(version, head)}>{t('history.compare')}</Button>
+    {readOnlyReason ? <span className="min-w-0 font-body text-[12.5px] text-ink-2">
+      {t('file.readOnly', { reason: readOnlyReason })}</span>
+      : connected && <Button size="sm" onClick={() => onRestore(version)}>{t('history.restore', { version })}</Button>}
+    <MoreMenu items={[showDiff, onOpen && { label: t('pageView.openVersion', { version }), onClick: () => onOpen(version) }]} />
   </>;
 }
 

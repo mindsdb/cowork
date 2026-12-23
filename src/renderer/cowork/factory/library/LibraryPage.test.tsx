@@ -8,6 +8,7 @@ import type { FileRestore, PageActor, PageFileState, PageSummary, WrittenVersion
 import { emptyTrayAnswer } from './trayFixtures';
 import { WorkItemOpenerProvider } from '../inbox/workItemOpener';
 import { openFactoryAgentPage } from '../agent/agentPage';
+import { pickMore } from '../asks/askRowsTesting';
 import { versionListOf } from './versionListFixtures';
 
 vi.mock('../../api', async importOriginal => ({
@@ -670,7 +671,7 @@ it('links in Comments and notes only the threads no send carries, each in the cl
   render(<LibraryPage {...pageProps} summary={summary} opened={opened} />);
   const card = within(screen.getByRole('complementary', { name: 'Details' })).getByRole('group', { name: 'Comments and notes' });
   const link = await within(card).findByRole('button', { name: 'Open the thread · kept on the page' });
-  expect(link).toHaveClass('library-props__link');
+  expect(link).toHaveClass('btn-link', 'library-props__link');
   expect(link.closest('ul')).toHaveClass('library-props__threads');
   expect(within(card).queryByRole('button', { name: /sent to Build/ })).toBeNull();
   expect(card).not.toHaveTextContent('sent to Build');
@@ -945,7 +946,7 @@ it('opens an old version from the Activity view with Open version', async () => 
   fireEvent.click(screen.getByRole('tab', { name: 'Activity' }));
   const activity = screen.getByRole('tabpanel', { name: 'Activity' });
   fireEvent.click(await within(activity).findByRole('button', { name: /^Version 1/ }));
-  fireEvent.click(within(activity).getByRole('button', { name: 'Open version 1' }));
+  await pickMore('Open version 1', activity);
   const dialog = await screen.findByRole('dialog');
   expect(await within(dialog).findByText('Version 1 of the page.')).toBeInTheDocument();
 });

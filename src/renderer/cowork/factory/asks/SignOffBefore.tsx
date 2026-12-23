@@ -24,6 +24,7 @@ import { useTranslation } from '../../../lib/i18n';
 import { SIGN_OFF_NEXT_START_MARKER, type FactoryStartPick, type FlowAgent, type WorkItemMode, type WorkKind } from '../../../../shared/factory-contract';
 import { settingsStopStart } from '../../../../shared/factory-permission';
 import { writesCode } from '../../../../shared/factory-worktree';
+import Button from '../../components/ui/Button';
 import { copyText } from '../../lib/clipboard';
 import { servesFactoryApiMarker } from '../factoryVersion';
 import { useFactoryVersion } from '../useFactoryVersion';
@@ -96,9 +97,9 @@ export function SignOffBefore({ ask, nextAgent, agent, pick, checks, workKind, w
     {line && <div className="factory-ask__next-start-line">
       <div className="factory-ask__next-start-line-head">
         <span id={startLineLabel}>{t('handoff.startLine')}</span>
-        <button type="button" aria-describedby={startLineLabel} onClick={async () => {
+        <Button variant="link" aria-describedby={startLineLabel} onClick={async () => {
           setCopyStatus(await copyText(line) ? 'copied' : 'copyFailed');
-        }}>{t('turnActions.copy', { ns: 'chat' })}</button>
+        }}>{t('turnActions.copy', { ns: 'chat' })}</Button>
         {copyStatus && <span role="status">{t('turnActions.' + copyStatus, { ns: 'chat' })}</span>}
       </div>
       <p className="factory-ask__next-start-line-text" aria-labelledby={startLineLabel}>{line}</p>

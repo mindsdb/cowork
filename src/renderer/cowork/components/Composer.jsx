@@ -1573,13 +1573,12 @@ export default function Composer({
                           <div className="py-2 px-3.5 text-sm text-ink-3">
                             {noConnectorsBefore}
                             {onNavigateToConnectors ? (
-                              <button
-                                type="button"
+                              <Button
+                                variant="link"
                                 onClick={navigateToConnectors}
-                                className="m-0 p-0 border-0 bg-transparent text-accent [font:inherit] cursor-pointer underline underline-offset-2"
                               >
                                 {t('composer.menu.connectAppsAndData')}
-                              </button>
+                              </Button>
                             ) : (
                               t('composer.menu.connectAppsAndData')
                             )}

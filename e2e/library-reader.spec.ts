@@ -4,6 +4,7 @@ import { test, expect, type Locator, type Page } from '@playwright/test';
 import { TRAY_ATTENTION_REASONS, TRAY_REASONS, type TrayReason } from '../src/shared/factory-contract';
 import type { LibraryThread, ThreadChange } from '../src/renderer/cowork/factory/library/threadModel';
 import { SUPPORTED_LOCALES } from '../src/shared/i18n/locales';
+import { buttonRow } from './helpers/button-row';
 
 /* happy-dom has no layout, so whether the reader keeps its place when a new
    version adds blocks above it, and whether the page's end still scrolls
@@ -181,7 +182,7 @@ async function highlight(page: Page, words: string) {
 async function openTray(page: Page): Promise<Locator> {
   await expect(page.locator('.library-page')).toBeVisible();
   const panel = page.locator('.library-panel');
-  if (!await panel.isVisible()) await page.locator('.library-page .factory-panel-toggle').click();
+  if (!await panel.isVisible()) await page.locator('.library-page .factory-pills-row__actions button').click();
   await expect(panel).toBeVisible();
   expect((await panel.boundingBox())!.width).toBe(360);
   return panel.locator('[data-tray]');
@@ -349,10 +350,10 @@ test('Sent resolves an answered send, and a returned send\'s reason shows again 
   await expect(tray.getByText('Is the hash read cached too?')).toBeVisible();
   await expect(tray.getByRole('button', { name: 'Send anyway' })).toHaveCount(0);
 
-  /* The tray's cyan comes from the accent on the dark theme too, near the boards' cyan-300. */
+  /* A note's actions are the shared text links, in the dark theme's accent, and follow a changed accent. */
   const remove = tray.getByRole('button', { name: 'Remove note 1' });
   const cyan = channels(await remove.evaluate(el => getComputedStyle(el).color));
-  [0x67, 0xE8, 0xF9].forEach((channel, at) => expect(Math.abs(cyan[at] - channel), String(cyan)).toBeLessThanOrEqual(12));
+  expect(cyan.slice(0, 3)).toEqual([0x22, 0xD3, 0xEE]);
   await page.evaluate(() => document.body.style.setProperty('--accent', 'rgb(240, 80, 40)'));
   expect(channels(await remove.evaluate(el => getComputedStyle(el).color))).not.toEqual(cyan);
   await page.evaluate(() => document.body.style.removeProperty('--accent'));
@@ -493,7 +494,7 @@ const named = (text: string) => text.replaceAll('{agent}', 'Plan');
 const footerWords = (tray: Locator) => tray.locator('.library-tray-footer [role="status"] span');
 
 for (const locale of SUPPORTED_LOCALES) {
-  test(`a proposed send with a missing checkout explains why Reopen is disabled in ${locale}`, async ({ page }) => {
+  test(`a proposed send with a missing checkout offers the coordinator in Reopen's place, on one line, in ${locale}`, async ({ page }) => {
     const file = path.join(__dirname, '../src/shared/i18n/locales', locale, 'factoryLibrary.json');
     const words = JSON.parse(readFileSync(file, 'utf8')).traySent.reopenOff.checkout_unavailable as string;
     await page.goto(`/?tray=delivery&checkout=missing&lang=${locale}`);
@@ -501,8 +502,13 @@ for (const locale of SUPPORTED_LOCALES) {
     await unfoldSent(tray);
     const row = tray.locator('[data-send-id="send-proposed"]');
     await fitsTheTray(row.locator('[data-reopen-off="checkout_unavailable"]'), named(words), 'missing checkout in Proposed');
-    await expect(row.locator('[data-reopen]')).toBeDisabled();
-    await expect(row.locator('[data-transfer]')).toBeEnabled();
+    /* Send to the coordinator, Resolve and ⋯, whose menu holds the Reopen that is off. */
+    const buttons = row.getByRole('button');
+    await expect(buttons).toHaveCount(3);
+    await expect(buttons.first()).toBeEnabled();
+    expect(await buttonRow(buttons, row)).toEqual({ answers: 2, lines: 1, heights: [28], inside: true, wrapped: [] });
+    await buttons.last().click();
+    await expect(page.getByRole('menuitem').first()).toBeDisabled();
   });
 
   test(`every reason a send comes back with wraps to ${MAX_REASON_LINES} lines or fewer in ${locale}`, async ({ page }) => {
@@ -985,7 +991,8 @@ test('the notes go to the selected recipient and an answered start line opens an
   await panel.getByRole('button', { name: 'Send to Coordinator' }).click();
   await expect(panel.locator('[data-send-id="send-new"]')).toContainText('Coordinator');
   const stalled = panel.locator('[data-send-id="send-stalled"]');
-  await stalled.getByRole('button', { name: 'Send to the coordinator' }).click();
+  await stalled.getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: 'Send to the coordinator' }).click();
   await expect(stalled).toContainText('To Coordinator');
   await panel.locator('[data-send-id="send-answered"]').getByRole('button', { name: 'New work item' }).click();
   await expect(page.getByRole('textbox').first()).toHaveValue('Cache the planner’s file hashes for the duration of each turn.');

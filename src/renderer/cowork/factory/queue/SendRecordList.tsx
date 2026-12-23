@@ -107,7 +107,7 @@ function SendRecordItem({ row, agent, reread, onResolved }: {
     </p>}
     <p className={`${STATE_LINE} ${tone}`} data-reason={row.reason ?? undefined}>{line}</p>
     {problem && <p role="alert" className="m-0 font-body text-[12.5px] font-medium text-danger">{problemText(t, library, problem, agent)}</p>}
-    {stalled && <div className="flex flex-wrap gap-1.5">
+    {stalled && <div className="flex gap-1.5">
       {problem?.kind !== 'closed' && <Button size="sm" data-retry="" disabled={busy} onClick={() => { void retry(); }}>
         {library(row.state === 'finished_unanswered' ? 'traySent.askAgain' : 'traySent.retry')}
       </Button>}

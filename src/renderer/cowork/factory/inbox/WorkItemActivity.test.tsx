@@ -365,4 +365,13 @@ describe("Activity's times and filters", () => {
     expect(Array.from(within(screen.getByRole('group', { name: 'Show' })).getAllByRole('button'), chip => chip.textContent))
       .toEqual(['All', 'Asks', 'Agents', 'Findings', 'Description', 'Comments']);
   });
+
+  /* Each class the filter replaces is dropped, so its box holds in either order of the CSS. */
+  it("draws each filter as Badge's chip, 24px high in the muted ink", () => {
+    render(<ActivityView entries={entries({})} filter="all" onFilter={vi.fn()} models={undefined} onOpenFinding={vi.fn()} userInitials="AM" />);
+    for (const chip of within(screen.getByRole('group', { name: 'Show' })).getAllByRole('button')) {
+      expect(chip).toHaveClass('h-[24px]', 'px-[10px]', 'text-ink-3', 'rounded-[6px]', 'border-solid', 'border-line-2', 'text-[12px]');
+      for (const name of ['h-[22px]', 'px-[8px]', 'text-ink-2']) expect(chip).not.toHaveClass(name);
+    }
+  });
 });

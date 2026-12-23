@@ -2,9 +2,27 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { GitPullRequest } from 'lucide-react';
 import { describe, expect, it } from 'vitest';
-import { AccessChip, AttentionChip, PropertyChip, UltracodeChip } from './Chip';
+import { badgeVariants } from '../../components/ui/Badge';
+import { AccessChip, AttentionChip, Chip, PropertyChip, UltracodeChip } from './Chip';
 
 const FULL_ACCESS_TIP = 'Runs commands and edits files without asking you';
+
+/* The box's own border, fill and ink, which a tint replaces. */
+const PLAIN = ['border-line-2', 'bg-transparent', 'text-ink-2'];
+
+function expectTint(chip: HTMLElement, ...tint: string[]) {
+  expect(chip).toHaveClass(...tint);
+  for (const name of PLAIN) expect(chip).not.toHaveClass(name);
+}
+
+describe('Chip', () => {
+  it("draws Badge's chip, with its lead before its value", () => {
+    render(<Chip lead={<i data-testid="lead" />}>High</Chip>);
+    const chip = screen.getByText('High');
+    expect(chip).toHaveClass('factory-chip', ...badgeVariants({ shape: 'chip' }).split(' '));
+    expect(chip.firstElementChild).toContainElement(screen.getByTestId('lead'));
+  });
+});
 
 describe('PropertyChip', () => {
   it('shows its icon in the muted ink before its value', () => {
@@ -23,7 +41,8 @@ describe('AttentionChip', () => {
 
   it('counts the open asks in amber', () => {
     const { rerender } = render(<AttentionChip count={2} />);
-    expect(screen.getByText('2 asks')).toHaveClass('factory-chip--attention');
+    expectTint(screen.getByText('2 asks'), 'text-warning-text',
+      'border-[color-mix(in_srgb,var(--warning)_35%,transparent)]', 'bg-[color-mix(in_srgb,var(--warning)_8%,transparent)]');
     rerender(<AttentionChip count={1} />);
     expect(screen.getByText('1 ask')).toBeInTheDocument();
   });
@@ -32,7 +51,8 @@ describe('AttentionChip', () => {
 describe('UltracodeChip', () => {
   it('shows on a Claude Code agent with Ultracode on', () => {
     render(<UltracodeChip harness="claude_code" on />);
-    expect(screen.getByText('Ultracode')).toHaveClass('factory-chip--ultracode');
+    expectTint(screen.getByText('Ultracode'), 'text-[color:var(--factory-ultracode-ink)]',
+      'border-[color-mix(in_srgb,var(--accent)_30%,transparent)]', 'bg-[color-mix(in_srgb,var(--accent)_10%,transparent)]');
   });
 
   it.each([
@@ -72,6 +92,7 @@ describe('AccessChip', () => {
     render(<AccessChip harness="codex_engine" mode="full_access" />);
     await userEvent.tab();
     expect(screen.getByText('Full access')).toHaveFocus();
+    expect(screen.getByText('Full access')).toHaveClass('cursor-default', 'focus-visible:[outline:2px_solid_var(--accent)]', 'hover:border-[color:var(--factory-line-hover)]');
     await waitFor(() => expect(bubble()).toBeInTheDocument());
   });
 
@@ -85,7 +106,7 @@ describe('AccessChip', () => {
     render(<AccessChip harness="codex_engine" mode="workspace" />);
     const chip = screen.getByText('Approve for me');
     expect(chip).not.toHaveAttribute('tabindex');
-    expect(chip).not.toHaveClass('factory-chip--tip');
+    expect(chip).not.toHaveClass('cursor-default');
     await userEvent.hover(chip);
     expect(screen.queryByText(FULL_ACCESS_TIP)).toBeNull();
   });

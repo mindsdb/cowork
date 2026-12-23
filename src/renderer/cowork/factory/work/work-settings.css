@@ -1,7 +1,0 @@
-/* F-Work-worktree-folders' Change folder… and Use Cowork's data folder on
-   Settings › Factory › Work: 8px in, at 12px. Each keeps its variant's fill
-   and border, which change on hover. */
-.btn.sm.factory-work__folder-button {
-  padding: 0 8px;
-  font-size: 12px;
-}

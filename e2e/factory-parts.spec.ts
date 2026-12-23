@@ -79,8 +79,8 @@ test('every kind chip draws its icon in the muted ink, with no dot and no fill',
 
 test('Codex’s Ultra fills the meter in cyan with a plain border, apart from the tinted Ultracode chip', async ({ page }) => {
   await open(page);
-  const ultra = page.locator('.factory-chip--ultra');
-  const ultracode = page.getByTestId('chips').locator('.factory-chip--ultracode');
+  const ultra = page.getByTestId('effort').locator('.factory-chip').last();
+  const ultracode = page.getByTestId('chips').getByText('Ultracode');
   const high = page.getByTestId('effort').locator('.factory-chip').nth(2);
   expect(await style(ultra, 'background-color')).toBe('rgba(0, 0, 0, 0)');
   expect(await style(ultra, 'border-color')).toBe(await style(high, 'border-color'));
@@ -98,8 +98,8 @@ test('Codex’s Ultra fills the meter in cyan with a plain border, apart from th
    surfaces reach the parts in Dark as they do in Light. */
 test('a custom look in Dark gives the Ultracode text, the Ultra meter and the group bar its own accent', async ({ page }) => {
   await open(page, '?skin=custom&accent=%2322c55e');
-  const ultracode = page.getByTestId('chips').locator('.factory-chip--ultracode');
-  const ultra = page.locator('.factory-chip--ultra');
+  const ultracode = page.getByTestId('chips').getByText('Ultracode');
+  const ultra = page.getByTestId('effort').locator('.factory-chip').last();
   expect(await style(ultracode, 'color')).not.toBe('rgb(103, 232, 249)');
   expect(await style(ultra, 'color')).toBe(await style(ultracode, 'color'));
   expect(await style(ultra.locator('.factory-meter__step--filled').first(), 'background-color')).toBe('rgb(34, 197, 94)');
@@ -657,7 +657,14 @@ test.describe("a Claude Code agent's own plan and question", () => {
     });
     /* Opens a frame's row's Details, with neither the pointer nor the focus on a box. */
     const details = async (frame: string, name: string) => {
-      await page.locator(`[data-state="${frame}"] .factory-ask-row`).getByRole('button', { name: /^Details / }).click();
+      const row = page.locator(`[data-state="${frame}"] .factory-ask-row`);
+      /* Details is a button beside one answer, and in ⋯ after two. */
+      const button = row.getByRole('button', { name: /^Details / });
+      if (await button.count()) await button.click();
+      else {
+        await row.getByRole('button', { name: /^More actions / }).click();
+        await page.getByRole('menuitem', { name: 'Details' }).click();
+      }
       const dialog = page.getByRole('dialog', { name });
       await expect(dialog).toBeVisible();
       await page.mouse.move(0, 0);
@@ -709,65 +716,39 @@ test.describe("a Claude Code agent's own plan and question", () => {
     }
   });
 
-  /* The hand-off board's order (3c): Revise plan · Stop here, a rule, then
-     Build's picks joined to Start build ⌘↵, then the row's Details. */
-  test('a 300px hand-off row wraps the joined control under Revise plan · Stop here, with no overlap, the pill at its minimum or wider, and Start build whole', async ({ page }) => {
-    await openAgent(page, '?case=plan-cards');
-    const row = page.locator('[data-state="17 · Narrowest: the hand-off row"] .factory-ask-row');
-    const pill = row.getByRole('button', { name: /’s picks: / });
-    await expect(pill).toContainText('Claude · Opus 5.5 · High');
-    const bounds = await box(row);
-    const names = ['Revise plan', 'Stop here', /’s picks: /, /^Start build/, 'Details'];
-    const parts: Awaited<ReturnType<typeof box>>[] = [];
-    for (const name of names) {
-      const button = row.getByRole('button', { name });
-      await expect(button).toBeVisible();
-      const part = await box(button);
-      expect.soft(part.x, String(name)).toBeGreaterThanOrEqual(bounds.x);
-      expect.soft(part.x + part.width, String(name)).toBeLessThanOrEqual(bounds.x + bounds.width);
-      expect.soft(part.y + part.height, String(name)).toBeLessThanOrEqual(bounds.y + bounds.height);
-      parts.push(part);
-    }
-    /* No two parts overlap. */
-    for (const [index, a] of parts.entries()) for (const [other, b] of parts.entries()) {
-      if (other <= index) continue;
-      const apart = a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
-      expect.soft(apart, `${String(names[index])} and ${String(names[other])}`).toBe(true);
-    }
-    const [revise, stop, picks, start] = parts;
-    /* The pair keeps one line, and the joined control takes its own line under it, at the row's end. */
-    expect(revise.y).toBeCloseTo(stop.y, 0);
-    expect(revise.x + revise.width).toBeLessThanOrEqual(stop.x);
-    expect(picks.y).toBeGreaterThanOrEqual(stop.y + stop.height);
-    expect(start.x).toBeCloseTo(picks.x + picks.width, 0);
-    expect(start.y).toBeCloseTo(picks.y, 0);
-    const handOff = await box(row.locator('.factory-ask__handoff'));
-    expect(start.x + start.width).toBeCloseTo(handOff.x + handOff.width, 0);
-    await expect(row.locator('.factory-ask__handoff-rule')).toHaveCSS('visibility', 'hidden');
-    /* The pill keeps its minimum width and cuts its words, and Start build is never cut. */
-    const minimum = parseFloat(await style(pill, 'min-width'));
-    expect(minimum).toBeGreaterThan(0);
-    expect(picks.width).toBeGreaterThanOrEqual(minimum);
-    const words = row.locator('.factory-ask__next-picks-text');
-    await expect(words).toHaveCSS('text-overflow', 'ellipsis');
-    await expect(words).toHaveCSS('white-space', 'nowrap');
-    const startButton = row.getByRole('button', { name: /^Start build/ });
-    expect(await startButton.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
-  });
-
-  test('a 680px hand-off row keeps Revise plan · Stop here, the rule and the joined control on one line', async ({ page }) => {
-    await openAgent(page, '?case=plan-cards');
-    const row = page.locator('[data-state="18 · The hand-off row"] .factory-ask-row');
-    await expect(row.getByRole('button', { name: /’s picks: / })).toContainText('Claude · Opus 5.5 · High');
-    const parts = [];
-    for (const name of ['Revise plan', 'Stop here', /’s picks: /, /^Start build/]) parts.push(await box(row.getByRole('button', { name })));
-    const [revise, stop, picks, start] = parts;
-    for (const part of parts) expect(part.y + part.height / 2).toBeCloseTo(revise.y + revise.height / 2, 0);
-    expect(revise.x + revise.width).toBeLessThanOrEqual(stop.x);
-    expect(stop.x + stop.width).toBeLessThan(picks.x);
-    expect(start.x).toBeCloseTo(picks.x + picks.width, 0);
-    await expect(row.locator('.factory-ask__handoff-rule')).toHaveCSS('visibility', 'visible');
-  });
+  /* The board's Button row: Revise plan, Build's picks joined to Start build
+     ⌘↵, then ⋯ with Stop here and Details, on one line at every width. */
+  for (const [state, whole] of [['17 · Narrowest: the hand-off row', false], ['18 · The hand-off row', true]] as const) {
+    test(`${state} keeps one line of whole buttons at one height`, async ({ page }) => {
+      await openAgent(page, '?case=plan-cards');
+      const row = page.locator(`[data-state="${state}"] .factory-ask-row`);
+      const pill = row.getByRole('button', { name: /’s picks: / });
+      await expect(pill).toContainText('Claude · Opus 5.5 · High');
+      const bounds = await box(row);
+      const parts: Awaited<ReturnType<typeof box>>[] = [];
+      for (const name of ['Revise plan', /’s picks: /, /^Start build/, /^More actions/]) {
+        const part = await box(row.getByRole('button', { name }));
+        expect.soft(part.height, String(name)).toBe(28);
+        expect.soft(part.y, String(name)).toBeCloseTo(parts[0]?.y ?? part.y, 0);
+        expect.soft(part.x + part.width, String(name)).toBeLessThanOrEqual(bounds.x + bounds.width);
+        parts.push(part);
+      }
+      const [revise, picks, start, more] = parts;
+      expect(revise.x).toBeGreaterThanOrEqual(bounds.x);
+      expect(picks.x - (revise.x + revise.width)).toBeCloseTo(6, 0);
+      expect(start.x).toBeCloseTo(picks.x + picks.width, 0);
+      expect(more.x - (start.x + start.width)).toBeCloseTo(6, 0);
+      /* The pill keeps its minimum width and cuts its words, and Start build is never cut. */
+      const minimum = parseFloat(await style(pill, 'min-width'));
+      expect(minimum).toBeGreaterThan(0);
+      expect(picks.width).toBeGreaterThanOrEqual(minimum);
+      const words = row.locator('.factory-ask__next-picks-text');
+      await expect(words).toHaveCSS('text-overflow', 'ellipsis');
+      const fits = (element: Element) => element.scrollWidth <= element.clientWidth;
+      expect(await row.getByRole('button', { name: /^Start build/ }).evaluate(fits)).toBe(true);
+      if (whole) expect(await words.evaluate(fits)).toBe(true);
+    });
+  }
 
   /* WI-A5-HandOff: Build's picks panel hangs 8px under the joined control,
      its right edge in line with Start build, at the board's 372px, and holds
@@ -1150,4 +1131,345 @@ test.describe("links in an agent's Terminal", () => {
     expect(await opened()).toHaveLength(2);
     expect(dialogs).toEqual([]);
   });
+});
+
+/* Code mode's terminal, drawn by real xterm (code-terminal.html). */
+test.describe("Code mode's terminal", () => {
+  const sent = (page: Page) => page.evaluate(() => (window as unknown as { fixtureTerminal: { starts: string[]; resizes: string[] } }).fixtureTerminal);
+
+  for (const [name, query] of [['a shell it starts', ''], ['a shell that already runs', '&case=running']]) {
+    test(`draws ${name} at 13px on a solid background, with no error`, async ({ page }) => {
+      const failures: string[] = [];
+      page.on('pageerror', (error) => failures.push(error.message));
+      await page.goto('/code-terminal.html?codeFixture=normal' + query);
+      const rows = page.locator('.code-terminal__screen .xterm-rows');
+      await expect(rows).toContainText('caf\u00e9');
+      await expect(rows).toContainText('ready');
+      expect(await style(rows, 'font-size')).toBe('13px');
+      /* The color xterm paints from its theme, before the panel's own CSS. */
+      const background = await page.locator('.code-terminal .xterm-viewport').evaluate((viewport) => (viewport as HTMLElement).style.backgroundColor);
+      expect(channels(background)[3]).toBe(1);
+      expect(background).toBe(await style(page.locator('.code-terminal'), 'background-color'));
+      await expect(page.locator('.code-terminal .xterm-helper-textarea')).toBeFocused();
+      await expect(page.locator('.code-terminal__error')).toHaveCount(0);
+      const { starts, resizes } = await sent(page);
+      expect(starts).toHaveLength(query ? 0 : 1);
+      for (const size of [...starts, ...resizes]) {
+        const [cols, lines] = size.split('x').map(Number);
+        expect(cols, size).toBeGreaterThan(80);
+        expect(lines, size).toBeGreaterThan(5);
+      }
+      expect(failures).toEqual([]);
+      await shot(page, `code-terminal${query && '-running'}`, page.locator('.code-terminal'));
+    });
+  }
+});
+
+/* The parts Cowork and Factory share look the same whichever side of the app's
+   CSS Tailwind loads on: the web build and this suite's / load a part's CSS
+   after Tailwind, and the desktop app loads it before. The expected values are
+   the design's, written out here rather than read from the components. */
+test.describe('the shared parts in both CSS orders', () => {
+  type Look = Record<string, string>;
+
+  /* A value may name a token or inherit, such as var(--line-2). A probe beside
+     the part, at the font size the part should have, resolves it as the part
+     would. */
+  async function expectLook(part: Locator, look: Look) {
+    await expect.poll(() => part.evaluate((element, expected) => {
+      const probe = document.createElement('div');
+      element.parentElement!.append(probe);
+      const wrong: string[] = [];
+      for (const [property, value] of Object.entries(expected)) {
+        probe.style.cssText = `border-style: solid; outline-style: solid; font-size: ${expected['font-size'] ?? 'inherit'}; ${property}: ${value}`;
+        if (!probe.style.getPropertyValue(property)) wrong.push(`${property}: ${value} is not CSS`);
+        const want = getComputedStyle(probe).getPropertyValue(property);
+        const got = getComputedStyle(element).getPropertyValue(property);
+        if (got !== want) wrong.push(`${property}: ${got}, not ${want}`);
+      }
+      probe.remove();
+      return wrong;
+    }, look)).toEqual([]);
+  }
+
+  const sides = (property: (side: string) => string, value: string): Look =>
+    Object.fromEntries(['top', 'right', 'bottom', 'left'].map(side => [property(side), value]));
+  const border = (color: string): Look => ({
+    ...sides(side => `border-${side}-width`, '1px'),
+    ...sides(side => `border-${side}-style`, 'solid'),
+    ...sides(side => `border-${side}-color`, color),
+  });
+  const padding = (block: string, inline: string): Look => ({
+    'padding-top': block, 'padding-bottom': block, 'padding-left': inline, 'padding-right': inline,
+  });
+  const radius = (value: string): Look => Object.fromEntries(
+    ['top-left', 'top-right', 'bottom-right', 'bottom-left'].map(corner => [`border-${corner}-radius`, value]));
+  const RING: Look = {
+    'outline-width': '2px', 'outline-style': 'solid', 'outline-color': 'var(--accent)', 'outline-offset': '2px',
+  };
+  const INHERITED_FONT: Look = { 'font-family': 'inherit', 'font-weight': 'inherit', 'line-height': 'inherit' };
+
+  const PILL: Look = {
+    display: 'flex', 'align-items': 'center', 'column-gap': '6px', 'flex-grow': '0', 'flex-shrink': '0',
+    height: '26px', ...sides(side => `margin-${side}`, '0px'), ...padding('0px', '10px'),
+    ...border('var(--line-2)'), ...radius('7px'), 'background-color': 'transparent', color: 'var(--ink-2)',
+    ...INHERITED_FONT, 'font-weight': '400', 'font-size': '12.5px', 'white-space': 'nowrap', cursor: 'pointer', opacity: '1',
+  };
+  const PILL_SELECTED: Look = { ...PILL, 'background-color': 'var(--surface-3)', color: 'var(--ink)' };
+  const COUNT: Look = { 'font-weight': '500', color: 'var(--ink-3)', 'font-size': '12.5px' };
+  const COUNT_SELECTED: Look = { ...COUNT, color: 'var(--ink-2)' };
+
+  const CHIP: Look = {
+    display: 'flex', 'align-items': 'center', 'column-gap': '5px', 'flex-grow': '0', 'flex-shrink': '0',
+    height: '22px', ...padding('0px', '8px'), ...border('var(--line-2)'), ...radius('6px'),
+    'background-color': 'transparent', color: 'var(--ink-2)', ...INHERITED_FONT, 'font-size': '12px', 'white-space': 'nowrap',
+  };
+
+  /* A text link: the accent, darker in light, 12.5px, with no box and no line until the pointer
+     or the keyboard is on it. */
+  const LINK: Look = {
+    ...padding('0px', '0px'), ...sides(side => `border-${side}-width`, '0px'), 'background-color': 'transparent', 'box-shadow': 'none',
+    color: 'var(--link-ink)', ...INHERITED_FONT, 'font-weight': '400', 'font-size': '12.5px',
+    'text-decoration-line': 'none', cursor: 'pointer', opacity: '1',
+  };
+  const LINK_HOVER: Look = { ...LINK, 'text-decoration-line': 'underline', 'text-underline-offset': '2px' };
+  const LINK_FOCUS: Look = { ...LINK_HOVER, ...RING };
+
+  /* A small quiet Button, with no line and no fill at rest. */
+  const QUIET: Look = {
+    display: 'flex', 'align-items': 'center', 'justify-content': 'center', height: '28px', ...border('transparent'), ...radius('6px'),
+    'background-color': 'transparent', 'box-shadow': 'none', color: 'var(--ink-3)',
+    'font-family': 'var(--font-sans)', 'font-size': '12px', 'font-weight': '500', cursor: 'pointer', opacity: '1',
+  };
+  const TOGGLE: Look = { ...QUIET, width: '28px', ...padding('0px', '0px') };
+  const TOGGLE_ON: Look = { ...TOGGLE, 'background-color': 'var(--surface-3)', color: 'var(--ink)' };
+
+  /* A picker in a composer's toolbar, with no line and no fill at rest. */
+  const PICKER: Look = {
+    display: 'flex', 'align-items': 'center', height: '28px', ...padding('0px', '10px'), ...border('transparent'), ...radius('8px'),
+    'background-color': 'transparent', color: 'var(--ink-2)', 'font-family': 'var(--font-sans)', 'font-size': '13px',
+    cursor: 'pointer', opacity: '1',
+  };
+  const PICKER_OPEN: Look = { ...PICKER, 'background-color': 'var(--surface-2)', color: 'var(--ink)' };
+  /* The harness pick outside a composer's toolbar, and its menu's own box. */
+  const HARNESS_PILL: Look = {
+    height: '28px', ...border('var(--line-2)'), ...radius('8px'), 'background-color': 'transparent', color: 'var(--ink-2)',
+    'font-size': '12.5px', 'font-weight': '500', cursor: 'pointer',
+  };
+  const HARNESS_PILL_OPEN: Look = {
+    ...HARNESS_PILL, ...border('color-mix(in srgb, var(--accent) 55%, var(--line-2))'), 'background-color': 'var(--accent-bg)',
+  };
+  const HARNESS_BOX: Look = {
+    ...padding('6px', '6px'), ...border('var(--line-2)'), ...radius('12px'), 'background-color': 'var(--surface-raised)', color: 'var(--ink)',
+    /* Tailwind's shadow utility puts its two ring layers, empty here, before the shadow. */
+    'box-shadow': '0 0 0 0 transparent, 0 0 0 0 transparent, var(--sh-popup)', 'animation-name': 'none',
+  };
+  const mix = (color: string, percent: number) => `color-mix(in srgb, ${color} ${percent}%, transparent)`;
+
+  const ORDERS = [
+    { name: 'Tailwind first', page: '', tailwindLast: false },
+    { name: 'Tailwind last', page: 'tailwind-last.html', tailwindLast: true },
+  ];
+  for (const order of ORDERS) for (const theme of ['dark', 'light']) {
+    test.describe(`${order.name}, ${theme}`, () => {
+      test.beforeEach(async ({ page }) => {
+        await open(page, `${order.page}?view=shared&theme=${theme}`);
+        /* Vite names each style element after its file, in load order. */
+        const files = await page.locator('style[data-vite-dev-id]').evaluateAll(styles =>
+          styles.map(element => element.getAttribute('data-vite-dev-id')!.split('/').pop()));
+        for (const file of ['globals.css', 'parts.css', 'work-item-page.css', 'change-card.css', 'tray.css', 'chat.css', 'code.css', 'coordinator-panel.css', 'start-box.css', 'harness-menu.css']) {
+          expect(files).toContain(file);
+          expect(files.indexOf('tailwind.css') > files.indexOf(file)).toBe(order.tailwindLast);
+        }
+      });
+
+      test('the view pills and their row', async ({ page }) => {
+        const row = page.getByTestId('shared-pills').locator('.factory-pills-row');
+        await expectLook(row, {
+          display: 'flex', 'align-items': 'center', 'column-gap': '6px', height: '46px', 'padding-left': '22px', 'padding-right': '12px',
+        });
+        const list = row.getByRole('tablist');
+        await expectLook(list, {
+          display: 'flex', 'align-items': 'center', 'column-gap': '6px', 'min-width': '0px', 'border-bottom-width': '0px',
+        });
+        const [open8, done14, all, closed] = ['Open 8', 'Done 14', 'All', 'Closed'].map(name => row.getByRole('tab', { name, exact: true }));
+        await expectLook(open8, PILL_SELECTED);
+        await expectLook(open8.locator('span'), COUNT_SELECTED);
+        await expectLook(done14, PILL);
+        await expectLook(done14.locator('span'), COUNT);
+        await expectLook(all, PILL);
+        await expectLook(closed, { ...PILL, cursor: 'default', opacity: '0.5' });
+        expect((await box(open8)).height).toBe(26);
+        expect((await box(open8)).x - (await box(row)).x).toBe(EDGE);
+        expect((await box(done14)).x - (await box(open8)).x - (await box(open8)).width).toBeCloseTo(6, 1);
+        await page.keyboard.press('Tab');
+        await expect(open8).toBeFocused();
+        await expectLook(open8, { ...PILL_SELECTED, ...RING });
+      });
+
+      test('the plain, attention, Ultracode and tip chips', async ({ page }) => {
+        const [plain, attention, ultracode, tip] = await page.getByTestId('shared-chips').locator('.factory-chip').all();
+        await expectLook(plain, CHIP);
+        await expectLook(attention, {
+          ...CHIP, ...border(mix('var(--warning)', 35)), 'background-color': mix('var(--warning)', 8), color: 'var(--warning-text)',
+        });
+        await expectLook(ultracode, {
+          ...CHIP, ...border(mix('var(--accent)', 30)), 'background-color': mix('var(--accent)', 10), color: 'var(--factory-ultracode-ink)',
+        });
+        await expectLook(tip, { ...CHIP, cursor: 'default' });
+        /* The selected pill is the page's first tab stop, and the tip chip its second. */
+        await page.keyboard.press('Tab');
+        await page.keyboard.press('Tab');
+        await expect(tip).toBeFocused();
+        await expectLook(tip, {
+          ...CHIP, ...border('var(--factory-line-hover)'), 'background-color': mix('var(--ink)', 4), cursor: 'default', ...RING,
+        });
+        for (const chip of [plain, attention, ultracode, tip]) expect((await box(chip)).height).toBe(22);
+      });
+
+      test("Activity's filters, which are chips on a button", async ({ page }) => {
+        const filter: Look = { ...CHIP, height: '24px', ...padding('0px', '10px'), color: 'var(--ink-3)', cursor: 'pointer' };
+        const [all, asks] = await page.getByTestId('shared-filters').getByRole('button').all();
+        await expectLook(all, { ...filter, 'background-color': 'var(--surface-3)', color: 'var(--ink)' });
+        await expectLook(asks, filter);
+        await asks.press('Shift');
+        await expectLook(asks, { ...filter, ...RING });
+      });
+
+      test('the underline tabs and a default badge', async ({ page }) => {
+        const tab: Look = {
+          ...sides(side => `border-${side}-width`, '0px'), 'border-bottom-width': '2px', 'border-bottom-color': 'transparent',
+          ...padding('6px', '12px'), 'margin-bottom': '-1px', ...radius('0px'), 'background-color': 'transparent', color: 'var(--ink-3)',
+          ...INHERITED_FONT, 'font-size': '12px', cursor: 'pointer',
+        };
+        const tabs = page.getByTestId('shared-tabs');
+        await expectLook(tabs.getByRole('tab', { name: 'Overview' }), { ...tab, 'border-bottom-color': 'var(--accent)', color: 'var(--ink)' });
+        await expectLook(tabs.getByRole('tab', { name: 'Activity' }), tab);
+        /* A badge shows no line: its classes set a border's width and color but
+           no style, and this app loads no reset that sets one. */
+        await expectLook(page.getByTestId('shared-badge').getByText('Beta'), {
+          display: 'inline-flex', 'align-items': 'center', 'column-gap': '4px', height: '22px', ...padding('0px', '8px'),
+          ...sides(side => `border-${side}-width`, '0px'), ...radius('9999px'), 'background-color': 'var(--surface-2)', color: 'var(--ink-2)',
+          'font-family': 'var(--font-body)', 'font-size': '11px', 'font-weight': '500', 'white-space': 'nowrap',
+        });
+      });
+
+      test('a text link at rest, under the pointer, on the keyboard and disabled', async ({ page }) => {
+        const links = page.getByTestId('shared-links');
+        const retry = links.getByRole('button', { name: 'Retry' });
+        const undo = links.getByRole('button', { name: 'Undo' });
+        await expectLook(retry, LINK);
+        /* #22D3EE in dark. In light, #1F9CB0 at 65% over the ink #0E0F10, which reads at 6:1 on white. */
+        const ink = channels(await style(retry, 'color')).map(Math.round);
+        expect(ink).toEqual(theme === 'dark' ? [0x22, 0xD3, 0xEE, 1] : [25, 107, 120, 1]);
+        await expectLook(undo, { ...LINK, opacity: '0.55', cursor: 'not-allowed' });
+        await retry.hover();
+        await expectLook(retry, LINK_HOVER);
+        await page.mouse.move(0, 0);
+        await expectLook(retry, LINK);
+        await retry.press('Shift');
+        await expect(retry).toBeFocused();
+        await expectLook(retry, LINK_FOCUS);
+        /* It sits in the sentence, on the one 21px line. Its smaller text on the
+           sentence's baseline adds under a pixel. */
+        expect(Math.abs((await box(links)).height - (21 + 2 * EDGE))).toBeLessThan(1);
+      });
+
+      test('a change card keeps the look of a small button and of a text link', async ({ page }) => {
+        const card = page.getByTestId('shared-card-link');
+        await expectLook(card.getByRole('button', { name: 'Dismiss' }), { height: '28px', 'font-size': '12px' });
+        const undo = card.getByRole('button', { name: 'Undo' });
+        await expectLook(undo, LINK);
+        await undo.hover();
+        await expectLook(undo, LINK_HOVER);
+        await undo.press('Shift');
+        await expectLook(undo, LINK_FOCUS);
+      });
+
+      test('an icon toggle at rest and while it is on', async ({ page }) => {
+        const toggles = page.getByTestId('shared-toggles');
+        const off = toggles.getByRole('button', { name: 'Off' });
+        await expectLook(off, TOGGLE);
+        for (const name of ['Pressed', 'Open', 'Filtered']) await expectLook(toggles.getByRole('button', { name }), TOGGLE_ON);
+        await off.hover();
+        await expectLook(off, { ...TOGGLE, 'background-color': 'var(--ghost-hover)', color: 'var(--ink)' });
+        const pressed = toggles.getByRole('button', { name: 'Pressed' });
+        await pressed.hover();
+        await expectLook(pressed, TOGGLE_ON);
+      });
+
+      test("the selection toolbar's buttons", async ({ page }) => {
+        const toolbar = page.getByTestId('shared-toolbar').getByRole('toolbar');
+        const buttons = await toolbar.getByRole('button').all();
+        expect(buttons).toHaveLength(4);
+        for (const button of buttons) await expectLook(button, { ...QUIET, ...padding('0px', '10px'), 'column-gap': '4px' });
+        await buttons[1].hover();
+        await expectLook(buttons[1], { ...QUIET, 'background-color': 'var(--ghost-hover)', color: 'var(--ink)' });
+        /* One row: 28px buttons, 4px of padding and a 1px line around them. */
+        expect((await box(toolbar)).height).toBe(28 + 2 * (4 + 1));
+      });
+
+      test("a composer's picks, in the coordinator's row and in an engine agent's composer", async ({ page }) => {
+        const coordinator = page.getByTestId('shared-coordinator-picks');
+        const harness = coordinator.getByRole('button', { name: 'Agents Claude · your sign-in' });
+        const effort = coordinator.getByRole('button', { name: 'Effort' });
+        const engine = page.getByTestId('shared-engine-composer');
+        const picks = [
+          harness, coordinator.getByRole('combobox', { name: 'Model' }), effort,
+          engine.getByRole('combobox', { name: 'Model' }), engine.getByRole('button', { name: 'Effort' }),
+        ];
+        for (const pick of picks) {
+          await expectLook(pick, PICKER);
+          expect((await box(pick)).height).toBe(28);
+        }
+        for (const pick of [harness, effort]) {
+          await pick.click();
+          await expect(page.getByRole('menu')).toBeVisible();
+          await page.mouse.move(0, 0);
+          await expectLook(pick, PICKER_OPEN);
+          await page.keyboard.press('Escape');
+          await expect(page.getByRole('menu')).toHaveCount(0);
+        }
+      });
+
+      test('the harness menu and its bordered trigger', async ({ page }) => {
+        const frame = page.getByTestId('shared-harness').locator('.composer-frame');
+        const trigger = frame.getByRole('button', { name: 'Agents Claude · your sign-in' });
+        await expectLook(trigger, HARNESS_PILL);
+        await trigger.click();
+        const menu = page.getByRole('menu', { name: 'Who runs Build' });
+        await expect(menu).toBeVisible();
+        await page.mouse.move(0, 0);
+        await expectLook(trigger, HARNESS_PILL_OPEN);
+        await expectLook(menu, HARNESS_BOX);
+        /* As wide as the composer's frame, 8px from it, and the rows fill the box. */
+        const [popup, anchor, row] = [await box(menu), await box(frame), await box(menu.getByRole('menuitemradio').first())];
+        expect(popup.width).toBeCloseTo(anchor.width, 0);
+        expect(popup.x).toBeCloseTo(anchor.x, 0);
+        const below = await menu.getAttribute('data-side') === 'bottom';
+        const gap = below ? popup.y - anchor.y - anchor.height : anchor.y - popup.y - popup.height;
+        /* The popup sits on whole pixels, and the frame's edge can fall between two. */
+        expect(Math.abs(gap - 8)).toBeLessThan(1);
+        expect(row.x - popup.x).toBe(7);
+        await expectLook(menu.getByRole('menuitemradio').first(), { ...padding('8px', '10px'), ...radius('8px'), 'background-color': 'var(--ghost-hover)' });
+        await page.keyboard.press('Escape');
+        await expect(trigger).toBeFocused();
+      });
+
+      test("Cowork's gallery pills are the same box", async ({ page }) => {
+        const pills = page.getByTestId('shared-gallery').getByRole('tab');
+        await expect(pills.first()).toBeVisible();
+        const count = await pills.count();
+        expect(count).toBeGreaterThan(2);
+        for (const pill of await pills.all()) {
+          const selected = await pill.getAttribute('aria-selected') === 'true';
+          /* The gallery dims a category that has nothing in it. */
+          const empty = await pill.locator('span').textContent() === '0';
+          await expectLook(pill, { ...(selected ? PILL_SELECTED : PILL), opacity: empty ? '0.6' : '1' });
+          await expectLook(pill.locator('span'), selected ? COUNT_SELECTED : COUNT);
+        }
+        await expect(pills.and(page.locator('[aria-selected="true"]'))).toHaveCount(1);
+      });
+    });
+  }
 });

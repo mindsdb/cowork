@@ -121,11 +121,10 @@ export function FactorySkillView({ label, projectId = null, onBack, onEditInSkil
 
   return (
     <article aria-labelledby={headingId} className="mx-auto flex w-full max-w-[720px] flex-col gap-3.5 px-8 pb-10 pt-6">
-      {onBack && <button type="button" onClick={onBack}
-        className="inline-flex w-fit cursor-pointer items-center gap-1 border-0 bg-transparent p-0 font-body text-[12.5px] text-ink-3 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
+      {onBack && <Button variant="link" className="inline-flex w-fit items-center gap-1" onClick={onBack}>
         {Ico.chevLeft(14)}
         {t('view.back')}
-      </button>}
+      </Button>}
       <div className="flex flex-wrap items-center gap-2.5 text-[12.5px] text-ink-3">
         <Badge variant="default" size="md">{t('view.kind')}</Badge>
         <span>{layer ? readerSourceLine(label, layer) : t('view.source', { skill: displayName })}</span>

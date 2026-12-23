@@ -1761,6 +1761,7 @@
     "replace": "Substituir",
     "keepThisOne": "Manter este",
     "openNote": "Abrir a nota",
+    "noNote": "Ainda não há nota",
     "leaveStopped": "Deixar parado",
     "reviewNote": "Revisar a nota",
     "writing": "Aguardando o coordenador escrever a nota e parar.",
@@ -1918,7 +1919,7 @@
     "import": "Importar um arquivo",
     "editRow": "Editar {name}",
     "reimportRow": "Reimportar {name}",
-    "clearRow": "Limpar {name}",
+    "moreRow": "Mais ações para {name}",
     "importRow": "Importar um arquivo para {name}",
     "clear": {
       "button": "Limpar",

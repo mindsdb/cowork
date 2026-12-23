@@ -288,8 +288,8 @@ button.factory-stage-row__step:focus-visible {
 }
 
 /* A sign-off that says what it leads to ends the line with its buttons, as
-   WI-A5-HandOff draws it: "Revise plan · Stop here | Claude · Opus 5.5 ·
-   High ▾ | Start build ⌘↵", 12px from the row's right edge. The steps keep
+   WI-A5-HandOff draws it: "Revise plan", "Claude · Opus 5.5 · High ▾ |
+   Start build ⌘↵" and the ⋯ menu, 12px from the row's right edge. The steps keep
    room for the fold and the Sign-off step: past that, the done steps fold
    (StepsLine), and with no room for even those, the buttons wrap under the
    line, at its end, and the steps take the line's width again. */
@@ -461,22 +461,6 @@ button.factory-stage-row__step:focus-visible {
   position: static;
   gap: 8px;
   background: none;
-}
-.factory-stage-row__answers .factory-ask--kept .btn.sm {
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--line-2);
-  border-radius: 7px;
-  background: none;
-  color: var(--ink-2);
-  font-size: 12px;
-  font-weight: 500;
-}
-.factory-stage-row__answers .factory-ask--kept .btn.sm.primary {
-  border-color: var(--accent);
-  background: var(--accent-bg);
-  color: var(--factory-link-ink);
-  font-weight: 600;
 }
 
 /* The repeated permission's command takes the first line. Its state and

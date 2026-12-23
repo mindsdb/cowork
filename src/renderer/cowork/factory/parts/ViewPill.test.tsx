@@ -1,21 +1,21 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Tabs as BaseTabs } from '@base-ui/react/tabs';
 import { describe, expect, it } from 'vitest';
+import { TabPanel, Tabs } from '../../components/ui/Tabs';
 import { PillsRow, ViewPill } from './ViewPill';
 
 function Views() {
   return (
-    <BaseTabs.Root defaultValue="open">
+    <Tabs defaultValue="open">
       <PillsRow label="Work items" actions={<button type="button">Filter</button>}>
         <ViewPill value="open" count={8}>Open</ViewPill>
         <ViewPill value="done" count={14}>Done</ViewPill>
         <ViewPill value="all">All</ViewPill>
       </PillsRow>
-      <BaseTabs.Panel value="open">open items</BaseTabs.Panel>
-      <BaseTabs.Panel value="done">done items</BaseTabs.Panel>
-      <BaseTabs.Panel value="all">all items</BaseTabs.Panel>
-    </BaseTabs.Root>
+      <TabPanel bare value="open">open items</TabPanel>
+      <TabPanel bare value="done">done items</TabPanel>
+      <TabPanel bare value="all">all items</TabPanel>
+    </Tabs>
   );
 }
 
@@ -26,12 +26,12 @@ describe('ViewPill', () => {
     expect(within(list).getAllByRole('tab')).toHaveLength(3);
     expect(screen.getByRole('tab', { name: 'Open 8' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('tab', { name: 'Done 14' })).toHaveAttribute('aria-selected', 'false');
-    expect(screen.getByRole('tab', { name: 'All' })).toHaveClass('factory-pill');
+    expect(screen.getByRole('tab', { name: 'All' })).toHaveClass('h-[26px]');
   });
 
   it('shows a count after the name, in its own muted span', () => {
     render(<Views />);
-    expect(screen.getByText('8')).toHaveClass('factory-pill__count');
+    expect(screen.getByText('8')).toHaveClass('text-ink-3');
     expect(within(screen.getByRole('tab', { name: 'All' })).queryByText(/\d/)).toBeNull();
   });
 
@@ -44,12 +44,12 @@ describe('ViewPill', () => {
   });
 
   it('dims a disabled pill, which a press doesn\'t open', async () => {
-    render(<BaseTabs.Root defaultValue="open">
+    render(<Tabs defaultValue="open">
       <PillsRow label="Work items">
         <ViewPill value="open" count={8}>Open</ViewPill>
         <ViewPill value="done" count={14} disabled>Done</ViewPill>
       </PillsRow>
-    </BaseTabs.Root>);
+    </Tabs>);
     const done = screen.getByRole('tab', { name: 'Done 14' });
     expect(done).toHaveAttribute('aria-disabled', 'true');
     expect(done).toHaveAttribute('data-disabled');

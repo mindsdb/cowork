@@ -1,13 +1,13 @@
 import {
   useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject,
 } from 'react';
-import { Tabs as BaseTabs } from '@base-ui/react/tabs';
 import { Info } from 'lucide-react';
 import { SafeCodeExternalLink } from '../../code/SafeCodeExternalLink';
 import { useTranslation } from '../../../lib/i18n';
 import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
 import Kbd from '../../components/ui/Kbd';
+import { Tabs, TabPanel } from '../../components/ui/Tabs';
 import { ToggleGroup } from '../../components/ui/ToggleGroup';
 import Ico from '../../components/Icons';
 import OverflowMenu from '../../components/OverflowMenu';
@@ -485,7 +485,6 @@ function Description({
     void startEditing(page);
   }
   function layout(edit: PageEditView | null) {
-    const buttonClass = 'rounded-sm border-0 bg-transparent p-0 text-inherit underline-offset-2 enabled:cursor-pointer hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
     const head = Math.max(page?.version ?? 0, edit?.baseVersion ?? 0);
     /* A filled editor needs every box from here to it to be a flex column
        that takes the height left, as the Library page's own editor does. Its
@@ -533,12 +532,12 @@ function Description({
         </div>
         {!inPlace && (page || edit) && <div className="flex flex-wrap items-baseline gap-x-1 font-body text-xs text-ink-3">
           <span>{t(agentsEdit ? 'descriptionEdit.shared' : 'descriptionEdit.yours')} ·</span>
-          <button type="button" ref={editButton} className={buttonClass} disabled={!edit && !!files.readOnlyReason}
+          <Button variant="link" ref={editButton} disabled={!edit && !!files.readOnlyReason}
             onClick={() => edit ? void done(edit, 'caption') : page && void startEditing(page)}>
-            {t(edit ? 'descriptionEdit.done' : 'descriptionEdit.edit')}</button>
+            {t(edit ? 'descriptionEdit.done' : 'descriptionEdit.edit')}</Button>
           <span aria-hidden="true">·</span>
-          <button type="button" className={VERSIONS_LINK_CLASS} aria-expanded={versions} onClick={() => setVersions(!versions)}>
-            {t('descriptionEdit.versions')}</button>
+          <Button variant="link" aria-expanded={versions} onClick={() => setVersions(!versions)}>
+            {t('descriptionEdit.versions')}</Button>
         </div>}
       </div>
       {versions && <VersionsPanel pageId={pageId} headVersion={head} connected={connected}
@@ -553,17 +552,12 @@ function Description({
   if (!frame) return body;
   /* The host's card draws in Read and in Edit alike, so switching keeps it
      mounted. Its link reads the one edit state the caption's link reads. */
-  const editLink = <button type="button" ref={headLink} className="factory-panel-card__action"
+  const editLink = <Button variant="link" ref={headLink} className="factory-panel-card__action"
     disabled={!editing && (!page || !!files.readOnlyReason)}
     onClick={() => editing ? editHandle.current && void done(editHandle.current, 'head') : page && void startEditing(page)}>
-    {t(editing ? 'descriptionEdit.done' : 'descriptionEdit.headEdit')}</button>;
+    {t(editing ? 'descriptionEdit.done' : 'descriptionEdit.headEdit')}</Button>;
   return frame({ editLink, body, editing: editing !== null });
 }
-
-/* The Description's History link, in the board's link color: cyan in dark,
-   the accent in light, with an underline only on hover and keyboard focus. */
-const VERSIONS_LINK_CLASS = 'border-0 bg-transparent p-0 cursor-pointer rounded-sm text-accent-2 dark:text-cyan-300 '
-  + 'underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
 
 /* The page's two views: the page's text, and every version of it. */
 type PageView = 'page' | 'activity';
@@ -1148,7 +1142,7 @@ export function LibraryPage({
       {files.confirmModal}
       {/* The crumb's own 6 px inline padding puts its text on the 22 px edge. */}
       {onList && <PageHeader crumbs={[{ label: t('title'), onClick: onList }]} onBack={onBack} className="pl-4" />}
-      <BaseTabs.Root className="library-page__views" value={view} onValueChange={value => showView(value as PageView)}>
+      <Tabs className="library-page__views" value={view} onValueChange={value => showView(value as PageView)}>
         {titleRow}
         {canonicalItem ? <FindingsSyncLine key={canonicalItem} itemId={canonicalItem} sync={sync}
           editBase={editingOlderVersion} /> : <PageLinearSync page={summary} sync={upload} connected={connected}
@@ -1156,22 +1150,22 @@ export function LibraryPage({
         {/* Mark unread's and Archive's failures, under the title row that
             Read and Edit share. */}
         <div className="library-page-lines select-text">{markError}</div>
-        <PillsRow label={t('pageView.views')} actions={<button ref={panelToggle} type="button" className="factory-panel-toggle"
+        <PillsRow label={t('pageView.views')} actions={<Button ref={panelToggle} icon variant="subtle" size="sm" toggle
           aria-expanded={panelOpen} aria-controls={panelOpen ? panelId : undefined} aria-label={panelLabel} title={panelLabel} onClick={togglePanel}>
-          <Icon of={Info} size={16} />
-        </button>}>
+          <Icon of={Info} size={16} className="factory-pills-row__icon" />
+        </Button>}>
           <ViewPill value="page">{t('pageView.page')}</ViewPill>
           <ViewPill value="activity">{t('pageView.activity')}</ViewPill>
         </PillsRow>
         {/* Page stays mounted while Activity shows, so the reader keeps its scroll. */}
-        <BaseTabs.Panel value="page" keepMounted className="library-page__main" data-panel={panelOpen ? 'open' : 'closed'}>
+        <TabPanel bare value="page" keepMounted className="library-page__main" data-panel={panelOpen ? 'open' : 'closed'}>
           {clash.notice}
           {edit && !edit.mark && clash.annotations.length > 0 && <div className="library-findings-clash__editor">
             {clash.annotations.map(annotation => <div key={annotation.from}>{annotation.render(null)}</div>)}
           </div>}
           {edit ? editColumn(edit) : readColumn()}
-        </BaseTabs.Panel>
-        <BaseTabs.Panel ref={activityView} value="activity" className="library-page__main library-page__activity">
+        </TabPanel>
+        <TabPanel bare ref={activityView} value="activity" className="library-page__main library-page__activity">
           {view === 'activity' && (pageDiff
             ? <div className="flex min-h-0 flex-1 flex-col">{pageDiff}</div>
             : <VersionHistory pageId={summary.page_id} headVersion={headVersion} list={versionList} connected={connected}
@@ -1180,18 +1174,18 @@ export function LibraryPage({
               onCompare={(before, after) => setDiff({ pageId: summary.page_id, before, after })}
               onOpen={edit ? undefined : version => setHistory({ pageId: summary.page_id, version })}
               onRestored={retry} onFileRefused={retry} />)}
-        </BaseTabs.Panel>
-      </BaseTabs.Root>
+        </TabPanel>
+      </Tabs>
       </div>
     </article>
     {panelOpen && <PagePanel id={panelId} summary={summary} headVersion={headVersion} writer={agent || null} agent={agent || null} versions={versionList}
       linear={canonicalItem ? (sync.state?.destination?.ticket || (sync.state?.state === 'local' ? t('findingsSync.noTicket') : null))
-        : upload.state?.destination && upload.state.state !== 'needs_consent' && <SafeCodeExternalLink value={upload.state.destination.url} className="library-props__link">
+        : upload.state?.destination && upload.state.state !== 'needs_consent' && <SafeCodeExternalLink value={upload.state.destination.url} className="btn-link library-props__link">
           {upload.state.destination.label}</SafeCodeExternalLink>}
       writerContext={page && summary.writer_session_id && (page.writer_context !== undefined || error) ? <>
         {!connected ? t('trayDelivery.reconnecting', { time: clockTime(loadedAt) })
           : error || !page?.writer_context || page.writer_context === 'unknown'
-          ? <>{t('trayDelivery.unknown')} <button type="button" className="library-props__link" onClick={retry}>{t('retry')}</button></>
+          ? <>{t('trayDelivery.unknown')} <Button variant="link" className="whitespace-nowrap" onClick={retry}>{t('retry')}</Button></>
           : t('trayDelivery.' + page.writer_context, { agent })}
       </> : null}
       onSeeAll={seeAllVersions} onClose={closePanel}
@@ -1203,8 +1197,8 @@ export function LibraryPage({
           {threadList.failed && <LoadError message={t('margin.loadFailed')} retry={threadList.reload} />}
           {comments.length > 0 && <ul className="library-props__threads">
             {comments.map(thread => <li key={thread.thread_id}>
-              <button type="button" className="library-props__link" onClick={() => openMarginThread(thread.thread_id)}
-                aria-label={tReader('tray.sent.openThread') + ' · ' + thread.anchor.quote}>{thread.anchor.quote}</button>
+              <Button variant="link" className="library-props__link" onClick={() => openMarginThread(thread.thread_id)}
+                aria-label={tReader('tray.sent.openThread') + ' · ' + thread.anchor.quote}>{thread.anchor.quote}</Button>
             </li>)}
           </ul>}
           <TrayCardBody key={summary.page_id} tray={tray} path={summary.path} project={summary.project_name || summary.project_id}

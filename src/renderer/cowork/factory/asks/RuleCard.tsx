@@ -190,7 +190,7 @@ export function RuleCard({ ask, agentName, agentEnded, onAnswer, onUndo, onOpenM
       <div className="factory-rule-card__head">
         <h3>{heading}</h3><span>{t(!facts ? 'rules.context' : typed ? 'rules.contextWithFacts' : 'rules.contextFacts')}</span>
         {/* Memories shows a fact read only, so a card with facts opens the page rather than offering to edit there. */}
-        {onOpenMemories && <button type="button" onClick={onOpenMemories}>{t(facts ? 'rules.openMemories' : 'rules.memories')}</button>}
+        {onOpenMemories && <Button variant="link" onClick={onOpenMemories}>{t(facts ? 'rules.openMemories' : 'rules.memories')}</Button>}
       </div>
       {agentEnded && <p>{t(facts ? 'rules.endedWithFacts' : 'rules.ended', { agent })}</p>}
       {ask.messages_unchecked && <p>{t('rules.unchecked')}</p>}
@@ -221,17 +221,17 @@ export function RuleCard({ ask, agentName, agentEnded, onAnswer, onUndo, onOpenM
                 <input aria-label={textLabel} value={row.text} disabled={disabled} aria-invalid={tooLong}
                   onChange={event => patch(i, { text: event.target.value })} />
               </> : <>{!fact && <span className="factory-rule-item__kind">{rule.replaces_kind && rule.replaces_kind !== row.kind ? <ins>{label}</ins> : label}</span>}<span>{fact ? <InlineCode text={row.text} /> : changes?.newParts ?? row.text}</span></>}
-              <button type="button" className="factory-rule-item__edit" disabled={disabled}
-                onClick={() => patch(i, { editing: !row.editing })}>{t(row.editing ? 'rules.done' : 'rules.edit')}</button>
+              <Button variant="link" className="factory-rule-item__edit" disabled={disabled}
+                onClick={() => patch(i, { editing: !row.editing })}>{t(row.editing ? 'rules.done' : 'rules.edit')}</Button>
             </div>
             {tooLong && <p role="alert">{t(fact ? 'rules.tooLongFact' : 'rules.tooLong')}</p>}
             {fact ? <p className="factory-rule-item__command">{rule.command
               ? <><span>{t('rules.fromCommand')}</span><CodeChip>{rule.command}</CodeChip></> : t('rules.commandNotRecorded')}</p>
               : rule.quote && <blockquote>{rule.quote}</blockquote>}
             {(!fact || replaced) && <div className="factory-rule-item__meta">
-              {rule.learned_by_anton ? <span>{t('rules.anton')}</span> : rule.quote_turn_id && <button type="button" onClick={() => setSourceIndex(i)}>
+              {rule.learned_by_anton ? <span>{t('rules.anton')}</span> : rule.quote_turn_id && <Button variant="link" onClick={() => setSourceIndex(i)}>
                 {t('rules.turnTitle', { agent })}{time && <> · {time}</>}
-              </button>}
+              </Button>}
               {!fact && <span className="factory-rule-item__scope">{scopeLabel(rule)}</span>}
               {!fact && <span>{t('rules.reach')}</span>}
               {replaced && <span className="factory-rule-item__replaces">{t('rules.replaces', { text: '' })}

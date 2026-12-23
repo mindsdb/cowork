@@ -288,7 +288,7 @@ test.describe('the reader at 1440 by 900, as the reader boards draw it', () => {
       return { color: style.color, line: style.textDecorationLine,
         label: getComputedStyle(element.closest('dd')!.previousElementSibling!).color };
     });
-    expect(await drawn()).toEqual({ color: 'rgb(103, 232, 249)', line: 'none', label: 'rgb(138, 151, 174)' });
+    expect(await drawn()).toEqual({ color: 'rgb(34, 211, 238)', line: 'none', label: 'rgb(138, 151, 174)' });
     const screenshot = process.env.LIBRARY_BYLINE_SCREENSHOT;
     if (screenshot) {
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
