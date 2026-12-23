@@ -720,11 +720,13 @@ for (const [query, label] of [['sidebar&name=long&elsewhere=1', 'the longest nam
 /* A hand-off's Details foot wraps by group, as WI-HandOff-FixRow draws it:
    the picks start the foot, and a fix or Not now, Start and ⋯ keep one line at
    its right, so they always end the foot's last line at the right edge and
-   no button starts a line at the left. The other fixes and Not now are in ⋯. `below` says whether the buttons
-   take a line under the picks' first line. */
+   no button starts a line at the left. The other fixes and Not now are in ⋯.
+   `below` says whether the buttons take a line under the picks' first line,
+   and is null where the fonts' widths decide: a fix fits beside the picks at
+   900px by a few pixels on macOS, and not on Linux. */
 for (const { popup, fixes, kept, below, picksWrap } of [
-  { popup: 900, fixes: 1, kept: false, below: false, picksWrap: false },
-  { popup: 900, fixes: 2, kept: false, below: false, picksWrap: false },
+  { popup: 900, fixes: 1, kept: false, below: null, picksWrap: false },
+  { popup: 900, fixes: 2, kept: false, below: null, picksWrap: false },
   { popup: 900, fixes: 0, kept: false, below: false, picksWrap: false },
   { popup: 800, fixes: 0, kept: false, below: true, picksWrap: false },
   { popup: 640, fixes: 1, kept: false, below: true, picksWrap: true },
@@ -775,8 +777,9 @@ for (const { popup, fixes, kept, below, picksWrap } of [
     expect(Math.abs(edges.lastButton.right - edges.right)).toBeLessThanOrEqual(1);
     expect(Math.abs(edges.lastButton.bottom - edges.lastBottom)).toBeLessThanOrEqual(1);
     /* The buttons share the picks' line only when both fit, and then never start it. */
-    expect(edges.firstButton.top >= edges.picksBottom).toBe(below);
-    if (below) expect(edges.firstButton.left).toBeGreaterThan(edges.left + 1);
+    const under = edges.firstButton.top >= edges.picksBottom;
+    if (below !== null) expect(under).toBe(below);
+    if (under) expect(edges.firstButton.left).toBeGreaterThan(edges.left + 1);
     /* The picks wrap only in a narrow popup, and each picks line starts at the left. */
     expect(edges.pickLines > 1).toBe(picksWrap);
     for (const pickLeft of edges.pickLefts) expect(Math.abs(pickLeft - edges.left)).toBeLessThanOrEqual(1);
