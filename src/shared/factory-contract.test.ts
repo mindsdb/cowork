@@ -102,6 +102,7 @@ import {
   type StandardSource,
   type StandardTooLargeDetail,
   type StandardWrite,
+  type FactorySkillPreview,
   DEFAULT_FAMILY,
   DEFAULT_PICK_FAMILIES,
   harnessOffers,
@@ -389,7 +390,7 @@ import {
 import { agent, ask, DRAFT_PR, DRAFT_PR_GRANT, snapshot, workItem } from '../renderer/cowork/factory/inbox/inboxFixtures';
 import { newLineText } from '../renderer/cowork/factory/inbox/inboxLabels';
 import type { WorkItemRepository } from '../renderer/cowork/factory/workItems';
-import { parseSkillPreview } from '../renderer/cowork/factory/skills/skillDependencies';
+import { parseSkillPreview, stepsReasonKey } from '../renderer/cowork/factory/skills/skillDependencies';
 import { parseFactorySearchResponse } from '../renderer/cowork/factory/search/searchResponse';
 import { parseSessionEventsPage } from '../renderer/cowork/factory/agent/sessionEvents';
 import { openFactorySearchResult } from '../renderer/cowork/factory/search/openFactorySearchResult';
@@ -400,6 +401,7 @@ import {
 } from '../renderer/cowork/lib/skillAdaptContract';
 import type { SkillAdaptation, SkillAdaptRequest, SkillUpdate } from '../renderer/cowork/lib/skillsStore';
 import { compareFactoryApiMarkers, FACTORY_API_MARKERS } from '../renderer/cowork/factory/factoryVersion';
+import { AGENT_STEPS, stepsFor } from '../renderer/cowork/factory/agentSteps';
 import { MIN_RECORDED_CODEX_VERSION } from './factory-cli';
 
 /* A direct run that synced the checkout's .venv to the lock would put the
@@ -839,11 +841,11 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
   it.skipIf(!sidecar)("matches the paired sidecar's Inbox New lines, reads, in-view report and reminders", () => {
     const params = {
       agent: 'build', other_agent: 'review', target: 'npm test', repo: 'mindsdb/cowork', summary: 's', number: 812, checks: ['unit'], part: 'B', count: 2,
-      folder: '/Users/me/code/cowork/docs', inside: 'cowork',
+      folder: '/Users/me/code/cowork/docs', inside: 'cowork', step: 'Design',
     } satisfies InboxNewLineParams;
     const paramKeys = Object.keys({
       agent: true, other_agent: true, target: true, repo: true, summary: true, number: true, checks: true, part: true, count: true,
-      folder: true, inside: true,
+      folder: true, inside: true, step: true,
     } satisfies Record<keyof InboxNewLineParams, true>);
     const unreadKeys = Object.keys({
       entry_key: true, last_read_seq: true, unread_reason: true, unread_params: true, marked_seq: true,
@@ -1098,6 +1100,23 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
     expect(parsed.sessions[2].stage_steps).toBeUndefined();
     expect(parsed.open_asks[0]).toMatchObject({ kind: 'skill_stop', skill_step_id: 'ux', opened_seq: 9 });
     expect(accepted).toEqual(answer);
+  }, 30_000);
+
+  /* The window draws a stage with no declaration from its own list, and the
+     sidecar reads a step report against its list, so both must name the same
+     steps in the same order for each agent on each kind of work. */
+  it.skipIf(!sidecar)("matches the paired sidecar's built-in steps, on each kind of work", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory.stage_steps import DEFAULT_STEP_IDS, default_steps',
+      'kinds = json.loads(sys.argv[1])',
+      'print(json.dumps([DEFAULT_STEP_IDS,',
+      '                  {agent: [[step.id for step in default_steps(agent, kind)] for kind in kinds] for agent in DEFAULT_STEP_IDS}]))',
+    ].join('\n'), JSON.stringify([null, ...WORK_KINDS])], { encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([
+      AGENT_STEPS,
+      Object.fromEntries(Object.keys(AGENT_STEPS).map(agent => [agent, [null, ...WORK_KINDS].map(kind => stepsFor(agent, kind))])),
+    ]);
   }, 30_000);
 
   /* A queued ask names the open ask that holds it, which its card links to
@@ -1587,6 +1606,30 @@ describe('the factory launch contract with the sidecar', () => {
     expect(preview.refusal).toBeNull();
     expect(preview.skills.map(skill => skill.name).sort()).toEqual(['cowork-review', 'feature', 'findings-format', 'kickoff-ticket', 'work-item-format']);
   }, 35_000);
+
+  /* The window shows one general line for a code it doesn't know, so this
+     checks that it knows each code the sidecar can give, and has a sentence
+     for each reason a step declaration can't be followed. */
+  it.skipIf(!sidecar)('reads each warning and each declaration reason the paired sidecar can give on a skill check', () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from typing import get_args',
+      'from cowork.coding.skill_runtime import FactorySkillWarning',
+      'from cowork.factory.stage_steps import StepsErrorCode',
+      'codes = get_args(FactorySkillWarning.model_fields["code"].annotation)',
+      'warnings = [FactorySkillWarning(code=code, name="build", parent="plan") for code in codes]',
+      'warnings += [FactorySkillWarning(code="skill_step_invalid", name="build", reason=reason) for reason in get_args(StepsErrorCode)]',
+      'print(json.dumps([warning.model_dump() for warning in warnings]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const served: FactorySkillPreview['warnings'] = JSON.parse(output);
+    const read = parseSkillPreview({ roots: [], skills: [], warnings: served, refusal: null }).warnings;
+    const withReason = (warnings: FactorySkillPreview['warnings']) => warnings.map(warning => ({ ...warning, reason: warning.reason ?? null }));
+    expect(withReason(read)).toEqual(withReason(served));
+    expect(served.map(warning => warning.code)).toEqual(expect.arrayContaining(['skill_stop_reserved', 'skill_steps_unused']));
+    const reasons = served.flatMap(warning => warning.reason ?? []);
+    expect(reasons.length).toBeGreaterThan(0);
+    expect(reasons.filter(reason => stepsReasonKey(reason) === null)).toEqual([]);
+  }, 30_000);
 
   /* The sidecar's restore models, each validated with a body the desktop
      types accept, and their dumps read back through the desktop parsers.
@@ -5569,7 +5612,7 @@ const searchTimestamp = '2026-11-26T12:00:00Z';
 const searchProject = { project_id: 'p1', project_name: 'Auth' };
 const searchHits = [
   { ...searchProject, type: 'work_item', id: '00000031-0000-4000-8000-000000000031', title: 'Fix the login flake', item_type: 'work_item',
-    state: 'in_progress', work_kind: 'small_fix', flow_step: 'review', agent_step: 'fix_plan',
+    state: 'in_progress', work_kind: 'small_fix', flow_step: 'review', agent_step: 'ux', agent_step_label: 'Design',
     needs_you: true, running: false, created_at: searchTimestamp, updated_at: searchTimestamp, snoozed_until: null },
   { ...searchProject, type: 'agent', id: 'session-12', title: 'start-12', work_item_title: 'Fix the login flake',
     harness: 'claude_code', launch_mode: 'own_login', model: 'opus', effort: 'high', state: 'working', group: 'working' },
@@ -5667,7 +5710,7 @@ describe("the work item page's reads and its next-agent route", () => {
     expectTypeOf<keyof NextAgentRefusal>().toEqualTypeOf<'error' | 'ask_id'>();
     expect(NEXT_AGENT_REFUSALS).toEqual([
       'not_open', 'invalid_agent', 'wrong_agent', 'ask_open', 'redo_session_unavailable', 'go_pending', 'agent_running',
-      'sign_off_required', 'draft_pr_due', 'linear_ticket_due',
+      'sign_off_required', 'draft_pr_due', 'linear_ticket_due', 'skill_stop_due',
     ]);
     expect(WORK_ITEM_EVENTS_MAX_LIMIT).toBe(500);
     expect(WORK_ITEM_EVENTS_LEFT_OUT).toEqual([
@@ -5820,7 +5863,7 @@ describe("the work item page's reads and its next-agent route", () => {
   it('names the manual gate, its request, its receipt and the refusals of a sign-off by hand', () => {
     expectTypeOf<keyof GateRequest>().toEqualTypeOf<'kind'>();
     expectTypeOf<keyof GateReceipt>().toEqualTypeOf<'gate_ask_id'>();
-    expect(SIGN_OFF_REFUSALS).toEqual(['gate_open', 'signed_off', 'not_open', 'wrong_agent', 'invalid_argument']);
+    expect(SIGN_OFF_REFUSALS).toEqual(['gate_open', 'signed_off', 'not_open', 'wrong_agent', 'invalid_argument', 'skill_stop_due']);
   });
 
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("matches the paired sidecar's manual gate route and request", () => {
@@ -5877,6 +5920,12 @@ it('reads the coordinator mark on a snapshot origin and never sends it in a capt
   expect(FACTORY_API_MARKERS).toContain('coordinator-creates-work-item');
   expectTypeOf<SnapshotWorkItemOrigin['added_by']>().toEqualTypeOf<'coordinator' | undefined>();
   expectTypeOf<WorkItemOrigin>().not.toHaveProperty('added_by');
+});
+
+/* A sidecar without this marker refuses the progress past an owed stop with
+   no code of its own, so this build reads it as one it isn't written against. */
+it('names the skill stop holds marker among the Factory API markers this build is written against', () => {
+  expect(FACTORY_API_MARKERS).toContain('skill-stop-holds');
 });
 
 it('names the plan approval as shown marker among the Factory API markers this build is written against', () => {

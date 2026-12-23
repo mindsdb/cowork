@@ -280,6 +280,135 @@ describe('Editing Factory skill references in the Skills library', () => {
     await waitFor(() => expect(mocks.saveSkillAndSync.mock.calls[0][0].factorySteps).toBeNull());
   });
 
+  /* Opens Edit on the user's own copy of the skill `label`, with `fields` on its row. */
+  async function editOwn(user, label, fields = {}) {
+    skillState.skills = [{ ...yourReview, label, ...fields }];
+    requestSkillsLibrarySkill(label);
+    render(<SkillsView factoryEnabled />);
+    await user.click(await screen.findByRole('button', { name: `Edit ${label}` }));
+    const ui = within(await screen.findByRole('dialog', { name: 'Edit Skill' }));
+    /* The version read has answered once a Factory field shows. */
+    await ui.findByRole('textbox', { name: 'Loads with it' });
+    return ui;
+  }
+  const refusal = type => Object.assign(new Error('Invalid input'), {
+    status: 422, body: { detail: [{ loc: ['body', 'factorySteps'], msg: 'Refused.', type }] },
+  });
+
+  it.each(['start-work', 'kickoff-ticket', 'review-own-pr', 'build-lite'])('offers Steps on %s, and says which skills use them', async label => {
+    const ui = await editOwn(userEvent.setup(), label);
+    expect(ui.getByRole('textbox', { name: 'Steps' })).toHaveAccessibleDescription(
+      'Only the skill that Plan, Build or Review runs uses steps. Separate steps with commas. Add (stop) to wait for an answer.');
+  });
+
+  it('shows a stored declaration on a skill whose steps no agent reads, so the user can clear it', async () => {
+    const user = userEvent.setup();
+    const ui = await editOwn(user, 'pr-review', { factorySteps: 'design: Design (stop)' });
+    expect(ui.getByRole('textbox', { name: 'Steps' })).toHaveValue('design: Design (stop)');
+    await user.click(ui.getByRole('checkbox', { name: 'Use inherited steps' }));
+    await user.click(ui.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.saveSkillAndSync).toHaveBeenCalledOnce());
+    expect(mocks.saveSkillAndSync.mock.calls[0][0].factorySteps).toBeNull();
+  });
+
+  it.each(['feature', 'pr-review', 'find-and-fix', 'answer-question'])('keeps Steps off %s, whose steps no agent reads', async label => {
+    const ui = await editOwn(userEvent.setup(), label);
+    expect(ui.queryByRole('textbox', { name: 'Steps' })).toBeNull();
+    expect(ui.queryByRole('checkbox', { name: 'Use inherited steps' })).toBeNull();
+    fireEvent.change(ui.getByRole('textbox', { name: 'Instructions' }), { target: { value: 'Changed.' } });
+    fireEvent.click(ui.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.saveSkillAndSync).toHaveBeenCalledOnce());
+    expect(mocks.saveSkillAndSync.mock.calls[0][0]).not.toHaveProperty('factorySteps');
+  });
+
+  it('keeps Steps hidden on a sidecar that serves the other Factory fields but not steps', async () => {
+    mocks.authFetch.mockImplementation(async () => Response.json({
+      factory_api_version: '0123456789ab', factory_api_markers: ['factory-api-110', 'skill-dependencies'],
+    }));
+    const ui = await editOwn(userEvent.setup(), 'start-work', { factorySteps: 'design: Design (stop)' });
+    expect(ui.queryByRole('textbox', { name: 'Steps' })).toBeNull();
+    expect(ui.queryByRole('checkbox', { name: 'Use inherited steps' })).toBeNull();
+  });
+
+  it.each([
+    ['stage_steps_repeated', 'Two steps have the same id.'],
+    ['stage_steps_reserved', 'Factory keeps one of these ids for its own steps. Give your step another id.'],
+    ['stage_steps_new_rule', 'Enter each step as id: Label, or use a built-in work step’s id to set its position.'],
+    ['value_error', 'Enter each step as id: Label, or use a built-in work step’s id to set its position.'],
+  ])('says why the sidecar refused the steps on an edit: %s', async (type, words) => {
+    const ui = await editOwn(userEvent.setup(), 'start-work', { factorySteps: 'design: Design (stop)' });
+    const steps = ui.getByRole('textbox', { name: 'Steps' });
+    mocks.saveSkillAndSync.mockRejectedValueOnce(refusal(type));
+    fireEvent.change(steps, { target: { value: 'review: Review, review: Again' } });
+    fireEvent.click(ui.getByRole('button', { name: 'Save' }));
+    expect(await ui.findByRole('alert')).toHaveTextContent(words);
+    expect(steps).toHaveAttribute('aria-invalid', 'true');
+    expect(ui.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(mocks.toast).not.toHaveBeenCalled();
+    fireEvent.change(steps, { target: { value: 'design: Design (stop)' } });
+    expect(ui.queryByRole('alert')).toBeNull();
+    expect(ui.getByRole('button', { name: 'Save' })).toBeEnabled();
+  });
+
+  it('forgets a refusal of the steps when a new skill takes a name that has none', async () => {
+    const user = userEvent.setup();
+    render(<SkillsView factoryEnabled />);
+    await user.click(screen.getByRole('button', { name: /Create skill/i }));
+    await user.click(await screen.findByRole('menuitem', { name: /Write Skill Instructions/i }));
+    const ui = within(await screen.findByRole('dialog'));
+    fireEvent.change(ui.getByRole('textbox', { name: 'Label' }), { target: { value: 'build-lite' } });
+    fireEvent.change(ui.getByRole('textbox', { name: 'Instructions' }), { target: { value: 'Build the change.' } });
+    await ui.findByRole('textbox', { name: 'Steps' });
+    await user.click(ui.getByRole('checkbox', { name: 'Use inherited steps' }));
+    fireEvent.change(ui.getByRole('textbox', { name: 'Steps' }), { target: { value: 'Design' } });
+    mocks.saveSkillAndSync.mockRejectedValueOnce(refusal('stage_steps_id'));
+    fireEvent.click(ui.getByRole('button', { name: 'Create' }));
+    expect(await ui.findByRole('alert')).toBeVisible();
+    expect(ui.getByRole('button', { name: 'Create' })).toBeDisabled();
+    fireEvent.change(ui.getByRole('textbox', { name: 'Label' }), { target: { value: 'docs' } });
+    expect(ui.queryByRole('textbox', { name: 'Steps' })).toBeNull();
+    fireEvent.click(ui.getByRole('button', { name: 'Create' }));
+    await waitFor(() => expect(mocks.saveSkillAndSync).toHaveBeenCalledTimes(2));
+    expect(mocks.saveSkillAndSync.mock.calls[1][0]).not.toHaveProperty('factorySteps');
+  });
+
+  it('says that an empty box drops the inherited steps, where this form does not hold them', async () => {
+    const user = userEvent.setup();
+    const ui = await editOwn(user, 'start-work', { adaptation: { form: 'thin', state: 'up_to_date', adaptedFrom: 'v1', current: 'v1' },
+      declarative: `${HEADER}\n\n- Ask first.` });
+    const steps = ui.getByRole('textbox', { name: 'Steps' });
+    const dropped = 'If this box is empty, the agent uses Factory’s steps and drops any inherited ones.';
+    expect(steps).toBeDisabled();
+    expect(ui.queryByText(dropped, { exact: false })).toBeNull();
+    await user.click(ui.getByRole('checkbox', { name: 'Use inherited steps' }));
+    expect(steps).toBeEnabled();
+    expect(steps).toHaveAccessibleDescription(expect.stringContaining(dropped));
+    fireEvent.change(steps, { target: { value: 'risks: Risks' } });
+    expect(ui.queryByText(dropped, { exact: false })).toBeNull();
+  });
+
+  it('shows the steps a thin version inherits from the built-in once the user clears Use inherited steps', async () => {
+    const user = userEvent.setup();
+    skillState.skills = [{ ...seeded('start-work', 'Plan the work.'), factorySteps: 'design: Design (stop)' }];
+    requestSkillsLibrarySkill('start-work');
+    render(<SkillsView factoryEnabled />);
+    await user.click(await screen.findByRole('button', { name: 'Adapt start-work' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Continue' }));
+    const editor = within(await screen.findByRole('dialog', { name: 'Adapt start-work' }));
+    const steps = await editor.findByRole('textbox', { name: 'Steps' });
+    const inherit = editor.getByRole('checkbox', { name: 'Use inherited steps' });
+    fireEvent.change(editor.getByRole('textbox', { name: 'Instructions' }), { target: { value: `${HEADER}\n\n- Ask first.` } });
+    expect(inherit).toBeChecked();
+    await user.click(inherit);
+    expect(steps).toHaveValue('design: Design (stop)');
+    /* Checked again, the box inherits, so the save names no steps. */
+    await user.click(inherit);
+    await user.click(editor.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.adaptSkillAndSync).toHaveBeenCalledWith('start-work', {
+      form: 'thin', declarative: `${HEADER}\n\n- Ask first.`,
+    }));
+  });
+
   it('adapts a built-in through its body alone even when the sidecar supports references', async () => {
     const user = userEvent.setup();
     skillState.skills = [seeded('feature', 'Plan and build a feature.')];

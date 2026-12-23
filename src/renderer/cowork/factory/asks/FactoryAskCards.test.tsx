@@ -1390,6 +1390,111 @@ it("draws a longer hand-off's first line under the question too when the questio
   expect(within(cardSummary()!).getAllByRole('listitem').map(item => item.textContent)).toEqual(['The job retries three times.', 'Each wait is logged.']);
 });
 
+/* A stop that a skill declares waits for the user's Continue on a summary the
+   agent wrote. */
+describe('a declared stop', () => {
+  const DESIGN = '## The parser design\n\n- Keep the **old** reader\n- Add a second reader\n\nIt ships behind a flag.';
+  const stop = (fields: Partial<FactoryAsk> = {}): FactoryAsk => ({ ...base, ask_id: 'stop-1', kind: 'skill_stop', skill_step_id: 'ux', grant: null,
+    agent_name: 'Plan', source: 'sidecar', answerable_in: ['inbox'], opened_seq: 9, summary: DESIGN, ...fields });
+  /* What the design reads as under its heading, with each mark drawn. */
+  function expectDesign(shown: HTMLElement) {
+    expect(within(shown).getAllByRole('listitem').map(item => item.textContent)).toEqual(['Keep the old reader', 'Add a second reader']);
+    expect(within(shown).getByText('old').tagName).toBe('STRONG');
+    expect(shown).toHaveTextContent('It ships behind a flag.');
+    expect(shown).not.toHaveTextContent('**');
+    expect(shown).not.toHaveTextContent('##');
+  }
+  const history = (answered: FactoryAsk) => render(<AnswerHistoryList title="Your answers" history={{ answers: [answered], status: 'ready', more: false,
+    loadingMore: false, moreFailed: false, showMore: vi.fn(), retry: vi.fn() }} />);
+  const approved = (summary = DESIGN) => stop({ summary, state: 'answered', decision: 'continue_step', closed_at: '2026-12-01T09:31:00Z' });
+
+  it("names the card by a longer summary's first line and draws the rest under it as Markdown", () => {
+    render(list([stop()]));
+    expect(cardQuestion()).toHaveTextContent(/^The parser design$/);
+    expect(screen.getByRole('region', { name: 'Step approval' })).toBe(cardSummary());
+    expectDesign(cardSummary()!);
+    expect(within(screen.getByRole('article')).getAllByText('The parser design')).toEqual([cardQuestion()]);
+    expect(screen.getByRole('button', { name: /^Continue/ })).toBeEnabled();
+  });
+
+  it("draws the same card in the stage row's popover", async () => {
+    const asked = stop();
+    const slot = document.body.appendChild(document.createElement('div'));
+    try {
+      render(<StageAnswerContext.Provider value={{ ask: asked, slot }}>
+        <FactoryAskCards layout="rows" asks={[asked]} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} />
+      </StageAnswerContext.Provider>);
+      expect(await within(slot).findByRole('heading', { name: 'The parser design' })).toBeInTheDocument();
+      expectDesign(slot.querySelector<HTMLElement>('.factory-ask__summary')!);
+    } finally {
+      cleanup();
+      slot.remove();
+    }
+  });
+
+  it("reads by its first line on its row, with an approval's icon, and whole in the row's Details", async () => {
+    render(<FactoryAskCards layout="rows" asks={[stop()]} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} />);
+    const row = askRow(/The parser design/);
+    expect(row).not.toHaveTextContent('ships behind a flag');
+    const icon = row.querySelector('.factory-ask-row__icon');
+    expect(icon).toHaveAttribute('data-kind', 'skill_stop');
+    expect(icon).toHaveClass('lucide-list-checks');
+    await openDetails();
+    const details = screen.getByRole('dialog');
+    expect(within(details).getByRole('heading', { name: 'The parser design' })).toBeVisible();
+    expectDesign(details);
+    await userEvent.click(within(details).getByRole('button', { name: /^Continue/ }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('stop-1', { decision: 'continue_step', opened_seq: 9 });
+  });
+
+  it('reads Approved in History, with Details on a summary of more than one line', async () => {
+    history(approved());
+    const row = screen.getByRole('listitem');
+    expect(row.querySelector('.factory-answer__chip')).toHaveTextContent(/^Approved$/);
+    expect(row.querySelector('.factory-answer__chip')).toHaveClass('factory-answer__chip--go');
+    expect(row).toHaveTextContent('The parser design');
+    await userEvent.click(within(row).getByRole('button', { name: /^Details/ }));
+    const dialog = await screen.findByRole('dialog');
+    expectDesign(dialog);
+    expect(dialog).toHaveTextContent('Approved');
+  });
+
+  it('offers no Details in History on a one-line summary, which the row says whole', () => {
+    history(approved('Approve the parser change?'));
+    expect(screen.getByRole('listitem')).toHaveTextContent('Approve the parser change?');
+    expect(screen.queryByRole('button', { name: /^Details/ })).toBeNull();
+  });
+
+  /* While the stop is open, a new summary opens a new ask and withdraws the
+     old one. The user must approve the words the new card shows, so nothing
+     of the old card's answer reaches it. */
+  it('closes the old card and opens a fresh one when a new summary replaces it, whatever the old one was doing', async () => {
+    let fail!: (error: Error) => void;
+    const answer = vi.fn<(id: string) => Promise<void>>(() => new Promise((_, reject) => { fail = reject; }));
+    const cards = (asks: FactoryAsk[]) => <FactoryAskCards asks={asks} onAnswer={answer} onOpenTerminal={onOpenTerminal} />;
+    const view = render(cards([stop()]));
+    const old = screen.getByRole('article');
+    await userEvent.click(within(old).getByRole('button', { name: /^Continue/ }));
+    expect(answer).toHaveBeenCalledExactlyOnceWith('stop-1', { decision: 'continue_step', opened_seq: 9 });
+    const revised = stop({ ask_id: 'stop-2', opened_seq: 12, summary: '## The revised design\n\nOne reader handles both formats.' });
+    view.rerender(cards([stop({ state: 'withdrawn', withdrawal_reason: 'Report revised' }), revised]));
+    view.rerender(cards([revised]));
+    const fresh = screen.getByRole('article');
+    expect(old).not.toBeInTheDocument();
+    expect(cardQuestion()).toHaveTextContent(/^The revised design$/);
+    expect(cardSummary()).toHaveTextContent(/^One reader handles both formats\.$/);
+    expect(fresh).not.toContainElement(document.activeElement as HTMLElement | null);
+    /* The old answer's late refusal says nothing on the new card. */
+    await act(async () => fail(new AskAnswerRefused(409, null, null, 'go_changed')));
+    expect(within(fresh).queryByRole('alert')).toBeNull();
+    const next = within(fresh).getByRole('button', { name: /^Continue/ });
+    expect(next).toBeEnabled();
+    expect(answer).toHaveBeenCalledOnce();
+    await userEvent.click(next);
+    expect(answer).toHaveBeenLastCalledWith('stop-2', { decision: 'continue_step', opened_seq: 12 });
+  });
+});
+
 /* Sign off adds Plan's draft to the work item's description as written,
    and the agents after Plan read the description as the user's own
    instructions, so every form of the sign-off shows the words the

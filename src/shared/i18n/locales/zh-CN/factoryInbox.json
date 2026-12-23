@@ -531,6 +531,7 @@
       "ask": {
         "planReview": "{agent} 请你批准其计划",
         "signOff": "{agent} 请求你的最终确认",
+        "skillStop": "{agent} 请你批准一个步骤",
         "nextAgent": "{agent} 请你启动下一个智能体",
         "question": "{agent} 向你提问",
         "permission": "{agent} 请求你的许可",
@@ -547,7 +548,8 @@
     },
     "controls": {
       "notOpen": "此工作项不在进行中。",
-      "gone": "此工作项已不存在。"
+      "gone": "此工作项已不存在。",
+      "stepDue": "{agent} 还有一个步骤需要你批准。"
     },
     "start": {
       "label": "下一个智能体",
@@ -769,6 +771,7 @@
       "linear_sub_issues": "{agent} 请求在 Linear 中创建 {target} 的子议题",
       "linear_update": "{agent} 请求在 Linear 中更新 {target}"
     },
+    "skillStopStep": "{agent} 需要你批准才能在 {step} 之后继续",
     "trust_pending": "请在 {agent} 的终端中回应信任提示",
     "trustPendingFolder": "{agent} 需要你信任 {target}",
     "trustPendingFolders": "{count, plural, other {{agent} 需要你信任 {target} 及另外 # 个文件夹}}",
@@ -832,6 +835,7 @@
     "answer": "回答",
     "answersLabel": "{stage} 的问题",
     "stepsOf": "{stage} 的步骤",
+    "stepsFrom": "{shown}，{stage} 的步骤",
     "doneSteps": "{count, plural, other {# 个步骤}}",
     "doneStepsLabel": "{count, plural, other {已完成 # 个步骤}}",
     "openAsk": "{step} 需要你处理。打开回答。",

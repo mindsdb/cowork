@@ -143,7 +143,8 @@
       "invalidName": "Use up to 64 lowercase letters and digits. Separate words with a single hyphen.",
       "invalidAgents": "Check the skill names assigned to the agents.",
       "steps": "Steps",
-      "stepsHelp": "Separate steps with commas. Add (stop) to wait for an answer.",
+      "stepsHelp": "Only the skill that Plan, Build or Review runs uses steps. Separate steps with commas. Add (stop) to wait for an answer.",
+      "stepsEmpty": "If this box is empty, the agent uses Factory’s steps and drops any inherited ones.",
       "inheritSteps": "Use inherited steps",
       "invalidSteps": "Enter each step as id: Label, or use a built-in work step’s id to set its position.",
       "invalidRequires": "Separate skill names with commas. Each name allows up to 64 lowercase letters and digits, with single hyphens between words."

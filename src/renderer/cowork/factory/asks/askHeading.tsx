@@ -217,25 +217,25 @@ export interface AskHeadings {
   /* The question the card asks: the grant's, a draft PR's, a repository_add
      ask's "Build asks to add mindshub_frontend", Approve plan's
      while the plan shows or on a Claude Code agent's own plan, Anton's, a
-     Claude Code agent's own question, else the summary. A hand-off's
-     summary or a question of more than one line asks its one line (oneLine),
-     as its row does, and `handoffText` or `questionText` holds what the card
-     draws under it. */
+     Claude Code agent's own question, else the summary. A hand-off's or a
+     declared stop's summary, or a question, of more than one line asks its
+     one line (oneLine), as its row does, and `handoffText` or
+     `questionText` holds what the card draws under it. */
   question: ReactNode;
   /* What the card draws as Markdown under a question of more than one line,
      such as the items and choices an agent restates in its ask_user
      question: the text without the line the heading says (textUnderOneLine).
      Null on a one-line question, and on an ask of any other kind. */
   questionText: string | null;
-  /* What the card draws as Markdown under the question of a hand-off whose
-     summary holds more than one line, such as the draft Plan submits
-     for sign-off: the summary, without its first line when the question
-     says that line (textUnderOneLine), so the card says it once. Null when
-     the question says all of the summary, on an ask whose question isn't
-     its summary, and on a summary whose one line holds no words, which
-     stays the question. Null too on an ask that carries a proposal: its
-     card asks the one line alone, so its Start box stays right under the
-     question, and `handoffFold` holds the same text. */
+  /* What the card draws as Markdown under the question of a hand-off or a
+     declared stop whose summary holds more than one line, such as the draft
+     Plan submits for sign-off: the summary, without its first line
+     when the question says that line (textUnderOneLine), so the card says it
+     once. Null when the question says all of the summary, on an ask whose
+     question isn't its summary, and on a summary whose one line holds no
+     words, which stays the question. Null too on an ask that carries a
+     proposal: its card asks the one line alone, so its Start box stays right
+     under the question, and `handoffFold` holds the same text. */
   handoffText: string | null;
   /* What the card of a hand-off that proposes its next agent shows under
      its Start box in a fold, open until the user closes it, when its
@@ -336,8 +336,8 @@ export function askHeadings(ask: FactoryAsk, t: Translate, agent?: AskAgentRow):
     || (handoff && showsPlan(ask) && !askTabOnly(ask) ? t('handoff.approvePlanQuestion', { agent: writer(handoff.flow_agent) })
       : isHookPlan(ask) ? hookPlanWords(t, agent).question
         : anton ?? (questionWords !== null ? shortLine(questionWords) : summary));
-  /* A hand-off that asks its summary, in more lines than one, asks its one line. */
-  const named = Boolean(handoff) && question === summary && isLongText(summary);
+  /* A hand-off or a declared stop that asks its summary, in more lines than one, asks its one line. */
+  const named = (Boolean(handoff) || ask.kind === 'skill_stop') && question === summary && isLongText(summary);
   const shownUnder = named ? textUnderOneLine(summary) : null;
   return {
     ended, summary, asked, anton, grant,

@@ -59,6 +59,7 @@ function launchPicks(picks: string | null, effort: string | null | undefined, an
 const ASK_WORDS: Readonly<Partial<Record<FactoryAsk['kind'], string>>> = {
   plan_review: 'workItemPage.activity.ask.planReview',
   sign_off: 'workItemPage.activity.ask.signOff',
+  skill_stop: 'workItemPage.activity.ask.skillStop',
   next_agent: 'workItemPage.activity.ask.nextAgent',
   question: 'workItemPage.activity.ask.question',
   permission: 'workItemPage.activity.ask.permission',
