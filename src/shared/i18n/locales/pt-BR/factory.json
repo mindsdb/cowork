@@ -1484,7 +1484,8 @@
   },
   "stop": {
     "actions": {
-      "stop_now": "Parar"
+      "stop_now": "Parar",
+      "force_stop": "Parar"
     },
     "requested": "Parada solicitada",
     "pauseRequested": "Pausa solicitada",

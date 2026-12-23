@@ -140,9 +140,10 @@ describe('Factory names', () => {
     // A finished stage or agent and a finished work item, and a wait on the user, wherever each shows.
     expect(value(inbox, 'workStates.done')).toBe(value(inbox, 'state.done'));
     expect(value(factory, 'asks.autoTag.waits')).toBe(value(inbox, 'workStates.needs_you'));
-    // Stop, on an agent's row, an ask card and the Pause all dialog.
+    // Stop, on an agent's row and where its line offers it, with Ctrl+C included.
     const stop = value(catalog(locale, 'factoryAgents'), 'row.stop');
     expect(value(factory, 'stop.actions.stop_now')).toBe(stop);
+    expect(value(factory, 'stop.actions.force_stop')).toBe(stop);
     // The sentences that send the user to Pause or Stop name the button.
     const pause = value(catalog(locale, 'factoryAgents'), 'row.pause');
     for (const key of ['end.keepsGoing', 'end.runsAgain']) expect(value(catalog(locale, 'factoryAgents'), key)).toContain(pause);

@@ -1548,7 +1548,8 @@
   },
   "stop": {
     "actions": {
-      "stop_now": "停止"
+      "stop_now": "停止",
+      "force_stop": "停止"
     },
     "requested": "停止を要求しました",
     "pauseRequested": "一時停止を要求しました",
