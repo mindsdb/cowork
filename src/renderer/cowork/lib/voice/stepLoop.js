@@ -325,10 +325,14 @@ const NO = /^\s*(?:no|nope|don'?t|stop|cancel|wait)\b/i;
  * the run's question; resumes it), running(), parked().
  */
 /**
- * Whether a done's evidence (computer-api.1: "title", "value:E4", "scroll:S1", ...) is something this run's steps
- * changed, as their results' changes say. The server's evidence_moved, mirrored.
+ * Whether a done's evidence (computer-api.1: "title", "value:E4", "scroll:S1", "content", ...) is something this
+ * run's steps changed, as their results' changes say. The server's evidence_moved, mirrored. New content counts
+ * only when it holds the goal's target words.
  */
-export function evidenceMoved(fact, history) {
+const GOAL_SKIP = new Set(['the', 'and', 'for', 'with', 'from', 'into', 'that', 'this', 'what', 'search', 'find', 'look', 'show', 'open', 'please', 'can', 'you', 'about']);
+const goalWords = (v) => new Set(String(v || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3 && !GOAL_SKIP.has(w)));
+
+export function evidenceMoved(fact, history, goal = '') {
   const [kind, ...rest] = String(fact || '').split(':');
   const ref = rest.join(':');
   const changes = (history || []).map((h) => h?.result?.changes).filter((c) => c && typeof c === 'object');
@@ -341,6 +345,12 @@ export function evidenceMoved(fact, history) {
     if (kind === 'dialog' && c.dialog_opened) return true;
     if (kind === 'no_dialog' && c.dialog_closed) return true;
     if ((kind === 'minimized' || kind === 'fullscreen') && (c.title || c.front_app || c.window)) return true;
+    // Something that appeared counts only when it holds the goal's target words, never for appearing alone.
+    if (kind === 'content' && c.content) {
+      const want = goalWords(goal);
+      const got = goalWords(c.content.first);
+      if ([...want].some((w) => got.has(w))) return true;
+    }
   }
   return (kind === 'minimized' || kind === 'fullscreen') && (history || []).some((h) => String(h?.call?.tool || '').startsWith('window.') && h?.result?.verified);
 }
@@ -374,7 +384,7 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
       if (!call) return finish(r, `I couldn't get the next step.${lastLine(r)}`);
       // A done is said only with its evidence: a fact this run's own steps changed (the server holds it to the same).
       if (call.tool === 'done') {
-        if (!evidenceMoved(String(call.args.evidence ?? ''), r.history)) return finish(r, `I did those steps, but I can't see that it's done.${lastLine(r)}`);
+        if (!evidenceMoved(String(call.args.evidence ?? ''), r.history, r.goal)) return finish(r, `I did those steps, but I can't see that it's done.${lastLine(r)}`);
         return finish(r, finalLine(r, call.args.say || 'Done.'), true);
       }
       if (call.tool === 'fail') return finish(r, finalLine(r, call.args.why || "I couldn't do that."));

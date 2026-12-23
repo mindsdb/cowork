@@ -428,6 +428,10 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
     expect(line).toBe("I did those steps, but I can't see that it's done. click done.");
     expect(evidenceMoved('title', [{ call: { tool: 'click' }, result: { changes: { title: ['a', 'b'] } } }])).toBe(true);
     expect(evidenceMoved('value:E4', [{ call: { tool: 'type' }, result: { changes: { value: { ref: 'E5' } } } }])).toBe(false);
+    const appeared = [{ call: { tool: 'key' }, result: { changes: { content: { added: 3, first: 'Lisbon weather – Weather Example' } } } }];
+    expect(evidenceMoved('content', appeared, 'weather in lisbon')).toBe(true);
+    expect(evidenceMoved('content', appeared, 'find the pricing page')).toBe(false);
+    expect(evidenceMoved('content', appeared)).toBe(false);
   });
 
   it("an answer to a question with options is the option it means", async () => {
