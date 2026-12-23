@@ -1,11 +1,11 @@
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
 import {
-  EditorSelection, EditorState, Prec, Transaction, type Extension, type SelectionRange,
+  EditorSelection, EditorState, Prec, StateEffect, StateField, Transaction, type Extension, type SelectionRange,
 } from '@codemirror/state';
-import { keymap, ViewPlugin, type Command, type EditorView, type ViewUpdate } from '@codemirror/view';
+import { EditorView, keymap, ViewPlugin, type Command, type ViewUpdate } from '@codemirror/view';
 
 import { findBlocks, pastBlocks, type LiveBlock, type Tree } from './blocks';
-import { caretTouches, userCaret } from './caretSpan';
+import { rangesTouch, userCaret, type CaretRange } from './caretSpan';
 import { replacedRanges, type ReplacedRange } from './inlineMarks';
 
 /* Where live preview lets a caret rest, so a typed key lands in text that
@@ -15,9 +15,10 @@ import { replacedRanges, type ReplacedRange } from './inlineMarks';
    - A caret code puts down, such as the editor's initialLine, the outline's
      revealLine, a merge's replaceText or the caret a view opens with, moves
      past every closed block that holds it, out of a hidden mark it sits
-     strictly inside, and past the hidden marks that start its line.
-   - A click before a line's first word, while the line's marks hide, moves
-     past those marks, as the reader's text starts there.
+     strictly inside, and past the hidden marks that start its line. A
+     caret in or just after a heading's hidden closing `##` moves before it.
+   - A click before a line's first word, on a line whose marks hid when the
+     press began, moves past those marks, as the reader's text starts there.
    - ArrowDown and ArrowUp stop at a closed block's near edge and open it,
      where CodeMirror would step over its widget. */
 
@@ -36,38 +37,57 @@ function isBlank(char: string): boolean {
   return char === ' ' || char === '\t';
 }
 
+/* The first position from `at` up to `to` that holds no space or tab. */
+function pastBlanks(state: EditorState, at: number, to: number): number {
+  let pos = at;
+  while (pos < to && isBlank(state.sliceDoc(pos, pos + 1))) pos += 1;
+  return pos;
+}
+
 /* How far the line's leading marks reach while they hide: past its indent,
    each hidden heading, quote or list mark that starts where the one before
-   ends, and the space after a bullet or a task's box, which draw as
-   widgets. The line's start when no such mark starts the line. `replaced`
-   is replacedRanges' list for the line. */
+   ends or after the blanks that follow it, as in `- ## ` or `>  - `, and
+   the space after a bullet or a task's box, which draw as widgets. Blanks
+   that no such mark follows stay before the caret's place, since they
+   show. The line's start when no such mark starts the line. `replaced` is
+   replacedRanges' list for the line. */
 function leadingMarksEnd(
   state: EditorState, tree: Tree, line: { from: number; to: number }, replaced: readonly ReplacedRange[],
 ): number {
-  let at = line.from;
-  while (at < line.to && isBlank(state.sliceDoc(at, at + 1))) at += 1;
+  let next = pastBlanks(state, line.from, line.to);
   let last: ReplacedRange | null = null;
   for (const range of replaced) {
-    if (range.from < at) continue;
-    if (range.from > at || !LINE_MARKS.has(tree.resolveInner(range.from, 1).name)) break;
-    at = range.to;
+    if (range.from < next) continue;
+    if (range.from > next || !LINE_MARKS.has(tree.resolveInner(range.from, 1).name)) break;
     last = range;
+    next = pastBlanks(state, range.to, line.to);
   }
   if (!last) return line.from;
-  return last.widget && isBlank(state.sliceDoc(at, at + 1)) ? at + 1 : at;
+  return last.widget && isBlank(state.sliceDoc(last.to, last.to + 1)) ? last.to + 1 : last.to;
+}
+
+/* Whether a hidden range is a heading's closing `##` with the blanks before
+   it. It ends its line, and a key typed after it would turn the `##` into
+   heading text. */
+function closesHeading(tree: Tree, line: { from: number; to: number }, range: ReplacedRange): boolean {
+  if (range.to !== line.to) return false;
+  const mark = tree.resolveInner(range.to, -1);
+  return mark.name === 'HeaderMark' && mark.parent !== null && mark.from > mark.parent.from;
 }
 
 /* Where a caret that code puts at `pos` goes: past every closed block that
-   holds it, then to the end of a hidden range it sits strictly inside, such
-   as a link's URL that replaceText's kept offset lands in, then past the
-   hidden marks at its line's start, such as an outline jump's caret before
-   a heading's `## `. */
+   holds it, then before a heading's hidden closing `##` it sits in or just
+   after, or to the end of any other hidden range it sits strictly inside,
+   such as a link's URL that replaceText's kept offset lands in, then past
+   the hidden marks at its line's start, such as an outline jump's caret
+   before a heading's `## `. */
 function codeCaretAt(state: EditorState, tree: Tree, blocks: readonly LiveBlock[], pos: number): number {
   const at = pastBlocks(state.doc, blocks, pos);
   const line = state.doc.lineAt(at);
   const replaced = replacedRanges(state, line.from, line.to, null, tree);
+  const closing = replaced.find(range => range.from < at && at <= range.to && closesHeading(tree, line, range));
   const inside = replaced.find(range => range.from < at && at < range.to);
-  const out = inside ? inside.to : at;
+  const out = closing ? closing.from : inside ? inside.to : at;
   return Math.max(out, leadingMarksEnd(state, tree, line, replaced));
 }
 
@@ -96,19 +116,54 @@ function parsedTree(state: EditorState, selection: EditorSelection): Tree {
   return ensureSyntaxTree(state, upto, PARSE_BUDGET_MS) ?? syntaxTree(state);
 }
 
-/* A click's caret, moved past the hidden marks at its line's start, or null
-   when no range moves. A range that selects text stays, and so does a
-   caret on a line the user's caret was already on, whose marks show. */
+/* A press of a mouse button in the editor. */
+const pointerPress = /*@__PURE__*/ StateEffect.define<null>();
+
+/* The user's caret as it was when the latest press began. */
+interface PointerGesture {
+  caret: readonly CaretRange[] | null;
+}
+
+/* The press whose select.pointer transactions are arriving, or null once
+   any other transaction sets a selection or changes the text. CodeMirror
+   dispatches select.pointer on the press and again on each pointer move
+   and each drag scroll until the button comes up, all measured from where
+   the press began. The press's first transaction already reveals the
+   line's marks, so the click rule reads the marks as they were when the
+   press began. */
+const pointerGesture = /*@__PURE__*/ StateField.define<PointerGesture | null>({
+  create: () => null,
+  update(gesture, tr) {
+    if (tr.effects.some(effect => effect.is(pointerPress))) return { caret: tr.startState.field(userCaret, false) ?? null };
+    if (tr.docChanged || (tr.selection && !tr.isUserEvent('select.pointer'))) return null;
+    return gesture;
+  },
+});
+
+/* Marks each press. DOM observers run before CodeMirror's own mousedown
+   handler, so the mark lands before the press's first select.pointer. */
+const pointerPressObserver = /*@__PURE__*/ EditorView.domEventObservers({
+  mousedown(_event, view) {
+    view.dispatch({ effects: pointerPress.of(null) });
+  },
+});
+
+/* A click's selection, with each caret, or range, that falls before the
+   hidden marks at its line's start moved to just past them, or null when no
+   range moves. The marks count as hidden when they hid as the current press
+   began, or, with no press under way, when they hide now. A range that
+   reaches the line's text stays, and so does a click on a line whose marks
+   show. */
 function pointerSelection(state: EditorState, selection: EditorSelection): EditorSelection | null {
   const tree = syntaxTree(state);
-  const caret = state.field(userCaret, false) ?? null;
+  const gesture = state.field(pointerGesture, false) ?? null;
+  const caret = gesture ? gesture.caret : state.field(userCaret, false) ?? null;
   let moved = false;
   const ranges = selection.ranges.map((range): SelectionRange => {
-    if (!range.empty) return range;
-    const line = state.doc.lineAt(range.head);
-    if (caretTouches(state, line.from, line.to)) return range;
+    const line = state.doc.lineAt(range.from);
+    if (rangesTouch(caret, line.from, line.to)) return range;
     const lead = leadingMarksEnd(state, tree, line, replacedRanges(state, line.from, line.to, caret, tree));
-    if (range.head >= lead) return range;
+    if (range.to >= lead) return range;
     moved = true;
     return EditorSelection.cursor(lead);
   });
@@ -194,9 +249,11 @@ function verticalIntoBlock(forward: boolean): Command {
 export const cursorIntoBlockDown: Command = /*@__PURE__*/ verticalIntoBlock(true);
 export const cursorIntoBlockUp: Command = /*@__PURE__*/ verticalIntoBlock(false);
 
-/* The caret rules: the filter, the watch on the background parse, and the
-   arrow keys, ahead of the editor's own. */
+/* The caret rules: the filter with the press it reads, the watch on the
+   background parse, and the arrow keys, ahead of the editor's own. */
 export const caretRules: Extension = [
+  pointerGesture,
+  pointerPressObserver,
   caretFilter,
   codeCaretFollowsParse,
   /*@__PURE__*/ Prec.high(keymap.of([

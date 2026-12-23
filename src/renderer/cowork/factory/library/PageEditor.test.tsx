@@ -3073,11 +3073,11 @@ it('writes an image dropped on a drawn block on a line of its own beside the blo
   await dropOn('mermaid', view.state.doc.line(lineReading(view, '  A --> B').number + 1).to, 'below-diagram');
   pressSave();
   await waitFor(() => expect(state.saves).toHaveLength(1));
-  /* Each link has a line of its own and a blank line between it and the
-     block, every other line keeps its bytes, and the file keeps its CRLF
+  /* Each link has a line of its own with a blank line on each side where
+     its neighbor isn't blank, every other line keeps its bytes, and the file keeps its CRLF
      breaks and byte order mark. */
   const expected = '\uFEFF' + [
-    ...PREVIEWED_LINES.slice(0, 4), '', link('on-properties'), ...PREVIEWED_LINES.slice(4, 6),
+    ...PREVIEWED_LINES.slice(0, 4), '', link('on-properties'), '', ...PREVIEWED_LINES.slice(4, 6),
     link('above-table'), '', ...PREVIEWED_LINES.slice(6, 9), '', link('below-table'),
     PREVIEWED_LINES[9], link('above-diagram'), '', ...PREVIEWED_LINES.slice(10, 14), '', link('below-diagram'),
     ...PREVIEWED_LINES.slice(14),

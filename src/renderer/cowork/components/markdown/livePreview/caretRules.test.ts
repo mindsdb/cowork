@@ -74,12 +74,37 @@ describe('a caret code puts down', () => {
     ['a task', 'Intro.\n\n- [ ] task one\n', 3, '- [ ] r, task one'],
     ['a quote', 'Intro.\n\n> quoted\n', 3, '> r, quoted'],
     ['a nested list item', 'Intro.\n\n- one\n  - two\n', 4, '  - r, two'],
+    ['a heading in a list item', 'Intro.\n\n- ## h\n', 3, '- ## r, h'],
+    ['a quote in a list item', 'Intro.\n\n- > q\n', 3, '- > r, q'],
+    ['a list item two spaces into a quote', 'Intro.\n\n>  - item\n', 3, '>  - r, item'],
+    ['a heading in an indented list item', 'Intro.\n\n  - ## h\n', 3, '  - ## r, h'],
   ])('moves past the hidden marks at the start of %s, so typing joins its words', (_name, doc, number, expected) => {
     const state = stateOf(doc);
     const next = codeCaret(state, state.doc.line(number).from);
     expect(next.sliceDoc()).toBe(doc);
     expect(next.field(userCaret)).toBeNull();
     expect(typed(next, 'r, ').split('\n')[number - 1]).toBe(expected);
+  });
+
+  it('stays before the blanks after a quote\'s mark when no mark follows them, as they show', () => {
+    const doc = 'Intro.\n\n>   text\n';
+    const state = stateOf(doc);
+    const next = codeCaret(state, state.doc.line(3).from);
+    expect(next.selection.main.head).toBe(doc.indexOf('>') + 2);
+    expect(typed(next, 'r, ').split('\n')[2]).toBe('> r,   text');
+  });
+
+  it.each([16, 17, 18])('moves from %i, in or just after a heading\'s hidden closing `##`, to before it', (pos) => {
+    const doc = 'Intro\n\n## Title ##\n\nEnd\n';
+    const next = codeCaret(stateOf(doc), pos);
+    expect(next.selection.main.head).toBe(doc.indexOf(' ##'));
+    expect(typed(next, 'Z').split('\n')[2]).toBe('## TitleZ ##');
+  });
+
+  it('stays at the end of a line that ends in a hidden link address', () => {
+    const doc = 'See [link](https://example.test/a)\n';
+    const end = doc.indexOf('\n');
+    expect(codeCaret(stateOf(doc), end).selection.main.head).toBe(end);
   });
 
   it('moves out of a hidden link address it lands strictly inside, and stays at the address\'s edge', () => {
@@ -132,6 +157,81 @@ describe('a click', () => {
     const start = DOC.indexOf('## ');
     const moved = stateOf(DOC).update({ selection: { anchor: start }, userEvent: 'select' }).state;
     expect(moved.selection.main.head).toBe(start);
+  });
+
+  it.each<[string, string]>([
+    ['- ## h', '- ## r, h'],
+    ['- > q', '- > r, q'],
+    ['>  - item', '>  - r, item'],
+    ['  - ## h', '  - ## r, h'],
+  ])('moves past every hidden mark when it lands at the start of `%s`', (line, expected) => {
+    const doc = `Intro.\n\n${line}\n`;
+    const next = click(stateOf(doc), doc.indexOf(line));
+    expect(typed(next, 'r, ').split('\n')[2]).toBe(expected);
+  });
+});
+
+describe('a press', () => {
+  const DOC = 'Intro.\n\n## What I found\n';
+  const START = DOC.indexOf('## ');
+  const WORD = DOC.indexOf('What');
+
+  /* A press of the right button. It runs the press observer as any button
+     does and starts no mouse selection, which jsdom has no layout to place. */
+  function pressButton(view: EditorView) {
+    view.contentDOM.dispatchEvent(new MouseEvent('mousedown', { button: 2, bubbles: true, cancelable: true }));
+  }
+
+  function pointer(view: EditorView, anchor: number, head = anchor) {
+    view.dispatch({ selection: EditorSelection.single(anchor, head), userEvent: 'select.pointer' });
+  }
+
+  function heldView(): EditorView {
+    const view = viewOf(stateOf(DOC));
+    pressButton(view);
+    pointer(view, START);
+    expect(view.state.selection.main.head).toBe(WORD);
+    return view;
+  }
+
+  it('keeps moving the caret past the marks that hid when it began, as the pointer moves before the button comes up', () => {
+    const view = heldView();
+    pointer(view, START);
+    expect(view.state.selection.main.head).toBe(WORD);
+    pointer(view, START + 1);
+    expect(view.state.selection.main.head).toBe(WORD);
+    pointer(view, START, START + 1);
+    expect(view.state.selection.main).toMatchObject({ anchor: WORD, head: WORD });
+    view.dispatch(view.state.update(view.state.replaceSelection('r, '), { userEvent: 'input.type' }));
+    expect(view.state.sliceDoc()).toBe('Intro.\n\n## r, What I found\n');
+  });
+
+  it('leaves a click at the line\'s start in a later press, once the marks show', () => {
+    const view = heldView();
+    pressButton(view);
+    pointer(view, START);
+    expect(view.state.selection.main.head).toBe(START);
+  });
+
+  it('leaves a range that reaches the line\'s text as it is', () => {
+    const view = heldView();
+    pointer(view, START, WORD + 2);
+    expect(view.state.selection.main).toMatchObject({ anchor: START, head: WORD + 2 });
+  });
+
+  it('ends at a selection the keyboard sets, so a later pointer selection reads the marks as they are', () => {
+    const view = heldView();
+    view.dispatch({ selection: { anchor: START }, userEvent: 'select' });
+    pointer(view, START);
+    expect(view.state.selection.main.head).toBe(START);
+  });
+
+  it('ends at a change to the text', () => {
+    const view = heldView();
+    view.dispatch({ changes: { from: DOC.length, insert: 'More.\n' } });
+    pointer(view, START);
+    expect(view.state.selection.main.head).toBe(START);
+    expect(view.state.sliceDoc()).toBe(`${DOC}More.\n`);
   });
 });
 

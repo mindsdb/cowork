@@ -4,11 +4,12 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import {
   cursorLineEnd, deleteCharBackward, deleteCharForward, deleteToLineEnd, transposeChars, undo, undoDepth,
 } from '@codemirror/commands';
-import { ensureSyntaxTree } from '@codemirror/language';
-import type { TransactionSpec } from '@codemirror/state';
+import { ensureSyntaxTree, language } from '@codemirror/language';
+import { EditorState, type TransactionSpec } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 
 import { DEFAULT_CUSTOM_THEME, deriveCustomColors } from '../../../lib/customTheme';
+import { markdownHeadings } from '../../factory/library/markdownHeadings';
 import MarkdownEditor, { type MarkdownEditorHandle, type MarkdownEditorProps } from './MarkdownEditor';
 import { normalizeLineBreaks, splitFileText, type LineSeparator } from './markdownEditorText';
 
@@ -935,9 +936,8 @@ describe('MarkdownEditor colors', () => {
   });
 });
 
-/* The top-level blocks of the open text, by name and range. */
-function topBlocks(): string[] {
-  const { state } = editorView();
+/* The top-level blocks of a state's text, by name and range. */
+function blocksOf(state: EditorState): string[] {
   const tree = ensureSyntaxTree(state, state.doc.length, 5_000);
   if (!tree) throw new Error('The text did not parse.');
   const blocks: string[] = [];
@@ -946,6 +946,47 @@ function topBlocks(): string[] {
     do blocks.push(`${cursor.name} ${cursor.from}-${cursor.to}`); while (cursor.nextSibling());
   }
   return blocks;
+}
+
+/* The top-level blocks of the open text, by name and range. */
+function topBlocks(): string[] {
+  return blocksOf(editorView().state);
+}
+
+/* The top-level blocks of the open text as a parse from scratch reads it,
+   with the open editor's language. */
+function freshBlocks(): string[] {
+  const { state } = editorView();
+  const editorLanguage = state.facet(language);
+  if (!editorLanguage) throw new Error('The editor has no language.');
+  return blocksOf(EditorState.create({ doc: state.doc, extensions: editorLanguage.extension }));
+}
+
+/* The lines, counted from 1, that the open text's syntax tree makes
+   headings of levels 1 to 3, the levels the outline lists. */
+function headingLinesOf(): number[] {
+  const { state } = editorView();
+  const tree = ensureSyntaxTree(state, state.doc.length, 5_000);
+  if (!tree) throw new Error('The text did not parse.');
+  const lines: number[] = [];
+  const cursor = tree.topNode.cursor();
+  if (cursor.firstChild()) {
+    do if (/^(?:ATX|Setext)Heading[1-3]$/.test(cursor.name)) lines.push(state.doc.lineAt(cursor.from).number); while (cursor.nextSibling());
+  }
+  return lines;
+}
+
+/* The lines the outline lists as headings for the open text, as a page
+   opened with `frontmatter` reads it. */
+function outlineLines(): number[] {
+  return markdownHeadings(editorView().state.doc.toString(), '\n', { frontmatter: true }).map(heading => heading.line);
+}
+
+/* Replaces line `number` of the open text, counted from 1, as the user types. */
+function replaceLine(number: number, text: string) {
+  const view = editorView();
+  const line = view.state.doc.line(number);
+  view.dispatch({ changes: { from: line.from, to: line.to, insert: text }, userEvent: 'input.type' });
 }
 
 describe('the frontmatter option', () => {
@@ -993,5 +1034,42 @@ describe('the frontmatter option', () => {
   it('keeps a YAML comment inside a closed block', () => {
     renderEditor({ initialText: '---\n# note\nname: x\n---\nBody', frontmatter: true });
     expect(topBlocks()).toEqual(['Frontmatter 0-22', 'Paragraph 23-27']);
+  });
+
+  it('reads a heading and a list between two rules as Markdown, since a block with no YAML key is no front matter', () => {
+    renderEditor({ initialText: '---\n## Next steps\n- Ship it\n- Write docs\n---\n\nMore\n', frontmatter: true });
+    expect(topBlocks()).toEqual(['HorizontalRule 0-3', 'ATXHeading2 4-17', 'BulletList 18-40', 'HorizontalRule 41-44', 'Paragraph 46-50']);
+    expect(outlineLines()).toEqual([2]);
+  });
+
+  /* The block's end depends on lines past its node, which lezer's reuse of
+     an old tree's nodes never reads. The description runs long, so the edit
+     lands past the text the parse would otherwise reuse. */
+  const UNCLOSED = `---\ntitle: x\ndescription: ${'word '.repeat(40)}\n\n# Title\n\nBody\n`;
+
+  it('reads a block as closed once its close is typed below a heading, as a parse from scratch and the outline do', () => {
+    renderEditor({ initialText: UNCLOSED, frontmatter: true });
+    expect(topBlocks().map(block => block.split(' ')[0])).toEqual(['Frontmatter', 'ATXHeading1', 'Paragraph']);
+    expect(headingLinesOf()).toEqual(outlineLines());
+
+    replaceLine(7, '---');
+
+    expect(topBlocks()).toEqual(freshBlocks());
+    expect(topBlocks()).toEqual([`Frontmatter 0-${editorView().state.doc.line(7).to}`]);
+    expect(headingLinesOf()).toEqual([]);
+    expect(outlineLines()).toEqual([]);
+  });
+
+  it('reads the block as unclosed again once that close is deleted', () => {
+    renderEditor({ initialText: UNCLOSED, frontmatter: true });
+    replaceLine(7, '---');
+    expect(topBlocks()).toHaveLength(1);
+
+    replaceLine(7, 'Body');
+
+    expect(topBlocks()).toEqual(freshBlocks());
+    expect(topBlocks().map(block => block.split(' ')[0])).toEqual(['Frontmatter', 'ATXHeading1', 'Paragraph']);
+    expect(headingLinesOf()).toEqual([5]);
+    expect(outlineLines()).toEqual([5]);
   });
 });

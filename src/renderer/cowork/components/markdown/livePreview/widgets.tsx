@@ -190,17 +190,21 @@ export class BlockWidget extends WidgetType {
       if (!onControl(event.target)) caretToBlock(view, el);
     });
     /* A link in a table or in Needs your word opens its address on click
-       (MarkdownContent's `a`), which Edit never does: the click stops here,
-       before it reaches the link, and places the caret as a click on the
-       rest of the block does. A widget's buttons, such as a diagram's Zoom
+       (MarkdownContent's `a`), and the browser opens it on a middle click
+       (auxclick), which Edit never does: both stop here, before they reach
+       the link. A click places the caret as a click on the rest of the
+       block does, and a middle click, which places no caret elsewhere in
+       the block, does nothing. A widget's buttons, such as a diagram's Zoom
        and Show source, keep their clicks. */
-    el.addEventListener('click', (event) => {
+    const stopLink = (event: MouseEvent) => {
       const link = event.target instanceof Element ? event.target.closest('a') : null;
       if (!link || !el.contains(link)) return;
       event.preventDefault();
       event.stopPropagation();
-      caretToBlock(view, el);
-    }, true);
+      if (event.type === 'click') caretToBlock(view, el);
+    };
+    el.addEventListener('click', stopLink, true);
+    el.addEventListener('auxclick', stopLink, true);
     /* A drop that holds no image, such as a drag of text or a text file,
        would go in at the block's first line's start or last line's end,
        inline, and break the block, so the block refuses it. An image's drop

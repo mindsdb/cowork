@@ -665,17 +665,37 @@ describe('PendingPastes', () => {
 
 class DrawnBlock extends WidgetType {
   toDOM(): HTMLElement {
-    return document.createElement('div');
+    const element = document.createElement('div');
+    element.className = 'drawn-block';
+    return element;
   }
 }
 
+/* Where the element drawn for `selector` sits against the drawn block:
+   before it, after it, or inside its lines' place, where nothing shows. */
+function besideBlock(view: EditorView, selector: string): 'before' | 'after' | 'missing' {
+  const mark = view.contentDOM.querySelector(selector);
+  const block = view.contentDOM.querySelector('.drawn-block');
+  if (!mark || !block) return 'missing';
+  return block.compareDocumentPosition(mark) & Node.DOCUMENT_POSITION_PRECEDING ? 'before' : 'after';
+}
+
 /* Draws lines `first` to `last` as one block in their place, as live
-   preview draws a closed table, diagram or front matter. */
+   preview draws a closed table, diagram or front matter. The block keeps to
+   its own lines' text as live preview's parse does, so text written at its
+   edges stays outside it. */
 function drawnLines(first: number, last: number): Extension {
+  const draw = (from: number, to: number): DecorationSet => Decoration.set(
+    Decoration.replace({ widget: new DrawnBlock(), block: true }).range(from, to));
   return StateField.define<DecorationSet>({
-    create: state => Decoration.set(Decoration.replace({ widget: new DrawnBlock(), block: true })
-      .range(state.doc.line(first).from, state.doc.line(last).to)),
-    update: (drawn, tr) => drawn.map(tr.changes),
+    create: state => draw(state.doc.line(first).from, state.doc.line(last).to),
+    update: (drawn, tr) => {
+      let next = drawn;
+      drawn.between(0, tr.startState.doc.length, (from, to) => {
+        next = draw(tr.changes.mapPos(from, 1), tr.changes.mapPos(to, -1));
+      });
+      return next;
+    },
     provide: field => EditorView.decorations.from(field),
   });
 }
@@ -804,7 +824,7 @@ describe('dropping an image on a page', () => {
     /* posAtCoords reads the block's lower half as its last line's end. */
     expect(drop(view, [image('one.png', KB)], view.state.doc.line(5).to)).toBe(true);
     await answer({ ok: true, link: LINK });
-    expect(view.state.sliceDoc()).toBe(`Intro\r\n\r\n\`\`\`mermaid\r\ngraph TD\r\n\`\`\`\r\n\r\n![one](${LINK})\r\nAfter`);
+    expect(view.state.sliceDoc()).toBe(`Intro\r\n\r\n\`\`\`mermaid\r\ngraph TD\r\n\`\`\`\r\n\r\n![one](${LINK})\r\n\r\nAfter`);
   });
 
   it('writes the image of a drop on drawn front matter\'s upper half under the front matter, which stays first', async () => {
@@ -814,7 +834,71 @@ describe('dropping an image on a page', () => {
     });
     expect(drop(view, [image('one.png', KB)], 0)).toBe(true);
     await answer({ ok: true, link: LINK });
-    expect(view.state.sliceDoc()).toBe(`---\ntitle: x\n---\n\n![one](${LINK})\nBody`);
+    expect(view.state.sliceDoc()).toBe(`---\ntitle: x\n---\n\n![one](${LINK})\n\nBody`);
+  });
+
+  it.each([
+    ['\n'], ['\r\n'],
+  ] as const)('writes the image of a drop on the upper half of a diagram right under a table apart from the table\'s rows (%j)', async (separator) => {
+    const { upload, answer } = heldUpload();
+    const text = ['Intro', '', '| a | b |', '|---|---|', '| 1 | 2 |', '```mermaid', 'graph TD', '```', '', 'End'].join(separator);
+    const view = renderEditor({ upload, text, separator, phrases: libraryPagePhrases, more: [drawnLines(6, 8)] });
+    expect(drop(view, [image('pic.png', KB)], view.state.doc.line(6).from)).toBe(true);
+    await answer({ ok: true, link: LINK });
+    /* A blank line ends the table before the link, which stands alone. */
+    expect(view.state.sliceDoc()).toBe(
+      ['Intro', '', '| a | b |', '|---|---|', '| 1 | 2 |', '', `![pic](${LINK})`, '', '```mermaid', 'graph TD', '```', '', 'End'].join(separator),
+    );
+  });
+
+  it('writes the images of two drops on one drawn block\'s upper half apart from each other and from the block', async () => {
+    const { upload, answer } = heldUpload();
+    const text = 'Intro\n\n| a | b |\n|---|---|';
+    const view = renderEditor({ upload, text, phrases: libraryPagePhrases, more: [drawnLines(3, 4)] });
+    drop(view, [image('one.png', KB)], view.state.doc.line(3).from);
+    drop(view, [image('two.png', KB)], view.state.doc.line(3).from);
+    await answer({ ok: true, link: LINK });
+    await answer({ ok: true, link: OTHER_LINK });
+    expect(view.state.sliceDoc()).toBe(`Intro\n\n![one](${LINK})\n\n![two](${OTHER_LINK})\n\n| a | b |\n|---|---|`);
+  });
+
+  it.each([
+    ['upper', 3, 'before'],
+    ['lower', 4, 'after'],
+  ] as const)('shows Saving image beside a drawn block while a drop on its %s half uploads, then on the link\'s line', async (_half, line, side) => {
+    const { upload, answer } = heldUpload();
+    const text = 'Intro\n\n| a | b |\n|---|---|\n\nEnd';
+    const view = renderEditor({ upload, text, phrases: libraryPagePhrases, more: [drawnLines(3, 4)] });
+    const edge = line === 3 ? view.state.doc.line(line).from : view.state.doc.line(line).to;
+    drop(view, [image('one.png', KB), image('two.png', KB)], edge);
+    expect(besideBlock(view, '.cm-page-image-saving')).toBe(side);
+    expect(screen.getByRole('status')).toHaveTextContent('Saving image…');
+    expect(view.state.sliceDoc()).toBe(text);
+    await answer({ ok: true, link: LINK });
+    /* The next image's mark sits inline, at the end of the first link's line. */
+    const saving = view.contentDOM.querySelector('.cm-page-image-saving');
+    expect(saving?.closest('.cm-line')).toHaveTextContent(`![one](${LINK})`);
+    await answer({ ok: true, link: OTHER_LINK });
+    expect(view.contentDOM.querySelector('.cm-page-image-saving')).toBeNull();
+  });
+
+  it.each([
+    ['upper', 3, 'before'],
+    ['lower', 4, 'after'],
+  ] as const)('shows the red line of an image refused on a drawn block\'s %s half beside the block, and changes no text', async (_half, line, side) => {
+    const { upload, answer } = heldUpload();
+    const text = 'Intro\n\n| a | b |\n|---|---|\n\nEnd';
+    const view = renderEditor({ upload, text, phrases: libraryPagePhrases, more: [drawnLines(3, 4)] });
+    const edge = line === 3 ? view.state.doc.line(line).from : view.state.doc.line(line).to;
+    drop(view, [image('one.png', KB)], edge);
+    await answer({ ok: false, refusal: 'unsupported' });
+    expect(besideBlock(view, '.cm-page-image-refused')).toBe(side);
+    expect(screen.getByRole('alert')).toHaveTextContent('Only PNG, JPEG, GIF and WebP images can be added.');
+    /* An image refused at once, before any upload, shows there too. */
+    drop(view, [image('huge.png', 14 * MB)], edge);
+    expect(besideBlock(view, '.cm-page-image-refused')).toBe(side);
+    expect(screen.getByRole('alert')).toHaveTextContent('That image is 14 MB. Images up to 10 MB can be added.');
+    expect(view.state.sliceDoc()).toBe(text);
   });
 
   it('writes the image of a drop at a block\'s edge inline when the block shows its source', async () => {

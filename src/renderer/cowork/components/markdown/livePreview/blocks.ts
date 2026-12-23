@@ -55,7 +55,8 @@ function lineRange(doc: Text, from: number, to: number): { from: number; to: num
   return { from: first.from, to: last.to };
 }
 
-/* A closed frontmatter block whose lines read as YAML (yamlFrontmatterEnd).
+/* A closed frontmatter block whose lines read as YAML and hold a YAML key
+   (yamlFrontmatterEnd), so it counts at least one field.
    The editor's parser ends a block that never closes, or that holds a line
    that isn't YAML, after its YAML lines, and that block stays as source:
    the reader shows a rule and Markdown there. */

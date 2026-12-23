@@ -148,6 +148,13 @@ describe('findBlocks', () => {
     expect(findBlocks(state)).toEqual([]);
   });
 
+  it('leaves a heading and a list between two rules as Markdown, with no Properties block', () => {
+    const state = stateOf('---\n## Next steps\n- Ship it\n- Write docs\n---\n\nMore\n');
+    expect(nodeNames(state)).not.toContain('Frontmatter');
+    expect(nodeNames(state)).toEqual(expect.arrayContaining(['HorizontalRule', 'ATXHeading2', 'BulletList']));
+    expect(findBlocks(state)).toEqual([]);
+  });
+
   it('draws a closed block with a YAML comment as Properties, and counts its keys', () => {
     const doc = '---\n# note\ntitle: Plan\n---\n\nBody\n';
     expect(drawn(stateOf(doc)).map(block => block.content)).toEqual([

@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { history, historyKeymap, indentMore, isolateHistory, standardKeymap } from '@codemirror/commands';
 import { html } from '@codemirror/lang-html';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
-import { getIndentUnit, Language } from '@codemirror/language';
+import { getIndentUnit, Language, LanguageSupport } from '@codemirror/language';
 import {
   Compartment, EditorSelection, EditorState, Prec, Transaction, type ChangeSpec, type Extension, type StateCommand,
   type Text, type TransactionSpec,
@@ -186,6 +186,8 @@ type ParseWrapper = NonNullable<MarkdownConfig['wrap']>;
 type PartialParse = Parameters<ParseWrapper>[0];
 type ParseInput = Parameters<ParseWrapper>[1];
 type MarkdownParser = Parameters<NonNullable<NonNullable<MarkdownConfig['parseBlock']>[number]['parse']>>[0]['parser'];
+type Parser = Language['parser'];
+type TreeFragments = Parameters<Parser['createParse']>[1];
 
 /* The text each parse reads. A block parser sees one line at a time, and
    where a frontmatter block ends depends on the lines after it. The
@@ -197,9 +199,16 @@ const parseInputs = /*@__PURE__*/ new WeakMap<PartialParse, ParseInput>();
 /* How much of the input one read takes while looking for a line's end. */
 const INPUT_CHUNK = 1024;
 
-/* The input's lines from its start, each read only when asked for. The
-   parse's input joins lines with a line feed. */
-function* inputLines(input: ParseInput): Generator<string> {
+/* How far a read of the input's lines got: the end of the last line it
+   read, before that line's line feed. */
+interface InputReach {
+  end: number;
+}
+
+/* The input's lines from its start, each read only when asked for, with
+   `reach` kept at the end of the last line handed out. The parse's input
+   joins lines with a line feed. */
+function* inputLines(input: ParseInput, reach: InputReach): Generator<string> {
   for (let start = 0; ;) {
     let line = '';
     let end = -1;
@@ -209,6 +218,7 @@ function* inputLines(input: ParseInput): Generator<string> {
       if (at >= 0) end = from + at;
       line += at >= 0 ? chunk.slice(0, at) : chunk;
     }
+    reach.end = end < 0 ? input.length : end;
     yield line;
     if (end < 0) return;
     start = end + 1;
@@ -222,7 +232,7 @@ function* inputLines(input: ParseInput): Generator<string> {
    closing `---` or `...` line. Any other block, such as one whose closing
    line the user deleted, ends after its YAML lines, so the page's Markdown
    below it parses as Markdown and doesn't vanish into the block. A block
-   with no YAML line is no front matter, and its `---` is a rule. It parses
+   with no YAML key is no front matter, and its `---` is a rule. It parses
    before HorizontalRule, which would otherwise read the opening `---` as a
    rule. */
 const frontmatterBlock: MarkdownConfig = {
@@ -237,7 +247,7 @@ const frontmatterBlock: MarkdownConfig = {
     parse(cx, line) {
       if (cx.lineStart !== 0 || !FRONTMATTER_OPEN.test(line.text)) return false;
       const input = parseInputs.get(cx);
-      const lines = input ? frontmatterExtent(inputLines(input)).lines : 0;
+      const lines = input ? frontmatterExtent(inputLines(input, { end: 0 })).lines : 0;
       if (lines === 0) return false;
       let end = line.text.length;
       for (let read = 1; read < lines && cx.nextLine(); read += 1) end = cx.lineStart + line.text.length;
@@ -247,6 +257,33 @@ const frontmatterBlock: MarkdownConfig = {
     },
   }],
 };
+
+/* The fragments of an old tree that a parse of `input` may reuse. Where
+   a Frontmatter node ends depends on the lines frontmatterExtent reads,
+   through the block's close or its first line that isn't YAML, and those
+   can run past the node. lezer reuses a node whose own lines an edit
+   leaves alone, so a close typed below an unclosed block would leave the
+   old, shorter node in place. An edit can change the extent only at or
+   before the end of the last line frontmatterExtent reads in the new text,
+   and a fragment that starts at the text's start ends at the first edit.
+   So every fragment that ends by that line is dropped, and the block parser
+   derives the node again. Those fragments hold only the lines the extent
+   reads, so the parse after the block still reuses the rest. */
+function frontmatterFragments(input: ParseInput, fragments: TreeFragments): TreeFragments {
+  const reach: InputReach = { end: 0 };
+  frontmatterExtent(inputLines(input, reach));
+  return fragments.filter(fragment => fragment.to > reach.end);
+}
+
+/* `inner`, handing each parse frontmatterFragments' fragments. The parser
+   inherits from `inner`, so lezer's own startParse() and parse() call this
+   createParse(). @lezer/common, whose Parser class a subclass would
+   extend, is no dependency of this package. */
+function withFrontmatterFragments(inner: Parser): Parser {
+  const parser = Object.create(inner) as Parser;
+  parser.createParse = (input, fragments, ranges) => inner.createParse(input, frontmatterFragments(input, fragments), ranges);
+  return parser;
+}
 
 /* `base` with frontmatterBlock configured into its own parser. lezer
    applies a parser's own wrappers first and composes the wrappers of one
@@ -259,14 +296,23 @@ function withFrontmatter(base: Language): Language {
   return new Language(base.data, parser.configure(frontmatterBlock), [], base.name);
 }
 
-const markdownWithFrontmatter = /*@__PURE__*/ markdown({
+/* markdown() configures the base parser again with its own extensions, so
+   the fragment check wraps the language it returns. */
+function withFrontmatterReparse(support: LanguageSupport): LanguageSupport {
+  const { language } = support;
+  return new LanguageSupport(
+    new Language(language.data, withFrontmatterFragments(language.parser), [], language.name), support.support,
+  );
+}
+
+const markdownWithFrontmatter = /*@__PURE__*/ withFrontmatterReparse(/*@__PURE__*/ markdown({
   base: /*@__PURE__*/ withFrontmatter(markdownLanguage),
   addKeymap: false,
   completeHTMLTags: false,
   pasteURLAsLink: false,
   htmlTagLanguage: /*@__PURE__*/ html({ autoCloseTags: false, matchClosingTags: false }),
   extensions: markdownEditorStyleTags,
-});
+}));
 
 const readOnlyMode = /*@__PURE__*/ new Compartment();
 const accessibleName = /*@__PURE__*/ new Compartment();

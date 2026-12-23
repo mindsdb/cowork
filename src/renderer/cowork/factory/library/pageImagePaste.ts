@@ -62,17 +62,26 @@ export interface PageImagePasteOptions {
   closedText: (text: string) => void;
 }
 
+/* Where a paste's place sits against a block that a decoration draws in
+   place of whole lines, such as live preview's table or diagram: right
+   `above` the block's first line or right `below` its last line, as a drop
+   on the block's edge puts it (dropPlace), or `null` away from any drawn
+   block. The block's decoration hides whatever is drawn at its edges, so a
+   mark at an edge draws on a line of its own above or below the block. */
+type BlockEdge = 'above' | 'below' | null;
+
 /* What the editor draws for a paste. `saving`: one mark per paste while any
    of its images is on its way, at the place its next link goes, with `linked`
    once a link is right before that place, so the next one starts on a line
-   of its own. `lead` and `trail` go before and after the paste's first link
-   only, as a drop on a drawn block's edge sets them (dropPlace). `refused`: a red line under the line of the paste, which
-   `held` keeps through the user's changes for a while (see
-   REFUSAL_HOLD_MS). `pasted`: the block under a stored image's link, which
-   `from` and `to` hold. */
+   of its own. `edge` holds the place's drawn block edge until the paste's
+   first link goes in, which then stands apart from the text on either side
+   by a blank line (blankLinesAround). `refused`: a red line under the line
+   of the paste, or above the drawn block at its `edge`, which `held` keeps
+   through the user's changes for a while (see REFUSAL_HOLD_MS). `pasted`:
+   the block under a stored image's link, which `from` and `to` hold. */
 type ImageMark =
-  | { kind: 'saving'; paste: number; at: number; linked: boolean; lead: string; trail: string; text: string }
-  | { kind: 'refused'; id: number; at: number; text: string; held: boolean }
+  | { kind: 'saving'; paste: number; at: number; linked: boolean; edge: BlockEdge; text: string }
+  | { kind: 'refused'; id: number; at: number; edge: BlockEdge; text: string; held: boolean }
   | { kind: 'pasted'; from: number; to: number; text: string };
 
 /* A mark's place after `changes`: the saving and refused marks stay before
@@ -137,8 +146,8 @@ export const REFUSAL_HOLD_MS = 5000;
 
 let nextRefusal = 0;
 
-function refusedMark(at: number, text: string, held: boolean): ImageMark {
-  return { kind: 'refused', id: nextRefusal++, at, text, held };
+function refusedMark(at: number, edge: BlockEdge, text: string, held: boolean): ImageMark {
+  return { kind: 'refused', id: nextRefusal++, at, edge, text, held };
 }
 
 function savingMark(marks: readonly ImageMark[], paste: number) {
@@ -155,7 +164,9 @@ const imageMarks = StateField.define<readonly ImageMark[]>({
          link's text. A change of the user's clears the refused lines that
          aren't held. A link's own change keeps them, and a paste waiting at
          the place the link goes in moves past it, so its own links follow
-         on a line of their own. A change with no user event, such as a
+         on a line of their own. A paste waiting at a drawn block's edge
+         stays unlinked there, so its first link stands apart from the
+         link before it by a blank line too. A change with no user event, such as a
          merge's replaceText, swaps the whole text in one change and so
          takes every link's text away. A block it takes away goes to its
          link's text in the new text, which the link's uuid4 file name
@@ -170,7 +181,7 @@ const imageMarks = StateField.define<readonly ImageMark[]>({
         if (mark.kind === 'refused' && noUserEvent && replacesAround(tr.changes, mark.at)) return [];
         if (mark.kind === 'saving' && own) {
           const after = tr.changes.mapPos(mark.at, 1);
-          return [{ ...mark, at: after, linked: mark.linked || after !== tr.changes.mapPos(mark.at, -1) }];
+          return [{ ...mark, at: after, linked: mark.linked || (mark.edge === null && after !== tr.changes.mapPos(mark.at, -1)) }];
         }
         const mapped = mapMark(mark, tr.changes);
         if (mapped) return [mapped];
@@ -185,13 +196,15 @@ const imageMarks = StateField.define<readonly ImageMark[]>({
       if (effect.is(pasteStarted)) next = [...next.filter(mark => mark.kind !== 'refused'), ...effect.value];
       else if (effect.is(imageRefused)) {
         const saving = savingMark(next, effect.value.paste);
-        if (saving) next = [...next, { kind: 'refused', id: effect.value.id, at: saving.at, text: effect.value.text, held: true }];
+        if (saving) {
+          next = [...next, { kind: 'refused', id: effect.value.id, at: saving.at, edge: saving.edge, text: effect.value.text, held: true }];
+        }
       } else if (effect.is(refusalReleased)) {
         next = next.map(mark => (mark.kind === 'refused' && mark.id === effect.value ? { ...mark, held: false } : mark));
       } else if (effect.is(imageLinked)) {
         const { paste, from, to, text } = effect.value;
         next = [
-          ...next.map(mark => (mark.kind === 'saving' && mark.paste === paste ? { ...mark, at: to, linked: true } : mark)),
+          ...next.map(mark => (mark.kind === 'saving' && mark.paste === paste ? { ...mark, at: to, linked: true, edge: null } : mark)),
           { kind: 'pasted', from, to, text },
         ];
       } else if (effect.is(linkRestored)) {
@@ -215,10 +228,10 @@ const restoreLinks = invertedEffects.of(tr => {
 });
 
 class SavingWidget extends WidgetType {
-  constructor(readonly text: string) { super(); }
-  eq(other: SavingWidget) { return other.text === this.text; }
+  constructor(readonly text: string, readonly block: boolean) { super(); }
+  eq(other: SavingWidget) { return other.text === this.text && other.block === this.block; }
   toDOM() {
-    const element = document.createElement('span');
+    const element = document.createElement(this.block ? 'div' : 'span');
     element.className = 'cm-page-image-saving';
     element.setAttribute('role', 'status');
     element.textContent = this.text;
@@ -238,9 +251,20 @@ class LineWidget extends WidgetType {
   }
 }
 
+/* `widget` on a line of its own above or below the line at `at`. A drawn
+   block's decoration ends inside these sides, so the widget shows beside
+   the block when `at` is the block's edge. */
+function besideLine(state: EditorState, at: number, side: 'above' | 'below', widget: WidgetType): Range<Decoration> {
+  const line = state.doc.lineAt(at);
+  return side === 'above'
+    ? Decoration.widget({ widget, block: true, side: -1 }).range(line.from)
+    : Decoration.widget({ widget, block: true, side: 1 }).range(line.to);
+}
+
 /* The saving mark sits inline at its place, before the caret there, and
    pastes waiting at one place show it once. The refused lines and the
-   stored images' blocks sit under their line. */
+   stored images' blocks sit under their line. A mark at a drawn block's
+   edge sits on a line of its own on the block's side of it. */
 function imageDecorations(state: EditorState) {
   const ranges: Range<Decoration>[] = [];
   const saving = new Set<number>();
@@ -248,13 +272,43 @@ function imageDecorations(state: EditorState) {
     if (mark.kind === 'saving') {
       if (saving.has(mark.at)) continue;
       saving.add(mark.at);
-      ranges.push(Decoration.widget({ widget: new SavingWidget(mark.text), side: -1 }).range(mark.at));
+      ranges.push(mark.edge === null
+        ? Decoration.widget({ widget: new SavingWidget(mark.text, false), side: -1 }).range(mark.at)
+        : besideLine(state, mark.at, mark.edge, new SavingWidget(mark.text, true)));
+    } else if (mark.kind === 'refused') {
+      ranges.push(besideLine(state, mark.at, mark.edge === 'above' ? 'above' : 'below', new LineWidget('refused', mark.text)));
     } else {
-      const lineEnd = state.doc.lineAt(mark.kind === 'pasted' ? mark.from : mark.at).to;
-      ranges.push(Decoration.widget({ widget: new LineWidget(mark.kind, mark.text), block: true, side: 1 }).range(lineEnd));
+      ranges.push(besideLine(state, mark.from, 'below', new LineWidget('pasted', mark.text)));
     }
   }
   return Decoration.set(ranges, true);
+}
+
+/* The line breaks that set text inserted at `at` apart from the text on
+   each side by a blank line, so a link dropped beside a drawn block stands
+   alone: it never joins the block, a table row above it or a paragraph
+   next to it. A side that already ends at a blank line, or at the text's
+   start or end, takes none. */
+function blankLinesAround(state: EditorState, at: number): { before: string; after: string } {
+  const { doc, lineBreak } = state;
+  const line = doc.lineAt(at);
+  const blank = (number: number) => doc.line(number).text.trim() === '';
+  let before = '';
+  if (at > line.from) before = lineBreak.repeat(2);
+  else if (line.number > 1 && !blank(line.number - 1)) before = lineBreak;
+  let after = '';
+  if (at < line.to) after = lineBreak.repeat(2);
+  else if (line.number < doc.lines && !blank(line.number + 1)) after = lineBreak;
+  return { before, after };
+}
+
+/* What goes before and after a paste's next link: a line break after the
+   paste's link before it, a blank line on each side of a first link at a
+   drawn block's edge, and nothing for any other first link. */
+function linkSpacing(state: EditorState, saving: Extract<ImageMark, { kind: 'saving' }>): { before: string; after: string } {
+  if (saving.linked) return { before: state.lineBreak, after: '' };
+  if (saving.edge !== null) return blankLinesAround(state, saving.at);
+  return { before: '', after: '' };
 }
 
 /* One editor view's side of its pastes. Once the view closes, no image
@@ -319,8 +373,7 @@ async function uploadImages(
     const { state } = target;
     const saving = savingMark(state.field(imageMarks), paste);
     if (!saving) continue;
-    const before = saving.linked ? state.lineBreak : saving.lead;
-    const after = saving.linked ? '' : saving.trail;
+    const { before, after } = linkSpacing(state, saving);
     const link = imageLink(file.name, result.link);
     const changes = state.changes({ from: saving.at, insert: before + link + after });
     target.dispatch({
@@ -338,15 +391,14 @@ async function uploadImages(
 }
 
 /* Where a paste or a drop puts its images: the text it replaces, which a
-   drop leaves empty, whether that place is inside code, and the text that
-   goes before and after its first link, which only a drop on a drawn
-   block's edge sets (dropPlace). */
+   drop leaves empty, whether that place is inside code, and the drawn
+   block edge it sits at, which only a drop on a drawn block sets
+   (dropPlace). */
 interface ImagePlace {
   from: number;
   to: number;
   inCode: boolean;
-  lead: string;
-  trail: string;
+  edge: BlockEdge;
 }
 
 /* Starts a paste or a drop of image files at `place`. An image over
@@ -364,12 +416,12 @@ function pasteImages(
   const { from, to } = place;
   const sent = found.images.filter(file => !overImageLimit(file));
   const marks: ImageMark[] = sent.length > 0
-    ? [{ kind: 'saving', paste, at: from, linked: false, lead: place.lead, trail: place.trail, text: phrases.saving }]
+    ? [{ kind: 'saving', paste, at: from, linked: false, edge: place.edge, text: phrases.saving }]
     : [];
   for (const file of found.images) {
-    if (overImageLimit(file)) marks.push(refusedMark(from, phrases.tooLarge(file.size), false));
+    if (overImageLimit(file)) marks.push(refusedMark(from, place.edge, phrases.tooLarge(file.size), false));
   }
-  if (found.others.length > 0) marks.push(refusedMark(from, phrases.unsupported, false));
+  if (found.others.length > 0) marks.push(refusedMark(from, place.edge, phrases.unsupported, false));
   const effects = pasteStarted.of(marks);
   target.dispatch(sent.length > 0 && from < to ? { changes: { from, to }, effects, userEvent: 'input.paste' } : { effects });
   if (sent.length > 0) options.pastes.add(() => uploadImages(target, paste, sent, phrases, options));
@@ -395,18 +447,17 @@ function drawnBlockAt(view: EditorView, pos: number): { from: number; to: number
    on its lower half as its last line's end, where a link would join that
    line and break the block: a table's row would take a cell, and a fence's
    closing line would stop closing it. There the images go on lines of their
-   own before or after the block, with a blank line between them and it,
-   since a line right under a table reads as one of its rows. Front matter
-   must stay first in the text, so a drop on its upper half goes after it. */
+   own before or after the block, with a blank line on each side of them
+   (blankLinesAround), since a line right under a table reads as one of its
+   rows, and a line touching a paragraph joins it. Front matter must stay
+   first in the text, so a drop on its upper half goes after it. */
 function dropPlace(view: EditorView, at: number): ImagePlace {
   const block = drawnBlockAt(view, at);
-  if (!block) return { from: at, to: at, inCode: inCodeAt(view.state, at), lead: '', trail: '' };
-  const blank = view.state.lineBreak.repeat(2);
+  if (!block) return { from: at, to: at, inCode: inCodeAt(view.state, at), edge: null };
   const frontmatter = block.from === 0 && syntaxTree(view.state).topNode.firstChild?.name === 'Frontmatter';
-  if (at === block.from && !frontmatter) {
-    return { from: block.from, to: block.from, inCode: inCodeAt(view.state, block.from), lead: '', trail: blank };
-  }
-  return { from: block.to, to: block.to, inCode: inCodeAt(view.state, block.to), lead: blank, trail: '' };
+  const above = at === block.from && !frontmatter;
+  const pos = above ? block.from : block.to;
+  return { from: pos, to: pos, inCode: inCodeAt(view.state, pos), edge: above ? 'above' : 'below' };
 }
 
 /* Takes a paste's or a drop's images at `place`. Images inside code are
@@ -415,7 +466,7 @@ function takeImages(
   target: PasteTarget, found: Extract<TransferImages, { kind: 'images' }>, place: ImagePlace, phrases: ImagePhrases,
   options: PageImagePasteOptions,
 ): void {
-  if (place.inCode) target.dispatch({ effects: pasteStarted.of([refusedMark(place.from, phrases.inCode, false)]) });
+  if (place.inCode) target.dispatch({ effects: pasteStarted.of([refusedMark(place.from, place.edge, phrases.inCode, false)]) });
   else pasteImages(target, found, place, phrases, options);
 }
 
@@ -455,7 +506,7 @@ export function pageImagePaste(options: PageImagePasteOptions): Extension {
         if (!pastesOnlyImages(found) || !target) return false;
         event.preventDefault();
         const { from, to } = view.state.selection.main;
-        takeImages(target, found, { from, to, inCode: selectionInCode(view.state), lead: '', trail: '' }, options.phrases('paste'), options);
+        takeImages(target, found, { from, to, inCode: selectionInCode(view.state), edge: null }, options.phrases('paste'), options);
         return true;
       },
       dragover(event, view) {

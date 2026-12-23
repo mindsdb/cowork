@@ -160,6 +160,8 @@ describe('markdownHeadings', () => {
     expect(listedAsYaml('---\nname: x\nIntro\n---')).toEqual(['3 2 Intro']);
     /* A YAML comment inside a closed block lists nothing. */
     expect(listedAsYaml('---\n# note\nname: x\n---\n# Body')).toEqual(['5 1 Body']);
+    /* A heading and a list between two rules hold no YAML key, so they are no front matter. */
+    expect(listedAsYaml('---\n## Next steps\n- Ship it\n- Write docs\n---\n\nMore')).toEqual(['2 2 Next steps']);
   });
 
   it('reads a 2 MiB page in one pass, and a long heading only to its label\'s limit', () => {

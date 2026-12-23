@@ -201,6 +201,18 @@ describe('frontmatterExtent and yamlFrontmatterEnd', () => {
     expect(yamlFrontmatterEnd(lines('---\nIntro\n---'))).toBe(0);
   });
 
+  it('reads a block with no YAML key as no front matter, as a heading and a list between two rules', () => {
+    /* Page front matter is a mapping. The heading reads as a YAML comment and the items as a list. */
+    expect(frontmatterExtent(lines('---\n## Next steps\n- Ship it\n- Write docs\n---\n\nMore'))).toEqual({ closed: false, lines: 0 });
+    expect(frontmatterExtent(lines('---\n- a\n  - b\n---'))).toEqual({ closed: false, lines: 0 });
+    /* A block that never closes needs a key among the YAML lines it keeps. */
+    expect(frontmatterExtent(lines('---\n- a\n- b\n\n# Heading'))).toEqual({ closed: false, lines: 0 });
+    expect(frontmatterExtent(lines('---\n- a\n# Heading\ntitle: x'))).toEqual({ closed: false, lines: 0 });
+    /* A key among the items makes the block front matter, after a comment too. */
+    expect(frontmatterExtent(lines('---\n- a\ntitle: x\n\n# Heading'))).toEqual({ closed: false, lines: 3 });
+    expect(frontmatterExtent(lines('---\n# note\n- a\ntags: [x]\n---'))).toEqual({ closed: true, lines: 5 });
+  });
+
   it('ends a block that never closes after its YAML lines, before a line that is not YAML', () => {
     expect(frontmatterExtent(lines('---\ntitle: x\n\nThe page starts here.'))).toEqual({ closed: false, lines: 2 });
     /* A close after a line that is not YAML closes nothing. */

@@ -149,14 +149,16 @@ export function looksLikeYamlLine(line: string): boolean {
 /* How much of a text's opening `---` block is front matter. */
 export interface FrontmatterExtent {
   /* Whether the block closes on a `---` or `...` line, every non-blank line
-     before the close reads as YAML, and one of them is more than a comment. */
+     before the close reads as YAML, and one of them is a YAML key. Page
+     front matter is a mapping, so a block of only list items and comments,
+     such as a heading and a list between two rules, is no front matter. */
   closed: boolean;
   /* How many lines from the text's start are front matter. A closed block
      runs through its closing line. Any other block, such as one whose
      closing line was deleted, holds the opening line and its YAML lines up
      to the first line that doesn't read as YAML or that opens a Markdown
-     heading, which the reader shows as Markdown. 0 when no line reads as
-     YAML there, or when the text doesn't open with `---`. */
+     heading, which the reader shows as Markdown. 0 when none of those YAML
+     lines is a key, or when the text doesn't open with `---`. */
   lines: number;
 }
 
@@ -164,10 +166,12 @@ export interface FrontmatterExtent {
    YAML, so an iterable that reads the text lazily stops early. */
 export function frontmatterExtent(lines: Iterable<string>): FrontmatterExtent {
   let count = 0;
-  /* Lines that read as YAML and are more than a comment. */
-  let values = 0;
-  /* The lines through the last YAML line before any line that opens a heading. */
+  /* Whether any line before the close is a YAML key. */
+  let keyed = false;
+  /* The lines through the last YAML line before any line that opens a
+     heading, and whether one of those lines is a YAML key. */
   let prefix = 0;
+  let prefixKeyed = false;
   let headingSeen = false;
   for (const line of lines) {
     count += 1;
@@ -176,16 +180,20 @@ export function frontmatterExtent(lines: Iterable<string>): FrontmatterExtent {
       continue;
     }
     if (FRONTMATTER_CLOSE.test(line)) {
-      if (values > 0) return { closed: true, lines: count };
+      if (keyed) return { closed: true, lines: count };
       break;
     }
     if (!line.trim()) continue;
     if (!looksLikeYamlLine(line)) break;
-    if (!YAML_COMMENT.test(line)) values += 1;
+    const key = looksLikeYamlKey(line);
+    keyed ||= key;
     if (ATX_HEADING.test(line)) headingSeen = true;
-    else if (!headingSeen) prefix = count;
+    else if (!headingSeen) {
+      prefix = count;
+      prefixKeyed ||= key;
+    }
   }
-  return { closed: false, lines: prefix };
+  return { closed: false, lines: prefixKeyed ? prefix : 0 };
 }
 
 /* The index of the first line after a closed front matter block that opens
