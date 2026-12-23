@@ -8,13 +8,24 @@ import { isFactoryField } from '../factory/keys/factoryKeys';
 import { loadTerminalLinks } from './terminalLinks';
 import { TERMINAL_SCROLLBACK_LINES, terminalTheme, type TerminalForeground } from './terminalTheme';
 
-/* Where a view's output comes from and its input goes: one process's buffer
-   in desktop main. A caller keeps the same source for the same process, and
-   a new source remounts the view. */
+/* One chunk of output: text, or the process's raw bytes. xterm decodes bytes
+   as one UTF-8 stream, so a character may span two chunks. */
+export interface TerminalViewChunk extends Omit<TerminalChunk, 'data'> {
+  readonly data: string | Uint8Array;
+}
+
+/* The buffered output a view replays. */
+export interface TerminalBacklog extends Pick<TerminalPage, 'firstSeq' | 'nextSeq'> {
+  readonly items: readonly TerminalViewChunk[];
+}
+
+/* Where a view's output comes from and its input goes: one process's buffer,
+   in desktop main or, for Code mode, in the sidecar. A caller keeps the same
+   source for the same process, and a new source remounts the view. */
 export interface TerminalSource {
-  page(after: number): Promise<TerminalPage | null>;
+  page(after: number): Promise<TerminalBacklog | null>;
   /* Returns its unsubscribe. */
-  subscribe(onChunk: (chunk: TerminalChunk) => void): () => void;
+  subscribe(onChunk: (chunk: TerminalViewChunk) => void): () => void;
   write(data: string): void;
   resize(cols: number, rows: number): void;
 }
@@ -25,7 +36,7 @@ export type TerminalInputWatch = (term: Terminal, root: HTMLElement) => () => vo
 
 export type TerminalKeyAction = 'copy' | 'leave' | 'window' | 'terminal';
 
-type TerminalKey = Pick<KeyboardEvent, 'key' | 'metaKey'>;
+export type TerminalKey = Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey'>;
 
 /* What a view tells its caller once it has drawn the replay and takes input. */
 export interface TerminalReadyInfo {
@@ -41,7 +52,7 @@ export interface TerminalReadyInfo {
  * shortcuts, and xterm leaves Cmd+V's paste to the browser. Everything else,
  * Tab and Esc included, goes to the process.
  */
-export function terminalKeyAction(event: TerminalKey, hasSelection: boolean): TerminalKeyAction {
+export function terminalKeyAction(event: Pick<TerminalKey, 'key' | 'metaKey'>, hasSelection: boolean): TerminalKeyAction {
   const key = event.key.toLowerCase();
   if (event.metaKey && key === 'escape') return 'leave';
   if (event.metaKey && key === 'c' && hasSelection) return 'copy';
@@ -112,15 +123,29 @@ interface TerminalViewProps {
   /* The app color the output draws in: an agent's Terminal uses --ink, as
      Code mode's terminals do, and the user's own panel --ink-2. */
   foreground?: TerminalForeground;
+  /* What a key does, for a caller whose keys differ from terminalKeyAction's.
+     Read when the terminal opens. */
+  keyAction?: (event: TerminalKey, hasSelection: boolean) => TerminalKeyAction;
+  /* The row height, as a multiple of the font's own line. Read when the
+     terminal opens. */
+  lineHeight?: number;
+  /* The contrast xterm raises a color to when the program's own falls below
+     it. Read when the terminal opens. */
+  minimumContrastRatio?: number;
+  /* Draws live output while the view is hidden too, so xterm answers a
+     program's queries then and keeps output the buffer may drop before the
+     view shows. Off by default, since each character a hidden view draws
+     costs a layout of the window. Read as each chunk arrives. */
+  drawsWhileHidden?: boolean;
   /* Called when the terminal can't open, such as when xterm fails to load,
      or when a step after the replay throws. */
   onError?: (reason: unknown) => void;
 }
 
 /*
- * One process's terminal over desktop main's buffer. It listens first, reads
- * the buffered page, then draws the chunks that arrived meanwhile past the
- * page's last seq, as Code mode's Terminal replays the sidecar's buffer.
+ * One process's terminal over its buffer. It listens first, reads the
+ * buffered page, then draws the chunks that arrived meanwhile past the page's
+ * last seq.
  * xterm's answers to terminal queries in the replay reach the process only
  * from a view that answers startup queries over a replay that starts at the
  * run's first output; every other view drops them. The view stays inert, so
@@ -134,7 +159,7 @@ interface TerminalViewProps {
  * leaves the terminal when none did, and the process gets no keystroke. A
  * program that turned on focus reporting gets its focus-out report.
  */
-export function TerminalView({ source, label, className, preface = null, screenReaderMode = false, focusOnReady = true, sizesProcess = true, processKey, answersStartupQueries = false, focusRef, terminalRef, findKeys = false, returnFocusRef, onReady, watchInput, onError, foreground = '--ink-2' }: TerminalViewProps) {
+export function TerminalView({ source, label, className, preface = null, screenReaderMode = false, focusOnReady = true, sizesProcess = true, processKey, answersStartupQueries = false, focusRef, terminalRef, findKeys = false, returnFocusRef, onReady, watchInput, onError, foreground = '--ink-2', keyAction = terminalKeyAction, lineHeight = FACTORY_TERMINAL_LINE_HEIGHT, minimumContrastRatio = 4.5, drawsWhileHidden = false }: TerminalViewProps) {
   const { t } = useTranslation('factory');
   const containerRef = useRef<HTMLDivElement>(null);
   /* The terminal once it has drawn the replay. Screen reader mode reaches it
@@ -149,6 +174,10 @@ export function TerminalView({ source, label, className, preface = null, screenR
   const onErrorRef = useRef(onError);
   const foregroundRef = useRef(foreground);
   const findKeysRef = useRef(findKeys);
+  const keyActionRef = useRef(keyAction);
+  const lineHeightRef = useRef(lineHeight);
+  const minimumContrastRatioRef = useRef(minimumContrastRatio);
+  const drawsWhileHiddenRef = useRef(drawsWhileHidden);
   const sizesProcessRef = useRef(sizesProcess);
   const resizeProcessRef = useRef<(() => void) | null>(null);
 
@@ -161,6 +190,10 @@ export function TerminalView({ source, label, className, preface = null, screenR
     onErrorRef.current = onError;
     foregroundRef.current = foreground;
     findKeysRef.current = findKeys;
+    keyActionRef.current = keyAction;
+    lineHeightRef.current = lineHeight;
+    minimumContrastRatioRef.current = minimumContrastRatio;
+    drawsWhileHiddenRef.current = drawsWhileHidden;
   });
 
   useLayoutEffect(() => {
@@ -271,11 +304,11 @@ export function TerminalView({ source, label, className, preface = null, screenR
         cursorBlink: true,
         fontFamily,
         fontSize: FACTORY_TERMINAL_FONT_SIZE,
-        lineHeight: FACTORY_TERMINAL_LINE_HEIGHT,
+        lineHeight: lineHeightRef.current,
         /* xterm's default ANSI palette, its white and bright yellow among
-           it, is made for a dark background, so xterm adjusts any color the
-           light theme would draw below WCAG AA's contrast. */
-        minimumContrastRatio: 4.5,
+           it, is made for a dark background, so by default xterm adjusts any
+           color the light theme would draw below WCAG AA's contrast. */
+        minimumContrastRatio: minimumContrastRatioRef.current,
         scrollback: TERMINAL_SCROLLBACK_LINES,
         screenReaderMode: false,
         theme: terminalTheme({ foreground: foregroundRef.current, element: container }),
@@ -291,9 +324,10 @@ export function TerminalView({ source, label, className, preface = null, screenR
       container.inert = true;
       fitAddon.fit();
       const passesFindKeys = findKeysRef.current;
+      const actionOf = keyActionRef.current;
       term.attachCustomKeyEventHandler((event) => {
         if (passesFindKeys && terminalFindKey(event)) return false;
-        const action = terminalKeyAction(event, term.hasSelection());
+        const action = actionOf(event, term.hasSelection());
         if (action === 'terminal') {
           /* xterm always cancels a Tab, but it cancels Shift+Tab only with
              screen reader mode off, so with the mode on the browser would
@@ -313,24 +347,25 @@ export function TerminalView({ source, label, className, preface = null, screenR
       });
 
       let drawnSeq = 0;
-      let pending: TerminalChunk[] | null = [];
-      const isNew = (chunk: TerminalChunk) => {
+      let pending: TerminalViewChunk[] | null = [];
+      const isNew = (chunk: TerminalViewChunk) => {
         if (chunk.seq <= drawnSeq) return false;
         drawnSeq = chunk.seq;
         return true;
       };
       /* A hidden view, such as a kept Terminal under another tab, section
          or mode, has no size: it neither fits nor sizes the process until it
-         shows again. It doesn't draw live output either. xterm's DOM renderer
-         caches a character's width only once it measures above 0, and every
-         width a hidden view measures is 0, so each character it drew forced a
-         layout of the whole window. The view notes that it fell behind, and
-         catches up from the buffer when it shows again (see catchUp). */
+         shows again. Unless its caller sets drawsWhileHidden, it doesn't draw
+         live output either. xterm's DOM renderer caches a character's width
+         only once it measures above 0, and every width a hidden view measures
+         is 0, so each character it drew forced a layout of the whole window.
+         The view notes that it fell behind, and catches up from the buffer
+         when it shows again (see catchUp). */
       const hidden = () => container.closest('[hidden]') !== null;
       let behind = false;
       unsubscribe.push(source.subscribe((chunk) => {
         if (pending) pending.push(chunk);
-        else if (hidden()) behind = true;
+        else if (hidden() && !drawsWhileHiddenRef.current) behind = true;
         else if (isNew(chunk)) term.write(chunk.data);
       }));
 
@@ -340,7 +375,7 @@ export function TerminalView({ source, label, className, preface = null, screenR
          holds the run's first output, or no output yet. A page that failed
          to load can't say. */
       let answersReplay = answersStartupQueriesRef.current && page !== null && page.firstSeq <= 1;
-      const replay: TerminalChunk[] = [];
+      const replay: TerminalViewChunk[] = [];
       for (const chunk of page?.items ?? []) if (isNew(chunk)) replay.push(chunk);
       drawnSeq = Math.max(drawnSeq, page?.nextSeq ?? 0);
 
@@ -388,13 +423,13 @@ export function TerminalView({ source, label, className, preface = null, screenR
       /* Resolves once xterm has parsed the write, and with it every write
          before it, so a resize lands between the chunks drawn before and
          after it. */
-      const write = (data: string) => new Promise<void>((resolve) => { term.write(data, resolve); });
+      const write = (data: string | Uint8Array) => new Promise<void>((resolve) => { term.write(data, resolve); });
       /* Draws the page, each chunk at the pty's size when the program wrote
          it, then the chunks that arrived meanwhile, in order, and only then
          hands the live stream to the subscription. A chunk with no size
          draws at the view's own size. */
       let drawing = true;
-      const drawReplay = async (chunks: readonly TerminalChunk[], before: string | null) => {
+      const drawReplay = async (chunks: readonly TerminalViewChunk[], before: string | null) => {
         let written = before ? write(before) : null;
         let queue = chunks;
         for (;;) {

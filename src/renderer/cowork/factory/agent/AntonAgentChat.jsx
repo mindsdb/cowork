@@ -312,7 +312,7 @@ export function AntonAgentChat({ sessionId, projectId, active, ended, stopped, o
         canSend={value => Boolean(value.trim() || attachments.length) && (maySend || sendsReopen(value)) && phase === 'idle'} streaming={phase === 'streaming'}
         onStop={() => actions.current?.stop()}
         onSend={(text, _attachments, options) => send(text, options)}
-        modelControl={<StartPicks fixedHarness pick={selected} onChange={setPick} supported={false} engineSupported
+        modelControl={<StartPicks inComposer fixedHarness pick={selected} onChange={setPick} supported={false} engineSupported
           models={models} modelMeta={modelMeta} flexibleUltracode={false} disabled={phase !== 'idle'} />} />
     </div>}
   </section>;

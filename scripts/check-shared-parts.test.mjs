@@ -169,6 +169,23 @@ test("the CSS check passes a Button's layout, what is inside it, and the buttons
   assert.deepEqual(namesIn(GLOBALS, '.btn { color: red; } .btn-link { color: red; }'), []);
 });
 
+test("the CSS check finds a composer's frame drawn again, in any stylesheet", () => {
+  for (const declaration of ['border: 1px solid red', 'border-color: red', 'border-width: 2px', 'border-radius: 16px', 'border-top-left-radius: 0', 'box-shadow: none']) {
+    assert.deepEqual(names(`.x-composer { ${declaration}; }`), ['x-composer'], declaration);
+  }
+  assert.deepEqual(names('.page .x__composer.is-dragging-files { border-color: red; } .y-composer--wide { border-radius: 4px; }'), ['x__composer', 'y-composer']);
+  assert.match(checkCopies(findCopies('a.css', '.x-composer { border-radius: 16px; }'), [])[0], /^a\.css:1: \.x-composer .*Use ComposerFrame from components\/chat\. .*EXCEPTIONS/);
+});
+
+test("the CSS check passes a composer's layout, its parts and a line on one side", () => {
+  for (const css of [
+    '.x-composer { max-width: 720px; margin: 0 auto; padding: 8px 10px; background: transparent; display: grid; gap: 8px; }',
+    '.x-composer { border-top: 1px solid red; border-bottom-color: red; }',
+    '.x-composer textarea { border: 0; box-shadow: none; }',
+    '.x-composer__actions, .x-composer-dock, .composer-icon { border-radius: 8px; }',
+  ]) assert.deepEqual(namesIn(CODE_CSS, css), [], css);
+});
+
 test("an exception for one restyle leaves the surface's other rules failing", () => {
   const exception = { name: '.card .btn', files: ['a.css'], reason: 'A sample.' };
   const copies = findCopies('a.css', '.card .btn { height: 30px; } .card .btn.primary { color: red; }');

@@ -189,11 +189,13 @@
 }
 
 /* Every pick is the board's pill: no fill, a --line-2 border, 28px tall, as the
-   small buttons beside it are, in the Start box, in the coordinator's composer, on a new work item's first
+   small buttons beside it are, in the Start box, on a new work item's first
    agent's card, on a hand-off's card, in its Details popup's action row, in a
-   plan's Effort row and in a sign-off's next stage's picks popover. */
-:is(.factory-start__context, .factory-start__foot, .factory-coordinator-picks, .factory-wi-prepared__picks) .meta-pill,
-:is(.factory-start__context, .factory-start__foot, .factory-coordinator-picks, .factory-wi-prepared__picks) [role="combobox"],
+   plan's Effort row and in a sign-off's next stage's picks popover. In a chat
+   composer's toolbar the picks are Cowork's own .meta-pill (StartPicks'
+   inComposer). */
+:is(.factory-start__context, .factory-start__foot, .factory-wi-prepared__picks) .meta-pill,
+:is(.factory-start__context, .factory-start__foot, .factory-wi-prepared__picks) [role="combobox"],
 :is(.factory-start__picks, .factory-ask-details__actions, .factory-ask__plan-picks, .factory-ask__next-picks-popup) .meta-pill,
 :is(.factory-start__picks, .factory-ask-details__actions, .factory-ask__plan-picks, .factory-ask__next-picks-popup) [role="combobox"] {
   max-width: 100%;
@@ -209,8 +211,8 @@
   white-space: nowrap;
 }
 
-:is(.factory-start__context, .factory-start__foot, .factory-coordinator-picks, .factory-wi-prepared__picks) button.meta-pill:hover,
-:is(.factory-start__context, .factory-start__foot, .factory-coordinator-picks, .factory-wi-prepared__picks) [role="combobox"]:hover,
+:is(.factory-start__context, .factory-start__foot, .factory-wi-prepared__picks) button.meta-pill:hover,
+:is(.factory-start__context, .factory-start__foot, .factory-wi-prepared__picks) [role="combobox"]:hover,
 :is(.factory-start__picks, .factory-ask-details__actions, .factory-ask__plan-picks, .factory-ask__next-picks-popup) button.meta-pill:hover,
 :is(.factory-start__picks, .factory-ask-details__actions, .factory-ask__plan-picks, .factory-ask__next-picks-popup) [role="combobox"]:hover {
   border-color: var(--line-2);
@@ -244,8 +246,8 @@
   flex: none;
 }
 
-:is(.factory-start__context, .factory-start__foot, .factory-coordinator-picks, .factory-wi-prepared__picks) .meta-pill > svg,
-:is(.factory-start__context, .factory-start__foot, .factory-coordinator-picks, .factory-wi-prepared__picks) .meta-pill > span.inline-flex,
+:is(.factory-start__context, .factory-start__foot, .factory-wi-prepared__picks) .meta-pill > svg,
+:is(.factory-start__context, .factory-start__foot, .factory-wi-prepared__picks) .meta-pill > span.inline-flex,
 :is(.factory-start__picks, .factory-ask-details__actions, .factory-ask__plan-picks, .factory-ask__next-picks-popup) .meta-pill > svg,
 :is(.factory-start__picks, .factory-ask-details__actions, .factory-ask__plan-picks, .factory-ask__next-picks-popup) .meta-pill > span.inline-flex {
   flex: none;

@@ -631,6 +631,121 @@ test('the composer stays at the foot of a Chat whose read failed', async ({ page
   expect(bottom(await box(page.locator('.factory-hosted-chat__composer')))).toBeCloseTo(bottom(main), 0);
 });
 
+test("a hosted agent's reply shows Copy beside its time on hover, with nothing in the transcript moving, and the last reply's stays", async ({ page }) => {
+  await open(page, 'chat&replies=1', WIDE);
+  const replies = page.locator('.factory-chat__reply');
+  await expect(replies).toHaveCount(3);
+  const actions = replies.nth(1).locator('.turn-actions');
+  await expect(actions).toHaveCSS('opacity', '0');
+  await expect(replies.last().locator('.turn-actions')).toHaveCSS('opacity', '1');
+  const transcript = page.getByRole('log');
+  const places = () => transcript.evaluate(element => [element.scrollTop, element.scrollHeight]);
+  const before = await places();
+  await replies.nth(1).hover();
+  await expect(actions).toHaveCSS('opacity', '1');
+  await page.mouse.move(0, 0);
+  await expect(actions).toHaveCSS('opacity', '0');
+  await actions.getByRole('button', { name: 'Copy response' }).focus();
+  await expect(actions).toHaveCSS('opacity', '1');
+  expect(await places()).toEqual(before);
+  /* The time keeps its 8px under the text, on the actions' middle line. */
+  const text = await box(replies.nth(1).locator('.markdown-content'));
+  const time = await box(replies.nth(1).locator('.factory-chat__time'));
+  const copy = await box(actions);
+  expect(time.y - bottom(text)).toBeCloseTo(8, 0);
+  expect(copy.y + copy.height / 2).toBeCloseTo(time.y + time.height / 2, 0);
+});
+
+/* Both orders the app's builds load Tailwind in: the web build before the
+   app's own CSS, as this fixture does, and the desktop app after it. */
+const TAILWIND_ORDERS = ['before', 'after'] as const;
+async function orderTailwind(page: Page, order: typeof TAILWIND_ORDERS[number]) {
+  if (order === 'after') await page.evaluate(() => { document.head.append(document.querySelector('style[data-vite-dev-id$="/tailwind.css"]')!); });
+}
+/* A composer's pick at rest, as Cowork's own .meta-pill draws it. */
+async function expectComposerPick(pick: Locator) {
+  await expect(pick).toHaveCSS('height', '28px');
+  await expect(pick).toHaveCSS('font-size', '13px');
+  await expect(pick).toHaveCSS('border-top-left-radius', '8px');
+  await expect(pick).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
+  await expect(pick).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+}
+
+for (const order of TAILWIND_ORDERS) {
+  test(`every pick in the coordinator's composer is 28px with no border at rest, with Tailwind ${order} the app's CSS`, async ({ page }) => {
+    for (const state of ['none', 'running']) {
+      await open(page, `coordinator&state=${state}&turns=1`, WIDE);
+      await orderTailwind(page, order);
+      const picks = page.locator('.factory-coordinator-picks > .meta-pill');
+      await expect(picks).toHaveCount(3);
+      for (const pick of await picks.all()) await expectComposerPick(pick);
+    }
+  });
+
+  test(`every pick in a hosted agent's composer is 28px with no border at rest, with Tailwind ${order} the app's CSS`, async ({ page }) => {
+    await open(page, 'chat', WIDE);
+    await orderTailwind(page, order);
+    const picks = page.locator('.factory-hosted-chat__composer .composer-toolbar .meta-pill');
+    await expect(picks).toHaveCount(3);
+    for (const pick of await picks.all()) await expectComposerPick(pick);
+  });
+
+  test(`an engine agent's picks sit in its composer's toolbar as 28px pills with no border, with Tailwind ${order} the app's CSS`, async ({ page }) => {
+    await open(page, 'engine', WIDE);
+    await orderTailwind(page, order);
+    const toolbar = page.locator('.composer-frame .code-composer__actions');
+    const picks = toolbar.locator('.code-composer__picks > .meta-pill');
+    await expect(picks).toHaveCount(2);
+    for (const pick of await picks.all()) await expectComposerPick(pick);
+    /* One line, with Send at its end. */
+    const send = await box(toolbar.getByRole('button', { name: 'Send follow-up' }));
+    const effort = await box(picks.last());
+    expect(effort.y + effort.height / 2).toBeCloseTo(send.y + send.height / 2, 0);
+    expect(right(effort)).toBeLessThanOrEqual(send.x);
+  });
+
+  test(`Code mode's new task draws the shared frame and its focus border, with Tailwind ${order} the app's CSS`, async ({ page }) => {
+    await open(page, 'code-task', WIDE);
+    await orderTailwind(page, order);
+    const composer = page.getByRole('region', { name: 'Create coding task' });
+    const accent = await page.evaluate(() => {
+      const probe = Object.assign(document.createElement('i'), { style: 'color: var(--accent)' });
+      document.body.append(probe);
+      return getComputedStyle(probe).color;
+    });
+    await expect(composer).toHaveCSS('border-top-left-radius', '16px');
+    await composer.getByRole('textbox', { name: 'Coding task' }).focus();
+    await expect(composer).toHaveCSS('border-top-color', accent);
+    await composer.getByRole('textbox', { name: 'Coding task' }).blur();
+    await expect(composer).not.toHaveCSS('border-top-color', accent);
+  });
+}
+
+for (const width of [WIDE, SPLIT, 360]) {
+  for (const lang of ['en', 'de']) {
+    test(`a working engine agent's composer in a ${width}px pane, in ${lang}, cuts no pick and puts nothing over its buttons`, async ({ page }) => {
+      await page.addInitScript(saved => localStorage.setItem('cowork.language', saved), lang);
+      await open(page, 'engine&status=running', width);
+      await expect(page.locator('html')).toHaveAttribute('lang', lang);
+      const frame = page.locator('.composer-frame');
+      /* Text in the box shows the queue pick and its button beside Stop. */
+      await frame.getByRole('textbox').fill('1');
+      const parts = frame.locator('.code-composer__actions').locator('button, [role="combobox"]');
+      await expect(parts).toHaveCount(7);
+      await shot(page, `engine-${width}-${lang}`);
+      for (const pick of await frame.locator('.code-composer__picks > .meta-pill, .code-composer__picks .truncate').all()) expect(await whole(pick)).toBe(true);
+      const outer = await box(frame);
+      const boxes = await Promise.all((await parts.all()).map(box));
+      for (const [index, part] of boxes.entries()) {
+        expect(part.x).toBeGreaterThanOrEqual(outer.x);
+        expect(right(part)).toBeLessThanOrEqual(right(outer));
+        expect(bottom(part)).toBeLessThanOrEqual(bottom(outer));
+        for (const other of boxes.slice(index + 1)) expect(overlap(part, other)).toBe(false);
+      }
+    });
+  }
+}
+
 /* The coordinator's page fits Factory's pane, which scrolls: the pane has
    nothing of its own to scroll, the composer's foot meets the pane's bottom,
    and the right panel's divider runs the pane's full height where it shows.

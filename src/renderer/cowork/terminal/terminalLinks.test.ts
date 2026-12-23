@@ -10,7 +10,7 @@ type Activate = (event: MouseEvent, uri: string) => void;
 
 /* A terminal with the two things the helper touches, and a web-links addon
    class that keeps the handler it was built with. */
-function linkedTerminal(open?: (url: string) => Promise<unknown>) {
+function linkedTerminal() {
   const term = { options: {} as { linkHandler?: ILinkHandler | null }, loadAddon: vi.fn() };
   let webLink: Activate | null = null;
   class WebLinks implements ITerminalAddon {
@@ -18,7 +18,7 @@ function linkedTerminal(open?: (url: string) => Promise<unknown>) {
     activate() {}
     dispose() {}
   }
-  loadTerminalLinks(term as unknown as Terminal, WebLinks, open);
+  loadTerminalLinks(term as unknown as Terminal, WebLinks);
   const click = new MouseEvent('click');
   return {
     term,
@@ -70,17 +70,9 @@ describe('loadTerminalLinks', () => {
     expect(hostMock.openExternal).not.toHaveBeenCalled();
   });
 
-  it("sends both kinds of link to the caller's own opener", () => {
-    const open = vi.fn<(url: string) => Promise<boolean>>().mockResolvedValue(true);
-    const { clickHyperlink, clickUrl } = linkedTerminal(open);
-    clickHyperlink(PR);
-    clickUrl('https://example.com/');
-    expect(open.mock.calls).toEqual([[PR], ['https://example.com/']]);
-    expect(hostMock.openExternal).not.toHaveBeenCalled();
-  });
-
-  it('swallows an opener that fails, so a click raises no unhandled rejection', async () => {
-    const { clickHyperlink } = linkedTerminal(async () => { throw new Error('no browser'); });
+  it('swallows a browser that fails to open, so a click raises no unhandled rejection', async () => {
+    hostMock.openExternal.mockRejectedValue(new Error('no browser'));
+    const { clickHyperlink } = linkedTerminal();
     expect(() => clickHyperlink(PR)).not.toThrow();
     await Promise.resolve();
   });

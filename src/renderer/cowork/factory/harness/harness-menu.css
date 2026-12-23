@@ -1,4 +1,7 @@
-button.meta-pill.harness-menu-trigger {
+/* The bordered pill and its open look, except in a composer's toolbar,
+   whose pickers keep .meta-pill's own look (globals.css). :where keeps the
+   weight, so .meta-pill's hover still wins. */
+button.meta-pill.harness-menu-trigger:not(:where(.composer-toolbar *)) {
   border: 1px solid var(--line-2);
   border-radius: 8px;
   color: var(--ink-2);
@@ -6,7 +9,7 @@ button.meta-pill.harness-menu-trigger {
   font-weight: 500;
 }
 
-button.meta-pill.harness-menu-trigger[data-popup-open] {
+button.meta-pill.harness-menu-trigger[data-popup-open]:not(:where(.composer-toolbar *)) {
   border-color: color-mix(in srgb, var(--accent) 55%, var(--line-2));
   background: var(--accent-bg);
 }
@@ -14,28 +17,6 @@ button.meta-pill.harness-menu-trigger[data-popup-open] {
 .harness-menu-trigger:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
-}
-
-.harness-menu-positioner {
-  z-index: 95;
-  width: var(--anchor-width);
-  max-width: var(--available-width);
-}
-
-.harness-menu {
-  box-sizing: border-box;
-  width: 100%;
-  max-height: var(--available-height);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 6px;
-  border: 1px solid var(--line-2);
-  border-radius: 12px;
-  background: var(--surface-raised);
-  color: var(--ink);
-  box-shadow: var(--sh-popup);
-  text-align: start;
-  outline: none;
 }
 
 .harness-menu__heading {

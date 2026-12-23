@@ -74,11 +74,6 @@ export const SHARED_PART_EXCEPTIONS = [
     files: [`${COWORK}/components/MobileShell.jsx`],
   },
   {
-    copy: '@base-ui/react/menu',
-    reason: 'Moves to the shared Menu, which then deletes this entry.',
-    files: [`${COWORK}/factory/harness/HarnessMenu.tsx`],
-  },
-  {
     copy: '@base-ui/react/popover',
     reason: 'A popover with its own content; components/ui has no Popover.',
     files: [
@@ -143,11 +138,6 @@ export const SHARED_PART_EXCEPTIONS = [
     copy: '@xterm/xterm',
     reason: 'The terminal of a saved Claude Code task, which attaches to its own process.',
     files: [`${COWORK}/components/CodingTerminal.jsx`],
-  },
-  {
-    copy: '@xterm/xterm',
-    reason: 'Moves to the shared TerminalView, which then deletes this entry.',
-    files: [`${COWORK}/code/TerminalScreen.tsx`],
   },
 ];
 

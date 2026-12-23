@@ -8,6 +8,7 @@ import type { SessionEvent, SessionEventCutField, ToolUsedData, TurnStartedData 
 import { factoryLaunch } from '../../../platform/host';
 
 vi.mock('./useSessionEvents', () => ({ useSessionEvents: vi.fn() }));
+vi.mock('../../lib/clipboard', async actual => ({ ...await actual<typeof import('../../lib/clipboard')>(), copyText: vi.fn() }));
 /* The question Answer opens is tested beside it (ClaudeTrustWait.test.tsx). */
 vi.mock('../projects/ClaudeTrustWait', () => ({
   ClaudeTrustWaitQuestion: ({ projectId, sessionId, agentName, onClose }: {
@@ -16,6 +17,7 @@ vi.mock('../projects/ClaudeTrustWait', () => ({
     <button type="button" onClick={onClose}>Close question</button>
   </div>,
 }));
+import { copyText } from '../../lib/clipboard';
 import { useSessionEvents, type SessionEvents } from './useSessionEvents';
 import { HostedAgentChat, type HostedAgentChatProps } from './HostedAgentChat';
 
@@ -323,6 +325,21 @@ describe("a hosted agent's Chat", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("copies a reply's Markdown source, and keeps only the last reply's Copy in view", async () => {
+    vi.mocked(copyText).mockResolvedValue(true);
+    history({ events: [started(1, { prompt: 'Fix the flake' }), ended(2, '**Fixed** it.'), ended(3, 'Ran `pnpm test`.'), started(4, { prompt: 'Thanks' })] });
+    render(<HostedAgentChat {...props} />);
+    const copies = screen.getAllByRole('button', { name: 'Copy response' });
+    expect(copies.map(copy => copy.closest('article')?.getAttribute('data-seq'))).toEqual(['2', '3']);
+    expect(copies.map(copy => copy.closest('.turn-actions')!.classList.contains('is-last'))).toEqual([false, true]);
+    /* globals.css reveals the row on hover of the turn, and on focus inside the row. */
+    for (const copy of copies) expect(copy.closest('.answer-turn')).toBe(copy.closest('article'));
+    await userEvent.click(copies[0]);
+    expect(copyText).toHaveBeenCalledExactlyOnceWith('**Fixed** it.');
+    /* The time stays under the reply, beside the actions. */
+    expect(copies[0].closest('.factory-chat__reply-foot')?.firstElementChild).toHaveClass('factory-chat__time');
   });
 
   it('shows a prompt as the text it is, never as Markdown or HTML', () => {
