@@ -1073,10 +1073,15 @@ export function ArtifactPane({
       setErr(disabledReason || t('viewer.noLocalPath'));
     }
   }
+  // The reset above is on screen before the effect's cleanup runs: a load that
+  // settles in between must not write over it.
+  const cancelLoadRef = useRef(/** @type {(() => void) | null} */ (null));
+  useLayoutEffect(() => () => { cancelLoadRef.current?.(); }, [loadKey]);
   useEffect(() => {
     if (!artifact || !hasPreviewSource) return;
     publishedDeadlineRef.current = 0;
     let cancelled = false;
+    cancelLoadRef.current = () => { cancelled = true; };
     const withCommentLayer = commentLayerRequestedRef.current;
     commentLayerMountedRef.current = withCommentLayer;
     if (isText) {
@@ -1291,9 +1296,10 @@ export function ArtifactPane({
     keepPlace(viewRequest.view);
   }, [viewRequest, keepPlace]);
   // Content that changed elsewhere (the host reports a new mtime) reloads
-  // the preview through its new version: that keeps the place too.
+  // the preview through its new version: that keeps the place too. A layout
+  // effect: usePreviewView forgets the place in an effect of the same commit.
   const mtimeRef = useRef({ key: '', mtime: null });
-  useEffect(() => {
+  useLayoutEffect(() => {
     const key = `${artifact?.id || ''}:${artifact?.path || ''}`;
     const mtime = artifact?.mtime ?? null;
     const previous = mtimeRef.current;
@@ -1684,7 +1690,9 @@ export function ArtifactPane({
   // it anyway, which then lands there. Nothing reloads when the editor is
   // where the preview already is.
   const wasSourceOnRef = useRef(sourceOn);
-  useEffect(() => {
+  // A layout effect: the reload for the comment layer reads the place left
+  // here in an effect of the same commit.
+  useLayoutEffect(() => {
     const was = wasSourceOnRef.current;
     wasSourceOnRef.current = sourceOn;
     if (!was || sourceOn || !framedPreview) return;

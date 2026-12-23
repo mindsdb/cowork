@@ -2945,11 +2945,18 @@ export default function ChatView({
   const sideLayout = useSideColumnLayout({ taskId: task?.id, occupied: sideOpen });
   // Every doc and artifact open goes through these, so the shown artifact's
   // unsaved-text guard runs first, and the doc closes only once it lets go.
-  const openDocInColumn = (artifact, opts) => artifactSide.leave(() => docSide.open(artifact, opts));
-  const openArtifactInColumn = (artifact, opts = {}) => artifactSide.open(artifact, {
-    ...opts,
-    onLeft: docSide.doc ? () => docSide.close({ dismiss: false }) : undefined,
-  });
+  // A floating rail closes too: it would cover what it put in the column.
+  const openDocInColumn = (artifact, opts) => {
+    setRailNarrowOpen(false);
+    artifactSide.leave(() => docSide.open(artifact, opts));
+  };
+  const openArtifactInColumn = (artifact, opts = {}) => {
+    setRailNarrowOpen(false);
+    artifactSide.open(artifact, {
+      ...opts,
+      onLeft: docSide.doc ? () => docSide.close({ dismiss: false }) : undefined,
+    });
+  };
   // Never both in one commit; should it happen, the artifact keeps the column.
   useEffect(() => {
     if (artifactSide.item && docSide.doc) docSide.close({ dismiss: false });
@@ -5241,8 +5248,8 @@ export default function ChatView({
           conversationId={task?.id || null}
           onAddressWithAgent={({ prompt }) => onSend?.(prompt)}
           // A floating rail closes once it has put something in the column.
-          onOpenDoc={(artifact) => { setRailNarrowOpen(false); openDocInColumn(artifact); }}
-          onShowArtifact={(artifact) => { setRailNarrowOpen(false); openArtifactInColumn(artifact); }}
+          onOpenDoc={openDocInColumn}
+          onShowArtifact={openArtifactInColumn}
         />
         <ContextBox
           projects={projects}

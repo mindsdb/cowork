@@ -9,7 +9,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { StrictMode, useRef } from 'react';
+import { StrictMode, useEffect, useRef, useState } from 'react';
 
 const commentsPanel = vi.hoisted(() => ({ props: null }));
 const workspaceMock = vi.hoisted(() => ({
@@ -89,12 +89,12 @@ vi.mock('../../../platform/host', () => ({
     openPath: vi.fn(),
   },
 }));
-const publishMock = vi.hoisted(() => ({ url: '', accessMode: 'public' }));
+const publishMock = vi.hoisted(() => ({ url: '', accessMode: 'public', key: 'artifact/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' }));
 vi.mock('./publish/usePublish', () => ({
   usePublish: () => ({
     publishedUrl: publishMock.url,
     accessMode: publishMock.accessMode,
-    artifactKey: 'artifact/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    artifactKey: publishMock.key,
     busy: false,
   }),
 }));
@@ -1644,6 +1644,70 @@ describe('ArtifactViewer quick edit bar', () => {
       await new Promise((resolve) => { setTimeout(resolve, 300); });
 
       expect(loads()).toBe(before);
+    });
+
+    it('keeps the place when the file changes twice before the reload lands', async () => {
+      const ui = (m) => <ArtifactViewer open artifact={{ ...artifact, mtime: m }} onClose={vi.fn()} conversationId="conv-1" />;
+      const { rerender } = render(ui(1));
+      await previewShown();
+      fromPreview({ type: 'view', ...PLACE });
+      const before = loads();
+      rerender(ui(2));
+      rerender(ui(3));
+      await waitFor(() => expect(loads()).toBe(before + 2));
+      await previewShown();
+      expect(restoresAfterReload()).toEqual([{ source: 'anton-preview-parent', type: 'restore', view: PLACE }]);
+    });
+
+    it('lands on the editor\'s slide going from Live edit to Comments, when that loads the comment layer', async () => {
+      const key = publishMock.key;
+      publishMock.key = '';
+      workspaceMock.source = HTML_SOURCE;
+      workspaceMock.draft = HTML_SOURCE.content;
+      workspaceMock.commentsReady = true;
+      try {
+        const ui = () => <ArtifactViewer open artifact={{ ...artifact, id: 'zz' }} onClose={vi.fn()} conversationId="conv-1" />;
+        const { rerender } = render(ui());
+        await previewShown();
+        fromPreview({ type: 'view', ...PLACE });
+        fireEvent.click(screen.getByRole('button', { name: 'Live edit' }));
+        const editorPlace = { ...PLACE, inputs: [...PLACE.inputs, ...PLACE.inputs], heading: 'Slide 3' };
+        act(() => sourceEditorProps.current.onViewChange(editorPlace));
+        publishMock.key = key;
+        rerender(ui());
+        const before = loads();
+        fireEvent.click(screen.getByRole('button', { name: /^Comments/ }));
+        await waitFor(() => expect(loads()).toBe(before + 1), { timeout: 5000 });
+        await previewShown();
+        expect(restoresAfterReload()).toEqual([{ source: 'anton-preview-parent', type: 'restore', view: editorPlace }]);
+      } finally { publishMock.key = key; workspaceMock.commentsReady = false; }
+    });
+
+    it('drops a load that fails as the next one takes over', async () => {
+      let failOld;
+      workspaceApi.loadArtifactDraftDocument.mockImplementationOnce(() => new Promise((_, reject) => { failOld = () => reject(new Error('STALE FAILURE')); }));
+      function Host() {
+        const [m, setM] = useState(1);
+        useEffect(() => {
+          const next = () => setM(2);
+          window.addEventListener('test:next-mtime', next);
+          return () => window.removeEventListener('test:next-mtime', next);
+        }, []);
+        return <div data-testid="host" data-m={m}><ArtifactViewer open artifact={{ ...artifact, mtime: m }} onClose={closeFn} conversationId="conv-1" /></div>;
+      }
+      const closeFn = vi.fn();
+      render(<Host />);
+      await waitFor(() => expect(failOld).toBeTruthy());
+      const prev = globalThis.IS_REACT_ACT_ENVIRONMENT;
+      globalThis.IS_REACT_ACT_ENVIRONMENT = false;
+      const mo = new MutationObserver(() => { mo.disconnect(); failOld(); });
+      mo.observe(screen.getByTestId('host'), { attributes: true });
+      setTimeout(() => window.dispatchEvent(new Event('test:next-mtime')), 0);
+      await new Promise((r) => { setTimeout(r, 500); });
+      globalThis.IS_REACT_ACT_ENVIRONMENT = prev;
+      mo.disconnect();
+      expect(loads()).toBeGreaterThan(1);
+      expect(screen.queryByText(/STALE FAILURE/)).toBeNull();
     });
 
     it('starts the page over on the user\'s own Reload', async () => {

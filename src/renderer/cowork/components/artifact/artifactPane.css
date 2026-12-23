@@ -23,7 +23,7 @@
 @container artifact-pane (max-width: 820px) {
   /* Narrow: the title and actions share the first row, the pill takes the
      second, centred. */
-  .artifact-pane--side .artifact-viewer-topbar.is-centered { grid-template-columns: minmax(0, 1fr) max-content; grid-template-areas: "title actions" "address address"; row-gap: 8px; }
+  .artifact-pane--side .artifact-viewer-topbar.is-centered { grid-template-columns: minmax(0, 1fr) max-content; grid-template-areas: "title actions" "address address"; row-gap: var(--space-2); }
   .artifact-pane--side .artifact-viewer-topbar.is-centered .artifact-viewer-title-zone { grid-area: title; }
   .artifact-pane--side .artifact-viewer-topbar.is-centered .artifact-viewer-mode-zone { grid-area: address; }
   .artifact-pane--side .artifact-viewer-topbar.is-centered .artifact-viewer-action-zone { grid-area: actions; }
@@ -37,19 +37,19 @@
   .artifact-pane--side .artifact-side-panel { position: absolute; inset: 0; width: 100%; height: 100%; border-left: 0; }
   .artifact-pane--side .artifact-viewer-body:has(.artifact-side-panel[data-mode="source"]) { flex-direction: column; }
   .artifact-pane--side .artifact-side-panel[data-mode="source"] { position: relative; inset: auto; width: auto; flex: 0 0 auto; height: auto; max-height: 45%; overflow-y: auto; border-top: 1px solid var(--line); }
-  .artifact-pane--side .artifact-visual-change-summary { grid-template-columns: 1fr; gap: 7px; }
+  .artifact-pane--side .artifact-visual-change-summary { grid-template-columns: 1fr; gap: var(--space-2); }
   .artifact-pane--side .artifact-visual-change-summary > div + div { padding: 0; border-left: 0; }
   .artifact-pane--side .artifact-visual-pane-tabs {
     display: inline-flex;
     align-self: center;
-    gap: 2px;
-    margin: 8px;
-    padding: 2px;
+    gap: var(--space-0-5);
+    margin: var(--space-2);
+    padding: var(--space-0-5);
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: var(--r-8);
     background: var(--surface-2);
   }
-  .artifact-pane--side .artifact-visual-pane-tabs button { min-width: 82px; height: 28px; border: 0; border-radius: 6px; color: var(--ink-3); background: transparent; font: 500 11px/1 var(--font-body); }
+  .artifact-pane--side .artifact-visual-pane-tabs button { min-width: 82px; height: 28px; border: 0; border-radius: var(--r); color: var(--ink-3); background: transparent; font: 500 11px/1 var(--font-body); }
   .artifact-pane--side .artifact-visual-pane-tabs button[aria-selected="true"] { color: var(--ink); background: var(--surface); box-shadow: 0 1px 2px rgba(0, 0, 0, .07); }
   .artifact-pane--side .artifact-visual-compare-grid { grid-template-columns: 1fr; }
   .artifact-pane--side .artifact-visual-compare-grid section + section { border-left: 0; }
@@ -57,13 +57,13 @@
   .artifact-pane--side .artifact-visual-compare-grid[data-active-pane="after"] [data-comparison-pane="before"] { display: none; }
 }
 @container artifact-pane (max-width: 600px) {
-  .artifact-pane--side .artifact-revision-bar { flex-wrap: wrap; row-gap: 6px; }
-  .artifact-pane--side .artifact-revision-identity { flex-wrap: wrap; row-gap: 6px; }
+  .artifact-pane--side .artifact-revision-bar { flex-wrap: wrap; row-gap: var(--space-1-5); }
+  .artifact-pane--side .artifact-revision-identity { flex-wrap: wrap; row-gap: var(--space-1-5); }
 }
 @container artifact-pane (max-width: 899.98px) {
   .artifact-pane--side .artifact-quick-edit-msg.is-reply:has(> .artifact-quick-edit-steps) { width: 100%; max-width: 100%; }
   .artifact-pane--side .artifact-quick-edit-steps { max-height: 96px; }
-  .artifact-pane--side .artifact-quick-edit-inputrow { flex-wrap: wrap; align-items: center; row-gap: 6px; }
+  .artifact-pane--side .artifact-quick-edit-inputrow { flex-wrap: wrap; align-items: center; row-gap: var(--space-1-5); }
   .artifact-pane--side .artifact-quick-edit-inputrow > textarea { flex-basis: 100%; }
   .artifact-pane--side .artifact-quick-edit-inputrow .artifact-quick-edit-picker,
   .artifact-pane--side .artifact-quick-edit-inputrow .artifact-quick-edit-picker:has(.meta-pill-routed) { flex-shrink: 1; min-width: 0; max-width: calc(100% - 44px); }

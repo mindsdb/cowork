@@ -10,6 +10,7 @@ const panes = vi.hoisted(() => ({ guard: null, dirty: false }));
 const listed = vi.hoisted(() => ({ bySlug: {} }));
 
 vi.mock('../lib/artifactsStore', () => ({
+  artifactDeletedNow: () => false,
   useArtifactLiveness: () => false,
   useArtifactCardById: () => null,
   useArtifactCardBySlug: (slug) => listed.bySlug[slug] || null,
@@ -382,6 +383,22 @@ describe('the floating rail', () => {
     expect(backdrop.style.opacity).toBe('1');
     click('Rail doc');
     expect(docPane().dataset.artifact).toBe(RAIL_DOC_ID);
+    expect(backdrop.style.opacity).toBe('0');
+  });
+});
+
+describe('a step row in the floating rail', () => {
+  beforeEach(() => { host.isWeb = true; });
+  afterEach(() => { host.isWeb = false; setWidth(1024); });
+
+  it('opens its artifact in the column and closes the rail over it', () => {
+    setWidth(375);
+    const { container } = render(<ChatView task={task()} />);
+    const backdrop = container.querySelector('.fixed.inset-0.z-50');
+    click('Expand panel');
+    expect(backdrop.style.opacity).toBe('1');
+    fireEvent.click(within(container.querySelector('.chat-rail-aside')).getAllByTitle('Report')[0]);
+    expect(artifactPane().dataset.title).toBe('Report');
     expect(backdrop.style.opacity).toBe('0');
   });
 });
