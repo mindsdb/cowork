@@ -20,7 +20,7 @@ export const FROZEN_COMPOSE = { 'cases.jsonl': '21d7578359fe3d0f3d88e47ddcdd92a5
 // The overnight live cases (ENG-5836): pointer rows, scroll continuations, the app after a switch, emails by topic.
 // The base set v2 (WIDGET-22: "hide the widget" minimizes it, the owner's rule).
 export const FROZEN_V2 = { 'cases.jsonl': 'ae3542e784cf8977575f7bbd3cf361f8105f0f24c7e89c9a74227f4445ea6461', 'fixtures.md': FROZEN['fixtures.md'] };
-export const FROZEN_NEW = { 'cases.jsonl': 'aba9f242d33362686c0251cdea7860ec5191ed28f53a8c65dc8fc3499f3e1fff', 'fixtures.md': FROZEN['fixtures.md'] };
+export const FROZEN_NEW = { 'cases.jsonl': '7a9b68e7e58d26165c3010646086bab6d82e179639d782c9d19a47df9c535e3a', 'fixtures.md': FROZEN['fixtures.md'] };
 const sha = (set, f) => createHash('sha256').update(readFileSync(join(set, f))).digest('hex');
 /** The frozen hashes the set's files match: the base set's, the first apps' or the owner-call regressions'. */
 // The native fixture app's cases (Ledger Lab: a titled window and untitled hidden ones).
