@@ -8406,7 +8406,7 @@ function AppCore() {
   // A desktop notification when the server pauses a schedule after repeated
   // failures, where the OS allows one; clicking it opens that schedule. Until
   // the user opens it, the Scheduled Tasks page also says so.
-  const { unseen: unseenAutoPauses, markReviewed: markAutoPauseReviewed } = useAutoPauseNotifications(
+  const { markReviewed: markAutoPauseReviewed } = useAutoPauseNotifications(
     scheduled,
     (id) => {
       setWorkspaceMode('cowork');
@@ -9463,7 +9463,7 @@ function AppCore() {
               if (p) setSelectedProject(p);
               setRoute('projects');
             }}
-            unseenAutoPauses={unseenAutoPauses}
+            onOpenRunSession={(sessionId) => openScheduleRun(sessionId)}
             notifyPrefs={canEditScheduleNotifyPrefs ? scheduleNotifyPrefs : undefined}
             onNotifyPrefsChange={setScheduleNotifyPrefs}
             agentLabel={agentLabel}

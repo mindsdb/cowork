@@ -686,7 +686,6 @@
       "edit": "Modifier",
       "delete": "Supprimer",
       "projectCount": "{count, plural, one {# projet} other {# projets}}",
-      "available": "Disponible",
       "disabled": "Désactivée",
       "sourceFilter": "Source",
       "itemCount": "{count, plural, one {# élément} other {# éléments}}",
@@ -829,8 +828,7 @@
       "reconnect": "{count, plural, one {# compte · à reconnecter} other {# comptes · à reconnecter}}",
       "connectedCount": "Connectés : {count}",
       "notConnected": "Non connecté",
-      "reconnectNeeded": "Reconnexion requise",
-      "connected": "Connecté"
+      "reconnectNeeded": "Reconnexion requise"
     },
     "connecting": "Connexion…",
     "addAccount": "Ajouter un compte",
@@ -906,7 +904,6 @@
       "status": "Statut"
     },
     "allTasks": "Toutes les tâches",
-    "projectSubtitle": "Tâches de code de ce projet.",
     "projectActions": "Actions de {name}",
     "newTask": "Nouvelle tâche",
     "search": "Rechercher des tâches",

@@ -1107,6 +1107,16 @@ function claudeTrustFoldersToRead(folders: unknown): folders is string[] {
       && !folder.includes('\0') && path.isAbsolute(folder));
 }
 
+/* The stops, whose Stop all and its Stop now first end every Resume that
+   hasn't typed its prompt (agent-resume.ts's cancelForStopAll). */
+export function stopsEndingResumes(stops: AgentStops, cancelResumes: () => void): AgentStops {
+  return {
+    ...stops,
+    stopAll: () => { cancelResumes(); return stops.stopAll(); },
+    stopAllNow: () => { cancelResumes(); return stops.stopAllNow(); },
+  };
+}
+
 /* The window's calls. A call from anywhere but the main window's top frame
    gets the empty answer, and launches nothing. */
 export function registerFactoryLaunchHandlers(
@@ -1633,7 +1643,6 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
   });
   agentList = wired.list;
   agentStops = wired.stops;
-  registerFactoryLaunchHandlers(launcher, mainWindow, documentCanAccess, wired.stops);
   const resume = createAgentResume({
     launcher: currentLauncher,
     connect: () => connectFactorySidecar(mainWindow),
@@ -1650,6 +1659,7 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
     launchContinuation: (connection, target, preview, startLine, replacement) =>
       launchNoteContinuation(connection, target, currentLauncher, preview, startLine, fetch, replacement),
   });
+  registerFactoryLaunchHandlers(launcher, mainWindow, documentCanAccess, stopsEndingResumes(wired.stops, resume.cancelForStopAll));
   registerFactoryResumeHandlers(resume, mainWindow);
   planRestart = createPlanRestart({
     restart: (request) => currentLauncher.restartAgent(request.sessionId, request.launchSeq, { effort: request.effort, ultracode: request.ultracode }),

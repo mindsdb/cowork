@@ -686,7 +686,6 @@
       "edit": "編集",
       "delete": "削除",
       "projectCount": "{count, plural, other {#個のプロジェクト}}",
-      "available": "利用可能",
       "disabled": "無効",
       "sourceFilter": "ソース",
       "itemCount": "{count, plural, other {#個の項目}}",
@@ -829,8 +828,7 @@
       "reconnect": "{count, plural, other {#個のアカウント · 再接続が必要}}",
       "connectedCount": "{count}個を接続済み",
       "notConnected": "未接続",
-      "reconnectNeeded": "再接続が必要",
-      "connected": "接続済み"
+      "reconnectNeeded": "再接続が必要"
     },
     "connecting": "接続中…",
     "addAccount": "アカウントを追加",
@@ -906,7 +904,6 @@
       "status": "ステータス"
     },
     "allTasks": "すべてのタスク",
-    "projectSubtitle": "このプロジェクトのコーディングタスクです。",
     "projectActions": "{name}の操作",
     "newTask": "新しいタスク",
     "search": "タスクを検索",

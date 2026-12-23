@@ -686,7 +686,6 @@
       "edit": "편집",
       "delete": "삭제",
       "projectCount": "{count, plural, other {프로젝트 #개}}",
-      "available": "사용 가능",
       "disabled": "사용 안 함",
       "sourceFilter": "소스",
       "itemCount": "{count, plural, other {항목 #개}}",
@@ -829,8 +828,7 @@
       "reconnect": "{count, plural, other {계정 #개 · 다시 연결 필요}}",
       "connectedCount": "{count}개 연결됨",
       "notConnected": "연결되지 않음",
-      "reconnectNeeded": "다시 연결 필요",
-      "connected": "연결됨"
+      "reconnectNeeded": "다시 연결 필요"
     },
     "connecting": "연결하는 중…",
     "addAccount": "계정 추가",
@@ -906,7 +904,6 @@
       "status": "상태"
     },
     "allTasks": "모든 작업",
-    "projectSubtitle": "이 프로젝트의 코딩 작업입니다.",
     "projectActions": "{name} 작업 메뉴",
     "newTask": "새 작업",
     "search": "작업 검색",

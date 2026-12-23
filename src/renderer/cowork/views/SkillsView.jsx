@@ -252,45 +252,33 @@ function SkillRow({ skill, title, layer, onOpenYours = null, onOpenTeam = null, 
   const replacedLine = teamLabels ? teamLabels.row
     : layer.kind !== 'replaced' ? null
       : layer.by === 'managed' ? replacedByManagedLabel() : replacedByYoursLabels().row;
-  const hasBadges = disabled || disabledForEveryone || skill.isBuiltin || layerLabel || shared || alwaysOn || sharedBy;
   return (
     <ListItem
       as="article"
       aria-label={replacedLine ? t('skills.replacedRowName', { name: title, line: replacedLine }) : title}
       leading={<SkillTile skill={skill} />}
+      // Switched off is the one state worth a glyph; on is normal.
+      state={disabledForEveryone ? { tone: 'muted', label: t('skillDetail.disabledForEveryone') }
+        : disabled ? { tone: 'muted', label: t('skillDetail.disabled') } : undefined}
       /* The muted row's name in --ink-3. Its description keeps every row's
          --ink-3, so muted text stays above 4.5:1 contrast. */
       title={replaced ? <span className="text-ink-3">{title}</span> : title}
-      // Who can use it, beside its name as on a project (ENG-5106).
-      badges={audience ? (
-        <AccessTag
-          choice={audience}
-          teamIds={reach.allowedTeamIds}
-          userIds={reach.allowedUserIds}
-          orgName={orgName}
-          kind={SHARED_KIND.SKILL}
-          testId="skill-access-tag"
-        />
-      ) : undefined}
-      description={skill.description || skill.declarative?.slice(0, 120) || '—'}
-      onActivate={() => onClick(skill)}
-      meta={(
+      /* Who can use it and what kind it is, beside its name as on a project
+         (ENG-5106). Built-ins are everyone's and say so with their own badge,
+         which a replaced or layered row swaps for its "Replaced by" line or
+         its layer's label. */
+      badges={audience || skill.isBuiltin || replaced || layerLabel || shared || alwaysOn ? (
         <>
-          <span className="inline-flex min-w-0 items-center gap-1">
-            {Ico.folder(12)}
-            <span className="truncate">{project || t('skillDetail.allProjects')}</span>
-          </span>
-          {author && <span className="max-w-[160px] truncate" title={author}>{author}</span>}
-          {age && <span className="whitespace-nowrap">{t('skills.updatedAge', { age })}</span>}
-        </>
-      )}
-      actions={actions}
-    >
-      {hasBadges && (
-        <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5" data-testid="skill-badges">
-          {disabledForEveryone
-            ? <Badge variant="muted" size="sm">{t('skillDetail.disabledForEveryone')}</Badge>
-            : disabled && <Badge variant="muted" size="sm">{t('skillDetail.disabled')}</Badge>}
+          {audience && (
+            <AccessTag
+              choice={audience}
+              teamIds={reach.allowedTeamIds}
+              userIds={reach.allowedUserIds}
+              orgName={orgName}
+              kind={SHARED_KIND.SKILL}
+              testId="skill-access-tag"
+            />
+          )}
           {teamLabels ? <ReplacedLine labels={teamLabels} onOpen={onOpenTeam} />
             : replaced ? <ReplacedBuiltIn by={layer.by} onOpenYours={onOpenYours} />
             : layerLabel ? <Badge variant="muted" size="sm">{layerLabel}</Badge>
@@ -301,10 +289,15 @@ function SkillRow({ skill, title, layer, onOpenYours = null, onOpenTeam = null, 
               <span className="relative z-10 inline-flex"><Badge variant="accent" size="sm">{alwaysOnBadge()}</Badge></span>
             </Tooltip>
           )}
-          {sharedBy && <span className="max-w-[240px] truncate font-body text-xs text-ink-4" title={sharedBy}>{t('skills.sharedBy', { email: sharedBy })}</span>}
-        </div>
-      )}
-    </ListItem>
+        </>
+      ) : undefined}
+      description={skill.description || skill.declarative?.slice(0, 120) || '—'}
+      meta={sharedBy || author ? <span className="max-w-[240px] truncate" title={sharedBy || author}>{sharedBy ? t('skills.sharedBy', { email: sharedBy }) : author}</span> : undefined}
+      context={project || t('skillDetail.allProjects')}
+      time={age ? t('skills.updatedAge', { age }) : undefined}
+      onActivate={() => onClick(skill)}
+      actions={actions}
+    />
   );
 }
 
@@ -1234,79 +1227,72 @@ function SkillsPage({ onCreateWithCowork, onTryInChat, factoryEnabled = false, p
     <div className="scroll-clean titlebar-fade titlebar-fade--page flex-1 overflow-y-auto pb-10">
       {selected ? (
         // ── Detail view ────────────────────────────────────────────────────
-        <>
-          <PageHeader
-            crumbs={[{ label: t('skills.title'), onClick: () => setSelected(null) }]}
-            current={selected.label}
-          />
-          <SkillDetail
-            skill={selected}
-            projects={projects}
-            capabilities={sharingCapabilities}
-            orgName={orgName}
-            teamsState={orgSharingOn ? teamsState : null}
-            enabled={isEnabled(selected)}
-            disabledForEveryone={isDisabledForEveryone(selected)}
-            canEdit={editsSelected}
-            onEdit={() => startEdit(selected)}
-            actions={(
-              <>
-                {canOpenShare(selected) && shareMenu(selected, (
-                  <Button variant="default">
-                    <ShareStateLabel state={shareState(selected)} />
-                  </Button>
-                ))}
-                {canAdaptSkill(selected) && (
-                  <Button variant="default" onClick={() => setAdapting(selected)} aria-label={t('skills.adapt.title', { name: builtinSkillName(selected.label) })}>
-                    {Ico.copy(14)}
-                    {t('skills.adapt.button')}
-                  </Button>
-                )}
-                {editsSelected && (
-                  <Button ref={editButtonRef} variant="default" onClick={() => startEdit(selected)} aria-label={t('skills.editNamed', { name: selected.label })}>
-                    {Ico.edit(14)}
-                    {t('skills.menu.edit')}
-                  </Button>
-                )}
-                {enabledControl(selected, 'md')}
-                <SkillMenu items={skillMenuItems(selected)} />
-              </>
-            )}
-            notes={(
-              <div className="flex flex-col gap-2 empty:hidden">
-                {!orgSharingOn && <SharedResourceAttribution resource={selected} />}
-                {orgSharingOn && !canEditSkill(selected) && !selected.isBuiltin && !canAdaptSkill(selected) && (
-                  <p className="m-0 text-sm text-ink-3" role="note">
-                    {selectedSharedBy ? t('skills.sharedByPrefix', { email: selectedSharedBy }) : ''}
-                    {readOnlyOrgNote(selected)}
-                  </p>
-                )}
-                {!orgSharingOn && !canUseSharedResource(selected, 'canEdit') && !canAdaptSkill(selected) && (
-                  <p className="m-0 text-sm text-ink-3" role="note">
-                    {readOnlyNote(selected)}
-                  </p>
-                )}
-                {!orgSharingOn && isOwnSharedSkill(selected) && (
-                  <p className="m-0 text-sm text-ink-3" role="note">
-                    {t('skillModal.ownSharedChangeNote')}
-                  </p>
-                )}
-              </div>
-            )}
-            sharingControl={!orgSharingOn && canShareSkill(selected) ? (
-              <Select
-                ariaLabel={skillSharingLabel()}
-                options={skillSharingOptions()}
-                value={pendingSharing.get(selected.label) ?? sharingValue(selected)}
-                onValueChange={(value) => changeSharing(selected, value)}
-                disabled={pendingSharing.has(selected.label)}
-                size="sm"
-                width={260}
-                menuMinWidth={300}
-              />
-            ) : null}
-          />
-        </>
+        <SkillDetail
+          skill={selected}
+          projects={projects}
+          capabilities={sharingCapabilities}
+          orgName={orgName}
+          teamsState={orgSharingOn ? teamsState : null}
+          enabled={isEnabled(selected)}
+          disabledForEveryone={isDisabledForEveryone(selected)}
+          canEdit={editsSelected}
+          onBack={() => setSelected(null)}
+          onEdit={() => startEdit(selected)}
+          actions={(
+            <>
+              {canOpenShare(selected) && shareMenu(selected, (
+                <Button variant="default">
+                  <ShareStateLabel state={shareState(selected)} />
+                </Button>
+              ))}
+              {canAdaptSkill(selected) && (
+                <Button variant="default" onClick={() => setAdapting(selected)} aria-label={t('skills.adapt.title', { name: builtinSkillName(selected.label) })}>
+                  {t('skills.adapt.button')}
+                </Button>
+              )}
+              {editsSelected && (
+                <Button ref={editButtonRef} variant="default" onClick={() => startEdit(selected)} aria-label={t('skills.editNamed', { name: selected.label })}>
+                  {t('skills.menu.edit')}
+                </Button>
+              )}
+              {enabledControl(selected, 'md')}
+              <SkillMenu icon={Ico.moreVert(16)} size="md" items={skillMenuItems(selected)} />
+            </>
+          )}
+          notes={(
+            <div className="flex flex-col gap-2 empty:hidden">
+              {!orgSharingOn && <SharedResourceAttribution resource={selected} />}
+              {orgSharingOn && !canEditSkill(selected) && !selected.isBuiltin && !canAdaptSkill(selected) && (
+                <p className="m-0 text-sm text-ink-3" role="note">
+                  {selectedSharedBy ? t('skills.sharedByPrefix', { email: selectedSharedBy }) : ''}
+                  {readOnlyOrgNote(selected)}
+                </p>
+              )}
+              {!orgSharingOn && !canUseSharedResource(selected, 'canEdit') && !canAdaptSkill(selected) && (
+                <p className="m-0 text-sm text-ink-3" role="note">
+                  {readOnlyNote(selected)}
+                </p>
+              )}
+              {!orgSharingOn && isOwnSharedSkill(selected) && (
+                <p className="m-0 text-sm text-ink-3" role="note">
+                  {t('skillModal.ownSharedChangeNote')}
+                </p>
+              )}
+            </div>
+          )}
+          sharingControl={!orgSharingOn && canShareSkill(selected) ? (
+            <Select
+              ariaLabel={skillSharingLabel()}
+              options={skillSharingOptions()}
+              value={pendingSharing.get(selected.label) ?? sharingValue(selected)}
+              onValueChange={(value) => changeSharing(selected, value)}
+              disabled={pendingSharing.has(selected.label)}
+              size="sm"
+              width={260}
+              menuMinWidth={300}
+            />
+          ) : null}
+        />
       ) : (
         // ── List ───────────────────────────────────────────────────────────
         <>

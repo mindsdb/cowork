@@ -12,8 +12,7 @@ import { forwardRef } from 'react';
 import type { HTMLAttributes, ReactNode } from 'react';
 import { Card } from '../ui/Card';
 import { cn } from '../../lib/cn';
-import { Checkbox } from '../ui/Checkbox';
-import { ITEM_ROOT, ItemActions, ItemTitle } from './itemParts';
+import { ITEM_ROOT, ItemActions, ItemLeading, ItemTitle } from './itemParts';
 import type { ItemElement, ItemSlots } from './itemParts';
 
 export interface CardGridProps {
@@ -33,7 +32,7 @@ export interface ItemCardProps extends ItemSlots, Omit<HTMLAttributes<HTMLElemen
 }
 
 export const ItemCard = forwardRef<HTMLElement, ItemCardProps>(function ItemCard({
-  as = 'div', leading, title, badges, description, meta, actions,
+  as = 'div', leading, title, badges, description, meta, context, time, state, actions,
   onActivate, activateLabel, selected = false, select, busy = false, children, className, ...rest
 }, ref) {
   return (
@@ -49,12 +48,8 @@ export const ItemCard = forwardRef<HTMLElement, ItemCardProps>(function ItemCard
       {...rest}
     >
       <div className="flex min-h-7 min-w-0 items-center gap-2">
-        {/* In select mode the checkbox takes the icon's place, as in a row. */}
-        {select ? (
-          <ItemActions>
-            <Checkbox size="sm" checked={select.checked} onCheckedChange={select.onChange} aria-label={select.label} />
-          </ItemActions>
-        ) : leading && <span className="inline-flex shrink-0 text-ink-4">{leading}</span>}
+        {/* The checkbox, else the state, else the icon: as in a row. */}
+        <ItemLeading leading={leading} state={state} select={select} fixed={false} />
         <ItemTitle
           title={title}
           onActivate={onActivate}
@@ -69,7 +64,15 @@ export const ItemCard = forwardRef<HTMLElement, ItemCardProps>(function ItemCard
       </div>
       {description && <div className="line-clamp-2 font-body text-sm leading-normal text-ink-3">{description}</div>}
       {children}
-      {meta && <div className="mt-auto flex min-w-0 items-center gap-3 pt-1 font-body text-xs text-ink-4">{meta}</div>}
+      {(context || meta || time) && (
+        // Wraps rather than squeezing: a card is narrow, and its footer can
+        // hold a count, who made it and when.
+        <div className="mt-auto flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 pt-1 font-body text-xs text-ink-4 [overflow-wrap:anywhere]">
+          {context && <span className="min-w-0 max-w-full truncate text-ink-3">{context}</span>}
+          {meta}
+          {time && <span className="ml-auto shrink-0 whitespace-nowrap">{time}</span>}
+        </div>
+      )}
     </Card>
   );
 });

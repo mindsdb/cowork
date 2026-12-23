@@ -17,7 +17,7 @@ export class UploadRefusal extends Error {
 }
 
 /* A 409 answers its code alone, or an image's code with the image's path. */
-function refusalFrom(detail: unknown, status: number): UploadRefusal {
+export function refusalFrom(detail: unknown, status: number): UploadRefusal {
   if (typeof detail === 'string') return new UploadRefusal(detail);
   if (typeof detail !== 'object' || detail === null || !('error' in detail) || typeof detail.error !== 'string') {
     return new UploadRefusal(String(status));

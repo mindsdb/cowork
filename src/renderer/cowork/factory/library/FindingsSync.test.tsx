@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { FindingsSyncState, FindingsSyncTarget } from '../../../../shared/factory-contract';
 import { authFetch } from '../../api';
-import { readFindingsSync, resolveFindingsSync, retryFindingsSync, setFindingsSyncConsent } from '../workItems';
+import { readFindingsSync, resolveFindingsSync, retryFindingsSync, setFindingsSyncConsent, WorkItemRequestError } from '../workItems';
 import { useFindingsSync } from './FindingsSync';
 import { LibraryPage } from './LibraryPage';
 import type { PageDetail } from './pages';
@@ -39,7 +39,8 @@ const linked: FindingsSyncState = {
 };
 
 function server(start: FindingsSyncState = local, current = { ...page }) {
-  const store = { state: start, current, localBody: current.body_markdown.replace('Remote text', 'Retained local text'), versionReads: [] as number[], pageReads: 0 };
+  const store = { state: start, current, localBody: current.body_markdown.replace('Remote text', 'Retained local text'),
+    versionReads: [] as number[], pageReads: 0, pageResponse: null as (() => Promise<Response>) | null };
   vi.mocked(readFindingsSync).mockImplementation(async () => store.state);
   vi.mocked(retryFindingsSync).mockImplementation(async () => store.state);
   vi.mocked(authFetch).mockImplementation(async url => {
@@ -48,6 +49,7 @@ function server(start: FindingsSyncState = local, current = { ...page }) {
     const path = new URL(url).pathname;
     if (path.endsWith('/shared')) {
       store.pageReads++;
+      if (store.pageResponse) return store.pageResponse();
       return Response.json(store.current);
     }
     if (path.endsWith('/versions')) return Response.json(versionListOf([]));
@@ -82,12 +84,13 @@ it('shows a local page, then uses a fresh page and destination when the same rea
   expect(await screen.findByText('The latest remote text')).toBeVisible();
   expect(await screen.findByRole('link', { name: 'Open in Linear' })).toHaveAttribute('href', linked.document_url);
   expect(screen.getByText('On Linear · ENG-12')).toBeVisible();
-  expect(retryFindingsSync).toHaveBeenCalledTimes(2);
+  expect(retryFindingsSync).not.toHaveBeenCalled();
+  expect(readFindingsSync).toHaveBeenCalledWith('one', expect.any(AbortSignal));
   expect(store.pageReads).toBeGreaterThanOrEqual(2);
 });
 
 it('lets the newly opened document act while the previous document is still saving', async () => {
-  vi.mocked(retryFindingsSync).mockImplementation(async id => ({ ...local, page_id: id }));
+  vi.mocked(readFindingsSync).mockImplementation(async id => ({ ...local, page_id: id }));
   const view = renderHook(({ id }) => useFindingsSync(id, id, 1, true, true), { initialProps: { id: 'one' } });
   await waitFor(() => expect(view.result.current.state?.page_id).toBe('one'));
   let finishFirst!: (state: FindingsSyncState) => void;
@@ -102,15 +105,35 @@ it('lets the newly opened document act while the previous document is still savi
   await act(async () => { finishFirst({ ...linked, page_id: 'one' }); });
   expect(view.result.current.busy).toBe(true);
   expect(view.result.current.state).toMatchObject({ page_id: 'two', state: 'local' });
+  vi.mocked(readFindingsSync).mockResolvedValue({ ...linked, page_id: 'two' });
   await act(async () => { finishSecond({ ...linked, page_id: 'two' }); });
   expect(view.result.current.busy).toBe(false);
   expect(view.result.current.state).toMatchObject({ page_id: 'two', state: 'synced' });
 });
 
+it('keeps Stop in flight across a new head and rechecks status when it settles', async () => {
+  const store = server(linked);
+  const view = renderHook(({ version }) => useFindingsSync('one', 'shared', version, true, true), { initialProps: { version: 1 } });
+  await waitFor(() => expect(view.result.current.state).toEqual(linked));
+  let done!: (state: FindingsSyncState) => void;
+  act(() => { void view.result.current.run(() => new Promise(resolve => { done = resolve; })); });
+  view.rerender({ version: 2 });
+  expect(view.result.current.busy).toBe(true);
+  expect(readFindingsSync).toHaveBeenCalledTimes(1);
+  store.state = { ...linked, state: 'stopped' };
+  await act(async () => { done(store.state); });
+  expect(view.result.current.busy).toBe(false);
+  expect(view.result.current.state?.state).toBe('stopped');
+  expect(readFindingsSync).toHaveBeenCalledTimes(2);
+});
+
 it('asks about the displayed ticket and connection before future writes, and can stop them', async () => {
   const user = userEvent.setup();
-  server({ ...local, state: 'needs_consent', destination });
-  vi.mocked(setFindingsSyncConsent).mockResolvedValueOnce(linked).mockResolvedValueOnce({ ...linked, state: 'stopped' });
+  const store = server({ ...local, state: 'needs_consent', destination });
+  vi.mocked(setFindingsSyncConsent).mockImplementation(async (_, { enabled }) => {
+    store.state = enabled ? linked : { ...linked, state: 'stopped' };
+    return store.state;
+  });
   render(<LibraryPage {...props} summary={page} opened={page} />);
   await user.click(await screen.findByRole('button', { name: 'Sync to Linear' }));
   expect(screen.getByText(/Share this document and future edits.*ENG-12 through My team/)).toBeVisible();
@@ -126,9 +149,14 @@ it.each(['apply', 'discard'] as const)('reads the two retained versions and scop
   const user = userEvent.setup();
   const store = server({ ...linked, state: 'conflict', common_version: 3, conflict_version: 2 },
     { ...page, version: 3, head_version: 3, body_markdown: '## Decisions\n\n- Agreed decision\n- Remote text\n- Unchanged decision' });
-  vi.mocked(resolveFindingsSync).mockResolvedValue({ ...linked, common_version: 3 });
+  vi.mocked(resolveFindingsSync).mockImplementation(async () => {
+    store.state = { ...linked, common_version: 3 };
+    return store.state;
+  });
   render(<LibraryPage {...props} summary={store.current} opened={store.current} />);
   expect(await screen.findByRole('group', { name: 'Your change · kept here' })).toBeVisible();
+  expect(screen.getByText('Linear has a newer version')).toBeVisible();
+  expect(screen.queryByText(/In step/)).toBeNull();
   expect(store.versionReads).toEqual([3, 2]);
   const change = screen.getByRole('group', { name: 'Linear’s version · on the page' });
   expect(change.closest('li')).not.toBeNull();
@@ -139,6 +167,50 @@ it.each(['apply', 'discard'] as const)('reads the two retained versions and scop
   await user.click(screen.getByRole('button', { name: action === 'apply' ? 'Apply my change' : 'Discard' }));
   expect(resolveFindingsSync).toHaveBeenCalledWith('one', { action, destination, common_version: 3, conflict_version: 2 });
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull());
+});
+
+it.each(['delayed', 'failed'])('compares saved versions while a stale page refresh is %s', async result => {
+  const old = { ...page, version: 2, head_version: 2, body_markdown: '## Decisions\n\n- Friday' };
+  const store = server({ ...linked, state: 'conflict', common_version: 3, conflict_version: 2 },
+    { ...page, version: 3, head_version: 3, body_markdown: '## Decisions\n\n- Monday' });
+  store.localBody = old.body_markdown;
+  let finish!: (response: Response) => void;
+  store.pageResponse = () => result === 'failed' ? Promise.reject(new Error('offline'))
+    : new Promise<Response>(resolve => { finish = resolve; });
+  render(<LibraryPage {...props} summary={old} opened={old} />);
+  expect(await screen.findByRole('group', { name: 'Linear’s version · on the page' })).toHaveTextContent('Monday');
+  expect(screen.getByRole('group', { name: 'Your change · kept here' })).toHaveTextContent('Friday');
+  expect(screen.getByRole('button', { name: 'Apply my change' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Discard' })).toBeDisabled();
+  if (result === 'delayed') {
+    await act(async () => { finish(Response.json(store.current)); });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Apply my change' })).toBeEnabled());
+  }
+  expect(store.versionReads).toEqual([3, 2]);
+});
+
+it('groups separate changes, navigates between them and scopes the only choice to all of them', async () => {
+  const user = userEvent.setup();
+  const store = server({ ...linked, state: 'conflict', common_version: 3, conflict_version: 2 },
+    { ...page, version: 3, head_version: 3, body_markdown: '## Decisions\n\nMonday\n\n## Findings\n\nRemote text' });
+  store.localBody = store.localBody.replace('Monday', 'Friday');
+  vi.mocked(resolveFindingsSync).mockImplementation(async () => {
+    store.state = { ...linked, common_version: 3 };
+    return store.state;
+  });
+  render(<LibraryPage {...props} summary={store.current} opened={store.current} />);
+  expect(await screen.findByText('Review all 2 differences. Your choice applies to the whole document.')).toBeVisible();
+  const changes = screen.getAllByRole('group', { name: 'Your change · kept here' });
+  expect(changes[0]).toHaveTextContent('Friday');
+  expect(changes[1]).toHaveTextContent('Retained local text');
+  await user.click(screen.getByRole('button', { name: 'Next change' }));
+  expect(changes[1].closest('section')).toHaveFocus();
+  await user.click(screen.getByRole('button', { name: 'Previous change' }));
+  expect(changes[0].closest('section')).toHaveFocus();
+  expect(screen.queryByRole('button', { name: 'Apply my change' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Discard all my changes' })).toBeEnabled();
+  await user.click(screen.getByRole('button', { name: 'Apply all my changes' }));
+  expect(resolveFindingsSync).toHaveBeenCalledWith('one', { action: 'apply', destination, common_version: 3, conflict_version: 2 });
 });
 
 it('highlights the inserted words and leaves the shared error code unchanged on both sides', async () => {
@@ -169,7 +241,65 @@ it('keeps the local text readable offline and retries the same document', async 
   expect(screen.getByRole('link', { name: 'Open in Linear' })).toBeVisible();
   store.state = linked;
   await user.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(retryFindingsSync).toHaveBeenCalledTimes(1);
   expect(await screen.findByText(/In step/)).toBeVisible();
+});
+
+it.each([
+  ['team_missing', 'This project has no Linear team key. Set it on the project’s page in Cowork, under Connections.'],
+  ['destination_changed', 'The Linear destination changed. Check the ticket and the project’s Linear team and connection before retrying.'],
+  ['empty_document', 'Linear can’t sync an empty page. Add some text, then retry.'],
+  ['document_unavailable', 'Cowork can’t find the linked document. Check that it still exists on the Linear ticket and that you can open it.'],
+  ['conflict_changed', 'The document changed. Review the latest versions and try again.'],
+])('explains the %s refusal without exposing a server code', async (error, message) => {
+  server({ ...linked, state: 'unavailable', error });
+  render(<LibraryPage {...props} summary={page} opened={page} />);
+  expect(await screen.findByText(message)).toBeVisible();
+});
+
+it('keeps the actual refusal from an explicit retry visible through the next status read', async () => {
+  const user = userEvent.setup();
+  server({ ...linked, state: 'unavailable', error: 'connection_unavailable' });
+  vi.mocked(retryFindingsSync).mockRejectedValueOnce(new WorkItemRequestError(409, null, { detail: 'too_large' }, 'too_large'));
+  render(<LibraryPage {...props} summary={page} opened={page} />);
+  await user.click(await screen.findByRole('button', { name: 'Retry' }));
+  expect(await screen.findByText('The page is too large to sync with Linear.')).toBeVisible();
+});
+
+it('observes a conflict discovered by the page read without a retry or a new local head', async () => {
+  vi.useFakeTimers();
+  try {
+    const store = server(linked);
+    const view = renderHook(() => useFindingsSync('one', 'shared', 1, true, true));
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(view.result.current.state?.state).toBe('synced');
+    store.state = { ...linked, state: 'conflict', common_version: 3, conflict_version: 2 };
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    expect(view.result.current.state).toEqual(store.state);
+    expect(retryFindingsSync).not.toHaveBeenCalled();
+    view.unmount();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('recovers after a retry still reports unavailable, without a new head or a second retry', async () => {
+  vi.useFakeTimers();
+  try {
+    const store = server({ ...linked, state: 'unavailable', error: 'connection_unavailable' });
+    const view = renderHook(() => useFindingsSync('one', 'shared', 1, true, true));
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    await act(async () => { await view.result.current.run(() => retryFindingsSync('one')); });
+    expect(view.result.current.state?.state).toBe('unavailable');
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    store.state = linked;
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(view.result.current.state?.state).toBe('synced');
+    expect(retryFindingsSync).toHaveBeenCalledTimes(1);
+    view.unmount();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('leaves a legacy findings page outside the shared document workflow', async () => {
