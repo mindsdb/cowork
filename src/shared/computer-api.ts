@@ -296,10 +296,12 @@ export function guardQuestion(call: ApiCall, m: ComputerMap, { lastTyped = '', l
     const saving = e && (SAVES.test(clip(e.label, 60)) || RISKY.test(clip(e.label, 60))) ? saveQuestion(e.label, m) : null;
     if (saving) return saving;
     if (!e || !RISKY.test(clip(e.label, 60))) return null;
-    const text = draft();
+    const reply = REPLY_ONLY.test(clip(e.label, 60));
+    const text = draft() || (reply ? lastTyped.trim() : '');
     // Reply (or Reply all) with nothing written yet only opens the reply box (the live run asked before Gmail's
     // Reply): it sends only what is written in it, and then it asks.
-    if (REPLY_ONLY.test(clip(e.label, 60)) && !text) return null;
+    // A draft the map can't read (a web composer) is the text this run last typed, as the server reads it.
+    if (reply && !text) return null;
     return `${clip(e.label, 60)}${text ? ` "${clip(text, 120)}"` : ''}${app ? ` in ${app}` : ''}? Say yes to go ahead.`;
   }
   if (call.tool === 'menu.select') {
