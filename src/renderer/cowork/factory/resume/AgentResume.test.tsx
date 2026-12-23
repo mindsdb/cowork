@@ -9,7 +9,7 @@ import { AgentResumeProvider, useAgentResume } from './AgentResume';
 import { onFactoryAgentPageSelection } from '../agent/agentPage';
 import { agent, minutesAgo, NOW, snapshot } from '../inbox/inboxFixtures';
 import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
-import { NoteResumeButton } from './NoteResumeButton';
+import { NoteResumeButton, offersNoteResume } from './NoteResumeButton';
 import { editedMarkdown, noteFields } from './resumeNoteFields';
 
 const stoppedAt = '2026-12-13T16:32:00Z';
@@ -474,6 +474,21 @@ describe("a page's note Resume", () => {
     await userEvent.click(dialog.getByRole('button', { name: 'Resume' }));
     expect(send).toHaveBeenCalledOnce();
     expect(button).toBeDisabled();
+  });
+
+  it('stays open and says why when nothing typed into an Interrupted agent whose process it started', async () => {
+    const interrupted: ResumeTarget = { ...writer, state: 'interrupted', input: 'continue' };
+    const { send } = offer({ ...single, agent: interrupted });
+    let answer!: (result: Awaited<ReturnType<typeof factoryLaunch.continueStoppedAgent & object>>) => void;
+    send.mockImplementationOnce(() => new Promise(resolve => { answer = resolve; }));
+    /* The page draws the button only while the row offers it. */
+    const page = (row: typeof stopped) => offersNoteResume(row) ? <NoteResumeButton agent={row} name="Build" /> : null;
+    const { rerender } = render(page({ ...stopped, state: 'interrupted', line_code: 'interrupted' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Resume Build' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Resume' }));
+    rerender(page({ ...stopped, state: 'starting', line_code: 'interrupted_step' }));
+    await act(async () => { answer({ ok: false, reason: 'terminal_busy', session_id: 'worker' }); });
+    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent('Its Terminal can’t take input now.');
   });
 });
 

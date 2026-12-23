@@ -98,6 +98,8 @@ export interface HeadingOptions {
   /* The editor reads a front matter block that opens the text as YAML, as
      MarkdownEditor's `frontmatter` option does. */
   frontmatter?: boolean;
+  /* A reader hides block comments, including headings in examples inside them. */
+  ignoreComments?: boolean;
 }
 
 /* A thematic break: up to three spaces, then three or more `*`, `-` or `_`,
@@ -201,6 +203,7 @@ function headingLabel(words: string): string {
 export function markdownHeadings(text: string, separator: LineSeparator, options: HeadingOptions = {}): MarkdownHeading[] {
   const headings: MarkdownHeading[] = [];
   let fence: string | null = null;
+  let comment = false;
   /* The paragraph the lines so far make: its first line and its lines' words. */
   let paragraph: { line: number; words: string[] } | null = null;
   /* A list item's or a quote's lines run on until a blank line, so a line
@@ -211,6 +214,12 @@ export function markdownHeadings(text: string, separator: LineSeparator, options
     const line = lines[index].endsWith('\r') ? lines[index].slice(0, -1) : lines[index];
     if (fence !== null) {
       if (closesFence(line, fence)) fence = null;
+      continue;
+    }
+    if (options.ignoreComments && (comment || /^ {0,3}<!--/.test(line))) {
+      comment = !line.includes('-->');
+      paragraph = null;
+      inItemOrQuote = false;
       continue;
     }
     if (contentEnd(line) === 0) {

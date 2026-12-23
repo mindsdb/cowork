@@ -2,7 +2,7 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, u
 import {
   ANSWER_REFUSALS, CODEX_START_LINE_SHELL, type FactoryStateInclude, COORDINATOR_LIFECYCLE_KINDS, HOSTED_HARNESSES, isOneOf,
   REPOSITORY_NOT_CLONED, START_DRAFT_SIGN_OFF_REFUSALS, type AnswerReceipt, type AnswerRefusal, type ContinueLine, type FactoryEventSource,
-  type StartDraftSignOffRefusal,
+  FINDINGS_WRITE_REFUSAL, type StartDraftSignOffRefusal,
 } from '../../../../shared/factory-contract';
 import type { WorktreeTarget } from '../../../../shared/factory-worktree';
 import type { BranchTarget } from '../../../../shared/factory-branch';
@@ -126,6 +126,11 @@ export class AskAnswerRefused extends Error {
   ) {
     super(String(status));
   }
+}
+
+export function findingsWriteRefused(cause: unknown): boolean {
+  return cause instanceof AskAnswerRefused && cause.status === FINDINGS_WRITE_REFUSAL.status
+    && cause.detail === FINDINGS_WRITE_REFUSAL.detail;
 }
 
 /* The code with which the sidecar refused `ask`'s Plan Sign off or
@@ -1229,7 +1234,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
          nothing, so no line is tried, and the card says why. */
       const tab = lineTab(opening);
       const line = answerLine(opening, body);
-      if (line && tab && activeAnswerSignal.current === signal && !startDraftRefusal(opening, body, error)) {
+      if (line && tab && activeAnswerSignal.current === signal && !findingsWriteRefused(error) && !startDraftRefusal(opening, body, error)) {
         void sendLine(tab, askId, line);
       }
       /* The agent's own view answered first. The finally below shows the

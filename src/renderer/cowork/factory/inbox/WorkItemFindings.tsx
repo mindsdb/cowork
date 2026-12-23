@@ -2,6 +2,7 @@ import { Check, CircleAlert } from 'lucide-react';
 import { marked } from 'marked';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from '../../../lib/i18n';
+import { splitFileText } from '../../components/markdown/markdownEditorText';
 import Button from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
 import { agentTitle } from '../agents/agentsLabels';
@@ -10,8 +11,7 @@ import { readVersion, type PageSummary, type PageVersionDetail } from '../librar
 import { useVersionLabels } from '../library/versionLabels';
 import { PanelCard } from '../parts';
 import { PageGlyph } from '../parts/glyphs';
-import { readFindingsSync } from '../workItems';
-import type { FindingsSyncState } from '../../../../shared/factory-contract';
+import { useFindingsSync } from '../library/useFindingsSync';
 import { dateTitle, stepTimeLabel } from './inboxLabels';
 import type { InboxAgent } from './inboxModel';
 import { useNow } from './useNow';
@@ -20,19 +20,27 @@ import { versionAgent } from './workItemView';
 export type OpenFinding = (page: PageSummary, line?: number) => void;
 
 function documentSections(body: string) {
-  const headings = markdownHeadings(body, '\n');
-  const lines = body.split('\n');
+  const { text, separator } = splitFileText(body);
+  const headings = markdownHeadings(text, separator, { frontmatter: true, ignoreComments: true });
+  const lines = text.split(separator);
   let inFindings = false;
   return headings.flatMap((heading, index) => {
     if (heading.level <= 2) inFindings = heading.level === 2 && heading.label === 'Findings';
     const stage = heading.level === 3 && inFindings;
     if (!stage && !(heading.level === 2 && ['Signed plan', 'Decisions', 'Change log'].includes(heading.label))) return [];
-    const content = lines.slice(heading.line, (headings[index + 1]?.line ?? lines.length + 1) - 1).join('\n');
+    // Decisions can have a list under each stage, and hand-offs are timestamped
+    // paragraphs. Old documents also use plain lists for their change log.
+    let next = index + 1;
+    while (next < headings.length && headings[next].level > heading.level) next++;
+    const content = lines.slice(heading.line, (headings[next]?.line ?? lines.length + 1) - 1).join('\n');
     const tokens = marked.lexer(content);
     const blocks = stage ? tokens.filter(token => token.type === 'heading' && token.depth === 4).length : 0;
-    const count = heading.label === 'Signed plan' ? 0 : blocks || tokens.reduce(
-      (sum, token) => sum + (token.type === 'list' ? token.items.length : 0), 0,
-    );
+    const count = heading.label === 'Signed plan' ? 0 : blocks || tokens.reduce((sum, token) => {
+      if (token.type === 'list') return sum + token.items.length;
+      if (heading.label === 'Change log' && token.type === 'paragraph'
+        && /^\*\*\d{4}-\d\d-\d\d \d\d:\d\d\*\* · /.test(token.text)) return sum + 1;
+      return sum;
+    }, 0);
     return [{ ...heading, count, stage }];
   });
 }
@@ -44,13 +52,15 @@ interface Props {
   agents: readonly InboxAgent[];
   onOpenFinding: OpenFinding;
   refresh?: number;
+  visible?: boolean;
+  connected?: boolean;
 }
 
-export function WorkItemFindings({ page, workItemId, ticket, agents, onOpenFinding, refresh }: Props) {
+export function WorkItemFindings({ page, workItemId, ticket, agents, onOpenFinding, refresh, visible = true, connected = true }: Props) {
   const { t, i18n } = useTranslation('factoryInbox');
   const { t: library } = useTranslation('factoryLibrary');
   const [version, setVersion] = useState<PageVersionDetail | null>(null);
-  const [state, setState] = useState<FindingsSyncState | null>(null);
+  const { state: sync, failure } = useFindingsSync(ticket ? workItemId : null, page.page_id, page.head_version, visible, connected, ticket, refresh);
   const now = useNow();
   useEffect(() => {
     const controller = new AbortController();
@@ -59,16 +69,7 @@ export function WorkItemFindings({ page, workItemId, ticket, agents, onOpenFindi
     }).catch(() => { if (!controller.signal.aborted) setVersion(null); });
     return () => controller.abort();
   }, [page.page_id, page.head_version]);
-  useEffect(() => {
-    if (!ticket) return;
-    const controller = new AbortController();
-    readFindingsSync(workItemId, controller.signal).then(value => {
-      if (!controller.signal.aborted) setState(value);
-    }).catch(() => { if (!controller.signal.aborted) setState(null); });
-    return () => controller.abort();
-  }, [workItemId, ticket, refresh, page.head_version]);
   const latest = version?.page_id === page.page_id && version.version === page.head_version ? version : null;
-  const sync = ticket && state?.page_id === page.page_id ? state : null;
   const sections = useMemo(() => documentSections(latest?.body_markdown ?? ''), [latest]);
   const labels = useVersionLabels({ agent: page.writer_name ?? null, writerSessionId: page.writer_session_id });
   const agent = latest?.actor.kind === 'session' && versionAgent(latest, new Map(agents.map(row => [row.session_id, row])));
@@ -79,18 +80,18 @@ export function WorkItemFindings({ page, workItemId, ticket, agents, onOpenFindi
     ? t('workItemPage.findings.linked', { ticket }) : library('findingsSync.localTicket', { ticket });
   const savedAt = latest?.created_at ?? page.updated_at;
   const date = stepTimeLabel(savedAt, now, i18n.language);
-  const syncLabel = sync && sync.state !== 'local' ? library('findingsSync.' + (
-    sync.state === 'conflict' ? 'newer' : sync.state)) : null;
+  const status = ticket && failure ? 'unavailable' : sync?.state;
+  const syncLabel = status && status !== 'local' ? library('findingsSync.' + (status === 'conflict' ? 'newer' : status)) : null;
   const sectionLabels: Record<string, string> = { 'Signed plan': 'plan', 'Decisions': 'decisions', 'Change log': 'log' };
   return <PanelCard title={t('workItemPage.cards.findings')}>
     <button type="button" className="factory-wi-findings__row" onClick={() => onOpenFinding(page)}>
       <Icon of={PageGlyph} size={14} className="factory-wi-findings__icon" />
       <span className="factory-wi-findings__title">{page.title}</span>
-      <span className="factory-wi-findings__meta">{location}{sync && syncLabel && <>
+      <span className="factory-wi-findings__meta">{location}{syncLabel && <>
         <span aria-hidden="true">·</span>
-        <span className="factory-wi-findings__status" data-state={sync.state}>
-          {sync.state === 'synced' && <Icon of={Check} size={12} />}
-          {sync.state === 'unavailable' && <Icon of={CircleAlert} size={12} />}
+        <span className="factory-wi-findings__status" data-state={status}>
+          {status === 'synced' && <Icon of={Check} size={12} />}
+          {status === 'unavailable' && <Icon of={CircleAlert} size={12} />}
           {syncLabel}
         </span>
       </>}</span>
