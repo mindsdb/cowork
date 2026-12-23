@@ -231,7 +231,7 @@ const REVEAL_ACTIONS = 'flex items-center gap-1 opacity-0 transition-opacity dur
 
 // Page margin of the row group, shared with its loading skeleton so loading
 // does not shift the layout.
-const LIST_CLASS = 'mx-8 max-sm:mx-3.5 mb-15';
+const LIST_CLASS = 'mx-8 max-sm:mx-4 mb-16';
 
 /* Whether the person opened or folded the Built-in section: true, false, or
    null when they never chose (the page then decides, see builtinOpen). Storage
@@ -373,7 +373,7 @@ function UploadSkillModal({ open, onClose, onSaved, onError, canShare = false })
           </div>
 
           {/* File requirements */}
-          <div className="text-sm leading-4 text-ink-3 font-[family-name:var(--font-body)]">
+          <div className="text-sm leading-snug text-ink-3 font-[family-name:var(--font-body)]">
             <div className="font-medium mb-1">{t('skills.upload.requirements')}</div>
             <ul className="m-0 pl-5">
               <li>{t('skills.upload.requirementMd')}</li>
@@ -907,7 +907,7 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
                 title: t('skills.empty.title'),
                 description: t('skills.empty.description', { product: productName('Cowork') }),
                 action: { label: t('skills.empty.action'), onClick: startNew },
-                className: 'mx-8 max-sm:mx-3.5 mb-8',
+                className: 'mx-8 max-sm:mx-4 mb-8',
               }}
             >
               {orgSharingOn ? (

@@ -1,6 +1,6 @@
 // Card layout of a collection item, and the grid that holds the cards.
 //
-//   <CardGrid className="px-8 pt-5 pb-14">
+//   <CardGrid className="px-8 pt-5 pb-16">
 //     {items.map((i) => <ItemCard key={i.id} {...slots(i)} />)}
 //   </CardGrid>
 //
@@ -24,7 +24,7 @@ export interface CardGridProps {
 
 /** Responsive card grid, the same track and gap as the loading skeleton. */
 export function CardGrid({ children, className }: CardGridProps) {
-  return <div className={cn('grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-3.5', className)}>{children}</div>;
+  return <div className={cn('grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-3', className)}>{children}</div>;
 }
 
 export interface ItemCardProps extends ItemSlots, Omit<HTMLAttributes<HTMLElement>, 'title' | 'children' | 'className'> {

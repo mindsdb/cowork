@@ -204,7 +204,7 @@ export default function NoticeBell({
                 <span
                   aria-hidden="true"
                   data-testid="notice-badge"
-                  className="absolute top-[1px] right-[1px] min-w-[14px] h-[14px] px-[3px] rounded-full bg-accent text-white text-[9.5px] font-semibold leading-3.5 text-center pointer-events-none"
+                  className="absolute top-[1px] right-[1px] min-w-[14px] h-[14px] px-[3px] rounded-full bg-accent text-white text-[9.5px] font-semibold inline-flex items-center justify-center leading-none text-center pointer-events-none"
                 >
                   {badgeText(unreadCount)}
                 </span>

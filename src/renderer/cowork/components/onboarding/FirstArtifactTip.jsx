@@ -40,7 +40,7 @@ export default function FirstArtifactTip({ open, anchorRef, onGotIt, onShowMe })
               color: 'var(--surface)',
               fontFamily: 'var(--font-body)',
               borderRadius: 'var(--r-12)',
-              padding: 'var(--space-3) var(--space-3-5)',
+              padding: 'var(--space-3)',
               maxWidth: 300,
               boxShadow: 'var(--sh-popup, var(--sh-2))',
             }}

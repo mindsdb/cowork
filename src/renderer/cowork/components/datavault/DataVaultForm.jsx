@@ -380,7 +380,7 @@ export function DataVaultForm({
   // submit, which would only earn a duplicate-name refusal.
   if (spec._datasource_pending) {
     return (
-      <div className="flex flex-col gap-3.5 font-[family-name:var(--font-body)] py-3.5 px-0">
+      <div className="flex flex-col gap-3 font-[family-name:var(--font-body)] py-3 px-0">
         <div className="flex items-start gap-3">
           <span className="inline-grid place-items-center w-[36px] h-[36px] rounded-card-row text-ink-2"
             style={{ background: 'color-mix(in srgb, var(--ink-4) 14%, var(--surface))', border: '1px solid var(--line)' }}
@@ -411,7 +411,7 @@ export function DataVaultForm({
   // one, so its stored form is not offered; the agent has to build it again.
   if (spec._needs_rebuild && !spec._is_success) {
     return (
-      <div className="flex flex-col gap-3.5 font-[family-name:var(--font-body)] py-3.5 px-0">
+      <div className="flex flex-col gap-3 font-[family-name:var(--font-body)] py-3 px-0">
         <Alert variant="info">{t('dataVault.needsRebuild.body')}</Alert>
         <div className="flex justify-end">
           <Button variant="subtle" onClick={() => onAction?.({ id: 'dismiss', kind: 'cancel' })}>{t('dataVault.needsRebuild.close')}</Button>
@@ -426,7 +426,7 @@ export function DataVaultForm({
   // close (×) or the single "Close" action below.
   if (spec._is_success) {
     return (
-      <div className="flex flex-col gap-3.5 font-[family-name:var(--font-body)] py-3.5 px-0">
+      <div className="flex flex-col gap-3 font-[family-name:var(--font-body)] py-3 px-0">
         <div className="flex items-start gap-3">
           <span
             className="inline-grid place-items-center w-[36px] h-[36px] rounded-card-row"
@@ -591,7 +591,7 @@ export function DataVaultForm({
   };
 
   return (
-    <div className="flex flex-col gap-3.5 font-[family-name:var(--font-body)]">
+    <div className="flex flex-col gap-3 font-[family-name:var(--font-body)]">
       {/* Header — logo + title + subtitle */}
       {/* Header — logo + title only. The subtitle (`spec.subtitle`)
           is intentionally NOT rendered here: the chat above already
@@ -900,7 +900,7 @@ function BrowserInstead({ spec, busy, onUseBrowser }) {
       type="button"
       disabled={busy}
       onClick={() => onUseBrowser({ name, url })}
-      className="flex items-center gap-3 w-full text-left px-3.5 py-2.5 rounded-[var(--r-lg)] bg-transparent border border-dashed border-line-2 text-ink font-[family-name:var(--font-body)] min-w-0 cursor-pointer disabled:cursor-not-allowed hover:bg-surface-2"
+      className="flex items-center gap-3 w-full text-left px-3 py-2.5 rounded-[var(--r-lg)] bg-transparent border border-dashed border-line-2 text-ink font-[family-name:var(--font-body)] min-w-0 cursor-pointer disabled:cursor-not-allowed hover:bg-surface-2"
     >
       <span className="text-ink-3 inline-flex" aria-hidden>{Ico.globe(16)}</span>
       <span className="flex flex-col gap-0.5 min-w-0">
@@ -960,7 +960,7 @@ function MethodPicker({ spec, methods, onPick, onAuthorize, busy, onUseBrowser }
           type="button"
           disabled={busy}
           onClick={onHeroClick}
-          className="flex items-center gap-3 w-full text-left px-3.5 py-3 rounded-[var(--r-lg)] text-ink font-[family-name:var(--font-body)] min-w-0 outline-none"
+          className="flex items-center gap-3 w-full text-left px-3 py-3 rounded-[var(--r-lg)] text-ink font-[family-name:var(--font-body)] min-w-0 outline-none"
           style={{
             background: 'color-mix(in srgb, var(--accent) 12%, var(--surface))',
             border: '1px solid color-mix(in srgb, var(--accent) 45%, transparent)',
@@ -1051,7 +1051,7 @@ function MethodPicker({ spec, methods, onPick, onAuthorize, busy, onUseBrowser }
             // can't push the card past the panel's edge. Suspenders:
             // `[overflow-wrap:anywhere]` on the description handles the
             // line-breaking.
-            className="flex flex-col items-stretch text-left gap-1.5 px-3.5 py-3 rounded-[9px] text-ink font-[family-name:var(--font-body)] outline-none min-w-0"
+            className="flex flex-col items-stretch text-left gap-1.5 px-3 py-3 rounded-[9px] text-ink font-[family-name:var(--font-body)] outline-none min-w-0"
             style={{
               background: m.recommended
                 ? 'color-mix(in srgb, var(--accent) 8%, var(--surface))'

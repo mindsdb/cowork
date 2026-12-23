@@ -409,7 +409,7 @@ export default function ScheduleTaskModal({
               )}
             </div>
             {/* The schedule read back, so what is saved is what was meant. */}
-            <div className="flex flex-col gap-1 rounded-card-row bg-surface-2 px-3.5 py-3" aria-live="polite">
+            <div className="flex flex-col gap-1 rounded-card-row bg-surface-2 px-3 py-3" aria-live="polite">
               <span className="text-sm font-semibold text-ink">{describeWhen(form)}, {zone}</span>
               <span className="text-sm text-ink-3">
                 {upcoming.length
@@ -419,7 +419,7 @@ export default function ScheduleTaskModal({
             </div>
           </div>
 
-          <div className="grid grid-cols-[1fr_1fr] gap-3.5">
+          <div className="grid grid-cols-[1fr_1fr] gap-3">
             <Field label={t('scheduleTaskModal.project')}>
               <Select
                 value={form.projectPath}

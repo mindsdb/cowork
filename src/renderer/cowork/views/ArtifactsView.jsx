@@ -107,8 +107,8 @@ const EMPTY_ARTIFACTS = [];
 
 // Page padding of the row group, shared with its loading skeleton so loading
 // does not shift the layout.
-const LIST_CLASS = 'mx-8 max-sm:mx-3.5 mb-15';
-const GRID_INSETS = 'px-8 pb-15 max-sm:px-3.5 max-sm:pb-[calc(80px+env(safe-area-inset-bottom,0px))]';
+const LIST_CLASS = 'mx-8 max-sm:mx-4 mb-16';
+const GRID_INSETS = 'px-8 pb-16 max-sm:px-4 max-sm:pb-[calc(80px+env(safe-area-inset-bottom,0px))]';
 
 // How long the page waits for what decides its sections (sharing, teams, who
 // restricted artifacts reach) before showing anyway, so a slow or failing read
@@ -343,7 +343,7 @@ function ArtifactBubble({ artifact, projects = [], onOpenViewer, onOpenComments,
       onActivate={select ? select.onChange : openBest}
     >
       {/* Body — icon + name·ext + actions, then the status row. */}
-      <div className="flex flex-col gap-3 py-3.5 px-4 flex-1">
+      <div className="flex flex-col gap-3 py-3 px-4 flex-1">
         <div className="flex items-center gap-2.5 min-w-0">
           {select && (
             // Above the card's own click, which also ticks it.
@@ -1307,7 +1307,7 @@ export default function ArtifactsView({
             showToast({ kind: 'ok', message: t('artifactsView.duplicated', { name: builtinProjectName }) });
             onRefreshArtifacts?.();
           }}
-          className="mx-8 max-sm:mx-3.5 mb-6"
+          className="mx-8 max-sm:mx-4 mb-6"
         />
       )}
 
@@ -1330,7 +1330,7 @@ export default function ArtifactsView({
       )}
 
       {selection.active && bodyReady && (
-        <SelectionBar selection={selection} actions={bulkActions} className="mx-8 max-sm:mx-3.5 mb-3" />
+        <SelectionBar selection={selection} actions={bulkActions} className="mx-8 max-sm:mx-4 mb-3" />
       )}
 
       {/* Every card's owner named in one lookup (ENG-4455), and the org's
@@ -1363,10 +1363,10 @@ export default function ArtifactsView({
               {artifactsNote && <span className="block mt-2 text-ink-4">{artifactsNote}</span>}
             </>
           ),
-          className: 'mx-8 max-sm:mx-3.5 mb-6',
+          className: 'mx-8 max-sm:mx-4 mb-6',
           // Shorter than other pages' empty state: the gallery's examples
           // sit under it (ENG-4923).
-          style: starters ? { minHeight: 0, padding: 'var(--space-9) var(--space-6)' } : undefined,
+          style: starters ? { minHeight: 0, padding: 'var(--space-8) var(--space-6)' } : undefined,
         }}
       >
         {effectiveView === 'grid' ? (

@@ -40,7 +40,7 @@
   font-size: var(--text-xs); opacity: .7;
 }
 .doc-appearance__divider { margin: var(--space-0-5) 0; border: 0; border-top: 1px solid var(--line); }
-.doc-appearance__controls { display: flex; flex-direction: column; gap: var(--space-3-5); }
+.doc-appearance__controls { display: flex; flex-direction: column; gap: var(--space-3); }
 .doc-appearance__control { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); }
 .doc-appearance__colours { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); }
 .doc-appearance__label { font-size: var(--text-xs); color: var(--ink-3); }

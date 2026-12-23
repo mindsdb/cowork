@@ -933,7 +933,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
             type="button"
             onClick={onBackToOptions}
             disabled={busy}
-            className="flex-1 min-w-0 flex items-center gap-2 px-3.5 py-0 bg-transparent border-0 text-left font-[family-name:var(--font-body)]"
+            className="flex-1 min-w-0 flex items-center gap-2 px-3 py-0 bg-transparent border-0 text-left font-[family-name:var(--font-body)]"
             style={{
               cursor: busy ? 'not-allowed' : 'pointer',
               opacity: busy ? 0.6 : 1,
@@ -951,7 +951,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
             </span>
           </button>
         ) : (
-          <div className="flex-1 min-w-0 flex items-center px-3.5 py-0 font-[family-name:var(--font-body)] text-13 font-semibold text-ink tracking-[0] overflow-hidden text-ellipsis whitespace-nowrap">
+          <div className="flex-1 min-w-0 flex items-center px-3 py-0 font-[family-name:var(--font-body)] text-13 font-semibold text-ink tracking-[0] overflow-hidden text-ellipsis whitespace-nowrap">
             {t('connections.connect')}
           </div>
         )}
@@ -970,7 +970,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
         </Tooltip>
       </div>
 
-      <div className="pt-2.5 px-3.5 pb-3.5">
+      <div className="pt-2.5 px-3 pb-3">
         {pendingTest ? (
           <ConnectorTestPrompt
             pending={pendingTest}
@@ -986,7 +986,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
         ) : spec._is_probing ? (
           /* Probe running — replace the form with a spinner so the
              popup shows clear progress instead of appearing frozen. */
-          <div className="flex flex-col items-center justify-center pt-8 px-5 pb-9 gap-3">
+          <div className="flex flex-col items-center justify-center pt-8 px-5 pb-8 gap-3">
             <span
               aria-hidden
               className="block w-[22px] h-[22px] rounded-full"

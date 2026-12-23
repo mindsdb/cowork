@@ -266,7 +266,7 @@ export default function NewProjectModal({ open, onClose, onCreated, from }) {
         onClose={onClose}
       />
       <ModalBody>
-        <div className="flex flex-col gap-3.5">
+        <div className="flex flex-col gap-3">
           <Field label={t('newProjectModal.nameLabel')}>
             <Input
               ref={nameRef}
@@ -384,7 +384,7 @@ export default function NewProjectModal({ open, onClose, onCreated, from }) {
               onDragLeave={() => setDragActive(false)}
               onDrop={onDrop}
               onClick={() => !busy && fileInputRef.current?.click()}
-              className="py-5.5 px-4 rounded-[9px] text-ink-3 font-[family-name:var(--font-body)] text-13 text-center [transition:border-color_var(--dur-hover)_ease,background_var(--dur-hover)_ease,color_var(--dur-hover)_ease]"
+              className="py-5 px-4 rounded-[9px] text-ink-3 font-[family-name:var(--font-body)] text-13 text-center [transition:border-color_var(--dur-hover)_ease,background_var(--dur-hover)_ease,color_var(--dur-hover)_ease]"
               style={{
                 // Dynamic (dragActive / busy) — the fill, dashed border colour,
                 // and cursor all depend on drag + busy state.

@@ -27,13 +27,14 @@ const trackVariants = cva(
   }
 );
 
+// Thumb travel equals track width minus thumb width and two 2px insets.
 const thumbVariants = cva(
-  'block rounded-full bg-white shadow-sm transition-[left] duration-hover absolute top-0.5',
+  'block rounded-full bg-white shadow-sm transition-transform duration-hover absolute top-0.5',
   {
     variants: {
       size: {
-        sm: 'h-3.5 w-3.5 left-0.5 data-[checked]:left-4',
-        md: 'h-[18px] w-[18px] left-0.5 data-[checked]:left-4.5',
+        sm: 'h-[14px] w-[14px] left-0.5 data-[checked]:translate-x-[14px]',
+        md: 'h-[18px] w-[18px] left-0.5 data-[checked]:translate-x-4',
       },
     },
     defaultVariants: {

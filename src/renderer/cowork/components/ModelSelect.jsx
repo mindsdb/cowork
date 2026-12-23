@@ -414,7 +414,7 @@ function EffortFooter({
               'data-[open]:animate-scale-in data-[closed]:animate-scale-out',
             )}
           >
-            <p className="m-0 px-3.5 pt-2.5 pb-2 text-sm leading-normal text-ink-3">
+            <p className="m-0 px-3 pt-2.5 pb-2 text-sm leading-normal text-ink-3">
               {t('effort.description')}
             </p>
             <div className="pb-1">

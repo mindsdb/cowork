@@ -140,3 +140,14 @@ test('exempts theme lookup fallbacks but still reports raw colors', () => {
     assert.deepEqual(counts('a.jsx', line + " color: '#def'"), { 'hardcoded-color': 1 });
   }
 });
+
+test('flags fixed numeric leading while allowing relative text styles', () => {
+  assert.deepEqual(counts('a.jsx', 'className="leading-4 sm:leading-4.5 leading-snug leading-normal"'), {
+    'arbitrary-leading': 2,
+  });
+});
+
+test('checks numeric layout classes without restricting control dimensions', () => {
+  const line = 'className="px-3.5 max-sm:-mx-7 gap-x-9 space-y-15 py-2.5 pb-16 w-7 h-9 m-auto"';
+  assert.deepEqual(counts('a.jsx', line), { 'off-grid-spacing': 4 });
+});

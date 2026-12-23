@@ -215,7 +215,7 @@ export function CommentsPanel({
     >
       {/* Header */}
       <div className="flex items-center justify-between shrink-0">
-        <span className="text-lg font-semibold leading-7 text-ink">{tr('comments.panel.title')}</span>
+        <span className="text-lg font-semibold leading-tight text-ink">{tr('comments.panel.title')}</span>
         <Tooltip content={tr('comments.panel.close')}>
           <Button variant="subtle" size="xs" icon
             aria-label={tr('comments.panel.close')}
@@ -228,7 +228,7 @@ export function CommentsPanel({
 
       {/* Notices */}
       {expired && (
-        <div className="shrink-0 rounded-md px-2 py-1.5 text-sm leading-4 bg-warning-bg text-warning-text">
+        <div className="shrink-0 rounded-md px-2 py-1.5 text-sm leading-snug bg-warning-bg text-warning-text">
           {tr('comments.panel.expired')}
         </div>
       )}
@@ -238,14 +238,14 @@ export function CommentsPanel({
         <div
           key={error}
           role="status"
-          className="artifact-comments-warning shrink-0 rounded-md px-2 py-1.5 text-sm leading-4 bg-warning-bg text-warning-text"
+          className="artifact-comments-warning shrink-0 rounded-md px-2 py-1.5 text-sm leading-snug bg-warning-bg text-warning-text"
         >
           {error}
         </div>
       )}
 
       {!canComment && (
-        <div role="note" className="shrink-0 rounded-md px-2 py-1.5 text-sm leading-4 bg-surface-2 text-ink-3">
+        <div role="note" className="shrink-0 rounded-md px-2 py-1.5 text-sm leading-snug bg-surface-2 text-ink-3">
           {tr('comments.panel.viewOnly')}
         </div>
       )}
@@ -270,7 +270,7 @@ export function CommentsPanel({
               value={value}
               aria-label={label}
               className="flex-1 h-[24px] rounded-md border-0 cursor-pointer
-                text-sm font-medium leading-4 transition-[background,color]
+                text-sm font-medium leading-snug transition-[background,color]
                 bg-transparent text-ink-3 hover:text-ink font-[inherit]
                 data-[pressed]:bg-surface data-[pressed]:text-ink"
               style={{
@@ -340,7 +340,7 @@ export function CommentsPanel({
         <div ref={composerRef} className="shrink-0 flex flex-col gap-1">
           {anchor && (
             <div className="flex items-center gap-1 min-w-0 px-2 py-0.5 rounded-md bg-surface-2
-              text-sm leading-4 text-ink-3">
+              text-sm leading-snug text-ink-3">
               {Ico.pin(12)}
               <span className="truncate">{tr('comments.composer.anchoredTo', { label: anchor.label || '' })}</span>
               <Tooltip content={tr('comments.composer.clearAnchor')}>
@@ -355,7 +355,7 @@ export function CommentsPanel({
             </div>
           )}
           {pickIgnored && (
-            <div role="status" className="px-2 text-sm leading-4 text-ink-3">
+            <div role="status" className="px-2 text-sm leading-snug text-ink-3">
               {tr('comments.composer.pickIgnored')}
             </div>
           )}

@@ -34,18 +34,18 @@ const NO_ROWS = [];
 
 const SETTINGS_REFUSALS = new Set([CREDITS_REQUIRED_CODE, TRACKING_OFF_CODE]);
 
-const SECTION_TITLE = 'm-0 text-sm font-semibold leading-4 text-ink';
-const MUTED = 'text-sm leading-4 text-ink-3';
+const SECTION_TITLE = 'm-0 text-sm font-semibold leading-snug text-ink';
+const MUTED = 'text-sm leading-snug text-ink-3';
 
 function Metric({ label, value, hint = '' }) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5 rounded-lg bg-surface-2 px-2.5 py-2">
-      <span className="text-xs leading-3.5 text-ink-3">{label}</span>
+      <span className="text-xs leading-snug text-ink-3">{label}</span>
       {/* Focusable when it has a hint, so it is reachable from the keyboard too. */}
       <Tooltip content={hint}>
         <span
           tabIndex={hint ? 0 : undefined}
-          className="truncate text-lg font-semibold leading-6 tabular-nums text-ink"
+          className="truncate text-lg font-semibold leading-snug tabular-nums text-ink"
         >
           {value}
         </span>
@@ -59,7 +59,7 @@ function Section({ title, aside = null, children }) {
     <section className="flex shrink-0 flex-col gap-2">
       <div className="flex items-baseline justify-between gap-2">
         <h3 className={SECTION_TITLE}>{title}</h3>
-        {aside && <span className="text-xs leading-3.5 tabular-nums text-ink-4">{aside}</span>}
+        {aside && <span className="text-xs leading-snug tabular-nums text-ink-4">{aside}</span>}
       </div>
       {children}
     </section>
@@ -93,7 +93,7 @@ function LegacyViewers({ viewers }) {
   const { t } = useTranslation('artifacts');
   return (
     <div className="shrink-0 overflow-x-auto">
-      <table className="w-full border-collapse text-sm leading-4">
+      <table className="w-full border-collapse text-sm leading-snug">
         <thead>
           <tr className="text-left text-ink-3">
             <th scope="col" className="py-1 pr-2 font-medium">{t('stats.viewers.email')}</th>
@@ -134,7 +134,7 @@ function TrackingOff({ busy, onTurnOn }) {
   const { t } = useTranslation('artifacts');
   return (
     <div className="flex shrink-0 flex-col items-start gap-2 rounded-lg bg-surface-2 px-3 py-3">
-      <span className="text-13 font-medium leading-4.5 text-ink">{t('stats.off.title')}</span>
+      <span className="text-13 font-medium leading-snug text-ink">{t('stats.off.title')}</span>
       <span className={MUTED}>{t('stats.off.body')}</span>
       {onTurnOn && (
         <Button size="sm" variant="primary" disabled={busy} onClick={() => onTurnOn(true)}>
@@ -216,7 +216,7 @@ function Overview({
           </Section>
           <Section title={t('stats.chartTitle')}>
             <StatsChart daily={daily} />
-            <span className="text-xs leading-3.5 text-ink-4">{t('stats.daysInUtc')}</span>
+            <span className="text-xs leading-snug text-ink-4">{t('stats.daysInUtc')}</span>
           </Section>
           <PanelGuide placement="bottom" title={t('stats.guide.title')} text={t('stats.guide.body')} />
           {onDelete && <AdvancedActions deleting={deleting} onDelete={onDelete} />}
@@ -262,11 +262,11 @@ export function StatsPanel({
   const settingsRefusal = data && error && SETTINGS_REFUSALS.has(error.code);
   return (
     <div
-      className="artifact-stats-panel flex flex-col gap-3.5 overflow-y-auto bg-surface px-3 py-2
+      className="artifact-stats-panel flex flex-col gap-3 overflow-y-auto bg-surface px-3 py-2
         font-[family-name:var(--font-body)]"
     >
       <div className="flex shrink-0 items-center justify-between">
-        <span className="text-lg font-semibold leading-7 text-ink">{t('stats.title')}</span>
+        <span className="text-lg font-semibold leading-tight text-ink">{t('stats.title')}</span>
         <Tooltip content={t('stats.close')}>
           <Button variant="subtle" size="xs" icon
             aria-label={t('stats.close')}

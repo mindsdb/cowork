@@ -11,6 +11,8 @@
   /* Secondary doc text. cowork-server's shared page sets the same 12.5px
      (__fixtures__/docs-typography), so it moves only with that page. */
   --doc-small: 12.5px;
+  /* Keep block insets consistent with the shared document renderer. */
+  --doc-inset: 14px;
   --doc-line: 1.65;
   position: relative;
   display: flex;
@@ -88,7 +90,7 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
   width: 196px;
   flex-shrink: 0;
   border-right: 1px solid var(--line);
-  padding: var(--space-3-5) var(--space-2);
+  padding: var(--doc-inset) var(--space-2);
   overflow-x: hidden;
   overflow-y: auto;
   display: flex;
@@ -359,11 +361,11 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
 .doc-check:focus-visible { box-shadow: 0 0 0 2px var(--accent-glow); }
 .doc-li--done > .doc-editable { color: var(--ink-4); text-decoration: line-through; text-decoration-color: var(--ink-5); }
 
-.doc-quote { border-left: 3px solid var(--line-2); padding: var(--space-0-5) 0 var(--space-0-5) var(--space-3-5); margin: var(--space-1) 0; color: var(--ink-2); }
+.doc-quote { border-left: 3px solid var(--line-2); padding: var(--space-0-5) 0 var(--space-0-5) var(--doc-inset); margin: var(--space-1) 0; color: var(--ink-2); }
 
 .doc-callout {
   display: flex; gap: var(--space-2-5);
-  padding: var(--space-3) var(--space-3-5);
+  padding: var(--space-3) var(--doc-inset);
   margin: var(--space-2) 0;
   border-radius: var(--r-lg);
   background: var(--surface-2);
@@ -407,7 +409,7 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
 .doc-code__lang { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--ink-3); flex: 1; min-width: 0; }
 .doc-code__text {
   display: block; width: 100%;
-  padding: var(--space-3) var(--space-3-5);
+  padding: var(--space-3) var(--doc-inset);
   font-family: var(--font-mono); font-size: 12.5px; line-height: 1.6;
   color: var(--ink); white-space: pre; overflow-x: auto; resize: none;
   tab-size: 2;
@@ -420,7 +422,7 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
 .doc-code__body { position: relative; }
 .doc-code__hl {
   position: absolute; inset: 0; margin: 0; overflow: hidden; pointer-events: none;
-  padding: var(--space-3) var(--space-3-5);
+  padding: var(--space-3) var(--doc-inset);
   font-family: var(--font-mono); font-size: 12.5px; line-height: 1.6;
   color: var(--ink); white-space: pre; tab-size: 2;
 }
@@ -447,7 +449,7 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
 .doc-code[data-view="code"] .doc-code__lang { margin-right: 180px; }
 .doc-diagram { min-height: 36px; }
 .doc-diagram img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
-.doc-diagram__error { border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--doc-code-bg); padding: var(--space-3) var(--space-3-5); }
+.doc-diagram__error { border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--doc-code-bg); padding: var(--space-3) var(--doc-inset); }
 .doc-diagram__error p { margin: 0; padding-right: 180px; color: var(--danger-text); font-size: var(--doc-small); }
 .doc-diagram__error pre { margin: var(--space-2-5) 0 0; overflow-x: auto; font-family: var(--font-mono); font-size: 12.5px; line-height: 1.6; color: var(--ink); }
 
@@ -467,7 +469,7 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
 /* Pending: what the agent will write here */
 .doc-pending {
   margin: var(--space-2-5) 0;
-  padding: var(--space-3) var(--space-3-5);
+  padding: var(--space-3) var(--doc-inset);
   border-radius: var(--r-lg);
   border: 1px dashed var(--line-2);
   color: var(--ink-3);
@@ -545,7 +547,7 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
 
 /* ─── Charts ──────────────────────────────────────────────────────────── */
 
-.doc-chart { margin: var(--space-3) 0; padding: var(--space-3-5) var(--space-4) var(--space-2-5); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--chart-surface); }
+.doc-chart { margin: var(--space-3) 0; padding: var(--doc-inset) var(--space-4) var(--space-2-5); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--chart-surface); }
 /* In a pane too narrow for both, the tools go under the title. */
 .doc-chart__head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2); margin-bottom: var(--space-2); }
 .doc-chart__titles { flex: 1 1 120px; min-width: 0; }
@@ -560,7 +562,7 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
 .doc-chart__link { color: var(--ink-2); text-decoration: underline; text-underline-offset: 2px; }
 .doc-chart__link:hover { color: var(--ink); }
 .doc-chart__link:focus-visible { box-shadow: 0 0 0 2px var(--accent-glow); border-radius: var(--r-sm); }
-.doc-chart__legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3-5); font-size: var(--text-xs); color: var(--ink-2); margin: var(--space-0-5) 0 var(--space-1-5); }
+.doc-chart__legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--doc-inset); font-size: var(--text-xs); color: var(--ink-2); margin: var(--space-0-5) 0 var(--space-1-5); }
 .doc-chart__key { display: inline-flex; align-items: center; gap: var(--space-1-5); }
 .doc-chart__swatch { width: 10px; height: 10px; border-radius: 3px; }
 .doc-chart__swatch--line { height: 2px; width: 14px; border-radius: var(--r-2); }
@@ -585,7 +587,7 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
 /* ─── Metrics ─────────────────────────────────────────────────────────── */
 
 .doc-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--space-2-5); margin: var(--space-2-5) 0; }
-.doc-metric { padding: var(--space-3) var(--space-3-5); border-radius: var(--r-lg); background: var(--surface-2); min-width: 0; }
+.doc-metric { padding: var(--space-3) var(--doc-inset); border-radius: var(--r-lg); background: var(--surface-2); min-width: 0; }
 .doc-metric__label { font-size: var(--doc-small); color: var(--ink-3); outline: none; }
 .doc-metric__value { font-size: 24px; font-weight: 650; letter-spacing: -0.01em; color: var(--ink); line-height: 1.25; margin-top: var(--space-0-5); outline: none; }
 .doc-metric__delta { font-size: var(--text-xs); color: var(--ink-3); margin-top: var(--space-0-5); outline: none; display: flex; align-items: center; gap: var(--space-1); }

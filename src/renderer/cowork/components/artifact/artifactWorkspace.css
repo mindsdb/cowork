@@ -150,14 +150,14 @@
 .artifact-panel-guide { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-2) var(--space-2-5); border: 1px solid var(--line); border-radius: var(--r-8); background: var(--surface-2); }
 .artifact-panel-guide .artifact-html-edit-indicator { margin-top: var(--space-1); }
 .artifact-panel-guide-text { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.artifact-panel-guide-title { color: var(--ink); font: 600 var(--text-sm)/var(--space-4) var(--font-body); }
-.artifact-panel-guide-text > span:not(.artifact-panel-guide-title) { color: var(--ink-3); font: var(--text-sm)/var(--space-4) var(--font-body); overflow-wrap: anywhere; }
+.artifact-panel-guide-title { color: var(--ink); font: 600 var(--text-sm)/var(--leading-snug) var(--font-body); }
+.artifact-panel-guide-text > span:not(.artifact-panel-guide-title) { color: var(--ink-3); font: var(--text-sm)/var(--leading-snug) var(--font-body); overflow-wrap: anywhere; }
 .artifact-panel-guide-text > span.is-error { color: var(--danger); }
 .artifact-panel-guide-actions { display: flex; gap: var(--space-1-5); padding-top: var(--space-1); }
 @keyframes artifact-guide-settle { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .artifact-panel-guide-slot { animation: none; } }
 /* Stats' Advanced: the destructive actions, folded away. */
-.artifact-panel-advanced summary { width: fit-content; color: var(--ink-3); font: 500 var(--text-sm)/var(--space-4) var(--font-body); cursor: pointer; }
+.artifact-panel-advanced summary { width: fit-content; color: var(--ink-3); font: 500 var(--text-sm)/var(--leading-snug) var(--font-body); cursor: pointer; }
 .artifact-panel-advanced summary:hover { color: var(--ink); }
 .artifact-panel-advanced summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-sm); }
 .artifact-live-edit-header-slot { display: flex; }
@@ -165,14 +165,14 @@
 /* The unsaved changes: one row per edited element, the list scrolling on
    its own so Save / Discard stay at the bottom of the panel. */
 .artifact-live-edit-changes { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--space-1-5); }
-.artifact-live-edit-changes-title { display: flex; align-items: center; gap: var(--space-1-5); color: var(--ink-3); font: 600 var(--text-xs)/var(--space-4) var(--font-body); text-transform: uppercase; letter-spacing: .04em; }
+.artifact-live-edit-changes-title { display: flex; align-items: center; gap: var(--space-1-5); color: var(--ink-3); font: 600 var(--text-xs)/var(--leading-snug) var(--font-body); text-transform: uppercase; letter-spacing: .04em; }
 .artifact-live-edit-changes-title span { min-width: 16px; height: 16px; padding: 0 var(--space-1); display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-8); color: var(--ink-2); background: var(--surface-2); font-size: var(--text-xs); letter-spacing: 0; }
 .artifact-live-edit-changes ul { min-height: 0; overflow-y: auto; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-1); }
 .artifact-live-edit-changes li { display: flex; align-items: flex-start; gap: var(--space-1-5); padding: var(--space-2) var(--space-1-5) var(--space-2) var(--space-2-5); border: 1px solid var(--line); border-radius: var(--r-8); background: var(--surface); animation: artifact-side-panel-swap var(--dur-hover) ease-out; }
 .artifact-live-edit-change-text { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: var(--space-0-5); }
-.artifact-live-edit-change-label { color: var(--ink-3); font: 500 var(--text-xs)/var(--space-3-5) var(--font-body); }
+.artifact-live-edit-change-label { color: var(--ink-3); font: 500 var(--text-xs)/var(--leading-tight) var(--font-body); }
 .artifact-live-edit-change-now,
-.artifact-live-edit-change-was { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--text-sm)/var(--space-4) var(--font-body); }
+.artifact-live-edit-change-was { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--text-sm)/var(--leading-snug) var(--font-body); }
 .artifact-live-edit-change-now { color: var(--ink); }
 .artifact-live-edit-change-was { color: var(--ink-3); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--ink-3) 60%, transparent); }
 @media (prefers-reduced-motion: reduce) { .artifact-live-edit-changes li { animation: none; } }
@@ -280,7 +280,7 @@
 .artifact-selection-comment > div:last-child { display: flex; justify-content: flex-end; gap: var(--space-1-5); margin-top: var(--space-2); }
 
 .artifact-compare { position: absolute; inset: 12px; z-index: 45; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-12); background: var(--surface); box-shadow: 0 20px 55px rgba(0, 0, 0, .22), 0 0 0 .5px rgba(0, 0, 0, .1); }
-.artifact-compare-header { min-height: 62px; flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); padding: var(--space-3) var(--space-3-5) var(--space-2-5) var(--space-4); border-bottom: 1px solid var(--line); }
+.artifact-compare-header { min-height: 62px; flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); padding: var(--space-3) var(--space-3) var(--space-2-5) var(--space-4); border-bottom: 1px solid var(--line); }
 .artifact-compare-header h3 { overflow-wrap: anywhere; margin: var(--space-0-5) 0 0; color: var(--ink); font: 600 var(--text-md)/1.3 var(--font-body); }
 .artifact-compare-header-actions { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--space-1); }
 .artifact-compare-nav { display: flex; align-items: center; gap: var(--space-0-5); margin-right: var(--space-1); padding-right: var(--space-1-5); border-right: 1px solid var(--line); }
@@ -311,7 +311,7 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: var(--space-4);
-  padding: var(--space-2) var(--space-3-5);
+  padding: var(--space-2) var(--space-3);
   border-bottom: 1px solid var(--line);
   background: color-mix(in srgb, var(--surface) 92%, var(--surface-2));
 }
@@ -505,7 +505,7 @@
 /* Unsaved Live edit text when a message goes: a card in the bar's own
    tones, with the app's buttons, asking whether to save first. */
 .artifact-quick-edit-confirm { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-2-5); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line)); border-radius: var(--r-lg); background: color-mix(in srgb, var(--accent) 6%, var(--surface)); animation: artifact-quick-edit-msg-fade var(--dur-hover) ease-out; }
-.artifact-quick-edit-confirm-text { flex: 1 1 200px; min-width: 0; color: var(--ink); font: 500 var(--text-sm)/var(--space-4-5) var(--font-body); }
+.artifact-quick-edit-confirm-text { flex: 1 1 200px; min-width: 0; color: var(--ink); font: 500 var(--text-sm)/var(--leading-normal) var(--font-body); }
 .artifact-quick-edit-confirm-actions { display: flex; align-items: center; gap: var(--space-1-5); margin-left: auto; }
 @media (prefers-reduced-motion: reduce) { .artifact-quick-edit-confirm { animation: none; } }
 .artifact-quick-edit-queue { list-style: none; margin: 0 0 var(--space-1-5); padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
@@ -513,7 +513,7 @@
 .artifact-quick-edit-queued-tag { flex: none; font-weight: 600; font-size: var(--text-xs); color: var(--ink-4); text-transform: uppercase; letter-spacing: .03em; }
 .artifact-quick-edit-queued-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
 /* Editing your own comment right in its inbox card (ENG-4383). */
-.artifact-inline-comment-edit { width: 100%; resize: none; overflow-y: auto; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: var(--r-8); outline: 0; padding: var(--space-1-5) var(--space-2); color: var(--ink); background: var(--surface); font: var(--text-base)/var(--space-5) var(--font-body); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 12%, transparent); }
+.artifact-inline-comment-edit { width: 100%; resize: none; overflow-y: auto; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: var(--r-8); outline: 0; padding: var(--space-1-5) var(--space-2); color: var(--ink); background: var(--surface); font: var(--text-base)/var(--leading-snug) var(--font-body); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 12%, transparent); }
 
 /* The header's "Unshared changes" as a button (ENG-4595): the badge itself,
    opening the review of those changes. */

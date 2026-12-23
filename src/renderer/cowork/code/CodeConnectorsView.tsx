@@ -316,7 +316,7 @@ export function CodeConnectorsView({
 
               {providerBusy && busyKey.endsWith(':oauth') && (
                 <ListNotice className="flex items-center justify-between gap-3 bg-accent-bg">
-                  <span role="status" className="grid min-w-0 gap-0.5 pl-9">
+                  <span role="status" className="grid min-w-0 gap-0.5 pl-10">
                     <strong className="text-xs font-semibold text-ink-2">{t('connectors.browser.title')}</strong>
                     <small className="text-2xs text-ink-4">{t('connectors.browser.hint', { provider: provider.label })}</small>
                   </span>

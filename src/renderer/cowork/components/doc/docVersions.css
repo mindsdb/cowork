@@ -47,7 +47,7 @@
 /* The confirmation */
 .doc-restore { padding: 22px 22px 18px; }
 .doc-restore__icon {
-  width: 40px; height: 40px; border-radius: 50%; margin-bottom: var(--space-3-5);
+  width: 40px; height: 40px; border-radius: 50%; margin-bottom: var(--space-3);
   display: grid; place-items: center; background: var(--accent-bg); color: var(--accent-2);
 }
 .doc-restore__title { margin: 0 0 var(--space-1-5); font-size: var(--text-lg); font-weight: 600; color: var(--ink); }
@@ -68,7 +68,7 @@
 .doc-restored {
   position: absolute; left: 50%; bottom: 20px; z-index: 5; transform: translateX(-50%);
   display: flex; align-items: center; gap: var(--space-2-5); white-space: nowrap;
-  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3-5); border-radius: var(--r-lg);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); border-radius: var(--r-lg);
   background: var(--surface-3); border: 1px solid var(--line-2); box-shadow: var(--sh-popup);
   font-size: var(--text-13); color: var(--ink);
   animation: doc-restored-in var(--dur-popover-in, 160ms) ease-out;

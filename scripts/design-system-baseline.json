@@ -95,7 +95,7 @@
     "src/renderer/cowork/components/doc/docPane.css": 3,
     "src/renderer/cowork/components/doc/docVersions.css": 3,
     "src/renderer/cowork/components/voice-call.css": 1,
-    "src/renderer/cowork/styles/globals.css": 17
+    "src/renderer/cowork/styles/globals.css": 11
   },
   "hardcoded-color": {
     "src/renderer/cowork/components/artifact/ArtifactViewerBody.jsx": 1,

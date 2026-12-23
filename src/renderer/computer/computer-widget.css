@@ -32,7 +32,7 @@ body, body[data-theme] {
   border-radius: var(--r-xl, 16px); box-shadow: 0 4px 14px rgb(0 0 0 / 0.12);
 }
 /* The bubble: in a call the wave and the controls, one height, its width set by them alone. */
-.cw-pill { display: flex; align-items: center; gap: var(--space-2-5); height: 40px; box-sizing: border-box; padding: 0 var(--space-3-5); max-width: 360px; }
+.cw-pill { display: flex; align-items: center; gap: var(--space-2-5); height: 40px; box-sizing: border-box; padding: 0 var(--space-3); max-width: 360px; }
 .cw-waves { width: 96px; height: 28px; overflow: hidden; display: inline-flex; align-items: center; flex: none; }
 .cw-waves canvas { width: 96px !important; height: 28px !important; }
 .cw-note { color: var(--cw-ink-2); font-size: var(--text-xs); }
@@ -70,7 +70,7 @@ body, body[data-theme] {
 .cw-shell.is-top .cw-caption { animation-name: cw-in-down; }
 .cw-shell.is-top .cw-caption.fades-out { animation-name: cw-in-down, fade-out-message; }
 .cw-answer {
-  padding: var(--space-2-5) var(--space-3-5); max-height: 40vh; overflow: auto; white-space: pre-wrap; user-select: text;
+  padding: var(--space-2-5) var(--space-3); max-height: 40vh; overflow: auto; white-space: pre-wrap; user-select: text;
   animation: cw-in 180ms ease-out;
 }
 /* In, then out at the end of its time (useFade.js). */
@@ -79,7 +79,7 @@ body, body[data-theme] {
 .cw-type input {
   flex: 1; min-width: 240px; border: 0; outline: none; background: transparent; color: var(--cw-ink); font: inherit;
 }
-.cw-confirm { max-width: 420px; padding: var(--space-3) var(--space-3-5); display: flex; flex-direction: column; gap: var(--space-2-5); border-color: color-mix(in srgb, var(--accent) 60%, var(--cw-line)); }
+.cw-confirm { max-width: 420px; padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2-5); border-color: color-mix(in srgb, var(--accent) 60%, var(--cw-line)); }
 .cw-confirm__text { display: flex; flex-direction: column; gap: var(--space-0-5); }
 .cw-confirm__text span {
   /* The detail can be the exact command Return will run: shown whole, up to three lines. */

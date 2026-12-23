@@ -24,12 +24,12 @@
 /* The reading column: one measure and side gutter for both surfaces. */
 .chat-column {
   --chat-measure: 720px;
-  --chat-gutter: 40px;
+  --chat-gutter: var(--space-10);
   width: min(var(--chat-measure), calc(100% - (var(--chat-gutter) * 2)));
   margin-inline: auto;
 }
 @media (max-width: 639.98px) {
-  .chat-column { --chat-gutter: 14px; }
+  .chat-column { --chat-gutter: var(--space-4); }
 }
 
 /* The composer card (ComposerFrame). One resting shadow token and one quiet

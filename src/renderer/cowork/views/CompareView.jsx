@@ -447,7 +447,7 @@ function HistoryHeaderRow() {
   const { t } = useTranslation('artifacts');
   return (
     <div
-      className="grid gap-3.5 py-2.5 px-3.5 border-b border-t-0 border-x-0 border-solid border-line"
+      className="grid gap-3 py-2.5 px-3 border-b border-t-0 border-x-0 border-solid border-line"
       style={{ gridTemplateColumns: historyGrid() }}
     >
       <Cell>{t('compare.columns.prompt')}</Cell>
@@ -512,7 +512,7 @@ function ComparisonHistory({ comparisons, hasMore = false, loadingOlder = false,
         actions={newButton}
       />
       <div className="flex-1 min-h-0 overflow-y-auto pb-8">
-        <div ref={listRef} className="max-w-[1080px] mx-auto w-full px-7 max-sm:px-3.5 flex flex-col gap-3">
+        <div ref={listRef} className="max-w-[1080px] mx-auto w-full px-8 max-sm:px-4 flex flex-col gap-3">
           {error && <Alert variant="danger">{error}</Alert>}
           {comparisons === undefined && !error && <div className="py-10 text-center"><Spinner /></div>}
           {filtering && (
@@ -567,7 +567,7 @@ function ComparisonHistory({ comparisons, hasMore = false, loadingOlder = false,
                 };
                 if (stacked) {
                   return (
-                    <CardRow key={c.id} {...rowProps} className="group flex flex-col gap-2 py-3 px-3.5 cursor-pointer transition-colors hover:bg-surface-2">
+                    <CardRow key={c.id} {...rowProps} className="group flex flex-col gap-2 py-3 px-3 cursor-pointer transition-colors hover:bg-surface-2">
                       <span className="flex items-center gap-2 min-w-0">
                         {title(' flex-1 min-w-0')}
                         {age}
@@ -592,7 +592,7 @@ function ComparisonHistory({ comparisons, hasMore = false, loadingOlder = false,
                   <CardRow
                     key={c.id}
                     {...rowProps}
-                    className="group grid gap-3.5 py-3 px-3.5 items-center cursor-pointer transition-colors hover:bg-surface-2"
+                    className="group grid gap-3 py-3 px-3 items-center cursor-pointer transition-colors hover:bg-surface-2"
                     style={{ gridTemplateColumns: historyGrid() }}
                   >
                     {title()}
@@ -1075,7 +1075,7 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
     return (
       <div className="flex-1 min-h-0 flex flex-col">
         <PageHeader onBack={onBack} backLabel={t('compare.historyTitle')} current={t('compare.comparison')} />
-        {error ? <div className="px-7 max-sm:px-3.5"><Alert variant="danger">{error}</Alert></div> : <div className="py-10 text-center"><Spinner /></div>}
+        {error ? <div className="px-8 max-sm:px-4"><Alert variant="danger">{error}</Alert></div> : <div className="py-10 text-center"><Spinner /></div>}
       </div>
     );
   }
@@ -1096,8 +1096,8 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
           />
         )}
       />
-      <div className="px-7 max-sm:px-3.5 pb-3 flex flex-col gap-1">
-        <h1 className="m-0 font-[family-name:var(--font-display)] text-xl leading-7 font-semibold text-strong" title={firstPrompt || comparison.title}>
+      <div className="px-8 max-sm:px-4 pb-3 flex flex-col gap-1">
+        <h1 className="m-0 font-[family-name:var(--font-display)] text-xl leading-tight font-semibold text-strong" title={firstPrompt || comparison.title}>
           {comparison.title}
         </h1>
         <span className="text-sm text-ink-3">
@@ -1110,7 +1110,7 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
         </span>
       </div>
       {error && (
-        <div className="px-7 max-sm:px-3.5 pb-2">
+        <div className="px-8 max-sm:px-4 pb-2">
           <Alert variant="danger">
             <span className="flex flex-wrap items-center gap-3">
               <span>{firstSendFailed ? t('compare.firstSendFailed', { error }) : error}</span>
@@ -1120,11 +1120,11 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
         </div>
       )}
       {diverged !== null && (
-        <div className="px-7 max-sm:px-3.5 pb-2 text-xs text-ink-3" role="status">
+        <div className="px-8 max-sm:px-4 pb-2 text-xs text-ink-3" role="status">
           {t('compare.diverged', { turn: diverged + 1 })}
         </div>
       )}
-      <div className="flex-1 min-h-0 grid grid-cols-2 max-md:grid-cols-1 gap-3 px-4 max-sm:px-3.5">
+      <div className="flex-1 min-h-0 grid grid-cols-2 max-md:grid-cols-1 gap-3 px-4 max-sm:px-4">
         {SIDE_LABELS.map((label) => (
           <SidePane
             key={label}
@@ -1164,7 +1164,7 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
           />
         ))}
       </div>
-      <div className="px-7 max-sm:px-3.5 pt-3 pb-5 flex flex-col gap-2 max-w-[1100px] w-full mx-auto">
+      <div className="px-8 max-sm:px-4 pt-3 pb-5 flex flex-col gap-2 max-w-[1100px] w-full mx-auto">
         {judgeable === null && cannotJudge && (
           <div role="status" className="px-4 py-2.5 rounded-xl border border-solid border-line bg-surface text-13 text-ink-3">
             {cannotJudge}
@@ -1227,7 +1227,7 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); }
                 }}
-                className="block w-full border-0 outline-0 resize-none bg-transparent font-[family-name:var(--font-sans)] text-[length:var(--text-md)] leading-normal text-strong px-5 pt-3.5 pb-1 min-h-[56px] placeholder:text-[color:var(--ink-4)]"
+                className="block w-full border-0 outline-0 resize-none bg-transparent font-[family-name:var(--font-sans)] text-[length:var(--text-md)] leading-normal text-strong px-5 pt-3 pb-1 min-h-[56px] placeholder:text-[color:var(--ink-4)]"
               />
               <div className="composer-toolbar">
                 <span className="text-xs text-ink-4 px-2 truncate">
@@ -1369,7 +1369,7 @@ function SidePane({ label, name, side, task, turns, usage, usageOpen, onToggleUs
             {label.toUpperCase()}
           </span>
           <ProviderIcon maker={makerOf(side?.model, name)} size={16} />
-          <h2 className="m-0 flex-1 min-w-0 text-lg leading-6 font-semibold text-ink truncate" title={name}>{name}</h2>
+          <h2 className="m-0 flex-1 min-w-0 text-lg leading-snug font-semibold text-ink truncate" title={name}>{name}</h2>
           {busy && <Button size="xs" variant="subtle" onClick={onStop}>{t('liveAppShare.stop')}</Button>}
           {!busy && !side?.continuedAt && turns.length > 0 && (
             <Tooltip content={t('compare.continueTooltip')}>

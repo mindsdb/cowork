@@ -92,7 +92,7 @@ export function AttachmentThumbnail({
 
   let inner;
   if (failed) {
-    inner = <span style={{ display: 'inline-flex', padding: cover ? 0 : 'var(--space-3-5)' }}>{Ico.image(cover ? 16 : 20)}</span>;
+    inner = <span style={{ display: 'inline-flex', padding: cover ? 0 : 'var(--space-3)' }}>{Ico.image(cover ? 16 : 20)}</span>;
   } else if (src) {
     inner = (
       <img

@@ -289,7 +289,7 @@ export function ModalHeader({ id, title, subtitle, onClose, right, leading }: {
   const { dismissible } = useContext(ModalContext);
   const showClose = Boolean(onClose) && dismissible;
   return (
-    <div className="flex items-start gap-3 py-3.5 px-4 shrink-0" style={{ borderBottom: '1px solid var(--line)' }}>
+    <div className="flex items-start gap-3 py-3 px-4 shrink-0" style={{ borderBottom: '1px solid var(--line)' }}>
       {leading}
       <div className="flex-1 min-w-0">
         {title && (

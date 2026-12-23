@@ -36,7 +36,7 @@
 .code-files__viewer-back { margin-left: calc(-1 * var(--space-1-5)); }
 .code-files__viewer-bar strong { min-width: 0; overflow: hidden; color: var(--ink-2); font: var(--text-xs) var(--font-mono); text-overflow: ellipsis; white-space: nowrap; }
 .code-files__viewer-bar > span { color: var(--ink-5); font-size: var(--text-2xs); }
-.code-files__code { flex: 1; overflow: auto; padding: var(--space-2) 0 var(--space-3-5); background: color-mix(in srgb, var(--bg) 76%, var(--surface)); }
+.code-files__code { flex: 1; overflow: auto; padding: var(--space-2) 0 var(--space-3); background: color-mix(in srgb, var(--bg) 76%, var(--surface)); }
 .code-files__code > button { width: 100%; min-height: 20px; padding: 0 var(--space-3) 0 0; display: grid; grid-template-columns: 48px minmax(max-content, 1fr); border: 0; background: transparent; color: var(--ink-2); cursor: text; text-align: left; }
 .code-files__code > button:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); }
 .code-files__code > button.is-selected { background: color-mix(in srgb, var(--accent) 13%, transparent); }

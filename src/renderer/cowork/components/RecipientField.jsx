@@ -452,8 +452,8 @@ export function RecipientField({
         <li key={option.key} {...rowProps}>
           <RecipientTile item={{ kind: 'team' }} />
           <span className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-13 font-medium leading-4.5 text-ink" title={option.team.display_name}>{option.team.display_name}</span>
-            <span className="truncate text-sm leading-4 text-ink-3">{t('recipients.team')}</span>
+            <span className="truncate text-13 font-medium leading-snug text-ink" title={option.team.display_name}>{option.team.display_name}</span>
+            <span className="truncate text-sm leading-snug text-ink-3">{t('recipients.team')}</span>
           </span>
         </li>
       );
@@ -464,8 +464,8 @@ export function RecipientField({
         <li key={option.key} {...rowProps}>
           <RecipientTile item={{ kind: 'person', person: option.person }} />
           <span className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-13 font-medium leading-4.5 text-ink" title={name || email}>{name || email}</span>
-            {name && email && <span className="truncate text-sm leading-4 text-ink-3" title={email}>{email}</span>}
+            <span className="truncate text-13 font-medium leading-snug text-ink" title={name || email}>{name || email}</span>
+            {name && email && <span className="truncate text-sm leading-snug text-ink-3" title={email}>{email}</span>}
           </span>
         </li>
       );
@@ -479,9 +479,9 @@ export function RecipientField({
         <li key={option.key} {...rowProps} aria-label={`${option.email}, ${note}`}>
           <RecipientTile item={{ kind: 'outside' }} />
           <span className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-13 font-medium leading-4.5 text-ink" title={option.email}>{option.email}</span>
+            <span className="truncate text-13 font-medium leading-snug text-ink" title={option.email}>{option.email}</span>
             {/* Wraps rather than truncates: the point of the row is in this line. */}
-            <span className="break-words text-sm leading-4 text-ink-3">{note}</span>
+            <span className="break-words text-sm leading-snug text-ink-3">{note}</span>
           </span>
         </li>
       );

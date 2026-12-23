@@ -19,6 +19,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { grid } from './design-system-grid.mjs';
 
 const ROOT = 'src/renderer';
 const BASELINE_PATH = 'scripts/design-system-baseline.json';
@@ -70,7 +71,21 @@ function rawRadius(line) {
   return /\bborder(?:-[a-z]+)*-radius\s*:[^;}]*\b[1-9]\d*px/.test(values) ? 1 : 0;
 }
 
+// Keep unsupported numeric utilities from silently losing their CSS. Dimensions
+// and absolute offsets are separate from layout gaps and padding.
+function offGridSpacing(line) {
+  const classes = /(?:^|[\s"'`:!])-?(?:[pm][xytrblse]?|gap(?:-[xy])?|space-[xy])-(\d+(?:\.\d+)?)(?![\w.-])/g;
+  let n = 0;
+  for (const match of line.matchAll(classes)) if (!Object.hasOwn(grid, match[1])) n++;
+  return n;
+}
+
 const CODE_RULES = [
+  {
+    id: 'off-grid-spacing',
+    match: offGridSpacing,
+    hint: 'Use a supported spacing step from the grid in tailwind.config.js.',
+  },
   {
     id: 'arbitrary-text-size',
     match: count(/\btext-\[\d+(?:\.\d+)?(?:px|rem)\]/g),
@@ -79,7 +94,7 @@ const CODE_RULES = [
   {
     id: 'arbitrary-spacing',
     match: count(new RegExp(`(?:^|[\\s"'\`:])${SPACING_UTIL}-\\[-?\\d+(?:\\.\\d+)?(?:px|rem)\\]`, 'g')),
-    hint: 'Use a spacing token (0.5 through 6 in half steps, then 7, 8, 9, 10, 12, 15) instead of an arbitrary value.',
+    hint: 'Use a spacing token (0.5 through 3 in half steps, then 4, 5, 6, 8, 10, 12, 16) instead of an arbitrary value.',
   },
   {
     id: 'arbitrary-radius',
@@ -88,8 +103,8 @@ const CODE_RULES = [
   },
   {
     id: 'arbitrary-leading',
-    match: count(/\bleading-\[[^\]]+\]/g),
-    hint: 'Use a relative line height such as leading-snug or a fixed grid step such as leading-4.',
+    match: count(/\bleading-(?:\[[^\]]+\]|\d+(?:\.\d+)?\b)/g),
+    hint: 'Use leading-none, leading-tight, leading-snug, leading-normal or leading-relaxed.',
   },
   {
     id: 'inline-font-size',

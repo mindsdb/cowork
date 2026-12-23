@@ -147,8 +147,8 @@ function NewProjectButton({ onClick }) {
 
 // Page padding of the card grid and the row group, shared with their
 // loading skeletons so loading does not shift the layout.
-const GRID_CLASS = 'px-8 max-sm:px-3.5 pb-15';
-const LIST_CLASS = 'mx-8 max-sm:mx-3.5 mb-15';
+const GRID_CLASS = 'px-8 max-sm:px-4 pb-16';
+const LIST_CLASS = 'mx-8 max-sm:mx-4 mb-16';
 
 // Sort options for the projects collection. Kept here (and not in
 // the kit) because the choices are page-specific. Labels translate at render.
@@ -419,9 +419,9 @@ function ProjectDetail({
       <div className="relative overflow-hidden grid grid-rows-[auto_1fr] min-w-0 min-h-0">
         {/* Header — Projects › [project] crumb. Top padding honours the
             shell's --titlebar-safe-top so the crumb drops below the traffic
-            lights when the sidebar isn't docked (0 → normal 14px), staying
+            lights when the sidebar isn't docked (0 → normal 16px), staying
             left-aligned with the detail below. */}
-        <div className={`flex items-center justify-between pt-[max(14px,var(--titlebar-safe-top,0px))] pb-3.5 ${!showMobileContext && !railOpen ? 'pr-3.5' : 'pr-7'} pl-7 max-sm:px-3.5 border-b border-t-0 border-x-0 border-solid border-line bg-transparent shrink-0 min-w-0 overflow-hidden`}>
+        <div className={`flex items-center justify-between pt-[max(var(--space-4),var(--titlebar-safe-top,0px))] pb-4 ${!showMobileContext && !railOpen ? 'pr-4' : 'pr-8'} pl-8 max-sm:px-4 border-b border-t-0 border-x-0 border-solid border-line bg-transparent shrink-0 min-w-0 overflow-hidden`}>
           <div className="flex items-center gap-2 min-w-0 flex-[1_1_0] overflow-hidden">
             <Crumb label={t('projectsView.title')} onClick={onShowAll} title={t('projectsView.allProjects')} />
             <CrumbSep />
@@ -525,10 +525,10 @@ function ProjectDetail({
           onDelete={() => onDelete?.(project)}
         />
 
-        <div data-scroll="true" className="min-h-0 overflow-y-auto overflow-x-hidden pt-8 px-7 max-sm:px-3.5 max-sm:pt-4 pb-15 bg-transparent [-webkit-app-region:no-drag]">
+        <div data-scroll="true" className="min-h-0 overflow-y-auto overflow-x-hidden pt-8 px-8 max-sm:px-4 max-sm:pt-4 pb-16 bg-transparent [-webkit-app-region:no-drag]">
           {/* Composer caps itself at --composer-max-width (640px by default);
               widen it to match the task list below. */}
-          <div className="max-w-[720px] mx-auto flex flex-col gap-7 [--composer-max-width:720px]">
+          <div className="max-w-[720px] mx-auto flex flex-col gap-6 [--composer-max-width:720px]">
             {access && (
               <ProjectSharedNotice
                 project={project}
@@ -622,7 +622,7 @@ function ProjectDetail({
       </div>
 
       {!showMobileContext && (
-        <aside className={`project-detail-rail bg-transparent pt-3.5 px-3.5 pb-5.5 flex flex-col gap-2.5 overflow-x-hidden overflow-y-auto min-w-0 [-webkit-app-region:no-drag] [transition:opacity_var(--dur-layout)_ease] ${railOpen ? 'visible opacity-100' : 'invisible opacity-0'}`}>
+        <aside className={`project-detail-rail bg-transparent pt-4 px-4 pb-6 flex flex-col gap-2.5 overflow-x-hidden overflow-y-auto min-w-0 [-webkit-app-region:no-drag] [transition:opacity_var(--dur-layout)_ease] ${railOpen ? 'visible opacity-100' : 'invisible opacity-0'}`}>
           <div className="project-detail-rail-toggle-row flex items-center justify-end gap-2 shrink-0">
             {/* Here only while the panel shows: closed, it stays mounted but
                 hidden, and Share moves to the header's end. */}
@@ -1077,7 +1077,7 @@ export default function ProjectsView({
           description: t('projectsView.empty.description'),
           // proj-new-action: hidden on phones, where the FAB is the create entry.
           action: { label: t('projectsView.empty.action'), onClick: handleNewProject, className: 'proj-new-action' },
-          className: 'mx-8 max-sm:mx-3.5 mb-8',
+          className: 'mx-8 max-sm:mx-4 mb-8',
         }}
       >
         {sections ? (

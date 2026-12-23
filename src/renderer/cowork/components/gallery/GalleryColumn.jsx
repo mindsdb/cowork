@@ -490,7 +490,7 @@ export default function GalleryColumn({
           )}
         </div>
         )}
-        <div ref={listRef} className={`flex-1 min-h-0 overflow-y-auto px-2 pt-3 flex flex-col gap-1 ${reserveCorner ? 'pb-14' : 'pb-3'}`}>
+        <div ref={listRef} className={`flex-1 min-h-0 overflow-y-auto px-2 pt-3 flex flex-col gap-1 ${reserveCorner ? 'pb-16' : 'pb-3'}`}>
           {useCase && onPickStart && (
             <UseCaseStarts mode={useCase} picked={pickedStart} onPick={onPickStart} />
           )}

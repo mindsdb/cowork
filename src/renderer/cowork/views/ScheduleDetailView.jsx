@@ -260,7 +260,7 @@ export default function ScheduleDetailView({
         )}
       />
 
-      <div className="px-8 pb-14 flex flex-col gap-6 max-sm:px-3.5 max-sm:gap-4">
+      <div className="px-8 pb-16 flex flex-col gap-6 max-sm:px-4 max-sm:gap-4">
         <section className="flex flex-col gap-2" aria-label={t('scheduleDetail.scheduleAriaLabel')}>
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-13 text-ink-3">
             <span>{projectDisplay || t('scheduleCommon.noProject')}</span>
@@ -292,7 +292,7 @@ export default function ScheduleDetailView({
         />
 
         {task.prompt && (
-          <section aria-label={t('scheduleDetail.promptAriaLabel')} className="rounded-card-row bg-surface-2 px-3.5 py-3 text-13 leading-normal text-ink-2 whitespace-pre-wrap max-h-[168px] overflow-y-auto">
+          <section aria-label={t('scheduleDetail.promptAriaLabel')} className="rounded-card-row bg-surface-2 px-3 py-3 text-13 leading-normal text-ink-2 whitespace-pre-wrap max-h-[168px] overflow-y-auto">
             {task.prompt}
           </section>
         )}

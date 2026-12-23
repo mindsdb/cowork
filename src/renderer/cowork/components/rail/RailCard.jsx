@@ -33,7 +33,7 @@ export function RailCard({
   return (
     <div className="bg-surface border border-solid border-line rounded-card overflow-hidden shrink-0">
       {noChevron ? (
-        <div className="py-3 px-3.5 w-full flex items-center text-left">
+        <div className="py-3 px-3 w-full flex items-center text-left">
           <span className="font-body text-13 font-semibold text-ink tracking-[0] min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">
             {title}
           </span>
@@ -43,7 +43,7 @@ export function RailCard({
           type="button"
           aria-expanded={open}
           onClick={() => setOpen((o) => !o)}
-          className="cursor-pointer bg-transparent border-0 max-sm:min-h-11 py-3 px-3.5 w-full flex items-center justify-between text-left [font:inherit] text-inherit"
+          className="cursor-pointer bg-transparent border-0 max-sm:min-h-11 py-3 px-3 w-full flex items-center justify-between text-left [font:inherit] text-inherit"
         >
           <span className="font-body text-13 font-semibold text-ink tracking-[0] min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">
             {title}
@@ -58,7 +58,7 @@ export function RailCard({
       )}
       {open && (
         <div
-          className="pt-1 px-3.5 pb-3.5"
+          className="pt-1 px-3 pb-3"
           style={{
             // slim drops the divider so the header reads as one
             // continuous line above the body (Context per spec).

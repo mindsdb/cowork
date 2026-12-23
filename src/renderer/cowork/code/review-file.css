@@ -1,4 +1,4 @@
-.code-diff-file__empty { padding: var(--space-3-5) var(--space-2-5); border-top: 1px solid var(--line); background: var(--bg); color: var(--ink-4); font-size: var(--text-xs); }
+.code-diff-file__empty { padding: var(--space-3) var(--space-2-5); border-top: 1px solid var(--line); background: var(--bg); color: var(--ink-4); font-size: var(--text-xs); }
 .code-diff-patch { max-height: 520px; overflow: auto; border-top: 1px solid var(--line); background: var(--bg); user-select: text; }
 .code-diff-line { min-width: max-content; display: grid; grid-template-columns: 62px minmax(320px, 1fr); color: var(--ink-3); font: var(--text-2xs)/1.55 var(--font-mono); }
 .code-diff-line.is-header { color: var(--accent); background: var(--accent-bg); }

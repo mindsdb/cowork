@@ -139,11 +139,11 @@ export function RecipientRow({ item, onRemove = null, trailing = null }) {
       <RecipientTile item={item} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span
-          className={`truncate font-body text-13 font-medium leading-4.5 ${item.muted ? 'text-ink-3' : 'text-ink'}`}
+          className={`truncate font-body text-13 font-medium leading-snug ${item.muted ? 'text-ink-3' : 'text-ink'}`}
           title={item.primary}
         >{item.primary}</span>
         {item.secondary && (
-          <span className="truncate font-body text-sm leading-4 text-ink-3" title={item.secondary}>{item.secondary}</span>
+          <span className="truncate font-body text-sm leading-snug text-ink-3" title={item.secondary}>{item.secondary}</span>
         )}
       </span>
       {trailing}

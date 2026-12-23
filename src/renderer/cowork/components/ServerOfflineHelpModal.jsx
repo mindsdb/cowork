@@ -260,7 +260,7 @@ export default function ServerOfflineHelpModal({
           )}
         />
 
-        <ModalBody padding="var(--space-3-5) var(--space-4-5)" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3-5)' }}>
+        <ModalBody padding="var(--space-3) var(--space-4)" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
           {/* Quick facts row — exit code only renders when the
               backend isn't running, otherwise it's irrelevant noise.
               The grid auto-fits whichever tiles are present. */}

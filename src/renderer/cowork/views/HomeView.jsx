@@ -296,7 +296,7 @@ function ActiveList({ tasks, finished = [], onSelect, onClear }) {
   const { t } = useTranslation('shell');
   if (!tasks.length && !finished.length) return null;
   return (
-    <div className="w-full max-w-[640px] mt-9">
+    <div className="w-full max-w-[640px] mt-8">
       <div className="flex items-center mb-2 py-0 px-1">
         <div className="text-sm font-semibold text-[var(--ink-2)] tracking-[0.02em]">{t('home.active')}</div>
         <div className="flex-1" />
@@ -1122,7 +1122,7 @@ export default function HomeView({
       data-mobile-compose={isMobile && showInteractiveSurface && !blocked || undefined}
       data-mobile-grid={showMobileGrid || undefined}
       data-home-page
-      className="relative flex-1 overflow-auto flex flex-col items-center justify-center pt-0 px-10 pb-15 bg-transparent mode-enter"
+      className="relative flex-1 overflow-auto flex flex-col items-center justify-center pt-0 px-10 pb-16 bg-transparent mode-enter"
     >
       {desktopWelcome && (
         // Out of the flow, so the centred greeting and composer do not move
@@ -1143,7 +1143,7 @@ export default function HomeView({
           </Button>
         </div>
       )}
-      <div className="home-upgrade-actions absolute top-3.5 right-3.5 z-10 flex items-center gap-2">
+      <div className="home-upgrade-actions absolute top-4 right-4 z-10 flex items-center gap-2">
         <HomeUpgradeButton />
         {onOpenGallery && (
           <Button variant="default" size="sm" onClick={onOpenGallery}>
@@ -1158,7 +1158,7 @@ export default function HomeView({
           column. So it sits at a bespoke 36px (text-3xl), balanced against the
           orb. Always flex-start — the orb stays at its REST flow position
           (ml -58) and moves via translateX during boot. */}
-      <h1 hidden={showMobileGrid} className="home-greeting-row font-[family-name:var(--font-display)] text-3xl font-semibold tracking-[-0.004em] text-strong mt-0 mx-0 mb-7 w-full max-w-[var(--composer-max-width,640px)] flex items-center gap-4 justify-start">
+      <h1 hidden={showMobileGrid} className="home-greeting-row font-[family-name:var(--font-display)] text-3xl font-semibold tracking-[-0.004em] text-strong mt-0 mx-0 mb-6 w-full max-w-[var(--composer-max-width,640px)] flex items-center gap-4 justify-start">
         <span
           ref={orbRef}
           // inline-flex (not inline-block) keeps the container out of the inline

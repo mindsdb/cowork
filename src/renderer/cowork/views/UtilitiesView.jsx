@@ -79,7 +79,7 @@ export default function UtilitiesView({ kind, project, onRefreshArtifacts, proje
       {/* MemoryView renders its own header. For the legacy kinds we
           keep the plain header here. */}
       {!isMemoryKind && <CollectionPageHeader title={title} subtitle={subtitle} />}
-      {status && <Alert variant="danger" role="status" aria-live="polite" className="mx-7 mt-4 max-sm:mx-3.5" style={{ fontSize: 'var(--text-sm)' }}>{status}</Alert>}
+      {status && <Alert variant="danger" role="status" aria-live="polite" className="mx-6 mt-4 max-sm:mx-4" style={{ fontSize: 'var(--text-sm)' }}>{status}</Alert>}
       {!data ? <EmptyState size="sm" title={t('recipients.loading')} /> : null}
       {data && kind === 'memory' && (
         <MemoryView
@@ -298,7 +298,7 @@ function MemoryView({ data, selected, onSelect, project, projects, setData, setS
       <div className="h-[14px] shrink-0" />
       <div className="util-split flex-1 min-h-0 grid grid-cols-[300px_1fr] px-8 pb-6 gap-6">
         <Card padding="snug" flat className="scroll-clean" style={{
-          display: 'flex', flexDirection: 'column', gap: 'var(--space-3-5)',
+          display: 'flex', flexDirection: 'column', gap: 'var(--space-3)',
           overflowY: 'auto', minHeight: 0,
         }}>
           {globalSection && (
@@ -512,7 +512,7 @@ function PublishView({ data, setData, setStatus, onRefreshArtifacts }) {
   const artifacts = (data.artifacts || []).filter((a) => !isWidgetArtifact(a));
 
   return (
-    <div className="p-7 flex flex-col gap-2.5">
+    <div className="p-6 flex flex-col gap-2.5">
       {!data.publishReady && (
         <Alert variant="warning">
           {t('publish.notReady')}
@@ -551,4 +551,4 @@ function PublishView({ data, setData, setStatus, onRefreshArtifacts }) {
 // and edit doesn't shift the layout. Body styling (font, line-height,
 // colours) is left to MarkdownContent itself so headings, lists, and
 // code fences render with the same chat-column rhythm.
-const memoryViewerClass = 'min-h-[520px] px-3.5 py-3 border border-solid border-[var(--border-01)] rounded-[7px] bg-[var(--surface)] select-text overflow-y-auto';
+const memoryViewerClass = 'min-h-[520px] px-3 py-3 border border-solid border-[var(--border-01)] rounded-[7px] bg-[var(--surface)] select-text overflow-y-auto';

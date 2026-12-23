@@ -170,11 +170,11 @@ function AuthorLine({ email, at, children }) {
     <>
       <span className="flex items-center gap-1 min-w-0">
         <Avatar email={email} />
-        <span className="text-base font-medium leading-5 text-ink truncate">
+        <span className="text-base font-medium leading-snug text-ink truncate">
           {displayName(email)}
         </span>
       </span>
-      <span className="text-base leading-5 text-ink-3 whitespace-nowrap">
+      <span className="text-base leading-normal text-ink-3 whitespace-nowrap">
         {inboxTimeAgo(at)}
         {children}
       </span>
@@ -245,7 +245,7 @@ function ThreadReplies({
                 }}
               />
             ) : (
-              <div className="text-base leading-5 text-ink whitespace-pre-wrap break-words">{body}</div>
+              <div className="text-base leading-normal text-ink whitespace-pre-wrap break-words">{body}</div>
             )}
             <CommentImages images={images} loadImage={loadImage} />
           </div>
@@ -365,7 +365,7 @@ export function InboxCard({
           }}
         />
       ) : (
-        <div className={`text-base leading-5 text-ink whitespace-pre-wrap break-words${holdsThread ? '' : ' line-clamp-4'}`}>
+        <div className={`text-base leading-normal text-ink whitespace-pre-wrap break-words${holdsThread ? '' : ' line-clamp-4'}`}>
           {body}
         </div>
       )}
@@ -386,11 +386,11 @@ export function InboxCard({
       {/* Foot: reply count and plain-language location context. */}
       {(repliesTxt || unanchored || hidden || pinned) && (
         <div className="flex items-center justify-between min-h-[16px]">
-          <span className="text-sm leading-4 text-ink-4">{repliesTxt}</span>
+          <span className="text-sm leading-snug text-ink-4">{repliesTxt}</span>
           {hidden ? (
             <Tooltip content={t('comments.card.hiddenTip')}>
               <span className="inline-flex items-center gap-1 px-0.5 rounded
-                bg-surface-2 text-ink-3 text-sm leading-4 cursor-default">
+                bg-surface-2 text-ink-3 text-sm leading-snug cursor-default">
                 <InfoIcon />
                 <span>{t('comments.card.notVisible')}</span>
               </span>
@@ -398,7 +398,7 @@ export function InboxCard({
           ) : unanchored ? (
             <Tooltip content={general ? t('comments.card.generalTip') : t('comments.card.unattachedTip')}>
               <span className="inline-flex items-center gap-1 px-0.5 rounded
-                bg-surface-2 text-ink-3 text-sm leading-4 cursor-default">
+                bg-surface-2 text-ink-3 text-sm leading-snug cursor-default">
                 <InfoIcon />
                 <span>{general ? t('comments.card.general') : t('comments.card.notAttached')}</span>
               </span>
@@ -406,7 +406,7 @@ export function InboxCard({
           ) : pinned ? (
             <Tooltip content={t('comments.card.pinnedTip')}>
               <span className="inline-flex items-center gap-1 px-0.5 rounded
-                bg-surface-2 text-ink-3 text-sm leading-4 cursor-default">
+                bg-surface-2 text-ink-3 text-sm leading-snug cursor-default">
                 {Ico.pin(12)}
                 <span>{t('comments.card.pinned')}</span>
               </span>

@@ -124,7 +124,7 @@ body[data-skin="8bit"] .browser-panel__blank-input { border: 2px solid var(--ink
   .browser-panel__ghostbar { padding: 6px 52px 6px 8px; }
   .browser-panel__ghost-button:nth-child(-n+2) { display: none; }
   .browser-panel__ghost-button { width: 36px; height: 36px; border-radius: var(--r-pill); }
-  .browser-panel__ghost-address { height: 36px; border-radius: var(--r-pill); padding: 0 var(--space-3-5); font-size: 16px; }
+  .browser-panel__ghost-address { height: 36px; border-radius: var(--r-pill); padding: 0 var(--space-3); font-size: 16px; }
 }
 .browser-panel__blank-error { margin: 0; color: var(--danger); font-size: var(--text-sm); }
 body[data-skin="8bit"] .browser-panel__address { border: 2px solid var(--ink); border-radius: 0; }

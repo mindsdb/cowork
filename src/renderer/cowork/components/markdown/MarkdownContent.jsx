@@ -610,7 +610,7 @@ const _SIZES = {
   dense: {
     root: 'markdown-content space-y-2 break-words text-sm leading-[1.65] text-ink-2',
     p: 'font-body text-sm leading-[1.65] text-ink-2 my-0 first:mt-0 last:mb-0',
-    h1: 's-h3 text-ink mt-3.5 mb-1.5',
+    h1: 's-h3 text-ink mt-3 mb-1.5',
     h2: 'font-display text-base font-semibold text-ink mt-3 mb-1.5',
     h3: 'font-display text-sm font-semibold text-ink-3 mt-2.5 mb-1',
     ul: 'list-disc pl-5 my-1.5 text-sm leading-[1.65] text-ink-2 space-y-1',

@@ -32,7 +32,7 @@ export function CodeBlock({ code = '', language = 'python', maxHeight = 360, wra
   // sits on our token surface (and the rounded corners come from us).
   const customStyle = {
     margin: 0,
-    padding: 'var(--space-3) var(--space-3-5)',
+    padding: 'var(--space-3)',
     background: 'var(--surface-2)',
     fontFamily: 'var(--font-mono)',
     fontSize: 'var(--text-sm)',

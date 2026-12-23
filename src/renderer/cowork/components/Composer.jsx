@@ -1579,12 +1579,12 @@ export default function Composer({
                         inert={!connectorsOpen || undefined}
                       >
                         {connectors.length > 0 && (
-                          <div className="pt-1.5 px-3.5 pb-1 text-xs text-ink-4 leading-normal">
+                          <div className="pt-1.5 px-3 pb-1 text-xs text-ink-4 leading-normal">
                             {t('composer.menu.connectorsHint')}
                           </div>
                         )}
                         {connectors.length === 0 ? (
-                          <div className="py-2 px-3.5 text-sm text-ink-3">
+                          <div className="py-2 px-3 text-sm text-ink-3">
                             {noConnectorsBefore}
                             {onNavigateToConnectors ? (
                               <button
@@ -1630,7 +1630,7 @@ export default function Composer({
                     </div>
                   </div>
                   {error && (
-                    <div className="py-1.5 px-3.5 text-sm text-[var(--danger-600,_#b3261e)]">{error}</div>
+                    <div className="py-1.5 px-3 text-sm text-[var(--danger-600,_#b3261e)]">{error}</div>
                   )}
                 </div>
               )}

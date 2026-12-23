@@ -29,7 +29,7 @@ import { GAUGE_LOW_FRACTION } from '../../lib/usageGauge';
    matters. No per-model breakdown. Every action opens the MindsHub console,
    where funds and auto top up are actually managed. */
 
-const CARD = 'border border-solid border-line rounded-card bg-surface-glass backdrop-blur-[var(--surface-glass-blur)] mb-3.5 px-5 py-4';
+const CARD = 'border border-solid border-line rounded-card bg-surface-glass backdrop-blur-[var(--surface-glass-blur)] mb-3 px-5 py-4';
 
 function openConsole(action, isBillingOwner, consoleLink) {
   trackBillingOpened(action.key === 'turnOnBalanceUse' ? 'balance_use_off' : 'usage_settings');

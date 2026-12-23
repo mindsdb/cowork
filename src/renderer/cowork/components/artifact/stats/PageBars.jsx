@@ -16,6 +16,8 @@ import { useTranslation } from '../../../../lib/i18n';
 import { formatClock, formatDuration, formatPercent } from './formatStats';
 
 const PLOT_HEIGHT = 96;
+// Reserve the same fixed line box for both axes regardless of the type scale.
+const AXIS_LINE_HEIGHT = '12px';
 // Steps a y-axis may use, in seconds: from a tenth of a second to two hours.
 const STEPS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 20, 30, 60, 120, 180, 300, 600, 900, 1200, 1800, 3600, 7200];
 const TICKS = 3;
@@ -85,8 +87,8 @@ export function PageBars({ bars = [], mode = 'spent', label }) {
     <div className="flex min-w-0 gap-1.5">
       <div
         aria-hidden="true"
-        className="relative w-[34px] shrink-0 text-right text-2xs leading-3 tabular-nums text-ink-4"
-        style={{ height: PLOT_HEIGHT }}
+        className="relative w-[34px] shrink-0 text-right text-2xs tabular-nums text-ink-4"
+        style={{ height: PLOT_HEIGHT, lineHeight: AXIS_LINE_HEIGHT }}
       >
         {ticks.map((tick) => (
           <span
@@ -154,22 +156,22 @@ export function PageBars({ bars = [], mode = 'spent', label }) {
                 flex-col gap-0.5 rounded-lg border border-line bg-surface px-2.5 py-2 shadow-[var(--sh-2)]"
               style={cardPlacement}
             >
-              <span className="text-xs leading-3.5 tabular-nums text-ink-3">
+              <span className="text-xs leading-snug tabular-nums text-ink-3">
                 {t('stats.pages.position', { number: shown + 1, total })}
               </span>
               {bars[shown].label && (
-                <span className="line-clamp-2 text-sm font-semibold leading-4 text-ink">
+                <span className="line-clamp-2 text-sm font-semibold leading-snug text-ink">
                   {bars[shown].label}
                 </span>
               )}
-              <span className="flex items-baseline justify-between gap-3 text-xs leading-3.5 text-ink-3">
+              <span className="flex items-baseline justify-between gap-3 text-xs leading-snug text-ink-3">
                 {mode === 'avg' ? t('stats.pages.avgTime') : t('stats.pages.timeSpent')}
                 <span className="font-medium tabular-nums text-ink">
                   {formatClock(seconds[shown], { fraction: true })}
                 </span>
               </span>
               {showReach && typeof bars[shown].reach === 'number' && (
-                <span className="flex items-baseline justify-between gap-3 text-xs leading-3.5 text-ink-3">
+                <span className="flex items-baseline justify-between gap-3 text-xs leading-snug text-ink-3">
                   {t('stats.pages.reached')}
                   <span className="font-medium tabular-nums text-ink">{formatPercent(bars[shown].reach)}</span>
                 </span>
@@ -177,7 +179,7 @@ export function PageBars({ bars = [], mode = 'spent', label }) {
             </div>
           )}
         </div>
-        <div aria-hidden="true" className="flex text-2xs leading-3 tabular-nums text-ink-4" style={{ gap: total > 24 ? 1 : 3 }}>
+        <div aria-hidden="true" className="flex text-2xs tabular-nums text-ink-4" style={{ lineHeight: AXIS_LINE_HEIGHT, gap: total > 24 ? 1 : 3 }}>
           {bars.map((bar, i) => (
             <span key={bar.key || i} className="min-w-[2px] flex-1 overflow-visible whitespace-nowrap text-center" style={{ maxWidth: 18 }}>
               {i % every === 0 ? i + 1 : ''}

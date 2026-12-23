@@ -38,7 +38,7 @@
    programmatic, so it draws nothing: the tray keeps its neutral edge and the
    buttons show their own focus rings when tabbed to. */
 .code-decision-tray:focus { outline: 0; }
-.code-decision-tray__kind { display: flex; min-width: 0; align-items: center; gap: var(--space-1-5); margin-bottom: var(--space-1-5); color: var(--ink-3); font: 500 var(--text-xs)/var(--space-4) var(--font-sans); }
+.code-decision-tray__kind { display: flex; min-width: 0; align-items: center; gap: var(--space-1-5); margin-bottom: var(--space-1-5); color: var(--ink-3); font: 500 var(--text-xs)/var(--leading-snug) var(--font-sans); }
 .code-decision-tray__kind > svg { flex: none; }
 .code-decision-tray__aside { min-width: 0; margin-left: auto; overflow: hidden; color: var(--ink-4); text-overflow: ellipsis; white-space: nowrap; font: var(--text-xs) var(--font-mono); }
 .code-decision-tray__question { margin: 0; color: var(--ink); font: 600 var(--text-13)/1.4 var(--font-sans); overflow-wrap: anywhere; }

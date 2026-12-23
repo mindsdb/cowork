@@ -26,7 +26,7 @@ export function LiveEditPanel({ slotRef, onClose }) {
   return (
     <div className="artifact-live-edit-panel flex flex-col gap-3 bg-surface px-3 py-2 font-[family-name:var(--font-body)]">
       <div className="flex shrink-0 items-center justify-between">
-        <span className="text-lg font-semibold leading-7 text-ink">{t('layers.source')}</span>
+        <span className="text-lg font-semibold leading-tight text-ink">{t('layers.source')}</span>
         <div className="flex items-center gap-1.5">
           {/* The editor's header actions (Source code) render here. */}
           <div className="artifact-live-edit-header-slot" data-live-edit-header-slot="" />

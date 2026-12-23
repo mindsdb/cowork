@@ -133,7 +133,7 @@ export default function ComputersSettingsSection() {
           <div className="flex items-start justify-between gap-6 border-b border-x-0 border-t-0 border-solid border-line py-4">
             <div>
               <h3 className="m-0 text-base font-semibold text-ink">{t('computers.connectTitle')}</h3>
-              <p className="m-0 mt-1 max-w-[540px] text-sm leading-5 text-ink-3">{t('computers.connectSubtitle')}</p>
+              <p className="m-0 mt-1 max-w-[540px] text-sm leading-relaxed text-ink-3">{t('computers.connectSubtitle')}</p>
             </div>
             <Button size="sm" variant="tinted" onClick={() => setConnectOpen(true)}>
               <Icon of={Plus} size={14} /> {t('computers.connectButton')}
@@ -149,7 +149,7 @@ export default function ComputersSettingsSection() {
             const editing = editingId === computer.id;
             const confirming = revokingId === computer.id;
             return (
-              <div key={computer.id} className="flex items-center gap-3 py-3.5">
+              <div key={computer.id} className="flex items-center gap-3 py-3">
                 <span className="relative grid h-9 w-9 shrink-0 place-items-center rounded-[9px] border border-solid border-line bg-surface-2 text-ink-3">
                   <Icon of={Monitor} size={16} />
                   <i className={`absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full border-2 border-solid border-[var(--surface)] ${computer.status === 'online' ? 'bg-[var(--ok)]' : 'bg-ink-4'}`} />

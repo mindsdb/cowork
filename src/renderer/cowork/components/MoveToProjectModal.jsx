@@ -188,7 +188,7 @@ export default function MoveToProjectModal({ open, tasks = [], projects = [], on
           </p>
         )}
 
-        <label className="flex items-center gap-2 mt-3.5 text-13 cursor-pointer">
+        <label className="flex items-center gap-2 mt-3 text-13 cursor-pointer">
           <Checkbox
             checked={moveEverything}
             onCheckedChange={setMoveEverything}

@@ -112,7 +112,7 @@ export default function ConnectorDraftCard({ connector, onConnect }) {
   return (
     <>
       <Card padding="compact" interactive onActivate={() => setOpen(true)} style={{ marginTop: 'var(--space-1)' }}>
-        <div className="grid items-center gap-3.5" style={{ gridTemplateColumns: '56px 1fr auto' }}>
+        <div className="grid items-center gap-3" style={{ gridTemplateColumns: '56px 1fr auto' }}>
           <div
             aria-hidden="true"
             className="flex items-center justify-center text-accent bg-surface-2" style={{ width: 56, height: 56, borderRadius: 'var(--r-lg)', border: '1px solid var(--line)' }}

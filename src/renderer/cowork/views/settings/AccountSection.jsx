@@ -128,7 +128,7 @@ export default function AccountSection({ isSsoConnected = false, ssoError = '', 
   // (Tailwind can't reliably "override" a same-property utility later in the
   // class string, so each card states its own colors exactly once).
   const CARD_BASE =
-    'border border-solid rounded-card backdrop-blur-[var(--surface-glass-blur)] mb-3.5 overflow-hidden';
+    'border border-solid rounded-card backdrop-blur-[var(--surface-glass-blur)] mb-3 overflow-hidden';
   const CARD = `${CARD_BASE} border-line bg-surface-glass`;
 
   const brandingOrgName = useOrgBrandingName();
@@ -146,7 +146,7 @@ export default function AccountSection({ isSsoConnected = false, ssoError = '', 
   // User info card — shown on both Electron and web if we have a token
   const userCard = accountUser && (
     <div className={CARD}>
-      <div className="flex items-center gap-3.5 py-4 px-5">
+      <div className="flex items-center gap-3 py-4 px-5">
         {/* Avatar circle with initials */}
         <div
           className="w-[44px] h-[44px] rounded-full shrink-0 bg-[color-mix(in_srgb,var(--accent)_18%,var(--surface))] border border-solid border-[color-mix(in_srgb,var(--accent)_35%,transparent)] inline-flex items-center justify-center text-[16px] font-bold text-accent select-none"
@@ -196,7 +196,7 @@ export default function AccountSection({ isSsoConnected = false, ssoError = '', 
   );
 
   const signInCard = !accountUser && onSsoSignIn && (
-    <div className={`${CARD_BASE} pt-8 px-7 pb-7 flex flex-col items-start gap-6 bg-[color-mix(in_srgb,var(--accent)_5%,var(--surface-glass))] border-[color-mix(in_srgb,var(--accent)_28%,transparent)]`}>
+    <div className={`${CARD_BASE} pt-8 px-6 pb-6 flex flex-col items-start gap-6 bg-[color-mix(in_srgb,var(--accent)_5%,var(--surface-glass))] border-[color-mix(in_srgb,var(--accent)_28%,transparent)]`}>
       {/* Header */}
       <div>
         <div className="text-lg font-bold text-ink leading-tight mb-1.5">

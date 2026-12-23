@@ -163,7 +163,7 @@ export function LiveAppPreview({ origin, launchId, reloadKey, onOpen }) {
         referrerPolicy="no-referrer"
         style={{ width: '100%', height: '100%', border: 0, visibility: connected ? 'visible' : 'hidden' }}
       />}
-      {!connected && <div role="status" className="absolute inset-0 grid" style={{ placeItems: 'center', padding: 'var(--space-7)' }}>
+      {!connected && <div role="status" className="absolute inset-0 grid" style={{ placeItems: 'center', padding: 'var(--space-6)' }}>
         <div className="grid gap-3 text-center text-13 text-ink-2" style={{ justifyItems: 'center', maxWidth: 460 }}>
           {!failed && view.phase === 'loading' && <><Spinner /><span>{t('liveAppPreview.connecting')}</span></>}
           {!failed && view.phase === 'sign-in' && <><span>{t('liveAppPreview.signInBody')}</span><Button onClick={signIn}>{t('liveAppPreview.showHere')}</Button></>}

@@ -56,7 +56,7 @@ function LiveAppPanel({ notice, state, reloadKey, onOpen, onLaunch }) {
   if (!notice) return <PreviewPlaceholder />;
   const address = notice.address ? new URL(notice.address) : null;
   return (
-    <div className="absolute inset-0 grid" style={{ placeItems: 'center', padding: 'var(--space-7)' }}>
+    <div className="absolute inset-0 grid" style={{ placeItems: 'center', padding: 'var(--space-6)' }}>
       <div style={{
         display: 'grid', justifyItems: 'center', gap: 'var(--space-3)', maxWidth: 460,
         textAlign: 'center', fontFamily: FONT_BODY,
@@ -213,7 +213,7 @@ export function ArtifactViewerBody({
     publishedFailure ? (
       <PublishedPreviewNotice message={err} reason={publishedFailure.reason} url={publishedFailure.url} onReload={onReload} />
     ) : (
-      <div className="absolute inset-0 grid" style={{ placeItems: 'center', padding: 'var(--space-7)' }}>
+      <div className="absolute inset-0 grid" style={{ placeItems: 'center', padding: 'var(--space-6)' }}>
         <div style={{ color: 'var(--danger)', fontSize: 'var(--text-13)', textAlign: 'center', maxWidth: 460, fontFamily: FONT_BODY }}>{err}</div>
       </div>
     )
@@ -228,7 +228,7 @@ export function ArtifactViewerBody({
       <div
         ref={textContentRef}
         onMouseUp={captureTextSelection}
-        className="bg-surface min-h-full" style={{ maxWidth: 920, margin: '0 auto', padding: 'var(--space-6) var(--space-7)' }}
+        className="bg-surface min-h-full" style={{ maxWidth: 920, margin: '0 auto', padding: 'var(--space-6) var(--space-6)' }}
       >
         {textExt === '.md' ? (
           <MarkdownContent text={textPreview.content} id={artifact.path} loadImage={loadDraftImage} />
@@ -242,7 +242,7 @@ export function ArtifactViewerBody({
         )}
         {(textPreview.truncated || (csvPreview && csvPreview.truncated)) && (
           <div style={{
-            marginTop: 'var(--space-4-5)', padding: 'var(--space-2-5) var(--space-3-5)', borderRadius: 'var(--r-8)',
+            marginTop: 'var(--space-4)', padding: 'var(--space-2-5) var(--space-3)', borderRadius: 'var(--r-8)',
             background: 'var(--surface-2)', border: '1px solid var(--line)',
             color: 'var(--ink-3)', fontSize: 'var(--text-sm)', fontFamily: FONT_BODY,
             display: 'flex', alignItems: 'center', justifyContent: 'space-between',
@@ -261,7 +261,7 @@ export function ArtifactViewerBody({
     )
   ) : isImage ? (
     imageFailed ? (
-      <div className="absolute inset-0 grid" style={{ placeItems: 'center', padding: 'var(--space-7)' }}>
+      <div className="absolute inset-0 grid" style={{ placeItems: 'center', padding: 'var(--space-6)' }}>
         <div style={{ color: 'var(--ink-3)', fontSize: 'var(--text-13)', fontFamily: FONT_BODY }}>{t('body.imageFailed')}</div>
       </div>
     ) : imageSrc ? (

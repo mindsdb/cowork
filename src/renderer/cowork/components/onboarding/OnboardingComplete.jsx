@@ -7,7 +7,7 @@ import { useTranslation } from '../../../lib/i18n';
 export default function OnboardingComplete({ onDismiss }) {
   const { t } = useTranslation('setup');
   return (
-    <div className="flex flex-col items-center text-center gap-3.5 pt-2.5 px-1 pb-0.5">
+    <div className="flex flex-col items-center text-center gap-3 pt-2.5 px-1 pb-0.5">
       <span className="w-[56px] h-[56px] rounded-full grid place-items-center bg-accent-bg text-accent">
         {Ico.taskCheck(32)}
       </span>

@@ -51,7 +51,7 @@ body[data-skin="8bit"] .voice-call__x { border: 2px solid var(--ink); box-shadow
   position: relative;
   inset: auto;
   width: auto;
-  margin: var(--space-1-5) var(--space-3-5) var(--space-2) var(--space-2-5);
+  margin: var(--space-1-5) var(--space-3) var(--space-2) var(--space-2-5);
   border-radius: var(--r-lg, 12px);
   box-shadow: none;
 }

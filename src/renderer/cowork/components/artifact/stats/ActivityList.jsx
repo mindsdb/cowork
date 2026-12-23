@@ -102,8 +102,8 @@ function Whereabouts({ device, os, location }) {
   const item = 'inline-flex min-w-0 items-center gap-1';
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-xs font-medium leading-3.5 text-ink-3">{t('stats.activity.whereabouts')}</span>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm leading-4 text-ink-2">
+      <span className="text-xs font-medium leading-snug text-ink-3">{t('stats.activity.whereabouts')}</span>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm leading-snug text-ink-2">
         <span className={item}>
           <span aria-hidden="true" className="inline-flex text-ink-4">{deviceIcon(device)}</span>
           {deviceLabel(device, t)}
@@ -132,7 +132,7 @@ function ViewerDetail({ viewer, summary, outline, timing, onRetry }) {
   if (viewer.error) return <StatsFailure failure={describeStatsError(viewer.error)} onRetry={onRetry} />;
   const visits = Array.isArray(viewer.data?.visits) ? viewer.data.visits : NO_ROWS;
   if (!visits.length) {
-    return <span className="text-sm leading-4 text-ink-4">{t('stats.activity.noVisits')}</span>;
+    return <span className="text-sm leading-snug text-ink-4">{t('stats.activity.noVisits')}</span>;
   }
   const person = { ...summary, ...(viewer.data?.viewer || {}) };
   const visit = picked === 'all' ? null : visits.find((row, i) => String(row.id ?? i) === picked) || null;
@@ -150,7 +150,7 @@ function ViewerDetail({ viewer, summary, outline, timing, onRetry }) {
   return (
     <div className="flex flex-col gap-3">
       {visits.length > 1 && (
-        <div className="flex items-center gap-2 text-xs font-medium leading-3.5 text-ink-3">
+        <div className="flex items-center gap-2 text-xs font-medium leading-snug text-ink-3">
           <span aria-hidden="true">{t('stats.activity.visit')}</span>
           <Select
             ariaLabel={t('stats.activity.visit')}
@@ -181,7 +181,7 @@ function ViewerDetail({ viewer, summary, outline, timing, onRetry }) {
       <Whereabouts {...where} />
       {bars.length > 0 && (
         <div className="flex flex-col gap-2">
-          <span className="text-xs font-medium leading-3.5 text-ink-3">{t('stats.pages.title')}</span>
+          <span className="text-xs font-medium leading-snug text-ink-3">{t('stats.pages.title')}</span>
           <PageBars
             key={picked}
             bars={bars}
@@ -214,10 +214,10 @@ function ViewerRow({ viewer, open, detail, outline, timing, onToggle, onRetry })
       >
         <Avatar viewer={viewer} />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className={`truncate text-13 font-medium leading-4.5 ${viewer.email ? 'text-ink' : 'text-ink-2'}`}>
+          <span className={`truncate text-13 font-medium leading-snug ${viewer.email ? 'text-ink' : 'text-ink-2'}`}>
             {viewerName(viewer, t)}
           </span>
-          <span className="truncate text-xs leading-3.5 text-ink-3" title={exactTime(viewer.last_seen)}>
+          <span className="truncate text-xs leading-snug text-ink-3" title={exactTime(viewer.last_seen)}>
             {t('stats.activity.summary', {
               count: viewer.visits || 0,
               lastSeen: relativeAge(viewer.last_seen) || '—',
@@ -225,7 +225,7 @@ function ViewerRow({ viewer, open, detail, outline, timing, onToggle, onRetry })
           </span>
         </span>
         {timing && (
-          <span className="shrink-0 text-sm font-medium leading-4 tabular-nums text-ink-2">
+          <span className="shrink-0 text-sm font-medium leading-snug tabular-nums text-ink-2">
             <span className="sr-only">{t('stats.activity.totalTime', { time: formatDuration(viewer.total_seconds || 0) })}</span>
             <span aria-hidden="true">{formatClock(viewer.total_seconds || 0)}</span>
           </span>

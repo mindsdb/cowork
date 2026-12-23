@@ -138,7 +138,7 @@
 .doc-state { flex: 1; display: grid; place-items: center; padding: var(--space-10); color: var(--ink-3); font-size: var(--doc-small); text-align: center; }
 .doc-skeleton { max-width: var(--doc-page-max); margin: 0 auto; padding: 40px var(--doc-gutter); display: grid; gap: var(--space-3); }
 .doc-skeleton > div { height: 12px; border-radius: var(--r); background: var(--surface-2); }
-.doc-skeleton > div:first-child { height: 28px; width: 60%; margin-bottom: var(--space-3-5); }
+.doc-skeleton > div:first-child { height: 28px; width: 60%; margin-bottom: var(--space-3); }
 
 /* Pane resize handle (beside the chat) */
 .doc-resizer {

@@ -510,7 +510,7 @@ function ClearableTextInput({ value, onChange, placeholder, ariaLabel }) {
         onChange={(next) => onChange(next)}
         placeholder={placeholder}
         aria-label={ariaLabel}
-        style={hasValue ? { paddingRight: 'var(--space-9)' } : undefined}
+        style={hasValue ? { paddingRight: 'var(--space-10)' } : undefined}
       />
       {hasValue && (
         <Tooltip content={t('fields.clearTooltip')}>
@@ -1701,7 +1701,7 @@ export default function SettingsView({
                   </div>
                 );
               })}
-              <div className="relative pt-3.5 px-0 pb-1 min-h-[50px]">
+              <div className="relative pt-3 px-0 pb-1 min-h-[50px]">
                 {/* Idle: + Add provider button. Fades + slides down when
               the picker opens. */}
                 <Tooltip content={availableTypesForAdd.length === 0 ? t('providers.allConfigured') : t('providers.addAnother')}>
@@ -1710,7 +1710,7 @@ export default function SettingsView({
                     onClick={() => setAddPickerOpen(true)}
                     disabled={availableTypesForAdd.length === 0}
                     title={availableTypesForAdd.length === 0 ? t('providers.allConfigured') : undefined}
-                    className="absolute top-3.5 left-0 inline-flex items-center gap-1.5 [transition:opacity_var(--dur-layout)_ease,transform_var(--dur-layout)_ease]"
+                    className="absolute top-4 left-0 inline-flex items-center gap-1.5 [transition:opacity_var(--dur-layout)_ease,transform_var(--dur-layout)_ease]"
                     style={{
                       opacity: addPickerOpen ? 0 : (availableTypesForAdd.length === 0 ? 0.45 : 1),
                       transform: addPickerOpen ? 'translateY(6px)' : 'translateY(0)',
@@ -1723,7 +1723,7 @@ export default function SettingsView({
                 {/* Open: Choose Provider: <chip> <chip> · Cancel.
               Fades + slides up from below as it appears. */}
                 <div
-                  className="flex flex-wrap gap-1.5 items-center absolute top-3.5 left-0 right-0 [transition:opacity_var(--dur-layout)_ease,transform_var(--dur-layout)_ease]"
+                  className="flex flex-wrap gap-1.5 items-center absolute top-4 left-0 right-0 [transition:opacity_var(--dur-layout)_ease,transform_var(--dur-layout)_ease]"
                   style={{
                     opacity: addPickerOpen ? 1 : 0,
                     transform: addPickerOpen ? 'translateY(0)' : 'translateY(-6px)',
@@ -3045,7 +3045,7 @@ export default function SettingsView({
                 return (
                   <Fragment key={item.id}>
                   {(index === 0 || items[index - 1]?.group !== item.group) && (
-                    <div className="section-label pt-4 px-3.5 pb-1.5">{t(`nav.groups.${item.group}`)}</div>
+                    <div className="section-label pt-4 px-3 pb-1.5">{t(`nav.groups.${item.group}`)}</div>
                   )}
                   <div className="mshell-accordion">
                     <button

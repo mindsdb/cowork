@@ -219,7 +219,7 @@ function BinaryFilePanel({
     else message = downloaded ? downloadedNote : downloadFailedNote();
   }
   return (
-    <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-3.5 text-center py-8 px-5 rounded-card-row bg-surface-2 border border-solid border-transparent">
+    <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-3 text-center py-8 px-5 rounded-card-row bg-surface-2 border border-solid border-transparent">
       <div className="inline-grid place-items-center w-[56px] h-[56px] rounded-card bg-[color-mix(in_srgb,var(--ink-4)_14%,transparent)] text-ink-3">{Ico.doc ? Ico.doc(32) : '📄'}</div>
       <div className="flex flex-col gap-1">
         <span className="font-[family-name:var(--font-display)] text-base font-semibold text-ink">{fileName}</span>
@@ -782,20 +782,20 @@ export default function ContextFileModal({
               // than removed) so the panel keeps its layout footprint identical
               // to the markdown viewer below; both must size identically for the
               // view↔edit swap to feel seamless.
-              className="flex-1 min-h-0 w-full py-3 px-3.5 rounded-card-row bg-surface-2 border border-solid border-transparent text-ink font-[family-name:var(--font-mono)] text-13 leading-normal [outline:none] resize-none box-border"
+              className="flex-1 min-h-0 w-full py-3 px-3 rounded-card-row bg-surface-2 border border-solid border-transparent text-ink font-[family-name:var(--font-mono)] text-13 leading-normal [outline:none] resize-none box-border"
             />
           ) : isMarkdown ? (
             // Beautiful markdown render for `.md` files (anton.md,
             // memory entries, anything else markdown-shaped). The
             // outer container handles the panel chrome + scroll; the
             // MarkdownContent component just lays out the body.
-            <div className="flex-1 min-h-0 py-3.5 px-5 bg-surface-2 border border-solid border-transparent rounded-card-row overflow-y-auto">
+            <div className="flex-1 min-h-0 py-3 px-5 bg-surface-2 border border-solid border-transparent rounded-card-row overflow-y-auto">
               {content
                 ? <MarkdownContent text={content} id={`ctx-${referencePath || 'doc'}`} complete dense={dense} />
                 : <span className="text-ink-3 text-13">{emptyText}</span>}
             </div>
           ) : (
-            <pre className="flex-1 min-h-0 m-0 py-3.5 px-4 bg-surface-2 border border-solid border-transparent rounded-card-row font-[family-name:var(--font-mono)] text-13 leading-normal text-ink-2 whitespace-pre-wrap break-words overflow-y-auto">{content || emptyText}</pre>
+            <pre className="flex-1 min-h-0 m-0 py-3 px-4 bg-surface-2 border border-solid border-transparent rounded-card-row font-[family-name:var(--font-mono)] text-13 leading-normal text-ink-2 whitespace-pre-wrap break-words overflow-y-auto">{content || emptyText}</pre>
           ))}
           {/* Delete lives on the file's own row where it has one; callers
               without one (memory) get it here, behind its own confirm. */}

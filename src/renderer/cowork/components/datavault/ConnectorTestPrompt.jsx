@@ -78,7 +78,7 @@ export function ConnectorTestPrompt({ pending, busy = false, error = '', onAllow
   const { t } = useTranslation('library');
   const approval = pending.kind === 'approval';
   return (
-    <div className="flex flex-col gap-3.5 font-[family-name:var(--font-body)] py-3.5 px-0">
+    <div className="flex flex-col gap-3 font-[family-name:var(--font-body)] py-3 px-0">
       {approval ? <PrivateHostQuestion host={pending.host || {}} /> : <TestPreview preview={pending.preview || {}} />}
       {error && <Alert variant="danger">{error}</Alert>}
       <div className="flex justify-end gap-2">
