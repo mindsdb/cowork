@@ -482,6 +482,20 @@ for (const { width, button } of [{ width: 1376, button: '1238 84 28' }, { width:
   }
 }
 
+/* Just above each width at which the list drops a part. */
+for (const width of [970, 690]) for (const language of ['en', 'de', 'fr', 'it', 'ja']) {
+  test(`the Agents list leaves its line and its attempts link room in a ${width}px pane with Show cost on, in ${language}`, async ({ page }) => {
+    await page.addInitScript(lang => localStorage.setItem('cowork.language', lang), language);
+    await open(page, 'agents&cost=1', width);
+    await shot(page, `agents-${width}-${language}-cost`);
+    const widths = await page.locator('.factory-agents__context').evaluateAll(lines => lines.map(line => line.clientWidth));
+    expect(Math.min(...widths)).toBeGreaterThanOrEqual(100);
+    const attempts = await page.locator('.factory-agents__attempts').first().evaluate(link => [link.clientWidth, link.scrollWidth]);
+    expect(attempts[0]).toBeGreaterThanOrEqual(Math.min(80, attempts[1]));
+    await expectInside(page.locator('.factory-agents'));
+  });
+}
+
 /* The longest line a pause shows: Cowork couldn't ask for the note because of a dialog. */
 const LONGEST_PAUSE_LINE = 'Pause not finished: a dialog in its terminal keeps Cowork from asking for its note';
 

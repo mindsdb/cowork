@@ -194890,7 +194890,7 @@
   "factoryAgents:mail.emptyDescription": {
     "de": {
       "from": "a8274d8ee3d8",
-      "text": "4977a41f2d0f"
+      "text": "60dd893e0b78"
     },
     "es": {
       "from": "a8274d8ee3d8",
@@ -194958,7 +194958,7 @@
   "factoryAgents:mail.foot": {
     "de": {
       "from": "bcf7c3e22d00",
-      "text": "b93f66b92c38"
+      "text": "99b86b425eeb"
     },
     "es": {
       "from": "bcf7c3e22d00",
@@ -195094,7 +195094,7 @@
   "factoryAgents:mail.no_wait": {
     "de": {
       "from": "5abebbaa29ba",
-      "text": "29050244c100"
+      "text": "6ac0d1c970e9"
     },
     "es": {
       "from": "5abebbaa29ba",
@@ -195366,7 +195366,7 @@
   "factoryAgents:mail.unchecked": {
     "de": {
       "from": "2210dddf3800",
-      "text": "328bbbe00115"
+      "text": "80f1c70883d4"
     },
     "es": {
       "from": "2210dddf3800",
@@ -195807,36 +195807,36 @@
   },
   "factoryAgents:resumeNote.changed": {
     "de": {
-      "from": "055e733bdf25",
-      "text": "1613672c5235"
+      "from": "c90d3c6807cd",
+      "text": "22a03da9884a"
     },
     "es": {
-      "from": "055e733bdf25",
-      "text": "af280a433597"
+      "from": "c90d3c6807cd",
+      "text": "a7655096f7a3"
     },
     "fr": {
-      "from": "055e733bdf25",
-      "text": "205eb941b5d3"
+      "from": "c90d3c6807cd",
+      "text": "c30964bd274f"
     },
     "it": {
-      "from": "055e733bdf25",
-      "text": "fb00758854cd"
+      "from": "c90d3c6807cd",
+      "text": "3031fa3acbb8"
     },
     "ja": {
-      "from": "055e733bdf25",
-      "text": "d340a6533825"
+      "from": "c90d3c6807cd",
+      "text": "f3b3841c2b0e"
     },
     "ko": {
-      "from": "055e733bdf25",
-      "text": "54a3bf132b9e"
+      "from": "c90d3c6807cd",
+      "text": "e87dad1fb8dd"
     },
     "pt-BR": {
-      "from": "055e733bdf25",
-      "text": "454cc38f872a"
+      "from": "c90d3c6807cd",
+      "text": "eba48ebe1eee"
     },
     "zh-CN": {
-      "from": "055e733bdf25",
-      "text": "18530e9edac7"
+      "from": "c90d3c6807cd",
+      "text": "ddd3a4bffaf6"
     }
   },
   "factoryAgents:resumeNote.close": {
@@ -197133,36 +197133,36 @@
   },
   "factoryAgents:row.deleteRecordsOnceStopped": {
     "de": {
-      "from": "fa680471808d",
-      "text": "e05a8a1012ae"
+      "from": "18d46f2b02ca",
+      "text": "a199df3bb2b1"
     },
     "es": {
-      "from": "fa680471808d",
-      "text": "c833f9812137"
+      "from": "18d46f2b02ca",
+      "text": "24df9632b712"
     },
     "fr": {
-      "from": "fa680471808d",
-      "text": "3be0851c3a2d"
+      "from": "18d46f2b02ca",
+      "text": "d1804baa4d4e"
     },
     "it": {
-      "from": "fa680471808d",
-      "text": "b1e23957376f"
+      "from": "18d46f2b02ca",
+      "text": "71efdfd30290"
     },
     "ja": {
-      "from": "fa680471808d",
-      "text": "7c433198e581"
+      "from": "18d46f2b02ca",
+      "text": "2427fd9cbcfc"
     },
     "ko": {
-      "from": "fa680471808d",
-      "text": "ac547a1fd993"
+      "from": "18d46f2b02ca",
+      "text": "79ac2f13674a"
     },
     "pt-BR": {
-      "from": "fa680471808d",
-      "text": "02447e3f7a4a"
+      "from": "18d46f2b02ca",
+      "text": "2953dc1e6eb2"
     },
     "zh-CN": {
-      "from": "fa680471808d",
-      "text": "c66395904ef4"
+      "from": "18d46f2b02ca",
+      "text": "5e2f710ba7b2"
     }
   },
   "factoryAgents:row.effort": {
@@ -197474,7 +197474,7 @@
   "factoryAgents:row.startNew": {
     "de": {
       "from": "db94bcc6459c",
-      "text": "3611a239a952"
+      "text": "a6a8d7c2c67c"
     },
     "es": {
       "from": "db94bcc6459c",
@@ -207844,7 +207844,7 @@
   "factoryInbox:newLine.ask.question": {
     "de": {
       "from": "8bf8e31878a2",
-      "text": "e473247dfcf5"
+      "text": "7a46c57119d1"
     },
     "es": {
       "from": "8bf8e31878a2",
@@ -207912,7 +207912,7 @@
   "factoryInbox:newLine.ask.sign_off": {
     "de": {
       "from": "fd2d42394931",
-      "text": "464581dbbf67"
+      "text": "7980d11864f3"
     },
     "es": {
       "from": "fd2d42394931",
@@ -208252,7 +208252,7 @@
   "factoryInbox:newLine.notes_answered": {
     "de": {
       "from": "014c0ae37f8f",
-      "text": "e5d200452cf0"
+      "text": "0e90070be4f3"
     },
     "es": {
       "from": "014c0ae37f8f",
@@ -208456,7 +208456,7 @@
   "factoryInbox:newLine.reminder_due": {
     "de": {
       "from": "f362f4eaa1c8",
-      "text": "1e31fadaefc1"
+      "text": "1f370cfb19b6"
     },
     "es": {
       "from": "f362f4eaa1c8",
@@ -223960,7 +223960,7 @@
   "factoryLibrary:descriptionEdit.shared": {
     "de": {
       "from": "0272549c04a8",
-      "text": "7c855c950f5f"
+      "text": "e10caa762d30"
     },
     "es": {
       "from": "0272549c04a8",
@@ -224028,7 +224028,7 @@
   "factoryLibrary:descriptionEdit.yours": {
     "de": {
       "from": "e8972654ceed",
-      "text": "8c4142b51387"
+      "text": "6c68b655595a"
     },
     "es": {
       "from": "e8972654ceed",
@@ -232494,7 +232494,7 @@
   "factoryLibrary:margin.failed": {
     "de": {
       "from": "0dad268c116e",
-      "text": "dd125e8c7e6c"
+      "text": "645194a36577"
     },
     "es": {
       "from": "0dad268c116e",
@@ -232698,7 +232698,7 @@
   "factoryLibrary:margin.private": {
     "de": {
       "from": "68c547e2e612",
-      "text": "1fda66af542e"
+      "text": "f86f764302c2"
     },
     "es": {
       "from": "68c547e2e612",
@@ -232902,7 +232902,7 @@
   "factoryLibrary:margin.resolveWait": {
     "de": {
       "from": "4a480cfecd46",
-      "text": "f821ebd678d8"
+      "text": "b34b2cb2234f"
     },
     "es": {
       "from": "4a480cfecd46",
@@ -233072,7 +233072,7 @@
   "factoryLibrary:margin.you": {
     "de": {
       "from": "08b041935798",
-      "text": "0b6722a8adfb"
+      "text": "752dd02be4df"
     },
     "es": {
       "from": "08b041935798",

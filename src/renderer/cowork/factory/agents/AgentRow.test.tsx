@@ -131,20 +131,20 @@ describe("a row's columns", () => {
     expect(rule('.factory-agents .factory-row__time')).toMatch(/display: none;/);
   });
 
-  it('drop the harness label in a list up to 800 px wide, and keep the button and the menu', () => {
+  it('drop the harness label in a list up to 960 px wide, and keep the button and the menu', () => {
     expect(rule('.factory-agents')).toMatch(/container-type: inline-size;/);
-    expect(narrowRule(800, LINE)).toMatch(COLUMNS);
-    expect(narrowRule(800, LINE)).toMatch(/\[line\] minmax\(0, 1fr\) var\(--cost\) \[act\] 84px \[menu\] 26px;/);
-    expect(narrowRule(800, '.factory-agents .factory-row__chips')).toMatch(/display: none;/);
+    expect(narrowRule(960, LINE)).toMatch(COLUMNS);
+    expect(narrowRule(960, LINE)).toMatch(/\[line\] minmax\(0, 1fr\) var\(--cost\) \[act\] 84px \[menu\] 26px;/);
+    expect(narrowRule(960, '.factory-agents .factory-row__chips')).toMatch(/display: none;/);
   });
 
-  it('drop the time and the step too in a list up to 560 px wide, and keep the button and the menu', () => {
-    expect(narrowRule(560, LINE)).toMatch(COLUMNS);
-    expect(narrowRule(560, LINE)).toMatch(/\[line\] minmax\(0, 1fr\) var\(--cost\) \[act\] 72px \[menu\] 26px;/);
-    expect(narrowRule(560, '.factory-agents:has(.factory-agents__cost) .factory-row__line')).toMatch(/--cost: \[cost\] 48px;/);
-    expect(narrowRule(560, '.factory-agents__time,\n  .factory-agents__context .factory-agents__step')).toMatch(/display: none;/);
+  it('drop the time and the step too in a list up to 680 px wide, and keep the button and the menu', () => {
+    expect(narrowRule(680, LINE)).toMatch(COLUMNS);
+    expect(narrowRule(680, LINE)).toMatch(/\[line\] minmax\(0, 1fr\) var\(--cost\) \[act\] 72px \[menu\] 26px;/);
+    expect(narrowRule(680, '.factory-agents:has(.factory-agents__cost) .factory-row__line')).toMatch(/--cost: \[cost\] 48px;/);
+    expect(narrowRule(680, '.factory-agents__time,\n  .factory-agents__context .factory-agents__step')).toMatch(/display: none;/);
     /* The narrower rule wins only by coming later. */
-    expect(css.indexOf('@container (max-width: 560px)')).toBeGreaterThan(css.indexOf('@container (max-width: 800px)'));
+    expect(css.indexOf('@container (max-width: 680px)')).toBeGreaterThan(css.indexOf('@container (max-width: 960px)'));
   });
 });
 
@@ -223,7 +223,7 @@ describe('an Agents row', () => {
   it('orders its menu: what it opens, then Pause and Stop, then End agent and Delete records…', async () => {
     render(rowOf({ ...review, watch_codes: ['asks_in_terminal'], watch_action_code: 'open_terminal' }));
     expect(outline(await openMenu('Review')))
-      .toEqual(['Open', 'Open Terminal', '-', 'Pause', 'Stop', '-', 'End agent', 'Delete records… (once it stops)']);
+      .toEqual(['Open', 'Open Terminal', '-', 'Pause', 'Stop', '-', 'End agent', 'Delete records… (once it pauses or stops)']);
   });
 
   it('offers End agent until the agent has ended', async () => {
@@ -267,7 +267,7 @@ describe('an Agents row', () => {
     const onDeleteRecords = vi.fn();
     render(rowOf(running, { onDeleteRecords }));
     await userEvent.click(screen.getByRole('button', { name: 'More for Build' }));
-    const item = await screen.findByRole('menuitem', { name: 'Delete records… (once it stops)' });
+    const item = await screen.findByRole('menuitem', { name: 'Delete records… (once it pauses or stops)' });
     expect(item).toHaveAttribute('aria-disabled', 'true');
     expect(screen.queryByRole('menuitem', { name: 'Delete records…' })).toBeNull();
     await userEvent.click(item);
@@ -305,8 +305,8 @@ describe('an Agents row', () => {
     expect(stateOf(review.session_id)).toEqual(['Working', '31 min']);
     expect(rowEl(review.session_id)).not.toHaveTextContent(/\$|conversations|served by|no price|unavailable/);
     const menu = await openMenu('Review');
-    expect(outline(menu)).toEqual(['Open', '-', 'Pause', 'Stop', '-', 'End agent', 'Delete records… (once it stops)']);
-    const item = within(menu).getByRole('menuitem', { name: 'Delete records… (once it stops)' });
+    expect(outline(menu)).toEqual(['Open', '-', 'Pause', 'Stop', '-', 'End agent', 'Delete records… (once it pauses or stops)']);
+    const item = within(menu).getByRole('menuitem', { name: 'Delete records… (once it pauses or stops)' });
     expect(item).toHaveAttribute('aria-disabled', 'true');
     await userEvent.click(item);
     expect(onDeleteRecords).not.toHaveBeenCalled();
@@ -691,6 +691,20 @@ describe("an Agents row's Resume and Stop", () => {
     expect(screen.queryByRole('button', { name: 'Resume Build' })).toBeNull();
   });
 
+  it("keeps Resume in the menu while the row's button is Answer, and says there too why it launched nothing", async () => {
+    const resume = vi.spyOn(factoryLaunch, 'resumeAgent').mockResolvedValue({ ok: false, reason: 'unavailable' });
+    const asks: InboxAgent = { ...build, group: 'needs_you', state: 'failed', line_code: 'failed_exit', action_code: 'resume', launch_seq: 4 };
+    const view = render(rowOf(asks, { work: 'needs_you' }));
+    expect(screen.getByRole('button', { name: 'Answer Build' })).toBeVisible();
+    await userEvent.click(within(await openMenu()).getByRole('menuitem', { name: 'Resume' }));
+    expect(resume).toHaveBeenCalledExactlyOnceWith('n1');
+    expect(await screen.findByRole('alert')).toBeVisible();
+    view.rerender(rowOf({ ...asks, line_code: 'transcript_missing' }, { work: 'needs_you' }));
+    expect(within(await openMenu()).getByRole('menuitem', { name: 'Start new agent' })).toBeVisible();
+    view.rerender(rowOf({ ...asks, records_deleted: true }, { work: 'needs_you' }));
+    expect(screen.queryByRole('menuitem', { name: /Resume|Start new agent/ })).toBeNull();
+  });
+
   /* The row says why its Resume launched nothing, as the agent's page does
      (resumeFailedLine), so a Library folder over the agent's config folder
      names both folders here too. */
@@ -732,8 +746,8 @@ describe("an Agents row's Resume and Stop", () => {
     ] as const) {
       const view = render(rowOf({ ...answer, group, state, line_code: state }));
       const menu = await openMenu('Answer');
-      expect(outline(menu), state).toEqual(['Open', '-', ...controls, '-', 'End agent', 'Delete records… (once it stops)']);
-      expect(within(menu).getByRole('menuitem', { name: 'Delete records… (once it stops)' }), state).toHaveAttribute('aria-disabled', 'true');
+      expect(outline(menu), state).toEqual(['Open', '-', ...controls, '-', 'End agent', 'Delete records… (once it pauses or stops)']);
+      expect(within(menu).getByRole('menuitem', { name: 'Delete records… (once it pauses or stops)' }), state).toHaveAttribute('aria-disabled', 'true');
       await userEvent.click(within(menu).getByRole('menuitem', { name: 'Stop' }));
       expect(stop).toHaveBeenLastCalledWith('a1', false, true);
       view.unmount();
@@ -1131,6 +1145,15 @@ describe("a step's earlier attempts", () => {
     view.rerender(attemptOf({ showCost: true, cost: { ...cost, session_id: 'b2' }, attempt: { agent: { ...second, records_deleted: true }, number: 2 } }));
     expect(row().querySelector('.factory-agents__cost')).toHaveTextContent(/^$/);
   });
+
+  it('says after why it was replaced that its records were deleted', () => {
+    const deleted = { agent: { ...second, records_deleted: true }, number: 2 };
+    const view = render(attemptOf({ attempt: deleted, end: { reason: 'no_handoff', note: null } }));
+    expect(lineOf('b2')!.textContent).toBe('No hand-off · ' + RECORDS_LINE);
+    expect(within(rowEl('b2')).getByRole('button', { name: /^Build · Attempt 2/ })).toHaveAccessibleName(expect.stringContaining(RECORDS_LINE));
+    view.rerender(attemptOf({ attempt: deleted }));
+    expect(lineOf('b2')!.textContent).toBe(RECORDS_LINE);
+  });
 });
 
 describe("the coordinator's row", () => {
@@ -1319,7 +1342,8 @@ describe("the coordinator's row", () => {
       show(pausing({}));
       const button = within(row()).getByRole('button', { name: 'Stop Coordinator' });
       await userEvent.click(button);
-      expect(button).toBeDisabled();
+      expect(button).toHaveAttribute('aria-disabled', 'true');
+      expect(button).toHaveFocus();
       expect(stopNow).toHaveBeenCalledTimes(1);
       await act(async () => { answer(false); });
       expect(button).toBeEnabled();
@@ -1446,6 +1470,19 @@ describe("the coordinator's row", () => {
     expect(chipOf('coord')).toHaveTextContent(/^Needs you$/);
     expect(lineOf('coord')).toHaveTextContent(/^Suggests a change$/);
     expect(buttonsOf('coord')).toEqual(['Answer Coordinator']);
+  });
+
+  it("opens its page for its change card, also when its other asks show in its terminal", async () => {
+    const onOpen = vi.fn();
+    const onOpenAgent = vi.fn();
+    const change = ask('change-p1', { kind: 'work_item_change', project_id: 'p1', state: 'open', answerable_in: ['inbox'] });
+    render(<ListGroup aria-label="The coordinator">
+      <CoordinatorRow agent={coordinator({ group: 'working', state: 'working', line_code: 'working', watch_action_code: 'open_terminal' })}
+        changeWaits asks={[change]} projectName={() => 'general'} now={NOW} models={undefined} onOpen={onOpen} onOpenAgent={onOpenAgent} />
+    </ListGroup>);
+    await userEvent.click(screen.getByRole('button', { name: 'Answer Coordinator' }));
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith('coord');
+    expect(onOpenAgent).not.toHaveBeenCalled();
   });
 });
 

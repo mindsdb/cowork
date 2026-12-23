@@ -391,7 +391,7 @@ describe("the coordinator's page while a stop of its coordinator hasn't finished
     const other = stopping({ session_id: 'coord-auth', project_id: 'p2' });
     const view = page({ rows: [stopping(), other] });
     await click(stopButton()!);
-    if (sent === 'sending') expect(stopButton()).toBeDisabled();
+    if (sent === 'sending') expect(stopButton()).toHaveAttribute('aria-disabled', 'true');
     else expect(within(title()).getByText('Stop requested')).toBeVisible();
 
     owner.id = 'coord-auth';
@@ -408,7 +408,7 @@ describe("the coordinator's page while a stop of its coordinator hasn't finished
     const stopNow = vi.spyOn(factoryLaunch, 'stopNow').mockReturnValueOnce(new Promise<boolean>(() => undefined)).mockResolvedValue(true);
     const view = page({ rows: [stopping()] });
     await click(stopButton()!);
-    expect(stopButton()).toBeDisabled();
+    expect(stopButton()).toHaveAttribute('aria-disabled', 'true');
 
     owner.id = 'coord-next';
     show(view, [stopping({ group: 'ended', state: 'done', line_code: 'done', action_code: null }), stopping({ session_id: 'coord-next' })]);

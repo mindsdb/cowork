@@ -3176,7 +3176,7 @@ describe("the coordinators' requests", () => {
     await waitFor(() => expect(row.getByRole('alert')).toHaveTextContent('The note changed. Check it and try again.'));
     expect(restart).not.toHaveBeenCalled();
     expect(row.getByText(/^Written by /)).toHaveTextContent(dayLabel(changed.written_at, Date.now(), 'en'));
-    expect(row.getByText('Changed since the stop')).toBeVisible();
+    expect(row.getByText('Changed since then')).toBeVisible();
     /* Restart now restarts from the note the row shows. */
     await userEvent.click(row.getByRole('button', { name: 'Restart' }));
     await waitFor(() => expect(restart).toHaveBeenCalledExactlyOnceWith('coord-1', 'reviewed', []));

@@ -191,10 +191,10 @@ describe('Coordinator lifecycle cards', () => {
       const panel = render(view(restart));
       expect(card()).toHaveTextContent('It stopped today, 2:30 PM. A restart starts it again from its last note.');
       expect(card()).toHaveTextContent('Written by Coordinator · today, 11:05 AM');
-      expect(card()).not.toHaveTextContent('Changed since the stop');
+      expect(card()).not.toHaveTextContent('Changed since then');
       panel.rerender(view({ ...restart, note: { ...note, version: 3, writer_kind: 'external', written_at: at(14, 45), changed_since_stop: true } }));
       expect(card()).toHaveTextContent('Edited outside Cowork · today, 2:45 PM');
-      expect(card()).toHaveTextContent('Changed since the stop');
+      expect(card()).toHaveTextContent('Changed since then');
       panel.rerender(view({ ...restart, note: { ...note, version: 4, writer_kind: 'user', written_at: at(14, 50), changed_since_stop: true } }));
       expect(card()).toHaveTextContent('Edited by you · today, 2:50 PM');
       expect(host.previewStoppedAgent).not.toHaveBeenCalled();

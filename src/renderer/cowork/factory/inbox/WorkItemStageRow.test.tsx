@@ -295,10 +295,27 @@ describe('the stage row', () => {
 
   it('keeps Pause, and the Stop in its place, off until the Inbox stream is live', () => {
     const view = show({ entry: entryOf(working), agent: working, live: false });
-    expect(screen.getByRole('button', { name: 'Pause Build' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Pause Build' })).toHaveAttribute('aria-disabled', 'true');
     view.unmount();
     show({ entry: entryOf(pausing), agent: pausing, live: false });
-    expect(screen.getByRole('button', { name: 'Stop Build' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Stop Build' })).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it.each([
+    ['stop_no_row', 'Press Esc in its terminal to stop it'],
+    ['stop_dialog', 'Close the dialog in its terminal to stop it'],
+    ['stop_unconfirmed', 'The agent hasn’t confirmed the stop.'],
+  ] as const)("says why a Stop couldn't end the turn, with Stop beside it, for %s", async (line_code, words) => {
+    const stopNow = vi.spyOn(factoryLaunch, 'stopNow').mockResolvedValue(true);
+    const left = { ...working, line_code } as InboxAgent;
+    const view = show({ entry: entryOf(left), agent: left });
+    expect(within(region()).getByText(words)).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Stop Build' }));
+    expect(stopNow).toHaveBeenCalledExactlyOnceWith('build', false, true);
+    view.unmount();
+    const idle = { ...left, group: 'idle', state: 'idle' } as InboxAgent;
+    show({ entry: entryOf(idle), agent: idle });
+    expect(screen.queryByRole('button', { name: 'Stop Build' })).toBeNull();
   });
 
   it("puts Stop in Pause's place while the agent pauses, which ends it at once, and keeps the stage's own word", async () => {

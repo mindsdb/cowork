@@ -84,7 +84,7 @@ import { PauseStopButton } from '../PauseStopButton';
 import { NoteResumeButton, offersNoteResume } from '../resume/NoteResumeButton';
 import { StopNowResult, useStopRequests } from '../useStopNow';
 import { declaredLabel } from '../agentSteps';
-import { agentButton } from './agentControl';
+import { agentButton, offersStop, STOP_LEFT_LINES, stopOptions } from './agentControl';
 import { NameFirstAgentContext } from './firstAgentName';
 import { isPreparedStart } from './PreparedStartCard';
 import type { AnswerRequest } from './WorkItemControls';
@@ -372,11 +372,16 @@ const STOP_MODES: ReadonlySet<StageRowView['mode']> = new Set(['working', 'needs
 /* Pause, or the Stop that takes its place while the agent pauses, with a
    failed request's line beside it. The row has its own Answer, so the button
    is the one the agent's row shows while the agent asks nothing, which is
-   what `working` asks agentButton for. */
+   what `working` asks agentButton for. Where a Stop couldn't end the turn,
+   the row says why and keeps Stop, since it has no menu to hold it. */
 function StopAction({ agent, name, live }: { agent: InboxAgent; name: string; live: boolean }) {
+  const { t } = useTranslation('factory');
   const requests = useStopRequests(agent.session_id, agent.state);
-  const button = agentButton(agent, 'working');
+  const left = agent.line_code !== null && STOP_LEFT_LINES.has(agent.line_code) && agent.state !== 'idle' && offersStop(agent);
+  const button = left ? { kind: 'stop' as const, options: stopOptions(agent) } : agentButton(agent, 'working');
+  const why = left ? t('stop.lines.' + agent.line_code) : null;
   return <>
+    {why && <span className="factory-stage-row__result" title={why}>{why}</span>}
     <StopNowResult state={requests.state} verb={requests.verb} quiet className="factory-stage-row__result" />
     {(button?.kind === 'pause' || button?.kind === 'stop')
       && <PauseStopButton button={button} name={name} requests={requests} disabled={!live} className="factory-stage-row__pause" />}

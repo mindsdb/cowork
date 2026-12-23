@@ -63,21 +63,24 @@
   font-size: 12px;
   white-space: nowrap;
 }
-/* The step in the muted ink, then the line, which gives way, then the earlier
-   attempts' link at the column's end. */
+/* The step in the muted ink, then the line, which gives way first and the step
+   next, then the earlier attempts' link at the column's end. */
 .factory-agents__context {
   display: flex;
   grid-column: line;
   align-items: center;
   gap: 10px;
   min-width: 0;
-  overflow: hidden;
+  /* Leaves room for its links' focus ring. */
+  overflow: clip;
+  overflow-clip-margin: 4px;
   color: var(--ink-3);
   font-size: 13px;
   white-space: nowrap;
 }
 .factory-agents__step {
-  flex: none;
+  flex: 0 10 auto;
+  min-width: 0;
   max-width: 50%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -234,7 +237,8 @@
   overflow-wrap: anywhere;
 }
 .factory-agents__queue {
-  justify-self: stretch;
+  flex: 1 0 100%;
+  min-width: 0;
   margin-top: 2px;
   cursor: auto;
 }
@@ -286,18 +290,19 @@
 }
 /* The list measures its own width. A narrow list hides the harness label and
    cuts the line short, and the smallest window's also hides the time and the
-   step, which the chip's hover holds. The button keeps its column. */
+   step, which the chip's hover holds. Each width leaves the line room with
+   the cost column shown. The button keeps its column. */
 .factory-agents {
   container-type: inline-size;
 }
-@container (max-width: 800px) {
+@container (max-width: 960px) {
   .factory-agents .factory-row__line {
     grid-template-columns: [name] 96px [state] minmax(158px, max-content) [line] minmax(0, 1fr) var(--cost) [act] 84px [menu] 26px;
   }
   .factory-agents .factory-row__chips { display: none; }
   .factory-agents .factory-row__detail { padding-left: 148px; }
 }
-@container (max-width: 560px) {
+@container (max-width: 680px) {
   .factory-agents .factory-row__line {
     grid-template-columns: [name] 80px [state] minmax(92px, max-content) [line] minmax(0, 1fr) var(--cost) [act] 72px [menu] 26px;
     column-gap: 8px;

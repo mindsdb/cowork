@@ -47,7 +47,7 @@ const STOP_UNDER_WAY_LINES: ReadonlySet<LineCode> = new Set([
 /* The lines a Stop leaves when Cowork can't end the turn or see it end: they
    name the terminal's Esc, its open dialog or a stop the agent hasn't
    confirmed. */
-const STOP_LEFT_LINES: ReadonlySet<LineCode> = new Set(['stop_no_row', 'stop_dialog', 'stop_unconfirmed']);
+export const STOP_LEFT_LINES: ReadonlySet<LineCode> = new Set(['stop_no_row', 'stop_dialog', 'stop_unconfirmed']);
 
 /* Every line of a pause or a Stop that hasn't finished. A line that says how
    one ended (stopped_wrote_note, stopped_no_note, stopped_then_sent,
@@ -119,6 +119,12 @@ export function offersPause(agent: StopFields): boolean {
     && !lineIn(agent, PAUSE_LINES) && !lineIn(agent, STOP_UNDER_WAY_LINES);
 }
 
+/* Whether the agent can come back, which a row that shows Answer offers in
+   its menu. */
+export function offersResume(agent: StopFields): boolean {
+  return agent.action_code === 'resume' && !agent.records_deleted;
+}
+
 export type AgentButton =
   | { readonly kind: 'answer' }
   | { readonly kind: 'pause' }
@@ -133,6 +139,6 @@ export function agentButton(agent: StopFields, work: AgentWork): AgentButton | n
     return { kind: 'stop', options: stopOptions(agent) };
   }
   if (lineIn(agent, STOP_LINES)) return null;
-  if (agent.action_code === 'resume' && !agent.records_deleted) return { kind: 'resume' };
+  if (offersResume(agent)) return { kind: 'resume' };
   return chip === 'working' && offersPause(agent) ? { kind: 'pause' } : null;
 }

@@ -1740,7 +1740,7 @@ describe("the Agents list's row menu", () => {
   it('keeps Delete records… off on a running row, and Cancel deletes nothing', async () => {
     await loaded();
     await userEvent.click(within(row('i1')).getByRole('button', { name: 'More for Answer' }));
-    expect(await screen.findByRole('menuitem', { name: 'Delete records… (once it stops)' }))
+    expect(await screen.findByRole('menuitem', { name: 'Delete records… (once it pauses or stops)' }))
       .toHaveAttribute('aria-disabled', 'true');
     await userEvent.keyboard('{Escape}');
 

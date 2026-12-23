@@ -70,7 +70,7 @@ import { trayReadingSince, useOpenTraySends } from '../library/openTraySends';
 import { queueOf, useSendQueue } from '../queue/sendQueueStore';
 import { SendQueueList } from '../queue/SendQueueList';
 import { StopNowResult, useStopRequests, type StopRequests } from '../useStopNow';
-import { agentButton, offersPause, offersStop, STOP_LINES, stopOptions, type AgentButton, type AgentChipState } from '../inbox/agentControl';
+import { agentButton, offersPause, offersResume, offersStop, STOP_LINES, stopOptions, type AgentButton, type AgentChipState } from '../inbox/agentControl';
 import {
   agentTitle, costCell, harnessModel, lineTone, pickHover, rowLabel, rowLine, rowStateTime, stepText, toolsLine,
   terminalPromptLine, watchLine, writtenPage, type CostCell, type LineTone, type StateTime,
@@ -263,22 +263,33 @@ function RowButton({ agent, title, button, requests, trust, onAnswer, onResume, 
 
 interface RowActionsProps extends RowButtonProps {
   items: readonly MoreMenuItem[];
+  /* Whether the row's agent can resume, which the menu offers while the
+     button is Answer. */
+  resumable: boolean;
   /* The menu's last group, under Pause and Stop. */
   after?: readonly MoreMenuItem[];
 }
 
-/* The row's button and its menu, on fixed columns. The menu's Pause and Stop
+/* The row's button and its menu, on fixed columns. A button that is Answer
+   leaves Resume to the menu. The menu's Pause and Stop
    show their hint in Cowork's tooltip bubble left of the menu, and a screen
    reader hears it as the item's description, from the row's hidden copies. */
-function RowActions({ items, after = [], ...button }: RowActionsProps) {
+function RowActions({ items, resumable, after = [], ...button }: RowActionsProps) {
   const { t } = useTranslation('factoryAgents');
-  const { agent, title, requests } = button;
+  const { t: factoryT } = useTranslation('factory');
+  const { agent, title, requests, onResume, resuming } = button;
   const hintId = useId();
+  /* Where Resume's box opens from the menu. */
+  const [menu, setMenu] = useState<HTMLSpanElement | null>(null);
   const control = (verb: 'pause' | 'stop', onClick: () => void): MoreMenuItem => ({
     id: verb, label: <Tooltip content={t(`row.${verb}Hint`)} side="left" sideOffset={20}><span className="block">{t('row.' + verb)}</span></Tooltip>,
     aria: { 'aria-label': t('row.' + verb), 'aria-describedby': `${hintId}-${verb}` }, onClick,
   });
   const controls = [
+    resumable && button.button?.kind === 'answer' && {
+      id: 'resume', label: agent.line_code === 'transcript_missing' ? t('resumeNote.startAgent') : factoryT('agent.resume'), disabled: resuming,
+      onClick: () => { if (menu) onResume(menu); },
+    },
     offersPause(agent) && control('pause', () => { void requests.pause(); }),
     offersStop(agent) && control('stop', () => { void requests.stop(stopOptions(agent)); }),
   ].filter(item => item !== false);
@@ -289,7 +300,7 @@ function RowActions({ items, after = [], ...button }: RowActionsProps) {
       <RowButton {...button} />
       {requests.state === 'accepted' && <StopNowResult state={requests.state} verb={requests.verb} quiet />}
     </span>
-    <span className="factory-agents__menu">
+    <span ref={setMenu} className="factory-agents__menu">
       <MoreMenu quiet items={divided} label={t('row.menu', { agent: title })} />
       <span id={`${hintId}-pause`} hidden>{t('row.pauseHint')}</span>
       <span id={`${hintId}-stop`} hidden>{t('row.stopHint')}</span>
@@ -391,7 +402,8 @@ export function AgentRow({
   const fromNote = resumesFromNote(agent);
   const resume = useAgentResume();
   const exitResume = useRelaunch(agent.session_id, agent.launch_seq ?? undefined, 'resumeAgent');
-  const resumeFailed = button?.kind === 'resume' && !fromNote && exitResume.failed;
+  const resumable = !quiet && offersResume(agent);
+  const resumeFailed = resumable && !fromNote && exitResume.failed;
   function resumeAgent(anchor: HTMLElement) {
     if (fromNote) void resume.requestResume(agent.session_id, { origin: 'agents', anchor, agentName: title });
     else void exitResume.relaunch();
@@ -440,7 +452,7 @@ export function AgentRow({
     trailing={<>
       {showCost && <CostColumn cell={cell} />}
       <RowActions agent={agent} title={title} button={button} requests={requests} trust={trust} onAnswer={answer}
-        onResume={resumeAgent} resuming={fromNote ? resume.pending : exitResume.pending}
+        onResume={resumeAgent} resuming={fromNote ? resume.pending : exitResume.pending} resumable={resumable}
         items={[
           { id: 'open', label: t('row.open'), onClick: open },
           ...(!quiet && opensTerminal(agent) ? [{ id: 'open-terminal', label: factoryT('asks.openTerminal'), onClick: openTerminal }] : []),
@@ -490,6 +502,8 @@ export function AttemptRow({ rowRef, attempt, work, stepTitle, end, listId, cost
   const name = t('attempts.name', { number });
   const reason = end ? t('attempts.reasons.' + end.reason) : null;
   const why = [reason, end?.note ? t('attempts.note', { note: end.note }) : null].filter(Boolean).join(' ');
+  const records = agent.records_deleted ? t('line.recordsDeleted') : null;
+  const line = [why, records].filter(Boolean).join(t('row.separator'));
   const cell: CostCell = showCost ? costCell(agent, cost) : { kind: 'none' };
   const price = cell.kind === 'cost' ? cell.line : null;
   return <DenseRow
@@ -498,11 +512,11 @@ export function AttemptRow({ rowRef, attempt, work, stepTitle, end, listId, cost
     data-session-id={agent.session_id}
     onClick={event => { if (!fromControl(event)) open(); }}
     name={<button type="button" data-item-activator className="factory-agents__name" onClick={open}
-      aria-label={[stepTitle, rowLabel({ title: name, state, step: reason, line: null, picks: null }), price].filter(Boolean).join(' · ')}>{name}</button>}
+      aria-label={[stepTitle, rowLabel({ title: name, state, step: reason, line: records, picks: null }), price].filter(Boolean).join(' · ')}>{name}</button>}
     context={<>
       <StateCell state={state} />
       <span className="factory-agents__context">
-        {why && <RowLine words={why} />}
+        {line && <RowLine words={line} />}
       </span>
     </>}
     detail={agent.codex_telemetry_missing && <CodexTelemetryWarning />}
@@ -558,6 +572,8 @@ export function CoordinatorRow({
   const [answering, setAnswering] = useState(false);
   function answer() {
     if (trust) setAnswering(true);
+    /* Its page's Chat alone shows a change card. */
+    else if (terminalPromptLine(t, agent) === null && ask && isWaitingChangeCard(ask) && onOpen) onOpen(agent.session_id);
     else if (opensTerminal(agent) || !onOpen) openTerminal();
     else onOpen(agent.session_id);
   }
@@ -588,7 +604,7 @@ export function CoordinatorRow({
     chips={[<HarnessLabel key="harness" picks={picks} hover={hover} />]}
     time={null}
     trailing={<RowActions agent={agent} title={title} button={button} requests={requests} trust={trust} onAnswer={answer}
-      onResume={anchor => { void resume.requestResume(agent.session_id, { origin: 'agents', anchor, agentName: title }); }} resuming={resume.pending}
+      onResume={anchor => { void resume.requestResume(agent.session_id, { origin: 'agents', anchor, agentName: title }); }} resuming={resume.pending} resumable={offersResume(agent) && resumesFromNote(agent)}
       items={[
         ...(onOpen ? [{ id: 'open', label: t('row.open'), onClick: () => onOpen(agent.session_id) }] : []),
         ...(opensTerminal(agent) ? [{ id: 'open-terminal', label: factoryT('asks.openTerminal'), onClick: openTerminal }] : []),

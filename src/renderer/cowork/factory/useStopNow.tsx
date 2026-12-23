@@ -25,13 +25,13 @@ export interface StopNowOptions {
 export type StopVerb = 'pause' | 'stop';
 
 /* Pause and Stop for one agent, sharing the state of the latest request.
-   Once the agent's own state (`agentState`) says it no longer runs, an
-   accepted request is over, so its line goes and stays gone once the agent
+   Once the agent's own state (`agentState`) says it no longer runs, the
+   latest request is over, so its line goes and stays gone once the agent
    resumes. */
 export function useStopRequests(sessionId: string, agentState: SessionState | null = null) {
   const [state, setState] = useState<StopNowState>('ready');
   const [verb, setVerb] = useState<StopVerb>('stop');
-  if (state === 'accepted' && agentState !== null && INACTIVE_SESSION_STATES.has(agentState)) setState('ready');
+  if ((state === 'accepted' || state === 'failed') && agentState !== null && INACTIVE_SESSION_STATES.has(agentState)) setState('ready');
   async function send(asked: StopVerb, request: () => Promise<boolean>) {
     setVerb(asked);
     setState('sending');

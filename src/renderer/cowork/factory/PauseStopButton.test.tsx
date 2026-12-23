@@ -79,12 +79,21 @@ describe('PauseStopButton', () => {
     expect(fireEvent.keyDown(button, { key: 'Tab', repeat: true })).toBe(true);
   });
 
-  it('is off while a request is on its way, and while its caller turns it off', () => {
-    const view = render(buttonOf(PAUSE, requestsOf('sending')));
-    expect(screen.getByRole('button', { name: 'Pause Build' })).toBeDisabled();
-    view.rerender(buttonOf(PAUSE, requestsOf('ready'), { disabled: true }));
-    expect(screen.getByRole('button', { name: 'Pause Build' })).toBeDisabled();
+  it('is off while a request is on its way, and while its caller turns it off, and keeps the focus', () => {
+    const view = render(buttonOf(PAUSE, requestsOf()));
+    const button = screen.getByRole('button', { name: 'Pause Build' });
+    button.focus();
+    for (const [state, disabled] of [['sending', false], ['ready', true]] as const) {
+      const requests = requestsOf(state);
+      view.rerender(buttonOf(PAUSE, requests, { disabled }));
+      /* The browser takes the focus from a button with the native attribute. */
+      expect(button).toHaveAttribute('aria-disabled', 'true');
+      expect(button).not.toHaveAttribute('disabled');
+      expect(button).toHaveFocus();
+      fireEvent.click(button);
+      expect(requests.pause).not.toHaveBeenCalled();
+    }
     view.rerender(buttonOf(PAUSE, requestsOf('accepted')));
-    expect(screen.getByRole('button', { name: 'Pause Build' })).toBeEnabled();
+    expect(button).not.toHaveAttribute('aria-disabled', 'true');
   });
 });

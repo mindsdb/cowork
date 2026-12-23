@@ -1,7 +1,7 @@
 /*
  * The button an agent's row and its work item's stage row share for Pause and
  * the Stop that takes its place while the agent pauses. It stays one button,
- * so it keeps the focus. A second press meant for Pause must not stop the
+ * so it keeps the focus, also while it is off. A second press meant for Pause must not stop the
  * agent before it wrote its note, so a new Stop ignores presses for a second,
  * and a key held down presses the button once.
  */
@@ -44,7 +44,7 @@ export function PauseStopButton({ button, name, requests, size = 'sm', disabled 
 
   return <>
     <Tooltip content={hint}>
-      <Button size={size} className={className} disabled={disabled || requests.state === 'sending'}
+      <Button size={size} className={className} disabled={disabled || requests.state === 'sending'} focusableWhenDisabled
         aria-label={t(kind === 'pause' ? 'row.pauseLabel' : 'row.stopLabel', { agent: name })} aria-describedby={hintId}
         onKeyDown={event => { if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault(); }}
         onClick={press}>

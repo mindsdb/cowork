@@ -101,7 +101,7 @@ describe('reviewing and confirming a stopped agent', () => {
     const dialog = within(await screen.findByRole('dialog', { name: 'Resume Build' }));
     expect(dialog.getByText(/Edited outside Cowork/)).toHaveTextContent('Version 4');
     expect(dialog.getByText(/Edited outside Cowork/).querySelector('time')).toHaveAttribute('dateTime', writer.note!.written_at);
-    expect(dialog.getByText('Changed since the stop')).toBeVisible();
+    expect(dialog.getByText('Changed since then')).toBeVisible();
     expect(dialog.getByText('Two tasks are done.')).toBeVisible();
     expect(send).not.toHaveBeenCalled();
     await userEvent.click(dialog.getByRole('button', { name: 'Resume' }));
