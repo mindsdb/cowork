@@ -527,7 +527,7 @@ describe('the Agents list', () => {
     expect(['coord', 'n1', 'n2', 'w1', 'w2', 'i1', 'i2', 's1'].map(buttonOf))
       .toEqual(['Answer', 'Answer', 'Answer', 'Pause', 'Pause', 'Pause', null, null]);
 
-    expect(await menuWords('n1')).not.toContain('Open Terminal');
+    expect(await menuWords('n1')).toContain('Open Terminal');
     const opened = vi.fn();
     const stop = onFactoryAgentPageSelection(opened);
     await userEvent.click((await rowMenu('w2')).getByRole('menuitem', { name: 'Open Terminal' }));
@@ -625,8 +625,8 @@ describe('the Agents list', () => {
     await screen.findByRole('list', { name: 'Coordinator' });
     await waitFor(() => expect(row('coord-gone')).toBeTruthy());
     expect(within(row('coord-gone')).queryByRole('button', { name: /^Open the coordinator/ })).toBeNull();
-    expect(await menuWords('coord-gone')).toEqual(['Pause', 'Stop']);
-    expect(await menuWords('coord')).toEqual(['Open', 'Pause', 'Stop']);
+    expect(await menuWords('coord-gone')).toEqual(['Open Terminal', 'Pause', 'Stop']);
+    expect(await menuWords('coord')).toEqual(['Open', 'Open Terminal', 'Pause', 'Stop']);
     expect([buttonOf('coord'), buttonOf('coord-gone')]).toEqual([null, null]);
     await userEvent.click(within(row('coord')).getByRole('button', { name: /^Open the coordinator/ }));
     expect(onOpenCoordinator).toHaveBeenCalledExactlyOnceWith('coord');

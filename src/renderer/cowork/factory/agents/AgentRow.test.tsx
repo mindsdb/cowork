@@ -226,6 +226,22 @@ describe('an Agents row', () => {
       .toEqual(['Open', 'Open Terminal', '-', 'Pause', 'Stop', '-', 'End agent', 'Delete records… (once it pauses or stops)']);
   });
 
+  it.each(['claude_code', 'codex_tab'] as const)('offers Open Terminal on a %s agent until it has ended', async harness => {
+    const view = render(rowOf({ ...build, harness }));
+    expect(outline(await openMenu())).toContain('Open Terminal');
+    view.unmount();
+    const paused = render(rowOf({ ...build, harness, state: 'stopped', group: 'stopped', line_code: 'stopped_wrote_note', action_code: 'resume' }));
+    expect(outline(await openMenu())).toContain('Open Terminal');
+    paused.unmount();
+    render(rowOf({ ...build, harness, state: 'done', group: 'ended', line_code: 'done' }));
+    expect(outline(await openMenu())).not.toContain('Open Terminal');
+  });
+
+  it.each(['codex_engine', 'anton'] as const)('offers no Open Terminal on an agent of %s, whose page has none', async harness => {
+    render(rowOf({ ...build, harness }));
+    expect(outline(await openMenu())).not.toContain('Open Terminal');
+  });
+
   it('offers End agent until the agent has ended', async () => {
     const onEnd = vi.fn();
     const view = render(rowOf(build, { onEnd }));
@@ -246,7 +262,7 @@ describe('an Agents row', () => {
     const stopped = { ...build, group: 'stopped' as const, state: 'stopped' as const, line_code: 'stopped' as const };
     const view = render(rowOf(stopped, { onDeleteRecords }));
     const menu = await openMenu();
-    expect(outline(menu)).toEqual(['Open', '-', 'End agent', 'Delete records…']);
+    expect(outline(menu)).toEqual(['Open', 'Open Terminal', '-', 'End agent', 'Delete records…']);
     await userEvent.click(within(menu).getByRole('menuitem', { name: 'Delete records…' }));
     expect(onDeleteRecords).toHaveBeenCalledExactlyOnceWith(stopped);
     view.unmount();
@@ -823,7 +839,7 @@ describe("an Agents row's Pause and its wrap-up lines", () => {
   ] as const)('offers Pause before Stop, each with its hover text, in a %s row whose state is %s', async (group, state) => {
     render(rowOf({ ...build, group, state, line_code: state }));
     const menu = await openMenu();
-    expect(outline(menu).slice(0, 4)).toEqual(['Open', '-', 'Pause', 'Stop']);
+    expect(outline(menu).slice(0, 5)).toEqual(['Open', 'Open Terminal', '-', 'Pause', 'Stop']);
     /* The row holds hidden copies of the hints for the items' descriptions. */
     const shown = (hint: string) => screen.queryAllByText(hint).filter(copy => !copy.hidden);
     for (const [item, hint] of [['Pause', PAUSE_HINT], ['Stop', STOP_HINT]]) {
@@ -836,7 +852,7 @@ describe("an Agents row's Pause and its wrap-up lines", () => {
 
   it('offers an idle agent Stop and no Pause, since it has no turn to end', async () => {
     render(rowOf({ ...build, group: 'idle', state: 'idle', line_code: 'idle' }));
-    expect(outline(await openMenu()).slice(0, 4)).toEqual(['Open', '-', 'Stop', '-']);
+    expect(outline(await openMenu()).slice(0, 5)).toEqual(['Open', 'Open Terminal', '-', 'Stop', '-']);
   });
 
   it("gives Pause's and Stop's hints to keyboard and screen-reader users as the items' descriptions", async () => {
@@ -873,7 +889,7 @@ describe("an Agents row's Pause and its wrap-up lines", () => {
     expect(lineOf()!.textContent).toBe(text);
     expect(stateOf()).toEqual(['Pausing', '17 min']);
     const menu = await openMenu();
-    expect(outline(menu).slice(0, 4)).toEqual(['Open', '-', 'Stop', '-']);
+    expect(outline(menu).slice(0, 5)).toEqual(['Open', 'Open Terminal', '-', 'Stop', '-']);
     await userEvent.click(within(menu).getByRole('menuitem', { name: 'Stop' }));
     expect(stopNow).toHaveBeenCalledExactlyOnceWith('n1', false, true);
   });
@@ -1211,9 +1227,9 @@ describe("the coordinator's row", () => {
     expect(screen.getByRole('button', { name: /^Open the coordinator/ })).toBeVisible();
   });
 
-  it('offers no Open Terminal at full watch', async () => {
+  it('offers Open Terminal at full watch too, since its page has a Terminal', async () => {
     show(coordinator({ harness: 'codex_tab', watch_level: 'full' }));
-    expect(outline(await openMenu('Coordinator'))).not.toContain('Open Terminal');
+    expect(outline(await openMenu('Coordinator'))).toContain('Open Terminal');
     expect(screen.queryByText(/Asks show in its terminal/)).toBeNull();
   });
 
@@ -1227,7 +1243,7 @@ describe("the coordinator's row", () => {
     expect(screen.queryByRole('button', { name: /Open/ })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Answer Coordinator' }));
     expect(onOpenAgent).toHaveBeenCalledExactlyOnceWith('coord', true);
-    expect(outline(await openMenu('Coordinator'))).toEqual(['Pause', 'Stop']);
+    expect(outline(await openMenu('Coordinator'))).toEqual(['Open Terminal', '-', 'Pause', 'Stop']);
   });
 
   it('opens its own page from Answer, or its terminal when the row says so', async () => {
@@ -1305,7 +1321,7 @@ describe("the coordinator's row", () => {
     show(coordinator({ group: 'working', state: 'working', line_code: 'working' }));
     expect(buttonsOf('coord')).toEqual([]);
     const menu = await openMenu('Coordinator');
-    expect(outline(menu)).toEqual(['Open', '-', 'Pause', 'Stop']);
+    expect(outline(menu)).toEqual(['Open', 'Open Terminal', '-', 'Pause', 'Stop']);
     expect(within(menu).getByRole('menuitem', { name: 'Pause' })).toHaveAccessibleDescription(PAUSE_HINT);
     expect(within(menu).getByRole('menuitem', { name: 'Stop' })).toHaveAccessibleDescription(STOP_HINT);
     await userEvent.click(within(menu).getByRole('menuitem', { name: 'Pause' }));

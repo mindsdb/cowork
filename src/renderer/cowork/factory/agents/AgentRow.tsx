@@ -120,9 +120,15 @@ export function coordinatorsDot(coordinators: readonly InboxAgent[], changeWaits
   return dots.includes('needs_you') ? 'needs_you' : dots.includes('working') ? 'working' : dots[0];
 }
 
-/* A row whose agent waits on a prompt in its terminal offers Open Terminal. */
+/* Whether the agent waits on a prompt in its terminal, which Answer then opens. */
 export function opensTerminal(agent: InboxAgent): boolean {
   return agent.watch_action_code === 'open_terminal' || agent.action_code === 'open_terminal';
+}
+
+/* Whether the agent has a terminal, so its menu offers Open Terminal: a
+   hosted Claude Code or Codex agent that hasn't ended. */
+function hasTerminal(agent: InboxAgent): boolean {
+  return opensTerminal(agent) || (agent.group !== 'ended' && (agent.harness === 'claude_code' || agent.harness === 'codex_tab'));
 }
 
 /* A press on the row opens the agent, unless it landed on one of the row's
@@ -455,7 +461,7 @@ export function AgentRow({
         onResume={resumeAgent} resuming={fromNote ? resume.pending : exitResume.pending} resumable={resumable}
         items={[
           { id: 'open', label: t('row.open'), onClick: open },
-          ...(!quiet && opensTerminal(agent) ? [{ id: 'open-terminal', label: factoryT('asks.openTerminal'), onClick: openTerminal }] : []),
+          ...(!quiet && hasTerminal(agent) ? [{ id: 'open-terminal', label: factoryT('asks.openTerminal'), onClick: openTerminal }] : []),
         ]}
         after={[
           ...(agent.group !== 'ended' ? [{ id: 'end', label: t('end.confirm'), danger: true, onClick: () => onEnd(agent) }] : []),
@@ -607,7 +613,7 @@ export function CoordinatorRow({
       onResume={anchor => { void resume.requestResume(agent.session_id, { origin: 'agents', anchor, agentName: title }); }} resuming={resume.pending} resumable={offersResume(agent) && resumesFromNote(agent)}
       items={[
         ...(onOpen ? [{ id: 'open', label: t('row.open'), onClick: () => onOpen(agent.session_id) }] : []),
-        ...(opensTerminal(agent) ? [{ id: 'open-terminal', label: factoryT('asks.openTerminal'), onClick: openTerminal }] : []),
+        ...(hasTerminal(agent) ? [{ id: 'open-terminal', label: factoryT('asks.openTerminal'), onClick: openTerminal }] : []),
       ]} />}
     detail={second ? <>
       {agent.codex_telemetry_missing && <CodexTelemetryWarning />}
