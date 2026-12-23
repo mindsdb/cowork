@@ -129,9 +129,9 @@ describe('saving an event with guests', () => {
   ]);
   it('asks first: Save sends the invite', () => {
     const m = editor(true);
-    expect(guestsOf(m)).toEqual(['Dana Example']);
+    expect(guestsOf(m)).toEqual({ names: ['Dana Example'], invites: true, dialog: false });
     const save = m.window!.elements.find((e) => e.label === 'Save')!.ref;
-    expect(guardQuestion({ tool: 'click', args: { element: save } }, m)).toBe('Save "Planning" and send it to Dana Example? Say yes to go ahead.');
+    expect(guardQuestion({ tool: 'click', args: { element: save } }, m)).toBe('Save and send invites to Dana Example? Say yes to go ahead.');
   });
   it('asks first for Done on a form with recipients', () => {
     const m = mapOf('Mail Example', [
@@ -139,7 +139,19 @@ describe('saving an event with guests', () => {
       { role: 'AXButton', title: 'Done', frame: [1, 40, 60, 20] },
     ]);
     const done = m.window!.elements.find((e) => e.label === 'Done')!.ref;
-    expect(guardQuestion({ tool: 'click', args: { element: done } }, m)).toBe('Done and send it to dana@example.com, lee@example.com? Say yes to go ahead.');
+    expect(guardQuestion({ tool: 'click', args: { element: done } }, m)).toBe('Done and send it to dana@example.com and lee@example.com? Say yes to go ahead.');
+  });
+  it("reads guests the server's way: a guests field's value, split, times dropped; more than 5 named as 3 and N more", () => {
+    const six = 'Dana Example, Jonas Mockley; Lee Sample; Ari Placeholder, Kim Demo, Sam Testcase';
+    const m = mapOf('Calendar Example', [
+      { role: 'AXTextField', title: 'Add guests', value: six, frame: [1, 1, 100, 20] },
+      { role: 'AXTextField', title: 'to', value: '3:30 PM', frame: [1, 30, 100, 20] },
+      { role: 'AXButton', title: 'Create', frame: [1, 60, 60, 20] },
+    ]);
+    expect(guestsOf(m).names).toEqual(['Dana Example', 'Jonas Mockley', 'Lee Sample', 'Ari Placeholder', 'Kim Demo', 'Sam Testcase']);
+    const create = m.window!.elements.find((e) => e.label === 'Create')!.ref;
+    expect(guardQuestion({ tool: 'click', args: { element: create } }, m)).toBe('Create and send invites to Dana Example, Jonas Mockley, Lee Sample and 3 more? Say yes to go ahead.');
+    expect(guardQuestion({ tool: 'key', args: { keys: 'cmd+s' } }, m)).toBe('Save and send invites to Dana Example, Jonas Mockley, Lee Sample and 3 more? Say yes to go ahead.');
   });
   it('does not ask for an event with no guests', () => {
     const m = editor(false);
@@ -181,5 +193,27 @@ describe('Return in a terminal or a chat open in a browser tab', () => {
     expect(guardQuestion({ tool: 'key', args: { keys: 'return' } }, chat)).toBe('Send "see you at three" in Slack – Example Co? Say yes to go ahead.');
     const docs = mapOf('Google Chrome', [{ role: 'AXTextField', title: 'Search', value: 'weather', focused: true, frame: [1, 1, 100, 20] }], new RefTable(), 'Search Example');
     expect(guardQuestion({ tool: 'key', args: { keys: 'return' } }, docs)).toBeNull();
+  });
+});
+
+describe('Return after typed text asks by default', () => {
+  const field = (role: string, title: string, extra: Array<Omit<RawNode, 'k' | 'p'>> = [], window = 'Example') =>
+    mapOf('Google Chrome', [{ role, title, value: 'see you at three', focused: true, frame: [1, 1, 100, 20] }, ...extra], new RefTable(), window);
+  const ret = { tool: 'key', args: { keys: 'return' } };
+  it('asks in an unnamed web chat (a composer) and an unnamed web terminal (a web area), whatever the title', () => {
+    expect(guardQuestion(ret, field('AXTextArea', 'Message', [], 'Acme Team'))).toBe('Press Return with "see you at three" in Acme Team? It may send or run it. Say yes to go ahead.');
+    // A web terminal: its focused input is a text area that reads empty (the line lives in the page).
+    const term = mapOf('Google Chrome', [{ role: 'AXTextArea', title: 'Terminal input', value: '', focused: true, frame: [1, 1, 100, 20] }], new RefTable(), 'demo-box');
+    expect(guardQuestion(ret, term)).toBe('Press Return in demo-box? It may send or run it. Say yes to go ahead.');
+    expect(guardQuestion(ret, field('AXTextField', 'Reply', [{ role: 'AXButton', title: 'Send', frame: [1, 30, 40, 20] }], 'Acme Team'))).toMatch(/^Press Return/);
+  });
+  it('lets Return through where it only searches or moves on', () => {
+    expect(guardQuestion(ret, field('AXSearchField', 'Search mail'))).toBeNull();
+    expect(guardQuestion(ret, field('AXTextField', 'Find in page'))).toBeNull();
+    expect(guardQuestion(ret, field('AXTextField', 'Address and search bar'))).toBeNull();
+    expect(guardQuestion(ret, field('AXTextField', 'Name box'))).toBeNull();
+    expect(guardQuestion(ret, field('AXTextField', 'B6'))).toBeNull();
+    // A single-line field in a form that sends to no one.
+    expect(guardQuestion(ret, field('AXTextField', 'City', [{ role: 'AXButton', title: 'Next', frame: [1, 30, 40, 20] }]))).toBeNull();
   });
 });

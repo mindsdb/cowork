@@ -178,24 +178,84 @@ const clip = (v: unknown, n: number) => { const s = String(v ?? '').replace(/\s+
  * The guard: a call that sends, posts, deletes, quits or runs is asked about first, with what it acts on; null for
  * any other. The question is said as is; the call runs only after a yes.
  */
-const SAVES = /^(?:save|done|update|guardar|listo|actualizar)$/iu;
-const GUESTS = /^(?:guests|invitees|attendees|participants|invitados|asistentes)$/iu;
-const RECIPIENTS = /^(?:to|cc|bcc|recipients?|share with|invite|para|destinatarios?)$/iu;
+const SAVES = /^(?:save|done|update|create|ok|guardar|listo|hecho|actualizar|crear|aceptar)$/iu;
+const GUEST_WORDS = /guests|attendees|invitees|participants|invitados|asistentes|participantes/iu;
+const RECIPIENT_FIELD = /^(?:to|cc|bcc|para)\b|recipients|destinatarios/iu;
+const INVITE_DIALOG = /send invit|invitations|send updates|notify guests|email guests|enviar invitaci|notificar a los invitados/iu;
+const LISTED = new Set(['row', 'cell', 'statictext', 'token', 'listitem']);
 
-/** Who a Save/Done/Update sends to: a form's recipients field, and the guests an open event editor lists (the text
- * after its Guests group, up to the next field). */
-export function guestsOf(m: ComputerMap): string[] {
+/**
+ * Who a save sends to, as cowork-server's guard reads it (#1485): {names, invites}. Names come from a guests field's
+ * value ("Add guests" counts), a To/Cc/Bcc/Para or recipients field, and the rows, cells, text, tokens or list items
+ * inside a structure named for guests (not Add/Remove/Invite/Search). Values split on , ; and newlines; an entry that
+ * starts with a digit is dropped ("to 3:30 PM" is not a person). `invites`: guests, or an invite dialog, rather than
+ * a To-only form.
+ */
+export function guestsOf(m: ComputerMap): { names: string[]; invites: boolean; dialog: boolean } {
   const els = m.window?.elements ?? [];
-  const out: string[] = [];
-  // A form's recipients: a To / Recipients / Share with field that holds names.
-  for (const e of els) if (TEXTY.has(e.role) && RECIPIENTS.test(e.label.trim()) && String(e.value ?? '').trim()) out.push(...String(e.value).split(/[,;]\s*/).filter(Boolean).map((x) => clip(x, 60)));
-  const at = els.findIndex((e) => GUESTS.test(e.label.trim()));
-  if (at < 0) return out;
-  for (const e of els.slice(at + 1)) {
-    if (TEXTY.has(e.role) || e.role === 'button') break;
-    if (e.role === 'statictext' && e.label.trim()) out.push(clip(e.label, 60));
+  const names: string[] = [];
+  let invites = false;
+  const add = (v: string) => { for (const x of v.split(/[,;\n]/).map((y) => y.trim()).filter((y) => y && !/^\d/.test(y))) if (!names.includes(x)) names.push(clip(x, 60)); };
+  for (const e of els) {
+    if (!TEXTY.has(e.role) && e.role !== 'token') continue;
+    const v = String(e.value ?? '').trim();
+    if (GUEST_WORDS.test(e.label)) { invites = true; if (v) add(v); } else if (RECIPIENT_FIELD.test(e.label.trim()) && v) add(v);
   }
-  return out;
+  const guestAreas = new Set((m.window?.structure ?? []).filter((s) => GUEST_WORDS.test(s.label)).map((s) => s.ref));
+  for (const e of els) {
+    if (!e.in || !guestAreas.has(e.in) || !LISTED.has(e.role)) continue;
+    const text = (e.label || String(e.value ?? '')).trim();
+    if (text && !/^(?:add|remove|invite|search)\b/i.test(text)) { invites = true; add(text); }
+  }
+  // An event editor whose guests are listed as text after a Guests group (no structure of their own).
+  const at = els.findIndex((e) => GUEST_WORDS.test(e.label) && !TEXTY.has(e.role));
+  if (at >= 0) {
+    for (const e of els.slice(at + 1)) {
+      if (TEXTY.has(e.role) || e.role === 'button') break;
+      const text = (e.label || String(e.value ?? '')).trim();
+      if (LISTED.has(e.role) && text && !/^(?:add|remove|invite|search)\b/i.test(text)) { invites = true; add(text); }
+    }
+  }
+  const dialog = (m.window?.structure ?? []).some((s) => s.kind === 'dialog' && (INVITE_DIALOG.test(s.label) || els.some((e) => e.in === s.ref && INVITE_DIALOG.test(`${e.label} ${e.value ?? ''}`))));
+  if (!names.length) invites = false;
+  return { names, invites: invites || dialog, dialog };
+}
+
+const andList = (xs: string[]) => {
+  const shown = xs.length > 5 ? xs.slice(0, 3) : xs;
+  const more = xs.length - shown.length;
+  if (more) return `${shown.join(', ')} and ${more} more`;
+  return shown.length < 2 ? shown.join('') : `${shown.slice(0, -1).join(', ')} and ${shown.at(-1)}`;
+};
+
+/** The save guard's question, as the server words it; null when the save sends to no one. */
+function saveQuestion(label: string, m: ComputerMap): string | null {
+  const g = guestsOf(m);
+  if (!g.names.length && !g.dialog) return null;
+  const what = g.invites ? 'send invites' : 'send it';
+  return `${clip(label, 60)} and ${what}${g.names.length ? ` to ${andList(g.names)}` : ''}? Say yes to go ahead.`;
+}
+
+/** Roles where an empty field's Return sends nothing typed, and controls where Return presses the control. */
+const KNOWN_ONE_LINE = new Set(['textfield', 'searchfield', 'combobox']);
+const CONTROLS = new Set(['button', 'checkbox', 'radiobutton', 'popupbutton', 'popup', 'menuitem', 'link', 'tab', 'row', 'disclosure', 'slider', 'incrementor']);
+const SEARCHY = /^(?:search|find)\b|\b(?:search|find)$/i;
+const ADDRESS = /^(?:address(?: and search)? bar|location|url|address)$/i;
+const CELLISH = /^(?:name box|[a-z]{1,3}\d{1,7})$/i;
+
+/**
+ * Where Return after typed text only searches or moves on: a search field, the browser's address bar, a spreadsheet
+ * cell or its name box, or a single-line field in a form that sends to no one (no send/post/submit button, no
+ * recipients). Text areas, composers, web areas and unknown roles are not.
+ */
+export function returnOnlyMovesOn(f: MapElement, m: ComputerMap): boolean {
+  const label = f.label.trim();
+  if (f.role === 'searchfield' || f.role === 'searchbox' || SEARCHY.test(label)) return true;
+  if (ADDRESS.test(label)) return true;
+  if (f.role === 'cell' || CELLISH.test(label)) return true;
+  if (f.role !== 'textfield') return false;
+  const els = m.window?.elements ?? [];
+  return !els.some((e) => e.role === 'button' && RISKY.test(clip(e.label, 60))) && !guestsOf(m).names.length;
 }
 
 export function guardQuestion(call: ApiCall, m: ComputerMap): string | null {
@@ -205,15 +265,22 @@ export function guardQuestion(call: ApiCall, m: ComputerMap): string | null {
   if (call.tool === 'click' || call.tool === 'press' || call.tool === 'dialog.dismiss') {
     const e = element(m, call.tool === 'dialog.dismiss' ? args.button : args.element);
     // Saving an event or a form with guests or recipients sends it to them (the per-tool live run clicked Save on an
-    // event with a guest without asking): asked first, with who it goes to.
-    const guests = e && SAVES.test(clip(e.label, 60)) ? guestsOf(m) : [];
-    if (e && guests.length) {
-      const title = (m.window?.elements ?? []).find((x) => TEXTY.has(x.role) && /title/i.test(x.label) && x.value)?.value;
-      return `${clip(e.label, 60)}${title ? ` "${clip(title, 80)}"` : ''} and send it to ${guests.slice(0, 3).join(', ')}${guests.length > 3 ? ` and ${guests.length - 3} more` : ''}? Say yes to go ahead.`;
-    }
+    // event with a guest without asking): asked first, with who it goes to. Before the send/delete label guard, as
+    // the server's.
+    const saving = e && (SAVES.test(clip(e.label, 60)) || RISKY.test(clip(e.label, 60))) ? saveQuestion(e.label, m) : null;
+    if (saving) return saving;
     if (!e || !RISKY.test(clip(e.label, 60))) return null;
     const text = draft();
     return `${clip(e.label, 60)}${text ? ` "${clip(text, 120)}"` : ''}${app ? ` in ${app}` : ''}? Say yes to go ahead.`;
+  }
+  if (call.tool === 'menu.select') {
+    const path = findRef(m, String(args.menu ?? ''))?.menu?.path ?? (Array.isArray(args.path) ? args.path.map(String) : []);
+    const last = path.at(-1) ?? '';
+    if (SAVES.test(last) || RISKY.test(last)) { const q = saveQuestion(last, m); if (q) return q; }
+  }
+  if (call.tool === 'key' && /^(?:cmd|command|⌘)\s*\+\s*s$/i.test(String(args.keys ?? '').trim())) {
+    const q = saveQuestion('Save', m);
+    if (q) return q;
   }
   if (call.tool === 'key' && /^(?:return|enter)$/i.test(String(args.keys ?? '').trim())) {
     const focused = (m.window?.elements ?? []).find((e) => e.focused);
@@ -223,8 +290,18 @@ export function guardQuestion(call: ApiCall, m: ComputerMap): string | null {
     // Named by the app, or by the page when only its title says what it is.
     const where = (byApp: boolean) => (byApp || !title ? app : clip(title, 60));
     if (inTerminal) return `Run${focused?.value ? ` "${clip(focused.value, 120)}"` : ' that'} in ${where(TERMINALS.test(app))}? Say yes to go ahead.`;
-    if (inChat && focused && TEXTY.has(focused.role) && String(focused.value ?? '').trim()) return `Send "${clip(focused.value, 120)}" in ${where(CHAT.test(app))}? Say yes to go ahead.`;
-    return null;
+    const typed = focused ? String(focused.value ?? '').trim() : '';
+    if (typed && inChat) return `Send "${clip(typed, 120)}" in ${where(CHAT.test(app))}? Say yes to go ahead.`;
+    // Default safe: Return asks unless the field is plainly one where Return only searches or moves on. Title words
+    // are only an extra signal: the next web terminal or chat will have another name. A text area, or a field of a
+    // role not known here, asks even when it reads empty (a web terminal keeps its line outside its input), and so
+    // does a page whose focus can't be read.
+    const generic = () => `Press Return${typed ? ` with "${clip(typed, 120)}"` : ''} in ${where(false)}? It may send or run it. Say yes to go ahead.`;
+    if (!focused) return (m.window?.structure ?? []).some((x) => x.kind === 'web_area') ? generic() : null;
+    if (returnOnlyMovesOn(focused, m)) return null;
+    if (KNOWN_ONE_LINE.has(focused.role) && !typed) return null;
+    if (CONTROLS.has(focused.role)) return null;
+    return generic();
   }
   if (call.tool === 'app.quit') {
     const hit = typeof args.app === 'string' ? findRef(m, args.app)?.app : null;
