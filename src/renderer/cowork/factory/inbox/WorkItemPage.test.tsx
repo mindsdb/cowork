@@ -129,16 +129,18 @@ it('drops "Copied" when the page shows another work item', async () => {
   expect(within(details).queryByRole('status')).toBeNull();
 });
 
-it("lists in Details only the fields Properties doesn't show", async () => {
+it('keeps full repository names and base branches in Details after creating the work branch', async () => {
   render(<WorkItemPage entry={entry({
     sources: [{ provider: 'linear', ref: 'NW-128', url: 'https://linear.app/northwind/issue/NW-128' }],
-    repositories: [{ repo: 'northwind/app', base_branch: 'main' }] as InboxWorkItem['repositories'],
-    parts: [{ label: 'A', behavior: 'b', state: 'running', session_id: null, ticket_ref: null, agent_step: null }] as InboxWorkItem['parts'],
+    repositories: [{ resource_id: 'app', repo: 'northwind/app', base_branch: 'main', branch_created_at: minutesAgo(5), tier_key: null }],
+    parts: [{ label: 'A', behavior: 'b', state: 'running', session_id: null, ticket_ref: null, agent_step: null,
+      low_hours: 1, high_hours: 2, branch: null, repository_ids: ['app'], failure: null }],
     combined_from: ['8b2d4e6f-1a3c-4e5d-8f7a-9b0c1d2e3f4a'],
   })} titleOf={() => 'Fix the flaky login test'} models={undefined} />);
   const details = await openDetails();
   expect(Array.from(details.querySelectorAll('dt'), term => term.textContent))
     .toEqual(['ID', 'Sources', 'Repositories', 'Parts', 'Combined from']);
+  expect(within(details).getByText('northwind/app from main')).toBeVisible();
   expect(within(details).queryByText(BRANCH)).toBeNull();
 });
 

@@ -482,7 +482,10 @@
       "ticket": "티켓",
       "created": "생성",
       "noneYet": "아직 없음",
-      "prLine": "#{number} · {state} · CI {ci}",
+      "from": "기준 브랜치",
+      "on": "작업 브랜치",
+      "part": "파트 {label}",
+      "prLine": "· {state} · CI {ci}",
       "createdBy": "{day}, 내가 생성",
       "createdByAgent": "{day}, {agent}이(가) 생성"
     },
