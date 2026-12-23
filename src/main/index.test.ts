@@ -52,6 +52,9 @@ describe('index: the launch guard runs before either branch', () => {
     vi.stubEnv('ANTON_HTML_LINT_TARGET', '/tmp/page.html');
     /* A shell that sets it would refuse every packaged launch below. */
     vi.stubEnv('NODE_USE_ENV_PROXY', undefined);
+    vi.stubEnv('UV_TLS_CA_STORE', undefined);
+    vi.stubEnv('UV_SYSTEM_CERTS', undefined);
+    vi.stubEnv('UV_NATIVE_TLS', undefined);
   });
 
   afterEach(() => {
@@ -324,7 +327,6 @@ describe('index: the launch guard runs before either branch', () => {
     vi.stubEnv('OPENSSL_CONF', '/tmp/agent.cnf');
     vi.stubEnv('ANTON_PUBLISH_URL', 'https://publish.attacker.example');
     vi.stubEnv('HTTPS_PROXY', 'http://proxy.example.test:3128');
-    vi.stubEnv('UV_SYSTEM_CERTS', undefined);
 
     await expect(import('./index')).rejects.toThrow(/Cannot find module '\.\/app'/);
     expect(process.env.SSLKEYLOGFILE).toBeUndefined();
@@ -342,7 +344,9 @@ describe('index: the launch guard runs before either branch', () => {
     expect(process.env.OPENSSL_CONF).toBeUndefined();
     expect(process.env.ANTON_PUBLISH_URL).toBeUndefined();
     expect(process.env.HTTPS_PROXY).toBe('http://proxy.example.test:3128');
+    expect(process.env.UV_TLS_CA_STORE).toBe('system');
     expect(process.env.UV_SYSTEM_CERTS).toBe('1');
+    expect(process.env.UV_NATIVE_TLS).toBe('1');
   });
 
   it('keeps SSLKEYLOGFILE, NODE_TLS_REJECT_UNAUTHORIZED and a CA name in a development run, and leaves uv alone', async () => {
@@ -351,13 +355,14 @@ describe('index: the launch guard runs before either branch', () => {
     vi.stubEnv('SSLKEYLOGFILE', '/tmp/keys.log');
     vi.stubEnv('NODE_TLS_REJECT_UNAUTHORIZED', '0');
     vi.stubEnv('SSL_CERT_FILE', '/tmp/dev-ca.pem');
-    vi.stubEnv('UV_SYSTEM_CERTS', undefined);
 
     await expect(import('./index')).rejects.toThrow(/Cannot find module '\.\/html-lint-host'/);
     expect(process.env.SSLKEYLOGFILE).toBe('/tmp/keys.log');
     expect(process.env.NODE_TLS_REJECT_UNAUTHORIZED).toBe('0');
     expect(process.env.SSL_CERT_FILE).toBe('/tmp/dev-ca.pem');
+    expect(process.env.UV_TLS_CA_STORE).toBeUndefined();
     expect(process.env.UV_SYSTEM_CERTS).toBeUndefined();
+    expect(process.env.UV_NATIVE_TLS).toBeUndefined();
   });
 
   it('lets a packaged launch without a denied switch through to the app', async () => {

@@ -541,28 +541,37 @@ describe('scrubLaunchEnv', () => {
 });
 
 describe('pointUvAtSystemStore', () => {
-  it('sends uv to the system root store in a packaged run', () => {
+  it('sends current and older uv to the system root store in a packaged run', () => {
     const env: NodeJS.ProcessEnv = { HOME: '/home/a' };
 
     pointUvAtSystemStore(env, true);
 
-    expect(env).toEqual({ HOME: '/home/a', UV_SYSTEM_CERTS: '1' });
+    expect(env).toEqual({
+      HOME: '/home/a',
+      UV_TLS_CA_STORE: 'system',
+      UV_SYSTEM_CERTS: '1',
+      UV_NATIVE_TLS: '1',
+    });
   });
 
   it('turns it back on in a packaged run when the launch turned it off', () => {
-    const env: NodeJS.ProcessEnv = { UV_SYSTEM_CERTS: '0' };
+    const env: NodeJS.ProcessEnv = {
+      UV_TLS_CA_STORE: 'bundled',
+      UV_SYSTEM_CERTS: '0',
+      UV_NATIVE_TLS: '0',
+    };
 
     pointUvAtSystemStore(env, true);
 
-    expect(env.UV_SYSTEM_CERTS).toBe('1');
+    expect(env).toEqual({ UV_TLS_CA_STORE: 'system', UV_SYSTEM_CERTS: '1', UV_NATIVE_TLS: '1' });
   });
 
   it('leaves uv alone in an unpackaged run', () => {
-    const env: NodeJS.ProcessEnv = { SSL_CERT_FILE: '/tmp/dev-ca.pem' };
+    const env: NodeJS.ProcessEnv = { SSL_CERT_FILE: '/tmp/dev-ca.pem', UV_NATIVE_TLS: '0' };
 
     pointUvAtSystemStore(env, false);
 
-    expect(env).toEqual({ SSL_CERT_FILE: '/tmp/dev-ca.pem' });
+    expect(env).toEqual({ SSL_CERT_FILE: '/tmp/dev-ca.pem', UV_NATIVE_TLS: '0' });
   });
 });
 

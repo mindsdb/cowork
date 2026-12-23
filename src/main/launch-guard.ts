@@ -266,11 +266,14 @@ export function scrubLaunchEnv(env: NodeJS.ProcessEnv, packaged: boolean): void 
 /* Sends uv to the operating system's root store in a packaged run, in place of
  * the CA names scrubLaunchEnv deletes. The app runs uv to install and update
  * the server, and the agent runs it to install packages; both inherit this
- * environment. With UV_SYSTEM_CERTS set, uv trusts the store where IT installs
- * a corporate root, as the server and main's Node clients do. A uv older than
- * the name ignores it and keeps its bundled roots. */
+ * environment. uv 0.14 reads UV_TLS_CA_STORE first. Older installations
+ * use UV_SYSTEM_CERTS or its predecessor UV_NATIVE_TLS. */
 export function pointUvAtSystemStore(env: NodeJS.ProcessEnv, packaged: boolean): void {
-  if (packaged) env.UV_SYSTEM_CERTS = '1';
+  if (packaged) {
+    env.UV_TLS_CA_STORE = 'system';
+    env.UV_SYSTEM_CERTS = '1';
+    env.UV_NATIVE_TLS = '1';
+  }
 }
 
 export interface RunIdentity {
