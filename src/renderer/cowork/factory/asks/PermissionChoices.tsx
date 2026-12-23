@@ -66,7 +66,7 @@ export function PermissionChoices({ ask, grant, disabled, onChoose }: {
   const scope = scopeLine(ask);
   return <fieldset className="factory-ask__question factory-ask__permission-choices" disabled={disabled}>
     <legend>{t('asks.permission.lasting')}</legend>
-    {scope && <p className="text-sm text-ink-2">{t(scope)}</p>}
+    {scope && <p className="factory-ask__permission-scope text-sm">{t(scope)}</p>}
     <div className="factory-ask__choices">{grant.choices.map(choice => {
       const confirming = armed === choice.decision;
       const warningId = `${ask.ask_id}-${choice.decision}-warning`;
