@@ -119,12 +119,18 @@ describe.skipIf(!sidecar)('Claude Code folder trust, both ways', () => {
     }
   });
 
-  /* A Codex tab names its folders as its sandbox's writable_roots, and none
-     here, where it doesn't ask first: extra-folders-both-ways.test.ts holds
-     them. */
-  it('starts every Codex launch as the base does, but for --add-dir and the longer wait on Cowork’s tools', () => {
+  /* The older go in this grid did not ask first. Its restore still starts
+     read-only and replaces any saved grants with the same ordered folders
+     the base passed one by one. Compare every other argument as before. */
+  it('keeps the Codex launch and restores its folders under an explicit read-only sandbox', () => {
     for (const { before, after } of pairs().filter((pair) => isCodex(pair.before))) {
-      expect(after, before.cell).toEqual(withQuestionWait({ ...before, args: withoutAddDirs(before.args) }));
+      const args = withoutAddDirs(before.args);
+      if (before.shape === 'codex_restore') {
+        expect(args[0]).toBe('resume');
+        args.splice(1, 0, '--sandbox', 'read-only', '--ask-for-approval', 'on-request',
+          '-c', `sandbox_workspace_write.writable_roots=${JSON.stringify(addDirs(before.args))}`);
+      }
+      expect(after, before.cell).toEqual(withQuestionWait({ ...before, args }));
     }
   });
 
