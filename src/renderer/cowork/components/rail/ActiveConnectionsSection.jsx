@@ -9,7 +9,7 @@ import { Button } from '../ui';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../ui/Modal';
 import { useTranslation } from '../../../lib/i18n';
 import { fetchConnectionToolContext } from '../../api';
-import { connectionMuteKey } from '../../lib/connectionMutes';
+import { connectionMuteKey, matchesConnectionEntry, normalizeComposerDisabledConnections } from '../../lib/connectionMutes';
 import { isCustomMcp } from '../../lib/customMcp';
 
 /**
@@ -166,7 +166,7 @@ function ToolContextLine({ connection, name, row, loading, onManageTools }) {
  *
  * @param {object} props
  * @param {object[]} props.connections The composer's connection list for this chat.
- * @param {{ engine: string, name: string }[]} [props.disabledConnections] The chat's turned-off connections.
+ * @param {{ engine: string, name: string, datasource_id?: number, shared?: boolean }[]} [props.disabledConnections] The chat's turned-off connections.
  * @param {(connection: object, useInChat: boolean) => void} [props.onToggleConnection]
  *   Turns a connection on (`true`) or off (`false`) for this chat.
  * @param {(connection: object) => void} [props.onManageTools] Opens a connection's settings, where its tools are switched.
@@ -176,7 +176,8 @@ export function ActiveConnectionsSection({ connections, disabledConnections = []
   const hasMcp = Array.isArray(connections) && connections.some((c) => isMcpConnection(c) && !needsReconnect(c));
   const context = useToolContext(disabledConnections, hasMcp);
   if (!Array.isArray(connections) || connections.length === 0) return null;
-  const off = new Set((disabledConnections || []).map((d) => connectionMuteKey(d.engine, d.name)));
+  const off = normalizeComposerDisabledConnections(disabledConnections);
+  const sharedLabel = t('composer.menu.sharedWithYou', { ns: 'chat' });
   const rows = new Map((context.rows || []).map((row) => [connectionMuteKey(row.engine, row.name), row]));
   return (
     <section className="flex flex-col gap-0.5" aria-label={t('rail.context.activeConnections')}>
@@ -187,17 +188,18 @@ export function ActiveConnectionsSection({ connections, disabledConnections = []
       </div>
       <div className="px-1 pb-1 text-[11px] text-ink-4 leading-[1.5]">{t('rail.context.connectionsHint')}</div>
       {connections.map((connection) => {
-        const key = connectionMuteKey(connection.engine, connection.name);
-        const muted = off.has(key);
+        const muted = off.some((entry) => matchesConnectionEntry(entry, connection));
         const name = connectionName(connection);
+        const kind = connectionKind(connection, t);
+        const switchName = connection.sharedWithYou ? `${name} · ${sharedLabel}` : name;
         const revoked = needsReconnect(connection);
         return (
-          <div key={`${connection.engine}:${connection.name}`} className="flex items-start gap-2 px-1 py-1">
+          <div key={connection.datasourceId != null ? `datasource:${connection.datasourceId}` : `${connection.engine}:${connection.name}`} className="flex items-start gap-2 px-1 py-1">
             <span className="flex-1 min-w-0 flex flex-col">
               <span className={`text-sm font-medium truncate${muted ? ' text-ink-3' : ''}`}>{name}</span>
-              <span className="text-xs text-ink-3 truncate">{connectionKind(connection, t)}</span>
+              <span className="text-xs text-ink-3 truncate">{connection.sharedWithYou ? `${kind} · ${sharedLabel}` : kind}</span>
               {!muted && !revoked && isMcpConnection(connection) && (
-                <ToolContextLine connection={connection} name={name} row={rows.get(key)} loading={context.loading} onManageTools={onManageTools} />
+                <ToolContextLine connection={connection} name={name} row={rows.get(connectionMuteKey(connection.engine, connection.name))} loading={context.loading} onManageTools={onManageTools} />
               )}
             </span>
             {revoked ? (
@@ -208,8 +210,8 @@ export function ActiveConnectionsSection({ connections, disabledConnections = []
                 role="switch"
                 aria-checked={!muted}
                 aria-label={muted
-                  ? t('rail.context.enableConnection', { name })
-                  : t('rail.context.disableConnection', { name })}
+                  ? t('rail.context.enableConnection', { name: switchName })
+                  : t('rail.context.disableConnection', { name: switchName })}
                 className={`toggle shrink-0${muted ? '' : ' on'}`}
                 disabled={typeof onToggleConnection !== 'function'}
                 onClick={() => onToggleConnection(connection, muted)}

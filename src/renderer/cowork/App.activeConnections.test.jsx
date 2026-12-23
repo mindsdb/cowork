@@ -27,6 +27,9 @@ vi.mock('./api', async (importOriginal) => ({
   fetchDatasources: vi.fn(async () => ({
     connections: [],
   })),
+  listDatasourceConnections: vi.fn(async () => []),
+  listSharedDatasourceConnections: vi.fn(async () => ({ sharedWithYou: [], sharing: null })),
+  listCustomConnections: vi.fn(async () => []),
   fetchInFlightList: vi.fn(async () => []),
   fetchInFlightStatus: vi.fn(async () => ({ in_flight: false })),
   fetchRecommendedModels: vi.fn(async () => null),
@@ -63,7 +66,8 @@ vi.mock('../platform/host', async (importOriginal) => {
 });
 
 import App from './App';
-import { fetchDatasources, fetchProjects } from './api';
+import { fetchDatasources, fetchProjects, listDatasourceConnections, listSharedDatasourceConnections } from './api';
+import { setOrgMode } from '../lib/orgMode';
 
 const GMAIL_OFF = { engine: 'gmail', name: 'Work mail' };
 const CONNECTIONS = [
@@ -151,7 +155,10 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  setOrgMode(false);
+});
 
 describe("the side panel's connection switches", () => {
   it('apply to the next message in a saved chat without a resolved project or memories', async () => {
@@ -193,6 +200,41 @@ describe("the side panel's connection switches", () => {
     const alpha = await send(user, bodies, 'in alpha');
     expect(alpha.conversation).toBe('conv-a');
     expect(alpha.disabled_connections).toEqual([GMAIL_OFF]);
+  });
+
+  it("keep a person's own database and a shared one of the same name apart", async () => {
+    setOrgMode(true);
+    vi.mocked(fetchDatasources).mockResolvedValue({ connections: [] });
+    vi.mocked(listDatasourceConnections).mockResolvedValue([
+      { id: 12, connector_id: 'postgres', name: 'Sales', status: 'verified' },
+    ]);
+    vi.mocked(listSharedDatasourceConnections).mockResolvedValue({
+      sharedWithYou: [{ id: 69, connector_id: 'postgres', name: 'Sales', status: 'verified' }],
+      sharing: { can_share: true },
+    });
+    const ownOff = { engine: 'postgres', name: 'Sales' };
+    const sharedOff = { engine: 'postgres', name: 'Sales', datasource_id: 69, shared: true };
+    const bodies = serveTurns();
+    const user = userEvent.setup();
+    render(<App />);
+    await openChat(user, 'Alpha task');
+    const own = () => within(panel()).getByRole('switch', { name: /able Sales for this chat$/ });
+    const shared = () => within(panel()).getByRole('switch', { name: /able Sales · Shared with you for this chat$/ });
+    await waitFor(() => expect(shared()).toBeInTheDocument());
+
+    await user.click(own());
+    expect(own()).toHaveAttribute('aria-checked', 'false');
+    expect(shared()).toHaveAttribute('aria-checked', 'true');
+    expect((await send(user, bodies, 'own off')).disabled_connections).toEqual([ownOff]);
+
+    await user.click(shared());
+    expect(shared()).toHaveAttribute('aria-checked', 'false');
+    expect((await send(user, bodies, 'both off')).disabled_connections).toEqual([ownOff, sharedOff]);
+
+    await user.click(own());
+    expect(own()).toHaveAttribute('aria-checked', 'true');
+    expect(shared()).toHaveAttribute('aria-checked', 'false');
+    expect((await send(user, bodies, 'shared off')).disabled_connections).toEqual([sharedOff]);
   });
 });
 
