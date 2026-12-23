@@ -821,18 +821,22 @@ async function hostTerminal(page: Page, sessionId: string, { held = false } = {}
   }, { sessionId, held });
 }
 
+/* Letters this much wider wrap an ask's buttons at 400px onto one more line,
+   as CI's Linux does with none. */
+const WIDE_LETTERS = 0.3;
+
 /* A held message under an agent's Terminal and the ask it may wait on, over
    that Terminal: the Terminal gives its rows first, so both show. */
-for (const [width, height] of [[900, 650], [520, 700], [400, 760]] as const) {
-  test(`a queued message leaves the agent's open ask whole over its Terminal in a ${width} by ${height}px pane`, async ({ page }) => {
+for (const [width, height, spacing] of [[900, 650, 0], [520, 700, 0], [400, 760, 0], [400, 760, WIDE_LETTERS]] as const) {
+  test(`a queued message leaves the agent's open ask whole over its Terminal in a ${width} by ${height}px pane${spacing ? ', in wide letters' : ''}`, async ({ page }) => {
     await hostTerminal(page, '2ed04e18-0000-4000-8000-000000000001');
-    await openAskPage(page, `terminal&height=${height}&queue=Run+the+unit+tests.`, width);
+    await openAskPage(page, `terminal&height=${height}&queue=Run+the+unit+tests.&spacing=${spacing}`, width);
     await expect(page.locator('.factory-agent__terminal .xterm')).toBeAttached();
     const cards = await box(page.locator('.factory-agent-tab__cards'));
     const row = await box(page.locator('.factory-agent-tab__cards [data-factory-ask="terminal"]'));
     const bar = await box(page.locator('.factory-send-queue--terminal'));
     const reason = await box(page.locator('.factory-send-queue--terminal .factory-send-queue__line'));
-    await shot(page, `agent-ask-over-queue-${width}x${height}`);
+    await shot(page, `agent-ask-over-queue-${width}x${height}${spacing ? '-wide' : ''}`);
     expect(row.y).toBeGreaterThanOrEqual(cards.y);
     expect(bottom(row)).toBeLessThanOrEqual(bottom(cards) + 1);
     expect(bottom(reason)).toBeLessThanOrEqual(bottom(bar));
@@ -869,8 +873,9 @@ for (const height of [360, 420, 520]) {
    own box, and in a short panel the box keeps fewer lines, so the reason
    and the buttons stay in view. */
 for (const { name, width, height, more, lines, whole } of [
-  { name: 'shows whole at 400px', width: 400, height: 760, more: '', lines: 6, whole: true },
-  { name: 'shows whole at 860px', width: 860, height: 760, more: '', lines: 3, whole: true },
+  { name: 'shows whole at 400px', width: 400, height: 760, more: '', lines: null, whole: true },
+  { name: 'shows whole at 400px in wide letters', width: 400, height: 760, more: `&spacing=${WIDE_LETTERS}`, lines: null, whole: true },
+  { name: 'shows whole at 860px', width: 860, height: 760, more: '', lines: null, whole: true },
   { name: 'scrolls its words past eight lines', width: 400, height: 860, more: '&words=long', lines: 8, whole: false },
   { name: 'keeps three lines of its words in a short panel', width: 400, height: 450, more: '&words=long', lines: 3, whole: false },
 ]) {
@@ -878,8 +883,9 @@ for (const { name, width, height, more, lines, whole } of [
     const foot = await sessionFoot(page, { items: 1, height, width, more: `&hold=dialog${more}` });
     const words = foot.locator('.factory-send-queue__text');
     const size = await words.evaluate(element => ({ shown: element.clientHeight, all: element.scrollHeight }));
-    expect(size.shown).toBeGreaterThanOrEqual(lines * 18.75 - 1);
-    expect(size.shown).toBeLessThanOrEqual(lines * 18.75 + 1);
+    /* How many lines whole words take is the font's to say, within the box's three to eight. */
+    expect(size.shown).toBeGreaterThanOrEqual((lines ?? 3) * 18.75 - 1);
+    expect(size.shown).toBeLessThanOrEqual((lines ?? 8) * 18.75 + 1);
     expect(size.all <= size.shown + 1).toBe(whole);
     const reason = await box(foot.getByText('Waits until Cowork finds the input box in Build’s tab.', { exact: false }));
     const off = await box(foot.getByText('Send now stays off while a permission or trust dialog is open.'));
