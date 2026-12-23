@@ -6,6 +6,7 @@
 // nest its own buttons (HTML forbids buttons inside a role=button). Controls
 // that must sit above the stretched area go in <ItemActions> (always z-10).
 
+import Button from '../ui/Button';
 import { forwardRef } from 'react';
 import type { ReactNode } from 'react';
 import { cn } from '../../lib/cn';
@@ -28,22 +29,17 @@ export const ItemActivator = forwardRef<HTMLButtonElement, ItemActivatorProps>(f
   ref,
 ) {
   return (
-    <button
+    <Button
       ref={ref}
-      type="button"
+      variant="quiet-link"
       data-item-activator=""
       aria-label={label}
       disabled={disabled}
       onClick={() => onActivate()}
-      className={cn(
-        'm-0 min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left',
-        'focus-visible:outline-none disabled:cursor-wait',
-        "after:absolute after:inset-0 after:content-['']",
-        className,
-      )}
+      className={cn("after:absolute after:inset-0 after:content-['']", className)}
     >
       {children}
-    </button>
+    </Button>
   );
 });
 

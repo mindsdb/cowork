@@ -39,15 +39,8 @@
     "src/renderer/cowork/preview/renderers/xlsx/render.ts": 5
   },
   "raw-button": {
-    "src/renderer/App.tsx": 1,
     "src/renderer/MobileShellRoot.tsx": 2,
-    "src/renderer/computer/ComputerWidget.jsx": 1,
     "src/renderer/cowork/code/DiffPatchView.tsx": 1,
-    "src/renderer/cowork/code/FilesPanel.tsx": 1,
-    "src/renderer/cowork/components/VoiceOrb.jsx": 1,
-    "src/renderer/cowork/components/artifact/stats/PageBars.jsx": 1,
-    "src/renderer/cowork/components/chat/TurnMinimap.tsx": 1,
-    "src/renderer/cowork/components/collection/itemParts.tsx": 1,
     "src/renderer/cowork/components/doc/TextBlock.jsx": 1,
     "src/renderer/cowork/components/markdown/FigureMark.jsx": 1
   }

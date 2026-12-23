@@ -338,8 +338,8 @@ export function FilesPanel({
                   const lineNumber = file.line_start + index;
                   const selected = !!selectedRange && lineNumber >= selectedRange[0] && lineNumber <= selectedRange[1];
                   return (
-                    <button
-                      type="button"
+                    <Button
+                      variant="marker"
                       role="option"
                       aria-selected={selected}
                       className={selected ? 'is-selected' : ''}
@@ -351,7 +351,7 @@ export function FilesPanel({
                       ))}
                     >
                       <span>{lineNumber}</span><code>{line || ' '}</code>
-                    </button>
+                    </Button>
                   );
                 })}
               </div>

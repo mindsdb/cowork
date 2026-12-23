@@ -1528,6 +1528,10 @@ body[data-theme="dark"] .btn.danger-solid:focus-visible {
 /* Block */
 .btn.block { display: flex; width: 100%; }
 
+/* Markers take their hit area from the scale of the plot or line grid. */
+.position-marker { padding: 0; border: 0; background: transparent; }
+.position-marker:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
 /* Tabs and editable values inherit their container's typography. Keep the
    reset below title, rail and cell styles in specificity. */
 :where(.tab-trigger, .inline-edit-trigger) {
@@ -1643,6 +1647,13 @@ body[data-theme="dark"] .btn.danger-solid:focus-visible {
 .btn.quiet-link:enabled:hover { text-decoration: underline; }
 .btn.quiet-link.xxs:enabled:hover { color: var(--accent); }
 .btn.quiet-link:disabled { pointer-events: auto; opacity: 0.7; }
+
+/* A transform would contain the stretched hit area inside the title.
+   ItemCard and ListGroup draw focus and busy state on the entire item. */
+.btn.quiet-link[data-item-activator] {
+  transform: none; outline: none; font-weight: 500; line-height: inherit;
+}
+.btn.quiet-link[data-item-activator]:disabled { opacity: 1; cursor: wait; }
 
 .btn.block.project-choice { flex-shrink: 0; justify-content: flex-start; gap: var(--space-2); text-align: left; height: auto; padding: var(--space-2) var(--space-3); }
 .btn.rail-empty-action, .btn.account-choice {

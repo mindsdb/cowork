@@ -1,3 +1,4 @@
+import Button from './cowork/components/ui/Button';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Sun, Moon } from 'lucide-react';
 import { Icon, type IconSize } from './cowork/components/ui/Icon';
@@ -402,14 +403,15 @@ export default function App() {
           switch into/out of it from onboarding. */}
       {isArcadePage && (
         <Tooltip content={theme === 'dark' ? t('shell.switchToLight') : t('shell.switchToDark')}>
-          <button
+          <Button
+            variant="default" icon
             onClick={() => setTheme((current) => (current === 'dark' ? 'light' : 'dark'))}
             aria-label={t('shell.toggleTheme')}
             className="arcade-theme-toggle"
             style={{ zIndex: 200 }}
           >
             {theme === 'dark' ? <SunIcon size={16} /> : <MoonIcon size={16} />}
-          </button>
+          </Button>
         </Tooltip>
       )}
     </>

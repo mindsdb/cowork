@@ -19,6 +19,8 @@
 //   link          inline text action, inherits the surrounding type by default
 //   quiet-link    truncated card title or compact secondary link (xxs)
 //   disclosure    inline expand/collapse trigger (sm metadata, lg heading)
+//   marker        position in a chart, minimap or code listing
+//   voice-orb     shared voice control on mobile and desktop
 //   tab           tab label sized by its strip or rail
 //   inline-edit   title or cell that opens an editor in place
 //   preview       image or tile sized by its contents
@@ -50,6 +52,8 @@ import type { ComponentPropsWithoutRef, ComponentRef } from 'react';
 // These shared controls already own their complete layout, including touch
 // targets and disabled states. Keep the generic .btn chrome and sizes off them.
 const FIXED = {
+  marker: 'position-marker',
+  'voice-orb': 'voice-orb',
   tab: 'tab-trigger',
   'inline-edit': 'inline-edit-trigger',
   preview: 'preview-trigger',

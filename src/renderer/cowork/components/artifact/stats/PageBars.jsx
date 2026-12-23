@@ -11,6 +11,7 @@
 // `mode="avg"`  — the whole audience: average seconds and reach per section.
 // `mode="spent"` — one viewer (all their visits summed, or one visit).
 
+import Button from '../../ui/Button';
 import { useId, useRef, useState } from 'react';
 import { useTranslation } from '../../../../lib/i18n';
 import { formatClock, formatDuration, formatPercent } from './formatStats';
@@ -122,10 +123,10 @@ export function PageBars({ bars = [], mode = 'spent', label }) {
               const height = top > 0 ? (seconds[i] / top) * 100 : 0;
               const dim = shown != null && shown !== i;
               return (
-                <button
+                <Button
                   key={bar.key || i}
                   ref={(node) => { buttons.current[i] = node; }}
-                  type="button"
+                  variant="marker"
                   data-testid="page-bar"
                   aria-label={describe(bar, i)}
                   aria-describedby={shown === i ? tooltipId : undefined}
@@ -134,8 +135,7 @@ export function PageBars({ bars = [], mode = 'spent', label }) {
                   onFocus={() => { setActive(i); setFocusIndex(i); }}
                   onBlur={() => setActive(null)}
                   onKeyDown={(event) => onKeyDown(event, i)}
-                  className="group relative flex h-full min-w-[2px] flex-1 cursor-default items-end
-                    border-0 bg-transparent p-0 outline-none"
+                  className="group relative flex h-full min-w-[2px] flex-1 cursor-default items-end"
                   style={{ maxWidth: 18 }}
                 >
                   <span
@@ -145,7 +145,7 @@ export function PageBars({ bars = [], mode = 'spent', label }) {
                       group-focus-visible:ring-offset-surface ${dim ? 'opacity-40' : ''}`}
                     style={{ height: `${height}%`, minHeight: seconds[i] > 0 ? 2 : 0 }}
                   />
-                </button>
+                </Button>
               );
             })}
           </div>

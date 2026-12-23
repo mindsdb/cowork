@@ -501,10 +501,10 @@ export default function ComputerWidget() {
               </div>
             </div>
           )}
-          <button
+          <Button
             ref={orbRef}
-            type="button"
-            className={`voice-orb cw-orb${model.phase === 'thinking' || model.phase === 'working' ? ' is-working' : ''}`}
+            variant="voice-orb"
+            className={`cw-orb${model.phase === 'thinking' || model.phase === 'working' ? ' is-working' : ''}`}
             data-phase={model.connecting ? 'connecting' : model.phase}
             aria-label={model.typing ? t('orb.closeType') : t('orb.type')}
             // Keep the native hint on the draggable orb.
@@ -520,7 +520,7 @@ export default function ComputerWidget() {
             <span className="cw-ring cw-ring--2" aria-hidden="true" />
             <span className="voice-orb__fill" aria-hidden="true" />
             <OrbIcon icon={brandIcon} />
-          </button>
+          </Button>
         </div>
       </div>
     </div>
