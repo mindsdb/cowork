@@ -3312,4 +3312,3 @@ it('posts no save and makes no version past the idle wait after the caret walks 
   expect(state.versions).toHaveLength(1);
   expect(bar()).toHaveTextContent(/^$/);
 });
-
