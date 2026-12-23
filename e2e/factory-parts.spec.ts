@@ -451,6 +451,8 @@ test.describe('the send queue', () => {
     await row.getByRole('button', { name: 'Cancel' }).click();
     await expect(more).toBeFocused();
     await page.keyboard.press('Enter');
+    // The menu takes focus a moment after it opens, and an arrow pressed before that moves nothing.
+    await expect(menu.getByRole('menuitem', { name: 'Copy as Markdown' })).toBeFocused();
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
     await expect(row.getByRole('textbox')).toBeFocused();
