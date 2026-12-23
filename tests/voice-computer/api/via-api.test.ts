@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createApiPort, findArea, findElement, findField } from './via-api.mjs';
+import { createApiPort, findArea, findElement, findField, findNth } from './via-api.mjs';
 import { found, needOf } from '../map/accuracy.mjs';
 
 // A made-up chat window's map (computer-map.1): a sidebar of channels, a main pane, a search box and a dialog.
@@ -96,5 +96,35 @@ describe('the eval port to computer-api.1', () => {
     expect(port.ported('widget_show')).toBe(false);
     expect(await port.step({ macro: 'widget_show', params: {} })).toBeNull();
     expect(await port.step({ macro: 'tab', params: { op: 'new' } })).toBeNull();
+  });
+});
+
+describe('the port as the current path resolves a pick', () => {
+  const page = (elements: Array<Record<string, unknown>>) => ({ ...MAP, window: { ...MAP.window, elements } });
+  it('the nth result of a search page, past its tabs; slides by their number; from the end', () => {
+    const results = page([
+      { ref: 'E1', role: 'link', label: 'All', in: 'S2', actions: ['press'] },
+      { ref: 'E2', role: 'statictext', label: 'https://weather.example.com', in: 'S2', actions: [] },
+      { ref: 'E3', role: 'link', label: 'Lisbon weather – Weather Example', in: 'S2', actions: ['press'] },
+      { ref: 'E4', role: 'statictext', label: 'https://acme.example.com', in: 'S2', actions: [] },
+      { ref: 'E5', role: 'link', label: 'Acme Docs – Getting started', in: 'S2', actions: ['press'] },
+    ]);
+    expect(findNth(results, 2, 'result')?.label).toBe('Acme Docs – Getting started');
+    expect(findNth(results, -1, 'result')?.label).toBe('Acme Docs – Getting started');
+    const slides = page([1, 2, 3].map((n) => ({ ref: `E${n}`, role: 'group', label: `Slide ${n}: Metrics`, in: 'S2', actions: ['press'] })));
+    expect(findNth(slides, 3, 'slide')?.ref).toBe('E3');
+    expect(findNth(slides, 4, 'slide')).toBeNull();
+  });
+  it('a cell said by its reference goes by the Name box, replaced, then the text and Return', async () => {
+    const sent: Array<{ tool: string; args?: Record<string, unknown> }> = [];
+    const sheet = page([{ ref: 'E1', role: 'textfield', label: 'Name box', value: 'A1', in: 'S2', actions: [], settable: ['value'] }]);
+    const port = createApiPort({ call: async (c: { tool: string; args?: Record<string, unknown> }) => { sent.push(c); return { ok: true, verified: true, line: '' }; }, map: async () => sheet, windowFor: () => null, frontTitle: () => '' });
+    await port.step({ macro: 'type_text', params: { field: 'B4', text: '42' } });
+    expect(sent).toEqual([{ tool: 'replace', args: { element: 'E1', text: 'B4' } }, { tool: 'key', args: { keys: 'return' } }, { tool: 'type', args: { text: '42' } }, { tool: 'key', args: { keys: 'return' } }]);
+  });
+  it('records the name the words resolved to ("eng oncall" is #eng-oncall)', async () => {
+    const chat = page([{ ref: 'E1', role: 'link', label: '#eng-oncall', in: 'S1', actions: ['press'] }]);
+    const port = createApiPort({ call: async () => ({ ok: true, verified: true, line: '' }), map: async () => chat, windowFor: () => null, frontTitle: () => '' });
+    expect((await port.step({ macro: 'click', params: { label: 'eng oncall' } }))?.params).toEqual({ label: '#eng-oncall' });
   });
 });

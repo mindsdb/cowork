@@ -47,8 +47,49 @@ export function findArea(map, area) {
   return byName || byLabel || main || biggest || null;
 }
 
+/** Elements under the window's sidebar (its named pane), as refs. */
+function sidebarOf(map) {
+  const side = (map?.window?.structure ?? []).find((s) => s.name === 'sidebar');
+  return side ? under(map, side.ref) : new Set();
+}
+
+/**
+ * The nth item a pick names by its place ("the 3rd result", "the first suggestion", "slide 3"), as the current
+ * path's click resolves it (stepMacros: click with nth): the kind's roles, results before tabs, the main list before
+ * the sidebar, a table's rows rather than their cells, else items the page numbers by name ("Slide 3: ..."). A
+ * negative nth counts from the end.
+ */
+export function findNth(map, nth, of = '') {
+  const els = map?.window?.elements ?? [];
+  const side = sidebarOf(map);
+  const KIND = { event: /button|link|cell/, suggestion: /option|suggestion|menuitem/, result: /result|row|link|cell/, message: /text|message/, link: /link/, row: /row/, file: /row/, button: /button/, tab: /tab/ };
+  const kind = norm(of).replace(/s$/, '');
+  const roleOf = KIND[kind] || (kind ? new RegExp(kind.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) : null);
+  let rows = els.filter((e) => (roleOf ? roleOf.test(e.role) : /row|link|result|option/.test(e.role)) && !(side.has(e.in) && kind && kind !== 'row'));
+  if (rows.some((e) => !side.has(e.in))) rows = rows.filter((e) => !side.has(e.in));
+  if (!kind || kind === 'result') {
+    // A search page's results: the links whose title the page shows under an address.
+    const titled = new Set(els.flatMap((e, i) => (e.role === 'statictext' && /^(?:https?:\/\/|www\.)\S+$/i.test(e.label.trim()) && els[i + 1]?.label ? [els[i + 1].label] : [])));
+    const results = rows.filter((e) => e.role === 'link' && titled.has(e.label));
+    if (results.length) rows = results;
+  }
+  if (rows.some((e) => e.role === 'row') && rows.some((e) => e.role === 'cell')) rows = rows.filter((e) => e.role !== 'cell');
+  if (!rows.length && kind) {
+    const byNumber = new Map();
+    for (const e of els) { const m = new RegExp(`^${kind}\\s+(\\d+)\\b`, 'i').exec(e.label.trim()); if (m && !byNumber.has(Number(m[1]))) byNumber.set(Number(m[1]), e); }
+    rows = [...byNumber.entries()].sort((a, b) => a[0] - b[0]).map(([, e]) => e);
+  }
+  const n = Number(nth);
+  return (n < 0 ? rows[rows.length + n] : rows[n - 1]) ?? null;
+}
+
+/** A sheet cell said by its reference ("B4", "cell B6"), else null. */
+const cellRef = (words) => /^(?:cell\s+)?([a-z]{1,3}\d{1,6})$/i.exec(String(words ?? '').trim())?.[1]?.toUpperCase() ?? null;
+
 export function createApiPort(deps) {
   let pending = null;
+  // The names a pick's words resolved to on screen ("eng oncall" is #eng-oncall), recorded as the current path does.
+  let resolved = {};
   const lines = [];
 
   async function run(call, { confirmed = false } = {}) {
@@ -73,6 +114,7 @@ export function createApiPort(deps) {
     async open_place(p, map) {
       const side = (map.window?.structure ?? []).find((s) => s.name === 'sidebar');
       const e = findElement(map, p.name, { within: side ? under(map, side.ref) : null }) || findElement(map, p.name);
+      if (e) resolved.name = e.label;
       return e ? [{ tool: 'section.open', args: { section: e.ref } }] : { line: `There's no ${p.name} in ${p.app || 'this window'}.` };
     },
     async search(p, map) {
@@ -81,12 +123,23 @@ export function createApiPort(deps) {
       return f ? [{ tool: 'replace', args: { element: f.ref, text: String(p.text ?? '') } }, { tool: 'key', args: { keys: 'return' } }] : { line: 'There is no search box here.' };
     },
     async click(p, map) {
-      const e = findElement(map, p.label);
-      return e ? [{ tool: 'click', args: { element: e.ref, ...(p.count === 2 ? { how: 'double' } : p.button === 'right' ? { how: 'right' } : {}) } }] : { line: `There's no ${p.label} on screen.` };
+      const e = p.nth && !p.label ? findNth(map, p.nth, p.of) : findElement(map, p.label);
+      if (!e) return { line: p.nth && !p.label ? `I don't see a number ${p.nth} ${p.of || 'item'} here.` : `There's no ${p.label} on screen.` };
+      resolved.label = e.label;
+      return [{ tool: 'click', args: { element: e.ref, ...(p.count === 2 ? { how: 'double' } : p.button === 'right' ? { how: 'right' } : {}) } }];
     },
     async type_text(p, map) {
+      const els = map.window?.elements ?? [];
+      // A cell said by its reference: by the sheet's Name box, as the current path goes (replaced, never appended),
+      // then the text and Return.
+      const ref = cellRef(p.field);
+      const nameBox = ref && els.find((e) => /^name box$/i.test(e.label.trim()));
+      if (nameBox) return [{ tool: 'replace', args: { element: nameBox.ref, text: ref } }, { tool: 'key', args: { keys: 'return' } }, { tool: 'type', args: { text: String(p.text ?? '') } }, { tool: 'key', args: { keys: 'return' } }];
       const f = p.field ? findField(map, p.field) : null;
-      const calls = [{ tool: 'type', args: { ...(f ? { element: f.ref } : {}), text: String(p.text ?? '') } }];
+      if (f) resolved.field = f.label;
+      // Typing into a field said by name that holds other text replaces it (as the current path does).
+      const tool = f && String(f.value ?? '').trim() ? 'replace' : 'type';
+      const calls = [{ tool, args: { ...(f ? { element: f.ref } : {}), text: String(p.text ?? '') } }];
       if (p.submit) calls.push({ tool: 'key', args: { keys: 'return' } });
       return calls;
     },
@@ -173,6 +226,7 @@ export function createApiPort(deps) {
       const handler = handlers[pick?.macro];
       if (!handler) return null;
       pending = null;
+      resolved = {};
       const went = await inApp(p.app);
       if (went?.stop) return { ok: false, line: lines.join(' ') || went.r.line, asks: Boolean(went.asked), calls: ['window.focus'] };
       const calls = await handler(p, await deps.map());
@@ -184,10 +238,10 @@ export function createApiPort(deps) {
         const step = await run(call);
         ran.push(call.tool);
         last = step.r;
-        if (step.asked) return { ok: false, line: lines.join(' '), asks: true, calls: ran };
+        if (step.asked) return { ok: false, line: lines.join(' '), asks: true, calls: ran, params: { ...p, ...resolved } };
         if (step.stop) break;
       }
-      return { ok: Boolean(last?.ok && last?.verified), line: lines.join(' '), asks: false, calls: ran };
+      return { ok: Boolean(last?.ok && last?.verified), line: lines.join(' '), asks: false, calls: ran, params: { ...p, ...resolved } };
     },
   };
 }
