@@ -1385,6 +1385,8 @@ describe("Cowork's stop key and a tray send's take-back watch", () => {
       inputMark: () => counter.inputMark(),
       typedSince: (mark) => counter.keysSince(SESSION, mark),
       toolPending: () => counter.toolPending(SESSION),
+      pendingTools: () => counter.pendingTools(SESSION),
+      hooksSeen: () => counter.hooksSeen(SESSION),
       async write(data) {
         input = data === '\r' ? '' : input + data;
         void counter.input(SESSION, data, { typedByCowork: true });
@@ -1408,6 +1410,7 @@ describe("Cowork's stop key and a tray send's take-back watch", () => {
       }),
       sidecar: () => ({ origin: 'http://127.0.0.1:26866', headers: {}, generation: 'gen-1' }),
       terminal: () => terminal,
+      trustStep: () => false,
       readAgent: async () => null,
       typingTurns: createTypingTurns(),
       clock: { now: () => clock, sleep: async (ms: number) => { clock += ms; } },

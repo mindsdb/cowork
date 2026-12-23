@@ -19,7 +19,6 @@ import { Tooltip } from '../../components/ui/Tooltip';
 import { isRowStartKey } from '../asks/AskRow';
 import { focusAskOnceMounted, focusOpenAsk } from '../asks/focusAsk';
 import { prepareWithCoordinator } from '../coordinator/askCoordinator';
-import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { flowFor } from '../flow';
 import { markWorkItemRead } from '../workItems';
 import { imageWords } from '../library/imageIntake';
@@ -384,8 +383,6 @@ function StartDraftForm({
     text?.setSelectionRange(text.value.length, text.value.length);
   }, [draft]);
   const [generation, setGeneration] = useState(0);
-  /* The Inbox's rows, which hold the coordinator's watch level. */
-  const snapshot = useInboxSnapshot();
   const shownKind = draft.kind;
   /* A Fix my PR the sidecar refused for its PR, with the draft it refused:
      the line shows, and Create stays off, until the text, kind or Project changes. */
@@ -615,8 +612,7 @@ function StartDraftForm({
       opened(receipt.id, receipt.proposal_ask_id, request.project_id);
       /* The prepare line names Plan, so no other first agent gets one. */
       if (firstAgentFor(request.work_kind) === 'start_work') {
-        void prepareWithCoordinator({ projectId: request.project_id, workItemId: receipt.id, catalog: { models, modelMeta },
-          watchLevel: sessionId => snapshot?.sessions.find(row => row.session_id === sessionId)?.watch_level ?? null });
+        void prepareWithCoordinator({ projectId: request.project_id, workItemId: receipt.id, catalog: { models, modelMeta } });
       }
     } catch (cause) {
       if (signal.aborted) return;

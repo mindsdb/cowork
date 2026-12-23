@@ -6,12 +6,15 @@
  * desktop main through the window's send queue store, so the buttons wait,
  * and the outcome shows, in every view of the item at once.
  */
-import { useEffect, useId, useLayoutEffect, useRef, useState, type Ref } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { Ellipsis } from 'lucide-react';
 import { TRAY_NOTE_MAX_CHARS, type TraySendRowNote } from '../../../../shared/factory-contract';
 import { KEY_ECHO_MS, type SendHoldReason, type SendQueueAction, type SendQueueActionOutcome } from '../../../../shared/factory-send-queue';
 import type { InputHoldCause, ScreenBlocker, SendNowOff } from '../../../../shared/factory-tray';
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
+import { Icon } from '../../components/ui/Icon';
+import Menu from '../../components/ui/Menu';
 import { copyText } from '../../lib/clipboard';
 import { cn } from '../../lib/cn';
 import type { WatchCause } from '../inbox/inboxModel';
@@ -98,8 +101,7 @@ export function useOffLine(agent: string, reason: SendHoldReason | null, screen:
   return key ? { id, words: t(key, { agent, seconds: KEY_ECHO_MS / 1000 }) } : null;
 }
 
-/* The off line, on a row of its own after the item's reason line and its
-   buttons, so it never moves the item's words or buttons. */
+/* The off line, on a row of its own, where the view puts it. */
 export function OffLine({ line }: { line: OffLineWords | null }) {
   return line ? <p id={line.id} className="factory-send-queue__off">{line.words}</p> : null;
 }
@@ -118,23 +120,33 @@ interface QueuedActionsProps {
   /* The words Copy as Markdown copies, or null when they couldn't be read. */
   markdown: () => Promise<string | null>;
   onEdit?: () => void;
-  /* The Edit button, which takes focus back when the item's editor closes
-     (useEditButton). */
-  editButton?: Ref<HTMLButtonElement>;
+  /* The ⋯ button, which takes focus back when the editor that its Edit
+     opened closes (useMoreButton), and when Send now or Send anyway leaves
+     the item queued, since a button that is off while it runs loses focus. */
+  moreButton: RefObject<HTMLButtonElement | null>;
   /* The view's own runner, as the tray's Sent tab reads its lists again
      after an action. Without it the action goes to the store alone. */
   act?: QueueAct;
 }
 
-/* The item's buttons, in the boards' order: Send now or Send anyway, Copy
-   as Markdown, Edit and Remove. Send now that a dialog or the item's latest
-   check holds off names the item's off line as its description. */
-export function QueuedActions({ id, reason, screen, cause, sendNowOff, off, markdown, onEdit, editButton, act }: QueuedActionsProps) {
+/* The item's buttons: Send now or Send anyway, then a ⋯ menu with Copy as
+   Markdown, Edit and, under a divider, Remove, so they fit one line at any
+   width. Send now that a dialog or the item's latest check holds off names
+   the item's off line as its description. While an action runs, the menu
+   still opens and its items are off, since a ⋯ button that went off would
+   lose the focus its menu hands back. */
+export function QueuedActions({ id, reason, screen, cause, sendNowOff, off, markdown, onEdit, moreButton, act }: QueuedActionsProps) {
   const { t } = useTranslation('factory');
   const { store, state } = useSendQueue();
   const run = act ?? store.act;
   const busy = state.busy.has(id);
   const offered = queueActions(reason, screen ?? null, cause ?? null, sendNowOff ?? null);
+  const more = t('sendQueue.actions.more');
+  /* These buttons unmount while Cowork types, so the row's own ref finds the
+     ⋯ button once the item is back. */
+  function send(action: 'send_now' | 'send_anyway') {
+    void run({ action, id }).then(() => focusIfLost(moreButton.current));
+  }
   async function copy() {
     store.notice(id, null);
     const words = await markdown();
@@ -143,32 +155,43 @@ export function QueuedActions({ id, reason, screen, cause, sendNowOff, off, mark
   }
   const sendNow = offered.sendNow && (off
     ? <Button size="sm" disabled aria-describedby={off.id}>{t('sendQueue.actions.sendNow')}</Button>
-    : <Button size="sm" disabled={busy || offered.sendNow === 'off'} onClick={() => { void run({ action: 'send_now', id }); }}>
+    : <Button size="sm" disabled={busy || offered.sendNow === 'off'} onClick={() => send('send_now')}>
       {t('sendQueue.actions.sendNow')}
     </Button>);
   return <>
     {sendNow}
-    {offered.sendAnyway && <Button size="sm" disabled={busy} onClick={() => { void run({ action: 'send_anyway', id }); }}>
+    {offered.sendAnyway && <Button size="sm" disabled={busy} onClick={() => send('send_anyway')}>
       {t('sendQueue.actions.sendAnyway')}
     </Button>}
-    {offered.copy && <Button size="sm" disabled={busy} onClick={() => { void copy(); }}>{t('sendQueue.actions.copyMarkdown')}</Button>}
-    {onEdit && <Button ref={editButton} size="sm" disabled={busy} onClick={onEdit}>{t('sendQueue.actions.edit')}</Button>}
-    <Button size="sm" disabled={busy} onClick={() => { void run({ action: 'remove', id }); }}>{t('sendQueue.actions.remove')}</Button>
+    <Menu ariaLabel={more} tooltip={more}
+      trigger={<Button ref={moreButton} icon size="sm" aria-label={more}><Icon of={Ellipsis} size={16} /></Button>}
+      items={[
+        offered.copy && { label: t('sendQueue.actions.copyMarkdown'), disabled: busy, onClick: () => { void copy(); } },
+        onEdit && { label: t('sendQueue.actions.edit'), disabled: busy, onClick: onEdit },
+        (offered.copy || Boolean(onEdit)) && { divider: true },
+        { label: t('sendQueue.actions.remove'), danger: true, disabled: busy, onClick: () => { void run({ action: 'remove', id }); } },
+      ]} />
   </>;
 }
 
-/* The row's Edit button, which takes focus back when the item's editor
-   closes on Save or Cancel, as those buttons unmount with the editor and
-   focus would fall to the page. Focus the user moved elsewhere stays. */
-export function useEditButton(editing: boolean) {
+/* Focuses the element when focus fell to the page, as it does once the
+   focused button unmounts or turns off. Focus the user moved elsewhere
+   stays. */
+export function focusIfLost(element: HTMLElement | null | undefined): void {
+  const active = document.activeElement;
+  if (!active || active === document.body || !active.isConnected) element?.focus();
+}
+
+/* The row's ⋯ button, whose menu holds Edit. It takes focus back when the
+   item's editor closes on Save or Cancel, as those buttons unmount with the
+   editor and focus would fall to the page. */
+export function useMoreButton(editing: boolean) {
   const button = useRef<HTMLButtonElement>(null);
   const wasEditing = useRef(editing);
   useLayoutEffect(() => {
     const closed = wasEditing.current && !editing;
     wasEditing.current = editing;
-    if (!closed) return;
-    const active = document.activeElement;
-    if (!active || active === document.body || !active.isConnected) button.current?.focus();
+    if (closed) focusIfLost(button.current);
   }, [editing]);
   return button;
 }

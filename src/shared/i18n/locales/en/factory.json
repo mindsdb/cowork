@@ -1695,6 +1695,7 @@
       "insert_unseen": "Waits until vim’s -- INSERT -- shows under {agent}’s input. Press G then A there, or Copy as Markdown. If it never shows, Cowork can’t type there.",
       "mode": "Waits while {agent}’s input is in shell mode. Press Ctrl+U there until the input is empty, then Backspace once, or Copy as Markdown.",
       "unrecognized": "Waits until Cowork finds the input box in {agent}’s tab. Answer or close what shows in its place, or Copy as Markdown.",
+      "tool_waits": "Waits until the tool call in {agent}’s tab ends, or Copy as Markdown.",
       "dialog": "Waits until the dialog in {agent}’s tab closes. Answer or close it there, or Copy as Markdown."
     },
     "sendNowOff": "Send now stays off while a permission or trust dialog is open.",
@@ -1709,6 +1710,7 @@
       "sendNow": "Send now",
       "sendAnyway": "Send anyway",
       "copyMarkdown": "Copy as Markdown",
+      "more": "More for this message",
       "edit": "Edit",
       "remove": "Remove",
       "save": "Save",
@@ -2218,8 +2220,7 @@
       "undoFailed": "Couldn’t undo. The to-do is still in the Inbox."
     },
     "coordinator": {
-      "asks": "Add also asks {coordinator} to suggest its kind of work, model and depth.",
-      "queues": "{coordinator} takes no typed text yet. The request waits in its send queue."
+      "asks": "Add also asks {coordinator} to suggest its kind of work, model and depth."
     }
   },
   "sendRecord": {

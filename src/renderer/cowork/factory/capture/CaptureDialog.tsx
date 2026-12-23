@@ -11,8 +11,7 @@
  * While the project's coordinator runs, isn't Stopped and "Suggest each
  * agent's picks" is on, a line under the buttons says that Add also asks it
  * to suggest the to-do's picks, and both buttons type that ask once for the
- * new to-do (askCoordinator). A Codex tab coordinator that takes no typed
- * text gets the ask in its send queue, and the line says so.
+ * new to-do (askCoordinator).
  */
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { ChevronDown } from 'lucide-react';
@@ -403,8 +402,7 @@ function CaptureForm({ opening, storeKey, projects, defaultProjectId, onOpenItem
         </Button>
       </div>
       {coordinator.line && <p className="factory-capture__coordinator">
-        {t(coordinator.line.kind === 'asks' ? 'capture.coordinator.asks' : 'capture.coordinator.queues',
-          { coordinator: t('writers.coordinator', { ns: 'factoryLibrary' }) })}
+        {t('capture.coordinator.asks', { coordinator: t('writers.coordinator', { ns: 'factoryLibrary' }) })}
       </p>}
     </div>
   </Modal>;
