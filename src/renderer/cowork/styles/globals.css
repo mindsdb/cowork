@@ -3758,12 +3758,11 @@ body[data-theme="dark"] .mshell__drawer-title {
     margin-top: 0;
     opacity: 1;
   }
-  .mshell .chat-transcript-col .turn-action-btn {
+  .mshell .chat-transcript-col .turn-actions .btn.icon {
     width: 36px;
     height: 40px;
     flex: none;
   }
-  .mshell .chat-transcript-col .turn-action-btn svg { width: 14px; height: 14px; }
   .mshell .answer-turn-footer .turn-meta {
     margin-top: 0;
     min-width: 0;
@@ -4114,7 +4113,9 @@ body[data-theme="dark"] .mshell__drawer-title {
    the most recent exchange's toolbar always visible (Claude pattern). */
 .turn-actions {
   display: flex;
-  gap: var(--space-1);
+  /* The design system's 24px quiet icon buttons (TurnActionButton), set
+     close: one small cluster under the turn. */
+  gap: var(--space-0-5);
   margin-top: var(--space-1);
   color: var(--ink-4);
   opacity: 0;
@@ -4211,26 +4212,6 @@ body[data-theme="dark"] .mshell__drawer-title {
     background-image: none;
   }
 }
-.turn-action-btn {
-  width: 28px;
-  height: 28px;
-  border-radius: var(--r);
-  border: 0;
-  padding: 0;
-  background: transparent;
-  color: inherit;
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  transition: background var(--dur-hover) ease, color var(--dur-hover) ease;
-}
-.turn-action-btn:hover {
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
-  color: var(--accent);
-}
-.turn-action-btn--danger:hover { color: var(--danger); }
-.turn-action-btn.is-done { color: var(--accent); }
-.turn-action-btn:disabled { cursor: default; }
 /* A failed copy says so beside the buttons; success is announced only. */
 .turn-actions__error {
   align-self: center;
@@ -4239,13 +4220,12 @@ body[data-theme="dark"] .mshell__drawer-title {
   font-size: var(--text-sm);
   color: var(--danger);
 }
-/* 28px controls 4px apart put their centres 32px apart, so centred 44px
-   overlays would reach 22px either way and Delete's would cover the right
-   edge of Copy's visible box. 40px controls with an 8px gap sit 48px apart:
-   a real target, no overlap, and the same 40px the mobile shell uses. */
+/* The row's 24px buttons 2px apart would overlap their neighbours' 44px
+   touch overlays. 40px controls with an 8px gap sit 48px apart: a real
+   target, no overlap, and the same 40px the mobile shell uses. */
 @media (hover: none), (pointer: coarse) {
   .turn-actions { gap: var(--space-2); }
-  .turn-action-btn { width: 40px; height: 40px; }
+  .turn-actions .btn.icon { width: 40px; height: 40px; }
 }
 
 .user-turn-attachment {
@@ -4935,8 +4915,8 @@ button.artifact-ref-pill:focus-visible { outline: 2px solid color-mix(in srgb, v
 .quick-edit-card-request { color: var(--ink-4); font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .quick-edit-card-summary { display: flex; align-items: baseline; gap: var(--space-1-5); color: var(--ink); font-size: var(--text-sm); line-height: 1.45; }
 .quick-edit-card-summary-text { min-width: 0; }
-/* Outside a turn's action row, so it takes that row's muted ink here. */
-.quick-edit-card-row .turn-action-btn { flex-shrink: 0; color: var(--ink-4); }
+/* The report button, outside a turn's action row. */
+.quick-edit-card-row .btn.icon { flex-shrink: 0; }
 .quick-edit-card-time { flex-shrink: 0; color: var(--ink-4); font-size: var(--text-xs); line-height: 1.6; font-variant-numeric: tabular-nums; }
 .quick-edit-card-row.is-undone .quick-edit-card-summary-text { color: var(--ink-4); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--ink-4) 70%, transparent); }
 .quick-edit-card-tag { flex-shrink: 0; padding: 1px 6px; border-radius: var(--r-pill); background: var(--surface-2); color: var(--ink-3); font-size: var(--text-2xs); font-weight: 600; letter-spacing: .02em; text-transform: uppercase; }
