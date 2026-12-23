@@ -24,6 +24,8 @@ export interface ApiNav {
   removeDesktop: (space?: number) => Promise<Record<string, unknown>>;
   desktop: (ask: { space?: number; to?: number }) => Promise<Record<string, unknown>>;
   menuPath: (name: string, path: string[]) => Promise<Record<string, unknown>>;
+  /** A pop-up's or a combo box's option, chosen by main's item number. */
+  selectOption: (n: number, option: string) => Promise<Record<string, unknown>>;
   planGiven: (app: string) => Promise<Record<string, unknown>>;
   runActions: (actions: RuntimeAction[], goalId: string) => Promise<Record<string, unknown>>;
   os: 'mac' | 'win';
@@ -196,9 +198,52 @@ export function createComputerApi(nav: ApiNav) {
     return { ran, after };
   }
 
+  /** DO: acts on an element of the window in front, each through main's item for it (runActions). */
   async function doCall(call: ApiCall, m: ComputerMap): Promise<{ ok: boolean; error?: string; ask?: string } | null> {
-    void call; void m;
-    return null;
+    const a = call.args ?? {};
+    const e = typeof a.element === 'string' ? findRef(m, a.element)?.element ?? null : null;
+    const t = e ? await table() : null;
+    const item = e && t ? matchItem(m, e, t.items) : null;
+    const byItem = (kind: string, args?: Record<string, unknown>) => (item && t
+      ? act([{ id: 'l1', kind, target: { element_id: item.n, ...(t.table_id ? { table_id: t.table_id } : {}), ...(e?.label ? { label: e.label } : {}) }, ...(args ? { args } : {}) } as unknown as RuntimeAction])
+      : Promise.resolve({ ok: false, error: `${e?.label || 'That'} isn't one I can reach now.` }));
+    const focusThen = async (actions: Array<Record<string, unknown>>) => act([
+      ...(item && t ? [{ id: 'l0', kind: 'element.focus', target: { element_id: item.n, ...(t.table_id ? { table_id: t.table_id } : {}) } }] : []),
+      ...actions,
+    ] as unknown as RuntimeAction[]);
+    const mod = nav.os === 'win' ? 'ctrl' : 'cmd';
+    switch (call.tool) {
+      case 'click': {
+        const how = String(a.how ?? 'click');
+        return e ? pressEl(m, e, how === 'click' ? 'press' : how as 'double' | 'right' | 'hover') : null;
+      }
+      case 'press': case 'toggle': case 'select': return byItem('element.press');
+      // Typed text is only the step's own text; it is never logged here.
+      case 'type': return focusThen([{ id: 'l1', kind: 'key.type', args: { text: String(a.text ?? '') } }]);
+      case 'replace': return String(a.text ?? '') ? byItem('element.type', { text: String(a.text) }) : byItem('element.clear');
+      case 'clear': return byItem('element.clear');
+      case 'choose': {
+        if (!item) return { ok: false, error: `${e?.label || 'That'} isn't one I can reach now.` };
+        return fromNav(await nav.selectOption(item.n, String(a.option ?? '')));
+      }
+      // A slider's or a stepper's value, set by Accessibility (no keys).
+      case 'set_value': return byItem('element.set', { text: String(a.value ?? ''), background: true });
+      case 'copy': return focusThen([{ id: 'l1', kind: 'key.press', args: { combo: `${mod}+c` } }]);
+      case 'cut': return focusThen([{ id: 'l1', kind: 'key.press', args: { combo: `${mod}+x` } }]);
+      case 'paste': return focusThen([{ id: 'l1', kind: 'key.press', args: { combo: `${mod}+v` } }]);
+      case 'select_all': case 'highlight': return focusThen([{ id: 'l1', kind: 'key.press', args: { combo: `${mod}+a` } }]);
+      case 'drag': {
+        const to = typeof a.to === 'string' ? findRef(m, a.to) : null;
+        const toFrame = to?.element?.frame ?? to?.structure?.frame ?? null;
+        if (!e?.frame || !toFrame) return { ok: false, error: 'Drag needs both ends on screen.' };
+        await table();
+        const from = local(m, middle(e.frame).x, middle(e.frame).y);
+        const dest = local(m, middle(toFrame).x, middle(toFrame).y);
+        return act([{ id: 'l1', kind: 'pointer.drag', target: { point: from }, args: { from, to: dest } } as unknown as RuntimeAction]);
+      }
+      case 'key': return keys(String(a.keys ?? '').trim().toLowerCase());
+      default: return null;
+    }
   }
 
   return {

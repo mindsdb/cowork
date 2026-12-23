@@ -70,6 +70,7 @@ function world() {
     removeDesktop: vi.fn(async (space?: number) => { w.desktops = w.desktops.filter((d) => d.id !== space); return { ok: true }; }),
     desktop: vi.fn(async ({ space }: { space?: number }) => { w.desktop = w.desktops.find((d) => d.id === space)!.number; return { ok: true }; }),
     menuPath: vi.fn(async (_name: string, path: string[]) => { if (path.join('>') === 'Notes Example>Hide Notes Example') w.hidden = true; if (path[0] === 'File') w.sheet = true; return { ok: true, path }; }),
+    selectOption: vi.fn(async () => ({ ok: true })),
     planGiven: vi.fn(async () => ({ given: { stage: { table_id: 't1', elements: items() } } })),
     runActions: vi.fn(async (actions) => {
       for (const a of actions as Array<Record<string, any>>) {
@@ -216,5 +217,104 @@ describe('matching a map element to main\'s read', () => {
     expect(matchItem(m, { label: 'Send', role: 'button', frame: [480, 490, 40, 20] }, items)?.n).toBe(2);
     expect(matchItem(m, { label: '', role: 'button', frame: [10, 10, 20, 20] }, items)?.n).toBe(3);
     expect(matchItem(m, { label: 'Nope', role: 'button', frame: [900, 900, 10, 10] }, items)).toBe(null);
+  });
+});
+
+/* A made-up form in front (an event editor): a title field, a checkbox, a pop-up, a slider, a Send button, and a
+   list to drag onto. main's read numbers the same elements; runActions changes them as the app would. */
+function form() {
+  const f = { title: 'Lunch on Fri', allDay: '0', repeat: 'Never', volume: '3', dragged: false, focused: '' };
+  const refs = new RefTable();
+  const els = (): Array<Omit<RawNode, 'k' | 'p'> & { key: string }> => [
+    { key: 'textfield:title', role: 'AXTextField', title: 'Title', value: f.title, focused: f.focused === 'title', frame: [100, 100, 300, 24], settable: ['AXValue'] },
+    { key: 'checkbox:all day', role: 'AXCheckBox', title: 'All day', value: f.allDay, frame: [100, 140, 80, 20], actions: ['AXPress'] },
+    { key: 'popupbutton:repeat', role: 'AXPopUpButton', title: 'Repeat', value: f.repeat, frame: [100, 180, 120, 24], actions: ['AXPress', 'AXShowMenu'] },
+    { key: 'slider:alert volume', role: 'AXSlider', title: 'Alert volume', value: f.volume, frame: [100, 220, 200, 20], settable: ['AXValue'], actions: ['AXIncrement', 'AXDecrement'] },
+    { key: 'button:send', role: 'AXButton', title: 'Send', frame: [500, 400, 60, 30], actions: ['AXPress'] },
+    { key: 'row:groceries', role: 'AXRow', title: f.dragged ? 'Groceries (1)' : 'Groceries', frame: [600, 100, 200, 24] },
+  ];
+  const read = () => buildMap({
+    session: { frontmost: { app: 'Calendar Example', pid: 5 }, running: [{ app: 'Calendar Example', pid: 5 }], desktops: { current: 1, list: [{ id: 1, number: 1, display: 1, index: 1 }] }, everywhere: [{ id: 3, pid: 5, app: 'Calendar Example', title: 'New Event', on_screen: true, desktop: 1, x: 0, y: 0, width: 900, height: 600 }] },
+    displays: [{ id: 1, x: 0, y: 0, width_pt: 1512, height_pt: 982, main: true }],
+    window: { nodes: [{ k: ['w'], p: -1, role: 'AXWindow', title: 'New Event', frame: [0, 0, 900, 600] }, ...els().map(({ key, ...e }) => ({ k: ['w', key], p: 0, ...e }))], window_title: 'New Event', menus: [] },
+    refs, today: '2026-12-23',
+  });
+  const items = () => (read().window?.elements ?? []).map((e, i) => ({ n: i + 1, role: e.role === 'popup' ? 'popupbutton' : e.role, label: e.label, x: e.frame![0] + e.frame![2] / 2, y: e.frame![1] + e.frame![3] / 2 }));
+  const sent: Array<Record<string, any>> = [];
+  const nameOf = (n: number) => items().find((i) => i.n === n)?.label;
+  const nav = {
+    readMap: vi.fn(async () => read()), keyOf: (ref: string) => refs.keyOf(ref), lastSession: () => null,
+    bringToFront: vi.fn(), goToWindow: vi.fn(), windowStep: vi.fn(), carryWindow: vi.fn(), makeDesktop: vi.fn(), removeDesktop: vi.fn(), desktop: vi.fn(), menuPath: vi.fn(),
+    selectOption: vi.fn(async (n: number, option: string) => { if (nameOf(n) === 'Repeat') f.repeat = option; return { ok: true }; }),
+    planGiven: vi.fn(async () => ({ given: { stage: { table_id: 't9', elements: items() } } })),
+    runActions: vi.fn(async (actions: Array<Record<string, any>>) => {
+      for (const a of actions) {
+        sent.push(a);
+        const name = nameOf(a.target?.element_id);
+        if (a.kind === 'element.focus' && name === 'Title') f.focused = 'title';
+        if (a.kind === 'element.type' && name === 'Title') f.title = a.args.text;
+        if (a.kind === 'element.clear' && name === 'Title') f.title = '';
+        if (a.kind === 'key.type' && f.focused === 'title') f.title += a.args.text;
+        if (a.kind === 'element.press' && name === 'All day') f.allDay = f.allDay === '1' ? '0' : '1';
+        if (a.kind === 'element.set' && name === 'Alert volume') f.volume = a.args.text;
+        if (a.kind === 'pointer.drag') f.dragged = true;
+      }
+      return { results: actions.map((a) => ({ id: a.id, status: 'done' })) };
+    }),
+    os: 'mac' as const,
+  } as unknown as ApiNav;
+  const ref = (label: string) => read().window!.elements.find((e) => e.label === label || e.label.startsWith(label))!.ref;
+  return { f, nav, read, sent, ref };
+}
+
+describe('computer-api.1 DO in the window', () => {
+  it('replace leaves exactly the text; type adds only the text; clear empties', async () => {
+    const { nav, ref, sent } = form();
+    const api = createComputerApi(nav);
+    expect(await api.run({ tool: 'replace', args: { element: ref('Title'), text: 'Lunch' } })).toMatchObject({ verified: true, line: 'Title says "Lunch".' });
+    expect(sent.at(-1)).toMatchObject({ kind: 'element.type', target: { element_id: 1, table_id: 't9' }, args: { text: 'Lunch' } });
+    expect(await api.run({ tool: 'type', args: { element: ref('Title'), text: ' with Dana' } })).toMatchObject({ verified: true, line: 'Title says "Lunch with Dana".' });
+    expect(sent.slice(-2).map((a) => a.kind)).toEqual(['element.focus', 'key.type']);
+    expect(await api.run({ tool: 'clear', args: { element: ref('Title') } })).toMatchObject({ verified: true, line: 'Title is empty.' });
+  });
+
+  it('toggle a checkbox, choose a pop-up option, set a slider: each checked by its value', async () => {
+    const { nav, ref } = form();
+    const api = createComputerApi(nav);
+    expect(await api.run({ tool: 'toggle', args: { element: ref('All day') } })).toMatchObject({ verified: true, line: 'All day is on.' });
+    expect(await api.run({ tool: 'choose', args: { element: ref('Repeat'), option: 'Every Week' } })).toMatchObject({ verified: true, line: 'Repeat is set to Every Week.' });
+    expect(nav.selectOption).toHaveBeenCalledWith(3, 'Every Week');
+    expect(await api.run({ tool: 'set_value', args: { element: ref('Alert volume'), value: '7' } })).toMatchObject({ verified: true, line: 'Alert volume is set to 7.' });
+  });
+
+  it('Send is asked first and pressed only once confirmed; copy, paste and keys go as keys, never logged text', async () => {
+    const { nav, ref, sent } = form();
+    const api = createComputerApi(nav);
+    expect((await api.run({ tool: 'click', args: { element: ref('Send') } })).ask).toBe('Send in Calendar Example? Say yes to go ahead.');
+    expect(sent).toEqual([]);
+    await api.run({ tool: 'click', args: { element: ref('Send') } }, { confirmed: true });
+    expect(sent.at(-1)).toMatchObject({ kind: 'element.press', target: { element_id: 5, label: 'Send' } });
+    await api.run({ tool: 'copy', args: { element: ref('Title') } });
+    expect(sent.at(-1)).toMatchObject({ kind: 'key.press', args: { combo: 'cmd+c' } });
+    await api.run({ tool: 'paste' });
+    expect(sent.at(-1)).toMatchObject({ kind: 'key.press', args: { combo: 'cmd+v' } });
+    await api.run({ tool: 'key', args: { keys: 'Cmd+K' } });
+    expect(sent.at(-1)).toMatchObject({ kind: 'key.press', args: { combo: 'cmd+k' } });
+  });
+
+  it('double and right clicks go by pointer at the middle; drag from middle to middle', async () => {
+    const { nav, ref, sent } = form();
+    const api = createComputerApi(nav);
+    await api.run({ tool: 'click', args: { element: ref('Groceries'), how: 'right' } });
+    expect(sent.at(-1)).toMatchObject({ kind: 'pointer.click', target: { point: { x: 700, y: 112 } }, args: { button: 'right' } });
+    expect(await api.run({ tool: 'drag', args: { element: ref('Title'), to: ref('Groceries') } })).toMatchObject({ verified: true, line: 'Dragged.' });
+    expect(sent.at(-1)).toMatchObject({ kind: 'pointer.drag', args: { from: { x: 250, y: 112 }, to: { x: 700, y: 112 } } });
+  });
+
+  it('a press that changes nothing is said so', async () => {
+    const { nav, read } = form();
+    const api = createComputerApi(nav);
+    const row = read().window!.elements.find((e) => e.role === 'row')!.ref;
+    expect(await api.run({ tool: 'press', args: { element: row } })).toMatchObject({ ok: true, verified: false, line: "I pressed Groceries, but nothing on screen changed." });
   });
 });

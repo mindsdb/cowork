@@ -1796,6 +1796,7 @@ export function createComputerNav(deps: NavDeps) {
       removeDesktop: (space) => removeDesktop(space),
       desktop: (ask) => desktop(ask),
       menuPath: (name, path) => menuPath(name, path),
+      selectOption: (n, option) => selectOption(n, option),
       planGiven: (app) => planGiven(app),
       runActions: (actions, goalId) => runActions(actions, goalId),
       os: onPc() ? 'win' : 'mac',

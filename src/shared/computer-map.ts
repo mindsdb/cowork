@@ -349,7 +349,9 @@ export function mapDigest(m: Omit<ComputerMap, 'digest'>): string {
   return mapHash(JSON.stringify([
     m.focus, m.apps.filter((a) => a.front).map((a) => a.windows.map((x) => [x.ref, x.title, x.minimized, x.desktop])),
     m.displays.map((d) => d.desktops.filter((s) => s.current).map((s) => s.id)),
-    w ? [w.title, w.structure.map((s) => [s.ref, s.selected, s.scroll?.first, s.scroll?.last]), w.elements.filter((e) => e.focused || e.selected || e.value).map((e) => [e.ref, e.focused, e.selected, e.value])] : null,
+    w ? [w.title, w.structure.map((s) => [s.ref, s.selected, s.scroll?.first, s.scroll?.last]), w.elements.filter((e) => e.focused || e.selected || e.value).map((e) => [e.ref, e.focused, e.selected, e.value]),
+      // Which elements there are, by name: one coming, going or renamed (a list refilled) is a change too.
+      mapHash(w.elements.map((e) => `${e.ref}=${e.label}`).join('\u0001'))] : null,
   ]));
 }
 
