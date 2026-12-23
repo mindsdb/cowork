@@ -19,5 +19,9 @@ describe('the Ask before switches, kept by main', () => {
     expect(createShowOrbStore('/x/o', io as never).get()).toBe(true);
     createShowOrbStore('/x/o', io as never).set(false);
     expect(createShowOrbStore('/x/o', io as never).get()).toBe(false);
+    expect(saved).toBe('{"on":false}');
+    // Anything else in the file (a bad one) is on.
+    saved = '{not json';
+    expect(createShowOrbStore('/x/o', io as never).get()).toBe(true);
   });
 });
