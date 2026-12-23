@@ -8,6 +8,7 @@ import type { SessionEvent, SessionEventCutField, ToolUsedData, TurnStartedData 
 import { factoryLaunch } from '../../../platform/host';
 
 vi.mock('./useSessionEvents', () => ({ useSessionEvents: vi.fn() }));
+vi.mock('../../lib/clipboard', async actual => ({ ...await actual<typeof import('../../lib/clipboard')>(), copyText: vi.fn() }));
 /* The question Answer opens is tested beside it (ClaudeTrustWait.test.tsx). */
 vi.mock('../projects/ClaudeTrustWait', () => ({
   ClaudeTrustWaitQuestion: ({ projectId, sessionId, agentName, onClose }: {
@@ -16,6 +17,7 @@ vi.mock('../projects/ClaudeTrustWait', () => ({
     <button type="button" onClick={onClose}>Close question</button>
   </div>,
 }));
+import { copyText } from '../../lib/clipboard';
 import { useSessionEvents, type SessionEvents } from './useSessionEvents';
 import { HostedAgentChat, type HostedAgentChatProps } from './HostedAgentChat';
 
@@ -223,7 +225,7 @@ describe("a hosted agent's Chat", () => {
     expect(within(line).getAllByRole('button').map(button => button.textContent)).toEqual(['Open Terminal']);
   });
 
-  it('sets the notice at 13.5px and its Answer and Open Terminal as 13.5px links, each 6px past the space before it', () => {
+  it('sets the notice at 13.5px and its Answer and Open Terminal as shared links, each 6px past the space before it', () => {
     history({ events: [] });
     const folder = {
       kind: 'repository', target: 'res_1', name: 'mindsdb/cowork-server', folder: '/Users/me/wt/cowork-server', library: false, working: true,
@@ -233,16 +235,15 @@ describe("a hosted agent's Chat", () => {
     const line = screen.getByText('Needs you to trust mindsdb/cowork-server').closest('p')!;
     /* Both links carry the class the notice's rule reads, inside the notice's line. */
     for (const link of within(line).getAllByRole('button')) {
-      expect(link).toHaveClass('factory-chat__open-terminal');
+      expect(link).toHaveClass('btn-link', 'factory-chat__open-terminal');
       expect(link.closest('.factory-hosted-chat__degraded')).toBe(line);
     }
     /* happy-dom does no layout, so the rule is locked as written. */
     const notice = rule('.factory-hosted-chat__degraded .factory-chat__open-terminal');
-    expect(notice).toMatch(/padding-left: 6px;/);
-    expect(notice).toMatch(/font-size: 13\.5px;/);
-    /* The rule it beats on the same links holds one class: the links' `padding: 0` and `font: inherit`. */
-    expect(rule('.factory-chat__open-terminal')).toMatch(/padding: 0;[\s\S]*font: inherit;/);
-    /* The notice's words match its links, on the board's 20px line in the body ink. */
+    /* A margin, since the shared link sets its own padding, and nothing of the link's look. */
+    expect(notice.trim()).toBe('margin-left: 6px;');
+    expect(rule('.factory-chat__open-terminal').trim()).toMatch(/^line-height: 1;\s+white-space: nowrap;$/);
+    /* The notice's words sit on the board's 20px line in the body ink. */
     const words = rule('.factory-hosted-chat__degraded');
     expect(words).toMatch(/font-size: 13\.5px;/);
     expect(words).toMatch(/line-height: 20px;/);
@@ -324,6 +325,21 @@ describe("a hosted agent's Chat", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("copies a reply's Markdown source, and keeps only the last reply's Copy in view", async () => {
+    vi.mocked(copyText).mockResolvedValue(true);
+    history({ events: [started(1, { prompt: 'Fix the flake' }), ended(2, '**Fixed** it.'), ended(3, 'Ran `pnpm test`.'), started(4, { prompt: 'Thanks' })] });
+    render(<HostedAgentChat {...props} />);
+    const copies = screen.getAllByRole('button', { name: 'Copy response' });
+    expect(copies.map(copy => copy.closest('article')?.getAttribute('data-seq'))).toEqual(['2', '3']);
+    expect(copies.map(copy => copy.closest('.turn-actions')!.classList.contains('is-last'))).toEqual([false, true]);
+    /* globals.css reveals the row on hover of the turn, and on focus inside the row. */
+    for (const copy of copies) expect(copy.closest('.answer-turn')).toBe(copy.closest('article'));
+    await userEvent.click(copies[0]);
+    expect(copyText).toHaveBeenCalledExactlyOnceWith('**Fixed** it.');
+    /* The time stays under the reply, beside the actions. */
+    expect(copies[0].closest('.factory-chat__reply-foot')?.firstElementChild).toHaveClass('factory-chat__time');
   });
 
   it('shows a prompt as the text it is, never as Markdown or HTML', () => {

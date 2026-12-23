@@ -308,9 +308,9 @@ it.each([
 });
 
 it.each([
-  ['team_missing', 'Set it in Project settings, under Connections.'],
-  ['team_unknown', 'Check it in Project settings, under Connections.'],
-])('sends a project with the key problem %s to its settings, where a retry can’t help', async (code, advice) => {
+  ['team_missing', 'Set it on the project’s page in Cowork, under Connections.'],
+  ['team_unknown', 'Check it on the project’s page in Cowork, under Connections.'],
+])('sends a project with the key problem %s to the project’s page, where a retry can’t help', async (code, advice) => {
   serve({ refusals: { targets: code, 'linear-sync': code } });
   render(<UploadLinearDialog page={page} onClose={vi.fn()} onLinked={vi.fn()} />);
   const alert = await screen.findByRole('alert');

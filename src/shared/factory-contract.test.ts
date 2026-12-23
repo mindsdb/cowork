@@ -1658,7 +1658,7 @@ describe('the factory launch contract with the sidecar', () => {
       ...tab, session_id: '5d1e7a2b-3c4d-4e5f-8a6b-7c8d9e0f1a2b', name: 'build-13', harness: 'codex_tab', harness_session_id: codexId,
     } satisfies RestorableTab;
     const list = { tabs: [tab, coordinator, codexTab] } satisfies RestorableTabs;
-    const request = { intent: 'resume', skill_paging: true, launch_mode: 'own_login', harness_version: '2.1.336', telemetry: 'cowork', shell_effort_override: 'high', first_run_setup: true } satisfies RelaunchRequest;
+    const request = { intent: 'resume', skill_paging: true, launch_mode: 'own_login', harness_version: '2.1.336', telemetry: 'cowork', shell_effort_override: 'high', first_run_setup: true, prompt_follows: true } satisfies RelaunchRequest;
     const bare = { intent: 'restore', harness_version: null, telemetry: 'user_exporter' } satisfies RelaunchRequest;
     const hostedRestore = { ...bare, launch_mode: 'mindshub' } satisfies RelaunchRequest;
     const shared = {
@@ -1712,6 +1712,7 @@ describe('the factory launch contract with the sidecar', () => {
       '    assert set(body) == set(model.model_fields), (model.__name__, tuple(body), tuple(model.model_fields))',
       'assert not RelaunchRequest.model_validate(bare).skill_paging',
       'assert RelaunchRequest.model_validate(request).skill_paging',
+      'assert not RelaunchRequest.model_validate(bare).prompt_follows',
       'assert RelaunchRequest.model_validate(hosted_restore).launch_mode == "mindshub"',
       'relaunch = TypeAdapter(RelaunchAnswer)',
       'dumps = []',

@@ -15,6 +15,7 @@ import { useTranslation } from '../../../lib/i18n';
 import { ConfirmModal } from '../../components/ConfirmModal';
 import { utf8ByteLength, wellFormed } from '../../components/markdown/markdownEditorText';
 import Button from '../../components/ui/Button';
+import { MoreMenu } from '../../components/ui/MoreMenu';
 import { ToggleGroup } from '../../components/ui/ToggleGroup';
 import { MemoryChangeCard } from '../asks/MemoryChangeCard';
 import { askProjectionKey } from '../asks/types';
@@ -218,9 +219,9 @@ export function FactoryStandardsPane({ memoryMode, hints, canEnableMemory, onMem
           <p className="m-0 mt-0.5 text-sm text-ink-3">{t(ROW_KEYS[kind].text)}</p>
           <p className="m-0 mt-1 text-sm text-ink-3">{t(has ? 'standards.ownLoads' : 'standards.teamLoads')}</p>
         </div>
-        <div className="flex min-w-0 items-center justify-end gap-1.5">
+        <div className="flex min-w-0 items-center justify-end gap-1.5 [&>button]:shrink-0 [&>button]:whitespace-nowrap">
           <span className="mr-1 min-w-0 truncate text-sm text-ink-3" title={shown}>{shown}</span>
-          <Button size="sm" className="factory-standards__button" disabled={busy} aria-label={t('standards.editRow', { name: label })}
+          <Button size="sm" disabled={busy} aria-label={t('standards.editRow', { name: label })}
             onClick={() => {
               notify(kind, null);
               setDialog({ mode: 'edit', kind, name: label, text: standard.text, unreadableOnDisk: standard.unreadable_on_disk });
@@ -228,16 +229,14 @@ export function FactoryStandardsPane({ memoryMode, hints, canEnableMemory, onMem
             {t('standards.edit')}
           </Button>
           {has ? <>
-            <Button size="sm" className="factory-standards__button" disabled={busy} aria-label={t('standards.reimportRow', { name: label })}
+            <Button size="sm" disabled={busy} aria-label={t('standards.reimportRow', { name: label })}
               onClick={() => pickFile(kind)}>
               {t('standards.reimport')}
             </Button>
-            <Button size="sm" className="factory-standards__button" disabled={busy} aria-label={t('standards.clearRow', { name: label })}
-              onClick={() => setClearing(kind)}>
-              {t('standards.clear.button')}
-            </Button>
+            <MoreMenu label={t('standards.moreRow', { name: label })}
+              items={[{ label: t('standards.clear.button'), danger: true, disabled: busy, onClick: () => setClearing(kind) }]} />
           </> : (
-            <Button size="sm" className="factory-standards__button" disabled={busy} aria-label={t('standards.importRow', { name: label })}
+            <Button size="sm" disabled={busy} aria-label={t('standards.importRow', { name: label })}
               onClick={() => pickFile(kind)}>
               {t('standards.import')}
             </Button>
@@ -254,7 +253,7 @@ export function FactoryStandardsPane({ memoryMode, hints, canEnableMemory, onMem
   }
 
   return (
-    <section aria-labelledby={titleId} className="flex flex-col gap-3.5">
+    <section aria-labelledby={titleId} className="factory-standards flex flex-col gap-3.5">
       <h2 id={titleId} className="m-0 font-body text-[22px] font-semibold text-ink">{t('standards.title')}</h2>
       <input ref={fileInput} type="file" hidden accept=".md,.markdown,.txt,text/markdown,text/plain"
         aria-label={t('standards.import')}
@@ -273,7 +272,7 @@ export function FactoryStandardsPane({ memoryMode, hints, canEnableMemory, onMem
           <div className="factory-standards__row grid items-center border-0 border-b border-solid border-surface-2 py-[13px] last:border-0" role="status">
             <p className="m-0 mt-0.5 text-sm text-ink-3">{readFailed ? t('standards.readFailed') : t('standards.loading')}</p>
             {readFailed && <div className="flex items-center justify-end gap-1.5">
-              <Button size="sm" className="factory-standards__button" onClick={() => setReads((n) => n + 1)}>{t('standards.retry')}</Button>
+              <Button size="sm" onClick={() => setReads((n) => n + 1)}>{t('standards.retry')}</Button>
             </div>}
           </div>
         )}
@@ -302,7 +301,7 @@ export function FactoryStandardsPane({ memoryMode, hints, canEnableMemory, onMem
 
       <div className="rounded-card border border-solid border-line bg-surface px-[18px] py-0.5">
         <FolderSettingRow {...folder} actions="right" place="page" className="factory-standards__row"
-          buttonClassName="factory-standards__button" labels={{
+          labels={{
             title: t('standards.folder.title'),
             detail: t('standards.folder.text'),
             own: FOLDER_SLOT,

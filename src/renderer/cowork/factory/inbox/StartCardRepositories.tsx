@@ -37,6 +37,7 @@ import { isEditReopenReason } from '../../../../shared/factory-contract';
 import { hasRemoteIdentity } from '../../../../shared/factory-worktree';
 import { useTranslation } from '../../../lib/i18n';
 import type { RepositoryResource } from '../../code/api';
+import Button from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
 import { repositoryName } from '../asks/repositoryName';
 import type { FactoryAsk } from '../asks/types';
@@ -376,10 +377,10 @@ export function StartCardRepositories({ projectId, edits, suggested, fixed = fal
             </li>;
           })}
         </ul>
-        {!fixed && <button ref={addButton} type="button" className="factory-wi-repos__add" aria-haspopup="dialog" aria-expanded={listed !== null}
+        {!fixed && <Button ref={addButton} variant="subtle" size="sm" toggle className="factory-wi-repos__add" aria-haspopup="dialog" aria-expanded={listed !== null}
           disabled={disabled || project.status === 'loading'} onClick={() => { if (project.status === 'failed') openAfterFailure(); else open(takeable); }}>
           <Icon of={Plus} size={12} />{t('workItemPage.startCard.repositories.add')}
-        </button>}
+        </Button>}
       </div>
       {!fixed && takeable.length > 0 && <p className="factory-wi-repos__count">
         {t('workItemPage.startCard.repositories.count', { count: chosen.length, total: takeable.length })}</p>}

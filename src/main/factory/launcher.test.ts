@@ -550,6 +550,18 @@ describe('Claude Code on MindsHub', () => {
     else expect(body).not.toHaveProperty('first_run_setup');
   });
 
+  /* Entering Factory's resume of the coordinator and the Terminal's Resume
+     type nothing, so only a confirmed Resume says its prompt follows. */
+  it.each([[true, true], [undefined, false]])('says a prompt follows a resume only when one does (%s)', async (promptFollows, sent) => {
+    const h = harness({ relaunch: () => ({ ok: true, answer: relaunched() }) });
+    const launcher = createFactoryLauncher(h.deps);
+    const current = () => true;
+    expect((await launcher.relaunch(SESSION, { intent: 'resume', seq: 41, announce: false, confirmationCurrent: current, promptFollows })).ok).toBe(true);
+    const body = h.client.relaunch.mock.calls[0][1];
+    if (sent) expect(body.prompt_follows).toBe(true);
+    else expect(body).not.toHaveProperty('prompt_follows');
+  });
+
   it('asks nothing about setup on a relaunch that switches to the user\'s own sign-in', async () => {
     const setup = vi.fn(async () => true);
     const answer = { launch_mode: 'own_login', project_id: 'project-1', conversation_empty: true } as const;

@@ -18,6 +18,13 @@ vi.mock('../../code/useCodingSession', async original => ({
   ...await original<typeof import('../../code/useCodingSession')>(), useCodingSession: vi.fn(),
 }));
 
+/* The composer as it is, with the picks each render of this Chat gave it. */
+const { given } = vi.hoisted(() => ({ given: [] as unknown[] }));
+vi.mock('../../code/CodeComposer', async original => {
+  const { CodeComposer } = await original<typeof import('../../code/CodeComposer')>();
+  return { CodeComposer: (props: ComponentProps<typeof CodeComposer>) => { given.push(props.picks); return <CodeComposer {...props} />; } };
+});
+
 const AUTHORIZED: WorktreeAuthority = {
   authorized: true, held_by: null, holder_session_id: null, holder_busy: false, holder_background: false, holder_state_since: null,
 };
@@ -175,6 +182,44 @@ it('sends a follow-up using the newly selected model and effort, without offerin
   expect(codingApi.updateSession).toHaveBeenCalledExactlyOnceWith(agent.sessionId, { model: 'model-two', reasoning_effort: 'max' });
   expect(vi.mocked(codingApi.updateSession).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(codingApi.turn).mock.invocationCallOrder[0]);
 });
+
+it("holds the model and the effort in the composer's toolbar, before Send, and shows a change there", async () => {
+  show();
+  const send = screen.getByRole('button', { name: 'Send follow-up' });
+  const model = () => screen.getByRole('combobox', { name: 'Model' });
+  const toolbar = send.closest('.code-composer__actions') as HTMLElement;
+  for (const pick of [model(), screen.getByRole('button', { name: 'Effort' })]) {
+    expect(toolbar).toContainElement(pick);
+    expect(pick).toHaveClass('meta-pill');
+    expect(pick.compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  }
+  await userEvent.click(model());
+  await userEvent.click(await screen.findByRole('option', { name: /model two/i }));
+  expect(model()).toHaveTextContent(/model two/i);
+  expect(toolbar).toContainElement(model());
+});
+
+it("gives the composer the same picks while the agent's events stream in, and new ones as it starts to work", () => {
+  const view = show();
+  const first = given.at(-1);
+  expect(first).toBeTruthy();
+  const stream = (overrides: Partial<CodingSession>, events: CodingEvent[]) => {
+    vi.mocked(useCodingSession).mockReturnValue({
+      session: { ...session, ...overrides }, events, latestEvents: {}, diff: [], git: null, loading: false, error: '', reviewError: '',
+      refresh: vi.fn(async () => {}), refreshReview: vi.fn(async () => {}),
+    });
+    const renders = given.length;
+    view.rerender(<Chat agent={agent} modelMeta={modelMeta} />);
+    expect(given.length).toBeGreaterThan(renders);
+  };
+  stream({ event_count: 2 }, [message(2, 'One')]);
+  stream({ event_count: 3, updated_at: '2026-12-01T10:02:00Z' }, [message(2, 'One'), message(3, 'Two')]);
+  expect(given.at(-1)).toBe(first);
+  stream({ status: 'running' }, [message(2, 'One')]);
+  expect(given.at(-1)).not.toBe(first);
+  expect(screen.getByRole('combobox', { name: 'Model' })).toBeDisabled();
+});
+
 const NOTES = '> the intro\n\nWhy two passes?';
 const FOUND = [{ note_id: 'n1', resolved_version: 4, line: 12 }];
 const bindNotes = () => bindTrayReopenDraft({

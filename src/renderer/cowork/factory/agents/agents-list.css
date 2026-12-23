@@ -254,28 +254,6 @@
   max-width: 100%;
   overflow-wrap: anywhere;
 }
-/* A link in a second-line item, such as an Anton row's Open and its
-   artifacts' names: it reads in its line's own ink and underlines on hover
-   and focus. */
-.factory-agents__link {
-  display: inline;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: inherit;
-  cursor: pointer;
-}
-.factory-agents__link:hover,
-.factory-agents__link:focus-visible {
-  text-decoration: underline;
-}
-.factory-agents__link:focus-visible {
-  border-radius: 2px;
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
 .factory-agents__queue {
   justify-self: stretch;
   margin-top: 2px;
@@ -334,8 +312,8 @@
   .factory-agents__drops[data-drop="3"] { display: none; }
 }
 /* A row's second line as R9-Agents-Linear-v6 draws it: the row grows to
-   60px, with line two's 20px line from 36px to 56px, and an xs button on it
-   keeps that 20px line. The Inbox keeps the shared part's spacing. */
+   60px, with line two's 20px line from 36px to 56px. An xs button on it is 24px
+   and adds nothing to that line. The Inbox keeps the shared part's spacing. */
 .factory-agents .factory-row--detail {
   padding-bottom: 4px;
 }
@@ -343,6 +321,6 @@
   margin-top: -4px;
   line-height: 20px;
 }
-.factory-agents .factory-row__detail button {
-  height: 20px;
+.factory-agents .factory-row__detail .btn.xs {
+  margin-block: -2px;
 }

@@ -12,7 +12,7 @@
 
 import { useState } from 'react';
 import Ico from './Icons';
-import { Tooltip } from './ui';
+import { Button, Tooltip } from './ui';
 import {
   everyoneAtDesc,
   onlyMeDesc,
@@ -180,11 +180,11 @@ export function ReadOnlyRecipientRows({ items, label, limit = 4, testId, classNa
         {shown.map((item) => <RecipientRow key={item.key} item={item} />)}
       </ul>
       {cut && (
-        <button
-          type="button"
+        <Button
+          variant="link"
+          className="mx-2 mt-1.5 mb-1 self-start"
           onClick={() => setExpanded(true)}
-          className="self-start bg-transparent border-0 cursor-pointer mt-0.5 py-1 px-2 font-body text-sm font-medium text-accent"
-        >{t('recipients.more', { count: items.length - limit })}</button>
+        >{t('recipients.more', { count: items.length - limit })}</Button>
       )}
     </div>
   );

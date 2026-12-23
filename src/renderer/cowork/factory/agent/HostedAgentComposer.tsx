@@ -238,7 +238,7 @@ export function HostedAgentComposer({
       prefill={prefill?.generation === draft.generation ? prefill : null} hideMeta hideUsage
       draftKey={sessionId} draftStore={chatDraftStore}
       modelControl={<span className="flex min-w-0 items-center justify-end gap-1">
-        <StartPicks harnessLocked pathUnknown={harness === 'claude_code' && claudePath(harness, row, hosted) === null} agent={agentName} pick={pick} onChange={next => { void changePick(next); }} supported
+        <StartPicks inComposer harnessLocked pathUnknown={harness === 'claude_code' && claudePath(harness, row, hosted) === null} agent={agentName} pick={pick} onChange={next => { void changePick(next); }} supported
           flexibleUltracode={flexibleUltracode} disabled={picksOff} models={models} modelMeta={modelMeta} />
       </span>} />
     <SendQueueList sessionId={sessionId} session={row} className="factory-send-queue--chat" />

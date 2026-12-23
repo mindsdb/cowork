@@ -122,13 +122,6 @@
   max-width: 640px;
 }
 
-/* The pills row's right panel toggle draws its icon at 15px, as the pills
-   row's filter button does. */
-.library-page .factory-panel-toggle svg {
-  width: 15px;
-  height: 15px;
-}
-
 /* The right panel: 360px of cards, 10px apart, on the panel surface. The
    cards take the board's 12px corners and 36px headers. In a pane under
    720px it takes half the page, so the main column, and the toggle that
@@ -207,34 +200,16 @@
   height: 13px;
   color: var(--ink-3);
 }
-/* The board's links, in the parts' link ink (#67E8F9 in Normal Dark), with
-   an underline only on hover and keyboard focus. */
+/* A property's link, on one line with an ellipsis when it is longer. */
 .library-props__link {
   min-width: 0;
   overflow: hidden;
-  padding: 0;
-  border: 0;
-  border-radius: 3px;
-  background: none;
-  color: var(--factory-link-ink);
-  font: inherit;
   white-space: nowrap;
   text-overflow: ellipsis;
-  cursor: pointer;
-}
-.library-props__sentence .library-props__link {
-  overflow: visible;
-}
-.library-props__link:is(:hover, :focus-visible) {
-  text-decoration: underline;
-}
-.library-props__link:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }
 /* Comments and notes' links to the page's comment threads: each quote fills
    the card's width, wraps to two lines at most and then ends with … inside
-   the card, in the board's 16px. */
+   the card. */
 .library-props__threads {
   display: grid;
   gap: 4px;
@@ -252,9 +227,6 @@
   -webkit-line-clamp: 2;
   line-clamp: 2;
   overflow: hidden;
-  font-size: 16px;
-  line-height: 1.5;
-  text-align: left;
   white-space: normal;
   overflow-wrap: anywhere;
 }

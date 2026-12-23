@@ -30,14 +30,6 @@
 .library-linear-sync .library-findings-sync__label { flex: none; }
 .library-linear-sync__reason { min-width: 0; color: var(--ink-2); overflow-wrap: anywhere; }
 .library-findings-sync__consent { flex-wrap: wrap; }
-.library-findings-sync .library-props__link {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--accent-2);
-  font-size: 12.5px;
-  line-height: 18.75px;
-}
 .library-findings-clash { margin: 8px 0 12px; color: var(--ink-2); }
 .library-findings-clash__actions {
   display: flex;
@@ -53,7 +45,7 @@
   line-height: 19.5px;
 }
 .library-findings-clash__actions > span { flex: 1 1 100%; }
-.library-findings-clash__actions > button { flex: none; font-size: 12.5px; line-height: 18.75px; }
+.library-findings-clash__actions > button { flex: none; }
 .library-findings-clash__actions > button:first-of-type { margin-inline-start: auto; }
 .library-findings-clash__columns {
   display: grid;

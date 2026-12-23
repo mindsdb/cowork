@@ -169,9 +169,10 @@
   padding: 0 22px 6px;
 }
 /* The branch keeps one line, at most 360px and never wider than the row,
-   and ends in an ellipsis; its tooltip reads the whole name. The chip's own
-   class holds every chip to its content's width, so this rule names both. */
-.factory-chip.factory-wi-chips__branch {
+   and ends in an ellipsis; its tooltip reads the whole name. Badge's chip
+   shape holds every chip to its content's width, so this rule names the row
+   too, to outrank it. */
+.factory-wi-chips > .factory-wi-chips__branch {
   flex: 0 1 auto;
   min-width: 0;
   max-width: min(100%, 360px);
@@ -676,16 +677,12 @@
 .factory-wi-part__refusal {
   margin-left: auto;
 }
-.factory-wi-part__refusal + .btn.factory-wi-part__run-again {
-  margin-left: 0;
-}
-.btn.factory-wi-part__run-again {
+.factory-wi-part__run-again {
   flex: none;
   margin-left: auto;
-  height: 24px;
-  padding: 0 9px;
-  background: var(--surface-2);
-  font-size: 11.5px;
+}
+.factory-wi-part__refusal + .factory-wi-part__run-again {
+  margin-left: 0;
 }
 
 .factory-wi__cards .factory-panel-card__count {
@@ -767,6 +764,7 @@
   flex-wrap: wrap;
   padding: 0;
   margin: 2px 0 2px 22px;
+  line-height: 20px;
   list-style: none;
 }
 .factory-wi-findings__sections li + li::before {
@@ -774,18 +772,6 @@
   color: var(--ink-3);
   content: '·';
 }
-.factory-wi-findings__sections button {
-  border: 0;
-  padding: 0;
-  background: none;
-  color: var(--ink-2);
-  font: inherit;
-  font-size: 12.5px;
-  line-height: 20px;
-  cursor: pointer;
-}
-.factory-wi-findings__sections button:hover { text-decoration: underline; }
-.factory-wi-findings__sections button span { color: var(--ink-3); }
 
 /* Under 900px of page, one column that scrolls as one, in the page's own
    order: the session window or the tab's body, then the side. The session
@@ -840,7 +826,7 @@
 /* Properties: a 78px label column and 24px rows. */
 .factory-wi-props {
   display: grid;
-  grid-template-columns: 78px 1fr;
+  grid-template-columns: minmax(78px, max-content) minmax(0, 1fr);
   column-gap: 10px;
   row-gap: 1px;
   align-items: center;
@@ -848,6 +834,7 @@
   font-size: 12.5px;
 }
 .factory-wi-props dt {
+  align-self: start;
   display: flex;
   align-items: center;
   height: 24px;
@@ -863,7 +850,58 @@
   color: var(--ink);
 }
 .factory-wi-props dd.factory-wi-props__none {
-  color: var(--factory-ink-idle);
+  color: var(--ink-3);
+}
+.factory-wi-props dd.factory-wi-props__list {
+  container-type: inline-size;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1px;
+}
+.factory-wi-props__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 7px;
+  line-height: 24px;
+  overflow-wrap: anywhere;
+}
+.factory-wi-props__line > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.factory-wi-props__ref {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--ink-3);
+}
+.factory-wi-props .factory-wi-props__ref code {
+  min-width: 0;
+  line-height: 18px;
+}
+.factory-wi-props__part {
+  padding-inline-start: 12px;
+}
+.factory-wi-props__part > :first-child {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.factory-wi-props__state {
+  color: var(--ink-2);
+}
+/* In a narrow card, keep each branch together under its repository. */
+@container (max-width: 275px) {
+  .factory-wi-props__line:has(.factory-wi-props__ref) {
+    flex-direction: column;
+    line-height: 20px;
+    padding-block: 2px;
+  }
+  .factory-wi-props__ref {
+    margin-inline-start: 10px;
+    max-width: calc(100% - 10px);
+    font-size: 12px;
+  }
 }
 .factory-wi-props__text {
   min-width: 0;
@@ -932,14 +970,6 @@
   align-items: center;
   gap: 8px;
   margin-top: 6px;
-}
-.factory-wi-link {
-  color: inherit;
-  text-decoration: none;
-}
-.factory-wi-link:hover,
-.factory-wi-link:focus-visible {
-  text-decoration: underline;
 }
 
 /* Steps: a diamond per agent of the flow, filled green when done and half
@@ -1073,9 +1103,6 @@
   gap: 6px;
 }
 .factory-wi-filter {
-  height: 24px;
-  padding: 0 10px;
-  color: var(--ink-3);
   cursor: pointer;
 }
 .factory-wi-filter[aria-pressed="true"] {

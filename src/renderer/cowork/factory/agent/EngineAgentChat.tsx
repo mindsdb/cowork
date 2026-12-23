@@ -1,5 +1,5 @@
 import type { WindowSpan } from '../../../../shared/factory-input';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { EngineAgentInfo, LaunchResult } from '../../../../shared/factory-launch';
 import { ENGINE_RECORDS_DELETED, type FactoryStartPick } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
@@ -64,10 +64,17 @@ export function EngineAgentChat({ agent, inbox, revealedAsk, authority, active =
   const [busy, setBusy] = useState(false);
   const [answering, setAnswering] = useState(false);
   const [error, setError] = useState('');
-  const original = JSON.stringify([session?.model, session?.reasoning_effort]);
-  const pick = draft?.original === original ? draft.pick : {
-    harness: 'codex_engine' as const, model: session?.model ?? null, effort: session?.reasoning_effort ?? null, ultracode: false,
-  };
+  const model = session?.model ?? null;
+  const effort = session?.reasoning_effort ?? null;
+  const original = JSON.stringify([model, effort]);
+  const pick = useMemo((): FactoryStartPick => draft?.original === original ? draft.pick
+    : { harness: 'codex_engine', model, effort, ultracode: false }, [draft, original, model, effort]);
+  /* The composer draws again for each new node, so this one holds still while
+     the agent's events stream in. */
+  const picksOff = busy || !session || isActiveStatus(session.status);
+  const picks = useMemo(() => <StartPicks inComposer pick={pick} supported={false} engineSupported fixedHarness flexibleUltracode={false}
+    disabled={picksOff} models={models} modelMeta={modelMeta} onChange={next => setDraft({ original, pick: next })} />,
+  [pick, picksOff, models, modelMeta, original]);
   /* CodeComposer memoizes the actions for a session while its transcript streams.
      Its next send must see picks made since the composer last rendered. */
   const latest = useRef({ pick, session });
@@ -181,11 +188,7 @@ export function EngineAgentChat({ agent, inbox, revealedAsk, authority, active =
             onAnswer={answers => perform(() => codingApi.answerQuestion(session.id, session.pending_question!.id, answers), true)} />}
           {!session.pending_question && session.pending_approval && <ApprovalCard approval={session.pending_approval} busy={answering}
             onDecision={decision => { void perform(() => codingApi.approve(session.id, session.pending_approval!.id, decision), true).catch(() => {}); }} />}
-          <div className="flex flex-wrap items-center gap-2">
-            <StartPicks pick={pick} supported={false} engineSupported fixedHarness flexibleUltracode={false} disabled={busy || isActiveStatus(session.status)}
-              models={models} modelMeta={modelMeta} onChange={next => setDraft({ original, pick: next })} />
-          </div>
-          <CodeComposer key={session.id} trackInputOrigins session={session} busy={busy || (!mayWrite && !reopenBound)} onSend={send} commands={NO_COMMANDS} onClientCommand={() => {}}
+          <CodeComposer key={session.id} trackInputOrigins session={session} busy={busy || (!mayWrite && !reopenBound)} picks={picks} onSend={send} commands={NO_COMMANDS} onClientCommand={() => {}}
             onStop={() => perform(() => codingApi.cancel(session.id)).catch(() => {})}
             // An agent that writes no code stays Read only, and the sidecar refuses a change.
             // A writer the person paused in Read only can switch back.

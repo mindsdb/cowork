@@ -105,7 +105,7 @@ export function LinearSyncIndicators({ label, documentUrl, status, reason, lastS
         && <> · {labels.at(lastSync, now)}</>}</span>
       {reason && <span className="library-linear-sync__reason">{reason}</span>}</span>}
     {children}
-    {documentUrl && <SafeCodeExternalLink value={documentUrl} className="library-props__link">
+    {documentUrl && <SafeCodeExternalLink value={documentUrl} className="btn-link inline-flex items-center gap-1">
       {t('findingsSync.open')}<ExternalLink size={12} aria-hidden /></SafeCodeExternalLink>}
   </>;
 }

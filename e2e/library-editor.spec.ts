@@ -550,7 +550,7 @@ const center = (found: { y: number; height: number }) => found.y + found.height 
    opens the page with the panel, which the toggle closes. */
 async function closePanel(page: Page, frame: number) {
   const panel = page.locator('.library-panel');
-  const toggle = page.locator('.library-page .factory-panel-toggle');
+  const toggle = page.locator('.library-page .factory-pills-row__actions button');
   if (frame < 720) {
     await expect(panel).toHaveCount(0);
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');

@@ -2,7 +2,7 @@
  * The right panel's Properties card: Priority and Due, which edit the work
  * item with the same write the selection bar's Priority menu and due form
  * use, then Kind, which changes the kind while an agent's pick can still
- * change, then Mode, Branch, PR, Ticket and Created as text. The Priority
+ * change, then Mode, Branch, Repositories, PR, Ticket and Created. The Priority
  * menu takes a level's digit while it is open: 1 to 4 for Urgent to Low, 0
  * for No priority. Due opens the month calendar (DueCalendar) in a popover
  * under its button, and each pick saves at once. P and D open the two
@@ -13,7 +13,7 @@
  * failed write's line (PropertyEditorFailure) also draw the Priority and Due
  * chips under a to-do's title.
  */
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { Popover } from '@base-ui/react/popover';
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
@@ -26,7 +26,9 @@ import { Icon } from '../../components/ui/Icon';
 import { patchWorkItem, retryable, type WorkItem, type WorkItemWithoutRepositories } from '../workItems';
 import { PRIORITIES } from '../keys/workItemActions';
 import { agentTitle } from '../agents/agentsLabels';
-import type { InboxAgent } from './inboxModel';
+import { repositoryName } from '../asks/repositoryName';
+import type { InboxAgent, InboxWorkItem } from './inboxModel';
+import { useProjectRepositories } from './useProjectRepositories';
 import { ticketSource } from './workItemView';
 import { WorkItemKind } from './WorkItemKind';
 import { PriorityMark } from './PriorityMark';
@@ -39,8 +41,6 @@ type Patch = { priority: WorkItem['priority'] } | { due: string | null } | { mod
 function patchField(patch: Patch): string {
   return 'priority' in patch ? 'selection.priority' : 'due' in patch ? 'selection.due' : 'fields.mode';
 }
-
-const LINK_CLASS = 'factory-wi-link';
 
 /* An editor the page asks the card to open, for P or D. */
 export type PropertyRequest = 'priority' | 'due';
@@ -181,8 +181,65 @@ export function PropertyEditorFailure({ editor }: { editor: PropertyEditor }) {
   </div>;
 }
 
+/* A base is where the work starts. The work item's branch can already
+   exist in one repository while another still has only its base. */
+function RepositoryBranches({ item }: { item: InboxWorkItem }) {
+  const { t } = useTranslation('factoryInbox');
+  const { repositories } = item;
+  if (!repositories?.length) return null;
+  const names = repositories.map(row => row.repo);
+  const on = t('workItemPage.properties.on');
+  return <>
+    <dt>{t('fields.repositories')}</dt>
+    <dd className="factory-wi-props__list">
+      {repositories.map(row => {
+        const branch = row.branch_created_at && item.branch;
+        return <Fragment key={row.resource_id}>
+          <span className="factory-wi-props__line">
+            <span>{repositoryName(row.repo, names)}</span>{' '}
+            <span className="factory-wi-props__ref">
+              {branch ? on : t('workItemPage.properties.from')} <code>{branch || row.base_branch}</code>
+            </span>
+          </span>
+          {item.parts.map(part => part.branch && part.repository_ids?.includes(row.resource_id) &&
+            <span className="factory-wi-props__line factory-wi-props__part" key={part.label}>
+              <span>{t('workItemPage.properties.part', { label: part.label })}</span>{' '}
+              <span className="factory-wi-props__ref">{on} <code>{part.branch}</code></span>
+            </span>)}
+        </Fragment>;
+      })}
+    </dd>
+  </>;
+}
+
+/* An invalid slug mustn't send a click to a different GitHub path. */
+function pullRequestUrl({ repo, number }: WorkItem['prs'][number]): string | null {
+  if (number < 1 || !/^[a-z0-9-]+\/[a-z0-9_.-]+$/i.test(repo) || /\/\.{1,2}$/.test(repo)) return null;
+  return `https://github.com/${repo}/pull/${number}`;
+}
+
+/* The Project can shorten a name, but only the PR's own repository
+   identifies the link, even after the repository leaves the Project. */
+function PullRequests({ item }: { item: InboxWorkItem }) {
+  const { t } = useTranslation('factoryInbox');
+  const { project } = useProjectRepositories(item.project_id, []);
+  const names = project.status === 'ready'
+    ? project.repositories.flatMap(row => row.repository ? [row.repository.toLowerCase()] : []) : [];
+  return item.prs.map(pr => {
+    const repo = pr.repo.toLowerCase();
+    const short = names.includes(repo) && repositoryName(repo, names) !== repo;
+    const name = short ? pr.repo.split('/').at(-1) : pr.repo;
+    return <span className="factory-wi-props__line" key={`${pr.repo}#${pr.number}`}>
+      <SafeCodeExternalLink value={pullRequestUrl(pr)} className="btn-link">{name}#{pr.number}</SafeCodeExternalLink>{' '}
+      <span className="factory-wi-props__state">{t('workItemPage.properties.prLine', {
+        state: t('prStates.' + pr.state), ci: t('ciStates.' + pr.ci),
+      })}</span>
+    </span>;
+  });
+}
+
 export interface WorkItemPropertiesProps {
-  item: WorkItemWithoutRepositories;
+  item: InboxWorkItem;
   projectName?: string;
   /* The agent that captured the work item; absent when the user created it. */
   creator?: InboxAgent;
@@ -225,15 +282,14 @@ export function WorkItemProperties({ item, projectName, creator, request, onRequ
       <dd className={item.branch ? undefined : 'factory-wi-props__none'}>
         {item.branch ? <code className="factory-wi-props__text">{item.branch}</code> : t('workItemPage.properties.noneYet')}
       </dd>
+      <RepositoryBranches item={item} />
       <dt>{t('workItemPage.properties.pr')}</dt>
-      <dd className={item.prs.length ? undefined : 'factory-wi-props__none'}>
-        {item.prs.length ? <span className="factory-wi-props__text">{item.prs.map(pr => t('workItemPage.properties.prLine', {
-          number: pr.number, state: t('prStates.' + pr.state), ci: t('ciStates.' + pr.ci) })).join(', ')}</span>
-          : t('workItemPage.properties.noneYet')}
+      <dd className={item.prs.length ? 'factory-wi-props__list' : 'factory-wi-props__none'}>
+        {item.prs.length ? <PullRequests item={item} /> : t('workItemPage.properties.noneYet')}
       </dd>
       <dt>{t('workItemPage.properties.ticket')}</dt>
       <dd className={ticket ? undefined : 'factory-wi-props__none'}>
-        {ticket ? <SafeCodeExternalLink value={ticket.url} className={LINK_CLASS}>{ticket.ref}</SafeCodeExternalLink> : t('workItemPage.properties.noneYet')}
+        {ticket ? <SafeCodeExternalLink value={ticket.url} className="btn-link">{ticket.ref}</SafeCodeExternalLink> : t('workItemPage.properties.noneYet')}
       </dd>
       <dt>{t('workItemPage.properties.created')}</dt>
       <dd>
@@ -241,7 +297,7 @@ export function WorkItemProperties({ item, projectName, creator, request, onRequ
           ? t('workItemPage.properties.createdByAgent', { day, agent: agentTitle(t, creator) })
           : t('workItemPage.properties.createdBy', { day })}</span>
         {item.origin?.url && <span className="factory-wi-props__text">
-          {t('fields.capturedFrom')}{' '}<SafeCodeExternalLink value={item.origin.url} className={LINK_CLASS}>{item.origin.url}</SafeCodeExternalLink>
+          {t('fields.capturedFrom')}{' '}<SafeCodeExternalLink value={item.origin.url} className="btn-link">{item.origin.url}</SafeCodeExternalLink>
         </span>}
       </dd>
     </dl>

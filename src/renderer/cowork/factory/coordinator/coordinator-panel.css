@@ -1,5 +1,5 @@
-/* The picks in the coordinator's composer: the Start box's pills (the pill
-   rule is in start/start-box.css), in a row that wraps before a pick shortens. */
+/* The picks in the coordinator's composer: Cowork's own .meta-pill
+   (globals.css), in a row that wraps before a pick shortens. */
 .factory-coordinator-picks {
   display: flex;
   flex-wrap: wrap;
@@ -7,22 +7,12 @@
   justify-content: flex-end;
   gap: 6px;
   min-width: 0;
+  white-space: nowrap;
 }
 
 .factory-coordinator-picks > * {
   flex: none;
-}
-
-/* A running coordinator's harness is words, not a pick, so it has no border. */
-.factory-coordinator-picks span.meta-pill {
-  padding: 0 6px;
-  border-color: transparent;
-  font-weight: 500;
-}
-
-/* The model and the effort of a running coordinator are off. */
-.factory-coordinator-picks :is(.meta-pill, [role="combobox"]):disabled {
-  opacity: 0.55;
+  max-width: 100%;
 }
 
 /* The footer is the query container for its composer's row in a narrow pane. */

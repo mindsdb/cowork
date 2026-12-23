@@ -9,7 +9,6 @@
  * the stores it can't name, saying when Delete all couldn't mark a store.
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import './FactoryRecordsPane.css';
 import type { FactoryRecordsBridge, FactoryRecordsDeleteResult, FactoryRecordsPending } from '../../../../shared/factory-records';
 import type { Translate } from '../../../../shared/i18n/translate';
 import { organizationLabel, type MindsOrg } from '../../../../shared/minds-orgs';
@@ -183,7 +182,7 @@ export function FactoryRecordsPane({ bridge = host.factoryRecords, orgs }: Facto
             </div>
           </div>
           <div className="flex justify-end">
-            <Button variant="danger" size="sm" className="factory-records__delete shrink-0" aria-describedby={helpId} disabled={!bridge}
+            <Button variant="danger" size="sm" className="shrink-0" aria-describedby={helpId} disabled={!bridge}
               onClick={() => { setFailed(false); setConfirming(true); }}>
               {t('records.deleteAll.button')}
             </Button>

@@ -1476,6 +1476,11 @@ export interface RelaunchRequest {
   readonly shell_effort_override?: ClaudeEffortLevel | null;
   /* As GoCheckRequest's. */
   readonly first_run_setup?: boolean;
+  /* The user confirmed this `resume`, whose prompt desktop main types into
+     the new process, so the sidecar keeps a Stopped agent Stopped until a
+     turn starts. A resume that types nothing leaves it out, and the agent
+     then waits at its prompt. The sidecar refuses it on any other intent. */
+  readonly prompt_follows?: boolean;
 }
 
 /* The fields a relaunch answers on either hosted harness. */

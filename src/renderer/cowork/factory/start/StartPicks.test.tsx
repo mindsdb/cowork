@@ -248,6 +248,21 @@ describe('StartPicks', () => {
     expect(screen.getByRole('menuitemradio', { name: 'Default effort' })).toHaveAttribute('aria-checked', 'true');
   });
 
+  /* The board's 28px pill with no border is Cowork's .meta-pill, which no class or stylesheet of the picks may outrank. */
+  it("draws every pick in a composer's toolbar as Cowork's own pill, and keeps the start card's bordered model pick", () => {
+    const { rerender } = render(<StartPicks {...composerProps} inComposer />);
+    const picks = () => [screen.getByRole('button', { name: /^Agents/ }), screen.getByRole('combobox', { name: 'Model' }), screen.getByRole('button', { name: 'Effort' })];
+    for (const pick of picks()) {
+      expect(pick).toHaveClass('meta-pill');
+      expect(pick.className).not.toMatch(/(?:^|\s)(?:border|bg-|rounded|text-|p[xy]?-|h-)/);
+    }
+    rerender(<StartPicks {...composerProps} />);
+    expect(picks()[1]).toHaveClass('border');
+    expect(picks()[1]).not.toHaveClass('meta-pill');
+    const css = readFileSync(join(__dirname, 'start-box.css'), 'utf8');
+    expect(css).not.toContain('factory-coordinator-picks');
+  });
+
   it('shows "Agents" in a narrow composer while no harness can run', () => {
     render(<StartPicks {...composerProps} supported={false} compact />);
     const harness = screen.getByRole('button', { name: 'Agents' });

@@ -4,7 +4,6 @@ import {
 } from 'react';
 import { Archive, Check, ChevronRight, Folder, ListTodo } from 'lucide-react';
 import { Dialog } from '@base-ui/react/dialog';
-import { Tabs as BaseTabs } from '@base-ui/react/tabs';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import { CollectionState } from '../../components/collection';
 import { ItemActivator } from '../../components/collection/itemParts';
@@ -16,6 +15,7 @@ import { Icon } from '../../components/ui/Icon';
 import Menu, { type MenuItem } from '../../components/ui/Menu';
 import Modal, { ModalBody, ModalFooter, ModalHeader } from '../../components/ui/Modal';
 import Select from '../../components/ui/Select';
+import { Tabs, TabPanel } from '../../components/ui/Tabs';
 import { useToastManager } from '../../components/ui/Toast';
 import { cn } from '../../lib/cn';
 import { dateTitle, dayLabel } from '../inbox/inboxLabels';
@@ -985,10 +985,10 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
   /* Archived pages have no read state, so the display choices are off there. */
   const displayDisabled = trashOpen || (disableFilters && epoch === undefined);
   const displayButton = <Menu ariaLabel={t('display')} items={displayItems} align="end" trigger={
-    <button type="button" className="factory-filter-button" aria-label={t('displayLabel', { value: readStateLabel })}
+    <Button icon variant="subtle" size="sm" toggle aria-label={t('displayLabel', { value: readStateLabel })}
       data-active={!trashOpen && readState !== 'first' ? '' : undefined} disabled={displayDisabled}>
-      <Icon of={SlidersGlyph} size={16} className="factory-filter-button__icon" />
-    </button>} />;
+      <Icon of={SlidersGlyph} size={16} className="factory-pills-row__icon" />
+    </Button>} />;
 
   function dropDeleteFailure(id: string) {
     setDeleteErrors(rows => {
@@ -1215,7 +1215,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
       onLinked={() => { setUploadPage(null); openPage(uploadPage); }} />}
     {confirmDelete && <DeleteConfirm page={confirmDelete} onCancel={() => setConfirmDelete(null)} onDelete={page => void deletePage(page)} />}
     <h1 className="sr-only">{t('title')}</h1>
-    <BaseTabs.Root value={shownTab} onValueChange={value => showTab(String(value))} className="flex min-h-0 flex-1 flex-col">
+    <Tabs value={shownTab} onValueChange={value => showTab(String(value))} className="flex min-h-0 flex-1 flex-col">
       <PillsRow label={t('title')} actions={<>
         <FilterMenu menu={filterMenu} disabled={disableFilters} {...filters} />
         {displayButton}
@@ -1229,7 +1229,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
         <ViewPill value="archived" count={countLabel(archivedCount)}>{t('archived.tab')}</ViewPill>
       </PillsRow>
       {itemId && <FilterBar menu={filterMenu} disabled={disableFilters} {...filters} />}
-      <BaseTabs.Panel ref={setScroller} value={shownTab} className={'min-h-0 flex-1 overflow-y-auto ' + (selectedPages.length ? 'pb-24' : 'pb-9')}>
+      <TabPanel bare ref={setScroller} value={shownTab} className={'min-h-0 flex-1 overflow-y-auto ' + (selectedPages.length ? 'pb-24' : 'pb-9')}>
         <div className="factory-library__notices">{notices}</div>
         {/* ST-Lists fades the rows under the stale bar until Cowork reconnects. */}
         <div className={stale ? 'opacity-[.55]' : undefined}>
@@ -1246,8 +1246,8 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
               row={trashOpen ? archivedRow : listedRow} onMouseDownCapture={selection.rememberAnchor} />
           </CollectionState>}
         </div>
-      </BaseTabs.Panel>
-    </BaseTabs.Root>
+      </TabPanel>
+    </Tabs>
     {selectedPages.length > 0 && <div role="toolbar" aria-label={t('bulk.selected', { count: selectedPages.length })}
       className="absolute bottom-[26px] left-1/2 flex w-max max-w-full -translate-x-1/2 flex-wrap items-center gap-1.5 rounded-xl border border-solid border-line bg-surface py-2 pl-3.5 pr-2 shadow-sh-popup">
       <span aria-live="polite" className="mr-1.5 text-[13px] text-ink">{t('bulk.selected', { count: selectedPages.length })}</span>

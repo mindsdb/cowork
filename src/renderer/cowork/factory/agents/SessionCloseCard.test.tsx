@@ -6,6 +6,7 @@ import { authFetch } from '../../api';
 import { FactoryAskCards, type FactoryAskCardsProps } from '../asks/FactoryAskCards';
 import type { FactoryAsk } from '../asks/types';
 import { ask } from '../inbox/inboxFixtures';
+import { openDetails } from '../asks/askRowsTesting';
 
 vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: 'http://localhost/api/v1' }));
 const launch = vi.hoisted(() => ({
@@ -71,8 +72,7 @@ describe("the Inbox card for an agent's request to end", () => {
     expect(screen.getByRole('note')).toHaveTextContent('An answer came from outside this window. Cowork refused it.');
     if (layout === 'cards') return;
     /* The row's Details shows the line in place of the row's. */
-    await userEvent.click(screen.getByRole('button', { name: /Details/ }));
-    const details = within(await screen.findByRole('dialog'));
+    const details = await openDetails();
     expect(details.getByRole('note')).toHaveTextContent('Cowork refused it.');
     expect(document.querySelectorAll('[role="note"]')).toHaveLength(1);
   });

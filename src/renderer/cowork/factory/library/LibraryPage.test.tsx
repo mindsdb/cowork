@@ -2,12 +2,14 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { authFetch } from '../../api';
+import { changeLocale } from '../../../lib/i18n';
 import { LibraryPage, WorkItemDescription } from './LibraryPage';
 import type { TraySendRow } from '../../../../shared/factory-contract';
 import type { FileRestore, PageActor, PageFileState, PageSummary, WrittenVersion } from './pages';
 import { emptyTrayAnswer } from './trayFixtures';
 import { WorkItemOpenerProvider } from '../inbox/workItemOpener';
 import { openFactoryAgentPage } from '../agent/agentPage';
+import { pickMore } from '../asks/askRowsTesting';
 import { versionListOf } from './versionListFixtures';
 
 vi.mock('../../api', async importOriginal => ({
@@ -49,6 +51,8 @@ function sidecar(page: PageSummary, disk: Disk) {
     restoreRefusal: null as string | null,
     /* What a version says it did, by its number, which the version list carries. */
     summaries: {} as Record<number, string>,
+    /* The version a restore brought back, by the restore's own number. */
+    restored: {} as Record<number, number>,
     /* Who saved each version the list carries. */
     actor: { kind: 'session', id: 'build-12a' } as PageActor,
     /* The code a first read of a page with no version answers 409 with, or
@@ -91,7 +95,7 @@ function sidecar(page: PageSummary, disk: Disk) {
       firstReadRefusal();
       return json(versionListOf(Array.from({ length: state.head }, (_, index) => ({
         page_id: id, version: state.head - index, sha256: 'sha', base_version: null, actor: state.actor,
-        summary: state.summaries[state.head - index] ?? null, restored_from: null, created_at: '2026-12-04T22:41:00Z',
+        summary: state.summaries[state.head - index] ?? null, restored_from: state.restored[state.head - index] ?? null, created_at: '2026-12-04T22:41:00Z',
       }))));
     }
     const version = route?.match(/^\/versions\/(\d+)$/)?.[1];
@@ -670,7 +674,7 @@ it('links in Comments and notes only the threads no send carries, each in the cl
   render(<LibraryPage {...pageProps} summary={summary} opened={opened} />);
   const card = within(screen.getByRole('complementary', { name: 'Details' })).getByRole('group', { name: 'Comments and notes' });
   const link = await within(card).findByRole('button', { name: 'Open the thread · kept on the page' });
-  expect(link).toHaveClass('library-props__link');
+  expect(link).toHaveClass('btn-link', 'library-props__link');
   expect(link.closest('ul')).toHaveClass('library-props__threads');
   expect(within(card).queryByRole('button', { name: /sent to Build/ })).toBeNull();
   expect(card).not.toHaveTextContent('sent to Build');
@@ -934,6 +938,27 @@ it('reads a version that names what it did as the saver, bold, then what it did 
   for (const line of lines) expect(line.querySelector('b')).toHaveTextContent(/^Build$/);
 });
 
+/* "You" takes another verb form than an agent's name in these languages. */
+it.each([
+  ['en', ['You restored version 1', 'You saved version 1']],
+  ['de', ['Sie stellten Version 1 wieder her', 'Sie haben Version 1 gespeichert']],
+  ['es', ['Tú restauraste la versión 1', 'Tú guardaste la versión 1']],
+  ['fr', ['Vous avez restauré la version 1', 'Vous avez enregistré la version 1']],
+  ['it', ['Tu hai ripristinato la versione 1', 'Tu hai salvato la versione 1']],
+] as const)("words the user's own save and restore for You in the Activity card, in %s", async (locale, expected) => {
+  await act(async () => { await changeLocale(locale); });
+  try {
+    const state = sidecar(summary, 'ok');
+    state.head = 2;
+    state.actor = { kind: 'user', id: 'owner' };
+    state.restored[2] = 1;
+    const { container } = render(<LibraryPage {...pageProps} summary={{ ...summary, head_version: 2 }} />);
+    await waitFor(() => expect([...container.querySelectorAll('.library-activity__what')].map(line => line.textContent)).toEqual(expected));
+  } finally {
+    await act(async () => { await changeLocale('en'); });
+  }
+});
+
 /* Activity's list opens an old version in its own dialog, as the Versions
    panel did. */
 it('opens an old version from the Activity view with Open version', async () => {
@@ -945,7 +970,7 @@ it('opens an old version from the Activity view with Open version', async () => 
   fireEvent.click(screen.getByRole('tab', { name: 'Activity' }));
   const activity = screen.getByRole('tabpanel', { name: 'Activity' });
   fireEvent.click(await within(activity).findByRole('button', { name: /^Version 1/ }));
-  fireEvent.click(within(activity).getByRole('button', { name: 'Open version 1' }));
+  await pickMore('Open version 1', activity);
   const dialog = await screen.findByRole('dialog');
   expect(await within(dialog).findByText('Version 1 of the page.')).toBeInTheDocument();
 });

@@ -2331,9 +2331,15 @@ describe('NewTaskPanel', () => {
     );
     const image = new File(['image'], 'design.png', { type: 'image/png' });
     const composer = screen.getByRole('region', { name: 'Create coding task' });
+    /* The shared frame draws the box and its drag state. */
+    expect(composer).toHaveClass('composer-frame');
+    expect(composer).toContainElement(screen.getByRole('textbox', { name: 'Coding task' }));
+    fireEvent.dragEnter(composer, { dataTransfer: { files: [], types: ['Files'] } });
+    expect(composer).toHaveClass('is-dragging');
     fireEvent.drop(composer, {
       dataTransfer: { files: [image], types: ['Files'] },
     });
+    expect(composer).not.toHaveClass('is-dragging');
     expect(screen.getByText('design.png')).toBeInTheDocument();
   });
 });

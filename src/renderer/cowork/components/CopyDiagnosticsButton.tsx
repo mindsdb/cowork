@@ -11,6 +11,7 @@ import { versionRows } from '../lib/versionRows';
 import { fetchFactoryVersion } from '../factory/factoryVersion';
 import { host, getVersionInfo, type ServerDiagnostics } from '../../platform/host';
 import { useTranslation } from '../../lib/i18n';
+import Button from './ui/Button';
 
 // Message keys; translated at render.
 const LABELS = { idle: 'diagnostics.copy', copied: 'diagnostics.copied', failed: 'diagnostics.copyFailed' };
@@ -96,14 +97,13 @@ export default function CopyDiagnosticsButton({ requestId, code, health }: CopyD
     // The live region wraps the button because the failure text IS the label —
     // same reasoning as the version copy control in UpdatesSection.
     <span role="status" aria-live="polite">
-      <button
-        type="button"
+      <Button
+        variant="link"
         onClick={onClick}
         onBlur={() => setState('idle')}
-        className="bg-transparent border-none p-0 cursor-pointer text-accent text-xs"
       >
         {t(LABELS[state])}
-      </button>
+      </Button>
     </span>
   );
 }

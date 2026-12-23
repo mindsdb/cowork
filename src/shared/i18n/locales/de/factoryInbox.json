@@ -482,7 +482,10 @@
       "ticket": "Ticket",
       "created": "Erstellt",
       "noneYet": "Noch keiner",
-      "prLine": "#{number} · {state} · CI {ci}",
+      "from": "von",
+      "on": "auf",
+      "part": "Teil {label}",
+      "prLine": "· {state} · CI {ci}",
       "createdBy": "{day}, von Ihnen",
       "createdByAgent": "{day}, von {agent}"
     },

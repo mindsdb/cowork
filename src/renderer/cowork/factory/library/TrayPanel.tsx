@@ -10,6 +10,7 @@ import { currentLocale, useTranslation } from '../../../lib/i18n';
 import { useConfirm } from '../../components/ConfirmModal';
 import Button from '../../components/ui/Button';
 import Collapsible from '../../components/ui/Collapsible';
+import { MoreMenu } from '../../components/ui/MoreMenu';
 import { shortcut } from '../../lib/shortcutLabel';
 import { dateTitle, dayLabel } from '../inbox/inboxLabels';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
@@ -253,14 +254,14 @@ function NoteRow({ note, number, tray, file, onRemove }: NoteRowProps) {
           finds it, and marks the cut between a held long passage's two ends.
           A note a send carries can't leave the tray while that send goes out. */}
       <div className="library-tray-actions">
-        <button type="button" aria-label={t('tray.makeTodoLabel', { number })} onClick={() => openCapture({
+        <Button variant="link" aria-label={t('tray.makeTodoLabel', { number })} onClick={() => openCapture({
           quote: placed && (placed.outcome === 'found' || placed.outcome === 'moved') ? placed.passage
             : note.anchor.end_quote === null ? note.anchor.quote : `${note.anchor.quote} […] ${note.anchor.end_quote}`,
           note: note.note, origin: { page_id: note.anchor.page_id, session_id: null, url: null, line: line >= 1 ? line : null },
-        })}>{t('tray.makeTodo')}</button>
-        <button type="button" data-remove=""
+        })}>{t('tray.makeTodo')}</Button>
+        <Button variant="link" data-remove=""
           disabled={!tray.connected || tray.busy.has(note.note_id) || tray.sendingNotes.has(note.note_id)}
-          aria-label={t('tray.removeLabel', { number })} onClick={onRemove}>{t('tray.remove')}</button>
+          aria-label={t('tray.removeLabel', { number })} onClick={onRemove}>{t('tray.remove')}</Button>
       </div>
     </div>
   </li>;
@@ -543,7 +544,7 @@ function SentTab({ tray, focus, onOpenThread }: Pick<TrayCardBodyProps, 'tray' |
       focus.when({ ready: () => !row()?.querySelector('[data-retry]'),
         target: () => row()?.querySelector<HTMLElement>('[data-reopen]:not([disabled]), [data-resolve]') ?? sentFoldOf(focus) });
     } else if (outcome?.kind === 'typed' || outcome?.kind === 'queued' || outcome?.kind === 'already_transferred') {
-      focus.when({ ready: () => !transfer || !row()?.querySelector('[data-transfer]'),
+      focus.when({ ready: () => !transfer || !row()?.matches('[data-transferable]'),
         target: () => row()?.querySelector<HTMLElement>('[data-resolve]') ?? sentFoldOf(focus) });
     }
   }
@@ -694,7 +695,30 @@ function SentRow({ send, tray, cli = null, onResolve, onTakeBack, onRetry, onTra
   const gone = waits && reason === 'stopped' && tray.connected && tray.coordinatorGoneFor(send);
   const tone = returned || gone ? 'text-warning-text' : STATE_TONE[shownState] ?? 'text-ink-2';
   const busy = tray.busy.has(send.send_id);
+  const offWords = off ? library((alone ? 'traySent.reopenOffAlone.' : 'traySent.reopenOff.')
+    + (off === 'branch_held' && !proposed?.held_by ? 'branch_held_unnamed' : off), { agent, holder }) : undefined;
+  const reopenOff = reopenBlocked || retryError === 'checkout_unavailable';
+  /* The first way on that works, then Resolve, are the row's two buttons.
+     Any other way on, and Back to tray, go in its ⋯ menu, where a Reopen
+     that is off says why. */
+  const reopen = proposed && proposed.go !== 'used' && onReopen && retryError !== 'refused' && { key: 'reopen',
+    label: library('traySent.reopen', { agent }), onClick: onReopen };
+  const [next, ...others] = [
+    stalled && onRetry && retryError !== 'refused' && { key: 'retry',
+      label: library(send.state === 'finished_unanswered' ? 'traySent.askAgain' : 'traySent.retry'), onClick: onRetry },
+    !reopenOff && reopen,
+    onTransfer && tray.canTransfer(send) && { key: 'transfer',
+      label: busy && tray.startingCoordinator ? library('pageView.startingCoordinator') : library('trayDelivery.transfer'), onClick: onTransfer },
+    reopenOff && reopen,
+  ].filter(action => !!action);
+  const actions = !returned && resolvable(send) && tray.connected && (onResolve || onTakeBack) ? [
+    next,
+    onResolve && { key: 'resolve', label: t('tray.sent.resolve'), onClick: onResolve },
+    ...others,
+    onTakeBack && { key: 'take-back', label: send.thread_id ? library('margin.withdraw') : t('tray.sent.takeBack'), onClick: onTakeBack },
+  ].filter(action => !!action) : [];
   return <li className="library-tray-sent" data-send-id={send.send_id}
+    data-transferable={actions.some(({ key }) => key === 'transfer') ? '' : undefined}
     data-returned={returned ? tray.returnOf(send) ?? undefined : undefined}
     data-attention={returned || gone || (stalled && send.state === 'needs_attention') || send.state === 'proposed' ? '' : undefined}>
     <p className={ROW_HEAD}>
@@ -705,10 +729,7 @@ function SentRow({ send, tray, cli = null, onResolve, onTakeBack, onRetry, onTra
     <p className={`${STATE_LINE} ${tone}`} data-reason={why ? reason ?? undefined : undefined}>
       {gone ? library('traySent.coordinatorGone', { agent }) : state}
     </p>
-    {off && <p className={`${STATE_LINE} text-ink-2`} data-reopen-off={off}>
-      {library((alone ? 'traySent.reopenOffAlone.' : 'traySent.reopenOff.')
-        + (off === 'branch_held' && !proposed?.held_by ? 'branch_held_unnamed' : off), { agent, holder })}
-    </p>}
+    {off && <p className={`${STATE_LINE} text-ink-2`} data-reopen-off={off}>{offWords}</p>}
     {!returned && send.harness === 'anton' && send.state === 'read' && <p className={STATE_LINE}>{library('trayDelivery.typedChat')}</p>}
     {(waits || typing) && onQueueAct && <QueuedSend send={send} act={onQueueAct} typing={typing} />}
     {!returned && send.state === 'answered' && Boolean(send.passages?.length) && <>
@@ -738,19 +759,11 @@ function SentRow({ send, tray, cli = null, onResolve, onTakeBack, onRetry, onTra
     {proposed && retryError && retryError !== off && <p role="alert" className="m-0 font-body text-[12.5px] font-medium text-danger">
       {typeof retryError === 'object' ? namedLine : reopenAlert(retryError, proposed.go, alone, agent, t, library)}
     </p>}
-    {!returned && resolvable(send) && tray.connected && (onResolve || onTakeBack) && <div className="flex flex-wrap gap-1.5">
-      {stalled && onRetry && retryError !== 'refused' && <Button size="sm" data-retry="" disabled={busy} onClick={onRetry}>
-        {library(send.state === 'finished_unanswered' ? 'traySent.askAgain' : 'traySent.retry')}
-      </Button>}
-      {proposed && proposed.go !== 'used' && onReopen && retryError !== 'refused' && <Button size="sm" data-reopen=""
-        disabled={busy || reopenBlocked || retryError === 'checkout_unavailable'} onClick={onReopen}>
-        {library('traySent.reopen', { agent })}
-      </Button>}
-      {onTransfer && tray.canTransfer(send) && <Button size="sm" data-transfer="" disabled={busy} onClick={onTransfer}>
-        {busy && tray.startingCoordinator ? library('pageView.startingCoordinator') : library('trayDelivery.transfer')}
-      </Button>}
-      {onResolve && <Button size="sm" data-resolve="" disabled={busy} onClick={onResolve}>{t('tray.sent.resolve')}</Button>}
-      {onTakeBack && <Button size="sm" data-take-back="" disabled={busy} onClick={onTakeBack}>{send.thread_id ? library('margin.withdraw') : t('tray.sent.takeBack')}</Button>}
+    {actions.length > 0 && <div className="flex min-w-0 items-center gap-1.5">
+      {actions.slice(0, 2).map(({ key, label, onClick }) => <Button key={key} size="sm" className="min-w-0" {...{ [`data-${key}`]: '' }}
+        disabled={busy || (key === 'reopen' && reopenOff)} onClick={onClick}><span className="truncate">{label}</span></Button>)}
+      <MoreMenu items={actions.slice(2).map(({ key, label, onClick }) => ({ id: key, label, onClick, disabled: busy || (key === 'reopen' && reopenOff),
+        offReason: key === 'reopen' ? offWords : undefined }))} />
     </div>}
   </li>;
 }

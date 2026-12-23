@@ -18,7 +18,9 @@ import { Check, CirclePlus, Power, SquareTerminal } from 'lucide-react';
 import type { TraySendRow } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
 import { isDraftPrAsk, isRepositoryAddAsk, shownKind, type FactoryAsk } from '../asks/types';
+import { badgeVariants } from '../../components/ui/Badge';
 import { Icon } from '../../components/ui/Icon';
+import { cn } from '../../lib/cn';
 import { agentTitle } from '../agents/agentsLabels';
 import { effortLabel } from '../../code/reasoning';
 import { Chip } from '../parts';
@@ -236,6 +238,9 @@ export function ActivityList({ entries, models, onOpenFinding, full = false, use
   </div>;
 }
 
+/* A filter is Badge's chip on a button, 24px high in the muted ink. */
+const FILTER_CLASS = cn(badgeVariants({ shape: 'chip' }), 'h-[24px] px-[10px] text-ink-3 factory-wi-filter');
+
 export interface ActivityViewProps extends Omit<ActivityListProps, 'full'> {
   filter: ActivityFilter;
   onFilter: (filter: ActivityFilter) => void;
@@ -247,7 +252,7 @@ export function ActivityView({ filter, onFilter, entries, ...rest }: ActivityVie
   const shown = entries.filter(entry => inFilter(entry, filter));
   return <div className="factory-wi-activity">
     <div className="factory-wi-filters" role="group" aria-label={t('workItemPage.activity.filters')}>
-      {ACTIVITY_FILTERS.map(value => <button key={value} type="button" className="factory-chip factory-wi-filter"
+      {ACTIVITY_FILTERS.map(value => <button key={value} type="button" className={FILTER_CLASS}
         aria-pressed={value === filter} onClick={() => onFilter(value)}>{t('workItemPage.activity.filter.' + value)}</button>)}
     </div>
     {shown.length ? <ActivityList entries={shown} full {...rest} />

@@ -9,7 +9,6 @@
 import { createContext, useContext, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
-import './sign-in.css';
 
 /* Starts Cowork's sign-in, or null where the window can't sign in, as on the web. */
 const FactorySignInContext = createContext<(() => Promise<void>) | null>(null);
@@ -33,7 +32,7 @@ export function FactorySignInProvider({ signIn, children }: { signIn?: () => Pro
 /* Sign in is Cowork's primary cyan button, as an enabled Start draws it. */
 function SignInButton({ onClick }: { onClick: () => void }) {
   const { t } = useTranslation('factory');
-  return <Button variant="primary" size="sm" className="factory-sign-in" onClick={onClick}>{t('workspace.signIn')}</Button>;
+  return <Button variant="primary" size="sm" onClick={onClick}>{t('workspace.signIn')}</Button>;
 }
 
 /* The side bar's line in place of the Inbox's load line, its groups and its

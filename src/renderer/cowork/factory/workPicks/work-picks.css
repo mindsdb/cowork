@@ -19,8 +19,7 @@
 .work-picks-table code { color: var(--accent); font: 12px var(--font-mono, monospace); }
 /* The layer sits under the skill's name, so the picks column keeps its
    three pickers on one line at the pane's width. */
-.work-picks-skill { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 4px; white-space: nowrap; }
-.work-picks-skill-link { padding: 0; border: 0; background: transparent; color: var(--accent); font: 12px var(--font-mono, monospace); cursor: pointer; }
+.work-picks-skill { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 4px; line-height: normal; white-space: nowrap; }
 .work-picks-engine-hint { display: none; color: var(--ink-3); font-size: 12px; }
 .work-picks-table tr:focus-within .work-picks-engine-hint { display: block; }
 .work-picks-controls { flex-wrap: wrap; }
@@ -50,8 +49,6 @@
 .work-picks-copies-status:empty { margin: 0; }
 .work-picks-copy-badge { display: inline-flex; align-items: center; height: 20px; margin-left: 8px; padding: 0 7px; border-radius: 5px; background: var(--warning-bg); color: var(--warning-text); font-size: 11px; font-weight: 500; }
 .work-picks-copy-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
-.work-picks-copy-reset { display: block; margin: 4px 0 0; padding: 0; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 12.5px; cursor: pointer; }
-.work-picks-copy-reset:disabled { cursor: default; opacity: 0.55; }
 .work-picks-review { display: grid; gap: 12px; color: var(--ink-2); font-size: 13px; }
 .work-picks-review p { margin: 0; }
 .work-picks-review .code-diff-patch { border: 1px solid var(--line); border-radius: 8px; }
