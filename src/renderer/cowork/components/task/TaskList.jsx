@@ -54,6 +54,10 @@ export function TaskList({
 
   return (
     <div>
+      {bulk.selection.active ? (
+        // Selecting, the bar takes the toolbar's row.
+        <SelectionBar selection={bulk.selection} actions={bulk.actions} className="mb-3 pl-1" />
+      ) : (
       <div className="flex flex-wrap items-center gap-2.5 mb-3 pl-1">
         <span className="flex items-baseline gap-2">
           <span className="s-h3">{t('taskList.title')}</span>
@@ -76,8 +80,6 @@ export function TaskList({
           </>
         )}
       </div>
-      {bulk.selection.active && (
-        <SelectionBar selection={bulk.selection} actions={bulk.actions} className="mb-3" />
       )}
       <CollectionState
         total={rows.length}
