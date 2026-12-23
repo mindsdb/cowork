@@ -15,6 +15,7 @@ vi.mock('../../../platform/host', () => ({ host: { keepScreenAwake } }));
 import { startVoiceSession } from '../../api';
 import {
   ABANDONED_CONNECT_MS, BARGE_CONFIRM_MS, BARGE_HOLD_MS, BARGE_LEVEL, createBargeIn, ANALYZE_MAX_MS, CUT_OFF_CLOSE_MS, AWAY_MS, FOLD_MS, IDLE_MS, LINGER_MS, MAX_SPOKEN_CHARS, STOP_SETTLE_MS, callTiming, keepsScreenOn, levelOf, useVoiceCall, voiceCallRunning, voiceStartFailure, REPEAT_MS, requestFor, freshPending, claimsScreenAction, bareAcknowledgement, ACK_WAIT_MS, undelegatedRequest, SCREEN_CLAIM_RULE,
+  INJECTION_INCOMPLETE, REINJECT_WAIT_MS, injectionToRetry, trimInjection,
 } from './useVoiceCall';
 
 class FakeChannel {
@@ -334,8 +335,10 @@ describe('a voice call', () => {
   it('every thinking.append it sends names its delegation (null for none): a recall without one failed (03:34)', () => {
     const source = readFileSync(join(__dirname, 'useVoiceCall.js'), 'utf8');
     const sends = source.match(/send\(\{ type: 'session\.thinking\.append'[^\n]*/g) || [];
-    expect(sends.length).toBeGreaterThan(3);
+    // Every context goes through inject() (and its retry), which names none.
+    expect(sends.length).toBeGreaterThanOrEqual(2);
     for (const line of sends) expect(line).toMatch(/delegation_id:/);
+    expect(source).not.toMatch(/event_id: eventId\('(context|recap|language|recall|unbacked)'\)/);
   });
 
   it("says nothing of an answer the person overtook (\"Slack… no, Chrome\"): only the latest is said (ENG-5770 overnight)", async () => {
@@ -1381,5 +1384,57 @@ describe('freshPending: a delegation carries only what was said for it (the owne
     // The first request: no reply before the hand-over's own "Okay." (37.1 s); the rest said during it is kept.
     const first = [{ text: 'Hey, can you go to Slack', at: 28_000 }, { text: ' and look at today', at: 37_500 }];
     expect(freshPending(first, [37_100], 37_350)).toBe('Hey, can you go to Slack and look at today');
+  });
+});
+
+// The owner's 02:58 call: "context_injection_incomplete" right after the first reply started, and the call was over.
+describe('a context GPT-Live could not take', () => {
+  it('is picked by its event id, else the last one not sent again, and comes back shorter', () => {
+    const long = `${'a'.repeat(900)}\n\n${'b'.repeat(900)}`;
+    const injected = [{ id: 'context_1', kind: 'context', content: long, tries: 1 }, { id: 'language_2', kind: 'language', content: 'Speak English.', tries: 1 }];
+    expect(injectionToRetry(injected, { event_id: 'context_1' })).toEqual({ item: injected[0], content: 'a'.repeat(900) });
+    expect(injectionToRetry(injected, {}).item.kind).toBe('language');
+    expect(injectionToRetry([{ ...injected[0], tries: 2 }], { event_id: 'context_1' })).toBeNull();
+    expect(injectionToRetry([], {})).toBeNull();
+    expect(trimInjection('short', 600)).toBe('short');
+  });
+
+  it('is sent once more when GPT-Live is quiet, logged, and the call goes on', async () => {
+    const logged = [];
+    const { result } = await started({ onAsk: vi.fn(), context: () => 'The user is in a task called "Q3 sales".', onSpeechLog: (e) => logged.push(e) });
+    act(() => peer.channel.emit({ type: 'session.started' }));
+    const first = peer.channel.sent.find((e) => e.type === 'session.thinking.append');
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    act(() => peer.channel.emit({ type: 'error', error: { code: INJECTION_INCOMPLETE, event_id: first.event_id } }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(REINJECT_WAIT_MS * 3); });
+    const again = peer.channel.sent.filter((e) => e.type === 'session.thinking.append');
+    expect(again).toHaveLength(2);
+    expect(first.content.startsWith(again[1].content)).toBe(true);
+    expect(again[1].content.length).toBeLessThanOrEqual(Math.max(600, first.content.length));
+    expect(again[1].event_id).not.toBe(first.event_id);
+    expect(logged).toEqual(expect.arrayContaining([
+      expect.objectContaining({ event: 'voice_error', source: INJECTION_INCOMPLETE }),
+      expect.objectContaining({ event: 'context_retry', kind: 'context', sent: true }),
+    ]));
+    expect(peer.channel.sent.some((e) => e.type === 'session.close')).toBe(false);
+    expect(result.current.phase).toBe('live');
+    // Only once: a second miss of the same one is logged, not sent again.
+    act(() => peer.channel.emit({ type: 'error', error: { code: INJECTION_INCOMPLETE, event_id: first.event_id } }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(REINJECT_WAIT_MS * 3); });
+    expect(peer.channel.sent.filter((e) => e.type === 'session.thinking.append')).toHaveLength(2);
+  });
+
+  it("the call's end says who asked for it: the X, or no one on this side", async () => {
+    const logged = [];
+    const { result } = await started({ onAsk: vi.fn(), context: () => '', onSpeechLog: (e) => logged.push(e) });
+    act(() => peer.channel.emit({ type: 'session.started' }));
+    await act(() => result.current.hangUp());
+    act(() => peer.channel.emit({ type: 'session.closed', reason: 'close_requested' }));
+    expect(logged.find((e) => e.event === 'call_end')).toMatchObject({ reason: 'server:close_requested', by: 'hang_up' });
+    logged.length = 0;
+    await act(() => result.current.start());
+    act(() => peer.channel.emit({ type: 'session.started' }));
+    act(() => peer.channel.emit({ type: 'session.closed', reason: 'close_requested' }));
+    expect(logged.find((e) => e.event === 'call_end')).toMatchObject({ reason: 'server:close_requested', by: null });
   });
 });

@@ -367,6 +367,38 @@ let eventSeq = 0;
 const languageNote = () => `Speak ${callLanguage.name()} in this call, every line, including the ones you are asked to say: the person speaks ${callLanguage.name()}. Switch only if they start speaking another language.`;
 const eventId = (prefix) => `${prefix}_${Date.now().toString(36)}_${(eventSeq += 1)}`;
 
+/* The owner's 02:58 call: GPT-Live answered "context_injection_incomplete" to a context sent as it started its first
+   reply, and the call was over 400 ms later. A call never ends over a context: the one that didn't land is sent once
+   more, shorter, once GPT-Live is quiet, and both are logged. */
+export const INJECTION_INCOMPLETE = 'context_injection_incomplete';
+const INJECTIONS_KEPT = 8;
+const REINJECT_MIN_CHARS = 600;
+export const REINJECT_WAIT_MS = 400;
+const REINJECT_TRIES = 10;
+
+/** `text` cut to about `max` characters, at a paragraph or line end when there is one past half of it. */
+export function trimInjection(text, max) {
+  const s = String(text || '');
+  if (s.length <= max) return s;
+  const cut = s.slice(0, max);
+  const at = Math.max(cut.lastIndexOf('\n\n'), cut.lastIndexOf('\n'));
+  return (at > max / 2 ? cut.slice(0, at) : cut).trimEnd();
+}
+
+/**
+ * Which of the contexts sent (`injected`: {id, kind, content, tries}, oldest first) GPT-Live's error is about, and
+ * what to send again: the one its event id names, else the last one not sent again yet; null when it was already.
+ * The retry is shorter: 60% of it, never under 600 characters.
+ */
+export function injectionToRetry(injected, error = {}) {
+  const list = Array.isArray(injected) ? injected : [];
+  const named = error?.event_id ? list.find((i) => i.id === error.event_id) : null;
+  const item = named || [...list].reverse().find((i) => i.tries < 2);
+  if (!item || item.tries >= 2) return null;
+  const content = trimInjection(item.content, Math.max(REINJECT_MIN_CHARS, Math.floor(item.content.length * 0.6)));
+  return { item, content };
+}
+
 /**
  * `onAsk(request)` resolves with Anton's answer, or rejects. `context()`
  * returns background about the task, or ''. `recap()`: one line of what the
@@ -506,7 +538,9 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     const current = call.current;
     call.current = null;
     // Dev: every call's end, and why (ENG-5836: a call that ended unseen, then another voice).
-    if (current) onSpeechLogRef.current?.({ event: 'call_end', reason: String(reason).slice(0, 60), voice: current.voice || null });
+    // `by`: what on this side asked for the close (the X, a goodbye, idle, voice turned off); none when the other side
+    // closed it (the owner's 02:58 call: "server:close_requested" said nothing of who asked).
+    if (current) onSpeechLogRef.current?.({ event: 'call_end', reason: String(reason).slice(0, 60), by: current.closeBy || null, voice: current.voice || null });
     clearTimeout(speakingTimer.current);
     clearTimeout(lingerTimer.current);
     clearTimeout(analyzeTimer.current);
@@ -585,6 +619,37 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     return true;
   }, []);
 
+  // A context for GPT-Live, said by no one: kept by the call, so one that didn't land can be sent again.
+  const inject = useCallback((kind, content) => {
+    const owner = call.current;
+    const id = eventId(kind);
+    const text = String(content || '');
+    if (!send({ type: 'session.thinking.append', event_id: id, delegation_id: null, content: text })) return false;
+    if (owner) owner.injected = [...(owner.injected || []), { id, kind, content: text, tries: 1 }].slice(-INJECTIONS_KEPT);
+    return true;
+  }, [send]);
+
+  // GPT-Live couldn't take a context: sent once more, shorter, once it is quiet (never into a reply). Logged.
+  const reinject = useCallback((owner, error) => {
+    const pick = owner && injectionToRetry(owner.injected, error);
+    if (!pick) {
+      onSpeechLogRef.current?.({ event: 'context_retry', kind: null, sent: false });
+      return;
+    }
+    pick.item.tries = 2;
+    let tries = 0;
+    const attempt = () => {
+      if (call.current !== owner) return;
+      tries += 1;
+      if (owner.arbiter?.busy?.() && tries < REINJECT_TRIES) { setTimeout(attempt, REINJECT_WAIT_MS); return; }
+      const id = eventId(`${pick.item.kind}_again`);
+      const sent = send({ type: 'session.thinking.append', event_id: id, delegation_id: null, content: pick.content });
+      if (sent) owner.injected = [...(owner.injected || []), { id, kind: pick.item.kind, content: pick.content, tries: 2 }].slice(-INJECTIONS_KEPT);
+      onSpeechLogRef.current?.({ event: 'context_retry', kind: pick.item.kind, sent, chars: pick.content.length, was: pick.item.content.length });
+    };
+    setTimeout(attempt, REINJECT_WAIT_MS);
+  }, [send]);
+
   // Hands GPT-Live something that can make it speak (instructions, or a
   // delegation's commentary), through `owner`'s speech arbiter: the only way
   // anything is said, so the call never talks over itself. `item`: its
@@ -629,10 +694,10 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     heard.current.pending = '';
     heard.current.parts = [];
     onSpeechLogRef.current?.({ event: 'delegation', request, source: correct ? 'unbacked_claim' : acked ? 'bare_ack' : 'fragments' });
-    if (correct) send({ type: 'session.thinking.append', event_id: eventId('unbacked'), delegation_id: null, content: `You said "${correct.slice(0, 200)}", but nothing on the screen was done yet: never say you did something on the screen that no result told you. It is being done now; say only the result when it comes.` });
+    if (correct) inject('unbacked', `You said "${correct.slice(0, 200)}", but nothing on the screen was done yet: never say you did something on the screen that no result told you. It is being done now; say only the result when it comes.`);
     const reply = (kind, content, item = {}) => speak(asking, { type: 'session.instructions.append', kind, content, source: `delegation-${kind}`, priority: P2, retry: false, ...item });
     void answerRef.current(asking, request, false, reply);
-  }, [send, speak]);
+  }, [inject, speak]);
 
   /* A response done: a line that claims a screen action with the person's request not handed over is corrected and
      the request handed over; pieces of a request heard while a result was said are handed over if the voice doesn't. */
@@ -756,9 +821,9 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
         // The call's language (ENG-5836, the owner's 18:33 call: a German line in an English call): named, never
         // guessed, with the context, or with the greeting when there is none.
         // The owner's 22:40 call: "I'm showing the … channel" with nothing handed over. A rule for the whole call.
-        if (about) send({ type: 'session.thinking.append', event_id: eventId('context'), delegation_id: null, content: `${about}\n\n${languageNote()}\n\n${SCREEN_CLAIM_RULE}` });
+        if (about) inject('context', `${about}\n\n${languageNote()}\n\n${SCREEN_CLAIM_RULE}`);
         const earlier = kind === 'preview' ? '' : String(recapRef.current?.() || '').slice(0, 600);
-        if (earlier) send({ type: 'session.thinking.append', event_id: eventId('recap'), delegation_id: null, content: earlier });
+        if (earlier) inject('recap', earlier);
         const line = kind === 'call' ? (about ? OPENINGS.task : OPENINGS.fresh)
           : kind === 'callBack' ? (needs.current ? OPENINGS.callBackNeeds : OPENINGS.callBack)(news.current, lastSaid.current)
           : OPENINGS[kind];
@@ -769,7 +834,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
           current.greet = () => {
             const spokeFirst = kind === 'call' && (current.timing?.preroll || 0) > 0;
             if (line && !spokeFirst) speak(current, { kind: 'greet', content: about ? line : `${line}\n${languageNote()}\n${SCREEN_CLAIM_RULE}`, source: 'greeting', priority: P2, retry: false });
-            else if (!about && kind !== 'preview') send({ type: 'session.thinking.append', event_id: eventId('language'), delegation_id: null, content: `${languageNote()}\n\n${SCREEN_CLAIM_RULE}` });
+            else if (!about && kind !== 'preview') inject('language', `${languageNote()}\n\n${SCREEN_CLAIM_RULE}`);
             (current.pending || []).forEach((item) => speak(current, { kind: 'announce', ...item }));
             current.pending = [];
           };
@@ -816,7 +881,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
           if (current && segment) {
             const was = callLanguage.tag();
             callLanguage.heard(segment);
-            if (callLanguage.tag() !== was) send({ type: 'session.thinking.append', event_id: eventId('language'), delegation_id: null, content: languageNote() });
+            if (callLanguage.tag() !== was) inject('language', languageNote());
           }
           if (current && segment) onUtteranceRef.current?.(segment);
         }, STOP_SETTLE_MS);
@@ -868,6 +933,8 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
         console.warn('[voice-call] error', event.error);
         // Dev: an error can be why something sent was never said (ENG-5836).
         onSpeechLogRef.current?.({ event: 'voice_error', source: String(event.error?.code || event.error?.type || 'error').slice(0, 60) });
+        // A context that didn't land: sent again, never the call's end.
+        if (event.error?.code === INJECTION_INCOMPLETE) reinject(call.current, { event_id: event.error?.event_id || event.event_id || null });
         // A call-back would wait for a line that may never come.
         stopAnalyzing();
         break;
@@ -878,7 +945,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
           onSpeechLogRef.current?.({ event: 'event_type', source: String(event.type).slice(0, 60) });
         }
     }
-  }, [cleanup, goLive, handleDelegation, send, speak, stopAnalyzing, wake]);
+  }, [cleanup, goLive, handleDelegation, inject, reinject, speak, stopAnalyzing, wake]);
 
   // Resolves once Anton has said the line just asked for in `owner` (or it
   // never came, or that call is gone).
@@ -907,7 +974,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     setClosing(true);
     await new Promise((r) => { setTimeout(r, FOLD_MS); });
     if (call.current !== owner) return;
-    await endRef.current?.();
+    await endRef.current?.(owner.goodbye ? 'goodbye' : owner.hangUpAfter ? 'asked' : 'fold');
   }, []);
   useInsertionEffect(() => {
     foldAndEndRef.current = foldAndEnd;
@@ -957,7 +1024,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
         onSaid: (line) => onSaidRef.current?.(line),
         // A line sent that no longer holds, before it played: a silent note, so it isn't said (rule 10).
         // delegation_id is required (the owner's 03:34 call: without it, missing_required_parameter, and the line played).
-        recall: (line) => call.current === mine && send({ type: 'session.thinking.append', event_id: eventId('recall'), delegation_id: null, content: `Don't say "${line}": it no longer applies.` }),
+        recall: (line) => call.current === mine && inject('recall', `Don't say "${line}": it no longer applies.`),
       });
       // Dev only: a new call, so its log starts a new file (main's memory/voice_calls).
       onSpeechLogRef.current?.({ event: 'call_start', kind, voice: mine.voice || null });
@@ -1080,13 +1147,14 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
       setNeedsCredits(needsCreditsFailure(err));
       setPhase('ended');
     }
-  }, [cleanup, goLive, onEvent, send]);
+  }, [cleanup, goLive, inject, onEvent]);
 
-  const end = useCallback(async () => {
+  const end = useCallback(async (by = 'end') => {
     if (!call.current) { setPhase('idle'); return; }
     setPhase('ending');
     const ending = call.current;
     ending.ending = true;
+    ending.closeBy = ending.closeBy || String(by).slice(0, 30);
     if (send({ type: 'session.close' })) {
       // session.closed cleans up; this is the backstop, for this call only: a
       // call started since (a call-back) is not this one's to end.
@@ -1105,6 +1173,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
   // The microphone stops now; the line closes once the session confirms the close.
   const cutOff = useCallback((reason) => {
     const current = call.current;
+    if (current) current.closeBy = current.closeBy || 'cut_off';
     if (current && !current.connecting) {
       current.cutOff = true;
       const line = { channel: current.channel, peer: current.peer };
@@ -1132,7 +1201,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
   // The person hangs up (the card's X): the microphone stops at once.
   const hangUp = useCallback(async () => {
     stopMicrophone(call.current);
-    await end();
+    await end('hang_up');
   }, [end, stopMicrophone]);
 
   // The person asked the call to hang up: the microphone stops at once, and
@@ -1217,7 +1286,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
         }
         call.current.microphone?.getAudioTracks().forEach((t) => { t.enabled = false; });
         setMicOn(false);
-        void endRef.current?.();
+        void endRef.current?.('idle');
       }, LINGER_MS);
     }, IDLE_CHECK_MS);
     return () => clearInterval(timer);
