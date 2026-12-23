@@ -248,6 +248,10 @@ body[data-theme="dark"] .factory-workspace__bar {
   display: flex;
   align-items: center;
 }
+/* The switch's own bottom padding would make it taller than the bar and push it into the tab strip. */
+.factory-workspace__switch > .workspace-mode-switcher {
+  padding-bottom: 0;
+}
 
 /* The "Back to" menu: its label, the space beside a step with no state dot, and the keys under the steps. */
 .factory-workspace__menu-label {

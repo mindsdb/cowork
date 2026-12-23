@@ -603,21 +603,23 @@ for (const theme of ['dark', 'light']) {
     const tab = strip.getByRole('tab', { name: 'Fix the flaky login test' });
     await expect(tab).toHaveAttribute('aria-selected', 'true');
     /* Desktop main centers the macOS window controls 32px from the window's top. */
+    const frame = page.locator('[data-shot="window"]');
     const levels = async () => {
+      const top = (await box(frame)).y;
       const row = await box(strip);
-      expect(row.y).toBe(0);
+      expect(row.y).toBe(top);
       expect((await box(page.locator('.factory-workspace__bar'))).y).toBe(row.y + row.height);
       for (const text of await strip.locator('.factory-tabs__pick > span:first-of-type').all()) {
         const { y, height } = await box(text);
-        expect(Math.abs(y + height / 2 - 32)).toBeLessThanOrEqual(2);
+        expect(Math.abs(y + height / 2 - top - 32)).toBeLessThanOrEqual(2);
       }
     };
     await levels();
-    await shot(`tab-strip-${theme}`, page.locator('body'));
+    await shot(`tab-strip-${theme}`, frame);
     await page.getByRole('button', { name: 'Collapse sidebar' }).click();
     await expect(page.locator('.sidebar-rail')).toBeVisible();
     await levels();
-    await shot(`tab-strip-rail-${theme}`, page.locator('body'));
+    await shot(`tab-strip-rail-${theme}`, frame);
     /* The empty strip moves the window. A tab, its close button and the list tab act on the pointer. */
     const region = (locator: Locator) => locator.evaluate(element => getComputedStyle(element).getPropertyValue('-webkit-app-region'));
     expect(await region(page.locator('.app-titlebar'))).toBe('drag');
