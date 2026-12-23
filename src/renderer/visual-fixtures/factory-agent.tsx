@@ -721,7 +721,7 @@ function PlanPicksCards() {
 }
 
 /* Review's page on the sync job at its Sign-off step, the third of five
-   agents: waiting on your sign-off since 4:39 PM, or signed off at 4:43 PM
+   agents: needing your sign-off since 4:39 PM, or signed off at 4:43 PM
    and idle at its prompt. The times fall on the day the fixture opens, so
    the page words them as times, as the boards draw them. */
 const today = (hours: number, minutes: number) => {

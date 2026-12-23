@@ -224,7 +224,7 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, window
     const workingSteps = view.mode === 'working' ? view.expandedSteps : undefined;
     line = <div className="factory-stage-row__line" data-ends={view.mode === 'ended' && stageLine ? 'ended' : undefined}>
       <p className="factory-stage-row__words">
-        <StateDot state={workDot(view.state === 'sent_back' ? 'stopped' : view.state, view.agent)} />
+        <StateDot state={workDot(view.state, view.agent)} />
         <b className="factory-stage-row__stage">{stage}</b>
         {stepName && <><Dot />{workingSteps
           ? <WorkingSteps steps={workingSteps} stage={stage} current={stepName} />

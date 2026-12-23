@@ -473,7 +473,7 @@
     "idleEngine": "Bereit. Ihre Notizen beginnen einen neuen Durchgang.",
     "idleChat": "Bereit. Ihre Notizen gehen in den Chat.",
     "working": "Arbeitet. Liest die Notizen beim nächsten Schritt.",
-    "needs_you": "Benötigt Ihre Eingabe. Die Notizen warten in der Sendewarteschlange, bis Sie antworten.",
+    "needs_you": "Braucht Sie. Die Notizen warten in der Sendewarteschlange, bis Sie antworten.",
     "resume": "Gestoppt. Senden setzt den Agenten mit den Notizen fort.",
     "resumeWithCoordinator": "Gestoppt. Senden setzt zuerst den Koordinator und dann den Autor fort.",
     "endedRecipient": "Beendet. Ihre Notizen warten auf Ihre Genehmigung zum Wiederöffnen.",

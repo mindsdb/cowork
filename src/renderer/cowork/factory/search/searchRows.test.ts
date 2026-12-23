@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import i18n, { changeLocale } from '../../../lib/i18n';
 import type { FactoryAgentHit, FactoryMessageHit, FactoryPageHit, FactorySearchHit, FactoryWorkItemHit } from '../../../../shared/factory-contract';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
-import { agent, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
+import { agent, ask, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
 import type { InboxSnapshot } from '../inbox/inboxModel';
 import { searchGroups } from './searchRows';
 import { parseFactorySearchResponse } from './searchResponse';
@@ -152,4 +152,14 @@ it('names the sign-in an agent runs on, as its own info line does, from the hit�
   expect(rows([agent], 'en', models)[0].subtitle).toBe('On Restore tests · Claude · your sign-in · Opus 5.5 · Xhigh');
   expect(rows([{ ...agent, launch_mode: 'mindshub' }], 'en', models)[0].subtitle).toBe('On Restore tests · Claude · MindsHub · Opus 5.5 · Xhigh');
   expect(rows([{ ...agent, launch_mode: null }], 'en', models)[0].subtitle).toBe('On Restore tests · Claude · Opus 5.5 · Xhigh');
+});
+
+it('highlights an agent by the state its row reads, not by the group the sidecar files it in', () => {
+  const id = workItemUuid(1);
+  const inbox = snapshot({ work_items: [workItem(1, { flow_step: 'build' })],
+    sessions: [agent('b1', id, { group: 'idle', state: 'idle' })],
+    open_asks: [ask('so', { kind: 'sign_off', session_id: 'b1', work_item_id: id })] });
+  const hit: FactoryAgentHit = { type: 'agent', id: 'b1', title: 'build-8cb51212', work_item_title: item.title, harness: 'claude_code',
+    model: null, effort: null, state: 'idle', group: 'idle' };
+  expect(rows([hit], 'en', undefined, inbox)[0]).toMatchObject({ statusLabel: 'Needs you', needsAttention: true });
 });

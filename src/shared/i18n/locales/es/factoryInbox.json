@@ -161,7 +161,6 @@
   "row": {
     "took": "Hecho · tardó {took}",
     "tookWithEstimate": "Hecho · tardó {took}, estimación de {estimate}",
-    "waitsOnYou": "Te necesita",
     "waiting": "esperando {time}",
     "running": "en ejecución {time}",
     "idleSince": "Inactivo desde {day}",
@@ -316,22 +315,6 @@
   "modes": {
     "manual": "Manual",
     "auto": "Automático"
-  },
-  "agentStates": {
-    "starting": "Iniciando",
-    "waiting_on_trust": "Esperando confianza",
-    "waiting_on_setup": "Esperando configuración",
-    "waiting_on_approval": "Esperando aprobación",
-    "working": "Trabajando",
-    "needs_you": "Te necesita",
-    "waiting_outside": "Esperando algo externo",
-    "limit_reached": "Límite de uso",
-    "idle": "Inactivo",
-    "stopping": "Deteniéndose",
-    "stopped": "Detenido",
-    "interrupted": "Interrumpido",
-    "failed": "Fallido",
-    "done": "Finalizado"
   },
   "workStates": {
     "needs_you": "Te necesita",
@@ -616,7 +599,7 @@
       "pick": "Elige una en Configuración del proyecto"
     },
     "mode": {
-      "autoNote": "Automático solo responde lo que se abra a partir de ahora, y solo en MindsHub. Con tu propio inicio de sesión o tu propia clave, lo que llega a la bandeja de entrada sigue esperándote. Con cualquier inicio de sesión, cada agente de Claude Code que se inicie a partir de ahora funciona en el modo auto de Claude Code, que decide las solicitudes que puede. Linear, GitHub y push siguen esperándote. Automático solo inicia el siguiente agente si tanto la propuesta como la fila del tipo de trabajo eligen un entorno de MindsHub. Si esa fila no está disponible, se usa el entorno predeterminado. Automático puede seguir aprobando planes, dando el visto bueno al trabajo y respondiendo preguntas con una opción sugerida para los agentes que usan MindsHub."
+      "autoNote": "Automático solo responde lo que se abra a partir de ahora, y solo en MindsHub. Con tu propio inicio de sesión o tu propia clave, lo que llega a la bandeja de entrada sigue necesitándote. Con cualquier inicio de sesión, cada agente de Claude Code que se inicie a partir de ahora funciona en el modo auto de Claude Code, que decide las solicitudes que puede. Linear, GitHub y push siguen necesitándote. Automático solo inicia el siguiente agente si tanto la propuesta como la fila del tipo de trabajo eligen un entorno de MindsHub. Si esa fila no está disponible, se usa el entorno predeterminado. Automático puede seguir aprobando planes, dando el visto bueno al trabajo y respondiendo preguntas con una opción sugerida para los agentes que usan MindsHub."
     },
     "startCard": {
       "kind": "Tipo",
@@ -787,12 +770,12 @@
       "linear_update": "{agent} pide actualizar {target} en Linear"
     },
     "trust_pending": "Responde a la solicitud de confianza en la terminal de {agent}",
-    "trustPendingFolder": "{agent} espera para confiar en {target}",
-    "trustPendingFolders": "{count, plural, one {{agent} espera para confiar en {target} y # carpeta más} other {{agent} espera para confiar en {target} y # carpetas más}}",
-    "trustPendingFolderInside": "{agent} espera para confiar en {target}, dentro de {inside}",
-    "trustPendingFoldersInside": "{count, plural, one {{agent} espera para confiar en {target}, dentro de {inside}, y # carpeta más} other {{agent} espera para confiar en {target}, dentro de {inside}, y # carpetas más}}",
+    "trustPendingFolder": "{agent} te necesita para confiar en {target}",
+    "trustPendingFolders": "{count, plural, one {{agent} te necesita para confiar en {target} y # carpeta más} other {{agent} te necesita para confiar en {target} y # carpetas más}}",
+    "trustPendingFolderInside": "{agent} te necesita para confiar en {target}, dentro de {inside}",
+    "trustPendingFoldersInside": "{count, plural, one {{agent} te necesita para confiar en {target}, dentro de {inside}, y # carpeta más} other {{agent} te necesita para confiar en {target}, dentro de {inside}, y # carpetas más}}",
     "setup_pending": "Completa la configuración de Claude Code en la terminal de {agent}",
-    "waiting": "{agent} te está esperando",
+    "waiting": "{agent} te necesita",
     "report": {
       "findings": "Nuevo hallazgo: {summary}",
       "plan": "Nuevo plan: {summary}",

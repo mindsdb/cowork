@@ -161,7 +161,6 @@
   "row": {
     "took": "Done · took {took}",
     "tookWithEstimate": "Done · took {took}, estimate {estimate}",
-    "waitsOnYou": "Needs you",
     "waiting": "waiting {time}",
     "running": "running {time}",
     "idleSince": "Idle since {day}",
@@ -316,22 +315,6 @@
   "modes": {
     "manual": "Manual",
     "auto": "Auto"
-  },
-  "agentStates": {
-    "starting": "Starting",
-    "waiting_on_trust": "Waiting on trust",
-    "waiting_on_setup": "Waiting on setup",
-    "waiting_on_approval": "Waiting on approval",
-    "working": "Working",
-    "needs_you": "Needs you",
-    "waiting_outside": "Waiting outside",
-    "limit_reached": "Usage limit",
-    "idle": "Idle",
-    "stopping": "Stopping",
-    "stopped": "Stopped",
-    "interrupted": "Interrupted",
-    "failed": "Failed",
-    "done": "Ended"
   },
   "workStates": {
     "needs_you": "Needs you",
@@ -787,12 +770,12 @@
       "linear_update": "{agent} asks to update {target} in Linear"
     },
     "trust_pending": "Answer the trust prompt in {agent}’s terminal",
-    "trustPendingFolder": "{agent} waits to trust {target}",
-    "trustPendingFolders": "{count, plural, one {{agent} waits to trust {target} and # more folder} other {{agent} waits to trust {target} and # more folders}}",
-    "trustPendingFolderInside": "{agent} waits to trust {target}, inside {inside}",
-    "trustPendingFoldersInside": "{count, plural, one {{agent} waits to trust {target}, inside {inside}, and # more folder} other {{agent} waits to trust {target}, inside {inside}, and # more folders}}",
+    "trustPendingFolder": "{agent} needs you to trust {target}",
+    "trustPendingFolders": "{count, plural, one {{agent} needs you to trust {target} and # more folder} other {{agent} needs you to trust {target} and # more folders}}",
+    "trustPendingFolderInside": "{agent} needs you to trust {target}, inside {inside}",
+    "trustPendingFoldersInside": "{count, plural, one {{agent} needs you to trust {target}, inside {inside}, and # more folder} other {{agent} needs you to trust {target}, inside {inside}, and # more folders}}",
     "setup_pending": "Finish Claude Code’s setup in {agent}’s terminal",
-    "waiting": "{agent} is waiting for you",
+    "waiting": "{agent} needs you",
     "report": {
       "findings": "New finding: {summary}",
       "plan": "New plan: {summary}",

@@ -473,7 +473,7 @@
     "idleEngine": "Está inactivo. Tus notas inician un turno.",
     "idleChat": "Está inactivo. Tus notas van a su chat.",
     "working": "Está trabajando. Leerá tus notas en su próximo paso.",
-    "needs_you": "Necesita tu ayuda. Tus notas esperan en su cola de envío hasta que respondas.",
+    "needs_you": "Te necesita. Tus notas esperan en su cola de envío hasta que respondas.",
     "resume": "Está detenido. Al enviar se reanuda con tus notas.",
     "resumeWithCoordinator": "Está detenido. El envío reanuda primero al coordinador y luego al autor.",
     "endedRecipient": "Ha terminado. Tus notas esperan tu aprobación para reabrirlo.",
