@@ -340,6 +340,10 @@ export function createAgentResume(deps: ResumeDependencies) {
         const result = await deps.launcher.relaunch(id, {
           ...(target.launch_mode === 'mindshub' && { hostedProjectId: target.project_id }),
           seq: target.launch_seq, intent: 'resume', harness: target.harness, announce: false, confirmationCurrent: connection.current,
+          /* The agent stays Stopped until the prompt below starts its turn,
+             so the read under the turn lock still finds the target the user
+             reviewed. A Codex tab gets no prompt after a relaunch. */
+          ...(harness === 'claude_code' && { promptFollows: true }),
         });
         if (!result.ok && !(harness === 'codex_tab' && result.reason === 'exited')) return result.reason === 'stale_launch' ? STALE : UNAVAILABLE;
         process = deps.launcher.resumeProcess(id);
