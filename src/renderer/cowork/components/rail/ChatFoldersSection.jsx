@@ -237,7 +237,7 @@ export function ChatFoldersSection({ conversationId, refreshKey = 0 }) {
   return (
     <div className="flex flex-col gap-0.5">
       <div className="flex items-center justify-between px-1 mb-1">
-        <span className="font-display text-xs font-semibold uppercase tracking-widest text-ink-4">
+        <span className="section-label">
           {t('rail.workingFolders.title')}{folders.length > 1 ? ` · ${folders.length}` : ''}
         </span>
         <Tooltip content={t('rail.workingFolders.add')}>
