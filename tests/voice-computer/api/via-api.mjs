@@ -118,8 +118,11 @@ export function createApiPort(deps) {
       return e ? [{ tool: 'section.open', args: { section: e.ref } }] : { line: `There's no ${p.name} in ${p.app || 'this window'}.` };
     },
     async search(p, map) {
-      const els = map.window?.elements ?? [];
-      const f = els.find((e) => e.role === 'searchfield') || els.find((e) => FIELD.has(e.role) && /search|find/i.test(e.label));
+      // The page's own search box before the browser's address bar (typing a search there leaves the page); the bar
+      // only when the page has none.
+      const els = (map.window?.elements ?? []).filter((e) => !/^address(?: and search)? bar$/i.test(e.label.trim()));
+      const bar = (map.window?.elements ?? []).find((e) => /^address(?: and search)? bar$/i.test(e.label.trim()));
+      const f = els.find((e) => e.role === 'searchfield') || els.find((e) => FIELD.has(e.role) && /search|find/i.test(e.label)) || bar;
       return f ? [{ tool: 'replace', args: { element: f.ref, text: String(p.text ?? '') } }, { tool: 'key', args: { keys: 'return' } }] : { line: 'There is no search box here.' };
     },
     async click(p, map) {

@@ -137,3 +137,16 @@ describe('a yes the port did not ask for', () => {
     expect(await port.step({ macro: 'yes', params: {} })).toBeNull();
   });
 });
+
+describe("a search on a page", () => {
+  it("goes in the page's search box, not the browser's address bar", async () => {
+    const sent: Array<{ tool: string; args?: Record<string, unknown> }> = [];
+    const page = { ...MAP, window: { ...MAP.window, elements: [
+      { ref: 'E1', role: 'textfield', label: 'Address and search bar', in: 'W1', actions: [], settable: ['value'] },
+      { ref: 'E2', role: 'combobox', label: 'Search', in: 'S2', actions: [], settable: ['value'] },
+    ] } };
+    const port = createApiPort({ call: async (c: { tool: string; args?: Record<string, unknown> }) => { sent.push(c); return { ok: true, verified: true, line: '' }; }, map: async () => page, windowFor: () => null, frontTitle: () => '' });
+    await port.step({ macro: 'search', params: { text: 'weather in lisbon' } });
+    expect(sent[0]).toEqual({ tool: 'replace', args: { element: 'E2', text: 'weather in lisbon' } });
+  });
+});
