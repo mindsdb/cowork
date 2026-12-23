@@ -66,7 +66,7 @@ const LOOKS_ONLY = new Set(['look_at_screen', 'task_steps', 'show_cowork']);
 export const NOT_SCREEN_ASK = 'Should Anton do that, or should I do it on your screen?';
 const isNotScreen = (result) => Boolean(result && typeof result === 'object' && result.notScreen === true);
 /** The tool result the operator reads for a request handed back. */
-export function notScreenNote(result) {
+function notScreenNote(result) {
   const why = String(result?.text || '').trim();
   const said = why === 'cowork_app' ? "that's Cowork itself (open it with show_cowork)" : why.replace(/[.\s]+$/, '');
   return `Not screen work${said ? `: ${said}` : ''}. Use ask_anton for Cowork's own work (connectors, widgets, Anton's tasks) or show_cowork to open Cowork; don't call operate_computer for it again.`;
@@ -76,7 +76,7 @@ export const asksPerson = (result) => /\?["'”’)\s]*$|\bSay yes to go ahead\.
 
 export async function runOperator({
   request, history, snapshot, widgets = null, taskState = null, context = null, onDetail = null, actions, operate = voiceOperate, maxRounds = MAX_ROUNDS,
-  filler = '', say = null, onRound = null, onCall = null, owns = null, antonAsking = null,
+  filler = '', say = null, onRound = null, onCall = null, owns = null, antonAsking = null, canOperate = null,
 }) {
   // GPT-Live's own line as it handed the request over ("One moment"): the
   // operator sees it as said, so its answer doesn't say it again. It goes
@@ -146,7 +146,9 @@ export async function runOperator({
       // computer asked (its send waits on a yes) is said as that question, never as done.
       if (words && claimsScreenAction(words) && ran.length && ran.every((n) => n === 'ask_anton' || n === 'queue_for_anton')) return settle('I passed that to Anton.');
       if (words && claimsScreenAction(words) && asked.has('operate_computer')) return settle(asked.get('operate_computer'));
-      if (words && !acted && !narrated && claimsScreenAction(words)) {
+      // Only where the computer can be used (canOperate; unset: as before, the tests' operator): on the web or with
+      // Computer control off, the words stand.
+      if (words && !acted && !narrated && claimsScreenAction(words) && (!canOperate || canOperate())) {
         if (handedBack) return settle(NOT_SCREEN_ASK);
         const run = actions.operate_computer;
         if (!run) return settle("I haven't done that yet.");

@@ -6040,8 +6040,6 @@ function AppCore() {
     callBackRef.current = false;
     setCallBackPending(false);
   };
-  // ENG-5836 draft.13: a compound request's agent part (computerTasks hands it over) and the server's srv-1 both go
-  // through ask_anton; callActionsRef lets computerTasks, made once, reach this render's actions.
   /* A widget tool's answer: main's line, or why not; "show" with none shown this run looks in the call's work. */
   reopenWorkWidgetRef.current = async (name = '') => {
     if (!voiceV2Ref.current || !getVoicePrefs().floatingWidgets) return null;
@@ -6362,6 +6360,8 @@ function AppCore() {
       return 'Hanging up once your answer is said: say only a brief goodbye, or nothing.';
     },
   };
+  // ENG-5836 draft.13: a compound request's agent part (computerTasks hands it over) and the server's srv-1 both go
+  // through ask_anton; callActionsRef lets computerTasks, made once, reach this render's actions.
   callActionsRef.current = callActions;
   operateFromCallRef.current = (request, { filler = '', say = null, noFast = false } = {}) => {
     // A short command main already ran from the transcript ("scroll down"): its outcome is the answer, never
@@ -6378,6 +6378,9 @@ function AppCore() {
     say,
     // Words for the computer run open now go to it, never to a tool the model picks (smoke test 4).
     owns: (words) => computerTasksRef.current?.owns?.(words) === true,
+    // The computer can be used now (desktop, Computer control on and allowed): only then is an unbacked screen claim
+    // handed to it; on the web, or with it off, the operator's words are said as they are.
+    canOperate: () => host.computerScreenReady(),
     // Anton has an open question: only then may a bare yes go to it.
     antonAsking: () => tasksRef.current.some((t) => openNeeds(liveStepsRef.current[t.id]).length > 0),
     history: voiceHistoryRef.current,

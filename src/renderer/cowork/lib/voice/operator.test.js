@@ -74,6 +74,10 @@ describe('the voice operator', () => {
     expect(await runOperator({ request: 'Can you refresh this page', history: [], snapshot: () => 'Home', actions: narrating, operate: operate() })).toBe('');
     // No computer to hand it to: never the claim.
     expect(await runOperator({ request: 'Can you refresh this page', history: [], snapshot: () => 'Home', actions: { look_at_screen: actions.look_at_screen }, operate: operate() })).toBe("I haven't done that yet.");
+    // On the web, or with Computer control off (canOperate false): the words are said as they are, nothing handed over.
+    const off = { ...actions, operate_computer: vi.fn() };
+    expect(await runOperator({ request: 'Can you refresh this page', history: [], snapshot: () => 'Home', actions: off, operate: operate(), canOperate: () => false })).toBe('Refreshing the Example page at example.org.');
+    expect(off.operate_computer).not.toHaveBeenCalled();
     // An action that ran backs its words; a plain answer after a look is said as it is.
     const opened = vi.fn().mockResolvedValueOnce({ content: '', route: 'decision', tool_calls: [{ id: 'c2', name: 'open_app', arguments: { name: 'Slack' } }] }).mockResolvedValueOnce({ content: 'Opening Slack.', route: 'llm', tool_calls: [] });
     expect(await runOperator({ request: 'open slack', history: [], snapshot: () => 'Home', actions: { open_app: vi.fn(async () => "Slack's up.") }, operate: opened })).toBe('Opening Slack.');
