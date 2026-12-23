@@ -646,14 +646,16 @@ async function moveSlider(host: StepHost, id: number, values: string[], start: E
 
 /* Clicks text field `id` and returns where the typing goes: `id` or a field the click opened over it.
    The checks run before the click, so a type step never clicks a link; a covered, hidden or date field is focused. */
-async function typingField(host: StepHost, input: AgentInput, id: number, select: boolean): Promise<{ id: number; selected: boolean }> {
+async function typingField(
+  host: StepHost, input: AgentInput, id: number, select: boolean,
+): Promise<{ id: number; selected: boolean; inEditor?: true }> {
   const mark = await host.page.markFields(id);
   if (!mark.ok) throw focusRefused(id, mark.reason);
   const located = await host.page.locate(id, false);
   if (!mark.click || !located.found || !located.shown || located.covered) {
     const field = await host.page.focusField(id, select);
     if (!field.ok) throw focusRefused(id, field.reason);
-    return { id, selected: field.selected };
+    return { id, selected: field.selected, inEditor: field.inEditor };
   }
   await input.click((await elementPoint(host, input, id, true)).at, 'left', 1);
   await host.page.quiet(FIELD_OPEN_MS);
@@ -662,7 +664,7 @@ async function typingField(host: StepHost, input: AgentInput, id: number, select
     await host.pacing.sleep(FOCUS_RECHECK_MS);
     target = await host.page.typingTarget(id, select);
   }
-  if (target.ok) return { id: target.id, selected: target.selected };
+  if (target.ok) return { id: target.id, selected: target.selected, inEditor: target.inEditor };
   if (target.reason === 'focus_elsewhere') {
     throw new BridgeError('stale_element', `clicking element ${id} moved the focus to element ${target.id}, another field, so nothing was typed; read the page again`);
   }
@@ -857,10 +859,11 @@ export async function runStep(host: StepHost, request: StepRequest, platform: No
           offered = await host.page.suggestions(field.id);
         }
         /* A real select-all keystroke, even after selectContents: a sectioned date field
-           selects all its parts only on the key, and keeps the clicked part active otherwise. */
+           selects all its parts only on the key, and keeps the clicked part active otherwise.
+           Inside a larger editor the key would select all of it, so selectContents alone does. */
         if (step.clear) {
           await keepTyping();
-          await input.press(selectAllKeys(platform));
+          if (!field.inEditor) await input.press(selectAllKeys(platform));
           if (field.selected) await input.press({ modifiers: [], key: BACKSPACE });
         }
         // A field that opened over the named one was never judged by the agent's gate: it gets no Enter.

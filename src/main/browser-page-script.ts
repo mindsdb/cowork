@@ -182,10 +182,11 @@ export type SelectResult =
 export type PointControl = { id: number; role: string; name: string } | null;
 
 /** A text field focused for typing. `selected`: its text is selected, so a
-    Backspace clears it. A secret field is left alone, and `unfocusable` means
-    the focus didn't land in it (a disabled or hidden field). */
+    Backspace clears it. `inEditor`: it sits inside a larger editable area, so a
+    select-all key would select that whole area. A secret field is left alone, and
+    `unfocusable` means the focus didn't land in it (a disabled or hidden field). */
 export type FocusFieldResult =
-  | { ok: true; selected: boolean }
+  | { ok: true; selected: boolean; inEditor?: true }
   | { ok: false; reason: 'not_found' | 'secret' | 'not_text' | 'unfocusable' };
 
 /** Text field `id` checked before a type step clicks it, refused as
@@ -199,7 +200,7 @@ export type FieldMark =
     the click opened over it or in a dialog and moved the focus to (a search
     overlay). `focus_elsewhere`: the focus went to another field, element `id`. */
 export type TypingTarget =
-  | { ok: true; id: number; selected: boolean }
+  | { ok: true; id: number; selected: boolean; inEditor?: true }
   | { ok: false; reason: 'not_found' | 'secret' | 'not_text' | 'unfocusable' }
   | { ok: false; reason: 'focus_elsewhere'; id: number };
 
@@ -269,6 +270,12 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
   };
   /* Editable as part of an editor, its own attribute or not. */
   const contentEditable = (el: Element | null): boolean => (el as HTMLElement | null)?.isContentEditable === true;
+  const EDITABLE = '[contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"]';
+  const inEditor = (el: Element): { inEditor?: true } => {
+    const nested = (editable(el) || contentEditable(el))
+      && (contentEditable(el.parentElement) || !!el.parentElement?.closest(EDITABLE));
+    return nested ? { inEditor: true } : {};
+  };
   const boxOf = (el: Element): Box => {
     const rect = el.getBoundingClientRect();
     return { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
@@ -1427,7 +1434,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     if (!isTextField(el)) return { ok: false, reason: 'not_text' };
     (el as HTMLElement).focus();
     if (!focusIn(el)) return { ok: false, reason: 'unfocusable' };
-    return { ok: true, selected: select && selectContents(el) };
+    return { ok: true, selected: select && selectContents(el), ...inEditor(el) };
   };
 
   /* Inputs whose click picks the part under the pointer (day, month, hour). */
@@ -1640,17 +1647,17 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       const el = world.ids.get(request.id);
       if (!el || !el.isConnected) return { ok: false, reason: 'not_found' };
       if (focusOnSecret()) return { ok: false, reason: 'secret' };
-      if (focusIn(el)) return { ok: true, id: request.id, selected: readyToType(el, request.select) };
+      if (focusIn(el)) return { ok: true, id: request.id, selected: readyToType(el, request.select), ...inEditor(el) };
       const active = deepActive();
       if (!active || active === doc.body || !isTextField(active)) {
         const field = focusField(request.id, request.select);
-        return field.ok ? { ok: true, id: request.id, selected: field.selected } : field;
+        return field.ok ? { ...field, id: request.id } : field;
       }
       const mark = world.marked?.id === request.id ? world.marked : null;
       const box = boxOf(active);
       const opened = !!mark && !mark.fields.has(active) && shown(active, box) && (overlap(box, mark.box) || inDialog(active));
       if (!opened) return { ok: false, reason: 'focus_elsewhere', id: idOf(active) };
-      return { ok: true, id: idOf(active), selected: readyToType(active, request.select) };
+      return { ok: true, id: idOf(active), selected: readyToType(active, request.select), ...inEditor(active) };
     }
     case 'focus': {
       const el = world.ids.get(request.id);

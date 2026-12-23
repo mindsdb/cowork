@@ -618,6 +618,18 @@ describe('the isolated-world page read', () => {
     expect(pageWorld(document, world, { kind: 'focusField', id: 999, select: false })).toEqual({ ok: false, reason: 'not_found' });
   });
 
+  it('says a field sits inside a larger editor, where a select-all key would reach past it', () => {
+    document.body.innerHTML = '<div data-box contenteditable aria-label="Story"><p>Intro</p>'
+      + '<div data-box contenteditable role="textbox" aria-label="Caption">caption</div></div>';
+    layout();
+    const world = freshWorld();
+    const byName = Object.fromEntries(snapshot(world).elements.map((e) => [e.name, e.id]));
+    const focusField = (name: string) => pageWorld(document, world, { kind: 'focusField', id: byName[name], select: true });
+    expect(focusField('Caption')).toEqual({ ok: true, selected: true, inEditor: true } satisfies FocusFieldResult);
+    expect(window.getSelection()?.toString()).toBe('caption');
+    expect(focusField('Story')).toEqual({ ok: true, selected: true });
+  });
+
   it('checks a field before a type step clicks it, and has a date field focused instead', () => {
     document.body.innerHTML = `${SIGN_IN}<input data-box type="date" aria-label="Depart">`;
     layout();

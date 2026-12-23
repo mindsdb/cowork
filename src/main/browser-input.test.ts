@@ -260,6 +260,13 @@ describe('runStep', () => {
       expect(pressed(dbg.sent)).toEqual([['a', 2, []], ['1', 0, []], ['2', 0, []]]);
     });
 
+    it('sends no select-all keystroke in a field inside a larger editor, whose own text is already selected', async () => {
+      const nested = { typingTarget: vi.fn(async (id: number): Promise<TypingTarget> => ({ ok: true, id, selected: true, inEditor: true })) };
+      const { dbg, stepHost } = host(nested, pacing, 'linux');
+      await runStep(stepHost, step({ action: 'type', element: 7, text: '12' }), 'linux');
+      expect(pressed(dbg.sent)).toEqual([['Backspace', 0, []], ['1', 0, []], ['2', 0, []]]);
+    });
+
     it('sends no select-all keystroke when the step keeps the text', async () => {
       const { dbg, stepHost } = host(withText(true), pacing, 'linux');
       await runStep(stepHost, step({ action: 'type', element: 7, text: '12', clear: false }), 'linux');
