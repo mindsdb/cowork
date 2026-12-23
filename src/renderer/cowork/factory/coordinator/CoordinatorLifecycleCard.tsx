@@ -103,6 +103,13 @@ export function openCoordinatorNote(onOpenPage: OpenLibraryTab | undefined, note
   if (note) onOpenPage?.({ id: note.page_id, projectId, title });
 }
 
+/* Open Terminal, beside why the coordinator's Terminal took nothing: on the
+   card and on the Inbox's row. */
+export function OpenHeldTerminal({ sessionId }: { sessionId: string }) {
+  const { t } = useTranslation('factory');
+  return <Button type="button" size="sm" onClick={() => openFactoryAgentTerminal(sessionId)}>{t('asks.openTerminal')}</Button>;
+}
+
 interface Props {
   card: CoordinatorLifecycle;
   projectId: string;
@@ -141,6 +148,7 @@ export function CoordinatorLifecycleCard({ card, projectId, replaceReason, agent
     {error && <p role="alert" className="m-0 text-sm text-danger">
       {error === 'failed' ? t('coordinator.actionFailed') : agents('resumeNote.held.' + error, { agent: agentName })}</p>}
     <div className="flex flex-wrap items-center justify-end gap-2 empty:hidden">
+      {error && error !== 'failed' && <OpenHeldTerminal sessionId={card.session_id} />}
       {/* Leave it stopped and Keep this one close the offer: the stopped
           coordinator stays stopped, and the running one goes on. */}
       {restart && <>

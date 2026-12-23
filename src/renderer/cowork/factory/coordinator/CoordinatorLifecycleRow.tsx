@@ -30,7 +30,7 @@ import { dateTitle, dayLabel } from '../inbox/inboxLabels';
 import { useNow } from '../inbox/useNow';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { readCoordinator } from './coordinatorApi';
-import { CoordinatorNoteByline, openCoordinatorNote, replaceReasonText, useLifecycleAction } from './CoordinatorLifecycleCard';
+import { CoordinatorNoteByline, openCoordinatorNote, OpenHeldTerminal, replaceReasonText, useLifecycleAction } from './CoordinatorLifecycleCard';
 
 interface Props {
   /* The open coordinator_replace or coordinator_restart ask. */
@@ -130,6 +130,7 @@ function RestartRow({ ask, current, readKey, agentName, onOpenPage }: Props) {
       </span></>}</>}
     note={failed && <span role="alert" className="factory-ask-row__note factory-request-row__failed">{failed}</span>}
     data={rowData(ask)}>
+    {card && error && error !== 'failed' && <OpenHeldTerminal sessionId={card.session_id} />}
     <Button size="sm" disabled={off || busy} onClick={() => {
       setTriedNote(null);
       void act('cancel');

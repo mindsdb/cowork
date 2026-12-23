@@ -303,6 +303,7 @@ export function createAgentResume(deps: ResumeDependencies) {
 
   function holdOf(result: Exclude<StopPromptResult, { kind: 'entered' }>): ResumeHold {
     if (result.kind === 'typed_not_sent') return 'unsent_text';
+    if (result.unclear === 'lasting') return 'prompt_unknown';
     return result.draft && !result.unclear ? 'unsent_text' : 'terminal_busy';
   }
 
@@ -368,7 +369,7 @@ export function createAgentResume(deps: ResumeDependencies) {
           typedSince: (m: number) => !connection.current() || terminal.typedSince(m) || terminal.typedSince(mark),
           write: (data: string) => connection.current() ? terminal.write(data) : Promise.resolve(false as const),
         };
-        const result = await typeStopPrompt(guarded, harness, coordinatorPrompt ?? target.input, TYPING_CLOCK, { ...seen.prompt, screenOverKeys: true, ownTexts: RESUME_INPUTS });
+        const result = await typeStopPrompt(guarded, harness, coordinatorPrompt ?? target.input, TYPING_CLOCK, { ...seen.prompt, screenOverKeys: true, screenOverLines: true, ownTexts: RESUME_INPUTS });
         slot.entered = result.kind === 'entered';
         return result;
       });
