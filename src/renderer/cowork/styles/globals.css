@@ -595,7 +595,8 @@ input, textarea { font-family: inherit; }
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 0 12px 0 20px;
+  /* With a crumb's own 6px, its text starts on the page title's 32px edge. */
+  padding: 0 12px 0 26px;
   overflow: hidden;
 }
 .app-titlebar.has-drawer .app-titlebar__view { padding-left: 8px; }

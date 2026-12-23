@@ -248,7 +248,7 @@ function BuiltinSection({ count, open, onToggle, children }) {
   const listId = 'skills-builtin-list';
   return (
     <section aria-label={t('skillDetail.builtIn')} className="grid min-w-0 grid-cols-1 gap-2">
-      <h2 className="m-0 flex min-h-8 items-center px-1">
+      <h2 className="m-0 flex min-h-8 items-center">
         <button
           type="button"
           aria-expanded={open}
@@ -811,7 +811,7 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
                 </Button>
               )}
               {enabledControl(selected, 'md')}
-              <OverflowMenu icon={Ico.moreVert(16)} size="md" items={skillMenuItems(selected)} />
+              <OverflowMenu icon={Ico.moreVert(16)} size="md" triggerClassName="-mr-2" items={skillMenuItems(selected)} />
             </>
           )}
           notes={(

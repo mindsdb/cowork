@@ -213,7 +213,7 @@ export default function SkillDetail({
         )}
       />
       <div className="flex flex-col gap-6 px-8 pb-12 max-sm:gap-4 max-sm:px-3.5">
-        {notes && <div className="empty:hidden">{notes}</div>}
+        {notes}
         <PromptBlock
           title={t('skillDetail.instructions')}
           text={skill.declarative}

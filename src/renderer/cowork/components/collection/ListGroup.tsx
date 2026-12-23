@@ -40,7 +40,7 @@ export function ListGroup({
   return (
     <section className={cn('grid min-w-0 grid-cols-1 gap-2', className)} {...rest}>
       {hasHeader && (
-        <header className="flex min-h-8 items-center gap-3 px-1">
+        <header className="flex min-h-8 items-center gap-3">
           <div className="flex min-w-0 flex-1 items-baseline gap-2">
             {/* The kit sets the title's size and weight; a caller's heading
                 element keeps its semantics and inherits the look. */}
