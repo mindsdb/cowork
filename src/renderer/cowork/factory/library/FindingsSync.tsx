@@ -8,10 +8,8 @@ import { useNow } from '../inbox/useNow';
 import { readFindingsSync, resolveFindingsSync, retryFindingsSync, setFindingsSyncConsent, WorkItemRequestError } from '../workItems';
 import { MarkdownContent, type ReaderAnnotation } from '../../components/markdown/MarkdownContent';
 import { lineChanges } from './threeWayMerge';
-import { presentableDiff } from '@codemirror/merge';
 import { readRenderedSegments } from './anchorResolver';
 import { offsetsToRange } from './traySelection';
-import { LIBRARY_DIFF_CONFIG } from './LibraryDiff';
 import { LoadError } from './LoadError';
 import { useVersionPair } from './useVersionList';
 import { useVersionLabels } from './versionLabels';
@@ -20,60 +18,65 @@ import './findings-sync.css';
 /** Only the stable shared page has sync controls. Returning to it checks the status afresh. */
 export function useFindingsSync(itemId: string | null, pageId: string, head: number, visible: boolean, connected: boolean, ticketUrl?: string) {
   const [result, setResult] = useState<FindingsSyncState | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<{ itemId: string; pageId: string } | null>(null);
+  const busy = pending !== null && pending.itemId === itemId && pending.pageId === pageId;
   const [failure, setFailure] = useState<'stale' | 'offline' | null>(null);
   const [refresh, setRefresh] = useState(0);
-  const active = useRef(0);
+  const active = useRef<{ signal: AbortSignal; writes: number } | null>(null);
   const opened = useRef<string | null>(null);
   useEffect(() => {
-    const token = ++active.current;
     const controller = new AbortController();
+    const view = { signal: controller.signal, writes: 0 };
+    active.current = view;
     let timer: ReturnType<typeof setTimeout>;
-    setBusy(false);
     if (!visible || !itemId) opened.current = null;
     if (itemId && visible) {
       const load = async () => {
+        if (view.signal.aborted || view.writes > 0) return;
         try {
           // A fresh visit checks Linear even when the local head still matches the last read.
           const firstRead = opened.current !== pageId;
           opened.current = pageId;
           const state = firstRead ? await retryFindingsSync(itemId) : await readFindingsSync(itemId, controller.signal);
-          if (token !== active.current || state.page_id !== pageId) return;
+          if (view.signal.aborted || view.writes > 0 || state.page_id !== pageId) return;
           setResult(state);
           setFailure(null);
           if (state.state === 'pending') timer = setTimeout(load, 2000);
           if (state.state === 'unavailable') timer = setTimeout(load, 60_000);
         } catch {
-          if (token === active.current) setFailure('offline');
+          if (!view.signal.aborted && view.writes === 0) setFailure('offline');
         }
       };
       void load();
     }
-    return () => { active.current++; controller.abort(); clearTimeout(timer); };
+    return () => { controller.abort(); clearTimeout(timer); };
   }, [itemId, pageId, head, visible, connected, ticketUrl, refresh]);
 
   async function run(action: () => Promise<FindingsSyncState>) {
-    if (!visible || !itemId || busy) return;
-    const token = ++active.current;
-    setBusy(true);
+    const view = active.current;
+    if (!visible || !itemId || busy || !view || view.signal.aborted) return;
+    const write = ++view.writes;
+    const current = () => !view.signal.aborted && view.writes === write;
+    const request = { itemId, pageId };
+    setPending(request);
     setFailure(null);
     try {
       const state = await action();
-      if (token === active.current && state.page_id === pageId) {
+      if (current() && state.page_id === pageId) {
         setResult(state);
         if (state.state === 'pending') setRefresh(r => r + 1);
       }
     } catch (cause) {
-      if (token === active.current) {
+      if (current()) {
         setFailure(cause instanceof WorkItemRequestError && cause.status === 409 ? 'stale' : 'offline');
         // The target or one of the two versions may have changed since the button was drawn.
         try {
           const latest = await readFindingsSync(itemId);
-          if (token === active.current && latest.page_id === pageId) setResult(latest);
+          if (current() && latest.page_id === pageId) setResult(latest);
         } catch { /* A later Retry reads it again. */ }
       }
     } finally {
-      if (token === active.current) setBusy(false);
+      setPending(pending => pending === request ? null : pending);
     }
   }
   return { state: itemId && result?.page_id === pageId ? result : null, failure, busy, run };
@@ -135,8 +138,32 @@ function PassagePreview({ text }: { text: string }) {
   return <MarkdownContent text={text} enableForms={false} enableCharts={false} asWritten loadImage={skipPreviewImage} />;
 }
 
-// Use the same word boundaries as the Library diff and map them to the rendered Markdown,
-// so highlighting preserves the reader's links, comments and selection anchors.
+// Compare whole words and punctuation; character alignment can turn "429" versus "404" into
+// a changed "4", even when the second sentence containing "404" is unchanged.
+const WORD_OR_PUNCTUATION = /[\p{L}\p{M}\p{N}]+(?:['’][\p{L}\p{M}\p{N}]+)*|[^\s]/gu;
+
+function wordChanges(a: string, b: string) {
+  const left = [...a.matchAll(WORD_OR_PUNCTUATION)];
+  const right = [...b.matchAll(WORD_OR_PUNCTUATION)];
+  function span(words: RegExpExecArray[], from: number, length: number, addedOrRemoved: boolean) {
+    if (!length) return { start: 0, end: 0 };
+    let to = from + length;
+    // Prefer a whole inserted sentence to an equally valid diff that borrows its first word
+    // from the following sentence ("A ... . A ..."). Both align exactly the same words.
+    if (addedOrRemoved && from > 0 && words[from - 1][0] === words[to - 1][0]
+      && (from === 1 || /^[.!?。！？]$/u.test(words[from - 2][0]))) {
+      from--;
+      to--;
+    }
+    return { start: words[from].index, end: words[to - 1].index + words[to - 1][0].length };
+  }
+  return lineChanges(left.map(word => word[0]), right.map(word => word[0])).map(change => ({
+    left: span(left, change.baseStart, change.baseLength, !change.sideLength),
+    right: span(right, change.sideStart, change.sideLength, !change.baseLength),
+  }));
+}
+
+// Paint the rendered text ranges without touching the reader's links, comments or anchors.
 function ClashColumns({ original, theirs, yours }: { original: ReactNode; theirs: string; yours: string }) {
   const { t } = useTranslation('factoryLibrary');
   const left = useRef<HTMLDivElement>(null);
@@ -145,15 +172,15 @@ function ClashColumns({ original, theirs, yours }: { original: ReactNode; theirs
     if (!left.current || !right.current || typeof Highlight !== 'function' || !globalThis.CSS?.highlights) return;
     const a = readRenderedSegments(left.current);
     const b = readRenderedSegments(right.current);
-    const changes = presentableDiff(a.rendered.text, b.rendered.text, LIBRARY_DIFF_CONFIG);
+    const changes = wordChanges(a.rendered.text, b.rendered.text);
     const painted: { name: string; range: Range }[] = [];
     for (const change of changes) {
-      for (const [name, segments, from, to] of [
-        ['library-findings-linear', a.segments, change.fromA, change.toA],
-        ['library-findings-local', b.segments, change.fromB, change.toB],
+      for (const [name, segments, offsets] of [
+        ['library-findings-linear', a.segments, change.left],
+        ['library-findings-local', b.segments, change.right],
       ] as const) {
-        if (from === to) continue;
-        const range = offsetsToRange(segments, { start: from, end: to });
+        if (offsets.start === offsets.end) continue;
+        const range = offsetsToRange(segments, offsets);
         if (!range) continue;
         const highlight = CSS.highlights.get(name) ?? new Highlight();
         highlight.add(range);
