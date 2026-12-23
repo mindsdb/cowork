@@ -697,8 +697,6 @@
       "weekly": "毎週",
       "monthly": "毎月"
     },
-    "openProject": "{project}を開く",
-    "descriptionWithNext": "{sentence} · 次回：{next}",
     "stop": "停止",
     "run": "実行",
     "pause": "一時停止",

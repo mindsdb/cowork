@@ -29,6 +29,12 @@ vi.mock('../hooks/useOrgSharing', async (importOriginal) => ({
 
 import CustomizeView from './CustomizeView';
 
+// Opens a connection item's ⋮ menu and picks an entry; the menu is portaled, so the entry is found page-wide.
+async function pickFromMenu(card, item) {
+  await userEvent.click(within(card).getByRole('button', { name: /^More for / }));
+  await userEvent.click(await screen.findByRole('menuitem', { name: item }));
+}
+
 const NOBODY = { org_allowed: false, allowed_team_ids: [], allowed_user_ids: [] };
 const OWN_SALES = {
   id: 80, connector_id: 'postgres', method: 'host-port', name: 'Sales', status: 'verified',
@@ -78,8 +84,9 @@ describe('connections shared with you', () => {
 
     const shared = await screen.findByRole('region', { name: 'Shared with you' });
     const yours = screen.getByRole('region', { name: 'Yours' });
-    expect(within(shared).queryByRole('button', { name: /Disconnect/i })).toBeNull();
-    expect(within(yours).getByRole('button', { name: /Disconnect/i })).toBeInTheDocument();
+    expect(within(shared).queryByRole('button', { name: /^More for / })).toBeNull();
+    await pickFromMenu(yours, 'Disconnect');
+    expect(await screen.findByRole('dialog', { name: /^Disconnect/ })).toBeInTheDocument();
   });
 
   it('opens read-only: name, description, type and status, and nothing to change or see behind it', async () => {
@@ -144,8 +151,8 @@ describe('the Share button', () => {
 
     const yours = await screen.findByRole('region', { name: 'Yours' });
     const shared = screen.getByRole('region', { name: 'Shared with you' });
-    expect(within(shared).queryByRole('button', { name: 'Share' })).toBeNull();
-    await userEvent.click(within(yours).getByRole('button', { name: 'Share' }));
+    expect(within(shared).queryByRole('button', { name: /^More for / })).toBeNull();
+    await pickFromMenu(yours, 'Share');
     expect(await screen.findByRole('dialog', { name: 'Share Sales' })).toBeInTheDocument();
   });
 
@@ -156,8 +163,10 @@ describe('the Share button', () => {
     api.listSharedDatasourceConnections.mockResolvedValue({ sharedWithYou: [], sharing });
     render(<CustomizeView connectors={[]} />);
 
-    expect(await screen.findByRole('button', { name: /Manage Postgres: Sales/i })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Share' })).toBeNull();
+    const card = (await screen.findByRole('button', { name: /Manage Postgres: Sales/i })).closest('article');
+    await userEvent.click(within(card).getByRole('button', { name: /^More for / }));
+    expect(await screen.findByRole('menuitem', { name: 'Disconnect' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Share' })).toBeNull();
   });
 });
 
@@ -167,7 +176,7 @@ describe('an owner who may no longer share', () => {
     api.listSharedDatasourceConnections.mockResolvedValue({ sharedWithYou: [], sharing: { can_share: false } });
     render(<CustomizeView connectors={[]} />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Share' }));
+    await pickFromMenu((await screen.findByRole('button', { name: /Manage Postgres: Sales/i })).closest('article'), 'Share');
     const dialog = await screen.findByRole('dialog', { name: 'Share Sales' });
     expect(within(dialog).getByRole('button', { name: 'Stop sharing' })).toBeInTheDocument();
     expect(within(dialog).queryByRole('radio')).toBeNull();
@@ -177,8 +186,10 @@ describe('an owner who may no longer share', () => {
     api.listSharedDatasourceConnections.mockResolvedValue({ sharedWithYou: [], sharing: { can_share: false } });
     render(<CustomizeView connectors={[]} />);
 
-    expect(await screen.findByRole('button', { name: /Manage Postgres: Sales/i })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Share' })).toBeNull();
+    const card = (await screen.findByRole('button', { name: /Manage Postgres: Sales/i })).closest('article');
+    await userEvent.click(within(card).getByRole('button', { name: /^More for / }));
+    expect(await screen.findByRole('menuitem', { name: 'Disconnect' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Share' })).toBeNull();
   });
 });
 

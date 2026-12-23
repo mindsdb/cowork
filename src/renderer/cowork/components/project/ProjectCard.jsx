@@ -11,7 +11,7 @@ import { projectEditableName, projectLabel } from '../../lib/projectLabel';
 import Ico from '../Icons';
 import { Button, Tooltip } from '../ui';
 import { cn } from '../../lib/cn';
-import { ItemCard, ListItem, StatusDot } from '../collection';
+import { ItemCard, ListItem } from '../collection';
 import { fetchMemory, fetchArtifacts, countNonEmptyMemory } from '../../api';
 import { relativeAge } from '../../lib/formatTime';
 import { belongsToProject } from '../../lib/artifactProject';
@@ -26,18 +26,6 @@ function tasksFor(project, tasks) {
   return (tasks || []).filter((t) =>
     t.projectName === project?.name || t.projectPath === project?.path,
   );
-}
-
-// Compute "active" — at least one task in this project has a running
-// stream OR has been touched within the last hour.
-function isProjectActive(project, tasks) {
-  const list = tasksFor(project, tasks);
-  if (list.some((t) => t.status === 'active')) return true;
-  const HOUR = 60 * 60 * 1000;
-  return list.some((t) => {
-    const ts = Date.parse(t.updatedAt || t.subtitle || '');
-    return Number.isFinite(ts) && Date.now() - ts < HOUR;
-  });
 }
 
 // Pull the most recent task title as the activity line. The handoff
@@ -144,9 +132,6 @@ function useProjectSlots({
   const stats = useProjectStats(project, { tasks, scheduled });
   const cardStats = visibleStats(stats);
   const summary = activitySummary(project, tasks);
-  const active = isProjectActive(project, tasks);
-  // App.jsx sets task.status to 'active' while a turn streams, so this is
-  // the project's live in-flight work.
   const running = tasksFor(project, tasks).filter((t) => t.status === 'active').length;
   const triggerRef = useRef(null);
   const renameInputRef = useRef(null);
@@ -237,34 +222,27 @@ function useProjectSlots({
     </>
   );
 
-  const when = summary?.time || '—';
-
   return {
     leading: Ico.folder(14),
     title,
     actions: actions || undefined,
-    badges: sharingTag || undefined,
+    // The caller's default for new tasks (ENG-5823) sits with the access tag.
+    badges: sharingTag || showsDefaultBadge(project)
+      ? <>{showsDefaultBadge(project) && <DefaultProjectBadge project={project} />}{sharingTag}</>
+      : undefined,
     selected: isSelected || editing,
     busy: deleting,
     onActivate: editing ? undefined : () => onOpen?.(project),
+    // App.jsx marks a task active while a turn streams: the project's live work.
+    state: running > 0 ? { tone: 'accent', label: t('projectCard.running', { count: running }) } : undefined,
     description: deleting ? t('projectCard.deleting')
       : project.shared ? t('projectCard.sharedReadOnly')
       : summary ? summary.text
       : <span className="italic text-ink-4">{t('projectCard.noActivity')}</span>,
     children: <SharedProjectReference project={project} />,
-    // One quiet line, dot separated (ENG-5106): last activity, what runs, the
-    // counts, then who made it and when, in the same type.
-    meta: (
-      <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-        {/* The caller's default for new tasks (ENG-5823), first on the line
-            so the title row keeps its room for the name. */}
-        {showsDefaultBadge(project) && <span className="self-center"><DefaultProjectBadge project={project} /></span>}
-        {active ? <StatusDot tone="success">{when}</StatusDot> : <span className="whitespace-nowrap">{when}</span>}
-        {running > 0 && <span className="whitespace-nowrap text-accent"><span aria-hidden="true" className="text-ink-4">· </span>{t('projectCard.running', { count: running })}</span>}
-        {cardStats.length > 0 && <span className="min-w-0"><span aria-hidden="true">· </span>{cardStats.map((s) => s.label).join(' · ')}</span>}
-        <SharedResourceAttribution resource={project} viewerEmail={viewerEmail} leadingSeparator inline />
-      </span>
-    ),
+    context: cardStats.map((s) => s.label).join(' · ') || undefined,
+    meta: <SharedResourceAttribution resource={project} viewerEmail={viewerEmail} inline />,
+    time: summary?.time,
   };
 }
 
@@ -273,7 +251,10 @@ export function ProjectCard(props) {
   return <ItemCard {...useProjectSlots(props)} />;
 }
 
-/** List layout: the same slots as a row, meta inline instead of columns. */
+/** List layout: one line, so the latest activity and who made it stay on
+ *  the card; the row keeps its state, counts and time. */
 export function ProjectRow(props) {
-  return <ListItem {...useProjectSlots(props)} />;
+  const { description, children: _c, meta: _m, ...slots } = useProjectSlots(props);
+  // With no description line, a delete in flight says so in the context column.
+  return <ListItem {...slots} context={slots.busy ? description : slots.context} />;
 }

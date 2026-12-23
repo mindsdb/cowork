@@ -672,7 +672,6 @@
       "edit": "编辑",
       "delete": "删除",
       "projectCount": "{count, plural, other {# 个项目}}",
-      "available": "可用",
       "disabled": "已停用",
       "sourceFilter": "来源",
       "itemCount": "{count, plural, other {# 项}}",
@@ -815,8 +814,7 @@
       "reconnect": "{count, plural, other {# 个账户 · 需重新连接}}",
       "connectedCount": "已连接 {count} 个",
       "notConnected": "未连接",
-      "reconnectNeeded": "需要重新连接",
-      "connected": "已连接"
+      "reconnectNeeded": "需要重新连接"
     },
     "connecting": "正在连接…",
     "addAccount": "添加账户",

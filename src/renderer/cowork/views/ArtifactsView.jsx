@@ -93,6 +93,7 @@ import {
   SelectionBar,
   SelectToggle,
 } from '../components/collection';
+import { ProjectLink } from '../components/task/TaskRows';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { host } from '../../platform/host';
 import { IS_MAC } from '../lib/shortcut';
@@ -541,34 +542,6 @@ function ArtifactFileName({ artifact, liveLines = null }) {
   );
 }
 
-// Project origin. When it resolves to a known project, the label opens it.
-function ArtifactProject({ artifact, projects, onOpenProject }) {
-  const { t } = useTranslation('artifacts');
-  // Not `projectName`: that name is reserved for slugs (projectLabelSurfaces
-  // guards it). projectNameOf routes through projectLabel itself.
-  const projectDisplay = projectNameOf(artifact, projects);
-  const projectMatch = projectOf(artifact, projects);
-  const canOpenProject = !!(projectMatch && typeof onOpenProject === 'function');
-  return (
-    <span className="inline-flex min-w-0 items-center gap-1.5">
-      <span className="inline-flex shrink-0 text-ink-4">{Ico.folder(14)}</span>
-      {canOpenProject ? (
-        <ItemActions className="min-w-0 shrink">
-          <Tooltip content={t('artifactsView.openProject', { project: projectLabel(projectMatch) })}>
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); onOpenProject(projectMatch); }}
-              className="m-0 min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 font-body text-xs text-ink-3 underline-offset-2 transition-colors hover:text-accent hover:underline"
-            >{projectDisplay}</button>
-          </Tooltip>
-        </ItemActions>
-      ) : (
-        <span title={projectDisplay} className="min-w-0 truncate text-ink-3">{projectDisplay}</span>
-      )}
-    </span>
-  );
-}
-
 // Status badges carry tooltips and a Try again link, so they sit above the
 // stretched open button.
 function ArtifactStatusSlot({ artifact, phase, inlineChanges = false, pageBadge = true }) {
@@ -754,6 +727,8 @@ function ArtifactRow({ artifact, projects, onOpenViewer, onOpenComments, openCom
     busy: phase === 'deleting',
     isMacPlatform,
   });
+  const projectDisplay = projectNameOf(artifact, projects);
+  const projectMatch = projectOf(artifact, projects);
   return (
     <ListItem
       leading={<ArtifactIcon artifact={artifact} size={16} />}
@@ -778,10 +753,11 @@ function ArtifactRow({ artifact, projects, onOpenViewer, onOpenComments, openCom
               <OpenCommentsCounter count={openComments} onOpen={() => onOpenComments(artifact)} />
             </ItemActions>
           )}
-          <ArtifactProject artifact={artifact} projects={projects} onOpenProject={onOpenProject} />
-          <span className="shrink-0 whitespace-nowrap">{artifact.updated || '—'}</span>
         </>
       )}
+      // Project origin. When it resolves to a known project, the label opens it.
+      context={projectDisplay && <ProjectLink label={projectDisplay} onOpen={projectMatch && onOpenProject ? () => onOpenProject(projectMatch) : undefined} />}
+      time={artifact.updated || '—'}
     />
   );
 }
