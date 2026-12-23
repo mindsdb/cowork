@@ -125,6 +125,7 @@
     "turnCut": "Son tour a été interrompu avant la fin. Envoyez un message pour continuer.",
     "failed": "Échec",
     "failedExit": "Échec : il s’est arrêté avec le code {code}",
+    "notBack": "N’a pas pu revenir",
     "trustNotAccepted": "Échec : confiance non acceptée",
     "managedSettingsRejected": "Claude Code se ferme lorsque les paramètres gérés de votre organisation sont refusés",
     "taskDeleted": "Sa tâche a été supprimée",

@@ -125,6 +125,7 @@
     "turnCut": "Su turno se cortó antes de terminar. Envía un mensaje para continuar.",
     "failed": "Fallido",
     "failedExit": "Fallido: terminó con el código {code}",
+    "notBack": "No pudo volver",
     "trustNotAccepted": "Fallido: no se aceptó la confianza",
     "managedSettingsRejected": "Claude Code se cierra cuando se rechaza la configuración administrada de tu organización",
     "taskDeleted": "Se eliminó su tarea",

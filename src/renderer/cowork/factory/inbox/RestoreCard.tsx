@@ -7,7 +7,9 @@
  * coming back names the folder, with Retry and Project settings. An agent
  * that the Library folder check kept from coming back, since one of its
  * config folders is, holds or sits inside a Project's Library folder, names
- * both folders, as its page's Resume line does, with Retry. When no
+ * both folders, as its page's Resume line does, with Retry. A Codex agent
+ * whose process exited with an error before the agent came back says so, with
+ * Resume, once the Inbox's snapshot has its `not_back` line. When no
  * unexpected close left a card, as after a quit and a reopen, such agents
  * show on a card of their own. Dismiss closes the card until Cowork closes
  * unexpectedly again, or a check stops a restore again, and changes no
@@ -150,7 +152,7 @@ function ProjectSettingsButton({ projectId }: { projectId: string }) {
 
 /* What follows an agent's name on its row: why it isn't back, with Retry,
    and Project settings for a missing extra folder, or how it came back. */
-function RowEnd({ t, agent, notice, projectId, retrying, onRetry, interrupted, onContinue }: {
+function RowEnd({ t, agent, notice, projectId, retrying, onRetry, interrupted, notBack, onResume }: {
   t: Translate;
   agent: RestoreCardAgent | null;
   notice: RestoreStopNotice | undefined;
@@ -158,10 +160,11 @@ function RowEnd({ t, agent, notice, projectId, retrying, onRetry, interrupted, o
   retrying: boolean;
   onRetry: () => void;
   interrupted: boolean;
-  onContinue: (sessionId: string, anchor: HTMLElement) => Promise<boolean>;
+  notBack: boolean;
+  onResume: (sessionId: string, anchor: HTMLElement) => Promise<boolean>;
 }) {
   const { t: factoryT } = useTranslation('factory');
-  const [continuing, setContinuing] = useState(false);
+  const [resuming, setResuming] = useState(false);
   const [continued, setContinued] = useState(false);
   if (notice) {
     const missing = 'folder' in notice;
@@ -173,12 +176,21 @@ function RowEnd({ t, agent, notice, projectId, retrying, onRetry, interrupted, o
       {missing && projectId !== undefined && <ProjectSettingsButton projectId={projectId} />}
     </>;
   }
+  const resume = async (sessionId: string, anchor: HTMLElement) => {
+    setResuming(true);
+    try { return await onResume(sessionId, anchor); }
+    finally { setResuming(false); }
+  };
+  if (agent && notBack) return <>
+    <span className="factory-restore__missing factory-restore__missing--short">{t('line.notBack', { ns: 'factoryAgents' })}</span>
+    <Button size="sm" variant="primary" disabled={resuming}
+      aria-label={factoryT('agent.resumeAgent', { agent: agentTitle(t, { name: agent.name, flow_agent: agent.flowAgent }) })}
+      onClick={event => { void resume(agent.sessionId, event.currentTarget); }}>{factoryT('agent.resume')}</Button>
+  </>;
   if (agent && interrupted && !continued) return <span className="factory-restore__continue">
     <span className="factory-restore__question">{t('restoreCard.interrupted')}</span>
-    <Button size="sm" variant="primary" disabled={continuing} onClick={async event => {
-      setContinuing(true);
-      try { if (await onContinue(agent.sessionId, event.currentTarget)) setContinued(true); }
-      finally { setContinuing(false); }
+    <Button size="sm" variant="primary" disabled={resuming} onClick={async event => {
+      if (await resume(agent.sessionId, event.currentTarget)) setContinued(true);
     }}>{t('restoreCard.continue')}</Button>
   </span>;
   const back = agent && backLabel(t, agent);
@@ -261,7 +273,8 @@ export function RestoreCard({ noticeAgent }: {
           <RowEnd t={t} agent={agent} notice={noticeFor(sessionId)} projectId={listed?.projectId} retrying={retrying} onRetry={onRetry}
             interrupted={agent?.back === 'back' && agent.interrupted === true && (!listed?.state || listed.state === 'interrupted'
               || (listed.state === 'idle' && listed.lineCode === 'interrupted_step'))}
-            onContinue={(id, anchor) => requestResume(id, { origin: 'restore', anchor })} />
+            notBack={listed?.state === 'stopped' && listed.lineCode === 'not_back'}
+            onResume={(id, anchor) => requestResume(id, { origin: 'restore', anchor })} />
         </li>;
       })}
     </ul>}

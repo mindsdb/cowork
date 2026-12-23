@@ -123,6 +123,26 @@ describe('RestoreCard', () => {
     expect(screen.queryByRole('button', { name: 'Continue' }) !== null).toBe(offered);
   });
 
+  /* The card is saved as the processes start, so it holds `back` for an agent
+     whose process then exited, and `interrupted` when its step was cut. */
+  it.each(['back', 'back_idle', 'not_back'] as const)('says a listed agent that never came back couldn’t, with Resume and no Continue (card: %s)', async (back) => {
+    launch.restoreCard.mockResolvedValue({ ...CARD, agents: [{ ...CARD.agents[0], back, interrupted: true }] });
+    const listed = (state: 'stopped' | 'idle', lineCode: 'not_back' | null) => () => ({
+      name: 'build-12', flowAgent: 'build', workItemTitle: 'Fix invoice rounding', projectLabel: null, projectId: 'p', state, lineCode,
+    });
+    const view = render(<RestoreCard noticeAgent={listed('stopped', 'not_back')} />);
+    const button = await screen.findByRole('button', { name: 'Resume Build' });
+    expect(screen.getByRole('listitem').textContent).toBe('Build· Fix invoice roundingCouldn’t come backResume');
+    expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+    await userEvent.click(button);
+    expect(requestResume).toHaveBeenCalledWith('s1', { origin: 'restore', anchor: button });
+    expect(screen.getByRole('button', { name: 'Resume Build' })).toBeEnabled();
+
+    view.rerender(<RestoreCard noticeAgent={listed('idle', null)} />);
+    expect(screen.queryByText(/Couldn’t come back/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Resume Build' })).toBeNull();
+  });
+
   it('hides on Dismiss and tells main, which changes no agent', async () => {
     launch.restoreCard.mockResolvedValue(CARD);
     const { container } = render(<RestoreCard />);

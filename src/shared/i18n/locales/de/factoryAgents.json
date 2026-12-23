@@ -125,6 +125,7 @@
     "turnCut": "Sein Durchgang wurde abgebrochen, bevor er fertig war. Senden Sie eine Nachricht, um fortzufahren.",
     "failed": "Fehlgeschlagen",
     "failedExit": "Fehlgeschlagen: mit Code {code} beendet",
+    "notBack": "Konnte nicht zurückkommen",
     "trustNotAccepted": "Fehlgeschlagen: Vertrauen nicht akzeptiert",
     "managedSettingsRejected": "Claude Code wird beendet, wenn die verwalteten Einstellungen Ihrer Organisation abgelehnt werden",
     "taskDeleted": "Seine Aufgabe wurde gelöscht",

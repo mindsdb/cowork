@@ -168,6 +168,7 @@ export function stateLine(t: Translate, inbox: Translate, agent: InboxAgent, now
     case 'turn_cut': return t('line.turnCut');
     case 'failed': return t('line.failed');
     case 'failed_exit': return args.exit_code === null ? t('line.failed') : t('line.failedExit', { code: args.exit_code });
+    case 'not_back': return t('line.notBack');
     case 'trust_not_accepted': return t('line.trustNotAccepted');
     case 'managed_settings_rejected': return t('line.managedSettingsRejected');
     case 'task_deleted': return t('line.taskDeleted');
