@@ -312,12 +312,55 @@ const NO = /^\s*(?:no|nope|don'?t|stop|cancel|wait)\b/i;
  * final result, for the voice to say), correct(text) (a word said during a run joins it), answer(text) (the reply to
  * the run's question; resumes it), running(), parked().
  */
-export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, now = () => Date.now(), stopped = () => false, mostSteps = LOOP_MOST_STEPS, mostMs = LOOP_MOST_MS }) {
+export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, now = () => Date.now(), stopped = () => false, mostSteps = LOOP_MOST_STEPS, mostMs = LOOP_MOST_MS, api = false }) {
   let run = null;
   let parked = null;
   const read = async (app = '') => loopState(await Promise.resolve(nav('plan_given', { app })).catch(() => null));
+  const readMap = async () => { const got = await Promise.resolve(nav('map', { level: 2 })).catch(() => null); return got?.map && typeof got.map === 'object' ? got.map : null; };
+
+  /* computer-api.1 (with `api`): each turn sends the world map (computer-map.1) and runs the one tool call the server
+     answers through main's api_call, which checks it against the map read after it. History entries are
+     {call, by, result}. A question (the server's ask, or main's own for a guarded call) parks the run; its yes makes
+     the server answer the asked call again, by "confirmed", which runs confirmed. */
+  async function loopApi(r) {
+    for (;;) {
+      if (stopped() || r.stop) return 'Stopped.';
+      if (r.history.length >= mostSteps || now() - r.started > mostMs) return finish(r, `I stopped after ${r.history.length} steps.${lastLine(r)}`);
+      const map = await readMap();
+      if (!map) return finish(r, "I can't see the screen right now.");
+      const reply = await Promise.resolve(next({ goal: r.goal, corrections: r.corrections.slice(), run_id: r.id, map, history: r.history.slice(-HISTORY_MOST) })).catch(() => null);
+      if (stopped() || r.stop) return 'Stopped.';
+      const call = reply && !reply.unavailable && reply.call && typeof reply.call.tool === 'string' ? { tool: reply.call.tool, args: reply.call.args && typeof reply.call.args === 'object' ? reply.call.args : {} } : null;
+      const by = reply?.by ? String(reply.by) : '';
+      log?.({ intent: 'step_loop', run: r.id, n: r.history.length + 1, action: call?.tool || null, by: by || null, model: reply?.model || null, escalated: Boolean(reply?.escalated) });
+      if (!call) return finish(r, `I couldn't get the next step.${lastLine(r)}`);
+      if (call.tool === 'done') return finish(r, finalLine(r, call.args.say || 'Done.'), true);
+      if (call.tool === 'fail') return finish(r, finalLine(r, call.args.why || "I couldn't do that."));
+      if (call.tool === 'ask') return parkApi(r, call, by);
+      // Confirmed only when the server gives back the very call the person just said yes to.
+      const last = r.history.at(-1);
+      const confirmed = by === 'confirmed' && last?.call?.tool === 'ask' && last.result?.yes === true && sameCall(last.call.args?.confirm, call);
+      const result = await runCall(call, confirmed);
+      if (result.ask) return parkApi(r, { tool: 'ask', args: { question: result.ask, confirm: call } }, by, result);
+      r.history.push({ call, ...(by ? { by } : {}), result });
+    }
+  }
+  const sameCall = (a, b) => Boolean(a) && a.tool === b.tool && JSON.stringify(a.args ?? {}) === JSON.stringify(b.args ?? {});
+  async function runCall(call, confirmed) {
+    if (confirmed) await Promise.resolve(nav('confirm_spoken', {})).catch(() => null);
+    const got = await Promise.resolve(nav('api_call', { call, confirmed })).catch(() => null);
+    if (!got || typeof got !== 'object') return { ok: false, verified: false, changed: false, error: "The step didn't run.", line: "The step didn't run." };
+    if (got.ask) return { ask: String(got.ask) };
+    return { ok: got.ok === true, verified: got.verified === true, changed: got.changed === true, ...(got.changes ? { changes: got.changes } : {}), ...(got.error ? { error: String(got.error) } : {}), line: String(got.line || got.error || '') };
+  }
+  function parkApi(r, ask, by) {
+    parked = { run: r, api: true, ask, ...(by ? { by } : {}) };
+    run = null;
+    return clip(ask.args?.question || 'Which one?', 300);
+  }
 
   async function loop(r) {
+    if (api) return loopApi(r);
     for (;;) {
       if (stopped() || r.stop) return 'Stopped.';
       if (r.history.length >= mostSteps || now() - r.started > mostMs) return finish(r, `I stopped after ${r.history.length} steps.${lastLine(r)}`);
@@ -405,6 +448,13 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
       run = r;
       r.started = now() - Math.min(now() - r.started, mostMs / 2);
       const words = clip(text, 300);
+      if (p.api) {
+        // The server reads the answer: a yes to a call it asked about comes back as that call, by "confirmed".
+        const yes = YES.test(words) && !NO.test(words);
+        r.history.push({ call: p.ask, ...(p.by ? { by: p.by } : {}), result: { ok: true, verified: true, changed: false, line: 'Asked.', answer: words, yes } });
+        if (p.ask.args?.confirm && !yes) return finish(r, 'OK, I left it.');
+        return loop(r);
+      }
       r.history.push({ step: p.ask, result: { ok: true, verified: true, changed: false, line: 'Asked.', answer: words }, ...(p.by ? { by: p.by } : {}) });
       if (p.ask.confirm_step && YES.test(words) && !NO.test(words)) {
         await Promise.resolve(nav('confirm_spoken', {})).catch(() => null);

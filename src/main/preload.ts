@@ -126,6 +126,9 @@ contextBridge.exposeInMainWorld('antontron', {
   voiceStepMode: /^(?:1|true)$/i.test(process.env.COWORK_VOICE_STEP_MODE ?? ''),
   // The voice step loop (ENG-5836 step-loop.1): off unless COWORK_VOICE_LOOP is 1 or true.
   voiceLoop: /^(?:1|true)$/i.test(process.env.COWORK_VOICE_LOOP ?? ''),
+  // The loop over computer-map.1 and computer-api.1 (ENG-5836, the rebuild): off unless COWORK_VOICE_COMPUTER_API is 1
+  // or true (with COWORK_VOICE_LOOP).
+  voiceComputerApi: /^(?:1|true)$/i.test(process.env.COWORK_VOICE_COMPUTER_API ?? ''),
   // This shell's main process guards the document preview frame
   // (document-preview-guard.ts). The renderer previews .xlsx, .docx, .pptx
   // and .pdf files only when this is true, so an older shell keeps opening

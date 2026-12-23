@@ -332,3 +332,74 @@ describe('the step loop in the call (computerTasks, COWORK_VOICE_LOOP)', () => {
     expect(await tasks.operateNow({ goal: 'Northwind', app: '' })).toBe('You said Northwind.');
   });
 });
+
+describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API)', () => {
+  // main scripted: a made-up map, and api_call answering as main's computer-api.1 does (a guarded Return asks first).
+  function apiMain() {
+    const calls = [];
+    const map = { version: 'computer-map.1', today: '2026-12-23', apps: [], displays: [], focus: { app: 'A1', window: 'W1' }, window: null, digest: 'd' };
+    const nav = vi.fn(async (op, args) => {
+      if (op === 'map') return { map };
+      if (op === 'api_call') {
+        calls.push({ ...args.call, confirmed: args.confirmed });
+        if (args.call.tool === 'key' && !args.confirmed) return { ask: 'Send "running late"?' };
+        return { ok: true, verified: true, changed: true, changes: { title: 'launch-q1' }, line: `${args.call.tool} done.`, digest: 'e' };
+      }
+      return { ok: true };
+    });
+    return { nav, calls, map };
+  }
+
+  it('sends the map, runs each tool call through api_call, and keeps {call, by, result} history', async () => {
+    const { nav, calls, map } = apiMain();
+    const bodies = [];
+    const replies = [
+      { call: { tool: 'section.open', args: { section: 'E1' } }, by: 'decisions' },
+      { call: { tool: 'done', args: { evidence: 'title', say: 'launch-q1 is open.' } }, by: 'decisions' },
+    ];
+    const next = vi.fn(async (body) => { bodies.push(structuredClone(body)); return replies.shift(); });
+    const loop = createStepLoop({ nav, next, api: true });
+    expect(await loop.run('open launch q1')).toBe('launch-q1 is open.');
+    expect(bodies[0]).toMatchObject({ goal: 'open launch q1', map, history: [] });
+    expect(bodies[0].state).toBeUndefined();
+    expect(calls).toEqual([{ tool: 'section.open', args: { section: 'E1' }, confirmed: false }]);
+    expect(bodies[1].history).toEqual([{ call: { tool: 'section.open', args: { section: 'E1' } }, by: 'decisions', result: { ok: true, verified: true, changed: true, changes: { title: 'launch-q1' }, line: 'section.open done.' } }]);
+    expect(nav.mock.calls.some(([op]) => op === 'plan_given' || op === 'run_actions')).toBe(false);
+  });
+
+  it("main's question for a guarded call parks the run; the yes runs the server's confirmed call, confirmed", async () => {
+    const { nav, calls } = apiMain();
+    const ret = { tool: 'key', args: { keys: 'return' } };
+    const replies = [{ call: ret, by: 'decisions' }, { call: ret, by: 'confirmed' }, { call: { tool: 'done', args: { evidence: 'value:E4', say: 'Sent.' } }, by: 'decisions' }];
+    const bodies = [];
+    const next = vi.fn(async (body) => { bodies.push(structuredClone(body)); return replies.shift(); });
+    const loop = createStepLoop({ nav, next, api: true });
+    expect(await loop.run('send it')).toBe('Send "running late"?');
+    expect(loop.parked()).toBe(true);
+    expect(await loop.answer('yes')).toBe('Sent.');
+    expect(bodies[1].history.at(-1)).toMatchObject({ call: { tool: 'ask', args: { question: 'Send "running late"?', confirm: ret } }, result: { answer: 'yes' } });
+    expect(calls.map((c) => c.confirmed)).toEqual([false, true]);
+    expect(nav).toHaveBeenCalledWith('confirm_spoken', {});
+  });
+
+  it('a no leaves it; a "confirmed" call nobody said yes to is not run confirmed', async () => {
+    const { nav, calls } = apiMain();
+    const ret = { tool: 'key', args: { keys: 'return' } };
+    const loop = createStepLoop({ nav, next: vi.fn(async () => ({ call: ret, by: 'decisions' })), api: true });
+    await loop.run('send it');
+    expect(await loop.answer('no')).toBe('OK, I left it.');
+    const sneaky = createStepLoop({ nav, next: vi.fn().mockResolvedValueOnce({ call: ret, by: 'confirmed' }).mockResolvedValue({ call: { tool: 'fail', args: { why: 'x' } } }), api: true });
+    await sneaky.run('send it');
+    expect(calls.every((c) => c.confirmed === false)).toBe(true);
+  });
+
+  it("the server's own ask parks the run, and the answer goes back in the history", async () => {
+    const { nav } = apiMain();
+    const bodies = [];
+    const replies = [{ call: { tool: 'ask', args: { question: 'Which Dana, Dana Example or Dana Sample?' } }, by: 'decisions' }, { call: { tool: 'fail', args: { why: "There's no Dana Sample here." } } }];
+    const loop = createStepLoop({ nav, next: vi.fn(async (b) => { bodies.push(structuredClone(b)); return replies.shift(); }), api: true });
+    expect(await loop.run('message dana')).toBe('Which Dana, Dana Example or Dana Sample?');
+    expect(await loop.answer('Dana Sample')).toBe("There's no Dana Sample here.");
+    expect(bodies[1].history[0]).toMatchObject({ call: { tool: 'ask' }, result: { answer: 'Dana Sample', yes: false } });
+  });
+});

@@ -1029,7 +1029,7 @@ function AppCore() {
          decides one step at a time (POST /voice/next), each step run in front and checked. A step's own `say` is
          spoken as it runs, through the arbiter as a line it owes (never dropped as progress). */
       stepLoop: host.voiceLoop ? createStepLoop({
-        nav: (op, args) => host.computerNav(op, args), next: aimThinking(voiceNext), os: host.computerOs() === 'win32' ? 'win' : 'mac',
+        nav: (op, args) => host.computerNav(op, args), next: aimThinking(voiceNext), os: host.computerOs() === 'win32' ? 'win' : 'mac', api: host.voiceComputerApi,
         say: (line) => callNeedsSeenRef.current.voiceCall?.tell(`Say exactly this now, once, and nothing more: "${line}"`, { source: 'step-loop', priority: 2, said: line, ack: true, ackWithin: 1500, event: `step-loop:${Date.now()}` }),
         log: import.meta.env.DEV ? (row) => sendDevText(host.computerNav, 'route_log', row) : null,
       }) : null,

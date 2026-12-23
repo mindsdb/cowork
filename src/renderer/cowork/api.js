@@ -3793,7 +3793,9 @@ export async function voiceStep(body) {
 export async function voiceNext(body) {
   try {
     const answer = await req('/voice/next', { method: 'POST', timeoutMs: 30_000, headers: await hubHeaders(), body: JSON.stringify(body || {}) });
-    return answer && typeof answer === 'object' && answer.step && typeof answer.step.action === 'string' ? answer : { unavailable: true };
+    // A step (step-loop.1, over a state) or a tool call (computer-api.1, over a map).
+    const ok = answer && typeof answer === 'object' && ((answer.step && typeof answer.step.action === 'string') || (answer.call && typeof answer.call.tool === 'string'));
+    return ok ? answer : { unavailable: true };
   } catch {
     return { unavailable: true };
   }

@@ -105,6 +105,9 @@ export const voiceStepMode: boolean = isElectron && bridge.voiceStepMode === tru
 /* The voice step loop (ENG-5836 step-loop.1): each request is a goal run one decided step at a time, with the screen
    read and each step checked. Off unless the shell was started with COWORK_VOICE_LOOP=1; an older shell has no flag. */
 export const voiceLoop: boolean = isElectron && bridge.voiceLoop === true;
+/* The step loop over the world map and its tool API (ENG-5836, computer-map.1 and computer-api.1): the loop sends the
+   map and runs the server's tool calls. Off unless the shell was started with COWORK_VOICE_COMPUTER_API=1. */
+export const voiceComputerApi: boolean = isElectron && bridge.voiceComputerApi === true;
 
 /* Whether this shell may mount the sandboxed document preview frame. Web
    always may. A desktop shell may only when its preload reports exactly true,
@@ -2682,6 +2685,7 @@ export const host = {
   codeModeAvailable,
   voiceStepMode,
   voiceLoop,
+  voiceComputerApi,
   supportsDocumentPreview,
   registersArtifactFrames,
   registerArtifactFrame,
