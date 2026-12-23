@@ -37,7 +37,7 @@ const prompt = deckCopyPrompt(DECK, 'pptx');
 const pptx = { ext: 'pptx', slug: 'retro-copy', serveUrl: '/s/retro.pptx' };
 const madeIt = { role: 'assistant', content: 'ok', steps: [{ badge: 'Artifact', data: pptx }] };
 
-function Viewer({ chat, formats = ALL, chatLive = false, startCopy, artifact = DECK, way = 'share' }) {
+function Viewer({ chat, formats = ALL, chatLive = false, startCopy, artifact = DECK, way = 'share', shareOpen = true }) {
   const deck = useDeckExport({
     artifact,
     workspace: { capabilities: { deckExports: formats } },
@@ -54,7 +54,7 @@ function Viewer({ chat, formats = ALL, chatLive = false, startCopy, artifact = D
       {way === 'download'
         ? <DeckDownloadMenu deck={deck} html={{ onDownload: vi.fn() }} />
         : <DeckExportMenu deck={deck} entry="share" />}
-      <DeckExportResult notice={deck.notice} onClose={deck.dismissNotice} />
+      {shareOpen && <DeckExportResult notice={deck.notice} onClose={deck.dismissNotice} />}
       <span data-testid="chat-size">{chat.length}</span>
     </>
   );
@@ -231,6 +231,31 @@ describe('the message a copy leaves', () => {
       await user.click(screen.getByRole('button', { name: /export/i }));
       await user.click(await screen.findByRole('menuitem', { name: /^PDF/ }));
       expect(screen.getByRole('status').textContent).toMatch(/isn't ready to print/);
+      await act(async () => { await vi.advanceTimersByTimeAsync(6_000); });
+      expect(screen.queryByRole('status')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('a finished copy\'s message while Share is closed', () => {
+  it('waits to be seen: it is there when Share opens, then goes a few seconds later', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      const startCopy = sendToChat();
+      const { rerender } = render(<Page chat={[]} startCopy={startCopy} />);
+      await user.click(screen.getByRole('button', { name: /export/i }));
+      await user.click(await screen.findByRole('menuitem', { name: /PowerPoint/ }));
+
+      // Share is closed while the agent answers without a file.
+      rerender(<Page chat={[{ role: 'user', content: prompt }, { role: '_streaming' }]} startCopy={startCopy} shareOpen={false} />);
+      rerender(<Page chat={[{ role: 'user', content: prompt }, { role: 'assistant', content: 'ok' }]} startCopy={startCopy} shareOpen={false} />);
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+
+      rerender(<Page chat={[{ role: 'user', content: prompt }, { role: 'assistant', content: 'ok' }]} startCopy={startCopy} />);
+      expect(screen.getByRole('status').textContent).toBe("See this deck's chat for the copy.");
       await act(async () => { await vi.advanceTimersByTimeAsync(6_000); });
       expect(screen.queryByRole('status')).toBeNull();
     } finally {

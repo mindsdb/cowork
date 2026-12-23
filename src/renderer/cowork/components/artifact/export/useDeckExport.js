@@ -38,8 +38,6 @@ const tr = (key, vars) => i18n.t(`deckExport.${key}`, { ns: 'artifacts', ...vars
 
 /** How long Google Slides waits for the Drive answer before it is offered anyway. */
 const DRIVE_CHECK_MS = 5_000;
-/** How long a message without an action stays. */
-const NOTICE_MS = 6_000;
 /** A copy sent to a chat that never shows it here ends here, with a pointer to the chat. */
 const UNSEEN_COPY_MS = 10 * 60_000;
 /** A finished copy's message shows only in the visit it finished in. */
@@ -282,15 +280,7 @@ export function useDeckExport({
     });
   }, [deckId]);
   const dismissImmediate = useCallback(() => setLocalNotice(null), []);
-  // A message without a button goes after a few seconds; one with a button
-  // stays until it is used or closed. "Being made" stays while it is.
   const shownKey = shown ? `${deckId}:${shown.at}:${shown.text}` : '';
-  const autoHides = !!shown && !hasAction && !(shownLocal?.busy);
-  useEffect(() => {
-    if (!autoHides) return undefined;
-    const timer = window.setTimeout(dismiss, NOTICE_MS);
-    return () => window.clearTimeout(timer);
-  }, [shownKey, autoHides, dismiss]);
 
   // Which finished copies are still newer than the deck: read again when a
   // copy finishes or the deck changes, never trusted from an earlier visit.
@@ -529,6 +519,9 @@ export function useDeckExport({
       // menu outside Share shows where the click was, not only in Share.
       immediate: !!shownLocal && !shownLocal.busy,
       entry: shownLocal?.entry || null,
+      // A message without a button goes a few seconds after it is shown; one
+      // with a button stays until it is used or closed. "Being made" stays while it is.
+      autoHides: !hasAction && !shownLocal?.busy,
     } : null,
     dismissNotice: dismiss,
     dismissImmediate,

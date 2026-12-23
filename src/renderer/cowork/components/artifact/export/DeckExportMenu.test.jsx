@@ -152,6 +152,8 @@ describe('DeckExportMenu', () => {
     await userEvent.click(screen.getByRole('button', { name: /export/i }));
     expect(await screen.findByRole('menuitem', { name: /PowerPoint/ })).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByRole('menuitem', { name: /^PDF/ })).not.toHaveAttribute('aria-disabled', 'true');
+    // A screen reader hears why, not just that it is off.
+    expect(screen.getByRole('menuitem', { name: 'PowerPoint, Available when the current task finishes' })).toBeInTheDocument();
   });
 
   it('follows a PowerPoint copy through the chat to Download', async () => {

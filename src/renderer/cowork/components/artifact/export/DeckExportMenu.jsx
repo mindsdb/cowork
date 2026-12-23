@@ -28,6 +28,7 @@ import { DECK_EXPORT_LABEL_KEYS } from '../../../lib/deckExport';
  *   key?: string,
  *   immediate?: boolean,
  *   entry?: DeckExportEntry | null,
+ *   autoHides?: boolean,
  * }} DeckExportNotice
  * @typedef {{
  *   rows: DeckRow[],
@@ -40,6 +41,9 @@ import { DECK_EXPORT_LABEL_KEYS } from '../../../lib/deckExport';
  *   onExport: (format: DeckExportFormat, entry: DeckExportEntry) => void,
  * }} DeckExport
  */
+
+/** How long a message without a button stays once it is on screen. */
+const NOTICE_MS = 6_000;
 
 /** The menu width every way in shares, wide enough for a row's state and action. */
 export const DECK_MENU_WIDTH = 320;
@@ -103,6 +107,8 @@ export function deckMenuItems({ deck, t, entry, html = null }) {
       // A copy is a turn in the deck's chat, which runs one turn at a time.
       items.push({
         ...item, disabled: true, title: t('deckExport.waitForTask'),
+        // The reason a screen reader hears: a title is only a delayed hint there.
+        aria: { 'aria-label': `${item.label}, ${t('deckExport.waitForTask')}` },
         hint: <RowEnd status={t('deckExport.aboutAMinute')} action={t('deckExport.make')} />,
       });
     } else {
@@ -134,6 +140,14 @@ export function deckMenuItems({ deck, t, entry, html = null }) {
  */
 export function DeckExportResult({ notice, onClose, className }) {
   const { t } = useTranslation('artifacts');
+  // Counted from when it is on screen: a copy that finishes while Share is
+  // closed keeps its message until Share is opened and it has been seen.
+  const autoHides = !!notice?.autoHides && !!onClose;
+  useEffect(() => {
+    if (!autoHides) return undefined;
+    const timer = window.setTimeout(onClose, NOTICE_MS);
+    return () => window.clearTimeout(timer);
+  }, [notice?.key, autoHides, onClose]);
   if (!notice) return null;
   const variant = notice.tone === 'error' ? 'danger' : notice.tone === 'success' ? 'success' : 'info';
   return (
