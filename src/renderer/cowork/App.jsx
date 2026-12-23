@@ -8297,13 +8297,13 @@ function AppCore() {
       {!isMobile && displayToggle && (
         <div className={`floating-toggle-row [-webkit-app-region:no-drag]${isNarrow ? ' floating-toggle-row--top-right' : ''}`}>
           <Tooltip content={displayToggle.label}>
-            <button
+            <Button variant="default" icon
               onClick={displayToggle.onClick}
               aria-label={displayToggle.label}
               className="floating-toggle"
             >
               {displayToggle.icon}
-            </button>
+            </Button>
           </Tooltip>
         </div>
       )}

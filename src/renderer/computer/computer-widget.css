@@ -89,12 +89,7 @@ body, body[data-theme] {
 .cw-confirm__actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); }
 .cw-confirm__count { color: var(--cw-ink-2); margin-right: auto; font-variant-numeric: tabular-nums; }
 /* Clicks in the pill's first half second are ignored; the buttons say so by staying dim. */
-.cw-confirm .cw-btn { animation: cw-arm var(--cw-arm, 500ms) step-end; }
-.cw-btn {
-  border: 1px solid var(--cw-line); background: transparent; color: var(--cw-ink); border-radius: var(--r-8, 8px);
-  padding: var(--space-1) var(--space-3); font: inherit; cursor: pointer;
-}
-.cw-btn--go { background: var(--accent); border-color: var(--accent); color: #fff; }
+.cw-confirm__actions .btn { animation: cw-arm var(--cw-arm, 500ms) step-end; }
 .cw-orb { position: relative; overflow: visible; touch-action: none; }
 /* The brand, centred in the orb: a silhouette in the ink colour (CSS mask),
    about half the orb, above the fill so the listening, working and done
@@ -128,7 +123,7 @@ body[data-skin="8bit"] .cw-preview-label { border-radius: 0; border: 2px solid v
 @keyframes cw-in-down { from { opacity: 0; transform: translateY(-6px); } }
 @keyframes cw-arm { from { opacity: 0.45; } }
 @media (prefers-reduced-motion: reduce) {
-  .cw-answer, .cw-answer.fades-out, .cw-confirm .cw-btn, .cw-caption, .cw-caption.fades-out { animation: none; }
+  .cw-answer, .cw-answer.fades-out, .cw-confirm__actions .btn, .cw-caption, .cw-caption.fades-out { animation: none; }
   .cw-ring { transition: none; }
 }
 

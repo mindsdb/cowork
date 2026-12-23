@@ -53,7 +53,7 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
 
 /* One reset for the doc's own controls and fields; each rule below adds its
    look. It comes first so those rules win at the same specificity. */
-:is(.doc-header__title--editable, .doc-tab, .doc-tab__title, .doc-tabs__hide, .doc-tabs-show__btn, .doc-tabstrip__more,
+:is(.doc-header__title--editable, .doc-tab, .doc-tab__title, .doc-tabs__hide, .doc-tabs-show__btn,
   .doc-check, .doc-cellbtn) {
   all: unset;
   box-sizing: border-box;
@@ -181,11 +181,7 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
 .doc-tabstrip__tabs { display: flex; gap: var(--space-1); min-width: 0; overflow-x: auto; }
 .doc-tabstrip .doc-tab { flex: 0 0 auto; }
 /* A changed tab scrolled past this end of the strip. */
-.doc-tabstrip__more {
-  flex: 0 0 auto; display: inline-grid; place-items: center;
-  width: 20px; height: 28px; border-radius: var(--r);
-}
-.doc-tabstrip__more:hover { background: var(--doc-hover); }
+.btn.icon.doc-tabstrip__more { flex: none; width: 20px; height: 28px; }
 /* A strip tab with its rename box and options, as the rail's row has them. The
    options sit in room the tab keeps for them, so no tab moves under the pointer
    when they show, and a closed menu can give them the focus back. Unseen, they

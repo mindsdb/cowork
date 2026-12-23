@@ -1,3 +1,4 @@
+import Button from '../cowork/components/ui/Button';
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import { computerControl, computerOs } from '../platform/host';
 import { useTranslation } from '../lib/i18n';
@@ -118,8 +119,8 @@ function ConfirmPill({ confirm, onAnswer, onHover }) {
       </div>
       <div className="cw-confirm__actions">
         <span className="cw-confirm__count" aria-live="polite">{t('confirm.countdown', { seconds: Math.max(0, left) })}</span>
-        <button type="button" className="cw-btn" onClick={() => choose('cancel')}>{t('confirm.cancel')}</button>
-        <button type="button" className="cw-btn cw-btn--go" onClick={() => choose('approve')}>{t('confirm.approve')}</button>
+        <Button variant="default" size="sm" onClick={() => choose('cancel')}>{t('confirm.cancel')}</Button>
+        <Button variant="primary" size="sm" onClick={() => choose('approve')}>{t('confirm.approve')}</Button>
       </div>
     </div>
     </div>

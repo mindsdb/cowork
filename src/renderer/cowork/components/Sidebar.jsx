@@ -1292,7 +1292,7 @@ export default function Sidebar({
                 </Tooltip>
               </>
             ) : (
-              <button
+              <Button variant="menu-item"
                 ref={workspaceReturnFocusRef}
                 className={'anton-sidebar__footer-settings flex-1 min-w-0 [-webkit-app-region:no-drag]' + (settingsActive ? ' is-on' : '')}
                 onClick={() => onNavigate('settings')}
@@ -1300,7 +1300,7 @@ export default function Sidebar({
               >
                 <span className="inline-flex shrink-0">{Ico.settings(14)}</span>
                 <span>{t('sidebar.settings')}</span>
-              </button>
+              </Button>
             )}
         </div>
 

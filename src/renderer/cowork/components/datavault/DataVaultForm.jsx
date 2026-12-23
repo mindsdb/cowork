@@ -890,11 +890,10 @@ function BrowserInstead({ spec, busy, onUseBrowser }) {
   if (!url || !onUseBrowser) return null;
   const name = providerNameFromSpec(spec);
   return (
-    <button
-      type="button"
+    <Button variant="default" block
       disabled={busy}
       onClick={() => onUseBrowser({ name, url })}
-      className="flex items-center gap-3 w-full text-left px-3 py-2.5 rounded-[var(--r-lg)] bg-transparent border border-dashed border-line-2 text-ink font-[family-name:var(--font-body)] min-w-0 cursor-pointer disabled:cursor-not-allowed hover:bg-surface-2"
+      className="connection-choice"
     >
       <span className="text-ink-3 inline-flex" aria-hidden>{Ico.globe(16)}</span>
       <span className="flex flex-col gap-0.5 min-w-0">
@@ -903,7 +902,7 @@ function BrowserInstead({ spec, busy, onUseBrowser }) {
           {t('dataVault.browserInstead.help', { name })}
         </span>
       </span>
-    </button>
+    </Button>
   );
 }
 
@@ -950,21 +949,10 @@ function MethodPicker({ spec, methods, onPick, onAuthorize, busy, onUseBrowser }
     };
     return (
       <div className="flex flex-col gap-1.5">
-        <button
-          type="button"
+        <Button variant="tinted" block
           disabled={busy}
           onClick={onHeroClick}
-          className="flex items-center gap-3 w-full text-left px-3 py-3 rounded-[var(--r-lg)] text-ink font-[family-name:var(--font-body)] min-w-0 outline-none"
-          style={{
-            background: 'color-mix(in srgb, var(--accent) 12%, var(--surface))',
-            border: '1px solid color-mix(in srgb, var(--accent) 45%, transparent)',
-            cursor: busy ? 'not-allowed' : 'pointer',
-            transition: 'transform var(--dur-hover) ease, background var(--dur-hover) ease, border-color var(--dur-hover) ease',
-          }}
-          onMouseOver={(e) => { if (!busy) e.currentTarget.style.transform = 'translateY(-1px)'; }}
-          onMouseOut={(e) => { e.currentTarget.style.transform = 'translateY(0)'; }}
-          onFocus={(e) => { e.currentTarget.style.boxShadow = '0 0 0 2px var(--accent)'; }}
-          onBlur={(e) => { e.currentTarget.style.boxShadow = 'none'; }}
+          className="connection-choice"
         >
           <FormLogo logo={spec?.logo} logoUrl={spec?.logo_url} color={spec?.logo_color} connectorId={spec?._connector_id || spec?.engine} />
           <span className="flex flex-col gap-0.5 min-w-0 flex-[1_1_auto] [overflow-wrap:anywhere] [word-break:break-word]">
@@ -977,7 +965,7 @@ function MethodPicker({ spec, methods, onPick, onAuthorize, busy, onUseBrowser }
               </span>
             )}
           </span>
-        </button>
+        </Button>
         {hasHelp && (
           hasHowTo ? (
             <Button variant="link" size="sm"

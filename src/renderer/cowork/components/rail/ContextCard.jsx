@@ -118,14 +118,9 @@ function MemoryRow({ entry, onOpen }) {
   const descriptionKey = MEMORY_DESCRIPTIONS[entry.category];
   return (
     <Tooltip content={descriptionKey ? t(descriptionKey) : undefined}>
-      <button
-        type="button"
+      <Button variant="menu-item"
         onClick={onOpen}
-        className={clsx(
-          'group grid items-center gap-2 rounded-card-row px-1 py-1 text-left',
-          'cursor-pointer transition-colors hover:bg-surface-2',
-          'border-0 bg-transparent w-full grid-cols-[14px_minmax(0,1fr)_auto] [font:inherit]'
-        )}
+        className="context-file"
       >
         <span className="text-ink-4 inline-flex flex-none">{Ico.code(14)}</span>
         <span className="block truncate text-sm text-ink min-w-0">
@@ -134,7 +129,7 @@ function MemoryRow({ entry, onOpen }) {
         {entry.modifiedAt && (
           <span className="text-xs text-ink-4">{relativeAge(entry.modifiedAt)}</span>
         )}
-      </button>
+      </Button>
     </Tooltip>
   );
 }

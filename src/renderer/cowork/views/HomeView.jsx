@@ -243,13 +243,8 @@ function finishedLine(t, task, summary) {
    task. A running task's marker pulses; a finished one's is a check. */
 function HomeTaskRow({ marker, title, line, onClick, testId }) {
   return (
-    <button
-      type="button"
-      // <button> (not <div>) so the global `button { -webkit-app-region:
-      // no-drag }` rule fires — otherwise the window-shell drag region
-      // swallows mousedown. The utilities below reset the button chrome so
-      // it matches the prior <div> layout; `.task-row` owns the rest.
-      className="task-row border-0 bg-transparent text-left font-[inherit] text-inherit w-full"
+    <Button variant="menu-item"
+      className="task-row"
       onClick={onClick}
       aria-label={title}
       data-testid={testId}
@@ -260,7 +255,7 @@ function HomeTaskRow({ marker, title, line, onClick, testId }) {
         <div className="text-sm text-[var(--ink-3)] mt-0.5 truncate">{line}</div>
       </div>
       <span className="inline-flex text-[var(--ink-4)] mt-1">{Ico.chevRight(14)}</span>
-    </button>
+    </Button>
   );
 }
 

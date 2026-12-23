@@ -55,23 +55,16 @@
 /* Same neutral ink washes as the chat rail's .nav-item / .recent-item hover and selection. */
 .code-sidebar-session-row:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
 .code-sidebar-session-row.is-selected { background: color-mix(in srgb, var(--ink) 6%, transparent); }
-.code-sidebar-session {
-  width: 100%;
-  /* Matches Cowork's .app-sidebar .recent-item: 30px rows, 10px inset. */
+.menu-item.code-sidebar-session {
   min-height: 30px;
-  padding: 0 var(--space-2-5);
-  display: flex;
-  align-items: center;
+  padding-block: 0;
   gap: var(--space-2);
-  border: 0;
-  border-radius: var(--r);
-  background: transparent;
   color: var(--ink);
-  cursor: pointer;
   font: inherit;
-  text-align: left;
-  transition: color var(--dur-hover) ease;
 }
+/* The parent paints hover and selection across the adjacent action. */
+.menu-item.code-sidebar-session:hover { background: transparent; }
+.menu-item.source-title { min-width: 0; gap: var(--space-2); padding: 0; color: var(--ink); font-family: var(--font-body); }
 .code-sidebar-session:focus-visible { outline: 0; box-shadow: inset var(--ring); }
 .code-sidebar-session__menu { position: absolute; top: 50%; right: 4px; opacity: 0; transform: translateY(-50%); }
 /* The row menu takes the right slot on hover/focus, and stays while open; the time or status fades out under it. */

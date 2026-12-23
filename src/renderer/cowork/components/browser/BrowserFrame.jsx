@@ -54,9 +54,9 @@ export function BrowserFrame({ hint, actions = null, below = null, footer = null
         aria-label={t('browser.shared')}
       >
         {dock && !collapsed && (
-          <button type="button" className="browser-panel__dock-min" aria-label={t('browser.minimize')} onClick={dock.onToggle}>
+          <Button variant="default" icon size="lg" className="browser-panel__dock-min" aria-label={t('browser.minimize')} onClick={dock.onToggle}>
             <span className="browser-panel__minus" aria-hidden="true" />
-          </button>
+          </Button>
         )}
         {(!dock || collapsed) && (
         <header

@@ -167,10 +167,8 @@ body[data-skin="8bit"] .browser-panel.is-docked { border-bottom: 2px solid var(-
    type goes before they type; only the folded bar has no room for it. */
 .browser-panel.is-docked.is-collapsed .browser-panel__note { display: none; }
 .browser-panel.is-docked:not(.is-collapsed) .browser-panel__address { margin: var(--space-1-5) calc(36px + 2 * var(--space-2)) var(--space-1-5) var(--space-2); height: 36px; }
-.browser-panel__dock-min {
+.btn.icon.browser-panel__dock-min {
   position: absolute; z-index: 2; top: calc(env(safe-area-inset-top, 0px) + var(--space-1-5)); right: var(--space-2);
-  display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0;
-  border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface); color: var(--ink-2); cursor: pointer;
+  border-radius: var(--r-pill);
 }
-.browser-panel__dock-min:active { background: var(--surface-2); }
 body[data-skin="8bit"] .browser-panel__dock-min { border: 2px solid var(--ink); border-radius: 0; }

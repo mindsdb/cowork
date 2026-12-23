@@ -380,18 +380,12 @@ export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = fal
       <Avatar key={user.picture || 'initials'} user={user} />
     </Button>
   ) : (
-    <button
+    <Button variant="menu-item"
       ref={setTriggerEl}
-      type="button"
       aria-haspopup="menu"
       aria-expanded={menuOpen}
       onClick={() => setMenuOpen((current) => !current)}
-      // Hover fill is a 6% ink mix (the .recent-item.is-selected treatment),
-      // not a surface token — the light sidebar sits at ~#F4F4F4, which is
-      // what --surface-2 and --stone-100 resolve to, so any absolute surface
-      // fill disappears there. Mixing against --ink stays visible on any
-      // background and brightens correctly in dark mode.
-      className="flex items-center gap-2 flex-1 min-w-0 px-2 py-1.5 rounded-lg border-0 bg-transparent cursor-pointer text-left font-[inherit] transition-colors hover:bg-[color-mix(in_srgb,var(--ink)_6%,transparent)] [-webkit-app-region:no-drag]"
+      className="account-menu-trigger flex-1 min-w-0 [-webkit-app-region:no-drag]"
     >
       {/* Keyed by the picture URL so a failed load doesn't stick to the
           initials fallback after the account picture changes. */}
@@ -415,7 +409,7 @@ export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = fal
       <span className="inline-flex shrink-0 text-ink-3">
         <Icon of={EllipsisVertical} size={16} />
       </span>
-    </button>
+    </Button>
   );
 
   // The plan line sits above the usage bar (SidebarPlanStatus), not here.

@@ -169,10 +169,10 @@ export function TabStrip({ tabs, activeId, onSelect, idBase, onAdd, unseen, edit
     return () => { list.removeEventListener('scroll', measure); ro?.disconnect(); };
   }, [measure]);
   const edge = (side) => offside[side] && (
-    <button type="button" className="doc-tabstrip__more" aria-label={t('tabs.showChanged')}
+    <Button variant="subtle" icon size="xs" className="doc-tabstrip__more" aria-label={t('tabs.showChanged')}
       onClick={() => document.getElementById(offside[side])?.scrollIntoView({ block: 'nearest', inline: 'nearest' })}>
       <span className="doc-tab__dot" aria-hidden="true" />
-    </button>
+    </Button>
   );
   return (
     <div className="doc-tabstrip">

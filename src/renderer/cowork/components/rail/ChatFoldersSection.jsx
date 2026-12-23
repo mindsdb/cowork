@@ -251,18 +251,13 @@ export function ChatFoldersSection({ conversationId, refreshKey = 0 }) {
       {actionError && <p className="text-xs px-1 pb-0.5 text-danger">{actionError}</p>}
       {loadError && <p className="text-xs px-1 pb-0.5 text-danger">{loadError}</p>}
       {listState === 'ready' && !loadError && folders.length === 0 && !adding && (
-        <button
-          type="button"
+        <Button variant="subtle" size="sm" block
           onClick={addFolder}
-          className={clsx(
-            'flex items-center gap-2 px-1 py-1 rounded-card-row',
-            'text-sm text-ink-4 hover:text-ink hover:bg-surface-2',
-            'cursor-pointer bg-transparent border-0 text-left',
-          )}
+          className="rail-empty-action"
         >
           <span className="text-ink-4 inline-flex flex-none">{Ico.folder(14)}</span>
           <span>{t('rail.workingFolders.emptyHint')}</span>
-        </button>
+        </Button>
       )}
       {folders.map((folder) => (
         <FolderCard

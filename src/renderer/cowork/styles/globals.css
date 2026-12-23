@@ -1038,24 +1038,16 @@ button.meta-pill:active { background: var(--ghost-press); }
 }
 /* Dictate (ENG-4630): the mic between the model picker and Send. Quiet at
    rest, like the toolbar's pills; accent while it listens. */
-.dictate-btn {
-  width: 30px; height: 30px; border-radius: var(--r-8);
-  display: inline-flex; align-items: center; justify-content: center;
-  border: 0; background: transparent; color: var(--ink-2, var(--ink-3));
-  transition: background var(--dur-hover), color var(--dur-hover);
-}
-.dictate-btn:hover:not(:disabled) { background: var(--ghost-hover, var(--stone-150)); color: var(--ink); }
-.dictate-btn:disabled { cursor: progress; opacity: 0.6; }
-.dictate-btn.is-live { background: var(--accent-bg); color: var(--accent); }
-.dictate-btn.is-live:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
-.dictate-btn.is-live > svg { animation: dictate-pulse 1.4s ease-in-out infinite; }
+.btn.icon.dictate-btn { width: 30px; height: 30px; }
+.btn.dictate-btn:disabled { cursor: progress; opacity: 0.6; pointer-events: auto; }
+.dictate-btn[aria-pressed="true"] > svg { animation: dictate-pulse 1.4s ease-in-out infinite; }
 .dictate-btn__dot {
   width: 8px; height: 8px; border-radius: var(--r-pill); background: currentColor;
   animation: dictate-pulse 1s ease-in-out infinite;
 }
 @keyframes dictate-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
 @media (prefers-reduced-motion: reduce) {
-  .dictate-btn.is-live > svg, .dictate-btn__dot { animation: none; }
+  .dictate-btn[aria-pressed="true"] > svg, .dictate-btn__dot { animation: none; }
 }
 .dictate-error {
   max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -1124,15 +1116,21 @@ button.meta-pill:active { background: var(--ghost-press); }
 .menu-item.settings-nav-item[aria-disabled="true"] { pointer-events: none; opacity: 0.35; cursor: default; }
 .menu-item.gallery-entry { gap: var(--space-3); padding: var(--space-2); font: inherit; }
 .menu-item.gallery-entry:hover, .menu-item.gallery-entry.is-highlighted { background: var(--surface-raised); }
+/* Disabled answers keep their selected styling without a live hover. */
+.menu-item.question-option { gap: var(--space-3); padding-inline: var(--space-3); font-size: var(--text-sm); color: var(--ink); }
+.menu-item.question-option:disabled { cursor: default; background: transparent; }
+.menu-item.question-option:enabled:hover { background: var(--surface-3); }
+.menu-item.question-option[aria-pressed="true"] { background: var(--accent-bg); }
 .menu-item.checked { color: var(--primary-700); font-weight: 500; }
 
 /* ─── Task row ───────────────────────────────────────────────────────────── */
-.task-row {
-  display: flex; align-items: flex-start; gap: var(--space-3);
+.menu-item.task-row {
+  align-items: flex-start; gap: var(--space-3);
   padding: var(--space-3); border-radius: var(--r-lg);
-  cursor: pointer; transition: background var(--dur-hover);
+  font: inherit; color: inherit; transition: background var(--dur-hover);
 }
-.task-row:hover { background: var(--stone-100); }
+.menu-item.work-suggestion { gap: var(--space-3); padding: var(--space-3) var(--space-1); border-radius: 0; font-size: var(--text-base); }
+.menu-item.work-suggestion:not(:last-child) { border-bottom: 1px solid var(--line); }
 
 /* ─── Artifact card ──────────────────────────────────────────────────────── */
 .artifact-card {
@@ -1575,6 +1573,19 @@ body[data-theme="dark"] .btn.danger-solid:focus-visible {
   gap: var(--space-2);
   padding: var(--space-1);
 }
+.btn.block.connection-choice {
+  min-width: 0;
+  height: auto;
+  padding: var(--space-3);
+  gap: var(--space-3);
+  justify-content: flex-start;
+  text-align: left;
+  white-space: normal;
+}
+.btn.connection-choice:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.menu-item.connection-back { gap: var(--space-2); padding: 0 var(--space-3); border-radius: 0; }
+.menu-item.connection-back:disabled { opacity: 0.6; cursor: not-allowed; background: transparent; }
+.menu-item.context-file { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: var(--space-2); padding: var(--space-1); }
 .btn.account-choice { padding: var(--space-2-5) var(--space-3); font-size: var(--text-base); }
 
 /* Keep native title hints reachable when a disabled action cannot open its tooltip. */
@@ -1971,8 +1982,9 @@ body[data-theme="dark"] .onboarding-card {
 /* Checklist step rows. Ink-tinted hover works on any card background
    (darkens in light mode, lightens in dark). Done rows collapse their
    description and reveal it again on hover via the 0fr→1fr grid idiom. */
-.onboarding-step-row { background: transparent; transition: background var(--dur-hover) ease; }
-.onboarding-step-row:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.menu-item.onboarding-step-row { align-items: flex-start; padding-inline: var(--space-1-5); border-radius: var(--r-sm); transition: background var(--dur-hover) ease; }
+.menu-item.onboarding-step-row[data-done] { cursor: default; }
+.menu-item.onboarding-step-row:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .onboarding-step-desc {
   display: grid;
   min-height: 0;
@@ -2463,27 +2475,20 @@ body[data-theme="dark"] .backend-status-control.is-busy .status-text__live {
   50%      { opacity: 0.45; }
 }
 
-.anton-sidebar__footer-settings {
-  display: flex;
-  align-items: center;
+.menu-item.anton-sidebar__footer-settings, .menu-item.account-menu-trigger {
   gap: var(--space-2);
-  width: 100%;
   padding: var(--space-1-5) var(--space-2);
   border-radius: var(--r-8);
-  border: none;
-  background: transparent;
-  color: var(--ink-3);
-  font-family: var(--font-body);
-  font-size: var(--text-sm);
-  cursor: pointer;
   transition: background var(--dur-hover) ease, color var(--dur-hover) ease;
-  text-align: left;
 }
-.anton-sidebar__footer-settings:hover {
+.menu-item.anton-sidebar__footer-settings { color: var(--ink-3); font: var(--text-sm) var(--font-body); }
+/* Keep the hover visible on the tinted sidebar in both themes. */
+.menu-item.account-menu-trigger:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.menu-item.anton-sidebar__footer-settings:hover {
   background: var(--surface-2);
   color: var(--ink);
 }
-.anton-sidebar__footer-settings.is-on {
+.menu-item.anton-sidebar__footer-settings.is-on {
   color: var(--ink);
   background: var(--surface-2);
 }
@@ -2538,28 +2543,8 @@ body:has(.floating-toggle-row--top-right) .home-upgrade-actions { right: 54px; }
 .mode-enter { animation: mode-enter 240ms var(--ease-out, ease) both; }
 @media (prefers-reduced-motion: reduce) { .workspace-mode-panel:not([hidden]), .mode-enter { animation: none; } }
 
-.floating-toggle {
-  width: 32px;
-  height: 32px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--r-8);
-  color: var(--ink-2);
-  cursor: pointer;
-  box-shadow: var(--sh-1);
-  transition: background var(--dur-glow), color var(--dur-glow), box-shadow var(--dur-glow);
-}
-.floating-toggle:hover {
-  color: var(--ink);
-  background: var(--ghost-hover);
-}
-body[data-theme="dark"] .floating-toggle:hover {
-  color: var(--accent);
-  box-shadow: 0 0 18px rgba(34,211,238,0.3);
-}
+/* Match the width reserved by the top-right home actions. */
+.floating-toggle { width: 32px; }
 /* Hide focus ring on mouse-clicked buttons so a stray Space/Enter
    later in the session doesn't re-trigger the last-clicked nav item.
    :focus-visible keeps the ring for true keyboard navigation. */
@@ -3550,18 +3535,16 @@ body[data-theme="dark"] .mshell__drawer-title {
   .mobile-home-actions { width: 100%; margin-block: auto; }
   .mobile-home-actions h1 { font: 550 1.65rem/1.2 var(--font-body); letter-spacing: -.035em; margin: var(--space-3) 0 var(--space-5); }
   .mobile-home-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
-  .mobile-home-grid button, .mobile-home-action-list button, .mobile-home-all {
-    display: flex; gap: var(--space-2); color: var(--ink); font: 500 .875rem/1.3 var(--font-body);
-    background: transparent; border: 0; cursor: pointer; text-align: start;
+  .mobile-home-grid .menu-item, .mobile-home-action-list .menu-item, .btn.mobile-home-all {
+    color: var(--ink); font: 500 .875rem/1.3 var(--font-body); text-align: start;
   }
-  .mobile-home-grid button {
-    min-height: 78px; padding: var(--space-3); align-items: flex-start; justify-content: space-between;
+  .mobile-home-grid .menu-item {
+    min-height: 78px; padding: var(--space-3); align-items: flex-start; justify-content: space-between; gap: var(--space-2);
     flex-direction: column; border: 1px solid var(--line); border-radius: var(--r-12); background: var(--surface);
   }
-  .mobile-home-all, .mobile-home-action-list button { min-height: 44px; align-items: center; }
-  .mobile-home-all { padding: 0; color: var(--ink-2); }
-  .mobile-home-action-list button { width: 100%; padding: var(--space-2-5) var(--space-1); gap: var(--space-3); }
-  .mobile-home-action-list button + button { border-top: 1px solid var(--line); }
+  .btn.mobile-home-all { padding: 0; color: var(--ink-2); }
+  .mobile-home-action-list .menu-item { min-height: 44px; padding: var(--space-2-5) var(--space-1); gap: var(--space-3); border-radius: 0; }
+  .mobile-home-action-list .menu-item + .menu-item { border-top: 1px solid var(--line); }
   .mshell [data-home-page] .meta-row:empty { display: none; }
   .mobile-chat-header:empty { display: none; }
   .mobile-chat-header:not(:empty) { flex: 1; min-width: 0; }

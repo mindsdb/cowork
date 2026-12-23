@@ -1734,16 +1734,15 @@ export default function Composer({
             )}
             {(dictationAvailable || dictation.active) && (
               <Tooltip content={dictation.active ? t('composer.dictation.stop') : t('composer.dictation.start')}>
-                <button
-                  type="button"
-                  className={`dictate-btn${dictation.active ? ' is-live' : ''}`}
+                <Button variant={dictation.active ? "tinted" : "subtle"} icon
+                  className="dictate-btn"
                   onClick={dictation.toggle}
                   disabled={dictation.phase === 'finishing'}
                   aria-pressed={dictation.active}
                   aria-label={dictation.active ? t('composer.dictation.stop') : t('composer.dictation.start')}
                 >
                   {dictation.phase === 'starting' ? <span className="dictate-btn__dot" aria-hidden="true" /> : Ico.mic(16)}
-                </button>
+                </Button>
               </Tooltip>
             )}
             {/* Touch Enter inserts a newline. Keep Stop in its usual position

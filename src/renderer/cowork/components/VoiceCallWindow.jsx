@@ -143,9 +143,9 @@ export default function VoiceCallWindow({ call, agentLabel = 'Anton', docked = f
                   ariaLabel={t('voiceCall.voice')}
                   tooltip={t('voiceCall.changeVoice')}
                   trigger={(
-                    <button type="button" className="voice-call__voice" aria-label={t('voiceCall.voiceAriaLabel', { voice: voiceLabel(prefs.voice) })}>
+                    <Button variant="subtle" icon size="xxs" className="voice-call__voice" aria-label={t('voiceCall.voiceAriaLabel', { voice: voiceLabel(prefs.voice) })}>
                       {Ico.chevDown(12)}
-                    </button>
+                    </Button>
                   )}
                   items={[
                     { heading: t('voiceCall.voice') },

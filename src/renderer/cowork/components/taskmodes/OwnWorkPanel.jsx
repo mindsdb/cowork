@@ -60,15 +60,14 @@ export default function OwnWorkPanel({ onPickJob, onAttachFiles, waitingForMater
         {OWN_WORK_JOB_GROUPS.map((g) => (
           <TabPanel key={g.id} value={g.id} className="flex flex-col pt-0">
             {g.jobs.map((j, i) => (
-              <button
+              <Button variant="menu-item"
                 key={j.label}
-                type="button"
-                className="group flex w-full cursor-pointer items-center gap-3 border-0 border-b border-solid border-line bg-transparent px-1 py-3 text-left [font-family:inherit] text-base text-[var(--ink-2)] last:border-b-0 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[color-mix(in_srgb,var(--ink)_4%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:text-[var(--ink)]"
+                className="work-suggestion"
                 onClick={() => onPickJob?.(j.prompt)}
               >
                 <span className="min-w-0 flex-1">{t(`ownWork.jobs.${g.id}.${i}`)}</span>
                 <span aria-hidden className="inline-flex shrink-0 text-[var(--ink-4)] opacity-70">{Ico.arrowUpLeft(14)}</span>
-              </button>
+              </Button>
             ))}
           </TabPanel>
         ))}

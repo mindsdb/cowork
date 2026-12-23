@@ -929,18 +929,10 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
         {spec._is_success ? (
           <div className="flex-1 min-w-0" />
         ) : activeMethodSpec && !pendingTest ? (
-          <button
-            type="button"
+          <Button variant="menu-item"
             onClick={onBackToOptions}
             disabled={busy}
-            className="flex-1 min-w-0 flex items-center gap-2 px-3 py-0 bg-transparent border-0 text-left font-[family-name:var(--font-body)]"
-            style={{
-              cursor: busy ? 'not-allowed' : 'pointer',
-              opacity: busy ? 0.6 : 1,
-              transition: 'background var(--dur-hover) ease',
-            }}
-            onMouseOver={(e) => { if (!busy) e.currentTarget.style.background = 'var(--surface-2)'; }}
-            onMouseOut={(e) => { e.currentTarget.style.background = 'transparent'; }}
+            className="connection-back flex-1 min-w-0"
           >
             <span className="text-accent text-13 font-semibold inline-flex items-center gap-1 shrink-0">
               <span aria-hidden>{'←'}</span>
@@ -949,7 +941,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
             <span className="text-ink-4 text-sm overflow-hidden text-ellipsis whitespace-nowrap min-w-0 flex-1">
               · {activeMethodSpec.label || activeMethodSpec.id}
             </span>
-          </button>
+          </Button>
         ) : (
           <div className="flex-1 min-w-0 flex items-center px-3 py-0 font-[family-name:var(--font-body)] text-13 font-semibold text-ink tracking-[0] overflow-hidden text-ellipsis whitespace-nowrap">
             {t('connections.connect')}
