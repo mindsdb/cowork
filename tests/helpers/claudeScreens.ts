@@ -390,9 +390,21 @@ export function suggestionScreen(size: SuggestionSize, state: SuggestionState): 
    `slash-panels-idle` and `slash-panels-busy` the panels /mcp,
    /permissions, /hooks, /resume, /memory, /config (/status), /plugin and
    /export open over an idle agent, and /permissions, /hooks, /resume,
-   /memory and /config over one that runs `sleep`. */
+   /memory and /config over one that runs `sleep`.
+
+   The both-ways critic's recordings of 23 Dec 2026, cut the same way:
+   `overwrite` Write over a file that exists, its " Overwrite file" dialog
+   over a 3-line file with the header on the screen and over a 60-line file
+   with the header pushed off the top at 120x32, and over the 60-line file
+   at 100x24; and `mcp-panel-views` the views /mcp opens from its server
+   list, each server's detail view (a claude.ai connector, a plugin's
+   server signed in and one not signed in, a failed stdio server, a
+   connected HTTP server, a disabled server, a failed HTTP server and a
+   connected stdio server) and the claude.ai connector's tool list and the
+   detail view of one of its tools. */
 export type DialogRecording = 'mcp-permission-held' | 'mcp-permission-write' | 'mcp-permission-rui' | 'bash-permission' | 'elicitation'
-  | 'askuserquestion-proceed' | 'unknown-headers' | 'tall-write-edit' | 'tall-bash' | 'slash-panels-idle' | 'slash-panels-busy';
+  | 'askuserquestion-proceed' | 'unknown-headers' | 'tall-write-edit' | 'tall-bash' | 'slash-panels-idle' | 'slash-panels-busy'
+  | 'overwrite' | 'mcp-panel-views';
 export type DialogSize = '120x32' | '100x24';
 
 /* Each case's frame end in its recording, at each size it was recorded at. */
@@ -405,6 +417,14 @@ export const DIALOG_OFFSETS = {
   },
   slashPanelsIdle: { mcp: 11820, permissions: 22137, hooks: 43977, resume: 54507, memory: 64517, config: 75584, plugin: 95909, export: 108518 },
   slashPanelsBusy: { permissions: 36402, hooks: 58483, resume: 69014, memory: 78891 },
+  overwrite: {
+    '120x32': { header: 19492, headerOff: 61724 },
+    '100x24': { headerOff: 38731 },
+  },
+  mcpPanelViews: {
+    claudeAi: 9228, toolList: 9891, toolDetail: 10196, pluginSignedIn: 14009, pluginNotSignedIn: 15781, failedStdio: 17691,
+    connectedHttp: 19491, disabled: 21084, failedHttp: 22893, connectedStdio: 24533,
+  },
 } as const;
 
 /* A dialog recording's bytes, and its screen at the end or at `offset`. */

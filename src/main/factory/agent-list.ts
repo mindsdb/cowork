@@ -29,12 +29,16 @@
  * mirror while the runs go, and claude-screen.ts's readScreenDialog reads the
  * dialog on it: `permission` with the tool's label, cut to
  * AGENT_VIEW_SCREEN_TOOL_MAX_CHARS, or `unreadable`. A permission dialog
- * posts whatever the row says, but an `unreadable` dialog posts only while
- * the process's row reads `waiting` for something other than "dialog open"
+ * posts whatever the row says. An `unreadable` dialog posts while the
+ * process's row reads `waiting` for something other than "dialog open"
  * (PANEL_WAITING_FOR), as under an MCP server's request for input ("input
- * needed"). Claude Code 2.1.355 lists an agent as waiting for "dialog open"
- * while a panel the user's own keys open shows, as /mcp's, even over a busy
- * agent, and such a panel blocks nothing. A screen read that found no
+ * needed"). It also posts while the row doesn't read `waiting` for "dialog
+ * open" and the last screen the session posted in this launch, of those
+ * the sidecar took, was a dialog, `permission` or `unreadable`, so a dialog
+ * already on the screen keeps posting through a redraw while the row lags
+ * behind it. Claude Code 2.1.355 lists an agent as waiting for "dialog
+ * open" while a panel the user's own keys open shows, as /mcp's, even over a
+ * busy agent, and such a panel blocks nothing. A screen read that found no
  * dialog, or a dialog the row doesn't let through, posts a null screen. A
  * tab whose screen can't be read for as long as its pty host lasts (no
  * mirror, a dropped mirror or a host that is gone) posts a null screen too,
@@ -221,31 +225,56 @@ function agentViewTurns(answer: AgentViewAnswer): ReadonlyMap<string, AgentViewT
    permission dialog and plan approval for "permission prompt". */
 const PANEL_WAITING_FOR = 'dialog open';
 
+/* The last screen one session posted that the sidecar took: whether it was
+   a dialog, and the launch and the process that posted it. */
+interface PostedScreen {
+  readonly launchSeq: number;
+  readonly pid: number;
+  readonly dialog: boolean;
+}
+
+/* What one agent-view post got back: whether the sidecar took it, and the
+   turns its answer holds. */
+interface AgentViewPost {
+  readonly taken: boolean;
+  readonly turns: ReadonlyMap<string, AgentViewTurn> | null;
+}
+
 /* What a poll's screen read found: the dialog that blocks the agent, null
    when the screen shows none or the tab has no screen to read, or undefined
    when this one read failed. */
 export type ScreenDialogRead = AgentViewScreen | null | undefined;
 
 /* The screen dialog a session posts: a permission dialog whatever the row
-   says, and an `unreadable` one only while the row says the agent waits
-   for something other than a panel (PANEL_WAITING_FOR), since a panel the
-   user's own keys open blocks nothing. */
-function postedScreen(row: AgentListRow | null, screen: AgentViewScreen | null): AgentViewScreen | null {
-  const waits = row?.status === 'waiting' && row.waitingFor !== PANEL_WAITING_FOR;
-  if (!screen || (screen.dialog === 'unreadable' && !waits)) return null;
+   says. An `unreadable` one posts while the row says the agent waits for
+   something other than a panel (PANEL_WAITING_FOR), and also while the row
+   doesn't wait for a panel and the last screen the session posted in its
+   launch, of those the sidecar took, was a dialog (`dialogPosted`), so a dialog already on the screen
+   keeps posting through a redraw while the row lags behind it. A panel the
+   user's own keys open blocks nothing, so a row that waits for one never
+   lets `unreadable` through. */
+function postedScreen(row: AgentListRow | null, screen: AgentViewScreen | null, dialogPosted: boolean): AgentViewScreen | null {
+  if (!screen) return null;
+  if (screen.dialog === 'unreadable') {
+    const panel = row?.status === 'waiting' && row.waitingFor === PANEL_WAITING_FOR;
+    if (panel || !(row?.status === 'waiting' || dialogPosted)) return null;
+  }
   return { dialog: screen.dialog, tool: screen.tool === null ? null : boundedText(screen.tool, AGENT_VIEW_SCREEN_TOOL_MAX_CHARS) };
 }
 
 /* One session of an agent-view post: the process, its spawn time, its row
-   and the dialog on its screen (postedScreen), with the tool's label cut to
-   its bound, or no screen at all when this one read failed. */
-export function agentViewSession(claude: ClaudeProcess, row: AgentListRow | null, screen: ScreenDialogRead): AgentViewSession {
+   and the dialog on its screen (postedScreen, given whether the last screen
+   the session posted in its launch was a dialog), with the tool's label cut
+   to its bound, or no screen at all when this one read failed. */
+export function agentViewSession(
+  claude: ClaudeProcess, row: AgentListRow | null, screen: ScreenDialogRead, dialogPosted: boolean,
+): AgentViewSession {
   const session: AgentViewSession = {
     session_id: claude.sessionId, launch_seq: claude.launchSeq, pid: claude.pid,
     spawned_at: new Date(claude.spawnedAt).toISOString(),
     row: row && { status: row.status, waiting_for: row.waitingFor },
   };
-  return screen === undefined ? session : { ...session, screen: postedScreen(row, screen) };
+  return screen === undefined ? session : { ...session, screen: postedScreen(row, screen, dialogPosted) };
 }
 
 /* The dialog that blocks the agent on the process's screen, null when none
@@ -329,6 +358,9 @@ export function createAgentList(deps: AgentListDeps) {
   /* Whether the last post failed, logged once until a post succeeds. */
   let postFailing = false;
   const latest = new Map<string, SessionRead>();
+  /* Whether the last screen each session posted that the sidecar took was
+     a dialog, for the launch and the process that posted it (postedScreen). */
+  const postedScreens = new Map<string, PostedScreen>();
   const waiters = new Set<FreshWaiter>();
   /* Folders a fresh read found mid-run. The run's end starts another poll at
      once, so the read waits for one more run, not for the next interval. */
@@ -407,28 +439,46 @@ export function createAgentList(deps: AgentListDeps) {
     diagnostic(LOGGER, 'WARNING', 'factory_agent_view_post_failed', detail);
   }
 
-  async function postAgentView(connection: AgentViewConnection, body: AgentViewRequest): Promise<ReadonlyMap<string, AgentViewTurn> | null> {
-    if (!connection.current()) return null;
+  /* Whether the sidecar took the post (it answered 200), and the turns its
+     answer holds, or null when the answer is no valid one. A post that went
+     to a connection no longer current reads as not taken. */
+  async function postAgentView(connection: AgentViewConnection, body: AgentViewRequest): Promise<AgentViewPost> {
+    const refused: AgentViewPost = { taken: false, turns: null };
+    if (!connection.current()) return refused;
+    let response: Response;
     try {
-      const response = await deps.fetch(connection.origin + AGENT_VIEW_PATH, {
+      response = await deps.fetch(connection.origin + AGENT_VIEW_PATH, {
         method: 'POST',
         headers: { ...connection.headers, 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
         redirect: 'error',
         signal: AbortSignal.timeout(AGENT_VIEW_POST_TIMEOUT_MS),
       });
-      if (!connection.current()) return null;
-      if (response.status !== 200) {
-        postFailed({ http_status: response.status });
-        return null;
-      }
-      postFailing = false;
-      const answer: unknown = await response.json();
-      return connection.current() && agentViewAnswer(answer) ? agentViewTurns(answer) : null;
     } catch (error) {
       if (connection.current()) postFailed(error);
-      return null;
+      return refused;
     }
+    if (!connection.current()) return refused;
+    if (response.status !== 200) {
+      postFailed({ http_status: response.status });
+      return refused;
+    }
+    postFailing = false;
+    try {
+      const answer: unknown = await response.json();
+      return { taken: true, turns: connection.current() && agentViewAnswer(answer) ? agentViewTurns(answer) : null };
+    } catch (error) {
+      if (connection.current()) postFailed(error);
+      return { taken: true, turns: null };
+    }
+  }
+
+  /* Whether the last screen the session posted that the sidecar took was a
+     dialog, in this launch of this process; a new launch or a new process
+     starts with none. */
+  function dialogPosted(claude: ClaudeProcess): boolean {
+    const posted = postedScreens.get(claude.sessionId);
+    return posted !== undefined && posted.launchSeq === claude.launchSeq && posted.pid === claude.pid && posted.dialog;
   }
 
   function agentRead(seq: number, at: string, row: AgentListRow, turn: AgentViewTurn): ClaudeAgentRead {
@@ -447,6 +497,7 @@ export function createAgentList(deps: AgentListDeps) {
     const processes = deps.processes().filter(claude => validStopSessionId(claude.sessionId));
     const listed = new Set(processes.map(claude => claude.sessionId));
     for (const sessionId of latest.keys()) if (!listed.has(sessionId)) latest.delete(sessionId);
+    for (const sessionId of postedScreens.keys()) if (!listed.has(sessionId)) postedScreens.delete(sessionId);
     for (const waiter of [...waiters]) if (!listed.has(waiter.sessionId)) waiter.settle(null);
     if (processes.length === 0) return;
     const connection = deps.connect();
@@ -465,10 +516,18 @@ export function createAgentList(deps: AgentListDeps) {
     const observed = results.flatMap(result => result ?? []).slice(0, AGENT_VIEW_SESSIONS_MAX);
     const dialogs = await Promise.all(observed.map(({ claude }) => screens.get(claude.sessionId)));
     if (lifecycle !== generation || observed.length === 0) return;
-    const turns = await postAgentView(connection, {
-      polled_at: polledAt, sessions: observed.map(({ claude, row }, index) => agentViewSession(claude, row, dialogs[index])),
-    });
+    const sessions = observed.map(({ claude, row }, index) => agentViewSession(claude, row, dialogs[index], dialogPosted(claude)));
+    const { taken, turns } = await postAgentView(connection, { polled_at: polledAt, sessions });
     if (lifecycle !== generation) return;
+    /* Only a screen the sidecar took counts as posted. */
+    if (taken) {
+      for (const [index, session] of sessions.entries()) {
+        const { claude } = observed[index];
+        if (session.screen !== undefined) {
+          postedScreens.set(claude.sessionId, { launchSeq: claude.launchSeq, pid: claude.pid, dialog: session.screen !== null });
+        }
+      }
+    }
     for (const { claude, row } of observed) {
       if ((latest.get(claude.sessionId)?.seq ?? 0) > seq) continue;
       const turn = row ? turns?.get(claude.sessionId) : undefined;
@@ -528,6 +587,7 @@ export function createAgentList(deps: AgentListDeps) {
       generation++;
       stopTimer();
       latest.clear();
+      postedScreens.clear();
       for (const waiter of [...waiters]) waiter.settle(null);
     },
   };

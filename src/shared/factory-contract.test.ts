@@ -2555,6 +2555,15 @@ describe('the factory launch contract with the sidecar', () => {
     expect(FACTORY_API_MARKERS).toContain('agent-view-screen-dialog');
   });
 
+  /* The marker states the whole rule (agent-list.ts's postedScreen): every
+     other `unreadable` reading posts null, and only a screen the sidecar
+     accepted counts as the last one sent. */
+  it('states in the agent-view screen marker when desktop main sends unreadable, and that it sends it at no other time', () => {
+    const marker = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'cowork', 'factory', 'api-markers', 'agent-view-screen-dialog.md'), 'utf8');
+    expect(marker).toContain("Desktop main sends `unreadable` only while the agent's row reads `waiting` for something other than `dialog open`, or while the "
+      + "row doesn't read `waiting` for `dialog open` and the last screen the sidecar accepted for that session in its launch was a dialog.");
+  });
+
   it.skipIf(!sidecar)('matches the paired sidecar agent-view route, bounds and screen dialogs', () => {
     const mirrors = { AGENT_VIEW_PATH, AGENT_VIEW_SESSIONS_MAX, AGENT_VIEW_WAITING_FOR_MAX_CHARS, AGENT_VIEW_SCREEN_TOOL_MAX_CHARS };
     const result = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c',
@@ -2590,13 +2599,15 @@ describe('the factory launch contract with the sidecar', () => {
     const body = {
       polled_at: '2026-12-06T09:30:05.000Z',
       sessions: [
-        agentViewSession(listed, { pid: listed.pid, status: 'waiting', waitingFor: 'permission prompt' }, { dialog: 'permission', tool: label }),
-        agentViewSession(unlisted, null, null),
-        agentViewSession(unreadable, { pid: unreadable.pid, status: 'busy', waitingFor: null }, { dialog: 'unreadable', tool: null }),
-        agentViewSession(unread, { pid: unread.pid, status: 'waiting', waitingFor: 'permission prompt' }, undefined),
+        agentViewSession(listed, { pid: listed.pid, status: 'waiting', waitingFor: 'permission prompt' }, { dialog: 'permission', tool: label }, false),
+        agentViewSession(unlisted, null, null, false),
+        /* A dialog the session posted on its last poll, redrawn while its row lags. */
+        agentViewSession(unreadable, { pid: unreadable.pid, status: 'busy', waitingFor: null }, { dialog: 'unreadable', tool: null }, true),
+        agentViewSession(unread, { pid: unread.pid, status: 'waiting', waitingFor: 'permission prompt' }, undefined, false),
       ],
     } satisfies AgentViewRequest;
     expect(body.sessions[0].screen?.tool).toHaveLength(AGENT_VIEW_SCREEN_TOOL_MAX_CHARS);
+    expect(body.sessions[2].screen).toEqual({ dialog: 'unreadable', tool: null });
     expect('screen' in body.sessions[3]).toBe(false);
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',

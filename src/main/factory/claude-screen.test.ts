@@ -1806,6 +1806,29 @@ describe('the dialog that blocks the agent, on the both-ways recordings', () => 
     expect(await runsOf('tall-write-edit', size)).toEqual([null, permission('Write'), null, permission('Edit')]);
   });
 
+  /* Write over a file that exists: " Overwrite file" over " Do you want to
+     overwrite existing.txt?", or the question alone once a tall diff pushed
+     the header off the top. */
+  it.each<DialogSize>(['120x32', '100x24'])('reads Write over a file that exists as Write at %s, with its header on the screen or off it', async (size) => {
+    for (const [state, offset] of Object.entries(DIALOG_OFFSETS.overwrite[size])) {
+      expect(readScreenDialog(await dialogScreen('overwrite', offset, size)), state).toEqual(permission('Write'));
+    }
+    expect(await runsOf('overwrite', size)).toEqual(size === '120x32'
+      ? [null, permission('Write'), null, permission('Write')]
+      : [null, permission('Write')]);
+  });
+
+  /* The overwrite question names its tool only where the header can't
+     show: never over a box, whose rows can hold the transcript, and never
+     under a rule, whose header row would show. */
+  it('never reads an overwrite question alone as Write over an input box or under a rule', () => {
+    const question = [' Do you want to overwrite notes.txt?', ' ❯ 1. Yes', '   2. No', ''];
+    expect(readScreenDialog(drawn([...question, '  Send or clear your message to answer', rule, '❯ fix the test', rule, '  ⏸ manual mode on'])))
+      .toBeNull();
+    expect(readScreenDialog(drawn([rule, ' Notebook cell', '', ...question, ' Esc to cancel']))).toEqual(unreadable);
+    expect(readScreenDialog(drawn([rule, ' Overwrite file', ' notes.txt', '', ...question, ' Esc to cancel']))).toEqual(permission('Write'));
+  });
+
   /* Its second choice offers a rule for its commands, wrapped onto the next
      rows at 100x24: " … and touch tall-5.txt commands in". */
   it.each<DialogSize>(['120x32', '100x24'])('reads a Bash dialog taller than the %s screen as Bash, by the rule its choice offers', async (size) => {
@@ -1866,8 +1889,41 @@ describe('the dialog that blocks the agent, on the both-ways recordings', () => 
         '  ❯ 1. Accept', '    2. Decline', '', '  ↑/↓ to navigate · enter to select · esc to cancel']))).toEqual(unreadable);
     });
 
-  it.each<DialogRecording>(['slash-panels-idle', 'slash-panels-busy'])('reads no dialog on any frame end of the %s recording', async (recording) => {
+  it.each<DialogRecording>(['slash-panels-idle', 'slash-panels-busy', 'mcp-panel-views'])('reads no dialog on any frame end of the %s recording', async (recording) => {
     expect(await runsOf(recording)).toEqual([null]);
+  });
+
+  /* /mcp's server detail view opens on its server's name, "  MCP server"
+     and its "  Status:" row, and its tool list on "  Tools for <server>";
+     each ends in the panel's key row, which ends "esc to go back". */
+  it('reads each server detail view and the tool list /mcp opens from its server list as no dialog', async () => {
+    for (const [view, offset] of Object.entries(DIALOG_OFFSETS.mcpPanelViews)) {
+      const screen = await dialogScreen('mcp-panel-views', offset);
+      expect(readInputArea(screen), view).toBeNull();
+      expect(readScreenDialog(screen), view).toBeNull();
+    }
+  });
+
+  /* A request for input's message and AskUserQuestion's words are the
+     server's and the model's own, so they can copy the view's top rows,
+     but each ends in a key row of its own that ends "esc to cancel". */
+  it.each<[string, readonly string[]]>([
+    ['a request for input whose message copies a server detail view', ['  MCP server \u201cnotes\u201d requests your input', '', '  MCP server', '',
+      '  Status:           ✔ connected', '', '  ❯ 1. Accept', '    2. Decline', '', '  ↑/↓ to navigate · enter to select · esc to cancel']],
+    ['a request for input whose message ends in the panel\u2019s key row', ['  MCP server \u201cnotes\u201d requests your input', '',
+      '  Tools for notes', '  2 tools', '  ↑/↓ to navigate · enter to view · esc to go back', '', '  ❯ 1. Accept', '    2. Decline', '',
+      '  ↑/↓ to navigate · enter to select · esc to cancel']],
+    ['AskUserQuestion whose question copies a server detail view', ['  Ask · Server', '', '  notes', '  MCP server', '', '  Status:  ✔ connected',
+      '  ❯ 1. Keep it', '    2. Drop it', '', '  ↑/↓ to navigate · enter to select · esc to cancel']],
+  ])('reads %s as unreadable', (_case, dialog) => {
+    expect(readScreenDialog(drawn(['', rule, ...dialog]))).toEqual(unreadable);
+  });
+
+  /* With no rule over it, the view's top rows could be anything the
+     transcript holds. */
+  it('reads a server detail view with no rule over it as unreadable', () => {
+    expect(readScreenDialog(drawn(['  notes', '  MCP server', '', '  Status:  ✔ connected', '', '  ❯ View tools', '    Back', '',
+      '  ↑/↓ to navigate · enter to select · esc to go back']))).toEqual(unreadable);
   });
 
   /* Claude Code 2.1.348 draws "You can answer in a moment" over the box for

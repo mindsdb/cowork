@@ -3913,7 +3913,9 @@ export const AGENT_VIEW_SCREEN_TOOL_MAX_CHARS = 200;
    permission dialog, or a dialog that is neither that nor one Factory
    handles elsewhere or leaves alone on purpose. Desktop main posts
    `unreadable` only while the session's row reads `waiting` for something
-   other than "dialog open". */
+   other than "dialog open", or while the row doesn't read `waiting` for
+   "dialog open" and the last screen the sidecar accepted for the session in
+   its launch was a dialog (AgentViewSession.screen). */
 export const AGENT_VIEW_SCREEN_DIALOGS = ['permission', 'unreadable'] as const;
 export type AgentViewScreenDialog = typeof AGENT_VIEW_SCREEN_DIALOGS[number];
 
@@ -3935,7 +3937,14 @@ export interface AgentViewSession {
   readonly spawned_at: string;
   /* null: the list had no row with this pid. */
   readonly row: AgentViewRow | null;
-  /* null: desktop main read the screen and no dialog that blocks the agent
+  /* The dialog that blocks the agent. Desktop main posts a `permission`
+     reading whatever the row says. It posts an `unreadable` reading when
+     the row reads `waiting` with waiting_for other than "dialog open", and
+     when the row doesn't read `waiting` for "dialog open" and the last
+     screen the sidecar accepted (answered 200) for this session in this
+     launch was a dialog, `permission` or `unreadable`, so a dialog already on the screen keeps posting through a
+     redraw while the row lags; any other `unreadable` reading posts null.
+     null: desktop main read the screen and no dialog that blocks the agent
      shows, or the tab has no screen to read for as long as its pty host
      lasts (no mirror, a dropped mirror or a host that is gone). Left out:
      this one read timed out or threw, and the sidecar keeps its last

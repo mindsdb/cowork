@@ -26,6 +26,10 @@ beforeAll(async () => {
   SCREENS.set('idle', await dialogScreen('bash-permission', 1_000));
   SCREENS.set('mcp-panel', await dialogScreen('slash-panels-idle', DIALOG_OFFSETS.slashPanelsIdle.mcp));
   SCREENS.set('memory-panel-busy', await dialogScreen('slash-panels-busy', DIALOG_OFFSETS.slashPanelsBusy.memory));
+  SCREENS.set('overwrite', await dialogScreen('overwrite', DIALOG_OFFSETS.overwrite['120x32'].header));
+  SCREENS.set('overwrite-header-off', await dialogScreen('overwrite', DIALOG_OFFSETS.overwrite['100x24'].headerOff, '100x24'));
+  SCREENS.set('mcp-server-detail', await dialogScreen('mcp-panel-views', DIALOG_OFFSETS.mcpPanelViews.claudeAi));
+  SCREENS.set('mcp-tool-list', await dialogScreen('mcp-panel-views', DIALOG_OFFSETS.mcpPanelViews.toolList));
 });
 const shows = (name: string) => async (): Promise<ScreenRead> => ({ kind: 'read', screen: SCREENS.get(name)! });
 
@@ -97,7 +101,7 @@ function harness(initial: ClaudeProcess[] = []) {
     output(folder: string, result: () => Promise<AgentListRun>) { outputs.set(folder, result); },
     answer(next: (body: AgentViewRequest) => Response) { answer = next; },
     disconnect() { connected = false; },
-    staleConnection() { current = false; },
+    staleConnection(stale = true) { current = !stale; },
   };
 }
 
@@ -507,6 +511,158 @@ describe('the agent-list poll', () => {
       [{ status: 'waiting', waiting_for: 'dialog open' }, null],
       [{ status: 'waiting', waiting_for: 'input needed' }, { dialog: 'unreadable', tool: null }],
     ]);
+  });
+
+  /* A permission dialog redrawn before its choices show again, which reads
+     `unreadable` (claude-screen.ts's readScreenDialog). */
+  const REDRAW: ScreenSnapshot = {
+    cols: 120,
+    rows: ['❯ Call the tool once.', '', '─'.repeat(120), ' Tool use', ' Claude Docs — Guide Tool: (MCP)', '', ' Do you want to proceed?']
+      .map(text => [{ text, dim: false }]),
+  };
+  const redraw = async (): Promise<ScreenRead> => ({ kind: 'read', screen: REDRAW });
+
+  /* Claude Code's row can lag the screen by a poll or more, so a dialog
+     that showed and posted keeps posting through a redraw that reads
+     `unreadable` while the row still says busy. */
+  it('keeps posting an unreadable redraw on a busy row right after a posted permission, until a poll posts null', async () => {
+    let read: () => Promise<ScreenRead> = shows('bash-permission');
+    const agent = claude(1, {}, () => read());
+    const h = harness();
+    h.spawn(agent);
+    h.rows.set(agent.pid, { pid: agent.pid, status: 'waiting', waitingFor: 'permission prompt' });
+    await vi.advanceTimersByTimeAsync(5_000);
+    read = redraw;
+    h.rows.set(agent.pid, { pid: agent.pid, status: 'busy' });
+    await vi.advanceTimersByTimeAsync(10_000);
+    read = shows('idle');
+    await vi.advanceTimersByTimeAsync(5_000);
+    read = redraw;
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.posts.map(post => post.sessions[0].screen)).toEqual([
+      { dialog: 'permission', tool: 'Bash' }, { dialog: 'unreadable', tool: null }, { dialog: 'unreadable', tool: null }, null, null,
+    ]);
+  });
+
+  it('keeps the last posted dialog across a poll whose screen read timed out, and over no row', async () => {
+    let read: () => Promise<ScreenRead> = shows('bash-permission');
+    const agent = claude(1, {}, () => read());
+    const h = harness();
+    h.spawn(agent);
+    await vi.advanceTimersByTimeAsync(5_000);
+    read = async () => ({ kind: 'unread', reason: 'timeout' });
+    await vi.advanceTimersByTimeAsync(5_000);
+    read = redraw;
+    h.rows.delete(agent.pid);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.posts.map(post => post.sessions[0].screen)).toEqual([{ dialog: 'permission', tool: 'Bash' }, undefined, { dialog: 'unreadable', tool: null }]);
+  });
+
+  /* The sidecar holds only the screens it took, so a dialog it refused, or
+     one no post carried, leaves the session's last posted screen as it was. */
+  it('counts only a screen the sidecar took as posted', async () => {
+    let read: () => Promise<ScreenRead> = shows('idle');
+    const agent = claude(1, {}, () => read());
+    const h = harness();
+    h.spawn(agent);
+    await vi.advanceTimersByTimeAsync(5_000);
+    read = shows('bash-permission');
+    h.answer(() => new Response(null, { status: 500 }));
+    await vi.advanceTimersByTimeAsync(5_000);
+    read = redraw;
+    h.answer(body => Response.json({ sessions: body.sessions.map(s => ({ session_id: s.session_id, turn_index: 1, harness_session_id: 'conversation' })) }));
+    await vi.advanceTimersByTimeAsync(5_000);
+    read = shows('bash-permission');
+    h.staleConnection();
+    await vi.advanceTimersByTimeAsync(5_000);
+    read = redraw;
+    h.staleConnection(false);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.posts.map(post => post.sessions[0].screen)).toEqual([null, { dialog: 'permission', tool: 'Bash' }, null, null]);
+    /* A 200 whose answer isn't valid still took the screen. */
+    read = shows('bash-permission');
+    h.answer(() => new Response('not json', { status: 200 }));
+    await vi.advanceTimersByTimeAsync(5_000);
+    read = redraw;
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.posts.slice(4).map(post => post.sessions[0].screen)).toEqual([{ dialog: 'permission', tool: 'Bash' }, { dialog: 'unreadable', tool: null }]);
+  });
+
+  /* A panel the user's own keys open, as one no title rule names, reads
+     `unreadable` like the request for input's dialog. */
+  it('posts null for a panel over an idle agent after a null, and over a busy one', async () => {
+    let read: () => Promise<ScreenRead> = shows('idle');
+    const idle = claude(1, {}, () => read());
+    const busy = claude(2, {}, () => read());
+    const h = harness();
+    h.spawn(idle, busy);
+    h.rows.set(idle.pid, { pid: idle.pid, status: 'idle' });
+    await vi.advanceTimersByTimeAsync(5_000);
+    read = shows('elicitation');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(h.posts.map(post => post.sessions.map(s => s.screen))).toEqual([[null, null], [null, null], [null, null]]);
+  });
+
+  it('never posts unreadable over a row that waits for "dialog open", even right after a posted permission', async () => {
+    let read: () => Promise<ScreenRead> = shows('bash-permission');
+    const agent = claude(1, {}, () => read());
+    const h = harness();
+    h.spawn(agent);
+    h.rows.set(agent.pid, { pid: agent.pid, status: 'waiting', waitingFor: 'permission prompt' });
+    await vi.advanceTimersByTimeAsync(5_000);
+    read = shows('elicitation');
+    h.rows.set(agent.pid, { pid: agent.pid, status: 'waiting', waitingFor: 'dialog open' });
+    await vi.advanceTimersByTimeAsync(5_000);
+    read = redraw;
+    h.rows.set(agent.pid, { pid: agent.pid, status: 'busy' });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.posts.map(post => post.sessions[0].screen)).toEqual([{ dialog: 'permission', tool: 'Bash' }, null, null]);
+  });
+
+  it('starts a new launch or a new process of a session with no posted dialog', async () => {
+    let read: () => Promise<ScreenRead> = shows('bash-permission');
+    const first = claude(1, {}, () => read());
+    const other = claude(2);
+    const h = harness();
+    h.spawn(first, other);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.posts[0].sessions[0].screen).toEqual({ dialog: 'permission', tool: 'Bash' });
+    read = redraw;
+    const relaunched: ClaudeProcess = { ...first, launchSeq: first.launchSeq + 1, pid: first.pid + 100, readScreen: () => read() };
+    /* The same launch in a process of its own. */
+    const respawned: ClaudeProcess = { ...relaunched, pid: relaunched.pid + 100 };
+    h.exit(first);
+    h.spawn(relaunched);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.posts[1].sessions.find(s => s.session_id === first.sessionId)?.screen).toBeNull();
+    read = shows('bash-permission');
+    await vi.advanceTimersByTimeAsync(5_000);
+    read = redraw;
+    h.exit(relaunched);
+    h.spawn(respawned);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.posts.slice(2).map(post => post.sessions.find(s => s.session_id === first.sessionId)?.screen)).toEqual([
+      { dialog: 'permission', tool: 'Bash' }, null,
+    ]);
+  });
+
+  it('posts Write over a file that exists as a permission for Write, with its header on the screen or off it', async () => {
+    const header = claude(1, {}, shows('overwrite'));
+    const headerOff = claude(2, {}, shows('overwrite-header-off'));
+    const h = harness();
+    h.spawn(header, headerOff);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.posts[0].sessions.map(s => s.screen)).toEqual([{ dialog: 'permission', tool: 'Write' }, { dialog: 'permission', tool: 'Write' }]);
+  });
+
+  it('posts a null screen for the views /mcp opens from its server list, under any row', async () => {
+    const detail = claude(1, {}, shows('mcp-server-detail'));
+    const tools = claude(2, {}, shows('mcp-tool-list'));
+    const h = harness();
+    h.spawn(detail, tools);
+    for (const agent of [detail, tools]) h.rows.set(agent.pid, { pid: agent.pid, status: 'waiting', waitingFor: 'input needed' });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.posts[0].sessions.map(s => s.screen)).toEqual([null, null]);
   });
 
   it('posts a null screen for the recorded /mcp and /memory panels, whatever the row says', async () => {

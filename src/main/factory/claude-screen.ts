@@ -189,7 +189,8 @@ export type { ScreenBlocker };
  *   blank in, where AskUserQuestion and an MCP server's request for input
  *   draw theirs two blanks in. The question is "Do you want to proceed?" under any header, or any
  *   "Do you want to …?" under a header that names its tool, as "Do you want
- *   to create new1.txt?" under "Create file". With no rule row and no
+ *   to create new1.txt?" under "Create file" or "Do you want to overwrite
+ *   existing.txt?" under "Overwrite file". With no rule row and no
  *   header that names a tool, the header is off the screen, and a question
  *   that names its tool counts too, as "Do you want to create big.md?"
  *   (Write); over a box the rows over it can hold the transcript, so this
@@ -213,10 +214,13 @@ export type { ScreenBlocker };
  *   server's approval, which the sidecar reads as a pending trust, and the
  *   panels the user's own keys open, /model, /config, the rewind list, and
  *   Claude Code 2.1.355's /mcp, /permissions, /hooks, /memory, /plugin and
- *   /export, by the title row on top of the panel. Another panel a slash command opens reads `unreadable` too.
+ *   /export, by the title row on top of the panel, and the server detail
+ *   view and the tool list that /mcp opens from its server list, by their
+ *   top rows and the panel's key row under them, which ends "esc to go
+ *   back". Another panel a slash command opens reads `unreadable` too.
  *   Claude Code 2.1.355 lists the agent as waiting for "dialog open" while
- *   any such panel shows, even over a busy agent, and agent-list.ts posts
- *   `unreadable` only while the agent's row waits for something else.
+ *   any such panel shows, even over a busy agent, and agent-list.ts never
+ *   posts `unreadable` while the agent's row waits for "dialog open".
  * - null otherwise, a screen whose dialog shows no such row included, as
  *   the launch's splash or a dialog's first rows before its question draws.
  *
@@ -504,8 +508,9 @@ interface QuestionTool {
    with its first numbered choice under it, the selection cursor on it or
    not. The question is " Do you want to proceed?", or under a header that
    names its tool one of that tool's own: " Do you want to create
-   new1.txt?" (Create file), " Do you want to make this edit to
-   existing.txt?" (Edit file), " Do you want to make this edit to
+   new1.txt?" (Create file), " Do you want to overwrite existing.txt?"
+   (Overwrite file, Write over a file that exists), " Do you want to make
+   this edit to existing.txt?" (Edit file), " Do you want to make this edit to
    nb.ipynb?" (Edit notebook) and " Do you want to allow Claude to fetch
    this content?" (Fetch). `headerTools` gives the label of a tool whose
    header names it, and `questionTools` the label of a tool whose own
@@ -540,11 +545,12 @@ const PERMISSION_DIALOG = {
   bashRule: /^Yes, and don't ask again for .+ commands in\b/u,
   askUserQuestion: /^ {2}Ask(?: · | {2,})\S/u,
   headerTools: new Map([
-    ['Bash command', 'Bash'], ['Create file', 'Write'], ['Edit file', 'Edit'], ['Edit notebook', 'NotebookEdit'], ['Read file', 'Read'],
-    ['Fetch', 'WebFetch'],
+    ['Bash command', 'Bash'], ['Create file', 'Write'], ['Overwrite file', 'Write'], ['Edit file', 'Edit'], ['Edit notebook', 'NotebookEdit'],
+    ['Read file', 'Read'], ['Fetch', 'WebFetch'],
   ]) as ReadonlyMap<string, string>,
   questionTools: [
     { words: /^ Do you want to create \S.*\?$/u, tool: 'Write' },
+    { words: /^ Do you want to overwrite \S.*\?$/u, tool: 'Write' },
     { words: /^ Do you want to make this edit to \S.*\.ipynb\?$/u, tool: 'NotebookEdit' },
     { words: /^ Do you want to make this edit to \S.*\?$/u, tool: 'Edit' },
     { words: /^ Do you want to allow Claude to fetch this content\?$/u, tool: 'WebFetch' },
@@ -558,7 +564,8 @@ const PERMISSION_DIALOG = {
    reads as a pending trust; the panels Claude Code 2.1.349 opens on the
    user's own key, /model's picker, /config's dialog and the rewind list;
    and the panels Claude Code 2.1.355's /mcp, /permissions, /hooks, /memory,
-   /plugin and /export open, by their title rows (PANEL_TITLES). */
+   /plugin and /export open, by their title rows (PANEL_TITLES), with the
+   views /mcp opens from its server list (MCP_PANEL_VIEWS). */
 const NOT_AGENT_DIALOGS: readonly RegExp[] = [
   /Yes, I trust this folder/u,
   /New MCP server found in this project:/u,
@@ -580,6 +587,22 @@ const PANEL_TITLES: readonly RegExp[] = [
   /^ {2}Plugins {2}Discover\b/u,
   /^ {2}Export conversation$/u,
 ];
+/* The views Claude Code 2.1.355's /mcp panel opens from its server list,
+   each under its rule: a server's detail view, whose top rows are the
+   server's name, "  MCP server" and its "  Status:" row, and the server's
+   tool list, whose top rows are "  Tools for <server>" and its count of
+   tools. Each ends in the panel's own key row, which ends "esc to go back".
+   A detail view's first row is the server's name, which can read anything,
+   so the rows under it carry the mark. An MCP server's request for input and AskUserQuestion end in a key row
+   of their own that ends "esc to cancel", under the rows the server or the
+   model wrote, so their words never make the last row. */
+const MCP_PANEL_VIEWS = {
+  keys: /^ {2}\S.* · esc to go back$/u,
+  tops: [
+    [/^ {2}\S/u, /^ {2}MCP server$/u, /^ {2}Status: +\S/u],
+    [/^ {2}Tools for \S/u, /^ {2}\d+ tools?$/u],
+  ] as readonly (readonly RegExp[])[],
+} as const;
 
 /* A run of `text` with the attributes given. */
 function runOf(text: string, dim: boolean, inverse: boolean): ScreenRun {
@@ -965,6 +988,14 @@ function headerOffTool(rows: readonly string[], question: number): string | null
   return choicesOf(rows.slice(question + 1)).some((choice) => PERMISSION_DIALOG.bashRule.test(choice)) ? 'Bash' : null;
 }
 
+/* Whether a dialog's rows show a view the /mcp panel opens from its server
+   list (MCP_PANEL_VIEWS), under its rule. */
+function showsMcpPanelView({ rows, ruled }: DialogRows): boolean {
+  const shown = rows.filter((row) => row !== '');
+  if (!ruled || !MCP_PANEL_VIEWS.keys.test(shown.at(-1) ?? '')) return false;
+  return MCP_PANEL_VIEWS.tops.some((top) => top.every((marker, index) => marker.test(shown[index] ?? '')));
+}
+
 /* The permission dialog among a dialog's rows (PERMISSION_DIALOG), with its
    tool label, or null when the rows don't show one. `overBox` says the rows
    sit over an input box, where the header-off rules never apply. */
@@ -1001,6 +1032,7 @@ export function readScreenDialog(screen: ScreenSnapshot): AgentViewScreen | null
   if (dialog.rows.some((row) => NOT_AGENT_DIALOGS.some((marker) => marker.test(row)))) return null;
   const title = dialog.rows.find((row) => row !== '');
   if (title !== undefined && PANEL_TITLES.some((marker) => marker.test(title))) return null;
+  if (showsMcpPanelView(dialog)) return null;
   return dialog.rows.some((row) => DIALOG_MARKERS.some((marker) => marker.test(row))) ? { dialog: 'unreadable', tool: null } : null;
 }
 
