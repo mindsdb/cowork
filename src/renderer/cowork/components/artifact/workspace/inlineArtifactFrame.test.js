@@ -94,6 +94,12 @@ describe('inlineArtifactFrameDocument', () => {
     }));
   });
 
+  it.each(['http://a1.localhost:41000/_t/c/', ''])('hands the inliner the base %j', async (base) => {
+    inlineHtmlFromApi.mockResolvedValue('inlined');
+    await inlineArtifactFrameDocument(HTML, DOC_URL, { base });
+    expect(inlineHtmlFromApi).toHaveBeenCalledWith(HTML, expect.objectContaining({ baseUrl: base }));
+  });
+
   it('fills the map of data: copies it is handed, and empties it when inlining fails', async () => {
     const originals = new Map();
     inlineHtmlFromApi.mockImplementation(async (html, options) => {
@@ -237,6 +243,31 @@ describe('useInlinedFrameDocument', () => {
 
     await act(async () => { second.resolve('two inlined'); });
     expect(result.current.content).toBe('two inlined');
+  });
+
+  it('runs again for a new base, never handing back the previous document', async () => {
+    inlineHtmlFromApi.mockImplementation(async (html, options) => `based on ${options.baseUrl}`);
+    const { result, rerender } = renderHook(
+      ({ base }) => useInlinedFrameDocument(HTML, DOC_URL, { base }),
+      { initialProps: { base: 'one/' } },
+    );
+    await act(async () => {});
+    expect(result.current.content).toBe('based on one/');
+
+    rerender({ base: 'two/' });
+    expect(result.current).toMatchObject({ content: null, pending: true });
+    await act(async () => {});
+    expect(result.current.content).toBe('based on two/');
+  });
+
+  it.each([
+    ['a document to inline', HTML, DOC_URL],
+    ['a document with nothing to inline', HTML, ''],
+  ])('is pending and runs nothing while disabled: %s', async (_name, html, url) => {
+    const { result } = renderHook(() => useInlinedFrameDocument(html, url, { enabled: false }));
+    await act(async () => {});
+    expect(result.current).toMatchObject({ content: null, pending: true });
+    expect(inlineHtmlFromApi).not.toHaveBeenCalled();
   });
 
   it('cancels the run on unmount', () => {
