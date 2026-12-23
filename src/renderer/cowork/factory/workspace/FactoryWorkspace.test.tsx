@@ -4,6 +4,8 @@ import { StrictMode, useState, type ReactNode } from 'react';
 import { Lightbulb } from 'lucide-react';
 import { describe, expect, it, vi } from 'vitest';
 import { host } from '../../../platform/host';
+import AppTitlebar from '../../components/AppTitlebar';
+import { AppHeaderProvider, AppHeaderScope } from '../../components/appHeader';
 import { ToastProvider } from '../../components/ui/Toast';
 
 import { FactoryAskCards } from '../asks/FactoryAskCards';
@@ -89,6 +91,27 @@ function Look({ name }: { name: string }) {
 }
 
 describe('FactoryWorkspace', () => {
+  it('draws the tab strip in the title bar row, and only while Factory is on screen', async () => {
+    const shell = (active: boolean) => <AppHeaderProvider>
+      <AppTitlebar />
+      <main><AppHeaderScope active={active}><Workspace /></AppHeaderScope></main>
+    </AppHeaderProvider>;
+    const { rerender } = render(shell(true));
+    await userEvent.click(screen.getByRole('button', { name: 'Open item' }));
+    const row = within(screen.getByTestId('app-titlebar'));
+    expect(row.getByRole('tab', { name: 'Fix login' })).toHaveAttribute('aria-selected', 'true');
+    expect(within(screen.getByRole('main')).queryByRole('tablist')).toBeNull();
+    rerender(shell(false));
+    expect(screen.queryByRole('tablist')).toBeNull();
+    rerender(shell(true));
+    expect(row.getByRole('tab', { name: 'Fix login' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('heads the workspace with the tab strip where no title bar is mounted', () => {
+    const { container } = render(<Workspace />);
+    expect(container.querySelector('.factory-workspace')!.firstElementChild).toContainElement(screen.getByRole('tablist'));
+  });
+
   it('opens on New work item, with disabled history, its box, and the switch outside its panel', () => {
     render(<Workspace start={false} />);
     expect(breadcrumbs()).toHaveLength(1);
