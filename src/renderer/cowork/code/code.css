@@ -225,11 +225,16 @@
 .code-start-status-slot { min-height: 27px; padding: var(--space-1-5) var(--space-1) 0; display: flex; align-items: flex-start; gap: var(--space-3); }
 .code-start-readiness { min-width: 0; display: flex; align-items: center; gap: var(--space-2); color: var(--ink-3); font-size: var(--text-xs); line-height: 1.4; }
 .code-start-readiness__icon { display: inline-flex; flex: none; color: var(--ink-4); }
-.code-start-readiness > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.code-start-readiness__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .code-start-readiness.is-ready { color: var(--ink-3); }
 .code-start-readiness.is-ready .code-start-readiness__icon { color: var(--ok); }
 .code-start-readiness.is-attention { color: var(--warning-text); }
 .code-start-readiness.is-attention .code-start-readiness__icon { color: var(--warning); }
+.code-start-readiness__action { flex: none; margin: 0; padding: 0; border: 0; background: transparent; cursor: pointer; font: inherit; font-weight: 500; color: var(--accent); }
+.code-start-readiness__action:hover { text-decoration: underline; text-underline-offset: 3px; }
+.code-start-readiness__action:focus-visible { outline: none; border-radius: var(--r-sm); box-shadow: var(--ring); }
+/* With a link, the line wraps and the link flows after the text. */
+.code-start-readiness.has-action { flex-wrap: wrap; align-items: baseline; row-gap: var(--space-1); }
 
 /* Conversation is the stable primary object. The review surface only enters
    the flex row when explicitly opened. */

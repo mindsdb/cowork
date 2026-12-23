@@ -1034,6 +1034,19 @@
       "addCredits": "Aggiungi crediti o scegli un modello disponibile.",
       "addCreditsMember": "Chiedi a un amministratore della tua organizzazione di aggiungere fondi o scegli un modello disponibile.",
       "noModels": "Nessun modello di codice disponibile.",
+      "allLocked": "La modalità codice richiede crediti. Aggiungi crediti per avviare un’attività.",
+      "allLockedMember": "La modalità codice richiede crediti. Chiedi a un amministratore della tua organizzazione di aggiungere fondi per avviare un’attività.",
+      "allBudgetReached": "Un budget che copre i modelli della modalità codice è esaurito. Chiedi a un amministratore di aumentarlo.",
+      "balanceOff": {
+        "message": "{reason} {fix}",
+        "window": "Hai raggiunto il limite del piano.",
+        "windowUntil": "Hai raggiunto il limite del piano. In pausa fino alle {time}.",
+        "tier": "Il tuo piano non include i modelli della modalità codice.",
+        "turnOn": "Attiva l’uso del saldo per avviare un’attività.",
+        "turnOnFunds": "Attiva l’uso del saldo e aggiungi fondi per avviare un’attività.",
+        "askOwner": "Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo.",
+        "askOwnerFunds": "Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo e aggiungere fondi."
+      },
       "chooseModel": "Scegli un modello per continuare.",
       "chooseFolder": "Scegli una cartella per continuare.",
       "budgetReached": "Un budget che copre questo modello è esaurito. Scegli un modello disponibile o chiedi a un amministratore di aumentarlo."

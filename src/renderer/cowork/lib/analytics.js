@@ -1242,7 +1242,8 @@ export function trackTurnFailed(conversationId, event) {
 //                             back budget_exceeded, or the hint under a current
 //                             model the spent budget stops
 //   locked_model_hint         Settings, the "<model> needs credits" hint under a
-//                             model the wallet cannot pay for
+//                             model the wallet cannot pay for; with workspaceMode
+//                             'code', Code's new-task line when every model is locked
 //   nav                       the Billing & Usage item in the user menu
 //
 // `nav` is the one value that is NOT upgrade intent — nothing blocked that user,

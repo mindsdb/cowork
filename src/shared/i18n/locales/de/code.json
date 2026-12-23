@@ -1034,6 +1034,19 @@
       "addCredits": "Laden Sie Guthaben auf oder wählen Sie ein verfügbares Modell.",
       "addCreditsMember": "Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen, oder wählen Sie ein verfügbares Modell.",
       "noModels": "Keine Code-Modelle verfügbar.",
+      "allLocked": "Der Code-Modus benötigt Guthaben. Laden Sie Guthaben auf, um eine Aufgabe zu starten.",
+      "allLockedMember": "Der Code-Modus benötigt Guthaben. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen, um eine Aufgabe zu starten.",
+      "allBudgetReached": "Ein Budget für die Modelle des Code-Modus ist aufgebraucht. Bitten Sie einen Administrator, es zu erhöhen.",
+      "balanceOff": {
+        "message": "{reason} {fix}",
+        "window": "Sie haben Ihr Plan-Limit erreicht.",
+        "windowUntil": "Sie haben Ihr Plan-Limit erreicht. Pausiert bis {time}.",
+        "tier": "Ihr Plan umfasst die Modelle des Code-Modus nicht.",
+        "turnOn": "Aktivieren Sie die Guthabennutzung, um eine Aufgabe zu starten.",
+        "turnOnFunds": "Aktivieren Sie die Guthabennutzung und laden Sie Guthaben auf, um eine Aufgabe zu starten.",
+        "askOwner": "Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
+        "askOwnerFunds": "Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen."
+      },
       "chooseModel": "Wählen Sie ein Modell, um fortzufahren.",
       "chooseFolder": "Wählen Sie einen Ordner, um fortzufahren.",
       "budgetReached": "Ein Budget für dieses Modell ist aufgebraucht. Wählen Sie ein verfügbares Modell oder bitten Sie einen Administrator, es zu erhöhen."
