@@ -68,9 +68,9 @@ import type { TrayScreenTurn } from '../../src/shared/factory-contract';
  * Claude Code 2.1.350's prompt suggestion, the dim text it draws in an empty
  * box after a turn (suggestionScreen).
  *
- * The *-2.1.355-120x32.ansi recordings hold Claude Code 2.1.355's dialogs
- * that block the agent (DialogRecording, dialogScreen), for the agent-list
- * poll's screen read (readScreenDialog).
+ * The *-2.1.355-<cols>x<rows>.ansi recordings hold Claude Code 2.1.355's
+ * dialogs that block the agent and the panels that don't (DialogRecording,
+ * dialogScreen), for the agent-list poll's screen read (readScreenDialog).
  *
  * The .txt fixtures are tmux's captured text from round 6's live runs, for
  * layouts the recording didn't reach in its time: a teammate's dialog, a
@@ -325,10 +325,12 @@ export async function keyDrawScreens(label: string): Promise<KeyDrawScreens> {
    (askOverTextScreen), from one launch recorded at 120x32 through a Python
    pty, in a default permission mode launch with the same flags: `words`, the
    user's ASK_OVER_TEXT_WORDS typed while a Bash call was on its way to its
-   ask, and `cleared`, the screen after one Ctrl+U, where the dialog took
-   the box's place. ask-over-text-2.1.348.ansi is cut after `cleared`. */
+   ask; `emptied`, the frame right after one Ctrl+U, where the dialog still
+   sat over the emptied box with "You can answer in a moment" under it; and
+   `cleared`, the next frame, where the dialog took the box's place.
+   ask-over-text-2.1.348.ansi is cut after `cleared`. */
 export const ASK_OVER_TEXT_WORDS = 'Reply with the single word QUEUED.';
-const ASK_OVER_TEXT_OFFSETS = { words: 6953, cleared: 7641 } as const;
+const ASK_OVER_TEXT_OFFSETS = { words: 6953, emptied: 7194, cleared: 7641 } as const;
 
 export function askOverTextScreen(state: keyof typeof ASK_OVER_TEXT_OFFSETS): Promise<ScreenSnapshot> {
   const raw = readFileSync(join(DIR, 'claude-screens', 'ask-over-text-2.1.348.ansi'));
@@ -361,28 +363,79 @@ export function suggestionScreen(size: SuggestionSize, state: SuggestionState): 
 }
 
 /* Claude Code 2.1.355's dialogs that block the agent (dialogScreen): each
-   file is the raw pty output of one launch at 120x32, from its spawn to the
-   frame end that drew the dialog, recorded on 22 Dec 2026 through a Python
-   pty (TERM=xterm-256color, answering the cursor position and device
+   file is the raw pty output of one launch, from its spawn to the frame end
+   that drew the last dialog it holds, recorded on 22 Dec 2026 through a
+   Python pty (TERM=xterm-256color, answering the cursor position and device
    attributes queries) in a scratch project outside any repository, with
    Haiku and hooks that only log, and with the scratch folder's path
-   replaced by one of the same length. `mcp-permission-held` is the permission dialog of a
-   claude.ai connector's read tool (Claude Docs' guide) while a
+   replaced by one of the same length. Each is at 120x32 unless its name
+   gives 100x24 (DialogSize). `mcp-permission-held` is the permission dialog
+   of a claude.ai connector's read tool (Claude Docs' guide) while a
    PermissionRequest hook held it; `mcp-permission-write` the dialog of the
    same connector's write tool (Claude Docs' create); `mcp-permission-rui`
    the dialog of a stdio MCP tool marked requiresUserInteraction, which
    offers no lasting allow; `bash-permission` a Bash command's dialog; and
-   `elicitation` an MCP server's request for input. */
-export type DialogRecording = 'mcp-permission-held' | 'mcp-permission-write' | 'mcp-permission-rui' | 'bash-permission' | 'elicitation';
+   `elicitation` an MCP server's request for input.
+
+   The both-ways measurement's recordings of 22 Dec 2026, each cut at the
+   frame end of its last case (DIALOG_OFFSETS gives each case's frame end):
+   `askuserquestion-proceed` AskUserQuestion asking "Do you want to
+   proceed?", one question and then two; `unknown-headers` WebSearch's
+   dialog under "Tool use", NotebookEdit's under "Edit notebook", Read's
+   under "Read file" for a file outside the project, and a background
+   agent's Bash dialog, whose header row ends in a key hint;
+   `tall-write-edit` a Write and an Edit dialog taller than the screen, at
+   both sizes, with the Edit dialog's one frame that still drew its header;
+   `tall-bash` a Bash dialog of 40 command rows, at both sizes; and
+   `slash-panels-idle` and `slash-panels-busy` the panels /mcp,
+   /permissions, /hooks, /resume, /memory, /config (/status), /plugin and
+   /export open over an idle agent, and /permissions, /hooks, /resume,
+   /memory and /config over one that runs `sleep`. */
+export type DialogRecording = 'mcp-permission-held' | 'mcp-permission-write' | 'mcp-permission-rui' | 'bash-permission' | 'elicitation'
+  | 'askuserquestion-proceed' | 'unknown-headers' | 'tall-write-edit' | 'tall-bash' | 'slash-panels-idle' | 'slash-panels-busy';
+export type DialogSize = '120x32' | '100x24';
+
+/* Each case's frame end in its recording, at each size it was recorded at. */
+export const DIALOG_OFFSETS = {
+  askuserquestion: { one: 10710, two: 22621 },
+  unknownHeaders: { webSearch: 18452, notebookEdit: 35727, read: 48655, backgroundBash: 89219 },
+  tallWriteEdit: {
+    '120x32': { write: 12401, editHeader: 33941, edit: 48883 },
+    '100x24': { write: 13187, editHeader: 33205, edit: 46492 },
+  },
+  slashPanelsIdle: { mcp: 11820, permissions: 22137, hooks: 43977, resume: 54507, memory: 64517, config: 75584, plugin: 95909, export: 108518 },
+  slashPanelsBusy: { permissions: 36402, hooks: 58483, resume: 69014, memory: 78891 },
+} as const;
 
 /* A dialog recording's bytes, and its screen at the end or at `offset`. */
-export function dialogRecording(recording: DialogRecording): Buffer {
-  return readFileSync(join(DIR, 'claude-screens', `${recording}-2.1.355-120x32.ansi`));
+export function dialogRecording(recording: DialogRecording, size: DialogSize = '120x32'): Buffer {
+  return readFileSync(join(DIR, 'claude-screens', `${recording}-2.1.355-${size}.ansi`));
 }
 
-export function dialogScreen(recording: DialogRecording, offset?: number): Promise<ScreenSnapshot> {
-  const raw = dialogRecording(recording);
-  return renderScreen(120, 32, offset === undefined ? raw : raw.subarray(0, offset));
+export function dialogScreen(recording: DialogRecording, offset?: number, size: DialogSize = '120x32'): Promise<ScreenSnapshot> {
+  const raw = dialogRecording(recording, size);
+  const [cols, rows] = size.split('x').map(Number);
+  return renderScreen(cols, rows, offset === undefined ? raw : raw.subarray(0, offset));
+}
+
+/* A dialog recording's screen at each synchronized-output end
+   (ESC [ ? 2026 l), with that frame end's offset, written to one terminal
+   in order. */
+export async function dialogFrameScreens(recording: DialogRecording, size: DialogSize = '120x32'): Promise<readonly { end: number; screen: ScreenSnapshot }[]> {
+  const raw = dialogRecording(recording, size);
+  const [cols, rows] = size.split('x').map(Number);
+  const terminal = new Terminal({ ...SCREEN_TERMINAL_OPTIONS, cols, rows });
+  const frameEnd = '\x1b[?2026l';
+  const frames: { end: number; screen: ScreenSnapshot }[] = [];
+  let from = 0;
+  for (let at = raw.indexOf(frameEnd); at !== -1; at = raw.indexOf(frameEnd, at + 1)) {
+    const end = at + frameEnd.length;
+    await new Promise<void>((done) => { terminal.write(raw.subarray(from, end), done); });
+    from = end;
+    frames.push({ end, screen: snapshotOf(terminal) });
+  }
+  terminal.dispose();
+  return frames;
 }
 
 /* Claude Code's prompt suggestion under its own block cursor

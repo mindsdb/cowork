@@ -3912,7 +3912,8 @@ export const AGENT_VIEW_SCREEN_TOOL_MAX_CHARS = 200;
    screen (claude-screen.ts's readScreenDialog): Claude Code's tool
    permission dialog, or a dialog that is neither that nor one Factory
    handles elsewhere or leaves alone on purpose. Desktop main posts
-   `unreadable` only while the session's row reads `waiting`. */
+   `unreadable` only while the session's row reads `waiting` for something
+   other than "dialog open". */
 export const AGENT_VIEW_SCREEN_DIALOGS = ['permission', 'unreadable'] as const;
 export type AgentViewScreenDialog = typeof AGENT_VIEW_SCREEN_DIALOGS[number];
 
@@ -3934,9 +3935,12 @@ export interface AgentViewSession {
   readonly spawned_at: string;
   /* null: the list had no row with this pid. */
   readonly row: AgentViewRow | null;
-  /* null: no dialog that blocks the agent shows, or the mirror could not be
-     read. */
-  readonly screen: AgentViewScreen | null;
+  /* null: desktop main read the screen and no dialog that blocks the agent
+     shows, or the tab has no screen to read for as long as its pty host
+     lasts (no mirror, a dropped mirror or a host that is gone). Left out:
+     this one read timed out or threw, and the sidecar keeps its last
+     reading. */
+  readonly screen?: AgentViewScreen | null;
 }
 
 export interface AgentViewRequest {

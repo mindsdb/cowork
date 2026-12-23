@@ -30,10 +30,18 @@
  * dialog on it: `permission` with the tool's label, cut to
  * AGENT_VIEW_SCREEN_TOOL_MAX_CHARS, or `unreadable`. A permission dialog
  * posts whatever the row says, but an `unreadable` dialog posts only while
- * the process's row reads `waiting`, as an MCP server's request for input
- * does: a panel the user's own keys open over an idle or busy agent, as
- * /mcp's, blocks nothing. A screen the mirror can't give, or a read that
- * fails, posts null.
+ * the process's row reads `waiting` for something other than "dialog open"
+ * (PANEL_WAITING_FOR), as under an MCP server's request for input ("input
+ * needed"). Claude Code 2.1.355 lists an agent as waiting for "dialog open"
+ * while a panel the user's own keys open shows, as /mcp's, even over a busy
+ * agent, and such a panel blocks nothing. A screen read that found no
+ * dialog, or a dialog the row doesn't let through, posts a null screen. A
+ * tab whose screen can't be read for as long as its pty host lasts (no
+ * mirror, a dropped mirror or a host that is gone) posts a null screen too,
+ * since the sidecar holds a Terminal-only ask open while its last reading
+ * shows a dialog. A read that fails only this once, a timeout or a read
+ * that throws, leaves the screen out of that session, so the sidecar keeps
+ * its last reading.
  *
  * The poll keeps the newest read of each session: the row's status and what
  * it waits for, with the sidecar's turn. agent-stop.ts reads it before a
@@ -54,7 +62,7 @@ import {
   type AgentViewAnswer, type AgentViewRequest, type AgentViewScreen, type AgentViewSession, type AgentViewStatus, type AgentViewTurn,
 } from '../../shared/factory-contract';
 import { createAgentStops, validStopSessionId, type AgentStops, type ClaudeAgentRead, type StopConnection } from './agent-stop';
-import { readScreenDialog, screenOf, type ScreenRead } from './claude-screen';
+import { readScreenDialog, type ScreenRead } from './claude-screen';
 import { DISABLE_AGENT_VIEW } from './launch-env';
 import type { FactoryLauncher } from './launcher';
 import { claudeConfigLocations } from './permission-keys';
@@ -207,35 +215,52 @@ function agentViewTurns(answer: AgentViewAnswer): ReadonlyMap<string, AgentViewT
   return turns.size === answer.sessions.length ? turns : null;
 }
 
+/* What Claude Code 2.1.355's row waits for while a panel the user's own
+   keys open shows, over an idle or a busy agent alike. AskUserQuestion and
+   an MCP server's request for input wait for "input needed", and a
+   permission dialog and plan approval for "permission prompt". */
+const PANEL_WAITING_FOR = 'dialog open';
+
+/* What a poll's screen read found: the dialog that blocks the agent, null
+   when the screen shows none or the tab has no screen to read, or undefined
+   when this one read failed. */
+export type ScreenDialogRead = AgentViewScreen | null | undefined;
+
 /* The screen dialog a session posts: a permission dialog whatever the row
-   says, and an `unreadable` one only while the row says the agent waits,
-   since a panel the user's own keys open over an idle or busy agent blocks
-   nothing. */
+   says, and an `unreadable` one only while the row says the agent waits
+   for something other than a panel (PANEL_WAITING_FOR), since a panel the
+   user's own keys open blocks nothing. */
 function postedScreen(row: AgentListRow | null, screen: AgentViewScreen | null): AgentViewScreen | null {
-  if (!screen || (screen.dialog === 'unreadable' && row?.status !== 'waiting')) return null;
+  const waits = row?.status === 'waiting' && row.waitingFor !== PANEL_WAITING_FOR;
+  if (!screen || (screen.dialog === 'unreadable' && !waits)) return null;
   return { dialog: screen.dialog, tool: screen.tool === null ? null : boundedText(screen.tool, AGENT_VIEW_SCREEN_TOOL_MAX_CHARS) };
 }
 
 /* One session of an agent-view post: the process, its spawn time, its row
    and the dialog on its screen (postedScreen), with the tool's label cut to
-   its bound. */
-export function agentViewSession(claude: ClaudeProcess, row: AgentListRow | null, screen: AgentViewScreen | null): AgentViewSession {
-  return {
+   its bound, or no screen at all when this one read failed. */
+export function agentViewSession(claude: ClaudeProcess, row: AgentListRow | null, screen: ScreenDialogRead): AgentViewSession {
+  const session: AgentViewSession = {
     session_id: claude.sessionId, launch_seq: claude.launchSeq, pid: claude.pid,
     spawned_at: new Date(claude.spawnedAt).toISOString(),
     row: row && { status: row.status, waiting_for: row.waitingFor },
-    screen: postedScreen(row, screen),
   };
+  return screen === undefined ? session : { ...session, screen: postedScreen(row, screen) };
 }
 
-/* The dialog that blocks the agent on the process's screen, or null when
-   none does or the screen can't be read. */
-export async function screenDialog(claude: ClaudeProcess): Promise<AgentViewScreen | null> {
+/* The dialog that blocks the agent on the process's screen, null when none
+   does or when the tab has no screen to read for as long as its pty host
+   lasts (ScreenUnread), or undefined when the read timed out or threw. A
+   lasting failure must read null: the sidecar keeps its last reading while
+   the screen is left out, and a held dialog would keep its Terminal-only
+   ask open after the user answered it. */
+export async function screenDialog(claude: ClaudeProcess): Promise<ScreenDialogRead> {
   try {
-    const screen = screenOf(await claude.readScreen());
-    return screen && readScreenDialog(screen);
+    const read = await claude.readScreen();
+    if (read.kind === 'read') return readScreenDialog(read.screen);
+    return read.reason === 'timeout' ? undefined : null;
   } catch {
-    return null;
+    return undefined;
   }
 }
 
@@ -438,7 +463,7 @@ export function createAgentList(deps: AgentListDeps) {
     const screens = new Map(processes.map(claude => [claude.sessionId, screenDialog(claude)]));
     const results = await Promise.all([...folders].map(([folder, members]) => readFolder(folder, members)));
     const observed = results.flatMap(result => result ?? []).slice(0, AGENT_VIEW_SESSIONS_MAX);
-    const dialogs = await Promise.all(observed.map(({ claude }) => screens.get(claude.sessionId) ?? null));
+    const dialogs = await Promise.all(observed.map(({ claude }) => screens.get(claude.sessionId)));
     if (lifecycle !== generation || observed.length === 0) return;
     const turns = await postAgentView(connection, {
       polled_at: polledAt, sessions: observed.map(({ claude, row }, index) => agentViewSession(claude, row, dialogs[index])),

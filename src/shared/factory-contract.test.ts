@@ -2581,6 +2581,10 @@ describe('the factory launch contract with the sidecar', () => {
     const unreadable: ClaudeProcess = {
       ...listed, sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000003', launchSeq: 8, pid: 4244, spawnedAt: Date.UTC(2026, 11, 6, 9, 30, 2),
     };
+    /* A tab whose screen read failed, whose session leaves the screen out. */
+    const unread: ClaudeProcess = {
+      ...listed, sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000004', launchSeq: 9, pid: 4245, spawnedAt: Date.UTC(2026, 11, 6, 9, 30, 3),
+    };
     /* A tool label at its bound, which the sidecar's max_length takes. */
     const label = `Claude Docs — ${'Create doc, tab, or comment '.repeat(8)}`;
     const body = {
@@ -2589,9 +2593,11 @@ describe('the factory launch contract with the sidecar', () => {
         agentViewSession(listed, { pid: listed.pid, status: 'waiting', waitingFor: 'permission prompt' }, { dialog: 'permission', tool: label }),
         agentViewSession(unlisted, null, null),
         agentViewSession(unreadable, { pid: unreadable.pid, status: 'busy', waitingFor: null }, { dialog: 'unreadable', tool: null }),
+        agentViewSession(unread, { pid: unread.pid, status: 'waiting', waitingFor: 'permission prompt' }, undefined),
       ],
     } satisfies AgentViewRequest;
     expect(body.sessions[0].screen?.tool).toHaveLength(AGENT_VIEW_SCREEN_TOOL_MAX_CHARS);
+    expect('screen' in body.sessions[3]).toBe(false);
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
       'from typing import get_args',
@@ -2602,10 +2608,12 @@ describe('the factory launch contract with the sidecar', () => {
       'body = json.loads(raw)',
       'pairs = [(AgentViewPoll, body)] + [(AgentViewSession, s) for s in body["sessions"]]',
       'pairs += [(AgentViewRow, s["row"]) for s in body["sessions"] if s["row"] is not None]',
-      'pairs += [(AgentViewScreen, s["screen"]) for s in body["sessions"] if s["screen"] is not None]',
-      'assert [s.screen.model_dump() if s.screen else None for s in poll.sessions] == [s["screen"] for s in body["sessions"]]',
+      'pairs += [(AgentViewScreen, s["screen"]) for s in body["sessions"] if s.get("screen") is not None]',
+      'assert [s.screen.model_dump() if s.screen else None for s in poll.sessions] == [s.get("screen") for s in body["sessions"]]',
+      '# The sidecar tells a left-out screen from a null one.',
+      'assert ["screen" in s.model_fields_set for s in poll.sessions] == ["screen" in s for s in body["sessions"]]',
       'for model, fields in pairs:',
-      '    assert set(fields) == set(model.model_fields), (model.__name__, tuple(fields), tuple(model.model_fields))',
+      '    assert set(fields) | ({"screen"} if model is AgentViewSession else set()) == set(model.model_fields), (model.__name__, tuple(fields), tuple(model.model_fields))',
       'spawns = [round(s.spawned_at.timestamp() * 1000) for s in poll.sessions]',
       'print(json.dumps([list(get_args(AgentViewStatus)), list(get_args(TerminalReason)), spawns, list(get_args(ReplaceReason))]))',
     ].join('\n')], { input: JSON.stringify(body), encoding: 'utf8', timeout: 25_000 });
@@ -2614,7 +2622,7 @@ describe('the factory launch contract with the sidecar', () => {
     expect([...ASK_TERMINAL_REASONS].sort()).toEqual(reasons.sort());
     /* The reasons a Replace ask's proposal names, which the card and the Inbox's row say. */
     expect([...REPLACE_REASONS].sort()).toEqual(replaceReasons.sort());
-    expect(spawns).toEqual([listed.spawnedAt, unlisted.spawnedAt, unreadable.spawnedAt]);
+    expect(spawns).toEqual([listed.spawnedAt, unlisted.spawnedAt, unreadable.spawnedAt, unread.spawnedAt]);
   }, 30_000);
 
   it.skipIf(!sidecar)('matches the sidecar stop protocol and every stop row label', () => {

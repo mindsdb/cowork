@@ -3,10 +3,10 @@ import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import {
-  ASK_OVER_TEXT_WORDS, BLOCK_CURSOR_RECORDINGS, CONFIG_DIR_WORDS, DEV_RUN_FOLDER, RELEASE_FOLDER, SCREEN_MANIFEST,
-  SCREEN_MANIFEST_348, SUGGESTION_DRAFT, SUGGESTION_SIZES, SUGGESTION_TEXT, askOverTextScreen, blockCursorScreen, configDirWarning, dialogRecording,
-  dialogScreen, fixtureScreen, fixtureScreen348, fixtureScreens, fixtureScreens348, inputScreen, keyDrawScreens, renderScreen, suggestionScreen,
-  tallBoxScreen, transcriptScreen, warningRows, withRowsUnderBox, type DialogRecording,
+  ASK_OVER_TEXT_WORDS, BLOCK_CURSOR_RECORDINGS, CONFIG_DIR_WORDS, DEV_RUN_FOLDER, DIALOG_OFFSETS, RELEASE_FOLDER, SCREEN_MANIFEST,
+  SCREEN_MANIFEST_348, SUGGESTION_DRAFT, SUGGESTION_SIZES, SUGGESTION_TEXT, askOverTextScreen, blockCursorScreen, configDirWarning, dialogFrameScreens,
+  dialogRecording, dialogScreen, fixtureScreen, fixtureScreen348, fixtureScreens, fixtureScreens348, inputScreen, keyDrawScreens, renderScreen,
+  suggestionScreen, tallBoxScreen, transcriptScreen, warningRows, withRowsUnderBox, type DialogRecording, type DialogSize,
 } from '../../../tests/helpers/claudeScreens';
 import type { AgentViewScreen } from '../../shared/factory-contract';
 import { mindshubConfigDir } from '../coding-resume';
@@ -1728,5 +1728,160 @@ describe('the dialog that blocks the agent, for the agent-list poll', () => {
     expect(readScreenDialog(quoted)).toBeNull();
     expect(readScreenDialog(await fixtureScreen('auto-teach-dialog').then((replayed) => replayed.screen))).toBeNull();
     expect(readScreenDialog(await fixtureScreen('agents-view').then((replayed) => replayed.screen))).toBeNull();
+  });
+});
+
+/*
+ * The both-ways measurement's Claude Code 2.1.355 recordings for the
+ * dialog that blocks the agent (readScreenDialog): AskUserQuestion asking
+ * "Do you want to proceed?", the dialogs under headers the first rules had
+ * no tool for, dialogs taller than the screen, and the panels slash
+ * commands open; and Claude Code 2.1.348's dialog over a box that just
+ * emptied.
+ */
+describe('the dialog that blocks the agent, on the both-ways recordings', () => {
+  const COLS = 120;
+  const rule = '─'.repeat(COLS);
+  const DASHED = '╌'.repeat(COLS);
+  const drawn = (texts: readonly string[]): ScreenSnapshot => ({ cols: COLS, rows: texts.map((text) => [{ text, dim: false }]) });
+  const PANELS_IDLE = DIALOG_OFFSETS.slashPanelsIdle;
+  const PANELS_BUSY = DIALOG_OFFSETS.slashPanelsBusy;
+
+  /* Each frame end's read in order, each run of equal reads once. */
+  const runsOf = async (recording: DialogRecording, size: DialogSize = '120x32'): Promise<(AgentViewScreen | null)[]> => {
+    const reads = (await dialogFrameScreens(recording, size)).map(({ screen }) => readScreenDialog(screen));
+    return reads.reduce<(AgentViewScreen | null)[]>((kept, read) => (
+      kept.length > 0 && JSON.stringify(kept.at(-1)) === JSON.stringify(read) ? kept : [...kept, read]), []);
+  };
+  const permission = (tool: string | null): AgentViewScreen => ({ dialog: 'permission', tool });
+  const unreadable: AgentViewScreen = { dialog: 'unreadable', tool: null };
+
+  /* AskUserQuestion draws "  Ask · Proceed" (or "  Ask  Proceed   Target
+     Submit") over its question, a row no permission dialog draws. */
+  it('reads AskUserQuestion asking "Do you want to proceed?" as unreadable, with one question and with two', async () => {
+    expect(readScreenDialog(await dialogScreen('askuserquestion-proceed', DIALOG_OFFSETS.askuserquestion.one))).toEqual(unreadable);
+    expect(readScreenDialog(await dialogScreen('askuserquestion-proceed', DIALOG_OFFSETS.askuserquestion.two))).toEqual(unreadable);
+    expect(await runsOf('askuserquestion-proceed')).toEqual([null, unreadable, null, unreadable]);
+  });
+
+  /* AskUserQuestion and an MCP server's request for input draw their
+     question and choices two blanks in, where a permission dialog draws
+     its own one blank in. */
+  it('reads a two-blank "Do you want to proceed?" as unreadable, with the Ask row off the top or under a rule', () => {
+    const options = (label: string) => Array.from({ length: 10 }, (_, i) => `       ${label} ${i} of the migration.`);
+    const ask = ['  Do you want to proceed?', '  ❯ 1. Yes', ...options('Proceed with step'), '    2. No', ...options('Stop before step'),
+      '    3. Type something else', '', '  ↑/↓ to navigate · enter to select · esc to cancel'];
+    /* A tall AskUserQuestion whose rule and "  Ask · Proceed" row went off the top. */
+    expect(readScreenDialog(drawn(ask))).toEqual(unreadable);
+    /* An MCP server's request for input under its rule. */
+    expect(readScreenDialog(drawn([' ▐▛███▛█   Claude Code v2.1.355', '', '  Calling probe-srv…', '', rule, '  MCP server \u201cprobe-srv\u201d requests your input',
+      '  Do you want to proceed?', '', '  ❯ 1. Yes', '    2. No', '', '  ↑/↓ to navigate · esc to cancel']))).toEqual(unreadable);
+    /* The same tall layout one blank in is a permission dialog. */
+    expect(readScreenDialog(drawn([' Do you want to proceed?', ' ❯ 1. Yes', '   2. No', '', ' Esc to cancel']))).toEqual(permission(null));
+  });
+
+  it('reads WebSearch, NotebookEdit, Read and a background agent\u2019s Bash with their tools', async () => {
+    const at = async (offset: number) => readScreenDialog(await dialogScreen('unknown-headers', offset));
+    const { webSearch, notebookEdit, read, backgroundBash } = DIALOG_OFFSETS.unknownHeaders;
+    /* "Tool use" with " │ This tool: Web Search" over the question. */
+    expect(await at(webSearch)).toEqual(permission('WebSearch'));
+    expect(await at(notebookEdit)).toEqual(permission('NotebookEdit'));
+    expect(await at(read)).toEqual(permission('Read'));
+    /* " Bash command · from the general-purpose agent", then a key hint. */
+    expect(await at(backgroundBash)).toEqual(permission('Bash'));
+    expect(await runsOf('unknown-headers')).toEqual([
+      null, permission('WebSearch'), null, permission('NotebookEdit'), null, permission('Read'), null, permission('Bash'),
+    ]);
+  });
+
+  it.each<DialogSize>(['120x32', '100x24'])('reads a Write and an Edit dialog taller than the %s screen by their questions', async (size) => {
+    const offsets = DIALOG_OFFSETS.tallWriteEdit[size];
+    const at = async (offset: number) => readScreenDialog(await dialogScreen('tall-write-edit', offset, size));
+    /* " Do you want to create big.md?" under the file's last rows. */
+    expect(await at(offsets.write)).toEqual(permission('Write'));
+    /* The one frame that drew " Edit file" before the header went off. */
+    expect(await at(offsets.editHeader)).toEqual(permission('Edit'));
+    /* " Do you want to make this edit to long.txt?" */
+    expect(await at(offsets.edit)).toEqual(permission('Edit'));
+    expect(await runsOf('tall-write-edit', size)).toEqual([null, permission('Write'), null, permission('Edit')]);
+  });
+
+  /* Its second choice offers a rule for its commands, wrapped onto the next
+     rows at 100x24: " … and touch tall-5.txt commands in". */
+  it.each<DialogSize>(['120x32', '100x24'])('reads a Bash dialog taller than the %s screen as Bash, by the rule its choice offers', async (size) => {
+    expect(readScreenDialog(await dialogScreen('tall-bash', undefined, size))).toEqual(permission('Bash'));
+    expect(await runsOf('tall-bash', size)).toEqual([null, permission('Bash')]);
+  });
+
+  it('names no tool for a dialog taller than the screen that names none, and no Bash for an MCP tool\u2019s rule', () => {
+    const tail = ['', ' Do you want to proceed?', ' ❯ 1. Yes'];
+    /* A Bash dialog that offers no rule for its commands. */
+    expect(readScreenDialog(drawn([' │ touch tall-39.txt', ' │ touch tall-40.txt', DASHED, ...tail, '   2. No', '', ' Esc to cancel'])))
+      .toEqual(permission(null));
+    /* Claude Code 2.1.3xx offered the same words for an MCP tool, under its
+       description. */
+    expect(readScreenDialog(drawn([' text: "hello"', DASHED, ' About the probe — Ping Note Tool:', ' │ Test tool. Call it with text.', ...tail,
+      "   2. Yes, and don't ask again for probe — Ping Note commands in /tmp/p", '   3. No']))).toEqual(permission(null));
+    /* 2.1.355's MCP dialog names its tool over the question. */
+    expect(readScreenDialog(drawn([' items: ["topic.index"]', DASHED, ' (ctrl+o to expand description)', '', ' │ This tool: Claude Docs — Guide',
+      ' Do you want to proceed?', ' ❯ 1. Yes', '   3. No']))).toEqual(permission('Claude Docs — Guide'));
+  });
+
+  /* Over a box, the rows over it hold the transcript, the agent's own
+     words included, so a question there names no dialog by itself. */
+  it('never reads a question that names its tool as a dialog whose header went off, over an input box', () => {
+    const question = [' Do you want to create big.md?', ' ❯ 1. Yes', '   2. No', ''];
+    expect(readScreenDialog(drawn([...question, '  Send or clear your message to answer', rule, '❯ fix the test', rule, '  ⏸ manual mode on'])))
+      .toBeNull();
+    expect(readScreenDialog(drawn([...question, '  You can answer in a moment', rule, '❯', rule, '  ⏸ manual mode on']))).toBeNull();
+    expect(readScreenDialog(drawn(question))).toEqual(permission('Write'));
+  });
+
+  it.each<[string, DialogRecording, number]>([
+    ['/mcp', 'slash-panels-idle', PANELS_IDLE.mcp],
+    ['/permissions', 'slash-panels-idle', PANELS_IDLE.permissions],
+    ['/hooks', 'slash-panels-idle', PANELS_IDLE.hooks],
+    ['/resume', 'slash-panels-idle', PANELS_IDLE.resume],
+    ['/memory', 'slash-panels-idle', PANELS_IDLE.memory],
+    ['/status', 'slash-panels-idle', PANELS_IDLE.config],
+    ['/plugin', 'slash-panels-idle', PANELS_IDLE.plugin],
+    ['/export', 'slash-panels-idle', PANELS_IDLE.export],
+    ['/permissions over a busy agent', 'slash-panels-busy', PANELS_BUSY.permissions],
+    ['/hooks over a busy agent', 'slash-panels-busy', PANELS_BUSY.hooks],
+    ['/resume over a busy agent', 'slash-panels-busy', PANELS_BUSY.resume],
+    ['/memory over a busy agent', 'slash-panels-busy', PANELS_BUSY.memory],
+  ])('reads the %s panel as no dialog', async (_panel, recording, offset) => {
+    const screen = await dialogScreen(recording, offset);
+    expect(readInputArea(screen)).toBeNull();
+    expect(dialogShows(screen)).toBe(true);
+    expect(readScreenDialog(screen)).toBeNull();
+  });
+
+  /* Each panel draws its title first under its rule. A request for input
+     draws its message two blanks in too, and one word of it can be a
+     panel's title. */
+  it.each(['MCP servers', 'Hooks', 'Memory', 'Export conversation'])(
+    'reads a request for input whose message row reads "%s" as unreadable', (message) => {
+      expect(readScreenDialog(drawn(['', rule, '  MCP server \u201cnotes\u201d requests your input', '', `  ${message}`, '',
+        '  ❯ 1. Accept', '    2. Decline', '', '  ↑/↓ to navigate · enter to select · esc to cancel']))).toEqual(unreadable);
+    });
+
+  it.each<DialogRecording>(['slash-panels-idle', 'slash-panels-busy'])('reads no dialog on any frame end of the %s recording', async (recording) => {
+    expect(await runsOf(recording)).toEqual([null]);
+  });
+
+  /* Claude Code 2.1.348 draws "You can answer in a moment" over the box for
+     the frame after the box empties, before the dialog takes its place. */
+  it('reads the permission dialog over a box that just emptied, and no dialog over the box before the dialog drew', async () => {
+    const emptied = await askOverTextScreen('emptied');
+    expect(readInputArea(emptied)?.text).toBe('');
+    expect(readScreenDialog(emptied)).toEqual(permission('Bash'));
+    const raw = readFileSync(join(SCREENS_DIR, 'ask-over-text-2.1.348.ansi'));
+    const ends: number[] = [];
+    for (let at = raw.indexOf('\x1b[?2026l'); at !== -1; at = raw.indexOf('\x1b[?2026l', at + 1)) ends.push(at + 8);
+    const reads = await Promise.all(ends.map(async (end) => readScreenDialog(await renderScreen(120, 32, raw.subarray(0, end)))));
+    const first = reads.findIndex((read) => read !== null);
+    expect(first).toBeGreaterThan(0);
+    expect(reads.slice(first)).toEqual(reads.slice(first).map(() => permission('Bash')));
   });
 });

@@ -2,7 +2,7 @@ import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { dialogScreen } from '../../../tests/helpers/claudeScreens';
+import { DIALOG_OFFSETS, dialogScreen } from '../../../tests/helpers/claudeScreens';
 import { AGENT_VIEW_PATH, type AgentViewRequest } from '../../shared/factory-contract';
 import {
   AGENT_LIST_SETTINGS, boundedWaitingFor, createAgentList, parseAgentList, runClaudeAgents, type AgentListRun, type ClaudeProcess,
@@ -24,6 +24,8 @@ beforeAll(async () => {
     SCREENS.set(name, await dialogScreen(name));
   }
   SCREENS.set('idle', await dialogScreen('bash-permission', 1_000));
+  SCREENS.set('mcp-panel', await dialogScreen('slash-panels-idle', DIALOG_OFFSETS.slashPanelsIdle.mcp));
+  SCREENS.set('memory-panel-busy', await dialogScreen('slash-panels-busy', DIALOG_OFFSETS.slashPanelsBusy.memory));
 });
 const shows = (name: string) => async (): Promise<ScreenRead> => ({ kind: 'read', screen: SCREENS.get(name)! });
 
@@ -491,23 +493,73 @@ describe('the agent-list poll', () => {
     ]);
   });
 
+  /* Claude Code 2.1.355 lists an agent as waiting for "dialog open" while
+     a panel the user's own keys open shows, over an idle or a busy agent. */
+  it('posts no screen for an unreadable dialog over a row that waits for "dialog open", and the same dialog over "input needed"', async () => {
+    const panel = claude(1, {}, shows('elicitation'));
+    const asking = claude(2, {}, shows('elicitation'));
+    const h = harness();
+    h.spawn(panel, asking);
+    h.rows.set(panel.pid, { pid: panel.pid, status: 'waiting', waitingFor: 'dialog open' });
+    h.rows.set(asking.pid, { pid: asking.pid, status: 'waiting', waitingFor: 'input needed' });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.posts[0].sessions.map(s => [s.row, s.screen])).toEqual([
+      [{ status: 'waiting', waiting_for: 'dialog open' }, null],
+      [{ status: 'waiting', waiting_for: 'input needed' }, { dialog: 'unreadable', tool: null }],
+    ]);
+  });
+
+  it('posts a null screen for the recorded /mcp and /memory panels, whatever the row says', async () => {
+    const idle = claude(1, {}, shows('mcp-panel'));
+    const busy = claude(2, {}, shows('memory-panel-busy'));
+    const h = harness();
+    h.spawn(idle, busy);
+    for (const agent of [idle, busy]) h.rows.set(agent.pid, { pid: agent.pid, status: 'waiting', waitingFor: 'input needed' });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.posts[0].sessions.map(s => s.screen)).toEqual([null, null]);
+  });
+
+  /* These failures last as long as the tab's pty host. The sidecar keeps its
+     last reading while the screen is left out, so a left-out screen would
+     hold a Terminal-only ask open after the user answered it. */
   it.each<[string, () => Promise<ScreenRead>]>([
     ['gives no mirror', NO_MIRROR],
-    ['times out', async () => ({ kind: 'unread', reason: 'timeout' })],
+    ['lost its mirror', async () => ({ kind: 'unread', reason: 'mirror_dropped' })],
     ['lost its host', async () => ({ kind: 'unread', reason: 'host_gone' })],
+  ])('posts a null screen for a tab whose screen read %s, after a poll that read its dialog', async (_case, lasting) => {
+    let read: () => Promise<ScreenRead> = shows('mcp-permission-held');
+    const agent = claude(1, {}, () => read());
+    const h = harness();
+    h.spawn(agent);
+    h.rows.set(agent.pid, { pid: agent.pid, status: 'waiting', waitingFor: 'permission prompt' });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.posts[0].sessions[0].screen).toEqual({ dialog: 'permission', tool: 'Claude Docs — Guide' });
+    read = lasting;
+    h.rows.set(agent.pid, { pid: agent.pid, status: 'busy' });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.posts[1].sessions[0]).toEqual({ session_id: agent.sessionId, launch_seq: 41, pid: 4241, spawned_at: '2026-12-06T09:29:01.000Z',
+      row: { status: 'busy', waiting_for: null }, screen: null });
+  });
+
+  it.each<[string, () => Promise<ScreenRead>]>([
+    ['times out', async () => ({ kind: 'unread', reason: 'timeout' })],
     ['rejects', async () => { throw new Error('pty host closed'); }],
     ['throws', () => { throw new Error('pty host closed'); }],
     ['gives a screen the reader cannot take', async () => ({ kind: 'read', screen: { cols: 120, rows: null } as never })],
-  ])('posts a null screen for a tab whose screen read %s, and still posts its row and the other tabs\u2019 screens', async (_case, readScreen) => {
+  ])('leaves the screen out for a tab whose screen read %s, and still posts its row and the other tabs\u2019 screens', async (_case, readScreen) => {
     const failing = claude(1, {}, readScreen);
     const asking = claude(2, {}, shows('mcp-permission-held'));
+    const idle = claude(3, {}, shows('idle'));
     const h = harness();
-    h.spawn(failing, asking);
+    h.spawn(failing, asking, idle);
     await vi.advanceTimersByTimeAsync(5_000);
-    expect(h.posts[0].sessions.map(s => [s.row, s.screen])).toEqual([
-      [{ status: 'busy', waiting_for: null }, null],
-      [{ status: 'busy', waiting_for: null }, { dialog: 'permission', tool: 'Claude Docs — Guide' }],
-    ]);
+    const [left, read, empty] = h.posts[0].sessions;
+    expect(left).toEqual({ session_id: failing.sessionId, launch_seq: 41, pid: 4241, spawned_at: '2026-12-06T09:29:01.000Z',
+      row: { status: 'busy', waiting_for: null } });
+    expect('screen' in left).toBe(false);
+    expect(read.screen).toEqual({ dialog: 'permission', tool: 'Claude Docs — Guide' });
+    /* A read that found no dialog still sends null. */
+    expect('screen' in empty && empty.screen).toBeNull();
     expect(await h.list.read(failing.sessionId)).toMatchObject({ status: 'busy' });
   });
 
