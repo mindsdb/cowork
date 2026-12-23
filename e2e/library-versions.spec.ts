@@ -1,4 +1,5 @@
 import { test, expect, type Locator } from '@playwright/test';
+import { SUPPORTED_LOCALES } from '../src/shared/i18n/locales';
 import { buttonRow } from './helpers/button-row';
 
 /* A quiet stream lets the fixture show the list read when the window opens. */
@@ -46,6 +47,24 @@ test('keeps the Activity list at 640 px at most in a wide pane', async ({ page }
   await expect(list.getByRole('listitem')).toHaveCount(4);
   expect((await list.boundingBox())!.width).toBe(640);
 });
+
+/* The Versions panel is 330px wide, the narrowest place that lists versions.
+   A run of saves offers all three: Compare, Restore and ⋯ with Show diff. */
+for (const lang of SUPPORTED_LOCALES) {
+  test(`keeps a run's Compare, Restore and ⋯ on one line in the Versions panel, in ${lang}`, async ({ page }) => {
+    await page.goto(`/?versions=runs&panel=1&lang=${lang}`);
+    await expect(page.locator('html')).toHaveAttribute('lang', lang);
+    const panel = page.getByRole('complementary');
+    expect((await panel.boundingBox())!.width).toBe(330);
+    /* The run the user typed, versions 5 to 7, under two later versions. */
+    await panel.getByRole('listitem').nth(2).getByRole('button').first().click();
+    const buttons = panel.locator('.btn.icon').locator('..').getByRole('button');
+    await expect(buttons).toHaveCount(3);
+    expect(await buttonRow(buttons, panel)).toEqual({ answers: 2, lines: 1, heights: [28], inside: true, wrapped: [] });
+    /* No label is cut, and none runs past its button. */
+    expect(await buttons.evaluateAll(all => all.every(button => button.scrollWidth <= button.clientWidth))).toBe(true);
+  });
+}
 
 test('compares an older version with the head as one change per edited paragraph, in the reader’s place under Activity', async ({ page }) => {
   await page.goto('/?versions=1');

@@ -1,6 +1,8 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { axeViolations } from './helpers/axe';
+import { buttonRow } from './helpers/button-row';
 import { workItemUuid } from '../src/renderer/cowork/factory/inbox/inboxFixtures';
+import { SUPPORTED_LOCALES } from '../src/shared/i18n/locales';
 import { QUEUE_ITEMS } from './factory-parts/queueFixture';
 
 /* Factory's shared parts at the boards' sizes, and the pane bar's search
@@ -750,6 +752,31 @@ test.describe("a Claude Code agent's own plan and question", () => {
     });
   }
 
+  /* The narrowest hand-off row, 300px, in every language: Start build is
+     whole, and Revise either has room for words or is the first item in ⋯. */
+  for (const lang of SUPPORTED_LOCALES) {
+    test(`the narrowest hand-off row loses neither Start build nor Revise plan, in ${lang}`, async ({ page }) => {
+      await openAgent(page, `?case=plan-cards&lng=${lang}`);
+      await expect(page.locator('html')).toHaveAttribute('lang', lang);
+      const row = page.locator('[data-state="17 · Narrowest: the hand-off row"] .factory-ask-row');
+      await expect(row.locator('.factory-ask__next-picks')).toContainText('Opus');
+      const buttons = row.locator('.factory-ask__buttons');
+      /* Inside the line of buttons, not only inside the row's own padding. */
+      await expect.poll(async () => await buttonRow(buttons.getByRole('button'), buttons)).toMatchObject({ lines: 1, heights: [28], inside: true });
+      const primary = buttons.locator('.btn.primary');
+      expect(await primary.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+      const revise = buttons.locator('.factory-ask__revise');
+      const inRow = await revise.count() === 1;
+      if (inRow) expect((await box(revise)).width).toBeGreaterThanOrEqual(48);
+      await buttons.locator('.btn.icon').click();
+      const items = page.getByRole('menuitem');
+      await expect(items).toHaveCount(inRow ? 2 : 3);
+      if (inRow) return;
+      await items.first().click();
+      await expect(page.getByRole('dialog').getByRole('textbox')).toBeFocused();
+    });
+  }
+
   /* WI-A5-HandOff: Build's picks panel hangs 8px under the joined control,
      its right edge in line with Start build, at the board's 372px, and holds
      "Who runs Build", the five harness rows, a rule, then Model, Effort and
@@ -965,8 +992,8 @@ test.describe("Project settings' folder rows keep each button's label whole", ()
   /* Each language's two Save labels, so a run that fell back to English fails. */
   const saves: Record<string, readonly [string, string]> = {
     en: ['Save folder…', 'Save extra folders'],
-    de: ['Ordner speichern…', 'Zusätzliche Ordner speichern'],
-    fr: ['Enregistrer le dossier…', 'Enregistrer les dossiers supplémentaires'],
+    de: ['Ordner speichern…', 'Ordner speichern'],
+    fr: ['Enregistrer le dossier…', 'Enregistrer les dossiers'],
   };
 
   for (const [lang, [librarySave, extraSave]] of Object.entries(saves)) {

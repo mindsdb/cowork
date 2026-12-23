@@ -16,7 +16,6 @@ import {
 import { FLEXIBLE_ULTRACODE_CLAUDE_CODE_VERSION, isOlderVersion } from '../../../../shared/factory-cli';
 import { codingApi, projectResources, type RepositoryResource } from '../../code/api';
 import { ComposerFrame } from '../../components/chat/ComposerFrame';
-import type { ActionSpec } from '../../components/ui/ActionBar';
 import Button from '../../components/ui/Button';
 import { MoreMenu } from '../../components/ui/MoreMenu';
 import { launchGate, LaunchChecks, LaunchRefusalNote, RefusalCard, RefusalRegistryContext, refusalFailsStart, type LaunchGate, type RefusalAction, type RefusalRegistry } from '../launch/LaunchChecks';
@@ -508,7 +507,7 @@ interface HostedStartProps extends StartCatalog {
      alone under the launch checks, and the edited start line must be one this
      harness takes. `suggested`: the picks the hand-off suggested, which the
      effort pill tags while the pick holds them. */
-  handoff?: { flowAgent: string; onNotNow?: () => void; canDefer: boolean; startLine?: string; suggested?: SuggestedPick };
+  handoff?: { flowAgent: string; onNotNow?: () => void; canDefer: boolean; deferWaits?: string; startLine?: string; suggested?: SuggestedPick };
   /* What a card draws right under its frame, above the launch checks, so
      Start stays above it, such as a hand-off's folded summary. Details
      draws none. */
@@ -525,8 +524,8 @@ interface HostedStartProps extends StartCatalog {
   onStart: (pick: FactoryStartPick, memory: MemoryLevel | null, signal: AbortSignal, action: SetupAction | undefined,
     shownChecks: ShownChecks, codexCheckouts?: readonly CodexCheckout[]) => Promise<LaunchResult | null>;
   /* A hand-off's card in Details: the checks sit in the Before tab, and the
-     picks, each refusal's fix, Not now and Start in the action row at the
-     popup's foot. */
+     picks, the first refusal's fix or Not now, Start and a ⋯ menu with the
+     rest in the action row at the popup's foot. */
   details?: StartDetails;
 }
 
@@ -628,9 +627,9 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
     codexTab={!claudeOnly} disabled={busy || Boolean(freezePick)} flexibleUltracode={start.flexibleUltracode}
     models={models} modelMeta={modelMeta} suggested={handoff?.suggested} />;
   /* Details' foot holds two buttons: the first refusal's fix, or Not now with none, then Start. The ⋯ menu holds the rest. */
-  const [fix, ...otherFixes]: ActionSpec[] = refusalFixes(refusals).map(({ label, onClick }) => ({ label, onClick: showWarning ?? onClick }));
-  const notNow: ActionSpec | null = handoff?.onNotNow ? { label: t('handoff.notNow'), disabled: busy || !handoff.canDefer,
-    offReason: busy ? t('startBox.preparing') : undefined, onClick: handoff.onNotNow } : null;
+  const [fix, ...otherFixes] = refusalFixes(refusals).map(({ label, onClick }) => ({ label, onClick: showWarning ?? onClick }));
+  const notNow = handoff?.onNotNow ? { label: t('handoff.notNow'), disabled: busy || !handoff.canDefer,
+    offReason: busy ? t('startBox.preparing') : handoff.deferWaits, onClick: handoff.onNotNow } : null;
   if (details) return <RefusalRegistryContext value={registry}>
     <div role="presentation" className="factory-ask-details__start" onKeyDown={startKey}>
       <div className="factory-ask-details__panel" hidden={details.showChecks}>{details.lead}</div>

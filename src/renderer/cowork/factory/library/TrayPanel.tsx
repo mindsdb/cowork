@@ -695,20 +695,23 @@ function SentRow({ send, tray, cli = null, onResolve, onTakeBack, onRetry, onTra
   const gone = waits && reason === 'stopped' && tray.connected && tray.coordinatorGoneFor(send);
   const tone = returned || gone ? 'text-warning-text' : STATE_TONE[shownState] ?? 'text-ink-2';
   const busy = tray.busy.has(send.send_id);
-  const offWords = off ? library((alone ? 'traySent.reopenOffAlone.' : 'traySent.reopenOff.')
-    + (off === 'branch_held' && !proposed?.held_by ? 'branch_held_unnamed' : off), { agent, holder }) : undefined;
   const reopenOff = reopenBlocked || retryError === 'checkout_unavailable';
+  /* Why Reopen is off: what the sidecar says of the send, or what the last click found. */
+  const offCause = off ?? (retryError === 'checkout_unavailable' ? retryError : null);
+  const offWords = offCause ? library((alone ? 'traySent.reopenOffAlone.' : 'traySent.reopenOff.')
+    + (offCause === 'branch_held' && !proposed?.held_by ? 'branch_held_unnamed' : offCause), { agent, holder }) : undefined;
   /* The first way on that works, then Resolve, are the row's two buttons.
      Any other way on, and Back to tray, go in its ⋯ menu, where a Reopen
      that is off says why. */
   const reopen = proposed && proposed.go !== 'used' && onReopen && retryError !== 'refused' && { key: 'reopen',
     label: library('traySent.reopen', { agent }), onClick: onReopen };
+  const starting = busy && tray.startingCoordinator;
   const [next, ...others] = [
     stalled && onRetry && retryError !== 'refused' && { key: 'retry',
       label: library(send.state === 'finished_unanswered' ? 'traySent.askAgain' : 'traySent.retry'), onClick: onRetry },
     !reopenOff && reopen,
     onTransfer && tray.canTransfer(send) && { key: 'transfer',
-      label: busy && tray.startingCoordinator ? library('pageView.startingCoordinator') : library('trayDelivery.transfer'), onClick: onTransfer },
+      label: starting ? library('pageView.startingCoordinator') : library('trayDelivery.transfer'), onClick: onTransfer },
     reopenOff && reopen,
   ].filter(action => !!action);
   const actions = !returned && resolvable(send) && tray.connected && (onResolve || onTakeBack) ? [
@@ -717,6 +720,9 @@ function SentRow({ send, tray, cli = null, onResolve, onTakeBack, onRetry, onTra
     ...others,
     onTakeBack && { key: 'take-back', label: send.thread_id ? library('margin.withdraw') : t('tray.sent.takeBack'), onClick: onTakeBack },
   ].filter(action => !!action) : [];
+  /* The ⋯ menu closes on Send to the coordinator, so the row's state line
+     says that the coordinator starts. */
+  const startsUnseen = starting && actions.slice(2).some(({ key }) => key === 'transfer');
   return <li className="library-tray-sent" data-send-id={send.send_id}
     data-transferable={actions.some(({ key }) => key === 'transfer') ? '' : undefined}
     data-returned={returned ? tray.returnOf(send) ?? undefined : undefined}
@@ -727,7 +733,7 @@ function SentRow({ send, tray, cli = null, onResolve, onTakeBack, onRetry, onTra
       <time dateTime={send.created_at} title={dateTitle(send.created_at, currentLocale())} className="ml-auto shrink-0">{sentAge(t, send.created_at, now)}</time>
     </p>
     <p className={`${STATE_LINE} ${tone}`} data-reason={why ? reason ?? undefined : undefined}>
-      {gone ? library('traySent.coordinatorGone', { agent }) : state}
+      {gone ? library('traySent.coordinatorGone', { agent }) : startsUnseen ? library('pageView.startingCoordinator') : state}
     </p>
     {off && <p className={`${STATE_LINE} text-ink-2`} data-reopen-off={off}>{offWords}</p>}
     {!returned && send.harness === 'anton' && send.state === 'read' && <p className={STATE_LINE}>{library('trayDelivery.typedChat')}</p>}
@@ -763,7 +769,7 @@ function SentRow({ send, tray, cli = null, onResolve, onTakeBack, onRetry, onTra
       {actions.slice(0, 2).map(({ key, label, onClick }) => <Button key={key} size="sm" className="min-w-0" {...{ [`data-${key}`]: '' }}
         disabled={busy || (key === 'reopen' && reopenOff)} onClick={onClick}><span className="truncate">{label}</span></Button>)}
       <MoreMenu items={actions.slice(2).map(({ key, label, onClick }) => ({ id: key, label, onClick, disabled: busy || (key === 'reopen' && reopenOff),
-        offReason: key === 'reopen' ? offWords : undefined }))} />
+        offReason: busy ? t('actionBusy') : offWords }))} />
     </div>}
   </li>;
 }

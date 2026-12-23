@@ -29,7 +29,7 @@ import type { InboxSnapshot } from '../inbox/inboxModel';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import type { ConfirmedAsk } from '../keys/workItemActions';
 import { useCliVersions } from '../useCliVersions';
-import { AskRow, AskRowIcon, RowButton } from './AskRow';
+import { AskRow, AskRowIcon, RowButton, useFolds } from './AskRow';
 import { dropStopHereFailure, inStopHereScope, useStopHereFailures, type StopHereFailure, type StopHereFailureScope } from './stopHereFailures';
 import { StartPicks, type StartCatalog } from '../start/StartPicks';
 import type { SuggestedPick } from '../start/suggestedPick';
@@ -161,7 +161,7 @@ export function NextPicksPill({ agent, pick, suggestion, onPick, disabled, befor
  * forward, the primary named for what Sign off leads to, with the next
  * stage's picks pill where it starts a next agent. */
 export interface HandOff {
-  revise: (ActionSpec & { label: string }) | null;
+  revise: (ActionSpec & { label: string; offReason: string | undefined }) | null;
   /* Revise's note, which the row's and the line's Revise open in a popover
      (RevisePopover); null where the sign-off offers no Revise. */
   note: ReviseNote | null;
@@ -218,13 +218,16 @@ export function HandOffForward({ handOff, describedBy }: HandOffButtonProps) {
  * ⋯ menu with `overflow`: Stop here, and the way to the agent. A row and the
  * stage line draw the same two answers in AskButtons. They keep one line:
  * the pill's words shorten with an ellipsis down to its minimum, then
- * Revise's, and the primary is never cut (ask-cards.css). */
+ * Revise's, and the primary is never cut (ask-cards.css). Where that leaves
+ * Revise no room for its words, it goes in the ⋯ menu (useFolds). */
 export function HandOffActions({ handOff, className, overflow = [] }: { handOff: HandOff | null; className?: string; overflow?: MoreMenuItems }) {
+  const revise = handOff?.revise ?? null;
+  const [row, folds] = useFolds(revise !== null);
   if (!handOff) return null;
-  return <div className={cn('factory-ask__buttons', className)}>
-    <HandOffRevise handOff={handOff} />
+  return <div ref={row} data-folded={folds || undefined} className={cn('factory-ask__buttons', className)}>
+    {!folds && <HandOffRevise handOff={handOff} />}
     <HandOffForward handOff={handOff} />
-    <MoreMenu side="top" items={overflow} />
+    <MoreMenu side="top" items={[folds && revise, overflow]} />
   </div>;
 }
 

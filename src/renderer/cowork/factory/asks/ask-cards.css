@@ -833,6 +833,10 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
   font-weight: 500;
   white-space: nowrap;
 }
+/* With Revise in the ⋯ menu (useFolds), the pill shortens past its floor
+   before the longest primary, such as Italian's, runs out of the row. */
+.factory-ask__buttons[data-folded] > .factory-ask__way-forward { grid-template-columns: minmax(44px, max-content) auto; }
+.factory-ask__buttons[data-folded] > .factory-ask__way-forward > button.meta-pill.factory-ask__next-picks { min-width: 44px; }
 .factory-ask__way-forward > button.meta-pill.factory-ask__next-picks:hover:not(:disabled) {
   background: color-mix(in srgb, var(--accent) 12%, transparent);
   color: var(--ink);
@@ -1229,7 +1233,7 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 }
 .factory-ask-details__text a { color: color-mix(in srgb, var(--accent) 65%, var(--ink)); text-decoration: none; }
 /* The card's action row at the popup's foot: the picks and the buttons
-   group (a refusal's fix, Not now and Start), or the card's own buttons. */
+   group (a refusal's fix or Not now, Start and ⋯), or the card's own buttons. */
 .factory-ask-details__actions {
   display: flex;
   flex: none;
@@ -1241,7 +1245,7 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
   color: var(--ink-3);
   font-size: 12px;
 }
-/* A start's fixes, Not now and Start: one group at the right of the foot,
+/* A start's fix or Not now, Start and ⋯: one group at the right of the foot,
    on the picks' line when both fit and on a line of its own when not. */
 .factory-ask-details__buttons {
   display: flex;

@@ -14,7 +14,7 @@ import { ArrowRight, CircleAlert, CodeXml, FileText, ListChecks, MessageCircleQu
 import { useTranslation } from '../../../lib/i18n';
 import { ActionBar, shortcutHint, type ActionBarProps, type ActionSpec } from '../../components/ui/ActionBar';
 import Button from '../../components/ui/Button';
-import { MoreMenu } from '../../components/ui/MoreMenu';
+import { MoreMenu, type MoreMenuItem } from '../../components/ui/MoreMenu';
 import { Modal, ModalHeader } from '../../components/ui/Modal';
 import { Tooltip } from '../../components/ui/Tooltip';
 import { cn } from '../../lib/cn';
@@ -75,6 +75,7 @@ export interface AskRowProps {
   /* The row's answers and its other actions (AskButtons). */
   actions?: AskButtonsProps['actions'];
   actionsDescribedBy?: string;
+  folding?: AskButtonsProps['folding'];
   children?: ReactNode;
   onDetails?: () => void;
   rowRef?: RefObject<HTMLDivElement | null>;
@@ -85,7 +86,7 @@ export interface AskRowProps {
   live?: ReactNode;
 }
 
-export function AskRow({ tone, icon, kind, text, label, title, description, reason, note, supplement, actions, actionsDescribedBy, children, onDetails, rowRef, onKeyDown, data, live }: AskRowProps) {
+export function AskRow({ tone, icon, kind, text, label, title, description, reason, note, supplement, actions, actionsDescribedBy, folding, children, onDetails, rowRef, onKeyDown, data, live }: AskRowProps) {
   /* The row reads as its kind and its line, such as "Permission Run touch
      probe.txt?", so rows of one kind stay apart. A line laid out in parts
      is named by its words in one run (label), which no one sees. */
@@ -121,7 +122,7 @@ export function AskRow({ tone, icon, kind, text, label, title, description, reas
         <span id={`${id}-description`} className="factory-ask-row__description">{description}</span>
       </Tooltip>}
       {note}
-      <AskButtons className="factory-ask-row__controls" actions={actions} describedBy={actionsDescribedBy} onDetails={onDetails}
+      <AskButtons className="factory-ask-row__controls" actions={actions} describedBy={actionsDescribedBy} folding={folding} onDetails={onDetails}
         name={`${id}-kind ${lineName}`}>{children}</AskButtons>
       {reason && <Tooltip content={reason} side="top" align="start" className="break-words">
         <span id={`${id}-reason`} className="factory-ask-row__reason">{reason}</span>
@@ -150,6 +151,9 @@ export interface AskButtonsProps {
   /* The row's own note that both answers describe, since the actions'
      `describedBy` names a line in Details. */
   describedBy?: string;
+  /* An answer ahead of the others, which goes in the ⋯ menu where the row
+     has no room for its words, as a hand-off's Revise does. */
+  folding?: FoldingAnswer | null;
   /* Answers of the row's own, such as Answer, each a child of its own. */
   children?: ReactNode;
   onDetails?: () => void;
@@ -160,23 +164,77 @@ export interface AskButtonsProps {
   className?: string;
 }
 
+/** An answer drawn as `button`, or as `item` in the ⋯ menu of a row too narrow for it. */
+export interface FoldingAnswer {
+  button: ReactNode;
+  item: MoreMenuItem;
+}
+
+/* The least room a folding answer keeps in the row, about "Revi…". */
+const FOLDING_ROOM = 48;
+
+const pixels = (length: string) => parseFloat(length) || 0;
+
+/* The least width a button of the row takes beside a folding answer: its own,
+   but for the picks pill joined to a primary, which shortens to its floor
+   (ask-cards.css). A folded row's pill goes under that floor, so this reads
+   the floor and not the pill, and the row doesn't fold and unfold in turns. */
+function leastWidth(button: Element): number {
+  const width = button.getBoundingClientRect().width;
+  const picks = button.querySelector('.factory-ask__next-picks');
+  return picks ? width - picks.getBoundingClientRect().width + pixels(getComputedStyle(button).getPropertyValue('--factory-ask-picks-floor')) : width;
+}
+
+/* The room `row` has for its folding answer beside its other buttons. `host`
+   is the box around it, whose width the buttons don't set. */
+function foldingRoom(row: Element, host: Element): number {
+  const own = getComputedStyle(row);
+  const around = getComputedStyle(host);
+  const inside = host.clientWidth - pixels(around.paddingLeft) - pixels(around.paddingRight) - pixels(own.paddingLeft) - pixels(own.paddingRight);
+  const others = [...row.children].filter(child => child.matches('.btn:not(.factory-ask__revise), .factory-ask__way-forward'));
+  return others.reduce((room, button) => room - leastWidth(button) - pixels(own.columnGap), inside);
+}
+
+/** Whether a row of buttons is too narrow for its folding answer. The ref goes
+ * on the row. The stage line's group is only as wide as its buttons, so there
+ * the line around it is measured. */
+export function useFolds(offered: boolean): [(row: HTMLElement | null) => void, boolean] {
+  const [row, setRow] = useState<HTMLElement | null>(null);
+  const [folds, setFolds] = useState(false);
+  useLayoutEffect(() => {
+    const host = row?.closest('.factory-stage-row__line') ?? row?.parentElement;
+    if (!offered || !row || !host) return;
+    /* No layout to measure reads as 0, which is unknown, not narrow. */
+    const measure = () => setFolds(host.clientWidth > 0 && foldingRoom(row, host) < FOLDING_ROOM);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(host);
+    for (const child of row.children) observer.observe(child);
+    return () => observer.disconnect();
+  }, [row, offered]);
+  return [setRow, offered && folds];
+}
+
 /** An ask's one line of buttons: at most two, but for a question's choices,
  * then a ⋯ menu. Details is the second button beside one answer, and in the
  * menu after two. */
-export function AskButtons({ actions = {}, describedBy, children, onDetails, name, className }: AskButtonsProps) {
+export function AskButtons({ actions = {}, describedBy, folding, children, onDetails, name, className }: AskButtonsProps) {
   const { t } = useTranslation('factory');
   const id = useId();
   const { secondary, primary, overflow = [] } = actions;
   const own = Children.toArray(children);
-  const detailsInMenu = [secondary, primary, ...own].filter(Boolean).length >= 2;
-  return <div className={cn('factory-ask__buttons', className)}>
+  const detailsInMenu = [secondary, primary, folding, ...own].filter(Boolean).length >= 2;
+  const [row, folds] = useFolds(Boolean(folding));
+  return <div ref={row} data-folded={folds || undefined} className={cn('factory-ask__buttons', className)}>
+    {!folds && folding?.button}
     {secondary && <RowButton action={secondary} describedBy={describedBy} />}
     {primary && <RowButton action={primary} primary={primary.tone !== 'danger'} describedBy={describedBy} />}
     {own}
     {onDetails && !detailsInMenu && <Button id={`${id}-details`} size="sm" className="factory-ask-row__details" onClick={onDetails}
       aria-labelledby={name && `${id}-details ${name}`}>{t('asks.rows.details')}</Button>}
     <MoreMenu id={`${id}-more`} labelledBy={name && `${id}-more ${name}`}
-      items={[overflow, onDetails && detailsInMenu && { id: 'details', label: t('asks.rows.details'), onClick: onDetails }]} />
+      items={[folds && folding?.item, overflow, onDetails && detailsInMenu && { id: 'details', label: t('asks.rows.details'), onClick: onDetails }]} />
   </div>;
 }
 

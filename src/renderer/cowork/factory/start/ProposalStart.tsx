@@ -48,7 +48,7 @@ type RouteTarget = CoordinatorProposalLink & { part_label?: string; agent_folder
 export type AnswerAsk = (askId: string, body: AskAnswer, shownChecks?: ShownChecks, branch?: BranchTarget, worktree?: WorktreeTarget,
   codexCheckouts?: readonly CodexCheckout[], opened?: Pick<AnswerOptions, 'workItemId'>) => Promise<void | LaunchResult>;
 
-export function ProposalStart({ ask, proposal, startable: offeredStart, route, projectId, workItemMode, ready, onAnswer, onStarted, onStartRefused, onOutcome, onNotNow,
+export function ProposalStart({ ask, proposal, startable: offeredStart, route, projectId, workItemMode, ready, waits, onAnswer, onStarted, onStartRefused, onOutcome, onNotNow,
   recovery, refusalNote, startOff, underStart, models, modelMeta, details }: StartCatalog & {
   ask?: FactoryAsk;
   proposal: Omit<FactoryStartPick, 'harness'> & { flow_agent: FlowAgent; work_kind?: WorkKind; part_label?: string; harness?: string; start_line?: string;
@@ -66,6 +66,8 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
    * undefined where the card doesn't know it. */
   workItemMode?: WorkItemMode;
   ready: boolean;
+  /** Why the ask takes no answer, while `ready` is false. */
+  waits?: string;
   onNotNow?: () => void;
   onStarted?: (agent: FactoryAgentInfo) => void;
   onOutcome?: (result: LaunchResult) => void;
@@ -352,7 +354,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
       startOff={startOff || branch.startOff || claimed || gated}
       settingsFixed={settingsFixed}
       pick={pick} onPick={choosePick} freezePick={held || Boolean(approved)} approvedPick={held || Boolean(approved)} onStart={start}
-      handoff={later ? { flowAgent: proposal.flow_agent, startLine: line, onNotNow, canDefer: ready, suggested } : undefined}
+      handoff={later ? { flowAgent: proposal.flow_agent, startLine: line, onNotNow, canDefer: ready, deferWaits: waits, suggested } : undefined}
       underStart={underStart} details={details}
       summary={!startable ? <>{details && lead}<p role="note">{t('asks.laterAgentWaits', { agent })}</p></> : <>
         {details && lead}
