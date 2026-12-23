@@ -687,7 +687,12 @@ export interface FactoryLauncher {
 
 /* A confirmed note may open only the Codex terminal this attempt spawned,
    even when its process exited before the registration write finished. */
-type HostedRelaunchResult = ResumeResult & { readonly codexLaunchSeq?: number };
+type HostedRelaunchResult = ResumeResult & {
+  readonly codexLaunchSeq?: number;
+  /* Set for a Resume whose prompt would follow (RelaunchOptions.promptFollows):
+     the launch takes the go of an approved plan, whose line `heldPlanGo` types. */
+  readonly heldGo?: boolean;
+};
 
 export interface RelaunchOptions {
   /** Project profile of a previous Claude · MindsHub launch. */
@@ -3629,6 +3634,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       mindsHubNotices.delete(sessionId);
       if (answer.held_plan_go) {
         deps.heldPlanGo?.({ sessionId, launchSeq: answer.launch_seq, go: answer.held_plan_go });
+        if (options.promptFollows) return { ok: true, heldGo: true };
       }
       return { ok: true };
     } catch (error) {
