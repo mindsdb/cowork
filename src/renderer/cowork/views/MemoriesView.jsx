@@ -197,7 +197,7 @@ export default function MemoriesView({ projects = [] }) {
               actions={(
                 <>
                   {canEdit(selected) && <Button onClick={() => setEditing(selected)}>{t('skills.menu.edit')}</Button>}
-                  {canDelete(selected) && <OverflowMenu icon={Ico.moreVert(16)} size="md" items={[deleteItem(selected)]} />}
+                  {canDelete(selected) && <OverflowMenu icon={Ico.moreVert(16)} size="md" triggerClassName="-mr-2" items={[deleteItem(selected)]} />}
                 </>
               )}
             />
@@ -218,6 +218,7 @@ export default function MemoriesView({ projects = [] }) {
                 <OverflowMenu
                   icon={Ico.moreVert(16)}
                   size="md"
+                  triggerClassName="-mr-2"
                   items={[{
                     id: 'reset', label: t('memory.reset.confirm'), icon: Ico.trash(14), danger: true,
                     onClick: () => { setResetError(''); setResetOpen(true); },

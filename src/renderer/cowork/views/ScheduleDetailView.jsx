@@ -230,6 +230,7 @@ export default function ScheduleDetailView({
               disabled={busy}
               icon={Ico.moreVert(16)}
               size="md"
+              triggerClassName="-mr-2"
               items={[
                 { id: 'edit', label: t('scheduleCommon.edit'), icon: Ico.edit(14), onClick: () => setEditOpen(true) },
                 resumeFirst && canRun && { id: 'run', label: t('scheduleDetail.runNow'), icon: Ico.play(14), onClick: () => withBusy(() => onRunNow?.(task.id)) },
