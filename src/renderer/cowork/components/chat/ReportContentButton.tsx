@@ -6,16 +6,13 @@ import { reportContent, reportArtifactContent } from '../../api';
 import { ConfirmModal } from '../ConfirmModal';
 import Ico from '../Icons';
 import Tooltip from '../ui/Tooltip';
+import { TurnActionButton } from './TurnActions';
 
 type TriggerProps = { 'aria-label': string; disabled?: boolean; onClick: () => void; children: ReactNode };
 
-function TurnActionTrigger({ children, ...props }: TriggerProps) {
-  return <button type="button" className="turn-action-btn" {...props}>{children}</button>;
-}
-
 // `trigger` lets a surface draw the button as its own controls are drawn;
 // the default matches the action row under a chat turn.
-export function ReportContentButton({ conversationId, messageId, artifactTarget, trigger: Trigger = TurnActionTrigger }: { conversationId?: string; messageId?: string; artifactTarget?: { projectId: string; artifactId: string }; trigger?: ComponentType<TriggerProps> }) {
+export function ReportContentButton({ conversationId, messageId, artifactTarget, trigger: Trigger = TurnActionButton }: { conversationId?: string; messageId?: string; artifactTarget?: { projectId: string; artifactId: string }; trigger?: ComponentType<TriggerProps> }) {
   const { t } = useTranslation('chat');
   const hosted = useOrgMode();
   const [open, setOpen] = useState(false);
@@ -57,7 +54,7 @@ export function ReportContentButton({ conversationId, messageId, artifactTarget,
   };
   return <>
     <Tooltip content={t('reportContent.title')}>
-      <Trigger aria-label={t('reportContent.title')} disabled={sent} onClick={() => setOpen(true)}>{Ico.warning(16)}</Trigger>
+      <Trigger aria-label={t('reportContent.title')} disabled={sent} onClick={() => setOpen(true)}>{Ico.warning(14)}</Trigger>
     </Tooltip>
     {sent && <span role="status" className="s-caption">{t('reportContent.sent')}</span>}
     <ConfirmModal open={open} title={t('reportContent.title')} message={t('reportContent.message')}
