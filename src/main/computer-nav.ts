@@ -1800,6 +1800,7 @@ export function createComputerNav(deps: NavDeps) {
       planGiven: (app) => planGiven(app),
       runActions: (actions, goalId) => runActions(actions, goalId),
       clipboard: (input) => clipboard(input),
+      sleep: (ms) => new Promise((done) => { setTimeout(done, ms); }),
       ...(deps.system ? { system: deps.system } : {}),
       os: onPc() ? 'win' : 'mac',
     });

@@ -86,6 +86,7 @@ function world() {
       return ok;
     }),
     clipboard: vi.fn(async () => ({ ok: true })),
+    sleep: async () => {},
     os: 'mac',
   };
   return { w, nav, read, sent, refs };
@@ -263,6 +264,7 @@ function form() {
       }
       return { results: actions.map((a) => ({ id: a.id, status: 'done' })) };
     }),
+    sleep: async () => {},
     // The clipboard and the volume, as main's (never logged).
     clipboard: vi.fn(async (input: { op: string; text?: string }) => { if (input.op === 'write') { f.clip = input.text ?? ''; return { ok: true }; } return { text: f.clip }; }),
     system: {
@@ -380,5 +382,18 @@ describe('computer-api.1 additions: copy with a target, system steps, drags and 
     expect(nav.windowStep).toHaveBeenLastCalledWith('Notes Example', 'Groceries', { op: 'resize', width: 1000, height: 750 });
     expect(await api.run({ tool: 'window.resize', args: { window: notes } })).toMatchObject({ ok: false, error: 'window.resize needs w and h, or by.' });
     expect(await api.run({ tool: 'window.resize', args: { window: notes, by: { direction: 'wider', amount: 'some' } } })).toMatchObject({ ok: false });
+  });
+
+  it('a step the screen shows a moment later (a minimize animating) is read again before it is said unverified', async () => {
+    const { nav, read, w } = world();
+    let lag = 0;
+    const real = nav.readMap;
+    // The first read after the step still shows the window: the old map, as the window server gives it mid-animation.
+    let old: Awaited<ReturnType<typeof real>> = read();
+    nav.readMap = vi.fn(async () => { if (lag > 0) { lag -= 1; return old; } old = await real(); return old; });
+    (nav.windowStep as ReturnType<typeof vi.fn>).mockImplementationOnce(async () => { w.notes.minimized = true; lag = 2; return { ok: true }; });
+    const notes = read().apps.flatMap((a) => a.windows).find((x) => x.title === 'Groceries')!.ref;
+    const got = await createComputerApi(nav).run({ tool: 'window.minimize', args: { window: notes } });
+    expect(got).toMatchObject({ ok: true, verified: true, line: 'Minimized.' });
   });
 });

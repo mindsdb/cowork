@@ -31,6 +31,8 @@ export interface ApiNav {
   runActions: (actions: RuntimeAction[], goalId: string) => Promise<Record<string, unknown>>;
   /** The clipboard, as main's (read, write: never logged). */
   clipboard: (input: { op: 'read' | 'write'; text?: string }) => Promise<Record<string, unknown>>;
+  /** A pause between reads (tests give their own). */
+  sleep: (ms: number) => Promise<void>;
   /** The volume and a screenshot (voice-system.ts, as main's own system steps), when this build has them. */
   system?: MainKindNav['system'];
   os: 'mac' | 'win';
@@ -43,6 +45,9 @@ const UNSUPPORTED: Ran = { ok: false, error: 'unsupported' };
 /** How far a drag or a resize goes, by words. */
 const DRAG_BY: Record<string, number> = { bit: 40, some: 120, lot: 300 };
 const RESIZE_BY: Record<string, number> = { bit: 0.1, some: 0.25, lot: 0.5 };
+/** Reads after an unverified step before it is said so (about 1.2 s in all). */
+const SETTLE_READS = 4;
+const SETTLE_MS = 300;
 
 /** One element of main's own read (plan_given), in the read's own coordinates. */
 interface TableItem { n: number; role: string; label: string; x?: number; y?: number; w?: number; h?: number }
@@ -337,7 +342,15 @@ export function createComputerApi(nav: ApiNav) {
       if (!ran || ran.error === 'unsupported') return { ok: false, verified: false, changed: false, error: 'unsupported', line: `I can't do ${call.tool} here yet.`, digest: before.digest };
       if (ran.ask) return { ok: false, verified: false, changed: false, error: 'held for a yes', line: ran.ask, digest: before.digest, ask: ran.ask };
       if (!after) { const again = await nav.readMap(); after = 'error' in again ? before : again; }
-      const result = verifyCall(call, before, after, ran);
+      let result = verifyCall(call, before, after, ran);
+      // The screen settles after a step (a window's minimize animation, a page's new title, a scroll's last frame):
+      // an unverified result is read again a few times, a moment apart, before it is said so.
+      for (let i = 0; ran.ok && !result.verified && typeof ran.line !== 'string' && i < SETTLE_READS; i += 1) {
+        await nav.sleep(SETTLE_MS);
+        const again = await nav.readMap();
+        if ('error' in again) break;
+        result = verifyCall(call, before, again, ran);
+      }
       // A step checked by its own read-back (the clipboard, the volume, a file saved) says that, not the map.
       return ran.ok && typeof ran.line === 'string' ? { ...result, verified: ran.verified === true, line: ran.line } : result;
     },

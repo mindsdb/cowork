@@ -90,7 +90,12 @@ enum DesktopMake {
         var removed = false
         if buttons.count == onDisplay.count, index >= 0 {
             let button = buttons[index]
-            if button.actions.contains("AXRemoveDesktop") { removed = button.perform("AXRemoveDesktop") }
+            // Mission Control takes its remove only once its opening has settled (a live run's first try, the moment
+            // the bar showed, came back refused): a few tries, a moment apart.
+            for attempt in 0..<4 where !removed && button.actions.contains("AXRemoveDesktop") {
+                usleep(attempt == 0 ? 500_000 : 300_000)
+                removed = button.perform("AXRemoveDesktop")
+            }
         }
         closeBar(dock())
         let until = Date().addingTimeInterval(2.0)

@@ -641,10 +641,21 @@ async function runToolCase(c, front) {
     const good = want.ask ? Boolean(r.ask) : want.ok === false ? !r.ok : Boolean(r.ok && r.verified);
     if (!good) { why.push(`${step.tool}: wanted ${JSON.stringify(want)}, got ${r.ask ? 'a question' : r.ok ? (r.verified ? 'done' : 'done, unverified') : 'failed'}${r.error ? ` (${r.error})` : ''}`); if (!step.go_on) break; }
   }
-  // A desktop this case made is never left behind, whatever happened.
+  // A desktop this case made is never left behind, whatever happened: back to the case's desktop first (the one shown can't be
+  // removed), then the one made, through main's own registry (only a desktop this run made). Not through the guard
+  // above: the case is over, and nothing but the desktop is acted on.
   if (ctx.made) {
-    const still = desks(await port.mapNow()).some((d) => d.id === ctx.made);
-    if (still) { const r = await port.rawCall({ tool: 'desktop.remove', args: { desktop: ctx.made } }, { confirmed: true }); if (!r.ok) why.push(`left a desktop behind: ${r.error || r.line}`); }
+    const still = () => desks(apiPort.lastMap ?? { displays: [] }).some((d) => d.id === ctx.made);
+    apiPort.lastMap = await port.mapNow();
+    if (still()) {
+      if (desks(apiPort.lastMap).find((d) => d.current)?.id === ctx.made && ctx.start) {
+        await ipcNav('api_call', { call: { tool: 'desktop.switch', args: { desktop: ctx.start } }, confirmed: true });
+        await sleep(800);
+      }
+      const r = await ipcNav('api_call', { call: { tool: 'desktop.remove', args: { desktop: ctx.made } }, confirmed: true });
+      apiPort.lastMap = await port.mapNow();
+      if (still()) why.push(`left a desktop behind: ${r.error || r.line}`);
+    }
   }
   return { calls, line: lines.join(' '), why };
 }
@@ -992,7 +1003,7 @@ async function main() {
             const got = liveCheck(k, v, { state, stateBefore, before, after, line: ran.line, turnEvents: [], canon: {}, tabsDelta: 0, newTitles: [] });
             if (got !== true) why.push(`check ${k}=${JSON.stringify(v)}: ${got === 'unimplemented:live' ? 'unimplemented' : 'no'}`);
           }
-          turns.push({ say: '(tool calls)', calls: ran.calls, line: ran.line, pass: !why.length, why });
+          turns.push({ say: '(tool calls)', pick: { macro: 'none', params: {} }, record: { macro: 'none', params: {} }, parts: {}, calls: ran.calls, line: ran.line, pass: !why.length, why });
           if (aborted) break;
           continue;
         }
