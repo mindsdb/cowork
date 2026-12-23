@@ -79,6 +79,15 @@ window.antontron = hosted || restore || quit || folder ? {
   factoryLaunch: { readMemory: async () => ({ level: 'normal', swap: '0.00M' }) },
 } : {};
 
+if (params.get('board') === 'SideBar-RowMenu') {
+  window.antontron.factoryLaunch = {
+    async stop(sessionId, launchSeq, workItemId) {
+      const { stopRowMenuAgent } = await import('./factory-workspace');
+      return stopRowMenuAgent(sessionId, launchSeq, workItemId);
+    },
+  };
+}
+
 /* ?layers: Code's writes start the sidecar first (ensureCodeService), and it runs. */
 if (params.has('layers')) window.antontron.serverStart = async () => ({ running: true });
 
