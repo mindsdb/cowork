@@ -2,7 +2,6 @@
   "common": {
     "cancel": "Annulla",
     "delete": "Elimina",
-    "keep": "Mantieni",
     "remove": "Rimuovi",
     "time": {
       "justNow": "poco fa",
@@ -100,7 +99,10 @@
       "removeDriveFileMessage": "Cowork non avrà più accesso a questo file. Il file in Google Drive non viene modificato.",
       "removeFileFailed": "Impossibile rimuovere il file.",
       "deleteAttachmentMessage": "Il file verrà rimosso dai caricamenti di questa attività e i turni successivi non lo vedranno. L’operazione non può essere annullata.",
-      "deleteAttachmentFailed": "Impossibile eliminare l’allegato."
+      "deleteAttachmentFailed": "Impossibile eliminare l’allegato.",
+      "removeNotionPageMessage": "L’agente non farà più riferimento a questa pagina in questo progetto. La pagina in Notion non viene modificata.",
+      "pageFallbackName": "pagina",
+      "removePageFailed": "Impossibile rimuovere la pagina."
     },
     "progress": {
       "title": "Avanzamento"

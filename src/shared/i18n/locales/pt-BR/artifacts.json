@@ -515,8 +515,6 @@
     "discardTitle": "Descartar esta sugestão?",
     "discardMessage": "A alteração do agente fica no histórico do artefato, mas a sugestão é fechada e não será aplicada.",
     "discardFailed": "Não foi possível descartar essa sugestão.",
-    "deleteTitle": "Excluir artefato?",
-    "deleteMessage": "\"{title}\" será excluído permanentemente. Não é possível desfazer.",
     "changedElsewhere": "Este artefato mudou. Recarregar",
     "changePublished": "Publicado",
     "frontendBeforePublish": "Mostrando a página com os dados com que foi criada. Os dados ao vivo começam quando o app for publicado, em alguns minutos.",

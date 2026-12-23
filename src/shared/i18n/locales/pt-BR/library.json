@@ -238,7 +238,8 @@
     },
     "remove": {
       "title": "Remover a habilidade \"{name}\"?",
-      "ownSharedNote": "Ela está compartilhada, então todos com quem ela é compartilhada também a perdem."
+      "ownSharedNote": "Ela está compartilhada, então todos com quem ela é compartilhada também a perdem.",
+      "message": "Esta ação não pode ser desfeita."
     },
     "disableEveryone": {
       "title": "Desativar {name} para todos com quem ela é compartilhada?",
@@ -411,7 +412,7 @@
     "passwordNote": "O servidor guarda a senha criptografada e ela nunca é mostrada novamente. As consultas são executadas somente para leitura.",
     "working": "Processando…",
     "tryAgain": "Tentar novamente",
-    "removeTitle": "Remover {name}?",
+    "removeTitle": "Remover \"{name}\"?",
     "removeMessage": "As credenciais armazenadas são excluídas e as conversas que usam esta conexão perdem o acesso. Você pode adicioná-la novamente mais tarde.",
     "description": "Descrição",
     "type": "Tipo",

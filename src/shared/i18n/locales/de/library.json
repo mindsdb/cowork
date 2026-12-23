@@ -238,7 +238,8 @@
     },
     "remove": {
       "title": "Skill „{name}“ entfernen?",
-      "ownSharedNote": "Er ist geteilt, daher verlieren ihn auch alle, mit denen er geteilt ist."
+      "ownSharedNote": "Er ist geteilt, daher verlieren ihn auch alle, mit denen er geteilt ist.",
+      "message": "Dies kann nicht rückgängig gemacht werden."
     },
     "disableEveryone": {
       "title": "{name} für alle deaktivieren, mit denen er geteilt ist?",
@@ -411,7 +412,7 @@
     "passwordNote": "Das Passwort wird vom Server verschlüsselt gespeichert und nie wieder angezeigt. Abfragen sind schreibgeschützt.",
     "working": "Wird ausgeführt…",
     "tryAgain": "Erneut versuchen",
-    "removeTitle": "{name} entfernen?",
+    "removeTitle": "„{name}“ entfernen?",
     "removeMessage": "Die gespeicherten Anmeldedaten werden gelöscht, und Unterhaltungen, die diese Verbindung nutzen, verlieren den Zugriff. Sie können sie später erneut hinzufügen.",
     "description": "Beschreibung",
     "type": "Typ",

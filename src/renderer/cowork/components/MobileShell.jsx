@@ -647,7 +647,6 @@ export default function MobileShell({
         title={LOGOUT_CONFIRM_COPY.title}
         message={LOGOUT_CONFIRM_COPY.message}
         confirmLabel={LOGOUT_CONFIRM_COPY.confirmLabel}
-        cancelLabel={t('common.cancel')}
         destructive
         busy={loggingOut}
         dismissableWhileBusy

@@ -1042,7 +1042,8 @@
     "sent": "Signalement reçu.",
     "failed": "Impossible d’envoyer le signalement. Veuillez réessayer.",
     "rateLimited": "Limite quotidienne de signalements atteinte. Réessayez plus tard.",
-    "retryAt": "Limite quotidienne de signalements atteinte. Réessayez le {when, date, short} à {when, time, short}."
+    "retryAt": "Limite quotidienne de signalements atteinte. Réessayez le {when, date, short} à {when, time, short}.",
+    "confirmTitle": "Signaler ce contenu ?"
   },
   "voiceFeed": {
     "title": "Activité vocale",

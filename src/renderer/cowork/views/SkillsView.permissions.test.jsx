@@ -445,6 +445,7 @@ describe('SkillsView shared skills', () => {
     await userEvent.click(uninstall);
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent(`Remove skill "${skill.label}"?`);
+    expect(dialog).toHaveTextContent("This can't be undone.");
     expect(dialog).not.toHaveTextContent(REMOVE_NOTE);
   });
 

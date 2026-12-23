@@ -238,10 +238,11 @@
     },
     "remove": {
       "title": "移除技能“{name}”？",
-      "ownSharedNote": "此技能已分享，所有分享对象也将失去它。"
+      "ownSharedNote": "此技能已分享，所有分享对象也将失去它。",
+      "message": "此操作无法撤销。"
     },
     "disableEveryone": {
-      "title": "为所有分享对象关闭 {name}？",
+      "title": "为所有分享对象停用 {name}？",
       "message": "在编辑者重新开启之前，Anton 不会在任何人的任务中使用它。"
     }
   },
@@ -411,7 +412,7 @@
     "passwordNote": "密码由服务器加密保存，之后不会再显示。查询以只读方式运行。",
     "working": "正在处理…",
     "tryAgain": "重试",
-    "removeTitle": "移除 {name}？",
+    "removeTitle": "移除“{name}”？",
     "removeMessage": "存储的凭据将被删除，使用此连接的对话将失去访问权限。你之后可以再次添加。",
     "description": "描述",
     "type": "类型",

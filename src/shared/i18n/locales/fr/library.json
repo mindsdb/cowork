@@ -238,7 +238,8 @@
     },
     "remove": {
       "title": "Retirer la compétence « {name} » ?",
-      "ownSharedNote": "Elle est partagée : toutes les personnes avec qui elle est partagée la perdront aussi."
+      "ownSharedNote": "Elle est partagée : toutes les personnes avec qui elle est partagée la perdront aussi.",
+      "message": "Cette action est irréversible."
     },
     "disableEveryone": {
       "title": "Désactiver {name} pour toutes les personnes avec qui elle est partagée ?",
@@ -411,7 +412,7 @@
     "passwordNote": "Le mot de passe est conservé chiffré par le serveur et ne sera plus jamais affiché. Les requêtes s’exécutent en lecture seule.",
     "working": "En cours…",
     "tryAgain": "Réessayer",
-    "removeTitle": "Retirer {name} ?",
+    "removeTitle": "Retirer « {name} » ?",
     "removeMessage": "Les identifiants enregistrés seront supprimés et les conversations qui utilisent cette connexion n’y auront plus accès. Vous pourrez l’ajouter de nouveau plus tard.",
     "description": "Description",
     "type": "Type",

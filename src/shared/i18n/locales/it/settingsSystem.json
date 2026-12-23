@@ -141,7 +141,6 @@
       "error": "Accesso non completato: {error}",
       "button": "Accedi o registrati a MindsHub"
     },
-    "cancel": "Annulla",
     "signingOut": "Uscita in corso…",
     "signOut": "Esci",
     "delete": {

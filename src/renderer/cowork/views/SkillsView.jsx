@@ -935,7 +935,7 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
       <ConfirmModal
         open={!!removing}
         title={removing ? t('skills.remove.title', { name: removing.label }) : ''}
-        message={removing && isOwnSharedSkill(removing) ? t('skills.remove.ownSharedNote') : undefined}
+        message={removing && isOwnSharedSkill(removing) ? t('skills.remove.ownSharedNote') : t('skills.remove.message')}
         confirmLabel={t('recipients.removeTooltip')}
         destructive
         onClose={() => setRemoving(null)}

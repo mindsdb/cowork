@@ -457,11 +457,12 @@ export function CodeSkillsView({ projects }: { projects: CodeProject[] }) {
       <ConfirmModal
         open={!!removePending}
         title={t('skills.removeConfirm.title')}
-        message={removeError || (removePending ? t('skills.removeConfirm.message', { name: removePending.name }) : '')}
+        message={removePending ? t('skills.removeConfirm.message', { name: removePending.name }) : ''}
         confirmLabel={t('skills.source.remove')}
         destructive
         busy={busy}
         busyLabel={t('skills.removeConfirm.busy')}
+        error={removeError}
         onClose={() => { setRemovePending(null); setRemoveError(''); }}
         onConfirm={async () => {
           if (!removePending) return;

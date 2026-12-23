@@ -4,8 +4,6 @@
     "untitledTask": "Attività senza titolo",
     "newTask": "Nuova attività",
     "delete": "Elimina",
-    "keep": "Mantieni",
-    "cancel": "Annulla",
     "connect": "Connetti"
   },
   "connect": {
@@ -34,10 +32,6 @@
     "savedValuesDescription": "Modifica i valori memorizzati per questa connessione."
   },
   "disconnect": {
-    "title": "Disconnettere {name}?",
-    "titleFallback": "Disconnettere questa connessione?",
-    "message": "La connessione {engine} salvata e le relative credenziali verranno eliminate. Potrai riconnetterla in seguito.",
-    "confirm": "Disconnetti",
     "busy": "Disconnessione…"
   },
   "oauth": {

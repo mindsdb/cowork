@@ -2,7 +2,6 @@
   "common": {
     "cancel": "Cancelar",
     "delete": "Eliminar",
-    "keep": "Conservar",
     "remove": "Quitar",
     "time": {
       "justNow": "justo ahora",
@@ -100,7 +99,10 @@
       "removeDriveFileMessage": "Cowork ya no tendrá acceso a este archivo. El archivo en Google Drive no se modifica.",
       "removeFileFailed": "No se pudo quitar el archivo.",
       "deleteAttachmentMessage": "El archivo se quitará de los archivos de esta tarea. Los próximos turnos no lo verán. Esto no se puede deshacer.",
-      "deleteAttachmentFailed": "No se pudo eliminar el adjunto."
+      "deleteAttachmentFailed": "No se pudo eliminar el adjunto.",
+      "removeNotionPageMessage": "El agente ya no usará esta página como referencia en este proyecto. La página en Notion no se modifica.",
+      "pageFallbackName": "página",
+      "removePageFailed": "No se pudo quitar la página."
     },
     "progress": {
       "title": "Progreso"

@@ -2,7 +2,6 @@
   "common": {
     "cancel": "Annuler",
     "delete": "Supprimer",
-    "keep": "Conserver",
     "remove": "Retirer",
     "time": {
       "justNow": "à l’instant",
@@ -100,7 +99,10 @@
       "removeDriveFileMessage": "Cowork n’aura plus accès à ce fichier. Le fichier lui-même reste intact dans Google Drive.",
       "removeFileFailed": "Impossible de retirer le fichier.",
       "deleteAttachmentMessage": "Le fichier sera retiré des fichiers importés de cette tâche, et les prochains échanges ne le verront plus. Cette action est irréversible.",
-      "deleteAttachmentFailed": "Impossible de supprimer la pièce jointe."
+      "deleteAttachmentFailed": "Impossible de supprimer la pièce jointe.",
+      "removeNotionPageMessage": "L’agent ne sera plus dirigé vers cette page dans ce projet. La page elle-même reste intacte dans Notion.",
+      "pageFallbackName": "page",
+      "removePageFailed": "Impossible de retirer la page."
     },
     "progress": {
       "title": "Progression"

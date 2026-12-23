@@ -663,7 +663,6 @@
     "deleteTitle": "예약된 작업을 삭제할까요?",
     "deleteMessage": "‘{title}’이(가) 영구적으로 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
     "delete": "삭제",
-    "keep": "유지",
     "deleting": "삭제 중…",
     "edit": "편집",
     "noProject": "프로젝트 없음",
@@ -901,7 +900,7 @@
     "couldNotSave": "저장하지 못했습니다",
     "couldNotDelete": "삭제하지 못했습니다",
     "deleteConfirm": {
-      "title": "{name}을(를) 삭제할까요?",
+      "title": "‘{name}’을(를) 삭제할까요?",
       "message": "이 작업은 되돌릴 수 없습니다."
     },
     "delete": "삭제",

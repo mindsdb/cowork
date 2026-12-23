@@ -133,7 +133,6 @@ export function useSharedLiveApps({ projectId, refreshKey = null, onDuplicated, 
       title={duplicateDisclaimerTitle(pending)}
       message={destination ? `${duplicateDisclaimer(pending)} ${destination}` : duplicateDisclaimer(pending)}
       confirmLabel={t('rail.shared.duplicate')}
-      cancelLabel={t('common.cancel')}
       busy={busy}
       busyLabel={t('rail.shared.duplicating')}
       error={duplicateError}

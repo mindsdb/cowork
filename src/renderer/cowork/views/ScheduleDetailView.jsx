@@ -351,7 +351,6 @@ export default function ScheduleDetailView({
         title={t('scheduleCommon.deleteTitle')}
         message={t('scheduleCommon.deleteMessage', { title: task.title || t('scheduleCommon.untitled') })}
         confirmLabel={t('scheduleCommon.delete')}
-        cancelLabel={t('scheduleCommon.keep')}
         destructive
         busy={busy}
         busyLabel={t('scheduleCommon.deleting')}

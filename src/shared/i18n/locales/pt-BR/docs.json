@@ -378,7 +378,6 @@
     "builtinNote": "Os temas integrados não podem ser substituídos nem excluídos.",
     "deleteTitle": "Excluir o tema “{name}”?",
     "deleteLead": "Os documentos que o usam mantêm a aparência.",
-    "cancel": "Cancelar",
     "deleteConfirm": "Excluir tema",
     "saveFailed": "Não foi possível salvar o tema.",
     "deleteFailed": "Não foi possível excluir o tema.",
