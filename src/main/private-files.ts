@@ -68,7 +68,7 @@ const stripGroupAndOther = (mode: number) => mode & MODE_BITS & ~GROUP_AND_OTHER
  *  `unlistable`: a folder of the user's that Cowork can't open to check what
  *  is inside it. `constrained-language`: an access-list step failed, or the
  *  folder's owner reads as Everyone, as every owner does on a FAT or exFAT
- *  drive, and Get-Volume could not identify the filesystem under PowerShell's
+ *  drive, and Windows could not identify the filesystem under PowerShell's
  *  Constrained Language mode. `not-a-folder`: an entry that
  *  must be a folder, such as a task's checkout, is something else.
  *  `another-owner-in-home`: entries another account owns in a Cowork home,
@@ -7464,23 +7464,27 @@ const VOLUME_ACLS_SCRIPT = [
   '[bool]($flags -band 0x8)',
 ].join('\n');
 
+// Constrained Language can load the CIM cmdlets even when Windows
+// cannot import the Storage module. Query the resolved directory itself
+// to account for volumes mounted beneath a drive root.
+const DIRECTORY_FILESYSTEM_SCRIPT = [
+  "$ErrorActionPreference = 'Stop'",
+  '$p = $env:COWORK_PRIVATE_DIR',
+  "  $wql = ((($p -replace '^\\\\\\\\\\?\\\\UNC\\\\', '\\\\') -replace '^\\\\\\\\\\?\\\\', '') -replace '\\\\', '\\\\') -replace \"'\", \"\\'\"",
+  "Get-CimInstance -ClassName Win32_Directory -Filter (\"Name='\" + $wql + \"'\") | Select-Object -ExpandProperty FSName",
+].join('\n');
+
 /** Whether the volume that holds `dir` keeps access lists. FAT, exFAT and some
  *  shares keep none. Full Language reads the volume flag directly. In other
- *  modes Get-Volume identifies known filesystems. An unknown result there
+ *  modes Win32_Directory identifies known filesystems. An unknown result there
  *  raises the `constrained-language` refusal. */
 export async function volumeKeepsAccessLists(dir: string): Promise<boolean> {
   const mode = (await runPowerShell(LANGUAGE_MODE_SCRIPT, {})).trim();
   if (!LANGUAGE_MODES.has(mode)) throw new Error('Windows did not report the PowerShell language mode');
   if (mode !== 'FullLanguage') {
-    // Ask about the resolved directory itself, including for an 8.3 temp
-    // path or a volume mounted below a drive root. MSFT_Volume.FileSystem
-    // is the filesystem name. FileSystemType is a numeric enumeration.
     try {
       const real = await fs.promises.realpath(dir);
-      const fileSystem = (await runPowerShell(
-        'Get-Volume -FilePath $env:COWORK_PRIVATE_DIR -ErrorAction Stop | Select-Object -ExpandProperty FileSystem -ErrorAction Stop',
-        { COWORK_PRIVATE_DIR: real },
-      )).trim();
+      const fileSystem = (await runPowerShell(DIRECTORY_FILESYSTEM_SCRIPT, { COWORK_PRIVATE_DIR: real })).trim();
       if (/^(?:FAT|FAT16|FAT32|exFAT)$/i.test(fileSystem)) return false;
       if (/^(?:NTFS|ReFS)$/i.test(fileSystem)) return true;
     } catch (cause) {
@@ -7496,7 +7500,7 @@ export async function volumeKeepsAccessLists(dir: string): Promise<boolean> {
 /* After an access-list step failed: a volume that keeps no access lists has no
  * list and no owner to protect a folder with, so the folder is used as it is,
  * with the warning. A volume that keeps them leaves the failure standing.
- * If Get-Volume cannot identify the filesystem under Constrained Language,
+ * If Windows cannot identify the filesystem under Constrained Language,
  * the `constrained-language` refusal explains the failed check. */
 async function usedWithoutAccessLists(dir: string): Promise<boolean> {
   let keeps: boolean;
@@ -7533,7 +7537,7 @@ function onNetworkShare(dir: string): boolean {
  * there does a probe decide (`probeOwnerOnWindows`). A local volume records
  * every owner unless it keeps no access lists at all, as FAT and exFAT keep
  * none (`usedWithoutAccessLists`); a probe there would let the account that
- * owns the folder decide. If Get-Volume cannot identify the filesystem in
+ * owns the folder decide. If Windows cannot identify the filesystem in
  * Constrained Language mode, report the failed check for Everyone, the
  * owner Windows reports on a volume with no security. Any other foreign
  * owner still causes an ownership refusal. */

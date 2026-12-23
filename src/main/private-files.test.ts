@@ -11139,7 +11139,7 @@ describe('restrictToOwnerOnWindows', () => {
 
     it.each([
       ['Windows can’t say whether the volume keeps access lists', { keepsAccessLists: null }],
-      ['Get-Volume cannot identify the filesystem under Constrained Language', { languageMode: 'ConstrainedLanguage', volumeFileSystem: 'Unknown' }],
+      ['Windows cannot identify the filesystem under Constrained Language', { languageMode: 'ConstrainedLanguage', volumeFileSystem: 'Unknown' }],
     ])('refuses it as another account’s when %s', async (_case, tools: Tools) => {
       const dir = mindshub();
       windowsTools({ owners: { [dir]: ANOTHER_ACCOUNT }, probeOwner: ANOTHER_ACCOUNT, ...tools });
@@ -11464,12 +11464,15 @@ describe('restrictToOwnerOnWindows', () => {
     expect(volumeQuestions()).toHaveLength(1);
     const [, args, opts] = volumeQuestions()[0];
     const script = powershellScript(args as string[]);
-    expect(script).toContain('Get-Volume -FilePath $env:COWORK_PRIVATE_DIR');
-    expect(script).toMatch(/-ExpandProperty FileSystem(?:\s|$)/);
+    expect(script).toContain('$p = $env:COWORK_PRIVATE_DIR');
+    expect(script).toContain('Get-CimInstance -ClassName Win32_Directory');
+    expect(script).toContain("Name='");
+    expect(script).not.toContain('Get-Volume');
+    expect(script).toMatch(/-ExpandProperty FSName(?:\s|$)/);
     expect((opts as { env: Record<string, string> }).env.COWORK_PRIVATE_DIR).toBe(resolved);
   });
 
-  it.each(['Unknown', '', '14', 'NTFS\r\nexFAT'])('refuses an unrecognized or ambiguous Get-Volume answer %j', async (volumeFileSystem) => {
+  it.each(['Unknown', '', '14', 'NTFS\r\nexFAT'])('refuses an unrecognized or ambiguous filesystem answer %j', async (volumeFileSystem) => {
     const dir = mindshub();
     windowsTools({ languageMode: 'ConstrainedLanguage', volumeFileSystem });
     await expect(volumeKeepsAccessLists(dir)).rejects.toMatchObject({ refusal: 'constrained-language', entry: dir });

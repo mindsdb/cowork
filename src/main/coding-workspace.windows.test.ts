@@ -307,7 +307,7 @@ describe.skipIf(!onWindows)('the Constrained Language mode these tests put Power
     }
   }, 60_000);
 
-  // Constrained Language uses Get-Volume because it cannot load Add-Type.
+  // Constrained Language can query Win32_Directory without the Storage module.
   it('reports persistent NTFS access lists in both Full and Constrained Language modes', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-volume-'));
     try {
