@@ -113,6 +113,17 @@ export function untilMet(items: ReadItem[], until: ReadUntil | null): boolean {
   return false;
 }
 
+/**
+ * What was read, ending at the divider asked for: scrolling up, from that divider down (the rows above it, on its
+ * screen, belong to the day before); scrolling down, up to it. The divider is the nearest one by that name.
+ */
+export function toDivider(items: ReadItem[], divider: string, direction: 'up' | 'down'): ReadItem[] {
+  const at = (i: ReadItem) => Boolean(i.divider) && fold(i.divider!) === fold(divider);
+  if (direction === 'up') { const k = items.map(at).lastIndexOf(true); return k >= 0 ? items.slice(k) : items; }
+  const k = items.findIndex(at);
+  return k >= 0 ? items.slice(0, k + 1) : items;
+}
+
 /** The items as sent: clipped together to READ_TOTAL_CHARS, kept in the order they were read (scrolling up, from the
  * bottom), so what was read last is what goes; still top to bottom. */
 export function fitItems(items: ReadItem[], direction: 'up' | 'down' | 'here'): { items: ReadItem[]; cut: boolean } {

@@ -30,7 +30,10 @@ export const FROZEN_CONSULT = { 'cases.jsonl': '763df0ff6f9765807359d55222cd3910
 // computer-api.1's per-tool cases (the rebuild, step 4): tool calls straight through the API on the first apps'
 // fixtures, a desktop made and removed included.
 export const FROZEN_TOOLS = { 'cases.jsonl': '743d43e6bf7d71157257cd56f9de13d113f562c0fdaf3145e41c697e666a3da6', 'fixtures.md': FROZEN_APPS['fixtures.md'] };
-export const frozenOf = (set) => [FROZEN, FROZEN_V2, FROZEN_APPS, FROZEN_OWNER, FROZEN_COMPOSE, FROZEN_NEW, FROZEN_NATIVE, FROZEN_CONSULT, FROZEN_TOOLS].find((t) => sha(set, 'cases.jsonl') === t['cases.jsonl']) || FROZEN;
+// computer-api.1's read on the chat fixture (live-web/chat.html): a virtualized list with date dividers, read until a
+// divider, a count and its edge.
+export const FROZEN_READ = { 'cases.jsonl': '0b3360eb667c9f2b7962dfda33d50e8de091aa1f21beaf7962855bc6b64dfc64', 'fixtures.md': 'b94829c4e3ffa5a72b54409244f8450dd656e0a07a3127348ff8274cefaecdd1' };
+export const frozenOf = (set) => [FROZEN, FROZEN_V2, FROZEN_APPS, FROZEN_OWNER, FROZEN_COMPOSE, FROZEN_NEW, FROZEN_NATIVE, FROZEN_CONSULT, FROZEN_TOOLS, FROZEN_READ].find((t) => sha(set, 'cases.jsonl') === t['cases.jsonl']) || FROZEN;
 export const parseArgs = (argv) => Object.fromEntries(argv.reduce((acc, a, i, all) => (a.startsWith('--') ? [...acc, [a.slice(2), all[i + 1]?.startsWith('--') || all[i + 1] === undefined ? '1' : all[i + 1]]] : acc), []));
 /** The set's cases, after its frozen hashes check out (exits otherwise: the run would be invalid). */
 export function loadCases(set, only) {

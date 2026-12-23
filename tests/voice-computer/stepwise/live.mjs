@@ -55,6 +55,8 @@ const FIXTURES = [
   { app: 'Notepad Lab', title: 'meeting-notes.txt', url: 'note.html?doc=meeting-notes.txt', key: 'meeting' },
   // A terminal with no text field in its tree (the owner's 05:33 call), opened only for the cases that use it.
   { app: 'Terminal Lab', title: 'demo — zsh — 80×24', url: 'term.html', key: 'term', only: true },
+  // A chat channel whose message list is virtualized, with date dividers (computer-api.1's read), only for its cases.
+  { app: 'Chat Lab', title: 'Chat Lab – acmehub_daily_stats', url: 'chat.html', key: 'chat', only: true },
   { app: 'Chrome', title: 'Acme Docs – Getting started', tabs: ['mail.example.com', 'acme.example.com/start', 'acme.example.com/pricing'], sel: 1, key: 'chrome' },
   // The first apps (the server's stepwise_apps/fixtures.md, BASE_APPS): one Chrome window of the sites' own URLs,
   // which only the harness browser maps to the local pages (APP_PAGES, mapHosts).
@@ -71,7 +73,7 @@ export function standInWriter(context = {}) {
 
 const BUILT_APPS = new Set(['APP-SLACK', 'APP-GMAIL', 'APP-GSEARCH', 'APP-DOCS', 'APP-SHEETS', 'APP-SLIDES', 'APP-CALENDAR', 'COMPOSE']);
 const tabUrl = (k) => APP_PAGES[k]?.url || fileUrl(`page.html?p=${encodeURIComponent(k)}`);
-const LIVE_APPS = new Set(['Slack', 'Form Lab', 'Notepad Lab', 'Chrome', 'Terminal Lab', 'Ledger Lab']);
+const LIVE_APPS = new Set(['Slack', 'Form Lab', 'Notepad Lab', 'Chrome', 'Terminal Lab', 'Ledger Lab', 'Chat Lab']);
 /* The native fixture app (--native-app <Ledger Lab.app>, a renamed copy of Electron running native-fixture/main.js): a
    real app of its own, one titled window, one untitled window off screen and one minimized (the owner's Chrome).
    Main's own app and window choice acts on it; it is started here and stopped by its pid. */
@@ -614,6 +616,29 @@ async function apiCallGuarded(call, { confirmed }) {
 }
 
 /**
+ * What a read's result misses of what the case wants: `reached`, `dividers` (each passed), `has` (words some item's text
+ * holds), `first_divider`, `min_items`, `items` (exactly), `unique` (no item twice), `max_ms` (how long it took).
+ * The call's record gains counts only.
+ */
+export function readMisses(want, r, record = {}) {
+  const items = Array.isArray(r.items) ? r.items : [];
+  const msgs = items.filter((i) => !i.divider);
+  const keys = items.map((i) => (i.divider ? `#${i.divider}` : `${i.author ?? ''}|${i.time ?? ''}|${i.text}`));
+  Object.assign(record, { items: msgs.length, dividers: (r.dividers ?? []).length, reached: r.reached ?? null, ms: r.ms ?? null });
+  const miss = [];
+  if (want.reached && r.reached !== want.reached) miss.push(`reached ${r.reached}, not ${want.reached}`);
+  for (const d of want.dividers ?? []) if (!items.some((i) => i.divider && i.divider.toLowerCase() === d.toLowerCase())) miss.push(`no divider ${d}`);
+  for (const w of want.has ?? []) if (!msgs.some((i) => i.text.toLowerCase().includes(w.toLowerCase()))) miss.push(`no item with "${w}"`);
+  if (want.first_divider && items.find((i) => i.divider)?.divider !== want.first_divider) miss.push('another first divider');
+  if (want.min_items && msgs.length < want.min_items) miss.push(`${msgs.length} items, fewer than ${want.min_items}`);
+  if (want.items !== undefined && msgs.length !== want.items) miss.push(`${msgs.length} items, not ${want.items}`);
+  if (want.unique && new Set(keys).size !== keys.length) miss.push('an item read twice');
+  if (want.authors && msgs.some((i) => !i.author || !i.time)) miss.push('an item without its author or time');
+  if (want.max_ms && typeof r.ms === 'number' && r.ms > want.max_ms) miss.push(`took ${r.ms} ms`);
+  return miss;
+}
+
+/**
  * A tool case's calls. An argument may name what the map holds instead of a ref: {$el: label}, {$field: words},
  * {$search: 1}, {$area: words}, {$tab: title}, {$win: case app}, {$focus: 1} (the window in front), {$made: 1} (the
  * desktop this case made), {$start: 1} (the desktop the case started on). A call expects {ok: true} (done and
@@ -649,7 +674,9 @@ async function runToolCase(c, front) {
     const args = Object.fromEntries(Object.entries(step.args || {}).map(([k, v]) => [k, resolveArg(v)]));
     const missing = Object.entries(args).filter(([, v]) => v === undefined || v === null).map(([k]) => k);
     if (missing.length) { why.push(`${step.tool}: the map had nothing for ${missing.join(', ')}`); break; }
+    const t0 = Date.now();
     const r = await port.rawCall({ tool: step.tool, args }, { confirmed: false });
+    r.ms = Date.now() - t0;
     calls.push({ tool: step.tool, ok: Boolean(r.ok), verified: Boolean(r.verified), asked: Boolean(r.ask), ...(r.settle ? { settle: r.settle } : {}), changed: Boolean(r.changed), changes: Object.keys(r.changes ?? {}) });
     if (step.tool === 'window.move_to_desktop' && r.ok && args.desktop === ctx.made) ctx.moved = args.window;
     // What a typing step says can carry its text: never kept.
@@ -657,6 +684,11 @@ async function runToolCase(c, front) {
     if (step.tool === 'desktop.create' && r.ok) ctx.made = desks(await port.mapNow()).map((d) => d.id).find((id) => !before.has(id)) ?? null;
     const want = step.expect || { ok: true };
     const good = want.ask ? Boolean(r.ask) : want.ok === false ? !r.ok : Boolean(r.ok && r.verified);
+    // A read's items checked here and kept only as counts and yes/no: never their text.
+    if (want.read && r.ok) {
+      const bad = readMisses(want.read, r, calls.at(-1));
+      if (bad.length) why.push(`read: ${bad.join('; ')}`);
+    }
     if (!good) { why.push(`${step.tool}: wanted ${JSON.stringify(want)}, got ${r.ask ? 'a question' : r.ok ? (r.verified ? 'done' : 'done, unverified') : 'failed'}${r.error ? ` (${r.error})` : ''}`); if (!step.go_on) break; }
   }
   // A desktop this case made is never left behind, whatever happened: back to the case's desktop first (the one shown can't be

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { chatRead, LIST } from '../../tests/helpers/chat-read';
-import { fitItems, mergeItems, READ_TOTAL_CHARS, screenItems, untilMet, untilOf, type ReadItem } from './computer-read';
+import { fitItems, mergeItems, toDivider, READ_TOTAL_CHARS, screenItems, untilMet, untilOf, type ReadItem } from './computer-read';
 
 describe('read: a list as items (computer-api.1 simple mode)', () => {
   it('reads the rows on screen as items in screen order: author, time, text, and date dividers of their own', () => {
@@ -31,6 +31,13 @@ describe('read: a list as items (computer-api.1 simple mode)', () => {
     expect(next.added).toBe(3);
     expect(next.items).toHaveLength(7);
     expect(mergeItems(next.items, screenItems(chatRead(3), LIST, '2026-12-23'), 'down').added).toBe(0);
+  });
+
+  it('ends at the divider asked for: up, from it down; down, up to it (the live run read two rows of the day before)', () => {
+    const items = mergeItems(screenItems(chatRead(1), LIST, '2026-12-23'), screenItems(chatRead(4), LIST, '2026-12-23'), 'down').items;
+    expect(toDivider(items, 'yesterday', 'up').map((i) => i.divider ?? i.text.slice(0, 11))).toEqual(['Yesterday', 'Daily stats', 'Nice jump i', 'Today', 'Daily stats', 'Best day th']);
+    expect(toDivider(items, 'Today', 'down').at(-1)).toEqual({ text: '', divider: 'Today' });
+    expect(toDivider(items, 'Sunday', 'up')).toEqual(items);
   });
 
   it('until: a divider by its words, a count of messages; only one of the three shapes', () => {

@@ -8,7 +8,7 @@
  */
 import { checkCall, dragShare, frontApp, guardQuestion, verifyCall, type ApiCall, type CallResult } from '../shared/computer-api';
 import { findRef, sameStableTitle, type ComputerMap, type Frame, type MapElement, type RawSession, type RawWindowRead } from '../shared/computer-map';
-import { fitItems, mergeItems, READ_DEFAULT_ITEMS, READ_DEFAULT_MS, READ_MOST_ITEMS, READ_MOST_MS, screenItems, untilMet, untilOf, type ReadItem, type ReadReached } from '../shared/computer-read';
+import { fitItems, mergeItems, toDivider, READ_DEFAULT_ITEMS, READ_DEFAULT_MS, READ_MOST_ITEMS, READ_MOST_MS, screenItems, untilMet, untilOf, type ReadItem, type ReadReached } from '../shared/computer-read';
 import type { MainKindNav } from './voice-main-kinds';
 import type { RuntimeAction } from './voice-runtime';
 
@@ -286,6 +286,7 @@ export function createComputerApi(nav: ApiNav) {
       if (!scrolled.ok) { if (!items.length) return fail(scrolled.error ?? "the list didn't scroll"); reached = 'edge'; break; }
       await nav.sleep(READ_SETTLE_MS);
     }
+    if (reached === 'divider' && until && 'divider' in until && direction !== 'here') items = toDivider(items, until.divider, direction);
     const sent = fitItems(items, direction);
     const dividers = items.filter((i) => i.divider).map((i) => i.divider!);
     const verified = reached === 'here' || (until !== null && ('divider' in until ? reached === 'divider' : 'count' in until ? reached === 'count' : reached === 'edge'));
