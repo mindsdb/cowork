@@ -55,6 +55,8 @@ export interface RawNode {
   k: string[]; p: number; role: string; subrole?: string; title?: string; label?: string; placeholder?: string; ident?: string; value?: string;
   frame?: Frame; enabled?: boolean; focused?: boolean; selected?: boolean; actions?: string[]; settable?: string[];
   scroll_v?: number; scroll_h?: number; rows?: number; visible_rows?: number; children?: number; url?: string;
+  /** A terminal's text area (map_window terminal_tail): its buffer's last lines, and whether more come before. */
+  lines?: string[]; lines_cut?: boolean;
 }
 export interface RawWindowRead { nodes: RawNode[]; menus?: Array<{ path: string[]; enabled: boolean; shortcut?: string; checked?: boolean; submenu?: boolean }>; truncated?: boolean; window_title?: string }
 

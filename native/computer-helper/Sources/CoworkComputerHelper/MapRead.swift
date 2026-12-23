@@ -41,6 +41,10 @@ enum MapRead {
         // text whole, up to 2000); 60 by default.
         let textMax = min(2000, max(ElementNaming.textLimit, (p["text_max"] as? Int) ?? ElementNaming.textLimit))
         let cap: (String) -> String = { ElementNaming.capped($0, limit: textMax) }
+        // `terminal_tail`: a terminal's text area also gives its buffer's last lines (`lines`), read by range from
+        // its visible end (its value is the whole scrollback, capped from its start): what a send's reply printed.
+        let terminalTail = p["terminal_tail"] as? Bool == true
+            && TerminalText.isTerminal(bundle: NSRunningApplication(processIdentifier: pid)?.bundleIdentifier ?? "")
         if ManualAccessibility.enable(pid) { ManualAccessibility.settle(pid) }
         let app = AXNode.application(pid: pid)
         let windows = app.windowsFocusedFirst
@@ -92,6 +96,10 @@ enum MapRead {
                     let ident = a.string(kAXIdentifierAttribute)
                     if !ident.isEmpty, !ident.hasPrefix("_NS:") { row["ident"] = ElementNaming.capped(ident) }
                     if let value, !value.isEmpty, role != "AXScrollBar" { row["value"] = value }
+                    if terminalTail, role == "AXTextArea" {
+                        let (lines, linesCut) = TerminalReader.tail(n)
+                        if !lines.isEmpty { row["lines"] = lines; if linesCut { row["lines_cut"] = true } }
+                    }
                     // A link's address, and a web page's (copy_link): only web http(s) and mail addresses.
                     if level == 2, role == "AXLink" || role == "AXWebArea", let url = (a.values["AXURL"] as? URL)?.absoluteString,
                        url.hasPrefix("http://") || url.hasPrefix("https://") || url.hasPrefix("mailto:") {

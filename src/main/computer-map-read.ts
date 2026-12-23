@@ -82,7 +82,7 @@ export function createMapReader(deps: MapReaderDeps) {
         const session = await computer.ops.windows() as unknown as RawSession;
         const front = session.frontmost && !session.frontmost.own ? session.frontmost : null;
         if (!front) return { error: 'Nothing is in front.' };
-        const raw = await computer.ops.mapWindow({ pid: front.pid, level: 2, menu_depth: 0, text_max: textMax, max_nodes: 4000, deadline_ms: 2000 });
+        const raw = await computer.ops.mapWindow({ pid: front.pid, level: 2, menu_depth: 0, text_max: textMax, terminal_tail: true, max_nodes: 4000, deadline_ms: 2000 });
         return Array.isArray((raw as { nodes?: unknown }).nodes) ? raw as unknown as RawWindowRead : { error: "I couldn't read the window." };
       } catch (e) { return { error: e instanceof Error ? e.message : String(e) }; }
     },

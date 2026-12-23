@@ -24,6 +24,13 @@ export const READ_MOST_MS = 20_000;
 const TEXTY = new Set(['AXStaticText', 'AXHeading', 'AXLink', 'AXButton', 'AXTextArea', 'AXCell']);
 const TIME = /^(?:\d{1,2}:\d{2}(?:\s?[ap]\.?m\.?)?|(?:today|yesterday) at \d{1,2}:\d{2}(?:\s?[ap]\.?m\.?)?|\d{1,2}\s?[ap]\.?m\.?)$/i;
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+/** The nodes under `i` (a read's tree, by parent index). */
+function descendants(nodes: RawNode[], i: number): number[] {
+  const out: number[] = [];
+  const seen = new Set([i]);
+  for (let k = i + 1; k < nodes.length; k += 1) if (seen.has(nodes[k]!.p)) { seen.add(k); out.push(k); }
+  return out;
+}
 const words = (s: string) => s.replace(/\s+/g, ' ').trim();
 const centre = (f: Frame) => ({ x: f[0] + f[2] / 2, y: f[1] + f[3] / 2 });
 const within = (f: Frame | undefined, box: Frame) => { if (!f) return false; const c = centre(f); return c.x >= box[0] && c.x <= box[0] + box[2] && c.y >= box[1] && c.y <= box[1] + box[3]; };
@@ -51,6 +58,9 @@ export function screenItems(read: RawWindowRead, frame: Frame, today: string): R
   // The item level: from the area down, through any one-child wrapper, to the first node with two children or more.
   let level = areaNode(read, frame);
   if (level < 0) return [];
+  // A terminal: its buffer's last lines, one item each (its text area's value is the scrollback from its start).
+  const term = [level, ...descendants(nodes, level)].map((i) => nodes[i]!).find((n) => Array.isArray(n.lines) && n.lines.length);
+  if (term) return term.lines!.map((l) => l.replace(/\s+$/u, '')).filter((l) => l.trim()).map((l) => ({ text: clip(l, READ_ITEM_CHARS) }));
   for (let guard = 0; guard < 12; guard += 1) {
     const under = kids.get(level) ?? [];
     if (under.length !== 1) break;

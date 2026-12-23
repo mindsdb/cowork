@@ -561,3 +561,53 @@ describe('smoke test 3, a fixture terminal: a question typed into a CLI chat, th
     expect(t.sent).toEqual(['Is there a ticket for this?']);
   });
 });
+
+describe("smoke test 4, a terminal's reply: read here gives the buffer's last lines, not the scrollback's start", () => {
+  // Terminal with a CLI chat (made up): 3,000 lines of scrollback, then the question and a reply that streams in.
+  function terminal() {
+    const t = { reply: [] as string[] };
+    const refs = new RefTable();
+    const scrollback = Array.from({ length: 3000 }, (_, i) => `build step ${i + 1}: ok`);
+    const buffer = () => [...scrollback, '> What are the experiments to run now?', ...t.reply, '> '];
+    const session = (): RawSession => ({
+      frontmost: { app: 'Terminal', pid: 77 }, running: [{ app: 'Terminal', pid: 77 }],
+      desktops: { current: 1, list: [{ id: 101, number: 1, display: 1, index: 1 }] },
+      everywhere: [{ id: 601, pid: 77, app: 'Terminal', title: 'demo — chat-cli — 80×24', on_screen: true, desktop: 1, x: 0, y: 25, width: 900, height: 600 }],
+    });
+    // The helper's read: the value capped from its start (text_max), the buffer's tail as `lines` (terminal_tail).
+    const window = (): RawWindowRead => ({
+      window_title: 'demo — chat-cli — 80×24', menus: [],
+      nodes: [
+        { k: ['window'], p: -1, role: 'AXWindow', title: 'demo — chat-cli — 80×24', frame: [0, 25, 900, 600] },
+        { k: ['window', 'scrollarea'], p: 0, role: 'AXScrollArea', frame: [0, 50, 900, 575], scroll_v: 1 },
+        { k: ['window', 'scrollarea', 'textarea:shell'], p: 1, role: 'AXTextArea', label: 'shell', focused: true, value: buffer().join('\n').slice(0, 1000), lines: buffer().slice(-80), lines_cut: true, frame: [0, 50, 900, 575] },
+      ],
+    });
+    const read = () => buildMap({ session: session(), displays: [{ id: 1, x: 0, y: 0, width_pt: 1512, height_pt: 982, main: true }], window: window(), refs, today: '2026-12-23' });
+    const nav = {
+      readMap: vi.fn(async () => read()), keyOf: (r: string) => refs.keyOf(r), lastSession: () => session(),
+      readWindow: vi.fn(async () => window()),
+      runActions: vi.fn(async () => ({ results: [{ id: 'l1', status: 'done' }] })),
+      planGiven: vi.fn(async () => ({ given: { stage: { table_id: 't1', elements: [] } } })),
+      sleep: async () => {}, os: 'mac',
+    } as unknown as ApiNav;
+    const area = () => read().window!.structure.find((x) => x.kind === 'scroll_area')!.ref;
+    return { t, nav, area };
+  }
+
+  it('holds the new reply lines as items; the scrollback never comes through whole', async () => {
+    const { t, nav, area } = terminal();
+    const api = createComputerApi(nav);
+    const before = await api.run({ tool: 'read', args: { ref: area(), direction: 'here' } });
+    expect(before.items!.map((i) => i.text).slice(-3)).toEqual(['build step 3000: ok', '> What are the experiments to run now?', '>']);
+    t.reply.push('Four experiments: A, B, C, D.');
+    const mid = await api.run({ tool: 'read', args: { ref: area(), direction: 'here' } });
+    t.reply.push('Want me to start the first?');
+    const after = await api.run({ tool: 'read', args: { ref: area(), direction: 'here' } });
+    const had = new Set(before.items!.map((i) => i.text));
+    expect(after.items!.filter((i) => !had.has(i.text)).map((i) => i.text)).toEqual(['Four experiments: A, B, C, D.', 'Want me to start the first?']);
+    expect(mid.items!.map((i) => i.text)).toContain('Four experiments: A, B, C, D.');
+    expect(after.items!.some((i) => /build step 1: ok/.test(i.text))).toBe(false);
+    expect(after.items!.length).toBeLessThanOrEqual(80);
+  });
+});
