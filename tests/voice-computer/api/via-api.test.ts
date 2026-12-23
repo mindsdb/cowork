@@ -88,7 +88,8 @@ describe('the eval port to computer-api.1', () => {
     const yes = await port.step({ macro: 'yes', params: {} });
     expect(yes).toMatchObject({ ok: true, calls: ['dialog.dismiss'] });
     expect(sent[1]).toMatchObject({ tool: 'dialog.dismiss', confirmed: true });
-    expect(await port.step({ macro: 'yes', params: {} })).toMatchObject({ ok: false });
+    // Nothing waits any more: a second yes is the current path's.
+    expect(await port.step({ macro: 'yes', params: {} })).toBeNull();
   });
 
   it('leaves picks it has no tools for to the current path (null)', async () => {
@@ -126,5 +127,13 @@ describe('the port as the current path resolves a pick', () => {
     const chat = page([{ ref: 'E1', role: 'link', label: '#eng-oncall', in: 'S1', actions: ['press'] }]);
     const port = createApiPort({ call: async () => ({ ok: true, verified: true, line: '' }), map: async () => chat, windowFor: () => null, frontTitle: () => '' });
     expect((await port.step({ macro: 'click', params: { label: 'eng oncall' } }))?.params).toEqual({ label: '#eng-oncall' });
+  });
+});
+
+describe('a yes the port did not ask for', () => {
+  it("goes to the current path (its confirm macro asked it)", async () => {
+    const { port } = harness();
+    expect(port.ported('yes')).toBe(false);
+    expect(await port.step({ macro: 'yes', params: {} })).toBeNull();
   });
 });

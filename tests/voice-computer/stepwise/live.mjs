@@ -1065,7 +1065,12 @@ async function main() {
           // --via-api: the same pick run through computer-api.1 over computer-map.1 (tests/voice-computer/api), for
           // the executors' comparison; a pick it has no tools for runs the current way and is counted apart.
           const viaApi = args['via-api'] ? await apiPortFor(front).step(pick).catch((e) => (e instanceof NotLiveTestable ? Promise.reject(e) : { ok: false, line: `api error: ${e.message}`, asks: false, calls: [] })) : null;
-          if (viaApi) { apiRan.push({ case: c.id, macro: pick.macro, calls: viaApi.calls }); res = { ...viaApi, record: { macro: pick.macro, params: viaApi.params || pick.params || {} } }; } else if (args['via-api']) apiRan.push({ case: c.id, macro: pick.macro, calls: null });
+          if (viaApi) {
+            apiRan.push({ case: c.id, macro: pick.macro, calls: viaApi.calls });
+            res = { ...viaApi, record: { macro: pick.macro, params: viaApi.params || pick.params || {} } };
+            // The step's memory, as runStep's finish keeps it: "more" or "back a bit" carries on from it.
+            memory.set({ scope: '', last_macro: { macro: pick.macro, params: { ...(pick.params || {}) }, place: { app: front.app } } });
+          } else if (args['via-api']) apiRan.push({ case: c.id, macro: pick.macro, calls: null });
           if (!viaApi) res = await runStep(pick, {
             memory, os: 'mac', said: turn.text, heard: turn.text, see, act: (actions) => act(actions, front),
             widget: async () => ({ handled: false }), stop: () => {}, permit: () => { permitted = true; nav.confirmSpoken(); },

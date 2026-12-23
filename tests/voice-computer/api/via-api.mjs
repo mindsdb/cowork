@@ -207,7 +207,7 @@ export function createApiPort(deps) {
 
   return {
     /** Macros this port runs. */
-    ported: (macro) => macro === 'yes' || macro === 'no' || Object.hasOwn(handlers, macro),
+    ported: (macro) => ((macro === 'yes' || macro === 'no') ? pending !== null : Object.hasOwn(handlers, macro)),
     /**
      * One pick, run through the API: {ok, line, asks, calls} (calls: the tool names run), or null when this port has
      * no tools for it.
@@ -216,9 +216,10 @@ export function createApiPort(deps) {
       lines.length = 0;
       const p = pick?.params ?? {};
       if (pick?.macro === 'yes' || pick?.macro === 'no') {
+        // A yes to a question the current path asked (its confirm macro) is the current path's to answer.
+        if (!pending) return null;
         const call = pending;
         pending = null;
-        if (!call) return { ok: false, line: 'Nothing was waiting for a yes.', asks: false, calls: [] };
         if (pick.macro === 'no') return { ok: true, line: 'OK, I left it.', asks: false, calls: [] };
         const { r } = await run(call, { confirmed: true });
         return { ok: r.ok && r.verified, line: lines.join(' '), asks: false, calls: [call.tool] };
