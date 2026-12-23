@@ -535,7 +535,7 @@
       "refused": "{count, plural, other {#件拒否}}"
     },
     "agentKind": "{agent} · {kind}",
-    "needsYou": "{agent}: 対応が必要",
+    "needsYou": "{agent}への対応が必要です",
     "needsAnswer": "回答を待っているリクエストがあります",
     "minute": "{ask}の残り時間は約1分です",
     "allow": "今回のみ許可",

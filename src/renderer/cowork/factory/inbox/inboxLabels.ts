@@ -297,10 +297,10 @@ function names(params: InboxNewLineParams, value: NamedValue): boolean {
 
 /* A Claude Code agent's trust_pending line that names the folder it waits
    to trust as the agent's row does (trustWaitLine in
-   ../agents/agentsLabels.ts): by its name, "Build waits to trust
+   ../agents/agentsLabels.ts): by its name, "Build needs you to trust
    mindsdb/anton", or by its path where the sidecar sends one, for a folder
    the Project's trust question can't answer, with the repository it sits
-   inside, "Build waits to trust ~/code/cowork/docs, inside mindsdb/cowork".
+   inside, "Build needs you to trust ~/code/cowork/docs, inside mindsdb/cowork".
    "and 2 more folders" follows when the sidecar counts more. Without a
    folder it reads as before. */
 function trustPendingLine(params: InboxNewLineParams): { key: string; target: string | undefined } | null {

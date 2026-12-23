@@ -1913,7 +1913,7 @@ describe("the Terminal's lines", () => {
   it('drop the trust step once the agent was ended', async () => {
     const ended = inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, harness: 'codex_tab', group: 'ended', state: 'done', line_code: 'ended_by_user' }] }));
     await shown({ ...CODEX, trustStep: true, running: false, exitCode: 137 }, ended);
-    expect(screen.getByRole('status')).toHaveTextContent('Done');
+    expect(screen.getByRole('status')).toHaveTextContent('Stopped');
     expect(band()).toBeNull();
     expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'End agent' })).toBeNull();

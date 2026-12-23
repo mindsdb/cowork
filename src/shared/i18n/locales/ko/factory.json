@@ -535,7 +535,7 @@
       "refused": "{count, plural, other {#개 거부됨}}"
     },
     "agentKind": "{agent} · {kind}",
-    "needsYou": "{agent}: 응답 필요",
+    "needsYou": "{agent}에 응답이 필요합니다",
     "needsAnswer": "답변을 기다리는 요청이 있습니다",
     "minute": "{ask}의 남은 시간은 약 1분입니다",
     "allow": "한 번 허용",
