@@ -355,9 +355,15 @@ export function evidenceMoved(fact, history, goal = '') {
   return (kind === 'minimized' || kind === 'fullscreen') && (history || []).some((h) => String(h?.call?.tool || '').startsWith('window.') && h?.result?.verified);
 }
 
+/* How long a run that stopped short (no done) can be gone on with by a "yeah" or "keep going" (the owner's simple-mode
+   call: each "Yeah" started a run of its own). */
+export const LOOP_RESUME_MS = 120_000;
+
 export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, now = () => Date.now(), stopped = () => false, mostSteps = LOOP_MOST_STEPS, mostMs = LOOP_MOST_MS, api = false, decider = '' }) {
   let run = null;
   let parked = null;
+  // The last run that ended short of done, and when: a reaction to its line goes on with it.
+  let ended = null;
   const read = async (app = '') => loopState(await Promise.resolve(nav('plan_given', { app })).catch(() => null));
   const readMap = async () => { const got = await Promise.resolve(nav('map', { level: 2 })).catch(() => null); return got?.map && typeof got.map === 'object' ? got.map : null; };
 
@@ -368,12 +374,16 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
   async function loopApi(r) {
     for (;;) {
       if (stopped() || r.stop) return 'Stopped.';
-      if (r.history.length >= mostSteps || now() - r.started > mostMs) return finish(r, `I stopped after ${r.history.length} steps.${lastLine(r)}`);
+      if (r.history.length - (r.from ?? 0) >= mostSteps || now() - r.started > mostMs) return finish(r, `I stopped after ${r.history.length - (r.from ?? 0)} steps.${lastLine(r)}`);
       const map = await readMap();
       if (!map) return finish(r, "I can't see the screen right now.");
+      // The simple decider sees the window as the person does (the owner's simple-mode call): main's capture of the
+      // map's window alone, about 1024 px, JPEG, only with Screen Recording on; the server gives it to the planning
+      // model on in-window rounds only. Never logged or kept here.
+      const screen = decider === 'simple' ? await windowShot(map) : null;
       // A map the server already holds for this run goes by its digest; on map_resend, whole, once.
       // `decider`: the server's mode for this loop ('simple'), sent only when set: unset, the request is as before.
-      const ask = (sent) => Promise.resolve(next({ goal: r.goal, corrections: r.corrections.slice(), run_id: r.id, map: sent, history: r.history.slice(-HISTORY_MOST), ...(decider ? { decider } : {}) })).catch(() => null);
+      const ask = (sent) => Promise.resolve(next({ goal: r.goal, corrections: r.corrections.slice(), run_id: r.id, map: sent, history: r.history.slice(-HISTORY_MOST), ...(decider ? { decider } : {}), ...(screen ? { screen } : {}) })).catch(() => null);
       const same = map.digest && r.sentDigest === map.digest;
       let reply = await ask(same ? { digest: map.digest } : map);
       if (same && reply?.resend) reply = await ask(map);
@@ -398,6 +408,13 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
       r.history.push({ call, ...(by ? { by } : {}), result });
     }
   }
+  async function windowShot(map) {
+    const ref = map.window?.ref;
+    if (!ref) return null;
+    const app = (map.apps || []).find((x) => x.front)?.name || '';
+    const got = await Promise.resolve(nav('window_shot', { app })).catch(() => null);
+    return got?.image && got.width > 0 && got.height > 0 ? { jpeg_b64: String(got.image), w: got.width, h: got.height, window_ref: ref } : null;
+  }
   const sameCall = (a, b) => Boolean(a) && a.tool === b.tool && JSON.stringify(a.args ?? {}) === JSON.stringify(b.args ?? {});
   async function runCall(call, confirmed) {
     if (confirmed) await Promise.resolve(nav('confirm_spoken', {})).catch(() => null);
@@ -416,7 +433,7 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
     if (api) return loopApi(r);
     for (;;) {
       if (stopped() || r.stop) return 'Stopped.';
-      if (r.history.length >= mostSteps || now() - r.started > mostMs) return finish(r, `I stopped after ${r.history.length} steps.${lastLine(r)}`);
+      if (r.history.length - (r.from ?? 0) >= mostSteps || now() - r.started > mostMs) return finish(r, `I stopped after ${r.history.length - (r.from ?? 0)} steps.${lastLine(r)}`);
       const view = await read(r.history.length ? '' : r.app);
       if (!view.state.front_app && !view.state.elements.length) return finish(r, "I can't see the screen right now.");
       const reply = await Promise.resolve(next({ contract: 'step-loop.1', goal: r.goal, corrections: r.corrections.slice(), run_id: r.id, state: view.state, history: r.history.slice(-HISTORY_MOST) })).catch(() => null);
@@ -460,7 +477,14 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
 
   function finish(r, line, done = false) {
     if (run === r) run = null;
+    ended = !done && !r.stop && !stopped() ? { run: r, at: now() } : null;
     log?.({ intent: 'step_loop_end', run: r.id, steps: r.history.length, done, ms: now() - r.started });
+    return line;
+  }
+  // A no to its question ends the run for good: nothing to go on with.
+  function leftIt(r) {
+    const line = finish(r, 'OK, I left it.');
+    ended = null;
     return line;
   }
   /* The run's last words: never one already said during it, and never a bare "Done." when the last step's checked
@@ -481,6 +505,7 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
     /** A new goal: a run of its own (any question left waiting is dropped). */
     async run(goal, { app = '' } = {}) {
       parked = null;
+      ended = null;
       const r = { id: `loop-${now().toString(36)}`, goal: clip(goal, 2000), app, corrections: [], history: [], said: new Set(), started: now(), stop: false };
       run = r;
       return loop(r);
@@ -507,7 +532,7 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
         // The options the question named: the answer as the one it means, when it means one.
         const option = optionSaid(words, p.ask.args?.options);
         r.history.push({ call: p.ask, ...(p.by ? { by: p.by } : {}), result: { ok: true, verified: true, changed: false, line: 'Asked.', answer: option || words, ...(option ? { said: words } : {}), yes } });
-        if (p.ask.args?.confirm && !yes) return finish(r, 'OK, I left it.');
+        if (p.ask.args?.confirm && !yes) return leftIt(r);
         return loop(r);
       }
       r.history.push({ step: p.ask, result: { ok: true, verified: true, changed: false, line: 'Asked.', answer: words }, ...(p.by ? { by: p.by } : {}) });
@@ -518,10 +543,25 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
         r.history.push({ step: p.ask.confirm_step, result });
         if (result.held) return finish(r, `${result.line} It's still waiting for your yes in the app.`);
       } else if (p.ask.confirm_step) {
-        return finish(r, 'OK, I left it.');
+        return leftIt(r);
       }
       return loop(r);
     },
-    stop() { if (run) run.stop = true; parked = null; },
+    /** Whether a run ended short of done just now, so a "yeah" or "keep going" goes on with it. */
+    resumable: () => Boolean(ended && !run && !parked && now() - ended.at < LOOP_RESUME_MS),
+    /** Goes on with the run that ended short: same goal and steps, the words as a correction, its time anew. */
+    async resume(text) {
+      const e = ended;
+      ended = null;
+      if (!e || run || parked) return null;
+      const r = e.run;
+      if (String(text || '').trim()) r.corrections.push(clip(text, 500));
+      // A fresh allowance of steps and time; the steps so far stay in its history.
+      r.started = now();
+      r.from = r.history.length;
+      run = r;
+      return loop(r);
+    },
+    stop() { if (run) run.stop = true; parked = null; ended = null; },
   };
 }

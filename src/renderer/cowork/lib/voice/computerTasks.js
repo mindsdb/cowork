@@ -244,6 +244,11 @@ export const ANSWER_HEARD_MS = 20_000;
 const BARE_ACK = /^(?:ok(?:ay)?|okey|yes|yeah|yep|yup|sure|mm+[- ]?hm+|uh[- ]?huh|right|alright|all right|got it|cool|fine)[\s.,!]*$/i;
 /** Whether the words only acknowledge ("Okay", "Sure", "Mm-hm"): no choice made. */
 export const isBareAck = (said) => BARE_ACK.test(String(said || '').trim());
+/* The owner's simple-mode call: "Yeah", "Great" and "Are you sure" handed over as goals started runs of their own.
+   Words that only react to what was said are never a goal. */
+const REACTION = /^(?:great|nice|perfect|awesome|thanks?|thank you|good|are you sure|really|you sure)[\s.,!?]*$/i;
+/** Whether the words only acknowledge or react ("Yeah", "Great", "Are you sure?"): never a goal of their own. */
+export const isReaction = (said) => isBareAck(said) || REACTION.test(String(said || '').trim());
 /** Whether a question offers a choice ("Do you mean A or B?"): a yes picks none of them. */
 export const offersChoice = (question) => /\bor\b[^.?!]*\?\s*$/i.test(String(question || '').trim());
 /** The question's own asking, without the why before it: "Do you mean A or B?". */
@@ -852,6 +857,12 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
           return narrated('Going on with that.');
         }
         if (stepLoop.parked()) return stepLoop.answer(text).then((line) => line ?? 'Going on with that.');
+        // A reaction ("Yeah", "Great", "Are you sure?") goes on with the run that just stopped short, else is no goal.
+        if (isReaction(goal)) {
+          if (stepLoop.resumable?.()) return stepLoop.resume(text);
+          log?.({ intent: 'step_loop_reaction', local: true });
+          return 'Nothing is waiting on that. Answer in a few words.';
+        }
         return stepLoop.run(text, { app: app || '' });
       }
       if (plan && fastPath?.() && !isActive(task)) {

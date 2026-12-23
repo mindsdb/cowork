@@ -4,7 +4,9 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../api', () => ({ voiceOperate: vi.fn() }));
 
-import { describeFound, describeScreen, describeSteps, findTasks, MAX_REQUEST_CHARS, MAX_ROUNDS, noteComputerResult, noteHeard, noteSpoken, runOperator, seedComputerResults, computerRecap, toolContent } from './operator';
+import { createComputerTasks } from './computerTasks';
+import { createStepLoop } from './stepLoop';
+import { asksPerson, describeFound, describeScreen, describeSteps, findTasks, MAX_REQUEST_CHARS, MAX_ROUNDS, noteComputerResult, noteHeard, noteSpoken, runOperator, seedComputerResults, computerRecap, toolContent } from './operator';
 
 describe('the voice operator', () => {
   it('runs the calls in order, sends their results back and returns what to say', async () => {
@@ -195,6 +197,37 @@ describe('the voice operator', () => {
     expect(history.filter((m) => m.role === 'tool').slice(0, 2).map((m) => m.content))
       .toEqual(['That failed: No such task.', 'There is no action called nope.']);
     expect(said).toMatch(/more steps/);
+  });
+
+  it("the owner's simple-mode call: a tool that asked the person is never called again in the same turn; its question is said", async () => {
+    const operate = vi.fn().mockResolvedValue({ tool_calls: [{ id: 'c', name: 'operate_computer', arguments: { goal: 'Yeah' } }] });
+    const op = vi.fn(async () => "I can't see that it's done yet. Should I keep going?");
+    const said = await runOperator({ request: 'Yeah', history: [], snapshot: () => '', operate, actions: { operate_computer: op } });
+    expect(op).toHaveBeenCalledTimes(1);
+    expect(operate).toHaveBeenCalledTimes(2);
+    expect(said).toBe("I can't see that it's done yet. Should I keep going?");
+    expect(asksPerson('Send "hi" in Slack? Say yes to go ahead.')).toBe(true);
+    expect(asksPerson('Done.')).toBe(false);
+  });
+
+  it("replays the owner's simple-mode call: the done it can't see asks once, \"Yeah\" goes on with the same run once, \"Great\" starts nothing", async () => {
+    const map = { version: 'computer-map.1', apps: [], displays: [], focus: {}, window: null, digest: 'd' };
+    const nav = vi.fn(async (op) => (op === 'map' ? { map } : op === 'api_call' ? { ok: true, verified: false, changed: false, line: "I pressed it, but I can't see the result yet." } : { ok: true }));
+    const ASK = { call: { tool: 'ask', args: { question: "I can't see that it's done yet. Should I keep going?" } }, by: 'planning' };
+    // The server as it answered that call: a press, then the same ask on every round.
+    const next = vi.fn(async ({ history }) => (history.length ? ASK : { call: { tool: 'press', args: { element: 'E2' } }, by: 'planning' }));
+    const loop = createStepLoop({ nav, next, api: true, decider: 'simple' });
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), stepLoop: loop });
+    const actions = { operate_computer: (args) => tasks.operateNow(args) };
+    // The operator's model, as on the call: operate_computer with the person's words, every round.
+    const llm = (goal) => vi.fn().mockResolvedValue({ tool_calls: [{ id: 'c', name: 'operate_computer', arguments: { goal } }] });
+    expect(await runOperator({ request: 'Click on the channel', history: [], snapshot: () => '', operate: llm('Click on the channel'), actions })).toBe(ASK.call.args.question);
+    expect(next).toHaveBeenCalledTimes(2);
+    expect(await runOperator({ request: 'Yeah', history: [], snapshot: () => '', operate: llm('Yeah'), actions })).toBe(ASK.call.args.question);
+    // One more round for the yes, not five.
+    expect(next).toHaveBeenCalledTimes(3);
+    expect(new Set(next.mock.calls.map((c) => c[0].run_id)).size).toBe(1);
+    expect(next.mock.calls[2][0].history.at(-1)).toMatchObject({ call: { tool: 'ask' }, result: { yes: true } });
   });
 
   it('describes the screen and a task\'s steps', () => {

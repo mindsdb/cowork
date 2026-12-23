@@ -48,6 +48,9 @@ function asCall(call) {
  * A decided `hang_up` has no goodbye to wait for: `actions.hang_up` gets
  * `{ now: true }` and the request ends there, with nothing to say.
  */
+/** Whether a tool's answer is a question for the person ("Should I keep going?", "… Say yes to go ahead."). */
+export const asksPerson = (result) => /\?["'”’)\s]*$|\bSay yes to go ahead\.?\s*$/i.test(String(result || '').trim());
+
 export async function runOperator({
   request, history, snapshot, widgets = null, taskState = null, context = null, onDetail = null, actions, operate = voiceOperate, maxRounds = MAX_ROUNDS,
   filler = '', say = null, onRound = null, onCall = null,
@@ -76,6 +79,9 @@ export async function runOperator({
   // The last tool result: a round that ends with no words says it, never a bare "Done." it may contradict
   // (the owner's smoke test: "Done." after "Stopped" and after "It didn't finish").
   let lastResult = '';
+  // A tool that answered with a question this exchange: called again, the question is said instead (the owner's
+  // simple-mode call: operate_computer called five times in one turn, each answered "Should I keep going?").
+  const asked = new Map();
   for (let round = 0; round < maxRounds; round += 1) {
     const messages = [...history, ...lead, ...exchange].slice(-MAX_HISTORY);
     let turn;
@@ -99,6 +105,10 @@ export async function runOperator({
     exchange.push({ role: 'assistant', content: turn.content || '', tool_calls: calls.map(asCall) });
     // One at a time: an action can depend on the one before (create, then move).
     for (const call of calls) {
+      if (asked.has(call.name)) {
+        try { onCall?.({ round, name: call.name, args: call.arguments || {}, result: 'held: it asked already' }); } catch { /* a log never breaks the call */ }
+        return settle(asked.get(call.name));
+      }
       let result;
       const hangUpNow = decided && call.name === 'hang_up';
       try {
@@ -119,6 +129,7 @@ export async function runOperator({
       }
       exchange.push({ role: 'tool', tool_call_id: call.id, content: toolContent(result) });
       if (typeof result === 'string' && result.trim()) lastResult = result.trim();
+      if (typeof result === 'string' && asksPerson(result)) asked.set(call.name, result.trim());
       if (hangUpNow) return settle('');
     }
     // A call the server made by rule ("srv-<n>", draft.13): a compound request's computer part, whose result the

@@ -419,6 +419,52 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
     }
   });
 
+  it("simple mode sends the map's window as the person sees it (main's capture), with its ref; never otherwise", async () => {
+    for (const [decider, shot, want] of [['simple', { image: 'QUJD', width: 1024, height: 640 }, { jpeg_b64: 'QUJD', w: 1024, h: 640, window_ref: 'W1' }], ['simple', { error: 'Screen Recording is off.' }, undefined], ['', { image: 'QUJD', width: 1024, height: 640 }, undefined]]) {
+      const { nav: base, map } = apiMain();
+      map.window = { ref: 'W1', title: 'w', structure: [], menus: [], elements: [], truncated: false };
+      map.apps = [{ ref: 'A1', name: 'Chat Example', running: true, front: true, hidden: false, windows: [] }];
+      const asked = [];
+      const nav = vi.fn(async (op, args) => { if (op === 'window_shot') { asked.push(args); return shot; } return base(op, args); });
+      const bodies = [];
+      const loop = createStepLoop({ nav, next: vi.fn(async (b) => { bodies.push(structuredClone(b)); return { call: { tool: 'fail', args: { why: 'x' } } }; }), api: true, decider });
+      await loop.run('open it');
+      expect(bodies[0].screen).toEqual(want);
+      expect(asked).toEqual(decider ? [{ app: 'Chat Example' }] : []);
+    }
+  });
+
+  it("the owner's simple-mode call: a run that ended short goes on with a \"yeah\" (same run, same steps, a fresh allowance); a no ends it", async () => {
+    const { nav } = apiMain();
+    const bodies = [];
+    const replies = [{ call: { tool: 'scroll', args: { area: 'S1', direction: 'up' } } }, { call: { tool: 'fail', args: { why: "I can't find it yet." } } }, { call: { tool: 'done', args: { evidence: 'scroll:S1', say: 'There it is.' } } }];
+    const loop = createStepLoop({ nav, next: vi.fn(async (b) => { bodies.push(structuredClone(b)); return replies.shift(); }), api: true });
+    expect(await loop.run('find the budget message')).toBe("I can't find it yet.");
+    expect(loop.resumable()).toBe(true);
+    expect(await loop.resume('Yeah')).toBe('There it is.');
+    expect(new Set(bodies.map((b) => b.run_id)).size).toBe(1);
+    expect(bodies[2]).toMatchObject({ corrections: ['Yeah'] });
+    expect(bodies[2].history).toHaveLength(1);
+    expect(loop.resumable()).toBe(false);
+    const ret = { tool: 'key', args: { keys: 'return' } };
+    const guarded = createStepLoop({ nav, next: vi.fn(async () => ({ call: ret, by: 'decisions' })), api: true });
+    await guarded.run('send it');
+    expect(await guarded.answer('no')).toBe('OK, I left it.');
+    expect(guarded.resumable()).toBe(false);
+  });
+
+  it('in the call, a reaction ("Yeah", "Great", "Are you sure?") never starts a run: it goes on with one that ended short, else is said as nothing waiting', async () => {
+    const { nav } = apiMain();
+    const next = vi.fn(async () => ({ call: { tool: 'fail', args: { why: "I can't find it yet." } } }));
+    const loop = createStepLoop({ nav, next, api: true });
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), stepLoop: loop });
+    for (const goal of ['Yeah', 'Great', 'Are you sure']) expect(await tasks.operateNow({ goal, app: '' })).toBe('Nothing is waiting on that. Answer in a few words.');
+    expect(next).not.toHaveBeenCalled();
+    expect(await tasks.operateNow({ goal: 'find the budget message', app: '' })).toBe("I can't find it yet.");
+    expect(await tasks.operateNow({ goal: 'Yeah', app: '' })).toBe("I can't find it yet.");
+    expect(new Set(next.mock.calls.map((c) => c[0].run_id)).size).toBe(1);
+  });
+
   it('a map the server holds goes by its digest; on map_resend it goes whole, once', async () => {
     const { nav, map } = apiMain();
     const sent = [];
