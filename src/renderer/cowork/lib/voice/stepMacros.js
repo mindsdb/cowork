@@ -622,9 +622,6 @@ export const STEP_MACROS = {
       const focusOn = p.field || (field && !field.focused ? field.name : '');
       // The words asked for, not in the field to change: nothing is typed over it.
       if (p.find && field && !lower(field.value).includes(lower(p.find))) return [];
-      // A spreadsheet's selected cell (a page with a Name box or formula bar, no field to type in): typing replaces
-      // what the cell holds and Return writes it, as a person does; select all would select every cell.
-      if (!focusOn && !field && text && els.some((e) => /^(?:name box|formula bar)$/i.test(String(e.name || '').trim()))) return [typeText(text), ...key('return')];
       return [...(focusOn ? [{ kind: 'element.focus', target: { label: focusOn } }] : []), selectAll(c.os), ...(text ? [typeText(text)] : key('delete'))];
     },
     check: (p) => ({ fieldIs: p.text || '', field: p.field || null }),
@@ -1389,6 +1386,13 @@ export async function runStep(pick, deps) {
       // Pressed by its element; the name said stays what is said and checked ("Opened Lunch on Friday?").
       if (holders.length === 1 && holders[0].n !== undefined) params = { ...params, element_id: holders[0].n };
     }
+  }
+  // "Change it to 4500" on a sheet's selected cell (no field focused, a Name box naming the cell): what a cell said by
+  // its reference takes, the text and Return, then back on it so the formula bar shows what it holds; select all
+  // would select every cell.
+  if (macro === 'replace_text' && !params.field && params.text && !(screen.elements || []).some((e) => e.focused && /text|area|combo/i.test(e.role || '') && !/^(?:name box|formula bar)$/i.test(String(e.name || '').trim()))) {
+    const cell = /^[a-z]{1,3}\d{1,6}$/i.exec(String((screen.elements || []).find((e) => /^name box$/i.test(String(e.name || '').trim()))?.value || '').trim())?.[0];
+    if (cell) { macro = 'type_text'; def = STEP_MACROS.type_text; params = { text: params.text, field: `cell ${cell.toUpperCase()}`, submit: true }; }
   }
   // "Click eng oncall in the sidebar": where it is is no part of its name; the name alone is looked for (and matched
   // as any name said is, "weekly standup" being "#weekly-standup").

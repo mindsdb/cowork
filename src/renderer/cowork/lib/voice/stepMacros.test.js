@@ -835,9 +835,15 @@ describe('the send question over a dialog already open (the event editor)', () =
 });
 
 describe('"change it to 4500" on a spreadsheet\'s selected cell', () => {
-  it('types over the cell and writes it with Return, never select-all', () => {
-    const screen = { app: 'Chrome', elements: [{ n: 1, role: 'textfield', name: 'Name box', value: 'B3' }, { n: 2, role: 'textfield', name: 'Formula bar', value: '0' }] };
-    expect(STEP_MACROS.replace_text.steps({ text: '4500' }, { os: 'mac', screen }).map((a) => a.kind)).toEqual(['key.type', 'key.press']);
+  it('is what a cell said by its reference takes, and says the cell from the formula bar', async () => {
+    let bar = '4300';
+    const see = async () => ({ app: 'Chrome', window: 'Budget 2026 – Google Sheets', elements: [{ n: 1, role: 'textfield', name: 'Name box', value: 'B3' }, { n: 2, role: 'textfield', name: 'Formula bar', value: bar }] });
+    const act = vi.fn(async (actions) => { if (actions.some((a) => a.kind === 'key.type' && a.args.text === '4500')) bar = '4500'; return { results: actions.map((a) => ({ id: a.id, status: 'done' })) }; });
+    const r = await runStep({ macro: 'replace_text', params: { text: '4500' } }, { see, act, memory: createStepMemory(), os: 'mac' });
+    expect(r).toMatchObject({ macro: 'type_text', params: { text: '4500', field: 'cell B3', submit: true }, line: 'B3 says "4500".' });
+    // Select all only ever goes to the Name box it focused first, never over the cells.
+    const sent = act.mock.calls.flatMap((c) => c[0]);
+    expect(sent.findIndex((a) => a.args?.combo === 'cmd+a')).toBe(sent.findIndex((a) => a.kind === 'element.focus') + 1);
   });
 });
 
