@@ -1114,12 +1114,12 @@ describe('an agent whose process exited', () => {
     expect(screen.getByText('Exited with code 137')).toBeVisible();
   });
 
-  it('draws an exit Cowork did not ask for in the warning tone, and one it asked for muted', async () => {
+  it('reads Stopped with the exit code beside it, whether Cowork asked for the exit or not', async () => {
     const view = await shown({ ...AGENT, running: false, exitCode: 137, resumable: true });
-    expect(screen.getByText('Exited with code 137')).toHaveClass('text-warning');
+    expect(screen.getByText('Exited with code 137').previousElementSibling).toHaveTextContent(/^Stopped$/);
     view.unmount();
     await shown({ ...AGENT, running: false, exitCode: 0, resumable: false });
-    expect(screen.getByText('Exited with code 0')).toHaveClass('text-ink-3');
+    expect(screen.getByText('Exited with code 0').previousElementSibling).toHaveTextContent(/^Stopped$/);
   });
 
   it('offers neither Resume nor End agent once the agent was ended', async () => {
@@ -1137,7 +1137,7 @@ describe('an agent whose process exited', () => {
     const deleted = inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, harness: 'claude_code',
       group: 'stopped', state: 'failed', action_code: null, records_deleted: true }] }));
     await shown({ ...AGENT, running: false, exitCode: 137, resumable: true }, deleted);
-    expect(screen.getByText('Exited with code 137')).toHaveClass('text-warning');
+    expect(screen.getByText('Exited with code 137')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
     expect(screen.getByRole('button', { name: 'End agent' })).toBeVisible();
     expect(launch.resumeAgent).not.toHaveBeenCalled();
@@ -1149,7 +1149,7 @@ describe('an agent whose process exited', () => {
     const kept = inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, harness: 'claude_code',
       group: 'stopped', state: 'failed', action_code: 'resume', records_deleted: true }] }));
     await shown({ ...AGENT, running: false, exitCode: 137, resumable: true }, kept);
-    expect(screen.getByText('Exited with code 137')).toHaveClass('text-warning');
+    expect(screen.getByText('Exited with code 137')).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Resume' }));
     expect(launch.resumeAgent).toHaveBeenCalledExactlyOnceWith(AGENT.sessionId);
     expect(screen.getByRole('button', { name: 'End agent' })).toBeVisible();
@@ -1470,7 +1470,7 @@ describe("a hosted Claude Code agent's page", () => {
       <FactoryAgentTab {...props} inbox={inboxWith(snapshot({ work_items: [item], sessions: [row] }))} receipt={AGENT} />;
     const view = render(showing(waiting(folder)));
     const chat = screen.getByTestId('hosted-chat');
-    expect(within(chat).getByText('Waiting to trust mindsdb/anton and 2 more folders')).toBeVisible();
+    expect(within(chat).getByText('Needs you to trust mindsdb/anton and 2 more folders')).toBeVisible();
     expect(chat).toHaveAttribute('data-trust-wait', `${agentRow.project_id}:res_anton`);
     view.rerender(showing(waiting({ ...folder, answerable: false })));
     expect(screen.getByTestId('hosted-chat')).toHaveAttribute('data-trust-wait', 'null');
@@ -1485,7 +1485,7 @@ describe("a hosted Claude Code agent's page", () => {
     ] }))} />);
     const path = within(screen.getByTestId('hosted-chat')).getByText('/Users/me/code/cowork/docs');
     expect(path.tagName).toBe('CODE');
-    expect(path.parentElement).toHaveTextContent('Waiting to trust /Users/me/code/cowork/docs, inside mindsdb/cowork, and 2 more folders');
+    expect(path.parentElement).toHaveTextContent('Needs you to trust /Users/me/code/cowork/docs, inside mindsdb/cowork, and 2 more folders');
   });
 
   it('gives its Chat no terminal prompt line for any other state', () => {
@@ -1911,7 +1911,7 @@ describe("the Terminal's lines", () => {
   it('drop the trust step once the agent was ended', async () => {
     const ended = inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, harness: 'codex_tab', group: 'ended', state: 'done', line_code: 'ended_by_user' }] }));
     await shown({ ...CODEX, trustStep: true, running: false, exitCode: 137 }, ended);
-    expect(screen.getByRole('status')).toHaveTextContent('Ended');
+    expect(screen.getByRole('status')).toHaveTextContent('Done');
     expect(band()).toBeNull();
     expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'End agent' })).toBeNull();
@@ -1987,7 +1987,7 @@ describe("the Terminal's lines", () => {
 
   /* Desktop main puts the picks on the launch it ends before the end, and
      on the launch that takes the go, until the go typed. */
-  it("read Restarting in the accent tone, with the restart line as its title, in place of Ended while main starts the agent again for its plan", async () => {
+  it("read Restarting in the accent tone, with the restart line as its title, in place of Done while main starts the agent again for its plan", async () => {
     await shown({ ...AGENT, launchSeq: 2 });
     expect(restartChip()).toBeNull();
     const picks = { effort: 'high', ultracode: false } as const;
@@ -2017,10 +2017,10 @@ describe("the Terminal's lines", () => {
     expect(screen.queryByText(RESTART_LINE)).toBeNull();
   });
 
-  it('read Ended, not Restarting, once main took a failed restart\'s picks off', async () => {
+  it('read Stopped, not Restarting, once main took a failed restart\'s picks off', async () => {
     await shown({ ...AGENT, launchSeq: 2, running: false, exitCode: null, planRestart: null });
     expect(restartChip()).toBeNull();
-    expect(screen.getByText('Ended')).toBeVisible();
+    expect(screen.getByText('Stopped')).toBeVisible();
   });
 
   it.each([
@@ -2469,7 +2469,7 @@ describe("an agent's sign-off on its page", () => {
   it('offers no Continue while a sign-off ask of the agent is open, though its history still ends on the last answer', async () => {
     historyEvents = signedOff();
     renderPage(idleReview, atSignOff, [gate]);
-    expect(await screen.findByRole('button', { name: 'Sign-off, waiting on you. Open the sign-off.' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Sign-off needs you. Open the sign-off.' })).toBeVisible();
     await act(async () => {});
     expect(screen.queryByRole('group', { name: 'Continue Review' })).toBeNull();
     expect(continueReads()).toHaveLength(0);
@@ -2501,9 +2501,9 @@ describe("an agent's sign-off on its page", () => {
   it('opens a waiting sign-off from its step, answers nothing, and offers no Continue', async () => {
     historyEvents = [{ ...signedOff()[0], data: { ask_id: 'gate', kind: 'sign_off' } }];
     const view = renderPage({ ...idleReview, state: 'needs_you', group: 'needs_you' }, atSignOff, [gate]);
-    expect(document.querySelector('.factory-agent-tab__header [role="status"]')).toHaveTextContent('Waiting on you');
-    const step = screen.getByRole('button', { name: 'Sign-off, waiting on you. Open the sign-off.' });
-    expect(step).toHaveTextContent('Sign-offWaiting on you');
+    expect(document.querySelector('.factory-agent-tab__header [role="status"]')).toHaveTextContent('Needs you');
+    const step = screen.getByRole('button', { name: 'Sign-off needs you. Open the sign-off.' });
+    expect(step).toHaveTextContent('Sign-offNeeds you');
     await userEvent.click(step);
     await waitFor(() => expect(document.activeElement).toHaveAttribute('data-factory-ask', 'gate'));
     expect(screen.queryByRole('group', { name: 'Continue Review' })).toBeNull();
@@ -2519,7 +2519,7 @@ describe("an agent's sign-off on its page", () => {
     expect(row.compareDocumentPosition(await screen.findByTestId('terminal')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(row).queryByRole('button', { name: /^Sign off/ })).toBeNull();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Sign-off, waiting on you. Open the sign-off.' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Sign-off needs you. Open the sign-off.' }));
     await waitFor(() => expect(row).toHaveFocus());
     const details = await openDetails(name);
     expect(details.getByText(hook.summary)).toBeVisible();
@@ -2534,7 +2534,7 @@ describe("an agent's sign-off on its page", () => {
     const handoff = { kind: 'sign_off', flow_agent: 'review', report_written: true, then } as const;
     const view = renderPage({ ...idleReview, state: 'needs_you', group: 'needs_you' }, atSignOff, [{ ...gate, source: 'sidecar', handoff }]);
     const row = await screen.findByRole('group', { name: /Check the fixes\.$/ });
-    await userEvent.click(screen.getByRole('button', { name: 'Sign-off, waiting on you. Open the sign-off.' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Sign-off needs you. Open the sign-off.' }));
     await waitFor(() => expect(row).toHaveFocus());
     expect(view.answer).not.toHaveBeenCalled();
     const primary = within(row).getByRole('button', { name: label });
@@ -2549,7 +2549,7 @@ describe("an agent's sign-off on its page", () => {
     historyEvents = [{ ...signedOff()[0], data: { ask_id: 'gate', kind: 'sign_off' } }];
     const row = { ...idleReview, state: 'needs_you', group: 'needs_you' } as const;
     const view = renderPage(row, atSignOff, [gate, notified]);
-    await userEvent.click(await screen.findByRole('button', { name: 'Sign-off, waiting on you. Open the sign-off.' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign-off needs you. Open the sign-off.' }));
     const gateCard = () => document.querySelector('[data-factory-ask="gate"]')!;
     const notifiedCard = () => document.querySelector('[data-factory-ask="notified"]')!;
     await waitFor(() => expect(gateCard().compareDocumentPosition(notifiedCard()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy());
@@ -2562,7 +2562,7 @@ describe("an agent's sign-off on its page", () => {
     const engineReview = { ...idleReview, harness: 'codex_engine' as const, state: 'needs_you' as const, group: 'needs_you' as const };
     renderPage(engineReview, atSignOff, [{ ...gate, harness: 'codex_engine' }], { section: 'messages' });
     expect(screen.getByRole('tab', { name: 'Messages' })).toHaveAttribute('aria-selected', 'true');
-    await userEvent.click(await screen.findByRole('button', { name: 'Sign-off, waiting on you. Open the sign-off.' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign-off needs you. Open the sign-off.' }));
     expect(screen.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByTestId('chat')).toHaveAttribute('data-active', 'true');
   });
@@ -2572,7 +2572,7 @@ describe("an agent's sign-off on its page", () => {
   it("shows an Anton agent's waiting sign-off as a row in its Chat and opens it from the step", async () => {
     const antonReview = { ...idleReview, harness: 'anton' as const, state: 'needs_you' as const, group: 'needs_you' as const };
     renderPage(antonReview, atSignOff, [{ ...gate, harness: 'anton' }], { section: 'messages' });
-    await userEvent.click(await screen.findByRole('button', { name: 'Sign-off, waiting on you. Open the sign-off.' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign-off needs you. Open the sign-off.' }));
     expect(screen.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
     const row = await screen.findByRole('group', { name: /Check the fixes\.$/ });
     expect(row).toHaveAttribute('data-factory-ask', 'gate');

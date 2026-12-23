@@ -24,8 +24,9 @@
  * - `needs_you`: the agent waits on a prompt in its terminal with no ask
  *   here. The row reads "Build · Code · Needs you" with Stop, over the steps.
  * - `stopped`: the agent stopped, and the row offers Resume over the steps.
- * - `resting`: the agent is idle or ended, over the steps. An agent that
- *   ended (state `done`) reads every step up to its current one done.
+ * - `resting`: the agent is idle or ended, over the steps. The row reads
+ *   "Build · Done" once the stage is done, with every step through Sign-off
+ *   done, and "Build · Code · Stopped" before that.
  *
  * A work item with no current agent has no row. The steps come from the
  * agent's own step list (stepsFor) and the step it stands at (agentStep,
@@ -33,11 +34,12 @@
  * events (stepDoneTimes), and the Sign-off step reads the user's sign-off
  * (signedOffAt), as the agent page's step row reads them (AgentSteps).
  */
-import type { WorkItemEvent } from '../../../../shared/factory-contract';
+import type { FlowAgent, WorkItemEvent } from '../../../../shared/factory-contract';
 import { agentStep } from '../../../../shared/factory-worktree';
-import { shownStep, stepsFor } from '../agentSteps';
-import { isEndedCard, type AskKind, type FactoryAsk } from '../asks/types';
+import { answeredSkillStops, declaredLabel, shownStep, stepsFor } from '../agentSteps';
+import type { FactoryAsk } from '../asks/types';
 import type { InboxAgent, InboxEntry } from './inboxModel';
+import { agentAsk, cutOffAsks, endedAsk, isDeclaredStop, ownAsk, sentBackAsk, signOffAsk, stageState, type StageState } from './stageState';
 import { signedOffAt } from './workItemControlView';
 
 /* How one step chip reads. `done` and `signed_off` are behind the agent;
@@ -49,6 +51,7 @@ export type StepMark = 'done' | 'signed_off' | 'waiting' | 'needs_you' | 'stoppe
 export interface StageStep {
   /* The step's key in the `factoryInbox` catalog's `steps`, such as `code`. */
   readonly name: string;
+  readonly label?: string;
   readonly mark: StepMark;
   /* When the step finished, on a `done` step whose time the history holds,
      or when the user signed the agent off, on a `signed_off` step; else null. */
@@ -57,12 +60,14 @@ export interface StageStep {
 
 interface StageBase {
   readonly agent: InboxAgent;
+  /* What the stage reads (stageState), which its bar and the Stages card read too. */
+  readonly state: StageState;
   /* The step the agent stands at, or null when nothing names one. */
   readonly step: string | null;
 }
 
 export type StageRowView =
-  | StageBase & { readonly mode: 'working' }
+  | StageBase & { readonly mode: 'working'; readonly expandedSteps?: readonly StageStep[] }
   | StageBase & {
     readonly mode: 'asks'; readonly ask: FactoryAsk; readonly steps: readonly StageStep[];
     /* How many open cut-off requests the line reads, when `ask` is one of
@@ -72,53 +77,10 @@ export type StageRowView =
   | StageBase & { readonly mode: 'handoff' | 'ended' | 'sent_back'; readonly ask: FactoryAsk; readonly steps: readonly StageStep[] }
   | StageBase & { readonly mode: 'needs_you' | 'stopped' | 'resting'; readonly steps: readonly StageStep[] };
 
-/* The asks the row's "asks" line reads, after a question: each waits on the
-   user's answer to the agent itself, not on a hand-off. */
-const ASKING_KINDS: ReadonlySet<AskKind> = new Set(['permission', 'plan_review', 'reaches_people']);
-
-/* The agent's oldest open question that is no hand-off, else its oldest open
-   permission, plan or reach-people ask, else its oldest open cut-off request.
-   `asks` is oldest first. */
-export function agentAsk(asks: readonly FactoryAsk[], agent: Pick<InboxAgent, 'session_id' | 'project_id'>): FactoryAsk | undefined {
-  const own = asks.filter(ask => ask.state === 'open' && ownAsk(ask, agent) && !ask.handoff);
-  return own.find(ask => ask.kind === 'question') ?? own.find(ask => ASKING_KINDS.has(ask.kind))
-    ?? own.find(ask => ask.kind === 'kept_ask');
-}
-
-/* The agent's open cut-off requests: the kept cards of the asks a restart,
-   a quit or the ten-minute limit cut off (KeptAskCard). */
-function cutOffAsks(asks: readonly FactoryAsk[], agent: Pick<InboxAgent, 'session_id' | 'project_id'>): FactoryAsk[] {
-  return asks.filter(ask => ask.state === 'open' && ask.kind === 'kept_ask' && ownAsk(ask, agent));
-}
-
-/* The agent's open sign-off ask, which makes the row a hand-off, as the
-   agent page's Sign-off step finds it (useAgentSignOff). */
-export function signOffAsk(asks: readonly FactoryAsk[], agent: Pick<InboxAgent, 'session_id' | 'project_id'>): FactoryAsk | undefined {
-  return asks.find(ask => ask.state === 'open' && ask.kind === 'sign_off' && ownAsk(ask, agent));
-}
-
-/* The agent's open ended card: the agent ended without a hand-off, and the
-   card offers Run again (agent_ended in cowork-server's handoffs.py opens it
-   for the agent's own session). */
-export function endedAsk(asks: readonly FactoryAsk[], agent: Pick<InboxAgent, 'session_id' | 'project_id'>): FactoryAsk | undefined {
-  return asks.find(ask => ask.state === 'open' && isEndedCard(ask) && ownAsk(ask, agent));
-}
-
-/* The agent's open redo from a Send back that waits on the user's Start. */
-export function sentBackAsk(asks: readonly FactoryAsk[], agent: Pick<InboxAgent, 'session_id' | 'project_id'>): FactoryAsk | undefined {
-  return asks.find(ask => ask.state === 'open' && ask.kind === 'next_agent' && ask.handoff?.sent_back === 'waits' && ownAsk(ask, agent));
-}
-
-/* An ask of the agent's own, in the agent's own project, as the cards the
-   row holds filter theirs: a session id alone can name an agent of another
-   project. */
-function ownAsk(ask: FactoryAsk, agent: Pick<InboxAgent, 'session_id' | 'project_id'>): boolean {
-  return ask.session_id === agent.session_id && ask.project_id === agent.project_id;
-}
-
-/* What the step the agent stands at reads in each mode with a steps row. */
-const CURRENT_MARKS: Readonly<Record<'asks' | 'ended' | 'sent_back' | 'needs_you' | 'stopped' | 'resting', StepMark>> = {
-  asks: 'needs_you', ended: 'stopped', sent_back: 'stopped', needs_you: 'needs_you', stopped: 'stopped', resting: 'current',
+/* What the step the agent stands at reads in each state of its stage. A done
+   stage has no such step: every step through Sign-off is behind the agent. */
+const CURRENT_MARKS: Readonly<Record<StageState, StepMark>> = {
+  needs_you: 'needs_you', sent_back: 'stopped', stopped: 'stopped', working: 'current', done: 'current', not_started: 'todo',
 };
 
 /* What stageSteps reads besides the step list. */
@@ -133,26 +95,32 @@ export interface StepFacts {
   readonly waiting?: boolean;
   /* When each step finished (stepDoneTimes). */
   readonly doneAt?: ReadonlyMap<string, string>;
-  /* When the agent ended, once its state is `done`: its current step is then
-     done too, finished at that time. */
+  /* The stage is done (stageState), so every step through Sign-off is too,
+     or every step where the stage has no Sign-off, and so is the step its
+     agent ended at. */
+  readonly stageDone?: boolean;
+  /* When the agent ended, which is when the last step of a done stage
+     finished, for a step with no time of its own; null while it runs. */
   readonly endedAt?: string | null;
 }
 
 /**
  * Each step's chip. The steps before the current one are done, or, while no
  * step is marked and the user signed the agent off, the steps before
- * Sign-off, as AgentSteps counts them. An agent that ended has its current
- * step done as well. A waiting sign-off ask marks the Sign-off step
- * `waiting`, and the user's sign-off marks it `signed_off`.
+ * Sign-off, as AgentSteps counts them. A done stage has every step through
+ * Sign-off done, wherever its agent stands, and the step its agent ended at.
+ * A waiting sign-off ask marks the Sign-off step `waiting`, and the user's sign-off marks it `signed_off`.
  */
 export function stageSteps(steps: readonly string[], facts: StepFacts): StageStep[] {
-  const { current, currentMark, signedAt = null, waiting = false, doneAt, endedAt = null } = facts;
+  const { current, currentMark, signedAt = null, waiting = false, doneAt, stageDone = false, endedAt = null } = facts;
   const at = current ? steps.indexOf(current) : -1;
-  const doneBefore = at >= 0 ? (endedAt ? at + 1 : at) : signedAt && !waiting ? steps.indexOf('sign_off') : -1;
+  const signOff = steps.indexOf('sign_off');
+  const doneEnd = stageDone ? Math.max(signOff < 0 ? steps.length : signOff + 1, endedAt ? at + 1 : 0) : 0;
+  const doneBefore = Math.max(doneEnd, at >= 0 ? at : signedAt && !waiting ? signOff : 0);
   return steps.map((name, index) => {
     if (name === 'sign_off' && waiting) return { name, mark: 'waiting', at: null };
     if (name === 'sign_off' && signedAt) return { name, mark: 'signed_off', at: signedAt };
-    if (index < doneBefore) return { name, mark: 'done', at: (endedAt && index === at ? endedAt : doneAt?.get(name)) ?? null };
+    if (index < doneBefore) return { name, mark: 'done', at: doneAt?.get(name) ?? (index === doneEnd - 1 ? endedAt : null) };
     return { name, mark: name === current ? currentMark : 'todo', at: null };
   });
 }
@@ -206,31 +174,53 @@ export function doneRun(steps: readonly StageStep[]): number {
     (currentAgent), or null with none. `events` are the work item's history
     events, oldest first, empty until they load. */
 export function stageRowView(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>, agent: InboxAgent | undefined,
-  events: readonly WorkItemEvent[]): StageRowView | null {
+  events: readonly WorkItemEvent[], windowSkillStops: readonly FactoryAsk[] = []): StageRowView | null {
   if (!agent) return null;
   const { item } = entry;
   const step = shownStep(agent.flow_agent, item.work_kind, agentStep(item, entry.agents, agent));
-  const steps = stepsFor(agent.flow_agent, item.work_kind);
-  const signedAt = steps.includes('sign_off') ? signedOffAt(events, agent.session_id) : null;
+  const steps = stepsFor(agent.flow_agent, item.work_kind, agent.stage_steps);
+  const approvedStops = answeredSkillStops(events, agent.session_id, [...entry.asks, ...windowSkillStops]);
+  const answered = (ask: FactoryAsk) => ask.kind === 'skill_stop' && approvedStops.has(ask.skill_step_id ?? '');
+  const asks = entry.asks.filter(ask => !answered(ask));
+  /* The user's answer can arrive while the snapshot still lists that very
+     stop as the agent's reason for waiting. */
+  const settledWait = agent.state === 'needs_you' && entry.asks.some(ask => answered(ask) && ask.skill_step_id === step && ownAsk(ask, agent));
+  const state = settledWait ? 'working' : stageState({ ...entry, asks }, agent.flow_agent as FlowAgent);
+  const base = { agent, state, step };
+  function chips(facts: StepFacts): StageStep[] {
+    return stageSteps(steps, facts).map(chip => {
+      const label = declaredLabel(agent?.stage_steps, chip.name);
+      if (!label) return chip;
+      return approvedStops.has(chip.name) ? { ...chip, label, mark: 'done', at: approvedStops.get(chip.name) ?? null } : { ...chip, label };
+    });
+  }
+  const signOff = steps.includes('sign_off') ? signOffAsk(asks, agent) : undefined;
   const doneAt = stepDoneTimes(events, agent, steps);
-  const signOff = steps.includes('sign_off') ? signOffAsk(entry.asks, agent) : undefined;
   if (signOff) {
-    return { mode: 'handoff', agent, step, ask: signOff,
-      steps: handOffSteps(stageSteps(steps, { current: step, currentMark: 'current', waiting: true, doneAt }), doneAt) };
+    return { ...base, mode: 'handoff', ask: signOff,
+      steps: handOffSteps(chips({ current: step, currentMark: 'current', waiting: true, doneAt }), doneAt) };
   }
-  const ended = endedAsk(entry.asks, agent);
-  if (ended) return { mode: 'ended', agent, step, ask: ended, steps: stageSteps(steps, { current: step, currentMark: CURRENT_MARKS.ended, signedAt, doneAt }) };
-  const ask = agentAsk(entry.asks, agent);
-  if (ask) {
-    const cutOff = ask.kind === 'kept_ask' ? cutOffAsks(entry.asks, agent).length : 0;
-    return { mode: 'asks', agent, step, ask, cutOff, steps: stageSteps(steps, { current: step, currentMark: CURRENT_MARKS.asks, signedAt, doneAt }) };
+  const facts: StepFacts = {
+    current: step, currentMark: CURRENT_MARKS[state], doneAt, stageDone: state === 'done',
+    signedAt: steps.includes('sign_off') ? signedOffAt(events, agent.session_id) : null,
+    endedAt: agent.state === 'done' ? agent.state_since : null,
+  };
+  const shown = chips(facts);
+  const ended = endedAsk(asks, agent);
+  if (ended) return { ...base, mode: 'ended', ask: ended, steps: shown };
+  const ask = agentAsk(asks, agent);
+  if (ask) return { ...base, mode: 'asks', ask, cutOff: ask.kind === 'kept_ask' ? cutOffAsks(asks, agent).length : 0, steps: shown };
+  const redo = sentBackAsk(asks, agent);
+  if (redo && agent.group !== 'working') return { ...base, mode: 'sent_back', ask: redo, steps: shown };
+  // A reported custom stop enters with its ask in the same transaction.
+  // Once that ask leaves, only a later report identifies new active work.
+  const lastWasStop = isDeclaredStop(agent, step);
+  if (agent.group === 'working' || settledWait) {
+    if (!agent.stage_steps?.some(definition => definition.label !== null)) return { ...base, mode: 'working' };
+    const expandedSteps = lastWasStop ? chips({ ...facts, currentMark: 'todo' }) : shown;
+    return { ...base, mode: 'working', step: lastWasStop ? null : step, expandedSteps };
   }
-  const redo = sentBackAsk(entry.asks, agent);
-  if (redo && agent.group !== 'working') {
-    return { mode: 'sent_back', agent, step, ask: redo, steps: stageSteps(steps, { current: step, currentMark: CURRENT_MARKS.sent_back, signedAt, doneAt }) };
-  }
-  if (agent.group === 'working') return { mode: 'working', agent, step };
   const mode = agent.group === 'needs_you' ? 'needs_you' : agent.group === 'stopped' ? 'stopped' : 'resting';
-  const endedAt = agent.state === 'done' ? agent.state_since : null;
-  return { mode, agent, step, steps: stageSteps(steps, { current: step, currentMark: CURRENT_MARKS[mode], signedAt, doneAt, endedAt }) };
+  const hideStop = lastWasStop && (agent.group === 'idle' || (step !== null && approvedStops.has(step)));
+  return hideStop ? { ...base, mode, step: null, steps: chips({ ...facts, currentMark: 'todo' }) } : { ...base, mode, steps: shown };
 }

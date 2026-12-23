@@ -74,6 +74,9 @@ export function isOlderVersion(version: string, minimum: string): boolean {
   return left.prerelease && !right.prerelease;
 }
 
+export type PersonalHarness = 'claudeOwn' | 'codexOwn';
+export type HarnessSignInState = 'signed_in' | 'signed_out' | 'unknown';
+
 /* The preload's `factoryHealth` member. */
 export interface FactoryHealthBridge {
   /* What each CLI's `--version` prints now. Read fresh on every call, since
@@ -82,4 +85,7 @@ export interface FactoryHealthBridge {
   /* What `codex debug models --bundled` lists now, read fresh on every call.
      Absent on an older shell, so the window calls it with `?.`. */
   codexModels?(): Promise<CodexModelsRead>;
+  /* Only desktop main reads the CLI's output. Older shells omit both operations. */
+  personalSignInStatus?(harness: PersonalHarness): Promise<HarnessSignInState>;
+  openPersonalSignIn?(harness: PersonalHarness): Promise<boolean>;
 }

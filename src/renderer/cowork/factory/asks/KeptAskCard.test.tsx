@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { KeptLine } from '../../../../shared/factory-contract';
 import type { SendTypeOutcome } from '../../../../shared/factory-send-queue';
-import { FactoryAskCard } from './FactoryAskCard';
+import { FactoryAskCard, type AskCardProps } from './FactoryAskCard';
 import { FactoryAskCards } from './FactoryAskCards';
 import { AskCardsInFull } from './askCardsInFull';
 import { openDetails } from './askRowsTesting';
@@ -18,7 +18,7 @@ vi.mock('../../../platform/host', async importActual => ({
   answerFactoryKeptAsk: answerKept,
 }));
 
-const onAnswer = vi.fn(async () => {});
+const onAnswer = vi.fn<AskCardProps['onAnswer']>(async () => {});
 const onOpenTerminal = vi.fn();
 const TYPED: SendTypeOutcome = { kind: 'typed', id: `rec_${'1'.padStart(32, '0')}`, agentName: 'build-7', state: 'typed' };
 const PLAN: KeptAsk['shown'] = { shows: 'plan', plan: '1. Add the CSV export\n2. Test it on an empty table', plan_truncated: true };
@@ -50,7 +50,7 @@ describe('a kept card', () => {
 
   it.each([
     ['quit', 'Cowork stopped the agent before you answered, so the agent stopped waiting.'],
-    ['timeout', 'The agent stopped waiting after ten minutes.'],
+    ['timeout', 'The agent stopped waiting before you answered.'],
   ] as const)('names a %s as what cut it', (cut, words) => {
     card(keptAsk('kept-1', { cut }));
     expect(screen.getByText(words)).toBeVisible();
@@ -100,11 +100,11 @@ describe('a kept card', () => {
 
   it("reads the cut's reason in the warning's color, in the card and in a row's Details", async () => {
     const { unmount } = card(keptAsk('kept-pr', { shown: DRAFT, cut: 'timeout', ...askAgainOnly }));
-    expect(screen.getByText('The agent stopped waiting after ten minutes.')).toHaveClass('factory-ask__kept-cut');
+    expect(screen.getByText('The agent stopped waiting before you answered.')).toHaveClass('factory-ask__kept-cut');
     unmount();
     card(keptAsk('kept-pr', { shown: DRAFT, cut: 'timeout', ...askAgainOnly }), 'row');
     const details = await openDetails(/Cut-off request/);
-    expect(details.getByText('The agent stopped waiting after ten minutes.')).toHaveClass('factory-ask__kept-cut');
+    expect(details.getByText('The agent stopped waiting before you answered.')).toHaveClass('factory-ask__kept-cut');
     expect(details.queryByText('Add the CSV export')).toBeNull();
     expect([...details.getByText((_, node) => node?.tagName === 'P' && node.textContent === 'jdoe/export into staging on mindsdb/cowork')
       .querySelectorAll('code')].map(code => code.textContent)).toEqual(['jdoe/export', 'staging', 'mindsdb/cowork']);
@@ -234,6 +234,54 @@ describe('a kept card', () => {
     await userEvent.keyboard('{Escape}');
     expect(await screen.findByRole('group', { name: /Error Cowork could not send your answer/ })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+
+  describe('of a Codex engine agent', () => {
+    const engine = keptAsk('kept-q', {}, { harness: 'codex_engine' });
+
+    it('sends its answer and its Ask again through the answer route', async () => {
+      card(engine);
+      await userEvent.click(screen.getByRole('button', { name: 'SQLite' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Send answer' }));
+      expect(onAnswer).toHaveBeenLastCalledWith('kept-q', { decision: 'answer', answers: [{ index: 0, values: ['SQLite'] }] });
+      await userEvent.click(screen.getByRole('button', { name: 'Ask again' }));
+      expect(onAnswer).toHaveBeenLastCalledWith('kept-q', { decision: 'ask_again' });
+      expect(onAnswer).toHaveBeenCalledTimes(2);
+      expect(answerKept).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['agent_stopped', 'This agent is stopped. Send it a message in its Chat to resume it, then try again.'],
+      ['folder_moved', 'Another agent has this agent’s folder. Open this agent’s Chat to take the folder back, then try again.'],
+      ['queue_full', 'This agent’s message queue is full. Try again once it has room.'],
+      ['line_not_sent', 'Cowork could not send your answer.'],
+    ])('says why the sidecar sent nothing (%s), keeps the answer, and Retry sends it again', async (reason, words) => {
+      onAnswer.mockRejectedValueOnce(new AskAnswerRefused(409, null, null, reason));
+      card(engine, 'row');
+      await userEvent.click(screen.getByRole('button', { name: 'Answer' }));
+      const details = within(await screen.findByRole('dialog'));
+      await userEvent.click(details.getByRole('button', { name: 'Postgres' }));
+      await userEvent.click(details.getByRole('button', { name: 'Send answer' }));
+      expect(await details.findByRole('alert')).toHaveTextContent(words);
+      expect(details.getByRole('button', { name: 'Postgres' })).toHaveAttribute('aria-pressed', 'true');
+      await userEvent.keyboard('{Escape}');
+      await userEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+      expect(onAnswer).toHaveBeenCalledTimes(2);
+      expect(onAnswer).toHaveBeenLastCalledWith('kept-q', { decision: 'answer', answers: [{ index: 0, values: ['Postgres'] }] });
+    });
+
+    it('offers no Retry once the card closed elsewhere, and one when the sidecar was out of reach', async () => {
+      onAnswer.mockRejectedValueOnce(new AskAnswerRefused(409, null));
+      const { unmount } = card(engine, 'row');
+      await userEvent.click(screen.getByRole('button', { name: 'Ask again' }));
+      expect(await screen.findByRole('group', { name: /Error Cowork could not send your answer/ })).toBeVisible();
+      expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+      unmount();
+      onAnswer.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      card(engine, 'row');
+      await userEvent.click(screen.getByRole('button', { name: 'Ask again' }));
+      expect(await screen.findByRole('button', { name: 'Retry' })).toBeVisible();
+    });
   });
 
   it("draws a row with its original's icon, and Answer opens Details, where the question and Send answer wait", async () => {

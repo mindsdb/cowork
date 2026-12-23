@@ -14,6 +14,13 @@
     "message": "Message"
   },
   "harnessMenu": {
+    "signedIn": "Connecté",
+    "signedOut": "Non connecté",
+    "cannotCheck": "Impossible de vérifier la connexion",
+    "signIn": "Se connecter",
+    "checking": "Vérification de la connexion…",
+    "signInFailed": "La connexion n’a pas abouti. Réessayez.",
+    "signInTo": "Se connecter à {harness}",
     "whoRuns": "Qui exécute {agent} ?",
     "chatAgent": "cette conversation",
     "claude": "Claude",
@@ -296,7 +303,7 @@
       "pill": "Mode : {mode}",
       "foot": "Votre choix est conservé pour ce projet.",
       "notes": {
-        "manual": "Vous attend à chaque demande.",
+        "manual": "A besoin de vous à chaque demande.",
         "auto": "Le mode auto de Claude Code décide des demandes qu’il peut. Linear, GitHub et push vous attendent toujours."
       }
     },
@@ -493,6 +500,7 @@
       "question": "Question",
       "plan_review": "Approbation du plan",
       "next_agent": "Agent suivant",
+      "skill_stop": "Approbation de l’étape",
       "sign_off": "Validation",
       "reaches_people": "Action visible par d’autres personnes",
       "repository_add": "Dépôt",
@@ -696,13 +704,18 @@
     },
     "autoTag": {
       "answers": "Auto répond à celle-ci",
-      "waits": "Vous attend"
+      "waits": "A besoin de vous"
     },
     "kept": {
       "cut": {
         "restart": "L’agent a redémarré avant votre réponse, donc il n’attend plus.",
         "quit": "L’agent a été arrêté par Cowork avant votre réponse, donc il n’attend plus.",
-        "timeout": "L’agent a cessé d’attendre après dix minutes."
+        "timeout": "L’agent a cessé d’attendre avant votre réponse."
+      },
+      "refusals": {
+        "agent_stopped": "Cet agent est arrêté. Envoyez-lui un message dans sa Discussion pour le reprendre, puis réessayez.",
+        "folder_moved": "Un autre agent a le dossier de cet agent. Ouvrez la Discussion de cet agent pour récupérer le dossier, puis réessayez.",
+        "queue_full": "La file de messages de cet agent est pleine. Réessayez quand il y aura de la place."
       },
       "heading": {
         "plan": "L’approbation du plan a été interrompue",
@@ -788,7 +801,7 @@
     "zoomDiagramNamed": "Agrandir le diagramme : {alt}",
     "actualSize": "Taille réelle",
     "needsWord": {
-      "open": "En attente de votre avis",
+      "open": "A besoin de vous",
       "answered": "Répondu"
     }
   },
@@ -1103,11 +1116,14 @@
   "agent": {
     "position": "Agent {position} sur {total}",
     "signOffStep": {
-      "open": "Validation, en attente de vous. Ouvrir la validation.",
+      "open": "La validation a besoin de vous. Ouvrir la validation.",
       "signedOff": "Validé {time}"
     },
     "continue": {
       "label": "Continuer {agent}",
+      "skillHead": "Vous avez approuvé cette étape à {time}. {agent} est toujours inactif.",
+      "skillLine": "Continuer demande à {agent} de reprendre la même phase.",
+      "skillNotDue": "{agent} a déjà dépassé cette étape.",
       "head": "Vous avez validé ({time}), et {agent} n’a pas encore commencé son tour suivant.",
       "line": "Continuer envoie à {agent} la ligne qu’envoie une validation, pour que son tour suivant commence.",
       "button": "Continuer",
@@ -1150,7 +1166,6 @@
     "close": "Fermer la page de {agent}",
     "running": "En cours",
     "exited": "Terminé avec le code {code}",
-    "ended": "Clôturé",
     "restarting": "Redémarrage",
     "resume": "Reprendre",
     "resumeAgent": "Reprendre {agent}",
@@ -1445,8 +1460,7 @@
       "done": "Terminé {value}",
       "failed": "Échec {value}",
       "dropped": "Abandonné {value}",
-      "combined": "Fusionné {value}",
-      "ended": "Clôturé {value}"
+      "combined": "Fusionné {value}"
     },
     "group": {
       "count": "{shown, number} / {total, number}",
@@ -1482,6 +1496,7 @@
       "stop_pending_ask": "s’arrêtera après l’exécution de cet outil",
       "stop_pending_limit": "Arrêt en attente. Si son terminal affiche « Continuing automatically », appuyez sur Échap dans le terminal pour annuler.",
       "stopped_then_sent": "Arrêté, puis votre message suivant a été envoyé",
+      "stopped_then_peer_message": "Arrêté, puis un message d’une autre session est arrivé",
       "stopped": "Arrêté",
       "stopping_wrap_up": "Arrêt en cours… rédige sa note",
       "stop_wrap_up_waits_ask": "La clôture attend cette demande",
@@ -1733,7 +1748,7 @@
       "second_start": "Un second démarrage a trouvé le coordinateur de ce projet déjà en cours d’exécution.",
       "proposed": "Le coordinateur a demandé à être remplacé."
     },
-    "waitsOnYou": "Coordinateur, en attente de votre réponse",
+    "waitsOnYou": "Coordinateur, a besoin de vous",
     "restartTitle": "Redémarrer le coordinateur à partir de sa note ?",
     "restartBody": "Il s’est arrêté ({time}). Il redémarrera à partir de sa dernière note.",
     "stoppedAt": "Arrêté ({time})",
@@ -2047,17 +2062,17 @@
     "load": {
       "title": "Charge",
       "headline": "{count, plural, one {# agent en cours} other {# agents en cours}}",
-      "waiting": "{count} vous attendent",
+      "waiting": "{count, plural, one {# a besoin de vous} other {# ont besoin de vous}}",
       "none": "aucun en cours",
       "running": "{count, plural, other {# en cours}}",
       "withWaiting": "{running}, {waiting}",
-      "waitingSome": "{waiting} vous attendent",
-      "waitingOne": "qui vous attend",
-      "waitingBoth": "qui vous attendent tous les deux",
-      "waitingAll": "qui vous attendent tous",
+      "waitingSome": "{waiting, plural, one {# a besoin de vous} other {# ont besoin de vous}}",
+      "waitingOne": "a besoin de vous",
+      "waitingBoth": "tous les deux ont besoin de vous",
+      "waitingAll": "tous ont besoin de vous",
       "openHarness": "{harness} : {line}. Afficher ces agents dans la liste des agents",
       "memory": "Pression mémoire : {level}",
-      "note": "Compte les agents qui travaillent ou vous attendent. Les agents inactifs ou arrêtés et le coordinateur ne comptent pas."
+      "note": "Compte les agents qui travaillent ou ont besoin de vous. Les agents inactifs ou arrêtés et le coordinateur ne comptent pas."
     },
     "properties": {
       "title": "Propriétés",

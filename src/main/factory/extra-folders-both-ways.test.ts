@@ -18,31 +18,40 @@ const base = JSON.parse(
   readFileSync(join(__dirname, '__fixtures__', 'extra-folders-launches-e60f7004e.json'), 'utf8'),
 ) as ExtraFolderLaunches;
 
-/* The values of each --add-dir pair, in order. */
+/* The start of the `-c` value a Codex tab's folders go in at the head
+   (folderArgs() in codex-args.ts). */
+const CODEX_ROOTS = 'sandbox_workspace_write.writable_roots=';
+
+/* The folders a launch adds past its working one, in order: each --add-dir
+   value, which the base's Codex tabs pass too, then the head's Codex list,
+   whose TOML is JSON for these paths. */
 function addDirs(args: readonly string[]): string[] {
-  return args.flatMap((arg, at) => (arg === '--add-dir' ? [args[at + 1]] : []));
+  return args.flatMap((arg, at) => {
+    if (arg === '--add-dir') return [args[at + 1]];
+    return arg.startsWith(CODEX_ROOTS) ? JSON.parse(arg.slice(CODEX_ROOTS.length)) as string[] : [];
+  });
 }
 
-/* The base's launch with the two folders added as the change adds them. A
-   launch's --add-dir pairs sit right before --no-daemon on a Codex tab, right
-   before `--` and the start line on a Claude Code launch, and last on a Claude
-   Code relaunch (codex-args.ts, launch-args.ts and resume-args.ts), so the
-   folders' pairs go in there, after the worktrees'. cowork.rules names them
+/* A launch with the two folders added as the head adds them. A Codex tab's
+   folders are one list, each shape's with its other worktree in it. A Claude
+   Code launch's --add-dir pairs sit right before `--` and the start line, and
+   last on a relaunch (codex-args.ts, launch-args.ts and resume-args.ts), so
+   the folders' pairs go in there, after the worktrees'. cowork.rules names them
    after the worktrees too. The trust step passes no folder, and the hosted tab
    row keeps the worktrees only. */
 function withTwoFolders(launch: ExtraFolderLaunch): ExtraFolderLaunch {
   const rules = launch.rules && { ...launch.rules, extraDirs: [...launch.rules.extraDirs, ...EXTRA_FOLDERS] };
   if (launch.args === null || launch.shape === 'codex_trust_step') return { ...launch, rules };
   const args = [...launch.args];
-  const daemon = args.indexOf('--no-daemon');
+  const roots = args.findIndex((arg) => arg.startsWith(CODEX_ROOTS));
   const startLine = args.indexOf('--');
-  const at = daemon !== -1 ? daemon : startLine !== -1 ? startLine : args.length;
-  args.splice(at, 0, ...EXTRA_FOLDERS.flatMap((folder) => ['--add-dir', folder]));
+  if (roots !== -1) args[roots] = CODEX_ROOTS + JSON.stringify([...addDirs([args[roots]]), ...EXTRA_FOLDERS]);
+  else args.splice(startLine !== -1 ? startLine : args.length, 0, ...EXTRA_FOLDERS.flatMap((folder) => ['--add-dir', folder]));
   return { ...launch, args, rules };
 }
 
 /* What a Project's extra folders can change in a launch: its working
-   folder, its --add-dir values, the hosted tab row's folders, and the
+   folder, its added folders, the hosted tab row's folders, and the
    folders cowork.rules names. */
 function folderView(launch: ExtraFolderLaunch) {
   const { shape, result, cwd, row, rules } = launch;
@@ -72,7 +81,7 @@ describe('a Project’s extra folders, both ways', () => {
     expect(absent.launches.map(folderView)).toEqual(base.launches.map(folderView));
   });
 
-  it('adds only the two folders’ --add-dir pairs, after the worktrees’, when the Project lists two', async () => {
+  it('adds only the two folders, after the worktrees’, when the Project lists two', async () => {
     const none = await captureExtraFolderLaunches('head', 'none');
     const head = await captureExtraFolderLaunches('head', 'two');
     for (const [at, launch] of head.launches.entries()) {

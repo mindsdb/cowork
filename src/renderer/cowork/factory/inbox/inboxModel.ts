@@ -19,7 +19,7 @@ import { NO_RULE_ITEMS, addRuleItems, ruleItemTotal, type RuleItemCounts } from 
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
 import {
   ASK_ID_MAX_CHARS, FACTORY_STATE_INCLUDES, FLOW_AGENTS, HOSTED_HARNESSES, INBOX_NEW_LINE_CODES, KEPT_ACTIONS, KEPT_CUTS, KEPT_SHOWS, LINEAR_CHANGE_LABELS, LINEAR_WRITE_KINDS,
-  CLAUDE_TRUST_TARGET_KINDS, isOneOf, parsePlanRestart, PROPOSAL_LAUNCH_MODES, SEND_RECORD_REASONS, SESSION_STATES, STANDARD_KINDS, START_HARNESSES, type StartHarness,
+  CLAUDE_TRUST_TARGET_KINDS, isOneOf, parsePlanRestart, PROPOSAL_LAUNCH_MODES, SEND_RECORD_REASONS, SESSION_STATES, STANDARD_KINDS, START_HARNESSES, type StageStepDefinition, type StartHarness,
   WORK_ITEM_CHANGE_OUTCOMES, WORK_ITEM_CHANGE_REFUSALS, WORK_KINDS, type AgentLatestPage, type AnsweredPick, type FlowAgent,
   type ClaudeTrustWaitFolder, type CloseHandoff, type FactoryStateInclude, type InboxNewLineCode, type InboxNewLineParams, type PlanRestart, type ProposalLaunchMode, type SessionState, type StartSignOff,
   type WorkItemSuggestion, type WorkKind,
@@ -49,7 +49,7 @@ const LOGGER = 'renderer.factory';
    A rule card (`rule_proposal`), an outside-edit card (`memory_change`) and
    the coordinator's change card (`work_item_change`) block nothing. */
 export const BLOCKING_ASK_KINDS: ReadonlySet<FactoryAsk['kind']> = new Set([
-  'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people', 'repository_add', 'session_close', 'kept_ask',
+  'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'skill_stop', 'reaches_people', 'repository_add', 'session_close', 'kept_ask',
 ]);
 
 /* The literals a SessionRow carries, as cowork-server's
@@ -89,7 +89,7 @@ export type WatchCode = typeof WATCH_CODES[number];
 export const LINE_CODES = [
   'starting', 'waiting_on_trust', 'waiting_on_setup', 'waiting_on_approval', 'working', 'needs_you', 'waiting_outside',
   'stopping_now', 'stop_no_row', 'stop_dialog', 'stop_force_offered', 'stop_unconfirmed',
-  'stop_pending_ask', 'stop_pending_limit', 'stopped_then_sent', 'stop_codex_unconfirmed',
+  'stop_pending_ask', 'stop_pending_limit', 'stopped_then_sent', 'stopped_then_peer_message', 'stop_codex_unconfirmed',
   'stopping_wrap_up', 'stop_wrap_up_waits_ask', 'stop_wrap_up_waits_limit', 'stop_wrap_up_unfinished',
   'stop_wrap_up_waits_draft', 'stop_wrap_up_typed_not_sent', 'stop_wrap_up_waits_outside',
   'stopped_wrote_note', 'stopped_no_note',
@@ -160,6 +160,7 @@ export interface InboxAgent {
   name: string;
   harness: AgentHarness | null;
   flow_agent: string;
+  stage_steps?: readonly StageStepDefinition[];
   pick: AgentPick | null;
   conversation_count: number;
   background_tasks: number;
@@ -290,6 +291,11 @@ export interface InboxWorkItem extends Omit<WorkItem, 'repositories'> {
      of the item runs then and no ask of it is open, so the item stands In
      progress through the hand-off rather than Idle (buildEntries). */
   handoff_under_way: boolean;
+  /* The agent whose stage, the one the work item is at, the user has
+     accepted: a Sign off or a Stop here, or a closing note where the stage
+     has no sign-off, such as Answer's (SnapshotWorkItem.done_stage_session).
+     Null while the stage isn't done. */
+  done_stage_session: string | null;
   /* The project's coordinator's suggestion of a kind, a model and a depth,
      or null: none stored, "Suggest each agent's picks" off, or a sidecar
      that predates the field. */
@@ -592,6 +598,7 @@ function workItem(value: unknown): InboxWorkItem {
     /* A sidecar from before `handoff_under_way` sends none, which reads as no
        hand-off under way. */
     handoff_under_way: row.handoff_under_way === undefined ? false : boolean(row.handoff_under_way),
+    done_stage_session: optionalText(row.done_stage_session),
     ...(row.suggestion !== undefined && { suggestion: readSuggestion(row.suggestion) }),
   };
 }
@@ -726,6 +733,10 @@ function agent(value: unknown): InboxAgent {
     work_item_id: typeof row.work_item_id === 'string' ? row.work_item_id : null,
     name: text(row.name),
     harness: isAgentHarness(row.harness) ? row.harness : null,
+    ...(row.stage_steps != null && { stage_steps: list(row.stage_steps).map(value => {
+      const step = record(value);
+      return { id: text(step.id), label: step.label === null ? null : text(step.label), kind: oneOf(['work', 'stop'] as const, step.kind) };
+    }) }),
     flow_agent: typeof row.flow_agent === 'string' ? row.flow_agent : '',
     pick: pick && { ...pick, launch_mode: known(PROPOSAL_LAUNCH_MODES, optionalText(pick.launch_mode)) } as AgentPick,
     conversation_count: optionalNumber(row.conversation_count, 0),
@@ -1074,6 +1085,7 @@ function ask(value: unknown): FactoryAsk {
   if (row.coordinator_writing !== undefined) boolean(row.coordinator_writing);
   if (row.claude_mindshub_skips_asks != null) boolean(row.claude_mindshub_skips_asks);
   optionalText(row.estimate_text);
+  optionalText(row.skill_step_id);
   const questions = askQuestions(row.questions);
   if (row.kind === 'rule_proposal' && row.rules !== undefined) {
     if (row.rule_publication_pending !== undefined && typeof row.rule_publication_pending !== 'boolean') throw new MalformedBody();
@@ -1523,7 +1535,7 @@ export function agentPageAsks(asks: readonly FactoryAsk[], scope: AgentPageScope
     if (isPageQuestion(ask)) return true;
     /* The Sign-off step can focus a hook's open sign-off even when it
        has a summary and no hand-off controls. */
-    return ask.state === 'open' && (ask.kind === 'sign_off' || ask.handoff || (hostedClaude && isAgentQuestion(ask))
+    return ask.state === 'open' && (ask.kind === 'sign_off' || ask.kind === 'skill_stop' || ask.handoff || (hostedClaude && isAgentQuestion(ask))
       || isExternalWriteAsk(ask) || ask.kind === 'kept_ask' || ask.kind === 'repository_add');
   });
   return { prompts, cards: [...prompts, ...own.filter(ask => !prompts.includes(ask))] };
@@ -1612,7 +1624,7 @@ export function buildEntries(snapshot: InboxSnapshot, now = Date.now(), stopping
     return {
       item, standing, asks, agents, retained, since: sinceOf(standing, item, agents, wait), wait, prompt,
       hasOutsideEdit: outsideEdits.some(change => outsideEditBelongsTo(change, item)) && SIDE_BAR_GROUPS.includes(standing as SideBarGroup),
-      progress: progressOf(item, asks, agents), reviewCounts: ruleCounts.get(item.id) ?? NO_RULE_ITEMS,
+      progress: progressOf({ item, asks, agents }), reviewCounts: ruleCounts.get(item.id) ?? NO_RULE_ITEMS,
       newLine: newLines.get(item.id) ?? null,
       remindedUntil: isRemindedLater(item, now) ? item.snoozed_until : null,
     };

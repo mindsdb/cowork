@@ -13,8 +13,8 @@
  *
  * The version comes from `<path> --version`, run with execFile in the tab's
  * environment, from the home folder, with stdin closed and a 10-second
- * timeout that ends in SIGKILL. Nothing here runs `claude auth status` or any
- * other command that reads the user's login.
+ * timeout that ends in SIGKILL. The launch preflight only reads versions. The
+ * harness menu checks personal CLI sign-ins separately in personal-harness-sign-in.ts.
  */
 
 import { execFile } from 'child_process';

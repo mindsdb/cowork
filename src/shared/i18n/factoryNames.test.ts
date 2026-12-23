@@ -23,6 +23,7 @@ const RETIRED: readonly RegExp[] = [
   /\bSide panel\b/i,
   /\bShow details\b/i,
   /\bSplit to the right\b/i,
+  /\bwait(s|ing)? on you\b/i,
 ];
 
 /* What the retired names read in each locale before the rename: the step and
@@ -34,18 +35,18 @@ const RETIRED: readonly RegExp[] = [
 const RETIRED_TRANSLATIONS: Readonly<Record<SupportedLocale, readonly RegExp[]>> = {
   en: [],
   es: [/^Tu aprobación$/, /Volver a iniciar/, /[Ii]nicia de nuevo/, /\b(inici|empez|empiez|comenz|comienz)\w* (a |el |un )?trabaj/i,
-    /cuadro (de inicio|Start)/i, /autorización/],
+    /cuadro (de inicio|Start)/i, /autorización/, /^(Te espera|Espera por ti|Esperándote)$/],
   'pt-BR': [/^Sua aprovação$/, /[Ii]nicie (de novo|novamente)/, /\b(inici|começ|comec)\w* (a |o |um )?(novo )?trabalh/i,
-    /caixa (de início|Start)/i, /autorização/],
+    /caixa (de início|Start)/i, /autorização/, /^(Aguarda|Aguardando) você$/],
   de: [/^Ihre Freigabe$/, /Erneut starten/, /[Ss]tarten Sie (dann )?erneut/, /(?<!\p{L})Arbeit (zu )?(starten|beginnen)/u, /mit der Arbeit (zu )?beginnen/,
-    /Start-?(dialog|feld|box)/i, /Freigabe (des|für den|für seinen) Plan/],
+    /Start-?(dialog|feld|box)/i, /Freigabe (des|für den|für seinen) Plan/, /^Wart(et|en) auf Sie$/],
   fr: [/^(Votre|Ta) validation$/, /[Dd]émarrez de nouveau/, /\b(démarr|commenc|lanc)\w* (à |le |un )?travail(?!ler)/i,
-    /zone (de démarrage|Start)/i, /votre accord/, /accord sur (le|son) plan/],
+    /zone (de démarrage|Start)/i, /votre accord/, /accord sur (le|son) plan/, /^(Vous attend|En attente de vous)$/],
   it: [/^La tua approvazione$/, /[Aa]vvia di nuovo/, /\b(avvi|inizi|cominci)\w* (a |il |un )?(nuovo )?lavor/i,
-    /(finestra|riquadro) (di avvio|Start)/i, /via libera/, /tua conferma/],
-  ja: [/^あなたの承認$/, /もう一度開始すると/, /作業(を)?(開始|始め)/, /(開始|スタート|Start) ?ボックス/, /あなたの許可/],
-  ko: [/^(사용자|내) 승인$/, /작업(을)? 시작/, /(시작|Start) ?상자/],
-  'zh-CN': [/^你的(确认|签核)$/, /重新开始/, /开始(新)?工作(?!项)/, /开始处理/, /(启动|“开始”|Start) ?框/, /你同意/],
+    /(finestra|riquadro) (di avvio|Start)/i, /via libera/, /tua conferma/, /^(Ti aspetta|Aspetta te|In attesa di te)$/],
+  ja: [/^あなたの承認$/, /もう一度開始すると/, /作業(を)?(開始|始め)/, /(開始|スタート|Start) ?ボックス/, /あなたの許可/, /^あなたの対応待ち$/],
+  ko: [/^(사용자|내) 승인$/, /작업(을)? 시작/, /(시작|Start) ?상자/, /^(내 응답 대기 중|사용자 확인 대기)$/],
+  'zh-CN': [/^你的(确认|签核)$/, /重新开始/, /开始(新)?工作(?!项)/, /开始处理/, /(启动|“开始”|Start) ?框/, /你同意/, /^(等待你处理|等你处理)$/],
 };
 
 type Catalog = { [key: string]: string | Catalog };
@@ -107,7 +108,6 @@ describe('Factory names', () => {
     }
     // An agent ends; a work item is done.
     expect(value(inbox, 'agentStates.done')).not.toBe(value(inbox, 'state.done'));
-    expect(value(catalog(locale, 'factoryAgents'), 'state.ended')).not.toBe(value(inbox, 'state.done'));
     // History's answer to a plan, apart from its answer to finished work.
     expect(value(factory, 'history.answers.plan_accepted')).not.toBe(value(factory, 'history.answers.sign_off'));
   });
@@ -120,8 +120,10 @@ describe('Factory names', () => {
     expect(value(catalog(locale, 'factoryLibrary'), 'trayDelivery.start')).toBe(value(factory, 'startBox.title'));
     // The first agent, on its card and page and as a writer in the Library.
     expect(value(catalog(locale, 'factoryLibrary'), 'writers.start_work')).toBe(value(inbox, 'agents.start_work'));
-    // An ended agent, on its page and in its row.
-    expect(value(factory, 'agent.ended')).toBe(value(catalog(locale, 'factoryAgents'), 'state.ended'));
+    // A finished stage or agent and a finished work item, and a wait on the user, wherever each shows.
+    expect(value(inbox, 'workStates.done')).toBe(value(inbox, 'state.done'));
+    for (const key of ['agentStates.needs_you', 'row.waitsOnYou']) expect(value(inbox, key)).toBe(value(inbox, 'workStates.needs_you'));
+    expect(value(factory, 'asks.autoTag.waits')).toBe(value(inbox, 'workStates.needs_you'));
     // Review's and Debug's plan step.
     expect(value(inbox, 'steps.plan_fix')).toBe(value(inbox, 'steps.fix_plan'));
     // The tray's closed-work-item line names a work item, not a task.

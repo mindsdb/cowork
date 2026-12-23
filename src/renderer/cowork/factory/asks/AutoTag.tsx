@@ -1,7 +1,7 @@
 /*
  * The tag at the end of an ask card's line in an Auto work item. "Auto
  * answers this" marks an open ask the sidecar gave an answer for Auto
- * (`ask.auto`, parseAutoAnswer), in the Suggested tag's look. "Waits on you"
+ * (`ask.auto`, parseAutoAnswer), in the Suggested tag's look. "Needs you"
  * marks every other open ask, in the Inbox's amber "you" tag. A Manual work
  * item's card, and a closed ask's, shows no tag. The window never decides
  * which asks Auto answers: the tag reads only the ask the sidecar sent.

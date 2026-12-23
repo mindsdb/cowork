@@ -14,6 +14,13 @@
     "message": "Messaggio"
   },
   "harnessMenu": {
+    "signedIn": "Accesso effettuato",
+    "signedOut": "Accesso non effettuato",
+    "cannotCheck": "Impossibile verificare lo stato di accesso",
+    "signIn": "Accedi",
+    "checking": "Verifica dell’accesso…",
+    "signInFailed": "Accesso non completato. Riprova.",
+    "signInTo": "Accedi a {harness}",
     "whoRuns": "Chi esegue {agent}",
     "chatAgent": "questa chat",
     "claude": "Claude",
@@ -296,7 +303,7 @@
       "pill": "Modalità: {mode}",
       "foot": "La tua scelta resta per questo progetto.",
       "notes": {
-        "manual": "Ti aspetta a ogni richiesta.",
+        "manual": "Ha bisogno di te a ogni richiesta.",
         "auto": "La modalità auto di Claude Code decide le richieste che può. Linear, GitHub e push ti aspettano ancora."
       }
     },
@@ -493,6 +500,7 @@
       "question": "Domanda",
       "plan_review": "Approvazione del piano",
       "next_agent": "Agente successivo",
+      "skill_stop": "Approvazione del passaggio",
       "sign_off": "Benestare",
       "reaches_people": "Visibile ad altre persone",
       "repository_add": "Repository",
@@ -696,13 +704,18 @@
     },
     "autoTag": {
       "answers": "Auto risponde a questa",
-      "waits": "Ti aspetta"
+      "waits": "Ha bisogno di te"
     },
     "kept": {
       "cut": {
         "restart": "L’agente si è riavviato prima della tua risposta, quindi ha smesso di aspettare.",
         "quit": "L’agente è stato fermato da Cowork prima della tua risposta, quindi ha smesso di aspettare.",
-        "timeout": "L’agente ha smesso di aspettare dopo dieci minuti."
+        "timeout": "L’agente ha smesso di aspettare prima della tua risposta."
+      },
+      "refusals": {
+        "agent_stopped": "Questo agente è fermo. Inviagli un messaggio nella sua Chat per riprenderlo, poi riprova.",
+        "folder_moved": "Un altro agente ha la cartella di questo agente. Apri la Chat di questo agente per riprendere la cartella, poi riprova.",
+        "queue_full": "La coda dei messaggi di questo agente è piena. Riprova quando ci sarà spazio."
       },
       "heading": {
         "plan": "L’approvazione del piano è stata interrotta",
@@ -788,7 +801,7 @@
     "zoomDiagramNamed": "Ingrandisci diagramma: {alt}",
     "actualSize": "Dimensioni reali",
     "needsWord": {
-      "open": "In attesa di te",
+      "open": "Ha bisogno di te",
       "answered": "Risposta data"
     }
   },
@@ -1103,11 +1116,14 @@
   "agent": {
     "position": "Agente {position} di {total}",
     "signOffStep": {
-      "open": "Benestare, in attesa di te. Apri il benestare.",
+      "open": "Il benestare ha bisogno di te. Apri il benestare.",
       "signedOff": "Benestare dato {time}"
     },
     "continue": {
       "label": "Continua {agent}",
+      "skillHead": "Hai approvato questo passaggio alle {time}. {agent} è ancora inattivo.",
+      "skillLine": "Continua indica a {agent} di riprendere la stessa fase.",
+      "skillNotDue": "{agent} ha già superato questo passaggio.",
       "head": "Hai dato il benestare ({time}) e {agent} non ha ancora iniziato il turno successivo.",
       "line": "Continua invia a {agent} la riga che invia un benestare, così inizia il turno successivo.",
       "button": "Continua",
@@ -1150,7 +1166,6 @@
     "close": "Chiudi la pagina di {agent}",
     "running": "In esecuzione",
     "exited": "Terminato con codice {code}",
-    "ended": "Terminato",
     "restarting": "Riavvio in corso",
     "resume": "Riprendi",
     "resumeAgent": "Riprendi {agent}",
@@ -1445,8 +1460,7 @@
       "done": "Finito {value}",
       "failed": "Non riuscito {value}",
       "dropped": "Scartato {value}",
-      "combined": "Unito {value}",
-      "ended": "Terminato {value}"
+      "combined": "Unito {value}"
     },
     "group": {
       "count": "{shown, number} / {total, number}",
@@ -1482,6 +1496,7 @@
       "stop_pending_ask": "si interromperà al termine di questo strumento",
       "stop_pending_limit": "Interruzione in attesa. Se nel terminale compare «Continuing automatically», premi Esc nel terminale per annullare.",
       "stopped_then_sent": "Interrotto, poi è stato inviato il tuo messaggio successivo",
+      "stopped_then_peer_message": "Interrotto, poi è arrivato un messaggio da un’altra sessione",
       "stopped": "Interrotto",
       "stopping_wrap_up": "Interruzione in corso… scrive la sua nota",
       "stop_wrap_up_waits_ask": "La chiusura attende questa richiesta",
@@ -1733,7 +1748,7 @@
       "second_start": "Un secondo avvio ha trovato il coordinatore di questo progetto già in esecuzione.",
       "proposed": "Il coordinatore ha chiesto di essere sostituito."
     },
-    "waitsOnYou": "Coordinatore in attesa di una risposta",
+    "waitsOnYou": "Coordinatore, ha bisogno di te",
     "restartTitle": "Riavviare il coordinatore dalla sua nota?",
     "restartBody": "Si è fermato ({time}). Al riavvio riprenderà dalla sua ultima nota.",
     "stoppedAt": "Si è fermato ({time})",
@@ -2047,17 +2062,17 @@
     "load": {
       "title": "Carico",
       "headline": "{count, plural, one {# agente in esecuzione} other {# agenti in esecuzione}}",
-      "waiting": "{count} ti aspettano",
+      "waiting": "{count, plural, one {# ha bisogno di te} other {# hanno bisogno di te}}",
       "none": "nessuno in esecuzione",
       "running": "{count, plural, other {# in esecuzione}}",
       "withWaiting": "{running}, {waiting}",
-      "waitingSome": "{waiting} ti aspettano",
-      "waitingOne": "ti aspetta",
-      "waitingBoth": "entrambi ti aspettano",
-      "waitingAll": "tutti ti aspettano",
+      "waitingSome": "{waiting, plural, one {# ha bisogno di te} other {# hanno bisogno di te}}",
+      "waitingOne": "ha bisogno di te",
+      "waitingBoth": "entrambi hanno bisogno di te",
+      "waitingAll": "tutti hanno bisogno di te",
       "openHarness": "{harness}: {line}. Mostra questi agenti nell’elenco degli agenti",
       "memory": "Pressione della memoria: {level}",
-      "note": "Conta gli agenti che lavorano o ti aspettano. Gli agenti inattivi o arrestati e il coordinatore non contano."
+      "note": "Conta gli agenti che lavorano o hanno bisogno di te. Gli agenti inattivi o arrestati e il coordinatore non contano."
     },
     "properties": {
       "title": "Proprietà",

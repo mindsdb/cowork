@@ -14,6 +14,13 @@
     "message": "Mensaje"
   },
   "harnessMenu": {
+    "signedIn": "Sesión iniciada",
+    "signedOut": "Sin sesión iniciada",
+    "cannotCheck": "No se puede comprobar el inicio de sesión",
+    "signIn": "Iniciar sesión",
+    "checking": "Comprobando el inicio de sesión…",
+    "signInFailed": "No se completó el inicio de sesión. Vuelve a intentarlo.",
+    "signInTo": "Iniciar sesión en {harness}",
     "whoRuns": "Quién ejecuta {agent}",
     "chatAgent": "este chat",
     "claude": "Claude",
@@ -296,7 +303,7 @@
       "pill": "Modo: {mode}",
       "foot": "Tu elección se mantiene para este proyecto.",
       "notes": {
-        "manual": "Te espera en cada solicitud.",
+        "manual": "Te necesita en cada solicitud.",
         "auto": "El modo auto de Claude Code decide las solicitudes que puede. Linear, GitHub y push siguen esperándote."
       }
     },
@@ -493,6 +500,7 @@
       "question": "Pregunta",
       "plan_review": "Aprobación del plan",
       "next_agent": "Siguiente agente",
+      "skill_stop": "Aprobación del paso",
       "sign_off": "Visto bueno",
       "reaches_people": "Llega a otras personas",
       "repository_add": "Repositorio",
@@ -696,13 +704,18 @@
     },
     "autoTag": {
       "answers": "Auto responde esta",
-      "waits": "Te espera"
+      "waits": "Te necesita"
     },
     "kept": {
       "cut": {
         "restart": "El agente se reinició antes de que respondieras, así que dejó de esperar.",
         "quit": "El agente fue detenido por Cowork antes de que respondieras, así que dejó de esperar.",
-        "timeout": "El agente dejó de esperar después de diez minutos."
+        "timeout": "El agente dejó de esperar antes de que respondieras."
+      },
+      "refusals": {
+        "agent_stopped": "Este agente está detenido. Envíale un mensaje en su Chat para reanudarlo y vuelve a intentarlo.",
+        "folder_moved": "Otro agente tiene la carpeta de este agente. Abre el Chat de este agente para recuperar la carpeta y vuelve a intentarlo.",
+        "queue_full": "La cola de mensajes de este agente está llena. Vuelve a intentarlo cuando haya espacio."
       },
       "heading": {
         "plan": "Se interrumpió la aprobación del plan",
@@ -788,7 +801,7 @@
     "zoomDiagramNamed": "Ampliar diagrama: {alt}",
     "actualSize": "Tamaño real",
     "needsWord": {
-      "open": "Espera tu respuesta",
+      "open": "Te necesita",
       "answered": "Respondida"
     }
   },
@@ -1103,11 +1116,14 @@
   "agent": {
     "position": "Agente {position} de {total}",
     "signOffStep": {
-      "open": "Visto bueno, esperándote. Abre el visto bueno.",
+      "open": "El visto bueno te necesita. Abre el visto bueno.",
       "signedOff": "Visto bueno {time}"
     },
     "continue": {
       "label": "Continuar {agent}",
+      "skillHead": "Aprobaste este paso a las {time}. {agent} sigue inactivo.",
+      "skillLine": "Continuar indica a {agent} que reanude la misma etapa.",
+      "skillNotDue": "{agent} ya ha pasado de este paso.",
       "head": "Diste el visto bueno ({time}) y {agent} aún no ha empezado su siguiente turno.",
       "line": "Continuar envía a {agent} la línea que envía un visto bueno, para que empiece su siguiente turno.",
       "button": "Continuar",
@@ -1150,7 +1166,6 @@
     "close": "Cerrar la página de {agent}",
     "running": "En ejecución",
     "exited": "Terminó con el código {code}",
-    "ended": "Finalizado",
     "restarting": "Reiniciando",
     "resume": "Reanudar",
     "resumeAgent": "Reanudar {agent}",
@@ -1445,8 +1460,7 @@
       "done": "Hecho {value}",
       "failed": "Fallido {value}",
       "dropped": "Descartado {value}",
-      "combined": "Combinado {value}",
-      "ended": "Finalizado {value}"
+      "combined": "Combinado {value}"
     },
     "group": {
       "count": "{shown, number} / {total, number}",
@@ -1482,6 +1496,7 @@
       "stop_pending_ask": "se detendrá cuando termine esta herramienta",
       "stop_pending_limit": "Detención pendiente. Si en su terminal aparece «Continuing automatically», pulsa Esc allí para cancelar.",
       "stopped_then_sent": "Se detuvo y después envió tu siguiente mensaje",
+      "stopped_then_peer_message": "Se detuvo y después llegó un mensaje de otra sesión",
       "stopped": "Detenido",
       "stopping_wrap_up": "Deteniendo… escribe su nota",
       "stop_wrap_up_waits_ask": "El cierre espera esta solicitud",
@@ -1733,7 +1748,7 @@
       "second_start": "Un segundo inicio encontró el coordinador de este proyecto ya en ejecución.",
       "proposed": "El coordinador pidió que lo reemplacen."
     },
-    "waitsOnYou": "Coordinador, espera tu respuesta",
+    "waitsOnYou": "Coordinador, te necesita",
     "restartTitle": "¿Reiniciar el coordinador desde su nota?",
     "restartBody": "Se detuvo ({time}). Al reiniciarlo, continuará desde su última nota.",
     "stoppedAt": "Se detuvo ({time})",
@@ -2047,17 +2062,17 @@
     "load": {
       "title": "Carga",
       "headline": "{count, plural, one {# agente en ejecución} other {# agentes en ejecución}}",
-      "waiting": "{count} esperan tu respuesta",
+      "waiting": "{count, plural, one {# te necesita} other {# te necesitan}}",
       "none": "ninguno en ejecución",
       "running": "{count, plural, other {# en ejecución}}",
       "withWaiting": "{running}, {waiting}",
-      "waitingSome": "{waiting} esperan tu respuesta",
-      "waitingOne": "esperando tu respuesta",
-      "waitingBoth": "ambos esperan tu respuesta",
-      "waitingAll": "todos esperan tu respuesta",
+      "waitingSome": "{waiting, plural, one {# te necesita} other {# te necesitan}}",
+      "waitingOne": "te necesita",
+      "waitingBoth": "ambos te necesitan",
+      "waitingAll": "todos te necesitan",
       "openHarness": "{harness}: {line}. Mostrar estos agentes en la lista de agentes",
       "memory": "Presión de memoria: {level}",
-      "note": "Cuenta los agentes que trabajan o esperan tu respuesta. Los agentes inactivos y detenidos y el coordinador no cuentan."
+      "note": "Cuenta los agentes que trabajan o te necesitan. Los agentes inactivos y detenidos y el coordinador no cuentan."
     },
     "properties": {
       "title": "Propiedades",

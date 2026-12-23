@@ -50,10 +50,20 @@
  *   known reads (readGate() in ask-rules.ts). Claude Code runs both entries
  *   for those tools and takes the ask. With it, `disableAllHooks: false`,
  *   so no user, project or local setting turns the gate off.
+ * - The send gate, for every agent in every mode: one more PreToolUse entry,
+ *   for SendMessage and SendFile, which runs `<account data root>/bin/
+ *   cowork-send-gate` (send-gate.ts) and blocks the call when it fails. An
+ *   agent may message its own subagents and the Claude Code sessions its
+ *   Project lists. With it come `disableAllHooks: false`, as for the read
+ *   gate, and `isolatePeerMachines: true`, so Claude Code itself asks before
+ *   a message leaves this computer. Where the gate can't hold (gateHolds() in
+ *   ask-rules.ts), deny rules take both tools away instead, and nothing pins
+ *   disableAllHooks, so a user who turned hooks off keeps them off.
  * - permissions: `mcp__cowork__*` allowed, a Read rule for each folder the
  *   launch answer names for reading (readFolderRule()), the ask rules of
- *   ask-rules.ts (claudeAsks()), and no deny rule. Permission arrays merge
- *   with the user's own, and an ask rule wins over any allow rule. A writer,
+ *   ask-rules.ts (claudeAsks()), and no deny rule but the two that stand in
+ *   for the send gate. Permission arrays merge with the user's own, and an
+ *   ask rule wins over any allow rule. A writer,
  *   once the user approved its plan or the split plan that started a Build
  *   part, also gets an `Edit` allow for each of its worktrees and four ask
  *   rules inside each (worktreeEditRules() below). An agent that may run in
@@ -89,17 +99,17 @@
  */
 
 import { readdir, readlink, realpath, stat } from 'node:fs/promises';
-import { basename, dirname, join, posix, resolve, win32 } from 'node:path';
+import { basename, dirname, join, normalize, posix, resolve, win32 } from 'node:path';
 import { COWORK_MCP_SERVER, OTLP_PATH, type HostedHarness } from '../../shared/factory-contract';
 import type { ExtraFolderCheck, ExtraFolderLink } from '../../shared/factory-launch';
 import {
   CLAUDE_CODE_INTERRUPT_HOOK_VERSION, CLAUDE_CODE_POST_MODEL_SWITCH_VERSION, claudeCodeAtLeast,
 } from './claude-cli';
-import type { ClaudeAsks } from './ask-rules';
+import { gateHolds, type ClaudeAsks } from './ask-rules';
 import { PLAN_STOP_TOOL } from './cowork-hook';
 import { claudeConfigLocations } from './permission-keys';
 import { codexLocations } from './permission-reading';
-import { coworkHookPath } from './session-files';
+import { coworkHookPath, coworkSendGatePath } from './session-files';
 import type { TelemetryChoice } from './telemetry-choice';
 
 export type { TelemetryChoice };
@@ -284,6 +294,13 @@ export const OTHER_TOOLS_MATCHER = `^(?!${PLAN_STOP_TOOL}$).*`;
 /* The tool gate's hooks, which Claude Code awaits at each tool step: short,
    since the relay answers within ENTER_RECEIPT_WAIT_MS (hook-relay.ts). */
 export const TOOL_GATE_HOOK_TIMEOUT_SECONDS = 2;
+/* The tools that can reach another session, which the send gate judges and
+   which an agent goes without where the gate can't hold. */
+export const SEND_TOOLS: readonly string[] = ['SendMessage', 'SendFile'];
+export const SEND_GATE_MATCHER = `^(${SEND_TOOLS.join('|')})$`;
+/* Twice cowork-hook.ts's SEND_GATE_BUDGET_MS, so the gate refuses in its own
+   words before Claude Code gives up on it. */
+export const SEND_GATE_HOOK_TIMEOUT_SECONDS = 10;
 /* The oldest Claude Code whose binary holds the PermissionDenied hook event.
    Below it the launch leaves that hook out of settings.json. */
 export const CLAUDE_CODE_PERMISSION_DENIED_HOOK_VERSION = '2.1.337';
@@ -334,23 +351,36 @@ export interface SessionSettings {
   readonly permissions: {
     readonly allow: readonly string[];
     readonly ask: readonly string[];
+    /* SEND_TOOLS where the send gate can't hold, else absent. */
+    readonly deny?: readonly string[];
   };
   readonly env: Readonly<Record<string, string>>;
   readonly ultracode?: true;
   readonly autoMemoryDirectory?: string;
   readonly useAutoModeDuringPlan?: false;
-  /* Set with the read gate, which is a hook. Command-line settings outrank
-     user, project and local settings, so a `true` in one of those can't
-     turn the gate off, a worktree's own project file and one written during
-     the session included; on Claude Code 2.1.351, a local `true` turned the
+  /* Set with the send gate and the read gate, which are hooks. Command-line
+     settings outrank user, project and local settings, so a `true` in one of
+     those can't turn a gate off, a worktree's own project file and one
+     written during the session included; on Claude Code 2.1.351, a local `true` turned the
      gate off without it and didn't with it. Only managed settings outrank
      it. */
   readonly disableAllHooks?: false;
+  /* Set with the send gate: Claude Code asks before a message to a session on
+     another computer, in every permission mode. */
+  readonly isolatePeerMachines?: true;
 }
 
 export type SessionTelemetry =
   | { readonly choice: Extract<TelemetryChoice, 'cowork'>; readonly sidecarPort: number; readonly token: string }
   | { readonly choice: Extract<TelemetryChoice, 'user_exporter'> };
+
+/* The Claude Code config folder a tab runs with, and the one the user's own
+   sessions run with. They are one folder, except for a tab launched through
+   MindsHub or resumed in another profile. */
+export interface ClaudeConfigFolders {
+  readonly tab: string;
+  readonly personal: string;
+}
 
 export interface SessionSettingsInput {
   readonly accountHome: string;
@@ -359,6 +389,11 @@ export interface SessionSettingsInput {
      PostModelSwitch, Interrupt and PermissionDenied, which need a known
      version, are left out. */
   readonly claudeVersion: string | null;
+  /* Whether a settings file can keep the launch's hooks from running
+     (hooksMayBeOff() in permission-keys.ts). */
+  readonly hooksMayBeOff: boolean;
+  /* The Claude Code config folders the send gate looks for sessions in. */
+  readonly configFolders: ClaudeConfigFolders;
   /* claudeAsks() in ask-rules.ts: the ask rules, and the read gate when the
      agent starts in auto mode. */
   readonly asks: ClaudeAsks;
@@ -387,6 +422,23 @@ function shellWord(value: string): string {
 
 export function hookCommand(accountHome: string, sessionFolder: string): string {
   return [coworkHookPath(accountHome), 'claude', sessionFolder].map(shellWord).join(' ');
+}
+
+/* A config folder as the send gate takes it (sendGateFolders() in
+   cowork-hook.ts): normalized, with no slash at its end. */
+function configFolderWord(folder: string): string {
+  return normalize(folder).replace(/(?<=.)\/+$/, '');
+}
+
+export function sendGateCommand(accountHome: string, sessionFolder: string, folders: ClaudeConfigFolders): string {
+  return [coworkSendGatePath(accountHome), sessionFolder, configFolderWord(folders.tab), configFolderWord(folders.personal)].map(shellWord).join(' ');
+}
+
+/* The send gate's PreToolUse entry. Claude Code reads its matcher as a
+   JavaScript regular expression, as readGate()'s. */
+function sendGate(input: SessionSettingsInput): HookMatcher {
+  const command = sendGateCommand(input.accountHome, input.sessionFolder, input.configFolders);
+  return { matcher: SEND_GATE_MATCHER, hooks: [{ type: 'command', command, timeout: SEND_GATE_HOOK_TIMEOUT_SECONDS, onFailure: 'block' }] };
 }
 
 function hookTimeout(event: HookEvent): number {
@@ -426,6 +478,7 @@ export function buildSessionSettings(input: SessionSettingsInput): SessionSettin
   const withModelSwitch = atLeast(CLAUDE_CODE_POST_MODEL_SWITCH_VERSION);
   const withInterrupt = atLeast(CLAUDE_CODE_INTERRUPT_HOOK_VERSION);
   const withPermissionDenied = atLeast(CLAUDE_CODE_PERMISSION_DENIED_HOOK_VERSION);
+  const withSendGate = gateHolds(input);
   const hooks: Partial<Record<HookEvent, readonly HookMatcher[]>> = {};
   for (const event of HOOK_EVENTS) {
     if (event === 'PostModelSwitch' && !withModelSwitch) continue;
@@ -444,15 +497,19 @@ export function buildSessionSettings(input: SessionSettingsInput): SessionSettin
         { matcher: OTHER_TOOLS_MATCHER, hooks: [hook] },
         { matcher: PLAN_STOP_MATCHER, hooks: [{ type: 'command', command, timeout: PLAN_STOP_HOOK_TIMEOUT_SECONDS }] },
       ];
-    } else if (event === 'PreToolUse' && input.asks.readGate !== null) {
-      hooks.PreToolUse = [{ hooks: [hook] }, input.asks.readGate];
+    } else if (event === 'PreToolUse') {
+      hooks.PreToolUse = [
+        { hooks: [hook] },
+        ...(input.asks.readGate !== null ? [input.asks.readGate] : []),
+        ...(withSendGate ? [sendGate(input)] : []),
+      ];
     } else {
       hooks[event] = [{ hooks: [hook] }];
     }
   }
   return {
     hooks,
-    ...(input.asks.readGate !== null ? { disableAllHooks: false as const } : {}),
+    ...(withSendGate ? { disableAllHooks: false as const, isolatePeerMachines: true as const } : {}),
     permissions: {
       allow: [
         COWORK_ALLOW_RULE,
@@ -460,6 +517,7 @@ export function buildSessionSettings(input: SessionSettingsInput): SessionSettin
         ...input.editRules.allow,
       ],
       ask: [...input.asks.rules, ...input.editRules.ask],
+      ...(withSendGate ? {} : { deny: SEND_TOOLS }),
     },
     env: { CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS: '0', ...telemetryEnv(input.telemetry) },
     ...(input.ultracodeInSettings ? { ultracode: true as const } : {}),

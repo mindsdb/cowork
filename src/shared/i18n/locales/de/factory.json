@@ -14,6 +14,13 @@
     "message": "Nachricht"
   },
   "harnessMenu": {
+    "signedIn": "Angemeldet",
+    "signedOut": "Nicht angemeldet",
+    "cannotCheck": "Anmeldestatus nicht prüfbar",
+    "signIn": "Anmelden",
+    "checking": "Anmeldestatus wird geprüft…",
+    "signInFailed": "Anmeldung nicht abgeschlossen. Versuchen Sie es erneut.",
+    "signInTo": "Bei {harness} anmelden",
     "whoRuns": "Wer führt {agent} aus?",
     "chatAgent": "diesen Chat",
     "claude": "Claude",
@@ -296,7 +303,7 @@
       "pill": "Modus: {mode}",
       "foot": "Ihre Auswahl bleibt für dieses Projekt erhalten.",
       "notes": {
-        "manual": "Wartet bei jeder Anfrage auf Sie.",
+        "manual": "Braucht Sie bei jeder Anfrage.",
         "auto": "Der Auto-Modus von Claude Code entscheidet die Anfragen, die er kann. Linear, GitHub und Push warten weiterhin auf Sie."
       }
     },
@@ -493,6 +500,7 @@
       "question": "Frage",
       "plan_review": "Plangenehmigung",
       "next_agent": "Nächster Agent",
+      "skill_stop": "Schrittfreigabe",
       "sign_off": "Freigabe",
       "reaches_people": "Erreicht andere Personen",
       "repository_add": "Repository",
@@ -696,13 +704,18 @@
     },
     "autoTag": {
       "answers": "Auto beantwortet dies",
-      "waits": "Wartet auf Sie"
+      "waits": "Braucht Sie"
     },
     "kept": {
       "cut": {
         "restart": "Der Agent wurde neu gestartet, bevor Sie geantwortet haben, daher wartet er nicht mehr.",
         "quit": "Cowork hat den Agenten gestoppt, bevor Sie geantwortet haben, daher wartet er nicht mehr.",
-        "timeout": "Der Agent hat nach zehn Minuten aufgehört zu warten."
+        "timeout": "Der Agent hat aufgehört zu warten, bevor Sie geantwortet haben."
+      },
+      "refusals": {
+        "agent_stopped": "Dieser Agent ist gestoppt. Senden Sie ihm in seinem Chat eine Nachricht, um ihn fortzusetzen, und versuchen Sie es dann erneut.",
+        "folder_moved": "Ein anderer Agent hat den Ordner dieses Agenten. Öffnen Sie den Chat dieses Agenten, um den Ordner zurückzuholen, und versuchen Sie es dann erneut.",
+        "queue_full": "Die Nachrichtenwarteschlange dieses Agenten ist voll. Versuchen Sie es erneut, sobald wieder Platz ist."
       },
       "heading": {
         "plan": "Die Genehmigung des Plans wurde unterbrochen",
@@ -788,7 +801,7 @@
     "zoomDiagramNamed": "Schaubild vergrößern: {alt}",
     "actualSize": "Originalgröße",
     "needsWord": {
-      "open": "Wartet auf Sie",
+      "open": "Braucht Sie",
       "answered": "Beantwortet"
     }
   },
@@ -1103,11 +1116,14 @@
   "agent": {
     "position": "Agent {position} von {total}",
     "signOffStep": {
-      "open": "Freigabe, wartet auf Sie. Freigabe öffnen.",
+      "open": "Freigabe braucht Sie. Freigabe öffnen.",
       "signedOff": "Freigegeben {time}"
     },
     "continue": {
       "label": "Mit {agent} fortfahren",
+      "skillHead": "Sie haben diesen Schritt um {time} freigegeben. {agent} ist noch inaktiv.",
+      "skillLine": "Mit „Fortsetzen“ fährt {agent} in derselben Phase fort.",
+      "skillNotDue": "{agent} ist bereits über diesen Schritt hinaus.",
       "head": "Sie haben freigegeben ({time}), und {agent} hat seinen nächsten Zug noch nicht begonnen.",
       "line": "Fortfahren sendet {agent} die Zeile, die eine Freigabe sendet, damit sein nächster Zug beginnt.",
       "button": "Fortfahren",
@@ -1150,7 +1166,6 @@
     "close": "Seite von {agent} schließen",
     "running": "Läuft",
     "exited": "Mit Code {code} beendet",
-    "ended": "Beendet",
     "restarting": "Wird neu gestartet",
     "resume": "Fortsetzen",
     "resumeAgent": "{agent} fortsetzen",
@@ -1445,8 +1460,7 @@
       "done": "Fertig {value}",
       "failed": "Fehlgeschlagen {value}",
       "dropped": "Verworfen {value}",
-      "combined": "Zusammengeführt {value}",
-      "ended": "Beendet {value}"
+      "combined": "Zusammengeführt {value}"
     },
     "group": {
       "count": "{shown, number} / {total, number}",
@@ -1482,6 +1496,7 @@
       "stop_pending_ask": "stoppt, sobald dieses Werkzeug fertig ist",
       "stop_pending_limit": "Stopp vorgemerkt. Wenn im Terminal „Continuing automatically“ steht, drücken Sie dort Esc, um abzubrechen.",
       "stopped_then_sent": "Gestoppt und dann Ihre nächste Nachricht gesendet",
+      "stopped_then_peer_message": "Gestoppt, dann kam eine Nachricht aus einer anderen Sitzung an",
       "stopped": "Gestoppt",
       "stopping_wrap_up": "Wird gestoppt… schreibt seine Notiz",
       "stop_wrap_up_waits_ask": "Der Abschluss wartet auf diese Anfrage",
@@ -1733,7 +1748,7 @@
       "second_start": "Beim zweiten Start lief der Koordinator dieses Projekts bereits.",
       "proposed": "Der Koordinator hat darum gebeten, ersetzt zu werden."
     },
-    "waitsOnYou": "Koordinator wartet auf Sie",
+    "waitsOnYou": "Koordinator braucht Sie",
     "restartTitle": "Koordinator anhand seiner Notiz neu starten?",
     "restartBody": "Er hat angehalten ({time}). Beim Neustart macht er anhand seiner letzten Notiz weiter.",
     "stoppedAt": "Angehalten ({time})",
@@ -2047,17 +2062,17 @@
     "load": {
       "title": "Auslastung",
       "headline": "{count, plural, one {# Agent läuft} other {# Agents laufen}}",
-      "waiting": "{count} warten auf Sie",
+      "waiting": "{count, plural, one {# braucht Sie} other {# brauchen Sie}}",
       "none": "keiner läuft",
       "running": "{count, plural, one {# läuft} other {# laufen}}",
       "withWaiting": "{running}, {waiting}",
-      "waitingSome": "{waiting} warten auf Sie",
-      "waitingOne": "wartet auf Sie",
-      "waitingBoth": "beide warten auf Sie",
-      "waitingAll": "alle warten auf Sie",
+      "waitingSome": "{waiting, plural, one {# braucht Sie} other {# brauchen Sie}}",
+      "waitingOne": "braucht Sie",
+      "waitingBoth": "beide brauchen Sie",
+      "waitingAll": "alle brauchen Sie",
       "openHarness": "{harness}: {line}. Diese Agents in der Agents-Liste zeigen",
       "memory": "Speicherdruck: {level}",
-      "note": "Zählt die Agents, die arbeiten oder auf Sie warten. Inaktive und gestoppte Agents sowie der Koordinator zählen nicht."
+      "note": "Zählt die Agents, die arbeiten oder Sie brauchen. Inaktive und gestoppte Agents sowie der Koordinator zählen nicht."
     },
     "properties": {
       "title": "Eigenschaften",

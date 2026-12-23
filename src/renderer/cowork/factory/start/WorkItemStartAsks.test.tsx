@@ -2038,7 +2038,7 @@ it("keeps an Auto work item's command ask live and counted while an agent's laun
   const builder = agent('build-12', STARTED_ITEM, { state: 'needs_you' });
   const page = render(<WorkItemStartAsks asks={[command]} prompts={[command]} workItemMode="auto" agents={[builder]} {...startedProps} />);
   const row = askRow(/Run npm test\?/);
-  expect(within(row).getByText('Waits on you')).toBeVisible();
+  expect(within(row).getByText('Needs you')).toBeVisible();
   expect(screen.getByRole('region', { name: '1 needs you' })).toBeVisible();
   page.rerender(<WorkItemStartAsks asks={[command]} prompts={[command]} workItemMode="auto"
     agents={[builder, agent('review-12', STARTED_ITEM, { state: 'starting' })]} {...startedProps} />);
