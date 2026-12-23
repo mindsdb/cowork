@@ -69,9 +69,9 @@ export function Checkbox({
       className={cn(
         boxVariants({ size }),
         'border-[var(--line-2)] bg-[var(--surface)] text-[var(--ink-3)]',
-        'data-[checked]:border-[var(--primary-700)] data-[checked]:bg-[var(--primary-700)] data-[checked]:text-white',
-        'data-[indeterminate]:border-[var(--primary-700)] data-[indeterminate]:bg-[var(--primary-700)] data-[indeterminate]:text-white',
-        'focus-visible:ring-2 focus-visible:ring-[var(--primary-700)]/40',
+        'data-[checked]:border-[var(--accent-solid)] data-[checked]:bg-[var(--accent-solid)] data-[checked]:text-[var(--accent-solid-ink)]',
+        'data-[indeterminate]:border-[var(--accent-solid)] data-[indeterminate]:bg-[var(--accent-solid)] data-[indeterminate]:text-[var(--accent-solid-ink)]',
+        'focus-visible:ring-2 focus-visible:ring-[var(--accent-glow)]',
         disabled && 'cursor-not-allowed opacity-50',
         className,
       )}

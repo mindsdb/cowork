@@ -22,6 +22,7 @@ import { ComposerFrame } from '../components/chat/ComposerFrame';
 import { modelPickerMode } from '../../lib/modelPicker';
 import { modelMaker } from '../lib/modelCatalog';
 import { initialStreamState, reduceStream } from '../lib/responseStreamAdapter';
+import { formatDuration } from '../lib/duration';
 import { relativeAge } from '../lib/formatTime';
 import { projectLabel } from '../lib/projectLabel';
 import { useHubUsageContext } from '../lib/hubUsageContext';
@@ -69,7 +70,6 @@ import {
   noticeStopsSide,
   silentFor,
   unjudgeableReason,
-  formatDuration,
   judgeableTurn,
   firstUserText,
   messagesUpToTurn,
@@ -423,7 +423,7 @@ function ModelTag({ id, name }) {
 // nobody has said.
 function WinnerChip({ verdict, names }) {
   const { t } = useTranslation('artifacts');
-  if (!verdict) return <span className="text-ink-4" aria-label={t('compare.verdictFilters.none')}>—</span>;
+  if (!verdict) return <span className="text-xs text-ink-4" aria-label={t('compare.verdictFilters.none')}>—</span>;
   if (verdict === 'a' || verdict === 'b') {
     // Badge is a flex box, which never draws an ellipsis itself: the name's own span does.
     return (
@@ -508,7 +508,6 @@ function ComparisonHistory({ comparisons, hasMore = false, loadingOlder = false,
     <div className="flex-1 min-h-0 flex flex-col">
       <PageHeader
         title={t('compare.historyTitle')}
-        subtitle={t('compare.historySubtitle')}
         actions={newButton}
       />
       <div className="flex-1 min-h-0 overflow-y-auto pb-8">

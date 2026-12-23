@@ -417,6 +417,8 @@
     "csvShownOfTotal": "Die ersten {count, number} von {total, number} Zeilen werden angezeigt."
   },
   "header": {
+    "expandColumn": "Erweitern",
+    "showChat": "Chat anzeigen",
     "showInFinder": "Im Finder anzeigen",
     "downloadPageOnly": "Nur die Seite herunterladen",
     "showInFolder": "Im Ordner anzeigen",
@@ -513,8 +515,6 @@
     "discardTitle": "Diesen Vorschlag verwerfen?",
     "discardMessage": "Die Änderung des Agents bleibt im Verlauf dieses Artefakts erhalten, aber der Vorschlag wird geschlossen und nicht angewendet.",
     "discardFailed": "Dieser Vorschlag konnte nicht verworfen werden.",
-    "deleteTitle": "Artefakt löschen?",
-    "deleteMessage": "„{title}“ wird endgültig gelöscht. Dies kann nicht rückgängig gemacht werden.",
     "changedElsewhere": "Dieses Artefakt wurde geändert. Neu laden",
     "changePublished": "Veröffentlicht",
     "frontendBeforePublish": "Die Seite zeigt die Daten, mit denen sie erstellt wurde. Live-Daten gibt es, sobald die App veröffentlicht ist, in wenigen Minuten.",
@@ -615,7 +615,6 @@
     "allModels": "Alle Modelle",
     "newComparison": "Neuer Vergleich",
     "historyTitle": "Vergleiche",
-    "historySubtitle": "Ihre bisherigen Modellvergleiche ansehen.",
     "search": "Prompts und Modelle suchen",
     "modelFilter": "Modell",
     "openComparison": "Vergleich öffnen: {title}",
@@ -987,5 +986,8 @@
     "linkSettingsHint": "Passwort und weitere Link-Einstellungen",
     "moreSettings": "Weitere Einstellungen",
     "advancedSettings": "Erweiterte Einstellungen"
+  },
+  "column": {
+    "resize": "Artefaktgröße ändern"
   }
 }

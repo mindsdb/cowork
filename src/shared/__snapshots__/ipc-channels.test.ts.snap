@@ -14,6 +14,7 @@ exports[`IPC channel contract > locks the full channel map (a rename here is a b
   "AUTH_GET_ACCESS_TOKEN": "auth:get-access-token",
   "AUTH_LOGOUT": "auth:logout",
   "BOOT_AWAIT_READY": "boot:await-ready",
+  "BOOT_SKIP_UPDATE": "boot:skip-update",
   "BROWSER_ACTIVATE_TAB": "browser:activate-tab",
   "BROWSER_ANSWER_DOWNLOAD": "browser:answer-download",
   "BROWSER_ANSWER_LOGIN": "browser:answer-login",

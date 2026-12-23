@@ -150,19 +150,18 @@ export function CodeTasksView({
   ];
 
   return (
-    <main className="code-tasks-view">
-      {projectId && <div className="code-tasks-view__back"><Button variant="subtle" size="sm" onClick={onBack}>{Ico.chevLeft(14)} {t('sidebarSessions.projects')}</Button></div>}
-      <div className={`code-tasks-view__header${projectId ? ' code-tasks-view__header--project' : ''}`}><PageHeader
+    <main className="code-tasks-view titlebar-fade titlebar-fade--page">
+      <PageHeader
+        crumbs={projectId ? [{ label: t('sidebarSessions.projects'), onClick: onBack, title: t('tasksView.filters.allProjects') }] : undefined}
         title={projectId ? projectNames.get(projectId) || t('tasksView.unavailableProject') : t('tasksView.allTasks')}
-        subtitle={projectId ? t('tasksView.projectSubtitle') : undefined}
         actions={<div className="code-tasks-view__actions">
+          <Button variant="primary" disabled={!canCreate || loading} onClick={() => onNewTask(newTaskProjectId)}>{Ico.plus(14)} {t('tasksView.newTask')}</Button>
           {project && <Menu
             trigger={<Button icon variant="subtle" aria-label={t('tasksView.projectActions', { name: project.name })}>{Ico.moreVert(16)}</Button>}
             items={projectActions(project.id, onEditProject, onDeleteProject)}
           />}
-          <Button variant="primary" disabled={!canCreate || loading} onClick={() => onNewTask(newTaskProjectId)}>{Ico.plus(14)} {t('tasksView.newTask')}</Button>
         </div>}
-      /></div>
+      />
       {!hasNoTasks && <FilterRow
         search={<SearchInput value={query} onChange={setQuery} inputRef={inputRef} placeholder={t('tasksView.search')} />}
         filter={<FilterMenu filters={filters} />}

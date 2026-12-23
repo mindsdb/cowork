@@ -227,6 +227,30 @@ describe('ArtifactInlinePreview', () => {
     expect(loadHtmlPreview).toHaveBeenCalledTimes(1);
   });
 
+  it('asks for a preview listener link again on return, once it is a minute old', async () => {
+    const url = 'http://a1b2.localhost:41000/_t/v1.x.y/index.html';
+    loadHtmlPreview.mockResolvedValue({ kind: 'static', url, doc: '', port: null, expiresAt: null });
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    try {
+      render(<ArtifactInlinePreview artifact={artifact} title={artifact.title} />);
+      setInView(true);
+      await frameShown();
+
+      setInView(false);
+      now.mockReturnValue(1_059_000);
+      setInView(true);
+      await frameShown();
+      expect(loadHtmlPreview).toHaveBeenCalledTimes(1);
+
+      setInView(false);
+      now.mockReturnValue(1_060_000);
+      setInView(true);
+      await waitFor(() => expect(loadHtmlPreview).toHaveBeenCalledTimes(2));
+    } finally {
+      now.mockRestore();
+    }
+  });
+
   it('hands up where the user is in its own page, for Preview to open on', async () => {
     const onView = vi.fn();
     render(<ArtifactInlinePreview artifact={artifact} title={artifact.title} onView={onView} />);

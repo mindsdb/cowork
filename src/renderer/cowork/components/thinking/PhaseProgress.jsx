@@ -58,7 +58,9 @@ function PhaseRow({
     <div
       onClick={onClick}
       className={clsx(
-        'flex items-start gap-2.5 py-1',
+        // px-1, like the rail's other rows, so the step markers line up
+        // under the section heading and the Context row icons.
+        'flex items-start gap-2.5 px-1 py-1',
         onClick && 'cursor-pointer'
       )}
       title={sublabel || displayLabel}
@@ -66,12 +68,14 @@ function PhaseRow({
       <span
         className={clsx(
           'mt-0.5 flex h-3.5 w-3.5 flex-none items-center justify-center rounded-full',
-          isDone && 'phase-check-done bg-accent border-[1.4px] border-accent text-white',
+          // A finished step is a plain check in the row's ink: the panel is
+          // reference, so only the running step carries the accent.
+          isDone && 'text-ink-3',
           isActive && 'border-[1.4px] border-accent',
           !isDone && !isActive && 'border-[1.4px] border-line'
         )}
       >
-        {isDone && Ico.check(12)}
+        {isDone && Ico.check(14)}
         {isActive && (
           <span className="h-1.5 w-1.5 rounded-full bg-accent" />
         )}

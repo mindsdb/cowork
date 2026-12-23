@@ -63,6 +63,7 @@ import { commentedBlocks, docAnchorStates, docCommentSelector, threadLocations }
 import { useDocComments } from './useDocComments';
 import { commentKindFor, isOpenThread } from '../../lib/commentsReducer';
 import { host } from '../../../platform/host';
+import { headerCorner } from '../layout/headerCorner';
 import { useOrgMode } from '../../../lib/orgMode';
 import { useDocsEnabled } from '../../../lib/docsEnabled';
 import { sharedTranslator, useTranslation } from '../../../lib/i18n';
@@ -83,17 +84,6 @@ const FOCUS_MS = 1600;
 const NARROW = 620;
 // The side panel's width (.artifact-side-panel).
 const SIDE_PANEL = 342;
-
-/**
- * Whose top-left corner the header sits in, where something is drawn over
- * it: a Mac draws the window's buttons over a pane that fills the window, and
- * an expanded pane reaches the edge of the app's main column, where the shell
- * floats its open-sidebar button while the sidebar is folded away.
- */
-export function headerCorner({ fillsWindow, expanded }) {
-  if (fillsWindow) return host.isElectron && host.isMac() ? 'window' : undefined;
-  return expanded ? 'main' : undefined;
-}
 
 const tr = sharedTranslator('docs');
 
@@ -270,9 +260,6 @@ export default function DocPane({
     const ro = new ResizeObserver(([e]) => {
       const { width } = e.contentRect;
       setRoom(width < NARROW ? 'narrow' : width < NARROW + SIDE_PANEL ? 'tight' : 'wide');
-      // Where the pane starts in the window, for a header that clears what the
-      // shell draws in the window's corner (docPane.css, data-corner='main').
-      e.target.style.setProperty('--doc-left', `${Math.round(e.target.getBoundingClientRect().left)}px`);
     });
     ro.observe(rootRef.current);
     return () => ro.disconnect();

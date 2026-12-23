@@ -9,7 +9,6 @@
     "ariaLabel": "Review changes",
     "closeAriaLabel": "Close review panel",
     "resizeAriaLabel": "Resize review panel",
-    "eyebrow": "Task output",
     "title": "Review changes",
     "tabsAriaLabel": "Review sections",
     "tabs": {
@@ -28,7 +27,6 @@
       "description": "File changes will collect here while the agent works."
     },
     "deliver": {
-      "heading": "Deliver this task",
       "project": "Project",
       "branch": "Branch",
       "openYourFolder": "Open your folder",
@@ -66,7 +64,6 @@
       "title": "Apply locally",
       "tooltip": "Copy the reviewed changes back to the original folders",
       "applied": "Applied",
-      "appliedNotice": "These reviewed changes were applied to the source folders.",
       "nothingToApply": "This task already works in the selected folder, so there is nothing to apply."
     },
     "git": {
@@ -101,8 +98,8 @@
     "sendToCodex": "Send to Codex",
     "discardConfirm": {
       "title": "Discard this file’s changes?",
-      "message": "{path} will return to the current task version. This cannot be undone.",
-      "messageInPlace": "{path} will go back to its last committed version in your folder, including any edits made before this task started. This cannot be undone.",
+      "message": "{path} will return to the current task version. This can't be undone.",
+      "messageInPlace": "{path} will go back to its last committed version in your folder, including any edits made before this task started. This can't be undone.",
       "confirm": "Discard changes"
     }
   },
@@ -122,7 +119,6 @@
     "ariaLabel": "Task files",
     "closeAriaLabel": "Close files panel",
     "resizeAriaLabel": "Resize files panel",
-    "eyebrow": "Task context",
     "title": "Files",
     "folderMenuAriaLabel": "Project folder",
     "resourceAriaLabel": "Resource: {name}",
@@ -158,7 +154,6 @@
   "previewPanel": {
     "ariaLabel": "Live preview",
     "closeAriaLabel": "Close preview",
-    "eyebrow": "Project action",
     "title": "Preview",
     "reloadAriaLabel": "Reload preview",
     "openInBrowserAriaLabel": "Open preview in browser",
@@ -265,7 +260,7 @@
     },
     "mergeConfirm": {
       "title": "Merge {name}?",
-      "message": "GitHub will merge this pull request using the repository’s default merge method. This cannot be undone here.",
+      "message": "GitHub will merge this pull request using the repository’s default merge method. This can't be undone here.",
       "confirm": "Merge pull request"
     },
     "resolveConfirm": {
@@ -521,15 +516,13 @@
     "network": {
       "title": "Network access",
       "includedWithFullAccess": "Included with full access.",
-      "description": "Allow commands to reach external services."
+      "description": "Allow commands to reach any website without asking."
     },
     "webSearch": {
-      "title": "Web search",
-      "description": "Let the coding agent search the web when useful."
+      "title": "Web search"
     },
     "folders": {
       "title": "Additional folders",
-      "description": "Let this task work across related local folders.",
       "add": "Add folder",
       "removeAriaLabel": "Remove additional folder {path}"
     },
@@ -672,7 +665,6 @@
       "edit": "Edit",
       "delete": "Delete",
       "projectCount": "{count, plural, one {# project} other {# projects}}",
-      "available": "Available",
       "disabled": "Disabled",
       "sourceFilter": "Source",
       "itemCount": "{count, plural, one {# item} other {# items}}",
@@ -680,9 +672,7 @@
       "sourceDetails": "Source details",
       "sourceUnavailable": "Source unavailable — open for details.",
       "noItemsMatch": "No items match this search.",
-      "noSharedItems": "No shared items found.",
-      "personalDescription": "Personal skills available in Code Mode",
-      "builtInDescription": "Engineering skills maintained by MindsHub"
+      "noSharedItems": "No shared items found."
     },
     "errors": {
       "updateProjects": "Could not update project skills.",
@@ -772,11 +762,6 @@
       "included": "{count} included",
       "none": "No Code skills available"
     },
-    "footer": {
-      "selected": "{count} selected for this project",
-      "maintained": "{count, plural, one {# maintained skill included automatically} other {# maintained skills included automatically}}",
-      "default": "Choose the guidance every task should receive"
-    },
     "loadingEngineering": "Loading engineering skills…",
     "search": "Search Code skills",
     "loading": "Loading skills…",
@@ -789,10 +774,6 @@
     "title": "Connectors",
     "subtitle": "Connect developer tools once, then add them to any Code Project.",
     "ariaLabel": "Code Connectors",
-    "providers": {
-      "github": "Start from issues, create draft pull requests, and follow reviews and checks.",
-      "linear": "Start from Linear issues and post progress back to them."
-    },
     "usage": {
       "none": "Not used by a project",
       "used": "Used by {count, plural, one {# project} other {# projects}}"
@@ -815,8 +796,7 @@
       "reconnect": "{count, plural, one {# account · reconnect} other {# accounts · reconnect}}",
       "connectedCount": "{count} connected",
       "notConnected": "Not connected",
-      "reconnectNeeded": "Reconnect needed",
-      "connected": "Connected"
+      "reconnectNeeded": "Reconnect needed"
     },
     "connecting": "Connecting…",
     "addAccount": "Add account",
@@ -867,9 +847,6 @@
     "sort": "Sort",
     "priority": "Priority",
     "lastUpdated": "Last updated",
-    "searchPlaceholder": "Find a task",
-    "searchAriaLabel": "Find a coding task",
-    "noMatch": "No coding tasks match your search.",
     "empty": "Start a coding task to keep its conversation and changes here.",
     "pinned": "Pinned",
     "archived": "Archived"
@@ -895,7 +872,6 @@
       "status": "Status"
     },
     "allTasks": "All tasks",
-    "projectSubtitle": "Coding tasks in this project.",
     "projectActions": "{name} actions",
     "newTask": "New task",
     "search": "Search tasks",
@@ -967,6 +943,15 @@
       "needsYou": "{count, plural, one {# task needs you →} other {# tasks need you →}}",
       "on": "Notifications on",
       "off": "Notify when away"
+    },
+    "bell": {
+      "needsYou": "{count, plural, one {# task needs you} other {# tasks need you}}",
+      "triggerNeedsYou": "Code: {count, plural, one {# task needs you} other {# tasks need you}}",
+      "menuLabel": "Code attention",
+      "trigger": "Code notifications",
+      "none": "No Code tasks need you",
+      "untitled": "Untitled task",
+      "onHint": "On"
     }
   },
   "catalog": {
@@ -1118,7 +1103,6 @@
     "branchExists": "That branch already exists. Choose a new task branch name.",
     "remoteCheckFailed": "Could not check remote branches.",
     "retryApply": "{message} Apply again to retry.",
-    "newTask": "New task",
     "title": "Repositories & folders",
     "remoteNotice": "Choose this computer to set task branches and include local changes. Resource selection works on any computer.",
     "branchLabel": "New branch for this task",
@@ -1142,7 +1126,6 @@
     "refresh": "Refresh",
     "localChanges": "Local changes",
     "committedTitle": "Start from committed code",
-    "committedHint": "Leave local changes on this computer.",
     "includeTitle": "Include my local changes",
     "includeHint": "Copy them into this task. Keep originals.",
     "count": "{repositories, plural, one {# repository} other {# repositories}} · {folders, plural, one {# folder} other {# folders}}",
@@ -1150,9 +1133,6 @@
     "apply": "Apply to task"
   },
   "workItemPicker": {
-    "justNow": "Just now",
-    "hours": "{count}h",
-    "days": "{count}d",
     "ariaLabel": "Start from existing work",
     "title": "Start from work",
     "searchSubtitle": "Search issues and pull requests",
@@ -1196,7 +1176,8 @@
       "compact": "compacted context",
       "retry": "{count, plural, one {retried once} other {retried # times}}",
       "error": "{count, plural, one {hit an error} other {hit # errors}}",
-      "web": "{count, plural, one {searched the web} other {searched the web # times}}"
+      "web": "{count, plural, one {searched the web} other {searched the web # times}}",
+      "denied": "had {count, plural, one {# action} other {# actions}} denied"
     },
     "askedForApproval": "Asked for approval",
     "thoughtItThrough": "Thought it through",
@@ -1250,7 +1231,10 @@
       "searchedPageFor": "Searched {page} for",
       "searchedThePageFor": "Searched the page for",
       "opened": "Opened",
-      "aPage": "a page"
+      "aPage": "a page",
+      "denied": "Denied",
+      "deniedChange": "Denied change to",
+      "failedChange": "Couldn't change"
     }
   },
   "presentation": {
@@ -1270,12 +1254,6 @@
       "answerNeeded": "Answer needed",
       "reviewPlan": "Review plan",
       "planning": "Planning"
-    },
-    "relative": {
-      "now": "now",
-      "minutes": "{count}m",
-      "hours": "{count}h",
-      "days": "{count}d"
     },
     "replaces": "replaces {skills}"
   },
@@ -1404,13 +1382,11 @@
     "removeAriaLabel": "Remove queued instruction {position}"
   },
   "mentionMenu": {
-    "ariaLabel": "Task files",
-    "label": "Files and folders in this task"
+    "ariaLabel": "Task files"
   },
   "composerAddMenu": {
     "ariaLabel": "Add",
     "triggerAriaLabel": "Add to prompt",
-    "heading": "Add",
     "planMode": "Plan mode",
     "planUnavailable": "Available after the current turn finishes",
     "files": "Files and folders",
@@ -1542,10 +1518,7 @@
     "openIsolatedCopy": "Open isolated copy",
     "forkTask": "Fork task",
     "taskSettings": "Task settings",
-    "detailsMenuAriaLabel": "Working copy and task details",
-    "showDetailsAriaLabel": "Show task details for {label}",
     "details": {
-      "title": "Task setup",
       "files": "Files",
       "branch": "Branch",
       "computer": "Computer",
@@ -1567,8 +1540,11 @@
     "files": "Files",
     "terminal": "Terminal",
     "reviewChanges": "Review changes",
-    "review": "Review",
-    "taskActionsAriaLabel": "Coding task actions"
+    "taskActionsAriaLabel": "Coding task actions",
+    "allTasksIn": "All tasks in {name}",
+    "allTasks": "All tasks",
+    "detailsMenuShortAriaLabel": "Task details",
+    "showDetailsShortAriaLabel": "Show task details"
   },
   "terminal": {
     "status": {
@@ -1648,11 +1624,20 @@
       "elevated": {
         "label": "Elevated access",
         "question": "Approve elevated action?"
+      },
+      "site": {
+        "label": "Website",
+        "question": "Connect to this site?"
       }
     },
     "deny": "Deny",
     "alwaysAllow": "Always allow",
     "alwaysAllowTooltip": "Allow this now, and the commands named below for the rest of this task",
+    "site": {
+      "allowForTask": "Allow for this task",
+      "allowForTaskTooltip": "Allow this site for the rest of this task",
+      "note": "Commands can send data to this site, including files they can read. Allow once lasts until this turn ends."
+    },
     "label": "Approval required",
     "kind": "Approval",
     "allowOnce": "Allow once",
@@ -1671,6 +1656,7 @@
         "delete": "Delete"
       },
       "writeRoot": "Codex also asks to write anywhere in this folder for the rest of the task:",
+      "command": "This command requests the following access:",
       "paths": "Allow gives the agent this access for this turn:",
       "access": {
         "read": "Read",
@@ -1714,7 +1700,8 @@
       "inPlaceUnsupportedPlatform": "Working in the original folder isn’t available on this platform yet. Choose Worktree.",
       "inPlaceOtherComputer": "Tasks on another computer run in an isolated worktree. Choose Worktree.",
       "sharedRepository": "Two project folders are in the same repository, so they can’t both work in place. Choose Worktree.",
-      "gitUnavailable": "Git is required for Code tasks on Windows. Install Git for Windows, then check again. If you used a custom install location, add Git to PATH and restart the app."
+      "gitUnavailable": "Git is required for Code tasks on Windows. Install Git for Windows, then check again. If you used a custom install location, add Git to PATH and restart the app.",
+      "windowsSandboxSetup": "Code needs a one-time administrator approval to set up its sandbox on Windows."
     },
     "setupLocal": "Set up Local",
     "setupNotice": "Work in this folder without Git. Windows may ask for admin approval.",
@@ -1725,6 +1712,7 @@
     "sandboxOnly": "Choose a sandboxed permission level for Local.",
     "installGitWindows": "Install Git for Windows",
     "checkAgain": "Check again",
-    "checkFailed": "Could not check for Git. Try again."
+    "checkFailed": "Could not check for Git. Try again.",
+    "setupSandbox": "Set up sandbox"
   }
 }

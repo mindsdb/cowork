@@ -89,7 +89,9 @@
       "openLinkTooltip": "Den Link des Artefakts in einem neuen Tab öffnen",
       "updatedSeeBelow": "Das wurde aktualisiert. Die neueste Version finden Sie unten.",
       "previewThisVersion": "Diese Version anzeigen",
-      "hideVersionPreview": "Diese Version ausblenden"
+      "hideVersionPreview": "Diese Version ausblenden",
+      "showing": "Angezeigt",
+      "kindOpen": "{kind} · neben dem Chat geöffnet"
     },
     "kinds": {
       "provider": "Anbieter",
@@ -215,8 +217,6 @@
       "title": "{who} hat ein vorübergehendes Problem"
     },
     "header": {
-      "expandPanel": "Bereich erweitern",
-      "collapsePanel": "Bereich reduzieren",
       "apps": "Apps",
       "connectAppsAndData": "Apps und Daten verbinden",
       "projects": "Projekte",
@@ -364,7 +364,6 @@
       "browserOff": "Browser für diese Aufgabe ausschalten",
       "browserOn": "Browser für diese Aufgabe einschalten",
       "connectors": "Connectors",
-      "connectorsHint": "Das Ausschalten gilt ab Ihrer nächsten Nachricht in diesem Chat.",
       "noConnectors": "Noch keine Connectors. Fügen Sie unter {link} einen hinzu.",
       "connectAppsAndData": "Apps und Daten verbinden",
       "enableConnector": "{name} für diesen Chat aktivieren",
@@ -508,14 +507,17 @@
     "duration": "Dauer:",
     "arguments": "Argumente",
     "code": "Code",
-    "args": "Argumente",
     "packages": "Pakete:",
     "output": "Ausgabe",
     "stderr": "Stderr",
-    "hideArgs": "Argumente ausblenden",
-    "showArgs": "Argumente anzeigen",
-    "hideCode": "Code ausblenden",
-    "showCode": "Code anzeigen"
+    "showMore": "Mehr anzeigen",
+    "showLess": "Weniger anzeigen",
+    "copyCode": "Code kopieren",
+    "copyArguments": "Argumente kopieren",
+    "copyOutput": "Ausgabe kopieren",
+    "copyStderr": "Stderr kopieren",
+    "copied": "Kopiert",
+    "copyFailed": "Kopieren fehlgeschlagen"
   },
   "figure": {
     "kinds": {
@@ -815,7 +817,6 @@
     "webPaneNote": "Was dieser Bereich anzeigt und was Sie hier eingeben, einschließlich Passwörtern, läuft auf dem Weg zur Website und zurück über Cloudflare und den Browserdienst von MindsDB. Die Seiteninhalte und Screenshots, die {agent} liest, gehen an den Modellanbieter, der Ihre Runde bearbeitet.",
     "unexpectedAddress": "Der Browser hat eine unerwartete Adresse zurückgegeben.",
     "couldNotOpen": "Der Browser konnte nicht geöffnet werden.",
-    "hint": "Sie und {agent} teilen sich diesen Browser. Klicken Sie hinein, um zu übernehmen.",
     "reload": "Browseransicht neu laden",
     "tryAgain": "Erneut versuchen",
     "slowTitle": "Ihr Browser braucht länger als üblich",
@@ -1041,7 +1042,8 @@
     "sent": "Meldung erhalten.",
     "failed": "Die Meldung konnte nicht gesendet werden. Bitte versuche es erneut.",
     "rateLimited": "Tägliches Meldelimit erreicht. Bitte versuche es später erneut.",
-    "retryAt": "Tägliches Meldelimit erreicht. Versuche es am {when, date, short} um {when, time, short} erneut."
+    "retryAt": "Tägliches Meldelimit erreicht. Versuche es am {when, date, short} um {when, time, short} erneut.",
+    "confirmTitle": "Diesen Inhalt melden?"
   },
   "voiceFeed": {
     "title": "Sprachaktivität",

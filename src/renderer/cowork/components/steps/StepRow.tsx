@@ -63,7 +63,7 @@ export function TextDots() {
     return () => clearInterval(id);
   }, []);
   // Match the label's size. Without an explicit size the dots inherit the
-  // 16px body size, and a running row is ~5px taller than a settled one.
+  // larger body size, and a running row is taller than a settled one.
   return <span className="inline-block w-5 text-ink-4 text-sm leading-normal">{DOT_FRAMES[idx]}</span>;
 }
 

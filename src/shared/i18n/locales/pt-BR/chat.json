@@ -89,7 +89,9 @@
       "openLinkTooltip": "Abrir o link do artefato em uma nova aba",
       "updatedSeeBelow": "Isto foi atualizado. Veja a versão mais recente abaixo.",
       "previewThisVersion": "Visualizar esta versão",
-      "hideVersionPreview": "Ocultar esta versão"
+      "hideVersionPreview": "Ocultar esta versão",
+      "showing": "Aberto",
+      "kindOpen": "{kind} · aberto ao lado do chat"
     },
     "kinds": {
       "provider": "Provedor",
@@ -215,8 +217,6 @@
       "title": "{who} está com um problema temporário"
     },
     "header": {
-      "expandPanel": "Expandir painel",
-      "collapsePanel": "Recolher painel",
       "apps": "Apps",
       "connectAppsAndData": "Conectar apps e dados",
       "projects": "Projetos",
@@ -364,7 +364,6 @@
       "browserOff": "Desativar o navegador nesta tarefa",
       "browserOn": "Ativar o navegador nesta tarefa",
       "connectors": "Conectores",
-      "connectorsHint": "Desativar um vale a partir da sua próxima mensagem neste chat.",
       "noConnectors": "Ainda não há conectores. Adicione um em {link}.",
       "connectAppsAndData": "Conectar apps e dados",
       "enableConnector": "Ativar {name} neste chat",
@@ -508,14 +507,17 @@
     "duration": "duração:",
     "arguments": "Argumentos",
     "code": "Código",
-    "args": "Args",
     "packages": "pacotes:",
     "output": "Saída",
     "stderr": "Stderr",
-    "hideArgs": "Ocultar args",
-    "showArgs": "Mostrar args",
-    "hideCode": "Ocultar código",
-    "showCode": "Mostrar código"
+    "showMore": "Mostrar mais",
+    "showLess": "Mostrar menos",
+    "copyCode": "Copiar código",
+    "copyArguments": "Copiar argumentos",
+    "copyOutput": "Copiar saída",
+    "copyStderr": "Copiar stderr",
+    "copied": "Copiado",
+    "copyFailed": "Não foi possível copiar"
   },
   "figure": {
     "kinds": {
@@ -815,7 +817,6 @@
     "webPaneNote": "O que este painel mostra e o que você digita aqui, incluindo senhas, passa pela Cloudflare e pelo serviço de navegador da MindsDB no caminho de ida e volta do site. As leituras de página e capturas de tela de {agent} vão para o provedor do modelo que atende o seu turno.",
     "unexpectedAddress": "O navegador retornou um endereço inesperado.",
     "couldNotOpen": "Não foi possível abrir o navegador.",
-    "hint": "Você e {agent} compartilham isto. Clique nele para assumir o controle.",
     "reload": "Recarregar a visualização do navegador",
     "tryAgain": "Tentar novamente",
     "slowTitle": "Seu navegador está demorando mais que o normal",
@@ -1041,7 +1042,8 @@
     "sent": "Denúncia recebida.",
     "failed": "Não foi possível enviar a denúncia. Tente novamente.",
     "rateLimited": "Você atingiu o limite diário de denúncias. Tente novamente mais tarde.",
-    "retryAt": "Você atingiu o limite diário de denúncias. Tente novamente em {when, date, short} às {when, time, short}."
+    "retryAt": "Você atingiu o limite diário de denúncias. Tente novamente em {when, date, short} às {when, time, short}.",
+    "confirmTitle": "Denunciar este conteúdo?"
   },
   "voiceFeed": {
     "title": "Atividade de voz",

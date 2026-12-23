@@ -149,10 +149,9 @@ export default function TasksView({
   }];
 
   return (
-    <div className="scroll-clean flex-1 overflow-y-auto flex flex-col">
+    <div className="scroll-clean titlebar-fade titlebar-fade--page flex-1 overflow-y-auto flex flex-col">
       <PageHeader
         title={t('mobile.tasks')}
-        subtitle={t('tasks.subtitle')}
       />
 
 
@@ -169,6 +168,7 @@ export default function TasksView({
           filter={<FilterMenu filters={filters} />}
           chips={<FilterChips filters={filters} onClear={() => setProjectFilter('all')} />}
           right={bulk.enabled ? <SelectToggle selection={bulk.selection} /> : undefined}
+          selecting={bulk.selection.active ? <SelectionBar selection={bulk.selection} actions={bulk.actions} /> : undefined}
           sort={<SortPill value={sort} onChange={setSort} options={SORT_OPTIONS.map((o) => ({ ...o, label: t(o.label) }))} />}
           counts={
             <>
@@ -178,10 +178,6 @@ export default function TasksView({
             </>
           }
         />
-      )}
-
-      {bulk.selection.active && (
-        <SelectionBar selection={bulk.selection} actions={bulk.actions} className="mx-8 max-sm:mx-3.5 mb-3" />
       )}
 
       <CollectionState

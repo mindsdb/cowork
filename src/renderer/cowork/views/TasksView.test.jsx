@@ -125,14 +125,14 @@ describe('TasksView', () => {
     expect(props.onOpenTask).not.toHaveBeenCalled();
   });
 
-  it('opens the schedule from a group row, or its latest run from the hover action', async () => {
+  it('opens the schedule from a group row, or its latest run from its menu', async () => {
     const { user, props } = setup();
     await user.click(screen.getByText('Daily digest'));
     expect(props.onOpenSchedule).toHaveBeenCalledWith('s1');
     expect(props.onOpenTask).not.toHaveBeenCalled();
 
-    await user.hover(screen.getByText('Daily digest'));
-    await user.click(screen.getByRole('button', { name: 'Open latest run' }));
+    await user.click(screen.getByRole('button', { name: 'Actions for Daily digest' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Open latest run' }));
     expect(props.onOpenTask).toHaveBeenCalledWith('r2');
     expect(props.onOpenSchedule).toHaveBeenCalledTimes(1);
   });

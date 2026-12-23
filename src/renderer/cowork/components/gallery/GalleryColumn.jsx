@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, useInsertionEffect } from 
 import Ico from '../Icons';
 import { ActionBar, Button, Card, Input, Tabs, TabList, Tab } from '../ui';
 import { Crumb, CrumbSep } from '../ui/Crumb';
+import { SidePanel } from '../SidePanel';
 import { MarkdownContent } from '../markdown/MarkdownContent';
 import { answerMarkdown } from './galleryAnswer';
 import { useTranslation } from '../../../lib/i18n';
@@ -203,10 +204,9 @@ function Detail({ entry, position, total, query, onBack, onGallery = onBack, onS
       <div className={`px-4 py-3 border-t border-line flex flex-col gap-2 ${reserveCorner ? 'pr-12' : ''}`}>
         <ActionBar
           size="md"
-          primary={{ label: t(now ? 'gallery.tryIt' : 'gallery.start'), onClick: () => onStart(entry, now) }}
+          primary={{ label: t(now ? 'gallery.tryIt' : 'gallery.start'), onClick: () => onStart(entry, now), tooltip: t(now ? runNote : 'gallery.startNote') }}
           secondary={takesOwnFile(entry) && onOwnWork ? { label: t('gallery.ownFile'), onClick: onOwnWork } : null}
         />
-        <p className="m-0 text-sm text-ink-3 text-right">{t(now ? runNote : 'gallery.startNote')}</p>
       </div>
     </div>
   );
@@ -398,14 +398,18 @@ export default function GalleryColumn({
     if (event.key === 'ArrowRight') step(1);
   };
 
+  const Frame = variant === 'panel' ? SidePanel : 'aside';
   const tabs = view ? [{ category: ALL_CATEGORIES, label: t('gallery.all') }, ...view.categories.map((name) => ({ category: name, label: name }))] : [];
 
   return (
-    <aside
+    // Beside Home it is the shared right-hand panel; in the phone's sheet it
+    // fills the sheet.
+    <Frame
       ref={asideRef}
       aria-labelledby="home-gallery-title"
       onKeyDown={onKeyDown}
-      className={`home-gallery flex flex-col min-h-0 h-full overflow-hidden bg-[var(--sidebar-bg,var(--surface))] ${variant === 'panel' ? 'border border-solid border-line rounded-[14px] shadow-sh-2' : ''} ${className}`}
+      {...(variant === 'panel' ? { floating: false } : null)}
+      className={`home-gallery flex flex-col min-h-0 h-full overflow-hidden ${variant === 'panel' ? '' : 'bg-[var(--sidebar-bg,var(--surface))]'} ${className}`}
     >
       {opened ? (
         <Detail
@@ -539,6 +543,6 @@ export default function GalleryColumn({
           )}
         </div>
       </div>
-    </aside>
+    </Frame>
   );
 }

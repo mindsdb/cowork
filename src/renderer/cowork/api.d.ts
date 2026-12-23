@@ -323,11 +323,14 @@ export function readProjectFile(projectName: string, path: string): Promise<any>
 export function listSharedProjectFiles(projectId: string): Promise<any>;
 export function readSharedProjectFile(projectId: string, path: string): Promise<any>;
 export function downloadSharedProjectFile(projectId: string, path: string): Promise<Blob>;
-/** The server's answer plus `url`, the absolute iframe src ('' when it sent no `relUrl`). */
+/**
+ * The server's answer plus `url`, the absolute iframe src ('' when it sent no
+ * `relUrl`), and `previewUrl`, the page on the preview listener ('' without one).
+ */
 export function mountProjectFilePreview(
   projectName: string,
   path: string,
-): Promise<{ url: string; [key: string]: any }>;
+): Promise<{ url: string; previewUrl: string; [key: string]: any }>;
 export function projectFileDownloadUrl(projectName: string, path: string): string;
 export function writeProjectFile(projectName: string, path: string, content?: string | null): Promise<any>;
 /** A file of a type the server refuses is left out and comes back as a refused result. */
@@ -365,6 +368,8 @@ export interface ArtifactPreviewMount {
   port: number | null;
   /** Absolute iframe src for a static preview, '' for a proxy one. */
   url: string;
+  /** The static page on the preview listener, '' when the server sent none. */
+  previewUrl: string;
   proxyUrl: string;
   serveUrl: string;
   publishedUrl: string;
