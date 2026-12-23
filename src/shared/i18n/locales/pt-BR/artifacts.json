@@ -417,6 +417,8 @@
     "csvShownOfTotal": "Mostrando as primeiras {count, number} de {total, number} linhas."
   },
   "header": {
+    "expandColumn": "Expandir",
+    "showChat": "Mostrar o chat",
     "showInFinder": "Mostrar no Finder",
     "downloadPageOnly": "Baixar só a página",
     "showInFolder": "Mostrar na pasta",
@@ -987,5 +989,8 @@
     "linkSettingsHint": "Senha e outras configurações do link",
     "moreSettings": "Mais configurações",
     "advancedSettings": "Configurações avançadas"
+  },
+  "column": {
+    "resize": "Redimensionar o artefato"
   }
 }

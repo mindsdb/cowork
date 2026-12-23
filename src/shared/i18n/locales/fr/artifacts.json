@@ -417,6 +417,8 @@
     "csvShownOfTotal": "Affichage des {count, number} premières lignes sur {total, number}."
   },
   "header": {
+    "expandColumn": "Agrandir",
+    "showChat": "Afficher la discussion",
     "showInFinder": "Afficher dans le Finder",
     "downloadPageOnly": "Télécharger la page seule",
     "showInFolder": "Afficher dans le dossier",
@@ -987,5 +989,8 @@
     "linkSettingsHint": "Mot de passe et autres paramètres du lien",
     "moreSettings": "Plus de paramètres",
     "advancedSettings": "Paramètres avancés"
+  },
+  "column": {
+    "resize": "Redimensionner l’artefact"
   }
 }

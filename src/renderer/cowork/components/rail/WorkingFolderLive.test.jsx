@@ -60,9 +60,12 @@ vi.mock('../artifact', () => ({
     )
     : null),
 }));
+// The store's delete event, captured so a test can raise it.
+const storeEvents = vi.hoisted(() => ({ deleted: null }));
 vi.mock('../../lib/artifactsStore', async (importOriginal) => ({
   ...(await importOriginal()),
   deleteArtifactAndSync: vi.fn(),
+  onArtifactDeleted: (fn) => { storeEvents.deleted = fn; return () => { storeEvents.deleted = null; }; },
 }));
 // The doc editor is tested on its own; here it only has to be what opens.
 // It draws the real rail's actions (Open chat).
@@ -98,7 +101,7 @@ import { fetchArtifacts, unpublishArtifact } from '../../api';
 import { setOrgMode } from '../../../lib/orgMode';
 import { OriginChatContext } from '../../lib/originChat';
 import { NO_PREVIEW_DOWNLOADED_NOTE } from '../../lib/artifactActions';
-import { deleteArtifactAndSync, noteArtifactRenamed } from '../../lib/artifactsStore';
+import { deleteArtifactAndSync, noteArtifactChanged, noteArtifactRenamed } from '../../lib/artifactsStore';
 
 const PROJECT = { id: 'proj-1', name: 'general', path: '/proj' };
 const SHARED_URL = 'https://view.mindshub.ai/r/abc';
@@ -124,9 +127,9 @@ const draft = (overrides = {}) => ({
   ...overrides,
 });
 
-const renderRail = async (artifact) => {
+const renderRail = async (artifact, props = {}) => {
   fetchArtifacts.mockResolvedValue([artifact]);
-  render(<WorkingFolderLive project={PROJECT} isStreaming={false} />);
+  render(<WorkingFolderLive project={PROJECT} isStreaming={false} {...props} />);
   return screen.findByText(/Weekly Report|Ops Console|Q4 Hiring Plan/);
 };
 
@@ -1151,5 +1154,58 @@ describe('a doc in the artifacts rail (desktop)', () => {
     const menu = await openKebab();
     await act(async () => { fireEvent.click(within(menu).getByRole('menuitem', { name: 'Open in OS' })); });
     expect(openPath).toHaveBeenCalledWith('/proj/.anton/artifacts/q4-hiring-plan-36623b3b/doc.html');
+  });
+});
+
+describe('artifacts rail in a chat with a column', () => {
+  const FULL = '11111111111111111111111111111111';
+
+  it('sends a previewable artifact to onShowArtifact from the row, not to its own viewer', async () => {
+    const onShowArtifact = vi.fn();
+    const row = await renderRail(draft(), { onShowArtifact });
+    fireEvent.click(row);
+    expect(onShowArtifact).toHaveBeenCalledWith(expect.objectContaining({ path: draft().path }));
+    expect(screen.queryByTestId('artifact-viewer')).toBeNull();
+  });
+
+  it('sends a document to onShowArtifact from the menu Preview', async () => {
+    canPreviewDocument.mockReturnValue(true);
+    const onShowArtifact = vi.fn();
+    const pdf = fileRow('.pdf');
+    await renderRail(pdf, { onShowArtifact });
+    fireEvent.click(within(await openKebab()).getByText('Preview'));
+    expect(onShowArtifact).toHaveBeenCalledWith(expect.objectContaining({ path: pdf.path }));
+    expect(screen.queryByTestId('artifact-viewer')).toBeNull();
+  });
+
+  it('merges only publish fields from a column change into the matching row', async () => {
+    const path = '/proj/.anton/artifacts/weekly/index.html';
+    const row = await renderRail(draft({ path, ext: '.html' }));
+    act(() => noteArtifactChanged({
+      id: '11111111', stableId: FULL, path: '/proj/.anton/artifacts/weekly/static/index.html',
+      publishedUrl: SHARED_URL,
+    }));
+    const changed = row.closest('[role="button"]');
+    expect(changed).toHaveAttribute('data-artifact-path', path);
+    expect(changed.title).toBe(`${path} \u00b7 published`);
+    expect(screen.getByText('Weekly Report')).toBeInTheDocument();
+  });
+
+  it('leaves its rows alone when another artifact changes or is deleted', async () => {
+    const other = { id: '2'.repeat(32), path: '/proj/.anton/artifacts/budget/report.md' };
+    const row = await renderRail(draft());
+    const shown = row.closest('[role="button"]');
+    const before = shown.outerHTML;
+    act(() => noteArtifactChanged({ ...other, publishedUrl: SHARED_URL }));
+    act(() => storeEvents.deleted(other));
+    expect(shown).toBeInTheDocument();
+    expect(shown.outerHTML).toBe(before);
+    expect(document.querySelectorAll('[data-artifact-path]')).toHaveLength(1);
+  });
+
+  it('drops a row deleted from another surface', async () => {
+    await renderRail(draft());
+    act(() => storeEvents.deleted({ id: FULL, path: draft().path }));
+    expect(screen.queryByText('Weekly Report')).toBeNull();
   });
 });
