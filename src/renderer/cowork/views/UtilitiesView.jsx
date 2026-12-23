@@ -86,7 +86,7 @@ function PublishView({ data, setData, setStatus, onRefreshArtifacts }) {
         </Alert>
       )}
       {artifacts.length ? artifacts.map((artifact) => (
-        <div key={artifact.path} className="flex items-center gap-3 p-3 border border-solid border-[var(--border-01)] rounded-[9px]">
+        <div key={artifact.path} className="flex items-center gap-3 p-3 border border-solid border-line rounded-[9px]">
           <span className="text-accent-2 inline-flex">{Ico.upload(14)}</span>
           <div className="flex-1 min-w-0">
             <div className="text-base font-[650] text-strong">{artifact.title}</div>
