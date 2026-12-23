@@ -65,6 +65,23 @@ describe('voice v2 in the call', () => {
     expect(act).not.toHaveBeenCalled();
   });
 
+  it('a spoken key (Escape, Ctrl+C, an arrow, Tab) goes to the terminal in front however its title spins, never stale', async () => {
+    // A terminal running a CLI chat (made up): its title spins, and a read now and then misses its window id.
+    let reads = 0;
+    const spinning = () => {
+      reads += 1;
+      return attention({ front: { app: 'Terminal', pid: 4242 }, window: reads % 2 ? { id: 21, title: `demo — ${'⠋⠙⠹'[reads % 3]} thinking — 80×24` } : { title: 'demo — ⠸ working — 80×24' } });
+    };
+    const { v2, act } = make(spinning);
+    for (const keys of [['escape'], ['ctrl', 'c'], ['up'], ['tab']]) {
+      act.mockClear();
+      const answer = await run(v2.act({ commands: [{ op: 'press', keys }], front: true })) as { results: { ok: boolean }[] };
+      expect(answer.results[0].ok, keys.join('+')).toBe(true);
+      expect(act).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(300);
+    }
+  });
+
   it('a kill stops typing between chunks', async () => {
     const { v2, act } = make();
     act.mockImplementation(async (input: unknown) => { await new Promise((r) => { setTimeout(r, 300); }); return { results: ((input as { commands: unknown[] }).commands).map(() => ({ ok: true })) }; });

@@ -103,7 +103,7 @@ export function createVoiceV2(deps: VoiceV2Deps) {
   }
 
   /** Runs an /act body's commands (already checked by the call) as one v2 step; answers as the helper's act does. */
-  async function act(body: { table_id?: unknown; frame_seq?: unknown; commands: Cmd[] }): Promise<Record<string, unknown>> {
+  async function act(body: { table_id?: unknown; frame_seq?: unknown; commands: Cmd[]; front?: boolean }): Promise<Record<string, unknown>> {
     const ops = deps.ops();
     if (!ops) return { results: [{ ok: false, error: 'not_ready' }] };
     touch();
@@ -114,9 +114,13 @@ export function createVoiceV2(deps: VoiceV2Deps) {
     const tableId = typeof body.table_id === 'string' ? body.table_id : undefined;
     // Decided on the call's last read of that table: the world then, not now.
     const snap = decidedOn && tableId && decidedOn.elements?.table_id === tableId ? decidedOn : w.snapshot();
+    /* Keys for whatever is in front (a spoken "press escape", Ctrl+C, an arrow, Tab: how a CLI in a terminal is
+       steered): no window to match, so a title the program rewrites, or a window id the read missed, never stales
+       them (smoke test 7: Escape failed as stale_target in a terminal whose title spun). Another desktop still stops them. */
+    const toFront = body.front === true && !tableId && body.commands.every((c) => c.op === 'press');
     const action: RuntimeAction = {
       id, lane: 'fg', kind: 'helper.commands', args: { commands: body.commands }, source: 'call',
-      target: { ...(tableId ? { table_id: tableId } : {}), ...(snap.front?.window_id != null ? { window_id: snap.front.window_id } : {}) },
+      target: { ...(tableId ? { table_id: tableId } : {}), ...(snap.front?.window_id != null && !toFront ? { window_id: snap.front.window_id } : {}) },
       timeout_ms: V2_STEP_MS,
     };
     action.safe_points = safePointsFor(action);

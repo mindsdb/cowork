@@ -1788,7 +1788,8 @@ export function createComputerNav(deps: NavDeps) {
         if (point) full.target = { point };
         const commands = helperCommands(full, { win: onPc() });
         if (!commands) return { handled: false };
-        const ran = await deps.v2.act({ commands });
+        // A spoken key ("press escape", "press enter"): to whatever is in front, never matched to a window's title.
+        const ran = await deps.v2.act({ commands, ...(kind === 'key.press' || kind === 'key.shortcut' ? { front: true } : {}) });
         failed = ((ran.results as { ok?: boolean; error?: string; code?: string }[] | undefined) ?? []).find((r) => !r.ok);
         if (!failed || !/self_target|off_screen|Cowork (?:widget|window)|not on any display/i.test(`${failed.code ?? ''} ${failed.error ?? ''}`)) break;
       }

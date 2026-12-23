@@ -1264,7 +1264,8 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     expect(nav.v2On()).toBe(true);
     expect(await nav.fastStep('write an email to Ana')).toEqual({ handled: false });
     expect(await nav.fastStep('press enter')).toEqual({ handled: true, ok: true, kind: 'key.press', line: 'Done.' });
-    expect(v2.act).toHaveBeenLastCalledWith({ commands: [{ op: 'press', keys: ['return'] }] });
+    // A spoken key goes to whatever is in front, never matched to a window's title (smoke test 7).
+    expect(v2.act).toHaveBeenLastCalledWith({ commands: [{ op: 'press', keys: ['return'] }], front: true });
     expect(await nav.fastStep('scroll down')).toMatchObject({ handled: true, ok: true, line: 'Scrolled down.' });
     expect(v2.act.mock.calls.at(-1)?.[0]).toMatchObject({ commands: [{ op: 'scroll', dy: 480, x: expect.any(Number), y: expect.any(Number) }] });
     expect(await nav.fastStep('minimize this')).toMatchObject({ handled: true, ok: true, line: 'Minimized it.' });
