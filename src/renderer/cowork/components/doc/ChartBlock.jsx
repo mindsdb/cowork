@@ -15,7 +15,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChartArea, ChartBar, ChartBarStacked, ChartColumn, ChartLine, ChartPie, Table2 } from 'lucide-react';
 import { Icon } from '../ui/Icon';
-import { Menu, Tooltip } from '../ui';
+import { Button, Menu, Tooltip } from '../ui';
 import { ToggleGroup } from '../ui/ToggleGroup';
 import EditableText from './EditableText';
 import TableBlock from './TableBlock';
@@ -358,9 +358,9 @@ export default function ChartBlock({ block, tab, editable, locked, onOps, onShow
               const name = t(`chart.kind.${k.id}`);
               return (
                 <Tooltip key={k.id} content={name}>
-                  <button type="button" className="doc-iconbtn" aria-label={name} aria-pressed={kind === k.id} onClick={() => setKind(k.id)}>
+                  <Button variant="subtle" size="sm" icon className="doc-iconbtn" aria-label={name} aria-pressed={kind === k.id} onClick={() => setKind(k.id)}>
                     <Icon of={k.icon} size={16} />
-                  </button>
+                  </Button>
                 </Tooltip>
               );
             })}

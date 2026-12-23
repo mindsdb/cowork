@@ -328,13 +328,11 @@ function AddonNote({ label, onMoveToQueue }) {
         {label}
       </span>
       {onMoveToQueue && (
-        <button
-          type="button"
+        <Button size="xs"
           onClick={onMoveToQueue}
-          className="py-0.5 px-2 rounded-full bg-transparent border border-solid border-line text-ink-2 font-body text-sm cursor-pointer hover:bg-surface-2 hover:text-ink transition-[background,color] duration-hover ease-[ease]"
         >
           {t('chatView.addon.moveToQueue')}
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -3914,7 +3912,7 @@ export default function ChatView({
                   // current crumb, so it's a CrumbCurrent sibling in every
                   // way but its interactivity (click opens the task menu,
                   // dbl-click edits), hence not the component itself.
-                  className="flex-1 min-w-0 font-display font-semibold text-13 tracking-normal text-ink bg-surface-2 border border-solid border-accent rounded-[5px] py-0.5 px-1.5 outline-none"
+                  className="flex-1 min-w-0 font-display font-semibold text-13 tracking-normal text-ink bg-surface-2 border border-solid border-accent rounded-md py-0.5 px-1.5 outline-none"
                 />
               ) : (
                 <span
@@ -3967,7 +3965,7 @@ export default function ChatView({
                       opacity: isMobile || titleControlsShown ? 1 : 0,
                       pointerEvents: isMobile || titleControlsShown ? 'auto' : 'none',
                     }}
-                    className={`w-[22px] h-[22px] max-sm:w-11 max-sm:h-11 rounded-[5px] border-0 inline-grid place-items-center flex-shrink-0 cursor-pointer transition-[opacity,color,background] duration-hover ease-[ease] [-webkit-app-region:no-drag] text-ink-3 hover:text-ink hover:bg-surface-2 ${settingsOpen ? 'bg-surface-2' : 'bg-transparent'}`}
+                    className={`w-[22px] h-[22px] max-sm:w-11 max-sm:h-11 rounded-md border-0 inline-grid place-items-center flex-shrink-0 cursor-pointer transition-[opacity,color,background] duration-hover ease-[ease] [-webkit-app-region:no-drag] text-ink-3 hover:text-ink hover:bg-surface-2 ${settingsOpen ? 'bg-surface-2' : 'bg-transparent'}`}
                   >
                     {Ico.moreVert(14)}
                   </button>
@@ -4043,7 +4041,7 @@ export default function ChatView({
                 ref={loadEarlierSentinelRef}
                 onClick={() => onLoadEarlierMessages?.()}
                 disabled={loadingEarlierMessages}
-                className="mt-0 mx-0 mb-1 py-2 px-2.5 bg-transparent border border-dashed border-line-2 rounded-[7px] text-ink-3 font-[family-name:var(--font-body)] text-sm cursor-pointer flex items-center justify-center gap-2 hover:bg-surface-2 hover:border-line hover:text-ink disabled:opacity-60 disabled:cursor-default [transition:background_120ms_ease,color_120ms_ease,border-color_120ms_ease]"
+                className="mt-0 mx-0 mb-1 py-2 px-2.5 bg-transparent border border-dashed border-line-2 rounded-lg text-ink-3 font-[family-name:var(--font-body)] text-sm cursor-pointer flex items-center justify-center gap-2 hover:bg-surface-2 hover:border-line hover:text-ink disabled:opacity-60 disabled:cursor-default [transition:background_120ms_ease,color_120ms_ease,border-color_120ms_ease]"
               >
                 <span>{loadingEarlierMessages ? t('chatView.transcript.loading') : t('chatView.transcript.loadEarlier')}</span>
               </button>
@@ -4977,7 +4975,7 @@ export default function ChatView({
               + a × to drop it. The pills cross-fade in/out so the
               transition between queue states reads as deliberate. */}
           {shownQueue.length > 0 && (
-            <div className="w-full max-w-[720px] flex flex-col gap-1.5 py-2.5 px-3 rounded-[14px] bg-[color-mix(in_srgb,var(--accent)_8%,var(--surface))] border border-solid border-[color-mix(in_srgb,var(--accent)_22%,var(--line))] shadow-[0_8px_24px_rgba(0,0,0,0.10)] animate-[queue-pop-in_var(--dur-layout)_var(--ease-out)]">
+            <div className="w-full max-w-[720px] flex flex-col gap-1.5 py-2.5 px-3 rounded-xl bg-[color-mix(in_srgb,var(--accent)_8%,var(--surface))] border border-solid border-[color-mix(in_srgb,var(--accent)_22%,var(--line))] shadow-[0_8px_24px_rgba(0,0,0,0.10)] animate-[queue-pop-in_var(--dur-layout)_var(--ease-out)]">
               <div className="section-label text-accent flex items-center gap-1.5">
                 <span className="pulse-dot w-1.5 h-1.5 rounded-full bg-accent shadow-[0_0_6px_var(--accent-glow)]" />
                 {t('chatView.queue.status', { count: shownQueue.length, agent: agentLabel || 'Anton' })}
@@ -5038,12 +5036,10 @@ export default function ChatView({
                       </Tooltip>
                     ))}
                     <Tooltip content={t('chatView.queue.remove')}>
-                      <button
-                        type="button"
+                      <Button variant="subtle" size="xxs" icon
                         onClick={() => onRemoveFromQueue?.(q.id)}
-                        aria-label={t('chatView.queue.remove')}
-                        className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-transparent border-0 text-ink-4 cursor-pointer flex-shrink-0 hover:bg-[color-mix(in_srgb,var(--danger)_14%,transparent)] hover:text-danger"
-                      >{Ico.close(12)}</button>
+                        aria-label={t('chatView.queue.remove')} className="shrink-0"
+                      >{Ico.close(12)}</Button>
                     </Tooltip>
                   </span>
                 ))}
@@ -5121,7 +5117,7 @@ export default function ChatView({
            track. A floating rail takes no track, so it still opens. */
         className={`chat-rail-aside flex flex-col gap-2.5 pt-4 px-4 pb-6 overflow-x-hidden overflow-y-auto [-webkit-app-region:no-drag] ${railHidden ? 'hidden ' : ''}${
           railFloats
-            ? 'fixed top-2 bottom-2 right-2 w-[min(85vw,320px)] z-[51] bg-surface border border-solid border-line rounded-[14px] shadow-sh-2 transition-transform duration-layout ease-out'
+            ? 'fixed top-2 bottom-2 right-2 w-[min(85vw,320px)] z-[51] bg-surface border border-solid border-line rounded-xl shadow-sh-2 transition-transform duration-layout ease-out'
             : 'bg-transparent min-w-0 transition-opacity duration-layout ease-[ease]'
         }`}
         style={railFloats ? {

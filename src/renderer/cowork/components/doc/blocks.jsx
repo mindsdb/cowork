@@ -1,4 +1,5 @@
 // The smaller blocks: metrics, code, image, pending, divider.
+import Button from '../ui/Button';
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Code, Copy, Sparkles, TrendingDown, TrendingUp, Workflow } from 'lucide-react';
 import { Icon } from '../ui/Icon';
@@ -186,7 +187,7 @@ export function CodeBlock({ block, editable, onOps }) {
         <datalist id={listId}>
           {[...CODE_LANGUAGES, 'mermaid'].map((name) => <option key={name} value={name} />)}
         </datalist>
-        <button type="button" className="doc-iconbtn" aria-label={t('code.copy')}
+        <Button variant="subtle" size="sm" icon className="doc-iconbtn" aria-label={t('code.copy')}
           onClick={async () => {
             if (!await copyText(draft)) return;
             setCopied(true);
@@ -194,7 +195,7 @@ export function CodeBlock({ block, editable, onOps }) {
             copiedTimer.current = setTimeout(() => setCopied(false), 1200);
           }}>
           {copied ? <span className="text-xs">{t('code.copied')}</span> : <Icon of={Copy} size={14} />}
-        </button>
+        </Button>
       </div>
       <div className="doc-code__body" hidden={drawn}>
         {markup != null && (

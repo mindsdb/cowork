@@ -5,7 +5,7 @@
 .code-files__resize:hover::after { background: var(--line-2); }
 .code-files__resize:focus-visible { outline: none; box-shadow: 2px 0 0 var(--accent); }
 .code-files__header { min-height: 60px; padding: 13px 12px 10px 15px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: var(--space-2-5); }
-.code-files__title { margin-top: 3px; color: var(--ink); font-size: var(--text-13); font-weight: 620; }
+.code-files__title { margin-top: var(--space-1); color: var(--ink); font-size: var(--text-13); font-weight: 620; }
 .code-files__tools { min-height: 47px; padding: var(--space-2) var(--space-2-5); display: flex; align-items: center; gap: var(--space-2); border-bottom: 1px solid var(--line); }
 .code-files__tools > .btn { max-width: 190px; }
 .code-files__tools > .btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -24,9 +24,9 @@
 .code-files__entry > span,
 .code-files__entry > i { display: inline-flex; color: var(--ink-4); font-style: normal; }
 .code-files__entry.is-parent strong { color: var(--ink-4); }
-.code-files__folder-empty { padding: 34px 16px; color: var(--ink-5); font-size: var(--text-xs); text-align: center; }
+.code-files__folder-empty { padding: var(--space-8) var(--space-4); color: var(--ink-5); font-size: var(--text-xs); text-align: center; }
 .code-files__results { padding: var(--space-1) 0; }
-.code-files__results > button { width: 100%; padding: 8px 13px; display: grid; gap: 3px; border: 0; background: transparent; color: var(--ink-2); cursor: pointer; text-align: left; }
+.code-files__results > button { width: 100%; padding: var(--space-2) var(--space-3); display: grid; gap: var(--space-1); border: 0; background: transparent; color: var(--ink-2); cursor: pointer; text-align: left; }
 .code-files__results > button:hover { background: var(--surface-2); }
 .code-files__result-path { min-width: 0; overflow: hidden; font: var(--text-xs) var(--font-mono); text-overflow: ellipsis; white-space: nowrap; }
 .code-files__result-path em { margin-right: var(--space-1-5); color: var(--accent); font-family: var(--font-sans); font-style: normal; }

@@ -97,7 +97,7 @@ function FieldInput({ field, value, onChange, disabled, inputRef }) {
   const masked = isMaskedField(field);
   const baseStyle = {
     width: '100%', boxSizing: 'border-box',
-    padding: '8px 10px', borderRadius: 7,
+    padding: 'var(--space-2) var(--space-2-5)', borderRadius: 'var(--r-8)',
     background: 'var(--surface-2)',
     border: '1px solid var(--line)',
     color: 'var(--ink)',
@@ -622,7 +622,7 @@ export function DataVaultForm({
               {t('skillModal.label')}
             </label>
             {userLabelRequired && (
-              <span aria-hidden="true" className="text-sm text-danger ml-[3px]">*</span>
+              <span aria-hidden="true" className="text-sm text-danger ml-1">*</span>
             )}
           </div>
           <Input
@@ -712,7 +712,7 @@ export function DataVaultForm({
                 <label className="text-sm text-ink-3 font-medium">
                   {f.label || f.name}
                   {f.required && !isSkipped && (
-                    <span className="text-danger ml-[3px]">*</span>
+                    <span className="text-danger ml-1">*</span>
                   )}
                 </label>
                 {/* Every field is skippable by default. The user may
@@ -746,7 +746,7 @@ export function DataVaultForm({
                 />
               )}
               {isSkipped && (
-                <div className="px-2.5 py-2 rounded-[7px] bg-surface-2 border border-dashed border-line-2 text-ink-4 text-sm font-[family-name:var(--font-body)] italic">{t('dataVault.skipped')}</div>
+                <div className="px-2.5 py-2 rounded-lg bg-surface-2 border border-dashed border-line-2 text-ink-4 text-sm font-[family-name:var(--font-body)] italic">{t('dataVault.skipped')}</div>
               )}
               {(requiredErrors[f.name] || f.error) && !isSkipped && (
                 <div className="text-sm text-danger">{requiredErrors[f.name] || f.error}</div>
@@ -1051,7 +1051,7 @@ function MethodPicker({ spec, methods, onPick, onAuthorize, busy, onUseBrowser }
             // can't push the card past the panel's edge. Suspenders:
             // `[overflow-wrap:anywhere]` on the description handles the
             // line-breaking.
-            className="flex flex-col items-stretch text-left gap-1.5 px-3 py-3 rounded-[9px] text-ink font-[family-name:var(--font-body)] outline-none min-w-0"
+            className="flex flex-col items-stretch text-left gap-1.5 px-3 py-3 rounded-lg text-ink font-[family-name:var(--font-body)] outline-none min-w-0"
             style={{
               background: m.recommended
                 ? 'color-mix(in srgb, var(--accent) 8%, var(--surface))'

@@ -16,5 +16,5 @@
 .code-file-review__state.is-staged { color: var(--ok); }
 .code-file-review__actions { margin-left: auto; display: flex; align-items: center; gap: var(--space-0-5); }
 .code-file-review__comment { padding: var(--space-2) var(--space-2) var(--space-2); display: grid; gap: var(--space-1-5); border-top: 1px solid var(--line); background: var(--bg); }
-.code-file-review__comment > div { display: flex; align-items: center; justify-content: flex-end; gap: 3px; }
+.code-file-review__comment > div { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1); }
 .code-file-review__comment > div > span { margin-right: auto; color: var(--ink-4); font-size: var(--text-2xs); }

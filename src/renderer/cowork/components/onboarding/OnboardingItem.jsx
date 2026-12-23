@@ -7,7 +7,7 @@ function Checkbox({ done }) {
   return (
     <span
       aria-hidden
-      className="shrink-0 mt-[1px] w-4 h-4 rounded-[5px] grid place-items-center text-white border border-solid [transition:background_var(--dur-hover)_ease,border-color_var(--dur-hover)_ease]"
+      className="shrink-0 mt-px w-4 h-4 rounded-md grid place-items-center text-white border border-solid [transition:background_var(--dur-hover)_ease,border-color_var(--dur-hover)_ease]"
       style={{
         borderColor: done ? 'var(--accent)' : 'var(--line-2, var(--line-2))',
         background: done ? 'var(--accent)' : 'transparent',

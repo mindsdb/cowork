@@ -13,6 +13,7 @@
 // active when on. Chips and the button's count read the same list, so they
 // never disagree.
 
+import Button from '../ui/Button';
 import { Check, ListFilter, X } from 'lucide-react';
 import { Icon } from '../ui/Icon';
 import Menu from '../ui/Menu';
@@ -69,14 +70,14 @@ export function FilterMenu({ filters }: { filters: Filter[] }) {
           type="button"
           aria-label={active ? t('collection.filter.activeAriaLabel', { count: active }) : t('collection.filter.label')}
           className={cn(
-            'inline-flex h-[34px] cursor-pointer items-center gap-1.5 rounded-[7px] border-0 px-3 font-body text-sm text-ink-2',
+            'inline-flex h-[34px] cursor-pointer items-center gap-1.5 rounded-lg border-0 px-3 font-body text-sm text-ink-2',
             'bg-surface-2 hover:bg-surface-3 focus-visible:[box-shadow:var(--ring)] focus-visible:outline-none',
           )}
         >
           <Icon of={ListFilter} size={14} className="text-ink-3" />
           {t('collection.filter.label')}
           {active > 0 && (
-            <span className="min-w-[17px] rounded-full bg-[var(--accent-bg)] px-1 text-center text-xs font-semibold leading-[17px] text-accent">
+            <span className="min-w-[17px] rounded-full bg-[var(--accent-bg)] px-1 text-center text-xs font-semibold leading-normal text-accent">
               {active}
             </span>
           )}
@@ -108,9 +109,9 @@ export function FilterChips({ filters, onClear }: { filters: Filter[]; onClear: 
         </span>
       ))}
       {active.length > 1 && (
-        <button type="button" onClick={onClear} className="cursor-pointer border-0 bg-transparent px-1 font-body text-xs text-ink-3 hover:text-ink">
+        <Button variant="subtle" size="xxs" onClick={onClear}>
           {t('collection.filter.clear')}
-        </button>
+        </Button>
       )}
     </div>
   );

@@ -74,7 +74,7 @@ function NoticeRow({ group, section, onOpen, t }) {
   const textId = `notice-row-${group.key}`;
   return (
     <li className={`flex items-start gap-2.5 px-4 py-2.5 ${group.recovered ? 'opacity-60' : ''}`}>
-      <span className="shrink-0 flex mt-[11px]">{group.unread > 0 ? UNREAD_DOT : NO_DOT}</span>
+      <span className="shrink-0 flex mt-3">{group.unread > 0 ? UNREAD_DOT : NO_DOT}</span>
       <span className={`shrink-0 inline-flex items-center justify-center w-[28px] h-[28px] rounded-lg ${look.tile}`} aria-hidden="true">
         <Icon of={look.icon} size={16} />
       </span>
@@ -204,7 +204,7 @@ export default function NoticeBell({
                 <span
                   aria-hidden="true"
                   data-testid="notice-badge"
-                  className="absolute top-[1px] right-[1px] min-w-[14px] h-[14px] px-[3px] rounded-full bg-accent text-white text-[9.5px] font-semibold inline-flex items-center justify-center leading-none text-center pointer-events-none"
+                  className="absolute -top-1 -right-1 min-w-[14px] h-[14px] px-0.5 rounded-full bg-accent text-white text-2xs font-semibold inline-flex items-center justify-center leading-none text-center pointer-events-none"
                 >
                   {badgeText(unreadCount)}
                 </span>
@@ -216,7 +216,7 @@ export default function NoticeBell({
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="start" sideOffset={8} style={{ zIndex: 90 }}>
           <Popover.Popup
-            className="flex flex-col bg-surface rounded-[14px] shadow-sh-popup overflow-hidden outline-none font-body [-webkit-app-region:no-drag]"
+            className="flex flex-col bg-surface rounded-xl shadow-sh-popup overflow-hidden outline-none font-body [-webkit-app-region:no-drag]"
             style={{ width: 'min(400px, 92vw)', maxHeight: 'min(560px, var(--available-height, 560px))' }}
             onKeyDown={moveFocus}
           >

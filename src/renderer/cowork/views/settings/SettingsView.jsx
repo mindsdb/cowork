@@ -683,7 +683,7 @@ function ApiKeyInput({ value, onChange, placeholder, disabled, revealName }) {
             <span
               role="status"
               aria-live="polite"
-              className={`absolute bottom-[calc(100%+6px)] left-1/2 py-[3px] px-2 text-xs font-semibold tracking-[0.04em] uppercase bg-surface-3 border border-solid rounded-md whitespace-nowrap pointer-events-none shadow-sh-2 z-[5] ${copyState === 'failed'
+              className={`absolute bottom-[calc(100%+6px)] left-1/2 py-1 px-2 text-xs font-semibold tracking-[0.04em] uppercase bg-surface-3 border border-solid rounded-md whitespace-nowrap pointer-events-none shadow-sh-2 z-[5] ${copyState === 'failed'
                 ? 'text-danger border-[color-mix(in_srgb,var(--danger)_45%,transparent)]'
                 : 'text-accent border-[color-mix(in_srgb,var(--accent)_45%,transparent)]'}`}
               style={{
@@ -808,7 +808,7 @@ function SettingsNav({ section, onSectionChange, serverOnline = true, items = []
             onClick={disabled ? undefined : () => onSectionChange?.(item.id)}
             aria-current={active ? 'page' : undefined}
             aria-disabled={disabled ? 'true' : undefined}
-            className={`w-full flex items-center gap-2 py-2 px-2.5 rounded-[7px] border-0 text-13 [font-family:inherit] text-left [transition:background_var(--dur-hover)_ease,color_var(--dur-hover)_ease] ${active
+            className={`w-full flex items-center gap-2 py-2 px-2.5 rounded-lg border-0 text-13 [font-family:inherit] text-left [transition:background_var(--dur-hover)_ease,color_var(--dur-hover)_ease] ${active
               ? 'bg-surface-2 text-ink font-semibold'
               : 'bg-transparent text-ink-3 font-normal hover:bg-surface-2 hover:text-ink'} ${disabled
               ? 'opacity-35 pointer-events-none cursor-default'
@@ -1551,7 +1551,7 @@ export default function SettingsView({
                       const nameEmpty = !(p.name || '').trim();
                       const errorId = `provider-name-error-${p.type}`;
                       return (
-                        <div className="flex flex-col gap-[3px]">
+                        <div className="flex flex-col gap-1">
                           <h3 className="sr-only">{customHeadingText}</h3>
                           <Input
                             value={p.name ?? ''}

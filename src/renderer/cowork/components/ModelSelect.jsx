@@ -185,13 +185,13 @@ const PIN_BOTTOM = '__pinned-bottom__';
 // load-bearing: preflight is off, so a bare `border` leaves style at the UA default.
 const QUIET_PILL = [
   'shrink-0 rounded-full border border-solid border-accent bg-transparent',
-  'px-2 py-[1px] text-xs leading-[15px] text-accent',
+  'px-2 py-px text-xs leading-snug text-accent',
   'cursor-pointer [transition:background-color_var(--dur-hover)_ease]',
   'hover:bg-surface-2',
 ];
 const STRONG_PILL = [
   'shrink-0 rounded-full border border-solid border-accent bg-accent-bg',
-  'px-2 py-[1px] text-xs leading-[15px] text-accent font-semibold',
+  'px-2 py-px text-xs leading-snug text-accent font-semibold',
   'cursor-pointer [transition:opacity_var(--dur-hover)_ease]',
   'hover:opacity-85',
 ];
@@ -368,7 +368,7 @@ function EffortFooter({
     // carry below.
     'appearance-none border-0 bg-transparent font-body',
     'flex items-center justify-between gap-2 w-[calc(100%-8px)] mx-1',
-    'px-2.5 py-2 rounded-[5px] text-13 text-ink-2 select-none outline-none box-border',
+    'px-2.5 py-2 rounded-md text-13 text-ink-2 select-none outline-none box-border',
     'cursor-pointer data-[popup-open]:bg-surface-2 hover:bg-surface-2',
   );
 
@@ -423,14 +423,14 @@ function EffortFooter({
                   key={lvl}
                   type="button"
                   onClick={() => { onPick(lvl); cancelClose(); setFlyoutOpen(false); }}
-                  className="grid grid-cols-[16px_1fr_auto] items-center gap-1.5 w-[calc(100%-8px)] mx-1 px-2.5 py-2 rounded-[5px] appearance-none border-0 bg-transparent font-body text-13 text-ink-2 cursor-pointer select-none outline-none box-border hover:bg-surface-2"
+                  className="grid grid-cols-[16px_1fr_auto] items-center gap-1.5 w-[calc(100%-8px)] mx-1 px-2.5 py-2 rounded-md appearance-none border-0 bg-transparent font-body text-13 text-ink-2 cursor-pointer select-none outline-none box-border hover:bg-surface-2"
                 >
                   <span className="inline-flex justify-center text-accent">
                     {lvl === resolvedEffort && CHECK}
                   </span>
                   <span className="min-w-0 truncate text-left">{effortLabel(t, lvl)}</span>
                   {lvl === defaultEffort && (
-                    <span className="shrink-0 rounded-full border border-line px-2 py-[1px] text-xs leading-[15px] text-ink-4 select-none">
+                    <span className="shrink-0 rounded-full border border-line px-2 py-px text-xs leading-snug text-ink-4 select-none">
                       {t('effort.default')}
                     </span>
                   )}

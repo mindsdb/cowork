@@ -45,7 +45,7 @@ export function WorkspaceTile({ id, name, size = 18 }) {
   return (
     <span
       aria-hidden="true"
-      className="rounded-[5px] shrink-0 inline-flex items-center justify-center font-bold select-none"
+      className="rounded-md shrink-0 inline-flex items-center justify-center font-bold select-none"
       style={{ ...tileStyle(id), width: size, height: size, fontSize: size * 0.53 }}
     >
       {tileLetter(name)}

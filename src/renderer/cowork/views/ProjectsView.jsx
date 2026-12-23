@@ -450,7 +450,7 @@ function ProjectDetail({
                   spellCheck={false}
                   autoCapitalize="none"
                   autoCorrect="off"
-                  className="flex-[1_1_0] min-w-0 font-display font-semibold text-13 tracking-normal text-ink bg-surface-2 border border-solid border-accent rounded-[5px] py-0.5 px-1.5 outline-none"
+                  className="flex-[1_1_0] min-w-0 font-display font-semibold text-13 tracking-normal text-ink bg-surface-2 border border-solid border-accent rounded-md py-0.5 px-1.5 outline-none"
                 />
               ) : (
                 <CrumbCurrent
@@ -468,9 +468,8 @@ function ProjectDetail({
                 </span>
               )}
               {!editing && !isReserved && !deleting && (
-                <button
+                <Button variant="subtle" size="xxs" icon
                   ref={kebabRef}
-                  type="button"
                   aria-label={t('projectsView.projectMenu')}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -479,10 +478,10 @@ function ProjectDetail({
                   }}
                   onFocus={() => setActionFocused(true)}
                   onBlur={() => setActionFocused(false)}
-                  className={`project-action-trigger w-[22px] h-[22px] rounded-[5px] bg-transparent hover:bg-surface-2 border-0 text-ink-3 hover:text-ink inline-grid place-items-center shrink-0 cursor-pointer [-webkit-app-region:no-drag] [transition:opacity_var(--dur-hover)_ease,color_var(--dur-hover)_ease,background_var(--dur-hover)_ease] ${showKebab ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'}`}
+                  className={`project-action-trigger shrink-0 [-webkit-app-region:no-drag] [transition:opacity_var(--dur-hover)_ease,color_var(--dur-hover)_ease,background_var(--dur-hover)_ease] ${showKebab ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'}`}
                 >
                   {Ico.moreVert(14)}
-                </button>
+                </Button>
               )}
             </div>
           </div>

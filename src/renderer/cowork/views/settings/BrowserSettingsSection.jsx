@@ -348,15 +348,13 @@ export default function BrowserSettingsSection({ settings, setSetting, agentLabe
           <Tooltip content={browserHelp} open={helpOpen} onOpenChange={setHelpOpen} closeOnClick={false}>
             <span className="inline-flex items-center gap-2">
               {browserSwitch}
-              <button
-                type="button"
-                className="inline-flex items-center justify-center w-7 h-7 rounded-full border-0 bg-transparent text-ink-3 hover:text-ink cursor-pointer"
+              <Button variant="subtle" size="sm" icon className="shrink-0"
                 aria-label={i18n.t('chat:browser.learnWhat', { agent: agentLabel })}
                 aria-expanded={helpOpen}
                 onClick={() => setHelpOpen(true)}
               >
                 <Info size={15} aria-hidden="true" />
-              </button>
+              </Button>
             </span>
           </Tooltip>
         </Section>
@@ -383,15 +381,13 @@ export default function BrowserSettingsSection({ settings, setSetting, agentLabe
                     onCheckedChange={(on) => setSetting('browserOnlyWhenNeeded', on)}
                     aria-label={t('browser.onlyWhenNeededTitle')}
                   />
-                  <button
-                    type="button"
-                    className="inline-flex items-center justify-center w-7 h-7 rounded-full border-0 bg-transparent text-ink-3 hover:text-ink cursor-pointer"
+                  <Button variant="subtle" size="sm" icon className="shrink-0"
                     aria-label={t('browser.onlyWhenNeededLearn')}
                     aria-expanded={neededHelpOpen}
                     onClick={() => setNeededHelpOpen(true)}
                   >
                     <Info size={15} aria-hidden="true" />
-                  </button>
+                  </Button>
                 </span>
               </Tooltip>
             </Section>

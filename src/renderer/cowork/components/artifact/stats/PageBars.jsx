@@ -44,6 +44,7 @@ export function PageBars({ bars = [], mode = 'spent', label }) {
   const buttons = useRef([]);
   const tooltipId = useId();
   const total = bars.length;
+  const barGap = total > 24 ? '1px' : 'var(--space-0-5)';
   if (!total) return null;
 
   const seconds = bars.map((bar) => positive(bar.seconds));
@@ -114,7 +115,7 @@ export function PageBars({ bars = [], mode = 'spent', label }) {
             role="group"
             aria-label={label || t('stats.pages.title')}
             className="absolute inset-0 flex items-end"
-            style={{ gap: total > 24 ? 1 : 3 }}
+            style={{ gap: barGap }}
             onMouseLeave={() => setActive(null)}
           >
             {bars.map((bar, i) => {
@@ -138,7 +139,7 @@ export function PageBars({ bars = [], mode = 'spent', label }) {
                   style={{ maxWidth: 18 }}
                 >
                   <span
-                    className={`block w-full rounded-t-[3px] bg-accent transition-[height,opacity]
+                    className={`block w-full rounded-t-sm bg-accent transition-[height,opacity]
                       duration-200 motion-reduce:transition-none group-focus-visible:ring-2
                       group-focus-visible:ring-accent group-focus-visible:ring-offset-1
                       group-focus-visible:ring-offset-surface ${dim ? 'opacity-40' : ''}`}
@@ -179,7 +180,7 @@ export function PageBars({ bars = [], mode = 'spent', label }) {
             </div>
           )}
         </div>
-        <div aria-hidden="true" className="flex text-2xs tabular-nums text-ink-4" style={{ lineHeight: AXIS_LINE_HEIGHT, gap: total > 24 ? 1 : 3 }}>
+        <div aria-hidden="true" className="flex text-2xs tabular-nums text-ink-4" style={{ lineHeight: AXIS_LINE_HEIGHT, gap: barGap }}>
           {bars.map((bar, i) => (
             <span key={bar.key || i} className="min-w-[2px] flex-1 overflow-visible whitespace-nowrap text-center" style={{ maxWidth: 18 }}>
               {i % every === 0 ? i + 1 : ''}

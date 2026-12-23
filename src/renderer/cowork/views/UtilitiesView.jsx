@@ -519,7 +519,7 @@ function PublishView({ data, setData, setStatus, onRefreshArtifacts }) {
         </Alert>
       )}
       {artifacts.length ? artifacts.map((artifact) => (
-        <div key={artifact.path} className="flex items-center gap-3 p-3 border border-solid border-[var(--border-01)] rounded-[9px]">
+        <div key={artifact.path} className="flex items-center gap-3 p-3 border border-solid border-[var(--border-01)] rounded-lg">
           <span className="text-[var(--primary-700)] inline-flex">{Ico.upload(14)}</span>
           <div className="flex-1 min-w-0">
             <div className="text-base font-[650] text-strong">{artifact.title}</div>
@@ -551,4 +551,4 @@ function PublishView({ data, setData, setStatus, onRefreshArtifacts }) {
 // and edit doesn't shift the layout. Body styling (font, line-height,
 // colours) is left to MarkdownContent itself so headings, lists, and
 // code fences render with the same chat-column rhythm.
-const memoryViewerClass = 'min-h-[520px] px-3 py-3 border border-solid border-[var(--border-01)] rounded-[7px] bg-[var(--surface)] select-text overflow-y-auto';
+const memoryViewerClass = 'min-h-[520px] px-3 py-3 border border-solid border-[var(--border-01)] rounded-lg bg-[var(--surface)] select-text overflow-y-auto';

@@ -189,7 +189,7 @@ describe('a themed doc\'s scheme palette (globals.css)', () => {
 
 describe('a themed doc\'s own colour roles (doc.css)', () => {
   const roles = (sel) => (EDITOR.get(sel) || []).filter(([p]) => p.startsWith('--')).map(([p]) => p);
-  const LAYOUT = ['--doc-page-max', '--doc-gutter', '--doc-body', '--doc-small', '--doc-line'];
+  const LAYOUT = ['--doc-page-max', '--doc-gutter', '--doc-body', '--doc-small', '--doc-inset', '--doc-line'];
 
   it('are declared again on the themed page', () => {
     expect(roles('.doc-themed')).toEqual(roles('.doc-root').filter((p) => !LAYOUT.includes(p)));

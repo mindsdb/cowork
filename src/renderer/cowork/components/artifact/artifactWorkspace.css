@@ -51,7 +51,7 @@
   gap: var(--space-1);
   padding: 0 var(--space-2);
   border: 1px solid var(--line);
-  border-radius: 7px;
+  border-radius: var(--r-8);
   color: var(--ink-3);
   background: var(--surface);
 }
@@ -60,7 +60,7 @@
   font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap;
 }
 .artifact-feedback-notice .artifact-notice-action:hover { text-decoration: underline; }
-.artifact-feedback-notice .artifact-notice-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+.artifact-feedback-notice .artifact-notice-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-sm); }
 .artifact-publish-changes {
   display: inline-flex; align-items: center; gap: var(--space-1-5); height: 26px; padding: 0 var(--space-2) 0 var(--space-2-5);
   border: 1px solid var(--line); border-radius: var(--r); background: var(--surface);
@@ -149,7 +149,7 @@
 .artifact-panel-guide-slot[data-placement="bottom"] { margin-top: auto; }
 .artifact-panel-guide { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-2) var(--space-2-5); border: 1px solid var(--line); border-radius: var(--r-8); background: var(--surface-2); }
 .artifact-panel-guide .artifact-html-edit-indicator { margin-top: var(--space-1); }
-.artifact-panel-guide-text { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.artifact-panel-guide-text { min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); }
 .artifact-panel-guide-title { color: var(--ink); font: 600 var(--text-sm)/var(--leading-snug) var(--font-body); }
 .artifact-panel-guide-text > span:not(.artifact-panel-guide-title) { color: var(--ink-3); font: var(--text-sm)/var(--leading-snug) var(--font-body); overflow-wrap: anywhere; }
 .artifact-panel-guide-text > span.is-error { color: var(--danger); }
@@ -194,7 +194,7 @@
   align-items: center;
   justify-content: center;
   gap: var(--space-1);
-  border-radius: 7px;
+  border-radius: var(--r-8);
   font: 600 var(--text-xs)/1 var(--font-body);
   cursor: pointer;
 }
@@ -220,10 +220,10 @@
 .artifact-pane-label { height: 34px; flex: 0 0 34px; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: 0 var(--space-3); border-bottom: 1px solid var(--line); }
 .artifact-pane-label code,
 .artifact-pane-label em { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-4); font-style: normal; font-weight: 400; }
-.artifact-source-textarea { flex: 1; min-height: 0; width: 100%; resize: none; border: 0; outline: 0; padding: 20px 22px 80px; color: var(--ink); background: var(--surface); caret-color: var(--accent); font: var(--text-sm)/1.65 var(--font-mono); tab-size: 2; }
+.artifact-source-textarea { flex: 1; min-height: 0; width: 100%; resize: none; border: 0; outline: 0; padding: var(--space-5) var(--space-6) 80px; color: var(--ink); background: var(--surface); caret-color: var(--accent); font: var(--text-sm)/1.65 var(--font-mono); tab-size: 2; }
 .artifact-source-textarea::selection { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .artifact-source-textarea:focus-visible { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); }
-.artifact-markdown-preview { flex: 1; min-height: 0; overflow: auto; padding: 24px 30px 80px; }
+.artifact-markdown-preview { flex: 1; min-height: 0; overflow: auto; padding: var(--space-6) var(--space-8) 80px; }
 
 .artifact-html-visual-editor {
   height: 100%;
@@ -263,7 +263,7 @@
 .artifact-html-source-pane { flex: 1; min-height: 0; }
 
 .artifact-workspace-notice { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2-5); margin: var(--space-2-5) var(--space-3) 0; padding: var(--space-2) var(--space-3); border: 1px solid color-mix(in srgb, var(--danger) 26%, var(--line)); border-radius: var(--r-8); color: var(--danger); background: color-mix(in srgb, var(--danger) 6%, var(--surface)); font: 500 var(--text-sm)/1.45 var(--font-body); }
-.artifact-feedback-badge { position: absolute; top: -4px; right: -4px; min-width: 15px; height: 15px; display: grid; place-items: center; padding: 0 3px; border: 2px solid var(--surface); border-radius: var(--r-pill); color: white; background: var(--danger); font: 700 8px/1 var(--font-body); pointer-events: none; }
+.artifact-feedback-badge { position: absolute; top: -4px; right: -4px; min-width: 15px; height: 15px; display: grid; place-items: center; padding: 0 var(--space-1); border: 2px solid var(--surface); border-radius: var(--r-pill); color: white; background: var(--danger); font: 700 8px/1 var(--font-body); pointer-events: none; }
 .artifact-feedback-notice { align-self: flex-end; z-index: 4; display: inline-flex; align-items: center; gap: var(--space-2); margin: var(--space-2) var(--space-3) 0; padding: var(--space-2) var(--space-2-5); border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--line)); border-radius: var(--r-8); color: var(--ink); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); box-shadow: 0 4px 14px rgba(0, 0, 0, .08); font: 500 var(--text-sm)/1.35 var(--font-body); cursor: pointer; }
 .artifact-feedback-notice:hover { background: color-mix(in srgb, var(--accent) 11%, var(--surface)); }
 .artifact-feedback-notice.is-status { cursor: default; }
@@ -275,7 +275,7 @@
 
 .artifact-selection-comment { position: absolute; left: 18px; bottom: 76px; z-index: 42; width: min(330px, calc(100% - 36px)); padding: var(--space-2-5); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); box-shadow: 0 12px 32px rgba(0, 0, 0, .16), 0 0 0 .5px rgba(0, 0, 0, .08); }
 .artifact-selection-quote { margin-bottom: var(--space-2); padding-left: var(--space-2); border-left: 2px solid var(--accent); overflow: hidden; color: var(--ink-3); white-space: nowrap; text-overflow: ellipsis; font: var(--text-sm)/1.4 var(--font-body); }
-.artifact-selection-comment textarea { width: 100%; min-height: 0; resize: none; border: 1px solid var(--line); border-radius: 7px; outline: 0; padding: var(--space-2) var(--space-2); color: var(--ink); background: var(--surface-2); font: var(--text-13)/1.45 var(--font-body); }
+.artifact-selection-comment textarea { width: 100%; min-height: 0; resize: none; border: 1px solid var(--line); border-radius: var(--r-8); outline: 0; padding: var(--space-2) var(--space-2); color: var(--ink); background: var(--surface-2); font: var(--text-13)/1.45 var(--font-body); }
 .artifact-selection-comment textarea:focus { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 12%, transparent); }
 .artifact-selection-comment > div:last-child { display: flex; justify-content: flex-end; gap: var(--space-1-5); margin-top: var(--space-2); }
 
@@ -297,7 +297,7 @@
 .artifact-compare-documents section { position: relative; }
 .artifact-compare-documents .document-preview { position: relative; inset: auto; flex: 1; min-height: 0; }
 .artifact-compare-label { flex: 0 0 32px; display: flex; align-items: center; padding: 0 var(--space-3); border-bottom: 1px solid var(--line); background: var(--surface-2); }
-.artifact-compare-grid pre { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 18px 20px 64px; color: var(--ink-2); background: var(--surface); white-space: pre-wrap; word-break: break-word; font: var(--text-sm)/1.6 var(--font-mono); }
+.artifact-compare-grid pre { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: var(--space-4) var(--space-5) var(--space-16); color: var(--ink-2); background: var(--surface); white-space: pre-wrap; word-break: break-word; font: var(--text-sm)/1.6 var(--font-mono); }
 .artifact-compare-grid pre > span { display: block; min-height: 1.6em; margin: 0 -8px; padding: 0 var(--space-2); }
 .artifact-compare-grid pre > span.is-changed { color: var(--ink); background: color-mix(in srgb, var(--accent) 10%, transparent); box-shadow: inset 2px 0 var(--accent); }
 /* The change just stepped to, briefly. */

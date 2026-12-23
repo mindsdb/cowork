@@ -965,7 +965,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
             onMouseOver={(e) => { e.currentTarget.style.color = 'var(--ink)'; e.currentTarget.style.background = 'var(--surface-2)'; }}
             onMouseOut={(e) => { e.currentTarget.style.color = 'var(--ink-4)'; e.currentTarget.style.background = 'transparent'; }}
           >
-            {Ico.close ? Ico.close(14) : <span className="text-[16px] leading-none">×</span>}
+            {Ico.close ? Ico.close(14) : <span className="text-lg leading-none">×</span>}
           </button>
         </Tooltip>
       </div>
@@ -1075,17 +1075,13 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
                   {spec.status_text}
                 </span>
                 <Tooltip content={t('share.dismiss')}>
-                  <button
-                    type="button"
+                  <Button variant="subtle" size="xxs" icon
                     onClick={() => setDismissedStatus(spec.status_text)}
                     aria-label={t('dataVault.dismissStatus')}
-                    className="w-[20px] h-[20px] rounded-[5px] bg-transparent border-0 p-0 text-ink-4 inline-grid place-items-center cursor-pointer flex-[0_0_20px]"
-                    style={{ transition: 'color var(--dur-hover) ease, background var(--dur-hover) ease' }}
-                    onMouseOver={(e) => { e.currentTarget.style.color = 'var(--ink)'; e.currentTarget.style.background = 'var(--surface-2)'; }}
-                    onMouseOut={(e) => { e.currentTarget.style.color = 'var(--ink-4)'; e.currentTarget.style.background = 'transparent'; }}
+                    className="shrink-0"
                   >
                     {Ico.close ? Ico.close(12) : <span className="text-base leading-none">×</span>}
-                  </button>
+                  </Button>
                 </Tooltip>
               </div>
             )}

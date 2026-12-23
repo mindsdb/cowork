@@ -405,7 +405,7 @@ export default function GalleryColumn({
       ref={asideRef}
       aria-labelledby="home-gallery-title"
       onKeyDown={onKeyDown}
-      className={`home-gallery flex flex-col min-h-0 h-full overflow-hidden bg-[var(--sidebar-bg,var(--surface))] ${variant === 'panel' ? 'border border-solid border-line rounded-[14px] shadow-sh-2' : ''} ${className}`}
+      className={`home-gallery flex flex-col min-h-0 h-full overflow-hidden bg-[var(--sidebar-bg,var(--surface))] ${variant === 'panel' ? 'border border-solid border-line rounded-xl shadow-sh-2' : ''} ${className}`}
     >
       {opened ? (
         <Detail

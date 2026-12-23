@@ -6,17 +6,17 @@
 .code-skill-detail__file-picker:hover { background: var(--surface-2); color: var(--ink-2); }
 .code-skill-detail__file-picker:focus-visible { box-shadow: var(--ring); }
 .code-skill-detail__loading { margin-left: auto; color: var(--ink-4); }
-.code-skill-detail__content { width: min(690px, 100%); margin: 0 auto; padding: 30px 34px 46px; }
+.code-skill-detail__content { width: min(690px, 100%); margin: 0 auto; padding: var(--space-8) var(--space-8) var(--space-12); }
 .code-skill-detail__metadata { margin: 0 0 28px; padding: 13px 15px; display: grid; gap: var(--space-2); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
 .code-skill-detail__metadata > div { min-width: 0; display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: var(--space-3); }
 .code-skill-detail__metadata dt { color: var(--ink-4); text-transform: capitalize; font-size: var(--text-xs); line-height: 1.5; }
 .code-skill-detail__metadata dd { margin: 0; color: var(--ink-3); overflow-wrap: anywhere; font-size: var(--text-sm); line-height: 1.5; }
-.code-skill-detail__source { min-height: 330px; margin: 0; padding: 24px 26px 42px; overflow: auto; background: var(--bg); color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; font: var(--text-xs)/1.65 var(--font-mono); tab-size: 2; user-select: text; }
+.code-skill-detail__source { min-height: 330px; margin: 0; padding: var(--space-6) var(--space-6) var(--space-10); overflow: auto; background: var(--bg); color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; font: var(--text-xs)/1.65 var(--font-mono); tab-size: 2; user-select: text; }
 .code-skill-detail__state { min-height: 330px; padding: 28px; display: flex; align-items: center; justify-content: center; gap: var(--space-2); color: var(--ink-4); font-size: var(--text-xs); }
 .code-skill-detail__state.is-error { align-items: stretch; flex-direction: column; }
 .code-skill-detail__state.is-error .btn { align-self: center; }
 
 @media (max-width: 620px) {
-  .code-skill-detail__content { padding: 24px 20px 36px; }
+  .code-skill-detail__content { padding: var(--space-6) var(--space-5) var(--space-10); }
   .code-skill-detail__metadata > div { grid-template-columns: 1fr; gap: var(--space-0-5); }
 }

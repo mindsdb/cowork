@@ -211,7 +211,7 @@ export default function ServerOfflineHelpModal({
   const failureExplanation = state === 'offline' && offlineKind === 'failed' && (
     <div className="text-sm text-ink-3 leading-normal">
       <div className="text-ink-2 font-semibold mb-1">{failureCopy.headline}</div>
-      <ul className="m-0 pl-5 flex flex-col gap-[3px]">
+      <ul className="m-0 pl-5 flex flex-col gap-1">
         {failureCopy.hints.map((hint) => <li key={hint}>{hint}</li>)}
       </ul>
     </div>
@@ -268,17 +268,17 @@ export default function ServerOfflineHelpModal({
             className="grid gap-2.5 text-xs tabular-nums"
             style={{ gridTemplateColumns: `repeat(${state === 'offline' ? 3 : 2}, minmax(0, 1fr))` }}
           >
-            <div className="py-2 px-2.5 rounded-[7px] bg-surface-2 border border-solid border-line">
+            <div className="py-2 px-2.5 rounded-lg bg-surface-2 border border-solid border-line">
               <div className="section-label">{t('serverHelp.port')}</div>
               <div className="text-ink mt-0.5">{port ?? '—'}</div>
             </div>
             {state === 'offline' && (
-              <div className="py-2 px-2.5 rounded-[7px] bg-surface-2 border border-solid border-line">
+              <div className="py-2 px-2.5 rounded-lg bg-surface-2 border border-solid border-line">
                 <div className="section-label">{t('serverHelp.exitCode')}</div>
                 <div className="text-ink mt-0.5">{exitLabel}</div>
               </div>
             )}
-            <div className="py-2 px-2.5 rounded-[7px] bg-surface-2 border border-solid border-line">
+            <div className="py-2 px-2.5 rounded-lg bg-surface-2 border border-solid border-line">
               <div className="section-label">{t('serverHelp.lastAttempt')}</div>
               <div className="text-ink mt-0.5">{startedAt ?? '—'}</div>
             </div>

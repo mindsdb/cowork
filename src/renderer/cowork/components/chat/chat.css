@@ -108,7 +108,7 @@
   content: '';
   width: 6px;
   height: 2px;
-  border-radius: 1px;
+  border-radius: var(--r-2);
   background: var(--line-2);
   transition: width var(--dur-layout) var(--ease-out), background var(--dur-layout) var(--ease-out);
 }
@@ -123,7 +123,7 @@
 }
 .chat-minimap.is-pointed .chat-minimap__tick:hover::before,
 .chat-minimap__tick:focus-visible::before { width: var(--minimap-peak, 24px); background: var(--ink); }
-.chat-minimap__tick:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 3px; }
+.chat-minimap__tick:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: var(--r-sm); }
 @media (pointer: coarse) {
   .chat-minimap { display: none; }
 }

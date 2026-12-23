@@ -97,7 +97,7 @@ export default function BackendSection({
     return (
       <SettingsSectionPanel>
         <div className="py-8 px-0 flex flex-col items-center justify-center gap-2.5 text-center text-ink-3 text-13">
-          <span className="text-[32px] leading-none">☁</span>
+          <span className="text-2xl leading-none">☁</span>
           <div className="font-semibold text-ink text-base">{t('backend.web.title')}</div>
           <div className="max-w-[320px]">{t('backend.web.body')}</div>
         </div>
@@ -241,7 +241,7 @@ export default function BackendSection({
         {state === 'offline' && offlineKind === 'failed' && (
           <div className="text-sm text-ink-3 leading-normal">
             <div className="text-ink-2 font-semibold mb-1">{failureCopy.headline}</div>
-            <ul className="m-0 pl-5 flex flex-col gap-[3px]">
+            <ul className="m-0 pl-5 flex flex-col gap-1">
               {failureCopy.hints.map((hint) => <li key={hint}>{hint}</li>)}
             </ul>
           </div>

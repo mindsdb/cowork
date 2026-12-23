@@ -265,7 +265,7 @@ function ImportBody({ projectName, projectLabel, connections, busy, setBusy, onC
 function TreeLevel({ tree, folderId, depth, covered, selected, atCap, busy, onToggleSelected }) {
   const { t } = useTranslation('library');
   const node = tree.node(folderId);
-  const indent = { paddingLeft: 12 + depth * 18 };
+  const indent = { paddingLeft: `calc(var(--space-3) + ${depth} * var(--space-4))` };
   return (
     <div>
       <ul className="m-0 list-none p-0">

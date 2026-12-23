@@ -95,7 +95,7 @@ export function VersionMenu({ history, now = new Date() }) {
       ariaLabel={title}
       tooltip={title}
       width={340}
-      trigger={<button type="button" className="doc-iconbtn" aria-label={title}><Icon of={History} size={16} /></button>}
+      trigger={<Button variant="subtle" size="sm" icon className="doc-iconbtn" aria-label={title}><Icon of={History} size={16} /></Button>}
       items={items}
     />
   );
@@ -118,12 +118,12 @@ export function VersionBanner({ history, now = new Date() }) {
       <div className="doc-version-bar__actions">
         <span className="doc-version-bar__step">
           <Tooltip content={older}>
-            <button type="button" className="doc-iconbtn" aria-label={older} disabled={!history.canStep.older}
-              onClick={() => history.step('older')}><Icon of={ChevronLeft} size={16} /></button>
+            <Button variant="subtle" size="sm" icon className="doc-iconbtn" aria-label={older} disabled={!history.canStep.older}
+              onClick={() => history.step('older')}><Icon of={ChevronLeft} size={16} /></Button>
           </Tooltip>
           <Tooltip content={newer}>
-            <button type="button" className="doc-iconbtn" aria-label={newer} disabled={!history.canStep.newer}
-              onClick={() => history.step('newer')}><Icon of={ChevronRight} size={16} /></button>
+            <Button variant="subtle" size="sm" icon className="doc-iconbtn" aria-label={newer} disabled={!history.canStep.newer}
+              onClick={() => history.step('newer')}><Icon of={ChevronRight} size={16} /></Button>
           </Tooltip>
         </span>
         <Button size="sm" onClick={history.close}>{t('versions.back')}</Button>

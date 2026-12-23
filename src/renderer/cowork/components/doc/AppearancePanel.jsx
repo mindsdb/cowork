@@ -174,9 +174,9 @@ function AppearancePanel({ theme, disabled = false, onApply, onPreview, autoColo
       <div className="doc-appearance__head">
         <span className="doc-appearance__title">{t('appearance.button')}</span>
         <Tooltip content={t('appearance.close')}>
-          <button type="button" className="doc-iconbtn" aria-label={t('appearance.close')} onClick={onClose}>
+          <Button variant="subtle" size="sm" icon className="doc-iconbtn" aria-label={t('appearance.close')} onClick={onClose}>
             <Icon of={X} size={16} />
-          </button>
+          </Button>
         </Tooltip>
       </div>
       <div className="doc-appearance__caption">{t('appearance.themes')}</div>

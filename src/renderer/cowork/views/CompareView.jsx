@@ -684,7 +684,7 @@ function SidePicker({ label, value, onChange, models, modelMeta }) {
     <span className="inline-flex min-w-0 items-center gap-1">
       <span
         aria-hidden
-        className="inline-grid place-items-center w-5 h-5 rounded-[5px] bg-surface-2 font-mono text-xs text-ink-3 flex-shrink-0"
+        className="inline-grid place-items-center w-5 h-5 rounded-md bg-surface-2 font-mono text-xs text-ink-3 flex-shrink-0"
       >
         {label.toUpperCase()}
       </span>
@@ -1358,7 +1358,7 @@ function SidePane({ label, name, side, task, turns, usage, usageOpen, onToggleUs
   return (
     <section
       aria-label={t('compare.side', { side: label.toUpperCase() })}
-      className="min-h-0 flex flex-col rounded-[14px] border border-solid border-line bg-surface overflow-hidden"
+      className="min-h-0 flex flex-col rounded-xl border border-solid border-line bg-surface overflow-hidden"
     >
       <header className="flex flex-col gap-1 px-4 py-2.5 border-b border-x-0 border-t-0 border-solid border-line">
         <div className="flex items-center gap-2 min-w-0">

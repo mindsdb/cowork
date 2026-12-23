@@ -97,7 +97,7 @@ export default function MoveToProjectModal({ open, tasks = [], projects = [], on
   const currentLabel = currentName ? projectLabelByName(projects, currentName) : '';
   const reveal = sharingOn ? moveRevealLine(t, tasks, target, projects, { teams, orgName }) : null;
 
-  const ROW_CLASS = 'flex items-center gap-2 w-full text-left py-2 px-3 rounded-[9px] cursor-pointer text-13';
+  const ROW_CLASS = 'flex items-center gap-2 w-full text-left py-2 px-3 rounded-lg cursor-pointer text-13';
 
   const submit = async () => {
     if (!canConfirm) return;

@@ -1,7 +1,7 @@
 .code-preview-scrim { display: none; }
 .code-preview { position: relative; display: flex; flex: 0 0 48%; width: 48%; min-width: 440px; min-height: 0; flex-direction: column; border-left: 1px solid var(--line); background: var(--surface); }
 .code-preview__header { min-height: 60px; padding: 13px 12px 10px 15px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: var(--space-2-5); }
-.code-preview__title { margin-top: 3px; color: var(--ink); font-size: var(--text-13); font-weight: 620; }
+.code-preview__title { margin-top: var(--space-1); color: var(--ink); font-size: var(--text-13); font-weight: 620; }
 .code-preview__actions { display: flex; align-items: center; gap: var(--space-0-5); }
 .code-preview__toolbar { min-height: 44px; padding: 6px 10px 6px 13px; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2-5); border-bottom: 1px solid var(--line); }
 .code-preview__toolbar > code { min-width: 0; overflow: hidden; color: var(--ink-4); font: var(--text-xs) var(--font-mono); text-overflow: ellipsis; white-space: nowrap; }

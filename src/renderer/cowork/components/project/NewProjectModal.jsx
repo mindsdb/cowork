@@ -55,12 +55,10 @@ function FileList({ files, onRemove }) {
             {t('newProjectModal.fileSizeKb', { size: Math.ceil(f.size / 1024) })}
           </span>
           <Tooltip content={t('newProjectModal.remove')}>
-            <button
-              type="button"
+            <Button variant="subtle" size="xxs" icon
               onClick={() => onRemove(i)}
-              aria-label={t('newProjectModal.remove')}
-              className="bg-transparent border-0 p-0 text-ink-4 hover:text-danger cursor-pointer inline-grid place-items-center w-[20px] h-[20px] rounded"
-            >×</button>
+              aria-label={t('newProjectModal.remove')} className="shrink-0"
+            >×</Button>
           </Tooltip>
         </div>
       ))}
@@ -281,7 +279,7 @@ export default function NewProjectModal({ open, onClose, onCreated, from }) {
                 if (e.key === 'Enter') { e.preventDefault(); create(); }
               }}
               style={{
-                padding: '9px 11px', borderRadius: 7,
+                padding: 'var(--space-2) var(--space-3)', borderRadius: 'var(--r-8)',
                 background: 'var(--surface-2)',
                 border: '1px solid var(--line)',
                 color: 'var(--ink)',
@@ -296,7 +294,7 @@ export default function NewProjectModal({ open, onClose, onCreated, from }) {
             optional
             help={
               <>
-                {t('newProjectModal.savedAs')} <code className="font-[family-name:var(--font-mono)] bg-surface-2 py-[1px] px-1 rounded-[3px] text-ink-3">.anton/anton.md</code>
+                {t('newProjectModal.savedAs')} <code className="font-[family-name:var(--font-mono)] bg-surface-2 py-px px-1 rounded-sm text-ink-3">.anton/anton.md</code>
               </>
             }
           >
@@ -308,7 +306,7 @@ export default function NewProjectModal({ open, onClose, onCreated, from }) {
               disabled={busy}
               spellCheck={false}
               style={{
-                padding: '9px 11px', borderRadius: 7,
+                padding: 'var(--space-2) var(--space-3)', borderRadius: 'var(--r-8)',
                 background: 'var(--surface-2)',
                 border: '1px solid var(--line)',
                 color: 'var(--ink)',
@@ -384,7 +382,7 @@ export default function NewProjectModal({ open, onClose, onCreated, from }) {
               onDragLeave={() => setDragActive(false)}
               onDrop={onDrop}
               onClick={() => !busy && fileInputRef.current?.click()}
-              className="py-5 px-4 rounded-[9px] text-ink-3 font-[family-name:var(--font-body)] text-13 text-center [transition:border-color_var(--dur-hover)_ease,background_var(--dur-hover)_ease,color_var(--dur-hover)_ease]"
+              className="py-5 px-4 rounded-lg text-ink-3 font-[family-name:var(--font-body)] text-13 text-center [transition:border-color_var(--dur-hover)_ease,background_var(--dur-hover)_ease,color_var(--dur-hover)_ease]"
               style={{
                 // Dynamic (dragActive / busy) — the fill, dashed border colour,
                 // and cursor all depend on drag + busy state.

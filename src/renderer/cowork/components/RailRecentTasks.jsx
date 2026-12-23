@@ -103,7 +103,7 @@ export default function RailRecentTasks({ icon, label, active = false, tasks, se
       <Popover.Portal>
         <Popover.Positioner side="right" align="start" sideOffset={10} style={{ zIndex: 90 }}>
           <Popover.Popup
-            className="bg-surface rounded-[14px] shadow-sh-popup overflow-hidden outline-none font-body"
+            className="bg-surface rounded-xl shadow-sh-popup overflow-hidden outline-none font-body"
             style={{ width: 'min(360px, 92vw)' }}
             initialFocus={false}
             onMouseEnter={hoverIn}
@@ -132,7 +132,7 @@ export default function RailRecentTasks({ icon, label, active = false, tasks, se
                     <span className="recent-row__title flex-1 min-w-0 text-left">{task.title || t('recents.untitled')}</span>
                     {activeIds?.has?.(task.id) && (
                       <span
-                        className="pulse-dot inline-block w-[7px] h-[7px] mx-[7.5px] shrink-0 rounded-full bg-accent shadow-[0_0_0_2px_color-mix(in_srgb,var(--sage-500)_18%,transparent)]"
+                        className="pulse-dot inline-block w-[7px] h-[7px] mx-2 shrink-0 rounded-full bg-accent shadow-[0_0_0_2px_color-mix(in_srgb,var(--sage-500)_18%,transparent)]"
                         title={t('sidebar.agentWorking', { agent: agentLabel || 'Anton' })}
                         aria-label={t('sidebar.active')}
                       />

@@ -150,7 +150,7 @@ export default function ComputersSettingsSection() {
             const confirming = revokingId === computer.id;
             return (
               <div key={computer.id} className="flex items-center gap-3 py-3">
-                <span className="relative grid h-9 w-9 shrink-0 place-items-center rounded-[9px] border border-solid border-line bg-surface-2 text-ink-3">
+                <span className="relative grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-solid border-line bg-surface-2 text-ink-3">
                   <Icon of={Monitor} size={16} />
                   <i className={`absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full border-2 border-solid border-[var(--surface)] ${computer.status === 'online' ? 'bg-[var(--ok)]' : 'bg-ink-4'}`} />
                 </span>
@@ -210,7 +210,7 @@ export default function ComputersSettingsSection() {
 
       <SettingsGroup title={t('computers.cloudTitle')}>
         <div className="flex items-center gap-3 py-4">
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[9px] border border-solid border-line bg-surface-2 text-ink-4">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-solid border-line bg-surface-2 text-ink-4">
             <Icon of={Cloud} size={16} />
           </span>
           <div className="min-w-0 flex-1">

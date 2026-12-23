@@ -31,7 +31,7 @@
   border-bottom: 1px solid var(--info-border);
 }
 .doc-version-bar__icon { display: inline-flex; color: var(--accent-2); }
-.doc-version-bar__text { flex: 1 1 220px; min-width: 0; display: grid; gap: 1px; }
+.doc-version-bar__text { flex: 1 1 220px; min-width: 0; display: grid; gap: var(--space-0-5); }
 .doc-version-bar__title { font-size: var(--text-sm); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .doc-version-bar__title b { font-weight: 600; color: var(--ink); }
 .doc-version-bar__what { color: var(--ink-3); }
@@ -45,7 +45,7 @@
 .doc-block--changed::after { content: ''; position: absolute; left: -14px; top: 2px; bottom: 2px; width: 3px; }
 
 /* The confirmation */
-.doc-restore { padding: 22px 22px 18px; }
+.doc-restore { padding: var(--space-6) var(--space-6) var(--space-4); }
 .doc-restore__icon {
   width: 40px; height: 40px; border-radius: 50%; margin-bottom: var(--space-3);
   display: grid; place-items: center; background: var(--accent-bg); color: var(--accent-2);
@@ -83,7 +83,7 @@
 /* The agent still writing as a restore is confirmed: the header's pulse, in the accent. */
 .doc-restore__notes li.doc-restore__agent { color: var(--ink-2); align-items: center; }
 .doc-restore__pulse {
-  flex: none; width: 7px; height: 7px; margin: 0 4px 0 3px; border-radius: 50%;
+  flex: none; width: 7px; height: 7px; margin: 0 var(--space-1) 0 var(--space-1); border-radius: 50%;
   background: var(--accent); animation: doc-pulse 1.2s ease-in-out infinite;
 }
 @media (prefers-reduced-motion: reduce) { .doc-restore__pulse { animation: none; } }

@@ -277,7 +277,7 @@ function FinishedRow({ task, summary, onSelect }) {
   }, [task, state]);
   return (
     <HomeTaskRow
-      marker={<span aria-hidden="true" className="inline-flex shrink-0 text-success mt-[3px]">{Ico.check(14)}</span>}
+      marker={<span aria-hidden="true" className="inline-flex shrink-0 text-success mt-1">{Ico.check(14)}</span>}
       title={task.title}
       line={finishedLine(t, task, summary)}
       onClick={() => {
@@ -1262,10 +1262,10 @@ export default function HomeView({
         <div className="home-compose-area w-full flex flex-col items-center [animation:boot-fadein_500ms_ease-out_both]">
           {blocked ? (
             <div className="home-connect-card">
-              <span className="w-9 h-9 rounded-[9px] inline-flex items-center justify-center bg-[var(--primary-50)] text-[var(--primary-700)] shrink-0">{Ico.key(20)}</span>
+              <span className="w-9 h-9 rounded-lg inline-flex items-center justify-center bg-[var(--primary-50)] text-[var(--primary-700)] shrink-0">{Ico.key(20)}</span>
               <div className="home-connect-card__body">
                 <div className="text-base font-[650] text-strong">{PLATFORM_UI ? t('home.connectProvider.title') : t('home.connectProvider.operatorTitle')}</div>
-                <div className="text-sm text-[var(--ink-2)] mt-[3px]">{PLATFORM_UI
+                <div className="text-sm text-[var(--ink-2)] mt-1">{PLATFORM_UI
                   ? t(billingCopyKey('home.connectProvider.body'))
                   : t('home.connectProvider.operatorBody')}</div>
               </div>

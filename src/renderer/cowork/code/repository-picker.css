@@ -9,7 +9,7 @@ body[data-theme="dark"] .code-repository-picker__header img { filter: invert(1);
 .code-repository-picker__results button:hover:not(:disabled) { background: var(--accent-bg); }
 .code-repository-picker button:focus-visible { outline: 0; box-shadow: var(--ring); }
 .code-repository-picker__results button:disabled { opacity: .55; cursor: default; }
-.code-repository-picker__identity { display: grid; gap: 3px; min-width: 0; flex: 1; }
+.code-repository-picker__identity { display: grid; gap: var(--space-1); min-width: 0; flex: 1; }
 .code-repository-picker__identity strong { color: var(--ink); font-size: var(--text-sm); font-weight: 550; overflow-wrap: anywhere; }
 .code-repository-picker__identity small { font-size: var(--text-xs); color: var(--ink-3); }
 .code-repository-picker__action { flex: none; font-size: var(--text-xs); color: var(--accent); }

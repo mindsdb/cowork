@@ -1,3 +1,4 @@
+import Button from '../ui/Button';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import Ico from '../Icons';
@@ -69,29 +70,28 @@ export function TurnActions({
     <div className={`turn-actions${isLast ? ' is-last' : ''} ${align === 'right' ? 'justify-end' : 'justify-start'}`}>
       {onEdit && (
         <Tooltip content={t('turnActions.editTooltip')}>
-          <button type="button" className="turn-action-btn" onClick={onEdit} aria-label={t('turnActions.editAriaLabel')}>
+          <Button variant="subtle" size="sm" icon className="turn-action-btn" onClick={onEdit} aria-label={t('turnActions.editAriaLabel')}>
             {Ico.edit(ICON_SZ)}
-          </button>
+          </Button>
         </Tooltip>
       )}
       {canCopy && (
         <Tooltip content={copied ? t('turnActions.copied') : copyLabel}>
-          <button
-            type="button"
+          <Button variant="subtle" size="sm" icon
             className={`turn-action-btn${copied ? ' is-done' : ''}`}
             aria-label={copyLabel}
             disabled={status === 'copying'}
             onClick={() => void onCopy()}
           >
             {copied ? Ico.check(ICON_SZ) : Ico.copy(ICON_SZ)}
-          </button>
+          </Button>
         </Tooltip>
       )}
       {onDelete && (
         <Tooltip content={t('turnActions.delete')}>
-          <button type="button" className="turn-action-btn turn-action-btn--danger" aria-label={t('turnActions.delete')} onClick={onDelete}>
+          <Button variant="subtle" size="sm" icon className="turn-action-btn turn-action-btn--danger" aria-label={t('turnActions.delete')} onClick={onDelete}>
             {Ico.trash(ICON_SZ)}
-          </button>
+          </Button>
         </Tooltip>
       )}
       {children}

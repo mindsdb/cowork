@@ -72,7 +72,7 @@ const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
 const fieldInput = {
   width: '100%', boxSizing: 'border-box',
-  padding: '8px 10px', borderRadius: 7,
+  padding: 'var(--space-2) var(--space-2-5)', borderRadius: 'var(--r-8)',
   background: 'var(--surface-2)',
   border: '1px solid var(--line)',
   color: 'var(--ink)',
@@ -85,7 +85,7 @@ const fieldInput = {
 // bordered var(--surface) look used in bordered form fields elsewhere).
 const fieldSelectStyle = {
   background: 'var(--surface-2)',
-  borderRadius: 7,
+  borderRadius: 'var(--r-8)',
 };
 
 const NO_PROJECTS = [];
@@ -590,7 +590,7 @@ function WeekdayToggles({ days, onChange, label }) {
     <div
       role="group"
       aria-label={label}
-      className="inline-flex items-center gap-0.5 rounded-[7px] border border-line bg-surface-2 p-0.5"
+      className="inline-flex items-center gap-0.5 rounded-lg border border-line bg-surface-2 p-0.5"
     >
       {WEEKDAY_ORDER.map((day) => {
         const name = weekdayName(day);
@@ -602,7 +602,7 @@ function WeekdayToggles({ days, onChange, label }) {
             aria-label={name}
             title={name}
             className={[
-              'inline-flex h-[30px] min-w-[30px] cursor-pointer items-center justify-center rounded-[5px] border-0 px-1',
+              'inline-flex h-[30px] min-w-[30px] cursor-pointer items-center justify-center rounded-md border-0 px-1',
               'bg-transparent text-sm font-medium text-ink-3 hover:text-ink-2',
               'data-[pressed]:bg-accent-bg data-[pressed]:text-accent',
               'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent',

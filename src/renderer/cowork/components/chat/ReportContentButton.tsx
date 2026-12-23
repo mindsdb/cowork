@@ -1,3 +1,4 @@
+import Button from '../ui/Button';
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import { isMobileShell } from '../../../lib/mobileShell';
@@ -10,7 +11,7 @@ import Tooltip from '../ui/Tooltip';
 type TriggerProps = { 'aria-label': string; disabled?: boolean; onClick: () => void; children: ReactNode };
 
 function TurnActionTrigger({ children, ...props }: TriggerProps) {
-  return <button type="button" className="turn-action-btn" {...props}>{children}</button>;
+  return <Button variant="subtle" size="sm" icon className="turn-action-btn" {...props}>{children}</Button>;
 }
 
 // `trigger` lets a surface draw the button as its own controls are drawn;

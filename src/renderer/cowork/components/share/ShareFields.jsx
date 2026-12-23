@@ -21,7 +21,7 @@
 
 import { Fragment } from 'react';
 import Ico from '../Icons';
-import { Alert, Select, Spinner, Tooltip } from '../ui';
+import { Alert, Button, Select, Spinner, Tooltip } from '../ui';
 import RecipientField from '../RecipientField';
 import { RecipientRow, useRecipientItems } from '../RecipientRows';
 import { useAccountUser } from '../../hooks/useAccountUser';
@@ -45,7 +45,6 @@ export const GENERAL_KEY = 'general';
 
 const NONE = Object.freeze([]);
 const ROW_LIST = 'm-0 flex min-w-0 list-none flex-col p-0';
-const ICON_BUTTON = 'inline-grid shrink-0 place-items-center w-[28px] h-[28px] rounded-md bg-transparent border-0 cursor-pointer text-ink-4 hover:bg-surface-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2';
 
 /* What a row says while its save runs, or after it failed. */
 function RowStatus({ rowKey, status }) {
@@ -104,14 +103,13 @@ function RemoveButton({ name, onClick, disabled, lockReason = null }) {
   const { t } = useTranslation('library');
   return (
     <Tooltip content={lockReason || t('recipients.removeTooltip')}>
-      <button
-        type="button"
+      <Button variant="subtle" size="sm" icon
         aria-label={t('recipients.remove', { name })}
         aria-disabled={lockReason ? 'true' : undefined}
         onClick={lockReason ? (e) => e.preventDefault() : onClick}
         disabled={disabled}
-        className={`${ICON_BUTTON}${lockReason ? ' cursor-default opacity-50' : ''}`}
-      >{Ico.trash(14)}</button>
+        className="shrink-0"
+      >{Ico.trash(14)}</Button>
     </Tooltip>
   );
 }
@@ -169,7 +167,7 @@ function GeneralAccessRow({
       <span className="flex items-center gap-1">
         <span className="font-body text-sm text-ink-3" data-testid="share-org-role">{orgRoleFixed.label}</span>
         <Tooltip content={orgRoleFixed.hint}>
-          <button type="button" aria-label={orgRoleFixed.hint} className={ICON_BUTTON}>{Ico.info(12)}</button>
+          <Button variant="subtle" size="sm" icon aria-label={orgRoleFixed.hint} className="shrink-0">{Ico.info(12)}</Button>
         </Tooltip>
       </span>
     ) : (

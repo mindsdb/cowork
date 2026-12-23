@@ -313,7 +313,7 @@ function RecentItem({ task, onClick, projects, onPin, onUnpin, onRename, onDelet
           >
             {isActive ? (
               <span
-                className="pulse-dot inline-block w-[7px] h-[7px] mr-[7.5px] rounded-full bg-accent shadow-[0_0_0_2px_color-mix(in_srgb,var(--sage-500)_18%,transparent)]"
+                className="pulse-dot inline-block w-[7px] h-[7px] mr-2 rounded-full bg-accent shadow-[0_0_0_2px_color-mix(in_srgb,var(--sage-500)_18%,transparent)]"
                 title={t('sidebar.agentWorking', { agent: agentLabel || 'Anton' })}
                 aria-label={t('sidebar.active')}
               />
@@ -330,7 +330,7 @@ function RecentItem({ task, onClick, projects, onPin, onUnpin, onRename, onDelet
             role="button"
             aria-label={t('sidebar.taskMenu')}
             onClick={openMenu}
-            className="absolute right-0 top-1/2 -translate-y-1/2 inline-flex w-[22px] h-[22px] items-center justify-center text-ink-3 rounded-[5px] cursor-pointer hover:bg-surface-2 hover:text-ink [transition:opacity_var(--dur-hover)_ease,background_var(--dur-hover)_ease,color_var(--dur-hover)_ease]"
+            className="absolute right-0 top-1/2 -translate-y-1/2 inline-flex w-[22px] h-[22px] items-center justify-center text-ink-3 rounded-md cursor-pointer hover:bg-surface-2 hover:text-ink [transition:opacity_var(--dur-hover)_ease,background_var(--dur-hover)_ease,color_var(--dur-hover)_ease]"
             style={{ opacity: showKebab ? 1 : 0, pointerEvents: showKebab ? 'auto' : 'none' }}
           >
             {Ico.moreVert(14)}
@@ -757,7 +757,7 @@ export default function Sidebar({
 
   return (
     <aside
-      className={`app-sidebar${collapsed ? ' collapsed' : ''} shrink-0 h-full bg-[var(--sidebar-bg,var(--surface))] border border-solid border-line rounded-[14px] shadow-sh-2 origin-left flex flex-col overflow-hidden will-change-[width] [transition:width_var(--dur-layout)_var(--ease-out)]`}
+      className={`app-sidebar${collapsed ? ' collapsed' : ''} shrink-0 h-full bg-[var(--sidebar-bg,var(--surface))] border border-solid border-line rounded-xl shadow-sh-2 origin-left flex flex-col overflow-hidden will-change-[width] [transition:width_var(--dur-layout)_var(--ease-out)]`}
       style={{
         // Dynamic-only: the transition lives in the className above.
         // Collapsed, the sidebar narrows to its icon rail (ENG-4923); on
@@ -767,30 +767,19 @@ export default function Sidebar({
     >
       {collapsed ? rail : (
       <>
-      {/* Top chrome row: traffic-light pad + collapse/search + ANTON wordmark.
-          padding-top reduced from 14 → 9 to bring the buttons + wordmark
-          5px upward, so they line up with the macOS traffic lights at
-          their new (x:18, y:22) position. */}
+      {/* Only the macOS desktop window needs space for traffic lights.
+          The 28px controls sit 8px from the top to center them at y=22. */}
       <div
         className="anton-sidebar__chrome drag-region shrink-0"
-        // cascade-forced: overrides .anton-sidebar__chrome's default
-        // `padding: 14px 14px 8px` — also dynamic: only the macOS desktop
-        // app draws traffic lights inside the window, so only it needs the
-        // wide left inset. Windows and Linux keep their native title bar
-        // (ENG-4415).
-        style={{ padding: `9px 14px 8px ${hasTrafficLights ? 88 : 14}px` }}
+        style={hasTrafficLights ? { paddingLeft: 88, paddingRight: 'var(--space-2)' } : undefined}
       >
         {/* Collapse + search icons, then a middle-dot separator, then the
-            ANTON wordmark. On macOS and the web the cluster sits against the
+            wordmark. On macOS and the web the cluster sits against the
             right edge (on macOS the left half is the traffic-light pad). On
             Windows and Linux there is nothing to clear, so it starts at the
             left edge (ENG-4415). */}
         {(host.isWeb || hasTrafficLights) && <div className="flex-1" />}
-        <div
-          className={cn(host.isWeb || hasTrafficLights ? 'anton-sidebar__chrome-left ml-auto' : 'anton-sidebar__chrome-left', 'gap-1')}
-          // cascade-forced: overrides .anton-sidebar__chrome-left's default
-          // `gap: 14px` with a tighter 4px for this cluster.
-        >
+        <div className={cn('anton-sidebar__chrome-left', (host.isWeb || hasTrafficLights) && 'ml-auto')}>
           <div className="anton-sidebar__chrome-buttons">
             {/* Collapse button — always mounted so the search icon
                 next to it never shifts when the host route changes
@@ -805,20 +794,16 @@ export default function Sidebar({
               const canToggle = typeof onToggleCollapsed === 'function';
               return (
                 <Tooltip content={canToggle ? `${t('sidebar.collapse')}  (${shortcut('B')})` : ''}>
-                  <button
-                    className="icon-btn [-webkit-app-region:no-drag] origin-center"
+                  <Button variant="subtle" size="sm" icon
+                    className="[-webkit-app-region:no-drag] origin-center"
                     onClick={canToggle ? onToggleCollapsed : undefined}
                     disabled={!canToggle}
                     aria-hidden={canToggle ? undefined : 'true'}
                     tabIndex={canToggle ? undefined : -1}
                     aria-label={canToggle ? t('sidebar.collapse') : undefined}
                     style={{
-                      // All dynamic (canToggle-gated), plus `transition` stays
-                      // inline: .icon-btn sets its own `transition: background
-                      // var(--dur-hover), color var(--dur-hover)` — a Tailwind class would lose that
-                      // cascade tie (same specificity, .icon-btn declared later
-                      // in the stylesheet), silently dropping this custom
-                      // opacity/transform/filter transition.
+                      // Keep the collapse animation inline so it overrides Button's
+                      // default transition when the sidebar changes state.
                       opacity: canToggle ? 1 : 0,
                       // Slight scale + tilt + blur on hide so the
                       // motion is recognisable from the corner of the
@@ -837,25 +822,25 @@ export default function Sidebar({
                     }}
                   >
                     {Ico.sidebarCollapseLeft(16)}
-                  </button>
+                  </Button>
                 </Tooltip>
               );
             })()}
             <Tooltip content={`${t('search.ariaLabel')}  (${shortcut('K')})`}>
-              <button
-                className="icon-btn [-webkit-app-region:no-drag]"
+              <Button variant="subtle" size="sm" icon
+                className="[-webkit-app-region:no-drag]"
                 onClick={onOpenSearch}
                 aria-label={t('search.ariaLabel')}
               >
                 {Ico.search(16)}
-              </button>
+              </Button>
             </Tooltip>
             {notices && <NoticeBell {...notices} />}
           </div>
           {(!navTitleHidden || navLogo || brandLogoUrl()) && (
             <span
               aria-hidden="true"
-              className="text-ink-3 opacity-50 text-13 select-none"
+              className="anton-sidebar__separator text-ink-3 opacity-50 text-13 select-none"
             >·</span>
           )}
           {(navLogo || brandLogoUrl()) && (
@@ -895,7 +880,7 @@ export default function Sidebar({
             size="lg"
             onClick={codeRoute ? onNewCodingTask : onNewTask}
             // cascade-forced: .btn sets `gap: 6px`; match the nav rows' 9px.
-            style={{ gap: 9 }}
+            style={{ gap: 'var(--space-2)' }}
           >
             {Ico.plus(14)}
             <span className="flex-1 text-left font-medium">{codeRoute ? t('sidebar.newCodeTask') : t('sidebar.newTask')}</span>
@@ -1182,14 +1167,12 @@ export default function Sidebar({
                   </button>
                 </Tooltip>
                 <Tooltip content={t('ui.toast.dismiss')}>
-                  <button
-                    type="button"
+                  <Button variant="subtle" size="xxs" icon
                     onClick={onDismissUpdate}
-                    aria-label={t('sidebar.update.dismiss')}
-                    className="bg-transparent border-0 py-0 px-0.5 m-0 cursor-pointer text-ink-3 text-base leading-none shrink-0"
+                    aria-label={t('sidebar.update.dismiss')} className="shrink-0"
                   >
                     ×
-                  </button>
+                  </Button>
                 </Tooltip>
               </div>
             );

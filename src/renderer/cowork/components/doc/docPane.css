@@ -30,8 +30,8 @@
    9px down the window, so the row also lifts 2px onto the buttons' line. */
 .doc-pane[data-corner='main'] { border-left-color: transparent; }
 .doc-root[data-corner='main'] > .doc-header {
-  padding-left: max(16px, calc(var(--titlebar-safe-left, 0px) - var(--doc-left, 0px)));
-  padding-bottom: min(4px, var(--titlebar-safe-left, 0px));
+  padding-left: max(var(--space-4), calc(var(--titlebar-safe-left, 0px) - var(--doc-left, 0px)));
+  padding-bottom: min(var(--space-1), var(--titlebar-safe-left, 0px));
 }
 .doc-header__icon { color: var(--ink-3); display: inline-grid; place-items: center; }
 /* Expand or full screen, then close, past a divider, as in the artifact viewer's header

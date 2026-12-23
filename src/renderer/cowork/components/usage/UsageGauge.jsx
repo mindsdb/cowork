@@ -368,7 +368,7 @@ function GaugePopover({ gauge, from, onManage, side, align, renderTrigger }) {
       <Popover.Portal>
         <Popover.Positioner side={side} align={align} sideOffset={10} style={{ zIndex: 90 }}>
           <Popover.Popup
-            className="bg-surface rounded-[14px] shadow-sh-popup overflow-hidden outline-none font-body"
+            className="bg-surface rounded-xl shadow-sh-popup overflow-hidden outline-none font-body"
             style={{ width: 'min(300px, 92vw)' }}
           >
             {gauge.state === 'error' && <GaugeError Title={Popover.Title} />}

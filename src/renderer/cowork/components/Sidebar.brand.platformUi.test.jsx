@@ -91,13 +91,13 @@ describe('Sidebar — brand row inset per platform', () => {
   it('starts the brand row at the left edge on the Windows desktop app', () => {
     setHost(false, false);
     render(<Sidebar {...baseProps} tasksStatus="ready" />);
-    expect(chrome().style.paddingLeft).toBe('14px');
+    expect(chrome().style.paddingLeft).toBe('');
     expect(document.querySelector('.anton-sidebar__chrome-left').classList.contains('ml-auto')).toBe(false);
   });
 
   it('keeps the web layout', () => {
     render(<Sidebar {...baseProps} tasksStatus="ready" />);
-    expect(chrome().style.paddingLeft).toBe('14px');
+    expect(chrome().style.paddingLeft).toBe('');
     expect(document.querySelector('.anton-sidebar__chrome-left').classList.contains('ml-auto')).toBe(true);
   });
 });

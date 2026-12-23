@@ -41,7 +41,7 @@ body[data-skin="8bit"] .browser-panel__wait-strip { border-top: 2px solid var(--
 .browser-panel__download-prompt { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1-5); padding: 4px 12px 4px 15px; border-bottom: 1px solid var(--line); color: var(--ink-3); font-size: var(--text-sm); white-space: normal; overflow-wrap: anywhere; }
 .browser-panel__download-text { flex: 1 1 12rem; min-width: 0; }
 /* What the person should know before typing into the pane. */
-.browser-panel__note { margin: 0; padding: 4px 12px 4px 15px; border-bottom: 1px solid var(--line); color: var(--ink-4); font-size: var(--text-xs); line-height: 1.4; }
+.browser-panel__note { margin: 0; padding: var(--space-1) var(--space-3) var(--space-1) var(--space-4); border-bottom: 1px solid var(--line); color: var(--ink-4); font-size: var(--text-xs); line-height: 1.4; }
 .browser-panel__note > summary { display: inline-flex; align-items: center; gap: var(--space-1); cursor: pointer; list-style: none; color: var(--ink-3); user-select: none; }
 .browser-panel__note > summary::-webkit-details-marker { display: none; }
 .browser-panel__note > summary::after { content: ''; width: 5px; height: 5px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-1px) rotate(45deg); transition: transform .18s ease; }
@@ -136,7 +136,7 @@ body[data-skin="8bit"] .browser-panel__address { border: 2px solid var(--ink); b
   .browser-panel__address-input { font-size: 16px; }
   .browser-panel__blank-input { height: 40px; }
   .browser-panel__address { height: 38px; }
-  .browser-panel__blank-title { font-size: 20px; overflow-wrap: anywhere; }
+  .browser-panel__blank-title { font-size: var(--text-xl); overflow-wrap: anywhere; }
 }
 
 /* Phones, in a task: the pane sits at the top of the chat column, no taller

@@ -149,7 +149,7 @@ export default function AccountSection({ isSsoConnected = false, ssoError = '', 
       <div className="flex items-center gap-3 py-4 px-5">
         {/* Avatar circle with initials */}
         <div
-          className="w-[44px] h-[44px] rounded-full shrink-0 bg-[color-mix(in_srgb,var(--accent)_18%,var(--surface))] border border-solid border-[color-mix(in_srgb,var(--accent)_35%,transparent)] inline-flex items-center justify-center text-[16px] font-bold text-accent select-none"
+          className="w-[44px] h-[44px] rounded-full shrink-0 bg-[color-mix(in_srgb,var(--accent)_18%,var(--surface))] border border-solid border-[color-mix(in_srgb,var(--accent)_35%,transparent)] inline-flex items-center justify-center text-lg font-bold text-accent select-none"
           aria-hidden="true">
           {accountInitials(accountUser)}
         </div>
@@ -216,7 +216,7 @@ export default function AccountSection({ isSsoConnected = false, ssoError = '', 
           { icon: <Icon of={Sparkle} size={16} />, label: t('account.signIn.features.unified.label'), desc: t('account.signIn.features.unified.desc') },
         ].map(({ icon, label, desc, soon }) => (
           <div key={label} className="flex gap-2.5 items-start">
-            <span className="text-[16px] leading-none text-accent mt-0.5 shrink-0 inline-flex items-center">{icon}</span>
+            <span className="text-lg leading-none text-accent mt-0.5 shrink-0 inline-flex items-center">{icon}</span>
             <div>
               <div className="text-13 font-[650] text-ink mb-0.5 flex items-center gap-1.5">
                 {label}

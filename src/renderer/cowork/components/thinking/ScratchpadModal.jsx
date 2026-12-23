@@ -157,7 +157,7 @@ export function ScratchpadModal({ open, onClose, steps = [], focusStepId = null 
                     className="min-w-[18px] justify-center tabular-nums"
                   >{t.cells.length}</Badge>
                   {active && (
-                    <span aria-hidden className="absolute left-2 right-2 bottom-[-1px] h-[2px] rounded-[1px] bg-accent" />
+                    <span aria-hidden className="absolute left-2 right-2 -bottom-px h-[2px] rounded-full bg-accent" />
                   )}
                 </button>
               );

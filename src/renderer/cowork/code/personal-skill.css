@@ -5,10 +5,10 @@
 .code-personal-skill__availability strong { color: var(--ink-2); font-size: var(--text-13); font-weight: 600; }
 .code-personal-skill__availability p { margin: var(--space-1) 0 0; color: var(--ink-3); font-size: var(--text-sm); line-height: 1.5; }
 .code-personal-skill > [role="alert"] { margin-top: var(--space-3); }
-.code-personal-skill__import { min-height: 220px; padding: 28px 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); border: 1px dashed var(--line-2); border-radius: 9px; text-align: center; }
+.code-personal-skill__import { min-height: 220px; padding: var(--space-6); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); border: 1px dashed var(--line-2); border-radius: var(--r-8); text-align: center; }
 .code-personal-skill__import strong { color: var(--ink); font-size: var(--text-md); }
 .code-personal-skill__import p { max-width: 360px; margin: 0; color: var(--ink-3); font-size: var(--text-13); line-height: 1.6; }
 .code-personal-skill__import small { color: var(--ink-4); font-size: var(--text-xs); }
 .code-personal-skill__preview { margin-top: var(--space-5); min-width: 0; color: var(--ink-2); font-size: var(--text-sm); overflow-wrap: anywhere; }
-.code-personal-skill__preview pre { max-height: 160px; margin: var(--space-2) 0 0; padding: var(--space-3); overflow: auto; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); font: var(--text-xs)/1.6 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.code-personal-skill__preview pre { max-height: 160px; margin: var(--space-2) 0 0; padding: var(--space-3); overflow: auto; border: 1px solid var(--line); border-radius: var(--r-8); background: var(--bg); font: var(--text-xs)/1.6 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .code-personal-skill__state { min-height: 180px; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: var(--space-4); color: var(--ink-3); }

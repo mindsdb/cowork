@@ -885,7 +885,7 @@ a[href],
      the textarea or overlay. */
   --composer-font-size: var(--text-md);
   --composer-line-height: 1.5;
-  --composer-padding: 16px 18px 4px;
+  --composer-padding: var(--space-4) var(--space-4) var(--space-1);
 }
 /* Font, line-height, and padding MUST match the textarea exactly — both
    consume the same custom properties from .composer-input-shell so any
@@ -1539,7 +1539,7 @@ body[data-theme="dark"] .btn.danger-solid:focus-visible {
   color: currentColor;
   background: color-mix(in srgb, currentColor 12%, transparent);
   border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
-  padding: 1px 5px;
+  padding: 1px var(--space-1);
   border-radius: var(--r-sm);
   margin-left: var(--space-1);
   opacity: 0.9;
@@ -1813,14 +1813,15 @@ button.card { font: inherit; color: inherit; text-align: left; width: 100%; }
    Token-driven; dark mode adds the cyan halo + glow on emphasis. */
 
 .anton-sidebar__chrome {
+  container: sidebar-chrome / inline-size;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: var(--space-3) var(--space-4) var(--space-2);
+  padding: var(--space-2) var(--space-4);
 }
 /* min-width: 0 lets the cluster shrink inside a narrow sidebar, so a long
    title truncates instead of running past the sidebar's edge (ENG-4415). */
-.anton-sidebar__chrome-left { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.anton-sidebar__chrome-left { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
 .anton-sidebar__chrome-buttons { display: flex; gap: var(--space-0-5); flex-shrink: 0; }
 
 .anton-sidebar__logo {
@@ -1853,6 +1854,17 @@ button.card { font: inherit; color: inherit; text-align: left; width: 100%; }
   overflow: clip;
   overflow-clip-margin: 14px;
   text-overflow: ellipsis;
+}
+/* The traffic lights leave little room for the name on a narrow Mac sidebar. */
+@container sidebar-chrome (max-width: 180px) {
+  .anton-sidebar__separator { display: none; }
+  .anton-sidebar__chrome-buttons { gap: 0; }
+  .anton-sidebar__wordmark {
+    font-size: var(--text-2xs);
+    letter-spacing: normal;
+    text-transform: none;
+    padding-right: 0;
+  }
 }
 body[data-theme="dark"] .anton-sidebar__wordmark {
   text-shadow: 0 0 14px var(--accent-glow);
@@ -2214,7 +2226,7 @@ body[data-theme="dark"] .sidebar-dock-divider { box-shadow: 0 -4px 10px -2px rgb
   display: inline-flex; align-items: center; justify-content: center;
   transition: opacity 180ms var(--ease-out, ease), transform 220ms var(--ease-out, ease);
 }
-.sidebar-rail__brand-logo img { width: 22px; height: 22px; object-fit: contain; border-radius: 5px; }
+.sidebar-rail__brand-logo img { width: 22px; height: 22px; object-fit: contain; border-radius: var(--r); }
 .sidebar-rail__brand-expand { opacity: 0; transform: scale(0.7) translateX(-3px); color: var(--ink-2); }
 .sidebar-rail__brand:hover .sidebar-rail__brand-logo,
 .sidebar-rail__brand-btn:focus-visible .sidebar-rail__brand-logo { opacity: 0; transform: scale(0.7); }
@@ -2544,8 +2556,8 @@ body[data-theme="dark"] .orbit-morph[data-state="done"] {
   position: fixed;
   inset: 0;
   display: flex;
-  padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right))
-    max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+  padding: max(var(--space-6), env(safe-area-inset-top)) max(var(--space-6), env(safe-area-inset-right))
+    max(var(--space-6), env(safe-area-inset-bottom)) max(var(--space-6), env(safe-area-inset-left));
   overflow-y: auto;
   color: var(--ink-2);
   font-family: var(--font-body);
@@ -2560,11 +2572,11 @@ body[data-theme="dark"] .orbit-morph[data-state="done"] {
    from its left edge. All spacing is here (8 px grid), never in callers. */
 .takeover__body { width: 100%; margin: auto; display: flex; flex-direction: column; gap: var(--space-4); text-align: start; overflow-wrap: anywhere; }
 .takeover__header { display: flex; flex-direction: column; align-items: center; gap: var(--space-3); margin-bottom: var(--space-2); text-align: center; }
-.takeover__title { margin: 0; font-family: var(--font-display); font-size: 24px; font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; color: var(--ink); }
+.takeover__title { margin: 0; font-family: var(--font-display); font-size: var(--text-xl); font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; color: var(--ink); }
 .takeover__title--sm { font-family: var(--font-body); font-size: var(--text-md); font-weight: 500; line-height: 1.5; letter-spacing: 0; color: var(--ink-2); }
 .takeover__status { font-size: var(--text-13); line-height: 1.6; color: var(--ink-3); }
 .takeover__status:empty { display: none; }
-.takeover__bar { height: 4px; border-radius: 2px; background: var(--surface-3); overflow: hidden; }
+.takeover__bar { height: 4px; border-radius: var(--r-pill); background: var(--surface-3); overflow: hidden; }
 .takeover__bar > span { display: block; height: 100%; background: var(--accent); transition: width var(--dur-layout) var(--ease-out); }
 .takeover__bar[data-indeterminate] > span { width: 35%; animation: takeover-sweep 1.4s ease-in-out infinite; }
 @keyframes takeover-sweep { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
@@ -2594,7 +2606,7 @@ li[data-state="failed"] > .takeover__step-mark { border-color: var(--danger); co
 .takeover__link { padding: 0; border: 0; background: none; font: 13px/1.5 var(--font-body); color: var(--ink-3); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; -webkit-app-region: no-drag; }
 .takeover__link:hover { color: var(--ink); }
 .takeover__link:disabled { opacity: 0.5; cursor: default; }
-.takeover__link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+.takeover__link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-2); }
 .takeover__panel-body { display: flex; gap: var(--space-2); padding: var(--space-3) var(--space-4); font-size: var(--text-13); line-height: 1.5; color: var(--ink-2); }
 .takeover__panel-foot { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); padding: var(--space-2-5) var(--space-4); border-top: 1px solid var(--card-border); font-size: var(--text-sm); color: var(--ink-3); }
 /* TakeoverLog: selectable, so an error can be copied. */
@@ -2611,7 +2623,7 @@ li[data-state="failed"] > .takeover__step-mark { border-color: var(--danger); co
 .takeover__footer button { padding: 0; border: 0; background: none; font: inherit; color: var(--ink-3); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; -webkit-app-region: no-drag; }
 .takeover__footer button:hover { color: var(--ink); }
 .takeover__footer button:disabled { opacity: 0.5; cursor: default; }
-.takeover__footer button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+.takeover__footer button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-2); }
 /* A centred "or" between the main way in and the alternatives under it. */
 .takeover__or { display: flex; align-items: center; gap: var(--space-3); font-size: var(--text-sm); color: var(--ink-4); }
 .takeover__or::before, .takeover__or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
@@ -2707,7 +2719,7 @@ li[data-state="failed"] > .takeover__step-mark { border-color: var(--danger); co
   display: inline-flex; color: var(--primary-700); flex: 0 0 auto;
 }
 .attachment-chip-body {
-  display: flex; flex-direction: column; gap: 1px; min-width: 0;
+  display: flex; flex-direction: column; gap: var(--space-0-5); min-width: 0;
 }
 .attachment-chip-name {
   font-size: var(--text-sm); font-weight: 600;
@@ -2767,7 +2779,7 @@ li[data-state="failed"] > .takeover__step-mark { border-color: var(--danger); co
      don't stack 12px + 10px and leave a tall band under the input line. */
   --composer-font-size: var(--text-md);
   --composer-line-height: 1.5;
-  --composer-padding: 4px 8px 8px;
+  --composer-padding: var(--space-1) var(--space-2) var(--space-2);
 }
 .chat-floating-composer .composer-textarea {
   font-family: var(--font-body);
@@ -3041,7 +3053,7 @@ body[data-skin="8bit"] .mshell-recent-chats { border-left-width: 2px; }
 /* The drawer's footer: who is signed in, and Log out. */
 .mshell__drawer-foot {
   flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
-  padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line);
+  padding: var(--space-3) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line);
 }
 .mshell__drawer-account { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-sm); color: var(--ink-3); }
 .mshell__logout {
@@ -3410,7 +3422,7 @@ body[data-theme="dark"] .mshell__drawer-title {
 .mshell__fab-menu-text {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: var(--space-0-5);
   min-width: 0;
 }
 .mshell__fab-menu-primary {
@@ -3545,7 +3557,7 @@ body[data-theme="dark"] .mshell__drawer-title {
     flex-direction: column;
     justify-content: center;
     text-align: center;
-    font-size: 24px;
+    font-size: var(--text-xl);
     line-height: 1.25;
     gap: var(--space-2);
     margin: 0 0 var(--space-4);
@@ -3639,7 +3651,7 @@ body[data-theme="dark"] .mshell__drawer-title {
     margin-top: 0;
     opacity: 1;
   }
-  .mshell .chat-transcript-col .turn-action-btn {
+  .mshell .chat-transcript-col .btn.icon.turn-action-btn {
     width: 36px;
     height: 40px;
     flex: none;
@@ -4093,26 +4105,9 @@ body[data-theme="dark"] .phase-check-done {
     background-image: none;
   }
 }
-.turn-action-btn {
-  width: 28px;
-  height: 28px;
-  border-radius: var(--r);
-  border: 0;
-  padding: 0;
-  background: transparent;
-  color: inherit;
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  transition: background var(--dur-hover) ease, color var(--dur-hover) ease;
-}
-.turn-action-btn:hover {
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
-  color: var(--accent);
-}
-.turn-action-btn--danger:hover { color: var(--danger); }
-.turn-action-btn.is-done { color: var(--accent); }
-.turn-action-btn:disabled { cursor: default; }
+.btn.turn-action-btn:hover,
+.btn.turn-action-btn.is-done { color: var(--accent); }
+.btn.turn-action-btn--danger:hover { color: var(--danger); }
 /* A failed copy says so beside the buttons; success is announced only. */
 .turn-actions__error {
   align-self: center;
@@ -4127,7 +4122,7 @@ body[data-theme="dark"] .phase-check-done {
    a real target, no overlap, and the same 40px the mobile shell uses. */
 @media (hover: none), (pointer: coarse) {
   .turn-actions { gap: var(--space-2); }
-  .turn-action-btn { width: 40px; height: 40px; }
+  .btn.icon.sm.turn-action-btn { width: 40px; height: 40px; }
 }
 
 .user-turn-attachment {
@@ -4158,7 +4153,7 @@ body[data-theme="dark"] .phase-check-done {
    a chat-message feel rather than a document banner. h3 is already
    15px in MarkdownContent, no adjustment needed. */
 .user-turn .markdown-content h1 {
-  font-size: 16px;
+  font-size: var(--text-lg);
   margin-top: 0;
   margin-bottom: var(--space-1);
 }
@@ -4185,7 +4180,7 @@ body[data-theme="dark"] .phase-check-done {
      calmer and drops another colored border from the transcript. */
   background: color-mix(in srgb, var(--ink) 6%, transparent);
   border-radius: var(--r-sm);
-  padding: 1px 5px;
+  padding: 1px var(--space-1);
   word-break: break-word;
 }
 /* Skill mention (/skill-name) in a sent message — plain text (no chip),
@@ -4813,7 +4808,7 @@ button.artifact-ref-pill:focus-visible { outline: 2px solid color-mix(in srgb, v
 .quick-edit-card-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .quick-edit-card-row { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-1-5) 0; border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
 .quick-edit-card-row:first-child { border-top: 0; padding-top: var(--space-0-5); }
-.quick-edit-card-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.quick-edit-card-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: var(--space-0-5); }
 .quick-edit-card-request { color: var(--ink-4); font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .quick-edit-card-summary { display: flex; align-items: baseline; gap: var(--space-1-5); color: var(--ink); font-size: var(--text-sm); line-height: 1.45; }
 .quick-edit-card-summary-text { min-width: 0; }
@@ -4821,7 +4816,7 @@ button.artifact-ref-pill:focus-visible { outline: 2px solid color-mix(in srgb, v
 .quick-edit-card-row .turn-action-btn { flex-shrink: 0; color: var(--ink-4); }
 .quick-edit-card-time { flex-shrink: 0; color: var(--ink-4); font-size: var(--text-xs); line-height: 1.6; font-variant-numeric: tabular-nums; }
 .quick-edit-card-row.is-undone .quick-edit-card-summary-text { color: var(--ink-4); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--ink-4) 70%, transparent); }
-.quick-edit-card-tag { flex-shrink: 0; padding: 1px 6px; border-radius: var(--r-pill); background: var(--surface-2); color: var(--ink-3); font-size: var(--text-2xs); font-weight: 600; letter-spacing: .02em; text-transform: uppercase; }
+.quick-edit-card-tag { flex-shrink: 0; padding: 1px var(--space-1-5); border-radius: var(--r-pill); background: var(--surface-2); color: var(--ink-3); font-size: var(--text-2xs); font-weight: 600; letter-spacing: .02em; text-transform: uppercase; }
 .quick-edit-card-more { align-self: flex-start; margin-left: -6px; height: 22px; padding: 0 var(--space-1-5); border: 0; border-radius: var(--r-8); background: transparent; color: var(--ink-3); font: 500 var(--text-xs)/1 var(--font-body); cursor: pointer; transition: background var(--dur-hover) ease, color var(--dur-hover) ease; }
 .quick-edit-card-more:hover { background: var(--ghost-hover); color: var(--ink); }
 /* Inside the user bubble, under the message (ENG-4227): a small chip on the

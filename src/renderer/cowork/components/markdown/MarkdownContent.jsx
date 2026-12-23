@@ -608,13 +608,13 @@ const _SIZES = {
   // chat defaults (and a comfortable line-height) for an elegant
   // reading column without sacrificing readability.
   dense: {
-    root: 'markdown-content space-y-2 break-words text-sm leading-[1.65] text-ink-2',
-    p: 'font-body text-sm leading-[1.65] text-ink-2 my-0 first:mt-0 last:mb-0',
+    root: 'markdown-content space-y-2 break-words text-sm leading-relaxed text-ink-2',
+    p: 'font-body text-sm leading-relaxed text-ink-2 my-0 first:mt-0 last:mb-0',
     h1: 's-h3 text-ink mt-3 mb-1.5',
     h2: 'font-display text-base font-semibold text-ink mt-3 mb-1.5',
     h3: 'font-display text-sm font-semibold text-ink-3 mt-2.5 mb-1',
-    ul: 'list-disc pl-5 my-1.5 text-sm leading-[1.65] text-ink-2 space-y-1',
-    ol: 'list-decimal pl-5 my-1.5 text-sm leading-[1.65] text-ink-2 space-y-1',
+    ul: 'list-disc pl-5 my-1.5 text-sm leading-relaxed text-ink-2 space-y-1',
+    ol: 'list-decimal pl-5 my-1.5 text-sm leading-relaxed text-ink-2 space-y-1',
     blockquote: 'border-l-2 border-line pl-3 italic text-ink-3 my-2 text-sm',
     li: 'text-ink-2 marker:text-ink-4',
     strong: 'font-semibold text-ink',
@@ -955,7 +955,7 @@ export const MarkdownContent = memo(function MarkdownContent({
       if (href.startsWith('engram:')) {
         return (
           <span
-            className="inline-flex items-baseline gap-1 align-middle ml-1 mr-0.5 rounded-md border border-line bg-surface-2 px-1.5 py-[1px] text-xs text-ink-3 leading-snug no-underline"
+            className="inline-flex items-baseline gap-1 align-middle ml-1 mr-0.5 rounded-md border border-line bg-surface-2 px-1.5 py-px text-xs text-ink-3 leading-snug no-underline"
             // Strip the children's <a> wrapper styling — react-markdown
             // hands us the linkified text as plain text children, so
             // we render straight into the chip.
