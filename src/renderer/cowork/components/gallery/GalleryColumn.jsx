@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, useInsertionEffect } from 
 import Ico from '../Icons';
 import { ActionBar, Button, Card, Input, Tabs, TabList, Tab } from '../ui';
 import { Crumb, CrumbSep } from '../ui/Crumb';
+import { SidePanel } from '../SidePanel';
 import { MarkdownContent } from '../markdown/MarkdownContent';
 import { answerMarkdown } from './galleryAnswer';
 import { useTranslation } from '../../../lib/i18n';
@@ -10,6 +11,7 @@ import { ALL_CATEGORIES, filterGallery, nameOfUseCase } from './galleryFilter';
 import { TASK_MODES, sampleLabel } from '../taskmodes/taskModes';
 import { Icon } from '../ui/Icon';
 import { samplePicture } from './samplePictures';
+import Thumbnail from './Thumbnail';
 import UseCaseStarts from './UseCaseStarts';
 import UseCaseList from './UseCaseList';
 
@@ -37,20 +39,14 @@ const SEARCH_SETTLE_MS = 1000;
 
 // The same pill tabs as the own-work panel on Home, wrapping rather than
 // scrolling sideways.
-const pillTab = 'mb-0 rounded-full border border-solid border-line-2 px-3 py-[5px] [font-family:inherit] text-[12.5px] font-medium text-[var(--frost-700)] hover:text-[var(--text-strong)] aria-[selected=true]:border-[var(--text-strong)] aria-[selected=true]:bg-[var(--text-strong)] aria-[selected=true]:text-[var(--surface-0)]';
-
-function Thumbnail({ src, className }) {
-  const [failed, setFailed] = useState(false);
-  if (failed) return <span aria-hidden="true" className={`${className} bg-surface-3`} />;
-  return <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} className={`${className} object-cover bg-surface-3`} />;
-}
+const pillTab = 'mb-0 rounded-full border border-solid border-line-2 px-3 py-1 [font-family:inherit] text-sm font-medium text-[var(--ink-2)] hover:text-[var(--ink)] aria-[selected=true]:border-[var(--ink)] aria-[selected=true]:bg-[var(--ink)] aria-[selected=true]:text-[var(--surface)]';
 
 function Meta({ entry }) {
   const { t } = useTranslation('shell');
   const english = useEnglish();
   const minutes = runMinutes(entry.seconds);
   const parts = [entryText(entry, english).badge, minutes ? t('gallery.minutes', { count: minutes }) : null].filter(Boolean);
-  return <span className="text-[12px] text-ink-3">{parts.join(' · ')}</span>;
+  return <span className="text-sm text-ink-3">{parts.join(' · ')}</span>;
 }
 
 function Row({ entry, onOpen, highlighted = false }) {
@@ -64,7 +60,7 @@ function Row({ entry, onOpen, highlighted = false }) {
     >
       <Thumbnail src={entry.thumbnail} className="w-[104px] h-[64px] rounded-md shrink-0" />
       <span className="min-w-0 flex-1 flex flex-col gap-1">
-        <span className="text-[14px] font-semibold text-ink leading-snug">{entryText(entry, english).title}</span>
+        <span className="text-base font-semibold text-ink leading-snug">{entryText(entry, english).title}</span>
         <Meta entry={entry} />
       </span>
     </button>
@@ -79,7 +75,7 @@ function FinishedCard({ entry, onOpen }) {
     <Card as="button" interactive flat padding="snug" data-entry-id={entry.id} onClick={onOpen} className="flex w-full items-center gap-3 text-left font-[inherit]">
       <Thumbnail src={entry.thumbnail} className="w-[104px] h-[64px] rounded-md shrink-0" />
       <span className="min-w-0 flex-1 flex flex-col gap-1">
-        <span className="text-[14px] font-semibold text-ink leading-snug">{entryText(entry, english).title}</span>
+        <span className="text-base font-semibold text-ink leading-snug">{entryText(entry, english).title}</span>
         <Meta entry={entry} />
       </span>
     </Card>
@@ -93,13 +89,13 @@ function PromptRow({ entry, onOpen }) {
       <span aria-hidden="true" className="inline-flex shrink-0 text-ink-3">
         {glyph ? <Icon of={glyph} size={16} /> : (Ico[entry.mode.icon] ?? Ico.sparkle)(16)}
       </span>
-      <span className="min-w-0 flex-1 text-[13.5px] text-ink leading-snug">{sampleLabel(entry.sample)}</span>
+      <span className="min-w-0 flex-1 text-base text-ink leading-snug">{sampleLabel(entry.sample)}</span>
       <span aria-hidden="true" className="inline-flex shrink-0 text-ink-4 group-hover:text-ink-2">{Ico.arrowUpLeft(14)}</span>
     </Card>
   );
 }
 
-const sectionTitle = 'm-0 text-[11px] font-semibold tracking-[0.06em] uppercase text-ink-3';
+const sectionTitle = 'm-0 text-xs font-semibold tracking-[0.06em] uppercase text-ink-3';
 
 function AnswerBlocks({ answer }) {
   const text = useMemo(() => answerMarkdown(answer), [answer]);
@@ -108,7 +104,7 @@ function AnswerBlocks({ answer }) {
       {text && <MarkdownContent text={text} variant="user" enableForms={false} enableCharts={false} animateStreamingWords={false} />}
       {answer.draft && (
         <div className="flex flex-col gap-1 rounded-lg border border-line bg-surface-2 p-3 text-body text-ink-2">
-          {answer.draft.label && <span className="text-[12px] font-semibold text-ink-3">{answer.draft.label}</span>}
+          {answer.draft.label && <span className="text-sm font-semibold text-ink-3">{answer.draft.label}</span>}
           <p className="m-0 whitespace-pre-line">{answer.draft.text}</p>
         </div>
       )}
@@ -124,8 +120,8 @@ function FileLink({ file, openExternal }) {
   return (
     <Card flat padding="snug" className="flex items-center justify-between gap-3">
       <span className="min-w-0 flex flex-col">
-        <span className="text-[13px] text-ink">{label}</span>
-        {file.what && <span className="text-[12px] text-ink-3">{file.what}</span>}
+        <span className="text-13 text-ink">{label}</span>
+        {file.what && <span className="text-sm text-ink-3">{file.what}</span>}
       </span>
       <Button size="sm" variant="default" onClick={() => openExternal(file.href)}>{Ico.download(14)} {t('gallery.download')}</Button>
     </Card>
@@ -153,6 +149,8 @@ function Example({ entry, openExternal }) {
 
 function Detail({ entry, position, total, query, onBack, onGallery = onBack, onStep, crumb, onStart, onOwnWork, onHide, openExternal, reserveCorner, focusRequest, homeState }) {
   const now = startsNow(entry, homeState);
+  // A report that refreshes is made from public data, not a sample.
+  const runNote = entry.sample?.refreshes || entry.sample?.publicData ? 'gallery.tryItPublicNote' : 'gallery.tryItNote';
   const { t } = useTranslation('shell');
   const headingRef = useRef(null);
   // Opening an example hides the row that had focus, which would drop focus to
@@ -176,7 +174,7 @@ function Detail({ entry, position, total, query, onBack, onGallery = onBack, onS
         </Button>
         <div className="flex items-center gap-1.5">
           <Button icon size="sm" variant="subtle" aria-label={t('gallery.previous')} data-step={-1} disabled={position <= 1} onClick={() => onStep(-1)}>{Ico.chevLeft(14)}</Button>
-          <span className="text-[12px] text-ink-3 min-w-[44px] text-center" aria-live="polite">{t('gallery.position', { current: position, total })}</span>
+          <span className="text-sm text-ink-3 min-w-[44px] text-center" aria-live="polite">{t('gallery.position', { current: position, total })}</span>
           <Button icon size="sm" variant="subtle" aria-label={t('gallery.next')} data-step={1} disabled={position >= total} onClick={() => onStep(1)}>{Ico.chevRight(14)}</Button>
           <Button icon size="sm" variant="subtle" className="ml-1" aria-label={t('gallery.hide')} onClick={onHide}>{Ico.close(14)}</Button>
         </div>
@@ -189,10 +187,10 @@ function Detail({ entry, position, total, query, onBack, onGallery = onBack, onS
         </nav>
         <Example entry={entry} openExternal={openExternal} />
         <h3 ref={headingRef} tabIndex={-1} className="outline-none m-0 text-[18px] font-semibold text-ink leading-snug">{entryText(entry, english).title}</h3>
-        {entry.description && <p className="m-0 text-[13px] leading-relaxed text-ink-2">{entry.description}</p>}
+        {entry.description && <p className="m-0 text-13 leading-relaxed text-ink-2">{entry.description}</p>}
         {entry.answer && (
           <section className="flex flex-col gap-2">
-            <h4 className="m-0 text-[11px] font-semibold tracking-[0.06em] uppercase text-ink-3">{t('gallery.whatItMade', { product: productName('Cowork') })}</h4>
+            <h4 className="m-0 text-xs font-semibold tracking-[0.06em] uppercase text-ink-3">{t('gallery.whatItMade', { product: productName('Cowork') })}</h4>
             <AnswerBlocks answer={entry.answer} />
           </section>
         )}
@@ -201,7 +199,7 @@ function Detail({ entry, position, total, query, onBack, onGallery = onBack, onS
             {files.map((file) => <FileLink key={file.href} file={file} openExternal={openExternal} />)}
           </div>
         )}
-        {facts.length > 0 && <p className="m-0 text-[12px] text-ink-3">{facts.join(' · ')}</p>}
+        {facts.length > 0 && <p className="m-0 text-sm text-ink-3">{facts.join(' · ')}</p>}
       </div>
       <div className={`px-4 py-3 border-t border-line flex flex-col gap-2 ${reserveCorner ? 'pr-12' : ''}`}>
         <ActionBar
@@ -209,7 +207,7 @@ function Detail({ entry, position, total, query, onBack, onGallery = onBack, onS
           primary={{ label: t(now ? 'gallery.tryIt' : 'gallery.start'), onClick: () => onStart(entry, now) }}
           secondary={takesOwnFile(entry) && onOwnWork ? { label: t('gallery.ownFile'), onClick: onOwnWork } : null}
         />
-        <p className="m-0 text-[12px] text-ink-3 text-right">{t(now ? 'gallery.tryItNote' : 'gallery.startNote')}</p>
+        <p className="m-0 text-sm text-ink-3 text-right">{t(now ? runNote : 'gallery.startNote')}</p>
       </div>
     </div>
   );
@@ -355,7 +353,10 @@ export default function GalleryColumn({
   // What an opened example steps through: on a use case its finished examples
   // only, since a sample prompt has no example to open and fills the box.
   const steps = useCase ? finished : list;
-  const opened = openId ? manifest?.entries.find((entry) => entry.id === openId) ?? null : null;
+  // The use case's own copy first: an example it shares starts under it.
+  const opened = openId
+    ? steps.find((entry) => entry.id === openId) ?? manifest?.entries.find((entry) => entry.id === openId) ?? null
+    : null;
   const index = opened ? steps.findIndex((entry) => entry.id === opened.id) : -1;
 
   const open = (entry, from) => {
@@ -398,14 +399,18 @@ export default function GalleryColumn({
     if (event.key === 'ArrowRight') step(1);
   };
 
+  const Frame = variant === 'panel' ? SidePanel : 'aside';
   const tabs = view ? [{ category: ALL_CATEGORIES, label: t('gallery.all') }, ...view.categories.map((name) => ({ category: name, label: name }))] : [];
 
   return (
-    <aside
+    // Beside Home it is the shared right-hand panel; in the phone's sheet it
+    // fills the sheet.
+    <Frame
       ref={asideRef}
       aria-labelledby="home-gallery-title"
       onKeyDown={onKeyDown}
-      className={`home-gallery flex flex-col min-h-0 h-full overflow-hidden bg-[var(--sidebar-bg,var(--surface))] ${variant === 'panel' ? 'border border-solid border-line rounded-[14px] shadow-sh-2' : ''} ${className}`}
+      {...(variant === 'panel' ? { floating: false } : null)}
+      className={`home-gallery flex flex-col min-h-0 h-full overflow-hidden ${variant === 'panel' ? '' : 'bg-[var(--sidebar-bg,var(--surface))]'} ${className}`}
     >
       {opened ? (
         <Detail
@@ -450,17 +455,17 @@ export default function GalleryColumn({
                 </span>
                 <h2 id="home-gallery-title" className="m-0 text-[19px] font-semibold text-ink">{modeLabel}</h2>
               </div>
-              {useCase.summary && <p className="m-0 text-[13px] leading-snug text-ink-2">{useCase.summary}</p>}
+              {useCase.summary && <p className="m-0 text-13 leading-snug text-ink-2">{useCase.summary}</p>}
             </div>
           </div>
         ) : (
         <div className="px-4 pt-4 flex flex-col gap-3">
           <div className="flex flex-col gap-1">
             <div className="flex items-center justify-between gap-3">
-              <h2 id="home-gallery-title" className="m-0 text-[17px] font-semibold text-ink">{t('gallery.title')}</h2>
+              <h2 id="home-gallery-title" className="m-0 text-lg font-semibold text-ink">{t('gallery.title')}</h2>
               <Button icon size="sm" variant="subtle" className="-mr-1.5" aria-label={t('gallery.hide')} onClick={() => onHide('button')}>{Ico.close(14)}</Button>
             </div>
-            <p className="m-0 text-[13px] leading-snug text-ink-2">{t('gallery.intro', { product: productName('Cowork') })}</p>
+            <p className="m-0 text-13 leading-snug text-ink-2">{t('gallery.intro', { product: productName('Cowork') })}</p>
           </div>
           {manifest && (
             <>
@@ -475,7 +480,7 @@ export default function GalleryColumn({
                 wrapperClassName="w-full"
               />
               <Tabs value={category} onValueChange={setCategory}>
-                <TabList className="flex-wrap gap-[6px] border-b-0" aria-label={t('gallery.tabsLabel')}>
+                <TabList className="flex-wrap gap-1.5 border-b-0" aria-label={t('gallery.tabsLabel')}>
                   {tabs.map((tab) => {
                     const count = view.counts[tab.category] ?? 0;
                     return (
@@ -505,18 +510,18 @@ export default function GalleryColumn({
           )}
           {!manifest && (
             <div ref={statusRef} tabIndex={-1} role="status" className="px-2 flex flex-col items-start gap-2 outline-none">
-              <p className="m-0 text-[13px] text-ink-2">{failure ? t('gallery.unavailable') : t('gallery.loading')}</p>
+              <p className="m-0 text-13 text-ink-2">{failure ? t('gallery.unavailable') : t('gallery.loading')}</p>
               {failure && onRetry && <Button variant="subtle" size="sm" onClick={retry}>{t('gallery.retry')}</Button>}
             </div>
           )}
           {manifest && view.searching && (
-            <p role="status" className="m-0 px-2 pb-1 text-[13px] text-ink-2">{t('gallery.results', { count: list.length })}</p>
+            <p role="status" className="m-0 px-2 pb-1 text-13 text-ink-2">{t('gallery.results', { count: list.length })}</p>
           )}
           {manifest && view.startHere.length > 0 && (
             <>
-              <h3 className="m-0 px-2 pt-1 text-[11px] font-semibold tracking-[0.06em] uppercase text-ink-3">{t('gallery.startHere')}</h3>
+              <h3 className="m-0 px-2 pt-1 text-xs font-semibold tracking-[0.06em] uppercase text-ink-3">{t('gallery.startHere')}</h3>
               {view.startHere.map((entry) => <Row key={`start-${entry.id}`} entry={entry} onOpen={() => open(entry, 'start_here')} highlighted />)}
-              <h3 className="m-0 px-2 pt-3 text-[11px] font-semibold tracking-[0.06em] uppercase text-ink-3">{t('gallery.allExamples')}</h3>
+              <h3 className="m-0 px-2 pt-3 text-xs font-semibold tracking-[0.06em] uppercase text-ink-3">{t('gallery.allExamples')}</h3>
             </>
           )}
           {manifest && !useCase && list.map((entry) => (
@@ -524,7 +529,7 @@ export default function GalleryColumn({
           ))}
           {manifest && useCase && finished.length > 0 && (
             <section aria-labelledby={finishedId} className="px-2 pt-1 pb-2 flex flex-col gap-2">
-              <h3 id={finishedId} className={sectionTitle}>{t('gallery.seeFinished')}</h3>
+              <h3 id={finishedId} className={sectionTitle}>{t(useCase.arrivals ? 'gallery.seeWorking' : 'gallery.seeFinished')}</h3>
               {finished.map((entry) => <FinishedCard key={entry.id} entry={entry} onOpen={() => open(entry, 'list')} />)}
             </section>
           )}
@@ -535,10 +540,10 @@ export default function GalleryColumn({
             </section>
           )}
           {manifest && list.length === 0 && (
-            <p className="m-0 px-2 text-[13px] text-ink-2">{t('gallery.noResults', { product: productName('Cowork') })}</p>
+            <p className="m-0 px-2 text-13 text-ink-2">{t('gallery.noResults', { product: productName('Cowork') })}</p>
           )}
         </div>
       </div>
-    </aside>
+    </Frame>
   );
 }

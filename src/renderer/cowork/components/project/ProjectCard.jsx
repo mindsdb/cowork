@@ -18,6 +18,7 @@ import { belongsToProject } from '../../lib/artifactProject';
 import SharedResourceAttribution from '../SharedResourceAttribution';
 import SharedProjectReference from './SharedProjectReference';
 import { isReservedProject } from '../../lib/sharedResourceAccess';
+import { DefaultProjectBadge, showsDefaultBadge } from './ProjectAccessTag';
 import i18n, { useTranslation } from '../../../lib/i18n';
 
 function tasksFor(project, tasks) {
@@ -73,15 +74,18 @@ function useProjectStats(project, { tasks = [], scheduled = [] }) {
     return () => { cancelled = true; };
   }, [project?.id, project?.path, project?.shared]);
 
+  const projectId = project?.id;
+  const projectPath = project?.path;
   useEffect(() => {
-    if (!project?.path) return;
+    if (!projectPath) return;
+    const identity = { id: projectId, path: projectPath };
     let cancelled = false;
     fetchArtifacts().then((data) => {
       if (cancelled || !Array.isArray(data)) return;
-      setArtCount(data.filter((a) => belongsToProject(a, project)).length);
-    }).catch(() => setArtCount(0));
+      setArtCount(data.filter((a) => belongsToProject(a, identity)).length);
+    }).catch(() => { if (!cancelled) setArtCount(0); });
     return () => { cancelled = true; };
-  }, [project?.path]);
+  }, [projectId, projectPath]);
 
   return {
     tasks: tasksFor(project, tasks).length,
@@ -252,6 +256,9 @@ function useProjectSlots({
     // counts, then who made it and when, in the same type.
     meta: (
       <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+        {/* The caller's default for new tasks (ENG-5823), first on the line
+            so the title row keeps its room for the name. */}
+        {showsDefaultBadge(project) && <span className="self-center"><DefaultProjectBadge project={project} /></span>}
         {active ? <StatusDot tone="success">{when}</StatusDot> : <span className="whitespace-nowrap">{when}</span>}
         {running > 0 && <span className="whitespace-nowrap text-accent"><span aria-hidden="true" className="text-ink-4">· </span>{t('projectCard.running', { count: running })}</span>}
         {cardStats.length > 0 && <span className="min-w-0"><span aria-hidden="true">· </span>{cardStats.map((s) => s.label).join(' · ')}</span>}

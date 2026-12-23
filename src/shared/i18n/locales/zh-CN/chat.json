@@ -1,12 +1,16 @@
 {
   "cardShell": {
     "notice": "通知",
-    "question": "问题"
+    "question": "问题",
+    "answered": "已回答",
+    "declined": "已拒绝",
+    "noLongerActive": "已失效",
+    "connection": "连接"
   },
   "chatView": {
     "connectIntro": {
       "clickToReopen": "点击重新打开表单",
-      "fillOutForm": "请在侧边面板中填写表单",
+      "fillOutForm": "请填写表单以完成连接",
       "cancel": "取消",
       "disconnect": "断开连接"
     },
@@ -33,6 +37,8 @@
       "spendCeiling": "已在此任务的 token 上限处停止。回复“继续”即可从中断处接着进行。",
       "roundCap": "已在此任务的步骤上限处停止。回复“继续”即可从中断处接着进行。",
       "timeLimit": "已在此任务的时间上限处停止。回复“继续”即可从中断处接着进行。",
+      "taskRefused": "助手拒绝了此任务。",
+      "partialRefusal": "助手完成了部分任务，并拒绝了其余部分。",
       "questionUnanswered": "已提前停止：有问题未得到回答。",
       "contentFilter": "模型的安全过滤器拦截了这条回复的一部分。请尝试换一种方式表述请求。",
       "userStopped": "已停止。"
@@ -83,7 +89,9 @@
       "openLinkTooltip": "在新标签页中打开产物的链接",
       "updatedSeeBelow": "已更新。最新版本见下方。",
       "previewThisVersion": "预览此版本",
-      "hideVersionPreview": "隐藏此版本"
+      "hideVersionPreview": "隐藏此版本",
+      "showing": "正在显示",
+      "kindOpen": "{kind} · 已在对话旁打开"
     },
     "kinds": {
       "provider": "提供商",
@@ -95,7 +103,8 @@
       "attachment": "附件",
       "conversation": "对话",
       "agent": "智能体",
-      "server": "服务器"
+      "server": "服务器",
+      "error": "错误"
     },
     "cards": {
       "taskStopped": "任务已停止",
@@ -208,8 +217,6 @@
       "title": "{who} 出现临时问题"
     },
     "header": {
-      "expandPanel": "展开面板",
-      "collapsePanel": "收起面板",
       "apps": "应用",
       "connectAppsAndData": "连接应用和数据",
       "projects": "项目",
@@ -257,7 +264,8 @@
       "stalledTitle": "响应已停滞",
       "stalledBody": "{product} 已收不到智能体的消息。回答可能仍在进行中，请等待其完成后再发送。",
       "serverBusyTitle": "服务器繁忙",
-      "coworkUnavailableTitle": "服务器没有响应"
+      "coworkUnavailableTitle": "服务器没有响应",
+      "genericTitle": "出了点问题"
     },
     "addon": {
       "sending": "正在发送…",
@@ -289,7 +297,15 @@
       "makePage": "做成一个页面",
       "schedule": "按计划运行",
       "scheduled": "已安排“{title}”",
-      "scheduledDone": "已安排 ✓"
+      "scheduledDone": "已安排 ✓",
+      "keepUpdated": "每周一更新",
+      "anotherTopic": "换个主题再做一份",
+      "forWhatISell": "为我卖的东西做一份",
+      "forMyProduct": "为我的产品写一份",
+      "withMyEmail": "用我的邮箱来做",
+      "saveDrafts": "在我的邮箱中保存为草稿",
+      "newLeads": "每个工作日添加新的",
+      "followUpsWeekdays": "每个工作日早上检查"
     }
   },
   "composer": {
@@ -352,7 +368,8 @@
       "noConnectors": "尚无连接器。请在 {link} 中添加。",
       "connectAppsAndData": "连接应用和数据",
       "enableConnector": "在此对话中启用 {name}",
-      "disableConnector": "在此对话中停用 {name}"
+      "disableConnector": "在此对话中停用 {name}",
+      "sharedWithYou": "与你共享"
     },
     "stop": "停止生成",
     "send": "发送",
@@ -373,6 +390,7 @@
   },
   "askUser": {
     "announcement": "智能体正在提问",
+    "needsAnswer": "需要你回复",
     "hintCustom": "…或在下方输入你自己的回答。",
     "hintSelectOnly": "请从上方选择一个选项，输入的回复不会被接受。点击“跳过”可输入其他内容。",
     "skip": "跳过",
@@ -449,7 +467,10 @@
     "cellTimedOutTitle": "此单元格已停止：超时或无响应。下一个单元格应更小，或将工作拆分到多个单元格中。",
     "cellTimedOut": "已超时",
     "cellErrorTitle": "此单元格以错误结束。",
-    "artifactBadge": "产物"
+    "artifactBadge": "产物",
+    "skillBadge": "技能",
+    "stepFailed": "失败",
+    "stepRecovered": "以错误结束"
   },
   "phaseProgress": {
     "thinking": {
@@ -543,11 +564,9 @@
       "askRetry": "让智能体重试",
       "dismiss": "关闭",
       "preparing": "正在准备表单…",
-      "specDidNotParse": "表单规范无法解析。",
-      "useSidePanel": "请在侧边面板中让智能体重试。",
-      "openInSidePanel": "在侧边面板中打开",
-      "form": "表单",
-      "fillItOut": " — 请在侧边面板中填写 →"
+      "askToResend": "请让智能体重新发送表单。",
+      "open": "打开表单",
+      "enterDetails": "请在表单中输入连接信息。"
     },
     "chart": {
       "invalidSpec": "图表规范无效",
@@ -608,6 +627,54 @@
           "placeholder": "在这里粘贴文档或附加文档，并说明演讲对象",
           "attachTitle": "附加你的文档",
           "attachHint": "Word、PDF 或文本，也可以粘贴到输入框"
+        }
+      }
+    },
+    "reports": {
+      "pillLabel": "报告",
+      "chipLabel": "报告",
+      "placeholder": "你想要一份关于什么的报告？",
+      "summary": "可通过链接分享并保持更新的答案、报告和仪表板。",
+      "samples": {
+        "0": "一份会自动更新的报告",
+        "1": "找出销售额下降的原因",
+        "2": "追踪各部门的月度 KPI",
+        "3": "比较本月与上月的销售额",
+        "4": "制作带筛选器的营销仪表板"
+      },
+      "arrivals": {
+        "automate": {
+          "heading": "看一份会自动更新的报告"
+        },
+        "analyze": {
+          "heading": "看看你的数据能告诉你什么"
+        },
+        "dashboard": {
+          "heading": "看一个一分钟做好的仪表板"
+        }
+      }
+    },
+    "email": {
+      "pillLabel": "邮件",
+      "chipLabel": "邮件",
+      "placeholder": "你要写给谁，为什么？",
+      "summary": "营销活动、首封邮件和跟进邮件，准备好供你发送。",
+      "samples": {
+        "0": "寻找新的潜在客户并写第一封邮件",
+        "1": "用四封邮件写一次产品发布",
+        "2": "找出没人回复的邮件",
+        "3": "调研潜在客户并起草首次联系邮件",
+        "4": "整理一份排好序的潜在客户名单"
+      },
+      "arrivals": {
+        "prospecting": {
+          "heading": "看看为你找到的下一批客户"
+        },
+        "marketing": {
+          "heading": "看看为你写好的完整邮件营销活动"
+        },
+        "follow-ups": {
+          "heading": "看看哪些邮件需要跟进"
         }
       }
     },
@@ -886,7 +953,12 @@
     "needsCredits": "你需要为账户添加额度才能使用语音模式。",
     "needsCreditsMobile": "语音模式需要账户中有额度。",
     "addCredits": "添加额度",
-    "askAdmin": "请让你所在组织的管理员充值。"
+    "askAdmin": "请让你所在组织的管理员充值。",
+    "stop": "停止",
+    "stopListening": "停止聆听并结束通话",
+    "tapForUpdate": "点按即可语音了解进展",
+    "activityStep": "正在：{step}",
+    "activityRequest": "处理中：{request}"
   },
   "connectorDraft": {
     "notSaved": "连接器模板 · 未保存",
@@ -973,5 +1045,16 @@
     "failed": "无法提交举报，请重试。",
     "rateLimited": "已达到每日举报上限。请稍后重试。",
     "retryAt": "已达到每日举报上限。请在 {when, date, short} {when, time, short} 后重试。"
+  },
+  "voiceFeed": {
+    "title": "语音活动",
+    "working": "进行中",
+    "done": "已完成",
+    "failed": "没有成功",
+    "asked": "等待你的回复",
+    "fromAnton": "来自 {agent}",
+    "tierAct": "在屏幕上",
+    "tierThink": "根据屏幕",
+    "tierAgent": "由 {agent} 处理"
   }
 }

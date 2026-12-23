@@ -76,6 +76,9 @@ export const SETTINGS_KEY_MAP = {
   memory_mode: 'memoryMode',
   episodic_memory: 'episodicMemory',
   browser_enabled: 'browserEnabled',
+  // "Talk to your Mac" (ENG-5748): off by default. Main follows it from the
+  // server's /computer/status, which the save tells it to read again.
+  computer_control_enabled: 'computerControlEnabled',
   // Whether the person approves consequential browser steps on a card (default
   // on; lib/browserPrefs.js reads anything but false as on).
   browser_approve_steps: 'browserApproveSteps',
@@ -222,7 +225,28 @@ export const STATIC_SETTINGS = {
   // overlay). `imageModelDefault` is the catalog's `default_for: ["image"]`.
   imageModels: [],
   imageModelDefault: '',
+  // Decision models MindsHub serves (ENG-5770): the recommended-models
+  // answer's `decisionModels` ids, in its order (filled at runtime by the
+  // overlay); their names ride `modelLabels`, a lock `modelEnabled`. Empty
+  // (no MindsHub key, or a MindsHub that lists none): Jev alone.
+  decisionModels: [],
+  // What an unset or unlisted decision model resolves to, while the list has any.
+  decisionModelDefault: '',
 };
+
+/* The recommended-models answer's `decisionModels`: model ids, in order.
+   Anything else is dropped, and a repeated id is kept once. */
+export function decisionModelsOf(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const id of raw) {
+    if (typeof id !== 'string' || !id.trim() || seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+  }
+  return out;
+}
 
 /** The image role's compiled default (ENG-4024), shown only when neither the
  *  saved setting nor the catalog names one. Same value as cowork-server's. */
@@ -390,6 +414,14 @@ export function mergeRecommendedModels(prev, rec, { keepOrder = false } = {}) {
     recommendedPair: overlayLists(base.recommendedPair, rec.recommendedPair),
     mindsCatalog,
     imageModels,
+    // The answer's list is the list (empty without a MindsHub key); an
+    // answer without the field (an older server) keeps ours.
+    decisionModels: Array.isArray(rec.decisionModels)
+      ? decisionModelsOf(rec.decisionModels)
+      : (Array.isArray(base.decisionModels) ? base.decisionModels : []),
+    decisionModelDefault: Array.isArray(rec.decisionModels)
+      ? (typeof rec.decisionModelDefault === 'string' ? rec.decisionModelDefault : '')
+      : (base.decisionModelDefault || ''),
     imageModelDefault: (typeof rec.imageModelDefault === 'string' && rec.imageModelDefault)
       || (imageListLive ? '' : base.imageModelDefault) || '',
     // Merged, not replaced: when the MindsHub fetch fails the server still
@@ -417,6 +449,10 @@ export function mergeRecommendedModels(prev, rec, { keepOrder = false } = {}) {
     // Which gate decides turns now. Sent by servers with Jev routing; an older
     // server sends nothing, and the Settings page keeps its older layout.
     routing: (rec.routing && typeof rec.routing === 'object') ? rec.routing : (base.routing ?? null),
+    // The model each role runs on now; differs from the saved pick while that model is unavailable.
+    resolvedModels: (rec.resolvedModels && typeof rec.resolvedModels === 'object') ? rec.resolvedModels : (base.resolvedModels ?? null),
+    // Whether the caller may change organization settings; an older server sends nothing, so they stay editable.
+    canManageOrg: typeof rec.canManageOrg === 'boolean' ? rec.canManageOrg : (base.canManageOrg ?? null),
     // Router model ids (MindsHub's `auto`). Moves with the MindsHub list; an older server sends none.
     routerModels: mindsHubRead && Array.isArray(rec.routerModels)
       ? rec.routerModels.filter((id) => typeof id === 'string' && id)

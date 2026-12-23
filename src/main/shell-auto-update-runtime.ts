@@ -381,8 +381,17 @@ async function stopServerForInstall(): Promise<void> {
  *  quitting within the launch window, the sidecar is started again and the
  *  install is re-armed, so the app the user still has open keeps its backend. */
 export async function installShellAutoUpdate(source: ShellInstallSource = 'user'): Promise<boolean> {
+  return (await queueShellInstall(source, false)) === true;
+}
+
+async function queueShellInstall(source: ShellInstallSource, checkTasks: boolean): Promise<RestartRequestResult> {
   if (!controller) return false;
   return withUpdateMaintenance(() => withServerMaintenance(async () => {
+    // Another apply may have held either queue since the first count.
+    if (checkTasks) {
+      const runningTasks = await countRunningTasks();
+      if (runningTasks === null || runningTasks > 0) return { confirm: true, runningTasks };
+    }
     const active = controller;
     if (!active?.beginInstall(source)) return false;
     const wasRunning = isServerRunning();
@@ -432,7 +441,7 @@ export async function requestShellInstall(options: { force?: boolean } = {}): Pr
     const runningTasks = await countRunningTasks();
     if (runningTasks === null || runningTasks > 0) return { confirm: true, runningTasks };
   }
-  return installShellAutoUpdate();
+  return queueShellInstall('user', !options.force);
 }
 
 export function registerShellAutoUpdateHandlers(): void {

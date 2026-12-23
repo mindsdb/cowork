@@ -21,7 +21,7 @@ import {
   INLINE_SANDBOX,
   clampInlineHeight,
 } from './ArtifactInlinePreview';
-import { PREVIEW_PARENT_SOURCE } from './usePreviewView';
+import { PREVIEW_PARENT_SOURCE, previewThemeVars } from './usePreviewView';
 import { widgetsOnScreen } from '../../lib/voice/screenWidgets';
 
 const artifact = {
@@ -72,6 +72,17 @@ afterEach(() => {
   delete document.body.dataset.theme;
 });
 
+describe('previewThemeVars', () => {
+  it("names the host's tokens, leaving out any it does not set", () => {
+    const tokens = { '--bg': ' #fafafa ', '--surface': '#fff', '--ink': '#111', '--ink-3': '#777', '--line': '#ddd', '--accent': '#d43f1e', '--card-radius': '12px', '--font-body': 'Inter, sans-serif' };
+    expect(previewThemeVars({ getPropertyValue: (name) => tokens[name] ?? '' })).toEqual({
+      bg: '#fafafa', surface: '#fff', text: '#111', muted: '#777', border: '#ddd', accent: '#d43f1e', radius: '12px', font: 'Inter, sans-serif',
+    });
+    expect(previewThemeVars({ getPropertyValue: (name) => (name === '--accent' ? '#123456' : '') })).toEqual({ accent: '#123456' });
+    expect(previewThemeVars(null)).toEqual({});
+  });
+});
+
 describe('clampInlineHeight', () => {
   it('keeps a reported height inside the inline range', () => {
     expect(clampInlineHeight(300.2)).toBe(301);
@@ -105,6 +116,14 @@ describe('ArtifactInlinePreview', () => {
     });
   });
 
+  it('mounts the frame with the name the loader registered for it', async () => {
+    loadHtmlPreview.mockResolvedValue({ kind: 'static', url: '', doc: '<p>chart</p>', frameName: 'cowork-artifact-frame-1', port: null, expiresAt: null });
+    render(<ArtifactInlinePreview artifact={artifact} title="Revenue by month" />);
+    setInView(true);
+    await frameShown();
+    expect(frame().getAttribute('name')).toBe('cowork-artifact-frame-1');
+  });
+
   it('frames the page with scripts only: no same-origin, popups, forms or modals', async () => {
     render(<ArtifactInlinePreview artifact={artifact} title={artifact.title} />);
     setInView(true);
@@ -134,6 +153,32 @@ describe('ArtifactInlinePreview', () => {
     post.mockClear();
     await act(async () => { document.body.dataset.theme = 'dark'; });
     await waitFor(() => expect(post).toHaveBeenCalledWith({ source: 'anton-preview-parent', type: 'theme', mode: 'dark' }, '*'));
+  });
+
+  // ENG-5738: a widget matches the host from these, as `--host-<name>`.
+  it("sends the host's look with the theme, and again when a skin or custom theme changes it", async () => {
+    document.body.style.setProperty('--accent', '#d43f1e');
+    document.body.style.setProperty('--surface', '#ffffff');
+    try {
+      render(<ArtifactInlinePreview artifact={artifact} title={artifact.title} />);
+      setInView(true);
+      await frameShown();
+      const post = vi.spyOn(frame().contentWindow, 'postMessage');
+
+      fireEvent.load(frame());
+      expect(post).toHaveBeenCalledWith({
+        source: PREVIEW_PARENT_SOURCE, type: 'theme', mode: 'light', vars: { accent: '#d43f1e', surface: '#ffffff' },
+      }, '*');
+
+      post.mockClear();
+      await act(async () => { document.body.style.setProperty('--accent', '#112233'); });
+      await waitFor(() => expect(post).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'theme', mode: 'light', vars: { accent: '#112233', surface: '#ffffff' } }), '*',
+      ));
+    } finally {
+      document.body.style.removeProperty('--accent');
+      document.body.style.removeProperty('--surface');
+    }
   });
 
   it('grows to the height its own page reports, clamped', async () => {
@@ -175,6 +220,30 @@ describe('ArtifactInlinePreview', () => {
     setInView(true);
     await frameShown();
     expect(loadHtmlPreview).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for a preview listener link again on return, once it is a minute old', async () => {
+    const url = 'http://a1b2.localhost:41000/_t/v1.x.y/index.html';
+    loadHtmlPreview.mockResolvedValue({ kind: 'static', url, doc: '', port: null, expiresAt: null });
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    try {
+      render(<ArtifactInlinePreview artifact={artifact} title={artifact.title} />);
+      setInView(true);
+      await frameShown();
+
+      setInView(false);
+      now.mockReturnValue(1_059_000);
+      setInView(true);
+      await frameShown();
+      expect(loadHtmlPreview).toHaveBeenCalledTimes(1);
+
+      setInView(false);
+      now.mockReturnValue(1_060_000);
+      setInView(true);
+      await waitFor(() => expect(loadHtmlPreview).toHaveBeenCalledTimes(2));
+    } finally {
+      now.mockRestore();
+    }
   });
 
   it('hands up where the user is in its own page, for Preview to open on', async () => {

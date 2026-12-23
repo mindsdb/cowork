@@ -331,3 +331,35 @@ describe('the trust choice the user made', () => {
     })).toThrow(/certificate should be checked/i);
   });
 });
+
+describe('the budget limits', () => {
+  it('are sent as whole numbers when a manager fills them', () => {
+    const payload = buildDatasourcePayload({
+      spec: SPEC, method: 'host-port', name: 'analytics', values: { ...VALUES, max_concurrent: ' 2 ', max_per_minute: '600' },
+    });
+
+    expect(payload).toMatchObject({ max_concurrent: 2, max_per_minute: 600 });
+  });
+
+  it('are left out when empty, or when the form never offered them', () => {
+    const payload = buildDatasourcePayload({
+      spec: SPEC, method: 'host-port', name: 'analytics', values: { ...VALUES, max_concurrent: '', max_per_minute: '  ' },
+    });
+
+    expect(payload).not.toHaveProperty('max_concurrent');
+    expect(payload).not.toHaveProperty('max_per_minute');
+    expect(buildDatasourcePayload({ spec: SPEC, method: 'host-port', name: 'analytics', values: VALUES }))
+      .not.toHaveProperty('max_concurrent');
+  });
+
+  it.each([
+    ['max_concurrent', '0', /at least 1/],
+    ['max_concurrent', '1.5', /at least 1/],
+    ['max_concurrent', 'two', /at least 1/],
+    ['max_per_minute', '601', /from 1 to 600/],
+    ['max_per_minute', '0', /from 1 to 600/],
+  ])('refuse %s of %s with a sentence', (key, raw, sentence) => {
+    expect(() => buildDatasourcePayload({ spec: SPEC, method: 'host-port', name: 'analytics', values: { ...VALUES, [key]: raw } }))
+      .toThrow(sentence);
+  });
+});

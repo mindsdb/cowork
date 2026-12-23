@@ -293,7 +293,7 @@ export default function ScheduleTaskModal({
         onClose={onClose}
       />
       <ModalBody padding="18px 20px">
-        <div className="flex flex-col gap-[18px]">
+        <div className="flex flex-col gap-5">
           <Field label={t('scheduleTaskModal.name')} optional>
             <Input
               value={form.title}
@@ -405,13 +405,13 @@ export default function ScheduleTaskModal({
                   options={zoneOptions}
                 />
               ) : (
-                <span className="text-[12.5px] text-ink-3">{zone}</span>
+                <span className="text-sm text-ink-3">{zone}</span>
               )}
             </div>
             {/* The schedule read back, so what is saved is what was meant. */}
             <div className="flex flex-col gap-1 rounded-card-row bg-surface-2 px-3.5 py-3" aria-live="polite">
               <span className="text-sm font-semibold text-ink">{describeWhen(form)}, {zone}</span>
-              <span className="text-[12.5px] text-ink-3">
+              <span className="text-sm text-ink-3">
                 {upcoming.length
                   ? t('scheduleTaskModal.nextRuns', { count: upcoming.length, runs: upcoming.map((d) => formatRun(d, new Date(), form.timezone)).join(' · ') })
                   : t('scheduleTaskModal.timePassed')}
@@ -419,7 +419,7 @@ export default function ScheduleTaskModal({
             </div>
           </div>
 
-          <div className="grid grid-cols-[1fr_1fr] gap-[14px]">
+          <div className="grid grid-cols-[1fr_1fr] gap-3.5">
             <Field label={t('scheduleTaskModal.project')}>
               <Select
                 value={form.projectPath}
@@ -468,16 +468,16 @@ export default function ScheduleTaskModal({
                 {pickingConnections ? (
                   <div className="flex flex-col rounded-lg border border-solid border-line">
                     <div className="flex items-center gap-2 border-0 border-b border-solid border-line py-1 pl-2.5 pr-1">
-                      <span className="flex-1 text-[13px] text-ink-2">{summary}</span>
+                      <span className="flex-1 text-13 text-ink-2">{summary}</span>
                       <Button size="sm" variant="subtle" onClick={() => setPickingConnections(false)}>
                         {t('scheduleTaskModal.connectionsDone')}
                       </Button>
                     </div>
                     <div className="flex flex-col gap-1.5 p-2.5">
                       {connectors.map((c) => {
-                        const { title, subtitle } = listedConnectionIdentity(c, connectors);
+                        const { title, subtitle } = listedConnectionIdentity(c, connectors, t('messages.orgSharing.sections.sharedWithYou'));
                         return (
-                          <label key={keyOf(c)} className="flex items-center gap-2 text-[13px] cursor-pointer">
+                          <label key={keyOf(c)} className="flex items-center gap-2 text-13 cursor-pointer">
                             <Checkbox
                               size="sm"
                               checked={used.includes(c)}
@@ -493,11 +493,11 @@ export default function ScheduleTaskModal({
                   <div className="flex h-10 items-center gap-2.5 rounded-md border border-solid border-line pl-2.5 pr-1">
                     <span aria-hidden="true" className="flex items-center gap-1">
                       {used.slice(0, 5).map((c) => {
-                        const { title } = listedConnectionIdentity(c, connectors);
+                        const { title } = listedConnectionIdentity(c, connectors, t('messages.orgSharing.sections.sharedWithYou'));
                         return <ConnectionLogo key={keyOf(c)} engine={c.engine || 'unknown'} label={title} custom={c.custom} logoColor={c.logo_color} size={16} />;
                       })}
                     </span>
-                    <span className="flex-1 text-[13px] text-ink-2">{summary}</span>
+                    <span className="flex-1 text-13 text-ink-2">{summary}</span>
                     <Button size="sm" variant="subtle" onClick={() => setPickingConnections(true)}>
                       {t('scheduleTaskModal.connectionsChange')}
                     </Button>
@@ -517,7 +517,7 @@ export default function ScheduleTaskModal({
               />
               <span className="flex flex-col gap-0.5">
                 <span className="text-sm font-medium text-ink-2">{t('scheduleTaskModal.sendToTeams')}</span>
-                <span className="text-[12.5px] text-ink-3">
+                <span className="text-sm text-ink-3">
                   {teamsConnected
                     ? t('scheduleTaskModal.sendToTeamsHint', { agent: displayName })
                     : t('scheduleTaskModal.sendToTeamsNotConnected')}
@@ -603,7 +603,7 @@ function WeekdayToggles({ days, onChange, label }) {
             title={name}
             className={[
               'inline-flex h-[30px] min-w-[30px] cursor-pointer items-center justify-center rounded-[5px] border-0 px-1',
-              'bg-transparent text-[12.5px] font-medium text-ink-3 hover:text-ink-2',
+              'bg-transparent text-sm font-medium text-ink-3 hover:text-ink-2',
               'data-[pressed]:bg-accent-bg data-[pressed]:text-accent',
               'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent',
             ].join(' ')}

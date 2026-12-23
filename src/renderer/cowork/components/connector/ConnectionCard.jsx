@@ -6,7 +6,9 @@ import { useState } from 'react';
 import { Badge, Button } from '../ui';
 import { ItemActions, ItemCard, ListItem, StatusDot } from '../collection';
 import { connectionIdentity, connectorInitials, humanLabel, isLegacyEngine } from '../../lib/connectionIdentity';
-import { isDatasourceRow } from '../../lib/datasourceConnectionRows';
+import { datasourceAudienceChoice, isDatasourceRow } from '../../lib/datasourceConnectionRows';
+import { SHARED_KIND } from '../../lib/orgSharing';
+import { AccessTag } from '../AccessTag';
 import { isCustomMcp } from '../../lib/customMcp';
 import { useConfirm } from '../ConfirmModal';
 import Ico from '../Icons';
@@ -24,7 +26,7 @@ export function ConnectionLogo({ engine, label, custom, logoColor, size = 24 }) 
   const box = { width: size, height: size };
   if (custom) {
     return (
-      <span aria-hidden="true" className="inline-flex shrink-0 items-center justify-center text-[13px] font-semibold" style={{ ...box, color: logoColor || 'var(--ink-2)' }}>
+      <span aria-hidden="true" className="inline-flex shrink-0 items-center justify-center text-13 font-semibold" style={{ ...box, color: logoColor || 'var(--ink-2)' }}>
         {connectorInitials(label)}
       </span>
     );
@@ -49,7 +51,7 @@ export function ConnectionLabel({ connection, title, subtitle }) {
     <span className="flex min-w-0 items-center gap-2">
       <ConnectionLogo engine={connection.engine || 'unknown'} label={title} custom={connection.custom} logoColor={connection.logo_color} size={18} />
       <span className="flex min-w-0 flex-col">
-        <span className="truncate text-[13px] font-medium text-ink">{title}</span>
+        <span className="truncate text-13 font-medium text-ink">{title}</span>
         {subtitle && <span className="truncate text-xs text-ink-3">{subtitle}</span>}
       </span>
     </span>
@@ -69,7 +71,11 @@ export function disconnectPrompt({ engine, name, shared }) {
     : { title };
 }
 
-function useConnectionSlots({ connection, onDelete, onModify, justConnected = false }) {
+/* `onShare` puts a Share button on the card (a database connection the caller
+   manages, while auth says they may share). */
+function useConnectionSlots({
+  connection, onDelete, onModify, justConnected = false, orgName = null, onShare,
+}) {
   const { t } = useTranslation('library');
   const [busy, setBusy] = useState(false);
   const [confirm, confirmModal] = useConfirm();
@@ -95,7 +101,10 @@ function useConnectionSlots({ connection, onDelete, onModify, justConnected = fa
      provides, which no person created. */
   const managed = connection.managed === true;
   const shared = connection.shared === true;
-  const badge = shared ? t('share.shared') : managed ? t('connectionCard.managed') : null;
+  /* A database connection says who may use it with the access pill while
+     sharing is on; the pill then stands in for the Shared or Managed badge. */
+  const accessChoice = isDatasourceRow(connection) ? datasourceAudienceChoice(connection) : null;
+  const badge = accessChoice ? null : shared ? t('share.shared') : managed ? t('connectionCard.managed') : null;
   // An MCP connection's tool access, or the access the server reports for
   // another sign-in (Slack over REST always reads and writes); a missing MCP
   // mode runs as read. A custom MCP connection runs the tools the user
@@ -123,19 +132,33 @@ function useConnectionSlots({ connection, onDelete, onModify, justConnected = fa
   return {
     leading: <ConnectionLogo engine={engine} label={title} custom={connection.custom} logoColor={connection.logo_color} />,
     title,
-    badges: connection.custom || badge || accessLabel ? (
+    badges: connection.custom || badge || accessLabel || accessChoice ? (
       <>
         {connection.custom && <Badge variant="accent" size="xs">{t('connectionCard.custom')}</Badge>}
         {badge && <Badge variant="muted" size="sm">{badge}</Badge>}
+        {accessChoice && (
+          <AccessTag
+            choice={accessChoice}
+            // A recipient sees only the part of the audience that reaches
+            // them, so their tag says restricted without naming anyone.
+            teamIds={connection.sharedWithYou ? [] : connection.audience.allowedTeamIds}
+            userIds={connection.sharedWithYou ? [] : connection.audience.allowedUserIds}
+            orgName={orgName}
+            kind={SHARED_KIND.DATASOURCE}
+            testId="connection-access"
+          />
+        )}
         {accessLabel && (
           <Badge variant="muted" size="sm">{accessLabel}</Badge>
         )}
       </>
     ) : undefined,
     description: subtitle,
-    children: legacy
-      ? <span className="text-xs text-ink-4">{t('connectionCard.legacy')}</span>
-      : undefined,
+    children: legacy ? (
+      <>
+        {legacy && <span className="text-xs text-ink-4">{t('connectionCard.legacy')}</span>}
+      </>
+    ) : undefined,
     onActivate: openDetails,
     actions: openDetails ? (
       <Button
@@ -168,6 +191,11 @@ function useConnectionSlots({ connection, onDelete, onModify, justConnected = fa
             opens the details. */}
         {!managed && (
           <ItemActions className="ml-auto">
+            {onShare && (
+              <Button variant="subtle" size="sm" onClick={() => onShare(connection)} disabled={busy}>
+                {t('datasourceShare.share')}
+              </Button>
+            )}
             <Button variant="subtle" size="sm" onClick={handleRemove} disabled={busy}>
               {busy ? t('connectionCard.removing') : t('connectionCard.disconnect')}
             </Button>

@@ -1,7 +1,7 @@
 // Why a viewer-analytics setting did not save (ENG-4455). Turning analytics
 // on needs credits: that refusal (402 `credits_required`) says so and links
 // to where credits are added, the same billing deep link the usage notices
-// use. Shared by the Share panel and the Stats panel.
+// use. Shared by the Share dialog and the Stats panel.
 
 import { host } from '../../../../platform/host';
 import { useTranslation } from '../../../../lib/i18n';
@@ -28,12 +28,12 @@ export function TrackingRefusal({ error, className = '' }) {
       ? t('analytics.errors.trackingOff')
       : (error.message || t('analytics.errors.saveFailed'));
   return (
-    <div role="alert" className={`flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[12px] leading-[16px] text-ink-2 ${className}`}>
+    <div role="alert" className={`flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm leading-[16px] text-ink-2 ${className}`}>
       <span>{message}</span>
       {credits && !asksAdmin && (
         <button
           type="button"
-          className="cursor-pointer border-0 bg-transparent p-0 font-body text-[12px] font-medium text-accent"
+          className="cursor-pointer border-0 bg-transparent p-0 font-body text-sm font-medium text-accent"
           onClick={() => host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner })))}
         >
           {t('analytics.addCredits')}

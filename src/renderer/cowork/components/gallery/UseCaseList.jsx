@@ -5,11 +5,13 @@ import { useTranslation } from '../../../lib/i18n';
 import { nameOfUseCase } from './galleryFilter';
 
 /* What a use case offers, in one line: its ways to start, and its finished
-   examples when it has any. */
+   examples when it has any. Its sample prompts are counted only without ways
+   to start: those already say how to begin, and a third part would wrap. */
 function offerLine(item, t) {
   return [
-    t('gallery.useCaseStarts', { count: item.starts }),
+    item.starts ? t('gallery.useCaseStarts', { count: item.starts }) : null,
     item.examples ? t('gallery.useCaseExamples', { count: item.examples }) : null,
+    !item.starts && item.ideas ? t('gallery.useCaseIdeas', { count: item.ideas }) : null,
   ].filter(Boolean).join(' · ');
 }
 
@@ -26,7 +28,7 @@ export default function UseCaseList({ items, onPick }) {
   if (!items?.length) return null;
   return (
     <section aria-labelledby={titleId} className="px-2 pt-1 pb-2 flex flex-col gap-2" data-testid="use-case-list">
-      <h3 id={titleId} className="m-0 text-[11px] font-semibold tracking-[0.06em] uppercase text-ink-3">
+      <h3 id={titleId} className="m-0 text-xs font-semibold tracking-[0.06em] uppercase text-ink-3">
         {t('gallery.useCases')}
       </h3>
       {items.map((item) => (
@@ -47,8 +49,8 @@ export default function UseCaseList({ items, onPick }) {
             {(Ico[item.mode.icon] ?? Ico.sparkle)(18)}
           </span>
           <span className="min-w-0 flex-1 flex flex-col">
-            <span className="text-[14px] font-semibold text-ink">{nameOfUseCase(item.mode)}</span>
-            <span className="text-[12px] text-ink-3 leading-snug">{offerLine(item, t)}</span>
+            <span className="text-base font-semibold text-ink">{nameOfUseCase(item.mode)}</span>
+            <span className="text-sm text-ink-3 leading-snug">{offerLine(item, t)}</span>
           </span>
           <span aria-hidden="true" className="inline-flex shrink-0 text-ink-4">{Ico.chevRight(16)}</span>
         </Card>

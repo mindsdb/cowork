@@ -8,8 +8,7 @@ import { host } from '../../../platform/host';
 import { useOrgMode } from '../../../lib/orgMode';
 import { canDownloadArtifact, canShowInBrowserTab } from '../../lib/artifactKinds';
 import { artifactExportFormats } from '../../lib/artifactExport';
-import { PublishMenu } from './publish/PublishMenu';
-import { SharedWithMenu } from './publish/SharedWithMenu';
+import { ArtifactShareButton, SharedArtifactButton } from '../share/ArtifactShareButton';
 import { ArtifactAddressPill } from './ArtifactAddressPill';
 import { ArtifactAuthorshipBadge } from '../artifacts/ArtifactAuthorshipBadge';
 import { IconButton } from './ArtifactViewerIconButton';
@@ -37,6 +36,12 @@ export function ArtifactViewerHeader({
   // How much room the artifact gets (useViewerLayout): `{ maximized,
   // onToggle(name) }`. Absent on surfaces without it.
   layout = null,
+  // The chat column's controls instead of `layout`: `{ expanded, onToggleExpand }`.
+  columnControls = null,
+  // data-corner computed by the pane; undefined keeps the `layout` rule
+  // below, '' means none.
+  corner = undefined,
+  titleId = 'artifact-viewer-title',
   onClose,
   onRename = null,
 }) {
@@ -59,7 +64,7 @@ export function ArtifactViewerHeader({
   // A caller with no address to give still gets the pill, named by the
   // title, so ↗ keeps its place.
   const shownAddress = address || { kind: isPublished ? 'published' : 'draft', url: '', fallback: title };
-  // "Choose who" at the copy warning opens the Share panel on its choices.
+  // "Choose who" at the copy warning opens the Share dialog.
   const [chooseSignal, setChooseSignal] = useState(0);
   const owns = !!canManage && !!publishable && !!pub;
   // Only the published page's own address warns: a live app or a draft link is another address.
@@ -120,25 +125,68 @@ export function ArtifactViewerHeader({
       onClick: onOpenFolder,
     }] : []),
   ];
+
+  /* Export (the server's `exportFormats`, which cowork-server's
+     artifact_capabilities() leaves empty for a caller who can't edit, so a
+     reviewer and an ownerless artifact get none; addressed by the draft URL,
+     so no draft URL means no Export). A slide deck lists its own formats
+     instead (`deckExports`), which need no draft URL and are offered in org
+     mode too. */
+  const exportMenu = deckExport?.formats.length > 0 ? (
+    <DeckExportMenu
+      key={artifact?.id || artifact?.draftUrl}
+      formats={deckExport.formats}
+      making={deckExport.making}
+      chatBusy={deckExport.chatBusy}
+      notice={deckExport.notice}
+      onExport={deckExport.onExport}
+    />
+  ) : exportFormats.length > 0 && artifact?.draftUrl ? (
+    <ArtifactExportMenu
+      key={artifact.draftUrl}
+      draftUrl={artifact.draftUrl}
+      formats={exportFormats}
+      onExported={(format) => reportDownloaded(artifact, { entry: 'viewer', kind: 'export', format })}
+    />
+  ) : null;
+
+
+  /* The owner's Share button, or, for someone else's shared artifact
+     (ENG-4455), the same "Shared" button opening the dialog read-only (org
+     mode only, where artifacts have owners other than the viewer). Either
+     carries Export into its dialog. */
+  const shareButton = canManage && publishable ? (
+    <ArtifactShareButton
+      controller={pub}
+      title={title}
+      disabled={!orgMode && !hasActionPath}
+      disabledReason={disabledReason}
+      openRequest={shareRequest}
+      onRequestClosed={onShareRequestClosed}
+      chooseSignal={chooseSignal}
+      headerAction={exportMenu}
+    />
+  ) : !canManage && authorship && orgMode && publishable && isPublished && artifact ? (
+    <SharedArtifactButton artifact={artifact} title={title} yourRole={workspace?.capabilities?.role || null} headerAction={exportMenu} />
+  ) : null;
+
   return (
     // Three columns, 1fr auto 1fr (artifactWorkspace.css): the address pill
     // in the true centre, the title and the actions on either side.
     <div
-      className="artifact-viewer-topbar is-centered"
+      className="artifact-viewer-topbar is-centered bg-surface"
       // Full screen on a Mac, the window's buttons are drawn over this
       // corner (artifactWorkspace.css), as over a full screen doc's header.
-      data-corner={layout?.maximized && host.isElectron && host.isMac() ? 'window' : undefined}
-      style={{
-      flex: '0 0 auto',
-      borderBottom: '1px solid var(--line)',
-      background: 'var(--surface)',
-    }}>
+      data-corner={corner !== undefined
+        ? (corner || undefined)
+        : (layout?.maximized && host.isElectron && host.isMac() ? 'window' : undefined)}
+      style={{ flex: '0 0 auto', borderBottom: '1px solid var(--line)' }}>
       {/* Left — artifact title. */}
-      <div className="artifact-viewer-title-zone" style={{ minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: 'flex-start' }}>
+      <div className="artifact-viewer-title-zone min-w-0 flex items-center justify-start">
         {onRename ? (
           <>
             {/* The dialog's name stays the artifact's name, not "Rename …". */}
-            <span id="artifact-viewer-title" className="sr-only" aria-hidden="true">{title}</span>
+            <span id={titleId} className="sr-only" aria-hidden="true">{title}</span>
             <EditableHeaderTitle
               title={title}
               onRename={onRename}
@@ -152,14 +200,9 @@ export function ArtifactViewerHeader({
           </>
         ) : (
           <div
-            id="artifact-viewer-title"
-            className="s-h3"
+            id={titleId}
+            className="s-h3 text-ink overflow-hidden text-ellipsis whitespace-nowrap min-w-0 pr-3"
             title={title}
-            style={{
-              color: 'var(--ink)',
-              overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-              minWidth: 0, paddingRight: 12,
-            }}
           >{title}</div>
         )}
         {/* The owner's name, "Another member" or "Unknown owner" (ENG-2979,
@@ -173,7 +216,7 @@ export function ArtifactViewerHeader({
       {/* Middle — the artifact's address, with copy and open-in-a-tab. ↗ is
           never a button that opens nothing, nor a tab that would save a file
           instead of showing it. */}
-      <div className="artifact-viewer-mode-zone" style={{ minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+      <div className="artifact-viewer-mode-zone min-w-0 flex items-center justify-center gap-2">
         {shownAddress && (
           <ArtifactAddressPill
             kind={shownAddress.kind}
@@ -195,7 +238,7 @@ export function ArtifactViewerHeader({
 
       {/* Right — preview errors, reporting, publishing, more actions, and close. Stats is
           a layer toggle on the revision line (ENG-4455). */}
-      <div className="artifact-viewer-action-zone" style={{ display: 'flex', flexWrap: 'nowrap', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
+      <div className="artifact-viewer-action-zone flex flex-nowrap items-center justify-end gap-1.5">
         {artifact?.projectId && artifactIdentity(artifact) && (
           <ReportContentButton key={`${artifact.projectId}:${artifactIdentity(artifact)}:${workspace?.currentRevision?.id ?? ''}:${artifact.mtime ?? ''}`}
             trigger={IconButton} artifactTarget={{ projectId: String(artifact.projectId), artifactId: artifactIdentity(artifact) }} />
@@ -225,23 +268,7 @@ export function ArtifactViewerHeader({
             </Tooltip>
           )
         )}
-        {canManage && publishable && (
-          <PublishMenu
-            controller={pub}
-            disabled={!orgMode && !hasActionPath}
-            disabledReason={disabledReason}
-            openRequest={shareRequest}
-            onRequestClosed={onShareRequestClosed}
-            chooseSignal={chooseSignal}
-          />
-        )}
-        {/* Someone else's shared artifact (ENG-4455): the same "Shared"
-            button, opening a read-only "Shared with" panel. Org mode only,
-            where artifacts have owners other than the viewer; the owner keeps
-            PublishMenu above. */}
-        {!canManage && authorship && orgMode && publishable && isPublished && artifact && (
-          <SharedWithMenu artifact={artifact} />
-        )}
+        {shareButton}
         {/* Download is a visible control on every web host, org mode included.
             Desktop opens the file in its default app instead, and keeps
             Download in the Open button's menu. */}
@@ -253,7 +280,7 @@ export function ArtifactViewerHeader({
           </Tooltip>
         )}
         {!host.isWeb && (
-          <div style={{ display: 'inline-flex', alignItems: 'center' }}>
+          <div className="inline-flex items-center">
             <Button
               size="sm"
               disabled={openDisabled}
@@ -283,31 +310,10 @@ export function ArtifactViewerHeader({
             )}
           </div>
         )}
-        {/* Lists only the server's `exportFormats`, which cowork-server's
-            artifact_capabilities() leaves empty for a caller who can't edit,
-            so a reviewer and an ownerless artifact get no Export. An older
-            server sends no list and gets none either. The route is addressed
-            by the draft URL, so no draft URL means no Export. */}
-        {/* A slide deck lists its own formats instead (cowork-server's
-            `deckExports`): none of them goes through the export route, so
-            they need no draft URL, and org mode offers them too. */}
-        {deckExport?.formats.length > 0 ? (
-          <DeckExportMenu
-            key={artifact?.id || artifact?.draftUrl}
-            formats={deckExport.formats}
-            making={deckExport.making}
-            chatBusy={deckExport.chatBusy}
-            notice={deckExport.notice}
-            onExport={deckExport.onExport}
-          />
-        ) : exportFormats.length > 0 && artifact?.draftUrl && (
-          <ArtifactExportMenu
-            key={artifact.draftUrl}
-            draftUrl={artifact.draftUrl}
-            formats={exportFormats}
-            onExported={(format) => reportDownloaded(artifact, { entry: 'viewer', kind: 'export', format })}
-          />
-        )}
+        {/* Export lives in the Share dialog's header (ENG-5283), so a copy
+            to hand around goes past who it could be shared with first. With
+            no Share button to carry it, it stays here. */}
+        {!shareButton && exportMenu}
         {/* Download, Open and Show in folder left this menu when they became
             visible controls, so nothing appears twice. "Open in browser" and
             "Open shared link" left too: they opened the published or serve
@@ -333,6 +339,16 @@ export function ArtifactViewerHeader({
         {/* Maximize, then close. One group that never wraps apart, so close
             stays at the end of the line in every state. */}
         <div className="artifact-viewer-window-controls">
+          {columnControls?.onToggleExpand && (
+            <Tooltip content={columnControls.expanded ? t('header.showChat') : t('header.expandColumn')}>
+              <IconButton
+                aria-label={columnControls.expanded ? t('header.showChat') : t('header.expandColumn')}
+                onClick={columnControls.onToggleExpand}
+              >
+                {columnControls.expanded ? Ico.minimize(16) : Ico.maximize(16)}
+              </IconButton>
+            </Tooltip>
+          )}
           {layout && (
             <Tooltip content={layout.maximized ? t('layout.restore') : t('layout.maximize')}>
               <IconButton

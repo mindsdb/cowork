@@ -221,7 +221,7 @@ describe('ArtifactStatus hints in MindsHub mode', () => {
 // contract the caller had to remember.
 describe('ArtifactStatus authorship tag (ENG-2979)', () => {
   const published = { publishedUrl: 'https://x.test/a', accessMode: 'restricted', accessEmails: ['a@b.com'] };
-  const authorship = artifactAuthorship({ role: 'reviewer' });
+  const authorship = artifactAuthorship({ role: 'commenter' });
   const follows = (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 
   it('puts the tag in the published row, after the access badge and before Unshared changes', () => {
@@ -307,7 +307,7 @@ describe('ArtifactStatus without a page badge (a live app shares through "Share 
   });
 
   it('still tags an app that is not the viewer\'s', () => {
-    render(<ArtifactStatus artifact={app} pageBadge={false} authorship={artifactAuthorship({ role: 'reviewer' })} />);
+    render(<ArtifactStatus artifact={app} pageBadge={false} authorship={artifactAuthorship({ role: 'commenter' })} />);
     expect(screen.getByText('Another member')).toBeInTheDocument();
     expect(screen.queryByText('Not shared')).toBeNull();
   });

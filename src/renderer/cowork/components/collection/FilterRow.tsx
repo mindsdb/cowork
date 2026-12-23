@@ -11,6 +11,9 @@
 // chips, sort = <SortPill>, view = <ViewToggle>. The left side changes what
 // is shown, the right side how it is shown.
 //
+// In select mode a page passes its <SelectionBar> as `selecting`: it takes the
+// controls' row, and the chips and counts stay, so the list doesn't move.
+//
 // The row owns the space down to the page body, so bodies start flush
 // below it and every page has the same gap. `counts` sits at the bottom
 // of that gap as the list's caption, not under the controls. It is a
@@ -27,19 +30,22 @@ export interface FilterRowProps {
   counts?: ReactNode;
   right?: ReactNode;
   chips?: ReactNode;
+  selecting?: ReactNode;
 }
 
-export function FilterRow({ search, filter, sort, view, counts, right, chips }: FilterRowProps) {
+export function FilterRow({ search, filter, sort, view, counts, right, chips, selecting }: FilterRowProps) {
   return (
     <div className="flex flex-col px-8 pb-2 max-sm:px-3.5">
-      <div className="flex flex-wrap items-center gap-2.5">
-        {search}
-        {filter}
-        <span className="flex-1" />
-        {right}
-        {sort}
-        {view}
-      </div>
+      {selecting ?? (
+        <div className="flex flex-wrap items-center gap-2.5">
+          {search}
+          {filter}
+          <span className="flex-1" />
+          {right}
+          {sort}
+          {view}
+        </div>
+      )}
       {chips && <div className="mt-2.5">{chips}</div>}
       {counts ? (
         <div className="mt-8 font-body text-sm text-ink-4">{counts}</div>

@@ -12,7 +12,7 @@ import { downloadUnavailableMessage } from '../lib/browserDownload';
 
 import { forwardRef, useEffect, useMemo, useRef, useState } from 'react';
 import { projectLabel } from '../lib/projectLabel';
-import { findDefaultProject, ownerDisplayName } from '../lib/sharedResourceAccess';
+import { findPersonalProject, ownerDisplayName } from '../lib/sharedResourceAccess';
 import { SharingSectionTitle } from '../components/SharingSectionTitle';
 import Ico from '../components/Icons';
 import { Card } from '../components/ui/Card';
@@ -59,7 +59,7 @@ import {
 } from '../lib/orgSharing';
 import { useArtifactAudiencesState } from '../hooks/useArtifactAudiences';
 import { useKnownPeople, useMindsHubTeams, useSharingCapabilities, useSharingOrgName } from '../hooks/useOrgSharing';
-import { artifactOwnerUserId } from '../lib/artifactAuthorship';
+import { artifactOwnerUserId, isSharedArtifactRole } from '../lib/artifactAuthorship';
 import { LOAD_STATUS } from '../lib/sharingContract';
 import {
   publishRefusalMessage, unapprovedDatasourcesNotice,
@@ -95,6 +95,7 @@ import {
 } from '../components/collection';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { host } from '../../platform/host';
+import { IS_MAC } from '../lib/shortcut';
 import { surfaceCopy } from '../lib/surface';
 import { PLATFORM_UI } from '../../lib/deployment';
 import { useRevealOnHover } from '../hooks/useRevealOnHover';
@@ -129,7 +130,7 @@ const SORT_IDS = ['published', 'recent', 'oldest', 'title', 'type'];
 
 // ─── Helpers ─────────────────────────────────────────────────────────────
 
-// projectNameOf moved to lib/artifactProject.js — in org mode the list spans every
+// projectNameOf moved to lib/artifactProject.ts — in org mode the list spans every
 // project of the organization, so the label has to come from the card's projectId /
 // projectName rather than from its filesystem path.
 
@@ -163,7 +164,7 @@ const OWNER_ME = 'me';
 const OWNER_UNKNOWN = 'unknown';
 function ownerKeyOf(a) {
   const caps = a?.capabilities;
-  if (!caps || caps.role !== 'reviewer') return OWNER_ME;
+  if (!caps || !isSharedArtifactRole(caps.role)) return OWNER_ME;
   return artifactOwnerUserId(caps) || OWNER_UNKNOWN;
 }
 
@@ -217,12 +218,7 @@ const CardIconButton = forwardRef(function CardIconButton({ onClick, ariaLabel, 
       onMouseDown={(e) => e.stopPropagation()}
       onClick={onClick}
       {...rest}
-      style={{
-        width: 28, height: 28, borderRadius: 7,
-        display: 'inline-grid', placeItems: 'center',
-        background: 'transparent', border: 0, padding: 0, cursor: 'pointer',
-        color: 'var(--ink-4)', transition: 'background var(--dur-hover) ease, color var(--dur-hover) ease',
-      }}
+      className="p-0" style={{ width: 28, height: 28, borderRadius: 7, display: 'inline-grid', placeItems: 'center', background: 'transparent', border: 0, cursor: 'pointer', color: 'var(--ink-4)', transition: 'background var(--dur-hover) ease, color var(--dur-hover) ease' }}
       onMouseOver={(e) => { e.currentTarget.style.background = 'var(--surface-2)'; e.currentTarget.style.color = 'var(--ink)'; }}
       onMouseOut={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--ink-4)'; }}
     >
@@ -348,8 +344,8 @@ function ArtifactBubble({ artifact, projects = [], onOpenViewer, onOpenComments,
       onActivate={select ? select.onChange : openBest}
     >
       {/* Body — icon + name·ext + actions, then the status row. */}
-      <div className="flex flex-col gap-3 py-[14px] px-4 flex-1">
-        <div className="flex items-center gap-[10px] min-w-0">
+      <div className="flex flex-col gap-3 py-3.5 px-4 flex-1">
+        <div className="flex items-center gap-2.5 min-w-0">
           {select && (
             // Above the card's own click, which also ticks it.
             <span className="relative z-10 inline-flex shrink-0 self-start mt-0.5" onClick={(e) => e.stopPropagation()}>
@@ -370,7 +366,7 @@ function ArtifactBubble({ artifact, projects = [], onOpenViewer, onOpenComments,
               <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-ink">{base}</span>
             </div>
             <div
-              className="flex items-baseline min-w-0 font-[family-name:var(--font-body)] text-[12px] leading-[1.2] min-h-[1.2em]"
+              className="flex items-baseline min-w-0 font-[family-name:var(--font-body)] text-sm leading-[1.2] min-h-[1.2em]"
               title={received || (secondary ? secondary.name + secondary.ext : undefined)}
             >
               {received ? (
@@ -415,12 +411,12 @@ function ArtifactBubble({ artifact, projects = [], onOpenViewer, onOpenComments,
           />
         </div>
         {liveLines?.state && (
-          <div className="font-[family-name:var(--font-body)] text-[12px] leading-[1.35] text-ink-3">{liveLines.state}</div>
+          <div className="font-[family-name:var(--font-body)] text-sm leading-[1.35] text-ink-3">{liveLines.state}</div>
         )}
       </div>
 
       {/* Footer — project origin + last-updated, divided from the body. */}
-      <div className="card__rail flex items-center gap-2 py-[9px] px-4">
+      <div className="card__rail flex items-center gap-2 py-2 px-4">
         <span className="inline-flex shrink-0 text-ink-4">{Ico.folder(14)}</span>
         {canOpenProject ? (
           <Tooltip content={t('artifactsView.openProject', { project: projectLabel(projectMatch) })}>
@@ -429,20 +425,15 @@ function ArtifactBubble({ artifact, projects = [], onOpenViewer, onOpenComments,
               onMouseDown={(e) => e.stopPropagation()}
               onClick={(e) => { e.stopPropagation(); onOpenProject(projectMatch); }}
               onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); onOpenProject(projectMatch); } }}
-              style={{
-                all: 'unset', cursor: 'pointer',
-                fontFamily: 'var(--font-body)', fontSize: 12, color: 'var(--ink-3)',
-                minWidth: 0, flex: '0 1 auto', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                transition: 'color var(--dur-hover) ease',
-              }}
+              className="overflow-hidden text-ellipsis whitespace-nowrap" style={{ all: 'unset', cursor: 'pointer', fontFamily: 'var(--font-body)', fontSize: 12, color: 'var(--ink-3)', minWidth: 0, flex: '0 1 auto', transition: 'color var(--dur-hover) ease' }}
               onMouseOver={(e) => { e.currentTarget.style.color = 'var(--accent)'; e.currentTarget.style.textDecoration = 'underline'; e.currentTarget.style.textUnderlineOffset = '2px'; }}
               onMouseOut={(e) => { e.currentTarget.style.color = 'var(--ink-3)'; e.currentTarget.style.textDecoration = 'none'; }}
             >{projectDisplay}</button>
           </Tooltip>
         ) : (
-          <span title={projectDisplay} className="font-[family-name:var(--font-body)] text-[12px] text-ink-3 min-w-0 flex-[0_1_auto] overflow-hidden text-ellipsis whitespace-nowrap">{projectDisplay}</span>
+          <span title={projectDisplay} className="font-[family-name:var(--font-body)] text-sm text-ink-3 min-w-0 flex-[0_1_auto] overflow-hidden text-ellipsis whitespace-nowrap">{projectDisplay}</span>
         )}
-        <span className="ml-auto shrink-0 font-[family-name:var(--font-body)] text-[12px] text-ink-4">{artifact.updated || '—'}</span>
+        <span className="ml-auto shrink-0 font-[family-name:var(--font-body)] text-sm text-ink-4">{artifact.updated || '—'}</span>
       </div>
     </Card>
   );
@@ -851,8 +842,12 @@ export default function ArtifactsView({
   const launchOf = (a) => (launchLiveApp && canLaunchLiveApp(a, { liveApps, states: liveAppStates })
     ? launchLiveApp
     : undefined);
-  // Where a copy made from "Shared with you" goes; boot creates it (hooks/useBootDecisions.js).
-  const generalProjectId = findDefaultProject(projects)?.id || null;
+  // Where a copy made from "Shared with you" goes: the caller's built-in
+  // project ("My workspace", ENG-5823), whatever their default is.
+  const builtinProject = findPersonalProject(projects);
+  const builtinProjectId = builtinProject?.id || null;
+  // Its name as it reads now: the person may have renamed it.
+  const builtinProjectName = projectLabel(builtinProject);
   // The live app whose "Share with…" dialog is open.
   const [shareTarget, setShareTarget] = useState(null);
   // By path, so the viewer always shows the current card and closes once the
@@ -897,7 +892,7 @@ export default function ArtifactsView({
   const { t } = useTranslation('artifacts');
   const { t: tp } = useTranslation('projects');
   const sortOptions = SORT_IDS.map((id) => ({ id, label: t(`artifactsView.sort.${id}`) }));
-  const isMacPlatform = host.isMac() || /Mac|iPhone|iPod|iPad/.test(typeof navigator !== 'undefined' ? navigator.userAgent : '');
+  const isMacPlatform = IS_MAC;
   // Toast surfaces publish/unpublish results — primarily so failures
   // don't disappear into the console.
   const toastManager = useToastManager();
@@ -1281,7 +1276,7 @@ export default function ArtifactsView({
     // Background intentionally omitted so the gravity-field canvas
     // painted behind the React root shows through.
     <div
-      className="scroll-clean flex-1 overflow-y-auto flex flex-col [container-type:inline-size]"
+      className="scroll-clean titlebar-fade titlebar-fade--page flex-1 overflow-y-auto flex flex-col [container-type:inline-size]"
     >
       <PageHeader
         title={t('artifactsView.title')}
@@ -1303,13 +1298,14 @@ export default function ArtifactsView({
           amount in grid vs list, since their heights differ). */}
       <div className="h-5 shrink-0 max-sm:h-2" />
 
-      {liveApps && generalProjectId && (
+      {liveApps && builtinProjectId && (
         <SharedLiveAppsSection
-          projectId={generalProjectId}
+          projectId={builtinProjectId}
+          projectName={builtinProjectName}
           // The copy sorts with the viewer's own artifacts, often below the
           // fold, so the toast is what says it worked.
           onDuplicated={() => {
-            showToast({ kind: 'ok', message: t('artifactsView.duplicated') });
+            showToast({ kind: 'ok', message: t('artifactsView.duplicated', { name: builtinProjectName }) });
             onRefreshArtifacts?.();
           }}
           className="mx-8 max-sm:mx-3.5 mb-6"
@@ -1329,13 +1325,10 @@ export default function ArtifactsView({
           filter={filters.length > 0 ? <FilterMenu filters={filters} /> : undefined}
           chips={filters.length > 0 ? <FilterChips filters={filters} onClear={clearFilters} /> : undefined}
           right={selectableIds.length > 0 || selection.active ? <SelectToggle selection={selection} /> : undefined}
+          selecting={selection.active && bodyReady ? <SelectionBar selection={selection} actions={bulkActions} /> : undefined}
           sort={<SortPill value={sort} onChange={setSort} options={sortOptions} />}
           view={<ViewToggle value={view} onValueChange={setView} />}
         />
-      )}
-
-      {selection.active && bodyReady && (
-        <SelectionBar selection={selection} actions={bulkActions} className="mx-8 max-sm:mx-3.5 mb-3" />
       )}
 
       {/* Every card's owner named in one lookup (ENG-4455), and the org's
@@ -1379,7 +1372,7 @@ export default function ArtifactsView({
             <div className={`${GRID_INSETS} flex flex-col gap-6`}>
               {sections.map((section) => (
                 <section key={section.id} aria-label={section.title} className="flex flex-col gap-3">
-                  <div className="flex items-center gap-2 font-body text-[13px] font-semibold text-ink">
+                  <div className="flex items-center gap-2 font-body text-13 font-semibold text-ink">
                     <SharingSectionTitle section={section} />
                     <span className="font-normal text-ink-4" data-testid="section-count">{section.artifacts.length}</span>
                   </div>

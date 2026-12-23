@@ -6,7 +6,8 @@ import userEvent from '@testing-library/user-event';
 
 vi.mock('./docApi');
 
-import DocPane, { deletionNotice, exportChoices, headerCorner, writeErrorText } from './DocPane';
+import DocPane, { deletionNotice, exportChoices, writeErrorText } from './DocPane';
+import { headerCorner } from '../layout/headerCorner';
 import * as api from './docApi';
 import { host } from '../../../platform/host';
 import { COMMIT_MS } from './EditableText';
@@ -566,24 +567,6 @@ describe('the header in a corner something is drawn over', () => {
   it('leaves room beside the open-sidebar button when expanded', () => {
     expect(headerCorner({ expanded: true })).toBe('main');
     expect(headerCorner({ expanded: false })).toBeUndefined();
-  });
-
-  it('keeps where it starts in the window, for the header to clear the shell\'s button', async () => {
-    let observed;
-    vi.stubGlobal('ResizeObserver', class {
-      constructor(cb) { observed = cb; }
-      observe() {}
-      disconnect() {}
-    });
-    try {
-      render(<DocPane projectRef="p1" artifactId="a1" expanded />);
-      await screen.findByRole('textbox', { name: 'Title' });
-      const pane = screen.getByRole('region', { name: 'Vendor shortlist' });
-      expect(pane).toHaveAttribute('data-corner', 'main');
-      vi.spyOn(pane, 'getBoundingClientRect').mockReturnValue({ left: 20.4 });
-      act(() => observed([{ target: pane, contentRect: { width: 1100 } }]));
-      expect(pane.style.getPropertyValue('--doc-left')).toBe('20px');
-    } finally { vi.unstubAllGlobals(); }
   });
 
   it('marks the corner on the pane', async () => {

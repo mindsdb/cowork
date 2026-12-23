@@ -12,6 +12,7 @@ vi.mock('../../platform/host', () => ({
     isElectron: false,
     isWeb: true,
     isMac: () => false,
+    getPlatform: () => 'linux',
     isLocalApiOrigin: () => false,
     getApiOrigin: () => 'http://localhost:1',
     openPath: vi.fn(),
@@ -31,6 +32,9 @@ vi.mock('../lib/artifactsStore', async (importOriginal) => ({
 // The viewer the pill opens is covered elsewhere; here it only shows which artifact.
 vi.mock('../components/artifact/ArtifactViewer', () => ({
   ArtifactViewer: ({ open, artifact }) => (open ? <div role="dialog" aria-label={`Viewer for ${artifact?.title}`} /> : null),
+}));
+vi.mock('../components/artifact/ArtifactPane', () => ({
+  ArtifactPane: ({ artifact }) => <div role="dialog" aria-label={`Viewer for ${artifact?.title}`} />,
 }));
 
 import { setOrgMode } from '../../lib/orgMode';
@@ -73,6 +77,28 @@ describe('ChatView quick edits', () => {
     expect(screen.queryByText(/"budget"/)).toBeNull();
     await user.click(screen.getByRole('button', { name: /Submitted data/ }));
     expect(await screen.findByText(/"budget": 1200/)).toBeInTheDocument();
+  });
+
+  // ENG-5738: a widget is a control in the conversation, so its Submit's turn
+  // shows only the words. The agent's prompt is unchanged.
+  it("shows a widget Submit's words alone: no pill and no submitted data", () => {
+    const widgetStep = {
+      id: 'artifact-style-options', badge: 'Artifact', status: 'completed',
+      data: { slug: 'style-options-72b933c5', title: 'Style options', display: 'widget', file_path: '/p/style-options-72b933c5/notes.csv', ext: '.csv' },
+    };
+    const submit = 'Use Swiss\n\n(About the artifact `style-options-72b933c5`.)\n\n```json\n{\n  "chosen": "swiss"\n}\n```';
+    render(<ChatView task={taskWith([
+      { id: 'a0', role: 'assistant', content: 'Pick a style.', steps: [widgetStep] },
+      { id: 'u1', role: 'user', content: submit },
+    ])} />);
+
+    const turn = screen.getByText('Use Swiss').closest('.user-turn');
+    expect(turn).not.toBeNull();
+    expect(within(turn).queryByText(/About the artifact/)).toBeNull();
+    expect(within(turn).queryByText(/style-options-72b933c5/)).toBeNull();
+    expect(turn.querySelector('.user-turn-artifact-ref')).toBeNull();
+    expect(within(turn).queryByRole('button', { name: /Submitted data/ })).toBeNull();
+    expect(screen.queryByTestId('user-turn-artifact-state')).toBeNull();
   });
 
   // Export's PowerPoint and Google Slides requests are written for the agent:

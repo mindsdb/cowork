@@ -88,6 +88,7 @@ import {
   PENDING_CLEAR_CAPABILITY,
   PENDING_CLEAR_FAILURE_LOG,
 } from './pending-credential-clear';
+import { devServerDir } from './dev-server-dir';
 import { getEnvPath, resolveUv, coworkServerBinCandidates } from './uv-paths';
 import {
   SERVER_START_CAP_MS,
@@ -144,6 +145,19 @@ function currentOrgStoreRoot(): string {
 // used in the packaged app: dev/web reach the server through Vite's proxy /
 // same-origin, which targets the fixed COWORK_SERVER_PORT||26866.
 function preferredServerPort(): number {
+  return portForKey(userBuildKey());
+}
+
+/* The preview listener's preferred port: deterministic per user and build,
+   like preferredServerPort, so a restarted server keeps its previews'
+   address. 0 lets the server pick when it would collide with the API. */
+export function preferredPreviewPort(apiPort: number): number {
+  const port = portForKey(`${userBuildKey()}|preview`);
+  return port === apiPort ? 0 : port;
+}
+
+// Names this OS user and build kind, the inputs of the derived ports.
+function userBuildKey(): string {
   // uid is stable per macOS/Linux account; Windows has no real uid (-1), so
   // fall back to the home dir, which is per-user there.
   let key: string;
@@ -157,6 +171,10 @@ function preferredServerPort(): number {
   // existing prod install still lands on its historical port.
   const kind = buildKind();
   if (kind !== 'prod') key = `${key}|kind:${kind}`;
+  return key;
+}
+
+function portForKey(key: string): number {
   const digest = crypto.createHash('sha256').update(key).digest();
   return DEFAULT_PORT + (digest.readUInt16BE(0) % PORT_SPAN);
 }
@@ -357,6 +375,7 @@ let lastDataStoreFailure: DataStoreFailure | null = null;
 // port". Null when the port is free (the normal case).
 let lastPortHolderPid: number | null = null;
 let lastStartAt: number | null = null;
+let lastExitAt: number | null = null;
 let lastExitCode: number | null = null;
 // Whether the most-recent transition to "not running" was caused by
 // a user/app-initiated stopServer() call. Distinguishes:
@@ -526,10 +545,7 @@ export function getServerOrigin(): string {
 // packaged (the installed binary is used instead).
 function getDevServerDir(): string | null {
   if (app.isPackaged) return null;
-  if (process.env.COWORK_SERVER_DIR) {
-    return path.resolve(process.env.COWORK_SERVER_DIR);
-  }
-  return path.join(__dirname, '..', '..', '..', '..', 'cowork-server');
+  return devServerDir(path.join(__dirname, '..', '..', '..', '..'), process.env, (file) => fs.existsSync(file));
 }
 
 function getCoworkServerBin(): string | null {
@@ -1212,6 +1228,8 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
       NODE_USE_SYSTEM_CA: '1',
       COWORK_SERVER_PORT: String(serverPort),
       COWORK_LISTEN_PORT: String(serverPort),
+      // An unpackaged run lets the server pick its preview listener's port.
+      COWORK_PREVIEW_PORT: String(app.isPackaged ? preferredPreviewPort(serverPort) : 0),
       COWORK_SERVER_HOST: SERVER_HOST,
       /* No owner value: an empty OWNER outranks an OWNER line in a .env file
          the server reads, so /health names none. COWORK_REQUIRE_AUTH, which
@@ -1382,6 +1400,7 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
       serverStarted = false;
       serverProcess = null;
       lastExitCode = code;
+      lastExitAt = Date.now();
       // Attribute the death: if `_stopRequested` is set, this exit
       // was caused by stopServer() (user clicked Stop, or the app is
       // quitting). Otherwise the python died on its own — surface
@@ -1879,6 +1898,8 @@ export interface ServerDiagnostics {
   lastExitCode: number | null;
   /** Wall-clock ms of the last start attempt; null until first attempt. */
   lastStartAt: number | null;
+  /** Wall-clock ms the process last exited; with lastStartAt, how long it ran. */
+  lastExitAt: number | null;
   /** Tail of stdout+stderr since this run of the main process. */
   recentLog: string;
   /**
@@ -1906,6 +1927,7 @@ export function getServerDiagnostics(): ServerDiagnostics {
     portHolderPid: lastPortHolderPid,
     lastExitCode,
     lastStartAt,
+    lastExitAt,
     recentLog: recentStderr,
     lastStopIntentional,
     dataStoreRefusal: lastDataStoreFailure?.refusal ?? null,

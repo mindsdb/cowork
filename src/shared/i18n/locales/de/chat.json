@@ -1,12 +1,16 @@
 {
   "cardShell": {
     "notice": "Hinweis",
-    "question": "Frage"
+    "question": "Frage",
+    "answered": "Beantwortet",
+    "declined": "Abgelehnt",
+    "noLongerActive": "Nicht mehr aktiv",
+    "connection": "Verbindung"
   },
   "chatView": {
     "connectIntro": {
       "clickToReopen": "Klicken, um das Formular erneut zu öffnen",
-      "fillOutForm": "Füllen Sie das Formular im Seitenbereich aus",
+      "fillOutForm": "Füllen Sie das Formular aus, um die Verbindung herzustellen",
       "cancel": "Abbrechen",
       "disconnect": "Trennen"
     },
@@ -33,6 +37,8 @@
       "spendCeiling": "Beim Token-Limit dieser Aufgabe angehalten. Antworten Sie „weiter“, um dort fortzufahren, wo sie aufgehört hat.",
       "roundCap": "Beim Schrittlimit dieser Aufgabe angehalten. Antworten Sie „weiter“, um dort fortzufahren, wo sie aufgehört hat.",
       "timeLimit": "Beim Zeitlimit dieser Aufgabe angehalten. Antworten Sie „weiter“, um dort fortzufahren, wo sie aufgehört hat.",
+      "taskRefused": "Der Assistent hat diese Aufgabe abgelehnt.",
+      "partialRefusal": "Der Assistent hat einen Teil der Aufgabe erledigt und den Rest abgelehnt.",
       "questionUnanswered": "Vorzeitig beendet: Eine Frage wurde nicht beantwortet.",
       "contentFilter": "Der Sicherheitsfilter des Modells hat einen Teil dieser Antwort blockiert. Formulieren Sie die Anfrage anders.",
       "userStopped": "Gestoppt."
@@ -83,7 +89,9 @@
       "openLinkTooltip": "Den Link des Artefakts in einem neuen Tab öffnen",
       "updatedSeeBelow": "Das wurde aktualisiert. Die neueste Version finden Sie unten.",
       "previewThisVersion": "Diese Version anzeigen",
-      "hideVersionPreview": "Diese Version ausblenden"
+      "hideVersionPreview": "Diese Version ausblenden",
+      "showing": "Angezeigt",
+      "kindOpen": "{kind} · neben dem Chat geöffnet"
     },
     "kinds": {
       "provider": "Anbieter",
@@ -95,7 +103,8 @@
       "attachment": "Anhang",
       "conversation": "Unterhaltung",
       "agent": "Agent",
-      "server": "Server"
+      "server": "Server",
+      "error": "Fehler"
     },
     "cards": {
       "taskStopped": "Aufgabe gestoppt",
@@ -208,8 +217,6 @@
       "title": "{who} hat ein vorübergehendes Problem"
     },
     "header": {
-      "expandPanel": "Bereich erweitern",
-      "collapsePanel": "Bereich reduzieren",
       "apps": "Apps",
       "connectAppsAndData": "Apps und Daten verbinden",
       "projects": "Projekte",
@@ -257,7 +264,8 @@
       "stalledTitle": "Die Antwort stockt",
       "stalledBody": "{product} erhält keine Rückmeldung mehr vom Agenten. Die Antwort wird möglicherweise noch erstellt. Warten Sie, bis sie fertig ist, bevor Sie erneut senden.",
       "serverBusyTitle": "Der Server ist ausgelastet",
-      "coworkUnavailableTitle": "Der Server antwortet nicht"
+      "coworkUnavailableTitle": "Der Server antwortet nicht",
+      "genericTitle": "Etwas ist schiefgelaufen"
     },
     "addon": {
       "sending": "Wird gesendet…",
@@ -289,7 +297,15 @@
       "makePage": "Eine Seite daraus machen",
       "schedule": "Regelmäßig ausführen",
       "scheduled": "„{title}“ geplant",
-      "scheduledDone": "Geplant ✓"
+      "scheduledDone": "Geplant ✓",
+      "keepUpdated": "Jeden Montag aktualisieren",
+      "anotherTopic": "Einen zu einem anderen Thema erstellen",
+      "forWhatISell": "Mach das für das, was ich verkaufe",
+      "forMyProduct": "Schreib eine für mein Produkt",
+      "withMyEmail": "Mach das mit meinen E-Mails",
+      "saveDrafts": "Als Entwürfe in meinem E-Mail-Konto speichern",
+      "newLeads": "Jeden Werktag neue hinzufügen",
+      "followUpsWeekdays": "Das jeden Werktag morgens prüfen"
     }
   },
   "composer": {
@@ -352,7 +368,8 @@
       "noConnectors": "Noch keine Connectors. Fügen Sie unter {link} einen hinzu.",
       "connectAppsAndData": "Apps und Daten verbinden",
       "enableConnector": "{name} für diesen Chat aktivieren",
-      "disableConnector": "{name} für diesen Chat deaktivieren"
+      "disableConnector": "{name} für diesen Chat deaktivieren",
+      "sharedWithYou": "Mit dir geteilt"
     },
     "stop": "Generierung stoppen",
     "send": "Senden",
@@ -373,6 +390,7 @@
   },
   "askUser": {
     "announcement": "Der Agent stellt eine Frage",
+    "needsAnswer": "Antwort erforderlich",
     "hintCustom": "…oder geben Sie unten Ihre eigene Antwort ein.",
     "hintSelectOnly": "Wählen Sie oben eine Option – eine eingegebene Antwort wird nicht akzeptiert. Überspringen Sie die Frage, um etwas anderes einzugeben.",
     "skip": "Überspringen",
@@ -449,7 +467,10 @@
     "cellTimedOutTitle": "Diese Zelle wurde gestoppt – die Zeit ist abgelaufen oder sie hat nicht mehr reagiert. Die nächste Zelle sollte kleiner sein, oder die Arbeit sollte auf mehrere Zellen verteilt werden.",
     "cellTimedOut": "Zeitüberschreitung",
     "cellErrorTitle": "Diese Zelle wurde mit einem Fehler beendet.",
-    "artifactBadge": "Artefakt"
+    "artifactBadge": "Artefakt",
+    "skillBadge": "Skill",
+    "stepFailed": "Fehlgeschlagen",
+    "stepRecovered": "Mit einem Fehler beendet"
   },
   "phaseProgress": {
     "thinking": {
@@ -543,11 +564,9 @@
       "askRetry": "Agenten um neuen Versuch bitten",
       "dismiss": "Schließen",
       "preparing": "Formular wird vorbereitet…",
-      "specDidNotParse": "Formularspezifikation konnte nicht verarbeitet werden.",
-      "useSidePanel": "Bitten Sie den Agenten im Seitenbereich um einen neuen Versuch.",
-      "openInSidePanel": "Im Seitenbereich öffnen",
-      "form": "Formular",
-      "fillItOut": " – im Seitenbereich ausfüllen →"
+      "askToResend": "Bitten Sie den Agenten, das Formular erneut zu senden.",
+      "open": "Formular öffnen",
+      "enterDetails": "Geben Sie die Verbindungsdaten im Formular ein."
     },
     "chart": {
       "invalidSpec": "Ungültige Diagrammspezifikation",
@@ -608,6 +627,54 @@
           "placeholder": "Fügen Sie Ihr Dokument hier ein oder hängen Sie es an, und sagen Sie, für wen der Vortrag ist",
           "attachTitle": "Dokument anhängen",
           "attachHint": "Word, PDF oder Text, oder fügen Sie es in das Feld ein"
+        }
+      }
+    },
+    "reports": {
+      "pillLabel": "Berichte",
+      "chipLabel": "Berichte",
+      "placeholder": "Worüber möchten Sie einen Bericht?",
+      "summary": "Antworten, Berichte und Dashboards, die Sie per Link teilen und aktuell halten können.",
+      "samples": {
+        "0": "Ein Bericht, der sich selbst aktualisiert",
+        "1": "Herausfinden, warum der Umsatz gesunken ist",
+        "2": "Monatliche KPIs über Abteilungen hinweg verfolgen",
+        "3": "Umsatz dieses Monats mit dem des Vormonats vergleichen",
+        "4": "Ein Marketing-Dashboard mit Filtern erstellen"
+      },
+      "arrivals": {
+        "automate": {
+          "heading": "Sehen Sie einen Bericht, der sich selbst aktualisiert"
+        },
+        "analyze": {
+          "heading": "Sehen Sie, was Ihre Daten verraten könnten"
+        },
+        "dashboard": {
+          "heading": "Sehen Sie ein Dashboard, in einer Minute erstellt"
+        }
+      }
+    },
+    "email": {
+      "pillLabel": "E-Mail",
+      "chipLabel": "E-Mail",
+      "placeholder": "An wen schreibst du, und warum?",
+      "summary": "Kampagnen, erste E-Mails und Nachfassmails, bereit zum Senden.",
+      "samples": {
+        "0": "Neue Leads finden und die erste E-Mail schreiben",
+        "1": "Eine Produkteinführung in vier E-Mails schreiben",
+        "2": "Die E-Mails finden, auf die niemand geantwortet hat",
+        "3": "Einen Interessenten recherchieren und die Erstansprache entwerfen",
+        "4": "Eine priorisierte Lead-Liste erstellen"
+      },
+      "arrivals": {
+        "prospecting": {
+          "heading": "Sieh, wie deine nächsten Kunden gefunden werden"
+        },
+        "marketing": {
+          "heading": "Sieh eine ganze E-Mail-Kampagne, für dich geschrieben"
+        },
+        "follow-ups": {
+          "heading": "Sieh, welche E-Mails eine Nachfassmail brauchen"
         }
       }
     },
@@ -886,7 +953,12 @@
     "needsCredits": "Laden Sie Guthaben auf, um den Sprachmodus zu nutzen.",
     "needsCreditsMobile": "Der Sprachmodus braucht Guthaben auf Ihrem Konto.",
     "addCredits": "Guthaben aufladen",
-    "askAdmin": "Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen."
+    "askAdmin": "Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
+    "stop": "Stopp",
+    "stopListening": "Zuhören beenden und Anruf beenden",
+    "tapForUpdate": "Tippen für ein gesprochenes Update",
+    "activityStep": "Jetzt: {step}",
+    "activityRequest": "In Arbeit: {request}"
   },
   "connectorDraft": {
     "notSaved": "Connector-Vorlage · nicht gespeichert",
@@ -973,5 +1045,16 @@
     "failed": "Die Meldung konnte nicht gesendet werden. Bitte versuche es erneut.",
     "rateLimited": "Tägliches Meldelimit erreicht. Bitte versuche es später erneut.",
     "retryAt": "Tägliches Meldelimit erreicht. Versuche es am {when, date, short} um {when, time, short} erneut."
+  },
+  "voiceFeed": {
+    "title": "Sprachaktivität",
+    "working": "Läuft",
+    "done": "Erledigt",
+    "failed": "Hat nicht geklappt",
+    "asked": "Wartet auf dich",
+    "fromAnton": "Von {agent}",
+    "tierAct": "Auf dem Bildschirm",
+    "tierThink": "Vom Bildschirm",
+    "tierAgent": "Bei {agent}"
   }
 }

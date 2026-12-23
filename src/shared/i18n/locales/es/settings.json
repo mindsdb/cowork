@@ -315,6 +315,8 @@
     "closePicker": "Cerrar el selector de proveedores"
   },
   "agent": {
+    "runningInstead": "Se usa {model} en su lugar hasta que este modelo esté disponible.",
+    "orgAdminOnly": "Solo los administradores de la organización pueden cambiar esto.",
     "modelRouter": "Enrutador de modelos",
     "roles": {
       "planning": "Modelo de planificación",
@@ -528,6 +530,24 @@
       "subtitle": "Cómo debe usar Anton tu marca en presentaciones, documentos, apps y gráficos: el tono, las palabras que usar o evitar, dónde va el logo. Anton también recibe tus colores, tu tipografía y tu logo de lo configurado arriba.",
       "placeholder": "Markdown. Por ejemplo:\n- Títulos con mayúscula solo al inicio\n- Pon el logo arriba a la izquierda en las diapositivas de título"
     },
+    "advanced": {
+      "title": "Avanzado"
+    },
+    "houseStyle": {
+      "title": "Estilo de la casa",
+      "subtitle": "El estilo que Anton usa en presentaciones, documentos y páginas cuando nadie pide uno.",
+      "none": "Ninguno"
+    },
+    "allowedStyles": {
+      "title": "Estilos permitidos",
+      "subtitle": "Los estilos que Anton puede usar en tu organización. Déjalo vacío para permitir todos los estilos.",
+      "all": "Todos los estilos",
+      "add": "Agregar un estilo",
+      "remove": "Quitar {name}"
+    },
+    "styles": {
+      "search": "Buscar estilos"
+    },
     "footer": {
       "ariaLabel": "Cambios de marca sin guardar",
       "saving": "Guardando…",
@@ -544,7 +564,9 @@
     "agentHelp": "Habla con {agent} desde el botón de llamada. Desactivado oculta los botones de llamada y termina la llamada en curso.",
     "voiceTitle": "Voz",
     "voiceHelp": "Elige una para escucharla. {agent} dice una frase corta con cada voz nueva.",
-    "zdrSubtitle": "Desactivado mientras la retención cero de datos esté activada."
+    "zdrSubtitle": "Desactivado mientras la retención cero de datos esté activada.",
+    "floatingTitle": "Mostrar widgets como ventanas flotantes",
+    "floatingHelp": "Los widgets de una llamada se abren en su propia ventana en el escritorio. Desactivado, solo se muestran en la app."
   },
   "zdrUnknownSubtitle": "No disponible en este momento. Vuelve a intentarlo en un momento."
 }

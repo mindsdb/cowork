@@ -1129,6 +1129,21 @@ describe('<RecipientField> menu boundary', () => {
     );
   }
 
+  it('remeasures the anchor when the menu reopens after the input moves', async () => {
+    layout({ inputTop: 100, footerTop: 300 });
+    const user = userEvent.setup();
+    render(<WithFooter />);
+    await user.click(input());
+    expect(screen.getByTestId('recipient-menu').style.top).toBe('144px');
+    await user.keyboard('{Escape}');
+    expect(screen.queryByTestId('recipient-menu')).toBeNull();
+    layout({ inputTop: 400, footerTop: 480 });
+    await user.click(input());
+    const menu = screen.getByTestId('recipient-menu');
+    expect(menu.style.top).toBe('');
+    expect(menu.style.bottom).toBe('504px');
+  });
+
   it('stops the suggestions above the footer, so the button there stays in view', async () => {
     layout({ inputTop: 100, footerTop: 300 });
     const user = userEvent.setup();

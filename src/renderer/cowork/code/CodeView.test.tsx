@@ -885,6 +885,22 @@ describe('CodeView session-list reconciliation', () => {
     expect(screen.getByRole('button', { name: 'Approval' })).toBeEnabled();
   });
 
+  it('only sends the cancelled queue head after the user clicks Send', async () => {
+    const stopped = {
+      ...session('stopped'),
+      status: 'cancelled' as const,
+      queued_instructions: [{ id: 'queued-1', prompt: 'Run tests', created_at: '2026-08-21T09:01:00Z' }],
+    };
+    mocks.useCodingSession.mockReturnValue({
+      session: stopped, events: [], latestEvents: {}, git: null, diff: [], loading: false, error: '',
+      refresh: vi.fn(async () => {}), refreshReview: vi.fn(async () => {}),
+    });
+    renderCode({ sessions: [stopped], selectedId: stopped.id });
+    expect(mocks.runQueued).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Send the first queued instruction' }));
+    await waitFor(() => expect(mocks.runQueued).toHaveBeenCalledWith(stopped.id, 'queued-1', { userRequested: true }));
+  });
+
   it('re-enables the composer and shows the failure when a steer is rejected', async () => {
     const pending = deferred<CodingSession>();
     const active = {
@@ -1269,6 +1285,21 @@ describe('CodeView session-list reconciliation', () => {
     view.rerender(<CodeView {...view.props} />);
 
     expect(indexReads).toBeLessThan(10);
+  });
+
+  it('checks for external edits each time Review opens', async () => {
+    const refreshReview = vi.fn(async () => {});
+    mocks.useCodingSession.mockReturnValue({
+      session: session('task-1'), events: [], latestEvents: {}, git: null, diff: [], loading: false,
+      error: '', refresh: vi.fn(), refreshReview,
+    });
+    renderCode({ sessions: [session('task-1')], selectedId: 'task-1' });
+    const toggle = await screen.findByText('Review menu action');
+    fireEvent.click(toggle);
+    expect(refreshReview).toHaveBeenCalledWith('task-1');
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
+    expect(refreshReview).toHaveBeenCalledTimes(2);
   });
 
   it('asks for the identity, prefilled from the account, then saves it and reruns the same commit', async () => {

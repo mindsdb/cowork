@@ -15,16 +15,9 @@ import { Modal, ModalBody, ModalHeader, ModalToolbar } from '../ui/Modal';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { copyText } from '../../lib/clipboard';
 import { CodeBlock } from './CodeBlock';
-import i18n, { useTranslation } from '../../../lib/i18n';
+import { useTranslation } from '../../../lib/i18n';
+import { formatExactDuration } from '../../lib/duration';
 
-function fmtMs(ms) {
-  if (!Number.isFinite(ms) || ms < 0) return null;
-  if (ms < 1000) return i18n.t('duration.milliseconds', { ns: 'chat', ms: Math.round(ms) });
-  if (ms < 60_000) return i18n.t('duration.seconds', { ns: 'chat', seconds: (ms / 1000).toFixed(1) });
-  const m = Math.floor(ms / 60000);
-  const s = Math.floor((ms % 60000) / 1000);
-  return i18n.t('duration.minutesSeconds', { ns: 'chat', minutes: m, seconds: s });
-}
 
 function detectLanguage(data, isToolCall) {
   if (isToolCall) return 'json';
@@ -45,7 +38,7 @@ const UNNAMED_TAB_KEY = '__unnamed__';
 // How much of a section shows before its "Show more" button.
 const MAX_LINES = 30;
 
-const PRE_CLASS = 'm-0 overflow-x-auto rounded-md border p-3 font-mono text-[12px] leading-snug';
+const PRE_CLASS = 'm-0 overflow-x-auto rounded-md border p-3 font-mono text-sm leading-snug';
 
 export function ScratchpadModal({ open, onClose, steps = [], focusStepId = null }) {
   const { t } = useTranslation('chat');
@@ -143,7 +136,7 @@ export function ScratchpadModal({ open, onClose, steps = [], focusStepId = null 
                   key={t.id}
                   type="button"
                   onClick={() => setActiveTabId(t.id)}
-                  className="relative inline-flex items-center gap-2 shrink-0 py-[10px] px-3 bg-transparent border-0 cursor-pointer font-[family-name:var(--font-display)] text-sm font-medium tracking-[0] [transition:color_var(--dur-hover)_ease]"
+                  className="relative inline-flex items-center gap-2 shrink-0 py-2.5 px-3 bg-transparent border-0 cursor-pointer font-[family-name:var(--font-display)] text-sm font-medium tracking-[0] [transition:color_var(--dur-hover)_ease]"
                   // Colour is active-state driven; the hover tint only applies to
                   // inactive tabs, so it stays a conditional JS handler rather
                   // than a CSS :hover (which can't see `active`).
@@ -285,7 +278,7 @@ function CellView({ cell, index, total, focused = false }) {
           collapses to one column (globals.css) so code and output fill
           the width. */}
       <div className="scratchpad-cell-grid grid items-start grid-cols-[auto_1fr] gap-x-3">
-        <span className="text-xs tabular-nums text-ink-4 pt-[2px]">
+        <span className="text-xs tabular-nums text-ink-4 pt-0.5">
           {t('scratchpad.stepOf', { index, total })}
         </span>
 
@@ -299,13 +292,13 @@ function CellView({ cell, index, total, focused = false }) {
               the meta strip going missing entirely. */}
           {!isToolCall && (
             <div className="flex items-center gap-3 text-xs tabular-nums text-ink-4">
-              <span>{t('scratchpad.reason')} <span className="text-ink-3">{fmtMs(reasoningMs) ?? '—'}</span></span>
-              <span>{t('scratchpad.exec')} <span className="text-ink-3">{fmtMs(executionMs) ?? '—'}</span></span>
+              <span>{t('scratchpad.reason')} <span className="text-ink-3">{formatExactDuration(reasoningMs) ?? '—'}</span></span>
+              <span>{t('scratchpad.exec')} <span className="text-ink-3">{formatExactDuration(executionMs) ?? '—'}</span></span>
             </div>
           )}
           {isToolCall && executionMs != null && (
             <div className="flex items-center gap-3 text-xs tabular-nums text-ink-4">
-              <span>{t('scratchpad.duration')} <span className="text-ink-3">{fmtMs(executionMs) ?? '—'}</span></span>
+              <span>{t('scratchpad.duration')} <span className="text-ink-3">{formatExactDuration(executionMs) ?? '—'}</span></span>
             </div>
           )}
 

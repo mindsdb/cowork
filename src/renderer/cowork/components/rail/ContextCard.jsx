@@ -35,13 +35,14 @@ import { useFileDrop, FileDropOverlay } from '../../lib/useFileDrop';
 import { openAuthenticatedResource } from '../../lib/authenticatedResource';
 import { notUploadedSentence } from '../../lib/projectUploads';
 import { refusedUploadsSentence, splitRefusedUploads } from '../../lib/uploadFileTypes';
-import { canUseSharedResource } from '../../lib/sharedResourceAccess';
+import { canUseSharedResource, canWriteProjectFiles } from '../../lib/sharedResourceAccess';
 import { useOrgMode } from '../../../lib/orgMode';
 import { ChatFoldersSection } from './ChatFoldersSection';
 import { ChatFoldersOffer } from './ChatFoldersOffer';
 import { desktopOfferAvailable } from '../../lib/desktopOffer';
 import { PROJECT_FILES_CHANGED } from '../sharepoint/SharePointImportModal';
 import i18n, { useTranslation } from '../../../lib/i18n';
+import { compactAge } from '../../lib/formatTime';
 
 /*
   Ticket guard for the async loads that paint shared state. Every start claims
@@ -56,17 +57,6 @@ function useLoadTicket() {
     isCurrent: (ticket) => ticket === latest.current,
     invalidate: () => { latest.current += 1; },
   }), []);
-}
-
-function relativeAge(ts) {
-  if (!ts) return '';
-  const d = typeof ts === 'string' ? new Date(ts) : new Date(ts);
-  if (Number.isNaN(d.getTime())) return '';
-  const secs = Math.max(0, (Date.now() - d.getTime()) / 1000);
-  if (secs < 60) return i18n.t('common.time.justNow', { ns: 'shell' });
-  if (secs < 3600) return i18n.t('common.time.minutesShort', { ns: 'shell', count: Math.floor(secs / 60) });
-  if (secs < 86400) return i18n.t('common.time.hoursShort', { ns: 'shell', count: Math.floor(secs / 3600) });
-  return i18n.t('common.time.daysShort', { ns: 'shell', count: Math.floor(secs / 86400) });
 }
 
 function mergeFileResource(current, fresh) {
@@ -132,7 +122,7 @@ function MemoryRow({ entry, onOpen }) {
           {labelCategory(entry.category) || entry.name}
         </span>
         {entry.modifiedAt && (
-          <span className="text-[10.5px] text-ink-4">{relativeAge(entry.modifiedAt)}</span>
+          <span className="text-sm text-ink-4">{compactAge(entry.modifiedAt)}</span>
         )}
       </button>
     </Tooltip>
@@ -189,11 +179,11 @@ function SessionAttachmentRow({
       <span className="relative inline-flex items-center justify-end flex-none min-w-4">
         {when ? (
           <span className={clsx(
-            'text-[10.5px] text-ink-4 transition-opacity',
+            'text-sm text-ink-4 transition-opacity',
             hasMenuActions && 'group-hover:opacity-0',
             menuOpen && 'opacity-0',
           )}>
-            {relativeAge(when)}
+            {compactAge(when)}
           </span>
         ) : null}
         {hasMenuActions && (
@@ -247,10 +237,10 @@ function ContextFileRow({ file, onOpen, onRequestDelete, deletable = true }) {
       <span className="relative inline-flex items-center justify-end flex-none min-w-4">
         {file.modified ? (
           <span className={clsx(
-            'text-[10.5px] text-ink-4 transition-opacity',
+            'text-sm text-ink-4 transition-opacity',
             canDelete && 'group-hover:opacity-0 group-focus-within:opacity-0',
           )}>
-            {relativeAge(file.modified * 1000)}
+            {compactAge(file.modified * 1000)}
           </span>
         ) : null}
         {canDelete && (
@@ -344,6 +334,10 @@ function ReferenceRow({ file, icon, openNamedLabel, openLabel, onRequestDelete }
     </div>
   );
 }
+
+// A section header's + button. The -5px (measured) pulls the glyph's ink out to where
+// the open section chevron's ink ends, so the right edges line up.
+const RAIL_HEADER_ACTION = 'h-5 w-5 -mr-[5px] justify-center rounded hover:bg-surface-2';
 
 export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoogleDriveFiles, onAddSharePointFiles, onFetchGoogleDriveFiles, onRemoveGoogleDriveFile,
   onAddNotionPages, onFetchNotionPages, onRemoveNotionPage,
@@ -688,6 +682,10 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
     && !hasAnyProjectFiles
     && !sessionRelevant;
 
+  // A viewer of a shared project reads its files and adds, changes or
+  // deletes none (ENG-5283); the server refuses each of those too.
+  const canWriteFiles = canWriteProjectFiles(project);
+
   // Drag OS files onto the context card to add them as PROJECT files.
   // Reuses the same upload + reload the "+ Add file" affordance uses.
   const handleProjectFilesDrop = async (files) => {
@@ -706,7 +704,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
   };
   const { isDragging: projectFilesDragging, dropHandlers: projectFileDropHandlers } = useFileDrop({
     onFiles: handleProjectFilesDrop,
-    disabled: !project?.name || uploadBusy,
+    disabled: !project?.name || uploadBusy || !canWriteFiles,
   });
 
   if (blockGlobalEmpty) {
@@ -732,13 +730,13 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
             <span className="section-label">
               {t('rail.context.projectFiles')}{totalProjectFiles > 1 ? ` · ${totalProjectFiles}` : ''}
             </span>
-            <OverflowMenu
+            {canWriteFiles && <OverflowMenu
               icon={Ico.plus(14)}
               label={t('rail.context.addToProject')}
               title={uploadBusy ? t('rail.context.uploading') : t('rail.context.addToProject')}
               disabled={uploadBusy}
               width={220}
-              triggerClassName="h-5 w-5 justify-center rounded hover:bg-surface-2"
+              triggerClassName={RAIL_HEADER_ACTION}
               items={[
                 {
                   id: 'attach-computer',
@@ -781,7 +779,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
                   onClick: () => onAddSharePointFiles(project.name),
                 }] : []),
               ]}
-            />
+            />}
           </div>
           {/* Hidden file input — driven by the visible "+" button so
               we get the OS file picker for free. `multiple` matches
@@ -811,17 +809,17 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
             }}
           />
           {uploadError && (
-            <p className="text-xs px-1 pb-0.5 text-danger">
+            <p className="text-sm px-1 pb-0.5 text-danger">
               {uploadError}
             </p>
           )}
-          {!hasAnyProjectFiles && !uploadBusy && (
+          {!hasAnyProjectFiles && !uploadBusy && canWriteFiles && (
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
               className={clsx(
                 'flex items-center gap-2 px-1 py-1 rounded-card-row',
-                'text-[12px] text-ink-4 hover:text-ink hover:bg-surface-2',
+                'text-sm text-ink-4 hover:text-ink hover:bg-surface-2',
                 'cursor-pointer bg-transparent border-0 text-left',
               )}
             >
@@ -843,7 +841,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
                   file={f}
                   onOpen={() => setOpenFile(f)}
                   onRequestDelete={(file) => setPendingDeleteFile(file)}
-                  deletable={f.path !== ANTON_PROJECT_INSTRUCTIONS_PATH || (
+                  deletable={f.path !== ANTON_PROJECT_INSTRUCTIONS_PATH ? canWriteFiles : (
                     host.isWeb
                     && !f.synthetic
                     && canUseSharedResource(f, 'canDelete')
@@ -879,11 +877,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
               sat a couple of thousand rows below the visible area. */}
           {filesTruncated && (
             <div
-              style={{
-                padding: '6px 2px',
-                fontSize: 11.5,
-                color: 'var(--ink-4)',
-              }}
+              className="py-1.5 px-0.5 text-sm text-ink-4"
             >
               {t('rail.context.truncated')}
             </div>
@@ -908,7 +902,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
                 onClick={() => taskUploadInputRef.current?.click()}
                 className={clsx(
                   'inline-flex items-center justify-center',
-                  'h-5 w-5 rounded',
+                  RAIL_HEADER_ACTION,
                   'text-ink-4 hover:text-ink hover:bg-surface-2',
                   'transition-colors bg-transparent border-0 cursor-pointer',
                   'disabled:opacity-50 disabled:cursor-wait',
@@ -942,15 +936,15 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
             }}
           />
           {taskUploadError && (
-            <p className="text-xs px-1 pb-0.5 text-danger">
+            <p className="text-sm px-1 pb-0.5 text-danger">
               {taskUploadError}
             </p>
           )}
           {attachmentsLoading && (
-            <p className="text-[12px] text-ink-4 px-1 pb-0.5">{t('rail.context.loadingAttachments')}</p>
+            <p className="text-sm text-ink-4 px-1 pb-0.5">{t('rail.context.loadingAttachments')}</p>
           )}
           {attachmentsError && (
-            <p className="text-[12px] px-1 pb-0.5 text-[var(--danger-600,#b3261e)]">
+            <p className="text-sm px-1 pb-0.5 text-[var(--danger-600,#b3261e)]">
               {attachmentsError}
             </p>
           )}
@@ -960,7 +954,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
               onClick={() => taskUploadInputRef.current?.click()}
               className={clsx(
                 'flex items-center gap-2 px-1 py-1 rounded-card-row',
-                'text-[12px] text-ink-4 hover:text-ink hover:bg-surface-2',
+                'text-sm text-ink-4 hover:text-ink hover:bg-surface-2',
                 'cursor-pointer bg-transparent border-0 text-left',
               )}
             >
@@ -1137,12 +1131,12 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
         editable={openFile?.path === ANTON_PROJECT_INSTRUCTIONS_PATH
           ? canUseSharedResource(openFile, 'canEdit')
             && canUseSharedResource(project, 'canEditInstructions')
-          : true}
+          : canWriteFiles}
         deletable={openFile?.path === ANTON_PROJECT_INSTRUCTIONS_PATH
           ? host.isWeb
             && canUseSharedResource(openFile, 'canDelete')
             && canUseSharedResource(project, 'canEditInstructions')
-          : true}
+          : canWriteFiles}
         attributionResource={openFile?.path === ANTON_PROJECT_INSTRUCTIONS_PATH
           ? openFile
           : null}
@@ -1195,6 +1189,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
           setPendingDeleteFile(null);
           if (!target || !project?.name) return;
           const isInstructions = target.path === ANTON_PROJECT_INSTRUCTIONS_PATH;
+          if (!isInstructions && !canWriteFiles) return;
           if (isInstructions && !(
             canUseSharedResource(target, 'canDelete')
             && canUseSharedResource(project, 'canEditInstructions')

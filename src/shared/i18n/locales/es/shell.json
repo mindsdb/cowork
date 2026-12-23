@@ -105,10 +105,6 @@
     "progress": {
       "title": "Progreso"
     },
-    "card": {
-      "collapse": "Contraer",
-      "expand": "Expandir"
-    },
     "showMore": {
       "less": "Mostrar menos",
       "more": "+ {count} más"
@@ -144,6 +140,10 @@
       "haveCopyTitle": "Ya tienes una copia. Elimínala para volver a duplicar la app.",
       "duplicateAriaLabel": "Duplicar {name}",
       "duplicatedToast": "Duplicada en este proyecto."
+    },
+    "toggle": {
+      "collapse": "Contraer panel",
+      "expand": "Expandir panel"
     },
     "workingFolders": {
       "title": "Carpetas de trabajo",
@@ -279,7 +279,8 @@
       "artifact": "Artefactos",
       "attachment": "Adjuntos",
       "schedule": "Programaciones",
-      "pin": "Fijados"
+      "pin": "Fijados",
+      "codeTask": "Tareas de código"
     },
     "recentTasks": "Tareas recientes",
     "failed": "La búsqueda falló.",
@@ -331,7 +332,6 @@
   },
   "userMenu": {
     "switchOrgFailed": "No pudimos cambiar de organización. Vuelve a intentarlo.",
-    "changingOrg": "Cambiando de organización",
     "organization": "Organización",
     "account": "Cuenta",
     "plan": "{tier, select, free {Plan gratuito} plus {Plan Plus} pro {Plan Pro} other {Tu plan}}",
@@ -354,6 +354,9 @@
     "runs": "{count, plural, one {# ejecución} other {# ejecuciones}}",
     "agentWorking": "{agent} está trabajando en esta tarea",
     "active": "Activa",
+    "updatedUnseen": "Actualizada desde la última vez que la abriste",
+    "finishedUnseen": "Terminó desde la última vez que la abriste",
+    "failedUnseen": "Falló desde la última vez que la abriste",
     "taskMenu": "Menú de la tarea",
     "scheduledTask": "Tarea programada",
     "expand": "Expandir barra lateral",
@@ -395,6 +398,7 @@
     },
     "settings": "Configuración",
     "openSettings": "Abrir configuración",
+    "close": "Cerrar barra lateral",
     "more": "Más",
     "viewAll": "Ver todo →"
   },
@@ -461,6 +465,7 @@
       "bodyMobile": "Conecta tu propio proveedor en Configuración."
     },
     "handoffHint": "Edita este prompt y envíalo cuando estés listo.",
+    "siteExampleHint": "Este ejemplo está listo para ejecutarse. Presiona Enviar: no hace falta ningún archivo ni conectar una cuenta.",
     "signupWelcome": {
       "fromDesktop": "Tu cuenta está lista. Empieza aquí en el navegador, o abre la app de escritorio de {product} e inicia sesión allí.",
       "dismiss": "Descartar"
@@ -494,7 +499,26 @@
     "markAllRead": "Marcar todo como leído",
     "emptyTitle": "No hay notificaciones",
     "emptyDescription": "Aquí aparecen las ejecuciones programadas que requieren tu atención.",
-    "loadFailed": "No se pudieron cargar las notificaciones."
+    "loadFailed": "No se pudieron cargar las notificaciones.",
+    "sections": {
+      "needs": "Te necesita",
+      "problems": "Problemas",
+      "finished": "Terminadas"
+    },
+    "phrase": {
+      "waiting": "{count, plural, one {necesita tu respuesta} other {necesita tu respuesta (# ejecuciones)}}",
+      "failed": "{count, plural, one {falló} other {falló # veces}}",
+      "stopped": "{count, plural, one {se detuvo en su límite} other {se detuvo en su límite # veces}}",
+      "refused": "{count, plural, one {rechazó la tarea} other {rechazó la tarea # veces}}",
+      "partial": "{count, plural, one {se completó en parte} other {se completó en parte # veces}}",
+      "succeeded": "{count, plural, one {terminó una ejecución} other {terminó # ejecuciones}}"
+    },
+    "recovered": "Se ejecutó bien después",
+    "action": {
+      "answer": "Responder",
+      "viewRuns": "Ver ejecuciones",
+      "open": "Abrir"
+    }
   },
   "shortcuts": {
     "showBrowser": "Mostrar navegador"
@@ -532,15 +556,18 @@
     "tryIt": "Probar este ejemplo",
     "startNote": "Pone el mensaje en el cuadro. Nada se ejecuta hasta que presionas Enviar.",
     "tryItNote": "Lo ejecuta ahora con datos de muestra, como una tarea nueva.",
+    "tryItPublicNote": "Lo ejecuta ahora con datos públicos, como una tarea nueva.",
     "ownFile": "Usar mi propio archivo",
     "makeSomethingNew": "Crea algo nuevo",
     "howToStart": "¿Cómo quieres empezar?",
     "seeFinished": "Mira uno terminado",
+    "seeWorking": "Míralo en acción",
     "fromPrompt": "O empieza desde un prompt",
     "useCases": "Casos de uso",
     "backToUseCases": "Volver a los casos de uso",
     "useCaseStarts": "{count, plural, one {# forma de empezar} other {# formas de empezar}}",
-    "useCaseExamples": "{count, plural, one {# ejemplo terminado} other {# ejemplos terminados}}"
+    "useCaseExamples": "{count, plural, one {# ejemplo terminado} other {# ejemplos terminados}}",
+    "useCaseIdeas": "{count, plural, one {# idea para probar} other {# ideas para probar}}"
   },
   "usageGauge": {
     "window": {

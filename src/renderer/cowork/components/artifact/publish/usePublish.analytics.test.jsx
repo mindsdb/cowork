@@ -1,4 +1,4 @@
-// What the Share panel's saves send to analytics: a first share, a change or a
+// What the Share dialog's saves send to analytics: a first share, a change or a
 // pull-back, each once, and never for a save that failed or changed nothing.
 // artifact_published keeps firing only on the first publish, as before.
 

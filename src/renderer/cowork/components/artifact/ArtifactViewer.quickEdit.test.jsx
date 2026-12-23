@@ -9,7 +9,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useRef } from 'react';
+import { StrictMode, useEffect, useRef, useState } from 'react';
 
 const commentsPanel = vi.hoisted(() => ({ props: null }));
 const workspaceMock = vi.hoisted(() => ({
@@ -89,16 +89,16 @@ vi.mock('../../../platform/host', () => ({
     openPath: vi.fn(),
   },
 }));
-const publishMock = vi.hoisted(() => ({ url: '', accessMode: 'public' }));
+const publishMock = vi.hoisted(() => ({ url: '', accessMode: 'public', key: 'artifact/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' }));
 vi.mock('./publish/usePublish', () => ({
   usePublish: () => ({
     publishedUrl: publishMock.url,
     accessMode: publishMock.accessMode,
-    artifactKey: 'artifact/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    artifactKey: publishMock.key,
     busy: false,
   }),
 }));
-vi.mock('./publish/PublishMenu', () => ({ PublishMenu: () => null }));
+vi.mock('../share/ArtifactShareButton', () => ({ ArtifactShareButton: () => null, SharedArtifactButton: () => null }));
 // The comments the viewer holds, and their status changes.
 const commentsState = vi.hoisted(() => ({ threads: [], setStatus: null }));
 vi.mock('./comments', () => ({
@@ -144,10 +144,14 @@ vi.mock('../ConfirmModal', () => ({
   ) : null),
 }));
 
+import { ArtifactPane } from './ArtifactPane';
 import { ArtifactViewer } from './ArtifactViewer';
+import { useDeckCopies } from './export/useDeckCopies';
+import { viewerSession } from './viewerSession';
 import { clearInlineStateCache, useInlineArtifactState } from './useInlineArtifactState';
 import { ChatTranscriptContext, ConversationTranscriptsContext, transcriptLookup } from '../../lib/chatTranscriptContext';
 import { ModelPickerContext } from '../../lib/modelPickerContext';
+import { OriginChatContext } from '../../lib/originChat';
 import { artifactsOnScreen, changeArtifactOnScreen } from '../../lib/voice/screenArtifacts';
 
 const artifact = {
@@ -192,8 +196,19 @@ function renderViewer(props = {}) {
   );
 }
 
+// The pane as the chat's column hosts it, which owns the deck copies.
+function SidePane(props) {
+  const deckCopies = useDeckCopies({ chatTranscript: null });
+  return <ArtifactPane variant="side" deckCopies={deckCopies} {...props} />;
+}
+
+function renderSide(props = {}) {
+  return render(<SidePane artifact={artifact} onClose={vi.fn()} conversationId="conv-1" {...props} />);
+}
+
 describe('ArtifactViewer quick edit bar', () => {
   beforeEach(() => {
+    viewerSession.reset();
     workspaceMock.mode = 'preview';
     workspaceMock.dirty = false;
     workspaceMock.capabilities = { role: 'owner', canEdit: true, canQuickEdit: true };
@@ -232,7 +247,7 @@ describe('ArtifactViewer quick edit bar', () => {
   });
 
   it('shows no bar to someone who cannot edit', async () => {
-    workspaceMock.capabilities = { role: 'reviewer', canEdit: false, canQuickEdit: true };
+    workspaceMock.capabilities = { role: 'commenter', canEdit: false, canQuickEdit: true };
     renderViewer();
     await screen.findByTitle('Launch brief');
 
@@ -1210,6 +1225,76 @@ describe('ArtifactViewer quick edit bar', () => {
       expect(onClose).not.toHaveBeenCalled();
     });
 
+    describe('when the app hosts chats', () => {
+      // The message went to its chat, whose turn now waits on a question.
+      async function handOffAndWait() {
+        const onClose = vi.fn();
+        const onOpenConversation = vi.fn();
+        const chats = { open: vi.fn(), check: vi.fn().mockResolvedValue('ok') };
+        workspaceApi.streamQuickEdit.mockImplementation(plays({ type: 'done', status: 'agent', summary: '' }));
+        const ui = (list) => (
+          <OriginChatContext.Provider value={chats}>
+            <ConversationTranscriptsContext.Provider value={transcriptLookup(list)}>
+              <ArtifactViewer
+                open
+                artifact={artifact}
+                onClose={onClose}
+                onOpenConversation={onOpenConversation}
+                onAddressWithAgent={vi.fn(async () => true)}
+                resolveRepairConversation={vi.fn(async () => 'origin-chat')}
+              />
+            </ConversationTranscriptsContext.Provider>
+          </OriginChatContext.Provider>
+        );
+        const waiting = [chat([
+          { role: 'user', content: PROMPT },
+          { role: '_streaming', content: '', steps: [{ badge: 'AskUser', status: 'in_progress', data: { answer: null } }] },
+        ])];
+        const view = render(ui([]));
+        await screen.findByTitle('Launch brief');
+        ask('Add last quarter sales');
+        await within(thread()).findByText('Working on it…');
+        view.rerender(ui(waiting));
+        const openInChat = await within(thread()).findByRole('button', { name: 'Open in chat' });
+        return { chats, onClose, onOpenConversation, openInChat, rerender: () => view.rerender(ui(waiting)) };
+      }
+
+      it('closes the viewer and opens the handed-off chat with the artifact docked', async () => {
+        const { chats, onClose, onOpenConversation, openInChat } = await handOffAndWait();
+        fireEvent.click(openInChat);
+        expect(onClose).toHaveBeenCalledTimes(1);
+        expect(chats.open).toHaveBeenCalledWith('origin-chat', { dock: expect.objectContaining({ artifact }) });
+        expect(chats.open.mock.calls[0][1].dock).toHaveProperty('view');
+        expect(onOpenConversation).not.toHaveBeenCalled();
+      });
+
+      it('opens the chat alone on a narrow window, where the column would cover it', async () => {
+        const width = window.innerWidth;
+        window.innerWidth = 375;
+        window.dispatchEvent(new Event('resize'));
+        try {
+          const { chats, onClose, openInChat } = await handOffAndWait();
+          fireEvent.click(openInChat);
+          expect(onClose).toHaveBeenCalledTimes(1);
+          expect(chats.open.mock.calls).toEqual([['origin-chat']]);
+        } finally {
+          window.innerWidth = width;
+          act(() => { window.dispatchEvent(new Event('resize')); });
+        }
+      });
+
+      it('opens nothing over unsaved text while the person keeps editing', async () => {
+        const { chats, onClose, openInChat, rerender } = await handOffAndWait();
+        workspaceMock.dirty = true;
+        rerender();
+        fireEvent.click(openInChat);
+        fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+        expect(onClose).not.toHaveBeenCalled();
+        expect(chats.open).not.toHaveBeenCalled();
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+      });
+    });
+
     it('refreshes the head revision when the turn it handed off ends', async () => {
       workspaceApi.loadArtifactRevisions.mockReset();
       workspaceApi.loadArtifactRevisions.mockResolvedValue({ revisions: [{ id: 'r9' }, { id: 'r1' }] });
@@ -1237,6 +1322,44 @@ describe('ArtifactViewer quick edit bar', () => {
       ask('Add last quarter sales');
       expect(await within(thread()).findByRole('alert')).toHaveTextContent("Couldn't continue in the chat.");
       expect(within(thread()).queryByText('From before.')).toBeNull();
+    });
+  });
+
+  describe('in the chat column', () => {
+    // The bar's message went to this chat, whose turn now waits on a question.
+    async function handOffAndWait(props) {
+      const prompt = 'Add last quarter sales\n\n(About the artifact `launch-brief`.)';
+      const onClose = vi.fn();
+      const onAddressWithAgent = vi.fn(async () => true);
+      workspaceApi.streamQuickEdit.mockImplementation(plays({ type: 'done', status: 'agent', summary: '' }));
+      const ui = (messages) => (
+        <ChatTranscriptContext.Provider value={{ conversationId: 'conv-1', messages }}>
+          <SidePane artifact={artifact} conversationId="conv-1" onClose={onClose} onAddressWithAgent={onAddressWithAgent} {...props} />
+        </ChatTranscriptContext.Provider>
+      );
+      const view = render(ui([]));
+      await screen.findByTitle('Launch brief');
+      ask('Add last quarter sales');
+      await within(thread()).findByText('Working on it…');
+      view.rerender(ui([
+        { role: 'user', content: prompt },
+        { role: '_streaming', content: '', steps: [{ badge: 'AskUser', status: 'in_progress', data: { answer: null } }] },
+      ]));
+      await within(thread()).findByText('Needs your answer in the chat');
+      return { onClose };
+    }
+
+    it('has no "Open in chat" while the chat is in sight', async () => {
+      await handOffAndWait({ onShowChat: undefined });
+      expect(within(thread()).queryByRole('button', { name: 'Open in chat' })).toBeNull();
+    });
+
+    it('shows the chat from "Open in chat" where the column covers it, staying open', async () => {
+      const onShowChat = vi.fn();
+      const { onClose } = await handOffAndWait({ onShowChat });
+      fireEvent.click(within(thread()).getByRole('button', { name: 'Open in chat' }));
+      expect(onShowChat).toHaveBeenCalledTimes(1);
+      expect(onClose).not.toHaveBeenCalled();
     });
   });
 
@@ -1341,6 +1464,7 @@ describe('ArtifactViewer quick edit bar', () => {
     // setTimeout drain can settle first, so a message fired straight after
     // went unheard (a flake on slow CI runners). Immediates run in order, so
     // one more turn means the viewer is listening.
+    // A load that has started has no frame yet: wait for it before the page speaks.
     const previewShown = async () => {
       await waitFor(() => expect(document.querySelector('iframe[title="Launch brief"]')).not.toBeNull());
       await new Promise((resolve) => { setImmediate(resolve); });
@@ -1350,6 +1474,18 @@ describe('ArtifactViewer quick edit bar', () => {
     // ENG-4684: Preview on a live inline card opens on the card's place.
     it('opens on the place a live inline card was at', async () => {
       renderViewer({ viewRequest: { view: PLACE } });
+      await previewShown();
+      expect(restoresAfterReload()).toEqual([
+        { source: 'anton-preview-parent', type: 'restore', view: PLACE },
+      ]);
+    });
+
+    it('opens on that place under StrictMode, whose second mount drops the kept one', async () => {
+      render(
+        <StrictMode>
+          <ArtifactViewer open artifact={artifact} onClose={vi.fn()} conversationId="conv-1" viewRequest={{ view: PLACE }} />
+        </StrictMode>,
+      );
       await previewShown();
       expect(restoresAfterReload()).toEqual([
         { source: 'anton-preview-parent', type: 'restore', view: PLACE },
@@ -1405,6 +1541,33 @@ describe('ArtifactViewer quick edit bar', () => {
       clearInlineStateCache();
     });
 
+    describe('in the chat column', () => {
+      beforeEach(() => { clearInlineStateCache(); });
+      afterEach(() => { clearInlineStateCache(); });
+
+      async function submitFromColumn(props) {
+        const onInlineSubmit = vi.fn();
+        const onClose = vi.fn();
+        renderSide({ artifact: { ...artifact, display: 'inline' }, onInlineSubmit, onClose, ...props });
+        await previewShown();
+        fromPreview({ type: 'submit', state: { picked: ['b'] }, message: 'Go' });
+        expect(onInlineSubmit).toHaveBeenCalledTimes(1);
+        return { onClose };
+      }
+
+      it("sends an inline page's Submit to the chat and stays open beside it", async () => {
+        const { onClose } = await submitFromColumn({ onShowChat: undefined });
+        expect(onClose).not.toHaveBeenCalled();
+      });
+
+      it('shows the chat after a Submit where the column covers it', async () => {
+        const onShowChat = vi.fn();
+        const { onClose } = await submitFromColumn({ onShowChat });
+        expect(onShowChat).toHaveBeenCalledTimes(1);
+        expect(onClose).not.toHaveBeenCalled();
+      });
+    });
+
     it('sends the preview back to its slide after an applied quick edit', async () => {
       workspaceApi.streamQuickEdit.mockImplementation(plays(applied));
       renderViewer();
@@ -1416,6 +1579,7 @@ describe('ArtifactViewer quick edit bar', () => {
       ask('Make the title blue');
 
       await waitFor(() => expect(loads()).toBe(before + 1), { timeout: 2000 });
+      await previewShown();
       expect(restoresAfterReload()).toEqual([
         { source: 'anton-preview-parent', type: 'restore', view: PLACE },
       ]);
@@ -1437,6 +1601,7 @@ describe('ArtifactViewer quick edit bar', () => {
       await act(async () => { await sourceEditorProps.current.onSave('<p>Hi</p>'); });
 
       await waitFor(() => expect(loads()).toBe(before + 1));
+      await previewShown();
       expect(restoresAfterReload()).toEqual([
         { source: 'anton-preview-parent', type: 'restore', view: editorPlace },
       ]);
@@ -1460,6 +1625,7 @@ describe('ArtifactViewer quick edit bar', () => {
 
       // The reload waits for the cover's fade, which is slower under load.
       await waitFor(() => expect(loads()).toBe(before + 1), { timeout: 5000 });
+      await previewShown();
       // The reloaded document announces itself once the preview is back and
       // listening again; until then its announcement goes unheard.
       await waitFor(() => expect(restoresAfterReload()).toEqual([
@@ -1484,6 +1650,70 @@ describe('ArtifactViewer quick edit bar', () => {
       expect(loads()).toBe(before);
     });
 
+    it('keeps the place when the file changes twice before the reload lands', async () => {
+      const ui = (m) => <ArtifactViewer open artifact={{ ...artifact, mtime: m }} onClose={vi.fn()} conversationId="conv-1" />;
+      const { rerender } = render(ui(1));
+      await previewShown();
+      fromPreview({ type: 'view', ...PLACE });
+      const before = loads();
+      rerender(ui(2));
+      rerender(ui(3));
+      await waitFor(() => expect(loads()).toBe(before + 2));
+      await previewShown();
+      expect(restoresAfterReload()).toEqual([{ source: 'anton-preview-parent', type: 'restore', view: PLACE }]);
+    });
+
+    it('lands on the editor\'s slide going from Live edit to Comments, when that loads the comment layer', async () => {
+      const key = publishMock.key;
+      publishMock.key = '';
+      workspaceMock.source = HTML_SOURCE;
+      workspaceMock.draft = HTML_SOURCE.content;
+      workspaceMock.commentsReady = true;
+      try {
+        const ui = () => <ArtifactViewer open artifact={{ ...artifact, id: 'zz' }} onClose={vi.fn()} conversationId="conv-1" />;
+        const { rerender } = render(ui());
+        await previewShown();
+        fromPreview({ type: 'view', ...PLACE });
+        fireEvent.click(screen.getByRole('button', { name: 'Live edit' }));
+        const editorPlace = { ...PLACE, inputs: [...PLACE.inputs, ...PLACE.inputs], heading: 'Slide 3' };
+        act(() => sourceEditorProps.current.onViewChange(editorPlace));
+        publishMock.key = key;
+        rerender(ui());
+        const before = loads();
+        fireEvent.click(screen.getByRole('button', { name: /^Comments/ }));
+        await waitFor(() => expect(loads()).toBe(before + 1), { timeout: 5000 });
+        await previewShown();
+        expect(restoresAfterReload()).toEqual([{ source: 'anton-preview-parent', type: 'restore', view: editorPlace }]);
+      } finally { publishMock.key = key; workspaceMock.commentsReady = false; }
+    });
+
+    it('drops a load that fails as the next one takes over', async () => {
+      let failOld;
+      workspaceApi.loadArtifactDraftDocument.mockImplementationOnce(() => new Promise((_, reject) => { failOld = () => reject(new Error('STALE FAILURE')); }));
+      function Host() {
+        const [m, setM] = useState(1);
+        useEffect(() => {
+          const next = () => setM(2);
+          window.addEventListener('test:next-mtime', next);
+          return () => window.removeEventListener('test:next-mtime', next);
+        }, []);
+        return <div data-testid="host" data-m={m}><ArtifactViewer open artifact={{ ...artifact, mtime: m }} onClose={closeFn} conversationId="conv-1" /></div>;
+      }
+      const closeFn = vi.fn();
+      render(<Host />);
+      await waitFor(() => expect(failOld).toBeTruthy());
+      const prev = globalThis.IS_REACT_ACT_ENVIRONMENT;
+      globalThis.IS_REACT_ACT_ENVIRONMENT = false;
+      const mo = new MutationObserver(() => { mo.disconnect(); failOld(); });
+      mo.observe(screen.getByTestId('host'), { attributes: true });
+      setTimeout(() => window.dispatchEvent(new Event('test:next-mtime')), 0);
+      await new Promise((r) => { setTimeout(r, 500); });
+      globalThis.IS_REACT_ACT_ENVIRONMENT = prev;
+      mo.disconnect();
+      expect(loads()).toBeGreaterThan(1);
+      expect(screen.queryByText(/STALE FAILURE/)).toBeNull();
+    });
+
     it('starts the page over on the user\'s own Reload', async () => {
       renderViewer();
       await screen.findByTitle('Launch brief');
@@ -1495,6 +1725,7 @@ describe('ArtifactViewer quick edit bar', () => {
       await userEvent.click(await screen.findByRole('menuitem', { name: 'Reload preview' }));
 
       await waitFor(() => expect(loads()).toBe(before + 1));
+      await previewShown();
       expect(restoresAfterReload()).toEqual([]);
     });
   });
@@ -1682,7 +1913,7 @@ describe('ArtifactViewer quick edit bar', () => {
     });
 
     it('offers only the layers this person may use', async () => {
-      workspaceMock.capabilities = { role: 'reviewer', canEdit: false, canQuickEdit: true };
+      workspaceMock.capabilities = { role: 'commenter', canEdit: false, canQuickEdit: true };
       workspaceMock.source = HTML_SOURCE;
       renderViewer();
       await screen.findByTitle('Launch brief');

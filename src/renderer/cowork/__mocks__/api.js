@@ -54,6 +54,8 @@ export const fetchArtifactsStrict = vi.fn(async () => []);
 export const fetchOlderMessages = vi.fn(async () => ({ messages: [] }));
 export const fetchComparisons = vi.fn(async () => ({ comparisons: [], hasMore: false }));
 export const listDatasourceConnections = vi.fn(async () => []);
+export const listSharedDatasourceConnections = vi.fn(async () => ({ sharedWithYou: [], sharing: null }));
+export const shareDatasourceConnection = vi.fn(async () => ({}));
 
 export const deleteArtifact = vi.fn(real.deleteArtifact);
 export const embedBrowser = vi.fn(real.embedBrowser);

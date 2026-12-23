@@ -26,7 +26,7 @@ export default function RestartConfirmHost() {
     <Modal open size="sm" layer="system" labelledBy="restart-confirm-title" onClose={cancel}>
       <ModalHeader id="restart-confirm-title" title={copy.title} onClose={cancel} />
       <ModalBody>
-        <p className="s-body" style={{ margin: 0 }}>{copy.body}</p>
+        <p className="s-body m-0">{copy.body}</p>
       </ModalBody>
       <ModalFooter cancel={<Button variant="subtle" onClick={cancel}>{copy.cancelLabel}</Button>}>
         <Button variant="primary" onClick={() => pending.resolve(true)}>{copy.confirmLabel}</Button>

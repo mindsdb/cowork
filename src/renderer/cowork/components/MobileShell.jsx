@@ -14,6 +14,7 @@ import { sharedTranslator, useTranslation } from '../../lib/i18n';
 import { organizationLabel } from '../../../shared/minds-orgs';
 import { useMindsOrgs } from '../hooks/useMindsOrgs';
 import { rememberLastOrg } from '../lib/orgLanding';
+import { isTextEntry } from '../lib/isTextEntry';
 
 function MobileOrganizationPicker({ user }) {
   const { t } = useTranslation('shell');
@@ -48,7 +49,6 @@ function MobileOrganizationPicker({ user }) {
           ))}
         </select>
       </label>
-      {switching && <span role="status">{t('userMenu.changingOrg')}</span>}
       {error && <span role="alert">{error}</span>}
     </div>
   );
@@ -129,17 +129,6 @@ function ListRow({ primary, secondary, onClick, badge }) {
       <span className="mshell-row__chev">{Ico.chevronRight(14)}</span>
     </button>
   );
-}
-
-/** Whether `el` takes typed text, so focusing it brings up the keyboard. */
-export function isTextEntry(el) {
-  if (!el || el === document.body) return false;
-  if (el.isContentEditable) return true;
-  if (el.tagName === 'TEXTAREA') return !el.readOnly && !el.disabled;
-  if (el.tagName !== 'INPUT') return false;
-  const type = (el.getAttribute('type') || 'text').toLowerCase();
-  const noKeyboard = ['button', 'checkbox', 'color', 'file', 'hidden', 'image', 'radio', 'range', 'reset', 'submit'];
-  return !noKeyboard.includes(type) && !el.readOnly && !el.disabled;
 }
 
 export default function MobileShell({
@@ -424,7 +413,7 @@ export default function MobileShell({
         aria-hidden={!drawerOpen}
       >
         <div className="mshell__drawer-head">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+          <div className="flex items-center gap-2.5 min-w-0">
             {(navLogo || brandLogoUrl()) && (
               <img src={navLogo || brandLogoUrl()} alt="" aria-hidden="true" className={navLogoWide ? 'mshell__drawer-logo mshell__drawer-logo--wide' : 'mshell__drawer-logo'} />
             )}
