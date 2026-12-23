@@ -16,11 +16,7 @@
 .factory-rule-card__head h3 { margin: 0; font-size: 13px; }
 .factory-rule-card__head span, .factory-rule-card p, .factory-rule-item__meta { color: var(--ink-3); font-size: 12px; }
 .factory-rule-card p { margin: 0; }
-.factory-rule-card button:not(.btn):not([role="checkbox"]) {
-  color: var(--accent); font: inherit; background: none; border: 0; padding: 0; cursor: pointer;
-}
-.factory-rule-card button:disabled { opacity: .5; }
-.factory-rule-card__head button, .factory-rule-item__edit { margin-inline-start: auto; }
+.factory-rule-card__head .btn-link, .factory-rule-item__edit { margin-inline-start: auto; }
 .factory-rule-item {
   display: flex; align-items: flex-start; gap: 10px; border: 1px solid var(--border-01);
   border-radius: var(--r-lg); padding: 10px 12px; background: var(--surface-1);
@@ -43,7 +39,8 @@
 }
 .factory-rule-source { white-space: pre-wrap; overflow-wrap: anywhere; }
 .factory-rule-card .code-decision-tray__actions:last-child { position: static; margin: 0; padding: 0; background: transparent; }
-/* A narrow column, such as a Memories section, wraps the row of buttons, never a button's label. */
+/* The two buttons keep one line in a narrow column too, such as a Memories section. */
+.factory-rule-card .code-decision-tray__actions { flex-wrap: nowrap; justify-content: flex-end; }
 .factory-rule-card .code-decision-tray__actions .btn { white-space: nowrap; }
 /* R12-Rules' fact row: "From a command it ran:" then the command in its chip. */
 .factory-rule-card .factory-rule-item__command {

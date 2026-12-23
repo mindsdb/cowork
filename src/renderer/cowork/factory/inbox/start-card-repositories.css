@@ -90,34 +90,12 @@
 .factory-wi-repos__remove:disabled {
   cursor: default;
 }
-/* + Add: as tall as a chip, with no border, in the muted ink. While its
-   list is open it takes the Mode pill's open fill. */
+/* + Add: Cowork's small button, filled while its list is open. Its margin
+   gives it a chip's 30px, so the row keeps its height with no chip in it. */
 .factory-wi-repos__add {
-  display: inline-flex;
   flex: none;
-  align-items: center;
-  gap: 6px;
-  box-sizing: border-box;
-  height: 30px;
-  padding: 0 10px 0 8px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: none;
-  color: var(--ink-3);
-  font: 500 12.5px var(--font-sans);
+  margin-block: 1px;
   white-space: nowrap;
-  cursor: pointer;
-}
-.factory-wi-repos__add:is(:hover, :focus-visible):not(:disabled) {
-  color: var(--ink);
-}
-.factory-wi-repos__add[aria-expanded="true"] {
-  border-color: var(--line-2);
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
-  color: var(--ink);
-}
-.factory-wi-repos__add:disabled {
-  cursor: default;
 }
 .factory-wi-repos__count {
   margin: 0;

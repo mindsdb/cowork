@@ -16,7 +16,9 @@ import {
 import { FLEXIBLE_ULTRACODE_CLAUDE_CODE_VERSION, isOlderVersion } from '../../../../shared/factory-cli';
 import { codingApi, projectResources, type RepositoryResource } from '../../code/api';
 import { ComposerFrame } from '../../components/chat/ComposerFrame';
+import type { ActionSpec } from '../../components/ui/ActionBar';
 import Button from '../../components/ui/Button';
+import { MoreMenu } from '../../components/ui/MoreMenu';
 import { launchGate, LaunchChecks, LaunchRefusalNote, RefusalCard, RefusalRegistryContext, refusalFailsStart, type LaunchGate, type RefusalAction, type RefusalRegistry } from '../launch/LaunchChecks';
 import { useOpenFactoryProjectSettings } from '../projectSettings/FactoryProjectSettings';
 import { useFactoryMemorySample } from '../useFactoryMemorySample';
@@ -625,6 +627,10 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
   const startPicks = <StartPicks agent={agent} pick={start.shownPick} onChange={onPick} onSwitching={setSwitching} supported={supported} engineSupported={!claudeOnly && engineSupported}
     codexTab={!claudeOnly} disabled={busy || Boolean(freezePick)} flexibleUltracode={start.flexibleUltracode}
     models={models} modelMeta={modelMeta} suggested={handoff?.suggested} />;
+  /* Details' foot holds two buttons: the first refusal's fix, or Not now with none, then Start. The ⋯ menu holds the rest. */
+  const [fix, ...otherFixes]: ActionSpec[] = refusalFixes(refusals).map(({ label, onClick }) => ({ label, onClick: showWarning ?? onClick }));
+  const notNow: ActionSpec | null = handoff?.onNotNow ? { label: t('handoff.notNow'), disabled: busy || !handoff.canDefer,
+    offReason: busy ? t('startBox.preparing') : undefined, onClick: handoff.onNotNow } : null;
   if (details) return <RefusalRegistryContext value={registry}>
     <div role="presentation" className="factory-ask-details__start" onKeyDown={startKey}>
       <div className="factory-ask-details__panel" hidden={details.showChecks}>{details.lead}</div>
@@ -640,10 +646,10 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
         </div>
         {/* The buttons wrap as one group, at the right, so Start ends the foot's last line. */}
         <div className="factory-ask-details__buttons">
-          {refusalFixes(refusals).map(fix => <Button key={fix.label} type="button" size="sm" className="factory-ask-details__fix" onClick={showWarning ?? fix.onClick}>{fix.label}</Button>)}
-          {handoff?.onNotNow && <Button type="button" size="sm" variant="subtle" className="factory-start__not-now" disabled={busy || !handoff.canDefer}
-            onClick={handoff.onNotNow}>{t('handoff.notNow')}</Button>}
+          {fix ? <Button type="button" size="sm" className="factory-ask-details__fix" onClick={fix.onClick}>{fix.label}</Button>
+            : notNow && <Button type="button" size="sm" variant="subtle" disabled={notNow.disabled} onClick={notNow.onClick}>{notNow.label}</Button>}
           {startButton}
+          <MoreMenu side="top" items={[...otherFixes, fix && notNow]} />
         </div>
       </div>
     </div>
@@ -668,7 +674,7 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
     {summary}
     {startNotes}
     {handoff?.onNotNow && <div className="flex justify-end">
-      <Button type="button" size="sm" className="factory-start__not-now" disabled={busy || !handoff.canDefer} onClick={handoff.onNotNow}>{t('handoff.notNow')}</Button>
+      <Button type="button" size="sm" disabled={busy || !handoff.canDefer} onClick={handoff.onNotNow}>{t('handoff.notNow')}</Button>
     </div>}
   </div></RefusalRegistryContext>;
 }

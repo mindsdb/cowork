@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { PLAN_NOTE_MAX_CHARS, PLAN_RESTART_UNAVAILABLE, type FlowAgent } from '../../../../shared/factory-contract';
-import { askRow, closeDetails, openDetails } from './askRowsTesting';
+import { askRow, closeDetails, openDetails, pickMore } from './askRowsTesting';
 import { FactoryAskCards, type FactoryAskCardsProps } from './FactoryAskCards';
 import { planFirstLine } from './PlanAsk';
 import type { FactoryAsk, PlanAnswer, PlanPicks, PlanRestart, UntypedNote } from './types';
@@ -475,8 +475,8 @@ describe("a Claude Code agent's own plan as its row", () => {
     render(rows([plan]));
     await openDetails('Plan approval Build’s plan is ready');
     const foot = screen.getByRole('dialog').querySelector<HTMLElement>('.factory-ask-details__actions')!;
-    expect(within(foot).getAllByRole('button').map(button => button.textContent)).toEqual(['Open the agent', 'Keep planning', 'Approve build plan']);
-    await userEvent.click(within(foot).getByRole('button', { name: 'Open the agent' }));
+    expect(within(foot).getAllByRole('button').map(button => button.textContent)).toEqual(['Keep planning', 'Approve build plan', '']);
+    await pickMore('Open the agent', foot);
     expect(onOpenAgent).toHaveBeenCalledExactlyOnceWith('build-2', 'demo');
   });
 
@@ -637,7 +637,7 @@ describe("a Claude Code agent's own question as its row", () => {
     render(rows([question], { inAgentView: true }));
     const group = askRow('Question Back off exponentially, or retry every 30 seconds?');
     expect(group).not.toHaveTextContent('AskUserQuestion');
-    expect(rowButtons(group)).toEqual(['Exponential', 'Every 30 s', 'Details']);
+    expect(rowButtons(group)).toEqual(['Exponential', 'Every 30 s', '']);
     await userEvent.click(within(group).getByRole('button', { name: 'Exponential' }));
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('question-1', { answers: [{ index: 0, values: ['Exponential'], text: null }] });
   });
@@ -761,7 +761,7 @@ describe("the plan's Effort and Ultracode rows", () => {
     expect(screen.getByText('On')).toBeVisible();
     expect(screen.queryByText('Suggested')).toBeNull();
     expect(screen.getByText(HINT_HIGH)).toBeVisible();
-    expect(useSuggestion()).toHaveClass('factory-ask__link');
+    expect(useSuggestion()).toHaveClass('btn-link');
     expect(screen.queryByText(/Approve restarts/)).toBeNull();
     /* The rows take the place of the one line. */
     expect(screen.queryByText(/^Effort for the build:/)).toBeNull();

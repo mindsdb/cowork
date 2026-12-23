@@ -1,6 +1,7 @@
 /* A hosted agent's Chat with its composer: `&read=failed` answers its read
    with an error, and without it the Chat shows its prompts and their rail.
-   `&prompts=` sets how many prompts it holds (3 by default). The Chat sits in
+   `&prompts=` sets how many prompts it holds (3 by default), and `&replies=1`
+   gives each prompt its reply. The Chat sits in
    a pane that scrolls, as a work item's tab panel does. */
 import { useState } from 'react';
 import { HostedAgentChat } from '../../src/renderer/cowork/factory/agent/HostedAgentChat';
@@ -13,9 +14,15 @@ const FIRST_PROMPTS = ['Where else does a total round before the invoice adds it
   'Plan the fix: one rounding at the invoice total, half to even'];
 const COUNT = Number(new URLSearchParams(location.search).get('prompts') ?? FIRST_PROMPTS.length);
 const PROMPTS = Array.from({ length: COUNT }, (_, index) => FIRST_PROMPTS[index] ?? `Prompt ${index + 1}: check the next invoice's rounding`);
-const EVENTS = PROMPTS.map((prompt, index) => ({
+const REPLIES = new URLSearchParams(location.search).get('replies') === '1';
+const TURNS = PROMPTS.flatMap((prompt, index) => [
+  { kind: 'turn.started', data: { turn_index: index + 1, opened_by: 'user', prompt, spans: [] } },
+  ...(REPLIES ? [{ kind: 'turn.ended', data: { turn_index: index + 1, reason: 'stop', reply: `Reply ${index + 1}: the **invoice total** rounds half to even.`,
+    historical: false, phantom: false, restored: false } }] : []),
+]);
+const EVENTS = TURNS.map((turn, index) => ({
   seq: index + 1, at: new Date(Date.now() - (30 - index) * 60_000).toISOString(), session_id: SESSION, harness: 'claude_code', source: 'hook',
-  prompt_id: null, kind: 'turn.started', data: { turn_index: index + 1, opened_by: 'user', prompt, spans: [] }, partial_fields: [],
+  prompt_id: null, partial_fields: [], ...turn,
 }));
 
 /* Only the Chat's own reads are answered here; its stream opens and stays quiet. */

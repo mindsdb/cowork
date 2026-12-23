@@ -66,7 +66,6 @@
  */
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { WorkItemTab } from '../../../../shared/factory-workspace';
-import { Tabs as BaseTabs } from '@base-ui/react/tabs';
 import { Bell } from 'lucide-react';
 import type { MenuItem } from '../../components/ui/Menu';
 import { useTranslation } from '../../../lib/i18n';
@@ -77,10 +76,13 @@ import type { StartCatalog } from '../start/StartPicks';
 import { shortWorkItemId } from '../../../../shared/factory-worktree';
 import { PageHeader } from '../../components/collection';
 import Alert from '../../components/ui/Alert';
+import { badgeVariants } from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import { Collapsible } from '../../components/ui/Collapsible';
 import { Icon } from '../../components/ui/Icon';
+import { Tabs, TabPanel } from '../../components/ui/Tabs';
 import { copyText } from '../../lib/clipboard';
+import { cn } from '../../lib/cn';
 import { accountInitials } from '../../lib/accountUser';
 import { useAccountUser } from '../../hooks/useAccountUser';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
@@ -130,12 +132,6 @@ import {
 import { SafeCodeExternalLink } from '../../code/SafeCodeExternalLink';
 import './work-item-page.css';
 import './new-and-reminded.css';
-
-const LINK_FOCUS_CLASS = 'underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent rounded-sm';
-const LINK_CLASS = 'text-accent ' + LINK_FOCUS_CLASS;
-/* A value that copies itself: the row's own text, with no button frame,
-   underlined on hover and focus as the links are, in the code font. */
-const COPY_VALUE_CLASS = 'border-0 bg-transparent p-0 cursor-pointer text-start select-text font-mono text-[12px] text-ink-2 ' + LINK_FOCUS_CLASS;
 
 /* How many of the newest Activity entries the Activity card shows. */
 export const ACTIVITY_CARD_ENTRIES = 3;
@@ -210,8 +206,8 @@ function Reminder({ entry }: { entry: InboxEntry }) {
     {until && <span className="factory-reminder" role="status">
       <Icon of={Bell} size={12} />{t('reminder.chip', { time: remindedWhen(t, until, now, i18n.language) })}
     </span>}
-    {until && clearReminder && <button type="button" className="factory-reminder__clear"
-      onClick={() => clearReminder(entry.item.id)}>{t('reminder.clear')}</button>}
+    {until && clearReminder && <Button variant="link" className="factory-reminder__clear"
+      onClick={() => clearReminder(entry.item.id)}>{t('reminder.clear')}</Button>}
   </div>;
 }
 
@@ -232,6 +228,9 @@ function WorkItemChips({ item }: { item: InboxWorkItem }) {
   </div>;
 }
 
+/* Badge's chip on a button. */
+const EDIT_CHIP_CLASS = cn(badgeVariants({ shape: 'chip' }), 'factory-wi-chips__edit');
+
 /* A to-do's row: its priority and due date, which edit it with the
    Properties card's editors, "Set due date" while it has none. */
 function TodoChips({ item }: { item: InboxWorkItem }) {
@@ -241,8 +240,8 @@ function TodoChips({ item }: { item: InboxWorkItem }) {
   const due = item.due ? t('row.due', { date: dueDayLabel(t, item.due, now, i18n.language) }) : t('selection.setDue');
   return <>
     <div className="factory-wi-chips">
-      <PriorityEditor editor={editor} className="factory-chip factory-wi-chips__edit" />
-      <DueEditor editor={editor} className="factory-chip factory-wi-chips__edit" label={due} icon={false} />
+      <PriorityEditor editor={editor} className={EDIT_CHIP_CLASS} />
+      <DueEditor editor={editor} className={EDIT_CHIP_CLASS} label={due} icon={false} />
     </div>
     <PropertyEditorFailure editor={editor} />
   </>;
@@ -252,15 +251,15 @@ function Lines({ items }: { items: ReactNode[] }) {
   return <ul className="m-0 p-0 list-none grid gap-1">{items.map((item, index) => <li key={index}>{item}</li>)}</ul>;
 }
 
-/* A value that a click copies, followed by "Copied" or the failure, as a
+/* A value in the code font that a click copies, followed by "Copied" or the failure, as a
    hand-off's start line Copy says it. Keyed by its value where it is used,
    so a new value drops the old line. */
 function CopyValue({ value }: { value: string }) {
   const { t } = useTranslation('chat');
   const [status, setStatus] = useState<'' | 'copied' | 'copyFailed'>('');
   return <>
-    <button type="button" className={COPY_VALUE_CLASS} title={t('turnActions.copy')}
-      onClick={async () => setStatus(await copyText(value) ? 'copied' : 'copyFailed')}>{value}</button>
+    <Button variant="link" className="select-text" title={t('turnActions.copy')}
+      onClick={async () => setStatus(await copyText(value) ? 'copied' : 'copyFailed')}><span className="font-mono">{value}</span></Button>
     {status && <span role="status" className="ms-2 text-ink-3">{t('turnActions.' + status)}</span>}
   </>;
 }
@@ -291,7 +290,7 @@ function NoItemPage({ title, load, onBack }: {
   const { t } = useTranslation('factoryInbox');
   return <div className="w-full">
     <PageHeader title={title} />
-    {load && !load.loading && <div className="flex flex-wrap items-center gap-2 px-8 max-sm:px-3.5">
+    {load && !load.loading && <div className="flex items-center gap-2 px-8 max-sm:px-3.5">
       <Button size="sm" onClick={load.retry}>{t('load.retry')}</Button>
       {onBack && <Button size="sm" variant="subtle" onClick={onBack}>{t('workspace.back', { ns: 'factory' })}</Button>}
     </div>}
@@ -538,7 +537,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   const details: [string, ReactNode][] = [
     [t('fields.id'), <CopyValue key={item.id} value={item.id} />],
     [t('fields.sources'), item.sources.length > 0 && <Lines items={item.sources.map(source =>
-      <SafeCodeExternalLink value={source.url} className={LINK_CLASS}>{source.ref}</SafeCodeExternalLink>)} />],
+      <SafeCodeExternalLink value={source.url} className="btn-link">{source.ref}</SafeCodeExternalLink>)} />],
     [t('fields.repositories'), repositories.length > 0 && <Lines items={repositories.map(repo =>
       t('fields.repoFrom', { repo: repo.repo, branch: repo.base_branch }))} />],
     /* The count alone: each part's line, its state and why it stopped show on its row under Build. */
@@ -556,7 +555,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   const startNode = start && <StartCard view={start} live={live} busy={calls.busy === 'start'} notice={lineFor('start', startSubject(start))}
     onStart={() => calls.startNext(start)} />;
   return <article ref={root} className="factory-wi" data-tab={tab} aria-label={item.title}>
-    <BaseTabs.Root className="factory-wi__col" value={tab} onValueChange={value => setTab(value as PageTab)}>
+    <Tabs className="factory-wi__col" value={tab} onValueChange={value => setTab(value as PageTab)}>
       <WorkItemTitle ref={title} item={item} navigationActive={navigationActive} onSaved={load?.retry} meta={meta}
         actions={<>
           <WorkItemModeSwitch control={mode} />
@@ -597,14 +596,14 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
                 load={load} models={models} modelMeta={modelMeta} onOpenPage={onOpenPage} onViewChange={setTab} inbox={inbox} chatEnd={setChatEnd} approvedStops={approvedStops} />
             </div>
             <div className="factory-wi__main">
-              <BaseTabs.Panel value="details" className="factory-wi__panel select-text">
+              <TabPanel bare value="details" className="factory-wi__panel select-text">
                 {descriptionProps
                   ? <LabeledDescription {...descriptionProps} fill versionsRequest={versionsRequest} frame={parts => <DescriptionCard {...parts} />} />
                   : <div className="factory-wi-description">
                     <PanelCard title={t('workItemPage.cards.description')}>{noDescription}</PanelCard>
                   </div>}
-              </BaseTabs.Panel>
-              <BaseTabs.Panel value="activity" className="factory-wi__panel select-text">
+              </TabPanel>
+              <TabPanel bare value="activity" className="factory-wi__panel select-text">
                 <WorkItemAnswers key={JSON.stringify([item.project_id, item.id, snapshot?.epoch])} entry={entry}
                   windowAsks={inbox?.asks ?? entry.asks} epoch={snapshot?.epoch} fileRead={load?.fileRead}
                   visible={visible} models={models} modelMeta={modelMeta} onOpenPage={onOpenPage} />
@@ -615,21 +614,21 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
                 {todo && <TodoCommentField comment={comment} />}
                 <ActivityView entries={activity} filter={filter} onFilter={setFilter} models={models}
                   onOpenFinding={openFinding} userInitials={userInitials} />
-              </BaseTabs.Panel>
-              <BaseTabs.Panel value="messages" className="factory-wi__panel select-text">
+              </TabPanel>
+              <TabPanel bare value="messages" className="factory-wi__panel select-text">
                 {agent
                   ? <AgentMessages key={JSON.stringify([item.project_id, snapshot?.epoch, agent.session_id])} sessionId={agent.session_id}
                     name={agentTitle(t, agent)} agent={agent} active={visible && tab === 'messages'} openConversation={() => setTab('chat')} />
                   : <p className="factory-wi-empty">{t('workItemPage.messages.none')}</p>}
-              </BaseTabs.Panel>
+              </TabPanel>
             </div>
           </div>
           <div className="factory-wi__side">
             {/* The document stays mounted on every tab, so an edit in it
                 survives a switch. */}
-            <BaseTabs.Panel value="overview" keepMounted className="factory-wi__doc select-text">
+            <TabPanel bare value="overview" keepMounted className="factory-wi__doc select-text">
               {descriptionProps ? <LabeledDescription {...descriptionProps} inPlace /> : noDescription}
-            </BaseTabs.Panel>
+            </TabPanel>
             <div className="factory-wi__rest">
               <section className="factory-wi__waits select-text" aria-label={t('workItemPage.waits')}>
                 {accounts.length > 0 && <AccountLine projectId={item.project_id} repositories={accounts} />}
@@ -659,8 +658,8 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
                   </PanelCard>
                   <PanelCard title={t('workItemPage.cards.stages')}><StagesCard rows={stageCardRows(entry)} /></PanelCard>
                   <PanelCard title={t('workItemPage.cards.cost')}><CostCard summary={cost} /></PanelCard>
-                  {tab !== 'activity' && <PanelCard title={t('workItemPage.activity.title')} action={<button type="button" className="factory-panel-card__action"
-                    onClick={() => setTab('activity')}>{t('workItemPage.activity.seeAll')}</button>}>
+                  {tab !== 'activity' && <PanelCard title={t('workItemPage.activity.title')} action={<Button variant="link" className="ms-auto"
+                    onClick={() => setTab('activity')}>{t('workItemPage.activity.seeAll')}</Button>}>
                     <ActivityList entries={activity.slice(0, ACTIVITY_CARD_ENTRIES)} models={models} onOpenFinding={openFinding}
                       userInitials={userInitials} />
                   </PanelCard>}
@@ -678,6 +677,6 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
           </div>
         </div>
       </SavedStartFrameContext.Provider>
-    </BaseTabs.Root>
+    </Tabs>
   </article>;
 }

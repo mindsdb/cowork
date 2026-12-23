@@ -69,10 +69,11 @@ npm run test:e2e             # Playwright Electron boot smoke (needs npm run bui
 npx playwright test --config playwright.document-preview.config.ts  # document preview suite (web harness + Electron; electron project needs npm run build)
 npm run test:fixtures        # every browser fixture suite (playwright.<name>.config.ts pointing at e2e/) in Chromium
 npm run check:cowork-purity  # no direct window.antontron outside platform/host.ts
-npm run lint                 # lint:src + lint:tooling + lint:a11y, below
+npm run lint                 # lint:src + lint:tooling + lint:a11y + check:shared-parts, below
 npm run lint:src             # ESLint on src/: React hooks + React Compiler rules, typescript-eslint
 npm run lint:tooling         # ESLint on scripts/, e2e/, tests/, and release-smoke/
 npm run lint:a11y            # Oxlint's JSX accessibility rules on src/renderer
+npm run check:shared-parts   # no second pill, chip, badge, tag, button, text link or composer frame in the renderer CSS; lint:src holds the same for tabs, menus and terminals
 npm run lint:prune           # after fixing suppressed violations, drop them from the baselines
 ```
 

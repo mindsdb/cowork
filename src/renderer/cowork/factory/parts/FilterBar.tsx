@@ -1,7 +1,7 @@
 /*
  * The filter bar: a 44px row under the pills row, its first chip on the main
  * column's 22px edge, which a screen shows only while a filter is set. It
- * holds the chips 6px apart, then the 26px "+" that opens the filter menu at
+ * holds the chips 6px apart, then the 28px "+" that opens the filter menu at
  * its property list, then "Clear" at the right end, which removes every
  * chip. The bar is a group named "Filters". A press on Clear or on a chip's ×
  * removes the button it lands on, so focus moves first: to "+" while other
@@ -26,6 +26,7 @@
 import { useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
+import Button from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
 import {
   filterIsSet, type FilterMenuState, type FilterOption, type FilterProperty, type FilterSet, type ValueFilterProperty,
@@ -40,7 +41,7 @@ export interface FilterBarProps extends Pick<FilterSet, 'properties' | 'onRemove
 
 export function FilterBar({ menu, properties, onRemove, onClear, disabled = false }: FilterBarProps) {
   const { t } = useTranslation('factory');
-  const [add, setAdd] = useState<HTMLButtonElement | null>(null);
+  const [add, setAdd] = useState<HTMLElement | null>(null);
   const set = properties.filter(filterIsSet);
   const remove = (propertyId: string) => {
     if (set.length > 1) add?.focus();
@@ -56,12 +57,12 @@ export function FilterBar({ menu, properties, onRemove, onClear, disabled = fals
       {set.map(property => (
         <FilterChip key={property.id} property={property} menu={menu} onRemove={remove} disabled={disabled} />
       ))}
-      <button ref={setAdd} type="button" className="factory-filter-bar__add" aria-label={t('parts.filter.addFilter')}
+      <Button ref={setAdd} icon variant="subtle" size="sm" aria-label={t('parts.filter.addFilter')}
         aria-haspopup="dialog" aria-expanded={menu.open && add !== null && menu.anchor === add} disabled={disabled}
         onClick={event => menu.show(event.currentTarget, null)}>
         <Icon of={Plus} size={14} />
-      </button>
-      <button type="button" className="factory-filter-bar__clear" disabled={disabled} onClick={clear}>{t('parts.filter.clear')}</button>
+      </Button>
+      <Button variant="subtle" size="sm" className="ml-auto shrink-0" disabled={disabled} onClick={clear}>{t('parts.filter.clear')}</Button>
     </div>
   );
 }

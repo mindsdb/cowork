@@ -139,7 +139,7 @@ import type { InboxAgent, InboxSnapshot, InboxWorkItem } from '../inbox/inboxMod
 import { createSendQueueStore, SendQueueStoreProvider } from '../queue/sendQueueStore';
 import { listSendRecords } from '../queue/sendRecords';
 import { FactoryAgentTab } from './FactoryAgentTab';
-import { closeDetails, openDetails } from '../asks/askRowsTesting';
+import { closeDetails, openDetails, pickMore } from '../asks/askRowsTesting';
 import { agentFolderLine, agentTopLine } from './agentPage';
 import type { HostedAgentChatProps } from './HostedAgentChat';
 import type { HostedAgentComposerProps } from './HostedAgentComposer';
@@ -1549,7 +1549,7 @@ describe("a hosted Claude Code agent's page", () => {
     expect(screen.queryByText('Or answer in the Terminal below. The first answer counts.')).toBeNull();
     /* The agent line belongs to the Terminal section. */
     expect(screen.queryByRole('button', { name: 'About this Terminal' })).toBeNull();
-    await userEvent.click(within(ownCard).getByRole('button', { name: 'Open Terminal' }));
+    await pickMore('Open Terminal', ownCard);
     expect(screen.getByRole('tab', { name: 'Terminal' })).toHaveAttribute('aria-selected', 'true');
     /* The row keeps the answer line in its Details, as on the Terminal section. */
     expect((await openDetails(/touch factory-check\.txt/)).getByText('Or answer in the Terminal below. The first answer counts.')).toBeVisible();
@@ -1572,6 +1572,7 @@ describe("a hosted Claude Code agent's page", () => {
     expect(about).toHaveAccessibleDescription(
       'Background sessions are off in Cowork tabs, and /fork starts a subagent. Messages from your other agents arrive unchecked here.',
     );
+    expect(about).toHaveClass('btn', 'subtle', 'sm', 'icon');
     const line = about.closest('p')!;
     expect(line).toHaveTextContent(/^Claude Code 2\.1\.322 · Opus 5\.5 · xhigh · ultracode · plan mode · \/Users\/me\/\.cowork\/worktrees\/wt_1 \(fix\/flaky-login\)Background/);
     expect(screen.getAllByText(/Background sessions are off/).every(node => node.closest('[hidden]'))).toBe(true);

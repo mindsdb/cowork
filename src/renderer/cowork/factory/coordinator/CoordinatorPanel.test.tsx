@@ -27,6 +27,7 @@ import type { InboxAgent, InboxSnapshot } from '../inbox/inboxModel';
 import { useFactoryInbox } from '../inbox/useFactoryInbox';
 import { createSendQueueStore, SendQueueStoreProvider } from '../queue/sendQueueStore';
 import { listSendRecords } from '../queue/sendRecords';
+import { copyText } from '../../lib/clipboard';
 import { __resetDraftsForTests, setDraft } from '../../lib/draftStore';
 import { FactoryReadFailed } from '../factoryRead';
 import type { ResolvedStartPrefill } from '../start/firstStart';
@@ -63,6 +64,7 @@ vi.mock('../../api', async importActual => ({
 vi.mock('./coordinatorApi', async importActual => ({
   ...await importActual<typeof import('./coordinatorApi')>(), readCoordinator: vi.fn(), startCoordinator: vi.fn(),
 }));
+vi.mock('../../lib/clipboard', async actual => ({ ...await actual<typeof import('../../lib/clipboard')>(), copyText: vi.fn() }));
 vi.mock('../inbox/useFactoryInbox', () => ({ useFactoryInbox: vi.fn() }));
 vi.mock('../asks/useFactoryAsks', () => ({ useFactoryAsks: vi.fn(), useFollowPart: vi.fn() }));
 vi.mock('../agent/agentPage', async actual => ({
@@ -1294,6 +1296,31 @@ describe('with a running coordinator', () => {
     expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent('High');
   });
 
+  it("draws its picks as Cowork's own composer pills", async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    render(<CoordinatorPanel {...props} />);
+    await runs();
+    const picks = [document.querySelector('.harness-menu-trigger')!, screen.getByRole('combobox', { name: 'Model' }), screen.getByRole('button', { name: 'Effort' })];
+    for (const pick of picks) expect(pick).toHaveClass('meta-pill');
+    expect(picks[1]).not.toHaveClass('border');
+  });
+
+  it("copies a message with its subject, and keeps only the newest reply's Copy in view", async () => {
+    const copied = vi.mocked(copyText).mockResolvedValue(true);
+    const later = { ...reply, id: 'later', subject: '', body: 'Both are **merged**.', sent_at: '2026-12-04T11:09:00Z' };
+    vi.mocked(readCoordinator).mockResolvedValue({ ...running, replies: [reply, later], started: [started] });
+    render(<CoordinatorPanel {...props} />);
+    const copies = await screen.findAllByRole('button', { name: 'Copy response' });
+    /* The line for a started agent is no reply, so it has no Copy. */
+    expect(copies).toHaveLength(2);
+    expect(copies.map(copy => copy.closest('.turn-actions')!.classList.contains('is-last'))).toEqual([false, true]);
+    for (const copy of copies) expect(copy.closest('.answer-turn')).not.toBeNull();
+    await userEvent.click(copies[0]);
+    expect(copied).toHaveBeenLastCalledWith('Review queue\n\nTwo items wait on review.');
+    await userEvent.click(copies[1]);
+    expect(copied).toHaveBeenLastCalledWith('Both are **merged**.');
+  });
+
   describe('what its session shows', () => {
     const coordinatorRow = (harness: 'claude_code' | 'codex_tab') => snapshot({ sessions: [agent('coord-1', null, {
       name: 'alpha coordinator', flow_agent: 'coordinator', harness,
@@ -1322,6 +1349,10 @@ describe('with a running coordinator', () => {
       expect(rows()[3]).toContain('Start its review.');
       const answer = screen.getByRole('article', { name: 'Coordinator’s reply' });
       expect(answer).toHaveTextContent('Add retry to the sync job is in Build.');
+      /* Its message came after its answer, so the message's Copy is the one in view. */
+      const copies = screen.getAllByRole('button', { name: 'Copy response' });
+      expect(answer).toContainElement(copies[0]);
+      expect(copies.map(copy => copy.closest('.turn-actions')!.classList.contains('is-last'))).toEqual([false, true]);
       /* The coordinator's name sits over its answer, as over its message. */
       expect(answer.previousElementSibling).toHaveTextContent(/^Coordinator$/);
       /* A step opens on its output, as on an agent's Chat. */

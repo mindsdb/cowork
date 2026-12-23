@@ -43,6 +43,7 @@ import type { ReturnedText, SendTypeOutcome } from '../../../../shared/factory-s
 import { factoryLaunch } from '../../../platform/host';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import { ChatScroller } from '../../components/chat/ChatScroller';
+import { TurnActions } from '../../components/chat/TurnActions';
 import { useStickToBottom } from '../../components/chat/useStickToBottom';
 import Composer from '../../components/Composer';
 import { getDraft } from '../../lib/draftStore';
@@ -606,7 +607,7 @@ export function CoordinatorChat({ view, windowAsks, storeKey, projectId, project
       <Composer placeholder={startable ? t('coordinator.placeholderStart', { project: projectName }) : t('coordinator.placeholder')} canSend={canSend} onSend={send} prefill={prefill} hideMeta hideUsage
         draftKey={draftKey} sendLabel={startable ? startLabel : null}
         modelControl={<span className="factory-coordinator-picks">
-          <StartPicks agent={agent} pick={shownPick} onChange={changePick} onSwitching={setSwitching}
+          <StartPicks inComposer agent={agent} pick={shownPick} onChange={changePick} onSwitching={setSwitching}
             supported={factoryLaunch.supportsHostedClaude()} flexibleUltracode={launcher.flexibleUltracode}
             harnessLocked={Boolean(session)} pathUnknown={pathUnknown} disabled={starting || bringing || held !== null || Boolean(session)} models={models} modelMeta={modelMeta} />
         </span>} />
@@ -642,6 +643,9 @@ function MessageList({ rows, sender, session }: {
   const { t: writer } = useTranslation('factoryLibrary');
   const now = useNow();
   if (rows.length === 0) return null;
+  /* The newest reply, sent or in the session, keeps its actions in view. */
+  const lastReply = rows.flatMap<PanelLine | ChatItem>(row => row.kind === 'session' ? row.items : [row])
+    .filter(entry => entry.kind === 'reply').at(-1);
   return <ol aria-label={t('coordinator.messages')} className="factory-coordinator-messages m-0 flex list-none flex-col gap-3.5 p-0">
     {rows.map(row => row.kind === 'started'
       ? <li key={'started:' + row.start.ask_id} className="flex items-center gap-2 text-[12px] text-ink-3">
@@ -651,10 +655,10 @@ function MessageList({ rows, sender, session }: {
           title: row.start.work_item_title,
         })}</span>
       </li>
-      : row.kind === 'reply' ? <ReplyLine key={'reply:' + row.reply.id} reply={row.reply} sender={sender} />
+      : row.kind === 'reply' ? <ReplyLine key={'reply:' + row.reply.id} reply={row.reply} sender={sender} isLast={row === lastReply} />
         : session && <li key={'session:' + row.items[0].seq} className="min-w-0">
           {row.items.map(item => {
-            const entry = <ChatEntry key={item.seq} item={item} harness={session.harness} agentName={sender} now={now}
+            const entry = <ChatEntry key={item.seq} item={item} harness={session.harness} agentName={sender} now={now} isLastReply={item === lastReply}
               onOpenTerminal={() => openFactoryAgentTerminal(session.sessionId)} />;
             /* The coordinator's name sits 8px over an answer, as it does over a
                message. The answer's own label names the coordinator to a screen reader. */
@@ -718,15 +722,19 @@ function CoordinatorStartCard({ projectName }: { projectName: string }) {
 }
 
 /* A reply under the board's "Coordinator" label; its time and the sending
-   coordinator's name show on hover and to a screen reader. */
-function ReplyLine({ reply, sender }: { reply: FactoryCoordinatorReply; sender: string }) {
+   coordinator's name show on hover and to a screen reader. Copy takes the
+   subject too, since it is part of what the reply says. */
+function ReplyLine({ reply, sender, isLast }: { reply: FactoryCoordinatorReply; sender: string; isLast: boolean }) {
   const { t } = useTranslation('factory');
   const time = dateTitle(reply.sent_at, currentLocale());
-  return <li className="factory-coordinator-reply flex flex-col gap-2">
+  return <li className="factory-coordinator-reply answer-turn flex flex-col gap-2">
     <p className="m-0 text-[12px] font-semibold text-ink-3" title={t('coordinator.replyFrom', { sender: reply.sender, time })}>
       {sender}<span className="sr-only"> {reply.sender} <time dateTime={reply.sent_at}>{time}</time></span>
     </p>
     {reply.subject && <p className="m-0 text-[13.5px] font-semibold text-ink">{reply.subject}</p>}
-    <p className="m-0 whitespace-pre-wrap text-[13.5px] leading-normal text-ink-2">{reply.body}</p>
+    <div>
+      <p className="m-0 whitespace-pre-wrap text-[13.5px] leading-normal text-ink-2">{reply.body}</p>
+      <TurnActions text={[reply.subject, reply.body].filter(Boolean).join('\n\n')} copyLabel={t('chatView.turn.copyResponse', { ns: 'chat' })} isLast={isLast} />
+    </div>
   </li>;
 }

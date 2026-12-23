@@ -3,6 +3,7 @@ import { marked } from 'marked';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import { splitFileText } from '../../components/markdown/markdownEditorText';
+import Button from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
 import { agentTitle } from '../agents/agentsLabels';
 import { markdownHeadings } from '../library/markdownHeadings';
@@ -100,11 +101,11 @@ export function WorkItemFindings({ page, workItemId, ticket, agents, onOpenFindi
       </time>
     </button>
     {sections.length > 0 && <ul className="factory-wi-findings__sections">
-      {sections.map(section => <li key={section.line}><button type="button" onClick={() => onOpenFinding(page, section.line)}>
+      {sections.map(section => <li key={section.line}><Button variant="link" onClick={() => onOpenFinding(page, section.line)}>
         {section.stage ? t('workItemPage.findings.stage', { stage: section.label })
           : t('workItemPage.findings.' + sectionLabels[section.label])}
         {section.count > 0 && <span> {section.count}</span>}
-      </button></li>)}
+      </Button></li>)}
     </ul>}
   </PanelCard>;
 }

@@ -234,7 +234,8 @@ describe("the work item page in Linear's layout", () => {
     expect(row).not.toHaveTextContent(/agents?\b/);
     expect(within(row).getAllByText('Needs you')).toHaveLength(1);
     expect(row.querySelectorAll('.factory-dot')).toHaveLength(1);
-    expect(row.querySelector('.factory-meter, .factory-chip--ultracode')).toBeNull();
+    expect(row.querySelector('.factory-meter')).toBeNull();
+    expect(within(row).queryByText('Ultracode')).toBeNull();
   });
 
   it('shows the priority, the kind and the branch in one row of chips under the title row', () => {
@@ -564,6 +565,7 @@ describe("the work item page in Linear's layout", () => {
   it("opens the Activity view from See all, newest first, and narrows it with a filter", async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     page();
+    expect(screen.getByRole('button', { name: 'See all' })).toHaveClass('btn-link');
     await user.click(screen.getByRole('button', { name: 'See all' }));
     expect(screen.getByRole('tab', { name: 'Activity' })).toHaveAttribute('aria-selected', 'true');
     const panel = screen.getByRole('complementary');

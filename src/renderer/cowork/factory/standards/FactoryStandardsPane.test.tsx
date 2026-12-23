@@ -107,7 +107,7 @@ describe('Your standards', () => {
     expect(within(rowOf('Coding standards')).getByText('Build, Review, Debug and PR review load it at every start.')).toBeVisible();
     expect(within(rowOf('Coding standards')).getByText('_coding.md · 14 bytes')).toBeVisible();
     expect(within(rowOf('Writing register')).getByText('Every agent loads it at every start.')).toBeVisible();
-    for (const name of ['Edit Writing register', 'Re-import Writing register', 'Clear Writing register']) {
+    for (const name of ['Edit Writing register', 'Re-import Writing register', 'More for Writing register']) {
       expect(within(rowOf('Writing register')).getByRole('button', { name })).toBeEnabled();
     }
     const review = rowOf('Review rules');
@@ -299,7 +299,8 @@ describe('Your standards', () => {
     vi.mocked(clearStandard).mockResolvedValue(standard('coding', '', { version: 2, source: 'edited' }));
     renderPane();
     await screen.findByRole('heading', { name: 'Coding standards' });
-    await user.click(within(rowOf('Coding standards')).getByRole('button', { name: 'Clear Coding standards' }));
+    await user.click(within(rowOf('Coding standards')).getByRole('button', { name: 'More for Coding standards' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Clear' }));
     const confirm = await screen.findByRole('dialog', { name: 'Clear Coding standards?' });
     expect(confirm).toHaveTextContent('Agents stop loading it at their next start, and load a team source’s copy where their Project switches one on. Its earlier versions stay in its history.');
     expect(clearStandard).not.toHaveBeenCalled();

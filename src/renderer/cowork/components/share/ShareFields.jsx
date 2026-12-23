@@ -21,7 +21,7 @@
 
 import { Fragment } from 'react';
 import Ico from '../Icons';
-import { Alert, Select, Spinner, Tooltip } from '../ui';
+import { Alert, Button, Select, Spinner, Tooltip } from '../ui';
 import RecipientField from '../RecipientField';
 import { RecipientRow, useRecipientItems } from '../RecipientRows';
 import { useAccountUser } from '../../hooks/useAccountUser';
@@ -66,11 +66,10 @@ function RowError({ rowKey, status }) {
       {failed.onRetry && (
         <>
           {' '}
-          <button
-            type="button"
+          <Button
+            variant="link"
             onClick={failed.onRetry}
-            className="bg-transparent border-0 cursor-pointer p-0 font-body text-[inherit] font-semibold text-accent"
-          >{t('publish.tryAgain')}</button>
+          >{t('publish.tryAgain')}</Button>
         </>
       )}
     </Alert>

@@ -35,15 +35,11 @@
 .factory-team-source__skill { padding: 8px 12px 8px 38px; display: flex; align-items: center; gap: 10px; }
 .factory-team-source__skill-text { min-width: 0; flex: 1; display: grid; gap: 1px; }
 .factory-team-source__skill-name { justify-self: start; max-width: 100%; overflow: hidden; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-base); font-weight: 500; line-height: 1.5; }
-.factory-team-source__skill-title { min-width: 0; display: flex; align-items: baseline; gap: 6px; }
+/* The line height is a plain name's own, so an item whose name is a link has
+   a row as tall as the others. */
+.factory-team-source__skill-title { min-width: 0; display: flex; align-items: baseline; gap: 6px; line-height: 21px; }
 .factory-team-source__skill-title > .factory-team-source__skill-name { min-width: 0; }
 /* The item's kind (Skill, Instructions) after its name, as a small muted tag. */
 .factory-team-source__kind { flex: none; color: var(--ink-3); font-size: 11.5px; line-height: 1.5; }
-button.factory-team-source__skill-name { padding: 0; border: 0; border-radius: 4px; background: transparent; font-family: inherit; text-align: left; cursor: pointer; }
-button.factory-team-source__skill-name:hover { text-decoration: underline; }
 .factory-team-source__skill-text small { color: var(--ink-3); font-size: var(--text-sm); line-height: 1.4; }
 .factory-team-sources__message { margin: 0; padding: 12px; color: var(--ink-3); font-size: var(--text-sm); }
-
-/* Project settings' "Edit in the Skills library" link: plain text in the
-   Factory link ink (#67E8F9 in Normal Dark, parts.css), in the dialog's font. */
-.factory-project-skills__library-link { display: block; padding: 0; border: 0; background: transparent; color: var(--factory-link-ink); font-family: inherit; font-size: 12.5px; line-height: normal; cursor: pointer; }

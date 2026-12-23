@@ -9,6 +9,7 @@ import { RefusalCard } from '../launch/LaunchChecks';
 import { HostedStartComposer } from './HostedStartComposer';
 import { DEFAULT_START_PICK } from './StartPicks';
 import { StartRequestError } from './startRequest';
+import { openMore, pickMore } from '../asks/askRowsTesting';
 
 const project = vi.hoisted(() => vi.fn(async (): Promise<{ resources: unknown[] }> => ({ resources: [] })));
 const openSettings = vi.hoisted(() => vi.fn());
@@ -72,13 +73,15 @@ describe("the fixes in Details' action row", () => {
     summary={refusals.map(({ title, ...action }) => <RefusalCard key={title} title={title} body="Why." action={action} />)} />;
   const fixes = () => [...document.querySelectorAll('.factory-ask-details__fix')].map(button => button.textContent);
 
-  it('shows one button for two refusals that share a fix, and runs the newest action', async () => {
+  it('shows one fix for two refusals that share it, runs the newest action, and keeps another refusal’s fix in ⋯', async () => {
     const [first, second, newest, other] = [vi.fn(), vi.fn(), vi.fn(), vi.fn()];
     const clone = { title: 'No clone', label: 'Project settings', onClick: first };
     const folder = { title: 'No folder', label: 'Project settings', onClick: second };
     const view = render(composer([clone, folder, { title: 'No CLI', label: 'Retry now', onClick: other }]));
     await waitFor(() => expect(onState).toHaveBeenLastCalledWith(expect.objectContaining({ refused: 3 })));
-    expect(fixes()).toEqual(['Project settings', 'Retry now']);
+    expect(fixes()).toEqual(['Project settings']);
+    await pickMore('Retry now');
+    expect(other).toHaveBeenCalledOnce();
     const button = screen.getByRole('button', { name: 'Project settings' });
     fireEvent.click(button);
     expect([first, second].map(action => action.mock.calls.length)).toEqual([0, 1]);
@@ -94,7 +97,7 @@ describe("the fixes in Details' action row", () => {
     expect(second).toHaveBeenCalledOnce();
   });
 
-  it('keeps two fixes and Start together in the buttons group after the picks, with no Not now outside a hand-off', async () => {
+  it('keeps the first fix, Start and ⋯ on one line after the picks, with no Not now outside a hand-off', async () => {
     render(composer([{ title: 'No CLI', label: 'Retry now', onClick: vi.fn() }, { title: 'No clone', label: 'Project settings', onClick: vi.fn() }]));
     await waitFor(() => expect(onState).toHaveBeenLastCalledWith(expect.objectContaining({ refused: 2 })));
     const foot = document.querySelector<HTMLElement>('.factory-ask-details__actions')!;
@@ -102,9 +105,8 @@ describe("the fixes in Details' action row", () => {
     expect(foot.children).toHaveLength(2);
     expect(picks).toHaveClass('factory-start__agent-picks');
     expect(buttons).toHaveClass('factory-ask-details__buttons');
-    expect([...buttons.children].map(button => button.textContent)).toEqual(['Retry now', 'Project settings', expect.stringMatching(/^Start/)]);
-    expect(buttons.lastElementChild).toBe(screen.getByRole('button', { name: 'Start' }));
-    expect(screen.queryByRole('button', { name: 'Not now' })).toBeNull();
+    expect([...buttons.children].map(button => button.textContent)).toEqual(['Retry now', expect.stringMatching(/^Start/), '']);
+    expect((await openMore(foot)).getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Project settings']);
   });
 });
 
@@ -558,8 +560,8 @@ it("lets no pick in the Start box's body or foot shrink or cut its label, and wr
   const pick = /\.factory-start__(?:project|kind)|\.factory-start__pick-group > \*|\.meta-pill|\.harness-menu-trigger|\[role="combobox"\]/;
   const reaching = selectorRules(css).filter(({ selector }) => pick.test(selector) && !elsewhere.test(selector));
   expect(reaching.map(({ selector }) => selector)).toEqual(expect.arrayContaining([
-    ':is(.factory-start__context, .factory-start__foot, .factory-coordinator-picks, .factory-wi-prepared__picks) .meta-pill',
-    ':is(.factory-start__context, .factory-start__foot, .factory-coordinator-picks, .factory-wi-prepared__picks) [role="combobox"]',
+    ':is(.factory-start__context, .factory-start__foot, .factory-wi-prepared__picks) .meta-pill',
+    ':is(.factory-start__context, .factory-start__foot, .factory-wi-prepared__picks) [role="combobox"]',
     '.factory-start__pick-group > *', '.factory-start__project > *', '.factory-start__project .meta-pill',
   ]));
   for (const { selector, declarations } of reaching) {

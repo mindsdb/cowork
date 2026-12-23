@@ -301,12 +301,12 @@ export function ProjectConnections({ projectId, inventory, resources, revision, 
           onChange={(value) => edit({ linear_team: value || null })} />
       </Field>
     </FieldSet>
-    <button type="button" disabled={saving} onClick={async () => {
+    <Button variant="link" className="w-fit" disabled={saving} onClick={async () => {
       if (dirty && !await confirm({ title: t('connections.discardBeforeApps', { page: appsPage }), confirmLabel: t('code:personalSkill.discard.confirm') })) return;
       onOpenApps();
-    }} className="w-fit cursor-pointer border-0 bg-transparent p-0 text-left text-sm text-accent hover:underline">
+    }}>
       {t('connections.openApps', { page: appsPage })}
-    </button>
+    </Button>
     {saveError && <Alert variant="danger">{saveError}</Alert>}
     <div className="flex gap-2">
       <Button size="sm" variant="primary" onClick={save} disabled={saving || !dirty}>{t('code:projectSettings.save')}</Button>

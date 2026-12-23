@@ -1028,7 +1028,10 @@ describe('Sidebar — recents tell loading, empty and failed apart (ENG-2246)', 
     render(<Sidebar {...baseProps} tasksStatus="failed" onRetryTasks={onRetryTasks} />);
     expect(screen.getByRole('alert')).toBeTruthy();
     expect(screen.queryByText('No tasks yet')).toBeNull();
-    fireEvent.click(screen.getByText('Retry'));
+    const retry = screen.getByRole('button', { name: 'Retry' });
+    expect(retry).toHaveClass('btn-link');
+    expect(retry).not.toHaveAttribute('style');
+    fireEvent.click(retry);
     expect(onRetryTasks).toHaveBeenCalledTimes(1);
   });
 
