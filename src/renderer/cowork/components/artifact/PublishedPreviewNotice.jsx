@@ -6,7 +6,7 @@ import { useTranslation } from '../../../lib/i18n';
 
 const FONT_BODY = "'Inter', system-ui, sans-serif";
 const COVER = { position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', padding: 28 };
-const MESSAGE = { color: 'var(--ink-2)', fontSize: 13, textAlign: 'center', maxWidth: 460, fontFamily: FONT_BODY };
+const MESSAGE = { color: 'var(--ink-2)', fontSize: 'var(--text-13)', textAlign: 'center', maxWidth: 460, fontFamily: FONT_BODY };
 const ACTIONS = { display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap', marginTop: 14 };
 
 // Only a transient failure (rate limit, a view host not answering) may load on

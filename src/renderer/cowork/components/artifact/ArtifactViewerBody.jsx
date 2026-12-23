@@ -41,7 +41,7 @@ export function PreviewPlaceholder() {
       <div style={{
         position: 'absolute', bottom: 22,
         display: 'flex', alignItems: 'center', gap: 8,
-        color: 'var(--ink-4)', fontFamily: FONT_BODY, fontSize: 12,
+        color: 'var(--ink-4)', fontFamily: FONT_BODY, fontSize: 'var(--text-sm)',
       }}>
         <Spinner /> {t('documentPreview.loading')}
       </div>
@@ -214,7 +214,7 @@ export function ArtifactViewerBody({
       <PublishedPreviewNotice message={err} reason={publishedFailure.reason} url={publishedFailure.url} onReload={onReload} />
     ) : (
       <div className="absolute inset-0 grid" style={{ placeItems: 'center', padding: 28 }}>
-        <div style={{ color: 'var(--danger)', fontSize: 13, textAlign: 'center', maxWidth: 460, fontFamily: FONT_BODY }}>{err}</div>
+        <div style={{ color: 'var(--danger)', fontSize: 'var(--text-13)', textAlign: 'center', maxWidth: 460, fontFamily: FONT_BODY }}>{err}</div>
       </div>
     )
   ) : liveApp ? (
@@ -262,7 +262,7 @@ export function ArtifactViewerBody({
   ) : isImage ? (
     imageFailed ? (
       <div className="absolute inset-0 grid" style={{ placeItems: 'center', padding: 28 }}>
-        <div style={{ color: 'var(--ink-3)', fontSize: 13, fontFamily: FONT_BODY }}>{t('body.imageFailed')}</div>
+        <div style={{ color: 'var(--ink-3)', fontSize: 'var(--text-13)', fontFamily: FONT_BODY }}>{t('body.imageFailed')}</div>
       </div>
     ) : imageSrc ? (
       <div className="absolute inset-0 flex items-center justify-center p-6">

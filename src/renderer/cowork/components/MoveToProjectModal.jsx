@@ -135,7 +135,8 @@ export default function MoveToProjectModal({ open, tasks = [], projects = [], on
           onKeyDown={(e) => { if (e.key === 'Enter') submit(); }}
           placeholder={t('moveToProjectModal.searchPlaceholder')}
           style={{
-            width: '100%', padding: '10px 12px', borderRadius: 10, fontSize: 13,
+            width: '100%', padding: '10px 12px', borderRadius: 10,
+            fontSize: 'var(--text-13)',
             border: '1px solid var(--line, rgba(128,128,128,0.3))',
             background: 'var(--surface-2, transparent)', color: 'inherit', outline: 'none',
             marginBottom: 10,

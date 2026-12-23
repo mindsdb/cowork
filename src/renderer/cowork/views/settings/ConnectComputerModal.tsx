@@ -128,7 +128,7 @@ export function ConnectComputerModal({ open, onClose }: { open: boolean; onClose
             <Input value={name} onChange={setName} placeholder={defaultComputerName(platform)} />
           </label>
 
-          <div className="rounded-[10px] border border-solid border-line bg-surface-2 p-3.5">
+          <div className="rounded-[var(--r-lg)] border border-solid border-line bg-surface-2 p-3.5">
             <div className="mb-2 flex items-center justify-between gap-3">
               <div className="text-sm font-semibold text-ink">{t('connectComputer.runOnOther')}</div>
               {command && <span className="text-xs tabular-nums text-ink-4">{t('connectComputer.expiresIn', { minutes: String(minutes), seconds })}</span>}

@@ -34,7 +34,7 @@ export default function FloatingToolbar({ toolbar, canFormat, canAsk, onLinkMode
     }
     onClose();
   };
-  const place = { rect: toolbar.rect, side: 'above', align: 'center', gap: 8, className: 'doc-float' };
+  const place = { rect: toolbar.rect, side: 'above', align: 'center', gap: 8, className: 'doc-float' }; // ds-ignore: numeric FloatPanel placement offset
   if (toolbar.mode === 'link') {
     return (
       <FloatPanel {...place} role="dialog" /* ds-ignore: non-modal link box over the selection */ aria-label={t('format.addLink')}>

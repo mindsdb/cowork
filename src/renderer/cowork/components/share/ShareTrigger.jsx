@@ -9,7 +9,7 @@ import { useTranslation } from '../../../lib/i18n';
 
 export const SHARE_TRIGGER_STYLE = Object.freeze({
   cursor: 'pointer',
-  fontFamily: "'Inter', system-ui, sans-serif", fontWeight: 600, fontSize: 13, lineHeight: 1,
+  fontFamily: "'Inter', system-ui, sans-serif", fontWeight: 600, fontSize: 'var(--text-13)', lineHeight: 1,
   display: 'inline-flex', alignItems: 'center', gap: 6, borderRadius: 8,
   background: 'var(--surface)', color: 'var(--ink)', border: '1px solid var(--line)', padding: '7px 10px',
 });

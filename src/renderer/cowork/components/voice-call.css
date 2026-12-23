@@ -189,14 +189,14 @@ body[data-skin="8bit"] .voice-orb { border: 2px solid var(--ink); box-shadow: no
 @media (prefers-reduced-motion: reduce) { .fades-out { animation: none; } }
 
 /* The voice feed (VoiceFeed.jsx): the call's goals and how each went, under the card's status. */
-.voice-feed { margin-top: 6px; border-top: 1px solid var(--line); padding-top: 6px; }
+.voice-feed { margin-top: var(--space-1-5); border-top: 1px solid var(--line); padding-top: var(--space-1-5); }
 .voice-feed--standalone {
-  margin: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px;
+  margin: 0; padding: var(--space-2) var(--space-2-5); border: 1px solid var(--line); border-radius: var(--r-lg);
   background: var(--surface); box-shadow: 0 6px 18px rgba(0, 0, 0, .18);
 }
-.voice-feed__title { font-size: 11px; color: var(--ink-3); margin-bottom: 4px; }
+.voice-feed__title { font-size: var(--text-xs); color: var(--ink-3); margin-bottom: var(--space-1); }
 .voice-feed__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
-.voice-feed__item { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; min-width: 0; }
+.voice-feed__item { display: flex; justify-content: space-between; gap: var(--space-2); font-size: var(--text-sm); min-width: 0; }
 .voice-feed__text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .voice-feed__status { flex: none; color: var(--ink-3); }
 .voice-feed__item.is-failed .voice-feed__status { color: var(--danger); }

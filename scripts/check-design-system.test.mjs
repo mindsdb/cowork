@@ -93,3 +93,50 @@ test('reports drops so the baseline can be lowered', () => {
   assert.equal(dropped, true);
   assert.equal(net, 2);
 });
+
+test('excludes visual fixtures and keeps the same markup in production', () => {
+  const markup = '<button className="rounded-[9px]" />';
+  assert.deepEqual(counts('src/renderer/visual-fixtures/page.jsx', markup), {});
+  assert.deepEqual(counts('src/renderer/page.jsx', markup), { 'raw-button': 1, 'arbitrary-radius': 1 });
+});
+
+test('ignores multiline JSX comments and explicitly excluded static templates only', () => {
+  const text = [
+    '{/* explanation',
+    '  <button>',
+    '*/}<button />',
+    'const message = /* ds-ignore: dev help */ `',
+    'color: #123456;',
+    '`;',
+    'const other = `color: #123456;`;',
+  ].join('\n');
+  assert.deepEqual(counts('a.jsx', text), { 'raw-button': 1, 'hardcoded-color': 1 });
+});
+
+test('exempts resets without hiding other measurements', () => {
+  assert.deepEqual(counts('a.jsx', "margin: 0, padding: '0', borderRadius: 0, boxShadow: 'none'"), {});
+  assert.deepEqual(counts('a.jsx', "margin: 0, padding: '0 4px'"), { 'inline-px': 1 });
+  assert.deepEqual(counts('a.jsx', 'gap: 0.5'), { 'inline-px': 1 });
+  assert.deepEqual(counts('a.css', 'overflow-clip-margin: 14px;'), {});
+  assert.deepEqual(counts('a.css', 'overflow-clip-margin: 14px; margin: 3px;'), { 'css-spacing-px': 1 });
+});
+
+test('allows radius token fallbacks and derived corners, including mixed lines', () => {
+  const css = 'border-radius: var(--r-sm, 6px); border-top-left-radius: calc(var(--r-lg) - 1px);';
+  assert.deepEqual(counts('a.css', css), {});
+  assert.deepEqual(counts('a.css', css + ' border-radius: 7px;'), { 'css-radius-px': 1 });
+});
+
+test('exempts theme lookup fallbacks but still reports raw colors', () => {
+  const colors = [
+    "background: token('--surface', '#0b1220'),",
+    "selectionBackground: get('--line', '#3a3d40'),",
+    "color: 'var(--ink, #fff)',",
+    "const ink = themeColor(canvas, '--ink', '#abc');",
+    "const accent = colorOf(canvas, '--accent', '#abc');",
+  ];
+  for (const line of colors) {
+    assert.deepEqual(counts('a.jsx', line), {});
+    assert.deepEqual(counts('a.jsx', line + " color: '#def'"), { 'hardcoded-color': 1 });
+  }
+});

@@ -51,7 +51,7 @@ export const skillFieldStyle = {
   border: '1px solid var(--border-01)',
   borderRadius: 8,
   padding: 8,
-  fontSize: 13,
+  fontSize: 'var(--text-13)',
   outline: 'none',
   background: 'var(--surface)',
   color: 'var(--ink)',

@@ -409,7 +409,7 @@ function EffortFooter({
             data-effort-flyout=""
             className={cn(
               'w-[240px] max-w-[calc(var(--available-width)-8px)] box-border',
-              'bg-surface border border-solid border-line rounded-[10px] shadow-sh-popup outline-none font-body',
+              'bg-surface border border-solid border-line rounded-[var(--r-lg)] shadow-sh-popup outline-none font-body',
               '[transform-origin:var(--transform-origin)]',
               'data-[open]:animate-scale-in data-[closed]:animate-scale-out',
             )}

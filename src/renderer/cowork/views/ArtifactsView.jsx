@@ -424,7 +424,7 @@ function ArtifactBubble({ artifact, projects = [], onOpenViewer, onOpenComments,
               onMouseDown={(e) => e.stopPropagation()}
               onClick={(e) => { e.stopPropagation(); onOpenProject(projectMatch); }}
               onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); onOpenProject(projectMatch); } }}
-              className="overflow-hidden text-ellipsis whitespace-nowrap" style={{ all: 'unset', cursor: 'pointer', fontFamily: 'var(--font-body)', fontSize: 12, color: 'var(--ink-3)', minWidth: 0, flex: '0 1 auto', transition: 'color var(--dur-hover) ease' }}
+              className="overflow-hidden text-ellipsis whitespace-nowrap" style={{ all: 'unset', cursor: 'pointer', fontFamily: 'var(--font-body)', fontSize: 'var(--text-sm)', color: 'var(--ink-3)', minWidth: 0, flex: '0 1 auto', transition: 'color var(--dur-hover) ease' }}
               onMouseOver={(e) => { e.currentTarget.style.color = 'var(--accent)'; e.currentTarget.style.textDecoration = 'underline'; e.currentTarget.style.textUnderlineOffset = '2px'; }}
               onMouseOut={(e) => { e.currentTarget.style.color = 'var(--ink-3)'; e.currentTarget.style.textDecoration = 'none'; }}
             >{projectDisplay}</button>

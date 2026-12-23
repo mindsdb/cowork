@@ -302,8 +302,8 @@ function withBold(key, name, value) {
   const built = typeof __BUILD_TIME__ !== 'undefined' ? __BUILD_TIME__ : '';
   diagnostic("renderer.cowork.App", "INFO", "c_cowork_c_build_info",
     '%c Cowork %c Build Info ',
-    'background:#7CC4B6;color:#fff;font-weight:bold;padding:2px 6px;border-radius:3px 0 0 3px',
-    'background:#334;color:#eee;padding:2px 6px;border-radius:0 3px 3px 0',
+    'background:#7CC4B6;color:#fff;font-weight:bold;padding:2px 6px;border-radius:3px 0 0 3px', // ds-ignore: console banner
+    'background:#334;color:#eee;padding:2px 6px;border-radius:0 3px 3px 0', // ds-ignore: console banner
   );
   diagnostic("renderer.cowork.App", "INFO", "ui_cowork", `  UI (cowork):  ${ui}${hash ? ` (${hash})` : ''}${built ? `  built ${built}` : ''}`);
 }

@@ -26,7 +26,7 @@ function Choice({ active, onClick, children }) {
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className="flex-1 py-2.5 px-3 rounded-[10px] cursor-pointer text-13 font-semibold tracking-[0.02em] [transition:background_var(--dur-hover),border-color_var(--dur-hover),color_var(--dur-hover)]"
+      className="flex-1 py-2.5 px-3 rounded-[var(--r-lg)] cursor-pointer text-13 font-semibold tracking-[0.02em] [transition:background_var(--dur-hover),border-color_var(--dur-hover),color_var(--dur-hover)]"
       style={{
         // Theme tokens, so a custom background's derived ink and accent
         // (lib/customTheme.ts) keep these readable.

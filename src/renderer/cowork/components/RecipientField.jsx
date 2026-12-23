@@ -556,7 +556,7 @@ export function RecipientField({
       data-testid="recipient-menu"
       // A press anywhere in the menu (its scrollbar too) keeps the input focused.
       onMouseDown={(e) => e.preventDefault()}
-      className="flex flex-col overflow-hidden rounded-[10px] border border-solid border-line bg-surface font-body shadow-sh-popup"
+      className="flex flex-col overflow-hidden rounded-[var(--r-lg)] border border-solid border-line bg-surface font-body shadow-sh-popup"
       style={{
         position: 'fixed',
         zIndex: 1000,

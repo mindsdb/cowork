@@ -102,7 +102,7 @@ function FieldInput({ field, value, onChange, disabled, inputRef }) {
     border: '1px solid var(--line)',
     color: 'var(--ink)',
     fontFamily: masked ? FONT_MONO : FONT_BODY,
-    fontSize: 13,
+    fontSize: 'var(--text-13)',
     outline: 'none',
     opacity: disabled ? 0.6 : 1,
   };
@@ -900,7 +900,7 @@ function BrowserInstead({ spec, busy, onUseBrowser }) {
       type="button"
       disabled={busy}
       onClick={() => onUseBrowser({ name, url })}
-      className="flex items-center gap-3 w-full text-left px-3.5 py-2.5 rounded-[10px] bg-transparent border border-dashed border-line-2 text-ink font-[family-name:var(--font-body)] min-w-0 cursor-pointer disabled:cursor-not-allowed hover:bg-surface-2"
+      className="flex items-center gap-3 w-full text-left px-3.5 py-2.5 rounded-[var(--r-lg)] bg-transparent border border-dashed border-line-2 text-ink font-[family-name:var(--font-body)] min-w-0 cursor-pointer disabled:cursor-not-allowed hover:bg-surface-2"
     >
       <span className="text-ink-3 inline-flex" aria-hidden>{Ico.globe(16)}</span>
       <span className="flex flex-col gap-0.5 min-w-0">
@@ -960,7 +960,7 @@ function MethodPicker({ spec, methods, onPick, onAuthorize, busy, onUseBrowser }
           type="button"
           disabled={busy}
           onClick={onHeroClick}
-          className="flex items-center gap-3 w-full text-left px-3.5 py-3 rounded-[10px] text-ink font-[family-name:var(--font-body)] min-w-0 outline-none"
+          className="flex items-center gap-3 w-full text-left px-3.5 py-3 rounded-[var(--r-lg)] text-ink font-[family-name:var(--font-body)] min-w-0 outline-none"
           style={{
             background: 'color-mix(in srgb, var(--accent) 12%, var(--surface))',
             border: '1px solid color-mix(in srgb, var(--accent) 45%, transparent)',

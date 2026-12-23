@@ -61,7 +61,7 @@ purgeOrganizationScopedState(shellSession?.organizationId ?? null);
 // web fallbacks (which would render the SPA against Electron's FastAPI
 // sidecar and look indistinguishable from the real web build).
 if (typeof window !== 'undefined' && !window.antontron) {
-  document.body.innerHTML = `
+  document.body.innerHTML = /* ds-ignore: standalone Electron dev message */ `
     <div style="
       font-family: 'Inter', system-ui, sans-serif;
       max-width: 560px;
