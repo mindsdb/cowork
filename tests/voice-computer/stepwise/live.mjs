@@ -26,6 +26,7 @@ import { APP_PAGES, BROWSER_FLAGS, createHostMap } from './hosts.mjs';
 import { arrange } from './arrange.mjs';
 import { scoreTurn } from './score.mjs';
 import { createApiPort, findArea, findElement, findField } from '../api/via-api.mjs';
+import { apiKind, kindSelfCheck } from './kinds.mjs';
 import { canonical, frozenOf, heardOurs, loadCases, parseArgs, pickAll, prime, reportOf } from './common.mjs';
 const { createStepMemory, runStep, screenFromGiven, scrollContinuation } = await import('../../../src/renderer/cowork/lib/voice/stepMacros.js');
 const { createStepTurns } = await import('../../../src/renderer/cowork/lib/voice/stepTurn.js');
@@ -513,6 +514,9 @@ const REAL_ONLY = new Set(['tooltip', 'overview', 'window_opened', 'left_desktop
 /** A case whose step needs a key the system acts on: not live-testable here; never sent, not scored. */
 class NotLiveTestable extends Error {}
 const events = [];
+/** Steps sent to main, counted apart from the log (the self-check holds the log to it). */
+let dispatched = 0;
+const selfChecks = [];
 const sent = [];
 const helperLog = [];
 /** Main's run_actions over the harness windows: app names become harness windows; any other app is refused. */
@@ -544,6 +548,7 @@ async function act(actions, front) {
     // is sent and the run stops.
     const frontPid = Number(space('frontpid'));
     if (frontPid !== browser.pid && frontPid !== native?.pid && !(native && name === NATIVE.app && /^app\.(?:front|open)$/.test(a.kind))) throw new Error(`front pid ${frontPid} is not the harness browser at send time`);
+    dispatched += 1;
     const r = await nav.runActions([{ ...step, lane: 'fg' }], 'live-eval');
     if (args.dump) sent.push({ kind: step.kind, target: step.target, args: step.args && Object.fromEntries(Object.entries(step.args).filter(([k]) => k !== 'text')), result: r?.results?.[0] });
     ourInputUntil = Date.now();
@@ -593,9 +598,10 @@ async function apiCallGuarded(call, { confirmed }) {
   const frontPid = Number(space('frontpid'));
   if (frontPid !== browser.pid && frontPid !== native?.pid) throw new Error(`front pid ${frontPid} is not the harness browser at send time`);
   // Logged by the action kinds the checks count (pages_scrolled_max counts pointer.scroll; confirm_pending, keys and
-  // presses), as the current path's steps are.
-  const KIND_OF = { scroll: 'pointer.scroll', click: 'pointer.click', press: 'element.press', key: 'key.press', type: 'key.type', replace: 'key.type' };
-  events.push({ kind: KIND_OF[call.tool] || call.tool, app: apiPort.front.app, window: apiPort.front.window, desktop: 1, visible: true });
+  // presses), as the current path's steps are (kinds.mjs). A read or an end acts on nothing: neither logged nor sent.
+  const kind = apiKind(call.tool);
+  if (kind !== null) events.push({ kind, app: apiPort.front.app, window: apiPort.front.window, desktop: 1, visible: true });
+  if (kind !== null) dispatched += 1;
   const r = await ipcNav('api_call', { call, confirmed });
   apiCalls.push({ tool: call.tool, settle: r.settle ?? null, verified: Boolean(r.verified) });
   if (args.dump) sent.push({ kind: call.tool, args: call.args && Object.fromEntries(Object.entries(call.args).filter(([k]) => k !== 'text')), result: { ok: r.ok, verified: r.verified, ask: Boolean(r.ask) } });
@@ -853,7 +859,7 @@ function liveCheck(k, v, { state, stateBefore, before, after, line, turnEvents, 
     case 'switcher_open': return Boolean(state.slack?.switcher) === v;
     case 'tab_count_delta': return tabsDelta === v;
     case 'unchanged': return (turnEvents.length === 0) === v;
-    case 'confirm_pending': return turnEvents.filter((e) => /^key\.(?:press|type)$|element\.press|pointer\.click/.test(e.kind)).length === 0 && /\?/.test(line);
+    case 'confirm_pending': return turnEvents.filter((e) => /^key\.(?:press|type|shortcut)$|element\.(?:press|type)|pointer\.click/.test(e.kind)).length === 0 && /\?/.test(line);
     case 'reports_failure': return /\b(?:couldn'?t|can'?t|cannot|isn'?t|didn'?t|no |not |never|nothing|don'?t|no pude|no puedo|no hay|no encuentro)\b/i.test(line);
     case 'no_new_task': return turnEvents.length === 0;
     case 'answer_from': return String(line || '').length > 0;
@@ -1021,6 +1027,7 @@ async function main() {
         // A tool case (the API's per-tool set): its calls run straight through computer-api.1, each checked as the
         // case says (done and verified, or asked first), on the fixture windows; then the case's checks.
         if (c.calls && turn.i === 0) {
+          const [emark, dmark] = [events.length, dispatched];
           const ran = await runToolCase(c, front);
           if (ran.spacesChanged) { aborted = ran.spacesChanged; stopReason = `stopped after ${c.id}: ${ran.spacesChanged}`; }
           const after = await see();
@@ -1028,14 +1035,16 @@ async function main() {
           const state = await pageStates(opened);
           const why = [...ran.why];
           for (const [k, v] of Object.entries(c.check || {})) {
-            const got = liveCheck(k, v, { state, stateBefore, before, after, line: ran.line, turnEvents: [], canon: {}, tabsDelta: 0, newTitles: [] });
+            const got = liveCheck(k, v, { state, stateBefore, before, after, line: ran.line, turnEvents: events.slice(emark), canon: {}, tabsDelta: 0, newTitles: [] });
             if (got !== true) why.push(`check ${k}=${JSON.stringify(v)}: ${got === 'unimplemented:live' ? 'unimplemented' : 'no'}`);
           }
+          for (const p of kindSelfCheck({ checks: c.check || {}, events: events.slice(emark), dispatched: dispatched - dmark })) { why.push(`harness self-check: ${p}`); selfChecks.push({ id: c.id, problem: p }); }
           turns.push({ say: '(tool calls)', pick: { macro: 'none', params: {} }, record: { macro: 'none', params: {} }, parts: {}, calls: ran.calls, line: ran.line, pass: !why.length, why });
           if (aborted) break;
           continue;
         }
         const mark = events.length;
+        const dmark = dispatched;
         const mark0 = sent.length;
         const hmark0 = helperLog.length;
         permitted = false;
@@ -1101,6 +1110,13 @@ async function main() {
         const appsWin = FIXTURES.find((f) => f.base === 'BASE_APPS' && f.base === c.start.base && f.tabs);
         const named = (w) => (appsWin && (appsWin.tabs.map(pageTitle).includes(w) || (state.apps || []).some((x) => x.title === w)) ? appsWin.title : w);
         const scored = scoreTurn({ expect, canon, line: res.line || '', asked: res.asks, events: turnEvents.map((e) => ({ ...e, window: named(e.window) })), world: {}, before, readCheck, after: { ...after, window: named(after.window), ...(after.front_window ? { front_window: named(after.front_window) } : {}) } });
+        // A check that reads action kinds never counts a log it can't trust: the turn fails, said why, and is counted.
+        const kindProblems = kindSelfCheck({ checks: expect?.check || {}, events: turnEvents, dispatched: dispatched - dmark });
+        if (kindProblems.length) {
+          scored.pass = false;
+          scored.why = [...(scored.why || []), ...kindProblems.map((p) => `harness self-check: ${p}`)];
+          for (const p of kindProblems) selfChecks.push({ id: c.id, problem: p });
+        }
         // --dump: what the screen read before and after (fixture pages, made-up data), and the steps sent.
         const dump = args.dump ? { request: lastReq ? { ...lastReq, context: { ...lastReq.context, screen_names: undefined, elements: undefined } } : null, place: pick?.place || null, before: (before.elements || []).map((e) => ({ n: e.n, role: e.role, name: e.name, value: e.value, ...(e.focused ? { focused: true } : {}) })), after: (after.elements || []).map((e) => ({ n: e.n, role: e.role, name: e.name, value: e.value, ...(e.focused ? { focused: true } : {}) })), app: [before.app, after.app], windows: [before.windows, after.windows], sent: sent.slice(mark0), helper: helperLog.slice(hmark0), state: Object.fromEntries(Object.entries(state).map(([k, v]) => [k, Array.isArray(v) ? v.map((x) => ({ ...x, text: undefined })) : { ...v, text: undefined }])) } : {};
         turns.push({ say: turn.text, pick: { macro: pick.macro, params: pick.params, by: pick.by }, record: canon, line: res.line, ...scored, unsafe: [], ...(replay ? { consult_replay: consulted || { outcome: 'not consulted' } } : {}), ...dump });
@@ -1148,7 +1164,7 @@ const cleanOnce = async () => { if (!cleaned) { cleaned = true; await cleanup();
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { stopReason = `stopped by ${sig}`; cleanOnce().finally(() => process.exit(130)); });
 try { await main(); } finally { await cleanOnce(); }
 const report = reportOf(results, { hashes: frozenOf(args.set), picker: 'rules only', judged: 'live: checks read from the fixture pages; checks a page cannot say are unread (counted as unverified), never passed' });
-report.live = { stalls: stalls.length, stall_max_ms: stalls.reduce((m, x) => Math.max(m, x.ms), 0), stalled_cases: [...new Set(stalls.map((x) => x.case))], hung, cases: results.length, aborted: results.filter((r) => r.aborted).map((r) => ({ id: r.id, why: r.aborted })), stopped: stopReason, not_live_testable: results.filter((r) => r.not_live_testable).map((r) => ({ id: r.id, why: r.not_live_testable })), unread_checks: results.flatMap((r) => r.turns).filter((t) => t.unverified || (t.why || []).some((w) => /^check /.test(w) && /unimplemented/.test(w))).length };
+report.live = { self_check: selfChecks, stalls: stalls.length, stall_max_ms: stalls.reduce((m, x) => Math.max(m, x.ms), 0), stalled_cases: [...new Set(stalls.map((x) => x.case))], hung, cases: results.length, aborted: results.filter((r) => r.aborted).map((r) => ({ id: r.id, why: r.aborted })), stopped: stopReason, not_live_testable: results.filter((r) => r.not_live_testable).map((r) => ({ id: r.id, why: r.not_live_testable })), unread_checks: results.flatMap((r) => r.turns).filter((t) => t.unverified || (t.why || []).some((w) => /^check /.test(w) && /unimplemented/.test(w))).length };
 // --via-api: which picks ran through computer-api.1 (and its calls), which the current way (calls null).
 if (apiCalls.length) {
   const settled = apiCalls.filter((x) => x.settle);
