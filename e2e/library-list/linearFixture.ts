@@ -66,7 +66,7 @@ export function linearFixture(page: PageSummary, mode: string) {
     if (path.endsWith(base + '/files/images/session-flow.png')) return diagram(['Open workspace', 'Read session', 'Restore view']);
     if (path.endsWith(base + '/files/images/storage-layout.png')) return diagram(['Workspace', 'Session file', 'Last open view']);
     if (path.endsWith(base + '/read')) return Response.json({ ...page, head_version: 1, read_at: new Date().toISOString() });
-    if (path.endsWith(base + '/versions')) return Response.json({ versions: [{ page_id: page.page_id, version: 1,
+    if (path.endsWith(base + '/versions')) return Response.json({ runs: [], versions: [{ page_id: page.page_id, version: 1,
       actor: { kind: 'user', id: 'owner' }, created_at: page.updated_at, summary: null, base_version: null, restored_from: null }] });
     if (path.endsWith(base)) return Response.json({ ...page, head_version: 1, version: 1, body_markdown: body, file_state: 'ok' });
     const tray = emptyTrayAnswer(url.href);

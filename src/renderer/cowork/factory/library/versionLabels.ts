@@ -3,6 +3,7 @@ import { agentNameOf, type NamedSession } from '../agents/agentNames';
 import { dayLabel, type Translate } from '../inbox/inboxLabels';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import type { PageVersion } from './pages';
+import type { VersionEntry } from './versionEntries';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -19,9 +20,10 @@ export interface VersionLabels {
   /* What the version did, such as "Add the cause" or "restored version 2",
      or null for a version that names nothing. */
   detail: (version: PageVersion) => string | null;
-  /* The line under "Version N": who saved it, then what the version did,
-     such as "Build · Add the cause" or "You · restored version 2". */
-  byline: (version: PageVersion) => string;
+  /* The line under an entry's "Version N": who saved it, then what it did,
+     such as "Build · Add the cause", "You · restored version 2" or, for a run
+     of the user's saves, "You · edited the page". */
+  byline: (entry: VersionEntry, newest: boolean) => string;
   /* A diff side's header, such as "Version 6 · Build". */
   side: (version: PageVersion) => string;
   /* When the version was saved, as `at` names its time. */
@@ -38,9 +40,10 @@ export interface VersionLabelsPage {
   agent: string | null;
   /* The writer's session. */
   writerSessionId: string | null;
-  /* The version an open edit's draft started from: its byline reads "You ·
-     your edit starts here", and its diff side "Version 5 · you". Absent
-     while the page shows in Read. */
+  /* The version an open edit's draft started from. The entry that holds it
+     reads "You · your edit starts here", unless it is the newest entry and a
+     run, which the open edit's own saves go on adding to. The version's diff
+     side reads "Version 5 · you". Absent while the page shows in Read. */
   editBase?: number;
 }
 
@@ -84,9 +87,10 @@ export function useVersionLabels({ agent, writerSessionId, editBase }: VersionLa
   return {
     who,
     detail,
-    byline: version => {
-      if (version.version === editBase) return t('edit.baseByline');
-      const what = detail(version);
+    byline: ({ first, version, run }, newest) => {
+      const startsEdit = editBase !== undefined && first <= editBase && editBase <= version.version;
+      if (startsEdit && !(run && newest)) return t('edit.baseByline');
+      const what = run ? t('history.edited') : detail(version);
       return what ? t('history.byline', { who: who(version), detail: what }) : who(version);
     },
     side: version => version.version === editBase

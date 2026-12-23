@@ -6,7 +6,8 @@ import { VersionHistory, type VersionHistoryProps } from './VersionHistory';
 type VersionsPanelProps = Omit<VersionHistoryProps, 'list' | 'restoreFocus' | 'onOpen'>;
 
 /* The work item description's Versions panel: the note's versions, with a
-   diff against the head and a restore for the one selected. A restore hands
+   diff of a picked run of the user's saves, and a diff against the head and
+   a restore for an earlier entry. A restore hands
    focus to the panel's title. */
 export function VersionsPanel(props: VersionsPanelProps) {
   const { t } = useTranslation('factoryLibrary');

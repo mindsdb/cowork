@@ -34,6 +34,7 @@ import { FactoryKeysHost } from '../keys/FactoryKeysHost';
 import { FactoryWorkItemActions, WorkItemActionsProvider } from '../keys/workItemActions';
 import { WorkItemLifecycleHost } from './WorkItemLifecycleHost';
 import { WorkItemRemindHost } from './WorkItemRemindHost';
+import { versionListOf } from '../library/versionListFixtures';
 
 /* The work item page's account line reads the Project's connections (useAccountLine); here the read waits. */
 vi.mock('../../api', () => ({ authFetch: vi.fn(), submitAnswer: vi.fn(), fetchFactoryProjectConnections: vi.fn(() => new Promise(() => {})),
@@ -606,7 +607,7 @@ describe('the side bar', () => {
           file_state: 'ok', body_markdown: 'Description version ' + version });
       }
       if (url.endsWith('/factory/library/pages/note-2/versions')) {
-        return json({ versions: Array.from({ length: version }, (_, index) => saved(version - index)) });
+        return json(versionListOf(Array.from({ length: version }, (_, index) => saved(version - index))));
       }
       const number = url.match(/\/factory\/library\/pages\/note-2\/versions\/(\d+)$/)?.[1];
       if (number) return json({ ...saved(Number(number)), body_markdown: 'Description version ' + number });

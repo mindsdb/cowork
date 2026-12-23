@@ -40,6 +40,7 @@ import {
 import { FINDING_ID, isScene, LOGIN_ID, PROJECT_ID, SCENE_REPOSITORY, sceneOf } from './factory-work-item-scenes';
 import { FINDINGS_SYNC_STATES, isOneOf } from '../../shared/factory-contract';
 import { FindingsStates, partsState } from './factory-findings-states';
+import { versionListOf } from '../cowork/factory/library/versionListFixtures';
 
 /* ENG-4813's work item page boards, drawn by the app's own parts in the
    Normal style in Dark: the side bar, its rail, and the sync job's page in
@@ -201,7 +202,7 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
   /* The versions of the page the scene's versions name: the sync job's description, or the library scene's finding. */
   const pageVersions = versions ? scene.versions.filter(row => row.page_id === versions[1]) : [];
   if (versions && pageVersions.length > 0) {
-    if (versions[2] === undefined) return answer({ versions: pageVersions });
+    if (versions[2] === undefined) return answer(versionListOf(pageVersions));
     const row = pageVersions.find(candidate => candidate.version === Number(versions[2]));
     return row ? answer({ ...row, body_markdown: scene.versionBody(row.version, row.page_id) }) : answer({ detail: 'not_found' }, 404);
   }
