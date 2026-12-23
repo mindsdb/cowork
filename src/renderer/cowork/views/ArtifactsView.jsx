@@ -20,7 +20,7 @@ import OverflowMenu from '../components/OverflowMenu';
 import { useToastManager } from '../components/ui/Toast';
 import { Button, Tooltip } from '../components/ui';
 import { Checkbox } from '../components/ui/Checkbox';
-import { badgeVariants } from '../components/ui/Badge';
+import Badge from '../components/ui/Badge';
 import { cn } from '../lib/cn';
 import {
   revealArtifact, unpublishArtifact, updateArtifact,
@@ -107,8 +107,8 @@ const EMPTY_ARTIFACTS = [];
 
 // Page padding of the row group, shared with its loading skeleton so loading
 // does not shift the layout.
-const LIST_CLASS = 'mx-8 max-sm:mx-3.5 mb-[60px]';
-const GRID_INSETS = 'px-8 pb-[60px] max-sm:px-3.5 max-sm:pb-[calc(80px+env(safe-area-inset-bottom,0px))]';
+const LIST_CLASS = 'mx-8 max-sm:mx-4 mb-16';
+const GRID_INSETS = 'px-8 pb-16 max-sm:px-4 max-sm:pb-[calc(80px+env(safe-area-inset-bottom,0px))]';
 
 // How long the page waits for what decides its sections (sharing, teams, who
 // restricted artifacts reach) before showing anyway, so a slow or failing read
@@ -206,23 +206,17 @@ export function titleCompare(a, b) {
 
 // Ghost icon button for the card header (open ↗ / ⋯). forwardRef so the
 // kebab can be the anchor for the page-level HoverMenu.
-// Hover treatment stays a JS handler (mutates .style on over/out) — a
-// deliberate carry-over, not converted to a CSS `hover:` variant here.
 const CardIconButton = forwardRef(function CardIconButton({ onClick, ariaLabel, children, ...rest }, ref) {
   return (
-    <button
+    <Button variant="subtle" size="sm" icon
       ref={ref}
-      type="button"
       aria-label={ariaLabel}
       onMouseDown={(e) => e.stopPropagation()}
       onClick={onClick}
       {...rest}
-      className="p-0" style={{ width: 28, height: 28, borderRadius: 7, display: 'inline-grid', placeItems: 'center', background: 'transparent', border: 0, cursor: 'pointer', color: 'var(--ink-4)', transition: 'background var(--dur-hover) ease, color var(--dur-hover) ease' }}
-      onMouseOver={(e) => { e.currentTarget.style.background = 'var(--surface-2)'; e.currentTarget.style.color = 'var(--ink)'; }}
-      onMouseOut={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--ink-4)'; }}
     >
       {children}
-    </button>
+    </Button>
   );
 });
 
@@ -259,22 +253,19 @@ function OpenCommentsCounter({ count, onOpen }) {
         </span>
       )}
     >
-      <button
-        type="button"
+      <Button
+        variant="badge"
         aria-label={label}
         data-testid="open-comments"
         onMouseDown={(e) => e.stopPropagation()}
         onClick={(e) => { e.stopPropagation(); onOpen(); }}
-        className={cn(
-          badgeVariants({ variant: 'accent', size: 'sm' }),
-          'm-0 shrink-0 cursor-pointer font-semibold tabular-nums transition-colors',
-          'hover:bg-[color-mix(in_srgb,var(--accent)_18%,transparent)]',
-          'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent',
-        )}
+        className="shrink-0"
       >
-        <span className="inline-flex shrink-0" aria-hidden="true">{Ico.chats(12)}</span>
-        {count > 99 ? '99+' : count}
-      </button>
+        <Badge variant="accent" size="sm" className="border-solid font-semibold tabular-nums">
+          <span className="inline-flex shrink-0" aria-hidden="true">{Ico.chats(12)}</span>
+          {count > 99 ? '99+' : count}
+        </Badge>
+      </Button>
     </Tooltip>
   );
 }
@@ -343,7 +334,7 @@ function ArtifactBubble({ artifact, projects = [], onOpenViewer, onOpenComments,
       onActivate={select ? select.onChange : openBest}
     >
       {/* Body — icon + name·ext + actions, then the status row. */}
-      <div className="flex flex-col gap-3 py-3.5 px-4 flex-1">
+      <div className="flex flex-col gap-3 py-3 px-4 flex-1">
         <div className="flex items-center gap-2.5 min-w-0">
           {select && (
             // Above the card's own click, which also ticks it.
@@ -359,13 +350,13 @@ function ArtifactBubble({ artifact, projects = [], onOpenViewer, onOpenComments,
               height stays uniform whether or not there's a filename. */}
           <div className="flex flex-col gap-0.5 min-w-0 flex-1">
             <div
-              className="flex items-baseline min-w-0 font-[family-name:var(--font-display)] text-base font-semibold leading-[1.2]"
+              className="flex items-baseline min-w-0 font-[family-name:var(--font-display)] text-base font-semibold leading-tight"
               title={base}
             >
               <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-ink">{base}</span>
             </div>
             <div
-              className="flex items-baseline min-w-0 font-[family-name:var(--font-body)] text-sm leading-[1.2] min-h-[1.2em]"
+              className="flex items-baseline min-w-0 font-[family-name:var(--font-body)] text-sm leading-tight min-h-[1.2em]"
               title={received || (secondary ? secondary.name + secondary.ext : undefined)}
             >
               {received ? (
@@ -410,7 +401,7 @@ function ArtifactBubble({ artifact, projects = [], onOpenViewer, onOpenComments,
           />
         </div>
         {liveLines?.state && (
-          <div className="font-[family-name:var(--font-body)] text-sm leading-[1.35] text-ink-3">{liveLines.state}</div>
+          <div className="font-[family-name:var(--font-body)] text-sm leading-snug text-ink-3">{liveLines.state}</div>
         )}
       </div>
 
@@ -419,15 +410,11 @@ function ArtifactBubble({ artifact, projects = [], onOpenViewer, onOpenComments,
         <span className="inline-flex shrink-0 text-ink-4">{Ico.folder(14)}</span>
         {canOpenProject ? (
           <Tooltip content={t('artifactsView.openProject', { project: projectLabel(projectMatch) })}>
-            <button
-              type="button"
+            <Button variant="quiet-link" size="xxs"
               onMouseDown={(e) => e.stopPropagation()}
               onClick={(e) => { e.stopPropagation(); onOpenProject(projectMatch); }}
               onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); onOpenProject(projectMatch); } }}
-              className="overflow-hidden text-ellipsis whitespace-nowrap" style={{ all: 'unset', cursor: 'pointer', fontFamily: 'var(--font-body)', fontSize: 12, color: 'var(--ink-3)', minWidth: 0, flex: '0 1 auto', transition: 'color var(--dur-hover) ease' }}
-              onMouseOver={(e) => { e.currentTarget.style.color = 'var(--accent)'; e.currentTarget.style.textDecoration = 'underline'; e.currentTarget.style.textUnderlineOffset = '2px'; }}
-              onMouseOut={(e) => { e.currentTarget.style.color = 'var(--ink-3)'; e.currentTarget.style.textDecoration = 'none'; }}
-            >{projectDisplay}</button>
+            >{projectDisplay}</Button>
           </Tooltip>
         ) : (
           <span title={projectDisplay} className="font-[family-name:var(--font-body)] text-sm text-ink-3 min-w-0 flex-[0_1_auto] overflow-hidden text-ellipsis whitespace-nowrap">{projectDisplay}</span>
@@ -554,11 +541,9 @@ function ArtifactProject({ artifact, projects, onOpenProject }) {
       {canOpenProject ? (
         <ItemActions className="min-w-0 shrink">
           <Tooltip content={t('artifactsView.openProject', { project: projectLabel(projectMatch) })}>
-            <button
-              type="button"
+            <Button variant="quiet-link" size="xxs"
               onClick={(e) => { e.stopPropagation(); onOpenProject(projectMatch); }}
-              className="m-0 min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 font-body text-xs text-ink-3 underline-offset-2 transition-colors hover:text-accent hover:underline"
-            >{projectDisplay}</button>
+            >{projectDisplay}</Button>
           </Tooltip>
         </ItemActions>
       ) : (
@@ -1307,7 +1292,7 @@ export default function ArtifactsView({
             showToast({ kind: 'ok', message: t('artifactsView.duplicated', { name: builtinProjectName }) });
             onRefreshArtifacts?.();
           }}
-          className="mx-8 max-sm:mx-3.5 mb-6"
+          className="mx-8 max-sm:mx-4 mb-6"
         />
       )}
 
@@ -1330,7 +1315,7 @@ export default function ArtifactsView({
       )}
 
       {selection.active && bodyReady && (
-        <SelectionBar selection={selection} actions={bulkActions} className="mx-8 max-sm:mx-3.5 mb-3" />
+        <SelectionBar selection={selection} actions={bulkActions} className="mx-8 max-sm:mx-4 mb-3" />
       )}
 
       {/* Every card's owner named in one lookup (ENG-4455), and the org's
@@ -1363,10 +1348,10 @@ export default function ArtifactsView({
               {artifactsNote && <span className="block mt-2 text-ink-4">{artifactsNote}</span>}
             </>
           ),
-          className: 'mx-8 max-sm:mx-3.5 mb-6',
+          className: 'mx-8 max-sm:mx-4 mb-6',
           // Shorter than other pages' empty state: the gallery's examples
           // sit under it (ENG-4923).
-          style: starters ? { minHeight: 0, padding: '36px 24px' } : undefined,
+          style: starters ? { minHeight: 0, padding: 'var(--space-8) var(--space-6)' } : undefined,
         }}
       >
         {effectiveView === 'grid' ? (

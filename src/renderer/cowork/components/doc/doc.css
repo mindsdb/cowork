@@ -11,6 +11,8 @@
   /* Secondary doc text. cowork-server's shared page sets the same 12.5px
      (__fixtures__/docs-typography), so it moves only with that page. */
   --doc-small: 12.5px;
+  /* Keep block insets consistent with the shared document renderer. */
+  --doc-inset: 14px;
   --doc-line: 1.65;
   position: relative;
   display: flex;
@@ -51,8 +53,7 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
 
 /* One reset for the doc's own controls and fields; each rule below adds its
    look. It comes first so those rules win at the same specificity. */
-:is(.doc-iconbtn, .doc-header__title--editable, .doc-tab, .doc-tab__title, .doc-tabs__add, .doc-tabs__hide, .doc-tabs-show__btn, .doc-tabstrip__add, .doc-tabstrip__more, .doc-byline__add, .doc-gutter__btn,
-  .doc-check, .doc-cellbtn, .doc-addbtn, .doc-chart__link, .doc-float__btn, .doc-slash__item) {
+:is(.doc-tab, .doc-tab__title):where(:not(button)), .doc-check {
   all: unset;
   box-sizing: border-box;
   cursor: pointer;
@@ -69,18 +70,8 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
   box-shadow: var(--sh-popup);
 }
 
-/* The editor's icon buttons (a code block's copy, a chart's tools, the
-   pane's header). */
-.doc-iconbtn {
-  width: 30px; height: 30px;
-  border-radius: var(--r);
-  display: inline-grid; place-items: center;
-  color: var(--ink-3);
-}
-.doc-iconbtn:hover { background: var(--ghost-hover); color: var(--ink); }
-.doc-iconbtn:focus-visible { box-shadow: 0 0 0 2px var(--accent-glow); }
-.doc-iconbtn[aria-pressed="true"] { background: var(--ghost-press); color: var(--ink); }
-.doc-iconbtn:disabled { color: var(--ink-5); cursor: default; background: transparent; }
+.btn.doc-agent-action { color: var(--doc-accent-ink); font-weight: 600; }
+.btn.doc-iconbtn[aria-pressed="true"] { background: var(--ghost-press); color: var(--ink); }
 
 /* ─── Tabs rail ───────────────────────────────────────────────────────── */
 
@@ -88,7 +79,7 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
   width: 196px;
   flex-shrink: 0;
   border-right: 1px solid var(--line);
-  padding: var(--space-3-5) var(--space-2);
+  padding: var(--doc-inset) var(--space-2);
   overflow-x: hidden;
   overflow-y: auto;
   display: flex;
@@ -120,10 +111,10 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
   text-transform: uppercase;
   color: var(--ink-4);
 }
+/* Match the shared page's tab rail, including the minimum hit area when using xs icons. */
 .doc-tabs__hide, .doc-tabs-show__btn {
-  display: inline-grid; place-items: center;
-  width: 26px; height: 26px; margin: -6px 0; border-radius: var(--r);
-  color: var(--ink-4);
+  width: 26px; height: 26px; min-width: 26px; min-height: 26px;
+  margin: calc(-1 * var(--space-1-5)) 0;
 }
 :is(.doc-tabs__hide, .doc-tabs-show__btn):hover { background: var(--doc-hover); color: var(--ink); }
 :is(.doc-tabs__hide, .doc-tabs-show__btn):focus-visible { box-shadow: 0 0 0 2px var(--accent-glow); }
@@ -146,7 +137,7 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
 /* The page keeps clear of Show tabs: its left margin never drops below the
    button's width, so neither the text nor the block handles in the page's
    left padding pass under it. A wide pane's centred margin is already more. */
-.doc-body[data-tabs-hidden] .doc-page { margin-left: max(40px, calc((100% - var(--doc-page-max)) / 2)); }
+.doc-body[data-tabs-hidden] .doc-page { margin-left: max(var(--space-10), calc((100% - var(--doc-page-max)) / 2)); }
 /* The rail after the page (a doc theme's `tabs: right`), mirrored: its edge,
    its fold, Show tabs and the page's clearance all move to the right. */
 .doc-tabs--right { border-right: 0; border-left: 1px solid var(--line); transform-origin: right center; }
@@ -154,7 +145,7 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
 .doc-body[data-tabs-side="right"] .doc-tabs-show { left: auto; right: 8px; }
 .doc-body[data-tabs-hidden][data-tabs-side="right"] .doc-page {
   margin-left: auto;
-  margin-right: max(40px, calc((100% - var(--doc-page-max)) / 2));
+  margin-right: max(var(--space-10), calc((100% - var(--doc-page-max)) / 2));
 }
 .doc-tab {
   display: flex; align-items: center; gap: var(--space-1-5);
@@ -178,13 +169,6 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
   font: inherit; color: var(--ink);
   border-bottom: 1px solid var(--accent);
 }
-.doc-tabs__add {
-  display: flex; align-items: center; gap: var(--space-1-5);
-  margin-top: var(--space-1-5); padding: 5px 8px;
-  border-radius: var(--r);
-  font-size: var(--doc-small); color: var(--ink-3);
-}
-.doc-tabs__add:hover { background: var(--doc-hover); color: var(--ink); }
 .doc-tabstrip { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-2-5) var(--space-4) 0; }
 /* Tabs on top (a doc theme's `tabs: top`): the first starts at the text's left
    edge, so the strip takes the page's width and gutter. */
@@ -195,24 +179,15 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
 }
 .doc-tabstrip__tabs { display: flex; gap: var(--space-1); min-width: 0; overflow-x: auto; }
 .doc-tabstrip .doc-tab { flex: 0 0 auto; }
-.doc-tabstrip__add {
-  flex: 0 0 auto; display: inline-grid; place-items: center;
-  width: 28px; height: 28px; border-radius: var(--r); color: var(--ink-3);
-}
-.doc-tabstrip__add:hover { background: var(--doc-hover); color: var(--ink); }
 /* A changed tab scrolled past this end of the strip. */
-.doc-tabstrip__more {
-  flex: 0 0 auto; display: inline-grid; place-items: center;
-  width: 20px; height: 28px; border-radius: var(--r);
-}
-.doc-tabstrip__more:hover { background: var(--doc-hover); }
+.btn.icon.doc-tabstrip__more { flex: none; width: 20px; height: 28px; }
 /* A strip tab with its rename box and options, as the rail's row has them. The
    options sit in room the tab keeps for them, so no tab moves under the pointer
    when they show, and a closed menu can give them the focus back. Unseen, they
    leave clicks to the tab. */
 .doc-tabstrip__item { position: relative; display: flex; align-items: center; flex: 0 0 auto; }
-.doc-tabstrip__item .doc-tab__input { flex: 0 0 auto; width: 16ch; min-height: 30px; padding: 5px 8px; }
-.doc-tabstrip__item:has(.doc-tab__more) :is(.doc-tab, .doc-tab__input) { padding-right: 26px; }
+.doc-tabstrip__item .doc-tab__input { flex: 0 0 auto; width: 16ch; min-height: 30px; padding: var(--space-1) var(--space-2); }
+.doc-tabstrip__item:has(.doc-tab__more) :is(.doc-tab, .doc-tab__input) { padding-right: var(--space-8); }
 .doc-tabstrip__item .doc-tab__more { position: absolute; right: 2px; display: inline-flex; pointer-events: none; }
 .doc-tabstrip__item:is(:hover, :focus-within, [data-menu-open]) .doc-tab__more { opacity: 1; pointer-events: auto; }
 
@@ -246,12 +221,6 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
   margin-bottom: 22px;
 }
 .doc-byline__dot { color: var(--ink-5); }
-/* "Add tab", quiet at the end of the byline of a doc of one tab. */
-.doc-byline__add {
-  margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-1);
-  padding: var(--space-0-5) var(--space-2); border-radius: var(--r); color: var(--ink-3);
-}
-.doc-byline__add:hover, .doc-byline__add:focus-visible { background: var(--doc-hover); color: var(--ink-2); }
 
 /* The editable root over the blocks: the caret shows, not a focus ring. */
 .doc-blocks { outline: none; }
@@ -283,23 +252,16 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
   position: absolute;
   /* Sits in the page's own left padding, whatever its width, so the handles are
      never clipped by the pane edge. */
-  left: calc(-1 * var(--doc-gutter) + 2px);
-  top: 2px;
-  width: calc(var(--doc-gutter) - 6px);
+  left: calc(-1 * var(--doc-gutter));
+  top: var(--space-0-5);
+  width: calc(var(--doc-gutter) - var(--space-0-5));
   display: flex;
   justify-content: flex-end;
-  gap: 1px;
+  gap: var(--space-0-5);
   opacity: 0;
   transition: opacity 80ms;
 }
 .doc-block:hover > .doc-gutter, .doc-gutter:focus-within, .doc-gutter[data-open="true"] { opacity: 1; }
-.doc-gutter__btn {
-  width: 22px; height: 24px;
-  display: inline-grid; place-items: center;
-  border-radius: 5px;
-  color: var(--ink-4);
-}
-.doc-gutter__btn:hover { background: var(--doc-hover); color: var(--ink-2); }
 .doc-block--heading > .doc-gutter { top: calc(0.4em); }
 .doc-gutter--locked { opacity: 1; align-items: center; height: 24px; padding-right: var(--space-1); color: var(--accent); }
 
@@ -359,11 +321,11 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
 .doc-check:focus-visible { box-shadow: 0 0 0 2px var(--accent-glow); }
 .doc-li--done > .doc-editable { color: var(--ink-4); text-decoration: line-through; text-decoration-color: var(--ink-5); }
 
-.doc-quote { border-left: 3px solid var(--line-2); padding: var(--space-0-5) 0 var(--space-0-5) var(--space-3-5); margin: var(--space-1) 0; color: var(--ink-2); }
+.doc-quote { border-left: 3px solid var(--line-2); padding: var(--space-0-5) 0 var(--space-0-5) var(--doc-inset); margin: var(--space-1) 0; color: var(--ink-2); }
 
 .doc-callout {
   display: flex; gap: var(--space-2-5);
-  padding: var(--space-3) var(--space-3-5);
+  padding: var(--space-3) var(--doc-inset);
   margin: var(--space-2) 0;
   border-radius: var(--r-lg);
   background: var(--surface-2);
@@ -407,8 +369,8 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
 .doc-code__lang { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--ink-3); flex: 1; min-width: 0; }
 .doc-code__text {
   display: block; width: 100%;
-  padding: var(--space-3) var(--space-3-5);
-  font-family: var(--font-mono); font-size: 12.5px; line-height: 1.6;
+  padding: var(--space-3) var(--doc-inset);
+  font-family: var(--font-mono); font-size: var(--doc-small); line-height: var(--leading-relaxed);
   color: var(--ink); white-space: pre; overflow-x: auto; resize: none;
   tab-size: 2;
 }
@@ -420,8 +382,8 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
 .doc-code__body { position: relative; }
 .doc-code__hl {
   position: absolute; inset: 0; margin: 0; overflow: hidden; pointer-events: none;
-  padding: var(--space-3) var(--space-3-5);
-  font-family: var(--font-mono); font-size: 12.5px; line-height: 1.6;
+  padding: var(--space-3) var(--doc-inset);
+  font-family: var(--font-mono); font-size: var(--doc-small); line-height: var(--leading-relaxed);
   color: var(--ink); white-space: pre; tab-size: 2;
 }
 /* Tailwind's preflight gives <code> its own font; the layer's metrics must win. */
@@ -439,23 +401,35 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
 .doc-code[data-view] { position: relative; container-type: inline-size; }
 .doc-code > [hidden] { display: none; }
 .doc-code[data-view="diagram"] { margin: var(--space-3) 0; background: none; border-color: transparent; }
-.doc-code__switch { position: absolute; z-index: 1; top: 5px; right: 38px; }
-.doc-code[data-view="diagram"] .doc-code__switch { right: 6px; display: flex; border-radius: 5px; background: var(--surface); opacity: 0; transition: opacity 80ms; }
+.doc-code__switch { z-index: 1; }
+.doc-code[data-view="code"] { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; }
+.doc-code[data-view="code"] .doc-code__switch { grid-area: 1 / 2; align-self: center; }
+.doc-code[data-view="code"] .doc-code__bar {
+  display: grid; grid-template-columns: subgrid; grid-area: 1 / 1 / 2 / -1;
+}
+.doc-code[data-view="code"] .doc-code__bar > button { grid-column: 3; }
+.doc-code[data-view="code"] .doc-code__body { grid-column: 1 / -1; min-width: 0; }
+.doc-code[data-view="diagram"] .doc-code__switch { position: absolute; top: var(--space-1); right: var(--space-1-5); display: flex; border-radius: var(--r); background: var(--surface); opacity: 0; transition: opacity 80ms; }
 .doc-code:hover .doc-code__switch, .doc-code .doc-code__switch:focus-within, .doc-code:has(.doc-diagram__error) .doc-code__switch { opacity: 1; }
 @media (hover: none) { .doc-code[data-view="diagram"] .doc-code__switch { opacity: 1; } }
-/* Room for the switch beside the language. */
-.doc-code[data-view="code"] .doc-code__lang { margin-right: 180px; }
+/* Let the switch reserve its actual translated width beside the error.
+   The source below the message still spans the whole diagram. */
+.doc-code:has(.doc-diagram__error) { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+.doc-code:has(.doc-diagram__error) .doc-code__switch {
+  position: static; grid-area: 1 / 2; align-self: start; margin: var(--space-1-5);
+}
+.doc-diagram:has(.doc-diagram__error), .doc-diagram__error {
+  display: grid; grid-template-columns: subgrid; grid-template-rows: subgrid; grid-area: 1 / 1 / 3 / -1;
+}
 .doc-diagram { min-height: 36px; }
 .doc-diagram img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
-.doc-diagram__error { border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--doc-code-bg); padding: var(--space-3) var(--space-3-5); }
-.doc-diagram__error p { margin: 0; padding-right: 180px; color: var(--danger-text); font-size: var(--doc-small); }
-.doc-diagram__error pre { margin: var(--space-2-5) 0 0; overflow-x: auto; font-family: var(--font-mono); font-size: 12.5px; line-height: 1.6; color: var(--ink); }
+.doc-diagram__error { border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--doc-code-bg); padding: var(--space-3) var(--doc-inset); }
+.doc-diagram__error p { margin: 0; overflow-wrap: anywhere; color: var(--danger-text); font-size: var(--doc-small); }
+.doc-diagram__error pre { grid-column: 1 / -1; margin: var(--space-2-5) 0 0; overflow-x: auto; font-family: var(--font-mono); font-size: var(--doc-small); line-height: var(--leading-relaxed); color: var(--ink); }
 
 /* A pane too narrow for both names shows the switch's icons only. */
 @container (max-width: 470px) {
   .doc-code__switch .doc-code__view { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .doc-code[data-view="code"] .doc-code__lang { margin-right: 76px; }
-  .doc-diagram__error p { padding-right: 76px; }
 }
 
 /* Image */
@@ -467,7 +441,7 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
 /* Pending: what the agent will write here */
 .doc-pending {
   margin: var(--space-2-5) 0;
-  padding: var(--space-3) var(--space-3-5);
+  padding: var(--space-3) var(--doc-inset);
   border-radius: var(--r-lg);
   border: 1px dashed var(--line-2);
   color: var(--ink-3);
@@ -478,7 +452,7 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
 .doc-pending--live { border-style: solid; border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); background: color-mix(in srgb, var(--accent) 4%, transparent); }
 .doc-pending__lines { margin-top: var(--space-2-5); display: grid; gap: 7px; }
 .doc-pending__line {
-  height: 9px; border-radius: 5px;
+  height: 9px; border-radius: var(--r-pill);
   background: linear-gradient(90deg, var(--surface-3) 0%, var(--surface-2) 40%, var(--surface-3) 80%);
   background-size: 200% 100%;
   animation: doc-shimmer 1.4s linear infinite;
@@ -494,7 +468,7 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
    the frame's, which grows with the table. */
 .doc-table-wrap {
   --doc-row-handle: 28px;
-  margin: 10px 0 10px calc(-1 * var(--doc-row-handle));
+  margin: var(--space-2-5) 0 var(--space-2-5) calc(-1 * var(--doc-row-handle));
   padding-left: var(--doc-row-handle);
   overflow-x: auto;
 }
@@ -536,16 +510,10 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
 .doc-date-input { font: inherit; color: var(--ink); width: 100%; }
 .doc-table__foot { display: flex; gap: var(--space-1); padding: var(--space-1); border-top: 1px solid var(--line); }
 .doc-table .doc-table__addcol { width: 34px; min-width: 34px; }
-.doc-addbtn {
-  display: inline-flex; align-items: center; gap: var(--space-1-5);
-  padding: var(--space-1) var(--space-2); border-radius: var(--r);
-  font-size: var(--doc-small); color: var(--ink-3);
-}
-.doc-addbtn:hover { background: var(--doc-hover); color: var(--ink); }
 
 /* ─── Charts ──────────────────────────────────────────────────────────── */
 
-.doc-chart { margin: var(--space-3) 0; padding: var(--space-3-5) var(--space-4) var(--space-2-5); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--chart-surface); }
+.doc-chart { margin: var(--space-3) 0; padding: var(--doc-inset) var(--space-4) var(--space-2-5); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--chart-surface); }
 /* In a pane too narrow for both, the tools go under the title. */
 .doc-chart__head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2); margin-bottom: var(--space-2); }
 .doc-chart__titles { flex: 1 1 120px; min-width: 0; }
@@ -555,18 +523,15 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
 .doc-chart:hover .doc-chart__tools, .doc-chart__tools:focus-within, .doc-chart__tools[data-shown="true"] { opacity: 1; }
 /* The rows' options handles stay inside the chart's border, and a long table
    scrolls under its header instead of stretching the chart. */
-.doc-chart__data .doc-table-wrap { margin: 8px 0 8px -14px; max-height: 360px; overflow: auto; }
+.doc-chart__data .doc-table-wrap { margin: var(--space-2) 0 var(--space-2) calc(-1 * var(--doc-inset)); max-height: 360px; overflow: auto; }
 .doc-chart__data .doc-table thead th { position: sticky; top: 0; z-index: 1; }
-.doc-chart__link { color: var(--ink-2); text-decoration: underline; text-underline-offset: 2px; }
-.doc-chart__link:hover { color: var(--ink); }
-.doc-chart__link:focus-visible { box-shadow: 0 0 0 2px var(--accent-glow); border-radius: var(--r-sm); }
-.doc-chart__legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3-5); font-size: var(--text-xs); color: var(--ink-2); margin: var(--space-0-5) 0 var(--space-1-5); }
+.doc-chart__legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--doc-inset); font-size: var(--text-xs); color: var(--ink-2); margin: var(--space-0-5) 0 var(--space-1-5); }
 .doc-chart__key { display: inline-flex; align-items: center; gap: var(--space-1-5); }
-.doc-chart__swatch { width: 10px; height: 10px; border-radius: 3px; }
+.doc-chart__swatch { width: 10px; height: 10px; border-radius: var(--r-sm); }
 .doc-chart__swatch--line { height: 2px; width: 14px; border-radius: var(--r-2); }
 .doc-chart svg { display: block; overflow: visible; }
 .doc-chart text { font-family: var(--font-body); }
-.doc-chart__empty, .doc-diagram__loading { padding: 30px 0; text-align: center; color: var(--ink-3); font-size: var(--doc-small); }
+.doc-chart__empty, .doc-diagram__loading { padding: var(--space-8) 0; text-align: center; color: var(--ink-3); font-size: var(--doc-small); }
 .doc-tooltip {
   position: absolute;
   pointer-events: none;
@@ -585,7 +550,7 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
 /* ─── Metrics ─────────────────────────────────────────────────────────── */
 
 .doc-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--space-2-5); margin: var(--space-2-5) 0; }
-.doc-metric { padding: var(--space-3) var(--space-3-5); border-radius: var(--r-lg); background: var(--surface-2); min-width: 0; }
+.doc-metric { padding: var(--space-3) var(--doc-inset); border-radius: var(--r-lg); background: var(--surface-2); min-width: 0; }
 .doc-metric__label { font-size: var(--doc-small); color: var(--ink-3); outline: none; }
 .doc-metric__value { font-size: 24px; font-weight: 650; letter-spacing: -0.01em; color: var(--ink); line-height: 1.25; margin-top: var(--space-0-5); outline: none; }
 .doc-metric__delta { font-size: var(--text-xs); color: var(--ink-3); margin-top: var(--space-0-5); outline: none; display: flex; align-items: center; gap: var(--space-1); }
@@ -600,6 +565,8 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
 /* ─── Floating toolbars & menus ───────────────────────────────────────── */
 
 .doc-float {
+  /* Match placeFloat's 8px viewport margins. */
+  max-width: calc(100vw - 2 * var(--space-2));
   position: fixed;
   z-index: 80;
   display: flex;
@@ -609,16 +576,10 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
   border-radius: var(--r-lg);
   animation: doc-in var(--dur-popover-in) var(--ease-out);
 }
+.doc-float[role="toolbar"] { flex-wrap: wrap; }
+.doc-float[role="toolbar"] > .btn { flex-shrink: 0; }
 @keyframes doc-in { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: none; } }
-.doc-float__sep { width: 1px; height: 18px; background: var(--line); margin: 0 3px; }
-.doc-float__btn {
-  height: 28px; min-width: 28px; padding: 0 var(--space-1-5);
-  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1-5);
-  border-radius: var(--r);
-  font-size: var(--doc-small); color: var(--ink-2);
-}
-.doc-float__btn:hover { background: var(--doc-hover); color: var(--ink); }
-.doc-float__btn--agent { color: var(--doc-accent-ink); font-weight: 600; }
+.doc-float__sep { width: 1px; height: 18px; background: var(--line); margin: 0 var(--space-1); }
 .doc-float__input {
   height: 28px; width: 280px; padding: 0 var(--space-2);
   font-size: var(--doc-small); color: var(--ink);
@@ -632,7 +593,7 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
 }
 .doc-ask__row { display: flex; align-items: center; gap: var(--space-1-5); }
 .doc-ask__input {
-  flex: 1;
+  flex: 1; min-width: 0;
   min-height: 32px; padding: var(--space-1-5) var(--space-2);
   border-radius: var(--r);
   border: 1px solid var(--line-2);
@@ -651,12 +612,8 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
   animation: doc-in var(--dur-popover-in) var(--ease-out);
 }
 .doc-slash__group { font-size: var(--text-2xs); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-4); padding: var(--space-1-5) var(--space-2) var(--space-1); }
-.doc-slash__item {
-  display: flex; align-items: center; gap: var(--space-2-5); width: 100%;
-  padding: var(--space-1-5) var(--space-2); border-radius: var(--r);
-  font-size: var(--doc-small); color: var(--ink-2);
-}
-.doc-slash__item[data-active="true"] { background: var(--doc-hover); color: var(--ink); }
+.menu-item.doc-slash__item { padding: var(--space-1-5) var(--space-2); font-size: var(--doc-small); }
+.menu-item.doc-slash__item[data-active="true"] { background: var(--doc-hover); color: var(--ink); }
 .doc-slash__icon {
   width: 28px; height: 28px; border-radius: var(--r); flex-shrink: 0;
   display: inline-grid; place-items: center;

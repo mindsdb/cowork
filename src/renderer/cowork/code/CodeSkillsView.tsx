@@ -394,15 +394,14 @@ export function CodeSkillsView({ projects }: { projects: CodeProject[] }) {
             if (!items.length && searching) return null;
             return <ListGroup
               key={source.id}
-              title={<button
-                type="button"
-                className="group/src flex min-w-0 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left font-body text-ink"
+              title={<Button variant="menu-item"
+                className="group/src source-title"
                 onClick={() => openSource(source)}
               >
                 <span className="inline-flex text-ink-4">{Ico.link(14)}</span>
                 <strong className="group-hover/src:text-accent">{source.name}</strong>
                 <small className="truncate font-mono text-xs font-normal text-ink-4">{source.branch} · {shortRevision(source.current_revision, t)}</small>
-              </button>}
+              </Button>}
               meta={source.error || source.update_available ? undefined : t('skills.view.itemCount', { count: source.item_count })}
               actions={<>
                 {source.error ? <Button size="sm" variant="tinted" onClick={() => openSource(source)}>{t('skills.view.needsAttention')}</Button>

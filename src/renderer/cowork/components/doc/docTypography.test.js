@@ -91,7 +91,6 @@ function value(selectors, prop) {
 }
 
 const norm = (v) => v.trim().toLowerCase().replace(/\s*,\s*/g, ',').replace(/(?<![\d.])0\.(\d)/g, '.$1');
-const px = (v) => Number.parseFloat(v);
 
 describe('doc typography shared with the page', () => {
   it('runs the pinned copy of the shared rules', () => {
@@ -115,7 +114,8 @@ describe('doc typography shared with the page', () => {
     expect(value(['.doc-li__mark'], 'min-width')).toBe(mark);
     expect(value(['.doc-li'], 'gap')).toBe(gap);
     expect(value(['.doc-check'], 'width')).toBe(box);
-    expect(/paddingLeft: \(b\.indent \|\| 0\) \* (\d+)/.exec(read('TextBlock.jsx'))[1]).toBe(String(px(indent)));
+    expect(read('TextBlock.jsx')).toContain('paddingLeft: `calc(${b.indent || 0} * var(--space-6))`');
+    expect(token('--space-6')).toBe(indent);
   });
 });
 
@@ -189,7 +189,7 @@ describe('a themed doc\'s scheme palette (globals.css)', () => {
 
 describe('a themed doc\'s own colour roles (doc.css)', () => {
   const roles = (sel) => (EDITOR.get(sel) || []).filter(([p]) => p.startsWith('--')).map(([p]) => p);
-  const LAYOUT = ['--doc-page-max', '--doc-gutter', '--doc-body', '--doc-small', '--doc-line'];
+  const LAYOUT = ['--doc-page-max', '--doc-gutter', '--doc-body', '--doc-small', '--doc-inset', '--doc-line'];
 
   it('are declared again on the themed page', () => {
     expect(roles('.doc-themed')).toEqual(roles('.doc-root').filter((p) => !LAYOUT.includes(p)));

@@ -19,17 +19,17 @@
 
 /* The end of the transcript clears the composer floating over it; see
    useDockInset for how --chat-dock-height is measured. */
-.chat-scroller__content { padding-bottom: calc(var(--chat-dock-height, 0px) + var(--chat-end-gap, 44px)); }
+.chat-scroller__content { padding-bottom: calc(var(--chat-dock-height, 0px) + var(--chat-end-gap, var(--space-12))); }
 
 /* The reading column: one measure and side gutter for both surfaces. */
 .chat-column {
   --chat-measure: 720px;
-  --chat-gutter: 40px;
+  --chat-gutter: var(--space-10);
   width: min(var(--chat-measure), calc(100% - (var(--chat-gutter) * 2)));
   margin-inline: auto;
 }
 @media (max-width: 639.98px) {
-  .chat-column { --chat-gutter: 14px; }
+  .chat-column { --chat-gutter: var(--space-4); }
 }
 
 /* The composer card (ComposerFrame). One resting shadow token and one quiet
@@ -53,26 +53,14 @@
 }
 
 /* Back to the end of the transcript, above the floating composer. */
-.chat-jump {
+.btn.icon.chat-jump {
   position: absolute;
   z-index: 3;
   left: 50%;
-  bottom: calc(var(--chat-dock-height, 0px) + 12px);
-  transform: translateX(-50%);
-  width: 32px;
-  height: 32px;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 1px solid var(--border-01);
+  bottom: calc(var(--chat-dock-height, 0px) + var(--space-3));
+  translate: -50% 0;
   border-radius: var(--r-pill);
-  background: var(--surface);
-  box-shadow: var(--sh-2);
-  color: var(--ink-3);
-  cursor: pointer;
-  transition: color var(--dur-hover) ease, border-color var(--dur-hover) ease;
 }
-.chat-jump:hover { color: var(--ink); border-color: var(--line-2); }
 .chat-jump:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Turn minimap (TurnMinimap): a rail of ticks on the transcript's left edge,
@@ -98,9 +86,6 @@
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  padding: 0;
-  border: 0;
-  background: transparent;
   cursor: pointer;
 }
 .chat-minimap.is-dense .chat-minimap__tick { height: 7px; }
@@ -108,7 +93,7 @@
   content: '';
   width: 6px;
   height: 2px;
-  border-radius: 1px;
+  border-radius: var(--r-2);
   background: var(--line-2);
   transition: width var(--dur-layout) var(--ease-out), background var(--dur-layout) var(--ease-out);
 }
@@ -123,7 +108,7 @@
 }
 .chat-minimap.is-pointed .chat-minimap__tick:hover::before,
 .chat-minimap__tick:focus-visible::before { width: var(--minimap-peak, 24px); background: var(--ink); }
-.chat-minimap__tick:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 3px; }
+.chat-minimap__tick:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: var(--r-sm); }
 @media (pointer: coarse) {
   .chat-minimap { display: none; }
 }

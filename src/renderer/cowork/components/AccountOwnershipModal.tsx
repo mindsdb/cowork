@@ -81,14 +81,14 @@ export default function AccountOwnershipModal({
         <p className="s-body m-0">
           {introBefore}{who}{introAfter}
         </p>
-        <p className="s-body" style={{ margin: '12px 0 0' }}>
+        <p className="s-body" style={{ margin: 'var(--space-3) 0 0' }}>
           {t('ownership.credentials')}
         </p>
-        <p className="s-body" style={{ margin: '12px 0 0' }}>
+        <p className="s-body" style={{ margin: 'var(--space-3) 0 0' }}>
           {t('ownership.nothingDeleted')}
         </p>
         {error && (
-          <p className="s-body text-danger" style={{ margin: '12px 0 0' }}>
+          <p className="s-body text-danger" style={{ margin: 'var(--space-3) 0 0' }}>
             {error}
           </p>
         )}

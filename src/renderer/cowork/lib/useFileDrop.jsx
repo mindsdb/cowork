@@ -164,18 +164,18 @@ export const FileDropOverlay = memo(function FileDropOverlay({ active, label, bu
       style={{
         // Dynamic: dashed border colour + fill switch on the error state; the
         // whole overlay fades + scales on `visible`.
-        border: `2px dashed ${error ? '#C2453B' : 'var(--accent)'}`,
+        border: `2px dashed ${error ? 'var(--danger)' : 'var(--accent)'}`,
         background: error
-          ? 'color-mix(in srgb, #C2453B 8%, var(--bg))'
+          ? 'color-mix(in srgb, var(--danger) 8%, var(--bg))'
           : 'color-mix(in srgb, var(--accent) 7%, var(--bg))',
         opacity: visible ? 1 : 0,
         transform: visible ? 'scale(1)' : 'scale(0.985)',
       }}
     >
       <div
-        className="inline-flex items-center gap-2.5 py-3 px-5 rounded-[10px] bg-surface border border-solid border-line shadow-[0_8px_28px_rgba(0,0,0,0.18)] font-[family-name:var(--font-body)] text-base font-semibold [transition:transform_var(--dur-hover)_var(--ease-out)]"
+        className="inline-flex items-center gap-2.5 py-3 px-5 rounded-[var(--r-lg)] bg-surface border border-solid border-line shadow-[0_8px_28px_rgba(0,0,0,0.18)] font-[family-name:var(--font-body)] text-base font-semibold [transition:transform_var(--dur-hover)_var(--ease-out)]"
         style={{
-          color: error ? '#C2453B' : 'var(--ink)',
+          color: error ? 'var(--danger)' : 'var(--ink)',
           transform: visible ? 'translateY(0)' : 'translateY(6px)',
         }}
       >

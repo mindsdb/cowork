@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Calendar, ChevronDown, CircleDot, Ellipsis, Hash, Plus, Type } from 'lucide-react';
 import { Icon } from '../ui/Icon';
-import { Menu } from '../ui';
+import { Button, Menu } from '../ui';
 import EditableText from './EditableText';
 import { formatDate, newId, opIndex, toIsoDate, toneFor } from './docModel';
 import { useTranslation } from '../../../lib/i18n';
@@ -79,7 +79,7 @@ function StatusCell({ value, column, editable, onChange }) {
         open={open}
         onOpenChange={onOpenChange}
         ariaLabel={t('table.setValue', { column: column.name })}
-        trigger={<button type="button" className="doc-cellbtn" aria-label={value ? t('table.cellValue', { column: column.name, value }) : t('table.cellEmpty', { column: column.name })}>{chip}</button>}
+        trigger={<Button variant="inline-edit" className="doc-cellbtn" aria-label={value ? t('table.cellValue', { column: column.name, value }) : t('table.cellEmpty', { column: column.name })}>{chip}</Button>}
         items={[
           ...(column.options || []).map((o) => ({
             key: o.name,
@@ -136,7 +136,7 @@ function DateCell({ value, editable, onChange }) {
   return (
     <div className="doc-td">
       {editable
-        ? <button type="button" className="doc-cellbtn" onClick={() => setEditing(true)} aria-label={label ? t('table.dateValue', { value: label }) : t('table.dateEmpty')}>{label || <span className="text-ink-5">—</span>}</button>
+        ? <Button variant="inline-edit" className="doc-cellbtn" onClick={() => setEditing(true)} aria-label={label ? t('table.dateValue', { value: label }) : t('table.dateEmpty')}>{label || <span className="text-ink-5">—</span>}</Button>
         : label}
     </div>
   );
@@ -203,7 +203,7 @@ function ColumnHeader({ table, column, index, editable, onOps }) {
               open={open}
               onOpenChange={setOpen}
               ariaLabel={t('table.columnMenu', { column: column.name })}
-              trigger={<button type="button" className="doc-gutter__btn" aria-label={t('table.columnOptions', { column: column.name })}><Icon of={ChevronDown} size={14} /></button>}
+              trigger={<Button variant="subtle" size="xxs" icon aria-label={t('table.columnOptions', { column: column.name })}><Icon of={ChevronDown} size={14} /></Button>}
               items={items}
             />
           </span>
@@ -222,7 +222,7 @@ function RowMenu({ table, row, index, onOps, onAddRow }) {
         open={open}
         onOpenChange={setOpen}
         ariaLabel={t('table.rowOptions')}
-        trigger={<button type="button" className="doc-gutter__btn" aria-label={t('table.rowOptionsFor', { number: index + 1 })}><Icon of={Ellipsis} size={14} /></button>}
+        trigger={<Button variant="subtle" size="xxs" icon aria-label={t('table.rowOptionsFor', { number: index + 1 })}><Icon of={Ellipsis} size={14} /></Button>}
         items={[
           { key: 'above', label: t('table.insertAbove'), onClick: () => onAddRow(index) },
           { key: 'below', label: t('table.insertBelow'), onClick: () => onAddRow(index + 1) },
@@ -292,10 +292,10 @@ export default function TableBlock({ block, editable, onOps, fixedColumns }) {
               {editable && (
                 <th className="doc-table__addcol">
                   {!fixedColumns && (
-                    <button type="button" className="doc-gutter__btn my-1.5 mx-auto" style={{ display: 'grid' }} aria-label={t('table.addColumn')}
+                    <Button variant="subtle" size="xxs" icon className="my-1.5 mx-auto" aria-label={t('table.addColumn')}
                       onClick={() => onOps([{ op: 'add_column', table: block.id, name: 'Column' }])}>
                       <Icon of={Plus} size={14} />
-                    </button>
+                    </Button>
                   )}
                 </th>
               )}
@@ -341,9 +341,9 @@ export default function TableBlock({ block, editable, onOps, fixedColumns }) {
         </table>
         {editable && (
           <div className="doc-table__foot">
-            <button type="button" className="doc-addbtn" onClick={() => addRow()}>
+            <Button variant="subtle" size="sm" onClick={() => addRow()}>
               <Icon of={Plus} size={14} /> {t('table.newRow')}
-            </button>
+            </Button>
           </div>
         )}
       </div>

@@ -7,7 +7,7 @@
 //   <AccessTag choice={AUDIENCE_CHOICE.SPECIFIC} teamIds={…} userIds={…} orgName="Acme" kind={SHARED_KIND.SKILL} />
 
 import Ico from './Icons';
-import { Badge, Tooltip } from './ui';
+import { Badge, Button, Tooltip } from './ui';
 import { AudienceHint, audienceChoiceLabel } from './artifacts/ArtifactStatus';
 import { AUDIENCE_CHOICE, everyoneAtDesc, onlyMeDesc, restrictedDesc } from '../lib/orgSharing';
 
@@ -64,15 +64,15 @@ export function AccessTag({
       {/* Above a row's own click target, so the hover reaches the tag. */}
       <span className="relative z-10 inline-flex">
         {onClick ? (
-          <button
-            type="button"
+          <Button
+            variant="badge"
             onClick={(e) => { e.stopPropagation(); onClick(e); }}
             data-testid={testId}
             data-access={choice}
-            className="inline-flex cursor-pointer rounded-full border-0 bg-transparent p-0 text-inherit hover:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent [-webkit-app-region:no-drag]"
+            className="[-webkit-app-region:no-drag]"
           >
             {badge}
-          </button>
+          </Button>
         ) : badge}
       </span>
     </Tooltip>

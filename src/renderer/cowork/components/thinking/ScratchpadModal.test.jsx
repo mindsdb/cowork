@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import userEvent from '@testing-library/user-event';
 import { render, screen } from '@testing-library/react';
 import { ScratchpadModal } from './ScratchpadModal';
 
@@ -103,7 +104,8 @@ describe('ScratchpadModal — ENG-763 stage 2 fixes for generic tool-call steps'
     expect(screen.queryByRole('switch', { name: /args/i })).toBeNull();
   });
 
-  it('still shows an Args toggle for a tool call that does have real arguments', () => {
+  it('toggles tool arguments from both the Args label and the switch track', async () => {
+    const user = userEvent.setup();
     render(
       <ScratchpadModal
         open
@@ -112,7 +114,11 @@ describe('ScratchpadModal — ENG-763 stage 2 fixes for generic tool-call steps'
         focusStepId="step-1"
       />,
     );
-    expect(screen.getByRole('switch', { name: /args/i })).toBeTruthy();
+    const toggle = screen.getByRole('switch', { name: /args/i, checked: false });
+    await user.click(screen.getByText(/^args$/i));
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
   });
 
   it('opens the parent tool pad when a ToolProgress row is focused, without making the row a cell (ENG-2981)', () => {

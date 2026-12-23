@@ -1,3 +1,4 @@
+import Button from './ui/Button';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from '../../lib/i18n';
 import './voice-call.css';
@@ -36,15 +37,15 @@ export default function VoiceOrb({ call, onClick }) {
 
   const state = call.phase === 'starting' ? 'starting' : call.working ? 'working' : 'onCall';
   return (
-    <button
+    <Button
       ref={ref}
-      type="button"
-      className={`voice-orb${call.working ? ' is-working' : ''}${call.phase === 'starting' ? ' is-starting' : ''}`}
+      variant="voice-orb"
+      className={`${call.working ? 'is-working' : ''}${call.phase === 'starting' ? ' is-starting' : ''}`.trim()}
       aria-label={t('voiceCall.orbShow', { state })}
       title={t('voiceCall.orbLabel', { state })}
       onClick={onClick}
     >
       <span className="voice-orb__fill" aria-hidden="true" />
-    </button>
+    </Button>
   );
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Popover } from '@base-ui/react/popover';
-import { Tooltip } from './ui';
+import { Button, Tooltip } from './ui';
 import { useTranslation } from '../../lib/i18n';
 
 /* The collapsed rail's conversations button with a peek at the latest ones:
@@ -82,9 +82,8 @@ export default function RailRecentTasks({ icon, label, active = false, tasks, se
   };
 
   const button = (
-    <button
-      type="button"
-      className={`icon-btn sidebar-rail__btn [-webkit-app-region:no-drag]${active || open ? ' active' : ''}`}
+    <Button variant="subtle" size="lg" icon
+      className={`sidebar-rail__btn [-webkit-app-region:no-drag]${active || open ? ' active' : ''}`}
       aria-label={label}
       aria-current={active ? 'page' : undefined}
       onClick={() => go(onViewAll)}
@@ -92,7 +91,7 @@ export default function RailRecentTasks({ icon, label, active = false, tasks, se
       onMouseLeave={tasks.length ? hoverOut : undefined}
     >
       {icon}
-    </button>
+    </Button>
   );
   // Nothing to peek at: the plain rail button, with its tooltip.
   if (!tasks.length) return <Tooltip content={label} side="right">{button}</Tooltip>;
@@ -103,7 +102,7 @@ export default function RailRecentTasks({ icon, label, active = false, tasks, se
       <Popover.Portal>
         <Popover.Positioner side="right" align="start" sideOffset={10} style={{ zIndex: 90 }}>
           <Popover.Popup
-            className="bg-surface rounded-[14px] shadow-sh-popup overflow-hidden outline-none font-body"
+            className="bg-surface rounded-xl shadow-sh-popup overflow-hidden outline-none font-body"
             style={{ width: 'min(360px, 92vw)' }}
             initialFocus={false}
             onMouseEnter={hoverIn}
@@ -111,19 +110,16 @@ export default function RailRecentTasks({ icon, label, active = false, tasks, se
           >
             <div className="flex items-center justify-between gap-2 px-4 pt-3 pb-2">
               <Popover.Title className="m-0 text-sm font-medium text-ink-3">{t('search.recentTasks')}</Popover.Title>
-              <button
-                type="button"
-                className="bg-transparent border-0 p-0 cursor-pointer font-body text-sm text-ink-3 hover:text-accent"
+              <Button variant="link" size="sm"
                 onClick={() => go(onViewAll)}
               >
                 {t('sidebar.viewAll')}
-              </button>
+              </Button>
             </div>
             <ul className="m-0 px-1.5 pb-1.5 list-none">
               {tasks.map((task) => (
                 <li key={task.id}>
-                  <button
-                    type="button"
+                  <Button variant="menu-item"
                     className={`recent-item w-full${task.id === selectedId ? ' is-selected' : ''}`}
                     // The whole title on hover, since the row cuts it short.
                     title={task.title || t('recents.untitled')}
@@ -132,12 +128,12 @@ export default function RailRecentTasks({ icon, label, active = false, tasks, se
                     <span className="recent-row__title flex-1 min-w-0 text-left">{task.title || t('recents.untitled')}</span>
                     {activeIds?.has?.(task.id) && (
                       <span
-                        className="pulse-dot inline-block w-[7px] h-[7px] mx-[7.5px] shrink-0 rounded-full bg-accent shadow-[0_0_0_2px_color-mix(in_srgb,var(--sage-500)_18%,transparent)]"
+                        className="pulse-dot inline-block w-[7px] h-[7px] mx-2 shrink-0 rounded-full bg-accent shadow-[0_0_0_2px_color-mix(in_srgb,var(--sage-500)_18%,transparent)]"
                         title={t('sidebar.agentWorking', { agent: agentLabel || 'Anton' })}
                         aria-label={t('sidebar.active')}
                       />
                     )}
-                  </button>
+                  </Button>
                 </li>
               ))}
             </ul>

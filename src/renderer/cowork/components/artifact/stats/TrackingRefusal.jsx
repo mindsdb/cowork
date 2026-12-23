@@ -3,6 +3,7 @@
 // to where credits are added, the same billing deep link the usage notices
 // use. Shared by the Share dialog and the Stats panel.
 
+import Button from '../../ui/Button';
 import { host } from '../../../../platform/host';
 import { useTranslation } from '../../../../lib/i18n';
 import { useHubUsageContext } from '../../../lib/hubUsageContext';
@@ -28,16 +29,14 @@ export function TrackingRefusal({ error, className = '' }) {
       ? t('analytics.errors.trackingOff')
       : (error.message || t('analytics.errors.saveFailed'));
   return (
-    <div role="alert" className={`flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm leading-[16px] text-ink-2 ${className}`}>
+    <div role="alert" className={`flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm leading-snug text-ink-2 ${className}`}>
       <span>{message}</span>
       {credits && !asksAdmin && (
-        <button
-          type="button"
-          className="cursor-pointer border-0 bg-transparent p-0 font-body text-sm font-medium text-accent"
+        <Button variant="link" size="sm"
           onClick={() => host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner })))}
         >
           {t('analytics.addCredits')}
-        </button>
+        </Button>
       )}
     </div>
   );

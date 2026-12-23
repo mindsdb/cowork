@@ -7,7 +7,7 @@
 // (ENG-1018: retrofitted onto the cva + cn + TS authoring convention.)
 //
 //   <Card>…</Card>                              // static panel, 24px pad, --sh-1
-//   <Card padding="compact">…</Card>            // 16px  ('snug'=12, 'cozy'=14/16)
+//   <Card padding="compact">…</Card>            // 16px  ('snug'=12, 'cozy'=12/16)
 //   <Card flat>…</Card>                         // no resting shadow
 //   <Card interactive onActivate={open}>…</Card>// canonical hover/active/focus
 //   <Card as="button" interactive onClick={…}/> // native button (no nested btns)

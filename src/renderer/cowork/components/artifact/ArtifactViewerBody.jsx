@@ -40,8 +40,8 @@ export function PreviewPlaceholder() {
       }}>{t('body.previewWatermark')}</span>
       <div style={{
         position: 'absolute', bottom: 22,
-        display: 'flex', alignItems: 'center', gap: 8,
-        color: 'var(--ink-4)', fontFamily: FONT_BODY, fontSize: 12,
+        display: 'flex', alignItems: 'center', gap: 'var(--space-2)',
+        color: 'var(--ink-4)', fontFamily: FONT_BODY, fontSize: 'var(--text-sm)',
       }}>
         <Spinner /> {t('documentPreview.loading')}
       </div>
@@ -56,9 +56,9 @@ function LiveAppPanel({ notice, state, reloadKey, onOpen, onLaunch }) {
   if (!notice) return <PreviewPlaceholder />;
   const address = notice.address ? new URL(notice.address) : null;
   return (
-    <div className="absolute inset-0 grid" style={{ placeItems: 'center', padding: 28 }}>
+    <div className="absolute inset-0 grid" style={{ placeItems: 'center', padding: 'var(--space-6)' }}>
       <div style={{
-        display: 'grid', justifyItems: 'center', gap: 12, maxWidth: 460,
+        display: 'grid', justifyItems: 'center', gap: 'var(--space-3)', maxWidth: 460,
         textAlign: 'center', fontFamily: FONT_BODY,
       }}>
         <div className="text-ink-2 text-13">{notice.text}</div>
@@ -213,8 +213,8 @@ export function ArtifactViewerBody({
     publishedFailure ? (
       <PublishedPreviewNotice message={err} reason={publishedFailure.reason} url={publishedFailure.url} onReload={onReload} />
     ) : (
-      <div className="absolute inset-0 grid" style={{ placeItems: 'center', padding: 28 }}>
-        <div style={{ color: 'var(--danger)', fontSize: 13, textAlign: 'center', maxWidth: 460, fontFamily: FONT_BODY }}>{err}</div>
+      <div className="absolute inset-0 grid" style={{ placeItems: 'center', padding: 'var(--space-6)' }}>
+        <div style={{ color: 'var(--danger)', fontSize: 'var(--text-13)', textAlign: 'center', maxWidth: 460, fontFamily: FONT_BODY }}>{err}</div>
       </div>
     )
   ) : liveApp ? (
@@ -228,7 +228,7 @@ export function ArtifactViewerBody({
       <div
         ref={textContentRef}
         onMouseUp={captureTextSelection}
-        className="bg-surface min-h-full" style={{ maxWidth: 920, margin: '0 auto', padding: '24px 28px' }}
+        className="bg-surface min-h-full" style={{ maxWidth: 920, margin: '0 auto', padding: 'var(--space-6) var(--space-6)' }}
       >
         {textExt === '.md' ? (
           <MarkdownContent text={textPreview.content} id={artifact.path} loadImage={loadDraftImage} />
@@ -237,16 +237,16 @@ export function ArtifactViewerBody({
         ) : (
           <pre style={{
             margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-word',
-            fontFamily: FONT_MONO, fontSize: 12.5, color: 'var(--ink-2)', lineHeight: 1.55,
+            fontFamily: FONT_MONO, fontSize: 'var(--text-sm)', color: 'var(--ink-2)', lineHeight: 1.55,
           }}>{textPreview.content}</pre>
         )}
         {(textPreview.truncated || (csvPreview && csvPreview.truncated)) && (
           <div style={{
-            marginTop: 18, padding: '10px 14px', borderRadius: 8,
+            marginTop: 'var(--space-4)', padding: 'var(--space-2-5) var(--space-3)', borderRadius: 'var(--r-8)',
             background: 'var(--surface-2)', border: '1px solid var(--line)',
-            color: 'var(--ink-3)', fontSize: 12.5, fontFamily: FONT_BODY,
+            color: 'var(--ink-3)', fontSize: 'var(--text-sm)', fontFamily: FONT_BODY,
             display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-            gap: 12, flexWrap: 'wrap',
+            gap: 'var(--space-3)', flexWrap: 'wrap',
           }}>
             <span>
               {csvPreviewNotice(csvPreview)}
@@ -261,8 +261,8 @@ export function ArtifactViewerBody({
     )
   ) : isImage ? (
     imageFailed ? (
-      <div className="absolute inset-0 grid" style={{ placeItems: 'center', padding: 28 }}>
-        <div style={{ color: 'var(--ink-3)', fontSize: 13, fontFamily: FONT_BODY }}>{t('body.imageFailed')}</div>
+      <div className="absolute inset-0 grid" style={{ placeItems: 'center', padding: 'var(--space-6)' }}>
+        <div style={{ color: 'var(--ink-3)', fontSize: 'var(--text-13)', fontFamily: FONT_BODY }}>{t('body.imageFailed')}</div>
       </div>
     ) : imageSrc ? (
       <div className="absolute inset-0 flex items-center justify-center p-6">

@@ -31,7 +31,7 @@
 .document-preview-note {
   margin: auto;
   max-width: 460px;
-  padding: 28px;
+  padding: var(--space-6);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -49,7 +49,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: var(--space-2) var(--space-3-5);
+  padding: var(--space-2) var(--space-3);
   border-top: 1px solid var(--line);
   background: var(--surface);
   color: var(--ink-3);

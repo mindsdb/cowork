@@ -73,7 +73,7 @@ export function FirstTake({ take, leavingText = '' }) {
     <div className={clsx('fold fold--gentle', folded && 'is-folded')} data-testid="first-take-fold">
       <div className="fold__inner">
         <p
-          className="mb-2 whitespace-pre-wrap text-[14.5px] leading-relaxed text-ink-3"
+          className="mb-2 whitespace-pre-wrap text-base leading-relaxed text-ink-3"
           data-testid="first-take"
           aria-hidden="true"
         >

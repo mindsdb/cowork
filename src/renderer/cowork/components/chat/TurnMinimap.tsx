@@ -1,3 +1,4 @@
+import Button from '../ui/Button';
 import { useCallback, useEffect, useState, type CSSProperties, type RefObject } from 'react';
 
 import Tooltip from '../ui/Tooltip';
@@ -175,8 +176,8 @@ export function TurnMinimap({
             </span>
           )}
         >
-          <button
-            type="button"
+          <Button
+            variant="marker"
             className={`chat-minimap__tick${i === active ? ' is-active' : ''}`}
             aria-label={t('minimap.goTo', { index: i + 1, snippet: turn.snippet })}
             aria-current={i === active ? 'location' : undefined}

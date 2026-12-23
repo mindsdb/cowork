@@ -72,11 +72,11 @@ const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
 const fieldInput = {
   width: '100%', boxSizing: 'border-box',
-  padding: '8px 10px', borderRadius: 7,
+  padding: 'var(--space-2) var(--space-2-5)', borderRadius: 'var(--r-8)',
   background: 'var(--surface-2)',
   border: '1px solid var(--line)',
   color: 'var(--ink)',
-  fontFamily: FONT_BODY, fontSize: 13.5,
+  fontFamily: FONT_BODY, fontSize: 'var(--text-base)',
   outline: 'none',
 };
 
@@ -85,7 +85,7 @@ const fieldInput = {
 // bordered var(--surface) look used in bordered form fields elsewhere).
 const fieldSelectStyle = {
   background: 'var(--surface-2)',
-  borderRadius: 7,
+  borderRadius: 'var(--r-8)',
 };
 
 const NO_PROJECTS = [];
@@ -320,13 +320,13 @@ export default function ScheduleTaskModal({
               {/* What happens when the app is closed at the task's time:
                   too long to sit under the field, so it's a tooltip. */}
               <Tooltip content={missedRunText(form.cadence)}>
-                <button
-                  type="button"
+                <Button
+                  variant="subtle" icon size="xxs"
                   aria-label={missedRunLabel()}
-                  className="inline-flex cursor-help border-0 bg-transparent p-0 text-ink-3 hover:text-ink"
+                  className="schedule-help"
                 >
                   {Ico.info(12)}
-                </button>
+                </Button>
               </Tooltip>
             </span>
             <div className="flex flex-wrap items-center gap-2">
@@ -409,7 +409,7 @@ export default function ScheduleTaskModal({
               )}
             </div>
             {/* The schedule read back, so what is saved is what was meant. */}
-            <div className="flex flex-col gap-1 rounded-card-row bg-surface-2 px-3.5 py-3" aria-live="polite">
+            <div className="flex flex-col gap-1 rounded-card-row bg-surface-2 px-3 py-3" aria-live="polite">
               <span className="text-sm font-semibold text-ink">{describeWhen(form)}, {zone}</span>
               <span className="text-sm text-ink-3">
                 {upcoming.length
@@ -419,7 +419,7 @@ export default function ScheduleTaskModal({
             </div>
           </div>
 
-          <div className="grid grid-cols-[1fr_1fr] gap-3.5">
+          <div className="grid grid-cols-[1fr_1fr] gap-3">
             <Field label={t('scheduleTaskModal.project')}>
               <Select
                 value={form.projectPath}
@@ -590,7 +590,7 @@ function WeekdayToggles({ days, onChange, label }) {
     <div
       role="group"
       aria-label={label}
-      className="inline-flex items-center gap-0.5 rounded-[7px] border border-line bg-surface-2 p-0.5"
+      className="inline-flex items-center gap-0.5 rounded-lg border border-line bg-surface-2 p-0.5"
     >
       {WEEKDAY_ORDER.map((day) => {
         const name = weekdayName(day);
@@ -602,7 +602,7 @@ function WeekdayToggles({ days, onChange, label }) {
             aria-label={name}
             title={name}
             className={[
-              'inline-flex h-[30px] min-w-[30px] cursor-pointer items-center justify-center rounded-[5px] border-0 px-1',
+              'inline-flex h-[30px] min-w-[30px] cursor-pointer items-center justify-center rounded-md border-0 px-1',
               'bg-transparent text-sm font-medium text-ink-3 hover:text-ink-2',
               'data-[pressed]:bg-accent-bg data-[pressed]:text-accent',
               'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent',

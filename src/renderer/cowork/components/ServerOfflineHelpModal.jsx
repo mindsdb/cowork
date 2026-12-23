@@ -211,7 +211,7 @@ export default function ServerOfflineHelpModal({
   const failureExplanation = state === 'offline' && offlineKind === 'failed' && (
     <div className="text-sm text-ink-3 leading-normal">
       <div className="text-ink-2 font-semibold mb-1">{failureCopy.headline}</div>
-      <ul className="m-0 pl-5 flex flex-col gap-[3px]">
+      <ul className="m-0 pl-5 flex flex-col gap-1">
         {failureCopy.hints.map((hint) => <li key={hint}>{hint}</li>)}
       </ul>
     </div>
@@ -260,7 +260,7 @@ export default function ServerOfflineHelpModal({
           )}
         />
 
-        <ModalBody padding="14px 18px" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <ModalBody padding="var(--space-3) var(--space-4)" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
           {/* Quick facts row — exit code only renders when the
               backend isn't running, otherwise it's irrelevant noise.
               The grid auto-fits whichever tiles are present. */}
@@ -268,17 +268,17 @@ export default function ServerOfflineHelpModal({
             className="grid gap-2.5 text-xs tabular-nums"
             style={{ gridTemplateColumns: `repeat(${state === 'offline' ? 3 : 2}, minmax(0, 1fr))` }}
           >
-            <div className="py-2 px-2.5 rounded-[7px] bg-surface-2 border border-solid border-line">
+            <div className="py-2 px-2.5 rounded-lg bg-surface-2 border border-solid border-line">
               <div className="section-label">{t('serverHelp.port')}</div>
               <div className="text-ink mt-0.5">{port ?? '—'}</div>
             </div>
             {state === 'offline' && (
-              <div className="py-2 px-2.5 rounded-[7px] bg-surface-2 border border-solid border-line">
+              <div className="py-2 px-2.5 rounded-lg bg-surface-2 border border-solid border-line">
                 <div className="section-label">{t('serverHelp.exitCode')}</div>
                 <div className="text-ink mt-0.5">{exitLabel}</div>
               </div>
             )}
-            <div className="py-2 px-2.5 rounded-[7px] bg-surface-2 border border-solid border-line">
+            <div className="py-2 px-2.5 rounded-lg bg-surface-2 border border-solid border-line">
               <div className="section-label">{t('serverHelp.lastAttempt')}</div>
               <div className="text-ink mt-0.5">{startedAt ?? '—'}</div>
             </div>
@@ -302,7 +302,7 @@ export default function ServerOfflineHelpModal({
           {/* Recent log */}
           <div>
             <div className="section-label mb-1.5">{t('serverHelp.recentLog')}</div>
-            <pre className="m-0 py-2.5 px-3 bg-surface-2 border border-solid border-line rounded-card-row font-[family-name:var(--font-mono)] text-sm leading-[1.55] text-ink-2 max-h-[280px] overflow-auto whitespace-pre-wrap break-words select-text">{log || t('serverHelp.noLog')}</pre>
+            <pre className="m-0 py-2.5 px-3 bg-surface-2 border border-solid border-line rounded-card-row font-[family-name:var(--font-mono)] text-sm leading-normal text-ink-2 max-h-[280px] overflow-auto whitespace-pre-wrap break-words select-text">{log || t('serverHelp.noLog')}</pre>
           </div>
 
           {!dataStorePanel && failureExplanation}

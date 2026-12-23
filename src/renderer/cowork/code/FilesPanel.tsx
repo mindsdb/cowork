@@ -211,7 +211,7 @@ export function FilesPanel({
 
   return (
     <>
-      <button type="button" className="code-files-scrim" aria-label={t('filesPanel.closeAriaLabel')} onClick={onClose} />
+      <Button variant="scrim" aria-label={t('filesPanel.closeAriaLabel')} onClick={onClose} />
       <aside
         id="code-files-panel"
         className="code-files"
@@ -291,8 +291,7 @@ export function FilesPanel({
           {!!query && results.length > 0 && (
             <div className="code-files__results">
               {results.map((result) => (
-                <button
-                  type="button"
+                <Button variant="menu-item"
                   key={`${result.resource_id}:${result.path}:${result.line || 0}`}
                   onClick={() => openFile(result.resource_id, result.path, result.line)}
                 >
@@ -300,29 +299,29 @@ export function FilesPanel({
                     {resources.length > 1 && <em>{result.resource_name}</em>}{result.path}{result.line ? `:${result.line}` : ''}
                   </span>
                   {result.preview && <span className="code-files__result-preview">{result.preview}</span>}
-                </button>
+                </Button>
               ))}
             </div>
           )}
           {!query && !file && resources.length > 0 && (
             <div className="code-files__browser">
               <div className="code-files__crumbs">
-                <button type="button" onClick={() => setPath('')}>{selectedResource?.name}</button>
+                <Button variant="quiet-link" size="xxs" onClick={() => setPath('')}>{selectedResource?.name}</Button>
                 {path.split('/').filter(Boolean).map((part, index, parts) => (
-                  <span key={`${part}-${index}`}><i>/</i><button type="button" onClick={() => setPath(parts.slice(0, index + 1).join('/'))}>{part}</button></span>
+                  <span key={`${part}-${index}`}><i>/</i><Button variant="quiet-link" size="xxs" onClick={() => setPath(parts.slice(0, index + 1).join('/'))}>{part}</Button></span>
                 ))}
               </div>
               {path && (
-                <button type="button" className="code-files__entry is-parent" onClick={() => setPath(parentPath(path))}>
+                <Button variant="menu-item" className="code-files__entry is-parent" onClick={() => setPath(parentPath(path))}>
                   <span>{Ico.chevLeft(12)}</span><strong>{t('filesPanel.back')}</strong>
-                </button>
+                </Button>
               )}
               {entries.map((entry) => (
-                <button type="button" className="code-files__entry" key={`${entry.kind}:${entry.path}`} onClick={() => chooseEntry(entry)}>
+                <Button variant="menu-item" className="code-files__entry" key={`${entry.kind}:${entry.path}`} onClick={() => chooseEntry(entry)}>
                   <span>{entry.kind === 'directory' ? Ico.folder(14) : Ico.code(14)}</span>
                   <strong>{entry.name}</strong>
                   {entry.kind === 'directory' && <i>{Ico.chevRight(12)}</i>}
-                </button>
+                </Button>
               ))}
               {!loading && entries.length === 0 && <div className="code-files__folder-empty">{t('filesPanel.folderEmpty')}</div>}
             </div>
@@ -339,8 +338,8 @@ export function FilesPanel({
                   const lineNumber = file.line_start + index;
                   const selected = !!selectedRange && lineNumber >= selectedRange[0] && lineNumber <= selectedRange[1];
                   return (
-                    <button
-                      type="button"
+                    <Button
+                      variant="marker"
                       role="option"
                       aria-selected={selected}
                       className={selected ? 'is-selected' : ''}
@@ -352,7 +351,7 @@ export function FilesPanel({
                       ))}
                     >
                       <span>{lineNumber}</span><code>{line || ' '}</code>
-                    </button>
+                    </Button>
                   );
                 })}
               </div>

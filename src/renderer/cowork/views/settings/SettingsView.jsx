@@ -51,27 +51,44 @@ import { providerTestsEnabled } from '../../../lib/providerTests';
 import { visibleProviderCards } from './providerVisibility';
 import { productName } from '../../../lib/deploymentBrand';
 import { STOCK_WORDMARK } from '../../../../shared/product-name';
+import { useThemeVersion } from '../../hooks/useThemeVersion';
 import { MobileLanguageOptions } from './LanguageSection';
-
-// Small icon button that lives inside a text field (clear / reveal / copy).
-// CORE carries the shape; the states add color/background/cursor so no state
-// ever stacks two utilities for the same property.
-const FIELD_ICON_BTN_CORE =
-  'inline-flex items-center justify-center w-[28px] h-[26px] rounded-md border-0 p-0';
-const FIELD_ICON_BTN_BASE = `${FIELD_ICON_BTN_CORE} bg-transparent text-ink-3 cursor-pointer`;
-// Variant absolutely positioned against the field's right edge.
-const FIELD_ICON_BTN = `${FIELD_ICON_BTN_BASE} absolute right-1 top-1/2 -translate-y-1/2`;
 
 // Native <input type="color"> rendered as a small swatch well.
 const COLOR_SWATCH_INPUT =
   'w-[64px] h-[32px] p-0.5 border border-solid border-line-2 rounded-md bg-surface cursor-pointer';
 
+function SidebarTitleColor({ value, onChange, t }) {
+  useThemeVersion();
+  // The wordmark inherits --ink. Freeze its current color when the user
+  // stops following the theme. Native color inputs require six hex digits.
+  const ink = typeof document === 'undefined' ? '' : getComputedStyle(document.body).getPropertyValue('--ink').trim();
+  const themeColor = /^#[0-9a-f]{6}$/i.test(ink) ? ink : '#e8e8ec';
+  return (
+    <>
+      <input
+        type="color"
+        value={value || themeColor}
+        onChange={(e) => onChange(e.target.value, { debounceMs: 400 })}
+        disabled={!value}
+        aria-label={t('appearance.sidebarTitleColor.ariaLabel')}
+        className={COLOR_SWATCH_INPUT}
+        style={{ opacity: value ? 1 : 0.45 }}
+      />
+      <label className="inline-flex items-center gap-2 text-sm text-ink-3 cursor-pointer">
+        <Checkbox
+          checked={!value}
+          onCheckedChange={(v) => onChange(v ? '' : themeColor)}
+          aria-label={t('appearance.sidebarTitleColor.followAriaLabel')}
+        />
+        {t('appearance.sidebarTitleColor.follow')}
+      </label>
+    </>
+  );
+}
+
 const FAVICON_MIME_TYPES = ['image/png', 'image/x-icon', 'image/vnd.microsoft.icon', 'image/svg+xml', 'image/webp'];
 const FAVICON_EXTENSION_TYPES = { png: 'image/png', ico: 'image/x-icon', svg: 'image/svg+xml', webp: 'image/webp' };
-
-// Inline text-link button (renders inside a sentence, inherits its type).
-const LINK_BTN =
-  'bg-transparent border-none p-0 cursor-pointer text-accent underline text-[length:inherit] [font-family:inherit]';
 
 // Renders a translated message whose `{link}` argument is a React element
 // (a button or anchor), so the sentence stays one message in the catalog.
@@ -125,25 +142,21 @@ export function MindsProbeNotice({ notice, usage = null, isBillingOwner = false,
           {asksOwnerForPlan(usage) && (
             <span className="text-danger">{t(walletEmpty && asksAdmin ? 'probe.askOwnerBalanceUseFunds' : 'probe.askOwnerBalanceUse')}</span>
           )}
-          {!asksOwnerForPlan(usage) && <button
-            type="button"
+          {!asksOwnerForPlan(usage) && <Button variant="link"
             onClick={() => {
               trackBillingOpened('balance_use_off');
               return host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.turnOnBalanceUse, { isBillingOwner })));
             }}
-            className={LINK_BTN}
-          >{t('probe.turnOnBalanceUse')}</button>}
+          >{t('probe.turnOnBalanceUse')}</Button>}
           {walletEmpty && !asksAdmin && (
             <>
               {' '}
-              <button
-                type="button"
+              <Button variant="link"
                 onClick={() => {
                   trackBillingOpened('no_credits_notice');
                   return host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner })));
                 }}
-                className={LINK_BTN}
-              >{t('probe.addFunds')}</button>
+              >{t('probe.addFunds')}</Button>
             </>
           )}
         </div>
@@ -156,8 +169,7 @@ export function MindsProbeNotice({ notice, usage = null, isBillingOwner = false,
         <div>
           <span className="text-danger font-semibold">{t('probe.noCredits')}{' '}</span>
           {asksAdmin && <span className="text-danger">{t('probe.askAdmin')}</span>}
-          {offersBilling() && !asksAdmin && <button
-            type="button"
+          {offersBilling() && !asksAdmin && <Button variant="link"
             // Recorded before the navigation, so web and
             // desktop count identically. `host.openExternal` is
             // always defined and already falls back to window.open
@@ -168,8 +180,7 @@ export function MindsProbeNotice({ notice, usage = null, isBillingOwner = false,
               trackBillingOpened('no_credits_notice');
               return host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner })));
             }}
-            className={LINK_BTN}
-          >{t('probe.topUp')}</button>}
+          >{t('probe.topUp')}</Button>}
         </div>
         {byok}
       </div>
@@ -187,15 +198,13 @@ export function MindsProbeNotice({ notice, usage = null, isBillingOwner = false,
       <div className="text-sm leading-relaxed grid gap-px">
         <div>
           <span className="text-danger">{body} </span>
-          {offersBilling() && !asksAdmin && <button
-            type="button"
+          {offersBilling() && !asksAdmin && <Button variant="link"
             onClick={() => {
               // Literal triggers inline, so the analytics vocabulary sweep sees them.
               trackBillingOpened(allowance ? 'allowance_used_notice' : 'free_air_paused_notice');
               return host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner })));
             }}
-            className={LINK_BTN}
-          >{t('probe.addFunds')}</button>}
+          >{t('probe.addFunds')}</Button>}
         </div>
         {byok}
       </div>
@@ -237,14 +246,12 @@ function ViewBudgetsLink({ children, fromDenial = false }) {
   const budgetsUrl = useBudgetsUrl({ fromDenial });
   if (!offersBilling()) return null;
   return (
-    <button
-      type="button"
+    <Button variant="link"
       onClick={() => {
         trackBillingOpened('budget_notice');
         return host.openExternal(budgetsUrl);
       }}
-      className={LINK_BTN}
-    >{children}</button>
+    >{children}</Button>
   );
 }
 
@@ -303,14 +310,12 @@ export function UnavailableModelHint({ label, restricted, zdr = false, budgetRea
           {funds && !asksAdmin && (
             <>
               {' '}
-              <button
-                type="button"
+              <Button variant="link"
                 onClick={() => {
                   trackBillingOpened('locked_model_hint');
                   return host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner })));
                 }}
-                className={LINK_BTN}
-              >{t('probe.addFunds')}</button>
+              >{t('probe.addFunds')}</Button>
             </>
           )}
         </div>
@@ -320,26 +325,22 @@ export function UnavailableModelHint({ label, restricted, zdr = false, budgetRea
     return (
       <div className="text-sm text-ink-3">
         {withLink(head, (
-          <button
-            type="button"
+          <Button variant="link"
             onClick={() => {
               trackBillingOpened('balance_use_off');
               return host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.turnOnBalanceUse, { isBillingOwner })));
             }}
-            className={LINK_BTN}
-          >{t('agent.turnOnBalanceUse')}</button>
+          >{t('agent.turnOnBalanceUse')}</Button>
         ))}
         {/* A member can't add funds, so the words stay but the link goes. */}
         {funds && asksAdmin && t('agent.addFundsInline')}
         {funds && !asksAdmin && (
-          <button
-            type="button"
+          <Button variant="link"
             onClick={() => {
               trackBillingOpened('locked_model_hint');
               return host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner })));
             }}
-            className={LINK_BTN}
-          >{t('agent.addFundsInline')}</button>
+          >{t('agent.addFundsInline')}</Button>
         )}
         {tail}
       </div>
@@ -351,14 +352,12 @@ export function UnavailableModelHint({ label, restricted, zdr = false, budgetRea
   return (
     <div className="text-sm text-ink-3">
       {withLink(t('agent.modelNeedsCredits', { model: label, link: LINK_TOKEN }), (
-        <button
-          type="button"
+        <Button variant="link"
           onClick={() => {
             trackBillingOpened('locked_model_hint');
             return host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner })));
           }}
-          className={LINK_BTN}
-        >{t('agent.topUpBalance')}</button>
+        >{t('agent.topUpBalance')}</Button>
       ))}
     </div>
   );
@@ -519,18 +518,17 @@ function ClearableTextInput({ value, onChange, placeholder, ariaLabel }) {
         onChange={(next) => onChange(next)}
         placeholder={placeholder}
         aria-label={ariaLabel}
-        style={hasValue ? { paddingRight: 36 } : undefined}
+        style={hasValue ? { paddingRight: 'var(--space-10)' } : undefined}
       />
       {hasValue && (
         <Tooltip content={t('fields.clearTooltip')}>
-          <button
-            type="button"
+          <Button variant="subtle" size="sm" icon
             onClick={() => onChange('')}
             aria-label={t('fields.clearAriaLabel')}
-            className={FIELD_ICON_BTN}
+            className="absolute right-1 top-1/2 -translate-y-1/2"
           >
             {Ico.close(14)}
-          </button>
+          </Button>
         </Tooltip>
       )}
     </div>
@@ -650,10 +648,6 @@ function ApiKeyInput({ value, onChange, placeholder, disabled, revealName }) {
     onChange('');
   };
 
-  const btnClass = FIELD_ICON_BTN_BASE;
-  const btnClassActive = `${FIELD_ICON_BTN_CORE} cursor-pointer text-ink bg-surface-2`;
-  const btnClassDisabled = `${FIELD_ICON_BTN_CORE} bg-transparent text-ink-3 opacity-35 cursor-not-allowed`;
-
   // When the field is holding the server sentinel and the user hasn't
   // toggled reveal, render the input as empty + a long bullet placeholder.
   // The literal "***" rendered as type=password is only 3 dots wide, which
@@ -667,75 +661,68 @@ function ApiKeyInput({ value, onChange, placeholder, disabled, revealName }) {
         : t('apiKey.copy');
 
   return (
-    <div className="relative">
-      <Input
-        variant="mono"
-        type={show ? 'text' : 'password'}
-        value={showSentinelAsMask ? '' : v}
-        onChange={(next) => onInput(next)}
-        placeholder={showSentinelAsMask ? '••••••••••••••••' : (placeholder || '••••••••••••••••••')}
-        disabled={disabled}
-        autoComplete="off"
-        spellCheck={false}
-        aria-label={revealName ? t('apiKey.namedAriaLabel', { name: revealName }) : t('apiKey.ariaLabel')}
-        style={{ paddingRight: 108 }}
-      />
-      <div className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex items-center gap-0.5">
-        <span className="relative inline-flex">
-          <Tooltip content={copyHint}>
-            <button
-              type="button"
-              onClick={onCopy}
-              onBlur={() => { if (copyState === 'failed') setCopyState('idle'); }}
-              disabled={!canCopy}
-              title={!canCopy ? copyHint : undefined}
-              aria-label={copyState === 'copied' ? t('apiKey.copiedAriaLabel') : t('apiKey.copyAriaLabel')}
-              className={canCopy ? btnClass : btnClassDisabled}
+    <Input
+      variant="mono"
+      type={show ? 'text' : 'password'}
+      value={showSentinelAsMask ? '' : v}
+      onChange={(next) => onInput(next)}
+      placeholder={showSentinelAsMask ? '••••••••••••••••' : (placeholder || '••••••••••••••••••')}
+      disabled={disabled}
+      autoComplete="off"
+      spellCheck={false}
+      aria-label={revealName ? t('apiKey.namedAriaLabel', { name: revealName }) : t('apiKey.ariaLabel')}
+      trailing={
+        <span className="inline-flex items-center gap-0.5">
+          <span className="relative inline-flex">
+            <Tooltip content={copyHint}>
+              <Button variant="subtle" size="sm" icon
+                onClick={onCopy}
+                onBlur={() => { if (copyState === 'failed') setCopyState('idle'); }}
+                disabled={!canCopy}
+                title={!canCopy ? copyHint : undefined}
+                aria-label={copyState === 'copied' ? t('apiKey.copiedAriaLabel') : t('apiKey.copyAriaLabel')}
+              >
+                {copyState === 'copied' ? Ico.check(14) : Ico.copy(14)}
+              </Button>
+            </Tooltip>
+            {(copyState === 'copied' || copyState === 'failed') && (
+              <span
+                role="status"
+                aria-live="polite"
+                className={`absolute bottom-[calc(100%+6px)] left-1/2 py-1 px-2 text-xs font-semibold tracking-[0.04em] uppercase bg-surface-3 border border-solid rounded-md whitespace-nowrap pointer-events-none shadow-sh-2 z-[5] ${copyState === 'failed'
+                  ? 'text-danger border-[color-mix(in_srgb,var(--danger)_45%,transparent)]'
+                  : 'text-accent border-[color-mix(in_srgb,var(--accent)_45%,transparent)]'}`}
+                style={{
+                  // 'copied' pops in, holds, fades on its own 1.5s clock. 'failed'
+                  // only pops in and holds — it's cleared by state (next attempt
+                  // or blur), not by the animation, so it stays legible.
+                  animation: copyState === 'failed' ? 'failed-pop var(--dur-layout) ease forwards' : 'copied-pop 1.5s ease forwards',
+                }}
+              >{copyState === 'failed' ? t('apiKey.copyFailed') : t('apiKey.copied')}</span>
+            )}
+          </span>
+          <Tooltip content={show ? t('apiKey.hide') : (revealing ? t('apiKey.revealing') : t('apiKey.reveal'))}>
+            <Button variant={show ? "tinted" : "subtle"} size="sm" icon
+              onClick={onToggleShow}
+              disabled={revealing}
+              aria-label={show ? t('apiKey.hide') : t('apiKey.reveal')}
+              aria-pressed={show}
             >
-              {copyState === 'copied' ? Ico.check(14) : Ico.copy(14)}
-            </button>
+              {show ? Ico.eyeOff(14) : Ico.eye(14)}
+            </Button>
           </Tooltip>
-          {(copyState === 'copied' || copyState === 'failed') && (
-            <span
-              role="status"
-              aria-live="polite"
-              className={`absolute bottom-[calc(100%+6px)] left-1/2 py-[3px] px-2 text-xs font-semibold tracking-[0.04em] uppercase bg-surface-3 border border-solid rounded-md whitespace-nowrap pointer-events-none shadow-sh-2 z-[5] ${copyState === 'failed'
-                ? 'text-danger border-[color-mix(in_srgb,var(--danger)_45%,transparent)]'
-                : 'text-accent border-[color-mix(in_srgb,var(--accent)_45%,transparent)]'}`}
-              style={{
-                // 'copied' pops in, holds, fades on its own 1.5s clock. 'failed'
-                // only pops in and holds — it's cleared by state (next attempt
-                // or blur), not by the animation, so it stays legible.
-                animation: copyState === 'failed' ? 'failed-pop var(--dur-layout) ease forwards' : 'copied-pop 1.5s ease forwards',
-              }}
-            >{copyState === 'failed' ? t('apiKey.copyFailed') : t('apiKey.copied')}</span>
-          )}
+          <Tooltip content={t('apiKey.clearTooltip')}>
+            <Button variant="subtle" size="sm" icon
+              onClick={onClearField}
+              disabled={!hasValue}
+              aria-label={t('apiKey.clearAriaLabel')}
+            >
+              {Ico.close(14)}
+            </Button>
+          </Tooltip>
         </span>
-        <Tooltip content={show ? t('apiKey.hide') : (revealing ? t('apiKey.revealing') : t('apiKey.reveal'))}>
-          <button
-            type="button"
-            onClick={onToggleShow}
-            disabled={revealing}
-            aria-label={show ? t('apiKey.hide') : t('apiKey.reveal')}
-            aria-pressed={show}
-            className={show ? btnClassActive : btnClass}
-          >
-            {show ? Ico.eyeOff(14) : Ico.eye(14)}
-          </button>
-        </Tooltip>
-        <Tooltip content={t('apiKey.clearTooltip')}>
-          <button
-            type="button"
-            onClick={onClearField}
-            disabled={!hasValue}
-            aria-label={t('apiKey.clearAriaLabel')}
-            className={hasValue ? btnClass : btnClassDisabled}
-          >
-            {Ico.close(14)}
-          </button>
-        </Tooltip>
-      </div>
-    </div>
+      }
+    />
   );
 }
 
@@ -823,16 +810,11 @@ function SettingsNav({ section, onSectionChange, serverOnline = true, items = []
         return (
           <Fragment key={item.id}>
           {showGroup && <div className="section-label mt-3 first:mt-0 px-2.5 pb-1">{t(`nav.groups.${item.group}`)}</div>}
-          <button
-            type="button"
+          <Button variant="menu-item"
             onClick={disabled ? undefined : () => onSectionChange?.(item.id)}
             aria-current={active ? 'page' : undefined}
             aria-disabled={disabled ? 'true' : undefined}
-            className={`w-full flex items-center gap-2 py-2 px-2.5 rounded-[7px] border-0 text-13 [font-family:inherit] text-left [transition:background_var(--dur-hover)_ease,color_var(--dur-hover)_ease] ${active
-              ? 'bg-surface-2 text-ink font-semibold'
-              : 'bg-transparent text-ink-3 font-normal hover:bg-surface-2 hover:text-ink'} ${disabled
-              ? 'opacity-35 pointer-events-none cursor-default'
-              : 'cursor-pointer'}`}
+            className="settings-nav-item"
           >
             {icon && (
               <span aria-hidden="true" className="inline-flex shrink-0 text-[color:inherit]">
@@ -840,7 +822,7 @@ function SettingsNav({ section, onSectionChange, serverOnline = true, items = []
               </span>
             )}
             <span>{t(`nav.items.${item.id}`)}</span>
-          </button>
+          </Button>
           </Fragment>
         );
       })}
@@ -1571,7 +1553,7 @@ export default function SettingsView({
                       const nameEmpty = !(p.name || '').trim();
                       const errorId = `provider-name-error-${p.type}`;
                       return (
-                        <div className="flex flex-col gap-[3px]">
+                        <div className="flex flex-col gap-1">
                           <h3 className="sr-only">{customHeadingText}</h3>
                           <Input
                             value={p.name ?? ''}
@@ -1583,7 +1565,7 @@ export default function SettingsView({
                             aria-describedby={nameEmpty ? errorId : undefined}
                             aria-required="true"
                             style={{
-                              width: 220, fontSize: 13.5, fontWeight: 600,
+                              width: 220, fontSize: 'var(--text-base)', fontWeight: 600,
                               borderColor: nameEmpty ? 'color-mix(in srgb, var(--danger) 55%, transparent)' : undefined,
                             }}
                           />
@@ -1616,7 +1598,7 @@ export default function SettingsView({
                     <div>
                       {titleNode}
                       {PROVIDER_TYPE_DESC[p.type] && (PLATFORM_UI || p.type !== 'minds-cloud') && (
-                        <div className="text-sm text-ink-3 mt-1.5 max-w-[380px] leading-[1.45]">
+                        <div className="text-sm text-ink-3 mt-1.5 max-w-[380px] leading-normal">
                           {t(PROVIDER_TYPE_DESC[p.type])}
                         </div>
                       )}
@@ -1721,7 +1703,7 @@ export default function SettingsView({
                   </div>
                 );
               })}
-              <div className="relative pt-3.5 px-0 pb-1 min-h-[50px]">
+              <div className="relative pt-3 px-0 pb-1 min-h-[50px]">
                 {/* Idle: + Add provider button. Fades + slides down when
               the picker opens. */}
                 <Tooltip content={availableTypesForAdd.length === 0 ? t('providers.allConfigured') : t('providers.addAnother')}>
@@ -1730,7 +1712,7 @@ export default function SettingsView({
                     onClick={() => setAddPickerOpen(true)}
                     disabled={availableTypesForAdd.length === 0}
                     title={availableTypesForAdd.length === 0 ? t('providers.allConfigured') : undefined}
-                    className="absolute top-3.5 left-0 inline-flex items-center gap-1.5 [transition:opacity_var(--dur-layout)_ease,transform_var(--dur-layout)_ease]"
+                    className="absolute top-4 left-0 inline-flex items-center gap-1.5 [transition:opacity_var(--dur-layout)_ease,transform_var(--dur-layout)_ease]"
                     style={{
                       opacity: addPickerOpen ? 0 : (availableTypesForAdd.length === 0 ? 0.45 : 1),
                       transform: addPickerOpen ? 'translateY(6px)' : 'translateY(0)',
@@ -1743,7 +1725,7 @@ export default function SettingsView({
                 {/* Open: Choose Provider: <chip> <chip> · Cancel.
               Fades + slides up from below as it appears. */}
                 <div
-                  className="flex flex-wrap gap-1.5 items-center absolute top-3.5 left-0 right-0 [transition:opacity_var(--dur-layout)_ease,transform_var(--dur-layout)_ease]"
+                  className="flex flex-wrap gap-1.5 items-center absolute top-4 left-0 right-0 [transition:opacity_var(--dur-layout)_ease,transform_var(--dur-layout)_ease]"
                   style={{
                     opacity: addPickerOpen ? 1 : 0,
                     transform: addPickerOpen ? 'translateY(0)' : 'translateY(-6px)',
@@ -1755,7 +1737,7 @@ export default function SettingsView({
                       <Button
                         variant="subtle"
                         onClick={() => addProviderOfType(type)}
-                        style={{ fontSize: 12.5, padding: '4px 10px', fontWeight: 400 }}
+                        style={{ fontSize: 'var(--text-sm)', padding: 'var(--space-1) var(--space-2-5)', fontWeight: 400 }}
                       >{typeLabels[type] || type}</Button>
                     </Tooltip>
                   ))}
@@ -2548,9 +2530,9 @@ export default function SettingsView({
   const changeInBranding = org?.canEdit && onSectionChange ? (
     <>
       {' '}
-      <button type="button" className={LINK_BTN} onClick={() => onSectionChange('branding')}>
+      <Button variant="link" onClick={() => onSectionChange('branding')}>
         {t('appearance.yourStyle.changeInBranding')}
-      </button>
+      </Button>
     </>
   ) : null;
   // A deep link's part of Appearance, scrolled to once the page is showing.
@@ -2765,23 +2747,11 @@ export default function SettingsView({
         </Section>
         <Section title={t('appearance.sidebarTitleColor.title')} subtitle={t('appearance.sidebarTitleColor.subtitle')}>
           <div className="flex items-center gap-3">
-            <input
-              type="color"
-              value={settings.navTitleColor || '#e8e8ec'}
-              onChange={(e) => autoSaveSetting('navTitleColor', e.target.value, { debounceMs: 400 })}
-              disabled={!settings.navTitleColor}
-              aria-label={t('appearance.sidebarTitleColor.ariaLabel')}
-              className={COLOR_SWATCH_INPUT}
-              style={{ opacity: settings.navTitleColor ? 1 : 0.45 }}
+            <SidebarTitleColor
+              value={settings.navTitleColor}
+              onChange={(value, options) => autoSaveSetting('navTitleColor', value, options)}
+              t={t}
             />
-            <label className="inline-flex items-center gap-2 text-sm text-ink-3 cursor-pointer">
-              <Checkbox
-                checked={!settings.navTitleColor}
-                onCheckedChange={(v) => autoSaveSetting('navTitleColor', v ? '' : '#e8e8ec')}
-                aria-label={t('appearance.sidebarTitleColor.followAriaLabel')}
-              />
-              {t('appearance.sidebarTitleColor.follow')}
-            </label>
             <AutoSaveTag settingKey="navTitleColor" />
           </div>
         </Section>
@@ -3032,14 +3002,12 @@ export default function SettingsView({
     return (
       <SettingsLayoutContext.Provider value={{ mobile: true }}>
         <header className="settings-mobile__top">
-          <button
-            type="button"
-            className="settings-mobile__back"
+          <Button variant="subtle" size="lg" icon className="mobile-header-icon"
             aria-label={inDetail ? t('mobile.back') : t('mobile.close')}
             onClick={() => (inDetail ? onSectionChange?.(null) : onClose?.())}
           >
             {Ico.chevLeft(20)}
-          </button>
+          </Button>
           <div className="settings-mobile__title" id="settings-mobile-title">
             {activeItem ? labelFor(activeItem) : t('nav.title')}
           </div>
@@ -3065,12 +3033,10 @@ export default function SettingsView({
                 return (
                   <Fragment key={item.id}>
                   {(index === 0 || items[index - 1]?.group !== item.group) && (
-                    <div className="section-label pt-4 px-3.5 pb-1.5">{t(`nav.groups.${item.group}`)}</div>
+                    <div className="section-label pt-4 px-3 pb-1.5">{t(`nav.groups.${item.group}`)}</div>
                   )}
                   <div className="mshell-accordion">
-                    <button
-                      type="button"
-                      className="mshell-accordion__head"
+                    <Button variant="mobile-section"
                       aria-disabled={disabled || undefined}
                       disabled={disabled}
                       onClick={() => onSectionChange?.(item.id)}
@@ -3083,7 +3049,7 @@ export default function SettingsView({
                       )}
                       <span className="mshell-accordion__label">{labelFor(item)}</span>
                       <span className="mshell-accordion__chev">{Ico.chevronRight(16)}</span>
-                    </button>
+                    </Button>
                   </div>
                   </Fragment>
                 );

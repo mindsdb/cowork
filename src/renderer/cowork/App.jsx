@@ -31,7 +31,7 @@ import AppShell from './components/AppShell';
 import { ConfirmModal } from './components/ConfirmModal';
 import { ProjectDeleteImpactNote, OTHERS_WORK, useProjectDeleteImpact } from './components/project/ProjectDeleteImpactNote';
 import { Modal, ModalHeader, ModalBody } from './components/ui/Modal';
-import { EmptyState, Takeover, Tooltip } from './components/ui';
+import { Button, EmptyState, Takeover, Tooltip } from './components/ui';
 import { ToastProvider, useToastManager } from './components/ui/Toast';
 import HomeView from './views/HomeView';
 import GalleryColumn from './components/gallery/GalleryColumn';
@@ -302,8 +302,8 @@ function withBold(key, name, value) {
   const built = typeof __BUILD_TIME__ !== 'undefined' ? __BUILD_TIME__ : '';
   diagnostic("renderer.cowork.App", "INFO", "c_cowork_c_build_info",
     '%c Cowork %c Build Info ',
-    'background:#7CC4B6;color:#fff;font-weight:bold;padding:2px 6px;border-radius:3px 0 0 3px',
-    'background:#334;color:#eee;padding:2px 6px;border-radius:0 3px 3px 0',
+    'background:#7CC4B6;color:#fff;font-weight:bold;padding:2px 6px;border-radius:3px 0 0 3px', // ds-ignore: console banner
+    'background:#334;color:#eee;padding:2px 6px;border-radius:0 3px 3px 0', // ds-ignore: console banner
   );
   diagnostic("renderer.cowork.App", "INFO", "ui_cowork", `  UI (cowork):  ${ui}${hash ? ` (${hash})` : ''}${built ? `  built ${built}` : ''}`);
 }
@@ -8251,7 +8251,7 @@ function AppCore() {
   const shell = (
     <div data-sidebar-rail={railVoiceCall ? (!host.isWeb && host.isMac() ? 'lights' : '') : undefined} style={{
       ...appStyle, ...accentCss,
-      display: 'flex', gap: 9, padding: 9,
+      display: 'flex', gap: 'var(--space-2)', padding: 'var(--space-2)',
       position: 'relative',
       // Make the whole window draggable. Buttons/inputs/textareas stay
       // clickable via the global `no-drag` rule in globals.css. Scrollable
@@ -8297,13 +8297,13 @@ function AppCore() {
       {!isMobile && displayToggle && (
         <div className={`floating-toggle-row [-webkit-app-region:no-drag]${isNarrow ? ' floating-toggle-row--top-right' : ''}`}>
           <Tooltip content={displayToggle.label}>
-            <button
+            <Button variant="default" icon
               onClick={displayToggle.onClick}
               aria-label={displayToggle.label}
               className="floating-toggle"
             >
               {displayToggle.icon}
-            </button>
+            </Button>
           </Tooltip>
         </div>
       )}
@@ -9062,13 +9062,10 @@ function AppCore() {
                   <LanguageHeaderSelect />
                   {!ssoConnected && host.isElectron && (
                 <Tooltip content={tSettings('header.signInTooltip')}>
-                  <button
-                    type="button"
+                  <Button size="sm"
                     onClick={async () => { setSettingsOpen(false); await handleSsoSignIn(); }}
-                    className="inline-flex items-center gap-1.5 py-1 px-3 shrink-0" style={{ borderRadius: 7, border: '1px solid var(--line)', background: 'transparent', color: 'var(--ink-3)', fontFamily: 'var(--font-body)', fontSize: 12.5, cursor: 'pointer', transition: 'background var(--dur-hover) ease, color var(--dur-hover) ease, border-color var(--dur-hover) ease' }}
-                    onMouseOver={(e) => { e.currentTarget.style.background = 'var(--surface-2)'; e.currentTarget.style.color = 'var(--ink)'; }}
-                    onMouseOut={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--ink-3)'; }}
-                  >{tSettings('header.signIn')}</button>
+                    className="shrink-0"
+                  >{tSettings('header.signIn')}</Button>
                 </Tooltip>
                   )}
                 </div>
@@ -9333,17 +9330,13 @@ function AppCore() {
         <ModalBody>
           <div className="flex flex-col gap-1.5">
             {(driveAccountChoice?.connections || []).map((c) => (
-              <button
+              <Button variant="default" block className="account-choice"
                 key={c.name}
-                type="button"
                 onClick={() => resolveDriveAccountChoice(c)}
-                className="flex items-center gap-2.5 py-2.5 px-3" style={{ borderRadius: 8, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--ink)', fontFamily: 'var(--font-body)', fontSize: 13.5, cursor: 'pointer', textAlign: 'left', transition: 'background var(--dur-hover) ease' }}
-                onMouseOver={(e) => { e.currentTarget.style.background = 'var(--surface-2)'; }}
-                onMouseOut={(e) => { e.currentTarget.style.background = 'var(--surface)'; }}
               >
                 <span className="text-ink-3 shrink-0" style={{ display: 'inline-flex' }}>{Ico.googleDrive(16)}</span>
                 <span>{c.display_name || c.name}</span>
-              </button>
+              </Button>
             ))}
           </div>
         </ModalBody>

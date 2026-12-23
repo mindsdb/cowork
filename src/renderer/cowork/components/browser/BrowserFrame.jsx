@@ -48,15 +48,15 @@ export function BrowserFrame({ hint, actions = null, below = null, footer = null
   const collapsed = Boolean(dock?.collapsed);
   return (
     <>
-      {!dock && <button type="button" className={`browser-panel-scrim${floating ? ' is-floating' : ''}`} aria-label={t('browser.close')} onClick={onClose} />}
+      {!dock && <Button variant="scrim" className={`browser-panel-scrim${floating ? ' is-floating' : ''}`} aria-label={t('browser.close')} onClick={onClose} />}
       <aside
         className={`browser-panel${floating && !dock ? ' is-floating' : ''}${dock ? ' is-docked' : ''}${collapsed ? ' is-collapsed' : ''}`}
         aria-label={t('browser.shared')}
       >
         {dock && !collapsed && (
-          <button type="button" className="browser-panel__dock-min" aria-label={t('browser.minimize')} onClick={dock.onToggle}>
+          <Button variant="default" icon size="lg" className="browser-panel__dock-min" aria-label={t('browser.minimize')} onClick={dock.onToggle}>
             <span className="browser-panel__minus" aria-hidden="true" />
-          </button>
+          </Button>
         )}
         {(!dock || collapsed) && (
         <header

@@ -1,3 +1,4 @@
+import Button from './ui/Button';
 import { PLATFORM_UI } from '../../lib/deployment';
 /**
  * `<UserMenu>` — the signed-in sidebar footer row: avatar (or initials
@@ -59,8 +60,7 @@ import { accountInitials } from '../lib/accountUser';
 import { trackBillingOpened, trackMenuApiDocsClicked, trackMenuApiKeysClicked } from '../lib/analytics';
 import { offersBilling } from '../lib/billingLinks';
 import { useUpgradeOffer } from '../hooks/useUpgradeOffer';
-import { badgeVariants } from './ui/Badge';
-import { cn } from '../lib/cn';
+import Badge from './ui/Badge';
 import { openExternal } from '../../platform/host';
 import { desktopDownloadUrl, desktopOfferAvailable } from '../lib/desktopOffer';
 import { useLanguagePicker } from '../views/settings/LanguageSection';
@@ -137,15 +137,15 @@ function PlanStatus({ upgrade, placement = null, className = '' }) {
     <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-3 ${className}`}>
       <span>{t('userMenu.plan', { tier: upgrade.plan.tier })}</span>
       {placement && upgrade.tier && (
-        <button
-          type="button"
+        <Button
+          variant="badge"
           onClick={() => upgrade.open(upgrade.tier, placement)}
-          // The accent badge's look, as a control: a button can't hold a Badge's span semantics.
-          // Wraps rather than overflows in the narrowest sidebar with a long label; 11px is a pill's radius at one line and stays a rounded box at two.
-          className={cn(badgeVariants({ variant: 'accent', size: 'md' }), 'h-auto min-h-[22px] max-w-full py-0.5 rounded-[11px] whitespace-normal text-left font-semibold cursor-pointer [-webkit-app-region:no-drag] hover:brightness-95')}
+          className="max-w-full [-webkit-app-region:no-drag]"
         >
-          {t('userMenu.upgradeTo', { tier: upgrade.tier })}
-        </button>
+          <Badge variant="accent" className="border-solid h-auto min-h-[22px] max-w-full py-0.5 rounded-xl whitespace-normal text-left font-semibold">
+            {t('userMenu.upgradeTo', { tier: upgrade.tier })}
+          </Badge>
+        </Button>
       )}
     </div>
   );
@@ -368,31 +368,23 @@ export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = fal
   ];
 
   const trigger = compact ? (
-    <button
+    <Button variant="subtle" size="lg" icon className="shrink-0 [-webkit-app-region:no-drag]"
       ref={setTriggerEl}
-      type="button"
       aria-haspopup="menu"
       aria-expanded={menuOpen}
       aria-label={t('userMenu.account')}
       title={displayName}
       onClick={() => setMenuOpen((current) => !current)}
-      className="w-9 h-9 inline-flex items-center justify-center rounded-lg border-0 bg-transparent cursor-pointer p-0 transition-colors hover:bg-[color-mix(in_srgb,var(--ink)_6%,transparent)] [-webkit-app-region:no-drag]"
     >
       <Avatar key={user.picture || 'initials'} user={user} />
-    </button>
+    </Button>
   ) : (
-    <button
+    <Button variant="menu-item"
       ref={setTriggerEl}
-      type="button"
       aria-haspopup="menu"
       aria-expanded={menuOpen}
       onClick={() => setMenuOpen((current) => !current)}
-      // Hover fill is a 6% ink mix (the .recent-item.is-selected treatment),
-      // not a surface token — the light sidebar sits at ~#F4F4F4, which is
-      // what --surface-2 and --stone-100 resolve to, so any absolute surface
-      // fill disappears there. Mixing against --ink stays visible on any
-      // background and brightens correctly in dark mode.
-      className="flex items-center gap-2 flex-1 min-w-0 px-2 py-1.5 rounded-lg border-0 bg-transparent cursor-pointer text-left font-[inherit] transition-colors hover:bg-[color-mix(in_srgb,var(--ink)_6%,transparent)] [-webkit-app-region:no-drag]"
+      className="account-menu-trigger flex-1 min-w-0 [-webkit-app-region:no-drag]"
     >
       {/* Keyed by the picture URL so a failed load doesn't stick to the
           initials fallback after the account picture changes. */}
@@ -416,7 +408,7 @@ export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = fal
       <span className="inline-flex shrink-0 text-ink-3">
         <Icon of={EllipsisVertical} size={16} />
       </span>
-    </button>
+    </Button>
   );
 
   // The plan line sits above the usage bar (SidebarPlanStatus), not here.

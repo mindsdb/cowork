@@ -79,7 +79,7 @@ export default function UtilitiesView({ kind, project, onRefreshArtifacts, proje
       {/* MemoryView renders its own header. For the legacy kinds we
           keep the plain header here. */}
       {!isMemoryKind && <CollectionPageHeader title={title} subtitle={subtitle} />}
-      {status && <Alert variant="danger" role="status" aria-live="polite" className="mx-7 mt-4 max-sm:mx-3.5" style={{ fontSize: 12.5 }}>{status}</Alert>}
+      {status && <Alert variant="danger" role="status" aria-live="polite" className="mx-6 mt-4 max-sm:mx-4" style={{ fontSize: 'var(--text-sm)' }}>{status}</Alert>}
       {!data ? <EmptyState size="sm" title={t('recipients.loading')} /> : null}
       {data && kind === 'memory' && (
         <MemoryView
@@ -298,7 +298,7 @@ function MemoryView({ data, selected, onSelect, project, projects, setData, setS
       <div className="h-[14px] shrink-0" />
       <div className="util-split flex-1 min-h-0 grid grid-cols-[300px_1fr] px-8 pb-6 gap-6">
         <Card padding="snug" flat className="scroll-clean" style={{
-          display: 'flex', flexDirection: 'column', gap: 14,
+          display: 'flex', flexDirection: 'column', gap: 'var(--space-3)',
           overflowY: 'auto', minHeight: 0,
         }}>
           {globalSection && (
@@ -452,18 +452,15 @@ function MemorySectionList({ heading, files, selected, onSelect, isActive }) {
       {files.length === 0 ? (
         <div className="px-1.5 py-0.5 text-ink-4 text-sm">—</div>
       ) : files.map((file) => (
-        <button
+        <Button variant="menu-item"
           key={file.path}
-          className={`recent-item${selected?.path === file.path ? ' active' : ''} h-auto py-1 px-2.5`}
-          // These three must beat the unlayered `.recent-item` globals rule
-          // (height:26px; padding:0 10px), which wins specificity ties against
-          // Tailwind utilities — so they stay inline. Lets multi-line labels grow.
-          style={{ minHeight: 26 }}
+          className="utility-file"
+          aria-current={selected?.path === file.path || undefined}
           onClick={() => onSelect(file)}
         >
           <span className="text-[var(--primary-700)] inline-flex">{Ico.doc(14)}</span>
           <span className="flex-1 whitespace-normal">{labelCategory(file.category)}</span>
-        </button>
+        </Button>
       ))}
     </div>
   );
@@ -512,14 +509,14 @@ function PublishView({ data, setData, setStatus, onRefreshArtifacts }) {
   const artifacts = (data.artifacts || []).filter((a) => !isWidgetArtifact(a));
 
   return (
-    <div className="p-[28px] flex flex-col gap-2.5">
+    <div className="p-6 flex flex-col gap-2.5">
       {!data.publishReady && (
         <Alert variant="warning">
           {t('publish.notReady')}
         </Alert>
       )}
       {artifacts.length ? artifacts.map((artifact) => (
-        <div key={artifact.path} className="flex items-center gap-3 p-3 border border-solid border-[var(--border-01)] rounded-[9px]">
+        <div key={artifact.path} className="flex items-center gap-3 p-3 border border-solid border-[var(--border-01)] rounded-lg">
           <span className="text-[var(--primary-700)] inline-flex">{Ico.upload(14)}</span>
           <div className="flex-1 min-w-0">
             <div className="text-base font-[650] text-strong">{artifact.title}</div>
@@ -551,4 +548,4 @@ function PublishView({ data, setData, setStatus, onRefreshArtifacts }) {
 // and edit doesn't shift the layout. Body styling (font, line-height,
 // colours) is left to MarkdownContent itself so headings, lists, and
 // code fences render with the same chat-column rhythm.
-const memoryViewerClass = 'min-h-[520px] px-3.5 py-3 border border-solid border-[var(--border-01)] rounded-[7px] bg-[var(--surface)] select-text overflow-y-auto';
+const memoryViewerClass = 'min-h-[520px] px-3 py-3 border border-solid border-[var(--border-01)] rounded-lg bg-[var(--surface)] select-text overflow-y-auto';

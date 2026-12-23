@@ -929,18 +929,10 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
         {spec._is_success ? (
           <div className="flex-1 min-w-0" />
         ) : activeMethodSpec && !pendingTest ? (
-          <button
-            type="button"
+          <Button variant="menu-item"
             onClick={onBackToOptions}
             disabled={busy}
-            className="flex-1 min-w-0 flex items-center gap-2 px-3.5 py-0 bg-transparent border-0 text-left font-[family-name:var(--font-body)]"
-            style={{
-              cursor: busy ? 'not-allowed' : 'pointer',
-              opacity: busy ? 0.6 : 1,
-              transition: 'background var(--dur-hover) ease',
-            }}
-            onMouseOver={(e) => { if (!busy) e.currentTarget.style.background = 'var(--surface-2)'; }}
-            onMouseOut={(e) => { e.currentTarget.style.background = 'transparent'; }}
+            className="connection-back flex-1 min-w-0"
           >
             <span className="text-accent text-13 font-semibold inline-flex items-center gap-1 shrink-0">
               <span aria-hidden>{'←'}</span>
@@ -949,28 +941,23 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
             <span className="text-ink-4 text-sm overflow-hidden text-ellipsis whitespace-nowrap min-w-0 flex-1">
               · {activeMethodSpec.label || activeMethodSpec.id}
             </span>
-          </button>
+          </Button>
         ) : (
-          <div className="flex-1 min-w-0 flex items-center px-3.5 py-0 font-[family-name:var(--font-body)] text-13 font-semibold text-ink tracking-[0] overflow-hidden text-ellipsis whitespace-nowrap">
+          <div className="flex-1 min-w-0 flex items-center px-3 py-0 font-[family-name:var(--font-body)] text-13 font-semibold text-ink tracking-[0] overflow-hidden text-ellipsis whitespace-nowrap">
             {t('connections.connect')}
           </div>
         )}
         <Tooltip content={t('dataVault.closeForm')}>
-          <button
-            type="button"
+          <Button variant="subtle" size="lg" icon className="shrink-0 self-center"
             onClick={handleClose}
             aria-label={t('dataVault.closeForm')}
-            className="shrink-0 w-[38px] self-stretch bg-transparent border-0 text-ink-4 inline-grid place-items-center cursor-pointer"
-            style={{ transition: 'color var(--dur-hover) ease, background var(--dur-hover) ease' }}
-            onMouseOver={(e) => { e.currentTarget.style.color = 'var(--ink)'; e.currentTarget.style.background = 'var(--surface-2)'; }}
-            onMouseOut={(e) => { e.currentTarget.style.color = 'var(--ink-4)'; e.currentTarget.style.background = 'transparent'; }}
           >
-            {Ico.close ? Ico.close(14) : <span className="text-[16px] leading-none">×</span>}
-          </button>
+            {Ico.close ? Ico.close(14) : <span className="text-lg leading-none">×</span>}
+          </Button>
         </Tooltip>
       </div>
 
-      <div className="pt-2.5 px-3.5 pb-3.5">
+      <div className="pt-2.5 px-3 pb-3">
         {pendingTest ? (
           <ConnectorTestPrompt
             pending={pendingTest}
@@ -986,7 +973,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
         ) : spec._is_probing ? (
           /* Probe running — replace the form with a spinner so the
              popup shows clear progress instead of appearing frozen. */
-          <div className="flex flex-col items-center justify-center pt-8 px-5 pb-[36px] gap-3">
+          <div className="flex flex-col items-center justify-center pt-8 px-5 pb-8 gap-3">
             <span
               aria-hidden
               className="block w-[22px] h-[22px] rounded-full"
@@ -1004,7 +991,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
           /* Probe returned failure — show error card + Try again. */
           <div className="flex flex-col gap-3 pt-1 px-0 pb-0.5">
             <Alert variant="danger" title={t('dataVault.connectionFailed')}>
-              <div className="text-sm text-ink-2 leading-[1.55]">
+              <div className="text-sm text-ink-2 leading-normal">
                 {spec.form_error}
               </div>
               {spec.subtitle && (
@@ -1075,17 +1062,13 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
                   {spec.status_text}
                 </span>
                 <Tooltip content={t('share.dismiss')}>
-                  <button
-                    type="button"
+                  <Button variant="subtle" size="xxs" icon
                     onClick={() => setDismissedStatus(spec.status_text)}
                     aria-label={t('dataVault.dismissStatus')}
-                    className="w-[20px] h-[20px] rounded-[5px] bg-transparent border-0 p-0 text-ink-4 inline-grid place-items-center cursor-pointer flex-[0_0_20px]"
-                    style={{ transition: 'color var(--dur-hover) ease, background var(--dur-hover) ease' }}
-                    onMouseOver={(e) => { e.currentTarget.style.color = 'var(--ink)'; e.currentTarget.style.background = 'var(--surface-2)'; }}
-                    onMouseOut={(e) => { e.currentTarget.style.color = 'var(--ink-4)'; e.currentTarget.style.background = 'transparent'; }}
+                    className="shrink-0"
                   >
                     {Ico.close ? Ico.close(12) : <span className="text-base leading-none">×</span>}
-                  </button>
+                  </Button>
                 </Tooltip>
               </div>
             )}
@@ -1156,7 +1139,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
             />
             {replacePrompt && (
               <Alert variant="warning" title={t('dataVault.replace.title')} className="mt-2.5">
-                <div className="text-sm text-ink-2 leading-[1.55]">
+                <div className="text-sm text-ink-2 leading-normal">
                   {replacePrompt.label
                     ? t('dataVault.replace.messageLabeled', { provider: providerNameFromSpec(spec), label: replacePrompt.label })
                     : t('dataVault.replace.message', { provider: providerNameFromSpec(spec) })}

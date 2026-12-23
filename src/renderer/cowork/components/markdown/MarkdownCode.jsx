@@ -15,7 +15,7 @@ import { MessageMermaid } from './MessageMermaid';
 import { parseChartConfig, parseChartIntent, validateMermaidSource } from './utils';
 import { highlightCode } from './hljs';
 import Ico from '../Icons';
-import { Alert } from '../ui';
+import { Alert, Button } from '../ui';
 import { patchForm, setForm, getForm } from '../datavault/formStore';
 import { parseFormSpec } from '../datavault/parseFormSpec';
 import i18n, { useTranslation } from '../../../lib/i18n';
@@ -77,9 +77,7 @@ function CodeBlockCard({ highlighted, raw, overflowCue = false }) {
     <div className="anton-code-block" data-language={highlighted.language}>
       <div className="anton-code-block-header">
         <span className="anton-code-block-lang">{isPlaintext ? '' : highlighted.language}</span>
-        <button
-          type="button"
-          className="anton-code-block-copy"
+        <Button variant="subtle" size="xs" icon className="anton-code-block-copy"
           data-copy-code=""
           aria-label={isPlaintext ? t('markdown.copyCode') : t('markdown.copyLanguageCode', { language: highlighted.language })}
         >
@@ -95,7 +93,7 @@ function CodeBlockCard({ highlighted, raw, overflowCue = false }) {
               MarkdownContent mutates this span's textContent, which
               is what the live region picks up. */}
           <span className="anton-code-block-copy-label" aria-live="polite">{t('markdown.copy')}</span>
-        </button>
+        </Button>
       </div>
       <CodeBlockPre overflowCue={overflowCue} source={raw}>
         <code

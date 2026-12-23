@@ -9,13 +9,14 @@
 // Owner actions remain visible so they are usable from touch and keyboard.
 
 import { useEffect, useRef, useState } from 'react';
+import { tileStyle } from '../../../lib/letterTile';
 import Ico from '../../Icons';
 import { composeCommentText, parseCommentText } from '../../../lib/commentImages';
 import { CommentImages } from './CommentImages';
 import { replyAuthorEmail, threadAuthorEmail, threadReplies, threadText, viewerCanEdit, isoToEpoch }
   from '../../../lib/commentsReducer';
 import { UnanchoredComposer } from './UnanchoredComposer';
-import { Tooltip } from '../../ui';
+import { Button, Tooltip } from '../../ui';
 import OverflowMenu from '../../OverflowMenu';
 import { CheckCircleIcon, DotsIcon, InfoIcon } from './icons';
 import i18n, { useTranslation } from '../../../../lib/i18n';
@@ -34,21 +35,14 @@ function initials(email) {
   if (!parts.length) return '?';
   return (parts[0][0] + (parts.length > 1 ? parts[1][0] : '')).toUpperCase();
 }
-const AVATAR_COLORS = ['#D99A1C', '#1A8596', '#5F8AD9', '#C46FB0', '#5FB87A', '#D97A5F', '#8F7FD9'];
-function avatarColor(email) {
-  const a = String(email || '');
-  let h = 0;
-  for (let i = 0; i < a.length; i += 1) h = (h * 31 + a.charCodeAt(i)) >>> 0;
-  return AVATAR_COLORS[h % AVATAR_COLORS.length];
-}
 
-/** 16px initials avatar, color hashed from the email (matches the layer's). */
+/** 20px initials avatar, color hashed from the email. */
 function Avatar({ email }) {
   return (
     <span
-      className="w-[16px] h-[16px] rounded-full shrink-0 flex items-center justify-center
-        text-white text-[8px] font-semibold"
-      style={{ background: avatarColor(email), boxShadow: '0 0 0 0.5px rgba(39,39,42,0.1)' }}
+      className="w-5 h-5 rounded-full ring-1 ring-line shrink-0 flex items-center justify-center
+        text-2xs leading-none font-semibold"
+      style={tileStyle(email || '')}
     >
       {initials(email)}
     </span>
@@ -170,11 +164,11 @@ function AuthorLine({ email, at, children }) {
     <>
       <span className="flex items-center gap-1 min-w-0">
         <Avatar email={email} />
-        <span className="text-base font-medium leading-[20px] text-ink truncate">
+        <span className="text-base font-medium leading-snug text-ink truncate">
           {displayName(email)}
         </span>
       </span>
-      <span className="text-base leading-[20px] text-ink-3 whitespace-nowrap">
+      <span className="text-base leading-normal text-ink-3 whitespace-nowrap">
         {inboxTimeAgo(at)}
         {children}
       </span>
@@ -208,14 +202,13 @@ function ThreadReplies({
                 <span className="ml-auto flex items-center gap-1.5 shrink-0">
                   {onEditReply && !editing && (
                     <Tooltip content={t('comments.card.edit')}>
-                      <button
-                        type="button"
-                        className="mini-icon-btn shrink-0 opacity-0 group-hover/reply:opacity-100 focus-visible:opacity-100 transition-opacity"
+                      <Button variant="subtle" size="xxs" icon
+                        className="shrink-0 opacity-0 group-hover/reply:opacity-100 focus-visible:opacity-100 transition-opacity"
                         aria-label={t('comments.card.edit')}
                         onClick={() => setEditingId(reply.id)}
                       >
                         {Ico.edit(12)}
-                      </button>
+                      </Button>
                     </Tooltip>
                   )}
                   {onRequestDelete && (
@@ -246,7 +239,7 @@ function ThreadReplies({
                 }}
               />
             ) : (
-              <div className="text-base leading-[20px] text-ink whitespace-pre-wrap break-words">{body}</div>
+              <div className="text-base leading-normal text-ink whitespace-pre-wrap break-words">{body}</div>
             )}
             <CommentImages images={images} loadImage={loadImage} />
           </div>
@@ -341,14 +334,13 @@ export function InboxCard({
         </AuthorLine>
         {mine && onEditThread && !editing && (
           <Tooltip content={t('comments.card.edit')}>
-            <button
-              type="button"
-              className="mini-icon-btn ml-auto shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+            <Button variant="subtle" size="xxs" icon
+              className="ml-auto shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
               aria-label={t('comments.card.edit')}
               onClick={(event) => { event.stopPropagation(); setEditing(true); }}
             >
               {Ico.edit(12)}
-            </button>
+            </Button>
           </Tooltip>
         )}
       </div>
@@ -367,7 +359,7 @@ export function InboxCard({
           }}
         />
       ) : (
-        <div className={`text-base leading-[20px] text-ink whitespace-pre-wrap break-words${holdsThread ? '' : ' line-clamp-4'}`}>
+        <div className={`text-base leading-normal text-ink whitespace-pre-wrap break-words${holdsThread ? '' : ' line-clamp-4'}`}>
           {body}
         </div>
       )}
@@ -388,11 +380,11 @@ export function InboxCard({
       {/* Foot: reply count and plain-language location context. */}
       {(repliesTxt || unanchored || hidden || pinned) && (
         <div className="flex items-center justify-between min-h-[16px]">
-          <span className="text-sm leading-[16px] text-ink-4">{repliesTxt}</span>
+          <span className="text-sm leading-snug text-ink-4">{repliesTxt}</span>
           {hidden ? (
             <Tooltip content={t('comments.card.hiddenTip')}>
               <span className="inline-flex items-center gap-1 px-0.5 rounded
-                bg-surface-2 text-ink-3 text-sm leading-[16px] cursor-default">
+                bg-surface-2 text-ink-3 text-sm leading-snug cursor-default">
                 <InfoIcon />
                 <span>{t('comments.card.notVisible')}</span>
               </span>
@@ -400,7 +392,7 @@ export function InboxCard({
           ) : unanchored ? (
             <Tooltip content={general ? t('comments.card.generalTip') : t('comments.card.unattachedTip')}>
               <span className="inline-flex items-center gap-1 px-0.5 rounded
-                bg-surface-2 text-ink-3 text-sm leading-[16px] cursor-default">
+                bg-surface-2 text-ink-3 text-sm leading-snug cursor-default">
                 <InfoIcon />
                 <span>{general ? t('comments.card.general') : t('comments.card.notAttached')}</span>
               </span>
@@ -408,7 +400,7 @@ export function InboxCard({
           ) : pinned ? (
             <Tooltip content={t('comments.card.pinnedTip')}>
               <span className="inline-flex items-center gap-1 px-0.5 rounded
-                bg-surface-2 text-ink-3 text-sm leading-[16px] cursor-default">
+                bg-surface-2 text-ink-3 text-sm leading-snug cursor-default">
                 {Ico.pin(12)}
                 <span>{t('comments.card.pinned')}</span>
               </span>
@@ -431,9 +423,7 @@ export function InboxCard({
         onClick={(event) => event.stopPropagation()}
       >
         {!done && canAddressWithAgent && onAddressWithAgent && (
-          <button
-            type="button"
-            className="artifact-comment-agent-action"
+          <Button variant="tinted" size="sm"
             disabled={agentBusy || agentWorking || agentQueued}
             aria-busy={agentBusy || agentWorking}
             onClick={() => onAddressWithAgent(thread)}
@@ -444,18 +434,16 @@ export function InboxCard({
               : agentQueued
                 ? t('comments.card.agentQueued')
                 : agentBusy ? t('comments.card.starting') : t('comments.card.addressWithAgent')}
-          </button>
+          </Button>
         )}
         {canResolve && (
           <Tooltip content={resolved ? t('comments.card.reopenComment') : t('comments.card.resolveComment')}>
-            <button
-              type="button"
+            <Button variant="subtle"
               aria-label={resolved ? t('comments.card.reopen') : t('comments.card.markResolved')}
-              className="artifact-comment-secondary-action"
               onClick={() => onStatus?.(thread.id, resolved ? 'open' : 'resolved')}
             >
               <CheckCircleIcon /> <span>{resolved ? t('comments.card.reopen') : t('comments.card.resolve')}</span>
-            </button>
+            </Button>
           </Tooltip>
         )}
         {mine && (

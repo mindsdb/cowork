@@ -250,9 +250,9 @@ export function ArtifactViewerHeader({
         {canManage && publishable && isPublished && pub?.modified && (
           onReviewUnshared ? (
             <Tooltip content={t('header.reviewUnsharedHint')}>
-              <button type="button" className="artifact-unshared-button" onClick={onReviewUnshared}>
+              <Button variant="badge" onClick={onReviewUnshared}>
                 <Badge variant="warning" size="sm" dot>{t('status.unsharedChanges')}</Badge>
-              </button>
+              </Button>
             </Tooltip>
           ) : (
             <Tooltip content={t('header.unsharedChangesHint')}>

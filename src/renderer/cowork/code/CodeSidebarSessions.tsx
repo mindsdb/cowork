@@ -198,8 +198,7 @@ export function CodeSidebarSessions({
             when it last changed. The project is left to the tooltip and
             accessible name: rows mostly share one, and Organize › Projects
             groups by it. */}
-        <button
-          type="button"
+        <Button variant="menu-item"
           className="code-sidebar-session"
           onClick={() => onSelect(session.id)}
           aria-current={selectedId === session.id ? 'page' : undefined}
@@ -215,7 +214,7 @@ export function CodeSidebarSessions({
               {!working && restingLabel && <span className="code-sidebar-session__aside-label">{restingLabel}</span>}
             </span>
           )}
-        </button>
+        </Button>
         <Menu
           side="bottom"
           align="end"

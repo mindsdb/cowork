@@ -206,17 +206,17 @@ export function ArtifactComparison({
         <div className="artifact-compare-header-actions">
           <ComparisonChangeNav index={jump.index} count={navCount} onStep={step} />
           {htmlComparison && (
-            <button
-              type="button"
-              className="artifact-compare-advanced"
+            <Button
+              variant="subtle"
+              size="sm"
               onClick={() => setShowSource((current) => !current)}
             >
               {showSource ? t('comparison.visual') : t('comparison.advanced')}
-            </button>
+            </Button>
           )}
-          <button type="button" aria-label={t('comparison.close')} onClick={close}>
+          <Button variant="subtle" size="sm" icon aria-label={t('comparison.close')} onClick={close}>
             {Ico.close(16)}
-          </button>
+          </Button>
         </div>
       </header>
       {documentSides ? (

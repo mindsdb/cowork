@@ -1,3 +1,4 @@
+import Button from './ui/Button';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { submitAnswer } from '../api';
 import {
@@ -24,15 +25,10 @@ import Ico from './Icons';
 import Kbd from './ui/Kbd';
 import { useTranslation } from '../../lib/i18n';
 
-// An option button. Hover is `enabled:` only and the cursor resets when
-// disabled: `hover:` also matches a disabled button, and globals.css gives
-// every button a pointer, so a settled card still looked live. Explicit bg-*
-// on both branches: preflight is off, so a button with no background falls
-// through to native chrome. Only unselected options dim: the chosen one is
-// the answer.
-const OPTION = 'flex w-full items-center gap-3 rounded-lg border-0 px-3 py-2 text-left text-sm transition-colors disabled:cursor-default';
-const OPTION_IDLE = 'bg-transparent text-ink enabled:hover:bg-surface-3 disabled:opacity-60';
-const OPTION_SELECTED = 'bg-accent-bg text-ink font-medium';
+// Only unchosen options dim when the question settles.
+const OPTION = 'question-option disabled:cursor-default';
+const OPTION_IDLE = 'disabled:opacity-60';
+const OPTION_SELECTED = 'font-medium';
 
 /**
  * An inline question card: the agent is blocked until this is answered.
@@ -325,9 +321,8 @@ export default function AskUserCard({ step, conversationId, onAnswered, onAnswer
             ? (settled ? chosen.has(option.value) : picked.includes(option.value))
             : chosen.has(option.value);
           return (
-            <button
+            <Button variant="menu-item"
               key={option.value}
-              type="button"
               disabled={settled || busy}
               data-chosen={isSelected ? 'true' : 'false'}
               aria-pressed={isSelected}
@@ -346,7 +341,7 @@ export default function AskUserCard({ step, conversationId, onAnswered, onAnswer
                 // Shown only while the options have keyboard focus, when 1–9 work.
                 <span aria-hidden className="ml-auto hidden shrink-0 opacity-60 group-focus-within/opts:inline-flex"><Kbd>{index + 1}</Kbd></span>
               ) : null}
-            </button>
+            </Button>
           );
         })}
       </div>

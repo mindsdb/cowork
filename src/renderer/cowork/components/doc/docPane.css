@@ -30,8 +30,8 @@
    9px down the window, so the row also lifts 2px onto the buttons' line. */
 .doc-pane[data-corner='main'] { border-left-color: transparent; }
 .doc-root[data-corner='main'] > .doc-header {
-  padding-left: max(16px, calc(var(--titlebar-safe-left, 0px) - var(--doc-left, 0px)));
-  padding-bottom: min(4px, var(--titlebar-safe-left, 0px));
+  padding-left: max(var(--space-4), calc(var(--titlebar-safe-left, 0px) - var(--doc-left, 0px)));
+  padding-bottom: min(var(--space-1), var(--titlebar-safe-left, 0px));
 }
 .doc-header__icon { color: var(--ink-3); display: inline-grid; place-items: center; }
 /* Expand or full screen, then close, past a divider, as in the artifact viewer's header
@@ -138,7 +138,7 @@
 .doc-state { flex: 1; display: grid; place-items: center; padding: var(--space-10); color: var(--ink-3); font-size: var(--doc-small); text-align: center; }
 .doc-skeleton { max-width: var(--doc-page-max); margin: 0 auto; padding: 40px var(--doc-gutter); display: grid; gap: var(--space-3); }
 .doc-skeleton > div { height: 12px; border-radius: var(--r); background: var(--surface-2); }
-.doc-skeleton > div:first-child { height: 28px; width: 60%; margin-bottom: var(--space-3-5); }
+.doc-skeleton > div:first-child { height: 28px; width: 60%; margin-bottom: var(--space-3); }
 
 /* Pane resize handle (beside the chat) */
 .doc-resizer {

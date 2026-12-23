@@ -4,6 +4,90 @@ import userEvent from '@testing-library/user-event';
 import Button from './Button';
 
 describe('Button', () => {
+  it.each([
+    ['marker', 'position-marker'],
+    ['voice-orb', 'voice-orb'],
+    ['tab', 'tab-trigger'],
+    ['inline-edit', 'inline-edit-trigger'],
+    ['preview', 'preview-trigger'],
+    ['scrim', 'panel-scrim'],
+    ['badge', 'badge-trigger'],
+    ['hint', 'hint-trigger'],
+    ['menu-item', 'menu-item'],
+    ['meta-pill', 'meta-pill'],
+    ['mobile-section', 'mshell-accordion__head'],
+    ['send', 'send-btn'],
+  ])('keeps %s geometry and native keyboard behavior', async (variant, base) => {
+    const user = userEvent.setup();
+    const activate = vi.fn();
+    const submit = vi.fn((event) => event.preventDefault());
+    render(
+      <form onSubmit={submit}>
+        <Button variant={variant} className="extra" onClick={activate}>Run</Button>
+        <Button variant={variant} disabled onClick={activate}>Unavailable</Button>
+      </form>,
+    );
+    const action = screen.getByRole('button', { name: 'Run' });
+    expect(action).toHaveClass(base, 'extra', { exact: true });
+    await user.tab();
+    expect(action).toHaveFocus();
+    await user.keyboard('{Enter} ');
+    await user.click(screen.getByRole('button', { name: 'Unavailable' }));
+    expect(activate).toHaveBeenCalledTimes(2);
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it('forwards disclosure state and toggles once per keyboard activation', async () => {
+    const user = userEvent.setup();
+    const toggle = vi.fn();
+    const trigger = (expanded) => (
+      <Button variant="disclosure" aria-expanded={expanded} aria-controls="details" onClick={toggle}>
+        Details
+      </Button>
+    );
+    const { rerender } = render(trigger(false));
+    const action = screen.getByRole('button', { expanded: false });
+    expect(action).toHaveAttribute('aria-controls', 'details');
+    await user.tab();
+    await user.keyboard('{Enter}');
+    rerender(trigger(true));
+    expect(screen.getByRole('button', { expanded: true })).toHaveFocus();
+    await user.keyboard(' ');
+    expect(toggle).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps a swapped-out send action out of the tab order', async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <Button variant="send" aria-hidden tabIndex={-1}>Send</Button>
+        <Button variant="send">Call</Button>
+      </>,
+    );
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Call' })).toHaveFocus();
+  });
+
+  it('keeps inline actions keyboard accessible without submitting the enclosing form', async () => {
+    const user = userEvent.setup();
+    const activate = vi.fn();
+    const submit = vi.fn((event) => event.preventDefault());
+    render(
+      <form onSubmit={submit}>
+        Read <Button variant="link" onClick={activate}>details</Button> or
+        <Button variant="link" disabled onClick={activate}>retry</Button>.
+      </form>,
+    );
+    const details = screen.getByRole('button', { name: 'details' });
+    expect(details).toHaveClass('btn', 'link');
+    await user.tab();
+    expect(details).toHaveFocus();
+    await user.keyboard('{Enter} ');
+    expect(activate).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('button', { name: 'retry' })).toBeDisabled();
+    expect(submit).not.toHaveBeenCalled();
+  });
+
   it('renders a type="button" by default (never submits a form by accident)', () => {
     render(<Button>Save</Button>);
     expect(screen.getByRole('button', { name: 'Save' })).toHaveAttribute('type', 'button');

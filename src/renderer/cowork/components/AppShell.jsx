@@ -1,6 +1,6 @@
 import MobileShell from './MobileShell';
 import Ico from './Icons';
-import { Tooltip } from './ui';
+import { Button, Tooltip } from './ui';
 import { host } from '../../platform/host';
 import { useTranslation } from '../../lib/i18n';
 
@@ -60,13 +60,13 @@ export default function AppShell({
           task or any Code surface). Absolute over the window frame; DOM
           order doesn't matter since it's positioned. */}
       <Tooltip content={t('appShell.openSidebar')}>
-        <button
+        <Button variant="subtle" size="sm" icon
           onClick={onOpenSidebar}
           aria-label={t('appShell.openSidebar')}
-          className="icon-btn"
           style={{
             position: 'absolute',
-            top: 18, left: hamburgerLeft,
+            // Center the 28px button on the title bar at y=31.
+            top: 17, left: hamburgerLeft,
             zIndex: 10,
             WebkitAppRegion: 'no-drag',
             opacity: showFloatingHamburger ? 1 : 0,
@@ -78,7 +78,7 @@ export default function AppShell({
           }}
         >
           {Ico.sidebarExpandRight(16)}
-        </button>
+        </Button>
       </Tooltip>
       {mainEl}
     </>

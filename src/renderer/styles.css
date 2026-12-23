@@ -80,12 +80,12 @@ body.gf-dots-off .gravity-field { display: none; }
 
 *::-webkit-scrollbar-track {
   background: var(--scrollbar-track);
-  border-radius: 8px;
+  border-radius: var(--r-8);
 }
 
 *::-webkit-scrollbar-thumb {
   background: var(--scrollbar-thumb);
-  border-radius: 8px;
+  border-radius: var(--r-8);
   border: 2px solid transparent;
   background-clip: content-box;
 }

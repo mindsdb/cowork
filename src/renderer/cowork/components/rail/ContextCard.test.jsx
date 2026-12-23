@@ -247,7 +247,7 @@ describe('ContextCard — shared resource permissions', () => {
     expect(screen.queryByRole('button', { name: 'Delete .anton/anton.md' })).not.toBeInTheDocument();
   });
 
-  it('keeps authorized instructions visible until their delete is confirmed by the server', async () => {
+  it.each(['click', '{Enter}', ' '])('keeps authorized instructions visible until deletion is confirmed (%s)', async (key) => {
     const instructions = {
       path: '.anton/anton.md',
       name: 'anton.md',
@@ -293,7 +293,14 @@ describe('ContextCard — shared resource permissions', () => {
       );
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delete .anton/anton.md' }));
+    const remove = screen.getByRole('button', { name: 'Delete .anton/anton.md' });
+    if (key === 'click') fireEvent.click(remove);
+    else {
+      remove.focus();
+      await userEvent.keyboard(key);
+    }
+    expect(apiMock.readProjectFile).not.toHaveBeenCalled();
+    expect(apiMock.deleteProjectFile).not.toHaveBeenCalled();
     fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
 
     expect(screen.getByText('Instructions')).toBeInTheDocument();

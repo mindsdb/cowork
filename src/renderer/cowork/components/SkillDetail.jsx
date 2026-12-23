@@ -45,8 +45,8 @@ const NAMES_SHOWN = 2;
 function Property({ label, children, testId }) {
   return (
     <div className="flex min-w-0 max-w-full items-baseline gap-2" data-testid={testId}>
-      {label && <dt className="shrink-0 font-body text-sm leading-[20px] text-ink-4">{label}</dt>}
-      <dd className="m-0 flex min-w-0 items-center font-body text-13 leading-[20px] text-ink-2">{children}</dd>
+      {label && <dt className="shrink-0 font-body text-sm leading-snug text-ink-4">{label}</dt>}
+      <dd className="m-0 flex min-w-0 items-center font-body text-13 leading-snug text-ink-2">{children}</dd>
     </div>
   );
 }
@@ -100,7 +100,7 @@ function AudienceValue({ skill, orgName, teamsState: teamsProp }) {
     <Popover.Root>
       <Popover.Trigger
         aria-label={t('skillDetail.audienceAriaLabel', { names: compact })}
-        className="inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1 rounded-md border-0 bg-transparent p-0 font-body text-13 leading-[20px] text-ink-2 hover:text-ink hover:underline hover:decoration-line hover:underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
+        className="inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1 rounded-md border-0 bg-transparent p-0 font-body text-13 leading-snug text-ink-2 hover:text-ink hover:underline hover:decoration-line hover:underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
         data-testid="skill-audience-summary"
       >
         <span className="truncate">{compact}</span>
@@ -193,7 +193,7 @@ export default function SkillDetail({
               : !enabled && <Badge variant="muted" size="md">{t('skillDetail.disabled')}</Badge>}
           </div>
           {skill.description && (
-            <p className="m-0 max-w-[72ch] text-base leading-[1.55] text-ink-3 select-text">
+            <p className="m-0 max-w-[72ch] text-base leading-normal text-ink-3 select-text">
               {skill.description}
             </p>
           )}
@@ -206,7 +206,7 @@ export default function SkillDetail({
       </header>
 
       {/* ── Properties ── */}
-      <dl aria-label={t('skillDetail.details')} className="m-0 mt-4 flex min-w-0 flex-wrap items-center gap-x-7 gap-y-2" data-testid="skill-properties">
+      <dl aria-label={t('skillDetail.details')} className="m-0 mt-4 flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2" data-testid="skill-properties">
         <Property label={t('skillDetail.project')} testId="skill-meta-project">
           <span className="truncate select-text">{project}</span>
         </Property>
@@ -247,7 +247,7 @@ export default function SkillDetail({
       {/* ── Instructions ── */}
       <section
         aria-labelledby="skill-instructions-title"
-        className="mt-7 flex flex-col gap-3 border-t border-b-0 border-x-0 border-solid border-line pt-6"
+        className="mt-6 flex flex-col gap-3 border-t border-b-0 border-x-0 border-solid border-line pt-6"
       >
         <h2 id="skill-instructions-title" className="m-0 font-body text-base font-semibold leading-tight text-ink">{t('skillDetail.instructions')}</h2>
         {instructions ? (

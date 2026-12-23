@@ -57,7 +57,7 @@ const shortcut = (key) => `${MOD_LABEL}${key}`;
 function NavItem({ icon, label, tooltip, active, onClick, badge, comingSoon, elementRef }) {
   const { t } = useTranslation('shell');
   const row = (
-    <button
+    <Button variant="menu-item"
       ref={elementRef}
       className={`nav-item${active ? ' active' : ''}`}
       onClick={comingSoon ? undefined : onClick}
@@ -77,7 +77,7 @@ function NavItem({ icon, label, tooltip, active, onClick, badge, comingSoon, ele
       {comingSoon && (
         <Badge variant="muted" size="xs">{t('sidebar.soon')}</Badge>
       )}
-    </button>
+    </Button>
   );
   return tooltip ? <Tooltip content={tooltip} side="right">{row}</Tooltip> : row;
 }
@@ -92,17 +92,16 @@ const AGENT_ROUTES = new Set(['memory', 'skills']);
 function RailButton({ icon, label, tooltip, active = false, primary = false, onClick, elementRef, disabled = false }) {
   return (
     <Tooltip content={tooltip || label} side="right">
-      <button
+      <Button variant="subtle" size="lg" icon
         ref={elementRef}
-        type="button"
-        className={`icon-btn sidebar-rail__btn [-webkit-app-region:no-drag]${active ? ' active' : ''}${primary ? ' sidebar-rail__btn--primary' : ''}`}
+        className={`sidebar-rail__btn [-webkit-app-region:no-drag]${active ? ' active' : ''}${primary ? ' sidebar-rail__btn--primary' : ''}`}
         onClick={onClick}
         disabled={disabled}
         aria-label={label}
         aria-current={active ? 'page' : undefined}
       >
         {icon}
-      </button>
+      </Button>
     </Tooltip>
   );
 }
@@ -141,13 +140,12 @@ function RailMoreMenu({ items, notices, active = false }) {
       tooltip={t('sidebar.more')}
       items={all}
       trigger={(
-        <button
-          type="button"
-          className={`icon-btn sidebar-rail__btn sidebar-rail__more [-webkit-app-region:no-drag]${active ? ' active' : ''}`}
+        <Button variant="subtle" size="lg" icon
+          className={`sidebar-rail__btn sidebar-rail__more [-webkit-app-region:no-drag]${active ? ' active' : ''}`}
           aria-label={t('sidebar.more')}
         >
           {Ico.more(16)}
-        </button>
+        </Button>
       )}
     />
   );
@@ -165,9 +163,8 @@ function RailBrand({ logo, onExpand, expandTooltip, notices }) {
   return (
     <div className="sidebar-rail__brand">
       <Tooltip content={expandTooltip} side="right">
-        <button
-          type="button"
-          className="icon-btn sidebar-rail__btn sidebar-rail__brand-btn [-webkit-app-region:no-drag]"
+        <Button variant="subtle" size="lg" icon
+          className="sidebar-rail__btn sidebar-rail__brand-btn [-webkit-app-region:no-drag]"
           onClick={onExpand}
           disabled={typeof onExpand !== 'function'}
           aria-label={t('sidebar.expand')}
@@ -176,7 +173,7 @@ function RailBrand({ logo, onExpand, expandTooltip, notices }) {
             {logo ? <img src={logo} alt="" /> : <ProviderIcon maker="mindshub" size={20} />}
           </span>
           <span className="sidebar-rail__brand-expand" aria-hidden="true">{Ico.sidebarExpandRight(16)}</span>
-        </button>
+        </Button>
       </Tooltip>
       {unread > 0 && (
         <Menu
@@ -191,9 +188,9 @@ function RailBrand({ logo, onExpand, expandTooltip, notices }) {
           ariaLabel={t('notices.title')}
           items={noticeMenu.items}
           trigger={(
-            <button type="button" className="sidebar-rail__inbox [-webkit-app-region:no-drag]" aria-label={noticeMenu.label}>
-              {badgeText(unread)}
-            </button>
+            <Button variant="badge" className="sidebar-rail__inbox [-webkit-app-region:no-drag]" aria-label={noticeMenu.label}>
+              <span>{badgeText(unread)}</span>
+            </Button>
           )}
         />
       )}
@@ -280,7 +277,7 @@ function RecentItem({ task, onClick, projects, onPin, onUnpin, onRename, onDelet
           className="flex-1 min-w-0"
         />
       ) : (
-      <button className={`recent-item${selected ? ' is-selected' : ''} relative flex-1 min-w-0`} onClick={onClick} aria-label={task.title}>
+      <Button variant="menu-item" className={`recent-item${selected ? ' is-selected' : ''} relative flex-1 min-w-0`} onClick={onClick} aria-label={task.title}>
         <span className={`recent-row__title flex-1 min-w-0${showKebab && !slotAtRest ? ' is-clipped' : ''}`}>
           {task.title || t('recents.untitled')}
           {/* Schedule-group entries — append a muted "· N runs"
@@ -313,7 +310,7 @@ function RecentItem({ task, onClick, projects, onPin, onUnpin, onRename, onDelet
           >
             {isActive ? (
               <span
-                className="pulse-dot inline-block w-[7px] h-[7px] mr-[7.5px] rounded-full bg-accent shadow-[0_0_0_2px_color-mix(in_srgb,var(--sage-500)_18%,transparent)]"
+                className="pulse-dot inline-block w-[7px] h-[7px] mr-2 rounded-full bg-accent shadow-[0_0_0_2px_color-mix(in_srgb,var(--sage-500)_18%,transparent)]"
                 title={t('sidebar.agentWorking', { agent: agentLabel || 'Anton' })}
                 aria-label={t('sidebar.active')}
               />
@@ -330,13 +327,13 @@ function RecentItem({ task, onClick, projects, onPin, onUnpin, onRename, onDelet
             role="button"
             aria-label={t('sidebar.taskMenu')}
             onClick={openMenu}
-            className="absolute right-0 top-1/2 -translate-y-1/2 inline-flex w-[22px] h-[22px] items-center justify-center text-ink-3 rounded-[5px] cursor-pointer hover:bg-surface-2 hover:text-ink [transition:opacity_var(--dur-hover)_ease,background_var(--dur-hover)_ease,color_var(--dur-hover)_ease]"
+            className="absolute right-0 top-1/2 -translate-y-1/2 inline-flex w-[22px] h-[22px] items-center justify-center text-ink-3 rounded-md cursor-pointer hover:bg-surface-2 hover:text-ink [transition:opacity_var(--dur-hover)_ease,background_var(--dur-hover)_ease,color_var(--dur-hover)_ease]"
             style={{ opacity: showKebab ? 1 : 0, pointerEvents: showKebab ? 'auto' : 'none' }}
           >
             {Ico.moreVert(14)}
           </span>
         </span>
-      </button>
+      </Button>
       )}
 
       <TaskMenu
@@ -757,7 +754,7 @@ export default function Sidebar({
 
   return (
     <aside
-      className={`app-sidebar${collapsed ? ' collapsed' : ''} shrink-0 h-full bg-[var(--sidebar-bg,var(--surface))] border border-solid border-line rounded-[14px] shadow-sh-2 origin-left flex flex-col overflow-hidden will-change-[width] [transition:width_var(--dur-layout)_var(--ease-out)]`}
+      className={`app-sidebar${collapsed ? ' collapsed' : ''} shrink-0 h-full bg-[var(--sidebar-bg,var(--surface))] border border-solid border-line rounded-xl shadow-sh-2 origin-left flex flex-col overflow-hidden will-change-[width] [transition:width_var(--dur-layout)_var(--ease-out)]`}
       style={{
         // Dynamic-only: the transition lives in the className above.
         // Collapsed, the sidebar narrows to its icon rail (ENG-4923); on
@@ -767,30 +764,19 @@ export default function Sidebar({
     >
       {collapsed ? rail : (
       <>
-      {/* Top chrome row: traffic-light pad + collapse/search + ANTON wordmark.
-          padding-top reduced from 14 → 9 to bring the buttons + wordmark
-          5px upward, so they line up with the macOS traffic lights at
-          their new (x:18, y:22) position. */}
+      {/* Only the macOS desktop window needs space for traffic lights.
+          The 28px controls sit 8px from the top to center them at y=22. */}
       <div
         className="anton-sidebar__chrome drag-region shrink-0"
-        // cascade-forced: overrides .anton-sidebar__chrome's default
-        // `padding: 14px 14px 8px` — also dynamic: only the macOS desktop
-        // app draws traffic lights inside the window, so only it needs the
-        // wide left inset. Windows and Linux keep their native title bar
-        // (ENG-4415).
-        style={{ padding: `9px 14px 8px ${hasTrafficLights ? 88 : 14}px` }}
+        style={hasTrafficLights ? { paddingLeft: 88, paddingRight: 'var(--space-2)' } : undefined}
       >
         {/* Collapse + search icons, then a middle-dot separator, then the
-            ANTON wordmark. On macOS and the web the cluster sits against the
+            wordmark. On macOS and the web the cluster sits against the
             right edge (on macOS the left half is the traffic-light pad). On
             Windows and Linux there is nothing to clear, so it starts at the
             left edge (ENG-4415). */}
         {(host.isWeb || hasTrafficLights) && <div className="flex-1" />}
-        <div
-          className={cn(host.isWeb || hasTrafficLights ? 'anton-sidebar__chrome-left ml-auto' : 'anton-sidebar__chrome-left', 'gap-1')}
-          // cascade-forced: overrides .anton-sidebar__chrome-left's default
-          // `gap: 14px` with a tighter 4px for this cluster.
-        >
+        <div className={cn('anton-sidebar__chrome-left', (host.isWeb || hasTrafficLights) && 'ml-auto')}>
           <div className="anton-sidebar__chrome-buttons">
             {/* Collapse button — always mounted so the search icon
                 next to it never shifts when the host route changes
@@ -805,20 +791,16 @@ export default function Sidebar({
               const canToggle = typeof onToggleCollapsed === 'function';
               return (
                 <Tooltip content={canToggle ? `${t('sidebar.collapse')}  (${shortcut('B')})` : ''}>
-                  <button
-                    className="icon-btn [-webkit-app-region:no-drag] origin-center"
+                  <Button variant="subtle" size="sm" icon
+                    className="[-webkit-app-region:no-drag] origin-center"
                     onClick={canToggle ? onToggleCollapsed : undefined}
                     disabled={!canToggle}
                     aria-hidden={canToggle ? undefined : 'true'}
                     tabIndex={canToggle ? undefined : -1}
                     aria-label={canToggle ? t('sidebar.collapse') : undefined}
                     style={{
-                      // All dynamic (canToggle-gated), plus `transition` stays
-                      // inline: .icon-btn sets its own `transition: background
-                      // var(--dur-hover), color var(--dur-hover)` — a Tailwind class would lose that
-                      // cascade tie (same specificity, .icon-btn declared later
-                      // in the stylesheet), silently dropping this custom
-                      // opacity/transform/filter transition.
+                      // Keep the collapse animation inline so it overrides Button's
+                      // default transition when the sidebar changes state.
                       opacity: canToggle ? 1 : 0,
                       // Slight scale + tilt + blur on hide so the
                       // motion is recognisable from the corner of the
@@ -837,25 +819,25 @@ export default function Sidebar({
                     }}
                   >
                     {Ico.sidebarCollapseLeft(16)}
-                  </button>
+                  </Button>
                 </Tooltip>
               );
             })()}
             <Tooltip content={`${t('search.ariaLabel')}  (${shortcut('K')})`}>
-              <button
-                className="icon-btn [-webkit-app-region:no-drag]"
+              <Button variant="subtle" size="sm" icon
+                className="[-webkit-app-region:no-drag]"
                 onClick={onOpenSearch}
                 aria-label={t('search.ariaLabel')}
               >
                 {Ico.search(16)}
-              </button>
+              </Button>
             </Tooltip>
             {notices && <NoticeBell {...notices} />}
           </div>
           {(!navTitleHidden || navLogo || brandLogoUrl()) && (
             <span
               aria-hidden="true"
-              className="text-ink-3 opacity-50 text-13 select-none"
+              className="anton-sidebar__separator text-ink-3 opacity-50 text-13 select-none"
             >·</span>
           )}
           {(navLogo || brandLogoUrl()) && (
@@ -895,7 +877,7 @@ export default function Sidebar({
             size="lg"
             onClick={codeRoute ? onNewCodingTask : onNewTask}
             // cascade-forced: .btn sets `gap: 6px`; match the nav rows' 9px.
-            style={{ gap: 9 }}
+            style={{ gap: 'var(--space-2)' }}
           >
             {Ico.plus(14)}
             <span className="flex-1 text-left font-medium">{codeRoute ? t('sidebar.newCodeTask') : t('sidebar.newTask')}</span>
@@ -1043,13 +1025,12 @@ export default function Sidebar({
           // hovered or the link has focus, as before ENG-5106.
           aside={(
             <Tooltip content={t('sidebar.viewAllTasks')}>
-              <button
-                type="button"
+              <Button variant="link" size="xxs"
                 onClick={() => onNavigate?.('tasks')}
-                className="ml-2 cursor-pointer bg-transparent border-0 p-0 font-[family-name:var(--font-body)] text-xs normal-case text-ink-3 hover:text-accent opacity-0 group-hover/header:opacity-100 focus-visible:opacity-100 [transition:opacity_var(--dur-hover)_ease,color_var(--dur-hover)_ease]"
+                className="ml-2 normal-case opacity-0 group-hover/header:opacity-100 focus-visible:opacity-100"
               >
                 {t('sidebar.viewAll')}
-              </button>
+              </Button>
             </Tooltip>
           )}
           triggerClassName="section-label"
@@ -1081,14 +1062,12 @@ export default function Sidebar({
             <div role="alert" className="px-2.5 py-3 text-xs text-ink-2">
               <div>{t('sidebar.loadFailed')}</div>
               {onRetryTasks && (
-                <button
-                  type="button"
+                <Button variant="link" size="xxs"
                   onClick={onRetryTasks}
-                  className="mt-1 bg-transparent border-0 p-0 underline cursor-pointer text-xs"
-                  style={{ color: 'inherit' }}
+                  className="mt-1 !text-inherit"
                 >
                   {t('loadStatus.retry')}
-                </button>
+                </Button>
               )}
             </div>
           )}
@@ -1173,23 +1152,21 @@ export default function Sidebar({
                   version: updateBanner.version,
                   step: updateBanner.debInstaller ? debInstallStep(updateBanner.version, sharedTranslator('app')) : t('sidebar.update.openToUpdate'),
                 })}>
-                  <button
-                    type="button"
+                  <Button
+                    variant="menu-item"
                     onClick={() => onUpdateAction?.(updateBanner.action)}
-                    className="flex-1 flex items-center gap-2 bg-transparent border-0 p-0 m-0 cursor-pointer text-left font-[inherit]"
+                    className="update-banner-action flex-1 min-w-0"
                   >
                     {dot}{label}{action}
-                  </button>
+                  </Button>
                 </Tooltip>
                 <Tooltip content={t('ui.toast.dismiss')}>
-                  <button
-                    type="button"
+                  <Button variant="subtle" size="xxs" icon
                     onClick={onDismissUpdate}
-                    aria-label={t('sidebar.update.dismiss')}
-                    className="bg-transparent border-0 py-0 px-0.5 m-0 cursor-pointer text-ink-3 text-base leading-none shrink-0"
+                    aria-label={t('sidebar.update.dismiss')} className="shrink-0"
                   >
                     ×
-                  </button>
+                  </Button>
                 </Tooltip>
               </div>
             );
@@ -1197,14 +1174,14 @@ export default function Sidebar({
 
           // One clickable pill; an in-flight download/install renders it disabled.
           const pill = (
-            <button
-              type="button"
+            <Button
+              variant="menu-item"
               onClick={updateBanner.action ? () => onUpdateAction?.(updateBanner.action) : undefined}
               disabled={updateBanner.disabled}
-              className={`${box} font-[inherit] cursor-pointer disabled:cursor-default [transition:background_var(--dur-hover)_ease]`}
+              className={`${box} update-banner [transition:background_var(--dur-hover)_ease]`}
             >
               {dot}{label}{action}
-            </button>
+            </Button>
           );
           // A `hint` says how the update lands without a click (ENG-2764).
           return updateBanner.hint
@@ -1249,10 +1226,10 @@ export default function Sidebar({
           {showsStatusPill ? (
               <>
                 <Tooltip content={t('sidebar.status.details')}>
-                  <button
-                    type="button"
+                  <Button
+                    variant="menu-item"
                     className={
-                      'backend-status-control is-clickable flex-1 [-webkit-app-region:no-drag]' +
+                      'backend-status-control flex-1 [-webkit-app-region:no-drag]' +
                       (serverBusy ? ' is-busy' : '')
                     }
                     onClick={onShowServerHelp}
@@ -1272,17 +1249,17 @@ export default function Sidebar({
                         <span className="status-text__faded">{t('sidebar.status.offline')}</span>
                       )}
                     </span>
-                  </button>
+                  </Button>
                 </Tooltip>
                 <Tooltip content={t('sidebar.settings')}>
-                  <button
+                  <Button variant="subtle" size="xxs" icon
                     ref={workspaceReturnFocusRef}
                     className={'chrome-btn--small shrink-0 [-webkit-app-region:no-drag]' + (settingsActive ? ' is-on' : '')}
                     onClick={() => onNavigate('settings:backend')}
                     aria-label={t('sidebar.settings')}
                   >
                     {Ico.settings(14)}
-                  </button>
+                  </Button>
                 </Tooltip>
               </>
             ) : showsUserMenu ? (
@@ -1303,7 +1280,7 @@ export default function Sidebar({
                     settings (theme/8-bit/coding mode) moved to the
                     floating corner button — see App.jsx. */}
                 <Tooltip content={t('sidebar.settings')}>
-                  <button
+                  <Button variant="subtle" size="xxs" icon
                     ref={workspaceReturnFocusRef}
                     // Level with the account row's 36px, not centred on the plan line under it.
                     className="chrome-btn--small shrink-0 ml-auto self-start mt-2 [-webkit-app-region:no-drag]"
@@ -1311,11 +1288,11 @@ export default function Sidebar({
                     aria-label={t('sidebar.openSettings')}
                   >
                     {Ico.settings(16)}
-                  </button>
+                  </Button>
                 </Tooltip>
               </>
             ) : (
-              <button
+              <Button variant="menu-item"
                 ref={workspaceReturnFocusRef}
                 className={'anton-sidebar__footer-settings flex-1 min-w-0 [-webkit-app-region:no-drag]' + (settingsActive ? ' is-on' : '')}
                 onClick={() => onNavigate('settings')}
@@ -1323,7 +1300,7 @@ export default function Sidebar({
               >
                 <span className="inline-flex shrink-0">{Ico.settings(14)}</span>
                 <span>{t('sidebar.settings')}</span>
-              </button>
+              </Button>
             )}
         </div>
 

@@ -753,29 +753,19 @@ body[data-arcade-preset="daylight"] .arc-btn:disabled {
    Sidebar.jsx). Uses the app's shared design tokens, not the --arc-*
    onboarding palette, so it doesn't clash once the user lands in the
    real app. */
-.arcade-theme-toggle {
+.btn.arcade-theme-toggle {
   position: fixed;
   right: 18px;
   bottom: 16px;
-  width: 32px;
-  height: 32px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--surface);
-  border: 1px solid var(--line);
   border-radius: var(--r-8);
   color: var(--ink-2);
-  cursor: pointer;
   z-index: 50;
-  box-shadow: var(--sh-1);
-  transition: background .15s, color .15s, transform .15s, box-shadow .2s;
 }
-.arcade-theme-toggle:hover {
+.btn.arcade-theme-toggle:hover {
   color: var(--ink);
   transform: translateY(-1px);
 }
-body[data-theme="dark"] .arcade-theme-toggle:hover {
+body[data-theme="dark"] .btn.default.arcade-theme-toggle:hover {
   color: var(--accent);
   box-shadow: 0 0 18px rgba(34,211,238,0.3);
 }

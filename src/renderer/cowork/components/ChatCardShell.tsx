@@ -67,7 +67,7 @@ export default function ChatCardShell({
   const { icon, labelKey } = TONES[tone];
   const label = t(labelKey);
   return (
-    <div className={cn('chat-card-shell flex flex-col gap-2 rounded-xl bg-surface-2 px-4 py-3.5', className)} {...rest}>
+    <div className={cn('chat-card-shell flex flex-col gap-2 rounded-xl bg-surface-2 px-4 py-3', className)} {...rest}>
       {kind !== false && (
         <div className={cn('flex items-center gap-1.5 font-body text-xs font-medium', tone === 'question' ? 'text-accent-2' : 'text-ink-3')}>
           <Icon of={icon} size={14} />

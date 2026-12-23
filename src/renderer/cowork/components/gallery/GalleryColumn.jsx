@@ -51,18 +51,17 @@ function Meta({ entry }) {
 function Row({ entry, onOpen, highlighted = false }) {
   const english = useEnglish();
   return (
-    <button
-      type="button"
+    <Button variant="menu-item"
       data-entry-id={entry.id}
       onClick={onOpen}
-      className={`w-full flex items-center gap-3 p-2 rounded-lg border-0 text-left cursor-pointer font-[inherit] ${highlighted ? 'bg-[var(--surface-raised)]' : 'bg-transparent'} hover:bg-[var(--surface-raised)]`}
+      className={highlighted ? "gallery-entry is-highlighted" : "gallery-entry"}
     >
       <Thumbnail src={entry.thumbnail} className="w-[104px] h-[64px] rounded-md shrink-0" />
       <span className="min-w-0 flex-1 flex flex-col gap-1">
         <span className="text-base font-semibold text-ink leading-snug">{entryText(entry, english).title}</span>
         <Meta entry={entry} />
       </span>
-    </button>
+    </Button>
   );
 }
 
@@ -185,7 +184,7 @@ function Detail({ entry, position, total, query, onBack, onGallery = onBack, onS
           <Crumb label={crumb.label} onClick={crumb.onClick} />
         </nav>
         <Example entry={entry} openExternal={openExternal} />
-        <h3 ref={headingRef} tabIndex={-1} className="outline-none m-0 text-[18px] font-semibold text-ink leading-snug">{entryText(entry, english).title}</h3>
+        <h3 ref={headingRef} tabIndex={-1} className="outline-none m-0 text-lg font-semibold text-ink leading-snug">{entryText(entry, english).title}</h3>
         {entry.description && <p className="m-0 text-13 leading-relaxed text-ink-2">{entry.description}</p>}
         {entry.answer && (
           <section className="flex flex-col gap-2">
@@ -405,7 +404,7 @@ export default function GalleryColumn({
       ref={asideRef}
       aria-labelledby="home-gallery-title"
       onKeyDown={onKeyDown}
-      className={`home-gallery flex flex-col min-h-0 h-full overflow-hidden bg-[var(--sidebar-bg,var(--surface))] ${variant === 'panel' ? 'border border-solid border-line rounded-[14px] shadow-sh-2' : ''} ${className}`}
+      className={`home-gallery flex flex-col min-h-0 h-full overflow-hidden bg-[var(--sidebar-bg,var(--surface))] ${variant === 'panel' ? 'border border-solid border-line rounded-xl shadow-sh-2' : ''} ${className}`}
     >
       {opened ? (
         <Detail
@@ -448,7 +447,7 @@ export default function GalleryColumn({
                 <span aria-hidden="true" className="inline-grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[color-mix(in_srgb,var(--accent)_12%,transparent)] text-accent">
                   {(Ico[useCase.icon] ?? Ico.sparkle)(18)}
                 </span>
-                <h2 id="home-gallery-title" className="m-0 text-[19px] font-semibold text-ink">{modeLabel}</h2>
+                <h2 id="home-gallery-title" className="m-0 text-xl font-semibold text-ink">{modeLabel}</h2>
               </div>
               {useCase.summary && <p className="m-0 text-13 leading-snug text-ink-2">{useCase.summary}</p>}
             </div>
@@ -490,7 +489,7 @@ export default function GalleryColumn({
           )}
         </div>
         )}
-        <div ref={listRef} className={`flex-1 min-h-0 overflow-y-auto px-2 pt-3 flex flex-col gap-1 ${reserveCorner ? 'pb-14' : 'pb-3'}`}>
+        <div ref={listRef} className={`flex-1 min-h-0 overflow-y-auto px-2 pt-3 flex flex-col gap-1 ${reserveCorner ? 'pb-16' : 'pb-3'}`}>
           {useCase && onPickStart && (
             <UseCaseStarts mode={useCase} picked={pickedStart} onPick={onPickStart} />
           )}

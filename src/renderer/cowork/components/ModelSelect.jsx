@@ -100,6 +100,7 @@
 //     hatch for typing a model id we don't list, so a search with no
 //     matches must not hide it.
 
+import Button from './ui/Button';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Popover } from '@base-ui/react/popover';
 import { ChevronRight, Check, Split } from 'lucide-react';
@@ -185,13 +186,13 @@ const PIN_BOTTOM = '__pinned-bottom__';
 // load-bearing: preflight is off, so a bare `border` leaves style at the UA default.
 const QUIET_PILL = [
   'shrink-0 rounded-full border border-solid border-accent bg-transparent',
-  'px-2 py-[1px] text-xs leading-[15px] text-accent',
+  'px-2 py-px text-xs leading-snug text-accent',
   'cursor-pointer [transition:background-color_var(--dur-hover)_ease]',
   'hover:bg-surface-2',
 ];
 const STRONG_PILL = [
   'shrink-0 rounded-full border border-solid border-accent bg-accent-bg',
-  'px-2 py-[1px] text-xs leading-[15px] text-accent font-semibold',
+  'px-2 py-px text-xs leading-snug text-accent font-semibold',
   'cursor-pointer [transition:opacity_var(--dur-hover)_ease]',
   'hover:opacity-85',
 ];
@@ -203,11 +204,11 @@ function creditsAction(t, isBillingOwner, consoleLink, balanceOff = false, walle
   const tooltip = !balanceOff ? 'picker.addCreditsTooltip' : walletEmpty ? 'picker.useBalanceFundsTooltip' : 'picker.useBalanceTooltip';
   return (
     <Tooltip content={t(tooltip)}>
-      <button
-        type="button"
+      <Button
+        variant="badge"
         /* Same metrics as the "Needs credits" tag beside it; strong when it is
            the lead action, with balance use off (ENG-4707). */
-        className={cn(balanceOff ? STRONG_PILL : QUIET_PILL)}
+        className="shrink-0"
         onClick={(e) => {
           e.stopPropagation();
           trackBillingOpened(balanceOff ? 'balance_use_off' : 'locked_model_row');
@@ -215,8 +216,8 @@ function creditsAction(t, isBillingOwner, consoleLink, balanceOff = false, walle
         }}
         onMouseDown={(e) => e.stopPropagation()}
       >
-        {t(balanceOff ? 'picker.useBalance' : 'picker.addCredits')}
-      </button>
+        <span className={cn(balanceOff ? STRONG_PILL : QUIET_PILL)}>{t(balanceOff ? 'picker.useBalance' : 'picker.addCredits')}</span>
+      </Button>
     </Tooltip>
   );
 }
@@ -227,17 +228,17 @@ function creditsAction(t, isBillingOwner, consoleLink, balanceOff = false, walle
 function upgradeRowAction(t, tier, onUpgrade, quiet = false) {
   return (
     <Tooltip content={t('picker.upgradeTooltip', { tier })}>
-      <button
-        type="button"
-        className={cn(quiet ? QUIET_PILL : STRONG_PILL)}
+      <Button
+        variant="badge"
+        className="shrink-0"
         onClick={(e) => {
           e.stopPropagation();
           onUpgrade(tier);
         }}
         onMouseDown={(e) => e.stopPropagation()}
       >
-        {t('picker.upgrade')}
-      </button>
+        <span className={cn(quiet ? QUIET_PILL : STRONG_PILL)}>{t('picker.upgrade')}</span>
+      </Button>
     </Tooltip>
   );
 }
@@ -368,7 +369,7 @@ function EffortFooter({
     // carry below.
     'appearance-none border-0 bg-transparent font-body',
     'flex items-center justify-between gap-2 w-[calc(100%-8px)] mx-1',
-    'px-2.5 py-2 rounded-[5px] text-13 text-ink-2 select-none outline-none box-border',
+    'px-2.5 py-2 rounded-md text-13 text-ink-2 select-none outline-none box-border',
     'cursor-pointer data-[popup-open]:bg-surface-2 hover:bg-surface-2',
   );
 
@@ -409,32 +410,30 @@ function EffortFooter({
             data-effort-flyout=""
             className={cn(
               'w-[240px] max-w-[calc(var(--available-width)-8px)] box-border',
-              'bg-surface border border-solid border-line rounded-[10px] shadow-sh-popup outline-none font-body',
+              'bg-surface border border-solid border-line rounded-[var(--r-lg)] shadow-sh-popup outline-none font-body',
               '[transform-origin:var(--transform-origin)]',
               'data-[open]:animate-scale-in data-[closed]:animate-scale-out',
             )}
           >
-            <p className="m-0 px-3.5 pt-2.5 pb-2 text-sm leading-normal text-ink-3">
+            <p className="m-0 px-3 pt-2.5 pb-2 text-sm leading-normal text-ink-3">
               {t('effort.description')}
             </p>
             <div className="pb-1">
               {effortOptions.map((lvl) => (
-                <button
+                <Button variant="menu-item"
                   key={lvl}
-                  type="button"
-                  onClick={() => { onPick(lvl); cancelClose(); setFlyoutOpen(false); }}
-                  className="grid grid-cols-[16px_1fr_auto] items-center gap-1.5 w-[calc(100%-8px)] mx-1 px-2.5 py-2 rounded-[5px] appearance-none border-0 bg-transparent font-body text-13 text-ink-2 cursor-pointer select-none outline-none box-border hover:bg-surface-2"
+                  onClick={() => { onPick(lvl); cancelClose(); setFlyoutOpen(false); }} className="effort-option"
                 >
-                  <span className="inline-flex justify-center text-accent">
+                  <span className="inline-flex w-4 shrink-0 justify-center text-accent">
                     {lvl === resolvedEffort && CHECK}
                   </span>
-                  <span className="min-w-0 truncate text-left">{effortLabel(t, lvl)}</span>
+                  <span className="min-w-0 flex-1 truncate text-left">{effortLabel(t, lvl)}</span>
                   {lvl === defaultEffort && (
-                    <span className="shrink-0 rounded-full border border-line px-2 py-[1px] text-xs leading-[15px] text-ink-4 select-none">
+                    <span className="shrink-0 rounded-full border border-line px-2 py-px text-xs leading-snug text-ink-4 select-none">
                       {t('effort.default')}
                     </span>
                   )}
-                </button>
+                </Button>
               ))}
             </div>
           </Popover.Popup>

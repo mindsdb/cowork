@@ -181,7 +181,7 @@ export default function UpdatesSection({
 
   return (
     <SettingsSectionPanel footer={footer}>
-      <div className="border border-solid border-line rounded-card bg-surface-glass backdrop-blur-[var(--surface-glass-blur)] mb-3.5 overflow-hidden pt-0 px-5 pb-2">
+      <div className="border border-solid border-line rounded-card bg-surface-glass backdrop-blur-[var(--surface-glass-blur)] mb-3 overflow-hidden pt-0 px-5 pb-2">
         <Section
           title={t('updates.currentVersion.title')}
           subtitle={t('updates.currentVersion.subtitle')}
@@ -261,8 +261,7 @@ export default function UpdatesSection({
                     <strong>{osCappedNotice.title}.</strong> {osCappedNotice.body}
                   </Alert>
                 )}
-                <button
-                  type="button"
+                <Button variant="link" size="sm"
                   onClick={() => {
                     setShowVersionDetails((v) => !v);
                     // Hiding the panel unmounts the Copy button below — treat
@@ -270,10 +269,10 @@ export default function UpdatesSection({
                     // copy" isn't waiting the next time details are reopened.
                     setVersionCopyState('idle');
                   }}
-                  className="self-start bg-transparent border-none p-0 cursor-pointer text-accent text-sm"
+                  className="self-start"
                 >
                   {showVersionDetails ? t('updates.currentVersion.hideDetails') : t('updates.currentVersion.showDetails')}
-                </button>
+                </Button>
                 {showVersionDetails && (
                   <div className="flex flex-col gap-1 font-[family-name:var(--font-mono)] text-sm py-2 px-2.5 border border-solid border-line rounded-lg bg-surface-glass">
                     {rows.map(([k, v]) => (

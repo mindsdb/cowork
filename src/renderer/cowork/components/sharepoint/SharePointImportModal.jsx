@@ -265,7 +265,7 @@ function ImportBody({ projectName, projectLabel, connections, busy, setBusy, onC
 function TreeLevel({ tree, folderId, depth, covered, selected, atCap, busy, onToggleSelected }) {
   const { t } = useTranslation('library');
   const node = tree.node(folderId);
-  const indent = { paddingLeft: 12 + depth * 18 };
+  const indent = { paddingLeft: `calc(var(--space-3) + ${depth} * var(--space-4))` };
   return (
     <div>
       <ul className="m-0 list-none p-0">
@@ -278,16 +278,16 @@ function TreeLevel({ tree, folderId, depth, covered, selected, atCap, busy, onTo
           <li key={item.id}>
             <div className="flex items-center gap-2 py-1 pr-3 text-13" style={indent}>
               {isFolder ? (
-                <button
-                  type="button"
-                  className="inline-flex h-4 w-4 items-center justify-center text-ink-3"
+                <Button
+                  variant="subtle" icon size="xxs"
+                  className="folder-disclosure"
                   aria-expanded={child.expanded}
                   aria-label={child.expanded ? t('sharepoint.import.collapse', { name: item.name }) : t('sharepoint.import.expand', { name: item.name })}
                   onClick={() => tree.toggle(item.id)}
                   style={{ transform: child.expanded ? 'rotate(90deg)' : undefined }}
                 >
                   {Ico.chevronRight(12)}
-                </button>
+                </Button>
               ) : (
                 <span className="inline-block h-4 w-4" />
               )}

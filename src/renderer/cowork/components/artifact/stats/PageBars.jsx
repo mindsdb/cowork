@@ -11,11 +11,14 @@
 // `mode="avg"`  — the whole audience: average seconds and reach per section.
 // `mode="spent"` — one viewer (all their visits summed, or one visit).
 
+import Button from '../../ui/Button';
 import { useId, useRef, useState } from 'react';
 import { useTranslation } from '../../../../lib/i18n';
 import { formatClock, formatDuration, formatPercent } from './formatStats';
 
 const PLOT_HEIGHT = 96;
+// Reserve the same fixed line box for both axes regardless of the type scale.
+const AXIS_LINE_HEIGHT = '12px';
 // Steps a y-axis may use, in seconds: from a tenth of a second to two hours.
 const STEPS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 20, 30, 60, 120, 180, 300, 600, 900, 1200, 1800, 3600, 7200];
 const TICKS = 3;
@@ -42,6 +45,7 @@ export function PageBars({ bars = [], mode = 'spent', label }) {
   const buttons = useRef([]);
   const tooltipId = useId();
   const total = bars.length;
+  const barGap = total > 24 ? '1px' : 'var(--space-0-5)';
   if (!total) return null;
 
   const seconds = bars.map((bar) => positive(bar.seconds));
@@ -85,8 +89,8 @@ export function PageBars({ bars = [], mode = 'spent', label }) {
     <div className="flex min-w-0 gap-1.5">
       <div
         aria-hidden="true"
-        className="relative w-[34px] shrink-0 text-right text-2xs leading-[12px] tabular-nums text-ink-4"
-        style={{ height: PLOT_HEIGHT }}
+        className="relative w-[34px] shrink-0 text-right text-2xs tabular-nums text-ink-4"
+        style={{ height: PLOT_HEIGHT, lineHeight: AXIS_LINE_HEIGHT }}
       >
         {ticks.map((tick) => (
           <span
@@ -112,17 +116,17 @@ export function PageBars({ bars = [], mode = 'spent', label }) {
             role="group"
             aria-label={label || t('stats.pages.title')}
             className="absolute inset-0 flex items-end"
-            style={{ gap: total > 24 ? 1 : 3 }}
+            style={{ gap: barGap }}
             onMouseLeave={() => setActive(null)}
           >
             {bars.map((bar, i) => {
               const height = top > 0 ? (seconds[i] / top) * 100 : 0;
               const dim = shown != null && shown !== i;
               return (
-                <button
+                <Button
                   key={bar.key || i}
                   ref={(node) => { buttons.current[i] = node; }}
-                  type="button"
+                  variant="marker"
                   data-testid="page-bar"
                   aria-label={describe(bar, i)}
                   aria-describedby={shown === i ? tooltipId : undefined}
@@ -131,18 +135,17 @@ export function PageBars({ bars = [], mode = 'spent', label }) {
                   onFocus={() => { setActive(i); setFocusIndex(i); }}
                   onBlur={() => setActive(null)}
                   onKeyDown={(event) => onKeyDown(event, i)}
-                  className="group relative flex h-full min-w-[2px] flex-1 cursor-default items-end
-                    border-0 bg-transparent p-0 outline-none"
+                  className="group relative flex h-full min-w-[2px] flex-1 cursor-default items-end"
                   style={{ maxWidth: 18 }}
                 >
                   <span
-                    className={`block w-full rounded-t-[3px] bg-accent transition-[height,opacity]
+                    className={`block w-full rounded-t-sm bg-accent transition-[height,opacity]
                       duration-200 motion-reduce:transition-none group-focus-visible:ring-2
                       group-focus-visible:ring-accent group-focus-visible:ring-offset-1
                       group-focus-visible:ring-offset-surface ${dim ? 'opacity-40' : ''}`}
                     style={{ height: `${height}%`, minHeight: seconds[i] > 0 ? 2 : 0 }}
                   />
-                </button>
+                </Button>
               );
             })}
           </div>
@@ -154,22 +157,22 @@ export function PageBars({ bars = [], mode = 'spent', label }) {
                 flex-col gap-0.5 rounded-lg border border-line bg-surface px-2.5 py-2 shadow-[var(--sh-2)]"
               style={cardPlacement}
             >
-              <span className="text-xs leading-[14px] tabular-nums text-ink-3">
+              <span className="text-xs leading-snug tabular-nums text-ink-3">
                 {t('stats.pages.position', { number: shown + 1, total })}
               </span>
               {bars[shown].label && (
-                <span className="line-clamp-2 text-sm font-semibold leading-[16px] text-ink">
+                <span className="line-clamp-2 text-sm font-semibold leading-snug text-ink">
                   {bars[shown].label}
                 </span>
               )}
-              <span className="flex items-baseline justify-between gap-3 text-xs leading-[14px] text-ink-3">
+              <span className="flex items-baseline justify-between gap-3 text-xs leading-snug text-ink-3">
                 {mode === 'avg' ? t('stats.pages.avgTime') : t('stats.pages.timeSpent')}
                 <span className="font-medium tabular-nums text-ink">
                   {formatClock(seconds[shown], { fraction: true })}
                 </span>
               </span>
               {showReach && typeof bars[shown].reach === 'number' && (
-                <span className="flex items-baseline justify-between gap-3 text-xs leading-[14px] text-ink-3">
+                <span className="flex items-baseline justify-between gap-3 text-xs leading-snug text-ink-3">
                   {t('stats.pages.reached')}
                   <span className="font-medium tabular-nums text-ink">{formatPercent(bars[shown].reach)}</span>
                 </span>
@@ -177,7 +180,7 @@ export function PageBars({ bars = [], mode = 'spent', label }) {
             </div>
           )}
         </div>
-        <div aria-hidden="true" className="flex text-2xs leading-[12px] tabular-nums text-ink-4" style={{ gap: total > 24 ? 1 : 3 }}>
+        <div aria-hidden="true" className="flex text-2xs tabular-nums text-ink-4" style={{ lineHeight: AXIS_LINE_HEIGHT, gap: barGap }}>
           {bars.map((bar, i) => (
             <span key={bar.key || i} className="min-w-[2px] flex-1 overflow-visible whitespace-nowrap text-center" style={{ maxWidth: 18 }}>
               {i % every === 0 ? i + 1 : ''}

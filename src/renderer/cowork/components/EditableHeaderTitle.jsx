@@ -1,6 +1,7 @@
 // A header's name that renames in place: a click turns it into a field with
 // its text selected; Enter or leaving the field renames, Escape puts the name
 // back without closing what the header sits in.
+import Button from './ui/Button';
 import { useCallback, useRef, useState } from 'react';
 
 export default function EditableHeaderTitle({
@@ -47,19 +48,19 @@ export default function EditableHeaderTitle({
     );
   }
   return (
-    <button
+    <Button
       ref={(el) => {
         if (!el || !refocus.current) return;
         refocus.current = false;
         el.focus();
       }}
-      type="button"
+      variant="inline-edit"
       className={`${className} ${editableClassName}`.trim()}
       title={title}
       aria-label={renameLabel}
       onClick={() => setOpenedWith(title)}
     >
       {title}
-    </button>
+    </Button>
   );
 }

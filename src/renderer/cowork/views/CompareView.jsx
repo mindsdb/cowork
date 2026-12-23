@@ -447,7 +447,7 @@ function HistoryHeaderRow() {
   const { t } = useTranslation('artifacts');
   return (
     <div
-      className="grid gap-3.5 py-2.5 px-3.5 border-b border-t-0 border-x-0 border-solid border-line"
+      className="grid gap-3 py-2.5 px-3 border-b border-t-0 border-x-0 border-solid border-line"
       style={{ gridTemplateColumns: historyGrid() }}
     >
       <Cell>{t('compare.columns.prompt')}</Cell>
@@ -512,7 +512,7 @@ function ComparisonHistory({ comparisons, hasMore = false, loadingOlder = false,
         actions={newButton}
       />
       <div className="flex-1 min-h-0 overflow-y-auto pb-8">
-        <div ref={listRef} className="max-w-[1080px] mx-auto w-full px-7 max-sm:px-3.5 flex flex-col gap-3">
+        <div ref={listRef} className="max-w-[1080px] mx-auto w-full px-8 max-sm:px-4 flex flex-col gap-3">
           {error && <Alert variant="danger">{error}</Alert>}
           {comparisons === undefined && !error && <div className="py-10 text-center"><Spinner /></div>}
           {filtering && (
@@ -567,7 +567,7 @@ function ComparisonHistory({ comparisons, hasMore = false, loadingOlder = false,
                 };
                 if (stacked) {
                   return (
-                    <CardRow key={c.id} {...rowProps} className="group flex flex-col gap-2 py-3 px-3.5 cursor-pointer transition-colors hover:bg-surface-2">
+                    <CardRow key={c.id} {...rowProps} className="group flex flex-col gap-2 py-3 px-3 cursor-pointer transition-colors hover:bg-surface-2">
                       <span className="flex items-center gap-2 min-w-0">
                         {title(' flex-1 min-w-0')}
                         {age}
@@ -592,7 +592,7 @@ function ComparisonHistory({ comparisons, hasMore = false, loadingOlder = false,
                   <CardRow
                     key={c.id}
                     {...rowProps}
-                    className="group grid gap-3.5 py-3 px-3.5 items-center cursor-pointer transition-colors hover:bg-surface-2"
+                    className="group grid gap-3 py-3 px-3 items-center cursor-pointer transition-colors hover:bg-surface-2"
                     style={{ gridTemplateColumns: historyGrid() }}
                   >
                     {title()}
@@ -684,7 +684,7 @@ function SidePicker({ label, value, onChange, models, modelMeta }) {
     <span className="inline-flex min-w-0 items-center gap-1">
       <span
         aria-hidden
-        className="inline-grid place-items-center w-5 h-5 rounded-[5px] bg-surface-2 font-mono text-xs text-ink-3 flex-shrink-0"
+        className="inline-grid place-items-center w-5 h-5 rounded-md bg-surface-2 font-mono text-xs text-ink-3 flex-shrink-0"
       >
         {label.toUpperCase()}
       </span>
@@ -1075,7 +1075,7 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
     return (
       <div className="flex-1 min-h-0 flex flex-col">
         <PageHeader onBack={onBack} backLabel={t('compare.historyTitle')} current={t('compare.comparison')} />
-        {error ? <div className="px-7 max-sm:px-3.5"><Alert variant="danger">{error}</Alert></div> : <div className="py-10 text-center"><Spinner /></div>}
+        {error ? <div className="px-8 max-sm:px-4"><Alert variant="danger">{error}</Alert></div> : <div className="py-10 text-center"><Spinner /></div>}
       </div>
     );
   }
@@ -1096,8 +1096,8 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
           />
         )}
       />
-      <div className="px-7 max-sm:px-3.5 pb-3 flex flex-col gap-1">
-        <h1 className="m-0 font-[family-name:var(--font-display)] text-xl leading-7 font-semibold text-strong" title={firstPrompt || comparison.title}>
+      <div className="px-8 max-sm:px-4 pb-3 flex flex-col gap-1">
+        <h1 className="m-0 font-[family-name:var(--font-display)] text-xl leading-tight font-semibold text-strong" title={firstPrompt || comparison.title}>
           {comparison.title}
         </h1>
         <span className="text-sm text-ink-3">
@@ -1110,7 +1110,7 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
         </span>
       </div>
       {error && (
-        <div className="px-7 max-sm:px-3.5 pb-2">
+        <div className="px-8 max-sm:px-4 pb-2">
           <Alert variant="danger">
             <span className="flex flex-wrap items-center gap-3">
               <span>{firstSendFailed ? t('compare.firstSendFailed', { error }) : error}</span>
@@ -1120,11 +1120,11 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
         </div>
       )}
       {diverged !== null && (
-        <div className="px-7 max-sm:px-3.5 pb-2 text-xs text-ink-3" role="status">
+        <div className="px-8 max-sm:px-4 pb-2 text-xs text-ink-3" role="status">
           {t('compare.diverged', { turn: diverged + 1 })}
         </div>
       )}
-      <div className="flex-1 min-h-0 grid grid-cols-2 max-md:grid-cols-1 gap-3 px-4 max-sm:px-3.5">
+      <div className="flex-1 min-h-0 grid grid-cols-2 max-md:grid-cols-1 gap-3 px-4 max-sm:px-4">
         {SIDE_LABELS.map((label) => (
           <SidePane
             key={label}
@@ -1164,7 +1164,7 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
           />
         ))}
       </div>
-      <div className="px-7 max-sm:px-3.5 pt-3 pb-5 flex flex-col gap-2 max-w-[1100px] w-full mx-auto">
+      <div className="px-8 max-sm:px-4 pt-3 pb-5 flex flex-col gap-2 max-w-[1100px] w-full mx-auto">
         {judgeable === null && cannotJudge && (
           <div role="status" className="px-4 py-2.5 rounded-xl border border-solid border-line bg-surface text-13 text-ink-3">
             {cannotJudge}
@@ -1227,7 +1227,7 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); }
                 }}
-                className="block w-full border-0 outline-0 resize-none bg-transparent font-[family-name:var(--font-sans)] text-[length:var(--text-md)] leading-normal text-strong px-5 pt-3.5 pb-1 min-h-[56px] placeholder:text-[color:var(--ink-4)]"
+                className="block w-full border-0 outline-0 resize-none bg-transparent font-[family-name:var(--font-sans)] text-[length:var(--text-md)] leading-normal text-strong px-5 pt-3 pb-1 min-h-[56px] placeholder:text-[color:var(--ink-4)]"
               />
               <div className="composer-toolbar">
                 <span className="text-xs text-ink-4 px-2 truncate">
@@ -1235,9 +1235,9 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
                 </span>
                 <span className="flex-1" />
                 <SendToPicker target={target} names={names} onChange={setTarget} />
-                <button type="button" className="send-btn" aria-label={t('comments.composer.send')} disabled={!draft.trim()} onClick={submit}>
+                <Button variant="send" aria-label={t('comments.composer.send')} disabled={!draft.trim()} onClick={submit}>
                   {Ico.send(16)}
-                </button>
+                </Button>
               </div>
             </>
           )}
@@ -1313,22 +1313,16 @@ function VerdictBar({ turnIndex, showTurn, chosen, saving, names, sides, onChoos
           const selected = chosen === winner;
           const side = winner === 'a' || winner === 'b' ? sides[winner] : null;
           return (
-            <button
+            <Button variant={selected ? "tinted" : "default"}
               key={winner}
-              type="button"
               aria-pressed={selected}
               disabled={saving}
               onClick={() => onChoose(winner)}
-              className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-solid text-13 cursor-pointer transition-colors disabled:cursor-default ${
-                selected
-                  ? 'border-accent bg-accent-bg text-accent'
-                  : 'border-line bg-transparent text-ink-2 hover:bg-surface-2 hover:text-ink'
-              }`}
             >
               {selected && <span aria-hidden className="inline-flex">{Ico.check(14)}</span>}
               {side && <ProviderIcon maker={makerOf(side.model, names[winner])} size={13} />}
               <span>{verdictLabel(winner, names)}</span>
-            </button>
+            </Button>
           );
         })}
       </div>
@@ -1358,7 +1352,7 @@ function SidePane({ label, name, side, task, turns, usage, usageOpen, onToggleUs
   return (
     <section
       aria-label={t('compare.side', { side: label.toUpperCase() })}
-      className="min-h-0 flex flex-col rounded-[14px] border border-solid border-line bg-surface overflow-hidden"
+      className="min-h-0 flex flex-col rounded-xl border border-solid border-line bg-surface overflow-hidden"
     >
       <header className="flex flex-col gap-1 px-4 py-2.5 border-b border-x-0 border-t-0 border-solid border-line">
         <div className="flex items-center gap-2 min-w-0">
@@ -1369,7 +1363,7 @@ function SidePane({ label, name, side, task, turns, usage, usageOpen, onToggleUs
             {label.toUpperCase()}
           </span>
           <ProviderIcon maker={makerOf(side?.model, name)} size={16} />
-          <h2 className="m-0 flex-1 min-w-0 text-[16px] leading-6 font-semibold text-ink truncate" title={name}>{name}</h2>
+          <h2 className="m-0 flex-1 min-w-0 text-lg leading-snug font-semibold text-ink truncate" title={name}>{name}</h2>
           {busy && <Button size="xs" variant="subtle" onClick={onStop}>{t('liveAppShare.stop')}</Button>}
           {!busy && !side?.continuedAt && turns.length > 0 && (
             <Tooltip content={t('compare.continueTooltip')}>
@@ -1396,12 +1390,10 @@ function SidePane({ label, name, side, task, turns, usage, usageOpen, onToggleUs
             </span>
           </span>
           {cost && (
-            <button
-              type="button"
+            <Button variant="disclosure" size="sm"
               onClick={onToggleUsage}
               aria-expanded={!!usageOpen}
-              aria-label={t('compare.costToggle', { side: label.toUpperCase(), cost: cost.text, open: usageOpen ? 'yes' : 'no' })}
-              className="flex-shrink-0 inline-flex items-center gap-1 border-0 bg-transparent p-0 font-body text-sm text-ink-3 cursor-pointer hover:text-ink"
+              aria-label={t('compare.costToggle', { side: label.toUpperCase(), cost: cost.text, open: usageOpen ? 'yes' : 'no' })} className="shrink-0"
             >
               <span className="font-semibold text-ink tabular-nums">{cost.text}</span>
               <span>{t('compare.total')}</span>
@@ -1411,7 +1403,7 @@ function SidePane({ label, name, side, task, turns, usage, usageOpen, onToggleUs
                 aria-hidden="true"
                 className={`transition-transform ${usageOpen ? 'rotate-180' : ''}`}
               />
-            </button>
+            </Button>
           )}
           {included && <span className="flex-shrink-0 text-sm text-ink-3">{t('compare.includedInPlan')}</span>}
         </div>

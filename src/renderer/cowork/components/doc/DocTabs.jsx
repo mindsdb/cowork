@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Ellipsis, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Plus } from 'lucide-react';
 import { Icon } from '../ui/Icon';
-import { Menu, Tooltip } from '../ui';
+import { Button, Menu, Tooltip } from '../ui';
 import { useTranslation } from '../../../lib/i18n';
 
 const TABS_HIDDEN_KEY = 'cowork:doc-tabs-hidden:v1';
@@ -169,10 +169,10 @@ export function TabStrip({ tabs, activeId, onSelect, idBase, onAdd, unseen, edit
     return () => { list.removeEventListener('scroll', measure); ro?.disconnect(); };
   }, [measure]);
   const edge = (side) => offside[side] && (
-    <button type="button" className="doc-tabstrip__more" aria-label={t('tabs.showChanged')}
+    <Button variant="subtle" icon size="xs" className="doc-tabstrip__more" aria-label={t('tabs.showChanged')}
       onClick={() => document.getElementById(offside[side])?.scrollIntoView({ block: 'nearest', inline: 'nearest' })}>
       <span className="doc-tab__dot" aria-hidden="true" />
-    </button>
+    </Button>
   );
   return (
     <div className="doc-tabstrip">
@@ -183,11 +183,11 @@ export function TabStrip({ tabs, activeId, onSelect, idBase, onAdd, unseen, edit
             {renaming === tab.id ? (
               <StripRenameBox tab={tab} label={t('tabs.name')} onDone={(v) => rename(tab, v)} onCancel={() => setRenaming(null)} />
             ) : (
-              <button type="button" className="doc-tab" {...tabProps(idBase, tab, activeId)} onClick={() => onSelect(tab.id)}
+              <Button variant="tab" className="doc-tab" {...tabProps(idBase, tab, activeId)} onClick={() => onSelect(tab.id)}
                 onDoubleClick={() => editable && setRenaming(tab.id)}>
                 <span className="doc-tab__title">{tab.title}</span>
                 {unseen?.has(tab.id) && tab.id !== activeId && <span className="doc-tab__dot" aria-label={t('tabs.changed')} />}
-              </button>
+              </Button>
             )}
             {editable && (
               <span className="doc-tab__more">
@@ -195,7 +195,7 @@ export function TabStrip({ tabs, activeId, onSelect, idBase, onAdd, unseen, edit
                   open={menuFor === tab.id}
                   onOpenChange={(o) => setMenuFor(o ? tab.id : null)}
                   ariaLabel={t('tabs.menu', { title: tab.title })}
-                  trigger={<button type="button" className="doc-gutter__btn" aria-label={t('tabs.options', { title: tab.title })}><Icon of={Ellipsis} size={14} /></button>}
+                  trigger={<Button variant="subtle" size="xxs" icon aria-label={t('tabs.options', { title: tab.title })}><Icon of={Ellipsis} size={14} /></Button>}
                   items={tabMenuItems({ tabs, index: i, activeId, apply, onSelect, onRename: () => setRenaming(tab.id), t, vertical: false })}
                 />
               </span>
@@ -205,7 +205,7 @@ export function TabStrip({ tabs, activeId, onSelect, idBase, onAdd, unseen, edit
       </div>
       {edge('right')}
       {onAdd && (
-        <button type="button" className="doc-tabstrip__add" aria-label={t('tabs.add')} onClick={onAdd}><Icon of={Plus} size={14} /></button>
+        <Button variant="subtle" size="sm" icon className="shrink-0" aria-label={t('tabs.add')} onClick={onAdd}><Icon of={Plus} size={14} /></Button>
       )}
     </div>
   );
@@ -238,9 +238,9 @@ export function TabRail({ tabs, activeId, unseen, editable, onSelect, apply, idB
         <div className="doc-tabs__label">{t('tabs.label')}</div>
         {onHide && (
           <Tooltip content={t('tabs.hide')}>
-            <button type="button" className="doc-tabs__hide" aria-label={t('tabs.hide')} onClick={onHide}>
+            <Button variant="subtle" icon size="xs" className="doc-tabs__hide" aria-label={t('tabs.hide')} onClick={onHide}>
               <Icon of={side === 'right' ? PanelRightClose : PanelLeftClose} size={16} />
-            </button>
+            </Button>
           </Tooltip>
         )}
       </div>
@@ -257,7 +257,7 @@ export function TabRail({ tabs, activeId, unseen, editable, onSelect, apply, idB
                 onBlur={(e) => rename(tab, e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setRenaming(null); }} />
             ) : (
-              <button type="button" className="doc-tab__title" {...tabProps(idBase, tab, activeId)}>{tab.title}</button>
+              <Button variant="tab" className="doc-tab__title" {...tabProps(idBase, tab, activeId)}>{tab.title}</Button>
             )}
             {unseen.has(tab.id) && tab.id !== activeId && <span className="doc-tab__dot" aria-label={t('tabs.changed')} />}
             {editable && (
@@ -266,7 +266,7 @@ export function TabRail({ tabs, activeId, unseen, editable, onSelect, apply, idB
                   open={menuFor === tab.id}
                   onOpenChange={(o) => setMenuFor(o ? tab.id : null)}
                   ariaLabel={t('tabs.menu', { title: tab.title })}
-                  trigger={<button type="button" className="doc-gutter__btn" aria-label={t('tabs.options', { title: tab.title })}><Icon of={Ellipsis} size={14} /></button>}
+                  trigger={<Button variant="subtle" size="xxs" icon aria-label={t('tabs.options', { title: tab.title })}><Icon of={Ellipsis} size={14} /></Button>}
                   items={tabMenuItems({ tabs, index: i, activeId, apply, onSelect, onRename: () => setRenaming(tab.id), t, vertical: true })}
                 />
               </span>
@@ -275,7 +275,7 @@ export function TabRail({ tabs, activeId, unseen, editable, onSelect, apply, idB
         ))}
       </div>
       {editable && addable && (
-        <button type="button" className="doc-tabs__add" onClick={add}><Icon of={Plus} size={14} /> {t('tabs.add')}</button>
+        <Button variant="subtle" size="sm" className="mt-1.5 justify-start" onClick={add}><Icon of={Plus} size={14} /> {t('tabs.add')}</Button>
       )}
     </nav>
   );
@@ -291,11 +291,11 @@ export function ShowTabsButton({ onShow, changed = false, buttonRef, side = 'lef
   return (
     <div className="doc-tabs-show">
       <Tooltip content={t('pane.showTabs')}>
-        <button type="button" ref={buttonRef} className="doc-tabs-show__btn" onClick={onShow}
+        <Button variant="subtle" icon size="xs" ref={buttonRef} className="doc-tabs-show__btn" onClick={onShow}
           aria-label={t(changed ? 'pane.showTabsChanged' : 'pane.showTabs')}>
           <Icon of={side === 'right' ? PanelRightOpen : PanelLeftOpen} size={16} />
           {changed && <span className="doc-tabs-show__dot" />}
-        </button>
+        </Button>
       </Tooltip>
     </div>
   );

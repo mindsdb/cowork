@@ -22,7 +22,7 @@ import { UnanchoredComposer } from './UnanchoredComposer';
 import { XIcon } from './icons';
 import { FRAME_SHIFT_GUARD_MS } from './frameEventGate';
 import Ico from '../../Icons';
-import { Tooltip } from '../../ui';
+import { Button, Tooltip } from '../../ui';
 import { PanelGuide } from '../PanelGuide';
 import { useTranslation } from '../../../../lib/i18n';
 
@@ -215,24 +215,20 @@ export function CommentsPanel({
     >
       {/* Header */}
       <div className="flex items-center justify-between shrink-0">
-        <span className="text-[18px] font-semibold leading-[28px] text-ink">{tr('comments.panel.title')}</span>
+        <span className="text-lg font-semibold leading-tight text-ink">{tr('comments.panel.title')}</span>
         <Tooltip content={tr('comments.panel.close')}>
-          <button
-            type="button"
+          <Button variant="subtle" size="xs" icon
             aria-label={tr('comments.panel.close')}
-            className="w-[24px] h-[24px] flex items-center justify-center bg-transparent border-0
-              rounded-md p-0 cursor-pointer text-ink-3 transition-colors
-              hover:text-ink hover:bg-surface-2"
             onClick={onClose}
           >
             <XIcon />
-          </button>
+          </Button>
         </Tooltip>
       </div>
 
       {/* Notices */}
       {expired && (
-        <div className="shrink-0 rounded-md px-2 py-1.5 text-sm leading-[16px] bg-[#FEF3C7] text-[#B45309]">
+        <div className="shrink-0 rounded-md px-2 py-1.5 text-sm leading-snug bg-warning-bg text-warning-text">
           {tr('comments.panel.expired')}
         </div>
       )}
@@ -242,14 +238,14 @@ export function CommentsPanel({
         <div
           key={error}
           role="status"
-          className="artifact-comments-warning shrink-0 rounded-md px-2 py-1.5 text-sm leading-[16px] bg-[#FEF3C7] text-[#B45309]"
+          className="artifact-comments-warning shrink-0 rounded-md px-2 py-1.5 text-sm leading-snug bg-warning-bg text-warning-text"
         >
           {error}
         </div>
       )}
 
       {!canComment && (
-        <div role="note" className="shrink-0 rounded-md px-2 py-1.5 text-sm leading-[16px] bg-surface-2 text-ink-3">
+        <div role="note" className="shrink-0 rounded-md px-2 py-1.5 text-sm leading-snug bg-surface-2 text-ink-3">
           {tr('comments.panel.viewOnly')}
         </div>
       )}
@@ -274,7 +270,7 @@ export function CommentsPanel({
               value={value}
               aria-label={label}
               className="flex-1 h-[24px] rounded-md border-0 cursor-pointer
-                text-sm font-medium leading-[16px] transition-[background,color]
+                text-sm font-medium leading-snug transition-[background,color]
                 bg-transparent text-ink-3 hover:text-ink font-[inherit]
                 data-[pressed]:bg-surface data-[pressed]:text-ink"
               style={{
@@ -344,23 +340,22 @@ export function CommentsPanel({
         <div ref={composerRef} className="shrink-0 flex flex-col gap-1">
           {anchor && (
             <div className="flex items-center gap-1 min-w-0 px-2 py-0.5 rounded-md bg-surface-2
-              text-sm leading-[16px] text-ink-3">
+              text-sm leading-snug text-ink-3">
               {Ico.pin(12)}
               <span className="truncate">{tr('comments.composer.anchoredTo', { label: anchor.label || '' })}</span>
               <Tooltip content={tr('comments.composer.clearAnchor')}>
-                <button
-                  type="button"
+                <Button variant="subtle" size="xxs" icon
                   aria-label={tr('comments.composer.clearAnchor')}
-                  className="mini-icon-btn ml-auto shrink-0"
+                  className="ml-auto shrink-0"
                   onClick={onClearAnchor}
                 >
                   <XIcon />
-                </button>
+                </Button>
               </Tooltip>
             </div>
           )}
           {pickIgnored && (
-            <div role="status" className="px-2 text-sm leading-[16px] text-ink-3">
+            <div role="status" className="px-2 text-sm leading-snug text-ink-3">
               {tr('comments.composer.pickIgnored')}
             </div>
           )}

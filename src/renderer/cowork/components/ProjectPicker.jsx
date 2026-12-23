@@ -9,7 +9,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Ico from './Icons';
-import { Input, Tooltip } from './ui';
+import { Button, Input, Tooltip } from './ui';
 import NewProjectModal from './project/NewProjectModal';
 import { projectLabel, projectMatches, projectNamed } from '../lib/projectLabel';
 import { useTranslation } from '../../lib/i18n';
@@ -157,16 +157,15 @@ export default function ProjectPicker({
       className="relative inline-flex"
     >
       <Tooltip content={t('projectPicker.choose')}>
-        <button
+        <Button variant="meta-pill"
           ref={projectPillRef}
-          className="meta-pill"
           aria-label={t('projectPicker.choose')}
           onClick={() => setOpen(!open)}
         >
           {Ico.folder(14)}
           <span>{project ? projectLabel(project) : t('projectPicker.workInProject')}</span>
           <span className="inline-flex text-ink-4">{Ico.chevDown(14)}</span>
-        </button>
+        </Button>
       </Tooltip>
 
       {open && (
@@ -226,14 +225,14 @@ export default function ProjectPicker({
             className="project-menu-list flex-1 min-h-0 overflow-y-auto py-0.5 px-0"
           >
             {noneLabel && !_projectSearchTrimmed && (
-              <button
-                className={`menu-item${!project ? ' checked' : ''}`}
+              <Button variant="menu-item"
+                className={!project ? 'checked' : ''}
                 onClick={() => { onChange?.(null); setOpen(false); }}
               >
                 <span className="inline-flex text-ink-4">{Ico.folder(14)}</span>
                 <span className="flex-1 truncate">{noneLabel}</span>
                 {!project && <span className="text-[var(--primary-700)]">{Ico.check(14)}</span>}
-              </button>
+              </Button>
             )}
             {_filteredProjects.length === 0 ? (
               <div className="py-2.5 px-3 text-sm text-ink-3">
@@ -249,16 +248,16 @@ export default function ProjectPicker({
                   </div>
                 )}
                 {section.projects.map((p) => (
-                  <button
+                  <Button variant="menu-item"
                     key={p.name}
-                    className={`menu-item${project?.name === p.name ? ' checked' : ''}`}
+                    className={project?.name === p.name ? 'checked' : ''}
                     onClick={() => { onChange?.(p); setOpen(false); }}
                   >
                     <span className="inline-flex text-ink-2">{Ico.folder(14)}</span>
                     <span className="flex-1 truncate">{projectLabel(p)}</span>
                     {sharingTagOf(p)}
                     {project?.name === p.name && <span className="text-[var(--primary-700)]">{Ico.check(14)}</span>}
-                  </button>
+                  </Button>
                 ))}
               </div>
             ))}
@@ -281,8 +280,7 @@ export default function ProjectPicker({
           {onCreateProject && !_projectExactMatch && (
             <>
               <div className="h-px bg-line my-0.5" />
-              <button
-                className="menu-item"
+              <Button variant="menu-item" className="project-create"
                 disabled={projectMenuBusy}
                 onClick={() => {
                   if (_canCreateFromSearch) {
@@ -292,10 +290,6 @@ export default function ProjectPicker({
                     setNewProjectOpen(true);
                   }
                 }}
-                // cascade-forced: legacy .menu-item sets color at
-                // rest; a same-property Tailwind utility would
-                // lose to it (loads after Tailwind).
-                style={{ color: 'var(--primary-700)' }}
               >
                 <span className="inline-flex text-[var(--primary-700)]">{Ico.plus(14)}</span>
                 <span className="flex-1 truncate">
@@ -305,7 +299,7 @@ export default function ProjectPicker({
                         ? <>{t('projectPicker.createPrefix')} <strong className="font-semibold">{t('projectPicker.quotedName', { name: _projectSearchTrimmed })}</strong></>
                         : t('projectPicker.newProject'))}
                 </span>
-              </button>
+              </Button>
             </>
           )}
 

@@ -1,3 +1,4 @@
+import Button from '../ui/Button';
 import { useState } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import Ico from '../Icons';
@@ -13,10 +14,10 @@ export default function MobileTaskGrid({ onPick }) {
 
   function action(mode) {
     return (
-      <button type="button" key={mode.id} onClick={() => { setOpen(false); onPick(mode); }}>
+      <Button variant="menu-item" key={mode.id} onClick={() => { setOpen(false); onPick(mode); }}>
         {Ico[mode.icon](20)}
         {mode.pillLabel}
-      </button>
+      </Button>
     );
   }
 
@@ -26,9 +27,9 @@ export default function MobileTaskGrid({ onPick }) {
       <div className="mobile-home-grid" role="group" aria-label={t('taskModes.pillsAriaLabel')}>
         {featured.map(action)}
       </div>
-      <button type="button" className="mobile-home-all" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+      <Button variant="subtle" size="xl" className="mobile-home-all" aria-haspopup="dialog" onClick={() => setOpen(true)}>
         {allActions} {Ico.chevronRight(14)}
-      </button>
+      </Button>
       <Modal open={open} onClose={() => setOpen(false)} placement="bottom" width="100%" maxHeight="85dvh" ariaLabel={allActions}>
         <ModalHeader title={allActions} onClose={() => setOpen(false)} />
         <ModalBody padding="0 16px max(12px, env(safe-area-inset-bottom))">

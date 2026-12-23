@@ -723,10 +723,10 @@ export default function DocPane({
         <span aria-live="polite">{statusEl}</span>
         {doc && (
           <Tooltip content={canOpenInBrowser ? openLabel : t('pane.shareToOpen')}>
-            <button type="button" className="doc-iconbtn" aria-label={openLabel}
+            <Button variant="subtle" size="sm" icon className="doc-iconbtn" aria-label={openLabel}
               disabled={!canOpenInBrowser} onClick={openInBrowser}>
               <Icon of={ArrowUpRight} size={16} />
-            </button>
+            </Button>
           </Tooltip>
         )}
         {doc && editable && <VersionMenu history={history} />}
@@ -736,10 +736,10 @@ export default function DocPane({
         {doc && !canShare && exportMenu}
         {doc && capabilities?.themes && (
           <Tooltip content={t('appearance.button')}>
-            <button type="button" ref={paletteRef} className="doc-iconbtn" aria-label={t('appearance.button')}
+            <Button variant="subtle" size="sm" icon ref={paletteRef} className="doc-iconbtn" aria-label={t('appearance.button')}
               aria-pressed={appearanceOpen} aria-controls={appearanceShown ? sidePanelId : undefined} onClick={toggleAppearance}>
               <Icon of={Palette} size={16} />
-            </button>
+            </Button>
           </Tooltip>
         )}
         {/* The artifact viewer's ⋯ menu, in every mode. The server sends the
@@ -757,23 +757,23 @@ export default function DocPane({
           <div className="doc-header__window-controls">
             {onToggleExpand && (
               <Tooltip content={expandLabel}>
-                <button type="button" className="doc-iconbtn" aria-label={expandLabel} onClick={onToggleExpand}>
+                <Button variant="subtle" size="sm" icon className="doc-iconbtn" aria-label={expandLabel} onClick={onToggleExpand}>
                   <Icon of={expanded ? Minimize2 : Maximize2} size={16} />
-                </button>
+                </Button>
               </Tooltip>
             )}
             {onToggleMaximized && (
               <Tooltip content={maximizeLabel}>
-                <button type="button" className="doc-iconbtn" aria-label={maximizeLabel}
+                <Button variant="subtle" size="sm" icon className="doc-iconbtn" aria-label={maximizeLabel}
                   aria-keyshortcuts={maximizeKeyShortcuts()}
                   onClick={onToggleMaximized}>
                   <Icon of={maximized ? Minimize2 : Maximize2} size={16} />
-                </button>
+                </Button>
               </Tooltip>
             )}
             {onClose && (
               <Tooltip content={t('pane.close')}>
-                <button type="button" className="doc-iconbtn" aria-label={t('pane.closeDoc')} onClick={onClose}><Icon of={X} size={16} /></button>
+                <Button variant="subtle" size="sm" icon className="doc-iconbtn" aria-label={t('pane.closeDoc')} onClick={onClose}><Icon of={X} size={16} /></Button>
               </Tooltip>
             )}
           </div>
@@ -789,7 +789,7 @@ export default function DocPane({
             ? t('pane.offline')
             : writeErrorText(writeError)}
           <span className="doc-banner__spacer" />
-          {!offline && <button type="button" className="doc-addbtn" onClick={clearWriteError}>{t('pane.dismiss')}</button>}
+          {!offline && <Button variant="subtle" size="sm" onClick={clearWriteError}>{t('pane.dismiss')}</Button>}
         </div>
       )}
 
@@ -805,7 +805,7 @@ export default function DocPane({
                 {notice.undo && (
                   <>
                     <span className="doc-banner__spacer" />
-                    <button type="button" className="doc-addbtn" onClick={() => { setNotice(null); stepBack('undo'); }}>{t('pane.undo')}</button>
+                    <Button variant="subtle" size="sm" onClick={() => { setNotice(null); stepBack('undo'); }}>{t('pane.undo')}</Button>
                   </>
                 )}
               </div>

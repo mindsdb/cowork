@@ -19,11 +19,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { grid } from './design-system-grid.mjs';
 
 const ROOT = 'src/renderer';
 const BASELINE_PATH = 'scripts/design-system-baseline.json';
 const CODE = new Set(['.js', '.jsx', '.ts', '.tsx']);
+const FIXTURE = /^src\/renderer\/visual-fixtures\//;
 const SKIP = [
+  FIXTURE,
   /\/components\/ui\//,
   /\/pages\/arcade\//,
   /^src\/renderer\/public\//,
@@ -54,7 +57,35 @@ function rawInputs(line, lines, i) {
   return n;
 }
 
+// Remove only fallback literals. A second raw value on the line still counts.
+function withoutColorFallbacks(line) {
+  return line
+    .replace(/var\(\s*--[\w-]+\s*,\s*#[\da-f]{3,8}\s*\)/gi, '')
+    .replace(/\b(?:token|get|colorOf|themeColor)\(\s*(?:\w+\s*,\s*)?['"]--[\w-]+['"]\s*,\s*['"]#[\da-f]{3,8}['"]\s*\)/gi, '');
+}
+
+function rawRadius(line) {
+  const values = line
+    .replace(/calc\(\s*var\(--r[\w-]*\)\s*-\s*\d+px\s*\)/g, '')
+    .replace(/var\(\s*--[\w-]+\s*,\s*\d+px\s*\)/g, '');
+  return /\bborder(?:-[a-z]+)*-radius\s*:[^;}]*\b[1-9]\d*px/.test(values) ? 1 : 0;
+}
+
+// Keep unsupported numeric utilities from silently losing their CSS. Dimensions
+// and absolute offsets are separate from layout gaps and padding.
+function offGridSpacing(line) {
+  const classes = /(?:^|[\s"'`:!])-?(?:[pm][xytrblse]?|gap(?:-[xy])?|space-[xy])-(\d+(?:\.\d+)?)(?![\w.-])/g;
+  let n = 0;
+  for (const match of line.matchAll(classes)) if (!Object.hasOwn(grid, match[1])) n++;
+  return n;
+}
+
 const CODE_RULES = [
+  {
+    id: 'off-grid-spacing',
+    match: offGridSpacing,
+    hint: 'Use a supported spacing step from the grid in tailwind.config.js.',
+  },
   {
     id: 'arbitrary-text-size',
     match: count(/\btext-\[\d+(?:\.\d+)?(?:px|rem)\]/g),
@@ -63,7 +94,7 @@ const CODE_RULES = [
   {
     id: 'arbitrary-spacing',
     match: count(new RegExp(`(?:^|[\\s"'\`:])${SPACING_UTIL}-\\[-?\\d+(?:\\.\\d+)?(?:px|rem)\\]`, 'g')),
-    hint: 'Use a spacing token (0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 5, 6, 8, 10, 12) instead of an arbitrary value.',
+    hint: 'Use a spacing token (0.5 through 3 in half steps, then 4, 5, 6, 8, 10, 12, 16) instead of an arbitrary value.',
   },
   {
     id: 'arbitrary-radius',
@@ -72,7 +103,7 @@ const CODE_RULES = [
   },
   {
     id: 'arbitrary-leading',
-    match: count(/\bleading-\[[^\]]+\]/g),
+    match: count(/\bleading-(?:\[[^\]]+\]|\d+(?:\.\d+)?\b)/g),
     hint: 'Use leading-none, leading-tight, leading-snug, leading-normal or leading-relaxed.',
   },
   {
@@ -82,17 +113,20 @@ const CODE_RULES = [
   },
   {
     id: 'inline-px',
-    // Raw spacing or radius in an inline style object.
-    match: (line) =>
-      /(?:^|[^\w-])(?:padding|margin|gap|borderRadius)(?:[A-Z][a-zA-Z]*)?\s*:\s*['"`]?[^'"`,}]*\d/.test(line) &&
-      !/var\(--/.test(line)
+    // Embedded previews scale with the container. Remove only those lengths
+    // so a raw pixel value in the same declaration is still checked.
+    match: (line) => {
+      const values = line.replace(/(?:\d*\.)?\d+cq(?:w|h|i|b|min|max)\b/gi, '');
+      return /(?:^|[^\w-])(?:padding|margin|gap|borderRadius)(?:[A-Z][a-zA-Z]*)?\s*:(?!\s*['"`]?0\s*['"`]?\s*(?:[,};]|$))\s*['"`]?[^'"`,};]*\d/.test(values) &&
+        !/var\(--/.test(line)
         ? 1
-        : 0,
+        : 0;
+    },
     hint: 'Use a spacing or radius class, or var(--space-*) / var(--r-*), instead of raw px in a style object.',
   },
   {
     id: 'inline-shadow',
-    match: (line) => (/\bboxShadow\s*:\s*['"`]/.test(line) && !/var\(--/.test(line) ? 1 : 0),
+    match: (line) => (/\bboxShadow\s*:(?!\s*['"]none['"])\s*['"`]/.test(line) && !/var\(--/.test(line) ? 1 : 0),
     hint: 'Use a shadow token (shadow-sh-1 … shadow-sh-3, shadow-card, or var(--sh-*)).',
   },
   {
@@ -100,7 +134,7 @@ const CODE_RULES = [
     // A hex literal next to a colour property. SVG paint attributes are
     // exempt: icon and logo art has intrinsic colour.
     match: (line) =>
-      /#[0-9a-fA-F]{3,8}\b/.test(line) &&
+      /#[0-9a-fA-F]{3,8}\b/.test(withoutColorFallbacks(line)) &&
       /(color|background|border|shadow|outline)/i.test(line) &&
       !/(fill|stroke|stop-?color)\s*=/i.test(line)
         ? 1
@@ -131,12 +165,12 @@ const CSS_RULES = [
   },
   {
     id: 'css-spacing-px',
-    match: (line) => (/\b(?:padding|margin|gap|row-gap|column-gap)(?:-[a-z]+)?\s*:[^;]*\b[1-9]\d*(?:\.\d+)?px/.test(line) && !/var\(--space/.test(line) ? 1 : 0),
+    match: (line) => (/(?<!overflow-clip-)\b(?:padding|margin|gap|row-gap|column-gap)(?:-[a-z]+)?\s*:[^;]*\b[1-9]\d*(?:\.\d+)?px/.test(line) && !/var\(--space/.test(line) ? 1 : 0),
     hint: 'Use var(--space-*) instead of raw px spacing.',
   },
   {
     id: 'css-radius-px',
-    match: (line) => (/\bborder(?:-[a-z]+)*-radius\s*:[^;]*\b[1-9]\d*px/.test(line) ? 1 : 0),
+    match: rawRadius,
     hint: 'Use var(--r-*) instead of a raw px radius.',
   },
 ];
@@ -154,7 +188,14 @@ function walk(dir, files = []) {
 // Adds one file's counts into `out`: { [rule]: { [file]: count } }.
 export function countFile(file, text, out = {}) {
   const rules = file.endsWith('.css') ? CSS_RULES : CODE_RULES;
-  const lines = text.split('\n');
+  if (FIXTURE.test(file)) return out;
+  // Preserve line boundaries and code following JSX comments. An explicit
+  // ignore before a static template covers its contents, never interpolations.
+  const blank = (value) => value.replace(/[^\n]/g, ' ');
+  const lines = text
+    .replace(/\{\/\*[\s\S]*?\*\/\}/g, (comment) => comment.includes(IGNORE) ? comment : blank(comment))
+    .replace(/\/\* ds-ignore:[^*\n]+\*\/\s*`[^`$]*`/g, blank)
+    .split('\n');
   for (const [i, line] of lines.entries()) {
     if (line.includes(IGNORE) || COMMENT_LINE.test(line)) continue;
     for (const rule of rules) {

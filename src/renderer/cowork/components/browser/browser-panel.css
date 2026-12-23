@@ -1,6 +1,5 @@
 /* Shared browser pane: the chat's right-hand column while the agent is using
    the browser. Same frame language as Code mode's preview panel. */
-.browser-panel-scrim { display: none; }
 .browser-panel { position: relative; display: flex; min-width: 0; min-height: 0; flex-direction: column; border-left: 1px solid var(--line); background: var(--surface); }
 .browser-panel__header { min-height: 56px; padding: 10px 12px 10px 15px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: var(--space-2-5); }
 .browser-panel__heading { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
@@ -31,8 +30,8 @@ body[data-skin="8bit"] .browser-panel__wait-strip { border-top: 2px solid var(--
 .browser-panel__status { display: flex; align-items: center; gap: var(--space-2); min-height: 30px; padding: 4px 12px 4px 15px; border-bottom: 1px solid var(--line); color: var(--ink-3); font-size: var(--text-sm); overflow: hidden; }
 .browser-panel__site { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
 .browser-panel__tabs { display: flex; gap: var(--space-1); min-width: 0; overflow-x: auto; }
-.browser-panel__tab { flex: 0 0 auto; max-width: 140px; padding: var(--space-0-5) var(--space-2); border: 1px solid var(--line); border-radius: var(--r-sm, 6px); background: transparent; color: var(--ink-3); font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
-.browser-panel__tab.is-active { background: var(--surface-2); color: var(--ink); }
+.btn.browser-panel__tab { display: block; flex: none; max-width: 140px; border-color: var(--line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.btn.browser-panel__tab.is-active { background: var(--surface-2); color: var(--ink); }
 .browser-panel__download { display: inline-flex; align-items: center; gap: var(--space-1); margin-left: auto; white-space: nowrap; }
 /* A download that waits for the person's answer, on its own row: the text
    wraps, and Save and Don't save move under it when the pane is narrow, so
@@ -41,7 +40,7 @@ body[data-skin="8bit"] .browser-panel__wait-strip { border-top: 2px solid var(--
 .browser-panel__download-prompt { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1-5); padding: 4px 12px 4px 15px; border-bottom: 1px solid var(--line); color: var(--ink-3); font-size: var(--text-sm); white-space: normal; overflow-wrap: anywhere; }
 .browser-panel__download-text { flex: 1 1 12rem; min-width: 0; }
 /* What the person should know before typing into the pane. */
-.browser-panel__note { margin: 0; padding: 4px 12px 4px 15px; border-bottom: 1px solid var(--line); color: var(--ink-4); font-size: var(--text-xs); line-height: 1.4; }
+.browser-panel__note { margin: 0; padding: var(--space-1) var(--space-3) var(--space-1) var(--space-4); border-bottom: 1px solid var(--line); color: var(--ink-4); font-size: var(--text-xs); line-height: 1.4; }
 .browser-panel__note > summary { display: inline-flex; align-items: center; gap: var(--space-1); cursor: pointer; list-style: none; color: var(--ink-3); user-select: none; }
 .browser-panel__note > summary::-webkit-details-marker { display: none; }
 .browser-panel__note > summary::after { content: ''; width: 5px; height: 5px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-1px) rotate(45deg); transition: transform .18s ease; }
@@ -59,7 +58,7 @@ body[data-skin="8bit"] .browser-panel__wait-strip { border-top: 2px solid var(--
    chat instead of taking a grid column; ChatView switches its grid at the same
    width through useBreakpoint's paneFloats. */
 @media (max-width: 1159.98px) {
-  .browser-panel-scrim { position: fixed; z-index: 50; inset: 0; display: block; border: 0; background: rgba(0, 0, 0, .34); backdrop-filter: blur(2px); }
+  .browser-panel-scrim { display: block; }
   .browser-panel { position: fixed; z-index: 51; top: 9px; right: 9px; bottom: 9px; width: min(92vw, 900px); border: 1px solid var(--line); border-radius: var(--r-xl); box-shadow: var(--sh-3); overflow: hidden; }
 }
 
@@ -81,7 +80,7 @@ body[data-skin="8bit"] .browser-panel__blank-mark,
 body[data-skin="8bit"] .browser-panel__blank-input { border: 2px solid var(--ink); border-radius: 0; }
 
 /* Away from a task (Home, Projects), the pane always floats over the page. */
-.browser-panel-scrim.is-floating { position: fixed; z-index: 50; inset: 0; display: block; border: 0; background: rgba(0, 0, 0, .34); backdrop-filter: blur(2px); }
+.browser-panel-scrim.is-floating { display: block; }
 .browser-panel.is-floating { position: fixed; z-index: 51; top: 9px; right: 9px; bottom: 9px; width: min(92vw, 900px); border: 1px solid var(--line); border-radius: var(--r-xl); box-shadow: var(--sh-3); overflow: hidden; }
 @media (max-width: 700px) {
   .browser-panel.is-floating { top: 0; right: 0; bottom: 0; width: 100vw; border-radius: 0; padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px); }
@@ -121,10 +120,10 @@ body[data-skin="8bit"] .browser-panel__blank-input { border: 2px solid var(--ink
 }
 /* A phone's viewer: Reload and the address only, rounder and 16px. */
 @media (pointer: coarse) and (max-width: 767px) {
-  .browser-panel__ghostbar { padding: 6px 52px 6px 8px; }
+  .browser-panel__ghostbar { padding: var(--space-1-5) calc(36px + 2 * var(--space-2)) var(--space-1-5) var(--space-2); }
   .browser-panel__ghost-button:nth-child(-n+2) { display: none; }
-  .browser-panel__ghost-button { width: 36px; height: 36px; border-radius: 18px; }
-  .browser-panel__ghost-address { height: 36px; border-radius: 18px; padding: 0 var(--space-3-5); font-size: 16px; }
+  .browser-panel__ghost-button { width: 36px; height: 36px; border-radius: var(--r-pill); }
+  .browser-panel__ghost-address { height: 36px; border-radius: var(--r-pill); padding: 0 var(--space-3); font-size: 16px; }
 }
 .browser-panel__blank-error { margin: 0; color: var(--danger); font-size: var(--text-sm); }
 body[data-skin="8bit"] .browser-panel__address { border: 2px solid var(--ink); border-radius: 0; }
@@ -136,7 +135,7 @@ body[data-skin="8bit"] .browser-panel__address { border: 2px solid var(--ink); b
   .browser-panel__address-input { font-size: 16px; }
   .browser-panel__blank-input { height: 40px; }
   .browser-panel__address { height: 38px; }
-  .browser-panel__blank-title { font-size: 20px; overflow-wrap: anywhere; }
+  .browser-panel__blank-title { font-size: var(--text-xl); overflow-wrap: anywhere; }
 }
 
 /* Phones, in a task: the pane sits at the top of the chat column, no taller
@@ -166,11 +165,9 @@ body[data-skin="8bit"] .browser-panel.is-docked { border-bottom: 2px solid var(-
 /* The note stays on a phone's open pane, so the person knows where what they
    type goes before they type; only the folded bar has no room for it. */
 .browser-panel.is-docked.is-collapsed .browser-panel__note { display: none; }
-.browser-panel.is-docked:not(.is-collapsed) .browser-panel__address { margin: 6px 52px 6px 8px; height: 36px; }
-.browser-panel__dock-min {
-  position: absolute; z-index: 2; top: calc(env(safe-area-inset-top, 0px) + 6px); right: 8px;
-  display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0;
-  border: 1px solid var(--line); border-radius: 18px; background: var(--surface); color: var(--ink-2); cursor: pointer;
+.browser-panel.is-docked:not(.is-collapsed) .browser-panel__address { margin: var(--space-1-5) calc(36px + 2 * var(--space-2)) var(--space-1-5) var(--space-2); height: 36px; }
+.btn.icon.browser-panel__dock-min {
+  position: absolute; z-index: 2; top: calc(env(safe-area-inset-top, 0px) + var(--space-1-5)); right: var(--space-2);
+  border-radius: var(--r-pill);
 }
-.browser-panel__dock-min:active { background: var(--surface-2); }
 body[data-skin="8bit"] .browser-panel__dock-min { border: 2px solid var(--ink); border-radius: 0; }

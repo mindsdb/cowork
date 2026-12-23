@@ -62,11 +62,9 @@ function ProjectMeta({ label, onOpen }) {
       {onOpen ? (
         <ItemActions className="min-w-0 shrink">
           <Tooltip content={t('taskRows.openProject', { project: label })}>
-            <button
-              type="button"
+            <Button variant="quiet-link" size="xxs"
               onClick={onOpen}
-              className="m-0 min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-body text-xs text-ink-3 hover:text-accent hover:underline hover:underline-offset-2"
-            >{label}</button>
+            >{label}</Button>
           </Tooltip>
         </ItemActions>
       ) : (

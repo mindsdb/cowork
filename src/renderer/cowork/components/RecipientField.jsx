@@ -37,6 +37,7 @@
 // by a scrolling panel. It stays in the React tree of the field, so the
 // Share popover around it counts a press inside it as inside.
 
+import Button from './ui/Button';
 import { useEffect, useId, useLayoutEffect, useRef, useState, useInsertionEffect } from 'react';
 import { createPortal } from 'react-dom';
 import Ico from './Icons';
@@ -90,12 +91,11 @@ const NAMES_FAILED = () => failedText('namesFailed');
 function RetryLink({ onClick, keepFocus = false }) {
   const { t } = useTranslation('library');
   return (
-    <button
-      type="button"
+    <Button variant="link" size="xxs"
       onMouseDown={keepFocus ? (e) => e.preventDefault() : undefined}
       onClick={onClick}
-      className="shrink-0 bg-transparent border-0 cursor-pointer p-0 font-body text-xs font-semibold text-accent"
-    >{t('recipients.retry')}</button>
+      className="shrink-0"
+    >{t('recipients.retry')}</Button>
   );
 }
 
@@ -452,8 +452,8 @@ export function RecipientField({
         <li key={option.key} {...rowProps}>
           <RecipientTile item={{ kind: 'team' }} />
           <span className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-13 font-medium leading-[18px] text-ink" title={option.team.display_name}>{option.team.display_name}</span>
-            <span className="truncate text-sm leading-[16px] text-ink-3">{t('recipients.team')}</span>
+            <span className="truncate text-13 font-medium leading-snug text-ink" title={option.team.display_name}>{option.team.display_name}</span>
+            <span className="truncate text-sm leading-snug text-ink-3">{t('recipients.team')}</span>
           </span>
         </li>
       );
@@ -464,8 +464,8 @@ export function RecipientField({
         <li key={option.key} {...rowProps}>
           <RecipientTile item={{ kind: 'person', person: option.person }} />
           <span className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-13 font-medium leading-[18px] text-ink" title={name || email}>{name || email}</span>
-            {name && email && <span className="truncate text-sm leading-[16px] text-ink-3" title={email}>{email}</span>}
+            <span className="truncate text-13 font-medium leading-snug text-ink" title={name || email}>{name || email}</span>
+            {name && email && <span className="truncate text-sm leading-snug text-ink-3" title={email}>{email}</span>}
           </span>
         </li>
       );
@@ -479,9 +479,9 @@ export function RecipientField({
         <li key={option.key} {...rowProps} aria-label={`${option.email}, ${note}`}>
           <RecipientTile item={{ kind: 'outside' }} />
           <span className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-13 font-medium leading-[18px] text-ink" title={option.email}>{option.email}</span>
+            <span className="truncate text-13 font-medium leading-snug text-ink" title={option.email}>{option.email}</span>
             {/* Wraps rather than truncates: the point of the row is in this line. */}
-            <span className="break-words text-sm leading-[16px] text-ink-3">{note}</span>
+            <span className="break-words text-sm leading-snug text-ink-3">{note}</span>
           </span>
         </li>
       );
@@ -519,12 +519,10 @@ export function RecipientField({
         {directoryPeople.length === 0 ? (
           <>
             {t('recipients.noOneElse', { org })}
-            <button
-              type="button"
+            <Button variant="link" size="xxs"
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => { openExternal(consoleLink(MINDS_MEMBERS_URL)); }}
-              className="bg-transparent border-0 cursor-pointer p-0 font-body text-xs font-semibold text-accent"
-            >{t('recipients.invitePeople')}</button>
+            >{t('recipients.invitePeople')}</Button>
           </>
         ) : t('recipients.everyoneInOrgAdded', { org })}
       </li>,
@@ -556,7 +554,7 @@ export function RecipientField({
       data-testid="recipient-menu"
       // A press anywhere in the menu (its scrollbar too) keeps the input focused.
       onMouseDown={(e) => e.preventDefault()}
-      className="flex flex-col overflow-hidden rounded-[10px] border border-solid border-line bg-surface font-body shadow-sh-popup"
+      className="flex flex-col overflow-hidden rounded-[var(--r-lg)] border border-solid border-line bg-surface font-body shadow-sh-popup"
       style={{
         position: 'fixed',
         zIndex: 1000,

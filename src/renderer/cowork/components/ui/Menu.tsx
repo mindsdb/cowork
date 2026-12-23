@@ -176,7 +176,7 @@ function renderItems(items: MenuItems, z: number, onActivate?: () => void, ancho
     if (it.heading) {
       return (
         <BaseMenu.Group key={`heading-${key}-${i}`}>
-          <BaseMenu.GroupLabel className="px-3.5 pt-1.5 pb-1 select-none cursor-default">
+          <BaseMenu.GroupLabel className="px-3 pt-1.5 pb-1 select-none cursor-default">
             {it.heading}
           </BaseMenu.GroupLabel>
         </BaseMenu.Group>

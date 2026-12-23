@@ -55,7 +55,7 @@ function ConnectorDraftModal({ connector, open, onClose }) {
         {/* Opt back into text selection; the app root sets user-select:none. */}
         <div className="select-text text-base whitespace-pre-wrap [overflow-wrap:anywhere]">
           <div className="s-h3 mb-1.5">{t('connectorDraft.modal.fieldsTitle')}</div>
-          <ul className="pl-5" style={{ margin: '0 0 16px' }}>
+          <ul className="pl-5" style={{ margin: '0 0 var(--space-4)' }}>
             {fields.map((f) => <FieldRow key={text(f.name)} field={f} />)}
           </ul>
           {text(connector.help_url) && (
@@ -111,8 +111,8 @@ export default function ConnectorDraftCard({ connector, onConnect }) {
 
   return (
     <>
-      <Card padding="compact" interactive onActivate={() => setOpen(true)} style={{ marginTop: 4 }}>
-        <div className="grid items-center gap-3.5" style={{ gridTemplateColumns: '56px 1fr auto' }}>
+      <Card padding="compact" interactive onActivate={() => setOpen(true)} style={{ marginTop: 'var(--space-1)' }}>
+        <div className="grid items-center gap-3" style={{ gridTemplateColumns: '56px 1fr auto' }}>
           <div
             aria-hidden="true"
             className="flex items-center justify-center text-accent bg-surface-2" style={{ width: 56, height: 56, borderRadius: 'var(--r-lg)', border: '1px solid var(--line)' }}

@@ -4,6 +4,7 @@
 //
 // Nothing here leaves the machine. The payload is the version readout plus
 // what server:get-diagnostics already exposes, scrubbed — see lib/diagnostics.
+import Button from './ui/Button';
 import { useEffect, useRef, useState } from 'react';
 import { copyText } from '../lib/clipboard';
 import { diagnosticsText } from '../lib/diagnostics';
@@ -76,14 +77,12 @@ export default function CopyDiagnosticsButton({ requestId, code, health }) {
     // The live region wraps the button because the failure text IS the label —
     // same reasoning as the version copy control in UpdatesSection.
     <span role="status" aria-live="polite">
-      <button
-        type="button"
+      <Button variant="link" size="xxs"
         onClick={onClick}
         onBlur={() => setState('idle')}
-        className="bg-transparent border-none p-0 cursor-pointer text-accent text-xs"
       >
         {t(LABELS[state])}
-      </button>
+      </Button>
     </span>
   );
 }

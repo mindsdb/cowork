@@ -6,7 +6,7 @@ import { useTranslation } from '../../../../lib/i18n';
 
 // Canvas cannot resolve var(). Theme tokens are defined on body, not :root,
 // so they are read from the canvas itself, which inherits them.
-function themeColor(element, name, fallback) {
+function themeValue(element, name, fallback) {
   const value = getComputedStyle(element).getPropertyValue(name).trim();
   return value || fallback;
 }
@@ -26,9 +26,9 @@ export function StatsChart({ daily = NO_DAYS }) {
       const canvas = canvasRef.current;
       if (cancelled || !canvas) return;
       Chart.register(...registerables);
-      const bar = themeColor(canvas, '--accent', '#1F9CB0');
-      const ink = themeColor(canvas, '--ink-4', '#9B9FA3');
-      const grid = themeColor(canvas, '--line', '#E4E4E1');
+      const bar = themeValue(canvas, '--accent', '#1F9CB0');
+      const ink = themeValue(canvas, '--ink-4', '#9B9FA3');
+      const grid = themeValue(canvas, '--line', '#E4E4E1');
       chart = new Chart(canvas, {
         type: 'bar',
         data: {
@@ -36,7 +36,7 @@ export function StatsChart({ daily = NO_DAYS }) {
           datasets: [{
             data: daily.map((day) => day.views),
             backgroundColor: bar,
-            borderRadius: 2,
+            borderRadius: Number.parseFloat(themeValue(canvas, '--r-2', '2')),
             maxBarThickness: 10,
           }],
         },

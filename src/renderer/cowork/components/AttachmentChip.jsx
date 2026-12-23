@@ -3,7 +3,7 @@
 // shared with the artifact viewer's chat bar and comment composers (ENG-4410).
 
 import Ico from './Icons';
-import { Tooltip } from './ui';
+import { Button, Tooltip } from './ui';
 import { AttachmentThumbnail } from './AttachmentThumbnail';
 import { useTranslation } from '../../lib/i18n';
 
@@ -48,9 +48,9 @@ export function AttachmentChip({ attachment, onRemove, imageRef = null }) {
       </span>
       {onRemove && (
         <Tooltip content={t('composer.attachment.remove')}>
-          <button className="attachment-chip-remove" aria-label={t('composer.attachment.remove')} onClick={() => onRemove(attachment.id)}>
+          <Button variant="subtle" size="xxs" icon aria-label={t('composer.attachment.remove')} onClick={() => onRemove(attachment.id)}>
             x
-          </button>
+          </Button>
         </Tooltip>
       )}
     </div>

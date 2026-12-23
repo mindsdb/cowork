@@ -27,6 +27,7 @@
 // links there rather than growing a second create flow that would have to open a
 // browser anyway.
 
+import Button from './ui/Button';
 import { useCallback } from 'react';
 import { ArrowUpRight, Check, ChevronDown, Settings2 } from 'lucide-react';
 import { Icon } from './ui/Icon';
@@ -45,7 +46,7 @@ export function WorkspaceTile({ id, name, size = 18 }) {
   return (
     <span
       aria-hidden="true"
-      className="rounded-[5px] shrink-0 inline-flex items-center justify-center font-bold select-none"
+      className="rounded-md shrink-0 inline-flex items-center justify-center font-bold select-none"
       style={{ ...tileStyle(id), width: size, height: size, fontSize: size * 0.53 }}
     >
       {tileLetter(name)}
@@ -170,20 +171,19 @@ export function WorkspaceSelector({ user, returnFocusRef }) {
   ];
 
   const trigger = (
-    <button
-      type="button"
+    <Button variant="default" size="lg" block
       data-workspace-selector
       aria-label={t('workspace.triggerAriaLabel', { name: activeName })}
       // Bordered and surface-filled so it reads as a control rather than a
       // heading. `no-drag` because the whole window is a drag region.
-      className="w-full flex items-center gap-2 h-9 px-2.5 rounded-lg border border-solid border-line bg-surface text-left cursor-pointer transition-colors hover:bg-[color-mix(in_srgb,var(--ink)_6%,transparent)] [-webkit-app-region:no-drag]"
+      className="[-webkit-app-region:no-drag]"
     >
       <WorkspaceTile id={active.id} name={activeName} />
-      <span className="flex-1 min-w-0 truncate text-13 font-medium text-ink" title={activeName}>
+      <span className="flex-1 min-w-0 truncate text-left text-13 font-medium text-ink" title={activeName}>
         {activeName}
       </span>
       <Icon of={ChevronDown} size={14} className="shrink-0 text-ink-3" />
-    </button>
+    </Button>
   );
 
   return (

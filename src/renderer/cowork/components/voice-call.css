@@ -26,19 +26,11 @@
   top: calc(var(--voice-call-x) / -2 + 2px);
   right: calc(var(--voice-call-x) / -2 + 2px);
   z-index: 1;
-  width: var(--voice-call-x);
-  height: var(--voice-call-x);
-  display: inline-grid;
-  place-items: center;
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  background: var(--surface);
-  color: var(--ink-3);
-  box-shadow: 0 1px 4px rgb(0 0 0 / 0.08);
-  cursor: pointer;
-  transition: background var(--dur-hover, 120ms), color var(--dur-hover, 120ms), border-color var(--dur-hover, 120ms);
 }
-.voice-call__x:hover { background: var(--danger); border-color: var(--danger); color: #fff; }
+.btn.icon.voice-call__x { border-radius: 50%; }
+body .btn.default:is(.voice-call__x, .voice-call__stop, .voice-listening__stop):enabled:hover {
+  background: var(--danger); border-color: var(--danger); color: #fff;
+}
 /* Shown on hover (or keyboard focus) only; always on touch screens, which
    have no hover, and on an ended call's card. */
 @media (hover: hover) {
@@ -46,12 +38,12 @@
   .voice-call:hover .voice-call__x,
   .voice-call:focus-within .voice-call__x { opacity: 1; transform: none; }
 }
-body[data-skin="8bit"] .voice-call__x { border: 2px solid var(--ink); box-shadow: none; }
+body[data-skin="8bit"] .btn.icon.voice-call__x { border: 2px solid var(--ink); box-shadow: none; }
 .voice-call--docked {
   position: relative;
   inset: auto;
   width: auto;
-  margin: var(--space-1-5) var(--space-3-5) var(--space-2) var(--space-2-5);
+  margin: var(--space-1-5) var(--space-3) var(--space-2) var(--space-2-5);
   border-radius: var(--r-lg, 12px);
   box-shadow: none;
 }
@@ -61,8 +53,7 @@ body[data-skin="8bit"] .voice-call__x { border: 2px solid var(--ink); box-shadow
 .voice-call__who { min-width: 0; flex: 1; }
 .voice-call__title { font-size: var(--text-13); font-weight: 600; color: var(--ink); letter-spacing: 0.01em; }
 .voice-call__name { display: flex; align-items: center; gap: var(--space-0-5); }
-.voice-call__voice { display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: var(--r); background: transparent; color: var(--ink-3); cursor: pointer; transition: color .15s ease, background .15s ease; }
-.voice-call__voice:hover, .voice-call__voice[aria-expanded="true"] { color: var(--ink); background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.btn.voice-call__voice[aria-expanded="true"] { color: var(--ink); background: var(--ghost-hover); }
 .voice-call__voice svg { transition: transform .2s ease; }
 .voice-call__voice[aria-expanded="true"] svg { transform: rotate(180deg); }
 body[data-skin="8bit"] .voice-call__voice { border-radius: 0; }
@@ -87,15 +78,14 @@ body[data-skin="8bit"] .voice-call__voice { border-radius: 0; }
 /* What Anton is doing for the call (ENG-5766), under the status. */
 .voice-call__activity { max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.35; color: var(--ink-2); }
 /* The status is a button: a tap has Anton say how the work is going. */
-.voice-call__status--tap { width: 100%; min-width: 0; margin: 0 0 0 -4px; padding: var(--space-0-5) var(--space-1); border: 0; border-radius: var(--r); background: transparent; font: inherit; font-size: var(--text-sm); text-align: left; cursor: pointer; transition: background .15s ease; }
-.voice-call__status--tap:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
-body[data-skin="8bit"] .voice-call__status--tap { border-radius: 0; }
+.menu-item.voice-call__status--tap {
+  min-width: 0; margin-left: calc(-1 * var(--space-1)); padding: var(--space-0-5) var(--space-1);
+}
+body[data-skin="8bit"] .menu-item.voice-call__status--tap { border-radius: 0; }
 /* Stop: always in sight while the call listens, and hangs up at once. */
-.voice-call__stop, .voice-listening__stop { display: inline-flex; align-items: center; gap: var(--space-1-5); }
 .voice-call__stop { align-self: center; }
 /* A long answer said in short: shown whole, scrolling past a few lines. */
 .voice-call__detail { margin-top: var(--space-1-5); max-height: 9.5em; overflow: auto; font-size: var(--text-sm); line-height: 1.4; color: var(--ink-2); white-space: pre-wrap; user-select: text; }
-.voice-call__stop:hover, .voice-listening__stop:hover { background: var(--danger); border-color: var(--danger); color: #fff; }
 .voice-call__stop-square { width: 8px; height: 8px; border-radius: var(--r-2); background: currentColor; }
 
 /* Faded out but still listening (useVoiceCall LINGER_MS): a small pill with
@@ -111,8 +101,8 @@ body[data-skin="8bit"] .voice-call__status--tap { border-radius: 0; }
   animation: voice-call-in 220ms ease-out;
 }
 .voice-call-slot--docked .voice-listening { position: absolute; left: 10px; bottom: 8px; box-shadow: none; }
-.voice-listening__stop { border: 1px solid var(--line); border-radius: var(--r-pill); background: transparent; color: var(--ink-2); font: inherit; font-size: var(--text-sm); padding: var(--space-1) var(--space-2-5); cursor: pointer; }
-body[data-skin="8bit"] .voice-listening, body[data-skin="8bit"] .voice-listening__stop { border-radius: 0; border: 2px solid var(--ink); box-shadow: none; }
+.btn.voice-listening__stop { border-radius: var(--r-pill); }
+body[data-skin="8bit"] .voice-listening, body[data-skin="8bit"] .btn.default.voice-listening__stop { border-radius: 0; border: 2px solid var(--ink); box-shadow: none; }
 body[data-skin="8bit"] .voice-call__stop-square { border-radius: 0; }
 @media (prefers-reduced-motion: reduce) { .voice-listening { animation: none; } }
 .voice-call__dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: voice-call-dot 2.4s ease-in-out infinite; }
@@ -122,17 +112,12 @@ body[data-skin="8bit"] .voice-call__stop-square { border-radius: 0; }
 .voice-call__controls { display: flex; gap: var(--space-1-5); flex: 0 0 auto; }
 /* Mute is the composer's Send; muted, it rests like a dormant Send. */
 .voice-call__mic.is-off { background: var(--accent-bg); color: color-mix(in srgb, var(--accent) 70%, transparent); }
-.voice-call__text-btn { border: 1px solid var(--line); border-radius: var(--r-8, 8px); background: transparent; color: var(--ink-2); font: inherit; font-size: var(--text-sm); padding: var(--space-1) var(--space-2-5); cursor: pointer; }
-.voice-call__text-btn:hover { background: var(--surface-2); color: var(--ink); }
 /* The no-credits card's way out (ENG-4923): accent, as the start of a fix. */
-.voice-call__add-credits { margin-top: var(--space-2); border-color: var(--accent); color: var(--accent); font-weight: 500; }
-.voice-call__add-credits:hover { background: var(--accent-bg); color: var(--accent); }
 
 /* 8-bit: a hard border and square corners, no shadow; the dot blinks. */
 body[data-skin="8bit"] .voice-call { border: 2px solid var(--ink); border-radius: 0; box-shadow: none; }
 body[data-skin="8bit"] .voice-call__dot { border-radius: 0; animation: voice-call-blink 1s steps(2, jump-none) infinite; }
 @keyframes voice-call-blink { 0% { opacity: 1; } 100% { opacity: 0.2; } }
-body[data-skin="8bit"] .voice-call__text-btn { border-radius: 0; border-width: 2px; border-color: var(--ink); }
 
 @media (max-width: 639.98px) {
   .voice-call {
@@ -189,14 +174,14 @@ body[data-skin="8bit"] .voice-orb { border: 2px solid var(--ink); box-shadow: no
 @media (prefers-reduced-motion: reduce) { .fades-out { animation: none; } }
 
 /* The voice feed (VoiceFeed.jsx): the call's goals and how each went, under the card's status. */
-.voice-feed { margin-top: 6px; border-top: 1px solid var(--line); padding-top: 6px; }
+.voice-feed { margin-top: var(--space-1-5); border-top: 1px solid var(--line); padding-top: var(--space-1-5); }
 .voice-feed--standalone {
-  margin: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px;
+  margin: 0; padding: var(--space-2) var(--space-2-5); border: 1px solid var(--line); border-radius: var(--r-lg);
   background: var(--surface); box-shadow: 0 6px 18px rgba(0, 0, 0, .18);
 }
-.voice-feed__title { font-size: 11px; color: var(--ink-3); margin-bottom: 4px; }
-.voice-feed__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
-.voice-feed__item { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; min-width: 0; }
+.voice-feed__title { font-size: var(--text-xs); color: var(--ink-3); margin-bottom: var(--space-1); }
+.voice-feed__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.voice-feed__item { display: flex; justify-content: space-between; gap: var(--space-2); font-size: var(--text-sm); min-width: 0; }
 .voice-feed__text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .voice-feed__status { flex: none; color: var(--ink-3); }
 .voice-feed__item.is-failed .voice-feed__status { color: var(--danger); }

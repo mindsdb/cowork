@@ -3,6 +3,7 @@
 // shown from a local object URL, released when the thumbnail goes. Clicking
 // one shows it full width; clicking again shrinks it back.
 
+import Button from '../../ui/Button';
 import { useEffect, useState } from 'react';
 import { useTranslation } from '../../../../lib/i18n';
 
@@ -31,15 +32,15 @@ function CommentImage({ image, loadImage }) {
   if (failed) return <span className="artifact-comment-image-missing">{t('imageAttachments.unavailable')}</span>;
   if (!src) return <span className="artifact-comment-image-placeholder" aria-hidden="true" />;
   return (
-    <button
-      type="button"
+    <Button
+      variant="preview"
       className={`artifact-comment-image${large ? ' is-large' : ''}`}
       aria-label={large ? t('imageAttachments.shrink') : t('imageAttachments.enlarge')}
       aria-pressed={large}
       onClick={(event) => { event.stopPropagation(); setLarge((v) => !v); }}
     >
       <img src={src} alt={image.name || t('imageAttachments.image')} />
-    </button>
+    </Button>
   );
 }
 

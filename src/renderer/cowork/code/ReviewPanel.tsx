@@ -187,7 +187,7 @@ export function ReviewPanel({
 
   return (
     <>
-      <button type="button" className="code-review-scrim" aria-label={t('reviewPanel.closeAriaLabel')} onClick={onClose} />
+      <Button variant="scrim" aria-label={t('reviewPanel.closeAriaLabel')} onClick={onClose} />
       <aside
         id="code-review-panel"
         className="code-review"

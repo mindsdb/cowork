@@ -333,7 +333,7 @@ export function FigureMark({ figure, onOpenStep = null, onViewFile = null, child
               <Popover.Popup
                 id={popupId}
                 finalFocus={buttonRef}
-                className="bg-surface rounded-[14px] shadow-sh-popup overflow-hidden outline-none font-body flex flex-col"
+                className="bg-surface rounded-xl shadow-sh-popup overflow-hidden outline-none font-body flex flex-col"
                 style={{
                   width: 'max-content',
                   minWidth: 'min(240px, 92vw)',

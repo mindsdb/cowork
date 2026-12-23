@@ -53,7 +53,7 @@ export function PreviewPanel({
 
   return (
     <>
-      <button type="button" className="code-preview-scrim" aria-label={t('previewPanel.closeAriaLabel')} onClick={onClose} />
+      <Button variant="scrim" aria-label={t('previewPanel.closeAriaLabel')} onClick={onClose} />
       <aside id="code-preview-panel" className="code-preview" aria-label={t('previewPanel.ariaLabel')}>
         <header className="code-preview__header">
           <div>

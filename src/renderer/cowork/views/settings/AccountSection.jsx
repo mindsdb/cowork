@@ -128,7 +128,7 @@ export default function AccountSection({ isSsoConnected = false, ssoError = '', 
   // (Tailwind can't reliably "override" a same-property utility later in the
   // class string, so each card states its own colors exactly once).
   const CARD_BASE =
-    'border border-solid rounded-card backdrop-blur-[var(--surface-glass-blur)] mb-3.5 overflow-hidden';
+    'border border-solid rounded-card backdrop-blur-[var(--surface-glass-blur)] mb-3 overflow-hidden';
   const CARD = `${CARD_BASE} border-line bg-surface-glass`;
 
   const brandingOrgName = useOrgBrandingName();
@@ -146,16 +146,16 @@ export default function AccountSection({ isSsoConnected = false, ssoError = '', 
   // User info card — shown on both Electron and web if we have a token
   const userCard = accountUser && (
     <div className={CARD}>
-      <div className="flex items-center gap-3.5 py-4 px-5">
+      <div className="flex items-center gap-3 py-4 px-5">
         {/* Avatar circle with initials */}
         <div
-          className="w-[44px] h-[44px] rounded-full shrink-0 bg-[color-mix(in_srgb,var(--accent)_18%,var(--surface))] border border-solid border-[color-mix(in_srgb,var(--accent)_35%,transparent)] inline-flex items-center justify-center text-[16px] font-bold text-accent select-none"
+          className="w-[44px] h-[44px] rounded-full shrink-0 bg-[color-mix(in_srgb,var(--accent)_18%,var(--surface))] border border-solid border-[color-mix(in_srgb,var(--accent)_35%,transparent)] inline-flex items-center justify-center text-lg font-bold text-accent select-none"
           aria-hidden="true">
           {accountInitials(accountUser)}
         </div>
         <div className="flex-1 min-w-0">
           {accountUser.name && (
-            <div className="text-md font-[650] text-ink leading-[1.25] overflow-hidden text-ellipsis whitespace-nowrap">
+            <div className="text-md font-[650] text-ink leading-tight overflow-hidden text-ellipsis whitespace-nowrap">
               {accountUser.name}
             </div>
           )}
@@ -196,10 +196,10 @@ export default function AccountSection({ isSsoConnected = false, ssoError = '', 
   );
 
   const signInCard = !accountUser && onSsoSignIn && (
-    <div className={`${CARD_BASE} pt-8 px-7 pb-7 flex flex-col items-start gap-6 bg-[color-mix(in_srgb,var(--accent)_5%,var(--surface-glass))] border-[color-mix(in_srgb,var(--accent)_28%,transparent)]`}>
+    <div className={`${CARD_BASE} pt-8 px-6 pb-6 flex flex-col items-start gap-6 bg-[color-mix(in_srgb,var(--accent)_5%,var(--surface-glass))] border-[color-mix(in_srgb,var(--accent)_28%,transparent)]`}>
       {/* Header */}
       <div>
-        <div className="text-[18px] font-bold text-ink leading-[1.25] mb-1.5">
+        <div className="text-lg font-bold text-ink leading-tight mb-1.5">
           {t('account.signIn.title')}
         </div>
         <div className="text-base text-ink-3 leading-relaxed max-w-[440px]">
@@ -216,12 +216,12 @@ export default function AccountSection({ isSsoConnected = false, ssoError = '', 
           { icon: <Icon of={Sparkle} size={16} />, label: t('account.signIn.features.unified.label'), desc: t('account.signIn.features.unified.desc') },
         ].map(({ icon, label, desc, soon }) => (
           <div key={label} className="flex gap-2.5 items-start">
-            <span className="text-[16px] leading-none text-accent mt-0.5 shrink-0 inline-flex items-center">{icon}</span>
+            <span className="text-lg leading-none text-accent mt-0.5 shrink-0 inline-flex items-center">{icon}</span>
             <div>
               <div className="text-13 font-[650] text-ink mb-0.5 flex items-center gap-1.5">
                 {label}
                 {soon && (
-                  <span className="text-[9.5px] font-semibold tracking-[0.05em] uppercase py-px px-1 rounded-[99px] bg-surface-2 border border-solid border-line text-ink-3">{t('account.signIn.comingSoon')}</span>
+                  <span className="text-2xs font-semibold tracking-[0.05em] uppercase py-px px-1 rounded-full bg-surface-2 border border-solid border-line text-ink-3">{t('account.signIn.comingSoon')}</span>
                 )}
               </div>
               <div className="text-sm text-ink-3 leading-normal">{desc}</div>

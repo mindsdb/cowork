@@ -12,7 +12,9 @@ const css = readFileSync(resolve(process.cwd(), 'src/renderer/cowork/styles/glob
 const px = (selector, property) => {
   const at = css.indexOf(`${selector} {`);
   const body = at === -1 ? '' : css.slice(at, css.indexOf('}', at));
-  const found = body.match(new RegExp(`[{;\\s]${property}:\\s*(\\d+)px`));
+  const resolved = body.replace(/var\((--space-[\d-]+)\)/g, (value, token) =>
+    css.match(new RegExp(`${token}:\\s*(\\d+px)`))?.[1] ?? value);
+  const found = resolved.match(new RegExp(`[{;\\s]${property}:\\s*(\\d+)px`));
   return found ? Number(found[1]) : null;
 };
 
@@ -24,6 +26,7 @@ describe('Display settings beside New task\'s actions at narrow widths', () => {
     const toggleRight = px(TOGGLE, 'right');
     const toggleWidth = px('.floating-toggle', 'width');
     expect(toggleRight).not.toBeNull();
+    expect(toggleWidth).not.toBeNull();
     expect(px(ACTIONS, 'right')).toBeGreaterThan(toggleRight + toggleWidth);
   });
 });

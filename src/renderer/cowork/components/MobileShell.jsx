@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect, useCallback } from 'react';
 import { projectLabel, projectLabelByName } from '../lib/projectLabel';
 import Ico from './Icons';
 import { MobileChatHeaderTarget } from './MobileChatHeader';
-import { Badge } from './ui';
+import { Badge, Button } from './ui';
 import { brandLogoUrl, productName } from '../../lib/deploymentBrand';
 import { STOCK_PRODUCT_NAME } from '../../../shared/product-name';
 import { ConfirmModal } from './ConfirmModal';
@@ -94,9 +94,7 @@ function tasksForProject(tasks, project) {
 function AccordionRow({ open, label, count, onToggle, children }) {
   return (
     <div className="mshell-accordion">
-      <button
-        type="button"
-        className="mshell-accordion__head"
+      <Button variant="mobile-section"
         aria-expanded={open}
         onClick={onToggle}
       >
@@ -107,7 +105,7 @@ function AccordionRow({ open, label, count, onToggle, children }) {
         <span className={`mshell-accordion__chev ${open ? 'is-open' : ''}`}>
           {Ico.chevronRight(16)}
         </span>
-      </button>
+      </Button>
       <div className={`mshell-accordion__body ${open ? 'is-open' : ''}`}>
         <div className="mshell-accordion__inner">{children}</div>
       </div>
@@ -117,7 +115,7 @@ function AccordionRow({ open, label, count, onToggle, children }) {
 
 function ListRow({ primary, secondary, onClick, badge }) {
   return (
-    <button type="button" className="mshell-row" onClick={onClick}>
+    <Button variant="menu-item" className="mshell-row" onClick={onClick}>
       <span className="mshell-row__text">
         <span className="mshell-row__primary">{primary}</span>
         {secondary && <span className="mshell-row__secondary">{secondary}</span>}
@@ -126,7 +124,7 @@ function ListRow({ primary, secondary, onClick, badge }) {
         <Badge variant="muted" className="min-w-[22px] justify-center font-semibold">{badge}</Badge>
       )}
       <span className="mshell-row__chev">{Ico.chevronRight(14)}</span>
-    </button>
+    </Button>
   );
 }
 
@@ -309,9 +307,9 @@ export default function MobileShell({
   return (
     <div className="mshell">
       <header className="mshell__top">
-        <button
-          type="button"
-          className={`mshell__hamburger ${drawerOpen ? 'is-open' : ''}`}
+        <Button
+          variant="subtle" icon
+          className={`mobile-header-icon mshell__hamburger ${drawerOpen ? 'is-open' : ''}`}
           aria-label={drawerOpen ? t('mobile.closeMenu') : t('mobile.openMenu')}
           aria-expanded={drawerOpen}
           onClick={() => setDrawerOpen((v) => !v)}
@@ -319,26 +317,26 @@ export default function MobileShell({
           <span />
           <span />
           <span />
-        </button>
+        </Button>
         {route === 'task' && <div className="mobile-chat-header" ref={setChatHeader} />}
         <div className="mshell__title" title={title}>{title}</div>
         {/* Top-bar "+" removed — the FAB is now the universal create
             entry, so two affordances would just duplicate each other. */}
         {onShowBrowser && (
-          <button type="button" className="mshell__header-action mshell__browser" aria-label={t('shortcuts.showBrowser')} onClick={onShowBrowser}>
+          <Button variant="subtle" size="lg" icon className="mobile-header-icon mshell__browser" aria-label={t('shortcuts.showBrowser')} onClick={onShowBrowser}>
             {Ico.globe(16)}
-          </button>
+          </Button>
         )}
         {callShortcut && !fabCall && (
-          <button
-            type="button"
-            className={`mshell__header-action mshell__call${callShortcut.live ? ' is-live' : ''}`}
+          <Button
+            variant="tinted" icon
+            className={`mshell__call${callShortcut.live ? ' is-live' : ''}`}
             aria-label={callShortcut.label}
             aria-disabled={callShortcut.disabled || undefined}
             onClick={callShortcut.disabled ? undefined : callShortcut.onClick}
           >
             {Ico.voice(20)}
-          </button>
+          </Button>
         )}
       </header>
 
@@ -347,14 +345,14 @@ export default function MobileShell({
       </MobileChatHeaderTarget.Provider>
 
       {fabCall && (
-        <button
-          type="button"
+        <Button
+          variant="primary" icon
           className={`mshell__fab mshell__fab--call${fabCall.live ? ' is-live' : ''}`}
           aria-label={fabCall.label}
           onClick={fabCall.onClick}
         >
           {Ico.voice(20)}
-        </button>
+        </Button>
       )}
 
       {showFab && !fabCall && (
@@ -366,8 +364,7 @@ export default function MobileShell({
             aria-hidden="true"
           />
           <div className={`mshell__fab-menu ${fabMenuOpen ? 'is-open' : ''}`} role="menu" /* ds-ignore: speed-dial that grows out of the FAB, with its own scrim and two-line rows */>
-            <button
-              type="button"
+            <Button variant="menu-item"
               role="menuitem"
               className="mshell__fab-menu-item"
               onClick={() => {
@@ -383,9 +380,8 @@ export default function MobileShell({
                   <span className="mshell__fab-menu-secondary">{t('mobile.inProject', { project: fabProject.name })}</span>
                 )}
               </span>
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button variant="menu-item"
               role="menuitem"
               className="mshell__fab-menu-item"
               onClick={() => {
@@ -397,10 +393,10 @@ export default function MobileShell({
               <span className="mshell__fab-menu-text">
                 <span className="mshell__fab-menu-primary">{t('mobile.newProject')}</span>
               </span>
-            </button>
+            </Button>
           </div>
-          <button
-            type="button"
+          <Button
+            variant="primary" icon
             className={`mshell__fab ${fabMenuOpen ? 'is-open' : ''}`}
             aria-label={fabMenuOpen ? t('mobile.closeCreateMenu') : t('mobile.createNew')}
             aria-expanded={fabMenuOpen}
@@ -408,7 +404,7 @@ export default function MobileShell({
             onClick={() => setFabMenuOpen((v) => !v)}
           >
             {Ico.plus(20)}
-          </button>
+          </Button>
         </>
       )}
 
@@ -429,14 +425,12 @@ export default function MobileShell({
             )}
             {!navTitleHidden && <span className="mshell__drawer-title">{navTitle || productName(STOCK_PRODUCT_NAME)}</span>}
           </div>
-          <button
-            type="button"
-            className="mshell__close"
+          <Button variant="subtle" size="lg" icon className="shrink-0"
             aria-label={t('mobile.closeMenu')}
             onClick={closeDrawer}
           >
             {Ico.close(16)}
-          </button>
+          </Button>
         </div>
 
         <nav className="mshell__drawer-body">
@@ -445,9 +439,8 @@ export default function MobileShell({
               square border-bottom (matching the section rows) — a border on
               the rounded row button itself curved oddly at the corners. */}
           <div className="mshell-accordion">
-            <button
-              type="button"
-              className={`mshell-row mshell-row--top ${route === 'home' || route === 'task' ? 'is-active' : ''}`}
+            <Button variant="menu-item"
+              className={`mshell-row ${route === 'home' || route === 'task' ? 'is-active' : ''}`}
               onClick={() => handleNavigate('home')}
             >
               <span className="mshell-row__text">
@@ -455,7 +448,7 @@ export default function MobileShell({
                 <span className="mshell-row__secondary">{t('mobile.chatSubtitle')}</span>
               </span>
               <span className="mshell-row__chev">{Ico.chevronRight(14)}</span>
-            </button>
+            </Button>
             {/* The newest chats, under Chat: a Recents line with See all at
                 its end, then the chats on a guide line. See all opens every
                 chat here, so the drawer needs no Tasks section. */}
@@ -464,26 +457,23 @@ export default function MobileShell({
                 <div className="mshell-recents__head">
                   <span className="mshell-recents__label">{t('mobile.recents')}</span>
                   {tasksList.length > RECENT_CHATS && (
-                    <button
-                      type="button"
-                      className="mshell-recents__more"
+                    <Button variant="link" size="sm" className="mshell-recents__more"
                       aria-expanded={allChats}
                       onClick={() => setAllChats((v) => !v)}
                     >
                       {allChats ? t('mobile.showFewer') : t('mobile.seeAllCount', { count: tasksList.length })}
-                    </button>
+                    </Button>
                   )}
                 </div>
                 <div className="mshell-recent-chats">
                   {(allChats ? tasksList : tasksList.slice(0, RECENT_CHATS)).map((task) => (
-                    <button
+                    <Button variant="menu-item"
                       key={task.id}
-                      type="button"
                       className={`mshell-recent-chat${route === 'task' && currentTask?.id === task.id ? ' is-active' : ''}`}
                       onClick={() => handleTaskTap(task.id)}
                     >
                       {task.title || t('mobile.untitledTask')}
-                    </button>
+                    </Button>
                   ))}
                 </div>
               </div>
@@ -495,14 +485,12 @@ export default function MobileShell({
               closing the offer leaves the drawer as it was. */}
           {desktopOfferAvailable() && (
             <div className="mshell-accordion">
-              <button
-                type="button"
-                className="mshell-accordion__head"
+              <Button variant="mobile-section"
                 aria-haspopup="dialog"
                 onClick={() => setCodeOfferOpen(true)}
               >
                 <span className="mshell-accordion__label">{t('workspaceMode.code')}</span>
-              </button>
+              </Button>
             </div>
           )}
 
@@ -590,15 +578,13 @@ export default function MobileShell({
           })}
 
           <div className="mshell-accordion">
-            <button
-              type="button"
-              className="mshell-accordion__head"
+            <Button variant="mobile-section"
               onClick={() => handleNavigate('artifacts')}
             >
               <span className="mshell-accordion__label">{t('sidebar.nav.artifacts')}</span>
               {artifactCount > 0 && <span className="mshell-accordion__count">{artifactCount}</span>}
               <span className="mshell-accordion__chev">{Ico.chevronRight(16)}</span>
-            </button>
+            </Button>
           </div>
 
           {/* Connect + Settings are top-level nav too, so render them with
@@ -609,27 +595,23 @@ export default function MobileShell({
               the drawer reads as one consistent list (the accordion
               border-bottom + :last-of-type rule handles separators). */}
           <div className="mshell-accordion">
-            <button
-              type="button"
-              className="mshell-accordion__head"
+            <Button variant="mobile-section"
               onClick={() => handleNavigate('customize')}
             >
               <span className="mshell-accordion__label">{t('sidebar.nav.connectApps')}</span>
               <span className="mshell-accordion__chev">{Ico.chevronRight(16)}</span>
-            </button>
+            </Button>
           </div>
           {/* Memories and Skills library are intentionally omitted —
               those surfaces are desktop-focused (file editor, skill
               code editor) and don't read well at phone widths. */}
           <div className="mshell-accordion">
-            <button
-              type="button"
-              className="mshell-accordion__head"
+            <Button variant="mobile-section"
               onClick={() => handleNavigate('settings')}
             >
               <span className="mshell-accordion__label">{t('sidebar.settings')}</span>
               <span className="mshell-accordion__chev">{Ico.chevronRight(16)}</span>
-            </button>
+            </Button>
           </div>
           {accountUser && <MobileOrganizationPicker key={accountUser.sub} user={accountUser} />}
         </nav>
@@ -642,9 +624,9 @@ export default function MobileShell({
             <span className="mshell__drawer-account" title={accountUser.email || ''}>
               {accountUser.email || accountUser.name || t('mobile.signedIn')}
             </span>
-            <button type="button" className="mshell__logout" onClick={() => setLogoutOpen(true)}>
+            <Button variant="danger" size="lg" className="shrink-0" onClick={() => setLogoutOpen(true)}>
               {t('mobile.logOut')}
-            </button>
+            </Button>
           </div>
         )}
       </aside>

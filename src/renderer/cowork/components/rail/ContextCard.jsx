@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { projectLabelByName } from '../../lib/projectLabel';
 import clsx from 'clsx';
 import Ico from '../Icons';
-import { Tooltip } from '../ui';
+import { Button, Tooltip } from '../ui';
 import {
   attachmentRawUrl,
   deleteAttachment,
@@ -118,14 +118,9 @@ function MemoryRow({ entry, onOpen }) {
   const descriptionKey = MEMORY_DESCRIPTIONS[entry.category];
   return (
     <Tooltip content={descriptionKey ? t(descriptionKey) : undefined}>
-      <button
-        type="button"
+      <Button variant="menu-item"
         onClick={onOpen}
-        className={clsx(
-          'group grid items-center gap-2 rounded-card-row px-1 py-1 text-left',
-          'cursor-pointer transition-colors hover:bg-surface-2',
-          'border-0 bg-transparent w-full grid-cols-[14px_minmax(0,1fr)_auto] [font:inherit]'
-        )}
+        className="context-file"
       >
         <span className="text-ink-4 inline-flex flex-none">{Ico.code(14)}</span>
         <span className="block truncate text-sm text-ink min-w-0">
@@ -134,7 +129,7 @@ function MemoryRow({ entry, onOpen }) {
         {entry.modifiedAt && (
           <span className="text-xs text-ink-4">{relativeAge(entry.modifiedAt)}</span>
         )}
-      </button>
+      </Button>
     </Tooltip>
   );
 }
@@ -227,7 +222,10 @@ function ContextFileRow({ file, onOpen, onRequestDelete, deletable = true }) {
       role="button"
       tabIndex={0}
       onClick={onOpen}
-      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen?.(); } }}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen?.(); }
+      }}
       title={`${file.path}${file.size ? ` · ${Math.ceil(file.size / 1024)} KB` : ''}`}
       className={clsx(
         'group grid items-center gap-2 rounded-card-row px-1 py-1 text-left',
@@ -255,8 +253,8 @@ function ContextFileRow({ file, onOpen, onRequestDelete, deletable = true }) {
         ) : null}
         {canDelete && (
           <Tooltip content={t('rail.context.deleteFile')}>
-            <button
-              type="button"
+            <Button
+              variant="subtle" icon
               aria-label={t('rail.context.deleteFileAriaLabel', { name: file.path || file.name })}
               onClick={(e) => {
                 // Don't let the click bubble up to the row — that
@@ -265,16 +263,10 @@ function ContextFileRow({ file, onOpen, onRequestDelete, deletable = true }) {
                 e.stopPropagation();
                 onRequestDelete(file);
               }}
-              className={clsx(
-                'absolute inset-0 inline-flex items-center justify-end',
-                'opacity-0 group-hover:opacity-100 focus-visible:opacity-100',
-                'transition-opacity rounded',
-                'text-ink-4 hover:text-danger',
-                'bg-transparent border-0 cursor-pointer p-0',
-              )}
+              className="context-file-delete absolute inset-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
             >
               {Ico.trash(14)}
-            </button>
+            </Button>
           </Tooltip>
         )}
       </span>
@@ -321,8 +313,7 @@ function ReferenceRow({ file, icon, openNamedLabel, openLabel, onRequestDelete }
         </span>
         {onRequestDelete && (
           <Tooltip content={t('rail.context.removeFromProjectFiles')}>
-            <button
-              type="button"
+            <Button variant="subtle" size="xxs" icon
               aria-label={t('rail.context.removeFromProjectFilesAriaLabel', { name: file.name || t('rail.context.fileFallbackName') })}
               onClick={(e) => {
                 // Don't let the click bubble up to the row — that would
@@ -330,14 +321,9 @@ function ReferenceRow({ file, icon, openNamedLabel, openLabel, onRequestDelete }
                 e.stopPropagation();
                 onRequestDelete(file);
               }}
-              className={clsx(
-                'inline-flex items-center justify-center rounded',
-                'text-ink-4 hover:text-danger',
-                'bg-transparent border-0 cursor-pointer p-0',
-              )}
             >
               {Ico.trash(14)}
-            </button>
+            </Button>
           </Tooltip>
         )}
       </span>
@@ -820,18 +806,12 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
             </p>
           )}
           {!hasAnyProjectFiles && !uploadBusy && canWriteFiles && (
-            <button
-              type="button"
+            <Button variant="subtle" size="sm" block className="rail-empty-action"
               onClick={() => fileInputRef.current?.click()}
-              className={clsx(
-                'flex items-center gap-2 px-1 py-1 rounded-card-row',
-                'text-sm text-ink-4 hover:text-ink hover:bg-surface-2',
-                'cursor-pointer bg-transparent border-0 text-left',
-              )}
             >
               <span className="text-ink-4 inline-flex flex-none">{Ico.upload(14)}</span>
               <span>{t('rail.context.emptyProjectFiles')}</span>
-            </button>
+            </Button>
           )}
           {hasAnyProjectFiles && (
             <div
@@ -900,22 +880,15 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
             <Tooltip content={t('rail.context.attachToTask')}>
               {/* Native title only while disabled — a disabled button fires no
                   hover/focus events, so the styled Tooltip can't open. */}
-              <button
-                type="button"
+              <Button variant="subtle" size="xxs" icon
                 aria-label={t('rail.context.attachToTask')}
+                className="has-disabled-hint"
                 title={taskUploadBusy ? t('rail.context.uploading') : undefined}
                 disabled={taskUploadBusy}
                 onClick={() => taskUploadInputRef.current?.click()}
-                className={clsx(
-                  'inline-flex items-center justify-center',
-                  'h-5 w-5 rounded',
-                  'text-ink-4 hover:text-ink hover:bg-surface-2',
-                  'transition-colors bg-transparent border-0 cursor-pointer',
-                  'disabled:opacity-50 disabled:cursor-wait',
-                )}
               >
                 {Ico.plus(14)}
-              </button>
+              </Button>
             </Tooltip>
           </div>
           <input
@@ -955,14 +928,8 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
             </p>
           )}
           {!attachmentsLoading && !attachmentsError && sessionAttachments.length === 0 && !taskUploadBusy && (
-            <button
-              type="button"
+            <Button variant="subtle" size="sm" block className="rail-empty-action"
               onClick={() => taskUploadInputRef.current?.click()}
-              className={clsx(
-                'flex items-center gap-2 px-1 py-1 rounded-card-row',
-                'text-sm text-ink-4 hover:text-ink hover:bg-surface-2',
-                'cursor-pointer bg-transparent border-0 text-left',
-              )}
             >
               {/* Same attach-paperclip glyph the empty-state used,
                   but the row is now an active "click to upload"
@@ -971,7 +938,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
                   list is empty and the user might miss the header. */}
               <span className="text-ink-4 inline-flex flex-none">{Ico.attach(14)}</span>
               <span>{t('rail.context.emptyTaskUploads')}</span>
-            </button>
+            </Button>
           )}
           {!attachmentsLoading
             && sessionAttachments.map((item) => {

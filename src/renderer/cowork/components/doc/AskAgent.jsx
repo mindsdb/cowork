@@ -1,6 +1,7 @@
 // "Edit with agent": what the person wants changed (or written) at the blocks
 // they picked, sent to the chat with the quote. A comment on those blocks
 // (`target.mode` 'comment') is written in the same box, in the inbox's words.
+import Button from '../ui/Button';
 import { useState } from 'react';
 import FloatPanel from './FloatPanel';
 import { useTranslation } from '../../../lib/i18n';
@@ -34,9 +35,9 @@ export default function AskAgent({ target, onSubmit, onCancel }) {
           }}
           onBlur={() => setTimeout(() => !text && onCancel(), 150)}
         />
-        <button type="button" className="doc-float__btn doc-float__btn--agent" onMouseDown={(e) => e.preventDefault()} onClick={() => onSubmit(text)} disabled={!text.trim()}>
+        <Button variant="subtle" size="sm" className="doc-agent-action" onMouseDown={(e) => e.preventDefault()} onClick={() => onSubmit(text)} disabled={!text.trim()}>
           {comment ? tArtifacts('comments.composer.send') : t('ask.send')}
-        </button>
+        </Button>
       </div>
     </FloatPanel>
   );

@@ -1,3 +1,4 @@
+import Button from '../../ui/Button';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { limitArtifactFrames } from '../artifactPreviewUtils';
 import { HTML_COMPARISON_PARENT_SOURCE, HTML_COMPARISON_SOURCE } from './htmlComparisonRuntime';
@@ -99,22 +100,22 @@ export function ArtifactHtmlComparison({
       )}
 
       <div className="artifact-visual-pane-tabs" role="tablist" aria-label={t('comparison.side')}>
-        <button
-          type="button"
+        <Button
+          variant="subtle" size="sm"
           role="tab"
           aria-selected={activePane === 'before'}
           onClick={() => selectPane('before')}
         >
           {t('comparison.before')}
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="subtle" size="sm"
           role="tab"
           aria-selected={activePane === 'after'}
           onClick={() => selectPane('after')}
         >
           {t('comparison.after')}
-        </button>
+        </Button>
       </div>
 
       <div className="artifact-visual-compare-grid" data-active-pane={activePane}>

@@ -31,11 +31,6 @@ import { productName } from '../../lib/deploymentBrand';
 import { getDraft, setDraft } from '../lib/draftStore';
 import i18n, { useTranslation } from '../../lib/i18n';
 
-// A link-style button inside a sentence, as Settings draws one: no padding,
-// so it keeps the sentence's baseline and spacing.
-const INLINE_LINK_BTN =
-  'bg-transparent border-none p-0 cursor-pointer text-accent underline text-[length:inherit] [font-family:inherit]';
-
 // ── Boot choreography ───────────────────────────────────────────────────
 //
 // One single orb element travels through every phase. Putting two
@@ -56,7 +51,7 @@ const INLINE_LINK_BTN =
 //                will sit. Eased with a slight bounce so the move
 //                reads as deliberate, not abrupt.
 //   morphing   — at the resting position the dot scales back up
-//                to its rest size (1×, 42px). The orb's state
+//                to its rest size (1×, 40px). The orb's state
 //                crossfades from thinking to idle as the satellite
 //                slows to its idle orbit.
 //   typing     — typewriter — the greeting types out beside the
@@ -90,7 +85,7 @@ const BLOCKED_ARRIVAL_SETTLE_MS = 5000;
 
 // (Sizing for each visual layer is hard-coded in the JSX below —
 // the big thinking orb is 64px, the dot is 10px, the idle orb is
-// 42px. No constants extracted because each value is referenced
+// 40px. No constants extracted because each value is referenced
 // exactly once.)
 
 // `boot-fadein` lives in globals.css alongside the global `fadein-up`
@@ -248,13 +243,8 @@ function finishedLine(t, task, summary) {
    task. A running task's marker pulses; a finished one's is a check. */
 function HomeTaskRow({ marker, title, line, onClick, testId }) {
   return (
-    <button
-      type="button"
-      // <button> (not <div>) so the global `button { -webkit-app-region:
-      // no-drag }` rule fires — otherwise the window-shell drag region
-      // swallows mousedown. The utilities below reset the button chrome so
-      // it matches the prior <div> layout; `.task-row` owns the rest.
-      className="task-row border-0 bg-transparent text-left font-[inherit] text-inherit w-full"
+    <Button variant="menu-item"
+      className="task-row"
       onClick={onClick}
       aria-label={title}
       data-testid={testId}
@@ -265,7 +255,7 @@ function HomeTaskRow({ marker, title, line, onClick, testId }) {
         <div className="text-sm text-[var(--ink-3)] mt-0.5 truncate">{line}</div>
       </div>
       <span className="inline-flex text-[var(--ink-4)] mt-1">{Ico.chevRight(14)}</span>
-    </button>
+    </Button>
   );
 }
 
@@ -277,7 +267,7 @@ function FinishedRow({ task, summary, onSelect }) {
   }, [task, state]);
   return (
     <HomeTaskRow
-      marker={<span aria-hidden="true" className="inline-flex shrink-0 text-success mt-[3px]">{Ico.check(14)}</span>}
+      marker={<span aria-hidden="true" className="inline-flex shrink-0 text-success mt-1">{Ico.check(14)}</span>}
       title={task.title}
       line={finishedLine(t, task, summary)}
       onClick={() => {
@@ -296,7 +286,7 @@ function ActiveList({ tasks, finished = [], onSelect, onClear }) {
   const { t } = useTranslation('shell');
   if (!tasks.length && !finished.length) return null;
   return (
-    <div className="w-full max-w-[640px] mt-9">
+    <div className="w-full max-w-[640px] mt-8">
       <div className="flex items-center mb-2 py-0 px-1">
         <div className="text-sm font-semibold text-[var(--ink-2)] tracking-[0.02em]">{t('home.active')}</div>
         <div className="flex-1" />
@@ -779,7 +769,7 @@ export default function HomeView({
   //      'collapsing', stays visible through 'traveling' (so the
   //      travel from centre → rest position has something for the
   //      eye to follow), fades out during 'morphing'.
-  //   3. IdleOrb — the 42px idle/thinking stack the home view ends
+  //   3. IdleOrb — the 40px idle/thinking stack the home view ends
   //      on. Fades in + scales up from the dot during 'morphing'.
   const isCentered = phase === 'loading' || phase === 'collapsing';
   const isEarlyBoot = phase === 'loading' || phase === 'collapsing' || phase === 'traveling';
@@ -1122,7 +1112,7 @@ export default function HomeView({
       data-mobile-compose={isMobile && showInteractiveSurface && !blocked || undefined}
       data-mobile-grid={showMobileGrid || undefined}
       data-home-page
-      className="relative flex-1 overflow-auto flex flex-col items-center justify-center pt-0 px-10 pb-[60px] bg-transparent mode-enter"
+      className="relative flex-1 overflow-auto flex flex-col items-center justify-center pt-0 px-10 pb-16 bg-transparent mode-enter"
     >
       {desktopWelcome && (
         // Out of the flow, so the centred greeting and composer do not move
@@ -1131,20 +1121,19 @@ export default function HomeView({
         // narrower panes, and longer languages and the plan offer widen them.
         <div
           role="status"
-          className="absolute top-[52px] left-1/2 -translate-x-1/2 z-10 max-w-[calc(100%-32px)] flex items-center gap-2 w-max rounded-lg border border-line bg-surface-2 pl-4 pr-1.5 py-1 text-sm text-ink-2 shadow-sm"
+          className="absolute top-16 left-1/2 -translate-x-1/2 z-10 max-w-[calc(100%-32px)] flex items-center gap-2 w-max rounded-lg border border-line bg-surface-2 pl-4 pr-1.5 py-1 text-sm text-ink-2 shadow-sm"
         >
           <span className="min-w-0">{t('home.signupWelcome.fromDesktop', { product: productName('Cowork') })}</span>
-          <button
-            type="button"
-            className="mini-icon-btn shrink-0"
+          <Button variant="subtle" size="xxs" icon
+            className="shrink-0"
             aria-label={t('home.signupWelcome.dismiss')}
             onClick={() => setDesktopWelcome(false)}
           >
             {Ico.close(12)}
-          </button>
+          </Button>
         </div>
       )}
-      <div className="home-upgrade-actions absolute top-3.5 right-3.5 z-10 flex items-center gap-2">
+      <div className="home-upgrade-actions absolute top-4 right-4 z-10 flex items-center gap-2">
         <HomeUpgradeButton />
         {onOpenGallery && (
           <Button variant="default" size="sm" onClick={onOpenGallery}>
@@ -1153,13 +1142,10 @@ export default function HomeView({
         )}
         {topShortcuts}
       </div>
-      {/* Deliberate exception to the .s-* ladder. This is the home hero, and
-          the ladder has no rung between s-h1 (28px) and s-display (44px): 28px
-          is dwarfed by the 42px orb, 44px wraps to two lines in the 640px
-          column. So it sits at a bespoke 36px (text-3xl), balanced against the
-          orb. Always flex-start — the orb stays at its REST flow position
-          (ml -58) and moves via translateX during boot. */}
-      <h1 hidden={showMobileGrid} className="home-greeting-row font-[family-name:var(--font-display)] text-3xl font-semibold tracking-[-0.004em] text-strong mt-0 mx-0 mb-7 w-full max-w-[var(--composer-max-width,640px)] flex items-center gap-4 justify-start">
+      {/* The orb stays at its rest position beside the greeting and moves
+          via translateX during boot. Its negative margin offsets its width
+          plus the gap so the text starts at the composer edge. */}
+      <h1 hidden={showMobileGrid} className="home-greeting-row font-[family-name:var(--font-display)] text-3xl font-semibold tracking-[-0.004em] text-strong mt-0 mx-0 mb-6 w-full max-w-[var(--composer-max-width,640px)] flex items-center gap-4 justify-start">
         <span
           ref={orbRef}
           // inline-flex (not inline-block) keeps the container out of the inline
@@ -1167,8 +1153,9 @@ export default function HomeView({
           // px relative to the text. The visual layers inside are absolutely
           // positioned, so this align/justify only sets the OUTER vertical
           // alignment with the greeting.
-          className="home-orb relative w-[42px] h-[42px] shrink-0 ml-[-58px] inline-flex items-center justify-center"
+          className="home-orb relative w-10 h-10 shrink-0 inline-flex items-center justify-center"
           style={{
+            marginLeft: 'calc(-1 * (var(--space-10) + var(--space-4)))',
             // Dynamic: the container only translates (centre during boot, rest
             // during travel), fades in once the centre-offset lands, and swaps
             // its per-phase transition + will-change. Identity → 'none' so it
@@ -1212,7 +1199,7 @@ export default function HomeView({
                  size for typing → idle, with the existing
                  idle/thinking activity crossfade. */}
           <span
-            className="absolute top-1/2 left-1/2 w-[42px] h-[42px] pointer-events-none"
+            className="absolute top-1/2 left-1/2 w-full h-full pointer-events-none"
             style={{
               transform: `translate(-50%, -50%) scale(${idleLayerScale})`,
               opacity: idleLayerOpacity,
@@ -1220,7 +1207,7 @@ export default function HomeView({
             }}
           >
             <OrbitMorph
-              size={42}
+              size={40}
               state="idle"
               paused={idlePaused}
               style={{
@@ -1230,7 +1217,7 @@ export default function HomeView({
               }}
             />
             <OrbitMorph
-              size={42}
+              size={40}
               state="thinking"
               paused={thinkingPaused}
               style={{
@@ -1263,10 +1250,10 @@ export default function HomeView({
         <div className="home-compose-area w-full flex flex-col items-center [animation:boot-fadein_500ms_ease-out_both]">
           {blocked ? (
             <div className="home-connect-card">
-              <span className="w-9 h-9 rounded-[9px] inline-flex items-center justify-center bg-[var(--primary-50)] text-[var(--primary-700)] shrink-0">{Ico.key(20)}</span>
+              <span className="w-9 h-9 rounded-lg inline-flex items-center justify-center bg-[var(--primary-50)] text-[var(--primary-700)] shrink-0">{Ico.key(20)}</span>
               <div className="home-connect-card__body">
                 <div className="text-base font-[650] text-strong">{PLATFORM_UI ? t('home.connectProvider.title') : t('home.connectProvider.operatorTitle')}</div>
-                <div className="text-sm text-[var(--ink-2)] mt-[3px]">{PLATFORM_UI
+                <div className="text-sm text-[var(--ink-2)] mt-1">{PLATFORM_UI
                   ? t(billingCopyKey('home.connectProvider.body'))
                   : t('home.connectProvider.operatorBody')}</div>
               </div>
@@ -1374,16 +1361,14 @@ export default function HomeView({
             {startFallback && (
               <p className="mt-3 mb-0 w-full max-w-[var(--composer-max-width,640px)] text-13 text-ink-2">
                 {startFallback.before}
-                <button
-                  type="button"
-                  className={INLINE_LINK_BTN}
+                <Button variant="link"
                   onClick={() => {
                     onPickUseCaseStart(startFallback.target.id);
                     setComposerFocusRequest((n) => n + 1);
                   }}
                 >
                   {startFallback.target.label}
-                </button>
+                </Button>
                 {startFallback.after}
               </p>
             )}

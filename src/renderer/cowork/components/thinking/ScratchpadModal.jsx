@@ -8,10 +8,12 @@
 // Code is syntax-highlighted via prism (CodeBlock component) and uses
 // JetBrains Mono for the editor font. Theme follows body[data-theme].
 
+import Button from '../ui/Button';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
 import Ico from '../Icons';
 import { Badge } from '../ui';
+import { Switch } from '../ui/Switch';
 import { Modal, ModalBody, ModalHeader, ModalToolbar } from '../ui/Modal';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { CodeBlock } from './CodeBlock';
@@ -123,32 +125,17 @@ export function ScratchpadModal({ open, onClose, steps = [], focusStepId = null 
           onClose={onClose}
         />
 
-        {/* Tab strip — only when more than one pad. Inline styles via
-            CSS variables (instead of Tailwind utility classes) so the
-            tab chrome inherits the same dark / light theming the rest
-            of the modals use; the previous Tailwind `bg-accent/15`
-            etc. didn't have dark-mode partners and rendered as too-
-            saturated stripes against the navy surface. */}
         {tabs.length > 1 && (
-          <ModalToolbar flush style={{ padding: '0 8px', gap: 2, overflowX: 'auto' }}>
+          <ModalToolbar flush style={{ padding: '0 var(--space-2)', gap: 'var(--space-0-5)', overflowX: 'auto' }}>
             {tabs.map((t) => {
               const active = t.id === activeTabId;
               return (
-                <button
+                <Button
                   key={t.id}
-                  type="button"
+                  variant="tab"
                   onClick={() => setActiveTabId(t.id)}
-                  className="relative inline-flex items-center gap-2 shrink-0 py-2.5 px-3 bg-transparent border-0 cursor-pointer font-[family-name:var(--font-display)] text-sm font-medium tracking-[0] [transition:color_var(--dur-hover)_ease]"
-                  // Colour is active-state driven; the hover tint only applies to
-                  // inactive tabs, so it stays a conditional JS handler rather
-                  // than a CSS :hover (which can't see `active`).
-                  style={{ color: active ? 'var(--ink)' : 'var(--ink-3)' }}
-                  onMouseOver={(e) => {
-                    if (!active) e.currentTarget.style.color = 'var(--ink-2)';
-                  }}
-                  onMouseOut={(e) => {
-                    if (!active) e.currentTarget.style.color = 'var(--ink-3)';
-                  }}
+                  className="scratchpad-tab"
+                  aria-pressed={active}
                 >
                   <span className="overflow-hidden text-ellipsis whitespace-nowrap max-w-[180px]" title={t.name}>{t.name}</span>
                   <Badge
@@ -157,9 +144,9 @@ export function ScratchpadModal({ open, onClose, steps = [], focusStepId = null 
                     className="min-w-[18px] justify-center tabular-nums"
                   >{t.cells.length}</Badge>
                   {active && (
-                    <span aria-hidden className="absolute left-2 right-2 bottom-[-1px] h-[2px] rounded-[1px] bg-accent" />
+                    <span aria-hidden className="absolute left-2 right-2 -bottom-px h-[2px] rounded-full bg-accent" />
                   )}
-                </button>
+                </Button>
               );
             })}
           </ModalToolbar>
@@ -379,10 +366,6 @@ function CellView({ cell, index, total, focused = false }) {
   );
 }
 
-// Material-style switch for the "Show code" affordance. Reads as
-// a labelled toggle: the word "Code" with a 32×18 track + 14px
-// thumb to its right. On = accent fill, off = surface-2. Both
-// states inherit theme via CSS variables so dark/light Just Work.
 function CodeToggle({ checked, onChange, isToolCall = false }) {
   const { t } = useTranslation('chat');
   const label = isToolCall ? t('scratchpad.args') : t('scratchpad.code');
@@ -390,30 +373,10 @@ function CodeToggle({ checked, onChange, isToolCall = false }) {
     ? (checked ? t('scratchpad.hideArgs') : t('scratchpad.showArgs'))
     : (checked ? t('scratchpad.hideCode') : t('scratchpad.showCode'));
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={!!checked}
-      aria-label={ariaLabel}
-      onClick={() => onChange?.(!checked)}
-      className="inline-flex items-center gap-2 shrink-0 py-1 px-1.5 bg-transparent border-0 rounded-md cursor-pointer font-[family-name:var(--font-body)] text-sm font-medium text-ink-3 hover:text-ink-2 [transition:color_var(--dur-hover)_ease]"
-    >
+    <label className="inline-flex items-center gap-2 shrink-0 py-1 px-1.5 cursor-pointer font-body text-sm font-medium text-ink-3 hover:text-ink-2">
       <span>{label}</span>
-      <span
-        aria-hidden
-        className="relative inline-block w-8 h-[18px] rounded-full [transition:background_var(--dur-hover)_ease]"
-        style={{
-          background: checked
-            ? 'var(--accent)'
-            : 'color-mix(in srgb, var(--ink) 18%, transparent)',
-        }}
-      >
-        <span
-          className="absolute top-0.5 w-[14px] h-[14px] rounded-full bg-white shadow-[0_1px_2px_rgba(15,16,17,0.18)] [transition:left_var(--dur-hover)_var(--ease-in-out)]"
-          style={{ left: checked ? 16 : 2 }}
-        />
-      </span>
-    </button>
+      <Switch size="sm" checked={!!checked} aria-label={ariaLabel} onCheckedChange={(next) => onChange?.(next)} />
+    </label>
   );
 }
 

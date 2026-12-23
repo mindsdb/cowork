@@ -44,7 +44,7 @@ export function ModeSwitch({ ariaLabel, value, options, onChange, className = ''
     <Toolbar.Root
       aria-label={ariaLabel}
       className={`artifact-mode-switch absolute left-1/2 bottom-1 z-20 h-[32px]
-        flex items-center gap-0.5 px-1 rounded-[46px] motion-reduce:!animate-none ${className}`}
+        flex items-center gap-0.5 px-1 rounded-full motion-reduce:!animate-none ${className}`}
       style={{
         transform: 'translateX(-50%)',
         background: 'color-mix(in srgb, var(--surface) 92%, transparent)',

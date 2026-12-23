@@ -124,16 +124,15 @@ function SentImages({ images }) {
 // composer's ghost-button treatment at reply size.
 function ReplyAction({ icon, label, onClick, disabled = false, busy = false }) {
   return (
-    <button
-      type="button"
-      className="artifact-quick-edit-action"
+    <Button variant="subtle" size="xxs"
+      className="whitespace-nowrap"
       disabled={disabled || busy}
       aria-busy={busy || undefined}
       onClick={onClick}
     >
       {busy ? <Spinner /> : icon}
       <span>{label}</span>
-    </button>
+    </Button>
   );
 }
 
@@ -596,9 +595,7 @@ export function QuickEditBar({
               the folded thread doesn't hold a hidden focused button. */}
           <div className="artifact-quick-edit-thread-head">
             <Tooltip content={t('quickEdit.hide')}>
-              <button
-                type="button"
-                className="mini-icon-btn artifact-quick-edit-hide"
+              <Button variant="subtle" size="xxs" icon className="artifact-quick-edit-hide"
                 aria-label={t('quickEdit.hide')}
                 onClick={(e) => {
                   setThreadOpen(false);
@@ -606,7 +603,7 @@ export function QuickEditBar({
                 }}
               >
                 {Ico.chevDown(14)}
-              </button>
+              </Button>
             </Tooltip>
           </div>
           <div className="artifact-quick-edit-thread-inner" ref={threadInnerRef}>
@@ -698,14 +695,13 @@ export function QuickEditBar({
               <span className="artifact-quick-edit-queued-tag">{t('quickEdit.queued')}</span>
               <span className="artifact-quick-edit-queued-text">{entry.text}</span>
               <Tooltip content={t('quickEdit.removeQueued')}>
-                <button
-                  type="button"
-                  className="mini-icon-btn shrink-0"
+                <Button variant="subtle" size="xxs" icon
+                  className="shrink-0"
                   aria-label={t('quickEdit.removeQueued')}
                   onClick={() => removeQueued?.(entry.id)}
                 >
                   {Ico.close(12)}
-                </button>
+                </Button>
               </Tooltip>
             </li>
           ))}
@@ -729,8 +725,8 @@ export function QuickEditBar({
             // Chat only: the bar is a way into the chat, for questions too.
             placeholder={direct ? t('quickEdit.placeholder') : t('quickEdit.placeholderChat')}
             aria-label={t('quickEdit.inputLabel')}
-            className="flex-1 min-w-0 resize-none outline-none border-0 bg-transparent\n              text-base max-sm:text-[16px] leading-[24px] text-ink placeholder:text-ink-4 px-1 overflow-y-hidden"
-            style={{ fontFamily: 'inherit', height: 24 }}
+            className="flex-1 min-w-0 resize-none outline-none border-0 bg-transparent\n              text-base max-sm:text-[16px] text-ink placeholder:text-ink-4 px-1 overflow-y-hidden"
+            style={{ fontFamily: 'inherit', height: 24, lineHeight: '24px' }}
             onChange={(e) => { setText(e.target.value); requestAnimationFrame(grow); }}
             onPaste={attachments.onPaste}
             onKeyDown={(e) => {
@@ -742,21 +738,13 @@ export function QuickEditBar({
           />
           {picker && <div className="artifact-quick-edit-picker">{picker}</div>}
           <Tooltip content={t('quickEdit.send')}>
-            <button
-              type="button"
+            <Button variant="primary" size="xs" icon className="shrink-0 artifact-quick-edit-send"
               aria-label={t('quickEdit.send')}
               disabled={!canSend}
               onClick={submit}
-              className={[
-                'artifact-quick-edit-send w-[24px] h-[24px] rounded-full flex items-center justify-center shrink-0',
-                'border-0 p-0 transition-[background,opacity,transform] active:scale-[.92]',
-                canSend
-                  ? 'bg-[#146573] text-white opacity-100 cursor-pointer'
-                  : 'bg-transparent text-ink opacity-45 cursor-default',
-              ].join(' ')}
             >
               <ArrowUpIcon />
-            </button>
+            </Button>
           </Tooltip>
         </div>
         <FileDropOverlay active={attachments.isDragging} label={t('imageAttachments.drop')} />

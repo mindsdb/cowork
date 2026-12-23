@@ -284,7 +284,7 @@ export function Combobox({
                 guard the padding alone renders as a blank strip above the
                 results. `:empty` only matches when there are truly no
                 child nodes, which is exactly the has-results case here. */}
-            <BaseCombobox.Empty className="empty:p-0 px-3.5 py-2.5 text-sm text-ink-4">
+            <BaseCombobox.Empty className="empty:p-0 px-3 py-2.5 text-sm text-ink-4">
               {emptyText}
             </BaseCombobox.Empty>
             <BaseCombobox.List
@@ -307,7 +307,7 @@ export function Combobox({
               {(group) => (
                 <BaseCombobox.Group key={group.key} items={group.items} className={group.className}>
                   {group.name && (
-                    <BaseCombobox.GroupLabel className="pt-2 px-3.5 pb-[3px] text-sm text-ink-4 select-none">
+                    <BaseCombobox.GroupLabel className="pt-2 px-3 pb-[3px] text-sm text-ink-4 select-none">
                       {group.name}
                     </BaseCombobox.GroupLabel>
                   )}

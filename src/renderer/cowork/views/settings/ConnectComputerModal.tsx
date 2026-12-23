@@ -109,7 +109,7 @@ export function ConnectComputerModal({ open, onClose }: { open: boolean; onClose
         onClose={onClose}
       />
       <ModalBody padding="18px">
-        <div className="grid gap-3.5">
+        <div className="grid gap-3">
           <label className="grid gap-1.5 text-sm font-medium text-ink">
             {t('connectComputer.computerType')}
             <Select
@@ -128,20 +128,20 @@ export function ConnectComputerModal({ open, onClose }: { open: boolean; onClose
             <Input value={name} onChange={setName} placeholder={defaultComputerName(platform)} />
           </label>
 
-          <div className="rounded-[10px] border border-solid border-line bg-surface-2 p-3.5">
+          <div className="rounded-[var(--r-lg)] border border-solid border-line bg-surface-2 p-3">
             <div className="mb-2 flex items-center justify-between gap-3">
               <div className="text-sm font-semibold text-ink">{t('connectComputer.runOnOther')}</div>
               {command && <span className="text-xs tabular-nums text-ink-4">{t('connectComputer.expiresIn', { minutes: String(minutes), seconds })}</span>}
             </div>
             {controlPlaneIsLocal ? (
-              <div role="status" className="rounded-lg border border-solid border-line bg-bg p-3 text-sm leading-5 text-ink-3">
+              <div role="status" className="rounded-lg border border-solid border-line bg-bg p-3 text-sm leading-relaxed text-ink-3">
                 {t('connectComputer.localOnly')}
               </div>
             ) : (
               <>
-                <p className="m-0 mb-3 text-sm leading-5 text-ink-3">{t('connectComputer.runOnce')}</p>
+                <p className="m-0 mb-3 text-sm leading-relaxed text-ink-3">{t('connectComputer.runOnce')}</p>
                 <div className="flex items-start gap-2 rounded-lg border border-solid border-line bg-bg p-2.5">
-                  <code className="min-w-0 flex-1 select-text break-all text-xs leading-5 text-ink-2">{loading ? t('connectComputer.creatingCode') : expired ? t('connectComputer.codeExpired') : command}</code>
+                  <code className="min-w-0 flex-1 select-text break-all text-xs leading-relaxed text-ink-2">{loading ? t('connectComputer.creatingCode') : expired ? t('connectComputer.codeExpired') : command}</code>
                   <Button
                     icon
                     size="sm"

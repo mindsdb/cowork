@@ -1,3 +1,4 @@
+import Button from '../../components/ui/Button';
 import { useContext, createContext, Children, useState } from 'react';
 import Ico from '../../components/Icons';
 import { ToggleGroup } from '../../components/ui/ToggleGroup';
@@ -19,17 +20,15 @@ export function SettingsGroup({ title, description = null, children, collapsible
   const [collapsed, setCollapsed] = useState(collapsible && defaultCollapsed);
   const headingClass = 'section-label m-0';
   const heading = collapsible ? (
-    <button
-      type="button"
+    <Button variant="disclosure"
       onClick={() => setCollapsed((current) => !current)}
       aria-expanded={!collapsed}
-      className="inline-flex items-center gap-1 border-0 bg-transparent p-0 cursor-pointer text-inherit"
     >
       <span className={`inline-flex shrink-0 text-ink-4 transition-transform ${collapsed ? '' : 'rotate-90'}`} aria-hidden="true">
         {Ico.chevRight(12)}
       </span>
       {title}
-    </button>
+    </Button>
   ) : title;
   if (mobile) {
     return (
@@ -41,8 +40,8 @@ export function SettingsGroup({ title, description = null, children, collapsible
     );
   }
   return (
-    <div className="border border-solid border-line rounded-card bg-surface-glass backdrop-blur-[var(--surface-glass-blur)] mb-3.5 overflow-hidden">
-      <h2 className={`${headingClass} pt-3.5 px-5 ${collapsed ? 'pb-3.5' : 'pb-0'}`}>{heading}</h2>
+    <div className="border border-solid border-line rounded-card bg-surface-glass backdrop-blur-[var(--surface-glass-blur)] mb-3 overflow-hidden">
+      <h2 className={`${headingClass} pt-3 px-5 ${collapsed ? 'pb-3' : 'pb-0'}`}>{heading}</h2>
       {description && !collapsed && <p className="m-0 pt-1.5 px-5 text-sm text-ink-3">{description}</p>}
       {!collapsed && <div className="pt-2.5 px-5 pb-2">{children}</div>}
     </div>
@@ -87,11 +86,11 @@ export function SettingsSectionPanel({ children, footer, autoSaved = false }) {
     // of buried at the end), or a quiet "saves automatically" note when it
     // doesn't — so an auto-save section (Appearance) doesn't read as "no way
     // to save" next to sections with a Save button (ENG-990 QA).
-    // Bleed past the .settings-detail 14px gutter to the screen edges;
+    // Bleed past the .settings-detail 16px gutter to the screen edges;
     // opaque bg so scrolling content is masked behind the bar.
     const barClass =
       'sticky bottom-0 z-[1] flex items-center flex-wrap ' +
-      'mt-4 -mx-3.5 mb-0 pt-3 px-3.5 pb-[calc(12px+env(safe-area-inset-bottom,0px))] ' +
+      'mt-4 -mx-4 mb-0 pt-3 px-4 pb-[calc(12px+env(safe-area-inset-bottom,0px))] ' +
       'border-t border-x-0 border-b-0 border-solid border-line bg-bg';
     return (
       <div className="flex flex-col">
@@ -111,11 +110,11 @@ export function SettingsSectionPanel({ children, footer, autoSaved = false }) {
   }
   return (
     <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-      <div className="scroll-clean settings-scroll flex-1 overflow-y-auto py-6 px-7">
+      <div className="scroll-clean settings-scroll flex-1 overflow-y-auto py-6 px-8">
         <div className="max-w-[820px]">{children}</div>
       </div>
       {footer && (
-        <div className="flex items-center gap-2.5 py-3 px-[22px] bg-surface-glass backdrop-blur-[var(--surface-glass-blur)] border-t border-x-0 border-b-0 border-solid border-line shrink-0">
+        <div className="flex items-center gap-2.5 py-3 px-6 bg-surface-glass backdrop-blur-[var(--surface-glass-blur)] border-t border-x-0 border-b-0 border-solid border-line shrink-0">
           {footer}
         </div>
       )}

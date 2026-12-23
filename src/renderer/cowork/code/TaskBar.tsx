@@ -123,9 +123,9 @@ export function TaskBar({
             <span>{repositoryLabel(session)}</span>
             {origin && <>
               <span aria-hidden="true">·</span>
-              <button type="button" className="code-taskbar__origin" onClick={() => void openCodeExternalUrl(origin.url)}>
+              <Button variant="link" className="code-taskbar__origin" onClick={() => void openCodeExternalUrl(origin.url)}>
                 {sourceProviderLabel(origin.provider)} {sourceContextLabel(origin)}
-              </button>
+              </Button>
             </>}
             {session.computer_name && <>
               <span aria-hidden="true">·</span>
@@ -138,9 +138,9 @@ export function TaskBar({
               width={280}
               ariaLabel={t('taskBar.detailsMenuAriaLabel')}
               trigger={(
-                <button type="button" className="code-taskbar__detail-trigger" aria-label={t('taskBar.showDetailsAriaLabel', { label: workingCopyLabel.toLowerCase() })}>
+                <Button variant="disclosure" className="code-taskbar__detail-trigger" aria-label={t('taskBar.showDetailsAriaLabel', { label: workingCopyLabel.toLowerCase() })}>
                   <span>{workingCopyLabel}</span>{Ico.chevDown(12)}
-                </button>
+                </Button>
               )}
               items={[{
                 key: 'task-details',

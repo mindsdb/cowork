@@ -12,6 +12,7 @@
 // Clicking a loaded image opens it in the file viewer, which can save it or,
 // on desktop, reveal it in its folder.
 
+import Button from './ui/Button';
 import { useState } from 'react';
 import Ico from './Icons';
 import { Tooltip } from './ui';
@@ -95,14 +96,13 @@ export function GeneratedImageCard({ image, projectName = null, projectPath = ''
     <figure className="m-0 inline-flex flex-col gap-1 max-w-full">
       {onOpen && relPath && src ? (
         <Tooltip content={t('attachmentThumbnail.open')}>
-          <button
-            type="button"
+          <Button
+            variant="preview"
             onClick={() => onOpen(relPath)}
             aria-label={t('attachmentThumbnail.openNamed', { name })}
-            className="p-0 m-0 border-0 bg-transparent cursor-pointer max-w-full text-left"
           >
             {picture}
-          </button>
+          </Button>
         </Tooltip>
       ) : picture}
       <figcaption className="text-sm text-ink-4 truncate max-w-[360px]" title={image?.path || undefined}>

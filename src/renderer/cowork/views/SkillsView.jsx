@@ -231,7 +231,7 @@ const REVEAL_ACTIONS = 'flex items-center gap-1 opacity-0 transition-opacity dur
 
 // Page margin of the row group, shared with its loading skeleton so loading
 // does not shift the layout.
-const LIST_CLASS = 'mx-8 max-sm:mx-3.5 mb-[60px]';
+const LIST_CLASS = 'mx-8 max-sm:mx-4 mb-16';
 
 /* Whether the person opened or folded the Built-in section: true, false, or
    null when they never chose (the page then decides, see builtinOpen). Storage
@@ -261,12 +261,10 @@ function BuiltinSection({ count, open, onToggle, children }) {
   return (
     <section aria-label={t('skillDetail.builtIn')} className="grid min-w-0 grid-cols-1 gap-2">
       <h2 className="m-0 flex min-h-8 items-center px-1">
-        <button
-          type="button"
+        <Button variant="disclosure" size="lg"
           aria-expanded={open}
           aria-controls={open ? listId : undefined}
-          onClick={onToggle}
-          className="inline-flex min-w-0 cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent p-0 font-body text-base font-semibold text-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
+          onClick={onToggle} className="min-w-0"
         >
           <span className="inline-flex text-ink-4" aria-hidden="true">{Ico.cube(14)}</span>
           <span>{t('skillDetail.builtIn')}</span>
@@ -277,7 +275,7 @@ function BuiltinSection({ count, open, onToggle, children }) {
             aria-hidden="true"
             className={`inline-flex text-ink-4 transition-transform duration-hover ${open ? 'rotate-180' : ''}`}
           >{Ico.chevDown(12)}</span>
-        </button>
+        </Button>
       </h2>
       {open && <ListGroup id={listId}>{children}</ListGroup>}
     </section>
@@ -373,7 +371,7 @@ function UploadSkillModal({ open, onClose, onSaved, onError, canShare = false })
           </div>
 
           {/* File requirements */}
-          <div className="text-sm leading-[16px] text-ink-3 font-[family-name:var(--font-body)]">
+          <div className="text-sm leading-snug text-ink-3 font-[family-name:var(--font-body)]">
             <div className="font-medium mb-1">{t('skills.upload.requirements')}</div>
             <ul className="m-0 pl-5">
               <li>{t('skills.upload.requirementMd')}</li>
@@ -418,7 +416,7 @@ function CreateSkillDropdown({ onWrite, onUpload, onCowork }) {
   const trigger = (
     <Button
       variant="primary"
-      style={{ display: 'inline-flex', alignItems: 'center', gap: 8, paddingRight: 10 }}
+      style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--space-2)', paddingRight: 'var(--space-2-5)' }}
     >
       {Ico.plus(14)}
       <span>{t('skills.create.button')}</span>
@@ -907,7 +905,7 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
                 title: t('skills.empty.title'),
                 description: t('skills.empty.description', { product: productName('Cowork') }),
                 action: { label: t('skills.empty.action'), onClick: startNew },
-                className: 'mx-8 max-sm:mx-3.5 mb-8',
+                className: 'mx-8 max-sm:mx-4 mb-8',
               }}
             >
               {orgSharingOn ? (

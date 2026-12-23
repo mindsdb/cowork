@@ -131,7 +131,7 @@ export function TaskRepositoryDrawer({
         <span className="section-label">{t('repositoryDrawer.newTask')}</span>
         <ModalHeader id={titleId} title={t('repositoryDrawer.title')} onClose={onClose} />
       </div>
-      <ModalBody padding="24px" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <ModalBody padding="var(--space-6)" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
         {!local && (
           <Alert>{t('repositoryDrawer.remoteNotice')}</Alert>
         )}

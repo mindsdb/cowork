@@ -12,7 +12,7 @@
 
 import { useState } from 'react';
 import Ico from './Icons';
-import { Tooltip } from './ui';
+import { Button, Tooltip } from './ui';
 import {
   everyoneAtDesc,
   onlyMeDesc,
@@ -139,22 +139,21 @@ export function RecipientRow({ item, onRemove = null, trailing = null }) {
       <RecipientTile item={item} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span
-          className={`truncate font-body text-13 font-medium leading-[18px] ${item.muted ? 'text-ink-3' : 'text-ink'}`}
+          className={`truncate font-body text-13 font-medium leading-snug ${item.muted ? 'text-ink-3' : 'text-ink'}`}
           title={item.primary}
         >{item.primary}</span>
         {item.secondary && (
-          <span className="truncate font-body text-sm leading-[16px] text-ink-3" title={item.secondary}>{item.secondary}</span>
+          <span className="truncate font-body text-sm leading-snug text-ink-3" title={item.secondary}>{item.secondary}</span>
         )}
       </span>
       {trailing}
       {onRemove && (
         <Tooltip content={t('recipients.removeTooltip')}>
-          <button
-            type="button"
+          <Button variant="subtle" size="sm" icon
             aria-label={item.removeLabel}
             onClick={onRemove}
-            className="inline-grid shrink-0 place-items-center w-[26px] h-[26px] rounded-md bg-transparent border-0 cursor-pointer text-ink-4 hover:bg-surface-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
-          >{Ico.close(14)}</button>
+            className="shrink-0"
+          >{Ico.close(14)}</Button>
         </Tooltip>
       )}
     </li>
@@ -180,11 +179,10 @@ export function ReadOnlyRecipientRows({ items, label, limit = 4, testId, classNa
         {shown.map((item) => <RecipientRow key={item.key} item={item} />)}
       </ul>
       {cut && (
-        <button
-          type="button"
+        <Button variant="subtle" size="xs"
           onClick={() => setExpanded(true)}
-          className="self-start bg-transparent border-0 cursor-pointer mt-0.5 py-1 px-2 font-body text-sm font-medium text-accent"
-        >{t('recipients.more', { count: items.length - limit })}</button>
+          className="self-start mt-0.5"
+        >{t('recipients.more', { count: items.length - limit })}</Button>
       )}
     </div>
   );

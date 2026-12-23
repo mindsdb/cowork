@@ -1,3 +1,4 @@
+import Button from '../ui/Button';
 import Ico from '../Icons';
 import { useTranslation } from '../../../lib/i18n';
 
@@ -7,7 +8,7 @@ function Checkbox({ done }) {
   return (
     <span
       aria-hidden
-      className="shrink-0 mt-[1px] w-4 h-4 rounded-[5px] grid place-items-center text-white border border-solid [transition:background_var(--dur-hover)_ease,border-color_var(--dur-hover)_ease]"
+      className="shrink-0 mt-px w-4 h-4 rounded-md grid place-items-center text-white border border-solid [transition:background_var(--dur-hover)_ease,border-color_var(--dur-hover)_ease]"
       style={{
         borderColor: done ? 'var(--accent)' : 'var(--line-2, var(--line-2))',
         background: done ? 'var(--accent)' : 'transparent',
@@ -28,17 +29,15 @@ export default function OnboardingItem({ step, done, onStart }) {
   const title = t(`checklist.steps.${step.id}.title`, { defaultValue: step.title });
   const description = t(`checklist.steps.${step.id}.description`, { defaultValue: step.description });
   return (
-    <button
-      type="button"
-      className="onboarding-step-row flex gap-2.5 items-start w-full text-left font-[inherit] border-0 rounded-[var(--r-sm)] py-2 px-1.5"
+    <Button variant="menu-item"
+      className="onboarding-step-row"
       data-done={done || undefined}
       onClick={() => onStart(step)}
-      style={{ cursor: done ? 'default' : 'pointer' }}
     >
       <Checkbox done={done} />
       <span className="flex-1 min-w-0">
         <span
-          className="block text-13 font-[550] leading-[1.35] [text-decoration-color:var(--ink-4)]"
+          className="block text-13 font-[550] leading-snug [text-decoration-color:var(--ink-4)]"
           style={{
             color: done ? 'var(--ink-4)' : 'var(--ink)',
             textDecoration: done ? 'line-through' : 'none',
@@ -56,6 +55,6 @@ export default function OnboardingItem({ step, done, onStart }) {
           </span>
         </span>
       </span>
-    </button>
+    </Button>
   );
 }

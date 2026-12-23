@@ -260,10 +260,10 @@ function Step({ head, failed = false, detail }: { head: ReactNode; failed?: bool
   if (!detail) return <div className={className}><div className="code-step__head">{head}</div></div>;
   return (
     <div className={`${className}${open ? ' is-open' : ''}`}>
-      <button type="button" className="code-step__head" aria-expanded={open} onClick={() => setOpen((current) => !current)}>
+      <Button variant="disclosure" className="code-step__head" aria-expanded={open} onClick={() => setOpen((current) => !current)}>
         {head}
         <span className="code-step__chevron" aria-hidden="true">{Ico.chevDown(12)}</span>
-      </button>
+      </Button>
       {open && <div className="code-step__detail">{detail()}</div>}
     </div>
   );

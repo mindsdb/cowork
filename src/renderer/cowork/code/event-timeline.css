@@ -4,5 +4,5 @@
 .code-child-work__icon { min-height: 20px; display: inline-flex; align-items: center; justify-content: center; color: var(--accent); }
 .code-child-work > div { min-width: 0; display: grid; gap: var(--space-0-5); }
 .code-child-work strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); font-size: var(--text-xs); }
-.code-child-work p { margin: var(--space-0-5) 0 0; color: var(--ink-4); font-size: 9.5px; line-height: 1.4; }
+.code-child-work p { margin: var(--space-0-5) 0 0; color: var(--ink-4); font-size: var(--text-2xs); line-height: 1.4; }
 .code-child-work__status { margin-top: var(--space-0-5); color: var(--ink-4); font-size: var(--text-2xs); }

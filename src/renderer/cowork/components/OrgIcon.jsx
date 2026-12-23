@@ -28,7 +28,7 @@ export function trustedOrgIcon(iconUrl) {
 export function OrgIcon({ iconUrl, label, size = 16, fallback = true, muted = false }) {
   const src = trustedOrgIcon(iconUrl);
   const [failedSrc, setFailedSrc] = useState(null);
-  const box = { width: size, height: size, borderRadius: Math.max(4, Math.round(size / 5)) };
+  const box = { width: size, height: size, borderRadius: size >= 40 ? 'var(--r-8)' : 'var(--r-sm)' };
   if (src && failedSrc !== src) {
     return (
       <img
