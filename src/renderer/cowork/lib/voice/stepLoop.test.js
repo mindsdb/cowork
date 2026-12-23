@@ -135,6 +135,25 @@ describe('the step loop: corrections, budget, failures', () => {
     expect(next.mock.calls[1][0].history[0].by).toBe('planning');
   });
 
+  it('the owner\'s 11:08 call: a step that says what an earlier one said is quiet, and a bare "Done." gives the last checked line', async () => {
+    const { nav } = chatApp();
+    const say = vi.fn();
+    const next = vi.fn(async ({ state, history }) => {
+      const search = state.elements.find((e) => e.label === 'Search');
+      if (history.length < 2) return { step: { action: 'click', target: { id: search.id, label: 'Search' }, say: history.length ? 'Opening search.' : 'Opening search', why: 'x' } };
+      return { step: { action: 'done', say: 'Done.', why: 'x' } };
+    });
+    expect(await createStepLoop({ nav, next, say }).run('open search')).toBe('Pressed Search.');
+    expect(say.mock.calls).toEqual([['Opening search']]);
+  });
+
+  it('a final line the run already said is not said again', async () => {
+    const { nav } = chatApp();
+    const say = vi.fn();
+    const next = vi.fn(async ({ history }) => (history.length ? { step: { action: 'done', say: 'Waiting a moment', why: 'x' } } : { step: { action: 'wait', ms: 100, say: 'Waiting a moment', why: 'x' } }));
+    expect(await createStepLoop({ nav, next, say }).run('wait')).toBe('Waited.');
+  });
+
   it('done and fail say `say`, else `why`', async () => {
     const { nav } = chatApp();
     expect(await createStepLoop({ nav, next: async () => ({ step: { action: 'fail', why: 'No search box here.' } }) }).run('x')).toBe('No search box here.');
@@ -269,6 +288,15 @@ describe('state and steps', () => {
     expect(r).toMatchObject({ ok: true, verified: false, changed: false, line: 'I pressed Go, but nothing on screen changed.' });
     const failed = stepResult({ action: 'click', target: { label: 'Go' } }, { results: [{ id: 'l1', status: 'failed', error: 'refused' }] }, v, v);
     expect(failed).toMatchObject({ ok: false, error: 'refused', line: "That didn't run: refused" });
+  });
+
+  it('the owner\'s 11:08 call: a sidebar row that only lit up is not verified as opened', () => {
+    const read = (title) => loopState({ given: { stage: { app: 'Chat Example', window: title, elements: [{ n: 3, role: 'row', label: 'acmehub_daily_stats', path: 'W > Sidebar', x: 100, y: 300, w: 200, h: 28 }] } } });
+    const before = read('general – Chat Example');
+    const id = before.state.elements[0].id;
+    const ran = { results: [{ id: 'l1', status: 'done', verified: true }] };
+    expect(stepResult({ action: 'click', target: { id, label: 'acmehub_daily_stats' } }, ran, before, read('general – Chat Example'))).toMatchObject({ ok: true, verified: false, line: "I selected acmehub_daily_stats, but it didn't open: the window still shows general – Chat Example." });
+    expect(stepResult({ action: 'click', target: { id, label: 'acmehub_daily_stats' } }, ran, before, read('acmehub_daily_stats – Chat Example'))).toMatchObject({ verified: true, line: 'Now in acmehub_daily_stats – Chat Example.' });
   });
 
   it('digest and hash are stable', () => {

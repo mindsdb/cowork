@@ -25,7 +25,11 @@ const MIN_PANE_H = 80;
 const RISKY_LABEL = /^(?:send(?: now)?|post|reply|submit|delete(?: [\p{L} ]{1,20})?|remove|trash|discard|move to trash|empty trash|erase|enviar|eliminar|borrar)$/iu;
 const TERMINALS = /^(?:terminal|iterm2?|warp|alacritty|kitty|hyper|windows terminal|powershell|command prompt|wezterm|ghostty)$/i;
 const TEXT_ROLE = /text|combo|search|area/i;
+/** Rows of a list, table, outline or sidebar. */
+const ROW_ROLE = /^(?:ax)?(?:row|cell|outlinerow|treeitem|listitem)$/i;
 
+/** A spoken line as compared for repeats: lowercase words only. */
+const spoken = (v) => String(v ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const clip = (v, n = TEXT_MOST) => { const s = String(v ?? '').replace(/\s+/g, ' ').trim(); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
 const lower = (v) => String(v ?? '').trim().toLowerCase();
 
@@ -251,10 +255,19 @@ export function stepResult(step, ran, before, after) {
   let line;
   const name = (id) => clip((a.elements || []).find((e) => e.id === id)?.label || (b.elements || []).find((e) => e.id === id)?.label || 'The field', 40);
   switch (s.action) {
-    case 'click': case 'double_click': case 'right_click':
+    case 'click': case 'double_click': case 'right_click': {
+      /* A list or sidebar row opens what it names only when the window then shows it (its title, a dialog, another
+         app): a highlight alone is no open (the owner's 11:08 call: "press verified" on a row that only lit up). */
+      const role = String((b.elements || []).find((e) => e.id === target)?.role || s.target?.role || '');
+      if (s.action === 'click' && ROW_ROLE.test(role)) {
+        verified = ok && Boolean(changes.title || changes.front_app || changes.dialog_opened);
+        line = !ok ? `That didn't run: ${error}` : verified ? (changes.title ? `Now in ${changes.title[1]}.` : changes.dialog_opened ? `A dialog opened: ${changes.dialog_opened}.` : `${a.front_app} is in front.`) : `I selected ${clip(s.target?.label || 'the row', 60)}, but it didn't open: the window still shows ${clip(a.window || b.window, 60)}.`;
+        break;
+      }
       verified = ok && (pressSaw || changed);
       line = !ok ? `That didn't run: ${error}` : verified ? (changes.dialog_opened ? `A dialog opened: ${changes.dialog_opened}.` : changes.title ? `Now in ${changes.title[1]}.` : `Pressed ${clip(s.target?.label || 'it', 60)}.`) : `I pressed ${clip(s.target?.label || 'it', 60)}, but nothing on screen changed.`;
       break;
+    }
     case 'type': case 'replace': {
       const now = String(va ?? '');
       verified = ok && (s.action === 'replace' ? now.trim() === text.trim() : now.includes(text));
@@ -315,12 +328,13 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
       const step = reply && !reply.unavailable && reply.step && typeof reply.step.action === 'string' ? reply.step : null;
       log?.({ intent: 'step_loop', run: r.id, n: r.history.length + 1, action: step?.action || null, by: reply?.by || null, model: reply?.model || null, escalated: Boolean(reply?.escalated) });
       if (!step) return finish(r, `I couldn't get the next step.${lastLine(r)}`);
-      if (step.action === 'done') return finish(r, clip(step.say || step.why || 'Done.', 300), true);
-      if (step.action === 'fail') return finish(r, clip(step.say || step.why || "I couldn't do that.", 300));
+      if (step.action === 'done') return finish(r, finalLine(r, step.say || step.why || 'Done.'), true);
+      if (step.action === 'fail') return finish(r, finalLine(r, step.say || step.why || "I couldn't do that."));
       // A send, a delete, or a terminal's Return: asked first, whatever the reply said.
       const asked = step.action === 'ask' ? step : guardStep(step, view);
       if (asked) return park(r, { ...asked, ...(reply.by ? { by: String(reply.by) } : {}) }, view);
-      if (step.say) say?.(clip(step.say, 120));
+      // Each line once: a step that says what an earlier one said (the owner's 11:08 call: "Opening …" twice) is quiet.
+      if (step.say && !r.said.has(spoken(step.say))) { r.said.add(spoken(step.say)); say?.(clip(step.say, 120)); }
       const result = await execute(r, step, view);
       // Who decided it (the reply's `by`): the server keeps a run on the planning model while its steps don't land.
       r.history.push({ step, result, ...(reply.by ? { by: String(reply.by) } : {}) });
@@ -353,6 +367,16 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
     log?.({ intent: 'step_loop_end', run: r.id, steps: r.history.length, done, ms: now() - r.started });
     return line;
   }
+  /* The run's last words: never one already said during it, and never a bare "Done." when the last step's checked
+     line says more (the owner's 11:08 call: "Done." twice, after a step that had said where it went). */
+  function finalLine(r, line) {
+    const last = r.history.at(-1)?.result;
+    const told = last?.verified && last.line ? last.line : '';
+    const bare = /^(?:done|ok(?:ay)?|finished|all set)\.?$/i.test(String(line).trim());
+    if ((bare || r.said.has(spoken(line))) && told && !r.said.has(spoken(told))) return clip(told, 300);
+    if (r.said.has(spoken(line))) return 'Done.';
+    return clip(line, 300);
+  }
   const lastLine = (r) => { const l = r.history.at(-1)?.result?.line; return l ? ` ${l}` : ''; };
 
   return {
@@ -361,7 +385,7 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
     /** A new goal: a run of its own (any question left waiting is dropped). */
     async run(goal, { app = '' } = {}) {
       parked = null;
-      const r = { id: `loop-${now().toString(36)}`, goal: clip(goal, 2000), app, corrections: [], history: [], started: now(), stop: false };
+      const r = { id: `loop-${now().toString(36)}`, goal: clip(goal, 2000), app, corrections: [], history: [], said: new Set(), started: now(), stop: false };
       run = r;
       return loop(r);
     },
