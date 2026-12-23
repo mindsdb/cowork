@@ -206,7 +206,9 @@ export function createApiPort(deps) {
       if (e) return [{ tool: 'choose', args: { element: e.ref, option: String(p.option ?? '') } }];
       // A field's suggestions ("the first suggestion" under To): the option shown by that name, clicked, as the current
       // path picks it.
-      const shown = (map.window?.elements ?? []).find((x) => ['menuitem', 'row', 'cell', 'button', 'link', 'statictext', 'option', 'listitem'].includes(x.role) && norm(x.label).startsWith(norm(p.option)) && norm(p.option));
+      // Only a suggestion list's own items (options, menu or list items): never a row of the page that starts with the
+      // same name (pass 10 pressed the inbox's mail from that person, a false claim).
+      const shown = (map.window?.elements ?? []).find((x) => ['option', 'menuitem', 'listitem'].includes(x.role) && norm(x.label).startsWith(norm(p.option)) && norm(p.option));
       return shown ? [{ tool: 'click', args: { element: shown.ref } }] : { line: `There's no ${p.menu} menu here.` };
     },
     async menu(p) { return Array.isArray(p.path) && p.path.length ? [{ tool: 'menu.select', args: { path: p.path.map(String) } }] : { line: 'Which menu item?' }; },

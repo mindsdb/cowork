@@ -205,5 +205,11 @@ describe("a search on a page", () => {
     sent.length = 0;
     await port.step({ macro: 'pick_option', params: { menu: 'To', option: 'Minura Testperson' } });
     expect(sent[0]).toEqual({ tool: 'click', args: { element: 'E13' } });
+    // A page row that starts with the name is no suggestion: nothing pressed.
+    const rows = { ...MAP, window: { ...MAP.window, elements: [...MAP.window.elements, { ref: 'E14', role: 'row', label: 'Minura Testperson, Launch checklist', in: 'S2', actions: ['press'] }] } };
+    sent.length = 0;
+    const none = await createApiPort({ call: async (c: { tool: string; args?: Record<string, unknown> }) => { sent.push(c); return { ok: true, verified: true, line: '' }; }, map: async () => rows, windowFor: () => null, frontTitle: () => '' }).step({ macro: 'pick_option', params: { menu: 'To', option: 'Minura Testperson' } });
+    expect(sent).toEqual([]);
+    expect(none).toMatchObject({ ok: false, line: "There's no To menu here." });
   });
 });
