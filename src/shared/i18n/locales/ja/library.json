@@ -174,7 +174,6 @@
       "noPermission": "このスキルを有効または無効にする権限がありません。",
       "ownSharedHint": "{label}。オン／オフを切り替えると、共有先の全員に反映されます。"
     },
-    "updatedAge": "{age}に更新",
     "sharedBy": "{email}が共有",
     "sharedByPrefix": "{email}が共有。",
     "upload": {

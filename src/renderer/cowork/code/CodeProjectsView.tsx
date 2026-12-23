@@ -9,7 +9,6 @@ import {
   useCollectionView,
 } from '../components/collection';
 import { projectResources, type CodeProject } from './api';
-import { compactAge } from '../lib/formatTime';
 import { projectActions } from './projectActions';
 import { useTranslation } from '../../lib/i18n';
 
@@ -56,7 +55,6 @@ export function CodeProjectsView({
       onActivate: () => onOpen(project.id),
       activateLabel: t('projects.viewTasks', { name: project.name }),
       context: t('projects.resourceCount', { count: resources.length }),
-      time: <time dateTime={project.updated_at}>{compactAge(project.updated_at)}</time>,
       actions: <Menu
         trigger={<Button icon variant="subtle" size="sm" aria-label={t('projects.actionsAriaLabel', { name: project.name })}>{Ico.moreVert(14)}</Button>}
         items={projectActions(project.id, onEdit, onDelete)}

@@ -143173,40 +143173,6 @@
       "text": "c46b7653e323"
     }
   },
-  "library:skills.updatedAge": {
-    "de": {
-      "from": "a3140c132a66",
-      "text": "36d976b61764"
-    },
-    "es": {
-      "from": "a3140c132a66",
-      "text": "3557b42c5706"
-    },
-    "fr": {
-      "from": "a3140c132a66",
-      "text": "77a46d7230c9"
-    },
-    "it": {
-      "from": "a3140c132a66",
-      "text": "69871da874c0"
-    },
-    "ja": {
-      "from": "a3140c132a66",
-      "text": "ac3b9b05320c"
-    },
-    "ko": {
-      "from": "a3140c132a66",
-      "text": "3f28536c96b2"
-    },
-    "pt-BR": {
-      "from": "a3140c132a66",
-      "text": "d23d4696689a"
-    },
-    "zh-CN": {
-      "from": "a3140c132a66",
-      "text": "3f73bccb39fe"
-    }
-  },
   "library:skills.upload.dropHint": {
     "de": {
       "from": "eebc24272282",

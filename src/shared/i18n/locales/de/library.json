@@ -174,7 +174,6 @@
       "noPermission": "Sie sind nicht berechtigt, diesen Skill zu aktivieren oder zu deaktivieren.",
       "ownSharedHint": "{label}. Das Aktivieren oder Deaktivieren gilt für alle, mit denen er geteilt ist."
     },
-    "updatedAge": "Aktualisiert {age}",
     "sharedBy": "Geteilt von {email}",
     "sharedByPrefix": "Geteilt von {email}. ",
     "upload": {
