@@ -1059,6 +1059,8 @@ const shortText = (s) => {
   return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), 40)).trim()}…`;
 };
 const SEND_LABEL = /^send(?: now)?$/i;
+/** A yes said outright with the request ("send them, yes", "sí, mándalo"); never a question ("yes?") or a no. */
+const SAID_YES = /(?:^|[\s,.;!])(?:yes|yeah|yep|s[ií]|go ahead|do it)(?=$|[\s,.;!])(?![^?]*\?)/iu;
 // A field that takes people (a mail's To, Cc and Bcc, an invite's guests): it suggests as you type.
 const RECIPIENT_FIELD = /^(?:to|cc|bcc|recipients?|para|guests?|add guests|invite(?: people)?|add people)\b/i;
 
@@ -1768,6 +1770,8 @@ export async function runStep(pick, deps) {
     const held = asked ? await Promise.resolve(deps.voiceAsk?.(`c${asked.n}`)).catch(() => null) : null;
     if (held?.ok) {
       memory.set({ offer: { macro, params: { ...params, confirmed: true }, place: { app } }, question: { kind: 'yes_no' } });
+      // "Send them, yes": the yes is said in the same breath as the press, so it is that yes (never one heard before).
+      if (SAID_YES.test(String(deps.said || ''))) return runStep({ macro: 'yes', params: {} }, deps);
       return out({ ok: true, asks: true, line: `${quote(ran.ask)}${app ? ` in ${app}` : ''}? Say yes to go ahead.`, macro: 'confirm', params: { action: 'press', target: String(ran.ask), app } });
     }
   }
@@ -1811,9 +1815,13 @@ export async function runStep(pick, deps) {
   }
   // A press that brought up the app's own question about sending ("Send invitation emails?" after Save): that
   // question is the one asked out loud, and a yes presses its Send. Nothing is sent here.
-  if (macro === 'click' && ok(ran) && screenAfter?.dialog && !screen.dialog && !screenAfter.dialog.system) {
-    const d = screenAfter.dialog;
-    const send = (d.buttons || []).find((b) => SEND_LABEL.test(String(b).trim()));
+  // The new question may sit over a dialog already open (an event editor), so it is the one whose text is new.
+  if ((macro === 'click' || macro === 'dialog') && ok(ran) && screenAfter && !screenAfter.dialog?.system) {
+    const had = new Set((screen.elements || []).map((e) => e.dialog).filter(Boolean));
+    const fresh = (screenAfter.elements || []).filter((e) => e.dialog && !had.has(e.dialog));
+    const d = fresh.length ? { text: fresh[0].dialog, buttons: fresh.filter((e) => e.dialog === fresh[0].dialog && /button/i.test(e.role || '')).map((e) => e.label || e.name) }
+      : screenAfter.dialog && !screen.dialog ? screenAfter.dialog : null;
+    const send = (d?.buttons || []).find((b) => SEND_LABEL.test(String(b || '').trim()));
     if (send) {
       memory.set({ offer: { macro: 'dialog', params: { button: send, confirmed: true }, place: { app } }, question: { kind: 'yes_no' } });
       return finish({ ok: true, asks: true, line: `${quote(String(d.text || 'Send it').replace(/[?.]\s*$/, ''))}? Say yes to send, or no.`, macro: 'confirm', params: { action: 'press', target: send, app }, checked: 'dialog' });
@@ -2374,6 +2382,14 @@ export function check(macro, params, ran, before, after, ctx) {
       // A press main saw change the screen (its one verified path) is said as pressed; any other click is said only
       // from what changed in its window, never from the list of names alone (the 04:35 call: "Pressed …" for nothing).
       if (macro === 'click') {
+        // "In a new tab": said only from the browser's tabs, which grew by one, never as a press.
+        if (params.new_tab && !params.there) {
+          const tabs = (x) => (x?.elements || []).filter((e) => /^tab$/i.test(e.role || '')).length;
+          const name = quote(params.label || 'it');
+          if (tabs(after) > tabs(before)) return { ok: true, line: `Opened ${name} in a new tab.`, checked: 'changed' };
+          if (tabs(before)) return { ok: false, line: `I clicked ${name} to open it in a new tab, but no new tab opened.`, checked: 'changed' };
+          return { ok: true, line: `I clicked ${name} to open it in a new tab, but I couldn't check it on screen.`, checked: 'action', unverified: true };
+        }
         if ((ran?.results || []).some((x) => x.verified === true)) return { ok: true, line: what, checked: 'verified' };
         const shown = seenChange(before, after);
         if (shown) return { ok: true, line: clickSeen(before, after, params.label), checked: 'changed' };

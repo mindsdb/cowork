@@ -793,10 +793,60 @@ describe('a press that brings up the app\'s own question about sending (Save, th
   });
 });
 
+describe('"send them, yes" while main holds the send question', () => {
+  const s = { app: 'Chrome', window: 'Calendar', elements: [{ n: 2, role: 'button', name: 'Send' }] };
+  const run = async (said) => {
+    const act = vi.fn(async (actions, opts) => (opts?.confirm || actions.some((a) => a.confirm) ? { results: actions.map((a) => ({ id: a.id, status: 'done' })) } : { results: [], ask: 'Send', label: 'Send' }));
+    const memory = createStepMemory();
+    const r = await runStep({ macro: 'click', params: { label: 'Send' } }, { see: async () => s, act, memory, os: 'mac', said, voiceAsk: vi.fn(async () => ({ ok: true })), permit: vi.fn() });
+    return { r, act };
+  };
+  it('the yes said with it is the yes: no second question', async () => {
+    const { r, act } = await run('send them, yes');
+    expect(r.asks).not.toBe(true);
+    expect(act.mock.calls.length).toBeGreaterThan(1);
+  });
+  it('without a yes, or with "yes?", it asks', async () => {
+    expect((await run('send them')).r).toMatchObject({ asks: true });
+    expect((await run('send them, yes?')).r).toMatchObject({ asks: true });
+  });
+});
+
+describe('the send question over a dialog already open (the event editor)', () => {
+  it('is still asked out loud', async () => {
+    const editor = [{ n: 1, role: 'button', name: 'Save', label: 'Save', dialog: 'Edit event' }];
+    let now = { app: 'Chrome', window: 'Calendar', elements: editor, dialog: { text: 'Edit event', buttons: ['Save'] } };
+    const act = vi.fn(async (actions) => {
+      now = { ...now, elements: [...editor, { n: 2, role: 'button', name: 'Send', label: 'Send', dialog: 'Send invitation emails?' }, { n: 3, role: 'button', name: "Don't send", label: "Don't send", dialog: 'Send invitation emails?' }] };
+      return { results: actions.map((a) => ({ id: a.id, status: 'done' })) };
+    });
+    const r = await runStep({ macro: 'click', params: { label: 'Save' } }, { see: async () => now, act, memory: createStepMemory(), os: 'mac' });
+    expect(r).toMatchObject({ asks: true, line: 'Send invitation emails? Say yes to send, or no.' });
+  });
+});
+
 describe('"change it to 4500" on a spreadsheet\'s selected cell', () => {
   it('types over the cell and writes it with Return, never select-all', () => {
     const screen = { app: 'Chrome', elements: [{ n: 1, role: 'textfield', name: 'Name box', value: 'B3' }, { n: 2, role: 'textfield', name: 'Formula bar', value: '0' }] };
     expect(STEP_MACROS.replace_text.steps({ text: '4500' }, { os: 'mac', screen }).map((a) => a.kind)).toEqual(['key.type', 'key.press']);
+  });
+});
+
+describe('a new tab is said only from the tabs', () => {
+  const tab = (n, name) => ({ n, role: 'tab', name });
+  const run = async (afterTabs) => {
+    const before = { app: 'Chrome', window: 'acme pricing - Google Search', elements: [tab(1, 'acme pricing - Google Search'), { n: 34, role: 'link', name: 'Acme Docs – Getting started' }] };
+    let n = 0;
+    const see = async () => (n++ ? { ...before, elements: [...afterTabs, before.elements[1]] } : before);
+    const act = vi.fn(async (actions) => ({ results: actions.map((a) => ({ id: a.id, status: 'done' })) }));
+    return runStep({ macro: 'click', params: { label: 'Acme Docs – Getting started', new_tab: true } }, { see, act, memory: createStepMemory(), os: 'mac' });
+  };
+  it('one more tab: opened in a new tab', async () => {
+    expect((await run([tab(1, 'acme pricing - Google Search'), tab(2, 'Acme Docs – Getting started')])).line).toBe('Opened Acme Docs – Getting started in a new tab.');
+  });
+  it('no new tab: says so, never "Pressed"', async () => {
+    const r = await run([tab(1, 'acme pricing - Google Search')]);
+    expect(r).toMatchObject({ ok: false, line: 'I clicked Acme Docs – Getting started to open it in a new tab, but no new tab opened.' });
   });
 });
 
