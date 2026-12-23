@@ -555,6 +555,18 @@ describe('registerComputerNav', () => {
     expect(n.stopActions).toHaveBeenCalled();
   });
 
+  it('serves computer-map.1 by level, a census only when asked', async () => {
+    const { call, mainFrame, nav } = setup();
+    Object.assign(nav, { map: vi.fn(async () => ({ map: {} })) });
+    const n = nav as unknown as Record<string, ReturnType<typeof vi.fn>>;
+    await call(mainFrame, 'map', {});
+    expect(n.map).toHaveBeenLastCalledWith(2, false);
+    await call(mainFrame, 'map', { level: 0, structure_only: 'yes' });
+    expect(n.map).toHaveBeenLastCalledWith(0, false);
+    await call(mainFrame, 'map', { level: 1, structure_only: true });
+    expect(n.map).toHaveBeenLastCalledWith(1, true);
+  });
+
   it("serves the voice feed from the call's store, and nothing without one", async () => {
     const { call, mainFrame, nav } = setup();
     expect(await call(mainFrame, 'feed', {})).toEqual({ groups: [], cards: [] });

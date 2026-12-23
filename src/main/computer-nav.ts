@@ -49,6 +49,7 @@ import { MAIN_KINDS, mainKind, type MainKindNav } from './voice-main-kinds';
 import type { RuntimeAction } from './voice-runtime';
 import { STORE_MOST, type VoiceStore } from './voice-store';
 import { cardsFromStore, createCanvasModel } from './voice-canvas';
+import { createMapReader, type MapLevel } from './computer-map-read';
 import { desktopLabel, desktopTarget, desktopsSummary, isStandardWindow, lookTarget, ownWindowShows, pickWindow, runningApps, screenLayout, withOwnName, type DesktopAsk, type DisplayBounds, type HelperAnyWindow, type HelperDesktop, type HelperWindows, type ScreenLayout, type SeenDisplay, type SeenWindow } from './computer-screen';
 
 export const MAX_VALUE_CHARS = 80;
@@ -1763,6 +1764,19 @@ export function createComputerNav(deps: NavDeps) {
     return p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { pointer: { x: Math.round(p.x), y: Math.round(p.y) } } : {};
   }
 
+  /* computer-map.1 (ENG-5836, the rebuild): the whole computer as one JSON, read-only. One reader for main's life,
+     so a ref names the same thing across reads. */
+  const mapReader = createMapReader({
+    computer: () => (deps.supported() ? deps.computer() : null),
+    displays: () => deps.displays?.() ?? [],
+    installed: async () => (deps.apps ? appNames(await deps.apps.list()) : []),
+  });
+  async function map(level: MapLevel, structureOnly: boolean): Promise<Record<string, unknown>> {
+    if (!deps.supported()) return notHere;
+    const m = await mapReader.read({ level, structureOnly });
+    return 'error' in m ? m : { map: m };
+  }
+
   async function planGiven(app: string): Promise<Record<string, unknown>> {
     if (!deps.supported()) return notHere;
     const computer = deps.computer();
@@ -2178,7 +2192,7 @@ export function createComputerNav(deps: NavDeps) {
   // Windows key names (ctrl for cmd) for v2's keys on a PC.
   const onPc = (): boolean => (deps.platform ?? process.platform) === 'win32';
   const store = deps.store ?? null;
-  return { store, canvas: deps.canvas ?? null, widgetStep, makeDesktop, removeDesktop, backgroundRoute, planGiven, runActions, v2On, fastStep, windowStep, carryWindow, menuPath, tabTo, selectOption, stopActions, attention, clipboard, observe, actBody, confirm, confirmSpoken, askSpoken, askBefore, setAskBefore, showOrb, setShowOrb, aimStage, dismissConfirm, record, screen, look, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
+  return { store, canvas: deps.canvas ?? null, map, widgetStep, makeDesktop, removeDesktop, backgroundRoute, planGiven, runActions, v2On, fastStep, windowStep, carryWindow, menuPath, tabTo, selectOption, stopActions, attention, clipboard, observe, actBody, confirm, confirmSpoken, askSpoken, askBefore, setAskBefore, showOrb, setShowOrb, aimStage, dismissConfirm, record, screen, look, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
 }
 
 /** A generating widget's HUD entry as the renderer sent it, checked; null when it isn't one. */
@@ -2365,6 +2379,8 @@ export function registerComputerNav(
       if (typeof given.n !== 'number' || !Number.isInteger(given.n)) return { error: "That step wasn't one I can take." };
       return nav.selectOption(given.n, typeof given.option === 'string' ? given.option.slice(0, 200) : '');
     }
+    // computer-map.1: L0, plus the focused window's structure (1) and elements (2); `structure_only` for a census.
+    if (op === 'map') return nav.map(given.level === 0 || given.level === 1 ? given.level : 2, given.structure_only === true);
     if (op === 'plan_given') return nav.planGiven(typeof given.app === 'string' ? given.app.slice(0, 120) : '');
     if (op === 'run_actions') {
       if (!nav.v2On()) return { error: "That step wasn't one I can take." };

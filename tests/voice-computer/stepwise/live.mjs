@@ -874,6 +874,14 @@ async function main() {
         const titlesBefore = (await cdpJson('/json/list').catch(() => [])).filter((x) => x.type === 'page').map((x) => x.id);
         const stateBefore = await pageStates(opened);
         if (before.foreign) { aborted = `${before.app} took the front`; break; }
+        // --map-dump <dir>: computer-map.1 as read before the case's first turn (fixture pages, made-up data), for
+        // the coverage audit (tests/voice-computer/map/coverage.mjs). Read-only.
+        if (args['map-dump'] && turn.i === 0 && nav.map) {
+          const got = await nav.map(2, false).catch((e) => ({ error: String(e?.message || e) }));
+          // Only the harness's own apps are kept: the person's other apps and window titles are never written.
+          if (got.map) got.map = { ...got.map, apps: got.map.apps.filter((a) => a.name === TEST_APP || (native && a.name === NATIVE.app)), installed: [], other_apps: got.map.apps.length };
+          writeFileSync(join(args['map-dump'], `${c.id}.json`), JSON.stringify({ case: c.id, app: before.app, ...got }));
+        }
         const front = { app: before.app, window: before.window };
         const mark = events.length;
         const mark0 = sent.length;

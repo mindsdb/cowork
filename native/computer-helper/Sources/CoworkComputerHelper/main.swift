@@ -213,6 +213,9 @@ final class Helper: @unchecked Sendable {
         case "menu":
             // Contract v1.10: the front app's menu item by its path, pressed. On the act queue.
             actQueue.async { Out.respond(id, WindowSteps.menu(params, owners: self.ownerPids)) }
+        case "map_window":
+            // Contract v1.13 (computer-map.1): one app's window as Accessibility nodes, and its menu bar, read-only.
+            observeQueue.async { Out.respond(id, MapRead.run(params, owners: self.ownerPids)) }
         case "attention":
             // Contract v1.9: where the person's attention is, read-only, no capture.
             DispatchQueue.global(qos: .userInitiated).async { Out.respond(id, AttentionRead.now(owners: self.ownerPids)) }
