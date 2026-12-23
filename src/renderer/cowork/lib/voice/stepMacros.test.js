@@ -830,14 +830,14 @@ describe('screenFromGiven keeps the dialog each element sits in', () => {
 
 describe('the send question over a dialog already open (the event editor)', () => {
   it('is still asked out loud', async () => {
-    const editor = [{ n: 1, role: 'button', name: 'Save', label: 'Save', dialog: 'Edit event' }];
+    const editor = [{ n: 1, role: 'button', name: 'Save', label: 'Save', dialog: 'Edit event' }, { n: 4, role: 'textfield', name: 'Add title', value: 'Planning', dialog: 'Edit event' }];
     let now = { app: 'Chrome', window: 'Calendar', elements: editor, dialog: { text: 'Edit event', buttons: ['Save'] } };
     const act = vi.fn(async (actions) => {
       now = { ...now, elements: [...editor, { n: 2, role: 'button', name: 'Send', label: 'Send', dialog: 'Send invitation emails?' }, { n: 3, role: 'button', name: "Don't send", label: "Don't send", dialog: 'Send invitation emails?' }] };
       return { results: actions.map((a) => ({ id: a.id, status: 'done' })) };
     });
     const r = await runStep({ macro: 'click', params: { label: 'Save' } }, { see: async () => now, act, memory: createStepMemory(), os: 'mac' });
-    expect(r).toMatchObject({ asks: true, line: 'Send invitation emails? Say yes to send, or no.' });
+    expect(r).toMatchObject({ asks: true, line: 'Send invitation emails for "Planning"? Say yes to send, or no.' });
   });
 });
 

@@ -54,6 +54,29 @@ describe('createHostMap', () => {
     await Promise.resolve();
     expect(calls.map((c) => [c.method, c.params.requestId])).toEqual([['Fetch.fulfillRequest', 'r1'], ['Fetch.failRequest', 'r2'], ['Fetch.failRequest', 'r3']]);
   });
+  it('a tab a page opened is sent to its URL again once its requests are paused (its first request came before)', async () => {
+    const calls: { method: string; params: Record<string, unknown>; sessionId?: string }[] = [];
+    const send = vi.fn(async (method: string, params: Record<string, unknown> = {}, sessionId?: string) => {
+      calls.push({ method, params, sessionId });
+      return method === 'Target.getTargetInfo' ? { targetInfo: { url: 'https://www.google.com/?q=acme+pricing&r=3' } } : {};
+    });
+    vi.useFakeTimers();
+    try {
+      const map = createHostMap({ send, web: WEB });
+      map.onEvent({ method: 'Target.attachedToTarget', params: { sessionId: 'S2', targetInfo: { type: 'page', targetId: 'T2', openerId: 'T1' } } });
+      await vi.advanceTimersByTimeAsync(1000);
+      // The same when the opener is on the tab that holds the page.
+      map.onEvent({ method: 'Target.attachedToTarget', params: { sessionId: 'TAB3', targetInfo: { type: 'tab', targetId: 'TT3', openerId: 'T1' } } });
+      map.onEvent({ method: 'Target.attachedToTarget', sessionId: 'TAB3', params: { sessionId: 'S3', targetInfo: { type: 'page', targetId: 'T3' } } });
+      await vi.advanceTimersByTimeAsync(1000);
+      // A middle click's tab: no URL yet, no opener. A tab made blank here (about:blank) is left to openTab.
+      map.onEvent({ method: 'Target.attachedToTarget', params: { sessionId: 'S4', targetInfo: { type: 'page', targetId: 'T4', url: '' } } });
+      map.onEvent({ method: 'Target.attachedToTarget', params: { sessionId: 'S5', targetInfo: { type: 'page', targetId: 'T5', url: 'about:blank' } } });
+      await vi.advanceTimersByTimeAsync(1000);
+    } finally { vi.useRealTimers(); }
+    expect(calls.filter((c) => c.method === 'Page.navigate').map((c) => c.sessionId)).toEqual(['S2', 'S3', 'S4']);
+    expect(calls.find((c) => c.method === 'Page.navigate')).toMatchObject({ params: { url: 'https://www.google.com/?q=acme+pricing&r=3' } });
+  });
   it('opens a site tab blank and sends it there only once its requests are paused', async () => {
     const { calls, map } = fake();
     const opening = map.openTab(APP_PAGES.google.url, { newWindow: true });

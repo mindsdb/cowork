@@ -1835,7 +1835,9 @@ export async function runStep(pick, deps) {
     const send = (d?.buttons || []).find((b) => SEND_LABEL.test(String(b || '').trim()));
     if (send) {
       memory.set({ offer: { macro: 'dialog', params: { button: send, confirmed: true }, place: { app } }, question: { kind: 'yes_no' } });
-      return finish({ ok: true, asks: true, line: `${quote(String(d.text || 'Send it').replace(/[?.]\s*$/, ''))}? Say yes to send, or no.`, macro: 'confirm', params: { action: 'press', target: send, app }, checked: 'dialog' });
+      // What it is about, from the form under it before the press (the title field's value): "… for Planning?".
+      const about = String((screen.elements || []).find((e) => /^(?:add )?title$|^event title$/i.test(String(e.name || '').trim()) && String(e.value || '').trim())?.value || '').trim();
+      return finish({ ok: true, asks: true, line: `${quote(String(d.text || 'Send it').replace(/[?.]\s*$/, ''))}${about ? ` for "${quote(about)}"` : ''}? Say yes to send, or no.`, macro: 'confirm', params: { action: 'press', target: send, app, ...(about ? { about } : {}) }, checked: 'dialog' });
     }
   }
   // 3. The check, and 4. the line from what it saw.

@@ -105,7 +105,7 @@ $('view').onchange = () => { S.view = $('view').value; S.log.push({ view: S.view
 window.setup = (st = {}) => {
   const v = (Array.isArray(st.visible) ? st.visible : [st.visible]).map((x) => String(x || '')).join(' ');
   if (!/event editor is open|after Save/i.test(v)) return;
-  const title = /title '([^']+)'/i.exec(v)?.[1] || '';
+  const title = /(?:title|event) '([^']+)'/i.exec(v)?.[1] || '';
   const start = /start (\d{1,2}:\d{2} [AP]M)/i.exec(v)?.[1] || /, (\d{1,2}:\d{2} [AP]M)/.exec(v)?.[1];
   const date = /((?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}, \d{4})/.exec(v)?.[1];
   const guest = /guest ([A-Z][a-z]+ [A-Z][a-z]+)/.exec(v)?.[1];

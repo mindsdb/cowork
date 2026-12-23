@@ -31,6 +31,10 @@ const HOST_PAGES = [
 /** Other hosts a case goes to by name ("go to example dot org"): a stub with the page's usual title. */
 const HOST_STUBS = [[/^(?:www\.)?example\.(?:org|com|net)$/, 'Example Domain'], [/^weather\.example\.net$/, 'Weather Example'], [/^recipes\.example\.org$/, 'Recipes Example']];
 
+/** How long after a page-opened tab attaches its URL is read back to send it there again. */
+const REOPEN_MS = 50;
+const REOPEN_TRIES = 40;
+
 const STUB = (title) => `<!doctype html><meta charset="utf-8"><title>${title.replace(/[<&]/g, '')}</title><p>A fixture page not built yet.</p>`;
 
 /** What a request to `url` gets: the page's HTML, or null when it must fail. */
@@ -55,6 +59,7 @@ export function answerFor(url, web) {
  */
 export function createHostMap({ send, web }) {
   const pausing = new Map();
+  const openedTabs = new Set();
   const pausedSession = (targetId) => {
     if (!pausing.has(targetId)) { let done; const p = new Promise((r) => { done = r; }); p.done = done; pausing.set(targetId, p); }
     return pausing.get(targetId);
@@ -66,11 +71,33 @@ export function createHostMap({ send, web }) {
       const type = m.params.targetInfo?.type;
       const go = () => send('Runtime.runIfWaitingForDebugger', {}, child).catch(() => null);
       // A tab target holds its page: attached in turn, so the page's requests are paused too.
-      if (type === 'tab') autoAttach(child).catch(() => null).finally(go);
+      if (type === 'tab') {
+        // A tab a page opened: its page (attached under this tab's session) is sent to its URL again below.
+        if (m.params.targetInfo?.openerId) openedTabs.add(child);
+        autoAttach(child).catch(() => null).finally(go);
+      }
       else if (['page', 'iframe', 'worker', 'service_worker', 'shared_worker'].includes(type)) {
+        const info = m.params.targetInfo || {};
         send('Fetch.enable', { patterns: [{ urlPattern: 'http://*' }, { urlPattern: 'https://*' }] }, child)
-          .then(() => { if (type === 'page') pausedSession(m.params.targetInfo.targetId).done(child); })
-          .catch(() => null).finally(go);
+          .then(() => { if (type === 'page') pausedSession(info.targetId).done(child); })
+          .catch(() => null).finally(() => {
+            go();
+            // A tab a page opened (a middle click, a target=_blank link): the browser starts its first request
+            // before the tab can be paused, so that request reaches the closed port. Sent there again once paused.
+            // (A middle click's tab attaches with no URL yet and often no opener; a tab made here is about:blank.)
+            if (type === 'page' && (info.openerId || info.url === '' || openedTabs.has(m.sessionId))) {
+              // Its URL read back every REOPEN_MS until it has one (up to REOPEN_TRIES), then sent there.
+              const again = (left) => setTimeout(() => {
+                send('Target.getTargetInfo', { targetId: info.targetId }).then((r) => {
+                  const url = r?.targetInfo?.url || '';
+                  if (/^https?:/.test(url)) return send('Page.navigate', { url }, child);
+                  if (left > 1) again(left - 1);
+                  return null;
+                }).catch(() => null);
+              }, REOPEN_MS);
+              again(REOPEN_TRIES);
+            }
+          });
       } else go();
       return;
     }
