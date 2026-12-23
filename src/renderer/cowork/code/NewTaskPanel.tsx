@@ -414,7 +414,7 @@ export function NewTaskPanel({
           {readinessText && (
             <div
               id="code-start-readiness"
-              className={`code-start-readiness${planUnavailable ? ' is-attention' : taskReady ? ' is-ready' : ''}`}
+              className={`code-start-readiness${planUnavailable || draft.folderWarningShown ? ' is-attention' : taskReady ? ' is-ready' : ''}`}
               role="status"
               aria-live="polite"
             >
