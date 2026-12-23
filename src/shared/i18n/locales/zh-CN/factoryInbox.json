@@ -325,6 +325,11 @@
     "sent_back": "已退回",
     "not_started": "未开始"
   },
+  "agentStates": {
+    "pausing": "正在暂停",
+    "paused": "已暂停",
+    "pausedOrStopped": "已暂停或已停止"
+  },
   "prStates": {
     "draft": "草稿",
     "open": "已打开",
@@ -517,8 +522,11 @@
       "started": "{agent} 已开始",
       "finished": "{agent} 已完成",
       "stopped": "{agent} 已停止",
+      "paused": "{agent} 已暂停",
       "youStopped": "你停止了 {agent}",
+      "youPaused": "你暂停了 {agent}",
       "youStoppedAnAgent": "你停止了某个智能体",
+      "youPausedAnAgent": "你暂停了某个智能体",
       "endedWithoutHandoff": "{agent} 已结束，未进行交接",
       "wrote": "{agent} 写了 {title}",
       "description": "{agent} 为描述添加了备注",

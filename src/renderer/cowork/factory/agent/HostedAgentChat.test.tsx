@@ -282,7 +282,7 @@ describe("a hosted agent's Chat", () => {
     const reply = screen.getByRole('article', { name: 'Build’s reply' });
     expect(within(reply).getByText('the flake').tagName).toBe('STRONG');
     expect(reply).toHaveTextContent(/Done/);
-    expect(screen.getByText('Stop asked Build to write its note')).toBeVisible();
+    expect(screen.getByText('Pause asked Build to write its note')).toBeVisible();
     expect(screen.queryByText('Write your resume card, then stop.')).toBeNull();
     expect(screen.getByText('A turn Cowork saw without its prompt')).toBeVisible();
     expect(screen.getByText('Another agent’s message opened this turn')).toBeVisible();
@@ -450,7 +450,7 @@ function atMinute(event: SessionEvent, minute: number): SessionEvent {
 const TRAY_SPAN: TurnStartedData['spans'] = [{ start: 0, end: 33, origin: 'tray_fence' }];
 
 /* Four prompts (seqs 1, 7, 8 and 10) among a step, replies, and the three
-   turns that open without the user's prompt: Stop's wrap-up, a turn seen
+   turns that open without the user's prompt: Pause's wrap-up, a turn seen
    without its prompt, and mail. */
 const OUTLINE_EVENTS: readonly SessionEvent[] = [
   atMinute(started(1, { prompt: 'Fix the flaky login test\nIt fails on CI only.' }), 1),

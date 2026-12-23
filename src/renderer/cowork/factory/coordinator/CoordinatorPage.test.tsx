@@ -267,7 +267,7 @@ describe("the coordinator's page while a stop of its coordinator hasn't finished
   });
 
   const title = () => screen.getByRole('heading', { level: 1, name: 'Coordinator' }).parentElement!;
-  const stopButton = () => within(title()).queryByRole('button', { name: /Stop now|Force stop/ });
+  const stopButton = () => within(title()).queryByRole('button', { name: 'Stop Coordinator' });
   /* The stop's line: the row under the title row. */
   const stopLine = () => title().parentElement!.querySelector<HTMLElement>(':scope > .factory-coordinator-page__stop-line');
   const stopping = (fields: Partial<InboxAgent> = {}) => coordinator({
@@ -281,11 +281,16 @@ describe("the coordinator's page while a stop of its coordinator hasn't finished
       load: { ...view.props.inbox.load, snapshot: snapshot({ sessions: rows }) } } as CoordinatorPageProps['inbox']} />);
   const AUTH = { projectId: 'p2', projectName: 'auth', route: { kind: 'coordinator', projectId: 'p2' } } as const;
 
-  it("shows Stop now after the state's word and the stop's line whole under the title row, and Stop now stops that coordinator and says so", async () => {
+  it("shows Stop after the state's word and the pause's line whole under the title row, and Stop stops that coordinator and says so", async () => {
     const stopNow = vi.spyOn(factoryLaunch, 'stopNow').mockResolvedValue(true);
     page({ rows: board(stopping()) });
-    expect(title()).toHaveTextContent(/^CoordinatorgeneralWorkingStop now$/);
-    expect(stopLine()).toHaveTextContent(/^Stopping… writing its note$/);
+    const state = within(title()).getByRole('status');
+    expect(state).toHaveTextContent(/^Pausing$/);
+    expect(state).toHaveAttribute('data-state', 'pausing');
+    expect(state.querySelector('.factory-dot')).toHaveAttribute('data-state', 'pausing');
+    expect(state.nextElementSibling).toBe(stopButton());
+    expect(stopButton()).toHaveTextContent(/^Stop$/);
+    expect(stopLine()).toHaveTextContent(/^Writing its note$/);
     expect(title().nextElementSibling).toBe(stopLine());
     /* The ink of a stop under way, as its Agents row draws the line. */
     expect(stopLine()).toHaveClass('text-[color:color-mix(in_srgb,var(--accent)_65%,var(--ink))]');
@@ -298,11 +303,11 @@ describe("the coordinator's page while a stop of its coordinator hasn't finished
     expect(lifecycle).not.toHaveBeenCalled();
   });
 
-  it("offers Force stop once Esc didn't stop its turn, and says a refused stop failed", async () => {
+  it("offers Stop with Ctrl+C once Esc didn't stop its turn, and says a refused stop failed", async () => {
     const stopNow = vi.spyOn(factoryLaunch, 'stopNow').mockResolvedValue(false);
     page({ rows: board(stopping({ state: 'working', line_code: 'stop_force_offered', action_code: 'force_stop' })) });
-    expect(stopLine()).toHaveTextContent("Stopping… Esc didn't stop the turn");
-    await click(within(title()).getByRole('button', { name: 'Force stop' }));
+    expect(stopLine()).toHaveTextContent('Esc didn’t stop the turn');
+    await click(stopButton()!);
     expect(stopNow).toHaveBeenCalledExactlyOnceWith('coord', true, false);
     const failed = within(title()).getByRole('alert');
     expect(failed).toHaveTextContent('Cowork couldn’t request a stop. Try again.');
@@ -311,22 +316,56 @@ describe("the coordinator's page while a stop of its coordinator hasn't finished
   });
 
   it.each([
-    ['dialog', 'Wrap-up not finished: a dialog in its terminal keeps Cowork from asking for its note'],
-    ['no_row', 'Wrap-up not finished: Cowork can’t find its terminal to ask for its note'],
-    ['not_typed', 'Wrap-up not finished: Cowork couldn’t ask it for its note'],
-  ] as const)('says Cowork could not ask the coordinator for its note because of %s, with Stop now in the title row', (name, text) => {
+    ['dialog', 'Pause not finished: a dialog in its terminal keeps Cowork from asking for its note'],
+    ['no_row', 'Pause not finished: Cowork can’t find its terminal to ask for its note'],
+    ['not_typed', 'Pause not finished: Cowork couldn’t ask it for its note'],
+  ] as const)('says Cowork could not ask the coordinator for its note because of %s, with Stop in the title row', (name, text) => {
     page({ rows: board(stopping({ line_code: 'stop_wrap_up_unfinished', line_args: cause(name) })) });
     expect(stopLine()).toHaveTextContent(new RegExp(`^${text}$`));
     expect(stopLine()).toHaveClass('text-ink-2');
-    expect(within(title()).getByRole('status')).toHaveTextContent(/^Working$/);
-    expect(stopButton()).toHaveAccessibleName('Stop now');
+    expect(within(title()).getByRole('status')).toHaveTextContent(/^Pausing$/);
+    expect(stopButton()).toBeEnabled();
   });
 
-  it('shows a line that has no action, a wrap-up that waits for a usage limit to end, with no button', () => {
+  it('shows Stop for a pause that waits for a usage limit to end, whose line offers no action of its own', () => {
     page({ rows: board(stopping({ state: 'limit_reached', group: 'working', line_code: 'stop_wrap_up_waits_limit', action_code: null })) });
+    expect(within(title()).getByRole('status')).toHaveTextContent(/^Pausing$/);
+    expect(stopLine()).toHaveTextContent(/^Pauses when the usage limit ends$/);
+    expect(stopButton()).toBeEnabled();
+  });
+
+  it('keeps Stop while the coordinator pauses and its change card waits on the user, which the title says first', () => {
+    page({ rows: board(stopping()), asks: [ask('change', { kind: 'work_item_change', session_id: 'coord', answerable_in: ['inbox'], changes: [] })] });
+    expect(within(title()).getByRole('status')).toHaveTextContent(/^Needs you$/);
+    expect(stopButton()).toBeEnabled();
+  });
+
+  it('shows the line alone while a Stop is under way, and keeps the word it had', () => {
+    page({ rows: board(stopping({ state: 'working', line_code: 'stopping_now', action_code: null })) });
     expect(title()).toHaveTextContent(/^CoordinatorgeneralWorking$/);
-    expect(stopLine()).toHaveTextContent(/^Wrap-up waits for the usage limit to end$/);
+    expect(stopLine()).toHaveTextContent(/^Ending its turn…$/);
     expect(stopButton()).toBeNull();
+  });
+
+  it('reads Paused once the coordinator wrote its note, and Stopped after any other end', () => {
+    for (const [line_code, word, mark] of [['stopped_wrote_note', 'Paused', 'paused'], ['stopped_no_note', 'Stopped', 'stopped']] as const) {
+      const view = page({ rows: board(coordinator({ group: 'stopped', state: 'stopped', line_code })) });
+      const state = within(title()).getByRole('status');
+      expect(state).toHaveTextContent(new RegExp(`^${word}$`));
+      expect(state).toHaveAttribute('data-state', mark);
+      expect(state.querySelector('.factory-dot')).toHaveAttribute('data-state', mark);
+      view.unmount();
+    }
+  });
+
+  it("ends an accepted request with the coordinator, so its answer doesn't come back when it resumes and pauses again", async () => {
+    vi.spyOn(factoryLaunch, 'stopNow').mockResolvedValue(true);
+    const view = page({ rows: [stopping()] });
+    await click(stopButton()!);
+    expect(within(title()).getByText('Stop requested')).toBeVisible();
+    show(view, [stopping({ group: 'stopped', state: 'stopped', action_code: null })]);
+    show(view, [stopping()]);
+    expect(within(title()).queryByText('Stop requested')).toBeNull();
   });
 
   it('draws neither a line nor a button for a coordinator that plainly works, waits or starts', () => {
@@ -357,7 +396,7 @@ describe("the coordinator's page while a stop of its coordinator hasn't finished
 
     owner.id = 'coord-auth';
     show(view, [stopping(), other], AUTH);
-    expect(stopLine()).toHaveTextContent('Stopping… writing its note');
+    expect(stopLine()).toHaveTextContent('Writing its note');
     expect(stopButton()).toBeEnabled();
     expect(within(title()).queryByText('Stop requested')).toBeNull();
     expect(stopNow).toHaveBeenCalledExactlyOnceWith('coord', false, true);
@@ -373,7 +412,7 @@ describe("the coordinator's page while a stop of its coordinator hasn't finished
 
     owner.id = 'coord-next';
     show(view, [stopping({ group: 'ended', state: 'done', line_code: 'done', action_code: null }), stopping({ session_id: 'coord-next' })]);
-    expect(stopLine()).toHaveTextContent('Stopping… writing its note');
+    expect(stopLine()).toHaveTextContent('Writing its note');
     expect(stopButton()).toBeEnabled();
     await click(stopButton()!);
     expect(stopNow).toHaveBeenLastCalledWith('coord-next', false, true);
@@ -490,7 +529,7 @@ describe('the Load card', () => {
       'Claude: 2 running, both need you', 'Codex · MindsHub: 2 running', 'Anton: none running',
     ]);
     expect(within(card).getByText(
-      'Counts the agents that work or need you. Idle and stopped agents and the coordinator don’t count.')).toBeVisible();
+      'Counts the agents that work or need you. Idle, paused and stopped agents and the coordinator don’t count.')).toBeVisible();
     expect(card).not.toHaveTextContent(/on this Mac/);
   });
 

@@ -2,6 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { isHeldResume, type ResumeEdit, type ResumePreview } from '../../../../shared/factory-resume';
 import { factoryLaunch } from '../../../platform/host';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
+import { useInboxSnapshot } from '../inbox/inboxSnapshot';
+import { pausedSessions } from './pausedAgents';
 import { ResumeNotePopover, type Held, type Notice } from './ResumeNotePopover';
 
 export interface ResumeOptions {
@@ -13,6 +15,9 @@ export interface ResumeOptions {
 }
 interface Request extends ResumeOptions {
   sessionId: string;
+  /* The sessions that rested after a pause when the view asked. The note can
+     draw outside the view, where no Inbox snapshot reaches it. */
+  paused: ReadonlySet<string>;
   finish: (ok: boolean) => void;
   detach: () => void;
 }
@@ -23,7 +28,7 @@ interface View {
   notice?: Notice;
   held?: Held;
 }
-type Begin = (sessionId: string, options: ResumeOptions, signal: AbortSignal) => Promise<boolean>;
+type Begin = (sessionId: string, options: ResumeOptions, paused: ReadonlySet<string>, signal: AbortSignal) => Promise<boolean>;
 interface Controller {
   begin: Begin;
   /* A note is open, loading, refused or sending. */
@@ -118,10 +123,10 @@ function useResumeController(scope?: string | null): Controller {
     }
   }
 
-  const begin: Begin = (sessionId, options, signal) => {
+  const begin: Begin = (sessionId, options, paused, signal) => {
     if (signal.aborted || active.current) return Promise.resolve(false);
     return new Promise(resolve => {
-      const request: Request = { ...options, sessionId, anchor: options.anchor ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null),
+      const request: Request = { ...options, sessionId, paused, anchor: options.anchor ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null),
         finish: resolve, detach: () => signal.removeEventListener('abort', cancel) };
       const cancel = () => close(request, false);
       active.current = request;
@@ -135,7 +140,7 @@ function useResumeController(scope?: string | null): Controller {
     if (request) close(request, false);
   }, [scope]);
   const popover = view && <ResumeNotePopover key={view.request.sessionId + '/' + (view.preview?.revision ?? '')}
-    anchor={view.request.anchor ?? null} agentName={view.request.agentName} preview={view.preview} notice={view.notice} held={view.held} busy={view.busy}
+    anchor={view.request.anchor ?? null} agentName={view.request.agentName} preview={view.preview} paused={view.request.paused} notice={view.notice} held={view.held} busy={view.busy}
     onOpenTerminal={sessionId => { close(view.request, false); openFactoryAgentTerminal(sessionId); }}
     onClose={() => close(view.request, false)} onConfirm={edits => { if (view.preview) void confirm(view.request, view.preview, edits, true); }} />;
   const dismiss = () => {
@@ -159,13 +164,14 @@ export function useAgentResume() {
   const shared = useContext(ResumeContext);
   const local = useResumeController();
   const controller = shared ?? local;
-  const begin = useRef(controller.begin);
-  useLayoutEffect(() => { begin.current = controller.begin; }, [controller.begin]);
+  const snapshot = useInboxSnapshot();
+  const latest = useRef({ begin: controller.begin, snapshot });
+  useLayoutEffect(() => { latest.current = { begin: controller.begin, snapshot }; }, [controller.begin, snapshot]);
   const lifetime = useRef<AbortController | null>(null);
   useEffect(() => () => { lifetime.current?.abort(); }, []);
   const requestResume = useCallback((sessionId: string, options: ResumeOptions) => {
     if (!lifetime.current || lifetime.current.signal.aborted) lifetime.current = new AbortController();
-    return begin.current(sessionId, options, lifetime.current.signal);
+    return latest.current.begin(sessionId, options, pausedSessions(latest.current.snapshot), lifetime.current.signal);
   }, []);
   return {
     requestResume, pending: controller.pending, busy: controller.busy, openAnchor: controller.openAnchor, dismiss: controller.dismiss,

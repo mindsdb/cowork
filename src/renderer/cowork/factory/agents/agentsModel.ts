@@ -11,7 +11,7 @@
  */
 import { agentStep } from '../../../../shared/factory-worktree';
 import { declaredLabel, shownStep } from '../agentSteps';
-import type { FactoryAsk } from '../asks/types';
+import { askWaitingSince, holdsAgent, type FactoryAsk } from '../asks/types';
 import { flowFor } from '../flow';
 import {
   AGENT_GROUPS, agentBusy, SIDE_BAR_GROUPS, sideBarGroups, type AgentGroup, type AgentHarness, type InboxAgent, type InboxEntry,
@@ -183,8 +183,8 @@ export interface AgentsRow {
   /* The step's ended sessions other than this row's, newest first. Empty for
      a row that is not a step's head. */
   attempts: AgentsAttempt[];
-  /* An ended agent in the All view, which the row draws quiet: its name and
-     state in the muted ink, with no chips, no Open Terminal and no Resume. */
+  /* An ended agent in the All view, whose row has no harness label, no button
+     and no Open Terminal. */
   quiet: boolean;
 }
 
@@ -329,14 +329,21 @@ export function viewShowsCoordinators(view: AgentsView): boolean {
   return view !== 'ended';
 }
 
-/* Each agent's open asks, by the ask's `session_id`. */
-export function openAsksBySession(asks: readonly FactoryAsk[]): Map<string, number> {
-  const counts = new Map<string, number>();
+/* Each agent's ask that its row's line names and Answer opens, by the ask's
+   `session_id`: the one it has waited on longest, and one that holds the
+   agent (holdsAgent) before one that doesn't, such as a Library page's
+   question. */
+export function askBySession(asks: readonly FactoryAsk[]): Map<string, FactoryAsk> {
+  const first = new Map<string, FactoryAsk>();
+  const holds = (ask: FactoryAsk) => ask.session_id !== null && holdsAgent(ask, ask.session_id);
   for (const ask of asks) {
     if (ask.state !== 'open' || !ask.session_id) continue;
-    counts.set(ask.session_id, (counts.get(ask.session_id) ?? 0) + 1);
+    const known = first.get(ask.session_id);
+    if (!known || (holds(ask) === holds(known) ? Date.parse(askWaitingSince(ask)) < Date.parse(askWaitingSince(known)) : holds(ask))) {
+      first.set(ask.session_id, ask);
+    }
   }
-  return counts;
+  return first;
 }
 
 /* One harness's line on the Load card. */

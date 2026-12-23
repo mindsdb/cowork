@@ -56,7 +56,8 @@ import { StartLine } from '../start/StartLine';
 import type { StartCatalog } from '../start/StartPicks';
 import { ReclaimWorktree, useWorktreeAuthority } from '../start/WorktreeCheck';
 import { stoppedStartAgain, type InboxAgent, type InboxEntry } from './inboxModel';
-import { agentPlace, agentWork, workWordKey, type AgentWork } from './stageState';
+import { agentChip, agentChipKey, type AgentChipState } from './agentControl';
+import { agentPlace, agentWork } from './stageState';
 import type { FactoryInbox } from './useFactoryInbox';
 import type { WorkItemPageProps } from './WorkItemPage';
 import './work-item-session.css';
@@ -181,8 +182,8 @@ function SessionWindow({ item, agent, view, active, focused = true, load, models
   const trustWait = waitFolder ? { projectId: agent.project_id, folder: waitFolder } : null;
   /* An agent that ended, or whose work item closed, is done with its work,
      but not with a stop nobody approved, as the stage row reads it. */
-  const work = agentWork(agent, agentPlace(load?.snapshot, agent), load?.snapshot?.open_asks ?? []);
-  const workWord = (word: AgentWork) => (agent.state ? translateInbox(workWordKey(word)) : null);
+  const chip = agentChip(agent, agentWork(agent, agentPlace(load?.snapshot, agent), load?.snapshot?.open_asks ?? []));
+  const chipWord = (word: AgentChipState) => (agent.state ? translateInbox(agentChipKey(word)) : null);
   let chat: JSX.Element;
   if (serviceDeleted) {
     chat = <EngineAgentRecordsDeleted />;
@@ -193,7 +194,7 @@ function SessionWindow({ item, agent, view, active, focused = true, load, models
     chat = <HostedAgentChat definitions={agent.stage_steps} approvedStops={approvedStops} sessionId={sessionId} harness={hostedHarness} agentName={title} watchLevel={agent.watch_level}
       watchCause={agent.watch_cause} terminalPrompt={terminalPromptText(translateAgents, agent)} trustWait={trustWait} recordsDeleted={agent.records_deleted}
       store={load?.snapshot ?? null} active={chatShows} onOpenTerminal={openTerminal} outlineRail={false} draftSlot={chatEnd}
-      stepState={workWord(work)} stopState={workWord(work === 'done' ? 'stopped' : work)}
+      stepState={chipWord(chip)} stopState={chipWord(chip === 'done' ? 'stopped' : chip)}
       footer={<HostedAgentComposer sessionId={sessionId} harness={hostedHarness} agentName={title} live={live} projectId={agent.project_id}
         picksHeld={false} row={agent} hosted={hosted} models={catalog} modelMeta={modelMeta} />} />;
   } else if (agent.harness === 'anton') {

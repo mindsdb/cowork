@@ -325,6 +325,11 @@
     "sent_back": "반려됨",
     "not_started": "시작 전"
   },
+  "agentStates": {
+    "pausing": "일시 중지하는 중",
+    "paused": "일시 중지됨",
+    "pausedOrStopped": "일시 중지됨 또는 중지됨"
+  },
   "prStates": {
     "draft": "초안",
     "open": "열림",
@@ -517,8 +522,11 @@
       "started": "{agent} 시작함",
       "finished": "{agent} 완료함",
       "stopped": "{agent} 중지함",
+      "paused": "{agent} 일시 중지함",
       "youStopped": "{agent}을(를) 중지했습니다",
+      "youPaused": "{agent}을(를) 일시 중지했습니다",
       "youStoppedAnAgent": "에이전트를 중지했습니다",
+      "youPausedAnAgent": "에이전트를 일시 중지했습니다",
       "endedWithoutHandoff": "{agent} 인계 없이 종료함",
       "wrote": "{agent}이(가) {title} 작성함",
       "description": "{agent}이(가) 설명에 메모를 추가함",

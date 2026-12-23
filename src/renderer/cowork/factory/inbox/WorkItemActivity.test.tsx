@@ -53,9 +53,9 @@ function send(id: string, fields: Partial<TraySendRow> = {}): TraySendRow {
    the sidecar for one it held until the turn ended, and the `stop.requested`
    event that names who asked for the Stop (claim_stop in cowork-server's
    stop_commands.py), both with the attempt's id. */
-function stopped(seq: number, sessionId: string, minutes: number, source: 'window' | 'sidecar', attempt = 'a' + seq): WorkItemEvent {
+function stopped(seq: number, sessionId: string, minutes: number, source: 'window' | 'sidecar', attempt = 'a' + seq, wroteNote = false): WorkItemEvent {
   return { seq, kind: 'stopped', at: minutesAgo(minutes), session_id: sessionId, work_item_id: ID, harness: 'claude_code', source,
-    data: { attempt_id: attempt, how: 'now', wrote_note: false } };
+    data: { attempt_id: attempt, how: 'now', wrote_note: wroteNote } };
 }
 function stopRequested(seq: number, sessionId: string, minutes: number, attempt: string,
   source: 'window' | 'sidecar' = 'window'): WorkItemEvent {
@@ -94,6 +94,19 @@ describe('a Stop in Activity', () => {
       .toEqual(['Build stopped', 'You stopped Build', 'You stopped Build']);
     /* Only the agent is in the strong ink. */
     expect(stops.map(row => Array.from(row.querySelectorAll('b'), bold => bold.textContent))).toEqual([['Build'], ['Build'], ['Build']]);
+  });
+
+  it('reads a stop whose agent wrote its note as a pause, with the two bars in place of the stop square', () => {
+    const root = view(entries({ events: [
+      stopRequested(1, 'build', 21, 'a1'), stopped(2, 'build', 20, 'sidecar', 'a1', true),
+      stopRequested(3, 'gone', 16, 'a2'), stopped(4, 'gone', 15, 'sidecar', 'a2', true),
+      stopped(5, 'build', 10, 'sidecar', 'a3', true), stopped(6, 'build', 5, 'sidecar'),
+    ] }));
+    const stops = Array.from(root.querySelectorAll('[data-type="stop"]'));
+    expect(stops.map(row => [row.querySelector('.factory-wi-event__text')?.textContent,
+      row.querySelector('.factory-wi-event__icon svg')?.classList.contains('lucide-factory-pause')])).toEqual([
+      ['Build stopped', false], ['Build paused', true], ['You paused an agent', true], ['You paused Build', true],
+    ]);
   });
 
   /* Another agent's go took an idle Build's branch folders, so the sidecar

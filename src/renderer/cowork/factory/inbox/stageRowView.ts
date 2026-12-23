@@ -12,7 +12,7 @@
  * - `asks`: the agent waits on an open ask of its own that is no hand-off,
  *   a question first, else a permission, a plan or a reach-people ask, else
  *   its cut-off requests (kept cards). The row reads "Build asks: <question>",
- *   or "Build asks: 3 requests were cut off", with Answer and Stop, over the
+ *   or "Build asks: 3 requests were cut off", with Answer and Pause, over the
  *   steps.
  * - `sent_back`: the user sent the agent's work back, and its redo waits
  *   on the user's Start (`handoff.sent_back` `waits`), as when a launch
@@ -20,9 +20,9 @@
  *   its current step marked stopped, with no action: the redo's row in the
  *   page's strip holds Start.
  * - `working`: the agent runs (its group is working). The row reads
- *   "Build · Code · Working" with Stop, and nothing else.
+ *   "Build · Code · Working" with Pause, and nothing else.
  * - `needs_you`: the agent waits on a prompt in its terminal with no ask
- *   here. The row reads "Build · Code · Needs you" with Stop, over the steps.
+ *   here. The row reads "Build · Code · Needs you" with Pause, over the steps.
  * - `stopped`: the agent stopped, and the row offers Resume over the steps.
  * - `resting`: the agent is idle or ended, over the steps. The row reads
  *   "Build · Done" once the stage is done, with every step through Sign-off

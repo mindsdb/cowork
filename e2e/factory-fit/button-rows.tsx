@@ -4,9 +4,8 @@
 import { CoordinatorLifecycleCard } from '../../src/renderer/cowork/factory/coordinator/CoordinatorLifecycleCard';
 import { FactoryAskCards } from '../../src/renderer/cowork/factory/asks/FactoryAskCards';
 import type { FactoryAsk } from '../../src/renderer/cowork/factory/asks/types';
-import { agent, ask, draftPrAsk, keptAsk, snapshot, workItem, workItemUuid } from '../../src/renderer/cowork/factory/inbox/inboxFixtures';
+import { ask, draftPrAsk, keptAsk, snapshot, workItem, workItemUuid } from '../../src/renderer/cowork/factory/inbox/inboxFixtures';
 import { InboxSnapshotProvider } from '../../src/renderer/cowork/factory/inbox/inboxSnapshot';
-import { CoordinatorRow } from '../../src/renderer/cowork/factory/agents/AgentRow';
 import { FactoryStandardsPane } from '../../src/renderer/cowork/factory/standards/FactoryStandardsPane';
 import { WorkItemActionsProvider } from '../../src/renderer/cowork/factory/keys/workItemActions';
 
@@ -38,10 +37,7 @@ const ASKS: Readonly<Record<string, FactoryAsk>> = {
   'session-close': open('session-close', { kind: 'session_close', summary: 'End Build?', answerable_in: ['inbox'] }),
 };
 
-/* The rows that aren't asks: a coordinator the user can resume, whose
-   terminal is still open, in the Agents list, and Settings' standards. */
-const COORDINATOR = agent('coordinator', null, { name: 'coordinator', flow_agent: 'coordinator', state: 'stopped', group: 'stopped',
-  action_code: 'resume', watch_action_code: 'open_terminal' });
+/* Settings' standards, whose rows aren't asks. */
 const standard = (kind: string, text: string) => ({ kind, text, bytes: text.length, source: text ? 'imported' : null,
   source_name: text ? '_' + kind + '-standards-the-whole-team-shares.md' : null, version: text ? 1 : null, updated_at: null,
   over_cap_on_disk: false, unreadable_on_disk: false });
@@ -58,7 +54,6 @@ if (params.get('layout') === 'others') {
 
 function Others() {
   return <>
-    <div className="factory-agents" data-row="agents"><CoordinatorRow agent={COORDINATOR} now={Date.parse(NOTE.written_at)} models={undefined} onOpen={nothing} /></div>
     <FactoryStandardsPane memoryMode="copilot" hints={{ autopilot: '', copilot: '', off: '' }} canEnableMemory onMemoryModeChange={nothing} />
   </>;
 }

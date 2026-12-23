@@ -669,7 +669,7 @@ export function createAgentStops(deps: StopDependencies) {
     return deps.releaseStoppedWriter(holder, release);
   }
 
-  /* The ready poll posts an empty body, as Stop all's Stop now does. */
+  /* The ready poll posts an empty body, as the Stop in Pause all's dialog does. */
   async function request(target: StopConnection | null, path: string, body: StopRequest | StopAllRequest | CoordinatorLifecycleAction, launchSeq?: number) {
     if (!target) return false;
     const connection = bind(target);

@@ -7,7 +7,8 @@ import type { InboxSnapshot } from '../inbox/inboxModel';
 import { shownStep } from '../agentSteps';
 import { dateTitle, dayLabel, pickParts, type Translate } from '../inbox/inboxLabels';
 import { workItemStanding } from '../inbox/inboxModel';
-import { agentPlace, agentWork, stepAnswered, workWordKey, type AgentWork } from '../inbox/stageState';
+import { agentChip, agentChipKey, type AgentChipState } from '../inbox/agentControl';
+import { agentPlace, agentWork, stepAnswered, type AgentWork } from '../inbox/stageState';
 import { progressAgent } from '../inbox/progress';
 import { pageGroup } from '../library/pages';
 
@@ -92,15 +93,16 @@ function hitNames(hits: readonly FactorySearchHit[], t: Translate, snapshot: Inb
 }
 
 /* What an agent reads where the snapshot doesn't list it, as for another
-   account's: its group's word, with no stage to say whether it finished. */
+   account's: its group's word, with no stage to say whether it finished and
+   no line to say whether it paused. */
 const UNLISTED_WORK: Readonly<Record<FactoryAgentHit['group'], AgentWork>> = {
   needs_you: 'needs_you', working: 'working', idle: 'stopped', stopped: 'stopped', ended: 'done',
 };
 
-function hitWork(hit: FactoryAgentHit, snapshot: InboxSnapshot | null): AgentWork {
+function hitChip(hit: FactoryAgentHit, snapshot: InboxSnapshot | null): AgentChipState {
   const agent = snapshot?.sessions.find(session => session.session_id === hit.id);
   if (!snapshot || !agent) return UNLISTED_WORK[hit.group];
-  return agentWork(agent, agentPlace(snapshot, agent), snapshot.open_asks);
+  return agentChip(agent, agentWork(agent, agentPlace(snapshot, agent), snapshot.open_asks));
 }
 
 function row(hit: FactorySearchHit, t: Translate, now: number, locale: string, models: readonly ModelPickerSource[] | undefined, names: HitNames,
@@ -110,8 +112,8 @@ function row(hit: FactorySearchHit, t: Translate, now: number, locale: string, m
       return { ...hit, ...workItemLine(hit, t, now, locale, snapshot), needsAttention: hit.needs_you,
         statusLabel: hit.needs_you && t('factoryInbox:groups.needsYou') };
     case 'agent': {
-      const work = hitWork(hit, snapshot);
-      const state = t('factoryInbox:' + workWordKey(work));
+      const chip = hitChip(hit, snapshot);
+      const state = t('factoryInbox:' + agentChipKey(chip));
       /* An Anton agent reads as its Agents row does: "Anton · Sonnet 5.5", with no effort. */
       const picks = pickParts({
         harness: hit.harness,
@@ -122,7 +124,7 @@ function row(hit: FactorySearchHit, t: Translate, now: number, locale: string, m
       /* A coordinator works on no work item, so its project says which it is. */
       const where = hit.work_item_title ? t('search.onWorkItem', { title: hit.work_item_title }) : names.coordinator && hit.project_name;
       return { ...hit, title: names.agent ?? hit.title, subtitle: join(where, ...picks),
-        statusLabel: state, needsAttention: work === 'needs_you' };
+        statusLabel: state, needsAttention: chip === 'needs_you' };
     }
     case 'page': {
       const group = pageGroup(hit.kind);

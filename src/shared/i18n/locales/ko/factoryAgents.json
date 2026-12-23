@@ -77,18 +77,25 @@
     "openPage": "{title} 열기",
     "artifacts": "아티팩트:",
     "separator": " · ",
+    "effort": "추론 강도: {level}",
     "menu": "{agent} 추가 작업",
     "actions": "에이전트 작업",
     "tabLater": "Factory에 탭이 추가되면 이 에이전트는 에이전트 탭에서 열립니다.",
     "deleteRecords": "기록 삭제…",
     "deleteRecordsOnceStopped": "기록 삭제…(중지된 후)",
+    "pause": "일시 중지",
+    "pauseHint": "현재 진행 상황을 메모로 남긴 후 일시 중지합니다. 언제든지 다시 시작할 수 있습니다.",
     "stop": "중지",
-    "stopHint": "현재 진행 상황을 메모로 남긴 후 중지합니다. 언제든지 다시 시작할 수 있습니다.",
-    "signedOff": "최종 승인됨"
+    "stopHint": "메모 없이 바로 끝냅니다.",
+    "signedOff": "최종 승인됨",
+    "answer": "답변",
+    "answerLabel": "{agent}에게 답변",
+    "startNew": "새로 시작",
+    "pauseLabel": "{agent} 일시 중지",
+    "stopLabel": "{agent} 중지"
   },
   "time": {
-    "noNewsSince": "마지막 소식({day})",
-    "recordsDeleted": "기록 삭제됨"
+    "noNewsSince": "마지막 소식({day})"
   },
   "line": {
     "codexMayRetry": "모델 요청에 실패했지만 Codex가 다시 시도할 수 있습니다",
@@ -121,7 +128,23 @@
     "chatDeleted": "채팅이 삭제되었습니다",
     "archived": "작업이 보관되었습니다",
     "recordsDeleted": "기록 삭제됨 · 발견한 내용과 PR은 남습니다",
-    "trayWorking": "트레이에서 보낸 메모를 처리하는 중 · {time}"
+    "trayWorking": "트레이에서 보낸 메모를 처리하는 중 · {time}",
+    "turnEnded": "스텝이 완료되기 전에 턴이 끝났습니다",
+    "endedEarly": "작업이 완료되기 전에 종료되었습니다",
+    "pausesAfterAnswer": "{ask} · 답변하면 일시 중지합니다",
+    "stopsAfterAnswer": "{ask} · 답변하면 중지합니다",
+    "asks": {
+      "question": "질문합니다",
+      "plan_review": "계획이 준비되었습니다",
+      "permission": "권한을 요청합니다",
+      "sign_off": "최종 승인을 요청합니다",
+      "skill_stop": "스텝 승인을 요청합니다",
+      "reaches_people": "사람에게 연락하기 전에 확인합니다",
+      "repository_add": "저장소 추가를 요청합니다",
+      "kept_ask": "요청이 중단되었습니다",
+      "change": "변경을 제안합니다",
+      "other": "답변을 기다립니다"
+    }
   },
   "watch": {
     "trustCodexHooks": "Codex가 아직 Cowork의 후크를 신뢰하지 않으므로 /hooks에서 신뢰하세요",
@@ -148,7 +171,8 @@
     "servedBy": "응답 모델: {models}",
     "unpriced": "{count, plural, other {요청 #개에 가격이 없음}}",
     "noCost": "{count, plural, other {에이전트 #개에 비용이 없음}}",
-    "unavailable": "비용을 사용할 수 없음"
+    "unavailable": "비용을 사용할 수 없음",
+    "none": "사용할 수 없음"
   },
   "attempts": {
     "button": "{count, plural, other {이전 시도 #개}}",
@@ -169,8 +193,8 @@
     "stopsNow": "메모를 작성하지 않고 지금 중지합니다. 발견한 내용은 이 작업 항목에 남습니다.",
     "stopsNowAskCloses": "{count, plural, other {메모를 작성하지 않고 지금 중지하며, 열린 요청은 닫힙니다. 발견한 내용은 이 작업 항목에 남습니다.}}",
     "stopsNowAnyAskCloses": "메모를 작성하지 않고 지금 중지하며, 열린 요청이 있으면 모두 닫힙니다. 발견한 내용은 이 작업 항목에 남습니다.",
-    "keepsGoing": "작업 항목은 계속 진행됩니다. 작업 항목 페이지에서 새 {name}을(를) 시작할 수 있습니다. 중지했다가 나중에 다시 시작하려면 대신 중지를 사용하세요.",
-    "runsAgain": "작업 항목은 계속 진행됩니다. 작업 항목 페이지가 새 {name}의 시작 화면으로 열리고, 시작을 누르면 새 {name}이(가) 시작됩니다. 중지했다가 나중에 다시 시작하려면 대신 중지를 사용하세요.",
+    "keepsGoing": "작업 항목은 계속 진행됩니다. 작업 항목 페이지에서 새 {name}을(를) 시작할 수 있습니다. 일시 중지했다가 나중에 다시 시작하려면 대신 ‘일시 중지’를 사용하세요.",
+    "runsAgain": "작업 항목은 계속 진행됩니다. 작업 항목 페이지가 새 {name}의 시작 화면으로 열리고, 시작을 누르면 새 {name}이(가) 시작됩니다. 일시 중지했다가 나중에 다시 시작하려면 대신 ‘일시 중지’를 사용하세요.",
     "closesQuestion": "작업 항목에 아직 열려 있는 다른 항목이 없으면 질문도 닫힙니다.",
     "coordinatorStopsNow": "메모를 작성하지 않고 지금 중지합니다.",
     "coordinatorStopsNowAskCloses": "{count, plural, other {메모를 작성하지 않고 지금 중지하며, 열린 요청은 닫힙니다.}}",
@@ -194,10 +218,10 @@
   "deleteRecords": {
     "title": "{name}의 기록을 삭제할까요?",
     "removes": "{name}의 채팅 보기, 시간과 비용, Cowork에 있는 트랜스크립트 사본을 삭제합니다. 작업 항목, 발견한 내용, 메모, PR은 남습니다.",
-    "onlyStopped": "중지되었거나 종료된 에이전트의 기록만 삭제할 수 있습니다. 실행 중인 에이전트는 먼저 중지하라고 요청합니다.",
+    "onlyStopped": "일시 중지되었거나 중지되었거나 종료된 에이전트의 기록만 삭제할 수 있습니다. 실행 중인 에이전트는 먼저 일시 중지하거나 중지하라고 요청합니다.",
     "confirm": "기록 삭제",
     "deleting": "삭제하는 중…",
-    "running": "{name}이(가) 실행 중입니다. 먼저 중지한 다음 기록을 삭제하세요.",
+    "running": "{name}이(가) 실행 중입니다. 먼저 일시 중지하거나 중지한 다음 기록을 삭제하세요.",
     "notFound": "Cowork에서 {name}을(를) 찾을 수 없습니다.",
     "failed": "{name}의 기록을 삭제할 수 없습니다. 다시 시도하세요.",
     "cleanupFailed": "Cowork에서 {name}의 기록을 삭제했지만 그 사본을 모두 제거하지 못했습니다. 다시 시도하세요.",
@@ -208,11 +232,12 @@
     "recordsDeleted": "{name}의 기록이 삭제되어 계속할 수 없습니다. 새 에이전트를 시작하세요."
   },
   "stopAll": {
-    "action": "모두 중지",
-    "title": "모든 에이전트를 중지할까요?",
-    "body": "각 에이전트가 현재 진행 상황을 메모로 남긴 후 중지하고, 코디네이터도 중지합니다. 에이전트를 다시 시작하면 코디네이터가 먼저 돌아옵니다.",
-    "stopNowCaption": "메모 없이 모든 에이전트를 바로 중지합니다.",
-    "failed": "Cowork에서 에이전트를 중지하지 못했습니다. 다시 시도하세요."
+    "action": "모두 일시 중지",
+    "title": "모든 에이전트를 일시 중지할까요?",
+    "body": "코디네이터를 포함해 작업 중인 각 에이전트가 현재 진행 상황을 메모로 남긴 후 일시 중지합니다. 유휴 에이전트는 그대로 중지합니다. 에이전트를 다시 시작하면 코디네이터가 먼저 돌아옵니다.",
+    "stopNowCaption": "메모 없이 모든 에이전트를 바로 중지합니다. 이미 일시 중지하는 중인 에이전트는 메모를 마저 작성합니다.",
+    "failed": "Cowork에서 에이전트를 일시 중지하지 못했습니다. 다시 시도하세요.",
+    "stopFailed": "Cowork에서 에이전트를 중지하지 못했습니다. 다시 시도하세요."
   },
   "views": {
     "label": "에이전트 보기",
@@ -234,7 +259,9 @@
   },
   "resumeNote": {
     "stopped": "{agent} 중지 시각: {time}",
+    "paused": "{agent} 일시 중지 시각: {time}",
     "coordinatorStopped": "코디네이터 중지 시각: {time}",
+    "coordinatorPaused": "코디네이터 일시 중지 시각: {time}",
     "interrupted": "{agent} 중단 시각: {time}",
     "ended": "{agent} 종료 시각: {time}",
     "writtenBy": "작성자: {writer}",

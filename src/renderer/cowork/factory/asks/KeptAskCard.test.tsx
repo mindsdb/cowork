@@ -317,7 +317,7 @@ describe('a kept card', () => {
     });
 
     it.each([
-      ['agent_stopped', 'This agent is stopped. Send it a message in its Chat to resume it, then try again.'],
+      ['agent_stopped', 'This agent is paused or stopped. Send it a message in its Chat to resume it, then try again.'],
       ['folder_moved', 'Another agent has this agent’s folder. Open this agent’s Chat to take the folder back, then try again.'],
       ['queue_full', 'This agent’s message queue is full. Try again once it has room.'],
       ['line_not_sent', 'Cowork could not send your answer.'],

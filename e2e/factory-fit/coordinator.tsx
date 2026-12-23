@@ -1,7 +1,7 @@
 /* The coordinator's page in Factory's own pane (.factory-workspace__panel,
    which scrolls), at `?height=` px tall. `&state=` is none, running, stopped
-   or stopping, whose Stop could not ask the coordinator for its note because
-   of a dialog in its terminal: the longest line a stop shows, with Stop now
+   or stopping, whose pause could not ask the coordinator for its note because
+   of a dialog in its terminal: the longest line a pause shows, with Stop
    beside it. `&turns=` sets how many prompts its chat holds, and `&ask=1`
    adds the coordinator's open ask_user question at the end of the chat.
    `&queue=1` holds a long note for the coordinator in its send queue. */

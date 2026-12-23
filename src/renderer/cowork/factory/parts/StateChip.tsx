@@ -2,12 +2,13 @@
  * An agent's state as a chip: its dot and its word in the state's own tint,
  * on Badge's pill. Pausing is a dashed outline with no fill, since the agent
  * is on its way to rest, and Paused and Stopped share the neutral fill with
- * Paused in the brighter ink.
+ * Paused in the brighter ink. `dot` is the agent's own dot (agentDot), so a
+ * failed agent's Stopped keeps its red one.
  */
 import { Badge } from '../../components/ui/Badge';
 import { cn } from '../../lib/cn';
 import type { AgentChipState } from '../inbox/agentControl';
-import { StateDot } from './StateDot';
+import { StateDot, type DotState } from './StateDot';
 import './parts.css';
 
 const CYAN = 'text-[color:var(--factory-ultracode-ink)]';
@@ -21,6 +22,6 @@ const LOOKS: Readonly<Record<AgentChipState, string>> = {
   idle: 'border-line-2 bg-surface-2 text-ink-3',
 };
 
-export function StateChip({ state, className, children }: { state: AgentChipState; className?: string; children: string }) {
-  return <Badge className={cn('factory-state-chip', LOOKS[state], className)} data-state={state} icon={<StateDot state={state} />}>{children}</Badge>;
+export function StateChip({ state, dot, className, children }: { state: AgentChipState; dot: DotState; className?: string; children: string }) {
+  return <Badge className={cn('factory-state-chip gap-[5px] border-solid text-[12px]', LOOKS[state], className)} data-state={state} icon={<StateDot state={dot} />}>{children}</Badge>;
 }

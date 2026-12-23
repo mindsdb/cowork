@@ -16,6 +16,7 @@ import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { useNow } from '../inbox/useNow';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { NoteByline } from '../resume/NoteByline';
+import { usePausedAgent } from '../resume/pausedAgents';
 import '../resume/resume-note.css';
 
 function matchesNote(preview: ResumePreview | null | undefined, projectId: string, sessionId: string, note: ResumeNote | null): preview is ResumePreview {
@@ -47,8 +48,8 @@ export async function restartCoordinator(id: string, projectId: string, note: Re
 export type LifecycleAction = 'restart' | 'replace' | 'cancel';
 
 /* A Restart, Replace or Cancel on one Restart or Replace card. Cancel is
-   Keep this one on a Replace and Leave it stopped on a Restart, and closes
-   the offer. One runs at a time, a click while one runs does nothing, and
+   Keep this one on a Replace, and Leave it stopped or Leave it paused on a
+   Restart, and closes the offer. One runs at a time, a click while one runs does nothing, and
    one that fails sets `error` until the next: `failed`, or why the
    coordinator's Terminal took nothing. Restart restarts from the note
    the card shows: a newer note fails it (matchesNote). Each place that
@@ -133,16 +134,17 @@ export function CoordinatorLifecycleCard({ card, projectId, replaceReason, agent
   const restart = card.kind === 'coordinator_restart';
   const inactive = disabled || busy;
   const note = card.note;
+  const paused = usePausedAgent(card.session_id);
   /* The Terminal took nothing, so Open Terminal takes Leave it stopped's
      place, and that goes in the ⋯ menu. */
   const held = error !== null && error !== 'failed';
-  const leave = { label: t('coordinator.leaveStopped'), disabled: inactive, onClick: () => { void act('cancel'); } };
+  const leave = { label: t(paused ? 'coordinator.leavePaused' : 'coordinator.leaveStopped'), disabled: inactive, onClick: () => { void act('cancel'); } };
   return <section aria-labelledby={title} className="flex flex-col gap-1.5 rounded-card border border-solid border-line-2 bg-surface px-3.5 py-3">
-    <span className="text-[11px] font-semibold text-ink-3">{restart ? t('coordinator.afterStopped') : replaceReasonText(t, replaceReason)}</span>
+    <span className="text-[11px] font-semibold text-ink-3">{restart ? t(paused ? 'coordinator.afterPaused' : 'coordinator.afterStopped') : replaceReasonText(t, replaceReason)}</span>
     <h3 id={title} className="m-0 text-[13.5px] font-semibold text-ink">{t(restart ? 'coordinator.restartTitle' : 'coordinator.replaceTitle')}</h3>
     {restart && card.stopped_at
       ? <p className="m-0 text-[12.5px] leading-normal text-ink-2" title={dateTitle(card.stopped_at, currentLocale())}>
-        {t('coordinator.restartBody', { time: dayLabel(card.stopped_at, now, currentLocale()) })}
+        {t(paused ? 'coordinator.restartBodyPaused' : 'coordinator.restartBody', { time: dayLabel(card.stopped_at, now, currentLocale()) })}
       </p>
       : <p className="m-0 text-[12.5px] leading-normal text-ink-2">{t(card.stage === 'writing' ? 'coordinator.writing' : 'coordinator.replaceBody')}</p>}
     {/* A Restart's note may be older than the stop, or edited since, so the
@@ -154,7 +156,7 @@ export function CoordinatorLifecycleCard({ card, projectId, replaceReason, agent
       {error === 'failed' ? t('coordinator.actionFailed') : agents('resumeNote.held.' + error, { agent: agentName })}</p>}
     <div className="flex items-center justify-end gap-2 empty:hidden">
       {/* Leave it stopped and Keep this one close the offer: the stopped
-          coordinator stays stopped, and the running one goes on. */}
+          or paused coordinator stays as it is, and the running one goes on. */}
       {restart && <>
         <Button type="button" size="sm" variant="primary" disabled={inactive} onClick={() => { void act('restart'); }}>{t('userTerminal.restart')}</Button>
         {held ? <OpenHeldTerminal sessionId={card.session_id} />

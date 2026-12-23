@@ -160,7 +160,7 @@ describe('a hosted tab’s queue', () => {
     ['needs_you', 'Waits for your answer in Build.', ['Send now', 'Edit', 'Remove'], false],
     ['no_input_state', 'Waits until Build can take text.', ['Send now', 'Edit', 'Remove'], true],
     ['stopped', 'Waits until Build resumes.', ['Send now', 'Edit', 'Remove'], false],
-    ['writer_paused', 'Waits while Factory pauses Build.', ['Send now', 'Edit', 'Remove'], false],
+    ['writer_paused', 'Waits while Factory holds Build back.', ['Send now', 'Edit', 'Remove'], false],
     ['unsent_text', 'Build may have your unsent text or an open menu: Send anyway, or Copy as Markdown.',
       ['Send anyway', 'Copy as Markdown', 'Edit', 'Remove'], null],
     ['input_not_clear', 'Build’s input holds a menu, a command or a paste. This types once it clears, or Copy as Markdown.',

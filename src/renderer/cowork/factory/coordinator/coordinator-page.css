@@ -52,10 +52,10 @@
   font-size: 12.5px;
   white-space: nowrap;
 }
-/* A stop that hasn't finished. After the state, on the title row's one
+/* A pause or a Stop that hasn't finished. After the state, on the title row's one
    line: its button, which keeps its width, and the request's answer, which
    gives way with an ellipsis before the switcher does. Under the title row:
-   the stop's line, in the ink its Agents row gives it, whole, on as many
+   its line, in the ink its Agents row gives it, whole, on as many
    lines as the pane needs. */
 .factory-coordinator-page__stop-result {
   flex: 0 99 auto;

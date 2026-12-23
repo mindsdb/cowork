@@ -20,7 +20,8 @@ import type { InboxAgent, LineCode, SessionCost, WatchCode } from '../inbox/inbo
 import { workWordKey, type AgentWork } from '../inbox/stageState';
 import { dateTitle, dayLabel, duration, hoursAndMinutes, pickParts, stepWords, type Translate } from '../inbox/inboxLabels';
 import { harnessName } from '../harness/harnessName';
-import { agentChip, agentChipKey, STOP_LINES, type AgentChipState } from '../inbox/agentControl';
+import { agentChip, agentChipKey, agentDot, STOP_LINES, type AgentChipState } from '../inbox/agentControl';
+import type { DotState } from '../parts/StateDot';
 import type { AskKind, FactoryAsk } from '../asks/types';
 import type { RowStep, WorkItemOption } from './agentsModel';
 
@@ -110,6 +111,19 @@ export function harnessModel(t: Translate, agent: InboxAgent, models: readonly M
     harnessName: agentHarnessName(t, agent),
     effortName: null,
   }, models).filter(Boolean).join(' · ');
+}
+
+/* What the harness label's hover adds to it: "Effort: Xhigh · Ultracode", or
+   "Effort: High · Full access" for a Codex engine agent. An Anton agent takes
+   no effort and only a Claude Code agent runs Ultracode, so null where none
+   applies. */
+export function pickHover(t: Translate, agent: InboxAgent): string | null {
+  const { harness, pick, permission_mode: mode } = agent;
+  return [
+    harness !== 'anton' && pick?.effort ? t('row.effort', { level: effortLabel(pick.effort) }) : null,
+    harness === 'claude_code' && pick?.ultracode === true ? t('fields.ultracode', { ns: 'factoryInbox' }) : null,
+    harness === 'codex_engine' && mode && isPermissionMode(mode) ? PERMISSION_LABELS[mode] : null,
+  ].filter(Boolean).join(' · ') || null;
 }
 
 /*
@@ -266,10 +280,16 @@ const FAILURE_LINES: ReadonlySet<LineCode> = new Set([
  */
 export type LineTone = 'plain' | 'prompt' | 'progress' | 'failure';
 
+/* The lines of a pause or a Stop that nothing moves on by itself: work left
+   outside the turn, a wait there, or a turn Cowork can't end or see end. */
+const HELD_STOP_LINES: ReadonlySet<LineCode> = new Set([
+  'stop_wrap_up_unfinished', 'stop_wrap_up_waits_outside', 'stop_no_row', 'stop_dialog', 'stop_unconfirmed',
+]);
+
 export function lineTone(lineCode: LineCode | null): LineTone {
   if (lineCode === null) return 'plain';
   if (TERMINAL_PROMPT_LINES.has(lineCode)) return 'prompt';
-  if (lineCode === 'starting' || STOP_LINES.has(lineCode)) return 'progress';
+  if (lineCode === 'starting' || (STOP_LINES.has(lineCode) && !HELD_STOP_LINES.has(lineCode))) return 'progress';
   if (FAILURE_LINES.has(lineCode)) return 'failure';
   return 'plain';
 }
@@ -315,18 +335,12 @@ export function toolsLine(t: Translate, agent: InboxAgent): string | null {
   return agent.tools_cause ? t('tools.causes.' + agent.tools_cause) : null;
 }
 
-/* "Records deleted · its findings and PRs stay" once the user deleted the
-   agent's records, under any line the row has, so a Failed or Interrupted
-   row still says how it ended. Null for any other row. */
-export function recordsLine(t: Translate, agent: InboxAgent): string | null {
-  return agent.records_deleted ? t('line.recordsDeleted') : null;
-}
-
 /* A row's chip and its one time, "Needs you", "34 min": the chip's word
-   (agentChipKey), how long the agent has been in that state, and the full
+   (agentChipKey), its dot (agentDot), how long the agent has been in that state, and the full
    date and time the state began, which the time shows on hover. */
 export interface StateTime {
   chip: AgentChipState;
+  dot: DotState;
   word: string;
   time: string;
   title: string;
@@ -342,7 +356,7 @@ export function rowStateTime(inbox: Translate, agent: InboxAgent, work: AgentWor
   let time: string;
   if (elapsed < MINUTE) time = inbox('common.justNow', { ns: 'app' });
   else time = elapsed < DAY ? duration(inbox, since, now) : dayLabel(since, now, locale);
-  return { chip, word: inbox(agentChipKey(chip)), time, title: dateTitle(since, locale) };
+  return { chip, dot: agentDot(chip, agent), word: inbox(agentChipKey(chip)), time, title: dateTitle(since, locale) };
 }
 
 /* What the user is asked, by the ask's kind: a `factoryAgents` key under
@@ -389,7 +403,7 @@ export function rowLine(t: Translate, inbox: Translate, agent: InboxAgent, { chi
     return quiet ? t('time.noNewsSince', { day: dayLabel(lastNews, now, locale) }) + t('row.separator') + line : line;
   }
   if (step?.kind === 'signed_off') return t('row.signedOff');
-  if (chip !== 'stopped' || step?.kind === 'sent_back') return null;
+  if (chip !== 'stopped' || step?.kind !== 'step') return null;
   return t(agent.group === 'ended' ? 'line.endedEarly' : 'line.turnEnded');
 }
 
@@ -418,21 +432,17 @@ export function costAlone(cost: Pick<SessionCost, 'usd_priced'>): string {
 
 /* What a row's cost shows with Show cost on. `line` ("$3.10") is the cost
    alone, in its own column (costAlone). The rest are notes under the row's
-   lines. A row with no cost entry shows none. A cost Cowork can't count says
-   so once: in the watch line when that line names it, else on its own line. A
-   row whose records the user deleted shows none either, even the empty
-   record the sidecar starts again for a live agent: its cell reads "records
-   deleted" in place of its time and cost. */
+   lines. A row with no cost entry shows none, and one whose cost Cowork can't
+   count reads "unavailable". A row whose records the user deleted shows none
+   either, even the empty record the sidecar starts again for a live agent. */
 export type CostCell =
   | { kind: 'none' }
   | { kind: 'unavailable' }
   | { kind: 'cost'; line: string; conversations: number | null; servedBy: string[]; unpriced: number };
 
 export function costCell(agent: InboxAgent, cost: SessionCost | undefined): CostCell {
-  if (!cost || agent.records_deleted || shownWatchCodes(agent).has('cost_unavailable')) {
-    return { kind: 'none' };
-  }
-  if (cost.cost_unavailable) return { kind: 'unavailable' };
+  if (!cost || agent.records_deleted) return { kind: 'none' };
+  if (cost.cost_unavailable || shownWatchCodes(agent).has('cost_unavailable')) return { kind: 'unavailable' };
   return {
     kind: 'cost',
     line: costAlone(cost),

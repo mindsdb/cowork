@@ -6,7 +6,7 @@ import type { EndAgentResult } from '../../../../shared/factory-launch';
 import { authFetch, fetchArtifactsStrict } from '../../api';
 import type { ArtifactViewerArtifact } from '../../components/artifact';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
-import { onOpenFactoryAgentPage } from '../agent/agentPage';
+import { onFactoryAgentPageSelection, onOpenFactoryAgentPage } from '../agent/agentPage';
 import { agent, ask, minutesAgo, NOW, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
 import { stopKey, type AgentHarness, type InboxAgent, type InboxSnapshot, type SessionCost } from '../inbox/inboxModel';
 import { INBOX_FRAME_READ_MS } from '../asks/useFactoryAsks';
@@ -18,12 +18,16 @@ vi.mock('../../api', () => ({ authFetch: vi.fn(), fetchArtifactsStrict: vi.fn(),
 const launch = vi.hoisted(() => ({
   endAgent: vi.fn<(sessionId: string, askIds: readonly string[] | null) => Promise<EndAgentResult>>(
     async () => ({ ok: true })),
+  stop: vi.fn(async () => true),
+  stopNow: vi.fn(async () => true),
   stopAll: vi.fn(async () => true),
   stopAllNow: vi.fn(async () => true),
 }));
 vi.mock('../../../platform/host', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../../platform/host')>(),
-  factoryLaunch: { endAgent: launch.endAgent, stopAll: launch.stopAll, stopAllNow: launch.stopAllNow },
+  factoryLaunch: {
+    endAgent: launch.endAgent, stop: launch.stop, stopNow: launch.stopNow, stopAll: launch.stopAll, stopAllNow: launch.stopAllNow,
+  },
 }));
 
 class Stream extends EventTarget {
@@ -116,6 +120,8 @@ beforeEach(() => {
   deleteAnswers = null;
   deleteFails = null;
   launch.endAgent.mockClear().mockImplementation(async () => ({ ok: true }));
+  launch.stop.mockClear().mockImplementation(async () => true);
+  launch.stopNow.mockClear().mockImplementation(async () => true);
   launch.stopAll.mockClear().mockImplementation(async () => true);
   launch.stopAllNow.mockClear().mockImplementation(async () => true);
   vi.mocked(fetchArtifactsStrict).mockResolvedValue([]);
@@ -193,9 +199,15 @@ const groupBar = (name: string, shown: number, total: number) =>
 const row = (sessionId: string) => document.querySelector<HTMLElement>(`[data-session-id="${sessionId}"]`)!;
 /* A work item's bar says where it stands in its count's place, and a bar that is one button goes on with its step. */
 const itemBar = (title: string, standing: string) => screen.getByRole('button', { name: new RegExp(`^${title} ${standing}( |$)`) });
-/* A row's state column: its state's word, then its one time. */
+/* A row's state column: its state's chip, then its one time, and both as "Needs you · 17 min". */
 const stateOf = (sessionId: string) => row(sessionId).querySelector<HTMLElement>('.factory-agents__state')!;
-const stepOf = (sessionId: string) => row(sessionId).querySelector<HTMLElement>('.factory-agents__step')!;
+const stateWords = (sessionId: string) => [...stateOf(sessionId).children].map(part => part.textContent).join(' · ');
+/* What a row holds only when it has something to say: its step, its line and its second line. */
+const stepOf = (sessionId: string) => row(sessionId).querySelector<HTMLElement>('.factory-agents__step');
+const lineOf = (sessionId: string) => row(sessionId).querySelector<HTMLElement>('.factory-agents__line');
+const detailOf = (sessionId: string) => row(sessionId).querySelector<HTMLElement>('.factory-row__detail');
+/* The words of the row's one button, or none. */
+const buttonOf = (sessionId: string) => row(sessionId).querySelector<HTMLElement>('.factory-agents__act button')?.textContent ?? null;
 const costOf = (sessionId: string) => row(sessionId).querySelector<HTMLElement>('.factory-agents__cost');
 const total = () => document.querySelector<HTMLElement>('.factory-agents__total');
 const pill = (name: RegExp) => screen.getByRole('tab', { name });
@@ -217,6 +229,20 @@ function serveLeanState() {
 
 /* Whether a state read asked for the dropped items. */
 const askedDropped = () => vi.mocked(authFetch).mock.calls.some(([url]) => new URL(String(url), 'http://localhost').searchParams.getAll('include').includes('dropped'));
+
+/* Opens a row's "⋯" menu and returns it. */
+async function rowMenu(sessionId: string) {
+  await userEvent.click(within(row(sessionId)).getByRole('button', { name: /^More for / }));
+  return within(await screen.findByRole('menu'));
+}
+
+/* The words of a row's menu, top to bottom, which it opens and closes. */
+async function menuWords(sessionId: string) {
+  const words = (await rowMenu(sessionId)).getAllByRole('menuitem').map(item => item.textContent);
+  await userEvent.keyboard('{Escape}');
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+  return words;
+}
 
 /* Renders the list and waits until its first group shows and the saved view can take a change. */
 async function loaded(firstGroup = 'Coordinator') {
@@ -289,9 +315,9 @@ describe('the Agents list', () => {
     expect(groupBar('Coordinator', 1, 1)).toHaveAttribute('aria-expanded', 'true');
     expect(stepOf('coord')).toHaveTextContent(/^The general project$/);
     expect(within(coordinator).getByText('Claude · your sign-in · Opus 5.5')).toBeVisible();
-    expect(stateOf('coord')).toHaveTextContent(/^Needs you · /);
+    expect(stateWords('coord')).toMatch(/^Needs you · /);
     expect(coordinator).not.toHaveTextContent(/open 2 h/);
-    await userEvent.click(within(coordinator).getByRole('button', { name: /^Open the coordinator: Needs you · .+ · The general project · Claude · your sign-in · Opus 5.5$/ }));
+    await userEvent.click(within(coordinator).getByRole('button', { name: 'Open the coordinator: Needs you · 31 min · The general project · Waits for your answer · Claude · your sign-in · Opus 5.5' }));
     expect(onOpenCoordinator).toHaveBeenCalledExactlyOnceWith('coord');
 
     /* The work items come in the side bar's order: the ones that need the
@@ -375,8 +401,8 @@ describe('the Agents list', () => {
     await act(async () => { Stream.instances[0].onerror?.(); });
     view.rerender(<Window serverOnline={false} />);
     expect(row('codex')).toHaveTextContent(unavailable);
-    expect(within(row('codex')).getByRole('button', { name: 'Open Terminal' })).toBeVisible();
-    expect(stateOf('codex')).toHaveTextContent(/^Working · /);
+    expect(await menuWords('codex')).toContain('Open Terminal');
+    expect(stateWords('codex')).toMatch(/^Working · /);
     for (const id of ['claude', 'stopped', 'ended']) expect(row(id)).not.toHaveTextContent('cost unavailable');
 
     stateStatus = 200;
@@ -386,11 +412,11 @@ describe('the Agents list', () => {
       ? { ...agent, state: 'idle', group: 'idle', line_code: 'idle' } : agent) };
     await waitFor(() => expect(Stream.instances[1]).toBeDefined(), { timeout: 2_000 });
     await openStream(1);
-    expect(stateOf('codex')).toHaveTextContent(/^Stopped · /);
+    expect(stateWords('codex')).toMatch(/^Stopped · /);
     expect(row('codex')).not.toHaveTextContent(unavailable);
   });
 
-  it("shows a Codex tab's trust prompt, its telemetry-only coverage and its failed exit, each with Open Terminal", async () => {
+  it("shows a Codex tab's trust prompt, its telemetry-only coverage and its failed exit, each with Open Terminal in its menu", async () => {
     /* As cowork-server's SessionRow gives a Codex tab below full watch. */
     const codex: Partial<InboxAgent> = {
       harness: 'codex_tab', watch_level: 'none', watch_codes: ['asks_in_terminal', 'chat_unavailable', 'cost_unavailable'],
@@ -409,18 +435,25 @@ describe('the Agents list', () => {
     render(<Window />);
     await screen.findByRole('list', { name: LOGIN_ANY });
 
-    expect(stateOf('trust')).toHaveTextContent(/^Needs you · /);
-    expect(within(row('trust')).getByText('Answer the trust prompt in its terminal')).toBeVisible();
+    expect(stateWords('trust')).toMatch(/^Needs you · /);
+    expect(lineOf('trust')).toHaveTextContent(/^Answer the trust prompt in its terminal$/);
     expect(row('trust')).not.toHaveTextContent('Asks show in its terminal');
-    expect(stateOf('telemetry')).toHaveTextContent(/^Working · /);
-    expect(within(row('telemetry')).getByText('Asks show in its terminal: Codex doesn’t trust Cowork’s hooks yet; '
-      + 'trust them in /hooks · chat view and cost unavailable')).toBeVisible();
-    expect(stateOf('exited')).toHaveTextContent(/^Stopped · /);
-    expect(within(row('exited')).getByText('Failed: it exited with code 1')).toBeVisible();
+    expect(stateWords('telemetry')).toMatch(/^Working · /);
+    expect(within(detailOf('telemetry')!).getByText('Asks show in its terminal: Codex doesn’t trust Cowork’s hooks yet; '
+      + 'trust them in /hooks · chat view and cost unavailable')).toHaveClass('text-warning-text');
+    expect(stateWords('exited')).toMatch(/^Stopped · /);
+    expect(lineOf('exited')).toHaveTextContent(/^Failed: it exited with code 1$/);
     expect(row('exited')).not.toHaveTextContent('/hooks');
     for (const id of ['trust', 'telemetry', 'exited']) {
-      expect(within(row(id)).getByRole('button', { name: 'Open Terminal' })).toBeVisible();
+      expect(within(row(id)).queryByRole('button', { name: 'Open Terminal' })).toBeNull();
+      expect((await menuWords(id)).slice(0, 2)).toEqual(['Open', 'Open Terminal']);
     }
+    /* The trust prompt is the user's to answer there, so Answer opens the same terminal. */
+    const opened = vi.fn();
+    const stop = onFactoryAgentPageSelection(opened);
+    await userEvent.click(within(row('trust')).getByRole('button', { name: 'Answer Build' }));
+    stop();
+    expect(opened.mock.calls).toEqual([['trust', true]]);
   });
 
   it('shows and clears missing Codex telemetry on the affected rows while Show cost is off', async () => {
@@ -447,8 +480,8 @@ describe('the Agents list', () => {
     await waitFor(() => expect(screen.queryByText(message)).toBeNull());
   });
 
-  it("shows each row's kind, its state and one time, its step, its chips and its state line, and never its work item", async () => {
-    state.open_asks = [ask('a1', { session_id: 'n1' }), ask('a2', { session_id: 'n1' }),
+  it("shows each row's kind, its state and one time, its step, its line, its harness label and one button, and never its work item", async () => {
+    state.open_asks = [ask('a1', { session_id: 'n1' }), ask('a2', { session_id: 'n1', kind: 'question', opened_at: minutesAgo(1) }),
       ask('a3', { session_id: 'n2', state: 'answered' })];
     await loaded();
     expect(row('n1')).toHaveTextContent('Build');
@@ -457,42 +490,98 @@ describe('the Agents list', () => {
     expect(row('n1')).not.toHaveTextContent('Fix the flaky login test');
     expect(stepOf('n1')).toHaveTextContent(/^Build plan$/);
     /* An agent that is no step of its work item's kind has no step to show. */
-    expect(stepOf('w2')).toHaveTextContent(/^$/);
-    expect(within(row('n1')).getByText('Claude · your sign-in · Opus 5.5')).toBeVisible();
-    expect(row('n1')).toHaveTextContent('High');
-    /* The snapshot's open asks give a row its asks chip; an answered ask counts in none. */
-    expect(within(row('n1')).getByText('2 asks')).toBeVisible();
-    expect(row('n2')).not.toHaveTextContent(/\d asks?\b/);
-    expect(stateOf('n1')).toHaveTextContent(/^Needs you · 17 min$/);
-    expect(row('n2')).toHaveTextContent('Ultracode');
-    expect(stateOf('n2')).toHaveTextContent(/^Needs you · 2 min$/);
+    expect(stepOf('w2')).toBeNull();
+    /* The harness label's hover holds the effort, Ultracode and a Codex agent's access, which no chip shows. */
+    expect(within(row('n1')).getByText('Claude · your sign-in · Opus 5.5')).toHaveAttribute('title', 'Effort: High');
+    expect(within(row('n2')).getByText('Claude · your sign-in · Opus 5.5')).toHaveAttribute('title', 'Effort: Xhigh · Ultracode');
+    expect(within(row('w1')).getByText('Codex · MindsHub · GPT-6.1 Sol')).toHaveAttribute('title', 'Effort: High · Full access');
+    expect(document.querySelector('.factory-agents')).not.toHaveTextContent(/High|Ultracode|Full access|\d asks?\b/);
+    /* The line names the ask the agent has waited on longest; an answered ask is named by none. */
+    expect(lineOf('n1')).toHaveTextContent(/^Asks for your permission$/);
+    expect(lineOf('n2')).toHaveTextContent(/^Waits for your answer$/);
+    expect(stateWords('n1')).toBe('Needs you · 17 min');
+    expect(stateWords('n2')).toBe('Needs you · 2 min');
     expect(row('w1')).toHaveTextContent('Review');
-    expect(within(row('w1')).getByText('Codex · MindsHub · GPT-6.1 Sol')).toBeVisible();
-    expect(row('w1')).toHaveTextContent('High');
-    expect(row('w1')).toHaveTextContent('Full access');
-    expect(stateOf('w1')).toHaveTextContent(/^Working · 49 min$/);
-    expect(row('i1')).toHaveTextContent('Waits for CI on PR #815 · up to 10 min');
-    expect(stateOf('i1')).toHaveTextContent(/^Working · 3 h$/);
-    /* A stopped row says how long ago it stopped, as every row does, and no clock time. */
-    expect(stateOf('s1')).toHaveTextContent(/^Stopped · 1 h$/);
+    expect(stateWords('w1')).toBe('Working · 49 min');
+    expect(lineOf('w1')).toBeNull();
+    expect(lineOf('i1')).toHaveTextContent(/^Waits for CI on PR #815 · up to 10 min$/);
+    expect(stateWords('i1')).toBe('Working · 3 h');
+    /* A row at rest says how long ago it came to rest, as every row does, and no clock time. A Stop that ended an agent
+       with no step left to finish leaves its work done. */
+    expect(stateWords('s1')).toBe('Done · 1 h');
     expect(row('s1')).not.toHaveTextContent(clock(minutesAgo(60)));
-    expect(row('w2')).toHaveTextContent(
-      'Asks show in its terminal: managed settings block Cowork’s hooks · chat view unavailable');
-    expect(row('n1')).not.toHaveTextContent('managed settings');
-    expect(within(row('n1')).queryByRole('button', { name: 'Open Terminal' })).toBeNull();
-    expect(row('s1')).toHaveTextContent('Asks show in its terminal: Cowork restarted while it ran · chat view unavailable');
-    /* A wait that ended says so on its second line, and its time is its time idle. */
-    expect(row('i2')).toHaveTextContent('Its wait ended: CI on PR #809');
-    expect(stateOf('i2')).toHaveTextContent(/^Stopped · 5 min$/);
+    /* What Cowork can't see of an agent is the second line, in amber. */
+    expect(detailOf('w2')).toHaveTextContent(
+      /^Asks show in its terminal: managed settings block Cowork’s hooks · chat view unavailable$/);
+    expect(detailOf('n1')).toBeNull();
+    expect(detailOf('s1')).toHaveTextContent(/^Asks show in its terminal: Cowork restarted while it ran · chat view unavailable$/);
+    /* A wait that ended says so on the row's line, and its time is its time idle. */
+    expect(lineOf('i2')).toHaveTextContent(/^Its wait ended: CI on PR #809$/);
+    expect(stateWords('i2')).toBe('Stopped · 5 min');
     expect(row('i2')).not.toHaveTextContent(clock(minutesAgo(5)));
-    expect(row('n1')).not.toHaveTextContent('Full access');
+    /* The chip holds the state's dot, and no row starts with one. */
+    for (const id of ['coord', 'n1', 'n2', 'w1', 'w2', 'i1', 'i2', 's1']) {
+      expect([...row(id).querySelectorAll('.factory-dot')].map(dot => dot.closest('.factory-state-chip'))).toEqual([stateOf(id).querySelector('.factory-state-chip')]);
+    }
+    /* One button, for the one thing the state calls for. */
+    expect(['coord', 'n1', 'n2', 'w1', 'w2', 'i1', 'i2', 's1'].map(buttonOf))
+      .toEqual(['Answer', 'Answer', 'Answer', 'Pause', 'Pause', 'Pause', null, null]);
 
+    expect(await menuWords('n1')).not.toContain('Open Terminal');
     const opened = vi.fn();
-    const stop = onOpenFactoryAgentPage(opened);
-    await userEvent.click(within(row('w2')).getByRole('button', { name: 'Open Terminal' }));
-    await userEvent.click(within(row('n1')).getByRole('button', { name: 'Build · Needs you · 17 min · Build plan · Claude · your sign-in · Opus 5.5' }));
+    const stop = onFactoryAgentPageSelection(opened);
+    await userEvent.click((await rowMenu('w2')).getByRole('menuitem', { name: 'Open Terminal' }));
+    await userEvent.click(within(row('n1')).getByRole('button', {
+      name: 'Build · Needs you · 17 min · Build plan · Asks for your permission · Claude · your sign-in · Opus 5.5 · Effort: High' }));
     stop();
-    expect(opened.mock.calls).toEqual([['w2'], ['n1']]);
+    expect(opened.mock.calls).toEqual([['w2', true], ['n1']]);
+  });
+
+  it("opens an agent's ask on its work item's page from Answer, and the agent's own page where the host shows none", async () => {
+    state.open_asks = [ask('newer', { session_id: 'n1', work_item_id: workItemUuid(1), opened_at: minutesAgo(3) }),
+      ask('older', { session_id: 'n1', work_item_id: workItemUuid(1), kind: 'plan_review', opened_at: minutesAgo(17) })];
+    const opened = vi.fn();
+    const stop = onFactoryAgentPageSelection(opened);
+    const view = render(<Window linked />);
+    await screen.findByRole('list', { name: LOGIN });
+    expect(lineOf('n1')).toHaveTextContent(/^Its plan is ready$/);
+    await userEvent.click(within(row('n1')).getByRole('button', { name: 'Answer Build' }));
+    expect(onOpenWorkItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(1), 'older');
+    expect(opened).not.toHaveBeenCalled();
+
+    view.rerender(<Window />);
+    await userEvent.click(within(row('n1')).getByRole('button', { name: 'Answer Build' }));
+    stop();
+    expect(onOpenWorkItem).toHaveBeenCalledOnce();
+    expect(opened.mock.calls).toEqual([['n1']]);
+  });
+
+  it('pauses a working agent, then reads Pausing with Stop in its place and Paused with Resume, as the snapshots say', async () => {
+    await loaded();
+    await openStream();
+    const next = (seq: number, fields: Partial<InboxAgent>) => frame({ ...state, as_of_seq: seq,
+      sessions: state.sessions.map(session => (session.session_id === 'i2' ? { ...session, ...fields } : session)) });
+    await next(41, { group: 'working', state: 'working', line_code: 'working' });
+    await waitFor(() => expect(buttonOf('i2')).toBe('Pause'));
+    await userEvent.click(within(row('i2')).getByRole('button', { name: 'Pause Build' }));
+    expect(launch.stop).toHaveBeenCalledExactlyOnceWith('i2');
+    /* A request that went through is said to a screen reader alone. */
+    expect(within(row('i2')).getByRole('status')).toHaveTextContent(/^Pause requested$/);
+    expect(within(row('i2')).getByRole('status')).toHaveClass('sr-only');
+    expect(detailOf('i2')).toBeNull();
+
+    await next(42, { group: 'working', state: 'stopping', line_code: 'stopping_wrap_up' });
+    await waitFor(() => expect(stateWords('i2')).toMatch(/^Pausing · /));
+    expect(lineOf('i2')).toHaveTextContent(/^Writing its note$/);
+    expect(buttonOf('i2')).toBe('Stop');
+    await userEvent.click((await rowMenu('i2')).getByRole('menuitem', { name: 'Stop' }));
+    expect(launch.stopNow).toHaveBeenCalledExactlyOnceWith('i2', false, true);
+
+    await next(43, { group: 'stopped', state: 'stopped', line_code: 'stopped_wrote_note', action_code: 'resume' });
+    await waitFor(() => expect(stateWords('i2')).toMatch(/^Paused · /));
+    expect(lineOf('i2')).toHaveTextContent(/^Wrote its note$/);
+    expect(buttonOf('i2')).toBe('Resume');
+    expect(launch.stop).toHaveBeenCalledOnce();
   });
 
   it('shows the day an agent entered its state once a day has passed, with the full date and time on hover', async () => {
@@ -501,8 +590,8 @@ describe('the Agents list', () => {
       line_code: 'wait_ended', line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: 'CI', until: null, cause: null, trust_folder: null, more_folders: 0, answerable_any: false } })] });
     render(<Window />);
     await screen.findByRole('list', { name: 'No work item' });
-    expect(stateOf('i2')).toHaveTextContent(new RegExp(`^Stopped · ${new Date(ended).toLocaleDateString('en', { weekday: 'short' })}`));
-    expect(stateOf('i2')).toHaveAttribute('title', new Intl.DateTimeFormat('en', { dateStyle: 'full', timeStyle: 'short' }).format(Date.parse(ended)));
+    expect(stateWords('i2')).toMatch(new RegExp(`^Stopped · ${new Date(ended).toLocaleDateString('en', { weekday: 'short' })}`));
+    expect(stateOf('i2').querySelector('.factory-agents__time')).toHaveAttribute('title', new Intl.DateTimeFormat('en', { dateStyle: 'full', timeStyle: 'short' }).format(Date.parse(ended)));
     expect(row('i2')).not.toHaveTextContent(clock(ended));
   });
 
@@ -515,7 +604,7 @@ describe('the Agents list', () => {
     await screen.findByRole('list', { name: 'Coordinator' });
     expect(stepOf('coord')).toHaveTextContent(/^The general project$/);
     expect(within(row('coord')).getByText('Claude · your sign-in · Opus 5.5')).toBeVisible();
-    expect(stateOf('coord')).toHaveTextContent(/^Working · 6 min$/);
+    expect(stateWords('coord')).toMatch(/^Working · 6 min$/);
     expect(row('coord')).not.toHaveTextContent(/open \d/);
     view.unmount();
 
@@ -523,11 +612,11 @@ describe('the Agents list', () => {
     render(<Window />);
     await screen.findByRole('list', { name: 'Coordinator' });
     expect(stepOf('coord')).toHaveTextContent(/^The general project$/);
-    expect(stateOf('coord')).toHaveTextContent(/^Done · 6 min$/);
+    expect(stateWords('coord')).toMatch(/^Done · 6 min$/);
     expect(row('coord')).not.toHaveTextContent(/open \d/);
   });
 
-  it("offers no Open on a coordinator whose project can't open its panel", async () => {
+  it("offers no Open on a coordinator whose project can't open its panel, and Pause and Stop in every coordinator's menu alone", async () => {
     const coordinator = (sessionId: string, projectId: string) => agent(sessionId, null, {
       name: sessionId, flow_agent: 'coordinator', project_id: projectId, pick: { model: 'claude-opus-5-5', launch_mode: 'own_login' },
     });
@@ -536,7 +625,9 @@ describe('the Agents list', () => {
     await screen.findByRole('list', { name: 'Coordinator' });
     await waitFor(() => expect(row('coord-gone')).toBeTruthy());
     expect(within(row('coord-gone')).queryByRole('button', { name: /^Open the coordinator/ })).toBeNull();
-    expect(within(row('coord-gone')).queryByRole('button', { name: 'Open' })).toBeNull();
+    expect(await menuWords('coord-gone')).toEqual(['Pause', 'Stop']);
+    expect(await menuWords('coord')).toEqual(['Open', 'Pause', 'Stop']);
+    expect([buttonOf('coord'), buttonOf('coord-gone')]).toEqual([null, null]);
     await userEvent.click(within(row('coord')).getByRole('button', { name: /^Open the coordinator/ }));
     expect(onOpenCoordinator).toHaveBeenCalledExactlyOnceWith('coord');
   });
@@ -660,7 +751,7 @@ describe('the Agents list', () => {
     expect(groupNames().slice(0, 2)).toEqual(['Coordinator', UPLOADER]);
     expect(names(UPLOADER)).toEqual(['n2', 'i1']);
     expect(names('Fix the flaky login test, In progress')).toEqual(['n1', 'w2']);
-    expect(stateOf('n1')).toHaveTextContent(/^Working · just now$/);
+    expect(stateWords('n1')).toMatch(/^Working · just now$/);
     expect(document.querySelectorAll('[data-session-id="n1"]')).toHaveLength(1);
     expect(pill(/^Open\s*6$/)).toBeVisible();
     expect(itemBar('Add retry to the uploader', 'Needs you')).toBeVisible();
@@ -698,7 +789,7 @@ describe('the Agents list', () => {
     for (const id of ['coord', 'n1', 'n2', 'w2', 'i1', 'i2', 's1']) {
       expect(document.querySelectorAll(`[data-session-id="${id}"]`)).toHaveLength(1);
     }
-    expect(stateOf('n1')).toHaveTextContent(/^Working · 1 min$/);
+    expect(stateWords('n1')).toMatch(/^Working · 1 min$/);
   });
 });
 
@@ -767,7 +858,7 @@ describe("the Agents list's work item bars", () => {
     expect(groupNames()).toEqual(['Coordinator', LOGIN, UPLOADER, NOTES, 'Another account’s work item · 00000009']);
     expect(groupBar('Another account’s work item · 00000009', 1, 1)).toHaveClass('factory-group-bar');
     expect(screen.queryByRole('button', { name: /^Open the work item Another account/ })).toBeNull();
-    expect(stepOf('o1')).toHaveTextContent(/^$/);
+    expect(stepOf('o1')).toBeNull();
   });
 });
 
@@ -857,10 +948,10 @@ describe("the Agents list's steps and their earlier attempts", () => {
     expect(row('b2')).toHaveClass('factory-agents__attempt');
     expect(within(row('b2')).getByRole('button', { name: /^Build · Attempt 2 · / })).toHaveTextContent(/^Attempt 2$/);
     expect(within(row('b1')).getByRole('button', { name: /^Build · Attempt 1 · / })).toHaveTextContent(/^Attempt 1$/);
-    expect(stateOf('b2')).toHaveTextContent(/^Stopped · 1 h$/);
+    expect(stateWords('b2')).toMatch(/^Stopped · 1 h$/);
     /* The reason of the older attempt is on the history's second page, which the list reads for it. */
-    await waitFor(() => expect(stepOf('b1')).toHaveTextContent(/^No hand-off$/));
-    expect(stepOf('b2')).toHaveTextContent(/^Sent back with a note“Keep the slow tests in their own job.”$/);
+    await waitFor(() => expect(lineOf('b1')).toHaveTextContent(/^No hand-off$/));
+    expect(lineOf('b2')).toHaveTextContent(/^Sent back with a note “Keep the slow tests in their own job.”$/);
     expect(answers.pages).toBe(2);
     expect(costOf('b2')).toHaveTextContent(/^\$0\.41$/);
     expect(costOf('b1')).toBeEmptyDOMElement();
@@ -881,8 +972,8 @@ describe("the Agents list's steps and their earlier attempts", () => {
     serveHistory(200, history.length);
     await loaded();
     await userEvent.click(attemptsButton('2 earlier attempts'));
-    await waitFor(() => expect(stepOf('b1')).toHaveTextContent(/^No hand-off$/));
-    expect(stepOf('b2')).toHaveTextContent(/^Sent back with a note/);
+    await waitFor(() => expect(lineOf('b1')).toHaveTextContent(/^No hand-off$/));
+    expect(lineOf('b2')).toHaveTextContent(/^Sent back with a note/);
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
     expect(answers.pages).toBe(1);
   });
@@ -919,10 +1010,10 @@ describe("the Agents list's steps and their earlier attempts", () => {
     const failed = await screen.findByText('Couldn’t load why these attempts ended.');
     expect(failed).toHaveAttribute('role', 'alert');
     expect(group(LOGIN)).toContainElement(failed);
-    expect(stepOf('b2')).toHaveTextContent(/^$/);
+    expect(lineOf('b2')).toBeNull();
     answers.status = 200;
     await userEvent.click(within(failed.parentElement!).getByRole('button', { name: 'Retry' }));
-    await waitFor(() => expect(stepOf('b2')).toHaveTextContent(/^Sent back with a note/));
+    await waitFor(() => expect(lineOf('b2')).toHaveTextContent(/^Sent back with a note/));
     expect(screen.queryByText('Couldn’t load why these attempts ended.')).toBeNull();
   });
 
@@ -1028,12 +1119,13 @@ describe("the Agents list's cost", () => {
     expect(document.body.textContent).not.toContain('$');
     expect(total()).toBeNull();
     expect(document.querySelector('.factory-agents__cost')).toBeNull();
-    /* The watch line still says what Cowork can't see; only the cost cell goes. */
-    expect(screen.queryByText('cost unavailable')).toBeNull();
+    /* The watch line still says what Cowork can't see; only the cost column goes. */
+    expect(screen.queryByText('unavailable')).toBeNull();
+    expect(detailOf('s1')).toHaveTextContent('chat view unavailable');
     expect(await showCostItem()).toHaveAttribute('aria-checked', 'false');
   });
 
-  it("puts each row's cost alone in its column after its state, with its notes under its lines, and today's total under the pills", async () => {
+  it("puts each row's cost alone in its column after its state, with its notes on the second line, and today's total under the pills", async () => {
     saved = { ...saved, show_cost: true };
     await loaded();
     await waitFor(() => expect(total()).toHaveTextContent(/^Today \$4\.21 and 2 h 5 min$/));
@@ -1043,26 +1135,31 @@ describe("the Agents list's cost", () => {
     expect(screen.getByRole('tablist').compareDocumentPosition(total()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     /* Each row keeps the one time it shows with Show cost off, its time in
        its state, and its cost stands alone in the column after it. */
-    expect(stateOf('n1')).toHaveTextContent(/^Needs you · 17 min$/);
+    expect(stateWords('n1')).toMatch(/^Needs you · 17 min$/);
     expect(costOf('n1')).toHaveTextContent(/^\$3\.10$/);
     expect(stateOf('n1').compareDocumentPosition(costOf('n1')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(row('n1')).not.toHaveTextContent(/conversations|served by|no price|42 min/);
-    expect(stateOf('n2')).toHaveTextContent(/^Needs you · 2 min$/);
+    expect(stateWords('n2')).toMatch(/^Needs you · 2 min$/);
     expect(costOf('n2')).toHaveTextContent(/^\$0\.84$/);
     expect(within(row('n2')).getByText('2 conversations')).toBeVisible();
     expect(within(row('n2')).getByText('served by Sonnet 5.5')).toBeVisible();
-    expect(stateOf('w1')).toHaveTextContent(/^Working · 49 min$/);
+    expect(stateWords('w1')).toMatch(/^Working · 49 min$/);
     expect(costOf('w1')).toHaveTextContent(/^\$0\.06$/);
     expect(within(row('w1')).getByText('2 requests have no price')).toBeVisible();
-    /* No cost entry, or a cost Cowork can't count, leaves the cost column empty. */
-    expect(stateOf('i1')).toHaveTextContent(/^Working · 3 h$/);
+    /* The cost's notes sit on the second line. */
+    expect(detailOf('n1')).toBeNull();
+    expect(detailOf('n2')).toHaveTextContent(/^2 conversationsserved by Sonnet 5\.5$/);
+    expect(detailOf('w1')).toHaveTextContent(/^2 requests have no price$/);
+    /* No cost entry leaves the cost column empty, and a cost Cowork can't count reads "unavailable" there alone. */
+    expect(costOf('i1')).toBeEmptyDOMElement();
+    expect(stateWords('i1')).toMatch(/^Working · 3 h$/);
     expect(row('i1')).not.toHaveTextContent('$');
-    expect(within(row('s1')).getByText('cost unavailable')).toBeVisible();
-    expect(costOf('s1')).toBeEmptyDOMElement();
-    expect(stateOf('s1')).toHaveTextContent(/^Stopped · 1 h$/);
-    expect(row('w2')).not.toHaveTextContent('cost unavailable');
+    expect(costOf('s1')).toHaveTextContent(/^unavailable$/);
+    expect(detailOf('s1')).not.toHaveTextContent('cost');
+    expect(stateWords('s1')).toBe('Done · 1 h');
+    expect(detailOf('w2')).not.toHaveTextContent('cost');
     expect(costOf('w2')).toHaveTextContent(/^\$0\.21$/);
-    expect(stateOf('w2')).toHaveTextContent(/^Working · 3 min$/);
+    expect(stateWords('w2')).toMatch(/^Working · 3 min$/);
   });
 
   it("names today's unpriced requests beside today's total", async () => {
@@ -1108,7 +1205,7 @@ describe("the Agents list's cost", () => {
     state = next;
     await act(async () => { Stream.instances[0].frame('usage.request', 41); });
     await waitFor(() => expect(within(row('n1')).getByText('$4.00')).toBeVisible(), { timeout: 2_000 });
-    expect(stateOf('n1')).toHaveTextContent(/^Needs you · 17 min$/);
+    expect(stateWords('n1')).toMatch(/^Needs you · 17 min$/);
   });
 
   it('turns Show cost on and off from the display options, and saves each change', async () => {
@@ -1268,7 +1365,7 @@ describe("the Agents list's saved view", () => {
     expect(groupBar('No work item', 2, 2).querySelector('.factory-dot')).toBeNull();
     expect(group('No work item')).toHaveClass('factory-agents__list--no-dot');
     expect(group(LOGIN)).not.toHaveClass('factory-agents__list--no-dot');
-    expect(stepOf('x1')).toHaveTextContent(/^$/);
+    expect(stepOf('x1')).toBeNull();
 
     const values = await filterValues('Harness');
     await userEvent.click(within(values).getByRole('checkbox', { name: 'Codex · MindsHub' }));
@@ -1308,7 +1405,7 @@ describe("the Agents list's saved view", () => {
     expect(names(UPLOADER)).toEqual(['n2', 'i1', 'a1']);
     expect(row('a1')).toHaveTextContent('Answer');
     expect(within(row('a1')).getByText('Anton · Sonnet 5.5')).toBeVisible();
-    expect(stateOf('a1')).toHaveTextContent(/^Done · 3 h$/);
+    expect(stateWords('a1')).toMatch(/^Done · 3 h$/);
 
     const values = await filterValues('Harness');
     expect(valueRows(values).map(([label]) => label)).toEqual(expect.arrayContaining(['Claude', 'Codex · MindsHub', 'Anton']));
@@ -1400,30 +1497,30 @@ describe("the Agents list's saved view", () => {
   });
 });
 
-describe("the Agents list's Stop all", () => {
-  it('sits first in the pills row, before the filter and the display options, and opens its dialog, which Cancel closes without stopping anything', async () => {
+describe("the Agents list's Pause all", () => {
+  it('sits first in the pills row, before the filter and the display options, and opens its dialog, which Cancel closes without pausing or stopping anything', async () => {
     await loaded();
-    const stopAll = screen.getByRole('button', { name: 'Stop all' });
+    const pauseAll = screen.getByRole('button', { name: 'Pause all' });
     const actions = document.querySelector<HTMLElement>('.factory-pills-row__actions')!;
     expect(within(actions).getAllByRole('button')).toEqual([
-      stopAll, screen.getByRole('button', { name: 'Filter' }), displayOptions()]);
-    expect(stopAll.querySelector('svg')).not.toBeNull();
-    await userEvent.click(stopAll);
-    const dialog = await screen.findByRole('dialog', { name: 'Stop all agents?' });
+      pauseAll, screen.getByRole('button', { name: 'Filter' }), displayOptions()]);
+    expect(pauseAll.querySelector('svg')).not.toBeNull();
+    await userEvent.click(pauseAll);
+    const dialog = await screen.findByRole('dialog', { name: 'Pause all agents?' });
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Stop all agents?' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Pause all agents?' })).toBeNull());
     expect(launch.stopAll).not.toHaveBeenCalled();
     expect(launch.stopAllNow).not.toHaveBeenCalled();
   });
 
-  it('stops every agent from its dialog with Stop all, once, and closes it', async () => {
+  it('pauses every agent from its dialog with Pause all, once, and closes it', async () => {
     await loaded();
-    await userEvent.click(screen.getByRole('button', { name: 'Stop all' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Stop all agents?' });
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Stop all' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Pause all' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Pause all agents?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Pause all' }));
     expect(launch.stopAll).toHaveBeenCalledOnce();
     expect(launch.stopAllNow).not.toHaveBeenCalled();
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Stop all agents?' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Pause all agents?' })).toBeNull());
   });
 });
 
@@ -1459,7 +1556,7 @@ describe("the Agents list's row menu", () => {
     const dialog = within(await screen.findByRole('dialog', { name: 'End Answer?' }));
     expect(dialog.getByText('It stops now, without writing a note. Its findings stay on this work item.')).toBeVisible();
     expect(dialog.getByText(
-      'The work item keeps going. You can start a new Answer from its page. To stop it and resume it later, use Stop instead.',
+      'The work item keeps going. You can start a new Answer from its page. To pause it and resume it later, use Pause instead.',
     )).toBeVisible();
     await waitFor(() => expect(dialog.getByRole('button', { name: 'End agent' })).toBeEnabled());
     await userEvent.click(dialog.getByRole('button', { name: 'End agent' }));
@@ -1469,7 +1566,7 @@ describe("the Agents list's row menu", () => {
 
   it("deletes a stopped agent's records behind their confirm, and its row then says so without waiting for a frame", async () => {
     await loaded();
-    expect(stateOf('s1')).toHaveTextContent(/^Stopped · 1 h$/);
+    expect(stateWords('s1')).toBe('Done · 1 h');
     await userEvent.click(within(row('s1')).getByRole('button', { name: 'More for PR review' }));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete records…' }));
     const dialog = await screen.findByRole('dialog', { name: 'Delete PR review’s records?' });
@@ -1477,7 +1574,9 @@ describe("the Agents list's row menu", () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(deletedRecords).toEqual(['s1']);
     expect(await within(row('s1')).findByText('Records deleted · its findings and PRs stay')).toBeVisible();
-    expect(stateOf('s1')).toHaveTextContent(/^Stopped · records deleted$/);
+    /* Its chip and its time stay as they were. */
+    expect(lineOf('s1')).toHaveTextContent(/^Records deleted · its findings and PRs stay$/);
+    expect(stateWords('s1')).toBe('Done · 1 h');
     expect(row('s1')).not.toHaveTextContent(clock(minutesAgo(60)));
     expect(launch.endAgent).not.toHaveBeenCalled();
   });
@@ -1682,19 +1781,17 @@ describe("the Agents list's row menu", () => {
     expect(failure.compareDocumentPosition(stale) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(stale.compareDocumentPosition(row('coord')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(row('s1')).not.toHaveTextContent('Records deleted');
-    /* A failed agent reads Stopped, and says that it failed on the line above its records line. */
-    const failed = within(row('i2')).getByText('Failed');
-    expect(failed).toHaveClass('text-danger');
-    expect(stateOf('i2')).toHaveTextContent(/^Stopped · records deleted$/);
-    expect(failed.compareDocumentPosition(within(row('i2')).getByText('Records deleted · its findings and PRs stay'))
-      & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    /* A failed agent reads Stopped with its time, and its records line takes the failure's place. */
+    expect(lineOf('i2')).toHaveTextContent(/^Records deleted · its findings and PRs stay$/);
+    expect(row('i2')).not.toHaveTextContent('Failed');
+    expect(stateWords('i2')).toBe('Stopped · 5 min');
 
     /* The search visit shows Ended, under the same failure and stale bar. */
     view.rerender(<Window revealAgent={{ id: 'e1' }} />);
     await waitFor(() => expect(row('e1')?.querySelector('[data-item-activator]')).toHaveFocus());
     expect(pill(/^Ended/)).toHaveAttribute('aria-selected', 'true');
-    expect(within(row('e1')).getByText('Records deleted · its findings and PRs stay')).toHaveClass('text-ink-2');
-    expect(stateOf('e1')).toHaveTextContent(/^Done · records deleted$/);
+    expect(lineOf('e1')).toHaveTextContent(/^Records deleted · its findings and PRs stay$/);
+    expect(stateWords('e1')).toBe('Done · 1 h');
     expect(screen.getByRole('alert')).toBe(failure);
     expect(stale.compareDocumentPosition(row('e1')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
@@ -1730,8 +1827,8 @@ describe("the Agents list's links to an Anton agent's Live Artifacts", () => {
   const anton = (sessionId: string, workItem: number, fields: Partial<InboxAgent> = {}) => agent(sessionId, workItemUuid(workItem), {
     name: 'answer-' + sessionId, flow_agent: 'answer', harness: 'anton', pick: { model: 'claude-sonnet-5-5' }, ...fields,
   });
-  /* A row's artifacts line: the line that holds its links. */
-  const links = (sessionId: string) => row(sessionId).querySelector('.factory-agents__line .btn-link')?.closest('.factory-agents__line') ?? null;
+  /* A row's artifacts, on its second line: the note that holds their links. */
+  const links = (sessionId: string) => detailOf(sessionId)?.querySelector('.btn-link')?.closest('.factory-agents__note') ?? null;
 
   it("links only each Anton agent's own artifacts, reads its project's list once, and opens a link in Cowork's Artifacts view", async () => {
     state = board();
@@ -1766,14 +1863,14 @@ describe("the Agents list's links to an Anton agent's Live Artifacts", () => {
 
     await frame({ ...state, as_of_seq: 41, sessions: state.sessions.map(session => (session.session_id === 'n1'
       ? { ...session, group: 'working', state: 'working', line_code: 'working' } : session)) });
-    await waitFor(() => expect(stateOf('n1')).toHaveTextContent(/^Working · /));
+    await waitFor(() => expect(stateWords('n1')).toMatch(/^Working · /));
     expect(fetchArtifactsStrict).toHaveBeenCalledTimes(1);
 
     vi.mocked(fetchArtifactsStrict).mockRejectedValueOnce(new Error('offline'));
     await frame({ ...state, as_of_seq: 42, sessions: state.sessions.map(session => (session.session_id === 'a1'
       ? { ...session, group: 'idle', state: 'idle', line_code: 'idle' } : session)) });
     await waitFor(() => expect(fetchArtifactsStrict).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(stateOf('a1')).toHaveTextContent(/^Done · /));
+    await waitFor(() => expect(stateWords('a1')).toMatch(/^Done · /));
     expect(links('a1')).toHaveTextContent('Artifacts: Sync dashboard');
 
     vi.mocked(fetchArtifactsStrict).mockResolvedValueOnce([dashboard, report, card(6, 'Retry chart', 'a1')]);
@@ -1814,7 +1911,8 @@ describe("the Agents list's links to an Anton agent's Live Artifacts", () => {
     state = board();
     state.sessions.push(anton('a1', 2, { latest_page: { page_id: 'page-7', title: 'Retry limits in our other jobs' } }));
     await loaded();
-    expect(row('a1')).toHaveTextContent('Wrote a page: Retry limits in our other jobs · Open');
+    expect(lineOf('a1')).toHaveTextContent(/^Wrote a page: Retry limits in our other jobs$/);
+    expect(detailOf('a1')).toBeNull();
     await userEvent.click(within(row('a1')).getByRole('button', { name: 'Open Retry limits in our other jobs' }));
     expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'page-7', title: 'Retry limits in our other jobs', projectId: 'p1' });
   });
@@ -1961,7 +2059,7 @@ describe('the "+" on a work item\'s bar', () => {
     dialog = within(await screen.findByRole('dialog', { name: 'End Build?' }));
     /* The body says what comes after the end, not End agent's "start a new
        Build from its page". */
-    expect(dialog.getByText(/the work item's page opens at the new Build's Start/)).toBeInTheDocument();
+    expect(dialog.getByText(/the work item's page opens at the new Build's Start.* To pause it and resume it later, use Pause instead\.$/)).toBeInTheDocument();
     expect(dialog.queryByText(/You can start a new Build from its page/)).toBeNull();
     await waitFor(() => expect(dialog.getByRole('button', { name: 'End and run again' })).toBeEnabled());
     await userEvent.click(dialog.getByRole('button', { name: 'End and run again' }));
@@ -2006,22 +2104,28 @@ describe('the "+" on a work item\'s bar', () => {
   });
 });
 
-describe("All's quiet rows", () => {
-  it('draws an ended agent in All with its name and state in the muted ink, no chips, no Open Terminal and no Resume, and in full on Ended', async () => {
-    /* Its Terminal still opens, which its Ended row offers. */
-    state = { ...state, sessions: state.sessions.map(row => (row.session_id === 'e1' ? { ...row, watch_action_code: 'open_terminal' as const } : row)) };
+describe("All's ended rows", () => {
+  it('shows an ended agent in All with no harness label, no button and no Open Terminal, its chip and name as any row, and in full on Ended', async () => {
+    /* Its Terminal still opens, and it can come back, which its Ended row offers. */
+    state = { ...state, sessions: state.sessions.map(row => (row.session_id === 'e1'
+      ? { ...row, watch_action_code: 'open_terminal' as const, action_code: 'resume' as const } : row)) };
     await loaded();
     expect(row('e1')).toBeNull();
     await userEvent.click(pill(/^All\s*8$/));
-    const quiet = row('e1');
-    expect(quiet).toHaveClass('factory-agents__row--quiet');
-    expect(quiet.querySelector('.factory-row__chips')?.children ?? []).toHaveLength(0);
-    expect(within(quiet).queryByRole('button', { name: /Open Terminal|Resume/ })).toBeNull();
-    expect(within(quiet).getByRole('button', { name: 'More for Plan' })).toBeVisible();
-    expect(row('i2')).not.toHaveClass('factory-agents__row--quiet');
+    const name = () => within(row('e1')).getByRole('button', { name: /^Plan · Done · 1 h/ });
+    const looks = () => [stateOf('e1').outerHTML, name().className, row('e1').className];
+    const inAll = looks();
+    expect(row('e1').querySelector('.factory-row__chips')).toBeNull();
+    expect(name()).not.toHaveAccessibleName(/Claude/);
+    expect(buttonOf('e1')).toBeNull();
+    expect(await menuWords('e1')).toEqual(['Open', 'Delete records…']);
+    expect(row('i2').querySelector('.factory-row__chips')).not.toBeNull();
+
     await userEvent.click(pill(/^Ended\s*1$/));
-    expect(row('e1')).not.toHaveClass('factory-agents__row--quiet');
-    expect(within(row('e1')).getByRole('button', { name: /Open Terminal/ })).toBeVisible();
+    expect(looks()).toEqual(inAll);
+    expect(row('e1').querySelector('.factory-row__chips')).toHaveTextContent(/^Claude · your sign-in · Opus 5\.5$/);
+    expect(buttonOf('e1')).toBe('Resume');
+    expect(await menuWords('e1')).toEqual(['Open', 'Open Terminal', 'Delete records…']);
   });
 });
 

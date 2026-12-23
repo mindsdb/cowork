@@ -325,6 +325,11 @@
     "sent_back": "差し戻し",
     "not_started": "未開始"
   },
+  "agentStates": {
+    "pausing": "まもなく一時停止",
+    "paused": "一時停止中",
+    "pausedOrStopped": "一時停止中または停止済み"
+  },
   "prStates": {
     "draft": "ドラフト",
     "open": "オープン",
@@ -517,8 +522,11 @@
       "started": "{agent} が開始しました",
       "finished": "{agent} が完了しました",
       "stopped": "{agent} が停止しました",
+      "paused": "{agent} が一時停止しました",
       "youStopped": "あなたが {agent} を停止しました",
+      "youPaused": "あなたが {agent} を一時停止しました",
       "youStoppedAnAgent": "あなたがエージェントを停止しました",
+      "youPausedAnAgent": "あなたがエージェントを一時停止しました",
       "endedWithoutHandoff": "{agent} は引き継ぎを行わずに終了しました",
       "wrote": "{agent} が {title} を書きました",
       "description": "{agent} が説明にメモを追加しました",

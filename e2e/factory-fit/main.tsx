@@ -12,18 +12,19 @@ import '../../src/renderer/cowork/styles/tailwind.css';
 import '../../src/renderer/cowork/styles/globals.css';
 import { whenI18nReady } from '../../src/renderer/lib/i18n';
 import { HistoryRows, RefusedRow, RepeatedCard } from './asks';
+import { AgentRows } from './agent-rows';
 import { AskPage } from './ask-pages';
 import { ButtonRows } from './button-rows';
 import { Chat } from './chat';
 import { Coordinator } from './coordinator';
 import { DetailsFoot } from './details-foot';
-import { Agents, Foot, Projects, WorkItems, WorkItemTitle } from './lists';
+import { Foot, Projects, WorkItems, WorkItemTitle } from './lists';
 import { SessionFoot } from './session-foot';
 import { SideBar } from './sidebar';
 
 const PARTS: Readonly<Record<string, ComponentType>> = {
   'ask-page': AskPage, history: HistoryRows, repeated: RepeatedCard, refused: RefusedRow,
-  work: WorkItems, title: WorkItemTitle, agents: Agents, projects: Projects, foot: Foot, chat: Chat, coordinator: Coordinator, sidebar: SideBar,
+  work: WorkItems, title: WorkItemTitle, agents: AgentRows, projects: Projects, foot: Foot, chat: Chat, coordinator: Coordinator, sidebar: SideBar,
   'details-foot': DetailsFoot, 'button-rows': ButtonRows, 'session-foot': SessionFoot,
 };
 

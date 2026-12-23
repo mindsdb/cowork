@@ -77,6 +77,7 @@
     "openPage": "Open {title}",
     "artifacts": "Artifacts:",
     "separator": " · ",
+    "effort": "Effort: {level}",
     "menu": "More for {agent}",
     "actions": "Agent actions",
     "tabLater": "This agent opens in its agent tab once Factory has tabs.",
@@ -89,6 +90,7 @@
     "signedOff": "Signed off",
     "answer": "Answer",
     "answerLabel": "Answer {agent}",
+    "startNew": "Start new",
     "pauseLabel": "Pause {agent}",
     "stopLabel": "Stop {agent}"
   },
@@ -169,7 +171,8 @@
     "servedBy": "served by {models}",
     "unpriced": "{count, plural, one {# request has no price} other {# requests have no price}}",
     "noCost": "{count, plural, one {# agent has no cost} other {# agents have no cost}}",
-    "unavailable": "cost unavailable"
+    "unavailable": "cost unavailable",
+    "none": "unavailable"
   },
   "attempts": {
     "button": "{count, plural, one {# earlier attempt} other {# earlier attempts}}",

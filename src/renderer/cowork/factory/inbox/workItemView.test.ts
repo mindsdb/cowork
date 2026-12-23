@@ -161,6 +161,32 @@ describe('the agents grouped by state', () => {
     expect(groups.map(group => [group.group, group.rows.map(row => [row.dot, row.time])])).toEqual([['needs_you', [['needs_you', 'waiting']]]]);
   });
 
+  const pausedFields = { group: 'stopped', state: 'stopped', line_code: 'stopped_wrote_note', action_code: 'resume' } as const;
+
+  it('lists a pausing agent under Working and a paused one under Stopped, each with its own words, mark and time', () => {
+    const pausing = agent('g', ID, { group: 'working', state: 'stopping', line_code: 'stopping_wrap_up' });
+    /* Its turn ended with background work left, before it wrote its note. */
+    const unfinished = agent('u', ID, { group: 'idle', state: 'idle', line_code: 'stop_wrap_up_unfinished' });
+    const paused = agent('p', ID, pausedFields);
+    const noNote = agent('n', ID, { ...pausedFields, line_code: 'stopped_no_note' });
+    const groups = agentGroups(entryOf([pausing, unfinished, paused, noNote], []), null, []);
+    expect(groups.map(({ group, dot, rows }) => [group, dot, Object.fromEntries(rows.map(row => [row.agent.session_id, [row.state.kind, row.dot, row.time]]))])).toEqual([
+      ['working', 'working', { g: ['pausing', 'pausing', 'running'], u: ['pausing', 'pausing', 'running'] }],
+      ['stopped', 'stopped', { p: ['paused', 'paused', 'paused'], n: ['stopped', 'stopped', 'stopped'] }],
+    ]);
+  });
+
+  it('reads Needs you for a pause that waits on an ask, and Sent back for a paused agent whose redo waits on Start', () => {
+    const waiting = agent('w', ID, { group: 'needs_you', state: 'needs_you', line_code: 'stop_wrap_up_waits_ask' });
+    const paused = agent('p', ID, { ...pausedFields, flow_agent: 'build' });
+    const redo = ask('r1', { kind: 'next_agent', session_id: 'p', work_item_id: ID,
+      handoff: { kind: 'next', flow_agent: 'build', report_written: true, sent_back: 'waits' } });
+    const rows = agentGroups(entryOf([waiting, paused], []), asksIn([redo]), []).flatMap(group => group.rows);
+    expect(Object.fromEntries(rows.map(row => [row.agent.session_id, [row.group, row.state.kind, row.dot, row.time]]))).toEqual({
+      w: ['needs_you', 'needs_you', 'needs_you', 'waiting'], p: ['needs_you', 'sent_back', 'needs_you', 'waiting'],
+    });
+  });
+
   it('reads Stopped, not Signed off, for an agent that failed or stopped after its sign-off', () => {
     const failed = agent('f', ID, { flow_agent: 'review', group: 'ended', state: 'failed' });
     const stopped = agent('s', ID, { flow_agent: 'review', group: 'stopped', state: 'stopped' });
@@ -525,9 +551,18 @@ describe('the Activity timeline', () => {
   it("marks a Stop the window asked for as the user's, whether it took at once or the sidecar held it until the turn ended", () => {
     expect(stops([launching(1, 'build', 30, 'Build'), stopRequested(2, 'build', 26, 'a1'), stopped(3, 'build', 25, 'window', 'a1')]))
       .toEqual([['stop:3', true]]);
-    /* A Stop held while the agent waited on an ask, or a Stop's wrap-up, ends with a `stopped` from the sidecar. */
+    /* A Stop held while the agent waited on an ask, or a pause's wrap-up, ends with a `stopped` from the sidecar. */
     expect(stops([launching(1, 'build', 30, 'Build'), stopRequested(2, 'build', 26, 'a1'), stopped(3, 'build', 20, 'sidecar', 'a1')]))
       .toEqual([['stop:3', true]]);
+  });
+
+  it('says whether the agent wrote its note before it stopped', () => {
+    const wrote = stopped(2, 'build', 20, 'sidecar', 'a1');
+    const events = [{ ...wrote, data: { ...wrote.data, wrote_note: true } }, stopped(3, 'build', 10),
+      event(4, 'stopped', 'build', 5, { attempt_id: 'a4', how: 'now' })];
+    const notes = activityEntries(entryOf([], []), [], [], undefined, { events, sends: [], comments: [] })
+      .flatMap(row => (row.type === 'stop' ? [[row.key, row.wroteNote]] : []));
+    expect(notes).toEqual([['stop:4', false], ['stop:3', false], ['stop:2', true]]);
   });
 
   it('marks no Stop as the user\'s without a window request for its own attempt and session', () => {
@@ -857,6 +892,14 @@ describe("a split work item's parts", () => {
     const stopped = partAgent('c', { group: 'stopped', state: 'stopped' });
     const [row] = agentGroups(split([buildOwn, stopped], []), null, [])[0].rows[0].parts;
     expect(row).toMatchObject({ label: 'c', part: undefined, state: { kind: 'stopped' }, failure: null, runAgain: true });
+  });
+
+  it('reads a paused part as Paused, with no reason and no Run again, and a failed one as Stopped with both', () => {
+    const paused = partAgent('c', { group: 'stopped', state: 'stopped', line_code: 'stopped_wrote_note', action_code: 'resume' });
+    const rowOf = (fields: Partial<WorkItemPart>) => agentGroups(split([buildOwn, paused], [part('c', fields)]), null, [])[0].rows[0].parts[0];
+    expect(rowOf({})).toMatchObject({ group: 'stopped', state: { kind: 'paused' }, dot: 'paused', time: 'paused', failure: null, runAgain: false });
+    expect(rowOf({ state: 'failed', failure: '2 tests fail on a 503' })).toMatchObject({ group: 'stopped', state: { kind: 'stopped' }, dot: 'stopped',
+      time: 'stopped', failure: '2 tests fail on a 503', runAgain: true });
   });
 
   it("leaves a part's agent on its own row when the work item has no agent it can nest under", () => {

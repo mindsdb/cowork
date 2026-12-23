@@ -67,6 +67,19 @@ describe('Coordinator lifecycle cards', () => {
     expect(host.continueStoppedAgent).not.toHaveBeenCalled();
   });
 
+  it('names the pause, not a stop, on the Restart card of a coordinator that wrote its note', () => {
+    const paused = agent('old', null, { name: 'coord-auth', flow_agent: 'coordinator', project_id: 'auth', group: 'stopped', state: 'stopped',
+      line_code: 'stopped_wrote_note' });
+    render(<InboxSnapshotProvider value={snapshot({ sessions: [paused] })}>
+      {cardView({ ...replace, kind: 'coordinator_restart', stopped_at: note.written_at, note })}
+    </InboxSnapshotProvider>);
+    const card = screen.getByRole('region', { name: 'Restart the coordinator from its note?' });
+    expect(card).toHaveTextContent('After it paused');
+    expect(card).toHaveTextContent(/It paused .+\. A restart starts it again from its last note\./);
+    expect(screen.getByRole('button', { name: 'Leave it paused' })).toBeVisible();
+    expect(card).not.toHaveTextContent(/stopped/i);
+  });
+
   it('stages independent note and start-line edits and spends the reviewed Start once', async () => {
     const coordinator = agent('old', null, { name: 'coord-auth', flow_agent: 'coordinator', project_id: 'auth' });
     render(<InboxSnapshotProvider value={snapshot({ sessions: [coordinator] })}>{cardView({ ...replace, stage: 'review', note })}</InboxSnapshotProvider>);

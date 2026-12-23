@@ -77,18 +77,25 @@
     "openPage": "Apri {title}",
     "artifacts": "Artefatti:",
     "separator": " · ",
+    "effort": "Impegno: {level}",
     "menu": "Altre azioni per {agent}",
     "actions": "Azioni dell’agente",
     "tabLater": "Questo agente si aprirà nella sua scheda agente quando Factory avrà le schede.",
     "deleteRecords": "Elimina record…",
     "deleteRecordsOnceStopped": "Elimina record… (quando si ferma)",
-    "stop": "Interrompi",
-    "stopHint": "Scrive una nota sul punto in cui si trova, poi si ferma. Puoi riprenderlo in qualsiasi momento.",
-    "signedOff": "Benestare dato"
+    "pause": "Pausa",
+    "pauseHint": "Scrive una nota sul punto in cui si trova, poi va in pausa. Puoi riprenderlo in qualsiasi momento.",
+    "stop": "Arresta",
+    "stopHint": "Lo termina subito, senza una nota.",
+    "signedOff": "Benestare dato",
+    "answer": "Rispondi",
+    "answerLabel": "Rispondi a {agent}",
+    "startNew": "Avvia",
+    "pauseLabel": "Metti in pausa {agent}",
+    "stopLabel": "Arresta {agent}"
   },
   "time": {
-    "noNewsSince": "nessuna novità da {day}",
-    "recordsDeleted": "record eliminati"
+    "noNewsSince": "Nessuna novità da {day}"
   },
   "line": {
     "codexMayRetry": "Richiesta al modello non riuscita, Codex potrebbe riprovare",
@@ -121,7 +128,23 @@
     "chatDeleted": "La sua chat è stata eliminata",
     "archived": "La sua attività è stata archiviata",
     "recordsDeleted": "Record eliminati · i suoi risultati e le PR restano",
-    "trayWorking": "Sta lavorando alle tue note, dal vassoio · {time}"
+    "trayWorking": "Sta lavorando alle tue note, dal vassoio · {time}",
+    "turnEnded": "Il suo turno è finito prima che il passo fosse completato",
+    "endedEarly": "È terminato prima di completare il suo lavoro",
+    "pausesAfterAnswer": "{ask} · va in pausa dopo la tua risposta",
+    "stopsAfterAnswer": "{ask} · si arresta dopo la tua risposta",
+    "asks": {
+      "question": "Ti fa una domanda",
+      "plan_review": "Il suo piano è pronto",
+      "permission": "Chiede il tuo permesso",
+      "sign_off": "Chiede il tuo benestare",
+      "skill_stop": "Ti chiede di approvare un passo",
+      "reaches_people": "Chiede prima di contattare persone",
+      "repository_add": "Chiede di aggiungere un repository",
+      "kept_ask": "Una richiesta è stata interrotta",
+      "change": "Suggerisce una modifica",
+      "other": "Attende la tua risposta"
+    }
   },
   "watch": {
     "trustCodexHooks": "Codex non considera ancora attendibili gli hook di Cowork; considerali attendibili in /hooks",
@@ -148,7 +171,8 @@
     "servedBy": "servito da {models}",
     "unpriced": "{count, plural, one {# richiesta non ha un prezzo} other {# richieste non hanno un prezzo}}",
     "noCost": "{count, plural, one {# agente non ha un costo} other {# agenti non hanno un costo}}",
-    "unavailable": "costo non disponibile"
+    "unavailable": "costo non disponibile",
+    "none": "non disponibile"
   },
   "attempts": {
     "button": "{count, plural, one {# tentativo precedente} other {# tentativi precedenti}}",
@@ -169,8 +193,8 @@
     "stopsNow": "Si ferma subito, senza scrivere una nota. I suoi risultati restano su questo elemento di lavoro.",
     "stopsNowAskCloses": "{count, plural, one {Si ferma subito, senza scrivere una nota, e la sua richiesta aperta si chiude. I suoi risultati restano su questo elemento di lavoro.} other {Si ferma subito, senza scrivere una nota, e le sue richieste aperte si chiudono. I suoi risultati restano su questo elemento di lavoro.}}",
     "stopsNowAnyAskCloses": "Si ferma subito, senza scrivere una nota, e qualsiasi richiesta aperta si chiude. I suoi risultati restano su questo elemento di lavoro.",
-    "keepsGoing": "L’elemento di lavoro continua. Puoi avviare un nuovo {name} dalla sua pagina. Per fermarlo e riprenderlo più tardi, usa invece Arresta.",
-    "runsAgain": "L’elemento di lavoro continua: la sua pagina si apre sull’Avvia del nuovo {name}, e il nuovo {name} parte quando lo premi. Per fermarlo e riprenderlo più tardi, usa invece Arresta.",
+    "keepsGoing": "L’elemento di lavoro continua. Puoi avviare un nuovo {name} dalla sua pagina. Per metterlo in pausa e riprenderlo più tardi, usa invece Pausa.",
+    "runsAgain": "L’elemento di lavoro continua: la sua pagina si apre sull’Avvia del nuovo {name}, e il nuovo {name} parte quando lo premi. Per metterlo in pausa e riprenderlo più tardi, usa invece Pausa.",
     "closesQuestion": "Anche la domanda viene chiusa, a meno che sull’elemento di lavoro resti aperto qualcos’altro.",
     "coordinatorStopsNow": "Si ferma subito, senza scrivere una nota.",
     "coordinatorStopsNowAskCloses": "{count, plural, one {Si ferma subito, senza scrivere una nota, e la sua richiesta aperta si chiude.} other {Si ferma subito, senza scrivere una nota, e le sue richieste aperte si chiudono.}}",
@@ -194,10 +218,10 @@
   "deleteRecords": {
     "title": "Eliminare i record di {name}?",
     "removes": "Vengono eliminati la vista della chat di {name}, il suo tempo e costo e la copia della sua trascrizione in Cowork. L’elemento di lavoro, i suoi risultati, le sue note e le sue PR restano.",
-    "onlyStopped": "Si possono eliminare solo i record di un agente arrestato o terminato. Un agente in esecuzione ti chiede prima di fermarlo.",
+    "onlyStopped": "Si possono eliminare solo i record di un agente in pausa, arrestato o terminato. Un agente in esecuzione ti chiede prima di metterlo in pausa o arrestarlo.",
     "confirm": "Elimina record",
     "deleting": "Eliminazione in corso…",
-    "running": "{name} è in esecuzione. Prima fermalo, poi elimina i suoi record.",
+    "running": "{name} è in esecuzione. Prima mettilo in pausa o arrestalo, poi elimina i suoi record.",
     "notFound": "Cowork non ha trovato {name}.",
     "failed": "Impossibile eliminare i record di {name}. Riprova.",
     "cleanupFailed": "Cowork ha eliminato i record di {name}, ma non è riuscito a finire di rimuoverne le copie. Riprova.",
@@ -208,11 +232,12 @@
     "recordsDeleted": "I record di {name} sono stati eliminati, quindi non può continuare. Avvia un nuovo agente."
   },
   "stopAll": {
-    "action": "Interrompi tutti",
-    "title": "Interrompere tutti gli agenti?",
-    "body": "Ogni agente scrive una nota sul punto in cui si trova, poi si ferma, e si ferma anche il coordinatore. Riprendendo un agente, torna prima il coordinatore.",
-    "stopNowCaption": "Interrompe subito ogni agente, senza le note.",
-    "failed": "Cowork non è riuscito a interrompere gli agenti. Riprova."
+    "action": "Metti tutti in pausa",
+    "title": "Mettere in pausa tutti gli agenti?",
+    "body": "Ogni agente al lavoro, compreso il coordinatore, scrive una nota sul punto in cui si trova, poi va in pausa. Gli agenti inattivi si arrestano così come sono. Riprendendo un agente, torna prima il coordinatore.",
+    "stopNowCaption": "Arresta subito ogni agente, senza le note. Un agente che sta già andando in pausa finisce la sua nota.",
+    "failed": "Cowork non è riuscito a mettere in pausa gli agenti. Riprova.",
+    "stopFailed": "Cowork non è riuscito ad arrestare gli agenti. Riprova."
   },
   "views": {
     "label": "Viste degli agenti",
@@ -234,7 +259,9 @@
   },
   "resumeNote": {
     "stopped": "{agent} si è fermato ({time})",
+    "paused": "{agent} è andato in pausa ({time})",
     "coordinatorStopped": "Il coordinatore si è fermato ({time})",
+    "coordinatorPaused": "Il coordinatore è andato in pausa ({time})",
     "interrupted": "{agent} è stato interrotto ({time})",
     "ended": "{agent} ha terminato ({time})",
     "writtenBy": "Scritta da {writer}",

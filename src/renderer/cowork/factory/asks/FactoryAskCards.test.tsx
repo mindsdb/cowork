@@ -320,10 +320,10 @@ describe('Factory ask cards', () => {
   it('stops the repeatedly asking agent through desktop and keeps its ask open for an answer', async () => {
     const stop = vi.spyOn(factoryLaunch, 'stopNow').mockResolvedValue(true);
     const view = render(list([base]));
-    expect(screen.queryByRole('button', { name: 'Stop now' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument();
     view.rerender(list([{ ...base, repeatedly_asking: true }]));
-    await userEvent.click(screen.getByRole('button', { name: 'Stop now' }));
-    expect(stop).toHaveBeenCalledExactlyOnceWith(base.session_id, false, false);
+    await userEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(stop).toHaveBeenCalledExactlyOnceWith(base.session_id, false, true);
     expect(screen.getByText('Stop requested')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Allow once' })).toBeEnabled();
     expect(onAnswer).not.toHaveBeenCalled();
@@ -333,7 +333,7 @@ describe('Factory ask cards', () => {
     const stop = vi.spyOn(factoryLaunch, 'stopNow').mockResolvedValueOnce(false).mockRejectedValueOnce(new Error('IPC unavailable'));
     const repeated = { ...base, repeatedly_asking: true };
     const view = render(list([repeated]));
-    const button = screen.getByRole('button', { name: 'Stop now' });
+    const button = screen.getByRole('button', { name: 'Stop' });
     await userEvent.click(button);
     expect(screen.getByRole('alert')).toHaveTextContent('Cowork couldn’t request a stop. Try again.');
     await userEvent.click(button);
@@ -384,7 +384,7 @@ describe('Factory ask cards', () => {
       more('elsewhere', { project_id: 'another-project' }), more('other-agent', { session_id: 'build-1', agent_name: 'Build' })]));
     const head = () => screen.getAllByRole('heading', { name: 'Start work is asking repeatedly' })[0].closest<HTMLElement>('.factory-asks__repeated-head')!;
     expect(head()).toHaveTextContent('3 asks are waiting. Each one still takes its own answer, one at a time.');
-    for (const name of ['Open the agent', 'Stop now']) {
+    for (const name of ['Open the agent', 'Stop']) {
       expect(within(head()).getByRole('button', { name })).toHaveClass('btn', 'default', 'sm');
     }
     view.rerender(cards([more('first')]));

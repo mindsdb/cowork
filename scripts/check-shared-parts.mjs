@@ -136,6 +136,8 @@ export const EXCEPTIONS = [
   ...restyles(AGENTS_LIST, "A group's + is 26px, and it has no fill while its menu is open.",
     '.factory-group-bar__action .btn.icon.factory-agents__add',
     '.factory-group-bar__action .btn.icon.factory-agents__add[data-popup-open]:not(:hover)'),
+  ...restyles(AGENTS_LIST, "A row's ⋯ is 26px, as a group's + is.", '.factory-agents .factory-agents__menu .btn.icon'),
+  ...restyles(AGENTS_LIST, "Every row's button fills one narrow column, so a long translation fits it whole.", '.factory-agents .factory-agents__act .btn'),
   // A Button whose height grows with a long label.
   ...restyles(ASK_CARDS, "An ask's answers wrap, so a button is as tall as its answer.", '.factory-ask__choices .btn', '.factory-ask__permission-choice .btn'),
   ...restyles(TRAY, "A sent thread's buttons wrap in the page's narrow margin.", '.library-send-thread .btn'),

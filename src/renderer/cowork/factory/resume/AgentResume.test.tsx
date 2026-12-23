@@ -217,6 +217,19 @@ describe('reviewing and confirming a stopped agent', () => {
     }
   });
 
+  /* The window's one review draws outside the views, where no Inbox snapshot reaches it. */
+  it.each([['paused', 'stopped_wrote_note'], ['stopped', 'stopped_no_note']] as const)(
+    'says the agent and the coordinator %s when their rows read so, also in a review drawn outside the view', async (word, line_code) => {
+      offer(pair);
+      const rest = { group: 'stopped', state: 'stopped', line_code } as const;
+      const sessions = [agent('worker', null, rest), agent('coord', null, { ...rest, flow_agent: 'coordinator' })];
+      render(<AgentResumeProvider><InboxSnapshotProvider value={snapshot({ sessions })}><Trigger /></InboxSnapshotProvider></AgentResumeProvider>);
+      await open();
+      const headings = within(await screen.findByRole('dialog', { name: 'Resume Build' })).getAllByRole('heading', { level: 3 });
+      expect(headings[0].textContent).toMatch(new RegExp(`^The coordinator ${word} `));
+      expect(headings[1].textContent).toMatch(new RegExp(`^Build ${word} `));
+    });
+
   it('names another agent that wrote the note by its kind', async () => {
     offer({ ...single, agent: { ...writer, note: { ...writer.note!, writer_kind: 'session', writer_name: 'review-8cb51212' } } });
     render(<InboxSnapshotProvider value={snapshot({ sessions: [agent('r1', null, { name: 'review-8cb51212', flow_agent: 'review' })] })}>

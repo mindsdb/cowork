@@ -1298,11 +1298,11 @@ describe('the factory launch contract with the sidecar', () => {
     expect(PROMPT_SPAN_ORIGINS).toEqual(['typed', 'pasted', 'tray_fence', 'start_line', 'mail', 'subagent']);
   });
 
-  it('pins every harness Stop now and Stop all reach, Anton included', () => {
+  it('pins every harness Stop and Pause all reach, Anton included', () => {
     expect(STOP_HARNESSES).toEqual(['claude_code', 'codex_tab', 'codex_engine', 'anton']);
   });
 
-  it("pins Stop now and Stop as the stop kinds, and the English text Stop types", () => {
+  it("pins Stop and Pause as the stop kinds, and the English text Pause types", () => {
     expect(STOP_HOWS).toEqual(['now', 'wrap_up']);
     expect(WRAP_UP_TEXT).toBe('Write your resume card, then stop.');
   });

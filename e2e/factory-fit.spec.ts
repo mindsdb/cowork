@@ -86,7 +86,7 @@ for (const width of [WIDE, SPLIT]) {
     await shot(page, `repeated-${width}`);
     const group = page.locator('.factory-asks__repeated');
     await expect(group).toContainText('3 asks are waiting.');
-    for (const name of ['Open the agent', 'Stop now']) {
+    for (const name of ['Open the agent', 'Stop']) {
       const button = group.locator('.factory-asks__agent-actions').getByRole('button', { name });
       await expect(button).toBeVisible();
       expect(await whole(button)).toBe(true);
@@ -442,33 +442,69 @@ test('dragging across an Inbox title selects its text, and a plain click opens i
   await expect(page.getByRole('heading', { name: /^Keep the nightly import/ })).toBeVisible();
 });
 
-test("the Agents list shows a limited agent's whole state, and keeps the other rows' column", async ({ page }) => {
-  await open(page, 'agents', WIDE);
-  await shot(page, 'agents-1080');
-  const limited = page.locator('.factory-agents__state', { hasText: 'no news since' });
-  expect(await whole(limited)).toBe(true);
-  const row = page.locator('.factory-row', { has: limited });
-  expect(right(await box(limited))).toBeLessThanOrEqual((await box(row.locator('.factory-agents__step'))).x);
-  const other = page.locator('.factory-agents__state:not(.factory-agents__state--limited)');
-  expect((await box(other)).width).toBe(190);
-});
+/* Each row of the Agents list: where its button sits, how tall its first line
+   and its chip are, and what doesn't fit. */
+const agentRows = (page: Page) => page.locator('.factory-agents__row').evaluateAll(rows => rows.map(row => {
+  const at = (selector: string) => row.querySelector<HTMLElement>(selector);
+  const button = at('.factory-agents__act .btn');
+  const chip = at('.factory-state-chip')!;
+  const line = at('.factory-agents__context')!;
+  const edge = row.getBoundingClientRect();
+  return {
+    id: row.getAttribute('data-session-id'),
+    line: at('.factory-row__line')!.getBoundingClientRect().height,
+    chip: chip.getBoundingClientRect().height,
+    button: button && [button.getBoundingClientRect().left - edge.left, button.offsetWidth, button.offsetHeight].map(Math.round).join(' '),
+    cut: Boolean(button && button.scrollWidth > button.clientWidth),
+    overlaps: at('.factory-agents__state')!.lastElementChild!.getBoundingClientRect().right > line.getBoundingClientRect().left
+      || chip.getBoundingClientRect().right > line.getBoundingClientRect().left,
+    past: at('.factory-agents__menu')!.getBoundingClientRect().right > edge.right,
+  };
+}));
 
-/* The longest line a stop shows: Cowork couldn't ask for the note because of a dialog. */
-const LONGEST_STOP_LINE = 'Wrap-up not finished: a dialog in its terminal keeps Cowork from asking for its note';
+/* The widest pane, a split, and the smallest window's pane. */
+for (const { width, button } of [{ width: 1376, button: '1238 84 28' }, { width: 720, button: '582 84 28' }, { width: 452, button: '338 72 28' }]) {
+  for (const language of ['en', 'de', 'fr', 'it']) for (const cost of ['', '&cost=1']) {
+    test(`the Agents list keeps every button in one column in a ${width}px pane, in ${language}${cost && ', with Show cost on'}`, async ({ page }) => {
+      await page.addInitScript(lang => localStorage.setItem('cowork.language', lang), language);
+      await open(page, 'agents' + cost, width);
+      await expect(page.locator('html')).toHaveAttribute('lang', language);
+      await expect(page.locator('.factory-agents__cost')).toHaveCount(cost ? 14 : 0);
+      await shot(page, `agents-${width}-${language}${cost && '-cost'}`);
+      const rows = await agentRows(page);
+      expect(rows.length).toBe(15);
+      expect([...new Set(rows.map(row => row.button).filter(Boolean))]).toEqual([button]);
+      for (const { id, button: _, ...row } of rows) {
+        expect.soft(row, id!).toEqual({ line: 44, chip: 22, cut: false, overlaps: false, past: false });
+      }
+      await expectInside(page.locator('.factory-agents'));
+    });
+  }
+}
+
+/* The longest line a pause shows: Cowork couldn't ask for the note because of a dialog. */
+const LONGEST_PAUSE_LINE = 'Pause not finished: a dialog in its terminal keeps Cowork from asking for its note';
 
 for (const width of [WIDE, SPLIT]) {
-  test(`a stopping coordinator's row in a ${width}px Agents list keeps its longest line and Stop now inside the row`, async ({ page }) => {
-    await open(page, 'agents&coordinator=stopping', width);
-    await shot(page, `agents-coordinator-stopping-${width}`);
+  test(`a pausing coordinator's row in a ${width}px Agents list holds its longest line on its hover and Stop in the button column`, async ({ page }) => {
+    await open(page, 'agents&coordinator=pausing', width);
+    await shot(page, `agents-coordinator-pausing-${width}`);
     const row = page.locator('.factory-agents__coordinator');
-    const detail = row.locator('.factory-row__detail');
-    await expect(detail.getByText(LONGEST_STOP_LINE)).toBeVisible();
-    const button = detail.getByRole('button', { name: 'Stop now' });
+    await expect(row.locator('.factory-agents__line')).toHaveAttribute('title', LONGEST_PAUSE_LINE);
+    const button = row.getByRole('button', { name: 'Stop Coordinator' });
     await expect(button).toBeVisible();
     expect(await onOneLine(button)).toBe(true);
     await expectInside(row);
   });
 }
+
+test('an earlier attempt opens under its step with Open in the button column', async ({ page }) => {
+  await open(page, 'agents', 1376);
+  await page.getByRole('button', { name: '1 earlier attempt' }).click();
+  await shot(page, 'agents-attempt');
+  const attempt = (await agentRows(page)).find(row => row.id === 'attempt')!;
+  expect(attempt).toEqual({ id: 'attempt', line: 44, chip: 22, button: '1238 84 28', cut: false, overlaps: false, past: false });
+});
 
 test("Settings' Projects draws its 22px heading over one bordered box, and a long name stays inside it", async ({ page }) => {
   await open(page, 'projects', SPLIT);
@@ -615,19 +651,19 @@ for (const width of [WIDE, SPLIT]) {
     }
   }
 
-  /* A stop's longest line shows whole on its own row under the title row,
-     inside the main column, and Stop now, the title row's last part, shows
+  /* A pause's longest line shows whole on its own row under the title row,
+     inside the main column, and Stop, the title row's last part, shows
      whole inside the row's padding. */
-  test(`the coordinator's page in a ${width}px pane shows a stop's longest line whole under the title row, and Stop now inside that row`, async ({ page }) => {
+  test(`the coordinator's page in a ${width}px pane shows a pause's longest line whole under the title row, and Stop inside that row`, async ({ page }) => {
     await openCoordinator(page, 'state=stopping&height=800&turns=40', width);
     const title = page.locator('.factory-coordinator-page__title');
-    await expect(title.locator('.factory-coordinator-page__state')).toHaveText('Working');
+    await expect(title.locator('.factory-coordinator-page__state')).toHaveText('Pausing');
     const line = page.locator('.factory-coordinator-page__stop-line');
-    await expect(line).toHaveText(LONGEST_STOP_LINE);
+    await expect(line).toHaveText(LONGEST_PAUSE_LINE);
     expect(await whole(line)).toBe(true);
     expect((await box(line)).y).toBeGreaterThanOrEqual(bottom(await box(title)) - 0.5);
     expect(right(await box(line))).toBeLessThanOrEqual(right(await box(title)) + 0.5);
-    const button = title.getByRole('button', { name: 'Stop now' });
+    const button = title.getByRole('button', { name: 'Stop Coordinator' });
     await expect(button).toBeVisible();
     expect(await onOneLine(button)).toBe(true);
     const padding = await title.evaluate(element => parseFloat(getComputedStyle(element).paddingRight));
@@ -829,15 +865,13 @@ for (const layout of ['rows', 'cards'] as const) for (const width of [400, 860])
 }
 
 for (const width of [400, 860]) for (const language of ['en', 'de']) {
-  test(`the Agents list's and the standards' buttons keep one line and one height in a ${width}px pane, in ${language}`, async ({ page }) => {
+  test(`the standards' buttons keep one line and one height in a ${width}px pane, in ${language}`, async ({ page }) => {
     await page.addInitScript(lang => localStorage.setItem('cowork.language', lang), language);
     await open(page, 'button-rows&layout=others', width);
     await expect(page.locator('html')).toHaveAttribute('lang', language);
     const standards = page.locator('.factory-standards__row--wide');
     await expect(standards).toHaveCount(3);
     await shot(page, `button-rows-others-${width}-${language}`);
-    const agents = page.locator('[data-row="agents"]');
-    expect.soft(await buttonRow(agents.locator('.factory-agents__buttons button'), agents)).toEqual({ answers: 2, lines: 1, heights: [24], inside: true, wrapped: [] });
     for (const row of await standards.all()) {
       expect.soft(await buttonRow(row.getByRole('button'), row)).toEqual({ answers: 2, lines: 1, heights: [28], inside: true, wrapped: [] });
       /* What the standard is keeps room to read beside the buttons, or over them. */

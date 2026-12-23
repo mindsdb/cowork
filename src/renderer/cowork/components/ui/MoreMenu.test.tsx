@@ -15,6 +15,15 @@ describe('MoreMenu', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it('drops the border when quiet, at the row’s size, and still opens its menu', async () => {
+    render(<MoreMenu quiet items={[{ label: 'Rename' }]} />);
+    const button = screen.getByRole('button', { name: 'More actions' });
+    expect(button).toHaveClass('btn', 'subtle', 'icon', 'sm');
+    expect(button).not.toHaveClass('default');
+    await open();
+    expect(await screen.findByRole('menuitem', { name: 'Rename' })).toBeVisible();
+  });
+
   it('joins a list inside its items, and skips an empty one', async () => {
     const { container, rerender } = render(<MoreMenu items={[[null], undefined]} />);
     expect(container).toBeEmptyDOMElement();

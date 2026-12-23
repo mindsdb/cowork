@@ -139,7 +139,7 @@ describe("a work item's session window", () => {
     expect(screen.getByTestId('hosted-chat')).toHaveAttribute('data-trust-wait', 'null');
   });
 
-  it('tells the chat a stop nobody approved is Stopped once the agent is done, and the plain state while it runs', () => {
+  it('tells the chat a stop nobody approved is Stopped once the agent is done, and the plain state while it runs, pauses or rests', () => {
     const states = (row: InboxAgent) => {
       const view = render(session({ view: 'chat', agent: row }));
       const chat = screen.getByTestId('hosted-chat');
@@ -149,6 +149,9 @@ describe("a work item's session window", () => {
     };
     expect(states({ ...build, state: 'done', group: 'ended' })).toEqual(['Done', 'Stopped']);
     expect(states(build)).toEqual(['Needs you', 'Needs you']);
+    expect(states({ ...build, state: 'stopping', group: 'working', line_code: 'stopping_wrap_up' })).toEqual(['Pausing', 'Pausing']);
+    expect(states({ ...build, state: 'stopped', group: 'stopped', line_code: 'stopped_wrote_note' })).toEqual(['Paused', 'Paused']);
+    expect(states({ ...build, state: 'stopped', group: 'stopped', line_code: 'stopped_no_note' })).toEqual(['Stopped', 'Stopped']);
   });
 
   it('shows the chat in the same box on the Chat view, and keeps the terminal mounted under it, hidden', () => {

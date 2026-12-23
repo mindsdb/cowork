@@ -3,7 +3,7 @@ import i18n, { changeLocale } from '../../../lib/i18n';
 import type { FactoryAgentHit, FactoryMessageHit, FactoryPageHit, FactorySearchHit, FactoryWorkItemHit } from '../../../../shared/factory-contract';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { agent, ask, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
-import type { InboxSnapshot } from '../inbox/inboxModel';
+import type { InboxAgent, InboxSnapshot } from '../inbox/inboxModel';
 import { searchGroups } from './searchRows';
 import { parseFactorySearchResponse } from './searchResponse';
 
@@ -192,4 +192,16 @@ it('highlights an agent by the state its row reads, not by the group the sidecar
   const hit: FactoryAgentHit = { type: 'agent', id: 'b1', title: 'build-8cb51212', work_item_title: item.title, harness: 'claude_code',
     model: null, effort: null, state: 'idle', group: 'idle' };
   expect(rows([hit], 'en', undefined, inbox)[0]).toMatchObject({ statusLabel: 'Needs you', needsAttention: true });
+});
+
+it('reads a listed agent by its chip, and one the snapshot leaves out as Stopped', () => {
+  const id = workItemUuid(1);
+  const hit: FactoryAgentHit = { type: 'agent', id: 'b1', title: 'build-8cb51212', work_item_title: item.title, harness: 'claude_code',
+    model: null, effort: null, state: 'stopped', group: 'stopped' };
+  const label = (fields: Partial<InboxAgent>) => rows([hit], 'en', undefined,
+    snapshot({ work_items: [workItem(1, { flow_step: 'build' })], sessions: [agent('b1', id, fields)] }))[0].statusLabel;
+  expect(label({ group: 'stopped', state: 'stopped', line_code: 'stopped_wrote_note' })).toBe('Paused');
+  expect(label({ group: 'stopped', state: 'stopped', line_code: 'stopped_no_note' })).toBe('Stopped');
+  expect(label({ group: 'working', state: 'stopping', line_code: 'stopping_wrap_up' })).toBe('Pausing');
+  expect(rows([hit])[0].statusLabel).toBe('Stopped');
 });
