@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { SESSION_STATES, type TrayAnchor, type TrayWriter } from '../../../../shared/factory-contract';
 import { WORKTREE_UNREACHABLE, type WorktreeAuthority, type WorktreeCall } from '../../../../shared/factory-worktree';
+import { WAITING_ASK_KINDS } from '../asks/types';
 import type { WatchLevel } from '../health/snapshot';
 import { WATCH_CAUSES, type InboxAgent, type InboxSnapshot, type WatchCause } from '../inbox/inboxModel';
 import type { RenderedText } from './anchorResolver';
 import { changeLocale, sharedTranslator } from '../../../lib/i18n';
 import {
   CONTEXT_CHARS, fileName, folderPaused, folderWriter, handleSession, isOpenSend, placeNote, quoteContext, rowAnswer, trayAgentName,
-  trayRecipient, WAITING_ASK_KINDS, withFolder, writerOpenAsk, writerState, writerWatchCause, type TrayRowAnswer,
+  trayRecipient, withFolder, writerOpenAsk, writerState, writerWatchCause, type TrayRowAnswer,
   type TrayWriterState,
 } from './trayModel';
 
@@ -150,8 +151,8 @@ describe('who Send reaches', () => {
   it('names an open ask of the writer’s that the sidecar holds a send for, and no other ask', () => {
     const asks = (kind: string, more: Omit<AskShape, 'kind'> = {}) =>
       inbox('working', 'full', 'Snapshot name', null, 'build', [{ kind, ...more }]);
-    expect([...WAITING_ASK_KINDS].sort()).toEqual(['permission', 'plan_review', 'question', 'reaches_people', 'repository_add', 'sign_off']);
-    for (const kind of ['permission', 'question', 'plan_review', 'sign_off', 'reaches_people', 'repository_add']) {
+    expect([...WAITING_ASK_KINDS].sort()).toEqual(['permission', 'plan_review', 'question', 'reaches_people', 'repository_add', 'sign_off', 'skill_stop']);
+    for (const kind of ['permission', 'question', 'plan_review', 'sign_off', 'skill_stop', 'reaches_people', 'repository_add']) {
       expect(writerOpenAsk(asks(kind), 'build-1'), kind).toBe(true);
       expect(writerOpenAsk(asks(kind, { page_id: null, proposal: null }), 'build-1'), kind).toBe(true);
     }

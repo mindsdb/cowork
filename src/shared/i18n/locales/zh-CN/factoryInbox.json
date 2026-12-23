@@ -36,8 +36,9 @@
     "checkFailed": "Cowork 无法检查所有本地更改。请重试后再继续。",
     "openCount": "{count, plural, other {还有 # 项待处理}}",
     "running": "{name} 仍在运行。",
+    "needsYou": "{name} 需要你处理。",
     "stopHelp": "智能体会先写一条进度备注，然后结束。",
-    "keepHelp": "在智能体结束之前，工作项将保留在“进行中”。",
+    "keepHelp": "在 {name} 结束之前，工作项将保持打开。",
     "closeHelp": "关闭后，待处理的请求将被撤回。工作项将移至“已完成”，之后可以重新打开。",
     "dropHelp": "工作项将被放弃。你可以撤销此操作。",
     "closeWaits": "Cowork 重新连接后才能关闭。",
@@ -71,7 +72,7 @@
     "ask": "请求卡片上",
     "destinations": "收件箱、智能体、资料库",
     "searchAll": "搜索全部内容",
-    "startWork": "开始工作",
+    "newWorkItem": "新建工作项",
     "capture": "记录待办事项",
     "captureText": "记录选中的文本",
     "highlight": "高亮选中的文本",
@@ -90,7 +91,6 @@
     "drop": "放弃",
     "remind": "稍后提醒我",
     "rename": "重命名",
-    "startTodo": "开始处理待办事项",
     "approve": "批准或继续",
     "nextButton": "移到下一个按钮",
     "dismissAsk": "关闭但不答复",
@@ -161,7 +161,7 @@
   "row": {
     "took": "已完成 · 耗时 {took}",
     "tookWithEstimate": "已完成 · 耗时 {took}，预计 {estimate}",
-    "waitsOnYou": "等待你处理",
+    "waitsOnYou": "需要你处理",
     "waiting": "已等待 {time}",
     "running": "已运行 {time}",
     "idleSince": "自 {day} 起空闲",
@@ -200,7 +200,7 @@
     "retry": "重试",
     "empty": "暂无工作项。",
     "emptyStart": "按 {shortcut} 开始一个工作项。",
-    "emptyDescription": "在“开始”框中开始工作后，工作项会显示在这里。",
+    "emptyDescription": "在“新建工作项”中创建工作项后，它会显示在这里。",
     "noneInTab": "“{tab}”中没有工作项。",
     "stale": "正在重新连接… 当前显示上次加载的收件箱",
     "staleAsOf": "正在重新连接… 当前显示截至 {time} 的收件箱",
@@ -333,6 +333,15 @@
     "failed": "失败",
     "done": "已结束"
   },
+  "workStates": {
+    "needs_you": "需要你处理",
+    "working": "工作中",
+    "stopped": "已停止",
+    "done": "已完成",
+    "idle": "空闲",
+    "sent_back": "已退回",
+    "not_started": "未开始"
+  },
   "prStates": {
     "draft": "草稿",
     "open": "已打开",
@@ -349,10 +358,11 @@
     "partsFailed": "{count} 个失败",
     "segment": {
       "done": "{agent}：已完成",
-      "waiting": "{agent}：等待你处理",
-      "running": "{agent}：运行中",
-      "idle": "{agent}：空闲",
-      "next": "{agent}：下一个"
+      "needs_you": "{agent}：需要你处理",
+      "working": "{agent}：工作中",
+      "stopped": "{agent}：已停止",
+      "sent_back": "{agent}：已退回",
+      "not_started": "{agent}：下一个"
     },
     "barWithStep": "{step}。{states}",
     "signedOff": "已签核"
@@ -459,7 +469,7 @@
     "views": "工作项视图",
     "overview": "概览",
     "rightHalf": "智能体、调查结果和详细信息",
-    "waits": "等待你的事项",
+    "waits": "需要你处理的事项",
     "findingsFailed": "无法加载此工作项的调查结果。",
     "descriptionFailed": "无法加载描述的历史记录。",
     "loadError": "无法加载此工作项。",
@@ -472,7 +482,7 @@
       "description": "描述",
       "findings": "调查结果",
       "properties": "属性",
-      "steps": "步骤",
+      "stages": "阶段",
       "cost": "时间和成本"
     },
     "findings": {
@@ -493,13 +503,8 @@
       "createdBy": "{day}，由你创建",
       "createdByAgent": "{day}，由 {agent} 创建"
     },
-    "steps": {
-      "none": "暂无步骤。",
-      "done": "已完成",
-      "notStarted": "未开始",
-      "waitsOnYou": "等你处理",
-      "waitsOnYouStep": "{step} · 等你处理",
-      "current": "进行中"
+    "stages": {
+      "none": "暂无阶段。"
     },
     "cost": {
       "work": "工作",
@@ -615,10 +620,9 @@
     },
     "startCard": {
       "kind": "类型",
-      "start": "开始工作",
-      "failed": "无法启动“规划”。请重试。",
-      "kindChanged": "工作类型已改为{kind}，因此未启动任何内容。请检查所选项，然后点击“开始工作”。",
-      "kindCleared": "工作类型已清除，因此未启动任何内容。请检查所选项，然后点击“开始工作”。",
+      "failed": "无法启动“{agent}”。请重试。",
+      "kindChanged": "工作类型已改为{kind}，因此未启动任何内容。请检查所选项，然后点击“开始”。",
+      "kindCleared": "工作类型已清除，因此未启动任何内容。请检查所选项，然后点击“开始”。",
       "noReopen": "卡片未按新的工作类型重新打开，因此未启动任何内容。请重试。",
       "repositories": {
         "label": "仓库",
@@ -629,11 +633,15 @@
         "search": "搜索仓库…",
         "more": "{count, plural, other {+ 另外 # 个仓库}}",
         "count": "{count}/{total}",
-        "picked": "{count}/{total} · 由协调员{from, select, ticket {根据工单} start_text {根据你的开始文本} other {根据项目上下文}}选择",
-        "mixed": "{count}/{total} · {picked} 个由协调员{from, select, ticket {根据工单} start_text {根据你的开始文本} other {根据项目上下文}}选择，{yours} 个由你选择",
         "fixed": "{agent} 已在准备这些仓库的文件夹，因此现在无法更改。",
         "failed": "Cowork 无法保存仓库。请重试。",
-        "noReopen": "卡片没有以新仓库重新打开，因此没有启动任何内容。请重试。"
+        "noReopen": "卡片没有以新仓库重新打开，因此没有启动任何内容。请重试。",
+        "addToProject": "添加仓库…"
+      },
+      "does": {
+        "start_work": "“规划”会阅读工作项，并起草一份计划供你签核。",
+        "pr_review": "“PR 审查”会阅读该拉取请求，并起草一份审查意见供你签核。",
+        "review": "“审查”会阅读你的拉取请求，并起草一份修复计划供你签核。"
       }
     },
     "planLine": {
@@ -647,23 +655,12 @@
       "none": "还没有会话，因此没有消息。"
     }
   },
-  "todoPage": {
+  "todo": {
     "markDone": "标记为已完成",
     "markDoneWaits": "Cowork 重新连接后才能标记为已完成。",
-    "meta": "待办事项 · {project} · {day} 添加",
-    "startWork": "开始工作",
-    "more": "更多操作",
-    "note": "笔记",
-    "comments": "评论",
-    "commentsCount": "评论 {count}",
     "addComment": "添加评论",
     "commentFailed": "无法添加评论。你的文字仍保留在这里。",
     "commentsFailed": "无法加载评论。",
-    "hint": "待办事项不会运行智能体。点击“开始工作”会打开已填入此笔记的“开始”框，你在那里选择工作类型。",
-    "loadError": "无法加载此待办事项。",
-    "missing": "此待办事项不在收件箱中。",
-    "stale": "正在重新连接… 当前显示上次加载的待办事项",
-    "staleAsOf": "正在重新连接… 截至 {time}",
     "source": {
       "key": "用 C 采集，{day}",
       "from": "采集自 {source}，{day}",
@@ -671,22 +668,14 @@
       "chat": "采集自 {source} 的聊天，{day}",
       "aPage": "资料库页面",
       "anAgent": "智能体"
-    },
-    "suggestion": {
-      "by": "{coordinator} 的建议：",
-      "depths": {
-        "lean": "精简",
-        "thorough": "全面"
-      }
-    },
-    "hintSuggested": "待办事项不会运行智能体。点击“开始工作”会打开已填入此笔记和 {coordinator} 建议选项的“开始”框。"
+    }
   },
   "filters": {
     "kind": {
       "label": "类型"
     },
     "step": {
-      "label": "步骤"
+      "label": "阶段"
     },
     "project": {
       "label": "项目"
@@ -718,7 +707,7 @@
   "changes": {
     "label": "协调员提议的更改",
     "appliedLabel": "已应用的更改",
-    "heading": "计划 · 等你处理",
+    "heading": "更改 · 需要你处理",
     "applied": "已应用 {total} 项中的 {applied} 项",
     "dismiss": "忽略",
     "apply": "应用所选项",
@@ -790,6 +779,7 @@
       "next_agent_ended": "{agent} 已结束，未进行交接",
       "next_agent_sent_back": "{agent} 正在修改",
       "sign_off": "{agent} 请求你的批准",
+      "skill_stop": "{agent} 需要你批准才能继续此步骤",
       "reaches_people": "{agent} 请求：{target}",
       "draft_pr": "{agent} 请求推送 {target} 并在 {repo} 上创建草稿 PR",
       "linear_ticket": "{agent} 请求为此工作项创建 Linear 工单",

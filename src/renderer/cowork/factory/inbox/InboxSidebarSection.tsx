@@ -10,16 +10,19 @@ import { stateLabel } from './inboxLabels';
  * groups, and InboxReconnectingLine draws nothing.
  */
 import { useWorkItemListKeys, type WorkItemListKeys } from './useWorkItemListKeys';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { firstAgentFor } from '../../../../shared/factory-contract';
 import { factoryNotifications } from '../../../platform/host';
 import { useVisibleAsks } from './useBelowFoldAsks';
 import { useTranslation } from '../../../lib/i18n';
+import Menu from '../../components/ui/Menu';
+import { useWorkItemActions } from '../keys/workItemActions';
 import Button from '../../components/ui/Button';
 import Ico from '../../components/Icons';
 import { askAgentRow, askCardHeading, nodeText } from '../asks/askHeading';
 import { stateLine } from '../agents/agentsLabels';
 import { EnvNotice, type IgnoredEnvLine } from './EnvNotice';
-import { sideBarGroups, SIDE_BAR_GROUPS, type EntryStanding, type InboxEntry, type SideBarGroup } from './inboxModel';
+import { canMoveWorkItem, isDraftTodo, openingKind, sideBarGroups, SIDE_BAR_GROUPS, type EntryStanding, type InboxEntry, type SideBarGroup } from './inboxModel';
 import { sideBarTimePart, type Translate } from './inboxLabels';
 import { InboxLoadLine } from './InboxLoadState';
 import { useFactorySignedOut } from '../account/useFactoryAccount';
@@ -68,8 +71,9 @@ export interface SideBarSelection {
   pageId?: string;
 }
 
-function Row({ entry, now, selection, tabOpen, onOpenItem, keys }: {
+function Row({ entry, now, selection, tabOpen, onOpenItem, onMenu, menuOpen, keys }: {
   entry: InboxEntry; now: number; selection: SideBarSelection | null; tabOpen: boolean; onOpenItem: () => void;
+  menuOpen: boolean; onMenu: (event: MouseEvent<HTMLButtonElement>) => void;
   keys?: WorkItemListKeys;
 }) {
   const { t, i18n } = useTranslation('factoryInbox');
@@ -91,7 +95,7 @@ function Row({ entry, now, selection, tabOpen, onOpenItem, keys }: {
     tabIndex={keys ? -1 : undefined} onClickCapture={keys ? event => keys.onRowClick(event, id) : undefined}
     className="flex flex-col rounded-sm focus:outline-2 focus:outline-solid focus:outline-accent">
     <button type="button" className="nav-item factory-sidebar__item h-auto !py-1 min-w-0 flex-1 text-left"
-      onClick={onOpenItem} aria-current={current}>
+      onClick={onOpenItem} onContextMenu={onMenu} aria-haspopup="menu" aria-expanded={menuOpen} data-open={menuOpen || undefined} aria-current={current}>
       {/* Two lines, 49px a row with its padding: the title, then the bar, what the row waits for (or its step when nothing waits) and the time. Each line has a set height, so every row matches, and each text cuts with … before the time leaves the row. */}
       <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
         <span className="flex h-5 min-w-0 items-center gap-2">
@@ -101,7 +105,10 @@ function Row({ entry, now, selection, tabOpen, onOpenItem, keys }: {
         </span>
         <span className="factory-sidebar__item-line flex h-[18px] min-w-0 items-center gap-2 pl-[15px] text-[11.5px] leading-[18px] text-ink-3">
           {newLine ? <NewLineText text={newLine} />
-            : retained ? <span>{stateLabel(t, entry, now, i18n.language)}</span> : <ProgressLine entry={entry} wait={wait} />}
+            : retained ? <span>{stateLabel(t, entry, now, i18n.language)}</span>
+              /* A Draft to-do runs no agent yet, so its line names the one its Start starts. */
+              : isDraftTodo(entry.item) ? <span className="factory-progress-label">{t('agents.' + firstAgentFor(openingKind(entry.item)))}</span>
+                : <ProgressLine entry={entry} wait={wait} />}
           {time && <span className="ml-auto inline-flex shrink-0 items-center gap-[5px] whitespace-nowrap">
             {addedByCoordinator(entry.item) && <CoordinatorTimeMark />}
             {'kind' in time ? <PartTime kind={time.kind} value={time.value} title={time.title} /> : <span className="factory-time" title={time.title}>{time.words}</span>}
@@ -120,7 +127,7 @@ interface InboxSidebarSectionProps {
   envLines: IgnoredEnvLine[];
   keysActive?: boolean;
   notificationsUnavailable?: boolean;
-  /* Start work's shortcut, once the Start box is on the build: the empty line then says how to start one. */
+  /* New work item's shortcut, once the page is on the build: the empty line then says how to open it. */
   startShortcut?: string;
   /* Where the active view is. Its work item is marked. */
   selection?: SideBarSelection;
@@ -137,6 +144,8 @@ function InboxSidebarGroups({ inbox, active, visible = true, envLines, notificat
   const { t } = useTranslation('factoryInbox');
   const signedOut = useFactorySignedOut();
   const now = useNow();
+  const lifecycle = useWorkItemActions();
+  const [menu, setMenu] = useState<{ id: string; anchor: DOMRect } | null>(null);
   const hold = useHoldHandlers(inbox, 'sidebar');
   const [folded, setFolded] = useState<Set<SideBarGroup>>(() => new Set());
   const section = useRef<HTMLElement>(null);
@@ -162,6 +171,10 @@ function InboxSidebarGroups({ inbox, active, visible = true, envLines, notificat
   const visibleEntries = signedOut ? [] : SIDE_BAR_GROUPS.flatMap(group => folded.has(group) ? [] : groups[group]);
   // The side bar moves and opens; a selection starts only in the Work items list.
   const keys = useWorkItemListKeys(keysActive ? visibleEntries : [], inbox.showItem, { select: false });
+  const targetItem = menu && visibleEntries.find(entry => entry.item.id === menu.id)?.item;
+  if (menu && (!targetItem || !visible)) setMenu(null);
+  const canClose = targetItem && lifecycle.close && targetItem.item_type !== 'todo' && canMoveWorkItem(targetItem, 'done');
+  const canDrop = targetItem && lifecycle.drop && canMoveWorkItem(targetItem, 'drop');
   const openItem = selection ? selection.workItemId ?? null : active && inbox.view.kind === 'item' ? inbox.view.id : null;
   // The Work items list draws its own stale bar, so the side bar leaves its bar out while the list shows.
   const showStale = !(active && inbox.view.kind === 'list');
@@ -175,7 +188,7 @@ function InboxSidebarGroups({ inbox, active, visible = true, envLines, notificat
   }
   /* The rows' keys bubble to the wrapper, which only catches them. The section takes
      focus only from code; Tab goes to each row's own controls, and J or K works from any of them. */
-  return <div role="presentation" className="contents" data-work-item-list=""
+  return <><div role="presentation" className="contents" data-work-item-list=""
     onFocusCapture={keysActive ? keys.onFocusCapture : undefined} onBlurCapture={keysActive ? keys.onBlurCapture : undefined}
     onMouseDownCapture={keysActive ? keys.rememberAnchor : undefined} onKeyDown={keysActive ? keys.onKeyDown : undefined}>
   <section ref={section} data-factory-inbox-sidebar="" data-work-item-list-focus={keysActive ? '' : undefined}
@@ -218,12 +231,32 @@ function InboxSidebarGroups({ inbox, active, visible = true, envLines, notificat
         {open && rows.length > 0 && <ul id={listId} aria-labelledby={headingId} className="m-0 p-0 list-none flex flex-col gap-px">
           {rows.map(entry => <Row key={entry.item.id} entry={entry} now={now} keys={keysActive ? keys : undefined}
             selection={openItem === entry.item.id ? selection ?? { workItemId: openItem } : null}
-            tabOpen={openWorkItemIds?.has(entry.item.id) ?? false} onOpenItem={() => inbox.showItem(entry.item.id, entry.item.item_type)} />)}
+            menuOpen={menu?.id === entry.item.id} onMenu={event => {
+              event.preventDefault();
+              const anchor = event.clientX || event.clientY
+                ? new DOMRect(event.clientX, event.clientY, 0, 0) : event.currentTarget.getBoundingClientRect();
+              setMenu({ id: entry.item.id, anchor });
+            }}
+            tabOpen={openWorkItemIds?.has(entry.item.id) ?? false} onOpenItem={() => inbox.showItem(entry.item.id)} />)}
         </ul>}
       </div>;
     })}
   </section>
-  </div>;
+  </div>
+    {menu && targetItem && visible && <Menu open anchor={menu.anchor} align="start" sideOffset={0} width={220}
+      ariaLabel={targetItem.title} onClose={() => setMenu(null)} items={[
+        { id: 'open', label: t('keys.open'), onClick: () => inbox.showItem(targetItem.id) },
+        (canClose || canDrop) && { separator: true },
+        canClose && {
+          id: 'close', label: t('keys.close'), hint: 'E', disabled: !inbox.load.live,
+          onClick: () => lifecycle.close?.([targetItem.id]),
+        },
+        canDrop && {
+          id: 'drop', label: t('keys.drop'), hint: 'X', danger: true, disabled: !inbox.load.live,
+          onClick: () => lifecycle.drop?.([targetItem.id]),
+        },
+      ]} />}
+  </>;
 }
 
 /* W-Conn closes the rows with this line while Factory reconnects: a rule above it, 8px by 10px padding.

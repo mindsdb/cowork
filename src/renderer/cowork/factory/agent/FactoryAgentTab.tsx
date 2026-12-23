@@ -8,7 +8,7 @@ import Ico from '../../components/Icons';
 import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
 import { Tab, TabList, TabPanel, Tabs } from '../../components/ui/Tabs';
-import { GROUP_TONES } from '../agents/AgentRow';
+import { agentWork, workTone, workWordKey, type AgentWork } from '../inbox/stageState';
 import { EndAgentAction } from '../agents/EndAgentConfirm';
 import { agentTitle } from '../agents/agentsLabels';
 import { terminalPromptText, trustWaitAnswer } from '../agents/terminalPromptText';
@@ -151,7 +151,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   /* The tab names its agent's work item, a dropped one too. */
   useFollowPart(load.followPart, 'dropped', namesDroppedItem(load.snapshot, row ? [row] : []));
   const flowAgent = row?.flow_agent ?? currentAgent?.flowAgent ?? '';
-  const agentSteps = stepsFor(flowAgent, item?.work_kind);
+  const agentSteps = stepsFor(flowAgent, item?.work_kind, row?.stage_steps);
   /* Only an agent with a Sign-off step reads its work item's events for it. */
   const signOff = useAgentSignOff({ sessionId, item: terminalAlone || !agentSteps.includes('sign_off') ? undefined : item, load, asks: inbox.asks });
   /* A Codex · MindsHub writer's turn uses its branch's folder, so its Chat's
@@ -228,12 +228,14 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   /* While desktop main starts the agent again for its plan, from before it
      ends the process until the new launch's go typed
      (HostedAgentInfo.planRestart), the chip reads Restarting in place of
-     Ended, with the restart line as its title. */
+     the agent's state, with the restart line as its title. */
   const restarting = hosted?.planRestart ? planRestartingLine(t, title, hosted.planRestart) : null;
-  const state = restarting !== null ? t('agent.restarting') : row?.line_code === 'ended_by_user' ? t('agent.ended')
-    : ends && hosted ? (hosted.exitCode === null ? t('agent.ended') : t('agent.exited', { code: hosted.exitCode }))
-    : row?.state === 'needs_you' ? translateAgents('state.needs_you') : row?.state ? translateInbox('agentStates.' + row.state)
-      : row ? t('groups.' + row.group, { ns: 'factoryAgents' }) : t('agent.running');
+  /* The agent's state (agentWork). A process that has ended runs no more,
+     whatever its row still says: it reads Stopped, or Done once the agent's
+     work is. A process with an exit code names it beside the state. */
+  const listed = row ? agentWork(row, load.snapshot?.work_items.find(entry => entry.id === row.work_item_id) ?? null, load.snapshot?.open_asks ?? []) : null;
+  const work: AgentWork = !ends ? listed ?? 'working' : listed === 'done' && !exitedAlone ? 'done' : 'stopped';
+  const exitCode = restarting === null && ends ? hosted?.exitCode ?? null : null;
   /* A page that shows only the agent's terminal, as the coordinator's does, has no Chat or Messages. */
   const view = terminalAlone ? 'terminal' : !hasTerminal && selected === 'terminal' ? 'chat' : selected;
   /* This agent's open hand-offs and the questions on the pages it wrote. A
@@ -265,9 +267,9 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
      agent's page shows them, so a row's Details holds Sign off and Send back. */
   const antonQuestions = row?.harness === 'anton'
     ? inbox.asks.filter(isAntonAsk).filter(ask => ask.session_id === sessionId && ask.state === 'open') : [];
-  const antonCards = row?.harness === 'anton' ? [...antonQuestions, ...pageCards.filter(ask => ask.linear_write)] : [];
+  const antonCards = row?.harness === 'anton' ? [...antonQuestions, ...pageCards.filter(ask => ask.linear_write || ask.kind === 'skill_stop')] : [];
   const antonHandoffs = row?.harness === 'anton' ? pageCards.filter(ask => ask.handoff) : [];
-  const stepAsk = openedAsk ? [...(cards || []), ...antonCards, ...antonHandoffs].find(ask => ask.ask_id === openedAsk && ask.state === 'open') : undefined;
+  const stepAsk = openedAsk ? pageCards.find(ask => ask.ask_id === openedAsk && ask.state === 'open') : undefined;
   const openTerminal = () => setSelected('terminal');
   /* The cards sit right above a hosted agent's Terminal while it shows, so
      they offer no Open Terminal there. Only a Claude Code card also says the
@@ -284,7 +286,8 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
       {!terminalAlone && harness === 'anton' && <span className="factory-agent-tab__harness">{t('harnessMenu.anton')}</span>}
       {!terminalAlone && position >= 0 && <span className="factory-agent-tab__position">{t('agent.position', { position: position + 1, total })}</span>}
       {!terminalAlone && <span role="status" title={restarting ?? undefined}>
-        <StatusDot tone={restarting !== null ? 'accent' : ends ? (exitedAlone ? 'warning' : 'muted') : row ? GROUP_TONES[row.group] : 'accent'}>{state}</StatusDot>
+        <StatusDot tone={restarting !== null ? 'accent' : workTone(work, row)}>{restarting !== null ? t('agent.restarting') : translateInbox(workWordKey(work))}</StatusDot>
+        {exitCode !== null && <span className="factory-agent-tab__exit">{t('agent.exited', { code: exitCode })}</span>}
       </span>}
       <div className="factory-agent-tab__actions">
         {item && <AgentItemMode item={item} />}
@@ -301,7 +304,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
     {accessNotice}
     {exitResume && resume.dependency && <SkillRefusal {...resume.dependency} agent={title} />}
     {/* An engine agent's and an Anton agent's cards sit in their Chat. */}
-    {agentSteps.length > 0 && <AgentSteps steps={agentSteps} current={currentStep} signOff={signOff} onOpenAsk={ask => {
+    {agentSteps.length > 0 && <AgentSteps steps={agentSteps} definitions={row?.stage_steps} current={currentStep} signOff={signOff} onOpenAsk={ask => {
       setOpenedAsk(ask.ask_id);
       if (engine || harness === 'anton') setSelected('chat');
     }} />}
@@ -331,9 +334,9 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
       {!terminalAlone && <TabPanel value="chat" keepMounted={Boolean(engine || hostedChat) || harness === 'anton'} className="flex min-h-0 flex-1 flex-col overflow-auto [&[hidden]]:hidden">
         {/* A deleted engine agent's Code task went with its records, so its Chat says so in place of the chat. */}
         {(engine || harness === 'anton') && row?.records_deleted ? <EngineAgentRecordsDeleted />
-          : engine ? <EngineAgentChat agent={engine} active={active && view === 'chat'} models={models} modelMeta={modelMeta} inbox={inbox}
+          : engine ? <EngineAgentChat agent={engine} revealedAsk={stepAsk} active={active && view === 'chat'} models={models} modelMeta={modelMeta} inbox={inbox}
             authority={authority} onOpenTerminal={openTerminal} onOpenPage={onOpenPage} onOutcome={onLaunchOutcome} announce={focused && view === 'chat'} />
-          : hostedChat ? <HostedAgentChat sessionId={sessionId} harness={hostedChat} agentName={title} watchLevel={row?.watch_level ?? null}
+          : hostedChat ? <HostedAgentChat definitions={row?.stage_steps} sessionId={sessionId} harness={hostedChat} agentName={title} watchLevel={row?.watch_level ?? null}
             watchCause={row?.watch_cause ?? null}
             terminalPrompt={terminalPromptText(translateAgents, row ?? null)} trustWait={trustWait} recordsDeleted={row ? row.records_deleted : null}
             store={load.snapshot ?? null} active={active && view === 'chat'} onOpenTerminal={openTerminal} draftSlot={setDraftSlot}

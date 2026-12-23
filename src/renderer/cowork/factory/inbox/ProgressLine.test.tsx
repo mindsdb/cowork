@@ -111,20 +111,20 @@ describe('the progress line', () => {
     await waitFor(() => expect(sideBarRow(workItemUuid(12))).toBeTruthy());
     for (const row of [sideBarRow(workItemUuid(12)), workItemsRow(workItemUuid(12))]) {
       expect(line(row)).toEqual({
-        segments: ['running', 'next', 'next'], bar: 'Plan running, Build next, Review next', label: 'Plan',
+        segments: ['working', 'not_started', 'not_started'], bar: 'Plan working, Build next, Review next', label: 'Plan',
       });
     }
-    expect(line(sideBarRow(workItemUuid(13))).segments).toEqual(['running', 'next']);
-    expect(line(workItemsRow(workItemUuid(13))).segments).toEqual(['running', 'next']);
-    expect(line(sideBarRow(workItemUuid(14)))).toMatchObject({ segments: ['running'], label: 'PR review · Review' });
-    expect(within(sideBarRow(workItemUuid(12))).getByRole('img', { name: 'Plan running, Build next, Review next' })).toBeVisible();
+    expect(line(sideBarRow(workItemUuid(13))).segments).toEqual(['working', 'not_started']);
+    expect(line(workItemsRow(workItemUuid(13))).segments).toEqual(['working', 'not_started']);
+    expect(line(sideBarRow(workItemUuid(14)))).toMatchObject({ segments: ['working'], label: 'PR review · Review' });
+    expect(within(sideBarRow(workItemUuid(12))).getByRole('img', { name: 'Plan working, Build next, Review next' })).toBeVisible();
     expect(within(sideBarRow(workItemUuid(12))).getByText('Running 31 min')).toBeInTheDocument();
   });
 
-  it('shows no bar on a to-do: Work items reads its kind, "To-do" and the day it was added', async () => {
+  it('shows no bar on a to-do: the side bar names the agent its Start starts, and Work items its kind, "To-do" and the day it was added', async () => {
     render(<Window />);
     await waitFor(() => expect(sideBarRow(workItemUuid(15))).toBeTruthy());
-    expect(line(sideBarRow(workItemUuid(15)))).toEqual({ segments: null, bar: null, label: null });
+    expect(line(sideBarRow(workItemUuid(15)))).toEqual({ segments: null, bar: null, label: 'Plan' });
     expect(line(workItemsRow(workItemUuid(15)))).toEqual({ segments: null, bar: null, label: null });
     expect(sideBarRow(workItemUuid(15))).toHaveTextContent(/added /);
     const row = within(workItemsRow(workItemUuid(15)));
@@ -138,22 +138,22 @@ describe('the progress line', () => {
     await waitFor(() => expect(sideBarRow(workItemUuid(12))).toBeTruthy());
     await openStream();
     await frame(onBuild(null), 'work_item.changed');
-    await waitFor(() => expect(line(sideBarRow(workItemUuid(12)))).toMatchObject({ segments: ['done', 'running', 'next'], label: 'Build' }),
+    await waitFor(() => expect(line(sideBarRow(workItemUuid(12)))).toMatchObject({ segments: ['done', 'working', 'not_started'], label: 'Build' }),
       { timeout: 1_000 });
     const started = performance.now();
     await frame({ ...onBuild('plan', {}, true), as_of_seq: 42 }, 'work_item.changed');
     await waitFor(() => expect(line(workItemsRow(workItemUuid(12)))).toEqual({
-      segments: ['done', 'waiting', 'next'], bar: 'Plan done, Build waits on you, Review next', label: 'Build · Build plan',
+      segments: ['done', 'needs_you', 'not_started'], bar: 'Plan done, Build needs you, Review next', label: 'Build · Build plan',
     }), { timeout: 1_000 });
     expect(performance.now() - started).toBeLessThan(1_000);
     /* In the side bar, what the row waits for takes the step's place, and the bar names the step. */
     expect(line(sideBarRow(workItemUuid(12)))).toEqual({
-      segments: ['done', 'waiting', 'next'], bar: 'Build · Build plan. Plan done, Build waits on you, Review next', label: null,
+      segments: ['done', 'needs_you', 'not_started'], bar: 'Build · Build plan. Plan done, Build needs you, Review next', label: null,
     });
     expect(sideBarRow(workItemUuid(12)).querySelector('.factory-progress-bar')).toHaveAttribute('title', 'Build · Build plan');
     /* The Work items row keeps its step and has no wait line. */
     expect(workItemsRow(workItemUuid(12)).querySelector('[data-wait-line]')).toBeNull();
-    expect(workItemsRow(workItemUuid(12)).querySelector('.factory-progress-bar')).toHaveAttribute('title', 'Plan done, Build waits on you, Review next');
+    expect(workItemsRow(workItemUuid(12)).querySelector('.factory-progress-bar')).toHaveAttribute('title', 'Plan done, Build needs you, Review next');
   });
 
   it('changes the label in place while the pointer rests on the side bar, and moves no row', async () => {
@@ -217,6 +217,6 @@ describe('the progress line', () => {
     render(<Window />);
     await waitFor(() => expect(line(workItemsRow(workItemUuid(12))).label).toBe('Build · Build plan'));
     expect(rows.map(id => [line(sideBarRow(id)), line(workItemsRow(id))])).toEqual(shown);
-    expect(line(sideBarRow(workItemUuid(13))).segments).toEqual(['running', 'next']);
+    expect(line(sideBarRow(workItemUuid(13))).segments).toEqual(['working', 'not_started']);
   });
 });

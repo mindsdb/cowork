@@ -105,12 +105,14 @@
     "factoryBuiltin": "{name} ist ein integrierter Factory-Skill. Passen Sie ihn unter Skills an, oder speichern Sie Ihre Version unter einem anderen Namen.",
     "sharingKept": "Der vorhandene Skill wurde überschrieben. Wer ihn nutzen kann, bleibt unverändert: Legen Sie das auf der Seite des Skills fest.",
     "saveFailed": "Der Skill konnte nicht gespeichert werden.",
-    "saved": "Gespeichert",
-    "draft": "Entwurf · nicht gespeichert",
-    "download": "Skill herunterladen",
+    "saved": "Skill · gespeichert",
+    "draft": "Skill-Entwurf · nicht gespeichert",
+    "download": "Herunterladen",
     "saving": "Wird gespeichert…",
     "readOnly": "Schreibgeschützt",
-    "save": "Skill speichern"
+    "save": "Skill speichern",
+    "downloadFile": "{filename} herunterladen",
+    "preview": "Skill-Vorschau: {name}"
   },
   "skillDetail": {
     "you": "Sie",
@@ -140,6 +142,10 @@
       "none": "Keine",
       "invalidName": "Verwende bis zu 64 Kleinbuchstaben und Ziffern. Trenne Wörter mit einem einzelnen Bindestrich.",
       "invalidAgents": "Prüfe die Skill-Namen für die einzelnen Agenten.",
+      "steps": "Schritte",
+      "stepsHelp": "Schritte mit Kommas trennen. Mit (stop) auf eine Antwort warten.",
+      "inheritSteps": "Geerbte Schritte verwenden",
+      "invalidSteps": "Jeden Schritt als id: Bezeichnung eingeben oder seine Position mit der ID eines integrierten Arbeitsschritts festlegen.",
       "invalidRequires": "Trenne Skill-Namen durch Kommas. Jeder Name darf bis zu 64 Zeichen aus Kleinbuchstaben, Ziffern und einzelnen Bindestrichen zwischen Wörtern enthalten."
     },
     "noEditPermission": "Sie sind nicht berechtigt, diesen geteilten Skill zu bearbeiten.",

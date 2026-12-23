@@ -197,7 +197,7 @@ export function ActivityList({ entries, models, onOpenFinding, full = false, use
     const picks = full && entry.type === 'launch'
       ? launchPicks(harnessModel(agentsT, entry.launched, models), entry.launched.pick?.effort, entry.launched.harness === 'anton') : null;
     const thread = full && entry.type === 'comment' && hasThread(entry.send);
-    /* A to-do comment's words, which the view shows under its line, as the to-do's page shows them. */
+    /* A to-do comment's words, which the view shows under its line. */
     const body = full && entry.type === 'todoComment' ? entry.comment.body : '';
     const text = entryText(t, entry);
     const time = entryTime(t, entry.at, now, locale, full);

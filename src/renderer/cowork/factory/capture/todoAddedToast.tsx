@@ -6,7 +6,6 @@
  */
 import { useTranslation } from '../../../lib/i18n';
 import { TOAST_ACTION_CLASS, useToastManager } from '../../components/ui/Toast';
-import { forgetTodoStart } from '../start/todoStart';
 import { deleteTodo, WorkItemRequestError, type WorkItemWithoutRepositories } from '../workItems';
 
 function TodoAddedActions({ onOpen, onUndo }: { onOpen: () => void; onUndo: () => void }) {
@@ -18,15 +17,13 @@ function TodoAddedActions({ onOpen, onUndo }: { onOpen: () => void; onUndo: () =
 }
 
 /** Shows the toast for an added to-do. `onOpenItem` opens a work item's page
-    in the active pane, as a side bar row does. Undo also clears `storeKey`'s
-    Start tab draft that would start the removed to-do. */
-export function useTodoAddedToast(storeKey: string, onOpenItem: (id: string) => void): (item: WorkItemWithoutRepositories) => void {
+    in the active pane, as a side bar row does. */
+export function useTodoAddedToast(onOpenItem: (id: string) => void): (item: WorkItemWithoutRepositories) => void {
   const { t } = useTranslation('factory');
   const toast = useToastManager();
   async function undo(item: WorkItemWithoutRepositories) {
     try {
       await deleteTodo(item.id);
-      forgetTodoStart(storeKey, item.id);
     } catch (error) {
       /* The sidecar keeps a to-do that changed since Capture added it: one
          with an agent, a comment or an edited note, or one marked done or

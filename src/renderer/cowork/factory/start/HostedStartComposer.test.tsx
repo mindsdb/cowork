@@ -477,17 +477,9 @@ it('still shows the Claude Code version check under the picks', async () => {
   expect(screen.getByRole('button', { name: 'Start anyway' })).toBeVisible();
 });
 
-/* happy-dom lays nothing out, so the tests below pin the Start box's parts in
-   the DOM and read the stylesheet's text for how its rows wrap and what its
-   picks may do. */
+/* happy-dom lays nothing out, so the tests below read the stylesheet's text
+   for how the Start box's rows wrap and what its picks may do. */
 const START_BOX_CSS = 'src/renderer/cowork/factory/start/start-box.css';
-
-/* The context picks the Start box brings, in its own markup: the project
-   picker in its wrapper, then the kind. */
-const contextPills = <>
-  <span className="factory-start__project"><button type="button" className="meta-pill">cowork-server</button></span>
-  <button type="button" className="factory-start__kind">Kind: Plan decides</button>
-</>;
 
 function follows(first: Element, second: Element): boolean {
   return Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -528,41 +520,8 @@ function flexShrink(declarations: string): number | null {
   return shrink !== undefined && /^[\d.]+$/.test(shrink) ? Number(shrink) : 1;
 }
 
-it("draws the Start box as a body with the context picks and a foot with Runs on, the agent's picks and Start", async () => {
-  const { container } = render(<HostedStartComposer {...props} contextPills={contextPills} onStart={vi.fn()}>
-    <textarea aria-label="Describe the work" />
-  </HostedStartComposer>);
-  const frame = container.querySelector<HTMLElement>('.composer-frame')!;
-  expect(frame).toHaveClass('factory-start__frame');
-  const body = frame.querySelector<HTMLElement>('.factory-start__context')!;
-  const foot = frame.querySelector<HTMLElement>('.factory-start__foot')!;
-  /* The text, the body's row and the foot are the frame's parts, in that
-     order, and neither row is a card's row or a Details action row. */
-  expect(follows(screen.getByRole('textbox', { name: 'Describe the work' }), body)).toBe(true);
-  expect(body.parentElement).toBe(frame);
-  expect(body.nextElementSibling).toBe(foot);
-  expect(foot.nextElementSibling).toBeNull();
-  expect(frame.querySelector('.factory-start__picks, .factory-ask-details__actions')).toBeNull();
-
-  const project = within(body).getByRole('button', { name: 'cowork-server' });
-  const kind = within(body).getByRole('button', { name: 'Kind: Plan decides' });
-  expect(within(body).getAllByRole('button')).toEqual([project, kind]);
-  expect(within(body).queryByRole('combobox')).toBeNull();
-
-  const label = within(foot).getByText('Runs on');
-  expect(label).toHaveClass('factory-start__runs-on');
-  const start = within(foot).getByRole('button', { name: 'Start' });
-  const parts = [label, within(foot).getByRole('button', { name: /^Agents / }), within(foot).getByRole('combobox', { name: 'Model' }),
-    within(foot).getByRole('button', { name: 'Effort' }), start];
-  parts.slice(1).forEach((part, index) => expect(follows(parts[index], part)).toBe(true));
-  expect(start).toHaveClass('factory-start__go');
-  expect(start).toHaveAttribute('data-factory-start');
-  expect(start).toHaveTextContent('⌘↵');
-  await waitFor(() => expect(start).toBeEnabled());
-});
-
 it("keeps a hand-off's card as one wrapping row, with no body row and no foot", async () => {
-  const { container } = render(<HostedStartComposer {...props} agent="Build" contextPills={contextPills}
+  const { container } = render(<HostedStartComposer {...props} agent="Build"
     handoff={{ flowAgent: 'build', canDefer: true }} onStart={vi.fn()} />);
   expect(container.querySelector('.factory-start__context, .factory-start__foot')).toBeNull();
   const row = container.querySelector<HTMLElement>('.factory-start__picks')!;
@@ -572,7 +531,6 @@ it("keeps a hand-off's card as one wrapping row, with no body row and no foot", 
   expect(label).toHaveClass('factory-start__runs-on');
   expect(screen.queryByText('Runs on')).toBeNull();
   const start = within(row).getByRole('button', { name: 'Start' });
-  expect(follows(within(row).getByRole('button', { name: 'Kind: Plan decides' }), label)).toBe(true);
   expect(follows(label, start)).toBe(true);
   await waitFor(() => expect(start).toBeEnabled());
 });
@@ -581,15 +539,15 @@ it("lets no pick in the Start box's body or foot shrink or cut its label, and wr
   const css = readFileSync(resolve(process.cwd(), START_BOX_CSS), 'utf8');
   /* A selector under a card's row or a Details action row matches nothing in
      the Start box, whose body and foot carry neither class. Any other
-     selector that names the to-do pill, the project picker, the kind, a pick
+     selector that names the project picker, the kind, a pick
      group's children or a pill reaches a pick there, or the text inside one. */
   const elsewhere = /\.factory-start__picks|\.factory-ask-details__actions/;
-  const pick = /\.factory-start__(?:todo|project|kind)|\.factory-start__pick-group > \*|\.meta-pill|\.harness-menu-trigger|\[role="combobox"\]/;
+  const pick = /\.factory-start__(?:project|kind)|\.factory-start__pick-group > \*|\.meta-pill|\.harness-menu-trigger|\[role="combobox"\]/;
   const reaching = selectorRules(css).filter(({ selector }) => pick.test(selector) && !elsewhere.test(selector));
   expect(reaching.map(({ selector }) => selector)).toEqual(expect.arrayContaining([
     ':is(.factory-start__context, .factory-start__foot, .factory-coordinator-picks, .factory-wi-prepared__picks) .meta-pill',
     ':is(.factory-start__context, .factory-start__foot, .factory-coordinator-picks, .factory-wi-prepared__picks) [role="combobox"]',
-    '.factory-start__pick-group > *', '.factory-start__project > *', '.factory-start__project .meta-pill', '.factory-start__todo-title',
+    '.factory-start__pick-group > *', '.factory-start__project > *', '.factory-start__project .meta-pill',
   ]));
   for (const { selector, declarations } of reaching) {
     expect(declarations, selector).not.toMatch(/text-overflow:\s*ellipsis/);
@@ -614,7 +572,7 @@ it("lets no pick in the Start box's body or foot shrink or cut its label, and wr
   expect(css).toMatch(/@container \(max-width: 480px\) \{[^}]*\.factory-start__foot \.factory-start__runs-on \{\s*flex-basis:\s*100%;/);
 });
 
-it("keeps one row for a card with no hand-off and no context picks, and wraps it in a frame narrower than the board's row", () => {
+it("keeps one row for a card with no hand-off, and wraps it in a frame narrower than the board's row", () => {
   const { container } = render(<HostedStartComposer {...props} onStart={vi.fn()} />);
   expect(container.querySelector('.factory-start__context, .factory-start__foot')).toBeNull();
   const row = container.querySelector('.factory-start__picks');

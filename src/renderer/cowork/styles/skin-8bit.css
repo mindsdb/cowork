@@ -129,9 +129,6 @@ body[data-skin="8bit"] ::-webkit-scrollbar-thumb {
 }
 body[data-skin="8bit"] ::-webkit-scrollbar-thumb:hover { background: var(--ink-4); }
 
-/* The floating corner toggles square off with the rest of the skin. */
-body[data-skin="8bit"] .arcade-theme-toggle { border-radius: var(--r); }
-
 /* ── 8-Bit DARK — CRT arcade (matches pages/arcade/arcade.css) ────────── */
 
 body[data-skin="8bit"][data-theme="dark"] {
@@ -228,7 +225,6 @@ body[data-skin="8bit"][data-theme="light"] {
   --stone-200: var(--surface-3);
   --stone-300: var(--line-2);
   --stone-400: var(--ink-4);
-  --primary-50: var(--accent-bg);
 
   /* Glassy sidebar surface follows the paper tone instead of white. */
   --surface-glass: rgba(244, 245, 232, 0.96);

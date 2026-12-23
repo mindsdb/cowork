@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { readVersion, type PageSummary } from '../library/pages';
+import { readVersion, type PageSummary, type PageVersionDetail } from '../library/pages';
 import { readFindingsSync } from '../workItems';
 import { agent, minutesAgo, NOW, workItemUuid } from './inboxFixtures';
-import { dateTitle } from './inboxLabels';
+import { dateTitle, stepTimeLabel } from './inboxLabels';
 import { WorkItemFindings } from './WorkItemFindings';
 
 beforeEach(() => {
@@ -32,13 +32,15 @@ vi.mock('../workItems', async importOriginal => ({
   ...await importOriginal<typeof import('../workItems')>(), readFindingsSync: vi.fn(),
 }));
 
+const reviewVersion: PageVersionDetail = {
+  page_id: shared.page_id, version: 1, base_version: null, sha256: 'ab', body_markdown: markdown,
+  actor: { kind: 'session', id: review.session_id }, actor_flow_agent: 'review', actor_name: 'Review',
+  summary: null, restored_from: null, created_at: shared.updated_at,
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(readVersion).mockResolvedValue({
-    page_id: shared.page_id, version: 1, base_version: null, sha256: 'ab', body_markdown: markdown,
-    actor: { kind: 'session', id: review.session_id }, actor_flow_agent: 'review', actor_name: 'Review',
-    summary: null, restored_from: null, created_at: shared.updated_at,
-  });
+  vi.mocked(readVersion).mockResolvedValue(reviewVersion);
 });
 
 it('opens the one Library record, and its sections at the original lines, without marking the page read', async () => {
@@ -66,4 +68,27 @@ it('shows the actual destination and sync state for a linked document', async ()
   render(<WorkItemFindings page={shared} workItemId={ID} ticket="NW-128" agents={[]} onOpenFinding={vi.fn()} />);
   expect(await screen.findByText('In step', { exact: false })).toBeVisible();
   expect(screen.getByText(/On Linear with NW-128/)).toBeVisible();
+});
+
+it('shows when the work item seeded its findings document without naming an editor', async () => {
+  const created = minutesAgo(50);
+  vi.mocked(readVersion).mockResolvedValue({ ...reviewVersion, actor: { kind: 'user', id: 'owner' },
+    actor_name: undefined, actor_flow_agent: undefined, body_markdown: '## Signed plan\n\n## Decisions\n',
+    summary: "Created the work item's findings document", created_at: created });
+  render(<WorkItemFindings page={shared} workItemId={ID} agents={[]} onOpenFinding={vi.fn()} />);
+  expect(await screen.findByText('Created · ' + stepTimeLabel(created, NOW, 'en'))).toHaveAttribute('dateTime', created);
+  expect(screen.queryByText(/Last changed by/)).toBeNull();
+});
+
+it.each([
+  [{ kind: 'user', id: 'owner' }, 'You'],
+  [{ kind: 'auto', id: null }, 'Auto'],
+  [{ kind: 'external', id: null }, 'Your editor'],
+  [{ kind: 'external', id: null, provider: 'linear' }, 'Linear'],
+  [{ kind: 'session', id: null }, 'Agent'],
+] as const)('attributes a later save from %o using the Library’s English label', async (actor, author) => {
+  vi.mocked(readVersion).mockResolvedValue({ ...reviewVersion, actor, actor_name: undefined, actor_flow_agent: undefined,
+    version: 2, base_version: 1 });
+  render(<WorkItemFindings page={{ ...shared, head_version: 2 }} workItemId={ID} agents={[]} onOpenFinding={vi.fn()} />);
+  expect(await screen.findByText(`Last changed by ${author}, ${stepTimeLabel(shared.updated_at, NOW, 'en')}`)).toBeVisible();
 });

@@ -320,6 +320,22 @@ describe('CodeComposer', () => {
     expect(onSend).not.toHaveBeenCalled();
   });
 
+  it('chooses a slash command with Tab, and keeps the cursor when its search is dismissed', async () => {
+    renderComposer({ ...baseSession, status: 'completed' });
+    const input = screen.getByRole('textbox', { name: 'Follow-up instruction' });
+
+    fireEvent.change(input, { target: { value: '/go' } });
+    fireEvent.keyDown(input, { key: 'Tab' });
+    expect(input).toHaveValue('/goal ');
+
+    fireEvent.change(input, { target: { value: '/' } });
+    const search = screen.getByRole('textbox', { name: 'Search skills and commands' });
+    search.focus();
+    fireEvent.keyDown(search, { key: 'Escape' });
+    expect(input).toHaveValue('');
+    await waitFor(() => expect(input).toHaveFocus());
+  });
+
   it('routes client commands to their native controls', () => {
     const { onClientCommand, onSend } = renderComposer();
     const input = screen.getByRole('textbox', { name: 'Follow-up instruction' });

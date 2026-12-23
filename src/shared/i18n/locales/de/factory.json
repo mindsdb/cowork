@@ -14,6 +14,13 @@
     "message": "Nachricht"
   },
   "harnessMenu": {
+    "signedIn": "Angemeldet",
+    "signedOut": "Nicht angemeldet",
+    "cannotCheck": "Anmeldestatus nicht prüfbar",
+    "signIn": "Anmelden",
+    "checking": "Anmeldestatus wird geprüft…",
+    "signInFailed": "Anmeldung nicht abgeschlossen. Versuchen Sie es erneut.",
+    "signInTo": "Bei {harness} anmelden",
     "whoRuns": "Wer führt {agent} aus?",
     "chatAgent": "diesen Chat",
     "claude": "Claude",
@@ -208,9 +215,7 @@
     },
     "approvedPickUnavailable": "Die genehmigte Auswahl ist mit dem aktuellen Modell oder der aktuellen Laufzeitumgebung nicht verfügbar.",
     "prefillUnavailable": "Die Startauswahl konnte nicht geladen werden.",
-    "newDraft": "Weiteres Arbeitselement starten",
-    "proposalChanged": "Die Startanfrage hat sich geändert. Prüfen Sie die Auswahl und klicken Sie erneut auf „Starten“.",
-    "title": "Arbeit starten",
+    "title": "Neues Arbeitselement",
     "description": "Arbeit beschreiben oder einen Link zu einem Linear- oder GitHub-Issue einfügen",
     "placeholder": "Den instabilen Login-Test reparieren",
     "kind": "Art der Arbeit",
@@ -220,8 +225,8 @@
     "noKindLead": "Ohne gewählte Art schlägt „Planung“ bei der Übergabe eine vor, und Sie können sie auf der Seite des Arbeitselements ändern.",
     "noKindShort": "„Planung“ schlägt eine vor",
     "offReasons": {
-      "project": "Wählen Sie ein Projekt, um zu starten.",
-      "text": "Beschreiben Sie die Arbeit, um zu starten."
+      "project": "Wählen Sie ein Projekt, um das Arbeitselement zu erstellen.",
+      "text": "Beschreiben Sie die Arbeit, um sie zu erstellen."
     },
     "model": "Modell",
     "effort": "Aufwand",
@@ -237,11 +242,14 @@
     "projectReadFailedBody": "„Starten“ bleibt aus, bis Cowork sie lesen kann.",
     "preparing": "Wird vorbereitet",
     "start": "Starten",
+    "create": "Erstellen",
     "runsOn": "Läuft mit",
     "retry": "Erneut versuchen",
-    "createFailed": "Dieser Arbeitsauftrag konnte nicht gestartet werden. Versuchen Sie es erneut.",
-    "signedOut": "Melden Sie sich bei Cowork an, um mit der Arbeit zu beginnen.",
+    "newDraft": "Weiteres Arbeitselement schreiben",
+    "createFailed": "Dieses Arbeitselement konnte nicht erstellt werden. Versuchen Sie es erneut.",
+    "signedOut": "Melden Sie sich bei Cowork an, um ein Arbeitselement zu erstellen.",
     "answerFailed": "Dieser Agent konnte nicht gestartet werden. Versuchen Sie es erneut.",
+    "proposalChanged": "Die Startanfrage hat sich geändert. Prüfen Sie die Auswahl und klicken Sie erneut auf „Starten“.",
     "kindLabels": {
       "feature": "Funktion",
       "small_fix": "Kleine Korrektur",
@@ -260,14 +268,14 @@
     "errors": {
       "projectUnavailable": "Wählen Sie ein verfügbares Projekt und versuchen Sie es erneut.",
       "signIn": "Melden Sie sich bei Cowork an und versuchen Sie es erneut.",
-      "reopen": "Öffnen Sie „Arbeit starten“ erneut im Cowork-Fenster und versuchen Sie es noch einmal.",
+      "reopen": "Öffnen Sie „Neues Arbeitselement“ erneut im Cowork-Fenster und versuchen Sie es noch einmal.",
       "invalidInput": "Prüfen Sie die Beschreibung und die Repository-Einstellungen des Projekts und versuchen Sie es erneut.",
       "existingItem": "Diese Anfrage gehört bereits zu einem Arbeitselement. Öffnen Sie es im Posteingang.",
-      "updatePageNotFound": "Diese Seite ist nicht mehr in der Bibliothek. Entfernen Sie ihre Adresse, um ohne sie zu starten.",
-      "updatePageNotInText": "Die Adresse der Seite steht nicht mehr im Text, daher würde der Agent ohne sie starten. Fügen Sie sie wieder ein und klicken Sie dann auf „Starten“.",
+      "updatePageNotFound": "Diese Seite ist nicht mehr in der Bibliothek. Entfernen Sie ihre Adresse, um das Arbeitselement ohne sie zu erstellen.",
+      "updatePageNotInText": "Die Adresse der Seite steht nicht mehr im Text, daher würde der Agent ohne sie starten. Fügen Sie sie wieder ein und klicken Sie dann auf „Erstellen“.",
       "notADraftTodo": "Dieses To-do wurde bereits gestartet oder geschlossen.",
       "todoGone": "Dieses To-do gibt es nicht mehr.",
-      "modeChanged": "Der Modus des Projekts hat sich geändert, nachdem dieser Dialog ihn angezeigt hat, daher wurde nichts gestartet. Prüfen Sie den Modus und klicken Sie dann auf „Starten“."
+      "modeChanged": "Der Modus des Projekts hat sich geändert, nachdem dieser Dialog ihn angezeigt hat, daher wurde nichts erstellt. Prüfen Sie den Modus und klicken Sie dann auf „Erstellen“."
     },
     "prFixRefusals": {
       "pr_link_missing": "Fügen Sie einen Link zu Ihrem PR ein, um „Meinen PR korrigieren“ zu verwenden.",
@@ -285,38 +293,27 @@
       "invalid_argument": "Die Notiz dieses To-dos kann nicht gespeichert werden: die Bibliothek hat den Text abgelehnt."
     },
     "todo": {
-      "starts": "Startet To-do: {title}",
-      "drop": "Ohne dieses To-do starten",
-      "open": "Öffnen",
-      "noteUnreadable": "Die Notiz dieses To-dos konnte nicht gelesen werden. Versuchen Sie es erneut."
+      "noteUnreadable": "Die Notiz dieses To-dos konnte nicht gelesen werden. Versuchen Sie es erneut.",
+      "modeChanged": "Der Modus dieses To-dos hat sich geändert, nachdem die Seite ihn angezeigt hat, daher wurde nichts gestartet. Prüfen Sie den Modus und klicken Sie dann auf „Starten“."
     },
     "editInSkills": "In Skills bearbeiten",
     "forThisProject": "für dieses Projekt",
-    "coordinator": {
-      "starts": "„Starten“ startet auch den Koordinator von {project}.",
-      "resumes": "„Starten“ setzt auch den Koordinator von {project} fort.",
-      "missed": "Der Koordinator von {project} wurde nicht gestartet.",
-      "openPage": "Öffnen Sie seine Seite, um ihn zu starten.",
-      "changed": "Der Koordinator von {project} hat sich geändert. Prüfen Sie den Tooltip von „Starten“ und klicken Sie dann auf „Starten“.",
-      "unprepared": "Der Koordinator von {project} hat die neue Arbeit nicht erhalten. Sie können „Planung“ trotzdem starten.",
-      "prepares": "Der Koordinator von {project} bereitet neue Arbeit vor, bevor „Planung“ beginnt.",
-      "suggests": "Der Koordinator von {project} schlägt diese Auswahl vor."
-    },
     "mode": {
       "menu": "Modus für dieses Arbeitselement",
       "pill": "Modus: {mode}",
       "foot": "Ihre Auswahl bleibt für dieses Projekt erhalten.",
       "notes": {
-        "manual": "Wartet bei jeder Anfrage auf Sie.",
+        "manual": "Braucht Sie bei jeder Anfrage.",
         "auto": "Der Auto-Modus von Claude Code entscheidet die Anfragen, die er kann. Linear, GitHub und Push warten weiterhin auf Sie."
       }
-    }
+    },
+    "cloneBodyNamed": "{agent} arbeitet in einer lokalen Kopie, und auf diesem Mac fehlt sie noch für: {repositories}. „Starten“ bleibt aus, bis sie da ist."
   },
   "trySample": {
     "title": "Mit einem Beispiel ausprobieren",
-    "body": "Klont das öffentliche Repository mindsdb/factory-sample nach {folder}, legt darauf ein Beispielprojekt an und füllt das Start-Feld mit einer kleinen Korrektur. Wenn Sie nur ein GitHub-Konto auf github.com haben, erhält das Beispielprojekt auch dieses Konto. Nichts startet, bevor Sie auf Start klicken.",
+    "body": "Klont das öffentliche Repository mindsdb/factory-sample nach {folder}, legt darauf ein Beispielprojekt an und füllt dieses Feld mit einer kleinen Korrektur. Wenn Sie nur ein GitHub-Konto auf github.com haben, erhält das Beispielprojekt auch dieses Konto. Nichts wird erstellt, bevor Sie auf „Erstellen“ klicken.",
     "cloning": "mindsdb/factory-sample wird nach {folder} geklont…",
-    "ready": "Das Beispiel liegt in {folder}, und das Start-Feld enthält eine kleine Korrektur in seinem Projekt. Klicken Sie auf Start, wenn Sie bereit sind.",
+    "ready": "Das Beispiel liegt in {folder}, und dieses Feld enthält eine kleine Korrektur in seinem Projekt. Klicken Sie auf „Erstellen“, wenn Sie bereit sind.",
     "account": "Cowork hat Ihr GitHub-Konto {account} zum Beispielprojekt hinzugefügt, sodass dessen Agenten und Aufgaben damit auf GitHub zugreifen. Sie können das Konto in den Projekteinstellungen ändern.",
     "failed": "Das Beispiel konnte nicht eingerichtet werden. Es wurde kein Projekt angelegt.",
     "button": "Ausprobieren",
@@ -503,6 +500,7 @@
       "question": "Frage",
       "plan_review": "Plangenehmigung",
       "next_agent": "Nächster Agent",
+      "skill_stop": "Schrittfreigabe",
       "sign_off": "Freigabe",
       "reaches_people": "Erreicht andere Personen",
       "repository_add": "Repository",
@@ -706,7 +704,7 @@
     },
     "autoTag": {
       "answers": "Auto beantwortet dies",
-      "waits": "Wartet auf Sie"
+      "waits": "Braucht Sie"
     },
     "kept": {
       "cut": {
@@ -798,7 +796,7 @@
     "zoomDiagramNamed": "Schaubild vergrößern: {alt}",
     "actualSize": "Originalgröße",
     "needsWord": {
-      "open": "Wartet auf Sie",
+      "open": "Braucht Sie",
       "answered": "Beantwortet"
     }
   },
@@ -1113,11 +1111,14 @@
   "agent": {
     "position": "Agent {position} von {total}",
     "signOffStep": {
-      "open": "Freigabe, wartet auf Sie. Freigabe öffnen.",
+      "open": "Freigabe braucht Sie. Freigabe öffnen.",
       "signedOff": "Freigegeben {time}"
     },
     "continue": {
       "label": "Mit {agent} fortfahren",
+      "skillHead": "Sie haben diesen Schritt um {time} freigegeben. {agent} ist noch inaktiv.",
+      "skillLine": "Mit „Fortsetzen“ fährt {agent} in derselben Phase fort.",
+      "skillNotDue": "{agent} ist bereits über diesen Schritt hinaus.",
       "head": "Sie haben freigegeben ({time}), und {agent} hat seinen nächsten Zug noch nicht begonnen.",
       "line": "Fortfahren sendet {agent} die Zeile, die eine Freigabe sendet, damit sein nächster Zug beginnt.",
       "button": "Fortfahren",
@@ -1160,7 +1161,6 @@
     "close": "Seite von {agent} schließen",
     "running": "Läuft",
     "exited": "Mit Code {code} beendet",
-    "ended": "Beendet",
     "restarting": "Wird neu gestartet",
     "resume": "Fortsetzen",
     "resumeAgent": "{agent} fortsetzen",
@@ -1412,7 +1412,7 @@
     "layoutUnavailable": "Das Arbeitsbereichslayout konnte nicht gelesen oder gespeichert werden.",
     "shortcuts": "Posteingang {inbox} · Agenten {agents} · Bibliothek {library} · Seitenleiste ausblenden {sidebar}",
     "label": "Factory",
-    "startWork": "Arbeit starten",
+    "new": "Neu",
     "agents": "Agenten",
     "coordinator": "Koordination",
     "rowNotOnBuild": "{label}: in diesem Build noch nicht verfügbar",
@@ -1425,8 +1425,6 @@
     "backTo": "Zurück zu",
     "history": "Verlauf",
     "whereYouAre": "Aktueller Ort",
-    "welcome": "Willkommen",
-    "welcomeTitle": "Starten Sie Ihr erstes Arbeitselement",
     "tabs": "Tabs",
     "closeTab": "{title} schließen",
     "moreTabs": "{count} weitere",
@@ -1457,8 +1455,7 @@
       "done": "Fertig {value}",
       "failed": "Fehlgeschlagen {value}",
       "dropped": "Verworfen {value}",
-      "combined": "Zusammengeführt {value}",
-      "ended": "Beendet {value}"
+      "combined": "Zusammengeführt {value}"
     },
     "group": {
       "count": "{shown, number} / {total, number}",
@@ -1494,6 +1491,7 @@
       "stop_pending_ask": "stoppt, sobald dieses Werkzeug fertig ist",
       "stop_pending_limit": "Stopp vorgemerkt. Wenn im Terminal „Continuing automatically“ steht, drücken Sie dort Esc, um abzubrechen.",
       "stopped_then_sent": "Gestoppt und dann Ihre nächste Nachricht gesendet",
+      "stopped_then_peer_message": "Gestoppt, dann kam eine Nachricht aus einer anderen Sitzung an",
       "stopped": "Gestoppt",
       "stopping_wrap_up": "Wird gestoppt… schreibt seine Notiz",
       "stop_wrap_up_waits_ask": "Der Abschluss wartet auf diese Anfrage",
@@ -1745,7 +1743,7 @@
       "second_start": "Beim zweiten Start lief der Koordinator dieses Projekts bereits.",
       "proposed": "Der Koordinator hat darum gebeten, ersetzt zu werden."
     },
-    "waitsOnYou": "Koordinator wartet auf Sie",
+    "waitsOnYou": "Koordinator braucht Sie",
     "restartTitle": "Koordinator anhand seiner Notiz neu starten?",
     "restartBody": "Er hat angehalten ({time}). Beim Neustart macht er anhand seiner letzten Notiz weiter.",
     "stoppedAt": "Angehalten ({time})",
@@ -1964,7 +1962,7 @@
     "for": "Für",
     "allProjects": "alle Ihre Projekte",
     "editSkills": "In Skills bearbeiten",
-    "intro": "Jede Arbeitsart ist ein Skill. Ihre Zeile legt mit denselben Menüs wie im Startdialog die Auswahl für „Planung“ fest. Sie bestimmt auch den Startmodus neuer Arbeitselemente, sofern der Startdialog des Projekts keine Modusauswahl behalten hat.",
+    "intro": "Jede Arbeitsart ist ein Skill. Ihre Zeile legt mit denselben Menüs wie unter „Neues Arbeitselement“ die Auswahl für „Planung“ fest. Sie bestimmt auch den Startmodus neuer Arbeitselemente, sofern unter „Neues Arbeitselement“ keine Modusauswahl für das Projekt beibehalten wurde.",
     "projectPriority": "Die Zeile für dieses Projekt hat hier Vorrang vor Ihrer projektübergreifenden Zeile.",
     "enginePriority": "Eine Zeile hier hat Vorrang vor den Code-Modus-Vorgaben des Projekts.",
     "kind": "Art",
@@ -2059,17 +2057,17 @@
     "load": {
       "title": "Auslastung",
       "headline": "{count, plural, one {# Agent läuft} other {# Agents laufen}}",
-      "waiting": "{count} warten auf Sie",
+      "waiting": "{count, plural, one {# braucht Sie} other {# brauchen Sie}}",
       "none": "keiner läuft",
       "running": "{count, plural, one {# läuft} other {# laufen}}",
       "withWaiting": "{running}, {waiting}",
-      "waitingSome": "{waiting} warten auf Sie",
-      "waitingOne": "wartet auf Sie",
-      "waitingBoth": "beide warten auf Sie",
-      "waitingAll": "alle warten auf Sie",
+      "waitingSome": "{waiting, plural, one {# braucht Sie} other {# brauchen Sie}}",
+      "waitingOne": "braucht Sie",
+      "waitingBoth": "beide brauchen Sie",
+      "waitingAll": "alle brauchen Sie",
       "openHarness": "{harness}: {line}. Diese Agents in der Agents-Liste zeigen",
       "memory": "Speicherdruck: {level}",
-      "note": "Zählt die Agents, die arbeiten oder auf Sie warten. Inaktive und gestoppte Agents sowie der Koordinator zählen nicht."
+      "note": "Zählt die Agents, die arbeiten oder Sie brauchen. Inaktive und gestoppte Agents sowie der Koordinator zählen nicht."
     },
     "properties": {
       "title": "Eigenschaften",
@@ -2164,7 +2162,7 @@
     "titleField": "Titel des To-dos",
     "placeholder": "Was ist zu tun?",
     "escHint": "Esc behält Ihre Eingabe für das nächste Mal",
-    "startWork": "Arbeit starten",
+    "addAndOpen": "Hinzufügen und öffnen",
     "add": "Hinzufügen",
     "priority": "Priorität",
     "due": "Fällig",

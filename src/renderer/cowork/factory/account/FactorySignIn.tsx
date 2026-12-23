@@ -12,7 +12,11 @@ import Button from '../../components/ui/Button';
 import './sign-in.css';
 
 /* Starts Cowork's sign-in, or null where the window can't sign in, as on the web. */
-const FactorySignInContext = createContext<(() => void) | null>(null);
+const FactorySignInContext = createContext<(() => Promise<void>) | null>(null);
+
+export function useFactorySignIn(): (() => Promise<void>) | null {
+  return useContext(FactorySignInContext);
+}
 
 /* App's sign-in is a new function on every render. The click calls the
    newest one through a ref, so the context's value changes only when the
@@ -22,7 +26,7 @@ export function FactorySignInProvider({ signIn, children }: { signIn?: () => Pro
   useLayoutEffect(() => { latest.current = signIn; }, [signIn]);
   const offered = signIn !== undefined;
   /* The sign-in shows its own failure on Settings' account card (useSso). */
-  const value = useMemo(() => (offered ? () => { void latest.current?.(); } : null), [offered]);
+  const value = useMemo(() => (offered ? async () => { await latest.current?.(); } : null), [offered]);
   return <FactorySignInContext.Provider value={value}>{children}</FactorySignInContext.Provider>;
 }
 

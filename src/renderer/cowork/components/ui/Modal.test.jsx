@@ -92,6 +92,7 @@ describe('Modal dismissible', () => {
 
 function ClosedByOpeningCommit() {
   const [open, setOpen] = useState(false);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- Reproduce a dialog closed by the effect of its opening commit.
   useEffect(() => { if (open) setOpen(false); }, [open]);
   return <>
     <button type="button" onClick={() => setOpen(true)}>Open</button>

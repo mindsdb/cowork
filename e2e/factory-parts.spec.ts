@@ -228,7 +228,7 @@ test('the Inbox’s breadcrumb draws its 14px glyph, its name and a 26px "Inbox 
   expect((await box(more)).x - ((await box(name)).x + (await box(name)).width)).toBeCloseTo(4, 0);
   await more.click();
   const menu = page.getByRole('menu', { name: 'Inbox options' });
-  await expect(menu.getByRole('menuitem')).toHaveText([/^Start work/]);
+  await expect(menu.getByRole('menuitem')).toHaveText([/^New work item/]);
   await shot(page, 'bar-inbox-menu', page.locator('body'));
   expect(await axeViolations(page, '.factory-workspace__crumb', '[role="menu"]')).toEqual([]);
   await page.keyboard.press('Escape');
@@ -789,8 +789,9 @@ test.describe("a Claude Code agent's own plan and question", () => {
       expect.soft(y, name).toBeGreaterThanOrEqual(bounds.y);
       expect.soft(y + height, name).toBeLessThanOrEqual(bounds.y + bounds.height);
     }
-    /* Each row keeps its name and payer on one line, with no cut. */
+    /* Each row keeps its name and payer on one line, with no cut, and its sign-in state on the next. */
     for (const radio of await radios.all()) {
+      expect.soft((await box(radio)).height, await radio.getAttribute('aria-label') ?? '').toBeCloseTo(52, 0);
       expect.soft(await radio.evaluate(element => element.scrollWidth <= element.clientWidth), await radio.getAttribute('aria-label') ?? '').toBe(true);
     }
     await expect(panel.locator('dt')).toHaveText(['Model', 'Effort', 'Ultracode']);
@@ -826,7 +827,7 @@ test.describe("a Claude Code agent's own plan and question", () => {
         const name = await text.innerText();
         const whole = await text.evaluate(element => element.scrollWidth);
         expect.soft(words.width, name).toBeGreaterThanOrEqual(Math.min(whole, 72));
-        const tag = row.getByText('Waits on you', { exact: true });
+        const tag = row.getByText('Needs you', { exact: true });
         await expect(tag).toHaveCount(mode === 'auto' ? 1 : 0);
         if (mode === 'auto') {
           const tagged = await box(tag);
@@ -857,7 +858,7 @@ test.describe("a Claude Code agent's own plan and question", () => {
     await openAgent(page, '?case=auto-rows');
     const rows = page.locator('[data-state="manual 900"] .factory-ask-row');
     await expect(rows).toHaveCount(5);
-    await expect(page.locator('[data-state^="manual"]').getByText('Waits on you')).toHaveCount(0);
+    await expect(page.locator('[data-state^="manual"]').getByText('Needs you', { exact: true })).toHaveCount(0);
     for (const row of await rows.all()) {
       const bounds = await box(row);
       expect(bounds.height).toBe(44);
@@ -897,7 +898,7 @@ test.describe("an agent's sign-off on its page", () => {
 
   test('the waiting Sign-off step has the 6% warning fill, and a step not started the surface fill and the ink', async ({ page }) => {
     await openSignOff(page, '?case=sign-off-waiting');
-    const waiting = page.getByRole('button', { name: 'Sign-off, waiting on you. Open the sign-off.' });
+    const waiting = page.getByRole('button', { name: 'Sign-off needs you. Open the sign-off.' });
     await expect(waiting).toBeVisible();
     const [red, green, blue, alpha] = channels(await style(waiting, 'background-color'));
     expect([red, green, blue]).toEqual([251, 191, 36]);

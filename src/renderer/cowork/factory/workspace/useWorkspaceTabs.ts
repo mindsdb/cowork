@@ -19,7 +19,9 @@ export function useWorkspaceTabs(storeKey?: string) {
     setRecord(previous => {
       if (previous.generation !== generation) return previous;
       const next = workspaceReducer(previous.layout, action);
-      if (next === previous.layout) return previous;
+      /* An open during the read counts even when its view already shows, since
+         the saved layout can put another view in front. */
+      if (next === previous.layout && !(previous.pending && action.type === 'open')) return previous;
       return { ...previous, layout: next, pending: previous.pending && [...previous.pending, action] };
     });
   }, [generation]);
@@ -37,7 +39,6 @@ export function useWorkspaceTabs(storeKey?: string) {
   }, [generation]);
   const actions = useMemo(() => ({
     replaceLayout, restoreLayout,
-    initializeInbox: () => dispatch({ type: 'initializeInbox' }),
     open: (route: WorkspaceRoute, options?: OpenOptions) => dispatch({ type: 'open', route, options }),
     focus: (key: string) => dispatch({ type: 'focus', key }),
     history: (delta: -1 | 1, key?: string) => dispatch({ type: 'history', delta, key }),

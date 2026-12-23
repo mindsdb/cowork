@@ -33,12 +33,12 @@ export function mainWindowWebPreferences(serverPort: number, extraArguments: str
     nodeIntegration: false,
     contextIsolation: true,
     sandbox: false,
-    /* Disables Chromium's same-origin/mixed-content checks so the renderer
-       (loaded from file://) can fetch http://127.0.0.1:<antonPort>/v1/*.
-       Safe in this context: app is local, network calls only target the
-       loopback python server we spawn ourselves. CSP in index.html still
-       allowlists the exact origins for defense in depth. */
-    // codeql[js/electron-disable-websecurity]
-    webSecurity: false,
+    /* The shell's own requests don't depend on this: with the
+       GrantFileProtocolExtraPrivileges fuse on, Electron sends a file://
+       page's requests without an Origin and without CORS checks either way,
+       and in dev the page reaches the API through Vite's own origin. With it
+       off, frames that share a renderer process read each other's DOM, so
+       two artifact previews could read each other. */
+    webSecurity: true,
   };
 }

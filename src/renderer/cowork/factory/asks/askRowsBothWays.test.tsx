@@ -1,5 +1,5 @@
 /*
- * The both-ways check of the rows a page shows under "N waiting on you":
+ * The both-ways check of the rows a page shows under "N need you":
  * each ask kind the rows show, in each state, and a Start's go in each
  * recovery state, rendered as FactoryAskCards layout="rows" draws them. Each
  * cell reads `row` (inside the region), `card` (outside it) or `gone`.

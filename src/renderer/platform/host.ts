@@ -126,6 +126,19 @@ export const homeDir: string = (isElectron && bridge.homeDir) || '';
 export const supportsDocumentPreview: boolean =
   isWeb || bridge.supportsDocumentPreview === true;
 
+/* Whether this shell gives an artifact frame only its own artifact's server
+   routes, by the name it registers for the frame. An older shell, and the
+   web, have no registration: their frames mount without a name. */
+export const registersArtifactFrames: boolean =
+  isElectron && typeof bridge.registerArtifactFrame === 'function';
+
+/* The name to mount an artifact frame at `url` with, or null when the shell
+   grants that URL nothing (it names no artifact route of the local server).
+   Only where registersArtifactFrames is true. */
+export function registerArtifactFrame(url: string): Promise<string | null> {
+  return bridge.registerArtifactFrame(url);
+}
+
 /* Whether this shell hosts the in-app browser: Electron's own Chromium, shown
    natively in the browser pane. Only a desktop shell whose preload reports
    exactly true and exposes the browser bridge does, so an older shell shows no
@@ -1043,8 +1056,9 @@ export const factoryChatDrafts = factoryChatDraftsHost(isElectron ? bridge.facto
 
 /* Types the fixed Sign off line into the hosted tab of `sessionId`, for the
    person's Sign off on the answered sign-off `askId`. */
-export async function deliverFactorySignOff(sessionId: string, askId: string) {
-  return factorySendQueue.deliverSignOff?.(sessionId, askId) ?? { kind: 'failed', failure: 'unavailable' } as const;
+export async function deliverFactorySignOff(sessionId: string, askId: string, line?: 'skill_stop') {
+  if (!factorySendQueue.deliverSignOff) return { kind: 'failed', failure: 'unavailable' } as const;
+  return line ? factorySendQueue.deliverSignOff(sessionId, askId, line) : factorySendQueue.deliverSignOff(sessionId, askId);
 }
 
 /* Types the line of the user's answer to a Codex tab writer's plan, its
@@ -2939,6 +2953,8 @@ export const host = {
   codeModeAvailable,
   homeDir,
   supportsDocumentPreview,
+  registersArtifactFrames,
+  registerArtifactFrame,
   supportsInAppBrowser,
   supportsComputerControl,
   computerHelperMissing,

@@ -34,10 +34,11 @@
     "droppedRunning": "{count, plural, one {Descartado, # agente ainda em execução} other {Descartado, # agentes ainda em execução}}",
     "unpushed": "Branch com commits não enviados: {branch}",
     "checkFailed": "O Cowork não conseguiu verificar todas as alterações locais. Tente novamente antes de continuar.",
-    "openCount": "{count, plural, one {Há uma pendência} other {Há # pendências}}",
+    "openCount": "{count, plural, one {Há # pendência} other {Há # pendências}}",
     "running": "{name} ainda está em execução.",
+    "needsYou": "{name} precisa de você.",
     "stopHelp": "O agente escreve uma nota sobre o andamento e depois é encerrado.",
-    "keepHelp": "O item de trabalho fica em “Em andamento” até o agente terminar.",
+    "keepHelp": "O item de trabalho fica aberto até {name} terminar.",
     "closeHelp": "Ao fechar, as solicitações abertas são retiradas. O item de trabalho passa para “Concluído” e pode ser reaberto.",
     "dropHelp": "O item de trabalho é descartado. Você pode desfazer essa ação.",
     "closeWaits": "O fechamento aguarda o Cowork se reconectar.",
@@ -71,7 +72,7 @@
     "ask": "Em uma solicitação",
     "destinations": "Caixa de entrada, agentes e biblioteca",
     "searchAll": "Pesquisar em tudo",
-    "startWork": "Iniciar trabalho",
+    "newWorkItem": "Novo item de trabalho",
     "capture": "Registrar um afazer",
     "captureText": "Registrar o texto selecionado",
     "highlight": "Destacar o texto selecionado",
@@ -90,7 +91,6 @@
     "drop": "Descartar",
     "remind": "Lembrar mais tarde",
     "rename": "Renomear",
-    "startTodo": "Começar a trabalhar em um afazer",
     "approve": "Aprovar ou continuar",
     "nextButton": "Ir para o próximo botão",
     "dismissAsk": "Fechar sem responder",
@@ -161,7 +161,7 @@
   "row": {
     "took": "Concluído · levou {took}",
     "tookWithEstimate": "Concluído · levou {took}, estimativa de {estimate}",
-    "waitsOnYou": "Aguarda você",
+    "waitsOnYou": "Precisa de você",
     "waiting": "aguardando há {time}",
     "running": "em execução há {time}",
     "idleSince": "Inativo desde {day}",
@@ -200,7 +200,7 @@
     "retry": "Tentar novamente",
     "empty": "Ainda não há itens de trabalho.",
     "emptyStart": "Comece um com {shortcut}.",
-    "emptyDescription": "Um item de trabalho aparece aqui quando você inicia um trabalho na caixa de início.",
+    "emptyDescription": "Um item de trabalho aparece aqui quando você cria um em Novo item de trabalho.",
     "noneInTab": "Não há itens de trabalho na aba “{tab}”.",
     "stale": "Reconectando… Exibindo a caixa de entrada como foi carregada pela última vez",
     "staleAsOf": "Reconectando… Exibindo a caixa de entrada com os dados das {time}",
@@ -333,6 +333,15 @@
     "failed": "Falhou",
     "done": "Encerrado"
   },
+  "workStates": {
+    "needs_you": "Precisa de você",
+    "working": "Trabalhando",
+    "stopped": "Parado",
+    "done": "Concluído",
+    "idle": "Inativo",
+    "sent_back": "Devolvido",
+    "not_started": "Não iniciada"
+  },
   "prStates": {
     "draft": "rascunho",
     "open": "aberta",
@@ -349,10 +358,11 @@
     "partsFailed": "{count} com falha",
     "segment": {
       "done": "{agent} concluído",
-      "waiting": "{agent} aguarda você",
-      "running": "{agent} em execução",
-      "idle": "{agent} inativo",
-      "next": "{agent} a seguir"
+      "needs_you": "{agent} precisa de você",
+      "working": "{agent} trabalhando",
+      "stopped": "{agent} parado",
+      "sent_back": "{agent} devolvido",
+      "not_started": "{agent} a seguir"
     },
     "barWithStep": "{step}. {states}",
     "signedOff": "Validado"
@@ -459,7 +469,7 @@
     "views": "Visualizações do item de trabalho",
     "overview": "Visão geral",
     "rightHalf": "Os agentes, os resultados e os detalhes",
-    "waits": "O que aguarda você",
+    "waits": "O que precisa de você",
     "findingsFailed": "Não foi possível carregar os resultados deste item de trabalho.",
     "descriptionFailed": "Não foi possível carregar o histórico da descrição.",
     "loadError": "Não foi possível carregar este item de trabalho.",
@@ -472,7 +482,7 @@
       "description": "Descrição",
       "findings": "Resultados",
       "properties": "Propriedades",
-      "steps": "Etapas",
+      "stages": "Etapas",
       "cost": "Tempo e custo"
     },
     "findings": {
@@ -493,13 +503,8 @@
       "createdBy": "{day}, por você",
       "createdByAgent": "{day}, por {agent}"
     },
-    "steps": {
-      "none": "Ainda não há etapas.",
-      "done": "Concluída",
-      "notStarted": "Não iniciada",
-      "waitsOnYou": "Aguarda você",
-      "waitsOnYouStep": "{step} · aguarda você",
-      "current": "Em andamento"
+    "stages": {
+      "none": "Ainda não há etapas."
     },
     "cost": {
       "work": "Trabalho",
@@ -615,10 +620,9 @@
     },
     "startCard": {
       "kind": "Tipo",
-      "start": "Iniciar trabalho",
-      "failed": "Não foi possível iniciar o Planejamento. Tente de novo.",
-      "kindChanged": "O tipo de trabalho mudou para {kind}, então nada foi iniciado. Confira as opções e clique em Iniciar trabalho.",
-      "kindCleared": "O tipo de trabalho foi removido, então nada foi iniciado. Confira as opções e clique em Iniciar trabalho.",
+      "failed": "Não foi possível iniciar {agent}. Tente de novo.",
+      "kindChanged": "O tipo de trabalho mudou para {kind}, então nada foi iniciado. Confira as opções e clique em Iniciar.",
+      "kindCleared": "O tipo de trabalho foi removido, então nada foi iniciado. Confira as opções e clique em Iniciar.",
       "noReopen": "O cartão não reabriu no novo tipo de trabalho, então nada foi iniciado. Tente de novo.",
       "repositories": {
         "label": "Repositórios",
@@ -629,11 +633,15 @@
         "search": "Buscar repositórios…",
         "more": "{count, plural, one {+ # repositório a mais} other {+ # repositórios a mais}}",
         "count": "{count} de {total}",
-        "picked": "{count} de {total} · escolhidos pela coordenação {from, select, ticket {com base no ticket} start_text {com base no seu texto de início} other {com base no contexto do projeto}}",
-        "mixed": "{count} de {total} · {picked} escolhidos pela coordenação {from, select, ticket {com base no ticket} start_text {com base no seu texto de início} other {com base no contexto do projeto}}, {yours} por você",
         "fixed": "{agent} já está preparando as pastas destes repositórios, então eles não podem mudar agora.",
         "failed": "O Cowork não conseguiu salvar os repositórios. Tente novamente.",
-        "noReopen": "O cartão não foi reaberto com os novos repositórios, então nada foi iniciado. Tente novamente."
+        "noReopen": "O cartão não foi reaberto com os novos repositórios, então nada foi iniciado. Tente novamente.",
+        "addToProject": "Adicionar repositório…"
+      },
+      "does": {
+        "start_work": "Planejamento lê o item de trabalho e redige um plano para a sua validação.",
+        "pr_review": "Revisão de PR lê o pull request e redige uma revisão para a sua validação.",
+        "review": "Revisão lê o seu pull request e redige um plano de correções para a sua validação."
       }
     },
     "planLine": {
@@ -647,23 +655,12 @@
       "none": "Ainda não há sessão, então não há mensagens."
     }
   },
-  "todoPage": {
+  "todo": {
     "markDone": "Marcar como concluído",
     "markDoneWaits": "Você poderá marcar como concluído quando o Cowork se reconectar.",
-    "meta": "Afazer · {project} · adicionado {day}",
-    "startWork": "Iniciar trabalho",
-    "more": "Mais ações",
-    "note": "Nota",
-    "comments": "Comentários",
-    "commentsCount": "Comentários {count}",
     "addComment": "Adicionar um comentário",
     "commentFailed": "Não foi possível adicionar o comentário. Seu texto continua aqui.",
     "commentsFailed": "Não foi possível carregar os comentários.",
-    "hint": "Um afazer não executa agentes. Iniciar trabalho abre a caixa de início com esta nota já preenchida, e você escolhe o tipo de trabalho ali.",
-    "loadError": "Não foi possível carregar este afazer.",
-    "missing": "Este afazer não está na caixa de entrada.",
-    "stale": "Reconectando… Exibindo o afazer como foi carregado pela última vez",
-    "staleAsOf": "Reconectando… às {time}",
     "source": {
       "key": "Capturado com C, {day}",
       "from": "Capturado de {source}, {day}",
@@ -671,15 +668,7 @@
       "chat": "Capturado do chat de {source}, {day}",
       "aPage": "uma página da biblioteca",
       "anAgent": "um agente"
-    },
-    "suggestion": {
-      "by": "Sugerido por {coordinator}:",
-      "depths": {
-        "lean": "Enxuto",
-        "thorough": "Minucioso"
-      }
-    },
-    "hintSuggested": "Um afazer não executa agentes. Iniciar trabalho abre a caixa de início com esta nota já preenchida e as escolhas sugeridas por {coordinator}."
+    }
   },
   "filters": {
     "kind": {
@@ -718,7 +707,7 @@
   "changes": {
     "label": "Mudanças que o coordenador propõe",
     "appliedLabel": "Mudanças aplicadas",
-    "heading": "Plano · aguarda você",
+    "heading": "Mudanças · Precisa de você",
     "applied": "Aplicadas: {applied} de {total}",
     "dismiss": "Dispensar",
     "apply": "Aplicar seleção",
@@ -790,6 +779,7 @@
       "next_agent_ended": "{agent} terminou sem repassar o trabalho",
       "next_agent_sent_back": "{agent} está revisando",
       "sign_off": "{agent} pede sua validação",
+      "skill_stop": "{agent} precisa da sua aprovação para continuar esta etapa",
       "reaches_people": "{agent} pede para: {target}",
       "draft_pr": "{agent} pede para fazer push de {target} e abrir um PR em rascunho em {repo}",
       "linear_ticket": "{agent} pede para criar o ticket do Linear deste item de trabalho",

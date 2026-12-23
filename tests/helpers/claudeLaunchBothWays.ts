@@ -132,6 +132,7 @@ async function captureOne(shape: ClaudeLaunchShape, parent: string): Promise<Cla
     endSession: ok,
   };
   const deps: FactoryLauncherDeps = {
+    installSendGate: () => {},
     client: client as unknown as LaunchClient,
     projectChecks: async () => [],
     preflight: async () => {

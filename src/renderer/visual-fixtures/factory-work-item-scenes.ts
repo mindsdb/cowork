@@ -36,7 +36,8 @@ import type { FindingsSyncState } from '../../shared/factory-contract';
 
 /* The scenes of ENG-5776's boards, each a state of Build's stage, or of
    Plan's before it. */
-const FLAKY_SCENES = ['wi-working', 'wi-asks', 'wi-handoff', 'wi-handoff-long', 'wi-stopped', 'wi-no-terminal', 'wi-sent-back'] as const;
+const FLAKY_SCENES = ['wi-design-stop', 'wi-working', 'wi-asks', 'wi-handoff', 'wi-handoff-long', 'wi-stopped', 'wi-no-terminal', 'wi-sent-back',
+  'wi-signed-off', 'wi-review-sign-off'] as const;
 type FlakySceneName = (typeof FLAKY_SCENES)[number];
 
 export const SCENES = ['start', 'plan-handoff', 'draft', 'more', 'due', 'account', 'activity', 'project', 'rerun', 'close', 'findings', 'library',
@@ -129,7 +130,7 @@ const RETRY_REPOSITORY = {
 };
 
 /* The sync job as the approved base, WI-Linear-a5-eng5362, draws it: Build
-   waits on its plan, Start work finished on Monday, and an Anton agent
+   waits on its plan, Plan finished on Monday, and an Anton agent
    idles. Each scene changes what its board changes. */
 const retry = workItem(12, {
   id: SYNC_JOB_ID, title: 'Add retry to the sync job', work_kind: 'feature', notes_page_id: 'note', priority: 1, due: '2026-12-04',
@@ -137,7 +138,7 @@ const retry = workItem(12, {
   session_ids: ['retry-start', 'build', 'answer'], created_at: mon(8, 38), updated_at: tue(11, 0), changed_seq: 120,
 });
 const retryStart = agent('retry-start', retry.id, {
-  name: 'Start work', flow_agent: 'start_work', group: 'ended', state: 'done', pick: { model: 'claude-opus-5-5', effort: 'high', launch_mode: 'own_login' },
+  name: 'Plan', flow_agent: 'start_work', group: 'ended', state: 'done', pick: { model: 'claude-opus-5-5', effort: 'high', launch_mode: 'own_login' },
   launched_at: mon(9, 14), state_since: mon(9, 52), last_signal_at: mon(9, 52),
 });
 const build = agent('build', retry.id, {
@@ -161,7 +162,7 @@ const login = workItem(18, {
   session_ids: ['login-start', 'login-build', 'review'], changed_seq: 110,
 });
 const loginAgents = [
-  agent('login-start', login.id, { name: 'Start work', flow_agent: 'start_work', group: 'ended', state: 'done' }),
+  agent('login-start', login.id, { name: 'Plan', flow_agent: 'start_work', group: 'ended', state: 'done' }),
   agent('login-build', login.id, { group: 'ended', state: 'done' }),
 ];
 const review = (waitedSince: string) => agent('review', login.id, {
@@ -223,7 +224,7 @@ function pagesWith(note: boolean): PageDetail[] {
   return [
     page('calls-api', 'Where the sync job calls the API', '## Where it calls\n\nThe sync job calls the API once per batch.', 'findings'),
     page('gives-up', 'The sync job gives up after one timeout', '## What I found\n\nThe sync job stops after its first timeout.', 'findings', {
-      writer_name: 'Start work', writer_flow_agent: 'start_work', writer_session_id: 'retry-start', updated_at: mon(9, 47),
+      writer_name: 'Plan', writer_flow_agent: 'start_work', writer_session_id: 'retry-start', updated_at: mon(9, 47),
     }),
     page('note', 'Add retry to the sync job', note ? DESCRIPTION + '\n\n- ' + BUILD_NOTE : DESCRIPTION, 'note', {
       writer_name: null, writer_flow_agent: null, writer_session_id: null, version: note ? 2 : 1, head_version: note ? 2 : 1,
@@ -242,7 +243,7 @@ const buildVersion: PageVersion = {
 const versionBody = (version: number) => (version === 2 ? DESCRIPTION + '\n\n- ' + BUILD_NOTE : DESCRIPTION);
 
 /* Your comment on Plan's finding, with its passage, your note and
-   Start work's reply. */
+   Plan's reply. */
 function commentSend(createdAt: string): TraySendRow {
   const passage: TraySendRowNote = {
     note_id: 'note-1', line: 3, note: 'Does this hold for the hourly job too?',
@@ -272,7 +273,7 @@ const stepMoved = (seq: number, when: string, old: string, next: string) =>
 /* Plan's launch and end, Build's launch, and Ask about retry limits'
    launch: the base's history. */
 const baseEvents = [
-  launching(10, mon(9, 14), 'retry-start', 'Start work', 'start_work', 'claude-opus-5-5', 'high'),
+  launching(10, mon(9, 14), 'retry-start', 'Plan', 'start_work', 'claude-opus-5-5', 'high'),
   event(11, 'session.ended', mon(9, 52), 'retry-start', { reason: 'exit' }),
   launching(12, mon(9, 52), 'build', 'Build', 'build', 'claude-opus-5-5', 'xhigh'),
   launching(13, tue(10, 56), 'answer', 'Ask about retry limits', 'ask_about', 'claude-sonnet-5-5', null, 'anton'),
@@ -300,7 +301,7 @@ function baseScene(): Scene {
 /* The sync job's Build split into parts, at 11:02 AM. `parts` is
    WI-Linear-a5-Parts-eng5362: Build and its part a work, part b finished at
    10:17 AM. `parts-failed` is C-Parts: part c stopped at 10:24 AM on two
-   failing tests, and Build waits on you. `parts-linear` is C-PartsLinear,
+   failing tests, and Build needs you. `parts-linear` is C-PartsLinear,
    C-Parts with each part's Linear sub-issue. Ask about retry limits ended,
    as the boards draw it. */
 function partsScene(name: 'parts' | 'parts-failed' | 'parts-linear'): Scene {
@@ -352,7 +353,7 @@ function partsScene(name: 'parts' | 'parts-failed' | 'parts-linear'): Scene {
 function startScene(): Scene {
   const base = baseScene();
   const rest = others(tue(10, 28));
-  const item: InboxWorkItem = { ...retry, agent_step: 'sign_off',
+  const item: InboxWorkItem = { ...retry, agent_step: 'sign_off', done_stage_session: 'build',
     close_handoff: { session_id: 'build', sign_off_seq: 20, next_agent: 'review', handoff_seq: null }, prs: [{ repo: 'mindsdb/cowork', number: 812, branch: 'feat/add-retry-sync-job',
     session_id: 'build', linked_by: 'branch' as const, merge_after: [], state: 'draft' as const, ci: 'passing' as const }] };
   const idleBuild = { ...build, group: 'idle' as const, state: 'idle' as const, state_since: tue(11, 0) };
@@ -376,7 +377,7 @@ function planHandoffScene(): Scene {
   const rest = others(tue(10, 28));
   const plan = { ...retryStart, group: 'idle' as const, state: 'idle' as const, state_since: tue(11, 0) };
   const item: InboxWorkItem = { ...retry, work_kind: 'small_fix', flow_step: 'start_work', agent_step: 'sign_off', session_ids: [plan.session_id],
-    start_sign_off: { session_id: plan.session_id, linear_ticket_due: false },
+    done_stage_session: plan.session_id, start_sign_off: { session_id: plan.session_id, linear_ticket_due: false },
     close_handoff: { session_id: plan.session_id, sign_off_seq: 20, next_agent: 'build', handoff_seq: 22 } };
   const next = ask('start-build', { session_id: plan.session_id, work_item_id: item.id, agent_name: 'Plan', kind: 'next_agent',
     opened_seq: 22, opened_at: tue(11, 0), answerable_in: ['inbox'], summary: 'Add a retry with backoff.', source: 'sidecar',
@@ -397,7 +398,7 @@ function rerunScene(): Scene {
   const start = startScene();
   const rest = others(tue(10, 28));
   const startItem = start.snapshot.work_items[0];
-  const item: InboxWorkItem = { ...startItem, close_handoff: null, flow_step: 'review', agent_step: 'fix_plan', session_ids: [...retry.session_ids, 'retry-review'],
+  const item: InboxWorkItem = { ...startItem, close_handoff: null, done_stage_session: null, flow_step: 'review', agent_step: 'fix_plan', session_ids: [...retry.session_ids, 'retry-review'],
     updated_at: tue(11, 13) };
   const idleBuild = { ...build, group: 'idle' as const, state: 'idle' as const, state_since: tue(11, 0) };
   const reviewAgent = agent('retry-review', retry.id, {
@@ -437,7 +438,7 @@ function closeScene(): Scene {
   return {
     ...rerun,
     snapshot: { ...rerun.snapshot, work_items: rerun.snapshot.work_items.map(row => (row.id === retry.id
-      ? { ...row, agent_step: 'sign_off' as const, updated_at: tue(11, 15) } : row)),
+      ? { ...row, agent_step: 'sign_off' as const, done_stage_session: 'retry-review', updated_at: tue(11, 15) } : row)),
     open_asks: rerun.snapshot.open_asks.filter(row => row.ask_id !== 'ended-review') },
     events: [
       ...rerun.events.filter(row => row.seq < 25),
@@ -561,7 +562,7 @@ function activityScene(): Scene {
   const base = baseScene();
   const rest = others(tue(10, 28));
   const firstStart = agent('retry-start-1', retry.id, {
-    name: 'Start work', flow_agent: 'start_work', group: 'ended', state: 'done', pick: { model: 'claude-opus-5-5', effort: 'high', launch_mode: 'own_login' },
+    name: 'Plan', flow_agent: 'start_work', group: 'ended', state: 'done', pick: { model: 'claude-opus-5-5', effort: 'high', launch_mode: 'own_login' },
     launched_at: mon(8, 41), state_since: mon(9, 5),
   });
   const firstBuild = agent('build-1', retry.id, {
@@ -580,9 +581,9 @@ function activityScene(): Scene {
         cost('answer', 60_000, 3)],
     }),
     events: [
-      launching(1, mon(8, 41), 'retry-start-1', 'Start work', 'start_work', 'claude-opus-5-5', 'high'),
+      launching(1, mon(8, 41), 'retry-start-1', 'Plan', 'start_work', 'claude-opus-5-5', 'high'),
       event(2, 'session.ended', mon(9, 5), 'retry-start-1', { reason: 'exit' }),
-      launching(10, mon(9, 14), 'retry-start', 'Start work', 'start_work', 'claude-opus-5-5', 'high'),
+      launching(10, mon(9, 14), 'retry-start', 'Plan', 'start_work', 'claude-opus-5-5', 'high'),
       event(11, 'session.ended', mon(9, 52), 'retry-start', { reason: 'exit' }),
       launching(12, mon(9, 52), 'build-1', 'Build', 'build', 'claude-opus-5-5', 'xhigh'),
       event(14, 'stop.requested', mon(10, 31), 'build-1', { attempt_id: 'stop-1' }, 'window'),
@@ -1127,6 +1128,23 @@ function flakyScene(name: FlakySceneName): Scene {
   let coding: SceneCoding | null = null;
   let answers: FactoryAsk[] | undefined;
   switch (name) {
+    case 'wi-design-stop': {
+      const plan: InboxAgent = { ...flakyPlan, group: 'needs_you', state: 'needs_you', line_code: 'needs_you', state_since: tue(11, 0),
+        stage_steps: [
+          { id: 'draft', label: null, kind: 'work' }, { id: 'ticket_draft', label: null, kind: 'work' },
+          { id: 'design', label: 'Design', kind: 'stop' }, { id: 'sign_off', label: null, kind: 'stop' },
+          { id: 'create_ticket', label: null, kind: 'stop' },
+        ] };
+      item = { ...flaky, flow_step: 'start_work', agent_step: 'design' };
+      agents = [plan];
+      asks = [ask('plan-design', { kind: 'skill_stop', skill_step_id: 'design', source: 'sidecar', harness: plan.harness, session_id: plan.session_id,
+        work_item_id: flaky.id, agent_name: 'Plan', summary: 'Which design should Build follow? I recommend fixing the cookie parser.',
+        opened_seq: 13, opened_at: tue(11, 0), answerable_in: ['inbox'] })];
+      events = [events[0], ...[stepMoved(11, tue(9, 58), 'draft', 'ticket_draft'), stepMoved(12, tue(10, 0), 'ticket_draft', 'design')]
+        .map(row => ({ ...row, work_item_id: flaky.id }))];
+      terminal = flakyTerminal('plan', plan);
+      break;
+    }
     case 'wi-working': break;
     case 'wi-asks':
       agents = [needsYou, flakyPlan];
@@ -1156,19 +1174,25 @@ function flakyScene(name: FlakySceneName): Scene {
       terminal = flakyTerminal('plan', planWaits);
       break;
     }
-    /* Build at its sign-off, which leads to Review, as WI-A5-HandOff-Long
-       draws it. The board folds seven done steps, but Build's steps are
-       Plan, Code and Sign-off (agentSteps.ts), and no stage runs seven until
-       skill steps (ENG-5796) come, so the fold holds Build's two, the last
-       done at 10:55 AM. */
-    case 'wi-handoff-long':
+    /* The team's Build skill adds five work steps around Code. The hand-off
+       folds its seven completed steps, each at the time Build left it. */
+    case 'wi-handoff-long': {
       item = { ...flaky, agent_step: 'sign_off' };
-      events = [...events, { ...stepMoved(16, tue(10, 55), 'code', 'sign_off'), work_item_id: flaky.id }];
-      agents = [needsYou, flakyPlan];
-      asks = [{ ...signOff, handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true,
+      const done = [
+        ['plan', null, 18], ['write_tests', 'Write tests', 24], ['code', null, 38], ['lint', 'Lint', 40],
+        ['run_tests', 'Run tests', 46], ['self_review', 'Self-review', 52], ['docs', 'Docs', 55],
+      ] as const;
+      events = [...events.slice(0, -1), ...done.map(([id, , minute], index) => ({
+        ...stepMoved(15 + index, tue(10, minute), id, done[index + 1]?.[0] ?? 'sign_off'), work_item_id: flaky.id,
+      }))];
+      agents = [{ ...needsYou, stage_steps: [
+        ...done.map(([id, label]) => ({ id, label, kind: id === 'plan' ? 'stop' as const : 'work' as const })), { id: 'sign_off', label: null, kind: 'stop' },
+      ] }, flakyPlan];
+      asks = [{ ...signOff, opened_seq: 22, handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true,
         then: { next_agent: 'review', goes_on: null, send_back_to: 'build', next_pick: nextPick } } }];
       terminal = flakyTerminal('handoff');
       break;
+    }
     case 'wi-stopped':
       agents = [{ ...flakyBuild, group: 'stopped', state: 'stopped', line_code: 'stopped', action_code: 'resume', state_since: tue(10, 52) },
         flakyPlan];
@@ -1185,6 +1209,41 @@ function flakyScene(name: FlakySceneName): Scene {
       terminal = null;
       coding = REVIEW_CODING;
       break;
+    /* Build signed off and at rest, before Review starts: Plan and Build are
+       done, and a close lists neither. */
+    case 'wi-signed-off':
+      item = { ...flaky, agent_step: 'sign_off', done_stage_session: flakyBuild.session_id };
+      agents = [{ ...flakyBuild, group: 'idle', state: 'idle', line_code: 'idle', state_since: tue(11, 1) }, flakyPlan];
+      asks = [ask('next-review', {
+        kind: 'next_agent', source: 'sidecar', session_id: flakyBuild.session_id, work_item_id: flaky.id, agent_name: 'Build',
+        handoff: { kind: 'next', flow_agent: 'build', report_written: true },
+        proposal: { flow_agent: 'review', ...nextPick, start_line: 'Review work item 1.', proposed_by_session_id: null, proposed_by_name: null },
+        answerable_in: ['inbox'], opened_at: tue(11, 1), opened_seq: 18, summary: signOff.summary,
+      })];
+      events = [...events, ...[
+        stepMoved(16, tue(10, 55), 'code', 'sign_off'),
+        event(17, 'ask.opened', tue(11, 0), flakyBuild.session_id, { ask_id: signOff.ask_id, kind: 'sign_off', handoff: { kind: 'sign_off', flow_agent: 'build' } }),
+        event(18, 'ask.answered', tue(11, 1), flakyBuild.session_id, { ask_id: signOff.ask_id, decision: 'sign_off' }, 'window'),
+      ].map(row => ({ ...row, work_item_id: flaky.id }))];
+      terminal = flakyTerminal('handoff');
+      break;
+    /* Review at its sign-off, as R10-Close-States-eng5781 draws it behind the
+       Close dialog: the dialog lists Review alone, once. */
+    case 'wi-review-sign-off': {
+      const review = agent(REVIEW_ID, flaky.id, { name: 'Review', flow_agent: 'review', group: 'needs_you', state: 'needs_you', line_code: 'needs_you',
+        pick: { model: 'claude-opus-5-5', effort: 'high', launch_mode: 'own_login' }, launched_at: tue(10, 50), state_since: tue(11, 0),
+        last_signal_at: tue(11, 0), launch_seq: 16 });
+      item = { ...flaky, flow_step: 'review', agent_step: 'sign_off' };
+      agents = [review, { ...flakyBuild, group: 'idle', state: 'idle', line_code: 'idle', state_since: tue(10, 48) }, flakyPlan];
+      asks = [ask('review-sign-off', {
+        kind: 'sign_off', source: 'sidecar', session_id: REVIEW_ID, work_item_id: flaky.id, agent_name: 'Review',
+        handoff: { kind: 'sign_off', flow_agent: 'review', report_written: true }, answerable_in: ['inbox'], opened_at: tue(11, 0), opened_seq: 17,
+        summary: 'Review is done: it closed one gap in the fix.',
+      })];
+      events = [...events, { ...launching(16, tue(10, 50), REVIEW_ID, 'Review', 'review', 'claude-opus-5-5', 'high'), work_item_id: flaky.id }];
+      terminal = flakyTerminal('handoff', review);
+      break;
+    }
     /* Build sent back with a note, its redo kept as a Start while a launch
        check holds it, as WI-SentBack-Strip draws it. The hand-off's summary
        names its finding by page id, which the row never shows. The answers
@@ -1271,13 +1330,16 @@ export function sceneOf(name: SceneName, options: SceneOptions = {}): Scene {
       // Older reports stay reachable in Activity on a work item that now has a shared page.
       return { ...current, pages: [current.pages[0], ...historical.pages] };
     }
+    case 'wi-design-stop':
     case 'wi-working':
     case 'wi-asks':
     case 'wi-handoff':
     case 'wi-handoff-long':
     case 'wi-stopped':
     case 'wi-no-terminal':
-    case 'wi-sent-back': return flakyScene(name);
+    case 'wi-sent-back':
+    case 'wi-signed-off':
+    case 'wi-review-sign-off': return flakyScene(name);
   }
 }
 

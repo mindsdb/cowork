@@ -6,6 +6,7 @@ import {
   claudeStartsInAutoMode,
   codexLaunchAsks,
   codexManagedSandbox,
+  codexFolderSetting,
   codexRecommendation,
   codexSandboxUnderManaged,
   effectiveClaudeMode,
@@ -242,6 +243,19 @@ describe('the recommendation', () => {
       afterPlanGo: { kind: 'profile', defaultPermissions: ':workspace', approvalPolicy: 'on-request' },
     });
     expect(codexRecommendation('build_part', reading)?.start).toEqual({ kind: 'profile', defaultPermissions: ':workspace', approvalPolicy: 'on-request' });
+  });
+
+  /* A profile takes no folder list, so a tab with added folders runs the
+     sandbox that writes the same places. */
+  it('turns only a :workspace profile into the sandbox that takes folders, and never over an administrator’s', () => {
+    const reading = codex({ defaultPermissions: ':workspace' });
+    const profile = (defaultPermissions: ':read-only' | ':workspace') => ({ kind: 'profile', defaultPermissions, approvalPolicy: 'on-request' }) as const;
+    const workspace = { kind: 'sandbox', sandboxMode: 'workspace-write', approvalPolicy: 'on-request' } as const;
+    expect(codexFolderSetting(profile(':workspace'), reading)).toEqual(workspace);
+    expect(codexFolderSetting(profile(':read-only'), reading)).toEqual(profile(':read-only'));
+    expect(codexFolderSetting(workspace, codex())).toEqual(workspace);
+    const managed = codex({ defaultPermissions: ':workspace', managed: { path: '/etc/codex/managed_config.toml', keys: ['default_permissions'] } });
+    expect(codexFolderSetting(profile(':workspace'), managed)).toEqual(profile(':workspace'));
   });
 
   /* Codex 0.175.0 takes a managed default_permissions over the launch's

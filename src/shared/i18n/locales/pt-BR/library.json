@@ -105,12 +105,14 @@
     "factoryBuiltin": "{name} é uma habilidade integrada do Factory. Adapte-a em Habilidades ou salve a sua com outro nome.",
     "sharingKept": "Salva sobre a habilidade existente. Quem pode usá-la não mudou: defina isso na página da habilidade.",
     "saveFailed": "Não foi possível salvar a habilidade.",
-    "saved": "Salva",
-    "draft": "Rascunho · não salvo",
-    "download": "Baixar habilidade",
+    "saved": "Habilidade · salva",
+    "draft": "Rascunho de habilidade · não salvo",
+    "download": "Baixar",
     "saving": "Salvando…",
     "readOnly": "Somente leitura",
-    "save": "Salvar habilidade"
+    "save": "Salvar habilidade",
+    "downloadFile": "Baixar {filename}",
+    "preview": "Pré-visualizar habilidade: {name}"
   },
   "skillDetail": {
     "you": "Você",
@@ -140,6 +142,10 @@
       "none": "Nenhuma",
       "invalidName": "Use até 64 letras minúsculas e dígitos. Separe as palavras com um único hífen.",
       "invalidAgents": "Confira os nomes das habilidades atribuídas aos agentes.",
+      "steps": "Etapas",
+      "stepsHelp": "Separe as etapas com vírgulas. Adicione (stop) para aguardar uma resposta.",
+      "inheritSteps": "Usar etapas herdadas",
+      "invalidSteps": "Insira cada etapa como id: Rótulo ou use o ID de uma etapa de trabalho integrada para indicar sua posição.",
       "invalidRequires": "Separe os nomes com vírgulas. Cada nome aceita até 64 caracteres entre letras minúsculas, dígitos e hífens simples entre palavras."
     },
     "noEditPermission": "Você não tem permissão para editar esta habilidade compartilhada.",

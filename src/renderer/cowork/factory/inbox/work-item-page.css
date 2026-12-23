@@ -146,6 +146,28 @@
 .factory-wi-chips:empty {
   display: none;
 }
+/* A to-do's chips are buttons, which open the Priority menu and the Due calendar. */
+.factory-wi-chips__edit {
+  font-family: inherit;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.factory-wi-chips__edit:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  color: var(--ink);
+}
+.factory-wi-chips__edit:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.factory-wi-chips__edit:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.factory-wi-chips + .factory-wi-props__form {
+  margin: 0;
+  padding: 0 22px 6px;
+}
 /* The branch keeps one line, at most 360px and never wider than the row,
    and ends in an ellipsis; its tooltip reads the whole name. The chip's own
    class holds every chip to its content's width, so this rule names both. */
@@ -388,7 +410,7 @@
   mask-composite: exclude;
 }
 
-/* What waits on you, the agents and the cards, on the panel surface, with
+/* What needs you, the agents and the cards, on the panel surface, with
    their cards 12px in. Under Overview's document a rule starts them. What
    waits on you sits 18px down, then the rest, with the agents 14px under
    what waits on you, or 18px down when nothing waits. */
@@ -499,7 +521,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.factory-wi-agent__state:is([data-state="waiting"], [data-state="sent_back"]) {
+.factory-wi-agent__state:is([data-state="needs_you"], [data-state="sent_back"]) {
   color: var(--warning-text);
 }
 /* From 660px of list, the chips sit beside the name while both fit, and move
@@ -719,8 +741,26 @@
   align-items: center;
   white-space: normal;
 }
-.factory-wi-findings__meta svg {
-  color: var(--green);
+.factory-wi-findings__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.factory-wi-findings__status[data-state="synced"] svg {
+  color: var(--success);
+}
+.factory-wi-findings__status[data-state="conflict"] {
+  color: var(--warning-text);
+}
+.factory-wi-findings__status[data-state="conflict"]::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warning);
+}
+.factory-wi-findings__status[data-state="unavailable"] {
+  color: var(--danger-text);
 }
 .factory-wi-findings__sections {
   display: flex;
@@ -932,11 +972,11 @@
   border-color: var(--ok);
   background: var(--ok);
 }
-.factory-wi-step[data-state="waiting"] .factory-wi-step__mark {
+.factory-wi-step:is([data-state="needs_you"], [data-state="sent_back"], [data-state="stopped"]) .factory-wi-step__mark {
   border-color: var(--warning);
   background: linear-gradient(135deg, var(--warning) 50%, transparent 50%);
 }
-.factory-wi-step[data-state="current"] .factory-wi-step__mark {
+.factory-wi-step[data-state="working"] .factory-wi-step__mark {
   border-color: var(--accent);
   background: linear-gradient(135deg, var(--accent) 50%, transparent 50%);
 }
@@ -945,7 +985,7 @@
   color: var(--ink-3);
   font-size: 12px;
 }
-.factory-wi-step[data-state="waiting"] .factory-wi-step__state {
+.factory-wi-step:is([data-state="needs_you"], [data-state="sent_back"]) .factory-wi-step__state {
   color: var(--warning-text);
 }
 
@@ -1158,8 +1198,19 @@
   gap: 8px;
   min-width: 0;
 }
-/* A to-do comment's words, kept as the user wrote them, as the to-do's page
-   shows them (.factory-todo-comment__body). */
+/* A to-do's comment field, over its timeline. */
+.factory-wi-comment {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+}
+.factory-wi-comment__error {
+  margin: 0;
+  color: var(--danger-text);
+  font-size: 12.5px;
+}
+/* A to-do comment's words, kept as the user wrote them. */
 .factory-wi-event__body {
   margin: 0;
   color: var(--ink);

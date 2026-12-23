@@ -105,12 +105,14 @@
     "factoryBuiltin": "{name} is a Factory built-in skill. Adapt it in Skills, or save yours under another name.",
     "sharingKept": "Saved over the existing skill. Who can use it didn't change: set it on the skill's page.",
     "saveFailed": "Could not save skill.",
-    "saved": "Saved",
-    "draft": "Draft · not saved",
-    "download": "Download skill",
+    "saved": "Skill · saved",
+    "draft": "Skill draft · not saved",
+    "download": "Download",
     "saving": "Saving…",
     "readOnly": "Read only",
-    "save": "Save skill"
+    "save": "Save skill",
+    "downloadFile": "Download {filename}",
+    "preview": "Preview skill: {name}"
   },
   "skillDetail": {
     "you": "You",
@@ -140,6 +142,10 @@
       "none": "None",
       "invalidName": "Use up to 64 lowercase letters and digits. Separate words with a single hyphen.",
       "invalidAgents": "Check the skill names assigned to the agents.",
+      "steps": "Steps",
+      "stepsHelp": "Separate steps with commas. Add (stop) to wait for an answer.",
+      "inheritSteps": "Use inherited steps",
+      "invalidSteps": "Enter each step as id: Label, or use a built-in work step’s id to set its position.",
       "invalidRequires": "Separate skill names with commas. Each name allows up to 64 lowercase letters and digits, with single hyphens between words."
     },
     "noEditPermission": "You do not have permission to edit this shared skill.",

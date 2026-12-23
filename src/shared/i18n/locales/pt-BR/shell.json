@@ -105,10 +105,6 @@
     "progress": {
       "title": "Progresso"
     },
-    "card": {
-      "collapse": "Recolher",
-      "expand": "Expandir"
-    },
     "showMore": {
       "less": "Mostrar menos",
       "more": "+ {count} mais"
@@ -144,6 +140,10 @@
       "haveCopyTitle": "Você já tem uma cópia. Exclua-a para duplicar o app novamente.",
       "duplicateAriaLabel": "Duplicar {name}",
       "duplicatedToast": "Duplicado neste projeto."
+    },
+    "toggle": {
+      "collapse": "Recolher painel",
+      "expand": "Expandir painel"
     },
     "workingFolders": {
       "title": "Pastas de trabalho",
@@ -271,8 +271,8 @@
     "compareHint": "Modo Comparar: compare o desempenho dos modelos em uma tarefa",
     "factory": "Factory",
     "factoryHint": "Modo Factory: execute agentes em itens de trabalho",
-    "factoryWaiting": "Algo está esperando por você",
-    "factoryWaitingName": "Factory, algo está esperando por você"
+    "factoryWaiting": "Algo precisa de você",
+    "factoryWaitingName": "Factory, algo precisa de você"
   },
   "search": {
     "label": "Pesquisar no {product}",
@@ -283,7 +283,8 @@
       "artifact": "Artefatos",
       "attachment": "Anexos",
       "schedule": "Agendamentos",
-      "pin": "Fixados"
+      "pin": "Fixados",
+      "codeTask": "Tarefas de código"
     },
     "recentTasks": "Tarefas recentes",
     "failed": "A pesquisa falhou.",
@@ -357,6 +358,9 @@
     "runs": "{count, plural, one {# execução} other {# execuções}}",
     "agentWorking": "{agent} está trabalhando nesta tarefa",
     "active": "Ativa",
+    "updatedUnseen": "Atualizada desde a última vez que você a abriu",
+    "finishedUnseen": "Concluída desde a última vez que você a abriu",
+    "failedUnseen": "Falhou desde a última vez que você a abriu",
     "taskMenu": "Menu da tarefa",
     "scheduledTask": "Tarefa agendada",
     "expand": "Expandir barra lateral",
@@ -398,6 +402,7 @@
     },
     "settings": "Configurações",
     "openSettings": "Abrir configurações",
+    "close": "Fechar barra lateral",
     "more": "Mais",
     "viewAll": "Ver tudo →"
   },

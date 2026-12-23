@@ -13,7 +13,7 @@ import {
   storeProjectImage, uploadPastedImage, type PageImageUploadResult, type ProjectImageResult,
 } from './imageIntake';
 import { usePageImages } from './usePageImages';
-import { STATE_ANSWERS, WAITING_ASK_KINDS, type TrayRowAnswer } from './trayModel';
+import { STATE_ANSWERS, type TrayRowAnswer } from './trayModel';
 import { FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_LIBRARY_ATTACHMENT_PATH, FACTORY_LIBRARY_FOLDER_TREE_PATH, FACTORY_LIBRARY_PAGES_PATH, LIBRARY_FOLDER_LEVEL_MAX, LIBRARY_FOLDER_LEVEL_PART, LIBRARY_MAX_BODY_BYTES, LIBRARY_MAX_FILE_BYTES, LIBRARY_MAX_TITLE_CHARS, LIBRARY_WATCH_ENTRY_LIMIT } from '../../../../shared/factory-contract';
 import {
   ANALYSIS_KINDS, applyPageAction, deleteArchivedPage, DELETABLE_KINDS, FIRST_READ_REFUSALS, moveToTrash, PAGE_ACTOR_KINDS, PAGE_FILE_ORIGINS,
@@ -26,7 +26,7 @@ import {
   type FolderLevel, type FolderNode,
 } from './pages';
 import { saveFailure, type SaveFailure } from './usePageSave';
-import { openedAhead, type AskKind } from '../asks/types';
+import { openedAhead, WAITING_ASK_KINDS, type AskKind } from '../asks/types';
 import type { FactoryEventSource } from '../../../../shared/factory-contract';
 
 vi.mock('../../api', async importOriginal => ({

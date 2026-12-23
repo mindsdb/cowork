@@ -105,12 +105,14 @@
     "factoryBuiltin": "{name}은(는) Factory 기본 제공 스킬입니다. 스킬에서 맞춤 설정하거나 다른 이름으로 저장하세요.",
     "sharingKept": "기존 스킬을 덮어써서 저장했습니다. 사용할 수 있는 사용자는 변경되지 않았으니 스킬 페이지에서 설정하세요.",
     "saveFailed": "스킬을 저장하지 못했습니다.",
-    "saved": "저장됨",
-    "draft": "초안 · 저장되지 않음",
-    "download": "스킬 다운로드",
+    "saved": "스킬 · 저장됨",
+    "draft": "스킬 초안 · 저장되지 않음",
+    "download": "다운로드",
     "saving": "저장 중…",
     "readOnly": "읽기 전용",
-    "save": "스킬 저장"
+    "save": "스킬 저장",
+    "downloadFile": "{filename} 다운로드",
+    "preview": "스킬 미리 보기: {name}"
   },
   "skillDetail": {
     "you": "나",
@@ -140,6 +142,10 @@
       "none": "없음",
       "invalidName": "이름은 64자 이내로 영문 소문자와 숫자를 사용하세요. 단어 사이는 하이픈 하나로 구분하세요.",
       "invalidAgents": "각 에이전트에 지정한 스킬 이름을 확인하세요.",
+      "steps": "단계",
+      "stepsHelp": "단계를 쉼표로 구분하세요. 응답을 기다리려면 (stop)을 추가하세요.",
+      "inheritSteps": "상속한 단계 사용",
+      "invalidSteps": "각 단계를 id: 이름 형식으로 입력하거나 기본 작업 단계의 ID로 위치를 지정하세요.",
       "invalidRequires": "스킬 이름은 쉼표로 구분하세요. 각 이름은 64자 이내로 영문 소문자와 숫자를 사용하고 단어 사이는 하이픈 하나로 구분하세요."
     },
     "noEditPermission": "이 공유 스킬을 편집할 권한이 없습니다.",

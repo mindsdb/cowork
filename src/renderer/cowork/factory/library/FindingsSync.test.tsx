@@ -1,9 +1,10 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { FindingsSyncState, FindingsSyncTarget } from '../../../../shared/factory-contract';
 import { authFetch } from '../../api';
 import { readFindingsSync, resolveFindingsSync, retryFindingsSync, setFindingsSyncConsent } from '../workItems';
+import { useFindingsSync } from './FindingsSync';
 import { LibraryPage } from './LibraryPage';
 import type { PageDetail } from './pages';
 import { emptyTrayAnswer } from './trayFixtures';
@@ -37,7 +38,7 @@ const linked: FindingsSyncState = {
 };
 
 function server(start: FindingsSyncState = local, current = { ...page }) {
-  const store = { state: start, current, versionReads: [] as number[], pageReads: 0 };
+  const store = { state: start, current, localBody: current.body_markdown.replace('Remote text', 'Retained local text'), versionReads: [] as number[], pageReads: 0 };
   vi.mocked(readFindingsSync).mockImplementation(async () => store.state);
   vi.mocked(retryFindingsSync).mockImplementation(async () => store.state);
   vi.mocked(authFetch).mockImplementation(async url => {
@@ -55,7 +56,7 @@ function server(start: FindingsSyncState = local, current = { ...page }) {
       return Response.json({
         page_id: page.page_id, version: Number(version), base_version: 1, sha256: 'a', actor: { kind: 'user', id: 'me' },
         summary: null, restored_from: null, created_at: page.updated_at,
-        body_markdown: Number(version) === 2 ? store.current.body_markdown.replace('Remote text', 'Retained local text') : store.current.body_markdown,
+        body_markdown: Number(version) === 2 ? store.localBody : store.current.body_markdown,
       });
     }
     return Response.json({}, { status: 404 });
@@ -82,6 +83,27 @@ it('shows a local page, then uses a fresh page and destination when the same rea
   expect(screen.getByText('On Linear · ENG-12')).toBeVisible();
   expect(retryFindingsSync).toHaveBeenCalledTimes(2);
   expect(store.pageReads).toBeGreaterThanOrEqual(2);
+});
+
+it('lets the newly opened document act while the previous document is still saving', async () => {
+  vi.mocked(retryFindingsSync).mockImplementation(async id => ({ ...local, page_id: id }));
+  const view = renderHook(({ id }) => useFindingsSync(id, id, 1, true, true), { initialProps: { id: 'one' } });
+  await waitFor(() => expect(view.result.current.state?.page_id).toBe('one'));
+  let finishFirst!: (state: FindingsSyncState) => void;
+  act(() => { void view.result.current.run(() => new Promise(resolve => { finishFirst = resolve; })); });
+  expect(view.result.current.busy).toBe(true);
+
+  view.rerender({ id: 'two' });
+  await waitFor(() => expect(view.result.current.state?.page_id).toBe('two'));
+  expect(view.result.current.busy).toBe(false);
+  let finishSecond!: (state: FindingsSyncState) => void;
+  act(() => { void view.result.current.run(() => new Promise(resolve => { finishSecond = resolve; })); });
+  await act(async () => { finishFirst({ ...linked, page_id: 'one' }); });
+  expect(view.result.current.busy).toBe(true);
+  expect(view.result.current.state).toMatchObject({ page_id: 'two', state: 'local' });
+  await act(async () => { finishSecond({ ...linked, page_id: 'two' }); });
+  expect(view.result.current.busy).toBe(false);
+  expect(view.result.current.state).toMatchObject({ page_id: 'two', state: 'synced' });
 });
 
 it('asks about the displayed ticket and connection before future writes, and can stop them', async () => {
@@ -116,6 +138,25 @@ it.each(['apply', 'discard'] as const)('reads the two retained versions and scop
   await user.click(screen.getByRole('button', { name: action === 'apply' ? 'Apply my change' : 'Discard' }));
   expect(resolveFindingsSync).toHaveBeenCalledWith('one', { action, destination, common_version: 3, conflict_version: 2 });
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull());
+});
+
+it('highlights the inserted words and leaves the shared error code unchanged on both sides', async () => {
+  const registry = new Map<string, Set<Range>>();
+  vi.stubGlobal('Highlight', Set);
+  vi.stubGlobal('CSS', Object.assign(Object.create(globalThis.CSS ?? {}), { highlights: registry }));
+  const store = server({ ...linked, state: 'conflict', common_version: 3, conflict_version: 2 },
+    { ...page, version: 3, head_version: 3, body_markdown: '- **Retry.** A 429 retries too. A 404 fails at once.' });
+  store.localBody = '- **Retry.** A 404 fails at once and logs the response body.';
+  const view = render(<LibraryPage {...props} summary={store.current} opened={store.current} />);
+  try {
+    await screen.findByRole('group', { name: 'Your change · kept here' });
+    const text = (name: string) => Array.from(registry.get(name) ?? [], range => range.toString());
+    expect(text('library-findings-linear')).toEqual(['A 429 retries too.']);
+    expect(text('library-findings-local')).toEqual(['and logs the response body']);
+  } finally {
+    view.unmount();
+    vi.unstubAllGlobals();
+  }
 });
 
 it('keeps the local text readable offline and retries the same document', async () => {

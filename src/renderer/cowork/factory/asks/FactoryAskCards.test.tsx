@@ -2753,7 +2753,7 @@ describe('a sign-off that says what it leads to', () => {
       expect(radios.map(radio => radio.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false', 'false', 'false']);
       /* The help is each row's tooltip, never its title, and describes the row from a hidden copy. */
       expect(radios.filter(radio => radio.hasAttribute('title'))).toEqual([]);
-      expect(radios[0]).toHaveAccessibleDescription('your Claude plan Runs your own Claude Code in a terminal, on your own sign-in.');
+      expect(radios[0]).toHaveAccessibleDescription('your Claude plan Runs your own Claude Code in a terminal, on your own sign-in. Sign-in can’t be checked');
       expect(radios.map(radio => radio.tabIndex)).toEqual([0, -1, -1, -1, -1]);
       /* The arrows move to the next or the previous row and check it, and Home to the first. */
       const checked = () => within(rows).getAllByRole('radio').map(radio => radio.getAttribute('aria-checked'));

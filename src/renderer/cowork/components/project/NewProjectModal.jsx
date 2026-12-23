@@ -51,7 +51,7 @@ function FileList({ files, onRemove }) {
       {files.map((f, i) => (
         <div
           key={`${f.name}-${i}`}
-          className="flex items-center gap-2 py-[6px] px-[10px] rounded-[6px] bg-surface-2 border border-solid border-line font-[family-name:var(--font-body)] text-sm text-ink-2"
+          className="flex items-center gap-2 py-1.5 px-2.5 rounded-md bg-surface-2 border border-solid border-line font-[family-name:var(--font-body)] text-sm text-ink-2"
         >
           <span className="inline-flex text-ink-3">{Ico.doc(14)}</span>
           <span className="flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{f.name}</span>
@@ -63,7 +63,7 @@ function FileList({ files, onRemove }) {
               type="button"
               onClick={() => onRemove(i)}
               aria-label={t('newProjectModal.remove')}
-              className="bg-transparent border-0 p-0 text-ink-4 hover:text-danger cursor-pointer inline-grid place-items-center w-[20px] h-[20px] rounded-[4px]"
+              className="bg-transparent border-0 p-0 text-ink-4 hover:text-danger cursor-pointer inline-grid place-items-center w-[20px] h-[20px] rounded"
             >×</button>
           </Tooltip>
         </div>
@@ -306,7 +306,7 @@ export default function NewProjectModal({ open, suspended = false, onClose, onCr
         onClose={onClose}
       />
       <ModalBody>
-        <div className="flex flex-col gap-[14px]">
+        <div className="flex flex-col gap-3.5">
           <Field label={t('newProjectModal.nameLabel')}>
             <Input
               ref={nameRef}
@@ -356,7 +356,7 @@ export default function NewProjectModal({ open, suspended = false, onClose, onCr
             optional
             help={
               <>
-                {t('newProjectModal.savedAs')} <code className="font-[family-name:var(--font-mono)] bg-surface-2 py-[1px] px-[5px] rounded-[3px] text-ink-3">.anton/anton.md</code>
+                {t('newProjectModal.savedAs')} <code className="font-[family-name:var(--font-mono)] bg-surface-2 py-[1px] px-1 rounded-[3px] text-ink-3">.anton/anton.md</code>
               </>
             }
           >
@@ -402,7 +402,7 @@ export default function NewProjectModal({ open, suspended = false, onClose, onCr
                   <>
                     <span
                       title={folderPath}
-                      className="flex-1 min-w-0 font-[family-name:var(--font-mono)] text-[12px] text-ink-3 overflow-hidden text-ellipsis whitespace-nowrap [direction:rtl] text-left"
+                      className="flex-1 min-w-0 font-[family-name:var(--font-mono)] text-sm text-ink-3 overflow-hidden text-ellipsis whitespace-nowrap [direction:rtl] text-left"
                     >
                       {/* The box cuts a long path at its start; the path itself reads left to right, so its leading slash stays in front. */}
                       <bdi dir="ltr">{folderPath}</bdi>
@@ -438,14 +438,14 @@ export default function NewProjectModal({ open, suspended = false, onClose, onCr
             />
           )}
 
-          <div className="flex flex-col gap-[6px]">
+          <div className="flex flex-col gap-1.5">
             <span className="text-sm font-medium text-ink-2">{t('newProjectModal.filesLabel')} <span className="font-normal text-ink-4">{t('newProjectModal.optional')}</span></span>
             <div
               onDragOver={(e) => { e.preventDefault(); setDragActive(true); }}
               onDragLeave={() => setDragActive(false)}
               onDrop={onDrop}
               onClick={() => !busy && fileInputRef.current?.click()}
-              className="py-[22px] px-4 rounded-[9px] text-ink-3 font-[family-name:var(--font-body)] text-[13px] text-center [transition:border-color_var(--dur-hover)_ease,background_var(--dur-hover)_ease,color_var(--dur-hover)_ease]"
+              className="py-[22px] px-4 rounded-[9px] text-ink-3 font-[family-name:var(--font-body)] text-13 text-center [transition:border-color_var(--dur-hover)_ease,background_var(--dur-hover)_ease,color_var(--dur-hover)_ease]"
               style={{
                 // Dynamic (dragActive / busy) — the fill, dashed border colour,
                 // and cursor all depend on drag + busy state.
@@ -462,7 +462,7 @@ export default function NewProjectModal({ open, suspended = false, onClose, onCr
               <div className="font-medium text-ink-2">
                 {t('newProjectModal.dropFiles')} <span className="text-accent">{t('newProjectModal.clickToBrowse')}</span>
               </div>
-              <div className="text-[11.5px] text-ink-4 mt-1">
+              <div className="text-sm text-ink-4 mt-1">
                 {t('newProjectModal.dropHint')}
               </div>
             </div>

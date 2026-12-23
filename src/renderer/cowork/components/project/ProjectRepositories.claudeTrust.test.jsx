@@ -182,7 +182,8 @@ describe("the Repositories card's Claude Code trust", { timeout: 20_000 }, () =>
     await screen.findByText('api', { selector: 'span.font-medium' });
     await waitFor(() => expect(trustReads()).toBe(1));
     await user.click(screen.getByRole('button', { name: 'Repositories' }));
-    expect(screen.queryByText('api', { selector: 'span.font-medium' })).toBeNull();
+    // A closed rail card keeps its body mounted, hidden.
+    expect(screen.getByText('api', { selector: 'span.font-medium' })).not.toBeVisible();
     resources = [...resources, repository('auth', '/Users/me/code/auth')];
     changeProjects();
     const dialog = await screen.findByRole('dialog', { name: TITLE });

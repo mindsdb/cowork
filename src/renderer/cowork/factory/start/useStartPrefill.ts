@@ -8,9 +8,8 @@ import { useFactoryAccessReturns } from '../account/useFactoryAccount';
    Start that sent a Mode pick, or one the sidecar refused because the
    project's mode changed since its Start box read it. A pick changes the mode
    the project's next work item starts in (cowork-server's project_modes), and
-   a Start box stays mounted while its panel is hidden, as the Welcome panel's
-   and Start work's both do, so every Start box of the project reads its
-   opening again. */
+   a Start box stays mounted while its panel is hidden, so every Start box of
+   the project reads its opening again. */
 const modePicks = new Map<string, number>();
 const modePickListeners = new Set<() => void>();
 

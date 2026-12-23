@@ -105,10 +105,6 @@
     "progress": {
       "title": "Fortschritt"
     },
-    "card": {
-      "collapse": "Einklappen",
-      "expand": "Ausklappen"
-    },
     "showMore": {
       "less": "Weniger anzeigen",
       "more": "+ {count} weitere"
@@ -144,6 +140,10 @@
       "haveCopyTitle": "Sie haben bereits eine Kopie. Löschen Sie sie, um die App erneut zu duplizieren.",
       "duplicateAriaLabel": "{name} duplizieren",
       "duplicatedToast": "In dieses Projekt dupliziert."
+    },
+    "toggle": {
+      "collapse": "Bereich reduzieren",
+      "expand": "Bereich erweitern"
     },
     "workingFolders": {
       "title": "Arbeitsordner",
@@ -271,8 +271,8 @@
     "compareHint": "Vergleichsmodus: Vergleichen, wie Modelle eine Aufgabe lösen",
     "factory": "Factory",
     "factoryHint": "Factory-Modus: Agenten an Arbeitselementen arbeiten lassen",
-    "factoryWaiting": "Etwas wartet auf Sie",
-    "factoryWaitingName": "Factory, etwas wartet auf Sie"
+    "factoryWaiting": "Etwas braucht Sie",
+    "factoryWaitingName": "Factory, etwas braucht Sie"
   },
   "search": {
     "label": "{product} durchsuchen",
@@ -283,7 +283,8 @@
       "artifact": "Artefakte",
       "attachment": "Anhänge",
       "schedule": "Zeitpläne",
-      "pin": "Angeheftet"
+      "pin": "Angeheftet",
+      "codeTask": "Code-Aufgaben"
     },
     "recentTasks": "Letzte Aufgaben",
     "failed": "Suche fehlgeschlagen.",
@@ -357,6 +358,9 @@
     "runs": "{count, plural, one {# Ausführung} other {# Ausführungen}}",
     "agentWorking": "{agent} arbeitet an dieser Aufgabe",
     "active": "Aktiv",
+    "updatedUnseen": "Seit dem letzten Öffnen aktualisiert",
+    "finishedUnseen": "Seit dem letzten Öffnen abgeschlossen",
+    "failedUnseen": "Seit dem letzten Öffnen fehlgeschlagen",
     "taskMenu": "Aufgabenmenü",
     "scheduledTask": "Geplante Aufgabe",
     "expand": "Seitenleiste ausklappen",
@@ -398,6 +402,7 @@
     },
     "settings": "Einstellungen",
     "openSettings": "Einstellungen öffnen",
+    "close": "Seitenleiste schließen",
     "more": "Mehr",
     "viewAll": "Alle anzeigen →"
   },

@@ -105,16 +105,12 @@
     "progress": {
       "title": "Progress"
     },
-    "card": {
-      "collapse": "Collapse",
-      "expand": "Expand"
-    },
     "showMore": {
       "less": "Show less",
       "more": "+ {count} more"
     },
     "scheduled": {
-      "title": "Scheduled Tasks",
+      "title": "Scheduled tasks",
       "empty": "Nothing scheduled here yet."
     },
     "artifacts": {
@@ -144,6 +140,10 @@
       "haveCopyTitle": "You have a copy. Delete it to duplicate the app again.",
       "duplicateAriaLabel": "Duplicate {name}",
       "duplicatedToast": "Duplicated into this project."
+    },
+    "toggle": {
+      "collapse": "Collapse panel",
+      "expand": "Expand panel"
     },
     "workingFolders": {
       "title": "Working folders",
@@ -271,8 +271,8 @@
     "compareHint": "Compare Mode: Compare how models perform on a task",
     "factory": "Factory",
     "factoryHint": "Factory Mode: Run agents on work items",
-    "factoryWaiting": "Something waits on you",
-    "factoryWaitingName": "Factory, something waits on you"
+    "factoryWaiting": "Something needs you",
+    "factoryWaitingName": "Factory, something needs you"
   },
   "search": {
     "label": "Search {product}",
@@ -283,7 +283,8 @@
       "artifact": "Artifacts",
       "attachment": "Attachments",
       "schedule": "Schedules",
-      "pin": "Pins"
+      "pin": "Pins",
+      "codeTask": "Code tasks"
     },
     "recentTasks": "Recent tasks",
     "failed": "Search failed.",
@@ -357,6 +358,9 @@
     "runs": "{count, plural, one {# run} other {# runs}}",
     "agentWorking": "{agent} is working on this task",
     "active": "Active",
+    "updatedUnseen": "Updated since you last opened it",
+    "finishedUnseen": "Finished since you last opened it",
+    "failedUnseen": "Failed since you last opened it",
     "taskMenu": "Task menu",
     "scheduledTask": "Scheduled task",
     "expand": "Expand sidebar",
@@ -398,6 +402,7 @@
     },
     "settings": "Settings",
     "openSettings": "Open Settings",
+    "close": "Close sidebar",
     "more": "More",
     "viewAll": "View all →"
   },

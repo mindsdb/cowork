@@ -80,11 +80,18 @@ import {
  *    Codex writer whose tab this app hosts, what its screen says of its turn
  *    (claude-screen.ts's readScreenTurn; codex-screen.ts's readCodexTurn,
  *    from the state Codex reports), `working` or `idle` only on a positive
- *    sign. The send carries it as `screen`, with the session it
- *    read, and carries none when the screen can't tell. The sidecar ignores
- *    a read of any session other than the writer it resolves, so a writer
- *    that changed in between takes nothing from it. The read waits first
- *    for an Enter the window holds in the tab (step 2).
+ *    sign, and whether its input box reads clear (the screen check of
+ *    step 4 reads `clear`: the box shows, is empty and nothing covers it).
+ *    The send carries both as `screen` (screenReadOf), with the session it
+ *    read, and carries none when the screen reads neither. A box that reads
+ *    clear goes as `box: 'clear'`, and the sidecar then answers the writer
+ *    idle or working from the turn, whatever its own record of the agent
+ *    says (an open ask, the list's waitingFor, a watch level). Every
+ *    release, retry and text record write carries the same read. The
+ *    sidecar ignores a read of any session other than the writer it
+ *    resolves, so a writer that changed in between takes nothing from it.
+ *    The read waits first for an Enter the window holds in the tab
+ *    (step 2).
  * 1. Posts the send to the sidecar this app spawned, with the bearer token,
  *    the window proof and the launch's app secret (launchSidecarTarget). The
  *    sidecar resolves the writer from the page record and answers `to_type`,
@@ -141,7 +148,8 @@ import {
  *    which ends a pause of factory-m0's (SendContext.screenIdleClear): the
  *    screen reads the turn idle, or it can't tell, as after an interrupted
  *    turn under a footer with no "? for shortcuts", and the sidecar answered
- *    the writer idle. With it goes how long before the prompt read step 4
+ *    the writer idle with no busy agent list row over that answer (step 4).
+ *    With it goes how long before the prompt read step 4
  *    took its input mark, so a recalled key old enough to show on that screen
  *    holds nothing (SendContext.sinceMarkMs). A prompt that isn't clear
  *    holds the send with `input_not_clear` and logs its cause with no text,
@@ -155,29 +163,32 @@ import {
  *    A draft holds it with `unsent_text`, unless the user picked Send
  *    anyway.
  * 4. For a Claude Code writer, first reads Claude Code's own agent list
- *    afresh (agent-list.ts, through readAgent), or for a queued item whose
- *    release answered the writer working, its last poll, so the text goes at
- *    once. A last poll that shows the writer waiting on the user may predate
- *    the answer that let the sidecar release the item, so the list is read
- *    afresh once more, still before the mark and the screen read, and that
- *    read decides. Then it takes the typing's
+ *    afresh (agent-list.ts, through readAgent), since a last poll can
+ *    predate a dialog that opened since, or the answer that closed one.
+ *    Then it takes the typing's
  *    input mark and reads the tab's rendered screen (the screen check,
  *    claude-screen.ts), both before the prompt check, so that a key during
  *    any await counts against the send: the typing stops at a key since the
  *    mark. A screen read that timed out is read once more, and one that
  *    still can't be read blocks with its reason: `unread` for a timeout,
  *    which passes, and `no_mirror`, `mirror_dropped` or `host_gone`, which
- *    last as long as the tab's pty host. The agent list's row then
- *    decides with the screen's turn (agentListHold): a row that waits on the
- *    user (`waitingFor`) holds the send with `needs_you`, and a row that
- *    reads busy while the sidecar answered the writer idle holds it with
- *    `no_input_state` unless the screen reads the turn idle, since the hooks
- *    then missed a turn or the list is behind. The user's Send now types
- *    whatever the writer's turn, so for it the busy row holds nothing, and
- *    its `waitingFor` still does. A send that waited behind
- *    another to the same terminal whose Enter went in reads the writer as
- *    working, whatever the sidecar answered: that Enter started the turn
- *    the list reads busy. No row (no poll listed the
+ *    last as long as the tab's pty host. The agent list's row holds the
+ *    send only where the screen doesn't read the box clear (agentListHold):
+ *    there a row that waits on the user (`waitingFor`) holds it with
+ *    `needs_you`, and a row that reads busy while the sidecar answered the
+ *    writer idle holds it with `no_input_state` unless the screen reads the
+ *    turn idle, since the hooks then missed a turn or the list is behind. A
+ *    box the screen reads clear (it shows, is empty and nothing covers it)
+ *    takes the message whether or not a turn runs, so neither row holds it
+ *    there, and a busy row over the sidecar's idle answer reads the writer
+ *    as working. Where Cowork's Enter would interrupt a turn or answer a
+ *    permission prompt, the checks of step 5 still hold it: the pty host's
+ *    dialog check, the Enter hold for a tool call that may still ask, and
+ *    Responsive mode's interrupting Enter. The user's Send now types
+ *    whatever the writer's turn, so for it the busy row holds nothing. A
+ *    send that waited behind another to the same terminal whose Enter went
+ *    in reads the writer as working, whatever the sidecar answered: that
+ *    Enter started the turn the list reads busy. No row (no poll listed the
  *    tab in time) leaves the hooks and the screen to decide. The screen must
  *    read `clear`, or for Send anyway an input whose glyph row shows and
  *    that nothing blocks. Otherwise the send is held with
@@ -492,14 +503,15 @@ export type TraySender = (request: TraySendIpcRequest) => Promise<TraySendOutcom
 export type TrayRetrier = (request: TrayRetryIpcRequest) => Promise<TrayRetryOutcome | AntonTrayHandoff>;
 
 /* What a queued item's release check reads of its Claude Code or Codex
-   tab's screen: the writer's turn as a send carries it (TrayRelease.screen),
-   or null when the screen can't tell; whether a dialog shows
+   tab's screen: the screen read a send carries (TrayRelease.screen, built by
+   screenReadOf), with the writer's turn and whether the box reads clear, or
+   null when the screen reads neither; whether a dialog shows
    (claude-screen.ts's dialogShows: no input box, or a dialog under it; for
    Codex, codex-screen.ts's `dialog` blocker), which keeps Send now off;
    whether the input reads `clear` for typing, with the blocker that blocks
    it when one does, or shows text (the `text` verdict); and why the screen
    couldn't be read, which this read doesn't log, so the queue logs it once
-   per item. A tab this app doesn't host shows no turn, no dialog, no
+   per item. A tab this app doesn't host shows no screen read, no dialog, no
    blocker and no text, and reads clear. */
 export interface TabScreen {
   readonly turn: TrayScreenRead | null;
@@ -1266,16 +1278,42 @@ function sendNowOffOf(verdict: ScreenVerdict, read: ClaudeAgentRead | null, idle
   return keyAgeMs < KEY_ECHO_MS ? 'recent_key' : null;
 }
 
-/* Why the agent list's read holds a send, or null when it doesn't: the
-   writer waits on the user, or the list reads busy what the sidecar answered
-   idle while the screen, read after the list, reads the turn working or
-   can't tell. A screen that reads the turn idle says the list is behind. */
-export function agentListHold(
+/* The screen read a send, a retry, a release or a text record write posts
+   for a hosted tab (TrayScreenRead): the turn the screen reads, and `box:
+   'clear'` when the verdict reads the input box clear (it shows, is empty
+   and nothing covers it). The sidecar then answers the writer idle or
+   working from the turn, whatever its own record of the agent says. Null
+   when the screen reads neither. */
+export function screenReadOf(sessionId: string, turn: TrayScreenTurn | null, verdict: ScreenVerdict): TrayScreenRead | null {
+  if (verdict.kind === 'clear') return { session_id: sessionId, turn, box: 'clear' };
+  return turn && { session_id: sessionId, turn };
+}
+
+/* Whether the agent list reads busy what the sidecar answered idle while
+   the screen, read after the list, reads the turn working or can't tell:
+   the hooks missed a turn, or the list is behind. A screen that reads the
+   turn idle says the list is behind. */
+function listBusyOverIdle(
   read: ClaudeAgentRead | null, writerState: TraySendAnswer['writer_state'], screenTurn: TrayScreenTurn | null,
+): boolean {
+  return read?.status === 'busy' && writerState === 'idle' && screenTurn !== 'idle';
+}
+
+/* Why the agent list's read holds a send, or null when it doesn't. The list
+   holds only where the screen shows something over the box: there a row
+   that waits on the user (`waitingFor`) holds the send with `needs_you`,
+   and a row that reads busy over the sidecar's idle answer
+   (listBusyOverIdle) holds it with `no_input_state`. A box the screen reads
+   clear (it shows, is empty and nothing covers it) takes the message
+   whatever the list says, and the screen's own checks decide. Text in the
+   box holds the send with `unsent_text` past this check, so Send anyway
+   can type it. */
+export function agentListHold(
+  read: ClaudeAgentRead | null, writerState: TraySendAnswer['writer_state'], screenTurn: TrayScreenTurn | null, verdict: ScreenVerdict,
 ): TrayQueuedReason | null {
-  if (!read) return null;
+  if (!read || verdict.kind !== 'blocked') return null;
   if (read.waitingFor !== null) return 'needs_you';
-  return read.status === 'busy' && writerState === 'idle' && screenTurn !== 'idle' ? 'no_input_state' : null;
+  return listBusyOverIdle(read, writerState, screenTurn) ? 'no_input_state' : null;
 }
 
 /* A take-back key's evidence when its own reads didn't find the message
@@ -1708,9 +1746,10 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
     while (terminal.submitHeld() && deps.clock.now() < until) await deps.clock.sleep(HELD_SUBMIT_POLL_MS);
   }
 
-  /* What the page's writer's screen says of its turn just before the send:
-     its session and the turn, or null when the screen can't tell or the
-     writer isn't a Claude Code or Codex tab this app hosts. */
+  /* What the page's writer's screen reads just before the send
+     (screenReadOf): its session, its turn and whether its box reads clear,
+     or null when the screen reads neither or the writer isn't a Claude Code
+     or Codex tab this app hosts. */
   async function screenTurnOf(pageId: string, to: TrayRecipientKind): Promise<TrayScreenRead | null> {
     const listed = await callSidecar(deps, {
       method: 'GET', path: `${FACTORY_TRAY_NOTES_PATH}?page_id=${encodeURIComponent(pageId)}`, timeoutMs,
@@ -1722,7 +1761,7 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
   }
 
   /* What the session's Claude Code or Codex tab shows (TabScreen). A tab
-     this app doesn't host shows nothing. */
+     this app doesn't host shows nothing, and posts no screen read. */
   async function tabScreen(sessionId: string, logUnread: boolean): Promise<TabScreen> {
     const terminal = deps.terminal(sessionId);
     if (!terminal) return { turn: null, dialog: false, clear: true, blocker: null, boxText: false, unread: null };
@@ -1730,10 +1769,9 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
     await untilHeldSubmitLands(terminal);
     const read = await readScreen(terminal, logUnread);
     if (terminal.harness === 'codex_tab') {
-      const turn = readCodexTurn(screenOf(read));
       const verdict = codexVerdictOf(read);
       return {
-        turn: turn && { session_id: sessionId, turn },
+        turn: screenReadOf(sessionId, readCodexTurn(screenOf(read)), verdict),
         dialog: verdict.kind === 'blocked' && verdict.blocker === 'dialog',
         clear: verdict.kind === 'clear',
         blocker: verdict.kind === 'blocked' ? verdict.blocker : null,
@@ -1742,10 +1780,9 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
       };
     }
     const editorMode = await terminal.editorMode();
-    const turn = readScreenTurn(screenOf(read), editorMode);
     const verdict = verdictOf(read, editorMode);
     return {
-      turn: turn && { session_id: sessionId, turn },
+      turn: screenReadOf(sessionId, readScreenTurn(screenOf(read), editorMode), verdict),
       dialog: read.kind === 'read' && dialogShows(read.screen),
       clear: verdict.kind === 'clear',
       blocker: verdict.kind === 'blocked' ? verdict.blocker : null,
@@ -1877,20 +1914,26 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
     if (restarted()) return notTyped(queued('not_delivered'));
     /* No await from here to typeMessage's first check of the mark. */
     const turn = claude ? readScreenTurn(screenOf(read), editorMode) : readCodexTurn(screenOf(read));
+    const screen = claude ? verdictOf(read, editorMode) : codexVerdictOf(read);
     /* An Enter of a send this one waited behind started a turn the
        sidecar's answer may not know of: the writer works. */
-    const writerState = slot.afterEnter ? 'working' : job.writerState;
+    const answered = slot.afterEnter ? 'working' : job.writerState;
     /* Send now types whatever the writer's turn, so the list's busy read
-       holds nothing; its waitingFor still does. */
-    const held = agentListHold(agentRead, job.sendNow ? 'working' : writerState, turn);
+       holds nothing. The list holds only where the screen doesn't read the
+       box clear (agentListHold). */
+    const listState = job.sendNow ? 'working' : answered;
+    const held = agentListHold(agentRead, listState, turn, screen);
     if (held) {
       diagnostic(LOGGER, 'INFO', `factory_tray_agent_list_${held}`);
       return notTyped(queued(held));
     }
-    const screen = claude ? verdictOf(read, editorMode) : codexVerdictOf(read);
+    /* A list that reads busy over the sidecar's idle answer, over a box the
+       screen reads clear, types: the writer works on a turn the hooks
+       missed, as after an Enter this send waited behind. */
+    const writerState = listBusyOverIdle(agentRead, listState, turn) ? 'working' : answered;
     /* The writer is idle: the screen reads the turn idle, or can't tell and
-       the sidecar answered idle, as after an interrupted turn under a
-       footer with no idle sign. */
+       the sidecar answered idle with no busy list row over that answer, as
+       after an interrupted turn under a footer with no idle sign. */
     const idle = turn === 'idle' || (turn === null && writerState === 'idle');
     /* A Codex tab's composer stands for its prompt (step 4). */
     const input = claude ? terminal.promptInput({

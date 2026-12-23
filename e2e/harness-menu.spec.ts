@@ -46,7 +46,10 @@ test('Factory can pick Codex on your sign-in, and says when its CLI is missing',
   await page.getByRole('button', { name: /^Agents.*Claude · your sign-in$/ }).click();
   const menu = page.getByRole('menu', { name: 'Who runs Plan' });
   const rows = menu.getByRole('menuitemradio');
-  await expect(rows).toHaveText([/^Claude · your sign-in/, /^Claude · MindsHub/, /^Codex · MindsHub/, /^Codex · your sign-in/, /^Antonyour MindsHub credits, or your provider key/]);
+  await expect(rows).toHaveText([/^Claude · your sign-in/, /^Claude · MindsHub/, /^Codex · MindsHub/, /^Codex · your sign-in/, /^Anton/]);
+  await expect(menu.getByRole('menuitemradio', { name: 'Anton', exact: true })).toHaveAccessibleDescription(
+    /^your MindsHub credits, or your provider key .* Sign-in can’t be checked$/,
+  );
   const own = menu.getByRole('menuitemradio', { name: 'Codex · your sign-in', exact: true });
   // The row's tooltip shows its help, then the missing CLI on a line of its own.
   await expect(own).not.toHaveAttribute('title');
@@ -54,10 +57,11 @@ test('Factory can pick Codex on your sign-in, and says when its CLI is missing',
   const tip = page.locator('.harness-menu__tip');
   await expect(tip).toBeVisible();
   await expect(tip).toHaveText(/^Runs your own Codex CLI in a terminal, on your ChatGPT plan or OpenAI key\.\nThe Codex CLI isn't installed on this computer$/);
-  await expect(own).toHaveAccessibleDescription(/The Codex CLI isn't installed on this computer$/);
+  await expect(own).toHaveAccessibleDescription(/The Codex CLI isn't installed on this computer Sign-in can’t be checked$/);
   await own.click();
   await expect(page.getByRole('button', { name: /^Agents.*Codex · your sign-in$/ })).toBeVisible();
-  await expect(page.getByRole('alert').filter({ hasText: "The Codex CLI isn't installed on this computer" })).toBeVisible();
+  // Create starts no agent, so the box needs no CLI. The first agent's card checks for it before its Start.
+  await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
 for (const installed of [true, false]) {

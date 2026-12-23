@@ -18,6 +18,7 @@ import {
 } from '../../shared/factory-contract';
 import { FACTORY_SIGNED_IN_HEADER, WINDOW_PROOF_HEADER } from '../../shared/server-launch';
 import { guardDocumentPreviewFrames, type GuardedFrame } from '../document-preview-guard';
+import { createServerFrameAccess, type ServerFrameAccess } from '../server-frame-access';
 import { serverTokenListener, type RequestGate, type ServerTokenListenerDeps } from '../server-token-listener';
 import { documentStoreRequest, libraryDocumentScope, trayStoreRequest } from './library-document';
 
@@ -70,21 +71,23 @@ describe("the window's tray routes", () => {
   });
 });
 
-function mainFrame(): { guard: ReturnType<typeof guardDocumentPreviewFrames>; main: GuardedFrame } {
-  const contents = new EventEmitter();
+function mainFrame(): { access: ServerFrameAccess; main: GuardedFrame } {
+  const contents = Object.assign(new EventEmitter(), { id: MAIN_CONTENTS_ID });
   const guard = guardDocumentPreviewFrames(contents);
+  const access = createServerFrameAccess({ inProjectHtmlPreview: (frame) => guard.mayReadPreviewAssets(frame) });
+  access.attachShellWindow(contents);
   const main: GuardedFrame = { frameTreeNodeId: 1, name: '', url: 'file:///app/index.html', parent: null };
   contents.emit('frame-created', {}, { frame: main });
-  return { guard, main };
+  return { access, main };
 }
 
 /* The listener as app.ts builds it, with the main window open and the store
    `current()` names. */
 function listener(current: () => { owner: string; orgId: string; storeRoot: string }, gate: RequestGate) {
-  const { guard, main } = mainFrame();
+  const { access, main } = mainFrame();
   const contents = new EventEmitter();
   const deps: ServerTokenListenerDeps = {
-    guard,
+    access,
     serverPort: () => SERVER_PORT,
     token: () => TOKEN,
     windowProof: () => PROOF,

@@ -10,7 +10,7 @@
   min-height: 0;
 }
 
-/* Start work, the rows and the Inbox's groups scroll; the status line after them keeps its place above the foot. */
+/* New, the rows and the Inbox's groups scroll; the status line after them keeps its place above the foot. */
 .factory-sidebar__scroll {
   display: flex;
   flex: 1 1 auto;
@@ -317,6 +317,10 @@ body[data-theme="dark"] .factory-workspace__bar {
   margin: 12px 10px 0;
   padding-top: 6px;
   border-top: 1px solid var(--line);
+}
+
+.factory-sidebar .factory-sidebar__item[data-open] {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
 }
 
 /* The work item in view: a bar on its left, a lighter fill and a heavier title. */

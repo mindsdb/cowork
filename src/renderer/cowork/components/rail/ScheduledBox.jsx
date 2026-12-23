@@ -41,7 +41,7 @@ function ScheduledList({ items, onSelect }) {
               padding: clickable ? '6px 8px' : 0,
               borderRadius: 6,
               fontFamily: FONT_BODY,
-              fontSize: 12.5, color: 'var(--ink-2)',
+              fontSize: 'var(--text-base)', color: 'var(--ink-2)',
               cursor: clickable ? 'pointer' : 'default',
               transition: clickable
                 ? 'background var(--dur-hover) ease, color var(--dur-hover) ease'
@@ -63,7 +63,7 @@ function ScheduledList({ items, onSelect }) {
               {label}
             </span>
             {s.cadence && (
-              <span className="text-xs text-ink-4">{s.cadence}</span>
+              <span className="text-sm text-ink-4">{s.cadence}</span>
             )}
           </Tag>
         );

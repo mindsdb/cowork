@@ -182,7 +182,7 @@ function SearchWorkspace() {
   return <>
     <button onClick={() => { tabs.open({ kind: 'workItem', id: 'other' }); tabs.focus('home'); }}>Open background tab</button>
     <FactoryWorkspace tabs={tabs} keysActive onOpenSearch={() => setOpen(true)}
-      startBox={<input aria-label="Welcome input" />} renderRoute={route => <p>{route.id}</p>} />
+      renderRoute={route => route.kind === 'start' ? <input aria-label="Task" /> : <p>{route.id}</p>} />
     <WorkspaceSearchModal factory accountKey="alice" open={open} openView={tabs.open} onClose={() => setOpen(false)}
       searchStore={searchStore} />
   </>;
@@ -193,7 +193,7 @@ it.each([false, true])('returns focus on cancel and focuses the view of the sele
   render(<SearchWorkspace />);
   const user = userEvent.setup();
   if (background) await user.click(screen.getByRole('button', { name: 'Open background tab' }));
-  const origin = screen.getByRole('textbox', { name: 'Welcome input' });
+  const origin = screen.getByRole('textbox', { name: 'Task' });
   await user.click(origin);
   fireEvent.keyDown(origin, { key: 'k', metaKey: true });
   await waitFor(() => expect(input()).toHaveFocus());
@@ -253,7 +253,7 @@ it('opens again on Cmd-K with the query typed last', async () => {
   authFetch.mockImplementation(async () => json([page]));
   render(<SearchWorkspace />);
   const user = userEvent.setup();
-  const origin = screen.getByRole('textbox', { name: 'Welcome input' });
+  const origin = screen.getByRole('textbox', { name: 'Task' });
   await user.click(origin);
   fireEvent.keyDown(origin, { key: 'k', metaKey: true });
   await waitFor(() => expect(input()).toHaveFocus());
@@ -308,7 +308,7 @@ function LibraryWorkspace() {
   return <ToastProvider>
     <button onClick={() => tabs.open({ kind: 'library' })}>Open the Library</button>
     <FactoryWorkspace tabs={tabs} keysActive onOpenSearch={() => setOpen(true)}
-      renderRoute={(route, context) => <FactoryViewContent route={route} context={context} inbox={inbox} requests={requests}
+      renderRoute={(route, context) => route.kind === 'library' && <FactoryViewContent route={route} context={context} inbox={inbox} requests={requests}
         loadProjects={async () => [{ id: 'auth', name: 'Auth' }]} serverOnline />} />
     <WorkspaceSearchModal factory accountKey="alice" open={open} openView={tabs.open} onClose={() => setOpen(false)}
       searchStore={searchStore} />

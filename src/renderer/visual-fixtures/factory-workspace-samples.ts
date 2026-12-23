@@ -33,7 +33,7 @@ export const CODEX_ASK_CASES = ['held', 'tab', 'plan'] as const;
 export type CodexAskCase = typeof CODEX_ASK_CASES[number];
 const CODEX_HOLD_MS = 30_000;
 export function codexAsk(codexCase: CodexAskCase, openedAt: number): FactoryAsk {
-  const opening = { session_id: 'codex-start', work_item_id: retry.id, agent_name: 'Start work', harness: 'codex_tab' as const,
+  const opening = { session_id: 'codex-start', work_item_id: retry.id, agent_name: 'Plan', harness: 'codex_tab' as const,
     source: 'hook' as const, opened_seq: 20, opened_at: new Date(openedAt).toISOString() };
   if (codexCase === 'plan') return ask('codex-plan', { ...opening, kind: 'question', summary: 'request_user_input', answerable_in: ['tab'] });
   const held = codexCase === 'held';
@@ -44,7 +44,7 @@ export function codexAsk(codexCase: CodexAskCase, openedAt: number): FactoryAsk 
 }
 /* The sync job at Plan, whose Codex tab waits on the ask. */
 export function codexSample(codexCase: CodexAskCase, openedAt: number) {
-  const startWork = agent('codex-start', retry.id, { harness: 'codex_tab', name: 'Start work', flow_agent: 'start_work',
+  const startWork = agent('codex-start', retry.id, { harness: 'codex_tab', name: 'Plan', flow_agent: 'start_work',
     group: 'needs_you', state: 'needs_you', line_code: 'needs_you', state_since: new Date(openedAt).toISOString(),
     pick: { model: 'gpt-6.1-sol', effort: 'high' } });
   return snapshot({
@@ -56,7 +56,7 @@ export function codexSample(codexCase: CodexAskCase, openedAt: number) {
 
 /* The R14 workspace boards' side bar: the login test, its Review waiting
    on a fix plan for 34 minutes, above the sync job's Build, waiting 2
-   minutes after its Start work finished; then three work items in
+   minutes after its Plan finished; then three work items in
    progress, the Anton question idle and two to-dos. n3b's sync job waits
    on its code, the others' on its plan, and G-MoveTab lists one fewer in
    progress and to-do. */
@@ -78,8 +78,8 @@ export const detailsSample = snapshot({ ...sample, work_items: [{ ...retry,
   prs: [{ repo: 'mindsdb/cowork-server', number: 812, branch: 'feat/add-retry-sync-job', session_id: 'build', linked_by: 'branch',
     merge_after: [], state: 'draft', ci: 'passing' }],
   created_at: lastWeekday(1) }, ...sample.work_items.slice(1)] });
-const loginStart = agent('login-start', login.id, { name: 'Start work', flow_agent: 'start_work', group: 'ended', state: 'done' });
-const retryStart = agent('retry-start', retry.id, { name: 'Start work', flow_agent: 'start_work', group: 'ended', state: 'done' });
+const loginStart = agent('login-start', login.id, { name: 'Plan', flow_agent: 'start_work', group: 'ended', state: 'done' });
+const retryStart = agent('retry-start', retry.id, { name: 'Plan', flow_agent: 'start_work', group: 'ended', state: 'done' });
 const loginBuild = agent('login-build', login.id, { group: 'ended', state: 'done' });
 const loginReview = { ...review, group: 'needs_you' as const, state: 'needs_you' as const, state_since: minutesBefore(34) };
 const running = ([
@@ -94,9 +94,11 @@ const running = ([
 /* To-dos lists the older to-do first. The flake's was added last Tuesday and
    the deploy key's on the Monday before it, so the key's stays first on every
    day of the week. */
+/* A to-do has no kind of work until its Start. */
+const NO_KIND = { work_kind: null, work_kind_fixed: false };
 const todos = [
-  workItem(40, { title: 'Rotate the staging deploy key', item_type: 'todo', state: 'draft', flow_step: null, agent_step: null, created_at: lastWeekday(2, 1) }),
-  workItem(41, { title: 'Look into the login test flake', item_type: 'todo', state: 'draft', flow_step: null, agent_step: null, created_at: lastWeekday(2) }),
+  workItem(40, { ...NO_KIND, title: 'Rotate the staging deploy key', item_type: 'todo', state: 'draft', flow_step: null, agent_step: null, created_at: lastWeekday(2, 1) }),
+  workItem(41, { ...NO_KIND, title: 'Look into the login test flake', item_type: 'todo', state: 'draft', flow_step: null, agent_step: null, created_at: lastWeekday(2) }),
 ];
 export function boardSample(board: string) {
   const fewer = board === 'G-MoveTab' ? 1 : 0;
@@ -159,7 +161,7 @@ export const CAPTURE_QUOTE = 'run the login test 50 times before review';
 export const CAPTURE_TITLE = 'Run the login test 50 times before review tomorrow';
 export const CAPTURE_SOURCE = 'From the finding Login flake: the cookie parser throws… · on Fix the flaky login test';
 /* The to-do the "To-do added" toast names, as Capture's Add returns it. */
-export const capturedTodo = workItem(42, { title: 'Run the login test 50 times before review', item_type: 'todo', state: 'draft',
+export const capturedTodo = workItem(42, { ...NO_KIND, title: 'Run the login test 50 times before review', item_type: 'todo', state: 'draft',
   flow_step: null, agent_step: null });
 
 function page(id: string, title: string, body: string, kind: PageDetail['kind'], item = retry): PageDetail {
@@ -289,12 +291,12 @@ export function savedBoard(board: string) {
 }
 
 /* WI-Linear-a4, WI-Linear-a-Activity and WI-Linear-a-History: the sync job
-   on its own page. Start work finished with one finding, Build waits on its
+   on its own page. Plan finished with one finding, Build waits on its
    plan with one finding and Ultracode on, and an Anton agent sits idle. The
    costs add up to the board's $3.78. RT2-History is Build's page on the same
    sample. */
 export const LINEAR_BOARDS = ['WI-Linear-a4', 'WI-Linear-a-Activity', 'WI-Linear-a-History', 'RT2-History'];
-const linearStart = agent('retry-start', retry.id, { name: 'Start work', flow_agent: 'start_work', group: 'ended', state: 'done',
+const linearStart = agent('retry-start', retry.id, { name: 'Plan', flow_agent: 'start_work', group: 'ended', state: 'done',
   pick: { model: 'claude-opus-5-5', effort: 'high', launch_mode: 'own_login' }, launched_at: minutesBefore(70), state_since: minutesBefore(32) });
 const linearBuild = agent('build', retry.id, { group: 'needs_you', state: 'needs_you', launched_at: minutesBefore(32),
   state_since: minutesBefore(2), pick: { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: true, launch_mode: 'own_login' } });
@@ -329,7 +331,7 @@ export function changedSample(sample: typeof linearSample): typeof linearSample 
   };
 }
 /* The sync job's answered asks, newest close first, as the answers route
-   pages them: Start work's picks and its sign-off sent back with a note, and
+   pages them: Plan's picks and its sign-off sent back with a note, and
    two of Build's permissions allowed once. */
 export const linearAnswers = [
   ask('build-write', { session_id: 'build', work_item_id: retry.id, agent_name: 'Build', state: 'answered', decision: 'allow_once',
@@ -338,13 +340,13 @@ export const linearAnswers = [
   ask('build-bash', { session_id: 'build', work_item_id: retry.id, agent_name: 'Build', state: 'answered', decision: 'allow_once',
     opened_seq: 13, answered_at: minutesBefore(9), closed_at: minutesBefore(9), summary: 'Run pytest tests/sync?',
     grant: { type: 'command', command: 'pytest tests/sync', paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] } }),
-  ask('start-sign-off', { kind: 'sign_off', session_id: 'retry-start', work_item_id: retry.id, agent_name: 'Start work', source: 'sidecar',
+  ask('start-sign-off', { kind: 'sign_off', session_id: 'retry-start', work_item_id: retry.id, agent_name: 'Plan', source: 'sidecar',
     state: 'answered', decision: 'send_back', opened_seq: 11, answered_at: minutesBefore(40), closed_at: minutesBefore(40),
-    summary: 'Sign off Start work’s ticket draft?', answerable_in: ['inbox'],
+    summary: 'Sign off Plan’s ticket draft?', answerable_in: ['inbox'],
     handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: true, note: 'Name the retry limit in the ticket.' } }),
-  { ...ask('start-picks', { kind: 'next_agent', session_id: 'retry-start', work_item_id: retry.id, agent_name: 'Start work', source: 'sidecar',
+  { ...ask('start-picks', { kind: 'next_agent', session_id: 'retry-start', work_item_id: retry.id, agent_name: 'Plan', source: 'sidecar',
     state: 'answered', decision: 'start', opened_seq: 10, answered_at: minutesBefore(70), closed_at: minutesBefore(70),
-    summary: 'Start work runs on?', answerable_in: ['inbox'] }),
+    summary: 'Plan runs on?', answerable_in: ['inbox'] }),
   go_pick: { flow_agent: 'start_work', harness: 'claude_code', launch_mode: 'own_login', model: 'claude-sonnet-5-5', effort: 'medium',
     ultracode: false, mode: 'manual', permission_mode: null } },
 ];
@@ -361,7 +363,7 @@ export const linearPages: PageDetail[] = [
   { ...page('calls-api', 'Where the sync job calls the API', '## Where it calls\n\nThe sync job calls the API once per batch.', 'findings'),
     updated_at: minutesBefore(20) },
   { ...page('gives-up', 'The sync job gives up after one timeout', '## What I found\n\nThe sync job stops after its first timeout.', 'findings'),
-    writer_name: 'Start work', writer_flow_agent: 'start_work', writer_session_id: 'retry-start', updated_at: lastWeekday(1) },
+    writer_name: 'Plan', writer_flow_agent: 'start_work', writer_session_id: 'retry-start', updated_at: lastWeekday(1) },
   { ...page('note', 'Add retry to the sync job', DESCRIPTION + '\n\n- ' + BUILD_NOTE, 'note'), version: 2, head_version: 2 },
 ];
 /* The description's two versions: yours from Monday, and Build's note, which
