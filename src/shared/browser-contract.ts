@@ -143,6 +143,10 @@ export interface PageElement {
   checked?: boolean;
   disabled?: true;
   offscreen?: true;
+  /** The focus is on it: what typing would go into now. */
+  focused?: true;
+  /** A slider's place on its own scale; `value` is what the site says it shows. */
+  range?: { now: number; min: number; max: number };
   options?: string[];
   /** What a grid cell shows, when that differs from its name ("4" for "Monday, 4 January 2027"). */
   text?: string;

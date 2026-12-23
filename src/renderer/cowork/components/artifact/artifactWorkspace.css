@@ -7,27 +7,27 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 6px 12px;
+  gap: var(--space-3);
+  padding: var(--space-1-5) var(--space-3);
   border-bottom: 1px solid var(--line);
   background: color-mix(in srgb, var(--surface) 94%, var(--surface-2));
   font-family: var(--font-body);
 }
 .artifact-revision-identity,
-.artifact-revision-actions { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.artifact-revision-actions { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 /* History sits with the revision it compares against, a little apart. */
-.artifact-revision-identity .artifact-history-picker { margin-left: 4px; }
+.artifact-revision-identity .artifact-history-picker { margin-left: var(--space-1); }
 .artifact-revision-actions { flex: none; margin-left: auto; }
 /* Centred lines (ENG-4227): three columns, 1fr auto 1fr, so the middle is
    the true centre whatever the sides hold. The sides never squeeze the
    middle into overlapping them: the left (title, revision) shrinks with an
    ellipsis, the right keeps its controls whole, and the middle (the address
    pill) shrinks before anything overlaps. */
-.artifact-viewer-topbar.is-centered { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(max-content, 1fr); align-items: center; column-gap: 10px; }
+.artifact-viewer-topbar.is-centered { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(max-content, 1fr); align-items: center; column-gap: var(--space-2-5); }
 /* The title keeps a readable minimum, so on a tight line the pill gives way
    first rather than the title collapsing to a letter. */
 .artifact-viewer-topbar.is-centered { grid-template-columns: minmax(min(11rem, 28%), 1fr) minmax(0, auto) minmax(max-content, 1fr); }
-.artifact-viewer-topbar { padding: 10px 12px; }
+.artifact-viewer-topbar { padding: var(--space-2-5) var(--space-3); }
 /* Filling the window on a Mac, the line starts past the window's buttons and
    sits on their line, like a full screen doc's header (docPane.css). */
 .artifact-viewer-topbar[data-corner='window'] { min-height: 62px; padding-left: 103px; }
@@ -38,32 +38,32 @@
 /* The window controls (maximize, close) stay one group at the end of the
    actions, which keep to one line; the title and the address give way
    first, so close is always on screen. */
-.artifact-viewer-window-controls { display: inline-flex; align-items: center; gap: 2px; flex: none; padding-left: 6px; border-left: 1px solid var(--line); }
-.artifact-revision-identity strong { color: var(--ink-2); font-size: 12px; white-space: nowrap; }
+.artifact-viewer-window-controls { display: inline-flex; align-items: center; gap: var(--space-0-5); flex: none; padding-left: var(--space-1-5); border-left: 1px solid var(--line); }
+.artifact-revision-identity strong { color: var(--ink-2); font-size: var(--text-sm); white-space: nowrap; }
 .artifact-draft-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 13%, transparent); }
-.artifact-save-state { color: var(--ink-4); font-size: 11px; white-space: nowrap; }
+.artifact-save-state { color: var(--ink-4); font-size: var(--text-xs); white-space: nowrap; }
 .artifact-save-state.is-conflict { color: var(--danger); }
 .artifact-save-state.is-saving { color: var(--ink-2); }
 .artifact-history-picker {
   height: 28px;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 0 7px;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
   border: 1px solid var(--line);
   border-radius: 7px;
   color: var(--ink-3);
   background: var(--surface);
 }
 .artifact-feedback-notice .artifact-notice-action {
-  margin-left: 4px; padding: 0; border: 0; background: none; color: var(--accent);
+  margin-left: var(--space-1); padding: 0; border: 0; background: none; color: var(--accent);
   font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap;
 }
 .artifact-feedback-notice .artifact-notice-action:hover { text-decoration: underline; }
 .artifact-feedback-notice .artifact-notice-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
 .artifact-publish-changes {
-  display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px 0 10px;
-  border: 1px solid var(--line); border-radius: 6px; background: var(--surface);
+  display: inline-flex; align-items: center; gap: var(--space-1-5); height: 26px; padding: 0 var(--space-2) 0 var(--space-2-5);
+  border: 1px solid var(--line); border-radius: var(--r); background: var(--surface);
   color: var(--ink-2); font: 500 11px/1 var(--font-body); white-space: nowrap; cursor: pointer;
 }
 .artifact-publish-changes:hover:not(:disabled) { border-color: var(--accent); color: var(--ink); }
@@ -71,10 +71,9 @@
 .artifact-publish-changes:disabled { cursor: default; opacity: .7; }
 .artifact-publish-changes-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .artifact-publish-changes-count {
-  min-width: 16px; padding: 2px 4px; border-radius: 8px; background: var(--accent-solid); color: var(--accent-solid-ink);
-  font-size: 10px; text-align: center; font-variant-numeric: tabular-nums;
+  min-width: 16px; padding: var(--space-0-5) var(--space-1); border-radius: var(--r-8); background: var(--accent-solid); color: var(--accent-solid-ink);
+  font-size: var(--text-2xs); text-align: center; font-variant-numeric: tabular-nums;
 }
-.artifact-history-picker select { max-width: 150px; border: 0; outline: 0; color: inherit; background: transparent; font: 500 11px/1 var(--font-body); }
 
 .artifact-viewer-workarea { flex: 1; min-height: 0; display: flex; }
 .artifact-viewer-body { flex: 1; min-width: 0; min-height: 0; display: flex; position: relative; overflow: hidden; }
@@ -89,16 +88,10 @@
 /* ViewerSidePanel holds Live edit, Comments, or Stats beside the stage.
    It slides in when opened and out when closed. Switching between panels
    fades in the new content. */
+/* The frame is the shared SidePanel; the viewer adds its stacking and slide. */
 .artifact-side-panel {
-  position: relative;
   z-index: 30;
-  width: 342px;
-  flex: 0 0 342px;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  border-left: 1px solid var(--line);
-  background: var(--surface);
+  flex-direction: row;
   animation: cw-comments-panel-in var(--dur-layout) var(--ease-out);
 }
 .artifact-side-panel.is-leaving { animation: cw-comments-panel-out 160ms var(--ease-out) forwards; pointer-events: none; }
@@ -112,14 +105,14 @@
 }
 /* The panel rail (ViewerModeRail): icon tabs down the viewer's right edge,
    beside the side panel. */
-.artifact-mode-rail { flex: 0 0 44px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0; border-left: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 94%, var(--surface-2)); }
+.artifact-mode-rail { flex: 0 0 44px; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding: var(--space-2) 0; border-left: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 94%, var(--surface-2)); }
 .artifact-mode-rail-item { position: relative; display: inline-flex; }
-.artifact-mode-rail-tab { width: 32px; height: 32px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; color: var(--ink-3); background: transparent; cursor: pointer; transition: background var(--dur-hover) ease, color var(--dur-hover) ease; }
-.artifact-mode-rail-tab:hover { background: var(--ghost-hover); color: var(--text-strong); }
+.artifact-mode-rail-tab { width: 32px; height: 32px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-8); color: var(--ink-3); background: transparent; cursor: pointer; transition: background var(--dur-hover) ease, color var(--dur-hover) ease; }
+.artifact-mode-rail-tab:hover { background: var(--ghost-hover); color: var(--ink); }
 .artifact-mode-rail-tab[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 13%, var(--surface)); color: var(--accent); }
 .artifact-mode-rail-tab[aria-pressed="true"]:hover { background: color-mix(in srgb, var(--accent) 19%, var(--surface)); }
 .artifact-mode-rail-tab:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 1px; }
-.artifact-mode-rail-actions { margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.artifact-mode-rail-actions { margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); }
 .artifact-mode-rail-action[aria-disabled="true"] { opacity: .45; cursor: default; }
 .artifact-mode-rail-action[aria-disabled="true"]:hover { background: transparent; color: var(--ink-3); }
 /* The voice call's button (a rail tool) while a call is on: accent, like the
@@ -128,12 +121,12 @@
 .artifact-mode-rail-action[data-live]:hover { color: var(--accent); background: var(--accent-bg); }
 /* The call's card inside the viewer, which covers the floating one: above
    the ask bar, the width of the viewer's content. */
-.artifact-viewer-call { flex-shrink: 0; padding: 8px 12px 0; }
+.artifact-viewer-call { flex-shrink: 0; padding: var(--space-2) var(--space-3) 0; }
 /* Comments still to review, on the icon's corner. */
-.artifact-mode-rail .artifact-feedback-badge { top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 4px; font: 700 10px/1 var(--font-body); font-variant-numeric: tabular-nums; animation: artifact-badge-in var(--dur-layout, 220ms) var(--ease-out, ease-out); }
+.artifact-mode-rail .artifact-feedback-badge { top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 var(--space-1); font: 700 10px/1 var(--font-body); font-variant-numeric: tabular-nums; animation: artifact-badge-in var(--dur-layout, 220ms) var(--ease-out, ease-out); }
 @keyframes artifact-badge-in { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .artifact-mode-rail .artifact-feedback-badge { animation: none; } }
-.artifact-mode-rail-tip { display: flex; flex-direction: column; gap: 2px; max-width: 220px; }
+.artifact-mode-rail-tip { display: flex; flex-direction: column; gap: var(--space-0-5); max-width: 220px; }
 /* The tooltip is ink on the surface colour; a `strong` coloured by an outer
    rule came out ink on ink, an empty line above the hint. The name takes the
    tooltip's own colour, the hint a softer tone under it. */
@@ -142,27 +135,27 @@
 /* Live edit's panel (LiveEditPanel): what the editor is doing, its mode,
    Advanced, and Save / Discard at the foot. */
 .artifact-live-edit-slot { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.artifact-live-edit-controls { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+.artifact-live-edit-controls { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--space-3); }
 /* PanelGuide: the card saying what a side panel is for. In the middle of an
    empty panel, at the bottom once the panel has something to show. */
-.artifact-panel-guide-slot { flex: none; display: flex; flex-direction: column; gap: 10px; animation: artifact-guide-settle var(--dur-layout, 220ms) var(--ease-out, ease-out); }
+.artifact-panel-guide-slot { flex: none; display: flex; flex-direction: column; gap: var(--space-2-5); animation: artifact-guide-settle var(--dur-layout, 220ms) var(--ease-out, ease-out); }
 .artifact-panel-guide-slot[data-placement="center"] { margin-block: auto; }
 .artifact-panel-guide-slot[data-placement="bottom"] { margin-top: auto; }
-.artifact-panel-guide { display: flex; align-items: flex-start; gap: 8px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); }
-.artifact-panel-guide .artifact-html-edit-indicator { margin-top: 4px; }
+.artifact-panel-guide { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-2) var(--space-2-5); border: 1px solid var(--line); border-radius: var(--r-8); background: var(--surface-2); }
+.artifact-panel-guide .artifact-html-edit-indicator { margin-top: var(--space-1); }
 .artifact-panel-guide-text { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .artifact-panel-guide-title { color: var(--ink); font: 600 12px/16px var(--font-body); }
 .artifact-panel-guide-text > span:not(.artifact-panel-guide-title) { color: var(--ink-3); font: 12px/16px var(--font-body); overflow-wrap: anywhere; }
 .artifact-panel-guide-text > span.is-error { color: var(--danger); }
-.artifact-panel-guide-actions { display: flex; gap: 6px; padding-top: 5px; }
+.artifact-panel-guide-actions { display: flex; gap: var(--space-1-5); padding-top: var(--space-1); }
 @keyframes artifact-guide-settle { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .artifact-panel-guide-slot { animation: none; } }
 /* Stats' Advanced: the destructive actions, folded away. */
 .artifact-panel-advanced summary { width: fit-content; color: var(--ink-3); font: 500 12px/16px var(--font-body); cursor: pointer; }
 .artifact-panel-advanced summary:hover { color: var(--ink); }
-.artifact-panel-advanced summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.artifact-panel-advanced summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-sm); }
 .artifact-live-edit-advanced,
-.artifact-live-edit-actions button { height: 30px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; color: var(--ink-3); background: var(--surface); font: 600 12px/1 var(--font-body); cursor: pointer; transition: background var(--dur-hover) ease, color var(--dur-hover) ease; }
+.artifact-live-edit-actions button { height: 30px; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1-5); padding: 0 var(--space-2-5); border: 1px solid var(--line); border-radius: 7px; color: var(--ink-3); background: var(--surface); font: 600 12px/1 var(--font-body); cursor: pointer; transition: background var(--dur-hover) ease, color var(--dur-hover) ease; }
 .artifact-live-edit-advanced:hover,
 .artifact-live-edit-actions button:hover:not(:disabled) { color: var(--ink); background: var(--surface-2); }
 .artifact-live-edit-advanced:focus-visible,
@@ -170,25 +163,25 @@
 .artifact-live-edit-advanced { align-self: flex-start; }
 .artifact-live-edit-header-slot { display: flex; }
 .artifact-live-edit-header-slot:empty { display: none; }
-.artifact-live-edit-advanced.is-header { height: 26px; padding: 0 8px; font-size: 11.5px; }
+.artifact-live-edit-advanced.is-header { height: 26px; padding: 0 var(--space-2); font-size: var(--text-sm); }
 /* The unsaved changes: one row per edited element, the list scrolling on
    its own so Save / Discard stay at the bottom of the panel. */
-.artifact-live-edit-changes { min-height: 0; display: flex; flex-direction: column; gap: 6px; }
-.artifact-live-edit-changes-title { display: flex; align-items: center; gap: 6px; color: var(--ink-3); font: 600 11px/16px var(--font-body); text-transform: uppercase; letter-spacing: .04em; }
-.artifact-live-edit-changes-title span { min-width: 16px; height: 16px; padding: 0 5px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; color: var(--ink-2); background: var(--surface-2); font-size: 10.5px; letter-spacing: 0; }
-.artifact-live-edit-changes ul { min-height: 0; overflow-y: auto; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
-.artifact-live-edit-changes li { display: flex; align-items: flex-start; gap: 6px; padding: 7px 6px 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); animation: artifact-side-panel-swap var(--dur-hover) ease-out; }
-.artifact-live-edit-change-text { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.artifact-live-edit-changes { min-height: 0; display: flex; flex-direction: column; gap: var(--space-1-5); }
+.artifact-live-edit-changes-title { display: flex; align-items: center; gap: var(--space-1-5); color: var(--ink-3); font: 600 11px/16px var(--font-body); text-transform: uppercase; letter-spacing: .04em; }
+.artifact-live-edit-changes-title span { min-width: 16px; height: 16px; padding: 0 var(--space-1); display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-8); color: var(--ink-2); background: var(--surface-2); font-size: var(--text-xs); letter-spacing: 0; }
+.artifact-live-edit-changes ul { min-height: 0; overflow-y: auto; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-1); }
+.artifact-live-edit-changes li { display: flex; align-items: flex-start; gap: var(--space-1-5); padding: var(--space-2) var(--space-1-5) var(--space-2) var(--space-2-5); border: 1px solid var(--line); border-radius: var(--r-8); background: var(--surface); animation: artifact-side-panel-swap var(--dur-hover) ease-out; }
+.artifact-live-edit-change-text { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: var(--space-0-5); }
 .artifact-live-edit-change-label { color: var(--ink-3); font: 500 10.5px/14px var(--font-body); }
 .artifact-live-edit-change-now,
 .artifact-live-edit-change-was { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px/16px var(--font-body); }
 .artifact-live-edit-change-now { color: var(--ink); }
 .artifact-live-edit-change-was { color: var(--ink-3); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--ink-3) 60%, transparent); }
-.artifact-live-edit-change-undo { flex: none; width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 6px; color: var(--ink-3); background: transparent; cursor: pointer; transition: background var(--dur-hover) ease, color var(--dur-hover) ease; }
+.artifact-live-edit-change-undo { flex: none; width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: var(--r); color: var(--ink-3); background: transparent; cursor: pointer; transition: background var(--dur-hover) ease, color var(--dur-hover) ease; }
 .artifact-live-edit-change-undo:hover { color: var(--ink); background: var(--surface-2); }
 .artifact-live-edit-change-undo:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 @media (prefers-reduced-motion: reduce) { .artifact-live-edit-changes li { animation: none; } }
-.artifact-live-edit-actions { display: flex; justify-content: flex-end; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+.artifact-live-edit-actions { display: flex; justify-content: flex-end; gap: var(--space-1-5); padding-top: var(--space-2-5); border-top: 1px solid var(--line); }
 .artifact-live-edit-actions:empty { display: none; }
 .artifact-live-edit-actions button:disabled { cursor: default; }
 .artifact-live-edit-actions .artifact-discard-edit:disabled { opacity: .6; }
@@ -200,8 +193,8 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 6px;
-  padding-top: 7px;
+  gap: var(--space-1-5);
+  padding-top: var(--space-2);
   border-top: 1px solid var(--line);
 }
 .artifact-comment-agent-action,
@@ -210,13 +203,13 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: var(--space-1);
   border-radius: 7px;
   font: 600 11px/1 var(--font-body);
   cursor: pointer;
 }
 .artifact-comment-agent-action {
-  padding: 0 9px;
+  padding: 0 var(--space-2);
   border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line));
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 8%, var(--surface));
@@ -224,7 +217,7 @@
 .artifact-comment-agent-action:hover { background: color-mix(in srgb, var(--accent) 13%, var(--surface)); }
 .artifact-comment-agent-action:disabled { opacity: .6; cursor: default; }
 .artifact-comment-agent-action:disabled:hover { background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
-.artifact-comment-secondary-action { padding: 0 8px; border: 0; color: var(--ink-3); background: transparent; }
+.artifact-comment-secondary-action { padding: 0 var(--space-2); border: 0; color: var(--ink-3); background: transparent; }
 .artifact-comment-secondary-action:hover { color: var(--ink); background: var(--surface-2); }
 .artifact-comment-agent-action:focus-visible,
 .artifact-comment-secondary-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -234,7 +227,7 @@
 .artifact-source-pane,
 .artifact-render-pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--surface); }
 .artifact-render-pane { border-left: 1px solid var(--line); }
-.artifact-pane-label { height: 34px; flex: 0 0 34px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 12px; border-bottom: 1px solid var(--line); }
+.artifact-pane-label { height: 34px; flex: 0 0 34px; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: 0 var(--space-3); border-bottom: 1px solid var(--line); }
 .artifact-pane-label code,
 .artifact-pane-label em { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-4); font-style: normal; font-weight: 400; }
 .artifact-source-textarea { flex: 1; min-height: 0; width: 100%; resize: none; border: 0; outline: 0; padding: 20px 22px 80px; color: var(--ink); background: var(--surface); caret-color: var(--accent); font: 12.5px/1.65 var(--font-mono); tab-size: 2; }
@@ -279,34 +272,34 @@
 }
 .artifact-html-source-pane { flex: 1; min-height: 0; }
 
-.artifact-workspace-notice { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 12px 0; padding: 9px 11px; border: 1px solid color-mix(in srgb, var(--danger) 26%, var(--line)); border-radius: 8px; color: var(--danger); background: color-mix(in srgb, var(--danger) 6%, var(--surface)); font: 500 12px/1.45 var(--font-body); }
-.artifact-feedback-badge { position: absolute; top: -4px; right: -4px; min-width: 15px; height: 15px; display: grid; place-items: center; padding: 0 3px; border: 2px solid var(--surface); border-radius: 999px; color: white; background: var(--danger); font: 700 8px/1 var(--font-body); pointer-events: none; }
-.artifact-feedback-notice { align-self: flex-end; z-index: 4; display: inline-flex; align-items: center; gap: 7px; margin: 8px 12px 0; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--line)); border-radius: 8px; color: var(--ink); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); box-shadow: 0 4px 14px rgba(0, 0, 0, .08); font: 500 12px/1.35 var(--font-body); cursor: pointer; }
+.artifact-workspace-notice { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2-5); margin: var(--space-2-5) var(--space-3) 0; padding: var(--space-2) var(--space-3); border: 1px solid color-mix(in srgb, var(--danger) 26%, var(--line)); border-radius: var(--r-8); color: var(--danger); background: color-mix(in srgb, var(--danger) 6%, var(--surface)); font: 500 12px/1.45 var(--font-body); }
+.artifact-feedback-badge { position: absolute; top: -4px; right: -4px; min-width: 15px; height: 15px; display: grid; place-items: center; padding: 0 3px; border: 2px solid var(--surface); border-radius: var(--r-pill); color: white; background: var(--danger); font: 700 8px/1 var(--font-body); pointer-events: none; }
+.artifact-feedback-notice { align-self: flex-end; z-index: 4; display: inline-flex; align-items: center; gap: var(--space-2); margin: var(--space-2) var(--space-3) 0; padding: var(--space-2) var(--space-2-5); border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--line)); border-radius: var(--r-8); color: var(--ink); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); box-shadow: 0 4px 14px rgba(0, 0, 0, .08); font: 500 12px/1.35 var(--font-body); cursor: pointer; }
 .artifact-feedback-notice:hover { background: color-mix(in srgb, var(--accent) 11%, var(--surface)); }
 .artifact-feedback-notice.is-status { cursor: default; }
 .artifact-feedback-notice.is-status:hover { background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
-.artifact-repair-notice { align-self: flex-end; z-index: 4; display: inline-flex; align-items: center; gap: 10px; margin: 8px 12px 0; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--line)); border-radius: 8px; color: var(--ink); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); box-shadow: 0 4px 14px rgba(0, 0, 0, .08); font: 500 12px/1.35 var(--font-body); }
+.artifact-repair-notice { align-self: flex-end; z-index: 4; display: inline-flex; align-items: center; gap: var(--space-2-5); margin: var(--space-2) var(--space-3) 0; padding: var(--space-2) var(--space-2-5); border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--line)); border-radius: var(--r-8); color: var(--ink); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); box-shadow: 0 4px 14px rgba(0, 0, 0, .08); font: 500 12px/1.35 var(--font-body); }
 .artifact-repair-notice button { color: var(--accent); font: inherit; text-decoration: underline; }
 .artifact-repair-notice button:disabled { opacity: .55; text-decoration: none; cursor: default; }
 .artifact-repair-notice .artifact-repair-notice-dismiss { color: var(--muted); text-decoration: none; display: inline-flex; }
 
-.artifact-selection-comment { position: absolute; left: 18px; bottom: 76px; z-index: 42; width: min(330px, calc(100% - 36px)); padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: 0 12px 32px rgba(0, 0, 0, .16), 0 0 0 .5px rgba(0, 0, 0, .08); }
-.artifact-selection-quote { margin-bottom: 8px; padding-left: 8px; border-left: 2px solid var(--accent); overflow: hidden; color: var(--ink-3); white-space: nowrap; text-overflow: ellipsis; font: 12px/1.4 var(--font-body); }
-.artifact-selection-comment textarea { width: 100%; resize: none; border: 1px solid var(--line); border-radius: 7px; outline: 0; padding: 8px 9px; color: var(--ink); background: var(--surface-2); font: 13px/1.45 var(--font-body); }
+.artifact-selection-comment { position: absolute; left: 18px; bottom: 76px; z-index: 42; width: min(330px, calc(100% - 36px)); padding: var(--space-2-5); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); box-shadow: 0 12px 32px rgba(0, 0, 0, .16), 0 0 0 .5px rgba(0, 0, 0, .08); }
+.artifact-selection-quote { margin-bottom: var(--space-2); padding-left: var(--space-2); border-left: 2px solid var(--accent); overflow: hidden; color: var(--ink-3); white-space: nowrap; text-overflow: ellipsis; font: 12px/1.4 var(--font-body); }
+.artifact-selection-comment textarea { width: 100%; min-height: 0; resize: none; border: 1px solid var(--line); border-radius: 7px; outline: 0; padding: var(--space-2) var(--space-2); color: var(--ink); background: var(--surface-2); font: 13px/1.45 var(--font-body); }
 .artifact-selection-comment textarea:focus { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 12%, transparent); }
-.artifact-selection-comment > div:last-child { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
+.artifact-selection-comment > div:last-child { display: flex; justify-content: flex-end; gap: var(--space-1-5); margin-top: var(--space-2); }
 
-.artifact-compare { position: absolute; inset: 12px; z-index: 45; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: 0 20px 55px rgba(0, 0, 0, .22), 0 0 0 .5px rgba(0, 0, 0, .1); }
-.artifact-compare-header { min-height: 62px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 11px 14px 10px 16px; border-bottom: 1px solid var(--line); }
-.artifact-compare-header h3 { margin: 2px 0 0; color: var(--ink); font: 600 15px/1.3 var(--font-body); }
+.artifact-compare { position: absolute; inset: 12px; z-index: 45; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-12); background: var(--surface); box-shadow: 0 20px 55px rgba(0, 0, 0, .22), 0 0 0 .5px rgba(0, 0, 0, .1); }
+.artifact-compare-header { min-height: 62px; display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-3) var(--space-3-5) var(--space-2-5) var(--space-4); border-bottom: 1px solid var(--line); }
+.artifact-compare-header h3 { margin: var(--space-0-5) 0 0; color: var(--ink); font: 600 15px/1.3 var(--font-body); }
 .artifact-compare-header button { width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 7px; color: var(--ink-3); background: transparent; cursor: pointer; }
 .artifact-compare-header button:hover { color: var(--ink); background: var(--surface-2); }
-.artifact-compare-header-actions { display: flex; align-items: center; gap: 4px; }
-.artifact-compare-header .artifact-compare-advanced { width: auto; padding: 0 8px; font: 600 11px/1 var(--font-body); }
-.artifact-compare-nav { display: flex; align-items: center; gap: 2px; margin-right: 4px; padding-right: 6px; border-right: 1px solid var(--line); }
-.artifact-compare-nav-position { padding: 0 6px; color: var(--ink-2); font: 500 11px/1 var(--font-body); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.artifact-compare-kicker { display: flex; align-items: center; gap: 8px; }
-.artifact-compare-change-count { padding: 3px 6px; border-radius: 999px; color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); font: 600 10px/1 var(--font-body); }
+.artifact-compare-header-actions { display: flex; align-items: center; gap: var(--space-1); }
+.artifact-compare-header .artifact-compare-advanced { width: auto; padding: 0 var(--space-2); font: 600 11px/1 var(--font-body); }
+.artifact-compare-nav { display: flex; align-items: center; gap: var(--space-0-5); margin-right: var(--space-1); padding-right: var(--space-1-5); border-right: 1px solid var(--line); }
+.artifact-compare-nav-position { padding: 0 var(--space-1-5); color: var(--ink-2); font: 500 11px/1 var(--font-body); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.artifact-compare-kicker { display: flex; align-items: center; gap: var(--space-2); }
+.artifact-compare-change-count { padding: 3px 6px; border-radius: var(--r-pill); color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); font: 600 10px/1 var(--font-body); }
 .artifact-compare-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; }
 .artifact-compare-grid section { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .artifact-compare-grid section + section { border-left: 1px solid var(--line); }
@@ -316,28 +309,28 @@
    comparison, the other version and its header. */
 .artifact-compare-documents section { position: relative; }
 .artifact-compare-documents .document-preview { position: relative; inset: auto; flex: 1; min-height: 0; }
-.artifact-compare-label { flex: 0 0 32px; display: flex; align-items: center; padding: 0 12px; border-bottom: 1px solid var(--line); background: var(--surface-2); }
+.artifact-compare-label { flex: 0 0 32px; display: flex; align-items: center; padding: 0 var(--space-3); border-bottom: 1px solid var(--line); background: var(--surface-2); }
 .artifact-compare-grid pre { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 18px 20px 64px; color: var(--ink-2); background: var(--surface); white-space: pre-wrap; word-break: break-word; font: 12px/1.6 var(--font-mono); }
-.artifact-compare-grid pre > span { display: block; min-height: 1.6em; margin: 0 -8px; padding: 0 8px; }
+.artifact-compare-grid pre > span { display: block; min-height: 1.6em; margin: 0 -8px; padding: 0 var(--space-2); }
 .artifact-compare-grid pre > span.is-changed { color: var(--ink); background: color-mix(in srgb, var(--accent) 10%, transparent); box-shadow: inset 2px 0 var(--accent); }
 /* The change just stepped to, briefly. */
 .artifact-compare-grid pre > span.is-flashing { background: color-mix(in srgb, var(--accent) 26%, transparent); box-shadow: inset 3px 0 var(--accent); }
-.artifact-compare-footer { min-height: 52px; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--line); }
-.artifact-compare-footer-error { margin-right: auto; min-width: 0; font-size: 12px; color: var(--danger); }
+.artifact-compare-footer { min-height: 52px; display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-top: 1px solid var(--line); }
+.artifact-compare-footer-error { margin-right: auto; min-width: 0; font-size: var(--text-sm); color: var(--danger); }
 
 .artifact-visual-compare { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .artifact-visual-change-summary {
   position: relative;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 16px;
-  padding: 9px 14px;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-3-5);
   border-bottom: 1px solid var(--line);
   background: color-mix(in srgb, var(--surface) 92%, var(--surface-2));
 }
 .artifact-visual-change-summary > div { min-width: 0; }
-.artifact-visual-change-summary p { overflow: hidden; margin: 4px 0 0; color: var(--ink-2); font: 12px/1.35 var(--font-body); text-overflow: ellipsis; white-space: nowrap; }
-.artifact-visual-change-summary > div + div { padding-left: 16px; border-left: 2px solid var(--accent); }
+.artifact-visual-change-summary p { overflow: hidden; margin: var(--space-1) 0 0; color: var(--ink-2); font: 12px/1.35 var(--font-body); text-overflow: ellipsis; white-space: nowrap; }
+.artifact-visual-change-summary > div + div { padding-left: var(--space-4); border-left: 2px solid var(--accent); }
 .artifact-visual-change-summary > div + div p { color: var(--ink); font-weight: 500; }
 .artifact-visual-pane-tabs { display: none; }
 .artifact-visual-compare-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; background: var(--surface-2); }
@@ -349,7 +342,7 @@
 @media (max-width: 820px) {
   /* Narrow: the title and actions share the first row, the pill takes the
      second, centred. */
-  .artifact-viewer-topbar.is-centered { grid-template-columns: minmax(0, 1fr) max-content; grid-template-areas: "title actions" "address address"; row-gap: 8px; }
+  .artifact-viewer-topbar.is-centered { grid-template-columns: minmax(0, 1fr) max-content; grid-template-areas: "title actions" "address address"; row-gap: var(--space-2); }
   .artifact-viewer-topbar.is-centered .artifact-viewer-title-zone { grid-area: title; }
   .artifact-viewer-topbar.is-centered .artifact-viewer-mode-zone { grid-area: address; }
   .artifact-viewer-topbar.is-centered .artifact-viewer-action-zone { grid-area: actions; }
@@ -360,22 +353,22 @@
   .artifact-compare-grid section + section { border-left: 0; border-top: 1px solid var(--line); }
   /* The side panel covers the stage, as the Comments panel always did here; Live
      edit's sits under the canvas instead, so the page stays editable. */
-  .artifact-side-panel { position: absolute; inset: 0; width: 100%; height: 100%; border-left: 0; }
+  .side-panel.artifact-side-panel { position: absolute; inset: 0; width: 100%; height: 100%; border-left: 0; }
   .artifact-viewer-body:has(.artifact-side-panel[data-mode="source"]) { flex-direction: column; }
   .artifact-side-panel[data-mode="source"] { position: relative; inset: auto; width: auto; flex: 0 0 auto; height: auto; max-height: 45%; overflow-y: auto; border-top: 1px solid var(--line); }
-  .artifact-visual-change-summary { grid-template-columns: 1fr; gap: 7px; }
+  .artifact-visual-change-summary { grid-template-columns: 1fr; gap: var(--space-2); }
   .artifact-visual-change-summary > div + div { padding: 0; border-left: 0; }
   .artifact-visual-pane-tabs {
     display: inline-flex;
     align-self: center;
-    gap: 2px;
-    margin: 8px;
-    padding: 2px;
+    gap: var(--space-0-5);
+    margin: var(--space-2);
+    padding: var(--space-0-5);
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: var(--r-8);
     background: var(--surface-2);
   }
-  .artifact-visual-pane-tabs button { min-width: 82px; height: 28px; border: 0; border-radius: 6px; color: var(--ink-3); background: transparent; font: 500 11px/1 var(--font-body); }
+  .artifact-visual-pane-tabs button { min-width: 82px; height: 28px; border: 0; border-radius: var(--r); color: var(--ink-3); background: transparent; font: 500 11px/1 var(--font-body); }
   .artifact-visual-pane-tabs button[aria-selected="true"] { color: var(--ink); background: var(--surface); box-shadow: 0 1px 2px rgba(0, 0, 0, .07); }
   .artifact-visual-compare-grid { grid-template-columns: 1fr; }
   .artifact-visual-compare-grid section + section { border-left: 0; }
@@ -384,13 +377,13 @@
 }
 
 @media (max-width: 600px) {
-  .artifact-revision-bar { flex-wrap: wrap; row-gap: 6px; }
-  .artifact-revision-identity { flex-wrap: wrap; row-gap: 6px; }
+  .artifact-revision-bar { flex-wrap: wrap; row-gap: var(--space-1-5); }
+  .artifact-revision-identity { flex-wrap: wrap; row-gap: var(--space-1-5); }
 }
 
 /* Quick edit bar (ENG-4227): sits under Preview where the review composer
    sits in the Comments panel, with its thread growing upward to a short scroll. */
-.artifact-quick-edit { position: relative; z-index: 30; flex: 0 0 auto; display: flex; flex-direction: column; gap: 6px; padding: 8px 12px 10px; border-top: 1px solid var(--line); background: var(--surface); }
+.artifact-quick-edit { position: relative; z-index: 30; flex: 0 0 auto; display: flex; flex-direction: column; gap: var(--space-1-5); padding: var(--space-2) var(--space-3) var(--space-2-5); border-top: 1px solid var(--line); background: var(--surface); }
 /* The thread floats over the artifact, above the input, instead of taking
    height from it (ENG-4455). Open while the bar has the pointer or the focus,
    or a message just arrived; folded away otherwise, the input alone. */
@@ -398,15 +391,15 @@
    the bottom with a short fade, and sinks back into it a little faster.
    The clip reaches past the sides and top when open, so the shadow shows;
    the height animates only while open, as messages arrive. */
-.artifact-quick-edit-thread { position: absolute; left: 0; right: 0; bottom: 100%; max-height: 168px; box-sizing: content-box; padding: 8px 12px 4px; overflow-y: auto; overflow-x: hidden; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 96%, transparent); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); box-shadow: 0 -10px 28px rgba(15, 20, 30, .16); opacity: 0; visibility: hidden; transform: translateY(6px); clip-path: inset(100% -48px 0 -48px); pointer-events: none; transition: opacity 160ms var(--ease-in), transform 180ms var(--ease-in), clip-path 180ms var(--ease-in), visibility 0s linear 180ms; }
+.artifact-quick-edit-thread { position: absolute; left: 0; right: 0; bottom: 100%; max-height: 168px; box-sizing: content-box; padding: var(--space-2) var(--space-3) var(--space-1); overflow-y: auto; overflow-x: hidden; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 96%, transparent); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); box-shadow: 0 -10px 28px rgba(15, 20, 30, .16); opacity: 0; visibility: hidden; transform: translateY(6px); clip-path: inset(100% -48px 0 -48px); pointer-events: none; transition: opacity 160ms var(--ease-in), transform 180ms var(--ease-in), clip-path 180ms var(--ease-in), visibility 0s linear 180ms; }
 .artifact-quick-edit-thread[data-open] { opacity: 1; visibility: visible; transform: none; clip-path: inset(-48px -48px 0 -48px); pointer-events: auto; transition: height var(--dur-layout) var(--ease-out), opacity 200ms var(--ease-out), transform 260ms var(--ease-out), clip-path 260ms var(--ease-out), visibility 0s; }
 @media (prefers-reduced-motion: reduce) { .artifact-quick-edit-thread, .artifact-quick-edit-thread[data-open] { transition: none; } }
-.artifact-quick-edit-thread-inner { display: flex; flex-direction: column; gap: 6px; padding: 2px 26px 4px 2px; }
+.artifact-quick-edit-thread-inner { display: flex; flex-direction: column; gap: var(--space-1-5); padding: 2px 26px 4px 2px; }
 /* The thread's Hide button (ENG-4594): top-right, staying there as the
    thread scrolls, in the right margin the messages leave it. */
 .artifact-quick-edit-thread-head { position: sticky; top: 0; z-index: 1; height: 0; display: flex; justify-content: flex-end; }
-.artifact-quick-edit-hide { margin-right: -6px; border-radius: 999px; background: var(--surface-2); box-shadow: 0 0 0 1px var(--line); color: var(--ink-2); cursor: pointer; transition: background var(--dur-hover) ease, color var(--dur-hover) ease; }
-.artifact-quick-edit-hide:hover { background: var(--ghost-hover, var(--surface-2)); color: var(--text-strong, var(--ink)); }
+.artifact-quick-edit-hide { margin-right: -6px; border-radius: var(--r-pill); background: var(--surface-2); box-shadow: 0 0 0 1px var(--line); color: var(--ink-2); cursor: pointer; transition: background var(--dur-hover) ease, color var(--dur-hover) ease; }
+.artifact-quick-edit-hide:hover { background: var(--ghost-hover, var(--surface-2)); color: var(--ink, var(--ink)); }
 .artifact-quick-edit-hide:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 1px; }
 /* A message enters once: fade and a 5px rise, ~200ms ease-out. */
 @keyframes artifact-quick-edit-msg-in {
@@ -418,17 +411,17 @@
 @media (prefers-reduced-motion: reduce) {
   .artifact-quick-edit-msg.is-entering { animation-name: artifact-quick-edit-msg-fade; }
 }
-.artifact-quick-edit-msg { max-width: 82%; padding: 6px 10px; border-radius: 12px; font: 13px/1.45 var(--font-body); color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.artifact-quick-edit-msg { max-width: 82%; padding: var(--space-1-5) var(--space-2-5); border-radius: var(--r-12); font: 13px/1.45 var(--font-body); color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
 .artifact-quick-edit-msg.is-user { align-self: flex-end; background: color-mix(in srgb, var(--accent) 9%, var(--surface)); }
-.artifact-quick-edit-note { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); }
+.artifact-quick-edit-note { display: inline-flex; align-items: center; gap: var(--space-1-5); color: var(--ink-2); }
 .artifact-quick-edit-note svg { color: var(--success, var(--accent)); flex: none; }
-.artifact-quick-edit-msg.is-reply { align-self: flex-start; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; background: var(--surface-2); color: var(--ink-2); font-size: var(--text-sm); }
-.artifact-quick-edit-status { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-3); }
+.artifact-quick-edit-msg.is-reply { align-self: flex-start; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); background: var(--surface-2); color: var(--ink-2); font-size: var(--text-sm); }
+.artifact-quick-edit-status { display: inline-flex; align-items: center; gap: var(--space-1-5); color: var(--ink-3); }
 /* Reply actions (Undo, Ask the agent instead, Open in chat): the composer's
    ghost button at reply size, quiet until hovered. */
-.artifact-quick-edit-actions { display: flex; align-items: center; gap: 2px; margin-left: -6px; }
-.artifact-quick-edit-action { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 6px; border: 0; border-radius: var(--r-8); background: transparent; color: var(--ink-3); font: 500 var(--text-xs)/1 var(--font-body); white-space: nowrap; cursor: pointer; transition: background var(--dur-hover) ease, color var(--dur-hover) ease; }
-.artifact-quick-edit-action:hover:not(:disabled) { background: var(--ghost-hover); color: var(--text-strong); }
+.artifact-quick-edit-actions { display: flex; align-items: center; gap: var(--space-0-5); margin-left: -6px; }
+.artifact-quick-edit-action { display: inline-flex; align-items: center; gap: var(--space-1); height: 22px; padding: 0 var(--space-1-5); border: 0; border-radius: var(--r-8); background: transparent; color: var(--ink-3); font: 500 var(--text-xs)/1 var(--font-body); white-space: nowrap; cursor: pointer; transition: background var(--dur-hover) ease, color var(--dur-hover) ease; }
+.artifact-quick-edit-action:hover:not(:disabled) { background: var(--ghost-hover); color: var(--ink); }
 .artifact-quick-edit-action:active:not(:disabled) { background: var(--ghost-press); }
 .artifact-quick-edit-action:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 1px; }
 .artifact-quick-edit-action:disabled { cursor: default; opacity: .7; }
@@ -448,8 +441,8 @@
   .artifact-quick-edit-msg.is-reply:has(> .artifact-quick-edit-steps) { width: 100%; max-width: 100%; }
   .artifact-quick-edit-steps { max-height: 96px; }
 }
-.artifact-quick-edit-picker { display: flex; align-items: center; gap: 2px; flex-shrink: 0; align-self: center; }
-.artifact-quick-edit-picker .meta-pill { height: 24px; padding: 0 8px; font-size: 12px; }
+.artifact-quick-edit-picker { display: flex; align-items: center; gap: var(--space-0-5); flex-shrink: 0; align-self: center; }
+.artifact-quick-edit-picker .meta-pill { height: 24px; padding: 0 var(--space-2); font-size: var(--text-sm); }
 /* Model Router's pill names the model it will run; cap it so a long name truncates instead of pushing the edit box aside. */
 .artifact-quick-edit-picker:has(.meta-pill-routed) { flex-shrink: 1; min-width: 0; max-width: min(260px, 50%); }
 .artifact-quick-edit-muted { color: var(--ink-4); }
@@ -457,7 +450,7 @@
    left and Send on the right of the line under it, with Send a size up for a
    thumb. */
 @media (max-width: 899.98px) {
-  .artifact-quick-edit-inputrow { flex-wrap: wrap; align-items: center; row-gap: 6px; }
+  .artifact-quick-edit-inputrow { flex-wrap: wrap; align-items: center; row-gap: var(--space-1-5); }
   .artifact-quick-edit-inputrow > textarea { flex-basis: 100%; }
   .artifact-quick-edit-inputrow .artifact-quick-edit-picker,
   .artifact-quick-edit-inputrow .artifact-quick-edit-picker:has(.meta-pill-routed) { flex-shrink: 1; min-width: 0; max-width: calc(100% - 44px); }
@@ -465,11 +458,11 @@
 }
 /* "Mark the comment as resolved?" under the chat's answer to a comment, with
    Resolve and Not now beside it (ENG-4560). */
-.artifact-quick-edit-resolve { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; row-gap: 2px; padding-top: 4px; border-top: 1px solid var(--line); width: 100%; color: var(--ink-2); }
+.artifact-quick-edit-resolve { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-2); row-gap: var(--space-0-5); padding-top: var(--space-1); border-top: 1px solid var(--line); width: 100%; color: var(--ink-2); }
 .artifact-quick-edit-resolve .artifact-quick-edit-actions { margin-left: 0; }
-.artifact-quick-edit-resolve.is-done { display: inline-flex; gap: 4px; border-top: 0; padding-top: 0; width: auto; color: var(--ink-3); }
+.artifact-quick-edit-resolve.is-done { display: inline-flex; gap: var(--space-1); border-top: 0; padding-top: 0; width: auto; color: var(--ink-3); }
 .artifact-quick-edit-error { color: var(--danger); }
-.artifact-quick-edit-hint { font: 12px/1.4 var(--font-body); padding: 0 4px; }
+.artifact-quick-edit-hint { font: 12px/1.4 var(--font-body); padding: 0 var(--space-1); }
 
 /* The quick-edit reload cover (usePreviewReloadTransition): fades in to the
    page's background, holds while the preview reloads, fades out to reveal
@@ -490,7 +483,7 @@
 }
 
 /* The address pill in the middle of the header. */
-.artifact-address-pill { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; height: 30px; padding: 0 4px 0 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); color: var(--ink-2); font: 500 var(--text-sm)/1 var(--font-body); }
+.artifact-address-pill { display: inline-flex; align-items: center; gap: var(--space-1-5); min-width: 0; max-width: 100%; height: 30px; padding: 0 var(--space-1) 0 var(--space-2-5); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface-2); color: var(--ink-2); font: 500 var(--text-sm)/1 var(--font-body); }
 .artifact-address-pill-icon { display: inline-flex; flex-shrink: 0; color: var(--ink-3); }
 .artifact-address-pill[data-kind="published"] .artifact-address-pill-icon,
 .artifact-address-pill[data-kind="live"] .artifact-address-pill-icon { color: var(--accent); }
@@ -505,8 +498,8 @@
 .artifact-address-pill-head { flex: 0 10000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink-3); }
 .artifact-address-pill-tail { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; }
 .artifact-address-pill-tail > bdi { direction: ltr; unicode-bidi: isolate; }
-.artifact-address-pill-action { flex-shrink: 0; display: inline-grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 999px; background: transparent; color: var(--ink-3); cursor: pointer; transition: background var(--dur-hover) ease, color var(--dur-hover) ease; }
-.artifact-address-pill-action:hover { background: var(--ghost-hover); color: var(--text-strong); }
+.artifact-address-pill-action { flex-shrink: 0; display: inline-grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--ink-3); cursor: pointer; transition: background var(--dur-hover) ease, color var(--dur-hover) ease; }
+.artifact-address-pill-action:hover { background: var(--ghost-hover); color: var(--ink); }
 .artifact-address-pill-action:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 1px; }
 
 /* Comments warnings fade in, hold, and fade out over the time the hook keeps
@@ -524,20 +517,20 @@
 /* Messages waiting their turn in the quick edit bar (ENG-4383). */
 /* Unsaved Live edit text when a message goes: a card in the bar's own
    tones, with the app's buttons, asking whether to save first. */
-.artifact-quick-edit-confirm { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; padding: 8px 8px 8px 12px; border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line)); border-radius: 10px; background: color-mix(in srgb, var(--accent) 6%, var(--surface)); animation: artifact-quick-edit-msg-fade var(--dur-hover) ease-out; }
+.artifact-quick-edit-confirm { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-2-5); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line)); border-radius: var(--r-lg); background: color-mix(in srgb, var(--accent) 6%, var(--surface)); animation: artifact-quick-edit-msg-fade var(--dur-hover) ease-out; }
 .artifact-quick-edit-confirm-text { flex: 1 1 200px; min-width: 0; color: var(--ink); font: 500 12.5px/18px var(--font-body); }
-.artifact-quick-edit-confirm-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.artifact-quick-edit-confirm-actions { display: flex; align-items: center; gap: var(--space-1-5); margin-left: auto; }
 @media (prefers-reduced-motion: reduce) { .artifact-quick-edit-confirm { animation: none; } }
-.artifact-quick-edit-queue { list-style: none; margin: 0 0 6px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.artifact-quick-edit-queued { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 4px 4px 4px 10px; border: 1px dashed var(--line); border-radius: 10px; background: var(--surface-2); font: 12.5px/1.4 var(--font-body); color: var(--ink-3); }
-.artifact-quick-edit-queued-tag { flex: none; font-weight: 600; font-size: 11px; color: var(--ink-4); text-transform: uppercase; letter-spacing: .03em; }
+.artifact-quick-edit-queue { list-style: none; margin: 0 0 var(--space-1-5); padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.artifact-quick-edit-queued { display: flex; align-items: center; gap: var(--space-2); min-width: 0; padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2-5); border: 1px dashed var(--line); border-radius: var(--r-lg); background: var(--surface-2); font: 12.5px/1.4 var(--font-body); color: var(--ink-3); }
+.artifact-quick-edit-queued-tag { flex: none; font-weight: 600; font-size: var(--text-xs); color: var(--ink-4); text-transform: uppercase; letter-spacing: .03em; }
 .artifact-quick-edit-queued-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
 /* Editing your own comment from its thread card. */
-.artifact-inline-comment-edit { width: 100%; resize: none; overflow-y: auto; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: 8px; outline: 0; padding: 6px 8px; color: var(--ink); background: var(--surface); font: 14px/20px var(--font-body); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 12%, transparent); }
+.artifact-inline-comment-edit { width: 100%; resize: none; overflow-y: auto; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: var(--r-8); outline: 0; padding: var(--space-1-5) var(--space-2); color: var(--ink); background: var(--surface); font: 14px/20px var(--font-body); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 12%, transparent); }
 
 /* The header's "Unshared changes" as a button (ENG-4595): the badge itself,
    opening the review of those changes. */
-.artifact-unshared-button { display: inline-flex; padding: 0; border: 0; background: transparent; border-radius: 999px; cursor: pointer; }
+.artifact-unshared-button { display: inline-flex; padding: 0; border: 0; background: transparent; border-radius: var(--r-pill); cursor: pointer; }
 .artifact-unshared-button:hover .badge, .artifact-unshared-button:hover > * { filter: brightness(.97); }
 .artifact-unshared-button:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 2px; }
 
@@ -549,11 +542,11 @@
 .artifact-viewer-title {
   color: var(--ink);
   min-width: 0;
-  padding-right: 12px;
+  padding-right: var(--space-3);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  border-radius: 4px;
+  border-radius: var(--r-sm);
 }
 .artifact-viewer-title--editable { cursor: text; }
 .artifact-viewer-title--editable:hover { text-decoration: underline; text-underline-offset: 3px; }

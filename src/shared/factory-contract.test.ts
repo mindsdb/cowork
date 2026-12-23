@@ -135,7 +135,7 @@ import {
   type FirstAgent,
   type SessionState,
   COORDINATOR_RUNNING,
-  NO_COORDINATOR,
+  REPOSITORY_NOT_CLONED,
   START_MODE_CHANGED,
   FIRST_AGENTS,
   firstAgentFor,
@@ -307,7 +307,7 @@ import {
   TRAY_SEND_MAX_NOTES, TRAY_LINE_MAX, TRAY_SEND_STATES, TRAY_REOPENABLE_REASONS, TRAY_REOPENABLE_KEPT, TRAY_OPEN_STATES, TRAY_REASONS, TRAY_DELIVERY_RESULTS, TRAY_DELIVERED, TRAY_PART_KINDS,
   TRAY_QUEUED_REASONS, TRAY_REFUSALS, TRAY_WRITER_HARNESSES, TRAY_RECENT_PROMPTS, DIALOG_PROMPT_GRACE_SECONDS,
   TRAY_DRAIN_MARGIN_SECONDS, TRAY_SENDING_TIMEOUT_SECONDS, TRAY_SCREEN_TURNS, TRAY_TAKE_BACK_EVIDENCE, type TrayNoteList,
-  type TrayWriter, type TraySendRequest, type TrayScreenRead, type TrayThreadReply,
+  type TrayWriter, type TraySendRequest, type TrayScreenRead, type TrayScreenTurn, type TrayThreadReply,
   type TrayReturned, trayNotePath, trayDeliveryPath, trayResolvePath, trayTakeBackPath,
   type TrayPrompt, type TraySentPassage, type TraySendAnswer, type TraySendRow, type TraySendChangedData, type TrayDelivery,
   type TrayAnchor, type TrayNote, type TrayNoteCreate, type TrayPart, type TraySendList, type TraySendNote, type TrayStaleNotes,
@@ -750,7 +750,7 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
     expect(FACTORY_COORDINATOR_LIFECYCLE_PATH).toBe('/api/v1/factory/coordinator/lifecycle');
     expect(FACTORY_COORDINATOR_PATH).toBe('/api/v1/factory/coordinator');
     expect(COORDINATOR_RUNNING).toBe('coordinator_running');
-    expect(NO_COORDINATOR).toBe('no_coordinator');
+    expect(REPOSITORY_NOT_CLONED).toBe('repository_not_cloned');
     expect(FACTORY_MODEL_MENU_PATH).toBe('/api/v1/factory/model-menu');
     expectTypeOf<FactoryModelMenu>().toEqualTypeOf<{ readonly harness: StartHarness; readonly models: readonly FactoryModelMenuEntry[] }>();
     expectTypeOf<FactoryModelMenuEntry>().toEqualTypeOf<{ readonly id: string; readonly efforts: readonly string[] }>();
@@ -2948,13 +2948,13 @@ describe('the factory launch contract with the sidecar', () => {
       '    except ValidationError:',
       '        continue',
       '    raise AssertionError(("took a wrong pairing", model.__name__, body))',
-      'print(json.dumps([sorted(contract.FIRST_AGENTS), list(get_args(SessionState)), contract.COORDINATOR_RUNNING, contract.NO_COORDINATOR]))',
+      'print(json.dumps([sorted(contract.FIRST_AGENTS), list(get_args(SessionState)), contract.COORDINATOR_RUNNING, contract.REPOSITORY_NOT_CLONED]))',
     ].join('\n')], { input: JSON.stringify([request, receipt, go, prepare, retry, writer]), encoding: 'utf8', timeout: 25_000 });
-    const [firstAgents, states, running, noCoordinator] = JSON.parse(output);
+    const [firstAgents, states, running, notCloned] = JSON.parse(output);
     expect(firstAgents).toEqual([...FIRST_AGENTS].sort());
     expect(states).toEqual([...SESSION_STATES]);
     expect(running).toBe(COORDINATOR_RUNNING);
-    expect(noCoordinator).toBe(NO_COORDINATOR);
+    expect(notCloned).toBe(REPOSITORY_NOT_CLONED);
   }, 30_000);
 
   /* The coordinator read's session, validated by the sidecar model that
@@ -4097,7 +4097,9 @@ describe('the tray contract with the sidecar', () => {
     expectTypeOf<keyof TrayThreadReply>().toEqualTypeOf<'thread_id' | 'revision' | 'version' | 'line' | 'text' | 'to' | 'to_explicit' | 'request_id'>();
     expectTypeOf<TrayThreadReply['to']>().toEqualTypeOf<TraySendRequest['to']>();
     expectTypeOf<NonNullable<TraySendRequest['thread_reply']>['handoff_attempt']>().toEqualTypeOf<string | undefined>();
-    expectTypeOf<keyof TrayScreenRead>().toEqualTypeOf<'session_id' | 'turn'>();
+    expectTypeOf<keyof TrayScreenRead>().toEqualTypeOf<'session_id' | 'turn' | 'box'>();
+    expectTypeOf<TrayScreenRead['turn']>().toEqualTypeOf<TrayScreenTurn | null>();
+    expectTypeOf<TrayScreenRead['box']>().toEqualTypeOf<'clear' | null | undefined>();
     expectTypeOf<keyof TrayNoteList>().toEqualTypeOf<'notes' | 'writer' | 'coordinator' | 'returned'>();
     expectTypeOf<keyof TrayWriter>().toEqualTypeOf<'session_id' | 'agent_name' | 'harness' | 'state' | 'closed_item_reopen'>();
     expectTypeOf<keyof TrayReturned>().toEqualTypeOf<'send_id' | 'agent_name' | 'reason' | 'returned_at' | 'note_count'>();
@@ -4205,7 +4207,7 @@ describe('the tray contract with the sidecar', () => {
     expect(contract.queued).toEqual([...TRAY_QUEUED_REASONS]);
     expect(contract.screen_turns).toEqual([...TRAY_SCREEN_TURNS]);
     expect(contract.evidence).toEqual([...TRAY_TAKE_BACK_EVIDENCE]);
-    expect(contract.screen_read).toEqual(['session_id', 'turn']);
+    expect(contract.screen_read).toEqual(['box', 'session_id', 'turn']);
     /* The hook relay adds started_at to every hook it posts (cowork-hook.ts),
        and the sidecar reads it on every hook. */
     expect(contract.hook_input).toContain('started_at');
@@ -4271,7 +4273,7 @@ describe('the tray contract with the sidecar', () => {
      one literal, so a field or a literal renamed on one side turns a
      release, an Edit, a Send now's report or a Reopen into a 422. */
   it.skipIf(!sidecar)('accepts the desktop release, notes edit, queued delivery and go bodies and the tray rows in the paired sidecar', () => {
-    const screen = { session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', turn: 'idle' } satisfies TrayScreenRead;
+    const screen = { session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', turn: 'idle', box: 'clear' } satisfies TrayScreenRead;
     const release = { screen, recipient_session_id: screen.session_id, send_now: true, attempt_id: `ra_${'0123456789abcdef'.repeat(2)}` } satisfies TrayRelease;
     const edit = { notes: [{ note_id: 'tn_1', note: 'Is this cached?' }, { note_id: 'tn_2', note: null }] } satisfies TrayNotesEdit;
     const sendNow = {
@@ -4325,6 +4327,9 @@ describe('the tray contract with the sidecar', () => {
       '    tray.TrayDelivery.model_validate(body)',
       '# A release with no attempt reads as one with none.',
       'tray.TrayRelease.model_validate({key: release[key] for key in ("screen", "send_now")})',
+      '# A screen that reads the box clear and no turn, and a read from before the box, both validate.',
+      'tray.TrayRelease.model_validate({**release, "screen": {**release["screen"], "turn": None}})',
+      'tray.TrayRelease.model_validate({**release, "screen": {k: v for k, v in release["screen"].items() if k != "box"}})',
       'refused = []',
       'def is_refused(model, body):',
       '    try:',
@@ -5771,12 +5776,13 @@ it.skipIf(!markerSidecar)('holds the same Factory API markers as the paired side
 });
 
 /* The suggested picks and Auto marker, the plan approval as shown marker,
-   the team skill folders marker, the Undo time marker, and the Claude Code
-   folder trust and trust wait markers say the same on each side, byte for
-   byte, so a change to their text on one side shows here. */
+   the team skill folders marker, the Undo time marker, the Create waits for
+   Start marker, and the Claude Code folder trust and trust wait markers say
+   the same on each side, byte for byte, so a change to their text on one side
+   shows here. */
 it.skipIf(!markerSidecar).each([
-  'suggested-picks-and-auto.md', 'plan-approval-as-shown.md', 'team-skill-folders.md', 'work-item-undo-until.md', `${CLAUDE_TRUST_MARKER}.md`,
-  `${CLAUDE_TRUST_WAIT_MARKER}.md`, 'work-item-findings-document.md',
+  'suggested-picks-and-auto.md', 'plan-approval-as-shown.md', 'team-skill-folders.md', 'work-item-undo-until.md', 'create-waits-for-start.md',
+  `${CLAUDE_TRUST_MARKER}.md`, `${CLAUDE_TRUST_WAIT_MARKER}.md`, 'work-item-findings-document.md',
 ])(
   "holds the %s marker's text byte for byte as the paired sidecar", (name) => {
     const theirs = fs.readFileSync(path.join(markerSidecar!, 'cowork', 'factory', 'api_markers', name));

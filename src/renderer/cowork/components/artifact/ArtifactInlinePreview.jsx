@@ -79,7 +79,7 @@ export function ArtifactInlinePreview({ artifact, title = '', revisionId = '', o
   const sourceKey = revisionId
     ? `revision|${revisionId}`
     : [actionPath, artifact?.draftUrl || '', artifact?.mtime || '', draftLinkEnabled].join('|');
-  const [loaded, setLoaded] = useState(null); // { key, url, doc, staleAt }
+  const [loaded, setLoaded] = useState(null); // { key, url, doc, frameName, staleAt }
   const [error, setError] = useState('');
   const [height, setHeight] = useState(INLINE_MIN_HEIGHT);
   const source = loaded && loaded.key === sourceKey ? loaded : null;
@@ -109,6 +109,7 @@ export function ArtifactInlinePreview({ artifact, title = '', revisionId = '', o
           key: sourceKey,
           url: next.doc ? '' : next.url,
           doc: next.doc,
+          frameName: next.frameName,
           staleAt: next.expiresAt != null ? Date.now() + draftLinkLifetimeMs(next.expiresAt) : 0,
         });
       })
@@ -189,7 +190,9 @@ export function ArtifactInlinePreview({ artifact, title = '', revisionId = '', o
     >
       {mounted && (
         <iframe
+          key={source.frameName}
           ref={iframeRef}
+          name={source.frameName}
           title={title}
           src={source.url || undefined}
           srcDoc={source.doc || undefined}

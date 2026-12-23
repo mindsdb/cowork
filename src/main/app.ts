@@ -47,7 +47,7 @@ import { createResultStore } from './computer-results';
 import { execFile as execFileCb } from 'node:child_process';
 import { promisify } from 'node:util';
 import { initUpdater, registerUpdateHandlers, feedServerUpdateStatus, stopUpdatePolling } from './updater';
-import { awaitBootSettled } from './boot-gate';
+import { awaitBootSettled, startUpdatesAfterBoot } from './boot-gate';
 import { runBootAuth } from './boot-auth';
 import { decideConfigured, probeServerReadiness, type ConfiguredAnswer, type ServerAnswer, type ServerReadiness } from './boot-configured';
 import { installQuitSignalHandlers, quitSignalled } from './quit-signals';
@@ -134,7 +134,8 @@ import { detectClaudeCode } from './coding-mode';
 import { nativeFolderPicker } from './native-folder-picker';
 import { isDevServerNavigation, isSelfReload, normalizeExternalBrowserUrl } from './external-url';
 import { registerRendererPermissions } from './renderer-permissions';
-import { guardDocumentPreviewFrames } from './document-preview-guard';
+import { guardDocumentPreviewFrames, type DocumentPreviewGuard } from './document-preview-guard';
+import { createServerFrameAccess } from './server-frame-access';
 import { mainWindowWebPreferences } from './main-window-preferences';
 import { addRedoOnCmdY, EDIT_MENU_ID } from './edit-menu';
 import { gatesInOrder, holdWhileServerStarts, isSidecarCall, requireDirectRoute, serverTokenListener, sessionRecordsDeleted, type RequestGate } from './server-token-listener';
@@ -249,6 +250,25 @@ const computerOs: ComputerPlatform | null = computerPlatform(process.platform, {
     screenToDipPoint: (point) => (typeof screen.screenToDipPoint === 'function' ? screen.screenToDipPoint(point) : point),
   },
 });
+/* The document preview guard of the current main window, for the project
+   HTML preview frame it marks. */
+let mainPreviewGuard: DocumentPreviewGuard | null = null;
+/* Which frames of the app's windows may reach the local server. Every window
+   that loads the app's own page is attached before it loads. */
+const serverFrameAccess = createServerFrameAccess({
+  inProjectHtmlPreview: (frame) => mainPreviewGuard?.mayReadPreviewAssets(frame) ?? false,
+});
+function shellWindow(win: BrowserWindow): BrowserWindow {
+  serverFrameAccess.attachShellWindow(win.webContents);
+  return win;
+}
+/* A widget window: its top frame gets the token, so it never leaves the app's
+   page for another one or opens a window. */
+function widgetShellWindow(win: BrowserWindow): BrowserWindow {
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (event) => event.preventDefault());
+  return shellWindow(win);
+}
 let computerHelperFile: string | null | undefined;
 function computerHelperBinary(): string | null {
   if (computerHelperFile === undefined) {
@@ -262,7 +282,7 @@ function computerHelperBinary(): string | null {
   return computerHelperFile;
 }
 const computerWidget = new ComputerWidgetWindow({
-  create: (options) => new BrowserWindow(options),
+  create: (options) => shellWindow(new BrowserWindow(options)),
   webPreferences: () => mainWindowWebPreferences(getServerPort(), computerControlArgument(computerControl.supported(), DEV_HELPER_OS, computerOs?.os ?? null)),
   load: (win) => loadComputerWidget(win),
   displayBounds: () => screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea,
@@ -824,20 +844,23 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1200,
     height: 800,
-    // 640 is the floor of the tablet popout band (see lib/breakpoints.ts):
-    // it lets the window shrink far enough to reveal the off-canvas sidebar
-    // popout, but never into the phone layout (< 640), whose MobileShell top
-    // bar would collide with the embedded traffic lights. The web build has
-    // no minimum and no traffic lights, so it keeps the phone layout safely.
-    minWidth: 640,
+    // The sidebar stays docked at every desktop width (it only becomes a
+    // drawer on web) and holds at its 268px floor, so narrowing the window
+    // only narrows the main content; 720 leaves that ~450px. It also keeps
+    // the window out of the phone layout (< 640), whose MobileShell top bar
+    // would collide with the embedded traffic lights.
+    minWidth: 720,
     minHeight: 440,
     icon,
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
-    // Embed the macOS traffic lights inside the sidebar header. Coordinates
-    // are window-relative; the sidebar floats with ~9px outer padding so
-    // x:18 / y:22 places the lights inside the chrome row with a small gap
-    // from the sidebar's top-left.
-    trafficLightPosition: process.platform === 'darwin' ? { x: 20, y: 24 } : undefined,
+    // Embed the macOS traffic lights in the renderer's titlebar row
+    // (--titlebar-h, 64px). Coordinates are window-relative and set the
+    // buttons' frame, which sits taller than the 12px lights: y:24 puts their
+    // centre on the row's centre line (32px), level with the sidebar's toggle
+    // and switch. x:26 is the sidebar's content line, so the lights head its
+    // column. The sidebar's head row starts past them (titlebarLightsInset in
+    // App.jsx).
+    trafficLightPosition: process.platform === 'darwin' ? { x: 26, y: 24 } : undefined,
     backgroundColor: '#0a0a0f',
     show: false,
     webPreferences: mainWindowWebPreferences(getServerPort(), computerControlArgument(computerControl.supported(), DEV_HELPER_OS, computerOs?.os ?? null)),
@@ -849,7 +872,8 @@ function createWindow() {
   // Marks the document preview frame, cancels navigations it starts, and
   // holds srcdoc subframes in place. Registered before the window loads
   // anything, so no frame is created unseen.
-  const previewGuard = guardDocumentPreviewFrames(mainWindow.webContents);
+  mainPreviewGuard = guardDocumentPreviewFrames(mainWindow.webContents);
+  shellWindow(mainWindow);
 
   /* The window the listener below gives the window proof to. Captured here, so
      a listener registered for this window never proves a later one's requests. */
@@ -858,8 +882,8 @@ function createWindow() {
   activeLibraryDocument = documentScope;
   captureWorkspaceClose = bindWorkspaceClose(proofWindow);
 
-  // Inject the server's bearer token into every request the renderer makes to
-  // the loopback API — including browser-initiated loads (images, iframes and
+  // Inject the server's bearer token into the requests the app's windows make
+  // to the loopback API — including browser-initiated loads (images, iframes and
   // their relative sub-resources, downloads) that can't carry an Authorization
   // header from renderer JS, and requests that follow a 307 trailing-slash
   // redirect (Chromium strips the header on those; this re-adds it on the
@@ -868,9 +892,10 @@ function createWindow() {
   // so it can't leak elsewhere. The window proof goes only on this window's
   // own top-level fetches, the same way.
   mainWindow.webContents.session.webRequest.onBeforeSendHeaders(
-    { urls: ['http://127.0.0.1/*', 'http://localhost/*'] },
-    // The document preview frame, any frame inside it and a request with no
-    // frame get no token (server-token-listener.ts, document-preview-guard.ts).
+    { urls: ['http://127.0.0.1/*', 'http://localhost/*', 'http://*.localhost/*', 'http://0.0.0.0/*', 'http://[::ffff:7f00:1]/*'] },
+    // Only a window's top-level frame gets the token everywhere; an artifact
+    // frame gets it on its own artifact's routes, and any other frame's
+    // request is cancelled (server-token-listener.ts, server-frame-access.ts).
     // Only a fetch from this window's top-level frame gets the proof. While a
     // server start is pending, every request to the server's address waits
     // until the start publishes the launch's values or ends without them
@@ -882,7 +907,7 @@ function createWindow() {
     // route check comes last because a proxy setting can change while a
     // request waits on the gates before it.
     serverTokenListener({
-      guard: previewGuard,
+      access: serverFrameAccess,
       serverPort: getServerPort,
       token: getServerAuthToken,
       windowProof: getWindowProof,
@@ -1233,6 +1258,9 @@ function setupIPC() {
   ipcMain.handle(IPC.SERVER_DATA_STORE_UPGRADE, () => upgradeDataStoreAndStart());
   // The same quit as the menu's: before-quit drains the server first.
   ipcMain.handle(IPC.APP_QUIT, () => { app.quit(); });
+  ipcMain.handle(IPC.ARTIFACT_FRAME_REGISTER, (event, url) => (
+    serverFrameAccess.registerFrame(event.sender.id, event.senderFrame, url)
+  ));
 
   // PKCE OAuth — opens a one-shot loopback server + the user's
   // default browser. Pure bridge: callers are responsible for any
@@ -2188,7 +2216,7 @@ function setupIPC() {
   // The voice call's computer tasks (ENG-5770): read the front app or the browser pane, act, capture, record.
   // ENG-5836 Phase 7: the call's floating widgets, with v2 on.
   const widgetCanvas = voiceV2Enabled(process.env) ? createWidgetCanvas({
-    create: (options) => new BrowserWindow(options),
+    create: (options) => widgetShellWindow(new BrowserWindow(options)),
     webPreferences: () => mainWindowWebPreferences(getServerPort(), computerControlArgument(computerControl.supported(), DEV_HELPER_OS, computerOs?.os ?? null)),
     load: (win, card) => loadArtifactWidget(win, card),
     workArea: () => screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea,
@@ -2633,7 +2661,28 @@ app.whenReady().then(async () => {
   let resolveBootUpdate: () => void = () => {};
   bootUpdateSettled = new Promise<void>((resolve) => { resolveBootUpdate = resolve; });
   const bootUpdateDone = () => resolveBootUpdate();
-  checkInstallStatus().then(async ({ antonInstalled }) => {
+  const startUpdates = () => {
+    setUpdateNotifier((payload) => {
+      feedServerUpdateStatus(payload);
+      mainWindow?.webContents.send(IPC.SERVER_UPDATE_STATUS, payload);
+    });
+    // getDevMode reads DEV_MODE=live as unset in a packaged run, as
+    // chooseMainRendererSource does, so a packaged build that ignores it
+    // loads the release renderer and runs the updater for it. The updater
+    // reads the window through a getter, so it does not need one yet.
+    const devMode = getDevMode();
+    if (app.isPackaged && !devMode) {
+      initUpdater(() => mainWindow, bootRenderer.ready, getUpdateMode, shellAutoUpdateEnabled(), bootUpdateDone);
+    } else if (!app.isPackaged) {
+      diagnostic("main.app", "INFO", "updater_skipped_not_a_packaged_build", '[updater] skipped — not a packaged build');
+      bootUpdateDone();  // no boot poll → nothing for the loading gate to wait on
+    } else {
+      diagnostic("main.app", "INFO", "updater_skipped_dev_mode", `[updater] skipped — DEV_MODE=${devMode}`);
+      bootUpdateDone();
+    }
+  };
+  const bootServer = async () => {
+    const { antonInstalled } = await checkInstallStatus();
     const next = await runBootAuth({
       antonInstalled,
       getRefreshToken,
@@ -2642,7 +2691,7 @@ app.whenReady().then(async () => {
       resolveBootServer,
       bootUpdateDone,
     });
-    if (next === 'not-installed') return;
+    if (next === 'not-installed') return next;
 
     let result = await startServer();
     if (!result.ok) {
@@ -2753,39 +2802,9 @@ app.whenReady().then(async () => {
     // and, if compatible, swapped in by the updater's boot check after the
     // server-update pass — see settleConstrainedCache in updater.ts.
 
-    // Wire the update checker regardless of whether the server booted. A
-    // server that can't start is the case that MOST needs an update — a newer
-    // build may be exactly what fixes the crash — so the boot check must not be
-    // gated behind a successful start. When the server is down, the poll
-    // applies an available server update even in manual mode (recovery, not a
-    // routine update); a healthy server still honors the auto/manual env hatch.
-    // maybeUpdateServer rolls back automatically if the new version also fails
-    // its health probe, so this can't strand a previously-working install.
-    setUpdateNotifier((payload) => {
-      feedServerUpdateStatus(payload);
-      mainWindow?.webContents.send(IPC.SERVER_UPDATE_STATUS, payload);
-    });
-
-    // getDevMode reads DEV_MODE=live as unset in a packaged run, as
-    // chooseMainRendererSource does, so a packaged build that ignores it
-    // loads the release renderer and runs the updater for it.
-    const devMode = getDevMode();
-    if (app.isPackaged && !devMode && mainWindow) {
-      initUpdater(() => mainWindow, bootRenderer.ready, getUpdateMode, shellAutoUpdateEnabled(), bootUpdateDone);
-    } else if (!app.isPackaged) {
-      diagnostic("main.app", "INFO", "updater_skipped_not_a_packaged_build", '[updater] skipped — not a packaged build');
-      bootUpdateDone();  // no boot poll → nothing for the loading gate to wait on
-    } else if (devMode) {
-      diagnostic("main.app", "INFO", "updater_skipped_dev_mode", `[updater] skipped — DEV_MODE=${devMode}`);
-      bootUpdateDone();
-    } else {
-      bootUpdateDone();  // no window to update against
-    }
-  }).catch((err) => {
-    diagnostic("main.app", "ERROR", "server_check_and_start_failed", '[server] check-and-start failed:', err);
-    resolveBootServer();  // never leave checkConfigured() awaiting a stuck boot
-    bootUpdateDone();     // ...or the loading gate awaiting a boot that never ran
-  });
+    return 'installed' as const;
+  };
+  void startUpdatesAfterBoot({ bootServer, resolveBootServer, startUpdates, bootUpdateDone });
 
   // Clicking the Dock icon brings back the window that closing hid, or
   // creates one if it is gone.

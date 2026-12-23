@@ -71,7 +71,7 @@
     "ask": "요청에서",
     "destinations": "받은 편지함, 에이전트, 라이브러리",
     "searchAll": "전체 검색",
-    "startWork": "작업 시작",
+    "newWorkItem": "새 작업 항목",
     "capture": "할 일 기록",
     "captureText": "선택한 텍스트 기록",
     "highlight": "선택한 텍스트 강조 표시",
@@ -90,7 +90,6 @@
     "drop": "폐기",
     "remind": "나중에 알림",
     "rename": "이름 바꾸기",
-    "startTodo": "할 일의 작업 시작",
     "approve": "승인 또는 계속",
     "nextButton": "다음 버튼으로 이동",
     "dismissAsk": "답하지 않고 닫기",
@@ -200,7 +199,7 @@
     "retry": "다시 시도",
     "empty": "아직 작업 항목이 없습니다.",
     "emptyStart": "{shortcut} 키를 눌러 시작하세요.",
-    "emptyDescription": "시작 상자에서 작업을 시작하면 작업 항목이 여기에 표시됩니다.",
+    "emptyDescription": "‘새 작업 항목’에서 작업 항목을 만들면 여기에 표시됩니다.",
     "noneInTab": "‘{tab}’ 탭에 작업 항목이 없습니다.",
     "stale": "다시 연결하는 중… 마지막으로 불러온 받은 편지함을 표시합니다",
     "staleAsOf": "다시 연결하는 중… {time} 기준 받은 편지함을 표시합니다",
@@ -615,10 +614,9 @@
     },
     "startCard": {
       "kind": "종류",
-      "start": "작업 시작",
-      "failed": "‘기획’을 시작하지 못했습니다. 다시 시도하세요.",
-      "kindChanged": "작업 종류가 {kind}(으)로 바뀌어 아무것도 시작되지 않았습니다. 선택 항목을 확인한 뒤 ‘작업 시작’을 클릭하세요.",
-      "kindCleared": "작업 종류가 지워져 아무것도 시작되지 않았습니다. 선택 항목을 확인한 뒤 ‘작업 시작’을 클릭하세요.",
+      "failed": "‘{agent}’을(를) 시작하지 못했습니다. 다시 시도하세요.",
+      "kindChanged": "작업 종류가 {kind}(으)로 바뀌어 아무것도 시작되지 않았습니다. 선택 항목을 확인한 뒤 ‘시작’을 클릭하세요.",
+      "kindCleared": "작업 종류가 지워져 아무것도 시작되지 않았습니다. 선택 항목을 확인한 뒤 ‘시작’을 클릭하세요.",
       "noReopen": "카드가 새 작업 종류로 다시 열리지 않아 아무것도 시작되지 않았습니다. 다시 시도하세요.",
       "repositories": {
         "label": "저장소",
@@ -629,11 +627,15 @@
         "search": "저장소 검색…",
         "more": "{count, plural, other {+ 저장소 #개 더}}",
         "count": "{total}개 중 {count}개",
-        "picked": "{total}개 중 {count}개 · {from, select, ticket {티켓을 바탕으로} start_text {시작 텍스트를 바탕으로} other {프로젝트 컨텍스트를 바탕으로}} 코디네이터가 선택",
-        "mixed": "{total}개 중 {count}개 · {picked}개는 {from, select, ticket {티켓을 바탕으로} start_text {시작 텍스트를 바탕으로} other {프로젝트 컨텍스트를 바탕으로}} 코디네이터가 선택, {yours}개는 직접 선택",
         "fixed": "{agent}이(가) 이미 이 저장소들의 폴더를 준비하고 있어 지금은 변경할 수 없습니다.",
         "failed": "Cowork가 저장소를 저장하지 못했습니다. 다시 시도하세요.",
-        "noReopen": "카드가 새 저장소로 다시 열리지 않아 아무것도 시작되지 않았습니다. 다시 시도하세요."
+        "noReopen": "카드가 새 저장소로 다시 열리지 않아 아무것도 시작되지 않았습니다. 다시 시도하세요.",
+        "addToProject": "저장소 추가…"
+      },
+      "does": {
+        "start_work": "‘기획’이 작업 항목을 읽고 최종 승인을 받을 계획 초안을 작성합니다.",
+        "pr_review": "‘PR 검토’가 풀 리퀘스트를 읽고 최종 승인을 받을 검토 초안을 작성합니다.",
+        "review": "‘검토’가 내 풀 리퀘스트를 읽고 최종 승인을 받을 수정 계획 초안을 작성합니다."
       }
     },
     "planLine": {
@@ -647,23 +649,12 @@
       "none": "아직 세션이 없어 메시지가 없습니다."
     }
   },
-  "todoPage": {
+  "todo": {
     "markDone": "완료로 표시",
     "markDoneWaits": "Cowork가 다시 연결되면 완료로 표시할 수 있습니다.",
-    "meta": "할 일 · {project} · 추가됨({day})",
-    "startWork": "작업 시작",
-    "more": "추가 작업",
-    "note": "메모",
-    "comments": "코멘트",
-    "commentsCount": "코멘트 {count}",
     "addComment": "코멘트 추가",
     "commentFailed": "코멘트를 추가하지 못했습니다. 입력한 텍스트는 그대로 있습니다.",
     "commentsFailed": "코멘트를 불러오지 못했습니다.",
-    "hint": "할 일은 에이전트를 실행하지 않습니다. 작업 시작을 누르면 이 메모가 채워진 시작 상자가 열리고, 거기에서 작업 종류를 고릅니다.",
-    "loadError": "이 할 일을 불러오지 못했습니다.",
-    "missing": "이 할 일은 받은 편지함에 없습니다.",
-    "stale": "다시 연결하는 중… 마지막으로 불러온 할 일을 표시합니다",
-    "staleAsOf": "다시 연결하는 중… {time} 기준",
     "source": {
       "key": "C로 가져옴, {day}",
       "from": "{source}에서 가져옴, {day}",
@@ -671,15 +662,7 @@
       "chat": "{source}의 채팅에서 가져옴, {day}",
       "aPage": "라이브러리 페이지",
       "anAgent": "에이전트"
-    },
-    "suggestion": {
-      "by": "{coordinator}의 추천:",
-      "depths": {
-        "lean": "가볍게",
-        "thorough": "꼼꼼하게"
-      }
-    },
-    "hintSuggested": "할 일은 에이전트를 실행하지 않습니다. 작업 시작을 누르면 이 메모와 {coordinator}이(가) 추천한 선택이 채워진 시작 상자가 열립니다."
+    }
   },
   "filters": {
     "kind": {

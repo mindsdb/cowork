@@ -8,9 +8,11 @@
    scrolls in its own box, so the card's buttons stay in view with no fill,
    with the card's own gap under the box and a fade at each edge that cuts
    it, and a next-agent card's fold of it takes no width from its words and
-   leaves the tray its cap. A Linear card keeps its buttons on that edge as a
-   draft PR card does, and breaks a word longer than its line. A History row
-   keeps a failure reason's line breaks and shows four lines of it. */
+   leaves the tray its cap. A permission's lasting choice is as tall as the
+   card's small buttons and grows when it wraps. A Linear card keeps its
+   buttons on that edge as a draft PR card does, and breaks a word longer
+   than its line. A History row keeps a failure reason's line breaks and
+   shows four lines of it. */
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -461,7 +463,7 @@ describe('a draft PR card above the rows', () => {
     const actions = declarations(asks, sticky);
     expect(actions.get('position')).toBe('sticky');
     expect(actions.get('bottom')).toBe('0');
-    expect(actions.get('background')).toBe('color-mix(in srgb, var(--warning) 6%, var(--surface-0))');
+    expect(actions.get('background')).toBe('color-mix(in srgb, var(--warning) 6%, var(--surface))');
     /* Wrapped onto a line of their own, the buttons' fill spans the card; beside the text, the text takes the free space. */
     expect(actions.get('flex-grow')).toBe('1');
     expect(declarations(asks, '.factory-ask--draft-pr > .code-decision-tray > .factory-ask__body').get('flex-grow')).toBe('1000');
@@ -601,5 +603,30 @@ describe("a row with its agent's reason", () => {
     expect([reason.get('color'), reason.get('font-size')]).toEqual(['var(--ink-3)', '12px']);
     expect([reason.get('white-space'), reason.get('overflow'), reason.get('text-overflow')]).toEqual(['nowrap', 'hidden', 'ellipsis']);
     expect(declarations(asks, '.factory-ask-row[data-has-reason] > .factory-ask-row__controls').get('flex-wrap')).toBe('nowrap');
+  });
+});
+
+describe("a permission's lasting choices", () => {
+  it("sit in the board's box, with its gaps and its command text", () => {
+    expect(declarations(asks, '.factory-ask--permission > .code-decision-tray').get('padding')).toBe('10px 12px');
+    expect(declarations(asks, '.factory-ask--permission :is(.factory-ask__body, .factory-ask__rest)').get('gap')).toBe('8px');
+    expect(declarations(asks, '.factory-ask--permission .code-decision-tray__question code').get('font-size')).toBe('12.5px');
+    expect(declarations(asks, '.factory-ask--permission .factory-ask__permission-choices legend').get('margin-bottom')).toBe('8px');
+  });
+
+  it("are as tall as the card's small buttons, and grow with 3px above and below a choice that wraps", () => {
+    const buttons = readCss('src/renderer/cowork/styles/globals.css');
+    const choice = declarations(asks, '.factory-ask__permission-choice .btn');
+    expect(choice.get('min-height')).toBe(declarations(buttons, '.btn.sm').get('height'));
+    expect(choice.get('padding-block')).toBe('3px');
+    expect(choice.has('height')).toBe(false);
+    expect(declarations(asks, '.factory-ask__choices .btn').get('height')).toBe('auto');
+  });
+
+  it('draw their code at 11.5px under a quiet line that keeps its contrast in the light theme', () => {
+    const code = declarations(asks, '.factory-ask__permission-choice .btn code');
+    expect([code.get('font-family'), code.get('font-size')]).toEqual(['var(--font-mono)', '11.5px']);
+    expect(declarations(asks, '.factory-ask .factory-ask__permission-scope').get('color')).toBe('var(--ink-3)');
+    expect(declarations(asks, 'body:not([data-theme="dark"]) .factory-ask .factory-ask__permission-scope').get('color')).toBe('var(--ink-2)');
   });
 });

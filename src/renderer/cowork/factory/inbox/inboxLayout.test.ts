@@ -26,7 +26,6 @@ const parts = readCss('../parts/parts.css');
 const list = readCss('WorkItemsList.css');
 const page = readCss('work-item-page.css');
 const controls = readCss('work-item-controls.css');
-const todo = readCss('todo-page.css');
 const askCards = readCss('../asks/ask-cards.css');
 
 describe("the Work items list's time column", () => {
@@ -94,8 +93,6 @@ describe("the work item page's title row", () => {
     const name = declarations(page, '.factory-wi-title__name');
     expect([name.get('white-space'), name.get('max-width'), name.get('overflow')]).toEqual(['normal', '100%', 'hidden']);
     expect([name.get('display'), name.get('-webkit-box-orient'), name.get('-webkit-line-clamp')]).toEqual(['-webkit-box', 'vertical', '2']);
-    /* The to-do's page sizes the same heading, and holds it to no single line either. */
-    expect(declarations(todo, '.factory-todo .factory-wi-title__heading').has('white-space')).toBe(false);
   });
 
   /* With a title on two lines, the ticket, the state and the buttons stay on

@@ -14,7 +14,7 @@
 // attachment raw URL). The object URL is revoked on unmount / source
 // change so blobs don't leak across re-renders.
 
-import { useEffect, useRef, useState } from 'react';
+import { useBlobImage } from '../hooks/useBlobImage';
 import Ico from './Icons';
 import { Tooltip } from './ui';
 import { fetchAuthenticatedBlob } from '../lib/authenticatedResource';
@@ -25,42 +25,7 @@ import { useTranslation } from '../../lib/i18n';
 // module comment above). Pass exactly one of `file` (a File/Blob) or `url`.
 // Returns `{ src, failed }`; `src` is '' while loading.
 export function useBlobImageSrc({ file = null, url = null } = {}) {
-  const [src, setSrc] = useState('');
-  const [failed, setFailed] = useState(false);
-  const createdRef = useRef('');
-
-  useEffect(() => {
-    let cancelled = false;
-    setSrc('');
-    setFailed(false);
-
-    const revoke = () => {
-      if (createdRef.current) {
-        URL.revokeObjectURL(createdRef.current);
-        createdRef.current = '';
-      }
-    };
-    const adopt = (blob) => {
-      if (cancelled) return;
-      const objectUrl = URL.createObjectURL(blob);
-      createdRef.current = objectUrl;
-      setSrc(objectUrl);
-    };
-
-    if (file) {
-      try { adopt(file); } catch { setFailed(true); }
-    } else if (url) {
-      fetchAuthenticatedBlob(url)
-        .then(adopt)
-        .catch(() => { if (!cancelled) setFailed(true); });
-    } else {
-      setFailed(true);
-    }
-
-    return () => { cancelled = true; revoke(); };
-  }, [file, url]);
-
-  return { src, failed };
+  return useBlobImage(file || url || null, fetchAuthenticatedBlob);
 }
 
 export function AttachmentThumbnail({

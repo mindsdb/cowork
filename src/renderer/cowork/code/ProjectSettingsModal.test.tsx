@@ -120,6 +120,19 @@ describe('ProjectSettingsModal', () => {
     resetSkillLibraryCache();
   });
 
+  it('returns focus to the repository trigger when Escape closes the picker', async () => {
+    const user = userEvent.setup();
+    render(<ProjectSettingsModal open project={null} busy={false} connections={[]}
+      onClose={vi.fn()} onSave={vi.fn()} />);
+    const trigger = screen.getByRole('button', { name: /^Clone a repository/ });
+    await user.click(trigger);
+    await user.click(screen.getByRole('button', { name: 'Paste repository URL' }));
+    await user.click(screen.getByRole('textbox', { name: 'Git repository URL' }));
+    await user.keyboard('{Escape}');
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(trigger).toHaveFocus();
+  });
+
   it('saves a picked repository and its required connection together, with the default branch', async () => {
     const user = userEvent.setup();
     const onSave = vi.fn(async (values) => ({ ...project, ...values } as CodeProject));

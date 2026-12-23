@@ -20,7 +20,7 @@ import { Badge, Button, Tooltip } from './ui';
 import { MarkdownContent } from './markdown/MarkdownContent';
 import { AudienceList, personNotLoaded, useRecipientItems } from './RecipientRows';
 import { projectLabelByName } from '../lib/projectLabel';
-import { relativeAge } from '../lib/formatTime';
+import { localDate, relativeAge } from '../lib/formatTime';
 import {
   alwaysOnBadge,
   alwaysOnBadgeHint,
@@ -46,8 +46,8 @@ const NAMES_SHOWN = 2;
 function Property({ label, children, testId }) {
   return (
     <div className="flex min-w-0 max-w-full items-baseline gap-2" data-testid={testId}>
-      {label && <dt className="shrink-0 font-body text-[12px] leading-[20px] text-ink-4">{label}</dt>}
-      <dd className="m-0 flex min-w-0 items-center font-body text-[13px] leading-[20px] text-ink-2">{children}</dd>
+      {label && <dt className="shrink-0 font-body text-sm leading-[20px] text-ink-4">{label}</dt>}
+      <dd className="m-0 flex min-w-0 items-center font-body text-13 leading-[20px] text-ink-2">{children}</dd>
     </div>
   );
 }
@@ -101,7 +101,7 @@ function AudienceValue({ skill, orgName, teamsState: teamsProp }) {
     <Popover.Root>
       <Popover.Trigger
         aria-label={t('skillDetail.audienceAriaLabel', { names: compact })}
-        className="inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1 rounded-[6px] border-0 bg-transparent p-0 font-body text-[13px] leading-[20px] text-ink-2 hover:text-ink hover:underline hover:decoration-line hover:underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
+        className="inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1 rounded-md border-0 bg-transparent p-0 font-body text-13 leading-[20px] text-ink-2 hover:text-ink hover:underline hover:decoration-line hover:underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
         data-testid="skill-audience-summary"
       >
         <span className="truncate">{compact}</span>
@@ -111,7 +111,7 @@ function AudienceValue({ skill, orgName, teamsState: teamsProp }) {
         <Popover.Positioner side="bottom" align="start" sideOffset={6} style={{ zIndex: 90 }}>
           <Popover.Popup
             aria-label={sharedWithLabel}
-            className="flex max-h-[min(360px,70vh)] flex-col overflow-hidden rounded-[12px] bg-surface font-body outline-none"
+            className="flex max-h-[min(360px,70vh)] flex-col overflow-hidden rounded-xl bg-surface font-body outline-none"
             style={{ width: 'min(320px, 92vw)', boxShadow: 'var(--sh-popup)' }}
           >
             <div className="section-label px-4 pt-3 pb-1">{sharedWithLabel}</div>
@@ -132,16 +132,6 @@ function AudienceValue({ skill, orgName, teamsState: teamsProp }) {
       </Popover.Portal>
     </Popover.Root>
   );
-}
-
-function formatDate(iso) {
-  const ms = Date.parse(iso || '');
-  if (!Number.isFinite(ms)) return null;
-  try {
-    return new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-  } catch {
-    return null;
-  }
 }
 
 /**
@@ -172,7 +162,7 @@ export default function SkillDetail({
   const orgSharingOn = isOrgSharingOn(capabilities);
   const alwaysOn = orgSharingOn && isSkillAlwaysOn(skill);
   const age = relativeAge(skill.updatedAt);
-  const updated = formatDate(skill.updatedAt);
+  const updated = localDate(skill.updatedAt, { dateStyle: 'medium', timeStyle: 'short' });
   const showAudience = orgSharingOn && !skill.isBuiltin;
   // Without sharing in MindsHub mode a skill is shared with everyone or
   // nobody; one that offers no control (someone else's) still says so.
@@ -194,7 +184,7 @@ export default function SkillDetail({
               : !enabled && <Badge variant="muted" size="md">{t('skillDetail.disabled')}</Badge>}
           </div>
           {skill.description && (
-            <p className="m-0 max-w-[72ch] text-[14px] leading-[1.55] text-ink-3 select-text">
+            <p className="m-0 max-w-[72ch] text-base leading-[1.55] text-ink-3 select-text">
               {skill.description}
             </p>
           )}
@@ -225,7 +215,7 @@ export default function SkillDetail({
         {alwaysOn && (
           <Property testId="skill-meta-always-on">
             <Tooltip content={alwaysOnBadgeHint()}>
-              <span tabIndex={0} className="inline-flex items-center gap-1.5 rounded-[4px] text-accent focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2">
+              <span tabIndex={0} className="inline-flex items-center gap-1.5 rounded text-accent focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2">
                 <span aria-hidden="true" className="inline-block h-[6px] w-[6px] rounded-full bg-accent" />
                 {alwaysOnBadge()}
               </span>
@@ -250,7 +240,7 @@ export default function SkillDetail({
         aria-labelledby="skill-instructions-title"
         className="mt-7 flex flex-col gap-3 border-t border-b-0 border-x-0 border-solid border-line pt-6"
       >
-        <h2 id="skill-instructions-title" className="m-0 font-body text-base font-semibold leading-[1.3] text-ink">{t('skillDetail.instructions')}</h2>
+        <h2 id="skill-instructions-title" className="m-0 font-body text-base font-semibold leading-tight text-ink">{t('skillDetail.instructions')}</h2>
         {instructions ? (
           <div className="max-w-[760px] select-text" data-testid="skill-instructions">
             <MarkdownContent
@@ -262,7 +252,7 @@ export default function SkillDetail({
           </div>
         ) : (
           <div className="flex max-w-[760px] flex-col items-start gap-3 py-2" data-testid="skill-instructions-empty">
-            <p className="m-0 text-[13.5px] text-ink-3">{t('skillDetail.noInstructions')}</p>
+            <p className="m-0 text-base text-ink-3">{t('skillDetail.noInstructions')}</p>
             {canEdit && onEdit && (
               <Button variant="default" size="sm" onClick={onEdit}>
                 {Ico.edit(14)}

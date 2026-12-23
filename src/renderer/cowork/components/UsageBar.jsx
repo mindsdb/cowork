@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useLiveAnnouncement } from '../hooks/useLiveAnnouncement';
 import { X } from 'lucide-react';
 import { Icon } from './ui/Icon';
 import { host } from '../../platform/host';
@@ -64,8 +64,7 @@ export default function UsageBar({ warning, isBillingOwner = false, usageKnown =
   // the allowance is worth saying at the next pause, never worth cutting into
   // a sentence.
   const announce = shown ? `${shown.title}. ${shown.body}` : '';
-  const [announcement, setAnnouncement] = useState('');
-  useEffect(() => { setAnnouncement(announce); }, [announce]);
+  const announcement = useLiveAnnouncement(announce);
   const live = <div className="sr-only" role="status" aria-live="polite">{announcement}</div>;
 
   if (!shown) return live;
@@ -78,7 +77,7 @@ export default function UsageBar({ warning, isBillingOwner = false, usageKnown =
         data-usage-notice={shown.kind}
         // Tall enough to show the copy, then tucked under the composer: the
         // bottom padding is what the composer's rounded top covers.
-        className={`usage-bar relative w-full rounded-t-[var(--r-xl)] border border-b-0 border-solid pl-4 pr-9 pt-2 pb-[22px] -mb-[14px] font-body text-[13px] leading-[1.45] ${tone}`}
+        className={`usage-bar relative w-full rounded-t-[var(--r-xl)] border border-b-0 border-solid pl-4 pr-9 pt-2 pb-[22px] -mb-3.5 font-body text-13 leading-[1.45] ${tone}`}
       >
         <span className="font-semibold">{shown.title}.</span>{' '}
         <span>{shown.body}</span>
@@ -101,7 +100,7 @@ export default function UsageBar({ warning, isBillingOwner = false, usageKnown =
                   trackBillingOpened(a.key === 'turnOnBalanceUse' ? 'balance_use_off' : trigger);
                   host.openExternal(consoleLink(usageActionUrl(a, { isBillingOwner })));
                 }}
-                className="border-0 bg-transparent p-0 m-0 font-body text-[13px] font-semibold underline underline-offset-2 text-[color:inherit] cursor-pointer hover:opacity-80"
+                className="border-0 bg-transparent p-0 m-0 font-body text-13 font-semibold underline underline-offset-2 text-[color:inherit] cursor-pointer hover:opacity-80"
               >{a.label}</button>
             ))}
           </span>

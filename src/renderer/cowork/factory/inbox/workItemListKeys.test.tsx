@@ -16,7 +16,7 @@ function inbox(data = fourGroups()): FactoryInbox {
   const entries = buildEntries(data);
   return {
     chips: [], setChips: vi.fn(), openAskCount: data.open_asks.length, newAskCount: 0, markAsksSeen: vi.fn(), showNotification: vi.fn(), markRead: vi.fn(),
-    entries, latest: entries, asks: data.open_asks, answer: vi.fn(), undoRuleSave: vi.fn(), pendingUpdates: 0, applyUpdates: vi.fn(), showItem: vi.fn(), showList: vi.fn(), showTab: vi.fn(),
+    entries, latest: entries, asks: data.open_asks, answer: vi.fn(), undoRuleSave: vi.fn(), pendingUpdates: 0, applyUpdates: vi.fn(), showItem: vi.fn(), showAdded: vi.fn(), showList: vi.fn(), showTab: vi.fn(),
     pendingMoves: { moves: new Map(), stopping: new Set() }, moveItems: vi.fn(), clearMoves: vi.fn(),
     windowAsks: { asks: data.open_asks, answer: vi.fn(), undoRuleSave: vi.fn(), error: false, snapshot: data, subscribeStoreMoved: vi.fn(() => () => {}), followPart: vi.fn(() => () => {}) },
     load: { snapshot: data, stale: false, failed: false, live: true, loading: false, syncedAt: null, retry: vi.fn() }, listSnapshot: data, listRestored: false,
@@ -49,7 +49,7 @@ describe('Factory work item list shortcuts', () => {
     press('k');
     expect(document.activeElement).toHaveAttribute('data-work-item-id', workItemUuid(1));
     press('Enter');
-    expect(model.showItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(1), 'work_item');
+    expect(model.showItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(1));
   });
 
   it('opens a to-do’s row as a to-do, from a click or Enter, in the list and the side bar', async () => {
@@ -58,15 +58,15 @@ describe('Factory work item list shortcuts', () => {
     const model = inbox(data);
     const view = render(list(model));
     await userEvent.click(row('D to-do'));
-    expect(model.showItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(4), 'todo');
+    expect(model.showItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(4));
     row('D to-do').focus();
     press('Enter');
-    expect(model.showItem).toHaveBeenLastCalledWith(workItemUuid(4), 'todo');
+    expect(model.showItem).toHaveBeenLastCalledWith(workItemUuid(4));
     expect(model.showItem).toHaveBeenCalledTimes(2);
     view.unmount();
     render(<InboxSidebarSection inbox={model} active envLines={[]} />);
     await userEvent.click(screen.getByRole('button', { name: /D to-do/ }));
-    expect(model.showItem).toHaveBeenNthCalledWith(3, workItemUuid(4), 'todo');
+    expect(model.showItem).toHaveBeenNthCalledWith(3, workItemUuid(4));
   });
 
   it('sends the focused ID to Drop when the list order changes, and the selected IDs in the new order', () => {
@@ -224,8 +224,8 @@ describe('Factory work item list shortcuts', () => {
     fireEvent.click(row(/A asks/, sidebar));
     fireEvent.click(screen.getByRole('button', { name: /B runs/ }), { metaKey: true });
     fireEvent.click(screen.getByRole('button', { name: /D to-do/ }), { shiftKey: true });
-    expect(model.showItem).toHaveBeenNthCalledWith(1, workItemUuid(2), 'work_item');
-    expect(model.showItem).toHaveBeenLastCalledWith(workItemUuid(4), 'work_item');
+    expect(model.showItem).toHaveBeenNthCalledWith(1, workItemUuid(2));
+    expect(model.showItem).toHaveBeenLastCalledWith(workItemUuid(4));
     row(/A asks/, sidebar).focus();
     expect(fireEvent.keyDown(document.activeElement!, { key: 'J', shiftKey: true })).toBe(true);
     expect(row(/A asks/, sidebar)).toHaveFocus();
@@ -240,7 +240,7 @@ describe('Factory work item list shortcuts', () => {
     expect(drop).toHaveBeenCalledExactlyOnceWith([workItemUuid(1)]);
     vi.mocked(model.showItem).mockClear();
     press('Enter');
-    expect(model.showItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(1), 'work_item');
+    expect(model.showItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(1));
   });
 
   it('supports keyboard ranges, toggles, Shift-click, select all, and Escape without opening a row', () => {

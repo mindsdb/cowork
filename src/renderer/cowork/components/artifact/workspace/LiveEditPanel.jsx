@@ -24,10 +24,10 @@ import { useTranslation } from '../../../../lib/i18n';
 export function LiveEditPanel({ slotRef, onClose }) {
   const { t } = useTranslation('artifacts');
   return (
-    <div className="artifact-live-edit-panel flex flex-col gap-[12px] bg-surface px-3 py-2 font-[family-name:var(--font-body)]">
+    <div className="artifact-live-edit-panel flex flex-col gap-3 bg-surface px-3 py-2 font-[family-name:var(--font-body)]">
       <div className="flex shrink-0 items-center justify-between">
         <span className="text-[18px] font-semibold leading-[28px] text-ink">{t('layers.source')}</span>
-        <div className="flex items-center gap-[6px]">
+        <div className="flex items-center gap-1.5">
           {/* The editor's header actions (Source code) render here. */}
           <div className="artifact-live-edit-header-slot" data-live-edit-header-slot="" />
           {onClose && (
@@ -36,7 +36,7 @@ export function LiveEditPanel({ slotRef, onClose }) {
                 type="button"
                 aria-label={t('liveEditPanel.close')}
                 className="w-[24px] h-[24px] flex items-center justify-center bg-transparent border-0
-                  rounded-[6px] p-0 cursor-pointer text-ink-3 transition-colors
+                  rounded-md p-0 cursor-pointer text-ink-3 transition-colors
                   hover:text-ink hover:bg-surface-2"
                 onClick={onClose}
               >

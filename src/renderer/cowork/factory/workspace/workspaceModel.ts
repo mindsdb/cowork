@@ -67,7 +67,7 @@ function newTab(key: string, route = rootRoute(key)): WorkspaceTab {
 }
 
 export function initialWorkspace(): WorkspaceLayout {
-  const home = newTab(HOME_TAB, { kind: 'welcome' });
+  const home = newTab(HOME_TAB, { kind: 'start' });
   return settle({ tabs: [home], activeTab: HOME_TAB, closed: [], recent: [] });
 }
 
@@ -92,8 +92,10 @@ export function backSteps(layout: WorkspaceLayout, key: string) {
 }
 
 /* Whether `b` opens the view `a` shows at the same place: the same item and
-   spot, and for the Library list or Start the same project and work item. */
+   spot, and for the Library list the same project and work item. New work
+   item is one page whichever project it opens on. */
 function samePlace(a: WorkspaceRoute, b: WorkspaceRoute) {
+  if (a.kind === 'start' && b.kind === 'start') return true;
   return routeKey(a) === routeKey(b) && a.line === b.line && a.heading === b.heading && a.fallbackHeading === b.fallbackHeading
     && a.section === b.section
     && (b.projectId === undefined || a.projectId === b.projectId)
@@ -128,7 +130,8 @@ function visit(tab: WorkspaceTab, route: WorkspaceRoute): WorkspaceTab {
   const current = currentView(tab);
   const pageOpens = countPageOpen(tab, route);
   if (samePlace(current, route)) {
-    if (!carriesNews(route) && !carriesNews(current) && route.kind !== 'page') return tab;
+    const movesProject = route.kind === 'start' && route.projectId !== undefined && route.projectId !== current.projectId;
+    if (!carriesNews(route) && !carriesNews(current) && route.kind !== 'page' && !movesProject) return tab;
     const history = [...tab.history];
     history[tab.index] = route;
     return { ...tab, history, pageOpens };
@@ -210,18 +213,26 @@ function withoutSteps(layout: WorkspaceLayout, drop: (route: WorkspaceRoute) => 
     ? layout : settle({ ...layout, tabs, closed });
 }
 
+/* A saved 'welcome' step reads as New work item and can sit next to one, so
+   Back would step from the page to itself. */
+function withoutRepeatedStart(tab: WorkspaceTab): WorkspaceTab {
+  const kept = tab.history.filter((step, at) => step.kind !== 'start' || tab.history[at + 1]?.kind !== 'start');
+  if (kept.length === tab.history.length) return tab;
+  const dropped = tab.history.slice(0, tab.index).filter((step, at) => step.kind === 'start' && tab.history[at + 1].kind === 'start').length;
+  return { ...tab, history: kept, index: tab.index - dropped };
+}
+
 export interface SavedTabs {
   tabs: { key: string; history: WorkspaceRoute[]; index: number }[];
   activeTab: string;
 }
 
 export function restoredLayout(saved: SavedTabs): WorkspaceLayout {
-  const tabs = saved.tabs.map(tab => ({ ...tab, shown: [], pageOpens: {} }));
+  const tabs = saved.tabs.map(tab => withoutRepeatedStart({ ...tab, shown: [], pageOpens: {} }));
   return settle({ tabs, activeTab: saved.activeTab, closed: [], recent: [] });
 }
 
 export type WorkspaceAction =
-  | { type: 'initializeInbox' }
   | { type: 'open'; route: WorkspaceRoute; options?: OpenOptions }
   | { type: 'history'; delta: -1 | 1; key?: string }
   | { type: 'goTo'; key: string; index: number }
@@ -275,11 +286,6 @@ function resolveOwners(state: WorkspaceLayout, action: Extract<WorkspaceAction, 
 
 export function workspaceReducer(state: WorkspaceLayout, action: WorkspaceAction): WorkspaceLayout {
   switch (action.type) {
-    case 'initializeInbox': {
-      const home = state.tabs[0];
-      if (home.history.length !== 1 || currentView(home).kind !== 'welcome') return state;
-      return updateTab(state, newTab(HOME_TAB), false);
-    }
     case 'open': {
       const key = tabKeyForRoute(action.route);
       const existing = state.tabs.find(tab => tab.key === key);

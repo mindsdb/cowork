@@ -38,10 +38,10 @@ function fixture({
 }
 
 describe('scoped Factory shortcuts', () => {
-  it('passes each page control the current item ID and uses the separate to-do actions', () => {
+  it('passes each page control the current item ID and uses a to-do’s own Mark done', () => {
     const actions = {
       close: vi.fn(), drop: vi.fn(), remind: vi.fn(), rename: vi.fn(),
-      priority: vi.fn(), due: vi.fn(), markDone: vi.fn(), start: vi.fn(),
+      priority: vi.fn(), due: vi.fn(), markDone: vi.fn(),
     };
     const view = render(fixture({ actions }));
     const content = screen.getByText('Content');
@@ -53,12 +53,10 @@ describe('scoped Factory shortcuts', () => {
       expect(fireEvent.keyDown(content, { key })).toBe(false);
       expect(actions[method]).toHaveBeenCalledExactlyOnceWith([workItemUuid(12)]);
     }
-    expect(fireEvent.keyDown(content, { key: 's' })).toBe(true);
-    expect(actions.start).not.toHaveBeenCalled();
     view.rerender(fixture({ actions, state: snapshot({ work_items: [workItem(12, { item_type: 'todo' })] }) }));
-    fireEvent.keyDown(content, { key: 's' });
+    /* S starts nothing: a to-do's Start is on its page's card. */
+    expect(fireEvent.keyDown(content, { key: 's' })).toBe(true);
     fireEvent.keyDown(content, { key: 'e' });
-    expect(actions.start).toHaveBeenCalledExactlyOnceWith(workItemUuid(12));
     expect(actions.markDone).toHaveBeenCalledExactlyOnceWith(workItemUuid(12));
     expect(actions.close).toHaveBeenCalledTimes(1);
   });

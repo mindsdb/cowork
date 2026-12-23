@@ -71,7 +71,7 @@
     "ask": "Bei einer Anfrage",
     "destinations": "Posteingang, Agenten, Bibliothek",
     "searchAll": "Alles durchsuchen",
-    "startWork": "Arbeit starten",
+    "newWorkItem": "Neues Arbeitselement",
     "capture": "To-do erfassen",
     "captureText": "Ausgewählten Text erfassen",
     "highlight": "Ausgewählten Text hervorheben",
@@ -90,7 +90,6 @@
     "drop": "Verwerfen",
     "remind": "Später erinnern",
     "rename": "Umbenennen",
-    "startTodo": "Arbeit an einem To-do starten",
     "approve": "Genehmigen oder fortfahren",
     "nextButton": "Zur nächsten Schaltfläche wechseln",
     "dismissAsk": "Ohne Antwort schließen",
@@ -200,7 +199,7 @@
     "retry": "Erneut versuchen",
     "empty": "Noch keine Arbeitselemente.",
     "emptyStart": "Starten Sie eines mit {shortcut}.",
-    "emptyDescription": "Ein Arbeitselement erscheint hier, sobald Sie im Startfeld Arbeit beginnen.",
+    "emptyDescription": "Ein Arbeitselement erscheint hier, sobald Sie eines unter „Neues Arbeitselement“ erstellen.",
     "noneInTab": "Keine Arbeitselemente im Tab „{tab}“.",
     "stale": "Verbindung wird wiederhergestellt… Der Posteingang wird im zuletzt geladenen Stand angezeigt",
     "staleAsOf": "Verbindung wird wiederhergestellt… Der Posteingang wird mit Stand {time} angezeigt",
@@ -615,10 +614,9 @@
     },
     "startCard": {
       "kind": "Art",
-      "start": "Arbeit starten",
-      "failed": "„Planung“ konnte nicht starten. Versuchen Sie es erneut.",
-      "kindChanged": "Die Art der Arbeit wurde zu {kind} geändert, daher wurde nichts gestartet. Prüfen Sie die Auswahl und klicken Sie dann auf „Arbeit starten“.",
-      "kindCleared": "Die Art der Arbeit wurde entfernt, daher wurde nichts gestartet. Prüfen Sie die Auswahl und klicken Sie dann auf „Arbeit starten“.",
+      "failed": "„{agent}“ konnte nicht starten. Versuchen Sie es erneut.",
+      "kindChanged": "Die Art der Arbeit wurde zu {kind} geändert, daher wurde nichts gestartet. Prüfen Sie die Auswahl und klicken Sie dann auf „Starten“.",
+      "kindCleared": "Die Art der Arbeit wurde entfernt, daher wurde nichts gestartet. Prüfen Sie die Auswahl und klicken Sie dann auf „Starten“.",
       "noReopen": "Die Karte wurde für die neue Art der Arbeit nicht erneut geöffnet, daher wurde nichts gestartet. Versuchen Sie es erneut.",
       "repositories": {
         "label": "Repositorys",
@@ -629,11 +627,15 @@
         "search": "Repositorys durchsuchen…",
         "more": "{count, plural, one {+ # weiteres Repository} other {+ # weitere Repositorys}}",
         "count": "{count} von {total}",
-        "picked": "{count} von {total} · von der Koordination gewählt {from, select, ticket {aus dem Ticket} start_text {aus Ihrem Start-Text} other {aus dem Kontext des Projekts}}",
-        "mixed": "{count} von {total} · {picked} von der Koordination gewählt {from, select, ticket {aus dem Ticket} start_text {aus Ihrem Start-Text} other {aus dem Kontext des Projekts}}, {yours} von Ihnen",
         "fixed": "{agent} bereitet die Ordner dieser Repositorys bereits vor, daher können sie jetzt nicht mehr geändert werden.",
         "failed": "Cowork konnte die Repositorys nicht speichern. Versuchen Sie es erneut.",
-        "noReopen": "Die Karte wurde mit den neuen Repositorys nicht erneut geöffnet, daher wurde nichts gestartet. Versuchen Sie es erneut."
+        "noReopen": "Die Karte wurde mit den neuen Repositorys nicht erneut geöffnet, daher wurde nichts gestartet. Versuchen Sie es erneut.",
+        "addToProject": "Repository hinzufügen…"
+      },
+      "does": {
+        "start_work": "„Planung“ liest das Arbeitselement und entwirft einen Plan für Ihre Freigabe.",
+        "pr_review": "„PR-Prüfung“ liest den Pull Request und entwirft eine Prüfung für Ihre Freigabe.",
+        "review": "„Prüfung“ liest Ihren Pull Request und entwirft einen Korrekturplan für Ihre Freigabe."
       }
     },
     "planLine": {
@@ -647,23 +649,12 @@
       "none": "Noch keine Sitzung, daher keine Nachrichten."
     }
   },
-  "todoPage": {
+  "todo": {
     "markDone": "Als erledigt markieren",
     "markDoneWaits": "Als erledigt markieren ist möglich, sobald Cowork wieder verbunden ist.",
-    "meta": "To-do · {project} · hinzugefügt {day}",
-    "startWork": "Arbeit starten",
-    "more": "Weitere Aktionen",
-    "note": "Notiz",
-    "comments": "Kommentare",
-    "commentsCount": "Kommentare {count}",
     "addComment": "Kommentar hinzufügen",
     "commentFailed": "Der Kommentar konnte nicht hinzugefügt werden. Ihr Text ist noch da.",
     "commentsFailed": "Die Kommentare konnten nicht geladen werden.",
-    "hint": "Ein To-do startet keine Agenten. „Arbeit starten“ öffnet das Startfeld mit dieser Notiz, und dort wählen Sie die Art der Arbeit.",
-    "loadError": "Dieses To-do konnte nicht geladen werden.",
-    "missing": "Dieses To-do ist nicht im Posteingang.",
-    "stale": "Verbindung wird wiederhergestellt… Das To-do wird wie zuletzt geladen angezeigt",
-    "staleAsOf": "Verbindung wird wiederhergestellt… Stand {time}",
     "source": {
       "key": "Mit C erfasst, {day}",
       "from": "Erfasst aus {source}, {day}",
@@ -671,15 +662,7 @@
       "chat": "Erfasst aus dem Chat von {source}, {day}",
       "aPage": "einer Bibliotheksseite",
       "anAgent": "einem Agenten"
-    },
-    "suggestion": {
-      "by": "Vorgeschlagen von {coordinator}:",
-      "depths": {
-        "lean": "Schlank",
-        "thorough": "Gründlich"
-      }
-    },
-    "hintSuggested": "Ein To-do startet keine Agenten. „Arbeit starten“ öffnet das Startfeld mit dieser Notiz und der Auswahl, die {coordinator} vorschlägt."
+    }
   },
   "filters": {
     "kind": {

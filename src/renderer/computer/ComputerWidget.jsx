@@ -5,6 +5,7 @@ import { fetchComputerStatus } from '../cowork/api';
 import { onVoiceZdrOff } from '../cowork/lib/voice/zdrVoice';
 import VoiceWaves from '../cowork/components/VoiceWaves';
 import Ico from '../cowork/components/Icons';
+import Tooltip from '../cowork/components/ui/Tooltip';
 import { CONFIRM_ARM_MS, ConfirmClock, INITIAL_TALK, talkInput } from '../../shared/computer-contract';
 import { FADE_MS, fadeStyle, readingMs, useFade } from '../cowork/lib/voice/useFade';
 import { INITIAL_WIDGET, SETTLING, endedTaskKey, widgetCaption, widgetLine, widgetReducer, withoutTask } from './widgetState';
@@ -465,31 +466,35 @@ export default function ComputerWidget() {
                 {inCall && (
                   <div className="cw-controls" role="group" aria-label={t('call.controls')}>
                     {/* Stop's place is kept while no task runs, so nothing beside it moves when one starts. */}
-                    <button
-                      type="button"
-                      className={`cw-ctl cw-ctl--task${taskRuns ? '' : ' is-reserved'}`}
-                      onClick={() => computerControl.callControl('stop_task')}
-                      aria-label={t('call.stopTask')}
-                      title={t('call.stopTask')}
-                      disabled={!taskRuns}
-                      aria-hidden={taskRuns ? undefined : true}
-                      tabIndex={taskRuns ? undefined : -1}
-                    >
-                      {Ico.stop(12)}
-                    </button>
-                    <button
-                      type="button"
-                      className={`cw-ctl${micOn ? '' : ' is-off'}`}
-                      onClick={() => computerControl.callControl(micOn ? 'mic_off' : 'mic_on')}
-                      aria-pressed={!micOn}
-                      aria-label={micOn ? t('call.mute') : t('call.unmute')}
-                      title={micOn ? t('call.mute') : t('call.unmute')}
-                    >
-                      {micOn ? Ico.mic(14) : Ico.micOff(14)}
-                    </button>
-                    <button type="button" className="cw-ctl cw-ctl--end" onClick={() => talkAction('click')} aria-label={t('call.end')} title={t('call.end')}>
-                      {Ico.close(12)}
-                    </button>
+                    <Tooltip content={t('call.stopTask')}>
+                      <button
+                        type="button"
+                        className={`cw-ctl cw-ctl--task${taskRuns ? '' : ' is-reserved'}`}
+                        onClick={() => computerControl.callControl('stop_task')}
+                        aria-label={t('call.stopTask')}
+                        disabled={!taskRuns}
+                        aria-hidden={taskRuns ? undefined : true}
+                        tabIndex={taskRuns ? undefined : -1}
+                      >
+                        {Ico.stop(12)}
+                      </button>
+                    </Tooltip>
+                    <Tooltip content={micOn ? t('call.mute') : t('call.unmute')}>
+                      <button
+                        type="button"
+                        className={`cw-ctl${micOn ? '' : ' is-off'}`}
+                        onClick={() => computerControl.callControl(micOn ? 'mic_off' : 'mic_on')}
+                        aria-pressed={!micOn}
+                        aria-label={micOn ? t('call.mute') : t('call.unmute')}
+                      >
+                        {micOn ? Ico.mic(14) : Ico.micOff(14)}
+                      </button>
+                    </Tooltip>
+                    <Tooltip content={t('call.end')}>
+                      <button type="button" className="cw-ctl cw-ctl--end" onClick={() => talkAction('click')} aria-label={t('call.end')}>
+                        {Ico.close(12)}
+                      </button>
+                    </Tooltip>
                   </div>
                 )}
               </div>
@@ -501,6 +506,7 @@ export default function ComputerWidget() {
             className={`voice-orb cw-orb${model.phase === 'thinking' || model.phase === 'working' ? ' is-working' : ''}`}
             data-phase={model.connecting ? 'connecting' : model.phase}
             aria-label={model.typing ? t('orb.closeType') : t('orb.type')}
+            // Keep the native hint on the draggable orb.
             title={voiceOk ? t('orb.dragHintVoice') : t('orb.dragHint')}
             onClick={onOrbClick}
             onPointerDown={onOrbPointerDown}

@@ -208,9 +208,7 @@
     },
     "approvedPickUnavailable": "当前模型或运行环境不支持已批准的设置。",
     "prefillUnavailable": "无法加载初始设置。",
-    "newDraft": "开始另一个工作项",
-    "proposalChanged": "启动请求已更改。请检查选项，然后再次点击“开始”。",
-    "title": "开始工作",
+    "title": "新建工作项",
     "description": "描述工作内容，或粘贴 Linear 或 GitHub 的议题链接",
     "placeholder": "修复不稳定的登录测试",
     "kind": "工作类型",
@@ -220,8 +218,8 @@
     "noKindLead": "未选择类型时，“规划”会在交接时提议一个类型，你可以在工作项页面上更改。",
     "noKindShort": "由“规划”提议",
     "offReasons": {
-      "project": "选择一个项目以开始。",
-      "text": "描述工作内容以开始。"
+      "project": "选择一个项目以创建工作项。",
+      "text": "描述工作内容以创建工作项。"
     },
     "model": "模型",
     "effort": "推理强度",
@@ -237,11 +235,14 @@
     "projectReadFailedBody": "在 Cowork 读取这些仓库之前，开始按钮保持关闭。",
     "preparing": "正在准备",
     "start": "开始",
+    "create": "创建",
     "runsOn": "运行于",
     "retry": "重试",
-    "createFailed": "无法开始此工作项。请重试。",
-    "signedOut": "请登录 Cowork 以开始工作。",
+    "newDraft": "编写另一个工作项",
+    "createFailed": "无法创建此工作项。请重试。",
+    "signedOut": "请登录 Cowork 以创建工作项。",
     "answerFailed": "无法启动此智能体。请重试。",
+    "proposalChanged": "启动请求已更改。请检查选项，然后再次点击“开始”。",
     "kindLabels": {
       "feature": "功能",
       "small_fix": "小修复",
@@ -260,14 +261,14 @@
     "errors": {
       "projectUnavailable": "请选择可用的项目，然后重试。",
       "signIn": "请登录 Cowork，然后重试。",
-      "reopen": "请在 Cowork 窗口中重新打开工作启动表单，然后重试。",
+      "reopen": "请在 Cowork 窗口中重新打开“新建工作项”，然后重试。",
       "invalidInput": "请检查描述和项目的代码仓库设置，然后重试。",
       "existingItem": "此请求已关联到一个工作项。请从收件箱打开它。",
-      "updatePageNotFound": "此页面已不在资料库中。删除页面地址即可在没有该页面的情况下开始。",
-      "updatePageNotInText": "页面地址已不在文本中，智能体将在没有该页面的情况下开始。请把地址加回去，然后点击“开始”。",
+      "updatePageNotFound": "此页面已不在资料库中。删除页面地址即可在没有该页面的情况下创建工作项。",
+      "updatePageNotInText": "页面地址已不在文本中，智能体将在没有该页面的情况下开始。请把地址加回去，然后点击“创建”。",
       "notADraftTodo": "此待办事项已开始或已关闭。",
       "todoGone": "此待办事项已不存在。",
-      "modeChanged": "此框显示项目的模式后，该模式已更改，因此未启动任何内容。请检查模式，然后点击“开始”。"
+      "modeChanged": "此框显示项目的模式后，该模式已更改，因此未创建任何内容。请检查模式，然后点击“创建”。"
     },
     "prFixRefusals": {
       "pr_link_missing": "粘贴你的 PR 链接，即可使用“修复我的 PR”。",
@@ -285,23 +286,11 @@
       "invalid_argument": "无法保存此待办事项的笔记：资料库拒绝了该文本。"
     },
     "todo": {
-      "starts": "开始待办事项：{title}",
-      "drop": "不带此待办事项开始",
-      "open": "打开",
-      "noteUnreadable": "无法读取此待办事项的笔记。请重试。"
+      "noteUnreadable": "无法读取此待办事项的笔记。请重试。",
+      "modeChanged": "页面显示此待办事项的模式后，该模式已更改，因此未启动任何内容。请检查模式，然后点击“开始”。"
     },
     "editInSkills": "在“技能”中编辑",
     "forThisProject": "仅限此项目",
-    "coordinator": {
-      "starts": "“开始”还会启动 {project} 的协调者。",
-      "resumes": "“开始”还会恢复 {project} 的协调者。",
-      "missed": "{project} 的协调者没有启动。",
-      "openPage": "打开它的页面来启动它。",
-      "changed": "{project} 的协调者状态已更改。请查看“开始”的工具提示，然后点击“开始”。",
-      "unprepared": "未能将新工作告知 {project} 的协调者。仍可启动“规划”。",
-      "prepares": "{project} 的协调者会在“规划”启动之前准备新工作。",
-      "suggests": "{project} 的协调者建议使用这些选项。"
-    },
     "mode": {
       "menu": "此工作项的模式",
       "pill": "模式：{mode}",
@@ -310,13 +299,14 @@
         "manual": "每个请求都会等你处理。",
         "auto": "Claude Code 的 auto 模式会决定它能决定的请求。Linear、GitHub 和 push 仍会等你处理。"
       }
-    }
+    },
+    "cloneBodyNamed": "{agent} 在本地副本中工作，而这台 Mac 上还没有以下仓库的副本：{repositories}。在克隆之前，开始按钮保持关闭。"
   },
   "trySample": {
     "title": "用示例试一试",
-    "body": "将公开仓库 mindsdb/factory-sample 克隆到 {folder}，为它创建一个示例项目，并在 Start 框中填入一个小修复。如果你在 github.com 上只有一个 GitHub 账户，示例项目也会获得该账户。在你点击 Start 之前不会开始任何工作。",
+    "body": "将公开仓库 mindsdb/factory-sample 克隆到 {folder}，为它创建一个示例项目，并在此框中填入一个小修复。如果你在 github.com 上只有一个 GitHub 账户，示例项目也会获得该账户。在你点击“创建”之前不会创建任何工作项。",
     "cloning": "正在将 mindsdb/factory-sample 克隆到 {folder}…",
-    "ready": "示例位于 {folder}，Start 框中已填入该项目上的一个小修复。准备好后点击 Start。",
+    "ready": "示例位于 {folder}，此框中已填入该项目上的一个小修复。准备好后点击“创建”。",
     "account": "Cowork 已将你的 GitHub 账户 {account} 添加到示例项目，项目中的智能体和任务会用它访问 GitHub。你可以在项目设置中更改该账户。",
     "failed": "无法准备示例。未创建任何项目。",
     "button": "试一试",
@@ -1412,7 +1402,7 @@
     "layoutUnavailable": "无法读取或保存工作区布局。",
     "shortcuts": "收件箱 {inbox} · 智能体 {agents} · 资料库 {library} · 隐藏侧边栏 {sidebar}",
     "label": "Factory",
-    "startWork": "开始工作",
+    "new": "新建",
     "agents": "智能体",
     "coordinator": "协调员",
     "rowNotOnBuild": "{label}：此版本尚未提供",
@@ -1425,8 +1415,6 @@
     "backTo": "返回到",
     "history": "历史记录",
     "whereYouAre": "当前位置",
-    "welcome": "欢迎",
-    "welcomeTitle": "开始你的第一个工作项",
     "tabs": "标签页",
     "closeTab": "关闭{title}",
     "moreTabs": "还有 {count} 个",
@@ -1750,7 +1738,7 @@
     "restartBody": "协调员已于 {time} 停止。重新启动后会从它的最新笔记继续。",
     "stoppedAt": "已于 {time} 停止",
     "replaceTitle": "替换协调员？",
-    "replaceBody": "新协调员将从旧协调员的笔记开始工作，旧协调员随即结束。你的工作项不会改变。",
+    "replaceBody": "新协调员将从旧协调员的笔记接手，旧协调员随即结束。你的工作项不会改变。",
     "replace": "替换",
     "keepThisOne": "保留这个",
     "openNote": "打开笔记",
@@ -1964,7 +1952,7 @@
     "for": "适用于",
     "allProjects": "你的所有项目",
     "editSkills": "在“技能”中编辑",
-    "intro": "每种工作类型都对应一项技能。你可以在对应行使用与启动框相同的菜单，设置“规划”的选项，以及新工作项的初始模式。但如果项目的启动框保留了模式选择，则以该选择为准。",
+    "intro": "每种工作类型都对应一项技能。你可以在对应行使用与“新建工作项”相同的菜单，设置“规划”的选项，以及新工作项的初始模式。但如果“新建工作项”为该项目保留了模式选择，则以该选择为准。",
     "projectPriority": "此项目的设置优先于你为所有项目设置的同类型选项。",
     "enginePriority": "此处的设置优先于项目的代码模式默认设置。",
     "kind": "类型",
@@ -2164,7 +2152,7 @@
     "titleField": "待办事项标题",
     "placeholder": "需要做什么？",
     "escHint": "按 Esc 会保留你输入的内容，供下次使用",
-    "startWork": "开始工作",
+    "addAndOpen": "添加并打开",
     "add": "添加",
     "priority": "优先级",
     "due": "截止",

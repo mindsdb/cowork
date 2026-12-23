@@ -15,20 +15,27 @@
  * past its first KEYED_CHARS characters, so the step ends inside its time
  * limit.
  *
- * `runStep` turns a checked step into those commands. As on the web pod, a
- * type or press step focuses its element rather than clicking it, and a type,
- * a select or a press of a key that edits text into a secret field gets 403
- * password_field. Before every key, typing checks that the focus is still in
- * its field and not on a secret one, and stops when it isn't.
+ * `runStep` turns a checked step into those commands. A type step clicks its
+ * text field as a person does, then types where the focus is: that field, or
+ * one the click opened over it. A field the click can't reach fairly (covered,
+ * or a date field whose click picks a part) is focused instead, and so is a
+ * press step's element. A type, a select or a press of a key that edits text
+ * into a secret field gets 403 password_field. Before every key, typing
+ * checks that the focus is still in its field and not on a secret one, and
+ * stops when it isn't. A field the click opened gets no Enter or line break.
  */
 
 import {
   BridgeError,
   type MouseButton,
+  STEP_TIMEOUT_MS,
   type StepRequest,
   type StepTarget,
 } from '../shared/browser-contract';
-import type { FocusFieldResult, FocusResult, LocateResult, PointControl, SelectResult, Suggestions, TypingFocus } from './browser-page-script';
+import type {
+  FieldMark, FocusFieldResult, FocusResult, LocateResult, PointControl, SelectResult, SliderReading, SliderTrack, Suggestions,
+  TypingFocus, TypingTarget,
+} from './browser-page-script';
 import { screenshotScale } from './browser-screenshot';
 
 /** The only commands main ever sends through a view's debugger. */
@@ -392,9 +399,17 @@ export interface PageReader {
   suggestions(id: number): Promise<Suggestions>;
   /** Focuses text field `id` for typing; with `select`, selects its text so typing replaces it. */
   focusField(id: number, select: boolean): Promise<FocusFieldResult>;
+  /** Checks text field `id` before a type step clicks it and notes the fields shown now. */
+  markFields(id: number): Promise<FieldMark>;
+  /** After that click, the field the typing goes into. */
+  typingTarget(id: number, select: boolean): Promise<TypingTarget>;
   /** Focuses element `id` for a key press, unless the focus is in it already. */
   focus(id: number, editing: boolean): Promise<FocusResult>;
   select(id: number, values: string[]): Promise<SelectResult>;
+  /** Slider `id`'s place on its scale, or why it is not one. */
+  slider(id: number): Promise<SliderReading>;
+  /** Where slider `id`'s handle and its track are, for a drag. */
+  sliderTrack(id: number): Promise<SliderTrack>;
   viewport(): Promise<{ width: number; height: number }>;
   /** The control a click at this point of the viewport lands on. */
   atPoint(at: Point): Promise<PointControl>;
@@ -442,6 +457,215 @@ const SUGGESTIONS_READS = 20;
 /* After focusing such a field, its own list (recent or popular places)
    gets this long to open before the step notes what it shows. */
 const SUGGESTIONS_OPEN_MS = 300;
+/* After a type step's click on its field, the page gets this long to open
+   what the click opens (a search overlay) before the step reads the focus. */
+const FIELD_OPEN_MS = 800;
+/* A page can move the focus after a CSS transition, once the DOM is quiet:
+   the step reads it again this often, this many more times. */
+const FOCUS_RECHECK_MS = 100;
+const FOCUS_RECHECKS = 3;
+
+/* Keys a slider gets in one step, sent only inside two thirds of the step's
+   time limit: a batch of keys can run a second or two past that. */
+const SLIDER_MAX_PRESSES = 300;
+/* At most this many arrows between two reads once one arrow showed the
+   slider's step: a read of a big page takes longer than a key. */
+const SLIDER_BATCH = 25;
+const SLIDER_BUDGET_MS = (STEP_TIMEOUT_MS * 2) / 3;
+/* At most this many drags of a handle toward the target, each read after,
+   and the gap in pixels under which another drag can't land between. */
+const SLIDER_DRAGS = 6;
+const SLIDER_DRAG_MIN_PX = 2;
+
+/* Drags slider `id`'s handle toward `target`, first by its share of the scale, then between
+   the nearest values read on either side. False when the handle can't be pressed safely or did not move. */
+async function dragSlider(
+  host: StepHost, input: AgentInput, id: number, target: number, scale: { min: number; max: number }, deadline: number,
+): Promise<boolean> {
+  const first = await host.page.slider(id);
+  if (!first.ok) return false;
+  const partner = first.partner;
+  // Past the other handle a drag would cross it, and a range then moves that one.
+  if (partner !== undefined && (first.now <= partner ? target > partner : target < partner)) return false;
+  const track = await host.page.sliderTrack(id);
+  if (!track.ok) return false;
+  const left = track.track.x;
+  const right = track.track.x + track.track.width;
+  let low = { x: left, value: scale.min };
+  let high = { x: right, value: scale.max };
+  let x = left + ((target - scale.min) / (scale.max - scale.min)) * (right - left);
+  let best = { x: NaN, value: first.now };
+  let now = first.now;
+  const pressAt = async (): Promise<Point | null> => {
+    try {
+      // The handle's centre each time: a slider that keeps the grab offset moves by where it was pressed.
+      // No centring scroll for a covered handle: the track was read where it is now.
+      const { located } = await elementPoint(host, input, id, true, false);
+      const box = located.part ?? located.box;
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    } catch (error) {
+      if (error instanceof BridgeError) return null;
+      throw error;
+    }
+  };
+  for (let round = 0; round < SLIDER_DRAGS && Date.now() < deadline; round += 1) {
+    const press = await pressAt();
+    if (!press) return round > 0;
+    const before = now;
+    await input.drag(press, { x, y: press.y });
+    const reading = await host.page.slider(id);
+    if (!reading.ok) {
+      if (reading.reason === 'disabled') return true;
+      throw stale(id, 'is no longer a slider on the page');
+    }
+    if (partner !== undefined && reading.partner !== partner) {
+      throw new BridgeError('stale_element', `dragging element ${id} moved the other handle of its range to ${reading.partner}; read the page and set each handle again`);
+    }
+    now = reading.now;
+    if (round === 0) {
+      if (now === before) return false;
+      // Dragged right and the value went down: the scale runs right to left.
+      if ((x - press.x) * (now - before) < 0) {
+        low = { x: right, value: scale.min };
+        high = { x: left, value: scale.max };
+      }
+    }
+    if (Math.abs(now - target) < Math.abs(best.value - target)) best = { x, value: now };
+    if (now === target) return true;
+    if (now < target) low = { x, value: now };
+    else high = { x, value: now };
+    if (Math.abs(high.x - low.x) < SLIDER_DRAG_MIN_PX || high.value === low.value) break;
+    // Every other drag halves the gap, so a scale bent to one side can't stall it.
+    const between = round % 2 === 0
+      ? low.x + ((target - low.value) / (high.value - low.value)) * (high.x - low.x)
+      : (low.x + high.x) / 2;
+    x = Math.min(Math.max(between, Math.min(low.x, high.x) + 0.5), Math.max(low.x, high.x) - 0.5);
+  }
+  if (now !== best.value && Number.isFinite(best.x)) {
+    const press = await pressAt();
+    if (press) await input.drag(press, { x: best.x, y: press.y });
+  }
+  return true;
+}
+
+/* Moves slider `id` to a number on its scale with a person's keys, and drags the handle
+   (dragSlider) when keys can't get there in time or an arrow moves nothing.
+   A slider with a second handle never gets Home or End: a range slider gives them to the wrong handle.
+   A number off the scale is refused, not taken to the edge: it is likely in other units. */
+async function moveSlider(host: StepHost, id: number, values: string[], start: Extract<SliderReading, { ok: true }>): Promise<void> {
+  const wanted = values.length === 1 ? values[0].trim() : '';
+  if (!/^-?\d+(\.\d+)?$/.test(wanted)) {
+    throw new BridgeError(
+      'bad_request',
+      `element ${id} is a slider: give one number on its scale, ${start.min} to ${start.max}; it is at ${start.now} (${JSON.stringify(start.text)})`,
+    );
+  }
+  const target = Number(wanted);
+  if (target < start.min || target > start.max) {
+    throw new BridgeError(
+      'bad_request',
+      `element ${id} is a slider: ${wanted} is outside its scale, ${start.min} to ${start.max}; it is at ${start.now} (${JSON.stringify(start.text)})`,
+    );
+  }
+  const deadline = Date.now() + SLIDER_BUDGET_MS;
+  await host.withInput(async (input) => {
+    const focus = await host.page.focus(id, false);
+    if (!focus.ok) throw focusRefused(id, focus.reason);
+    let presses = 0;
+    let greyed = false;
+    // When the first key went: the time a key takes, read from here on, leaves out the setup.
+    let keysFrom = 0;
+    const pressOnly = async (name: string): Promise<void> => {
+      if (presses === 0) keysFrom = Date.now();
+      await input.press(parseKeyCombo(name) as KeyPress);
+      presses += 1;
+    };
+    const read = async (): Promise<number> => {
+      const reading = await host.page.slider(id);
+      if (reading.ok) return reading.now;
+      if (reading.reason !== 'disabled') throw stale(id, 'is no longer a slider on the page');
+      greyed = true;
+      return NaN;
+    };
+    const press = async (name: string): Promise<number> => {
+      await pressOnly(name);
+      return read();
+    };
+    let now = start.now;
+    const edges = !start.paired && target !== now;
+    if (edges && Math.abs(target - start.min) < Math.abs(target - now)) now = await press('Home');
+    else if (edges && Math.abs(start.max - target) < Math.abs(target - now)) now = await press('End');
+    let keys = { up: 'ArrowRight', down: 'ArrowLeft' };
+    let flipped = false;
+    let pages = true;
+    let dragTried = false;
+    while (now !== target && !greyed && presses < SLIDER_MAX_PRESSES && Date.now() < deadline) {
+      const rising = target > now;
+      const paging = pages && Math.abs(target - now) > (start.max - start.min) / 10;
+      const key = paging ? (rising ? 'PageUp' : 'PageDown') : (rising ? keys.up : keys.down);
+      const before = now;
+      now = await press(key);
+      if (greyed) return;
+      const toward = rising ? now > before : now < before;
+      const past = rising ? now > target : now < target;
+      if (paging && (!toward || past)) {
+        pages = false;
+      } else if (paging) {
+        continue;
+      } else if (now === before) {
+        // An arrow the site rounds away (1 ms on a scale of hours) moves nothing: a drag still can.
+        if (!dragTried) await dragSlider(host, input, id, target, start, deadline);
+        return;
+      } else if (!toward) {
+        if (flipped) return;
+        keys = { up: keys.down, down: keys.up };
+        flipped = true;
+      } else if (past) {
+        if (Math.abs(before - target) < Math.abs(now - target)) await press(rising ? keys.down : keys.up);
+        return;
+      } else {
+        const needed = Math.abs(target - now) / Math.abs(now - before);
+        const pressMs = (Date.now() - keysFrom) / presses;
+        if (!dragTried && (needed > SLIDER_MAX_PRESSES - presses || needed * pressMs > deadline - Date.now())) {
+          dragTried = true;
+          // After a drag, the arrows finish what is left between two stops.
+          if (await dragSlider(host, input, id, target, start, deadline)) {
+            now = await read();
+            continue;
+          }
+        }
+        const more = Math.min(Math.floor(needed / 2), SLIDER_BATCH, SLIDER_MAX_PRESSES - presses);
+        for (let at = 0; at < more; at += 1) await pressOnly(rising ? keys.up : keys.down);
+        if (more > 0) now = await read();
+      }
+    }
+  });
+}
+
+/* Clicks text field `id` and returns where the typing goes: `id` or a field the click opened over it.
+   The checks run before the click, so a type step never clicks a link; a covered, hidden or date field is focused. */
+async function typingField(host: StepHost, input: AgentInput, id: number, select: boolean): Promise<{ id: number; selected: boolean }> {
+  const mark = await host.page.markFields(id);
+  if (!mark.ok) throw focusRefused(id, mark.reason);
+  const located = await host.page.locate(id, false);
+  if (!mark.click || !located.found || !located.shown || located.covered) {
+    const field = await host.page.focusField(id, select);
+    if (!field.ok) throw focusRefused(id, field.reason);
+    return { id, selected: field.selected };
+  }
+  await input.click((await elementPoint(host, input, id, true)).at, 'left', 1);
+  await host.page.quiet(FIELD_OPEN_MS);
+  let target = await host.page.typingTarget(id, select);
+  for (let read = 0; read < FOCUS_RECHECKS && target.ok && target.id === id; read += 1) {
+    await host.pacing.sleep(FOCUS_RECHECK_MS);
+    target = await host.page.typingTarget(id, select);
+  }
+  if (target.ok) return { id: target.id, selected: target.selected };
+  if (target.reason === 'focus_elsewhere') {
+    throw new BridgeError('stale_element', `clicking element ${id} moved the focus to element ${target.id}, another field, so nothing was typed; read the page again`);
+  }
+  throw focusRefused(id, target.reason);
+}
 
 /* Reads field `id`'s suggestions until their names differ from `before`,
    at most SUGGESTIONS_READS times: the site's answer to the typed text, not
@@ -454,20 +678,18 @@ async function untilSuggestionsChange(host: StepHost, id: number, before: string
   }
 }
 
-/* After a step scrolled to element `id`: waits for the page to settle, reads
-   the element again, and refuses one now covered, when `refuseCovered`. */
-async function afterScroll(host: StepHost, id: number, refuseCovered: boolean): Promise<LocateResult> {
+/* After a step scrolled to element `id`: waits for the page to settle and
+   reads the element again. */
+async function afterScroll(host: StepHost, id: number): Promise<LocateResult> {
   await host.page.quiet(SCROLLED_QUIET_MS);
-  const located = await host.page.locate(id, false);
-  if (refuseCovered && located.found && located.covered) throw stale(id, 'is covered after scrolling to it');
-  return located;
+  return host.page.locate(id, false);
 }
 
 /* A point inside the element, scrolled into view first. The scroll is wheel
    ticks over the page, as a person scrolls; a box that is still out of view
    after that (a scrolled container) is brought in by the page itself. */
 async function elementPoint(
-  host: StepHost, input: AgentInput, id: number, refuseCovered = false,
+  host: StepHost, input: AgentInput, id: number, refuseCovered = false, centreCovered = refuseCovered,
 ): Promise<{ at: Point; located: Extract<LocateResult, { found: true }> }> {
   let located = await host.page.locate(id, false);
   let scrolled = false;
@@ -483,9 +705,26 @@ async function elementPoint(
     located = await host.page.locate(id, true);
     scrolled = true;
   }
-  if (scrolled) located = await afterScroll(host, id, refuseCovered);
+  if (scrolled) located = await afterScroll(host, id);
+  // A covered element would take the click on whatever lies over it. One under a
+  // fixed bar may come clear at the centre of the view, so it gets that scroll first.
+  if (centreCovered && located.found && located.covered && !scrolled) {
+    await host.page.locate(id, true);
+    located = await afterScroll(host, id);
+  }
   if (!located.found) throw stale(id, 'is no longer on the page');
   if (!located.shown) throw stale(id, 'is not visible');
+  if (refuseCovered && located.covered) {
+    // A point of the box inside the view; only a control there gets named (a button on a panel).
+    const { box, viewport } = located;
+    const probe = {
+      x: Math.min(Math.max(box.x + box.width / 2, 0), viewport.width - 1),
+      y: Math.min(Math.max(box.y + box.height / 2, 0), viewport.height - 1),
+    };
+    const cover = await host.page.atPoint(probe);
+    const by = cover ? `${cover.role}${cover.name ? ` ${JSON.stringify(cover.name)}` : ''}, element ${cover.id}` : 'another element';
+    throw stale(id, `is covered by ${by}; close what covers it or scroll it clear, then read the page again`);
+  }
   const { viewport } = located;
   const box = located.part ?? located.box;
   const left = Math.max(box.x, 0);
@@ -525,18 +764,16 @@ async function targetPoint(
 
 const SCROLL_DELTAS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] } as const;
 
-/** Runs one checked step. */
-/* Brings a field the step types into or selects in into view, as a click's
-   element is, so the person sees it change. A field covered there is still
-   typed into or set, since neither lands a pointer event. One not found or
-   hidden is left to the step's own answer. */
+/* Brings a field the step types into or selects in into view, so the person sees it change.
+   A covered, missing or hidden field is left to the step's own answer. */
 async function intoView(host: StepHost, id: number): Promise<void> {
   const located = await host.page.locate(id, false);
   if (!located.found || !located.shown || located.inViewport) return;
   await host.page.locate(id, true);
-  await afterScroll(host, id, false);
+  await afterScroll(host, id);
 }
 
+/** Runs one checked step. */
 export async function runStep(host: StepHost, request: StepRequest, platform: NodeJS.Platform = process.platform): Promise<void> {
   const { step, coords } = request;
   switch (step.action) {
@@ -552,6 +789,12 @@ export async function runStep(host: StepHost, request: StepRequest, platform: No
       return host.pacing.sleep(step.ms);
     case 'select': {
       await intoView(host, step.element);
+      const slider = await host.page.slider(step.element);
+      if (slider.ok) return moveSlider(host, step.element, step.values, slider);
+      if (slider.reason === 'disabled') throw new BridgeError('bad_request', `element ${step.element} is a disabled slider`);
+      if (slider.reason === 'no_scale') {
+        throw new BridgeError('bad_request', `element ${step.element} is a slider that says nothing of its scale; drag its handle instead`);
+      }
       const chosen = await host.page.select(step.element, step.values);
       if (chosen.ok) return;
       if (chosen.reason === 'not_found') throw stale(step.element, 'is no longer on the page');
@@ -591,33 +834,41 @@ export async function runStep(host: StepHost, request: StepRequest, platform: No
     case 'type':
       return host.withInput(async (input) => {
         await intoView(host, step.element);
-        const field = await host.page.focusField(step.element, step.clear);
-        if (!field.ok) throw focusRefused(step.element, field.reason);
-        /* Before every key: typing stops once the focus is on a secret field
-           or has left this one, whether a typed line break moved it or the
-           page did, so no key goes anywhere the step didn't name. */
+        const field = await typingField(host, input, step.element, step.clear);
+        /* Before every key: stop once the focus is on a secret field or left the typing's field,
+           whether a typed line break moved it or the page did. */
         const keepTyping = async () => {
-          const focus = await host.page.typingFocus(step.element);
+          const focus = await host.page.typingFocus(field.id);
           if (focus.secret) throw secretField('the focused field');
           if (!focus.inField) {
-            throw new BridgeError('stale_element', `the focus left element ${step.element}, so the rest was not typed; read the page again`);
+            throw new BridgeError('stale_element', `the focus left element ${field.id}, so the rest was not typed; read the page again`);
           }
         };
         let offered: Suggestions | null = null;
-        if (!step.submit && (await host.page.suggestions(step.element)).offered) {
+        if (!step.submit && (await host.page.suggestions(field.id)).offered) {
           await host.page.quiet(SUGGESTIONS_OPEN_MS);
-          offered = await host.page.suggestions(step.element);
+          offered = await host.page.suggestions(field.id);
         }
         if (field.selected) {
           await keepTyping();
           await input.press({ modifiers: [], key: BACKSPACE });
         }
-        await input.typeText(step.text, keepTyping);
+        // A field that opened over the named one was never judged by the agent's gate: it gets no Enter.
+        const moved = field.id !== step.element;
+        const text = moved ? step.text.split(/\r?\n/)[0] : step.text;
+        await input.typeText(text, keepTyping);
+        if (moved && (step.submit || text !== step.text)) {
+          const cut = text !== step.text ? ' Only the first line went in.' : '';
+          throw new BridgeError(
+            'bad_request',
+            `the text went into element ${field.id}, a field that opened over element ${step.element}, and no Enter or line break was sent there.${cut} Press Enter on element ${field.id} if you mean to`,
+          );
+        }
         if (step.submit) {
           await keepTyping();
           await input.press({ modifiers: [], key: ENTER });
         }
-        if (offered) await untilSuggestionsChange(host, step.element, offered.names);
+        if (offered) await untilSuggestionsChange(host, field.id, offered.names);
       });
     case 'press': {
       const press = parseKeyCombo(step.key);

@@ -5,7 +5,6 @@ import { selectedAmong, toggleId } from '../../components/collection/useSelectio
 import { Checkbox } from '../../components/ui/Checkbox';
 import { acceptsFactoryShortcut } from '../keys/factoryKeys';
 import { useWorkItemActions, type BlockableAction } from '../keys/workItemActions';
-import type { WorkItem } from '../workItems';
 import { canMoveWorkItem, canRemindWorkItem, type InboxEntry } from './inboxModel';
 
 const ROW = '[data-work-item-id]';
@@ -35,9 +34,8 @@ export interface WorkItemListKeysOptions {
   stops?: readonly string[];
 }
 
-/* `open` opens a row's work item with its type, so a to-do opens as a to-do
-   even after it leaves the Inbox. */
-export function useWorkItemListKeys(entries: readonly InboxEntry[], open: (id: string, itemType?: WorkItem['item_type']) => void,
+/* `open` opens a row's work item. */
+export function useWorkItemListKeys(entries: readonly InboxEntry[], open: (id: string) => void,
   { select = true, stops }: WorkItemListKeysOptions = {}) {
   const actions = useWorkItemActions();
   const ids = entries.map(entry => entry.item.id);
@@ -233,7 +231,7 @@ export function useWorkItemListKeys(entries: readonly InboxEntry[], open: (id: s
     }
     if (key === 'enter' && fromRow && !target.closest('button, a, [role="checkbox"], input')) {
       take();
-      open(id, itemTypeOf(id));
+      open(id);
       return;
     }
 
