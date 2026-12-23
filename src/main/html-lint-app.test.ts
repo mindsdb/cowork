@@ -8,7 +8,7 @@ describe('htmlLintAppEnv', () => {
     expect(htmlLintAppEnv(false, dir)).toEqual({ ANTON_HTML_LINT_APP: path.join(dir, 'index.js') });
   });
 
-  it('names nothing in a packaged build', () => {
-    expect(htmlLintAppEnv(true, '/app')).toEqual({});
+  it('clears the name in a packaged build', () => {
+    expect(htmlLintAppEnv(true, '/app')).toEqual({ ANTON_HTML_LINT_APP: '' });
   });
 });

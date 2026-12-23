@@ -2014,14 +2014,16 @@ describe('the Slack connector switch', () => {
 
 describe('the app a page check loads', () => {
   afterEach(async () => {
+    vi.unstubAllEnvs();
     (app as { isPackaged: boolean }).isPackaged = true;
     if (isServerRunning()) await stopServer();
   });
 
   it.each([
     { packaged: false, expected: path.join(__dirname, 'index.js') },
-    { packaged: true, expected: undefined },
-  ])('is named to the server only in a run from source (packaged: $packaged)', async ({ packaged, expected }) => {
+    { packaged: true, expected: '' },
+  ])('is this app in a run from source, and never an inherited name (packaged: $packaged)', async ({ packaged, expected }) => {
+    vi.stubEnv('ANTON_HTML_LINT_APP', '--proxy-server=proxy.example.test:1');
     (app as { isPackaged: boolean }).isPackaged = packaged;
     const child = makeChild();
     vi.mocked(cp.spawn).mockImplementation((() => {

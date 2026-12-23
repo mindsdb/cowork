@@ -1252,7 +1252,7 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
       // we already ship instead of needing its own browser install.
       // `process.execPath` is the binary currently running us — correct in
       // both dev (raw node_modules/electron) and packaged builds (the
-      // shipped product binary), with no app.isPackaged branching needed.
+      // shipped product binary). Only the first needs the app it loads named.
       ANTON_HTML_LINT_BROWSER: process.execPath,
       ...htmlLintAppEnv(app.isPackaged, __dirname),
       // The agent's code runs under macOS Seatbelt or a Windows AppContainer,
