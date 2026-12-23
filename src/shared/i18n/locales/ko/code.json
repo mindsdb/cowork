@@ -1688,6 +1688,7 @@
     },
     "grant": {
       "files": "허용하면 다음 파일에 씁니다:",
+      "filesUnnamed": "Codex가 변경하려는 파일의 이름을 알려 주지 않았습니다.",
       "change": {
         "add": "생성",
         "update": "편집",

@@ -239,7 +239,7 @@ type LaunchHarness = AskProposal['harness'] | undefined;
    a Claude Code or Codex go with work_item_mode_changed when its work item's
    Mode changed since the click (reopen_changed_permission in cowork-server's
    cowork/factory/launches.py), and an engine go with permission_changed when
-   the Code Project's permission mode changed. */
+   the Code Project changed to or from Read only. */
 function failedReason(reason: AskReopenReason, harness: LaunchHarness, t: Translate): string {
   if (harness === 'codex_tab' && reason === 'start_line_refused') return t('launch.failed.codexStartLineRefused');
   const cli = harness === 'anton' ? t('harnessMenu.anton')

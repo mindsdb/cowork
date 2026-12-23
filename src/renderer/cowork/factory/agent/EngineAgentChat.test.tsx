@@ -363,6 +363,21 @@ it('lets a writer the person paused in Read only switch back', async () => {
   await user.click(screen.getByRole('option', { name: 'Ask for approval' }));
   await waitFor(() => expect(codingApi.updateSession).toHaveBeenCalledWith(agent.sessionId, { permission_mode: 'supervised' }));
 });
+/* The plan's approval keeps a permission picked while the agent plans, so the
+   pick goes to the sidecar alone, with no other setting beside it. */
+it.each([
+  ['between its turns', 'completed'],
+  ['while a turn runs', 'running'],
+] as const)('sends only the permission the person picks for a writer that plans, %s', async (_when, status) => {
+  const user = userEvent.setup();
+  vi.spyOn(factoryLaunch, 'worktreeAuthority').mockResolvedValue({ kind: 'ok', value: AUTHORIZED });
+  show({ task_mode: 'plan', permission_mode: 'supervised', status }, { ...agent, flowAgent: 'build' });
+  expect(screen.getByText('When building:')).toBeVisible();
+  await user.click(screen.getByRole('combobox', { name: 'Coding permissions' }));
+  await user.click(screen.getByRole('option', { name: 'Full access' }));
+  await waitFor(() => expect(codingApi.updateSession).toHaveBeenCalledExactlyOnceWith(agent.sessionId, { permission_mode: 'full_access' }));
+  expect(codingApi.turn).not.toHaveBeenCalled();
+});
 it('keeps the saved permission after the sidecar refuses a change', async () => {
   const user = userEvent.setup();
   vi.mocked(codingApi.updateSession).mockRejectedValueOnce(new Error('Permission refused'));

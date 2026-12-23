@@ -51,11 +51,12 @@
  * Codex 0.175.0 also matches a program at any other path by its name, which
  * `codex execpolicy check` doesn't.) What neither reads, such as a git or gh
  * alias, a gh extension or a program that pushes for itself, runs with no
- * ask unless the sandbox stops it. Under `workspace-write` with Codex's
- * default `network_access = false` the sandbox keeps it off the network,
- * unless a user rule allows a broader prefix such as `["gh"]`, whose
- * `allow` then runs it. Under `danger-full-access`, or with network access
- * on, it runs.
+ * ask unless the sandbox stops it. Under `workspace-write` with
+ * `network_access = false`, which an ask-first launch passes
+ * (codexAskFirstArgs() in codex-args.ts) and is Codex's default, the sandbox
+ * keeps it off the network, unless a user rule allows a broader prefix such
+ * as `["gh"]`, whose `allow` then runs it. Under `danger-full-access`, or
+ * with network access on, it runs.
  *
  * The files go only into a Cowork worktree: a folder the sidecar made whose
  * `.git` is a linked worktree's pointer file. A Project's own folder, the

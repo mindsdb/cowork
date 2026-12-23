@@ -1688,6 +1688,7 @@
     },
     "grant": {
       "files": "Allow writes these files:",
+      "filesUnnamed": "Codex didn’t name the files it wants to change.",
       "change": {
         "add": "Create",
         "update": "Edit",

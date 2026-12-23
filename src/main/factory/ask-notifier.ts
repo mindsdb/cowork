@@ -26,7 +26,8 @@ export interface FactoryAskNotifierOptions {
   isFocused(): boolean;
   asksEnabled(): boolean;
   badgeEnabled(): boolean;
-  setBadge(count: number): void;
+  /** Lights the Dock dot while an ask waits, and clears it otherwise. */
+  setBadge(waiting: boolean): void;
   onFailed(): void;
   onAvailable?(): void;
   post(banner: FactoryBanner, callbacks: FactoryBannerCallbacks): { close(): void };
@@ -63,7 +64,7 @@ export class FactoryAskNotifier {
   private failed = false;
   private postNumber = 0;
   private permissionResult = 0;
-  private badge: number | undefined;
+  private badge: boolean | undefined;
 
   constructor(private readonly options: FactoryAskNotifierOptions) {}
 
@@ -105,15 +106,16 @@ export class FactoryAskNotifier {
   }
 
   refreshBadge(force = false): void {
-    const count = this.failed || !this.options.badgeEnabled() ? 0 : countOpenFactoryAsks(this.openAsks.values(), this.snapshot?.sessions ?? [], this.reminded);
-    if (force || this.badge !== count) {
-      this.options.setBadge(count);
-      this.badge = count;
+    const waiting = !this.failed && this.options.badgeEnabled()
+      && countOpenFactoryAsks(this.openAsks.values(), this.snapshot?.sessions ?? [], this.reminded) > 0;
+    if (force || this.badge !== waiting) {
+      this.options.setBadge(waiting);
+      this.badge = waiting;
     }
   }
 
   /** macOS reports notifications allowed again, so an earlier failed delivery
-   * no longer holds: the Dock count returns, and a later failure notifies again. */
+   * no longer holds: the Dock dot returns, and a later failure notifies again. */
   permissionRestored(): void {
     if (!this.failed) return;
     this.failed = false;
