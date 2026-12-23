@@ -107,6 +107,21 @@ describe('FactoryWorkspace', () => {
     expect(row.getByRole('tab', { name: 'Fix login' })).toHaveAttribute('aria-selected', 'true');
   });
 
+  it("names a page's work item in its new tab when only the page knows the item", async () => {
+    function Page() {
+      const tabs = useWorkspaceTabs('account');
+      return <>
+        <button onClick={() => tabs.open(looseNote)}>Open note</button>
+        <FactoryWorkspace tabs={tabs} renderRoute={route => <p>{route.kind}</p>}
+          describeRoute={route => route.kind === 'page' ? { title: 'Loose note', workItem: { id: '40', title: 'Dropped work' } } : undefined} />
+      </>;
+    }
+    render(<Page />);
+    await userEvent.click(screen.getByRole('button', { name: 'Open note' }));
+    await userEvent.click(within(screen.getAllByRole('navigation', { name: 'Where you are' })[0]).getByRole('button', { name: 'Dropped work' }));
+    expect(screen.getByRole('tab', { name: 'Dropped work' })).toHaveAttribute('aria-selected', 'true');
+  });
+
   it('heads the workspace with the tab strip where no title bar is mounted', () => {
     const { container } = render(<Workspace />);
     expect(container.querySelector('.factory-workspace')!.firstElementChild).toContainElement(screen.getByRole('tablist'));
