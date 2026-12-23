@@ -2736,13 +2736,13 @@ describe("a refused Sign off of Plan's draft", () => {
   /* Shows `ask` in the Inbox's card. The sidecar refuses its first answer
      with `reason`, and takes the next one, which closes the ask. Returns the
      answers posted. */
-  async function showRefused(ask: FactoryAsk, reason: string) {
+  async function showRefused(ask: FactoryAsk, reason: string, detail?: string) {
     let current = snapshot([ask]);
     const posts: unknown[] = [];
     vi.mocked(authFetch).mockImplementation(async (_url, options) => {
       if (options?.method !== 'POST') return json(current);
       posts.push(JSON.parse(String(options.body)));
-      if (posts.length === 1) return json({ reason }, 409);
+      if (posts.length === 1) return json({ reason, detail }, 409);
       current = snapshot([], 13);
       return json({ ask_id: ask.ask_id, state: 'answered' } satisfies AnswerReceipt);
     });
@@ -2781,6 +2781,13 @@ describe("a refused Sign off of Plan's draft", () => {
     await showRefused({ ...draft, harness: 'claude_code' }, reason);
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Sign off can’t add the draft'));
     expect(screen.getByRole('article')).toHaveAttribute('data-factory-ask-state', 'open');
+    expect(signOffLine).not.toHaveBeenCalled();
+  });
+
+  it('identifies the findings file when the accepted draft would not fit there', async () => {
+    await showRefused({ ...draft, harness: 'claude_code' }, 'invalid_argument', 'findings');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Open the finding to check it.');
+    expect(screen.getByRole('button', { name: 'Sign off' })).toBeEnabled();
     expect(signOffLine).not.toHaveBeenCalled();
   });
 

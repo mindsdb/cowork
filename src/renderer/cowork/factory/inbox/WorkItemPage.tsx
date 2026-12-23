@@ -652,7 +652,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
                   {pages.failed && <NoticeLine text={t('workItemPage.findingsFailed')} retry={pages.retry} />}
                   {findingsPage && <WorkItemFindings key={findingsPage.page_id} page={findingsPage} workItemId={item.id}
                     ticket={item.sources.find(source => source.provider === 'linear')?.ref} agents={entry.agents}
-                    onOpenFinding={openFinding} refresh={fileRead} />}
+                    onOpenFinding={openFinding} refresh={fileRead} visible={visible} connected={connected} />}
                   <PanelCard title={t('workItemPage.cards.properties')} open={propertiesOpen} onOpenChange={setPropertiesOpen}>
                     <WorkItemProperties item={item} projectName={projectName?.(item.project_id)} creator={creator}
                       request={request} onRequestHandled={() => setRequest(null)} />

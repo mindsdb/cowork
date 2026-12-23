@@ -32,7 +32,7 @@ import { PermissionChoices, PermissionRequest } from './PermissionChoices';
 import { AutoTag, autoTagKind, TaggedLine } from './AutoTag';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { formatMegabytes } from '../library/sourcePages';
-import { AnswerNotSent, AskAnswerRefused, startDraftRefusal } from './useFactoryAsks';
+import { AnswerNotSent, AskAnswerRefused, findingsWriteRefused, startDraftRefusal } from './useFactoryAsks';
 import { QuestionHunks } from './QuestionHunks';
 import {
   approvePlanLabel, askHeadings, askTabOnly, buildsAfterPlan, draftPrQuestionText, grantQuestion, hookPlanWords, hookQuestionHeading, lonePath, nodeText,
@@ -290,6 +290,7 @@ function answerFailure(ask: FactoryAsk, body: AskAnswer, cause: unknown, coordin
   }
   /* The type checker holds each code of START_DRAFT_SIGN_OFF_REFUSALS and of
      LINEAR_ANSWER_REFUSALS to a message here. */
+  if (findingsWriteRefused(cause)) return 'pageFile';
   const draftRefusal = startDraftRefusal(ask, body, cause);
   if (draftRefusal) return draftRefusal;
   const linearRefusal = ask.linear_write ? LINEAR_ANSWER_REFUSALS.find(code => code === cause.bodyReason) : undefined;

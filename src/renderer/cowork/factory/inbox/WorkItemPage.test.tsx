@@ -261,8 +261,12 @@ describe("the work item page in Linear's layout", () => {
   it('puts the asks in the strip over the session window on the left, and the document, then the agents and the cards, on the right', async () => {
     const onOpenPage = vi.fn();
     const head = { ...version(finding.head_version, 'build', 5, { page_id: finding.page_id }), body_markdown: '' };
-    vi.mocked(authFetch).mockImplementation(async url => url.endsWith('/pages/f1/versions/1')
-      ? Response.json(head) : new Response(null, { status: 404 }));
+    vi.mocked(authFetch).mockImplementation(async url => {
+      if (url.endsWith('/pages/f1/versions/1')) return Response.json(head);
+      if (url.endsWith('/findings-sync')) return Response.json({ page_id: finding.page_id, state: 'local',
+        common_version: null, conflict_version: null, destination: null, error: null, document_url: null, last_synced_at: null });
+      return new Response(null, { status: 404 });
+    });
     page({ onOpenPage }, { notes_page_id: 'note', findings_page_id: finding.page_id });
     const asks = within(strip()).getByRole('region', { name: 'Plan review' });
     expect(strip().parentElement!.firstElementChild).toBe(strip());
