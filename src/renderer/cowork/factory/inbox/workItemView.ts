@@ -580,8 +580,10 @@ export function activityEntries(entry: Pick<InboxEntry, 'item' | 'agents' | 'ask
       ];
     }),
     ...past,
-    ...findings.map((page): ActivityEntry => ({ type: 'finding', key: 'finding:' + page.page_id, at: page.updated_at,
-      page, agent: pageAgent(page, agents) })),
+    /* The shared document starts with the work item. Its writer names the latest contributing agent. */
+    ...findings.filter(page => page.page_id !== entry.item.findings_page_id || page.writer_session_id)
+      .map((page): ActivityEntry => ({ type: 'finding', key: 'finding:' + page.page_id, at: page.updated_at,
+        page, agent: pageAgent(page, agents) })),
     ...description.map(({ version, blocks }): ActivityEntry => ({ type: 'description', key: 'description:' + version.version,
       at: version.created_at, version, added: blocks[0]?.quote ?? null, agent: versionAgent(version, agents) })),
     { type: 'created', key: 'created', at: entry.item.created_at, agent: creator },

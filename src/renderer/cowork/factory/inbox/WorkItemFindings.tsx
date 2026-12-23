@@ -6,6 +6,7 @@ import { Icon } from '../../components/ui/Icon';
 import { agentTitle } from '../agents/agentsLabels';
 import { markdownHeadings } from '../library/markdownHeadings';
 import { readVersion, type PageSummary, type PageVersionDetail } from '../library/pages';
+import { useVersionLabels } from '../library/versionLabels';
 import { PanelCard } from '../parts';
 import { PageGlyph } from '../parts/glyphs';
 import { readFindingsSync } from '../workItems';
@@ -68,14 +69,15 @@ export function WorkItemFindings({ page, workItemId, ticket, agents, onOpenFindi
   const latest = version?.page_id === page.page_id && version.version === page.head_version ? version : null;
   const sync = ticket && state?.page_id === page.page_id ? state : null;
   const sections = useMemo(() => documentSections(latest?.body_markdown ?? ''), [latest]);
-  const agent = latest && versionAgent(latest, new Map(agents.map(row => [row.session_id, row])));
-  let author = agent ? agentTitle(t, agent) : latest?.actor_name;
-  if (latest?.actor.kind === 'user') author = library('versions.you');
-  if (latest?.actor.kind === 'auto') author = library('versions.auto');
-  if (latest?.actor.kind === 'external') author = latest.actor.provider === 'linear' ? 'Linear' : library('versions.editor');
+  const labels = useVersionLabels({ agent: page.writer_name ?? null, writerSessionId: page.writer_session_id });
+  const agent = latest?.actor.kind === 'session' && versionAgent(latest, new Map(agents.map(row => [row.session_id, row])));
+  const author = agent ? agentTitle(t, agent) : latest && labels.who(latest);
+  // Creating the work item seeds version one under its owner before anyone edits the document.
+  const seeded = latest?.version === 1 && latest.base_version === null && latest.actor.kind === 'user';
   const location = !ticket ? library('findingsSync.local') : sync?.document_url
     ? t('workItemPage.findings.linked', { ticket }) : library('findingsSync.localTicket', { ticket });
-  const date = stepTimeLabel(page.updated_at, now, i18n.language);
+  const savedAt = latest?.created_at ?? page.updated_at;
+  const date = stepTimeLabel(savedAt, now, i18n.language);
   const syncLabel = sync && sync.state !== 'local' ? library('findingsSync.' + (
     sync.state === 'conflict' ? 'newer' : sync.state)) : null;
   const sectionLabels: Record<string, string> = { 'Signed plan': 'plan', 'Decisions': 'decisions', 'Change log': 'log' };
@@ -91,8 +93,9 @@ export function WorkItemFindings({ page, workItemId, ticket, agents, onOpenFindi
           {syncLabel}
         </span>
       </>}</span>
-      <time className="factory-wi-findings__meta" dateTime={page.updated_at} title={dateTitle(page.updated_at, i18n.language)}>
-        {author ? t('workItemPage.findings.changedBy', { author, date }) : date}
+      <time className="factory-wi-findings__meta" dateTime={savedAt} title={dateTitle(savedAt, i18n.language)}>
+        {seeded ? <>{t('workItemPage.properties.created')} · {date}</>
+          : author ? t('workItemPage.findings.changedBy', { author, date }) : date}
       </time>
     </button>
     {sections.length > 0 && <ul className="factory-wi-findings__sections">
