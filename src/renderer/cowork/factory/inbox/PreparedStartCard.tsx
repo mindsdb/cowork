@@ -473,7 +473,8 @@ export function PreparedStartCard({ ask, item, source, workItemMode, live, revea
           coordinatorTags={holds ?? undefined} />}
       </div>
     </div>
-    {/* Empty, and so drawn as nothing, while nothing warns or blocks Start. */}
+    {/* The branch line where the start makes or takes a branch, the permission line while the card knows the Mode or a
+        settings file stops Start, and any note that warns or blocks Start. */}
     <div className="factory-wi-prepared__notes">
       {/* While the stream is down, the page says Factory is reconnecting. */}
       {prefill.failed && live && <p role="alert" className="factory-start__picks-failed">{factory('startBox.prefillUnavailable')}{' '}

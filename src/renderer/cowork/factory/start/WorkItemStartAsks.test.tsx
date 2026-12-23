@@ -695,14 +695,17 @@ const claudeAutoLine = (agent: string) =>
   `${agent} starts in Claude Code’s auto mode, which decides the asks it can. Linear, GitHub and push still ask in the Inbox.`;
 /* A Codex agent's line on a Manual work item, and on an Auto one: a Codex
    tab's, then the engine's. */
-const codexLine = (agent: string) => `${agent} asks before it runs anything outside its sandbox, and its asks come to the Inbox.`;
+const codexLine = (agent: string) => `${agent} asks before it runs anything outside its sandbox, except what your own Codex rules allow. Its asks come to the Inbox.`;
 const codexTabAutoLine = (agent: string) =>
-  `${agent} starts as in Manual: it asks before it runs anything outside its sandbox, and its asks come to the Inbox.`;
+  `${agent} starts as in Manual: it asks before it runs anything outside its sandbox, except what your own Codex rules allow. Its asks come to the Inbox.`;
 const engineLine = (agent: string) => `${agent} runs read only until you approve its plan. `
   + 'Then it asks before it runs anything outside its sandbox, and its asks come to the Inbox.';
 const engineAutoLine = (agent: string) =>
-  `${agent} starts as in Manual, because Codex on MindsHub can’t leave a push to you under automatic review. `
+  `${agent} starts as in Manual: if Codex on MindsHub answered its own asks, it could also approve a push. `
   + 'It runs read only until its plan is approved, and then its asks come to the Inbox.';
+/* A Codex tab's line under an administrator's approval_policy of never. */
+const managedNeverLine = (agent: string) =>
+  `${agent} runs without Codex’s asks, so the Inbox gets none from it. An administrator sets approval_policy = "never".`;
 const noAskInInbox = () => expect(screen.queryByRole('button', { name: 'Ask in the Inbox for this agent' })).toBeNull();
 function codexReading(fields: Partial<CodexPermissionReading> = {}): CodexPermissionReading {
   return { harness: 'codex_tab', approvalPolicy: 'on-request', sandboxMode: 'workspace-write', defaultPermissions: null,
@@ -1633,17 +1636,17 @@ interface RawAskFirstCell {
   readonly expected: { readonly shown: string; readonly detail: boolean; readonly sent: boolean; readonly starts: string | null };
 }
 
-/* What the base's settings read also sent for a Claude Code agent, which
-   this build's reading leaves out: the defaultMode the user's own files
-   set, null where none sets one, and where it came from. Each Claude Code
-   cell's reading carries them, so the base column shows the base's line for
-   the setting. This build reads none of them. */
+/* What an older build's settings read also sent for a Claude Code agent:
+   the defaultMode the user's own files set, null where none sets one, and
+   where it came from. Each Claude Code cell's reading still carries them.
+   Neither the base column's build nor this one reads them, so the cells of
+   these settings show the same line. */
 interface BaseClaudeSetting {
   readonly defaultMode: string | null;
   readonly source: 'builtin' | 'user';
 }
 
-/* The rest of the base's Claude Code reading, as the base's tests built it. */
+/* The rest of that older build's Claude Code reading. */
 const BASE_CLAUDE_READING = {
   refusedBypassFallback: false, notApplied: null, sharedSettingsUnread: false, userAllowRules: false, claudeVersion: '2.1.337',
   settingsFile: '/Users/dev/.claude/settings.json',
@@ -1663,7 +1666,7 @@ function codexSettingReading(fields: Partial<CodexPermissionReading> = {}): Code
 
 /* Each card setting, by harness and setting: what the settings read answers,
    and the ask's own fields. 'auto_off' is a Claude Code settings file that
-   sets disableAutoMode and no defaultMode, which the base's read named as
+   sets disableAutoMode and no defaultMode, which the older read named as
    Claude Code's default mode. A Codex tab's 'managed_never' is an
    administrator's file that turns its asks off, which outranks the launch.
    The engine reads no setting: its ask carries the Code Project's mode, Ask
@@ -1735,13 +1738,13 @@ function preparedRow({ harness, model }: AskFirstCell): ResolvedStartPrefill {
 }
 
 /* What the sidecar answers a cell's page through fetch: the remembered Ask
-   in the Inbox that the base read from the claude-ask-first route, where
-   off answers off and a cell with none answers nothing, and on Plan's
-   prepared card the kind's row, which names the cell's model. The base kept
-   the answer it read in rememberedAskFirst.ts, which each cell drops first,
-   so that every cell reads its own. This build has no such module and reads
-   no claude-ask-first route, so neither reaches anything, which the head
-   column shows. */
+   in the Inbox that an older build read from the claude-ask-first route,
+   where off answers off and a cell with none answers nothing, and on Plan's
+   prepared card the kind's row, which names the cell's model. The older
+   build kept the answer it read in rememberedAskFirst.ts, which each cell
+   drops first, so that every cell reads its own. Neither the base column's
+   build nor this one has that module or reads that route, so a remembered
+   answer reaches nothing, which both columns show. */
 async function answerSidecar(cell: AskFirstCell): Promise<{ restore: () => void }> {
   const remembered = import.meta.glob<{ resetRememberedAskFirstForTests: () => void }>('./rememberedAskFirst.ts');
   for (const load of Object.values(remembered)) (await load()).resetRememberedAskFirstForTests();
@@ -1782,8 +1785,10 @@ async function openAskFirstCard(cell: AskFirstCell, answer: AnswerAsk): Promise<
 
 /* Opens Plan's prepared card, on the kind's row, once its Start is on
    and the settings read has answered, and gives its Start. The card draws
-   its permission line only where it has something to say, so the cell's
-   `detail` tells whether it drew. */
+   its permission line wherever it knows the Mode, apart from a reading that
+   answers nothing. The cell's `detail` is false both where no line draws and
+   where the line says that the agent's asks reach nobody, so this checks that
+   the line draws, and names an administrator's `never` in the line's words. */
 async function openPreparedCard(cell: AskFirstCell, answer: AnswerAsk): Promise<HTMLElement> {
   render(<WorkItemStartAsks asks={[preparedStart(ASK_FIRST_SETTINGS[`${cell.harness}/${cell.setting}`].fields)]} workItemId={PREPARED_ITEM} storeKey="owner" projectId="p1" {...modeProps(cell)} answer={answer}
     workItem={{ id: PREPARED_ITEM, project_id: 'p1', repositories: [], work_kind: null, suggestion: null,
@@ -1793,13 +1798,16 @@ async function openPreparedCard(cell: AskFirstCell, answer: AnswerAsk): Promise<
   await waitFor(() => expect(start).toBeEnabled());
   if (cell.harness !== 'codex_engine') await waitFor(() => expect(host.readPermission).toHaveBeenCalledWith(expect.objectContaining({ harness: cell.harness })));
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+  const line = card.querySelector('[data-factory-permission]');
+  expect(line !== null).toBe(cell.mode !== null && cell.setting !== 'unreadable_none');
+  if (cell.setting === 'managed_never') expect(line).toHaveTextContent(managedNeverLine('Plan'));
   return start;
 }
 
 /* How each line says its agent starts, by the words it says it in. A Claude
    Code line names "Claude Code's default mode" or "Claude Code's auto mode",
-   and the base's named "<mode> mode, from your Claude Code settings" with
-   the pick off. A Codex line gives Manual's words, or Auto's, which come
+   and an older build's named "<mode> mode, from your Claude Code settings"
+   with the pick off. A Codex line gives Manual's words, or Auto's, which come
    first here since a Codex tab's hold Manual's too. An engine writer's
    Manual words hold a Codex tab's, so they come before them. */
 const ASK_FIRST_STARTS_WORDS = [
@@ -1810,13 +1818,13 @@ const ASK_FIRST_STARTS_WORDS = [
   ['asks_first', /asks before it runs anything outside its sandbox/],
 ] as const satisfies readonly (readonly [AskFirstStarts, RegExp])[];
 /* How the agent's asks reach the Inbox: in a Claude Code agent's line, "come
-   to the Inbox." where it names default mode, as the base's did while the
-   pick was on, and "still ask in the Inbox." where it names auto mode; in a
+   to the Inbox." where it names default mode, as an older build's did while
+   the pick was on, and "still ask in the Inbox." where it names auto mode; in a
    Codex agent's line, either Mode's words; and "for this agent only." under
    the base's Codex tab and engine pick. */
 const ASK_FIRST_DETAIL = new RegExp([
   /for this agent only\./, /so its permission asks come to the Inbox\./, /Linear, GitHub and push still ask in the Inbox\./,
-  /its asks come to the Inbox\./, /starts as in Manual/,
+  /[Ii]ts asks come to the Inbox\./, /starts as in Manual/,
 ].map(words => words.source).join('|'));
 
 function startsShown(): AskFirstStarts {
@@ -1969,6 +1977,28 @@ it('names the Mode on each Claude Code and Codex card with no Ask in the Inbox o
   const others = askFirstCells.filter(cell => cell.harness === 'claude_code' || cell.harness === 'anton');
   expect(Object.fromEntries(others.map(cell => [cell.id, seen[cell.id]]))).toEqual(Object.fromEntries(others.map(cell => [cell.id, base[cell.id]])));
 }, 120_000);
+
+/* Create's first card, where a person first picks the agent, says that an
+   administrator's file turns the agent's asks off, and names the file. */
+it("names an administrator's approval_policy of never on the prepared card, and never says the asks come to the Inbox", async () => {
+  const cell = askFirstCells.find(({ id }) => id === 'prepared/codex_tab/managed_never/none/manual');
+  if (!cell) throw new Error('The matrix has no prepared cell under a managed never');
+  host.readPermission.mockReset().mockResolvedValue(ASK_FIRST_SETTINGS['codex_tab/managed_never'].reading);
+  const sidecar = await answerSidecar(cell);
+  try {
+    await openPreparedCard(cell, vi.fn());
+    const texts = [...document.querySelectorAll('[data-factory-permission] .factory-permission__text')].map(node => node.textContent);
+    expect(texts).toEqual([
+      managedNeverLine('Plan'),
+      '/etc/codex/managed_config.toml, which an administrator sets, outranks ~/.codex/config.toml for approval_policy. '
+        + 'Its approval_policy also outranks the one Cowork starts the agent with.',
+    ]);
+    expect(screen.queryByText(/come to the Inbox/)).toBeNull();
+  } finally {
+    cleanup();
+    sidecar.restore();
+  }
+});
 
 it.skipIf(ASK_FIRST_HEAD_COLUMN === null)('shows in the head column, captured at its commit, what each ask-first cell expects', () => {
   if (ASK_FIRST_HEAD_COLUMN === null) throw new Error('No head column is named');

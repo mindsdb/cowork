@@ -336,10 +336,10 @@ describe('Plan’s card on a prepared work item', () => {
       vi.mocked(readStartPrefill).mockResolvedValue(codexRow('codex_tab'));
       const view = render(page('manual'));
       await waitFor(() => expect(permissionLine())
-        .toHaveTextContent(/^Plan asks before it runs anything outside its sandbox, and its asks come to the Inbox\.$/));
+        .toHaveTextContent(/^Plan asks before it runs anything outside its sandbox, except what your own Codex rules allow\. Its asks come to the Inbox\.$/));
       view.rerender(page('auto'));
       expect(permissionLine())
-        .toHaveTextContent(/^Plan starts as in Manual: it asks before it runs anything outside its sandbox, and its asks come to the Inbox\.$/);
+        .toHaveTextContent(/^Plan starts as in Manual: it asks before it runs anything outside its sandbox, except what your own Codex rules allow\. Its asks come to the Inbox\.$/);
       expect(permissionLine()?.querySelector('[data-level="warning"]')).toBeNull();
       expect(within(permissionLine() as HTMLElement).queryByRole('button')).toBeNull();
       await waitFor(() => expect(startButton()).toBeEnabled());

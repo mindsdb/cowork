@@ -40,8 +40,8 @@ export function needsAutoClick(pick: Pick<FactoryStartPick, 'launch_mode'>, ask:
 
 /* The pick a next-agent Start sends: the menus' pick, and on the Codex
    engine the Code Project's mode the ask carries, so the go refuses when
-   that mode changed since. It carries no ask_first, since the work item's
-   Mode sets the agent's permission at the go. */
+   the Project changed to or from Read only since. It carries no ask_first,
+   since the work item's Mode sets the agent's permission at the go. */
 export function permissionPick(pick: FactoryStartPick, permission: AskPermission | null | undefined): FactoryStartPick {
   return {
     ...pick,

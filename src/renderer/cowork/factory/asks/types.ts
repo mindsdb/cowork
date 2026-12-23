@@ -41,11 +41,13 @@ export type ReplaceReason = typeof REPLACE_REASONS[number];
 /** Why the sidecar reopened a next-agent ask, for the reasons its card
  * names: a launch that ended after its go (LAUNCH_FAILED_REASONS, which
  * stays paired with the launch failures desktop main posts), an unused
- * "Codex · MindsHub" go whose Code Project's permission mode changed after
- * the ask showed it, or an unused go Auto recorded whose harness came to run
- * on the person's own sign-in or provider key (`own_login_changed`), or an
- * unused Claude Code or Codex go recorded in the other Mode than its work
- * item now holds (`work_item_mode_changed`), both cowork-server's
+ * "Codex · MindsHub" go whose Code Project changed to or from Read only
+ * after the ask opened, or an unused go Auto recorded whose harness came to
+ * run on the person's own sign-in or provider key (`own_login_changed`), or an
+ * unused go its work item's Mode no longer fits (`work_item_mode_changed`):
+ * a Codex go recorded in the other Mode than the work item now holds, or a
+ * Claude Code go whose work item's Mode now gives its model another
+ * permission mode than the go recorded. Both are cowork-server's
  * NotStartedReason in cowork/factory/auto_mode.py. The
  * sidecar sends the reason as free text and reopens an ask for other reasons
  * too, which the card doesn't name, Anton's refusals of an unused go among
@@ -638,9 +640,11 @@ export interface ProposalSuggestion {
 }
 
 /** The Code Project's permission mode, read by the sidecar when it projects
- * the ask, or `read_only` for a "Codex · MindsHub" agent that writes no code,
- * and whether that mode skips the Inbox's asks. The card names the Mode's
- * setting, so it reads `engine_mode` alone, for Read only. Mirrored in cowork-server's
+ * the ask, or `read_only` for a "Codex · MindsHub" agent that writes no code.
+ * The card names the Mode's setting, so it reads `engine_mode` alone, for
+ * Read only. The sidecar always sends `skips_asks` as false, and no card
+ * reads it. The field stays because parseAskPermission, here and in an older
+ * window, refuses an ask's permission without it. Mirrored in cowork-server's
  * cowork/factory/permission_contracts.py. */
 export interface AskPermission {
   engine_mode: EnginePermissionMode;
