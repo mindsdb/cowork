@@ -307,7 +307,7 @@ import {
   FACTORY_TRAY_DELIVERY_PATH, FACTORY_TRAY_RESOLVE_PATH, FACTORY_TRAY_TAKE_BACK_PATH, TRAY_TYPED_MAX_CHARS, TRAY_NOTE_MAX_CHARS,
   TRAY_SEND_MAX_NOTES, TRAY_LINE_MAX, TRAY_SEND_STATES, TRAY_REOPENABLE_REASONS, TRAY_REOPENABLE_KEPT, TRAY_OPEN_STATES, TRAY_REASONS, TRAY_DELIVERY_RESULTS, TRAY_DELIVERED, TRAY_PART_KINDS,
   TRAY_QUEUED_REASONS, TRAY_REFUSALS, TRAY_WRITER_HARNESSES, TRAY_RECENT_PROMPTS, DIALOG_PROMPT_GRACE_SECONDS,
-  TRAY_DRAIN_MARGIN_SECONDS, TRAY_SENDING_TIMEOUT_SECONDS, TRAY_SCREEN_TURNS, TRAY_TAKE_BACK_EVIDENCE, type TrayNoteList,
+  TRAY_DRAIN_MARGIN_SECONDS, TRAY_SENDING_TIMEOUT_SECONDS, TRAY_SCREEN_BOXES, TRAY_SCREEN_TURNS, TRAY_TAKE_BACK_EVIDENCE, type TrayNoteList,
   type TrayWriter, type TraySendRequest, type TrayScreenRead, type TrayScreenTurn, type TrayThreadReply,
   type TrayReturned, trayNotePath, trayDeliveryPath, trayResolvePath, trayTakeBackPath,
   type TrayPrompt, type TraySentPassage, type TraySendAnswer, type TraySendRow, type TraySendChangedData, type TrayDelivery,
@@ -3327,7 +3327,7 @@ describe('the factory launch contract with the sidecar', () => {
     const exits = [
       { quitting: false, exit_code: 7, pid: 123 },
       { quitting: true, exit_code: null },
-      { quitting: true, exit_code: null, pid: 123, hung_up_at: '2026-12-16T19:30:00.000Z' },
+      { quitting: true, exit_code: null, pid: 123, hung_up_at: '2026-12-16T19:30:00.000Z', relaunching: true },
     ] satisfies HostedTabExit[];
     expect(Object.keys(exit.properties).sort()).toEqual(Object.keys(exits[2]).sort());
     expect(exit.required).toEqual(['quitting']);
@@ -3337,6 +3337,7 @@ describe('the factory launch contract with the sidecar', () => {
     }
     /* When Cowork hung the process up, as main stamps it (launcher.ts's `ended`). */
     expect(exit.properties.hung_up_at.anyOf).toEqual([{ type: 'string', format: 'date-time' }, { type: 'null' }]);
+    expect(exit.properties.relaunching).toMatchObject({ type: 'boolean', default: false });
   }, 30000);
 
   it.skipIf(!sidecar)('matches the paired sidecar’s sideload route, answer, tools values, row cause, session folder variable, hooks bridge tool and Codex question tool', () => {
@@ -4202,7 +4203,8 @@ describe('the tray contract with the sidecar', () => {
     expectTypeOf<keyof TrayReopen>().toEqualTypeOf<'ask_id' | 'opened_seq' | 'go' | 'off' | 'held_by'>();
     expectTypeOf<keyof TrayReopenGoAnswer>().toEqualTypeOf<'decision' | 'opened_seq'>();
     expectTypeOf<keyof TrayPrompt>().toEqualTypeOf<'at' | 'digest' | 'queued' | 'drained_at'>();
-    expectTypeOf<keyof TrayDelivery>().toEqualTypeOf<'result' | 'reason' | 'at' | 'entered_at' | 'evidence' | 'send_now' | 'after_keys' | 'recipient_session_id' | 'anton_attempt_id'>();
+    expectTypeOf<keyof TrayDelivery>().toEqualTypeOf<'result' | 'reason' | 'at' | 'entered_at' | 'evidence' | 'send_now' | 'after_keys' | 'recipient_session_id' | 'anton_attempt_id' | 'writer_state'>();
+    expectTypeOf<TrayDelivery['writer_state']>().toEqualTypeOf<'working' | undefined>();
     expectTypeOf<TrayDelivery['reason']>().toEqualTypeOf<
       (typeof TRAY_QUEUED_REASONS)[number] | (typeof TRAY_REMOVED_REASONS)[number] | null>();
     expectTypeOf<keyof TraySendRowNote>().toEqualTypeOf<'note_id' | 'anchor' | 'note' | 'line'>();
@@ -4215,7 +4217,7 @@ describe('the tray contract with the sidecar', () => {
     expectTypeOf<NonNullable<TraySendRequest['thread_reply']>['handoff_attempt']>().toEqualTypeOf<string | undefined>();
     expectTypeOf<keyof TrayScreenRead>().toEqualTypeOf<'session_id' | 'turn' | 'box'>();
     expectTypeOf<TrayScreenRead['turn']>().toEqualTypeOf<TrayScreenTurn | null>();
-    expectTypeOf<TrayScreenRead['box']>().toEqualTypeOf<'clear' | null | undefined>();
+    expectTypeOf<TrayScreenRead['box']>().toEqualTypeOf<'clear' | 'text' | null | undefined>();
     expectTypeOf<keyof TrayNoteList>().toEqualTypeOf<'notes' | 'writer' | 'coordinator' | 'returned'>();
     expectTypeOf<keyof TrayWriter>().toEqualTypeOf<'session_id' | 'agent_name' | 'harness' | 'state' | 'closed_item_reopen'>();
     expectTypeOf<keyof TrayReturned>().toEqualTypeOf<'send_id' | 'agent_name' | 'reason' | 'returned_at' | 'note_count'>();
@@ -4261,6 +4263,8 @@ describe('the tray contract with the sidecar', () => {
       '  "reasons": list(get_args(tray.TrayReason)),',
       '  "queued": list(get_args(tray.TrayQueuedReason)),',
       '  "screen_turns": list(get_args(tray.TrayScreenTurn)),',
+      '  "screen_boxes": literals(tray.TrayScreenRead.model_fields["box"].annotation),',
+      '  "delivery_writer_state": literals(tray.TrayDelivery.model_fields["writer_state"].annotation),',
       '  "evidence": list(get_args(tray.TrayTakeBackEvidence)),',
       '  "screen_read": sorted(tray.TrayScreenRead.model_fields),',
       '  "hook_input": sorted(hook_inputs.HookInput.model_fields),',
@@ -4322,6 +4326,8 @@ describe('the tray contract with the sidecar', () => {
     expect(contract.reasons).toEqual([...TRAY_REASONS]);
     expect(contract.queued).toEqual([...TRAY_QUEUED_REASONS]);
     expect(contract.screen_turns).toEqual([...TRAY_SCREEN_TURNS]);
+    expect(contract.screen_boxes).toEqual([...TRAY_SCREEN_BOXES]);
+    expect(contract.delivery_writer_state).toEqual(['working']);
     expect(contract.evidence).toEqual([...TRAY_TAKE_BACK_EVIDENCE]);
     expect(contract.screen_read).toEqual(['box', 'session_id', 'turn']);
     /* The hook relay adds started_at to every hook it posts (cowork-hook.ts),
@@ -4353,7 +4359,7 @@ describe('the tray contract with the sidecar', () => {
     expect(contract.request).toEqual(['intent', 'notes', 'page_id', 'screen', 'summary', 'thread_reply', 'to']);
     expect(contract.thread_reply).toEqual(['handoff_attempt', 'line', 'request_id', 'revision', 'text', 'thread_id', 'to', 'to_explicit', 'version']);
     expect(contract.thread_to).toEqual(contract.request_to);
-    expect(contract.delivery).toEqual(['after_keys', 'anton_attempt_id', 'at', 'entered_at', 'evidence', 'reason', 'recipient_session_id', 'result', 'send_now']);
+    expect(contract.delivery).toEqual(['after_keys', 'anton_attempt_id', 'at', 'entered_at', 'evidence', 'reason', 'recipient_session_id', 'result', 'send_now', 'writer_state']);
     expect(contract.changed).toEqual(['note_count', 'page_id', 'reason', 'send_id', 'state']);
     expect(contract.record_changed).toEqual(['box', 'reason', 'record_id', 'state']);
     expect(contract.part).toEqual(['kind', 'text']);
@@ -4395,10 +4401,15 @@ describe('the tray contract with the sidecar', () => {
     const sendNow = {
       result: 'written', reason: null, at: null, entered_at: '2026-12-09T15:00:00Z', evidence: null, send_now: true,
     } satisfies TrayDelivery;
+    /* Cowork typed into a running turn the sidecar answered idle for. */
+    const typedWhileWorking = {
+      result: 'written', reason: null, at: null, entered_at: '2026-12-09T15:00:00Z', evidence: null, writer_state: 'working',
+    } satisfies TrayDelivery;
     const removed = { result: 'removed', reason: 'removed_by_user', at: null, entered_at: null, evidence: null } satisfies TrayDelivery;
     const held = { result: 'queued', reason: 'unsent_text', at: null, entered_at: null, evidence: null } satisfies TrayDelivery;
     /* A hold after Cowork's first key, which returns the send: every field
-       of the model, so a field renamed on either side fails here. */
+       of the model but `writer_state`, which comes with `written` only, so a
+       field renamed on either side fails here. */
     const afterKeys = {
       result: 'queued', reason: 'input_not_clear', at: null, entered_at: null, evidence: null, send_now: false, after_keys: true, recipient_session_id: screen.session_id, anton_attempt_id: null,
     } satisfies TrayDelivery;
@@ -4431,19 +4442,21 @@ describe('the tray contract with the sidecar', () => {
       'import json, sys',
       'from pydantic import ValidationError',
       'from cowork.factory import tray_contracts as tray',
-      'release, edit, send_now, removed, held, after_keys, row, queued_row, go_answer, used_row, off_rows = json.load(sys.stdin)',
+      'release, edit, send_now, typed_while_working, removed, held, after_keys, row, queued_row, go_answer, used_row, off_rows = json.load(sys.stdin)',
       'for model, body in [(tray.TrayRelease, release), (tray.TrayNotesEdit, edit), (tray.TrayDelivery, after_keys),',
       '                    (tray.TraySendRow, row), (tray.TrayReopenGoAnswer, go_answer)]:',
       '    model.model_validate(body)',
-      '    assert set(body) == set(model.model_fields), (model.__name__, tuple(body), tuple(model.model_fields))',
+      '    left_out = {"writer_state"} if model is tray.TrayDelivery else set()',
+      '    assert set(body) | left_out == set(model.model_fields), (model.__name__, tuple(body), tuple(model.model_fields))',
       '# A queued row leaves `reopen` out, so it takes no field-set check.',
       'tray.TraySendRow.model_validate(queued_row)',
       'reopens = [tray.TraySendRow.model_validate(body).model_dump(mode="json")["reopen"] for body in (used_row, *off_rows)]',
-      'for body in (send_now, removed, held):',
+      'for body in (send_now, typed_while_working, removed, held):',
       '    tray.TrayDelivery.model_validate(body)',
       '# A release with no attempt reads as one with none.',
       'tray.TrayRelease.model_validate({key: release[key] for key in ("screen", "send_now")})',
-      '# A screen that reads the box clear and no turn, and a read from before the box, both validate.',
+      '# A screen that reads the box clear or with text in it and no turn, and a read with no box, all validate.',
+      'tray.TrayRelease.model_validate({**release, "screen": {**release["screen"], "turn": None, "box": "text"}})',
       'tray.TrayRelease.model_validate({**release, "screen": {**release["screen"], "turn": None}})',
       'tray.TrayRelease.model_validate({**release, "screen": {k: v for k, v in release["screen"].items() if k != "box"}})',
       'refused = []',
@@ -4454,7 +4467,8 @@ describe('the tray contract with the sidecar', () => {
       '        return True',
       '    return False',
       'for body in ({**held, "send_now": True}, {**removed, "reason": "needs_you"}, {**held, "reason": "restarted"},',
-      '             {**send_now, "after_keys": True}, {**removed, "after_keys": True}):',
+      '             {**send_now, "after_keys": True}, {**removed, "after_keys": True},',
+      '             {**held, "writer_state": "working"}, {**removed, "writer_state": "working"}, {**send_now, "writer_state": "idle"}):',
       '    refused.append(is_refused(tray.TrayDelivery, body))',
       'for attempt in ("ra_" + "0" * 31, "ra_" + "A" * 32, "rec_" + "0" * 32):',
       '    refused.append(is_refused(tray.TrayRelease, {**release, "attempt_id": attempt}))',
@@ -4462,13 +4476,14 @@ describe('the tray contract with the sidecar', () => {
     ].join('\n');
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', source], {
       encoding: 'utf8', timeout: 25_000,
-      input: JSON.stringify([release, edit, sendNow, removed, held, afterKeys, row, queuedRow, goAnswer, usedRow, offRows]),
+      input: JSON.stringify([release, edit, sendNow, typedWhileWorking, removed, held, afterKeys, row, queuedRow, goAnswer, usedRow, offRows]),
     });
     const [refused, notes, reopens] = JSON.parse(output) as [boolean[], unknown[], unknown[]];
     /* Send now comes with `written` only, and each of `queued` and `removed`
-       takes only its own reasons, and `after_keys` comes with `queued`
-       only. A release attempt id is `ra_` and 32 lowercase hex digits. */
-    expect(refused).toEqual([true, true, true, true, true, true, true, true]);
+       takes only its own reasons, `after_keys` comes with `queued` only, and
+       `writer_state` comes with `written` only, as `working`. A release
+       attempt id is `ra_` and 32 lowercase hex digits. */
+    expect(refused).toEqual([true, true, true, true, true, true, true, true, true, true, true]);
     expect(notes).toEqual([{ note_id: 'tn_1', anchor: { ...anchor, block_id: null }, note: 'Is this cached?', line: 11 }]);
     /* The sidecar always writes `off` and `held_by`, as null while they
        don't apply. */
@@ -4573,7 +4588,8 @@ describe('the send record contract with the sidecar', () => {
   it('keeps every field of each body the sidecar reads or writes', () => {
     expectTypeOf<keyof SendRecordWrite>().toEqualTypeOf<
       'state' | 'session_id' | 'box' | 'mail_batch_id' | 'ask_id' | 'kept' | 'work_item_id' | 'text' | 'reason' | 'screen' | 'send_now'
-      | 'entered_at' | 'retry'>();
+      | 'entered_at' | 'retry' | 'writer_state'>();
+    expectTypeOf<SendRecordWrite['writer_state']>().toEqualTypeOf<'working' | undefined>();
     expectTypeOf<keyof SendRecordRow>().toEqualTypeOf<
       'record_id' | 'session_id' | 'agent_name' | 'box' | 'state' | 'reason' | 'text' | 'created_at' | 'updated_at' | 'written_at'
       | 'taken_at' | 'read_at' | 'answered_at' | 'resolved_at'>();
@@ -4596,7 +4612,7 @@ describe('the send record contract with the sidecar', () => {
     const queuedWrite = {
       state: 'queued', session_id: session, box: 'dock', mail_batch_id: null, ask_id: null, kept: null, work_item_id: null, text: 'Check the export too.',
       reason: null,
-      screen: { session_id: session, turn: 'working' }, send_now: false, entered_at: null, retry: true,
+      screen: { session_id: session, turn: 'working', box: 'text' }, send_now: false, entered_at: null, retry: true,
     } satisfies SendRecordWrite;
     const writtenWrite = {
       state: 'written', session_id: session, box: 'dock', text: null, reason: null, screen: null, send_now: true, entered_at: at, retry: false,
@@ -4637,6 +4653,10 @@ describe('the send record contract with the sidecar', () => {
       { ...queuedWrite, box: 'coordinator_suggest', work_item_id: WORK_ITEM, text: coordinatorLine('coordinator_prepare', WORK_ITEM) },
       { ...writtenWrite, text: 'Check the export too.' },
       { ...writtenWrite, entered_at: null },
+      /* Cowork typed into a running turn: with `written` only, as `working`. */
+      { ...queuedWrite, writer_state: 'working' },
+      { ...removedWrite, writer_state: 'working' },
+      { ...writtenWrite, writer_state: 'idle' },
       { ...removedWrite, reason: null },
       { ...removedWrite, reason: 'needs_you' },
       /* A kept card's click comes with a queued kept line and only there, and
@@ -4647,8 +4667,10 @@ describe('the send record contract with the sidecar', () => {
       { ...writtenWrite, box: 'kept_ask', kept: { decision: 'ask_again' } },
       { ...queuedWrite, box: 'kept_ask', ask_id: 'kept-1', text: null },
     ];
-    /* The Sign off line's own writes, which the sidecar must take. */
+    /* A write typed into a running turn, and the fixed lines' own writes,
+       which the sidecar must take. */
     const accepted = [
+      { ...writtenWrite, writer_state: 'working' },
       { ...queuedWrite, box: 'sign_off_delivery', ask_id: 'ask-1', text: SIGN_OFF_LINE },
       { ...queuedWrite, box: 'sign_off_delivery', ask_id: 'step-1', text: SKILL_STEP_LINE },
       { ...writtenWrite, box: 'sign_off_delivery' },
@@ -4675,7 +4697,8 @@ describe('the send record contract with the sidecar', () => {
       'for model, body in [(records.SendRecordWrite, queued_write), (records.SendRecordRow, row),',
       '                    (records.SendRecordAnswer, answer), (records.SendRecordList, record_list), (records.QueuedSends, queued)]:',
       '    model.model_validate(body)',
-      '    assert set(body) == set(model.model_fields), (model.__name__, tuple(body), tuple(model.model_fields))',
+      '    left_out = {"writer_state"} if model is records.SendRecordWrite else set()',
+      '    assert set(body) | left_out == set(model.model_fields), (model.__name__, tuple(body), tuple(model.model_fields))',
       'for body in (written_write, removed_write):',
       '    records.SendRecordWrite.model_validate(body)',
       'def is_refused(body):',
@@ -5897,11 +5920,13 @@ it.skipIf(!markerSidecar)('holds the same Factory API markers as the paired side
 /* The suggested picks and Auto marker, the plan approval as shown marker,
    the team skill folders marker, the Undo time marker, the Create waits for
    Start marker, the Claude Code folder trust and trust wait markers, and the
-   message sessions marker say the same on each side, byte for byte, so a
-   change to their text on one side shows here. */
+   message sessions marker, and the markers of a screen read's text box and of
+   a send typed into a running turn say the same on each side, byte for byte,
+   so a change to their text on one side shows here. */
 it.skipIf(!markerSidecar).each([
   'suggested-picks-and-auto.md', 'plan-approval-as-shown.md', 'team-skill-folders.md', 'work-item-undo-until.md', 'create-waits-for-start.md',
   `${CLAUDE_TRUST_MARKER}.md`, `${CLAUDE_TRUST_WAIT_MARKER}.md`, `${MESSAGE_SESSIONS_MARKER}.md`, 'work-item-findings-document.md',
+  'tray-screen-box-text.md', 'typed-while-working.md',
 ])(
   "holds the %s marker's text byte for byte as the paired sidecar", (name) => {
     const theirs = fs.readFileSync(path.join(markerSidecar!, 'cowork', 'factory', 'api_markers', name));
@@ -5930,6 +5955,12 @@ it('names the skill stop holds marker among the Factory API markers this build i
 
 it('names the plan approval as shown marker among the Factory API markers this build is written against', () => {
   expect(FACTORY_API_MARKERS).toContain('plan-approval-as-shown');
+});
+
+/* This build posts a screen read whose box holds text, and says when it typed
+   into a running turn, each of which an older sidecar refuses. */
+it.each(['tray-screen-box-text', 'typed-while-working'])('names the %s marker among the Factory API markers this build is written against', (marker) => {
+  expect(FACTORY_API_MARKERS).toContain(marker);
 });
 
 /* The kept asks marker says the same on each side, byte for byte. */

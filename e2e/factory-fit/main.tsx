@@ -18,12 +18,13 @@ import { CodeTask, EngineChat } from './code-composers';
 import { Coordinator } from './coordinator';
 import { DetailsFoot } from './details-foot';
 import { Agents, Foot, Projects, WorkItems, WorkItemTitle } from './lists';
+import { SessionFoot } from './session-foot';
 import { SideBar } from './sidebar';
 
 const PARTS: Readonly<Record<string, ComponentType>> = {
   'ask-page': AskPage, history: HistoryRows, repeated: RepeatedCard, refused: RefusedRow,
   work: WorkItems, title: WorkItemTitle, agents: Agents, projects: Projects, foot: Foot, chat: Chat, coordinator: Coordinator, sidebar: SideBar,
-  'details-foot': DetailsFoot, engine: EngineChat, 'code-task': CodeTask,
+  'details-foot': DetailsFoot, 'session-foot': SessionFoot, engine: EngineChat, 'code-task': CodeTask,
 };
 
 const params = new URLSearchParams(location.search);

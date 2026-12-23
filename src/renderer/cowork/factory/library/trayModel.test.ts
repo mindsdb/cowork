@@ -113,8 +113,8 @@ describe('who Send reaches', () => {
     expect(writerState(session('working', watch))).toBe('no_input_state');
   });
 
-  /* Below full watch the sidecar holds every send but a restarted writer's
-     whose screen reads idle, so the menu says the case it can see. */
+  /* Below full watch the row alone doesn't say whether a send types, so the
+     menu says the case it can see. */
   it.each([null, ...WATCH_CAUSES])('reads a writer whose process ended below full watch, for cause %s, as its row does', cause => {
     for (const [state, answer] of [['interrupted', 'stopped'], ['failed', 'stopped'], ['done', 'tab_gone']]) {
       expect(writerState(session(state, 'agent_list', cause)), state).toBe(answer);
@@ -146,8 +146,8 @@ describe('who Send reaches', () => {
   /* cowork-server's session_state._ask fills blocking_asks only from
      WAITING_ASK_KINDS, and skips an ask about a page or one that carries a
      proposal; writer_answer then holds a working writer's send as
-     needs_you. next_agent and session_close wait in the Inbox, but never
-     hold a send. */
+     needs_you while its screen shows no uncovered input box. next_agent and
+     session_close wait in the Inbox, but never hold a send. */
   it('names an open ask of the writer’s that the sidecar holds a send for, and no other ask', () => {
     const asks = (kind: string, more: Omit<AskShape, 'kind'> = {}) =>
       inbox('working', 'full', 'Snapshot name', null, 'build', [{ kind, ...more }]);
@@ -179,7 +179,8 @@ describe('who Send reaches', () => {
   });
 
   /* At full watch the sidecar answers needs_you for a working writer with
-     such an ask, so the writer menu says so before the send. */
+     such an ask while its screen shows no uncovered input box, so the menu
+     says so before the send. */
   it('reads a working writer at full watch with an open ask the sidecar holds a send for as needs_you', () => {
     const asked = (kind: string) => inbox('working', 'full', 'Snapshot name', null, 'build', [{ kind }]);
     expect(writerState(session('working'), true)).toBe('needs_you');
@@ -206,7 +207,7 @@ describe('who Send reaches', () => {
     expect(trayRecipient(page, listed('claude_code'), inbox('working')))
       .toEqual({
         kind: 'writer', sessionId: 'build-1', name: 'Start work', state: 'working', row: 'working',
-        watchCause: null, openAsk: false,
+        watchCause: null, openAsk: false, agentState: 'working',
       });
   });
 
@@ -215,7 +216,7 @@ describe('who Send reaches', () => {
     expect(trayRecipient(page, listed('claude_code'), inbox('idle', 'none', 'Snapshot name', cause)))
       .toEqual({
         kind: 'writer', sessionId: 'build-1', name: 'Start work', state: cause === 'sidecar_restarted' ? 'restarted' : 'unwatched',
-        row: 'idle', watchCause: cause, openAsk: false,
+        row: 'idle', watchCause: cause, openAsk: false, agentState: 'idle',
       });
   });
 
@@ -244,10 +245,10 @@ describe('who Send reaches', () => {
     expect(trayRecipient(page, undefined, inbox('idle')))
       .toEqual({
         kind: 'writer', sessionId: 'build-1', name: 'Snapshot name', state: 'idle', row: 'idle',
-        watchCause: null, openAsk: false,
+        watchCause: null, openAsk: false, agentState: 'idle',
       });
     expect(trayRecipient(page, undefined, null)).toEqual({
-      kind: 'writer', sessionId: 'build-1', name: 'Build', state: 'unknown', row: null, watchCause: null, openAsk: false,
+      kind: 'writer', sessionId: 'build-1', name: 'Build', state: 'unknown', row: null, watchCause: null, openAsk: false, agentState: null,
     });
     expect(trayRecipient({ ...page, sessionId: null }, undefined, inbox('idle'))).toEqual({ kind: 'none' });
   });
@@ -316,7 +317,7 @@ describe('a writer factory-m0 paused', () => {
     const snapshot = inbox('working');
     expect(withFolder(trayRecipient(page, listed, snapshot), snapshot, authority(false))).toEqual({
       kind: 'writer', sessionId: 'build-1', name: 'Start work', state: 'paused', row: 'working' satisfies TrayRowAnswer,
-      watchCause: null, openAsk: false,
+      watchCause: null, openAsk: false, agentState: 'working',
     });
     expect(withFolder(trayRecipient(page, listed, snapshot), snapshot, authority(true))).toEqual(trayRecipient(page, listed, snapshot));
   });
@@ -347,6 +348,7 @@ describe('the name the tray gives an agent', () => {
   } as unknown as InboxSnapshot;
   const writer = (sessionId: string, name: string) => ({
     kind: 'writer' as const, sessionId, name, state: 'idle' as const, row: 'idle' as const, watchCause: null, openAsk: false,
+    agentState: 'idle' as const,
   });
 
   it('names an agent the Inbox snapshot lists by its title, as its tab does, and any other by its handle', () => {

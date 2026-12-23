@@ -1695,6 +1695,7 @@
       "insert_unseen": "Attende finché sotto l’input di {agent} non compare -- INSERT -- di vim. Premi lì G poi A, oppure Copia come Markdown. Se non compare mai, Cowork non può scriverci.",
       "mode": "Attende finché l’input di {agent} è in modalità shell. Premi lì Ctrl+U finché è vuoto, poi Backspace una volta, oppure Copia come Markdown.",
       "unrecognized": "Attende finché Cowork non trova la casella di input nella scheda di {agent}. Rispondi o chiudi ciò che appare al suo posto, oppure Copia come Markdown.",
+      "tool_waits": "Attende che finisca la chiamata allo strumento nella scheda di {agent}, oppure Copia come Markdown.",
       "dialog": "Attende finché il dialogo nella scheda di {agent} non si chiude. Rispondi o chiudilo lì, oppure Copia come Markdown."
     },
     "sendNowOff": "Invia ora resta disattivato finché è aperta una finestra di autorizzazione o di attendibilità.",
@@ -1709,6 +1710,7 @@
       "sendNow": "Invia ora",
       "sendAnyway": "Invia comunque",
       "copyMarkdown": "Copia come Markdown",
+      "more": "Altro per questo messaggio",
       "edit": "Modifica",
       "remove": "Rimuovi",
       "save": "Salva",
@@ -2218,8 +2220,7 @@
       "undoFailed": "Impossibile annullare. L’elemento da fare è ancora nella posta in arrivo."
     },
     "coordinator": {
-      "asks": "Aggiungi chiede anche a {coordinator} di suggerire tipo di lavoro, modello e profondità.",
-      "queues": "{coordinator} non accetta ancora testo digitato. La richiesta attende nella sua coda di invio."
+      "asks": "Aggiungi chiede anche a {coordinator} di suggerire tipo di lavoro, modello e profondità."
     }
   },
   "sendRecord": {

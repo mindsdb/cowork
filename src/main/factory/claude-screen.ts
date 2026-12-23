@@ -168,10 +168,21 @@ export type { ScreenBlocker };
  *   reads "(running PreToolUse hook · 1s)" or "(running PreToolUse hooks…
  *   1/2 · 2s)" while those hooks run (PRE_TOOL_HOOKS_ROW). Both are read
  *   only in the RUNNING_ROW_REACH rows of text over the box. This is the
- *   cold path's only gate, where no hook reaches desktop main's tap.
+ *   cold path's only gate, where the hooks run but none reaches desktop
+ *   main's tap: Claude Code 2.1.355 draws "Waiting…" there 58 ms or more
+ *   before the dialog, while a PreToolUse hook of about 40 ms runs. It can't gate a tab whose hooks run nowhere: Claude Code 2.1.355 draws
+ *   "Waiting…" there in the same burst as the dialog, which takes keys about
+ *   16 ms before its first frame, so tray-send.ts types nothing into a
+ *   running turn of such a tab (step 4).
+ * - waitingCalls: the same calls by name, each as the row over its waiting
+ *   row, without the glyph that blinks at its start. tray-send.ts knows the
+ *   call that held an Enter by it on a later screen.
  * - dialogShows: the pty host's last check right before it writes the
  *   Enter, once its mirror parsed every chunk so far and no frame is open
- *   (pty-host-screen.ts): no input box, or a `dialog` blocker as above.
+ *   (pty-host-screen.ts): no input box, or a `dialog` blocker as above. The
+ *   rewind list, which leaves no box either, reads as a dialog here, since a
+ *   lone Enter would pick from it; rewindListShows tells it apart for the
+ *   user's Send now, which names a dialog only where one shows.
  *
  * What the screen says of the writer's turn (readScreenTurn), for the send's
  * screen read (TraySendRequest.screen), only on a positive sign:
@@ -182,7 +193,9 @@ export type { ScreenBlocker };
  * - `idle` when the last row over the box is a finished turn's row ("✻
  *   Worked for 22s · done 4:49 AM", which can end with " · 1 shell still
  *   running"), or when a launch outside vim shows "? for shortcuts" in the
- *   footer under an empty input that nothing blocks.
+ *   footer under an empty input that nothing blocks. Claude Code's recap
+ *   under the finished turn's row (RECAP_ROW) doesn't count as a row over
+ *   the box.
  * - null otherwise. Claude Code 2.1.337 drops its status row while a
  *   reply's text streams, and then shows "esc to interrupt" only in a
  *   normal-mode footer under an empty input: a draft hides it, and vim's
@@ -344,6 +357,9 @@ const ESC_HINT = /esc again to clear/iu;
 /* The row Claude Code 2.1.348 draws right over the input box while a
    dialog shows over a box that holds text (module header, `dialog`). */
 const DIALOG_OVER_TEXT = /^\s*Send or clear your message to answer\b/u;
+/* The heading of Claude Code's rewind list, its first row of text under the
+   rule. */
+const REWIND_LIST = /^ {2}Rewind$/u;
 /* Ctrl+R's history search, which Claude Code 2.1.337 shows in the footer,
    and its words when no prompt matches what the user typed. */
 const HISTORY_SEARCH = /search prompts:|no matching prompt:/iu;
@@ -396,6 +412,8 @@ const RUNNING_ROW_REACH = 12;
    hooks run (toolMayAsk). */
 const WAITING_TOOL_ROW = /^\s+⎿\s+Waiting…/u;
 const PRE_TOOL_HOOKS_ROW = /\(running PreToolUse hooks?\b/u;
+/* The glyph at the start of a tool call's line, which blinks. */
+const TOOL_GLYPH = /^\s*⏺/u;
 /* Claude Code 2.1.337's agents view: its box's placeholder, the notice and
    the header line over its list, and its footer's hints, as for a session
    row (enter to return) or for words in its box (enter to create). */
@@ -778,18 +796,36 @@ export function dialogShows(screen: ScreenSnapshot): boolean {
   return area.below.some((row) => isRule(row, screen.cols) || DIALOG_MARKERS.some((marker) => marker.test(row)));
 }
 
+/* Whether the screen shows Claude Code's rewind list, which Esc Esc opens on
+   an empty input. It takes the box's place as a dialog does, but asks for no
+   permission or trust. */
+export function rewindListShows(screen: ScreenSnapshot): boolean {
+  if (readInputArea(screen)) return false;
+  return REWIND_LIST.test(dialogRows(screen, null).find((row) => row !== '') ?? '');
+}
+
+/* The tool calls on the screen whose permission check may still open a
+   dialog, the lowest first, each as the row over its waiting row under the
+   module header's rules: that row without the glyph and the blanks around
+   it, or '' when no row shows over it. */
+export function waitingCalls(screen: ScreenSnapshot | null): readonly string[] {
+  const area = screen ? readInputArea(screen) : null;
+  const rows = (area?.above ?? []).filter((row) => row !== '');
+  const waits = (row: string) => WAITING_TOOL_ROW.test(row) || PRE_TOOL_HOOKS_ROW.test(row);
+  const calls: string[] = [];
+  for (let y = rows.length - 1; y >= Math.max(0, rows.length - RUNNING_ROW_REACH); y -= 1) {
+    if (!waits(rows[y])) continue;
+    let over = y - 1;
+    while (over >= 0 && waits(rows[over])) over -= 1;
+    calls.push(over < 0 ? '' : rows[over].replace(TOOL_GLYPH, '').trim());
+  }
+  return calls;
+}
+
 /* Whether the screen shows a tool call whose permission check may still
    open a dialog, under the module header's rules. */
 export function toolMayAsk(screen: ScreenSnapshot | null): boolean {
-  const area = screen ? readInputArea(screen) : null;
-  if (!area) return false;
-  for (let y = area.above.length - 1, seen = 0; y >= 0 && seen < RUNNING_ROW_REACH; y -= 1) {
-    const row = area.above[y];
-    if (row === '') continue;
-    seen += 1;
-    if (WAITING_TOOL_ROW.test(row) || PRE_TOOL_HOOKS_ROW.test(row)) return true;
-  }
-  return false;
+  return waitingCalls(screen).length > 0;
 }
 
 /* The transcript's rows: those over the input box, or with no box those over
@@ -859,8 +895,9 @@ export function promptHooksRowOver(above: readonly string[]): boolean {
 
 /* Claude Code's recap of the session, which it can draw after a finished
    turn's row, as "※ recap: Goal: …", its words wrapping onto rows indented
-   two blanks under it and ending "(turn off recaps in /config)". */
-const RECAP_ROW = /^※ recap: /u;
+   two blanks under it and ending "(turn off recaps in /config)". Where the
+   first word wraps too, the row ends at the colon. */
+const RECAP_ROW = /^※ recap:(?: |$)/u;
 
 /* The last row of text over the box, past a recap block that sits under
    it: the recap's row and the indented rows its words wrap onto, so a

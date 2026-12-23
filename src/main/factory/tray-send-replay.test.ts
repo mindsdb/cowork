@@ -961,6 +961,8 @@ class ReplayTerminal implements TypingTerminal {
   userKeysSince(mark: number): boolean { return this.counter.userKeysSince(SESSION, mark); }
   coworkWordsPressedOut(): void { this.counter.coworkWordsPressedOut(SESSION); }
   toolPending(): boolean { return this.counter.toolPending(SESSION); }
+  pendingTools() { return this.counter.pendingTools(SESSION); }
+  hooksSeen(): boolean { return this.counter.hooksSeen(SESSION); }
   running(): boolean { return true; }
   planGoCommand(): string | null { return null; }
   planGoTyped(): void {}
@@ -1272,6 +1274,7 @@ async function play(replay: ReplayCase, after?: AfterTheSend): Promise<Played> {
     }) as typeof fetch,
     sidecar: () => ({ origin: 'http://127.0.0.1:47311', headers: {}, generation: 'gen-1' }),
     terminal: () => terminal,
+    trustStep: () => false,
     readAgent: async () => null,
     typingTurns: createTypingTurns(),
     clock,

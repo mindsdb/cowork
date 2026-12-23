@@ -606,7 +606,7 @@ describe('an agent in the workspace', () => {
 
   it.each([
     ['a watch cause', agent(AGENT.sessionId, item.id, { watch_level: 'agent_list', watch_cause: 'agent_view_disabled' }),
-      'Waits until Cowork can tell when Build takes input: Claude Code’s agent view is off. Restart Build once that’s fixed, or Send now.'],
+      'Waits until Build’s turn ends.'],
     ['a sidecar restart', agent(AGENT.sessionId, item.id, { watch_level: 'agent_list', watch_cause: 'sidecar_restarted' }),
       'Waits until Build is idle in its tab with no dialog: Cowork restarted while it ran.'],
   ] as const)('says at the foot of its Terminal why a no_input_state item waits, with %s', async (_label, row, line) => {

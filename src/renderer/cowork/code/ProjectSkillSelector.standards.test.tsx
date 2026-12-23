@@ -39,6 +39,11 @@ describe("Code mode's project skill picker with a team source's standards", () =
     expect(screen.getByText('1 selected for this project')).toBeInTheDocument();
   });
 
+  it('counts no standard while the library loads, or once it has failed to', () => {
+    render(<Picker items={[]} initial={[{ source_id: SOURCE, enabled_paths: [REVIEW.path, CODING_PATH, 'standards/review-rules.md'] }]} />);
+    expect(screen.getByText('1 skill added', { selector: 'strong' })).toBeInTheDocument();
+  });
+
   it('reads as nothing chosen when only a standard is on', () => {
     render(<Picker items={[REVIEW, CODING]} initial={[{ source_id: SOURCE, enabled_paths: [CODING_PATH] }]} />);
     expect(screen.getByText('Choose skills', { selector: 'strong' })).toBeInTheDocument();

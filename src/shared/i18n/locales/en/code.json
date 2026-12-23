@@ -622,7 +622,8 @@
     "kind": {
       "instructions": "Instructions",
       "workflow": "Workflow",
-      "skill": "Skill"
+      "skill": "Skill",
+      "standard": "Standard"
     },
     "factoryOnly": "Only Factory agents load it.",
     "unversioned": "Unversioned",
@@ -650,6 +651,7 @@
     "projects": {
       "title": "Choose projects",
       "subtitle": "Make this available to tasks in the selected Code Projects.",
+      "instructionsSubtitle": "Make this available to tasks in the selected Code Projects. Every Factory agent in them loads it too.",
       "folders": "{count, plural, one {# folder} other {# folders}}",
       "empty": "Create a Code Project before assigning team skills."
     },
@@ -665,7 +667,7 @@
     },
     "view": {
       "title": "Skills",
-      "subtitle": "Your workflows and your team’s engineering standards, ready for Code tasks.",
+      "subtitle": "Your workflows and your team’s skills, ready for Code tasks.",
       "addPersonal": "Add personal skill",
       "searchPlaceholder": "Search skills",
       "noMatch": "No skills match your search.",
