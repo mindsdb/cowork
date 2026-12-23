@@ -59,6 +59,7 @@ import type { AnsweredPick, FlowAgent, WorkKind } from '../../../../shared/facto
 import { writesCode } from '../../../../shared/factory-worktree';
 import { isOneOf } from '../../../../shared/factory-contract';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
+import { workWordKey } from '../inbox/stageState';
 import { useWorkItemActions } from '../keys/workItemActions';
 import { chooseNextPick, dropSignOffStart, requestSignOffStart, useChosenNextPick, type SignOffStartRequest } from './signOffStarts';
 import { SignOffBefore, useSignOffChecks } from './SignOffBefore';
@@ -86,7 +87,7 @@ export interface AskCardProps extends StartCatalog {
   agentRow?: AskAgentRow;
   workItem?: string;
   /** The work item's mode, where the caller holds it: in Auto, an open ask's
-   * line ends with whether Auto answers it or it waits on you (AutoTag). */
+   * line ends with whether Auto answers it or it needs you (AutoTag). */
   workItemMode?: WorkItemMode;
   onAnswer: AnswerAsk;
   onStarted?: (agent: FactoryAgentInfo) => void;
@@ -1812,7 +1813,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
        and its Start names the agent ("Start Plan again"); its card and
        Details keep the whole "Plan's draft is sent back". */
     const rowKind = errorMessage !== null ? t('asks.rows.error')
-      : handoff?.sent_back && headings.next ? t('handoff.sentBackRow')
+      : handoff?.sent_back && headings.next ? t(workWordKey('sent_back'), { ns: 'factoryInbox' })
         : headings.next ?? (ask.kind === 'sign_off' ? t('asks.kinds.sign_off') : kind);
     /* A Claude Code agent's own plan and question name their tool in the
        summary, so the row says what is ready, or asks the question. */

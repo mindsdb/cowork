@@ -84,8 +84,7 @@
     "deleteRecordsOnceStopped": "Excluir registros… (quando parar)",
     "stop": "Parar",
     "stopHint": "Escreve uma nota sobre onde está e depois para. Você pode retomá-lo quando quiser.",
-    "signedOff": "Validado",
-    "sentBack": "Devolvido"
+    "signedOff": "Validado"
   },
   "time": {
     "noNewsSince": "sem novidades desde {day}",

@@ -60,7 +60,7 @@ const coordinator = (fields: Partial<InboxAgent> = {}) => agent('coord', null, {
   name: 'coordinator', flow_agent: 'coordinator', group: 'needs_you', state: 'needs_you', line_code: 'needs_you',
   launched_at: minutesAgo(160), ...fields,
 });
-/* R6-Coordinator-Load's numbers: two Claude Code agents waiting on you, two
+/* R6-Coordinator-Load's numbers: two Claude Code agents that need you, two
    Codex agents working, two idle Anton agents, and the coordinator. */
 const board = (lead: InboxAgent = coordinator()) => [
   lead,
@@ -116,7 +116,7 @@ describe("the coordinator's page", () => {
     const view = page({ rows: board(coordinator({ group: 'working', state: 'working', line_code: 'working' })), asks: [change] });
     const status = () => within(screen.getByRole('heading', { level: 1, name: 'Coordinator' }).parentElement!).queryByRole('status');
     expect(status()).toHaveTextContent('Needs you');
-    expect(status()).toHaveAttribute('data-group', 'needs_you');
+    expect(status()).toHaveAttribute('data-state', 'needs_you');
     view.unmount();
     page({ rows: [coordinator({ group: 'ended', state: 'done' })], asks: [change] });
     expect(status()).toHaveTextContent('Needs you');
@@ -275,7 +275,7 @@ describe("the coordinator's page while a stop of its coordinator hasn't finished
   it("shows Stop now after the state's word and the stop's line whole under the title row, and Stop now stops that coordinator and says so", async () => {
     const stopNow = vi.spyOn(factoryLaunch, 'stopNow').mockResolvedValue(true);
     page({ rows: board(stopping()) });
-    expect(title()).toHaveTextContent(/^CoordinatorgeneralStoppingStop now$/);
+    expect(title()).toHaveTextContent(/^CoordinatorgeneralWorkingStop now$/);
     expect(stopLine()).toHaveTextContent(/^Stopping… writing its note$/);
     expect(title().nextElementSibling).toBe(stopLine());
     /* The ink of a stop under way, as its Agents row draws the line. */
@@ -309,13 +309,13 @@ describe("the coordinator's page while a stop of its coordinator hasn't finished
     page({ rows: board(stopping({ line_code: 'stop_wrap_up_unfinished', line_args: cause(name) })) });
     expect(stopLine()).toHaveTextContent(new RegExp(`^${text}$`));
     expect(stopLine()).toHaveClass('text-ink-2');
-    expect(within(title()).getByRole('status')).toHaveTextContent(/^Stopping$/);
+    expect(within(title()).getByRole('status')).toHaveTextContent(/^Working$/);
     expect(stopButton()).toHaveAccessibleName('Stop now');
   });
 
   it('shows a line that has no action, a wrap-up that waits for a usage limit to end, with no button', () => {
-    page({ rows: board(stopping({ state: 'limit_reached', group: 'needs_you', line_code: 'stop_wrap_up_waits_limit', action_code: null })) });
-    expect(title()).toHaveTextContent(/^CoordinatorgeneralUsage limit$/);
+    page({ rows: board(stopping({ state: 'limit_reached', group: 'working', line_code: 'stop_wrap_up_waits_limit', action_code: null })) });
+    expect(title()).toHaveTextContent(/^CoordinatorgeneralWorking$/);
     expect(stopLine()).toHaveTextContent(/^Wrap-up waits for the usage limit to end$/);
     expect(stopButton()).toBeNull();
   });
@@ -472,7 +472,7 @@ describe('the coordinator page with no project Cowork can run', () => {
 });
 
 describe('the Load card', () => {
-  it('counts the agents that run, those waiting on you, and a line per harness, never the coordinator or idle agents', () => {
+  it('counts the agents that run, those that need you, and a line per harness, never the coordinator or idle agents', () => {
     page();
     const card = screen.getByRole('region', { name: 'Load' });
     expect(within(card).getByText('4 agents running')).toBeVisible();
@@ -521,7 +521,7 @@ describe('the Load card', () => {
     expect(screen.queryByText(/Memory pressure/)).toBeNull();
   });
 
-  it('words each harness line by how many of its agents wait on you, in two parts', () => {
+  it('words each harness line by how many of its agents need you, in two parts', () => {
     const t = (key: string, vars?: Record<string, unknown>) => `${key.split('.').pop()}${vars ? JSON.stringify(vars) : ''}`;
     const line = (running: number, waiting: number) => harnessLine(t, { harness: 'claude_code', running, waiting });
     expect(line(0, 0)).toEqual({ running: 'none', waiting: null });

@@ -84,8 +84,7 @@
     "deleteRecordsOnceStopped": "Eliminar registros… (cuando se detenga)",
     "stop": "Detener",
     "stopHint": "Escribe una nota sobre dónde está y luego se detiene. Puedes reanudarlo cuando quieras.",
-    "signedOff": "Con visto bueno",
-    "sentBack": "Devuelto"
+    "signedOff": "Con visto bueno"
   },
   "time": {
     "noNewsSince": "sin novedades desde {day}",

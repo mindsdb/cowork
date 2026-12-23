@@ -49,14 +49,14 @@
       "notifyWhen": "Me prévenir quand",
       "dock": "Icône du Dock",
       "asks": "Un agent a besoin de vous",
-      "asksHelp": "Il vous pose une question, attend votre approbation ou son plan est prêt.",
+      "asksHelp": "Il vous pose une question, a besoin de votre approbation ou son plan est prêt.",
       "failures": "Un échec se produit",
       "failuresHelp": "Un agent s’arrête sur une erreur ou la CI échoue sur la PR d’une tâche.",
       "notes": "Un agent répond à vos notes",
       "notesHelp": "Après l’envoi de notes depuis une page de la bibliothèque.",
       "parts": "Une partie est terminée",
       "partsHelp": "Lorsque Build divise le travail en plusieurs parties.",
-      "badge": "Afficher le nombre de demandes en attente",
+      "badge": "Afficher le nombre de demandes qui ont besoin de vous",
       "badgeHelp": "Les cartes de règles ne comptent pas, car elles ne bloquent rien.",
       "loadFailed": "Impossible de charger les réglages de notification.",
       "saveFailed": "Impossible d’enregistrer la modification. Réessayez."
@@ -70,7 +70,7 @@
       "ciFailed": "Échec de la CI sur {repo} #{number}",
       "partFailed": "Échec de la partie {label}",
       "partsDone": "{done} parties terminées sur {total}",
-      "waiting": "{agent} attend votre réponse",
+      "waiting": "{agent} a besoin de vous",
       "answeredNotes": "{agent} a répondu à vos notes",
       "permission": "{agent} demande à exécuter {command}",
       "summary": "{agent} : {summary}",
@@ -120,7 +120,6 @@
     "ended": "{agent} a terminé sans passer le relais.",
     "sentBackDraft": "Le brouillon de {agent} est renvoyé",
     "sentBackWork": "Le travail de {agent} est renvoyé",
-    "sentBackRow": "Renvoyé",
     "sentBackLine": "{agent} repart de votre note : « {note} »",
     "sentBackLineNoNote": "{agent} repart avec les mêmes choix.",
     "startAgain": "Relancer {agent}",
@@ -304,7 +303,7 @@
       "foot": "Votre choix est conservé pour ce projet.",
       "notes": {
         "manual": "A besoin de vous à chaque demande.",
-        "auto": "Le mode auto de Claude Code décide des demandes qu’il peut. Linear, GitHub et push vous attendent toujours."
+        "auto": "Le mode auto de Claude Code décide des demandes qu’il peut. Linear, GitHub et push ont toujours besoin de vous."
       }
     },
     "cloneBodyNamed": "{agent} travaille dans une copie locale, et ce Mac n’en a pas encore pour : {repositories}. Démarrer reste désactivé tant qu’elle manque."
@@ -448,7 +447,7 @@
       "target": "Équipe : {team} · Ticket : {issue}",
       "subIssuesOf": "Sous-tickets de {issue}",
       "subIssuesBanner": "Visible par les autres · les sous-tickets",
-      "waits": "Le ticket sera visible par les autres dans Linear. Même en mode Auto, cliquez sur « Créer le ticket » pour le publier.",
+      "waits": "Le ticket sera visible par les autres dans Linear. Sa création a donc besoin de vous, même en mode Auto.",
       "refusals": {
         "linear_changed": "Cette carte n’est plus à jour. Choisissez « Pas maintenant », puis demandez à l’agent de l’afficher à nouveau.",
         "linear_text_refused": "Cowork ne peut pas envoyer ce texte à Linear. Raccourcissez-le ou retirez tout ce qui ressemble à un mot de passe ou à une clé d’accès, puis réessayez."
@@ -485,7 +484,7 @@
     },
     "timeLeft": "Temps restant : {time}",
     "refused": "Une réponse est arrivée de l’extérieur de cette fenêtre. Cowork l’a refusée.",
-    "planRefused": "Une approbation de ce plan est arrivée de l’extérieur de cette fenêtre. Cowork l’a refusée et le plan attend toujours votre décision.",
+    "planRefused": "Une approbation de ce plan est arrivée de l’extérieur de cette fenêtre. Cowork l’a refusée et le plan a toujours besoin de vous.",
     "openAgent": "Ouvrir l’agent",
     "expiredAt": "Expirée ({time})",
     "engineDenied": "Expirée ({time}) · le moteur l’a refusée de lui-même",
@@ -1270,7 +1269,7 @@
     "keptPlans": "{count, plural, one {un plan} other {# plans}}",
     "keptQuestions": "{count, plural, one {une question} other {# questions}}",
     "keptRequests": "{count, plural, one {une demande de PR brouillon ou Linear} other {# demandes de PR brouillon ou Linear}}",
-    "kept": "{items} {count, plural, one {vous attend et restera dans votre boîte de réception.} other {vous attendent et resteront dans votre boîte de réception.}}"
+    "kept": "{items} {count, plural, one {a besoin de vous et restera dans votre boîte de réception.} other {ont besoin de vous et resteront dans votre boîte de réception.}}"
   },
   "launch": {
     "before": "Avant le démarrage de {agent}",
@@ -1460,7 +1459,8 @@
       "done": "Terminé {value}",
       "failed": "Échec {value}",
       "dropped": "Abandonné {value}",
-      "combined": "Fusionné {value}"
+      "combined": "Fusionné {value}",
+      "worked": "Temps de travail : {value}"
     },
     "group": {
       "count": "{shown, number} / {total, number}",
@@ -2230,7 +2230,7 @@
     "none": "Aucun projet",
     "trigger": "Projet : {name}. Changer de projet",
     "triggerElsewhere": "Projet : {name}. {count, plural, one {# demande attend} other {# demandes attendent}} dans d’autres projets. Changer de projet",
-    "needsYou": "{count, plural, one {# demande vous attend} other {# demandes vous attendent}}",
+    "needsYou": "{count, plural, one {# demande a besoin de vous} other {# demandes ont besoin de vous}}",
     "projectSettings": "Paramètres du projet"
   },
   "claudeTrust": {

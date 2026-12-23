@@ -38,7 +38,7 @@ interface WorkItemStartProps extends StartCatalog {
   workItemId: string;
   workItemTitle?: string;
   /* The work item's mode: in Auto, each open ask's line ends with whether
-     Auto answers it or it waits on you. */
+     Auto answers it or it needs you. */
   workItemMode?: WorkItemMode;
   /* Null while the window's store hasn't read the work item's repositories
      (followPart): a saved Start then stays off, so it never starts with none. */

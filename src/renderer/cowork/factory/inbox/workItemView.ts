@@ -25,7 +25,7 @@ import {
 } from './inboxModel';
 import type { PartsCount } from './progress';
 import { openedHandoff } from './handoffEvents';
-import { agentWork, sentBackAsk, workDot, type AgentWork, type StageState } from './stageState';
+import { agentWork, wasSentBack, workDot, type AgentPlace, type AgentWork, type StageState } from './stageState';
 import { signedOffAt } from './workItemControlView';
 
 /* The time each state's rows show, with its icon: how long a Needs you agent
@@ -122,8 +122,9 @@ export function agentAskCount(asks: readonly FactoryAsk[], agent: InboxAgent): n
 
 /* A row's state (AgentRowState) in `group`. `events`: the work item's
    history, or null before it has loaded. */
-function agentRowState(agent: InboxAgent, group: AgentRowGroup, asks: readonly FactoryAsk[], events: readonly WorkItemEvent[] | null): AgentRowState {
-  if (group === 'stopped' && sentBackAsk(asks, agent)) return { kind: 'sent_back' };
+function agentRowState(place: AgentPlace, agent: InboxAgent, group: AgentRowGroup, asks: readonly FactoryAsk[],
+  events: readonly WorkItemEvent[] | null): AgentRowState {
+  if (group === 'stopped' && wasSentBack(agent, place, asks)) return { kind: 'sent_back' };
   if (group !== 'done') return { kind: group };
   if (events === null) return { kind: 'unknown' };
   const at = signedOffAt(events, agent.session_id);
@@ -148,12 +149,12 @@ export function partParents(entry: Pick<InboxEntry, 'item' | 'agents'>): Map<str
 /* An agent's row, before the parts of its split nest under it. A stopped
    agent whose Send back's redo waits on the user's Start reads Sent back and
    lists under Needs you, as WI-SentBack-Strip draws it. */
-function agentRow(item: InboxEntry['item'], agent: InboxAgent, snapshot: InboxSnapshot | null,
+function agentRow(place: AgentPlace, agent: InboxAgent, snapshot: InboxSnapshot | null,
   events: readonly WorkItemEvent[] | null): Omit<AgentRowView, 'parts'> {
   const asks = snapshot?.open_asks ?? [];
-  const work = agentWork(agent, item, asks);
+  const work = agentWork(agent, place, asks);
   const own: AgentRowGroup = work === 'idle' ? 'stopped' : work;
-  const state = agentRowState(agent, own, asks, events);
+  const state = agentRowState(place, agent, own, asks, events);
   const group = state.kind === 'sent_back' ? 'needs_you' : own;
   return {
     agent, group, state,
@@ -167,10 +168,10 @@ function agentRow(item: InboxEntry['item'], agent: InboxAgent, snapshot: InboxSn
    while its agent no longer runs or waits, whatever the agent's own state,
    so the row says why the part stopped and offers Run again; once Run again
    starts the agent, the row reads the agent's own state again. */
-function partRow(item: InboxEntry['item'], agent: InboxAgent, snapshot: InboxSnapshot | null,
+function partRow(place: AgentPlace, agent: InboxAgent, snapshot: InboxSnapshot | null,
   events: readonly WorkItemEvent[] | null): PartRowView {
-  const row = agentRow(item, agent, snapshot, events);
-  const part = agentPart(item, agent);
+  const row = agentRow(place, agent, snapshot, events);
+  const part = agentPart(place.item, agent);
   const failed = part?.state === 'failed' && row.group === 'done';
   const stopped = failed || row.state.kind === 'stopped';
   return {
@@ -202,10 +203,10 @@ export function agentGroups(entry: Pick<InboxEntry, 'item' | 'agents'>, snapshot
   for (const agent of entry.agents) {
     const parent = parents.get(agent.session_id);
     if (!parent) continue;
-    nested.set(parent.session_id, [...nested.get(parent.session_id) ?? [], partRow(entry.item, agent, snapshot, events)]);
+    nested.set(parent.session_id, [...nested.get(parent.session_id) ?? [], partRow(entry, agent, snapshot, events)]);
   }
   const rows = entry.agents.filter(agent => !parents.has(agent.session_id)).map((agent): AgentRowView => ({
-    ...agentRow(entry.item, agent, snapshot, events),
+    ...agentRow(entry, agent, snapshot, events),
     parts: [...nested.get(agent.session_id) ?? []].sort(byLabel),
   }));
   return AGENT_ROW_GROUPS.flatMap(group => {
@@ -316,7 +317,7 @@ export function costSummary(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>,
   return {
     workSeconds: priced.reduce((sum, row) => sum + row.workSeconds, 0),
     usd,
-    rows: priced.map((row, index) => ({ agent: row.agent, work: agentWork(row.agent, entry.item, entry.asks), usd: row.usd === null ? null : amounts[index],
+    rows: priced.map((row, index) => ({ agent: row.agent, work: agentWork(row.agent, entry, entry.asks), usd: row.usd === null ? null : amounts[index],
       share: row.usd === null || usd <= 0 ? null : shares[index], workSeconds: row.workSeconds })),
   };
 }

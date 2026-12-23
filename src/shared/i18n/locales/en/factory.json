@@ -70,7 +70,7 @@
       "ciFailed": "CI failing on {repo} #{number}",
       "partFailed": "Part {label} failed",
       "partsDone": "{done} of {total} parts done",
-      "waiting": "{agent} is waiting for you",
+      "waiting": "{agent} needs you",
       "answeredNotes": "{agent} answered your notes",
       "permission": "{agent} asks to run {command}",
       "summary": "{agent}: {summary}",
@@ -120,7 +120,6 @@
     "ended": "{agent} ended without a hand-off.",
     "sentBackDraft": "{agent}’s draft is sent back",
     "sentBackWork": "{agent}’s work is sent back",
-    "sentBackRow": "Sent back",
     "sentBackLine": "{agent} starts again on your note: “{note}”",
     "sentBackLineNoNote": "{agent} starts again on the same picks.",
     "startAgain": "Start {agent} again",
@@ -485,7 +484,7 @@
     },
     "timeLeft": "Time left: {time}",
     "refused": "An answer came from outside this window. Cowork refused it.",
-    "planRefused": "An approval for this plan came from outside this window. Cowork refused it, and the plan still waits for you.",
+    "planRefused": "An approval for this plan came from outside this window. Cowork refused it, and the plan still needs you.",
     "openAgent": "Open the agent",
     "expiredAt": "Expired {time}",
     "engineDenied": "Expired {time} · the engine denied it on its own",
@@ -1270,7 +1269,7 @@
     "keptPlans": "{count, plural, one {a plan} other {# plans}}",
     "keptQuestions": "{count, plural, one {a question} other {# questions}}",
     "keptRequests": "{count, plural, one {a draft PR or Linear request} other {# draft PR or Linear requests}}",
-    "kept": "{items} {count, plural, one {is waiting for you. It’ll still be in your Inbox.} other {are waiting for you. They’ll still be in your Inbox.}}"
+    "kept": "{items} {count, plural, one {needs you. It’ll still be in your Inbox.} other {need you. They’ll still be in your Inbox.}}"
   },
   "launch": {
     "before": "Before {agent} starts",
@@ -1460,7 +1459,8 @@
       "done": "Done {value}",
       "failed": "Failed {value}",
       "dropped": "Dropped {value}",
-      "combined": "Combined {value}"
+      "combined": "Combined {value}",
+      "worked": "Worked {value}"
     },
     "group": {
       "count": "{shown, number} / {total, number}",

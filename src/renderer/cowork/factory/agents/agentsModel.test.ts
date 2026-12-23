@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { FactoryAsk } from '../asks/types';
 import { agent, ask, minutesAgo, NOW, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
 import { MalformedBody } from '../health/parseHelpers';
 import type { WorkItemPart } from '../workItems';
@@ -464,6 +465,22 @@ describe('workItemGroups', () => {
     expect(steps({ state: 'done', agent_step: null })).toEqual([['sw-5', { kind: 'signed_off' }], ['answer-5', { kind: 'signed_off' }]]);
     /* A work item stored at the Picks step, which no agent has any more, names the agent's first step. */
     expect(steps({ agent_step: 'picks' }).at(-1)).toEqual(['answer-5', { kind: 'step', step: 'answer' }]);
+  });
+
+  it("reads Sent back for a Build whose redo waits on Start from Review's hand-off, and Signed off once that redo is gone", () => {
+    const rows = [agent('build-6', workItemUuid(6), { group: 'idle', state: 'idle', line_code: 'idle' }),
+      agent('review-6', workItemUuid(6), { ...review, group: 'idle', state: 'idle', line_code: 'idle' })];
+    const redo = ask('r1', { kind: 'next_agent', session_id: 'review-6', work_item_id: workItemUuid(6),
+      proposal: { harness: 'claude_code', effort: 'high', flow_agent: 'build', launch_mode: 'own_login', model: null, ultracode: false,
+        start_line: 'Build it again.', proposed_by_session_id: null, proposed_by_name: null },
+      handoff: { kind: 'next', flow_agent: 'review', report_written: true, sent_back: 'waits' } });
+    const buildStep = (asks: FactoryAsk[]) => {
+      const item = workItem(6, { flow_step: 'review', agent_step: 'pass', session_ids: ['build-6', 'review-6'] });
+      const [only] = workItemGroups(rows, buildEntries(snapshot({ sessions: rows, work_items: [item], open_asks: asks }), NOW), ALL, 'open');
+      return only.rows.find(row => row.agent.session_id === 'build-6')?.step;
+    };
+    expect(buildStep([redo])).toEqual({ kind: 'sent_back' });
+    expect(buildStep([])).toEqual({ kind: 'signed_off' });
   });
 
   it('reads Sent back for a Review that sent Build back, until Review runs again', () => {

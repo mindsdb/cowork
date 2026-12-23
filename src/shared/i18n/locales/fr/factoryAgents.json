@@ -84,8 +84,7 @@
     "deleteRecordsOnceStopped": "Supprimer les enregistrements… (une fois arrêté)",
     "stop": "Arrêter",
     "stopHint": "Écrit une note sur où il en est, puis s’arrête. Vous pouvez le reprendre à tout moment.",
-    "signedOff": "Validé",
-    "sentBack": "Renvoyé"
+    "signedOff": "Validé"
   },
   "time": {
     "noNewsSince": "aucune nouvelle depuis {day}",

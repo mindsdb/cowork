@@ -420,7 +420,7 @@ export function rowStateTime(t: Translate, inbox: Translate, agent: InboxAgent, 
 export function stepText(t: Translate, step: RowStep): string | null {
   if (step === null) return null;
   if (step.kind === 'signed_off') return t('row.signedOff');
-  if (step.kind === 'sent_back') return t('row.sentBack');
+  if (step.kind === 'sent_back') return t(workWordKey('sent_back'), { ns: 'factoryInbox' });
   return step.label ?? t('steps.' + step.step, { ns: 'factoryInbox', defaultValue: stepWords(step.step) });
 }
 

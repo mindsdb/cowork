@@ -857,7 +857,7 @@ describe("the Agents list's steps and their earlier attempts", () => {
     expect(row('b2')).toHaveClass('factory-agents__attempt');
     expect(within(row('b2')).getByRole('button', { name: /^Build · Attempt 2 · / })).toHaveTextContent(/^Attempt 2$/);
     expect(within(row('b1')).getByRole('button', { name: /^Build · Attempt 1 · / })).toHaveTextContent(/^Attempt 1$/);
-    expect(stateOf('b2')).toHaveTextContent(/^Done · 1 h$/);
+    expect(stateOf('b2')).toHaveTextContent(/^Stopped · 1 h$/);
     /* The reason of the older attempt is on the history's second page, which the list reads for it. */
     await waitFor(() => expect(stepOf('b1')).toHaveTextContent(/^No hand-off$/));
     expect(stepOf('b2')).toHaveTextContent(/^Sent back with a note“Keep the slow tests in their own job.”$/);

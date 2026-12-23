@@ -249,7 +249,7 @@ describe("the work item page in Linear's layout", () => {
 
   /* Overview at 1,440: the stage row with the open asks over the page, the
      session window on the left, and the document on the right, with what
-     waits on you, the agents, the Findings card, Properties and the other
+     needs you, the agents, the Findings card, Properties and the other
      cards, then Details under its end. The page holds them in the narrow
      page's order, so focus meets them as that page draws them. */
   it('puts the asks in the strip over the session window on the left, and the document, then the agents and the cards, on the right', () => {

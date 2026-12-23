@@ -84,8 +84,7 @@
     "deleteRecordsOnceStopped": "删除记录…（停止后）",
     "stop": "停止",
     "stopHint": "先写一条备注说明进展，然后停止。你可以随时恢复它。",
-    "signedOff": "已签核",
-    "sentBack": "已退回"
+    "signedOff": "已签核"
   },
   "time": {
     "noNewsSince": "自 {day} 起无新消息",
