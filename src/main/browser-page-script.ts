@@ -276,7 +276,10 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
   const shown = (el: Element, box: Box): boolean => {
     if (box.width <= 0 || box.height <= 0) return false;
     const style = win.getComputedStyle(el);
-    return style.visibility !== 'hidden' && style.display !== 'none' && Number(style.opacity || '1') > 0;
+    if (style.visibility === 'hidden' || style.display === 'none') return false;
+    /* A native range input a site lays transparent over its own handle (Google's)
+       still takes the clicks and keys, and its scale is what a step reads. */
+    return Number(style.opacity || '1') > 0 || (tagOf(el) === 'input' && inputType(el) === 'range');
   };
   const inView = (box: Box): boolean =>
     box.x < viewport.width && box.y < viewport.height && box.x + box.width > 0 && box.y + box.height > 0;

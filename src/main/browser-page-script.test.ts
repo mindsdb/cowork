@@ -126,6 +126,20 @@ describe('the isolated-world page read', () => {
     expect(pageWorld(document, world, { kind: 'slider', id: 999 })).toEqual({ ok: false, reason: 'not_found' });
   });
 
+  it('lists a native range input a site draws transparent over its own handle, and no other transparent control', () => {
+    // Google Flights: the input lies at opacity 0 over the track and a drawn thumb.
+    document.body.innerHTML = `
+      <input data-box type="range" style="opacity: 0" aria-label="Время в пути" min="1" max="40" step="1" value="40" aria-valuetext="Любая">
+      <button data-box style="opacity: 0">Hidden</button>`;
+    layout();
+    const world = freshWorld();
+    const page = snapshot(world);
+    expect(page.elements.map((e) => e.name)).toEqual(['Время в пути']);
+    expect(page.elements[0]).toMatchObject({ role: 'slider', value: 'Любая', range: { now: 40, min: 1, max: 40 } });
+    expect(page.elements[0].offscreen).toBeUndefined();
+    expect(pageWorld(document, world, { kind: 'locate', id: page.elements[0].id, reveal: false })).toMatchObject({ found: true, shown: true });
+  });
+
   it('names a nameless slider after the words before it in its block, and which end of a range it sets', () => {
     // Aviasales: the title above an rc-slider pair; Kiwi: two pairs under "Departure" and "Arrival", scale marks between.
     document.body.innerHTML = `
