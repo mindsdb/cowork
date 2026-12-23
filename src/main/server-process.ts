@@ -166,6 +166,19 @@ function currentOrgStoreRoot(active?: ActiveAccount): string {
 // used in the packaged app: dev/web reach the server through Vite's proxy /
 // same-origin, which targets the fixed COWORK_SERVER_PORT||26866.
 function preferredServerPort(): number {
+  return portForKey(userBuildKey());
+}
+
+/* The preview listener's preferred port: deterministic per user and build,
+   like preferredServerPort, so a restarted server keeps its previews'
+   address. 0 lets the server pick when it would collide with the API. */
+export function preferredPreviewPort(apiPort: number): number {
+  const port = portForKey(`${userBuildKey()}|preview`);
+  return port === apiPort ? 0 : port;
+}
+
+// Names this OS user and build kind, the inputs of the derived ports.
+function userBuildKey(): string {
   // uid is stable per macOS/Linux account; Windows has no real uid (-1), so
   // fall back to the home dir, which is per-user there.
   let key: string;
@@ -179,6 +192,10 @@ function preferredServerPort(): number {
   // existing prod install still lands on its historical port.
   const kind = buildKind();
   if (kind !== 'prod') key = `${key}|kind:${kind}`;
+  return key;
+}
+
+function portForKey(key: string): number {
   const digest = crypto.createHash('sha256').update(key).digest();
   return DEFAULT_PORT + (digest.readUInt16BE(0) % PORT_SPAN);
 }
@@ -1724,6 +1741,8 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
       NODE_USE_SYSTEM_CA: '1',
       COWORK_SERVER_PORT: String(serverPort),
       COWORK_LISTEN_PORT: String(serverPort),
+      // An unpackaged run lets the server pick its preview listener's port.
+      COWORK_PREVIEW_PORT: String(app.isPackaged ? preferredPreviewPort(serverPort) : 0),
       COWORK_SERVER_HOST: SERVER_HOST,
       /* No owner value: an empty OWNER outranks an OWNER line in a .env file
          the server reads, so /health names none. COWORK_REQUIRE_AUTH, which

@@ -196,6 +196,7 @@ import {
   runningServerPort,
   SERVER_STOP_CEILING_MS,
   forceReapServer,
+  preferredPreviewPort,
   untilServerStartSettles,
   factoryEditScope, canEditFactoryStore, restoreFactoryOwnerAfterRefresh,
   acceptMigrationBackup,
@@ -2521,6 +2522,49 @@ describe('the security settings in the sidecar launch environment', () => {
     vi.stubEnv('COWORK_TRUST_IDENTITY_HEADERS', 'true');
     vi.stubEnv('COWORK_ALLOWED_ORIGINS', '["https://example.com"]');
   }
+
+  /* The per-user port band, derived here independently of the code under test. */
+  const bandPort = (suffix: string): number => {
+    const { uid } = os.userInfo();
+    const user = uid >= 0 ? `uid:${uid}` : `home:${os.homedir()}`;
+    return 26866 + (crypto.createHash('sha256').update(`${user}${suffix}`).digest().readUInt16BE(0) % 2000);
+  };
+
+  it('prefers the per-user port for the API in a packaged run', async () => {
+    vi.stubEnv('COWORK_SERVER_PORT', undefined);
+    vi.stubEnv('ANTON_SERVER_PORT', undefined);
+
+    expect(await resolveServerPort()).toBe(bandPort(''));
+  });
+
+  it('gives the server the same preview port on every packaged start, apart from the API port', async () => {
+    const ports: string[] = [];
+    for (let launch = 0; launch < 2; launch += 1) {
+      spawnHealthy();
+      expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
+      ports.push(spawnedEnv().COWORK_PREVIEW_PORT);
+      await stopServer();
+      healthUp = false;
+    }
+
+    expect(ports).toEqual([String(bandPort('|preview')), String(bandPort('|preview'))]);
+  });
+
+  it('lets the server pick the preview port in an unpackaged run', async () => {
+    (app as { isPackaged: boolean }).isPackaged = false;
+    try {
+      spawnHealthy();
+      expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
+      expect(spawnedEnv().COWORK_PREVIEW_PORT).toBe('0');
+    } finally {
+      (app as { isPackaged: boolean }).isPackaged = true;
+    }
+  });
+
+  it('lets the server pick the preview port when the preferred one is the API port', () => {
+    expect(preferredPreviewPort(bandPort('|preview'))).toBe(0);
+    expect(preferredPreviewPort(PORT)).toBe(bandPort('|preview'));
+  });
 
   it('sets auth on, local tenancy, no identity headers and the loopback origins over inherited values', async () => {
     inheritHostileSwitches();
