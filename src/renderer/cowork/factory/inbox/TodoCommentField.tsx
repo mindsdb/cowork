@@ -1,7 +1,7 @@
 /*
  * The one-line field over a to-do's Activity, which adds a comment with
  * Enter. The timeline under it shows the comments (useWorkItemHistory). A
- * failed add keeps the text.
+ * failed add keeps the text, and so does a switch to another tab.
  */
 import { useId, useRef, useState } from 'react';
 import { WORK_ITEM_COMMENT_MAX } from '../../../../shared/factory-contract';
@@ -10,10 +10,18 @@ import { wellFormed } from '../../components/markdown/markdownEditorText';
 import Input from '../../components/ui/Input';
 import { addWorkItemComment } from '../workItems';
 
-/* `onAdded` reads the history again, so the comment shows without waiting for the stream's frame. */
-export function TodoCommentField({ id, onAdded }: { id: string; onAdded: () => void }) {
-  const { t } = useTranslation('factoryInbox');
-  const errorId = useId();
+export interface TodoComment {
+  readonly text: string;
+  readonly setText: (text: string) => void;
+  readonly sending: boolean;
+  readonly failed: boolean;
+  readonly add: () => Promise<void>;
+}
+
+/* The comment under way. The page holds it, since a switch to another tab
+   unmounts the field. `onAdded` reads the history again, so the comment shows
+   without waiting for the stream's frame. */
+export function useTodoComment(id: string, onAdded: () => void): TodoComment {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -36,6 +44,13 @@ export function TodoCommentField({ id, onAdded }: { id: string; onAdded: () => v
       setSending(false);
     }
   }
+  return { text, setText, sending, failed, add };
+}
+
+export function TodoCommentField({ comment }: { comment: TodoComment }) {
+  const { t } = useTranslation('factoryInbox');
+  const errorId = useId();
+  const { text, setText, sending, failed, add } = comment;
 
   return <form className="factory-wi-comment" onSubmit={event => {
     event.preventDefault();

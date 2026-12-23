@@ -368,7 +368,7 @@ export async function readCodexConfigText(files: ConfigFiles, path: string, laye
    value replaces an earlier one's, and two tables of the same name merge
    key by key. The result has no prototype, so no key a file names reaches
    one. */
-function mergeTables(lower: Record<string, unknown>, higher: Record<string, unknown>): Record<string, unknown> {
+export function mergeTables(lower: Record<string, unknown>, higher: Record<string, unknown>): Record<string, unknown> {
   const merged: Record<string, unknown> = Object.assign(Object.create(null) as Record<string, unknown>, lower);
   for (const [key, value] of Object.entries(higher)) {
     const before = own(merged, key);

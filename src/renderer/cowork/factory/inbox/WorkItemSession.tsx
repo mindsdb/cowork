@@ -56,7 +56,7 @@ import { StartLine } from '../start/StartLine';
 import type { StartCatalog } from '../start/StartPicks';
 import { ReclaimWorktree, useWorktreeAuthority } from '../start/WorktreeCheck';
 import { stoppedStartAgain, type InboxAgent, type InboxEntry } from './inboxModel';
-import { agentWork, workWordKey } from './stageState';
+import { agentPlace, agentWork, workWordKey, type AgentWork } from './stageState';
 import type { FactoryInbox } from './useFactoryInbox';
 import type { WorkItemPageProps } from './WorkItemPage';
 import './work-item-session.css';
@@ -73,6 +73,8 @@ export interface WorkItemSessionProps {
   agent: InboxAgent | undefined;
   /* Which content the window shows. An agent with no terminal shows its chat in both. */
   view: SessionView;
+  /* The declared stops the person approved, by step (answeredSkillStops). */
+  approvedStops?: ReadonlyMap<string, string | null>;
   /* The page shows the window on a visible tab. */
   active: boolean;
   /* The page's pane holds the user's focus, so the terminal takes focus as it
@@ -120,7 +122,7 @@ function SessionInfoLine({ agent, hosted, branch, models }: {
   </p>;
 }
 
-function SessionWindow({ item, agent, view, active, focused = true, load, models, modelMeta, onOpenPage, inbox, onViewChange, chatEnd }: WorkItemSessionProps & { agent: InboxAgent }) {
+function SessionWindow({ item, agent, view, active, focused = true, load, models, modelMeta, onOpenPage, inbox, onViewChange, chatEnd, approvedStops }: WorkItemSessionProps & { agent: InboxAgent }) {
   const { t } = useTranslation('factory');
   const { t: translateInbox } = useTranslation('factoryInbox');
   const { t: translateAgents } = useTranslation('factoryAgents');
@@ -177,6 +179,10 @@ function SessionWindow({ item, agent, view, active, focused = true, load, models
   /* The folder the agent's Chat offers Answer for (HostedAgentChat). */
   const waitFolder = trustWaitAnswer(agent);
   const trustWait = waitFolder ? { projectId: agent.project_id, folder: waitFolder } : null;
+  /* An agent that ended, or whose work item closed, is done with its work,
+     but not with a stop nobody approved, as the stage row reads it. */
+  const work = agentWork(agent, agentPlace(load?.snapshot, agent), load?.snapshot?.open_asks ?? []);
+  const workWord = (word: AgentWork) => (agent.state ? translateInbox(workWordKey(word)) : null);
   let chat: JSX.Element;
   if (serviceDeleted) {
     chat = <EngineAgentRecordsDeleted />;
@@ -184,10 +190,10 @@ function SessionWindow({ item, agent, view, active, focused = true, load, models
     chat = <EngineAgentChat agent={engine} active={chatShows} announce={chatShows} models={catalog} modelMeta={modelMeta} inbox={inbox}
       authority={authority} onOpenPage={onOpenPage} />;
   } else if (hostedHarness) {
-    chat = <HostedAgentChat definitions={agent.stage_steps} sessionId={sessionId} harness={hostedHarness} agentName={title} watchLevel={agent.watch_level}
+    chat = <HostedAgentChat definitions={agent.stage_steps} approvedStops={approvedStops} sessionId={sessionId} harness={hostedHarness} agentName={title} watchLevel={agent.watch_level}
       watchCause={agent.watch_cause} terminalPrompt={terminalPromptText(translateAgents, agent)} trustWait={trustWait} recordsDeleted={agent.records_deleted}
       store={load?.snapshot ?? null} active={chatShows} onOpenTerminal={openTerminal} outlineRail={false} draftSlot={chatEnd}
-      stepState={agent.state ? translateInbox(workWordKey(agentWork(agent, item, load?.snapshot?.open_asks ?? []))) : null}
+      stepState={workWord(work)} stopState={workWord(work === 'done' ? 'stopped' : work)}
       footer={<HostedAgentComposer sessionId={sessionId} harness={hostedHarness} agentName={title} live={live} projectId={agent.project_id}
         picksHeld={false} row={agent} hosted={hosted} models={catalog} modelMeta={modelMeta} />} />;
   } else if (agent.harness === 'anton') {

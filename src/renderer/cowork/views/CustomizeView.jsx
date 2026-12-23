@@ -545,6 +545,8 @@ const NO_CONNECTORS = [];
 export default function CustomizeView({
   connectors: initialConnectors = NO_CONNECTORS,
   onConnectNew,
+  /** Whether the page opens `onConnectNew` by itself while nothing is connected. */
+  autoConnect = true,
   /** Opens the cloud connect form against an existing database connection. */
   onEditDatasource,
   onReconnect,
@@ -702,9 +704,10 @@ export default function CustomizeView({
       // Only auto-open when nothing is configured yet and there's an
       // actual handler to open — without onConnectNew, flipping the ref
       // here would permanently skip auto-open on this mount for nothing.
-      // Not on the way back from connecting one (the page shows it), and
+      // Not on a visit no click asked for (`autoConnect` false), not on the
+      // way back from connecting one (the page shows it), and
       // not before the cloud lists say whether there is any.
-      if (highlight || (orgMode && !cloudListsRead)) return;
+      if (!autoConnect || highlight || (orgMode && !cloudListsRead)) return;
       if ((list || []).length + datasources.length + sharedDatasources.length + customConnections.length === 0
         && onConnectNew) {
         autoOpenedRef.current = true;

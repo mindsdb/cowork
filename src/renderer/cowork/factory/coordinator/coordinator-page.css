@@ -40,7 +40,7 @@
   line-height: 1.3;
   white-space: nowrap;
 }
-.factory-coordinator-page__state[data-group="needs_you"] {
+.factory-coordinator-page__state[data-state="needs_you"] {
   color: var(--warning-text);
 }
 .factory-coordinator-page__state {

@@ -52,7 +52,7 @@ export function suspectedWriter(t: Translate, sessions: readonly NamedSession[],
 }
 
 /* The writer's `session` versions show the writer's name. Another agent's,
-   such as one started to update the page or the work item's Start work on
+   such as one started to update the page or the work item's Plan on
    its description, show that agent's label, else its launch name. */
 export function useVersionLabels({ agent, writerSessionId, editBase }: VersionLabelsPage): VersionLabels {
   const { t } = useTranslation('factoryLibrary');

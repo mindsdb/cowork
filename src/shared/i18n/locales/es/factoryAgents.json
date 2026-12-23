@@ -84,8 +84,7 @@
     "deleteRecordsOnceStopped": "Eliminar registros… (cuando se detenga)",
     "stop": "Detener",
     "stopHint": "Escribe una nota sobre dónde está y luego se detiene. Puedes reanudarlo cuando quieras.",
-    "signedOff": "Con visto bueno",
-    "sentBack": "Devuelto"
+    "signedOff": "Con visto bueno"
   },
   "time": {
     "noNewsSince": "sin novedades desde {day}",
@@ -115,6 +114,7 @@
     "turnCut": "Su turno se cortó antes de terminar. Envía un mensaje para continuar.",
     "failed": "Fallido",
     "failedExit": "Fallido: terminó con el código {code}",
+    "notBack": "No pudo volver",
     "trustNotAccepted": "Fallido: no se aceptó la confianza",
     "managedSettingsRejected": "Claude Code se cierra cuando se rechaza la configuración administrada de tu organización",
     "taskDeleted": "Se eliminó su tarea",

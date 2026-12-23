@@ -2,7 +2,7 @@
    with WI-Linear-a6's cards, on the Factory canvas): the title row, the chips,
    the tabs and the stage row across the page, then two columns, the left
    with the session window or the tab's body and the side with Overview's
-   document, what waits on you, the agents and the cards. Every color is a
+   document, what needs you, the agents and the cards. Every color is a
    Cowork theme token or a Factory part token (parts/parts.css). Every left
    edge in the left column sits on its 22px gutter.
 
@@ -189,7 +189,7 @@
 /* The page's body under the tabs and the stage row, with a rule on its top
    edge: two columns of 50% each, with no maximum, each scrolling on its own.
    The left column holds the session window or the tab's body, and the side
-   holds Overview's document, then what waits on you, the agents, the cards
+   holds Overview's document, then what needs you, the agents, the cards
    and Details. The page's data-tab picks the parts that show. A part a tab
    hides keeps its place in the page, so the session window and Overview's
    document stay mounted across a switch.
@@ -215,7 +215,7 @@
 .factory-wi:is([data-tab="details"], [data-tab="activity"], [data-tab="messages"]) .factory-wi__session {
   display: none;
 }
-/* The left pane: the strip of what waits on you, then the session window
+/* The left pane: the strip of what needs you, then the session window
    or the tab's body under it, which fills the rest. */
 .factory-wi__left {
   display: flex;
@@ -413,8 +413,8 @@
 
 /* What needs you, the agents and the cards, on the panel surface, with
    their cards 12px in. Under Overview's document a rule starts them. What
-   waits on you sits 18px down, then the rest, with the agents 14px under
-   what waits on you, or 18px down when nothing waits. */
+   needs you sits 18px down, then the rest, with the agents 14px under
+   what needs you, or 18px down when nothing waits. */
 .factory-wi__rest {
   display: flex;
   flex: 1 0 auto;
@@ -508,7 +508,7 @@
 }
 /* The row's state, 168px wide before the time column, so it starts 290px
    before the row's end on every row: --ink-2, and the warning ink while it
-   waits on you, as the title row's state is. 168px holds a sign-off's whole
+   needs you, as the title row's state is. 168px holds a sign-off's whole
    "Signed off today, 12:59 PM", as every Factory date reads, which Inter
    draws 158px wide on macOS and 164px on Linux, and each language's sign-off
    today. */
@@ -973,9 +973,12 @@
   border-color: var(--ok);
   background: var(--ok);
 }
-.factory-wi-step:is([data-state="needs_you"], [data-state="sent_back"], [data-state="stopped"]) .factory-wi-step__mark {
+.factory-wi-step:is([data-state="needs_you"], [data-state="sent_back"]) .factory-wi-step__mark {
   border-color: var(--warning);
   background: linear-gradient(135deg, var(--warning) 50%, transparent 50%);
+}
+.factory-wi-step[data-state="stopped"] .factory-wi-step__mark {
+  background: linear-gradient(135deg, var(--factory-ink-idle) 50%, transparent 50%);
 }
 .factory-wi-step[data-state="working"] .factory-wi-step__mark {
   border-color: var(--accent);

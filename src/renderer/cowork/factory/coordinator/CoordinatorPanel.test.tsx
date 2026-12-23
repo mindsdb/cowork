@@ -699,7 +699,7 @@ describe('with no coordinator', () => {
     await waitFor(() => expect(startButton()).toBeEnabled());
     vi.mocked(startCoordinator).mockRejectedValueOnce(new TypeError('Failed to fetch'))
       .mockResolvedValue({ kind: 'started', receipt: { proposal_ask_id: 'ask7', name: 'alpha coordinator' } });
-    /* The Start box's start goes on its own untouched pick. */
+    /* A Create's start of the coordinator goes on its own untouched pick. */
     await act(async () => { await bringCoordinator('p1', { kind: 'start' }); });
     const lost = vi.mocked(startCoordinator).mock.calls[0][0];
     expect(lost.pick.effort).not.toBe('high');

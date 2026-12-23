@@ -624,6 +624,7 @@
       "workflow": "ワークフロー",
       "skill": "スキル"
     },
+    "factoryOnly": "Factory のエージェントだけが読み込みます。",
     "unversioned": "バージョンなし",
     "cancel": "キャンセル",
     "close": "閉じる",
@@ -633,7 +634,7 @@
     "updateAvailable": "アップデートがあります",
     "addSource": {
       "title": "チームのソースを追加",
-      "subtitle": "スキル、指示、ワークフローを含むGitリポジトリを接続します。",
+      "subtitle": "スキル、標準、指示、ワークフローを含むGitリポジトリを接続します。",
       "repositoryLabel": "リポジトリまたはフォルダ",
       "choose": "選択",
       "nameLabel": "名前",

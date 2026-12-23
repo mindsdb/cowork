@@ -8,7 +8,7 @@ import Ico from '../../components/Icons';
 import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
 import { Tab, TabList, TabPanel, Tabs } from '../../components/ui/Tabs';
-import { agentWork, workTone, workWordKey, type AgentWork } from '../inbox/stageState';
+import { agentPlace, agentWork, workTone, workWordKey, type AgentWork } from '../inbox/stageState';
 import { EndAgentAction } from '../agents/EndAgentConfirm';
 import { agentTitle } from '../agents/agentsLabels';
 import { terminalPromptText, trustWaitAnswer } from '../agents/terminalPromptText';
@@ -233,7 +233,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   /* The agent's state (agentWork). A process that has ended runs no more,
      whatever its row still says: it reads Stopped, or Done once the agent's
      work is. A process with an exit code names it beside the state. */
-  const listed = row ? agentWork(row, load.snapshot?.work_items.find(entry => entry.id === row.work_item_id) ?? null, load.snapshot?.open_asks ?? []) : null;
+  const listed = row ? agentWork(row, agentPlace(load.snapshot, row), load.snapshot?.open_asks ?? []) : null;
   const work: AgentWork = !ends ? listed ?? 'working' : listed === 'done' && !exitedAlone ? 'done' : 'stopped';
   const exitCode = restarting === null && ends ? hosted?.exitCode ?? null : null;
   /* A page that shows only the agent's terminal, as the coordinator's does, has no Chat or Messages. */
@@ -336,7 +336,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
         {(engine || harness === 'anton') && row?.records_deleted ? <EngineAgentRecordsDeleted />
           : engine ? <EngineAgentChat agent={engine} revealedAsk={stepAsk} active={active && view === 'chat'} models={models} modelMeta={modelMeta} inbox={inbox}
             authority={authority} onOpenTerminal={openTerminal} onOpenPage={onOpenPage} onOutcome={onLaunchOutcome} announce={focused && view === 'chat'} />
-          : hostedChat ? <HostedAgentChat definitions={row?.stage_steps} sessionId={sessionId} harness={hostedChat} agentName={title} watchLevel={row?.watch_level ?? null}
+          : hostedChat ? <HostedAgentChat definitions={row?.stage_steps} approvedStops={signOff.approvedStops} sessionId={sessionId} harness={hostedChat} agentName={title} watchLevel={row?.watch_level ?? null}
             watchCause={row?.watch_cause ?? null}
             terminalPrompt={terminalPromptText(translateAgents, row ?? null)} trustWait={trustWait} recordsDeleted={row ? row.records_deleted : null}
             store={load.snapshot ?? null} active={active && view === 'chat'} onOpenTerminal={openTerminal} draftSlot={setDraftSlot}

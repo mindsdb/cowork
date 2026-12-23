@@ -49,14 +49,14 @@
       "notifyWhen": "Avvisami quando",
       "dock": "Icona del Dock",
       "asks": "Un agente ha bisogno di te",
-      "asksHelp": "Ti chiede qualcosa, attende la tua approvazione o ha il piano pronto.",
+      "asksHelp": "Ti chiede qualcosa, ha bisogno della tua approvazione o ha il piano pronto.",
       "failures": "Si verifica un errore",
       "failuresHelp": "Un agente si ferma per un errore o la CI fallisce nella PR di un’attività.",
       "notes": "Un agente risponde alle tue note",
       "notesHelp": "Dopo l’invio di note da una pagina della libreria.",
       "parts": "Una parte è completata",
       "partsHelp": "Quando Build divide il lavoro in parti.",
-      "badge": "Mostra un punto quando ci sono richieste in attesa di una tua risposta",
+      "badge": "Mostra un punto finché ci sono richieste che hanno bisogno di te",
       "badgeHelp": "Le schede delle regole non lo attivano perché non bloccano il lavoro.",
       "loadFailed": "Impossibile caricare le impostazioni delle notifiche.",
       "saveFailed": "Impossibile salvare la modifica. Riprova."
@@ -70,7 +70,7 @@
       "ciFailed": "CI non riuscita su {repo} #{number}",
       "partFailed": "La parte {label} non è riuscita",
       "partsDone": "{done} parti completate su {total}",
-      "waiting": "{agent} attende una tua risposta",
+      "waiting": "{agent} ha bisogno di te",
       "answeredNotes": "{agent} ha risposto alle tue note",
       "permission": "{agent} chiede di eseguire {command}",
       "summary": "{agent}: {summary}",
@@ -120,7 +120,6 @@
     "ended": "{agent} ha terminato senza passare il lavoro.",
     "sentBackDraft": "La bozza di {agent} è stata rimandata indietro",
     "sentBackWork": "Il lavoro di {agent} è stato rimandato indietro",
-    "sentBackRow": "Rimandato",
     "sentBackLine": "{agent} riparte dalla tua nota: «{note}»",
     "sentBackLineNoNote": "{agent} riparte con le stesse scelte.",
     "startAgain": "Riavvia {agent}",
@@ -304,14 +303,14 @@
       "foot": "La tua scelta resta per questo progetto.",
       "notes": {
         "manual": "Ha bisogno di te a ogni richiesta.",
-        "auto": "La modalità auto di Claude Code decide le richieste che può. Linear, GitHub e push ti aspettano ancora."
+        "auto": "La modalità auto di Claude Code decide le richieste che può. Linear, GitHub e push hanno ancora bisogno di te."
       }
     },
     "cloneBodyNamed": "{agent} lavora in una copia locale, e questo Mac non ne ha ancora una di: {repositories}. Avvia resta disattivato finché manca."
   },
   "trySample": {
     "title": "Provalo su un esempio",
-    "body": "Clona il repository pubblico mindsdb/factory-sample in {folder}, crea un progetto di esempio e compila questo riquadro con una piccola correzione. Se hai un solo account GitHub su github.com, il progetto di esempio riceve anche quello. Non viene creato nulla finché non fai clic su Crea.",
+    "body": "Clona il repository pubblico mindsdb/factory-sample in {folder}, crea un progetto di esempio e compila questo riquadro con una piccola correzione. Se hai un solo account GitHub su github.com, il progetto di esempio riceve anche quello. Non viene creato nessun elemento di lavoro finché non fai clic su Crea.",
     "cloning": "Clonazione di mindsdb/factory-sample in {folder}…",
     "ready": "L’esempio è in {folder} e questo riquadro contiene una piccola correzione sul suo progetto. Fai clic su Crea quando sei pronto.",
     "account": "Cowork ha aggiunto il tuo account GitHub {account} al progetto di esempio, così i suoi agenti e le sue attività accedono a GitHub con questo account. Puoi cambiare l’account nelle Impostazioni del progetto.",
@@ -448,7 +447,7 @@
       "target": "Team: {team} · Ticket: {issue}",
       "subIssuesOf": "Sottoticket di {issue}",
       "subIssuesBanner": "Visibile agli altri · i sottoticket",
-      "waits": "Il ticket sarà visibile agli altri in Linear. Anche in modalità Auto, seleziona «Crea il ticket» per pubblicarlo.",
+      "waits": "Il ticket sarà visibile agli altri in Linear, quindi ha bisogno di te anche in modalità Auto.",
       "refusals": {
         "linear_changed": "Questa scheda non è più aggiornata. Scegli «Non ora», poi chiedi all’agente di mostrarla di nuovo.",
         "linear_text_refused": "Cowork non può inviare questo testo a Linear. Accorcialo o rimuovi tutto ciò che sembra una password o una chiave di accesso, poi riprova."
@@ -485,7 +484,7 @@
     },
     "timeLeft": "Tempo rimasto: {time}",
     "refused": "È arrivata una risposta dall’esterno di questa finestra. Cowork l’ha rifiutata.",
-    "planRefused": "È arrivata un’approvazione per questo piano dall’esterno di questa finestra. Cowork l’ha rifiutata e il piano attende ancora la tua decisione.",
+    "planRefused": "È arrivata un’approvazione per questo piano dall’esterno di questa finestra. Cowork l’ha rifiutata e il piano ha ancora bisogno di te.",
     "openAgent": "Apri l’agente",
     "expiredAt": "Scaduta ({time})",
     "engineDenied": "Scaduta ({time}) · il motore l’ha negata da solo",
@@ -500,7 +499,7 @@
       "question": "Domanda",
       "plan_review": "Approvazione del piano",
       "next_agent": "Agente successivo",
-      "skill_stop": "Approvazione del passaggio",
+      "skill_stop": "Approvazione del passo",
       "sign_off": "Benestare",
       "reaches_people": "Visibile ad altre persone",
       "repository_add": "Repository",
@@ -1006,9 +1005,11 @@
       },
       "skillInProject": "{skill} in {project}",
       "allInProject": "Tutti gli elementi di {source} in {project}",
+      "ownCopyUsed": "Viene usata la tua copia",
+      "ownCopyMayWin": "Se hai una tua copia, viene usata quella.",
       "add": "Aggiungi un’origine",
       "addTitle": "Aggiungi un’origine",
-      "addLead": "Un repository Git, o una cartella Git su questo computer, con le competenze del tuo team. Ogni progetto potrà poi attivarne le competenze.",
+      "addLead": "Un repository Git, o una cartella Git su questo computer, con le competenze e gli standard del tuo team. Ogni progetto potrà poi attivarli.",
       "repository": "URL Git o cartella",
       "chooseFolder": "Scegli cartella…",
       "name": "Nome",
@@ -1121,9 +1122,9 @@
     },
     "continue": {
       "label": "Continua {agent}",
-      "skillHead": "Hai approvato questo passaggio alle {time}. {agent} è ancora inattivo.",
+      "skillHead": "Hai approvato questo passo ({time}). {agent} è ancora inattivo.",
       "skillLine": "Continua indica a {agent} di riprendere la stessa fase.",
-      "skillNotDue": "{agent} ha già superato questo passaggio.",
+      "skillNotDue": "{agent} ha già superato questo passo.",
       "head": "Hai dato il benestare ({time}) e {agent} non ha ancora iniziato il turno successivo.",
       "line": "Continua invia a {agent} la riga che invia un benestare, così inizia il turno successivo.",
       "button": "Continua",
@@ -1270,7 +1271,7 @@
     "keptPlans": "{count, plural, one {un piano} other {# piani}}",
     "keptQuestions": "{count, plural, one {una domanda} other {# domande}}",
     "keptRequests": "{count, plural, one {una richiesta di PR in bozza o Linear} other {# richieste di PR in bozza o Linear}}",
-    "kept": "{items} {count, plural, one {ti aspetta. Resterà nella tua Posta in arrivo.} other {ti aspettano. Resteranno nella tua Posta in arrivo.}}"
+    "kept": "{items} {count, plural, one {ha bisogno di te. Resterà nella tua Posta in arrivo.} other {hanno bisogno di te. Resteranno nella tua Posta in arrivo.}}"
   },
   "launch": {
     "before": "Prima che {agent} parta",
@@ -1460,7 +1461,8 @@
       "done": "Finito {value}",
       "failed": "Non riuscito {value}",
       "dropped": "Scartato {value}",
-      "combined": "Unito {value}"
+      "combined": "Unito {value}",
+      "worked": "Tempo di lavoro: {value}"
     },
     "group": {
       "count": "{shown, number} / {total, number}",
@@ -1647,7 +1649,7 @@
       "replyStopped": "Un hook ha fermato {agent} prima che rispondesse. La tua risposta è ancora disponibile e potrebbe essere elaborata.",
       "replyPassageChanged": "Il passaggio è cambiato prima dell’invio della risposta.",
       "replyQueueFull": "La coda del destinatario è piena. Questa risposta non è stata inviata.",
-      "replyNeedsYou": "La risposta non è stata inviata. {agent} ha bisogno del tuo intervento. Rispondi alla sua domanda, poi invia di nuovo la tua risposta.",
+      "replyNeedsYou": "La risposta non è stata inviata. {agent} ha bisogno di te. Rispondi alla sua domanda, poi invia di nuovo la tua risposta.",
       "replyTooLong": "La risposta supera il limite consentito dal destinatario. Accorciala e riprova.",
       "replyEngineUnavailable": "Il motore non ha potuto accettare la risposta. Riprova.",
       "replyInputNotClear": "La risposta non è stata inviata. Chiudi i menu o le finestre di dialogo nel terminale di {agent} e svuota il campo di immissione. Poi riprova.",
@@ -1901,7 +1903,9 @@
       "title": "Regole di revisione",
       "text": "Review e PR review le caricano a ogni avvio."
     },
-    "none": "Nessuno. Gli agenti seguono solo le loro skill.",
+    "ownLoads": "Gli agenti di ogni progetto caricano questa copia, anche dove un’origine del team ha la propria.",
+    "teamLoads": "Gli agenti caricano la copia di un’origine del team in ogni progetto che ne attiva una.",
+    "none": "Non ne hai di tuoi.",
     "meta": "{source} · {bytes, plural, one {# byte} other {# byte}}",
     "source": {
       "edited": "Modificato in Cowork",
@@ -1917,7 +1921,7 @@
     "clear": {
       "button": "Cancella",
       "title": "Cancellare {name}?",
-      "body": "Gli agenti smettono di caricare questo standard dal loro prossimo avvio. Le versioni precedenti restano nella cronologia.",
+      "body": "Gli agenti smettono di caricare questo standard dal loro prossimo avvio e caricano la copia di un’origine del team dove il loro progetto ne attiva una. Le versioni precedenti restano nella cronologia.",
       "confirm": "Cancella"
     },
     "tooLarge": "Questo file è di {bytes, number} byte. Gli agenti caricano al massimo {limit, number}. Accorcialo, oppure dividilo tra Standard di codice e Regole di revisione.",
@@ -2117,6 +2121,7 @@
       "send_back": "Rimandato indietro",
       "stop_here": "Fermato qui",
       "plan_accepted": "Approvato",
+      "continue_step": "Approvato",
       "rerun": "Eseguito di nuovo",
       "approve_review_edits": "Modifiche approvate",
       "keep": "Mantenuto",

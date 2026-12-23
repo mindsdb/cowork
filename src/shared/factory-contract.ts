@@ -81,6 +81,18 @@ export interface FactorySignedInRoute {
   readonly mainOnly?: true;
 }
 
+/** The Library window and desktop main share the page-upload routes in cowork/factory/library_linear_routes.py. */
+export const LIBRARY_LINEAR_PATH = '/api/v1/factory/library/pages/{page_id}/linear-sync';
+export const LIBRARY_LINEAR_ROUTES = [
+  { method: 'GET', path: LIBRARY_LINEAR_PATH },
+  { method: 'POST', path: LIBRARY_LINEAR_PATH + '/confirm' },
+  { method: 'POST', path: LIBRARY_LINEAR_PATH + '/preview' },
+  { method: 'POST', path: LIBRARY_LINEAR_PATH + '/resolve' },
+  { method: 'POST', path: LIBRARY_LINEAR_PATH + '/retry' },
+  { method: 'POST', path: LIBRARY_LINEAR_PATH + '/stop' },
+  { method: 'GET', path: LIBRARY_LINEAR_PATH + '/targets' },
+] as const;
+
 /* Mirrored as FACTORY_SIGNED_IN_ROUTES in cowork-server's
    cowork/factory/contract.py, sorted by path and then method, and checked
    against it in factory-contract.test.ts. A route is here when it takes its
@@ -114,6 +126,7 @@ export const FACTORY_SIGNED_IN_ROUTES: readonly FactorySignedInRoute[] = [
   { method: 'POST', path: '/api/v1/factory/library/pages' },
   { method: 'POST', path: '/api/v1/factory/library/pages/attachment' },
   { method: 'GET', path: '/api/v1/factory/library/pages/attachment/availability' },
+  ...LIBRARY_LINEAR_ROUTES,
   { method: 'POST', path: '/api/v1/factory/library/pages/{page_id}/threads' },
   { method: 'PATCH', path: '/api/v1/factory/library/pages/{page_id}/threads/{thread_id}' },
   { method: 'POST', path: '/api/v1/factory/library/tray/notes' },
@@ -201,6 +214,8 @@ export interface FactoryWorkItemHit extends SearchRecord {
   readonly work_kind: WorkKind | null;
   readonly flow_step: FlowAgent | null;
   readonly agent_step: string | null;
+  /** The declared label of `agent_step`. A step Factory names has none. */
+  readonly agent_step_label?: string | null;
   readonly needs_you: boolean;
   readonly running: boolean;
   readonly created_at: string;
@@ -2046,9 +2061,17 @@ export interface FactorySkillPreview {
     readonly requires: readonly string[];
   })[];
   readonly warnings: readonly {
-    readonly code: 'skill_disabled' | 'skill_depth' | 'skill_entry_budget' | 'skill_catalog_budget' | 'skill_step_invalid' | 'skill_step_reserved';
+    readonly code: 'skill_disabled' | 'skill_depth' | 'skill_entry_budget' | 'skill_catalog_budget' | 'skill_step_invalid' | 'skill_step_reserved'
+      | 'skill_stop_reserved' | 'skill_steps_unused';
+    /* On `skill_steps_unused`, the skill whose step declaration this launch's agent doesn't read. */
     readonly name: string;
+    /* On `skill_step_reserved` and `skill_stop_reserved`, the id of the
+       Factory step that the declaration gave a label of its own. */
     readonly parent: string | null;
+    /* Why Factory can't follow the step declaration, a StepsError code of
+       cowork-server's cowork/factory/stage_steps.py. Only
+       `skill_step_invalid` carries one. */
+    readonly reason?: string | null;
   }[];
   readonly refusal: {
     readonly code: 'skill_missing' | 'skill_cycle';
@@ -3623,7 +3646,7 @@ export const SEND_RECORD_TEXT_MAX_CHARS = TRAY_TYPED_MAX_CHARS;
    box takes back: a Deliver now or Continue click on held mail
    (`mail_delivery`), a Sign off whose agent's own work goes on after it
    (`sign_off_delivery`), the approval or Keep planning of a Codex tab
-   writer's plan (`plan_delivery`), the Start box's Start that asks the
+   writer's plan (`plan_delivery`), the Create that asks the
    project's coordinator to prepare the new work item
    (`coordinator_prepare`), Capture's Add or Add and open that asks it to
    suggest picks for the new to-do (`coordinator_suggest`), and a kept
@@ -4040,16 +4063,18 @@ export interface NextAgentReceipt {
    (agent_running), Start work's draft isn't signed off, so the agent
    after it can't start (sign_off_required), the current agent was signed
    off with its draft PR due and hasn't handed off since, so the agent after
-   it waits for that hand-off (draft_pr_due), or Plan was signed off with the
+   it waits for that hand-off (draft_pr_due), Plan was signed off with the
    work item's Linear ticket due and the ticket can still be created
    (SnapshotWorkItem.takes_linear_ticket), so Build waits for the ticket
-   (linear_ticket_due). Mirrored as the Literal NextAgentRefusalCode in
-   cowork-server's cowork/factory/contract.py, in the same order, which types
-   NextAgentRefusal's `error`: the route answers the gate's and the ended
-   card's own refusals as one of these codes. */
+   (linear_ticket_due), or no person has approved yet a stop that the current
+   agent's skill declares, whether the agent reported it or not, so the agent
+   after it can't start (skill_stop_due). Mirrored as the Literal
+   NextAgentRefusalCode in cowork-server's cowork/factory/contract.py, in the
+   same order, which types NextAgentRefusal's `error`: the route answers the
+   gate's and the ended card's own refusals as one of these codes. */
 export const NEXT_AGENT_REFUSALS = [
   'not_open', 'invalid_agent', 'wrong_agent', 'ask_open', 'redo_session_unavailable', 'go_pending', 'agent_running',
-  'sign_off_required', 'draft_pr_due', 'linear_ticket_due',
+  'sign_off_required', 'draft_pr_due', 'linear_ticket_due', 'skill_stop_due',
 ] as const;
 export type NextAgentRefusalCode = (typeof NEXT_AGENT_REFUSALS)[number];
 
@@ -4080,9 +4105,11 @@ export interface GateReceipt {
    hand-off ask open, or a recorded go isn't used yet, and the 409 names
    neither (gate_open); its latest sign-off was answered Sign off
    (signed_off); the work item has no current agent (not_open); the current
-   agent's launch is not the work item's step (wrong_agent); or the step
-   takes no sign-off, such as Answer's (invalid_argument, a 422). */
-export const SIGN_OFF_REFUSALS = ['gate_open', 'signed_off', 'not_open', 'wrong_agent', 'invalid_argument'] as const;
+   agent's launch is not the work item's step (wrong_agent); the step takes
+   no sign-off, such as Answer's (invalid_argument, a 422); or no person has
+   approved yet a stop that the current agent's skill declares, whether the
+   agent reported it or not (skill_stop_due). */
+export const SIGN_OFF_REFUSALS = ['gate_open', 'signed_off', 'not_open', 'wrong_agent', 'invalid_argument', 'skill_stop_due'] as const;
 export type SignOffRefusalCode = (typeof SIGN_OFF_REFUSALS)[number];
 
 /* The codes of an Inbox entry's New line. Mirrored as NewLineCode in
@@ -4116,6 +4143,8 @@ export interface InboxNewLineParams {
   readonly number?: number;
   readonly checks?: readonly string[];
   readonly part?: string;
+  /* The label a skill declares for the stop it asks about. */
+  readonly step?: string | null;
   readonly count?: number;
   /* A trust_pending line's waiting folder, by its path, sent only for a
      folder the Project's trust question can't answer, which the agent's row

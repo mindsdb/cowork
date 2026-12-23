@@ -1,4 +1,5 @@
 import { DRAFT_LINK_ORIGINS } from '../../../shared/draft-link-origins';
+import { isPreviewListenerHost } from '../../../shared/preview-listener';
 
 // How long the server's links live (cowork-server DRAFT_TTL_SECONDS).
 export const DRAFT_LINK_TTL_MS = 30 * 60 * 1000;
@@ -22,6 +23,52 @@ export function draftLinkUrl(link) {
     : undefined;
   if (!origin || !parsed.pathname.startsWith('/_t/')) throw new RefusedDraftLink();
   return `${origin}${parsed.pathname}${parsed.search}`;
+}
+
+// The frame's `src` for a desktop preview listener link: http on one label
+// under localhost, an explicit port, a path under /_t/, rebuilt from those
+// parts. The port is not compared with /health's: a restarted server may
+// listen elsewhere, and its fresh links must still load.
+export function previewListenerUrl(raw) {
+  let parsed;
+  try { parsed = typeof raw === 'string' ? new URL(raw) : null; } catch { parsed = null; }
+  if (!parsed || parsed.protocol !== 'http:' || !parsed.port
+      || !isPreviewListenerHost(parsed.hostname) || !parsed.pathname.startsWith('/_t/')) {
+    throw new RefusedDraftLink();
+  }
+  // Without a trailing dot, which would name another origin than the plain host.
+  return `http://${parsed.hostname.replace(/\.$/, '')}:${parsed.port}${parsed.pathname}${parsed.search}`;
+}
+
+const DRAFT_PAGE = /\/artifacts\/drafts\/([^/]+)\/([^/]+)\/(.+)$/;
+const CAPABILITY_PREFIX = /^\/_t\/[^/]+\//;
+// Characters and escapes a URL parser or the server could read as a path
+// step: the server's draft URLs never contain them.
+// eslint-disable-next-line no-control-regex
+const PATH_STEP_TRICKS = /[\u0000-\u0020\u007f\\]|%(2e|2f|5c)/i;
+
+function staysUnderCapability(page) {
+  return !PATH_STEP_TRICKS.test(page)
+    && page.split('/').every((segment) => !['', '.', '..'].includes(segment));
+}
+
+// The project, artifact and page a URL on the drafts route names, or null.
+export function draftRouteParts(draftUrl) {
+  const match = DRAFT_PAGE.exec(String(draftUrl || '').split(/[?#]/)[0]);
+  return match ? { projectRef: match[1], artifactId: match[2], page: match[3] } : null;
+}
+
+// The page the frame opened from the drafts route, under the link's
+// capability: the link names the primary, which need not be that page. A page
+// path that could leave the capability's prefix is refused, not swapped for
+// the primary, so the frame never shows another page than the one asked for.
+export function previewListenerPage(linkUrl, draftUrl) {
+  const page = draftRouteParts(draftUrl)?.page;
+  const link = new URL(linkUrl);
+  const prefix = CAPABILITY_PREFIX.exec(link.pathname);
+  if (!page || !prefix) return linkUrl;
+  if (!staysUnderCapability(page)) throw new RefusedDraftLink();
+  return `http://${link.host}${prefix[0]}${page}${link.search}`;
 }
 
 // Why a failed link request means the page should stop asking for links and

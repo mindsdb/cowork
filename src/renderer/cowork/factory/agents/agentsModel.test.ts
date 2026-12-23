@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { FactoryAsk } from '../asks/types';
 import { agent, ask, minutesAgo, NOW, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
 import { MalformedBody } from '../health/parseHelpers';
 import type { WorkItemPart } from '../workItems';
@@ -450,7 +451,25 @@ describe('workItemGroups', () => {
     expect(steps('ended', 2)).toEqual([['review-2a', null]]);
   });
 
-  it('lists a general work item\'s Start work and then its Answer, and names the Answer\'s step as any other step\'s', () => {
+  it('names a stop the skill declares while it waits, and no step once the user approves it', () => {
+    const row = agent('build-8', workItemUuid(8), { stage_steps: [
+      { id: 'plan', label: null, kind: 'stop' }, { id: 'ux', label: 'Design', kind: 'stop' }, { id: 'risks', label: 'Risks', kind: 'work' },
+    ] });
+    const step = (agentStep: string, fields: Partial<InboxAgent> = {}, asks = snapshot().open_asks) => {
+      const item = workItem(8, { flow_step: 'build', agent_step: agentStep, session_ids: ['build-8'] });
+      const rows = [{ ...row, ...fields }];
+      return workItemGroups(rows, buildEntries(snapshot({ sessions: rows, work_items: [item], open_asks: asks }), NOW), ALL, 'open')[0].rows[0].step;
+    };
+    const stop = ask('q1', { kind: 'skill_stop', skill_step_id: 'ux', session_id: 'build-8', work_item_id: workItemUuid(8) });
+    expect(step('ux', { group: 'needs_you', state: 'needs_you' }, [stop])).toEqual({ kind: 'step', step: 'ux', label: 'Design' });
+    for (const fields of [{}, { group: 'stopped', state: 'stopped' }] as const) {
+      expect(step('ux', { ...fields, approved_stops: ['ux'] })).toBeNull();
+      expect(step('ux', fields)).toEqual({ kind: 'step', step: 'ux', label: 'Design' });
+    }
+    expect(step('risks')).toEqual({ kind: 'step', step: 'risks', label: 'Risks' });
+  });
+
+  it('lists a general work item\'s Plan and then its Answer, and names the Answer\'s step as any other step\'s', () => {
     const rows = [
       agent('answer-5', workItemUuid(5), { flow_agent: 'answer', name: 'answer', harness: 'anton', state_since: minutesAgo(3) }),
       agent('sw-5', workItemUuid(5), { ...startWork, group: 'idle', state: 'idle', line_code: 'idle' }),
@@ -464,6 +483,22 @@ describe('workItemGroups', () => {
     expect(steps({ state: 'done', agent_step: null })).toEqual([['sw-5', { kind: 'signed_off' }], ['answer-5', { kind: 'signed_off' }]]);
     /* A work item stored at the Picks step, which no agent has any more, names the agent's first step. */
     expect(steps({ agent_step: 'picks' }).at(-1)).toEqual(['answer-5', { kind: 'step', step: 'answer' }]);
+  });
+
+  it("reads Sent back for a Build whose redo waits on Start from Review's hand-off, and Signed off once that redo is gone", () => {
+    const rows = [agent('build-6', workItemUuid(6), { group: 'idle', state: 'idle', line_code: 'idle' }),
+      agent('review-6', workItemUuid(6), { ...review, group: 'idle', state: 'idle', line_code: 'idle' })];
+    const redo = ask('r1', { kind: 'next_agent', session_id: 'review-6', work_item_id: workItemUuid(6),
+      proposal: { harness: 'claude_code', effort: 'high', flow_agent: 'build', launch_mode: 'own_login', model: null, ultracode: false,
+        start_line: 'Build it again.', proposed_by_session_id: null, proposed_by_name: null },
+      handoff: { kind: 'next', flow_agent: 'review', report_written: true, sent_back: 'waits' } });
+    const buildStep = (asks: FactoryAsk[]) => {
+      const item = workItem(6, { flow_step: 'review', agent_step: 'pass', session_ids: ['build-6', 'review-6'] });
+      const [only] = workItemGroups(rows, buildEntries(snapshot({ sessions: rows, work_items: [item], open_asks: asks }), NOW), ALL, 'open');
+      return only.rows.find(row => row.agent.session_id === 'build-6')?.step;
+    };
+    expect(buildStep([redo])).toEqual({ kind: 'sent_back' });
+    expect(buildStep([])).toEqual({ kind: 'signed_off' });
   });
 
   it('reads Sent back for a Review that sent Build back, until Review runs again', () => {

@@ -33,6 +33,88 @@ describe('the stage row view', () => {
     expect(view && 'steps' in view && view.steps[1]).toEqual({ name: 'ux', label: 'Design', mark: 'done', at: answered.at });
   });
 
+  describe('at a stop the skill declares', () => {
+    const steps = [
+      { id: 'plan', label: null, kind: 'stop' }, { id: 'ux', label: 'Design', kind: 'stop' }, { id: 'code', label: null, kind: 'work' },
+      { id: 'risks', label: 'Risks', kind: 'stop' }, { id: 'sign_off', label: null, kind: 'stop' },
+    ] as const;
+    const builder = (fields: Partial<InboxAgent>) => agent('build', ID, { stage_steps: steps, line_code: null, ...fields });
+    const opened = event(1, 'ask.opened', { kind: 'skill_stop', ask_id: 'q1', skill_step_id: 'ux' });
+    const approved = event(2, 'ask.answered', { ask_id: 'q1', decision: 'continue_step' });
+    const withdrawn = event(2, 'ask.withdrawn', { ask_id: 'q1' });
+    const at = (step: string, row: InboxAgent, events: WorkItemEvent[], item: Partial<InboxWorkItem> = {}, asks: InboxEntry['asks'] = []) =>
+      stageRowView({ ...entryOf(row, { agent_step: step, ...item }), asks }, row, events);
+    const listed = (view: StageRowView | null) => (view?.mode === 'working' ? view.expandedSteps?.map(step => step.name + ':' + step.mark) : null);
+
+    it('keeps the stop as the current step when the agent stops there and resumes, and names none once the user approves it', () => {
+      const resumed = at('ux', builder({}), [opened, withdrawn]);
+      expect(resumed).toMatchObject({ mode: 'working', step: 'ux' });
+      expect(listed(resumed)).toEqual(['plan:done', 'ux:current', 'code:todo', 'risks:todo', 'sign_off:todo']);
+      const goesOn = at('ux', builder({}), [opened, approved]);
+      expect(goesOn).toMatchObject({ mode: 'working', step: null });
+      expect(listed(goesOn)).toEqual(['plan:done', 'ux:done', 'code:todo', 'risks:todo', 'sign_off:todo']);
+    });
+
+    it('keeps the stop as the step an idle agent stopped at while the user has not approved it', () => {
+      const view = at('ux', builder({ group: 'idle', state: 'idle' }), [opened, withdrawn]);
+      expect(view).toMatchObject({ mode: 'resting', state: 'stopped', step: 'ux' });
+      expect(marks(view)).toEqual(['plan:done', 'ux:stopped', 'code:todo', 'risks:todo', 'sign_off:todo']);
+    });
+
+    it('waits at the second stop after the first was approved', () => {
+      const second = event(3, 'ask.opened', { kind: 'skill_stop', ask_id: 'q2', skill_step_id: 'risks' });
+      const view = at('risks', builder({}), [opened, approved, second, event(4, 'ask.withdrawn', { ask_id: 'q2' })]);
+      expect(view).toMatchObject({ mode: 'working', step: 'risks' });
+      expect(listed(view)).toEqual(['plan:done', 'ux:done', 'code:done', 'risks:current', 'sign_off:todo']);
+    });
+
+    it('names no step for an agent that ended after the approval, and the stop for one that ended before it', () => {
+      const row = builder({ group: 'ended', state: 'done' });
+      const card = ask('e1', { kind: 'next_agent', session_id: 'build', work_item_id: ID,
+        handoff: { kind: 'ended', flow_agent: 'build', report_written: false } });
+      const after = at('ux', row, [opened, approved], {}, [card]);
+      expect(after).toMatchObject({ mode: 'ended', state: 'stopped', step: null });
+      expect(marks(after)).toEqual(['plan:done', 'ux:done', 'code:todo', 'risks:todo', 'sign_off:todo']);
+      const before = at('ux', row, [opened, withdrawn], {}, [card]);
+      expect(before).toMatchObject({ mode: 'ended', state: 'stopped', step: 'ux' });
+      expect(marks(before)).toEqual(['plan:done', 'ux:stopped', 'code:todo', 'risks:todo', 'sign_off:todo']);
+    });
+
+    it('never marks a stop done for a close the user made without approving it', () => {
+      const row = builder({ group: 'ended', state: 'done', state_since: minutesAgo(1) });
+      const closed = (step: string, events: WorkItemEvent[]) => at(step, row, events, { state: 'done' });
+      expect(closed('ux', [opened, withdrawn])).toMatchObject({ mode: 'resting', state: 'done' });
+      expect(marks(closed('ux', [opened, withdrawn]))).toEqual(['plan:done', 'ux:stopped', 'code:todo', 'risks:todo', 'sign_off:todo']);
+      expect(marks(closed('ux', []))).toEqual(['plan:done', 'ux:stopped', 'code:todo', 'risks:todo', 'sign_off:todo']);
+      /* The agent never reached the second stop. */
+      expect(marks(closed('code', [opened, approved]))).toEqual(['plan:done', 'ux:done', 'code:stopped', 'risks:todo', 'sign_off:todo']);
+      expect(marks(at('ux', row, [opened, withdrawn], { state: 'dropped' }))).toEqual(['plan:done', 'ux:stopped', 'code:todo', 'risks:todo', 'sign_off:todo']);
+    });
+
+    it('marks every step of a signed-off stage done, before its history loads too', () => {
+      const row = builder({ group: 'idle', state: 'idle' });
+      expect(marks(at('sign_off', row, [], { done_stage_session: 'build' }))).toEqual(['plan:done', 'ux:done', 'code:done', 'risks:done', 'sign_off:done']);
+    });
+
+    it('keeps a signed-off stage done while Plan runs again on the draft and has reported nothing', () => {
+      const row = builder({ group: 'idle', state: 'idle' });
+      const again = at('', row, [event(3, 'session.launching', {})], { agent_step: null, done_stage_session: 'build' });
+      expect(marks(again)).toEqual(['plan:done', 'ux:done', 'code:done', 'risks:done', 'sign_off:done']);
+    });
+
+    it('checks a stop approved in the attempt this agent continues, until the agent asks for it again', () => {
+      const row = builder({ approved_stops: ['ux'] });
+      const launched = event(3, 'session.launching', {});
+      const view = at('ux', row, [launched]);
+      expect(view).toMatchObject({ mode: 'working', step: null });
+      expect(listed(view)).toEqual(['plan:done', 'ux:done', 'code:todo', 'risks:todo', 'sign_off:todo']);
+      const again = ask('q3', { kind: 'skill_stop', skill_step_id: 'ux', session_id: 'build', work_item_id: ID, opened_seq: 4 });
+      const waits = at('ux', { ...row, group: 'needs_you', state: 'needs_you' }, [launched], {}, [again]);
+      expect(waits).toMatchObject({ mode: 'asks', step: 'ux', ask: { ask_id: 'q3' } });
+      expect(marks(waits)).toEqual(['plan:done', 'ux:needs_you', 'code:todo', 'risks:todo', 'sign_off:todo']);
+    });
+  });
+
   it('has no row without an agent', () => {
     expect(stageRowView(entryOf(working), undefined, [])).toBeNull();
   });

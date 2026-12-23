@@ -624,6 +624,7 @@
       "workflow": "Flusso di lavoro",
       "skill": "Competenza"
     },
+    "factoryOnly": "Lo caricano solo gli agenti di Factory.",
     "unversioned": "Senza versione",
     "cancel": "Annulla",
     "close": "Chiudi",
@@ -633,7 +634,7 @@
     "updateAvailable": "Aggiornamento disponibile",
     "addSource": {
       "title": "Aggiungi origine del team",
-      "subtitle": "Collega un repository Git che contiene competenze, istruzioni o flussi di lavoro.",
+      "subtitle": "Collega un repository Git che contiene competenze, standard, istruzioni o flussi di lavoro.",
       "repositoryLabel": "Repository o cartella",
       "choose": "Scegli",
       "nameLabel": "Nome",

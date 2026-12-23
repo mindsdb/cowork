@@ -5,12 +5,13 @@ import { createPortal } from 'react-dom';
 import { history, historyKeymap, indentMore, isolateHistory, standardKeymap } from '@codemirror/commands';
 import { html } from '@codemirror/lang-html';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
-import { getIndentUnit } from '@codemirror/language';
+import { getIndentUnit, Language, LanguageSupport } from '@codemirror/language';
 import {
   Compartment, EditorSelection, EditorState, Prec, Transaction, type ChangeSpec, type Extension, type StateCommand,
   type Text, type TransactionSpec,
 } from '@codemirror/state';
 import { drawSelection, EditorView, keymap, showPanel, type KeyBinding } from '@codemirror/view';
+import { TreeFragment, type Input, type Parser, type PartialParse } from '@lezer/common';
 
 import MarkdownToolbar from './MarkdownToolbar';
 import {
@@ -19,8 +20,11 @@ import {
 } from './markdownCommands';
 import { htmlToMarkdown } from './htmlToMarkdown';
 import { specialCharPlaceholders } from './markdownEditorSpecialChars';
-import { markdownEditorStyleTags, markdownEditorTheme } from './markdownEditorTheme';
-import { LONE_SURROGATES, normalizeLineBreaks, wellFormed, type LineSeparator } from './markdownEditorText';
+import { headingLines, markdownEditorStyleTags, markdownEditorTheme } from './markdownEditorTheme';
+import {
+  frontmatterExtent, FRONTMATTER_OPEN, LONE_SURROGATES, normalizeLineBreaks, wellFormed, type LineSeparator,
+} from './markdownEditorText';
+import { createWidgetHost, WidgetPortals, type LivePreview } from './livePreview/widgetHost';
 
 /* One Markdown editor for text the user owns, such as a Library page. The
    file's text is the document, and the editor changes only what the user
@@ -58,12 +62,28 @@ import { LONE_SURROGATES, normalizeLineBreaks, wellFormed, type LineSeparator } 
      replaceText's text or left by an edit becomes U+FFFD.
    - Spellcheck is on, since Library pages are prose.
    - drawSelection draws the board's 2px caret, which a native caret can't.
-   - A toolbar above the source formats the selection, as do Cmd-B, Cmd-I,
+   - A toolbar above the text formats the selection, as do Cmd-B, Cmd-I,
      Cmd-E and Cmd-K (Ctrl off macOS). Enter continues a list or a quote, and
      Tab and Shift-Tab nest a list item. A paste of a web page's formatting
      arrives as Markdown, and a pasted address over selected words links
      them. markdownCommands holds each edit, and each keeps the exact-text
-     rule above. A read-only editor shows no toolbar and runs none of them. */
+     rule above. A read-only editor shows no toolbar and runs none of them.
+   - Live preview, with `livePreview`, only draws: it hides marks, sizes
+     lines and draws blocks as widgets with CodeMirror's decorations, and it
+     never changes the text. A click on a widget moves the caret into the
+     widget's source. A caret that code puts down, such as initialLine's,
+     revealLine's or replaceText's, moves past each closed block that holds
+     it, its edges included: to the start of the line after the block, or
+     to the block's end when the block ends the text, and on past each
+     closed block that starts there. Then a caret in or just after a
+     heading's hidden closing `##` moves before it, a caret strictly inside
+     any other hidden mark moves to the mark's end, and a caret before the
+     hidden marks that start its line moves past them. A selection that
+     code sets only keeps its ends out of closed blocks, and a click before
+     the hidden marks that start a line moves past them (caretRules'
+     caretFilter). Each move changes the selection only, so the text stays
+     the file's text byte for byte, and a save writes what the file held
+     plus what the user typed. */
 
 export interface MarkdownEditorProps {
   /* The text to open, without the file's byte order mark (splitFileText's
@@ -102,8 +122,20 @@ export interface MarkdownEditorProps {
   /* Reads a YAML frontmatter block that opens the text, from a first line
      of `---` to the next line of `---` or `...`, as plain text rather than
      Markdown, as in a skill's SKILL.md. Without it, the block's last line
-     makes the lines above it a heading. Read with initialText. */
+     makes the lines above it a heading. A block that doesn't close, or that
+     holds a line that isn't YAML, is plain text only up to that line
+     (frontmatterBlock). Read with initialText. */
   frontmatter?: boolean;
+  /* Draws the text the way the Library's reader shows it: marks such as
+     `**` and a heading's `#` hide away from the user's caret, lines take the
+     reader's sizes, and a closed table, Mermaid diagram, image on its own
+     line, Needs your word section, or frontmatter block with `frontmatter`,
+     draws as a widget until the user moves the caret into it. It changes no
+     character of the text. Off by default. Read with initialText. The
+     caller passes `livePreview` from `./livePreview`, as LazyLivePreviewEditor
+     does, so the widgets and what they draw with load only for an editor
+     that shows them. */
+  livePreview?: LivePreview;
   /* More CodeMirror extensions for the view, after the editor's own, such as
      a paste handler of the caller's, which takes a paste before the editor's
      own handler only at a higher precedence. Read with initialText. */
@@ -157,47 +189,141 @@ const markdownSupport = /*@__PURE__*/ markdown({
 /* @lezer/markdown's MarkdownConfig, which lang-markdown takes but doesn't export. */
 type MarkdownConfig = Exclude<NonNullable<NonNullable<Parameters<typeof markdown>[0]>['extensions']>, readonly unknown[]>;
 
-/* A frontmatter block's opening line, and its closing line, with any
-   trailing spaces, tabs or a stray carriage return. */
-const FRONTMATTER_OPEN = /^---[ \t\r]*$/;
-const FRONTMATTER_CLOSE = /^(?:---|\.\.\.)[ \t\r]*$/;
+/* @lezer/markdown's MarkdownParser, which lang-markdown uses but doesn't export. */
+type MarkdownParser = Parameters<NonNullable<NonNullable<MarkdownConfig['parseBlock']>[number]['parse']>>[0]['parser'];
+
+/* The text each parse reads. A block parser sees one line at a time, and
+   where a frontmatter block ends depends on the lines after it. The
+   frontmatter wrapper files each parse's input here, keyed by the parse it
+   is handed, which must be the block context the block parser gets
+   (withFrontmatter). */
+const parseInputs = /*@__PURE__*/ new WeakMap<PartialParse, Input>();
+
+/* How much of the input one read takes while looking for a line's end. */
+const INPUT_CHUNK = 1024;
+
+/* How far a read of the input's lines got: the end of the last line it
+   read, before that line's line feed. */
+interface InputReach {
+  end: number;
+}
+
+/* The input's lines from its start, each read only when asked for, with
+   `reach` kept at the end of the last line handed out. The parse's input
+   joins lines with a line feed. */
+function* inputLines(input: Input, reach: InputReach): Generator<string> {
+  for (let start = 0; ;) {
+    let line = '';
+    let end = -1;
+    for (let from = start; end < 0 && from < input.length; from += INPUT_CHUNK) {
+      const chunk = input.read(from, Math.min(input.length, from + INPUT_CHUNK));
+      const at = chunk.indexOf('\n');
+      if (at >= 0) end = from + at;
+      line += at >= 0 ? chunk.slice(0, at) : chunk;
+    }
+    reach.end = end < 0 ? input.length : end;
+    yield line;
+    if (end < 0) return;
+    start = end + 1;
+  }
+}
 
 /* The block parser of the `frontmatter` option: a line of `---` that is the
-   text's first line opens a Frontmatter node, which takes no
-   style and no inline parse, so its lines draw as plain text. It ends on
-   the next line of `---` or `...`. One that never closes runs to the end of
-   the text, as an unclosed code fence does, since a block parser can't look
-   ahead past the next line. It parses before HorizontalRule, which would
-   otherwise read the opening `---` as a rule. */
+   text's first line opens a Frontmatter node, which takes no style and no
+   inline parse, so its lines draw as plain text. frontmatterExtent decides
+   where it ends. A closed block whose lines read as YAML ends on its
+   closing `---` or `...` line. Any other block, such as one whose closing
+   line the user deleted, ends after its YAML lines, so the page's Markdown
+   below it parses as Markdown and doesn't vanish into the block. A block
+   with no YAML key is no front matter, and its `---` is a rule. It parses
+   before HorizontalRule, which would otherwise read the opening `---` as a
+   rule. */
 const frontmatterBlock: MarkdownConfig = {
   defineNodes: [{ name: 'Frontmatter', block: true }],
+  wrap: (parse, input) => {
+    parseInputs.set(parse, input);
+    return parse;
+  },
   parseBlock: [{
     name: 'Frontmatter',
     before: 'HorizontalRule',
     parse(cx, line) {
       if (cx.lineStart !== 0 || !FRONTMATTER_OPEN.test(line.text)) return false;
+      const input = parseInputs.get(cx);
+      const lines = input ? frontmatterExtent(inputLines(input, { end: 0 })).lines : 0;
+      if (lines === 0) return false;
       let end = line.text.length;
-      while (cx.nextLine()) {
-        end = cx.lineStart + line.text.length;
-        if (FRONTMATTER_CLOSE.test(line.text)) {
-          cx.nextLine();
-          break;
-        }
-      }
+      for (let read = 1; read < lines && cx.nextLine(); read += 1) end = cx.lineStart + line.text.length;
+      cx.nextLine();
       cx.addElement(cx.elt('Frontmatter', 0, end));
       return true;
     },
   }],
 };
 
-const markdownWithFrontmatter = /*@__PURE__*/ markdown({
-  base: markdownLanguage,
+/* The fragments of an old tree that a parse of `input` may reuse. Where
+   a Frontmatter node ends depends on the lines frontmatterExtent reads,
+   through the block's close or its first line that isn't YAML, and those
+   can run past the node. lezer reuses a node whose own lines an edit
+   leaves alone, so a close typed below an unclosed block would leave the
+   old, shorter node in place. An edit can change the extent only at or
+   before the end of the last line frontmatterExtent reads in the new
+   text. The node starts at 0, the only node that does, and
+   @lezer/markdown's FragmentCursor.moveTo takes a node at 0 only from a
+   fragment that starts at 0. That fragment ends at the first edit, so when
+   it ends by that line, its start moves to 1, marked open: the block
+   parser derives the node again, and the parse after it still reuses each
+   later block the fragment holds. Every other fragment stays as it is.
+   Dropping the fragment instead would make each keystroke parse the whole
+   text again on a page whose block, unclosed or with no key, reads
+   YAML-looking lines, such as list items and `#` headings, to the end. */
+function frontmatterFragments(input: Input, fragments: readonly TreeFragment[]): readonly TreeFragment[] {
+  const reach: InputReach = { end: 0 };
+  frontmatterExtent(inputLines(input, reach));
+  return fragments.flatMap((fragment) => {
+    if (fragment.from > 0 || fragment.to > reach.end) return [fragment];
+    return fragment.to > 1 ? [new TreeFragment(1, fragment.to, fragment.tree, fragment.offset, true, fragment.openEnd)] : [];
+  });
+}
+
+/* `inner`, handing each parse frontmatterFragments' fragments. The parser
+   inherits from `inner`, the MarkdownParser markdown() configured, so
+   lezer's own startParse() and parse() call this createParse() and every
+   other method is `inner`'s. */
+function withFrontmatterFragments(inner: Parser): Parser {
+  const parser = Object.create(inner) as Parser;
+  parser.createParse = (input, fragments, ranges) => inner.createParse(input, frontmatterFragments(input, fragments), ranges);
+  return parser;
+}
+
+/* `base` with frontmatterBlock configured into its own parser. lezer
+   applies a parser's own wrappers first and composes the wrappers of one
+   configure call outside in, so frontmatterBlock passed in markdown()'s
+   `extensions`, beside lang-markdown's code wrapper, would be handed the
+   code wrapper's parse. Here its wrapper is handed the block context.
+   lang-markdown's languages hold a MarkdownParser, as markdown() checks. */
+function withFrontmatter(base: Language): Language {
+  const parser = base.parser as MarkdownParser;
+  return new Language(base.data, parser.configure(frontmatterBlock), [], base.name);
+}
+
+/* markdown() configures the base parser again with its own extensions, so
+   the fragment check wraps the language it returns. */
+function withFrontmatterReparse(support: LanguageSupport): LanguageSupport {
+  const { language } = support;
+  return new LanguageSupport(
+    new Language(language.data, withFrontmatterFragments(language.parser), [], language.name), support.support,
+  );
+}
+
+const markdownWithFrontmatter = /*@__PURE__*/ withFrontmatterReparse(/*@__PURE__*/ markdown({
+  base: /*@__PURE__*/ withFrontmatter(markdownLanguage),
   addKeymap: false,
   completeHTMLTags: false,
   pasteURLAsLink: false,
   htmlTagLanguage: /*@__PURE__*/ html({ autoCloseTags: false, matchClosingTags: false }),
-  extensions: [markdownEditorStyleTags, frontmatterBlock],
-});
+  extensions: markdownEditorStyleTags,
+}));
 
 const readOnlyMode = /*@__PURE__*/ new Compartment();
 const accessibleName = /*@__PURE__*/ new Compartment();
@@ -438,9 +564,10 @@ function localWords(phrases: Record<string, string> | undefined): Extension {
   return phrases ? [EditorState.phrases.of(phrases), specialCharPlaceholders(phrases)] : specialCharPlaceholders();
 }
 
+/* `preview` is a live preview's extensions, or null for the plain editor. */
 function editorExtensions(
   separator: LineSeparator, phrases: Record<string, string> | undefined, events: EditorEvents,
-  extensions: readonly Extension[], frontmatter: boolean,
+  extensions: readonly Extension[], frontmatter: boolean, preview: readonly Extension[] | null,
 ): Extension {
   return [
     EditorState.lineSeparator.of(separator),
@@ -475,7 +602,13 @@ function editorExtensions(
     keepCrlfWhole(separator),
     localPhrases.of(localWords(phrases)),
     drawSelection(),
+    /* CodeMirror mounts an earlier extension's styles after a later one's,
+       so live preview's theme comes before the editor's own and wins where
+       both set one property with one specificity. Live preview sizes every
+       heading level itself, so the plain editor's heading sizes stay out. */
+    preview ?? [],
     markdownEditorTheme,
+    preview ? [] : headingLines,
     readOnlyMode.of([]),
     toolbarPanel.of([]),
     accessibleName.of([]),
@@ -500,7 +633,7 @@ function resetUndoHistory(view: EditorView) {
 
 function MarkdownEditorBody({
   handle, initialText, separator, initialLine, onChange, onSave, ariaLabel, hint, phrases, focusOnOpen = false,
-  readOnly = false, className, extensions = [], onReadingBand, frontmatter = false,
+  readOnly = false, className, extensions = [], onReadingBand, frontmatter = false, livePreview,
 }: MarkdownEditorBodyProps) {
   const hintId = useId();
   const parentRef = useRef<HTMLDivElement>(null);
@@ -510,7 +643,7 @@ function MarkdownEditorBody({
      with its phrases: a change of phrases redraws the whole view, which
      would drop the scroll to initialLine on its way. */
   const [opened] = useState(() => ({
-    text: wellFormed(initialText), separator, initialLine, focusOnOpen, phrases, extensions, frontmatter,
+    text: wellFormed(initialText), separator, initialLine, focusOnOpen, phrases, extensions, frontmatter, livePreview,
   }));
   /* The text while no view holds it: the opening text before the view
      mounts, which replaceText() may change, so the view opens on it, and the
@@ -523,6 +656,10 @@ function MarkdownEditorBody({
     element.className = 'cm-markdown-toolbar-panel';
     return element;
   });
+  /* The store live preview's widgets render their content through, which
+     WidgetPortals renders inside this component, so the contexts around the
+     editor reach every widget. */
+  const [widgets] = useState(createWidgetHost);
   /* The view reads the newest callbacks here, so a new one never rebuilds it. */
   const callbacksRef = useRef({ onChange, onSave, onReadingBand });
   useLayoutEffect(() => {
@@ -551,11 +688,15 @@ function MarkdownEditorBody({
           changed: text => callbacksRef.current.onChange(text),
           save: () => callbacksRef.current.onSave(),
           geometryChanged: reportReadingBand,
-        }, opened.extensions, opened.frontmatter),
+        }, opened.extensions, opened.frontmatter, opened.livePreview ? opened.livePreview(widgets) : null),
       }),
     });
     viewRef.current = view;
     if (opened.initialLine !== undefined) caretToLine(view, opened.initialLine);
+    /* A view opens with its caret at 0, which no transaction set, so live
+       preview's filter never saw it: one that sits in a closed block, such
+       as the Properties block that opens a page, moves out of it now. */
+    else if (opened.livePreview) view.dispatch({ selection: view.state.selection });
     if (opened.focusOnOpen) view.focus();
     view.scrollDOM.addEventListener('scroll', reportReadingBand, { passive: true });
     reportReadingBand();
@@ -566,7 +707,7 @@ function MarkdownEditorBody({
       viewRef.current = null;
       view.destroy();
     };
-  }, [opened]);
+  }, [opened, widgets]);
 
   /* Declared after the view's effect, so each one fills its compartment right
      after the view is built, and again whenever its prop changes, keeping the
@@ -635,6 +776,7 @@ function MarkdownEditorBody({
   return <>
     <div ref={parentRef} className={className} />
     {!readOnly && createPortal(<MarkdownToolbar onFormat={runFormat} />, toolbarElement)}
+    {opened.livePreview && <WidgetPortals host={widgets} />}
     {hint && <span id={hintId} hidden>{hint}</span>}
   </>;
 }

@@ -73,6 +73,12 @@
 .factory-wi-prepared__notes:empty {
   display: none;
 }
+/* The card's own lines, at the size of the box's failed read of its picks. */
+.factory-wi-prepared__notes > p:not([class]) {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
 .factory-wi-prepared__foot {
   display: flex;
   align-items: flex-end;

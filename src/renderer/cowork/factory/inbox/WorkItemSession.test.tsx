@@ -14,11 +14,11 @@ vi.mock('../agent/AgentTerminal', () => ({
     <div data-testid="terminal" data-session={sessionId} data-focused={String(focused)} />,
 }));
 vi.mock('../agent/HostedAgentChat', () => ({
-  HostedAgentChat: ({ active, stepState, outlineRail, terminalPrompt, trustWait, footer }: {
-    active: boolean; stepState?: string | null; outlineRail?: boolean; terminalPrompt?: ReactNode; footer?: ReactNode;
+  HostedAgentChat: ({ active, stepState, stopState, outlineRail, terminalPrompt, trustWait, footer }: {
+    active: boolean; stepState?: string | null; stopState?: string | null; outlineRail?: boolean; terminalPrompt?: ReactNode; footer?: ReactNode;
     trustWait?: { projectId: string; folder: { target: string } } | null;
   }) =>
-    <div data-testid="hosted-chat" data-active={String(active)} data-step-state={stepState ?? ''} data-rail={String(outlineRail)}
+    <div data-testid="hosted-chat" data-active={String(active)} data-step-state={stepState ?? ''} data-stop-state={stopState ?? ''} data-rail={String(outlineRail)}
       data-trust-wait={trustWait ? `${trustWait.projectId}:${trustWait.folder.target}` : 'null'}>{terminalPrompt}{footer}</div>,
 }));
 /* The composer records the props it got, so a test reads whether it takes sends. */
@@ -127,6 +127,18 @@ describe("a work item's session window", () => {
     expect(screen.getByTestId('hosted-chat')).toHaveAttribute('data-trust-wait', `${build.project_id}:res_anton`);
     view.rerender(session({ agent: waiting(false, false), view: 'chat' }));
     expect(screen.getByTestId('hosted-chat')).toHaveAttribute('data-trust-wait', 'null');
+  });
+
+  it('tells the chat a stop nobody approved is Stopped once the agent is done, and the plain state while it runs', () => {
+    const states = (row: InboxAgent) => {
+      const view = render(session({ view: 'chat', agent: row }));
+      const chat = screen.getByTestId('hosted-chat');
+      const read = [chat.dataset.stepState, chat.dataset.stopState];
+      view.unmount();
+      return read;
+    };
+    expect(states({ ...build, state: 'done', group: 'ended' })).toEqual(['Done', 'Stopped']);
+    expect(states(build)).toEqual(['Needs you', 'Needs you']);
   });
 
   it('shows the chat in the same box on the Chat view, and keeps the terminal mounted under it, hidden', () => {

@@ -24,7 +24,7 @@ import {
   type TrayRetryNote,
 } from '../../shared/factory-contract';
 import { makesBranch, type BranchCheckAnswer, type BranchTarget } from '../../shared/factory-branch';
-import { codexFolderSetting, codexRecommendation, effectiveClaudeMode, type PermissionAgent } from '../../shared/factory-permission';
+import { codexFolderSetting, codexRecommendation, effectiveClaudeMode, type CodexSetting, type PermissionAgent } from '../../shared/factory-permission';
 import type {
   CodexCheckout, EndAgentResult, HeldBranch, HeldSetup, HostedAgentInfo, LaunchOptions, LaunchRefusal, LaunchResult,
   LibraryFolderOverlap, MindsHubNotice, RestoreStopNotice, ResumeFailure, ResumeResult, SetupAction, StartAgainIntent, StartAgainRow, StoppedLaunch,
@@ -2184,15 +2184,17 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     const recommendation = spawn.askFirstAgent === null ? null : codexRecommendation(spawn.askFirstAgent, config.reading);
     const recommended = (spawn.planApproved && !codex.trustStep ? recommendation?.afterPlanGo : recommendation?.start) ?? null;
     const addsFolders = !codex.trustStep && spawn.row.extra_dirs.length + spawn.extraFolders.length > 0;
-    const setting = recommended !== null && addsFolders ? codexFolderSetting(recommended, config.reading) : recommended;
+    const withFolders = (chosen: CodexSetting) => addsFolders ? codexFolderSetting(chosen, config.reading, config.folderProfile) : chosen;
+    const setting = recommended && withFolders(recommended);
     const askFirst = spawn.askFirstAgent === null ? [] : codexAskFirstArgs(setting);
     /* Codex applies the user's writable_roots only under a sandbox, so a
        profile that goes as one brings none of them. */
     const ownRoots = setting?.kind !== 'sandbox' ? null : recommended?.kind === 'sandbox' ? config.writableRoots : [];
     /* A launch past its trust step that starts in the ask-first setting
        moves to the after-approval one when the user approves the plan. */
-    const planGo = recommendation?.afterPlanGo && !spawn.planApproved && !codex.trustStep
-      ? codexPermissionsCommand(recommendation.afterPlanGo) : undefined;
+    const goSetting = recommendation?.afterPlanGo && !spawn.planApproved && !codex.trustStep ? withFolders(recommendation.afterPlanGo) : null;
+    const planGo = goSetting === null ? undefined : codexPermissionsCommand(goSetting);
+    const folderProfile = [setting, goSetting].some((chosen) => chosen?.kind === 'own_profile') ? config.folderProfile : null;
     let args: readonly string[];
     let env = spawn.env;
     if (codex.trustStep) {
@@ -2200,7 +2202,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     } else {
       const built = spawn.args({
         accountHome, sessionFolder: folder, askServers: config.askServers, apps: config.apps, telemetry: files.telemetry,
-        extraDirs: spawn.row.extra_dirs, extraFolders: spawn.extraFolders, ownRoots, askFirst,
+        extraDirs: spawn.row.extra_dirs, extraFolders: spawn.extraFolders, ownRoots, folderProfile, askFirst,
       });
       if (!built.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[built.refused]);
       args = built.args;
@@ -2559,7 +2561,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
                line the trust step's Start would refuse fails here. */
             const check = codexGoArgs(answer)({
               accountHome, sessionFolder: folder, askServers: codex.askServers, apps: codex.apps, telemetry: { choice: 'user_exporter' },
-              extraDirs: [], extraFolders: [], ownRoots: null, askFirst: [],
+              extraDirs: [], extraFolders: [], ownRoots: null, folderProfile: null, askFirst: [],
             });
             if (!check.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[check.refused]);
           } else {

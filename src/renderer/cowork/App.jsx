@@ -1222,6 +1222,17 @@ function AppCore() {
   // subsequent fetchSessions responses so zombies can't reappear.
   const deletedTaskIdsRef = useRef(new Set());
   const [projects, setProjects] = useState([]);
+  // Reads the project list again and answers it. A failed read keeps the list
+  // there is, since Factory's switcher and pages show it, and answers null.
+  const reloadProjects = useCallback(async () => {
+    try {
+      const latest = await fetchProjectsStrict();
+      setProjects(latest);
+      return latest;
+    } catch {
+      return null;
+    }
+  }, []);
   const runnableProjects = useMemo(() => projects.filter(canRunProject), [projects]);
   // Tasks pending a move-to-project: one from a row's menu, several from a
   // list's selection (ENG-4937). Empty = no dialog.
@@ -2763,6 +2774,7 @@ function AppCore() {
   // The live route, read via a ref so callbacks bound once (deletion
   // settlement below) see it without rebinding on every navigation.
   const routeRef = useRef('home');
+  const coworkRouteRef = useRef('home');
   // Cmd+B opens the drawer in the narrow band, where the docked sidebar's
   // collapsed state has no visible effect; a ref for the mount-once listener.
   // Cmd+B's handler is registered once; it toggles through this.
@@ -3004,6 +3016,8 @@ function AppCore() {
   // Keep a ref of the live route so the keydown listener (bound
   // once on mount) can read it without a re-bind on every nav.
   routeRef.current = effectiveWorkspaceMode === 'cowork' ? route : effectiveWorkspaceMode;
+  // Cowork's own route, also while Factory or Code is on screen.
+  coworkRouteRef.current = route;
   // The Use Case Gallery column beside Home.
   // The mode switch's own state (ENG-4923): Compare reached from it is New
   // task with two models (ENG-5106); Code chosen from it on the web offers
@@ -3284,9 +3298,8 @@ function AppCore() {
   // to re-read or else it keeps pointing at the old project.
   useEffect(() => {
     const handler = () => {
-      fetchProjects().then((data) => {
-        if (!Array.isArray(data)) return;
-        setProjects(data);
+      reloadProjects().then((data) => {
+        if (!data) return;
         // A rename leaves selectedProject holding the old name; re-anchor
         // it by id so in-project sends and the breadcrumb pick up the
         // current name instead of 404ing on the stale one (ENG-1028).
@@ -3298,7 +3311,7 @@ function AppCore() {
     };
     window.addEventListener('anton:projects-changed', handler);
     return () => window.removeEventListener('anton:projects-changed', handler);
-  }, []);
+  }, [reloadProjects]);
 
   // Connect Apps and Data (customize) updates its own listing after
   // disconnect, but App-level `connectors` feeds the chat composer (+ →
@@ -3972,6 +3985,10 @@ function AppCore() {
   const connectKnownRef = useRef(null);
   // Back on Connectors from a connect: which card glows ({ known } or { name }).
   const [connectorsHighlight, setConnectorsHighlight] = useState(null);
+  // Whether Factory's Connectors shows after a click on Connectors, when it may
+  // open the directory by itself. A relaunch or a step back opens no dialog.
+  const [connectorsClicked, setConnectorsClicked] = useState(false);
+  const factoryConnectorsShownRef = useRef(false);
   const clearConnectorsHighlight = useCallback(() => setConnectorsHighlight(null), []);
   // Cancel a modify-flow task: drop the synthetic chat task we
   // just created and route back to the Connect Apps and Data page.
@@ -4106,12 +4123,16 @@ function AppCore() {
       const chat = factoryConnectChatRef.current;
       return chat?.taskId === taskId ? { ...chat.connected, factory: { route: 'task', taskId } } : null;
     },
-    // Moving on from that chat ends its return, except to a connect the chat
-    // itself opened.
+    // Moving on from that chat, or from a connect it opened, ends its return,
+    // except from one of them to the other.
     onLeave: (left, next) => {
-      if (factoryConnectChatRef.current?.taskId === left && connectOriginsRef.current.get(next)?.taskId !== left) {
-        factoryConnectChatRef.current = null;
-      }
+      const chatId = factoryConnectChatRef.current?.taskId;
+      const inConnect = (id) => {
+        if (id === chatId) return true;
+        const connectId = tasksRef.current.find((t) => t.id === id)?.renamedFrom ?? id;
+        return connectOriginsRef.current.get(connectId)?.taskId === chatId;
+      };
+      if (chatId && inConnect(left) && !inConnect(next)) factoryConnectChatRef.current = null;
     },
     onReturn: (target) => {
       // The connect task gets its server id when the success message is
@@ -4129,7 +4150,7 @@ function AppCore() {
         const { factory: origin, ...connected } = target;
         showFactoryConnectors(connected);
         void refreshConnectors().then(() => {
-          if (!onConnectTask()) return;
+          if (coworkRouteRef.current !== 'task' || !onConnectTask()) return;
           setActiveTaskId(origin.taskId);
           setRoute(origin.route);
         });
@@ -4183,6 +4204,7 @@ function AppCore() {
     const factoryConnected = returnToChat ? null
       : effectiveWorkspaceMode === 'factory' ? connected
         : originRoute === 'task' && factoryChat?.taskId === originTaskId ? factoryChat.connected : null;
+    const fromFactoryConnectors = factoryConnectorsShownRef.current;
 
     let full = null;
     try {
@@ -4193,6 +4215,8 @@ function AppCore() {
     // A step that asked for this connect, left while the spec loaded: the
     // connect would open over wherever the person is now.
     if (isCurrent && !isCurrent()) return;
+    // The same for a connector picked on Factory's Connectors page.
+    if (fromFactoryConnectors && !factoryConnectorsShownRef.current) return;
 
     const label = full?.label || connector.label || connector.id;
     const tempId = 'tmp-connect-' + Date.now();
@@ -4947,6 +4971,7 @@ function AppCore() {
   // navigate(), which would return the window to Cowork.
   const openFactoryView = (view) => {
     if (sidebarPopout) setNavPopoutOpen(false);
+    if (view === 'connectors') setConnectorsClicked(true);
     if (view === 'inbox') factoryInbox.showList();
     else workspaceTabs.open({ kind: view, projectId: view === 'library' ? factorySourceProjectId() ?? undefined : undefined });
   };
@@ -8229,12 +8254,12 @@ function AppCore() {
     if (liveActiveTaskId && doomedTaskIds.includes(liveActiveTaskId)) {
       activeTaskIdRef.current = null;
       setActiveTaskId(null);
-      if (routeRef.current === 'task') setRoute('home');
+      if (coworkRouteRef.current === 'task') setRoute('home');
     }
     // The project's artifacts went with its directory.
     setArtifacts((prev) => withoutProjectArtifacts(prev, project));
     // Refresh from server to recover the canonical state.
-    fetchProjects().then((data) => { if (Array.isArray(data)) setProjects(data); }).catch(() => {});
+    void reloadProjects();
     reloadArtifacts();
     fetchSessions().then((data) => {
       if (Array.isArray(data)) setTasks((prev) => mergeTasksFromServer(data, prev).filter((t) => !deletedTaskIdsRef.current.has(t.id)));
@@ -8709,6 +8734,10 @@ function AppCore() {
     navigate('home');
   };
   const factoryRouteKind = workspaceTabs.route?.kind;
+  const factoryConnectorsShown = effectiveWorkspaceMode === 'factory' && factoryRouteKind === 'connectors';
+  factoryConnectorsShownRef.current = factoryConnectorsShown;
+  // The click that opened Connectors counts until that page goes.
+  if (connectorsClicked && !factoryConnectorsShown) setConnectorsClicked(false);
   const factorySidebarView = factoryRouteKind === 'workItem' ? 'inbox' : factoryRouteKind;
   // The lists show the window's project alone (projectScope); the pages that
   // show one item keep the whole Inbox.
@@ -8732,18 +8761,19 @@ function AppCore() {
     if (canRunProject(project)) switchFactoryProject(project.id);
     else toastManager.add({ type: 'danger', title: tApp('tasks.ownerOnly') });
   };
-  const createFactoryProject = async ({ name }) => {
-    const latest = await fetchProjects();
-    if (!Array.isArray(latest)) return;
-    setProjects(latest);
-    const created = latest.find((project) => project.name === name);
-    if (created) switchFactoryProject(created.id);
+  const createFactoryProject = async ({ id }) => {
+    const latest = await reloadProjects();
+    if (!latest) {
+      toastManager.add({ type: 'danger', title: i18n.t('fileCard.projectsLoadFailed', { ns: 'factoryLibrary' }) });
+      return;
+    }
+    if (latest.some((project) => project.id === id)) switchFactoryProject(id);
   };
   const factoryProjectsShown = effectiveWorkspaceMode === 'factory' && factoryRouteKind === 'projects';
   useEffect(() => {
     if (!factoryProjectsShown) return;
-    fetchProjects().then((data) => { if (Array.isArray(data)) setProjects(data); }).catch(() => {});
-  }, [factoryProjectsShown]);
+    void reloadProjects();
+  }, [factoryProjectsShown, reloadProjects]);
   const factoryProjectSwitcher = <FactoryProjectSwitcher projects={runnableProjects} projectId={factoryWindowProjectId}
       needs={openAsksByProject(factoryInbox.load.snapshot, factoryNow)} onPick={switchFactoryProject} onSettings={() => focusFactoryTab('home')} />;
   const openWorkItemIds = useMemo(() => new Set(workspaceTabs.layout.tabs.slice(1)
@@ -8774,8 +8804,9 @@ function AppCore() {
     initialProjectId: projectId ?? findDefaultProject(runnableProjects)?.id ?? null,
     models: factoryModels, modelMeta: factoryModelMeta, pageUpdate,
   });
-  const connectorsPage = (onConnectNew) => (
+  const connectorsPage = (onConnectNew, autoConnect = true) => (
     <CustomizeView
+      autoConnect={autoConnect}
       connectors={connectors}
       onEditDatasource={(connection) =>
         handleConnectorPicked({ id: connection.engine, label: connection.engine }, { editingConnection: connection })}
@@ -8795,13 +8826,14 @@ function AppCore() {
   const factoryCoworkPage = (kind, visible) => {
     if (kind !== 'projects' && kind !== 'connectors') return null;
     if (!visible || effectiveWorkspaceMode !== 'factory') return <></>;
-    if (kind === 'connectors') return connectorsPage(handleStartConnectChat);
+    if (kind === 'connectors') return connectorsPage(handleStartConnectChat, connectorsClicked);
     return (
       <ProjectsView
         projects={projects}
         loading={!projectsLoaded}
         tasks={tasks}
         scheduled={scheduled}
+        currentProjectId={factoryWindowProjectId}
         onPickProject={pickFactoryProjectCard}
         onCreateProject={createFactoryProject}
         onDeleteProject={handleDeleteProject}

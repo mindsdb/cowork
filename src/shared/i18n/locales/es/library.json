@@ -143,7 +143,8 @@
       "invalidName": "Usa hasta 64 letras minúsculas y dígitos. Separa las palabras con un solo guion.",
       "invalidAgents": "Revisa los nombres de las habilidades asignadas a los agentes.",
       "steps": "Pasos",
-      "stepsHelp": "Separa los pasos con comas. Añade (stop) para esperar una respuesta.",
+      "stepsHelp": "Solo la habilidad que ejecuta Planificación, Implementación o Revisión usa pasos. Separa los pasos con comas. Añade (stop) para esperar una respuesta.",
+      "stepsEmpty": "Si este campo está vacío, el agente usa los pasos de Factory y descarta los heredados.",
       "inheritSteps": "Usar los pasos heredados",
       "invalidSteps": "Introduce cada paso como id: Etiqueta o usa el id de un paso de trabajo integrado para indicar su posición.",
       "invalidRequires": "Separa los nombres con comas. Cada nombre admite hasta 64 caracteres entre letras minúsculas, dígitos y guiones simples entre palabras."

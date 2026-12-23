@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
+import { STANDARD_KINDS, type StandardKind } from '../../../shared/factory-contract';
 import type {
   SkillLibraryItem, SkillLibrarySource, SkillSourceFolderStatus, TeamSkillFolderDocument, TeamSkillFolderFile,
   TeamSkillFolderWrite,
@@ -20,6 +21,9 @@ const DOCUMENT_FIELDS = {
   item_id: true, source_id: true, skill_path: true, files: true, selected_path: true, content: true, sha256: true,
 } satisfies Record<keyof TeamSkillFolderDocument, true>;
 const WRITE_FIELDS = { item_id: true, path: true, content: true, base_sha256: true } satisfies Record<keyof TeamSkillFolderWrite, true>;
+
+/* Every kind of library item, in the order the sidecar's model lists them. */
+const ITEM_KINDS = ['skill', 'instructions', 'workflow', 'standard'] as const satisfies readonly SkillLibraryItem['kind'][];
 
 const SHA = 'a'.repeat(64);
 /* One body of each model, as the desktop reads and sends them. */
@@ -78,6 +82,11 @@ describe('the team skill folder contract', () => {
     expectTypeOf<SkillLibraryItem['actionable']>().toEqualTypeOf<boolean | undefined>();
   });
 
+  it("types a library item's kinds, and which standard it is", () => {
+    expectTypeOf<SkillLibraryItem['kind']>().toEqualTypeOf<typeof ITEM_KINDS[number]>();
+    expectTypeOf<SkillLibraryItem['standard']>().toEqualTypeOf<StandardKind | null | undefined>();
+  });
+
   it("pins the routes as the sidecar's coding router names them, and encodes a source id", () => {
     expect(SKILL_SOURCE_FOLDER_PATH).toBe('/skills/sources/{source_id}/folder');
     expect(TEAM_SKILL_FOLDER_PATH).toBe('/skills/library/folder');
@@ -93,12 +102,13 @@ describe('the team skill folder contract', () => {
 /* FACTORY_SIDECAR_CHECKOUT names a cowork-server checkout. The run checks
    the codes and statuses against its SkillFolderRefusal and
    SKILL_FOLDER_REFUSAL_STATUS, each body against its model, the source kind
-   against SkillLibrarySource's `kind`, SkillLibraryItem's `actionable` as a
-   flag that defaults to true, and the routes and their methods against the
+   against SkillLibrarySource's `kind`, SkillLibraryItem's `kind`, its
+   `standard` as one of STANDARD_KINDS or None and its `actionable` as a flag
+   that defaults to true, and the routes and their methods against the
    coding router. */
 const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
 
-it.skipIf(!sidecar)("matches the paired sidecar's folder refusals, models, source kinds and routes", () => {
+it.skipIf(!sidecar)("matches the paired sidecar's folder refusals, models, source and item kinds and routes", () => {
   const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
     'import json, sys, typing',
     'from cowork.api.v1.endpoints import coding',
@@ -125,6 +135,9 @@ it.skipIf(!sidecar)("matches the paired sidecar's folder refusals, models, sourc
     '        "write": sorted(TeamSkillFolderWrite.model_fields),',
     '    },',
     '    "kinds": list(typing.get_args(SkillLibrarySource.model_fields["kind"].annotation)),',
+    '    "item_kinds": list(typing.get_args(SkillLibraryItem.model_fields["kind"].annotation)),',
+    '    "standards": [None if slot is type(None) else [member.value for member in slot]',
+    '                  for slot in typing.get_args(SkillLibraryItem.model_fields["standard"].annotation)],',
     '    "actionable": [actionable.annotation.__name__, actionable.default],',
     '    "routes": routes,',
     '}))',
@@ -144,6 +157,8 @@ it.skipIf(!sidecar)("matches the paired sidecar's folder refusals, models, sourc
       write: Object.keys(WRITE_FIELDS).sort(),
     },
     kinds: [...SKILL_SOURCE_KINDS],
+    item_kinds: [...ITEM_KINDS],
+    standards: [[...STANDARD_KINDS], null],
     actionable: ['bool', true],
     routes: [
       [TEAM_SKILL_FOLDER_PATH, ['GET']],

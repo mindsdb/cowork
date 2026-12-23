@@ -23,6 +23,7 @@ import { useDescriptionChanges, useWorkItemPages } from './useWorkItemReads';
 import { useWorkItemHistory } from './useWorkItemHistory';
 import { WorkItemPage } from './WorkItemPage';
 import { ActivityList } from './WorkItemActivity';
+import { useWorkItemControlCalls } from './WorkItemControls';
 import { WorkItemSession } from './WorkItemSession';
 import { WorkItemStageRow } from './WorkItemStageRow';
 import { AgentMessages } from '../agent/AgentMessages';
@@ -53,6 +54,10 @@ vi.mock('./WorkItemStageRow', async () => {
 });
 /* The strip at the top of the left pane, where the stage row draws the asks. */
 const strip = () => document.querySelector<HTMLElement>('.factory-wi__strip')!;
+vi.mock('./WorkItemControls', async importOriginal => {
+  const actual = await importOriginal<typeof import('./WorkItemControls')>();
+  return { ...actual, useWorkItemControlCalls: vi.fn(actual.useWorkItemControlCalls) };
+});
 vi.mock('./WorkItemSession', () => ({ WorkItemSession: vi.fn(() => <div data-testid="session" />) }));
 vi.mock('../agent/AgentMessages', () => ({ AgentMessages: vi.fn(({ name }: { name: string }) => <p>{`Messages of ${name}`}</p>) }));
 beforeEach(() => {
@@ -250,7 +255,7 @@ describe("the work item page in Linear's layout", () => {
 
   /* Overview at 1,440: the stage row with the open asks over the page, the
      session window on the left, and the document on the right, with what
-     waits on you, the agents, the Findings card, Properties and the other
+     needs you, the agents, the Findings card, Properties and the other
      cards, then Details under its end. The page holds them in the narrow
      page's order, so focus meets them as that page draws them. */
   it('puts the asks in the strip over the session window on the left, and the document, then the agents and the cards, on the right', async () => {
@@ -317,6 +322,22 @@ describe("the work item page in Linear's layout", () => {
     expect(screen.getByRole('tab', { name: 'Details' })).toBeVisible();
     const row = within(strip()).getByRole('group', { name: /Run npm test\?$/ });
     expect(within(row).getByRole('button', { name: /^Details / })).toHaveAccessibleName('Details Permission Run npm test?');
+  });
+
+  it("passes the stage row a control's request to answer, and the session window the stops the user approved", async () => {
+    const { useWorkItemControlCalls: actual } = await vi.importActual<typeof import('./WorkItemControls')>('./WorkItemControls');
+    const answerRequest = { askId: 'q1' };
+    vi.mocked(useWorkItemControlCalls).mockImplementation(options => ({ ...actual(options), answerRequest }));
+    const event = (seq: number, kind: string, data: Record<string, unknown>) => ({ seq, kind, at: minutesAgo(60 - seq), session_id: 'build',
+      work_item_id: ID, harness: 'claude_code', source: 'sidecar', data });
+    vi.mocked(useWorkItemHistory).mockReturnValue({ events: [
+      event(1, 'ask.opened', { ask_id: 'q1', kind: 'skill_stop', skill_step_id: 'ux' }),
+      event(2, 'ask.answered', { ask_id: 'q1', decision: 'continue_step' }),
+    ], loaded: true, sends: [], comments: [], failed: false, commentsFailure: null, retry: vi.fn() });
+    page();
+    expect(vi.mocked(WorkItemStageRow).mock.lastCall?.[0].answerRequest).toBe(answerRequest);
+    expect([...vi.mocked(WorkItemSession).mock.lastCall?.[0].approvedStops?.keys() ?? []]).toEqual(['ux']);
+    vi.mocked(useWorkItemControlCalls).mockImplementation(actual);
   });
 
   it('shows the state of each agent in words in place of its step, and a sign-off with its time', () => {
@@ -704,7 +725,7 @@ describe("the work item page in Linear's layout", () => {
         blocks: added('Blocked on the schema change.') },
       /* One of the work item's agents, by its row among them. */
       { version: version(4, 'build', 12, { actor_name: 'build-3f9a', actor_flow_agent: 'build' }), blocks: added('- Keep the timeout.') },
-      /* The draft the user signed off, whose version's actor is Start work's session. */
+      /* The draft the user signed off, whose version's actor is Plan's session. */
       { version: version(3, 'start', 40, { actor_name: 'start-work-3f9a', actor_flow_agent: 'start_work' }),
         blocks: added('Add a retry with a backoff to the sync job.', '- Retry three times.') },
       /* A coordinator the sidecar names only by its launch, with no flow

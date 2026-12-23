@@ -49,7 +49,7 @@ import type { WorkItemSuggestion } from '../../shared/factory-contract';
    ?case=auto draws the Inbox's cards in an Auto work item, as the
    Auto line board draws them: Build's own plan and its question, which
    Auto answers, then a permission, a sign-off and Review's draft PR, which
-   wait on you, and last the plan in a Manual work item, with no tag.
+   need you, and last the plan in a Manual work item, with no tag.
    ?case=auto-rows draws the same asks as the work item page's rows, with
    the draft PR as its card above them.
    ?case=prepared-a, prepared-b and prepared-c draw the prepared work item's

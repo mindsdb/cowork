@@ -389,6 +389,15 @@ test('opens the Design stop in Plan while its stage hand-off stays ahead', async
   await expect(card).toContainText('Which design should Build follow?');
   await expect(card.getByRole('button', { name: 'Continue', exact: true })).toBeEnabled();
   await expect(stage.getByRole('button', { name: /^Start build/ })).toHaveCount(0);
+  await expect(stage.getByRole('button', { name: /^\d+ steps, / })).toHaveCount(0);
+});
+
+test("keeps a long step list one click away while Plan waits at its stop", async ({ page }) => {
+  await openScene(page, 'wi-long-steps');
+  const stage = page.getByRole('region', { name: 'Stage', exact: true });
+  await stage.getByRole('button', { name: /^\d+ steps, Plan’s steps$/ }).click();
+  const list = page.getByRole('dialog', { name: 'Plan’s steps' });
+  await expect(list.getByText('Sign-off', { exact: true })).toBeVisible();
 });
 
 /* WI-A5-HandOff's picks panel: the open pill takes a 16% accent fill with

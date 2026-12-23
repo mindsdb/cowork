@@ -19,6 +19,7 @@ import {
   LINE_HARNESSES, type CloseHandoff, type ContinueLine, type FlowAgent, type StartSignOff, type WorkItemEvent,
 } from '../../../../shared/factory-contract';
 import { newestAgentOfStep } from '../../../../shared/factory-worktree';
+import { answeredSkillStops } from '../agentSteps';
 import { flowFor } from '../flow';
 import type { FactoryAsk } from '../asks/types';
 import { agentRuns, type InboxAgent, type InboxEntry, type InboxWorkItem } from './inboxModel';
@@ -268,12 +269,28 @@ export function endedWithoutHandoff(events: readonly WorkItemEvent[], sessionId:
   return !handoffs.some(handoff => handoff.seq > card && handoff.kind !== 'ended' && handoff.redoOf === null);
 }
 
+/* Whether `agent`'s skill declares a stop that no person has approved yet,
+   reported or not, as skill_stops.owed in cowork-server reads it. The route
+   refuses the agent after it as `skill_stop_due` until then. A Plan that runs
+   again on an earlier Plan's signed draft keeps the approvals given on the
+   way to that draft, so a `signed` agent counts those of the stage's other
+   `agents` too. */
+function owesStop(agent: InboxAgent, agents: readonly InboxAgent[], events: readonly WorkItemEvent[], asks: readonly FactoryAsk[], signed: boolean): boolean {
+  if (asks.some(ask => ask.state === 'open' && ask.kind === 'skill_stop' && ask.session_id === agent.session_id)) return true;
+  const stops = agent.stage_steps?.filter(step => step.label !== null && step.kind === 'stop') ?? [];
+  if (stops.length === 0) return false;
+  const counted = signed ? agents.filter(other => other.flow_agent === agent.flow_agent) : [agent];
+  const approved = new Set(counted.flatMap(other => [...answeredSkillStops(events, other.session_id, asks, other.approved_stops).keys()]));
+  return stops.some(step => !approved.has(step.id));
+}
+
 /*
  * The Start card's two states. `next`: the current agent is signed off and
  * not running, or done, and Start starts the agent after it in the kind's
- * flow. `again`: the current agent ended without a hand-off and offers no
- * agent after it, and Start starts it again. `start` is the agent Start
- * posts to the next-agent route.
+ * flow. `again`: the current agent offers no agent after it, since it ended
+ * without a hand-off or is done with a declared stop still to approve
+ * (`stepDue`), and Start starts it again. `start` is the agent Start posts
+ * to the next-agent route.
  */
 export type StartCardView =
   | {
@@ -284,7 +301,7 @@ export type StartCardView =
     /* The number of a PR the current agent opened, or null. */
     pr: number | null;
   }
-  | { kind: 'again'; current: InboxAgent; start: FlowAgent };
+  | { kind: 'again'; current: InboxAgent; start: FlowAgent; stepDue?: true };
 
 /* Where a work item in progress stands in its kind's flow while the agent
    after the current one hasn't started: the current agent, and that next
@@ -327,7 +344,11 @@ export function waitsForTicket(entry: ControlEntry, events: readonly WorkItemEve
  * Linear ticket, until which the route refuses Build as
  * `linear_ticket_due`, or the agent's draft PR. The agent hands off itself
  * once its PR is open, and until then the route refuses the agent after it
- * as `draft_pr_due`. Its `again` state shows once the current agent ended
+ * as `draft_pr_due`. It waits too while a person still has to approve a stop
+ * the current agent's skill declares (owesStop), which the route refuses as
+ * `skill_stop_due`: a done agent then gets the `again` state, since running
+ * again is how it reaches the stop, and one that only stopped resumes from
+ * the stage row. The `again` state also shows once the current agent ended
  * without a hand-off and doesn't run (endedWithoutHandoff), when the card
  * offers no next agent: for the flow's last agent that the user didn't sign
  * off, which the Close card follows once signed off, for Plan on a work item
@@ -361,7 +382,9 @@ export function startCard(entry: ControlEntry, events: readonly WorkItemEvent[])
   const ended = !agentRuns(current) && endedWithoutHandoff(events, current.session_id);
   const draftUnsigned = ended && current.flow_agent === 'start_work' && !signed;
   const writeDue = externalWriteDue(item, events, current);
-  const start = next && !draftUnsigned && writeDue === null && (current.state === 'done' || signed && !agentRuns(current)) ? next : null;
+  const ready = next && !draftUnsigned && writeDue === null && (current.state === 'done' || signed && !agentRuns(current)) ? next : null;
+  const stepDue = ready !== null && owesStop(current, entry.agents, events, entry.asks, signed);
+  const start = stepDue ? null : ready;
   /* An ended card that proposes no agent offers Run again alone, so it
      holds no Start once the agent after a signed-off agent can start. */
   const holdsStart = (ask: FactoryAsk) => ask.state === 'open' && !!ask.handoff && ask.session_id === current.session_id
@@ -371,6 +394,7 @@ export function startCard(entry: ControlEntry, events: readonly WorkItemEvent[])
     const pr = item.prs.find(candidate => candidate.session_id === current.session_id)?.number ?? null;
     return { kind: 'next', current, start, signedOff: signed, pr };
   }
+  if (stepDue && current.state === 'done') return { kind: 'again', current, start: step, stepDue };
   /* The flow's last agent that the user signed off offers Close instead
      (closeCard), even after it ended without a hand-off. */
   return ended && !(next === undefined && lastAgentThrough(item, events, current)) ? { kind: 'again', current, start: step } : null;

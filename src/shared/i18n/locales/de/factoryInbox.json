@@ -161,7 +161,6 @@
   "row": {
     "took": "Erledigt · Dauer: {took}",
     "tookWithEstimate": "Erledigt · Dauer: {took}, geschätzt: {estimate}",
-    "waitsOnYou": "Braucht Sie",
     "waiting": "wartet seit {time}",
     "running": "läuft seit {time}",
     "idleSince": "Inaktiv seit {day}",
@@ -316,22 +315,6 @@
   "modes": {
     "manual": "Manuell",
     "auto": "Automatisch"
-  },
-  "agentStates": {
-    "starting": "Startet",
-    "waiting_on_trust": "Wartet auf Vertrauen",
-    "waiting_on_setup": "Wartet auf Einrichtung",
-    "waiting_on_approval": "Wartet auf Genehmigung",
-    "working": "Arbeitet",
-    "needs_you": "Braucht Sie",
-    "waiting_outside": "Wartet extern",
-    "limit_reached": "Nutzungslimit",
-    "idle": "Inaktiv",
-    "stopping": "Wird gestoppt",
-    "stopped": "Gestoppt",
-    "interrupted": "Unterbrochen",
-    "failed": "Fehlgeschlagen",
-    "done": "Beendet"
   },
   "workStates": {
     "needs_you": "Braucht Sie",
@@ -548,6 +531,7 @@
       "ask": {
         "planReview": "{agent} bittet Sie, seinen Plan freizugeben",
         "signOff": "{agent} bittet um Ihre Freigabe",
+        "skillStop": "{agent} bittet Sie, einen Schritt zu genehmigen",
         "nextAgent": "{agent} bittet Sie, den nächsten Agenten zu starten",
         "question": "{agent} stellt Ihnen eine Frage",
         "permission": "{agent} bittet um Ihre Erlaubnis",
@@ -564,7 +548,8 @@
     },
     "controls": {
       "notOpen": "Dieses Arbeitselement ist nicht in Bearbeitung.",
-      "gone": "Dieses Arbeitselement gibt es nicht mehr."
+      "gone": "Dieses Arbeitselement gibt es nicht mehr.",
+      "stepDue": "{agent} hat noch einen Schritt, den Sie genehmigen müssen."
     },
     "start": {
       "label": "Nächster Agent",
@@ -616,7 +601,7 @@
       "pick": "In den Projekteinstellungen eine auswählen"
     },
     "mode": {
-      "autoNote": "Automatisch beantwortet nur, was ab jetzt geöffnet wird, und nur mit MindsHub. Mit Ihrer eigenen Anmeldung oder Ihrem eigenen Schlüssel wartet weiterhin auf Sie, was im Posteingang ankommt. Unabhängig von der Anmeldung läuft jeder Claude-Code-Agent, der ab jetzt startet, im Auto-Modus von Claude Code, der die Anfragen entscheidet, die er kann. Linear, GitHub und Push warten weiterhin auf Sie. Automatisch startet den nächsten Agenten nur, wenn der Vorschlag und die Zeile der Arbeitsart beide einen Agententyp auf MindsHub vorsehen. Ist die Zeile nicht verfügbar, gilt die Standardauswahl. Für Agenten auf MindsHub kann Automatisch weiterhin Pläne genehmigen, Arbeit abnehmen und Fragen mit einer vorgeschlagenen Option beantworten."
+      "autoNote": "Automatisch beantwortet nur, was ab jetzt geöffnet wird, und nur mit MindsHub. Mit Ihrer eigenen Anmeldung oder Ihrem eigenen Schlüssel braucht Sie weiterhin, was im Posteingang ankommt. Unabhängig von der Anmeldung läuft jeder Claude-Code-Agent, der ab jetzt startet, im Auto-Modus von Claude Code, der die Anfragen entscheidet, die er kann. Linear, GitHub und Push brauchen Sie weiterhin. Automatisch startet den nächsten Agenten nur, wenn der Vorschlag und die Zeile der Arbeitsart beide einen Agententyp auf MindsHub vorsehen. Ist die Zeile nicht verfügbar, gilt die Standardauswahl. Für Agenten auf MindsHub kann Automatisch weiterhin Pläne genehmigen, Arbeit abnehmen und Fragen mit einer vorgeschlagenen Option beantworten."
     },
     "startCard": {
       "kind": "Art",
@@ -779,20 +764,21 @@
       "next_agent_ended": "{agent} wurde ohne Übergabe beendet",
       "next_agent_sent_back": "{agent} überarbeitet",
       "sign_off": "{agent} bittet um deine Freigabe",
-      "skill_stop": "{agent} benötigt Ihre Freigabe, um diesen Schritt fortzusetzen",
+      "skill_stop": "{agent} benötigt Ihre Genehmigung, um diesen Schritt fortzusetzen",
       "reaches_people": "{agent} möchte: {target}",
       "draft_pr": "{agent} möchte {target} pushen und auf {repo} einen PR-Entwurf öffnen",
       "linear_ticket": "{agent} möchte das Linear-Ticket für dieses Arbeitselement erstellen",
       "linear_sub_issues": "{agent} möchte die Unteraufgaben von {target} in Linear erstellen",
       "linear_update": "{agent} möchte {target} in Linear aktualisieren"
     },
+    "skillStopStep": "{agent} benötigt Ihre Genehmigung, um nach {step} fortzufahren",
     "trust_pending": "Beantworte die Vertrauensabfrage im Terminal von {agent}",
-    "trustPendingFolder": "{agent} wartet darauf, {target} zu vertrauen",
-    "trustPendingFolders": "{count, plural, one {{agent} wartet darauf, {target} und # weiterem Ordner zu vertrauen} other {{agent} wartet darauf, {target} und # weiteren Ordnern zu vertrauen}}",
-    "trustPendingFolderInside": "{agent} wartet darauf, {target} in {inside} zu vertrauen",
-    "trustPendingFoldersInside": "{count, plural, one {{agent} wartet darauf, {target} in {inside} und # weiterem Ordner zu vertrauen} other {{agent} wartet darauf, {target} in {inside} und # weiteren Ordnern zu vertrauen}}",
+    "trustPendingFolder": "{agent} braucht Sie, um {target} zu vertrauen",
+    "trustPendingFolders": "{count, plural, one {{agent} braucht Sie, um {target} und # weiterem Ordner zu vertrauen} other {{agent} braucht Sie, um {target} und # weiteren Ordnern zu vertrauen}}",
+    "trustPendingFolderInside": "{agent} braucht Sie, um {target} in {inside} zu vertrauen",
+    "trustPendingFoldersInside": "{count, plural, one {{agent} braucht Sie, um {target} in {inside} und # weiterem Ordner zu vertrauen} other {{agent} braucht Sie, um {target} in {inside} und # weiteren Ordnern zu vertrauen}}",
     "setup_pending": "Schließe die Einrichtung von Claude Code im Terminal von {agent} ab",
-    "waiting": "{agent} wartet auf dich",
+    "waiting": "{agent} braucht Sie",
     "report": {
       "findings": "Neuer Befund: {summary}",
       "plan": "Neuer Plan: {summary}",
@@ -849,6 +835,7 @@
     "answer": "Antworten",
     "answersLabel": "Was {stage} fragt",
     "stepsOf": "Schritte von {stage}",
+    "stepsFrom": "{shown}, Schritte von {stage}",
     "doneSteps": "{count, plural, one {# Schritt} other {# Schritte}}",
     "doneStepsLabel": "{count, plural, one {# Schritt erledigt} other {# Schritte erledigt}}",
     "openAsk": "{step} braucht Sie. Antworten öffnen.",

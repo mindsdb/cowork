@@ -111,10 +111,25 @@ describe('Your standards', () => {
       expect(within(rowOf('Writing register')).getByRole('button', { name })).toBeEnabled();
     }
     const review = rowOf('Review rules');
-    expect(within(review).getByText('None. Agents follow their skills only.')).toBeVisible();
+    expect(within(review).getByText('None of your own.')).toBeVisible();
     expect(within(review).getAllByRole('button').map((button) => button.textContent)).toEqual(['Edit', 'Import a file']);
     expect(within(review).getByRole('button', { name: 'Edit Review rules' })).toBeEnabled();
     expect(within(review).getByRole('button', { name: 'Import a file into Review rules' })).toBeEnabled();
+  });
+
+  it("says under each standard whether agents load the user's copy or a team source's", async () => {
+    /* Agents load nothing from whitespace, so a team source's copy gets through. */
+    rows = [standard('coding', 'Run the tests.'), typed('writing', ' \n\t'), standard('review')];
+    renderPane();
+    await screen.findByRole('heading', { name: 'Coding standards' });
+    const own = 'Agents in every Project load this copy, even where a team source has its own.';
+    const team = 'Agents load a team source’s copy in a Project that switches one on.';
+    expect(within(rowOf('Coding standards')).getByText(own)).toBeVisible();
+    expect(within(rowOf('Coding standards')).queryByText(team)).toBeNull();
+    for (const name of ['Writing register', 'Review rules']) {
+      expect(within(rowOf(name)).getByText(team)).toBeVisible();
+      expect(within(rowOf(name)).queryByText(own)).toBeNull();
+    }
   });
 
   it('names where each version came from, by its source and never by a file name alone', async () => {
@@ -143,7 +158,7 @@ describe('Your standards', () => {
     rows = [typed('coding', ' \n\t\u3000'), standard('writing'), standard('review')];
     renderPane();
     const coding = await waitFor(() => rowOf('Coding standards'));
-    expect(within(coding).getByText('None. Agents follow their skills only.')).toBeVisible();
+    expect(within(coding).getByText('None of your own.')).toBeVisible();
     expect(within(coding).getAllByRole('button').map((button) => button.textContent)).toEqual(['Edit', 'Import a file']);
   });
 
@@ -182,7 +197,7 @@ describe('Your standards', () => {
     expect(await within(rowOf('Review rules')).findByRole('alert')).toHaveTextContent(
       'This file is 96,001 bytes. Agents load at most 96,000. Shorten it, or split it across Coding standards and Review rules.');
     expect(saveStandard).not.toHaveBeenCalled();
-    expect(within(rowOf('Review rules')).getByText('None. Agents follow their skills only.')).toBeVisible();
+    expect(within(rowOf('Review rules')).getByText('None of your own.')).toBeVisible();
   });
 
   it('refuses a re-imported file over the bound under its row, before the diff opens', async () => {
@@ -204,7 +219,7 @@ describe('Your standards', () => {
     await importFile(user, 'Import a file into Review rules', 'Review rules', file('big.md', 'x'));
     expect(await within(rowOf('Review rules')).findByRole('alert')).toHaveTextContent(
       'This file is 97,657 bytes. Agents load at most 96,000. Shorten it, or split it across Coding standards and Review rules.');
-    expect(within(rowOf('Review rules')).getByText('None. Agents follow their skills only.')).toBeVisible();
+    expect(within(rowOf('Review rules')).getByText('None of your own.')).toBeVisible();
   });
 
   it('refuses a file that isn’t UTF-8 text, and changes nothing', async () => {
@@ -286,10 +301,12 @@ describe('Your standards', () => {
     await screen.findByRole('heading', { name: 'Coding standards' });
     await user.click(within(rowOf('Coding standards')).getByRole('button', { name: 'Clear Coding standards' }));
     const confirm = await screen.findByRole('dialog', { name: 'Clear Coding standards?' });
+    expect(confirm).toHaveTextContent('Agents stop loading it at their next start, and load a team source’s copy where their Project switches one on. Its earlier versions stay in its history.');
     expect(clearStandard).not.toHaveBeenCalled();
     await user.click(within(confirm).getByRole('button', { name: 'Clear' }));
     expect(clearStandard).toHaveBeenCalledWith('coding');
-    expect(await within(rowOf('Coding standards')).findByText('None. Agents follow their skills only.')).toBeVisible();
+    expect(await within(rowOf('Coding standards')).findByText('None of your own.')).toBeVisible();
+    expect(within(rowOf('Coding standards')).getByText('Agents load a team source’s copy in a Project that switches one on.')).toBeVisible();
   });
 
   it('says when the file on disk is over the bound', async () => {

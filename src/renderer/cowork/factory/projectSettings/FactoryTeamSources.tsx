@@ -17,6 +17,7 @@ import { displayFolder } from '../../terminal/userTerminalLabels';
 import { answerFor, layerBadge, skillState } from '../skills/skillLayerLabels';
 import { readSkillSourceUpdate, type SkillSourceUpdateRead } from '../skills/skillLayersApi';
 import { useSkillLayers } from '../skills/useSkillLayers';
+import { holdsText, listStandards, type StandardKind } from '../standards/standardsApi';
 import { AddTeamSourceDialog } from './AddTeamSourceDialog';
 import { filesOfPatch } from './teamSourcePatch';
 /* The list takes the dialog's Repositories list look and the review file box,
@@ -115,6 +116,36 @@ function SourceChanges({ id, sourceId }: { id: string; sourceId: string }) {
   return <div id={id} className="factory-team-source__changes">{body}</div>;
 }
 
+/* The kinds whose standard of the user's own holds text, which agents load in
+   place of a team source's, or a read that failed. */
+type OwnStandards = { readonly kind: 'read'; readonly held: ReadonlySet<StandardKind> } | { readonly kind: 'failed' };
+
+/* Reads the user's own standards once, when `needed` first holds. Null until
+   the read answers. */
+function useOwnStandards(needed: boolean): OwnStandards | null {
+  const [own, setOwn] = useState<OwnStandards | null>(null);
+  useEffect(() => {
+    if (!needed) return undefined;
+    const controller = new AbortController();
+    listStandards(controller.signal).then(
+      (standards) => {
+        if (controller.signal.aborted) return;
+        setOwn({ kind: 'read', held: new Set(standards.filter(({ text }) => holdsText(text)).map(({ kind }) => kind)) });
+      },
+      () => { if (!controller.signal.aborted) setOwn({ kind: 'failed' }); },
+    );
+    return () => controller.abort();
+  }, [needed]);
+  return own;
+}
+
+/* The key of the line under a switched-on team standard, or null for none. */
+function ownCopyKey(item: SkillLibraryItem, own: OwnStandards | null): string | null {
+  if (!item.standard || own === null) return null;
+  if (own.kind === 'failed') return 'projectSettings.teamSources.ownCopyMayWin';
+  return own.held.has(item.standard) ? 'projectSettings.teamSources.ownCopyUsed' : null;
+}
+
 interface SourceRowsProps extends TeamSourcesOptions {
   readonly source: SkillLibrarySource;
   readonly items: readonly SkillLibraryItem[];
@@ -127,6 +158,8 @@ interface SourceRowsProps extends TeamSourcesOptions {
   readonly checkProblem: string | null;
   /* This project's skill layer answer; null while it is unread. */
   readonly answer: SkillLayerAnswer | null;
+  /* The user's own standards; null while they are unread. */
+  readonly ownStandards: OwnStandards | null;
   /* The sidecar answers the Factory's skill source reads, so Show changes can read the update. */
   readonly changesReadable: boolean;
   readonly onApplied: () => void;
@@ -137,7 +170,8 @@ interface SourceRowsProps extends TeamSourcesOptions {
    kind, with this project's switch. The source's switch reads the same draft
    as the item switches, so it shows mixed while only some of them are on. */
 function SourceRows({
-  source, items, projectId, projectName, selected, onChange, disabled, checkProblem, answer, changesReadable, onApplied, onOpenSkill,
+  source, items, projectId, projectName, selected, onChange, disabled, checkProblem, answer, ownStandards, changesReadable, onApplied,
+  onOpenSkill,
 }: SourceRowsProps) {
   const { t } = useTranslation('factory');
   const changesId = useId();
@@ -219,15 +253,17 @@ function SourceRows({
       /* The team's copy wins for this project only once a saved switch
          reaches the layer read, so an unsaved switch shows no layer. */
       const layer = state?.state === 'resolved' && state.layer === 'team' && state.source_id === source.id ? layerBadge(state) : null;
+      const ownCopy = on ? ownCopyKey(item, ownStandards) : null;
       return <div key={item.id} className="code-project-resource factory-team-source__skill">
         <span className="factory-team-source__skill-text">
           <span className="factory-team-source__skill-title">
             {onOpenSkill && item.kind === 'skill'
               ? <button type="button" className="factory-team-source__skill-name" onClick={() => onOpenSkill(item.name, projectId)}>{item.name}</button>
               : <strong className="factory-team-source__skill-name">{item.name}</strong>}
-            <span className="factory-team-source__kind">{kindLabel(item.kind, t)}</span>
+            <span className="factory-team-source__kind">{kindLabel(item, t)}</span>
           </span>
           {layer && <small>{layer}</small>}
+          {ownCopy && <small>{t(ownCopy)}</small>}
         </span>
         <Switch size="sm" checked={on} disabled={disabled}
           aria-label={t('projectSettings.teamSources.skillInProject', { skill: item.name, project: projectName })}
@@ -242,12 +278,13 @@ function SourceRows({
  * the desktop's catalog (Code mode's Skills Library reads the same one), its
  * revision, Update available with Show changes and Apply, this project's
  * switch for all of its items, and under it this project's switch for each
- * of its skills and instructions. Opening the settings checks every
- * source for updates through the refresh route; a failed check shows on its
- * row only. Apply moves a source for every project that uses it, then reads
- * the sources and this project's skill layers again. The switches edit the
- * dialog's draft, which Save changes sends, because a write of its own would
- * change the project's settings revision under the open draft.
+ * of its skills, standards and instructions, where a switched-on standard
+ * says when the user's own copy is used instead. Opening the settings checks
+ * every source for updates through the refresh route; a failed check shows on
+ * its row only. Apply moves a source for every project that uses it, then
+ * reads the sources and this project's skill layers again. The switches edit
+ * the dialog's draft, which Save changes sends, because a write of its own
+ * would change the project's settings revision under the open draft.
  */
 export function FactoryTeamSources({
   projectId, projectName, selected, onChange, disabled = false, onOpenSkill, checked,
@@ -294,6 +331,8 @@ export function FactoryTeamSources({
     item.origin === 'team' && item.source_id === sourceId && item.kind !== 'workflow'
   ));
 
+  const ownStandards = useOwnStandards(sources.some((source) => itemsOf(source.id).some((item) => item.kind === 'standard')));
+
   let message: ReactNode = null;
   if (library.error) message = <p className="factory-team-sources__message" role="alert">{library.error}</p>;
   else if (library.loading && sources.length === 0) message = <p className="factory-team-sources__message" role="status">{t('projectSettings.teamSources.loading')}</p>;
@@ -306,7 +345,7 @@ export function FactoryTeamSources({
       {sources.map((source) => (
         <SourceRows key={source.id} source={source} items={itemsOf(source.id)} projectId={projectId} projectName={projectName}
           selected={selected} onChange={onChange} disabled={disabled} checkProblem={checkProblems[source.id] ?? null}
-          answer={answer} changesReadable={changesReadable} onOpenSkill={onOpenSkill}
+          answer={answer} ownStandards={ownStandards} changesReadable={changesReadable} onOpenSkill={onOpenSkill}
           onApplied={() => {
             void reloadLibrary();
             reloadLayers();

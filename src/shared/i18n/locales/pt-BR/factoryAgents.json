@@ -84,8 +84,7 @@
     "deleteRecordsOnceStopped": "Excluir registros… (quando parar)",
     "stop": "Parar",
     "stopHint": "Escreve uma nota sobre onde está e depois para. Você pode retomá-lo quando quiser.",
-    "signedOff": "Validado",
-    "sentBack": "Devolvido"
+    "signedOff": "Validado"
   },
   "time": {
     "noNewsSince": "sem novidades desde {day}",
@@ -115,6 +114,7 @@
     "turnCut": "O turno foi interrompido antes de terminar. Envie uma mensagem para continuar.",
     "failed": "Falhou",
     "failedExit": "Falhou: saiu com o código {code}",
+    "notBack": "Não conseguiu voltar",
     "trustNotAccepted": "Falhou: confiança não aceita",
     "managedSettingsRejected": "O Claude Code é encerrado quando as configurações gerenciadas da sua organização são rejeitadas",
     "taskDeleted": "A tarefa foi excluída",

@@ -19,6 +19,9 @@
 //     <origin>/_t/<credential>/ without the view host's shell.
 //   - Otherwise (desktop / local web): mounted by path, as a static bundle
 //     or, for a fullstack app, behind the loopback proxy.
+//   - In the desktop main window with the server's preview listener, a draft
+//     on this server and a static mount load from the listener instead of the
+//     API port (previewListenerUsable).
 
 import { mountArtifactPreview } from '../../api';
 import {
@@ -28,10 +31,18 @@ import {
   loadArtifactRevision,
 } from '../../lib/artifactWorkspaceApi';
 import { absoluteDraftUrl, inlineArtifactFrameDocument } from './workspace/inlineArtifactFrame';
-import { draftLinksWithdrawal, draftLinkUrl } from '../../lib/draftLinkRules';
+import {
+  draftLinksWithdrawal,
+  draftLinkUrl,
+  draftRouteParts,
+  previewListenerPage,
+  previewListenerUrl,
+} from '../../lib/draftLinkRules';
 import { setDraftLinks } from '../../../lib/draftLinks';
+import { previewListenerUsable } from '../../../lib/previewListener';
 import { inlineHtmlFromApi } from '../../lib/inlineHtmlAssets';
 import { artifactFrameName } from './useArtifactFrameName';
+import { listenerBaseFor } from './listenerBase';
 import { withOnlineImages } from './onlineImageProxy';
 import { BACKEND_ARTIFACT_TYPES } from '../../lib/artifactKinds';
 import { getAccessToken, host } from '../../../platform/host';
@@ -134,6 +145,13 @@ export function usesDraftLink(artifact, draftLinksOn) {
 function withFlags(url, cacheVersion, withCommentLayer) {
   const versioned = withArtifactVersion(url, cacheVersion);
   return withCommentLayer ? withArtifactCommentFlag(versioned) : versioned;
+}
+
+// A failure here fails the preview rather than falling back to the API port.
+// The listener's cached answer is dropped, so a reload asks the server again.
+function previewLinkError(error, message) {
+  host.forgetPreviewListener();
+  return new HtmlPreviewError(message, { cause: error, stage: 'preview-link' });
 }
 
 /**
@@ -241,7 +259,30 @@ async function loadHtmlPreviewSource({
     // desktop loopback injects it at the network layer.
     const shouldNavigate = !canFetchDraftWithCredentials(rawUrl, host.getApiOrigin())
       || draftNavigationIsAuthorized(host.isElectron, host.isLocalApiOrigin());
-    if (shouldNavigate) return result({ url: fetchUrl });
+    if (shouldNavigate) {
+      // On this server with the desktop injecting the bearer: the case the
+      // listener replaces. Any other navigable URL keeps its own route.
+      if (canFetchDraftWithCredentials(rawUrl, host.getApiOrigin())) {
+        try {
+          // The draft URL names the project and artifact the page comes
+          // from; the card may lack an id or name another project.
+          const ref = await previewListenerUsable()
+            ? draftRouteParts(draftPreviewUrl) || artifactWorkspaceRef(artifact)
+            : null;
+          // With no identity from either, no link can be asked for, and the
+          // draft keeps its API URL.
+          if (ref) {
+            const link = await createDraftLink(ref.projectRef, ref.artifactId);
+            const page = previewListenerPage(previewListenerUrl(link?.url), draftPreviewUrl);
+            // Checked again: this is the string the frame gets.
+            return result({ url: withFlags(previewListenerUrl(page), cacheVersion, withCommentLayer) });
+          }
+        } catch (e) {
+          throw previewLinkError(e, draftPreviewErrorMessage(e, tr('viewer.loadDraftFailed')));
+        }
+      }
+      return result({ url: fetchUrl });
+    }
     // Org deployment: the forward-auth ingress in front of the drafts route
     // reads only `Authorization: Bearer`, which a frame navigation cannot
     // send, so the draft is fetched and rendered through srcdoc.
@@ -277,7 +318,7 @@ async function loadHtmlPreviewSource({
   } catch (e) {
     throw new HtmlPreviewError(e?.message || tr('viewer.loadFailed'), { cause: e, stage: 'mount' });
   }
-  const { kind, url, artifactDir, port, proxyUrl, backendRunning, launchError } = mounted || {};
+  const { kind, url, previewUrl, artifactDir, port, proxyUrl, backendRunning, launchError } = mounted || {};
   if (kind === 'proxy') {
     if (!artifactDir) throw new HtmlPreviewError(tr('viewer.noArtifactDir'), { stage: 'mount' });
     if (backendRunning === false) {
@@ -300,6 +341,16 @@ async function loadHtmlPreviewSource({
     });
   }
   if (!url) throw new HtmlPreviewError(tr('viewer.noMountUrl'), { stage: 'mount' });
+  if (kind === 'static' && previewUrl) {
+    try {
+      if (await previewListenerUsable()) {
+        return result({ url: withFlags(previewListenerUrl(previewUrl), cacheVersion, withCommentLayer) });
+      }
+    } catch (e) {
+      // Not the error's own message: a refused link's speaks of a draft.
+      throw previewLinkError(e, tr('viewer.loadFailed'));
+    }
+  }
   // The inert comment bridge goes into the first URL whenever asked for, so
   // transport readiness can change without swapping the frame's `src`.
   return result({ url: withFlags(url, cacheVersion, withCommentLayer) });
@@ -313,17 +364,24 @@ async function loadHtmlPreviewSource({
  * version shows the images it had; a server without the revision files
  * route, or a revision saved before revisions kept their files, falls back
  * to the current draft's, as before. Resolves to `{ doc, frameName }`; it
- * never navigates.
+ * never navigates. With the desktop's preview listener, the document's
+ * `<base>` is the revision's folder there and the frame gets no name.
  *
  * @param {{ artifact: object, revisionId: string, signal?: AbortSignal }} options
  */
 export async function loadHtmlRevision({ artifact, revisionId, signal }) {
-  // The frame is a srcdoc: only what wasn't inlined loads from the server,
-  // against the draft's folder or the revision's files.
-  const frameName = artifactFrameName(absoluteDraftUrl(artifact?.draftUrl || ''));
+  // The frame is a srcdoc: only what wasn't inlined loads from the server, from
+  // the revision's folder on the listener where it is used, else against the
+  // draft's folder or the revision's files on the API.
+  const listenerAnswer = listenerBaseFor(artifact?.draftUrl || '', { revisionId });
+  // A frame based on the listener needs no name: its link carries the access.
+  const frameName = listenerAnswer.then(({ usable }) => (
+    usable ? undefined : artifactFrameName(absoluteDraftUrl(artifact?.draftUrl || ''))
+  ));
+  let listener;
   let revision;
   try {
-    revision = await loadArtifactRevision(artifact, revisionId);
+    [listener, revision] = await Promise.all([listenerAnswer, loadArtifactRevision(artifact, revisionId)]);
   } catch (e) {
     throw new HtmlPreviewError(draftPreviewErrorMessage(e, tr('viewer.loadFailed')), { cause: e, stage: 'revision' });
   }
@@ -332,6 +390,7 @@ export async function loadHtmlRevision({ artifact, revisionId, signal }) {
   const html = await inlineArtifactFrameDocument(content, absoluteDraftUrl(artifact?.draftUrl || ''), {
     signal,
     revisionId: revision?.id || revisionId,
+    ...(listener.usable ? { base: listener.baseUrl } : {}),
   });
   return { doc: limitArtifactFrames(html), frameName: await frameName };
 }

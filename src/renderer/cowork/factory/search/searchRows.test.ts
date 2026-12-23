@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import i18n, { changeLocale } from '../../../lib/i18n';
 import type { FactoryAgentHit, FactoryMessageHit, FactoryPageHit, FactorySearchHit, FactoryWorkItemHit } from '../../../../shared/factory-contract';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
-import { agent, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
+import { agent, ask, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
 import type { InboxSnapshot } from '../inbox/inboxModel';
 import { searchGroups } from './searchRows';
 import { parseFactorySearchResponse } from './searchResponse';
@@ -26,6 +26,36 @@ function rows(hits: FactorySearchHit[], locale = 'en', models?: ModelPickerSourc
 it('shares the Inbox standing and first-agent rules for idle and draft work', () => {
   expect(rows([item])[0].subtitle).toMatch(/ · Idle$/);
   expect(rows([{ ...item, state: 'draft' }])[0].subtitle).toBe('PR review · PR review · Draft');
+});
+
+it("names a step its skill declares by the skill's label, and any other step by Factory's name", () => {
+  const plan: FactoryWorkItemHit = { ...item, work_kind: 'feature', agent_step: 'ux', agent_step_label: 'Design', running: true };
+  expect(rows([plan])[0].subtitle).toContain('Design');
+  expect(rows([plan])[0].subtitle).not.toContain('ux');
+  for (const agent_step_label of [null, undefined]) {
+    expect(rows([{ ...plan, agent_step: 'ticket_draft', agent_step_label }])[0].subtitle).toContain('Ticket draft');
+  }
+});
+
+it('names no step the user already answered, where the snapshot lists the work item at that step', () => {
+  const plan: FactoryWorkItemHit = { ...item, work_kind: 'feature', flow_step: 'start_work', agent_step: 'ux', agent_step_label: 'Design', running: true };
+  const at = (step: string, approved_stops: string[]) => snapshot({
+    work_items: [workItem(1, { id: item.id, work_kind: 'feature', flow_step: 'start_work', agent_step: step, session_ids: ['plan'] })],
+    sessions: [agent('plan', item.id, { flow_agent: 'start_work', approved_stops, stage_steps: [{ id: 'ux', label: 'Design', kind: 'stop' }] })],
+  });
+  expect(rows([plan], 'en', undefined, at('ux', []))[0].subtitle).toContain('Design');
+  expect(rows([plan], 'en', undefined, at('ux', ['ux']))[0].subtitle).not.toContain('Design');
+  expect(rows([plan], 'en', undefined, at('draft', ['ux']))[0].subtitle).toContain('Design');
+});
+
+it("reads the stop of the work item's newest Plan, whatever order the snapshot lists its agents in", () => {
+  const plan: FactoryWorkItemHit = { ...item, work_kind: 'feature', flow_step: 'start_work', agent_step: 'ux', agent_step_label: 'Design', running: true };
+  const planner = (id: string, approved_stops: string[]) =>
+    agent(id, item.id, { flow_agent: 'start_work', approved_stops, stage_steps: [{ id: 'ux', label: 'Design', kind: 'stop' }] });
+  const work_items = [workItem(1, { id: item.id, work_kind: 'feature', flow_step: 'start_work', agent_step: 'ux', session_ids: ['z-first', 'a-second'] })];
+  expect(rows([plan], 'en', undefined, snapshot({ work_items, sessions: [planner('a-second', []), planner('z-first', ['ux'])] }))[0].subtitle).toContain('Design');
+  expect(rows([plan], 'en', undefined, snapshot({ work_items, sessions: [planner('a-second', ['ux']), planner('z-first', [])] }))[0].subtitle)
+    .not.toContain('Design');
 });
 
 it.each(['done', 'combined', 'dropped'] as const)('shows %s without treating the last edit as a closure date', state => {
@@ -118,7 +148,7 @@ it('dates a to-do and a message as every Factory date reads, with the full date 
 });
 
 it('reads a work item hit, which carries no number, and drops the number an older sidecar sends', () => {
-  const read = [{ ...item, project_id: null, project_name: null }];
+  const read = [{ ...item, agent_step_label: null, project_id: null, project_name: null }];
   expect(parseFactorySearchResponse({ results: [item] }).results).toEqual(read);
   expect(parseFactorySearchResponse({ results: [{ ...item, number: 1 }] }).results).toEqual(read);
 });
@@ -152,4 +182,14 @@ it('names the sign-in an agent runs on, as its own info line does, from the hit�
   expect(rows([agent], 'en', models)[0].subtitle).toBe('On Restore tests · Claude · your sign-in · Opus 5.5 · Xhigh');
   expect(rows([{ ...agent, launch_mode: 'mindshub' }], 'en', models)[0].subtitle).toBe('On Restore tests · Claude · MindsHub · Opus 5.5 · Xhigh');
   expect(rows([{ ...agent, launch_mode: null }], 'en', models)[0].subtitle).toBe('On Restore tests · Claude · Opus 5.5 · Xhigh');
+});
+
+it('highlights an agent by the state its row reads, not by the group the sidecar files it in', () => {
+  const id = workItemUuid(1);
+  const inbox = snapshot({ work_items: [workItem(1, { flow_step: 'build' })],
+    sessions: [agent('b1', id, { group: 'idle', state: 'idle' })],
+    open_asks: [ask('so', { kind: 'sign_off', session_id: 'b1', work_item_id: id })] });
+  const hit: FactoryAgentHit = { type: 'agent', id: 'b1', title: 'build-8cb51212', work_item_title: item.title, harness: 'claude_code',
+    model: null, effort: null, state: 'idle', group: 'idle' };
+  expect(rows([hit], 'en', undefined, inbox)[0]).toMatchObject({ statusLabel: 'Needs you', needsAttention: true });
 });

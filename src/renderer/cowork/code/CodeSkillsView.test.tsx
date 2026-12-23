@@ -268,6 +268,24 @@ describe('CodeSkillsView', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
+  it('names a team standard by its kind, and says only Factory agents load it', async () => {
+    const path = 'standards/coding-standards.md';
+    skillLibrary.mockResolvedValue({ ...structuredClone(library), items: [...structuredClone(library.items), {
+      id: `engineering:${path}`, kind: 'standard', standard: 'coding', name: 'coding-standards.md', description: '', origin: 'team',
+      source_id: 'engineering', source_name: 'Engineering standards', path, enabled: true, enabled_project_ids: ['project-one', 'project-two'],
+    }] });
+    const user = userEvent.setup();
+    renderSkills();
+    expect(await screen.findByText('Coding standards')).toBeInTheDocument();
+    expect(screen.getAllByText(/Only Factory agents load it\./)).toHaveLength(1);
+    expect(screen.getByText(`${path} · Only Factory agents load it.`)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '2 projects' }));
+    const dialog = screen.getByRole('dialog', { name: 'coding-standards.md' });
+    expect(within(dialog).getByText('Only Factory agents load it.')).toBeInTheDocument();
+    expect(within(dialog).queryByText('Make this available to tasks in the selected Code Projects.')).toBeNull();
+  });
+
   it('cannot be closed from the X while project assignment is saving', async () => {
     let finish: () => void = () => {};
     setSkillSourceProjects.mockReturnValueOnce(new Promise<void>((resolve) => { finish = resolve; }));
