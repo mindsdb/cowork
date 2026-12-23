@@ -8,10 +8,10 @@
    This module imports only what b01853b9 had, apart from types, which no
    run loads, so the table in src/main/factory/permission-reading.test.ts
    runs it at the head, and the same module ran once in an export of
-   b01853b9 to capture the base column (captureBase below). What b01853b9
-   lacks, settingsStopStart, and what takes another reading there,
-   readingSkipsAsks, are looked up at run time (startOffFor and skipsAsksFor
-   below). */
+   b01853b9 to capture the base column (captureBase below). What only one of
+   the two commits has is looked up at run time: settingsStopStart, which
+   b01853b9 lacks (startOffFor below), and readingSkipsAsks, which the head
+   lacks (skipsAsksFor below). */
 import { execFile } from 'node:child_process';
 import { chmod, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -94,6 +94,9 @@ export interface CodexCell {
   /* ~/.codex/config.toml. */
   readonly config?: string;
   readonly codex: CodexAsks;
+  /* Why the head's launch refuses the file before Codex starts, or missing
+     where it launches. */
+  readonly launchRefuses?: 'codex_config_retired_setting' | 'codex_config_invalid_setting' | 'config_unreadable';
 }
 
 const settings = (defaultMode: unknown): string => JSON.stringify({ permissions: { defaultMode } });
@@ -175,15 +178,16 @@ export const CODEX_CELLS: readonly CodexCell[] = [
   { name: 'no config.toml', codex: 'asks' },
   { name: 'on-request', config: 'approval_policy = "on-request"\n', codex: 'asks' },
   { name: 'on-request with workspace-write', config: 'approval_policy = "on-request"\nsandbox_mode = "workspace-write"\n', codex: 'asks' },
-  { name: 'untrusted', config: 'approval_policy = "untrusted"\n', codex: 'asks' },
+  { name: 'untrusted', config: 'approval_policy = "untrusted"\n', codex: 'asks', launchRefuses: 'codex_config_retired_setting' },
   { name: 'never', config: 'approval_policy = "never"\n', codex: 'skips_asks' },
   { name: 'danger-full-access', config: 'sandbox_mode = "danger-full-access"\n', codex: 'skips_asks' },
   { name: 'never with danger-full-access', config: 'approval_policy = "never"\nsandbox_mode = "danger-full-access"\n', codex: 'skips_asks' },
   { name: 'default_permissions = ":workspace"', config: 'approval_policy = "on-request"\ndefault_permissions = ":workspace"\n', codex: 'asks' },
-  { name: 'never with a custom profile', config: 'approval_policy = "never"\ndefault_permissions = "wide"\n', codex: 'skips_asks' },
-  { name: 'untrusted with danger-full-access', config: 'approval_policy = "untrusted"\nsandbox_mode = "danger-full-access"\n', codex: 'unverified' },
-  { name: 'a granular approval table', config: '[approval_policy.granular]\nsandbox_approval = false\n', codex: 'unverified' },
-  { name: 'an unparseable config.toml', config: 'approval_policy = \n', codex: 'asks' },
+  { name: 'never with a custom profile', config: 'approval_policy = "never"\ndefault_permissions = "wide"\n', codex: 'skips_asks', launchRefuses: 'codex_config_invalid_setting' },
+  { name: 'untrusted with danger-full-access', config: 'approval_policy = "untrusted"\nsandbox_mode = "danger-full-access"\n', codex: 'unverified',
+    launchRefuses: 'codex_config_retired_setting' },
+  { name: 'a granular approval table', config: '[approval_policy.granular]\nsandbox_approval = false\n', codex: 'unverified', launchRefuses: 'codex_config_invalid_setting' },
+  { name: 'an unparseable config.toml', config: 'approval_policy = \n', codex: 'asks', launchRefuses: 'config_unreadable' },
 ];
 
 /* Whether Claude Code, started on a cell's files, sends the Inbox no asks. */
@@ -677,7 +681,8 @@ export async function sideloadCell(cell: SideloadCell, parent: string): Promise<
   const sidecarAnswer = { sideload_locked: cell.locked, project_folder: cell.folder === 'project_folder' };
   const gives = sidecarGives(cell.folder, cell.agent);
 
-  /* `claude mcp add|remove --scope local cowork`, filed as Claude Code files it. */
+  /* `claude mcp add|add-json|remove --scope local cowork`, filed as Claude Code
+     files it. The commits this table compares add the entry either way. */
   async function runClaude(_claude: string, args: readonly string[], cwd: string): Promise<boolean> {
     const key = await claudeEntryKey(cwd);
     const config = JSON.parse(await exists(configFile) ? await readFile(configFile, 'utf8') : '{}');
@@ -686,6 +691,9 @@ export async function sideloadCell(cell: SideloadCell, parent: string): Promise<
     if (args[1] === 'add') {
       if (servers.cowork) return false;
       servers.cowork = { type: 'stdio', command: args.at(-1), args: [], env: {} };
+    } else if (args[1] === 'add-json') {
+      if (servers.cowork) return false;
+      servers.cowork = JSON.parse(args.at(-1)!);
     } else {
       if (!servers.cowork) return false;
       delete servers.cowork;

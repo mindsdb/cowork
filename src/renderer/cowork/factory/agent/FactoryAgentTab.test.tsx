@@ -1887,19 +1887,21 @@ describe("the Terminal's lines", () => {
     expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled();
   });
 
-  it('promise no ask before a push or GitHub write in a folder Cowork wrote no rules into', async () => {
+  it('say that the sandbox and the person’s own Codex rules decide what asks in a folder Cowork wrote no rules into', async () => {
     await shown({ ...CODEX, trustStep: true, noWriteAsks: true });
     const line = 'Codex runs Cowork’s hooks only once it trusts them. Pick “Trust all and continue” in Codex, or trust them in /hooks, '
-      + 'then click Start. Cowork made no worktree for this agent, so Codex won’t ask you before a git push or GitHub write here. '
+      + 'then click Start. Cowork made no worktree for this agent, so Cowork’s rules for git push and GitHub writes don’t apply here. '
+      + 'Codex’s sandbox and your own Codex rules decide what asks you. '
       + 'Codex opened with no start line.';
     expect(screen.getByRole('status', { name: line })).toBeVisible();
     expect(band()).toBeNull();
   });
 
-  it('promise no ask in a folder Cowork wrote no rules into, and offer Resume, for a trust step opened in place of a resume', async () => {
+  it('say the same in a folder Cowork wrote no rules into, and offer Resume, for a trust step opened in place of a resume', async () => {
     await shown({ ...CODEX, trustStep: true, noWriteAsks: true, resumesConversation: true });
     const line = 'Codex runs Cowork’s hooks only once it trusts them. Pick “Trust all and continue” in Codex, or trust them in /hooks, '
-      + 'then click Resume. Cowork made no worktree for this agent, so Codex won’t ask you before a git push or GitHub write here. '
+      + 'then click Resume. Cowork made no worktree for this agent, so Cowork’s rules for git push and GitHub writes don’t apply here. '
+      + 'Codex’s sandbox and your own Codex rules decide what asks you. '
       + 'Resume continues its conversation.';
     const trust = screen.getByRole('status', { name: line });
     expect(within(trust).getByRole('button', { name: 'Resume' })).toBeEnabled();

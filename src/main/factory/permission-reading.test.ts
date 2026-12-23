@@ -9,13 +9,14 @@ vi.mock('../../shared/diagnostics', () => ({ diagnostic: diagnosticMock }));
 import { readFileSync, writeFileSync } from 'node:fs';
 import {
   bridgeReadsPermission, CLAUDE_AGENTS, CLAUDE_CELLS, CLAUDE_CODE_VERSION, claudeCellReading, claudeSkipsAsks, CODEX_AGENTS, CODEX_CELLS,
-  codexCellReading, codexTabLaunches, launchCell, launchText, layOut, type LaunchCapture, type Launched,
+  cellSources, codexCellReading, codexTabLaunches, launchCell, launchText, layOut, type CellLayout, type LaunchCapture, type Launched,
 } from '../../../tests/helpers/permissionBothWays';
 import { hostedAgentsRun } from '../../shared/factory-launch';
 import {
-  codexLaunchAsks, settingsStopStart, type ClaudePermissionReading, type CodexPermissionReading, type PermissionReading,
+  codexLaunchAsks, retiredApprovalPolicy, settingsStopStart, type ClaudePermissionReading, type CodexPermissionReading, type PermissionReading,
   type PermissionReadRequest,
 } from '../../shared/factory-permission';
+import { codexConfigChecks, readCodexLaunchConfig } from './codex-config';
 import { diskConfigFiles, type ConfigFiles } from './permission-keys';
 import {
   codexLocations,
@@ -802,12 +803,16 @@ describe('hostedAgentsRun', () => {
    before the card kept Start off on a reading: its warnings, its Start
    before the go and its launches, in the fixture below. The base's Codex
    warning is checked against what Codex itself does with its files, never
-   against the reader. At the head neither harness's card warns: Manual's
-   launch asks in the Inbox on every file Claude Code starts on, and a Codex
-   launch's flags outrank every file a Codex cell writes. The head's Start before
-   the go is checked against whether the launch refuses a file the reading
-   names. No launch changes from the base. The engine cells live in
-   cowork-server's tests/factory/test_permission_setting.py.
+   against the reader. At the head neither harness's card warns that the asks
+   skip the Inbox: Manual's launch asks in the Inbox on every file Claude Code
+   starts on, and a Codex launch's flags outrank every file a Codex cell
+   writes and Codex starts on. The launch refuses the other Codex files
+   before Codex starts, and their rows say so (launchRefuses). The card's
+   line says so too, apart from a value Codex never took, which the reading
+   doesn't carry. The head's Start before the go is checked against whether
+   the launch refuses a file the reading names. No launch changes from the
+   base. The engine cells live in cowork-server's
+   tests/factory/test_permission_setting.py.
    BOTH_WAYS_TABLE=<file> writes the rows for the report. */
 describe('the permission line, both ways', () => {
   /* Captured by captureBase() in an export of that commit (git archive),
@@ -856,17 +861,36 @@ describe('the permission line, both ways', () => {
     });
   }
 
+  function headLaunch(refusal: string | null): string {
+    if (!codexTabLaunches()) return 'no launch';
+    return refusal === null ? 'launches' : `refused: ${refusal}`;
+  }
+
+  /* Why the launch refuses a Codex cell's files before Codex starts, from the
+     launch's own read of them, or null where it starts Codex. */
+  async function codexRefusal(layout: CellLayout): Promise<string | null> {
+    const { env, homeDir, codexAdminFiles } = cellSources(layout, CLAUDE_CODE_VERSION);
+    const config = await readCodexLaunchConfig(env, homeDir, null, diskConfigFiles, codexAdminFiles);
+    if (config === null) return 'config_unreadable';
+    return codexConfigChecks(config).find((check) => check.level === 'refusal')?.code ?? null;
+  }
+
   for (const agent of CODEX_AGENTS) {
     it.each(CODEX_CELLS.map((cell) => [cell.name, cell] as const))(`Codex, ${agent}: %s`, async (_name, cell) => {
       const layout = await layOut(cell, parent);
-      expect(codexLaunchAsks(codexOf(await codexCellReading(layout)))).toBe('on_request');
+      const reading = codexOf(await codexCellReading(layout));
+      const asks = codexLaunchAsks(reading);
+      expect(asks).toBe('on_request');
+      const refusal = await codexRefusal(layout);
+      expect(refusal).toBe(cell.launchRefuses ?? null);
+      expect(reading.unknown !== null || retiredApprovalPolicy(reading)).toBe(refusal !== null && refusal !== 'codex_config_invalid_setting');
       const atBase = base.codex.find((row) => row.cell === cell.name);
       if (!atBase) throw new Error(`The base fixture has no reading for "${cell.name}"`);
       if (cell.codex !== 'unverified') expect(atBase.warns).toBe(cell.codex === 'skips_asks');
       rows.push({
         harness: 'Codex · your sign-in', agent, setting: cell.name, skips_asks: cell.codex === 'unverified' ? null : cell.codex === 'skips_asks',
-        base_warns: atBase.warns, head_warns: false, base_launch: base.codexTabLaunches ? 'launches' : 'no launch',
-        head_launch: codexTabLaunches() ? 'launches' : 'no launch', ask_in_inbox_launch: null,
+        base_warns: atBase.warns, head_warns: asks !== 'on_request', base_launch: base.codexTabLaunches ? 'launches' : 'no launch',
+        head_launch: headLaunch(refusal), ask_in_inbox_launch: null,
       });
     });
   }

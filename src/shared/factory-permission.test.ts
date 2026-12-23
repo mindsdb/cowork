@@ -289,21 +289,18 @@ describe('the recommendation', () => {
       ?.start).toEqual({ kind: 'profile', defaultPermissions: ':read-only', approvalPolicy: 'on-request' });
   });
 
-  it('recommends nothing on approval_policy = "untrusted" from config.toml or the managed file, or on a reading it couldn’t make', () => {
+  it('recommends nothing on approval_policy = "untrusted" from any file, or on a reading it couldn’t make', () => {
     const managed = { layer: 'managed', path: '/etc/codex/managed_config.toml' } as const;
+    const system = { layer: 'system', path: '/etc/codex/config.toml' } as const;
     for (const agent of AGENTS) {
       for (const reading of [
         codex({ approvalPolicy: 'untrusted' }), codex({ approvalPolicy: 'untrusted', adminFile: managed }),
+        codex({ approvalPolicy: 'untrusted', adminFile: system }),
         codex({ unknown: 'unreadable' }), codex({ unknown: 'legacy_profile' }),
       ]) {
         expect(codexRecommendation(agent, reading)).toBeNull();
       }
     }
-  });
-
-  it('recommends a setting on approval_policy = "untrusted" from the system file, which config.toml can outrank', () => {
-    const reading = codex({ approvalPolicy: 'untrusted', adminFile: { layer: 'system', path: '/etc/codex/config.toml' } });
-    expect(codexRecommendation('answer', reading)?.start).toEqual({ kind: 'sandbox', sandboxMode: 'read-only', approvalPolicy: 'on-request' });
   });
 });
 

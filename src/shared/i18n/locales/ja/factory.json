@@ -120,8 +120,8 @@
       "notesHelp": "ライブラリのページから送ったメモへの回答を知らせます。",
       "parts": "一部の作業が完了したとき",
       "partsHelp": "Buildが作業を複数のパートに分けた場合に通知します。",
-      "badge": "応答待ちの依頼数を表示",
-      "badgeHelp": "ルールカードは作業を止めないため、件数には含まれません。",
+      "badge": "応答待ちの依頼がある間、ドットを表示",
+      "badgeHelp": "ルールカードは作業を止めないため、ドットは表示されません。",
       "loadFailed": "通知設定を読み込めませんでした。",
       "saveFailed": "変更を保存できませんでした。もう一度お試しください。"
     },
@@ -774,7 +774,12 @@
       "cut": {
         "restart": "回答する前にエージェントが再起動したため、待機をやめました。",
         "quit": "回答する前にエージェントが Cowork によって停止されたため、待機をやめました。",
-        "timeout": "エージェントは10分後に待機をやめました。"
+        "timeout": "エージェントは、回答する前に待機をやめました。"
+      },
+      "refusals": {
+        "agent_stopped": "このエージェントは停止されています。チャットでメッセージを送って再開してから、もう一度お試しください。",
+        "folder_moved": "別のエージェントがこのエージェントのフォルダーを使用しています。このエージェントのチャットを開いてフォルダーを取り戻してから、もう一度お試しください。",
+        "queue_full": "このエージェントのメッセージキューがいっぱいです。空きができたら、もう一度お試しください。"
       },
       "heading": {
         "plan": "プランの承認が中断されました",
@@ -1233,8 +1238,8 @@
     "trustHooksResume": "CodexがCoworkのフックを信頼している場合にのみ、git pushとGitHubへの書き込みの前に毎回確認されます。Codexで「Trust all and continue」を選ぶか、/hooksで信頼してから、「再開」をクリックしてください。「再開」をクリックすると、その会話の続きから始まります。",
     "trustHooksNotListed": "Codexのフックがオフになっているか、読み込まれていません。CodexにCoworkのフックが1つも表示されないため、git pushやGitHubへの書き込みの前に確認できません。Codexのconfig.tomlでフックをオンにしてから、「開始」をクリックしてください。Codexは開始行なしで開きました。",
     "trustHooksNotListedResume": "Codexのフックがオフになっているか、読み込まれていません。CodexにCoworkのフックが1つも表示されないため、git pushやGitHubへの書き込みの前に確認できません。Codexのconfig.tomlでフックをオンにしてから、「再開」をクリックしてください。「再開」をクリックすると、その会話の続きから始まります。",
-    "trustHooksNoWriteAsks": "CodexはCoworkのフックを信頼した場合にのみ実行します。Codexで「Trust all and continue」を選ぶか、/hooksで信頼してから、「開始」をクリックしてください。Coworkはこのエージェント用のワークツリーを作成していないため、ここではgit pushやGitHubへの書き込みの前にCodexは確認しません。Codexは開始行なしで開きました。",
-    "trustHooksNoWriteAsksResume": "CodexはCoworkのフックを信頼した場合にのみ実行します。Codexで「Trust all and continue」を選ぶか、/hooksで信頼してから、「再開」をクリックしてください。Coworkはこのエージェント用のワークツリーを作成していないため、ここではgit pushやGitHubへの書き込みの前にCodexは確認しません。「再開」をクリックすると、その会話の続きから始まります。",
+    "trustHooksNoWriteAsks": "CodexはCoworkのフックを信頼した場合にのみ実行します。Codexで「Trust all and continue」を選ぶか、/hooksで信頼してから、「開始」をクリックしてください。Coworkはこのエージェント用のワークツリーを作成していないため、git pushとGitHubへの書き込みに関するCoworkのルールはここでは適用されません。何を確認するかは、Codexのサンドボックスとあなた自身のCodexのルールが決めます。Codexは開始行なしで開きました。",
+    "trustHooksNoWriteAsksResume": "CodexはCoworkのフックを信頼した場合にのみ実行します。Codexで「Trust all and continue」を選ぶか、/hooksで信頼してから、「再開」をクリックしてください。Coworkはこのエージェント用のワークツリーを作成していないため、git pushとGitHubへの書き込みに関するCoworkのルールはここでは適用されません。何を確認するかは、Codexのサンドボックスとあなた自身のCodexのルールが決めます。「再開」をクリックすると、その会話の続きから始まります。",
     "startAgainFailed": "このエージェントを開始できませんでした。",
     "startAgainUntrusted": "CodexはまだCoworkのフックを信頼していません。Codexで信頼してから、もう一度お試しください。",
     "startAgainNotListed": "Codexのフックはまだオフになっているか、読み込まれていません。Codexのconfig.tomlでオンにしてから、もう一度お試しください。",
@@ -1453,7 +1458,7 @@
       "spawn_failed": "{cli}が開始しませんでした",
       "branch_missing": "Coworkはこの開始の前に作業項目のブランチを作成しませんでした",
       "port_name_reserved": "プロジェクトのポート名が、エージェントに必要な変数を置き換えてしまいます",
-      "permission_changed": "このカードの表示後に、コードプロジェクトの権限モードが変更されました",
+      "permission_changed": "カードが開いた後に、この開始に使う権限設定が変更されました",
       "work_item_mode_changed": "このカードの表示後に、作業項目のモードが変更されました",
       "own_login_changed": "実行環境が現在 MindsHub の外にあります。「開始」をクリックして起動してください",
       "sideload_unconfirmed": "スキルとCoworkのツールなしで開始されるところでしたが、この開始ではその理由が表示されていませんでした。「開始」をクリックすると警告が表示されます",
@@ -2043,11 +2048,11 @@
     "untrustedManaged": "Codex は {file} が設定している {setting} をサポートしなくなったため、これがあると起動しません。そのファイルを変更できるのは管理者だけです。",
     "askInInboxClaude": "{agent}は Claude Code の default モードで起動するため、権限の確認は受信トレイに届きます。",
     "autoModeClaude": "{agent}は Claude Code の auto モードで起動し、判断できる権限の確認はこのモードが判断します。Linear、GitHub、push は引き続き受信トレイで確認します。",
-    "codexAsks": "{agent}はサンドボックスの外で何かを実行する前に確認し、その確認は受信トレイに届きます。",
-    "codexAuto": "{agent}は手動モードと同じように起動します。サンドボックスの外で何かを実行する前に確認し、その確認は受信トレイに届きます。",
+    "codexAsks": "{agent}は、あなた自身のCodexのルールが許可するものを除き、サンドボックスの外で何かを実行する前に確認します。その確認は受信トレイに届きます。",
+    "codexAuto": "{agent}は手動モードと同じように起動します。あなた自身のCodexのルールが許可するものを除き、サンドボックスの外で何かを実行する前に確認します。その確認は受信トレイに届きます。",
     "codexManagedNever": "{agent}は Codex の確認なしで実行されるため、受信トレイに確認は届きません。管理者が {setting} を設定しています。",
     "engineAsks": "{agent}は、あなたがプランを承認するまで読み取り専用で実行されます。その後は、サンドボックスの外で何かを実行する前に確認し、その確認は受信トレイに届きます。",
-    "engineAuto": "{agent}は手動モードと同じように起動します。MindsHub の Codex は、自動レビューでは push の判断をあなたに残せないためです。プランが承認されるまでは読み取り専用で実行され、その後の確認は受信トレイに届きます。",
+    "engineAuto": "{agent}は手動モードと同じように起動します。MindsHub の Codex が自分の確認に自分で答えると、push も承認できてしまうためです。プランが承認されるまでは読み取り専用で実行され、その後の確認は受信トレイに届きます。",
     "engineReadOnlyAgent": "{agent}はコードを変更しないため、読み取り専用で実行されます。サンドボックスの外で何かを実行するリクエストは、Cowork が確認なしで拒否します。",
     "engineReadOnlyProject": "コードプロジェクトが読み取り専用のため、{agent}も読み取り専用で実行されます。サンドボックスの外で何かを実行するリクエストは、Cowork が確認なしで拒否します。"
   },

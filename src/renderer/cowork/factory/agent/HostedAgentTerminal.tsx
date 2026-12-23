@@ -57,11 +57,11 @@ const TRUST_LINES = {
    process exited before Cowork restarted. `hooksNotListed`: Codex listed
    none of Cowork's hooks when the step opened, so its line says to turn
    Codex's hooks on, since Codex offers no trust to pick. `noWriteAsks`:
-   Cowork wrote no rules into the agent's folder, so the line promises no
-   ask before a git push or GitHub write. `resumes`: a trust step opened in
-   place of a resume, whose button reads Resume, resumes the conversation and
-   owes no start line; after a go's launch the button reads Start and sends
-   the start line. */
+   Cowork wrote no rules into the agent's folder, so the line says that
+   Codex's sandbox and the user's own Codex rules decide what asks.
+   `resumes`: a trust step opened in place of a resume, whose button reads
+   Resume, resumes the conversation and owes no start line; after a go's
+   launch the button reads Start and sends the start line. */
 export function TrustStep({ startAgain, hooksNotListed = false, noWriteAsks = false, resumes = false }: {
   startAgain: Relaunch; hooksNotListed?: boolean; noWriteAsks?: boolean; resumes?: boolean;
 }) {

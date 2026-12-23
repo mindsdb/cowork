@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('child_process', () => ({ execFile: mocks.execFile, spawn: mocks.spawn }));
 vi.mock('fs/promises', () => mocks);
 
-import { runHarnessLoginInTerminal } from './harness-login-terminal';
+import { runHarnessLoginInTerminal, showHarnessLoginTerminal } from './harness-login-terminal';
 
 const originalPlatform = process.platform;
 const dir = '/private/tmp/cowork-login-fixture';
@@ -44,6 +44,8 @@ it('opens a fixed Terminal document and runs the vendor in its own terminal with
   expect(written).not.toContain('/vendor/bin/codex');
   expect(written).toContain('autodetach off');
   expect(written).toContain('deflog off');
+  // Off the alternate screen, so the vendor's last words stay in the window.
+  expect(written).toContain("termcapinfo * 'ti@:te@'");
   expect(mocks.rm).toHaveBeenCalledWith(dir, { recursive: true, force: true });
 });
 
@@ -60,4 +62,25 @@ it('cleans the launcher document and never starts the CLI when Terminal cannot o
   await expect(runHarnessLoginInTerminal('/vendor/bin/claude', ['auth', 'login'], env)).rejects.toThrow('no Terminal');
   expect(mocks.spawn).not.toHaveBeenCalled();
   expect(mocks.rm).toHaveBeenCalledOnce();
+});
+
+it('brings Terminal forward only while a login window is up, and opens no second document', async () => {
+  let opened!: () => void;
+  mocks.execFile.mockImplementationOnce((_file, _args, _options, callback) => { opened = () => callback(null, '', ''); });
+  const host = new EventEmitter();
+  mocks.spawn.mockReturnValue(host);
+  const login = runHarnessLoginInTerminal('/vendor/bin/codex', ['login'], env);
+  await vi.waitFor(() => expect(mocks.execFile).toHaveBeenCalledOnce());
+  // Terminal is still opening the login's own window.
+  await showHarnessLoginTerminal();
+  expect(mocks.execFile).toHaveBeenCalledOnce();
+  opened();
+  await vi.waitFor(() => expect(mocks.spawn).toHaveBeenCalledOnce());
+  await showHarnessLoginTerminal();
+  expect(mocks.execFile).toHaveBeenCalledTimes(2);
+  expect(mocks.execFile.mock.calls[1].slice(0, 2)).toEqual(['/usr/bin/open', ['-b', 'com.apple.Terminal']]);
+  host.emit('exit', 0);
+  await expect(login).resolves.toBe(true);
+  await showHarnessLoginTerminal();
+  expect(mocks.execFile).toHaveBeenCalledTimes(2);
 });

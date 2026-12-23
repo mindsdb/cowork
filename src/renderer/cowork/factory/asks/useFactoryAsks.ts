@@ -162,8 +162,8 @@ export const isAskReopened = (cause: unknown) => cause instanceof StartAnswerRef
 
 /* The sidecar refused a Start's answer with 409 `go_changed`, so it recorded
    no go for it: its go no longer holds, such as an engine pick whose Code
-   Project's mode changed since the card showed it. The card says so in its
-   words. */
+   Project changed to or from Read only since the ask opened. The card says so
+   in its words. */
 export class StartGoChanged extends StartRequestError {
   constructor() {
     super(sharedTranslator('factory')('startBox.proposalChanged'));

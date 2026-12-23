@@ -3,7 +3,7 @@ import {
   ANTON_REOPEN_REASONS, EDIT_REOPEN_REASONS, KIND_CHANGED_REOPEN, CLAUDE_EFFORT_LEVELS, ENGINE_PERMISSION_MODES, EVENT_SOURCES, FLOW_AGENTS, LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, REPORT_WRITTEN_KIND, START_HARNESSES,
   WORK_KINDS, harnessOffers, isOneOf, isServiceHarness, proposesFirstAgent, readDraftPr, type AnswerRefusal, type AnsweredPick, type AntonReopenReason, type ClaudeEffortLevel, type DraftPr, type EditReopenReason,
   type EnginePermissionMode, type HarnessEffort, type CoordinatorLifecycleKind, type FactoryEventSource, type FlowAgent, type KeptAction,
-  type KeptCut, type KeptDismiss, type LinearWriteKind, type MemoryLevel, type PlanRestart, type RepositoryAddRequest, type SendRecordReason,
+  type KeptCut, type KeptDismiss, type KeptLine, type LinearWriteKind, type MemoryLevel, type PlanRestart, type RepositoryAddRequest, type SendRecordReason,
   type ProposalLaunchMode, type StandardKind, type StartHarness, type StartOwnPicks, type TrayReopenGoAnswer, type WorkKind, type WorkItemChangeOutcome, type WorkItemChangeRefusal,
 } from '../../../../shared/factory-contract';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
@@ -41,11 +41,13 @@ export type ReplaceReason = typeof REPLACE_REASONS[number];
 /** Why the sidecar reopened a next-agent ask, for the reasons its card
  * names: a launch that ended after its go (LAUNCH_FAILED_REASONS, which
  * stays paired with the launch failures desktop main posts), an unused
- * "Codex · MindsHub" go whose Code Project's permission mode changed after
- * the ask showed it, or an unused go Auto recorded whose harness came to run
- * on the person's own sign-in or provider key (`own_login_changed`), or an
- * unused Claude Code or Codex go recorded in the other Mode than its work
- * item now holds (`work_item_mode_changed`), both cowork-server's
+ * "Codex · MindsHub" go whose Code Project changed to or from Read only
+ * after the ask opened, or an unused go Auto recorded whose harness came to
+ * run on the person's own sign-in or provider key (`own_login_changed`), or an
+ * unused go its work item's Mode no longer fits (`work_item_mode_changed`):
+ * a Codex go recorded in the other Mode than the work item now holds, or a
+ * Claude Code go whose work item's Mode now gives its model another
+ * permission mode than the go recorded. Both are cowork-server's
  * NotStartedReason in cowork/factory/auto_mode.py. The
  * sidecar sends the reason as free text and reopens an ask for other reasons
  * too, which the card doesn't name, Anton's refusals of an unused go among
@@ -245,7 +247,7 @@ export type KeptShown =
   | { shows: 'linear_write'; linear_kind: LinearWriteKind; summary: string };
 
 /** Mirrored as KeptAsk in cowork-server's cowork/factory/ask_records.py: a
- * `kept_ask` card's copy of the ask a restart, a quit or the ten-minute
+ * `kept_ask` card's copy of the ask a restart, a quit or the time
  * limit cut off, and what the card offers. `actions` always holds
  * `dismiss`; `answer` comes only with a question the agent can still take an
  * answer for, and then `answer_max_chars` bounds the typed text of all
@@ -638,9 +640,11 @@ export interface ProposalSuggestion {
 }
 
 /** The Code Project's permission mode, read by the sidecar when it projects
- * the ask, or `read_only` for a "Codex · MindsHub" agent that writes no code,
- * and whether that mode skips the Inbox's asks. The card names the Mode's
- * setting, so it reads `engine_mode` alone, for Read only. Mirrored in cowork-server's
+ * the ask, or `read_only` for a "Codex · MindsHub" agent that writes no code.
+ * The card names the Mode's setting, so it reads `engine_mode` alone, for
+ * Read only. The sidecar always sends `skips_asks` as false, and no card
+ * reads it. The field stays because parseAskPermission, here and in an older
+ * window, refuses an ask's permission without it. Mirrored in cowork-server's
  * cowork/factory/permission_contracts.py. */
 export interface AskPermission {
   engine_mode: EnginePermissionMode;
@@ -1295,9 +1299,9 @@ export type FactoryAnswerBody = PermissionAnswer
   | ChangeAnswer
   /* A Proposed tray send's Reopen, the go its writer_reopen ask records. */
   | TrayReopenGoAnswer
-  /* Dismiss on a kept card. Its Ask again and Answer go through desktop
-     main's send instead (KeptLine). */
-  | KeptDismiss;
+  /* Dismiss on a kept card, and a Codex engine agent's Ask again or Answer.
+     A hosted agent's go through desktop main's send instead. */
+  | KeptDismiss | KeptLine;
 
 /** A change card's answer, told from a rule card's by its rows' `apply`. */
 export function isChangeAnswer(body: AskAnswer): body is ChangeAnswer {

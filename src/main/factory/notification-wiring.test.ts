@@ -12,6 +12,8 @@ const test = vi.hoisted(() => ({
   handlers: new Map<string, (...args: unknown[]) => unknown>(),
   appEvents: new Map<string, (...args: unknown[]) => unknown>(),
   permissionRestored: vi.fn(),
+  setBadge: vi.fn(),
+  factoryRun: true,
   dropDone: vi.fn(),
   workItemClosed: vi.fn(),
   stream: undefined as {
@@ -21,7 +23,7 @@ const test = vi.hoisted(() => ({
 }));
 vi.mock('electron', () => ({
   app: {
-    getLocale: () => 'en', setBadgeCount: vi.fn(),
+    getLocale: () => 'en', dock: { setBadge: test.setBadge },
     on: (name: string, fn: (...args: unknown[]) => unknown) => test.appEvents.set(name, fn),
   },
   shell: {}, Notification: vi.fn(),
@@ -34,7 +36,7 @@ vi.mock('../server-process', () => ({
   canEditFactoryStore: () => test.store !== null,
 }));
 vi.mock('../server-auth', () => ({ authHeader: () => ({}) }));
-vi.mock('./worktrees', () => ({ factoryRunEnabled: () => true }));
+vi.mock('./worktrees', () => ({ factoryRunEnabled: () => test.factoryRun }));
 vi.mock('./launch-wiring', () => ({
   launchSidecarTarget: () => ({ origin: 'http://127.0.0.1:8000', generation: 'one' }),
   dropDoneFactoryChatDrafts: test.dropDone,
@@ -57,11 +59,24 @@ beforeEach(() => {
   test.handlers.clear();
   test.appEvents.clear();
   test.permissionRestored.mockClear();
+  test.setBadge.mockClear();
+  test.factoryRun = true;
   test.dropDone.mockClear();
   test.workItemClosed.mockClear();
 });
 
 const unknown = async () => 'unknown' as const;
+
+it('draws a dot with no number on the Dock while something waits, clears it after, and leaves the Dock alone outside a Factory run', () => {
+  registerFactoryNotifications(() => null, vi.fn(), unknown);
+  test.options!.setBadge(true);
+  expect(test.setBadge).toHaveBeenLastCalledWith('•');
+  test.options!.setBadge(false);
+  expect(test.setBadge).toHaveBeenLastCalledWith('');
+  test.factoryRun = false;
+  test.options!.setBadge(true);
+  expect(test.setBadge).toHaveBeenCalledTimes(2);
+});
 
 it('drops a queued click and the failed-alert status on an account switch before the restart hook runs', () => {
   const focus = vi.fn();

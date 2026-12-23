@@ -761,6 +761,19 @@ export const COWORK_MCP_SERVER = 'cowork';
    environment table, so `cowork-mcp hooks` finds the session too. */
 export const COWORK_SESSION_FOLDER_ENV = 'COWORK_SESSION_FOLDER';
 
+/* Mirrored in cowork-server's cowork/factory/contract.py. How long a hosted
+   tab's harness waits on one of Cowork's own tools: 24 hours, so an agent's
+   question can wait while an older ask of the same agent holds it, and still
+   get its full ten minutes. */
+export const COWORK_TOOL_TIMEOUT_SECONDS = 86_400;
+
+/* Mirrored in cowork-server's cowork/factory/contract.py
+   (COWORK_TOOL_TIMEOUT_ENV), which cowork/factory/mcp_bridge.py repeats. The
+   variable that tells cowork-mcp the harness's tool timeout, in seconds.
+   Every entry that sets the timeout sets it too, so the sidecar holds a
+   question past ten minutes only for a tab whose harness waits that long. */
+export const COWORK_TOOL_TIMEOUT_ENV = 'COWORK_MCP_TOOL_TIMEOUT';
+
 /* Mirrored in cowork-server's cowork/factory/mcp_bridge.py
    (HOOKS_PERMISSION_TOOL["name"]). The one tool of `cowork-mcp hooks`,
    which a Codex tab's PermissionRequest hook calls on the `cowork_hooks`
@@ -805,8 +818,9 @@ export type BranchCompareError = (typeof BRANCH_COMPARE_ERRORS)[number];
 
 /* Mirrored as KeptCut in cowork-server's cowork/factory/contract.py. What
    cut off the ask a `kept_ask` card copies: a crash or a relaunch
-   (`restart`), a quit's exit receipt (`quit`), or the ten-minute limit of an
-   agent's question or request (`timeout`). */
+   (`restart`), a quit's exit receipt or, for a Codex engine agent, the end
+   of Cowork (`quit`), or the time limit of an agent's question or request
+   (`timeout`). */
 export const KEPT_CUTS = ['restart', 'quit', 'timeout'] as const;
 export type KeptCut = (typeof KEPT_CUTS)[number];
 /* Mirrored as KeptAction. What a kept card offers: Ask again and Answer type
@@ -834,8 +848,16 @@ export interface KeptAnswerItem {
   readonly values: readonly string[];
   readonly text?: string;
 }
+/* Mirrored as KeptLineRefusal in cowork-server's cowork/factory/contract.py.
+   The 409 `reason` of an Ask again or Answer on a Codex engine agent's kept
+   card, which the sidecar gives the agent itself. The card stays open:
+   the user stopped the agent, another agent holds its folder, its queue is
+   full, or Code didn't take the line. */
+export const KEPT_LINE_REFUSALS = ['agent_stopped', 'folder_moved', 'queue_full', 'line_not_sent'] as const;
+export type KeptLineRefusal = (typeof KEPT_LINE_REFUSALS)[number];
 /* Mirrored as KeptDismiss in cowork-server's cowork/factory/ask_answers.py:
-   Dismiss on a kept card, the only answer the answer route takes for one. */
+   Dismiss on a kept card. The answer route takes it for every kept card, and
+   a KeptLine only for a Codex engine agent's. */
 export interface KeptDismiss {
   readonly decision: 'dismiss';
 }
@@ -4826,7 +4848,8 @@ export interface FactoryStartPick {
       cowork-server's cowork/factory/first_start.py (FactoryStartPick). */
   readonly ask_first?: boolean;
   /** The Code Project's mode the next-agent ask showed, sent for an engine
-      pick only, so the go refuses when the Project's mode changed since. */
+      pick only, so the go refuses when the Project changed to or from Read only
+      since. */
   readonly engine_permission_mode?: EnginePermissionMode | null;
 }
 

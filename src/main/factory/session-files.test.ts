@@ -96,9 +96,12 @@ describe('capability tokens', () => {
 });
 
 describe('session file shapes', () => {
-  it('names one stdio server that runs cowork-mcp with the session folder', () => {
+  it('names one stdio server that runs cowork-mcp with the session folder, and tells it the 24 hours Claude Code waits on a call', () => {
     expect(buildMcpConfig('/acct', `/acct/factory/sessions/${SESSION_ID}`)).toEqual({
-      mcpServers: { cowork: { type: 'stdio', command: '/acct/bin/cowork-mcp', args: [`/acct/factory/sessions/${SESSION_ID}`] } },
+      mcpServers: { cowork: {
+        type: 'stdio', command: '/acct/bin/cowork-mcp', args: [`/acct/factory/sessions/${SESSION_ID}`],
+        timeout: 86_400_000, env: { COWORK_MCP_TOOL_TIMEOUT: '86400' },
+      } },
     });
     expect(COWORK_MCP_SERVER).toBe('cowork');
   });
