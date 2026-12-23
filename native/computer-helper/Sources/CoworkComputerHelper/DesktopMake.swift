@@ -82,25 +82,27 @@ enum DesktopMake {
         if target.fullScreen { return ["ok": false, "error": "full_screen"] }
         if target.id == map.active || target.shown { return ["ok": false, "error": "shown"] }
         if map.desktops.filter({ !$0.fullScreen && $0.display == target.display }).count < 2 { return ["ok": false, "error": "last_desktop"] }
-        guard let bar = openBar() else { return ["ok": false, "error": "no_mission_control"] }
-        // The bar's Space buttons follow the display's Spaces in order (full-screen apps included).
-        let buttons = descendants(bar).filter { $0.role == kAXButtonRole as String && $0.label != "add desktop" && $0.identifier != "mc.spaces.add" }
+        guard openBar() != nil else { return ["ok": false, "error": "no_mission_control"] }
+        // The bar's Space buttons follow the display's Spaces in order (full-screen apps included). Mission Control
+        // takes the remove only once its opening has settled, and the buttons read the moment the bar shows can be
+        // stale (a live run's removes all came back refused): each try waits, then reads the bar and its buttons again.
         let onDisplay = map.desktops.filter { $0.display == target.display }
         let index = onDisplay.firstIndex { $0.id == target.id } ?? -1
         var removed = false
-        if buttons.count == onDisplay.count, index >= 0 {
+        var buttons: [AXNode] = []
+        for attempt in 0..<4 where !removed && index >= 0 {
+            usleep(attempt == 0 ? 600_000 : 400_000)
+            guard let dock = dock(), let fresh = spacesBar(dock) else { continue }
+            buttons = descendants(fresh).filter { $0.role == kAXButtonRole as String && $0.label != "add desktop" && $0.identifier != "mc.spaces.add" }
+            guard buttons.count == onDisplay.count else { continue }
             let button = buttons[index]
-            // Mission Control takes its remove only once its opening has settled (a live run's first try, the moment
-            // the bar showed, came back refused): a few tries, a moment apart.
-            for attempt in 0..<4 where !removed && button.actions.contains("AXRemoveDesktop") {
-                usleep(attempt == 0 ? 500_000 : 300_000)
-                removed = button.perform("AXRemoveDesktop")
-            }
+            if button.actions.contains("AXRemoveDesktop") { removed = button.perform("AXRemoveDesktop") }
         }
         closeBar(dock())
         let until = Date().addingTimeInterval(2.0)
         var gone = false
-        while removed && !gone && Date() < until { usleep(150_000); gone = Desktops.map()?.desktop(id: space) == nil }
+        // Read from the Spaces themselves, not the action's answer (it can report a failure for a remove it made).
+        while !gone && Date() < until { usleep(150_000); gone = Desktops.map()?.desktop(id: space) == nil }
         if !gone { return ["ok": false, "error": removed ? "not_removed" : "element_missing", "buttons": buttons.count, "spaces": onDisplay.count] }
         return ["ok": true, "space": space, "via": "mission_control", "ms": Int(Date().timeIntervalSince(started) * 1000)]
     }

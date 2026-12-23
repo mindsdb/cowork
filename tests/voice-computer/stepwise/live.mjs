@@ -639,7 +639,7 @@ async function runToolCase(c, front) {
     const missing = Object.entries(args).filter(([, v]) => v === undefined || v === null).map(([k]) => k);
     if (missing.length) { why.push(`${step.tool}: the map had nothing for ${missing.join(', ')}`); break; }
     const r = await port.rawCall({ tool: step.tool, args }, { confirmed: false });
-    calls.push({ tool: step.tool, ok: Boolean(r.ok), verified: Boolean(r.verified), asked: Boolean(r.ask), ...(r.settle ? { settle: r.settle } : {}) });
+    calls.push({ tool: step.tool, ok: Boolean(r.ok), verified: Boolean(r.verified), asked: Boolean(r.ask), ...(r.settle ? { settle: r.settle } : {}), changed: Boolean(r.changed), changes: Object.keys(r.changes ?? {}) });
     if (step.tool === 'window.move_to_desktop' && r.ok && args.desktop === ctx.made) ctx.moved = args.window;
     // What a typing step says can carry its text: never kept.
     lines.push(/^(?:type|replace)$/.test(step.tool) ? (r.ok ? 'typed' : r.error || 'not typed') : r.ask || r.line || r.error || '');
