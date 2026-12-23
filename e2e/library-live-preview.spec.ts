@@ -240,15 +240,23 @@ for (const move of [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 1 }]) {
     await typeX(lineIndex('## Timings'), '## Ti'.length);
     await pressAndMove(page, await textEdge(page, 'old', 'start'), move);
     await typeX(INLINE, 'Some **b'.length);
-    const ends: [string, number][] = [['properties', 4], ['table', TABLE_END], ['mermaid', MERMAID + 3],
-      ['image', lineIndex('![CI trace](../images/small.png)')], ['needsWord', NEEDS_WORD_END]];
-    for (const [kind, last] of ends) {
-      /* The block's lower half, clear of its buttons: the caret goes to its end. */
+    /* Where each block is pressed, as a share of its height, and the line
+       that then holds the caret: at its end for a press in the lower half,
+       and at its start for one in the upper half. The diagram's buttons sit
+       under it and keep their own clicks, so its press goes near its top. */
+    const presses: { kind: string; share: number; line: number }[] = [
+      { kind: 'properties', share: 0.7, line: 4 },
+      { kind: 'table', share: 0.7, line: TABLE_END },
+      { kind: 'mermaid', share: 0.2, line: MERMAID },
+      { kind: 'image', share: 0.7, line: lineIndex('![CI trace](../images/small.png)') },
+      { kind: 'needsWord', share: 0.7, line: NEEDS_WORD_END },
+    ];
+    for (const { kind, share, line } of presses) {
       await block(page, kind).scrollIntoViewIfNeeded();
       const area = (await block(page, kind).boundingBox())!;
-      await pressAndMove(page, { x: area.x + 6, y: area.y + area.height * 0.7 }, move);
+      await pressAndMove(page, { x: area.x + 6, y: area.y + area.height * share }, move);
       await expect(block(page, kind)).toHaveCount(0);
-      await typeX(last, PREVIEW_LINES[last].length);
+      await typeX(line, share < 0.5 ? 0 : PREVIEW_LINES[line].length);
     }
   });
 }
