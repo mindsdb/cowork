@@ -203,21 +203,20 @@ describe.skipIf(!sidecar)('Claude Code folder trust, both ways', () => {
     expect(after.trustWrites.map((write) => write.configFile)).toEqual(['<root>/claude-config/.claude.json']);
   });
 
-  /* The run in numbers: the base starts 30 of the 31 launches, all but
-     Start again. Of the 542 folders those 30 name (432 in the grid's 24),
-     the head leaves off the 13 the person declined where a Claude Code tab
-     can go without them (12 in the grid), and no other. The head's 19
-     Claude Code launches write 179 roots (104 in the grid), a grid restore
-     the same roots as its go. Of the 341 folders Claude Code asks about at
-     the base (228 in the grid), 168 are left at the head (112 in the
-     grid). */
-  it('drops 13 of 542 folders, every one of them declined, writes 179 roots, every one of them trusted, and leaves 168 of 341 asks', () => {
+  /* The Claude Code launches in numbers: the base starts 18 of the 19, all
+     but Start again. Of the 326 folders those 18 name (216 in the grid's
+     12), the head leaves off the 13 the person declined where the tab can go
+     without them (12 in the grid), and no other. The head's 19 launches
+     write 179 roots (104 in the grid), a grid restore the same roots as its
+     go. Of the 341 folders Claude Code asks about at the base (228 in the
+     grid), 168 are left at the head (112 in the grid). */
+  it('drops 13 of 326 folders, every one of them declined, writes 179 roots, every one of them trusted, and leaves 168 of 341 asks', () => {
     const started = pairs().filter(({ before }) => before.result === 'launched' && !isCodex(before));
     const namedFolders = started.reduce((sum, { before }) => sum + addDirs(before.args).length, 0);
     const dropped = started.reduce((sum, { before, after }) => sum + addDirs(before.args).length - addDirs(after.args).length, 0);
     const roots = head.launches.reduce((sum, launch) => sum + launch.trustWrites.reduce((count, write) => count + write.roots.length, 0), 0);
     const asked = (launches: readonly TrustLaunch[]) => launches.reduce((sum, launch) => sum + (launch.claudeAsks?.length ?? 0), 0);
     expect({ started: started.length, named: namedFolders, dropped, roots, asksBefore: asked(base.launches), asksAfter: asked(head.launches) })
-      .toEqual({ started: 30, named: 542, dropped: 13, roots: 179, asksBefore: 341, asksAfter: 168 });
+      .toEqual({ started: 18, named: 326, dropped: 13, roots: 179, asksBefore: 341, asksAfter: 168 });
   });
 });
