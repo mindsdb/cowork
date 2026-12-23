@@ -188,9 +188,8 @@
   flex: none;
 }
 
-/* Every pick is the board's pill: no fill, a --line-2 border, 28px tall, as the small
-   buttons beside it are, in
-   the Start box, in the coordinator's composer, on a new work item's first
+/* Every pick is the board's pill: no fill, a --line-2 border, 28px tall, as the
+   small buttons beside it are, in the Start box, in the coordinator's composer, on a new work item's first
    agent's card, on a hand-off's card, in its Details popup's action row, in a
    plan's Effort row and in a sign-off's next stage's picks popover. */
 :is(.factory-start__context, .factory-start__foot, .factory-coordinator-picks, .factory-wi-prepared__picks) .meta-pill,
