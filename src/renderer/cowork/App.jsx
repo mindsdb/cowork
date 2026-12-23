@@ -65,6 +65,7 @@ import CustomizeView from './views/CustomizeView';
 import SettingsView from './views/settings/SettingsView';
 import { LanguageHeaderSelect } from './views/settings/LanguageSection';
 import i18n, { useTranslation } from '../lib/i18n';
+import MemoriesView from './views/MemoriesView';
 import UtilitiesView from './views/UtilitiesView';
 import SkillsView from './views/SkillsView';
 import CompareView, { startComparison } from './views/CompareView';
@@ -8973,15 +8974,8 @@ function AppCore() {
             onNewComparison={() => switchToMode('compare')}
           />
         )}
-        {['memory', 'publish'].includes(route) && (
-          <UtilitiesView
-            projects={runnableProjects}
-            kind={route}
-            project={canRunProject(selectedProject) ? selectedProject : null}
-            onRefreshArtifacts={reloadArtifacts}
-            agentLabel={agentLabel}
-          />
-        )}
+        {route === 'memory' && <MemoriesView projects={runnableProjects} />}
+        {route === 'publish' && <UtilitiesView onRefreshArtifacts={reloadArtifacts} />}
         </div>
         </AppHeaderScope>
 
@@ -9132,8 +9126,7 @@ function AppCore() {
 
         {/* Legacy 'connect' kind removed — Connect Apps and Data is now
             the canonical surface for connector management (route
-            'customize'). UtilitiesView only carries memory / skills /
-            publish now. */}
+            'customize'). */}
       </AppShell>
       </div>
       <SearchModal

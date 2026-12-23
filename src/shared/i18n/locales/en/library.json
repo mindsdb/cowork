@@ -307,30 +307,19 @@
     "disconnectFailed": "Could not disconnect",
     "ok": "OK"
   },
-  "utilities": {
-    "title": "Utility"
-  },
   "memory": {
     "title": "Memories",
-    "subtitle": "Profile, rules, and lessons the agent can reuse across tasks.",
     "scope": {
       "global": "Global",
       "deployment": "Deployment",
-      "projectMemory": "Project memory",
-      "project": "Project · {name}"
+      "projectMemory": "Project memory"
     },
     "readOnly": {
       "deployment": "Read only. Your operator sets these rules for everyone, and every answer follows them.",
       "ownAuto": "Yours alone. {product} saves this on its own as you work, so it can't be edited. You can delete it.",
-      "ownAutoEditTitle": "{product} saves this memory on its own, so it can't be edited.",
       "shared": "Read only. Only the memory author or an organization admin can change it."
     },
-    "noEditPermission": "You do not have permission to edit this shared memory.",
-    "noDeletePermission": "You do not have permission to delete this shared memory.",
-    "noCategory": "No memory category selected.",
-    "pickProject": "Pick a project for this memory.",
     "saved": "Saved {name} memory.",
-    "saveFailed": "Could not save memory.",
     "delete": {
       "title": "Delete \"{name}\" memory?",
       "message": "This clears the saved content.",
@@ -346,9 +335,6 @@
       "confirm": "Reset my memory",
       "busy": "Resetting…"
     },
-    "empty": "No memory entries found.",
-    "selectHint": "Pick an item on the left to read it.",
-    "active": "· active",
     "emptyHelp": {
       "title": "Nothing remembered yet",
       "body": "As you work, {product} keeps notes that help it do better next time:",
@@ -356,7 +342,10 @@
       "rules": "Rules: things to always do, or never do.",
       "lessons": "Lessons: what worked before, and what didn't.",
       "howTo": "You don't need to set anything up. To teach it something now, just say it in any task, for example: “Remember that our weeks start on Monday.” It will show up here."
-    }
+    },
+    "searchPlaceholder": "Search memories",
+    "content": "Memory",
+    "nothingSaved": "Nothing saved yet."
   },
   "publish": {
     "title": "Share",

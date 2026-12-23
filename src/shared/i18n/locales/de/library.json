@@ -307,30 +307,19 @@
     "disconnectFailed": "Trennen fehlgeschlagen",
     "ok": "OK"
   },
-  "utilities": {
-    "title": "Dienstprogramm"
-  },
   "memory": {
     "title": "Erinnerungen",
-    "subtitle": "Profil, Regeln und Erkenntnisse, die der Agent aufgabenübergreifend nutzen kann.",
     "scope": {
       "global": "Global",
       "deployment": "Bereitstellung",
-      "projectMemory": "Projektgedächtnis",
-      "project": "Projekt · {name}"
+      "projectMemory": "Projektgedächtnis"
     },
     "readOnly": {
       "deployment": "Schreibgeschützt. Ihr Betreiber legt diese Regeln für alle fest, und jede Antwort hält sich daran.",
       "ownAuto": "Nur für Sie. {product} speichert dies während Ihrer Arbeit selbstständig, daher kann es nicht bearbeitet werden. Sie können es löschen.",
-      "ownAutoEditTitle": "{product} speichert diese Erinnerung selbstständig, daher kann sie nicht bearbeitet werden.",
       "shared": "Schreibgeschützt. Nur der Verfasser der Erinnerung oder ein Administrator der Organisation kann sie ändern."
     },
-    "noEditPermission": "Sie sind nicht berechtigt, diese geteilte Erinnerung zu bearbeiten.",
-    "noDeletePermission": "Sie sind nicht berechtigt, diese geteilte Erinnerung zu löschen.",
-    "noCategory": "Keine Gedächtniskategorie ausgewählt.",
-    "pickProject": "Wählen Sie ein Projekt für diese Erinnerung aus.",
     "saved": "Erinnerung „{name}“ gespeichert.",
-    "saveFailed": "Die Erinnerung konnte nicht gespeichert werden.",
     "delete": {
       "title": "Erinnerung „{name}“ löschen?",
       "message": "Dadurch wird der gespeicherte Inhalt gelöscht.",
@@ -346,9 +335,6 @@
       "confirm": "Gedächtnis zurücksetzen",
       "busy": "Wird zurückgesetzt…"
     },
-    "empty": "Keine Gedächtniseinträge gefunden.",
-    "selectHint": "Wähle links einen Eintrag aus, um ihn zu lesen.",
-    "active": "· aktiv",
     "emptyHelp": {
       "title": "Noch nichts gemerkt",
       "body": "Während du arbeitest, macht sich {product} Notizen, die beim nächsten Mal helfen:",
@@ -356,7 +342,10 @@
       "rules": "Regeln: was immer oder nie getan werden soll.",
       "lessons": "Erfahrungen: was früher funktioniert hat und was nicht.",
       "howTo": "Du musst nichts einrichten. Wenn du jetzt etwas beibringen möchtest, sag es einfach in einer beliebigen Aufgabe, zum Beispiel: „Merk dir, dass unsere Woche am Montag beginnt.“ Es erscheint dann hier."
-    }
+    },
+    "searchPlaceholder": "Erinnerungen durchsuchen",
+    "content": "Erinnerung",
+    "nothingSaved": "Noch nichts gespeichert."
   },
   "publish": {
     "title": "Teilen",

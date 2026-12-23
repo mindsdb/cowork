@@ -307,30 +307,19 @@
     "disconnectFailed": "Impossibile disconnettere",
     "ok": "OK"
   },
-  "utilities": {
-    "title": "Utilità"
-  },
   "memory": {
     "title": "Memorie",
-    "subtitle": "Profilo, regole e lezioni che l’agente può riutilizzare tra le attività.",
     "scope": {
       "global": "Globale",
       "deployment": "Deployment",
-      "projectMemory": "Memoria del progetto",
-      "project": "Progetto · {name}"
+      "projectMemory": "Memoria del progetto"
     },
     "readOnly": {
       "deployment": "Sola lettura. Il tuo operatore imposta queste regole per tutti e ogni risposta le rispetta.",
       "ownAuto": "Solo tua. {product} la salva in autonomia mentre lavori, quindi non può essere modificata. Puoi eliminarla.",
-      "ownAutoEditTitle": "{product} salva questa memoria in autonomia, quindi non può essere modificata.",
       "shared": "Sola lettura. Solo l’autore della memoria o un amministratore dell’organizzazione può modificarla."
     },
-    "noEditPermission": "Non hai l’autorizzazione per modificare questa memoria condivisa.",
-    "noDeletePermission": "Non hai l’autorizzazione per eliminare questa memoria condivisa.",
-    "noCategory": "Nessuna categoria di memoria selezionata.",
-    "pickProject": "Scegli un progetto per questa memoria.",
     "saved": "Memoria {name} salvata.",
-    "saveFailed": "Impossibile salvare la memoria.",
     "delete": {
       "title": "Eliminare la memoria «{name}»?",
       "message": "Il contenuto salvato verrà cancellato.",
@@ -346,9 +335,6 @@
       "confirm": "Reimposta la mia memoria",
       "busy": "Reimpostazione…"
     },
-    "empty": "Nessuna voce di memoria trovata.",
-    "selectHint": "Scegli un elemento a sinistra per leggerlo.",
-    "active": "· attiva",
     "emptyHelp": {
       "title": "Ancora niente da ricordare",
       "body": "Mentre lavori, {product} prende appunti che lo aiutano a fare meglio la prossima volta:",
@@ -356,7 +342,10 @@
       "rules": "Regole: cose da fare sempre, o mai.",
       "lessons": "Lezioni: cosa ha funzionato e cosa no.",
       "howTo": "Non devi configurare nulla. Per insegnargli qualcosa adesso, dillo in una qualsiasi attività, per esempio: «Ricorda che le nostre settimane iniziano di lunedì». Apparirà qui."
-    }
+    },
+    "searchPlaceholder": "Cerca memorie",
+    "content": "Memoria",
+    "nothingSaved": "Ancora niente di salvato."
   },
   "publish": {
     "title": "Condividi",

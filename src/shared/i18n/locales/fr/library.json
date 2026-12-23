@@ -307,30 +307,19 @@
     "disconnectFailed": "Impossible de déconnecter",
     "ok": "OK"
   },
-  "utilities": {
-    "title": "Utilitaire"
-  },
   "memory": {
     "title": "Mémoire",
-    "subtitle": "Profil, règles et leçons que l’agent peut réutiliser d’une tâche à l’autre.",
     "scope": {
       "global": "Globale",
       "deployment": "Déploiement",
-      "projectMemory": "Mémoire du projet",
-      "project": "Projet · {name}"
+      "projectMemory": "Mémoire du projet"
     },
     "readOnly": {
       "deployment": "Lecture seule. Votre opérateur définit ces règles pour tout le monde, et chaque réponse les respecte.",
       "ownAuto": "Visible par vous seul. {product} l’enregistre automatiquement pendant que vous travaillez : elle n’est donc pas modifiable. Vous pouvez la supprimer.",
-      "ownAutoEditTitle": "{product} enregistre cette mémoire automatiquement : elle n’est donc pas modifiable.",
       "shared": "Lecture seule. Seul l’auteur de la mémoire ou un administrateur de l’organisation peut la modifier."
     },
-    "noEditPermission": "Vous n’êtes pas autorisé à modifier cette mémoire partagée.",
-    "noDeletePermission": "Vous n’êtes pas autorisé à supprimer cette mémoire partagée.",
-    "noCategory": "Aucune catégorie de mémoire sélectionnée.",
-    "pickProject": "Choisissez un projet pour cette mémoire.",
     "saved": "Mémoire {name} enregistrée.",
-    "saveFailed": "Impossible d’enregistrer la mémoire.",
     "delete": {
       "title": "Supprimer la mémoire « {name} » ?",
       "message": "Le contenu enregistré sera effacé.",
@@ -346,9 +335,6 @@
       "confirm": "Réinitialiser ma mémoire",
       "busy": "Réinitialisation…"
     },
-    "empty": "Aucune entrée de mémoire.",
-    "selectHint": "Choisissez un élément à gauche pour le lire.",
-    "active": "· active",
     "emptyHelp": {
       "title": "Rien de mémorisé pour l’instant",
       "body": "Pendant que vous travaillez, {product} prend des notes qui l’aident à mieux faire la prochaine fois :",
@@ -356,7 +342,10 @@
       "rules": "Règles : ce qu’il faut toujours faire, ou ne jamais faire.",
       "lessons": "Leçons : ce qui a marché, et ce qui n’a pas marché.",
       "howTo": "Vous n’avez rien à configurer. Pour lui apprendre quelque chose maintenant, dites-le dans n’importe quelle tâche, par exemple : « Souviens-toi que nos semaines commencent le lundi. » Cela apparaîtra ici."
-    }
+    },
+    "searchPlaceholder": "Rechercher dans la mémoire",
+    "content": "Mémoire",
+    "nothingSaved": "Rien d’enregistré pour l’instant."
   },
   "publish": {
     "title": "Partager",
