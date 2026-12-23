@@ -9,6 +9,7 @@
 // Owner actions remain visible so they are usable from touch and keyboard.
 
 import { useEffect, useRef, useState } from 'react';
+import { tileStyle } from '../../../lib/letterTile';
 import Ico from '../../Icons';
 import { composeCommentText, parseCommentText } from '../../../lib/commentImages';
 import { CommentImages } from './CommentImages';
@@ -34,21 +35,14 @@ function initials(email) {
   if (!parts.length) return '?';
   return (parts[0][0] + (parts.length > 1 ? parts[1][0] : '')).toUpperCase();
 }
-const AVATAR_COLORS = ['#D99A1C', '#1A8596', '#5F8AD9', '#C46FB0', '#5FB87A', '#D97A5F', '#8F7FD9'];
-function avatarColor(email) {
-  const a = String(email || '');
-  let h = 0;
-  for (let i = 0; i < a.length; i += 1) h = (h * 31 + a.charCodeAt(i)) >>> 0;
-  return AVATAR_COLORS[h % AVATAR_COLORS.length];
-}
 
-/** 20px initials avatar, color hashed from the email (matches the layer's). */
+/** 20px initials avatar, color hashed from the email. */
 function Avatar({ email }) {
   return (
     <span
       className="w-5 h-5 rounded-full ring-1 ring-line shrink-0 flex items-center justify-center
-        text-white text-2xs leading-none font-semibold"
-      style={{ background: avatarColor(email) }}
+        text-2xs leading-none font-semibold"
+      style={tileStyle(email || '')}
     >
       {initials(email)}
     </span>

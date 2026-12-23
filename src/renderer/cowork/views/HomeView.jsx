@@ -51,7 +51,7 @@ import i18n, { useTranslation } from '../../lib/i18n';
 //                will sit. Eased with a slight bounce so the move
 //                reads as deliberate, not abrupt.
 //   morphing   — at the resting position the dot scales back up
-//                to its rest size (1×, 42px). The orb's state
+//                to its rest size (1×, 40px). The orb's state
 //                crossfades from thinking to idle as the satellite
 //                slows to its idle orbit.
 //   typing     — typewriter — the greeting types out beside the
@@ -85,7 +85,7 @@ const BLOCKED_ARRIVAL_SETTLE_MS = 5000;
 
 // (Sizing for each visual layer is hard-coded in the JSX below —
 // the big thinking orb is 64px, the dot is 10px, the idle orb is
-// 42px. No constants extracted because each value is referenced
+// 40px. No constants extracted because each value is referenced
 // exactly once.)
 
 // `boot-fadein` lives in globals.css alongside the global `fadein-up`
@@ -769,7 +769,7 @@ export default function HomeView({
   //      'collapsing', stays visible through 'traveling' (so the
   //      travel from centre → rest position has something for the
   //      eye to follow), fades out during 'morphing'.
-  //   3. IdleOrb — the 42px idle/thinking stack the home view ends
+  //   3. IdleOrb — the 40px idle/thinking stack the home view ends
   //      on. Fades in + scales up from the dot during 'morphing'.
   const isCentered = phase === 'loading' || phase === 'collapsing';
   const isEarlyBoot = phase === 'loading' || phase === 'collapsing' || phase === 'traveling';
@@ -1153,8 +1153,9 @@ export default function HomeView({
           // px relative to the text. The visual layers inside are absolutely
           // positioned, so this align/justify only sets the OUTER vertical
           // alignment with the greeting.
-          className="home-orb relative w-[42px] h-[42px] shrink-0 ml-[-58px] inline-flex items-center justify-center"
+          className="home-orb relative w-10 h-10 shrink-0 inline-flex items-center justify-center"
           style={{
+            marginLeft: 'calc(-1 * (var(--space-10) + var(--space-4)))',
             // Dynamic: the container only translates (centre during boot, rest
             // during travel), fades in once the centre-offset lands, and swaps
             // its per-phase transition + will-change. Identity → 'none' so it
@@ -1198,7 +1199,7 @@ export default function HomeView({
                  size for typing → idle, with the existing
                  idle/thinking activity crossfade. */}
           <span
-            className="absolute top-1/2 left-1/2 w-[42px] h-[42px] pointer-events-none"
+            className="absolute top-1/2 left-1/2 w-full h-full pointer-events-none"
             style={{
               transform: `translate(-50%, -50%) scale(${idleLayerScale})`,
               opacity: idleLayerOpacity,
@@ -1206,7 +1207,7 @@ export default function HomeView({
             }}
           >
             <OrbitMorph
-              size={42}
+              size={40}
               state="idle"
               paused={idlePaused}
               style={{
@@ -1216,7 +1217,7 @@ export default function HomeView({
               }}
             />
             <OrbitMorph
-              size={42}
+              size={40}
               state="thinking"
               paused={thinkingPaused}
               style={{

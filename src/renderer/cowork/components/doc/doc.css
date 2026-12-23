@@ -252,12 +252,12 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
   position: absolute;
   /* Sits in the page's own left padding, whatever its width, so the handles are
      never clipped by the pane edge. */
-  left: calc(-1 * var(--doc-gutter) + 2px);
-  top: 2px;
-  width: calc(var(--doc-gutter) - 6px);
+  left: calc(-1 * var(--doc-gutter));
+  top: var(--space-0-5);
+  width: calc(var(--doc-gutter) - var(--space-0-5));
   display: flex;
   justify-content: flex-end;
-  gap: 1px;
+  gap: var(--space-0-5);
   opacity: 0;
   transition: opacity 80ms;
 }
@@ -401,23 +401,35 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
 .doc-code[data-view] { position: relative; container-type: inline-size; }
 .doc-code > [hidden] { display: none; }
 .doc-code[data-view="diagram"] { margin: var(--space-3) 0; background: none; border-color: transparent; }
-.doc-code__switch { position: absolute; z-index: 1; top: 5px; right: 38px; }
-.doc-code[data-view="diagram"] .doc-code__switch { right: 6px; display: flex; border-radius: var(--r); background: var(--surface); opacity: 0; transition: opacity 80ms; }
+.doc-code__switch { z-index: 1; }
+.doc-code[data-view="code"] { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; }
+.doc-code[data-view="code"] .doc-code__switch { grid-area: 1 / 2; align-self: center; }
+.doc-code[data-view="code"] .doc-code__bar {
+  display: grid; grid-template-columns: subgrid; grid-area: 1 / 1 / 2 / -1;
+}
+.doc-code[data-view="code"] .doc-code__bar > button { grid-column: 3; }
+.doc-code[data-view="code"] .doc-code__body { grid-column: 1 / -1; min-width: 0; }
+.doc-code[data-view="diagram"] .doc-code__switch { position: absolute; top: var(--space-1); right: var(--space-1-5); display: flex; border-radius: var(--r); background: var(--surface); opacity: 0; transition: opacity 80ms; }
 .doc-code:hover .doc-code__switch, .doc-code .doc-code__switch:focus-within, .doc-code:has(.doc-diagram__error) .doc-code__switch { opacity: 1; }
 @media (hover: none) { .doc-code[data-view="diagram"] .doc-code__switch { opacity: 1; } }
-/* Room for the switch beside the language. */
-.doc-code[data-view="code"] .doc-code__lang { margin-right: 180px; }
+/* Let the switch reserve its actual translated width beside the error.
+   The source below the message still spans the whole diagram. */
+.doc-code:has(.doc-diagram__error) { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+.doc-code:has(.doc-diagram__error) .doc-code__switch {
+  position: static; grid-area: 1 / 2; align-self: start; margin: var(--space-1-5);
+}
+.doc-diagram:has(.doc-diagram__error), .doc-diagram__error {
+  display: grid; grid-template-columns: subgrid; grid-template-rows: subgrid; grid-area: 1 / 1 / 3 / -1;
+}
 .doc-diagram { min-height: 36px; }
 .doc-diagram img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
 .doc-diagram__error { border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--doc-code-bg); padding: var(--space-3) var(--doc-inset); }
-.doc-diagram__error p { margin: 0; padding-right: 180px; color: var(--danger-text); font-size: var(--doc-small); }
-.doc-diagram__error pre { margin: var(--space-2-5) 0 0; overflow-x: auto; font-family: var(--font-mono); font-size: var(--doc-small); line-height: var(--leading-relaxed); color: var(--ink); }
+.doc-diagram__error p { margin: 0; overflow-wrap: anywhere; color: var(--danger-text); font-size: var(--doc-small); }
+.doc-diagram__error pre { grid-column: 1 / -1; margin: var(--space-2-5) 0 0; overflow-x: auto; font-family: var(--font-mono); font-size: var(--doc-small); line-height: var(--leading-relaxed); color: var(--ink); }
 
 /* A pane too narrow for both names shows the switch's icons only. */
 @container (max-width: 470px) {
   .doc-code__switch .doc-code__view { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .doc-code[data-view="code"] .doc-code__lang { margin-right: 76px; }
-  .doc-diagram__error p { padding-right: 76px; }
 }
 
 /* Image */

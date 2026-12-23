@@ -213,7 +213,7 @@
 .artifact-html-edit-canvas[hidden] { display: none; }
 /* Room under the page for the Navigate / Edit text pill, which sits on the
    page's bottom edge, mostly in this margin. */
-.artifact-html-edit-canvas:has(> .artifact-mode-switch) { padding-bottom: 28px; }
+.artifact-html-edit-canvas:has(> .artifact-mode-switch) { padding-bottom: var(--space-8); }
 .artifact-html-edit-canvas:has(> .artifact-mode-switch) .artifact-html-edit-iframe { box-shadow: 0 1px 0 var(--line); }
 .artifact-html-edit-iframe {
   width: 100%;

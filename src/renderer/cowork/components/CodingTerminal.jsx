@@ -10,6 +10,7 @@
 // killed on unmount — leaving the task and coming back reconnects to the
 // same running session instead of restarting the CLI and re-sending the
 // opening prompt.
+import { terminalFontSize } from '../lib/terminalFontSize';
 import { useEffect, useRef, useState } from 'react';
 import { host } from '../../platform/host';
 import { useTranslation } from '../../lib/i18n';
@@ -69,7 +70,7 @@ export default function CodingTerminal({ taskId, projectPath, message, model }) 
 
       term = new Terminal({
         fontFamily: 'var(--font-mono, ui-monospace, monospace)',
-        fontSize: 12.5,
+        fontSize: terminalFontSize(),
         cursorBlink: true,
         theme: readTerminalTheme(),
         allowProposedApi: true,

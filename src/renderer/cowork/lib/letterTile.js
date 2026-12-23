@@ -8,10 +8,8 @@
 // label, so a tile that changes on rename reads as a different workspace. The
 // caller passes the id.
 //
-// **The colours are mixed against the theme tokens rather than fixed.** The
-// existing hashed avatar in the comments inbox paints a fixed hex with white
-// text, which is one palette for both themes and was never contrast-checked in
-// light mode. Mixing the hue into `--surface` for the fill and into `--ink` for
+// **The colours are mixed against the theme tokens rather than fixed.** Mixing
+// the hue into `--surface` for the fill and into `--ink` for
 // the glyph inherits the flip for free: in light mode that is a pale tint under
 // a dark hue, in dark mode a dark tint under a pale one, so one definition
 // covers both without a second table to maintain. It is the same idiom the

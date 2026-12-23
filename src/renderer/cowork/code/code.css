@@ -257,7 +257,7 @@
 .code-plan { margin: var(--space-3) 0 var(--space-5); padding: 11px 13px 12px; border-left: 2px solid var(--accent); background: color-mix(in srgb, var(--accent-bg) 48%, transparent); }
 .code-plan__heading { margin-bottom: var(--space-1-5); color: var(--ink-2); font-size: var(--text-xs); font-weight: 650; }
 .code-plan__step { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-1) 0; color: var(--ink-2); font-size: var(--text-sm); line-height: 1.45; }
-.code-plan__dot { width: 15px; height: 15px; margin-top: 1px; border: 1px solid var(--line-2); border-radius: 50%; display: inline-flex; flex: none; align-items: center; justify-content: center; color: var(--ok); font-size: var(--text-2xs); }
+.code-plan__dot { width: var(--space-4); height: var(--space-4); border: 1px solid var(--line-2); border-radius: 50%; display: inline-flex; flex: none; align-items: center; justify-content: center; color: var(--ok); font-size: var(--text-2xs); }
 .code-plan__dot.is-inProgress,
 .code-plan__dot.is-in_progress { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
 .code-activity-group { margin: var(--space-3) 0; }
@@ -591,7 +591,7 @@ button.code-step__head:focus-visible { outline: 2px solid var(--accent); outline
    narrow end of the docked-sidebar band, reserve that corner for it; while
    an inline review panel is open, the panel itself owns the edge. */
 @media (min-width: 900px) and (max-width: 1100px) {
-  .code-composer-dock { padding-right: 54px; }
+  .code-composer-dock { padding-right: calc(var(--space-8) + var(--space-6)); }
 }
 body:has(.code-review) .floating-toggle-row { opacity: 0; pointer-events: none; }
 

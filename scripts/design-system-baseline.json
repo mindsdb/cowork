@@ -1,7 +1,4 @@
 {
-  "arbitrary-spacing": {
-    "src/renderer/cowork/views/HomeView.jsx": 1
-  },
   "arbitrary-text-size": {
     "src/renderer/cowork/components/artifact/quickEdit/QuickEditBar.jsx": 1,
     "src/renderer/cowork/components/connector/ConnectorPicker.jsx": 1
@@ -9,29 +6,23 @@
   "css-font-size": {
     "src/renderer/cowork/components/browser/browser-panel.css": 2,
     "src/renderer/cowork/components/doc/doc.css": 6,
-    "src/renderer/cowork/styles/globals.css": 6
+    "src/renderer/cowork/styles/globals.css": 4
   },
   "css-radius-px": {
     "src/renderer/cowork/components/doc/doc.css": 2
   },
   "css-spacing-px": {
-    "src/renderer/cowork/code/code.css": 2,
-    "src/renderer/cowork/components/artifact/artifactWorkspace.css": 2,
-    "src/renderer/cowork/components/doc/doc.css": 15,
+    "src/renderer/cowork/components/artifact/artifactWorkspace.css": 1,
+    "src/renderer/cowork/components/doc/doc.css": 10,
     "src/renderer/cowork/components/doc/docPane.css": 1,
     "src/renderer/cowork/styles/globals.css": 1
   },
   "hardcoded-color": {
     "src/renderer/cowork/components/artifact/ArtifactViewerBody.jsx": 1,
-    "src/renderer/cowork/components/artifact/comments/InboxCard.jsx": 1,
     "src/renderer/cowork/components/doc/docTheme.js": 2,
     "src/renderer/cowork/preview/renderers/pdf/pages.ts": 1,
     "src/renderer/cowork/preview/renderers/pptx/styles.ts": 9,
     "src/renderer/cowork/views/settings/SettingsView.jsx": 2
-  },
-  "inline-font-size": {
-    "src/renderer/cowork/code/TerminalScreen.tsx": 1,
-    "src/renderer/cowork/components/CodingTerminal.jsx": 1
   },
   "inline-px": {
     "src/renderer/cowork/preview/renderers/pdf/pages.ts": 1,
