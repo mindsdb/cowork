@@ -1325,13 +1325,10 @@ export default function ArtifactsView({
           filter={filters.length > 0 ? <FilterMenu filters={filters} /> : undefined}
           chips={filters.length > 0 ? <FilterChips filters={filters} onClear={clearFilters} /> : undefined}
           right={selectableIds.length > 0 || selection.active ? <SelectToggle selection={selection} /> : undefined}
+          selecting={selection.active && bodyReady ? <SelectionBar selection={selection} actions={bulkActions} /> : undefined}
           sort={<SortPill value={sort} onChange={setSort} options={sortOptions} />}
           view={<ViewToggle value={view} onValueChange={setView} />}
         />
-      )}
-
-      {selection.active && bodyReady && (
-        <SelectionBar selection={selection} actions={bulkActions} className="mx-8 max-sm:mx-3.5 mb-3" />
       )}
 
       {/* Every card's owner named in one lookup (ENG-4455), and the org's

@@ -752,7 +752,7 @@ export function QuickEditBar({
                 'artifact-quick-edit-send w-[24px] h-[24px] rounded-full flex items-center justify-center shrink-0',
                 'border-0 p-0 transition-[background,opacity,transform] active:scale-[.92]',
                 canSend
-                  ? 'bg-[#146573] text-white opacity-100 cursor-pointer'
+                  ? 'bg-[var(--accent-solid)] text-[var(--accent-solid-ink)] opacity-100 cursor-pointer'
                   : 'bg-transparent text-ink opacity-45 cursor-default',
               ].join(' ')}
             >
