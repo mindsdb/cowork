@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkCall, diffMaps, guardQuestion, mainIdentity, refsFor, toolDefinitions, TOOLS, verifyCall } from './computer-api';
+import { checkCall, diffMaps, guardQuestion, guestsOf, mainIdentity, refsFor, toolDefinitions, TOOLS, verifyCall } from './computer-api';
 import { buildMap, RefTable, type RawNode, type RawWindowRead } from './computer-map';
 // The server's copy of the contract (cowork-server evals/voice_agent/datasets/v2/fixtures/computer_api.json), vendored.
 import served from './__fixtures__/computer_api.json';
@@ -115,5 +115,60 @@ describe('section.open on a page that keeps its title', () => {
     // The heading changed, but to another channel.
     const other = page('# random', 2, refs);
     expect(verifyCall({ tool: 'section.open', args: { section: row } }, before, other, { ok: true })).toMatchObject({ verified: false });
+  });
+});
+
+describe('saving an event with guests', () => {
+  const editor = (guest: boolean) => mapOf('Calendar Example', [
+    { role: 'AXTextField', title: 'Add title', value: 'Planning', frame: [1, 1, 100, 20] },
+    { role: 'AXTextField', title: 'Add guests', value: '', frame: [1, 30, 100, 20] },
+    { role: 'AXGroup', title: 'Guests', frame: [1, 60, 100, 40] },
+    ...(guest ? [{ role: 'AXStaticText', value: 'Dana Example', frame: [1, 70, 100, 20] }] : []),
+    { role: 'AXTextField', title: 'Add location', value: '', frame: [1, 110, 100, 20] },
+    { role: 'AXButton', title: 'Save', frame: [1, 140, 60, 20] },
+  ]);
+  it('asks first: Save sends the invite', () => {
+    const m = editor(true);
+    expect(guestsOf(m)).toEqual(['Dana Example']);
+    const save = m.window!.elements.find((e) => e.label === 'Save')!.ref;
+    expect(guardQuestion({ tool: 'click', args: { element: save } }, m)).toBe('Save "Planning" and send it to Dana Example? Say yes to go ahead.');
+  });
+  it('asks first for Done on a form with recipients', () => {
+    const m = mapOf('Mail Example', [
+      { role: 'AXTextField', title: 'To', value: 'dana@example.com, lee@example.com', frame: [1, 1, 100, 20] },
+      { role: 'AXButton', title: 'Done', frame: [1, 40, 60, 20] },
+    ]);
+    const done = m.window!.elements.find((e) => e.label === 'Done')!.ref;
+    expect(guardQuestion({ tool: 'click', args: { element: done } }, m)).toBe('Done and send it to dana@example.com, lee@example.com? Say yes to go ahead.');
+  });
+  it('does not ask for an event with no guests', () => {
+    const m = editor(false);
+    const save = m.window!.elements.find((e) => e.label === 'Save')!.ref;
+    expect(guardQuestion({ tool: 'click', args: { element: save } }, m)).toBeNull();
+  });
+});
+
+describe("a step that ran is never said as the goal done (the per-tool live run's false claims)", () => {
+  it('New slide: pressed, nothing named changed -> it says it cannot see the result yet', () => {
+    const refs = new RefTable();
+    const a = mapOf('Slides Example', [{ role: 'AXButton', title: 'New slide', frame: [1, 1, 60, 20] }, { role: 'AXStaticText', value: 'Slide 5 of 5', frame: [1, 30, 60, 20] }], refs);
+    // The digest changed (a highlight), nothing that can be named did.
+    const b = { ...a, digest: 'other' };
+    const btn = a.window!.elements[0]!.ref;
+    expect(verifyCall({ tool: 'click', args: { element: btn } }, a, b, { ok: true })).toMatchObject({ verified: false, line: "I pressed New slide, but I can't see the result yet." });
+  });
+  it('the name box: a typed value that is not the one asked for is said as typed, not as done', () => {
+    const refs = new RefTable();
+    const a = mapOf('Sheets Example', [{ role: 'AXTextField', title: 'Name box', value: 'A1', focused: true, frame: [1, 1, 60, 20] }], refs);
+    const b = mapOf('Sheets Example', [{ role: 'AXTextField', title: 'Name box', value: 'A1B4', focused: true, frame: [1, 1, 60, 20] }], refs);
+    const box = a.window!.elements[0]!.ref;
+    expect(verifyCall({ tool: 'type', args: { element: box, text: 'B4x' } }, a, b, { ok: true })).toMatchObject({ verified: false, line: 'I typed it, but Name box says "A1B4".' });
+  });
+  it('Return: said with what changed, or that the result is not seen yet', () => {
+    const refs = new RefTable();
+    const a = mapOf('Search Example', [{ role: 'AXTextField', title: 'Search', value: 'weather', focused: true, frame: [1, 1, 60, 20] }], refs, 'Search');
+    expect(verifyCall({ tool: 'key', args: { keys: 'return' } }, a, { ...a, digest: 'other' }, { ok: true })).toMatchObject({ verified: false, line: "I pressed return, but I can't see the result yet." });
+    const b = mapOf('Search Example', [{ role: 'AXTextField', title: 'Search', value: 'weather', frame: [1, 1, 60, 20] }], refs, 'weather – Results');
+    expect(verifyCall({ tool: 'key', args: { keys: 'return' } }, a, b, { ok: true })).toMatchObject({ verified: true, line: 'Pressed return: the window now shows weather – Results.' });
   });
 });

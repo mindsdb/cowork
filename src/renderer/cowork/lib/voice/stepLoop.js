@@ -324,6 +324,27 @@ const NO = /^\s*(?:no|nope|don'?t|stop|cancel|wait)\b/i;
  * final result, for the voice to say), correct(text) (a word said during a run joins it), answer(text) (the reply to
  * the run's question; resumes it), running(), parked().
  */
+/**
+ * Whether a done's evidence (computer-api.1: "title", "value:E4", "scroll:S1", ...) is something this run's steps
+ * changed, as their results' changes say. The server's evidence_moved, mirrored.
+ */
+export function evidenceMoved(fact, history) {
+  const [kind, ...rest] = String(fact || '').split(':');
+  const ref = rest.join(':');
+  const changes = (history || []).map((h) => h?.result?.changes).filter((c) => c && typeof c === 'object');
+  for (const c of changes) {
+    if (kind === 'title' && c.title) return true;
+    if (kind === 'front_app' && c.front_app) return true;
+    if (kind === 'selected' && c.selected && String(c.selected.ref) === ref) return true;
+    if (kind === 'value' && c.value && String(c.value.ref) === ref) return true;
+    if ((kind === 'scroll' || kind === 'shows') && c.scroll && (kind === 'shows' || String(c.scroll.area) === ref)) return true;
+    if (kind === 'dialog' && c.dialog_opened) return true;
+    if (kind === 'no_dialog' && c.dialog_closed) return true;
+    if ((kind === 'minimized' || kind === 'fullscreen') && (c.title || c.front_app || c.window)) return true;
+  }
+  return (kind === 'minimized' || kind === 'fullscreen') && (history || []).some((h) => String(h?.call?.tool || '').startsWith('window.') && h?.result?.verified);
+}
+
 export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, now = () => Date.now(), stopped = () => false, mostSteps = LOOP_MOST_STEPS, mostMs = LOOP_MOST_MS, api = false }) {
   let run = null;
   let parked = null;
@@ -351,7 +372,11 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
       const by = reply?.by ? String(reply.by) : '';
       log?.({ intent: 'step_loop', run: r.id, n: r.history.length + 1, action: call?.tool || null, by: by || null, model: reply?.model || null, escalated: Boolean(reply?.escalated) });
       if (!call) return finish(r, `I couldn't get the next step.${lastLine(r)}`);
-      if (call.tool === 'done') return finish(r, finalLine(r, call.args.say || 'Done.'), true);
+      // A done is said only with its evidence: a fact this run's own steps changed (the server holds it to the same).
+      if (call.tool === 'done') {
+        if (!evidenceMoved(String(call.args.evidence ?? ''), r.history)) return finish(r, `I did those steps, but I can't see that it's done.${lastLine(r)}`);
+        return finish(r, finalLine(r, call.args.say || 'Done.'), true);
+      }
       if (call.tool === 'fail') return finish(r, finalLine(r, call.args.why || "I couldn't do that."));
       if (call.tool === 'ask') return parkApi(r, call, by);
       // Confirmed only when the server gives back the very call the person just said yes to.

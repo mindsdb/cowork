@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createComputerTasks } from './computerTasks';
-import { createStepLoop, guardStep, loopState, optionSaid, shortHash, stateDigest, stepActions, stepResult } from './stepLoop';
+import { createStepLoop, evidenceMoved, guardStep, loopState, optionSaid, shortHash, stateDigest, stepActions, stepResult } from './stepLoop';
 
 /* A chat app made up for the tests (the owner's 10:38 call, its names replaced): a sidebar of channels, a Search
    button that opens a search dialog with a Query field, and results after Return. main is scripted: plan_given reads
@@ -343,7 +343,8 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
       if (op === 'api_call') {
         calls.push({ ...args.call, confirmed: args.confirmed });
         if (args.call.tool === 'key' && !args.confirmed) return { ask: 'Send "running late"?' };
-        return { ok: true, verified: true, changed: true, changes: { title: 'launch-q1' }, line: `${args.call.tool} done.`, digest: 'e' };
+        const changes = args.call.tool === 'key' ? { value: { ref: 'E4', from: 'running late', to: '' } } : args.call.tool === 'scroll' ? { scroll: { area: 'S1', first: 'a', last: 'b' } } : { title: 'launch-q1' };
+        return { ok: true, verified: true, changed: true, changes, line: `${args.call.tool} done.`, digest: 'e' };
       }
       return { ok: true };
     });
@@ -415,6 +416,18 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
     const next = vi.fn(async (body) => { sent.push(structuredClone(body.map)); return replies.shift(); });
     expect(await createStepLoop({ nav, next, api: true }).run('scroll down twice')).toBe('Scrolled.');
     expect(sent).toEqual([map, { digest: 'd' }, map, { digest: 'd' }]);
+  });
+
+  it("a done whose evidence no step of the run changed is not said as done", async () => {
+    const { nav } = apiMain();
+    const replies = [
+      { call: { tool: 'click', args: { element: 'E2' } }, by: 'decisions' },
+      { call: { tool: 'done', args: { evidence: 'value:E9', say: 'The cell says 42.' } }, by: 'decisions' },
+    ];
+    const line = await createStepLoop({ nav, next: vi.fn(async () => replies.shift()), api: true }).run('put 42 in B6');
+    expect(line).toBe("I did those steps, but I can't see that it's done. click done.");
+    expect(evidenceMoved('title', [{ call: { tool: 'click' }, result: { changes: { title: ['a', 'b'] } } }])).toBe(true);
+    expect(evidenceMoved('value:E4', [{ call: { tool: 'type' }, result: { changes: { value: { ref: 'E5' } } } }])).toBe(false);
   });
 
   it("an answer to a question with options is the option it means", async () => {

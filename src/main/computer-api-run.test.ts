@@ -328,7 +328,7 @@ describe('computer-api.1 DO in the window', () => {
     const { nav, read } = form();
     const api = createComputerApi(nav);
     const row = read().window!.elements.find((e) => e.role === 'row')!.ref;
-    expect(await api.run({ tool: 'press', args: { element: row } })).toMatchObject({ ok: true, verified: false, line: "I pressed Groceries, but nothing on screen changed." });
+    expect(await api.run({ tool: 'press', args: { element: row } })).toMatchObject({ ok: true, verified: false, line: "I pressed Groceries, but I can't see the result yet." });
   });
 });
 

@@ -174,12 +174,39 @@ const clip = (v: unknown, n: number) => { const s = String(v ?? '').replace(/\s+
  * The guard: a call that sends, posts, deletes, quits or runs is asked about first, with what it acts on; null for
  * any other. The question is said as is; the call runs only after a yes.
  */
+const SAVES = /^(?:save|done|update|guardar|listo|actualizar)$/iu;
+const GUESTS = /^(?:guests|invitees|attendees|participants|invitados|asistentes)$/iu;
+const RECIPIENTS = /^(?:to|cc|bcc|recipients?|share with|invite|para|destinatarios?)$/iu;
+
+/** Who a Save/Done/Update sends to: a form's recipients field, and the guests an open event editor lists (the text
+ * after its Guests group, up to the next field). */
+export function guestsOf(m: ComputerMap): string[] {
+  const els = m.window?.elements ?? [];
+  const out: string[] = [];
+  // A form's recipients: a To / Recipients / Share with field that holds names.
+  for (const e of els) if (TEXTY.has(e.role) && RECIPIENTS.test(e.label.trim()) && String(e.value ?? '').trim()) out.push(...String(e.value).split(/[,;]\s*/).filter(Boolean).map((x) => clip(x, 60)));
+  const at = els.findIndex((e) => GUESTS.test(e.label.trim()));
+  if (at < 0) return out;
+  for (const e of els.slice(at + 1)) {
+    if (TEXTY.has(e.role) || e.role === 'button') break;
+    if (e.role === 'statictext' && e.label.trim()) out.push(clip(e.label, 60));
+  }
+  return out;
+}
+
 export function guardQuestion(call: ApiCall, m: ComputerMap): string | null {
   const args = call.args ?? {};
   const app = frontApp(m)?.name ?? '';
   const draft = () => (m.window?.elements ?? []).find((e) => TEXTY.has(e.role) && e.value && (e.focused || /message|reply|body|compose|chat|write/i.test(e.label)))?.value;
   if (call.tool === 'click' || call.tool === 'press' || call.tool === 'dialog.dismiss') {
     const e = element(m, call.tool === 'dialog.dismiss' ? args.button : args.element);
+    // Saving an event or a form with guests or recipients sends it to them (the per-tool live run clicked Save on an
+    // event with a guest without asking): asked first, with who it goes to.
+    const guests = e && SAVES.test(clip(e.label, 60)) ? guestsOf(m) : [];
+    if (e && guests.length) {
+      const title = (m.window?.elements ?? []).find((x) => TEXTY.has(x.role) && /title/i.test(x.label) && x.value)?.value;
+      return `${clip(e.label, 60)}${title ? ` "${clip(title, 80)}"` : ''} and send it to ${guests.slice(0, 3).join(', ')}${guests.length > 3 ? ` and ${guests.length - 3} more` : ''}? Say yes to go ahead.`;
+    }
     if (!e || !RISKY.test(clip(e.label, 60))) return null;
     const text = draft();
     return `${clip(e.label, 60)}${text ? ` "${clip(text, 120)}"` : ''}${app ? ` in ${app}` : ''}? Say yes to go ahead.`;
@@ -307,6 +334,20 @@ export function verifyCall(call: ApiCall, before: ComputerMap, after: ComputerMa
   }
 }
 
+/** What a step's map change shows, in words ('' when nothing that can be named changed). */
+export function changeWords(c: MapChanges, after: ComputerMap): string {
+  const label = (ref: string) => (after.window?.elements ?? []).find((e) => e.ref === ref)?.label || 'a field';
+  const parts: string[] = [];
+  if (c.front_app) parts.push(`${c.front_app[1]} is in front`);
+  else if (c.title) parts.push(`the window now shows ${clip(c.title[1], 80)}`);
+  if (c.dialog_opened) parts.push(`${clip(c.dialog_opened, 60)} opened`);
+  if (c.dialog_closed) parts.push('the dialog closed');
+  if (c.value) parts.push(`${clip(label(c.value.ref), 40)} says "${clip(c.value.to, 60)}"`);
+  if (c.selected) parts.push(`${clip(c.selected.label, 60)} is selected`);
+  if (c.windows) parts.push(c.windows[1] > c.windows[0] ? 'a window opened' : 'a window closed');
+  return parts.join('; ');
+}
+
 /** DO tools' verify rules (step 3). */
 function verifyDo(call: ApiCall, before: ComputerMap, after: ComputerMap, c: MapChanges, base: Omit<CallResult, 'ok' | 'verified' | 'line'>): CallResult {
   const args = call.args ?? {};
@@ -315,9 +356,15 @@ function verifyDo(call: ApiCall, before: ComputerMap, after: ComputerMap, c: Map
   const now = element(after, target) ?? (target ? undefined : after.window?.elements.find((e) => e.focused));
   const was = element(before, target);
   const text = String(args.text ?? '');
+  // A press says only what the map shows changed: never the goal reached (the per-tool live run's "Pressed New
+  // slide." with no slide added). Nothing that can be named changed: it says it can't see the result yet.
+  const pressed = (what: string) => {
+    const seen = changeWords(c, after);
+    return say(Boolean(seen), `Pressed ${what}: ${seen}.`, `I pressed ${what}, but I can't see the result yet.`);
+  };
   switch (call.tool) {
-    case 'click': case 'press': return say(base.changed, `Pressed ${was?.label || 'it'}.`, `I pressed ${was?.label || 'it'}, but nothing on screen changed.`);
-    case 'type': return say(Boolean(now && String(now.value ?? '').includes(text)), `${now?.label || 'The field'} says "${clip(now?.value, 80)}".`, now ? `${now.label || 'The field'} says "${clip(now.value, 80)}".` : `I typed it, but I couldn't check it on screen.`);
+    case 'click': case 'press': return pressed(was?.label || 'it');
+    case 'type': return say(Boolean(now && String(now.value ?? '').includes(text)), `${now?.label || 'The field'} says "${clip(now?.value, 80)}".`, now ? `I typed it, but ${now.label || 'the field'} says "${clip(now.value, 80)}".` : `I typed it, but I can't see it on screen.`);
     case 'replace': return say(String(now?.value ?? '').trim() === text.trim(), `${now?.label || 'The field'} says "${clip(now?.value, 80)}".`, `${now?.label || 'The field'} says "${clip(now?.value, 80)}", not "${clip(text, 80)}".`);
     case 'clear': return say(!String(now?.value ?? '').trim(), `${now?.label || 'The field'} is empty.`, `${now?.label || 'The field'} still says "${clip(now?.value, 80)}".`);
     case 'select': case 'highlight': return say(Boolean(now?.selected) || base.changed, `${was?.label || 'It'} is selected.`, `${was?.label || 'It'} isn't selected.`);
@@ -326,7 +373,7 @@ function verifyDo(call: ApiCall, before: ComputerMap, after: ComputerMap, c: Map
     case 'copy': case 'select_all': return say(true, call.tool === 'copy' ? 'Copied.' : 'Selected all.', '');
     case 'cut': case 'paste': return say(base.changed, call.tool === 'cut' ? 'Cut.' : 'Pasted.', `I ${call.tool === 'cut' ? 'cut' : 'pasted'}, but nothing on screen changed.`);
     case 'drag': return say(base.changed, 'Dragged.', 'I dragged it, but nothing on screen changed.');
-    case 'key': return say(base.changed, `Pressed ${args.keys}.`, `Pressed ${args.keys}; nothing on screen changed.`);
+    case 'key': return pressed(String(args.keys ?? 'the key'));
     default: return { ok: true, verified: false, ...base, line: 'Done, unchecked.' };
   }
 }
