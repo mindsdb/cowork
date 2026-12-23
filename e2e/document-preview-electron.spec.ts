@@ -1,6 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
+import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
+import path from 'node:path';
 import { expect, test, type Frame } from '@playwright/test';
 import type { WebPreferences } from 'electron';
 
@@ -37,6 +39,14 @@ import {
  * server is cancelled. A second loopback server stands in for the preview
  * listener, whose frames load from <label>.localhost on a port of its own.
  */
+
+/* The policy the window's own page sets, which its srcdoc frames inherit. */
+function shellPolicy(): string {
+  const html = fs.readFileSync(path.resolve('src/renderer/index.html'), 'utf8');
+  const policy = /http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(html)?.[1];
+  if (!policy) throw new Error('src/renderer/index.html has no Content-Security-Policy meta');
+  return policy;
+}
 
 /* The script the preview frame runs. Its policy allows it by its hash. */
 const PREVIEW_SCRIPT = 'document.documentElement.dataset.previewScript = "ran";';
@@ -516,6 +526,57 @@ test.describe('preview listener frames', () => {
     expect(listener.requests.filter((request) => request.path === '/_t/a1/pic.png')).toEqual([
       expect.objectContaining({ authorization: false, proof: false, secFetchSite: expect.any(String) }),
     ]);
+  });
+
+  /* The host page has no policy, so the srcdoc carries the one it would inherit
+     from the window's page. */
+  function mountBasedSrcdoc(label: string, policy: string): Promise<Frame> {
+    return mountFrame(host.page, {
+      id: `srcdoc-listener-${label}`,
+      sandbox: 'allow-scripts',
+      srcdoc: `<meta http-equiv="Content-Security-Policy" content="${policy}"><base href="${listenerUrl(label, '')}"><p>x</p>`,
+    });
+  }
+
+  const fetchData = (frame: Frame) => frame.evaluate(() => fetch('data.json').then((r) => r.status, (error: Error) => error.name));
+
+  test('a srcdoc frame based on the preview listener reads it without the bearer', async () => {
+    const frame = await mountBasedSrcdoc('s1', shellPolicy());
+
+    expect(await fetchData(frame)).toBe(200);
+    expect(listener.requests.filter((request) => request.path === '/_t/s1/data.json')).toEqual([{
+      host: `s1.localhost:${listener.port}`,
+      path: '/_t/s1/data.json',
+      authorization: false,
+      proof: false,
+      secFetchSite: 'cross-site',
+      secFetchDest: 'empty',
+    }]);
+
+    /* The policy's img-src leaves the listener out. */
+    const image = await frame.evaluate(() => new Promise<{ event: string; src: string }>((resolve) => {
+      const element = new Image();
+      element.onload = element.onerror = (event) => resolve({ event: (event as Event).type, src: element.src });
+      element.src = 'pic.png';
+    }));
+    expect(image).toEqual({ event: 'error', src: listenerUrl('s1', 'pic.png') });
+    expect(listener.requests.filter((request) => request.path === '/_t/s1/pic.png')).toEqual([]);
+
+    const probe = '/api/v1/listener-probe/srcdoc';
+    const fetched = await frame.evaluate((url) => fetch(url, { mode: 'no-cors' }).then(() => 'sent', (error: Error) => error.name), `${server.origin}${probe}`);
+    expect(fetched).toBe('TypeError');
+    await expect.poll(() => listenedUnder(probe)).toEqual([probe]);
+    expect(requestsUnder(probe)).toEqual([]);
+  });
+
+  test('a srcdoc frame cannot fetch the preview listener without connect-src allowing it', async () => {
+    const policy = shellPolicy();
+    const without = policy.replaceAll(' http://*.localhost:*', '');
+    expect(without).not.toBe(policy);
+    const frame = await mountBasedSrcdoc('s2', without);
+
+    expect(await fetchData(frame)).toBe('TypeError');
+    expect(listener.requests.filter((request) => request.path.startsWith('/_t/s2/'))).toEqual([]);
   });
 
   test('gives a project-preview name on a frame nested in a listener frame no token', async () => {

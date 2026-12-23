@@ -1,5 +1,6 @@
 import { TEXT_PREVIEW_EXTS } from '../../lib/artifactKinds';
 import i18n from '../../../lib/i18n';
+import { previewListenerPossible } from '../../../lib/previewListener';
 
 const tr = (key, vars) => i18n.t(`previewUtils.${key}`, { ns: 'artifacts', ...vars });
 
@@ -230,15 +231,27 @@ export function injectDraftBaseHref(html, fetchUrl, { hasBase } = {}) {
 // The shell's frame sources before live apps. The shell also lists the
 // live-app origins so Cowork can frame a running app, and a srcdoc document
 // inherits that; this tag takes them back out, so an artifact page frames only
-// what it could before, whatever a browser makes of its opaque origin.
-const ARTIFACT_FRAME_SOURCES = "'self' http://127.0.0.1:* http://localhost:* https://docs.google.com https://drive.google.com";
-export const ARTIFACT_FRAME_POLICY = `frame-src ${ARTIFACT_FRAME_SOURCES}; child-src ${ARTIFACT_FRAME_SOURCES}`;
+// what it could before, whatever a browser makes of its opaque origin. Where a
+// srcdoc `<base>` can point at the preview listener, a page's own nested frames
+// load from its hosts. Nowhere else: `*.localhost` also matches the live-app
+// hosts, at any depth.
+export function artifactFramePolicy() {
+  const sources = [
+    "'self'",
+    'http://127.0.0.1:*',
+    'http://localhost:*',
+    ...(previewListenerPossible() ? ['http://*.localhost:*'] : []),
+    'https://docs.google.com',
+    'https://drive.google.com',
+  ].join(' ');
+  return `frame-src ${sources}; child-src ${sources}`;
+}
 
 // One line, like the base tag above: it adds no newline before inline scripts.
 // Only for a document shown, never one an editor saves back.
 export function limitArtifactFrames(html) {
   if (typeof html !== 'string' || !html) return html;
-  const markup = `<meta http-equiv="Content-Security-Policy" content="${ARTIFACT_FRAME_POLICY}">`;
+  const markup = `<meta http-equiv="Content-Security-Policy" content="${artifactFramePolicy()}">`;
   return HEAD_OPEN_RE.test(html)
     ? html.replace(HEAD_OPEN_RE, `<head$1>${markup}`)
     : `${markup}${html}`;
