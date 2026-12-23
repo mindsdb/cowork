@@ -56,7 +56,7 @@ import { claudeConfigLocations, diskConfigFiles, readClaudePermissionKeys, type 
 import { createRedirectCounter } from './redirects';
 import { createSendQueue, type SendQueue, type SendQueueSidecar } from './send-queue';
 import { writeSessionFolder } from './session-files';
-import { CARVE_OUTS, type SessionSettings } from './session-settings';
+import { CARVE_OUTS, SEND_GATE_MATCHER, sendGateCommand, type SessionSettings } from './session-settings';
 import type { TerminalWriteReceipt } from './terminal-typing';
 import type { TranscriptMode } from './transcript-mode';
 import { createTypingTurns } from './tray-send';
@@ -216,13 +216,16 @@ const NOTION_KEY: McpServerKey = { ...LINEAR_KEY, name: 'notion', toolServer: 'n
 
 /* The Linear and GitHub asks a written settings.json holds: its ask rules
    but the edit rules, which follow the folders (launchEditRules() in
-   session-settings.ts), its PreToolUse entries, the read gate, the second
-   entry, and the disableAllHooks pin that comes with it. */
+   session-settings.ts), its PreToolUse entries but the send gate, which
+   follows no start mode, the read gate, the second entry, and the
+   disableAllHooks pin the read gate needs. */
 function linearGitHubAsks(settings: SessionSettings | Record<string, never>) {
   const written = settings as SessionSettings;
+  const entries = written.hooks.PreToolUse!.filter(({ matcher }) => matcher !== SEND_GATE_MATCHER);
+  const [, gate] = entries;
   return {
-    ask: written.permissions.ask.filter((rule) => !rule.startsWith('Edit(')), PreToolUse: written.hooks.PreToolUse!.length,
-    gate: written.hooks.PreToolUse![1], disableAllHooks: written.disableAllHooks,
+    ask: written.permissions.ask.filter((rule) => !rule.startsWith('Edit(')), PreToolUse: entries.length, gate,
+    disableAllHooks: gate === undefined ? undefined : written.disableAllHooks,
   };
 }
 const AUTO_ASKS = { ask: writeAskRules(['linear']), PreToolUse: 2, gate: readGate(['linear']), disableAllHooks: false };
@@ -420,6 +423,7 @@ function harness(options: HarnessOptions = {}): Harness {
       },
     },
     readPermissionKeys: vi.fn(async () => options.keys ?? NO_KEYS),
+    installSendGate: vi.fn<FactoryLauncherDeps['installSendGate']>(),
     telemetryChoice: vi.fn(async () => 'cowork' as const),
     writeFolder: vi.fn(async () => { order.push('writeFolder'); return { ok: true as const }; }),
     rewriteFolder: vi.fn<FactoryLauncherDeps['rewriteFolder']>(async () => { order.push('rewriteFolder'); return { ok: true }; }),
@@ -2362,6 +2366,82 @@ describe('a launch on a yes', () => {
         expect(await launched({ keys: keysWith([]), preflight: { ...READY, harnessVersion: '2.1.294' } })).toEqual(EVERY_TOOL_ASKS);
         expect(await launched({ keys: keysWith([]), preflight: { ...READY, harnessVersion: '2.1.295' } })).toEqual(AUTO_ASKS);
         expect(await launched({ keys: keysWith([]), preflight: { ...READY, harnessVersion: null } })).toEqual(EVERY_TOOL_ASKS);
+      });
+    });
+
+    /* The send gate follows no start mode: every launch and relaunch gets it,
+       or the deny rules where it can't hold. */
+    describe('the send gate', () => {
+      /* Under the HOME of READY's login shell. */
+      const DEFAULT_CONFIG = '/Users/me/.claude';
+      const sendGateOf = (settings: SessionSettings | Record<string, never>) => {
+        const { hooks, permissions, disableAllHooks, isolatePeerMachines } = settings as SessionSettings;
+        const entry = hooks.PreToolUse!.find(({ matcher }) => matcher === SEND_GATE_MATCHER);
+        return { command: entry?.hooks[0].command, deny: permissions.deny, disableAllHooks, isolatePeerMachines };
+      };
+      const gated = (tab: string, personal: string) => ({
+        command: sendGateCommand(ACCOUNT_HOME, `${ACCOUNT_HOME}/factory/sessions/${SESSION}`, { tab, personal }),
+        deny: undefined, disableAllHooks: false, isolatePeerMachines: true,
+      });
+      const DENIED = { command: undefined, deny: ['SendMessage', 'SendFile'], disableAllHooks: undefined, isolatePeerMachines: undefined };
+      const launched = async (options: HarnessOptions) => {
+        const h = harness(options);
+        expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
+        return sendGateOf(vi.mocked(h.deps.writeFolder).mock.calls[0][1].settings);
+      };
+      const restored = async (options: HarnessOptions, answer: Partial<ClaudeRelaunchAnswer> = {}) => {
+        const h = harness({ ...options, relaunch: (sessionId) => ({ ok: true, answer: relaunched({ session_id: sessionId, ...answer }) }) });
+        expect(await createFactoryLauncher(h.deps).relaunch(SESSION, { intent: 'restore', seq: 41, announce: false })).toEqual({ ok: true });
+        return sendGateOf(vi.mocked(h.deps.rewriteFolder).mock.calls[0][1].settings);
+      };
+
+      it('goes into a launch in every mode and into a relaunch', async () => {
+        for (const mode of ['auto', 'default', 'plan', 'acceptEdits'] as const) {
+          expect(await launched({ answer: { permission_mode: mode } }), mode).toEqual(gated(DEFAULT_CONFIG, DEFAULT_CONFIG));
+        }
+        expect(await restored({})).toEqual(gated(DEFAULT_CONFIG, DEFAULT_CONFIG));
+      });
+
+      it("names the config folder of the tab's login shell, and of the profile a relaunch resumes in", async () => {
+        expect(await launched({ preflight: MOVED_CONFIG })).toEqual(gated(TAB_CLAUDE_CONFIG, TAB_CLAUDE_CONFIG));
+        const profile = process.cwd();
+        expect(await restored({ preflight: MOVED_CONFIG }, { launch_mode: 'own_login', claude_config_dir: profile })).toEqual(gated(profile, TAB_CLAUDE_CONFIG));
+      });
+
+      it("names the hosted tab's own config folder beside the user's on MindsHub", async () => {
+        const hostedConfig = '/tmp/hosted-claude-config';
+        const prepareHostedClaude = vi.fn<NonNullable<FactoryLauncherDeps['prepareHostedClaude']>>(async ({ env }) => ({
+          lease: { token: 'session-only', baseUrl: 'http://127.0.0.1:47311/x', access: async () => 'active' as const, revoke: async () => {} },
+          telemetryChoice: 'cowork', env: { ...env, CLAUDE_CONFIG_DIR: hostedConfig },
+        }));
+        const answer = { launch_mode: 'mindshub', project_id: 'project-1' } as const;
+        expect(await launched({ answer, overrides: { prepareHostedClaude } })).toEqual(gated(hostedConfig, DEFAULT_CONFIG));
+        expect(await restored({ overrides: { prepareHostedClaude } }, answer)).toEqual(gated(hostedConfig, DEFAULT_CONFIG));
+      });
+
+      it('gives way to the deny rules when hooks can be turned off or Claude Code is too old', async () => {
+        for (const options of [
+          { keys: { ...NO_KEYS, settings: [file('user', null, false, true)] } },
+          { preflight: { ...READY, harnessVersion: '2.1.294' } }, { preflight: { ...READY, harnessVersion: null } },
+        ]) {
+          expect(await launched(options)).toEqual(DENIED);
+          expect(await restored(options)).toEqual(DENIED);
+        }
+      });
+
+      it('writes the helper again before the folder of each start, and fails the start when it can’t', async () => {
+        const h = harness();
+        expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
+        expect(h.deps.installSendGate).toHaveBeenCalledExactlyOnceWith(ACCOUNT_HOME);
+        expect(h.deps.installSendGate).toHaveBeenCalledBefore(vi.mocked(h.deps.writeFolder));
+        const again = harness({ relaunch: (sessionId) => ({ ok: true, answer: relaunched({ session_id: sessionId }) }) });
+        expect(await createFactoryLauncher(again.deps).relaunch(SESSION, { intent: 'restore', seq: 41, announce: false })).toEqual({ ok: true });
+        expect(again.deps.installSendGate).toHaveBeenCalledExactlyOnceWith(ACCOUNT_HOME);
+        expect(again.deps.installSendGate).toHaveBeenCalledBefore(vi.mocked(again.deps.rewriteFolder));
+
+        const failing = harness({ overrides: { installSendGate: () => { throw new Error('EACCES'); } } });
+        expect(await createFactoryLauncher(failing.deps).launch('ask_1')).toEqual({ ok: false, refusal: { code: 'launch_failed', reason: 'files_failed' } });
+        expect(failing.hosts).toEqual([]);
       });
     });
 
@@ -8355,7 +8435,8 @@ describe('a Codex tab', () => {
     expect(args.at(-1)).toBe('--no-daemon');
     expect(args).not.toContain('--');
     expect(args.some((arg) => arg.startsWith('model_reasoning_effort='))).toBe(false);
-    expect(args).toContain('mcp_servers.cowork.tool_timeout_sec=600');
+    expect(args).toContain('mcp_servers.cowork.tool_timeout_sec=86400');
+    expect(args).toContain('mcp_servers.cowork.env.COWORK_MCP_TOOL_TIMEOUT="86400"');
     expect(args).toContain('approvals_reviewer="user"');
     expect(h.client.putHostedTab).toHaveBeenCalledWith(SESSION, expect.objectContaining({ harness_session_id: null, resume_effort: null }), 42);
     expect(codex.writeRules).toHaveBeenCalledExactlyOnceWith(RULES);

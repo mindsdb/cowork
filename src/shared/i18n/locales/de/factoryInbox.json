@@ -34,10 +34,11 @@
     "droppedRunning": "{count, plural, one {Verworfen, # Agent läuft noch} other {Verworfen, # Agenten laufen noch}}",
     "unpushed": "Nicht gepushter Branch: {branch}",
     "checkFailed": "Cowork konnte nicht alle lokalen Änderungen prüfen. Versuchen Sie es erneut, bevor Sie fortfahren.",
-    "openCount": "{count, plural, one {Ein Punkt ist noch offen} other {# Punkte sind noch offen}}",
+    "openCount": "{count, plural, one {# Punkt ist noch offen} other {# Punkte sind noch offen}}",
     "running": "{name} läuft noch.",
+    "needsYou": "{name} braucht Sie.",
     "stopHelp": "Der Agent hält seinen Stand in einer Notiz fest und wird dann beendet.",
-    "keepHelp": "Das Arbeitselement bleibt unter „In Bearbeitung“, bis der Agent endet.",
+    "keepHelp": "Das Arbeitselement bleibt offen, bis {name} endet.",
     "closeHelp": "Beim Schließen werden die offenen Anfragen zurückgezogen. Das Arbeitselement wird als erledigt markiert und kann wieder geöffnet werden.",
     "dropHelp": "Das Arbeitselement wird verworfen. Sie können das Verwerfen rückgängig machen.",
     "closeWaits": "Schließen ist möglich, sobald Cowork wieder verbunden ist.",
@@ -139,7 +140,7 @@
   },
   "workItems": "Arbeitselemente",
   "groups": {
-    "needsYou": "Warten auf Sie",
+    "needsYou": "Braucht Sie",
     "inProgress": "In Bearbeitung",
     "idle": "Inaktiv",
     "todos": "To-dos",
@@ -160,7 +161,7 @@
   "row": {
     "took": "Erledigt · Dauer: {took}",
     "tookWithEstimate": "Erledigt · Dauer: {took}, geschätzt: {estimate}",
-    "waitsOnYou": "Wartet auf Sie",
+    "waitsOnYou": "Braucht Sie",
     "waiting": "wartet seit {time}",
     "running": "läuft seit {time}",
     "idleSince": "Inaktiv seit {day}",
@@ -332,6 +333,15 @@
     "failed": "Fehlgeschlagen",
     "done": "Beendet"
   },
+  "workStates": {
+    "needs_you": "Braucht Sie",
+    "working": "Arbeitet",
+    "stopped": "Gestoppt",
+    "done": "Erledigt",
+    "idle": "Inaktiv",
+    "sent_back": "Zurückgeschickt",
+    "not_started": "Nicht begonnen"
+  },
   "prStates": {
     "draft": "Entwurf",
     "open": "offen",
@@ -348,10 +358,11 @@
     "partsFailed": "{count} fehlgeschlagen",
     "segment": {
       "done": "{agent} erledigt",
-      "waiting": "{agent} wartet auf Sie",
-      "running": "{agent} läuft",
-      "idle": "{agent} inaktiv",
-      "next": "{agent} als Nächstes"
+      "needs_you": "{agent} braucht Sie",
+      "working": "{agent} arbeitet",
+      "stopped": "{agent} gestoppt",
+      "sent_back": "{agent} zurückgeschickt",
+      "not_started": "{agent} als Nächstes"
     },
     "barWithStep": "{step}. {states}",
     "signedOff": "Freigegeben"
@@ -458,7 +469,7 @@
     "views": "Ansichten des Arbeitselements",
     "overview": "Übersicht",
     "rightHalf": "Die Agenten, die Erkenntnisse und die Details",
-    "waits": "Was auf Sie wartet",
+    "waits": "Was Sie braucht",
     "findingsFailed": "Die Erkenntnisse dieses Arbeitselements konnten nicht geladen werden.",
     "descriptionFailed": "Der Verlauf der Beschreibung konnte nicht geladen werden.",
     "loadError": "Dieses Arbeitselement konnte nicht geladen werden.",
@@ -471,7 +482,7 @@
       "description": "Beschreibung",
       "findings": "Erkenntnisse",
       "properties": "Eigenschaften",
-      "steps": "Schritte",
+      "stages": "Phasen",
       "cost": "Zeit und Kosten"
     },
     "findings": {
@@ -490,13 +501,8 @@
       "createdBy": "{day}, von Ihnen",
       "createdByAgent": "{day}, von {agent}"
     },
-    "steps": {
-      "none": "Noch keine Schritte.",
-      "done": "Fertig",
-      "notStarted": "Nicht begonnen",
-      "waitsOnYou": "Wartet auf Sie",
-      "waitsOnYouStep": "{step} · wartet auf Sie",
-      "current": "Läuft"
+    "stages": {
+      "none": "Noch keine Phasen."
     },
     "cost": {
       "work": "Arbeit",
@@ -667,7 +673,7 @@
       "label": "Art"
     },
     "step": {
-      "label": "Schritt"
+      "label": "Phase"
     },
     "project": {
       "label": "Projekt"
@@ -699,7 +705,7 @@
   "changes": {
     "label": "Änderungen, die der Koordinator vorschlägt",
     "appliedLabel": "Angewendete Änderungen",
-    "heading": "Plan · wartet auf Sie",
+    "heading": "Änderungen · Braucht Sie",
     "applied": "Angewendet: {applied} von {total}",
     "dismiss": "Verwerfen",
     "apply": "Auswahl anwenden",
@@ -771,6 +777,7 @@
       "next_agent_ended": "{agent} wurde ohne Übergabe beendet",
       "next_agent_sent_back": "{agent} überarbeitet",
       "sign_off": "{agent} bittet um deine Freigabe",
+      "skill_stop": "{agent} benötigt Ihre Freigabe, um diesen Schritt fortzusetzen",
       "reaches_people": "{agent} möchte: {target}",
       "draft_pr": "{agent} möchte {target} pushen und auf {repo} einen PR-Entwurf öffnen",
       "linear_ticket": "{agent} möchte das Linear-Ticket für dieses Arbeitselement erstellen",

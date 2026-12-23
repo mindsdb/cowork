@@ -1,6 +1,6 @@
 /*
  * The coordinator's change card in its panel, as the R6-A board draws it
- * before Apply and C-Change after. Before the answer: "Plan · waits on you",
+ * before Apply and C-Change after. Before the answer: "Changes · Needs you",
  * one row per change with its checkbox, its sentence and its line on what it
  * does, then Dismiss and Apply selected, which ⌘↵ sends too. After it:
  * "Applied, 1 of 2" over each applied row with a check and when it applied,

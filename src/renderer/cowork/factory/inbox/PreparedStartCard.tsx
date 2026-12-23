@@ -36,7 +36,7 @@
  * or Anton's refusal, for the reopened ask's row. In an Auto work item, the
  * foot shows the Auto line beside Start, where the ask's row shows it beside
  * its buttons (AutoTag). It reads the ask's `auto` field, which the sidecar
- * leaves empty on a first start, so the card says "Waits on you".
+ * leaves empty on a first start, so the card says "Needs you".
  *
  * The Repositories row lists the work item's repositories, which the user can
  * change before Start (StartCardRepositories). Each change saves at once,

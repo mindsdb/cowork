@@ -15,7 +15,7 @@ import { writesCode, type WorktreeAuthority, type WorktreeCall } from '../../../
 import { agentNameOf } from '../agents/agentNames';
 import { agentTitle } from '../agents/agentsLabels';
 import { coordinatorOf } from '../agents/agentsModel';
-import { openedAhead, type FactoryAsk } from '../asks/types';
+import { holdsAgent } from '../asks/types';
 import type { Translate } from '../inbox/inboxLabels';
 import type { InboxAgent, InboxSnapshot, WatchCause } from '../inbox/inboxModel';
 import { ANCHOR_CONTEXT_MAX, resolveAnchor, type RenderedText, type TextRange } from './anchorResolver';
@@ -211,25 +211,11 @@ export function rowAnswer(session: InboxAgent | null): TrayRowAnswer | null {
   return session?.state ? STATE_ANSWERS[session.state] : null;
 }
 
-/* The ask kinds whose open ask makes the sidecar hold a send to its writer:
-   WAITING_ASK_KINDS in cowork-server's cowork/factory/session_state.py,
-   which fill the blocking asks that writer_answer in cowork/factory/tray.py
-   reads. A hand-off's next-agent card and an agent's own request to end
-   wait on the user in the Inbox (BLOCKING_ASK_KINDS), but never hold a
-   send. */
-export const WAITING_ASK_KINDS: ReadonlySet<FactoryAsk['kind']> = new Set([
-  'permission', 'question', 'plan_review', 'sign_off', 'reaches_people', 'repository_add',
-]);
-
 /* Whether the writer has an open ask the sidecar holds a send for, as the
-   Inbox snapshot lists it: one of WAITING_ASK_KINDS that carries no page_id
-   and no proposal, and that Cowork didn't open ahead of its agent
-   (openedAhead), as session_state's _ask skips a Library page's question, a
-   proposal's card and the sub-issues' card. Its Agents row may still read
+   Inbox snapshot lists it (holdsAgent). Its Agents row may still read
    working. */
 export function writerOpenAsk(snapshot: InboxSnapshot | null, sessionId: string): boolean {
-  return Boolean(snapshot?.open_asks.some(ask => ask.state === 'open' && ask.session_id === sessionId
-    && WAITING_ASK_KINDS.has(ask.kind) && !ask.page_id && !ask.proposal && !openedAhead(ask)));
+  return Boolean(snapshot?.open_asks.some(ask => holdsAgent(ask, sessionId)));
 }
 
 /* What a send to a writer Cowork watches below full does, by what the window

@@ -132,16 +132,21 @@ export interface AskCardProps extends StartCatalog {
    the next agent starts. */
 type DetailsTab = 'text' | 'checks';
 
+/* The seconds left until `expiresAt`, or null while the ask has none. A held
+   question gets its deadline while its card is on screen, so a new deadline
+   reads the clock at once, before the first paint. */
 function useDeadline(expiresAt: string | null) {
   const [now, setNow] = useState(Date.now);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!expiresAt) return;
     const deadline = Date.parse(expiresAt);
-    const timer = setInterval(() => {
+    const tick = () => {
       const time = Date.now();
       setNow(time);
       if (time >= deadline) clearInterval(timer);
-    }, 1000);
+    };
+    const timer = setInterval(tick, 1000);
+    tick();
     return () => clearInterval(timer);
   }, [expiresAt]);
   return expiresAt ? Math.max(0, Math.ceil((Date.parse(expiresAt) - now) / 1000)) : null;
@@ -1093,6 +1098,11 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
        Not now closes the card again. */
     actions.secondary = { label: t('asks.notNow'), disabled: !canAnswer,
       onClick: () => void send({ decision: 'not_now', opened_seq: openedSeq, memory_level: memoryLevel }) };
+  } else if (open && !tabOnly && !ask.secret && ask.kind === 'skill_stop' && hasOpeningSequence(openedSeq)) {
+    actions.primary = {
+      label: t('agent.continue.button'), shortcut: 'Meta+Enter', disabled: !canAnswer,
+      onClick: () => void send({ decision: 'continue_step', opened_seq: openedSeq }),
+    };
   } else if (open && !tabOnly && !ask.secret && ask.kind === 'permission') {
     /* ⌘↵ is always Allow once. A plain Deny stops a Claude Code agent, as
        its Terminal's No does, and Deny with a note lets it go on with the

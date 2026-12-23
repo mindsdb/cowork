@@ -21,6 +21,18 @@ function event(seq: number, kind: string, data: Record<string, unknown>): WorkIt
 const marks = (view: StageRowView | null) => (view && 'steps' in view ? view.steps.map(step => step.name + ':' + step.mark) : null);
 
 describe('the stage row view', () => {
+  it('finishes an answered skill stop before the next step report without signing off the stage', () => {
+    const row = agent('build', ID, { group: 'idle', state: 'idle', stage_steps: [
+      { id: 'plan', label: null, kind: 'stop' }, { id: 'ux', label: 'Design', kind: 'stop' },
+      { id: 'code', label: null, kind: 'work' }, { id: 'sign_off', label: null, kind: 'stop' },
+    ] });
+    const opened = event(1, 'ask.opened', { kind: 'skill_stop', ask_id: 'q1', skill_step_id: 'ux' });
+    const answered = event(2, 'ask.answered', { ask_id: 'q1', decision: 'continue_step' });
+    const view = stageRowView(entryOf(row, { agent_step: 'ux' }), row, [opened, answered]);
+    expect(marks(view)).toEqual(['plan:done', 'ux:done', 'code:todo', 'sign_off:todo']);
+    expect(view && 'steps' in view && view.steps[1]).toEqual({ name: 'ux', label: 'Design', mark: 'done', at: answered.at });
+  });
+
   it('has no row without an agent', () => {
     expect(stageRowView(entryOf(working), undefined, [])).toBeNull();
   });
@@ -95,8 +107,8 @@ describe('the stage row view', () => {
       event(1, 'ask.opened', { ask_id: 's1', kind: 'sign_off' }),
       event(2, 'ask.answered', { ask_id: 's1', decision: 'sign_off' }),
     ];
-    const view = stageRowView(entryOf(idle, { agent_step: 'sign_off' }), idle, events);
-    expect(view?.mode).toBe('resting');
+    const view = stageRowView(entryOf(idle, { agent_step: 'sign_off', done_stage_session: 'build' }), idle, events);
+    expect(view).toMatchObject({ mode: 'resting', state: 'done' });
     expect(view && 'steps' in view && view.steps[2]).toEqual({ name: 'sign_off', mark: 'signed_off', at: events[1].at });
   });
 });
@@ -149,7 +161,7 @@ describe("the steps' times", () => {
     expect(times(view)).toEqual([`plan:${events[1].at}`, `code:${events[2].at}`, 'sign_off:-']);
   });
 
-  it("marks every step of a Review that ended at its last step done, Ask for reviews with the agent's end", () => {
+  it("marks every step of a signed-off Review done once its agent ended at the last one", () => {
     const ended = agent('review', ID, { flow_agent: 'review', group: 'ended', state: 'done', state_since: minutesAgo(1) });
     const events = [
       launching(1, 'review'), moved(2, 'fix_plan', 'push_fixes'), moved(3, 'push_fixes', 'sign_off'),
@@ -157,16 +169,25 @@ describe("the steps' times", () => {
       { ...event(5, 'ask.answered', { ask_id: 's1', decision: 'sign_off' }), session_id: 'review' },
       moved(6, 'sign_off', 'ask_for_reviews'),
     ];
-    const view = stageRowView(entryOf(ended, { flow_step: 'review', agent_step: 'ask_for_reviews' }), ended, events);
-    expect(view?.mode).toBe('resting');
+    const view = stageRowView(entryOf(ended, { flow_step: 'review', agent_step: 'ask_for_reviews', done_stage_session: 'review' }), ended, events);
+    expect(view).toMatchObject({ mode: 'resting', state: 'done' });
     expect(marks(view)).toEqual(['fix_plan:done', 'push_fixes:done', 'sign_off:signed_off', 'ask_for_reviews:done']);
     expect(times(view)).toEqual([`fix_plan:${events[1].at}`, `push_fixes:${events[2].at}`, `sign_off:${events[4].at}`,
       `ask_for_reviews:${ended.state_since}`]);
   });
 
-  it('keeps an idle agent at its current step', () => {
+  it("marks an idle agent's current step stopped while its stage isn't signed off", () => {
     const idle = agent('build', ID, { group: 'idle', state: 'idle' });
-    expect(marks(stageRowView(entryOf(idle), idle, []))).toEqual(['plan:done', 'code:current', 'sign_off:todo']);
+    const view = stageRowView(entryOf(idle), idle, []);
+    expect(view).toMatchObject({ mode: 'resting', state: 'stopped' });
+    expect(marks(view)).toEqual(['plan:done', 'code:stopped', 'sign_off:todo']);
+  });
+
+  it("marks every step done for a signed-off Build whose agent sits idle at an earlier step", () => {
+    const idle = agent('build', ID, { group: 'idle', state: 'idle' });
+    const view = stageRowView(entryOf(idle, { done_stage_session: 'build' }), idle, []);
+    expect(view).toMatchObject({ mode: 'resting', state: 'done' });
+    expect(marks(view)).toEqual(['plan:done', 'code:done', 'sign_off:done']);
   });
 });
 

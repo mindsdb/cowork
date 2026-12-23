@@ -17,7 +17,8 @@ import { displayFolder } from '../../terminal/userTerminalLabels';
 import { TEXT_SLOT } from '../../lib/textSlot';
 import { shortWorkItemId } from '../../../../shared/factory-worktree';
 import type { InboxAgent, LineCode, SessionCost, WatchCode } from '../inbox/inboxModel';
-import { dateTitle, dayLabel, duration, hoursAndMinutes, pickParts, stepWords, waitsElsewhere, type Translate } from '../inbox/inboxLabels';
+import { workWordKey, type AgentWork } from '../inbox/stageState';
+import { dateTitle, dayLabel, duration, hoursAndMinutes, pickParts, stepWords, type Translate } from '../inbox/inboxLabels';
 import { harnessName } from '../harness/harnessName';
 import type { StopNowOptions } from '../useStopNow';
 import type { RowStep, WorkItemOption } from './agentsModel';
@@ -112,7 +113,7 @@ export function harnessModel(t: Translate, agent: InboxAgent, models: readonly M
 
 /*
  * The state's own line from SessionRow.line_code and line_args, or null where
- * the group already says it all (working, needs you, idle, stopped, ended).
+ * the state's word already says it all, as for an agent the user ended.
  * `inbox` formats the time a wait may still last. A usage limit's line names
  * its reset on the user's clock, as the allowance's refill reads: "11:30 PM",
  * or "Dec 8, 11:30 PM" on another local day. A reset the sidecar doesn't
@@ -129,7 +130,6 @@ export function stateLine(t: Translate, inbox: Translate, agent: InboxAgent, now
   switch (agent.line_code) {
     case 'starting': return t('line.starting');
     case 'model_request_failed': return t('line.codexMayRetry');
-    case 'ended_by_user': return t('line.endedByUser');
     case 'waiting_on_trust':
     case 'waiting_on_setup':
     case 'waiting_on_approval': return terminalPromptLine(t, agent);
@@ -148,7 +148,7 @@ export function stateLine(t: Translate, inbox: Translate, agent: InboxAgent, now
       return reset ? t('line.limitReachedAt', { time: reset }) : t('line.limitReached');
     }
     case 'stopping_now': case 'stop_no_row': case 'stop_dialog': case 'stop_force_offered': case 'stop_unconfirmed':
-    case 'stop_pending_ask': case 'stop_pending_limit': case 'stopped_then_sent': case 'stop_codex_unconfirmed':
+    case 'stop_pending_ask': case 'stop_pending_limit': case 'stopped_then_sent': case 'stopped_then_peer_message': case 'stop_codex_unconfirmed':
     case 'stopping_wrap_up': case 'stop_wrap_up_waits_ask': case 'stop_wrap_up_waits_limit': case 'stopped_no_note':
     case 'stop_wrap_up_waits_draft': case 'stop_wrap_up_typed_not_sent': case 'stop_wrap_up_waits_outside':
       return t('stop.lines.' + agent.line_code, { ns: 'factory' });
@@ -204,7 +204,8 @@ const STOP_TAKEN_LINES: ReadonlySet<LineCode> = new Set([
    Stop (STOP_TAKEN_LINES), and the three a Stop now leaves when Cowork can't
    end the turn or see it end, which name the terminal's Esc, its open dialog
    or a stop the agent hasn't confirmed. A line that says how a stop ended
-   (stopped_then_sent, stopped_wrote_note, stopped_no_note) is none of them. */
+   (stopped_then_sent, stopped_then_peer_message, stopped_wrote_note,
+   stopped_no_note) is none of them. */
 export const STOP_LINES: ReadonlySet<LineCode> = new Set([
   ...STOP_TAKEN_LINES, 'stop_no_row', 'stop_dialog', 'stop_unconfirmed',
 ]);
@@ -272,7 +273,7 @@ export function trustWaitFolder(row: PromptRow | null): ClaudeTrustWaitFolder | 
    trust question can't answer reads as its path (`path`), since its name is
    only the path's last part, and one inside a repository adds the name the
    sidecar gives that repository (ClaudeTrustWaitFolder.inside_name), never
-   its checkout's path (`inside`): "Waiting to trust ~/code/cowork/docs,
+   its checkout's path (`inside`): "Needs you to trust ~/code/cowork/docs,
    inside mindsdb/cowork". */
 export interface TrustWaitLine {
   readonly words: string;
@@ -383,18 +384,8 @@ export function recordsLine(t: Translate, agent: InboxAgent): string | null {
   return agent.records_deleted ? t('line.recordsDeleted') : null;
 }
 
-/* A row's state as one word: "Waiting on you", "Working", "Idle", "Stopped"
-   or "Ended". A failed agent reads "Failed" in whichever group the sidecar
-   files it, and one that waits on something other than the user reads
-   "Waiting" (waitsElsewhere). */
-export function stateWord(t: Translate, agent: Pick<InboxAgent, 'state' | 'group'>): string {
-  if (agent.state === 'failed') return t('state.failed');
-  if (waitsElsewhere(agent)) return t('state.waiting');
-  return t('state.' + agent.group);
-}
-
-/* A row's state and its one time, "Waiting on you · 34 min": the word, how
-   long the agent has been in that state, and the full date and time the
+/* A row's state and its one time, "Needs you · 34 min": the word every
+   screen gives the agent's state (workWordKey), how long the agent has been in that state, and the full date and time the
    state began, which the time shows on hover. */
 export interface StateTime {
   word: string;
@@ -408,9 +399,9 @@ export interface StateTime {
    else in its place: one whose records the user deleted reads "records
    deleted", and an agent at a usage limit that sent nothing for an hour says
    when it last did, "no news since today, 9:40 PM", and hovers that time. */
-export function rowStateTime(t: Translate, inbox: Translate, agent: InboxAgent, now: number, locale: string): StateTime {
+export function rowStateTime(t: Translate, inbox: Translate, agent: InboxAgent, work: AgentWork, now: number, locale: string): StateTime {
   const since = agent.state_since;
-  const word = stateWord(t, agent);
+  const word = inbox(workWordKey(work));
   const elapsed = now - Date.parse(since);
   const lastNews = agent.last_signal_at ?? since;
   if (agent.line_code === 'limit_reached' && !agent.records_deleted && now - Date.parse(lastNews) >= HOUR) {
@@ -431,11 +422,11 @@ export function stepText(t: Translate, step: RowStep): string | null {
   if (step === null) return null;
   if (step.kind === 'signed_off') return t('row.signedOff');
   if (step.kind === 'sent_back') return t('row.sentBack');
-  return t('steps.' + step.step, { ns: 'factoryInbox', defaultValue: stepWords(step.step) });
+  return step.label ?? t('steps.' + step.step, { ns: 'factoryInbox', defaultValue: stepWords(step.step) });
 }
 
 /* A row's name for a screen reader: the agent, its state and time, its step
-   and its picks, such as "Review · Waiting on you · 34 min · Fix plan ·
+   and its picks, such as "Review · Needs you · 34 min · Fix plan ·
    Claude Code · Opus 5.5". */
 export function rowLabel(parts: { title: string; state: StateTime; step: string | null; picks: string | null }): string {
   return [parts.title, parts.state.word, parts.state.time, parts.step, parts.picks].filter(Boolean).join(' · ');

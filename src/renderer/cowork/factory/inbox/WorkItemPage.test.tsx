@@ -260,7 +260,7 @@ describe("the work item page in Linear's layout", () => {
     expect(strip().parentElement).toHaveClass('factory-wi__left');
     const session = screen.getByTestId('session');
     const overview = screen.getByRole('tabpanel');
-    const waits = screen.getByRole('region', { name: 'What waits on you' });
+    const waits = screen.getByRole('region', { name: 'What needs you' });
     const right = screen.getByRole('complementary', { name: 'The agents, the findings and the details' });
     const agents = within(right).getByRole('region', { name: 'Agents' });
     const findings = within(right).getByRole('group', { name: 'Findings' });
@@ -273,16 +273,16 @@ describe("the work item page in Linear's layout", () => {
     expect(within(waits).queryByRole('region', { name: 'Plan review' })).toBeNull();
     expect(session.closest('.factory-wi__session')).not.toBeNull();
     expect(overview.closest('.factory-wi__side')).toBe(right.closest('.factory-wi__side'));
-    expect(Array.from(right.querySelectorAll('.factory-group-bar__name'), node => node.textContent)).toEqual(['Needs you', 'Idle', 'Ended']);
+    expect(Array.from(right.querySelectorAll('.factory-group-bar__name'), node => node.textContent)).toEqual(['Needs you', 'Done']);
     expect(Array.from(right.querySelectorAll('.factory-row'), node => node.getAttribute('aria-label'))).toEqual([
-      'Build · Claude · your sign-in · Opus 5.5 · Xhigh · Ultracode · 1 ask · Waiting on you · Waiting 2 min',
-      'Answer · Anton · Opus 5.5 · Idle · Idle 3 min', expect.stringMatching(/^Plan · Claude · your sign-in · Opus 5.5 · High · Ended · Ended today, 11:20\sAM$/),
+      'Build · Claude · your sign-in · Opus 5.5 · Xhigh · Ultracode · 1 ask · Needs you · Waiting 2 min',
+      expect.stringMatching(/^Answer · Anton · Opus 5.5 · Done · Done today, 11:57\sAM$/), expect.stringMatching(/^Plan · Claude · your sign-in · Opus 5.5 · High · Done · Done today, 11:20\sAM$/),
     ]);
     /* The finding shows once, in the card, never under its writer. */
     expect(within(agents).queryByRole('button', { name: /^Where the sync job retries/ })).toBeNull();
     expect(within(findings).getByRole('button', { name: /^Where the sync job retries, by Build, today, / })).toBeVisible();
     expect(Array.from(right.querySelectorAll('.factory-panel-card__toggle b'), node => node.textContent))
-      .toEqual(['Findings', 'Properties', 'Steps', 'Time and cost', 'Activity']);
+      .toEqual(['Findings', 'Properties', 'Stages', 'Time and cost', 'Activity']);
     expect(within(findings).getByRole('button', { expanded: true })).toHaveAccessibleName('Findings 1 page');
     expect(within(overview).queryByRole('complementary')).toBeNull();
     /* Overview's document is the Description bare, in place, with no card. */
@@ -325,20 +325,20 @@ describe("the work item page in Linear's layout", () => {
     page();
     const states = Array.from(document.querySelectorAll('.factory-wi-agent__state'), node => node.textContent);
     const signedOff = new Date(minutesAgo(45)).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' });
-    expect(states).toEqual(['Waiting on you', 'Idle', 'Signed off today, ' + signedOff]);
-    expect(screen.getByRole('button', { name: /^Build · .* · Waiting on you · / })).not.toHaveTextContent('Build plan');
+    expect(states).toEqual(['Needs you', 'Done', 'Signed off today, ' + signedOff]);
+    expect(screen.getByRole('button', { name: /^Build · .* · Needs you · / })).not.toHaveTextContent('Build plan');
   });
 
   /* Until the history loads, nothing says whether an agent was signed off,
      so a row that could read Signed off reads nothing; a failed read says
      so over the agents, with its Retry. */
-  it("reads no sign-off, Done or Idle before the history loads, and says over the agents when it can't load", async () => {
+  it("reads no sign-off or Done before the history loads, and says over the agents when it can't load", async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const retry = vi.fn();
     vi.mocked(useWorkItemHistory).mockReturnValue({ events: [], loaded: false, sends: [], comments: [], failed: true, commentsFailure: null, retry });
     page();
     const states = () => Array.from(document.querySelectorAll('.factory-wi-agent__state'), node => node.textContent);
-    expect(states()).toEqual(['Waiting on you', '', '']);
+    expect(states()).toEqual(['Needs you', '', '']);
     const right = screen.getByRole('complementary');
     const alert = within(right).getByRole('alert');
     expect(alert).toHaveTextContent('Couldn’t load this work item’s activity.');
@@ -1116,7 +1116,7 @@ describe('a reminded work item page', () => {
 describe("the work item's Manual / Auto switch", () => {
   const modeGroup = () => screen.getByRole('group', { name: 'Mode' });
   const option = (name: 'Manual' | 'Auto') => within(modeGroup()).getByRole('button', { name });
-  const note = 'Auto answers only what opens from now on, and only on MindsHub. On your own sign-in or key, what reaches the Inbox still waits on you. On any sign-in, each Claude Code agent that starts from now on runs in Claude Code’s auto mode, which decides the asks it can. Linear, GitHub and push still wait on you. Auto starts the next agent only if the proposal and the kind’s row (or the default when that row is unavailable) both select a MindsHub harness. It can still approve plans, sign off, and answer questions with a suggested option for agents running on MindsHub.';
+  const note = 'Auto answers only what opens from now on, and only on MindsHub. On your own sign-in or key, what reaches the Inbox still needs you. On any sign-in, each Claude Code agent that starts from now on runs in Claude Code’s auto mode, which decides the asks it can. Linear, GitHub and push still need you. Auto starts the next agent only if the proposal and the kind’s row (or the default when that row is unavailable) both select a MindsHub harness. It can still approve plans, sign off, and answer questions with a suggested option for agents running on MindsHub.';
   const patches = () => vi.mocked(authFetch).mock.calls.filter(([, init]) => init?.method === 'PATCH');
 
   it('sits in the title row, before Remind me later, and PATCHes the mode the user picks', async () => {

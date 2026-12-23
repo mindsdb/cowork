@@ -972,7 +972,7 @@ describe('Factory Start', () => {
     expect(within(menu).getAllByRole('menuitemradio')).toEqual([claude, within(menu).getByRole('menuitemradio', { name: 'Claude · MindsHub' }), codex, ownCodex, within(menu).getByRole('menuitemradio', { name: 'Anton' })]);
     expect(claude).toHaveTextContent('your Claude plan');
     expect(claude).not.toHaveAttribute('title');
-    expect(claude).toHaveAccessibleDescription('your Claude plan Runs your own Claude Code in a terminal, on your own sign-in.');
+    expect(claude).toHaveAccessibleDescription('your Claude plan Runs your own Claude Code in a terminal, on your own sign-in. Sign-in can’t be checked');
     await userEvent.keyboard('{Escape}');
   });
 });
@@ -1028,7 +1028,7 @@ it.each([true, false])('creates on the Codex engine without a personal CLI (term
     : [codex, within(menu).getByRole('menuitemradio', { name: 'Anton' })]);
   expect(cliVersions).toHaveBeenCalledOnce();
   expect(codex).not.toHaveAttribute('title');
-  expect(codex).toHaveAccessibleDescription("your MindsHub credits Built on OpenAI's open-source Codex. Uses MindsHub models and your MindsHub credits. Nothing to install.");
+  expect(codex).toHaveAccessibleDescription("your MindsHub credits Built on OpenAI's open-source Codex. Uses MindsHub models and your MindsHub credits. Nothing to install. Sign-in can’t be checked");
   expect(codex).toHaveTextContent('your MindsHub credits');
   await user.click(codex);
   expect(screen.getByRole('button', { name: 'Agents Codex · MindsHub' })).toBeVisible();

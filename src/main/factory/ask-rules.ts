@@ -139,10 +139,11 @@ export const GITHUB_WRITE_TOOLS: readonly string[] = [
 export const LINEAR_GITHUB_WRITE_TOOLS: readonly string[] = [...new Set([...LINEAR_WRITE_TOOLS, ...GITHUB_WRITE_TOOLS])].sort();
 
 /* The oldest Claude Code that takes a hook's onFailure, which the read gate
-   needs so that a gate that fails or times out blocks the call
-   (code.claude.com/docs/en/hooks, "Block the action when a hook fails"). An
-   agent on an older or unread version gets the rules of every other start
-   mode. */
+   and the send gate need so that a gate that fails or times out blocks the
+   call (code.claude.com/docs/en/hooks, "Block the action when a hook
+   fails"). An agent on an older or unread version gets the rules of every
+   other start mode in place of the read gate, and a deny rule in place of
+   the send gate. */
 export const READ_GATE_CLAUDE_VERSION = '2.1.295';
 
 /* The read gate's own command does no work beyond printing its answer. */
@@ -289,10 +290,19 @@ export interface ClaudeStart {
   readonly autoModeDisabled: boolean;
 }
 
+/* Whether a PreToolUse gate in the launch's settings.json can hold: the
+   Claude Code takes the gate's onFailure, and no settings file can turn its
+   hooks off. isOlderVersion() comes from the shared module, as
+   claudeCodeAtLeast()'s module would bring Electron into the Codex shell
+   check, which imports this file. */
+export function gateHolds({ claudeVersion, hooksMayBeOff }: Pick<ClaudeStart, 'claudeVersion' | 'hooksMayBeOff'>): boolean {
+  return !hooksMayBeOff && claudeVersion !== null && !isOlderVersion(claudeVersion, READ_GATE_CLAUDE_VERSION);
+}
+
 /* Whether the read gate takes the place of the Linear and GitHub servers'
-   rules: the agent starts in auto mode, on a Claude Code that takes the
-   gate's onFailure, and no settings file can turn the gate off, since a
-   gate that never runs would leave those servers' writes to auto mode.
+   rules: the agent starts in auto mode and the gate can hold (gateHolds()),
+   since a gate that never runs would leave those servers' writes to auto
+   mode.
    effectiveClaudeMode() in factory-permission.ts answers null for the
    built-in mode only where that mode is auto, from
    CLAUDE_CODE_AUTO_BUILTIN_VERSION on with auto mode not disabled, or where
@@ -300,11 +310,7 @@ export interface ClaudeStart {
    settings file disables it starts in default mode (Claude Code 2.1.351),
    so its reads keep asking. */
 export function readGateApplies(start: ClaudeStart): boolean {
-  if (start.hooksMayBeOff || start.autoModeDisabled) return false;
-  /* isOlderVersion() comes from the shared module, as claudeCodeAtLeast()'s
-     module would bring Electron into the Codex shell check, which imports
-     this file. */
-  if (start.claudeVersion === null || isOlderVersion(start.claudeVersion, READ_GATE_CLAUDE_VERSION)) return false;
+  if (start.autoModeDisabled || !gateHolds(start)) return false;
   return start.mode === 'auto' || start.mode === null;
 }
 

@@ -1,7 +1,7 @@
 /*
  * The tag at the end of an ask card's line in an Auto work item: "Auto
  * answers this" where the sidecar gave the ask an answer for Auto, and
- * "Waits on you" where it gave none. A Manual work item's card shows no
+ * "Needs you" where it gave none. A Manual work item's card shows no
  * tag. The Inbox draws the card itself; the work item page draws a row,
  * which shows the tag beside its buttons, and whose Details holds the card's
  * line as its subtitle. The styles come from the CSS files the app loads, in
@@ -79,13 +79,13 @@ describe("an ask card's line in an Auto work item", () => {
     const tag = screen.getByText('Auto answers this');
     expect([...line.parentElement!.children]).toEqual([line, tag]);
     expect(tag).toHaveClass('factory-start__suggested');
-    expect(screen.queryByText('Waits on you')).toBeNull();
+    expect(screen.queryByText('Needs you')).toBeNull();
   });
 
-  it('ends with "Waits on you" in the amber tag where the sidecar gave the ask no answer for Auto', () => {
+  it('ends with "Needs you" in the amber tag where the sidecar gave the ask no answer for Auto', () => {
     inbox([permission()], 'auto');
     const line = lineOf(LINE);
-    const tag = screen.getByText('Waits on you');
+    const tag = screen.getByText('Needs you');
     expect([...line.parentElement!.children]).toEqual([line, tag]);
     expect(tag).not.toHaveClass('factory-start__suggested');
     expect(screen.queryByText('Auto answers this')).toBeNull();
@@ -94,16 +94,16 @@ describe("an ask card's line in an Auto work item", () => {
   it('shows no tag in a Manual work item, nor where the card does not know the mode, nor once the ask closes', () => {
     const view = inbox([question(), permission()], 'manual');
     expect(screen.queryByText('Auto answers this')).toBeNull();
-    expect(screen.queryByText('Waits on you')).toBeNull();
+    expect(screen.queryByText('Needs you')).toBeNull();
     for (const line of screen.getAllByRole('button', { name: LINE })) expect(getComputedStyle(line).whiteSpace).not.toBe('nowrap');
     view.rerender(<FactoryAskCards asks={[question(), permission()]} workItemTitle={() => TITLE} onAnswer={vi.fn()} onOpenTerminal={vi.fn()} />);
     expect(screen.queryByText('Auto answers this')).toBeNull();
-    expect(screen.queryByText('Waits on you')).toBeNull();
+    expect(screen.queryByText('Needs you')).toBeNull();
     view.rerender(<FactoryAskCards asks={[question({ state: 'answered', answered_in: 'auto' })]} workItemTitle={() => TITLE}
       workItemMode={() => 'auto'} onAnswer={vi.fn()} onOpenTerminal={vi.fn()} />);
     expect(lineOf(`${LINE} · Answered by Auto`)).toBeVisible();
     expect(screen.queryByText('Auto answers this')).toBeNull();
-    expect(screen.queryByText('Waits on you')).toBeNull();
+    expect(screen.queryByText('Needs you')).toBeNull();
   });
 
   it('keeps the line, and its focus, when Auto answers the ask and the tag goes', () => {
@@ -128,14 +128,14 @@ describe("an ask card's line in an Auto work item", () => {
     expect(row.display).toBe('flex');
     expect(row.alignItems).toBe('center');
     expect(row.gap).toBe('8px');
-    const tag = getComputedStyle(screen.getByText('Waits on you'));
+    const tag = getComputedStyle(screen.getByText('Needs you'));
     expect(tag.flexShrink).toBe('0');
     expect(tag.marginLeft).toBe('auto');
   });
 
-  it('draws "Waits on you" as the amber "you" tag: #FBBF24 fill, #1a1300 text, 10.5px at weight 600 on a 16px line, 4px corners, padding 0 5px', () => {
+  it('draws "Needs you" as the amber "you" tag: #FBBF24 fill, #1a1300 text, 10.5px at weight 600 on a 16px line, 4px corners, padding 0 5px', () => {
     inbox([permission()], 'auto');
-    const tag = getComputedStyle(screen.getByText('Waits on you'));
+    const tag = getComputedStyle(screen.getByText('Needs you'));
     expect(tag.backgroundColor.toUpperCase()).toBe('#FBBF24');
     expect(tag.color).toBe('#1a1300');
     expect(tag.fontSize).toBe('10.5px');
@@ -158,14 +158,14 @@ describe("an ask card's line in an Auto work item", () => {
 
   /* An open draft PR card draws no who-line in a Manual work item, as the
      D-DraftPR board draws it, and draws it for its tag in an Auto one. */
-  it('ends an open draft PR card\'s line with "Waits on you" in an Auto work item, and draws no line in a Manual one', () => {
+  it('ends an open draft PR card\'s line with "Needs you" in an Auto work item, and draws no line in a Manual one', () => {
     const view = inbox([draftPr()], 'auto');
-    const tag = screen.getByText('Waits on you');
+    const tag = screen.getByText('Needs you');
     expect(tag.previousElementSibling).toHaveTextContent(LINE);
     expect(tag.previousElementSibling).toHaveClass('factory-ask__line');
     view.rerender(<FactoryAskCards asks={[draftPr()]} workItemTitle={() => TITLE} workItemMode={() => 'manual'}
       onAnswer={vi.fn()} onOpenTerminal={vi.fn()} />);
-    expect(screen.queryByText('Waits on you')).toBeNull();
+    expect(screen.queryByText('Needs you')).toBeNull();
     expect(document.querySelector('.factory-ask__line')).toBeNull();
   });
 
@@ -185,9 +185,9 @@ describe("an ask card's line in an Auto work item", () => {
     expect(within(row()).getByText('Auto answers this').previousElementSibling).toHaveClass('factory-ask-row__text');
     /* The same question with no answer for Auto waits on the person. */
     view.rerender(page([question({ auto: undefined })], 'auto'));
-    expect(within(row()).getByText('Waits on you').previousElementSibling).toHaveClass('factory-ask-row__text');
+    expect(within(row()).getByText('Needs you').previousElementSibling).toHaveClass('factory-ask-row__text');
     view.rerender(page([question({ auto: undefined })], 'manual'));
-    expect(within(row()).queryByText('Waits on you')).toBeNull();
+    expect(within(row()).queryByText('Needs you')).toBeNull();
     expect(within(row()).queryByText('Auto answers this')).toBeNull();
     expect(screen.queryByRole('dialog')).toBeNull();
   });
@@ -200,12 +200,12 @@ describe("an ask card's line in an Auto work item", () => {
     view.rerender(<WorkItemStartAsks asks={[question({ auto: undefined })]} workItemId={WORK_ITEM} workItemTitle={TITLE} workItemMode="auto"
       storeKey="owner" projectId="p1" answer={vi.fn()} agentName={() => 'Build'} />);
     details = within(screen.getByRole('dialog'));
-    expect(details.getByText('Waits on you').previousElementSibling).toHaveTextContent(LINE);
+    expect(details.getByText('Needs you').previousElementSibling).toHaveTextContent(LINE);
     view.rerender(<WorkItemStartAsks asks={[question()]} workItemId={WORK_ITEM} workItemTitle={TITLE} workItemMode="manual"
       storeKey="owner" projectId="p1" answer={vi.fn()} agentName={() => 'Build'} />);
     details = within(screen.getByRole('dialog'));
     expect(details.getByText(LINE)).toBeVisible();
     expect(details.queryByText('Auto answers this')).toBeNull();
-    expect(details.queryByText('Waits on you')).toBeNull();
+    expect(details.queryByText('Needs you')).toBeNull();
   });
 });

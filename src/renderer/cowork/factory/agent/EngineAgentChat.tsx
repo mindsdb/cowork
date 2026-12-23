@@ -19,7 +19,7 @@ import { agentTitle } from '../agents/agentsLabels';
 import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
-import { isAgentQuestion, isExternalWriteAsk, isPageQuestion } from '../asks/types';
+import { isAgentQuestion, isExternalWriteAsk, isPageQuestion, type FactoryAsk } from '../asks/types';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import {
@@ -41,12 +41,13 @@ export function EngineAgentRecordsDeleted() {
   return <p role="status" className="m-0 px-4 py-3 text-ink-2">{t('line.recordsDeleted')}</p>;
 }
 
-export function EngineAgentChat({ agent, inbox, authority, active = true, announce = true, onOpenTerminal = openFactoryAgentTerminal, onOpenPage, onOutcome, models, modelMeta }: StartCatalog & {
+export function EngineAgentChat({ agent, inbox, revealedAsk, authority, active = true, announce = true, onOpenTerminal = openFactoryAgentTerminal, onOpenPage, onOutcome, models, modelMeta }: StartCatalog & {
   agent: EngineAgentInfo;
   /* Who holds a writer's branch's folder, as the agent's page reads it once
      for its Chat and its Continue. */
   authority: ReturnType<typeof useWorktreeAuthority>;
   inbox?: Pick<FactoryInbox, 'asks' | 'answer' | 'latest'> & Partial<Pick<FactoryInbox, 'showItem'>>;
+  revealedAsk?: FactoryAsk;
   active?: boolean;
   announce?: boolean;
   onOpenTerminal?: (sessionId: string) => void;
@@ -147,8 +148,8 @@ export function EngineAgentChat({ agent, inbox, authority, active = true, announ
   }
   const owned = session?.id === agent.sessionId && session.factory_owned === true;
   /* The agent's open asks; its page's History keeps the closed ones. */
-  const cards = inbox?.asks.filter(ask => ask.state === 'open' && (ask.handoff || (isAgentQuestion(ask) && ask.harness === 'codex_engine')
-    || isPageQuestion(ask) || isExternalWriteAsk(ask))
+  const cards = inbox?.asks.filter(ask => ask.state === 'open' && (ask.handoff || ask.kind === 'skill_stop' || ask.kind === 'kept_ask'
+    || (isAgentQuestion(ask) && ask.harness === 'codex_engine') || isPageQuestion(ask) || isExternalWriteAsk(ask))
     && ask.session_id === agent.sessionId && ask.project_id === session?.project_id && ask.work_item_id === agent.workItemId);
   const writing = writesCode(agent.flowAgent);
   const mayWrite = !writing || (authority.call?.kind === 'ok' && authority.call.value.authorized);
@@ -170,7 +171,7 @@ export function EngineAgentChat({ agent, inbox, authority, active = true, announ
             active={isActiveStatus(session.status) && !session.pending_approval && !session.pending_question}
             onSteer={id => perform(() => codingApi.steerQueued(session.id, id)).catch(() => {})}
             onRemove={id => perform(() => codingApi.removeQueued(session.id, id)).catch(() => {})} />
-          {inbox && cards && <FactoryAskCards retainStarts inAgentView announce={announce} onOpenWorkItem={inbox.showItem} asks={cards} onAnswer={inbox.answer} onOutcome={onOutcome} models={models} modelMeta={modelMeta}
+          {inbox && cards && <FactoryAskCards revealedAsk={revealedAsk} retainStarts inAgentView announce={announce} onOpenWorkItem={inbox.showItem} asks={cards} onAnswer={inbox.answer} onOutcome={onOutcome} models={models} modelMeta={modelMeta}
             agentName={() => name} workItemTitle={(id, project) =>
               inbox.latest.find(entry => entry.item.id === id && entry.item.project_id === project)?.item.title}
             workItemMode={(id, project) =>

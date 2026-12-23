@@ -22,7 +22,8 @@
  * - Sent back, while the redo waits on its Start: "● Build · Code · Sent
  *   back" over the steps, with no action: the redo's row in the strip holds
  *   Start.
- * - Idle or ended: the stage, its step and its state, over the steps.
+ * - Idle or ended: "● Build · Done" once the stage is done, else
+ *   "● Build · Code · Stopped", over the steps.
  * - Hand-off, while a sign-off ask waits: the stage's name, then the
  *   hand-off line (the done steps, then the waiting Sign-off step). A
  *   sign-off that says what its answers lead to (`handoff.then`) ends the
@@ -66,19 +67,22 @@ import { useHostedAgent } from '../agent/useHostedAgent';
 import { useRelaunch } from '../agent/useRelaunch';
 import { agentTitle, offersStop } from '../agents/agentsLabels';
 import { askAgentRow, askHeadings, keptHeading } from '../asks/askHeading';
+import type { FactoryAsk } from '../asks/types';
 import { AskRowRefusal } from '../asks/AskRefusal';
 import { isRowStartKey } from '../asks/AskRow';
 import { focusAsk } from '../asks/focusAsk';
 import { StageAnswerContext, type StageAnswer } from '../asks/stageAnswer';
 import { endsStageLine, StageLineContext, type StageLine } from '../asks/stageLine';
-import { dotState, StateDot, type DotState } from '../parts';
+import { StateDot } from '../parts';
 import { NoteResumeButton, offersNoteResume } from '../resume/NoteResumeButton';
 import { StopNowResult, useStopRequests } from '../useStopNow';
+import { declaredLabel } from '../agentSteps';
 import { NameFirstAgentContext } from './firstAgentName';
 import { isPreparedStart } from './PreparedStartCard';
-import { dateTitle, partsCountWords, stepTimeLabel, stepWords, type Translate } from './inboxLabels';
+import { dateTitle, partsCountWords, stepTimeLabel, stepWords } from './inboxLabels';
 import { isDraftTodo, openingKind, type InboxAgent, type InboxEntry } from './inboxModel';
 import { doneRun, stageRowView, type StageRowView, type StageStep } from './stageRowView';
+import { workDot, workWordKey } from './stageState';
 import { shortcutHint } from '../../components/ui/ActionBar';
 import { useNow } from './useNow';
 import './work-item-stage-row.css';
@@ -92,6 +96,7 @@ export interface WorkItemStageRowProps {
   starting?: FlowAgent | null;
   /* The work item's history events (useWorkItemHistory), oldest first; empty until loaded. */
   events: readonly WorkItemEvent[];
+  windowSkillStops?: readonly FactoryAsk[];
   /* The host's ask cards for this work item, under the row. The asked
      ask's card draws in the Answer popover or the Chat tab, and a line's
      sign-off or ended card at the line's end. */
@@ -114,7 +119,7 @@ export interface WorkItemStageRowProps {
 
 export type WorkItemNotification = Extract<FactoryNotificationTarget, { kind: 'agent' | 'work-item' }>;
 
-export function WorkItemStageRow({ entry, agent, starting = null, events, answers, live, cardsSlot, chatSlot = null, notification }: WorkItemStageRowProps) {
+export function WorkItemStageRow({ entry, agent, starting = null, events, windowSkillStops, answers, live, cardsSlot, chatSlot = null, notification }: WorkItemStageRowProps) {
   const { t } = useTranslation('factoryInbox');
   const { t: factoryT } = useTranslation('factory');
   const row = useRef<HTMLDivElement>(null);
@@ -122,7 +127,7 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, answer
   const [answering, setAnswering] = useState<string | null>(null);
   /* The popover's box, where the asked ask's card draws while it is open. */
   const [answerBox, setAnswerBox] = useState<HTMLDivElement | null>(null);
-  const view = stageRowView(entry, agent, events);
+  const view = stageRowView(entry, agent, events, windowSkillStops);
   /* The notification already acted on. */
   const [notified, setNotified] = useState<WorkItemNotification | undefined>(undefined);
   if (notification && notification !== notified && view?.mode === 'asks') {
@@ -143,16 +148,16 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, answer
      and while its launch runs. */
   if (!view) {
     const first = starting ?? named ?? waitingFirstAgent(entry);
-    const state = starting ? 'starting' : 'needs_you';
+    const state = starting ? 'working' : 'needs_you';
     const cards = <div className="factory-stage-row__cards">
       <NameFirstAgentContext.Provider value={setNamed}>{answers}</NameFirstAgentContext.Provider>
     </div>;
     return <>
-      {first && <div className="factory-stage-row" data-mode={starting ? 'working' : 'needs_you'} role="region" aria-label={t('stageRow.label')}>
+      {first && <div className="factory-stage-row" data-mode={state} role="region" aria-label={t('stageRow.label')}>
         <div className="factory-stage-row__line"><p className="factory-stage-row__words">
-          <StateDot state={starting ? 'working' : 'needs_you'} />
+          <StateDot state={workDot(state)} />
           <b className="factory-stage-row__stage">{t('agents.' + first)}</b>
-          <Dot /><span className="factory-stage-row__state">{t('agentStates.' + state)}</span>
+          <Dot /><span className="factory-stage-row__state">{t(workWordKey(state))}</span>
         </p></div>
       </div>}
       {cardsSlot === undefined ? <div className="factory-stage-row" data-mode="none">{cards}</div> : cardsSlot && createPortal(cards, cardsSlot)}
@@ -161,12 +166,10 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, answer
   const stage = agentTitle(t, view.agent);
   /* A split's count after the state: "1 of 2 parts done", or "1 failed". */
   const { parts } = entry.progress;
-  const stepName = view.step ? t('steps.' + view.step, { defaultValue: stepWords(view.step) }) : null;
-  /* "Needs you" is the one phrase for a wait on the user, whatever prompt
-     holds the agent, and a stage that ended without a hand-off reads Stopped. */
-  const stateWord = view.mode === 'needs_you' ? t('agentStates.needs_you')
-    : view.mode === 'ended' ? t('agentStates.stopped')
-      : view.mode === 'sent_back' ? factoryT('handoff.sentBackRow') : stateWords(t, view.agent);
+  /* A done stage names no step: its agent may still finish one after Sign-off. */
+  const stepName = view.step && view.state !== 'done'
+    ? declaredLabel(view.agent.stage_steps, view.step) ?? t('steps.' + view.step, { defaultValue: stepWords(view.step) }) : null;
+  const stateWord = t(workWordKey(view.state));
 
   let line: ReactNode;
   let onOpenStep: (() => void) | undefined;
@@ -201,9 +204,13 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, answer
     line = <div className="factory-stage-row__line">
       <p className="factory-stage-row__words">
         <StateDot state="needs_you" />
-        {/* A span, not a b: Normal Dark draws every b in the ink color. */}
-        <span className="factory-stage-row__asker">{t('stageRow.asks', { stage })}</span>
-        <span className="factory-stage-row__question">{question}</span>
+        {ask.kind === 'skill_stop' ? <>
+          <b className="factory-stage-row__stage">{stage}</b><Dot />
+          <span>{stepName}</span><Dot /><span>{t(workWordKey('needs_you'))}</span>
+        </> : <>
+          <span className="factory-stage-row__asker">{t('stageRow.asks', { stage })}</span>
+          <span className="factory-stage-row__question">{question}</span>
+        </>}
       </p>
       <AnswerPopover stage={stage} open={open} onOpenChange={next => setAnswering(next ? ask.ask_id : null)}>
         {cutOff > 1 && <p className="factory-stage-row__cut-head">
@@ -214,12 +221,16 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, answer
       <div className="factory-stage-row__actions"><StopAction key={view.agent.session_id} agent={view.agent} live={live} /></div>
     </div>;
   } else {
+    const workingSteps = view.mode === 'working' ? view.expandedSteps : undefined;
     line = <div className="factory-stage-row__line" data-ends={view.mode === 'ended' && stageLine ? 'ended' : undefined}>
       <p className="factory-stage-row__words">
-        <StateDot state={stageDot(view)} />
+        <StateDot state={workDot(view.state === 'sent_back' ? 'stopped' : view.state, view.agent)} />
         <b className="factory-stage-row__stage">{stage}</b>
-        {stepName && <><Dot /><span>{stepName}</span></>}
+        {stepName && <><Dot />{workingSteps
+          ? <WorkingSteps steps={workingSteps} stage={stage} current={stepName} />
+          : <span>{stepName}</span>}</>}
         <Dot /><span className="factory-stage-row__state">{stateWord}</span>
+        {workingSteps && !stepName && <WorkingSteps steps={workingSteps} stage={stage} current={null} />}
         {parts && <span className="factory-stage-row__parts">{partsCountWords(t, parts)}</span>}
         {view.mode === 'ended' && <span className="factory-stage-row__why">{factoryT('handoff.ended', { agent: stage })}</span>}
       </p>
@@ -259,7 +270,7 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, answer
   /* The key handler sits on a presentation wrapper that draws no box
      (display: contents), as FactoryAskCard's stage line does, so the
      region keeps its role and its place in the page's column. */
-  return <div role="presentation" className="contents" onKeyDown={onKeyDown}><div ref={row} className="factory-stage-row" data-mode={view.mode} role="region" aria-label={t('stageRow.label')}>
+  return <div role="presentation" className="contents" onKeyDown={onKeyDown}><div ref={row} className="factory-stage-row" data-mode={view.mode} data-state={view.state} role="region" aria-label={t('stageRow.label')}>
     {line}
     {view.mode !== 'working' && view.mode !== 'handoff' && <div className="factory-stage-row__steps-row">
       <StepsLine steps={view.steps} stage={stage} stateWord={stateWord}
@@ -275,20 +286,6 @@ export function WorkItemStageRow({ entry, agent, starting = null, events, answer
    first ask is open. */
 function waitingFirstAgent({ item, asks }: InboxEntry): FlowAgent | null {
   return isDraftTodo(item) || asks.some(isPreparedStart) ? firstAgentFor(openingKind(item)) : null;
-}
-
-/* The agent's state in words: its own state, else its group. */
-function stateWords(t: Translate, agent: InboxAgent): string {
-  return agent.state ? t('agentStates.' + agent.state) : t('groups.' + agent.group, { ns: 'factoryAgents' });
-}
-
-/* The stage's dot: its agent's state, else Needs you while it waits on you,
-   and Stopped for a stage that ended without a hand-off or was sent back. */
-function stageDot(view: StageRowView): DotState {
-  if (view.mode === 'needs_you') return 'needs_you';
-  if (view.mode === 'ended' || view.mode === 'sent_back') return 'stopped';
-  if (view.agent.state) return dotState(view.agent.state);
-  return view.mode === 'stopped' ? 'stopped' : view.mode === 'working' ? 'working' : 'idle';
 }
 
 function Dot() {
@@ -438,7 +435,7 @@ function useStepLabel(): (step: StageStep) => string {
   const locale = currentLocale();
   return step => step.mark === 'signed_off' && step.at
     ? factoryT('agent.signOffStep.signedOff', { time: stepTimeLabel(step.at, now, locale) })
-    : t('steps.' + step.name, { defaultValue: stepWords(step.name) });
+    : step.label ?? t('steps.' + step.name, { defaultValue: stepWords(step.name) });
 }
 
 /* A done step's "Done 10:18 AM", as Chat's step headers read it, with the
@@ -450,7 +447,7 @@ function DoneAt({ at, bare = false }: { at: string | null; bare?: boolean }) {
   if (!at) return null;
   const time = stepTimeLabel(at, now, locale);
   return <span className="factory-stage-row__done-at" title={dateTitle(at, locale)}>
-    {bare ? time : `${t('workItemPage.steps.done')} ${time}`}
+    {bare ? time : `${t(workWordKey('done'))} ${time}`}
   </span>;
 }
 
@@ -476,7 +473,7 @@ function StepChip({ step, label, stateWord, onOpen, opens = 'row' }: {
     return <span className="factory-stage-row__step" data-mark="done"><Check aria-hidden size={12} />{label}<DoneAt at={step.at} /></span>;
   }
   if (step.mark === 'waiting' || step.mark === 'needs_you') {
-    const words = step.mark === 'waiting' ? <b>{label}</b> : <><b>{label}</b>{t('agentStates.needs_you')}</>;
+    const words = step.mark === 'waiting' ? <b>{label}</b> : <><b>{label}</b>{t(workWordKey('needs_you'))}</>;
     if (!onOpen) return <span className="factory-stage-row__step" data-mark={step.mark}>{words}</span>;
     return <button type="button" className="factory-stage-row__step" data-mark={step.mark} onClick={onOpen}
       aria-label={t(step.mark === 'waiting' ? OPEN_SIGN_OFF[opens] : 'stageRow.openAsk', { step: label })}>
@@ -491,6 +488,27 @@ function StepChip({ step, label, stateWord, onOpen, opens = 'row' }: {
   return <span className="factory-stage-row__step" data-mark={step.mark}>{label}</span>;
 }
 
+/* A running stage keeps its one-line layout. The current step opens the order
+   pinned at launch, even while the agent hasn't reached its first custom step. */
+function WorkingSteps({ steps, stage, current }: { steps: readonly StageStep[]; stage: string; current: string | null }) {
+  const { t } = useTranslation('factoryInbox');
+  const label = useStepLabel();
+  const [open, setOpen] = useState(false);
+  const title = t('stageRow.stepsOf', { stage });
+  return <StagePopover open={open} onOpenChange={setOpen} label={title} className="factory-stage-row__fold"
+    trigger={<button className="factory-stage-row__step" type="button" aria-label={title}>
+      {current}<ChevronDown aria-hidden size={12} />
+    </button>}>
+    <p className="factory-stage-row__fold-heading">{title}</p>
+    <ol className="factory-stage-row__fold-list">
+      {steps.map(step => <li key={step.name} aria-current={isCurrent(step) ? 'step' : undefined}>
+        <span className="factory-stage-row__fold-name">{label(step)}</span>
+        {step.mark === 'done' || step.mark === 'signed_off' ? t(workWordKey('done')) : step.mark === 'current' && t(workWordKey('working'))}
+      </li>)}
+    </ol>
+  </StagePopover>;
+}
+
 /* The done steps folded into one "✓ 7 steps Done 10:55 AM" chip, the last
    one's time, which opens their list, each step with its time. */
 function DoneFold({ steps, stage }: { steps: readonly StageStep[]; stage: string }) {
@@ -498,8 +516,8 @@ function DoneFold({ steps, stage }: { steps: readonly StageStep[]; stage: string
   const label = useStepLabel();
   const [open, setOpen] = useState(false);
   const last = steps[steps.length - 1];
-  return <StagePopover open={open} onOpenChange={setOpen} label={t('stageRow.stepsOf', { stage })} className="factory-stage-row__fold"
-    trigger={<button type="button" className="factory-stage-row__step" data-mark="done"
+  return <StagePopover open={open} onOpenChange={setOpen} label={t('stageRow.stepsOf', { stage })} className="factory-stage-row__fold factory-stage-row__fold--done"
+    trigger={<button type="button" className="factory-stage-row__step factory-stage-row__step--fold" data-mark="done"
       aria-label={t('stageRow.doneStepsLabel', { count: steps.length })}>
       <Check aria-hidden size={12} />{t('stageRow.doneSteps', { count: steps.length })}
       {last.mark === 'done' && <DoneAt at={last.at} />}<ChevronDown aria-hidden size={12} />

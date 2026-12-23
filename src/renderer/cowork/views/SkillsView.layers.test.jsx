@@ -133,7 +133,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   resetFactoryVersionStoreForTests();
   mocks.authFetch.mockImplementation(async () => Response.json({
-    factory_api_version: '0123456789ab', factory_api_markers: ['factory-api-110', 'skill-dependencies'],
+    factory_api_version: '0123456789ab', factory_api_markers: ['factory-api-110', 'skill-dependencies', 'skill-stage-steps'],
   }));
   requestSkillsLibrarySkill(null);
   hostState.isWeb = false;
@@ -249,6 +249,35 @@ describe('Editing Factory skill references in the Skills library', () => {
     hostState.isWeb = environment === 'web';
     const ui = await editFeature(userEvent.setup(), { factoryEnabled: environment !== 'ordinary' });
     expect(ui.queryByRole('textbox', { name: 'Loads with it' })).toBeNull();
+  });
+
+  it('saves a Design stop on a personal copy and restores inheritance on a later edit', async () => {
+    const user = userEvent.setup();
+    skillState.skills = [seeded('start-work', 'Plan the work.')];
+    requestSkillsLibrarySkill('start-work');
+    const view = render(<SkillsView factoryEnabled />);
+    await user.click(await screen.findByRole('button', { name: 'Adapt start-work' }));
+    const choice = within(await screen.findByRole('dialog'));
+    await user.click(choice.getByRole('radio', { name: /Full copy/ }));
+    await user.click(choice.getByRole('button', { name: 'Continue' }));
+    const editor = within(await screen.findByRole('dialog', { name: 'Adapt start-work' }));
+    await user.click(editor.getByRole('checkbox', { name: 'Use inherited steps' }));
+    fireEvent.change(editor.getByRole('textbox', { name: 'Steps' }), { target: { value: 'design: Design (stop)' } });
+    await user.click(editor.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.adaptSkillAndSync).toHaveBeenCalledWith('start-work', {
+      form: 'copy', declarative: 'Shipped.', factorySteps: 'design: Design (stop)',
+    }));
+    view.unmount();
+
+    skillState.skills = [{ ...yourReview, label: 'start-work', factorySteps: 'design: Design (stop)' }];
+    requestSkillsLibrarySkill('start-work');
+    render(<SkillsView factoryEnabled />);
+    await user.click(await screen.findByRole('button', { name: 'Edit start-work' }));
+    const editing = within(await screen.findByRole('dialog', { name: 'Edit Skill' }));
+    expect(await editing.findByRole('textbox', { name: 'Steps' })).toHaveValue('design: Design (stop)');
+    await user.click(editing.getByRole('checkbox', { name: 'Use inherited steps' }));
+    await user.click(editing.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.saveSkillAndSync.mock.calls[0][0].factorySteps).toBeNull());
   });
 
   it('adapts a built-in through its body alone even when the sidecar supports references', async () => {
