@@ -166,3 +166,78 @@ body[data-skin="8bit"] .cw-ctl { border-radius: 0; }
   .cw-pill.is-opening, .cw-orb[data-phase="connecting"] .cw-ring { animation: none; }
   .cw-orb[data-phase="connecting"] .cw-ring { opacity: 0.6; }
 }
+
+/* The dock (WidgetDock.jsx): minimized widgets. A pip on the orb counts them; hovering the orb unfurls their list,
+   a HUD panel in the floating widgets' own look (teal hairline, bracket corners, a scan line, monospace titles),
+   its items staggering in. Dots fly between a widget's spot and the orb; the orb takes one in with a ripple. */
+.cw-pip {
+  position: absolute; top: -3px; right: -3px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; z-index: 2;
+  border-radius: 8px; background: var(--accent, #1F9CB0); color: #fff; font: 600 10px/16px var(--font-mono, ui-monospace, monospace);
+  text-align: center; box-shadow: 0 0 0 2px var(--surface), 0 0 8px color-mix(in srgb, var(--accent) 70%, transparent);
+  animation: cw-pip-in 220ms cubic-bezier(.2, .9, .3, 1.4);
+}
+.cw-dock-dot {
+  position: fixed; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; pointer-events: none; z-index: 10;
+  background: radial-gradient(circle, #fff 0%, var(--accent, #1F9CB0) 50%, transparent 78%);
+  box-shadow: 0 0 14px 4px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+.cw-orb.is-absorbing::after {
+  content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--accent, #1F9CB0); pointer-events: none;
+  animation: cw-absorb 420ms ease-out forwards;
+}
+.cw-dock {
+  --dock-ink: #dff6ff; --dock-ink-2: rgb(223 246 255 / 0.62); --dock-line: rgb(63 182 217 / 0.4); --dock-hair: rgb(63 182 217 / 0.22);
+  position: relative; width: 320px; max-width: calc(100vw - 24px); box-sizing: border-box; padding: 8px 8px 10px;
+  background: rgb(6 14 26 / 0.86); color: var(--dock-ink); border: 1px solid var(--dock-line); border-radius: 2px; overflow: hidden;
+  box-shadow: 0 0 0 1px rgb(63 182 217 / 0.08), 0 0 18px rgb(63 182 217 / 0.18), 0 10px 30px rgb(0 0 0 / 0.45);
+  font-family: var(--font-mono, ui-monospace, 'SF Mono', Menlo, monospace);
+  transform-origin: bottom right; animation: cw-dock-in 220ms cubic-bezier(.2, .8, .2, 1) both;
+}
+.cw-shell.is-left .cw-dock { transform-origin: bottom left; }
+.cw-shell.is-top .cw-dock { transform-origin: top right; }
+body[data-theme='light'] .cw-dock {
+  --dock-ink: #0b3442; --dock-ink-2: rgb(11 52 66 / 0.6); --dock-line: rgb(31 156 176 / 0.45); --dock-hair: rgb(31 156 176 / 0.22);
+  background: rgb(244 250 253 / 0.94); box-shadow: 0 0 0 1px rgb(31 156 176 / 0.06), 0 8px 24px rgb(15 40 50 / 0.18);
+}
+.cw-dock-corner { position: absolute; width: 8px; height: 8px; border: 0 solid var(--accent, #1F9CB0); pointer-events: none; }
+.cw-dock-corner--tl { top: 3px; left: 3px; border-top-width: 2px; border-left-width: 2px; }
+.cw-dock-corner--br { bottom: 3px; right: 3px; border-bottom-width: 2px; border-right-width: 2px; }
+.cw-dock-scan {
+  position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(180deg, transparent 0%, rgb(63 182 217 / 0.10) 48%, rgb(63 182 217 / 0.2) 50%, transparent 52%);
+  background-size: 100% 220%; animation: cw-dock-scan 2.6s linear infinite;
+}
+.cw-dock-head { padding: 2px 6px 6px; font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dock-ink-2); border-bottom: 1px solid var(--dock-hair); }
+.cw-dock-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.cw-dock-item { display: flex; align-items: stretch; gap: 2px; animation: cw-dock-item 240ms cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i) * 45ms + 60ms); }
+.cw-dock-open {
+  flex: 1; min-width: 0; display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; align-items: center; column-gap: 8px; row-gap: 4px;
+  padding: 6px; border: 1px solid transparent; border-radius: 2px; background: transparent; color: var(--dock-ink); font: inherit; font-size: 11px; text-align: left; cursor: pointer;
+}
+.cw-dock-open:hover, .cw-dock-open:focus-visible { background: rgb(63 182 217 / 0.12); border-color: var(--dock-hair); outline: none; }
+.cw-dock-dot-status { width: 6px; height: 6px; border-radius: 50%; background: var(--accent, #1F9CB0); box-shadow: 0 0 6px var(--accent, #1F9CB0); }
+.cw-dock-item[data-status='compiling'] .cw-dock-dot-status, .cw-dock-item[data-status='updating'] .cw-dock-dot-status { animation: cw-dock-pulse 1.2s ease-in-out infinite; }
+.cw-dock-item[data-status='failed'] .cw-dock-dot-status { background: #ff5d6c; box-shadow: 0 0 6px #ff5d6c; }
+.cw-dock-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.cw-dock-state { font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--dock-ink-2); }
+.cw-dock-item[data-status='failed'] .cw-dock-state { color: #ff8d97; }
+.cw-dock-bar { grid-column: 2 / 4; height: 2px; background: rgb(63 182 217 / 0.15); border-radius: 1px; overflow: hidden; }
+.cw-dock-bar > span { display: block; height: 100%; background: var(--accent, #1F9CB0); box-shadow: 0 0 6px var(--accent, #1F9CB0); transition: width 400ms ease-out; }
+.cw-dock-close {
+  flex: none; width: 24px; border: 1px solid transparent; border-radius: 2px; background: transparent; color: var(--dock-ink-2);
+  font: 14px/1 var(--font-sans, system-ui, sans-serif); cursor: pointer;
+}
+.cw-dock-close:hover, .cw-dock-close:focus-visible { color: #ff8d97; border-color: var(--dock-hair); outline: none; }
+@keyframes cw-pip-in { from { transform: scale(0); } }
+@keyframes cw-absorb { from { opacity: 0.9; transform: scale(0.7); } to { opacity: 0; transform: scale(1.6); } }
+@keyframes cw-dock-in { from { opacity: 0; transform: scale(0.6, 0.2); clip-path: inset(100% 0 0 0); } to { opacity: 1; transform: none; clip-path: inset(0); } }
+@keyframes cw-dock-item { from { opacity: 0; transform: translateX(10px); } }
+@keyframes cw-dock-scan { from { background-position: 0 100%; } to { background-position: 0 -120%; } }
+@keyframes cw-dock-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) {
+  .cw-dock { animation: cw-fade-in 150ms linear both; }
+  .cw-dock-item { animation: none; }
+  .cw-dock-scan, .cw-dock-dot-status, .cw-pip { animation: none !important; }
+  .cw-orb.is-absorbing::after { display: none; }
+}
+@keyframes cw-fade-in { from { opacity: 0; } }

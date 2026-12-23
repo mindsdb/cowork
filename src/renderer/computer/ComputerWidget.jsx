@@ -12,6 +12,8 @@ import { INITIAL_WIDGET, SETTLING, endedTaskKey, widgetCaption, widgetLine, widg
 import { planFlight, pointAt } from './flight';
 import { clampHome, isDrag, ORB, placement, readHome, writeHome } from './home';
 import { levelMeter, widgetVoiceAvailable } from './widgetTurn';
+import { DockDots, DockPanel, useDockFlights, useDockHover } from './WidgetDock';
+import { dockItemsOf } from '../../shared/widget-dock';
 import './computer-widget.css';
 
 /* The helper's OS names the computer in the widget's words: "your PC" on Windows. */
@@ -148,6 +150,19 @@ export default function ComputerWidget() {
   const inputRef = useRef(null);
   const flight = useRef(0);
   const talk = useRef(INITIAL_TALK);
+  // The dock: minimized widgets (main's list), and the dots flying into the orb or out of it.
+  const [dock, setDock] = useState([]);
+  const dockHover = useDockHover(dock.length);
+  const dockFlights = useDockFlights(home, reducedMotion);
+  // A minimized widget back: its dot flies out of the orb to its spot, then its window shows and unfolds.
+  const restoreDocked = async (item) => {
+    dockHover.close();
+    const out = await Promise.resolve(computerControl.dock?.(item.id, 'restore')).catch(() => null);
+    if (!out?.ok) return;
+    if (out.at) await dockFlights.flyOut(out.at);
+    void Promise.resolve(computerControl.dock?.(item.id, 'show')).catch(() => {});
+  };
+  const closeDocked = (item) => { void Promise.resolve(computerControl.dock?.(item.id, 'close')).catch(() => {}); };
 
   // ---- Voice availability: the server's word (/computer/status voice_available). ----
   useEffect(() => {
@@ -231,6 +246,14 @@ export default function ComputerWidget() {
       setBrandIcon(event.icon || null);
       return;
     }
+    if (event.kind === 'dock') {
+      setDock(dockItemsOf(event.items));
+      return;
+    }
+    if (event.kind === 'dock_in') {
+      dockFlights.flyIn({ x: event.x, y: event.y });
+      return;
+    }
     if (event.kind === 'call') {
       const { call } = event;
       callLevels.user = call.userLevel;
@@ -243,7 +266,7 @@ export default function ComputerWidget() {
       return;
     }
     dispatch({ type: 'event', event });
-  }), [t]);
+  }), [t, dockFlights]);
 
   // ---- Home: where the person put the orb, kept on screen when the window changes size. ----
   useEffect(() => {
@@ -376,7 +399,7 @@ export default function ComputerWidget() {
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(report) : null;
     observer?.observe(el);
     return () => observer?.disconnect();
-  }, [focusWanted, orbAt, home, model.phase, answerShows, model.confirm, model.typing, pillShows]);
+  }, [focusWanted, orbAt, home, model.phase, answerShows, model.confirm, model.typing, pillShows, dockHover.open]);
 
   // The orb flies to a target, and back home: until it lands, the flying one shows.
   const atHome = !model.preview && Math.hypot(orbAt.x - home.x, orbAt.y - home.y) < 1;
@@ -424,6 +447,7 @@ export default function ComputerWidget() {
 
   return (
     <div className="cw-root" data-phase={model.phase}>
+      <DockDots dots={dockFlights.dots} />
       {!atHome && (
         <div className="cw-orb-flying" style={{ left: orbAt.x - ORB / 2, top: orbAt.y - ORB / 2 }} aria-hidden="true">
           <span className="voice-orb is-working"><span className="voice-orb__fill" /><OrbIcon icon={brandIcon} /></span>
@@ -439,6 +463,9 @@ export default function ComputerWidget() {
           <section key={`${answerKey}|${model.phase}`} className="cw-answer fades-out" style={fadeStyle(answerMs)} aria-live="polite" aria-label={t('answer.label')}>{model.answer}</section>
         )}
         {model.confirm && <ConfirmPill key={model.confirm.id} confirm={model.confirm} onAnswer={answerConfirm} onHover={hoverConfirm} />}
+        {dockHover.open && (
+          <DockPanel id="cw-dock" items={dock} onRestore={(item) => void restoreDocked(item)} onClose={closeDocked} onEnter={dockHover.enter} onLeave={dockHover.leave} onEscape={() => { dockHover.close(); orbRef.current?.focus(); }} />
+        )}
         <div className="cw-row">
           {/* The caption slot: one line, beside the widget, never moving it (it is out of the flow).
               Over the bubble, its centre on the bubble's; with the orb alone, lined up with the orb. */}
@@ -503,9 +530,16 @@ export default function ComputerWidget() {
           <button
             ref={orbRef}
             type="button"
-            className={`voice-orb cw-orb${model.phase === 'thinking' || model.phase === 'working' ? ' is-working' : ''}`}
+            className={`voice-orb cw-orb${model.phase === 'thinking' || model.phase === 'working' ? ' is-working' : ''}${dockFlights.absorbing ? ' is-absorbing' : ''}`}
             data-phase={model.connecting ? 'connecting' : model.phase}
-            aria-label={model.typing ? t('orb.closeType') : t('orb.type')}
+            aria-label={`${model.typing ? t('orb.closeType') : t('orb.type')}${dock.length ? `. ${t('dock.label', { count: dock.length })}` : ''}`}
+            // The dock's list unfurls on hover or focus; Escape folds it.
+            aria-expanded={dock.length ? dockHover.open : undefined}
+            aria-controls={dock.length && dockHover.open ? 'cw-dock' : undefined}
+            onPointerEnter={dockHover.enter}
+            onPointerLeave={dockHover.leave}
+            onFocus={dockHover.enter}
+            onKeyDown={(e) => { if (e.key === 'Escape') dockHover.close(); }}
             // Keep the native hint on the draggable orb.
             title={voiceOk ? t('orb.dragHintVoice') : t('orb.dragHint')}
             onClick={onOrbClick}
@@ -519,6 +553,7 @@ export default function ComputerWidget() {
             <span className="cw-ring cw-ring--2" aria-hidden="true" />
             <span className="voice-orb__fill" aria-hidden="true" />
             <OrbIcon icon={brandIcon} />
+            {dock.length > 0 && <span className="cw-pip" aria-hidden="true">{dock.length}</span>}
           </button>
         </div>
       </div>

@@ -11,7 +11,7 @@ import ComputerWidget from '../computer/ComputerWidget';
    its events pushed in by computer-widget-fixture.html's stand-in bridge.
    Open with `npm run dev:renderer` at /computer-widget-fixture.html?state=working;
    add &theme=dark, &skin=8bit. States: idle, listening, working, speaking,
-   confirm, help, error, done, typing. */
+   confirm, help, error, done, typing, dock (&hover=1: its list), dockin (a dot flying into the orb). */
 
 const call = (over = {}) => ({
   phase: 'live', micOn: true, handsFree: true, agentSpeaking: false, working: false, user: '', agent: '',
@@ -32,6 +32,14 @@ const STATES = {
   error: [{ kind: 'turn', event: { type: 'failed', message: 'Turn on Accessibility for this app in System Settings, then ask again.' } }],
   done: [{ kind: 'call', call: call({ task: task({ status: 'done', note: 'Filled the form in Chrome.' }) }) }],
   typing: [{ kind: 'type' }],
+  // The dock (made-up widgets): the pip, and with &hover=1 the list unfurled; dockin: a dot flying into the orb.
+  dock: [{ kind: 'dock', items: [
+    { id: 1, title: 'ACME · 2-WEEK PERFORMANCE // COMPILING', status: 'compiling', steps: 4 },
+    { id: 2, title: 'Weekly numbers · Dec 14–20', status: 'ready', steps: 0 },
+    { id: 3, title: 'Y = SIN(X) // UPDATING', status: 'updating', steps: 2 },
+    { id: 4, title: 'Zeta signups', status: 'failed', steps: 1 },
+  ] }],
+  dockin: [{ kind: 'dock', items: [{ id: 2, title: 'Weekly numbers · Dec 14–20', status: 'ready', steps: 0 }] }, { kind: 'dock_in', id: 2, x: 260, y: 180 }],
 };
 
 const params = new URLSearchParams(window.location.search);
@@ -46,4 +54,6 @@ void whenI18nReady().then(() => {
   const events = STATES[params.get('state') || 'idle'] || [];
   // After the widget subscribed.
   setTimeout(() => events.forEach((e) => window.__widgetEmit(e)), 50);
+  // The pointer over the orb: the dock's list unfurls.
+  if (params.get('hover') === '1') setTimeout(() => document.querySelector('.cw-orb')?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true })), 150);
 });

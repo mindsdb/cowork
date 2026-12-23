@@ -9,7 +9,7 @@ vi.mock('../cowork/components/artifact/ArtifactInlinePreview', () => ({
   ArtifactInlinePreview: ({ maxHeight }: { maxHeight: number }) => <div data-testid="frame" data-max={maxHeight} />,
 }));
 
-const { default: ArtifactWidget, progressShare } = await import('./ArtifactWidget');
+const { default: ArtifactWidget, progressShare, FOLD_MS } = await import('./ArtifactWidget');
 const card = { title: 'Weekly numbers', artifact: { path: '/w/weekly.html' } };
 
 beforeEach(() => widgetWindow.mockClear());
@@ -206,5 +206,70 @@ describe('a change to a widget on screen (the owner\'s sine-of-x call)', () => {
     render(<ArtifactWidget card={card} />);
     act(() => progress.at(-1)!({ line: 'stray' }));
     expect(screen.queryByTestId('widget-updating')).toBeNull();
+  });
+});
+
+// The owner: a click on the header opened Cowork. Only ↗, or a double-click, does; − folds it into the orb.
+describe('the header and the minimize button', () => {
+  it('a single click on the header does nothing; a double-click and the ↗ button open it in Cowork', async () => {
+    widgetWindow.mockClear();
+    render(<ArtifactWidget card={card} />);
+    const header = screen.getByTestId('widget-header');
+    await userEvent.click(screen.getByRole('heading', { name: 'Weekly numbers' }));
+    expect(widgetWindow).not.toHaveBeenCalledWith('open');
+    fireEvent.doubleClick(screen.getByRole('heading', { name: 'Weekly numbers' }));
+    expect(widgetWindow).toHaveBeenCalledWith('open');
+    widgetWindow.mockClear();
+    await userEvent.click(screen.getByRole('button', { name: 'Open in Cowork' }));
+    expect(widgetWindow).toHaveBeenCalledWith('open');
+    // A double-click on a button is the button's, not the header's.
+    widgetWindow.mockClear();
+    fireEvent.doubleClick(screen.getByRole('button', { name: 'Close' }));
+    expect(widgetWindow).not.toHaveBeenCalledWith('open');
+    expect(header).toBeTruthy();
+  });
+  it('a drag on the header moves the window by the pointer\'s steps', () => {
+    widgetWindow.mockClear();
+    const frames: FrameRequestCallback[] = [];
+    const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => { frames.push(cb); return frames.length; });
+    render(<ArtifactWidget card={card} />);
+    const header = screen.getByTestId('widget-header');
+    fireEvent.pointerDown(header, { button: 0, pointerId: 1, screenX: 100, screenY: 100 });
+    fireEvent.pointerMove(header, { pointerId: 1, screenX: 101, screenY: 100 });
+    expect(frames).toHaveLength(0);
+    fireEvent.pointerMove(header, { pointerId: 1, screenX: 120, screenY: 90 });
+    frames.forEach((f) => f(0));
+    expect(widgetWindow).toHaveBeenCalledWith('move', { dx: 20, dy: -10 });
+    fireEvent.pointerUp(header, { pointerId: 1 });
+    raf.mockRestore();
+  });
+  it('− folds the panel into its dot, then main minimizes the window; shown again, it unfolds', () => {
+    vi.useFakeTimers();
+    widgetWindow.mockClear();
+    render(<ArtifactWidget card={card} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Minimize' }));
+    const panel = document.querySelector('.aw-panel')!;
+    expect(panel.getAttribute('data-fold')).toBe('folding');
+    expect(widgetWindow).not.toHaveBeenCalledWith('minimize');
+    act(() => { vi.advanceTimersByTime(FOLD_MS); });
+    expect(widgetWindow).toHaveBeenCalledWith('minimize');
+    expect(panel.getAttribute('data-fold')).toBe('folded');
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(panel.getAttribute('data-fold')).toBe('unfolding');
+    act(() => { vi.advanceTimersByTime(FOLD_MS); });
+    expect(panel.getAttribute('data-fold')).toBe('none');
+    vi.useRealTimers();
+  });
+  it('with reduced motion it only fades, quickly', () => {
+    vi.useFakeTimers();
+    const mm = vi.spyOn(window, 'matchMedia').mockImplementation((q: string) => ({ matches: q.includes('reduce'), media: q, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList);
+    widgetWindow.mockClear();
+    render(<ArtifactWidget card={card} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Minimize' }));
+    expect(document.querySelector('.aw-panel')!.classList.contains('aw-panel--still')).toBe(true);
+    act(() => { vi.advanceTimersByTime(150); });
+    expect(widgetWindow).toHaveBeenCalledWith('minimize');
+    mm.mockRestore();
+    vi.useRealTimers();
   });
 });

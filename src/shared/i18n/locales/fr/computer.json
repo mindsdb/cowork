@@ -145,6 +145,20 @@
     "waiting": "En attente de la première mise à jour…",
     "failed": "Impossible de créer le widget.",
     "dismiss": "Ignorer",
-    "updateFailed": "Impossible de modifier le widget ; il reste tel quel."
+    "updateFailed": "Impossible de modifier le widget ; il reste tel quel.",
+    "minimize": "Réduire"
+  },
+  "dock": {
+    "label": "{count, plural, one {# widget réduit} other {# widgets réduits}}",
+    "title": "Réduits · {count}",
+    "untitled": "Widget sans titre",
+    "restore": "Restaurer {title} ({status})",
+    "close": "Fermer {title}",
+    "status": {
+      "compiling": "création",
+      "updating": "mise à jour",
+      "ready": "prêt",
+      "failed": "échec"
+    }
   }
 }

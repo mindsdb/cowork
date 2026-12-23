@@ -47,7 +47,7 @@ body[data-theme='light'] {
 /* The header strip: the whole strip drags the window, its buttons don't. */
 .aw-header {
   flex: none; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px 0 14px;
-  border-bottom: 1px solid var(--aw-hair); -webkit-app-region: drag; user-select: none;
+  border-bottom: 1px solid var(--aw-hair); user-select: none; cursor: default; touch-action: none;
 }
 .aw-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--aw-cyan); box-shadow: 0 0 6px var(--aw-cyan); }
 .aw-title {
@@ -128,4 +128,42 @@ body[data-theme='light'] .aw-gen--over { background: rgba(240, 248, 252, 0.88); 
 @media (prefers-reduced-motion: reduce) {
   .aw-dot--working, .aw-gen-scan, .aw-gen-line { animation: none; }
   .aw-gen-bar > span { transition: none; }
+}
+
+/* − (the owner's dock): the panel folds into a glowing teal dot: the corner brackets fold in, a scan line sweeps
+   down, the title flickers out, and the panel closes to a circle at its centre; main then hides the window and the
+   orb's window flies the dot into the orb. Shown again, the same in reverse. Reduced motion: a fade. */
+.aw-sweep { position: absolute; left: 0; right: 0; top: 0; height: 2px; z-index: 3; pointer-events: none; opacity: 0; background: linear-gradient(90deg, transparent, var(--aw-cyan), transparent); box-shadow: 0 0 10px var(--aw-cyan); }
+.aw-panel::after {
+  content: ''; position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; z-index: 4;
+  background: radial-gradient(circle, #fff 0%, var(--aw-cyan) 45%, transparent 75%); box-shadow: 0 0 14px 4px var(--aw-cyan); opacity: 0; pointer-events: none;
+}
+.aw-panel--folding, .aw-panel--folded { animation: aw-fold 460ms cubic-bezier(.65, 0, .35, 1) forwards; }
+.aw-panel--unfolding { animation: aw-fold 460ms cubic-bezier(.65, 0, .35, 1) reverse both; }
+.aw-panel--folding::after, .aw-panel--folded::after { animation: aw-dot 460ms ease-in forwards; }
+.aw-panel--unfolding::after { animation: aw-dot 460ms ease-out reverse both; }
+.aw-panel--folding .aw-sweep { animation: aw-sweep 300ms ease-in forwards; }
+.aw-panel--unfolding .aw-sweep { animation: aw-sweep 300ms 160ms ease-out reverse both; }
+.aw-panel--folding .aw-title, .aw-panel--folded .aw-title { animation: aw-flicker 240ms steps(1, end) forwards; }
+.aw-panel--unfolding .aw-title { animation: aw-flicker 240ms 220ms steps(1, end) reverse both; }
+.aw-panel--folding .aw-corner, .aw-panel--folded .aw-corner { transition: inset 300ms cubic-bezier(.65, 0, .35, 1), opacity 300ms; opacity: 0; }
+.aw-panel--folding .aw-corner--tl, .aw-panel--folded .aw-corner--tl { top: calc(50% - 10px); left: calc(50% - 10px); }
+.aw-panel--folding .aw-corner--tr, .aw-panel--folded .aw-corner--tr { top: calc(50% - 10px); right: calc(50% - 10px); }
+.aw-panel--folding .aw-corner--bl, .aw-panel--folded .aw-corner--bl { bottom: calc(50% - 10px); left: calc(50% - 10px); }
+.aw-panel--folding .aw-corner--br, .aw-panel--folded .aw-corner--br { bottom: calc(50% - 10px); right: calc(50% - 10px); }
+.aw-corner { transition: top 300ms, left 300ms, right 300ms, bottom 300ms, opacity 300ms; }
+.aw-panel--still.aw-panel--folding, .aw-panel--still.aw-panel--folded { animation: aw-fade 150ms linear forwards; }
+.aw-panel--still.aw-panel--unfolding { animation: aw-fade 150ms linear reverse both; }
+.aw-panel--still::after, .aw-panel--still .aw-sweep, .aw-panel--still .aw-title { animation: none !important; }
+@keyframes aw-fold {
+  0% { clip-path: inset(0 round 2px); }
+  45% { clip-path: inset(calc(50% - 34px) calc(50% - 70px) round 34px); }
+  100% { clip-path: inset(calc(50% - 7px) calc(50% - 7px) round 50%); }
+}
+@keyframes aw-dot { 0%, 40% { opacity: 0; transform: scale(0.4); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes aw-sweep { 0% { opacity: 1; top: 0; } 100% { opacity: 0.2; top: 100%; } }
+@keyframes aw-flicker { 0% { opacity: 1; } 20% { opacity: 0.2; } 40% { opacity: 0.9; } 60% { opacity: 0.1; } 80% { opacity: 0.6; } 100% { opacity: 0; } }
+@keyframes aw-fade { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .aw-corner { transition: none; }
 }

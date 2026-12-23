@@ -15,6 +15,7 @@ const control = vi.hoisted(() => ({
   cancelTurn: vi.fn(),
   callControl: vi.fn(),
   setVoiceAvailable: vi.fn(),
+  dock: vi.fn(async () => ({ ok: true })),
 }));
 const status = vi.hoisted(() => ({ value: { voice_available: false } }));
 
@@ -294,5 +295,88 @@ describe('the orb', () => {
     fireEvent.pointerUp(orb, { pointerId: 2, clientX: 102, clientY: 101 });
     fireEvent.click(orb);
     expect(screen.getByRole('textbox', { name: 'Request' })).toBeInTheDocument();
+  });
+});
+
+// The owner's dock: minimized widgets in the orb, a pip counting them, their list on hover.
+describe('the dock of minimized widgets', () => {
+  const items = [{ id: 7, title: 'ACME · 2-WEEK // COMPILING', status: 'compiling', steps: 3 }, { id: 9, title: 'Weekly numbers', status: 'ready', steps: 0 }];
+  const mount = () => {
+    let send = () => {};
+    control.onWidgetEvent.mockImplementation((cb) => { send = cb; return () => {}; });
+    render(<ComputerWidget />);
+    control.onWidgetEvent.mockImplementation(() => () => {});
+    return (e) => act(() => send(e));
+  };
+  it('the orb counts them; hovering it lists them, each a button, with a close button', () => {
+    const send = mount();
+    const orb = screen.getByRole('button', { name: /Type a request/ });
+    expect(orb.getAttribute('aria-expanded')).toBeNull();
+    send({ kind: 'dock', items });
+    expect(orb.querySelector('.cw-pip')).toHaveTextContent('2');
+    expect(orb).toHaveAccessibleName(/2 minimized widgets/);
+    expect(orb.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.pointerEnter(orb);
+    expect(orb.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Restore ACME · 2-WEEK (compiling)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Restore Weekly numbers (ready)' })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /^Close / })).toHaveLength(2);
+    // A generating one has its mini bar.
+    expect(document.querySelectorAll('.cw-dock-bar')).toHaveLength(1);
+  });
+  it('closes 300 ms after the pointer leaves, stays while it is over the panel, and on Escape', () => {
+    vi.useFakeTimers();
+    const send = mount();
+    send({ kind: 'dock', items });
+    const orb = screen.getByRole('button', { name: /Type a request/ });
+    fireEvent.pointerEnter(orb);
+    fireEvent.pointerLeave(orb);
+    act(() => { vi.advanceTimersByTime(200); });
+    fireEvent.pointerEnter(document.querySelector('.cw-dock'));
+    act(() => { vi.advanceTimersByTime(400); });
+    expect(document.querySelector('.cw-dock')).not.toBeNull();
+    fireEvent.pointerLeave(document.querySelector('.cw-dock'));
+    act(() => { vi.advanceTimersByTime(300); });
+    expect(document.querySelector('.cw-dock')).toBeNull();
+    fireEvent.focus(orb);
+    expect(document.querySelector('.cw-dock')).not.toBeNull();
+    fireEvent.keyDown(orb, { key: 'Escape' });
+    expect(document.querySelector('.cw-dock')).toBeNull();
+    vi.useRealTimers();
+  });
+  it('restores one (its spot, then shown), and closes one; with nothing minimized there is no pip and no list', async () => {
+    const mm = vi.spyOn(window, 'matchMedia').mockImplementation((q) => ({ matches: q.includes('reduce'), media: q, addEventListener: () => {}, removeEventListener: () => {} }));
+    control.dock.mockClear();
+    control.dock.mockImplementation(async (_id, op) => (op === 'restore' ? { ok: true, at: { x: 300, y: 200 } } : { ok: true }));
+    const send = mount();
+    send({ kind: 'dock', items });
+    const orb = screen.getByRole('button', { name: /Type a request/ });
+    fireEvent.pointerEnter(orb);
+    await userEvent.click(screen.getByRole('button', { name: 'Restore Weekly numbers (ready)' }));
+    // Reduced motion: no flight, straight to shown.
+    await vi.waitFor(() => expect(control.dock).toHaveBeenCalledWith(9, 'show'));
+    expect(control.dock.mock.calls.map((c) => c[1])).toEqual(['restore', 'show']);
+    fireEvent.pointerEnter(orb);
+    await userEvent.click(screen.getByRole('button', { name: 'Close ACME · 2-WEEK' }));
+    expect(control.dock).toHaveBeenCalledWith(7, 'close');
+    send({ kind: 'dock', items: [] });
+    expect(orb.querySelector('.cw-pip')).toBeNull();
+    expect(document.querySelector('.cw-dock')).toBeNull();
+    mm.mockRestore();
+  });
+  it('a widget minimized: its dot flies into the orb, which takes it in with a ripple', () => {
+    const frames = [];
+    const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => { frames.push(cb); return frames.length; });
+    const now = vi.spyOn(performance, 'now').mockReturnValue(0);
+    const send = mount();
+    send({ kind: 'dock_in', id: 7, x: 200, y: 150 });
+    const run = (t) => { now.mockReturnValue(t); const due = frames.splice(0); due.forEach((f) => f(t)); };
+    act(() => { run(100); });
+    expect(document.querySelectorAll('.cw-dock-dot')).toHaveLength(1);
+    act(() => { run(5000); });
+    expect(document.querySelectorAll('.cw-dock-dot')).toHaveLength(0);
+    expect(screen.getByRole('button', { name: /Type a request/ }).classList.contains('is-absorbing')).toBe(true);
+    raf.mockRestore();
+    now.mockRestore();
   });
 });

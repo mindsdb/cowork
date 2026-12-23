@@ -47,6 +47,8 @@ export class FakeWindow {
   setBounds(b: { x: number; y: number; width: number; height: number }) { this.bounds = { ...b }; }
   showInactive() { this.shownInactive = true; if (!this.neverShows) { this.visible = true; (this.handlers.show ?? []).forEach((f) => f()); } }
   isVisible() { return this.visible && !this.destroyed; }
+  hide() { this.visible = false; this.hidden += 1; }
+  hidden = 0;
   removeListener(e: string, f: () => void) { this.handlers[e] = (this.handlers[e] ?? []).filter((x) => x !== f); return this; }
   show() { this.shownActive = true; }
   setFocusable(v: boolean) { this.focusable = v; }

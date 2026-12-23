@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import { WIDGET_MIN_HEIGHT, fitHeight, registerWidgetWindow, widgetCanvasWindowOptions, widgetCommand, widgetInputLine, widgetInputScript, widgetIntent, widgetReopen, windowNumberOf } from './voice-widgets';
+import { describe, expect, it, vi } from 'vitest';
+import type { BrowserWindow } from 'electron';
+import type { DockItem } from '../shared/widget-dock';
+import { WIDGET_MIN_HEIGHT, createWidgetCanvas, fitHeight, registerWidgetWindow, widgetCanvasWindowOptions, widgetCommand, widgetInputLine, widgetInputScript, widgetIntent, widgetReopen, windowNumberOf } from './voice-widgets';
 import { DISPLAY } from '../../tests/voice-computer/lib/widgets-spec';
 import { FakeWindow, fakeCanvas } from '../../tests/voice-computer/lib/widgets-spec';
 
@@ -315,5 +317,83 @@ describe('a change to a widget on screen shows in its window at once (the owner\
     expect(widgetInputLine({ op: 'set', label: 'point slider', value: '3' }, [{ found: true, control: 'Point', value: '3' }])).toEqual({ ok: true, line: 'Point is at 3 now.' });
     expect(widgetInputLine({ op: 'set', label: 'slider', value: '30' }, [{ found: true, control: 'Point', value: '10', min: '0', max: '10' }])).toEqual({ ok: false, line: 'Point shows 10, not 30 (it goes from 0 to 10).' });
     expect(widgetInputScript({ op: 'set', label: 'slider', value: '3' })).toContain("dispatchEvent(new Event('input'");
+  });
+});
+
+// The owner's dock: − folds a widget into the orb; it hides, never closes, and keeps updating.
+describe('the dock of minimized widgets', () => {
+  const setup = () => {
+    const made: FakeWindow[] = [];
+    const lists: DockItem[][] = [];
+    const flew: { id: number; at: { x: number; y: number } }[] = [];
+    const canvas = createWidgetCanvas({
+      create: (o) => { const w = new FakeWindow(o as Record<string, unknown>); made.push(w); return w as unknown as BrowserWindow; },
+      webPreferences: () => ({}),
+      load: (win) => { (win as unknown as FakeWindow).ready(); },
+      workArea: () => DISPLAY,
+      now: () => 1797778800000,
+      typing: () => false,
+      dock: { changed: (items) => lists.push(items), flewIn: (id, at) => flew.push({ id, at }) },
+    });
+    return { canvas, made, lists, flew };
+  };
+  it('minimize hides without closing; progress still arrives, and the list counts its steps', () => {
+    const { canvas, made, lists, flew } = setup();
+    const id = canvas.generating({ goal_id: 'g9', title: 'ACME · 2-WEEK // COMPILING' })!;
+    const win = made[0];
+    expect(canvas.windowOp(win.webContents.id, 'minimize')).toEqual({ ok: true });
+    expect(win.hidden).toBe(1);
+    expect(win.destroyed).toBe(false);
+    const b = win.getBounds();
+    expect(flew).toEqual([{ id, at: { x: b.x + b.width / 2, y: b.y + b.height / 2 } }]);
+    expect(lists.at(-1)).toEqual([{ id, title: 'ACME · 2-WEEK // COMPILING', status: 'compiling', steps: 0 }]);
+    // Its task goes on: the page still hears it, and the dock's line follows.
+    expect(canvas.progress('g9', { entry: { key: 's1', kind: 'code', icon: 'code', text: 'Look up', status: 'running' }, status: 'running' })).toBe(true);
+    expect(win.sent.at(-1)!.payload).toMatchObject({ entry: { key: 's1' } });
+    expect(lists.at(-1)![0].steps).toBe(1);
+    canvas.progress('g9', { status: 'failed', reason: 'timed out' });
+    expect(lists.at(-1)![0].status).toBe('failed');
+    expect(canvas.docked()).toHaveLength(1);
+  });
+  it('the orb restores one (its spot, then shown), and closes another; a closed one leaves the dock', () => {
+    const { canvas, made, lists } = setup();
+    const a = canvas.show(card('summary', 'Summary'))!;
+    const bId = canvas.show({ ...card('diagram', 'People'), goal_id: 'g2' })!;
+    canvas.windowOp(made[0].webContents.id, 'minimize');
+    canvas.windowOp(made[1].webContents.id, 'minimize');
+    expect(canvas.docked().map((d) => d.title)).toEqual(['Summary', 'People']);
+    const b = made[0].getBounds();
+    expect(canvas.dockOp(a, 'restore')).toEqual({ ok: true, at: { x: b.x + b.width / 2, y: b.y + b.height / 2 } });
+    expect(canvas.dockOp(a, 'show')).toEqual({ ok: true });
+    expect(made[0].isVisible()).toBe(true);
+    expect(canvas.dockOp(bId, 'close')).toEqual({ ok: true });
+    expect(made[1].destroyed).toBe(true);
+    expect(lists.at(-1)).toEqual([]);
+    expect(canvas.dockOp(a, 'restore')).toEqual({ ok: false });
+  });
+  it('shown again any other way, it leaves the dock', () => {
+    const { canvas, made } = setup();
+    canvas.show(card('summary', 'Summary'));
+    canvas.windowOp(made[0].webContents.id, 'minimize');
+    expect(canvas.reshow('summary')).not.toBeNull();
+    expect(canvas.docked()).toEqual([]);
+  });
+  it('the header drag moves the window by its page\'s steps', () => {
+    const { canvas, made } = setup();
+    canvas.show(card('summary', 'Summary'));
+    const was = made[0].getBounds();
+    expect(canvas.windowOp(made[0].webContents.id, 'move', { dx: -30, dy: 12 }).ok).toBe(true);
+    expect(made[0].getBounds()).toMatchObject({ x: was.x - 30, y: was.y + 12 });
+    expect(canvas.windowOp(made[0].webContents.id, 'move', { dx: 'x', dy: 0 }).ok).toBe(false);
+  });
+  it('the page\'s minimize and move reach the canvas through its channel, nothing else opens Cowork', () => {
+    const handlers: Record<string, (e: { sender: { id: number } }, op: unknown, args: unknown) => unknown> = {};
+    const windowOp = vi.fn(() => ({ ok: true }));
+    const focusMain = vi.fn();
+    registerWidgetWindow({ handle: (c, fn) => { handlers[c] = fn; } }, 'ch', () => ({ windowOp } as never), { send: vi.fn(), focusMain });
+    expect(handlers.ch({ sender: { id: 4 } }, 'minimize', {})).toEqual({ ok: true });
+    expect(handlers.ch({ sender: { id: 4 } }, 'move', { dx: 3, dy: 4 })).toEqual({ ok: true });
+    expect(windowOp).toHaveBeenCalledWith(4, 'move', { dx: 3, dy: 4 });
+    expect(focusMain).not.toHaveBeenCalled();
   });
 });

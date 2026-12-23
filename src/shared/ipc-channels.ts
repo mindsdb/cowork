@@ -249,6 +249,8 @@ export const IPC = {
   COMPUTER_TURN_ACTIVITY: 'computer:turn-activity',
   // Right-click on the widget's orb: main pops up its native menu there.
   COMPUTER_ORB_MENU: 'computer:orb-menu',
+  // The orb's dock of minimized widgets: restore (where to fly), show, close.
+  COMPUTER_WIDGET_DOCK: 'computer:widget-dock',
   /* The widget's voice is the app's voice call, run by the app's window: the
      widget asks for call actions (CALL_REQUEST), main hands them to the app's
      window (CALL_CONTROL), which reports the call back (CALL_STATE). Typed

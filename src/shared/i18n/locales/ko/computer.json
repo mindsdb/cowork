@@ -145,6 +145,20 @@
     "waiting": "첫 업데이트를 기다리는 중…",
     "failed": "위젯을 만들 수 없습니다.",
     "dismiss": "닫기",
-    "updateFailed": "위젯을 변경하지 못했습니다. 그대로 유지됩니다."
+    "updateFailed": "위젯을 변경하지 못했습니다. 그대로 유지됩니다.",
+    "minimize": "최소화"
+  },
+  "dock": {
+    "label": "{count, plural, other {최소화된 위젯 #개}}",
+    "title": "최소화됨 · {count}",
+    "untitled": "제목 없는 위젯",
+    "restore": "{title} 복원 ({status})",
+    "close": "{title} 닫기",
+    "status": {
+      "compiling": "생성 중",
+      "updating": "업데이트 중",
+      "ready": "준비됨",
+      "failed": "실패"
+    }
   }
 }

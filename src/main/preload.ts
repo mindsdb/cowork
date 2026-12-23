@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'ele
 import type { InstallStep } from './installer';
 import { IPC } from '../shared/ipc-channels';
 import type { UpdateAction } from '../shared/update-coordinator';
+import type { DockOp } from '../shared/widget-dock';
 import type { CallAction, CallState, MainCallAction, ComputerControlBridge, ComputerStatus, PillRect, TalkEdge, WidgetEvent } from '../shared/computer-contract';
 import { electronHostsInAppBrowser, type BrowserLoginAnswer, type BrowserViewState, type InAppBrowserBridge, type StageBounds } from '../shared/browser-contract';
 
@@ -80,6 +81,7 @@ const computerControl: ComputerControlBridge = {
   turnActivity: () => ipcRenderer.send(IPC.COMPUTER_TURN_ACTIVITY),
   setTrayLabels: (labels: Record<string, string>) => ipcRenderer.send(IPC.COMPUTER_TRAY_LABELS, labels),
   orbMenu: (x: number, y: number) => ipcRenderer.send(IPC.COMPUTER_ORB_MENU, { x, y }),
+  dock: (id: number, op: DockOp) => ipcRenderer.invoke(IPC.COMPUTER_WIDGET_DOCK, { id, op }),
   cancelTurn: () => ipcRenderer.send(IPC.COMPUTER_TURN_CANCEL),
   callControl: (action: CallAction) => ipcRenderer.send(IPC.COMPUTER_CALL_REQUEST, action),
   setVoiceAvailable: (available: boolean) => ipcRenderer.send(IPC.COMPUTER_VOICE_AVAILABLE, available === true),

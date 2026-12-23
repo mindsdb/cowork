@@ -26,6 +26,7 @@
  * widget answers only the widget's main frame.
  */
 
+import type { DockItem, DockOp } from '../shared/widget-dock';
 import * as fs from 'fs';
 import { randomBytes } from 'crypto';
 import type { BrowserWindow, IpcMain, IpcMainEvent, IpcMainInvokeEvent, Menu, MenuItemConstructorOptions } from 'electron';
@@ -1039,6 +1040,16 @@ export class ComputerHost {
       if (typeof key === 'string') this.antonPending.get(key)?.(reply);
     });
     widget(IPC.COMPUTER_TURN_ACTIVITY, () => this.turnActivity());
+    // The orb's dock: only the widget's own page asks, about a widget the canvas minimized.
+    ipc.handle(IPC.COMPUTER_WIDGET_DOCK, (event, value) => {
+      if (!this.fromWidget(event)) return { ok: false };
+      const v = (value ?? {}) as { id?: unknown; op?: unknown };
+      const op = v.op === 'restore' || v.op === 'show' || v.op === 'close' ? v.op : null;
+      if (typeof v.id !== 'number' || !op || !this.dockHandler) return { ok: false };
+      const out = this.dockHandler(v.id, op);
+      const at = out.at ? this.deps.widget.toLocal(out.at.x, out.at.y) : null;
+      return { ok: out.ok, ...(at ? { at } : {}) };
+    });
     widget(IPC.COMPUTER_ORB_MENU, (value) => {
       const v = (value ?? {}) as { x?: unknown; y?: unknown };
       if (typeof v.x === 'number' && typeof v.y === 'number' && Number.isFinite(v.x) && Number.isFinite(v.y)) this.orbMenu(v.x, v.y);
@@ -1047,6 +1058,27 @@ export class ComputerHost {
       const labels = parseTrayLabels(value);
       if (labels) this.deps.tray.setLabels(labels);
     });
+  }
+
+  /* The dock (widget-dock.ts): the floating widgets' canvas answers the orb's asks; its list rides with the page. */
+  private dockHandler: ((id: number, op: DockOp) => { ok: boolean; at?: { x: number; y: number } }) | null = null;
+
+  /** The canvas that keeps the minimized widgets (voice-widgets.ts), once it exists. */
+  setDock(handler: (id: number, op: DockOp) => { ok: boolean; at?: { x: number; y: number } }): void {
+    this.dockHandler = handler;
+  }
+
+  /** The minimized widgets changed: the orb's pip and list. Kept for the page's next load. */
+  dockChanged(items: DockItem[]): void {
+    this.deps.widget.setSticky({ kind: 'dock', items });
+  }
+
+  /** A widget was just minimized from this global point: its dot flies from there into the orb. */
+  dockFlewIn(id: number, at: { x: number; y: number }): void {
+    const widget = this.deps.widget;
+    if (!widget.open || !widget.visible) return;
+    const local = widget.toLocal(at.x, at.y);
+    if (local) widget.sendEvent({ kind: 'dock_in', id, x: local.x, y: local.y });
   }
 
   /** The organization's icon changed (a data: URI), or went back to the stock bear (null). */

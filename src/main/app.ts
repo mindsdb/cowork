@@ -2088,7 +2088,10 @@ function setupIPC() {
     now: () => Date.now(),
     // Keys or the pointer in the last second: the person is at it, so no widget takes focus.
     typing: () => powerMonitor.getSystemIdleTime() < 1,
+    // Minimized widgets go into the orb (the "Talk to your Mac" widget), its list there.
+    dock: { changed: (items) => computerControl.dockChanged(items), flewIn: (id, at) => computerControl.dockFlewIn(id, at) },
   }) : null;
+  if (widgetCanvas) computerControl.setDock((id, op) => widgetCanvas.dockOp(id, op));
   // ENG-5836 v1.12: the desktops Cowork made, with v2 on (the only ones it may remove), kept under the home.
   const desktopsFile = path.join(coworkHome(), 'memory', 'voice_v2', 'desktops.json');
   const coworkDesktops = voiceV2Enabled(process.env) ? createDesktopRegistry({

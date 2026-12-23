@@ -145,6 +145,20 @@
     "waiting": "Esperando la primera actualización…",
     "failed": "No se pudo crear el widget.",
     "dismiss": "Descartar",
-    "updateFailed": "No se pudo cambiar el widget; se queda como estaba."
+    "updateFailed": "No se pudo cambiar el widget; se queda como estaba.",
+    "minimize": "Minimizar"
+  },
+  "dock": {
+    "label": "{count, plural, one {# widget minimizado} other {# widgets minimizados}}",
+    "title": "Minimizados · {count}",
+    "untitled": "Widget sin título",
+    "restore": "Restaurar {title} ({status})",
+    "close": "Cerrar {title}",
+    "status": {
+      "compiling": "generando",
+      "updating": "actualizando",
+      "ready": "listo",
+      "failed": "error"
+    }
   }
 }

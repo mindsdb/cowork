@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
-import { ExternalLink, MessageCircle, SendHorizontal, X } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
+import { ExternalLink, MessageCircle, Minus, SendHorizontal, X } from 'lucide-react';
 import { ArtifactInlinePreview } from '../cowork/components/artifact/ArtifactInlinePreview';
 import { onWidgetFill, onWidgetProgress, widgetWindow, type HudEntry, type WidgetProgress } from '../platform/host';
 import { StepGlyph } from '../cowork/components/steps/stepIcons';
 import { TextDots } from '../cowork/components/steps/StepRow';
+import { progressShare } from '../../shared/widget-dock';
 import { useTranslation } from '../lib/i18n';
 
 /** The card main put in the page's query: the artifact to show and its title. */
@@ -35,8 +36,68 @@ const FRAME_MOST = 4000;
 export const FILL_CHAR_MS = 18;
 const reducedMotion = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+/* − (the owner's dock): the panel folds into a glowing dot (corners in, a scan sweep, the title flickering out), then
+   main hides the window and the orb's window flies the dot into the orb. Shown again, it unfolds. */
+export const FOLD_MS = 460;
+const FADE_FOLD_MS = 150;
+/** How the panel is folding: away into its dot, back out of it, or not at all. */
+type Fold = 'none' | 'folding' | 'folded' | 'unfolding';
+
+/* The header strip moves the window by hand (the owner: a click on a drag region brought Cowork forward): a press
+   that moves 3 px or more drags; a double-click opens the widget in Cowork; a single click does nothing. */
+const DRAG_PX = 3;
+function useHeaderDrag() {
+  const drag = useRef<{ id: number; x: number; y: number; moving: boolean } | null>(null);
+  const pending = useRef({ dx: 0, dy: 0, frame: 0 });
+  const flush = () => {
+    const p = pending.current;
+    p.frame = 0;
+    if (!p.dx && !p.dy) return;
+    void widgetWindow('move', { dx: p.dx, dy: p.dy });
+    p.dx = 0; p.dy = 0;
+  };
+  return {
+    onPointerDown: (e: ReactPointerEvent<HTMLElement>) => {
+      if (e.button !== 0 || (e.target as HTMLElement).closest('button')) return;
+      drag.current = { id: e.pointerId, x: e.screenX, y: e.screenY, moving: false };
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    },
+    onPointerMove: (e: ReactPointerEvent<HTMLElement>) => {
+      const d = drag.current;
+      if (!d || d.id !== e.pointerId) return;
+      const dx = e.screenX - d.x;
+      const dy = e.screenY - d.y;
+      if (!d.moving && Math.hypot(dx, dy) < DRAG_PX) return;
+      d.moving = true;
+      d.x = e.screenX; d.y = e.screenY;
+      pending.current.dx += dx; pending.current.dy += dy;
+      if (!pending.current.frame) pending.current.frame = requestAnimationFrame(flush);
+    },
+    onPointerUp: (e: ReactPointerEvent<HTMLElement>) => { if (drag.current?.id === e.pointerId) drag.current = null; },
+    onDoubleClick: (e: ReactMouseEvent<HTMLElement>) => { if (!(e.target as HTMLElement).closest('button')) void widgetWindow('open'); },
+  };
+}
+
 export function WidgetChrome({ title, children, contentRef, askable = true, status = 'live' }: { title: string; children: ReactNode; contentRef?: RefObject<HTMLDivElement | null>; askable?: boolean; status?: 'live' | 'working' | 'failed' }) {
   const { t } = useTranslation('computer');
+  const header = useHeaderDrag();
+  const [fold, setFold] = useState<Fold>('none');
+  const minimize = () => {
+    if (fold !== 'none') return;
+    setFold('folding');
+    setTimeout(() => { setFold('folded'); void widgetWindow('minimize'); }, reducedMotion() ? FADE_FOLD_MS : FOLD_MS);
+  };
+  // Shown again (the dock, or "show the widget again"): it unfolds out of its dot.
+  useEffect(() => {
+    if (fold !== 'folded') return undefined;
+    const shown = () => {
+      if (document.visibilityState !== 'visible') return;
+      setFold('unfolding');
+      setTimeout(() => setFold('none'), reducedMotion() ? FADE_FOLD_MS : FOLD_MS);
+    };
+    document.addEventListener('visibilitychange', shown);
+    return () => document.removeEventListener('visibilitychange', shown);
+  }, [fold]);
   // 'click': the person opened the row (the window takes focus, the keys go to it); 'voice': main typed a change in.
   const [asking, setAsking] = useState<false | 'click' | 'voice'>(false);
   const [text, setText] = useState('');
@@ -73,18 +134,21 @@ export function WidgetChrome({ title, children, contentRef, askable = true, stat
     setAsking(false);
   };
   return (
-    <main className="aw-panel">
+    <main className={`aw-panel${fold === 'none' ? '' : ` aw-panel--${fold}`}${reducedMotion() ? ' aw-panel--still' : ''}`} data-fold={fold}>
+      <span className="aw-sweep" aria-hidden="true" />
       <span className="aw-corner aw-corner--tl" aria-hidden="true" />
       <span className="aw-corner aw-corner--tr" aria-hidden="true" />
       <span className="aw-corner aw-corner--bl" aria-hidden="true" />
       <span className="aw-corner aw-corner--br" aria-hidden="true" />
       <div ref={contentRef} className="flex min-h-0 flex-1 flex-col">
-        <header className="aw-header" data-testid="widget-header">
+        {/* A drag moves the window; a double-click opens it in Cowork (the ↗ button does too); a click does nothing. */}
+        <header className="aw-header" data-testid="widget-header" {...header}>
           <span className={`aw-dot${status === 'working' ? ' aw-dot--working' : status === 'failed' ? ' aw-dot--failed' : ''}`} aria-hidden="true" />
           <h1 className="aw-title" title={title}>{title}</h1>
           <span className="aw-actions">
             {askable && <button type="button" className="aw-icon" aria-label={t('widgetWindow.ask')} title={t('widgetWindow.ask')} aria-pressed={Boolean(asking)} onClick={() => setAsking((a) => (a ? false : 'click'))}><MessageCircle aria-hidden="true" /></button>}
             <button type="button" className="aw-icon" aria-label={t('widgetWindow.open')} title={t('widgetWindow.open')} onClick={() => { void widgetWindow('open'); }}><ExternalLink aria-hidden="true" /></button>
+            <button type="button" className="aw-icon" aria-label={t('widgetWindow.minimize')} title={t('widgetWindow.minimize')} onClick={minimize}><Minus aria-hidden="true" /></button>
             <button type="button" className="aw-icon" aria-label={t('widgetWindow.close')} title={t('widgetWindow.close')} onClick={() => { void widgetWindow('close'); }}><X aria-hidden="true" /></button>
           </span>
         </header>
@@ -116,8 +180,8 @@ export function WidgetChrome({ title, children, contentRef, askable = true, stat
  */
 export interface HudLine { key: string; t: number; text: string; kind: HudEntry['kind']; icon: string; status: HudEntry['status'] }
 const clock = (t: number) => new Date(t).toISOString().slice(11, 19);
-/** How full the progress bar is after `n` steps: it fills toward the end and never claims done before the widget. */
-export const progressShare = (n: number) => Math.min(0.92, 1 - 0.85 ** (n + 1));
+// How full the progress bar is after `n` steps (the dock's mini bars read the same).
+export { progressShare };
 
 /** A list that follows its newest entry while the person is at its bottom; scrolled up, it stays where they are. */
 function useStickToBottom(dep: unknown) {

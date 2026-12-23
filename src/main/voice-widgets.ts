@@ -10,6 +10,7 @@
  */
 import type { BrowserWindow, BrowserWindowConstructorOptions, Rectangle, WebPreferences } from 'electron';
 import { IPC } from '../shared/ipc-channels';
+import type { DockItem, DockOp } from '../shared/widget-dock';
 import { createCanvasModel, type CanvasAction, type CanvasContext, type CanvasOp, type Rect, type ShowRequest, type WidgetCanvas } from './voice-canvas';
 
 /** What a widget window shows: a widget artifact of a task, by its path (the artifact viewer's own loader). */
@@ -72,7 +73,7 @@ export function fitHeight(content: number, workArea: Rect): number | null {
 }
 
 /** What a widget's page asks of its own window. */
-export type WidgetWindowOp = 'fit' | 'close' | 'ask' | 'open' | 'focus' | 'blur';
+export type WidgetWindowOp = 'fit' | 'close' | 'ask' | 'open' | 'focus' | 'blur' | 'minimize' | 'move';
 export interface WidgetWindowCard { card_id?: string; goal_id?: string; title?: string; kind?: string; artifact?: WidgetCard['artifact']; generating?: boolean; version?: string; updating?: boolean }
 
 /** The window number (macOS CGWindowID) from BrowserWindow.getMediaSourceId ("window:123:0"), or null. */
@@ -96,6 +97,9 @@ export interface WidgetCanvasDeps {
   clearTimer?(handle: unknown): void;
   /** Runs a script in every frame of a widget's page, the answers in frame order (tests give their own). */
   runInPage?(win: BrowserWindow, script: string): Promise<unknown[]>;
+  /** The dock (widget-dock.ts): the minimized widgets changed; a widget just minimized from this point (its window's
+   *  centre, in global points), for its dot's flight into the orb. */
+  dock?: { changed(items: DockItem[]): void; flewIn(id: number, at: { x: number; y: number }): void };
 }
 
 /** A scroll or a press inside a widget's own page (W5), by voice. */
@@ -215,6 +219,20 @@ export function createWidgetCanvas(deps: WidgetCanvasDeps) {
   });
   const idFor = (win: BrowserWindow) => windowNumberOf(win.getMediaSourceId?.() ?? '') ?? 1_000_000 + nextId++;
 
+  /* The dock: widgets minimized into the orb (hidden, never closed: their task goes on and their page keeps
+     updating), oldest first; each one's steps so far and whether its task failed, for the orb's list. */
+  const minimized = new Set<number>();
+  const stepKeys = new Map<number, Set<string>>();
+  const failedIds = new Set<number>();
+  const docked = (): DockItem[] => [...minimized].flatMap((id) => {
+    const c = cards.get(id);
+    if (!c) return [];
+    const status = failedIds.has(id) ? 'failed' : c.generating ? 'compiling' : c.updating ? 'updating' : 'ready';
+    return [{ id, title: String(c.title ?? ''), status, steps: stepKeys.get(id)?.size ?? 0 } satisfies DockItem];
+  });
+  const dockChanged = () => deps.dock?.changed(docked());
+  const undock = (id: number) => { if (minimized.delete(id)) dockChanged(); };
+
   /** Every open window where the model says it is: bounds, focus, gone. */
   function sync() {
     const open = new Map(model.windows().map((w) => [w.id, w]));
@@ -240,7 +258,7 @@ export function createWidgetCanvas(deps: WidgetCanvasDeps) {
     /** The last widget shown (or the one `name` names), on screen again: its open window, else a new one. Its id, or null. */
     reshow(name?: string): number | null;
     /** A widget page's ask about its own window (by its webContents id): fit its height, close; ask/open give its card. */
-    windowOp(contentsId: number, op: WidgetWindowOp, args?: { height?: unknown }): { ok: boolean; card?: WidgetWindowCard; height?: number };
+    windowOp(contentsId: number, op: WidgetWindowOp, args?: { height?: unknown; dx?: unknown; dy?: unknown }): { ok: boolean; card?: WidgetWindowCard; height?: number };
     /** The open widget the words name (fuzzy, by its title; '' the newest), or null. Generating ones count. */
     find(name?: string): { id: number; title: string; goal_id: string; generating: boolean } | null;
     /** The last widget shown (or the named one) on screen again, once its window is really visible: its id and title,
@@ -261,6 +279,10 @@ export function createWidgetCanvas(deps: WidgetCanvasDeps) {
     showsFor(goalId: string): boolean;
     /** A scroll or a press inside the named widget's page (W5), on screen: what it read back, or null (none open). */
     input(name: string, input: WidgetInput): Promise<{ title: string; reads: WidgetInputRead[] } | null>;
+    /** The orb's dock: a minimized widget back where it was ('restore' gives its spot; 'show' shows it), or closed. */
+    dockOp(id: number, op: DockOp): { ok: boolean; at?: { x: number; y: number } };
+    /** The minimized widgets, oldest first. */
+    docked(): DockItem[];
   } = {
     show(card) {
       // The same goal's window (its generating HUD, a widget being changed, or an earlier version of the widget): the new
@@ -290,8 +312,13 @@ export function createWidgetCanvas(deps: WidgetCanvasDeps) {
       win.setTitle?.(card.title);
       const contentsId = win.webContents?.id;
       if (typeof contentsId === 'number') byContents.set(contentsId, id);
+      // Shown again any way (the dock, "show the widget again", a voice fill): no longer minimized.
+      win.on('show', () => undock(id));
       win.on('closed', () => {
         if (typeof contentsId === 'number') byContents.delete(contentsId);
+        stepKeys.delete(id);
+        failedIds.delete(id);
+        undock(id);
         cards.delete(id);
         if (wins.get(id) === win) { wins.delete(id); model.act({ kind: 'window.close', target: { window_id: id } }, ctx()); }
       });
@@ -352,6 +379,26 @@ export function createWidgetCanvas(deps: WidgetCanvasDeps) {
         const out = model.act({ kind: 'window.close', target: { window_id: id } }, ctx());
         sync();
         return { ok: out.ok };
+      }
+      // The header dragged (the page moves its window itself: a drag region's click brought Cowork forward).
+      if (op === 'move') {
+        const dx = Number(args.dx);
+        const dy = Number(args.dy);
+        if (!Number.isFinite(dx) || !Number.isFinite(dy) || Math.abs(dx) > 10_000 || Math.abs(dy) > 10_000) return { ok: false };
+        const b = win.getBounds();
+        const out = model.act({ kind: 'window.move', target: { window_id: id }, args: { x: Math.round(b.x + dx), y: Math.round(b.y + dy) } }, ctx());
+        sync();
+        return { ok: out.ok };
+      }
+      // − : its page folded it into a dot; the dot flies into the orb, and the window hides (never closes).
+      if (op === 'minimize') {
+        if (minimized.has(id)) return { ok: true };
+        const b = win.getBounds();
+        minimized.add(id);
+        deps.dock?.flewIn(id, { x: b.x + b.width / 2, y: b.y + b.height / 2 });
+        win.hide();
+        dockChanged();
+        return { ok: true };
       }
       // W2 (the owner's 03:50: the ask icon did nothing): the panel never takes focus by itself, so the ask row the
       // person opened asks for it (keys reach its field), and gives it back when it closes.
@@ -427,6 +474,11 @@ export function createWidgetCanvas(deps: WidgetCanvasDeps) {
       // A change that failed: the old widget stays, under its own title again.
       if (open[1].updating && update.status === 'failed') { cards.set(open[0], { ...open[1], updating: false }); win.setTitle?.(open[1].title ?? ''); }
       win.webContents?.send(IPC.VOICE_WIDGET_PROGRESS, { ...update, t: update.t ?? deps.now() });
+      // The dock's line for it: its steps so far, and a failure.
+      const [id] = open;
+      if (update.entry) { const keys = stepKeys.get(id) ?? new Set<string>(); keys.add(update.entry.key); stepKeys.set(id, keys); }
+      if (update.status === 'failed' && !update.entry) failedIds.add(id);
+      if (minimized.has(id)) dockChanged();
       return true;
     },
     async input(name, input) {
@@ -442,6 +494,16 @@ export function createWidgetCanvas(deps: WidgetCanvasDeps) {
     showsFor(goalId) {
       return Boolean(goalId) && [...cards.entries()].some(([id, c]) => c.goal_id === goalId && wins.get(id) && !wins.get(id)!.isDestroyed());
     },
+    dockOp(id, op) {
+      const win = wins.get(id);
+      if (!minimized.has(id) || !win || win.isDestroyed()) return { ok: false };
+      if (op === 'restore') { const b = win.getBounds(); return { ok: true, at: { x: b.x + b.width / 2, y: b.y + b.height / 2 } }; }
+      if (op === 'show') { win.showInactive(); undock(id); return { ok: true }; }
+      model.act({ kind: 'window.close', target: { window_id: id } }, ctx());
+      sync();
+      return { ok: true };
+    },
+    docked,
     windows: () => model.windows(),
     feed: (c: CanvasContext) => model.feed(c),
     focusLog: () => model.focusLog(),
@@ -585,9 +647,9 @@ export function registerWidgetWindow(
 ): void {
   ipc.handle(channel, (event, op, args) => {
     const c = canvas();
-    const which = op === 'fit' || op === 'close' || op === 'ask' || op === 'open' || op === 'focus' || op === 'blur' ? op : null;
+    const which = op === 'fit' || op === 'close' || op === 'ask' || op === 'open' || op === 'focus' || op === 'blur' || op === 'minimize' || op === 'move' ? op : null;
     if (!c || !which) return { ok: false };
-    const given = (args && typeof args === 'object' ? args : {}) as { height?: unknown; text?: unknown; task?: unknown };
+    const given = (args && typeof args === 'object' ? args : {}) as { height?: unknown; text?: unknown; task?: unknown; dx?: unknown; dy?: unknown };
     const out = c.windowOp(event.sender.id, which, given);
     if (!out.ok || !out.card) return { ok: out.ok, ...(out.height ? { height: out.height } : {}) };
     if (which === 'ask') {

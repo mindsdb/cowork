@@ -200,6 +200,7 @@ const NO_COMPUTER: ComputerControlBridge = {
   turnActivity: () => {},
   setTrayLabels: () => {},
   orbMenu: () => {},
+  dock: async () => ({ ok: false }),
   cancelTurn: () => {},
   callControl: () => {},
   setVoiceAvailable: () => {},
@@ -563,7 +564,7 @@ export async function computerNav(op: ComputerNavOp, args: Record<string, unknow
 
 /* A floating widget's page about its own window (ENG-5836): `fit` its height to the content, `close` it, `ask`
    about it (the words go to the call, else its task), `open` its task in Cowork. {ok: false} off the desktop. */
-export type WidgetWindowOp = 'fit' | 'close' | 'ask' | 'open' | 'focus' | 'blur';
+export type WidgetWindowOp = 'fit' | 'close' | 'ask' | 'open' | 'focus' | 'blur' | 'minimize' | 'move';
 export async function widgetWindow(op: WidgetWindowOp, args: Record<string, unknown> = {}): Promise<{ ok: boolean }> {
   if (!isElectron || typeof bridge.widgetWindow !== 'function') return { ok: false };
   return ((await bridge.widgetWindow(op, args)) as { ok: boolean }) ?? { ok: false };

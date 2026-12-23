@@ -145,6 +145,20 @@
     "waiting": "正在等待第一条更新…",
     "failed": "无法制作小组件。",
     "dismiss": "关闭",
-    "updateFailed": "无法更改小组件，它保持原样。"
+    "updateFailed": "无法更改小组件，它保持原样。",
+    "minimize": "最小化"
+  },
+  "dock": {
+    "label": "{count, plural, other {# 个已最小化的小组件}}",
+    "title": "已最小化 · {count}",
+    "untitled": "未命名小组件",
+    "restore": "恢复 {title}（{status}）",
+    "close": "关闭 {title}",
+    "status": {
+      "compiling": "生成中",
+      "updating": "更新中",
+      "ready": "就绪",
+      "failed": "失败"
+    }
   }
 }

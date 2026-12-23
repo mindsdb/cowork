@@ -46,6 +46,8 @@ void whenI18nReady().then(() => {
       </div>
     </StrictMode>,
   );
+  // &minimize=1: − pressed, the panel folding into its dot.
+  if (params.get('minimize') === '1') setTimeout(() => document.querySelector('[aria-label="Minimize"]')?.click(), 400);
   if (params.get('ask') === '1') setTimeout(() => document.querySelector('[aria-label="Ask about this"]')?.click(), 50);
   // Made-up progress, as a task's steps come: Anton's words streaming into one entry, a skill, code steps that end
   // (dimmed), and the one running last. &lines=1: the older shell's shape, a line each.

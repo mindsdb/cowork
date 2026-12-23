@@ -12,6 +12,7 @@
  * library); each returns a tagged result.
  */
 
+import type { DockItem, DockOp } from './widget-dock';
 import { scrubTerminalLine } from './secret-scrub';
 
 /** GET /healthz's `version`, and the registration's. Bumped with any shape change, in every repo. */
@@ -619,6 +620,10 @@ export type WidgetEvent =
   | { kind: 'state'; state: WidgetState; label: string }
   | { kind: 'preview'; x: number; y: number; label: string }
   | { kind: 'cancel_preview' }
+  /** The minimized widgets (widget-dock.ts), for the orb's pip and its hover list. */
+  | { kind: 'dock'; items: DockItem[] }
+  /** A widget was just minimized from (x, y) (widget pixels): its dot flies into the orb. */
+  | { kind: 'dock_in'; id: number; x: number; y: number }
   | { kind: 'answer'; text: string }
   | { kind: 'confirm'; confirm: WidgetConfirm }
   | { kind: 'confirm_closed'; id: string }
@@ -847,4 +852,7 @@ export interface ComputerControlBridge {
   setTrayLabels(labels: Record<string, string>): void;
   /** Right-click on the orb: main shows its menu at this point (widget CSS pixels). */
   orbMenu(x: number, y: number): void;
+  /** The dock: a minimized widget's spot to fly back to (widget pixels; 'restore'), shown ('show'), or closed.
+      Absent from an older shell. */
+  dock?(id: number, op: DockOp): Promise<{ ok: boolean; at?: { x: number; y: number } }>;
 }
