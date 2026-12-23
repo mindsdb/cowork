@@ -1114,7 +1114,7 @@ for (const height of [360, 420, 520]) {
     test(`a held item in a work item's Terminal foot shows why it waits in a ${width} by ${height}px panel`, async ({ page }) => {
       const foot = await sessionFoot(page, { items: 1, height, width });
       expect((await box(foot.locator('.factory-send-queue__text'))).height, 'the words keep three lines').toBeGreaterThanOrEqual(3 * 18.75 - 1);
-      const reason = foot.getByText('Waits while Factory pauses Build.');
+      const reason = foot.getByText('Waits while Factory holds Build back.');
       expect(bottom(await box(reason))).toBeLessThanOrEqual(bottom(await box(foot)));
       expect(bottom(await box(reason)), 'the shortest panel lets the foot run past it').toBeLessThanOrEqual(height);
     });
