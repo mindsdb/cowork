@@ -13,6 +13,7 @@ import { createServerFrameAccess, type ServerFrameAccess } from './server-frame-
 import {
   gatesInOrder,
   holdWhileServerStarts,
+  isLabelledLoopbackRequest,
   requireDirectRoute,
   serverTokenListener,
   type MainWindowContents,
@@ -509,6 +510,23 @@ describe('a request the route check holds', () => {
     expect(onFirstRefusal).toHaveBeenCalledTimes(1);
   });
 
+  it('holds a preview listener request and cancels it when it is routed through a proxy', async () => {
+    const { main } = guardedFrames();
+    const url = 'http://a1b2.localhost:41000/_t/x/';
+    const lookup = pendingLookup();
+    const onFirstRefusal = vi.fn();
+    const gate = requireDirectRoute(() => SERVER_PORT, lookup.resolveProxy, onFirstRefusal);
+    const settle = vi.fn();
+
+    expect(gate(mainWindowFetch(main, { url }), settle)).toBe(true);
+    lookup.answer('PROXY corp:8080');
+    await afterPendingCallbacks();
+
+    expect(lookup.asked).toEqual([url]);
+    expect(settle.mock.calls).toEqual([[false]]);
+    expect(onFirstRefusal).toHaveBeenCalledTimes(1);
+  });
+
   it('cancels a request to the server whose lookup fails, whether it rejects or throws', async () => {
     const { access, main } = guardedFrames();
     const lookup = pendingLookup();
@@ -644,5 +662,21 @@ describe('two gates in order', () => {
 
     expect(responses).toEqual([{ cancel: true }]);
     expect(second).not.toHaveBeenCalled();
+  });
+});
+
+describe('isLabelledLoopbackRequest', () => {
+  it.each([
+    ['http://a1b2.localhost:41000/_t/x/index.html', true],
+    ['http://a1b2.localhost.:41000/_t/x/', true], // one trailing dot is the same host
+    ['http://a1b2.localhost:26866/_t/x/', false], // the API port
+    ['http://a-b.localhost:41000/', false], // the listener's labels have no hyphen
+    ['http://a.b.localhost:41000/', false],
+    ['http://a1b2.localhost/', false], // no explicit port
+    ['http://localhost:41000/', false],
+    ['http://127.0.0.1:41000/', false],
+    ['https://a1b2.localhost:41000/', false],
+  ])('%s -> %s', (url, expected) => {
+    expect(isLabelledLoopbackRequest(new URL(url), SERVER_PORT)).toBe(expected);
   });
 });

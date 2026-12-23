@@ -56,6 +56,8 @@ import { downloadFailedNote, DocumentPreview, previewFailedDownloadedNote } from
 import { useTranslation } from '../../../lib/i18n';
 import { documentPreviewType } from '../../preview/kinds';
 import { PROJECT_HTML_PREVIEW_FRAME_NAME } from '../../../../shared/document-preview';
+import { previewListenerUsable } from '../../../lib/previewListener';
+import { previewListenerUrl } from '../../lib/draftLinkRules';
 import { withOnlineImages } from '../artifact/onlineImageProxy';
 
 /* Where the file's bytes are read from: an attachment's raw URL, else the
@@ -310,6 +312,8 @@ export default function ContextFileModal({
   //              affordances instead of dumping bytes into the modal.
   const [mode, setMode] = useState('text');
   const [previewUrl, setPreviewUrl] = useState('');
+  // The HTML frame's page comes from the preview listener, not the API port.
+  const [fromListener, setFromListener] = useState(false);
   const [previewHtml, setPreviewHtml] = useState('');
   const [binaryDetail, setBinaryDetail] = useState('');
   // The file the binary panel shows because this viewer has no preview for
@@ -406,6 +410,7 @@ export default function ContextFileModal({
     setDraft('');
     setEditing(false);
     setPreviewUrl('');
+    setFromListener(false);
     setPreviewHtml('');
     setBinaryDetail('');
     setNoPreview(null);
@@ -532,14 +537,20 @@ export default function ContextFileModal({
         return () => { cancelled = true; reading.abort(); };
       }
       mountProjectFilePreview(projectName, filePath)
-        .then((res) => {
+        .then(async (res) => {
           if (cancelled) return;
-          if (!res?.url) throw new Error('Preview mount returned no URL');
-          setPreviewUrl(res.url);
+          const listener = !!res?.previewUrl && await previewListenerUsable();
+          if (cancelled) return;
+          const url = listener ? previewListenerUrl(res.previewUrl) : res?.url;
+          if (!url) throw new Error('Preview mount returned no URL');
+          setFromListener(listener);
+          setPreviewUrl(url);
           setMode('html');
         })
         .catch((e) => {
           if (cancelled) return;
+          // The cached listener answer may be stale (a restarted server), so the next open asks again.
+          host.forgetPreviewListener();
           setMode('binary');
           setBinaryDetail(e?.message || t('contextFileModal.couldNotLoadPreview'));
         })
@@ -714,9 +725,12 @@ export default function ContextFileModal({
               preview-mount URL so relative assets resolve. */}
           {!loading && mode === 'html' && (previewUrl || previewHtml) && (
             <div className="flex-1 min-h-0 rounded-card-row overflow-hidden border border-solid border-line bg-surface-2">
+              {/* The shell reads a frame's name once, so each source gets
+                  its own frame; only the API port's takes the name. */}
               <iframe
+                key={fromListener ? 'listener' : 'api'}
                 title={headerTitle || t('contextFileModal.preview')}
-                name={PROJECT_HTML_PREVIEW_FRAME_NAME}
+                name={fromListener ? undefined : PROJECT_HTML_PREVIEW_FRAME_NAME}
                 src={previewHtml ? undefined : previewUrl}
                 srcDoc={limitArtifactFrames(previewHtml) || undefined}
                 sandbox="allow-scripts allow-popups allow-forms allow-modals"
