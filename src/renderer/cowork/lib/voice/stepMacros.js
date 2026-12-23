@@ -1384,7 +1384,8 @@ export async function runStep(pick, deps) {
     const exact = els.filter((e) => same(e.name, params.label));
     if (exact.length && exact.every((e) => /statictext|^text$/i.test(e.role || ''))) {
       const holders = els.filter((e) => /row|link|button|cell|option|listitem/i.test(e.role || '') && String(e.name || '').split(/,\s*/).some((part) => same(part, params.label)));
-      if (holders.length === 1) params = { ...params, label: holders[0].name };
+      // Pressed by its element; the name said stays what is said and checked ("Opened Lunch on Friday?").
+      if (holders.length === 1 && holders[0].n !== undefined) params = { ...params, element_id: holders[0].n };
     }
   }
   // "Click eng oncall in the sidebar": where it is is no part of its name; the name alone is looked for (and matched

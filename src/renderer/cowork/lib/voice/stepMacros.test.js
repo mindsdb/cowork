@@ -820,8 +820,10 @@ describe('a click on a name that is only text inside one row (APP-GMAIL-02)', ()
       { n: 3, role: 'statictext', name: 'Kenzie Example' },
     ] };
     const act = vi.fn(async (actions) => ({ results: actions.map((a) => ({ id: a.id, status: 'done', verified: true })) }));
-    await runStep({ macro: 'click', params: { label: 'Kenzie Example' } }, { see: async () => s, act, memory: createStepMemory(), os: 'mac' });
-    expect(act.mock.calls[0][0][0].target).toMatchObject({ label: 'Kenzie Example, Lunch on Friday?' });
+    const r = await runStep({ macro: 'click', params: { label: 'Kenzie Example' } }, { see: async () => s, act, memory: createStepMemory(), os: 'mac' });
+    expect(act.mock.calls[0][0][0].target).toMatchObject({ element_id: 1 });
+    // The name said stays the one said and checked.
+    expect(r.params.label).toBe('Kenzie Example');
   });
   it('"the pricing one" never asks about the address printed under the result', async () => {
     const s = { app: 'Chrome', window: 'acme pricing - Google Search', elements: [
