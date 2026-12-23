@@ -305,9 +305,9 @@ export interface HostedAgentInfo {
      this launch: the go's line, with the approval's note after a blank line,
      when main started the agent again for a held approval and couldn't type
      it (plan-restart.ts). The Terminal shows it with Copy while the launch
-     runs and until its first prompt starts a turn, for the user to paste.
-     null on a relaunch that typed its go or carried none, and absent on a go
-     and on Codex. */
+     runs and until a prompt other than another session's message starts a
+     turn, for the user to paste. null on a relaunch that typed its go or
+     carried none, and absent on a go and on Codex. */
   readonly untypedPlanGo?: string | null;
   /* The effort and Ultracode desktop main is starting a Claude Code agent
      again on, for an approval of its plan the sidecar holds: set on the

@@ -65,7 +65,7 @@ function withCurrentSettings(writes: readonly CapturedFolderWrite[]): CapturedFo
     const ask = settings.permissions.ask.flatMap(rule => rule === 'mcp__cowork__linear_issue_create'
       ? [rule, 'mcp__cowork__linear_issue_update'] : [rule]).flatMap(rule => rule === CLAUDE_AI_CONNECTOR_RULES[0]
       ? serverWriteRules([]) : CLAUDE_AI_CONNECTOR_RULES.includes(rule) ? [] : [rule]);
-    const { hooks, permissions, ...rest } = settings;
+    const { hooks, permissions, ...rest }: Omit<SessionSettings, 'isolatePeerMachines'> = settings;
     return { ...write, settings: { hooks: { ...hooks,
       PreToolUse: [...hooks.PreToolUse!, readGate([]), sendGate],
       PostToolUse: [{ matcher: OTHER_TOOLS_MATCHER, ...postToolUse }, { matcher: PLAN_STOP_MATCHER, hooks: [planStop] }],

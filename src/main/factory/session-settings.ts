@@ -57,8 +57,11 @@
  *   Project lists. With it come `disableAllHooks: false`, as for the read
  *   gate, and `isolatePeerMachines: true`, so Claude Code itself asks before
  *   a message leaves this computer. Where the gate can't hold (gateHolds() in
- *   ask-rules.ts), deny rules take both tools away instead, and nothing pins
- *   disableAllHooks, so a user who turned hooks off keeps them off.
+ *   ask-rules.ts), deny rules take both tools away instead, here and on the
+ *   command line (launch-args.ts), and nothing pins disableAllHooks, so a
+ *   user who turned hooks off keeps them off. isolatePeerMachines goes in
+ *   there too: Claude Code before 2.1.257 can drop both denies under
+ *   allowManagedPermissionRulesOnly, and the key is no permission rule.
  * - permissions: `mcp__cowork__*` allowed, a Read rule for each folder the
  *   launch answer names for reading (readFolderRule()), the ask rules of
  *   ask-rules.ts (claudeAsks()), and no deny rule but the two that stand in
@@ -105,7 +108,7 @@ import type { ExtraFolderCheck, ExtraFolderLink } from '../../shared/factory-lau
 import {
   CLAUDE_CODE_INTERRUPT_HOOK_VERSION, CLAUDE_CODE_POST_MODEL_SWITCH_VERSION, claudeCodeAtLeast,
 } from './claude-cli';
-import { gateHolds, type ClaudeAsks } from './ask-rules';
+import type { ClaudeAsks } from './ask-rules';
 import { PLAN_STOP_TOOL } from './cowork-hook';
 import { claudeConfigLocations } from './permission-keys';
 import { codexLocations } from './permission-reading';
@@ -365,9 +368,9 @@ export interface SessionSettings {
      gate off without it and didn't with it. Only managed settings outrank
      it. */
   readonly disableAllHooks?: false;
-  /* Set with the send gate: Claude Code asks before a message to a session on
-     another computer, in every permission mode. */
-  readonly isolatePeerMachines?: true;
+  /* Claude Code asks before a message to a session on another computer, in
+     every permission mode. A `true` from any settings file holds. */
+  readonly isolatePeerMachines: true;
 }
 
 export type SessionTelemetry =
@@ -389,9 +392,9 @@ export interface SessionSettingsInput {
      PostModelSwitch, Interrupt and PermissionDenied, which need a known
      version, are left out. */
   readonly claudeVersion: string | null;
-  /* Whether a settings file can keep the launch's hooks from running
-     (hooksMayBeOff() in permission-keys.ts). */
-  readonly hooksMayBeOff: boolean;
+  /* gateHolds() in ask-rules.ts: the send gate goes in, else the deny rules
+     in its place. The launch's arguments take the same answer. */
+  readonly sendGateHolds: boolean;
   /* The Claude Code config folders the send gate looks for sessions in. */
   readonly configFolders: ClaudeConfigFolders;
   /* claudeAsks() in ask-rules.ts: the ask rules, and the read gate when the
@@ -478,7 +481,6 @@ export function buildSessionSettings(input: SessionSettingsInput): SessionSettin
   const withModelSwitch = atLeast(CLAUDE_CODE_POST_MODEL_SWITCH_VERSION);
   const withInterrupt = atLeast(CLAUDE_CODE_INTERRUPT_HOOK_VERSION);
   const withPermissionDenied = atLeast(CLAUDE_CODE_PERMISSION_DENIED_HOOK_VERSION);
-  const withSendGate = gateHolds(input);
   const hooks: Partial<Record<HookEvent, readonly HookMatcher[]>> = {};
   for (const event of HOOK_EVENTS) {
     if (event === 'PostModelSwitch' && !withModelSwitch) continue;
@@ -501,7 +503,7 @@ export function buildSessionSettings(input: SessionSettingsInput): SessionSettin
       hooks.PreToolUse = [
         { hooks: [hook] },
         ...(input.asks.readGate !== null ? [input.asks.readGate] : []),
-        ...(withSendGate ? [sendGate(input)] : []),
+        ...(input.sendGateHolds ? [sendGate(input)] : []),
       ];
     } else {
       hooks[event] = [{ hooks: [hook] }];
@@ -509,7 +511,8 @@ export function buildSessionSettings(input: SessionSettingsInput): SessionSettin
   }
   return {
     hooks,
-    ...(withSendGate ? { disableAllHooks: false as const, isolatePeerMachines: true as const } : {}),
+    ...(input.sendGateHolds ? { disableAllHooks: false as const } : {}),
+    isolatePeerMachines: true,
     permissions: {
       allow: [
         COWORK_ALLOW_RULE,
@@ -517,7 +520,7 @@ export function buildSessionSettings(input: SessionSettingsInput): SessionSettin
         ...input.editRules.allow,
       ],
       ask: [...input.asks.rules, ...input.editRules.ask],
-      ...(withSendGate ? {} : { deny: SEND_TOOLS }),
+      ...(input.sendGateHolds ? {} : { deny: SEND_TOOLS }),
     },
     env: { CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS: '0', ...telemetryEnv(input.telemetry) },
     ...(input.ultracodeInSettings ? { ultracode: true as const } : {}),

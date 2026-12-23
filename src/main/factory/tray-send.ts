@@ -1376,6 +1376,12 @@ export function screenReadOf(sessionId: string, turn: TrayScreenTurn | null, ver
   return turn && { session_id: sessionId, turn };
 }
 
+/* Whether the agent list shows the writer idle and waiting for nothing
+   (SendContext.listedIdle). */
+export function listedIdle(read: ClaudeAgentRead | null): boolean {
+  return read?.status === 'idle' && read.waitingFor === null;
+}
+
 /* Whether the agent list reads busy what the sidecar answered idle while
    the screen, read after the list, reads the turn working or can't tell:
    the hooks missed a turn, or the list is behind. A screen that reads the
@@ -2084,6 +2090,7 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
       /* Send now on the key log's hold, which the screen answers for only
          while the agent list's fresh read shows the writer idle. */
       screenOverKeys: job.screenOverKeys && agentRead?.status === 'idle',
+      listedIdle: listedIdle(agentRead),
     }) : { kind: screen.kind === 'text' ? 'draft' as const : 'clear' as const };
     if (input.kind === 'not_clear') {
       diagnostic(LOGGER, 'INFO', `factory_tray_input_not_clear_${input.cause}`);

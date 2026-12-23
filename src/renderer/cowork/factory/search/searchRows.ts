@@ -75,7 +75,7 @@ function hitNames(hits: readonly FactorySearchHit[], t: Translate, snapshot: Inb
       refs.push({ hit: index, slot: 'agent', group: 'page:' + hit.work_item_title, ref: { name: hit.writer_name ?? '', flowAgent: hit.writer, projectId } });
     } else if (hit.type === 'message') {
       refs.push({ hit: index, slot: 'agent', group: 'message', ref: { sessionId: hit.sender_id, name: hit.sender_name, projectId } });
-      if (hit.recipient_name && hit.recipient_name !== 'user') {
+      if (hit.recipient_name && !hit.recipient_fallback && hit.recipient_name !== 'user') {
         refs.push({ hit: index, slot: 'recipient', group: 'message', ref: { name: hit.recipient_name, projectId } });
       }
     }
@@ -133,9 +133,11 @@ function row(hit: FactorySearchHit, t: Translate, now: number, locale: string, m
     case 'message': {
       const question = /[?？؟]$/.test(hit.title.trimEnd());
       const message = { sender: names.agent ?? hit.sender_name, subject: hit.title };
-      const title = hit.recipient_name === 'user'
+      /* A session Cowork doesn't host reads by its own name, even when the user or an agent has that name too. */
+      const recipient = hit.recipient_fallback ? hit.recipient_name : names.recipient;
+      const title = hit.recipient_name === 'user' && !hit.recipient_fallback
         ? t(question ? 'search.questionToUser' : 'search.messageToUser', message)
-        : t(question ? 'search.questionTitle' : 'search.messageTitle', { ...message, recipient: names.recipient || t('search.unknownRecipient') });
+        : t(question ? 'search.questionTitle' : 'search.messageTitle', { ...message, recipient: recipient || t('search.unknownRecipient') });
       const dated = !Number.isNaN(Date.parse(hit.created_at));
       return { ...hit, title, subtitle: join(t('search.message'), hit.work_item_title, dated && dayLabel(hit.created_at, now, locale)),
         dateHover: dated ? dateTitle(hit.created_at, locale) : undefined };
