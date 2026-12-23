@@ -6,7 +6,7 @@
 import { useState } from 'react';
 import clsx from 'clsx';
 import Ico from '../Icons';
-import { Tooltip } from '../ui';
+import { Button, Tooltip } from '../ui';
 import DesktopOfferModal, { DesktopTag } from '../DesktopOfferModal';
 import { useTranslation } from '../../../lib/i18n';
 
@@ -20,19 +20,13 @@ export function ChatFoldersOffer() {
           {t('rail.workingFolders.title')}
         </span>
         <Tooltip content={t('rail.workingFolders.add')}>
-          <button
-            type="button"
+          <Button variant="subtle" size="xxs" icon
             aria-label={t('rail.workingFolders.add')}
             aria-haspopup="dialog"
             onClick={() => setOpen(true)}
-            className={clsx(
-              'inline-flex items-center justify-center h-5 w-5 rounded',
-              'text-ink-4 hover:text-ink hover:bg-surface-2',
-              'transition-colors bg-transparent border-0 cursor-pointer',
-            )}
           >
             {Ico.plus(14)}
-          </button>
+          </Button>
         </Tooltip>
       </div>
       <button

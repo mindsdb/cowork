@@ -4,6 +4,26 @@ import userEvent from '@testing-library/user-event';
 import Button from './Button';
 
 describe('Button', () => {
+  it('keeps inline actions keyboard accessible without submitting the enclosing form', async () => {
+    const user = userEvent.setup();
+    const activate = vi.fn();
+    const submit = vi.fn((event) => event.preventDefault());
+    render(
+      <form onSubmit={submit}>
+        Read <Button variant="link" onClick={activate}>details</Button> or
+        <Button variant="link" disabled onClick={activate}>retry</Button>.
+      </form>,
+    );
+    const details = screen.getByRole('button', { name: 'details' });
+    expect(details).toHaveClass('btn', 'link');
+    await user.tab();
+    expect(details).toHaveFocus();
+    await user.keyboard('{Enter} ');
+    expect(activate).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('button', { name: 'retry' })).toBeDisabled();
+    expect(submit).not.toHaveBeenCalled();
+  });
+
   it('renders a type="button" by default (never submits a form by accident)', () => {
     render(<Button>Save</Button>);
     expect(screen.getByRole('button', { name: 'Save' })).toHaveAttribute('type', 'button');

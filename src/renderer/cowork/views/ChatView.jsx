@@ -139,23 +139,6 @@ import { productName } from '../../lib/deploymentBrand';
 // Chat-namespace text for helpers that run outside a component.
 const tc = (key, vars) => i18n.t(key, { ns: 'chat', ...vars });
 
-// Token shorthand mapped to our globals.css custom properties so the same
-// inline-styled JSX picks up the active theme.
-const T = {
-  bg:       'var(--bg)',
-  surface:  'var(--surface)',
-  surface2: 'var(--surface-2)',
-  surface3: 'var(--surface-3)',
-  line:     'var(--line)',
-  line2:    'var(--line)',
-  ink:      'var(--ink)',
-  ink2:     'var(--ink-2)',
-  ink3:     'var(--ink-3)',
-  ink4:     'var(--ink-4)',
-  accent:   'var(--accent)',
-  success:  '#1F8F5F',
-};
-
 // ─── small shared atoms ──────────────────────────────────────────────────
 function formatTime(value) {
   if (!value) return '';
@@ -231,7 +214,7 @@ function ConnectIntroBubble({ title, connector, onHoverChange, modify = false, o
         {modify && (
           <div className="inline-flex items-center gap-1.5">
             {onCancel && (
-              <ConnectIntroPillButton
+              <ConnectIntroButton
                 kind="ghost"
                 onClick={onCancel}
                 // Inline left-arrow glyph — Icons.tsx doesn't ship a
@@ -244,7 +227,7 @@ function ConnectIntroBubble({ title, connector, onHoverChange, modify = false, o
               />
             )}
             {onDisconnect && (
-              <ConnectIntroPillButton
+              <ConnectIntroButton
                 kind="danger"
                 onClick={onDisconnect}
                 renderIcon={(s) => Ico.trash(s)}
@@ -258,32 +241,14 @@ function ConnectIntroBubble({ title, connector, onHoverChange, modify = false, o
   );
 }
 
-// Pill-shaped action button used next to the connect-intro card in
-// modify mode. Two visual variants:
-//   • "ghost"  — borderless, ink color, hover lifts background
-//                 (used for Cancel — the safe, reversible action)
-//   • "danger" — red border + tint, hover ramps the fill
-//                 (used for Disconnect — destructive, asks confirm)
-// Icon + label sit inline with a 6px gap; whole button is a single
-// rounded shape so the row reads as a clean affordance group next
-// to the connector card.
-function ConnectIntroPillButton({ kind, renderIcon, label, onClick }) {
-  const isDanger = kind === 'danger';
+function ConnectIntroButton({ kind, renderIcon, label, onClick }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`inline-flex items-center gap-1.5 py-1.5 px-3 rounded-full font-body text-sm font-medium cursor-pointer transition-colors duration-hover ease-[ease] border border-solid ${
-        isDanger
-          ? 'bg-[color-mix(in_srgb,var(--danger)_8%,transparent)] border-[color-mix(in_srgb,var(--danger)_30%,transparent)] text-danger hover:bg-[color-mix(in_srgb,var(--danger)_14%,transparent)] hover:border-[color-mix(in_srgb,var(--danger)_45%,transparent)]'
-          : 'bg-transparent border-transparent text-ink-3 hover:bg-[var(--ghost-hover)] active:bg-[var(--ghost-press)] hover:text-ink'
-      }`}
-    >
+    <Button variant={kind === 'danger' ? 'danger' : 'subtle'} size="sm" onClick={onClick}>
       <span className="inline-flex items-center">
         {typeof renderIcon === 'function' ? renderIcon(14) : null}
       </span>
       {label}
-    </button>
+    </Button>
   );
 }
 
@@ -1629,7 +1594,7 @@ function Reconnecting({ at = null }) {
     return (
       <span className="chat-reconnecting is-countdown" role="status">
         {t('chatView.reconnectIn', { seconds })}
-        <button type="button" className="chat-reconnecting__now" onClick={retryDroppedTurnsNow}>{t('chatView.reconnectNow')}</button>
+        <Button variant="link" className="ml-2" onClick={retryDroppedTurnsNow}>{t('chatView.reconnectNow')}</Button>
       </span>
     );
   }
@@ -2221,11 +2186,10 @@ function UsageAlertCard({
       {offersBilling() && (
         <>
           <span aria-hidden="true">·</span>
-          <button
-            type="button"
+          <Button variant="link" size="xxs"
             onClick={open(USAGE_ACTIONS.viewUsage)}
-            className="border-0 bg-transparent p-0 m-0 font-body text-xs underline underline-offset-2 text-[color:inherit] cursor-pointer hover:text-ink-2"
-          >{USAGE_ACTIONS.viewUsage.label}</button>
+            className="!text-inherit"
+          >{USAGE_ACTIONS.viewUsage.label}</Button>
         </>
       )}
     </div>
@@ -3784,15 +3748,9 @@ export default function ChatView({
             the conv column when the rail is collapsed. Mirror of the
             sidebar's hamburger pattern. */}
         {!pane && !railHidden && (<Tooltip content={t('chatView.header.expandPanel')}>
-          <button
-            type="button"
+          <Button variant="subtle" size="sm" icon
             onClick={() => railFloats ? setRailNarrowOpen(true) : setRailOpen(true)}
             aria-label={t('chatView.header.expandPanel')}
-            // Only the truly dynamic bits (opacity/transform/pointerEvents driven by
-            // rail-open state, and the transition's per-state delay) stay inline —
-            // resting/hover color+background moved to className below so the
-            // hover: utility can win (an inline color/background at rest would
-            // otherwise out-specificity any stylesheet hover rule).
             style={{
               opacity: (effectiveRailOpen || railOverlayOpen) ? 0 : 1,
               transform: (effectiveRailOpen || railOverlayOpen) ? 'translateX(8px)' : 'translateX(0)',
@@ -3801,10 +3759,10 @@ export default function ChatView({
                 `opacity var(--dur-layout) var(--ease-out) ${(effectiveRailOpen || railOverlayOpen) ? '0ms' : 'calc(3 * var(--dur-stagger))'}, ` +
                 `transform var(--dur-layout) var(--ease-out) ${(effectiveRailOpen || railOverlayOpen) ? '0ms' : 'calc(2 * var(--dur-stagger))'}`,
             }}
-            className="chat-rail-toggle absolute top-4 right-4 z-10 w-7 h-7 rounded-md inline-grid place-items-center cursor-pointer bg-transparent border-0 text-ink-3 hover:text-ink hover:bg-surface-2 [-webkit-app-region:no-drag]"
+            className="chat-rail-toggle absolute top-4 right-4 z-10 [-webkit-app-region:no-drag]"
           >
             {Ico.panelExpandLeft(16)}
-          </button>
+          </Button>
         </Tooltip>)}
 
         {/* Beside it: the browser icon. With the rail open it sits beside
@@ -3944,9 +3902,8 @@ export default function ChatView({
               )}
               {!titleEditing && (
                 <Tooltip content={t('chatView.header.taskMenu')}>
-                  <button
+                  <Button variant="subtle" size="xxs" icon
                     ref={settingsBtnRef}
-                    type="button"
                     aria-label={t('chatView.header.taskMenu')}
                     onClick={(e) => {
                       e.stopPropagation();
@@ -3958,17 +3915,15 @@ export default function ChatView({
                       setSettingsAnchor(rect || null);
                       setSettingsOpen(true);
                     }}
-                    // Only opacity/pointerEvents (titleControlsShown-driven) stay
-                    // inline — resting/hover background+color moved to className
-                    // so hover: can win (see the rail-toggle button above for why).
                     style={{
                       opacity: isMobile || titleControlsShown ? 1 : 0,
                       pointerEvents: isMobile || titleControlsShown ? 'auto' : 'none',
                     }}
-                    className={`w-[22px] h-[22px] max-sm:w-11 max-sm:h-11 rounded-md border-0 inline-grid place-items-center flex-shrink-0 cursor-pointer transition-[opacity,color,background] duration-hover ease-[ease] [-webkit-app-region:no-drag] text-ink-3 hover:text-ink hover:bg-surface-2 ${settingsOpen ? 'bg-surface-2' : 'bg-transparent'}`}
+                    data-open={settingsOpen || undefined}
+                    className="chat-task-menu shrink-0 max-sm:!w-11 max-sm:!h-11 [-webkit-app-region:no-drag]"
                   >
                     {Ico.moreVert(14)}
-                  </button>
+                  </Button>
                 </Tooltip>
               )}
             </div>
@@ -5016,23 +4971,21 @@ export default function ChatView({
                         running, and text only — files always wait. */}
                     {q.unconfirmed && onResendQueued ? (
                       <Tooltip content={t('chatView.addon.unconfirmed')}>
-                        <button
-                          type="button"
+                        <Button size="xs"
                           onClick={() => onResendQueued(q.id)}
-                          className="py-0 px-2 rounded-full bg-transparent border border-solid border-line text-ink-2 font-body text-sm cursor-pointer flex-shrink-0 hover:bg-surface-2 hover:text-ink"
-                        >{t('chatView.addon.sendAgain')}</button>
+                          className="shrink-0"
+                        >{t('chatView.addon.sendAgain')}</Button>
                       </Tooltip>
                     ) : null}
                     {q.addonPending ? (
                       <span role="status" className="text-ink-3 text-sm px-1" aria-label={t('chatView.addon.addingToTask')}>…</span>
                     ) : (onAddQueuedToTask && isStreaming && !q.paused && !String(task?.id ?? '').startsWith('tmp-') && !(q.attachments || []).length && !needsOwnTurn(q) && (
                       <Tooltip content={t('chatView.addon.addToTask')}>
-                        <button
-                          type="button"
+                        <Button variant="subtle" size="xxs" icon
                           onClick={() => onAddQueuedToTask(q.id)}
                           aria-label={t('chatView.addon.addToTask')}
-                          className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-transparent border-0 text-ink-4 cursor-pointer flex-shrink-0 hover:bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] hover:text-accent"
-                        >{Ico.arrowUpLeft(12)}</button>
+                          className="shrink-0"
+                        >{Ico.arrowUpLeft(12)}</Button>
                       </Tooltip>
                     ))}
                     <Tooltip content={t('chatView.queue.remove')}>
@@ -5141,26 +5094,13 @@ export default function ChatView({
             />
           )}
           <Tooltip content={t('chatView.header.collapsePanel')}>
-            <button
-              type="button"
+            <Button variant="subtle" size="sm" icon
               className="chat-rail-close"
               onClick={() => railFloats ? setRailNarrowOpen(false) : setRailOpen(false)}
               aria-label={t('chatView.header.collapsePanel')}
-              // kept inline: same all:unset cascade-priority reason as ArtifactCard's
-              // buttons — every property here stays co-located with the reset, and
-              // the hover color/background mutation needs a subsequent inline write
-              // to win over the reset.
-              style={{
-                all: 'unset', cursor: 'pointer',
-                width: 26, height: 26, borderRadius: 'var(--r)',
-                display: 'inline-grid', placeItems: 'center',
-                color: T.ink3,
-              }}
-              onMouseOver={(e) => { e.currentTarget.style.color = 'var(--ink)'; e.currentTarget.style.background = 'var(--surface-2)'; }}
-              onMouseOut={(e) => { e.currentTarget.style.color = 'var(--ink-3)'; e.currentTarget.style.background = 'transparent'; }}
             >
               {Ico.panelCollapseRight(16)}
-            </button>
+            </Button>
           </Tooltip>
         </div>
         <ProgressBox

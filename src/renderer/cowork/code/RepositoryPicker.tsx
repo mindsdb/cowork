@@ -89,7 +89,7 @@ export function RepositoryPicker({ connections, existingUrls, disabled = false, 
       <Input value={query} onChange={setQuery} leading={Ico.search(14)} placeholder={t('repositoryPicker.searchPlaceholder')} aria-label={t('repositoryPicker.searchAriaLabel')} disabled={disabled} autoFocus />
       <RepositoryResults key={account.name} connectionName={account.name} query={query} existing={existingUrls.map(repositoryKey)}
         disabled={disabled} onChoose={onChoose} onOpenConnectors={onOpenConnectors} />
-      <p className="code-repository-picker__hint">{t('repositoryPicker.missingHint')} <button type="button" onClick={onOpenConnectors} disabled={disabled}>{t('repositoryPicker.manageAccess')}</button></p>
+      <p className="code-repository-picker__hint">{t('repositoryPicker.missingHint')} <Button variant="link" onClick={onOpenConnectors} disabled={disabled}>{t('repositoryPicker.manageAccess')}</Button></p>
     </>}
     <div className="code-repository-picker__url">
       <Button size="sm" variant="subtle" onClick={() => setUrlOpen((value) => !value)} disabled={disabled} aria-expanded={urlOpen}>

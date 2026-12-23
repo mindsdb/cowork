@@ -74,9 +74,6 @@
   animation: doc-restored-in var(--dur-popover-in, 160ms) ease-out;
 }
 .doc-restored svg { color: var(--ok); }
-.doc-restored button { all: unset; box-sizing: border-box; cursor: pointer; padding: var(--space-1) var(--space-2); border-radius: var(--r); font-weight: 600; color: var(--accent-2); }
-.doc-restored button:focus-visible { box-shadow: 0 0 0 2px var(--accent-glow); }
-.doc-restored button:hover { background: var(--accent-bg); }
 @keyframes doc-restored-in { from { opacity: 0; transform: translate(-50%, 6px); } to { opacity: 1; transform: translate(-50%, 0); } }
 @media (prefers-reduced-motion: reduce) { .doc-restored { animation: none; } }
 

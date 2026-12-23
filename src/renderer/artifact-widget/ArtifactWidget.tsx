@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import Button from '../cowork/components/ui/Button';
 import { ArtifactInlinePreview } from '../cowork/components/artifact/ArtifactInlinePreview';
 import { widgetWindow } from '../platform/host';
 import { useTranslation } from '../lib/i18n';
@@ -70,9 +71,9 @@ export default function ArtifactWidget({ card }: { card: WidgetPageCard | null }
         >
           <span className="min-w-0 flex-1 truncate font-medium">{card.title}</span>
           <span className="flex items-center gap-1" style={{ WebkitAppRegion: 'no-drag' } as CSSProperties}>
-            <button type="button" className="rounded px-1.5 py-0.5 hover:bg-[var(--bg-hover)]" onClick={() => setAsking((a) => !a)}>{t('widgetWindow.ask')}</button>
-            <button type="button" className="rounded px-1.5 py-0.5 hover:bg-[var(--bg-hover)]" onClick={() => { void widgetWindow('open'); }}>{t('widgetWindow.open')}</button>
-            <button type="button" aria-label={t('widgetWindow.close')} className="rounded px-1.5 py-0.5 hover:bg-[var(--bg-hover)]" onClick={() => { void widgetWindow('close'); }}>×</button>
+            <Button variant="subtle" size="xxs" onClick={() => setAsking((a) => !a)}>{t('widgetWindow.ask')}</Button>
+            <Button variant="subtle" size="xxs" onClick={() => { void widgetWindow('open'); }}>{t('widgetWindow.open')}</Button>
+            <Button variant="subtle" size="xxs" icon aria-label={t('widgetWindow.close')} onClick={() => { void widgetWindow('close'); }}>×</Button>
           </span>
         </header>
         {asking && (
@@ -86,7 +87,7 @@ export default function ArtifactWidget({ card }: { card: WidgetPageCard | null }
               placeholder={t('widgetWindow.ask')}
               aria-label={t('widgetWindow.ask')}
             />
-            <button type="submit" className="rounded px-2 py-1 text-xs hover:bg-[var(--bg-hover)]">{t('widgetWindow.askSend')}</button>
+            <Button size="xs" type="submit">{t('widgetWindow.askSend')}</Button>
           </form>
         )}
         <ArtifactInlinePreview artifact={{ ...card.artifact, display: 'widget' }} title={card.title} maxHeight={FRAME_MOST} />

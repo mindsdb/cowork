@@ -192,7 +192,7 @@ export function RestoredNote({ history, now = new Date() }) {
     <div className="doc-restored" role="status">
       <Icon of={Check} size={14} />
       <span>{t('versions.restoredFrom', { when: whenShort(history.restored.entry.at, now) })}</span>
-      <button type="button" onClick={history.undo}>{t('versions.undo')}</button>
+      <Button variant="subtle" size="xs" onClick={history.undo}>{t('versions.undo')}</Button>
     </div>
   );
 }

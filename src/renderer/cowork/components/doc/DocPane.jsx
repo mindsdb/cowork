@@ -789,7 +789,7 @@ export default function DocPane({
             ? t('pane.offline')
             : writeErrorText(writeError)}
           <span className="doc-banner__spacer" />
-          {!offline && <button type="button" className="doc-addbtn" onClick={clearWriteError}>{t('pane.dismiss')}</button>}
+          {!offline && <Button variant="subtle" size="sm" onClick={clearWriteError}>{t('pane.dismiss')}</Button>}
         </div>
       )}
 
@@ -805,7 +805,7 @@ export default function DocPane({
                 {notice.undo && (
                   <>
                     <span className="doc-banner__spacer" />
-                    <button type="button" className="doc-addbtn" onClick={() => { setNotice(null); stepBack('undo'); }}>{t('pane.undo')}</button>
+                    <Button variant="subtle" size="sm" onClick={() => { setNotice(null); stepBack('undo'); }}>{t('pane.undo')}</Button>
                   </>
                 )}
               </div>

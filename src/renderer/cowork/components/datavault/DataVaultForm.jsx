@@ -727,13 +727,10 @@ export function DataVaultForm({
                     database form posts straight to the relay, so no
                     agent ever reads the skipped set there. */}
                 {f.skipable !== false && !isLocked && !spec._cloud_datasource && (
-                  <button
-                    type="button"
+                  <Button variant="subtle" size="xs"
                     onClick={() => isSkipped ? updateField(f.name, values[f.name] ?? '') : skipField(f.name)}
                     disabled={busy}
-                    className="bg-transparent border-0 p-0 text-xs text-ink-4"
-                    style={{ cursor: busy ? 'not-allowed' : 'pointer' }}
-                  >{isSkipped ? t('dataVault.unskip') : t('dataVault.skip')}</button>
+                  >{isSkipped ? t('dataVault.unskip') : t('dataVault.skip')}</Button>
                 )}
               </div>
               {!isSkipped && (
@@ -805,20 +802,17 @@ export function DataVaultForm({
               catch { window.open(m.help_url, '_blank', 'noreferrer'); }
             }
           };
-          const sharedClass = 'py-1 px-0 text-sm font-medium text-accent bg-transparent border-0 cursor-pointer font-[inherit] no-underline hover:underline';
           return hasHowTo ? (
-            <button
-              type="button"
+            <Button variant="link" size="sm"
               onClick={onClick}
-              className={sharedClass}
-            >{t('dataVault.howToLink')}</button>
+            >{t('dataVault.howToLink')}</Button>
           ) : (
             <a
               href={m.help_url}
               target="_blank"
               rel="noopener noreferrer"
               onClick={onClick}
-              className={sharedClass}
+              className="py-1 text-sm font-medium text-accent underline"
             >{t('dataVault.howToLink')}</a>
           );
         })()}
@@ -986,11 +980,10 @@ function MethodPicker({ spec, methods, onPick, onAuthorize, busy, onUseBrowser }
         </button>
         {hasHelp && (
           hasHowTo ? (
-            <button
-              type="button"
+            <Button variant="link" size="sm"
               onClick={handleHelp}
-              className="self-start text-sm text-accent bg-transparent border-0 p-0 cursor-pointer font-medium font-[inherit] no-underline hover:underline"
-            >{t('dataVault.howToLink')}</button>
+              className="self-start"
+            >{t('dataVault.howToLink')}</Button>
           ) : (
             <a
               href={hero.help_url}
@@ -1094,18 +1087,17 @@ function MethodPicker({ spec, methods, onPick, onAuthorize, busy, onUseBrowser }
             )}
             {hasHelp && (
               hasHowTo ? (
-                <button
-                  type="button"
+                <Button variant="link" size="sm"
                   onClick={handleHelp}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.stopPropagation();
                     }
                   }}
-                  className="self-start mt-0.5 text-sm text-accent bg-transparent border-0 p-0 cursor-pointer font-medium font-[inherit] no-underline hover:underline"
+                  className="self-start mt-0.5"
                 >
                   {t('dataVault.howToLink')}
-                </button>
+                </Button>
               ) : (
                 <a
                   href={m.help_url}

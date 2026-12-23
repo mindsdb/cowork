@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
+import Button from '../ui/Button';
 import { MarkdownContent } from '../markdown/MarkdownContent';
 import { trimCopiedSelection } from '../../lib/clipboard';
 import { useTranslation } from '../../../lib/i18n';
@@ -82,14 +83,13 @@ export function UserTurn({
             </div>
           )}
           {!custom && overflowing && (
-            <button
-              type="button"
+            <Button variant="link"
               className="user-turn-more"
               aria-expanded={!collapsed}
               onClick={() => setCollapsed((c) => !c)}
             >
               {collapsed ? t('userTurn.showMore') : t('userTurn.showLess')}
-            </button>
+            </Button>
           )}
           {footer}
         </div>

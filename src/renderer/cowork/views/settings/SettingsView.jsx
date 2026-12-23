@@ -60,10 +60,6 @@ const COLOR_SWATCH_INPUT =
 const FAVICON_MIME_TYPES = ['image/png', 'image/x-icon', 'image/vnd.microsoft.icon', 'image/svg+xml', 'image/webp'];
 const FAVICON_EXTENSION_TYPES = { png: 'image/png', ico: 'image/x-icon', svg: 'image/svg+xml', webp: 'image/webp' };
 
-// Inline text-link button (renders inside a sentence, inherits its type).
-const LINK_BTN =
-  'bg-transparent border-none p-0 cursor-pointer text-accent underline text-[length:inherit] [font-family:inherit]';
-
 // Renders a translated message whose `{link}` argument is a React element
 // (a button or anchor), so the sentence stays one message in the catalog.
 const LINK_TOKEN = '';
@@ -116,25 +112,21 @@ export function MindsProbeNotice({ notice, usage = null, isBillingOwner = false,
           {asksOwnerForPlan(usage) && (
             <span className="text-danger">{t(walletEmpty && asksAdmin ? 'probe.askOwnerBalanceUseFunds' : 'probe.askOwnerBalanceUse')}</span>
           )}
-          {!asksOwnerForPlan(usage) && <button
-            type="button"
+          {!asksOwnerForPlan(usage) && <Button variant="link"
             onClick={() => {
               trackBillingOpened('balance_use_off');
               return host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.turnOnBalanceUse, { isBillingOwner })));
             }}
-            className={LINK_BTN}
-          >{t('probe.turnOnBalanceUse')}</button>}
+          >{t('probe.turnOnBalanceUse')}</Button>}
           {walletEmpty && !asksAdmin && (
             <>
               {' '}
-              <button
-                type="button"
+              <Button variant="link"
                 onClick={() => {
                   trackBillingOpened('no_credits_notice');
                   return host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner })));
                 }}
-                className={LINK_BTN}
-              >{t('probe.addFunds')}</button>
+              >{t('probe.addFunds')}</Button>
             </>
           )}
         </div>
@@ -147,8 +139,7 @@ export function MindsProbeNotice({ notice, usage = null, isBillingOwner = false,
         <div>
           <span className="text-danger font-semibold">{t('probe.noCredits')}{' '}</span>
           {asksAdmin && <span className="text-danger">{t('probe.askAdmin')}</span>}
-          {offersBilling() && !asksAdmin && <button
-            type="button"
+          {offersBilling() && !asksAdmin && <Button variant="link"
             // Recorded before the navigation, so web and
             // desktop count identically. `host.openExternal` is
             // always defined and already falls back to window.open
@@ -159,8 +150,7 @@ export function MindsProbeNotice({ notice, usage = null, isBillingOwner = false,
               trackBillingOpened('no_credits_notice');
               return host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner })));
             }}
-            className={LINK_BTN}
-          >{t('probe.topUp')}</button>}
+          >{t('probe.topUp')}</Button>}
         </div>
         {byok}
       </div>
@@ -178,15 +168,13 @@ export function MindsProbeNotice({ notice, usage = null, isBillingOwner = false,
       <div className="text-sm leading-relaxed grid gap-px">
         <div>
           <span className="text-danger">{body} </span>
-          {offersBilling() && !asksAdmin && <button
-            type="button"
+          {offersBilling() && !asksAdmin && <Button variant="link"
             onClick={() => {
               // Literal triggers inline, so the analytics vocabulary sweep sees them.
               trackBillingOpened(allowance ? 'allowance_used_notice' : 'free_air_paused_notice');
               return host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner })));
             }}
-            className={LINK_BTN}
-          >{t('probe.addFunds')}</button>}
+          >{t('probe.addFunds')}</Button>}
         </div>
         {byok}
       </div>
@@ -228,14 +216,12 @@ function ViewBudgetsLink({ children, fromDenial = false }) {
   const budgetsUrl = useBudgetsUrl({ fromDenial });
   if (!offersBilling()) return null;
   return (
-    <button
-      type="button"
+    <Button variant="link"
       onClick={() => {
         trackBillingOpened('budget_notice');
         return host.openExternal(budgetsUrl);
       }}
-      className={LINK_BTN}
-    >{children}</button>
+    >{children}</Button>
   );
 }
 
@@ -294,14 +280,12 @@ export function UnavailableModelHint({ label, restricted, zdr = false, budgetRea
           {funds && !asksAdmin && (
             <>
               {' '}
-              <button
-                type="button"
+              <Button variant="link"
                 onClick={() => {
                   trackBillingOpened('locked_model_hint');
                   return host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner })));
                 }}
-                className={LINK_BTN}
-              >{t('probe.addFunds')}</button>
+              >{t('probe.addFunds')}</Button>
             </>
           )}
         </div>
@@ -311,26 +295,22 @@ export function UnavailableModelHint({ label, restricted, zdr = false, budgetRea
     return (
       <div className="text-sm text-ink-3">
         {withLink(head, (
-          <button
-            type="button"
+          <Button variant="link"
             onClick={() => {
               trackBillingOpened('balance_use_off');
               return host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.turnOnBalanceUse, { isBillingOwner })));
             }}
-            className={LINK_BTN}
-          >{t('agent.turnOnBalanceUse')}</button>
+          >{t('agent.turnOnBalanceUse')}</Button>
         ))}
         {/* A member can't add funds, so the words stay but the link goes. */}
         {funds && asksAdmin && t('agent.addFundsInline')}
         {funds && !asksAdmin && (
-          <button
-            type="button"
+          <Button variant="link"
             onClick={() => {
               trackBillingOpened('locked_model_hint');
               return host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner })));
             }}
-            className={LINK_BTN}
-          >{t('agent.addFundsInline')}</button>
+          >{t('agent.addFundsInline')}</Button>
         )}
         {tail}
       </div>
@@ -342,14 +322,12 @@ export function UnavailableModelHint({ label, restricted, zdr = false, budgetRea
   return (
     <div className="text-sm text-ink-3">
       {withLink(t('agent.modelNeedsCredits', { model: label, link: LINK_TOKEN }), (
-        <button
-          type="button"
+        <Button variant="link"
           onClick={() => {
             trackBillingOpened('locked_model_hint');
             return host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner })));
           }}
-          className={LINK_BTN}
-        >{t('agent.topUpBalance')}</button>
+        >{t('agent.topUpBalance')}</Button>
       ))}
     </div>
   );
@@ -2528,9 +2506,9 @@ export default function SettingsView({
   const changeInBranding = org?.canEdit && onSectionChange ? (
     <>
       {' '}
-      <button type="button" className={LINK_BTN} onClick={() => onSectionChange('branding')}>
+      <Button variant="link" onClick={() => onSectionChange('branding')}>
         {t('appearance.yourStyle.changeInBranding')}
-      </button>
+      </Button>
     </>
   ) : null;
   // A deep link's part of Appearance, scrolled to once the page is showing.

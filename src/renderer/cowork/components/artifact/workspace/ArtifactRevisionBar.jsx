@@ -74,9 +74,7 @@ export function ArtifactRevisionBar({
         )}
         {unpublished && onPublishChanges && (
           <Tooltip content={t('revisionBar.publishChangesTooltip', { count: unpublished.count, number: unpublished.liveNumber ?? 0 })}>
-            <button
-              type="button"
-              className="artifact-publish-changes"
+            <Button size="xs"
               onClick={onPublishChanges}
               disabled={publishing}
               aria-label={t('revisionBar.publishChangesLabel', { count: unpublished.count })}
@@ -84,7 +82,7 @@ export function ArtifactRevisionBar({
               <span className="artifact-publish-changes-dot" aria-hidden="true" />
               {publishing ? t('revisionBar.publishing') : t('revisionBar.publishChanges')}
               {!publishing && <span className="artifact-publish-changes-count" aria-hidden="true">{unpublished.count}</span>}
-            </button>
+            </Button>
           </Tooltip>
         )}
       </div>

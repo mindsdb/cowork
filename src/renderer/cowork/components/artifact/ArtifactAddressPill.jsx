@@ -11,7 +11,7 @@
 import { useEffect, useState } from 'react';
 import { Popover } from '@base-ui/react/popover';
 import Ico from '../Icons';
-import { Tooltip } from '../ui';
+import { Button, Tooltip } from '../ui';
 import { copyText } from '../../lib/clipboard';
 import { useTranslation } from '../../../lib/i18n';
 import { COPY_WARNING_CHOICE, OwnerOnlyCopyWarning } from './publish/OwnerOnlyCopyWarning';
@@ -103,15 +103,14 @@ export function ArtifactAddressPill({
               // Held shut rather than emptied: no content would remount the
               // button and lose focus when the warning closes.
               <Tooltip content={copied ? t('address.copied') : t('address.copy')} open={hint && !warning} onOpenChange={setHint}>
-                <button
-                  type="button"
+                <Button variant="subtle" size="xs" icon
                   {...props}
-                  className="artifact-address-pill-action"
+                  className="shrink-0"
                   aria-label={copied ? t('address.copied') : t('address.copy')}
                   onClick={() => { if (warnBeforeCopy) setWarning(true); else void copy(); }}
                 >
                   {copied ? Ico.check(14) : Ico.copy(14)}
-                </button>
+                </Button>
               </Tooltip>
             )}
           />
@@ -132,14 +131,13 @@ export function ArtifactAddressPill({
       )}
       {canOpen && (
         <Tooltip content={t('header.openInTab')}>
-          <button
-            type="button"
-            className="artifact-address-pill-action"
+          <Button variant="subtle" size="xs" icon
+            className="shrink-0"
             aria-label={t('header.openInTab')}
             onClick={onOpen}
           >
             {Ico.arrowUpRight(14)}
-          </button>
+          </Button>
         </Tooltip>
       )}
     </div>

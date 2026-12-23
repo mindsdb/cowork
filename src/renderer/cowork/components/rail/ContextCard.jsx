@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { projectLabelByName } from '../../lib/projectLabel';
 import clsx from 'clsx';
 import Ico from '../Icons';
-import { Tooltip } from '../ui';
+import { Button, Tooltip } from '../ui';
 import {
   attachmentRawUrl,
   deleteAttachment,
@@ -321,8 +321,7 @@ function ReferenceRow({ file, icon, openNamedLabel, openLabel, onRequestDelete }
         </span>
         {onRequestDelete && (
           <Tooltip content={t('rail.context.removeFromProjectFiles')}>
-            <button
-              type="button"
+            <Button variant="subtle" size="xxs" icon
               aria-label={t('rail.context.removeFromProjectFilesAriaLabel', { name: file.name || t('rail.context.fileFallbackName') })}
               onClick={(e) => {
                 // Don't let the click bubble up to the row — that would
@@ -330,14 +329,9 @@ function ReferenceRow({ file, icon, openNamedLabel, openLabel, onRequestDelete }
                 e.stopPropagation();
                 onRequestDelete(file);
               }}
-              className={clsx(
-                'inline-flex items-center justify-center rounded',
-                'text-ink-4 hover:text-danger',
-                'bg-transparent border-0 cursor-pointer p-0',
-              )}
             >
               {Ico.trash(14)}
-            </button>
+            </Button>
           </Tooltip>
         )}
       </span>
@@ -900,22 +894,15 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
             <Tooltip content={t('rail.context.attachToTask')}>
               {/* Native title only while disabled — a disabled button fires no
                   hover/focus events, so the styled Tooltip can't open. */}
-              <button
-                type="button"
+              <Button variant="subtle" size="xxs" icon
                 aria-label={t('rail.context.attachToTask')}
+                className="has-disabled-hint"
                 title={taskUploadBusy ? t('rail.context.uploading') : undefined}
                 disabled={taskUploadBusy}
                 onClick={() => taskUploadInputRef.current?.click()}
-                className={clsx(
-                  'inline-flex items-center justify-center',
-                  'h-5 w-5 rounded',
-                  'text-ink-4 hover:text-ink hover:bg-surface-2',
-                  'transition-colors bg-transparent border-0 cursor-pointer',
-                  'disabled:opacity-50 disabled:cursor-wait',
-                )}
               >
                 {Ico.plus(14)}
-              </button>
+              </Button>
             </Tooltip>
           </div>
           <input

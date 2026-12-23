@@ -206,23 +206,17 @@ export function titleCompare(a, b) {
 
 // Ghost icon button for the card header (open ↗ / ⋯). forwardRef so the
 // kebab can be the anchor for the page-level HoverMenu.
-// Hover treatment stays a JS handler (mutates .style on over/out) — a
-// deliberate carry-over, not converted to a CSS `hover:` variant here.
 const CardIconButton = forwardRef(function CardIconButton({ onClick, ariaLabel, children, ...rest }, ref) {
   return (
-    <button
+    <Button variant="subtle" size="sm" icon
       ref={ref}
-      type="button"
       aria-label={ariaLabel}
       onMouseDown={(e) => e.stopPropagation()}
       onClick={onClick}
       {...rest}
-      className="p-0" style={{ width: 28, height: 28, borderRadius: 7, display: 'inline-grid', placeItems: 'center', background: 'transparent', border: 0, cursor: 'pointer', color: 'var(--ink-4)', transition: 'background var(--dur-hover) ease, color var(--dur-hover) ease' }}
-      onMouseOver={(e) => { e.currentTarget.style.background = 'var(--surface-2)'; e.currentTarget.style.color = 'var(--ink)'; }}
-      onMouseOut={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--ink-4)'; }}
     >
       {children}
-    </button>
+    </Button>
   );
 });
 

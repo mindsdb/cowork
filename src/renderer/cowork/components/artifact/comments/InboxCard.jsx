@@ -429,9 +429,7 @@ export function InboxCard({
         onClick={(event) => event.stopPropagation()}
       >
         {!done && canAddressWithAgent && onAddressWithAgent && (
-          <button
-            type="button"
-            className="artifact-comment-agent-action"
+          <Button variant="tinted" size="sm"
             disabled={agentBusy || agentWorking || agentQueued}
             aria-busy={agentBusy || agentWorking}
             onClick={() => onAddressWithAgent(thread)}
@@ -442,18 +440,16 @@ export function InboxCard({
               : agentQueued
                 ? t('comments.card.agentQueued')
                 : agentBusy ? t('comments.card.starting') : t('comments.card.addressWithAgent')}
-          </button>
+          </Button>
         )}
         {canResolve && (
           <Tooltip content={resolved ? t('comments.card.reopenComment') : t('comments.card.resolveComment')}>
-            <button
-              type="button"
+            <Button variant="subtle"
               aria-label={resolved ? t('comments.card.reopen') : t('comments.card.markResolved')}
-              className="artifact-comment-secondary-action"
               onClick={() => onStatus?.(thread.id, resolved ? 'open' : 'resolved')}
             >
               <CheckCircleIcon /> <span>{resolved ? t('comments.card.reopen') : t('comments.card.resolve')}</span>
-            </button>
+            </Button>
           </Tooltip>
         )}
         {mine && (

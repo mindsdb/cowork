@@ -92,17 +92,16 @@ const AGENT_ROUTES = new Set(['memory', 'skills']);
 function RailButton({ icon, label, tooltip, active = false, primary = false, onClick, elementRef, disabled = false }) {
   return (
     <Tooltip content={tooltip || label} side="right">
-      <button
+      <Button variant="subtle" size="lg" icon
         ref={elementRef}
-        type="button"
-        className={`icon-btn sidebar-rail__btn [-webkit-app-region:no-drag]${active ? ' active' : ''}${primary ? ' sidebar-rail__btn--primary' : ''}`}
+        className={`sidebar-rail__btn [-webkit-app-region:no-drag]${active ? ' active' : ''}${primary ? ' sidebar-rail__btn--primary' : ''}`}
         onClick={onClick}
         disabled={disabled}
         aria-label={label}
         aria-current={active ? 'page' : undefined}
       >
         {icon}
-      </button>
+      </Button>
     </Tooltip>
   );
 }
@@ -141,13 +140,12 @@ function RailMoreMenu({ items, notices, active = false }) {
       tooltip={t('sidebar.more')}
       items={all}
       trigger={(
-        <button
-          type="button"
-          className={`icon-btn sidebar-rail__btn sidebar-rail__more [-webkit-app-region:no-drag]${active ? ' active' : ''}`}
+        <Button variant="subtle" size="lg" icon
+          className={`sidebar-rail__btn sidebar-rail__more [-webkit-app-region:no-drag]${active ? ' active' : ''}`}
           aria-label={t('sidebar.more')}
         >
           {Ico.more(16)}
-        </button>
+        </Button>
       )}
     />
   );
@@ -165,9 +163,8 @@ function RailBrand({ logo, onExpand, expandTooltip, notices }) {
   return (
     <div className="sidebar-rail__brand">
       <Tooltip content={expandTooltip} side="right">
-        <button
-          type="button"
-          className="icon-btn sidebar-rail__btn sidebar-rail__brand-btn [-webkit-app-region:no-drag]"
+        <Button variant="subtle" size="lg" icon
+          className="sidebar-rail__btn sidebar-rail__brand-btn [-webkit-app-region:no-drag]"
           onClick={onExpand}
           disabled={typeof onExpand !== 'function'}
           aria-label={t('sidebar.expand')}
@@ -176,7 +173,7 @@ function RailBrand({ logo, onExpand, expandTooltip, notices }) {
             {logo ? <img src={logo} alt="" /> : <ProviderIcon maker="mindshub" size={20} />}
           </span>
           <span className="sidebar-rail__brand-expand" aria-hidden="true">{Ico.sidebarExpandRight(16)}</span>
-        </button>
+        </Button>
       </Tooltip>
       {unread > 0 && (
         <Menu
@@ -1028,13 +1025,12 @@ export default function Sidebar({
           // hovered or the link has focus, as before ENG-5106.
           aside={(
             <Tooltip content={t('sidebar.viewAllTasks')}>
-              <button
-                type="button"
+              <Button variant="link" size="xxs"
                 onClick={() => onNavigate?.('tasks')}
-                className="ml-2 cursor-pointer bg-transparent border-0 p-0 font-[family-name:var(--font-body)] text-xs normal-case text-ink-3 hover:text-accent opacity-0 group-hover/header:opacity-100 focus-visible:opacity-100 [transition:opacity_var(--dur-hover)_ease,color_var(--dur-hover)_ease]"
+                className="ml-2 normal-case opacity-0 group-hover/header:opacity-100 focus-visible:opacity-100"
               >
                 {t('sidebar.viewAll')}
-              </button>
+              </Button>
             </Tooltip>
           )}
           triggerClassName="section-label"
@@ -1066,14 +1062,12 @@ export default function Sidebar({
             <div role="alert" className="px-2.5 py-3 text-xs text-ink-2">
               <div>{t('sidebar.loadFailed')}</div>
               {onRetryTasks && (
-                <button
-                  type="button"
+                <Button variant="link" size="xxs"
                   onClick={onRetryTasks}
-                  className="mt-1 bg-transparent border-0 p-0 underline cursor-pointer text-xs"
-                  style={{ color: 'inherit' }}
+                  className="mt-1 !text-inherit"
                 >
                   {t('loadStatus.retry')}
-                </button>
+                </Button>
               )}
             </div>
           )}
@@ -1258,14 +1252,14 @@ export default function Sidebar({
                   </button>
                 </Tooltip>
                 <Tooltip content={t('sidebar.settings')}>
-                  <button
+                  <Button variant="subtle" size="xxs" icon
                     ref={workspaceReturnFocusRef}
                     className={'chrome-btn--small shrink-0 [-webkit-app-region:no-drag]' + (settingsActive ? ' is-on' : '')}
                     onClick={() => onNavigate('settings:backend')}
                     aria-label={t('sidebar.settings')}
                   >
                     {Ico.settings(14)}
-                  </button>
+                  </Button>
                 </Tooltip>
               </>
             ) : showsUserMenu ? (
@@ -1286,7 +1280,7 @@ export default function Sidebar({
                     settings (theme/8-bit/coding mode) moved to the
                     floating corner button — see App.jsx. */}
                 <Tooltip content={t('sidebar.settings')}>
-                  <button
+                  <Button variant="subtle" size="xxs" icon
                     ref={workspaceReturnFocusRef}
                     // Level with the account row's 36px, not centred on the plan line under it.
                     className="chrome-btn--small shrink-0 ml-auto self-start mt-2 [-webkit-app-region:no-drag]"
@@ -1294,7 +1288,7 @@ export default function Sidebar({
                     aria-label={t('sidebar.openSettings')}
                   >
                     {Ico.settings(16)}
-                  </button>
+                  </Button>
                 </Tooltip>
               </>
             ) : (

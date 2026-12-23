@@ -12,7 +12,7 @@
 
 import { useState } from 'react';
 import Ico from './Icons';
-import { Tooltip } from './ui';
+import { Button, Tooltip } from './ui';
 import {
   everyoneAtDesc,
   onlyMeDesc,
@@ -149,12 +149,11 @@ export function RecipientRow({ item, onRemove = null, trailing = null }) {
       {trailing}
       {onRemove && (
         <Tooltip content={t('recipients.removeTooltip')}>
-          <button
-            type="button"
+          <Button variant="subtle" size="sm" icon
             aria-label={item.removeLabel}
             onClick={onRemove}
-            className="inline-grid shrink-0 place-items-center w-[26px] h-[26px] rounded-md bg-transparent border-0 cursor-pointer text-ink-4 hover:bg-surface-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
-          >{Ico.close(14)}</button>
+            className="shrink-0"
+          >{Ico.close(14)}</Button>
         </Tooltip>
       )}
     </li>
@@ -180,11 +179,10 @@ export function ReadOnlyRecipientRows({ items, label, limit = 4, testId, classNa
         {shown.map((item) => <RecipientRow key={item.key} item={item} />)}
       </ul>
       {cut && (
-        <button
-          type="button"
+        <Button variant="subtle" size="xs"
           onClick={() => setExpanded(true)}
-          className="self-start bg-transparent border-0 cursor-pointer mt-0.5 py-1 px-2 font-body text-sm font-medium text-accent"
-        >{t('recipients.more', { count: items.length - limit })}</button>
+          className="self-start mt-0.5"
+        >{t('recipients.more', { count: items.length - limit })}</Button>
       )}
     </div>
   );

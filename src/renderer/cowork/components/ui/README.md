@@ -18,8 +18,10 @@ markup and look match the hand-rolled originals it replaced (the ENG-639 migrati
 `<input className="field-input">` markup.** One implementation means accessibility,
 theming, and behaviour get fixed in one place instead of per call-site.
 
-- `<Button variant="primary|subtle|tinted|solid|danger" size icon block>` — forwards its ref,
+- `<Button variant="default|primary|subtle|link|tinted|danger|danger-solid" size icon block>` — forwards its ref,
   so it can also back a `<Menu trigger={<Button/>}>` or render polymorphically via `render`.
+  Use `variant="link"` for an inline action in a sentence. It inherits the surrounding
+  typography by default. Keep an anchor for navigation with a URL.
 - `<ActionBar primary secondary tertiary overflow leading size align menuSide>` — the action row of a card,
   tray or notice. At most one filled primary (rightmost button), one quiet secondary to its left,
   and the rest in a trailing "More actions" `Menu` (`menuSide="top"` when docked to the composer).
@@ -38,10 +40,7 @@ theming, and behaviour get fixed in one place instead of per call-site.
 
 The bespoke button systems (`channels-btn`, `dispatch-btn`, `customize-*btn`) were folded
 into `<Button>` during the ENG-936 button sweep; their CSS classes in `globals.css` are now
-orphaned and can be dropped in the design-system styling follow-up. `icon-btn` survives on a
-few window-chrome affordances (sidebar collapse/search, the floating hamburger) where a
-custom animation or Electron drag-region is essential; genuine icon actions elsewhere use
-`<Button icon>`.
+orphaned and can be dropped in the design-system styling follow-up. Use `<Button icon>` for icon actions.
 
 Structural affordances are **not** buttons in this sense and stay as raw elements: menu items
 (use `Menu`), list/nav rows, panel-switching tab bars (use `Tabs`), segmented toggles (use

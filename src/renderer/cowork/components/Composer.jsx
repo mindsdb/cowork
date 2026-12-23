@@ -2,7 +2,7 @@ import { useCallback, useContext, useEffect, useInsertionEffect, useLayoutEffect
 import { projectLabel } from '../lib/projectLabel';
 import Ico from './Icons';
 import { ComposerFrame } from './chat/ComposerFrame';
-import { Spinner, Tooltip } from './ui';
+import { Button, Spinner, Tooltip } from './ui';
 import Switch from './ui/Switch';
 import { ToggleGroup } from './ui/ToggleGroup';
 import ProjectPicker from './ProjectPicker';
@@ -604,8 +604,7 @@ export default function Composer({
         ...(onOpenSettings ? {
           action: (
             <Tooltip content={t('composer.model.routerSettings')}>
-              <button
-                type="button"
+              <Button variant="subtle" icon
                 aria-label={t('composer.model.routerSettings')}
                 className="composer-icon shrink-0"
                 onClick={(e) => {
@@ -616,7 +615,7 @@ export default function Composer({
                 onMouseDown={(e) => e.stopPropagation()}
               >
                 {Ico.settings(14)}
-              </button>
+              </Button>
             </Tooltip>
           ),
         } : {}),
@@ -1439,8 +1438,8 @@ export default function Composer({
               <Tooltip content={t('composer.addContext')}>
               {/* Native title only while disabled — a disabled button fires no
                   hover/focus events, so the styled Tooltip can't open. */}
-              <button
-                className="composer-icon"
+              <Button variant="subtle" icon
+                className="composer-icon has-disabled-hint"
                 aria-label={t('composer.addContext')}
                 title={(disabled || busy) ? t('composer.addContext') : undefined}
                 disabled={disabled || busy}
@@ -1458,7 +1457,7 @@ export default function Composer({
                 }}
               >
                 {Ico.plus(16)}
-              </button>
+              </Button>
               </Tooltip>
               {docOutput && (
                 <Tooltip content={t('composer.docOutput.title')}>
@@ -1587,13 +1586,11 @@ export default function Composer({
                           <div className="py-2 px-3 text-sm text-ink-3">
                             {noConnectorsBefore}
                             {onNavigateToConnectors ? (
-                              <button
-                                type="button"
+                              <Button variant="link"
                                 onClick={navigateToConnectors}
-                                className="m-0 p-0 border-0 bg-transparent text-accent [font:inherit] cursor-pointer underline underline-offset-2"
                               >
                                 {t('composer.menu.connectAppsAndData')}
-                              </button>
+                              </Button>
                             ) : (
                               t('composer.menu.connectAppsAndData')
                             )}

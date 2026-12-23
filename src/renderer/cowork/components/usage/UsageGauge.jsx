@@ -401,13 +401,12 @@ export function UsageGaugeRail({ onManage }) {
       side="right"
       align="end"
       renderTrigger={({ label, open }) => (
-        <button
-          type="button"
-          className={`icon-btn sidebar-rail__btn usage-gauge__rail-btn [-webkit-app-region:no-drag]${open ? ' !bg-surface-2' : ''}`}
+        <Button variant="subtle" size="lg" icon
+          className={`sidebar-rail__btn usage-gauge__rail-btn [-webkit-app-region:no-drag]${open ? ' !bg-surface-2' : ''}`}
           aria-label={label}
         >
           <GaugeIcon gauge={gauge} />
-        </button>
+        </Button>
       )}
     />
   );

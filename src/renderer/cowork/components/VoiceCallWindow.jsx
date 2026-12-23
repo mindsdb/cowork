@@ -1,6 +1,6 @@
 import Ico from './Icons';
 import Menu from './ui/Menu';
-import { Tooltip } from './ui';
+import { Button, Tooltip } from './ui';
 import VoiceWaves from './VoiceWaves';
 import VoiceFeed from './VoiceFeed';
 import { VOICES, setVoicePrefs, useVoicePrefs, voiceLabel } from '../lib/voice/voicePrefs';
@@ -184,9 +184,8 @@ export default function VoiceCallWindow({ call, agentLabel = 'Anton', docked = f
               <div className="voice-call__status">{t('voiceCall.askAdmin')}</div>
             )}
             {ended && call.needsCredits && offersBilling() && !asksAdmin && (
-              <button
-                type="button"
-                className="voice-call__text-btn voice-call__add-credits"
+              <Button variant="tinted" size="sm"
+                className="mt-2"
                 onClick={() => {
                   trackBillingOpened('voice_call');
                   host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.addFunds, {
@@ -195,7 +194,7 @@ export default function VoiceCallWindow({ call, agentLabel = 'Anton', docked = f
                 }}
               >
                 {t('voiceCall.addCredits')}
-              </button>
+              </Button>
             )}
           </div>
           {!ended && (

@@ -470,7 +470,6 @@ select,
 textarea,
 .nav-item,
 .recent-item,
-.icon-btn,
 .btn,
 .meta-pill,
 .artifact-card {
@@ -686,7 +685,6 @@ a[href],
 /* "Trying to reconnect…" beside a lost connection's error. */
 .chat-reconnecting { margin-left: var(--space-2-5); color: var(--ink-3); white-space: nowrap; }
 .chat-reconnecting.is-countdown { display: block; margin: var(--space-1) 0 0; white-space: normal; }
-.chat-reconnecting__now { margin-left: var(--space-2); padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .chat-reconnecting__dots span { animation: typing 1.2s infinite both; }
 .chat-reconnecting__dots span:nth-child(2) { animation-delay: 0.2s; }
 .chat-reconnecting__dots span:nth-child(3) { animation-delay: 0.4s; }
@@ -730,7 +728,6 @@ a[href],
 @media (prefers-reduced-motion: reduce) {
   .pulse-dot,
   .collection-shimmer,
-  .composer-icon.listening,
   .spinner,
   .status-dot.busy,
   .backend-status-control.is-busy .status-text__live,
@@ -796,20 +793,7 @@ a[href],
   color: var(--ink-3);
 }
 
-.icon-btn {
-  width: 28px; height: 26px; border-radius: var(--r);
-  display: inline-flex; align-items: center; justify-content: center;
-  border: 0; background: transparent; color: var(--ink-2);
-  transition: background var(--dur-hover), color var(--dur-hover);
-  cursor: pointer;
-}
-/* Make the SVG icon a passthrough for pointer events — events fire on the
-   button rect, not on the icon's stroke alone. Without this, hovering the
-   transparent fill of an outline icon escapes the button and the hover
-   state never triggers. */
-.icon-btn > svg { pointer-events: none; }
-.icon-btn:hover { background: var(--stone-150); color: var(--ink); }
-.icon-btn.active { background: var(--stone-200); color: var(--ink); }
+.sidebar-rail__btn > svg { pointer-events: none; }
 
 .kbd {
   display: inline-flex; align-items: center; justify-content: center;
@@ -1012,24 +996,6 @@ body[data-theme="light"] .overlay-inline-code {
 .composer-toolbar .dictate-btn { flex-shrink: 0; }
 .composer-toolbar .meta-pill { min-width: 0; overflow: hidden; }
 .composer-toolbar .meta-pill > * { min-width: 0; }
-.composer-icon {
-  width: 32px; height: 32px; border-radius: var(--r-8);
-  display: inline-flex; align-items: center; justify-content: center;
-  border: 0; background: transparent;
-  color: var(--ink-2); transition: background var(--dur-hover), color var(--dur-hover);
-  cursor: pointer;
-}
-.composer-icon:hover { background: var(--stone-100); color: var(--ink); }
-.composer-icon.listening {
-  color: #fff;
-  background: #d83a3a;
-  animation: composer-mic-pulse 1.4s ease-in-out infinite;
-}
-.composer-icon.listening:hover { background: #c43030; color: #fff; }
-@keyframes composer-mic-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(216, 58, 58, 0.45); }
-  50%      { box-shadow: 0 0 0 6px rgba(216, 58, 58, 0); }
-}
 
 .meta-row {
   display: flex; align-items: center; justify-content: space-between;
@@ -1531,6 +1497,33 @@ body[data-theme="dark"] .btn.danger-solid:focus-visible {
 
 /* Block */
 .btn.block { display: flex; width: 100%; }
+
+/* Inline actions keep the surrounding sentence's baseline and wrapping. */
+.btn.link {
+  display: inline;
+  height: auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-2);
+  background: transparent;
+  box-shadow: none;
+  text-shadow: none;
+  color: var(--accent);
+  font: inherit;
+  letter-spacing: inherit;
+  text-decoration: underline;
+  text-underline-offset: var(--space-0-5);
+}
+.btn.link.xxs { font-size: var(--text-xs); }
+.btn.link.sm { font-size: var(--text-sm); }
+.btn.link:hover { text-decoration-thickness: var(--space-0-5); }
+.btn.link:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.btn.link:disabled { text-decoration: none; }
+
+/* Keep native title hints reachable when a disabled action cannot open its tooltip. */
+.btn.has-disabled-hint:disabled[title] { pointer-events: auto; }
+.usage-bar .btn.usage-dismiss, .usage-bar .btn.link { color: inherit; }
+.btn.chat-task-menu[data-open] { background: var(--surface-2); }
 
 /* Embedded keyboard hint */
 .btn .kbd {
@@ -2112,8 +2105,6 @@ body .first-artifact-tip .btn:focus-visible { box-shadow: 0 0 0 2px var(--surfac
 /* Room for the macOS traffic lights over the rail's top. */
 .sidebar-rail__lights { align-self: stretch; height: 34px; flex-shrink: 0; }
 .app-sidebar .sidebar-rail__btn {
-  width: 36px;
-  height: 36px;
   flex-shrink: 0;
   color: var(--ink-2);
 }
@@ -2440,33 +2431,11 @@ body[data-theme="dark"] .backend-status-control.is-busy .status-text__live {
   background: var(--surface-2);
 }
 
-/* Small chrome button (used in footer + sidebar header where 22px is tight) */
-.chrome-btn--small {
-  width: 22px; height: 22px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: transparent;
-  border: 0;
-  border-radius: var(--r);
-  color: var(--ink-3);
-  cursor: pointer;
-  transition: background var(--dur-glow), color var(--dur-glow), box-shadow var(--dur-glow);
-}
-.chrome-btn--small:hover {
-  color: var(--ink);
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
-}
-body[data-theme="dark"] .chrome-btn--small:hover {
-  color: var(--accent);
-  background: transparent;
-  box-shadow: 0 0 16px rgba(34,211,238,0.25);
-}
-.chrome-btn--small.is-on {
+.btn.chrome-btn--small.is-on {
   color: var(--accent, #5d9287);
   background: color-mix(in srgb, var(--accent, #5d9287) 10%, transparent);
 }
-body[data-theme="dark"] .chrome-btn--small.is-on {
+body[data-theme="dark"] .btn.chrome-btn--small.is-on {
   color: var(--accent);
   background: transparent;
   box-shadow: 0 0 14px rgba(34,211,238,0.30);
@@ -2793,15 +2762,6 @@ li[data-state="failed"] > .takeover__step-mark { border-color: var(--danger); co
      padding-bottom gives the only inset below + / Send (matches pre-alignment). */
   padding: var(--space-1-5) 0 0;
   gap: var(--space-1-5);
-}
-.chat-floating-composer .composer-icon {
-  width: 32px; height: 32px; border-radius: var(--r-8);
-  border: 0; background: transparent;
-  color: var(--ink-2);
-}
-.chat-floating-composer .composer-icon:hover {
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
-  color: var(--ink);
 }
 .chat-floating-composer .send-btn {
   width: 30px; height: 30px; border-radius: var(--r-8);
@@ -3877,20 +3837,7 @@ body[data-theme="dark"] .mshell__drawer-title {
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 2.2em), transparent);
           mask-image: linear-gradient(to bottom, #000 calc(100% - 2.2em), transparent);
 }
-.user-turn-more {
-  display: block;
-  margin-top: var(--space-2);
-  padding: 0;
-  background: transparent;
-  border: 0;
-  font-family: var(--font-body);
-  font-size: var(--text-13);
-  font-weight: 500;
-  color: var(--ink-3);
-  cursor: pointer;
-  transition: color var(--dur-hover) ease;
-}
-.user-turn-more:hover { color: var(--ink); }
+.btn.link.user-turn-more { display: block; margin-top: var(--space-2); font-size: var(--text-13); }
 
 /* In-chat card actions are compact (`sm`, 28px) for a mouse. Touch needs a
    real target, so on a coarse pointer the control itself grows to the 44px
@@ -4817,8 +4764,6 @@ button.artifact-ref-pill:focus-visible { outline: 2px solid color-mix(in srgb, v
 .quick-edit-card-time { flex-shrink: 0; color: var(--ink-4); font-size: var(--text-xs); line-height: 1.6; font-variant-numeric: tabular-nums; }
 .quick-edit-card-row.is-undone .quick-edit-card-summary-text { color: var(--ink-4); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--ink-4) 70%, transparent); }
 .quick-edit-card-tag { flex-shrink: 0; padding: 1px var(--space-1-5); border-radius: var(--r-pill); background: var(--surface-2); color: var(--ink-3); font-size: var(--text-2xs); font-weight: 600; letter-spacing: .02em; text-transform: uppercase; }
-.quick-edit-card-more { align-self: flex-start; margin-left: -6px; height: 22px; padding: 0 var(--space-1-5); border: 0; border-radius: var(--r-8); background: transparent; color: var(--ink-3); font: 500 var(--text-xs)/1 var(--font-body); cursor: pointer; transition: background var(--dur-hover) ease, color var(--dur-hover) ease; }
-.quick-edit-card-more:hover { background: var(--ghost-hover); color: var(--ink); }
 /* Inside the user bubble, under the message (ENG-4227): a small chip on the
    bubble's own fill. The bubble sizes to the wider of the text and the chip,
    so a short message widens to fit it rather than jumping. */

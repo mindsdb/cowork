@@ -1,6 +1,7 @@
 // The top of a doc's page: its title (the doc's, or the tab's in a doc with
 // tabs) and the byline under it, which in a doc of one tab offers "Add tab"
 // (a doc with tabs adds them from its tab rail).
+import Button from '../ui/Button';
 import { useEffect, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { Icon } from '../ui/Icon';
@@ -56,7 +57,7 @@ export default function PageHead({ title, editable, onCommit, onEnter, updatedAt
         <EditedAgo at={updatedAt} />
         {byAgent && (<><span className="doc-byline__dot">·</span><span>{t('page.byAgent')}</span></>)}
         {onAddTab && (
-          <button type="button" className="doc-byline__add" onClick={onAddTab}><Icon of={Plus} size={14} />{t('tabs.add')}</button>
+          <Button variant="subtle" size="xs" className="ml-auto" onClick={onAddTab}><Icon of={Plus} size={14} />{t('tabs.add')}</Button>
         )}
       </div>
     </>

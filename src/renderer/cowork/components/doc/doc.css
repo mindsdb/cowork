@@ -53,8 +53,8 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
 
 /* One reset for the doc's own controls and fields; each rule below adds its
    look. It comes first so those rules win at the same specificity. */
-:is(.doc-header__title--editable, .doc-tab, .doc-tab__title, .doc-tabs__add, .doc-tabs__hide, .doc-tabs-show__btn, .doc-tabstrip__add, .doc-tabstrip__more, .doc-byline__add, .doc-gutter__btn,
-  .doc-check, .doc-cellbtn, .doc-addbtn, .doc-chart__link, .doc-float__btn, .doc-slash__item) {
+:is(.doc-header__title--editable, .doc-tab, .doc-tab__title, .doc-tabs__hide, .doc-tabs-show__btn, .doc-tabstrip__more,
+  .doc-check, .doc-cellbtn, .doc-slash__item) {
   all: unset;
   box-sizing: border-box;
   cursor: pointer;
@@ -71,6 +71,7 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
   box-shadow: var(--sh-popup);
 }
 
+.btn.doc-agent-action { color: var(--doc-accent-ink); font-weight: 600; }
 .btn.doc-iconbtn[aria-pressed="true"] { background: var(--ghost-press); color: var(--ink); }
 
 /* ─── Tabs rail ───────────────────────────────────────────────────────── */
@@ -169,13 +170,6 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
   font: inherit; color: var(--ink);
   border-bottom: 1px solid var(--accent);
 }
-.doc-tabs__add {
-  display: flex; align-items: center; gap: var(--space-1-5);
-  margin-top: var(--space-1-5); padding: 5px 8px;
-  border-radius: var(--r);
-  font-size: var(--doc-small); color: var(--ink-3);
-}
-.doc-tabs__add:hover { background: var(--doc-hover); color: var(--ink); }
 .doc-tabstrip { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-2-5) var(--space-4) 0; }
 /* Tabs on top (a doc theme's `tabs: top`): the first starts at the text's left
    edge, so the strip takes the page's width and gutter. */
@@ -186,11 +180,6 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
 }
 .doc-tabstrip__tabs { display: flex; gap: var(--space-1); min-width: 0; overflow-x: auto; }
 .doc-tabstrip .doc-tab { flex: 0 0 auto; }
-.doc-tabstrip__add {
-  flex: 0 0 auto; display: inline-grid; place-items: center;
-  width: 28px; height: 28px; border-radius: var(--r); color: var(--ink-3);
-}
-.doc-tabstrip__add:hover { background: var(--doc-hover); color: var(--ink); }
 /* A changed tab scrolled past this end of the strip. */
 .doc-tabstrip__more {
   flex: 0 0 auto; display: inline-grid; place-items: center;
@@ -237,12 +226,6 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
   margin-bottom: 22px;
 }
 .doc-byline__dot { color: var(--ink-5); }
-/* "Add tab", quiet at the end of the byline of a doc of one tab. */
-.doc-byline__add {
-  margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-1);
-  padding: var(--space-0-5) var(--space-2); border-radius: var(--r); color: var(--ink-3);
-}
-.doc-byline__add:hover, .doc-byline__add:focus-visible { background: var(--doc-hover); color: var(--ink-2); }
 
 /* The editable root over the blocks: the caret shows, not a focus ring. */
 .doc-blocks { outline: none; }
@@ -284,13 +267,6 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
   transition: opacity 80ms;
 }
 .doc-block:hover > .doc-gutter, .doc-gutter:focus-within, .doc-gutter[data-open="true"] { opacity: 1; }
-.doc-gutter__btn {
-  width: 22px; height: 24px;
-  display: inline-grid; place-items: center;
-  border-radius: var(--r);
-  color: var(--ink-4);
-}
-.doc-gutter__btn:hover { background: var(--doc-hover); color: var(--ink-2); }
 .doc-block--heading > .doc-gutter { top: calc(0.4em); }
 .doc-gutter--locked { opacity: 1; align-items: center; height: 24px; padding-right: var(--space-1); color: var(--accent); }
 
@@ -527,12 +503,6 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
 .doc-date-input { font: inherit; color: var(--ink); width: 100%; }
 .doc-table__foot { display: flex; gap: var(--space-1); padding: var(--space-1); border-top: 1px solid var(--line); }
 .doc-table .doc-table__addcol { width: 34px; min-width: 34px; }
-.doc-addbtn {
-  display: inline-flex; align-items: center; gap: var(--space-1-5);
-  padding: var(--space-1) var(--space-2); border-radius: var(--r);
-  font-size: var(--doc-small); color: var(--ink-3);
-}
-.doc-addbtn:hover { background: var(--doc-hover); color: var(--ink); }
 
 /* ─── Charts ──────────────────────────────────────────────────────────── */
 
@@ -548,9 +518,6 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
    scrolls under its header instead of stretching the chart. */
 .doc-chart__data .doc-table-wrap { margin: var(--space-2) 0 var(--space-2) calc(-1 * var(--doc-inset)); max-height: 360px; overflow: auto; }
 .doc-chart__data .doc-table thead th { position: sticky; top: 0; z-index: 1; }
-.doc-chart__link { color: var(--ink-2); text-decoration: underline; text-underline-offset: 2px; }
-.doc-chart__link:hover { color: var(--ink); }
-.doc-chart__link:focus-visible { box-shadow: 0 0 0 2px var(--accent-glow); border-radius: var(--r-sm); }
 .doc-chart__legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--doc-inset); font-size: var(--text-xs); color: var(--ink-2); margin: var(--space-0-5) 0 var(--space-1-5); }
 .doc-chart__key { display: inline-flex; align-items: center; gap: var(--space-1-5); }
 .doc-chart__swatch { width: 10px; height: 10px; border-radius: var(--r-sm); }
@@ -591,6 +558,8 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
 /* ─── Floating toolbars & menus ───────────────────────────────────────── */
 
 .doc-float {
+  /* Match placeFloat's 8px viewport margins. */
+  max-width: calc(100vw - 2 * var(--space-2));
   position: fixed;
   z-index: 80;
   display: flex;
@@ -600,16 +569,10 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
   border-radius: var(--r-lg);
   animation: doc-in var(--dur-popover-in) var(--ease-out);
 }
+.doc-float[role="toolbar"] { flex-wrap: wrap; }
+.doc-float[role="toolbar"] > .btn { flex-shrink: 0; }
 @keyframes doc-in { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: none; } }
 .doc-float__sep { width: 1px; height: 18px; background: var(--line); margin: 0 var(--space-1); }
-.doc-float__btn {
-  height: 28px; min-width: 28px; padding: 0 var(--space-1-5);
-  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1-5);
-  border-radius: var(--r);
-  font-size: var(--doc-small); color: var(--ink-2);
-}
-.doc-float__btn:hover { background: var(--doc-hover); color: var(--ink); }
-.doc-float__btn--agent { color: var(--doc-accent-ink); font-weight: 600; }
 .doc-float__input {
   height: 28px; width: 280px; padding: 0 var(--space-2);
   font-size: var(--doc-small); color: var(--ink);
@@ -623,7 +586,7 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
 }
 .doc-ask__row { display: flex; align-items: center; gap: var(--space-1-5); }
 .doc-ask__input {
-  flex: 1;
+  flex: 1; min-width: 0;
   min-height: 32px; padding: var(--space-1-5) var(--space-2);
   border-radius: var(--r);
   border: 1px solid var(--line-2);

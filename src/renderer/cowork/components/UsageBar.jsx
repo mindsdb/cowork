@@ -1,3 +1,4 @@
+import Button from './ui/Button';
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { Icon } from './ui/Icon';
@@ -85,9 +86,8 @@ export default function UsageBar({ warning, isBillingOwner = false, usageKnown =
         {actions.length > 0 && (
           <span className="flex flex-wrap gap-x-3 mt-0.5">
             {actions.map((a) => (
-              <button
+              <Button variant="link"
                 key={a.key}
-                type="button"
                 onClick={() => {
                   if (usageActions.isUpgrade(a)) {
                     usageActions.openUpgrade(a, 'usage_bar');
@@ -101,20 +101,18 @@ export default function UsageBar({ warning, isBillingOwner = false, usageKnown =
                   trackBillingOpened(a.key === 'turnOnBalanceUse' ? 'balance_use_off' : trigger);
                   host.openExternal(consoleLink(usageActionUrl(a, { isBillingOwner })));
                 }}
-                className="border-0 bg-transparent p-0 m-0 font-body text-13 font-semibold underline underline-offset-2 text-[color:inherit] cursor-pointer hover:opacity-80"
-              >{a.label}</button>
+              >{a.label}</Button>
             ))}
           </span>
         )}
-        <button
-          type="button"
+        <Button variant="subtle" size="sm" icon
           onClick={() => dismiss(keyOf(shown))}
           aria-label={t('ui.toast.dismiss')}
           title={t('ui.toast.dismiss')}
-          className="absolute top-1 right-1.5 inline-flex items-center justify-center w-7 h-7 rounded-md border-0 bg-transparent text-[color:inherit] opacity-70 cursor-pointer hover:opacity-100 hover:bg-[rgba(127,127,127,0.12)]"
+          className="absolute top-1 right-1.5 usage-dismiss"
         >
           <Icon of={X} size={14} />
-        </button>
+        </Button>
       </div>
     </>
   );

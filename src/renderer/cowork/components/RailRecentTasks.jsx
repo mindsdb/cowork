@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Popover } from '@base-ui/react/popover';
-import { Tooltip } from './ui';
+import { Button, Tooltip } from './ui';
 import { useTranslation } from '../../lib/i18n';
 
 /* The collapsed rail's conversations button with a peek at the latest ones:
@@ -82,9 +82,8 @@ export default function RailRecentTasks({ icon, label, active = false, tasks, se
   };
 
   const button = (
-    <button
-      type="button"
-      className={`icon-btn sidebar-rail__btn [-webkit-app-region:no-drag]${active || open ? ' active' : ''}`}
+    <Button variant="subtle" size="lg" icon
+      className={`sidebar-rail__btn [-webkit-app-region:no-drag]${active || open ? ' active' : ''}`}
       aria-label={label}
       aria-current={active ? 'page' : undefined}
       onClick={() => go(onViewAll)}
@@ -92,7 +91,7 @@ export default function RailRecentTasks({ icon, label, active = false, tasks, se
       onMouseLeave={tasks.length ? hoverOut : undefined}
     >
       {icon}
-    </button>
+    </Button>
   );
   // Nothing to peek at: the plain rail button, with its tooltip.
   if (!tasks.length) return <Tooltip content={label} side="right">{button}</Tooltip>;
@@ -111,13 +110,11 @@ export default function RailRecentTasks({ icon, label, active = false, tasks, se
           >
             <div className="flex items-center justify-between gap-2 px-4 pt-3 pb-2">
               <Popover.Title className="m-0 text-sm font-medium text-ink-3">{t('search.recentTasks')}</Popover.Title>
-              <button
-                type="button"
-                className="bg-transparent border-0 p-0 cursor-pointer font-body text-sm text-ink-3 hover:text-accent"
+              <Button variant="link" size="sm"
                 onClick={() => go(onViewAll)}
               >
                 {t('sidebar.viewAll')}
-              </button>
+              </Button>
             </div>
             <ul className="m-0 px-1.5 pb-1.5 list-none">
               {tasks.map((task) => (

@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Ellipsis, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Plus } from 'lucide-react';
 import { Icon } from '../ui/Icon';
-import { Menu, Tooltip } from '../ui';
+import { Button, Menu, Tooltip } from '../ui';
 import { useTranslation } from '../../../lib/i18n';
 
 const TABS_HIDDEN_KEY = 'cowork:doc-tabs-hidden:v1';
@@ -195,7 +195,7 @@ export function TabStrip({ tabs, activeId, onSelect, idBase, onAdd, unseen, edit
                   open={menuFor === tab.id}
                   onOpenChange={(o) => setMenuFor(o ? tab.id : null)}
                   ariaLabel={t('tabs.menu', { title: tab.title })}
-                  trigger={<button type="button" className="doc-gutter__btn" aria-label={t('tabs.options', { title: tab.title })}><Icon of={Ellipsis} size={14} /></button>}
+                  trigger={<Button variant="subtle" size="xxs" icon aria-label={t('tabs.options', { title: tab.title })}><Icon of={Ellipsis} size={14} /></Button>}
                   items={tabMenuItems({ tabs, index: i, activeId, apply, onSelect, onRename: () => setRenaming(tab.id), t, vertical: false })}
                 />
               </span>
@@ -205,7 +205,7 @@ export function TabStrip({ tabs, activeId, onSelect, idBase, onAdd, unseen, edit
       </div>
       {edge('right')}
       {onAdd && (
-        <button type="button" className="doc-tabstrip__add" aria-label={t('tabs.add')} onClick={onAdd}><Icon of={Plus} size={14} /></button>
+        <Button variant="subtle" size="sm" icon className="shrink-0" aria-label={t('tabs.add')} onClick={onAdd}><Icon of={Plus} size={14} /></Button>
       )}
     </div>
   );
@@ -266,7 +266,7 @@ export function TabRail({ tabs, activeId, unseen, editable, onSelect, apply, idB
                   open={menuFor === tab.id}
                   onOpenChange={(o) => setMenuFor(o ? tab.id : null)}
                   ariaLabel={t('tabs.menu', { title: tab.title })}
-                  trigger={<button type="button" className="doc-gutter__btn" aria-label={t('tabs.options', { title: tab.title })}><Icon of={Ellipsis} size={14} /></button>}
+                  trigger={<Button variant="subtle" size="xxs" icon aria-label={t('tabs.options', { title: tab.title })}><Icon of={Ellipsis} size={14} /></Button>}
                   items={tabMenuItems({ tabs, index: i, activeId, apply, onSelect, onRename: () => setRenaming(tab.id), t, vertical: true })}
                 />
               </span>
@@ -275,7 +275,7 @@ export function TabRail({ tabs, activeId, unseen, editable, onSelect, apply, idB
         ))}
       </div>
       {editable && addable && (
-        <button type="button" className="doc-tabs__add" onClick={add}><Icon of={Plus} size={14} /> {t('tabs.add')}</button>
+        <Button variant="subtle" size="sm" className="mt-1.5 justify-start" onClick={add}><Icon of={Plus} size={14} /> {t('tabs.add')}</Button>
       )}
     </nav>
   );

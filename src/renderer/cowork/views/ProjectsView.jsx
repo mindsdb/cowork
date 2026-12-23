@@ -495,14 +495,13 @@ function ProjectDetail({
               {!showMobileContext && topShortcuts}
               {!showMobileContext && (
                 <Tooltip content={t('projectsView.expandPanel')}>
-                  <button
-                    type="button"
+                  <Button variant="subtle" size="sm" icon
                     onClick={() => setRailOpen(true)}
                     aria-label={t('projectsView.expandPanel')}
-                    className="project-detail-rail-toggle w-7 h-7 rounded-md inline-grid place-items-center cursor-pointer bg-transparent hover:bg-surface-2 border-0 text-ink-3 hover:text-ink [-webkit-app-region:no-drag]"
+                    className="project-detail-rail-toggle [-webkit-app-region:no-drag]"
                   >
                     {Ico.panelExpandLeft(16)}
-                  </button>
+                  </Button>
                 </Tooltip>
               )}
             </div>
@@ -628,14 +627,13 @@ function ProjectDetail({
             {railOpen && shareControl}
             {topShortcuts}
             <Tooltip content={t('projectsView.collapsePanel')}>
-              <button
-                type="button"
+              <Button variant="subtle" size="sm" icon
                 onClick={() => setRailOpen(false)}
                 aria-label={t('projectsView.collapsePanel')}
-                className="project-detail-rail-toggle cursor-pointer bg-transparent hover:bg-surface-2 border-0 w-[26px] h-[26px] rounded-md inline-grid place-items-center text-ink-3 hover:text-ink [-webkit-app-region:no-drag]"
+                className="project-detail-rail-toggle [-webkit-app-region:no-drag]"
               >
                 {Ico.panelCollapseRight(16)}
-              </button>
+              </Button>
             </Tooltip>
           </div>
           <WorkingFolderBox project={project} />

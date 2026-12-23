@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useRef, useState, useInsertionEffect } from 'react';
 import clsx from 'clsx';
 import Ico from '../Icons';
-import { Tooltip } from '../ui';
+import { Button, Tooltip } from '../ui';
 import {
   addConversationFolder,
   listConversationFolderFiles,
@@ -94,17 +94,13 @@ function FolderCard({ folder, expanded, onToggle, onRequestRemove, filesState })
           )}
         </span>
         <Tooltip content={t('rail.workingFolders.removeTooltip')}>
-          <button
-            type="button"
+          <Button variant="subtle" size="xxs" icon
             aria-label={t('rail.workingFolders.removeAriaLabel', { name: folder.name || folder.path })}
             onClick={() => onRequestRemove(folder)}
-            className={clsx(
-              'inline-flex items-center justify-center rounded bg-transparent border-0 p-0 cursor-pointer',
-              'text-ink-4 hover:text-danger opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity',
-            )}
+            className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
           >
             {Ico.trash(14)}
-          </button>
+          </Button>
         </Tooltip>
       </div>
       {expanded && folder.available && (
@@ -241,21 +237,15 @@ export function ChatFoldersSection({ conversationId, refreshKey = 0 }) {
           {t('rail.workingFolders.title')}{folders.length > 1 ? ` · ${folders.length}` : ''}
         </span>
         <Tooltip content={t('rail.workingFolders.add')}>
-          <button
-            type="button"
+          <Button variant="subtle" size="xxs" icon
             aria-label={t('rail.workingFolders.add')}
+            className="has-disabled-hint"
             title={adding ? t('rail.workingFolders.adding') : undefined}
             disabled={adding}
             onClick={addFolder}
-            className={clsx(
-              'inline-flex items-center justify-center h-5 w-5 rounded',
-              'text-ink-4 hover:text-ink hover:bg-surface-2',
-              'transition-colors bg-transparent border-0 cursor-pointer',
-              'disabled:opacity-50 disabled:cursor-wait',
-            )}
           >
             {Ico.plus(14)}
-          </button>
+          </Button>
         </Tooltip>
       </div>
       {actionError && <p className="text-xs px-1 pb-0.5 text-danger">{actionError}</p>}

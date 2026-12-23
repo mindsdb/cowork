@@ -16,6 +16,7 @@
 // Variants:
 //   default       neutral, quiet          (surface + hairline border)
 //   primary       accent, prominent       (filled accent — the main CTA)
+//   link          inline text action, inherits the surrounding type by default
 //   tinted        accent, quiet           (faint accent wash)
 //   subtle        ghost                   (borderless until hover)
 //   danger        destructive, quiet      (red label; reddens on hover)
@@ -34,7 +35,7 @@ import { forwardRef } from 'react';
 import { Button as BaseButton } from '@base-ui/react/button';
 import type { ComponentPropsWithoutRef, ComponentRef } from 'react';
 
-export type ButtonVariant = 'default' | 'primary' | 'subtle' | 'tinted' | 'danger' | 'danger-solid';
+export type ButtonVariant = 'default' | 'primary' | 'subtle' | 'link' | 'tinted' | 'danger' | 'danger-solid';
 export type ButtonSize = 'xxs' | 'xs' | 'sm' | 'md' | 'lg' | 'xl';
 
 // Extend Base UI's Button props (which include `render`, native button attrs,
@@ -50,7 +51,7 @@ export interface ButtonProps
   className?: string;
 }
 
-const VARIANTS = new Set<ButtonVariant>(['default', 'primary', 'subtle', 'tinted', 'danger', 'danger-solid']);
+const VARIANTS = new Set<ButtonVariant>(['default', 'primary', 'subtle', 'link', 'tinted', 'danger', 'danger-solid']);
 const SIZES = new Set<ButtonSize>(['xxs', 'xs', 'sm', 'md', 'lg', 'xl']);
 
 const Button = forwardRef<ComponentRef<typeof BaseButton>, ButtonProps>(function Button({

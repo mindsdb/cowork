@@ -286,7 +286,7 @@ function SourceData({ table, columns, editable, onOps, onShowTable }) {
     <div className="doc-chart__data">
       <div className="doc-chart__sub">
         {t('chart.editsTable')}{' '}
-        <button type="button" className="doc-chart__link" onClick={() => onShowTable?.(table.id)}>{t('chart.showTable')}</button>
+        <Button variant="link" onClick={() => onShowTable?.(table.id)}>{t('chart.showTable')}</Button>
       </div>
       <TableBlock block={tableOfSource(table, columns)} editable={editable} fixedColumns
         onOps={(ops) => (ops.some((op) => takesName(table, op)) ? false : onOps(ops))} />
@@ -398,7 +398,7 @@ export default function ChartBlock({ block, tab, editable, locked, onOps, onShow
             <div className="mt-2">
               <Menu
                 ariaLabel={t('chart.drawFrom')}
-                trigger={<button type="button" className="doc-addbtn"><Icon of={Table2} size={14} /> {t('chart.useTable')}</button>}
+                trigger={<Button variant="subtle" size="sm"><Icon of={Table2} size={14} /> {t('chart.useTable')}</Button>}
                 items={tablesHere.map((tbl, i) => ({
                   key: tbl.id,
                   label: t('chart.tableOption', { number: i + 1, columns: tbl.columns.map((c) => c.name).slice(0, 4).join(', ') }),

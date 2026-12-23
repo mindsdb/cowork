@@ -124,16 +124,15 @@ function SentImages({ images }) {
 // composer's ghost-button treatment at reply size.
 function ReplyAction({ icon, label, onClick, disabled = false, busy = false }) {
   return (
-    <button
-      type="button"
-      className="artifact-quick-edit-action"
+    <Button variant="subtle" size="xxs"
+      className="whitespace-nowrap"
       disabled={disabled || busy}
       aria-busy={busy || undefined}
       onClick={onClick}
     >
       {busy ? <Spinner /> : icon}
       <span>{label}</span>
-    </button>
+    </Button>
   );
 }
 
