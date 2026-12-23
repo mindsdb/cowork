@@ -571,7 +571,7 @@ export default function DocCanvas({
       </EditRootContext.Provider>
 
       {editable && (
-        <div style={{ minHeight: 120, cursor: 'text' }} onMouseDown={(e) => { e.preventDefault(); startWriting(); }} aria-hidden="true">
+        <div className="cursor-text" style={{ minHeight: 120 }} onMouseDown={(e) => { e.preventDefault(); startWriting(); }} aria-hidden="true">
           {/* A tab with nothing in it yet (one just added from the rail) said nothing at all. */}
           {!blocks.length && <p className="doc-empty-hint">{t('block.startWriting')}</p>}
         </div>

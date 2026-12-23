@@ -4,7 +4,6 @@ import { factoryLaunch } from '../../../platform/host';
 import { agentNamesTogether } from '../agents/agentNames';
 import { useToastManager } from '../../components/ui/Toast';
 import { useWorkItemActions, type ConfirmedAsk, type LifecycleActions } from '../keys/workItemActions';
-import { requestTodoStart } from '../start/todoStart';
 import { initialChoice, WorkItemCloseDialog, type CloseDialogState } from './WorkItemCloseDialog';
 import { lifecycleJournal, type LifecycleOperation, type PendingCheck, type SelectedStop } from './workItemLifecycleJournal';
 import { canMoveWorkItem, isOpenWorkItem, runningAgents, stopKey } from './inboxModel';
@@ -528,16 +527,12 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
       },
       /* A to-do's Done: the sidecar moves a Draft to-do with no checks, so no dialog opens. */
       markDone: id => { if (itemOf(id)?.item_type === 'todo' && allowed([id], 'done')) begin('done', [id]); },
-      start: id => {
-        const item = itemOf(id);
-        if (item?.item_type === 'todo' && item.state === 'draft') requestTodoStart(item);
-      },
     };
   });
   useLayoutEffect(() => {
     registerLifecycle?.({ close: (ids, handoff, confirmed) => commands.current?.close(ids, handoff, confirmed) ?? false, drop: ids => commands.current?.drop(ids),
       reopen: id => commands.current?.reopen(id), inspect: id => commands.current?.inspect(id),
-      markDone: id => commands.current?.markDone(id), start: id => commands.current?.start(id) });
+      markDone: id => commands.current?.markDone(id) });
     return () => registerLifecycle?.(undefined);
   }, [registerLifecycle]);
 

@@ -151,7 +151,10 @@ describe("an Anton agent's artifact link", { timeout: 30_000 }, () => {
     // From the Artifacts route, which reads the app's list again, so the viewer shows the list's card.
     await user.click(within(first).getByRole('button', { name: 'Close viewer' }));
     spies.appArtifacts = [{ ...dashboard, title: 'Sync dashboard, as the list has it' }];
+    // A click on Factory opens New work item, so the user goes back to Agents.
     await user.click((await screen.findAllByRole('button', { name: /^Factory/ }))[0]);
+    const again = await screen.findByRole('navigation', { name: 'Factory' });
+    await user.click(within(again).getByRole('button', { name: /^Agents/ }));
     await user.click(await screen.findByRole('button', { name: 'Sync dashboard' }));
     await waitFor(() => expect(screen.getByRole('dialog', { name: 'Artifact viewer' }))
       .toHaveTextContent('Sync dashboard, as the list has it'));

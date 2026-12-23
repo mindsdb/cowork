@@ -126,6 +126,19 @@ export const homeDir: string = (isElectron && bridge.homeDir) || '';
 export const supportsDocumentPreview: boolean =
   isWeb || bridge.supportsDocumentPreview === true;
 
+/* Whether this shell gives an artifact frame only its own artifact's server
+   routes, by the name it registers for the frame. An older shell, and the
+   web, have no registration: their frames mount without a name. */
+export const registersArtifactFrames: boolean =
+  isElectron && typeof bridge.registerArtifactFrame === 'function';
+
+/* The name to mount an artifact frame at `url` with, or null when the shell
+   grants that URL nothing (it names no artifact route of the local server).
+   Only where registersArtifactFrames is true. */
+export function registerArtifactFrame(url: string): Promise<string | null> {
+  return bridge.registerArtifactFrame(url);
+}
+
 /* Whether this shell hosts the in-app browser: Electron's own Chromium, shown
    natively in the browser pane. Only a desktop shell whose preload reports
    exactly true and exposes the browser bridge does, so an older shell shows no
@@ -2940,6 +2953,8 @@ export const host = {
   codeModeAvailable,
   homeDir,
   supportsDocumentPreview,
+  registersArtifactFrames,
+  registerArtifactFrame,
   supportsInAppBrowser,
   supportsComputerControl,
   computerHelperMissing,

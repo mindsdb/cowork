@@ -208,9 +208,7 @@
     },
     "approvedPickUnavailable": "Le opzioni approvate non sono disponibili con il modello o l’ambiente di esecuzione attuale.",
     "prefillUnavailable": "Impossibile caricare le scelte iniziali.",
-    "newDraft": "Avvia un altro elemento di lavoro",
-    "proposalChanged": "La richiesta di avvio è cambiata. Controlla le opzioni e fai di nuovo clic su Avvia.",
-    "title": "Avvia lavoro",
+    "title": "Nuovo elemento di lavoro",
     "description": "Descrivi il lavoro o incolla il link a un ticket di Linear o GitHub",
     "placeholder": "Correggere il test di accesso instabile",
     "kind": "Tipo di lavoro",
@@ -220,8 +218,8 @@
     "noKindLead": "Se non scegli un tipo, Pianificazione ne propone uno al passaggio di consegne, e puoi cambiarlo nella pagina dell’elemento di lavoro.",
     "noKindShort": "Pianificazione ne propone uno",
     "offReasons": {
-      "project": "Scegli un progetto per avviare.",
-      "text": "Descrivi il lavoro per avviare."
+      "project": "Scegli un progetto per creare l’elemento di lavoro.",
+      "text": "Descrivi il lavoro per crearlo."
     },
     "model": "Modello",
     "effort": "Impegno",
@@ -237,11 +235,14 @@
     "projectReadFailedBody": "Avvia resta disattivato finché Cowork non riesce a leggerli.",
     "preparing": "Preparazione",
     "start": "Avvia",
+    "create": "Crea",
     "runsOn": "Funziona con",
     "retry": "Riprova",
-    "createFailed": "Impossibile avviare questa attività. Riprova.",
-    "signedOut": "Accedi a Cowork per avviare il lavoro.",
+    "newDraft": "Scrivi un altro elemento di lavoro",
+    "createFailed": "Impossibile creare questo elemento di lavoro. Riprova.",
+    "signedOut": "Accedi a Cowork per creare un elemento di lavoro.",
     "answerFailed": "Impossibile avviare questo agente. Riprova.",
+    "proposalChanged": "La richiesta di avvio è cambiata. Controlla le opzioni e fai di nuovo clic su Avvia.",
     "kindLabels": {
       "feature": "Funzionalità",
       "small_fix": "Piccola correzione",
@@ -260,14 +261,14 @@
     "errors": {
       "projectUnavailable": "Scegli un progetto disponibile e riprova.",
       "signIn": "Accedi a Cowork e riprova.",
-      "reopen": "Riapri il modulo di avvio nella finestra di Cowork e riprova.",
+      "reopen": "Riapri \"Nuovo elemento di lavoro\" nella finestra di Cowork e riprova.",
       "invalidInput": "Controlla la descrizione e le impostazioni dei repository del progetto, poi riprova.",
       "existingItem": "Questa richiesta è già associata a un elemento di lavoro. Aprilo dalla posta in arrivo.",
-      "updatePageNotFound": "Questa pagina non è più nella raccolta. Rimuovi il suo indirizzo per avviare senza di essa.",
-      "updatePageNotInText": "L’indirizzo della pagina non è più nel testo, quindi l’agente verrebbe avviato senza di essa. Aggiungilo di nuovo, poi fai clic su Avvia.",
+      "updatePageNotFound": "Questa pagina non è più nella raccolta. Rimuovi il suo indirizzo per creare l’elemento di lavoro senza di essa.",
+      "updatePageNotInText": "L’indirizzo della pagina non è più nel testo, quindi l’agente verrebbe avviato senza di essa. Aggiungilo di nuovo, poi fai clic su Crea.",
       "notADraftTodo": "Questo elemento da fare è già stato avviato o chiuso.",
       "todoGone": "Questo elemento da fare non esiste più.",
-      "modeChanged": "La modalità del progetto è cambiata dopo che questa finestra l’ha mostrata, quindi non è stato avviato nulla. Controlla la modalità, poi fai clic su Avvia."
+      "modeChanged": "La modalità del progetto è cambiata dopo che questa finestra l’ha mostrata, quindi non è stato creato nulla. Controlla la modalità, poi fai clic su Crea."
     },
     "prFixRefusals": {
       "pr_link_missing": "Incolla un link alla tua PR per usare Correggi la mia PR.",
@@ -285,23 +286,11 @@
       "invalid_argument": "Impossibile salvare la nota di questo elemento da fare: la raccolta ha rifiutato il testo."
     },
     "todo": {
-      "starts": "Avvia l’elemento da fare: {title}",
-      "drop": "Avvia senza questo elemento da fare",
-      "open": "Aprilo",
-      "noteUnreadable": "Impossibile leggere la nota di questo elemento da fare. Riprova."
+      "noteUnreadable": "Impossibile leggere la nota di questo elemento da fare. Riprova.",
+      "modeChanged": "La modalità di questo elemento da fare è cambiata dopo che la pagina l’ha mostrata, quindi non è stato avviato nulla. Controlla la modalità, poi fai clic su Avvia."
     },
     "editInSkills": "Modifica in Competenze",
     "forThisProject": "per questo progetto",
-    "coordinator": {
-      "starts": "Avvia fa partire anche il coordinatore di {project}.",
-      "resumes": "Avvia riprende anche il coordinatore di {project}.",
-      "missed": "Il coordinatore di {project} non si è avviato.",
-      "openPage": "Apri la sua pagina per avviarlo.",
-      "changed": "Il coordinatore di {project} è cambiato. Controlla il suggerimento di Avvia, poi fai clic su Avvia.",
-      "unprepared": "Il coordinatore di {project} non ha ricevuto il nuovo lavoro. Puoi comunque avviare Pianificazione.",
-      "prepares": "Il coordinatore di {project} prepara il nuovo lavoro prima che parta Pianificazione.",
-      "suggests": "Il coordinatore di {project} suggerisce queste scelte."
-    },
     "mode": {
       "menu": "Modalità di questo elemento di lavoro",
       "pill": "Modalità: {mode}",
@@ -310,13 +299,14 @@
         "manual": "Ti aspetta a ogni richiesta.",
         "auto": "La modalità auto di Claude Code decide le richieste che può. Linear, GitHub e push ti aspettano ancora."
       }
-    }
+    },
+    "cloneBodyNamed": "{agent} lavora in una copia locale, e questo Mac non ne ha ancora una di: {repositories}. Avvia resta disattivato finché manca."
   },
   "trySample": {
     "title": "Provalo su un esempio",
-    "body": "Clona il repository pubblico mindsdb/factory-sample in {folder}, crea un progetto di esempio e compila il riquadro Start con una piccola correzione. Se hai un solo account GitHub su github.com, il progetto di esempio riceve anche quello. Non parte nulla finché non fai clic su Start.",
+    "body": "Clona il repository pubblico mindsdb/factory-sample in {folder}, crea un progetto di esempio e compila questo riquadro con una piccola correzione. Se hai un solo account GitHub su github.com, il progetto di esempio riceve anche quello. Non viene creato nulla finché non fai clic su Crea.",
     "cloning": "Clonazione di mindsdb/factory-sample in {folder}…",
-    "ready": "L’esempio è in {folder} e il riquadro Start contiene una piccola correzione sul suo progetto. Fai clic su Start quando sei pronto.",
+    "ready": "L’esempio è in {folder} e questo riquadro contiene una piccola correzione sul suo progetto. Fai clic su Crea quando sei pronto.",
     "account": "Cowork ha aggiunto il tuo account GitHub {account} al progetto di esempio, così i suoi agenti e le sue attività accedono a GitHub con questo account. Puoi cambiare l’account nelle Impostazioni del progetto.",
     "failed": "Impossibile preparare l’esempio. Non è stato creato alcun progetto.",
     "button": "Prova",
@@ -1416,7 +1406,7 @@
     "layoutUnavailable": "Impossibile leggere o salvare la disposizione dell’area di lavoro.",
     "shortcuts": "Posta in arrivo {inbox} · Agenti {agents} · Libreria {library} · Nascondi la barra laterale {sidebar}",
     "label": "Factory",
-    "startWork": "Avvia lavoro",
+    "new": "Nuovo",
     "agents": "Agenti",
     "coordinator": "Coordinamento",
     "rowNotOnBuild": "{label}: non ancora in questa versione",
@@ -1429,8 +1419,6 @@
     "backTo": "Torna a",
     "history": "Cronologia",
     "whereYouAre": "Dove ti trovi",
-    "welcome": "Benvenuto",
-    "welcomeTitle": "Inizia il tuo primo elemento di lavoro",
     "tabs": "Schede",
     "closeTab": "Chiudi {title}",
     "moreTabs": "Altre {count}",
@@ -1968,7 +1956,7 @@
     "for": "Per",
     "allProjects": "tutti i tuoi progetti",
     "editSkills": "Modifica in Competenze",
-    "intro": "Ogni tipo di lavoro corrisponde a una competenza. La sua riga imposta le scelte di «Pianificazione» con gli stessi menu della finestra di avvio e la modalità iniziale dei nuovi elementi di lavoro, a meno che la finestra di avvio del progetto non abbia conservato una scelta di modalità.",
+    "intro": "Ogni tipo di lavoro corrisponde a una competenza. La sua riga imposta le scelte di «Pianificazione» con gli stessi menu di «Nuovo elemento di lavoro» e la modalità iniziale dei nuovi elementi di lavoro, a meno che «Nuovo elemento di lavoro» non abbia conservato una scelta di modalità per il progetto.",
     "projectPriority": "La riga specifica di questo progetto ha la precedenza sulla tua riga valida per tutti i progetti.",
     "enginePriority": "Una riga di questa tabella ha la precedenza sulle impostazioni predefinite della modalità Codice del progetto.",
     "kind": "Tipo",
@@ -2168,7 +2156,7 @@
     "titleField": "Titolo dell’elemento da fare",
     "placeholder": "Cosa c’è da fare?",
     "escHint": "Esc conserva quello che hai scritto per la prossima volta",
-    "startWork": "Avvia lavoro",
+    "addAndOpen": "Aggiungi e apri",
     "add": "Aggiungi",
     "priority": "Priorità",
     "due": "Scadenza",

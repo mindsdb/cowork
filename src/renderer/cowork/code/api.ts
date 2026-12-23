@@ -302,6 +302,7 @@ export interface CodingSession {
   workspace_kind: 'git_worktree' | 'local_copy' | 'direct_folder';
   /** Absent on tasks created before modes were recorded; those are all isolated. */
   workspace_mode?: WorkspaceMode | null;
+  windows_local_identity?: [number, number] | null;
   workspaces?: TaskWorkspace[];
   repository_root?: string | null;
   base_revision?: string | null;
@@ -1011,6 +1012,10 @@ const liveCodingApi = {
     return requestJson<WorkspaceModeOptions>(`/workspace-modes${suffix}`);
   },
   setupWindowsLocal: (path: string | undefined, projectId?: string) => requestJson<WorkspaceModeOptions>('/workspace/windows-local', {
+    method: 'POST', body: JSON.stringify(projectId ? { project_id: projectId } : { path }),
+  }),
+  // Shows Windows' administrator prompt.
+  setupWindowsSandboxForFolder: (path: string | undefined, projectId?: string) => requestJson<WorkspaceModeOptions>('/workspace/windows-sandbox', {
     method: 'POST', body: JSON.stringify(projectId ? { project_id: projectId } : { path }),
   }),
   initializeGit: (path: string | undefined, projectId?: string) => requestJson<WorkspaceModeOptions>('/workspace/initialize-git', {

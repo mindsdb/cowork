@@ -212,7 +212,7 @@ export const PLAN_LINES: Readonly<Record<PlanLineKind, string>> = {
   keep_planning: KEEP_PLANNING_LINE,
 };
 /* The lines desktop main types into the project's coordinator: the Start
-   box's Start on a new work item, and Capture's Add or Start work on a new
+   box's Create on a new work item, and Capture's Add or Add and open on a new
    to-do. `{short_id}` stands for the id's first eight characters. Mirrored
    as COORDINATOR_PREPARE_LINE and COORDINATOR_SUGGEST_LINE in
    cowork-server's cowork/factory/send_record_contracts.py. */

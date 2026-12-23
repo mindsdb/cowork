@@ -1,10 +1,11 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
+import { fetchArtifacts } from '../../api';
 import { ProjectCard, ProjectRow, visibleStats } from './ProjectCard.jsx';
 
 vi.mock('../../api', () => ({
   fetchMemory: () => Promise.resolve({}),
-  fetchArtifacts: () => Promise.resolve([]),
+  fetchArtifacts: vi.fn(async () => []),
   countNonEmptyMemory: () => 0,
 }));
 
@@ -100,4 +101,28 @@ describe.each([
     render(<Component project={project} tasks={[]} scheduled={scheduled} />);
     expect(screen.getByText('1 schedule')).toBeInTheDocument();
   });
+});
+
+it('refreshes the artifact count for a new project ID at the same path', async () => {
+  const project = { id: 'p1', name: 'alpha', path: '/p/alpha' };
+  const artifacts = [{ projectId: 'p1' }, { projectId: 'p2' }, { projectId: 'p2' }];
+  fetchArtifacts.mockClear().mockResolvedValueOnce(artifacts).mockResolvedValueOnce(artifacts);
+  const { rerender } = render(<ProjectCard project={project} />);
+  expect(await screen.findByText('1 artifact')).toBeInTheDocument();
+  rerender(<ProjectCard project={{ ...project }} />);
+  expect(fetchArtifacts).toHaveBeenCalledTimes(1);
+  rerender(<ProjectCard project={{ ...project, id: 'p2' }} />);
+  expect(await screen.findByText('2 artifacts')).toBeInTheDocument();
+});
+
+it('ignores a late artifact failure from the previous project', async () => {
+  let rejectPrevious;
+  const previous = new Promise((_, reject) => { rejectPrevious = reject; });
+  fetchArtifacts.mockReturnValueOnce(previous).mockResolvedValueOnce([{ projectId: 'p2' }]);
+  const project = { id: 'p1', name: 'alpha', path: '/p/alpha' };
+  const { rerender } = render(<ProjectCard project={project} />);
+  rerender(<ProjectCard project={{ ...project, id: 'p2' }} />);
+  expect(await screen.findByText('1 artifact')).toBeInTheDocument();
+  await act(async () => { rejectPrevious(new Error('late failure')); });
+  expect(screen.getByText('1 artifact')).toBeInTheDocument();
 });

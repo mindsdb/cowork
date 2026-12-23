@@ -438,6 +438,10 @@ export function signOffAgent(entry: Pick<ControlEntry, 'item' | 'agents'>, event
     change of kind, leads Overview with its own Start, so the page keeps one
     Start. */
 export function showsDraftFrame(entry: ControlEntry): boolean {
-  return entry.item.item_type === 'work_item' && entry.item.state === 'draft' && entry.agents.length === 0
-    && !entry.asks.some(ask => ask.state === 'open' && ask.kind === 'next_agent');
+  return entry.item.item_type === 'work_item' && entry.item.state === 'draft' && entry.agents.length === 0 && !awaitsNextAgent(entry);
+}
+
+/** Whether an open next-agent ask waits for the user's Start on the work item. */
+export function awaitsNextAgent(entry: Pick<ControlEntry, 'asks'>): boolean {
+  return entry.asks.some(ask => ask.state === 'open' && ask.kind === 'next_agent');
 }

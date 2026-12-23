@@ -1,9 +1,9 @@
 /*
- * A coordinator go the Start box recorded but couldn't launch: a held
- * refusal (isHeldRefusal), such as a launch check that warns, leaves the go on
- * its ask. The coordinator's panel takes it up, so its Start launches that
- * same ask again through the start card's checks, and the Start box's next
- * Start in the project launches it rather than recording another go.
+ * A coordinator go a bring recorded but couldn't launch: a held refusal
+ * (isHeldRefusal), such as a launch check that warns, leaves the go on its
+ * ask. The coordinator's panel takes it up, so its Start launches that same
+ * ask again through the start card's checks, and the project's next bring
+ * launches it rather than recording another go.
  */
 import type { FactoryStartPick } from '../../../../shared/factory-contract';
 

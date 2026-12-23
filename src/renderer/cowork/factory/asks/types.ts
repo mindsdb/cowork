@@ -55,7 +55,7 @@ export const ASK_REOPEN_REASONS = [...LAUNCH_FAILED_REASONS, 'permission_changed
 export type AskReopenReason = typeof ASK_REOPEN_REASONS[number];
 /** The sidecar reopened a first start with no go on the work item's new kind
  * (`reopen_for_kind` in cowork-server's cowork/factory/first_start.py). The
- * card names no failure for it: Start work's card that waits for the user's
+ * card names no failure for it: the first agent's card that waits for the user's
  * Start stays that card (PreparedStartCard). */
 export { KIND_CHANGED_REOPEN };
 /** Any other reason the sidecar reopened the ask for, which this build
@@ -624,8 +624,8 @@ export type AskProposal = HarnessEffort & {
    * picks" off, when the agent suggested nothing, and on a coordinator's
    * proposal. */
   suggestion?: ProposalSuggestion;
-  /** Which of these picks the user made in the Start box, on Start work's
-   * card while the coordinator prepares the work item. The card keeps those
+  /** Which of these picks the user made in New work item, on the first
+   * agent's card while it waits for Start. The card keeps those
    * over the kind's row and the coordinator's suggestion (PreparedStartCard).
    * Missing when the user made none, and on every other proposal. */
   own_picks?: StartOwnPicks;

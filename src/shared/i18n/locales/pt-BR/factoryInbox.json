@@ -71,7 +71,7 @@
     "ask": "Em uma solicitação",
     "destinations": "Caixa de entrada, agentes e biblioteca",
     "searchAll": "Pesquisar em tudo",
-    "startWork": "Iniciar trabalho",
+    "newWorkItem": "Novo item de trabalho",
     "capture": "Registrar um afazer",
     "captureText": "Registrar o texto selecionado",
     "highlight": "Destacar o texto selecionado",
@@ -90,7 +90,6 @@
     "drop": "Descartar",
     "remind": "Lembrar mais tarde",
     "rename": "Renomear",
-    "startTodo": "Começar a trabalhar em um afazer",
     "approve": "Aprovar ou continuar",
     "nextButton": "Ir para o próximo botão",
     "dismissAsk": "Fechar sem responder",
@@ -200,7 +199,7 @@
     "retry": "Tentar novamente",
     "empty": "Ainda não há itens de trabalho.",
     "emptyStart": "Comece um com {shortcut}.",
-    "emptyDescription": "Um item de trabalho aparece aqui quando você inicia um trabalho na caixa de início.",
+    "emptyDescription": "Um item de trabalho aparece aqui quando você cria um em Novo item de trabalho.",
     "noneInTab": "Não há itens de trabalho na aba “{tab}”.",
     "stale": "Reconectando… Exibindo a caixa de entrada como foi carregada pela última vez",
     "staleAsOf": "Reconectando… Exibindo a caixa de entrada com os dados das {time}",
@@ -613,10 +612,9 @@
     },
     "startCard": {
       "kind": "Tipo",
-      "start": "Iniciar trabalho",
-      "failed": "Não foi possível iniciar o Planejamento. Tente de novo.",
-      "kindChanged": "O tipo de trabalho mudou para {kind}, então nada foi iniciado. Confira as opções e clique em Iniciar trabalho.",
-      "kindCleared": "O tipo de trabalho foi removido, então nada foi iniciado. Confira as opções e clique em Iniciar trabalho.",
+      "failed": "Não foi possível iniciar {agent}. Tente de novo.",
+      "kindChanged": "O tipo de trabalho mudou para {kind}, então nada foi iniciado. Confira as opções e clique em Iniciar.",
+      "kindCleared": "O tipo de trabalho foi removido, então nada foi iniciado. Confira as opções e clique em Iniciar.",
       "noReopen": "O cartão não reabriu no novo tipo de trabalho, então nada foi iniciado. Tente de novo.",
       "repositories": {
         "label": "Repositórios",
@@ -627,11 +625,15 @@
         "search": "Buscar repositórios…",
         "more": "{count, plural, one {+ # repositório a mais} other {+ # repositórios a mais}}",
         "count": "{count} de {total}",
-        "picked": "{count} de {total} · escolhidos pela coordenação {from, select, ticket {com base no ticket} start_text {com base no seu texto de início} other {com base no contexto do projeto}}",
-        "mixed": "{count} de {total} · {picked} escolhidos pela coordenação {from, select, ticket {com base no ticket} start_text {com base no seu texto de início} other {com base no contexto do projeto}}, {yours} por você",
         "fixed": "{agent} já está preparando as pastas destes repositórios, então eles não podem mudar agora.",
         "failed": "O Cowork não conseguiu salvar os repositórios. Tente novamente.",
-        "noReopen": "O cartão não foi reaberto com os novos repositórios, então nada foi iniciado. Tente novamente."
+        "noReopen": "O cartão não foi reaberto com os novos repositórios, então nada foi iniciado. Tente novamente.",
+        "addToProject": "Adicionar repositório…"
+      },
+      "does": {
+        "start_work": "Planejamento lê o item de trabalho e redige um plano para a sua validação.",
+        "pr_review": "Revisão de PR lê o pull request e redige uma revisão para a sua validação.",
+        "review": "Revisão lê o seu pull request e redige um plano de correções para a sua validação."
       }
     },
     "planLine": {
@@ -645,23 +647,12 @@
       "none": "Ainda não há sessão, então não há mensagens."
     }
   },
-  "todoPage": {
+  "todo": {
     "markDone": "Marcar como concluído",
     "markDoneWaits": "Você poderá marcar como concluído quando o Cowork se reconectar.",
-    "meta": "Afazer · {project} · adicionado {day}",
-    "startWork": "Iniciar trabalho",
-    "more": "Mais ações",
-    "note": "Nota",
-    "comments": "Comentários",
-    "commentsCount": "Comentários {count}",
     "addComment": "Adicionar um comentário",
     "commentFailed": "Não foi possível adicionar o comentário. Seu texto continua aqui.",
     "commentsFailed": "Não foi possível carregar os comentários.",
-    "hint": "Um afazer não executa agentes. Iniciar trabalho abre a caixa de início com esta nota já preenchida, e você escolhe o tipo de trabalho ali.",
-    "loadError": "Não foi possível carregar este afazer.",
-    "missing": "Este afazer não está na caixa de entrada.",
-    "stale": "Reconectando… Exibindo o afazer como foi carregado pela última vez",
-    "staleAsOf": "Reconectando… às {time}",
     "source": {
       "key": "Capturado com C, {day}",
       "from": "Capturado de {source}, {day}",
@@ -669,15 +660,7 @@
       "chat": "Capturado do chat de {source}, {day}",
       "aPage": "uma página da biblioteca",
       "anAgent": "um agente"
-    },
-    "suggestion": {
-      "by": "Sugerido por {coordinator}:",
-      "depths": {
-        "lean": "Enxuto",
-        "thorough": "Minucioso"
-      }
-    },
-    "hintSuggested": "Um afazer não executa agentes. Iniciar trabalho abre a caixa de início com esta nota já preenchida e as escolhas sugeridas por {coordinator}."
+    }
   },
   "filters": {
     "kind": {

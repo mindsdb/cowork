@@ -18,7 +18,6 @@ import {
 import { useLibraryRequests } from '../cowork/factory/library/libraryRequests';
 import { defaultPreferences } from '../cowork/factory/library/pages';
 import { FactoryProjectSettingsProvider, useOpenFactoryProjectSettings } from '../cowork/factory/projectSettings/FactoryProjectSettings';
-import { FactoryStartBox } from '../cowork/factory/start/FactoryStartBox';
 import { FactoryRail } from '../cowork/factory/workspace/FactoryRail';
 import { factoryCountsOf, hasCount } from '../cowork/factory/workspace/counts';
 import { FactorySideBar, START_WORK_SHORTCUT } from '../cowork/factory/workspace/FactorySideBar';
@@ -306,7 +305,7 @@ function Fixture() {
     if (tabBoard !== 'R14-Relaunch') replaceLayout(tabBoard ? boardLayout(tabBoard) : sceneLayout());
   }, [replaceLayout]);
   const view = route.kind === 'workItem' ? 'inbox'
-    : route.kind === 'inbox' || route.kind === 'library' || route.kind === 'agents' ? route.kind : 'welcome';
+    : route.kind === 'inbox' || route.kind === 'library' || route.kind === 'agents' ? route.kind : 'start';
   const { t } = useTranslation('factory');
   const requests = useLibraryRequests('fixture');
   const selection = { workItemId: itemId, agentId: route.kind === 'agent' ? route.id : undefined,
@@ -315,7 +314,7 @@ function Fixture() {
   const counts = factoryCountsOf(inbox);
   const sideBar: FactorySideBarProps = {
     view,
-    views: { inbox: true, agents: true, library: true },
+    views: { inbox: true, agents: true, library: true, projects: true, connectors: true },
     counts,
     onOpen: next => (next === 'inbox' ? inbox.showList() : open({ kind: next })),
     rowActive: { inbox: view === 'inbox' && inbox.view.kind === 'list' },
@@ -325,10 +324,9 @@ function Fixture() {
       selection={selection} openWorkItemIds={new Set(tabs.layout.tabs.slice(1).map(tab => tab.key.slice('workItem:'.length)))} />,
     status: <InboxReconnectingLine stale={inbox.load.stale} />,
   };
-  const startProps = (sourceKey: string) => ({ embedded: true, projects: [projectRow], storeKey: 'fixture',
-    initialProjectId: projectRow.id, focusRequest: null, onStarted: items.started.bind(null, sourceKey) });
+  const startProps = { embedded: true, projects: [projectRow], storeKey: 'fixture', initialProjectId: projectRow.id, focusRequest: null };
   return (
-    <div style={{ display: 'flex', overflow: 'hidden', padding: 9, gap: 9, width: '100vw', height: '100vh' }} data-shot="window">
+    <div style={{ display: 'flex', overflow: 'hidden', width: '100vw', height: '100vh' }} data-shot="window">
       <Sidebar
         tasks={[]}
         onNavigate={() => {}}
@@ -349,10 +347,10 @@ function Fixture() {
         <FactoryWorkspace tabs={tabs} getTabEntry={id => inbox.latest.find(entry => entry.item.id === id)} describeRoute={items.describe}
           renderRoute={(shown, context) => <FactoryViewContent route={shown} context={context} inbox={inbox} keysActive
             storeKey="fixture" serverOnline={!inbox.load.stale} requests={requests} loadProjects={async () => [projectRow]}
-            startProps={startProps(context.viewKey)} models={undefined} modelMeta={undefined} projectName={() => projectRow.name}
+            startProps={startProps} onStarted={items.started.bind(null, context.viewKey)} models={undefined} modelMeta={undefined} projectName={() => projectRow.name}
             onOpenMemories={() => {}} onOpenArtifact={() => {}} onOutcome={items.report} />}
           terminal={relaunch ? <div ref={setTerminalSlot} className="user-terminal-slot" /> : null}
-          modeSwitch={null} startBox={<FactoryStartBox {...startProps('welcome')} />} onStartWork={sideBar.onStartWork} keysActive />
+          modeSwitch={null} onStartWork={sideBar.onStartWork} keysActive />
       </main>
       <WorkItemLifecycleHost storeKey={JSON.stringify([sceneName, inbox.load.snapshot?.epoch])} inbox={inbox} showPending />
       {inbox.load.snapshot && <WorkItemRemindHost key={JSON.stringify([sceneName, inbox.load.snapshot.epoch])} inbox={inbox} />}

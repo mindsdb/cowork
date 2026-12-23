@@ -105,12 +105,14 @@
     "factoryBuiltin": "{name} è una competenza integrata di Factory. Adattala in Competenze, oppure salva la tua con un altro nome.",
     "sharingKept": "Salvata sopra la competenza esistente. Chi può usarla non è cambiato: impostalo nella pagina della competenza.",
     "saveFailed": "Impossibile salvare la competenza.",
-    "saved": "Salvata",
-    "draft": "Bozza · non salvata",
-    "download": "Scarica competenza",
+    "saved": "Competenza · salvata",
+    "draft": "Bozza di competenza · non salvata",
+    "download": "Scarica",
     "saving": "Salvataggio…",
     "readOnly": "Sola lettura",
-    "save": "Salva competenza"
+    "save": "Salva competenza",
+    "downloadFile": "Scarica {filename}",
+    "preview": "Anteprima della competenza: {name}"
   },
   "skillDetail": {
     "you": "Tu",

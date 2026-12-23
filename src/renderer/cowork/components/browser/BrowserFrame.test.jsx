@@ -13,7 +13,7 @@ describe('BrowserFrame docked on a phone', () => {
       <BrowserFrame hint="kayak.com" onClose={onClose} dock={{ collapsed: false, onToggle }}><iframe title="page" /></BrowserFrame>,
     );
     expect(screen.queryByRole('button', { name: 'Close browser' })).not.toBeInTheDocument();
-    expect(container.querySelector('.browser-panel-scrim')).toBeNull();
+    expect(container.querySelector('.side-panel-scrim')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Minimize browser' }));
     expect(onToggle).toHaveBeenCalledTimes(1);
     expect(onClose).not.toHaveBeenCalled();

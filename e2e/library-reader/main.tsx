@@ -103,7 +103,7 @@ function watchSnapshot(): InboxSnapshot | null {
   const state = params.get('state') ?? 'idle';
   if (!Object.hasOwn(WATCH_STATES, state)) throw new Error(`No writer state ${state}`);
   const writer = {
-    session_id: SUMMARY.writer_session_id, name: 'Start work', harness: 'claude_code', state,
+    session_id: SUMMARY.writer_session_id, name: 'Plan', harness: 'claude_code', state,
     group: WATCH_STATES[state as keyof typeof WATCH_STATES],
     watch_level: 'agent_list', watch_cause: cause, work_item_id: null,
   };
@@ -137,7 +137,7 @@ window.fetch = async (input, init) => {
   if (params.get('tray') === 'threads' && url.pathname.endsWith('/factory/library/pages/' + SUMMARY.page_id + '/versions/3')) {
     const detail: PageVersionDetail = {
       page_id: SUMMARY.page_id, version: 3, sha256: '3', base_version: 2,
-      actor: { kind: 'session', id: 'session-1' }, actor_name: 'Start work',
+      actor: { kind: 'session', id: 'session-1' }, actor_name: 'Plan',
       summary: null, restored_from: null, created_at: SUMMARY.updated_at, body_markdown: BODIES[3],
     };
     return Response.json(detail);
@@ -215,7 +215,7 @@ function Harness() {
 function DeliveryHarness() {
   const [start, setStart] = useState<{ project: string; opening: PageUpdateOpening | null } | null>(null);
   usePageUpdateStart('reader-fixture', (project, opening) => setStart({ project, opening }));
-  return start ? <FactoryStartBox storeKey="reader-fixture" standalone initialProjectId={start.project}
+  return start ? <FactoryStartBox storeKey="reader-fixture" initialProjectId={start.project}
     projects={[{ id: SUMMARY.project_id, name: SUMMARY.project_name ?? SUMMARY.project_id }]} pageUpdate={start.opening} /> : <Harness />;
 }
 

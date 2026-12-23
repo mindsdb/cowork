@@ -127,7 +127,7 @@ describe('ArtifactViewer comment layer', () => {
     await settle();
 
     expect(bodyMock.urls).toHaveLength(2);
-    expect(bodyMock.urls[1]).toContain('__antonComments=1');
+    expect(bodyMock.urls[1]).toContain('__antonComments=2');
 
     fireEvent.click(screen.getByRole('button', { name: 'Comments' }));
     fireEvent.click(screen.getByRole('button', { name: 'Comments' }));
