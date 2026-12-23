@@ -134,13 +134,15 @@ export function AskRow({ tone, icon, kind, text, label, title, description, reas
 
 /** A row's button from its card's action, with its chord's hint, such as ⌘↵,
  * or Ctrl↵ where the chord is Ctrl+Enter. A tooltip in words, such as "Sign
- * off Plan and start Build", shows as the button's title. A sign-off's
- * hand-off draws its primary with it too (HandOffActions). */
+ * off Plan and start Build", shows as the button's title. A primary's title is
+ * else its label, whose words end in an ellipsis where the row is too narrow
+ * (ask-cards.css). A sign-off's hand-off draws its primary with it too
+ * (HandOffActions). */
 export function RowButton({ action, primary = false, describedBy }: { action: ActionSpec; primary?: boolean; describedBy?: string }) {
   return <Button size="sm" variant={primary ? 'primary' : action.tone === 'danger' ? 'danger' : 'default'} disabled={action.disabled}
-    title={typeof action.tooltip === 'string' ? action.tooltip : undefined}
+    title={[action.tooltip, primary && action.label].find(words => typeof words === 'string')}
     aria-busy={action.busy || undefined} aria-keyshortcuts={action.shortcut} aria-describedby={describedBy} onClick={action.onClick}>
-    {action.label}{action.shortcut && <kbd aria-hidden="true" className="ml-1 text-xs opacity-75">{shortcutHint(action.shortcut)}</kbd>}
+    <span className="min-w-0 truncate">{action.label}</span>{action.shortcut && <kbd aria-hidden="true" className="ml-1 text-xs opacity-75">{shortcutHint(action.shortcut)}</kbd>}
   </Button>;
 }
 
@@ -280,7 +282,7 @@ export function RowStartButton({ state, content, onReview, label }: {
   const { t } = useTranslation('factory');
   return <Button size="sm" variant="primary" aria-keyshortcuts="Meta+Enter" disabled={!state?.canStart}
     aria-busy={state?.busy || undefined} onClick={() => startFromRow({ state, content, onReview })}>
-    {state?.busy ? t('startBox.preparing') : label ?? t('startBox.start')}<kbd aria-hidden="true" className="ml-1 text-xs opacity-75">⌘↵</kbd>
+    <span className="min-w-0 truncate">{state?.busy ? t('startBox.preparing') : label ?? t('startBox.start')}</span><kbd aria-hidden="true" className="ml-1 text-xs opacity-75">⌘↵</kbd>
   </Button>;
 }
 

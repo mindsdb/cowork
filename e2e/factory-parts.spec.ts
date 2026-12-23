@@ -747,8 +747,27 @@ test.describe("a Claude Code agent's own plan and question", () => {
       const words = row.locator('.factory-ask__next-picks-text');
       await expect(words).toHaveCSS('text-overflow', 'ellipsis');
       const fits = (element: Element) => element.scrollWidth <= element.clientWidth;
-      expect(await row.getByRole('button', { name: /^Start build/ }).evaluate(fits)).toBe(true);
+      expect(await row.getByRole('button', { name: /^Start build/ }).locator('> span').evaluate(fits)).toBe(true);
       if (whole) expect(await words.evaluate(fits)).toBe(true);
+    });
+  }
+
+  /* A plan's row at 300px, in every language: its two buttons stay inside the
+     line, and an approval too long for it ends in an ellipsis, with its whole
+     words as the title. */
+  for (const lang of SUPPORTED_LOCALES) {
+    test(`the narrowest plan row keeps its approval and Details inside it, in ${lang}`, async ({ page }) => {
+      await openAgent(page, `?case=plan-cards&lng=${lang}`);
+      await expect(page.locator('html')).toHaveAttribute('lang', lang);
+      const buttons = page.locator('[data-state="4 · Narrowest: the row"] .factory-ask-row .factory-ask__buttons');
+      await expect(buttons.getByRole('button')).toHaveCount(2);
+      await expect.poll(async () => await buttonRow(buttons.getByRole('button'), buttons)).toMatchObject({ lines: 1, heights: [28], inside: true });
+      const approval = buttons.locator('.btn.primary');
+      await expect(approval.locator('kbd')).toBeInViewport({ ratio: 1 });
+      const words = approval.locator('span');
+      await expect(words).toHaveCSS('text-overflow', 'ellipsis');
+      await expect(approval).toHaveAttribute('title', (await words.textContent())!);
+      if (lang === 'en') expect(await words.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
     });
   }
 
@@ -763,8 +782,7 @@ test.describe("a Claude Code agent's own plan and question", () => {
       const buttons = row.locator('.factory-ask__buttons');
       /* Inside the line of buttons, not only inside the row's own padding. */
       await expect.poll(async () => await buttonRow(buttons.getByRole('button'), buttons)).toMatchObject({ lines: 1, heights: [28], inside: true });
-      const primary = buttons.locator('.btn.primary');
-      expect(await primary.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+      expect(await buttons.locator('.btn.primary > span').evaluate(words => words.scrollWidth <= words.clientWidth)).toBe(true);
       const revise = buttons.locator('.factory-ask__revise');
       const inRow = await revise.count() === 1;
       if (inRow) expect((await box(revise)).width).toBeGreaterThanOrEqual(48);

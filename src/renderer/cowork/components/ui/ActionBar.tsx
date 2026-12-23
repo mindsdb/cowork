@@ -17,6 +17,9 @@
 // shows a key hint in the tooltip, and the owning surface handles the key
 // (DecisionTray's `isTrayShortcut`), since only it knows when a key is free.
 //
+// A label never wraps inside its button: in a bar too narrow for it, its words
+// end in an ellipsis. A label of more than words gives its words that span.
+//
 //   <ActionBar
 //     leading={<p>Runs outside the sandbox</p>}
 //     secondary={{ label: 'Deny', onClick: deny, shortcut: 'Escape' }}
@@ -96,10 +99,10 @@ function ActionButton({ action, variant, size }: { action: ActionSpec; variant: 
       aria-expanded={action.expanded}
       aria-describedby={action.describedBy}
       type={action.type}
-      className={action.busy ? 'is-busy' : undefined}
+      className={cn('min-w-0', action.busy && 'is-busy')}
       onClick={action.onClick}
     >
-      {action.icon}{action.label}
+      {action.icon}{typeof action.label === 'string' ? <span className="min-w-0 truncate">{action.label}</span> : action.label}
     </Button>
   );
   const hint = action.shortcut && <Kbd>{shortcutHint(action.shortcut)}</Kbd>;

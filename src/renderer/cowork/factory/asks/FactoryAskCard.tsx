@@ -1158,7 +1158,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
   } else if (open && !tabOnly && !ask.secret && linear) {
     const describedBy = queued ? queuedLineId : undefined;
     actions.primary = {
-      label: <>{t('asks.linear.action.' + linear.kind)}<kbd aria-hidden="true" className="factory-ask__key">{shortcutHint(answerShortcut)}</kbd></>,
+      label: <><span className="min-w-0 truncate">{t('asks.linear.action.' + linear.kind)}</span><kbd aria-hidden="true" className="factory-ask__key">{shortcutHint(answerShortcut)}</kbd></>,
       shortcut: answerShortcut, disabled: !canAnswer || (ticket !== null && (!ticket.title.trim() || titleTooLong || descriptionTooLong)), describedBy,
       onClick: () => void send(ticket ? { decision: 'allow_once', title: ticket.title, description: ticket.description } : { decision: 'allow_once' }),
     };
@@ -1184,7 +1184,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
        the D-DraftPR board draws them. */
     const describedBy = queued ? queuedLineId : undefined;
     actions.primary = {
-      label: <>{t('asks.allow')}<kbd aria-hidden="true" className="factory-ask__key">⌘↵</kbd></>,
+      label: <><span className="min-w-0 truncate">{t('asks.allow')}</span><kbd aria-hidden="true" className="factory-ask__key">⌘↵</kbd></>,
       shortcut: 'Meta+Enter', disabled: !canAnswer, describedBy, onClick: () => void send({ decision: 'allow_once' }),
     };
     actions.secondary = { label: t('asks.deny'), outlined: true, disabled: !canAnswer, describedBy, onClick: () => void send({ decision: 'deny' }) };
@@ -1203,7 +1203,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
     /* The full card shows the chord beside Approve plan. A row's button
        shows it itself (AskRow's RowButton), and the folded line shows none. */
     const approveLabel = row || folded ? planWords.approve
-      : <>{planWords.approve}<kbd aria-hidden="true" className="factory-ask__key">{shortcutHint(answerShortcut)}</kbd></>;
+      : <><span className="min-w-0 truncate">{planWords.approve}</span><kbd aria-hidden="true" className="factory-ask__key">{shortcutHint(answerShortcut)}</kbd></>;
     actions.primary = { label: approveLabel, shortcut: answerShortcut, disabled: planAnswerOff,
       describedBy: queued ? queuedLineId : undefined, onClick: () => void send(planAnswer('plan_accepted')) };
     const asker = ask.session_id;
