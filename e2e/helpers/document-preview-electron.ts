@@ -109,7 +109,8 @@ function listen(server: http.Server, port: number, host: string): Promise<void> 
 /*
  * Stands in for the server's preview listener, on both loopback addresses
  * because a *.localhost name can resolve to either. A .html path answers a page
- * sandboxed by its own policy; every other path answers a PNG.
+ * sandboxed by its own policy, a .json path answers JSON, and every other path
+ * answers a PNG. All of them allow any origin to read them.
  */
 export async function startFakeListener(): Promise<FakeListener> {
   const requests: ListenerRequest[] = [];
@@ -129,6 +130,8 @@ export async function startFakeListener(): Promise<FakeListener> {
         'content-security-policy': 'sandbox allow-scripts',
         'access-control-allow-origin': '*',
       }).end('<!doctype html><title>preview</title><p>preview</p>');
+    } else if (pathname.endsWith('.json')) {
+      res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' }).end('{}');
     } else {
       res.writeHead(200, { 'content-type': 'image/png', 'access-control-allow-origin': '*' }).end(PIXEL_PNG);
     }

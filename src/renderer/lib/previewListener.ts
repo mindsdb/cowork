@@ -13,9 +13,15 @@ export function allowPreviewListenerInThisWindow(): void {
   allowed = true;
 }
 
+/* The part of the answer known without the server: this window and shell may
+   use the listener, if the server runs one. */
+export function previewListenerPossible(): boolean {
+  return allowed && host.supportsPreviewListener && typeof host.previewListenerAvailable === 'function';
+}
+
 /* Rejects when the server could not be asked: callers then show no preview
    rather than one on the API port. */
 export async function previewListenerUsable(): Promise<boolean> {
-  if (!allowed || !host.supportsPreviewListener || typeof host.previewListenerAvailable !== 'function') return false;
+  if (!previewListenerPossible()) return false;
   return host.previewListenerAvailable();
 }
