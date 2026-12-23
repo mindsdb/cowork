@@ -108,7 +108,7 @@ describe('section.open on a page that keeps its title', () => {
     const before = page('# general', 1, refs);
     const row = before.window!.elements.find((e) => e.label === 'launch-q1')!.ref;
     const opened = page('# launch-q1', 2, refs);
-    expect(verifyCall({ tool: 'section.open', args: { section: row } }, before, opened, { ok: true })).toMatchObject({ verified: true });
+    expect(verifyCall({ tool: 'section.open', args: { section: row } }, before, opened, { ok: true })).toMatchObject({ verified: true, line: 'Now in # launch-q1.' });
     // Only the focus moved to the row (the 11:08 call's false "opened").
     const lit = page('# general', 2, refs);
     expect(verifyCall({ tool: 'section.open', args: { section: row } }, before, lit, { ok: true })).toMatchObject({ verified: false });

@@ -435,8 +435,12 @@ export function verifyCall(call: ApiCall, before: ComputerMap, after: ComputerMa
       const was = mainIdentity(before);
       const now = mainIdentity(after);
       const want = foldWords(e?.label ?? '');
-      const v = Boolean(c.title || c.front_app || (want && now !== was && foldWords(now).includes(want)));
-      return say(v, `Now in ${after.window?.title || fb?.name}.`, `I selected ${e?.label ?? 'it'}, but it didn't open: the window still shows ${after.window?.title || 'the same'}.`);
+      // A title that really changed (not only the focused window's ref), another app, or the main pane now showing
+      // the one asked for; said by what shows it.
+      const retitled = Boolean(c.title && c.title[0] !== c.title[1]);
+      const byPane = Boolean(want && now !== was && foldWords(now).includes(want));
+      const v = retitled || Boolean(c.front_app) || byPane;
+      return say(v, `Now in ${byPane && !retitled ? clip(now, 80) : after.window?.title || fb?.name}.`, `I selected ${e?.label ?? 'it'}, but it didn't open: the window still shows ${after.window?.title || 'the same'}.`);
     }
     case 'dialog.dismiss': return say(Boolean(c.dialog_closed), 'The dialog closed.', 'The dialog is still open.');
     case 'scroll': return say(Boolean(c.scroll), `Now showing "${c.scroll?.first}" to "${c.scroll?.last}".`, 'Nothing moved: that may be the end.');
