@@ -89,6 +89,7 @@ import {
   PENDING_CLEAR_FAILURE_LOG,
 } from './pending-credential-clear';
 import { devServerDir } from './dev-server-dir';
+import { htmlLintAppEnv } from './html-lint-app';
 import { getEnvPath, resolveUv, coworkServerBinCandidates } from './uv-paths';
 import {
   SERVER_START_CAP_MS,
@@ -1253,6 +1254,7 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
       // both dev (raw node_modules/electron) and packaged builds (the
       // shipped product binary), with no app.isPackaged branching needed.
       ANTON_HTML_LINT_BROWSER: process.execPath,
+      ...htmlLintAppEnv(app.isPackaged, __dirname),
       // The agent's code runs under macOS Seatbelt or a Windows AppContainer,
       // kept from Cowork's data, the OS credential store and the server's
       // environment, in every build. Launching the app with
