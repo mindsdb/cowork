@@ -99,8 +99,8 @@ import { versionListOf } from '../cowork/factory/library/versionListFixtures';
    the coordinator added with work_item_create, so its rows carry the
    coordinator's mark;
    &coordinator=asks on R11-Capture has coord-auth running, so Capture says
-   Add also asks it, &coordinator=queues has it a Codex tab Cowork watches
-   at telemetry, and &coordinator=none has none running (add ?hosted to each).
+   Add also asks it, and &coordinator=none has none running (add ?hosted to
+   each).
    ?layers draws the ENG-5314 boards in their scenario (skill-layers-scenario.ts),
    with the project auth: ?layers=project auth's Project settings scrolled
    to the Skills group's Team sources with factory-skills' Show changes open
@@ -295,11 +295,6 @@ if (params.get('added') === 'coordinator' && board === 'R10-All') {
   plain.work_items = plain.work_items.map(item => (item.title === 'Add retry to the sync job' ? { ...item,
     origin: { page_id: null, session_id: COORDINATOR_SESSION, url: null, line: null, added_by: 'coordinator' as const } } : item));
 }
-/* A Codex tab coordinator Cowork watches at telemetry, which takes no typed text. */
-if (coordinatorCase === 'queues') {
-  plain.sessions = [...plain.sessions, agent(COORDINATOR_SESSION, null, { name: 'coord-auth', flow_agent: 'coordinator', project_id: project.id,
-    harness: 'codex_tab', watch_level: 'telemetry', group: 'idle', state: 'idle' })];
-}
 /* ?requests: one of each of the coordinators' requests, as the Inbox's list draws them. */
 const requestsCase = params.has('requests');
 const paneWidth = Number(params.get('width')) || null;
@@ -469,7 +464,7 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     /* &coordinator=none: the project has no coordinator running. */
     return answer({ project_id: project.id, name: 'coord-auth', replies: [], started: [], coordinator: coordinatorCase === 'none' ? null : {
       session_id: COORDINATOR_SESSION, name: 'coord-auth', state: 'idle', launched_at: new Date().toISOString(), launch_seq: 1,
-      harness: coordinatorCase === 'queues' ? 'codex_tab' : 'claude_code' } });
+      harness: 'claude_code' } });
   }
   if (coordinatorCase && path.endsWith(FACTORY_WORK_SETTINGS_PATH)) return answer({ suggest_picks: true, new_work_item_mode: 'manual' });
   if (path.endsWith('/factory/agents/preferences')) return answer({ work_item_id: null, harness: null, show_cost: agentsCase === 'steps' || agentsCase === 'codex-cost' });

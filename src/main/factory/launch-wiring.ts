@@ -685,12 +685,13 @@ function recoveryRecord(value: unknown): value is LaunchRecovery {
          A row with a Codex home the sidecar refuses is dropped here rather
          than replayed into a 422. trust_step, when the row carries it, is a
          boolean, which the sidecar takes strictly. An exit's hung_up_at, when
-         the row carries it, is a time on a quitting receipt only, as the
-         sidecar's HostedTabExit takes it. */
+         the row carries it, is a time on a quitting receipt only, and so is
+         a true relaunching, as the sidecar's HostedTabExit takes them. */
       return (op.seq === undefined || positive(op.seq)) && (op.visible === null || typeof op.visible === 'boolean') &&
         (exit === null || (record(exit) && typeof exit.quitting === 'boolean' &&
           (exit.exit_code === null || Number.isSafeInteger(exit.exit_code)) && (exit.pid === undefined || positive(exit.pid)) &&
-          (exit.hung_up_at == null || (exit.quitting && typeof exit.hung_up_at === 'string' && Number.isFinite(Date.parse(exit.hung_up_at)))))) &&
+          (exit.hung_up_at == null || (exit.quitting && typeof exit.hung_up_at === 'string' && Number.isFinite(Date.parse(exit.hung_up_at)))) &&
+          (exit.relaunching === undefined || (typeof exit.relaunching === 'boolean' && (exit.quitting || !exit.relaunching))))) &&
         (spawn === null || (record(spawn) && (spawn.harness_session_id === null || (typeof spawn.harness_session_id === 'string' &&
           CODEX_CONVERSATION_ID_PATTERN.test(spawn.harness_session_id))) && positive(spawn.pid) && typeof spawn.cwd === 'string' &&
           nullableText(spawn.worktree) && Array.isArray(spawn.extra_dirs) && spawn.extra_dirs.every(dir => typeof dir === 'string') &&
@@ -964,8 +965,8 @@ export function createAppFactoryLauncher(
     }),
     quitting: factoryQuitting,
     emit: emitTo(mainWindow),
-    agentEnded: (sessionId, resumable, comesBack) => {
-      void sendQueue?.agentEnded(sessionId, resumable);
+    agentEnded: (sessionId, comesBack) => {
+      void sendQueue?.agentEnded(sessionId, comesBack);
       if (!comesBack) dropFactoryChatDraft(sessionId);
     },
     claudeProcessesChanged,
@@ -1661,6 +1662,7 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
     fetch: (url, init) => fetch(url, init),
     sidecar: launchSidecarTarget,
     terminal: (sessionId) => currentLauncher.typingTerminal(sessionId),
+    trustStep: (sessionId) => currentLauncher.runsTrustStep(sessionId),
     readAgent: (sessionId, fresh) => wired.list.read(sessionId, fresh),
     typingTurns,
     clock: TYPING_CLOCK,
@@ -1676,8 +1678,9 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
     storeSidecar: (scope) => createSendQueueSidecar({ fetch: (url, init) => fetch(url, init), sidecar: () => storeSidecarTarget(scope) }),
     typing,
     terminal: (sessionId) => currentLauncher.typingTerminal(sessionId),
-    resumable: (sessionId) => currentLauncher.agents().some((agent) => agent.sessionId === sessionId && agent.resumable === true),
-    readAgent: (sessionId, fresh) => wired.list.read(sessionId, fresh),
+    comesBack: (sessionId) => currentLauncher.comesBack(sessionId),
+    trustStep: (sessionId) => currentLauncher.runsTrustStep(sessionId),
+    readAgent: (sessionId) => wired.list.read(sessionId, false),
     clock: SEND_QUEUE_CLOCK,
     scope: factoryScopeKey,
     newRecordId: newSendRecordId,

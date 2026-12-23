@@ -23,14 +23,14 @@ export interface QueueActions {
 }
 
 /* The actions each hold reason offers beside Edit and Remove, which every
-   item offers. Send now types whatever the writer's state, except while a
-   dialog shows, so it is off where the writer waits on the user's answer,
-   on Resume, or on Factory, and a plan's line that waits for the writer's
-   turn to end never joins that turn. On an input_not_clear item it is off
-   unless the key counter held the item for a cause a clear screen can
-   answer for, and its latest check saw nothing that keeps Send now off
-   (queueActions). Send anyway is offered for the user's own draft alone,
-   and Copy as Markdown wherever the input may not take Cowork's words. */
+   item offers, by the reason the item reads by (shownReason). Send now is
+   off where the writer waits on the user's answer, on Resume, or on
+   Factory, and a plan's line that waits for the writer's turn to end never
+   joins that turn. On an input_not_clear item it is off unless the key
+   counter held the item for a cause a clear screen can answer for, and its
+   latest check saw nothing that keeps Send now off (queueActions). Send
+   anyway is offered for the user's own draft alone, and Copy as Markdown
+   wherever the input may not take Cowork's words. */
 const ACTIONS: Readonly<Record<SendHoldReason, QueueActions>> = {
   needs_you: { sendNow: 'off', sendAnyway: false, copy: false },
   no_input_state: { sendNow: 'on', sendAnyway: false, copy: false },
@@ -50,23 +50,38 @@ const NO_REASON: QueueActions = { sendNow: null, sendAnyway: false, copy: false 
    writer is idle, and nothing came in the tab for a moment before. */
 const INPUT_NOT_CLEAR_SEND_NOW: QueueActions = { sendNow: 'on', sendAnyway: false, copy: true };
 
-/* The item's actions, by its hold reason, with what the screen check saw,
-   and for an input_not_clear item the key counter's cause and what keeps
-   Send now off. */
+/* The reason an item reads and acts by. An item held with needs_you or
+   no_input_state whose screen check saw something over the box, or no box
+   it could read, types once the box shows clear, with the ask still open
+   and the watch still below full. So it waits for what the screen shows,
+   and reads as an input_not_clear item with that blocker. `unread`, a
+   screen read that timed out, says nothing of the box, so the reason
+   stands. */
+function shownReason<Reason extends SendHoldReason | null>(reason: Reason, screen: ScreenBlocker | null): Reason | 'input_not_clear' {
+  const seen = screen !== null && screen !== 'unread';
+  return seen && (reason === 'needs_you' || reason === 'no_input_state') ? 'input_not_clear' : reason;
+}
+
+/* The item's actions, by the reason it reads by (shownReason), and for an
+   input_not_clear item the key counter's cause and what keeps Send now
+   off. */
 export function queueActions(
   reason: SendHoldReason | null, screen: ScreenBlocker | null, cause: InputHoldCause | null, sendNowOff: SendNowOff | null,
 ): QueueActions {
   if (sendNowOverKeys(reason, screen, cause, sendNowOff)) return INPUT_NOT_CLEAR_SEND_NOW;
-  return reason ? ACTIONS[reason] : NO_REASON;
+  const shown = shownReason(reason, screen);
+  return shown ? ACTIONS[shown] : NO_REASON;
 }
 
 /* Whether Send now stays off for a dialog that shows in the writer's tab:
-   the writer waits on the user's answer, or desktop main's screen check saw
-   a dialog. Its button then says why. An input_not_clear item the key
-   counter held for `dialog` where the screen check saw no dialog keeps
-   Send now off with its own line (sendNowOffLine). */
+   desktop main's screen check saw a dialog, or found no input box while the
+   writer waits on the user's answer, since an ordinary Claude Code
+   permission prompt takes the box's place. Its button then says why. An
+   input_not_clear item the key counter held for `dialog` where the screen
+   check saw no dialog keeps Send now off with its own line
+   (sendNowOffLine). */
 export function dialogHolds(reason: SendHoldReason | null, screen: ScreenBlocker | null): boolean {
-  return reason === 'needs_you' || screen === 'dialog';
+  return screen === 'dialog' || (reason === 'needs_you' && screen === 'unrecognized');
 }
 
 export function isHoldReason(reason: TrayReason | null): reason is TrayHoldReason {
@@ -114,13 +129,12 @@ export const SEND_NOW_OFF_LINES: Readonly<Record<SendNowOff, string>> = {
    underneath takes the hold, such as a Tab's `menu`, after which Send now
    can come back on. The cause also comes from a key the counter couldn't
    follow inside a dialog, which holds until the user sends a message in
-   the tab. Desktop main still answers a click on a `dialog` hold
-   `dialog_open` (send-queue.ts's showsDialog). */
+   the tab. */
 export const SEND_NOW_OFF_DIALOG_CAUSE_LINE = 'sendQueue.sendNowOffDialogCause';
 
 /* The key of an item's off line, which says why its Send now stays
    off, with the agent's name, or null where nothing the window knows keeps
-   it off, or the reason's own line says why: a dialog that shows in the
+   it off, or the item's own line says why: a dialog that shows in the
    writer's tab (dialogHolds), the key counter's `dialog` cause with no
    dialog on the screen (SEND_NOW_OFF_DIALOG_CAUSE_LINE), or what the
    latest check of an input_not_clear item whose hold the screen may answer
@@ -133,10 +147,11 @@ export function sendNowOffLine(
   return sendNowOff !== null && screenMayAnswer(reason, screen, cause) ? SEND_NOW_OFF_LINES[sendNowOff] : null;
 }
 
-/* The key of the line an input_not_clear item shows for what desktop main's
-   screen check saw, with the agent's name, or null where the reason's own
-   line fits: a menu, an Esc hint, a prompt's hooks, a screen read that
-   timed out, or Enter that would stop a turn all clear without a restart.
+/* The key of the line an item that reads as input_not_clear (shownReason)
+   shows for what desktop main's screen check saw, with the agent's name, or
+   null where the reason's own line fits: a menu, an Esc hint, a prompt's
+   hooks, a screen read that timed out, or Enter that would stop a turn all
+   clear without a restart.
    A tab with no screen copy, a dropped copy or a gone terminal host waits
    until the agent restarts, and the others wait on a step in the tab that
    the line names. */
@@ -148,6 +163,7 @@ export const SCREEN_LINES: Readonly<Record<ScreenBlocker, string | null>> = {
   mode: 'sendQueue.screen.mode',
   unrecognized: 'sendQueue.screen.unrecognized',
   dialog: 'sendQueue.screen.dialog',
+  tool_waits: 'sendQueue.screen.tool_waits',
   menu: null,
   esc_hint: null,
   prompt_hooks: null,
@@ -158,32 +174,35 @@ export const SCREEN_LINES: Readonly<Record<ScreenBlocker, string | null>> = {
 /* The key of an item's line, with the agent's name and, for a watch line,
    `cause`, the words the agent's Agents row shows for `watchCause`. An item
    held with no_input_state while Cowork watches its agent below full for a
-   named cause (writerWatchCause) may wait until the user acts, so its line
-   says why, as the tray's words for a returned send did. After a sidecar
-   restart it types once the agent's tab reads idle with no dialog. Any
-   other cause keeps Cowork from telling when the agent takes input until
-   the user fixes it and restarts the agent, or presses Send now. An
+   named cause (writerWatchCause) waits on that watch. After a sidecar
+   restart it types once the agent's tab reads idle with no dialog. With any
+   other cause, one whose screen read timed out (`unread`) can't tell when
+   the agent takes input, so its line says why, and that a fix and a restart
+   or Send now lets it through. One whose screen shows nothing over the box
+   waits only for the agent's turn to end, since no hook would hold Cowork's
+   Enter off a dialog the turn opens. An
    input_not_clear item takes, in this order: the line of what desktop
    main's screen check saw (SCREEN_LINES), when it has one; the held line
    for a cause in SEND_NOW_HELD_CAUSES (INPUT_NOT_CLEAR_HELD_LINE); the
    line that names Send now where the screen may answer for the hold,
    whatever keeps Send now off for now (sendNowOffLine says what); and
    otherwise the reason's own line, as for no cause, a Codex tab's hold or
-   a blocker with no line of its own. A needs_you item takes the line of
-   what the screen check saw over the box, such as a dialog, when it has
-   one. Every other item takes its reason's own line. */
+   a blocker with no line of its own. A needs_you or no_input_state item
+   whose screen check saw something takes the same lines (shownReason).
+   Every other item takes its reason's own line. */
 export function reasonLine(
   reason: SendHoldReason, watchCause: WatchCause | null, screen: ScreenBlocker | null = null, cause: InputHoldCause | null = null,
 ): string {
-  if (reason === 'input_not_clear') {
+  const shown = shownReason(reason, screen);
+  if (shown === 'input_not_clear') {
     const screenLine = screen && SCREEN_LINES[screen];
     if (screenLine) return screenLine;
     if (isOneOf(SEND_NOW_HELD_CAUSES, cause)) return INPUT_NOT_CLEAR_HELD_LINE;
-    return screenMayAnswer(reason, screen, cause) ? INPUT_NOT_CLEAR_SEND_NOW_LINE : REASON_LINES.input_not_clear;
+    return screenMayAnswer(shown, screen, cause) ? INPUT_NOT_CLEAR_SEND_NOW_LINE : REASON_LINES.input_not_clear;
   }
-  if (reason === 'needs_you') return (screen && SCREEN_LINES[screen]) || REASON_LINES.needs_you;
-  if (reason !== 'no_input_state' || watchCause === null) return REASON_LINES[reason];
-  return watchCause === 'sidecar_restarted' ? 'sendQueue.watch.restarted' : 'sendQueue.watch.hooks';
+  if (shown !== 'no_input_state' || watchCause === null) return REASON_LINES[shown];
+  if (watchCause === 'sidecar_restarted') return 'sendQueue.watch.restarted';
+  return screen === 'unread' ? 'sendQueue.watch.hooks' : REASON_LINES.writer_working;
 }
 
 /* The key of each refusal's line, with the agent's name. */

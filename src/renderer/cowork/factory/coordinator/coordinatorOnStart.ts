@@ -91,22 +91,15 @@ export function noClickStep(read: CoordinatorRead | null, resumedFailures: Reado
    in the queue until its tab can take them. */
 const NOT_RUNNING_STATES: ReadonlySet<SessionState> = new Set(['stopped', 'stopping', 'failed', 'done']);
 
-/* The watch level at which a Codex tab takes no typed text: Cowork sees only
-   its telemetry, so the send queue holds every line for it. */
-const NO_TYPED_TEXT_WATCH = 'telemetry';
-
 /* Whether the coordinator takes a typed line once the bring's step ran: it
-   runs, or the step starts or resumes it, and it isn't a Codex tab Cowork
-   watches at `telemetry`. `watchLevel` is the coordinator's row's level in the
-   Inbox snapshot, or null when the snapshot doesn't list it. A coordinator a
-   bring starts runs on Claude Code, on the picks its start card opens on. A
-   Stopped coordinator whose process still runs takes no line, since a bring
-   leaves it alone. */
-export function coordinatorTakesLine(read: CoordinatorRead, watchLevel: string | null): boolean {
+   runs, or the step starts or resumes it. The send queue keeps the line until
+   the tab can take it, whatever the harness and the watch level. A Stopped
+   coordinator whose process still runs takes no line,
+   since a bring leaves it alone. */
+export function coordinatorTakesLine(read: CoordinatorRead): boolean {
   const { step, coordinator } = read;
   if (step?.kind === 'start') return true;
   if (coordinator === null) return false;
-  if (coordinator.harness === 'codex_tab' && watchLevel === NO_TYPED_TEXT_WATCH) return false;
   return step !== null || !NOT_RUNNING_STATES.has(coordinator.state);
 }
 

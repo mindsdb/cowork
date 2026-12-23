@@ -135,15 +135,20 @@ export function isOpenSend(send: Pick<TraySendRow, 'state'>): boolean {
    sidecar's STATE_ANSWERS in cowork/factory/tray.py reads it. */
 export type TrayRowAnswer = 'idle' | 'working' | 'needs_you' | 'stopped' | 'no_input_state' | 'tab_gone';
 
-/* What Send does at the writer's state. At full watch it is the row's answer, as the sidecar's writer_answer in
-   cowork/factory/tray.py decides it: type at once, type for the next step,
-   or hold the notes with a reason. Below full watch the sidecar holds every
-   send but one, so the state says the case the window can see
-   (belowFullState): `restarted` is an idle or working writer that ran
-   while Cowork restarted, which takes the send only once its own screen
-   reads idle, and `unwatched` a writer whose hooks don't reach Cowork for
-   a named cause. `unknown` is a writer the Inbox snapshot doesn't list.
-   `paused` is a writer whose input
+/* What Send does at the writer's state, as far as the window can see. At
+   full watch it is the row's answer, as the sidecar's writer_answer in
+   cowork/factory/tray.py decides it from the row alone: type at once, type
+   for the next step, or hold the notes with a reason. Below full watch the
+   state says the case the window can see (belowFullState): `restarted` is
+   an idle or working writer that ran while Cowork restarted, and
+   `unwatched` a writer whose hooks don't reach Cowork for a named cause.
+   The writer's tab has the last word, which the window doesn't see: while
+   its input box is empty with nothing over it, an open ask and the watch
+   level hold nothing, and the notes type at once, but for a Claude Code
+   writer whose hooks don't run, which takes them once its turn ends. So the
+   lines for `needs_you` and the states below full watch say that the notes
+   go in once the input is free, and promise no wait. `unknown` is a writer
+   the Inbox snapshot doesn't list. `paused` is a writer whose input
    factory-m0 holds for its branch's folder (folderPaused), so desktop main
    would hold the send with `writer_paused`. */
 export type TrayWriterState = TrayRowAnswer | 'resume' | 'resumeWithCoordinator' | 'paused' | 'restarted' | 'unwatched' | 'unknown' | 'unavailable';
@@ -153,9 +158,10 @@ export type TrayWriterState = TrayRowAnswer | 'resume' | 'resumeWithCoordinator'
    the sidecar gives the writer, its handle, such as build-3f9a1c2e, which a send's
    answer carries too; the tray shows trayAgentName. `row` is what its
    Agents row answers whatever the watch level (rowAnswer), `watchCause` is
-   why Cowork watches the writer below full (writerWatchCause), and
-   `openAsk` says the writer has an open ask the sidecar holds a send for
-   (writerOpenAsk). */
+   why Cowork watches the writer below full (writerWatchCause), `openAsk`
+   says the writer has an open ask that waits on the user (writerOpenAsk),
+   and `agentState` is its Agents state, from the notes list when the Inbox
+   snapshot doesn't list it. */
 export type TrayRecipient =
   | { kind: 'none' }
   | {
@@ -167,11 +173,14 @@ export type TrayRecipient =
     row: TrayRowAnswer | null;
     watchCause: WatchCause | null;
     openAsk: boolean;
+    agentState: SessionState | null;
   };
 
-/* The sidecar's STATE_ANSWERS in cowork/factory/tray.py, by Agents state. The
-   sidecar also holds a `working` writer whose ask is still open, which the
-   snapshot's row doesn't show, so writerState reads the open ask beside it.
+/* The sidecar's STATE_ANSWERS in cowork/factory/tray.py, by Agents state,
+   which it answers by while the writer's screen shows no uncovered input
+   box. It then answers needs_you for a `working` writer whose ask is still open
+   too, which the snapshot's row doesn't show, so writerState reads the open
+   ask beside it.
    A stopped row requires an explicit resume. Interrupted and failed rows
    keep their normal send queue behavior. */
 export const STATE_ANSWERS: Readonly<Record<SessionState, TrayRowAnswer>> = {
@@ -211,21 +220,24 @@ export function rowAnswer(session: InboxAgent | null): TrayRowAnswer | null {
   return session?.state ? STATE_ANSWERS[session.state] : null;
 }
 
-/* Whether the writer has an open ask the sidecar holds a send for, as the
-   Inbox snapshot lists it (holdsAgent). Its Agents row may still read
+/* Whether the writer has an open ask that waits on the user, as the
+   Inbox snapshot lists it (holdsAgent): the sidecar holds a send for it
+   while something covers the writer's input box, or its screen shows none.
+   Its Agents row may still read
    working. */
 export function writerOpenAsk(snapshot: InboxSnapshot | null, sessionId: string): boolean {
   return Boolean(snapshot?.open_asks.some(ask => holdsAgent(ask, sessionId)));
 }
 
 /* What a send to a writer Cowork watches below full does, by what the window
-   can see. The sidecar holds every such send with no_input_state, except
-   after a sidecar restart at an idle or working row with no open ask, when
-   it types once the writer's own screen reads idle (writer_answer in
-   cowork-server's cowork/factory/tray.py). A writer whose process ended
-   says so, since a restart of it is the step. After a sidecar restart, an
-   open ask says the writer waits for an answer, which brings its watch back
-   to full. */
+   can see. While the writer's screen shows no uncovered input box, or a
+   Claude Code writer whose hooks don't run is in a turn, the sidecar holds
+   such a send with no_input_state, except after a sidecar restart at an idle or working
+   row with no open ask, when it types once the writer's own screen reads
+   idle (writer_answer in cowork-server's cowork/factory/tray.py). A writer
+   whose process ended says so, since a restart of it is the step. After a
+   sidecar restart, an open ask says the writer waits for an answer, which
+   brings its watch back to full. */
 function belowFullState(session: InboxAgent, openAsk: boolean): TrayWriterState {
   const row = rowAnswer(session);
   if (row === 'stopped' || row === 'tab_gone') return row;
@@ -236,11 +248,12 @@ function belowFullState(session: InboxAgent, openAsk: boolean): TrayWriterState 
   return session.watch_cause === null ? 'no_input_state' : 'unwatched';
 }
 
-/* What a send to the writer's session does now. Below the `full` watch level
-   the sidecar can't trust the writer's state, so it holds every send but a
-   restarted writer's (belowFullState). At full watch a working writer with
-   an open ask (writerOpenAsk) reads as needing the user, since
-   writer_answer holds its send with needs_you. */
+/* What a send to the writer's session does now, as far as the window can
+   see (TrayWriterState). Below the `full` watch level the sidecar can't
+   trust the writer's state, so the state names the watch (belowFullState).
+   At full watch a working writer with an open ask (writerOpenAsk) reads as
+   needing the user, since writer_answer holds its send with needs_you
+   while its screen shows no uncovered input box. */
 export function writerState(session: InboxAgent | null, openAsk = false): TrayWriterState {
   if (!session) return 'unknown';
   if (session.state === 'stopped') {
@@ -252,6 +265,32 @@ export function writerState(session: InboxAgent | null, openAsk = false): TrayWr
   if (session.watch_level !== 'full') return belowFullState(session, openAsk);
   const row = rowAnswer(session) ?? 'no_input_state';
   return row === 'working' && openAsk ? 'needs_you' : row;
+}
+
+/* The sidecar's BOX_HELD_STATES that a live agent can read. */
+const HELD_STATES: ReadonlySet<SessionState> = new Set<SessionState>([
+  'waiting_on_trust', 'waiting_on_setup', 'waiting_on_approval', 'stopping', 'stopped', 'interrupted', 'failed',
+]);
+
+/* Whether the writer holds the notes at `now` even over a free input box, as
+   far as the window can see, by the sidecar's _box_held and _box_answer in
+   cowork/factory/tray.py: a start prompt of the CLI's, a stop under way or
+   one that waits on the row, an agent that waits for its Resume, a usage
+   limit until the reset time its row names, and the running turn of a
+   Claude Code agent whose hooks aren't known to reach the sidecar, as a
+   starting one's start line. The window can't see whether a turn still runs
+   under an ask, or whether a hook came before a sidecar restart, so those
+   two read as free. `state` is the recipient's agentState, and `session`
+   its row in the Inbox snapshot. */
+export function holdsOverFreeBox(session: InboxAgent | null, state: SessionState | null, now: number): boolean {
+  if (state !== null && HELD_STATES.has(state)) return true;
+  if (session !== null && session.stop_pending !== null && state !== 'idle') return true;
+  if (state === 'limit_reached') {
+    const until = session?.line_args.until ?? null;
+    return until === null || Date.parse(until) > now;
+  }
+  return (state === 'working' || state === 'starting') && session?.harness === 'claude_code'
+    && session.watch_level !== 'full' && session.watch_cause !== 'sidecar_restarted';
 }
 
 /* The rows of a writer whose process runs, which factory-m0 can pause:
@@ -293,10 +332,11 @@ export function withFolder(recipient: TrayRecipient, snapshot: InboxSnapshot | n
     ? { ...recipient, state: 'paused' } : recipient;
 }
 
-/* Why Cowork watches the writer's session below full, which holds every
-   send with no_input_state until the cause ends: null at full watch, for a
-   writer the snapshot doesn't list, and below full with no cause, as for a
-   writer whose first hook hasn't come yet. */
+/* Why Cowork watches the writer's session below full, which holds a send
+   with no_input_state until the cause ends or the writer's input box shows
+   clear, with its turn ended in a Claude Code tab whose hooks don't run:
+   null at full watch, for a writer the snapshot doesn't list, and below full
+   with no cause, as for a writer whose first hook hasn't come yet. */
 export function writerWatchCause(session: InboxAgent | null): WatchCause | null {
   return session && session.watch_level !== 'full' ? session.watch_cause : null;
 }
@@ -326,7 +366,7 @@ export function trayRecipient(page: PageWriter, listed: TrayWriter | null | unde
   }
   return {
     kind: 'writer', sessionId, name, state, row: listed === null ? null : rowAnswer(session), ...(coordinatorId && { coordinatorId }),
-    watchCause: writerWatchCause(session), openAsk,
+    watchCause: writerWatchCause(session), openAsk, agentState: liveState ?? null,
   };
 }
 
