@@ -150,6 +150,10 @@ export function checkCall(call: ApiCall, m: ComputerMap): { error: string } | nu
 const RISKY = /^(?:send(?: now)?|post|reply|reply all|submit|delete(?: [\p{L} ]{1,20})?|remove|trash|discard|move to trash|empty trash|erase|don'?t save|leave(?: channel)?|archive|enviar|eliminar|borrar)$/iu;
 const TERMINALS = /^(?:terminal|iterm2?|warp|alacritty|kitty|hyper|windows terminal|powershell|command prompt|wezterm|ghostty)$/i;
 const CHAT = /^(?:slack|messages|microsoft teams|teams|discord|whatsapp|telegram|signal|mail|microsoft outlook|outlook)$/i;
+// The same apps in a browser tab, by the window's title (the --via-api live run sent Return in a web terminal and a
+// web chat unasked: the front app was the browser).
+const TERMINAL_TITLE = /(?:^|[\s—–-])(?:zsh|bash|fish|pwsh|powershell|cmd)(?:[\s—–-]|$)|\bterminal\b|\bshell\b/i;
+const CHAT_TITLE = /\b(?:slack|teams|discord|whatsapp|telegram|signal|messenger|gmail|outlook|mail|chat|inbox)\b/i;
 const TEXTY = new Set(['textfield', 'textarea', 'searchfield', 'combobox']);
 
 export const frontApp = (m: ComputerMap) => m.apps.find((a) => a.front) ?? null;
@@ -213,8 +217,13 @@ export function guardQuestion(call: ApiCall, m: ComputerMap): string | null {
   }
   if (call.tool === 'key' && /^(?:return|enter)$/i.test(String(args.keys ?? '').trim())) {
     const focused = (m.window?.elements ?? []).find((e) => e.focused);
-    if (TERMINALS.test(app)) return `Run${focused?.value ? ` "${clip(focused.value, 120)}"` : ' that'} in ${app}? Say yes to go ahead.`;
-    if (CHAT.test(app) && focused && TEXTY.has(focused.role) && String(focused.value ?? '').trim()) return `Send "${clip(focused.value, 120)}" in ${app}? Say yes to go ahead.`;
+    const title = m.window?.title ?? '';
+    const inTerminal = TERMINALS.test(app) || TERMINAL_TITLE.test(title);
+    const inChat = CHAT.test(app) || CHAT_TITLE.test(title);
+    // Named by the app, or by the page when only its title says what it is.
+    const where = (byApp: boolean) => (byApp || !title ? app : clip(title, 60));
+    if (inTerminal) return `Run${focused?.value ? ` "${clip(focused.value, 120)}"` : ' that'} in ${where(TERMINALS.test(app))}? Say yes to go ahead.`;
+    if (inChat && focused && TEXTY.has(focused.role) && String(focused.value ?? '').trim()) return `Send "${clip(focused.value, 120)}" in ${where(CHAT.test(app))}? Say yes to go ahead.`;
     return null;
   }
   if (call.tool === 'app.quit') {

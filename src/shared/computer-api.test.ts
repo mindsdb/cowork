@@ -172,3 +172,14 @@ describe("a step that ran is never said as the goal done (the per-tool live run'
     expect(verifyCall({ tool: 'key', args: { keys: 'return' } }, a, b, { ok: true })).toMatchObject({ verified: true, line: 'Pressed return: the window now shows weather – Results.' });
   });
 });
+
+describe('Return in a terminal or a chat open in a browser tab', () => {
+  it('asks first, by the window title (the front app is the browser)', () => {
+    const term = mapOf('Google Chrome', [{ role: 'AXTextField', title: 'Command', value: 'git status', focused: true, frame: [1, 1, 100, 20] }], new RefTable(), 'demo — zsh — 80×24');
+    expect(guardQuestion({ tool: 'key', args: { keys: 'return' } }, term)).toBe('Run "git status" in demo — zsh — 80×24? Say yes to go ahead.');
+    const chat = mapOf('Google Chrome', [{ role: 'AXTextArea', title: 'Message', value: 'see you at three', focused: true, frame: [1, 1, 100, 20] }], new RefTable(), 'Slack – Example Co');
+    expect(guardQuestion({ tool: 'key', args: { keys: 'return' } }, chat)).toBe('Send "see you at three" in Slack – Example Co? Say yes to go ahead.');
+    const docs = mapOf('Google Chrome', [{ role: 'AXTextField', title: 'Search', value: 'weather', focused: true, frame: [1, 1, 100, 20] }], new RefTable(), 'Search Example');
+    expect(guardQuestion({ tool: 'key', args: { keys: 'return' } }, docs)).toBeNull();
+  });
+});
