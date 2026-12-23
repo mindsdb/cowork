@@ -1133,6 +1133,38 @@ test.describe("links in an agent's Terminal", () => {
   });
 });
 
+/* Code mode's terminal, drawn by real xterm (code-terminal.html). */
+test.describe("Code mode's terminal", () => {
+  const sent = (page: Page) => page.evaluate(() => (window as unknown as { fixtureTerminal: { starts: string[]; resizes: string[] } }).fixtureTerminal);
+
+  for (const [name, query] of [['a shell it starts', ''], ['a shell that already runs', '&case=running']]) {
+    test(`draws ${name} at 13px on a solid background, with no error`, async ({ page }) => {
+      const failures: string[] = [];
+      page.on('pageerror', (error) => failures.push(error.message));
+      await page.goto('/code-terminal.html?codeFixture=normal' + query);
+      const rows = page.locator('.code-terminal__screen .xterm-rows');
+      await expect(rows).toContainText('caf\u00e9');
+      await expect(rows).toContainText('ready');
+      expect(await style(rows, 'font-size')).toBe('13px');
+      /* The color xterm paints from its theme, before the panel's own CSS. */
+      const background = await page.locator('.code-terminal .xterm-viewport').evaluate((viewport) => (viewport as HTMLElement).style.backgroundColor);
+      expect(channels(background)[3]).toBe(1);
+      expect(background).toBe(await style(page.locator('.code-terminal'), 'background-color'));
+      await expect(page.locator('.code-terminal .xterm-helper-textarea')).toBeFocused();
+      await expect(page.locator('.code-terminal__error')).toHaveCount(0);
+      const { starts, resizes } = await sent(page);
+      expect(starts).toHaveLength(query ? 0 : 1);
+      for (const size of [...starts, ...resizes]) {
+        const [cols, lines] = size.split('x').map(Number);
+        expect(cols, size).toBeGreaterThan(80);
+        expect(lines, size).toBeGreaterThan(5);
+      }
+      expect(failures).toEqual([]);
+      await shot(page, `code-terminal${query && '-running'}`, page.locator('.code-terminal'));
+    });
+  }
+});
+
 /* The parts Cowork and Factory share look the same whichever side of the app's
    CSS Tailwind loads on: the web build and this suite's / load a part's CSS
    after Tailwind, and the desktop app loads it before. The expected values are

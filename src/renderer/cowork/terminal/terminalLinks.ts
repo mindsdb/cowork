@@ -3,10 +3,6 @@ import type { WebLinksAddon } from '@xterm/addon-web-links';
 import { host } from '../../platform/host';
 import { normalizeWebUrl } from '../../../shared/external-url';
 
-/* Opens a link's address. A caller under code/ passes `openCodeExternalUrl`,
-   since code/ reaches the OS shell only through shellLinks.ts. */
-export type OpenTerminalLink = (url: string) => Promise<unknown>;
-
 type WebLinksAddonClass = new (...args: ConstructorParameters<typeof WebLinksAddon>) => ITerminalAddon;
 
 /**
@@ -28,8 +24,8 @@ export async function openTerminalLink(value: string): Promise<void> {
  * link opens nothing. The caller imports the addon, as it imports xterm, so
  * neither enters the web bundle.
  */
-export function loadTerminalLinks(term: Terminal, WebLinks: WebLinksAddonClass, open: OpenTerminalLink = openTerminalLink): void {
-  const activate = (_event: MouseEvent, uri: string) => { open(uri).catch(() => {}); };
+export function loadTerminalLinks(term: Terminal, WebLinks: WebLinksAddonClass): void {
+  const activate = (_event: MouseEvent, uri: string) => { openTerminalLink(uri).catch(() => {}); };
   term.options.linkHandler = { activate };
   term.loadAddon(new WebLinks(activate));
 }

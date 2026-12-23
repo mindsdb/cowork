@@ -139,11 +139,6 @@ export const SHARED_PART_EXCEPTIONS = [
     reason: 'The terminal of a saved Claude Code task, which attaches to its own process.',
     files: [`${COWORK}/components/CodingTerminal.jsx`],
   },
-  {
-    copy: '@xterm/xterm',
-    reason: 'Moves to the shared TerminalView, which then deletes this entry.',
-    files: [`${COWORK}/code/TerminalScreen.tsx`],
-  },
 ];
 
 /* The text of 'x', "x", `x`, {'x'} and {`x`}; undefined for anything built. */
