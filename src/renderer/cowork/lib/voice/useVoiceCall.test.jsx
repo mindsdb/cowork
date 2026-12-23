@@ -15,7 +15,7 @@ vi.mock('../../../platform/host', () => ({ host: { keepScreenAwake } }));
 import { startVoiceSession } from '../../api';
 import {
   ABANDONED_CONNECT_MS, BARGE_CONFIRM_MS, BARGE_HOLD_MS, BARGE_LEVEL, createBargeIn, ANALYZE_MAX_MS, CUT_OFF_CLOSE_MS, AWAY_MS, FOLD_MS, IDLE_MS, LINGER_MS, MAX_SPOKEN_CHARS, STOP_SETTLE_MS, callTiming, keepsScreenOn, levelOf, useVoiceCall, voiceCallRunning, voiceStartFailure, REPEAT_MS, requestFor, freshPending, claimsScreenAction, bareAcknowledgement, ACK_WAIT_MS, undelegatedRequest, SCREEN_CLAIM_RULE,
-  INJECTION_INCOMPLETE, REINJECT_WAIT_MS, injectionToRetry, trimInjection,
+  HOLD_CONTEXT_MS, INJECTION_INCOMPLETE, REINJECT_WAIT_MS, injectionToRetry, trimInjection,
 } from './useVoiceCall';
 
 class FakeChannel {
@@ -1422,6 +1422,18 @@ describe('a context GPT-Live could not take', () => {
     act(() => peer.channel.emit({ type: 'error', error: { code: INJECTION_INCOMPLETE, event_id: first.event_id } }));
     await act(async () => { await vi.advanceTimersByTimeAsync(REINJECT_WAIT_MS * 3); });
     expect(peer.channel.sent.filter((e) => e.type === 'session.thinking.append')).toHaveLength(2);
+  });
+
+  it('is never sent into a reply that is playing: held until GPT-Live is quiet, in order, or at most a few seconds', async () => {
+    await started({ onAsk: vi.fn(), context: () => 'The user is in a task called "Q3 sales".', recap: () => 'Earlier: a form.' });
+    // The person spoke while it connected; GPT-Live is already answering them.
+    act(() => peer.channel.emit({ type: 'session.output_transcript.delta', delta: 'Okay' }));
+    act(() => peer.channel.emit({ type: 'session.started' }));
+    const contexts = () => peer.channel.sent.filter((e) => e.type === 'session.thinking.append').map((e) => e.event_id.split('_')[0]);
+    expect(contexts()).toEqual([]);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+    expect(contexts()).toEqual(['context', 'recap']);
+    expect(HOLD_CONTEXT_MS).toBeLessThanOrEqual(4_000);
   });
 
   it("the call's end says who asked for it: the X, or no one on this side", async () => {

@@ -374,6 +374,8 @@ export const INJECTION_INCOMPLETE = 'context_injection_incomplete';
 const INJECTIONS_KEPT = 8;
 const REINJECT_MIN_CHARS = 600;
 export const REINJECT_WAIT_MS = 400;
+export const HOLD_CONTEXT_MS = 4000;
+const HOLD_POLL_MS = 150;
 const REINJECT_TRIES = 10;
 
 /** `text` cut to about `max` characters, at a paragraph or line end when there is one past half of it. */
@@ -620,14 +622,32 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
   }, []);
 
   // A context for GPT-Live, said by no one: kept by the call, so one that didn't land can be sent again.
-  const inject = useCallback((kind, content) => {
-    const owner = call.current;
+  // Never into a reply that is starting or playing (the owner's 02:58 call: one sent as the first reply began came
+  // back incomplete): held, in order, until GPT-Live is quiet, at most HOLD_CONTEXT_MS, then sent anyway.
+  const sendContext = useCallback((owner, kind, text) => {
     const id = eventId(kind);
-    const text = String(content || '');
     if (!send({ type: 'session.thinking.append', event_id: id, delegation_id: null, content: text })) return false;
     if (owner) owner.injected = [...(owner.injected || []), { id, kind, content: text, tries: 1 }].slice(-INJECTIONS_KEPT);
     return true;
   }, [send]);
+  const inject = useCallback((kind, content) => {
+    const owner = call.current;
+    const text = String(content || '');
+    if (!owner?.arbiter?.busy?.() && !owner?.held?.length) return sendContext(owner, kind, text);
+    if (!call.current?.channel || call.current.channel.readyState !== 'open') return false;
+    owner.held = [...(owner.held || []), { kind, text, at: Date.now() }];
+    if (owner.held.length === 1) {
+      const flush = () => {
+        if (call.current !== owner || !owner.held?.length) return;
+        if (owner.arbiter?.busy?.() && Date.now() - owner.held[0].at < HOLD_CONTEXT_MS) { setTimeout(flush, HOLD_POLL_MS); return; }
+        const due = owner.held;
+        owner.held = [];
+        due.forEach((h) => sendContext(owner, h.kind, h.text));
+      };
+      setTimeout(flush, HOLD_POLL_MS);
+    }
+    return true;
+  }, [sendContext]);
 
   // GPT-Live couldn't take a context: sent once more, shorter, once it is quiet (never into a reply). Logged.
   const reinject = useCallback((owner, error) => {
