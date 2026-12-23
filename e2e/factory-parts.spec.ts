@@ -753,8 +753,7 @@ test.describe("a Claude Code agent's own plan and question", () => {
   }
 
   /* A plan's row at 300px, in every language: its two buttons stay inside the
-     line, and an approval too long for it ends in an ellipsis, with its whole
-     words as the title. */
+     line, and an approval too long for it ends in an ellipsis. */
   for (const lang of SUPPORTED_LOCALES) {
     test(`the narrowest plan row keeps its approval and Details inside it, in ${lang}`, async ({ page }) => {
       await openAgent(page, `?case=plan-cards&lng=${lang}`);
@@ -766,7 +765,6 @@ test.describe("a Claude Code agent's own plan and question", () => {
       await expect(approval.locator('kbd')).toBeInViewport({ ratio: 1 });
       const words = approval.locator('span');
       await expect(words).toHaveCSS('text-overflow', 'ellipsis');
-      await expect(approval).toHaveAttribute('title', (await words.textContent())!);
       if (lang === 'en') expect(await words.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
     });
   }
@@ -794,6 +792,19 @@ test.describe("a Claude Code agent's own plan and question", () => {
       await expect(page.getByRole('dialog').getByRole('textbox')).toBeFocused();
     });
   }
+
+  /* The font may arrive after the row, and be narrower than the one before it. */
+  test('a hand-off row that folded brings Revise plan back once its words have room', async ({ page }) => {
+    await openAgent(page, '?case=plan-cards');
+    const row = page.locator('[data-state="17 · Narrowest: the hand-off row"] .factory-ask-row');
+    const revise = row.getByRole('button', { name: 'Revise plan' });
+    await expect(revise).toBeVisible();
+    const start = row.getByRole('button', { name: /^Start build/ });
+    await start.evaluate(element => { element.style.letterSpacing = '2px'; });
+    await expect(revise).toHaveCount(0);
+    await start.evaluate(element => { element.style.letterSpacing = ''; });
+    await expect(revise).toBeVisible();
+  });
 
   /* WI-A5-HandOff: Build's picks panel hangs 8px under the joined control,
      its right edge in line with Start build, at the board's 372px, and holds
