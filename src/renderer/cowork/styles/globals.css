@@ -2520,14 +2520,9 @@ body[data-skin="8bit"] .sidebar-rail__inbox { border-radius: 0; }
 }
 .anton-sidebar__footer-row {
   display: flex;
-  flex-direction: column;
+  align-items: center;
   gap: var(--space-1-5);
   min-width: 0;
-}
-.anton-sidebar__footer-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
 }
 .backend-status-control {
   display: inline-flex;

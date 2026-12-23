@@ -27,7 +27,7 @@ export function UserTerminalToggle({ rail = false }: { rail?: boolean }) {
         data-user-terminal-toggle=""
         className={rail
           ? `icon-btn sidebar-rail__btn [-webkit-app-region:no-drag]${shown ? ' active' : ''}`
-          : `chrome-btn--small shrink-0 [-webkit-app-region:no-drag]${shown ? ' is-on' : ''}`}
+          : `anton-sidebar__footer-btn shrink-0 [-webkit-app-region:no-drag]${shown ? ' is-on' : ''}`}
         aria-label={label}
         aria-pressed={shown}
         onClick={() => terminalPanel.toggle()}

@@ -1,7 +1,9 @@
 /* The Inbox's work items and one work item's page, the Agents list, Settings'
    Projects and the side bar's foot, with the longest words each holds. */
 import { useState } from 'react';
+import { Sun } from 'lucide-react';
 import Sidebar from '../../src/renderer/cowork/components/Sidebar';
+import { ToastProvider } from '../../src/renderer/cowork/components/ui/Toast';
 import { FactoryAgentsView } from '../../src/renderer/cowork/factory/agents/FactoryAgentsView';
 import { FactoryInboxMain } from '../../src/renderer/cowork/factory/inbox/FactoryInbox';
 import { agent, ask, snapshot, workItem, workItemUuid } from '../../src/renderer/cowork/factory/inbox/inboxFixtures';
@@ -88,13 +90,15 @@ export function Projects() {
 }
 
 /* Factory's side bar while Cowork's service doesn't answer. */
+/* `&offline` stops Cowork's service, which the desktop app's side bar says in a row of its own. */
 export function Foot() {
-  return <div style={{ height: 600, display: 'flex' }}>
+  return <ToastProvider><div style={{ height: 600, display: 'flex' }}>
     <Sidebar {...{
-      route: 'home', projects: [], tasks: [], activeWorkspace: 'factory', showFactory: true, serverOnline: true, terminalToggle: true,
+      route: 'home', projects: [], tasks: [], activeWorkspace: 'factory', showFactory: true, serverOnline: !params.has('offline'), terminalToggle: true,
+      displayToggle: { label: 'Use the light theme', icon: <Sun size={14} />, onClick: nothing },
       account: { name: 'Alexandra Morgan-Fitzgerald', email: 'alexandra.morgan@example.com', organization: 'Northwind Traders' },
       factoryFooterNotice: 'Reconnecting to Cowork’s service… Lists keep what they last loaded.',
       onNavigate: nothing, onWorkspaceChange: nothing, onNewTask: nothing, onOpenTask: nothing, onToggleCollapse: nothing,
     } as never} />
-  </div>;
+  </div></ToastProvider>;
 }
