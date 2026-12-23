@@ -319,6 +319,10 @@ body[data-theme="dark"] .factory-workspace__bar {
   border-top: 1px solid var(--line);
 }
 
+.factory-sidebar .factory-sidebar__item[data-open] {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
 /* The work item in view: a bar on its left, a lighter fill and a heavier title. */
 .factory-sidebar .factory-sidebar__item[aria-current] {
   padding-left: 8px;
