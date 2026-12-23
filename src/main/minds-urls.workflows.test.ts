@@ -45,7 +45,7 @@ const HOST_FOR_KIND: Record<string, string> = {
 };
 
 /** The per-event pipelines, one per ring. */
-const RINGS = ['prod-build-deploy.yml', 'staging-build-deploy.yml', 'dev-build-deploy.yml'];
+const RINGS = ['prod-build-deploy.yml', 'staging-build-deploy.yml', 'pr-installers.yml'];
 
 interface CallSite {
   workflow: string;

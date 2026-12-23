@@ -83,7 +83,7 @@
     "shareFailed": "Couldn't let them duplicate this app.",
     "stopped": "{who} can no longer duplicate it.",
     "stopFailed": "Couldn't stop that.",
-    "done": "{who} can now duplicate it. They find it under \"{section}\" on their Live Artifacts page, with your email.",
+    "done": "{who} can now duplicate it. They find it under \"{section}\" on their Artifacts page, with your email.",
     "whoCanDuplicate": "Who can duplicate it",
     "oneColleague": "One colleague",
     "colleagueEmail": "Colleague's email",
@@ -104,7 +104,10 @@
     "composer": {
       "placeholder": "Add a comment…",
       "ariaLabel": "Add a comment",
-      "send": "Send"
+      "send": "Send",
+      "anchoredTo": "On: {label}",
+      "clearAnchor": "Comment on the whole artifact",
+      "pickIgnored": "Send or clear your comment first, then pick an element."
     },
     "panel": {
       "title": "Comments",
@@ -123,7 +126,10 @@
       },
       "reportIssue": "Report an issue…",
       "deleteTitle": "Delete this comment thread?",
-      "deleteMessage": "The entire comment thread will be permanently deleted."
+      "deleteMessage": "The entire comment thread will be permanently deleted.",
+      "deleteReplyTitle": "Delete this reply?",
+      "deleteReplyMessage": "The reply will be permanently deleted.",
+      "viewOnly": "You can read these comments but not add any."
     },
     "card": {
       "anonymous": "Anonymous",
@@ -203,7 +209,12 @@
     "option": "Revision {number} · {summary}{current, select, yes { (current)} other {}}",
     "discard": "Discard",
     "saveTooltip": "Save revision (⌘S)",
-    "save": "Save"
+    "save": "Save",
+    "notPublished": "Not published",
+    "publishChanges": "Publish changes",
+    "publishing": "Publishing…",
+    "publishChangesLabel": "Publish {count, plural, one {# change} other {# changes}}",
+    "publishChangesTooltip": "{count, plural, one {# change isn't} other {# changes aren't}} on the published page yet. It still shows revision {number}. Publish to update it at the same link."
   },
   "sourceEditor": {
     "source": "Artifact source",
@@ -328,29 +339,10 @@
       "rollBackFailed": "Roll back failed: {message}"
     },
     "access": {
-      "publicTitle": "Public",
-      "publicDesc": "Anyone on the internet with the URL",
-      "publicDescShared": "Anyone with the URL",
-      "passwordTitle": "Password protected",
-      "passwordDesc": "Anyone on the internet with the password",
-      "passwordDescShared": "Anyone with the URL and the password",
-      "restrictedTitle": "Restricted",
-      "restrictedDesc": "Who can open the link isn't known yet",
-      "specificTitle": "Specific people",
-      "specificDesc": "Only the people you list",
-      "orgAlsoHasAccess": "The organization can also open this.",
-      "orgAlsoHasAccessHint": "To stop that, choose Only me, Password protected or Public.",
-      "websiteTitle": "Public website",
       "websiteDesc": "Its own web address, open to anyone on the internet"
     },
-    "whoCanAccess": "Who can access your app",
-    "whoCanAccessDoc": "Who can access your doc",
     "updatesAsYouEdit": "Updates as you edit",
     "addPassword": "Add a password",
-    "hide": "Hide",
-    "show": "Show",
-    "hidePassword": "Hide password",
-    "showPassword": "Show password",
     "copied": "Copied",
     "copyUrl": "Copy URL",
     "notify": {
@@ -366,34 +358,32 @@
     "makeLive": "Make live",
     "shared": "Shared",
     "share": "Share",
-    "sharingBusy": "Sharing",
-    "websiteUrl": "Website URL",
-    "change": "Change",
-    "changePassword": "Change password",
-    "versionHistoryCount": "Version history ({count})",
     "versionHistory": "Version history",
     "dismiss": "Dismiss",
     "newPassword": "New password",
     "versionsNote": "Making a version live changes what visitors see at your URL. Your workspace files stay as they are.",
     "stopSharing": "Stop sharing",
-    "loadingAccess": "Loading current access…",
     "update": "Update",
     "load": {
       "sharingSettings": "sharing settings",
       "currentAccess": "current access"
     },
-    "editList": "Edit list",
     "sharedWith": {
-      "title": "Shared with",
       "hint": "See who this is shared with",
       "triggerLabel": "Shared: see who this is shared with",
-      "whoCanOpen": "Who can open it",
-      "ownerOnlyTitle": "Only its owner",
-      "ownerOnlyDesc": "Nobody else can open the shared link",
       "listWithheld": "Only the teams and people it's shared with"
     },
-    "websiteAddress": "Website address",
-    "websiteEmailGateNotice": "A public website doesn't ask visitors for their email. Anyone can open it."
+    "websiteEmailGateNotice": "A public website doesn't ask visitors for their email. Anyone can open it.",
+    "tryAgain": "Try again",
+    "result": {
+      "sharedNotEmailed": "{more, plural, =0 {Shared, but the email to {names} didn't go out. Send them the link yourself.} one {Shared, but the email to {names} and 1 other didn't go out. Send them the link yourself.} other {Shared, but the email to {names} and # others didn't go out. Send them the link yourself.}}"
+    },
+    "copyWarning": {
+      "title": "Only you can open this link",
+      "body": "Anyone you send it to will be asked to sign in, then told they don't have access. Choose who should see it first.",
+      "chooseWho": "Choose who",
+      "copyForMyself": "Copy for myself"
+    }
   },
   "previewErrors": {
     "reported": "{count, plural, one {The preview reported # error} other {The preview reported # errors}}",
@@ -428,6 +418,7 @@
   },
   "header": {
     "showInFinder": "Show in Finder",
+    "downloadPageOnly": "Download page only",
     "showInFolder": "Show in folder",
     "cannotEdit": "This artifact cannot be edited here",
     "refreshForEditing": "Refresh the artifact to load editing tools",
@@ -442,10 +433,13 @@
     "moreWaysToOpen": "More ways to open",
     "artifactActions": "Artifact actions",
     "moreActions": "More actions",
+    "deleteOwnerOnlyHint": "Owner only",
     "reloadPreview": "Reload preview",
     "close": "Close",
     "unsharedChangesHint": "The shared link shows an earlier version. Use Update in Share to publish the changes.",
-    "reviewUnsharedHint": "Review and publish the changes the shared link doesn't show yet"
+    "reviewUnsharedHint": "Review and publish the changes the shared link doesn't show yet",
+    "renameArtifact": "Rename artifact: {title}",
+    "artifactName": "Artifact name"
   },
   "body": {
     "previewWatermark": "Preview",
@@ -522,7 +516,16 @@
     "deleteTitle": "Delete artifact?",
     "deleteMessage": "\"{title}\" will be permanently deleted. This cannot be undone.",
     "changedElsewhere": "This artifact changed. Reload",
-    "changePublished": "Published"
+    "changePublished": "Published",
+    "frontendBeforePublish": "Showing the page with the data it was built with. Live data starts once the app is published, in a few minutes.",
+    "frontendInsteadOfLive": "This preview shows the app with the data it was built with.",
+    "openLiveApp": "Open the live app",
+    "publishedRevisionNote": "Published. The live page now shows revision {number}.",
+    "publishedNote": "Published. The live page is up to date.",
+    "renameLinkFailed": "Name saved, but the shared link title couldn't be updated.",
+    "renameLinkUnsupported": "Name saved. This publisher keeps the page's own title on the shared link.",
+    "renameRetry": "Retry",
+    "renameFailed": "Couldn't rename the artifact: {message}"
   },
   "artifactsView": {
     "sort": {
@@ -546,9 +549,9 @@
     "ownerOnlyDelete": "Only the artifact owner can delete it.",
     "deleted": "Deleted.",
     "deleteFailed": "Delete failed: {message}",
-    "title": "Live Artifacts",
+    "title": "Artifacts",
     "subtitle": "Documents, dashboards, and code {agent} produces. To get a web link for a page or document, open it and choose Share.",
-    "duplicated": "Duplicated into your General project.",
+    "duplicated": "Duplicated into {name}.",
     "search": "Search artifacts",
     "emptyTitle": "No artifacts yet",
     "emptyBody": "When {agent} creates documents, dashboards, or code outputs they'll appear here.",
@@ -625,18 +628,9 @@
     "modelSide": "Model {side}",
     "chooseModel": "Choose a model",
     "startFailed": "Could not start the comparison.",
-    "vs": "VS",
     "newTitle": "Compare two models",
     "newSubtitle": "Give the same task to two models and compare their answers and speed side by side.",
-    "taskPlaceholder": "What should both models do?",
-    "taskAria": "Task for both models",
-    "addFiles": "Add files",
-    "files": "{count, plural, one {# file} other {# files}}",
-    "noProject": "No project",
-    "start": "Start comparison",
     "swap": "Swap sides",
-    "isolationNote": "Each model works on its own copy of the files. Nothing is published or sent through messaging apps until you continue with one side.",
-    "examplesLabel": "Example comparisons",
     "loadSideFailed": "Couldn't load this side.",
     "loadOneFailed": "Could not load this comparison.",
     "attachFailed": "Could not attach the files.",
@@ -653,6 +647,7 @@
     "checking": "Checking…",
     "checkAgain": "Check again",
     "addFunds": "Add funds",
+    "turnOnBalanceUse": "Turn on balance use",
     "followUpBoth": "Ask a follow-up question to both models…",
     "followUpOne": "Ask {name} a follow-up…",
     "bothGet": "Both models get this message.",
@@ -687,49 +682,7 @@
     "continueBody": "This side becomes an ordinary task in the project you pick, with its history and artifacts. Files it made or changed go in a new folder there, named for this comparison and {name}, so nothing already in the project is overwritten. The comparison keeps what was compared.",
     "projectToContinue": "Project to continue in",
     "openTask": "Open the task",
-    "continueFailed": "Could not continue with this model.",
-    "examples": {
-      "website": {
-        "pillLabel": "Build website",
-        "hint": "Compares design taste and polish",
-        "prompt": "Build a landing page for a made-up coffee subscription called Night Owl Roasters, as a single HTML file: a hero with a clear call to action, three plans with prices, customer quotes, and an FAQ. Make it look like a real product launched this year."
-      },
-      "games": {
-        "pillLabel": "Create games",
-        "hint": "Compares creative coding, and whether it actually runs",
-        "prompt": "Make a small browser game in a single HTML file: the player dodges falling obstacles, the speed rises over time, and there is a score and a restart button. Keep the code focused and make sure it plays."
-      },
-      "visualization": {
-        "pillLabel": "Visualization",
-        "hint": "Compares chart choices and the insight drawn from data",
-        "prompt": "Invent a realistic year of monthly sales data for an online store across three regions and four product lines, then build a one-page dashboard with the charts that best tell its story. Finish with the three most important insights."
-      },
-      "spreadsheet": {
-        "pillLabel": "Spreadsheet",
-        "hint": "Compares numerical correctness",
-        "prompt": "Build a spreadsheet forecasting three years of revenue for a SaaS product starting at 200 customers at $49 a month, with growth, churn and a price rise in year two as explicit assumptions. Add a sheet that checks the totals add up."
-      },
-      "research": {
-        "pillLabel": "Wide Research",
-        "hint": "Compares accuracy and sourcing",
-        "prompt": "Research where solid-state batteries for electric cars stand today: who is closest to mass production, what is still unsolved, and realistic timelines. Cite your sources and say clearly what is uncertain."
-      },
-      "slides": {
-        "pillLabel": "Create slides",
-        "hint": "Compares structure and storytelling",
-        "prompt": "Create a six-slide pitch deck for a fictional app that helps small restaurants cut food waste: the problem, the solution, how it works, the market, the business model, and the ask."
-      },
-      "reasoning": {
-        "pillLabel": "Reasoning",
-        "hint": "Compares thinking a problem through",
-        "prompt": "Five people must each give one 30-minute talk between 9:00 and 12:00 in two rooms. Ana and Ben cannot overlap, Carla must talk before Ben, Dev only after 10:30, and Eli needs the same room as Ana. Find a schedule, explain the reasoning, and check it against every rule."
-      },
-      "writing": {
-        "pillLabel": "Writing",
-        "hint": "Compares tone and following instructions",
-        "prompt": "Write a launch announcement for a new dark mode in a note-taking app in three versions: a tweet under 280 characters, a friendly email under 120 words, and a changelog entry under 50 words. Each should sound right for its channel."
-      }
-    }
+    "continueFailed": "Could not continue with this model."
   },
   "quickEdit": {
     "ariaLabel": "Quick edit",
@@ -746,7 +699,8 @@
       "reading": "Reading the artifact…",
       "writing": "Writing the change…",
       "checking": "Checking the preview…",
-      "fixing": "Fixing what the check found…"
+      "fixing": "Fixing what the check found…",
+      "publishing": "Publishing the change…"
     },
     "handingOff": "Sending to the chat…",
     "applied": "Done.",
@@ -771,8 +725,7 @@
     "placeholderChat": "Ask about or change this artifact…",
     "openInChat": "Open in chat",
     "needsAnswer": "Needs your answer in the chat",
-    "workingInChat": "Working in the chat…",
-    "sentToChat": "Sent to the chat.",
+    "workingOnIt": "Working on it…",
     "chatStopped": "The chat turn stopped before it answered.",
     "resolveThread": {
       "question": "Mark the comment as resolved?",
@@ -936,6 +889,7 @@
     "addCredits": "Add credits",
     "errors": {
       "creditsRequired": "Add credits to collect viewer analytics.",
+      "creditsRequiredMember": "Viewer analytics need credits. Ask an admin of your organization to add funds.",
       "trackingOff": "Turn on viewer analytics first.",
       "saveFailed": "Could not save the setting."
     }
@@ -945,6 +899,9 @@
     "sourceHint": "Change text and layout on the page",
     "commentsHint": "Leave and review feedback",
     "statsHint": "Who viewed and for how long",
+    "askChange": "Edit",
+    "askChangeHint": "Ask for a change",
+    "voiceHint": "Ask for changes by voice",
     "commentsOpen": "Comments, {count} open",
     "openChat": "Open chat",
     "openChatHint": "Close the preview and go to the chat this was made in",
@@ -964,5 +921,71 @@
       "was": "Was: {text}",
       "emptyText": "(empty)"
     }
+  },
+  "deckExport": {
+    "pdf": "PDF",
+    "pptx": "PowerPoint",
+    "googleSlides": "Google Slides",
+    "aboutAMinute": "About a minute",
+    "waitForTask": "Available when the current task finishes",
+    "makingPptx": "Making PowerPoint…",
+    "makingGoogleSlides": "Making Google Slides…",
+    "started": "Making an editable copy of these slides in this deck's chat. About a minute. You can close this; it arrives in the chat and in Live Artifacts.",
+    "readyPptx": "PowerPoint ready. Fonts your computer lacks are swapped when it opens.",
+    "readyGoogleSlides": "Your deck is in Google Drive as Google Slides.",
+    "download": "Download",
+    "notSaved": "The PowerPoint couldn't be saved. It's in the chat and in Live Artifacts.",
+    "failed": "Couldn't make the copy. Your deck is unchanged. The chat says what went wrong.",
+    "tryAgain": "Try again",
+    "inChat": "See this deck's chat for the copy.",
+    "printUnavailable": "The deck isn't ready to print yet. Try again in a moment.",
+    "couldNotStart": "Couldn't start the copy. Try again.",
+    "connectDrive": "Connect Google Drive to put this deck in your Drive as Google Slides. Cowork only sees the files it creates or you pick.",
+    "connectDriveButton": "Connect Google Drive",
+    "pptxInstead": "Get PowerPoint instead",
+    "driveConnected": "Google Drive is connected. Choose Google Slides again to make the copy.",
+    "driveNotConnected": "Google Drive wasn't connected. Try again, or get the PowerPoint instead.",
+    "openGoogleSlides": "Open in Google Slides",
+    "slidesNotMade": "Google Slides couldn't be made, so here is the PowerPoint. The chat says why."
+  },
+  "shareDialog": {
+    "ariaLabel": "Share {name}",
+    "peopleWithAccess": "People with access",
+    "generalAccess": "General access",
+    "roleFor": "Role for {name}",
+    "you": "{name} (you)",
+    "invited": "Invited",
+    "copyLink": "Copy link",
+    "linkPeopleNote": "Anyone with the link can open it. To add people one by one, choose Restricted or Anyone at {org}.",
+    "linkSettings": "Link",
+    "requirePassword": "Require a password",
+    "publishAsWebsite": "Publish as a website",
+    "orgSkillRoleHint": "Everyone can use it. Changing a skill shared with everyone takes your organization's permission to edit its skills.",
+    "roles": {
+      "owner": "Owner",
+      "viewer": "Viewer",
+      "commenter": "Commenter",
+      "editor": "Editor",
+      "canUse": "Can use",
+      "canEdit": "Can edit"
+    },
+    "general": {
+      "restricted": "Restricted",
+      "org": "Anyone at {org}",
+      "orgGeneric": "Anyone in your organization",
+      "link": "Anyone with the link",
+      "restrictedNeedsPeople": "Add someone first: this deployment doesn't publish a link only you can open.",
+      "restrictedInfo": {
+        "artifact": "Only you and the people above can open it.",
+        "project": "Only you and the people above can open this project.",
+        "skill": "Only you and the people above can use this skill.",
+        "datasource": "Only you and the people above can use this connection."
+      },
+      "linkInfo": "Anyone on the internet with the link can view it, without signing in.",
+      "linkInfoShared": "Anyone with the link can view it."
+    },
+    "linkSettingsHint": "Password and other link settings",
+    "moreSettings": "More settings",
+    "advancedSettings": "Advanced settings"
   }
 }

@@ -1,8 +1,8 @@
 /* Headless host for anton's HTML artifact checker.
  *
  * It isolates the profile and hands control to a runner. A packaged build runs
- * the runner bundled with it (html-lint-runner.ts, a port of anton's) and
- * takes only the target from the environment: a script the environment named
+ * the runner bundled with it (html-lint-runner.ts, the reference copy) and
+ * takes only the target and its settings from the environment: a script the environment named
  * would run as this signed binary's main process. An unpackaged run requires
  * the script ANTON_HTML_LINT_RUNNER names, so anton's developers can iterate
  * on anton's copy. */
@@ -11,10 +11,16 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { startCrashReporter } from './crash-reporter';
-import { startHtmlLintRunner } from './html-lint-runner';
+import { isHttpUrl, startHtmlLintRunner } from './html-lint-runner';
 
 const TARGET_ENV = 'ANTON_HTML_LINT_TARGET';
 const RUNNER_ENV = 'ANTON_HTML_LINT_RUNNER';
+const HTTP_ONLY_ENV = 'ANTON_HTML_LINT_HTTP_ONLY';
+const SCOPE_ENV = 'ANTON_HTML_LINT_SCOPE';
+const STATIC_ENV = 'ANTON_HTML_LINT_STATIC';
+const HOSTS_ENV = 'ANTON_HTML_LINT_HOSTS';
+/* A lower-case DNS name of two or more labels, as anton's preview policy parser accepts. */
+const HOST_NAME = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/;
 const PROFILE_PREFIX = 'cowork-html-lint-';
 const STALE_PROFILE_MS = 60 * 60 * 1000;
 
@@ -30,7 +36,7 @@ type LintRunner = { kind: 'bundled' } | { kind: 'script'; path: string };
  * (`lint_html`). */
 function isLintTarget(target: string | undefined): target is string {
   if (!target) return false;
-  if (/^https?:\/\//i.test(target)) return URL.canParse(target);
+  if (isHttpUrl(target)) return URL.canParse(target);
   return path.isAbsolute(target) && isRegularFile(target);
 }
 
@@ -80,6 +86,25 @@ export function runHtmlLint({ packaged }: HtmlLintHostOptions): void {
     refuse(`${TARGET_ENV} must be an http(s) URL or an absolute path to an existing file`);
     return;
   }
+  /* html_lint.py sends a sandboxed session's page over HTTP only, so a file target there is a caller bug. */
+  const httpOnly = process.env[HTTP_ONLY_ENV] === '1';
+  if (httpOnly && !isHttpUrl(target)) {
+    refuse(`${HTTP_ONLY_ENV}=1 needs an http(s) URL in ${TARGET_ENV}`);
+    return;
+  }
+  const scope = process.env[SCOPE_ENV] || undefined;
+  if (scope !== undefined && !(isHttpUrl(scope) && URL.canParse(scope))) {
+    refuse(`${SCOPE_ENV} must be an http(s) URL`);
+    return;
+  }
+  const staticPage = process.env[STATIC_ENV] === '1';
+  /* Unset: an older anton, which names no hosts and keeps jsDelivr alone. Empty: no host. */
+  const hostList = process.env[HOSTS_ENV];
+  const allowedHosts = hostList === undefined ? undefined : hostList.split(',').filter(Boolean);
+  if (allowedHosts?.some((host) => !HOST_NAME.test(host))) {
+    refuse(`${HOSTS_ENV} must be comma-separated lower-case host names`);
+    return;
+  }
   const runner = pickRunner(packaged);
   if (!runner) {
     refuse(`${RUNNER_ENV} must be an absolute path to an existing script`);
@@ -98,11 +123,12 @@ export function runHtmlLint({ packaged }: HtmlLintHostOptions): void {
   startCrashReporter();
 
   if (runner.kind === 'bundled') {
-    startHtmlLintRunner(target).catch((error: unknown) => {
+    startHtmlLintRunner(target, { httpOnly, scope, staticPage, allowedHosts }).catch((error: unknown) => {
       process.stderr.write(`html-lint: runner failed: ${String(error)}\n`);
       app.exit(1);
     });
   } else {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- runs a runner script whose path is only known at runtime
     require(runner.path);
   }
 }

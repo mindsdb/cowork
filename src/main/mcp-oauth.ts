@@ -12,10 +12,11 @@
  * meant for another service under its own name.
  */
 
-import type { GuardedFetch } from './guarded-fetch';
+import { SseParser, type GuardedFetch } from './guarded-fetch';
 
 export type McpOAuthErrorCode =
   | 'not_mcp'
+  | 'unreachable'
   | 'resource_mismatch'
   | 'issuer_mismatch'
   | 'insecure_endpoint'
@@ -62,9 +63,9 @@ export interface TokenSet {
   scope?: string;
 }
 
-// The registered error codes (RFC 6749 5.2, RFC 8707): only these reach
-// messages, which may land in logs and on screen; any other text a server
-// sends could carry a token.
+// The registered error codes (RFC 6749 5.2, RFC 8707), plus GitHub's own:
+// only these reach messages, which may land in logs and on screen; any other
+// text a server sends could carry a token.
 const OAUTH_ERROR_CODES = new Set([
   'invalid_request',
   'invalid_client',
@@ -73,16 +74,62 @@ const OAUTH_ERROR_CODES = new Set([
   'unsupported_grant_type',
   'invalid_scope',
   'invalid_target',
+  'bad_verification_code',
+  'redirect_uri_mismatch',
+  'incorrect_client_credentials',
+  'bad_refresh_token',
 ]);
-const REFUSED_GRANT_CODES = new Set(['invalid_grant', 'invalid_client', 'unauthorized_client']);
+// The codes that mean the grant or the client is dead, GitHub's two included.
+const REFUSED_GRANT_CODES = new Set([
+  'invalid_grant',
+  'invalid_client',
+  'unauthorized_client',
+  'bad_refresh_token',
+  'incorrect_client_credentials',
+]);
 const MAX_LIFETIME_SECONDS = 365 * 24 * 60 * 60;
+
+const INITIALIZE_ID = 1;
 
 const INITIALIZE_BODY = JSON.stringify({
   jsonrpc: '2.0',
-  id: 1,
+  id: INITIALIZE_ID,
   method: 'initialize',
   params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'MindsHub Cowork', version: '1' } },
 });
+
+/* The JSON-RPC message in `data` when it is the reply to our `initialize`
+   request: the same id, carrying a `result` or an `error`. */
+function initializeReply(data: string): Record<string, unknown> | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(data);
+  } catch {
+    return null;
+  }
+  if (!isRecord(parsed) || parsed.jsonrpc !== '2.0' || parsed.id !== INITIALIZE_ID) return null;
+  return 'result' in parsed || 'error' in parsed ? parsed : null;
+}
+
+/* Whether `body` holds a success reply to `initialize`: the request's id, a
+   `result` and no `error`, naming the protocol version. That alone tells an
+   MCP server from a web page or a plain API, so a server that leaves out
+   `capabilities` or `serverInfo` still connects. A server answers as plain
+   JSON or as an event stream; in a stream other events (notifications) may
+   come first, and only a complete event counts. */
+function isInitializeAnswer(contentType: string | null, body: string): boolean {
+  const text = body.charCodeAt(0) === 0xfeff ? body.slice(1) : body;
+  const messages = (contentType ?? '').toLowerCase().includes('text/event-stream') ? new SseParser().push(text) : [text];
+  const reply = messages.map(initializeReply).find((message) => message !== null);
+  if (!reply || 'error' in reply || !isRecord(reply.result)) return false;
+  const { protocolVersion } = reply.result;
+  return typeof protocolVersion === 'string' && protocolVersion !== '';
+}
+
+/** Whether `value` is a plain JSON object (not null, not an array). */
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
 
 /**
  * Asks the MCP server at `serverUrl` whether it needs a login, and if so,
@@ -96,9 +143,21 @@ export async function discoverMcpAuth(serverUrl: string, fetchFn: GuardedFetch):
     method: 'POST',
     headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
     body: INITIALIZE_BODY,
+    settleEarly: (data) => initializeReply(data) !== null,
+    decodeBody: true,
   });
-  if (probe.ok) return { needsLogin: false };
+  if (probe.ok) {
+    // Any 2xx is not proof of an MCP server: a web page or a plain API answers
+    // 200 too. Only a valid `initialize` result counts.
+    if (!isInitializeAnswer(probe.headers.get('content-type'), await probe.text())) {
+      throw new McpOAuthError('not_mcp', 'the server answered 200 but not with an MCP initialize result');
+    }
+    return { needsLogin: false };
+  }
   if (probe.status !== 401) {
+    // A server that is briefly down is still the right address; only say it is
+    // not an MCP server when it answered something else.
+    if (probe.status >= 500) throw new McpOAuthError('unreachable', `the server answered ${probe.status}`);
     throw new McpOAuthError('not_mcp', `the server answered ${probe.status} instead of an MCP response`);
   }
   const challenge = parseWwwAuthenticate(probe.headers.get('www-authenticate'));
@@ -220,16 +279,21 @@ async function tokenRequest(
 ): Promise<TokenSet> {
   const { headers, body } = authenticated(client, params);
   const response = await fetchFn(authorizationServer.tokenEndpoint, { method: 'POST', headers, body });
-  if (response.status !== 200) {
-    const error = await jsonObject(response, 'token_failed').catch(() => ({} as Record<string, unknown>));
-    const code = typeof error.error === 'string' && OAUTH_ERROR_CODES.has(error.error) ? `: ${error.error}` : '';
+  // A failed answer's body is optional; a 200 must be a JSON object.
+  const data = await jsonObject(response, 'token_failed').catch((err: unknown) => {
+    if (response.status === 200) throw err;
+    return {} as Record<string, unknown>;
+  });
+  // Some servers, GitHub among them, refuse with 200 and an error field, so
+  // an error fails the answer at any status and no token is taken from it.
+  if (response.status !== 200 || (data.error !== undefined && data.error !== null)) {
+    const error = data.error;
+    const code = typeof error === 'string' && OAUTH_ERROR_CODES.has(error) ? `: ${error}` : '';
     // Only these mean the grant or client itself is refused (RFC 6749 5.2);
     // a rate limit, an outage or an error page is worth retrying.
-    const refused = response.status === 401
-      || (response.status === 400 && typeof error.error === 'string' && REFUSED_GRANT_CODES.has(error.error));
+    const refused = response.status === 401 || (typeof error === 'string' && REFUSED_GRANT_CODES.has(error));
     throw new McpOAuthError(refused ? 'grant_refused' : 'token_failed', `the token endpoint answered ${response.status}${code}`);
   }
-  const data = await jsonObject(response, 'token_failed');
   if (typeof data.access_token !== 'string' || !data.access_token) {
     throw new McpOAuthError('token_failed', 'the token answer has no access token');
   }

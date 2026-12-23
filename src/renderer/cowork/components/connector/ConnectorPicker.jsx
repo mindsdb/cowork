@@ -23,9 +23,10 @@ import { Info } from 'lucide-react';
 import { Icon } from '../ui/Icon';
 import { Card } from '../ui/Card';
 import { Modal, ModalBody, ModalHeader, ModalToolbar } from '../ui/Modal';
-import { Alert, Badge, EmptyState, Select, Tooltip } from '../ui';
+import { Alert, Badge, EmptyState, Input, Select, Tooltip } from '../ui';
 import i18n, { useTranslation } from '../../../lib/i18n';
 import { publicAsset } from '../../../lib/publicAsset';
+import { useBreakpoint } from '../../hooks/useBreakpoint';
 
 // Category → fallback Ico name when a connector doesn't ship its own
 // flat icon. Keep this map small and obvious; "other" → generic puzzle.
@@ -121,7 +122,7 @@ function iconFor(connector) {
 function ConnectorLogo({ connector, size = 22 }) {
   if (connector.custom && !connector.logo_url && !connector.logo) {
     return (
-      <span aria-hidden="true" className="font-[family-name:var(--font-display)] font-semibold text-[13px] leading-none">
+      <span aria-hidden="true" className="font-[family-name:var(--font-display)] font-semibold text-13 leading-none">
         {connectorInitials(connector.label || connector.id)}
       </span>
     );
@@ -161,6 +162,7 @@ const ConnectorTile = memo(function ConnectorTile({ connector, onPick }) {
         <span className="flex items-center gap-1.5 min-w-0">
           <span className="font-[family-name:var(--font-display)] font-semibold text-base text-ink tracking-[0] truncate">{connector.label || connector.id}</span>
           {connector.custom && <Badge variant="accent" size="xs" className="shrink-0">{t('connectionCard.custom')}</Badge>}
+          {connector.bot && <Badge variant="muted" size="xs" className="shrink-0">{t('connectorPicker.bot')}</Badge>}
           {/* Spec-driven, not per-connector code: any connector that sets
               `notice` in its JSON gets the badge, and one that doesn't gets
               no extra markup at all. */}
@@ -180,19 +182,19 @@ const ConnectorTile = memo(function ConnectorTile({ connector, onPick }) {
           )}
         </span>
         {connector.description && (
-          <span className="font-[family-name:var(--font-body)] text-sm text-ink-3 leading-[1.4]">{connector.description}</span>
+          <span className="font-[family-name:var(--font-body)] text-sm text-ink-3 leading-snug">{connector.description}</span>
         )}
       </div>
     </Card>
   );
 });
 
-const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-[10px]';
+const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-2.5';
 const SECTION_HEADING = 'section-label pt-1 px-0.5 pb-2';
 
 // One titled grid of tiles. `count` is rendered beside the title when given
 // (the Featured section deliberately omits it).
-function ConnectorSection({ title, count, connectors, onPick, className = 'mb-[18px]' }) {
+function ConnectorSection({ title, count, connectors, onPick, className = 'mb-5' }) {
   if (!connectors.length) return null;
   return (
     <div className={className}>
@@ -245,7 +247,7 @@ function BuildCustomTile({ onBuildCustom }) {
       </span>
       <div className="min-w-0 flex flex-col gap-1">
         <span className="font-[family-name:var(--font-display)] font-semibold text-base text-ink tracking-[0]">{t('connectorPicker.buildCustom')}</span>
-        <span className="font-[family-name:var(--font-body)] text-sm text-ink-3 leading-[1.4]">{t('connectorPicker.buildCustomDescription')}</span>
+        <span className="font-[family-name:var(--font-body)] text-sm text-ink-3 leading-snug">{t('connectorPicker.buildCustomDescription')}</span>
       </div>
     </Card>
   );
@@ -267,7 +269,7 @@ function AddMcpUrlTile({ onAddMcpUrl }) {
       </span>
       <div className="min-w-0 flex flex-col gap-1">
         <span className="font-[family-name:var(--font-display)] font-semibold text-base text-ink tracking-[0]">{t('connectorPicker.addMcpUrl')}</span>
-        <span className="font-[family-name:var(--font-body)] text-sm text-ink-3 leading-[1.4]">{t('connectorPicker.addMcpUrlDescription')}</span>
+        <span className="font-[family-name:var(--font-body)] text-sm text-ink-3 leading-snug">{t('connectorPicker.addMcpUrlDescription')}</span>
       </div>
     </Card>
   );
@@ -313,20 +315,28 @@ export default function ConnectorPicker({ open, onPick, onDesktopOnly, onClose, 
 
   // Load + reset on each open. Cheap call (cached server-side); we
   // refetch in case new JSONs were dropped in during dev.
+  // Starts null, so a picker that mounts open shows its loading state too.
+  const openFor = open ? `open:${orgMode}` : 'closed';
+  const [loadedFor, setLoadedFor] = useState(null);
+  if (loadedFor !== openFor) {
+    setLoadedFor(openFor);
+    if (open) {
+      setLoading(true);
+      setError('');
+      setQuery('');
+      setCategory('all');
+      setSortBy('default');
+    }
+  }
   useEffect(() => {
     if (!open) return;
-    setLoading(true);
-    setError('');
-    setQuery('');
-    setCategory('all');
-    setSortBy('default');
     // Cloud: also pull what only the desktop app can run, so the directory
     // can list it under the desktop-only section. Desktop already gets everything.
     fetchConnectors({ includeUnavailable: PLATFORM_UI && orgMode })
       .then((list) => setConnectors(Array.isArray(list)
         ? list.filter((connector) => PLATFORM_UI || connector.cloud_available !== false)
         : []))
-      .catch((e) => setError(e?.message || t('connectorPicker.loadFailed')))
+      .catch((e) => setError(e?.message || i18n.t('connectorPicker.loadFailed', { ns: 'library' })))
       .finally(() => setLoading(false));
   }, [open, orgMode]);
 
@@ -339,7 +349,6 @@ export default function ConnectorPicker({ open, onPick, onDesktopOnly, onClose, 
   useEffect(() => {
     if (!open || !offersBuild) return undefined;
     let live = true;
-    setBuildAllowed(false);
     fetchCanBuildCustomConnector().then((allowed) => {
       if (live) setBuildAllowed(allowed);
     });
@@ -370,12 +379,14 @@ export default function ConnectorPicker({ open, onPick, onDesktopOnly, onClose, 
     };
   }, [open, offersMcpUrl]);
 
-  // Auto-focus the search input when the picker opens.
+  // Auto-focus the search input when the picker opens. Not on a phone, where
+  // the keyboard would come up over the list before anyone asked to search.
+  const { isMobile: phone } = useBreakpoint();
   useEffect(() => {
-    if (!open) return;
+    if (!open || phone) return;
     const id = requestAnimationFrame(() => inputRef.current?.focus());
     return () => cancelAnimationFrame(id);
-  }, [open]);
+  }, [open, phone]);
 
   // Esc-to-close + portal + body-scroll lock all live in <Modal>.
 
@@ -432,30 +443,28 @@ export default function ConnectorPicker({ open, onPick, onDesktopOnly, onClose, 
         {/* Search, then filter/sort, then the cloud note — pinned above
             the scrolling grid as one "narrow my results" cluster. */}
         <ModalToolbar style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8, padding: '12px 16px' }}>
-        <div className="flex items-center gap-[10px]">
-          <label className="focus-within-ring flex-1 inline-flex items-center gap-2 py-2 px-[11px] rounded-card-row bg-surface-2 border border-solid border-line">
-            <span className="inline-flex text-ink-3 shrink-0">
-              {Ico.search(14)}
-            </span>
-            <input
-              ref={inputRef}
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={t('connectorPicker.searchPlaceholder')}
-              aria-label={t('connectorPicker.searchAriaLabel')}
-              spellCheck={false}
-              autoCapitalize="none"
-              autoCorrect="off"
-              // outline-none, not outline-0: `outline-0` just zeroes the
-              // width, and the UA focus ring uses outline-style:auto whose
-              // width the browser controls — so it kept painting a second,
-              // inner ring inside the wrapper's .focus-within-ring.
-              className="flex-1 min-w-0 border-0 outline-none bg-transparent font-[family-name:var(--font-body)] text-[13.5px] text-ink"
-            />
-          </label>
+        <div className="flex items-center gap-2.5">
+          <Input
+            ref={inputRef}
+            type="text"
+            value={query}
+            onChange={setQuery}
+            placeholder={t('connectorPicker.searchPlaceholder')}
+            aria-label={t('connectorPicker.searchAriaLabel')}
+            spellCheck={false}
+            autoCapitalize="none"
+            autoCorrect="off"
+            leading={Ico.search(14)}
+            wrapperClassName="flex-1"
+            // 16px on a phone: iOS zooms the page into a smaller field.
+            // Important because .field-input loads after Tailwind.
+            className="max-sm:!text-[16px]"
+            enterKeyHint="search"
+          />
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
+        {/* One row on a phone too, scrolling sideways if it must, so the
+            list starts higher. */}
+        <div className="flex items-center gap-2 flex-wrap max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:[scrollbar-width:none]">
           <Select
             variant="pill"
             label={t('connectorPicker.filterBy')}
@@ -517,12 +526,12 @@ export default function ConnectorPicker({ open, onPick, onDesktopOnly, onClose, 
             sit forward against a quieter base. */}
         <ModalBody padding="24px 16px 16px" background="var(--surface-2)">
           {loading && (
-            <div className="p-3 text-ink-3 text-[13px]">
+            <div className="p-3 text-ink-3 text-13">
               {t('connectorPicker.loading')}
             </div>
           )}
           {error && (
-            <div className="p-3 text-danger text-[13px]">
+            <div className="p-3 text-danger text-13">
               {error}
             </div>
           )}
@@ -539,7 +548,7 @@ export default function ConnectorPicker({ open, onPick, onDesktopOnly, onClose, 
               }}
             />
           ) : (
-            <div className="p-3 text-ink-3 text-[13px]">
+            <div className="p-3 text-ink-3 text-13">
               {query && queryMatchesAny && category !== 'all'
                 ? <>{t('connectorPicker.noMatchInCategory.before')}<strong>“{query}”</strong>{t('connectorPicker.noMatchInCategory.after')}</>
                 : query

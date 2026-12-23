@@ -6,6 +6,8 @@
 //   - ```chart  <intent JSON>          → not supported yet (no compile
 //                                        endpoint in our backend),
 //                                        shows error placeholder.
+//   - ```data-vault-form / -patch      → connection form card, opening the form
+//                                        modal (assistant turns only)
 //   - everything else                  → plain <code> with our token style
 
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -15,7 +17,7 @@ import { MessageMermaid } from './MessageMermaid';
 import { parseChartConfig, parseChartIntent, validateMermaidSource } from './utils';
 import { highlightCode } from './hljs';
 import Ico from '../Icons';
-import { Alert } from '../ui';
+import ChatCardShell, { cardActions } from '../ChatCardShell';
 import { patchForm, setForm, getForm } from '../datavault/formStore';
 import { parseFormSpec } from '../datavault/parseFormSpec';
 import i18n, { useTranslation } from '../../../lib/i18n';
@@ -116,6 +118,8 @@ function FenceSource({ text, lang }) {
   return <CodeBlockCard highlighted={highlighted} raw={raw} />;
 }
 
+const FORM_CARD = 'my-2';
+
 export function MarkdownCode(props) {
   const { t } = useTranslation('chat');
   const lang = props?.className?.replace('language-', '') || '';
@@ -138,8 +142,7 @@ export function MarkdownCode(props) {
   // streams mount with complete=false and flip to true when the chunk
   // finishes. We skip form-store side-effects for historical replays
   // so navigating back to a chat doesn't re-trigger success modals.
-  const wasCompleteOnMount = useRef(complete);
-  const isHistorical = wasCompleteOnMount.current;
+  const [isHistorical] = useState(complete);
 
   // ── ALL HOOKS FIRST ───────────────────────────────────────────────
   // Critical: every useMemo/useEffect must run on every render of
@@ -226,7 +229,7 @@ export function MarkdownCode(props) {
     }
     if (parseError) {
       // Push a synthetic "parse error" spec into the form store so
-      // the side panel surfaces a retry affordance instead of just
+      // the form surfaces a retry affordance instead of just
       // a dead inline error. The user clicks "Ask Anton to retry"
       // → DataVaultFormPanel dispatches a recovery message.
       setForm(conversationId, {
@@ -260,73 +263,39 @@ export function MarkdownCode(props) {
     // render NOTHING in chat. Full `data-vault-form` blocks (initial
     // form appearance) still get a one-time pointer card.
     if (isPatch) return null;
+    // The pointer, its streaming placeholder and its parse error are one
+    // ChatCardShell card, the same frame as the other cards in the turn.
     if (!complete) {
-      return (
-        <div style={{
-          margin: '8px 0',
-          padding: '10px 12px',
-          borderRadius: 8,
-          background: 'var(--surface-2)',
-          border: '1px dashed var(--line-2)',
-          color: 'var(--ink-4)',
-          fontFamily: 'var(--font-body)', fontSize: 12.5,
-          display: 'inline-flex', alignItems: 'center', gap: 8,
-        }}>
-          <span style={{ display: 'inline-flex', color: 'var(--accent)' }}>{Ico.database(14)}</span>
-          {t('markdown.form.preparing')}
-        </div>
-      );
+      return <ChatCardShell tone="connection" title={t('markdown.form.preparing')} className={FORM_CARD} />;
     }
     if (!formSpec) {
       return (
-        <Alert variant="danger" title={t('markdown.form.specDidNotParse')} className="my-2">
-          {parseError && (
-            <span style={{ display: 'block', fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--ink-3)', marginTop: 4 }}>
-              {parseError}
-            </span>
-          )}
-          <span style={{ display: 'block', fontSize: 11.5, color: 'var(--ink-3)', marginTop: 4 }}>
-            {t('markdown.form.useSidePanel')}
-          </span>
-        </Alert>
+        <ChatCardShell tone="connection" state="failed" title={t('markdown.form.parseErrorTitle')} className={FORM_CARD}>
+          {parseError && <span className="mb-1 block font-mono text-xs text-ink-3">{parseError}</span>}
+          {t('markdown.form.askToResend')}
+        </ChatCardShell>
       );
     }
-    // The card is clickable: clicking re-opens the side panel when it's
-    // been closed (mirrors ConnectIntroBubble for the picker path). No-op
-    // when a form is already active for this conversation — the panel is
-    // showing, and re-publishing the original spec would clobber any
-    // in-progress input. Gated at click time via getForm() so we don't
-    // need to subscribe to the store from inside the markdown renderer.
-    const reopenPanel = () => {
+    // "Open form" re-opens the form when it has been closed (mirrors
+    // ConnectIntroBubble for the picker path). No-op when a form is already
+    // active for this conversation: the form is showing, and re-publishing the
+    // original spec would clobber any in-progress input. Gated at click time
+    // via getForm() so we don't need to subscribe to the store from inside the
+    // markdown renderer.
+    const reopenForm = () => {
       if (!conversationId || !formSpec) return;
       if (getForm(conversationId)) return; // already open
       setForm(conversationId, formSpec);
     };
     return (
-      <div
-        role="button"
-        tabIndex={0}
-        onClick={reopenPanel}
-        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); reopenPanel(); } }}
-        title={t('markdown.form.openInSidePanel')}
-        style={{
-          margin: '8px 0',
-          padding: '10px 12px',
-          borderRadius: 8,
-          background: 'color-mix(in srgb, var(--accent) 8%, var(--surface))',
-          border: '1px solid color-mix(in srgb, var(--accent) 30%, transparent)',
-          color: 'var(--ink-2)',
-          fontFamily: 'var(--font-body)', fontSize: 12.5,
-          display: 'inline-flex', alignItems: 'center', gap: 8,
-          cursor: 'pointer',
-        }}
+      <ChatCardShell
+        tone="connection"
+        title={formSpec.title || t('chatView.transcript.connect')}
+        actions={cardActions([{ label: t('markdown.form.open'), onClick: reopenForm }])}
+        className={FORM_CARD}
       >
-        <span style={{ display: 'inline-flex', color: 'var(--accent)' }}>{Ico.database(14)}</span>
-        <span>
-          <strong style={{ color: 'var(--ink)' }}>{formSpec.title || t('markdown.form.form')}</strong>
-          {t('markdown.form.fillItOut')}
-        </span>
-      </div>
+        {formSpec.subtitle || t('markdown.form.enterDetails')}
+      </ChatCardShell>
     );
   }
 

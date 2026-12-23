@@ -1,12 +1,14 @@
-// Install/setup, arcade edition — "LOADING WORLD". Identical host
-// wiring to the old Setup page (startInstall + progress/log/done/error/
-// cancelled events); the steps render as a quest log with a chunky
-// progress bar and a green-phosphor console underneath.
+// First-install setup: the installer's named steps (src/main/installer.ts) as a
+// timeline in a <Takeover> steps panel, under a "Step n of N" head, with each
+// step's status at the right, the raw log streaming at its foot, and
+// Cancel / Try again. Host wiring is startInstall plus the progress, log, done,
+// error and cancelled events.
 
 import { useState, useEffect, useRef } from 'react';
 import { host } from '../../platform/host';
-import { ArcadeShell, PixelProgress, Typewriter } from './components';
-import { PixelSprite } from './sprites';
+import Takeover, { TakeoverLog, type TakeoverStepState } from '../../cowork/components/ui/Takeover';
+import { productName } from '../../lib/deploymentBrand';
+import { STOCK_PRODUCT_NAME } from '../../../shared/product-name';
 import i18n, { useTranslation } from '../../lib/i18n';
 
 interface Step {
@@ -15,17 +17,18 @@ interface Step {
   status: 'pending' | 'running' | 'done' | 'error' | 'skipped' | 'warning';
 }
 
-const STEP_GLYPHS: Record<Step['status'], string> = {
-  pending: '·',
-  running: '▶',
-  done: '✓',
-  error: '✗',
-  skipped: '−',
-  warning: '!',
+// A warning still finished the step, so it counts as done.
+const STEP_STATE: Record<Step['status'], TakeoverStepState> = {
+  pending: 'todo',
+  running: 'current',
+  done: 'done',
+  skipped: 'done',
+  warning: 'done',
+  error: 'failed',
 };
 
-// Installer step ids (src/main/installer.ts) → catalog keys. The main process
-// sends English labels; a step it adds later falls back to that label.
+// Installer step ids → catalog keys. The main process sends English labels; a
+// step it adds later falls back to that label.
 const STEP_KEYS: Record<string, string> = {
   xcode: 'xcode',
   git: 'git',
@@ -47,7 +50,10 @@ export default function SetupScreen({ onComplete }: { onComplete: () => void }) 
   const [logs, setLogs] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [isCancelling, setIsCancelling] = useState(false);
-  const logRef = useRef<HTMLDivElement>(null);
+  const [cancelled, setCancelled] = useState(false);
+  // App hands a fresh onComplete every render; the done event fires it once.
+  const complete = useRef(onComplete);
+  useEffect(() => { complete.current = onComplete; });
   const failedStep = steps.find((s) => s.status === 'error');
 
   useEffect(() => {
@@ -58,22 +64,20 @@ export default function SetupScreen({ onComplete }: { onComplete: () => void }) 
     const unsubs: (() => void)[] = [];
     unsubs.push(host.onInstallProgress((s) => setSteps(s as Step[])));
     unsubs.push(host.onInstallLog((msg) => setLogs((prev) => prev + msg)));
-    unsubs.push(host.onInstallDone(() => { setIsCancelling(false); setPhase('done'); }));
+    unsubs.push(host.onInstallDone(() => { setIsCancelling(false); setPhase('done'); complete.current(); }));
     unsubs.push(host.onInstallError((err) => { setIsCancelling(false); setPhase('error'); setErrorMsg(err); }));
     unsubs.push(host.onInstallCancelled(() => {
       setIsCancelling(false);
+      setCancelled(true);
       setPhase('error');
       setErrorMsg(i18n.t('install.cancelled', { ns: 'setup' }));
     }));
     return () => unsubs.forEach((fn) => fn());
   }, []);
 
-  useEffect(() => {
-    if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
-  }, [logs]);
-
   const handleRetry = async () => {
     setIsCancelling(false);
+    setCancelled(false);
     setPhase('installing');
     setLogs('');
     setErrorMsg('');
@@ -86,86 +90,44 @@ export default function SetupScreen({ onComplete }: { onComplete: () => void }) 
     setLogs((prev) => `${prev}\n${t('install.cancellingLog')}\n`);
   };
 
-  const doneCount = steps.filter((s) => s.status === 'done' || s.status === 'skipped').length;
-  const progress = phase === 'done' ? 1 : steps.length ? doneCount / steps.length : 0.05;
-
-  if (phase === 'done') {
-    return (
-      <ArcadeShell title={t('install.title')} subtitle={t('install.subtitle')}>
-        <DoneScreen onComplete={onComplete} />
-      </ArcadeShell>
-    );
-  }
-
-  return (
-    <ArcadeShell title={t('install.title')} subtitle={t('install.subtitle')}>
-      <div className="arc-stack arc-fade-in" style={{ gap: 22, width: 'min(540px, 100%)' }}>
-        <PixelSprite name="wrench" size={56} title={t('install.spriteTitle')} />
-
-        <PixelProgress value={progress} style={{ width: '100%', boxSizing: 'border-box' }} />
-
-        <div className="arc-panel" style={{ width: '100%', boxSizing: 'border-box', padding: '12px 18px' }}>
-          {steps.length === 0 && (
-            <div className="arc-quest-row" data-status="running">
-              <span className="arc-quest-icon arc-blink">▶</span>
-              <span>{t('install.preparing')}</span>
-            </div>
-          )}
-          {steps.map((step) => (
-            <div className="arc-quest-row" data-status={step.status} key={step.id}>
-              <span className={`arc-quest-icon ${step.status === 'running' ? 'arc-blink' : ''}`}>
-                {STEP_GLYPHS[step.status]}
-              </span>
-              <span>{stepLabel(step)}</span>
-            </div>
-          ))}
-        </div>
-
-        {phase === 'error' && (
-          <>
-            <div className="arc-error" role="alert">
-              <span style={{ fontWeight: 700, flex: 'none' }}>✗</span>
-              <span>
-                {failedStep ? <>{t('install.failedAt')} <strong>{stepLabel(failedStep)}</strong>. </> : null}
-                {errorMsg}
-              </span>
-            </div>
-            <button className="arc-btn" onClick={handleRetry}>↻ {t('install.tryAgain')}</button>
-          </>
-        )}
-
-        <div className="arc-console" ref={logRef}>
-          <pre>{logs || t('install.consoleIdle')}</pre>
-        </div>
-
-        {phase === 'installing' && (
-          <button className="arc-btn-ghost" onClick={handleCancel} disabled={isCancelling}>
-            {isCancelling ? t('install.cancelling') : t('install.cancel')}
-          </button>
-        )}
-      </div>
-    </ArcadeShell>
+  // Cancel marks the running step and every pending one skipped. Those never
+  // finished, so after a cancel they read as not started, and the head counts
+  // the first of them as the step it stopped at. isCancelling covers the
+  // progress event that lands just before the cancelled one.
+  const lastRan = steps.reduce((last, s, i) => (s.status === 'done' || s.status === 'warning' ? i : last), -1);
+  const states = steps.map((s, i): TakeoverStepState =>
+    (cancelled || isCancelling) && s.status === 'skipped' && i > lastRan ? 'todo' : STEP_STATE[s.status]);
+  const doneCount = states.filter((state) => state === 'done').length;
+  const at = steps.findIndex((s) => s.status === 'running' || s.status === 'error');
+  const current = at === -1 ? Math.min(doneCount, steps.length - 1) : at;
+  const head = steps.length > 0 && (
+    <>
+      <span>{t(failedStep || cancelled ? 'install.stoppedAt' : 'install.stepOf', { current: current + 1, total: steps.length })}</span>
+      <span>{stepLabel(steps[current])}</span>
+    </>
   );
-}
-
-function DoneScreen({ onComplete }: { onComplete: () => void }) {
-  const { t } = useTranslation('setup');
-  // Linger long enough to read the payoff, then auto-advance — same
-  // pacing contract as the old Setup DoneScreen.
-  useEffect(() => {
-    const timer = setTimeout(onComplete, 3200);
-    return () => clearTimeout(timer);
-  }, [onComplete]);
 
   return (
-    <div className="arc-stack arc-pop" style={{ gap: 20 }}>
-      <PixelSprite name="coin" size={64} title={t('install.doneSpriteTitle')} />
-      <div style={{ fontSize: 20, fontWeight: 700, letterSpacing: '0.18em', color: 'var(--arc-green)' }}>
-        {t('install.done')}
-      </div>
-      <div style={{ fontSize: 12, letterSpacing: '0.08em', color: 'var(--arc-muted)' }}>
-        <Typewriter text={t('install.launching')} speed={35} />
-      </div>
-    </div>
+    <Takeover
+      width="diagnostics"
+      title={t('install.title', { product: productName(STOCK_PRODUCT_NAME) })}
+      status={{ installing: t('install.estimate'), done: t('install.launching'), error: null }[phase]}
+      progress={{
+        kind: 'steps',
+        head,
+        steps: steps.map((step, i) => {
+          const state = states[i];
+          return { label: stepLabel(step), state, note: state !== 'todo' && t(`install.stepState.${state}`) };
+        }),
+        details: <TakeoverLog text={logs} empty={t('install.waitingForOutput')} />,
+      }}
+      error={phase === 'error' && <>{failedStep && `${t('install.failedAt')} ${stepLabel(failedStep)}. `}{errorMsg}</>}
+      actions={{
+        primary: phase === 'error' ? { label: t('install.tryAgain'), onClick: handleRetry } : undefined,
+        secondary: phase === 'installing'
+          ? { label: isCancelling ? t('install.cancelling') : t('install.cancel'), onClick: handleCancel, disabled: isCancelling }
+          : undefined,
+      }}
+    />
   );
 }

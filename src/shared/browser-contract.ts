@@ -74,7 +74,9 @@ export const ANTON_REQUEST_TIMEOUT_MS = 45_000;
     plus the page read an include_page step adds (PAGE_READ_TIMEOUT_MS in
     src/main/browser-page-script.ts) ends inside ANTON_REQUEST_TIMEOUT_MS, so
     page_blocked reaches anton, which tells the agent a dialog may be open,
-    before anton stops waiting. A type step's keyed typing is sized to end
+    before anton stops waiting. The wait for the page to react after a click,
+    type, press or select (POST_STEP_WAIT_MS in src/main/browser-view.ts)
+    comes out of the same budget. A type step's keyed typing is sized to end
     inside the budget (KEYED_CHARS in src/main/browser-input.ts). */
 export const STEP_TIMEOUT_MS = 33_000;
 
@@ -141,7 +143,44 @@ export interface PageElement {
   checked?: boolean;
   disabled?: true;
   offscreen?: true;
+  /** The focus is on it: what typing would go into now. */
+  focused?: true;
+  /** A slider's place on its own scale; `value` is what the site says it shows. */
+  range?: { now: number; min: number; max: number };
   options?: string[];
+  /** What a grid cell shows, when that differs from its name ("4" for "Monday, 4 January 2027"). */
+  text?: string;
+  /** Its place in one of the page's grids. */
+  cell?: { grid: number; row: number; col: number };
+  /** Off the screen only: where its box starts, in CSS pixels from the top
+      of the viewport (negative above), its section and its card. */
+  y?: number;
+  section?: number;
+  card?: { group: number; item: number };
+}
+
+/** A part of the page under one heading, or a landmark with none before it. */
+export interface PageSection {
+  id: number;
+  title: string;
+  /** Where its heading starts, in CSS pixels from the top of the viewport. */
+  y: number;
+}
+
+/** Blocks of one make repeated side by side, such as a results list's hotels. */
+export interface PageCardGroup {
+  group: number;
+  /** Each card's title, in page order. */
+  titles: string[];
+  section?: number;
+}
+
+/** A grid of cells the model reads drawn as a grid: a date picker's month. */
+export interface PageGrid {
+  id: number;
+  label: string;
+  /** The header row's text, one per column. */
+  columns: string[];
 }
 
 /** A check frame the person can see. */
@@ -165,6 +204,13 @@ export interface PageSnapshot {
   text: string;
   truncated: boolean;
   challenges: Challenge[];
+  /** Sent only when the page has one. */
+  grids?: PageGrid[];
+  /** Sent only when the page has some. */
+  sections?: PageSection[];
+  cards?: PageCardGroup[];
+  /** Sent only when the browser stopped the page's loading so a read could run: parts may be missing. */
+  stopped?: boolean;
 }
 
 /** POST /sessions/{id}/action. */

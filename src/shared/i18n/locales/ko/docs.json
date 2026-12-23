@@ -48,6 +48,7 @@
     "deletedBlocks": "{count, plural, other {블록 #개를 삭제했습니다}}",
     "cantUndo": "실행 취소할 수 없습니다. 그 후에 내용이 변경되었습니다.",
     "cantRedo": "다시 실행할 수 없습니다. 그 후에 문서가 변경되었습니다.",
+    "blockLocked": "변경할 수 없습니다: 에이전트가 그 블록을 편집하고 있습니다.",
     "editTooBig": "편집 내용이 너무 커서 저장할 수 없습니다. 문서에는 저장된 내용이 표시됩니다.",
     "editFailed": "편집 내용을 저장하지 못했습니다. 문서에는 저장된 내용이 표시됩니다.",
     "imageFailed": "이미지를 추가하지 못했습니다",
@@ -92,7 +93,9 @@
     "rename": "이름 바꾸기",
     "moveUp": "위로 이동",
     "moveDown": "아래로 이동",
-    "delete": "탭 삭제"
+    "delete": "탭 삭제",
+    "moveLeft": "왼쪽으로 이동",
+    "moveRight": "오른쪽으로 이동"
   },
   "block": {
     "kind": {
@@ -106,6 +109,7 @@
       "chart": "차트",
       "metrics": "지표",
       "code": "코드",
+      "diagram": "다이어그램",
       "image": "이미지",
       "divider": "구분선",
       "pending": "작성할 섹션",
@@ -123,6 +127,7 @@
     "addBelow": "{block} 아래에 블록 추가",
     "options": "{block} 옵션",
     "optionsMenu": "블록 옵션",
+    "agentEditing": "에이전트가 이 블록을 편집하고 있습니다",
     "startWriting": "작성을 시작하거나 /를 입력하여 블록을 추가하세요",
     "typeSlash": "/를 입력하여 블록 추가",
     "markDone": "완료로 표시",
@@ -158,6 +163,7 @@
       "callout": "콜아웃",
       "table": "표",
       "chart": "차트",
+      "mermaid": "다이어그램",
       "metrics": "지표",
       "code": "코드",
       "divider": "구분선",
@@ -206,10 +212,16 @@
       "area": "영역형",
       "donut": "도넛형"
     },
+    "view": {
+      "label": "보기",
+      "chart": "차트",
+      "data": "데이터"
+    },
+    "labelColumn": "레이블",
     "inUnit": "단위: {unit}",
     "followsTable": "표가 바뀌면 함께 업데이트됨",
     "showTable": "원본 표 표시",
-    "makeTable": "데이터를 표로 변환",
+    "editsTable": "여기에서 편집하면 이 문서의 표가 바뀝니다.",
     "tableGone": "이 차트의 표가 더 이상 이 탭에 없습니다.",
     "noColumn": "원본 표에 ‘{column}’ 열이 없습니다.",
     "noNumbers": "아직 그릴 숫자가 없습니다.",
@@ -218,6 +230,17 @@
     "tableOption": "표 {number}: {columns}",
     "total": "합계",
     "totalUnit": "합계({unit})"
+  },
+  "diagram": {
+    "label": "다이어그램",
+    "loading": "다이어그램을 그리는 중…",
+    "failed": "이 다이어그램을 그릴 수 없습니다.",
+    "failedReason": "이 다이어그램을 그릴 수 없습니다: {reason}",
+    "view": {
+      "label": "보기",
+      "diagram": "다이어그램",
+      "code": "코드"
+    }
   },
   "table": {
     "kind": {
@@ -310,5 +333,63 @@
     "justNow": "방금",
     "minutesAgo": "{count, plural, other {#분 전}}",
     "hoursAgo": "{count, plural, other {#시간 전}}"
+  },
+  "appearance": {
+    "button": "모양",
+    "bar": "문서 모양",
+    "themes": "테마",
+    "close": "모양 패널 닫기",
+    "builtin": {
+      "default": "기본",
+      "light": "밝게",
+      "dark": "어둡게"
+    },
+    "sample": "Ag",
+    "font": {
+      "label": "글꼴",
+      "inter": "Inter",
+      "nunito": "Nunito",
+      "sans": "Sans",
+      "mono": "고정폭"
+    },
+    "textColor": "텍스트 색",
+    "background": "배경",
+    "auto": "자동",
+    "lowContrast": "대비가 낮아 텍스트를 읽기 어려울 수 있습니다.",
+    "width": {
+      "label": "페이지 너비",
+      "narrow": "좁게",
+      "normal": "보통",
+      "wide": "넓게",
+      "full": "전체"
+    },
+    "tabs": {
+      "label": "탭",
+      "left": "왼쪽",
+      "right": "오른쪽",
+      "top": "위쪽"
+    },
+    "name": "테마 이름",
+    "namePlaceholder": "사용자 지정 테마",
+    "nameReserved": "예약된 이름입니다. 다른 이름을 선택하세요.",
+    "nameTaken": "같은 이름의 테마가 이미 있습니다.",
+    "replaces": "저장하면 ‘{name}’ 테마를 덮어씁니다.",
+    "save": "테마 저장",
+    "delete": "삭제",
+    "builtinNote": "기본 제공 테마는 덮어쓰거나 삭제할 수 없습니다.",
+    "deleteTitle": "‘{name}’ 테마를 삭제할까요?",
+    "deleteLead": "이 테마를 사용하는 문서의 모양은 그대로 유지됩니다.",
+    "cancel": "취소",
+    "deleteConfirm": "테마 삭제",
+    "saveFailed": "테마를 저장할 수 없습니다.",
+    "deleteFailed": "테마를 삭제할 수 없습니다.",
+    "errors": {
+      "name_taken": "같은 이름의 테마가 이미 있습니다.",
+      "name_reserved": "예약된 이름입니다. 다른 이름을 선택하세요.",
+      "limit_reached": "테마는 최대 {limit}개까지 저장할 수 있습니다. 다른 테마를 저장하려면 하나를 삭제하세요.",
+      "no_person": "테마를 저장하려면 로그인하세요.",
+      "not_found": "이 테마는 더 이상 존재하지 않습니다.",
+      "invalid_theme": "이 테마에 저장할 수 없는 값이 있습니다."
+    }
   }
 }

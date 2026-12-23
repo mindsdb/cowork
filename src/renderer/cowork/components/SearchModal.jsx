@@ -1,15 +1,15 @@
 // Cmd+K search. A `Modal` (Base UI Dialog: focus trap + restore, Esc and
 // outside-press close) around a `Command` list (Base UI Autocomplete: arrow
-// keys, hover highlight, Enter opens). Results come from the server
-// (`onSearch` = api.searchCowork) and are grouped by type in order of first
-// appearance, keeping the server's ranking inside each group.
+// keys, hover highlight, Enter opens). Results come from `onSearch` (the
+// server's, then the window's Code tasks) and are grouped by type in order of
+// first appearance, keeping each source's ranking inside its group.
 import { useEffect, useMemo, useState } from 'react';
 import Ico from './Icons';
 import { Command, CommandFooter, CommandGroup, CommandInput, CommandItem, CommandList, CommandStatus, Kbd, Tooltip } from './ui';
 import { Modal } from './ui/Modal';
 import { productName } from '../../lib/deploymentBrand';
 import { STOCK_PRODUCT_NAME } from '../../../shared/product-name';
-import { useTranslation } from '../../lib/i18n';
+import i18n, { useTranslation } from '../../lib/i18n';
 
 const PRODUCT_NAME = productName(STOCK_PRODUCT_NAME);
 
@@ -17,10 +17,11 @@ const PRODUCT_NAME = productName(STOCK_PRODUCT_NAME);
 const TYPES = {
   task: { label: 'search.types.task', icon: Ico.list },
   project: { label: 'search.types.project', icon: Ico.folder },
-  artifact: { label: 'search.types.artifact', icon: Ico.sparkle },
+  artifact: { label: 'search.types.artifact', icon: Ico.fileStack },
   attachment: { label: 'search.types.attachment', icon: Ico.attach },
   schedule: { label: 'search.types.schedule', icon: Ico.clock },
   pin: { label: 'search.types.pin', icon: Ico.pin },
+  'code-task': { label: 'search.types.codeTask', icon: Ico.code },
 };
 
 function groupByType(results, t) {
@@ -61,7 +62,7 @@ export default function SearchModal({ open, onClose, onSearch, onSelect, recents
         const data = await onSearch(query);
         setResults(data.results || []);
       } catch (err) {
-        setError(err.message || t('search.failed'));
+        setError(err.message || i18n.t('search.failed', { ns: 'shell' }));
       } finally {
         setBusy(false);
       }
@@ -100,8 +101,8 @@ export default function SearchModal({ open, onClose, onSearch, onSelect, recents
                 <CommandItem key={`${result.type}-${result.id}`} value={result} onClick={() => choose(result)}>
                   <span className="inline-flex shrink-0 text-ink-3">{(TYPES[result.type]?.icon || Ico.list)(15)}</span>
                   <span className="flex flex-col min-w-0 flex-1">
-                    <span className="truncate text-[13.5px] font-medium text-ink">{result.title}</span>
-                    {result.subtitle && <span className="truncate text-[12px] text-ink-4">{result.subtitle}</span>}
+                    <span className="truncate text-base font-medium text-ink">{result.title}</span>
+                    {result.subtitle && <span className="truncate text-sm text-ink-4">{result.subtitle}</span>}
                   </span>
                 </CommandItem>
               )}

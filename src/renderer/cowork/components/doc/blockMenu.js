@@ -8,11 +8,11 @@ const tr = sharedTranslator('docs');
 
 /**
  * The options for `blocks[i]`, each a `key` and `label` and what choosing it
- * does: `ops` to send, a TURN_INTO spec to `turnInto`, or `ask` (offered only
- * with `canAsk`) to open "Edit with agent" on it. `{ divider: true }` between
- * groups.
+ * does: `ops` to send, a TURN_INTO spec to `turnInto`, `ask` (offered only
+ * with `canAsk`) to open "Edit with agent" on it, or `copy` (offered only with
+ * `canCopy`) to copy it as Markdown. `{ divider: true }` between groups.
  */
-export function blockMenu(blocks, i, { canAsk = false } = {}) {
+export function blockMenu(blocks, i, { canAsk = false, canCopy = false } = {}) {
   const b = blocks[i];
   const items = [];
   if (isTextBlock(b)) {
@@ -34,6 +34,7 @@ export function blockMenu(blocks, i, { canAsk = false } = {}) {
     key: 'dup', label: tr('menu.duplicate'),
     ops: [{ op: 'insert', position: { after: b.id }, blocks: [{ ...copy, id: newId('b_') }] }],
   });
+  if (canCopy) items.push({ key: 'copy', label: tr('export.copyMarkdown'), copy: true });
   if (i > 0) items.push({ key: 'up', label: tr('menu.moveUp'), ops: [{ op: 'move', ids: [b.id], position: { before: blocks[i - 1].id } }] });
   if (i < blocks.length - 1) {
     items.push({ key: 'down', label: tr('menu.moveDown'), ops: [{ op: 'move', ids: [b.id], position: { after: blocks[i + 1].id } }] });

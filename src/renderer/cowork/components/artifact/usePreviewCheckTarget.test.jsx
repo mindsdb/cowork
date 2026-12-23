@@ -1,6 +1,6 @@
 // The viewer's side of a preview check (ENG-4207): reload, wait for load and
 // settle, report what the reloaded page said.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { act, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { usePreviewCheckTarget } from './usePreviewCheckTarget';
@@ -19,7 +19,7 @@ function Harness({ slug = 'clock', enabled = true, initialErrors = [] }) {
     setErrors((prev) => (prev.length ? [] : prev));
     setReloads((n) => n + 1);
   };
-  api = { setIframeReady, setErrors, reloads };
+  useEffect(() => { api = { setIframeReady, setErrors, reloads }; }, [reloads]);
   usePreviewCheckTarget({ slug, enabled, reload, iframeReady, errors });
   return null;
 }

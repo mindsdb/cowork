@@ -123,6 +123,8 @@ export const MINDS_UPGRADE_URL = Object.freeze({
   pro: `${MINDS_BILLING_URL}?upgrade=pro`,
 });
 export type UpgradeTier = keyof typeof MINDS_UPGRADE_URL;
+// The billing page scrolled to its "Use my balance beyond my plan" row (ENG-4707).
+export const MINDS_BALANCE_USE_URL = `${MINDS_BILLING_URL}?highlight=balance-use`;
 // The org's Budgets tab; an administrator raises a spent budget here.
 export const MINDS_BUDGETS_URL = `${MINDS_BILLING_URL}?tab=budgets`;
 // From a budget denial (the stopped-task card, Code's composer lip). `from` lets
@@ -230,9 +232,9 @@ export function coworkWelcomeUrl(source: SignupSource): string {
 //
 // A new account lands in Cowork web with the composer ready, not in the
 // console (ENG-4288): people should try the product before they meet budgets
-// and settings. Keycloak's public-client allowlists `https://cowork.<env>/*`
-// in prod, staging and dev, and `https://cowork-<env>.dev…/*` in every PR
-// environment, so this redirect URI is accepted everywhere the link is built.
+// and settings. Keycloak's public-client registers both exact landing URLs
+// (`/?welcome=1` and `/?welcome=1&from=desktop`) in prod, staging and dev, so
+// keep this query string and its parameter order unchanged.
 export function mindsRegisterUrl(source: SignupSource): string {
   return `${KEYCLOAK_BASE}/auth/realms/mindsdb/protocol/openid-connect/registrations?client_id=public-client&response_type=code&scope=openid&redirect_uri=${encodeURIComponent(coworkWelcomeUrl(source))}`;
 }

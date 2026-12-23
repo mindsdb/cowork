@@ -1,14 +1,13 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Sun, Moon } from 'lucide-react';
-import { Icon, type IconSize } from './cowork/components/ui/Icon';
 import SetupScreen from './pages/arcade/SetupScreen';
 import OnboardingScreen from './pages/arcade/OnboardingScreen';
 import CoworkApp from './CoworkApp';
 import AccountOwnershipModal from './cowork/components/AccountOwnershipModal';
 import RestartConfirmHost from './RestartConfirmHost';
-import OrbitMorph from './cowork/components/ui/OrbitMorph';
+import Takeover from './cowork/components/ui/Takeover';
 import { WelcomeLoading, applyArcadePreset } from './WelcomeLoading';
-import { Tooltip } from './cowork/components/ui/Tooltip';
+import { OrgSwitchTakeover } from './OrgSwitchTakeover';
+import { carryOrgSwitch, endOrgSwitch } from './lib/orgSwitch';
 import { host, type AccountOwnershipQuestion } from './platform/host';
 import type { UpdateCoordinatorState } from '../shared/update-coordinator';
 import { ShellTooOldNotice } from './ShellTooOldNotice';
@@ -23,29 +22,23 @@ import { setDraftLinks } from './lib/draftLinks';
 import { setArtifactWebsites } from './lib/artifactWebsites';
 import { resolveDocsEnabled, setDocsEnabled } from './lib/docsEnabled';
 import { trackBootScreenResolved, trackShellUpdatePhase, drainUpdateJournal } from './cowork/lib/analytics';
-import { hasBootedBefore, rememberBooted, welcomeFloorMs } from './lib/bootWelcome';
+import { FADE_MS, launchHold } from './lib/bootWelcome';
 import { runPostAuthHandshake } from './lib/postAuth';
-import { deriveBootStatus } from '../shared/boot-status';
+import type { BootPhase } from '../shared/boot-status';
 import { PLATFORM_UI } from './lib/deployment';
 import { checkServiceReady } from './lib/serviceReady';
-import ServiceUnavailable from './ServiceUnavailable';
-import { sharedTranslator, useTranslation } from './lib/i18n';
+import { useTranslation } from './lib/i18n';
 import './styles.css';
 
 // Onboarding flow:
 //   loading (welcome orb) → auth (sign in / register / continue without) →
-//   setup (install) → terminal. Agent + theme are not onboarding steps; the
-//   look (arcade ↔ normal) is toggled via the corner controller button.
+//   setup (install) → terminal. Agent + theme are not onboarding steps: these
+//   pages show the saved look, which is changed inside the app.
 type Page = 'loading' | 'auth' | 'setup' | 'setupError' | 'terminal';
 
 // Per-browser terms-consent flag (web). Desktop also records consent in
 // ~/.anton/.env (ANTON_TERMS_CONSENT), written when auth completes.
 const TERMS_CONSENT_KEY = 'anton.termsConsent';
-// Minimum time the welcome orb stays up so it doesn't flash on fast boots.
-// The boot veil only briefly masks the window-show moment (~140ms + ~260ms
-// fade), so the animated orb is on screen almost immediately and stays for
-// roughly this long before routing onward.
-const WELCOME_MIN_MS = 1600;
 
 function hasCodeFixture(): boolean {
   return import.meta.env.DEV
@@ -64,14 +57,6 @@ function hasLocalTermsConsent(): boolean {
 
 function rememberTermsConsent(): void {
   try { window.localStorage.setItem(TERMS_CONSENT_KEY, 'true'); } catch {}
-}
-
-function SunIcon({ size = 16 }: { size?: IconSize }) {
-  return <Icon of={Sun} size={size} />;
-}
-
-function MoonIcon({ size = 16 }: { size?: IconSize }) {
-  return <Icon of={Moon} size={size} />;
 }
 
 export default function App() {
@@ -107,10 +92,10 @@ export default function App() {
     }
   }, []);
   const [updateState, setUpdateState] = useState<UpdateCoordinatorState | null>(null);
-  // ENG-749: progress line under the welcome orb while the loading screen is
-  // held open through a boot-time update: an OTA, or the boot install of a
-  // stranded shell update.
-  const bootStatus = deriveBootStatus(updateState, sharedTranslator('app'));
+  // Names the launch screen's status line. A boot-time update (an OTA, or the
+  // boot install of a stranded shell update) outranks it.
+  const [bootPhase, setBootPhase] = useState<BootPhase>(host.isWeb ? 'workspace' : 'starting');
+  const [launchLeaving, setLaunchLeaving] = useState(false);
   // ENG-1047: is the installed shell inside the supported desktop window? The
   // UI hot-updates while the shell waits for a relaunch, so a newer UI on a
   // shell weeks old is routine — and until now silent. Resolved once per
@@ -126,12 +111,10 @@ export default function App() {
       .catch(() => {});
     return () => { cancelled = true; };
   }, []);
-  // No setter needed here — the onboarding corner no longer offers a skin
-  // toggle (light/dark only), but a page already in the 8bit skin (set via
-  // the in-app Settings on a prior visit) still reads it to render in that
-  // style.
+  // No setters: the pages before the app show the saved look and offer no
+  // control to change it.
   const [skin] = useState(loadSkin);
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+  const [theme] = useState<'light' | 'dark'>(() => {
     try {
       const saved = window.localStorage.getItem('anton.theme');
       if (saved === 'light' || saved === 'dark') return saved;
@@ -174,13 +157,6 @@ export default function App() {
         await enterService();
         return;
       }
-      const started = Date.now();
-      // Whether this browser has booted before is read up front: the web SPA
-      // re-mounts on every refresh, and a returning session shouldn't replay the
-      // artificial welcome floor (ENG-1232). welcomeFloorMs gates purely on
-      // isWeb, so Electron always keeps the floor regardless of this flag (it
-      // rarely re-mounts anyway — only on things like a sign-out reload).
-      const bootedBefore = hasBootedBefore();
       // Boot-routing decision lives in a pure, tested unit (resolveBootTarget).
       // readSettings() is best-effort there, so a hosted-web /settings/raw 403
       // (ENG-817) can't abort the gate and strand a configured instance on the
@@ -194,8 +170,9 @@ export default function App() {
       // per-browser. Registration already agreed the same Terms and Privacy
       // Policy. Resolved here rather than inside resolveBootTarget so that unit
       // stays free of module loading, and never throws (see its doc comment).
+      // On desktop, checkConfigured waits for the local server to start.
       const decision = await resolveBootTarget(
-        host,
+        { ...host, checkConfigured: () => host.checkConfigured().finally(() => setBootPhase('workspace')) },
         hasLocalTermsConsent(),
         await resolveRegistrationConsent(host.isWeb, () => import('./lib/keycloak')),
       );
@@ -219,26 +196,12 @@ export default function App() {
       // The UI/server update outcomes of the launch that just reloaded into
       // this renderer. After the boot gate, so a boot-time apply is in it.
       void drainUpdateJournal();
-      // Keep the welcome orb up briefly so it doesn't flash on a genuine cold
-      // start — but skip that floor on a web refresh, where it was pure latency
-      // on every reload (ENG-1232).
-      const floor = welcomeFloorMs({
-        isWeb: host.isWeb,
-        bootedBefore,
-        elapsedMs: Date.now() - started,
-        minMs: WELCOME_MIN_MS,
-      });
-      if (floor > 0) {
-        await new Promise((r) => setTimeout(r, floor));
+      const { holdMs, fade } = launchHold(performance.now());
+      if (holdMs) await new Promise((r) => setTimeout(r, holdMs));
+      if (fade) {
+        setLaunchLeaving(true);
+        await new Promise((r) => setTimeout(r, FADE_MS));
       }
-      // Mark this browser "booted" on every boot, including boots that land on
-      // 'auth': the login screen is a place web users sit and refresh, and
-      // gating the flag on the target would replay the floor on every such
-      // refresh — exactly the latency ENG-1232 removes. The only cost is
-      // cosmetic: if the very first boot ever errored to 'auth' (server
-      // unreachable), the next boot skips the floor, which is fine — a second
-      // mount is not a genuine cold start.
-      rememberBooted();
       setPage(target);
     }
     init();
@@ -334,11 +297,23 @@ export default function App() {
     // declining moved the sidecar off it. Either way everything already on
     // screen, and the conversation caches behind it, came from the other
     // database.
+    carryOrgSwitch('workspace');
     window.location.reload();
   }, [ownership, t]);
 
+  // A switch carried into a launch that lands on onboarding or an error has
+  // nothing left to load; that screen says what happens next.
+  useEffect(() => {
+    if (page !== 'loading' && page !== 'terminal') endOrgSwitch();
+  }, [page]);
+
   const isMac = host.isMac();
   const isArcadePage = page !== 'terminal';
+  // The two dead ends before the app: setup failed, or the hosted service isn't ready.
+  const blocked = page === 'setupError' ? 'setupError'
+    : page === 'auth' && !PLATFORM_UI ? (serviceUnconfigured ? 'serviceUnconfigured' : 'serviceUnavailable')
+    : null;
+  const retrySetup = async () => { setRetrying(true); try { await handlePostAuth(); } finally { setRetrying(false); } };
 
   return (
     <>
@@ -360,7 +335,8 @@ export default function App() {
         />
       )}
 
-      {page === 'loading' && <WelcomeLoading status={bootStatus} />}
+      {page === 'loading' && <WelcomeLoading phase={bootPhase} update={updateState} leaving={launchLeaving} />}
+      {page === 'terminal' && <OrgSwitchTakeover mode="cover" />}
 
       {/* Too-old shell notice (ENG-1047). Mounted here, like the ownership
           dialog above, so it reaches the first screen after launch whether
@@ -384,57 +360,23 @@ export default function App() {
         />
       )}
 
-      {page === 'auth' && (
-        PLATFORM_UI
-          ? <OnboardingScreen onComplete={handleAuthComplete} />
-          : <ServiceUnavailable unconfigured={serviceUnconfigured} retrying={retrying} onRetry={enterService} />
-      )}
+      {page === 'auth' && PLATFORM_UI && <OnboardingScreen onComplete={handleAuthComplete} />}
 
       {page === 'setup' && <SetupScreen onComplete={handleInstallComplete} />}
 
-      {page === 'setupError' && (
-        <div
-          className="arc-root welcome-loading"
-          style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 18, padding: 24, textAlign: 'center' }}
-        >
-          <OrbitMorph state="thinking" size={72} />
-          <div className="arc-welcome-title">{t('shell.setupErrorTitle')}</div>
-          <div style={{ fontSize: 13, lineHeight: 1.6, color: 'var(--arc-muted)', maxWidth: 380 }}>
-            {t('shell.setupErrorBody')}
-          </div>
-          <button
-            className="arc-btn"
-            disabled={retrying}
-            onClick={async () => { setRetrying(true); try { await handlePostAuth(); } finally { setRetrying(false); } }}
-          >
-            {retrying ? t('shell.retrying') : t('shell.retry')}
-          </button>
-        </div>
+      {blocked && (
+        <Takeover
+          title={t(`shell.${blocked}Title`)}
+          status={t(`shell.${blocked}Body`)}
+          actions={{ primary: {
+            label: retrying ? t('shell.retrying') : t(blocked === 'setupError' ? 'shell.retry' : 'shell.tryAgain'),
+            disabled: retrying,
+            onClick: blocked === 'setupError' ? retrySetup : enterService,
+          } }}
+        />
       )}
 
       {page === 'terminal' && <CoworkApp />}
-
-      {/* Theme toggle on the onboarding corner. CoworkApp hasn't mounted
-          yet on these pages (no sidebar to host it), so the pre-app flow
-          keeps its own floating corner toggle — namespaced `arcade-*`
-          (arcade.css) so it's independent of the in-app sidebar footer
-          toggle (Sidebar.jsx) that replaced the old shared floating-chrome
-          buttons. Just light/dark here, matching the rest of the app — no
-          8-bit skin toggle button; a page already in the 8bit skin (from a
-          prior visit) still renders in it, there's just no control to
-          switch into/out of it from onboarding. */}
-      {isArcadePage && (
-        <Tooltip content={theme === 'dark' ? t('shell.switchToLight') : t('shell.switchToDark')}>
-          <button
-            onClick={() => setTheme((current) => (current === 'dark' ? 'light' : 'dark'))}
-            aria-label={t('shell.toggleTheme')}
-            className="arcade-theme-toggle"
-            style={{ zIndex: 200 }}
-          >
-            {theme === 'dark' ? <SunIcon size={16} /> : <MoonIcon size={16} />}
-          </button>
-        </Tooltip>
-      )}
     </>
   );
 }

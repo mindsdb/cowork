@@ -13,6 +13,7 @@ vi.mock('./ui-updater', () => ({
   applyUIUpdate: vi.fn(async () => false),
   getRendererPath: vi.fn(() => '/renderer'),
   resolveRendererLoad: vi.fn(),
+  resolveBundledRendererLoad: vi.fn(() => ({ kind: 'bundled', path: '/bundled/index.html' })),
   hasInternet: vi.fn(async () => true),
   rollbackUI: vi.fn(async () => undefined),
   isServingOta: vi.fn(() => false),
@@ -201,7 +202,11 @@ describe('an apply\'s progress settles with the page it was for', () => {
     expect(state().applying).toBeNull();
   });
 
-  it('a rolled-back bundle keeps its failure after the fallback load commits', async () => {
+  it.each([
+    { rollbackFails: false, fallback: '/renderer' },
+    { rollbackFails: true, fallback: '/bundled/index.html' },
+  ])('loads $fallback after a failed UI load and keeps the failure visible', async ({ rollbackFails, fallback }) => {
+    if (rollbackFails) vi.mocked(rollbackUI).mockRejectedValueOnce(new Error('cache locked'));
     await offerFound(uiFound);
     vi.mocked(applyUIUpdate).mockResolvedValueOnce(true);
     vi.mocked(lastUiApplyAttempt).mockReturnValue(uiFound.newVersion!);
@@ -216,6 +221,7 @@ describe('an apply\'s progress settles with the page it was for', () => {
     await handleUnifiedApply(() => w as never, { force: true });
     await tick(5);
     expect(w.loadFile).toHaveBeenCalledTimes(2);
+    expect(w.loadFile).toHaveBeenLastCalledWith(fallback);
     expect(state()).toMatchObject({ applying: null, action: null, ui: { status: 'failed', error: 'rolled-back' } });
   });
 
@@ -318,6 +324,18 @@ describe('offers through main\'s entry points', () => {
     vi.mocked(fetchManifest).mockResolvedValue({ shellVersion: '2.26.1.1.1' } as never);
     await checkForUpdates();
     expect(state().action).toBeNull();
+  });
+
+  it('a check whose shell updater never started fails rather than saying up to date', async () => {
+    const unstarted = { ...idleSnapshot, phase: 'disabled', disabledReason: 'not-initialized' };
+    runtime.checkShellAutoUpdate.mockResolvedValue(unstarted as never);
+    vi.mocked(getShellAutoUpdateSnapshot).mockReturnValue(unstarted as never);
+    vi.mocked(fetchManifest).mockResolvedValue({ shellVersion: '2.26.1.1.1' } as never);
+    expect(await checkForUpdates()).toMatchObject({ ok: false, updateAvailable: false });
+    const killed = { ...unstarted, disabledReason: 'rollout-disabled' };
+    runtime.checkShellAutoUpdate.mockResolvedValue(killed as never);
+    vi.mocked(getShellAutoUpdateSnapshot).mockReturnValue(killed as never);
+    expect(await checkForUpdates()).toMatchObject({ ok: true, updateAvailable: false });
   });
 
   it('an offer for a newer UI found while one reloads survives the reload', async () => {

@@ -2,6 +2,7 @@ import { EventEmitter } from 'events';
 import { describe, expect, it, vi } from 'vitest';
 
 import { PREVIEW_FRAME_NAME } from '../shared/document-preview';
+import { DISPOSED, disposedFrame as disposedFrameWithId } from './__fixtures__/guarded-frames';
 import { guardDocumentPreviewFrames, type FrameNavigation, type GuardedFrame } from './document-preview-guard';
 
 const openExternal = vi.hoisted(() => vi.fn());
@@ -12,7 +13,6 @@ const openExternal = vi.hoisted(() => vi.fn());
 vi.mock('electron', () => ({ shell: { openExternal } }));
 
 const SERVER = 'http://127.0.0.1:26866';
-const DISPOSED = 'Render frame was disposed before WebFrameMain could be accessed';
 
 interface FakeFrame extends GuardedFrame {
   name: string;
@@ -32,15 +32,11 @@ function frame(init: FakeFrameInit = {}): FakeFrame {
   return { frameTreeNodeId: nextFrameId++, name: init.name ?? '', url: init.url ?? '', parent: init.parent ?? null };
 }
 
-/* A frame whose render frame is gone: Electron throws on every read but the id. */
-function disposedFrame(): GuardedFrame {
-  const fail = (): never => { throw new Error(DISPOSED); };
-  return { frameTreeNodeId: nextFrameId++, get name() { return fail(); }, get url() { return fail(); }, get parent() { return fail(); } };
-}
+const disposedFrame = (): GuardedFrame => disposedFrameWithId(nextFrameId++);
 
 function setup() {
   const contents = new EventEmitter();
-  const guard = guardDocumentPreviewFrames(contents);
+  guardDocumentPreviewFrames(contents);
   const create = (created: GuardedFrame | null) => contents.emit('frame-created', {}, { frame: created });
   /* Emits will-frame-navigate and reports whether the guard cancelled it. */
   const navigate = (init: Omit<FrameNavigation, 'preventDefault'>): boolean => {
@@ -56,82 +52,45 @@ function setup() {
     created.url = 'about:srcdoc';
     return created;
   };
-  return { guard, create, navigate, preview };
+  return { create, navigate, preview };
 }
 
-describe('the server token rule', () => {
-  it('withholds the token from the frame created with the preview name', () => {
-    const { guard, preview } = setup();
-    expect(guard.mayCarryServerToken(preview(frame({ url: 'file:///app/index.html' })))).toBe(false);
+/* Whether the guard holds `initiator` as the preview frame or inside it: a
+   main-frame navigation it starts is then cancelled. */
+function startsHeld(navigate: ReturnType<typeof setup>['navigate'], initiator: GuardedFrame): boolean {
+  return navigate({ url: `${SERVER}/x`, isMainFrame: true, frame: frame(), initiator });
+}
+
+describe('the preview mark', () => {
+  it('marks the frame created with the preview name, and keeps it after a rename', () => {
+    const { navigate, preview } = setup();
+    const marked = preview(frame({ url: 'file:///app/index.html' }));
+    expect(startsHeld(navigate, marked)).toBe(true);
+    marked.name = 'renamed';
+    expect(startsHeld(navigate, marked)).toBe(true);
   });
 
-  it('keeps withholding it after the preview frame renames itself', () => {
-    const { guard, preview } = setup();
-    const renamed = preview(frame());
-    renamed.name = 'renamed';
-
-    expect(guard.mayCarryServerToken(renamed)).toBe(false);
-  });
-
-  it('withholds it from every frame nested inside the preview frame, whatever their names', () => {
-    const { guard, create, preview } = setup();
-    const outer = preview(frame());
-    outer.name = 'renamed';
-    const child = frame({ parent: outer, url: 'about:srcdoc' });
-    create(child);
-    const grandchild = frame({ parent: child, url: `${SERVER}/x` });
-
-    expect(guard.mayCarryServerToken(child)).toBe(false);
-    expect(guard.mayCarryServerToken(grandchild)).toBe(false);
-  });
-
-  it.each([
-    ['null', null],
-    ['undefined', undefined],
-  ])('withholds it from a request whose frame is %s', (_label, missing) => {
-    const { guard } = setup();
-    expect(guard.mayCarryServerToken(missing)).toBe(false);
-  });
-
-  it('keeps it for the main window, the HTML viewer and the visual editor', () => {
-    const { guard, create, preview } = setup();
-    const main = frame({ url: 'file:///app/index.html' });
-    const viewer = frame({ parent: main, url: `${SERVER}/api/v1/artifacts/drafts/local/a1/index.html` });
-    const editor = frame({ parent: main, url: 'about:srcdoc' });
-    for (const created of [main, viewer, editor]) create(created);
-    preview(main);
-
-    expect(guard.mayCarryServerToken(main)).toBe(true);
-    expect(guard.mayCarryServerToken(viewer)).toBe(true);
-    expect(guard.mayCarryServerToken(editor)).toBe(true);
-  });
-
-  it('marks only at creation, so a frame that takes the preview name later keeps the token', () => {
-    const { guard, create } = setup();
+  it('marks only at creation, so a frame that takes the preview name later is not held', () => {
+    const { navigate, create } = setup();
     const other = frame({ url: 'about:srcdoc' });
     create(other);
     other.name = PREVIEW_FRAME_NAME;
 
-    expect(guard.mayCarryServerToken(other)).toBe(true);
+    expect(startsHeld(navigate, other)).toBe(false);
   });
 
   it('marks a frame whose name it cannot read at creation', () => {
-    const { guard, create } = setup();
+    const { navigate, create } = setup();
     const unreadable = disposedFrame();
     create(unreadable);
 
-    expect(guard.mayCarryServerToken({ ...frame(), frameTreeNodeId: unreadable.frameTreeNodeId })).toBe(false);
+    expect(startsHeld(navigate, { ...frame(), frameTreeNodeId: unreadable.frameTreeNodeId })).toBe(true);
   });
 
   it('ignores a frame-created event that carries no frame', () => {
-    const { guard, create } = setup();
+    const { navigate, create } = setup();
     expect(() => create(null)).not.toThrow();
-    expect(guard.mayCarryServerToken(frame())).toBe(true);
-  });
-
-  it('withholds it when the frame chain cannot be read', () => {
-    const { guard } = setup();
-    expect(guard.mayCarryServerToken(frame({ parent: disposedFrame() }))).toBe(false);
+    expect(startsHeld(navigate, frame())).toBe(false);
   });
 });
 

@@ -9,7 +9,7 @@ import {
   type TaskRepositorySetup,
 } from './repositorySetupModels';
 import { TaskRepositoryDrawer } from './TaskRepositoryDrawer';
-import { useTranslation } from '../../lib/i18n';
+import i18n, { useTranslation } from '../../lib/i18n';
 
 export function TaskRepositoriesControl({
   projectId,
@@ -43,11 +43,14 @@ export function TaskRepositoriesControl({
   const [revision, setRevision] = useState(0);
   const [leftOffset, setLeftOffset] = useState(0);
   const anchor = useRef<HTMLDivElement>(null);
+  const [seen, setSeen] = useState({ projectId, open, local, revision });
+  if (seen.projectId !== projectId || seen.open !== open || seen.local !== local || seen.revision !== revision) {
+    setSeen({ projectId, open, local, revision });
+    if (open && local) { setLoading(true); setError(''); }
+  }
   useEffect(() => {
     if (!open || !local) return;
     let active = true;
-    setLoading(true);
-    setError('');
     codingApi
       .repositoryStatus(projectId)
       .then((page) => {
@@ -56,7 +59,7 @@ export function TaskRepositoriesControl({
       .catch((reason) => {
         if (active)
           setError(
-            reason instanceof Error ? reason.message : t('taskRepositories.checkFailed'),
+            reason instanceof Error ? reason.message : i18n.t('taskRepositories.checkFailed', { ns: 'code' }),
           );
       })
       .finally(() => {

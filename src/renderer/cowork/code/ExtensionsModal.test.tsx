@@ -57,3 +57,17 @@ it('shows a skill with two sources as one capability that names its other locati
   expect(screen.getByText('Also installed in user · /home/ian/.codex/skills/review/SKILL.md')).toBeInTheDocument();
   expect(screen.getByRole('tab', { name: /Skills/ })).toHaveTextContent('1');
 });
+
+
+it('reloads and returns to the requested category each time it opens', async () => {
+  extensions.mockClear();
+  const view = render(<ExtensionsModal open sessionId="task-1" initialTab="skills" onClose={vi.fn()} />);
+  expect(await screen.findByText('Review')).toBeInTheDocument();
+
+  view.rerender(<ExtensionsModal open={false} sessionId="task-1" initialTab="skills" onClose={vi.fn()} />);
+  view.rerender(<ExtensionsModal open sessionId="task-1" initialTab="mcp_servers" onClose={vi.fn()} />);
+
+  expect(await screen.findByText('GitHub')).toBeInTheDocument();
+  expect(screen.getByRole('tab', { name: /MCP/ })).toHaveAttribute('aria-selected', 'true');
+  expect(extensions).toHaveBeenCalledTimes(2);
+});

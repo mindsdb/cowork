@@ -165,11 +165,28 @@ describe('publishedFrameCredential', () => {
     expect(await publishedFrameCredential(PAGE, token)).toEqual({ origin: ORIGIN, credential: LK, exp: null });
   });
 
-  it('asks for an update, and sends nothing, for an address without a link key', async () => {
-    const fetchMock = onStaging(json({}));
+  it('asks the view host to resolve an address from before the link keys by its report id', async () => {
+    const fetchMock = onStaging(json({ origin: ORIGIN, credential: LK, exp: null }));
+    const { publishedFrameCredential } = await importViewSession();
+    const legacy = 'https://view.staging.mindshub.ai/a/c0ffee00c0ffee00c0ffee00c0ffee00/';
+    expect(await publishedFrameCredential(legacy, token)).toEqual({ origin: ORIGIN, credential: LK, exp: null });
+    const [url] = fetchMock.mock.calls[0] as unknown as [string];
+    expect(url).toBe('https://view.staging.mindshub.ai/a/c0ffee00c0ffee00c0ffee00c0ffee00/_cowork_token');
+  });
+
+  it('asks for an update when a view host from before then answers 404 for a report id', async () => {
+    onStaging(json({ error: 'Not found' }, 404));
     const { publishedFrameCredential } = await importViewSession();
     const legacy = 'https://view.staging.mindshub.ai/a/c0ffee00c0ffee00c0ffee00c0ffee00';
     expect(await publishedFrameCredential(legacy, token)).toEqual({ error: 'update_needed' });
+  });
+
+  it('sends nothing for an id shaped like neither a link key nor a report id', async () => {
+    const fetchMock = onStaging(json({}));
+    const { publishedFrameCredential } = await importViewSession();
+    for (const id of ['a'.repeat(33), 'has.dot', '%2e%2e']) {
+      expect(await publishedFrameCredential(`https://view.staging.mindshub.ai/a/${id}/`, token)).toEqual({ error: 'unavailable' });
+    }
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

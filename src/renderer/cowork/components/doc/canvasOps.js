@@ -2,7 +2,7 @@
 // sends, the text a block's editable is set to at once (`write`), and where
 // the caret goes next (`focus`). DocCanvas reads the caret and applies these.
 // Data and decisions only: the icons each kind is drawn with are blockIcons'.
-import { blockPlainText, inlineToPlain, isListBlock, isTextBlock, makeBlock } from './docModel';
+import { blockPlainText, inlineToPlain, isDiagram, isListBlock, isTextBlock, makeBlock } from './docModel';
 import i18n, { sharedTranslator } from '../../../lib/i18n';
 
 const tr = sharedTranslator('docs');
@@ -25,6 +25,7 @@ export const TURN_INTO = [
 export const INSERTABLE = [
   { type: 'table', group: 'data' },
   { type: 'chart', group: 'data' },
+  { type: 'mermaid', group: 'data' },
   { type: 'metrics', group: 'data' },
   { type: 'code', group: 'other', hint: '```' },
   { type: 'divider', group: 'other', hint: '---' },
@@ -120,9 +121,15 @@ export function formatShortcut({ key, metaKey, ctrlKey, shiftKey, altKey }) {
   return { b: 'bold', i: 'italic', e: 'code', k: 'link' }[k] || null;
 }
 
+/** Whether a paste becomes blocks: two or more lines with words. */
+export const pastesAsBlocks = (text) => text.includes('\n') && text.split('\n').filter((l) => l.trim()).length >= 2;
+
+/** Pasted text for one line: its line breaks become spaces. */
+export const oneLine = (text) => text.replace(/\s*\n+\s*/g, ' ');
+
 /** A paste of two or more lines becomes blocks: in place of an empty block, else after it. */
 export function pasteOps(b, text, empty) {
-  if (!text.includes('\n') || text.split('\n').filter((l) => l.trim()).length < 2) return null;
+  if (!pastesAsBlocks(text)) return null;
   return [empty ? { op: 'replace', target: b.id, markdown: text } : { op: 'insert', position: { after: b.id }, markdown: text }];
 }
 
@@ -242,7 +249,7 @@ const KIND_KEYS = {
 
 /** A block named for a screen reader: its kind and its first words ("Heading 2 “Risks”"). */
 export function blockLabel(b) {
-  const key = KIND_KEYS[b.type] || 'other';
+  const key = isDiagram(b) ? 'diagram' : KIND_KEYS[b.type] || 'other';
   const level = b.level || 2;
   const words = (b.type === 'chart' ? b.title || '' : isTextBlock(b) || b.type === 'pending' ? blockPlainText(b) : '')
     .replace(/\s+/g, ' ').trim();

@@ -15,6 +15,11 @@ const MAIN = path.resolve('dist/main/main/index.js');
 // Node resolves the electron package to its binary's path.
 const electronBinary = createRequire(__filename)('electron') as unknown as string;
 
+interface SecondExit {
+  code: number | null;
+  signal: NodeJS.Signals | null;
+}
+
 let app: ElectronApplication | undefined;
 let tmpHome = '';
 let tmpUserData = '';
@@ -47,10 +52,17 @@ test('a second launch hands over to the first window and exits', async () => {
     firstApp.once('second-instance', () => resolve(true));
   }));
 
-  const second = spawn(electronBinary, args, { env, stdio: 'ignore' });
-  const exitCode = await new Promise<number | null>((resolve) => second.once('exit', (code) => resolve(code)));
+  // Playwright starts the first launch with --no-sandbox; the second must match,
+  // or Chromium aborts on a runner whose AppArmor blocks its sandbox (Ubuntu 24.04).
+  const linuxFlags = process.platform === 'linux' ? ['--no-sandbox', '--disable-gpu'] : [];
+  const second = spawn(electronBinary, [...linuxFlags, ...args], { env, stdio: ['ignore', 'ignore', 'pipe'] });
+  let stderr = '';
+  second.stderr!.on('data', (data: Buffer) => { stderr += data.toString(); });
+  const exit = await new Promise<SecondExit>((resolve) => {
+    second.once('exit', (code, signal) => resolve({ code, signal }));
+  });
 
-  expect(exitCode).toBe(0);
+  expect(exit, `the second launch's stderr:\n${stderr}`).toEqual({ code: 0, signal: null });
   expect(await handedOver).toBe(true);
   expect(app.process().exitCode).toBeNull();
   expect(app.windows()).toHaveLength(1);

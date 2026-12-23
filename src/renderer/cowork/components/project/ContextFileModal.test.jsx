@@ -39,6 +39,7 @@ vi.mock('../../api', () => ({
 
 import ContextFileModal from './ContextFileModal';
 import { mountProjectFilePreview, readProjectFile, writeProjectFile } from '../../api';
+import { PROJECT_HTML_PREVIEW_FRAME_NAME } from '../../../../shared/document-preview';
 
 let container;
 let root;
@@ -220,6 +221,14 @@ describe('ContextFileModal previewing a project HTML file', () => {
       });
       expect(mountProjectFilePreview).toHaveBeenLastCalledWith('acme', filePath);
       expect(document.querySelector('iframe')?.getAttribute('src')).toBe(url);
+    });
+
+    it('names the frame so the main process gives it the token for preview assets only', async () => {
+      mountProjectFilePreview.mockResolvedValueOnce({ url: 'http://127.0.0.1:26866/api/v1/projects/preview-asset/tok/report.html' });
+      await act(async () => {
+        root.render(<ContextFileModal open projectName="acme" filePath="report.html" onClose={() => {}} />);
+      });
+      expect(document.querySelector('iframe')?.getAttribute('name')).toBe(PROJECT_HTML_PREVIEW_FRAME_NAME);
     });
   });
 });

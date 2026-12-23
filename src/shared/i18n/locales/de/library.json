@@ -30,13 +30,9 @@
   "share": {
     "shared": "Geteilt",
     "share": "Teilen",
-    "whoCanUseSkill": "Wer diesen Skill nutzen kann",
     "changeFailed": "Die Berechtigung für diesen Skill konnte nicht geändert werden.",
     "shareNamed": "{name} teilen",
-    "dismiss": "Ausblenden",
-    "audienceLocked": "Nur der Inhaber oder ein Administrator kann ändern, wer ihn nutzen kann.",
-    "updating": "Wird aktualisiert…",
-    "update": "Aktualisieren"
+    "dismiss": "Ausblenden"
   },
   "recipients": {
     "directoryFailed": {
@@ -64,9 +60,8 @@
     },
     "team": "Team",
     "teams": "Teams",
-    "invite": "{email} einladen",
     "add": "{email} hinzufügen",
-    "outside": " (außerhalb von {org})",
+    "outsideAccess": "Erhält nur Zugriff, wird nicht zu {org} hinzugefügt",
     "peopleIn": "Personen in {org}",
     "noOneElse": "Außer Ihnen ist noch niemand in {org}. ",
     "invitePeople": "Personen einladen ↗",
@@ -109,12 +104,14 @@
     "verifyFailed": "Die Berechtigung zum Ersetzen dieses geteilten Skills konnte nicht geprüft werden. Versuchen Sie es erneut.",
     "sharingKept": "Der vorhandene Skill wurde überschrieben. Wer ihn nutzen kann, bleibt unverändert: Legen Sie das auf der Seite des Skills fest.",
     "saveFailed": "Der Skill konnte nicht gespeichert werden.",
-    "saved": "Gespeichert",
-    "draft": "Entwurf · nicht gespeichert",
-    "download": "Skill herunterladen",
+    "saved": "Skill · gespeichert",
+    "draft": "Skill-Entwurf · nicht gespeichert",
+    "download": "Herunterladen",
     "saving": "Wird gespeichert…",
     "readOnly": "Schreibgeschützt",
-    "save": "Skill speichern"
+    "save": "Skill speichern",
+    "downloadFile": "{filename} herunterladen",
+    "preview": "Skill-Vorschau: {name}"
   },
   "skillDetail": {
     "you": "Sie",
@@ -350,8 +347,16 @@
       "busy": "Wird zurückgesetzt…"
     },
     "empty": "Keine Gedächtniseinträge gefunden.",
-    "selectHint": "Wählen Sie einen Gedächtniseintrag aus, um ihn anzusehen.",
-    "active": "· aktiv"
+    "selectHint": "Wähle links einen Eintrag aus, um ihn zu lesen.",
+    "active": "· aktiv",
+    "emptyHelp": {
+      "title": "Noch nichts gemerkt",
+      "body": "Während du arbeitest, macht sich {product} Notizen, die beim nächsten Mal helfen:",
+      "profile": "Profil: wer du bist und wie du gern arbeitest.",
+      "rules": "Regeln: was immer oder nie getan werden soll.",
+      "lessons": "Erfahrungen: was früher funktioniert hat und was nicht.",
+      "howTo": "Du musst nichts einrichten. Wenn du jetzt etwas beibringen möchtest, sag es einfach in einer beliebigen Aufgabe, zum Beispiel: „Merk dir, dass unsere Woche am Montag beginnt.“ Es erscheint dann hier."
+    }
   },
   "publish": {
     "title": "Teilen",
@@ -421,7 +426,12 @@
     "working": "Wird ausgeführt…",
     "tryAgain": "Erneut versuchen",
     "removeTitle": "{name} entfernen?",
-    "removeMessage": "Die gespeicherten Anmeldedaten werden gelöscht, und Unterhaltungen, die diese Verbindung nutzen, verlieren den Zugriff. Sie können sie später erneut hinzufügen."
+    "removeMessage": "Die gespeicherten Anmeldedaten werden gelöscht, und Unterhaltungen, die diese Verbindung nutzen, verlieren den Zugriff. Sie können sie später erneut hinzufügen.",
+    "description": "Beschreibung",
+    "type": "Typ",
+    "status": "Status",
+    "access": "Wer sie nutzen kann",
+    "sharedReadOnly": "Mit dir geteilt. Du kannst sie in Chats und Aufgaben nutzen, aber ihre Verbindungsdaten weder sehen noch ändern."
   },
   "connectorPicker": {
     "category": {
@@ -491,7 +501,8 @@
     "cloudAvailable": "Hier verfügbar (MindsHub Cloud)",
     "available": "Verfügbare Connectors",
     "featured": "Empfohlen",
-    "desktopOnly": "In der Cowork-Desktop-App verfügbare Connectors"
+    "desktopOnly": "In der Cowork-Desktop-App verfügbare Connectors",
+    "bot": "Bot"
   },
   "sharepoint": {
     "folderListFailed": "Der Inhalt dieses Ordners konnte nicht aufgelistet werden.",
@@ -538,6 +549,18 @@
       "skipped": "{count, plural, one {# Element} other {# Elemente}} übersprungen:",
       "done": "Fertig"
     }
+  },
+  "teamsBot": {
+    "title": "Microsoft Teams (Bot)",
+    "about": "Fragen Sie {name} in Teams-Chats und -Kanälen. Das ist ein Bot, kein Datenconnector: {name} kann Ihre Teams-Nachrichten nicht lesen.",
+    "notConnected": "Verbinden Sie und senden Sie {name} dann eine Nachricht in Teams. Ihr Teams-Konto wird diesem über Ihren Microsoft-Anmeldenamen zugeordnet, der Ihre {name}-E-Mail-Adresse sein muss.",
+    "waiting": "Hier verbunden. Senden Sie {name} zum Abschluss eine Nachricht in Teams: Dadurch wird Ihr Teams-Konto mit diesem verknüpft.",
+    "connected": "Verbunden. Fragen Sie {name} in Teams.",
+    "connectedAs": "Verbunden als {teamsName}.",
+    "connect": "Verbinden",
+    "disconnect": "Trennen",
+    "close": "Schließen",
+    "unavailable": "Die Teams-Verbindung ist nicht verfügbar. Versuchen Sie es gleich noch einmal."
   },
   "dataVault": {
     "howTo": "Anleitung",
@@ -715,6 +738,7 @@
       "notHandedOver": "Die App hat diesem Server seine Einstellungen noch nicht übergeben. Starte die App neu und versuche es erneut.",
       "missing": "Diese Verbindung gibt es nicht mehr.",
       "unreadable": "Der Eintrag dieser Verbindung kann gerade nicht gelesen werden. Versuche es später erneut.",
+      "notMcp": "Diese Adresse hat nicht als MCP-Server geantwortet. Prüfe, ob es die MCP-Adresse des Servers ist.",
       "port": "Die Cloud von Anton verbindet sich nur über den Standard-https-Port. Entferne den Port aus der URL.",
       "listingTooLarge": "Die Tool-Liste dieses Servers ist zu groß zum Lesen.",
       "unreadableResponse": "Der Server hat eine Antwort gesendet, die Anton nicht lesen konnte. Versuche es erneut.",
@@ -753,5 +777,33 @@
       "done": "Angemeldet. Du kannst dieses Fenster schließen.",
       "close": "Fenster schließen"
     }
+  },
+  "connectorSignIn": {
+    "finish": {
+      "title": "Anmeldung für Connector",
+      "working": "Anmeldung wird abgeschlossen…",
+      "done": "Verbunden. Du kannst dieses Fenster schließen.",
+      "notYours": "Dieser Anmeldelink wurde von jemand anderem gestartet, daher wurde nichts verbunden. Verwende nur Anmeldelinks, die du selbst in Cowork gestartet hast.",
+      "expired": "Dieser Anmeldelink ist abgelaufen oder wurde bereits verwendet. Verbinde dich erneut über Cowork.",
+      "wrongOrganization": "Diese Anmeldung wurde in einer anderen Organisation gestartet. Wechsle in Cowork zu ihr und verbinde dich erneut.",
+      "failed": "Die Anmeldung konnte nicht abgeschlossen werden. Verbinde dich erneut über Cowork.",
+      "close": "Fenster schließen"
+    }
+  },
+  "datasourceShare": {
+    "share": "Teilen",
+    "title": "{name} teilen",
+    "whoCanUse": "Wer {name} nutzen kann",
+    "reviewTitle": "Prüfe, was sie sehen",
+    "nameLabel": "Name",
+    "descriptionLabel": "Beschreibung",
+    "descriptionPlaceholder": "Was sie enthält und wofür sie dient",
+    "whatTheySee": "Sie sehen den Namen, die Beschreibung und den Datenbanktyp. Host, Benutzername und Passwort sehen sie nicht.",
+    "back": "Zurück",
+    "cancel": "Abbrechen",
+    "next": "Weiter",
+    "save": "Speichern",
+    "stopOnly": "Du kannst keine Verbindungen mehr teilen, aber du kannst das Teilen dieser Verbindung beenden. Dann kannst nur du sie nutzen.",
+    "stopSharing": "Teilen beenden"
   }
 }

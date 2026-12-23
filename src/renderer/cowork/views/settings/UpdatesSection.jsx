@@ -54,7 +54,7 @@ export default function UpdatesSection({
   const antonVersion = backendVersions.anton;
   const [showVersionDetails, setShowVersionDetails] = useState(false);
   // 'idle' | 'copied' | 'failed' — 'failed' surfaces feedback when the
-  // clipboard helper's fallback chain (see lib/clipboard.js) also fails,
+  // clipboard helper's fallback chain (see lib/clipboard.ts) also fails,
   // instead of leaving the button looking like it silently did nothing.
   const [versionCopyState, setVersionCopyState] = useState('idle');
   // ENG-671 — on-demand "Check for updates". `checkResult` is null (idle) or a
@@ -103,13 +103,16 @@ export default function UpdatesSection({
   // its own, and the effect never ran again. Now a read that fails or exceeds
   // the bound marks the rows unavailable and tries again a few seconds later,
   // until one answers.
+  // A stopped backend has no versions to read. Say so, rather than leaving
+  // the rows on the initial "Loading…" for as long as it is down.
+  const offline = !serverOnline;
+  const [seenOffline, setSeenOffline] = useState(false);
+  if (seenOffline !== offline) {
+    setSeenOffline(offline);
+    if (offline) setBackendVersions((prev) => ({ ...prev, state: 'unavailable' }));
+  }
   useEffect(() => {
-    if (!serverOnline) {
-      // A stopped backend has no versions to read. Say so, rather than
-      // leaving the rows on the initial "Loading…" for as long as it is down.
-      setBackendVersions((prev) => ({ ...prev, state: 'unavailable' }));
-      return undefined;
-    }
+    if (!serverOnline) return undefined;
     let cancelled = false;
     let retry = null;
     const read = async () => {
@@ -178,7 +181,7 @@ export default function UpdatesSection({
 
   return (
     <SettingsSectionPanel footer={footer}>
-      <div className="border border-solid border-line rounded-card bg-surface-glass backdrop-blur-[var(--surface-glass-blur)] mb-[14px] overflow-hidden pt-0 px-[18px] pb-2">
+      <div className="border border-solid border-line rounded-card bg-surface-glass backdrop-blur-[var(--surface-glass-blur)] mb-3.5 overflow-hidden pt-0 px-5 pb-2">
         <Section
           title={t('updates.currentVersion.title')}
           subtitle={t('updates.currentVersion.subtitle')}
@@ -187,7 +190,7 @@ export default function UpdatesSection({
             const baked = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '';
             const shellVer = versionInfo.app || baked;
             // Derived the same way versionRows does it, and for the same
-            // reason — see lib/versionRows.js.
+            // reason — see lib/versionRows.ts.
             const uiVer = baked || versionInfo.ui || '';
             // Unified "content" headline = release week of the newest of the
             // hot-updated components (UI + server + agent). App shell is
@@ -218,22 +221,22 @@ export default function UpdatesSection({
                   {outOfSync && (
                     <span
                       title={t('updates.currentVersion.outOfSyncHint', { days: unified.skewDays })}
-                      className="text-warning text-[11.5px] font-semibold"
+                      className="text-warning text-sm font-semibold"
                     >
                       {t('updates.currentVersion.outOfSync')}
                     </span>
                   )}
                   {unified && (
-                    <span className="text-ink-3 text-[11.5px]">{t('updates.currentVersion.built', { date: unified.buildDate })}</span>
+                    <span className="text-ink-3 text-sm">{t('updates.currentVersion.built', { date: unified.buildDate })}</span>
                   )}
                 </div>
                 {isElectron && (
-                  <span className="text-ink-3 text-[12px] flex items-baseline gap-2 flex-wrap">
+                  <span className="text-ink-3 text-sm flex items-baseline gap-2 flex-wrap">
                     <span><span className="mr-1">{t('updates.currentVersion.appShell')}</span>{shellVer || '—'}</span>
                     {shellTooOld && (
                       <span
                         title={t('updates.currentVersion.tooOldHint', { minVersion: MIN_SUPPORTED_SHELL, days: SUPPORTED_SHELL_WINDOW_DAYS, latestVersion: shellSupport.latestShellVersion })}
-                        className="text-warning text-[11.5px] font-semibold"
+                        className="text-warning text-sm font-semibold"
                       >
                         {t('updates.currentVersion.tooOld')}
                       </span>
@@ -241,7 +244,7 @@ export default function UpdatesSection({
                     {osCappedNotice && (
                       <span
                         title={t('updates.currentVersion.osCappedHint', { minMacos: MIN_MACOS_FOR_LATEST_SHELL })}
-                        className="text-warning text-[11.5px] font-semibold"
+                        className="text-warning text-sm font-semibold"
                       >
                         {t('updates.currentVersion.osCapped', { macos: shellSupport.macosMajor })}
                       </span>
@@ -267,12 +270,12 @@ export default function UpdatesSection({
                     // copy" isn't waiting the next time details are reopened.
                     setVersionCopyState('idle');
                   }}
-                  className="self-start bg-transparent border-none p-0 cursor-pointer text-accent text-[11.5px]"
+                  className="self-start bg-transparent border-none p-0 cursor-pointer text-accent text-sm"
                 >
                   {showVersionDetails ? t('updates.currentVersion.hideDetails') : t('updates.currentVersion.showDetails')}
                 </button>
                 {showVersionDetails && (
-                  <div className="flex flex-col gap-1 font-[family-name:var(--font-mono)] text-[12px] py-2 px-2.5 border border-solid border-line rounded-lg bg-surface-glass">
+                  <div className="flex flex-col gap-1 font-[family-name:var(--font-mono)] text-sm py-2 px-2.5 border border-solid border-line rounded-lg bg-surface-glass">
                     {rows.map(([k, v]) => (
                       <span key={k} className="select-text">
                         <span className="text-ink-3 mr-1.5 inline-block min-w-[64px]">{k}</span>{v}
@@ -417,7 +420,7 @@ export default function UpdatesSection({
                     <div className={UPDATE_CARD_CLASS}>
                       <div className={UPDATE_CARD_BODY_CLASS}>
                         <span className="text-sm font-semibold text-ink">{banner.title}</span>
-                        {body && <span className={`text-[11.5px] ${bodyTone}`}>{body}</span>}
+                        {body && <span className={`text-sm ${bodyTone}`}>{body}</span>}
                       </div>
                       {label && (
                         <Button
@@ -435,10 +438,10 @@ export default function UpdatesSection({
                       as a second one: a check in flight, or a check that failed
                       with nothing to retry while an OTA restart is offered. */}
                   {shell?.status === 'checking' && (
-                    <span className="text-[11.5px] text-ink-3">{t('updates.software.auto.checking')}</span>
+                    <span className="text-sm text-ink-3">{t('updates.software.auto.checking')}</span>
                   )}
                   {shell?.status === 'failed' && banner?.kind !== 'shell-auto' && !updateState?.silentShellFailure && (
-                    <span className="text-[11.5px] text-warning">
+                    <span className="text-sm text-warning">
                       {t('updates.software.auto.checkFailedPassive', { hasMessage: shell.errorMessage ? 'yes' : 'no', message: shell.errorMessage ?? '' })}
                     </span>
                   )}

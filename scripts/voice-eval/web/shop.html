@@ -1,0 +1,15 @@
+<!doctype html><html><head><title>Mugshop: Blue mug</title><style>body{font-family:sans-serif;margin:24px} .p{border:1px solid #ccc;padding:12px;margin:8px;display:inline-block;width:180px}</style></head>
+<body><header><nav><a href="#">Home</a> · <a href="#">Mugs</a> · <a href="#">Plates</a> · <a href="#" id="cartlink">Cart (0)</a></nav>
+<input type="search" placeholder="Search the shop" aria-label="Search the shop"></header>
+<h1>Mugs</h1>
+<div class="p"><h2>Blue mug</h2><p>$12</p><label>Quantity <select aria-label="Quantity"><option>1</option><option>2</option><option>3</option></select></label><button onclick="add('Blue mug')">Add Blue mug to cart</button></div>
+<div class="p"><h2>Red mug</h2><p>$11</p><button onclick="add('Red mug')">Add Red mug to cart</button></div>
+<div class="p"><h2>Green mug</h2><p>$13</p><button onclick="add('Green mug')">Add Green mug to cart</button></div>
+<section id="cart" hidden><h2>Your cart</h2><ul id="items"></ul><button onclick="checkout()">Go to shipping details</button></section>
+<section id="pay" hidden><h2>Checkout</h2>
+<label>Name on order <input aria-label="Name on order"></label>
+<label>Shipping address <input aria-label="Shipping address"></label>
+<label><input type="checkbox"> Gift wrap</label>
+<button onclick="alert('placed')">Place order</button><button onclick="location.reload()">Cancel</button></section>
+<script>let n=0;function add(x){n++;document.getElementById('cartlink').textContent='Cart ('+n+')';const li=document.createElement('li');li.textContent=x;document.getElementById('items').appendChild(li);document.getElementById('cart').hidden=false}
+function checkout(){document.getElementById('pay').hidden=false;document.getElementById('cart').hidden=true}</script></body></html>

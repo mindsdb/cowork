@@ -1,12 +1,16 @@
 {
   "cardShell": {
     "notice": "알림",
-    "question": "질문"
+    "question": "질문",
+    "answered": "답변됨",
+    "declined": "거부됨",
+    "noLongerActive": "더 이상 유효하지 않음",
+    "connection": "연결"
   },
   "chatView": {
     "connectIntro": {
       "clickToReopen": "클릭하여 양식 다시 열기",
-      "fillOutForm": "사이드 패널에서 양식을 작성하세요",
+      "fillOutForm": "연결하려면 양식을 작성하세요",
       "cancel": "취소",
       "disconnect": "연결 해제"
     },
@@ -21,19 +25,23 @@
       "copyMessage": "메시지 복사",
       "copyResponse": "응답 복사",
       "agentFallback": "에이전트",
-      "submittedData": "보낸 데이터"
+      "submittedData": "보낸 데이터",
+      "deckCopyPptx": "이 프레젠테이션의 편집 가능한 PowerPoint 사본을 만들어 주세요.",
+      "deckCopyGoogleSlides": "이 프레젠테이션의 Google 프레젠테이션 사본을 만들어 주세요.",
+      "plan": "계획",
+      "servedModel": "{router} → {model}",
+      "servedModelTooltip": "{router}이(가) 이 답변을 {model}(으)로 보냈습니다",
+      "servedModelAlso": "함께 사용: {models}"
     },
     "incomplete": {
-      "spendCeiling": "조기 중단됨: 이 작업이 토큰 예산에 도달했습니다.",
-      "roundCap": "조기 중단됨: 이 작업이 단계 한도에 도달했습니다.",
-      "handbackBudget": "조기 중단됨: 작업이 끝나기 전에 자동 계속 횟수를 모두 사용했습니다.",
-      "handbackVerifierFailure": "조기 중단됨: 에이전트가 작업 완료를 확인하지 못했습니다.",
-      "handbackStuck": "조기 중단됨: 에이전트가 작업이 막혔다고 판단했습니다.",
-      "retryExhausted": "조기 중단됨: 작업이 계속 실패했습니다.",
+      "spendCeiling": "이 작업의 토큰 한도에서 중단되었습니다. “계속”이라고 답장하면 멈춘 곳부터 이어서 진행합니다.",
+      "roundCap": "이 작업의 단계 한도에서 중단되었습니다. “계속”이라고 답장하면 멈춘 곳부터 이어서 진행합니다.",
+      "timeLimit": "이 작업의 시간 한도에서 중단되었습니다. “계속”이라고 답장하면 멈춘 곳부터 이어서 진행합니다.",
+      "taskRefused": "어시스턴트가 이 작업을 거절했습니다.",
+      "partialRefusal": "어시스턴트가 작업의 일부를 완료하고 나머지를 거절했습니다.",
       "questionUnanswered": "조기 중단됨: 질문에 대한 답변이 없었습니다.",
-      "contentFilter": "조기 중단됨: 모델의 콘텐츠 필터가 응답을 차단했습니다.",
-      "userStopped": "중지되었습니다.",
-      "fallback": "완료되기 전에 중단되었습니다."
+      "contentFilter": "모델의 안전 필터가 이 응답의 일부를 차단했습니다. 요청을 다르게 표현해 보세요.",
+      "userStopped": "중지되었습니다."
     },
     "figureFile": {
       "attachedFile": "첨부 파일",
@@ -93,7 +101,8 @@
       "attachment": "첨부 파일",
       "conversation": "대화",
       "agent": "에이전트",
-      "server": "서버"
+      "server": "서버",
+      "error": "오류"
     },
     "cards": {
       "taskStopped": "작업이 중지됨",
@@ -103,6 +112,8 @@
       "switchToAir": "MindsHub Air로 전환",
       "balanceRanOut": "이 작업이 끝나기 전에 잔액이 모두 소진되었습니다. 다른 작업을 시작하기 전에 잔액을 충전하세요.",
       "balanceEmptyAirLeft": "잔액이 없어 이 모델을 실행할 수 없습니다. MindsHub Air는 아직 무료 제공량으로 실행할 수 있습니다.",
+      "askAdmin": "조직 관리자에게 잔액 충전을 요청하세요.",
+      "autoTopUpYouCan": "자동 충전을 설정할 수도 있습니다.",
       "providerUnavailableTitle": "공급자를 일시적으로 사용할 수 없습니다",
       "providerPausedBody": "공급자가 요청을 일시 중지했습니다. 나중에 다시 시도하거나 관리자에게 문의하세요.",
       "freeAirPausedTitle": "무료 모델이 일시 중지되었습니다",
@@ -114,6 +125,7 @@
       "openSettings": "설정 열기",
       "autoTopUpFailedTitle": "자동 충전 실패",
       "autoTopUpFailedBody": "잔액을 충전하지 못했습니다. 작업이 계속 실행되도록 잔액을 충전하거나 결제 수단을 업데이트하세요.",
+      "autoTopUpFailedBodyFundsOnly": "카드 결제를 처리하지 못했습니다. 계속하려면 자금을 추가하세요.",
       "rateLimitedTitle": "짧은 시간에 요청이 너무 많습니다",
       "tryAgainIn": "{seconds}초 후 다시 시도",
       "tryAgain": "다시 시도",
@@ -121,13 +133,27 @@
       "budgetUsedUpTitle": "{scope, select, org {{period, select, day {조직의 일일 예산이 모두 소진되었습니다} month {조직의 월간 예산이 모두 소진되었습니다} year {조직의 연간 예산이 모두 소진되었습니다} other {조직의 예산이 모두 소진되었습니다}}} workspace {{period, select, day {이 워크스페이스의 일일 예산이 모두 소진되었습니다} month {이 워크스페이스의 월간 예산이 모두 소진되었습니다} year {이 워크스페이스의 연간 예산이 모두 소진되었습니다} other {이 워크스페이스의 예산이 모두 소진되었습니다}}} api_key {{period, select, day {이 API 키의 일일 예산이 모두 소진되었습니다} month {이 API 키의 월간 예산이 모두 소진되었습니다} year {이 API 키의 연간 예산이 모두 소진되었습니다} other {이 API 키의 예산이 모두 소진되었습니다}}} team {{period, select, day {팀의 일일 예산이 모두 소진되었습니다} month {팀의 월간 예산이 모두 소진되었습니다} year {팀의 연간 예산이 모두 소진되었습니다} other {팀의 예산이 모두 소진되었습니다}}} member {{period, select, day {내 일일 예산이 모두 소진되었습니다} month {내 월간 예산이 모두 소진되었습니다} year {내 연간 예산이 모두 소진되었습니다} other {내 예산이 모두 소진되었습니다}}} other {{period, select, day {일일 예산이 모두 소진되었습니다} month {월간 예산이 모두 소진되었습니다} year {연간 예산이 모두 소진되었습니다} other {예산이 모두 소진되었습니다}}}}",
       "viewBudgets": "예산 보기",
       "balanceRanOutMobile": "이 작업이 끝나기 전에 잔액이 모두 소진되었습니다.",
+      "balanceRanOutMember": "이 작업이 끝나기 전에 잔액이 모두 소진되었습니다. 조직 관리자에게 잔액 충전을 요청하세요.",
       "autoTopUpFailedBodyMobile": "카드 결제를 처리하지 못했습니다.",
+      "autoTopUpFailedBodyMember": "카드 결제를 처리하지 못했습니다. 조직 관리자에게 잔액 충전 또는 결제 수단 업데이트를 요청하세요.",
       "connectProviderBodyMobile": "설정에서 직접 공급자를 연결하세요.",
-      "windowUsedUpTitle": "플랜 제공량 모두 사용",
-      "windowPausedUntil": "{window, select, 7d {주간} 5h {5시간} other {플랜}} 제공량을 모두 사용했고 잔액이 없습니다. {time}까지 일시 중지됩니다. 계속하려면 잔액을 충전하세요.",
-      "windowPaused": "{window, select, 7d {주간} 5h {5시간} other {플랜}} 제공량을 모두 사용했고 잔액이 없습니다. 초기화될 때까지 일시 중지됩니다. 계속하려면 잔액을 충전하세요.",
-      "windowPausedUntilMobile": "{window, select, 7d {주간} 5h {5시간} other {플랜}} 제공량을 모두 사용했습니다. {time}까지 일시 중지됩니다.",
-      "windowPausedMobile": "{window, select, 7d {주간} 5h {5시간} other {플랜}} 제공량을 모두 사용했습니다. 초기화될 때까지 일시 중지됩니다.",
+      "windowUsedUpTitle": "플랜 한도 모두 사용",
+      "windowPausedUntil": "{window, select, 7d {주간} 5h {세션} other {플랜}} 한도를 모두 사용했고 잔액이 없습니다. {time}까지 일시 중지됩니다. 계속하려면 잔액을 충전하세요.",
+      "windowPaused": "{window, select, 7d {주간} 5h {세션} other {플랜}} 한도를 모두 사용했고 잔액이 없습니다. 더 사용할 수 있을 때까지 일시 중지됩니다. 계속하려면 잔액을 충전하세요.",
+      "windowPausedUntilMobile": "{window, select, 7d {주간} 5h {세션} other {플랜}} 한도를 모두 사용했습니다. {time}까지 일시 중지됩니다.",
+      "windowPausedUntilMember": "{window, select, 7d {주간} 5h {세션} other {플랜}} 한도를 모두 사용했습니다. {time}까지 일시 중지됩니다. 조직 관리자에게 잔액 충전을 요청하세요.",
+      "windowPausedMobile": "{window, select, 7d {주간} 5h {세션} other {플랜}} 한도를 모두 사용했습니다. 더 사용할 수 있을 때까지 일시 중지됩니다.",
+      "windowPausedMember": "{window, select, 7d {주간} 5h {세션} other {플랜}} 한도를 모두 사용했습니다. 더 사용할 수 있을 때까지 일시 중지됩니다. 조직 관리자에게 잔액 충전을 요청하세요.",
+      "windowUsedUpBalanceOffTitle": "{window, select, 7d {주간} 5h {세션} other {플랜}} 한도를 모두 사용했습니다",
+      "windowPausedUntilBalanceOff": "{time}까지 일시 중지됩니다. 지금 계속하려면 결제에서 잔액 사용을 켜고 API 요금으로 결제하세요.",
+      "windowPausedUntilBalanceOffMember": "{time}까지 일시 중지됩니다. 조직 소유자에게 잔액 사용을 켜 달라고 요청하세요.",
+      "windowPausedBalanceOff": "더 사용할 수 있을 때까지 일시 중지됩니다. 지금 계속하려면 결제에서 잔액 사용을 켜고 API 요금으로 결제하세요.",
+      "windowPausedBalanceOffMember": "더 사용할 수 있을 때까지 일시 중지됩니다. 조직 소유자에게 잔액 사용을 켜 달라고 요청하세요.",
+      "windowPausedUntilBalanceOffFunds": "{time}까지 일시 중지됩니다. 지금 계속하려면 결제에서 잔액 사용을 켜고 잔액을 충전해 API 요금으로 결제하세요.",
+      "windowPausedUntilBalanceOffFundsMember": "{time}까지 일시 중지됩니다. 조직 소유자에게 잔액 사용을 켜고 잔액을 충전해 달라고 요청하세요.",
+      "windowPausedBalanceOffFunds": "더 사용할 수 있을 때까지 일시 중지됩니다. 지금 계속하려면 결제에서 잔액 사용을 켜고 잔액을 충전해 API 요금으로 결제하세요.",
+      "windowPausedBalanceOffFundsMember": "더 사용할 수 있을 때까지 일시 중지됩니다. 조직 소유자에게 잔액 사용을 켜고 잔액을 충전해 달라고 요청하세요.",
+      "turnOnBalanceUse": "잔액 사용 켜기",
       "planOffer": "{tier, select, pro {또는 이 모델이 포함된 Pro를 구독하면 사용한 만큼 결제하는 대신 더 많은 제공량을 받을 수 있습니다.} other {또는 Plus를 구독하면 사용한 만큼 결제하는 대신 더 많은 제공량을 받을 수 있습니다.}}",
       "planNowActive": "이제 {tier, select, pro {Pro} other {Plus}} 플랜입니다. 계속하려면 작업을 다시 보내세요."
     },
@@ -136,11 +162,12 @@
       "freeLowRefills": "무료 제공량 {percent} 남음 · {time}에 더 사용 가능",
       "freeUsed": "무료 제공량 모두 사용 · 이제 잔액에서 차감됨",
       "freeUsedUntil": "무료 제공량 모두 사용 · {time}까지 잔액에서 차감됨",
-      "windowLow": "{window, select, 7d {주간} other {5시간}} 제공량 {percent} 남음",
-      "windowLowResets": "{window, select, 7d {주간} other {5시간}} 제공량 {percent} 남음 · {time}에 더 사용 가능",
-      "windowUsed": "{window, select, 7d {주간 제공량 모두 사용} other {5시간 제공량 모두 사용}}",
-      "windowUsedUntil": "{window, select, 7d {주간 제공량 모두 사용} other {5시간 제공량 모두 사용}} · {time}까지 일시 중지",
-      "windowOnWallet": "{window, select, 7d {주간 제공량 모두 사용} other {5시간 제공량 모두 사용}} · 잔액에서 API 요금으로 차감 중"
+      "windowLow": "{window, select, 7d {주간} other {세션}} 한도 {percent} 남음",
+      "windowLowResets": "{window, select, 7d {주간} other {세션}} 한도 {percent} 남음 · {time}에 더 사용 가능",
+      "windowUsed": "{window, select, 7d {주간 한도 모두 사용} other {세션 한도 모두 사용}}",
+      "windowUsedUntil": "{window, select, 7d {주간 한도 모두 사용} other {세션 한도 모두 사용}} · {time}까지 일시 중지",
+      "windowOnWallet": "{window, select, 7d {주간 한도 모두 사용} other {세션 한도 모두 사용}} · 잔액에서 API 요금으로 차감 중",
+      "windowOnWalletIfOn": "{window, select, 7d {주간 한도 모두 사용} other {세션 한도 모두 사용}} · 결제에서 잔액 사용이 켜져 있으면 잔액에서 API 요금으로 차감"
     },
     "reconnect": {
       "couldNotReconnect": "다시 연결할 수 없습니다. 로그아웃한 후 다시 로그인해 보세요.",
@@ -162,16 +189,24 @@
     "model": {
       "thisModel": "이 모델",
       "restrictedTitle": "{model} 사용이 제한되었습니다",
+      "zdrRestrictedTitle": "데이터 무보존이 켜져 있어 {model}을(를) 사용할 수 없습니다",
       "unavailableTitle": "지금은 {model}을(를) 사용할 수 없습니다",
       "askOperatorBody": "운영자에게 설정된 모델과 액세스 권한을 확인해 달라고 요청하세요.",
       "restrictedBody": "조직의 관리자가 이 모델을 제한했습니다. 설정에서 다른 모델을 선택하세요.",
+      "zdrRestrictedBody": "조직에서 데이터 무보존이 켜져 있어 이 모델을 사용할 수 없습니다. 설정에서 다른 모델을 선택하세요.",
       "needsCreditsTitle": "{model}을(를) 사용하려면 크레딧이 필요합니다",
       "needsCreditsBody": "이 모델을 사용할 크레딧이 부족합니다. 잔액을 충전한 후 사용하세요.",
       "disabledBody": "워크스페이스에서 이 모델이 꺼져 있습니다. 설정에서 다른 모델을 선택하세요.",
       "topUpBalance": "잔액 충전",
       "needsCreditsBodyMobile": "이 모델을 사용할 크레딧이 부족합니다.",
+      "needsCreditsBodyMember": "이 모델을 사용할 크레딧이 부족합니다. 조직 관리자에게 잔액 충전을 요청하세요.",
       "notInTierTitle": "{model}은(는) 플랜에 포함되지 않습니다",
-      "notInTierBody": "{tier, select, plus {{model}은(는) Plus에 포함됩니다.} pro {{model}은(는) Pro에 포함됩니다.} other {현재 플랜에 {model}이(가) 포함되지 않습니다.}} 업그레이드하거나 잔액을 충전하면 API 요금으로 사용할 수 있습니다."
+      "notInTierBody": "{tier, select, plus {{model}은(는) Plus에 포함됩니다.} pro {{model}은(는) Pro에 포함됩니다.} other {현재 플랜에 {model}이(가) 포함되지 않습니다.}} 업그레이드하거나 잔액을 충전하면 API 요금으로 사용할 수 있습니다.",
+      "notInTierBodyMember": "{tier, select, plus {{model}은(는) Plus에 포함됩니다.} pro {{model}은(는) Pro에 포함됩니다.} other {현재 플랜에 {model}이(가) 포함되지 않습니다.}} 조직 관리자에게 잔액 충전을 요청하세요.",
+      "notInTierBalanceOffBody": "{tier, select, plus {{model}은(는) Plus에 포함됩니다.} pro {{model}은(는) Pro에 포함됩니다.} other {현재 플랜에 {model}이(가) 포함되지 않습니다.}} 업그레이드하거나 결제에서 잔액 사용을 켜면 API 요금으로 사용할 수 있습니다.",
+      "notInTierBalanceOffBodyMember": "{tier, select, plus {{model}은(는) Plus에 포함됩니다.} pro {{model}은(는) Pro에 포함됩니다.} other {현재 플랜에 {model}이(가) 포함되지 않습니다.}} 조직 소유자에게 잔액 사용을 켜 달라고 요청하세요.",
+      "notInTierBalanceOffFundsBody": "{tier, select, plus {{model}은(는) Plus에 포함됩니다.} pro {{model}은(는) Pro에 포함됩니다.} other {현재 플랜에 {model}이(가) 포함되지 않습니다.}} 업그레이드하거나, 결제에서 잔액 사용을 켜고 잔액을 충전하면 API 요금으로 사용할 수 있습니다.",
+      "notInTierBalanceOffFundsBodyMember": "{tier, select, plus {{model}은(는) Plus에 포함됩니다.} pro {{model}은(는) Pro에 포함됩니다.} other {현재 플랜에 {model}이(가) 포함되지 않습니다.}} 조직 소유자에게 잔액 사용을 켜고 잔액을 충전해 달라고 요청하세요."
     },
     "overloaded": {
       "theModelProvider": "모델 공급자",
@@ -180,8 +215,6 @@
       "title": "{who}에 일시적인 문제가 발생했습니다"
     },
     "header": {
-      "expandPanel": "패널 펼치기",
-      "collapsePanel": "패널 접기",
       "apps": "앱",
       "connectAppsAndData": "앱 및 데이터 연결",
       "projects": "프로젝트",
@@ -229,7 +262,8 @@
       "stalledTitle": "응답이 멈췄습니다",
       "stalledBody": "{product}에서 에이전트의 응답을 더 이상 받지 못하고 있습니다. 답변이 아직 진행 중일 수 있으니 완료될 때까지 기다린 후 다시 보내세요.",
       "serverBusyTitle": "서버가 사용 중입니다",
-      "coworkUnavailableTitle": "서버가 응답하지 않습니다"
+      "coworkUnavailableTitle": "서버가 응답하지 않습니다",
+      "genericTitle": "문제가 발생했습니다"
     },
     "addon": {
       "sending": "보내는 중…",
@@ -252,6 +286,8 @@
       }
     },
     "reconnecting": "다시 연결하는 중",
+    "reconnectIn": "작업에 연결할 수 없습니다. {seconds, plural, other {#초 후}}에 다시 시도합니다.",
+    "reconnectNow": "지금 시도",
     "nextSteps": {
       "groupLabel": "다음 단계",
       "ownData": "내 데이터로 이렇게 하기",
@@ -259,7 +295,15 @@
       "makePage": "페이지로 만들기",
       "schedule": "일정에 따라 실행하기",
       "scheduled": "‘{title}’ 예약됨",
-      "scheduledDone": "예약됨 ✓"
+      "scheduledDone": "예약됨 ✓",
+      "keepUpdated": "매주 월요일 업데이트하기",
+      "anotherTopic": "다른 주제로 만들기",
+      "forWhatISell": "내가 파는 것으로 해 보기",
+      "forMyProduct": "내 제품용으로 작성",
+      "withMyEmail": "내 이메일로 해 보기",
+      "saveDrafts": "내 이메일에 임시보관함으로 저장",
+      "newLeads": "평일마다 새로 추가",
+      "followUpsWeekdays": "평일 아침마다 확인하기"
     }
   },
   "composer": {
@@ -268,6 +312,7 @@
     "attachment": {
       "connector": "커넥터",
       "image": "이미지",
+      "imageRef": "이미지 {n}",
       "file": "파일",
       "queued": "대기 중",
       "remove": "첨부 파일 제거"
@@ -321,7 +366,8 @@
       "noConnectors": "아직 커넥터가 없습니다. {link}에서 추가하세요.",
       "connectAppsAndData": "앱 및 데이터 연결",
       "enableConnector": "이 채팅에서 {name} 사용",
-      "disableConnector": "이 채팅에서 {name} 사용 안 함"
+      "disableConnector": "이 채팅에서 {name} 사용 안 함",
+      "sharedWithYou": "나와 공유됨"
     },
     "stop": "생성 중지",
     "send": "보내기",
@@ -342,6 +388,7 @@
   },
   "askUser": {
     "announcement": "에이전트가 질문하고 있습니다",
+    "needsAnswer": "답변 필요",
     "hintCustom": "…또는 아래에 직접 답변을 입력하세요.",
     "hintSelectOnly": "위에서 옵션을 선택하세요. 직접 입력한 답변은 받을 수 없습니다. 다른 내용을 입력하려면 건너뛰세요.",
     "skip": "건너뛰기",
@@ -418,7 +465,10 @@
     "cellTimedOutTitle": "이 셀은 시간이 초과되었거나 응답이 없어 중지되었습니다. 다음 셀은 더 작게 만들거나 작업을 여러 셀로 나누어야 합니다.",
     "cellTimedOut": "시간 초과",
     "cellErrorTitle": "이 셀은 오류로 종료되었습니다.",
-    "artifactBadge": "아티팩트"
+    "artifactBadge": "아티팩트",
+    "skillBadge": "스킬",
+    "stepFailed": "실패",
+    "stepRecovered": "오류로 종료됨"
   },
   "phaseProgress": {
     "thinking": {
@@ -495,7 +545,7 @@
     "popoverTitle": "{figure}의 출처"
   },
   "markdown": {
-    "artifactLocalLinkTitle": "이 파일은 라이브 아티팩트 패널에 있습니다. 해당 패널에서 열거나 다운로드하세요",
+    "artifactLocalLinkTitle": "이 파일은 아티팩트 패널에 있습니다. 해당 패널에서 열거나 다운로드하세요",
     "linkBlocked": "링크 차단됨: 지원되지 않는 URL 스킴",
     "opensInNewWindow": " (새 창에서 열림)",
     "copied": "복사됨",
@@ -509,11 +559,9 @@
       "askRetry": "에이전트에게 다시 시도 요청",
       "dismiss": "닫기",
       "preparing": "양식 준비 중…",
-      "specDidNotParse": "양식 사양을 구문 분석하지 못했습니다.",
-      "useSidePanel": "사이드 패널에서 에이전트에게 다시 시도를 요청하세요.",
-      "openInSidePanel": "사이드 패널에서 열기",
-      "form": "양식",
-      "fillItOut": " — 사이드 패널에서 작성하세요 →"
+      "askToResend": "에이전트에게 양식을 다시 보내 달라고 요청하세요.",
+      "open": "양식 열기",
+      "enterDetails": "양식에 연결 정보를 입력하세요."
     },
     "chart": {
       "invalidSpec": "잘못된 차트 사양",
@@ -541,6 +589,7 @@
       "pillLabel": "슬라이드 만들기",
       "chipLabel": "슬라이드",
       "placeholder": "프레젠테이션 주제를 설명하세요",
+      "summary": "바로 발표하고, 링크로 공유하거나 PDF로 인쇄할 수 있는 완성된 프레젠테이션.",
       "samples": {
         "0": "분기별 영업 실적 대시보드 만들기",
         "1": "경쟁 환경과 포지셔닝 분석하기",
@@ -548,6 +597,80 @@
         "3": "제품 출시를 위한 시장 기회 조사하기",
         "4": "지난주 업데이트를 바탕으로 이번 주 업데이트 초안 작성하기",
         "5": "보고서를 프레젠테이션으로 만들기"
+      },
+      "starts": {
+        "make": {
+          "label": "새 프레젠테이션 만들기",
+          "description": "아이디어나 간단한 메모에서",
+          "heading": "프레젠테이션을 만들어 봐요",
+          "placeholder": "어떤 프레젠테이션인가요? 메모를 붙여넣거나 문서를 첨부하세요"
+        },
+        "improve": {
+          "label": "내 프레젠테이션 개선하기",
+          "description": "디자인 변경, 분량 줄이기, 발표자 노트 추가",
+          "heading": "프레젠테이션을 개선해 봐요",
+          "placeholder": "무엇을 바꿀까요? 예: 더 깔끔한 디자인, 10장으로 줄이기, 발표자 노트 추가",
+          "attachTitle": "프레젠테이션 첨부",
+          "attachHint": "PowerPoint 또는 PDF",
+          "fallback": "지금 프레젠테이션이 없나요? 대신 {start}를 선택하세요.",
+          "phoneFallback": "프레젠테이션이 이 휴대폰에 없나요? 대신 설명해 주세요"
+        },
+        "document": {
+          "label": "문서를 슬라이드로 만들기",
+          "description": "보고서, 문서, 기사에서",
+          "heading": "문서를 슬라이드로 바꿔 봐요",
+          "placeholder": "문서를 여기에 붙여넣거나 첨부하고, 누구를 위한 발표인지 알려 주세요",
+          "attachTitle": "문서 첨부",
+          "attachHint": "Word, PDF, 텍스트 또는 입력란에 붙여넣기"
+        }
+      }
+    },
+    "reports": {
+      "pillLabel": "보고서",
+      "chipLabel": "보고서",
+      "placeholder": "무엇에 대한 보고서를 만들까요?",
+      "summary": "링크로 공유하고 최신 상태로 유지할 수 있는 답변, 보고서, 대시보드.",
+      "samples": {
+        "0": "스스로 업데이트되는 보고서",
+        "1": "매출이 떨어진 이유 알아보기",
+        "2": "부서별 월간 KPI 추적하기",
+        "3": "이번 달과 지난달 매출 비교하기",
+        "4": "필터가 있는 마케팅 대시보드 만들기"
+      },
+      "arrivals": {
+        "automate": {
+          "heading": "스스로 업데이트되는 보고서를 확인해 보세요"
+        },
+        "analyze": {
+          "heading": "데이터가 알려 줄 수 있는 것을 확인해 보세요"
+        },
+        "dashboard": {
+          "heading": "1분 만에 만든 대시보드를 확인해 보세요"
+        }
+      }
+    },
+    "email": {
+      "pillLabel": "이메일",
+      "chipLabel": "이메일",
+      "placeholder": "누구에게, 왜 쓰시나요?",
+      "summary": "캠페인, 첫 이메일, 후속 이메일을 바로 보낼 수 있게 준비합니다.",
+      "samples": {
+        "0": "새 잠재 고객을 찾아 첫 이메일 작성",
+        "1": "제품 출시를 이메일 네 통으로 작성",
+        "2": "답장이 없는 이메일 찾기",
+        "3": "잠재 고객을 조사하고 첫 연락 메일 작성하기",
+        "4": "우선순위가 매겨진 잠재 고객 목록 만들기"
+      },
+      "arrivals": {
+        "prospecting": {
+          "heading": "다음 고객을 찾아 주는 모습 보기"
+        },
+        "marketing": {
+          "heading": "완성된 이메일 캠페인 보기"
+        },
+        "follow-ups": {
+          "heading": "후속 연락이 필요한 이메일 보기"
+        }
       }
     },
     "website": {
@@ -648,11 +771,14 @@
       "placeholder": "예제를 고르거나 직접 작업을 설명하세요"
     },
     "samplePrompts": "샘플 프롬프트",
+    "startNew": "새 작업 시작",
+    "allActions": "모든 작업",
     "pillsAriaLabel": "작업 유형",
     "own-work": {
       "chipLabel": "내 작업",
       "placeholder": "텍스트나 링크를 붙여 넣거나 파일을 첨부하세요"
-    }
+    },
+    "chooseFile": "파일 선택"
   },
   "taskRows": {
     "openProject": "{project} 열기",
@@ -818,9 +944,16 @@
     "noMicrophone": "마이크를 찾을 수 없습니다.",
     "couldNotStart": "음성 통화를 시작할 수 없습니다.",
     "endedReason": "통화가 종료되었습니다({reason}).",
+    "endedZdr": "데이터 무보존이 켜져 있어 통화가 종료되었습니다.",
     "needsCredits": "음성 모드를 사용하려면 계정에 크레딧을 추가해야 합니다.",
     "needsCreditsMobile": "음성 모드를 사용하려면 계정에 크레딧이 필요합니다.",
-    "addCredits": "크레딧 추가"
+    "addCredits": "크레딧 추가",
+    "askAdmin": "조직 관리자에게 잔액 충전을 요청하세요.",
+    "stop": "중지",
+    "stopListening": "듣기를 멈추고 통화 종료",
+    "tapForUpdate": "탭하면 진행 상황을 음성으로 알려 줍니다",
+    "activityStep": "지금: {step}",
+    "activityRequest": "작업 중: {request}"
   },
   "connectorDraft": {
     "notSaved": "커넥터 템플릿 · 저장되지 않음",
@@ -907,5 +1040,16 @@
     "failed": "신고를 보내지 못했습니다. 다시 시도해 주세요.",
     "rateLimited": "일일 신고 한도에 도달했습니다. 나중에 다시 시도하세요.",
     "retryAt": "일일 신고 한도에 도달했습니다. {when, date, short} {when, time, short} 이후에 다시 시도하세요."
+  },
+  "voiceFeed": {
+    "title": "음성 활동",
+    "working": "진행 중",
+    "done": "완료",
+    "failed": "실패했어요",
+    "asked": "응답 대기 중",
+    "fromAnton": "{agent}에서",
+    "tierAct": "화면에서",
+    "tierThink": "화면 내용으로",
+    "tierAgent": "{agent} 담당"
   }
 }

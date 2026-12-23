@@ -8,12 +8,26 @@
 // reported as pending to the editor's save indicator (PendingEdits).
 // `onCommit` may return false to refuse a value (an emptied name): the field
 // keeps it while the person is in it and shows the last good value after.
+// `same(a, b)` says two values are one to the owner, which may store what was
+// typed in its own form ("1.0" as 1): that form coming back is not a change
+// from outside, so the text stays as typed.
+// `leaf` names the doc field it edits ('text', 'title') when it sits in the
+// canvas's editable root (editRoot.js): the root then hands it its keys, input
+// and paste, and says when the caret comes in and goes.
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react';
 import { escapeHtml, htmlToInline, inlineToHtml } from './docModel';
 import { caretOffset, placeCaret } from './caret';
 import { useFlushOnUnmount, usePendingEdit } from './useSaveIndicator';
+import { useEditRoot } from './editRoot';
+import { oneLine } from './canvasOps';
 
 export const COMMIT_MS = 450;
+
+/** What a parent holds of a field through its ref.
+ * @typedef {{
+ *   el: () => HTMLElement | null, flush: (leaving?: boolean) => void, read: () => string,
+ *   set: (v: string) => void, discard: () => void, focus: (where?: string | number) => void,
+ * }} EditableHandle */
 
 const EditableText = forwardRef(function EditableText(
   {
@@ -32,13 +46,22 @@ const EditableText = forwardRef(function EditableText(
     as: Tag = 'div',
     ariaLabel,
     singleLine = false,
+    same,
     dataBlock,
+    leaf,
     aria,
   },
   ref,
 ) {
-  const el = useRef(null);
-  const timer = useRef(null);
+  const el = useRef(/** @type {HTMLElement | null} */ (null));
+  const editRoot = useEditRoot();
+  const inRoot = !!(editRoot && leaf && editable);
+  /** Whether the person is in this field: in a root, the caret is; else the focus. */
+  const hasCaret = useCallback(
+    () => !!el.current && (inRoot ? editRoot.hasCaret(el.current) : document.activeElement === el.current),
+    [inRoot, editRoot],
+  );
+  const timer = useRef(/** @type {ReturnType<typeof setTimeout> | null} */ (null));
   const lastValue = useRef(value);
   const refused = useRef(false);
   const { dirty, setDirty } = usePendingEdit();
@@ -92,14 +115,14 @@ const EditableText = forwardRef(function EditableText(
   }, []);
 
   useEffect(() => {
-    if (value === lastValue.current) return;
-    if (dirty.current && el.current && document.activeElement === el.current) return; // their edit wins
-    const focused = el.current && document.activeElement === el.current;
+    if (value === lastValue.current || same?.(value, lastValue.current)) return;
+    const focused = hasCaret();
+    if (dirty.current && focused) return; // their edit wins
     const offset = focused ? caretOffset(el.current) : null;
     write(value);
     lastValue.current = value;
     if (focused && offset != null) placeCaret(el.current, Math.min(offset, (el.current.textContent || '').length));
-  }, [value, write]);
+  }, [value, same, write, hasCaret, dirty]);
 
   useFlushOnUnmount(flush);
 
@@ -142,9 +165,27 @@ const EditableText = forwardRef(function EditableText(
     const text = e.clipboardData?.getData('text/plain') ?? '';
     if (onPaste && onPaste(e, text)) return;
     e.preventDefault();
-    const clean = singleLine ? text.replace(/\s*\n+\s*/g, ' ') : text;
+    const clean = singleLine ? oneLine(text) : text;
     document.execCommand('insertText', false, clean);
   };
+
+  // One set of handlers: the root calls them through the ref, a field on its own takes them as props.
+  const own = {
+    keyDown: (e) => onKeyDown?.(e, { flush, read, el: el.current }),
+    input: handleInput,
+    paste: handlePaste,
+    focus: (e) => onFocus?.(e),
+    blur: (e) => {
+      flush(true);
+      onBlur?.(e);
+    },
+    singleLine,
+  };
+  const handlers = useRef(own);
+  useLayoutEffect(() => { handlers.current = own; });
+  // Registered as the field mounts: a key typed before passive effects ran would reach no field.
+  // `Tag`: another tag is another element, which must register in its turn.
+  useLayoutEffect(() => (inRoot && el.current ? editRoot.register(el.current, handlers) : undefined), [inRoot, editRoot, Tag]);
 
   return (
     <Tag
@@ -159,14 +200,15 @@ const EditableText = forwardRef(function EditableText(
       {...aria}
       data-placeholder={placeholder}
       data-block={dataBlock}
-      onInput={editable ? handleInput : undefined}
-      onKeyDown={editable ? (e) => onKeyDown?.(e, { flush, read, el: el.current }) : undefined}
-      onPaste={editable ? handlePaste : undefined}
-      onFocus={onFocus}
-      onBlur={(e) => {
-        flush(true);
-        onBlur?.(e);
-      }}
+      data-doc-leaf={leaf}
+      data-plain={plain || undefined}
+      {...(inRoot ? {} : {
+        onInput: editable ? own.input : undefined,
+        onKeyDown: editable ? own.keyDown : undefined,
+        onPaste: editable ? own.paste : undefined,
+        onFocus: own.focus,
+        onBlur: own.blur,
+      })}
     />
   );
 });

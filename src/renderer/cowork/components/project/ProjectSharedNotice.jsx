@@ -49,5 +49,3 @@ export function ProjectSharedNotice({ project, orgName = null, onChange, onKept 
     </Alert>
   );
 }
-
-export default ProjectSharedNotice;

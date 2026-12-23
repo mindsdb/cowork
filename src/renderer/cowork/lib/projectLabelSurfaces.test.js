@@ -21,7 +21,7 @@ const SURFACES = [
   ['projects list + detail', 'cowork/views/ProjectsView.jsx'],
   ['project card', 'cowork/components/project/ProjectCard.jsx'],
   ['chat breadcrumb', 'cowork/views/ChatView.jsx'],
-  ['artifact card label', 'cowork/lib/artifactProject.js'],
+  ['artifact card label', 'cowork/lib/artifactProject.ts'],
   // The next three were each found by sweeping rather than by a report, and
   // the first two were already fixed in this PR while this list still omitted
   // them -- so reverting the Composer picker to `{p.name}` passed the whole
@@ -46,7 +46,6 @@ const SURFACES = [
   // -- so there is no `.name` anywhere for the rules above to catch, and no
   // project object to hand `projectLabel`. `projectLabelByName` resolves them.
   ['skills scope picker + row + detail', 'cowork/views/SkillsView.jsx'],
-  ['recents modal', 'cowork/components/RecentsModal.jsx'],
   ['rail context card heading', 'cowork/components/rail/ContextCard.jsx'],
   ['utilities / memory headings', 'cowork/views/UtilitiesView.jsx'],
   // Found only by running the rules across the whole renderer rather than

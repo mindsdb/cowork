@@ -1,12 +1,16 @@
 {
   "cardShell": {
     "notice": "Aviso",
-    "question": "Pregunta"
+    "question": "Pregunta",
+    "answered": "Respondida",
+    "declined": "Rechazada",
+    "noLongerActive": "Ya no está activa",
+    "connection": "Conexión"
   },
   "chatView": {
     "connectIntro": {
       "clickToReopen": "Haz clic para volver a abrir el formulario",
-      "fillOutForm": "Completa el formulario en el panel lateral",
+      "fillOutForm": "Completa el formulario para conectar",
       "cancel": "Cancelar",
       "disconnect": "Desconectar"
     },
@@ -21,19 +25,23 @@
       "copyMessage": "Copiar mensaje",
       "copyResponse": "Copiar respuesta",
       "agentFallback": "Agente",
-      "submittedData": "Datos enviados"
+      "submittedData": "Datos enviados",
+      "deckCopyPptx": "Haz una copia editable en PowerPoint de esta presentación.",
+      "deckCopyGoogleSlides": "Haz una copia en Presentaciones de Google de esta presentación.",
+      "plan": "Plan",
+      "servedModel": "{router} → {model}",
+      "servedModelTooltip": "{router} envió esta respuesta a {model}",
+      "servedModelAlso": "También se usó: {models}"
     },
     "incomplete": {
-      "spendCeiling": "Se detuvo antes: esta tarea alcanzó su presupuesto de tokens.",
-      "roundCap": "Se detuvo antes: esta tarea alcanzó su límite de pasos.",
-      "handbackBudget": "Se detuvo antes: las continuaciones automáticas se agotaron antes de terminar la tarea.",
-      "handbackVerifierFailure": "Se detuvo antes: el agente no pudo confirmar que la tarea estuviera terminada.",
-      "handbackStuck": "Se detuvo antes: el agente consideró que la tarea estaba atascada.",
-      "retryExhausted": "Se detuvo antes: la tarea siguió fallando.",
+      "spendCeiling": "Se detuvo en el límite de tokens de esta tarea. Responde «continúa» para retomarla donde se quedó.",
+      "roundCap": "Se detuvo en el límite de pasos de esta tarea. Responde «continúa» para retomarla donde se quedó.",
+      "timeLimit": "Se detuvo en el límite de tiempo de esta tarea. Responde «continúa» para retomarla donde se quedó.",
+      "taskRefused": "El asistente rechazó esta tarea.",
+      "partialRefusal": "El asistente completó parte de la tarea y rechazó el resto.",
       "questionUnanswered": "Se detuvo antes: una pregunta quedó sin respuesta.",
-      "contentFilter": "Se detuvo antes: el filtro de contenido del modelo bloqueó una respuesta.",
-      "userStopped": "Se detuvo.",
-      "fallback": "Se detuvo antes de terminar."
+      "contentFilter": "El filtro de seguridad del modelo bloqueó parte de esta respuesta. Prueba a reformular la solicitud.",
+      "userStopped": "Se detuvo."
     },
     "figureFile": {
       "attachedFile": "Archivo adjunto",
@@ -93,7 +101,8 @@
       "attachment": "Adjunto",
       "conversation": "Conversación",
       "agent": "Agente",
-      "server": "Servidor"
+      "server": "Servidor",
+      "error": "Error"
     },
     "cards": {
       "taskStopped": "Tarea detenida",
@@ -103,6 +112,8 @@
       "switchToAir": "Cambiar a MindsHub Air",
       "balanceRanOut": "Tu saldo se agotó antes de que terminara esta tarea. Agrega fondos antes de iniciar otra tarea.",
       "balanceEmptyAirLeft": "Tu saldo está vacío, así que este modelo no puede ejecutarse. MindsHub Air todavía puede ejecutarse con tu cupo gratuito.",
+      "askAdmin": "Pide a un administrador de tu organización que agregue fondos.",
+      "autoTopUpYouCan": "También puedes configurar la recarga automática.",
       "providerUnavailableTitle": "El proveedor no está disponible temporalmente",
       "providerPausedBody": "El proveedor pausó las solicitudes. Vuelve a intentarlo más tarde o contacta a tu administrador.",
       "freeAirPausedTitle": "Los modelos gratuitos están en pausa",
@@ -114,6 +125,7 @@
       "openSettings": "Abrir Configuración",
       "autoTopUpFailedTitle": "Falló la recarga automática",
       "autoTopUpFailedBody": "No pudimos agregar fondos a tu saldo. Agrega fondos o actualiza tu método de pago para que las tareas sigan ejecutándose.",
+      "autoTopUpFailedBodyFundsOnly": "No pudimos cobrar a tu tarjeta. Añade fondos para continuar.",
       "rateLimitedTitle": "Demasiadas solicitudes en poco tiempo",
       "tryAgainIn": "Reintentar en {seconds} s",
       "tryAgain": "Reintentar",
@@ -121,13 +133,27 @@
       "budgetUsedUpTitle": "{scope, select, org {{period, select, day {Se agotó el presupuesto diario de tu organización} month {Se agotó el presupuesto mensual de tu organización} year {Se agotó el presupuesto anual de tu organización} other {Se agotó el presupuesto de tu organización}}} workspace {{period, select, day {Se agotó el presupuesto diario de este espacio de trabajo} month {Se agotó el presupuesto mensual de este espacio de trabajo} year {Se agotó el presupuesto anual de este espacio de trabajo} other {Se agotó el presupuesto de este espacio de trabajo}}} api_key {{period, select, day {Se agotó el presupuesto diario de esta clave de API} month {Se agotó el presupuesto mensual de esta clave de API} year {Se agotó el presupuesto anual de esta clave de API} other {Se agotó el presupuesto de esta clave de API}}} team {{period, select, day {Se agotó el presupuesto diario de tu equipo} month {Se agotó el presupuesto mensual de tu equipo} year {Se agotó el presupuesto anual de tu equipo} other {Se agotó el presupuesto de tu equipo}}} member {{period, select, day {Se agotó tu presupuesto diario} month {Se agotó tu presupuesto mensual} year {Se agotó tu presupuesto anual} other {Se agotó tu presupuesto}}} other {{period, select, day {Se agotó un presupuesto diario} month {Se agotó un presupuesto mensual} year {Se agotó un presupuesto anual} other {Se agotó un presupuesto}}}}",
       "viewBudgets": "Ver presupuestos",
       "balanceRanOutMobile": "Tu saldo se agotó antes de que terminara esta tarea.",
+      "balanceRanOutMember": "Tu saldo se agotó antes de que terminara esta tarea. Pide a un administrador de tu organización que agregue fondos.",
       "autoTopUpFailedBodyMobile": "No pudimos cobrar a tu tarjeta.",
+      "autoTopUpFailedBodyMember": "No pudimos cobrar a tu tarjeta. Pide a un administrador de tu organización que agregue fondos o actualice el método de pago.",
       "connectProviderBodyMobile": "Conecta tu propio proveedor en Configuración.",
-      "windowUsedUpTitle": "Cupo del plan agotado",
-      "windowPausedUntil": "Usaste tu cupo {window, select, 7d {semanal} 5h {de 5 horas} other {del plan}} y tu saldo está vacío. En pausa hasta las {time}. Agrega fondos para seguir.",
-      "windowPaused": "Usaste tu cupo {window, select, 7d {semanal} 5h {de 5 horas} other {del plan}} y tu saldo está vacío. En pausa hasta que se renueve. Agrega fondos para seguir.",
-      "windowPausedUntilMobile": "Usaste tu cupo {window, select, 7d {semanal} 5h {de 5 horas} other {del plan}}. En pausa hasta las {time}.",
-      "windowPausedMobile": "Usaste tu cupo {window, select, 7d {semanal} 5h {de 5 horas} other {del plan}}. En pausa hasta que se renueve.",
+      "windowUsedUpTitle": "Límite del plan agotado",
+      "windowPausedUntil": "Usaste tu límite {window, select, 7d {semanal} 5h {de sesión} other {del plan}} y tu saldo está vacío. En pausa hasta las {time}. Agrega fondos para seguir.",
+      "windowPaused": "Usaste tu límite {window, select, 7d {semanal} 5h {de sesión} other {del plan}} y tu saldo está vacío. En pausa hasta que haya más disponible. Agrega fondos para seguir.",
+      "windowPausedUntilMobile": "Usaste tu límite {window, select, 7d {semanal} 5h {de sesión} other {del plan}}. En pausa hasta las {time}.",
+      "windowPausedUntilMember": "Usaste tu límite {window, select, 7d {semanal} 5h {de sesión} other {del plan}}. En pausa hasta las {time}. Pide a un administrador de tu organización que agregue fondos.",
+      "windowPausedMobile": "Usaste tu límite {window, select, 7d {semanal} 5h {de sesión} other {del plan}}. En pausa hasta que haya más disponible.",
+      "windowPausedMember": "Usaste tu límite {window, select, 7d {semanal} 5h {de sesión} other {del plan}}. En pausa hasta que haya más disponible. Pide a un administrador de tu organización que agregue fondos.",
+      "windowUsedUpBalanceOffTitle": "Usaste tu límite {window, select, 7d {semanal} 5h {de sesión} other {del plan}}",
+      "windowPausedUntilBalanceOff": "En pausa hasta las {time}. Para seguir ahora, activa el uso del saldo en Facturación para pagar a tarifas de API.",
+      "windowPausedUntilBalanceOffMember": "En pausa hasta las {time}. Pide a un propietario de tu organización que active el uso del saldo.",
+      "windowPausedBalanceOff": "En pausa hasta que haya más disponible. Para seguir ahora, activa el uso del saldo en Facturación para pagar a tarifas de API.",
+      "windowPausedBalanceOffMember": "En pausa hasta que haya más disponible. Pide a un propietario de tu organización que active el uso del saldo.",
+      "windowPausedUntilBalanceOffFunds": "En pausa hasta las {time}. Para seguir ahora, activa el uso del saldo y agrega fondos en Facturación para pagar a tarifas de API.",
+      "windowPausedUntilBalanceOffFundsMember": "En pausa hasta las {time}. Pide a un propietario de tu organización que active el uso del saldo y agregue fondos.",
+      "windowPausedBalanceOffFunds": "En pausa hasta que haya más disponible. Para seguir ahora, activa el uso del saldo y agrega fondos en Facturación para pagar a tarifas de API.",
+      "windowPausedBalanceOffFundsMember": "En pausa hasta que haya más disponible. Pide a un propietario de tu organización que active el uso del saldo y agregue fondos.",
+      "turnOnBalanceUse": "Activar uso del saldo",
       "planOffer": "{tier, select, pro {O consigue Pro, que incluye este modelo, para tener un cupo mayor en lugar de pagar por uso.} other {O consigue Plus para tener un cupo mayor en lugar de pagar por uso.}}",
       "planNowActive": "Ya tienes {tier, select, pro {Pro} other {Plus}}. Vuelve a enviar la tarea para continuar."
     },
@@ -136,11 +162,12 @@
       "freeLowRefills": "Cupo gratuito: queda {percent} · más disponible a las {time}",
       "freeUsed": "Cupo gratuito agotado · ahora se usa tu saldo",
       "freeUsedUntil": "Cupo gratuito agotado · se usa tu saldo hasta las {time}",
-      "windowLow": "Queda {percent} de tu cupo {window, select, 7d {semanal} other {de 5 horas}}",
-      "windowLowResets": "Queda {percent} de tu cupo {window, select, 7d {semanal} other {de 5 horas}} · más disponible a las {time}",
-      "windowUsed": "{window, select, 7d {Cupo semanal agotado} other {Cupo de 5 horas agotado}}",
-      "windowUsedUntil": "{window, select, 7d {Cupo semanal agotado} other {Cupo de 5 horas agotado}} · en pausa hasta las {time}",
-      "windowOnWallet": "{window, select, 7d {Cupo semanal agotado} other {Cupo de 5 horas agotado}} · ahora se usa tu saldo a tarifas de API"
+      "windowLow": "Queda {percent} de tu límite {window, select, 7d {semanal} other {de sesión}}",
+      "windowLowResets": "Queda {percent} de tu límite {window, select, 7d {semanal} other {de sesión}} · más disponible a las {time}",
+      "windowUsed": "{window, select, 7d {Límite semanal agotado} other {Límite de sesión agotado}}",
+      "windowUsedUntil": "{window, select, 7d {Límite semanal agotado} other {Límite de sesión agotado}} · en pausa hasta las {time}",
+      "windowOnWallet": "{window, select, 7d {Límite semanal agotado} other {Límite de sesión agotado}} · ahora se usa tu saldo a tarifas de API",
+      "windowOnWalletIfOn": "{window, select, 7d {Límite semanal agotado} other {Límite de sesión agotado}} · tu saldo paga a tarifas de API si el uso del saldo está activado en Facturación"
     },
     "reconnect": {
       "couldNotReconnect": "No se pudo reconectar. Prueba cerrar sesión y volver a iniciarla.",
@@ -162,16 +189,24 @@
     "model": {
       "thisModel": "Este modelo",
       "restrictedTitle": "{model} está restringido",
+      "zdrRestrictedTitle": "{model} no está disponible con la retención cero de datos",
       "unavailableTitle": "{model} no está disponible ahora",
       "askOperatorBody": "Pide a tu operador que revise el modelo configurado y su acceso.",
       "restrictedBody": "Un administrador de tu organización restringió este modelo. Elige otro modelo en Configuración.",
+      "zdrRestrictedBody": "La retención cero de datos está activada en tu organización, así que este modelo no está disponible. Elige otro modelo en Configuración.",
       "needsCreditsTitle": "{model} necesita créditos",
       "needsCreditsBody": "No tienes suficientes créditos para este modelo. Recarga tu saldo para usarlo.",
       "disabledBody": "Este modelo está desactivado en tu espacio de trabajo. Elige otro modelo en Configuración.",
       "topUpBalance": "Recargar saldo",
       "needsCreditsBodyMobile": "No tienes suficientes créditos para este modelo.",
+      "needsCreditsBodyMember": "No tienes suficientes créditos para este modelo. Pide a un administrador de tu organización que agregue fondos.",
       "notInTierTitle": "{model} no está en tu plan",
-      "notInTierBody": "{tier, select, plus {{model} está incluido en Plus.} pro {{model} está incluido en Pro.} other {Tu plan no incluye {model}.}} Mejora tu plan o agrega fondos para usarlo a tarifas de API."
+      "notInTierBody": "{tier, select, plus {{model} está incluido en Plus.} pro {{model} está incluido en Pro.} other {Tu plan no incluye {model}.}} Mejora tu plan o agrega fondos para usarlo a tarifas de API.",
+      "notInTierBodyMember": "{tier, select, plus {{model} está incluido en Plus.} pro {{model} está incluido en Pro.} other {Tu plan no incluye {model}.}} Pide a un administrador de tu organización que agregue fondos.",
+      "notInTierBalanceOffBody": "{tier, select, plus {{model} está incluido en Plus.} pro {{model} está incluido en Pro.} other {Tu plan no incluye {model}.}} Mejora tu plan o activa el uso del saldo en Facturación para usarlo a tarifas de API.",
+      "notInTierBalanceOffBodyMember": "{tier, select, plus {{model} está incluido en Plus.} pro {{model} está incluido en Pro.} other {Tu plan no incluye {model}.}} Pide a un propietario de tu organización que active el uso del saldo.",
+      "notInTierBalanceOffFundsBody": "{tier, select, plus {{model} está incluido en Plus.} pro {{model} está incluido en Pro.} other {Tu plan no incluye {model}.}} Mejora tu plan, o activa el uso del saldo y agrega fondos en Facturación para usarlo a tarifas de API.",
+      "notInTierBalanceOffFundsBodyMember": "{tier, select, plus {{model} está incluido en Plus.} pro {{model} está incluido en Pro.} other {Tu plan no incluye {model}.}} Pide a un propietario de tu organización que active el uso del saldo y agregue fondos."
     },
     "overloaded": {
       "theModelProvider": "El proveedor del modelo",
@@ -180,8 +215,6 @@
       "title": "{who} tiene un problema temporal"
     },
     "header": {
-      "expandPanel": "Expandir panel",
-      "collapsePanel": "Contraer panel",
       "apps": "Apps",
       "connectAppsAndData": "Conectar apps y datos",
       "projects": "Proyectos",
@@ -229,7 +262,8 @@
       "stalledTitle": "La respuesta se detuvo",
       "stalledBody": "{product} dejó de recibir noticias del agente. Es posible que la respuesta siga en curso. Espera a que termine antes de volver a enviar.",
       "serverBusyTitle": "El servidor está ocupado",
-      "coworkUnavailableTitle": "El servidor no responde"
+      "coworkUnavailableTitle": "El servidor no responde",
+      "genericTitle": "Algo salió mal"
     },
     "addon": {
       "sending": "Enviando…",
@@ -252,6 +286,8 @@
       }
     },
     "reconnecting": "Intentando reconectar",
+    "reconnectIn": "No se pudo conectar con la tarea. Reintentando en {seconds, plural, one {# segundo} other {# segundos}}.",
+    "reconnectNow": "Reintentar ahora",
     "nextSteps": {
       "groupLabel": "Próximos pasos",
       "ownData": "Hacer esto con mis propios datos",
@@ -259,7 +295,15 @@
       "makePage": "Convertirlo en una página",
       "schedule": "Ejecutar esto de forma programada",
       "scheduled": "Se programó «{title}»",
-      "scheduledDone": "Programado ✓"
+      "scheduledDone": "Programado ✓",
+      "keepUpdated": "Mantenerlo actualizado cada lunes",
+      "anotherTopic": "Hacer uno sobre otro tema",
+      "forWhatISell": "Haz esto para lo que vendo",
+      "forMyProduct": "Escribe una para mi producto",
+      "withMyEmail": "Haz esto con mi correo",
+      "saveDrafts": "Guarda estos como borradores en mi correo",
+      "newLeads": "Añade nuevos cada día laborable",
+      "followUpsWeekdays": "Revisarlo cada mañana de lunes a viernes"
     }
   },
   "composer": {
@@ -268,6 +312,7 @@
     "attachment": {
       "connector": "Conector",
       "image": "Imagen",
+      "imageRef": "imagen {n}",
       "file": "Archivo",
       "queued": "En cola",
       "remove": "Quitar adjunto"
@@ -321,7 +366,8 @@
       "noConnectors": "Aún no hay conectores. Agrega uno en {link}.",
       "connectAppsAndData": "Conectar apps y datos",
       "enableConnector": "Activar {name} para este chat",
-      "disableConnector": "Desactivar {name} para este chat"
+      "disableConnector": "Desactivar {name} para este chat",
+      "sharedWithYou": "Compartido contigo"
     },
     "stop": "Detener generación",
     "send": "Enviar",
@@ -342,6 +388,7 @@
   },
   "askUser": {
     "announcement": "El agente te está haciendo una pregunta",
+    "needsAnswer": "Necesita tu respuesta",
     "hintCustom": "…o escribe tu propia respuesta abajo.",
     "hintSelectOnly": "Elige una opción de arriba; no se aceptará una respuesta escrita. Omite la pregunta para escribir otra cosa.",
     "skip": "Omitir",
@@ -416,9 +463,12 @@
     "timedOutTitle": "{count, plural, one {Se agotó el tiempo de # celda; el agente reintentó con pasos más pequeños. Expande para ver cuál.} other {Se agotó el tiempo de # celdas; el agente reintentó con pasos más pequeños. Expande para ver cuáles.}}",
     "timedOutBadge": "{count} sin tiempo",
     "cellTimedOutTitle": "Esta celda se detuvo: se agotó el tiempo o dejó de responder. La próxima celda debería ser más pequeña, o divide el trabajo en varias celdas.",
-    "cellTimedOut": "sin tiempo",
+    "cellTimedOut": "Sin tiempo",
     "cellErrorTitle": "Esta celda terminó con un error.",
-    "artifactBadge": "artefacto"
+    "artifactBadge": "artefacto",
+    "skillBadge": "habilidad",
+    "stepFailed": "Falló",
+    "stepRecovered": "Terminó con un error"
   },
   "phaseProgress": {
     "thinking": {
@@ -495,7 +545,7 @@
     "popoverTitle": "De dónde salió {figure}"
   },
   "markdown": {
-    "artifactLocalLinkTitle": "Este archivo está en el panel de artefactos en vivo; ábrelo o descárgalo desde ahí",
+    "artifactLocalLinkTitle": "Este archivo está en el panel de artefactos; ábrelo o descárgalo desde ahí",
     "linkBlocked": "Enlace bloqueado: esquema de URL no compatible",
     "opensInNewWindow": " (se abre en una ventana nueva)",
     "copied": "Copiado",
@@ -509,11 +559,9 @@
       "askRetry": "Pedir al agente que lo reintente",
       "dismiss": "Descartar",
       "preparing": "Preparando formulario…",
-      "specDidNotParse": "No se pudo leer la especificación del formulario.",
-      "useSidePanel": "Usa el panel lateral para pedir al agente que lo reintente.",
-      "openInSidePanel": "Abrir en el panel lateral",
-      "form": "Formulario",
-      "fillItOut": " — complétalo en el panel lateral →"
+      "askToResend": "Pide al agente que envíe el formulario de nuevo.",
+      "open": "Abrir formulario",
+      "enterDetails": "Ingresa los datos de conexión en el formulario."
     },
     "chart": {
       "invalidSpec": "Especificación de gráfico no válida",
@@ -541,6 +589,7 @@
       "pillLabel": "Crear diapositivas",
       "chipLabel": "Diapositivas",
       "placeholder": "Describe el tema de tu presentación",
+      "summary": "Una presentación terminada que puedes presentar, compartir con un enlace o imprimir en PDF.",
       "samples": {
         "0": "Crear un panel de ventas trimestrales",
         "1": "Analizar competidores y posicionamiento",
@@ -548,6 +597,80 @@
         "3": "Investigar la oportunidad de mercado para un lanzamiento",
         "4": "Redactar la actualización de esta semana a partir de la anterior",
         "5": "Convertir un informe en una presentación"
+      },
+      "starts": {
+        "make": {
+          "label": "Crear una presentación nueva",
+          "description": "A partir de una idea o unas notas",
+          "heading": "Hagamos tu presentación",
+          "placeholder": "¿De qué trata tu presentación? Pega tus notas o adjunta un documento"
+        },
+        "improve": {
+          "label": "Mejorar mi presentación",
+          "description": "Rediseñarla, acortarla o añadir notas del orador",
+          "heading": "Mejoremos tu presentación",
+          "placeholder": "¿Qué debería cambiar? Por ejemplo: un diseño más limpio, reducirla a 10 diapositivas, añadir notas del orador",
+          "attachTitle": "Adjunta tu presentación",
+          "attachHint": "PowerPoint o PDF",
+          "fallback": "¿No tienes la presentación a mano? Elige {start}.",
+          "phoneFallback": "¿La presentación no está en este teléfono? Descríbela"
+        },
+        "document": {
+          "label": "Convertir un documento en diapositivas",
+          "description": "A partir de un informe, documento o artículo",
+          "heading": "Convirtamos tu documento en diapositivas",
+          "placeholder": "Pega aquí tu documento o adjúntalo, y di para quién es la charla",
+          "attachTitle": "Adjunta tu documento",
+          "attachHint": "Word, PDF o texto, o pégalo en el cuadro"
+        }
+      }
+    },
+    "reports": {
+      "pillLabel": "Informes",
+      "chipLabel": "Informes",
+      "placeholder": "¿Sobre qué quieres hacer un informe?",
+      "summary": "Respuestas, informes y paneles que puedes compartir con un enlace y mantener al día.",
+      "samples": {
+        "0": "Un informe que se actualiza solo",
+        "1": "Descubrir por qué cayeron las ventas",
+        "2": "Seguir KPI mensuales por departamento",
+        "3": "Comparar las ventas de este mes con las del mes pasado",
+        "4": "Crear un panel de marketing con filtros"
+      },
+      "arrivals": {
+        "automate": {
+          "heading": "Mira un informe que se actualiza solo"
+        },
+        "analyze": {
+          "heading": "Mira lo que tus datos podrían decirte"
+        },
+        "dashboard": {
+          "heading": "Mira un panel creado en un minuto"
+        }
+      }
+    },
+    "email": {
+      "pillLabel": "Correo",
+      "chipLabel": "Correo",
+      "placeholder": "¿A quién le escribes y por qué?",
+      "summary": "Campañas, primeros correos y seguimientos, listos para que los envíes.",
+      "samples": {
+        "0": "Encuentra nuevos clientes potenciales y escribe el primer correo",
+        "1": "Escribe el lanzamiento de un producto en cuatro correos",
+        "2": "Encuentra los correos que nadie respondió",
+        "3": "Investigar un prospecto y redactar el primer contacto",
+        "4": "Crear una lista priorizada de clientes potenciales"
+      },
+      "arrivals": {
+        "prospecting": {
+          "heading": "Mira cómo encuentra a tus próximos clientes"
+        },
+        "marketing": {
+          "heading": "Mira una campaña de correo completa escrita para ti"
+        },
+        "follow-ups": {
+          "heading": "Mira qué correos necesitan seguimiento"
+        }
       }
     },
     "website": {
@@ -648,11 +771,14 @@
       "placeholder": "Elige un ejemplo o describe tu propia tarea"
     },
     "samplePrompts": "Ejemplos de instrucciones",
+    "startNew": "Empieza algo nuevo",
+    "allActions": "Todas las acciones",
     "pillsAriaLabel": "Tipos de tarea",
     "own-work": {
       "chipLabel": "Tu trabajo",
       "placeholder": "Pega texto o un enlace, o adjunta un archivo"
-    }
+    },
+    "chooseFile": "Elegir archivo"
   },
   "taskRows": {
     "openProject": "Abrir {project}",
@@ -818,9 +944,16 @@
     "noMicrophone": "No se encontró ningún micrófono.",
     "couldNotStart": "No se pudo iniciar la llamada de voz.",
     "endedReason": "La llamada terminó ({reason}).",
+    "endedZdr": "La llamada terminó porque la retención cero de datos está activada.",
     "needsCredits": "Necesitas agregar créditos a tu cuenta para usar el modo de voz.",
     "needsCreditsMobile": "El modo de voz necesita créditos en tu cuenta.",
-    "addCredits": "Agregar créditos"
+    "addCredits": "Agregar créditos",
+    "askAdmin": "Pide a un administrador de tu organización que agregue fondos.",
+    "stop": "Detener",
+    "stopListening": "Dejar de escuchar y terminar la llamada",
+    "tapForUpdate": "Toca para escuchar cómo va",
+    "activityStep": "Ahora: {step}",
+    "activityRequest": "En ello: {request}"
   },
   "connectorDraft": {
     "notSaved": "Plantilla de conector · sin guardar",
@@ -907,5 +1040,16 @@
     "failed": "No se pudo enviar la denuncia. Inténtalo de nuevo.",
     "rateLimited": "Has alcanzado el límite diario de denuncias. Inténtalo más tarde.",
     "retryAt": "Has alcanzado el límite diario de denuncias. Inténtalo el {when, date, short} a las {when, time, short}."
+  },
+  "voiceFeed": {
+    "title": "Actividad de voz",
+    "working": "En curso",
+    "done": "Hecho",
+    "failed": "No funcionó",
+    "asked": "Esperándote",
+    "fromAnton": "De {agent}",
+    "tierAct": "En pantalla",
+    "tierThink": "Desde la pantalla",
+    "tierAgent": "Con {agent}"
   }
 }

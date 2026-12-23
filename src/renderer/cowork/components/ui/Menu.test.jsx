@@ -1,6 +1,6 @@
 // Anchored mode: the call site owns the trigger and the open state, so Base UI
 // never wires dismissal and Menu supplies its own outside-press layer.
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, onTestFinished } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -20,6 +20,15 @@ describe('Menu in anchored mode', () => {
   });
 
   it('paints the layer just under the popup, over the drag region', () => {
+    // Chromium reads WebkitAppRegion as an alias of app-region; happy-dom only
+    // knows the unprefixed name and drops the write otherwise.
+    const proto = Object.getPrototypeOf(document.body.style);
+    Object.defineProperty(proto, 'WebkitAppRegion', {
+      configurable: true,
+      get() { return this.getPropertyValue('app-region'); },
+      set(value) { this.setProperty('app-region', value); },
+    });
+    onTestFinished(() => { delete proto.WebkitAppRegion; });
     render(<Menu open anchor={anchor} zIndex={120} onClose={vi.fn()} items={[{ label: 'Rename' }]} />);
     const layer = [...document.body.children].find((el) => el.style.position === 'fixed');
 

@@ -9,7 +9,7 @@
 // order ChatView renders them: the message's card first, then its steps.
 
 import { artifactIdentity } from './artifactIdentity';
-import { isBackendArtifact, isHtmlArtifact, isInlineArtifact } from './artifactKinds';
+import { isBackendArtifact, isHtmlArtifact, isInlineArtifact, isWidgetArtifact } from './artifactKinds';
 
 /** The slot of a message's own `artifact` card, beside its steps' ids. */
 export const MESSAGE_CARD_SLOT = 'message-card';
@@ -51,6 +51,31 @@ export function latestInlineArtifactByKey(messages) {
     });
   });
   return latest;
+}
+
+/**
+ * The names a widget's Submit gives its artifact (quickEditChatPrompt: the
+ * slug, else the title), for every widget card in `messages`. A user turn
+ * that a widget submitted shows only its words: the widget is a control in
+ * the conversation, so the turn names no artifact and folds no data.
+ *
+ * @param {Array<{ artifact?: object, steps?: Array }>} messages
+ * @returns {Set<string>}
+ */
+export function widgetSubmitNames(messages) {
+  const names = new Set();
+  const note = (card) => {
+    if (!card || !isWidgetArtifact(card)) return;
+    const name = card.slug || card.title;
+    if (name) names.add(name);
+  };
+  (messages || []).forEach((m) => {
+    if (m?.artifact) note(m.artifact);
+    (m?.steps || []).forEach((s) => {
+      if (s?.badge === 'Artifact') note(s.data);
+    });
+  });
+  return names;
 }
 
 /**

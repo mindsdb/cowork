@@ -12,7 +12,7 @@ import { downloadUnavailableMessage } from '../lib/browserDownload';
 
 import { forwardRef, useEffect, useMemo, useRef, useState } from 'react';
 import { projectLabel } from '../lib/projectLabel';
-import { findDefaultProject, ownerDisplayName } from '../lib/sharedResourceAccess';
+import { findPersonalProject, ownerDisplayName } from '../lib/sharedResourceAccess';
 import { SharingSectionTitle } from '../components/SharingSectionTitle';
 import Ico from '../components/Icons';
 import { Card } from '../components/ui/Card';
@@ -29,10 +29,12 @@ import {
 import { copyText } from '../lib/clipboard';
 import { projectNameOf } from '../lib/artifactProject';
 import {
-  noPreviewDownloadedNote, artifactOpenTarget, isArtifactActionAvailable, needsClientUnpublishBeforeDelete,
+  noPreviewDownloadedNote, artifactOpenTarget, isArtifactActionAvailable,
 } from '../lib/artifactActions';
-import { deleteArtifactAndSync, noteArtifactDeleted, revalidate } from '../lib/artifactsStore';
+import { noteArtifactDeleted, revalidate } from '../lib/artifactsStore';
+import { deleteArtifactWithPage } from '../lib/artifactDelete';
 import { RemoveArtifactDialog, REMOVE_ACTION } from '../components/project/RemoveArtifactDialog';
+import { ArtifactDeleteConfirm, useArtifactDeleteConfirm } from '../components/artifact/ArtifactDeleteConfirm';
 import { useOrgMode } from '../../lib/orgMode';
 import { useLiveApps } from '../../lib/liveApps';
 import { shareLiveAppLabel, canShareLiveApp, isLiveAppCard } from '../lib/liveAppSharing';
@@ -53,11 +55,11 @@ import { ArtifactViewer } from '../components/artifact';
 import DocModal from '../components/doc/DocModal';
 import { docPageTarget, isDocArtifact } from '../components/doc/docArtifact';
 import {
-  ARTIFACT_AUDIENCE_ORDER, AUDIENCE_CHOICE, artifactAudienceChoice, groupArtifactsBySection, isOrgSharingOn, canRemoveFromProject,
+  ARTIFACT_AUDIENCE_ORDER, artifactAudienceChoice, groupArtifactsBySection, isOrgSharingOn, canRemoveFromProject,
 } from '../lib/orgSharing';
 import { useArtifactAudiencesState } from '../hooks/useArtifactAudiences';
 import { useKnownPeople, useMindsHubTeams, useSharingCapabilities, useSharingOrgName } from '../hooks/useOrgSharing';
-import { artifactOwnerUserId } from '../lib/artifactAuthorship';
+import { artifactOwnerUserId, isSharedArtifactRole } from '../lib/artifactAuthorship';
 import { LOAD_STATUS } from '../lib/sharingContract';
 import {
   publishRefusalMessage, unapprovedDatasourcesNotice,
@@ -93,6 +95,7 @@ import {
 } from '../components/collection';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { host } from '../../platform/host';
+import { IS_MAC } from '../lib/shortcut';
 import { surfaceCopy } from '../lib/surface';
 import { PLATFORM_UI } from '../../lib/deployment';
 import { useRevealOnHover } from '../hooks/useRevealOnHover';
@@ -105,7 +108,8 @@ const EMPTY_ARTIFACTS = [];
 
 // Page padding of the row group, shared with its loading skeleton so loading
 // does not shift the layout.
-const LIST_CLASS = 'mx-8 mb-[60px]';
+const LIST_CLASS = 'mx-8 max-sm:mx-3.5 mb-[60px]';
+const GRID_INSETS = 'px-8 pb-[60px] max-sm:px-3.5 max-sm:pb-[calc(80px+env(safe-area-inset-bottom,0px))]';
 
 // How long the page waits for what decides its sections (sharing, teams, who
 // restricted artifacts reach) before showing anyway, so a slow or failing read
@@ -126,7 +130,7 @@ const SORT_IDS = ['published', 'recent', 'oldest', 'title', 'type'];
 
 // ─── Helpers ─────────────────────────────────────────────────────────────
 
-// projectNameOf moved to lib/artifactProject.js — in org mode the list spans every
+// projectNameOf moved to lib/artifactProject.ts — in org mode the list spans every
 // project of the organization, so the label has to come from the card's projectId /
 // projectName rather than from its filesystem path.
 
@@ -160,7 +164,7 @@ const OWNER_ME = 'me';
 const OWNER_UNKNOWN = 'unknown';
 function ownerKeyOf(a) {
   const caps = a?.capabilities;
-  if (!caps || caps.role !== 'reviewer') return OWNER_ME;
+  if (!caps || !isSharedArtifactRole(caps.role)) return OWNER_ME;
   return artifactOwnerUserId(caps) || OWNER_UNKNOWN;
 }
 
@@ -214,12 +218,7 @@ const CardIconButton = forwardRef(function CardIconButton({ onClick, ariaLabel, 
       onMouseDown={(e) => e.stopPropagation()}
       onClick={onClick}
       {...rest}
-      style={{
-        width: 28, height: 28, borderRadius: 7,
-        display: 'inline-grid', placeItems: 'center',
-        background: 'transparent', border: 0, padding: 0, cursor: 'pointer',
-        color: 'var(--ink-4)', transition: 'background var(--dur-hover) ease, color var(--dur-hover) ease',
-      }}
+      className="p-0" style={{ width: 28, height: 28, borderRadius: 7, display: 'inline-grid', placeItems: 'center', background: 'transparent', border: 0, cursor: 'pointer', color: 'var(--ink-4)', transition: 'background var(--dur-hover) ease, color var(--dur-hover) ease' }}
       onMouseOver={(e) => { e.currentTarget.style.background = 'var(--surface-2)'; e.currentTarget.style.color = 'var(--ink)'; }}
       onMouseOut={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--ink-4)'; }}
     >
@@ -345,8 +344,8 @@ function ArtifactBubble({ artifact, projects = [], onOpenViewer, onOpenComments,
       onActivate={select ? select.onChange : openBest}
     >
       {/* Body — icon + name·ext + actions, then the status row. */}
-      <div className="flex flex-col gap-3 py-[14px] px-4 flex-1">
-        <div className="flex items-center gap-[10px] min-w-0">
+      <div className="flex flex-col gap-3 py-3.5 px-4 flex-1">
+        <div className="flex items-center gap-2.5 min-w-0">
           {select && (
             // Above the card's own click, which also ticks it.
             <span className="relative z-10 inline-flex shrink-0 self-start mt-0.5" onClick={(e) => e.stopPropagation()}>
@@ -367,7 +366,7 @@ function ArtifactBubble({ artifact, projects = [], onOpenViewer, onOpenComments,
               <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-ink">{base}</span>
             </div>
             <div
-              className="flex items-baseline min-w-0 font-[family-name:var(--font-body)] text-[12px] leading-[1.2] min-h-[1.2em]"
+              className="flex items-baseline min-w-0 font-[family-name:var(--font-body)] text-sm leading-[1.2] min-h-[1.2em]"
               title={received || (secondary ? secondary.name + secondary.ext : undefined)}
             >
               {received ? (
@@ -412,12 +411,12 @@ function ArtifactBubble({ artifact, projects = [], onOpenViewer, onOpenComments,
           />
         </div>
         {liveLines?.state && (
-          <div className="font-[family-name:var(--font-body)] text-[12px] leading-[1.35] text-ink-3">{liveLines.state}</div>
+          <div className="font-[family-name:var(--font-body)] text-sm leading-[1.35] text-ink-3">{liveLines.state}</div>
         )}
       </div>
 
       {/* Footer — project origin + last-updated, divided from the body. */}
-      <div className="card__rail flex items-center gap-2 py-[9px] px-4">
+      <div className="card__rail flex items-center gap-2 py-2 px-4">
         <span className="inline-flex shrink-0 text-ink-4">{Ico.folder(14)}</span>
         {canOpenProject ? (
           <Tooltip content={t('artifactsView.openProject', { project: projectLabel(projectMatch) })}>
@@ -426,20 +425,15 @@ function ArtifactBubble({ artifact, projects = [], onOpenViewer, onOpenComments,
               onMouseDown={(e) => e.stopPropagation()}
               onClick={(e) => { e.stopPropagation(); onOpenProject(projectMatch); }}
               onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); onOpenProject(projectMatch); } }}
-              style={{
-                all: 'unset', cursor: 'pointer',
-                fontFamily: 'var(--font-body)', fontSize: 12, color: 'var(--ink-3)',
-                minWidth: 0, flex: '0 1 auto', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                transition: 'color var(--dur-hover) ease',
-              }}
+              className="overflow-hidden text-ellipsis whitespace-nowrap" style={{ all: 'unset', cursor: 'pointer', fontFamily: 'var(--font-body)', fontSize: 12, color: 'var(--ink-3)', minWidth: 0, flex: '0 1 auto', transition: 'color var(--dur-hover) ease' }}
               onMouseOver={(e) => { e.currentTarget.style.color = 'var(--accent)'; e.currentTarget.style.textDecoration = 'underline'; e.currentTarget.style.textUnderlineOffset = '2px'; }}
               onMouseOut={(e) => { e.currentTarget.style.color = 'var(--ink-3)'; e.currentTarget.style.textDecoration = 'none'; }}
             >{projectDisplay}</button>
           </Tooltip>
         ) : (
-          <span title={projectDisplay} className="font-[family-name:var(--font-body)] text-[12px] text-ink-3 min-w-0 flex-[0_1_auto] overflow-hidden text-ellipsis whitespace-nowrap">{projectDisplay}</span>
+          <span title={projectDisplay} className="font-[family-name:var(--font-body)] text-sm text-ink-3 min-w-0 flex-[0_1_auto] overflow-hidden text-ellipsis whitespace-nowrap">{projectDisplay}</span>
         )}
-        <span className="ml-auto shrink-0 font-[family-name:var(--font-body)] text-[12px] text-ink-4">{artifact.updated || '—'}</span>
+        <span className="ml-auto shrink-0 font-[family-name:var(--font-body)] text-sm text-ink-4">{artifact.updated || '—'}</span>
       </div>
     </Card>
   );
@@ -836,7 +830,6 @@ export default function ArtifactsView({
   const orgName = useSharingOrgName(sectionsOn);
   const teamsState = useMindsHubTeams(sectionsOn);
   const teams = teamsState?.teams || NO_TEAMS;
-  const audienceChoiceOf = (a) => artifactAudienceChoice(a, { orgMode, teams });
   const liveApps = useLiveApps();
   // App hands down a new list after each turn, so the states re-read with it.
   const liveAppStates = useLiveAppStates(liveApps, list);
@@ -849,8 +842,12 @@ export default function ArtifactsView({
   const launchOf = (a) => (launchLiveApp && canLaunchLiveApp(a, { liveApps, states: liveAppStates })
     ? launchLiveApp
     : undefined);
-  // Where a copy made from "Shared with you" goes; boot creates it (hooks/useBootDecisions.js).
-  const generalProjectId = findDefaultProject(projects)?.id || null;
+  // Where a copy made from "Shared with you" goes: the caller's built-in
+  // project ("My workspace", ENG-5823), whatever their default is.
+  const builtinProject = findPersonalProject(projects);
+  const builtinProjectId = builtinProject?.id || null;
+  // Its name as it reads now: the person may have renamed it.
+  const builtinProjectName = projectLabel(builtinProject);
   // The live app whose "Share with…" dialog is open.
   const [shareTarget, setShareTarget] = useState(null);
   // By path, so the viewer always shows the current card and closes once the
@@ -895,7 +892,7 @@ export default function ArtifactsView({
   const { t } = useTranslation('artifacts');
   const { t: tp } = useTranslation('projects');
   const sortOptions = SORT_IDS.map((id) => ({ id, label: t(`artifactsView.sort.${id}`) }));
-  const isMacPlatform = host.isMac() || /Mac|iPhone|iPod|iPad/.test(typeof navigator !== 'undefined' ? navigator.userAgent : '');
+  const isMacPlatform = IS_MAC;
   // Toast surfaces publish/unpublish results — primarily so failures
   // don't disappear into the console.
   const toastManager = useToastManager();
@@ -994,11 +991,19 @@ export default function ArtifactsView({
     }
   };
 
+  // A single delete from a card or row menu asks first, like the viewer's.
+  // Both menus offer Delete only on artifacts the person can delete. Like the
+  // bulk confirm, this one closes at once: the delete can take seconds, and the
+  // card's Deleting… phase and the toast report it. The artifact is looked up
+  // again by path, so one that changed or left the list while the confirm was
+  // open is not deleted from a stale copy.
+  const deletion = useArtifactDeleteConfirm();
+  const confirmTrash = (asked) => {
+    const artifact = (list || []).find((a) => a.path === asked?.path);
+    if (artifact) handleTrash(artifact);
+  };
+
   const handleTrash = async (artifact) => {
-    if (artifact?.capabilities?.canEdit === false) {
-      showToast({ kind: 'error', message: t('artifactsView.ownerOnlyDelete') });
-      return;
-    }
     const outcome = await trashOne(artifact);
     if (!outcome) return;
     if (outcome.error) {
@@ -1022,23 +1027,8 @@ export default function ArtifactsView({
     // only feedback was the row vanishing at the end.
     setPhase(artifact.path, 'deleting');
     try {
-      // Unpublish first so deletion never leaves an orphaned public copy.
-      // If this fails we abort and keep the artifact (the server enforces
-      // the same rule as a backstop). Skipped in org mode — see
-      // needsClientUnpublishBeforeDelete: there this call 501s and the server's
-      // own delete does the unpublish with the right credential.
-      let leftLive = '';
-      const clientUnpublishes = needsClientUnpublishBeforeDelete({ orgMode, published: artifact.publishedUrl });
-      if (clientUnpublishes) {
-        leftLive = stopSharingNotice(await unpublishArtifact(artifact.path));
-        reportWithdrawal(artifact, { entry: 'list_delete', before: shareSnapshot(artifact), leftLive: !!leftLive });
-      }
-      await deleteArtifactAndSync(artifact);
-      // On Web the delete itself takes the page down, or fails.
-      if (!clientUnpublishes && artifact.publishedUrl) {
-        reportWithdrawal(artifact, { entry: 'list_delete', before: shareSnapshot(artifact) });
-      }
-      return { leftLive };
+      // A failed unpublish aborts and keeps the artifact.
+      return await deleteArtifactWithPage(artifact, { orgMode, entry: 'list_delete' });
     } catch (e) {
       // Only on failure: on success the row is already gone, and clearing the
       // phase of a removed path would just leave a dead entry in statusByPath.
@@ -1081,8 +1071,7 @@ export default function ArtifactsView({
   // Access (ENG-4647): who can open it, as its badge says.
   const [accessFilter, setAccessFilter] = useState('all');
   const accessChoices = useMemo(
-    () => ARTIFACT_AUDIENCE_ORDER.filter((choice) => (list || []).some((a) => audienceChoiceOf(a) === choice)),
-    // audienceChoiceOf reads orgMode and teams.
+    () => ARTIFACT_AUDIENCE_ORDER.filter((choice) => (list || []).some((a) => artifactAudienceChoice(a, { orgMode, teams }) === choice)),
     [list, orgMode, teams],
   );
   const [ownerFilter, setOwnerFilter] = useState('all');
@@ -1095,10 +1084,10 @@ export default function ArtifactsView({
   const { people: owners } = useKnownPeople(colleagueIds);
   const ownerName = (id) => ownerDisplayName(owners.find((p) => p.id === id), t('artifactsView.filter.anotherMember'));
   // A filter on a value the list no longer has would hide everything.
-  useEffect(() => { if (typeFilter !== 'all' && !kinds.includes(typeFilter)) setTypeFilter('all'); }, [kinds, typeFilter]);
-  useEffect(() => { if (ownerFilter !== 'all' && !ownerKeys.includes(ownerFilter)) setOwnerFilter('all'); }, [ownerKeys, ownerFilter]);
-  useEffect(() => { if (statusFilter !== 'all' && !statuses.includes(statusFilter)) setStatusFilter('all'); }, [statuses, statusFilter]);
-  useEffect(() => { if (accessFilter !== 'all' && !accessChoices.includes(accessFilter)) setAccessFilter('all'); }, [accessChoices, accessFilter]);
+  if (typeFilter !== 'all' && !kinds.includes(typeFilter)) setTypeFilter('all');
+  if (ownerFilter !== 'all' && !ownerKeys.includes(ownerFilter)) setOwnerFilter('all');
+  if (statusFilter !== 'all' && !statuses.includes(statusFilter)) setStatusFilter('all');
+  if (accessFilter !== 'all' && !accessChoices.includes(accessFilter)) setAccessFilter('all');
   const STATUS_LABELS = {
     shared: t('publish.shared'),
     not_shared: t('status.notShared'),
@@ -1160,7 +1149,7 @@ export default function ArtifactsView({
     let out = (list || []).slice();
     if (typeFilter !== 'all') out = out.filter((a) => kindOf(a) === typeFilter);
     if (statusFilter !== 'all') out = out.filter((a) => statusOf(a) === statusFilter);
-    if (accessFilter !== 'all') out = out.filter((a) => audienceChoiceOf(a) === accessFilter);
+    if (accessFilter !== 'all') out = out.filter((a) => artifactAudienceChoice(a, { orgMode, teams }) === accessFilter);
     if (ownerFilter !== 'all') out = out.filter((a) => ownerKeyOf(a) === ownerFilter);
     if (q) out = out.filter((a) =>
       (a.title || '').toLowerCase().includes(q)
@@ -1185,7 +1174,6 @@ export default function ArtifactsView({
       }
     });
     return out;
-    // audienceChoiceOf reads orgMode and teams.
   }, [list, search, sort, typeFilter, statusFilter, accessFilter, ownerFilter, orgMode, teams]);
 
   // Select mode (ENG-4937): only artifacts the person can delete take part,
@@ -1229,9 +1217,7 @@ export default function ArtifactsView({
   const groupingSettled = !orgMode || sharingState.status !== LOAD_STATUS.LOADING;
   const [shownOnce, setShownOnce] = useState(false);
   const bodyReady = !loading && (shownOnce || groupingSettled);
-  useEffect(() => {
-    if (bodyReady && !shownOnce) setShownOnce(true);
-  }, [bodyReady, shownOnce]);
+  if (bodyReady && !shownOnce) setShownOnce(true);
   useEffect(() => {
     if (loading || shownOnce) return undefined;
     const timer = setTimeout(() => setShownOnce(true), GROUPING_WAIT_MS);
@@ -1275,7 +1261,7 @@ export default function ArtifactsView({
       onUpdate={handleUpdate}
       onShareLiveApp={setShareTarget}
       onLaunchLiveApp={launchOf(a)}
-      onDelete={handleTrash}
+      onDelete={deletion.request}
       onOpenProject={onOpenProject}
       phase={statusByPath[a.path]}
       isMacPlatform={isMacPlatform}
@@ -1290,7 +1276,7 @@ export default function ArtifactsView({
     // Background intentionally omitted so the gravity-field canvas
     // painted behind the React root shows through.
     <div
-      className="scroll-clean flex-1 overflow-y-auto flex flex-col [container-type:inline-size]"
+      className="scroll-clean titlebar-fade titlebar-fade--page flex-1 overflow-y-auto flex flex-col [container-type:inline-size]"
     >
       <PageHeader
         title={t('artifactsView.title')}
@@ -1310,18 +1296,19 @@ export default function ArtifactsView({
           shrink-0: this is a flex child of the scroll column, so without it
           the spacer collapses whenever the body overflows (and by a different
           amount in grid vs list, since their heights differ). */}
-      <div className="h-5 shrink-0" />
+      <div className="h-5 shrink-0 max-sm:h-2" />
 
-      {liveApps && generalProjectId && (
+      {liveApps && builtinProjectId && (
         <SharedLiveAppsSection
-          projectId={generalProjectId}
+          projectId={builtinProjectId}
+          projectName={builtinProjectName}
           // The copy sorts with the viewer's own artifacts, often below the
           // fold, so the toast is what says it worked.
           onDuplicated={() => {
-            showToast({ kind: 'ok', message: t('artifactsView.duplicated') });
+            showToast({ kind: 'ok', message: t('artifactsView.duplicated', { name: builtinProjectName }) });
             onRefreshArtifacts?.();
           }}
-          className="mx-8 mb-6"
+          className="mx-8 max-sm:mx-3.5 mb-6"
         />
       )}
 
@@ -1338,13 +1325,10 @@ export default function ArtifactsView({
           filter={filters.length > 0 ? <FilterMenu filters={filters} /> : undefined}
           chips={filters.length > 0 ? <FilterChips filters={filters} onClear={clearFilters} /> : undefined}
           right={selectableIds.length > 0 || selection.active ? <SelectToggle selection={selection} /> : undefined}
+          selecting={selection.active && bodyReady ? <SelectionBar selection={selection} actions={bulkActions} /> : undefined}
           sort={<SortPill value={sort} onChange={setSort} options={sortOptions} />}
           view={<ViewToggle value={view} onValueChange={setView} />}
         />
-      )}
-
-      {selection.active && bodyReady && (
-        <SelectionBar selection={selection} actions={bulkActions} className="mx-8 mb-3" />
       )}
 
       {/* Every card's owner named in one lookup (ENG-4455), and the org's
@@ -1364,10 +1348,10 @@ export default function ArtifactsView({
         clearLabel={filters.length > 0 ? t('artifactsView.filter.clear') : undefined}
         // Each skeleton takes its loaded layout's own wrapper classes.
         skeleton={effectiveView === 'grid' ? 'cards' : 'group'}
-        skeletonClassName={effectiveView === 'grid' ? 'px-8 pb-[60px]' : LIST_CLASS}
+        skeletonClassName={effectiveView === 'grid' ? GRID_INSETS : LIST_CLASS}
         skeletonGridClassName="artifacts-grid"
         empty={{
-          icon: Ico.sparkle(20),
+          icon: Ico.fileStack(20),
           title: t('artifactsView.emptyTitle'),
           // Second line (ENG-2169): the two apps keep separate artifacts, so
           // someone looking for work made in the other one is told where it is.
@@ -1377,7 +1361,7 @@ export default function ArtifactsView({
               {artifactsNote && <span className="block mt-2 text-ink-4">{artifactsNote}</span>}
             </>
           ),
-          className: 'mx-8 mb-6',
+          className: 'mx-8 max-sm:mx-3.5 mb-6',
           // Shorter than other pages' empty state: the gallery's examples
           // sit under it (ENG-4923).
           style: starters ? { minHeight: 0, padding: '36px 24px' } : undefined,
@@ -1385,10 +1369,10 @@ export default function ArtifactsView({
       >
         {effectiveView === 'grid' ? (
           sections ? (
-            <div className="px-8 pb-[60px] flex flex-col gap-6">
+            <div className={`${GRID_INSETS} flex flex-col gap-6`}>
               {sections.map((section) => (
                 <section key={section.id} aria-label={section.title} className="flex flex-col gap-3">
-                  <div className="flex items-center gap-2 font-body text-[13px] font-semibold text-ink">
+                  <div className="flex items-center gap-2 font-body text-13 font-semibold text-ink">
                     <SharingSectionTitle section={section} />
                     <span className="font-normal text-ink-4" data-testid="section-count">{section.artifacts.length}</span>
                   </div>
@@ -1399,7 +1383,7 @@ export default function ArtifactsView({
               ))}
             </div>
           ) : (
-            <div className="artifacts-grid px-8 pb-[60px]">
+            <div className={`artifacts-grid ${GRID_INSETS}`}>
               {/* Grid layout (display + responsive columns + gap) lives in CSS
                   (.artifacts-grid in globals.css): 2 cols, 3 when wide, 1 on
                   mobile — pure CSS media queries, no JS resize listener. */}
@@ -1437,17 +1421,18 @@ export default function ArtifactsView({
         <DocModal
           artifact={viewer}
           onClose={() => setViewerPath(null)}
-          onAskAgent={onEditDocWithAgent ? (ask) => {
-            // Sent as the doc beside a chat sends it: the host takes it to the
-            // doc's chat (or a new one) with the doc docked there.
-            // The preview's bar also brings the images pasted into it.
-            setViewerPath(null);
-            return onEditDocWithAgent({
-              artifact: viewer,
-              ...askAgentAbout({ artifactId: viewer.id, projectId: viewer.projectId || 'local' }, ask),
-              attachments: ask.attachments || [],
-            });
-          } : undefined}
+          // Sent as the doc beside a chat sends it, to the doc's chat (or a
+          // new one), but in the background: the preview stays open and its
+          // ask bar shows the agent's reply.
+          onAskAgent={onEditDocWithAgent ? (ask) => onEditDocWithAgent({
+            artifact: viewer,
+            ...askAgentAbout({ artifactId: viewer.id, projectId: viewer.projectId || 'local' }, ask),
+            attachments: ask.attachments || [],
+            onTurnEnd: ask.onTurnEnd,
+            onChat: ask.onChat,
+            conversationId: ask.conversationId,
+            inBackground: true,
+          }) : undefined}
         />
       )}
       <RemoveArtifactDialog
@@ -1460,6 +1445,10 @@ export default function ArtifactsView({
           revalidate().catch(() => {});
           showToast({ kind: 'ok', message: tp(action === REMOVE_ACTION.DELETE ? 'projectSharing.remove.deleted' : 'projectSharing.remove.givenBack') });
         }}
+      />
+      <ArtifactDeleteConfirm
+        title={deletion.target ? displayTitle(deletion.target) : ''}
+        dialog={deletion.dialog(confirmTrash)}
       />
       <ConfirmModal
         open={pendingBulkDelete.length > 0}
@@ -1628,14 +1617,14 @@ export default function ArtifactsView({
             items.push({
               id: 'delete',
               // Delete unpublishes remotely first, so it is the slowest item here.
-              // Disabled while it runs: handleTrash already ignores a re-entrant
+              // Disabled while it runs: trashOne already ignores a re-entrant
               // call, but a menu item that still looks clickable reads as "nothing
               // happened" and invites the second click.
               label: busyA ? t('status.deleting') : t('common.delete'),
               icon: Ico.trash(14),
               danger: true,
               disabled: busyA,
-              onClick: () => handleTrash(a),
+              onClick: () => deletion.request(a),
             });
           }
           // Someone else's artifact in the caller's own project: delete it or

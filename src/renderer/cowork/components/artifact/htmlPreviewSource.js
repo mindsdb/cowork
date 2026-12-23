@@ -31,6 +31,8 @@ import { absoluteDraftUrl, inlineArtifactFrameDocument } from './workspace/inlin
 import { draftLinksWithdrawal, draftLinkUrl } from '../../lib/draftLinkRules';
 import { setDraftLinks } from '../../../lib/draftLinks';
 import { inlineHtmlFromApi } from '../../lib/inlineHtmlAssets';
+import { artifactFrameName } from './useArtifactFrameName';
+import { withOnlineImages } from './onlineImageProxy';
 import { BACKEND_ARTIFACT_TYPES } from '../../lib/artifactKinds';
 import { getAccessToken, host } from '../../../platform/host';
 import { publishedFrameCredential } from '../../../lib/viewSession';
@@ -76,6 +78,10 @@ export const PUBLISHED_FAILURE_MESSAGE_KEYS = {
   retry: 'viewer.publishedRetry',
   unavailable: 'viewer.publishedUnavailable',
 };
+
+// The reasons a published app's preview falls back to its frontend from the
+// draft when it has one: nothing about them is the viewer's access.
+export const PUBLISHED_FALLBACK_REASONS = new Set(['update_needed', 'retry', 'unavailable']);
 
 // What the view host's shell gives the app's frame, so downloads, copy
 // buttons and fullscreen work in the preview as on the published page. The
@@ -144,13 +150,21 @@ function withFlags(url, cacheVersion, withCommentLayer) {
  *   Only the viewer passes it; its frame keeps the app's own origin.
  * @returns {Promise<{
  *   kind: 'static' | 'proxy' | 'published',
+ *   awaitingPublish: boolean,
+ *   publishedFallback: string,
  *   url: string,
  *   doc: string,
  *   port: number | null,
  *   expiresAt: string | number | null,
- * }>}
+ *   frameName: string | undefined,
+ * }>} `frameName`: the name to mount the frame with (useArtifactFrameName)
  */
-export async function loadHtmlPreview({
+export async function loadHtmlPreview(options) {
+  const source = await loadHtmlPreviewSource(options);
+  return { ...source, frameName: await artifactFrameName(source.url) };
+}
+
+async function loadHtmlPreviewSource({
   artifact,
   actionPath,
   hasActionPath,
@@ -162,29 +176,45 @@ export async function loadHtmlPreview({
 }) {
   const draftPreviewUrl = artifact?.draftUrl || '';
   const isBackend = BACKEND_ARTIFACT_TYPES.has(artifact?.type);
-  const result = (fields) => ({ kind: 'static', url: '', doc: '', port: null, expiresAt: null, ...fields });
+  // An org fullstack app not published yet (ENG-5126): its frontend is a page
+  // like any other, so it previews from its draft. Its `api()` calls have no
+  // backend there, so it shows the data it was built with until it's
+  // published; the viewer says so. Only with no address yet: an address
+  // that isn't an https page is still refused below.
+  const awaitingPublish = isBackend && !!publishedApp && !publishedApp.url && !!draftPreviewUrl;
+  // A published app this page can't frame (an environment whose view host or
+  // artifact hosts don't serve it, or an old address): its frontend from the
+  // draft, with a note, rather than no preview. Access refusals stay errors.
+  let publishedFallback = '';
+  const result = (fields) => ({
+    kind: 'static', url: '', doc: '', port: null, expiresAt: null, awaitingPublish, publishedFallback, ...fields,
+  });
 
   // An org deployment can't start a fullstack app's backend (preview-mount is
   // desktop-only), but the app runs on its artifact host once published. The
   // frame loads that host with a credential from the view host, so a
   // restricted app opens signed in. An address that isn't an https page, or a
   // refusal, is no preview.
-  if (isBackend && publishedApp) {
+  if (isBackend && publishedApp && !awaitingPublish) {
     if (!publishedAppUrl(publishedApp.url)) {
       throw new HtmlPreviewError(tr('viewer.appNotPublishedYet'), { stage: 'published' });
     }
     const frame = await publishedFrameCredential(publishedApp.url, getAccessToken, signal);
-    if (frame.error) {
+    if (frame.error && !(draftPreviewUrl && PUBLISHED_FALLBACK_REASONS.has(frame.error))) {
       const key = PUBLISHED_FAILURE_MESSAGE_KEYS[frame.error] || PUBLISHED_FAILURE_MESSAGE_KEYS.unavailable;
       throw new HtmlPreviewError(tr(key), { stage: 'published', reason: frame.error });
     }
-    const page = `${frame.origin}/_t/${frame.credential}/`;
-    // A token's responses are never cached; a public app's are, for a minute.
-    const url = frame.exp == null ? withArtifactVersion(page, cacheVersion) : page;
-    return result({ kind: 'published', url, expiresAt: frame.exp });
+    if (frame.error) {
+      publishedFallback = frame.error;
+    } else {
+      const page = `${frame.origin}/_t/${frame.credential}/`;
+      // A token's responses are never cached; a public app's are, for a minute.
+      const url = frame.exp == null ? withArtifactVersion(page, cacheVersion) : page;
+      return result({ kind: 'published', url, expiresAt: frame.exp });
+    }
   }
 
-  if (draftPreviewUrl && (!isBackend || !hasActionPath)) {
+  if (draftPreviewUrl && (!isBackend || !hasActionPath || awaitingPublish || publishedFallback)) {
     const linkRef = draftLinkEnabled ? artifactWorkspaceRef(artifact) : null;
     if (linkRef) {
       // A new link on every load: each expires (the caller reads `expiresAt`).
@@ -235,7 +265,10 @@ export async function loadHtmlPreview({
       signal,
       chatWorkspaces: false,
     }).catch(() => injectDraftBaseHref(doc.content, fetchUrl));
-    return result({ doc: limitArtifactFrames(html) });
+    // srcdoc inherits the shell's CSP, which blocks online images: they come
+    // through the server's image proxy, with a bounded wait (onlineImageProxy).
+    const withImages = await withOnlineImages(html, { signal });
+    return result({ doc: limitArtifactFrames(withImages) });
   }
 
   let mounted;
@@ -276,11 +309,18 @@ export async function loadHtmlPreview({
  * One saved revision of the page, for a frame that shows the artifact as it
  * was (an earlier chat card, ENG-4684): the revision's source from the
  * workspace history, with its folder files inlined as the revision comparison
- * inlines them. Resolves to `{ doc }`; it never navigates.
+ * inlines them. The files are the revision's own (ENG-5509), so an earlier
+ * version shows the images it had; a server without the revision files
+ * route, or a revision saved before revisions kept their files, falls back
+ * to the current draft's, as before. Resolves to `{ doc, frameName }`; it
+ * never navigates.
  *
  * @param {{ artifact: object, revisionId: string, signal?: AbortSignal }} options
  */
 export async function loadHtmlRevision({ artifact, revisionId, signal }) {
+  // The frame is a srcdoc: only what wasn't inlined loads from the server,
+  // against the draft's folder or the revision's files.
+  const frameName = artifactFrameName(absoluteDraftUrl(artifact?.draftUrl || ''));
   let revision;
   try {
     revision = await loadArtifactRevision(artifact, revisionId);
@@ -289,6 +329,9 @@ export async function loadHtmlRevision({ artifact, revisionId, signal }) {
   }
   const content = typeof revision?.content === 'string' ? revision.content : '';
   if (!content) throw new HtmlPreviewError(tr('viewer.loadFailed'), { stage: 'revision' });
-  const html = await inlineArtifactFrameDocument(content, absoluteDraftUrl(artifact?.draftUrl || ''), { signal });
-  return { doc: limitArtifactFrames(html) };
+  const html = await inlineArtifactFrameDocument(content, absoluteDraftUrl(artifact?.draftUrl || ''), {
+    signal,
+    revisionId: revision?.id || revisionId,
+  });
+  return { doc: limitArtifactFrames(html), frameName: await frameName };
 }

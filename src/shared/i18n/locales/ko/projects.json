@@ -7,7 +7,8 @@
         "setUpAutoTopUp": "자동 충전 설정",
         "manageAutoTopUp": "자동 충전 관리",
         "updatePaymentMethod": "결제 수단 업데이트",
-        "upgrade": "{tier, select, plus {Plus 시작} pro {Pro로 업그레이드} other {업그레이드}}"
+        "upgrade": "{tier, select, plus {Plus 시작} pro {Pro로 업그레이드} other {업그레이드}}",
+        "turnOnBalanceUse": "잔액 사용 켜기"
       },
       "noFreeGrant": "이 계정에는 무료 토큰이 포함되어 있지 않습니다. 모든 모델이 잔액을 사용합니다.",
       "allowanceStop": {
@@ -15,21 +16,30 @@
         "withTime": "무료 제공량을 모두 사용했고 잔액도 없습니다. 계속 작업하려면 자금을 추가하거나 {time}에 더 사용할 수 있을 때까지 기다리세요.",
         "noTime": "무료 제공량을 모두 사용했고 잔액도 없습니다. 계속 작업하려면 잔액을 충전하세요.",
         "noTimeMobile": "무료 제공량을 모두 사용했고 잔액도 없습니다.",
+        "noTimeMember": "무료 제공량을 모두 사용했고 잔액도 없습니다. 조직 관리자에게 잔액 충전을 요청하세요.",
         "noGrantMobile": "{noGrant} 잔액이 없습니다.",
-        "withTimeMobile": "무료 제공량을 모두 사용했고 잔액도 없습니다. {time}에 더 사용할 수 있습니다."
+        "noGrantMember": "{noGrant} 잔액이 없습니다. 조직 관리자에게 잔액 충전을 요청하세요.",
+        "withTimeMobile": "무료 제공량을 모두 사용했고 잔액도 없습니다. {time}에 더 사용할 수 있습니다.",
+        "withTimeMember": "무료 제공량을 모두 사용했고 잔액도 없습니다. {time}에 더 사용할 수 있습니다. 조직 관리자에게 잔액 충전을 요청하세요."
       },
       "freeServingPaused": {
         "until": "무료 모델이 {until}까지 모든 사용자에게 일시 중지되었습니다. 이 기간에는 제공량이 차감되지 않습니다. 지금 계속 작업하려면 잔액을 충전하세요.",
         "dailyReset": "무료 모델이 일일 예산이 초기화될 때까지 모든 사용자에게 일시 중지되었습니다. 이 기간에는 제공량이 차감되지 않습니다. 지금 계속 작업하려면 잔액을 충전하세요.",
         "untilMobile": "무료 모델이 {until}까지 모든 사용자에게 일시 중지되었습니다. 이 기간에는 제공량이 차감되지 않습니다.",
-        "dailyResetMobile": "무료 모델이 일일 예산이 초기화될 때까지 모든 사용자에게 일시 중지되었습니다. 이 기간에는 제공량이 차감되지 않습니다."
+        "untilMember": "무료 모델이 {until}까지 모든 사용자에게 일시 중지되었습니다. 이 기간에는 제공량이 차감되지 않습니다. 조직 관리자에게 잔액 충전을 요청하세요.",
+        "dailyResetMobile": "무료 모델이 일일 예산이 초기화될 때까지 모든 사용자에게 일시 중지되었습니다. 이 기간에는 제공량이 차감되지 않습니다.",
+        "dailyResetMember": "무료 모델이 일일 예산이 초기화될 때까지 모든 사용자에게 일시 중지되었습니다. 이 기간에는 제공량이 차감되지 않습니다. 조직 관리자에게 잔액 충전을 요청하세요."
       },
       "balanceEmptySentence": "잔액이 없습니다.",
+      "balanceEmptySentenceMember": "잔액이 없습니다. 조직 관리자에게 잔액 충전을 요청하세요.",
+      "autoTopUpYouCan": "자동 충전을 설정할 수도 있습니다.",
       "percentLeft": "무료 제공량 {percent} 남음",
       "autoTopUpFailed": {
         "title": "자동 충전 실패",
         "body": "카드 결제를 처리하지 못했습니다. 잔액을 충전하거나 결제 수단을 업데이트하세요.",
-        "bodyMobile": "카드 결제를 처리하지 못했습니다."
+        "bodyFundsOnly": "카드 결제를 처리하지 못했습니다. 계속하려면 자금을 추가하세요.",
+        "bodyMobile": "카드 결제를 처리하지 못했습니다.",
+        "bodyMember": "카드 결제를 처리하지 못했습니다. 조직 관리자에게 잔액 충전 또는 결제 수단 업데이트를 요청하세요."
       },
       "balanceEmpty": {
         "title": "잔액 없음",
@@ -37,16 +47,22 @@
         "freeUsedToo": "무료 제공량도 모두 사용했습니다. 자금을 추가하거나 더 사용할 수 있을 때까지 기다리세요.",
         "freeUsedTooWithTime": "무료 제공량도 모두 사용했습니다. 자금을 추가하거나 {time}에 더 사용할 수 있을 때까지 기다리세요.",
         "freeUsedTooMobile": "무료 제공량도 모두 사용했습니다.",
+        "freeUsedTooMember": "무료 제공량도 모두 사용했습니다. 조직 관리자에게 잔액 충전을 요청하세요.",
         "freeUsedTooWithTimeMobile": "무료 제공량도 모두 사용했습니다. {time}에 더 사용할 수 있습니다.",
-        "bodyMobile": "잔액이 없습니다. 유료 모델을 사용할 수 없습니다."
+        "freeUsedTooWithTimeMember": "무료 제공량도 모두 사용했습니다. {time}에 더 사용할 수 있습니다. 조직 관리자에게 잔액 충전을 요청하세요.",
+        "bodyMobile": "잔액이 없습니다. 유료 모델을 사용할 수 없습니다.",
+        "bodyMember": "잔액이 없습니다. 유료 모델을 사용할 수 없습니다. 조직 관리자에게 잔액 충전을 요청하세요."
       },
       "balanceLow": {
         "title": "잔액 부족",
         "autoPending": "{usd} 남았습니다. 자동 충전이 은행의 승인을 기다리고 있습니다.",
         "autoCapReached": "{usd} 남았으며, 월 한도를 넘지 않도록 자동 충전이 일시 중지되었습니다. 계속하려면 잔액을 충전하세요.",
         "body": "{usd} 남았습니다. 잔액을 충전하거나 자동 충전을 켜세요.",
+        "bodyFundsOnly": "{usd} 남았습니다. 계속하려면 자금을 추가하세요.",
         "bodyMobile": "{usd} 남았습니다.",
-        "autoCapReachedMobile": "{usd} 남았으며, 월 한도를 넘지 않도록 자동 충전이 일시 중지되었습니다."
+        "bodyMember": "{usd} 남았습니다. 조직 관리자에게 잔액 충전을 요청하세요.",
+        "autoCapReachedMobile": "{usd} 남았으며, 월 한도를 넘지 않도록 자동 충전이 일시 중지되었습니다.",
+        "autoCapReachedMember": "{usd} 남았으며, 월 한도를 넘지 않도록 자동 충전이 일시 중지되었습니다. 조직 관리자에게 잔액 충전을 요청하세요."
       },
       "freeUsed": {
         "title": "무료 제공량 모두 사용",
@@ -56,7 +72,8 @@
       "freeLow": {
         "body": "그 후에는 더 사용할 수 있을 때까지 무료 모델이 잔액을 사용합니다.",
         "bodyWithTime": "그 후에는 {time}에 더 사용할 수 있을 때까지 무료 모델이 잔액을 사용합니다.",
-        "balanceLowToo": "잔액도 부족합니다({usd})."
+        "balanceLowToo": "잔액도 부족합니다({usd}).",
+        "balanceLowTooMember": "잔액도 부족합니다({usd}). 조직 관리자에게 잔액 충전을 요청하세요."
       },
       "budgetExceeded": {
         "airOnPlan": "{hasModel, select, true {{scope, select, org {소유자나 관리자가 ‘예산’에서 한도를 올릴 때까지 {model}을(를) 실행할 수 없습니다. 다른 모델은 계속 사용할 수 있습니다.} other {관리자가 ‘예산’에서 한도를 올릴 때까지 {model}을(를) 실행할 수 없습니다. 다른 모델은 계속 사용할 수 있습니다.}}} other {{scope, select, org {소유자나 관리자가 ‘예산’에서 한도를 올릴 때까지 유료 모델을 실행할 수 없습니다. MindsHub Air는 플랜 제공량이 남아 있는 동안 계속 사용할 수 있습니다.} other {관리자가 ‘예산’에서 한도를 올릴 때까지 유료 모델을 실행할 수 없습니다. MindsHub Air는 플랜 제공량이 남아 있는 동안 계속 사용할 수 있습니다.}}}}",
@@ -64,20 +81,43 @@
         "airHasRoom": "{hasModel, select, true {{scope, select, org {소유자나 관리자가 ‘예산’에서 한도를 올릴 때까지 {model}을(를) 실행할 수 없습니다. 다른 모델은 계속 사용할 수 있습니다.} other {관리자가 ‘예산’에서 한도를 올릴 때까지 {model}을(를) 실행할 수 없습니다. 다른 모델은 계속 사용할 수 있습니다.}}} other {{scope, select, org {소유자나 관리자가 ‘예산’에서 한도를 올릴 때까지 유료 모델을 실행할 수 없습니다. MindsHub Air는 무료 제공량이 남아 있는 동안 계속 사용할 수 있습니다.} other {관리자가 ‘예산’에서 한도를 올릴 때까지 유료 모델을 실행할 수 없습니다. MindsHub Air는 무료 제공량이 남아 있는 동안 계속 사용할 수 있습니다.}}}}"
       },
       "window": {
-        "usedUpTitle": "{window, select, 7d {주간 제공량 모두 사용} other {5시간 제공량 모두 사용}}",
+        "usedUpTitle": "{window, select, 7d {주간 한도 모두 사용} other {세션 한도 모두 사용}}",
         "onWallet": "더 사용할 수 있을 때까지 API 요금으로 잔액에서 계속합니다.",
+        "onWalletIfOn": "결제에서 잔액 사용을 켠 경우 작업은 API 요금으로 잔액에서 계속되고, 그렇지 않으면 더 사용할 수 있을 때까지 일시 중지됩니다.",
         "onWalletWithTime": "{time}에 더 사용할 수 있을 때까지 API 요금으로 잔액에서 계속합니다.",
+        "onWalletWithTimeIfOn": "결제에서 잔액 사용을 켠 경우 작업은 API 요금으로 잔액에서 계속되고, 그렇지 않으면 {time}에 더 사용할 수 있을 때까지 일시 중지됩니다.",
         "paused": "더 사용할 수 있을 때까지 플랜의 작업이 일시 중지됩니다. 계속하려면 자금을 추가하세요.",
         "pausedWithTime": "{time}까지 플랜 작업이 일시 중지됩니다. 계속하려면 잔액을 충전하세요.",
         "pausedMobile": "더 사용할 수 있을 때까지 플랜의 작업이 일시 중지됩니다.",
+        "pausedMember": "더 사용할 수 있을 때까지 플랜의 작업이 일시 중지됩니다. 조직 관리자에게 잔액 충전을 요청하세요.",
         "pausedWithTimeMobile": "{time}까지 플랜 작업이 일시 중지됩니다.",
-        "lowTitle": "{window, select, 7d {주간} other {5시간}} 제공량 {percent} 남음",
+        "pausedWithTimeMember": "{time}까지 플랜 작업이 일시 중지됩니다. 조직 관리자에게 잔액 충전을 요청하세요.",
+        "pausedBalanceOff": "더 사용할 수 있을 때까지 플랜의 작업이 일시 중지됩니다. API 요금으로 계속하려면 결제에서 잔액 사용을 켜세요.",
+        "pausedBalanceOffMember": "더 사용할 수 있을 때까지 플랜의 작업이 일시 중지됩니다. 조직 소유자에게 잔액 사용을 켜 달라고 요청하세요.",
+        "pausedBalanceOffWithTime": "{time}까지 플랜의 작업이 일시 중지됩니다. API 요금으로 계속하려면 결제에서 잔액 사용을 켜세요.",
+        "pausedBalanceOffWithTimeMember": "{time}까지 플랜 작업이 일시 중지됩니다. 조직 소유자에게 잔액 사용을 켜 달라고 요청하세요.",
+        "pausedBalanceOffFunds": "더 사용할 수 있을 때까지 플랜의 작업이 일시 중지됩니다. API 요금으로 계속하려면 결제에서 잔액 사용을 켜고 잔액을 충전하세요.",
+        "pausedBalanceOffFundsMember": "더 사용할 수 있을 때까지 플랜의 작업이 일시 중지됩니다. 조직 소유자에게 잔액 사용을 켜고 잔액을 충전해 달라고 요청하세요.",
+        "pausedBalanceOffFundsWithTime": "{time}까지 플랜의 작업이 일시 중지됩니다. API 요금으로 계속하려면 결제에서 잔액 사용을 켜고 잔액을 충전하세요.",
+        "pausedBalanceOffFundsWithTimeMember": "{time}까지 플랜 작업이 일시 중지됩니다. 조직 소유자에게 잔액 사용을 켜고 잔액을 충전해 달라고 요청하세요.",
+        "lowTitle": "{window, select, 7d {주간} other {세션}} 한도 {percent} 남음",
         "lowThenWallet": "그 후에는 더 사용할 수 있을 때까지 작업이 API 요금으로 잔액에서 계속됩니다.",
+        "lowThenWalletIfOn": "그 후에는 결제에서 잔액 사용을 켠 경우 작업이 API 요금으로 잔액에서 계속되고, 그렇지 않으면 더 사용할 수 있을 때까지 일시 중지됩니다.",
         "lowThenWalletWithTime": "그 후에는 {time}에 더 사용할 수 있을 때까지 작업이 API 요금으로 잔액에서 계속됩니다.",
+        "lowThenWalletWithTimeIfOn": "그 후에는 결제에서 잔액 사용을 켠 경우 작업이 API 요금으로 잔액에서 계속되고, 그렇지 않으면 {time}에 더 사용할 수 있을 때까지 일시 중지됩니다.",
         "lowThenPause": "그 후에는 더 사용할 수 있을 때까지 작업이 일시 중지됩니다.",
-        "lowThenPauseWithTime": "그 후에는 {time}까지 작업이 일시 중지됩니다."
+        "lowThenPauseWithTime": "그 후에는 {time}까지 작업이 일시 중지됩니다.",
+        "rolling": "{window, select, 7d {사용량은 7일이 지나면 더 이상 계산되지 않으므로 정해진 요일에 초기화되지 않습니다.} other {사용량은 5시간이 지나면 더 이상 계산되지 않습니다.}}"
       },
-      "resetsAt": "{time}에 더 사용할 수 있습니다."
+      "resetsAt": "{time}에 더 사용할 수 있습니다.",
+      "resetDateTime": "{date}, {time}",
+      "notInPlan": {
+        "title": "이 모델은 플랜에 포함되어 있지 않습니다",
+        "balanceOff": "API 요금으로 사용하려면 결제에서 잔액 사용을 켜세요.",
+        "balanceOffMember": "조직 소유자에게 잔액 사용을 켜 달라고 요청하세요.",
+        "balanceOffFunds": "API 요금으로 사용하려면 결제에서 잔액 사용을 켜고 잔액을 충전하세요.",
+        "balanceOffFundsMember": "조직 소유자에게 잔액 사용을 켜고 잔액을 충전해 달라고 요청하세요."
+      }
     },
     "scheduleWhen": {
       "timeZone": "{city} 시간",
@@ -125,7 +165,12 @@
         "allowanceExhausted": "사용 가능한 무료 토큰이 없으며 잔액도 없습니다.",
         "freeAirPaused": "무료 모델이 현재 일시 중지되었습니다.",
         "budgetExceeded": "예산을 모두 사용했습니다.",
-        "walletEmptyMobile": "사용 가능한 크레딧이 없습니다."
+        "planLimit": "플랜 한도에 도달했습니다. 계속하려면 결제에서 잔액 사용을 켜세요.",
+        "planLimitMember": "플랜 한도에 도달했습니다. 조직 소유자에게 잔액 사용을 켜 달라고 요청하세요.",
+        "planLimitFunds": "플랜 한도에 도달했고 잔액이 없습니다. 계속하려면 결제에서 잔액 사용을 켜고 잔액을 충전하세요.",
+        "planLimitFundsMember": "플랜 한도에 도달했고 잔액이 없습니다. 조직 소유자에게 잔액 사용을 켜고 잔액을 충전해 달라고 요청하세요.",
+        "walletEmptyMobile": "사용 가능한 크레딧이 없습니다.",
+        "walletEmptyMember": "사용 가능한 크레딧이 없습니다. 조직 관리자에게 잔액 충전을 요청하세요."
       },
       "missingApiKey": "오른쪽에서 API 키를 추가하세요.",
       "missingBaseUrl": "오른쪽에서 기본 URL을 추가하세요.",
@@ -216,14 +261,26 @@
         "19": "우선 첫 단계부터…"
       },
       "artifact": "아티팩트",
-      "skill": "스킬"
+      "skill": "스킬",
+      "memory": {
+        "loadingSkill": "{label} 스킬 불러오기",
+        "loadingASkill": "스킬 불러오기",
+        "searchingFor": "이전 대화에서 \"{query}\" 검색",
+        "searching": "이전 대화 검색",
+        "savingNotes": "{count, plural, other {메모 #개}}를 메모리에 저장",
+        "savingText": "메모리에 저장: {text}",
+        "saving": "메모리에 저장"
+      },
+      "contextCompacted": "컨텍스트 확보를 위해 이전 메시지 요약"
     },
     "compare": {
       "unjudgeable": {
         "both": "두 모델 모두 완료 전에 크레딧이 소진되어 이 턴은 평가할 수 없습니다.",
         "one": "{name}의 크레딧이 완료 전에 소진되어 이 턴은 평가할 수 없습니다.",
         "bothBudget": "{scope, select, org {두 모델 모두 완료 전에 조직의 예산 한도에 도달하여} workspace {두 모델 모두 완료 전에 이 워크스페이스의 예산 한도에 도달하여} api_key {두 모델 모두 완료 전에 이 API 키의 예산 한도에 도달하여} team {두 모델 모두 완료 전에 팀의 예산 한도에 도달하여} member {두 모델 모두 완료 전에 내 예산 한도에 도달하여} other {두 모델 모두 완료 전에 예산 한도에 도달하여}} 이 턴은 평가할 수 없습니다.",
-        "oneBudget": "{scope, select, org {{name}이(가) 완료 전에 조직의 예산 한도에 도달하여} workspace {{name}이(가) 완료 전에 이 워크스페이스의 예산 한도에 도달하여} api_key {{name}이(가) 완료 전에 이 API 키의 예산 한도에 도달하여} team {{name}이(가) 완료 전에 팀의 예산 한도에 도달하여} member {{name}이(가) 완료 전에 내 예산 한도에 도달하여} other {{name}이(가) 완료 전에 예산 한도에 도달하여}} 이 턴은 평가할 수 없습니다."
+        "oneBudget": "{scope, select, org {{name}이(가) 완료 전에 조직의 예산 한도에 도달하여} workspace {{name}이(가) 완료 전에 이 워크스페이스의 예산 한도에 도달하여} api_key {{name}이(가) 완료 전에 이 API 키의 예산 한도에 도달하여} team {{name}이(가) 완료 전에 팀의 예산 한도에 도달하여} member {{name}이(가) 완료 전에 내 예산 한도에 도달하여} other {{name}이(가) 완료 전에 예산 한도에 도달하여}} 이 턴은 평가할 수 없습니다.",
+        "bothPlanLimit": "두 모델 모두 완료 전에 플랜 한도에 도달해 이번 턴은 평가할 수 없습니다.",
+        "onePlanLimit": "{name}이(가) 완료 전에 플랜 한도에 도달해 이번 턴은 평가할 수 없습니다."
       },
       "verdict": {
         "tie": "비슷함",
@@ -239,7 +296,8 @@
         "rateLimited": "요청 한도 초과",
         "failed": "실패",
         "stopped": "중지됨",
-        "budgetReached": "예산 한도 도달"
+        "budgetReached": "예산 한도 도달",
+        "planLimit": "플랜 한도 도달"
       },
       "block": {
         "loadFailed": "한쪽을 불러오지 못했습니다. 후속 질문을 하기 전에 위에서 다시 시도하세요.",
@@ -249,13 +307,23 @@
         "firstFailed": "작업이 아직 어느 모델에도 전달되지 않았습니다. 위에서 다시 보내 보세요.",
         "outOfCreditsBoth": "잔액이 소진되어 두 모델이 모두 중지되었습니다. 계속 비교하려면 잔액을 충전하세요.",
         "outOfCreditsOne": "잔액이 소진되어 {name}이(가) 중지되었습니다. 계속 비교하려면 잔액을 충전하세요.",
+        "balanceOffBoth": "두 모델 모두 플랜 한도에서 중지되었습니다. 계속 비교하려면 결제에서 잔액 사용을 켜세요.",
+        "balanceOffBothMember": "두 모델 모두 플랜 한도에서 중지되었습니다. 조직 소유자에게 잔액 사용을 켜 달라고 요청하세요.",
+        "balanceOffOne": "{name}이(가) 플랜 한도에서 중지되었습니다. 계속 비교하려면 결제에서 잔액 사용을 켜세요.",
+        "balanceOffOneMember": "{name}이(가) 플랜 한도에서 중지되었습니다. 조직 소유자에게 잔액 사용을 켜 달라고 요청하세요.",
+        "balanceOffFundsBoth": "두 모델 모두 플랜 한도에서 중지되었습니다. 계속 비교하려면 결제에서 잔액 사용을 켜고 잔액을 충전하세요.",
+        "balanceOffFundsBothMember": "두 모델 모두 플랜 한도에서 중지되었습니다. 조직 소유자에게 잔액 사용을 켜고 잔액을 충전해 달라고 요청하세요.",
+        "balanceOffFundsOne": "{name}이(가) 플랜 한도에서 중지되었습니다. 계속 비교하려면 결제에서 잔액 사용을 켜고 잔액을 충전하세요.",
+        "balanceOffFundsOneMember": "{name}이(가) 플랜 한도에서 중지되었습니다. 조직 소유자에게 잔액 사용을 켜고 잔액을 충전해 달라고 요청하세요.",
         "bothWorking": "두 모델이 모두 완료되면 후속 질문을 할 수 있습니다.",
         "oneWorking": "{name}이(가) 완료되면 후속 질문을 할 수 있습니다.",
         "bothContinued": "양쪽 모두 작업으로 이어서 진행되어 이 비교에서는 더 이상 메시지를 보낼 수 없습니다.",
         "sideContinued": "{name}은(는) 작업으로 이어서 진행되었습니다. {other}에만 보내세요.",
         "sideWorking": "{name}이(가) 아직 작업 중입니다. {other}에만 보내거나 기다리세요.",
         "outOfCreditsBothMobile": "잔액이 소진되어 두 모델이 모두 중지되었습니다.",
-        "outOfCreditsOneMobile": "잔액이 소진되어 {name}이(가) 중지되었습니다."
+        "outOfCreditsBothMember": "잔액이 소진되어 두 모델이 모두 중지되었습니다. 조직 관리자에게 잔액 충전을 요청하세요.",
+        "outOfCreditsOneMobile": "잔액이 소진되어 {name}이(가) 중지되었습니다.",
+        "outOfCreditsOneMember": "잔액이 소진되어 {name}이(가) 중지되었습니다. 조직 관리자에게 잔액 충전을 요청하세요."
       },
       "twiceTheCredits": "비교는 두 모델을 실행하므로 작업 하나보다 크레딧을 약 두 배 사용합니다.",
       "turnsTitle": "{nameA}: {countA, plural, other {#턴}} · {nameB}: {countB, plural, other {#턴}}",
@@ -292,11 +360,6 @@
         "skill": "다른 사람은 사용할 수 없습니다",
         "artifact": "다른 사람은 열 수 없습니다"
       },
-      "specificTitle": "특정 팀 및 사용자",
-      "specificDesc": {
-        "skill": "팀 또는 동료 선택",
-        "artifact": "팀, 동료 또는 외부 이메일 선택"
-      },
       "alwaysOnLabel": "모든 작업에 항상 포함",
       "thisSkill": "이 스킬",
       "alwaysOnHelp": {
@@ -318,13 +381,11 @@
         "addTeamPersonOrEmail": "팀, 사용자 또는 이메일을 하나 이상 추가하세요.",
         "addTeamOrPerson": "팀 또는 사용자를 하나 이상 추가하세요."
       },
-      "teamBadge": "팀: {team}",
       "sections": {
         "mine": "내 항목",
-        "sharedWithMe": "나와 공유됨",
         "sharedByOthers": "다른 사람이 공유함",
-        "team": "내 팀",
-        "builtin": "기본 제공"
+        "builtin": "기본 제공",
+        "sharedWithYou": "나와 공유됨"
       },
       "share": {
         "everyoneAt": "{org}의 모든 사용자와 공유됨",
@@ -334,6 +395,12 @@
         "public": "공개 링크: URL이 있는 모든 사람이 열 수 있습니다",
         "password": "비밀번호로 보호됨",
         "shared": "공유됨"
+      },
+      "restrictedDesc": "선택한 팀 및 사용자와 공유됨",
+      "accessTag": {
+        "sharedCount": "공유됨 · {count}",
+        "defaultStaysPrivate": "기본 프로젝트는 비공개로 유지됩니다. 공유하려면 먼저 다른 프로젝트를 기본값으로 선택합니다.",
+        "builtinStaysPrivate": "기본 제공 프로젝트는 항상 비공개입니다. 다른 사람과 작업하려면 프로젝트를 만들어 공유합니다."
       }
     },
     "sharedResourceAccess": {
@@ -344,7 +411,7 @@
       "shareLabel": "다른 사람이 복제하도록 허용…",
       "everyoneLabel": "이 스택의 모든 사용자",
       "sharedWithYouLabel": "복제할 수 있는 앱",
-      "copyGoesToGeneral": "사본은 ‘General’ 프로젝트에 저장됩니다.",
+      "copyGoesToBuiltin": "사본은 {name}에 저장됩니다.",
       "from": "{owner} 제공",
       "fromForEveryone": "{owner} 제공 · 모든 사용자용",
       "duplicatedFrom": "{owner}에게서 복제됨",
@@ -442,7 +509,9 @@
         "nameRequired": "나중에 구분할 수 있도록 이 연결의 이름을 지정하세요.",
         "tlsModeRequired": "이 서버의 인증서를 확인할 방법을 선택하세요.",
         "caRequired": "CA 인증서를 붙여 넣거나 공인 인증 기관을 선택하세요.",
-        "caTooLarge": "이 CA 인증서가 64KiB 한도를 초과합니다. 이 서버에 필요한 체인만 붙여 넣으세요."
+        "caTooLarge": "이 CA 인증서가 64KiB 한도를 초과합니다. 이 서버에 필요한 체인만 붙여 넣으세요.",
+        "budgetRange": "{min}에서 {max} 사이의 정수를 입력하세요.",
+        "budgetMin": "{min} 이상의 정수를 입력하세요."
       },
       "hints": {
         "tlsFailed": "서버 인증서를 확인하지 못했습니다. 자체 호스팅 데이터베이스는 일반적으로 스스로 생성한 인증서를 제시하는데, 이러한 인증서는 어떤 클라이언트도 확인할 수 없습니다. 이 서버가 그런 경우라면 ‘Only connect if the certificate is signed by a public authority’를 끄세요.",
@@ -474,7 +543,8 @@
       "requestTooLarge": "요청 크기가 한도를 초과했습니다. 전송할 내용을 줄여 보세요."
     },
     "projectUploads": {
-      "notUploaded": "업로드되지 않은 파일: {files}."
+      "notUploaded": "업로드되지 않은 파일: {files}.",
+      "unsupportedType": "업로드되지 않은 파일: {files}. 압축 파일, 실행 파일, SVG 이미지는 지원되지 않습니다."
     },
     "fileDrop": {
       "uploading": "업로드 중…"
@@ -493,12 +563,20 @@
     "modelCatalog": {
       "modelRouter": {
         "label": "Model Router",
-        "desc": "이 계정에 구성된 모델로 자동 라우팅합니다"
+        "desc": "이 계정에 구성된 모델로 자동 라우팅합니다",
+        "fallback": "{running} · {model} {reason, select, restricted {은(는) 제한되어 있습니다} budget {은(는) 예산을 초과했습니다} unavailable {은(는) 사용할 수 없습니다} other {에는 크레딧이 필요합니다}}"
       },
       "operatorDefault": "운영자 기본값",
+      "auto": {
+        "desc": "작업마다 가장 적합한 모델을 선택합니다"
+      },
       "restricted": {
         "title": "조직의 관리자가 이 모델을 제한했습니다.",
         "tag": "제한됨"
+      },
+      "zdrRestricted": {
+        "title": "데이터 무보존(ZDR)이 켜져 있어 ZDR을 준수하는 제공업체의 모델만 사용할 수 있습니다.",
+        "tag": "데이터 무보존"
       },
       "needsCredits": "크레딧 필요",
       "budgetReached": {
@@ -507,7 +585,9 @@
       },
       "notInTier": {
         "tag": "{tier, select, plus {Plus 필요} pro {Pro 필요} other {업그레이드 필요}}",
-        "title": "플랜 제공량에 이 모델이 포함되지 않습니다. 업그레이드하거나 크레딧을 충전하면 API 요금으로 사용할 수 있습니다."
+        "title": "플랜 제공량에 이 모델이 포함되지 않습니다. 업그레이드하거나 크레딧을 충전하면 API 요금으로 사용할 수 있습니다.",
+        "titleBalanceOff": "플랜 제공량에 이 모델이 포함되지 않습니다. 업그레이드하거나 결제에서 잔액 사용을 켜면 API 요금으로 사용할 수 있습니다.",
+        "titleBalanceOffFunds": "플랜 제공량에 이 모델이 포함되지 않습니다. 업그레이드하거나, 결제에서 잔액 사용을 켜고 잔액을 충전하면 API 요금으로 사용할 수 있습니다."
       }
     },
     "settingsTransform": {
@@ -555,17 +635,16 @@
       "switchStyle": "{style} 스타일로 전환"
     },
     "conversationHistory": {
-      "thinkingDots": "생각 중...",
       "thinking": "생각 중…",
       "runningTask": "작업 실행 중…",
-      "finishedReasoning": "추론 완료",
-      "updatedContext": "컨텍스트 업데이트됨",
-      "agentPhase": "{agent}: {phase}",
-      "agentWorking": "{agent} 작업 중",
       "unexpectedError": "예기치 않은 오류가 발생했습니다."
     },
     "cloudConnector": {
-      "editTitle": "{name} 편집"
+      "editTitle": "{name} 편집",
+      "maxConcurrent": "동시 쿼리 수",
+      "maxConcurrentHelp": "이 연결을 사용하는 모든 사람을 합쳐 동시에 실행할 수 있는 쿼리 수입니다. 비워 두면 새 연결은 2로 설정되고, 저장된 연결은 현재 제한을 유지합니다.",
+      "maxPerMinute": "분당 쿼리 수",
+      "maxPerMinuteHelp": "이 연결을 사용하는 모든 사람을 합쳐 1분마다 시작할 수 있는 쿼리 수입니다. 비워 두면 새 연결은 60으로 설정되고, 저장된 연결은 현재 제한을 유지합니다."
     },
     "artifactRepair": {
       "queued": "변경하는 중",
@@ -600,6 +679,9 @@
     "lastFailed": "최근 실패",
     "lastRunFailed": "최근 실행 실패",
     "stoppedAtLimit": "한도에서 중지됨",
+    "taskRefused": "거절됨",
+    "partialRefusal": "일부 완료",
+    "waitingForUser": "답변 필요",
     "writesRefused": "승인 필요",
     "done": "완료",
     "active": "활성"
@@ -635,6 +717,8 @@
     "partialNote": "일부 작업은 완료되었을 수 있습니다. 다시 실행하기 전에 실행 내역을 검토하세요.",
     "limitTitle": "최근 실행이 한도에 도달해 중지되었습니다",
     "limitNote": "작업 일부는 완료되었을 수 있습니다. 다시 실행하기 전에 실행 내역을 검토하세요.",
+    "waitingTitle": "지난 실행에 답변이 필요합니다",
+    "waitingNote": "대화를 열어 답변하세요.",
     "approvalTitle": "마지막 실행의 변경 사항이 승인되지 않았습니다",
     "failedTitle": "최근 실행에 실패했습니다",
     "resume": "재개",
@@ -652,6 +736,8 @@
     "succeededBody": "“{title}”의 실행이 완료되었습니다. 클릭하여 여세요.",
     "succeededToast": "예약된 작업 “{title}”의 실행이 완료되었습니다.",
     "openAction": "작업 열기",
+    "waitingTitle": "답변 필요",
+    "waitingLine": "‘{title}’에 답변이 필요합니다.",
     "stoppedTitle": "예약된 작업이 중지됨",
     "stoppedBody": "“{title}” 작업이 완료 전에 한도에 도달해 중지되었습니다. 클릭하여 확인하세요.",
     "stoppedToast": "예약된 작업 “{title}”이(가) 완료 전에 한도에 도달해 중지되었습니다.",
@@ -722,7 +808,10 @@
     "saveAndRunOnce": "저장하고 한 번 실행",
     "saving": "저장 중…",
     "saveChanges": "변경 사항 저장",
-    "schedule": "예약"
+    "schedule": "예약",
+    "sendToTeams": "결과를 내 Teams 채팅으로 보내기",
+    "sendToTeamsHint": "완료된 각 실행의 답변이 Teams의 {agent}와의 개인 채팅으로 전송됩니다.",
+    "sendToTeamsNotConnected": "Teams가 연결되어 있지 않아 결과가 전송되지 않습니다. 앱 및 데이터 연결에서 Microsoft Teams (Bot)를 연결하세요."
   },
   "scheduledView": {
     "sort": {
@@ -759,6 +848,7 @@
       "failed": "실패",
       "cancelled": "중지됨",
       "stoppedAtLimit": "한도에서 중지됨",
+      "waitingForUser": "답변 필요",
       "writesRefused": "승인되지 않음"
     },
     "sentence": "{when}, {zone}",
@@ -778,6 +868,7 @@
     "ranOnDefaultModel": "기본 모델",
     "ranLate": "지연됨",
     "modelUnavailable": "{model}을(를) 사용할 수 없어 이 실행에는 기본 모델을 사용했습니다.",
+    "completionBreakdown": "완료 {complete}건 · 일부 완료 {partial}건 · 총 {total}건",
     "succeededCount": "{total, plural, other {#회 중 {succeeded}회 성공}}",
     "promptAriaLabel": "프롬프트",
     "runs": "실행 내역",
@@ -787,7 +878,15 @@
     "statusWithReason": "{status}: {reason}",
     "openFailedRun": "{when}의 실패한 실행 열기: {reason}",
     "openRun": "{when}의 실행 열기",
-    "showOlder": "이전 실행 내역 보기"
+    "showOlder": "이전 실행 내역 보기",
+    "teamsDelivery": {
+      "sending": "Teams로 보내는 중…",
+      "delivered": "Teams로 보냄",
+      "failed": "Teams로 보내지 못함",
+      "unknown": "Teams에 도착하지 않았을 수 있음"
+    },
+    "connectionsLost": "{count, plural, other {이번 실행에서는 {names}을(를) 사용할 수 없었습니다.}}",
+    "connectionsLostShort": "{count, plural, other {데이터베이스 #개를 사용할 수 없었습니다}}"
   },
   "contextFileModal": {
     "download": "다운로드",
@@ -927,7 +1026,10 @@
     "moveTo": "{name}(으)로 이동",
     "move": "이동",
     "subtitleMany": "{count, plural, other {작업 #개와 결과물 이동}}",
-    "alreadyInMany": "이 작업들은 이미 “{name}”에 있습니다."
+    "alreadyInMany": "이 작업들은 이미 “{name}”에 있습니다.",
+    "revealsOrg": "{org}의 모든 사용자가 이 작업과 파일을 볼 수 있게 됩니다.",
+    "revealsOrgGeneric": "조직의 모든 사용자가 이 작업과 파일을 볼 수 있게 됩니다.",
+    "revealsSpecific": "이 프로젝트를 공유받은 사람들이 이 작업과 파일을 볼 수 있게 됩니다."
   },
   "projectsView": {
     "newProject": "새 프로젝트",
@@ -954,12 +1056,12 @@
       "delete": "삭제…",
       "generalUndeletable": "‘General’ 프로젝트는 삭제할 수 없습니다. 프로젝트가 없는 작업을 위한 기본 워크스페이스입니다.",
       "noDeletePermission": "이 프로젝트를 삭제할 권한이 없습니다.",
-      "ariaLabel": "프로젝트 작업"
+      "ariaLabel": "프로젝트 작업",
+      "makeDefault": "새 작업의 기본값으로 사용",
+      "personalUndeletable": "기본 제공 비공개 프로젝트는 삭제할 수 없습니다."
     },
     "noRenamePermission": "이 프로젝트의 이름을 변경할 권한이 없습니다.",
     "renameFailed": "이름을 변경하지 못했습니다: {error}",
-    "expandPanel": "패널 펼치기",
-    "collapsePanel": "패널 접기",
     "title": "프로젝트",
     "allProjects": "모든 프로젝트",
     "deleting": "삭제 중…",
@@ -972,7 +1074,10 @@
       "title": "아직 프로젝트가 없습니다",
       "description": "첫 프로젝트를 만들어 대화와 결과물을 묶어 관리하세요.",
       "action": "첫 프로젝트 만들기"
-    }
+    },
+    "viewerCantRun": "이 프로젝트를 볼 수 있습니다. 소유자나 편집자만 여기에서 작업을 시작할 수 있습니다.",
+    "defaultBadge": "기본값",
+    "defaultBadgeHint": "프로젝트를 선택하지 않으면 새 작업이 여기에서 시작됩니다."
   },
   "scheduleStarters": {
     "heading": "아이디어로 시작하기",
@@ -1023,10 +1128,7 @@
     }
   },
   "projectSharing": {
-    "whoCanOpen": "이 프로젝트를 열 수 있는 사람",
     "sharedBy": "{name}님이 공유함",
-    "restrictedHint": "선택한 팀 및 사용자와 공유됨",
-    "ownerOnly": "공유 대상은 소유자만 변경할 수 있습니다.",
     "changeFailed": "이 프로젝트를 열 수 있는 사람을 변경하지 못했습니다.",
     "notice": {
       "message": "업데이트 후 이 프로젝트는 {org}의 모든 사람과 공유됩니다.",
@@ -1049,10 +1151,6 @@
       "label": "이들의 대화와 아티팩트",
       "giveBack": "본인에게 돌려주기 (본인의 비공개 프로젝트로)",
       "delete": "프로젝트와 함께 삭제"
-    },
-    "notShareable": {
-      "label": "공유할 수 없음",
-      "hint": "General은 나만의 비공개 공간이므로 공유할 수 없습니다. 다른 사람과 작업하려면 프로젝트를 만들어 공유하세요."
     }
   }
 }

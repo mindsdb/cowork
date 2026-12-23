@@ -43,10 +43,12 @@ export function TurnActions({
   // A streamed update, a different turn, or a newer click invalidates the
   // result of a copy still in flight.
   const attempt = useRef(0);
-  useEffect(() => {
+  const [shownText, setShownText] = useState(text);
+  if (shownText !== text) {
+    setShownText(text);
     setStatus('idle');
-    return () => { attempt.current += 1; };
-  }, [text]);
+  }
+  useEffect(() => () => { attempt.current += 1; }, [text]);
   useEffect(() => {
     if (status !== 'copied') return undefined;
     const timer = window.setTimeout(() => setStatus('idle'), 1600);

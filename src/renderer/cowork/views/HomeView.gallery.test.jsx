@@ -3,10 +3,12 @@
 // the list says to send runs at once; one that can take the person's file
 // waits, editable, for them to press Send.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import HomeView from './HomeView';
+import AppTitlebar from '../components/AppTitlebar';
+import { AppHeaderProvider } from '../components/appHeader';
 import { findSample } from '../lib/consoleHandoff';
 import { __resetDraftsForTests } from '../lib/draftStore';
 import { reset as resetOnboarding } from '../components/onboarding/onboardingStore';
@@ -29,8 +31,10 @@ let setPickDirectly;
 function Home({ onSend, onOpenGallery = null, ownWorkRequest = 0, attachments = [] }) {
   const [prefill, setPrefill] = useState(null);
   const [pick, setPick] = useState(null);
-  setPickDirectly = setPick;
-  pickFromGallery = (over = {}) => setPick({ entry: { ...entry, ...over }, send: over.start === 'send', bump: Date.now() });
+  useEffect(() => {
+    setPickDirectly = setPick;
+    pickFromGallery = (over = {}) => setPick({ entry: { ...entry, ...over }, send: over.start === 'send', bump: Date.now() });
+  }, []);
   return (
     <HomeView
       onSend={onSend}
@@ -63,7 +67,9 @@ let setHost;
 function Host({ onSend }) {
   const [state, setState] = useState({ pick: null, home: true, active: true, configReady: true, serverOnline: true, skipIntro: true });
   const [prefill, setPrefill] = useState(null);
-  setHost = (over) => setState((s) => ({ ...s, ...over }));
+  useEffect(() => {
+    setHost = (over) => setState((s) => ({ ...s, ...over }));
+  }, []);
   if (!state.home) return null;
   return (
     <HomeView
@@ -108,7 +114,7 @@ describe('HomeView gallery start', () => {
 
     await screen.findByDisplayValue(found.sample.prompt);
     expect(screen.getByRole('button', { name: 'Remove Wide Research mode' })).toBeInTheDocument();
-    expect(screen.getByText('From the example Research a prospect and draft outreach. Change anything, then press Send.')).toBeInTheDocument();
+    expect(screen.getByText('Started from “Research a prospect and draft outreach”. Change anything you like, then press Send.').closest('[role="status"]')).toBeInTheDocument();
     expect(trackExamplePicked).toHaveBeenCalledWith('research-a-prospect-and-draft-outreach', 'gallery');
 
     await new Promise((r) => setTimeout(r, 50));
@@ -290,5 +296,16 @@ describe('HomeView gallery start', () => {
     render(<Home onSend={vi.fn()} />);
     await screen.findByRole('textbox');
     expect(screen.queryByRole('button', { name: 'Use Case Gallery' })).not.toBeInTheDocument();
+  });
+
+  it('puts the Use Case Gallery button in the titlebar row when there is one', async () => {
+    render(
+      <AppHeaderProvider>
+        <AppTitlebar />
+        <Home onSend={vi.fn()} onOpenGallery={vi.fn()} />
+      </AppHeaderProvider>,
+    );
+    const button = await screen.findByRole('button', { name: 'Use Case Gallery' });
+    expect(screen.getByTestId('app-titlebar')).toContainElement(button);
   });
 });

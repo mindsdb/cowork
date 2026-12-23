@@ -9,7 +9,11 @@
 //               back every file the edit changed
 //   agent /
 //   escalate  → the message is sent to the artifact's chat (`continueInChat`)
-//   failed    → the summary, and "Ask the agent instead" (forceRoute "agent")
+//   failed    → the message goes to the artifact's chat, as escalate does:
+//               the quick editor could not make the change safely, but the
+//               agent can, and its steps stream into the bar (ENG-5490).
+//               The editor's own reason is not shown: it means nothing to
+//               someone who did not see it try.
 //   noop      → nothing changed
 //   reply     → a short answer to a question or a hello, shown in the bar;
 //               nothing changed, so no Undo (ENG-4455)
@@ -20,7 +24,7 @@
 // the user's provider) the server would only answer `done{status:"agent"}`, so
 // the bar skips the request and sends every message straight to the chat.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useInsertionEffect } from 'react';
 import i18n from '../../../../lib/i18n';
 import { answerArtifactCheck } from '../../../lib/artifactCheck';
 import { streamQuickEdit, undoQuickEdit } from '../../../lib/artifactWorkspaceApi';
@@ -36,7 +40,7 @@ const tr = (key, vars) => i18n.t(`quickEdit.${key}`, { ns: 'artifacts', ...vars 
 const MAX_HISTORY = 12;
 
 function pickFields(picks) {
-  let picked = null;
+  let picked;
   try { picked = picks?.() || null; } catch { picked = null; }
   return { model: picked?.model ?? null, reasoningEffort: picked?.reasoningEffort ?? null };
 }
@@ -93,10 +97,12 @@ function undoErrorMessage(error) {
  * @param {string | null} opts.headRevisionId  The draft revision on screen.
  * @param {() => Promise<string | null>} opts.resolveConversation  The chat the
  *   artifact belongs to, or null; the server notes an applied edit there.
- * @param {(prompt: string, images: object[], extra: { recount: (count: number) => void }) => Promise<boolean>} opts.continueInChat
+ * @param {(prompt: string, images: object[], extra: { recount: (count: number, prompt?: string) => void, message: string, context: object | null }) => Promise<boolean>} opts.continueInChat
  *   Send the prompt (quickEditChatPrompt) to that chat as a normal turn, with
  *   the message's images as pending attachments; false when no turn started.
- *   `recount` corrects countInChat's answer once the chat is known.
+ *   `recount` corrects countInChat's answer once the chat is known, and the
+ *   prompt too when the sender sent other text. `message` is the person's own
+ *   words and `context` what the sender attached to them.
  * @param {(prompt: string) => number} [opts.countInChat]  How many user
  *   messages in that chat already read `prompt`, so the reply can be found
  *   after it (lib/quickEditPrompt chatReplyFor).
@@ -134,16 +140,20 @@ export function useQuickEdit(artifact, {
   const queueRef = useRef(queue);
   const controllerRef = useRef(null);
   const messagesRef = useRef(messages);
-  messagesRef.current = messages;
+  useInsertionEffect(() => {
+    messagesRef.current = messages;
+  });
   // The head this bar last saw land. The workspace reload that follows an
   // applied edit is async, and a quick follow-up must not be sent against the
   // revision before it.
   const headRef = useRef(headRevisionId || null);
   useEffect(() => { headRef.current = headRevisionId || null; }, [headRevisionId]);
   const depsRef = useRef({});
-  depsRef.current = {
-    resolveConversation, continueInChat, countInChat, picks, onApplied, onStale, onThreadAddressed, onThreadReopened,
-  };
+  useInsertionEffect(() => {
+    depsRef.current = {
+      resolveConversation, continueInChat, countInChat, picks, onApplied, onStale, onThreadAddressed, onThreadReopened,
+    };
+  });
 
   // A closed viewer or another artifact ends the edit and the thread with it.
   // Aborting the request closes the stream; the server keeps or undoes the
@@ -161,6 +171,14 @@ export function useQuickEdit(artifact, {
     };
   }, [enabled, artifact?.id, artifact?.projectId]);
 
+  // A line from the viewer itself, not the editor: something that happened
+  // to the artifact, such as its changes going live. It never goes to the
+  // model as history.
+  const note = useCallback((text) => {
+    if (!text) return;
+    setMessages((prev) => [...prev, { id: newId(), role: 'note', text }]);
+  }, []);
+
   const patchReply = useCallback((id, patch) => {
     setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, ...patch } : m)));
   }, []);
@@ -169,7 +187,7 @@ export function useQuickEdit(artifact, {
   // the editor's model with the request, and to the chat on a hand-off.
   // `threadId`: the comment this message addresses, for the inbox's state.
   const run = useCallback(async (text, {
-    forceRoute = null, expectedRevisionId = null, images = [], threadId = null,
+    forceRoute = null, expectedRevisionId = null, images = [], threadId = null, context = null,
   } = {}) => {
     const message = (text || '').trim();
     if (!message || controllerRef.current) return false;
@@ -200,15 +218,20 @@ export function useQuickEdit(artifact, {
 
     const handOff = async (summary) => {
       const chatPrompt = quickEditChatPrompt(artifact, message);
-      let chatBefore = 0;
+      let chatBefore;
       try { chatBefore = depsRef.current.countInChat?.(chatPrompt) || 0; } catch { chatBefore = 0; }
       patchReply(replyId, { state: 'handing-off', summary, chatPrompt, chatBefore });
-      let started = false;
+      let started;
       try {
         started = await depsRef.current.continueInChat?.(chatPrompt, images, {
           // The chat it goes to may hold earlier copies the count above did
           // not see (a chat not on screen, ENG-4560).
-          recount: (count) => patchReply(replyId, { chatBefore: Number(count) || 0 }),
+          recount: (count, prompt) => patchReply(replyId, {
+            chatBefore: Number(count) || 0,
+            ...(prompt ? { chatPrompt: prompt } : {}),
+          }),
+          message,
+          context,
         });
       } catch {
         started = false;
@@ -238,12 +261,18 @@ export function useQuickEdit(artifact, {
             previewFresh,
             edit: { replyId, revisionId: done.revisionId || null, previousRevisionId: done.previousRevisionId || null },
           });
+          // MindsHub mode publishes a published artifact's change with it:
+          // the thread says it's live, as Publish changes does.
+          if (done.published === true) note(i18n.t('viewer.publishedNote', { ns: 'artifacts' }));
           break;
         case 'noop':
           patchReply(replyId, { state: 'noop', summary });
           break;
         case 'failed':
-          patchReply(replyId, { state: 'failed', summary });
+          // Never a dead end: what the quick editor gave up on, the agent does.
+          // A forced agent route never answers `failed`, so this cannot loop.
+          if (forceRoute === 'agent') patchReply(replyId, { state: 'failed', summary });
+          else await handOff('');
           break;
         case 'reply':
           // An answer with no text is no answer: the chat takes the message.
@@ -261,7 +290,10 @@ export function useQuickEdit(artifact, {
 
     let settling = null;
     // Chat only: nothing for the server to route, so no route or stages.
-    if (!direct && !forceRoute) {
+    // A message with images goes to the agent too (ENG-5498): the quick
+    // editor can look at an image but never put one in the page, while the
+    // agent gets them as the turn's attachments and can (add_images_to_artifact).
+    if ((!direct || images.length > 0) && !forceRoute) {
       try {
         await handOff('');
       } finally {
@@ -370,12 +402,13 @@ export function useQuickEdit(artifact, {
       }
     }
     return true;
-  }, [artifact, direct, patchReply]);
+  }, [artifact, direct, note, patchReply]);
 
   // `options.expectedRevisionId`: the revision a save made just before sending;
   // `options.images`: the bar's pending images.
   // While a message runs, a new one joins the queue; it starts when the
-  // running one ends. `options.threadId` marks a comment sent to the agent.
+  // running one ends. `options.threadId` marks a comment sent to the agent;
+  // `options.context` goes to `continueInChat` as it is.
   const send = useCallback((text, options) => {
     const message = (text || '').trim();
     if (!message) return Promise.resolve(false);
@@ -383,6 +416,7 @@ export function useQuickEdit(artifact, {
       expectedRevisionId: options?.expectedRevisionId || null,
       images: options?.images || [],
       threadId: options?.threadId || null,
+      context: options?.context || null,
     };
     if (controllerRef.current || queueRef.current.length) {
       const entry = { id: newId(), text: message, ...runOptions };
@@ -405,7 +439,7 @@ export function useQuickEdit(artifact, {
     const [next, ...rest] = queue;
     queueRef.current = rest;
     setQueue(rest);
-    void run(next.text, { images: next.images, threadId: next.threadId });
+    void run(next.text, { images: next.images, threadId: next.threadId, context: next.context });
   }, [queue, run, running]);
 
   // "Ask the agent instead" after a failed edit: the same message, routed to
@@ -462,7 +496,7 @@ export function useQuickEdit(artifact, {
   const queuedThreadIds = queue.map((entry) => entry.threadId).filter(Boolean);
 
   return {
-    messages, running, direct, send, askAgent, undo, undoableId, cancel,
+    messages, running, direct, send, askAgent, undo, undoableId, cancel, note,
     queue, removeQueued, runningThreadId, queuedThreadIds,
   };
 }

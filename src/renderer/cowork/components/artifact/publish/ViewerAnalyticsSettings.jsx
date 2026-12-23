@@ -1,4 +1,4 @@
-// The Share panel's viewer-analytics settings (ENG-4455):
+// The Share dialog's viewer-analytics settings (ENG-4455):
 //
 //   Collect viewer analytics      — who opens the page, for how long, and
 //                                   which parts they read
@@ -15,12 +15,12 @@ import { describeStatsError } from '../stats/StatsPanel';
 
 function SettingRow({ label, hint, checked, disabled, onChange }) {
   return (
-    <div className="flex flex-col gap-[2px]">
+    <div className="flex flex-col gap-0.5">
       <div className="flex items-center justify-between gap-3">
         <span className="font-body text-sm text-ink">{label}</span>
         <Switch size="sm" aria-label={label} checked={checked} disabled={disabled} onCheckedChange={onChange} />
       </div>
-      {hint && <span className="font-body text-xs leading-[1.4] text-ink-3">{hint}</span>}
+      {hint && <span className="font-body text-xs leading-snug text-ink-3">{hint}</span>}
     </div>
   );
 }
@@ -67,5 +67,3 @@ export function ViewerAnalyticsSettings({ controller }) {
     </div>
   );
 }
-
-export default ViewerAnalyticsSettings;

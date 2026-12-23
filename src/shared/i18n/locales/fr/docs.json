@@ -48,6 +48,7 @@
     "deletedBlocks": "{count, plural, one {Bloc supprimé} other {# blocs supprimés}}",
     "cantUndo": "Impossible d’annuler : l’élément a changé depuis.",
     "cantRedo": "Impossible de rétablir : le document a changé depuis.",
+    "blockLocked": "Impossible pour l’instant : l’agent modifie ce bloc.",
     "editTooBig": "Cette modification est trop volumineuse pour être enregistrée. Le document affiche ce qui est enregistré.",
     "editFailed": "Cette modification n’a pas pu être enregistrée. Le document affiche ce qui est enregistré.",
     "imageFailed": "Impossible d’ajouter cette image",
@@ -92,7 +93,9 @@
     "rename": "Renommer",
     "moveUp": "Déplacer vers le haut",
     "moveDown": "Déplacer vers le bas",
-    "delete": "Supprimer l’onglet"
+    "delete": "Supprimer l’onglet",
+    "moveLeft": "Déplacer vers la gauche",
+    "moveRight": "Déplacer vers la droite"
   },
   "block": {
     "kind": {
@@ -106,6 +109,7 @@
       "chart": "Graphique",
       "metrics": "Indicateurs",
       "code": "Code",
+      "diagram": "Diagramme",
       "image": "Image",
       "divider": "Séparateur",
       "pending": "Section à rédiger",
@@ -123,6 +127,7 @@
     "addBelow": "Ajouter un bloc sous {block}",
     "options": "Options de {block}",
     "optionsMenu": "Options du bloc",
+    "agentEditing": "L’agent modifie ce bloc",
     "startWriting": "Commencez à écrire ou tapez / pour les blocs",
     "typeSlash": "Tapez / pour les blocs",
     "markDone": "Marquer comme terminé",
@@ -158,6 +163,7 @@
       "callout": "Encadré",
       "table": "Tableau",
       "chart": "Graphique",
+      "mermaid": "Diagramme",
       "metrics": "Indicateurs",
       "code": "Code",
       "divider": "Séparateur",
@@ -206,10 +212,16 @@
       "area": "Aire",
       "donut": "Anneau"
     },
+    "view": {
+      "label": "Affichage",
+      "chart": "Graphique",
+      "data": "Données"
+    },
+    "labelColumn": "Libellé",
     "inUnit": "En {unit}",
     "followsTable": "Se met à jour avec son tableau",
     "showTable": "Afficher le tableau",
-    "makeTable": "Convertir les données en tableau",
+    "editsTable": "Les modifications faites ici changent le tableau de ce document.",
     "tableGone": "Le tableau de ce graphique n’est plus dans cet onglet.",
     "noColumn": "Le tableau n’a pas de colonne « {column} ».",
     "noNumbers": "Aucun nombre à représenter pour l’instant.",
@@ -218,6 +230,17 @@
     "tableOption": "Tableau {number} : {columns}",
     "total": "Total",
     "totalUnit": "Total ({unit})"
+  },
+  "diagram": {
+    "label": "Diagramme",
+    "loading": "Création du diagramme…",
+    "failed": "Impossible de dessiner ce diagramme.",
+    "failedReason": "Impossible de dessiner ce diagramme : {reason}",
+    "view": {
+      "label": "Affichage",
+      "diagram": "Diagramme",
+      "code": "Code"
+    }
   },
   "table": {
     "kind": {
@@ -310,5 +333,63 @@
     "justNow": "à l’instant",
     "minutesAgo": "{count, plural, other {il y a # min}}",
     "hoursAgo": "{count, plural, other {il y a # h}}"
+  },
+  "appearance": {
+    "button": "Apparence",
+    "bar": "Apparence du document",
+    "themes": "Thème",
+    "close": "Fermer le panneau d’apparence",
+    "builtin": {
+      "default": "Par défaut",
+      "light": "Clair",
+      "dark": "Sombre"
+    },
+    "sample": "Ag",
+    "font": {
+      "label": "Police",
+      "inter": "Inter",
+      "nunito": "Nunito",
+      "sans": "Sans",
+      "mono": "Mono"
+    },
+    "textColor": "Couleur du texte",
+    "background": "Arrière-plan",
+    "auto": "Auto",
+    "lowContrast": "Contraste faible : le texte risque d’être difficile à lire.",
+    "width": {
+      "label": "Largeur de page",
+      "narrow": "Étroite",
+      "normal": "Normale",
+      "wide": "Large",
+      "full": "Pleine"
+    },
+    "tabs": {
+      "label": "Onglets",
+      "left": "Gauche",
+      "right": "Droite",
+      "top": "Haut"
+    },
+    "name": "Nom du thème",
+    "namePlaceholder": "Thème personnalisé",
+    "nameReserved": "Ce nom est réservé. Choisissez-en un autre.",
+    "nameTaken": "Vous avez déjà un thème portant ce nom.",
+    "replaces": "L’enregistrement remplace votre thème « {name} ».",
+    "save": "Enregistrer le thème",
+    "delete": "Supprimer",
+    "builtinNote": "Les thèmes intégrés ne peuvent être ni remplacés ni supprimés.",
+    "deleteTitle": "Supprimer le thème « {name} » ?",
+    "deleteLead": "Les documents qui l’utilisent gardent leur apparence.",
+    "cancel": "Annuler",
+    "deleteConfirm": "Supprimer le thème",
+    "saveFailed": "Impossible d’enregistrer le thème.",
+    "deleteFailed": "Impossible de supprimer le thème.",
+    "errors": {
+      "name_taken": "Vous avez déjà un thème portant ce nom.",
+      "name_reserved": "Ce nom est réservé. Choisissez-en un autre.",
+      "limit_reached": "Vous pouvez enregistrer jusqu’à {limit} thèmes. Supprimez-en un pour en enregistrer un autre.",
+      "no_person": "Connectez-vous pour enregistrer des thèmes.",
+      "not_found": "Ce thème n’existe plus.",
+      "invalid_theme": "Ce thème contient une valeur qui ne peut pas être enregistrée."
+    }
   }
 }

@@ -29,16 +29,31 @@
 // `curl -OJ` ever reads that header: this module's Blob transport names the
 // file from `downloadFilename` client-side, and `response.blob()` discards
 // headers. The serve route ignores the param entirely; desktop's anchor save
-// works regardless because the Electron shell disables webSecurity, which
-// lets the cross-origin `download` attribute apply. Resolves false — with no
+// works regardless because Electron lets a file:// page's `download`
+// attribute apply to a cross-origin URL. Resolves false — with no
 // side effects beyond a failed fetch — when the artifact has neither URL or
 // the authenticated fetch fails or answers outside 2xx; caller surfaces a
 // friendly message.
+//
+// An HTML artifact can be a folder (ENG-5509): the page plus the images,
+// styles, scripts and data beside it. Its Download asks the server's
+// `GET /artifacts/workspace/{project}/{artifact}/download?format=auto`, a
+// .zip of the folder when it holds more than one file and the page
+// otherwise, through the same authenticated fetch on desktop and web. When
+// that route can't answer (a server without it, a network error or abort,
+// any 4xx but 413) the save falls back to today's page download, so nothing
+// that downloaded before stops downloading. Only a refusal of the folder
+// itself (413 over the size cap, or a 5xx while building the zip) fails the
+// save rather than handing over the page alone in silence. A fullstack app
+// is not a page folder and keeps today's download. "Download page only"
+// (`pageOnly`) is today's download, for a multi-file page.
 
 import { host } from '../../platform/host';
-import { downloadFilename, downloadUrl } from './browserDownload';
-import { downloadAuthenticatedResource } from './authenticatedResource';
+import { contentDispositionFilename, downloadBlob, downloadFilename, downloadUrl } from './browserDownload';
+import { downloadAuthenticatedResource, fetchAuthenticatedResponse } from './authenticatedResource';
 import { reportDownloaded } from './artifactShareAnalytics';
+import { artifactBundleDownloadUrl } from './artifactBundle';
+import { BACKEND_ARTIFACT_TYPES } from './artifactKinds';
 
 function withDownloadParam(rel) {
   const base = rel.startsWith('http') ? rel : `${host.getApiOrigin()}${rel}`;
@@ -57,13 +72,70 @@ export function artifactDownloadUrl(artifact) {
 }
 
 /**
- * Saves the artifact's primary file; resolves true when it was saved. A saved
- * file is reported as a download, with `entry` saying where it was asked for.
+ * Saves the artifact: a multi-file HTML artifact as a .zip, anything else as
+ * its primary file; resolves true when it was saved. `pageOnly` saves an HTML
+ * artifact's page alone. A saved file is reported as a download, with `entry`
+ * saying where it was asked for.
  */
-export async function downloadArtifactFile(artifact, { actionPath, entry = 'other' } = {}) {
-  const saved = await saveArtifactFile(artifact, { actionPath });
+export async function downloadArtifactFile(artifact, { actionPath, entry = 'other', pageOnly = false } = {}) {
+  const saved = pageOnly
+    ? await saveArtifactFile(artifact, { actionPath })
+    : await saveArtifactBundle(artifact, { actionPath });
   if (saved) reportDownloaded(artifact, { entry, kind: 'file' });
   return saved;
+}
+
+function isHtmlPath(path) {
+  return /\.html?$/i.test(String(path || ''));
+}
+
+/**
+ * The name to save a bundle download under: the server's, else the page's
+ * own, with `.zip` for a zip.
+ */
+export function bundleDownloadFilename(response, fallbackName) {
+  const type = String(response?.headers?.get('Content-Type') || '').toLowerCase();
+  const isZip = type.startsWith('application/zip') || type.startsWith('application/x-zip');
+  const fallback = isZip ? `${fallbackName.replace(/\.[^.]+$/, '') || 'artifact'}.zip` : fallbackName;
+  return contentDispositionFilename(response?.headers?.get('Content-Disposition'), fallback);
+}
+
+/**
+ * Whether a failed bundle download refused the folder itself (over the cap,
+ * or the server failed building it), rather than the route being missing or
+ * unreachable. Only then is the page-alone fallback skipped.
+ */
+export function bundleRefusedFolder(error) {
+  const status = Number(error?.status) || 0;
+  return status === 413 || status >= 500;
+}
+
+/**
+ * The artifact's download route (`format=auto`) for an HTML artifact, which
+ * answers a .zip or the page; today's file download for anything else, and
+ * whenever the route can't answer. A refusal of the folder itself
+ * (bundleRefusedFolder) resolves false.
+ */
+async function saveArtifactBundle(artifact, { actionPath } = {}) {
+  if (host.isMobileShell) return false;
+  const rawPath = actionPath || artifact?.canonicalPath || artifact?.path || '';
+  const isHtml = isHtmlPath(rawPath) || isHtmlPath(artifact?.path) || /^\.html?$/i.test(artifact?.ext || '');
+  const isApp = BACKEND_ARTIFACT_TYPES.has(artifact?.type);
+  const url = isHtml && !isApp ? artifactBundleDownloadUrl(artifact, 'auto') : '';
+  if (!url) return saveArtifactFile(artifact, { actionPath });
+  let response;
+  try {
+    response = await fetchAuthenticatedResponse(url);
+  } catch (error) {
+    if (bundleRefusedFolder(error)) return false;
+    return saveArtifactFile(artifact, { actionPath });
+  }
+  try {
+    const filename = bundleDownloadFilename(response, downloadFilename(rawPath, artifact?.title || 'artifact'));
+    return downloadBlob(await response.blob(), filename);
+  } catch {
+    return false;
+  }
 }
 
 /**

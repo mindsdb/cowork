@@ -30,13 +30,9 @@
   "share": {
     "shared": "Shared",
     "share": "Share",
-    "whoCanUseSkill": "Who can use this skill",
     "changeFailed": "Couldn't change who can use this skill.",
     "shareNamed": "Share {name}",
-    "dismiss": "Dismiss",
-    "audienceLocked": "Only its owner or an admin can change who can use it.",
-    "updating": "Updating…",
-    "update": "Update"
+    "dismiss": "Dismiss"
   },
   "recipients": {
     "directoryFailed": {
@@ -64,9 +60,8 @@
     },
     "team": "Team",
     "teams": "Teams",
-    "invite": "Invite {email}",
     "add": "Add {email}",
-    "outside": " (outside {org})",
+    "outsideAccess": "Gets access only, not added to {org}",
     "peopleIn": "People in {org}",
     "noOneElse": "No one else is in {org} yet. ",
     "invitePeople": "Invite people ↗",
@@ -109,12 +104,14 @@
     "verifyFailed": "Could not verify permission to replace this shared skill. Try again.",
     "sharingKept": "Saved over the existing skill. Who can use it didn't change: set it on the skill's page.",
     "saveFailed": "Could not save skill.",
-    "saved": "Saved",
-    "draft": "Draft · not saved",
-    "download": "Download skill",
+    "saved": "Skill · saved",
+    "draft": "Skill draft · not saved",
+    "download": "Download",
     "saving": "Saving…",
     "readOnly": "Read only",
-    "save": "Save skill"
+    "save": "Save skill",
+    "downloadFile": "Download {filename}",
+    "preview": "Preview skill: {name}"
   },
   "skillDetail": {
     "you": "You",
@@ -350,8 +347,16 @@
       "busy": "Resetting…"
     },
     "empty": "No memory entries found.",
-    "selectHint": "Select a memory entry to inspect it.",
-    "active": "· active"
+    "selectHint": "Pick an item on the left to read it.",
+    "active": "· active",
+    "emptyHelp": {
+      "title": "Nothing remembered yet",
+      "body": "As you work, {product} keeps notes that help it do better next time:",
+      "profile": "Profile: who you are and how you like to work.",
+      "rules": "Rules: things to always do, or never do.",
+      "lessons": "Lessons: what worked before, and what didn't.",
+      "howTo": "You don't need to set anything up. To teach it something now, just say it in any task, for example: “Remember that our weeks start on Monday.” It will show up here."
+    }
   },
   "publish": {
     "title": "Share",
@@ -421,7 +426,12 @@
     "working": "Working…",
     "tryAgain": "Try again",
     "removeTitle": "Remove {name}?",
-    "removeMessage": "The stored credentials are deleted and conversations that use this connection lose access. You can add it again later."
+    "removeMessage": "The stored credentials are deleted and conversations that use this connection lose access. You can add it again later.",
+    "description": "Description",
+    "type": "Type",
+    "status": "Status",
+    "access": "Who can use it",
+    "sharedReadOnly": "Shared with you. You can use it in chats and tasks, but you can't see its connection details or change it."
   },
   "connectorPicker": {
     "category": {
@@ -491,7 +501,8 @@
     "cloudAvailable": "Available here (MindsHub Cloud)",
     "available": "Available connectors",
     "featured": "Featured",
-    "desktopOnly": "Connectors available in Cowork Desktop App"
+    "desktopOnly": "Connectors available in Cowork Desktop App",
+    "bot": "Bot"
   },
   "sharepoint": {
     "folderListFailed": "This folder could not be listed.",
@@ -538,6 +549,18 @@
       "skipped": "Skipped {count, plural, one {# item} other {# items}}:",
       "done": "Done"
     }
+  },
+  "teamsBot": {
+    "title": "Microsoft Teams (Bot)",
+    "about": "Ask {name} from Teams chats and channels. It's a bot, not a data connector: {name} can't read your Teams messages.",
+    "notConnected": "Connect, then send {name} a message in Teams. Your Teams account is matched to this one by your Microsoft sign-in name, which must be your {name} email.",
+    "waiting": "Connected here. Send {name} a message in Teams to finish: that pairs your Teams account with this one.",
+    "connected": "Connected. Ask {name} in Teams.",
+    "connectedAs": "Connected as {teamsName}.",
+    "connect": "Connect",
+    "disconnect": "Disconnect",
+    "close": "Close",
+    "unavailable": "The Teams connection is unavailable. Try again shortly."
   },
   "dataVault": {
     "howTo": "How to",
@@ -715,6 +738,7 @@
       "notHandedOver": "The app hasn't handed this server its settings yet. Restart the app and try again.",
       "missing": "This connection no longer exists.",
       "unreadable": "This connection's record can't be read right now. Try again later.",
+      "notMcp": "This address didn't answer as an MCP server. Check that it's the server's MCP address.",
       "port": "Anton's cloud connects only on the standard https port. Remove the port from the URL.",
       "listingTooLarge": "This server's tool list is too large to read.",
       "unreadableResponse": "The server sent an answer Anton couldn't read. Try again.",
@@ -753,5 +777,33 @@
       "done": "Signed in. You can close this window.",
       "close": "Close window"
     }
+  },
+  "connectorSignIn": {
+    "finish": {
+      "title": "Connector sign-in",
+      "working": "Finishing the sign-in…",
+      "done": "Connected. You can close this window.",
+      "notYours": "This sign-in link was started by someone else, so nothing was connected. Only use sign-in links you started yourself in Cowork.",
+      "expired": "This sign-in link has expired or was already used. Connect again from Cowork.",
+      "wrongOrganization": "This sign-in was started in another organization. Switch to it in Cowork and connect again.",
+      "failed": "Couldn't finish the sign-in. Connect again from Cowork.",
+      "close": "Close window"
+    }
+  },
+  "datasourceShare": {
+    "share": "Share",
+    "title": "Share {name}",
+    "whoCanUse": "Who can use {name}",
+    "reviewTitle": "Check what they'll see",
+    "nameLabel": "Name",
+    "descriptionLabel": "Description",
+    "descriptionPlaceholder": "What's in it, and what it's for",
+    "whatTheySee": "They'll see the name, description and database type. They won't see the host, username or password.",
+    "back": "Back",
+    "cancel": "Cancel",
+    "next": "Next",
+    "save": "Save",
+    "stopOnly": "You can no longer share connections, but you can stop sharing this one. Only you will be able to use it.",
+    "stopSharing": "Stop sharing"
   }
 }

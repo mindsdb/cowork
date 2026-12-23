@@ -28,68 +28,31 @@ const SETTINGS = {
   configReady: true,
 };
 
-vi.mock('./api', async (importOriginal) => ({
-  ...(await importOriginal()),
-  fetchHealth: vi.fn(async () => ({ status: 'ok', config_ready: true })),
-  fetchSessions: (...args) => spies.fetchSessions(...args),
-  fetchSession: (...args) => spies.fetchSession(...args),
-  fetchSessionResult: (...args) => spies.fetchSessionResult(...args),
-  fetchOlderMessages: vi.fn(async () => ({ messages: [] })),
-  fetchConversationList: vi.fn(async () => []),
-  fetchProjects: (...args) => spies.fetchProjects(...args),
-  fetchComparisons: vi.fn(async () => ({ comparisons: [], hasMore: false })),
-  fetchArtifacts: vi.fn(async () => []),
-  fetchSettings: vi.fn(async () => SETTINGS),
-  fetchPins: vi.fn(async () => ({ pins: [] })),
-  fetchSchedules: vi.fn(async () => []),
-  fetchDatasources: vi.fn(async () => ({ connections: [] })),
-  fetchInFlightList: vi.fn(async () => []),
-  fetchInFlightStatus: vi.fn(async () => ({ in_flight: false })),
-  fetchRecommendedModels: vi.fn(async () => null),
-  fetchConnector: vi.fn(async () => ({})),
-  fetchSavedConnection: vi.fn(async () => ({})),
-  updateSettings: vi.fn(async () => ({})),
-  recordTaskVisit: vi.fn(async () => ({})),
-  cancelResponse: vi.fn(async () => ({})),
-  streamNewSession: (...args) => {
-    const handle = { kind: 'new', opts: args[args.length - 1], abort: vi.fn() };
-    streams.push(handle);
-    return handle;
-  },
-  streamMessage: (...args) => {
-    const handle = { kind: 'reply', opts: args[args.length - 1], abort: vi.fn() };
-    streams.push(handle);
-    return handle;
-  },
-}));
+vi.mock('./api');
 
-vi.mock('../platform/host', async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
-    host: {
-      ...actual.host,
-      isElectron: false,
-      isMac: () => false,
-      getApiOrigin: () => 'http://localhost:1',
-      openPath: vi.fn(),
-      openExternal: vi.fn(),
-      onUpdateStatus: () => () => {},
-      onOAuthRefreshError: () => () => {},
-      onMindsHubAuthChanged: () => () => {},
-      serverDiagnostics: vi.fn(async () => ({})),
-      getShellUpdate: vi.fn(async () => null),
-      removeCodingTask: vi.fn(async () => ({})),
-    },
-    getAccessToken: vi.fn(async () => null),
-    getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
-    isElectron: false,
-  };
-});
+vi.mock('../platform/host');
 
 import App from './App';
+import { fetchSessions, fetchSession, fetchSessionResult, fetchProjects, fetchSettings, fetchRecommendedModels, streamNewSession, streamMessage } from './api';
 import { __resetDraftsForTests } from './lib/draftStore';
 import { MODEL_ROUTER_ID } from './lib/modelCatalog';
+
+fetchSessions.mockImplementation((...args) => spies.fetchSessions(...args));
+fetchSession.mockImplementation((...args) => spies.fetchSession(...args));
+fetchSessionResult.mockImplementation((...args) => spies.fetchSessionResult(...args));
+fetchProjects.mockImplementation((...args) => spies.fetchProjects(...args));
+fetchSettings.mockImplementation(async () => SETTINGS);
+fetchRecommendedModels.mockImplementation(async () => null);
+streamNewSession.mockImplementation((...args) => {
+  const handle = { kind: 'new', opts: args[args.length - 1], abort: vi.fn() };
+  streams.push(handle);
+  return handle;
+});
+streamMessage.mockImplementation((...args) => {
+  const handle = { kind: 'reply', opts: args[args.length - 1], abort: vi.fn() };
+  streams.push(handle);
+  return handle;
+});
 
 function setMode(mode) {
   const meta = document.createElement('meta');
@@ -235,6 +198,7 @@ describe("the operator's model picker", () => {
 
 // Compare Models offers a model choice, so App shows it under the operator's
 // picker only while the picker offers a model, as the composer shows its own.
+// It is an option of the switch under the new-task box (ENG-5106).
 describe("Compare Models under the operator's model picker", () => {
   const offered = { ...SETTINGS.modelEnabled };
   afterEach(() => { Object.assign(SETTINGS.modelEnabled, offered); });
@@ -246,8 +210,16 @@ describe("Compare Models under the operator's model picker", () => {
   ])('%s: entry shown is %s', async (_case, mode, noneOffered, shown) => {
     if (mode) setMode(mode);
     if (noneOffered) for (const id of Object.keys(SETTINGS.modelEnabled)) SETTINGS.modelEnabled[id] = false;
+    spies.fetchSessions.mockResolvedValue([
+      { id: 'conv-a', title: 'Alpha task', messages: [], status: 'idle', projectName: 'general' },
+    ]);
+    const user = userEvent.setup();
     render(<App />);
-    await screen.findByRole('button', { name: /new task/i });
+    // On the new-task screen, whose box carries the switch. A task opened
+    // first skips Home's intro, so the box mounts straight away (goHome).
+    await user.click(await screen.findByText('Alpha task'));
+    await user.click(screen.getByRole('button', { name: /new task/i }));
+    await waitFor(() => { if (!document.querySelector('textarea')) throw new Error('composer not mounted'); });
     // Settings, and with them the offered models, land after the first paint.
     await new Promise((resolve) => { setTimeout(resolve, 100); });
     if (shown) expect(await screen.findByRole('button', { name: 'Compare Models' })).toBeTruthy();
@@ -274,21 +246,38 @@ describe('a link to Compare Models where users choose no model', () => {
   });
 });
 
-// A comparison copies its source project's files, and Continue moves a side
-// into a project: both need a project the person can run tasks in, never one
-// shared with them read-only.
-describe('Compare Models offers only projects the person can run', () => {
-  it("leaves a project shared with them out of the start screen's picker", async () => {
+// Compare is New task with two models (ENG-5106): the box stays, with what
+// was typed in it, and only the model pills change.
+describe('Compare on New task', () => {
+  it('swaps the model pill for two pickers and a help card, keeping what was typed', async () => {
     setMode('open');
-    spies.fetchProjects.mockResolvedValue([
-      { id: 'p-own', name: 'reports', display_name: 'Reports', path: '/tmp/reports' },
-      { id: 'p-shared', name: 'finance', display_name: 'Finance', path: '/tmp/finance', shared: true },
+    spies.fetchSessions.mockResolvedValue([
+      { id: 'conv-a', title: 'Alpha task', messages: [], status: 'idle', projectName: 'general' },
     ]);
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByText('Alpha task'));
+    await goHome(user);
+    await user.click(document.querySelector('textarea'));
+    await user.keyboard('Rank the vendors');
+    await user.click(screen.getAllByRole('button', { name: 'Compare Models' })[0]);
+    expect(await screen.findByText(/Compare gives your task to two models/)).toBeTruthy();
+    expect(screen.getByLabelText('Model A')).toBeTruthy();
+    expect(screen.getByLabelText('Model B')).toBeTruthy();
+    expect(document.querySelector('textarea').value).toBe('Rank the vendors');
+
+    await user.click(screen.getAllByRole('button', { name: 'Cowork' })[0]);
+    await waitFor(() => expect(screen.queryByText(/Compare gives your task to two models/)).toBeNull());
+    expect(screen.queryByLabelText('Model A')).toBeNull();
+    expect(document.querySelector('textarea').value).toBe('Rank the vendors');
+  });
+
+  it('sends an empty Compare page to New task in Compare', async () => {
+    setMode('open');
     window.history.replaceState(null, '', '/compare');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Compare two models' });
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Choose project' }));
-    expect(await screen.findByRole('button', { name: /Reports/ })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Finance/ })).toBeNull();
+    await screen.findByText('Compare two models');
+    await userEvent.setup().click(screen.getAllByRole('button', { name: /New comparison/ })[0]);
+    expect(await screen.findByText(/Compare gives your task to two models/)).toBeTruthy();
   });
 });
