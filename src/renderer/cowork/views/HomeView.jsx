@@ -1284,7 +1284,7 @@ export default function HomeView({
         <div className="home-compose-area w-full flex flex-col items-center [animation:boot-fadein_500ms_ease-out_both]">
           {blocked ? (
             <div className="home-connect-card">
-              <span className="w-9 h-9 rounded-[9px] inline-flex items-center justify-center bg-[var(--primary-50)] text-[var(--primary-700)] shrink-0">{Ico.key(20)}</span>
+              <span className="w-9 h-9 rounded-[9px] inline-flex items-center justify-center bg-accent-bg text-accent-2 shrink-0">{Ico.key(20)}</span>
               <div className="home-connect-card__body">
                 <div className="text-base font-[650] text-strong">{PLATFORM_UI ? t('home.connectProvider.title') : t('home.connectProvider.operatorTitle')}</div>
                 <div className="text-sm text-[var(--ink-2)] mt-[3px]">{PLATFORM_UI
@@ -1305,7 +1305,7 @@ export default function HomeView({
                 <Button
                   variant="primary"
                   onClick={() => onOpenSettings?.('agent')}
-                  style={{ background: 'transparent', color: 'var(--primary-700)', border: '1px solid var(--primary-700)' }}
+                  style={{ background: 'transparent', color: 'var(--accent-2)', border: '1px solid var(--accent-2)' }}
                 >{t('sidebar.openSettings')}</Button>
               </div>}
             </div>

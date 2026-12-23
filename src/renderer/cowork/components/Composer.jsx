@@ -73,7 +73,7 @@ function TaskModeChip({ mode, onClear }) {
   return (
     <button
       type="button"
-      className="group inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-3 border border-solid border-[color-mix(in_srgb,var(--accent)_28%,transparent)] bg-[var(--primary-50)] text-[var(--primary-700)] [font-family:inherit] text-13 font-medium dark:border-[color-mix(in_srgb,var(--accent)_40%,transparent)] dark:text-accent [transition:background_var(--dur-hover)_ease,border-color_var(--dur-hover)_ease,transform_var(--dur-hover)_var(--ease-out)] animate-chip-in active:scale-[0.96] motion-reduce:active:transform-none [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[color-mix(in_srgb,var(--accent)_16%,var(--surface))] [@media(hover:hover)_and_(pointer:fine)]:hover:border-[color-mix(in_srgb,var(--accent)_45%,transparent)]"
+      className="group inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-3 border border-solid border-[color-mix(in_srgb,var(--accent)_28%,transparent)] bg-accent-bg text-accent-2 [font-family:inherit] text-13 font-medium dark:border-[color-mix(in_srgb,var(--accent)_40%,transparent)] dark:text-accent [transition:background_var(--dur-hover)_ease,border-color_var(--dur-hover)_ease,transform_var(--dur-hover)_var(--ease-out)] animate-chip-in active:scale-[0.96] motion-reduce:active:transform-none [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[color-mix(in_srgb,var(--accent)_16%,var(--surface))] [@media(hover:hover)_and_(pointer:fine)]:hover:border-[color-mix(in_srgb,var(--accent)_45%,transparent)]"
       aria-label={t('composer.removeMode', { mode: mode.chipNoun || mode.chipLabel })}
       onClick={onClear}
     >
