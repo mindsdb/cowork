@@ -253,30 +253,42 @@ body[data-theme='light'] .cw-dock {
   position: absolute; inset: -7px; width: calc(100% + 14px); height: calc(100% + 14px); overflow: visible;
   pointer-events: none; color: var(--accent, #1F9CB0);
 }
-.cw-boot-ring {
+.cw-boot-ring, .cw-boot-dash {
   fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round;
-  transform-origin: 32px 32px; transform-box: view-box;
 }
-.cw-boot--gathering .cw-boot-ring { animation: cw-boot-gather 1800ms cubic-bezier(.3,.7,.2,1) both; }
+.cw-boot-ring, .cw-boot-dashes { transform-origin: 32px 32px; transform-box: view-box; }
+/* The gather: only the dashes show (the orb's own border waits for the fuse), coming in one by one mid-orbit,
+   short then growing, the set turning clockwise as its radius tightens from 1.15x; then the ring fuses. */
+.cw-orb[data-boot="gathering"] { border-color: transparent; }
+.cw-boot--gathering .cw-boot-dashes { animation: cw-boot-orbit 1800ms cubic-bezier(.3,.7,.2,1) both; }
+.cw-boot--gathering .cw-boot-dash { opacity: 0; stroke-dasharray: 2 118; animation: cw-boot-dash 460ms ease-out var(--d, 0ms) both; }
+.cw-boot--gathering .cw-boot-ring { animation: cw-boot-fuse-in 1800ms ease-out both; }
 .cw-boot--quick .cw-boot-ring { animation: cw-boot-fuse 200ms ease-out both; }
 .cw-boot--ending .cw-boot-ring { animation: cw-boot-end 420ms cubic-bezier(.5,0,.8,.4) both; }
 .cw-boot--still .cw-boot-ring { animation: cw-boot-fade 150ms linear both; }
 .cw-boot--still.cw-boot--ending .cw-boot-ring { animation-direction: reverse; }
-@keyframes cw-boot-gather {
-  0% { opacity: 0; stroke-dasharray: 2 8; transform: rotate(-120deg) scale(1.35); filter: none; }
-  15% { opacity: 1; }
-  72% { stroke-dasharray: 7 3; transform: rotate(0deg) scale(1); filter: none; }
-  80% { stroke-dasharray: 10 0; transform: scale(1.04); filter: drop-shadow(0 0 5px currentColor); }
+@keyframes cw-boot-orbit {
+  0% { transform: rotate(-110deg) scale(1.15); opacity: 1; }
+  72% { transform: rotate(0deg) scale(1); opacity: 1; }
+  80%, 100% { transform: rotate(0deg) scale(1); opacity: 0; }
+}
+@keyframes cw-boot-dash {
+  from { opacity: 0; stroke-dasharray: 2 118; }
+  to { opacity: 1; stroke-dasharray: 7 113; }
+}
+@keyframes cw-boot-fuse-in {
+  0%, 70% { opacity: 0; transform: scale(1); filter: none; }
+  80% { opacity: 1; transform: scale(1.04); filter: drop-shadow(0 0 5px currentColor); }
   86% { transform: scale(0.99); }
-  100% { opacity: 1; stroke-dasharray: 10 0; transform: scale(1); filter: drop-shadow(0 0 1px currentColor); }
+  100% { opacity: 1; transform: scale(1); filter: drop-shadow(0 0 1px currentColor); }
 }
 @keyframes cw-boot-fuse {
-  0% { stroke-dasharray: 7 3; transform: scale(1); }
-  60% { stroke-dasharray: 10 0; transform: scale(1.04); filter: drop-shadow(0 0 5px currentColor); }
-  100% { stroke-dasharray: 10 0; transform: scale(1); filter: drop-shadow(0 0 1px currentColor); }
+  0% { opacity: 0.4; transform: scale(1); }
+  60% { opacity: 1; transform: scale(1.04); filter: drop-shadow(0 0 5px currentColor); }
+  100% { opacity: 1; transform: scale(1); filter: drop-shadow(0 0 1px currentColor); }
 }
 @keyframes cw-boot-end {
-  0% { opacity: 1; stroke-dasharray: 10 0; transform: scale(1); }
+  0% { opacity: 1; transform: scale(1); }
   70% { opacity: 1; transform: scale(0.12); stroke-width: 8; }
   100% { opacity: 0; transform: scale(0.05); stroke-width: 10; }
 }

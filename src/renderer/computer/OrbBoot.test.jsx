@@ -48,20 +48,34 @@ describe('the orb ring as a call starts and ends', () => {
     expect(hook.result.current.stage).toBe('none');
   });
 
-  it('draws twelve dashes on one circle, nothing when idle', () => {
+  it('gathers twelve dashes that come in spread out, one after another over 1.1 s; then the ring; nothing when idle', () => {
     const { container, rerender } = render(<OrbBootRing stage="none" still={false} />);
     expect(container.querySelector('svg')).toBeNull();
     rerender(<OrbBootRing stage="gathering" still={false} />);
     expect(container.querySelector('svg').getAttribute('data-stage')).toBe('gathering');
-    expect(container.querySelector('circle').getAttribute('pathLength')).toBe('120');
+    const dashes = [...container.querySelectorAll('.cw-boot-dash')];
+    expect(dashes).toHaveLength(12);
+    const delay = (i) => parseInt(dashes[i].style.getPropertyValue('--d'), 10);
+    // The first two are opposite each other; the last comes by 1.1 s.
+    const byDelay = dashes.map((_, i) => i).sort((a, b) => delay(a) - delay(b));
+    expect(Math.abs(byDelay[0] - byDelay[1])).toBe(6);
+    expect(Math.max(...dashes.map((_, i) => delay(i)))).toBeLessThanOrEqual(1100);
+    expect(container.querySelector('.cw-boot-ring')).not.toBeNull();
+    // The fuse alone, and the end: no dashes.
+    rerender(<OrbBootRing stage="quick" still={false} />);
+    expect(container.querySelectorAll('.cw-boot-dash')).toHaveLength(0);
   });
 
   it('the CSS: no border, ring or shadow with no call; the boot, the fuse and the end; fades under reduced motion', () => {
     const css = readFileSync(path.join(__dirname, 'computer-widget.css'), 'utf-8');
     expect(css).toMatch(/\.cw-orb\[data-call="off"\] \{ border-color: transparent; box-shadow: none; \}/);
     expect(css).toMatch(/\.cw-orb\[data-call="off"\] \.cw-ring \{ display: none; \}/);
-    expect(css).toMatch(/\.cw-boot--gathering \.cw-boot-ring \{ animation: cw-boot-gather 1800ms/);
-    expect(css).toMatch(/@keyframes cw-boot-gather \{[\s\S]*scale\(1\.04\)/);
+    expect(css).toMatch(/\.cw-boot--gathering \.cw-boot-dashes \{ animation: cw-boot-orbit 1800ms/);
+    expect(css).toMatch(/\.cw-boot--gathering \.cw-boot-dash \{ opacity: 0;[^}]*animation: cw-boot-dash 460ms ease-out var\(--d/);
+    expect(css).toMatch(/@keyframes cw-boot-orbit \{\s*0% \{ transform: rotate\(-110deg\) scale\(1\.15\)/);
+    // Only the dashes while they gather: the orb's own border waits for the fuse.
+    expect(css).toMatch(/\.cw-orb\[data-boot="gathering"\] \{ border-color: transparent; \}/);
+    expect(css).toMatch(/@keyframes cw-boot-fuse-in \{[\s\S]*scale\(1\.04\)/);
     expect(css).toMatch(/\.cw-boot--quick \.cw-boot-ring \{ animation: cw-boot-fuse 200ms/);
     expect(css).toMatch(/\.cw-boot--ending \.cw-boot-ring \{ animation: cw-boot-end 420ms/);
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.cw-boot \.cw-boot-ring \{ animation: cw-boot-fade 150ms/);

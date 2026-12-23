@@ -41,12 +41,24 @@ export function useOrbBoot(on, live, reducedMotion) {
 }
 
 const DASHES = 12;
+/* The order the dashes come in (spread out first: two far apart, then three, five, eight, twelve), and when each
+   fades in, mid-orbit, over the first 1.1 s. */
+const ORDER = [0, 6, 3, 9, 1, 7, 4, 10, 2, 8, 5, 11];
+const DELAYS_MS = [60, 160, 320, 430, 520, 600, 680, 760, 840, 930, 1010, 1080];
+const delayOf = (dash) => DELAYS_MS[ORDER.indexOf(dash)];
 
-/** The boot ring: an SVG circle drawn as dashes, its motion in computer-widget.css. */
+/** The boot ring: twelve dashes on an orbit that gather, and the ring they fuse into; the motion is in CSS. */
 export function OrbBootRing({ stage, still }) {
   if (stage === 'none') return null;
   return (
     <svg className={`cw-boot cw-boot--${stage}${still ? ' cw-boot--still' : ''}`} data-stage={stage} viewBox="0 0 64 64" aria-hidden="true">
+      {stage === 'gathering' && !still && (
+        <g className="cw-boot-dashes">
+          {Array.from({ length: DASHES }, (_, i) => (
+            <circle key={i} className="cw-boot-dash" cx="32" cy="32" r="29" pathLength={DASHES * 10} strokeDashoffset={-i * 10} style={{ '--d': `${delayOf(i)}ms` }} />
+          ))}
+        </g>
+      )}
       <circle className="cw-boot-ring" cx="32" cy="32" r="29" pathLength={DASHES * 10} />
     </svg>
   );
