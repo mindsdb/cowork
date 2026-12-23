@@ -22,11 +22,11 @@
     "src/renderer/cowork/components/doc/docTheme.js": 2,
     "src/renderer/cowork/preview/renderers/pdf/pages.ts": 1,
     "src/renderer/cowork/preview/renderers/pptx/styles.ts": 9,
-    "src/renderer/cowork/views/settings/SettingsView.jsx": 2
+    "src/renderer/cowork/views/settings/SettingsView.jsx": 1
   },
   "inline-px": {
     "src/renderer/cowork/preview/renderers/pdf/pages.ts": 1,
-    "src/renderer/cowork/preview/renderers/pptx/styles.ts": 5,
+    "src/renderer/cowork/preview/renderers/pptx/styles.ts": 4,
     "src/renderer/cowork/preview/renderers/xlsx/render.ts": 5
   },
   "raw-button": {

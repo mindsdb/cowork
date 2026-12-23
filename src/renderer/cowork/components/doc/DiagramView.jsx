@@ -5,7 +5,7 @@
 // text is drawn in the system's, which is also what Mermaid measures with.
 import { createContext, memo, useContext, useLayoutEffect, useRef, useState } from 'react';
 import { drawMermaid, svgImage } from '../markdown/drawMermaid';
-import { useThemeVersion } from '../markdown/MessageChart';
+import { useThemeVersion } from '../../hooks/useThemeVersion';
 import { readChartTheme, validateMermaidSource } from '../markdown/utils';
 import { useTranslation } from '../../../lib/i18n';
 

@@ -51,11 +51,41 @@ import { providerTestsEnabled } from '../../../lib/providerTests';
 import { visibleProviderCards } from './providerVisibility';
 import { productName } from '../../../lib/deploymentBrand';
 import { STOCK_WORDMARK } from '../../../../shared/product-name';
+import { useThemeVersion } from '../../hooks/useThemeVersion';
 import { MobileLanguageOptions } from './LanguageSection';
 
 // Native <input type="color"> rendered as a small swatch well.
 const COLOR_SWATCH_INPUT =
   'w-[64px] h-[32px] p-0.5 border border-solid border-line-2 rounded-md bg-surface cursor-pointer';
+
+function SidebarTitleColor({ value, onChange, t }) {
+  useThemeVersion();
+  // The wordmark inherits --ink. Freeze its current color when the user
+  // stops following the theme. Native color inputs require six hex digits.
+  const ink = typeof document === 'undefined' ? '' : getComputedStyle(document.body).getPropertyValue('--ink').trim();
+  const themeColor = /^#[0-9a-f]{6}$/i.test(ink) ? ink : '#e8e8ec';
+  return (
+    <>
+      <input
+        type="color"
+        value={value || themeColor}
+        onChange={(e) => onChange(e.target.value, { debounceMs: 400 })}
+        disabled={!value}
+        aria-label={t('appearance.sidebarTitleColor.ariaLabel')}
+        className={COLOR_SWATCH_INPUT}
+        style={{ opacity: value ? 1 : 0.45 }}
+      />
+      <label className="inline-flex items-center gap-2 text-sm text-ink-3 cursor-pointer">
+        <Checkbox
+          checked={!value}
+          onCheckedChange={(v) => onChange(v ? '' : themeColor)}
+          aria-label={t('appearance.sidebarTitleColor.followAriaLabel')}
+        />
+        {t('appearance.sidebarTitleColor.follow')}
+      </label>
+    </>
+  );
+}
 
 const FAVICON_MIME_TYPES = ['image/png', 'image/x-icon', 'image/vnd.microsoft.icon', 'image/svg+xml', 'image/webp'];
 const FAVICON_EXTENSION_TYPES = { png: 'image/png', ico: 'image/x-icon', svg: 'image/svg+xml', webp: 'image/webp' };
@@ -2717,23 +2747,11 @@ export default function SettingsView({
         </Section>
         <Section title={t('appearance.sidebarTitleColor.title')} subtitle={t('appearance.sidebarTitleColor.subtitle')}>
           <div className="flex items-center gap-3">
-            <input
-              type="color"
-              value={settings.navTitleColor || '#e8e8ec'}
-              onChange={(e) => autoSaveSetting('navTitleColor', e.target.value, { debounceMs: 400 })}
-              disabled={!settings.navTitleColor}
-              aria-label={t('appearance.sidebarTitleColor.ariaLabel')}
-              className={COLOR_SWATCH_INPUT}
-              style={{ opacity: settings.navTitleColor ? 1 : 0.45 }}
+            <SidebarTitleColor
+              value={settings.navTitleColor}
+              onChange={(value, options) => autoSaveSetting('navTitleColor', value, options)}
+              t={t}
             />
-            <label className="inline-flex items-center gap-2 text-sm text-ink-3 cursor-pointer">
-              <Checkbox
-                checked={!settings.navTitleColor}
-                onCheckedChange={(v) => autoSaveSetting('navTitleColor', v ? '' : '#e8e8ec')}
-                aria-label={t('appearance.sidebarTitleColor.followAriaLabel')}
-              />
-              {t('appearance.sidebarTitleColor.follow')}
-            </label>
             <AutoSaveTag settingKey="navTitleColor" />
           </div>
         </Section>

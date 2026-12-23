@@ -113,12 +113,15 @@ const CODE_RULES = [
   },
   {
     id: 'inline-px',
-    // Raw spacing or radius in an inline style object.
-    match: (line) =>
-      /(?:^|[^\w-])(?:padding|margin|gap|borderRadius)(?:[A-Z][a-zA-Z]*)?\s*:(?!\s*['"`]?0\s*['"`]?\s*(?:[,};]|$))\s*['"`]?[^'"`,}]*\d/.test(line) &&
-      !/var\(--/.test(line)
+    // Embedded previews scale with the container. Remove only those lengths
+    // so a raw pixel value in the same declaration is still checked.
+    match: (line) => {
+      const values = line.replace(/(?:\d*\.)?\d+cq(?:w|h|i|b|min|max)\b/gi, '');
+      return /(?:^|[^\w-])(?:padding|margin|gap|borderRadius)(?:[A-Z][a-zA-Z]*)?\s*:(?!\s*['"`]?0\s*['"`]?\s*(?:[,};]|$))\s*['"`]?[^'"`,};]*\d/.test(values) &&
+        !/var\(--/.test(line)
         ? 1
-        : 0,
+        : 0;
+    },
     hint: 'Use a spacing or radius class, or var(--space-*) / var(--r-*), instead of raw px in a style object.',
   },
   {

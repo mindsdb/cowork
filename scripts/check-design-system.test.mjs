@@ -121,6 +121,14 @@ test('exempts resets without hiding other measurements', () => {
   assert.deepEqual(counts('a.css', 'overflow-clip-margin: 14px; margin: 3px;'), { 'css-spacing-px': 1 });
 });
 
+test('distinguishes container lengths from raw inline spacing', () => {
+  assert.deepEqual(counts('preview.ts', 'padding: 0.4cqw 0.8cqw; opacity: 0.5;'), {});
+  assert.deepEqual(counts('preview.ts', 'gap: .5cqi; margin: 2cqmin 3cqmax;'), {});
+  assert.deepEqual(counts('preview.ts', 'padding: 0.4cqw 8px;'), { 'inline-px': 1 });
+  assert.deepEqual(counts('preview.ts', 'padding: 1cqh; gap: 4px;'), { 'inline-px': 1 });
+  assert.deepEqual(counts('preview.ts', "margin: '-2px 1cqb'"), { 'inline-px': 1 });
+});
+
 test('allows radius token fallbacks and derived corners, including mixed lines', () => {
   const css = 'border-radius: var(--r-sm, 6px); border-top-left-radius: calc(var(--r-lg) - 1px);';
   assert.deepEqual(counts('a.css', css), {});
