@@ -55,7 +55,7 @@ import {
 } from './browser-page-script';
 import { browserViewPreferences, guardNavigation, navigationAllowed, refusedDestination } from './browser-profile';
 import type { PageRequests } from './browser-requests';
-import { closeUpArea, renderCloseUp, renderScreenshot, type Screenshot } from './browser-screenshot';
+import { CLOSE_UP_SCROLL_QUIET_MS, closeUpTarget, renderCloseUp, renderScreenshot, type Screenshot } from './browser-screenshot';
 import type { TabFactory, TabHooks, TabView, ViewBounds } from './browser-sessions';
 
 /* A navigation the agent asks for answers once the page loads, or after this
@@ -564,7 +564,11 @@ export class ElectronTab implements TabView {
 
   async screenshot(annotate: boolean, quality: number, element?: number): Promise<Screenshot> {
     if (element !== undefined) {
-      const area = closeUpArea(await this.inWorld<LocateResult>({ kind: 'locate', id: element, reveal: false }), element);
+      const area = await closeUpTarget(
+        element,
+        (reveal) => this.inWorld<LocateResult>({ kind: 'locate', id: element, reveal }),
+        async () => { await this.runInWorld<QuietResult>({ kind: 'quiet', again: true, maxMs: CLOSE_UP_SCROLL_QUIET_MS }); },
+      );
       const image = await this.contents.capturePage(area, { stayHidden: true });
       return renderCloseUp(image, area, quality, element);
     }

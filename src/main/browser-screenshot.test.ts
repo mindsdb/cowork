@@ -5,6 +5,7 @@ import {
   type Bitmap,
   CLOSE_UP_MARGIN,
   closeUpArea,
+  closeUpTarget,
   drawLabels,
   type ImageLike,
   jpegQuality,
@@ -168,8 +169,30 @@ describe('element close-ups', () => {
     ['with no box', at({ x: 10, y: 10, width: 0, height: 0 })],
   ])('answers bad_request for an element %s', (_what, located) => {
     expect(() => closeUpArea(located, 15)).toThrow(expect.objectContaining({
-      code: 'bad_request', message: 'element 15 is not on the screen; scroll it into view, then ask for its close-up',
+      code: 'bad_request', message: "element 15 can't be shown on the screen: it is hidden, or a panel cuts it off; scroll that panel, then ask again",
     }));
+  });
+
+  it('scrolls to an element below the screen first, as a step on it does, then crops where it shows', async () => {
+    const calls: string[] = [];
+    let scrolled = false;
+    const locate = vi.fn(async (reveal: boolean): Promise<LocateResult> => {
+      calls.push(reveal ? 'reveal' : 'read');
+      if (reveal) scrolled = true;
+      return scrolled ? at({ x: 10, y: 380, width: 24, height: 24 }) : at({ x: 10, y: 900, width: 24, height: 24 }, { inViewport: false });
+    });
+    const settle = vi.fn(async () => { calls.push('settle'); });
+    expect(await closeUpTarget(446, locate, settle)).toEqual({ x: 0, y: 356, width: 58, height: 72 });
+    expect(calls).toEqual(['read', 'reveal', 'settle', 'read']);
+  });
+
+  it('crops an element already on the screen without scrolling, and still refuses one the scroll could not bring in', async () => {
+    const shown = vi.fn(async () => at({ x: 1216, y: 706, width: 24, height: 24 }));
+    await closeUpTarget(15, shown, async () => {});
+    expect(shown).toHaveBeenCalledTimes(1);
+    const cutOff = vi.fn<(reveal: boolean) => Promise<LocateResult>>(async () => at({ x: 10, y: 900, width: 24, height: 24 }, { inViewport: false }));
+    await expect(closeUpTarget(15, cutOff, async () => {})).rejects.toMatchObject({ code: 'bad_request' });
+    expect(cutOff.mock.calls.map(([reveal]) => reveal)).toEqual([false, true, false]);
   });
 
   it('answers stale_element for an element gone from the page', () => {

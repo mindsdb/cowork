@@ -162,10 +162,31 @@ export function renderScreenshot(
   return { jpeg: fromBitmap(data, size).toJPEG(quality), ...size };
 }
 
+/** How long a close-up waits for the page to settle after scrolling to its element. */
+export const CLOSE_UP_SCROLL_QUIET_MS = 1_000;
+
+/**
+ * The area a close-up of element `id` shows (closeUpArea), after scrolling
+ * the page to the element when it is not wholly on the screen, as a step on
+ * it does. `locate(reveal)` reads the element, scrolled to the centre with
+ * `reveal`; `settle` waits for the page after that scroll.
+ */
+export async function closeUpTarget(
+  id: number, locate: (reveal: boolean) => Promise<LocateResult>, settle: () => Promise<void>,
+): Promise<Box> {
+  let located = await locate(false);
+  if (located.found && located.shown && !located.inViewport) {
+    await locate(true);
+    await settle();
+    located = await locate(false);
+  }
+  return closeUpArea(located, id);
+}
+
 /**
  * The part of the viewport a close-up of element `id` shows: its box plus
- * CLOSE_UP_MARGIN, cut to the viewport, in whole CSS pixels. An element off
- * the screen or with no box gets bad_request, one gone from the page
+ * CLOSE_UP_MARGIN, cut to the viewport, in whole CSS pixels. An element not
+ * on the screen or with no box gets bad_request, one gone from the page
  * stale_element.
  */
 export function closeUpArea(located: LocateResult, id: number): Box {
@@ -176,7 +197,7 @@ export function closeUpArea(located: LocateResult, id: number): Box {
   const right = Math.min(viewport.width, Math.ceil(box.x + box.width + CLOSE_UP_MARGIN));
   const bottom = Math.min(viewport.height, Math.ceil(box.y + box.height + CLOSE_UP_MARGIN));
   if (!located.shown || !located.inViewport || box.width <= 0 || box.height <= 0 || right <= left || bottom <= top) {
-    throw new BridgeError('bad_request', `element ${id} is not on the screen; scroll it into view, then ask for its close-up`);
+    throw new BridgeError('bad_request', `element ${id} can't be shown on the screen: it is hidden, or a panel cuts it off; scroll that panel, then ask again`);
   }
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
