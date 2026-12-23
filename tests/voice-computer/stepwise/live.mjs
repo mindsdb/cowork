@@ -27,7 +27,7 @@ import { arrange } from './arrange.mjs';
 import { scoreTurn } from './score.mjs';
 import { createApiPort, findArea, findElement, findField } from '../api/via-api.mjs';
 import { apiKind, kindSelfCheck } from './kinds.mjs';
-import { canonical, frozenOf, heardOurs, loadCases, parseArgs, pickAll, prime, reportOf } from './common.mjs';
+import { canonical, frozenOf, heardOurs, loadCases, parseArgs, pickAll, prime, reportOf, titledFront } from './common.mjs';
 const { createStepMemory, runStep, screenFromGiven, scrollContinuation } = await import('../../../src/renderer/cowork/lib/voice/stepMacros.js');
 const { createStepTurns } = await import('../../../src/renderer/cowork/lib/voice/stepTurn.js');
 
@@ -494,10 +494,17 @@ const DISPLAYS = (() => {
     return frames.map(([x, y, w, h], i) => ({ id: i + 1, x, y: mainH - (y + h), width: w, height: h }));
   } catch { return []; }
 })();
+/** Cases where the harness browser's topmost window had no title, and the titled window under it was taken. */
+const untitledFront = [];
 async function see() {
   await refreshTitles();
   const read = await nav.planGiven('');
   const s = screenFromGiven(read);
+  // The harness browser's topmost window untitled (pass 13: every R3 case after R2 read the front window as "", and
+  // scored its place wrong; alone they passed): a bubble or card of the browser's own over the page. The window the
+  // person sees is the first titled harness window under it (the window list is front to back).
+  const front = titledFront(s, TEST_APP, fixtureOf);
+  if (front.taken) { s.window = front.screen.window; untitledFront.push(lagCase); }
   // The native fixture with only an untitled window in front reads as no app: its pid says whose it is.
   if (native && !s.app && Number(space('frontpid')) === native.pid) s.app = NATIVE.app;
   // The harness desktop is the cases' desktop 1.
@@ -1208,7 +1215,7 @@ const cleanOnce = async () => { if (!cleaned) { cleaned = true; await cleanup();
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { stopReason = `stopped by ${sig}`; cleanOnce().finally(() => process.exit(130)); });
 try { await main(); } finally { await cleanOnce(); }
 const report = reportOf(results, { hashes: frozenOf(args.set), picker: 'rules only', judged: 'live: checks read from the fixture pages; checks a page cannot say are unread (counted as unverified), never passed' });
-report.live = { self_check: selfChecks, left_desktop: leftDesktop, stalls: stalls.length, stall_max_ms: stalls.reduce((m, x) => Math.max(m, x.ms), 0), stalled_cases: [...new Set(stalls.map((x) => x.case))], hung, cases: results.length, aborted: results.filter((r) => r.aborted).map((r) => ({ id: r.id, why: r.aborted })), stopped: stopReason, not_live_testable: results.filter((r) => r.not_live_testable).map((r) => ({ id: r.id, why: r.not_live_testable })), unread_checks: results.flatMap((r) => r.turns).filter((t) => t.unverified || (t.why || []).some((w) => /^check /.test(w) && /unimplemented/.test(w))).length };
+report.live = { self_check: selfChecks, left_desktop: leftDesktop, stalls: stalls.length, stall_max_ms: stalls.reduce((m, x) => Math.max(m, x.ms), 0), stalled_cases: [...new Set(stalls.map((x) => x.case))], hung, cases: results.length, aborted: results.filter((r) => r.aborted).map((r) => ({ id: r.id, why: r.aborted })), stopped: stopReason, not_live_testable: results.filter((r) => r.not_live_testable).map((r) => ({ id: r.id, why: r.not_live_testable })), untitled_front: [...new Set(untitledFront)], unread_checks: results.flatMap((r) => r.turns).filter((t) => t.unverified || (t.why || []).some((w) => /^check /.test(w) && /unimplemented/.test(w))).length };
 // --via-api: which picks ran through computer-api.1 (and its calls), which the current way (calls null).
 if (apiCalls.length) {
   const settled = apiCalls.filter((x) => x.settle);
