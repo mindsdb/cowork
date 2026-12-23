@@ -137,6 +137,14 @@ body[data-skin="normal"][data-theme="dark"] {
   border: 1.5px solid var(--factory-ink-idle);
   background: none;
 }
+/* The pause mark: two 2px bars in the dot's 7px. */
+.factory-dot--pause {
+  border: solid;
+  border-width: 0 2px;
+  border-radius: 0;
+}
+.factory-dot[data-state="pausing"] { color: var(--state-running); }
+.factory-dot[data-state="paused"] { color: var(--ink-2); }
 
 /* The group bar: a full-width button over its group's rows. Chevron-down's
    ink starts at x 6 of its 24 units, about 3px into the 13px caret, so 19px

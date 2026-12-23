@@ -82,13 +82,18 @@
     "tabLater": "This agent opens in its agent tab once Factory has tabs.",
     "deleteRecords": "Delete records…",
     "deleteRecordsOnceStopped": "Delete records… (once it stops)",
+    "pause": "Pause",
+    "pauseHint": "Writes a note on where it is, then pauses. You can resume it any time.",
     "stop": "Stop",
-    "stopHint": "Writes a note on where it is, then stops. You can resume it any time.",
-    "signedOff": "Signed off"
+    "stopHint": "Ends it at once, without a note.",
+    "signedOff": "Signed off",
+    "answer": "Answer",
+    "answerLabel": "Answer {agent}",
+    "pauseLabel": "Pause {agent}",
+    "stopLabel": "Stop {agent}"
   },
   "time": {
-    "noNewsSince": "no news since {day}",
-    "recordsDeleted": "records deleted"
+    "noNewsSince": "No news since {day}"
   },
   "line": {
     "codexMayRetry": "Model request failed, Codex may retry",
@@ -121,7 +126,23 @@
     "chatDeleted": "Its chat was deleted",
     "archived": "Its task was archived",
     "recordsDeleted": "Records deleted · its findings and PRs stay",
-    "trayWorking": "Working on your notes, from the tray · {time}"
+    "trayWorking": "Working on your notes, from the tray · {time}",
+    "turnEnded": "Its turn ended before the step was done",
+    "endedEarly": "It ended before its work was done",
+    "pausesAfterAnswer": "{ask} · pauses after you answer",
+    "stopsAfterAnswer": "{ask} · stops after you answer",
+    "asks": {
+      "question": "Asks you a question",
+      "plan_review": "Its plan is ready",
+      "permission": "Asks for your permission",
+      "sign_off": "Asks for your sign-off",
+      "skill_stop": "Asks you to approve a step",
+      "reaches_people": "Asks before it reaches people",
+      "repository_add": "Asks to add a repository",
+      "kept_ask": "A request was cut off",
+      "change": "Suggests a change",
+      "other": "Waits for your answer"
+    }
   },
   "watch": {
     "trustCodexHooks": "Codex doesn’t trust Cowork’s hooks yet; trust them in /hooks",
@@ -169,8 +190,8 @@
     "stopsNow": "It stops now, without writing a note. Its findings stay on this work item.",
     "stopsNowAskCloses": "{count, plural, one {It stops now, without writing a note, and its open ask closes. Its findings stay on this work item.} other {It stops now, without writing a note, and its open asks close. Its findings stay on this work item.}}",
     "stopsNowAnyAskCloses": "It stops now, without writing a note, and any open ask closes. Its findings stay on this work item.",
-    "keepsGoing": "The work item keeps going. You can start a new {name} from its page. To stop it and resume it later, use Stop instead.",
-    "runsAgain": "The work item keeps going: the work item's page opens at the new {name}'s Start, and the new {name} begins when you press it. To stop it and resume it later, use Stop instead.",
+    "keepsGoing": "The work item keeps going. You can start a new {name} from its page. To pause it and resume it later, use Pause instead.",
+    "runsAgain": "The work item keeps going: the work item's page opens at the new {name}'s Start, and the new {name} begins when you press it. To pause it and resume it later, use Pause instead.",
     "closesQuestion": "The question closes too, unless something else on the work item is still open.",
     "coordinatorStopsNow": "It stops now, without writing a note.",
     "coordinatorStopsNowAskCloses": "{count, plural, one {It stops now, without writing a note, and its open ask closes.} other {It stops now, without writing a note, and its open asks close.}}",
@@ -194,10 +215,10 @@
   "deleteRecords": {
     "title": "Delete {name}’s records?",
     "removes": "This deletes {name}’s chat view, its time and cost, and Cowork’s copy of its transcript. The work item, its findings, its notes and its PRs stay.",
-    "onlyStopped": "Only a stopped or ended agent’s records can be deleted. A running agent asks you to stop it first.",
+    "onlyStopped": "Only a paused, stopped or ended agent’s records can be deleted. A running agent asks you to pause or stop it first.",
     "confirm": "Delete records",
     "deleting": "Deleting…",
-    "running": "{name} is running. Stop it first, then delete its records.",
+    "running": "{name} is running. Pause or stop it first, then delete its records.",
     "notFound": "Cowork couldn’t find {name}.",
     "failed": "Couldn’t delete {name}’s records. Try again.",
     "cleanupFailed": "Cowork deleted {name}’s records but couldn’t finish removing their copies. Try again.",
@@ -208,11 +229,12 @@
     "recordsDeleted": "{name}’s records were deleted, so it can’t continue. Start a new agent."
   },
   "stopAll": {
-    "action": "Stop all",
-    "title": "Stop all agents?",
-    "body": "Each agent writes a note on where it is, then stops, and the coordinator stops too. Resuming any agent brings the coordinator back first.",
-    "stopNowCaption": "Stops every agent right away, without the notes.",
-    "failed": "Cowork couldn’t stop the agents. Try again."
+    "action": "Pause all",
+    "title": "Pause all agents?",
+    "body": "Each working agent, the coordinator included, writes a note on where it is, then pauses. Idle agents stop as they are. Resuming any agent brings the coordinator back first.",
+    "stopNowCaption": "Stops every agent right away, without the notes. An agent that is already pausing finishes its note.",
+    "failed": "Cowork couldn’t pause the agents. Try again.",
+    "stopFailed": "Cowork couldn’t stop the agents. Try again."
   },
   "views": {
     "label": "Agent views",
@@ -234,7 +256,9 @@
   },
   "resumeNote": {
     "stopped": "{agent} stopped {time}",
+    "paused": "{agent} paused {time}",
     "coordinatorStopped": "The coordinator stopped {time}",
+    "coordinatorPaused": "The coordinator paused {time}",
     "interrupted": "{agent} was interrupted {time}",
     "ended": "{agent} ended {time}",
     "writtenBy": "Written by {writer}",
