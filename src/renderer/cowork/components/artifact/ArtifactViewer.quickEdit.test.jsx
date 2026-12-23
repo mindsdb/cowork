@@ -1333,7 +1333,8 @@ describe('ArtifactViewer quick edit bar', () => {
       const frame = document.querySelector('iframe[title="Launch brief"]');
       const post = vi.spyOn(frame.contentWindow, 'postMessage').mockImplementation(() => {});
       fromPreview({ type: 'document-start' });
-      return post.mock.calls.map(([message]) => message).filter((m) => m?.source === 'anton-preview-parent');
+      // The theme goes to an agent-made page too (usePreviewTheme), whenever it may have changed: not a restore.
+      return post.mock.calls.map(([message]) => message).filter((m) => m?.source === 'anton-preview-parent' && m.type !== 'theme');
     };
     // The frame is in the DOM before the effects of the render that put it
     // there have run, and the viewer starts listening to it in one of them.
