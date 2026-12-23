@@ -576,7 +576,7 @@ button:hover > * > .code-activity-group__copy,
 .code-diff-group { margin-bottom: var(--space-3); }
 .code-diff-group__title { min-height: 27px; padding: 3px 2px 6px; display: flex; align-items: center; gap: var(--space-1-5); color: var(--ink-3); font-size: var(--text-xs); font-weight: 620; }
 .code-diff-group__title span { margin-left: auto; color: var(--ink-4); font-size: var(--text-2xs); font-variant-numeric: tabular-nums; }
-.code-diff-file summary { min-height: 38px; padding: var(--space-2) var(--space-2); display: flex; align-items: center; gap: var(--space-2); cursor: pointer; list-style: none; }
+.code-diff-file summary { min-height: 38px; font-size: 10.5px; padding: var(--space-2) var(--space-2); display: flex; align-items: center; gap: var(--space-2); cursor: pointer; list-style: none; }
 .code-diff-file summary::-webkit-details-marker { display: none; }
 .code-diff-file__status { width: 18px; color: var(--ink-4); font: 10px var(--font-mono); }
 .code-diff-file__path { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 10.5px var(--font-mono); }
@@ -587,6 +587,7 @@ button:hover > * > .code-activity-group__copy,
 .code-handoff-summary__folder { padding-top: var(--space-2); display: grid; gap: var(--space-1-5); border-top: 1px solid var(--line); }
 .code-handoff-summary__row { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: var(--space-2); }
 .code-handoff-summary__row > span:first-child { color: var(--ink-4); font-size: var(--text-2xs); }
+.code-handoff-summary__row strong { color: var(--ink-2); font-size: var(--text-xs); }
 .code-handoff-summary__row code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); font-size: var(--text-2xs); }
 .code-git-open-actions { display: flex; align-items: center; gap: var(--space-1); flex-wrap: wrap; }
 .code-handoff-primary { margin-top: 3px; padding: 13px; display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-3-5); border: 1px solid var(--line-2); border-radius: var(--r-lg); background: var(--bg); }

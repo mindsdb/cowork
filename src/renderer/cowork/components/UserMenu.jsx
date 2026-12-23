@@ -404,7 +404,7 @@ export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = fal
         <span className="min-w-0 truncate text-13 font-medium text-ink">{displayName}</span>
         {activeOrgName && (
           <>
-            <span aria-hidden="true" className="text-ink-4">·</span>
+            <span aria-hidden="true" className="text-13 text-ink-4">·</span>
             {/* Only an org with an icon shows one here, so the row reads as
                 before for everyone else. */}
             {trustedOrgIcon(iconFor(activeOrg)) && (
