@@ -148,7 +148,7 @@ function codexConfig(folderNamed: boolean): CodexLaunchConfig {
   };
   return {
     userExporter: false, askServers: [], apps: [], folderTrust: folderNamed ? 'trusted' : null, unloadedServer: null,
-    privateUrlServer: null, reservedServers: [], managedSkipsAsks: null, retiredSetting: null, invalidSetting: null, reading,
+    privateUrlServer: null, reservedServers: [], managedSkipsAsks: null, retiredSetting: null, invalidSetting: null, reading, writableRoots: [],
   };
 }
 
@@ -205,6 +205,7 @@ async function captureOne(shape: SettingsShape, memoryFolder: MemoryFolderState,
     writeRules: async () => ({ ok: true, written: true }),
   };
   const deps: FactoryLauncherDeps = {
+    installSendGate: () => {},
     client: client as unknown as LaunchClient,
     projectChecks: async () => [],
     preflight: async (harness) => runLaunchPreflight({

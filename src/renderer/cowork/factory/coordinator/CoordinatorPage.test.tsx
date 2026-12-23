@@ -419,7 +419,7 @@ describe("the coordinator's page while the coordinator waits to trust a folder",
   it("names the folder under the title row, with Answer, which opens the Project's question for the coordinator, and Open Terminal", async () => {
     page({ rows: board(waiting(ANTON)) });
     expect(title().nextElementSibling).toBe(waitLine());
-    expect(waitLine()).toHaveTextContent(/^Waiting to trust mindsdb\/anton and 16 more foldersAnswerOpen Terminal$/);
+    expect(waitLine()).toHaveTextContent(/^Needs you to trust mindsdb\/anton and 16 more foldersAnswerOpen Terminal$/);
     await user().click(within(waitLine()!).getByRole('button', { name: 'Answer whether Claude Code may work in mindsdb/anton' }));
     const dialog = screen.getByRole('dialog', { name: 'Question for Coordinator' });
     expect([dialog.dataset.project, dialog.dataset.session]).toEqual(['p1', 'coord']);
@@ -443,7 +443,7 @@ describe("the coordinator's page while the coordinator waits to trust a folder",
     const view = page({ rows: board(waiting(DOCS)) });
     const path = within(waitLine()!).getByText('/Users/me/code/cowork/docs');
     expect(path.tagName).toBe('CODE');
-    expect(waitLine()).toHaveTextContent(/^Waiting to trust \/Users\/me\/code\/cowork\/docs, inside mindsdb\/cowork, and 16 more foldersOpen Terminal$/);
+    expect(waitLine()).toHaveTextContent(/^Needs you to trust \/Users\/me\/code\/cowork\/docs, inside mindsdb\/cowork, and 16 more foldersOpen Terminal$/);
     expect(within(waitLine()!).queryByRole('button', { name: /^Answer/ })).toBeNull();
     view.unmount();
     page({ rows: board(waiting(DOCS, true)) });
@@ -476,12 +476,12 @@ describe('the Load card', () => {
     page();
     const card = screen.getByRole('region', { name: 'Load' });
     expect(within(card).getByText('4 agents running')).toBeVisible();
-    expect(within(card).getByText('2 waiting on you')).toBeVisible();
+    expect(within(card).getByText('2 need you')).toBeVisible();
     expect(within(card).getAllByRole('listitem').map(line => line.textContent)).toEqual([
-      'Claude: 2 running, both waiting on you', 'Codex · MindsHub: 2 running', 'Anton: none running',
+      'Claude: 2 running, both need you', 'Codex · MindsHub: 2 running', 'Anton: none running',
     ]);
     expect(within(card).getByText(
-      'Counts the agents that work or wait on you. Idle and stopped agents and the coordinator don’t count.')).toBeVisible();
+      'Counts the agents that work or need you. Idle and stopped agents and the coordinator don’t count.')).toBeVisible();
     expect(card).not.toHaveTextContent(/on this Mac/);
   });
 
@@ -506,7 +506,7 @@ describe('the Load card', () => {
       'Claude: none running', 'Codex · MindsHub: none running', 'Codex · your sign-in: 1 running', 'Anton: none running',
     ]);
     expect(screen.getByText('1 agent running')).toBeVisible();
-    expect(screen.queryByText(/waiting on you/)).toBeNull();
+    expect(screen.queryByText(/^\d+ needs? you/)).toBeNull();
   });
 
   it('names memory pressure with its three-step meter, and leaves it out with no reading', () => {
@@ -534,9 +534,9 @@ describe('the Load card', () => {
 
   it('draws only the waiting part of a harness line in the warning tone', () => {
     page();
-    const waiting = screen.getByText('both waiting on you');
+    const waiting = screen.getByText('both need you');
     expect(waiting).toHaveClass('factory-load__needs-you');
-    expect(waiting.parentElement).toHaveTextContent(/^2 running, both waiting on you$/);
+    expect(waiting.parentElement).toHaveTextContent(/^2 running, both need you$/);
     for (const running of screen.getAllByText('2 running')) expect(running).not.toHaveClass('factory-load__needs-you');
   });
 

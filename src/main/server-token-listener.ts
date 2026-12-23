@@ -3,7 +3,8 @@ import type { BeforeSendResponse, OnBeforeSendHeadersListenerDetails } from 'ele
 import {
   ASK_MORE_TIME_PATH, DEFAULT_PICK_FAMILIES, ERROR_CODE_HEADER, FACTORY_COORDINATOR_PATH, FACTORY_DEFAULT_PICKS_PATH,
   FACTORY_INBOX_IN_VIEW_PATH, FACTORY_KIND_OF_WORK_PATH, FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_MEMORY_FOLDER_PATH,
-  FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH, FACTORY_REPOSITORY_FACT_REMOVE_PATH, FACTORY_REPOSITORY_MEMORY_PATH,
+  FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH, FACTORY_PROJECT_MESSAGE_SESSIONS_PATH,
+  FACTORY_REPOSITORY_FACT_REMOVE_PATH, FACTORY_REPOSITORY_MEMORY_PATH,
   FACTORY_SEARCH_PATH, FACTORY_SIGNED_IN_ROUTES, FACTORY_TODOS_PATH, FACTORY_TRAY_ANTON_RESPONSE_PATH, FACTORY_WORK_ITEM_READ_PATH,
   FACTORY_WORK_ITEM_SNOOZE_PATH, FACTORY_WORK_ITEMS_PATH, factoryStandardPath, isLibraryCreatePath, RECORDS_DELETE_CLEANUP_FAILED,
   SESSION_CONTINUE_PATH, SESSION_PICKS_PATH, SESSION_RECORDS_PATH, REPOSITORY_IMPORT_ADD_PATH, REPOSITORY_IMPORT_PREVIEW_PATH,
@@ -169,6 +170,7 @@ const SESSION_CONTINUE_ROUTE = routePattern(SESSION_CONTINUE_PATH, '{session_id}
 const ASK_MORE_TIME_ROUTE = routePattern(ASK_MORE_TIME_PATH, '{ask_id}');
 const LIBRARY_FOLDER_LISTING_ROUTE = routePattern(FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, '{project_id}');
 const LIBRARY_FOLDER_PLAN_ROUTE = routePattern(FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH, '{project_id}');
+const MESSAGE_SESSIONS_ROUTE = routePattern(FACTORY_PROJECT_MESSAGE_SESSIONS_PATH, '{project_id}');
 const REPOSITORY_IMPORT_PREVIEW_ROUTE = routePattern(REPOSITORY_IMPORT_PREVIEW_PATH, '{project_id}');
 const REPOSITORY_IMPORT_ADD_ROUTE = routePattern(REPOSITORY_IMPORT_ADD_PATH, '{project_id}');
 const WORK_ITEM_SNOOZE_ROUTE = routePattern(FACTORY_WORK_ITEM_SNOOZE_PATH, '{work_item_id}');
@@ -190,7 +192,8 @@ const WORK_ITEM_DELETE_ROUTE = /^\/api\/v1\/factory\/work-items\/[0-9a-f]{8}-[0-
    agent's row, Capture's Add, the Undo that deletes the to-do it added and
    a comment on a to-do (cowork-server's work item routes, which check the
    account through start_owner), Save on a Project's Extra folders row, which widens what
-   every agent of the Project can write, Settings' saves and clears of a
+   every agent of the Project can write, the save of the Claude Code sessions
+   a Project's agents may message, Settings' saves and clears of a
    standard and the memory folder (cowork-server's
    cowork/factory/standards_routes.py, which checks the account through
    start_owner), Memories' repository facts and their Remove, a running
@@ -210,6 +213,7 @@ function isFactorySessionRequest(method: string, path: string): boolean {
       || /^\/api\/v1\/factory\/asks\/[^/]+\/(?:hunks|rules\/\d+\/source|memory-change\/diff)$/.test(path);
   }
   if (method === 'PUT' && /^\/api\/v1\/factory\/projects\/[^/]+\/extra-folders$/.test(path)) return true;
+  if (method === 'PUT' && MESSAGE_SESSIONS_ROUTE.test(path)) return true;
   // The Inbox's writes: Remind me later, and the agent pages in view.
   if (method === 'PUT' && (WORK_ITEM_SNOOZE_ROUTE.test(path) || path === FACTORY_INBOX_IN_VIEW_PATH)) return true;
   if (method === 'PUT' || method === 'DELETE') {

@@ -258,6 +258,7 @@ const picks = new Map([
 const AUTO_KINDS = new Set(['tests', 'docs', 'dependency_update']);
 // A to-do's Mark done, Drop and Reopen run the lifecycle host's actions.
 const lifecycleBoard = board && (CLOSE_BOARDS.includes(board) || todoBoard);
+const rowMenuBoard = board === 'SideBar-RowMenu';
 const populated = board && board !== 'Main' && board !== 'Terminal';
 const askCase = params.get('ask');
 const navigation = board !== null && SIDE_BAR_BOARDS.includes(board);
@@ -268,7 +269,7 @@ const codexCard = params.get('layout') === 'card' ? codexCase : null;
    most of its 30 seconds. */
 const codexOpenedAt = Date.now() - 2_000;
 // The Linear boards, the to-do boards, the Codex asks, the Agents list by work item, the Start box and the signed-out window draw in the Normal style.
-if (linear || todoBoard || codexCase || agentsCase === 'steps' || agentsCase === 'codex-cost' || startBoxWidth
+if (linear || rowMenuBoard || todoBoard || codexCase || agentsCase === 'steps' || agentsCase === 'codex-cost' || startBoxWidth
   || params.has('signedout')) document.body.dataset.skin = 'normal';
 const linearPicked = params.has('picked') ? pickedSample(linearSample) : linearSample;
 const plain = codexCase ? codexSample(codexCase, codexOpenedAt) : agentsCase ? agentsSnapshot(agentsCase) : todoBoard ? todoBoardSample(board)
@@ -278,6 +279,8 @@ const plain = codexCase ? codexSample(codexCase, codexOpenedAt) : agentsCase ? a
 // ?folder lists the auth project's coordinator, whom the notice names.
 if (lifecycleBoard) {
   plain.work_items.push(...(board === 'C-Done-Todo' ? markedDoneSamples : doneSamples));
+}
+if (lifecycleBoard || rowMenuBoard) {
   plain.sessions = plain.sessions.map((row, index) => ({ ...row, launch_seq: index + 1 }));
 }
 if (board === 'R10-All') plain.work_items.push(dropSample);
@@ -335,6 +338,15 @@ const state = askCase === 'tab' || askCase === 'still'
     ...(askCase === 'still' && { sent_at: open.opened_at, decision: 'allow_once' }),
   })) }
   : groups;
+// The row-menu fixture has no desktop process. A confirmed Stop updates its next state read.
+export function stopRowMenuAgent(sessionId: string, launchSeq: number, workItemId: string) {
+  const agent = state.sessions.find(row => row.session_id === sessionId && row.launch_seq === launchSeq && row.work_item_id === workItemId);
+  if (!agent) return false;
+  agent.state = 'stopped';
+  agent.group = 'stopped';
+  return true;
+}
+
 const answer = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
 /* The to-do boards' routes: Capture's Add, which lists the new Draft to-do
    on the next read, the toast's Undo, a to-do's comments, and the tray's
@@ -405,7 +417,7 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     const response = todoResponse(path, init);
     if (response) return Promise.resolve(response);
   }
-  if (lifecycleBoard) {
+  if (lifecycleBoard || rowMenuBoard) {
     const response = closeResponse(path, init, state, params.has('dirty'));
     if (response) return Promise.resolve(response);
   }
@@ -738,7 +750,7 @@ function Fixture() {
             modeSwitch={modeSwitch} onStartWork={sideBar.onStartWork} keysActive />
         )}
       </main>
-      {lifecycleBoard && <>
+      {(lifecycleBoard || rowMenuBoard) && <>
         <WorkItemLifecycleHost storeKey={JSON.stringify([board, inbox.load.snapshot?.epoch])} inbox={inbox} showPending />
         <OpenLifecycleBoard ready={inbox.load.live} />
       </>}
@@ -772,7 +784,7 @@ void (locale ? changeLocale(locale as AppLocale) : Promise.resolve()).then(() =>
           /* As App passes it wherever Factory is available, so the Factory group follows Skills. */
           onOpenProjectKinds={layersCase ? () => {} : undefined}>
           {folderNotice || layersCase ? <Fixture />
-            : lifecycleBoard ? <FactoryWorkItemActions><Fixture /></FactoryWorkItemActions>
+            : lifecycleBoard || rowMenuBoard ? <FactoryWorkItemActions><Fixture /></FactoryWorkItemActions>
             /* Sign in shows as the desktop app offers it, and does nothing here. */
               : <FactorySignInProvider signIn={() => {}}><Fixture /></FactorySignInProvider>}
           {(layersCase === 'project' || layersCase === 'reader') && <OpenLayersBoard />}

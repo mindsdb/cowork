@@ -2,13 +2,17 @@ import { app } from 'electron';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { accountDataRoot } from '../cowork-home';
-import { CODEX_SHELL_HOOK_ARG, runHookCommand } from './cowork-hook';
+import { CODEX_SHELL_HOOK_ARG, SEND_GATE_HOOK_ARG, runHookCommand, sendGateFolders } from './cowork-hook';
 import { factoryRunEnabled } from './run-mode';
 import { isSessionFolder } from './hook-relay';
 
-function validHookCommand(args: readonly string[], home: string): boolean {
+export function validHookCommand(args: readonly string[], home: string): boolean {
   const [harness, folder] = args;
   if (harness === CODEX_SHELL_HOOK_ARG) return args.length === 1;
+  if (harness === SEND_GATE_HOOK_ARG) {
+    const folders = sendGateFolders(args);
+    return folders !== null && isSessionFolder(folders.session, home);
+  }
   if (args.length !== 2 || !folder) return false;
   if (harness === 'codex') return folder === join(home, 'factory');
   return harness === 'claude' && isSessionFolder(folder, home);

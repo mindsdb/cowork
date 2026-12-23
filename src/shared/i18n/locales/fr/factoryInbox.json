@@ -34,10 +34,11 @@
     "droppedRunning": "{count, plural, one {Abandonné, # agent est toujours en cours d’exécution} other {Abandonné, # agents sont toujours en cours d’exécution}}",
     "unpushed": "Branche avec des commits non poussés : {branch}",
     "checkFailed": "Cowork n’a pas pu vérifier toutes les modifications locales. Réessayez avant de continuer.",
-    "openCount": "{count, plural, one {Un point est encore en suspens} other {# points sont encore en suspens}}",
+    "openCount": "{count, plural, one {# point est encore en suspens} other {# points sont encore en suspens}}",
     "running": "{name} est toujours en cours d’exécution.",
+    "needsYou": "{name} a besoin de vous.",
     "stopHelp": "L’agent écrit une note sur son avancement, puis il est clôturé.",
-    "keepHelp": "L’élément de travail reste dans « En cours » jusqu’à la fin de l’agent.",
+    "keepHelp": "L’élément de travail reste ouvert jusqu’à la fin de {name}.",
     "closeHelp": "La fermeture retire les demandes ouvertes. L’élément de travail passe dans « Terminé » et vous pouvez le rouvrir.",
     "dropHelp": "L’élément de travail est abandonné. Vous pouvez annuler cet abandon.",
     "closeWaits": "La fermeture attend que Cowork se reconnecte.",
@@ -160,7 +161,7 @@
   "row": {
     "took": "Terminé · durée : {took}",
     "tookWithEstimate": "Terminé · durée : {took}, estimation : {estimate}",
-    "waitsOnYou": "Vous attend",
+    "waitsOnYou": "A besoin de vous",
     "waiting": "en attente depuis {time}",
     "running": "en cours depuis {time}",
     "idleSince": "Inactif depuis {day}",
@@ -332,6 +333,15 @@
     "failed": "Échec",
     "done": "Clôturé"
   },
+  "workStates": {
+    "needs_you": "A besoin de vous",
+    "working": "Au travail",
+    "stopped": "Arrêté",
+    "done": "Terminé",
+    "idle": "Inactif",
+    "sent_back": "Renvoyé",
+    "not_started": "Pas commencé"
+  },
   "prStates": {
     "draft": "brouillon",
     "open": "ouverte",
@@ -348,10 +358,11 @@
     "partsFailed": "{count} en échec",
     "segment": {
       "done": "{agent} terminé",
-      "waiting": "{agent} vous attend",
-      "running": "{agent} en cours",
-      "idle": "{agent} inactif",
-      "next": "{agent} ensuite"
+      "needs_you": "{agent} a besoin de vous",
+      "working": "{agent} au travail",
+      "stopped": "{agent} arrêté",
+      "sent_back": "{agent} renvoyé",
+      "not_started": "{agent} ensuite"
     },
     "barWithStep": "{step}. {states}",
     "signedOff": "Validé"
@@ -458,7 +469,7 @@
     "views": "Vues de l’élément de travail",
     "overview": "Aperçu",
     "rightHalf": "Les agents, les constats et les détails",
-    "waits": "Ce qui attend votre avis",
+    "waits": "Ce qui a besoin de vous",
     "findingsFailed": "Impossible de charger les constats de cet élément de travail.",
     "descriptionFailed": "Impossible de charger l’historique de la description.",
     "loadError": "Impossible de charger cet élément de travail.",
@@ -471,7 +482,7 @@
       "description": "Description",
       "findings": "Constats",
       "properties": "Propriétés",
-      "steps": "Étapes",
+      "stages": "Phases",
       "cost": "Temps et coût"
     },
     "findings": {
@@ -490,13 +501,8 @@
       "createdBy": "{day}, par vous",
       "createdByAgent": "{day}, par {agent}"
     },
-    "steps": {
-      "none": "Aucune étape pour l’instant.",
-      "done": "Terminé",
-      "notStarted": "Pas commencé",
-      "waitsOnYou": "Vous attend",
-      "waitsOnYouStep": "{step} · vous attend",
-      "current": "En cours"
+    "stages": {
+      "none": "Aucune phase pour l’instant."
     },
     "cost": {
       "work": "Travail",
@@ -667,7 +673,7 @@
       "label": "Type"
     },
     "step": {
-      "label": "Étape"
+      "label": "Phase"
     },
     "project": {
       "label": "Projet"
@@ -699,7 +705,7 @@
   "changes": {
     "label": "Modifications proposées par le coordinateur",
     "appliedLabel": "Modifications appliquées",
-    "heading": "Plan · vous attend",
+    "heading": "Modifications · A besoin de vous",
     "applied": "Appliquées : {applied} sur {total}",
     "dismiss": "Ignorer",
     "apply": "Appliquer la sélection",
@@ -771,6 +777,7 @@
       "next_agent_ended": "{agent} a terminé sans passer le relais",
       "next_agent_sent_back": "{agent} révise",
       "sign_off": "{agent} demande votre validation",
+      "skill_stop": "{agent} attend votre approbation pour poursuivre cette étape",
       "reaches_people": "{agent} demande à : {target}",
       "draft_pr": "{agent} demande à pousser {target} et à ouvrir une PR brouillon sur {repo}",
       "linear_ticket": "{agent} demande à créer le ticket Linear de cet élément de travail",

@@ -126,7 +126,7 @@ describe('writeSessionFolder', () => {
       settings: buildSessionSettings({
         accountHome: home,
         sessionFolder: folder,
-        claudeVersion: '2.1.335',
+        claudeVersion: '2.1.335', hooksMayBeOff: false, configFolders: { tab: '/Users/tester/.claude', personal: '/Users/tester/.claude' },
         asks: { rules: buildAskRules([]), readGate: null },
         telemetry: { choice: 'cowork', sidecarPort: 47_831, token: tokens.telemetry },
         ultracodeInSettings: false,
@@ -316,7 +316,7 @@ describe('rewriteSessionFolder', () => {
       settings: buildSessionSettings({
         accountHome: home,
         sessionFolder: folder,
-        claudeVersion: '2.1.335',
+        claudeVersion: '2.1.335', hooksMayBeOff: false, configFolders: { tab: '/Users/tester/.claude', personal: '/Users/tester/.claude' },
         asks: { rules: buildAskRules([]), readGate: null },
         telemetry: { choice: 'cowork', sidecarPort: port, token: tokens.telemetry },
         ultracodeInSettings: false,
@@ -511,7 +511,7 @@ describe('rewriteSessionFolder', () => {
       if (!args.ok) throw new Error(args.refused);
       const tokens = mintCapabilityTokens();
       const settings = buildSessionSettings({
-        accountHome: home, sessionFolder: paths().folder, claudeVersion: '2.1.335', asks: { rules: buildAskRules([]), readGate: null },
+        accountHome: home, sessionFolder: paths().folder, claudeVersion: '2.1.335', hooksMayBeOff: false, configFolders: { tab: '/Users/tester/.claude', personal: '/Users/tester/.claude' }, asks: { rules: buildAskRules([]), readGate: null },
         telemetry: { choice: 'cowork', sidecarPort: 51_002, token: tokens.telemetry }, ultracodeInSettings: args.ultracode === 'settings',
         autoMemoryDirectory: null, askFirst: false, editRules: NO_EDIT_RULES,
         readFolders: [],

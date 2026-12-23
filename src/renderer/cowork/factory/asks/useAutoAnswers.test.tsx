@@ -580,6 +580,7 @@ describe("a Send back's redo, through the same sender", () => {
     expect(senderAnswer(redo('starts'))).toEqual({ decision: 'send_back_start' });
     expect([senderAnswer(redo('waits')), senderAnswer(redo(null)), senderAnswer({ ...redo('starts'), state: 'answered' })]).toEqual([null, null, null]);
     expect(senderAnswer(nextAgent())).toEqual({ decision: 'start' });
+    expect(senderAnswer(ask('design', { kind: 'skill_stop', auto: { decision: 'sign_off' } }))).toBeNull();
   });
 
   it('leaves the redo to the user once the sidecar refuses its go, and keeps nothing', async () => {

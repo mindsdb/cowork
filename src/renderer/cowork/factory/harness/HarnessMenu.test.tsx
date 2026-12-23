@@ -3,14 +3,27 @@ import { join } from 'node:path';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
-import type { FactoryCliVersions } from '../../../../shared/factory-cli';
+import type { FactoryCliVersions, HarnessSignInState, PersonalHarness } from '../../../../shared/factory-cli';
+import en from '../../../../shared/i18n/locales/en/factory.json';
+import { ChatHarnessMenu } from './ChatHarnessMenu';
 import { HarnessMenu } from './HarnessMenu';
 import type { HarnessAvailability, HarnessPath } from './harnessOptions';
+
+const personalSignInStatus = vi.hoisted(() => vi.fn<(path: PersonalHarness) => Promise<HarnessSignInState>>());
+const openPersonalSignIn = vi.hoisted(() => vi.fn<(path: PersonalHarness) => Promise<boolean>>());
+const account = vi.hoisted(() => ({
+  mindsHub: 'signed_in' as HarnessSignInState, anton: 'signed_in' as HarnessSignInState,
+  signIn: vi.fn<() => Promise<void>>(),
+}));
+const shell = vi.hoisted(() => ({ supportsSignIn: true }));
+vi.mock('../account/HarnessAccountSignIn', () => ({ useHarnessAccountSignIn: () => account }));
 
 const cliVersions = vi.hoisted(() => vi.fn<() => Promise<FactoryCliVersions>>());
 vi.mock('../../../platform/host', async importOriginal => {
   const actual = await importOriginal<typeof import('../../../platform/host')>();
-  return { ...actual, host: { ...actual.host, factoryHealth: { cliVersions } } };
+  return { ...actual, host: { ...actual.host, factoryHealth: {
+    cliVersions, get personalSignInStatus() { return shell.supportsSignIn ? personalSignInStatus : undefined; }, openPersonalSignIn,
+  } } };
 });
 
 const entries = [
@@ -35,7 +48,7 @@ const rowEntries = new Map<HarnessPath, (typeof entries)[number]>(entries.map(en
    own after the help. */
 function rowDescription(path: HarnessPath, missingCli?: string) {
   const [, , payer, help] = rowEntries.get(path)!;
-  return payer + ' ' + (missingCli ? help + '\n' + missingCli : help);
+  return payer + ' ' + (missingCli ? help + '\n' + missingCli : help) + ' Signed in';
 }
 /* A row's tooltip, found by its text outside the row's hidden copy. */
 async function tooltip(text: string) {
@@ -44,6 +57,12 @@ async function tooltip(text: string) {
 
 beforeEach(() => {
   cliVersions.mockReset().mockResolvedValue(installed);
+  personalSignInStatus.mockReset().mockResolvedValue('signed_in');
+  openPersonalSignIn.mockReset().mockResolvedValue(true);
+  account.mindsHub = 'signed_in';
+  account.anton = 'signed_in';
+  account.signIn.mockReset().mockResolvedValue(undefined);
+  shell.supportsSignIn = true;
 });
 
 function renderMenu(availability: HarnessAvailability = allPaths, value: HarnessPath | null = 'claudeOwn') {
@@ -68,7 +87,7 @@ it('orders every shipped path and gives each its payer, its help as a tooltip, a
     expect(within(rows[index]).getByText(payer, { exact: true })).toBeVisible();
     expect(within(rows[index]).getByText(help, { exact: true })).not.toBeVisible();
     expect(rows[index]).not.toHaveAttribute('title');
-    expect(rows[index]).toHaveAccessibleDescription(payer + ' ' + help);
+    expect(rows[index]).toHaveAccessibleDescription(rowDescription(path));
     expect(rows[index]).toHaveAttribute('aria-checked', String(path === 'claudeOwn'));
   }
   for (const [index, [path, label]] of entries.entries()) {
@@ -95,7 +114,7 @@ it.each([
       expect(within(rows[index]).getByText(label, { exact: true })).toBeVisible();
       if (label === 'Claude') {
         expect(within(rows[index]).getByText('your Claude plan')).toBeVisible();
-        expect(rows[index]).toHaveAccessibleDescription('your Claude plan Runs your own Claude Code in a terminal, on your own sign-in.');
+        expect(rows[index]).toHaveAccessibleDescription(rowDescription('claudeOwn'));
       }
     }
   },
@@ -193,7 +212,7 @@ it('keeps the chat composer\'s visible "Agents" word and plain harness name', ()
    missing CLI in the row's title. */
 it("shows chat's help as a visible line under each row and names a missing CLI in the row's title", async () => {
   cliVersions.mockResolvedValueOnce({ claude: installed.claude, codex: missing.codex });
-  render(<div className="composer-frame"><HarnessMenu availability={allPaths} agent="this chat" value="claudeOwn" onChange={vi.fn()} help="line" /></div>);
+  render(<div className="composer-frame"><HarnessMenu availability={allPaths} agent="this chat" value="claudeOwn" onChange={vi.fn()} help="line" showSignIn={false} /></div>);
   await userEvent.click(screen.getByRole('button', { name: /^Agents\b/ }));
   const menu = await screen.findByRole('menu', { name: 'Who runs this chat' });
   const rows = within(menu).getAllByRole('menuitemradio');
@@ -205,6 +224,96 @@ it("shows chat's help as a visible line under each row and names a missing CLI i
   expect(within(rows[3]).getByText(codexTooltip)).toHaveClass('sr-only');
   expect(rows[3]).toHaveAccessibleDescription(`your ChatGPT plan or key ${rowEntries.get('codexOwn')![3]} ${codexTooltip}`);
   expect(rows[0]).not.toHaveAttribute('title');
+});
+
+it('activates Codex sign-in with the keyboard, independently of the selected Claude row', async () => {
+  personalSignInStatus.mockImplementation(async path => path === 'claudeOwn' ? 'signed_in' : 'signed_out');
+  const onChange = renderMenu();
+  expect(personalSignInStatus).not.toHaveBeenCalled();
+  const menu = await openMenu();
+  const codex = within(menu).getByRole('menuitemradio', { name: 'Codex · your sign-in' });
+  expect(await within(codex).findByText('Not signed in')).toBeVisible();
+  expect(personalSignInStatus.mock.calls).toEqual([['claudeOwn'], ['codexOwn']]);
+  expect(within(menu).getAllByText('Signed in')).toHaveLength(4);
+  const action = within(menu).getByRole('menuitem', { name: /Sign in.*Codex/ });
+  act(() => codex.focus());
+  await userEvent.keyboard('{ArrowDown}');
+  expect(action).toHaveFocus();
+  personalSignInStatus.mockResolvedValue('signed_in');
+  await userEvent.keyboard('{Enter}');
+  expect(openPersonalSignIn).toHaveBeenCalledExactlyOnceWith('codexOwn');
+  expect(account.signIn).not.toHaveBeenCalled();
+  expect(onChange).not.toHaveBeenCalled();
+  expect(await within(codex).findByText('Signed in')).toBeVisible();
+  expect(within(menu).queryByRole('menuitem')).toBeNull();
+
+  await userEvent.keyboard('{Escape}');
+  personalSignInStatus.mockImplementation(async path => path === 'claudeOwn' ? 'signed_out' : 'signed_in');
+  const reopened = await openMenu();
+  const claude = within(reopened).getByRole('menuitemradio', { name: 'Claude · your sign-in' });
+  expect(await within(claude).findByText('Not signed in')).toBeVisible();
+  expect(claude).toHaveAttribute('aria-checked', 'true');
+});
+
+it('lets a canceled sign-in be retried and never changes the current harness', async () => {
+  personalSignInStatus.mockResolvedValue('signed_out');
+  openPersonalSignIn.mockResolvedValueOnce(false);
+  const onChange = renderMenu({ paths: ['codexOwn'], terminalTabs: true }, null);
+  const menu = await openMenu();
+  const action = await within(menu).findByRole('menuitem', { name: /Sign in.*Codex/ });
+  await userEvent.click(action);
+  expect(await within(menu).findByRole('alert')).toHaveTextContent(en.harnessMenu.signInFailed);
+  expect(personalSignInStatus.mock.calls.every(([path]) => path === 'codexOwn')).toBe(true);
+  await userEvent.click(await within(menu).findByRole('menuitem', { name: /Sign in.*Codex/ }));
+  expect(openPersonalSignIn).toHaveBeenCalledTimes(2);
+  expect(onChange).not.toHaveBeenCalled();
+});
+
+it('opens Cowork sign-in from a signed-out MindsHub row and leaves an unknown Anton route unactionable', async () => {
+  account.mindsHub = 'signed_out';
+  account.anton = 'unknown';
+  const onChange = renderMenu({ paths: ['codexMindsHub', 'anton'], terminalTabs: false }, 'anton');
+  const menu = await openMenu();
+  expect(within(within(menu).getByRole('menuitemradio', { name: 'Anton' })).getByText(en.harnessMenu.cannotCheck)).toBeVisible();
+  const action = within(menu).getByRole('menuitem', { name: /Sign in.*Codex/ });
+  await userEvent.click(action);
+  expect(account.signIn).toHaveBeenCalledOnce();
+  expect(personalSignInStatus).not.toHaveBeenCalled();
+  expect(openPersonalSignIn).not.toHaveBeenCalled();
+  expect(onChange).not.toHaveBeenCalled();
+});
+
+it('drops an earlier opening’s late result after the next probe fails', async () => {
+  let finishOldRead!: (value: HarnessSignInState) => void;
+  personalSignInStatus.mockReturnValueOnce(new Promise(resolve => { finishOldRead = resolve; }))
+    .mockRejectedValueOnce(new Error('unavailable'));
+  renderMenu({ paths: ['claudeOwn'], terminalTabs: true });
+  const original = await openMenu();
+  expect(within(original).getByText(en.harnessMenu.checking)).toBeVisible();
+  await userEvent.keyboard('{Escape}');
+  const menu = await openMenu();
+  await act(async () => finishOldRead('signed_out'));
+  expect(personalSignInStatus).toHaveBeenCalledTimes(2);
+  expect(await within(menu).findByText(en.harnessMenu.cannotCheck)).toBeVisible();
+  expect(within(menu).queryByRole('menuitem')).toBeNull();
+});
+
+it('shows an inconclusive personal state on shells without the probe', async () => {
+  shell.supportsSignIn = false;
+  renderMenu({ paths: ['claudeOwn'], terminalTabs: true });
+  const menu = await openMenu();
+  expect(within(menu).getByText(en.harnessMenu.cannotCheck)).toBeVisible();
+  expect(within(menu).queryByRole('menuitem')).toBeNull();
+  expect(personalSignInStatus).not.toHaveBeenCalled();
+});
+
+it('never probes personal sign-in in ordinary Cowork chat', async () => {
+  render(<ChatHarnessMenu wrapper={{ current: null }} value="anton" onChange={vi.fn()} />);
+  await userEvent.click(screen.getByRole('button', { name: 'Agents Anton' }));
+  const menu = await screen.findByRole('menu', { name: 'Who runs this chat' });
+  expect(within(menu).getAllByRole('menuitemradio')).toHaveLength(2);
+  expect(personalSignInStatus).not.toHaveBeenCalled();
+  expect(within(menu).queryByText('Signed in')).toBeNull();
 });
 
 it('maps each Start path to its harness and back, and reads no harness as Claude Code', async () => {

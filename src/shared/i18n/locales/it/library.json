@@ -142,6 +142,10 @@
       "none": "Nessuna",
       "invalidName": "Usa fino a 64 lettere minuscole e cifre. Separa le parole con un solo trattino.",
       "invalidAgents": "Controlla i nomi delle competenze assegnate agli agenti.",
+      "steps": "Passaggi",
+      "stepsHelp": "Separa i passaggi con virgole. Aggiungi (stop) per attendere una risposta.",
+      "inheritSteps": "Usa i passaggi ereditati",
+      "invalidSteps": "Inserisci ogni passaggio come id: Etichetta oppure usa l’ID di un passaggio di lavoro integrato per indicarne la posizione.",
       "invalidRequires": "Separa i nomi con virgole. Ogni nome può contenere fino a 64 caratteri tra lettere minuscole, cifre e singoli trattini tra le parole."
     },
     "noEditPermission": "Non hai l’autorizzazione per modificare questa competenza condivisa.",

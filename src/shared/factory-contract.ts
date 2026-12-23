@@ -139,6 +139,7 @@ export const FACTORY_SIGNED_IN_ROUTES: readonly FactorySignedInRoute[] = [
   { method: 'PATCH', path: '/api/v1/factory/projects/{project_id}/library-folder' },
   { method: 'POST', path: '/api/v1/factory/projects/{project_id}/library-folder/listing' },
   { method: 'POST', path: '/api/v1/factory/projects/{project_id}/library-folder/plan' },
+  { method: 'PUT', path: '/api/v1/factory/projects/{project_id}/message-sessions' },
   { method: 'POST', path: '/api/v1/factory/projects/{project_id}/repository-import/add' },
   { method: 'POST', path: '/api/v1/factory/projects/{project_id}/repository-import/preview' },
   { method: 'PATCH', path: '/api/v1/factory/projects/{project_id}/shared-context' },
@@ -715,6 +716,38 @@ export const MCP_TOKEN_KEY = 'mcp';
    MaxBody in factory-hook-relay-client.m and cowork-server uses MAX_HOOK_BYTES. */
 export const MAX_HOOK_BYTES = 4 * 1024 * 1024;
 
+/* Mirrored in cowork-server's cowork/factory/credentials.py. The route on the
+   private hook socket that decides one SendMessage call of a Claude Code
+   agent, with the session's hooks token. bin/cowork-send-gate asks it
+   (src/main/factory/send-gate.ts). */
+export const SEND_GATE_PATH = '/api/v1/factory/hooks/send-gate';
+
+/* The live Claude Code session on this computer that a send's `to` names.
+   `socket` is the path a `uds:` address reaches it by. */
+export interface SendGateTarget {
+  readonly name: string;
+  readonly session_id: string;
+  readonly socket: string;
+}
+
+/* The send-gate route's body. `target` is null when no live session on this
+   computer matched `to`. The project and the sending session come from the
+   token, never from the body. */
+export interface SendGateQuestion {
+  readonly tool_use_id: string;
+  readonly to: string;
+  readonly target: SendGateTarget | null;
+}
+
+/* The send-gate route's 200 answer. `reason` is what the agent reads on a
+   deny, and empty on an allow. `own_agent` says that the agent's own subagent
+   or teammate has the name `to`, so an allowed `to` is never rewritten. */
+export interface SendGateAnswer {
+  readonly decision: 'allow' | 'deny';
+  readonly reason: string;
+  readonly own_agent: boolean;
+}
+
 /* Mirrored in cowork-server's cowork/factory/contract.py. The MCP server name
    mcp.json gives Cowork's tools, so Claude Code names them
    mcp__cowork__<tool>. */
@@ -1088,8 +1121,8 @@ export interface GoCheckPick {
      cowork/factory/contract.py. The Project's extra folders, each an absolute
      path the sidecar resolved and checked again for this go, in the user's
      order, minus any that is the agent's working folder or another of its
-     worktrees. Desktop main passes each one with --add-dir after the
-     worktrees. Empty for a Codex · MindsHub go, whose engine reads the list
+     worktrees. Desktop main passes each one after the worktrees, with
+     --add-dir to Claude Code and as a writable root to a Codex tab. Empty for a Codex · MindsHub go, whose engine reads the list
      itself. An answer without the field reads as an empty list. */
   readonly extra_folders: readonly string[];
   /* Mirrored as GoCheckAnswer.claude_trust in cowork-server's
@@ -1144,8 +1177,8 @@ export interface HostedTabSpawned {
   readonly cwd: string;
   /* The sidecar's worktree id of the working folder; null for a Project's own folder. */
   readonly worktree: string | null;
-  /* The other repositories' worktree paths, each passed as --add-dir. The
-     Project's extra folders never go here: a relaunch reads them again from
+  /* The other repositories' worktree paths, each passed as --add-dir, or as
+     a writable root to a Codex tab. The Project's extra folders never go here: a relaunch reads them again from
      RelaunchAnswer.extra_folders. */
   readonly extra_dirs: readonly string[];
   readonly resume_effort: string | null;
@@ -1405,7 +1438,7 @@ interface RelaunchAnswerFields {
   /* Mirrored as RelaunchAnswer.extra_folders in cowork-server's
      cowork/factory/contract.py. The Project's extra folders as the list
      stands now, filled as GoCheckAnswer.extra_folders is. Desktop main
-     passes them with --add-dir after extra_dirs, refuses the relaunch when
+     passes them after extra_dirs, as at a go, refuses the relaunch when
      one is missing, and never asks the sidecar to put one back. An answer
      without the field reads as an empty list. */
   readonly extra_folders: readonly string[];
@@ -1728,10 +1761,17 @@ export const CONTINUE_ON_ITS_WAY = 'continue_on_its_way';
    MindsHub key, which a later try can get past. */
 export const CONTINUE_UNAVAILABLE = 'continue_unavailable';
 
+export interface StageStepDefinition {
+  readonly id: string;
+  /** Null for a built-in label translated by the desktop. */
+  readonly label: string | null;
+  readonly kind: 'work' | 'stop';
+}
+
 /* Mirrored in cowork-server's cowork/factory/contract.py: which line
    Continue carries, a Sign off's, or the approval or Keep planning of a
    Codex tab writer's plan. */
-export const CONTINUE_LINES = ['sign_off', 'plan_approved', 'keep_planning'] as const;
+export const CONTINUE_LINES = ['sign_off', 'skill_stop', 'plan_approved', 'keep_planning'] as const;
 export type ContinueLine = (typeof CONTINUE_LINES)[number];
 
 /* The answer of a GET to SESSION_CONTINUE_PATH: whether Continue is due, and
@@ -1955,6 +1995,7 @@ export const FACTORY_SKILL_LAYERS_PATH = '/api/v1/factory/skill-layers';
    cowork/factory/api_markers. */
 export const SKILL_LAYERS_MARKER = 'skill-layers';
 export const SKILL_DEPENDENCIES_MARKER = 'skill-dependencies';
+export const SKILL_STAGE_STEPS_MARKER = 'skill-stage-steps';
 export const FACTORY_SKILL_DEPENDENCIES_PATH = '/api/v1/factory/skill-dependencies';
 export const FACTORY_SESSION_SKILLS_PATH = '/api/v1/factory/sessions/{session_id}/skills';
 export const FACTORY_SESSION_SKILL_FILES_PATH = '/api/v1/factory/sessions/{session_id}/skill-files';
@@ -1979,7 +2020,7 @@ export interface FactorySkillPreview {
     readonly requires: readonly string[];
   })[];
   readonly warnings: readonly {
-    readonly code: 'skill_disabled' | 'skill_depth' | 'skill_entry_budget' | 'skill_catalog_budget';
+    readonly code: 'skill_disabled' | 'skill_depth' | 'skill_entry_budget' | 'skill_catalog_budget' | 'skill_step_invalid' | 'skill_step_reserved';
     readonly name: string;
     readonly parent: string | null;
   }[];
@@ -3981,7 +4022,7 @@ export type SignOffRefusalCode = (typeof SIGN_OFF_REFUSALS)[number];
    `newLine.<code>`. */
 export const INBOX_NEW_LINE_CODES = [
   'ask.permission.command', 'ask.permission.file_write', 'ask.permission.network', 'ask.permission.tool',
-  'ask.question', 'ask.plan_review', 'ask.next_agent', 'ask.next_agent_final', 'ask.next_agent_ended', 'ask.next_agent_sent_back', 'ask.sign_off', 'ask.reaches_people',
+  'ask.question', 'ask.plan_review', 'ask.next_agent', 'ask.next_agent_final', 'ask.next_agent_ended', 'ask.next_agent_sent_back', 'ask.sign_off', 'ask.skill_stop', 'ask.reaches_people',
   'ask.draft_pr', 'ask.linear_ticket', 'ask.linear_sub_issues', 'ask.linear_update',
   'trust_pending', 'setup_pending', 'waiting', 'report.findings', 'report.plan', 'report.answer',
   'pr.opened', 'pr.merged', 'pr.closed', 'ci.failing', 'ci.passing_again', 'part.done', 'part.failed',
@@ -4090,6 +4131,57 @@ export interface ProjectSharedContext {
 
 export interface ProjectSharedContextWrite {
   readonly enabled: boolean;
+}
+
+/* Mirrored in cowork-server's cowork/factory/contract.py. GET reads the names
+   of the Claude Code sessions on this computer that a Project's Claude Code
+   agents may message with SendMessage, and PUT (Save) replaces the whole
+   list. A Project with no list answers an empty one. */
+export const FACTORY_PROJECT_MESSAGE_SESSIONS_PATH = '/api/v1/factory/projects/{project_id}/message-sessions';
+
+/* Mirrored as a file of the same name in cowork-server's
+   cowork/factory/api_markers: a sidecar that serves the route above and
+   SEND_GATE_PATH. */
+export const MESSAGE_SESSIONS_MARKER = 'message-sessions';
+
+/* Mirrored in cowork-server's cowork/factory/contract.py. The most names one
+   Project lists, and the longest name, in Unicode code points. */
+export const MESSAGE_SESSIONS_MAX = 16;
+export const MESSAGE_SESSION_NAME_MAX_CHARS = 100;
+/* Mirrored in cowork-server's cowork/factory/contract.py. The character that
+   stands for any text in a listed name, which holds at most one, and the
+   fewest characters a name holds beside it, spaces not counted. */
+export const MESSAGE_SESSION_WILDCARD = '*';
+export const MESSAGE_SESSION_WILDCARD_MIN_CHARS = 3;
+
+/* Mirrored as MessageSessionRefusalCode in cowork-server's
+   cowork/factory/contract.py. Why Save refused the list. too_many: more than
+   MESSAGE_SESSIONS_MAX names. empty: a name of spaces alone. too_long: a name
+   longer than MESSAGE_SESSION_NAME_MAX_CHARS. invalid_characters: a name that
+   holds a control, newline or invisible format character. wildcard_too_wide:
+   a name with more than one MESSAGE_SESSION_WILDCARD, or with fewer than
+   MESSAGE_SESSION_WILDCARD_MIN_CHARS characters beside it. */
+export const MESSAGE_SESSION_REFUSAL_CODES = ['too_many', 'empty', 'too_long', 'invalid_characters', 'wildcard_too_wide'] as const;
+export type MessageSessionRefusalCode = (typeof MESSAGE_SESSION_REFUSAL_CODES)[number];
+
+/* Mirrored in cowork-server's cowork/factory/contract.py. The 422 `detail`
+   of a Save that refused a name. Save changed nothing. */
+export interface MessageSessionRefusalDetail {
+  readonly code: MessageSessionRefusalCode;
+  /* The name as the user sent it. */
+  readonly name: string;
+}
+
+/* Mirrored in cowork-server's cowork/factory/contract.py. A Project's list as
+   GET and PUT answer it, in the user's order. */
+export interface MessageSessions {
+  readonly project_id: string;
+  readonly names: readonly string[];
+}
+
+/* Mirrored in cowork-server's cowork/factory/contract.py. Save's body. */
+export interface MessageSessionsWrite {
+  readonly names: readonly string[];
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. The most extra

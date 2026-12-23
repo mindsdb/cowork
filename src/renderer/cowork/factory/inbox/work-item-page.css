@@ -410,7 +410,7 @@
   mask-composite: exclude;
 }
 
-/* What waits on you, the agents and the cards, on the panel surface, with
+/* What needs you, the agents and the cards, on the panel surface, with
    their cards 12px in. Under Overview's document a rule starts them. What
    waits on you sits 18px down, then the rest, with the agents 14px under
    what waits on you, or 18px down when nothing waits. */
@@ -521,7 +521,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.factory-wi-agent__state:is([data-state="waiting"], [data-state="sent_back"]) {
+.factory-wi-agent__state:is([data-state="needs_you"], [data-state="sent_back"]) {
   color: var(--warning-text);
 }
 /* From 660px of list, the chips sit beside the name while both fit, and move
@@ -945,11 +945,11 @@
   border-color: var(--ok);
   background: var(--ok);
 }
-.factory-wi-step[data-state="waiting"] .factory-wi-step__mark {
+.factory-wi-step:is([data-state="needs_you"], [data-state="sent_back"], [data-state="stopped"]) .factory-wi-step__mark {
   border-color: var(--warning);
   background: linear-gradient(135deg, var(--warning) 50%, transparent 50%);
 }
-.factory-wi-step[data-state="current"] .factory-wi-step__mark {
+.factory-wi-step[data-state="working"] .factory-wi-step__mark {
   border-color: var(--accent);
   background: linear-gradient(135deg, var(--accent) 50%, transparent 50%);
 }
@@ -958,7 +958,7 @@
   color: var(--ink-3);
   font-size: 12px;
 }
-.factory-wi-step[data-state="waiting"] .factory-wi-step__state {
+.factory-wi-step:is([data-state="needs_you"], [data-state="sent_back"]) .factory-wi-step__state {
   color: var(--warning-text);
 }
 

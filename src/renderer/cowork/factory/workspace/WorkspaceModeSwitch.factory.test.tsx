@@ -43,9 +43,9 @@ describe('the workspace switch with Factory', () => {
 
   it('names the waiting in the Factory button, where its dot draws silently', () => {
     const { container } = render(<WorkspaceModeSwitch withFactory factoryDot value="cowork" onChange={vi.fn()} />);
-    expect(screen.getByRole('button', { name: 'Factory, something waits on you' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Factory, something needs you' })).toBeInTheDocument();
     expect(container.querySelectorAll('.workspace-mode-switch__dot')).toHaveLength(1);
-    expect(screen.queryByRole('img', { name: 'Something waits on you' })).toBeNull();
+    expect(screen.queryByRole('img', { name: 'Something needs you' })).toBeNull();
   });
 
   it('shows no dot when nothing waits', () => {

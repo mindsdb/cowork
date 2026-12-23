@@ -98,7 +98,7 @@ export interface WorktreeSetup {
 
 export interface WorktreesAnswer {
   readonly ports?: Readonly<Record<string, number>>;
-  /* The first entry is the working folder; the rest go to --add-dir. */
+  /* The first entry is the working folder; the rest are the agent's added folders. */
   readonly worktrees: readonly PreparedWorktree[];
   /* The setup this call ran or, when it prepared nothing new, the session's
      last one. null when no setup command ran and the sidecar's

@@ -16,6 +16,9 @@ import {
   PERMISSION_REQUEST_TIMEOUT_SECONDS,
   PLAN_STOP_HOOK_TIMEOUT_SECONDS,
   PLAN_STOP_MATCHER,
+  SEND_GATE_HOOK_TIMEOUT_SECONDS,
+  SEND_GATE_MATCHER,
+  SEND_TOOLS,
   SESSION_END_HOOK_TIMEOUT_SECONDS,
   TOOL_GATE_HOOK_TIMEOUT_SECONDS,
   agentConfigCheck,
@@ -29,6 +32,7 @@ import {
   NO_EDIT_RULES,
   RULE_PATH_SPECIALS,
   readFolderRule,
+  sendGateCommand,
   realPathOfNearest,
   worktreeEditRules,
   type SessionSettingsInput,
@@ -45,11 +49,22 @@ const HOME = '/Users/tester/Library/Application Support/MindsHub Cowork/accounts
 const FOLDER = `${HOME}/factory/sessions/9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23`;
 const TOKEN = 'dGVsZW1ldHJ5LXRva2VuLWZvci10ZXN0cy1vbmx5LTAw';
 
+/* The user's own Claude Code config folder, which an ordinary tab runs with. */
+const CLAUDE_CONFIG = { tab: '/Users/tester/.claude', personal: '/Users/tester/.claude' };
+const SEND_GATE = {
+  matcher: SEND_GATE_MATCHER,
+  hooks: [{
+    type: 'command', command: sendGateCommand(HOME, FOLDER, CLAUDE_CONFIG), timeout: SEND_GATE_HOOK_TIMEOUT_SECONDS, onFailure: 'block',
+  }],
+};
+
 function input(overrides: Partial<SessionSettingsInput> = {}): SessionSettingsInput {
   return {
     accountHome: HOME,
     sessionFolder: FOLDER,
     claudeVersion: '2.1.337',
+    hooksMayBeOff: false,
+    configFolders: CLAUDE_CONFIG,
     asks: { rules: buildAskRules(['linear']), readGate: null },
     telemetry: { choice: 'cowork', sidecarPort: 47_831, token: TOKEN },
     ultracodeInSettings: false,
@@ -83,7 +98,7 @@ describe('buildSessionSettings', () => {
       const planStop = { matcher: PLAN_STOP_MATCHER, hooks: [{ type: 'command', command, timeout: PLAN_STOP_HOOK_TIMEOUT_SECONDS }] };
       expect(settings.hooks[event]).toEqual(event === 'PostToolUse'
         ? [{ matcher: OTHER_TOOLS_MATCHER, hooks: [hook] }, planStop]
-        : [{ hooks: event === 'Stop' ? [hook, mail] : [hook] }]);
+        : [{ hooks: event === 'Stop' ? [hook, mail] : [hook] }, ...(event === 'PreToolUse' ? [SEND_GATE] : [])]);
     }
     expect([PERMISSION_REQUEST_TIMEOUT_SECONDS, SESSION_END_HOOK_TIMEOUT_SECONDS, OBSERVATIONAL_HOOK_TIMEOUT_SECONDS, TOOL_GATE_HOOK_TIMEOUT_SECONDS,
       PLAN_STOP_HOOK_TIMEOUT_SECONDS]).toEqual([86_400, 1.5, 3, 2, 60]);
@@ -133,10 +148,38 @@ describe('buildSessionSettings', () => {
      awaits PreToolUse before its permission check. */
   it('adds PreToolUse for every tool on every version, with the tool gate timeout', () => {
     for (const claudeVersion of ['2.1.250', '2.1.337', null]) {
-      expect(buildSessionSettings(input({ claudeVersion })).hooks.PreToolUse, String(claudeVersion)).toEqual([{
+      expect(buildSessionSettings(input({ claudeVersion })).hooks.PreToolUse![0], String(claudeVersion)).toEqual({
         hooks: [{ type: 'command', command: hookCommand(HOME, FOLDER), timeout: TOOL_GATE_HOOK_TIMEOUT_SECONDS }],
-      }]);
+      });
     }
+  });
+
+  it('adds the send gate from Claude Code 2.1.295, with the hooks pinned on and other computers kept apart', () => {
+    for (const claudeVersion of ['2.1.295', '2.1.337']) {
+      const settings = buildSessionSettings(input({ claudeVersion }));
+      expect(settings.hooks.PreToolUse!.slice(1), claudeVersion).toEqual([SEND_GATE]);
+      expect(settings).toMatchObject({ disableAllHooks: false, isolatePeerMachines: true });
+      expect(settings.permissions).not.toHaveProperty('deny');
+    }
+    expect(SEND_GATE.matcher).toBe('^(SendMessage|SendFile)$');
+    expect(SEND_GATE.hooks[0]).toMatchObject({ timeout: 10, onFailure: 'block' });
+  });
+
+  it('denies SendMessage and SendFile, and pins nothing, where the send gate can’t hold', () => {
+    for (const off of [{ claudeVersion: '2.1.294' }, { claudeVersion: null }, { hooksMayBeOff: true }]) {
+      const settings = buildSessionSettings(input(off));
+      expect(settings.hooks.PreToolUse, JSON.stringify(off)).toHaveLength(1);
+      expect(settings.permissions.deny).toEqual(['SendMessage', 'SendFile']);
+      expect(settings).not.toHaveProperty('disableAllHooks');
+      expect(settings).not.toHaveProperty('isolatePeerMachines');
+    }
+    expect(SEND_TOOLS).toEqual(['SendMessage', 'SendFile']);
+  });
+
+  it('gives the send gate the session folder and both config folders as three words, with no slash at the end', () => {
+    const personal = "/Users/tester/it's mine/.claude/";
+    expect(shellWords(sendGateCommand(HOME, FOLDER, { tab: '/Users/tester/hosted//claude', personal })))
+      .toEqual([join(HOME, 'bin', 'cowork-send-gate'), FOLDER, '/Users/tester/hosted/claude', "/Users/tester/it's mine/.claude"]);
   });
 
   it('adds PermissionDenied, which clears a tool that auto mode denied, only from Claude Code 2.1.337', () => {
@@ -161,10 +204,10 @@ describe('buildSessionSettings', () => {
   it('runs no other hook command', () => {
     const settings = buildSessionSettings(input());
     const commands = Object.values(settings.hooks).flatMap((matchers) => matchers!.flatMap((matcher) => matcher.hooks.map((hook) => hook.command)));
-    expect(new Set(commands)).toEqual(new Set([hookCommand(HOME, FOLDER), join(HOME, 'bin', 'cowork-mail')]));
+    expect(new Set(commands)).toEqual(new Set([hookCommand(HOME, FOLDER), join(HOME, 'bin', 'cowork-mail'), sendGateCommand(HOME, FOLDER, CLAUDE_CONFIG)]));
   });
 
-  it('allows Cowork tools, asks with the given rules, and denies nothing', () => {
+  it('allows Cowork tools, asks with the given rules, and denies nothing where the send gate holds', () => {
     const rules = buildAskRules(['linear']);
     const settings = buildSessionSettings(input({ asks: { rules, readGate: null } }));
     expect(settings.permissions).toEqual({ allow: [COWORK_ALLOW_RULE], ask: rules });
@@ -204,18 +247,19 @@ describe('buildSessionSettings', () => {
 
   /* An agent that starts in auto mode gets the read gate after the tool
      gate, and Claude Code runs both for a Linear or GitHub tool. */
-  it('adds the read gate as a second PreToolUse entry, with disableAllHooks false, and changes no other hook', () => {
+  it('adds the read gate as a second PreToolUse entry, before the send gate, and changes no other hook', () => {
     const gate = readGate(['linear']);
     const without = buildSessionSettings(input());
     const settings = buildSessionSettings(input({ asks: { rules: ['mcp__cowork__pr_create_draft'], readGate: gate } }));
-    expect(settings.hooks.PreToolUse).toEqual([...without.hooks.PreToolUse!, gate]);
+    expect(settings.hooks.PreToolUse).toEqual([without.hooks.PreToolUse![0], gate, SEND_GATE]);
     expect({ ...settings.hooks, PreToolUse: without.hooks.PreToolUse }).toEqual(without.hooks);
     expect(settings.permissions).toEqual({ allow: [COWORK_ALLOW_RULE], ask: ['mcp__cowork__pr_create_draft'] });
     const commands = Object.values(settings.hooks).flatMap((matchers) => matchers!.flatMap((matcher) => matcher.hooks.map((hook) => hook.command)));
-    expect(new Set(commands)).toEqual(new Set([hookCommand(HOME, FOLDER), join(HOME, 'bin', 'cowork-mail'), READ_GATE_COMMAND]));
+    expect(new Set(commands)).toEqual(new Set([
+      hookCommand(HOME, FOLDER), join(HOME, 'bin', 'cowork-mail'), READ_GATE_COMMAND, sendGateCommand(HOME, FOLDER, CLAUDE_CONFIG),
+    ]));
     expect(settings.disableAllHooks).toBe(false);
-    expect(Object.keys(settings)).toEqual(['hooks', 'disableAllHooks', 'permissions', 'env']);
-    expect(without).not.toHaveProperty('disableAllHooks');
+    expect(Object.keys(settings)).toEqual(['hooks', 'disableAllHooks', 'isolatePeerMachines', 'permissions', 'env']);
   });
 
   it('sends telemetry to the sidecar on loopback when Cowork owns it', () => {
@@ -244,7 +288,7 @@ describe('buildSessionSettings', () => {
   it('sets nothing else: no status line, model, login variable or usage-limit choice', () => {
     for (const telemetry of [input().telemetry, { choice: 'user_exporter' } as const]) {
       const settings = buildSessionSettings(input({ telemetry }));
-      expect(Object.keys(settings).sort()).toEqual(['env', 'hooks', 'permissions']);
+      expect(Object.keys(settings).sort()).toEqual(['disableAllHooks', 'env', 'hooks', 'isolatePeerMachines', 'permissions']);
       for (const key of Object.keys(settings.env)) {
         expect(key).toMatch(/^(CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS|CLAUDE_CODE_ENABLE_TELEMETRY|OTEL_[A-Z_]+)$/);
       }

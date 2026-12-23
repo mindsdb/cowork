@@ -114,7 +114,7 @@ The work item's page shows a card headed **Plan**, with the kind of work and the
 
 ## 7. Answer the asks
 
-Each question or approval waits for you in three places: the **Inbox** (⌘1) under **Needs you**, the work item's own page, and a bar at the top of the agent's page, headed "1 waiting on you". Answer it in any one of them. For a small fix, the asks come in this order:
+Each question or approval waits for you in three places: the **Inbox** (⌘1) under **Needs you**, the work item's own page, and a bar at the top of the agent's page, headed "1 needs you". Answer it in any one of them. For a small fix, the asks come in this order:
 
 | The ask | What it asks you | What to click |
 | :-- | :-- | :-- |
@@ -144,7 +144,7 @@ Only members of the mindsdb organization on GitHub can push to the sample. For a
 
 ## 8. See the result
 
-- **The Inbox** (⌘1) shows the work item's row, its asks, and what waits on you.
+- **The Inbox** (⌘1) shows the work item's row, its asks, and what needs you.
 - **The work item's page** shows each agent and its state. Build writes a note on what it changed into the work item's description.
 - **Agents** (⌘2) shows each agent's **Chat**, **Terminal** and **Messages**, and the skills it loaded at launch.
 - **The Library** (⌘3) holds the pages the agents write, by kind: **Findings**, **Plans**, **Answers** and **Project notes**.
@@ -250,7 +250,7 @@ A harness is the agent program that runs the work, and who pays for it:
 - **Codex · your sign-in** runs your own Codex, on your ChatGPT plan or key.
 - **Anton** runs MindsHub's own agent. General ships on it.
 
-**Manual** waits on you at every ask. **Auto** answers the asks it can for agents that run on MindsHub: Build, Debug and Review plans and sign-offs, the next agent's start, and a question that comes with a suggested answer. Auto never answers Plan's sign-off or a command ask, and never answers for an agent on your own sign-in. Anything that reaches other people, such as a pull request, always waits on you.
+**Manual** needs you at every ask. **Auto** answers the asks it can for agents that run on MindsHub: Build, Debug and Review plans and sign-offs, the next agent's start, and a question that comes with a suggested answer. Auto never answers Plan's sign-off or a command ask, and never answers for an agent on your own sign-in. Anything that reaches other people, such as a pull request, always waits on you.
 
 ## 13. Talk to the coordinator
 
@@ -286,7 +286,7 @@ The coordinator messages Build, and Build's **Messages** tab lists the message. 
 
 The coordinator talks to every work item in the project. With two work items open, ask it to tell each one's running agent what the other one changes, and whether they touch the same files. It messages each work item's agent, and answers you with a table of both work items and their files. The sample's [README](https://github.com/mindsdb/factory-sample#run-two-work-items-with-one-coordinator) walks through it.
 
-![The coordinator's answer about two work items, with both items waiting on you marked 1, the table of each item's files marked 2 and the Load panel's two running agents marked 3](images/20-coordinator-two-items.png)
+![The coordinator's answer about two work items, with both items that need you marked 1, the table of each item's files marked 2 and the Load panel's two running agents marked 3](images/20-coordinator-two-items.png)
 
 Each work item's agent gets the coordinator's message in its **Messages** tab:
 

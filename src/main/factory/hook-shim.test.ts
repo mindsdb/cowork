@@ -6,7 +6,8 @@ import { dirname, join } from 'node:path';
 import { finished } from 'node:stream/promises';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { UNCHECKED_DENY } from './codex-shell-check';
-import { installCodexShellHelper, installHookShim, installOtelHeadersHelper, packagedRelayClient } from './hook-shim';
+import { installCodexShellHelper, installHookShim, installOtelHeadersHelper, installSendGateHelper, packagedRelayClient } from './hook-shim';
+import { SEND_UNCHECKED, sendDeny } from './send-gate';
 
 /* How a run of a hook command ended: its exit status, its output, and the
    error code of the write of its stdin, such as EPIPE when the command
@@ -140,6 +141,24 @@ describe.skipIf(process.platform === 'win32')('the shim’s Codex branch', () =>
     rmSync(relay); // A staging preview can replace the app at the same path.
     expect((await call('cowork-hook', ['claude', home])).stdout).toBe('');
     expect(JSON.parse((await call('cowork-codex-shell', [])).stdout)).toEqual(UNCHECKED_DENY);
+  });
+
+  it("runs the packaged send gate with the app's switch and its three folders, and denies once the app is gone", async () => {
+    const exe = join(home, "Factory's Preview.app", 'Contents', 'MacOS', 'Preview');
+    const relay = packagedRelayClient(exe);
+    for (const file of [exe, relay]) mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(relay, '', { mode: 0o700 });
+    const folders = [join(home, "a session's folder"), join(home, 'tab config'), join(home, '.claude')];
+    /* Prints the allow line only for the arguments the gate should pass. */
+    writeFileSync(exe, [
+      '#!/bin/sh', 'test -z "$ELECTRON_RUN_AS_NODE$NODE_OPTIONS" || exit 10', '/bin/cat >/dev/null',
+      `test "$1|$2|$3|$4|$5|$#" = "--cowork-factory-hook|send-gate|${folders.join('|')}|5" && printf 'cowork-send-gate allow'`,
+    ].join('\n'), { mode: 0o700 });
+    installSendGateHelper(home, exe, '--cowork-factory-hook');
+    const call = () => runHook(join(home, 'bin', 'cowork-send-gate'), folders, large, { NODE_OPTIONS: 'fixture' });
+    expect(await call()).toEqual({ status: 0, stdout: '', stderr: '', error: null });
+    rmSync(exe);
+    expect(await call()).toEqual({ status: 0, stdout: JSON.stringify(sendDeny(SEND_UNCHECKED)), stderr: '', error: null });
   });
 
   /* Runs the shim as Codex runs a hook, with `input` on its stdin, and

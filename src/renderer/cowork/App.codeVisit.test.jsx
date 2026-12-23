@@ -152,7 +152,7 @@ it('keeps A and ? in Code after leaving an open Factory Inbox', async () => {
     } })];
   render(<App />);
   // The Inbox lives in Factory, so the visit goes through Factory's switch.
-  // An open ask names the waiting in the button: "Factory, something waits on you".
+  // An open ask names the waiting in the button: "Factory, something needs you".
   await switchTo(user, /^Factory/);
   await user.click(await screen.findByRole('button', { name: 'Inbox, 1 open ask' }));
   await screen.findByRole('tablist', { name: 'Work items' });

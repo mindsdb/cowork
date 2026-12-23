@@ -2577,6 +2577,20 @@ describe("the app launcher's trust write", () => {
   });
 });
 
+it.skipIf(process.platform === 'win32')("installs a send gate that runs this build's compiled helper", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'send-gate-wiring-'));
+  try {
+    registerFactoryLaunchIpc(() => null);
+    if (!wiring.deps) throw new Error('the app launcher was not built');
+    wiring.deps.installSendGate(home);
+    const script = fs.readFileSync(path.join(home, 'bin', 'cowork-send-gate'), 'utf8');
+    expect(script).toContain(path.join(__dirname, 'cowork-hook.js'));
+    expect(script).toContain(process.execPath);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
 describe("the app launcher's editor mode reader", () => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'editor-mode-wiring-')));
   const home = path.join(root, 'home');

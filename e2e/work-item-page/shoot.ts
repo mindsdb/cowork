@@ -36,6 +36,13 @@ const openAnswer = async (page: Page) => {
   await expect(page.getByRole('dialog', { name: 'What Build asks' })).toBeVisible();
 };
 
+/* The page's More menu, then Close: the dialog as the close's check fills it. */
+async function openClose(page: Page) {
+  await page.locator('.factory-wi').getByRole('button', { name: 'More' }).click();
+  await page.getByRole('menuitem', { name: /^Close/ }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+}
+
 const SHOTS: Shot[] = [
   { board: 'WI-A3-Overview', scene: 'wi-asks', tab: 'Overview', before: openAnswer },
   { board: 'WI-A6-Terminal', scene: 'wi-asks', tab: 'Terminal' },
@@ -51,8 +58,14 @@ const SHOTS: Shot[] = [
       await expect(page.getByRole('dialog', { name: 'Build’s picks' })).toBeVisible();
     },
   },
-  /* Build's two done steps fold, as the board's seven do (seven need skill
-     steps, ENG-5796). The fold opens in the shot after it. */
+  {
+    board: 'WI-A2-Steps', scene: 'wi-design-stop', tab: 'Overview',
+    before: async page => {
+      await page.getByRole('button', { name: 'Answer', exact: true }).click();
+      await expect(page.getByRole('dialog', { name: 'What Plan asks' })).toBeVisible();
+    },
+  },
+  /* The two shots show the seven completed steps folded and expanded. */
   { board: 'WI-A5-HandOff-Long', scene: 'wi-handoff-long', tab: 'Overview' },
   {
     board: 'WI-A5-HandOff-Long-Fold', scene: 'wi-handoff-long', tab: 'Overview', width: 1200,
@@ -117,6 +130,10 @@ const SHOTS: Shot[] = [
     },
   },
   { board: 'WI-SentBack-Strip-Overview', scene: 'wi-sent-back', tab: 'Overview' },
+  { board: 'R10-Close-States-eng5781', scene: 'wi-review-sign-off', tab: 'Overview', height: 1040, before: openClose },
+  /* Build signed off, before Review starts: no board draws it. */
+  { board: 'Stages-SignedOff', scene: 'wi-signed-off', tab: 'Overview' },
+  { board: 'Stages-SignedOff-Details', scene: 'wi-signed-off', tab: 'Details' },
 ];
 
 /* The first load compiles the page's modules on a cold server. */

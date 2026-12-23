@@ -26,6 +26,8 @@
     "cycleBody": "{chain}. Correggi una delle competenze nella libreria, poi riprova.",
     "openLibrary": "Apri la libreria delle competenze",
     "checkFailed": "Impossibile verificare le competenze per questo avvio",
+    "skill_step_invalid": "{name} contiene una dichiarazione di passaggio non valida.",
+    "skill_step_reserved": "{name} mantiene il passaggio di Factory {parent}.",
     "skill_disabled": "{parent}: {name} è disattivata in questo progetto.",
     "skill_depth": "{parent}: {name} dista più di quattro passaggi e non verrà caricata.",
     "skill_entry_budget": "La voce di catalogo di {name} supera i 1.536 caratteri. L’ambiente può abbreviare la descrizione.",
