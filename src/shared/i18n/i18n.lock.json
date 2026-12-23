@@ -157421,70 +157421,70 @@
   },
   "factory:notifications.settings.badge": {
     "de": {
-      "from": "d81b000224c7",
-      "text": "861666694079"
+      "from": "52e81cab7e74",
+      "text": "4f1f425608b0"
     },
     "es": {
-      "from": "d81b000224c7",
-      "text": "5c18f28a91ca"
+      "from": "52e81cab7e74",
+      "text": "a763de22404a"
     },
     "fr": {
-      "from": "d81b000224c7",
-      "text": "86a670049915"
+      "from": "52e81cab7e74",
+      "text": "89ef908f08e2"
     },
     "it": {
-      "from": "d81b000224c7",
-      "text": "3121c4807023"
+      "from": "52e81cab7e74",
+      "text": "1291f6ca3e80"
     },
     "ja": {
-      "from": "d81b000224c7",
-      "text": "540298453c91"
+      "from": "52e81cab7e74",
+      "text": "09eac3ef7c71"
     },
     "ko": {
-      "from": "d81b000224c7",
-      "text": "9c1e7dfea9c8"
+      "from": "52e81cab7e74",
+      "text": "29fa4d6a3eb4"
     },
     "pt-BR": {
-      "from": "d81b000224c7",
-      "text": "d72b0470a3e3"
+      "from": "52e81cab7e74",
+      "text": "28214629fe62"
     },
     "zh-CN": {
-      "from": "d81b000224c7",
-      "text": "79294ef93235"
+      "from": "52e81cab7e74",
+      "text": "5498423ace24"
     }
   },
   "factory:notifications.settings.badgeHelp": {
     "de": {
-      "from": "5023e6d88067",
-      "text": "441b3ae028d4"
+      "from": "fbea7dd92157",
+      "text": "8fe1bea2012d"
     },
     "es": {
-      "from": "5023e6d88067",
-      "text": "6d000874133f"
+      "from": "fbea7dd92157",
+      "text": "9d88377941ea"
     },
     "fr": {
-      "from": "5023e6d88067",
-      "text": "11415aab63ca"
+      "from": "fbea7dd92157",
+      "text": "e9ecce101d53"
     },
     "it": {
-      "from": "5023e6d88067",
-      "text": "93b8c06bf812"
+      "from": "fbea7dd92157",
+      "text": "132eae4cd433"
     },
     "ja": {
-      "from": "5023e6d88067",
-      "text": "777707305664"
+      "from": "fbea7dd92157",
+      "text": "b524d644de4e"
     },
     "ko": {
-      "from": "5023e6d88067",
-      "text": "eb0554a9f622"
+      "from": "fbea7dd92157",
+      "text": "1486594b69ab"
     },
     "pt-BR": {
-      "from": "5023e6d88067",
-      "text": "6cae95d4cc35"
+      "from": "fbea7dd92157",
+      "text": "5534501d7c51"
     },
     "zh-CN": {
-      "from": "5023e6d88067",
-      "text": "5f84801e6961"
+      "from": "fbea7dd92157",
+      "text": "634366e8b983"
     }
   },
   "factory:notifications.settings.dock": {

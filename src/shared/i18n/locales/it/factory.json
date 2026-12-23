@@ -56,8 +56,8 @@
       "notesHelp": "Dopo l’invio di note da una pagina della libreria.",
       "parts": "Una parte è completata",
       "partsHelp": "Quando Build divide il lavoro in parti.",
-      "badge": "Mostra quante richieste attendono una risposta",
-      "badgeHelp": "Le schede delle regole non contano perché non bloccano il lavoro.",
+      "badge": "Mostra un punto quando ci sono richieste in attesa di una tua risposta",
+      "badgeHelp": "Le schede delle regole non lo attivano perché non bloccano il lavoro.",
       "loadFailed": "Impossibile caricare le impostazioni delle notifiche.",
       "saveFailed": "Impossibile salvare la modifica. Riprova."
     },

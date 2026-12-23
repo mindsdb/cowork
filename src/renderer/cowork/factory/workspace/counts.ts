@@ -13,8 +13,8 @@ export function hasCount(n: number | null | undefined): n is number {
 /**
  * Factory's counts, read from the Inbox the window loads whenever Factory is
  * offered (useFactoryWindow), so the switch's dot stays live in Cowork and Code.
- * The open-ask count is the Dock badge's: countOpenFactoryAsks over the same
- * snapshot. The agents counts wait for the first snapshot: the running agents
+ * The open-ask count is the one that lights the Dock's dot: countOpenFactoryAsks
+ * over the same snapshot. The agents counts wait for the first snapshot: the running agents
  * and, among them, the ones in Needs you, from one agentsLoad pass. The Coordinator
  * row's dot shows while `waitingProject`, waitingCoordinatorProject's answer,
  * names a project, which the row then opens.

@@ -56,8 +56,8 @@
       "notesHelp": "Nachdem Sie Notizen von einer Bibliotheksseite gesendet haben.",
       "parts": "Ein Teil ist fertig",
       "partsHelp": "Wenn Build die Arbeit in Teile aufteilt.",
-      "badge": "Anzahl der offenen Anfragen anzeigen",
-      "badgeHelp": "Regelkarten zählen nicht, da sie nichts blockieren.",
+      "badge": "Punkt anzeigen, solange Anfragen auf Sie warten",
+      "badgeHelp": "Regelkarten lösen ihn nicht aus, da sie nichts blockieren.",
       "loadFailed": "Mitteilungseinstellungen konnten nicht geladen werden.",
       "saveFailed": "Änderung konnte nicht gespeichert werden. Versuchen Sie es erneut."
     },

@@ -56,8 +56,8 @@
       "notesHelp": "Después de enviar notas desde una página de la biblioteca.",
       "parts": "Se termina una parte",
       "partsHelp": "Cuando Build divide el trabajo en partes.",
-      "badge": "Mostrar cuántas solicitudes esperan tu respuesta",
-      "badgeHelp": "Las tarjetas de reglas no cuentan porque no bloquean el trabajo.",
+      "badge": "Mostrar un punto mientras haya solicitudes que esperan tu respuesta",
+      "badgeHelp": "Las tarjetas de reglas no lo activan porque no bloquean el trabajo.",
       "loadFailed": "No se pudo cargar la configuración de notificaciones.",
       "saveFailed": "No se pudo guardar el cambio. Inténtalo de nuevo."
     },
