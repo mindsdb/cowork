@@ -337,6 +337,15 @@ const state = askCase === 'tab' || askCase === 'still'
     ...(askCase === 'still' && { sent_at: open.opened_at, decision: 'allow_once' }),
   })) }
   : groups;
+// The row-menu fixture has no desktop process. A confirmed Stop updates its next state read.
+export function stopRowMenuAgent(sessionId: string, launchSeq: number, workItemId: string) {
+  const agent = state.sessions.find(row => row.session_id === sessionId && row.launch_seq === launchSeq && row.work_item_id === workItemId);
+  if (!agent) return false;
+  agent.state = 'stopped';
+  agent.group = 'stopped';
+  return true;
+}
+
 const answer = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
 /* The to-do boards' routes: Capture's Add, which lists the new Draft to-do
    on the next read, the toast's Undo, a to-do's comments, and the tray's
