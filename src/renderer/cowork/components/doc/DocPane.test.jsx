@@ -6,7 +6,8 @@ import userEvent from '@testing-library/user-event';
 
 vi.mock('./docApi');
 
-import DocPane, { deletionNotice, exportChoices, headerCorner, writeErrorText } from './DocPane';
+import DocPane, { deletionNotice, exportChoices, writeErrorText } from './DocPane';
+import { headerCorner } from '../layout/headerCorner';
 import * as api from './docApi';
 import { host } from '../../../platform/host';
 import { COMMIT_MS } from './EditableText';

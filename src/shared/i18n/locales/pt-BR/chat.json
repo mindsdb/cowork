@@ -89,7 +89,9 @@
       "openLinkTooltip": "Abrir o link do artefato em uma nova aba",
       "updatedSeeBelow": "Isto foi atualizado. Veja a versão mais recente abaixo.",
       "previewThisVersion": "Visualizar esta versão",
-      "hideVersionPreview": "Ocultar esta versão"
+      "hideVersionPreview": "Ocultar esta versão",
+      "showing": "Aberto",
+      "kindOpen": "{kind} · aberto ao lado do chat"
     },
     "kinds": {
       "provider": "Provedor",
@@ -506,14 +508,17 @@
     "duration": "duração:",
     "arguments": "Argumentos",
     "code": "Código",
-    "args": "Args",
     "packages": "pacotes:",
     "output": "Saída",
     "stderr": "Stderr",
-    "hideArgs": "Ocultar args",
-    "showArgs": "Mostrar args",
-    "hideCode": "Ocultar código",
-    "showCode": "Mostrar código"
+    "showMore": "Mostrar mais",
+    "showLess": "Mostrar menos",
+    "copyCode": "Copiar código",
+    "copyArguments": "Copiar argumentos",
+    "copyOutput": "Copiar saída",
+    "copyStderr": "Copiar stderr",
+    "copied": "Copiado",
+    "copyFailed": "Não foi possível copiar"
   },
   "figure": {
     "kinds": {

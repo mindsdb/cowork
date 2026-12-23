@@ -35,20 +35,21 @@ export function ArtifactHtmlComparison({
     () => (afterDocument == null ? '' : limitArtifactFrames(afterDocument)),
     [afterDocument],
   );
+  // `model` is null while `pending` waits for the documents' base.
   // The summary follows the change the user has stepped to.
-  const currentChange = model.changes[changeIndex] || null;
+  const currentChange = model?.changes[changeIndex] || null;
 
   // Each frame scrolls itself to the numbered change and flashes it. A change
   // that exists on one side only (an addition or removal) moves that side.
   const showChange = useCallback((index, frames = [beforeFrameRef.current, afterFrameRef.current]) => {
-    const change = model.changes[index];
+    const change = model?.changes[index];
     if (!change) return;
     for (const frame of frames) {
       const present = frame === beforeFrameRef.current ? change.inBefore : change.inAfter;
       if (!present) continue;
       frame?.contentWindow?.postMessage({
         source: HTML_COMPARISON_PARENT_SOURCE,
-        token: model.token,
+        token: model?.token,
         type: 'goto',
         index,
       }, '*');
@@ -74,14 +75,14 @@ export function ArtifactHtmlComparison({
       const message = event.data;
       // Same channel identity as the visual editor: the token injected before
       // artifact scripts run, not the WindowProxy, which Electron may swap.
-      if (message?.source !== HTML_COMPARISON_SOURCE || message.token !== model.token) return;
+      if (!model || message?.source !== HTML_COMPARISON_SOURCE || message.token !== model.token) return;
       if (message.type === 'step' && (message.direction === 1 || message.direction === -1)) {
         onStep?.(message.direction);
       }
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [model.token, onStep]);
+  }, [model, onStep]);
 
   return (
     <div className="artifact-visual-compare">

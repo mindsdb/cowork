@@ -89,7 +89,9 @@
       "openLinkTooltip": "아티팩트 링크를 새 탭에서 엽니다",
       "updatedSeeBelow": "업데이트되었습니다. 최신 버전은 아래에 있습니다.",
       "previewThisVersion": "이 버전 미리 보기",
-      "hideVersionPreview": "이 버전 숨기기"
+      "hideVersionPreview": "이 버전 숨기기",
+      "showing": "표시 중",
+      "kindOpen": "{kind} · 채팅 옆에 열림"
     },
     "kinds": {
       "provider": "공급자",
@@ -506,14 +508,17 @@
     "duration": "소요 시간:",
     "arguments": "인수",
     "code": "코드",
-    "args": "인수",
     "packages": "패키지:",
     "output": "출력",
     "stderr": "Stderr",
-    "hideArgs": "인수 숨기기",
-    "showArgs": "인수 보기",
-    "hideCode": "코드 숨기기",
-    "showCode": "코드 보기"
+    "showMore": "더 보기",
+    "showLess": "간단히 보기",
+    "copyCode": "코드 복사",
+    "copyArguments": "인수 복사",
+    "copyOutput": "출력 복사",
+    "copyStderr": "Stderr 복사",
+    "copied": "복사됨",
+    "copyFailed": "복사할 수 없음"
   },
   "figure": {
     "kinds": {

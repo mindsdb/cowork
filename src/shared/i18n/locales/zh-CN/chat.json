@@ -89,7 +89,9 @@
       "openLinkTooltip": "在新标签页中打开产物的链接",
       "updatedSeeBelow": "已更新。最新版本见下方。",
       "previewThisVersion": "预览此版本",
-      "hideVersionPreview": "隐藏此版本"
+      "hideVersionPreview": "隐藏此版本",
+      "showing": "正在显示",
+      "kindOpen": "{kind} · 已在对话旁打开"
     },
     "kinds": {
       "provider": "提供商",
@@ -506,14 +508,17 @@
     "duration": "时长：",
     "arguments": "参数",
     "code": "代码",
-    "args": "参数",
     "packages": "包：",
     "output": "输出",
     "stderr": "Stderr",
-    "hideArgs": "隐藏参数",
-    "showArgs": "显示参数",
-    "hideCode": "隐藏代码",
-    "showCode": "显示代码"
+    "showMore": "显示更多",
+    "showLess": "收起",
+    "copyCode": "复制代码",
+    "copyArguments": "复制参数",
+    "copyOutput": "复制输出",
+    "copyStderr": "复制 Stderr",
+    "copied": "已复制",
+    "copyFailed": "无法复制"
   },
   "figure": {
     "kinds": {

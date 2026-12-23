@@ -253,9 +253,7 @@ export function serverTokenListener(deps: ServerTokenListenerDeps): ServerTokenL
           && deps.viteProxyPort === deps.serverPort();
         const toServer = isDirectServerCall || isViteProxiedApiCall;
         /* A `localhost` name is cancelled by the same rule but never gets the
-           token. An artifact frame may still use one within its own routes:
-           in dev the renderer points a fullstack app's frame at the window's
-           own host name. */
+           token. An artifact frame may still use one within its own routes. */
         if (toServer || isServerAlias(url, deps.serverPort())) {
           const decision = decide(access, details.method, url);
           if (!decision.send) {

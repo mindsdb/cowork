@@ -34,6 +34,9 @@ vi.mock('../components/artifact', () => ({
   ArtifactViewer: ({ open, artifact }) => (open ? <div data-testid="artifact-viewer">{artifact?.title}</div> : null),
 }));
 
+vi.mock('../components/artifact/ArtifactPane', () => ({
+  ArtifactPane: ({ artifact }) => <div data-testid="artifact-pane">{artifact.title}</div>,
+}));
 vi.mock('../components/thinking/ScratchpadModal', () => ({
   ScratchpadModal: ({ open, focusStepId }) => (open ? <div data-testid="scratchpad">{focusStepId}</div> : null),
 }));
@@ -82,13 +85,14 @@ async function openRow(user, label) {
 beforeEach(() => { openPath.mockReset(); });
 
 describe('thinking-block rows for created objects', () => {
-  it('opens the artifact viewer from an artifact row', async () => {
+  it('opens the artifact beside the chat from an artifact row', async () => {
     const user = userEvent.setup();
     render(<ChatView task={task([cell, artifact])} />);
 
     await openRow(user, 'Signups dashboard');
 
-    expect(screen.getByTestId('artifact-viewer')).toHaveTextContent('Signups dashboard');
+    expect(screen.getByTestId('artifact-pane')).toHaveTextContent('Signups dashboard');
+    expect(screen.queryByTestId('artifact-viewer')).toBeNull();
     expect(screen.queryByTestId('scratchpad')).toBeNull();
   });
 
