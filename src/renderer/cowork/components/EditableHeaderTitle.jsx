@@ -21,7 +21,7 @@ export default function EditableHeaderTitle({
   if (!onRename) return <span className={className} title={title}>{title}</span>;
   if (editing) {
     return (
-      <input
+      <input /* ds-ignore: inline rename that takes the header's own type and size */
         ref={focusOnOpen}
         className={`${className} ${inputClassName}`.trim()}
         defaultValue={title}

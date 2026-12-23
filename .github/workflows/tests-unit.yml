@@ -160,7 +160,7 @@ jobs:
         with:
           command: npm ci --ignore-scripts
       - run: npm run lint
-      - run: node --test scripts/lint-suppressions.test.mjs scripts/dev-computer-helper.test.mjs
+      - run: node --test scripts/lint-suppressions.test.mjs scripts/dev-computer-helper.test.mjs scripts/check-design-system.test.mjs
       - name: Check and summarize lint suppressions
         # On a pull request HEAD is the merge commit, so its first parent is the
         # base branch as it stood when the merge was computed: the one commit the
@@ -204,6 +204,8 @@ jobs:
         run: npm run test:inspectable-copy
       - name: Cowork purity guard (no direct bridge access)
         run: npm run check:cowork-purity
+      - name: Design-system ratchet
+        run: npm run check:design-system
       - name: Translations in step with English (ENG-4149)
         run: npm run check:i18n
       - name: Translation check rules

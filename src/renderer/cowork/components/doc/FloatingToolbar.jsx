@@ -37,8 +37,8 @@ export default function FloatingToolbar({ toolbar, canFormat, canAsk, onLinkMode
   const place = { rect: toolbar.rect, side: 'above', align: 'center', gap: 8, className: 'doc-float' };
   if (toolbar.mode === 'link') {
     return (
-      <FloatPanel {...place} role="dialog" aria-label={t('format.addLink')}>
-        <input className="doc-float__input" autoFocus aria-label={t('format.linkAddress')} placeholder={t('format.linkPlaceholder')} value={href}
+      <FloatPanel {...place} role="dialog" /* ds-ignore: non-modal link box over the selection */ aria-label={t('format.addLink')}>
+        <input /* ds-ignore: doc field; .field-input would restyle it */ className="doc-float__input" autoFocus aria-label={t('format.linkAddress')} placeholder={t('format.linkPlaceholder')} value={href}
           onChange={(e) => setHref(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (href.trim()) link(href.trim()); } if (e.key === 'Escape') onClose(); }} />
       </FloatPanel>

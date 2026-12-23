@@ -433,7 +433,7 @@ function ProjectDetail({
               className="flex items-center gap-1 min-w-0 flex-[1_1_0] [-webkit-app-region:no-drag]"
             >
               {editing ? (
-                <input
+                <input /* ds-ignore: inline-rename field sized to the crumb */
                   ref={renameInputRef}
                   type="text"
                   defaultValue={projectEditableName(project)}

@@ -172,7 +172,7 @@ function useProjectSlots({
   };
 
   const title = editing ? (
-    <input
+    <input /* ds-ignore: inline rename that keeps the card title's type and size */
       ref={renameInputRef}
       type="text"
       defaultValue={projectEditableName(project)}

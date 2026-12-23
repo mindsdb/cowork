@@ -141,7 +141,7 @@ function InlineCommentEdit({ words, onSave, onCancel }) {
     node.style.height = `${Math.min(160, node.scrollHeight)}px`;
   }, [value]);
   return (
-    <textarea
+    <textarea /* ds-ignore: auto-growing inline edit; .field-textarea's min-height breaks it */
       ref={ref}
       className="artifact-inline-comment-edit"
       aria-label={t('comments.card.editAriaLabel')}
