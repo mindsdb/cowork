@@ -117,6 +117,19 @@ describe('computer-map.1 L1/L2: the focused window', () => {
     expect(find(b)).toBe(find(a));
   });
 
+  it('a web page\'s landmarks are its panes: nav the sidebar, main the main pane, aside the detail', () => {
+    const read: RawWindowRead = { window_title: 'Chat – Example', menus: [], nodes: [
+      { k: ['w'], p: -1, role: 'AXWindow', frame: [0, 0, 1400, 900] },
+      { k: ['w', 'webarea'], p: 0, role: 'AXWebArea', frame: [0, 80, 1400, 820] },
+      { k: ['w', 'webarea', 'group:channels'], p: 1, role: 'AXGroup', subrole: 'AXLandmarkNavigation', label: 'Channels', frame: [0, 80, 260, 820] },
+      { k: ['w', 'webarea', 'group:channels', 'link:#general'], p: 2, role: 'AXLink', title: '#general', frame: [10, 100, 200, 24], actions: ['AXPress'] },
+      { k: ['w', 'webarea', 'group'], p: 1, role: 'AXGroup', subrole: 'AXLandmarkMain', frame: [260, 80, 1140, 820] },
+    ] };
+    const w = buildWindow(read, new RefTable(), { windowRef: 'W1', today: '2026-12-23', appKey: 'x' });
+    expect(w.structure.filter((s) => s.kind === 'pane').map((s) => [s.label, s.name])).toEqual([['Channels', 'sidebar'], ['', 'main']]);
+    expect(w.structure.find((s) => s.name === 'sidebar')!.scroll).toMatchObject({ first: '#general', last: '#general' });
+  });
+
   it('structure kinds by role', () => {
     expect(structureKind({ role: 'AXWindow', subrole: 'AXDialog' })).toBe('dialog');
     expect(structureKind({ role: 'AXPopover' })).toBe('dialog');

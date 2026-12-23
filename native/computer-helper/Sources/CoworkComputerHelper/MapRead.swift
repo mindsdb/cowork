@@ -40,7 +40,15 @@ enum MapRead {
         if ManualAccessibility.enable(pid) { ManualAccessibility.settle(pid) }
         let app = AXNode.application(pid: pid)
         let windows = app.windowsFocusedFirst
-        guard var window = windows.first else { return ["nodes": [], "menus": [], "truncated": false, "ms": 0, "error": "no_window"] }
+        // The window the person works in: never a tiny or off-screen helper window (an app's untitled 160x60 one),
+        // unless it is all there is.
+        let real = windows.first { w in
+            guard let f = w.frame else { return false }
+            return f.width >= 200 && f.height >= 120 && Displays.all().contains { d in
+                CGRect(x: d.x, y: d.y, width: d.widthPt, height: d.heightPt).intersects(f)
+            }
+        }
+        guard var window = real ?? windows.first else { return ["nodes": [], "menus": [], "truncated": false, "ms": 0, "error": "no_window"] }
         if !wanted.isEmpty, let named = windows.first(where: { $0.title == wanted }) { window = named }
         let focusedElement = app.focused?.element
 

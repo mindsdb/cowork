@@ -172,8 +172,13 @@ export function structureKind(n: Pick<RawNode, 'role' | 'subrole'>): StructureKi
   if (n.role === 'AXScrollArea') return 'scroll_area';
   if (n.role === 'AXWebArea') return 'web_area';
   if (LIST_ROLES.has(n.role)) return 'list';
+  // A web page's landmarks (<nav>, <main>, <aside>): its panes.
+  if (n.role === 'AXGroup' && LANDMARKS[n.subrole ?? '']) return 'pane';
   return null;
 }
+
+/** A web landmark's pane name. */
+const LANDMARKS: Record<string, 'sidebar' | 'main' | 'detail'> = { AXLandmarkNavigation: 'sidebar', AXLandmarkMain: 'main', AXLandmarkComplementary: 'detail' };
 
 const nameOf = (n: RawNode): string => clip(n.title || n.label || n.placeholder || n.ident || '', MAP_MOST.label);
 
@@ -234,7 +239,8 @@ export function buildWindow(read: RawWindowRead, refs: RefTable, { windowRef, to
     const ref = kind === 'window' ? windowRef : refs.ref('S', keyOf(n));
     structRef.set(i, ref);
     if (kind === 'window') return;
-    structure.push({ ref, kind, label: nameOf(n), parent: nearest(i) ?? windowRef, frame: n.frame ?? null, ...(n.selected ? { selected: true } : {}), ...(n.focused ? { focused: true } : {}), source: 'ax' });
+    const landmark = n.role === 'AXGroup' ? LANDMARKS[n.subrole ?? ''] : undefined;
+    structure.push({ ref, kind, label: nameOf(n), ...(landmark ? { name: landmark } : {}), parent: nearest(i) ?? windowRef, frame: n.frame ?? null, ...(n.selected ? { selected: true } : {}), ...(n.focused ? { focused: true } : {}), source: 'ax' });
   });
   // Tabs: a tab group's radio buttons or tabs, with the one selected (the value 1, or `selected`).
   nodes.forEach((n, i) => {
@@ -286,7 +292,7 @@ export function buildWindow(read: RawWindowRead, refs: RefTable, { windowRef, to
   });
   // Scroll areas: what they show, from the elements inside them; can_up/can_down from the scroll bar's value.
   for (const s of structure) {
-    if (s.kind !== 'scroll_area' && s.kind !== 'list' && s.kind !== 'sidebar') continue;
+    if (s.kind !== 'scroll_area' && s.kind !== 'list' && s.kind !== 'sidebar' && !(s.kind === 'pane' && s.name)) continue;
     const i = [...structRef.entries()].find(([, r]) => r === s.ref)?.[0];
     const n = i === undefined ? null : nodes[i];
     const holds = new Set([s.ref, ...structure.filter((x) => x.parent === s.ref).map((x) => x.ref)]);
@@ -405,7 +411,9 @@ export function mapCoverage(m: ComputerMap): CoverageRow[] {
   const w = m.window;
   if (!w) return rows;
   const els = w.elements;
-  const actionable = els.filter((e) => e.actions.length || ['button', 'link', 'row', 'cell', 'checkbox', 'switch', 'radio', 'popup', 'menubutton', 'tab', 'image'].includes(e.role));
+  // Controls a person would act on (a web page's generic groups, which Chromium gives a menu action, are none).
+  const actionable = els.filter((e) => ['button', 'link', 'row', 'cell', 'checkbox', 'switch', 'radio', 'popup', 'menubutton', 'tab', 'menuitem', 'disclosure', 'slider', 'stepper'].includes(e.role)
+    || (e.role === 'image' && e.actions.includes('press')));
   add('structure.panes_named', 'ax', w.structure.filter((s) => s.name).length > 0 ? 1 : 0, 1);
   add('structure.tabs', 'ax', w.structure.filter((s) => s.kind === 'tab').length, w.structure.filter((s) => s.kind === 'tab' || s.kind === 'tab_group').length);
   add('structure.scroll_range', 'ax', w.structure.filter((s) => s.scroll).length, w.structure.filter((s) => s.kind === 'scroll_area' || s.kind === 'sidebar' || s.kind === 'list').length);
@@ -414,7 +422,9 @@ export function mapCoverage(m: ComputerMap): CoverageRow[] {
   add('elements.label', 'vision-needed', actionable.filter((e) => !e.label).length, actionable.length);
   add('elements.frame', 'ax', els.filter((e) => e.frame).length, els.length);
   add('elements.actions', 'ax', actionable.filter((e) => e.actions.length).length, actionable.length);
-  add('elements.settable', 'ax', els.filter((e) => e.settable.length).length, els.filter((e) => ['textfield', 'textarea', 'searchfield', 'combobox', 'slider', 'checkbox', 'switch'].includes(e.role)).length);
+  const editable = els.filter((e) => ['textfield', 'textarea', 'searchfield', 'combobox', 'slider'].includes(e.role));
+  add('elements.settable', 'ax', editable.filter((e) => e.settable.includes('value')).length, editable.length);
+  add('structure.sidebar_named', 'ax', w.structure.some((s) => s.name === 'sidebar') ? 1 : 0, 1);
   add('elements.selected_state', 'ax', els.filter((e) => e.selected).length > 0 ? 1 : 0, 1);
   add('elements.dividers', 'ax', els.filter((e) => e.role === 'divider').length, els.filter((e) => e.role === 'divider').length);
   return rows;

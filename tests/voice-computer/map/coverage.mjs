@@ -39,7 +39,9 @@ for (const f of readdirSync(dir).filter((x) => x.endsWith('.json'))) {
   const d = JSON.parse(readFileSync(join(dir, f), 'utf8'));
   if (!d.map) { errors += 1; continue; }
   maps += 1;
-  const cat = categoryOf(d.app);
+  // A fixture page's case id names its app (APP-SLACK-03); the owner sets are the chat fixture, N6 the native one.
+  const id = String(d.case || '');
+  const cat = categoryOf(/^APP-/.test(id) ? id.split('-')[1] : /^N6/.test(id) && d.app !== 'Slack' ? 'ledger' : d.app);
   for (const r of mapCoverage(d.map)) {
     const key = `${cat}\u0000${r.field}\u0000${r.source}`;
     const t = totals.get(key) || { category: cat, field: r.field, source: r.source, have: 0, of: 0, maps: 0 };
