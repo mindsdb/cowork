@@ -7,8 +7,10 @@
  * failed request.
  */
 import { useState } from 'react';
+import type { SessionState } from '../../../shared/factory-contract';
 import { factoryLaunch } from '../../platform/host';
 import { useTranslation } from '../../lib/i18n';
+import { INACTIVE_SESSION_STATES } from './inbox/inboxModel';
 
 export type StopNowState = 'ready' | 'sending' | 'accepted' | 'failed';
 
@@ -20,11 +22,12 @@ export interface StopNowOptions {
 }
 
 /* Stop and Stop now for one agent, sharing the state of the latest request.
-   `stopped` says the agent reads Stopped: an accepted request is over then,
-   so its line goes and stays gone once the agent resumes. */
-export function useStopRequests(sessionId: string, stopped = false) {
+   Once the agent's own state (`agentState`) says it no longer runs, an
+   accepted request is over, so its line goes and stays gone once the agent
+   resumes. */
+export function useStopRequests(sessionId: string, agentState: SessionState | null = null) {
   const [state, setState] = useState<StopNowState>('ready');
-  if (stopped && state === 'accepted') setState('ready');
+  if (state === 'accepted' && agentState !== null && INACTIVE_SESSION_STATES.has(agentState)) setState('ready');
   async function send(request: () => Promise<boolean>) {
     setState('sending');
     try {

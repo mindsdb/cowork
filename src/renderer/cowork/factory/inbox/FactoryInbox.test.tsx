@@ -3192,6 +3192,7 @@ describe("the coordinators' requests", () => {
     await row.findByText(/^Written by /);
     await userEvent.click(row.getByRole('button', { name: 'Restart' }));
     expect(await row.findByRole('alert')).toHaveTextContent('Its Terminal holds text that wasn’t sent.');
+    expect(row.getByRole('button', { name: 'Open Terminal' })).toBeEnabled();
   });
 
   it('says that an action of the row failed, without a card to check', async () => {

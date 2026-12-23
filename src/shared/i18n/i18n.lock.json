@@ -195091,6 +195091,40 @@
       "text": "418eb5c49dd0"
     }
   },
+  "factoryAgents:resumeNote.held.prompt_unknown": {
+    "de": {
+      "from": "ac2bda4d5d91",
+      "text": "4652b5e079e0"
+    },
+    "es": {
+      "from": "ac2bda4d5d91",
+      "text": "3236a8ec11a4"
+    },
+    "fr": {
+      "from": "ac2bda4d5d91",
+      "text": "22948efd5547"
+    },
+    "it": {
+      "from": "ac2bda4d5d91",
+      "text": "099f76189358"
+    },
+    "ja": {
+      "from": "ac2bda4d5d91",
+      "text": "537ddcf96ec5"
+    },
+    "ko": {
+      "from": "ac2bda4d5d91",
+      "text": "bc58f57d5007"
+    },
+    "pt-BR": {
+      "from": "ac2bda4d5d91",
+      "text": "b6ba0f591d95"
+    },
+    "zh-CN": {
+      "from": "ac2bda4d5d91",
+      "text": "53c58e81690c"
+    }
+  },
   "factoryAgents:resumeNote.held.terminal_busy": {
     "de": {
       "from": "4ccacca47b6c",
