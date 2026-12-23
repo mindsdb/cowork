@@ -115,6 +115,13 @@ export function coworkCodexShellPath(accountHome: string): string {
   return join(accountHome, 'bin', CODEX_SHELL_HELPER);
 }
 
+/* The helper a Claude Code tab's send gate runs before each SendMessage and
+   SendFile (installSendGateHelper() in hook-shim.ts). */
+export const SEND_GATE_HELPER = 'cowork-send-gate';
+export function coworkSendGatePath(accountHome: string): string {
+  return join(accountHome, 'bin', SEND_GATE_HELPER);
+}
+
 /* The helper a Codex tab's telemetry runs for its Authorization header
    (hook-shim.ts installs it). */
 export function coworkOtelHeadersPath(accountHome: string): string {

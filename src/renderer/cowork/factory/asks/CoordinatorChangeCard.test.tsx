@@ -86,7 +86,7 @@ describe('before Apply', () => {
   it("ticks each row as the coordinator chose, says what it does, and applies the ticked rows", async () => {
     const { onAnswer } = renderCard(card([raise, combine]));
     const group = screen.getByRole('group', { name: 'Changes the coordinator proposes' });
-    expect(within(group).getByRole('heading', { name: 'Plan · waits on you' })).toBeVisible();
+    expect(within(group).getByRole('heading', { name: 'Changes · Needs you' })).toBeVisible();
     expect(raiseBox()).toBeChecked();
     expect(combineBox()).not.toBeChecked();
     /* Work item 12 sits under work item 13 and 14 at medium priority, and high priority puts it first. */

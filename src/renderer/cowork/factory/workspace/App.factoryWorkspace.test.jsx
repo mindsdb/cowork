@@ -491,7 +491,7 @@ describe('Factory on the switch', { timeout: 30_000 }, () => {
     expect(within(nav).getAllByRole('button', { name: /^New work item/ })).toHaveLength(1);
     expect(within(nav).getByText('New')).toBeVisible();
     expect(screen.getByRole('heading', { name: 'Start in general-id' })).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Factory, something waits on you' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Factory, something needs you' })).toBeNull();
     // Cowork's own navigation is not on screen in Factory: these are Factory's rows alone.
     expect(screen.getAllByRole('button', { name: 'Projects' })).toEqual([within(nav).getByRole('button', { name: 'Projects' })]);
   });
@@ -630,7 +630,7 @@ describe('Factory on the switch', { timeout: 30_000 }, () => {
 // The amber dot and the Inbox count read the Inbox's open-ask count, the
 // Dock badge's, which App loads while Factory is offered, even unopened.
 describe('the open-ask count', { timeout: 30_000 }, () => {
-  const dotted = () => screen.queryAllByRole('button', { name: 'Factory, something waits on you' });
+  const dotted = () => screen.queryAllByRole('button', { name: 'Factory, something needs you' });
 
   it('shows 1 on Inbox and the dot on Factory in Cowork, Code and Factory', async () => {
     spies.inboxState = fourGroups();
@@ -648,7 +648,7 @@ describe('the open-ask count', { timeout: 30_000 }, () => {
 
     // Folded, Factory's bar draws the icon-only switch, which names the waiting.
     foldSideBar();
-    expect(await screen.findByRole('button', { name: 'Factory, something waits on you' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Factory, something needs you' })).toBeVisible();
   });
 
   it.each([
@@ -729,7 +729,7 @@ describe('the takeover of the interim Factory hooks', { timeout: 30_000 }, () =>
     await user.click(await factorySwitch());
     expect(await within(groups()).findByText('A asks')).toBeVisible();
     expect(within(factoryNav()).getByRole('button', { name: 'Inbox, 1 open ask' })).toHaveTextContent('1');
-    expect(screen.queryAllByRole('button', { name: 'Factory, something waits on you' })).toHaveLength(1);
+    expect(screen.queryAllByRole('button', { name: 'Factory, something needs you' })).toHaveLength(1);
   });
 
   it('names an agent by its kind in search, from the agents the Inbox lists', async () => {
@@ -1592,7 +1592,7 @@ describe('leaving and coming back to Factory', { timeout: 30_000 }, () => {
     expect(within(sideBarFoot()).getByRole('button', { name: `Project: ${general.name}. 1 ask waits in other projects. Switch project` })).toBeVisible();
 
     await switchProject(user, other.name);
-    await user.click(await within(factoryNav()).findByRole('button', { name: 'Coordinator, waits on you' }));
+    await user.click(await within(factoryNav()).findByRole('button', { name: 'Coordinator, needs you' }));
     const page = await waitFor(() => shownView('Coordinator'));
     expect(within(page).getAllByTitle(other.name)[0]).toBeVisible();
     expect(within(page).getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
@@ -1601,7 +1601,7 @@ describe('leaving and coming back to Factory', { timeout: 30_000 }, () => {
     // The row opens the waiting coordinator's Chat again, though the user left its page on the Terminal.
     await user.click(within(factoryNav()).getByRole('button', { name: /^Agents/ }));
     await waitFor(() => expect(shownView('Agents')).toBeVisible());
-    await user.click(within(factoryNav()).getByRole('button', { name: 'Coordinator, waits on you' }));
+    await user.click(within(factoryNav()).getByRole('button', { name: 'Coordinator, needs you' }));
     const again = await waitFor(() => shownView('Coordinator'));
     expect(within(again).getAllByTitle(other.name)[0]).toBeVisible();
     await waitFor(() => expect(within(again).getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true'));
@@ -1616,7 +1616,7 @@ describe('leaving and coming back to Factory', { timeout: 30_000 }, () => {
     render(<App />);
     await user.click(await factorySwitch());
 
-    const row = await within(factoryNav()).findByRole('button', { name: 'Coordinator, waits on you' });
+    const row = await within(factoryNav()).findByRole('button', { name: 'Coordinator, needs you' });
     expect(row).not.toHaveAttribute('aria-disabled');
     await user.click(row);
 
@@ -2050,14 +2050,14 @@ describe("the side bar's project switcher", { timeout: 30_000 }, () => {
     await user.click(await factorySwitch());
     await switchProject(user, other.name);
     await waitFor(() => expect(within(factoryNav()).getByRole('button', { name: 'Inbox' })).not.toHaveTextContent(/\d/));
-    expect(screen.queryAllByRole('button', { name: 'Factory, something waits on you' })).toHaveLength(1);
+    expect(screen.queryAllByRole('button', { name: 'Factory, something needs you' })).toHaveLength(1);
     expect(within(sideBarFoot()).getByRole('button', { name: `Project: ${other.name}. 1 ask waits in other projects. Switch project` })).toBeVisible();
     await switchProject(user, general.name);
     expect(await within(factoryNav()).findByRole('button', { name: 'Inbox, 1 open ask' })).toBeVisible();
     await switchProject(user, other.name);
     // Folded, the icon-only switch still names the wait in the other project.
     foldSideBar();
-    expect(await screen.findByRole('button', { name: 'Factory, something waits on you' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Factory, something needs you' })).toBeVisible();
   });
 
   it("gives way to the Inbox when the work item on screen belongs to the project the user leaves", async () => {

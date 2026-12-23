@@ -2,7 +2,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { CLAUDE_AI_CONNECTOR_RULES, readGate, serverWriteRules } from './ask-rules';
-import { OTHER_TOOLS_MATCHER, PLAN_STOP_HOOK_TIMEOUT_SECONDS, PLAN_STOP_MATCHER, type SessionSettings } from './session-settings';
+import {
+  OTHER_TOOLS_MATCHER, PLAN_STOP_HOOK_TIMEOUT_SECONDS, PLAN_STOP_MATCHER, SEND_GATE_HOOK_TIMEOUT_SECONDS, SEND_GATE_MATCHER, sendGateCommand,
+  type SessionSettings,
+} from './session-settings';
 
 import {
   MEMORY_FOLDER, MEMORY_FOLDER_STATES, SETTINGS_SHAPES, captureStandardsSettings, type CapturedFolderWrite, type MemoryFolderState,
@@ -17,7 +20,7 @@ import {
    base's settings.json plus the Stop mail wait, the Linear update approval
    and ExitPlanMode's own PostToolUse entry on Claude, with the read gate in
    place of claude.ai's connector rules, since the recorded agents start in
-   Claude Code 2.1.337's built-in auto mode, and add only
+   Claude Code 2.1.337's built-in auto mode, and the send gate, and add only
    autoMemoryDirectory, last, when a folder is in effect. */
 const base = JSON.parse(
   readFileSync(join(__dirname, '__fixtures__', 'standards-settings-e45d2fda7.json'), 'utf8'),
@@ -44,7 +47,8 @@ function isClaudeSettings(settings: CapturedFolderWrite['settings']): settings i
    auto mode and configure no Linear or GitHub server, so the read gate for
    claude.ai's connectors follows the tool gate, `disableAllHooks: false`
    follows the hooks, and a rule for each known write of the connectors
-   takes the place of their wildcards. */
+   takes the place of their wildcards. The send gate comes after the read
+   gate, with `isolatePeerMachines: true` after disableAllHooks. */
 function withCurrentSettings(writes: readonly CapturedFolderWrite[]): CapturedFolderWrite[] {
   return writes.map((write) => {
     const settings = write.settings;
@@ -52,6 +56,10 @@ function withCurrentSettings(writes: readonly CapturedFolderWrite[]): CapturedFo
     const stop = settings.hooks.Stop!;
     const [postToolUse] = settings.hooks.PostToolUse!;
     const planStop = { type: 'command' as const, command: postToolUse.hooks[0].command, timeout: PLAN_STOP_HOOK_TIMEOUT_SECONDS };
+    const config = '<root>/home/.claude';
+    const sendGate = { matcher: SEND_GATE_MATCHER, hooks: [{ type: 'command' as const,
+      command: sendGateCommand('<root>/account', '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001', { tab: config, personal: config }),
+      timeout: SEND_GATE_HOOK_TIMEOUT_SECONDS, onFailure: 'block' as const }] };
     const mail = { type: 'command' as const, command: '<root>/account/bin/cowork-mail',
       args: ['wait', '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'], asyncRewake: true as const, timeout: 86_400 };
     const ask = settings.permissions.ask.flatMap(rule => rule === 'mcp__cowork__linear_issue_create'
@@ -59,9 +67,9 @@ function withCurrentSettings(writes: readonly CapturedFolderWrite[]): CapturedFo
       ? serverWriteRules([]) : CLAUDE_AI_CONNECTOR_RULES.includes(rule) ? [] : [rule]);
     const { hooks, permissions, ...rest } = settings;
     return { ...write, settings: { hooks: { ...hooks,
-      PreToolUse: [...hooks.PreToolUse!, readGate([])],
+      PreToolUse: [...hooks.PreToolUse!, readGate([]), sendGate],
       PostToolUse: [{ matcher: OTHER_TOOLS_MATCHER, ...postToolUse }, { matcher: PLAN_STOP_MATCHER, hooks: [planStop] }],
-      Stop: [{ hooks: [...stop[0].hooks, mail] }] }, disableAllHooks: false, permissions: { ...permissions, ask }, ...rest } };
+      Stop: [{ hooks: [...stop[0].hooks, mail] }] }, disableAllHooks: false, isolatePeerMachines: true, permissions: { ...permissions, ask }, ...rest } };
   });
 }
 
@@ -87,7 +95,7 @@ describe('Claude Code’s memory folder in settings.json, both ways', () => {
     }
   });
 
-  it("adds the mail wait, the Linear update approval, ExitPlanMode's PostToolUse entry, the read gate and the connectors' write rules to the recorded Claude settings when no folder is in effect", () => {
+  it("adds the mail wait, the Linear update approval, ExitPlanMode's PostToolUse entry, the read gate, the connectors' write rules and the send gate to the recorded Claude settings when no folder is in effect", () => {
     for (const shape of SETTINGS_SHAPES) {
       expect(find(head, shape, 'none').result).toBe('launched');
       expect(texts(find(head, shape, 'none').writes)).toEqual(texts(withCurrentSettings(find(base, shape, 'none').writes)));

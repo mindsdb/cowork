@@ -362,6 +362,7 @@ export async function launchCell(layout: CellLayout, agent: ClaudeAgent, permiss
     endSession: ok,
   };
   const deps: FactoryLauncherDeps = {
+    installSendGate: () => {},
     client: client as unknown as LaunchClient,
     preflight: async () => ({
       checks: [], harnessVersion: version,
@@ -785,6 +786,7 @@ export async function sideloadCell(cell: SideloadCell, parent: string): Promise<
     prepareWorktrees: async (request: { sessionId: string }) => (gives === 'refuses'
       ? { ok: false, status: 409, error: 'agent_writes_code', git: null, detail: null }
       : { ok: true, shellFallback: null, answer: { setup: null, worktrees: [{ ...await folderFor(request.sessionId), sourceDirty: false, reused: false }] } }),
+    installSendGate: () => {},
     releaseWorktrees: async () => ({ skipped: null, removed: [], error: null }),
     restoreWorktrees: async () => { throw new Error('every folder is there'); },
     folderExists: async () => true,

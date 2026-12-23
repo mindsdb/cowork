@@ -367,7 +367,7 @@
       "pill": "モード：{mode}",
       "foot": "選んだモードはこのプロジェクトで引き継がれます。",
       "notes": {
-        "manual": "質問のたびにあなたの対応を待ちます。",
+        "manual": "質問のたびにあなたの対応が必要です。",
         "auto": "Claude Code の auto モードが、判断できる質問を判断します。Linear、GitHub、push は引き続きあなたの対応を待ちます。"
       }
     },
@@ -768,7 +768,7 @@
     },
     "autoTag": {
       "answers": "Auto が回答します",
-      "waits": "あなたの対応待ち"
+      "waits": "対応が必要"
     },
     "kept": {
       "cut": {
@@ -865,7 +865,7 @@
     "zoomDiagramNamed": "図を拡大：{alt}",
     "actualSize": "実際のサイズ",
     "needsWord": {
-      "open": "あなたの回答待ち",
+      "open": "対応が必要",
       "answered": "回答済み"
     }
   },
@@ -1180,7 +1180,7 @@
   "agent": {
     "position": "エージェント {position} / {total}",
     "signOffStep": {
-      "open": "最終承認、あなたの対応待ち。最終承認を開きます。",
+      "open": "最終承認で対応が必要です。最終承認を開きます。",
       "signedOff": "最終承認済み {time}"
     },
     "continue": {
@@ -1230,7 +1230,6 @@
     "close": "{agent}のページを閉じる",
     "running": "実行中",
     "exited": "コード{code}で終了しました",
-    "ended": "終了済み",
     "restarting": "再起動中",
     "resume": "再開",
     "resumeAgent": "{agent} を再開",
@@ -1525,8 +1524,7 @@
       "done": "完了 {value}",
       "failed": "失敗 {value}",
       "dropped": "破棄 {value}",
-      "combined": "統合済み {value}",
-      "ended": "終了 {value}"
+      "combined": "統合済み {value}"
     },
     "group": {
       "count": "{shown, number} / {total, number}",
@@ -1562,6 +1560,7 @@
       "stop_pending_ask": "このツールの完了後に停止します",
       "stop_pending_limit": "停止待ちです。ターミナルに「Continuing automatically」と表示されたら、そこでEscキーを押してキャンセルしてください。",
       "stopped_then_sent": "停止後、次のメッセージを送信しました",
+      "stopped_then_peer_message": "停止後、別のセッションからメッセージが届きました",
       "stopped": "停止済み",
       "stopping_wrap_up": "停止中… メモを書いています",
       "stop_wrap_up_waits_ask": "締めくくりはこのリクエストを待っています",
@@ -1813,7 +1812,7 @@
       "second_start": "2回目の開始時に、このプロジェクトのコーディネーターはすでに実行中でした。",
       "proposed": "コーディネーターが交代を求めました。"
     },
-    "waitsOnYou": "コーディネーターが応答を待っています",
+    "waitsOnYou": "コーディネーター、対応が必要",
     "restartTitle": "メモからコーディネーターを再開しますか？",
     "restartBody": "{time} に停止しました。再開すると最後のメモから作業を続けます。",
     "stoppedAt": "{time} に停止",
@@ -2063,17 +2062,17 @@
     "load": {
       "title": "負荷",
       "headline": "{count, plural, other {# 個のエージェントが実行中}}",
-      "waiting": "{count} 件があなたを待っています",
+      "waiting": "{count, plural, other {# 件で対応が必要}}",
       "none": "実行中なし",
       "running": "{count, plural, other {# 個が実行中}}",
       "withWaiting": "{running}、{waiting}",
-      "waitingSome": "{waiting} 個があなたを待っています",
-      "waitingOne": "あなたを待っています",
-      "waitingBoth": "どちらもあなたを待っています",
-      "waitingAll": "すべてあなたを待っています",
+      "waitingSome": "{waiting, plural, other {# 件で対応が必要}}",
+      "waitingOne": "対応が必要",
+      "waitingBoth": "どちらも対応が必要",
+      "waitingAll": "すべて対応が必要",
       "openHarness": "{harness}: {line}。エージェント一覧でこれらのエージェントを表示",
       "memory": "メモリプレッシャー: {level}",
-      "note": "作業中またはあなたを待っているエージェントを数えます。待機中・停止済みのエージェントとコーディネーターは数えません。"
+      "note": "作業中または対応が必要なエージェントを数えます。待機中・停止済みのエージェントとコーディネーターは数えません。"
     },
     "properties": {
       "title": "プロパティ",

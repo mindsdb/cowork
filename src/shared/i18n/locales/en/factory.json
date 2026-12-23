@@ -49,14 +49,14 @@
       "notifyWhen": "Notify me when",
       "dock": "Dock icon",
       "asks": "An agent needs you",
-      "asksHelp": "It asks you something, waits on your approval, or its plan is ready.",
+      "asksHelp": "It asks you something, needs your approval, or its plan is ready.",
       "failures": "Something fails",
       "failuresHelp": "An agent stops on an error, or CI fails on a work item’s PR.",
       "notes": "An agent answers your notes",
       "notesHelp": "After you send notes from a Library page.",
       "parts": "A part is done",
       "partsHelp": "When Build splits the work into parts.",
-      "badge": "Show how many asks wait on you",
+      "badge": "Show how many asks need you",
       "badgeHelp": "Rule cards don’t count, since they block nothing.",
       "loadFailed": "Couldn’t load notification settings.",
       "saveFailed": "Couldn’t save that change. Try again."
@@ -303,8 +303,8 @@
       "pill": "Mode: {mode}",
       "foot": "Your pick stays for this project.",
       "notes": {
-        "manual": "Waits on you at every ask.",
-        "auto": "Claude Code’s auto mode decides the asks it can. Linear, GitHub and push still wait on you."
+        "manual": "Needs you at every ask.",
+        "auto": "Claude Code’s auto mode decides the asks it can. Linear, GitHub and push still need you."
       }
     },
     "cloneBodyNamed": "{agent} works in a local copy, and this Mac has none yet of: {repositories}. Start stays off until it does."
@@ -448,7 +448,7 @@
       "target": "Team: {team} · Issue: {issue}",
       "subIssuesOf": "Sub-issues of {issue}",
       "subIssuesBanner": "Reaches other people · the sub-issues",
-      "waits": "Creating it in Linear reaches other people, so it waits on you in Auto too.",
+      "waits": "Creating it in Linear reaches other people, so it needs you in Auto too.",
       "refusals": {
         "linear_changed": "This card is out of date. Choose Not now, then ask the agent to show it again.",
         "linear_text_refused": "Cowork can’t send this text to Linear. Shorten it, or take out anything that looks like a password or a key, then try again."
@@ -704,7 +704,7 @@
     },
     "autoTag": {
       "answers": "Auto answers this",
-      "waits": "Waits on you"
+      "waits": "Needs you"
     },
     "kept": {
       "cut": {
@@ -801,7 +801,7 @@
     "zoomDiagramNamed": "Zoom diagram: {alt}",
     "actualSize": "Actual size",
     "needsWord": {
-      "open": "Waiting on you",
+      "open": "Needs you",
       "answered": "Answered"
     }
   },
@@ -1116,7 +1116,7 @@
   "agent": {
     "position": "Agent {position} of {total}",
     "signOffStep": {
-      "open": "Sign-off, waiting on you. Open the sign-off.",
+      "open": "Sign-off needs you. Open the sign-off.",
       "signedOff": "Signed off {time}"
     },
     "continue": {
@@ -1166,7 +1166,6 @@
     "close": "Close {agent}'s page",
     "running": "Running",
     "exited": "Exited with code {code}",
-    "ended": "Ended",
     "restarting": "Restarting",
     "resume": "Resume",
     "resumeAgent": "Resume {agent}",
@@ -1461,8 +1460,7 @@
       "done": "Done {value}",
       "failed": "Failed {value}",
       "dropped": "Dropped {value}",
-      "combined": "Combined {value}",
-      "ended": "Ended {value}"
+      "combined": "Combined {value}"
     },
     "group": {
       "count": "{shown, number} / {total, number}",
@@ -1498,6 +1496,7 @@
       "stop_pending_ask": "stops after this tool finishes",
       "stop_pending_limit": "Stop pending. If its terminal says 'Continuing automatically', press Esc there to cancel.",
       "stopped_then_sent": "Stopped, then sent your next message",
+      "stopped_then_peer_message": "Stopped, then another session’s message came in",
       "stopped": "Stopped",
       "stopping_wrap_up": "Stopping… writing its note",
       "stop_wrap_up_waits_ask": "Wrap-up waits for this ask",
@@ -1749,7 +1748,7 @@
       "second_start": "A second start found this project’s coordinator already running.",
       "proposed": "The coordinator asked to be replaced."
     },
-    "waitsOnYou": "Coordinator, waits on you",
+    "waitsOnYou": "Coordinator, needs you",
     "restartTitle": "Restart the coordinator from its note?",
     "restartBody": "It stopped {time}. A restart starts it again from its last note.",
     "stoppedAt": "Stopped {time}",
@@ -2063,17 +2062,17 @@
     "load": {
       "title": "Load",
       "headline": "{count, plural, one {# agent running} other {# agents running}}",
-      "waiting": "{count} waiting on you",
+      "waiting": "{count, plural, one {# needs you} other {# need you}}",
       "none": "none running",
       "running": "{count, plural, other {# running}}",
       "withWaiting": "{running}, {waiting}",
-      "waitingSome": "{waiting} waiting on you",
-      "waitingOne": "waiting on you",
-      "waitingBoth": "both waiting on you",
-      "waitingAll": "all waiting on you",
+      "waitingSome": "{waiting, plural, one {# needs you} other {# need you}}",
+      "waitingOne": "needs you",
+      "waitingBoth": "both need you",
+      "waitingAll": "all need you",
       "openHarness": "{harness}: {line}. Show these agents in the Agents list",
       "memory": "Memory pressure: {level}",
-      "note": "Counts the agents that work or wait on you. Idle and stopped agents and the coordinator don’t count."
+      "note": "Counts the agents that work or need you. Idle and stopped agents and the coordinator don’t count."
     },
     "properties": {
       "title": "Properties",

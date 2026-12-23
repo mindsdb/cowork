@@ -22,6 +22,7 @@ import { RESERVED_PORT_NAMES } from '../../shared/factory-worktree';
 const HOME = '/Users/me/.cowork-factory/accounts/a1';
 const FOLDER = `${HOME}/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001`;
 const TOKEN = 't'.repeat(43);
+const ROOTS = 'sandbox_workspace_write.writable_roots';
 
 function input(overrides: Partial<CodexLaunchInput> = {}): CodexLaunchInput {
   return {
@@ -35,6 +36,7 @@ function input(overrides: Partial<CodexLaunchInput> = {}): CodexLaunchInput {
     telemetry: { choice: 'cowork', sidecarPort: 47311, token: TOKEN },
     extraDirs: ['/Users/me/.cowork/worktrees/wt_2'],
     extraFolders: [],
+    ownRoots: [],
     askFirst: [],
     model: 'gpt-6-astra',
     effort: 'high',
@@ -90,20 +92,42 @@ describe('a Codex launch', () => {
     expect(at('mcp_servers.cowork_hooks.command')).toBeLessThan(at('shell_environment_policy.set.COWORK_SESSION_TOKEN'));
     expect(at('shell_environment_policy.set.COWORK_TELEMETRY_TOKEN')).toBeLessThan(at('otel.exporter'));
     expect(at('otel.tool_result.max_bytes')).toBeLessThan(at('hooks.SessionStart'));
-    expect(args.slice(-5)).toEqual(['--add-dir', '/Users/me/.cowork/worktrees/wt_2', '--no-daemon', '--', 'Start work item 12.']);
+    expect(args.slice(-3)).toEqual(['--no-daemon', '--', 'Start work item 12.']);
   });
 
-  it("passes the Project's extra folders with --add-dir after the worktrees, on a launch and a resume", () => {
-    const extraFolders = ['/Users/me/factory-notes', '/Users/me/factory prompts'];
-    const added = [
-      '--add-dir', '/Users/me/.cowork/worktrees/wt_2', '--add-dir', '/Users/me/factory-notes', '--add-dir', '/Users/me/factory prompts',
-      '--no-daemon',
-    ];
-    expect(launchArgs({ extraFolders }).slice(-9)).toEqual([...added, '--', 'Start work item 12.']);
-    const resumed = buildCodexResumeArgs({ ...input({ extraFolders }), harnessSessionId: null, resumeEffort: null });
-    expect(resumed.ok && resumed.args.slice(-7)).toEqual(added);
+  /* Codex 0.173.0 to 0.179.0 exit on --add-dir beside a read-only sandbox,
+     and 0.178.0 and later exit on it at every resume. */
+  it("names the user's own writable roots, the worktrees and the Project's extra folders as writable roots, on a launch and a resume, and never passes --add-dir", () => {
+    const folders = { ownRoots: ['/Users/me/cache', '/Users/me/factory-notes'], extraFolders: ['/Users/me/factory-notes', '/Users/me/factory "prompts"'] };
+    const resumed = buildCodexResumeArgs({ ...input(folders), harnessSessionId: null, resumeEffort: null });
+    if (!resumed.ok) throw new Error('refused');
+    for (const args of [launchArgs(folders), resumed.args]) {
+      expect(value(args, ROOTS)).toEqual([
+        '/Users/me/cache', '/Users/me/factory-notes', '/Users/me/.cowork/worktrees/wt_2', '/Users/me/factory "prompts"',
+      ]);
+      expect(args).not.toContain('--add-dir');
+    }
     for (const folder of ['factory-notes', '/Users/me/no\0tes']) {
-      expect(() => buildCodexArgs(input({ extraFolders: [folder] }))).toThrow('Each --add-dir must be an absolute path');
+      expect(() => buildCodexArgs(input({ extraFolders: [folder] }))).toThrow('Each added folder must be an absolute path');
+    }
+  });
+
+  /* Codex saves a conversation's folders, and only a list of its own replaces them. */
+  it('names the roots of a tab with no added folder on a resume alone, so a folder taken off the Project is no longer writable', () => {
+    const none = { extraDirs: [], ownRoots: ['/Users/me/cache'] };
+    expect(value(launchArgs(none), ROOTS)).toBeUndefined();
+    for (const ownRoots of [[], ['/Users/me/cache']]) {
+      const resumed = buildCodexResumeArgs({ ...input({ ...none, ownRoots }), harnessSessionId: null, resumeEffort: null });
+      expect(resumed.ok && value(resumed.args, ROOTS)).toEqual(ownRoots);
+    }
+  });
+
+  it('names no folder where the launch passes no --sandbox', () => {
+    const resumed = buildCodexResumeArgs({ ...input({ ownRoots: null }), harnessSessionId: null, resumeEffort: null });
+    if (!resumed.ok) throw new Error('refused');
+    for (const args of [launchArgs({ ownRoots: null }), resumed.args]) {
+      expect(value(args, ROOTS)).toBeUndefined();
+      expect(args).not.toContain('--add-dir');
     }
   });
 
@@ -382,14 +406,14 @@ describe('ask first', () => {
   });
 
   it('puts the flags before the overrides', () => {
-    const args = launchArgs({ askFirst: ['--sandbox', 'read-only', '--ask-for-approval', 'on-request'] });
+    const args = launchArgs({ extraDirs: [], askFirst: ['--sandbox', 'read-only', '--ask-for-approval', 'on-request'] });
     expect(args.slice(4, 10)).toEqual(['--sandbox', 'read-only', '--ask-for-approval', 'on-request', '-c', 'approvals_reviewer="user"']);
   });
 });
 
 describe('a Codex resume', () => {
   const ID = '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31';
-  const session = { accountHome: HOME, sessionFolder: FOLDER, askServers: [], apps: [], telemetry: { choice: 'user_exporter' as const }, extraDirs: [], extraFolders: [], askFirst: [] };
+  const session = { accountHome: HOME, sessionFolder: FOLDER, askServers: [], apps: [], telemetry: { choice: 'user_exporter' as const }, extraDirs: [], extraFolders: [], ownRoots: null, askFirst: [] };
 
   const hasEffort = (args: readonly string[]) => overrides(args).some((arg) => arg.startsWith('model_reasoning_effort='));
 

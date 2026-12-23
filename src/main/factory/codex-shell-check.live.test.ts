@@ -198,7 +198,7 @@ describe.skipIf(codexPath === null)('the shell check, as Codex runs it', () => {
     const sessionFolder = join(accountHome, 'factory', 'sessions', 'stand-in');
     const launch = buildCodexArgs({
       accountHome, sessionFolder, askServers: [], apps: [], telemetry: { choice: 'user_exporter' },
-      extraDirs: [], extraFolders: [], askFirst: codexAskFirstArgs(null), model: null, effort: null, startLine: 'go',
+      extraDirs: [], extraFolders: [], ownRoots: null, askFirst: codexAskFirstArgs(null), model: null, effort: null, startLine: 'go',
     });
     if (!launch.ok) throw new Error(`The launch refused its ${launch.refused}`);
     /* `codex app-server` takes the launch's `-c` overrides, and none of its flags. */

@@ -27,7 +27,7 @@
  * - git's pushes (`push`, `send-pack`, `http-push`, `subtree push`) after
  *   up to two of git's options before the subcommand: one that takes no
  *   value (GIT_PLAIN_OPTIONS), or `-C`, `--git-dir` or `--work-tree` naming
- *   the worktree, `.`, an `--add-dir` folder or one of their `.git`;
+ *   the worktree, `.`, an added folder or one of their `.git`;
  * - gh's groups where every command asks (GH_ASK_GROUPS) and gh's writes
  *   (GH_WRITE_COMMANDS), bare or with `-R`/`--repo` naming a GitHub remote
  *   of the worktree's repository before the group or between its words;
@@ -97,7 +97,7 @@ export interface CodexPromptRule {
 export interface CodexRulesLaunch {
   /* Codex's working folder: the agent's worktree. */
   readonly worktree: string;
-  /* The folders the agent gets with --add-dir. */
+  /* The folders the agent gets past its working one. */
   readonly extraDirs: readonly string[];
   /* The absolute folders of the tab environment's PATH. */
   readonly pathDirs: readonly string[];
@@ -232,7 +232,7 @@ export interface CodexRulesRequest {
   readonly folder: string;
   /* Whether the sidecar made the folder (the row names a worktree). */
   readonly sidecarMade: boolean;
-  /* The folders the agent gets with --add-dir. */
+  /* The folders the agent gets past its working one. */
   readonly extraDirs: readonly string[];
   /* The tab's environment: the PATH the rules name, and git's. */
   readonly env: Readonly<Record<string, string>>;

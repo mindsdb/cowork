@@ -111,7 +111,7 @@
  * the user's, so its own path is resolved first.
  */
 
-import { dirname, join } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
 import { parse as parseToml, TomlDate } from 'smol-toml';
 import { diagnostic } from '../../shared/diagnostics';
 import { COWORK_MCP_SERVER } from '../../shared/factory-contract';
@@ -119,7 +119,7 @@ import type { CodexSettingFix, CodexSettingRefusal, LaunchCheck } from '../../sh
 import type { CodexConfigKey, CodexPermissionReading } from '../../shared/factory-permission';
 import { codexUrlMayHoldSecret, COWORK_HOOKS_SERVER, isCodexKeyPart } from './codex-args';
 import type { IncludedFile } from './git-read';
-import { argsNameLinearOrGitHub, diskConfigFiles, errorCode, isLinearOrGitHubServer, isMissingConfig, type ConfigFiles } from './permission-keys';
+import { argsNameLinearOrGitHub, diskConfigFiles, envHome, errorCode, isLinearOrGitHubServer, isMissingConfig, type ConfigFiles } from './permission-keys';
 import {
   CODEX_ADMIN_FILES, CODEX_CONFIG_MAX_BYTES, CodexConfigUnreadable, codexLocations, codexPermissionKeys, codexPermissionReading,
   readCodexConfigText, validBaseRef, type CodexAdminFiles, type CodexKeyLayer, type CodexKeysRead, type CodexLayerKind, type GitBlobReader,
@@ -233,6 +233,9 @@ export interface CodexLaunchConfig {
      project file of a folder Codex trusts and the managed file, merged as
      Codex merges them (codexPermissionKeys() in permission-reading.ts). */
   readonly reading: CodexPermissionReading;
+  /* `sandbox_workspace_write.writable_roots` of the same files, as absolute
+     paths (ownWritableRoots()). */
+  readonly writableRoots: readonly string[];
 }
 
 /* A key of the managed file, as a dotted path, and the file. */
@@ -827,6 +830,24 @@ function invalidSetting(read: CodexKeysRead, fileOf: (layer: CodexLayerKind) => 
   return invalid === null ? null : settingRefusal(invalid.layer, invalid.key, invalid.setting, fileOf);
 }
 
+/* The sandbox's `writable_roots` as Codex 0.173.0 to 0.179.0 apply them from
+   their layers, lowest first: the highest layer's list replaces the others',
+   a path that starts with `~` counts from home, and a relative one from the
+   folder of the file that names it. A path that stays relative, in a file
+   read at a ref, is left out: the spawn reads the worktree's own copy. */
+function ownWritableRoots(layers: readonly CodexKeyLayer[], fileOf: (layer: CodexLayerKind) => string, home: string): string[] {
+  for (const layer of [...layers].reverse()) {
+    const sandbox = layer.text === null ? undefined : own(parsed(layer.text) ?? {}, 'sandbox_workspace_write');
+    const roots = isTable(sandbox) ? own(sandbox, 'writable_roots') : undefined;
+    if (!Array.isArray(roots)) continue;
+    return roots.filter((root) => typeof root === 'string').map((root) => {
+      if (root === '~' || root.startsWith('~/')) return join(home, root.slice(1));
+      return isAbsolute(root) ? root : join(dirname(fileOf(layer.kind)), root);
+    }).filter((root) => isAbsolute(root));
+  }
+  return [];
+}
+
 /* The launch's read: the system file, the user's config.toml and the
    managed file once each, the enabled plugins' servers, and, when `folder`
    names the tab's folder or the worktree the go will make, its trust and its
@@ -916,6 +937,7 @@ export async function readCodexLaunchConfig(
       retiredSetting: retiredSetting(keys, fileOf),
       invalidSetting: invalidSetting(keys, fileOf),
       reading: codexPermissionReading(keys, where, admin),
+      writableRoots: ownWritableRoots(keyLayers, fileOf, envHome(env, homeDir)),
     };
   } catch (error) {
     if (error instanceof CodexConfigUnreadable) return null;

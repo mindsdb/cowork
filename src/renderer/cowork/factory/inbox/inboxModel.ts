@@ -89,7 +89,7 @@ export type WatchCode = typeof WATCH_CODES[number];
 export const LINE_CODES = [
   'starting', 'waiting_on_trust', 'waiting_on_setup', 'waiting_on_approval', 'working', 'needs_you', 'waiting_outside',
   'stopping_now', 'stop_no_row', 'stop_dialog', 'stop_force_offered', 'stop_unconfirmed',
-  'stop_pending_ask', 'stop_pending_limit', 'stopped_then_sent', 'stop_codex_unconfirmed',
+  'stop_pending_ask', 'stop_pending_limit', 'stopped_then_sent', 'stopped_then_peer_message', 'stop_codex_unconfirmed',
   'stopping_wrap_up', 'stop_wrap_up_waits_ask', 'stop_wrap_up_waits_limit', 'stop_wrap_up_unfinished',
   'stop_wrap_up_waits_draft', 'stop_wrap_up_typed_not_sent', 'stop_wrap_up_waits_outside',
   'stopped_wrote_note', 'stopped_no_note',
@@ -291,6 +291,11 @@ export interface InboxWorkItem extends Omit<WorkItem, 'repositories'> {
      of the item runs then and no ask of it is open, so the item stands In
      progress through the hand-off rather than Idle (buildEntries). */
   handoff_under_way: boolean;
+  /* The agent whose stage, the one the work item is at, the user has
+     accepted: a Sign off or a Stop here, or a closing note where the stage
+     has no sign-off, such as Answer's (SnapshotWorkItem.done_stage_session).
+     Null while the stage isn't done. */
+  done_stage_session: string | null;
   /* The project's coordinator's suggestion of a kind, a model and a depth,
      or null: none stored, "Suggest each agent's picks" off, or a sidecar
      that predates the field. */
@@ -593,6 +598,7 @@ function workItem(value: unknown): InboxWorkItem {
     /* A sidecar from before `handoff_under_way` sends none, which reads as no
        hand-off under way. */
     handoff_under_way: row.handoff_under_way === undefined ? false : boolean(row.handoff_under_way),
+    done_stage_session: optionalText(row.done_stage_session),
     ...(row.suggestion !== undefined && { suggestion: readSuggestion(row.suggestion) }),
   };
 }
@@ -1618,7 +1624,7 @@ export function buildEntries(snapshot: InboxSnapshot, now = Date.now(), stopping
     return {
       item, standing, asks, agents, retained, since: sinceOf(standing, item, agents, wait), wait, prompt,
       hasOutsideEdit: outsideEdits.some(change => outsideEditBelongsTo(change, item)) && SIDE_BAR_GROUPS.includes(standing as SideBarGroup),
-      progress: progressOf(item, asks, agents), reviewCounts: ruleCounts.get(item.id) ?? NO_RULE_ITEMS,
+      progress: progressOf({ item, asks, agents }), reviewCounts: ruleCounts.get(item.id) ?? NO_RULE_ITEMS,
       newLine: newLines.get(item.id) ?? null,
       remindedUntil: isRemindedLater(item, now) ? item.snoozed_until : null,
     };

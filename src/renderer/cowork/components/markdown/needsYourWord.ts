@@ -13,8 +13,12 @@ import { sharedTranslator } from '../../../lib/i18n';
 const SECTION_HEADING = '## Needs your word';
 /* The line Cowork writes under an item the user answered. */
 const ANSWER_PREFIX = '  **Answer (user):**';
-/* The line the findings skill closes the section with. */
-const CLOSING_LINE = 'Each of these waits on you in the Inbox, and your answer is written back here.';
+/* The line the findings skill closes the section with. A page an agent wrote
+   under the skill's older wording holds the second one. */
+const CLOSING_LINES: ReadonlySet<string> = new Set([
+  'Each of these needs you in the Inbox, and your answer is written back here.',
+  'Each of these waits on you in the Inbox, and your answer is written back here.',
+]);
 const ITEM = /^- \[(q[1-9][0-9]*)\] (.*)$/s;
 const ITEM_KEY = /^\[q[1-9][0-9]*\] /;
 /* An item's key as a link's text, when the page defines `[qN]` as a link reference. */
@@ -218,7 +222,7 @@ export function rehypeNeedsYourWord() {
           node.children.push({ type: 'element', tagName: 'span', properties: { className: ['sr-only'] },
             children: [{ type: 'text', value: ' ' + t(open ? 'reader.needsWord.open' : 'reader.needsWord.answered') }] });
         } else if (node.tagName === 'p' && start && start.line > section.heading && start.line < section.end
-          && textOf(node).trim() === CLOSING_LINE) {
+          && CLOSING_LINES.has(textOf(node).trim())) {
           node.properties.dataNeedsWordNote = '';
         }
         walk(node.children);

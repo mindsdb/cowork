@@ -125,11 +125,11 @@ describe('steps declared by the launched skill', () => {
     expect(dialog.getAllByRole('listitem').every(row => !row.hasAttribute('aria-current'))).toBe(true);
   });
 
-  it.each(['history', 'receipt'] as const)('keeps the stage idle and the stop done after a %s confirmation', async source => {
+  it.each(['history', 'receipt'] as const)('reads the stage Stopped and the stop done after a %s confirmation its agent never took up', async source => {
     const row = { ...plan, state: 'idle', group: 'idle' } as const;
     const entry = entryOf(row, item);
     show({ entry, agent: row, events: source === 'history' ? events : [], windowSkillStops: source === 'receipt' ? [receipt] : [] });
-    expect(region().querySelector('.factory-stage-row__words')).toHaveTextContent(/^Plan·Idle$/);
+    expect(region().querySelector('.factory-stage-row__words')).toHaveTextContent(/^Plan·Stopped$/);
     expect(stepsOf('Plan').at(-1)).toHaveTextContent('Sign-off');
     expect(stepsOf('Plan').every(step => !step.hasAttribute('aria-current'))).toBe(true);
     await userEvent.click(within(region()).getByRole('button', { name: '2 steps done' }));
@@ -169,7 +169,7 @@ describe('the stage row before the first agent’s Start', () => {
   it('says the agent is starting while its launch runs', () => {
     const [entry] = buildEntries(snapshot({ work_items: [workItem(12, { state: 'draft', work_kind: 'debug' })] }));
     show({ entry, agent: undefined, starting: 'start_work' });
-    expect(region()).toHaveTextContent('Plan·Starting');
+    expect(region()).toHaveTextContent('Plan·Working');
     expect(region().querySelector('.factory-dot')).toHaveAttribute('data-state', 'working');
   });
 });
