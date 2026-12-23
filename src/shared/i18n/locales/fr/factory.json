@@ -14,6 +14,13 @@
     "message": "Message"
   },
   "harnessMenu": {
+    "signedIn": "Connecté",
+    "signedOut": "Non connecté",
+    "cannotCheck": "Impossible de vérifier la connexion",
+    "signIn": "Se connecter",
+    "checking": "Vérification de la connexion…",
+    "signInFailed": "La connexion n’a pas abouti. Réessayez.",
+    "signInTo": "Se connecter à {harness}",
     "whoRuns": "Qui exécute {agent} ?",
     "chatAgent": "cette conversation",
     "claude": "Claude",

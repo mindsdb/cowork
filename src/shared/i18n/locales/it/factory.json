@@ -14,6 +14,13 @@
     "message": "Messaggio"
   },
   "harnessMenu": {
+    "signedIn": "Accesso effettuato",
+    "signedOut": "Accesso non effettuato",
+    "cannotCheck": "Impossibile verificare lo stato di accesso",
+    "signIn": "Accedi",
+    "checking": "Verifica dell’accesso…",
+    "signInFailed": "Accesso non completato. Riprova.",
+    "signInTo": "Accedi a {harness}",
     "whoRuns": "Chi esegue {agent}",
     "chatAgent": "questa chat",
     "claude": "Claude",

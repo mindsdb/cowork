@@ -14,6 +14,13 @@
     "message": "Mensaje"
   },
   "harnessMenu": {
+    "signedIn": "Sesión iniciada",
+    "signedOut": "Sin sesión iniciada",
+    "cannotCheck": "No se puede comprobar el inicio de sesión",
+    "signIn": "Iniciar sesión",
+    "checking": "Comprobando el inicio de sesión…",
+    "signInFailed": "No se completó el inicio de sesión. Vuelve a intentarlo.",
+    "signInTo": "Iniciar sesión en {harness}",
     "whoRuns": "Quién ejecuta {agent}",
     "chatAgent": "este chat",
     "claude": "Claude",
