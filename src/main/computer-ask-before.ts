@@ -22,8 +22,10 @@ export function createAskBeforeStore(file: string, io: Pick<typeof fs, 'readFile
   };
 }
 
-// "Show the orb while acting" (the action orb), kept the same way in a file of its own: on unless turned off. What is
-// written is one of two fixed texts, never what the window sent.
+// "Show the orb while acting" (the action orb), kept the same way in a file of its own: off unless turned on (the
+// owner: "hide the cursor/orb"). The file is written only by the switch, so one that says on was turned on by the
+// person and stays on; no file, or anything else in it, is off. What is written is one of two fixed texts, never what
+// the window sent.
 const SHOW_ORB_ON = '{"on":true}';
 const SHOW_ORB_OFF = '{"on":false}';
 
@@ -32,7 +34,7 @@ export function createShowOrbStore(file: string, io: Pick<typeof fs, 'readFileSy
   return {
     get(): boolean {
       if (current === null) {
-        try { current = io.readFileSync(file, 'utf8').trim() !== SHOW_ORB_OFF; } catch { current = true; }
+        try { current = io.readFileSync(file, 'utf8').trim() === SHOW_ORB_ON; } catch { current = false; }
       }
       return current;
     },

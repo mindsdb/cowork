@@ -1,5 +1,6 @@
 // Settings › Agent › Computer control › "Show the orb while acting" (ENG-5770, the action orb): a small orb flies
-// out of the bear orb to what each voice step touches. On by default. Main keeps the switch (computer-ask-before.ts,
+// out of the bear orb to what each voice step touches. Off by default (the owner: "hide the cursor/orb"); the steps
+// themselves still show. Main keeps the switch (computer-ask-before.ts,
 // createShowOrbStore) and reads it for every step; this is the window's copy, read from main once and saved to it at
 // once, like "Ask before" (computerAskPrefs.js). A copy on this device shows it before main answers.
 
@@ -13,9 +14,9 @@ let loaded = false;
 
 function read() {
   try {
-    return window.localStorage.getItem(STORAGE_NAME) !== 'off';
+    return window.localStorage.getItem(STORAGE_NAME) === 'on';
   } catch {
-    return true;
+    return false;
   }
 }
 

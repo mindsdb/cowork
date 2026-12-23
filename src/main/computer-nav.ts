@@ -2126,7 +2126,7 @@ export function createComputerNav(deps: NavDeps) {
   }
 
   const askBefore = (): AskBefore => deps.askBefore?.() ?? ASK_BEFORE_DEFAULTS;
-  const showOrb = (): boolean => deps.showOrb?.() ?? true;
+  const showOrb = (): boolean => deps.showOrb?.() ?? false;
   function setShowOrb(on: boolean): boolean {
     deps.saveShowOrb?.(on);
     return showOrb();

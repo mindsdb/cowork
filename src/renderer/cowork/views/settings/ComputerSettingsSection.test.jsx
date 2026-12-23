@@ -72,14 +72,17 @@ describe('Settings > Computer control', () => {
     expect(buy).toHaveAttribute('aria-checked', 'true');
   });
 
-  // The action orb: on by default, saved to main at once.
-  it('shows the orb while acting by default; turning it off saves at once, to main and on this device', async () => {
+  // The action orb: off by default (the owner: "hide the cursor/orb"); the switch turns it on, saved to main at once.
+  it('hides the orb while acting by default; turning it on saves at once, to main and on this device', async () => {
     render(<ComputerSettingsSection settings={onSettings} setSetting={vi.fn()} providerName="MindsHub" agentLabel="Anton" />);
     const orb = screen.getByRole('switch', { name: 'Show the orb while acting' });
-    expect(orb).toHaveAttribute('aria-checked', 'true');
+    expect(orb).toHaveAttribute('aria-checked', 'false');
     expect(screen.getByText(/While Anton uses your computer by voice, a small orb flies/)).toBeInTheDocument();
     await userEvent.click(orb);
-    expect(orb).toHaveAttribute('aria-checked', 'false');
+    expect(orb).toHaveAttribute('aria-checked', 'true');
+    expect(host.computerNav).toHaveBeenLastCalledWith('set_show_orb', { on: true });
+    expect(window.localStorage.getItem('cowork.computerShowOrb')).toBe('on');
+    await userEvent.click(orb);
     expect(host.computerNav).toHaveBeenLastCalledWith('set_show_orb', { on: false });
     expect(window.localStorage.getItem('cowork.computerShowOrb')).toBe('off');
   });

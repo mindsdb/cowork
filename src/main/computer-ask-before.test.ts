@@ -13,15 +13,18 @@ describe('the Ask before switches, kept by main', () => {
     saved = '{not json';
     expect(createAskBeforeStore('/x/f', io as never).get()).toEqual({ delete: true, buy: false, send: true });
   });
-  it('the orb switch is on until turned off, and kept', () => {
+  it('the orb switch is off until turned on, and kept; one turned on stays on', () => {
     let saved = '';
     const io = { readFileSync: vi.fn(() => { if (!saved) throw new Error('ENOENT'); return saved; }), writeFileSync: vi.fn((_f, text) => { saved = String(text); }) };
+    expect(createShowOrbStore('/x/o', io as never).get()).toBe(false);
+    createShowOrbStore('/x/o', io as never).set(true);
     expect(createShowOrbStore('/x/o', io as never).get()).toBe(true);
+    expect(saved).toBe('{"on":true}');
     createShowOrbStore('/x/o', io as never).set(false);
     expect(createShowOrbStore('/x/o', io as never).get()).toBe(false);
     expect(saved).toBe('{"on":false}');
-    // Anything else in the file (a bad one) is on.
+    // Anything else in the file (a bad one) is off.
     saved = '{not json';
-    expect(createShowOrbStore('/x/o', io as never).get()).toBe(true);
+    expect(createShowOrbStore('/x/o', io as never).get()).toBe(false);
   });
 });
