@@ -109,11 +109,23 @@ const PREVIEW_THEME_TOKENS = {
   accent: '--accent',
   radius: '--card-radius',
   font: '--font-body',
+  // A widget's controls drawn as the app's own (the owner's 22 Dec frame: grey buttons on a dark page): a solid
+  // accent and the text on it, a control's fill, the stronger line, the focus ring, a hover, a toggle's track and its
+  // selected segment. A shim that doesn't know a name leaves it out.
+  accentSolid: '--accent-solid',
+  accentInk: '--accent-solid-ink',
+  control: '--surface-2',
+  borderStrong: '--line-2',
+  ring: '--ring',
+  hover: '--ghost-hover',
+  track: '--toggle-track-bg',
+  selected: '--toggle-selected-bg',
 };
 
 /**
  * The host's look as `{ bg, surface, text, muted, border, accent, radius,
- * font }` (CSS values as strings), each left out when `style` does not set it.
+ * font, accentSolid, accentInk, control, borderStrong, ring, hover, track,
+ * selected }` (CSS values as strings), each left out when `style` does not set it.
  *
  * @param {Pick<CSSStyleDeclaration, 'getPropertyValue'> | null | undefined} style
  * @returns {Record<string, string>}
@@ -153,6 +165,31 @@ export function postPreviewTheme(win, mode, vars = undefined) {
     mode: mode === 'dark' ? 'dark' : 'light',
     ...(vars && Object.keys(vars).length ? { vars } : {}),
   }, '*');
+}
+
+/**
+ * Keeps the page in a preview frame on the app's theme and look (postPreviewTheme): on each load, on a light/dark
+ * switch, and when a skin or custom theme changes the look on <body> (the attributes it sets, as the inline preview
+ * watches them). The owner's 22 Dec frame: the viewer showed a page made for the dark theme on white, with its
+ * light text unread, because only the chat's inline preview told the page the theme.
+ *
+ * @param {{ current: HTMLIFrameElement | null }} iframeRef
+ * @param {{ enabled: boolean, theme: 'light' | 'dark', resetKey?: string }} options
+ */
+export function usePreviewTheme(iframeRef, { enabled, theme, resetKey = '' }) {
+  useEffect(() => {
+    const frame = iframeRef.current;
+    if (!enabled || !frame) return undefined;
+    const post = () => postPreviewTheme(frame.contentWindow, theme, readPreviewThemeVars());
+    post();
+    frame.addEventListener('load', post);
+    const observer = typeof MutationObserver === 'undefined' || typeof document === 'undefined' ? null : new MutationObserver(post);
+    observer?.observe(document.body, { attributes: true, attributeFilter: ['data-skin', 'style'] });
+    return () => {
+      frame.removeEventListener('load', post);
+      observer?.disconnect();
+    };
+  }, [iframeRef, enabled, theme, resetKey]);
 }
 
 /**
