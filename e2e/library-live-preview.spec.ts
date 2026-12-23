@@ -195,8 +195,8 @@ test('ArrowDown from the line above a closed table and ArrowUp from the line bel
   await page.keyboard.press('Home');
   expect(await caret(page)).toEqual({ line: TABLE, column: 0 });
   await page.keyboard.press('ArrowDown');
-  expect.soft(await caret(page)).toEqual({ line: TABLE + 1, column: 0 });
-  await expect.soft(block(page, 'table')).toHaveCount(0);
+  expect(await caret(page)).toEqual({ line: TABLE + 1, column: 0 });
+  await expect(block(page, 'table')).toHaveCount(0);
 
   /* The empty line under the table, by keys alone: ArrowRight from the
      line above opens the table, and ArrowDown walks its rows and out. */
@@ -208,8 +208,44 @@ test('ArrowDown from the line above a closed table and ArrowUp from the line bel
   expect(await caret(page)).toEqual({ line: TABLE_END + 2, column: 0 });
   await expect(block(page, 'table')).toBeVisible();
   await page.keyboard.press('ArrowUp');
-  expect.soft(await caret(page)).toEqual({ line: TABLE_END + 1, column: PREVIEW_LINES[TABLE_END].length });
-  await expect.soft(block(page, 'table')).toHaveCount(0);
+  expect(await caret(page)).toEqual({ line: TABLE_END + 1, column: PREVIEW_LINES[TABLE_END].length });
+  await expect(block(page, 'table')).toHaveCount(0);
+});
+
+/* The window's record of what the page asked window.open for, which
+   host.openExternal calls outside Electron. */
+interface OpenRecord {
+  openedUrls: string[];
+}
+
+/* A click on a link in prose places the caret in it, as a click on any
+   text does: the link's brackets and address show, and nothing opens. */
+test('a click on an inline link in prose puts the caret in the link, opens nothing and changes no text', async ({ page, context }) => {
+  await edit(page);
+  const address = page.url();
+  const opened: Page[] = [];
+  context.on('page', added => opened.push(added));
+  await page.evaluate(() => {
+    const record = window as unknown as Window & OpenRecord;
+    record.openedUrls = [];
+    window.open = (url?: string | URL) => {
+      record.openedUrls.push(String(url));
+      return null;
+    };
+  });
+  const inline = lineWith(page, /^Some /);
+  await expect(inline).toHaveText('Some bold text, italic words, inline code and a link.');
+
+  await clickText(page, 'link', 'end');
+  expect(await caret(page)).toEqual({ line: INLINE + 1, column: PREVIEW_LINES[INLINE].indexOf('](') });
+  await expect(inline).toContainText('[link](https://example.test/docs)');
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  expect(await page.evaluate(() => (window as unknown as Window & OpenRecord).openedUrls)).toEqual([]);
+  expect(opened).toEqual([]);
+  expect(page.url()).toBe(address);
+  await expect(editorBox(page)).toBeFocused();
+  expect(await editorText(page)).toBe(PREVIEW_FILE.slice(1));
+  expect(await posts(page)).toEqual([]);
 });
 
 /* A block's widget keeps its first and last child's margins inside its
@@ -222,15 +258,15 @@ test('a click on the empty line under a drawn table puts the caret there and lea
   await blank.scrollIntoViewIfNeeded();
   const area = (await blank.boundingBox())!;
   await page.mouse.click(area.x + 4, area.y + area.height / 2);
-  expect.soft(await caret(page)).toEqual({ line: TABLE_END + 2, column: 0 });
-  await expect.soft(block(page, 'mermaid')).toBeVisible();
+  expect(await caret(page)).toEqual({ line: TABLE_END + 2, column: 0 });
+  await expect(block(page, 'mermaid')).toBeVisible();
   /* A line of text further down lands on its own line, as it does now. */
   await clickText(page, 'Last line.', 'end');
-  expect.soft(await caret(page)).toEqual({ line: PREVIEW_LINES.length, column: 'Last line.'.length });
+  expect(await caret(page)).toEqual({ line: PREVIEW_LINES.length, column: 'Last line.'.length });
   /* A click on the diagram puts the caret at its fence's start. */
   const diagram = block(page, 'mermaid');
   await diagram.click({ position: { x: 8, y: (await diagram.boundingBox())!.height / 2 } });
-  expect.soft(await caret(page)).toEqual({ line: MERMAID + 1, column: 0 });
+  expect(await caret(page)).toEqual({ line: MERMAID + 1, column: 0 });
 });
 
 test('Edit opened with the table at the reader\'s top puts the caret after the table, and typing lands there', async ({ page }) => {

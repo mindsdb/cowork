@@ -1,6 +1,7 @@
 import { createRef, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { deleteCharBackward } from '@codemirror/commands';
 import { ensureSyntaxTree } from '@codemirror/language';
 import type { Transaction } from '@codemirror/state';
 import { EditorView, type DecorationSet } from '@codemirror/view';
@@ -18,8 +19,11 @@ import { livePreview as libraryLivePreview } from './livePreview';
 import { findBlocks, liveBlocks, type LiveBlock } from './livePreview/blocks';
 import { userCaret } from './livePreview/caretSpan';
 import { LONE_SURROGATE_FIXTURE, PREVIEW_FIXTURES, type PreviewFixture } from './livePreview/fixtures';
+import { replacedRanges } from './livePreview/inlineMarks';
 
 const LABEL = 'Markdown';
+/* CodeMirror reads Mod as Cmd on macOS and as Ctrl elsewhere, from the platform it runs on. */
+const MAC = /Mac/.test(navigator.platform);
 
 interface OpenedFixture {
   view: EditorView;
@@ -36,12 +40,13 @@ interface OpenedFixture {
 interface OpenOptions {
   livePreview: boolean;
   initialLine?: number;
+  onSave?: () => void;
 }
 
 /* Opens the fixture's file as PageEditor opens a page: splitFileText takes
    off the byte order mark and picks the separator. The parse then runs to
    the text's end, so every block is known, and the transactions start empty. */
-function openFixture(fixture: PreviewFixture, { livePreview, initialLine }: OpenOptions): OpenedFixture {
+function openFixture(fixture: PreviewFixture, { livePreview, initialLine, onSave = vi.fn() }: OpenOptions): OpenedFixture {
   const file = splitFileText(fixture.text);
   const transactions: Transaction[] = [];
   const recorder = EditorView.updateListener.of(update => {
@@ -52,7 +57,7 @@ function openFixture(fixture: PreviewFixture, { livePreview, initialLine }: Open
   render(
     <MarkdownEditor
       ref={handle} initialText={file.text} separator={file.separator} docKey="pg_1" initialLine={initialLine}
-      onChange={onChange} onSave={vi.fn()} ariaLabel={LABEL} frontmatter livePreview={livePreview ? libraryLivePreview : undefined}
+      onChange={onChange} onSave={onSave} ariaLabel={LABEL} frontmatter livePreview={livePreview ? libraryLivePreview : undefined}
       extensions={[recorder]}
     />,
   );
@@ -394,5 +399,119 @@ describe('MarkdownEditor with livePreview', () => {
     expect(root).not.toBeNull();
     expect(root?.querySelector('[data-needs-word-section]')).not.toBeNull();
     for (const state of states) expect(root?.querySelector(`li[data-needs-word="${state}"]`)).not.toBeNull();
+  });
+});
+
+/* A drawn line's text, with each of the plain editor's placeholders for a
+   special character read as the character it stands for. */
+function drawnLineText(view: EditorView, line: HTMLElement): string {
+  let text = '';
+  const read = (node: Node) => {
+    if (node instanceof HTMLElement && node.classList.contains('cm-specialChar')) {
+      const pos = view.posAtDOM(node);
+      text += view.state.sliceDoc(pos, pos + 1);
+    } else if (node.nodeType === Node.TEXT_NODE) {
+      text += node.textContent ?? '';
+    } else {
+      node.childNodes.forEach(read);
+    }
+  };
+  line.childNodes.forEach(read);
+  return text;
+}
+
+/* What live preview leaves in the drawn editor: its class on the editor, an
+   element with a cm-lp class, and each drawn line whose text is not the
+   document's line, as a hidden mark or a widget makes it. None means the
+   editor draws the plain text. */
+function previewTraces(view: EditorView): string[] {
+  const traces: string[] = [];
+  if (view.dom.classList.contains('cm-live-preview')) traces.push('editor: cm-live-preview');
+  for (const element of view.dom.querySelectorAll<HTMLElement>('[class*="cm-lp-"]')) traces.push(`element: ${element.className}`);
+  for (const line of view.contentDOM.querySelectorAll<HTMLElement>('.cm-line')) {
+    const { text } = view.state.doc.lineAt(view.posAtDOM(line));
+    const drawn = drawnLineText(view, line);
+    if (drawn !== text) traces.push(`line: ${JSON.stringify(drawn)} for ${JSON.stringify(text)}`);
+  }
+  return traces;
+}
+
+describe('MarkdownEditor without livePreview', () => {
+  it.each(['combined page', 'combined page with BOM and CRLF'])('draws %s, which holds every block kind, as plain text', name => {
+    const fixture = PREVIEW_FIXTURES.find(candidate => candidate.name === name);
+    if (!fixture) throw new Error(`No fixture is named ${name}.`);
+    expect(blocksOf(fixture).map(block => block.kind)).toEqual(['properties', 'table', 'mermaid', 'image', 'needsWord']);
+
+    const { view } = openFixture(fixture, { livePreview: false });
+    expect(view.state.field(liveBlocks, false)).toBeUndefined();
+    expect(view.state.field(userCaret, false)).toBeUndefined();
+    /* happy-dom lays nothing out, so the view draws the lines of its first screens. */
+    expect(view.contentDOM.querySelectorAll('.cm-line').length).toBeGreaterThan(0);
+    expect(previewTraces(view)).toEqual([]);
+    cleanup();
+
+    /* The same page with live preview leaves its traces, so the check above can see them. */
+    expect(previewTraces(openFixture(fixture, { livePreview: true }).view)).not.toEqual([]);
+  });
+
+  /* Every other fixture is short enough for the view to draw all of its lines. */
+  it.each(EACH_FIXTURE.filter(([name]) => !name.startsWith('combined page')))('draws every line of %s as plain text', (_name, fixture) => {
+    const { view } = openFixture(fixture, { livePreview: false });
+    expect(view.state.field(liveBlocks, false)).toBeUndefined();
+    expect(view.contentDOM.querySelectorAll('.cm-line')).toHaveLength(view.state.doc.lines);
+    expect(previewTraces(view)).toEqual([]);
+  });
+});
+
+/* Where a letter goes in for the round trip: one position inside each
+   block's text, and one inside each range the preview hides or draws a
+   widget over while no user caret is set (its edge for a one-character
+   range). A position between the halves of a surrogate pair or between a CR
+   and an LF is left out, since no key puts a letter there. */
+function editStops(view: EditorView): number[] {
+  const { state } = view;
+  const inside = ({ from, to }: { from: number; to: number }) => (to - from > 1 ? from + 1 : from);
+  const stops = [...findBlocks(state).map(inside), ...replacedRanges(state, 0, state.doc.length, null).map(inside)];
+  const splits = (pos: number) => {
+    if (pos <= 0 || pos >= state.doc.length) return false;
+    const [before, after] = [state.sliceDoc(pos - 1, pos).charCodeAt(0), state.sliceDoc(pos, pos + 1).charCodeAt(0)];
+    return (before >= 0xd800 && before <= 0xdbff && after >= 0xdc00 && after <= 0xdfff) || (before === 13 && after === 10);
+  };
+  return [...new Set(stops)].filter(pos => !splits(pos));
+}
+
+/* A letter typed at the caret, then Backspace, which leaves the text as it was. */
+function typeAndDelete({ view, editor }: OpenedFixture, text: string) {
+  const expected = withTypedAt(view, view.state.selection.main.head, 'x');
+  typeText(view, 'x');
+  expect(editor.getText()).toBe(expected);
+  act(() => { deleteCharBackward(view); });
+  expect(editor.getText()).toBe(text);
+}
+
+/* Cmd-S, or Ctrl-S off macOS, as a browser builds the key. */
+function pressSave(view: EditorView) {
+  const init = { key: 's', code: 'KeyS', keyCode: 83, ctrlKey: !MAC, metaKey: MAC, bubbles: true, cancelable: true, view: window };
+  act(() => { view.contentDOM.dispatchEvent(new KeyboardEvent('keydown', init)); });
+}
+
+describe('MarkdownEditor with livePreview keeps the file text through edits', () => {
+  it.each(EACH_FIXTURE)('saves %s byte for byte after a letter typed and deleted in each block and each hidden mark', (_name, fixture) => {
+    let saved: string | null = null;
+    const opened: OpenedFixture = openFixture(fixture, { livePreview: true, onSave: () => { saved = opened.savedFile(); } });
+    const { view, editor } = opened;
+    const text = editor.getText();
+    for (const pos of editStops(view)) {
+      /* The user's click there, which may move past a line's leading marks, then a letter at the caret. */
+      selectAt(view, pos);
+      typeAndDelete(opened, text);
+      /* A letter at the position itself, inside the mark: a select event keeps the caret where it is set. */
+      act(() => view.dispatch({ selection: { anchor: pos }, userEvent: 'select' }));
+      expect(view.state.selection.main.head).toBe(pos);
+      typeAndDelete(opened, text);
+    }
+    expect(opened.savedFile()).toBe(expectedFile(fixture));
+    pressSave(view);
+    expect(saved).toBe(expectedFile(fixture));
   });
 });

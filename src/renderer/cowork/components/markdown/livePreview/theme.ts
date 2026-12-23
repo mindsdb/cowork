@@ -41,7 +41,9 @@ const theme = /*@__PURE__*/ EditorView.theme({
   /* A blank line between blocks is the reader's 12px gap between blocks
      (lineStyles.ts marks it), and a heading adds the reader's 6px over
      itself, so a heading sits 18px under the block above it and 12px over
-     the block under it. */
+     the block under it. lineStyles.ts leaves the class off a blank line
+     that holds an end of the user's caret, so the 19px caret, and text
+     typed or composed there, sit on a full line. */
   '&.cm-live-preview .cm-lp-gap': { lineHeight: '12px' },
   '&.cm-live-preview .cm-lp-h1': {
     fontSize: 'var(--text-xl, 22px)', lineHeight: '1.2', letterSpacing: '-0.004em', fontWeight: '600', color: INK,

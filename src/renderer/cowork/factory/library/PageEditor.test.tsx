@@ -164,6 +164,12 @@ const previewSources = shownTwice('p51');
 const previewMerged = shownTwice('p52');
 const previewRule = shownTwice('p53');
 const previewYaml = shownTwice('p54');
+/* Findings pages for the live preview's headings as the user types before
+   their first word or unmakes them, and for a caret walk the idle save must
+   leave alone. */
+const previewHeadingTyped = shownTwice('p55');
+const previewHeadingsUnmade = shownTwice('p56');
+const previewIdleWalk = shownTwice('p57');
 
 const NOTE_5 = '# Fix login\n\nThe cookie parser throws.\n\nRetry once.\n';
 const NOTE_6 = '# Fix login\n\nThe cookie parser throws on an empty header.\n\nRetry once.\n';
@@ -216,7 +222,7 @@ afterEach(async () => {
     pastedThenDiscarded, pastedThenMerged, outlined, outlineRevealed, outlineUnderDiff, droppedThenRead, droppedThenClosed,
     droppedThenDiscarded, droppedThenMerged, describedPaste, describedDrop, describedRefusal, describedStart,
     previewWalked, previewTyped, previewDropped, previewDragged, previewLinked, previewSources, previewMerged, previewRule,
-    previewYaml,
+    previewYaml, previewHeadingTyped, previewHeadingsUnmade, previewIdleWalk,
   ]) clearPageDraft(page.page_id);
   flushPageDrafts();
   localStorage.clear();
@@ -3232,3 +3238,105 @@ it('reads a closed front matter block whose lines read as YAML as Properties, an
   expect(await outlineEntries()).toEqual(['4 Clock test']);
   await waitFor(() => expect(view.contentDOM.querySelector('.cm-lp-block[data-lp-kind="properties"]')).not.toBeNull());
 });
+
+/* The outline's entries as the session draws them now, with no wait, so a
+   check right after a change reads the update that change made. */
+function outlineNow(): (string | null)[] {
+  const outline = screen.getByRole('list', { name: 'Outline' });
+  return within(outline).queryAllByRole('button').map(button => button.textContent);
+}
+
+/* The heading classes live preview gives the drawn line `number`. */
+function headingClasses(view: EditorView, number: number): string[] {
+  const line = [...view.contentDOM.querySelectorAll<HTMLElement>('.cm-line')]
+    .find(drawn => view.state.doc.lineAt(view.posAtDOM(drawn)).number === number);
+  if (!line) throw new Error(`Line ${number} is not drawn.`);
+  return [...line.classList].filter(name => /^cm-lp-h[1-6]$/.test(name));
+}
+
+/* Text typed at the caret, as the editor's input applies a key. */
+function typeAtCaret(view: EditorView, text: string) {
+  act(() => view.dispatch(view.state.update(view.state.replaceSelection(text), { userEvent: 'input.type' })));
+}
+
+it('keeps a heading\'s look and its outline entry after a click before its first word and "r, " typed there', async () => {
+  const text = '# Clock test\n\nThe clock skews.\n\n## What I found\n\nBody.\n';
+  sidecar(previewHeadingTyped, [text]);
+  const focusEditor = spyEditorFocus();
+  render(previewSession(pageDetail(previewHeadingTyped, 1, text), 1));
+  const view = await openEditor();
+  await waitFor(() => expect(focusEditor).toHaveBeenCalled());
+  /* The caret starts off both headings, so their hashes hide. */
+  clickAt(view, view.state.doc.length);
+  expect(await outlineEntries()).toEqual(['1 Clock test', '5 What I found']);
+
+  for (const [number, marks, words, level] of [[1, '# ', 'Clock test', 'cm-lp-h1'], [5, '## ', 'What I found', 'cm-lp-h2']] as const) {
+    expect(headingClasses(view, number)).toEqual([level]);
+    const line = view.state.doc.line(number);
+    /* A click before the first word lands before the hidden hashes, and the caret moves past them. */
+    clickAt(view, line.from);
+    expect(view.state.selection.main.head).toBe(line.from + marks.length);
+    typeAtCaret(view, 'r, ');
+    expect(view.state.doc.line(number).text).toBe(`${marks}r, ${words}`);
+    expect(headingClasses(view, number)).toEqual([level]);
+  }
+  expect(outlineNow()).toEqual(['1 r, Clock test', '5 r, What I found']);
+});
+
+it('drops a heading from the outline in the same update that deletes its hash, types before it or deletes its underline', async () => {
+  const text = '# One\n\n## Two\n\nThree\n=====\n\nBody.\n';
+  sidecar(previewHeadingsUnmade, [text]);
+  const focusEditor = spyEditorFocus();
+  render(previewSession(pageDetail(previewHeadingsUnmade, 1, text), 1));
+  const view = await openEditor();
+  await waitFor(() => expect(focusEditor).toHaveBeenCalled());
+  clickAt(view, view.state.doc.length);
+  expect(await outlineEntries()).toEqual(['1 One', '3 Two', '5 Three']);
+  expect([1, 3, 5].map(number => headingClasses(view, number))).toEqual([['cm-lp-h1'], ['cm-lp-h2'], ['cm-lp-h1']]);
+
+  /* The hash of line 1, deleted. */
+  act(() => view.dispatch({ changes: { from: 0, to: 1 }, selection: { anchor: 0 }, userEvent: 'delete.backward' }));
+  expect(view.state.doc.line(1).text).toBe(' One');
+  expect(outlineNow()).toEqual(['3 Two', '5 Three']);
+  expect(headingClasses(view, 1)).toEqual([]);
+
+  /* A letter typed before the hashes of line 3. */
+  const two = view.state.doc.line(3).from;
+  act(() => view.dispatch({ changes: { from: two, insert: 'x' }, selection: { anchor: two + 1 }, userEvent: 'input.type' }));
+  expect(view.state.doc.line(3).text).toBe('x## Two');
+  expect(outlineNow()).toEqual(['5 Three']);
+  expect(headingClasses(view, 3)).toEqual([]);
+
+  /* The setext underline under line 5, deleted. */
+  const underline = view.state.doc.line(6);
+  act(() => view.dispatch({
+    changes: { from: underline.from, to: underline.to }, selection: { anchor: underline.from }, userEvent: 'delete.backward',
+  }));
+  expect(view.state.doc.line(5).text).toBe('Three');
+  expect(outlineNow()).toEqual([]);
+  expect(headingClasses(view, 5)).toEqual([]);
+});
+
+it('posts no save and makes no version past the idle wait after the caret walks every position of a live preview page', async () => {
+  const state = sidecar(previewIdleWalk, [PREVIEWED]);
+  const focusEditor = spyEditorFocus();
+  render(previewSession(pageDetail(previewIdleWalk, 1, PREVIEWED), 1));
+  const view = await openEditor();
+  await waitFor(() => expect(focusEditor).toHaveBeenCalled());
+  await screen.findByTestId('mermaid-drawing');
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const text = PREVIEWED.slice(1);
+  /* Every position, which opens each block and each hidden mark in turn,
+     then a click on each block that draws again once the caret leaves it. */
+  for (let at = 0; at <= view.state.doc.length; at += 1) clickAt(view, at);
+  clickAt(view, view.state.doc.length);
+  for (const kind of ['properties', 'table', 'mermaid']) fireEvent.click(drawnBlock(view, kind));
+  expect(view.state.sliceDoc()).toBe(text);
+  await act(() => vi.advanceTimersByTimeAsync(IDLE_MS + 1_000));
+  vi.useRealTimers();
+  await settle();
+  expect(state.saves).toEqual([]);
+  expect(state.versions).toHaveLength(1);
+  expect(bar()).toHaveTextContent(/^$/);
+});
+

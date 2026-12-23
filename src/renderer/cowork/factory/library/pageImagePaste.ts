@@ -5,6 +5,7 @@ import {
   type Range, type TransactionSpec,
 } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType } from '@codemirror/view';
+import type { SyntaxNode } from '@lezer/common';
 import { inCodeAt, selectionInCode } from '../../components/markdown/markdownCommands';
 import { dragHasFiles } from '../../lib/useFileDrop';
 import {
@@ -73,14 +74,16 @@ type BlockEdge = 'above' | 'below' | null;
 /* What the editor draws for a paste. `saving`: one mark per paste while any
    of its images is on its way, at the place its next link goes, with `linked`
    once a link is right before that place, so the next one starts on a line
-   of its own. `edge` holds the place's drawn block edge until the paste's
-   first link goes in, which then stands apart from the text on either side
-   by a blank line (blankLinesAround). `refused`: a red line under the line
+   of its own. `edge` holds the place's drawn block edge, which decides where
+   the mark draws, until the paste's first link goes in. `spaced` holds
+   whether that first link stands apart from the text on either side by a
+   blank line (blankLinesAround), as a drop at a drawn block's edge or on a
+   blank line does (dropPlace). `refused`: a red line under the line
    of the paste, or above the drawn block at its `edge`, which `held` keeps
    through the user's changes for a while (see REFUSAL_HOLD_MS). `pasted`:
    the block under a stored image's link, which `from` and `to` hold. */
 type ImageMark =
-  | { kind: 'saving'; paste: number; at: number; linked: boolean; edge: BlockEdge; text: string }
+  | { kind: 'saving'; paste: number; at: number; linked: boolean; edge: BlockEdge; spaced: boolean; text: string }
   | { kind: 'refused'; id: number; at: number; edge: BlockEdge; text: string; held: boolean }
   | { kind: 'pasted'; from: number; to: number; text: string };
 
@@ -164,9 +167,9 @@ const imageMarks = StateField.define<readonly ImageMark[]>({
          link's text. A change of the user's clears the refused lines that
          aren't held. A link's own change keeps them, and a paste waiting at
          the place the link goes in moves past it, so its own links follow
-         on a line of their own. A paste waiting at a drawn block's edge
-         stays unlinked there, so its first link stands apart from the
-         link before it by a blank line too. A change with no user event, such as a
+         on a line of their own. A spaced paste stays unlinked there, so its
+         first link stands apart from the link before it by a blank line
+         too. A change with no user event, such as a
          merge's replaceText, swaps the whole text in one change and so
          takes every link's text away. A block it takes away goes to its
          link's text in the new text, which the link's uuid4 file name
@@ -181,7 +184,7 @@ const imageMarks = StateField.define<readonly ImageMark[]>({
         if (mark.kind === 'refused' && noUserEvent && replacesAround(tr.changes, mark.at)) return [];
         if (mark.kind === 'saving' && own) {
           const after = tr.changes.mapPos(mark.at, 1);
-          return [{ ...mark, at: after, linked: mark.linked || (mark.edge === null && after !== tr.changes.mapPos(mark.at, -1)) }];
+          return [{ ...mark, at: after, linked: mark.linked || (!mark.spaced && after !== tr.changes.mapPos(mark.at, -1)) }];
         }
         const mapped = mapMark(mark, tr.changes);
         if (mapped) return [mapped];
@@ -204,7 +207,7 @@ const imageMarks = StateField.define<readonly ImageMark[]>({
       } else if (effect.is(imageLinked)) {
         const { paste, from, to, text } = effect.value;
         next = [
-          ...next.map(mark => (mark.kind === 'saving' && mark.paste === paste ? { ...mark, at: to, linked: true, edge: null } : mark)),
+          ...next.map(mark => (mark.kind === 'saving' && mark.paste === paste ? { ...mark, at: to, linked: true, edge: null, spaced: false } : mark)),
           { kind: 'pasted', from, to, text },
         ];
       } else if (effect.is(linkRestored)) {
@@ -285,8 +288,8 @@ function imageDecorations(state: EditorState) {
 }
 
 /* The line breaks that set text inserted at `at` apart from the text on
-   each side by a blank line, so a link dropped beside a drawn block stands
-   alone: it never joins the block, a table row above it or a paragraph
+   each side by a blank line, so a link dropped beside a drawn block or on a
+   blank line stands alone: it never joins the block, a table row above it or a paragraph
    next to it. A side that already ends at a blank line, or at the text's
    start or end, takes none. */
 function blankLinesAround(state: EditorState, at: number): { before: string; after: string } {
@@ -302,13 +305,38 @@ function blankLinesAround(state: EditorState, at: number): { before: string; aft
   return { before, after };
 }
 
+/* The indent that keeps a line put at `at`'s line inside the list item it
+   sits in: the content column of the innermost item that holds the last
+   text line at or above it, when that item's list goes on past the line.
+   Without it, a link dropped on the blank line between two items would
+   end the list there. Empty outside a list. */
+function listItemIndent(state: EditorState, at: number): string {
+  const { doc } = state;
+  const line = doc.lineAt(at);
+  let above = line;
+  while (above.text.trim() === '' && above.number > 1) above = doc.line(above.number - 1);
+  if (above.text.trim() === '') return '';
+  for (let node: SyntaxNode | null = syntaxTree(state).resolveInner(above.to, -1); node; node = node.parent) {
+    if (node.name !== 'ListItem' || !node.parent || node.parent.to <= line.to) continue;
+    const mark = node.getChild('ListMark');
+    if (!mark) return '';
+    const first = doc.lineAt(node.from);
+    const after = /^[ \t]*/.exec(doc.sliceString(mark.to, first.to))?.[0].length ?? 0;
+    return ' '.repeat(mark.to - first.from + Math.max(after, 1));
+  }
+  return '';
+}
+
 /* What goes before and after a paste's next link: a line break after the
-   paste's link before it, a blank line on each side of a first link at a
-   drawn block's edge, and nothing for any other first link. */
+   paste's link before it, a blank line on each side of a spaced first link,
+   and nothing for any other first link. A link that starts a line of its own
+   inside a list takes the item's indent, so it joins the item. */
 function linkSpacing(state: EditorState, saving: Extract<ImageMark, { kind: 'saving' }>): { before: string; after: string } {
-  if (saving.linked) return { before: state.lineBreak, after: '' };
-  if (saving.edge !== null) return blankLinesAround(state, saving.at);
-  return { before: '', after: '' };
+  if (saving.linked) return { before: state.lineBreak + listItemIndent(state, saving.at), after: '' };
+  if (!saving.spaced) return { before: '', after: '' };
+  const { before, after } = blankLinesAround(state, saving.at);
+  const startsLine = before !== '' || saving.at === state.doc.lineAt(saving.at).from;
+  return { before: startsLine ? before + listItemIndent(state, saving.at) : before, after };
 }
 
 /* One editor view's side of its pastes. Once the view closes, no image
@@ -376,13 +404,13 @@ async function uploadImages(
     const { before, after } = linkSpacing(state, saving);
     const link = imageLink(file.name, result.link);
     const changes = state.changes({ from: saving.at, insert: before + link + after });
+    /* The editor's text holds each line break as one position, so a CRLF
+       file's \r\n in `before` counts once. */
+    const from = saving.at + state.toText(before).length;
     target.dispatch({
       changes,
       selection: state.selection.map(changes, 1),
-      effects: imageLinked.of({
-        paste, from: saving.at + before.length, to: saving.at + before.length + link.length,
-        text: phrases.stored(file.name, file.size),
-      }),
+      effects: imageLinked.of({ paste, from, to: from + state.toText(link).length, text: phrases.stored(file.name, file.size) }),
       annotations: ownLink.of(true),
       userEvent: 'input.paste',
     });
@@ -391,14 +419,16 @@ async function uploadImages(
 }
 
 /* Where a paste or a drop puts its images: the text it replaces, which a
-   drop leaves empty, whether that place is inside code, and the drawn
-   block edge it sits at, which only a drop on a drawn block sets
+   drop leaves empty, whether that place is inside code, the drawn block
+   edge it sits at, and whether its first link stands apart from the text on
+   either side by a blank line. Only a drop sets the edge and the spacing
    (dropPlace). */
 interface ImagePlace {
   from: number;
   to: number;
   inCode: boolean;
   edge: BlockEdge;
+  spaced: boolean;
 }
 
 /* Starts a paste or a drop of image files at `place`. An image over
@@ -416,7 +446,7 @@ function pasteImages(
   const { from, to } = place;
   const sent = found.images.filter(file => !overImageLimit(file));
   const marks: ImageMark[] = sent.length > 0
-    ? [{ kind: 'saving', paste, at: from, linked: false, edge: place.edge, text: phrases.saving }]
+    ? [{ kind: 'saving', paste, at: from, linked: false, edge: place.edge, spaced: place.spaced, text: phrases.saving }]
     : [];
   for (const file of found.images) {
     if (overImageLimit(file)) marks.push(refusedMark(from, place.edge, phrases.tooLarge(file.size), false));
@@ -450,14 +480,20 @@ function drawnBlockAt(view: EditorView, pos: number): { from: number; to: number
    own before or after the block, with a blank line on each side of them
    (blankLinesAround), since a line right under a table reads as one of its
    rows, and a line touching a paragraph joins it. Front matter must stay
-   first in the text, so a drop on its upper half goes after it. */
+   first in the text, so a drop on its upper half goes after it. A drop on a
+   blank line, such as the gap live preview draws between two blocks, takes
+   the same blank lines, since that line is often the only one between a
+   table or a paragraph and the next block. */
 function dropPlace(view: EditorView, at: number): ImagePlace {
   const block = drawnBlockAt(view, at);
-  if (!block) return { from: at, to: at, inCode: inCodeAt(view.state, at), edge: null };
+  if (!block) {
+    const spaced = view.state.doc.lineAt(at).text.trim() === '';
+    return { from: at, to: at, inCode: inCodeAt(view.state, at), edge: null, spaced };
+  }
   const frontmatter = block.from === 0 && syntaxTree(view.state).topNode.firstChild?.name === 'Frontmatter';
   const above = at === block.from && !frontmatter;
   const pos = above ? block.from : block.to;
-  return { from: pos, to: pos, inCode: inCodeAt(view.state, pos), edge: above ? 'above' : 'below' };
+  return { from: pos, to: pos, inCode: inCodeAt(view.state, pos), edge: above ? 'above' : 'below', spaced: true };
 }
 
 /* Takes a paste's or a drop's images at `place`. Images inside code are
@@ -485,7 +521,8 @@ function takeImages(
    files' names. A drop with no image goes on to the editor's drop, which
    inserts a text file's text; a drop that holds an image refuses the files
    beside it that are no image. A drop on a block that live preview draws
-   goes on lines of its own before or after the block (dropPlace). A refused image or file writes nothing and shows its reason in a red line, which the next paste
+   goes on lines of its own before or after the block, and a drop on a
+   blank line goes on lines of its own between blank lines (dropPlace). A refused image or file writes nothing and shows its reason in a red line, which the next paste
    or drop clears, and the next change too, once a refusal that came after
    the paste has shown for REFUSAL_HOLD_MS. An image into code uploads
    nothing and says so in a red line. A drop takes the drop's own words,
@@ -506,7 +543,7 @@ export function pageImagePaste(options: PageImagePasteOptions): Extension {
         if (!pastesOnlyImages(found) || !target) return false;
         event.preventDefault();
         const { from, to } = view.state.selection.main;
-        takeImages(target, found, { from, to, inCode: selectionInCode(view.state), edge: null }, options.phrases('paste'), options);
+        takeImages(target, found, { from, to, inCode: selectionInCode(view.state), edge: null, spaced: false }, options.phrases('paste'), options);
         return true;
       },
       dragover(event, view) {

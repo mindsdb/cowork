@@ -1,7 +1,7 @@
 import { createElement, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
-import { ensureSyntaxTree } from '@codemirror/language';
+import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
 import type { ChangeSpec, EditorState } from '@codemirror/state';
 import { EditorView, type Decoration, type DecorationSet } from '@codemirror/view';
 
@@ -21,6 +21,7 @@ import { PREVIEW_FIXTURES, type PreviewFixture } from './fixtures';
 import { buildInline } from './inlineMarks';
 import { buildLines } from './lineStyles';
 import { mathRanges } from './mathSpans';
+import { InlineImageWidget } from './widgets';
 
 /* Fixtures up to this long are checked with the caret at every position;
    longer ones with the caret at every line start and line end. */
@@ -248,5 +249,52 @@ describe('live preview math', () => {
       ? deco.from < range.to && deco.to > range.from
       : deco.from > range.from && deco.from < range.to));
     expect(insideMath.map(deco => `${deco.from}-${deco.to} ${state.sliceDoc(deco.from, deco.to)}`)).toEqual([]);
+  });
+});
+
+describe('live preview of HTML comments', () => {
+  /* The ranges of the text's inline comments and comment blocks. */
+  function commentRanges(state: EditorState): { from: number; to: number }[] {
+    const ranges: { from: number; to: number }[] = [];
+    syntaxTree(state).iterate({
+      enter: node => {
+        if (node.name !== 'Comment' && node.name !== 'CommentBlock') return;
+        ranges.push({ from: node.from, to: node.to });
+        return false;
+      },
+    });
+    return ranges;
+  }
+
+  it.each(['HTML comments', 'combined page'])('shows every character of the comments in %s as source', name => {
+    const state = openState(fixtureNamed(name).text);
+    const comments = commentRanges(state);
+    expect(comments.length).toBeGreaterThan(0);
+    const sets = previewSets(state);
+    const meets = (deco: Placed) => comments.some(range => deco.from < range.to && deco.to > range.from
+      || (deco.from === deco.to && deco.from > range.from && deco.from < range.to));
+    const hidden = (['inline', 'lines', 'blocks'] as const)
+      .flatMap(kind => placed(sets[kind]).filter(deco => hidesText(deco) && meets(deco)));
+    expect(hidden.map(deco => `${deco.from}-${deco.to} ${state.sliceDoc(deco.from, deco.to)}`)).toEqual([]);
+    /* No comment line takes a heading's, a quote's or a list item's look. */
+    const styled = placed(sets.lines).filter(deco => isLine(deco)
+      && comments.some(range => deco.from >= state.doc.lineAt(range.from).from && deco.from <= range.to)
+      && /\bcm-lp-(h[1-6]|quote|li)\b/.test(lineClass(deco)));
+    expect(styled.map(deco => state.doc.lineAt(deco.from).text)).toEqual([]);
+  });
+});
+
+describe('live preview of blocks nested in a list and a quote', () => {
+  it('draws no block and no image widget for the image alone in a list item', () => {
+    const state = openState(fixtureNamed('blocks nested in a list and a quote').text);
+    const text = state.sliceDoc();
+    const image = text.indexOf('![nested image]');
+    expect(image).toBeGreaterThan(0);
+    const end = text.indexOf(')', image) + 1;
+    const sets = previewSets(state);
+    expect(placed(sets.blocks).filter(hidesText)).toEqual([]);
+    const overImage = placed(sets.inline).filter(deco => hidesText(deco) && deco.from < end && deco.to > image);
+    expect(overImage).toEqual([]);
+    expect(placed(sets.inline).some(deco => deco.value.spec.widget instanceof InlineImageWidget)).toBe(false);
   });
 });

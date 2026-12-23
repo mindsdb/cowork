@@ -851,6 +851,75 @@ describe('dropping an image on a page', () => {
     );
   });
 
+  /* Live preview draws a blank line between two blocks as a gap, where no
+     drawn block has an edge, and the plain editor shows it as an empty line.
+     A link dropped there goes between blank lines in either, so it never
+     joins the table or paragraph on either side. */
+  it.each([
+    ['under a drawn table', '\n', ['| a | b |', '|---|---|', '| 1 | 2 |', '', 'End'], 4, [1, 3]],
+    ['under a drawn table', '\r\n', ['| a | b |', '|---|---|', '| 1 | 2 |', '', 'End'], 4, [1, 3]],
+    ['above a drawn table', '\n', ['Para', '', '| a | b |', '|---|---|', '| 1 | 2 |'], 2, [3, 5]],
+    ['above a drawn table', '\r\n', ['Para', '', '| a | b |', '|---|---|', '| 1 | 2 |'], 2, [3, 5]],
+    ['under a table in the plain editor', '\n', ['| a | b |', '|---|---|', '| 1 | 2 |', '', 'End'], 4, null],
+    ['between two paragraphs', '\n', ['One', '', 'Two'], 2, null],
+    ['between two paragraphs', '\r\n', ['One', '', 'Two'], 2, null],
+  ] as const)('writes the images of a drop on the blank line %s between blank lines of their own, in the file\'s line breaks (%j)', async (
+    _where, separator, lines, blank, drawn,
+  ) => {
+    const { upload, answer } = heldUpload();
+    const more = drawn ? [drawnLines(drawn[0], drawn[1])] : [];
+    const view = renderEditor({ upload, text: lines.join(separator), separator, phrases: libraryPagePhrases, more });
+    expect(drop(view, [image('one.png', KB), image('two.png', KB)], view.state.doc.line(blank).from)).toBe(true);
+    await answer({ ok: true, link: LINK });
+    await answer({ ok: true, link: OTHER_LINK });
+    /* The second image follows the first on the next line. */
+    expect(view.state.sliceDoc()).toBe([
+      ...lines.slice(0, blank), `![one](${LINK})`, `![two](${OTHER_LINK})`, ...lines.slice(blank - 1),
+    ].join(separator));
+  });
+
+  /* A blank line inside a list is a gap too. A link dropped there takes the
+     content column of the item above it, so it joins that item and the list
+     goes on; a nested item whose own list ends there gives way to its
+     parent's item. */
+  it.each([
+    ['between two items', '\n', ['- a', '', '- b'], 2, '  '],
+    ['between two items', '\r\n', ['- a', '', '- b'], 2, '  '],
+    ['between an item\'s paragraphs', '\n', ['1. a', '', '   b'], 2, '   '],
+    ['after a nested list', '\n', ['- a', '  - n', '', '- b'], 3, '  '],
+    ['after the list\'s last item', '\n', ['- a', '', 'End'], 2, ''],
+  ] as const)('writes the images of a drop on the blank line %s inside that item (%j)', async (_where, separator, lines, blank, indent) => {
+    const { upload, answer } = heldUpload();
+    const view = renderEditor({ upload, text: lines.join(separator), separator, phrases: libraryPagePhrases });
+    expect(drop(view, [image('one.png', KB), image('two.png', KB)], view.state.doc.line(blank).from)).toBe(true);
+    await answer({ ok: true, link: LINK });
+    await answer({ ok: true, link: OTHER_LINK });
+    expect(view.state.sliceDoc()).toBe([
+      ...lines.slice(0, blank), `${indent}![one](${LINK})`, `${indent}![two](${OTHER_LINK})`, ...lines.slice(blank - 1),
+    ].join(separator));
+  });
+
+  it('writes the images of two drops on one blank line under a drawn table apart from each other, the table and the text after', async () => {
+    const { upload, answer } = heldUpload();
+    const view = renderEditor({ upload, text: '| a | b |\n|---|---|\n\nEnd', phrases: libraryPagePhrases, more: [drawnLines(1, 2)] });
+    drop(view, [image('one.png', KB)], view.state.doc.line(3).from);
+    drop(view, [image('two.png', KB)], view.state.doc.line(3).from);
+    await answer({ ok: true, link: LINK });
+    await answer({ ok: true, link: OTHER_LINK });
+    expect(view.state.sliceDoc()).toBe(`| a | b |\n|---|---|\n\n![one](${LINK})\n\n![two](${OTHER_LINK})\n\nEnd`);
+  });
+
+  it('changes no text for images dropped on a blank line and refused, at once or after the upload', async () => {
+    const { upload, answer } = heldUpload();
+    const text = '| a | b |\n|---|---|\n\nEnd';
+    const view = renderEditor({ upload, text, phrases: libraryPagePhrases, more: [drawnLines(1, 2)] });
+    drop(view, [image('huge.png', 14 * MB), image('one.png', KB)], view.state.doc.line(3).from);
+    expect(screen.getByRole('alert')).toHaveTextContent('That image is 14 MB. Images up to 10 MB can be added.');
+    await answer({ ok: false, refusal: 'unsupported' });
+    expect(screen.getAllByRole('alert').at(-1)).toHaveTextContent('Only PNG, JPEG, GIF and WebP images can be added.');
+    expect(view.state.sliceDoc()).toBe(text);
+  });
+
   it('writes the images of two drops on one drawn block\'s upper half apart from each other and from the block', async () => {
     const { upload, answer } = heldUpload();
     const text = 'Intro\n\n| a | b |\n|---|---|';

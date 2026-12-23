@@ -7,6 +7,7 @@ import {
 import { ensureSyntaxTree, language } from '@codemirror/language';
 import { EditorState, type TransactionSpec } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
+import type { Parser, TreeFragment } from '@lezer/common';
 
 import { DEFAULT_CUSTOM_THEME, deriveCustomColors } from '../../../lib/customTheme';
 import { markdownHeadings } from '../../factory/library/markdownHeadings';
@@ -1071,5 +1072,56 @@ describe('the frontmatter option', () => {
     expect(topBlocks().map(block => block.split(' ')[0])).toEqual(['Frontmatter', 'ATXHeading1', 'Paragraph']);
     expect(headingLinesOf()).toEqual([5]);
     expect(outlineLines()).toEqual([5]);
+  });
+
+  /* A block that never closes, over a body whose every line reads as YAML,
+     list items and `#` headings among them: frontmatterExtent reads every
+     line to the text's end, though the block ends at its key. */
+  function yamlLookingPage(sections: number): string {
+    const body = Array.from({ length: sections }, (_, i) => `# Heading ${i}\n\n- item ${i}\n- more ${i}\n`).join('\n');
+    return `---\ntitle: x\n${body}`;
+  }
+
+  it('reparses a page whose unclosed block reads to the end as a parse from scratch does, after each edit', () => {
+    renderEditor({ initialText: yamlLookingPage(60), frontmatter: true });
+    expect(topBlocks()[0]).toBe('Frontmatter 0-12');
+    const last = editorView().state.doc.lines - 1;
+    const middle = Math.floor(last / 2);
+
+    replaceLine(last, '- more 59 typed');
+    expect(topBlocks()).toEqual(freshBlocks());
+    replaceLine(middle, '---');
+    expect(topBlocks()).toEqual(freshBlocks());
+    expect(topBlocks()[0]).toBe(`Frontmatter 0-${editorView().state.doc.line(middle).to}`);
+    replaceLine(last, '- more 59 typed again');
+    expect(topBlocks()).toEqual(freshBlocks());
+    replaceLine(middle, '- item');
+    expect(topBlocks()).toEqual(freshBlocks());
+    expect(topBlocks()[0]).toBe('Frontmatter 0-12');
+    replaceLine(2, 'Plain text');
+    expect(topBlocks()).toEqual(freshBlocks());
+    expect(topBlocks()).not.toContainEqual(expect.stringMatching(/^Frontmatter/));
+  });
+
+  /* Dropping the fragment that starts at 0 on such a page would hand lezer
+     no reusable part of the old tree, so each keystroke would parse the
+     whole page again. */
+  it('reuses the old tree after an edit near the end of a page whose unclosed block reads to the end', () => {
+    renderEditor({ initialText: yamlLookingPage(300), frontmatter: true });
+    topBlocks();
+    const inner = Object.getPrototypeOf(editorView().state.facet(language)?.parser) as Parser;
+    const createParse = vi.spyOn(inner, 'createParse');
+
+    replaceLine(editorView().state.doc.lines - 1, '- more 299 typed');
+    const blocks = topBlocks();
+    const handed: (readonly TreeFragment[])[] = createParse.mock.calls.map(([, fragments]) => fragments ?? []);
+    createParse.mockRestore();
+
+    expect(handed.length).toBeGreaterThan(0);
+    /* The old tree's blocks past the front matter stay reusable: one
+       fragment starts right after position 0 and covers most of the page. */
+    const length = editorView().state.doc.length;
+    expect(handed.some(fragments => fragments.some(fragment => fragment.from <= 1 && fragment.to > length / 2))).toBe(true);
+    expect(blocks).toEqual(freshBlocks());
   });
 });

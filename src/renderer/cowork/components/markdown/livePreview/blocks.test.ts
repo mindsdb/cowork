@@ -168,6 +168,22 @@ describe('findBlocks', () => {
     expect(findBlocks(state)).toEqual([]);
   });
 
+  it('leaves an image alone in a list item as source, and draws no block for it', () => {
+    const doc = '- An item.\n\n- ![nested image](images/n.png)\n';
+    const state = stateOf(doc);
+    expect(nodeNames(state)).toEqual(expect.arrayContaining(['BulletList', 'Image']));
+    expect(findBlocks(state)).toEqual([]);
+    expect(drawn(state)).toEqual([]);
+  });
+
+  it('leaves HTML comments, on a line of their own or across lines, as source with no block', () => {
+    const doc = '<!-- a note -->\n\nText <!-- inline --> here.\n\n<!-- key:value -->\n\n<!--\nmulti\nline\n-->\n';
+    const state = stateOf(doc);
+    expect(nodeNames(state)).toEqual(expect.arrayContaining(['CommentBlock', 'Comment']));
+    expect(findBlocks(state)).toEqual([]);
+    expect(drawn(state)).toEqual([]);
+  });
+
   it('includes the Needs your word heading on a CRLF line of a file that breaks lines with LF', () => {
     const doc = 'a\rb\n\n## Needs your word\r\n\n- [q1] Is it fast?\n\n## Next\n';
     const state = stateOf(doc);

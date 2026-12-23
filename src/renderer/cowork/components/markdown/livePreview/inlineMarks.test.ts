@@ -100,6 +100,30 @@ describe('inline marks away from the caret', () => {
   });
 });
 
+describe('HTML comments', () => {
+  const TEXT = '<!-- a **note** -->\n\nText <!-- _inline_ `x` --> here.\n\n<!--\n# not a heading\n> not a quote\n-->\n';
+
+  it('show every character of an inline comment and a comment block, with no range hidden or styled', () => {
+    const state = stateOf(TEXT);
+    expect(drawn(state)).toBe(TEXT);
+    expect(placed(state)).toEqual([]);
+  });
+
+  it('show every character while the caret sits in a comment', () => {
+    for (const at of [TEXT.indexOf('note'), TEXT.indexOf('inline'), TEXT.indexOf('not a heading')]) {
+      expect(drawn(userSelects(stateOf(TEXT), at))).toBe(TEXT);
+    }
+  });
+});
+
+describe('an image alone in a list item', () => {
+  it('stays as written beside its bullet, with no image widget', () => {
+    const state = stateOf('- ![nested image](images/n.png)\n');
+    expect(drawn(state)).toBe('• ![nested image](images/n.png)\n');
+    expect(replaced(state).some(deco => deco.value.spec.widget instanceof InlineImageWidget)).toBe(false);
+  });
+});
+
 describe('inline marks at the caret', () => {
   const TEXT = 'Some **bold** and _it_.\n\n# Head\n';
 

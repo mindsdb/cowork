@@ -2,7 +2,7 @@ import { syntaxTree } from '@codemirror/language';
 import type { EditorState, Range } from '@codemirror/state';
 import { Decoration, type DecorationSet } from '@codemirror/view';
 
-import { caretDecorations, type CaretRange } from './caretSpan';
+import { caretDecorations, rangesTouch, userCaret, type CaretRange } from './caretSpan';
 
 /* Live preview's line classes, which theme.ts sizes and draws as the reader
    does: cm-lp-h1 to cm-lp-h6 on a heading's lines, cm-lp-quote on a quote's,
@@ -12,8 +12,9 @@ import { caretDecorations, type CaretRange } from './caretSpan';
    cm-lp-code-first and cm-lp-code-last on a code block's, cm-lp-hr on a rule,
    and cm-lp-gap on a blank line between two blocks, which theme.ts draws as
    the reader's gap between blocks in place of a full line. They come from
-   the syntax tree each time it changes, with nothing kept between builds, so
-   a line that stops being a heading loses its class in the same update. */
+   the syntax tree and the user's caret each time either changes, with
+   nothing kept between builds, so a line that stops being a heading loses
+   its class in the same update. */
 
 const HEADING_LEVELS: ReadonlyMap<string, number> = /*@__PURE__*/ new Map([
   ['ATXHeading1', 1], ['ATXHeading2', 2], ['ATXHeading3', 3],
@@ -32,12 +33,22 @@ const MAX_LIST_DEPTH = 6;
 /* Blocks whose blank lines are their own text, not a gap between blocks. */
 const KEEPS_BLANK_LINES: ReadonlySet<string> = /*@__PURE__*/ new Set([...UNSTYLED, 'FencedCode', 'CodeBlock']);
 
+/* The ends of the user's caret ranges, each as an empty range: the caret
+   itself, and both ends of a selection. */
+function caretEnds(state: EditorState): CaretRange[] {
+  const ranges = state.field(userCaret, false) ?? [];
+  return ranges.flatMap(range => [{ from: range.from, to: range.from }, { from: range.to, to: range.to }]);
+}
+
 /* The classes of each line start, gathered over one build. */
 class LineClasses {
   private readonly classes = new Map<number, Set<string>>();
   private readonly listDepths = new Map<number, number>();
+  private readonly caretEnds: readonly CaretRange[];
 
-  constructor(private readonly state: EditorState) {}
+  constructor(private readonly state: EditorState) {
+    this.caretEnds = caretEnds(state);
+  }
 
   /* Calls `each` with the start of every line from `from`'s to `to`'s,
      kept within [clipFrom, clipTo]. */
@@ -60,13 +71,21 @@ class LineClasses {
   /* Marks each blank line from `from`'s to `to`'s as a gap between blocks.
      The document's first and last lines keep the full height: no block sits
      on both sides of them, and the empty last line is where typing at the
-     end goes. A blank line inside a block in `kept` is that block's text. */
+     end goes. A blank line inside a block in `kept` is that block's text.
+     A blank line that holds an end of the user's caret keeps the full
+     height too, so the caret fits on it and the first key typed there moves
+     nothing under it; the gap comes back when the caret leaves. A selection
+     that only passes over a blank line leaves its gap, so Select All and a
+     drag across blocks move no line. A line selection, as a triple click
+     makes, ends at the next line's start, so a blank line under it is full
+     height while it stays selected, and the range cursor there fits. */
   addGaps(from: number, to: number, kept: readonly CaretRange[]): void {
     const { doc } = this.state;
     this.lines(from, to, from, to, start => {
       const line = doc.lineAt(start);
       if (line.number === 1 || line.number === doc.lines || line.text.trim() !== '') return;
       if (kept.some(range => range.from <= start && start <= range.to)) return;
+      if (rangesTouch(this.caretEnds, line.from, line.to)) return;
       this.add(start, 'cm-lp-gap');
     });
   }

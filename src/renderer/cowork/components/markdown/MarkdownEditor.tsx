@@ -11,6 +11,7 @@ import {
   type Text, type TransactionSpec,
 } from '@codemirror/state';
 import { drawSelection, EditorView, keymap, showPanel, type KeyBinding } from '@codemirror/view';
+import { TreeFragment, type Input, type Parser, type PartialParse } from '@lezer/common';
 
 import MarkdownToolbar from './MarkdownToolbar';
 import {
@@ -70,10 +71,19 @@ import { createWidgetHost, WidgetPortals, type LivePreview } from './livePreview
    - Live preview, with `livePreview`, only draws: it hides marks, sizes
      lines and draws blocks as widgets with CodeMirror's decorations, and it
      never changes the text. A click on a widget moves the caret into the
-     widget's source, and a caret that a caller puts inside a closed block
-     moves to the block's end. Both change the selection only, so the text
-     stays the file's text byte for byte, and a save writes what the file
-     held plus what the user typed. */
+     widget's source. A caret that code puts down, such as initialLine's,
+     revealLine's or replaceText's, moves past each closed block that holds
+     it, its edges included: to the start of the line after the block, or
+     to the block's end when the block ends the text, and on past each
+     closed block that starts there. Then a caret in or just after a
+     heading's hidden closing `##` moves before it, a caret strictly inside
+     any other hidden mark moves to the mark's end, and a caret before the
+     hidden marks that start its line moves past them. A selection that
+     code sets only keeps its ends out of closed blocks, and a click before
+     the hidden marks that start a line moves past them (caretRules'
+     caretFilter). Each move changes the selection only, so the text stays
+     the file's text byte for byte, and a save writes what the file held
+     plus what the user typed. */
 
 export interface MarkdownEditorProps {
   /* The text to open, without the file's byte order mark (splitFileText's
@@ -179,22 +189,15 @@ const markdownSupport = /*@__PURE__*/ markdown({
 /* @lezer/markdown's MarkdownConfig, which lang-markdown takes but doesn't export. */
 type MarkdownConfig = Exclude<NonNullable<NonNullable<Parameters<typeof markdown>[0]>['extensions']>, readonly unknown[]>;
 
-/* A parse wrapper and the parse and input it is handed, and the Markdown
-   parser itself, from lezer's types, which lang-markdown uses but doesn't
-   export. */
-type ParseWrapper = NonNullable<MarkdownConfig['wrap']>;
-type PartialParse = Parameters<ParseWrapper>[0];
-type ParseInput = Parameters<ParseWrapper>[1];
+/* @lezer/markdown's MarkdownParser, which lang-markdown uses but doesn't export. */
 type MarkdownParser = Parameters<NonNullable<NonNullable<MarkdownConfig['parseBlock']>[number]['parse']>>[0]['parser'];
-type Parser = Language['parser'];
-type TreeFragments = Parameters<Parser['createParse']>[1];
 
 /* The text each parse reads. A block parser sees one line at a time, and
    where a frontmatter block ends depends on the lines after it. The
    frontmatter wrapper files each parse's input here, keyed by the parse it
    is handed, which must be the block context the block parser gets
    (withFrontmatter). */
-const parseInputs = /*@__PURE__*/ new WeakMap<PartialParse, ParseInput>();
+const parseInputs = /*@__PURE__*/ new WeakMap<PartialParse, Input>();
 
 /* How much of the input one read takes while looking for a line's end. */
 const INPUT_CHUNK = 1024;
@@ -208,7 +211,7 @@ interface InputReach {
 /* The input's lines from its start, each read only when asked for, with
    `reach` kept at the end of the last line handed out. The parse's input
    joins lines with a line feed. */
-function* inputLines(input: ParseInput, reach: InputReach): Generator<string> {
+function* inputLines(input: Input, reach: InputReach): Generator<string> {
   for (let start = 0; ;) {
     let line = '';
     let end = -1;
@@ -264,21 +267,29 @@ const frontmatterBlock: MarkdownConfig = {
    can run past the node. lezer reuses a node whose own lines an edit
    leaves alone, so a close typed below an unclosed block would leave the
    old, shorter node in place. An edit can change the extent only at or
-   before the end of the last line frontmatterExtent reads in the new text,
-   and a fragment that starts at the text's start ends at the first edit.
-   So every fragment that ends by that line is dropped, and the block parser
-   derives the node again. Those fragments hold only the lines the extent
-   reads, so the parse after the block still reuses the rest. */
-function frontmatterFragments(input: ParseInput, fragments: TreeFragments): TreeFragments {
+   before the end of the last line frontmatterExtent reads in the new
+   text. The node starts at 0, the only node that does, and
+   @lezer/markdown's FragmentCursor.moveTo takes a node at 0 only from a
+   fragment that starts at 0. That fragment ends at the first edit, so when
+   it ends by that line, its start moves to 1, marked open: the block
+   parser derives the node again, and the parse after it still reuses each
+   later block the fragment holds. Every other fragment stays as it is.
+   Dropping the fragment instead would make each keystroke parse the whole
+   text again on a page whose block, unclosed or with no key, reads
+   YAML-looking lines, such as list items and `#` headings, to the end. */
+function frontmatterFragments(input: Input, fragments: readonly TreeFragment[]): readonly TreeFragment[] {
   const reach: InputReach = { end: 0 };
   frontmatterExtent(inputLines(input, reach));
-  return fragments.filter(fragment => fragment.to > reach.end);
+  return fragments.flatMap((fragment) => {
+    if (fragment.from > 0 || fragment.to > reach.end) return [fragment];
+    return fragment.to > 1 ? [new TreeFragment(1, fragment.to, fragment.tree, fragment.offset, true, fragment.openEnd)] : [];
+  });
 }
 
 /* `inner`, handing each parse frontmatterFragments' fragments. The parser
-   inherits from `inner`, so lezer's own startParse() and parse() call this
-   createParse(). @lezer/common, whose Parser class a subclass would
-   extend, is no dependency of this package. */
+   inherits from `inner`, the MarkdownParser markdown() configured, so
+   lezer's own startParse() and parse() call this createParse() and every
+   other method is `inner`'s. */
 function withFrontmatterFragments(inner: Parser): Parser {
   const parser = Object.create(inner) as Parser;
   parser.createParse = (input, fragments, ranges) => inner.createParse(input, frontmatterFragments(input, fragments), ranges);
