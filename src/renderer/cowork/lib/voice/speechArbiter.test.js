@@ -1,17 +1,31 @@
-import { describe, expect, it } from 'vitest';
-import { END_MS_TRUST_MS, EXPIRE_MS, GAP_MS, P1, P2, P3, P4, QUESTION_HOLD_MS, createSpeechArbiter } from './speechArbiter';
+import { describe, expect, it, vi } from 'vitest';
+import { ACK_MS, AUDIO_END_MS, MID_SENTENCE_MS, END_MS_TRUST_MS, EXPIRE_MS, GAP_MS, P1, P2, P3, P4, QUESTION_HOLD_MS, REPEAT_MS, REPLY_WAIT_MS, SAY_NOTHING, START_WAIT_MS, asksAgain, createSpeechArbiter, plainly, isAck, likeness } from './speechArbiter';
 
 /* A fake timeline: a clock, timers that run as it moves, and what was sent when. */
+/* A clock whose timers run when flushed (audio that went quiet ends its response after AUDIO_END_MS). */
+function flushable() {
+  let timers = [];
+  return {
+    setTimer: (fn) => { const h = { fn }; timers.push(h); return h; },
+    clearTimer: (h) => { timers = timers.filter((x) => x !== h); },
+    flush: () => { const due = timers; timers = []; due.forEach((h) => h.fn()); },
+  };
+}
+
 function timeline() {
   let t = 0;
   let timers = [];
   const sent = [];
   const log = [];
+  const unsaid = [];
+  const recalled = [];
   const arbiter = createSpeechArbiter({
     now: () => t,
     setTimer: (fn, ms) => { const h = { fn, at: t + ms }; timers.push(h); return h; },
     clearTimer: (h) => { timers = timers.filter((x) => x !== h); },
     log: (e) => log.push(e),
+    onUnsaid: (i) => unsaid.push(i.source),
+    recall: (line) => { recalled.push(line); return true; },
   });
   const advance = (ms) => {
     const end = t + ms;
@@ -35,10 +49,20 @@ function timeline() {
     arbiter.agentAudio(false);
   };
   const later = (ms, fn) => { timers.push({ fn, at: t + ms }); };
-  return { arbiter, sent, log, advance, item, speak, later, now: () => t };
+  return { recalled, arbiter, sent, log, unsaid, advance, item, speak, later, now: () => t };
 }
 
 describe('the speech arbiter', () => {
+  it('logs what each item is: its key, its words and what it sends (dev, the voice test harness)', () => {
+    const { arbiter, log, item } = timeline();
+    arbiter.submit(item('task-done', P1, { key: 't1:done', said: 'Filled the form.' }));
+    expect(log).toContainEqual(expect.objectContaining({ event: 'speech_submit', source: 'task-done', key: 't1:done', said: 'Filled the form.', text: 'task-done', question: false, silent: false }));
+    expect(log).toContainEqual(expect.objectContaining({ event: 'speech_start', source: 'task-done', key: 't1:done', text: 'task-done' }));
+    arbiter.submit(item('progress', P3));
+    arbiter.submit(item('progress', P3));
+    expect(log).toContainEqual(expect.objectContaining({ event: 'speech_drop', why: 'coalesced', key: 'progress', text: null }));
+  });
+
   it('says an item at once when nothing plays, and waits for the end plus the gap otherwise', () => {
     const { arbiter, sent, advance, item, speak } = timeline();
     arbiter.submit(item('answer', P2));
@@ -89,7 +113,8 @@ describe('the speech arbiter', () => {
     advance(5000);
     expect(sent).toEqual([]);
     arbiter.agentAudio(false);
-    advance(GAP_MS + 100);
+    // No sentence end: it may still be mid-sentence, so it waits out MID_SENTENCE_MS of quiet first.
+    advance(MID_SENTENCE_MS + GAP_MS + 400);
     expect(sent.map((s) => s.content)).toEqual(['stop']);
   });
 
@@ -170,7 +195,10 @@ describe('the speech arbiter', () => {
     arbiter.personSpeech();
     advance(300);
     expect(sent).toEqual([]);
+    // Rule 10: GPT-Live's own reply to them may still come; with none, the answer goes after REPLY_WAIT_MS.
     advance(2000);
+    expect(sent).toEqual([]);
+    advance(REPLY_WAIT_MS);
     expect(sent.map((s) => s.content)).toEqual(['answer']);
   });
 
@@ -194,7 +222,7 @@ describe('the speech arbiter', () => {
     advance(1000);
     expect(sent).toEqual([]);
     arbiter.agentAudio(false);
-    advance(1000);
+    advance(MID_SENTENCE_MS + 1000);
     expect(sent.map((s) => s.content)).toEqual(['state 2']);
     arbiter.submit(item('answer', P2));
     expect(sent.map((s) => s.content)).toEqual(['state 2', 'answer']);
@@ -275,3 +303,398 @@ describe('the speech arbiter', () => {
 });
 
 const PROGRESS_SETTLE = 4_100;
+
+describe('the speech arbiter, one thing said once', () => {
+    it("drops a second acknowledgement: GPT-Live's own \"Let me look into that.\", then the task's \"On it.\"", () => {
+      const { arbiter, sent, log, item, speak, advance } = timeline();
+      speak('Let me look into that.', 800);
+      advance(GAP_MS + 10);
+      arbiter.submit(item('delegation-result', P2, { said: 'On it.' }));
+      advance(200);
+      expect(sent).toEqual([]);
+      expect(log).toContainEqual(expect.objectContaining({ event: 'speech_drop', source: 'delegation-result', why: 'acknowledged' }));
+      // Long after, an acknowledgement is said again.
+      advance(ACK_MS);
+      arbiter.submit(item('delegation-result', P2, { said: 'On it.' }));
+      advance(200);
+      expect(sent).toHaveLength(1);
+    });
+
+    it('drops what says the same as a line heard in the last 30 s: a failure said by the narrator, then by the operator', () => {
+      const { arbiter, sent, log, item, speak, advance } = timeline();
+      speak("It didn't work: Terminal has no window open.", 1500);
+      advance(GAP_MS + 10);
+      arbiter.submit(item('delegation-result', P2, { retry: false, said: 'Terminal has no window open, so it did not work.' }));
+      advance(200);
+      expect(sent).toEqual([]);
+      expect(log).toContainEqual(expect.objectContaining({ why: 'similar' }));
+      // Something else is said.
+      arbiter.submit(item('delegation-result', P2, { retry: false, said: 'Chrome has three tabs open: GitHub, Docs and Mail.' }));
+      advance(200);
+      expect(sent).toHaveLength(1);
+      // After REPEAT_MS the same words may come again.
+      advance(REPEAT_MS);
+      arbiter.submit(item('task-failed', P1, { said: 'Terminal has no window open, so it did not work.' }));
+      advance(200);
+      expect(sent).toHaveLength(2);
+    });
+
+    it("says a task's event once: its result never twice, whoever brings it", () => {
+      const { arbiter, sent, item, advance, speak } = timeline();
+      arbiter.submit(item('task-done', P2, { event: 't1:end', said: 'Filled the form.' }));
+      advance(200);
+      speak('I filled the form.', 600);
+      advance(GAP_MS + 10);
+      arbiter.submit(item('task-done', P2, { event: 't1:end', said: 'All set, the contact form has your details.' }));
+      advance(200);
+      expect(sent).toHaveLength(1);
+    });
+
+    it('keeps what was heard for "what did you just say?", and hands each line on', () => {
+      let t = 0;
+      const lines = [];
+      const clock = flushable();
+      const arbiter = createSpeechArbiter({ now: () => t, setTimer: clock.setTimer, clearTimer: clock.clearTimer, onSaid: (l) => lines.push(l) });
+      arbiter.agentAudio(true);
+      arbiter.agentDelta('Chrome has three tabs ');
+      arbiter.agentDelta('open.');
+      t = 500;
+      arbiter.agentAudio(false);
+      clock.flush();
+      expect(arbiter.said()).toEqual([{ text: 'Chrome has three tabs open.', at: 500 }]);
+      expect(lines).toEqual(['Chrome has three tabs open.']);
+      // Cut by the person: what they heard of it.
+      arbiter.agentAudio(true);
+      arbiter.agentDelta('The first one is');
+      t = 2000;
+      arbiter.personSpeech();
+      expect(arbiter.said().map((h) => h.text)).toEqual(['Chrome has three tabs open.', 'The first one is']);
+      t = 2000 + REPEAT_MS;
+      expect(arbiter.said()).toEqual([]);
+    });
+
+    it('likeness and acknowledgements', () => {
+      expect(likeness('It is done.', 'Done.')).toBe(1);
+      expect(likeness('I filled the contact form.', 'The contact form is filled.')).toBeGreaterThanOrEqual(0.6);
+      expect(likeness('Chrome has three tabs.', 'Slack has five channels.')).toBeLessThan(0.6);
+      expect(['On it.', 'Okay.', 'Sure, one moment.', 'Let me look into that.', 'Got it!'].every(isAck)).toBe(true);
+      expect(isAck('On it, opening Chrome.')).toBe(false);
+    });
+  });
+
+describe('the speech arbiter, review of one thing said once (ENG-5770 overnight)', () => {
+  it('a dropped answer still answers its delegation, silent: "Is Slack open?" → "Sure." → "Yes." is said, and a repeat goes out as "Say nothing."', () => {
+    const { arbiter, sent, item, speak, advance } = timeline();
+    speak('Sure.', 400);
+    advance(GAP_MS + 10);
+    // "Yes." answers something: never dropped as an acknowledgement.
+    arbiter.submit(item('delegation-result', P2, { said: 'Yes.', closes: true }));
+    advance(200);
+    expect(sent.at(-1).content).toBe('delegation-result');
+    speak('Yes, Slack is open.', 800);
+    advance(GAP_MS + 10);
+    arbiter.submit(item('delegation-result', P2, { said: 'Slack is open.', closes: true }));
+    advance(200);
+    expect(sent.at(-1).content).toBe(SAY_NOTHING);
+    // A line that closes nothing just drops.
+    arbiter.submit(item('delegation-line', P2, { said: 'Slack is open.' }));
+    advance(200);
+    expect(sent).toHaveLength(2);
+  });
+
+  it('"say that again": the same words go out, on purpose', () => {
+    const { arbiter, sent, item, speak, advance } = timeline();
+    speak('Chrome has three tabs: GitHub, Docs and Mail.', 1500);
+    advance(GAP_MS + 10);
+    arbiter.submit(item('delegation-result', P2, { said: 'Chrome has three tabs: GitHub, Docs and Mail.', closes: true, again: true }));
+    advance(200);
+    expect(sent.at(-1).content).toBe('delegation-result');
+    expect(['Say that again?', 'what did you just say', 'Sorry, I didn\'t catch that.', 'Can you repeat that?'].every(asksAgain)).toBe(true);
+    expect(asksAgain('Say hello to Ana.')).toBe(false);
+  });
+
+  it("a task's questions are keyed by their event, never by their words: the Company field's question after the Title field's", () => {
+    const { arbiter, sent, item, speak, advance } = timeline();
+    arbiter.submit(item('task-waiting_help', P1, { question: true, event: 't1:waiting_help:title', said: 'What should I put in the Title field?' }));
+    advance(200);
+    speak('What should I put in the Title field?', 1000);
+    advance(QUESTION_HOLD_MS);
+    arbiter.submit(item('task-waiting_help', P1, { question: true, event: 't1:waiting_help:company', said: 'What should I put in the Company field?' }));
+    advance(200);
+    expect(sent).toHaveLength(2);
+  });
+
+  it('what plays while the barge-in mutes the agent is not heard', () => {
+    let t = 0;
+    const clock = flushable();
+    const arbiter = createSpeechArbiter({ now: () => t, setTimer: clock.setTimer, clearTimer: clock.clearTimer });
+    arbiter.agentAudio(true);
+    arbiter.agentDelta('Chrome has three tabs. ');
+    arbiter.agentMuted(true);
+    arbiter.agentDelta('The first is GitHub.');
+    arbiter.agentMuted(false);
+    arbiter.agentDelta(' The last is Mail.');
+    t = 500;
+    arbiter.agentAudio(false);
+    clock.flush();
+    expect(arbiter.said().map((h) => h.text)).toEqual(['Chrome has three tabs.', 'The last is Mail.']);
+  });
+
+  it('a line already playing counts: the same answer sent again while it plays drops', () => {
+    const { arbiter, sent, item, advance } = timeline();
+    arbiter.submit(item('delegation-result', P2, { said: 'Chrome has three tabs open.', closes: true }));
+    advance(100);
+    arbiter.agentAudio(true);
+    arbiter.agentDelta('Chrome has');
+    arbiter.submit(item('delegation-result', P2, { said: 'Three tabs are open in Chrome.', closes: true }));
+    advance(100);
+    arbiter.agentAudio(false);
+    // Its words stop mid-sentence: it is over once that quiet has lasted (the 20:48 call's mid-word pauses).
+    advance(MID_SENTENCE_MS + GAP_MS + 200);
+    expect(sent.map((x) => x.content)).toEqual(['delegation-result', SAY_NOTHING]);
+  });
+
+  it('likeness hears a no, what is about to happen, and any script', () => {
+    expect(likeness('Chrome is open.', 'Chrome is not open.')).toBe(0);
+    expect(likeness("Slack isn't running.", 'Slack is running.')).toBe(0);
+    expect(likeness('Let me open Clock.', 'Clock is open.')).toBe(0);
+    expect(likeness('Chrome est ouvert.', 'Chrome est ouvert.')).toBe(1);
+    expect(likeness('Chrome ist nicht offen.', 'Chrome ist offen.')).toBe(0);
+    expect(likeness('浏览器已经打开了', '浏览器已经打开了')).toBe(1);
+    expect(likeness('浏览器已经打开了', '终端没有窗口')).toBeLessThan(0.6);
+    expect(likeness('Chrome にタブが三つあります', 'Chrome にタブが三つあります')).toBe(1);
+    expect(['Yes.', 'Done.', 'Right.'].some(isAck)).toBe(false);
+  });
+});
+
+// ENG-5836, the owner's 17:03 call: a task's result went to GPT-Live and was never voiced.
+describe('a result is never lost to silence (rule 9)', () => {
+  const DONE = "If the person isn't talking, say this now: Tell the person what is new.";
+  it('a result that never starts is sent once more, plainly; still nothing, it is unsaid and shown another way', () => {
+    const { arbiter, sent, log, unsaid, advance, item } = timeline();
+    arbiter.submit(item('task-done', P2, { content: DONE, event: 't1:end' }));
+    expect(sent).toHaveLength(1);
+    advance(START_WAIT_MS + 10);
+    expect(sent).toHaveLength(2);
+    expect(sent[1].content).toBe('Say this now: Tell the person what is new.');
+    expect(log.some((e) => e.event === 'speech_retry')).toBe(true);
+    advance(START_WAIT_MS + 10);
+    expect(sent).toHaveLength(2);
+    expect(log.some((e) => e.event === 'speech_unsaid')).toBe(true);
+    expect(unsaid).toEqual(['task-done']);
+    // Owed: once more after the person next speaks, and only once.
+    arbiter.personSpeech();
+    advance(REPLY_WAIT_MS + 100);
+    expect(sent).toHaveLength(3);
+    advance(START_WAIT_MS * 3);
+    arbiter.personSpeech();
+    advance(START_WAIT_MS * 3);
+    expect(sent).toHaveLength(3);
+  });
+
+  it('a result that starts is not sent again; progress and delegation commentary are never retried', () => {
+    const { arbiter, sent, advance, item, speak } = timeline();
+    arbiter.submit(item('task-done', P2, { content: DONE }));
+    advance(500);
+    speak('Here is what is new.', 1000);
+    advance(START_WAIT_MS * 2);
+    expect(sent).toHaveLength(1);
+    arbiter.submit(item('task-line', P3, { content: 'progress' }));
+    arbiter.submit(item('delegation-result', P2, { content: 'answer', retry: false }));
+    advance(START_WAIT_MS * 3);
+    expect(sent.map((s) => s.content)).toEqual([DONE, 'progress', 'answer']);
+  });
+
+  it('the person spoke after it was sent: it waits for them and goes out after, once', () => {
+    const { arbiter, sent, advance, item } = timeline();
+    arbiter.submit(item('task-done', P2, { content: DONE, event: 't1:end' }));
+    advance(1000);
+    arbiter.personSpeech();
+    advance(START_WAIT_MS);
+    expect(sent).toHaveLength(2);
+    expect(sent[1].content).toBe(plainly(DONE));
+  });
+
+  it('a stale result is dropped, not retried', () => {
+    const { arbiter, sent, advance, item } = timeline();
+    let stale = false;
+    arbiter.submit(item('task-done', P2, { content: DONE, stale: () => stale }));
+    stale = true;
+    advance(START_WAIT_MS + 10);
+    expect(sent).toHaveLength(1);
+  });
+});
+
+describe('what was heard', () => {
+  it('a sound the transcript names ("[mouth noise]") is no line', () => {
+    const lines = [];
+    let t = 0;
+    const clock = flushable();
+    const arbiter = createSpeechArbiter({ now: () => t, setTimer: clock.setTimer, clearTimer: clock.clearTimer, onSaid: (l) => lines.push(l) });
+    arbiter.agentAudio(true);
+    arbiter.agentDelta('[mouth noise]');
+    t += 500;
+    arbiter.agentAudio(false);
+    clock.flush();
+    arbiter.agentAudio(true);
+    arbiter.agentDelta('[laughs] Okay, done.');
+    t += 500;
+    arbiter.agentAudio(false);
+    clock.flush();
+    expect(lines).toEqual(['Okay, done.']);
+  });
+});
+
+// ENG-5836, the owner's 18:33 call: a P1 went in while GPT-Live was still writing its reply to the person, and cut it mid-word.
+describe('turn-taking (rule 10)', () => {
+  it("after the person's turn, nothing is said until GPT-Live's reply has played, or REPLY_WAIT_MS pass with none", () => {
+    const { arbiter, sent, log, advance, item } = timeline();
+    arbiter.personSpeech();
+    advance(800);
+    arbiter.submit(item('question', P1, { question: true }));
+    advance(900);
+    expect(sent).toEqual([]);
+    // Its reply starts (still not heard), plays, ends: then the question, never on top of it.
+    arbiter.agentDelta('Sure, the daily');
+    advance(200);
+    expect(sent).toEqual([]);
+    arbiter.agentDelta(' stats channel.');
+    advance(400);
+    expect(sent).toEqual([]);
+    advance(400);
+    arbiter.agentQuiet();
+    advance(800);
+    expect(sent.map((x) => x.content)).toEqual(['question']);
+    expect(log.find((e) => e.event === 'response_start')).toMatchObject({ id: 'r1', source: 'gpt-live' });
+    expect(log).toContainEqual(expect.objectContaining({ event: 'response_done', id: 'r1' }));
+    arbiter.agentDelta('Which one?');
+    advance(800);
+    arbiter.agentQuiet();
+    // No reply at all: it goes after REPLY_WAIT_MS.
+    arbiter.personSpeech();
+    arbiter.submit(item('answer', P2));
+    advance(REPLY_WAIT_MS - 100);
+    expect(sent).toHaveLength(1);
+    advance(200);
+    expect(sent).toHaveLength(2);
+  });
+
+  it('a stop never waits, nor does a delegation answer; a delegation counts as the reply', () => {
+    const { arbiter, sent, advance, item } = timeline();
+    arbiter.personSpeech();
+    arbiter.submit(item('stop', P1, { urgent: true, retry: false }));
+    expect(sent.map((x) => x.content)).toEqual(['stop']);
+    advance(START_WAIT_MS + 10);
+    arbiter.personSpeech();
+    advance(800);
+    arbiter.submit(item('delegation-result', P2, { closes: true, retry: false }));
+    advance(200);
+    expect(sent.map((x) => x.content).at(-1)).toBe('delegation-result');
+    advance(START_WAIT_MS * 3);
+    arbiter.personSpeech();
+    advance(800);
+    arbiter.delegated();
+    arbiter.submit(item('progress', P3));
+    advance(600);
+    expect(sent.map((x) => x.content).at(-1)).toBe('progress');
+  });
+
+  it('a line sent that goes stale before it starts is recalled', () => {
+    const { arbiter, sent, recalled, log, advance, item } = timeline();
+    let stale = false;
+    arbiter.submit(item('task-line', P3, { said: 'Typing now.', stale: () => stale }));
+    expect(sent).toHaveLength(1);
+    stale = true;
+    advance(200);
+    arbiter.pump();
+    expect(recalled).toEqual(['Typing now.']);
+    expect(log).toContainEqual(expect.objectContaining({ event: 'speech_recall' }));
+  });
+});
+
+
+// ENG-5836, the owner's 19:42 call: one reply logged as r4–r9 (dips in its audio ended it), empty ones between.
+describe('one reply, one response', () => {
+  it('dips in the audio shorter than AUDIO_END_MS are the same response; a real pause ends it', () => {
+    const { arbiter, log, advance } = timeline();
+    arbiter.agentAudio(true);
+    arbiter.agentDelta("I'm stuck in Slack. ");
+    advance(500);
+    for (let i = 0; i < 4; i += 1) { arbiter.agentAudio(false); advance(120); arbiter.agentAudio(true); advance(60); }
+    arbiter.agentDelta('Where should I go?');
+    advance(400);
+    arbiter.agentAudio(false);
+    advance(AUDIO_END_MS + 10);
+    const starts = log.filter((e) => e.event === 'response_start');
+    const done = log.filter((e) => e.event === 'response_done');
+    expect(starts).toHaveLength(1);
+    expect(done).toEqual([expect.objectContaining({ id: starts[0].id, chars: "I'm stuck in Slack. Where should I go?".length })]);
+    expect(arbiter.said().map((h) => h.text)).toEqual(["I'm stuck in Slack. Where should I go?"]);
+  });
+});
+
+describe('a question the person answered first (blind T-05)', () => {
+  it('is dropped when the person takes their turn before it was asked; its owner hears, to ask again if still waiting', () => {
+    const { arbiter, sent, log, advance, item } = timeline();
+    arbiter.agentAudio(true);
+    arbiter.agentDelta('Let me check the sidebar and then');
+    const unasked = vi.fn();
+    advance(100);
+    arbiter.submit(item('task-waiting_help', P1, { question: true, said: 'Can you point me to it?', unasked }));
+    advance(1400);
+    arbiter.personSpeech();
+    advance(1100);
+    arbiter.agentAudio(false);
+    advance(8000);
+    expect(sent).toEqual([]);
+    expect(unasked).toHaveBeenCalledTimes(1);
+    expect(log).toContainEqual(expect.objectContaining({ event: 'speech_drop', why: 'answered_first' }));
+  });
+  it('a question already playing, or one submitted after the person spoke, is not touched', () => {
+    const { arbiter, sent, advance, item } = timeline();
+    arbiter.submit(item('q1', P1, { question: true }));
+    expect(sent).toHaveLength(1);
+    arbiter.personSpeech();
+    advance(REPLY_WAIT_MS + 100);
+    arbiter.submit(item('q2', P1, { question: true }));
+    advance(START_WAIT_MS + 100);
+    expect(sent.map((x) => x.content)).toContain('q2');
+  });
+});
+
+describe('a blip of GPT-Live audio with no words is no response', () => {
+  it('logs no response_start or empty response_done', () => {
+    let t = 0;
+    const timers = [];
+    const log = [];
+    const a = createSpeechArbiter({ now: () => t, setTimer: (fn, ms) => { const h = { fn, at: t + ms }; timers.push(h); return h; }, clearTimer: () => {}, log: (e) => log.push(e) });
+    a.agentAudio(true);
+    t += 100;
+    a.agentAudio(false);
+    t += AUDIO_END_MS + 10;
+    for (const h of timers.splice(0)) if (h.at <= t) h.fn();
+    expect(log.filter((e) => e.event === 'response_start' || e.event === 'response_done')).toEqual([]);
+  });
+});
+
+describe('a pause mid-word is not the end of the reply (the owner\'s 20:48 call: "partly unme" / "asured")', () => {
+  it('one response across a 400 ms pause mid-sentence; it ends at the sentence end', () => {
+    let t = 0;
+    let timers = [];
+    const log = [];
+    const a = createSpeechArbiter({ now: () => t, setTimer: (fn, ms) => { const h = { fn, at: t + ms }; timers.push(h); return h; }, clearTimer: (h) => { timers = timers.filter((x) => x !== h); }, log: (e) => log.push(e) });
+    const advance = (ms) => { const end = t + ms; for (;;) { const due = timers.filter((h) => h.at <= end).sort((x, y) => x.at - y.at)[0]; if (!due) break; timers = timers.filter((h) => h !== due); t = due.at; due.fn(); } t = end; };
+    a.agentAudio(true);
+    a.agentDelta('payment amount fell 34 percent, partly unme');
+    advance(500);
+    a.agentAudio(false);
+    advance(400);
+    a.agentAudio(true);
+    a.agentDelta('asured, while free-tier units rose.');
+    advance(500);
+    a.agentAudio(false);
+    advance(AUDIO_END_MS + 50);
+    expect(log.filter((e) => e.event === 'response_start')).toHaveLength(1);
+    expect(log.filter((e) => e.event === 'response_done')).toHaveLength(1);
+  });
+});

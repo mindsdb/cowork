@@ -124,15 +124,11 @@
     "tryAgain": "重试"
   },
   "shell": {
-    "welcome": "欢迎使用 {product}",
     "setupErrorTitle": "无法完成设置",
     "setupErrorBody": "提供商已保存，但无法应用你的模型。请检查网络连接后重试。",
     "retrying": "正在重试…",
     "retry": "重试",
     "tryAgain": "重试",
-    "switchToLight": "切换到浅色主题",
-    "switchToDark": "切换到深色主题",
-    "toggleTheme": "切换颜色主题",
     "dismiss": "关闭",
     "dismissUntilNextLaunch": "关闭，下次启动前不再显示",
     "serviceUnconfiguredTitle": "服务尚未配置",
@@ -293,7 +289,16 @@
   "bootStatus": {
     "downloading": "正在下载最新更新…",
     "finishing": "即将完成…",
-    "installing": "正在安装更新，Cowork 将重新打开…"
+    "installing": "正在安装更新，Cowork 将重新打开…",
+    "signingIn": "正在登录…",
+    "starting": "正在启动引擎…",
+    "workspace": "正在加载工作区…"
+  },
+  "orgSwitch": {
+    "loading": "正在加载 {org} 的项目、任务和连接…",
+    "settingUp": "正在设置工作区…",
+    "signingIn": "正在登录 {org}…",
+    "title": "正在切换到 {org}"
   },
   "orgs": {
     "personal": "个人"

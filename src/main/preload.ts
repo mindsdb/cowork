@@ -44,13 +44,16 @@ export function inAppBrowserExposure(electronVersion: string | undefined, browse
   return { supportsInAppBrowser: supported, browser: supported ? browser : undefined };
 }
 
-/* "Talk to your Mac" (computer-host.ts). Main passes --cowork-computer-control=1
-   only on macOS when the helper binary ships. Settings uses the first group;
+/* "Talk to your Mac" and "Talk to your PC" (computer-host.ts). Main passes
+   --cowork-computer-control=1 only where the helper binary ships, and
+   --cowork-computer-os=<darwin|win32> on an OS with a helper. Settings uses the first group;
    the floating widget the second. Main answers Settings only from the main
    window's main frame, and the widget only from its own. */
 const supportsComputerControl = process.argv.includes('--cowork-computer-control=1');
 // An unpackaged run on macOS whose helper isn't built: Settings says how to build it.
 const computerHelperMissing = process.argv.includes('--cowork-computer-helper-missing=1');
+const computerOsArgument = process.argv.find((a) => a.startsWith('--cowork-computer-os='))?.slice('--cowork-computer-os='.length);
+const computerOs = computerOsArgument === 'darwin' || computerOsArgument === 'win32' ? computerOsArgument : undefined;
 
 function listen<T>(channel: string) {
   return (cb: (payload: T) => void) => {
@@ -87,6 +90,13 @@ const computerControl: ComputerControlBridge = {
     return () => { ipcRenderer.removeListener(IPC.COMPUTER_CALL_CONTROL, listener); };
   },
   reportCallState: (state: CallState) => ipcRenderer.send(IPC.COMPUTER_CALL_STATE, state),
+  onAntonRequest: (cb: (request: Record<string, unknown>, answer: (reply: unknown) => void) => void) => {
+    const listener = (_: IpcRendererEvent, key: string, request: Record<string, unknown>) => {
+      cb(request && typeof request === 'object' ? request : {}, (reply) => ipcRenderer.send(IPC.COMPUTER_ANTON_REPLY, key, reply));
+    };
+    ipcRenderer.on(IPC.COMPUTER_ANTON_REQUEST, listener);
+    return () => { ipcRenderer.removeListener(IPC.COMPUTER_ANTON_REQUEST, listener); };
+  },
 };
 
 // ENG-439: main resolves a per-OS-user server port and passes it to the
@@ -115,15 +125,23 @@ contextBridge.exposeInMainWorld('antontron', {
   // and .pdf files only when this is true, so an older shell keeps opening
   // them in the default app.
   supportsDocumentPreview: true,
+  // The name an artifact frame mounts with: the frame then reaches only its
+  // own artifact's server routes (server-frame-access.ts). The renderer
+  // registers frames only where this is a function.
+  registerArtifactFrame: (url: string): Promise<string | null> => ipcRenderer.invoke(IPC.ARTIFACT_FRAME_REGISTER, url),
+  // This shell keeps preview listener requests off proxies and out of the OS browser.
+  supportsPreviewListener: true,
   // This shell's main process hosts the in-app browser (browser-host.ts), on
   // Electron 44 or later only. The renderer shows the desktop browser pane
   // only when this is true, so a UI that updates ahead of an older shell, or
   // a shell on an unsupported Electron, shows no pane and never registers a
   // browser.
   ...inAppBrowserExposure(process.versions.electron, inAppBrowser),
-  // "Talk to your Mac": true on macOS when this shell ships the helper.
+  // "Talk to your Mac" / "Talk to your PC": true where this shell ships the helper.
   supportsComputerControl,
   computerHelperMissing,
+  // The helper's OS, on a shell that names it (ENG-5822); older Mac shells don't.
+  computerOs,
   computer: supportsComputerControl ? computerControl : undefined,
   /* Main says the local server took the in-app browser's registration
      (browser-host.ts), so the UI asks GET /browse/status again. */
@@ -248,6 +266,13 @@ contextBridge.exposeInMainWorld('antontron', {
   computerAction: (action: string, args: unknown) => ipcRenderer.invoke(IPC.COMPUTER_ACTION, action, args),
   // operate_computer's loop (ENG-5770): op is observe | act_body | confirm | dismiss_confirm | record.
   computerNav: (op: string, args: unknown) => ipcRenderer.invoke(IPC.COMPUTER_NAV, op, args),
+  // A floating widget's page about its own window (ENG-5836): fit | close | ask | open.
+  widgetWindow: (op: string, args: unknown) => ipcRenderer.invoke(IPC.VOICE_WIDGET_WINDOW, op, args),
+  onWidgetAsk: (cb: (ask: unknown) => void) => {
+    const listener = (_: IpcRendererEvent, ask: unknown) => cb(ask);
+    ipcRenderer.on(IPC.VOICE_WIDGET_ASK, listener);
+    return () => ipcRenderer.removeListener(IPC.VOICE_WIDGET_ASK, listener);
+  },
 
   // Coding mode (MVP): detect a local `claude` CLI, run it in an embedded PTY.
   detectClaudeCode: () => ipcRenderer.invoke(IPC.CODING_DETECT_CLI),

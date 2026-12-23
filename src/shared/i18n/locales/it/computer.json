@@ -19,6 +19,7 @@
   },
   "type": {
     "placeholder": "Chiedi qualcosa al tuo Mac",
+    "placeholderPc": "Chiedi qualcosa al tuo PC",
     "label": "Richiesta",
     "voiceUnavailable": "La voce richiede MindsHub. Scrivi la richiesta.",
     "busy": "Occupato, riprova tra poco."
@@ -31,6 +32,7 @@
   },
   "tray": {
     "title": "Parla con il tuo Mac",
+    "titlePc": "Parla con il tuo PC",
     "listen": "Inizia ad ascoltare",
     "stopListening": "Smetti di ascoltare",
     "type": "Scrivi una richiesta…",
@@ -38,18 +40,21 @@
     "settings": "Impostazioni del controllo del computer…",
     "showWidget": "Mostra widget",
     "hideWidget": "Nascondi widget",
-    "turnOff": "Disattiva Parla con il tuo Mac"
+    "turnOff": "Disattiva Parla con il tuo Mac",
+    "turnOffPc": "Disattiva Parla con il tuo PC"
   },
   "settings": {
     "title": "Controllo del computer",
     "beta": "Beta",
     "switchTitle": "Parla con il tuo Mac",
+    "switchTitlePc": "Parla con il tuo PC",
     "switchHelp": "Premi {shortcut} per avviare una chiamata e di' cosa vuoi fare. {agent} vede il tuo schermo, poi fa clic e scrive per te. Premi di nuovo {shortcut} per terminare la chiamata, o Esc due volte per fermarlo.",
     "zdr": "Disattivato finché è attiva la conservazione zero dei dati.",
     "zdrUnknown": "Non disponibile al momento. Riprova tra poco.",
     "notOnServer": "Il tuo server Cowork non offre ancora il controllo del computer. Aggiornalo per attivarlo.",
     "helperCrashed": "L'helper del controllo del computer si è fermato. Disattiva e riattiva l'interruttore per riavviarlo.",
     "helperMissing": "Questa versione di Cowork non può controllare il tuo Mac.",
+    "helperMissingPc": "Questa versione di Cowork non può controllare il tuo PC.",
     "permission": {
       "screen": "Registrazione schermo",
       "screenHelp": "Per vedere il tuo schermo.",
@@ -61,7 +66,9 @@
     "granted": "Consentito",
     "notGranted": "Non consentito",
     "openSystemSettings": "Apri Impostazioni di Sistema",
+    "openWindowsSettings": "Apri Impostazioni di Windows",
     "reopenNote": "Dopo aver consentito la registrazione dello schermo, macOS potrebbe chiederti di chiudere e riaprire {product}.",
+    "adminNote": "Le app eseguite come amministratore non possono essere controllate. Cowork te lo dice quando ne incontra una.",
     "shortcutTitle": "Scorciatoia per parlare",
     "shortcutHelp": "Premilo una volta per avviare una chiamata e di nuovo per terminarla.",
     "voiceUnavailable": "La voce richiede MindsHub come fornitore di modelli; puoi comunque scrivere.",
@@ -80,12 +87,19 @@
     "stopControlsHelp": "Ti permettono di fermare {agent} premendo Esc due volte o usando tu stesso il mouse o la tastiera. Finché non sono pronti, {agent} non agisce.",
     "ready": "Pronto",
     "notReady": "Non pronto",
+    "checking": "Verifica in corso…",
+    "checkAgain": "Verifica di nuovo",
     "agentUnsupported": "L'agente di questa versione di Cowork non può ancora controllare il tuo Mac. Aggiorna Cowork per usarlo.",
+    "agentUnsupportedPc": "L'agente di questa versione di Cowork non può ancora controllare il tuo PC. Aggiorna Cowork per usarlo.",
+    "unsupportedPlatform": "Questo computer non è ancora supportato.",
+    "agentUnsupportedPlatform": "Aggiorna Cowork per usare Parla con il tuo PC.",
     "orgDisabled": "La tua organizzazione ha disattivato il controllo del computer.",
     "unavailable": "Il controllo del computer non è disponibile al momento.",
     "shortcutConflict": "macOS usa ⌃Spazio anche per cambiare sorgente di input. Se ne hai più di una, scegli un'altra scorciatoia o disattiva “Seleziona la sorgente di input precedente” in Impostazioni di Sistema › Tastiera › Abbreviazioni da tastiera › Sorgenti di input.",
+    "shortcutConflictPc": "Su alcune tastiere Windows usa Ctrl+Spazio anche per cambiare la lingua di input. Se la scorciatoia non avvia una chiamata, scegline un'altra.",
     "helperNotBuiltTitle": "Helper non compilato",
-    "helperNotBuilt": "Parla con il tuo Mac ha bisogno del suo helper. Nella cartella di Cowork, esegui {command}, poi riavvia Cowork."
+    "helperNotBuilt": "Parla con il tuo Mac ha bisogno del suo helper. Nella cartella di Cowork, esegui {command}, poi riavvia Cowork.",
+    "helperNotBuiltPc": "Parla con il tuo PC ha bisogno del suo helper. Nella cartella di Cowork, esegui {command}, poi riavvia Cowork."
   },
   "status": {
     "connecting": "Connessione",
@@ -109,7 +123,10 @@
     "press_key": "Preme {target}",
     "plan": "Pianifica con {agent}",
     "help": "Chiede a {agent}",
-    "look": "Guarda il tuo schermo"
+    "look": "Guarda il tuo schermo",
+    "read_from": "Lettura di {target}…",
+    "fill": "Compilazione del modulo in {target}…",
+    "switch_app": "In {target}"
   },
   "call": {
     "controls": "Controlli della chiamata",
@@ -117,5 +134,11 @@
     "unmute": "Riattiva microfono",
     "end": "Termina chiamata",
     "stopTask": "Interrompi attività"
+  },
+  "widgetWindow": {
+    "ask": "Chiedi su questo",
+    "askSend": "Chiedi",
+    "open": "Apri in Cowork",
+    "close": "Chiudi"
   }
 }

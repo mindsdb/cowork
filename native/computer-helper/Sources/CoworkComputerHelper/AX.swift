@@ -192,18 +192,72 @@ struct AXAttrs {
 enum Apps {
     static func find(_ nameOrBundle: String) -> NSRunningApplication? {
         let q = nameOrBundle.lowercased()
-        let apps = NSWorkspace.shared.runningApplications
-        return apps.first { $0.bundleIdentifier?.lowercased() == q }
-            ?? apps.first { $0.localizedName?.lowercased() == q }
-            ?? apps.first { $0.executableURL?.lastPathComponent.lowercased() == q }
+        // Never a background-only copy (a headless browser, a daemon): it has no window to act on.
+        let apps = NSWorkspace.shared.runningApplications.filter { !$0.isTerminated && $0.activationPolicy != .prohibited }
+        let byBundle = apps.filter { $0.bundleIdentifier?.lowercased() == q }
+        let byName = byBundle.isEmpty ? apps.filter { $0.localizedName?.lowercased() == q } : byBundle
+        let found = byName.isEmpty ? apps.filter { $0.executableURL?.lastPathComponent.lowercased() == q } : byName
+        let matches = AppCopies.targetable(found) { $0.activationPolicy.rawValue }
+        guard matches.count > 1 else { return matches.first }
+        // Several copies of the app: the one in front, on this Space, or used last; never just the first.
+        let pid = FrontTruth.instance(matches.map(\.processIdentifier), front: frontmost?.processIdentifier,
+                                      onScreen: windowOwners(onScreenOnly: true), windowOrder: windowOwners(onScreenOnly: false))
+        return matches.first { $0.processIdentifier == pid }
     }
 
-    static var frontmost: NSRunningApplication? { NSWorkspace.shared.frontmostApplication }
+    /// The owners of normal windows, front to back (on this Space only, or everywhere).
+    static func windowOwners(onScreenOnly: Bool) -> [pid_t] {
+        let options: CGWindowListOption = onScreenOnly ? [.optionOnScreenOnly, .excludeDesktopElements] : [.optionAll, .excludeDesktopElements]
+        return ((CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]]) ?? [])
+            .filter { ($0[kCGWindowLayer as String] as? Int) == 0 }
+            .compactMap { $0[kCGWindowOwnerPID as String] as? pid_t }
+    }
+
+    /// How many windows the app has (Accessibility: on any Space, minimised included); nil when it can't say.
+    static func windowCount(_ pid: pid_t) -> Int? {
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.5)
+        var value: AnyObject?
+        guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value) == .success else { return nil }
+        return (value as? [AXUIElement])?.count
+    }
+
+    /// The app in front, as it is now (FrontTruth): the one Accessibility says has
+    /// focus, else the owner of the topmost normal window, else NSWorkspace's,
+    /// which lags an activation (up to seconds) and was the only answer before.
+    static var frontmost: NSRunningApplication? {
+        let pid = FrontTruth.pick(
+            focused: focusedPid(),
+            topWindow: topWindowOwner(excluding: [])?.processIdentifier,
+            workspace: NSWorkspace.shared.frontmostApplication?.processIdentifier
+        )
+        guard let pid, let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated else {
+            return NSWorkspace.shared.frontmostApplication
+        }
+        return app
+    }
+
+    /// The app Accessibility says has focus; nil without the permission, or when it can't say in time.
+    static func focusedPid() -> pid_t? {
+        let system = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(system, 0.25)
+        var value: AnyObject?
+        guard AXUIElementCopyAttributeValue(system, kAXFocusedApplicationAttribute as CFString, &value) == .success,
+              let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+        var pid: pid_t = 0
+        guard AXUIElementGetPid(value as! AXUIElement, &pid) == .success, pid > 0 else { return nil }
+        return pid
+    }
 
     /// The frontmost app, or, when it is one of `excluded` (this app's own),
     /// the regular app owning the topmost normal window below it.
     static func frontmostOther(excluding excluded: Set<pid_t>) -> NSRunningApplication? {
         if let f = frontmost, !excluded.contains(f.processIdentifier) { return f }
+        return topWindowOwner(excluding: excluded)
+    }
+
+    /// The regular app owning the topmost normal window on screen, none of `excluded`.
+    static func topWindowOwner(excluding excluded: Set<pid_t>) -> NSRunningApplication? {
         guard let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
         else { return nil }
         for w in info {
@@ -216,6 +270,19 @@ enum Apps {
             return app
         }
         return nil
+    }
+
+    /// The regular apps that run, the front one first, then those with a window on
+    /// this Space, then the rest: on other Spaces, full screen, hidden or minimised
+    /// (contract v1.7 `windows.running`). Owners of windows anywhere count too.
+    static func running(front: NSRunningApplication?, onScreen: [pid_t], excluding excluded: Set<pid_t>) -> [NSRunningApplication] {
+        let all = (CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? [])
+            .filter { ($0[kCGWindowLayer as String] as? Int) == 0 }
+            .compactMap { $0[kCGWindowOwnerPID as String] as? pid_t }
+        let listed = NSWorkspace.shared.runningApplications.map(\.processIdentifier)
+        return FrontTruth.running(front: front?.processIdentifier, onScreen: onScreen, others: listed + all, excluded: excluded)
+            .compactMap { NSRunningApplication(processIdentifier: $0) }
+            .filter { $0.activationPolicy == .regular && !$0.isTerminated }
     }
 
     /// The owner of the topmost window under a global point, at any layer (WindowStack.ownerAt).

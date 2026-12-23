@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { awaitBootSettled } from './boot-gate';
+import { awaitBootSettled, startUpdatesAfterBoot } from './boot-gate';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -52,5 +52,41 @@ describe('awaitBootSettled', () => {
       Promise.resolve(),
     ]).then(() => { done = true; });
     expect(done).toBe(true);
+  });
+});
+
+describe('startUpdatesAfterBoot', () => {
+  function boot() {
+    return {
+      bootServer: vi.fn<() => Promise<'installed' | 'not-installed'>>().mockResolvedValue('installed'),
+      resolveBootServer: vi.fn(),
+      startUpdates: vi.fn(),
+      bootUpdateDone: vi.fn(),
+    };
+  }
+
+  it('releases server routing and starts one poll after a rejected boot, leaving the update gate to the poll', async () => {
+    const deps = boot();
+    deps.bootServer.mockRejectedValue(new Error('server failed'));
+    await startUpdatesAfterBoot(deps);
+    expect(deps.resolveBootServer).toHaveBeenCalledBefore(deps.startUpdates);
+    expect(deps.startUpdates).toHaveBeenCalledOnce();
+    expect(deps.bootUpdateDone).not.toHaveBeenCalled();
+  });
+
+  it.each(['successful', 'failed'])('releases the gate without retrying when updater startup throws after a %s boot', async (result) => {
+    const deps = boot();
+    if (result === 'failed') deps.bootServer.mockRejectedValue(new Error('server failed'));
+    deps.startUpdates.mockImplementation(() => { throw new Error('updater failed'); });
+    await startUpdatesAfterBoot(deps);
+    expect(deps.startUpdates).toHaveBeenCalledOnce();
+    expect(deps.bootUpdateDone).toHaveBeenCalledOnce();
+  });
+
+  it('leaves setup to runBootAuth when the server is not installed', async () => {
+    const deps = boot();
+    deps.bootServer.mockResolvedValue('not-installed');
+    await startUpdatesAfterBoot(deps);
+    expect(deps.startUpdates).not.toHaveBeenCalled();
   });
 });

@@ -9,7 +9,7 @@
   left: 16px;
   bottom: 16px;
   width: 300px;
-  padding: 12px 12px 10px;
+  padding: var(--space-3) var(--space-3) var(--space-2-5);
   border: 1px solid var(--line);
   border-radius: var(--r-xl, 16px);
   background: var(--surface);
@@ -17,7 +17,7 @@
   box-shadow: 0 4px 14px rgb(0 0 0 / 0.08);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
 }
 .voice-call { --voice-call-x: 22px; }
 /* The X in a circle on the card's corner: ends the call. */
@@ -51,17 +51,17 @@ body[data-skin="8bit"] .voice-call__x { border: 2px solid var(--ink); box-shadow
   position: relative;
   inset: auto;
   width: auto;
-  margin: 6px 14px 8px 10px;
+  margin: var(--space-1-5) var(--space-3-5) var(--space-2) var(--space-2-5);
   border-radius: var(--r-lg, 12px);
   box-shadow: none;
 }
 .voice-waves { display: block; width: 100%; height: 44px; }
 
-.voice-call__row { display: flex; align-items: center; gap: 10px; }
+.voice-call__row { display: flex; align-items: center; gap: var(--space-2-5); }
 .voice-call__who { min-width: 0; flex: 1; }
-.voice-call__title { font-size: 13px; font-weight: 600; color: var(--ink); letter-spacing: 0.01em; }
-.voice-call__name { display: flex; align-items: center; gap: 2px; }
-.voice-call__voice { display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--ink-3); cursor: pointer; transition: color .15s ease, background .15s ease; }
+.voice-call__title { font-size: var(--text-13); font-weight: 600; color: var(--ink); letter-spacing: 0.01em; }
+.voice-call__name { display: flex; align-items: center; gap: var(--space-0-5); }
+.voice-call__voice { display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: var(--r); background: transparent; color: var(--ink-3); cursor: pointer; transition: color .15s ease, background .15s ease; }
 .voice-call__voice:hover, .voice-call__voice[aria-expanded="true"] { color: var(--ink); background: color-mix(in srgb, var(--ink) 8%, transparent); }
 .voice-call__voice svg { transition: transform .2s ease; }
 .voice-call__voice[aria-expanded="true"] svg { transform: rotate(180deg); }
@@ -82,36 +82,36 @@ body[data-skin="8bit"] .voice-call__voice { border-radius: 0; }
   .voice-call.is-closing { animation-duration: 1ms; }
   .voice-call { transition: none; }
 }
-.voice-call__status { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; font-size: 11.5px; color: var(--ink-3); }
-.voice-call__status-line { display: flex; align-items: center; gap: 6px; }
+.voice-call__status { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-0-5); font-size: var(--text-sm); color: var(--ink-3); }
+.voice-call__status-line { display: flex; align-items: center; gap: var(--space-1-5); }
 /* What Anton is doing for the call (ENG-5766), under the status. */
 .voice-call__activity { max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.35; color: var(--ink-2); }
 /* The status is a button: a tap has Anton say how the work is going. */
-.voice-call__status--tap { width: 100%; min-width: 0; margin: 0 0 0 -4px; padding: 2px 4px; border: 0; border-radius: 6px; background: transparent; font: inherit; font-size: 11.5px; text-align: left; cursor: pointer; transition: background .15s ease; }
+.voice-call__status--tap { width: 100%; min-width: 0; margin: 0 0 0 -4px; padding: var(--space-0-5) var(--space-1); border: 0; border-radius: var(--r); background: transparent; font: inherit; font-size: var(--text-sm); text-align: left; cursor: pointer; transition: background .15s ease; }
 .voice-call__status--tap:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 body[data-skin="8bit"] .voice-call__status--tap { border-radius: 0; }
 /* Stop: always in sight while the call listens, and hangs up at once. */
-.voice-call__stop, .voice-listening__stop { display: inline-flex; align-items: center; gap: 6px; }
+.voice-call__stop, .voice-listening__stop { display: inline-flex; align-items: center; gap: var(--space-1-5); }
 .voice-call__stop { align-self: center; }
 /* A long answer said in short: shown whole, scrolling past a few lines. */
-.voice-call__detail { margin-top: 6px; max-height: 9.5em; overflow: auto; font-size: 12px; line-height: 1.4; color: var(--ink-2); white-space: pre-wrap; user-select: text; }
+.voice-call__detail { margin-top: var(--space-1-5); max-height: 9.5em; overflow: auto; font-size: var(--text-sm); line-height: 1.4; color: var(--ink-2); white-space: pre-wrap; user-select: text; }
 .voice-call__stop:hover, .voice-listening__stop:hover { background: var(--danger); border-color: var(--danger); color: #fff; }
-.voice-call__stop-square { width: 8px; height: 8px; border-radius: 2px; background: currentColor; }
+.voice-call__stop-square { width: 8px; height: 8px; border-radius: var(--r-2); background: currentColor; }
 
 /* Faded out but still listening (useVoiceCall LINGER_MS): a small pill with
    Listening and Stop stays where the card was. */
 .voice-call-slot--docked { position: relative; }
 .voice-listening {
   position: fixed; z-index: 61; left: 16px; bottom: 16px;
-  display: inline-flex; align-items: center; gap: 8px;
-  padding: 5px 5px 5px 12px;
-  border: 1px solid var(--line); border-radius: 999px;
-  background: var(--surface); color: var(--ink-2); font-size: 12px;
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+  border: 1px solid var(--line); border-radius: var(--r-pill);
+  background: var(--surface); color: var(--ink-2); font-size: var(--text-sm);
   box-shadow: 0 4px 14px rgb(0 0 0 / 0.08);
   animation: voice-call-in 220ms ease-out;
 }
 .voice-call-slot--docked .voice-listening { position: absolute; left: 10px; bottom: 8px; box-shadow: none; }
-.voice-listening__stop { border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink-2); font: inherit; font-size: 12px; padding: 4px 10px; cursor: pointer; }
+.voice-listening__stop { border: 1px solid var(--line); border-radius: var(--r-pill); background: transparent; color: var(--ink-2); font: inherit; font-size: var(--text-sm); padding: var(--space-1) var(--space-2-5); cursor: pointer; }
 body[data-skin="8bit"] .voice-listening, body[data-skin="8bit"] .voice-listening__stop { border-radius: 0; border: 2px solid var(--ink); box-shadow: none; }
 body[data-skin="8bit"] .voice-call__stop-square { border-radius: 0; }
 @media (prefers-reduced-motion: reduce) { .voice-listening { animation: none; } }
@@ -119,13 +119,13 @@ body[data-skin="8bit"] .voice-call__stop-square { border-radius: 0; }
 @keyframes voice-call-dot { 50% { opacity: 0.35; } }
 @media (prefers-reduced-motion: reduce) { .voice-call__dot { animation: none; } }
 
-.voice-call__controls { display: flex; gap: 6px; flex: 0 0 auto; }
+.voice-call__controls { display: flex; gap: var(--space-1-5); flex: 0 0 auto; }
 /* Mute is the composer's Send; muted, it rests like a dormant Send. */
 .voice-call__mic.is-off { background: var(--accent-bg); color: color-mix(in srgb, var(--accent) 70%, transparent); }
-.voice-call__text-btn { border: 1px solid var(--line); border-radius: var(--r-8, 8px); background: transparent; color: var(--ink-2); font: inherit; font-size: 12px; padding: 5px 10px; cursor: pointer; }
+.voice-call__text-btn { border: 1px solid var(--line); border-radius: var(--r-8, 8px); background: transparent; color: var(--ink-2); font: inherit; font-size: var(--text-sm); padding: var(--space-1) var(--space-2-5); cursor: pointer; }
 .voice-call__text-btn:hover { background: var(--surface-2); color: var(--ink); }
 /* The no-credits card's way out (ENG-4923): accent, as the start of a fix. */
-.voice-call__add-credits { margin-top: 8px; border-color: var(--accent); color: var(--accent); font-weight: 500; }
+.voice-call__add-credits { margin-top: var(--space-2); border-color: var(--accent); color: var(--accent); font-weight: 500; }
 .voice-call__add-credits:hover { background: var(--accent-bg); color: var(--accent); }
 
 /* 8-bit: a hard border and square corners, no shadow; the dot blinks. */
@@ -141,15 +141,15 @@ body[data-skin="8bit"] .voice-call__text-btn { border-radius: 0; border-width: 2
     left: 0;
     right: 0;
     width: auto;
-    border-radius: 0 0 16px 16px;
+    border-radius: 0 0 var(--r-xl) var(--r-xl);
   }
   .voice-call__x { top: 8px; right: 8px; }
   .voice-listening { top: calc(env(safe-area-inset-top, 0px) + 60px); bottom: auto; left: 12px; }
 }
 
 /* Connecting: one line, no waves, until the session is live. */
-.voice-call.voice-call--connecting { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; padding-top: 11px; padding-bottom: 11px; animation: voice-call-in 220ms ease-out; }
-.voice-call__connecting { font-size: 12.5px; color: var(--ink-2); letter-spacing: 0.01em; }
+.voice-call.voice-call--connecting { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: var(--space-2-5); padding-top: var(--space-3); padding-bottom: var(--space-3); animation: voice-call-in 220ms ease-out; }
+.voice-call__connecting { font-size: var(--text-sm); color: var(--ink-2); letter-spacing: 0.01em; }
 .voice-call__spin { flex: none; width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--accent) 25%, transparent); border-top-color: var(--accent); animation: voice-call-spin .8s linear infinite; }
 @keyframes voice-call-spin { to { transform: rotate(360deg); } }
 @keyframes voice-call-in { from { opacity: 0; transform: translateY(4px); } }
@@ -176,9 +176,33 @@ body[data-skin="8bit"] .voice-orb, body[data-skin="8bit"] .voice-orb__fill { bor
 body[data-skin="8bit"] .voice-orb { border: 2px solid var(--ink); box-shadow: none; }
 @media (prefers-reduced-motion: reduce) { .voice-orb.is-working .voice-orb__fill { animation: none; } }
 
-/* The collapsed sidebar's icon rail holds the corner, so the call's card
-   floats just past it. Rail: 60px, 78px under the macOS traffic lights. */
+/* The collapsed sidebar's icon rail (flush to the window) holds the corner, so the call's card
+   floats just past it. Rail: a 60px card inset 9px, 86px under the macOS traffic lights. */
 [data-sidebar-rail] .voice-call,
 [data-sidebar-rail] .voice-listening { left: calc(9px + 60px + 10px); }
 [data-sidebar-rail="lights"] .voice-call,
-[data-sidebar-rail="lights"] .voice-listening { left: calc(9px + 78px + 10px); }
+[data-sidebar-rail="lights"] .voice-listening { left: calc(9px + 86px + 10px); }
+
+/* A message that goes away on its own (useFade.js): it fades over its last moment, or with reduced motion just goes. */
+.fades-out { animation: fade-out-message var(--fade-ms, 300ms) ease var(--fade-delay, 0ms) forwards; }
+@keyframes fade-out-message { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .fades-out { animation: none; } }
+
+/* The voice feed (VoiceFeed.tsx): the call's goals and how each went, under the card's status. */
+.voice-feed { margin-top: 6px; border-top: 1px solid var(--line); padding-top: 6px; }
+.voice-feed--standalone {
+  margin: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface); box-shadow: 0 6px 18px rgba(0, 0, 0, .18);
+}
+.voice-feed__title { font-size: 11px; color: var(--ink-3); margin-bottom: 4px; }
+.voice-feed__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.voice-feed__item { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; min-width: 0; }
+.voice-feed__text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.voice-feed__status { flex: none; color: var(--ink-3); }
+.voice-feed__item.is-failed .voice-feed__status { color: var(--danger); }
+.voice-feed__item.is-asked .voice-feed__status { color: var(--accent); }
+body[data-skin="8bit"] .voice-feed--standalone { border-radius: 0; box-shadow: none; border: 2px solid var(--ink); }
+/* With no call up: the feed alone, where the call's card floats. */
+.voice-call-slot--feed { position: fixed; z-index: 60; left: 16px; bottom: 16px; width: 300px; }
+[data-sidebar-rail] .voice-call-slot--feed { left: calc(9px + 60px + 10px); }
+[data-sidebar-rail="lights"] .voice-call-slot--feed { left: calc(9px + 86px + 10px); }

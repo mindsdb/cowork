@@ -315,6 +315,8 @@
     "closePicker": "Fermer le sélecteur de fournisseur"
   },
   "agent": {
+    "runningInstead": "{model} est utilisé à la place tant que ce modèle n'est pas disponible.",
+    "orgAdminOnly": "Seuls les administrateurs de l'organisation peuvent modifier ceci.",
     "modelRouter": "Routeur de modèles",
     "roles": {
       "planning": "Modèle de planification",
@@ -562,7 +564,9 @@
     "agentHelp": "Parlez avec {agent} depuis le bouton d’appel. Désactivé masque les boutons d’appel et termine l’appel en cours.",
     "voiceTitle": "Voix",
     "voiceHelp": "Choisissez-en une pour l’écouter. {agent} dit une courte phrase avec chaque nouvelle voix.",
-    "zdrSubtitle": "Désactivé tant que la conservation zéro des données est activée."
+    "zdrSubtitle": "Désactivé tant que la conservation zéro des données est activée.",
+    "floatingTitle": "Afficher les widgets dans des fenêtres flottantes",
+    "floatingHelp": "Les widgets d’un appel s’ouvrent dans leur propre fenêtre sur le bureau. Désactivé, ils s’affichent uniquement dans l’app."
   },
   "zdrUnknownSubtitle": "Indisponible pour le moment. Réessayez dans un instant."
 }

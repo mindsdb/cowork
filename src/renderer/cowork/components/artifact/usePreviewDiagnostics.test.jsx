@@ -324,3 +324,36 @@ describe('normalizePreviewDiagnostic: the shim types added for the agent check (
     expect(addPreviewDiagnostic([entry], { ...entry })).toHaveLength(1);
   });
 });
+
+describe('preview listener capability in reports', () => {
+  const base = 'http://a1.localhost:41000/_t/v1.SECRET.sig';
+
+  it('is redacted from a failed resource before the report is stored', () => {
+    render(<Harness />);
+    send(screen.getByTitle('Draft preview'), { type: 'resource', tagName: 'img', url: `${base}/pic.png` });
+
+    expect(screen.getByTestId('first').textContent)
+      .toBe('Failed to load img http://a1.localhost:41000/_t/…/pic.png');
+    expect(normalizePreviewDiagnostic({ type: 'resource', url: `${base}/pic.png` }).url)
+      .toBe('http://a1.localhost:41000/_t/…/pic.png');
+  });
+
+  it('is redacted from a script error message and file', () => {
+    const entry = normalizePreviewDiagnostic({
+      type: 'error', message: `boom at ${base}/app.js and ${base}`, file: `${base}/app.js`, line: 3,
+    });
+
+    expect(entry.file).toBe('http://a1.localhost:41000/_t/…/app.js');
+    expect(entry.message).not.toContain('SECRET');
+  });
+
+  it('is redacted before the message is cut', () => {
+    render(<Harness />);
+    send(screen.getByTitle('Draft preview'), {
+      type: 'error', message: `${'x'.repeat(260)} ${base}/app.js`, file: '', line: 1,
+    });
+
+    expect(screen.getByTestId('first').textContent).not.toContain('SECRET');
+    expect(screen.getByTestId('first').textContent).toContain('/_t/…/app.js');
+  });
+});

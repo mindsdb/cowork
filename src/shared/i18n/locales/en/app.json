@@ -124,15 +124,11 @@
     "tryAgain": "Try again"
   },
   "shell": {
-    "welcome": "Welcome to {product}",
     "setupErrorTitle": "Couldn't finish setup",
     "setupErrorBody": "Your provider is saved, but we couldn't apply your model. Check your connection, then try again.",
     "retrying": "Retrying…",
     "retry": "Retry",
     "tryAgain": "Try again",
-    "switchToLight": "Switch to light theme",
-    "switchToDark": "Switch to dark theme",
-    "toggleTheme": "Toggle colour theme",
     "dismiss": "Dismiss",
     "dismissUntilNextLaunch": "Dismiss until the next launch",
     "serviceUnconfiguredTitle": "The service is not configured yet",
@@ -293,7 +289,16 @@
   "bootStatus": {
     "downloading": "Downloading the latest update…",
     "finishing": "Finishing up…",
-    "installing": "Installing the update — Cowork will reopen…"
+    "installing": "Installing the update — Cowork will reopen…",
+    "signingIn": "Signing in…",
+    "starting": "Starting the engine…",
+    "workspace": "Loading your workspace…"
+  },
+  "orgSwitch": {
+    "loading": "Loading {org}'s projects, tasks and connections…",
+    "settingUp": "Setting up your workspace…",
+    "signingIn": "Signing in to {org}…",
+    "title": "Switching to {org}"
   },
   "orgs": {
     "personal": "Personal"

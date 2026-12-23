@@ -28,21 +28,25 @@ import { displayToggleMode, nextToggledSkin, styleToggleLabel } from './lib/disp
 import Sidebar from './components/Sidebar';
 import ThemeModal from './components/ThemeModal';
 import AppShell from './components/AppShell';
+import AppTitlebar from './components/AppTitlebar';
+import { overlayAppRegion } from './lib/appRegion';
+import { shortcutLabel } from './lib/shortcut';
+import { AppHeaderProvider, AppHeaderScope } from './components/appHeader';
 import { ConfirmModal } from './components/ConfirmModal';
 import { ProjectDeleteImpactNote, OTHERS_WORK, useProjectDeleteImpact } from './components/project/ProjectDeleteImpactNote';
 import { Modal, ModalHeader, ModalBody } from './components/ui/Modal';
-import { EmptyState, Tooltip } from './components/ui';
+import { EmptyState, Takeover, Tooltip } from './components/ui';
 import { ToastProvider, useToastManager } from './components/ui/Toast';
 import HomeView from './views/HomeView';
 import GalleryColumn from './components/gallery/GalleryColumn';
 import { composerPrefillHandler } from './lib/composerPrefill';
-import { FINISHED_MAX, FINISHED_SEEN_KEY, finishedSummary, forgetContinueCard, pickFinishedTasks, touchedAtTurnEnd } from './lib/finishedTasks';
+import { orgSwitchLanded } from '../lib/orgSwitch';
+import { FINISHED_MAX, FINISHED_SEEN_KEY, finishedSummary, forgetContinueCard, pickFinishedTasks, sidebarFinishedMarks, touchedAtTurnEnd } from './lib/finishedTasks';
 import { changedSinceSeen, useSeenMarks } from './hooks/useSeenMarks';
 import { useHomeGallery } from './components/gallery/useHomeGallery';
 import { homeGalleryInputs, homeGalleryProps } from './components/gallery/homeGalleryWiring';
 import { siteLinkWaiting } from './lib/consoleHandoff';
 import GalleryStarters from './components/gallery/GalleryStarters';
-import WorkspaceModeSwitch from './components/WorkspaceModeSwitch';
 import DesktopOfferModal from './components/DesktopOfferModal';
 import { desktopOfferAvailable } from './lib/desktopOffer';
 import { galleryOffered, releasesUseCase } from './components/gallery/galleryRules';
@@ -71,6 +75,7 @@ import { isActiveStatus } from './code/presentation';
 import { useCodeWorkspace } from './code/useCodeWorkspace';
 import { useCodeModeLifecycle } from './code/useCodeModeLifecycle';
 import SearchModal from './components/SearchModal';
+import { codeTaskHits } from './code/searchHits';
 import { projectLabel } from './lib/projectLabel';
 import ConnectorPicker from './components/connector/ConnectorPicker';
 import ServerOfflineHelpModal from './components/ServerOfflineHelpModal';
@@ -88,6 +93,7 @@ import { setForm as setDataVaultForm, getForm as getDataVaultForm, clearForm as 
 import { extractFormSpec } from './components/datavault/parseFormSpec';
 import { host } from '../platform/host';
 import { applyFavicon, applyNavTitleColor, applyOrgFavicon } from '../lib/navBranding';
+import { navBrand } from './lib/sidebarBrand';
 import { getAgentLabel } from './lib/agentLabel';
 import { resolveTaskProject } from './lib/resolveTaskProject';
 import { canRunProject, canUseSharedResource, findDefaultProject, findPersonalProject } from './lib/sharedResourceAccess';
@@ -109,7 +115,8 @@ import {
 import { clearDraftAttachments, getDraftAttachments, reloadDraftAttachmentsAfterPurge, setDraftAttachments } from './lib/draftAttachments';
 import { connectEmail, returnToChat, useReturnToConnectors } from './hooks/useReturnToConnectors';
 import { useDraftAttachments } from './hooks/useDraftAttachments';
-import { useBreakpoint } from './hooks/useBreakpoint';
+import { useBreakpoint, useWindowWidth } from './hooks/useBreakpoint';
+import { DockedPanelsProvider, panelCrowdsSidebar, useDockedPanels } from './lib/dockedPanels';
 import { useBrowseAvailable } from './hooks/useBrowseAvailable';
 import { useGoogleDrivePicker } from './hooks/useGoogleDrivePicker';
 import { useNotionPagePicker } from './hooks/useNotionPagePicker';
@@ -162,7 +169,7 @@ import { EAGER as WARMED_CONVERSATIONS, fetchSessions, fetchSession, fetchSessio
          deleteDatasource,
          fetchInFlightStatus, tailInFlight, fetchInFlightList, submitAnswer,
          fetchRecommendedModels, createConversation, revealInferenceKey,
-         SHORT_REQUEST_TIMEOUT_MS, listDatasourceConnections, listSharedDatasourceConnections, listCustomConnections, fetchVoiceStatus, readBrowserApproveSteps, decide as decideTool, voiceConsult, voiceConsultOutcome} from './api';
+         SHORT_REQUEST_TIMEOUT_MS, listDatasourceConnections, listSharedDatasourceConnections, listCustomConnections, fetchVoiceStatus, readBrowserApproveSteps, decide as decideTool, voiceConsult, voiceV2, voiceConsultOutcome, voiceExtract, voiceAntonEpoch} from './api';
 import { describeNotionReferencePages, loadNotionPageTexts } from './lib/notionReferencePages';
 import { answerBody, initialStreamState, liveTurnEndedAt, reduceStream, roundText, settleRound, settleStreamingRow, visibleFirstTake } from './lib/responseStreamAdapter';
 import { rebaseFigureSources } from './lib/figureSources';
@@ -222,12 +229,16 @@ import { callSnapshot, lookingTask, taskSnapshot } from './lib/voice/callSnapsho
 import { APPS_FRESH_MS, createScreenContext, describeWork, lookedAt, ownWindowSensitive, splitAnswer, turnScreenDebug, withCowork } from './lib/voice/screenContext';
 import { callActivity, describeCallActivity } from './lib/voice/callActivity';
 import { ZDR_RECHECK_MS, bindZdrLatch, latchZdr, nextZdrRecheck, zdrRecheckWait, zdrRecheckWanted, onZdrRefusal, oncePerGap, releaseZdrLatch, setVoiceZdrOff, voiceServed, zdrEndsCall, zdrKnownOn, zdrLatchHolds, zdrRefusalNotice } from './lib/voice/zdrVoice';
-import { askInTask, createCallWork, createQueueWatch, sendForOwnTurn, sendUntilTurnEnd } from './lib/voice/callWork';
-import { describeFound, describeScreen, describeSteps, findTasks, isRunning, noteComputerResult, runOperator } from './lib/voice/operator';
+import { askInTask, callTaskFor, createCallWork, createQueueWatch, sendForOwnTurn, sendUntilTurnEnd } from './lib/voice/callWork';
+import { answerAntonRequest } from './lib/voice/antonRequests';
+import { computerRecap, describeFound, describeScreen, describeSteps, findTasks, isRunning, noteComputerResult, noteSpoken, runOperator, seedComputerResults } from './lib/voice/operator';
 import { describeMoveReveal, findCallProject, newCallTaskProject } from './lib/voice/callProjects';
 import { useSharingOrgName } from './hooks/useOrgSharing';
 import { VoiceCallContext } from './lib/voice/voiceCallContext';
 import { artifactsOnScreen, changeArtifactOnScreen } from './lib/voice/screenArtifacts';
+import { floatWorkWidget } from './lib/voice/widgetCards';
+import { useVoiceFeed } from './lib/voice/useVoiceFeed';
+import VoiceFeed from './components/VoiceFeed';
 import { widgetActions, widgetsOnScreen } from './lib/voice/screenWidgets';
 import { createSeenCallBack } from './lib/voice/seenCallBack';
 import { createComputerTasks, itemLines } from './lib/voice/computerTasks';
@@ -247,8 +258,12 @@ import {
 } from './lib/browserApproval';
 import { forgetLegacyBrowserPrefs, setBrowserSettingSaver, syncBrowserPrefs } from './lib/browserPrefs';
 import { reportTurnEnd, TURN_STOPPED, waitForTurnEnd } from './lib/voice/turnEnds';
+import { operatorCallRow, sendDevText } from './lib/voice/devText';
 import { SharedArtifactPreview } from './components/artifact/SharedArtifactPreview';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+
+// Dev: the speech log's rows that go to the text log only (voice-text.jsonl), not to voice-turns.jsonl.
+const DEV_TEXT_ONLY = new Set(['speech_submit', 'said', 'agent_audio', 'mic', 'call_start']);
 
 /* One-of-ten encouraging follow-ups picked when a connect task is
  * created. Reads as a friendly nudge after the connect-intro card —
@@ -262,6 +277,7 @@ const CONNECT_FOLLOWUPS = [
 
 /* Translate in the `app` namespace at the moment the text is needed. */
 const tApp = (key, vars) => i18n.t(key, { ns: 'app', ...vars });
+const tShell = (key, vars) => i18n.t(key, { ns: 'shell', ...vars });
 
 /**
  * Renames a chat the server has just titled from `sent`. A chat whose title
@@ -284,8 +300,9 @@ function withBold(key, name, value) {
 
 // Print a version/build banner to the browser console on startup so
 // developers and QA can quickly confirm which releases are running.
-// UI line prints immediately (build-time). Server versions are fetched
-// eagerly from /health so they appear even if AppCore hasn't mounted.
+// UI line prints immediately (build-time). The server lines print from the
+// first health check AppCore makes (logServerVersions): a request of its own
+// here ran before web sign-in, so it always failed there.
 {
   const ui = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '?';
   const hash = typeof __GIT_HASH__ !== 'undefined' && __GIT_HASH__ ? __GIT_HASH__ : '';
@@ -296,11 +313,14 @@ function withBold(key, name, value) {
     'background:#334;color:#eee;padding:2px 6px;border-radius:0 3px 3px 0',
   );
   diagnostic("renderer.cowork.App", "INFO", "ui_cowork", `  UI (cowork):  ${ui}${hash ? ` (${hash})` : ''}${built ? `  built ${built}` : ''}`);
-  fetchHealth().then((h) => {
-    if (!h || h.status === 'offline') return;
-    diagnostic("renderer.cowork.App", "INFO", "server_cowork_server", `  Server (cowork-server):  ${h.server_version || '?'}`);
-    diagnostic("renderer.cowork.App", "INFO", "agent_anton_agent", `  Agent (anton-agent):     ${h.anton_version || '?'}`);
-  }).catch(() => {});
+}
+
+let serverVersionsLogged = false;
+function logServerVersions(h) {
+  if (serverVersionsLogged || !h || h.status === 'offline') return;
+  serverVersionsLogged = true;
+  diagnostic("renderer.cowork.App", "INFO", "server_cowork_server", `  Server (cowork-server):  ${h.server_version || '?'}`);
+  diagnostic("renderer.cowork.App", "INFO", "agent_anton_agent", `  Agent (anton-agent):     ${h.anton_version || '?'}`);
 }
 
 // Build a short context block describing the user's current
@@ -569,14 +589,7 @@ function describeReferenceAttachments(reference, notionTexts) {
     .filter(Boolean).join('\n\n');
 }
 
-const ACCENT_VARS = {
-  aqua:  {},
-  ocean: { '--primary-700': '#276F86', '--primary-600': '#3796B3', '--primary-500': '#53AECA', '--primary-400': '#48BEE3', '--primary-300': '#71CDE9', '--primary-50': '#E2F5FD' },
-  sage:  { '--primary-700': '#3D6159', '--primary-600': '#4D7A70', '--primary-500': '#5D9287', '--primary-400': '#78BAAC', '--primary-300': '#84CCBD', '--primary-50': '#D3F9F0' },
-  stone: { '--primary-700': '#3A464B', '--primary-600': '#55666D', '--primary-500': '#64777E', '--primary-400': '#7D95A1', '--primary-300': '#A0BECA', '--primary-50': '#EBF2F5' },
-};
-
-// Open the data-vault side panel for a form the agent just streamed.
+// Open the data-vault form modal for a form the agent just streamed.
 // Called from the stream `onDone` handlers — the deterministic, fires-
 // exactly-once-per-turn place to do this. We can't rely on the
 // in-markdown MarkdownCode path: by the time the streamed block is
@@ -798,11 +811,20 @@ function AppCore() {
   // Inference. Its requests go to Anton in the task callTaskIdRef names, and
   // callContextRef (set below) says what that task is about.
   const callTaskIdRef = useRef(null);
+  // ENG-5836: main has voice v2 on (v2_state); off, or an older main: everything as before.
+  const voiceV2Ref = useRef(false);
+  // When the call that runs started (ms): the feed and the planner's context are that call's.
+  const callStartRef = useRef(0);
+  // The widgets this window floated already (card ids): a piece of work never floats the same one twice.
+  const floatedWidgetsRef = useRef(new Set());
   const callContextRef = useRef(null);
   const [voiceAvailable, setVoiceAvailable] = useState(false);
   // Read with the rest of the app's data (refreshData): at start, and again
   // whenever the server comes online. A failed read keeps the last answer and
-  // asks again a little later, a few times; only the newest read counts.
+  // asks again a little later, a few times; only the newest read counts. A no
+  // is asked again the same way (ENG-5836: at launch the server's no can be a
+  // passing one, uncached there: the hub probe timed out or ZDR wasn't read yet,
+  // and a window launched in the background gets no focus to re-check on).
   const voiceStatusRead = useRef({ seq: 0, timer: null });
   const readVoiceStatus = useCallback((attempt = 0) => {
     const reads = voiceStatusRead.current;
@@ -811,10 +833,8 @@ function AppCore() {
     const seq = reads.seq;
     fetchVoiceStatus().then((status) => {
       if (seq !== reads.seq) return;
-      if (!status.failed) {
-        setVoiceAvailable(status.available);
-        return;
-      }
+      if (!status.failed) setVoiceAvailable(status.available);
+      if (status.available) return;
       if (attempt + 1 < VOICE_STATUS_TRIES) {
         reads.timer = setTimeout(() => readVoiceStatus(attempt + 1), VOICE_STATUS_RETRY_MS * (attempt + 1));
       }
@@ -824,6 +844,22 @@ function AppCore() {
     clearTimeout(voiceStatusRead.current.timer);
     voiceStatusRead.current.seq += 1;
   }, []);
+  // A no can be a passing one (the hub not reachable yet at launch), so coming
+  // back to the window asks again while there is no call button, at most once
+  // per VOICE_STATUS_RETRY_MS.
+  const voiceAvailableRef = useRef(voiceAvailable);
+  voiceAvailableRef.current = voiceAvailable;
+  useEffect(() => {
+    const recheck = oncePerGap(() => readVoiceStatus(), VOICE_STATUS_RETRY_MS);
+    const onFocus = () => { if (!voiceAvailableRef.current) recheck(); };
+    const onVisible = () => { if (document.visibilityState === 'visible') onFocus(); };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [readVoiceStatus]);
   // Its requests go through the operator (lib/voice/operator.js), which can
   // also run the app: projects, moving and stopping tasks, a task's steps, the
   // browser. Its history lives for one call.
@@ -840,6 +876,8 @@ function AppCore() {
   // queue's drain and every queue write report to it.
   const callQueueWatchRef = useRef(createQueueWatch());
   const voiceHistoryRef = useRef([]);
+  // What the computer did on earlier calls (main keeps it 30 minutes), said to the call at its start in one line.
+  const computerRecapRef = useRef('');
   // Tasks the call's search_tasks found, by id, so open_task can open one
   // older than the tasks loaded here.
   const callFoundRef = useRef(new Map());
@@ -879,23 +917,54 @@ function AppCore() {
   const lookingRef = useRef(false);
   // The whole of the operator's last long answer: shown, not spoken (the widget, or the call's card).
   const [callDetail, setCallDetail] = useState('');
+  // Whether the detail is what a read found (shown a little longer, then gone: it was said).
+  const [callDetailRead, setCallDetailRead] = useState(false);
+  // ENG-5836: the voice feed (main's, v2 on), shown on the call's card and, with no call up, on its own.
+  const voiceFeed = useVoiceFeed();
+  const callFeed = voiceFeed.cards.filter((c) => typeof c?.t === 'number' && c.t >= callStartRef.current);
   const callDetailRef = useRef('');
   callDetailRef.current = callDetail;
   // The agent's name, for the widget's legend and the stuck ladder's lines.
   const agentLabelRef = useRef(agentLabel);
   agentLabelRef.current = agentLabel;
+  // When the latest operator round began: open_app keeps to what the person said after it.
+  const askedAtRef = useRef(0);
   const voiceCall = useVoiceCall({
-    onAsk: (request, spoken) => operateFromCallRef.current(request, spoken),
+    onAsk: (request, spoken) => {
+      if (import.meta.env?.DEV) sendDevText(host.computerNav, 'delegation', { request });
+      return operateFromCallRef.current(request, spoken);
+    },
     context: () => callContextRef.current?.() || '',
+    recap: () => computerRecapRef.current,
+    // What the person heard, every line, for the operator: "what did you just say?", and no repeats.
+    onSaid: (line) => noteSpoken(voiceHistoryRef.current, line),
     // Work running for the call: a quiet call hangs up and calls back once it's done.
     busy: () => callWorkRef.current.busy(),
+    // A computer task runs: the call keeps listening, so the person can change it, ask, or stop it.
+    keepListening: () => computerTasksRef.current?.state() != null,
     onAway: () => { callBackRef.current = true; setCallBackPending(true); },
     // A tap on the card: what Anton is doing for the call, said in a sentence or two (ENG-5766).
     update: () => describeCallActivity({ works: callWorkRef.current.all(), tasks: tasksRef.current }),
+    // What the person is saying, as it comes: a switch said plainly ("go to Slack") goes up before the pause ends it.
+    onPartial: (soFar) => computerTasksRef.current?.partial(soFar),
     // Each segment the person finished saying: what it means for a running computer task.
-    onUtterance: (said) => { void computerTasksRef.current?.heard(said); },
+    onUtterance: (said) => {
+      // Where they were looking: the timeline runs a moment more, then stops (main's attention).
+      if (host.computerCapabilities().includes('open_app')) void Promise.resolve(host.computerNav?.('attention', { op: 'stop' })).catch(() => {});
+      const routed = computerTasksRef.current?.heard(said);
+      // Dev (the voice test harness): what was heard, and what the intent router made of it.
+      if (import.meta.env?.DEV) {
+        sendDevText(host.computerNav, 'heard', { text: said, task: computerTasksRef.current?.state()?.status || null });
+        void Promise.resolve(routed).then((verdict) => sendDevText(host.computerNav, 'route', { said, tool: verdict?.tool || null })).catch(() => {});
+      }
+    },
     // The person started speaking: read the screen now, so their request has it (Computer control on).
-    onSpeechStart: () => { void screenContextRef.current?.refresh(); void appListRef.current?.refresh(); },
+    onSpeechStart: () => {
+      if (import.meta.env?.DEV) sendDevText(host.computerNav, 'person_start', {});
+      void screenContextRef.current?.refresh(); void appListRef.current?.refresh();
+      // Where they are looking as they start to speak, and what changes while they do (main's attention, read-only, beside the call).
+      if (host.computerCapabilities().includes('open_app')) void Promise.resolve(host.computerNav?.('attention', { op: 'start' })).catch(() => {});
+    },
     // How long the start took, ask to live microphone (dev: the console, and the recording folder when set).
     onTiming: (timing) => {
       if (!import.meta.env?.DEV) return;
@@ -903,15 +972,34 @@ function AppCore() {
       void host.computerNav?.('timing', { timing }).catch?.(() => {});
     },
     // The speech arbiter's starts, cuts (by whom) and drops (dev: the console, and voice-turns.jsonl).
-    onSpeechLog: (speech) => {
-      if (!import.meta.env?.DEV) return;
+    // Dev also: every item with its words, and what the call said and heard (voice-text.jsonl, the voice test harness).
+    onSpeechLog: import.meta.env?.DEV ? (speech) => {
+      sendDevText(host.computerNav, speech.event, speech);
+      if (DEV_TEXT_ONLY.has(speech.event)) return;
       console.debug('[voice] speech', speech);
       void host.computerNav?.('speech_debug', { speech }).catch?.(() => {});
-    },
+    } : undefined,
   });
   if (!computerTasksRef.current) {
+    // ENG-5836 P2: main's fast path, when main has v2 on (an older main has no v2_state: off).
+    let fastPathOn = false;
+    void Promise.resolve(host.computerNav?.('v2_state', {})).then((a) => { fastPathOn = a?.on === true; voiceV2Ref.current = fastPathOn; }).catch(() => {});
     computerTasksRef.current = createComputerTasks({
       nav: (op, args) => host.computerNav(op, args),
+      fastPath: () => fastPathOn,
+      // ENG-5836 P3: the server's v2 planner (POST /voice/v2/plan), with v2 on.
+      plan: (body) => voiceV2('plan', body),
+      // Single step first: a one-command ask is resolved, never planned, unless it fails (ENG-5836).
+      routeV2: (body) => voiceV2('route', body),
+      resolveV2: (body) => voiceV2('resolve', body),
+      nextV2: (body) => voiceV2('next', body),
+      turnV2: (body) => voiceV2('turn', body),
+      // draft.12: the think tier (the person's LLM answers from the screen).
+      thinkV2: (body) => voiceV2('think', body),
+      // When this call started: the planner's context and the feed are this call's only.
+      callSince: () => callStartRef.current,
+      // A stop (spoken, or the Stop control) ends Anton's desktop requests too: the server drops what it still had queued.
+      onStop: () => { void voiceAntonEpoch({ stop: true }); },
       decide: decideTool,
       openApp: (name) => host.runComputerAction('open_app', { name }),
       // "clock", "Zoom": the installed app it means, with its bundle id (main's app catalog).
@@ -925,17 +1013,29 @@ function AppCore() {
       showApp: () => host.runComputerAction('show_cowork', {}),
       // What a finished task did, in the call's history for the server to remember.
       onFinished: (result, id) => {
+        // Dev (the voice test harness): how each task ended.
+        if (import.meta.env.DEV) sendDevText(host.computerNav, 'task_end', { id, status: result?.status || null, app: result?.app || null, objective: result?.objective || null, outcome: result?.outcome || null });
         noteComputerResult(voiceHistoryRef.current, result, id);
+        // Kept by main for the next calls (30 minutes, this account's only).
+        void Promise.resolve(host.computerNav?.('remember_result', { result })).catch(() => {});
         // A read's latest items (who, the gist) show whole in the answer card; the summary is said.
-        if (result.items?.length) setCallDetail(itemLines(result.items));
+        if (result.items?.length) {
+          setCallDetail(itemLines(result.items));
+          setCallDetailRead(true);
+        }
       },
       // Stuck: Anton's plan, then his look at the screen (POST /voice/consult).
       consult: voiceConsult,
       consultOutcome: voiceConsultOutcome,
+      // Look, then act: the values a read found (POST /voice/extract).
+      extract: voiceExtract,
       // Dev only: each step for evals/voice_agent, written by main when
       // COWORK_VOICE_RECORD_DIR is set (computer-nav.ts).
       record: import.meta.env.DEV ? (step) => host.computerNav('record', { step }) : null,
-      log: import.meta.env.DEV ? (line) => console.debug('[computer-task]', line) : null,
+      log: import.meta.env.DEV ? (line) => {
+        console.debug('[computer-task]', line);
+        sendDevText(host.computerNav, line && typeof line === 'object' && 'intent' in line ? 'route_log' : 'task_log', line && typeof line === 'object' ? line : { line: String(line) });
+      } : null,
     });
   }
   if (!seenCallBackRef.current) {
@@ -980,6 +1080,7 @@ function AppCore() {
   }, [voiceZdrOn, voiceCall.phase, endCallForZdr]);
   // A computer task lasts as long as its call.
   const callUp = voiceCallRunning(voiceCall.phase);
+  useEffect(() => { if (callUp) callStartRef.current = Date.now(); }, [callUp]);
   useEffect(() => {
     if (!callUp) computerTasksRef.current?.end();
   }, [callUp]);
@@ -2481,6 +2582,7 @@ function AppCore() {
     };
   }, [refreshMindsModels, readVoiceStatus, endCallForZdr, noteZdrRead]);
   const { isMobile, isNarrow } = useBreakpoint();
+  const windowWidth = useWindowWidth();
 
   // iOS/Android auto-zoom workaround: toggle the viewport meta tag around
   // text-input focus so mobile browsers don't leave the app magnified.
@@ -2497,13 +2599,13 @@ function AppCore() {
   // sidebar starts as the rail and shows only what starting a task needs,
   // the gallery opens, and New task drops the project picker and mode switch.
   const firstRun = useFirstRun({ tasks, tasksStatus });
-  // Nav-shell layout state (collapsed rail, off-canvas popout, collapsible
-  // routes, and the derived popout flag) lives in useSidebarNav.
+  // Nav-shell layout state (collapsed rail, off-canvas popout, and the
+  // derived popout flag) lives in useSidebarNav.
   const {
     sidebarCollapsed, setSidebarCollapsed,
     navPopoutOpen, setNavPopoutOpen,
     sidebarPopout,
-  } = useSidebarNav({ isNarrow, firstRun });
+  } = useSidebarNav({ isNarrow, firstRun, alwaysDocked: !host.isWeb });
   const orgMode = useOrgMode();
   // The org's branding: hosted org mode only. Read at startup, on
   // an org switch or sign-in, and each time Settings opens; never polled.
@@ -2598,13 +2700,17 @@ function AppCore() {
   // that passes its check a moment later stays absent until a reload.
   usePendingDatasourceRefresh(datasourceConnectors, refreshDatasourceConnectors, orgMode);
 
-  // Routes that allow the sidebar to be collapsed via Cmd+B. Read via
-  // a ref so the keydown listener (mounted once) sees the live route
-  // without needing to rebind on every navigation.
+  // The live route, read via a ref so callbacks bound once (deletion
+  // settlement below) see it without rebinding on every navigation.
   const routeRef = useRef('home');
-  // Global keyboard shortcuts. Cmd/Ctrl+B toggles the sidebar in a Cowork
-  // task or anywhere in Code; Cmd/Ctrl+K opens search; Cmd/Ctrl+N starts a
-  // new task.
+  // Cmd+B opens the drawer in the narrow band, where the docked sidebar's
+  // collapsed state has no visible effect; a ref for the mount-once listener.
+  // Cmd+B's handler is registered once; it toggles through this.
+  const toggleSidebarRef = useRef(() => {});
+  const sidebarPopoutRef = useRef(sidebarPopout);
+  sidebarPopoutRef.current = sidebarPopout;
+  // Global keyboard shortcuts. Cmd/Ctrl+B toggles the sidebar; Cmd/Ctrl+K
+  // opens search; Cmd/Ctrl+N starts a new task.
   useEffect(() => {
     const onKey = (e) => {
       const mod = e.metaKey || e.ctrlKey;
@@ -2616,7 +2722,8 @@ function AppCore() {
       if (key === 'b') {
         // The sidebar collapses to its icon rail on every route (ENG-4923).
         e.preventDefault();
-        setSidebarCollapsed((c) => !c);
+        if (sidebarPopoutRef.current) setNavPopoutOpen((open) => !open);
+        else toggleSidebarRef.current();
       } else if (key === 'k') {
         e.preventDefault();
         setSearchOpen(true);
@@ -2631,7 +2738,7 @@ function AppCore() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [setSidebarCollapsed]);
+  }, [setNavPopoutOpen, setSidebarCollapsed]);
 
   // After a *mouse* click on a button, drop its keyboard focus so a later
   // stray Space/Enter doesn't re-trigger that button (e.g. clicking
@@ -2846,7 +2953,23 @@ function AppCore() {
   // The docked sidebar collapses to its icon rail on every route, in Cowork
   // and Code alike (ENG-4923). Narrow/tablet layouts keep the overlay drawer.
   const sidebarCanCollapse = !sidebarPopout;
-  const sidebarCollapsedEffective = sidebarCanCollapse && sidebarCollapsed;
+  // Desktop docks every right-hand panel. In a window too narrow for the
+  // sidebar, the panel and a readable page, the sidebar steps down to its
+  // rail while the panel is open, leaving the saved choice alone. Expanding it
+  // then keeps it open until the room comes back.
+  const dockedPanels = useDockedPanels();
+  const panelCrowds = !host.isWeb && !isMobile && panelCrowdsSidebar(windowWidth, dockedPanels.widest);
+  const [openThoughCrowded, setOpenThoughCrowded] = useState(false);
+  if (openThoughCrowded && !panelCrowds) setOpenThoughCrowded(false);
+  const sidebarCollapsedEffective = sidebarCanCollapse && (sidebarCollapsed || (panelCrowds && !openThoughCrowded));
+  const toggleSidebarCollapsed = () => {
+    if (panelCrowds && !sidebarCollapsed) {
+      setOpenThoughCrowded((open) => !open);
+      return;
+    }
+    setSidebarCollapsed((c) => !c);
+  };
+  toggleSidebarRef.current = toggleSidebarCollapsed;
   const [activeTaskId, setActiveTaskId] = useState(initialNav.activeTaskId);
   // Long-running destructive requests must reconcile against wherever the
   // user navigated while they were in flight, not the render that launched
@@ -2924,11 +3047,7 @@ function AppCore() {
     handleUpdateAction,
     dismissShellUpdate,
   } = useAppUpdates();
-  /* The OTA update curtain covers the window while an update downloads and
-     the UI reloads. It counts as an overlay, so the desktop browser pane's
-     native view steps aside rather than draw over it. */
   const updateCurtainUp = updateState?.applying === 'downloading' || updateState?.applying === 'reloading';
-  useNativeOverlay(updateCurtainUp);
 
   // Close Settings once a restart is underway. Its "Restart now" buttons wait
   // on requests that resolve only as the window reloads or the app quits, so
@@ -2957,20 +3076,29 @@ function AppCore() {
     };
   })), []);
 
+  // Starts from serverOnline's initial value, so web (which starts online)
+  // doesn't read the first render as the server coming online and load
+  // everything twice. The effect below keeps it in step afterwards.
+  const wasOnlineRef = useRef(serverOnline);
+
   // Load data from server on mount
   const refreshData = useCallback(() => {
     fetchHealth().then((h) => {
       setHealth(h);
-      setServerOnline(h.status === 'ok');
+      logServerVersions(h);
+      const online = h.status === 'ok';
+      // This refresh already sent every other read: don't let the flip it
+      // causes send them all again.
+      if (online) wasOnlineRef.current = true;
+      setServerOnline(online);
     });
     // A retry after a failure must look like it did something; without this
     // the error copy sits there until the request resolves.
     setTasksStatus((prev) => (prev === 'failed' ? 'loading' : prev));
-    // Claimed synchronously, not on resolve: refreshData re-enters on the
-    // serverOnline false->true flip that its own fetchHealth above causes, and
-    // /health beats a 200-conversation list every time — so latching in the
-    // .then() below left the second entry still unwarmed and fired the fan-out
-    // twice, the exact 100 requests this gate exists to prevent.
+    // Claimed synchronously, not on resolve: refreshData can re-enter before
+    // the list returns (the server coming online, a manual start), and a
+    // claim taken in the .then() below would let that second entry fire the
+    // fan-out again, the exact 100 requests this gate exists to prevent.
     const warming = !warmedRef.current;
     if (warming) warmedRef.current = true;
     fetchSessions(warming ? { onItems: warmTranscript } : {}).then((data) => {
@@ -3023,6 +3151,12 @@ function AppCore() {
     readVoiceStatus();
   }, [refreshSchedules, reloadArtifacts, readVoiceStatus, warmTranscript, noteZdrRead]);
 
+  // A switch carried across its reload holds its cover until the sidebar has
+  // the new organization's tasks and projects, so the app never shows empty.
+  useEffect(() => {
+    if (tasksStatus !== 'loading' && projectsLoaded) orgSwitchLanded();
+  }, [tasksStatus, projectsLoaded]);
+
   useEffect(() => {
     refreshData();
   }, [refreshData]);
@@ -3072,8 +3206,8 @@ function AppCore() {
   // user manually starting, etc.), re-fetch everything. Without this,
   // the initial refreshData() on a slow-cold-boot returns empties and
   // the UI is stuck showing "configure anton" until the user cycles
-  // the toggle by hand.
-  const wasOnlineRef = useRef(false);
+  // the toggle by hand. A flip refreshData's own health check caused is
+  // not one of those: it already sent every read alongside that check.
   useEffect(() => {
     if (serverOnline && !wasOnlineRef.current) {
       refreshData();
@@ -3378,7 +3512,7 @@ function AppCore() {
         }));
         if (finalContent) {
           persistTurnState(taskId, finalAssistantMessageId, finalSteps, finalStartedAt);
-          // Open the side panel if the agent streamed a connect form.
+          // Open the form modal if the agent streamed a connect form.
           openStreamedForm(taskId, finalContent);
         }
         reloadArtifactsAfterTurn();
@@ -3491,9 +3625,10 @@ function AppCore() {
   const selectTask = (id, from) => {
     if (from && id && !(route === 'task' && activeTaskId === id)) trackTaskOpened(from);
     if (sidebarPopout) setNavPopoutOpen(false);
-    // A doc waiting to dock beside another chat (one that never showed) is
-    // not brought up later, when that chat is opened for something else.
-    setDocToDock((d) => (d && ![d.taskId, d.placeholderId].includes(id) ? null : d));
+    // A doc or an artifact waiting to dock beside another chat (one that never
+    // showed) is not brought up later, when that chat is opened for something
+    // else.
+    setToDock((d) => (d && ![d.taskId, d.placeholderId].includes(id) ? null : d));
     setWorkspaceMode('cowork');
     setActiveTaskId(id);
     setRoute('task');
@@ -3501,16 +3636,36 @@ function AppCore() {
   // Nor once the person leaves the chat page before that chat showed.
   const lastRoute = useRef(route);
   useEffect(() => {
-    if (lastRoute.current === 'task' && route !== 'task') setDocToDock(null);
+    if (lastRoute.current === 'task' && route !== 'task') setToDock(null);
     lastRoute.current = route;
   }, [route]);
   const selectTaskRef = useRef(selectTask);
   selectTaskRef.current = selectTask;
-  // A preview's Open chat (lib/originChat): shows a chat, a doc's preview
-  // docked beside it, and says beforehand whether it can be opened.
+  /* A floating widget's header (ENG-5836, the owner's feedback): "Open in Cowork" shows its task (main brought the
+     window up); "Ask about this" goes to the call when one is up, with the widget as context, else into its task. */
+  const widgetAskRef = useRef(null);
+  widgetAskRef.current = ({ card, text = '', open = false } = {}) => {
+    const taskId = card?.goal_id ? String(card.goal_id) : '';
+    const task = taskId ? tasksRef.current.find((t) => t.id === taskId) : null;
+    if (open) { if (task) selectTaskRef.current(task.id, 'widget'); return; }
+    const words = String(text || '').trim();
+    if (!words) return;
+    const about = `About the widget "${String(card?.title || 'widget').slice(0, 120)}"${task ? ` (in the task "${task.title}")` : ''}: ${words}`;
+    if (voiceCall.isOn()) {
+      void Promise.resolve(operateFromCallRef.current?.(about)).then((answer) => {
+        const said = typeof answer === 'string' ? answer : answer?.text;
+        if (said && String(said).trim()) voiceCall.announce(String(said));
+      }).catch(() => {});
+      return;
+    }
+    if (task) void handleSendInTask(words, null, { targetTask: task });
+  };
+  useEffect(() => host.onWidgetAsk?.((ask) => widgetAskRef.current?.(ask)) ?? undefined, []);
+  // A preview's Open chat (lib/originChat): shows a chat, the previewed doc or
+  // artifact docked beside it, and says beforehand whether it can be opened.
   const originChat = useMemo(() => ({
     open: (id, { dock } = {}) => {
-      if (dock) setDocToDock({ taskId: id, ...dock });
+      if (dock) setToDock({ taskId: id, ...dock });
       selectTaskRef.current(id, 'artifact');
     },
     check: (id) => checkOriginChat(id, {
@@ -3934,8 +4089,8 @@ function AppCore() {
       // it: that block replaces the desktop fields and copy whole, and a
       // method without one is not offered, because the relay supports exactly
       // one method per database connector and refuses the rest. OAuth methods
-      // stay beside the cloud form; a connector with no cloud block passes
-      // through untouched.
+      // stay beside the cloud form; any other built-in offers only its OAuth
+      // methods, since the server refuses its token forms (connectSpecFor).
       const baseSpec = {
         ...full.form,
         // Stamp the canonical engine slug so server-side code
@@ -4057,7 +4212,7 @@ function AppCore() {
   // says about who can see a project ("everyone at Acme", ENG-5823).
   const callOrgName = useSharingOrgName(orgMode);
   // Start the person's browser pod as soon as their web session opens
-  // (lib/browserWarmUp.js), not when a task first needs it.
+  // (lib/browserWarmUp.ts), not when a task first needs it.
   const warmAccount = codeAccountUser?.sub ?? null;
   useEffect(() => {
     if (!host.isWeb || !warmAccount) return undefined;
@@ -4174,6 +4329,13 @@ function AppCore() {
     [tasks, inFlightSet, homeSeen, taskOnScreen],
   );
   const finishedTasks = useMemo(() => unseenFinished.slice(0, FINISHED_MAX), [unseenFinished]);
+  // Sidebar marks persist until seen; Home alone limits how old its rows are.
+  const sidebarFinished = useMemo(() => sidebarFinishedMarks(pickFinishedTasks(tasks, {
+    inFlight: inFlightSet,
+    isUnseen: (t) => t.id !== taskOnScreen && changedSinceSeen(homeSeen, t.id, t.updatedAt),
+    max: Infinity,
+    maxAgeDays: Infinity,
+  })), [tasks, inFlightSet, homeSeen, taskOnScreen]);
   // The startup warm-up reads only the newest conversations, and scheduled
   // runs count among them, so a listed task can sit past it and never load.
   // Read those transcripts here, once each, merged as the warm-up merges
@@ -4277,17 +4439,18 @@ function AppCore() {
   const modelPickerCtx = useMemo(() => ({ models, modelMeta }), [models, modelMeta]);
   // `model` and `coveredByTier` are the pick the current view sends with, so
   // the rail's usage gauge can say when the balance, not the allowance, pays.
-  // In Code that is the open Code task's model, or the default on the new-task
-  // and management screens, which keep the last task selected (as the
+  // Code reports the live draft selection or the open task model. Management
+  // screens keep the last task selected (as the
   // sidebar's highlight accounts for). In chat it is the open task's model on
   // a task, and the composer's own pick everywhere else (Home, Projects).
   // Model Router counts as the model it will run, which may be a paid one.
+  const [codeDraftModel, setCodeDraftModel] = useState(null);
   const gaugeCodeTaskOnScreen = effectiveWorkspaceMode === 'code' && !!activeCodingSessionId && !codeNewTask && !codeManagementRoute;
   const gaugePick = gaugeModelId({
     code: effectiveWorkspaceMode === 'code',
     codeTaskOnScreen: gaugeCodeTaskOnScreen,
     codeTaskModel: gaugeCodeTaskOnScreen ? codingSessions.find((s) => s.id === activeCodingSessionId)?.model : null,
-    codeDefaultModel: settings.codingAgentModel || DEFAULT_CODING_AGENT_MODEL,
+    codeDefaultModel: (!codeManagementRoute && codeDraftModel) || settings.codingAgentModel || DEFAULT_CODING_AGENT_MODEL,
     route,
     taskModel: currentTaskModel,
     composerModel: selectedModel,
@@ -5069,7 +5232,7 @@ function AppCore() {
         // sidecar in localStorage.
         if (finalContent) {
           persistTurnState(finalId, finalAssistantMessageId, finalSteps, finalStartedAt);
-          // If the agent streamed a connect form, open the side panel
+          // If the agent streamed a connect form, open the form modal
           // now (keyed to the resolved conversation id the panel reads).
           openStreamedForm(finalId, finalContent);
         }
@@ -5711,8 +5874,23 @@ function AppCore() {
   /* Work the voice call gave Anton finished: said on the call while it is up,
      or in a call back when the call hung up to wait for it. A call the person
      ended themselves stays ended. */
+  // v2 only (main shows nothing otherwise), and each widget once.
+  // Settings > Voice, "Show widgets as floating windows" off: the widget stays in the app only, as before.
+  const floatWidget = (work) => (!voiceV2Ref.current || !getVoicePrefs().floatingWidgets ? Promise.resolve(null) : floatWorkWidget(work, {
+    listed: tasksRef.current.find((t) => t.id === work.taskId),
+    read: fetchSession,
+    show: (card) => {
+      const key = card?.artifact?.path ? `${card.artifact.path}@${card.artifact.mtime ?? ''}` : card?.card_id;
+      if (!key || floatedWidgetsRef.current.has(key)) return null;
+      floatedWidgetsRef.current.add(key);
+      return host.computerNav?.('widget_show', { card });
+    },
+  }));
   const reportCallWork = (work, { content = '', error = '' }) => {
     const title = tasksRef.current.find((t) => t.id === work.taskId)?.title;
+    // ENG-5836 Phase 7: a widget the work made floats on the desktop (main shows it only with v2 on). A task
+    // the call made may not have its messages in the list yet when its turn ends: then its session is read.
+    if (!error) void floatWidget(work);
     const where = title ? ` in "${title}"` : '';
     const news = error === TURN_STOPPED
       ? `${agentLabel}'s work on "${work.request}"${where} was stopped before it finished.`
@@ -5792,13 +5970,21 @@ function AppCore() {
     setCallBackPending(false);
   };
   const callActions = {
-    ask_anton: async ({ request, task_id: taskId, project }) => {
-      const existing = taskId && taskId !== 'new' ? callTask(taskId) : null;
+    ask_anton: async ({ request, task_id: askedTask, project, separate }) => {
+      // One call, one task (ENG-5836): "new" stays in the call's task unless a project is named;
+      // busy there, it waits its turn behind the call's work.
+      // v2 off (or an older main): "new" is a new task, as before.
+      const target = voiceV2Ref.current
+        ? callTaskFor({ taskId: askedTask, project, separate, callTaskId: callTaskIdRef.current, tasks: tasksRef.current, busyIn: callBusyIn })
+        : { taskId: askedTask && askedTask !== 'new' ? askedTask : null, queue: false };
+      if (target.queue) return callActions.queue_for_anton({ request, task_id: target.taskId });
+      const taskId = target.taskId;
+      const existing = taskId ? callTask(taskId) : null;
       const busy = callBusyIn(existing?.id);
       if (busy) {
         return `Not started: ${agentLabel} is still working on "${busy.request}" in "${existing.title}". `
-          + 'Tell the user that, then queue this there with queue_for_anton when it adds to that work, start it in a '
-          + "new task (task_id 'new') when it is separate work, or ask whether to stop that work and do this now "
+          + "Tell the user that, then queue this there with queue_for_anton, start it in a new task (task_id 'new', "
+          + "separate: true) when it is separate work, or ask whether to stop that work and do this now "
           + '(stop_task, then ask_anton).';
       }
       const inProject = project ? callProject(project) : null;
@@ -5969,7 +6155,13 @@ function AppCore() {
     },
     // The person's own computer (ENG-5766): offered only to the desktop app on
     // a Mac (host.computerCapabilities), and run in Electron main.
-    open_app: ({ name }) => host.runComputerAction('open_app', { name: String(name || '') }),
+    // Not when the person has since named another app plainly (computerTasks.movedSince): their last word wins.
+    open_app: ({ name }) => {
+      const since = computerTasksRef.current?.movedSince?.(askedAtRef.current, String(name || '')) || '';
+      if (since) return `Not opened: the person has since asked for ${since}, which is in front now.`;
+      // Its window the person used last, raised on whatever desktop it is, and it stays (computerTasks.openApp).
+      return computerTasksRef.current.openApp(String(name || ''));
+    },
     // "Open Cowork", "show me what you did": this app's own window to the front (main).
     show_cowork: () => host.runComputerAction('show_cowork', {}),
     // A window as a picture for the operator (Computer control on): by
@@ -6007,7 +6199,12 @@ function AppCore() {
       return 'Hanging up once your answer is said: say only a brief goodbye, or nothing.';
     },
   };
-  operateFromCallRef.current = (request, { filler = '', say = null } = {}) => {
+  operateFromCallRef.current = (request, { filler = '', say = null, noFast = false } = {}) => {
+    // A short command main already ran from the transcript ("scroll down"): its outcome is the answer, never
+    // the operator's own guess at a tool (ENG-5836: look_at_screen, then "I can't scroll the page from here").
+    const quick = noFast ? null : computerTasksRef.current?.fastAnswer?.(request);
+    if (quick) return quick.then((line) => line ?? operateFromCallRef.current(request, { filler, say, noFast: true }));
+    askedAtRef.current = Date.now();
     let serverDetail = '';
     return runOperator({
     request,
@@ -6035,10 +6232,13 @@ function AppCore() {
       }) : null;
       if (import.meta.env?.DEV) {
         // Dev: each turn's screen, sent or why not (the console, and the recording folder when set).
-        const status = await host.computerControl.getStatus().catch(() => null);
-        const turn = turnScreenDebug({ capabilities: host.computerCapabilities(), ready, screen, why: screenContextRef.current.why?.(), status });
-        console.debug('[voice] turn screen', turn);
-        void host.computerNav?.('turn_debug', { turn }).catch?.(() => {});
+        // Beside the turn, never in its way: the status read (a helper poll) doesn't hold the 200 ms context.
+        const why = screenContextRef.current.why?.();
+        void host.computerControl.getStatus().catch(() => null).then((status) => {
+          const turn = turnScreenDebug({ capabilities: host.computerCapabilities(), ready, screen, why, status });
+          console.debug('[voice] turn screen', turn);
+          void host.computerNav?.('turn_debug', { turn }).catch?.(() => {});
+        });
       }
       return {
         ...(ready ? { screen, work: describeWork({ tasks: tasksRef.current, currentTask: callScreenRef.current.currentTask }) } : {}),
@@ -6048,7 +6248,12 @@ function AppCore() {
     actions: callActions,
     // The server split it already (#1419: a look's answer and its detail).
     onDetail: (detail) => { serverDetail = detail; },
+    // Dev (the voice test harness): each round's route and calls.
+    onRound: import.meta.env?.DEV ? (round) => sendDevText(host.computerNav, 'operator_round', round) : null,
+    // Dev (the call log): each operator call, its arguments redacted, and its answer.
+    onCall: import.meta.env?.DEV ? (call) => sendDevText(host.computerNav, 'operator_call', operatorCallRow(call)) : null,
   }).then((said) => {
+    setCallDetailRead(false);
     if (serverDetail) { setCallDetail(serverDetail); return said; }
     // Spoken short; the whole of a long answer shows on screen.
     const { spoken, detail } = splitAnswer(said);
@@ -6067,11 +6272,11 @@ function AppCore() {
       .map((t) => ({ id: t.id, title: t.title }));
   }, [tasks, currentTask]);
   /* Show browser from Home or Projects: the task view's pane, beside the page
-     on a wide screen and over it otherwise, so the page stays usable. On the
+     (on the web, over it when the window is narrow), so the page stays usable. On the
      web it shows at once, with the start page, while the browser opens. */
   // The Use Case Gallery takes the docked spot beside Home, so a browser
   // opened there floats over the page instead of hiding the gallery.
-  const offTaskPaneFloats = isNarrow || isMobile || !(route === 'home' || route === 'projects') || (route === 'home' && gallery.open);
+  const offTaskPaneFloats = (host.isWeb && isNarrow) || isMobile || !(route === 'home' || route === 'projects') || (route === 'home' && gallery.open);
   const offTaskPaneProps = {
     floating: offTaskPaneFloats,
     taskKey: route,
@@ -6153,8 +6358,7 @@ function AppCore() {
   const besideGallery = (view) => (
     <div className={`flex-1 min-h-0 ${galleryDocked ? 'grid grid-cols-[minmax(0,1fr)_minmax(340px,440px)]' : 'flex flex-col'}`}>
       <div className="min-w-0 min-h-0 flex-1 flex flex-col">{view}</div>
-      {/* Inset like the sidebar, so the two read as a pair of columns. */}
-      {galleryDocked && <div className="min-h-0 flex flex-col py-[9px] pr-[9px]">{galleryColumn}</div>}
+      {galleryDocked && galleryColumn}
     </div>
   );
   // An ended voice call only shows its card: the call button dismisses it and starts anew.
@@ -6175,14 +6379,27 @@ function AppCore() {
       // said on this call. Work left over with nothing running anywhere is
       // stale: it would hold the call busy for good.
       if (!callBackRef.current) {
-        voiceHistoryRef.current = [];
+        const history = [];
+        voiceHistoryRef.current = history;
         callFoundRef.current = new Map();
+        computerRecapRef.current = '';
+        // What the computer did on earlier calls: in this call's history, and one line for it to start with.
+        void Promise.resolve(host.computerNav?.('recent_results', {})).then((answer) => {
+          if (voiceHistoryRef.current !== history || !Array.isArray(answer?.results)) return;
+          seedComputerResults(history, answer.results);
+          computerRecapRef.current = computerRecap(answer.results);
+          // Dev (the voice test harness): whether the new call started knowing the earlier calls' results.
+          if (import.meta.env.DEV) sendDevText(host.computerNav, 'recap', { results: answer.results.length, chars: computerRecapRef.current.length });
+        }).catch(() => {});
       }
       const anythingRunning = Boolean(activeStreamingTaskIdRef.current) || tasksRef.current.some(isRunning)
         || Object.values(messageQueueRef.current).some((queue) => queue?.length);
       if (!anythingRunning) callWorkRef.current.clear();
       callBackRef.current = false;
       setCallBackPending(false);
+      // A new call shows nothing of the last one's.
+      setCallDetail('');
+      setCallDetailRead(false);
       void voiceCall.start({ voice: getVoicePrefs().voice, invokedAt });
     }
     : null;
@@ -6201,6 +6418,16 @@ function AppCore() {
     void host.computerControl.getStatus().then(take).catch(() => {});
     const off = host.computerControl.onStatus(take);
     return () => { live = false; off?.(); };
+  }, []);
+  // ENG-5836: Anton's desktop tool asks the call (tell, do, cancel); main answers the rest. v2 only.
+  useEffect(() => {
+    if (!host.supportsComputerControl || !host.computerControl.onAntonRequest) return undefined;
+    return host.computerControl.onAntonRequest((request, answer) => {
+      if (!voiceV2Ref.current) { answer({ ok: false, error: { code: 'computer_off', message: 'Voice v2 is off on this desktop.' } }); return; }
+      const tell = (content, item) => callNeedsSeenRef.current.voiceCall?.tell(content, item);
+      void answerAntonRequest(request, { tell, tasks: computerTasksRef.current })
+        .then(answer, () => answer({ ok: false, error: { code: 'no_desktop', message: 'The desktop failed to answer.' } }));
+    });
   }, []);
   useEffect(() => {
     if (!host.supportsComputerControl) return undefined;
@@ -6286,7 +6513,7 @@ function AppCore() {
   // and the card to show inside it while a call is up.
   // What Anton is doing for the call, on its card (ENG-5766).
   const voiceActivity = voiceCallRunning(voiceCall.phase) ? callActivity({ works: callWorkRef.current.all(), tasks }) : null;
-  const voiceCallCard = voiceCall.phase !== 'idle' && !computerWidgetShown ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} /> : null;
+  const voiceCallCard = voiceCall.phase !== 'idle' && !computerWidgetShown ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} detailRead={callDetailRead} feed={callFeed} /> : null;
   const voiceCallCtx = { shortcut: voiceCallShortcut, card: voiceCallCard };
   const offTaskShortcuts = (
     // The browser's button only while the shared browser is on (Settings, beta) and offered.
@@ -6499,7 +6726,9 @@ function AppCore() {
   // far and the text about to go out, before it does. `conversationId`: the
   // chat an earlier ask from the same preview went to, which a doc with no
   // chat of its own joins again rather than starting one per ask.
-  const [docToDock, setDocToDock] = useState(null); // { taskId, artifact, tabId? }, until that chat shows it
+  // { taskId, placeholderId?, artifact, tabId?, view? }: a doc or an artifact to
+  // open beside that chat once it shows.
+  const [toDock, setToDock] = useState(null);
   const editDocWithAgent = async ({
     artifact, message, docRequest, attachments = [], onTurnEnd, inBackground = false, onChat, conversationId = null,
   }) => {
@@ -6525,7 +6754,7 @@ function AppCore() {
       // the doc goes beside that one.
       const id = allocateConversationId();
       const placeholderId = `tmp-${Date.now()}`;
-      if (!inBackground) setDocToDock({ taskId: id, placeholderId, artifact });
+      if (!inBackground) setToDock({ taskId: id, placeholderId, artifact });
       onChat?.(id, [], message);
       return sendUntilTurnEnd({
         taskId: id, onTurnEnd, queueWatch: callQueueWatchRef.current,
@@ -6548,7 +6777,7 @@ function AppCore() {
     // below when no turn starts.
     markOptimisticConversation(chatId);
     if (!inBackground) {
-      setDocToDock({ taskId: chatId, artifact });
+      setToDock({ taskId: chatId, artifact });
       selectTask(chatId);
     }
     onChat?.(chatId, loaded.messages || [], message);
@@ -7672,7 +7901,7 @@ function AppCore() {
       try {
         list = await refreshSchedules();
         const known = new Set(tasksRef.current.map((t) => t.id));
-        const hasNewRun = list.some((s) => s.lastResultConversationId && !known.has(s.lastResultConversationId));
+        const hasNewRun = list?.some((s) => s.lastResultConversationId && !known.has(s.lastResultConversationId));
         if (hasNewRun) await syncNewConversations();
       } catch { /* retried below */ }
       if (cancelled) return;
@@ -7729,7 +7958,15 @@ function AppCore() {
   // notice opens its run, or the schedule if no conversation was created.
   const notices = useNotices({
     routeKey: `${effectiveWorkspaceMode}:${route}:${activeTaskId || ''}:${selectedScheduleId || ''}`,
-    onOpen: (notice) => {
+    onOpen: (notice, options) => {
+      // "View runs" on a folded problem row: the schedule's page, with its run history.
+      const runsOf = options?.view === 'schedule' ? notice?.target?.scheduleId : null;
+      if (runsOf) {
+        setWorkspaceMode('cowork');
+        setSelectedScheduleId(runsOf);
+        setRoute('schedule-detail');
+        return;
+      }
       const destination = notice?.fallback?.destination;
       const supported = typeof destination?.id === 'string'
         && (destination.kind === 'schedule' || destination.kind === 'conversation');
@@ -7845,7 +8082,22 @@ function AppCore() {
     }
   };
 
+  // Cmd+K: the server's Cowork results, then the Code tasks it doesn't know.
+  const searchEverything = useCallback(async (query) => {
+    const data = await searchCowork(query);
+    if (!codeModeEnabled || host.isWeb) return data;
+    const hits = codeTaskHits(codingSessions, query, {
+      untitled: tApp('sidebarSessions.untitled', { ns: 'code' }),
+      archivedLabel: tApp('sidebarSessions.archived', { ns: 'code' }),
+    });
+    return { ...data, results: [...(data?.results || []), ...hits] };
+  }, [codeModeEnabled, codingSessions]);
   const handleSearchSelect = (result) => {
+    if (result.type === 'code-task') {
+      changeWorkspace('code');
+      selectCodingSession(result.id);
+      return;
+    }
     setWorkspaceMode('cowork');
     if (result.type === 'task' || (result.type === 'pin' && result.route === 'task')) {
       selectTask(result.id, 'search');
@@ -7862,8 +8114,7 @@ function AppCore() {
     }
   };
 
-  const { showDots, accentVariant } = settings;
-  const accentCss = ACCENT_VARS[accentVariant] || {};
+  const { showDots } = settings;
   // appStyle + mainBg deliberately transparent so the gravity-field
   // canvas painted behind the React root is the visible background.
   // Individual views can supply their own surface (HomeView is fully
@@ -7873,22 +8124,19 @@ function AppCore() {
 
   const mainBg = 'transparent';
 
-  // One shell-owned top inset the content header uses to clear the macOS
-  // traffic lights and the floating open-sidebar button when neither is
-  // covered by a docked sidebar: the tablet band (640–900, sidebar is an
-  // off-canvas popout). Reserving
-  // the space on TOP (not the left) keeps every header's title/crumb aligned
-  // with the body beneath it and uses the full width, instead of shoving the
-  // header right into a lopsided gutter. Both the lights and the hamburger
-  // sit within the top ~44px, so 52 clears them on either platform (web has
-  // no lights but still floats the hamburger). Exposed as `--titlebar-safe-top`
-  // on <main> and consumed by PageHeader / view headers.
-  // A collapsed sidebar is a rail that still covers the traffic lights and
-  // holds the expand control (ENG-4923), so it exposes neither.
-  // A phone has neither: MobileShell's top bar sits above the content, so
-  // the inset there is only an empty band over the chat.
-  const contentChromeExposed = sidebarPopout && !isMobile;
-  const titlebarSafeTop = contentChromeExposed ? 52 : 0;
+  // Where the sidebar's head row starts. macOS Electron draws the traffic
+  // lights inside the window (hiddenInset), so it starts past them;
+  // Windows/Linux keep the native frame above the window and web has no
+  // controls.
+  const titlebarLightsInset = !host.isWeb && host.isMac() ? 86 : 18;
+  // The brand row heading the sidebar.
+  const sidebarBrand = {
+    ...navBrand(look.navTitle, look.logo),
+    // The org's logo is a wordmark: a wider box than a logo from Settings.
+    logoWide: look.logoSource === 'org',
+    // The org chose logo only: no name, not even the product's.
+    titleHidden: look.navTitleHidden,
+  };
 
   // Model Router isn't a real catalog model — Composer.jsx injects its own
   // pinned row directly, so it must not also get merged in here or it'd
@@ -7960,10 +8208,8 @@ function AppCore() {
     } : null,
   };
 
-  // The Cowork | Compare | Code switch (ENG-4923), drawn by each new-task
-  // screen under its box, opposite its project picker. Shown with the sidebar
-  // open too (ENG-5106): Compare Models lives here, not in the sidebar's
-  // Agent Context group. On the web, Code only offers the desktop app.
+  // The Cowork | Compare | Code switch, in the sidebar's top row. On the web,
+  // Code only offers the desktop app.
   const codeSwitchable = !host.isWeb && codeModeEnabled;
   const codeOffered = !codeSwitchable && desktopOfferAvailable();
   const switchToMode = (next) => {
@@ -8000,18 +8246,23 @@ function AppCore() {
       return false;
     }
   };
-  const modeSwitch = !isMobile && (codeSwitchable || codeOffered || showCompare) ? (
-    <WorkspaceModeSwitch
-      iconOnly
-      withCompare={showCompare}
-      codeOffersDesktop={codeOffered}
-      value={effectiveWorkspaceMode === 'code' ? 'code' : route === 'compare' || (route === 'home' && homeCompare) ? 'compare' : 'cowork'}
-      onChange={switchToMode}
-    />
-  ) : null;
+  // The switch's value: Compare is New task with two models, or a comparison.
+  const workspaceSwitchValue = effectiveWorkspaceMode === 'code'
+    ? 'code'
+    : route === 'compare' || (route === 'home' && homeCompare) ? 'compare' : 'cowork';
+  const showWorkspaceSwitch = !isMobile && (codeSwitchable || codeOffered || showCompare);
+  // From the sidebar's switch, Cowork and Code keep you where you were in
+  // each; Compare, and leaving it, go through New task.
+  const changeWorkspaceFromSwitch = (next) => {
+    if (next === 'compare' || workspaceSwitchValue === 'compare' || (next === 'code' && codeOffered)) {
+      switchToMode(next);
+      return;
+    }
+    changeWorkspace(next);
+  };
 
-  // Desktop corner button. Each Appearance switch gates only its own control
-  // (ENG-3201): both on opens Display settings, one on flips just that one.
+  // Desktop sidebar-footer button. Each Appearance switch gates only its own
+  // control: both on opens Display settings, one on flips just that one.
   const displayToggle = (() => {
     switch (displayToggleMode(appearanceSettings, look.lockedByOrg)) {
       case 'menu':
@@ -8043,15 +8294,12 @@ function AppCore() {
   // `route`-keyed view switch plus the router's <Outlet/>; handed to the router
   // via context.
   const shell = (
+    <DockedPanelsProvider register={dockedPanels.register}>
+    <AppHeaderProvider>
     <div data-sidebar-rail={railVoiceCall ? (!host.isWeb && host.isMac() ? 'lights' : '') : undefined} style={{
-      ...appStyle, ...accentCss,
-      display: 'flex', gap: 9, padding: 9,
+      ...appStyle,
+      display: 'flex',
       position: 'relative',
-      // Make the whole window draggable. Buttons/inputs/textareas stay
-      // clickable via the global `no-drag` rule in globals.css. Scrollable
-      // surfaces, <main>, the composer, etc. opt out below so they don't
-      // intercept drag on their own surface.
-      WebkitAppRegion: 'drag',
     }}>
       {/*
         Sidebar — a docked flex item across the whole desktop + tablet range
@@ -8070,36 +8318,12 @@ function AppCore() {
             position: 'fixed', inset: 0, zIndex: 100,
             background: 'rgba(0,0,0,0.35)',
             backdropFilter: 'blur(2px)',
-            // Only opt out of the window drag region while the scrim is
-            // actually up — it's a full-viewport `inset: 0` box, so leaving
-            // it permanently `no-drag` (as when this only fired for the
-            // rare narrow band) killed dragging the whole window the
-            // moment Coding Mode made this common, even while invisible:
-            // Electron computes the drag region from app-region CSS, not
-            // from opacity/pointer-events. Closed, it just inherits the
-            // ancestor `drag` region again.
-            WebkitAppRegion: navPopoutOpen ? 'no-drag' : 'drag',
+            WebkitAppRegion: overlayAppRegion(navPopoutOpen),
             opacity: navPopoutOpen ? 1 : 0,
             pointerEvents: navPopoutOpen ? 'auto' : 'none',
             transition: 'opacity var(--dur-layout) var(--ease-out)',
           }}
         />
-      )}
-
-      {/* This corner control stays about appearance only. Code is reached
-          through the workspace switch, and turned off in Settings. */}
-      {!isMobile && displayToggle && (
-        <div className={`floating-toggle-row [-webkit-app-region:no-drag]${isNarrow ? ' floating-toggle-row--top-right' : ''}`}>
-          <Tooltip content={displayToggle.label}>
-            <button
-              onClick={displayToggle.onClick}
-              aria-label={displayToggle.label}
-              className="floating-toggle"
-            >
-              {displayToggle.icon}
-            </button>
-          </Tooltip>
-        </div>
       )}
 
       {!isMobile && (
@@ -8108,8 +8332,8 @@ function AppCore() {
           // Popout: off-canvas fixed drawer, slid in on navPopoutOpen. Same
           // timing as the scrim above. Docked (display:contents)
           // otherwise — a wide desktop viewport with Coding Mode off.
-          position: 'fixed', top: 9, bottom: 9, left: 9, zIndex: 101,
-          transform: navPopoutOpen ? 'translateX(0)' : 'translateX(calc(-100% - 18px))',
+          position: 'fixed', top: 0, bottom: 0, left: 0, zIndex: 101,
+          transform: navPopoutOpen ? 'translateX(0)' : 'translateX(-100%)',
           transition: 'transform var(--dur-layout) var(--ease-out)',
           willChange: 'transform',
           WebkitAppRegion: 'no-drag',
@@ -8124,6 +8348,7 @@ function AppCore() {
           onRetryTasks={refreshData}
           pins={pins}
           inFlightIds={inFlightSet}
+          finishedMarks={sidebarFinished}
           onPeekTasks={refreshTaskList}
           scheduledCount={scheduled.length}
           projectsCount={projects.length}
@@ -8133,7 +8358,11 @@ function AppCore() {
             ? null
             : (route === 'task' ? null : (route === 'schedule-detail' ? 'scheduled' : route))}
           activeWorkspace={effectiveWorkspaceMode}
-          showWorkspaceSwitch={codeModeEnabled}
+          workspaceSwitchValue={workspaceSwitchValue}
+          showWorkspaceSwitch={showWorkspaceSwitch}
+          codeOffersDesktop={codeOffered}
+          showCodeInSwitch={codeSwitchable || codeOffered}
+          onWorkspaceChange={changeWorkspaceFromSwitch}
           activeCodeRoute={effectiveWorkspaceMode === 'code'
             ? codeManagementRoute
             : null}
@@ -8150,7 +8379,6 @@ function AppCore() {
           agentLabel={agentLabel}
           isSsoConnected={ssoConnected}
           onNavigate={navigate}
-          onWorkspaceChange={changeWorkspace}
           onSelectTask={(id) => selectTask(id, 'sidebar')}
           onNewTask={newTask}
           onSelectCodingSession={selectCodingSession}
@@ -8166,9 +8394,13 @@ function AppCore() {
           onOpenSearch={() => setSearchOpen(true)}
           onOpenDisplaySettings={() => setThemeModalOpen(true)}
           collapsed={sidebarCollapsedEffective}
+          popout={sidebarPopout}
+          lightsInset={titlebarLightsInset}
+          brand={sidebarBrand}
+          displayToggle={displayToggle}
           onToggleCollapsed={sidebarPopout
             ? () => setNavPopoutOpen(false)
-            : (sidebarCanCollapse ? () => setSidebarCollapsed((c) => !c) : undefined)}
+            : (sidebarCanCollapse ? toggleSidebarCollapsed : undefined)}
           onPinTask={handlePinTask}
           onUnpinTask={handleUnpinTask}
           onRenameTask={handleRenameTask}
@@ -8184,15 +8416,11 @@ function AppCore() {
           serverBusy={serverBusy}
           serverBusyKind={serverBusyKind}
           showCounters={appearanceSettings.showCounters === true}
-          navTitle={look.navTitle}
-          navLogo={look.logo}
           navRailIcon={look.railIcon}
-          navLogoWide={look.logoSource === 'org'}
-          navTitleHidden={look.navTitleHidden}
           updateBanner={updateBanner}
           onUpdateAction={handleUpdateAction}
           onDismissUpdate={dismissShellUpdate}
-          callCard={dockVoiceCall && voiceCardHere ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} /> : null}
+          callCard={dockVoiceCall && voiceCardHere ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} detailRead={callDetailRead} feed={callFeed} /> : null}
           onStartChat={(text) => {
             // Popout sidebar (narrow desktop, or Coding Mode) is an overlay
             // drawer. Close it like navigate/onOpenSchedule do, so the new
@@ -8253,17 +8481,25 @@ function AppCore() {
       </div>
       )}
 
+      {/* The content column: its titlebar row (the view's header) over the
+          routed view. */}
+      <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+      {!isMobile && (
+        <AppTitlebar
+          onOpenDrawer={sidebarPopout ? () => setNavPopoutOpen(true) : null}
+          openDrawerLabel={tShell('appShell.openSidebar')}
+          shortcut={shortcutLabel('B')}
+        />
+      )}
       <AppShell
         isMobile={isMobile}
         mainBg={mainBg}
-        titlebarSafeTop={titlebarSafeTop}
-        showFloatingHamburger={sidebarPopout && !navPopoutOpen}
-        onOpenSidebar={() => setNavPopoutOpen(true)}
         mobileShellProps={mobileShellProps}
       >
         {/* Sync the active Cowork route to the address bar even while its
             workspace panel is temporarily hidden behind Code Mode. */}
         <Outlet />
+        <AppHeaderScope active={effectiveWorkspaceMode === 'cowork'}>
         <div
           className="workspace-mode-panel"
           hidden={effectiveWorkspaceMode !== 'cowork'}
@@ -8277,7 +8513,6 @@ function AppCore() {
         {route === 'home' && besideOffTask(besideGallery(
           <HomeView
             firstRun={firstRun}
-            modeSwitch={modeSwitch}
             onComposeTask={offerMobileTaskNotifications}
             greeting={look.greeting}
             showDots={showDots}
@@ -8372,8 +8607,8 @@ function AppCore() {
             onAddQueuedToTask={(itemId) => addons.handleAddQueuedToTask(currentTask?.id, itemId)}
             onMoveAddonToQueue={(addonId, text, decidedBy) => addons.handleMoveAddonToQueue(currentTask?.id, addonId, text, decidedBy)}
             onResendQueued={(itemId) => addons.handleResendQueued(currentTask?.id, itemId)}
-            dockDoc={docToDock && [docToDock.taskId, docToDock.placeholderId].includes(currentTask.id) ? docToDock : null}
-            onDocDocked={() => setDocToDock(null)}
+            dockItem={toDock && [toDock.taskId, toDock.placeholderId].includes(currentTask.id) ? toDock : null}
+            onItemDocked={() => setToDock(null)}
             onBack={() => {
               // Returning home = "new task in this project". Pre-select
               // the task's project so the home composer is ready to go.
@@ -8420,7 +8655,7 @@ function AppCore() {
             projectTasks={projectTasksForBrowsers}
             onOpenTaskBrowser={(id, sessionId) => { selectTask(id); setBrowserRequest({ taskId: id, sessionId, at: Date.now() }); }}
             openBrowserSignal={taskBrowserSignal}
-            phoneCallCard={callInTaskOnPhone && voiceCardHere ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} /> : null}
+            phoneCallCard={callInTaskOnPhone && voiceCardHere ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} detailRead={callDetailRead} feed={callFeed} /> : null}
             phoneCall={callInTaskOnPhone ? voiceCall : null}
             browserSwitch={browserSwitchShown && currentTask
               ? { on: !currentTask.browserOff, onChange: (on) => handleTaskBrowserSwitch(currentTask.id, on), agentLabel }
@@ -8758,20 +8993,22 @@ function AppCore() {
           />
         )}
         </div>
+        </AppHeaderScope>
 
         {codeModeEnabled && codeWorkspaceMounted && (
+          <AppHeaderScope active={effectiveWorkspaceMode === 'code'}>
           <div
             className="workspace-mode-panel"
             hidden={effectiveWorkspaceMode !== 'code'}
             aria-hidden={effectiveWorkspaceMode !== 'code'}
           >
             <CodeView
+              onDraftModelChange={setCodeDraftModel}
               active={effectiveWorkspaceMode === 'code'}
               account={codeAccountUser}
               sessions={codingSessions}
               selectedId={activeCodingSessionId}
               newTask={codeNewTask}
-              modeSwitch={modeSwitch}
               projectsOpen={codeProjectsOpen}
               tasksOpen={codeTasksOpen}
               tasksProjectId={codeTasksProjectId}
@@ -8798,6 +9035,7 @@ function AppCore() {
               taskActions={codeTaskActions}
             />
           </div>
+          </AppHeaderScope>
         )}
 
         {/* Settings modal — rendered over whatever route is active */}
@@ -8852,7 +9090,7 @@ function AppCore() {
               title={tSettings('nav.title')}
               onClose={() => setSettingsOpen(false)}
               right={(
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                <div className="inline-flex items-center gap-2">
                   {/* Language from any section, not only Appearance (ENG-4149). */}
                   <LanguageHeaderSelect />
                   {!ssoConnected && host.isElectron && (
@@ -8860,16 +9098,7 @@ function AppCore() {
                   <button
                     type="button"
                     onClick={async () => { setSettingsOpen(false); await handleSsoSignIn(); }}
-                    style={{
-                      display: 'inline-flex', alignItems: 'center', gap: 6,
-                      padding: '5px 11px', borderRadius: 7,
-                      border: '1px solid var(--border-subtle)',
-                      background: 'transparent',
-                      color: 'var(--ink-3)',
-                      fontFamily: 'var(--font-body)', fontSize: 12.5,
-                      cursor: 'pointer', flexShrink: 0,
-                      transition: 'background var(--dur-hover) ease, color var(--dur-hover) ease, border-color var(--dur-hover) ease',
-                    }}
+                    className="inline-flex items-center gap-1.5 py-1 px-3 shrink-0" style={{ borderRadius: 7, border: '1px solid var(--line)', background: 'transparent', color: 'var(--ink-3)', fontFamily: 'var(--font-body)', fontSize: 12.5, cursor: 'pointer', transition: 'background var(--dur-hover) ease, color var(--dur-hover) ease, border-color var(--dur-hover) ease' }}
                     onMouseOver={(e) => { e.currentTarget.style.background = 'var(--surface-2)'; e.currentTarget.style.color = 'var(--ink)'; }}
                     onMouseOut={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--ink-3)'; }}
                   >{tSettings('header.signIn')}</button>
@@ -8916,10 +9145,11 @@ function AppCore() {
             'customize'). UtilitiesView only carries memory / skills /
             publish now. */}
       </AppShell>
+      </div>
       <SearchModal
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
-        onSearch={searchCowork}
+        onSearch={searchEverything}
         onSelect={handleSearchSelect}
         recents={searchOpen ? searchRecents(tasks, projects) : undefined}
       />
@@ -9014,7 +9244,11 @@ function AppCore() {
       />
       )}
 
-      {!dockVoiceCall && !callInTaskOnPhone && voiceCardHere && <VoiceCallWindow call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} />}
+      {/* ENG-5836: with no call up, what the voice side did lately (and what Anton told the person) stays in sight. */}
+      {voiceCall.phase === 'idle' && voiceFeed.recent.length > 0 && (
+        <div className="voice-call-slot voice-call-slot--feed"><VoiceFeed standalone cards={voiceFeed.recent} agentLabel={agentLabel} /></div>
+      )}
+      {!dockVoiceCall && !callInTaskOnPhone && voiceCardHere && <VoiceCallWindow call={voiceCall} agentLabel={agentLabel} activity={voiceActivity} detail={callDetail} detailRead={callDetailRead} feed={callFeed} />}
       {/* Narrow, or off Home and Projects: the browser floats over the page. */}
       {offTaskPane && !dockOffTask && offTaskPane}
 
@@ -9131,26 +9365,17 @@ function AppCore() {
           onClose={cancelDriveAccountChoice}
         />
         <ModalBody>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div className="flex flex-col gap-1.5">
             {(driveAccountChoice?.connections || []).map((c) => (
               <button
                 key={c.name}
                 type="button"
                 onClick={() => resolveDriveAccountChoice(c)}
-                style={{
-                  display: 'flex', alignItems: 'center', gap: 10,
-                  padding: '10px 12px', borderRadius: 8,
-                  border: '1px solid var(--border-subtle)',
-                  background: 'var(--surface)',
-                  color: 'var(--ink)',
-                  fontFamily: 'var(--font-body)', fontSize: 13.5,
-                  cursor: 'pointer', textAlign: 'left',
-                  transition: 'background var(--dur-hover) ease',
-                }}
+                className="flex items-center gap-2.5 py-2.5 px-3" style={{ borderRadius: 8, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--ink)', fontFamily: 'var(--font-body)', fontSize: 13.5, cursor: 'pointer', textAlign: 'left', transition: 'background var(--dur-hover) ease' }}
                 onMouseOver={(e) => { e.currentTarget.style.background = 'var(--surface-2)'; }}
                 onMouseOut={(e) => { e.currentTarget.style.background = 'var(--surface)'; }}
               >
-                <span style={{ color: 'var(--ink-3)', display: 'inline-flex', flexShrink: 0 }}>{Ico.googleDrive(16)}</span>
+                <span className="text-ink-3 shrink-0" style={{ display: 'inline-flex' }}>{Ico.googleDrive(16)}</span>
                 <span>{c.display_name || c.name}</span>
               </button>
             ))}
@@ -9175,38 +9400,22 @@ function AppCore() {
         onConfirm={resolveNotionPicker}
       />
 
-      {/* OTA update overlay — shown during auto-update download/reload */}
+      {/* OTA update curtain, up while an update downloads and the UI reloads. */}
       {updateCurtainUp && (
-        <div style={{
-          position: 'fixed', inset: 0, zIndex: 9999,
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          flexDirection: 'column', gap: 16,
-          background: 'rgba(10, 10, 15, 0.85)',
-          backdropFilter: 'blur(8px)',
-          WebkitBackdropFilter: 'blur(8px)',
-        }}>
-          <div style={{
-            width: 40, height: 40,
-            border: '3px solid rgba(93,146,135,0.3)',
-            borderTopColor: 'var(--sage-500, #5D9287)',
-            borderRadius: '50%',
-            animation: 'spin 800ms linear infinite',
-          }} />
-          <div style={{
-            fontSize: 14, fontWeight: 500,
-            color: 'var(--text-strong, #e0e0e0)',
-            fontFamily: 'var(--font-sans)',
-          }}>
-            {updateState.applying === 'downloading'
-              ? (updateState.version
-                  ? tApp('update.updatingTo', { version: updateState.version })
-                  : tApp('update.updating'))
-              : tApp('update.almostThere')}
-          </div>
-          <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-        </div>
+        <Takeover
+          mode="cover"
+          titleSize="sm"
+          title={updateState.applying === 'downloading'
+            ? (updateState.version
+                ? tApp('update.updatingTo', { version: updateState.version })
+                : tApp('update.updating'))
+            : tApp('update.almostThere')}
+          progress={{ kind: 'indeterminate' }}
+        />
       )}
     </div>
+    </AppHeaderProvider>
+    </DockedPanelsProvider>
   );
 
   // Hand the shell + nav state + URL→state handlers to the router; CoworkLayout

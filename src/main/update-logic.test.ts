@@ -26,6 +26,7 @@ import {
   shellDownloadUrl,
   shellAutoUpdateIsActive,
   shellManualNoticeIsFallback,
+  shellUpdaterNeverStarted,
   summarizeUpdateCheck,
   decideBootShellInstall,
   decideMigrationRestore,
@@ -905,6 +906,20 @@ describe('shellManualNoticeIsFallback (ENG-1739: dedupe redundant shell polling)
   });
 });
 
+describe('shellUpdaterNeverStarted', () => {
+  it.each([
+    [true, 'stable', 'not-initialized', true],
+    [true, 'prod', 'not-initialized', true],
+    [true, 'stable', 'rollout-disabled', false], // kill switch: off on purpose
+    [true, 'stable', undefined, false],          // started
+    [true, 'preview', 'not-initialized', false], // no shell feed to ask
+    [true, null, 'not-initialized', false],
+    [false, 'stable', 'not-initialized', false], // unpackaged runs never start it
+  ])('packaged=%s %s %s → %s', (packaged, kind, reason, expected) => {
+    expect(shellUpdaterNeverStarted(packaged, kind, reason)).toBe(expected);
+  });
+});
+
 describe('summarizeUpdateCheck (ENG-671 "Check for updates")', () => {
   const clean = { updateAvailable: false };
   const empty = {
@@ -918,6 +933,7 @@ describe('summarizeUpdateCheck (ENG-671 "Check for updates")', () => {
     ['all current', { ui: clean, server: clean }, { ok: true, offline: false, ...empty }],
     ['UI failure', { ui: { ...clean, error: true }, server: clean }, { ok: false, offline: false, ...empty }],
     ['server failure', { ui: clean, server: { ...clean, error: true } }, { ok: false, offline: false, ...empty }],
+    ['shell unanswered', { ui: clean, server: clean, shell: { ...clean, error: true } }, { ok: false, offline: false, ...empty }],
     ['both failures', { ui: { ...clean, error: true }, server: { ...clean, error: true } }, { ok: false, offline: true, ...empty }],
     [
       'UI update',

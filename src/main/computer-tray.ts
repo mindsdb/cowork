@@ -1,5 +1,6 @@
 /*
- * The menu-bar item of "Talk to your Mac" and the orb's right-click menu.
+ * The menu-bar item of "Talk to your Mac" (the tray icon of "Talk to your
+ * PC") and the orb's right-click menu.
  *
  * The item shows the brand: the organization's icon when it has one, else the
  * stock bear (assets/tray/bearTemplate.png), a template image the menu bar
@@ -62,12 +63,7 @@ export const TRAY_PX = 36;
  * be a template. Pure, so a test can check it.
  */
 export function withBusyDot(bitmap: Buffer, size: number, template: boolean, ink: [number, number, number]): Buffer {
-  const out = Buffer.from(bitmap);
-  if (template) {
-    for (let o = 0; o < out.length; o += 4) {
-      out[o] = ink[2]; out[o + 1] = ink[1]; out[o + 2] = ink[0];
-    }
-  }
+  const out = template ? withInk(bitmap, ink) : Buffer.from(bitmap);
   const dot = { x: size * 0.78, y: size * 0.78, r: size * 0.17 };
   for (let y = 0; y < size; y += 1) {
     for (let x = 0; x < size; x += 1) {
@@ -85,6 +81,16 @@ export function withBusyDot(bitmap: Buffer, size: number, template: boolean, ink
   return out;
 }
 
+/** A template icon (BGRA) drawn in `ink`, keeping its alpha: for a busy icon,
+    and on an OS whose tray doesn't draw template images (Windows). */
+export function withInk(bitmap: Buffer, ink: [number, number, number]): Buffer {
+  const out = Buffer.from(bitmap);
+  for (let o = 0; o < out.length; o += 4) {
+    out[o] = ink[2]; out[o + 1] = ink[1]; out[o + 2] = ink[0];
+  }
+  return out;
+}
+
 /** An icon's pixels at TRAY_PX: the org's, or the stock bear as a template. */
 export interface TrayIcon {
   bitmap: Buffer;
@@ -97,8 +103,10 @@ export interface TrayDeps {
   buildMenu(template: MenuItemConstructorOptions[]): Menu;
   /** The org's icon (a data: URI) at TRAY_PX, else the stock bear. */
   icon(brand: string | null): TrayIcon;
-  /** Whether the menu bar is dark, for the busy bear's ink. */
+  /** Whether the menu bar (Windows: the taskbar) is dark, for the icon's ink. */
   menuBarDark(): boolean;
+  /** Whether the OS draws template images in the menu bar's ink (a Mac's does; Windows' tray doesn't). Default true. */
+  templateImages?: boolean;
   onListen(): void;
   onType(): void;
   onStop(): void;
@@ -158,6 +166,11 @@ export class ComputerTray {
     this.refresh();
   }
 
+  /** Draws the icon again: the taskbar's theme changed (Windows; a Mac's template image follows by itself). */
+  repaint(): void {
+    this.tray?.setImage(this.image());
+  }
+
   get currentLabels(): TrayLabels {
     return this.labels;
   }
@@ -165,9 +178,11 @@ export class ComputerTray {
   private image(): NativeImage {
     const icon = this.deps.icon(this.brand);
     const ink: [number, number, number] = this.deps.menuBarDark() ? [255, 255, 255] : [0, 0, 0];
-    const bitmap = this.busy ? withBusyDot(icon.bitmap, TRAY_PX, icon.template, ink) : icon.bitmap;
+    const templates = this.deps.templateImages !== false;
+    const plain = icon.template && !templates ? withInk(icon.bitmap, ink) : icon.bitmap;
+    const bitmap = this.busy ? withBusyDot(icon.bitmap, TRAY_PX, icon.template, ink) : plain;
     const image = this.deps.createImage(bitmap, TRAY_PX);
-    image.setTemplateImage(icon.template && !this.busy);
+    image.setTemplateImage(templates && icon.template && !this.busy);
     return image;
   }
 

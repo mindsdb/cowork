@@ -35,6 +35,23 @@ struct ReadTextTests {
         #expect(json["cut"] as? Bool == true)
     }
 
+    // ENG-5836, the owner's 17:56 call: Slack's sidebar came first and the newest message (a stats table) was cut.
+    @Test func aWindowsTextKeepsItsEnd() {
+        var t = ReadText(keep: .end)
+        for i in 0..<(ReadText.maxLines + 40) { t.add("sidebar or message \(i)", path: "") }
+        t.add("Week Prior Change", path: "Messages")
+        #expect(t.cut)
+        #expect(t.lines.count <= ReadText.maxLines)
+        #expect(t.chars <= ReadText.maxChars)
+        #expect(t.lines.last?.text == "Week Prior Change")
+        #expect(t.lines.first?.text != "sidebar or message 0")
+        var small = ReadText(keep: .end)
+        small.add("one", path: "")
+        small.add("two", path: "")
+        #expect(!small.cut)
+        #expect(small.lines.map(\.text) == ["one", "two"])
+    }
+
     @Test func tabStripKeepsTheSelectedAndItsNeighbours() {
         #expect(TabStrip.kept(count: 5, selected: 3) == 0..<5)
         #expect(TabStrip.kept(count: 300, selected: 150) == 145..<155)

@@ -315,6 +315,8 @@
     "closePicker": "공급자 선택기 닫기"
   },
   "agent": {
+    "runningInstead": "이 모델을 사용할 수 있을 때까지 대신 {model}을(를) 사용합니다.",
+    "orgAdminOnly": "조직 관리자만 변경할 수 있습니다.",
     "modelRouter": "모델 라우터",
     "roles": {
       "planning": "계획 모델",
@@ -562,7 +564,9 @@
     "agentHelp": "통화 버튼으로 {agent}와(과) 대화합니다. 끄면 통화 버튼이 숨겨지고 진행 중인 통화가 종료됩니다.",
     "voiceTitle": "음성",
     "voiceHelp": "선택하면 들어 볼 수 있습니다. 새 음성마다 {agent}이(가) 짧은 문장을 말합니다.",
-    "zdrSubtitle": "데이터 무보존이 켜져 있는 동안에는 꺼져 있습니다."
+    "zdrSubtitle": "데이터 무보존이 켜져 있는 동안에는 꺼져 있습니다.",
+    "floatingTitle": "위젯을 떠 있는 창으로 표시",
+    "floatingHelp": "통화의 위젯이 데스크톱에서 별도 창으로 열립니다. 끄면 앱 안에서만 표시됩니다."
   },
   "zdrUnknownSubtitle": "지금은 사용할 수 없습니다. 잠시 후 다시 시도해 주세요."
 }

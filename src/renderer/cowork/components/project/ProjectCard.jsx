@@ -74,15 +74,18 @@ function useProjectStats(project, { tasks = [], scheduled = [] }) {
     return () => { cancelled = true; };
   }, [project?.id, project?.path, project?.shared]);
 
+  const projectId = project?.id;
+  const projectPath = project?.path;
   useEffect(() => {
-    if (!project?.path) return;
+    if (!projectPath) return;
+    const identity = { id: projectId, path: projectPath };
     let cancelled = false;
     fetchArtifacts().then((data) => {
       if (cancelled || !Array.isArray(data)) return;
-      setArtCount(data.filter((a) => belongsToProject(a, project)).length);
-    }).catch(() => setArtCount(0));
+      setArtCount(data.filter((a) => belongsToProject(a, identity)).length);
+    }).catch(() => { if (!cancelled) setArtCount(0); });
     return () => { cancelled = true; };
-  }, [project?.path]);
+  }, [projectId, projectPath]);
 
   return {
     tasks: tasksFor(project, tasks).length,

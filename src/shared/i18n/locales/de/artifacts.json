@@ -104,7 +104,10 @@
     "composer": {
       "placeholder": "Kommentar hinzufügen…",
       "ariaLabel": "Kommentar hinzufügen",
-      "send": "Senden"
+      "send": "Senden",
+      "anchoredTo": "Zu: {label}",
+      "clearAnchor": "Zum ganzen Artefakt kommentieren",
+      "pickIgnored": "Senden oder leeren Sie zuerst Ihren Kommentar und wählen Sie dann ein Element."
     },
     "panel": {
       "title": "Kommentare",
@@ -124,6 +127,8 @@
       "reportIssue": "Problem melden…",
       "deleteTitle": "Diesen Kommentar-Thread löschen?",
       "deleteMessage": "Der gesamte Kommentar-Thread wird endgültig gelöscht.",
+      "deleteReplyTitle": "Diese Antwort löschen?",
+      "deleteReplyMessage": "Die Antwort wird dauerhaft gelöscht.",
       "viewOnly": "Sie können diese Kommentare lesen, aber keine hinzufügen."
     },
     "card": {
@@ -412,6 +417,8 @@
     "csvShownOfTotal": "Die ersten {count, number} von {total, number} Zeilen werden angezeigt."
   },
   "header": {
+    "expandColumn": "Erweitern",
+    "showChat": "Chat anzeigen",
     "showInFinder": "Im Finder anzeigen",
     "downloadPageOnly": "Nur die Seite herunterladen",
     "showInFolder": "Im Ordner anzeigen",
@@ -982,5 +989,8 @@
     "linkSettingsHint": "Passwort und weitere Link-Einstellungen",
     "moreSettings": "Weitere Einstellungen",
     "advancedSettings": "Erweiterte Einstellungen"
+  },
+  "column": {
+    "resize": "Artefaktgröße ändern"
   }
 }

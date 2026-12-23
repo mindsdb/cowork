@@ -2087,27 +2087,113 @@ describe("the voice call's computer actions (ENG-5766)", () => {
     expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork']);
   });
 
+  it('are offered the same by a Windows shell that names its helper (ENG-5822): a capability, not the OS', async () => {
+    const computerAction = vi.fn(async () => 'Opened Notepad.');
+    const computerNav = vi.fn(async () => ({ ok: true }));
+    const { bridge: computer } = computerBridge(true);
+    (window as unknown as Record<string, unknown>).antontron = { getPlatform: () => 'win32', computerOs: 'win32', computerAction, computerNav, supportsComputerControl: true, computer };
+    const host = await importHost();
+    expect(host.computerOs()).toBe('win32');
+    await vi.waitFor(() => expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork', 'call_contact', 'look_at_screen']));
+    await expect(host.runComputerAction('open_app', { name: 'notepad' })).resolves.toBe('Opened Notepad.');
+    await expect(host.computerNav('observe', { app: 'Notepad' })).resolves.toEqual({ ok: true });
+  });
+
   it('a Mac shell without the navigation bridge or the helper offers only open_app (ENG-5770)', async () => {
     (window as unknown as Record<string, unknown>).antontron = { getPlatform: () => 'darwin', computerAction: vi.fn() };
     const host = await importHost();
     expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork']);
-    await expect(host.computerNav('observe', {})).resolves.toEqual({ error: 'That only works in the desktop app on a Mac.' });
+    await expect(host.computerNav('observe', {})).resolves.toEqual({ error: 'That only works in the desktop app on a Mac or a PC.' });
   });
 
   const shells: Array<[string, Record<string, unknown> | undefined]> = [
     ['web', undefined],
-    ['a desktop shell on Windows', { getPlatform: (): string => 'win32', computerAction: vi.fn(), computerNav: vi.fn() }],
+    ['a Windows shell from before "Talk to your PC" (it names no helper OS)', { getPlatform: (): string => 'win32', computerAction: vi.fn(), computerNav: vi.fn() }],
+    ['a Linux shell', { getPlatform: (): string => 'linux', computerAction: vi.fn(), computerNav: vi.fn() }],
     ['an older Mac shell without the bridge call', { getPlatform: (): string => 'darwin' }],
   ];
   it.each(shells)('are not offered on %s', async (_label, bridge) => {
     if (bridge) (window as unknown as Record<string, unknown>).antontron = bridge;
     const host = await importHost();
     expect(host.computerCapabilities()).toEqual([]);
-    await expect(host.runComputerAction('open_app', { name: 'zoom' })).resolves.toBe('That only works in the desktop app on a Mac.');
+    await expect(host.runComputerAction('open_app', { name: 'zoom' })).resolves.toBe('That only works in the desktop app on a Mac or a PC.');
     // No accessibility read, act or frame is reached: the bridge isn't called.
     for (const op of ['observe', 'act_body'] as const) {
-      await expect(host.computerNav(op, {})).resolves.toEqual({ error: 'That only works in the desktop app on a Mac.' });
+      await expect(host.computerNav(op, {})).resolves.toEqual({ error: 'That only works in the desktop app on a Mac or a PC.' });
     }
     expect((bridge?.computerNav as ReturnType<typeof vi.fn> | undefined)?.mock?.calls ?? []).toEqual([]);
+  });
+});
+
+describe('previewListenerAvailable()', () => {
+  const answer = (body: unknown, ok = true) => vi.fn<(url: string) => Promise<unknown>>(async () => ({ ok, status: ok ? 200 : 500, json: async () => body }));
+
+  async function listenerHost(fetchMock: ReturnType<typeof answer>) {
+    (window as unknown as Record<string, unknown>).antontron = { supportsPreviewListener: true };
+    vi.stubGlobal('fetch', fetchMock);
+    return importHost();
+  }
+
+  it('asks /health once for parallel previews', async () => {
+    const fetchMock = answer({ preview_port: 41000 });
+    const host = await listenerHost(fetchMock);
+    expect(host.host.supportsPreviewListener).toBe(true);
+    await expect(Promise.all([host.previewListenerAvailable(), host.previewListenerAvailable()]))
+      .resolves.toEqual([true, true]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toContain('/api/v1/health/');
+  });
+
+  it.each([
+    [{ preview_port: null }],
+    [{}],
+    [{ preview_port: '41000' }],
+    [{ preview_port: 0 }],
+    [{ preview_port: 1.5 }],
+  ])('is false for %j', async (body) => {
+    const host = await listenerHost(answer(body));
+    await expect(host.previewListenerAvailable()).resolves.toBe(false);
+  });
+
+  it('rejects on a failed request and forgets it at once', async () => {
+    const fetchMock = answer({}, false);
+    const host = await listenerHost(fetchMock);
+    await expect(host.previewListenerAvailable()).rejects.toThrow();
+    await expect(host.previewListenerAvailable()).rejects.toThrow();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects when /health cannot be reached', async () => {
+    const host = await listenerHost(vi.fn<(url: string) => Promise<unknown>>(async () => { throw new TypeError('Failed to fetch'); }));
+    await expect(host.previewListenerAvailable()).rejects.toThrow('Failed to fetch');
+  });
+
+  it('asks again after forgetPreviewListener() and after 30 seconds', async () => {
+    const fetchMock = answer({ preview_port: 41000 });
+    const host = await listenerHost(fetchMock);
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    try {
+      await host.previewListenerAvailable();
+      host.host.forgetPreviewListener();
+      await host.previewListenerAvailable();
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      now.mockReturnValue(1_029_999);
+      await host.previewListenerAvailable();
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      now.mockReturnValue(1_030_000);
+      await host.previewListenerAvailable();
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it('is false without a request on a shell without the listener rules', async () => {
+    (window as unknown as Record<string, unknown>).antontron = {};
+    const fetchMock = answer({ preview_port: 41000 });
+    vi.stubGlobal('fetch', fetchMock);
+    const host = await importHost();
+    await expect(host.host.previewListenerAvailable()).resolves.toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

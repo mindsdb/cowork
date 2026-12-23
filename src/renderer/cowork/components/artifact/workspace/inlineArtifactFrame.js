@@ -75,15 +75,25 @@ export function revisionFilesRootUrl(documentUrl, revisionId) {
 /**
  * @param {string} html the document to show, already built for the frame
  * @param {string} documentUrl its absolute URL (`absoluteDraftUrl`)
- * @param {{ signal?: AbortSignal, revisionId?: string, originals?: Map<string, string> }} [options]
+ * @param {{
+ *   signal?: AbortSignal,
+ *   revisionId?: string,
+ *   originals?: Map<string, string>,
+ *   base?: string,
+ * }} [options]
  *   `revisionId`: the document is that saved revision, so its files come from
  *   the revision (revisionFilesRootUrl), and from the draft where the server
- *   has no copy; `originals` is filled as inlineHtmlAssets fills it
+ *   has no copy; `originals` is filled as inlineHtmlAssets fills it; `base`
+ *   replaces the document's folder as its `<base>` ('' puts none in)
  * @returns {Promise<string>} the document with its folder files inlined and
  *   its online images swapped in, or `html` unchanged when nothing may or
  *   could be; never rejects
  */
-export async function inlineArtifactFrameDocument(html, documentUrl, { signal, revisionId, originals } = {}) {
+export async function inlineArtifactFrameDocument(
+  html,
+  documentUrl,
+  { signal, revisionId, originals, base } = {},
+) {
   let inlined = html;
   if (canInline(documentUrl)) {
     const draftRoot = draftDirectoryUrl(documentUrl);
@@ -96,6 +106,7 @@ export async function inlineArtifactFrameDocument(html, documentUrl, { signal, r
         signal,
         chatWorkspaces: false,
         ...(originals ? { originals } : {}),
+        ...(typeof base === 'string' ? { baseUrl: base } : {}),
       });
     } catch {
       inlined = html;
@@ -131,27 +142,31 @@ const NO_ORIGINALS = new Map();
  *
  * @param {string} html
  * @param {string} documentUrl absolute (`absoluteDraftUrl`)
- * @param {{ revisionId?: string }} [options] see inlineArtifactFrameDocument
+ * @param {{ revisionId?: string, base?: string, enabled?: boolean }} [options]
+ *   see inlineArtifactFrameDocument; nothing runs and the result stays
+ *   pending while `enabled` is false
  * @returns {{ content: string | null, pending: boolean, originals: Map<string, string> }}
  */
-export function useInlinedFrameDocument(html, documentUrl, { revisionId = '' } = {}) {
+export function useInlinedFrameDocument(html, documentUrl, { revisionId = '', base, enabled = true } = {}) {
   const hasOnlineImages = useMemo(() => findOnlineImageUrls(html, { max: 1 }).length > 0, [html]);
   const inline = canInline(documentUrl) || hasOnlineImages;
   const [result, setResult] = useState(null);
 
   useEffect(() => {
-    if (!inline) return undefined;
+    if (!enabled || !inline) return undefined;
     const controller = new AbortController();
     const originals = new Map();
-    inlineArtifactFrameDocument(html, documentUrl, { signal: controller.signal, revisionId, originals })
+    inlineArtifactFrameDocument(html, documentUrl, { signal: controller.signal, revisionId, originals, base })
       .then((content) => {
-        if (!controller.signal.aborted) setResult({ html, documentUrl, revisionId, content, originals });
+        if (!controller.signal.aborted) setResult({ html, documentUrl, revisionId, base, content, originals });
       });
     return () => controller.abort();
-  }, [html, documentUrl, inline, revisionId]);
+  }, [html, documentUrl, inline, revisionId, base, enabled]);
 
+  if (!enabled) return { content: null, pending: true, originals: NO_ORIGINALS };
   if (!inline) return { content: html, pending: false, originals: NO_ORIGINALS };
-  if (result && result.html === html && result.documentUrl === documentUrl && result.revisionId === revisionId) {
+  if (result && result.html === html && result.documentUrl === documentUrl
+      && result.revisionId === revisionId && result.base === base) {
     return { content: result.content, pending: false, originals: result.originals };
   }
   return { content: null, pending: true, originals: NO_ORIGINALS };

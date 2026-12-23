@@ -59,10 +59,8 @@ body[data-skin="8bit"][data-theme="dark"] .app-sidebar::before {
 
 /* CRT scanlines over everything. Static (no flicker — this is a work
    tool), pointer-transparent, and suppressed while an arcade onboarding
-   screen is mounted (those draw their own scanlines via .arc-root). The
-   welcome/loading screen is excluded from that suppression so it carries
-   the same dot-grid + scanline backdrop as the main app. */
-body[data-skin="8bit"]:not(:has(.arc-root:not(.welcome-loading)))::after {
+   screen is mounted (those draw their own scanlines via .arc-root). */
+body[data-skin="8bit"]:not(:has(.arc-root))::after {
   content: '';
   position: fixed;
   inset: 0;
@@ -80,7 +78,7 @@ body[data-skin="8bit"]:not(:has(.arc-root:not(.welcome-loading)))::after {
     radial-gradient(115% 115% at 50% 50%, transparent 62%, rgba(0, 0, 0, 0.42) 100%);
 }
 
-body[data-skin="8bit"][data-theme="light"]:not(:has(.arc-root:not(.welcome-loading)))::after {
+body[data-skin="8bit"][data-theme="light"]:not(:has(.arc-root))::after {
   background: repeating-linear-gradient(
     to bottom,
     rgba(35, 43, 30, 0.05) 0px,
@@ -130,9 +128,6 @@ body[data-skin="8bit"] ::-webkit-scrollbar-thumb {
   border-radius: 0;
 }
 body[data-skin="8bit"] ::-webkit-scrollbar-thumb:hover { background: var(--ink-4); }
-
-/* The floating corner toggles square off with the rest of the skin. */
-body[data-skin="8bit"] .arcade-theme-toggle { border-radius: var(--r); }
 
 /* ── 8-Bit DARK — CRT arcade (matches pages/arcade/arcade.css) ────────── */
 
@@ -227,7 +222,6 @@ body[data-skin="8bit"][data-theme="light"] {
   --stone-200: var(--surface-3);
   --stone-300: var(--line-2);
   --stone-400: var(--ink-4);
-  --primary-50: var(--accent-bg);
 
   /* Glassy sidebar surface follows the paper tone instead of white. */
   --surface-glass: rgba(244, 245, 232, 0.96);

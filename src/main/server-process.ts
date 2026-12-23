@@ -145,6 +145,20 @@ function currentOrgStoreRoot(): string {
 // used in the packaged app: dev/web reach the server through Vite's proxy /
 // same-origin, which targets the fixed COWORK_SERVER_PORT||26866.
 function preferredServerPort(): number {
+  return portForKey(userBuildKey());
+}
+
+/* The preview listener's preferred port: deterministic per user and build,
+   like preferredServerPort, so a restarted server keeps its previews'
+   address and what its fullstack apps stored in the browser. The next port
+   when it would collide with the API. */
+export function preferredPreviewPort(apiPort: number): number {
+  const port = portForKey(`${userBuildKey()}|preview`);
+  return port === apiPort ? port + 1 : port;
+}
+
+// Names this OS user and build kind, the inputs of the derived ports.
+function userBuildKey(): string {
   // uid is stable per macOS/Linux account; Windows has no real uid (-1), so
   // fall back to the home dir, which is per-user there.
   let key: string;
@@ -158,6 +172,10 @@ function preferredServerPort(): number {
   // existing prod install still lands on its historical port.
   const kind = buildKind();
   if (kind !== 'prod') key = `${key}|kind:${kind}`;
+  return key;
+}
+
+function portForKey(key: string): number {
   const digest = crypto.createHash('sha256').update(key).digest();
   return DEFAULT_PORT + (digest.readUInt16BE(0) % PORT_SPAN);
 }
@@ -358,6 +376,7 @@ let lastDataStoreFailure: DataStoreFailure | null = null;
 // port". Null when the port is free (the normal case).
 let lastPortHolderPid: number | null = null;
 let lastStartAt: number | null = null;
+let lastExitAt: number | null = null;
 let lastExitCode: number | null = null;
 // Whether the most-recent transition to "not running" was caused by
 // a user/app-initiated stopServer() call. Distinguishes:
@@ -1169,13 +1188,17 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
     } = process.env;
     const env = {
       /* The rest of this app's environment passes through, including any
-         SSL_CERT_FILE, REQUESTS_CA_BUNDLE, CURL_CA_BUNDLE and HTTPS_PROXY that
-         whoever started the app set. The Python server honors them for its
-         outbound HTTPS, provider requests included: they choose the roots it
-         trusts and the proxy it sends through. NODE_USE_SYSTEM_CA below
-         reaches only the Node programs the server starts, not the server.
-         These variables stay because, on a network that inspects TLS, they
-         are how the server trusts that network's root. */
+         HTTPS_PROXY that whoever started the app set, which the Python server
+         sends its outbound HTTPS through, provider requests included. The
+         server trusts the operating system's root store (truststore, at
+         cowork-server's start), so on a network that inspects TLS, the root
+         IT installs there works. A packaged build has already deleted the CA
+         names (SSL_CERT_FILE, SSL_CERT_DIR, REQUESTS_CA_BUNDLE and
+         CURL_CA_BUNDLE) from this environment (SCRUBBED_LAUNCH_ENV in
+         launch-guard.ts), because agent code can set them for the app's next
+         launch. An unpackaged run passes them on, and the server honors them
+         as well as the store. NODE_USE_SYSTEM_CA below reaches only the Node
+         programs the server starts, not the server. */
       ...inheritedEnv,
       ...(await loadBundledServerCredentials()),
       // An unpackaged checkout may use the developer-owned GitHub and Linear
@@ -1210,6 +1233,8 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
       NODE_USE_SYSTEM_CA: '1',
       COWORK_SERVER_PORT: String(serverPort),
       COWORK_LISTEN_PORT: String(serverPort),
+      // An unpackaged run lets the server pick its preview listener's port.
+      COWORK_PREVIEW_PORT: String(app.isPackaged ? preferredPreviewPort(serverPort) : 0),
       COWORK_SERVER_HOST: SERVER_HOST,
       /* No owner value: an empty OWNER outranks an OWNER line in a .env file
          the server reads, so /health names none. COWORK_REQUIRE_AUTH, which
@@ -1249,13 +1274,15 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
       /* Auth, tenancy, identity headers and CORS origins. The server ranks
          its environment above every .env file, and code the agent runs can
          write those files, so these go after the inherited and account
-         variables and no .env line decides them. The environment the app
-         inherits is trusted here, as it already is for PYTHONPATH. */
+         variables and no .env line decides them. Packaged builds have already removed
+         inherited Python module search paths in launch-guard.ts. */
       ...serverSecuritySwitches({ serverPort, env: inheritedEnv }),
-      // Propagate the client's environment (staging/dev) to the server so its
-      // own env-aware MindsHub defaults resolve to the same host the desktop
-      // build points at. Only set when the build is baked for a non-prod env
-      // and the caller hasn't already pinned ENV explicitly.
+      /* Propagate the client's environment (staging/dev) to the server so its
+         own env-aware MindsHub defaults resolve to the same host the desktop
+         build points at. Only set when the build is baked for a non-prod env
+         and the caller hasn't already pinned ENV explicitly. Only an
+         unpackaged run can pin it: a packaged build deletes an inherited ENV
+         at start (SCRUBBED_LAUNCH_ENV in launch-guard.ts). */
       ...(MINDS_ENV_SLUG && !process.env.ENV ? { ENV: MINDS_ENV_SLUG } : {}),
       // The auth this build signs in against. A PR environment shares ENV=dev with dev itself,
       // so without it the sidecar would mint and revoke turn keys at dev's auth.
@@ -1380,6 +1407,7 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
       serverStarted = false;
       serverProcess = null;
       lastExitCode = code;
+      lastExitAt = Date.now();
       // Attribute the death: if `_stopRequested` is set, this exit
       // was caused by stopServer() (user clicked Stop, or the app is
       // quitting). Otherwise the python died on its own — surface
@@ -1877,6 +1905,8 @@ export interface ServerDiagnostics {
   lastExitCode: number | null;
   /** Wall-clock ms of the last start attempt; null until first attempt. */
   lastStartAt: number | null;
+  /** Wall-clock ms the process last exited; with lastStartAt, how long it ran. */
+  lastExitAt: number | null;
   /** Tail of stdout+stderr since this run of the main process. */
   recentLog: string;
   /**
@@ -1904,6 +1934,7 @@ export function getServerDiagnostics(): ServerDiagnostics {
     portHolderPid: lastPortHolderPid,
     lastExitCode,
     lastStartAt,
+    lastExitAt,
     recentLog: recentStderr,
     lastStopIntentional,
     dataStoreRefusal: lastDataStoreFailure?.refusal ?? null,

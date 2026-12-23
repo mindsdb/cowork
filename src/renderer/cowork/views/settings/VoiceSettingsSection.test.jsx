@@ -56,3 +56,20 @@ it('counts a changed voice setting by name, and not the voice already chosen', a
   await user.click(screen.getByRole('switch', { name: 'Voice agent' }));
   expect(trackSettingsChanged).toHaveBeenLastCalledWith('agent', ['voiceAgent']);
 });
+
+describe('Settings > Voice, floating widgets (ENG-5836)', () => {
+  it('on by default on the desktop; off keeps widgets in the app', async () => {
+    render(<VoiceSettingsSection agentLabel="Anton" floating />);
+    const toggle = screen.getByRole('switch', { name: 'Show widgets as floating windows' });
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    expect(getVoicePrefs().floatingWidgets).toBe(true);
+    await userEvent.click(toggle);
+    expect(getVoicePrefs().floatingWidgets).toBe(false);
+    expect(trackSettingsChanged).toHaveBeenCalledWith('agent', ['floatingWidgets']);
+  });
+
+  it('not offered on the web (no desktop windows)', () => {
+    render(<VoiceSettingsSection agentLabel="Anton" />);
+    expect(screen.queryByRole('switch', { name: 'Show widgets as floating windows' })).not.toBeInTheDocument();
+  });
+});

@@ -22,6 +22,7 @@ interface FakeTab extends TabView {
   currentUrl: string;
   read: Mock<TabView['read']>;
   act: Mock<TabView['act']>;
+  settleAfterStep: Mock<TabView['settleAfterStep']>;
   screenshot: Mock<TabView['screenshot']>;
 }
 
@@ -50,6 +51,7 @@ function harness(options: { maxLive?: number } = {}) {
           tab.actions.push(request);
           if (request.step.action === 'wait') await new Promise<void>((resolve) => { release = resolve; });
         }),
+        settleAfterStep: vi.fn<TabView['settleAfterStep']>(async () => {}),
         screenshot: vi.fn<TabView['screenshot']>(async () => ({ jpeg: Buffer.from('x'), width: 10, height: 10 })),
         load: vi.fn(async (u: string) => { tab.currentUrl = u; }),
         back: vi.fn(async () => {}),
@@ -597,6 +599,54 @@ describe('the pane', () => {
     expect(tabs[0].hooks.popupAllowed()).toBe(true);
     clicking.resolve();
     await click;
+  });
+
+  it('waits for the page to react after a click, type, press or select only', async () => {
+    const { sessions, tabs } = harness();
+    sessions.open('t-a', null);
+    for (const body of [
+      { action: 'click', element: 1 },
+      { action: 'type', element: 1, text: 'x' },
+      { action: 'press', key: 'Enter' },
+      { action: 'select', element: 1, value: 'a' },
+    ]) await sessions.action('t-a', step(body));
+    expect(tabs[0].settleAfterStep).toHaveBeenCalledTimes(4);
+    for (const body of [
+      { action: 'scroll', direction: 'down' },
+      { action: 'hover', element: 1 },
+      { action: 'navigate', url: 'https://a.test/' },
+      { action: 'back' },
+      { action: 'reload' },
+    ]) await sessions.action('t-a', step(body));
+    expect(tabs[0].settleAfterStep).toHaveBeenCalledTimes(4);
+  });
+
+  it('refuses a popup the page opens during the wait after a step once the input window has passed: the step no longer counts as running', async () => {
+    const { sessions, tabs, advance } = harness();
+    sessions.open('t-a', null);
+    const waiting = deferred();
+    tabs[0].settleAfterStep.mockImplementationOnce(() => waiting.promise);
+    const click = sessions.action('t-a', step({ action: 'click', element: 1 }));
+    await vi.waitFor(() => expect(tabs[0].settleAfterStep).toHaveBeenCalled());
+    expect(tabs[0].hooks.popupAllowed()).toBe(true);
+    advance(1001);
+    expect(tabs[0].hooks.popupAllowed()).toBe(false);
+    waiting.resolve();
+    await click;
+  });
+
+  it('answers 200 without the page when the person takes over during the wait after a step', async () => {
+    const { sessions, tabs } = harness();
+    sessions.open('t-a', 'https://a.test/');
+    const waiting = deferred();
+    tabs[0].settleAfterStep.mockImplementationOnce(() => waiting.promise);
+    const answer = sessions.action('t-a', step({ action: 'click', element: 1, include_page: true }));
+    await vi.waitFor(() => expect(tabs[0].settleAfterStep).toHaveBeenCalled());
+    sessions.takeOver('t-a');
+    expect(tabs[0].aborts).toBe(1);
+    waiting.resolve();
+    await expect(answer).resolves.toEqual({ ok: true, url: 'https://a.test/' });
+    expect(tabs[0].read).not.toHaveBeenCalled();
   });
 
   it('hands a sign-in prompt to the person and passes only their answer on', () => {

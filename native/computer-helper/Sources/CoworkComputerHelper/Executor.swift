@@ -36,6 +36,26 @@ final class Executor {
         var results: [[String: Any]] = []
         var stopped: String?
         var failed = false
+        // The table's app in front first, Space and all: a step never lands on whatever is on top.
+        let decoded = raw.compactMap { try? Command.decode($0) }
+        // Live-eval harness only: nothing at all on an app it didn't start.
+        if harnessGuard.isOn, let tableId, let pid = tables().pid(of: tableId), !harnessGuard.allows(front: pid) {
+            let results: [[String: Any]] = raw.indices.map { i in
+                i == 0 ? ["i": 0, "ok": false, "error": "harness_blocked", "message": "That app isn't one the test harness started."] : ["i": i, "ok": false, "error": "skipped"]
+            }
+            return (results, nil)
+        }
+        if let tableId, let pid = tables().pid(of: tableId), FrontRule.needsFront(decoded) {
+            let front = bringToFront(pid)
+            if front != .front {
+                let name = NSRunningApplication(processIdentifier: pid)?.localizedName ?? "the app"
+                let first: [String: Any] = front == .stopped
+                    ? ["i": 0, "ok": false, "error": "stopped", "message": "Stopped before this step."]
+                    : ["i": 0, "ok": false, "error": "not_front", "message": "I couldn't bring \(name) to the front."]
+                let results: [[String: Any]] = raw.indices.map { i in i == 0 ? first : ["i": i, "ok": false, "error": "skipped"] }
+                return (results, front == .stopped ? (stopState()?.rawValue ?? StopState.stopRequest.rawValue) : nil)
+            }
+        }
         for (i, rawCommand) in raw.enumerated() {
             if failed {
                 results.append(["i": i, "ok": false, "error": "skipped"])
@@ -85,7 +105,7 @@ final class Executor {
         case .open(let target):
             try open(target)
             return ["via": "open", "observed": NSNull()]
-        case .elPress(let n), .elFocus(let n), .elType(let n, _):
+        case .elPress(let n), .elFocus(let n), .elType(let n, _), .elSet(let n, _):
             if case .elType = cmd { try requireWidgetUnfocused() }
             return try element(cmd, n: n, tableId: tableId, forbidden: forbidden)
         case .type(let text):
@@ -112,6 +132,60 @@ final class Executor {
             try post(EventPlanner.plan(cmd))
             return ["via": "hid-events", "observed": NSNull()]
         }
+    }
+
+    enum Front { case front, failed, stopped }
+
+    /// Brings `pid`'s app to the front (unhidden, to its Space) and waits until it is, at most
+    /// FrontRule.activateTimeout: activate first, then the way `open -a` does it, which
+    /// macOS honours from a background helper and which switches Spaces. After any real
+    /// activation its key window gets a moment to take the keyboard, so the first key isn't
+    /// lost or sent to the app before. A stop while waiting ends it.
+    func bringToFront(_ pid: pid_t) -> Front {
+        if Apps.frontmost?.processIdentifier == pid { return .front }
+        if !harnessGuard.allows(front: pid) { return .failed }
+        guard let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated else { return .failed }
+        let deadline = Date().addingTimeInterval(FrontRule.activateTimeout)
+        func waitFront(until: Date) -> Front? {
+            while Date() < until {
+                if stopState() != nil { return .stopped }
+                if Apps.frontmost?.processIdentifier == pid { return .front }
+                usleep(UInt32(FrontRule.pollInterval * 1_000_000))
+            }
+            return Apps.frontmost?.processIdentifier == pid ? .front : nil
+        }
+        // Only the app's front window comes up: never all of its windows. ENG-5836: a reopen made an
+        // app bring back a minimised window of the person's, so it is sent only to an app with no window.
+        if app.isHidden { app.unhide() }
+        app.activate(options: [])
+        var got = waitFront(until: min(deadline, Date().addingTimeInterval(0.4)))
+        if got == nil, Apps.windowCount(pid) != 0 {
+            got = waitFront(until: deadline)
+        } else if got == nil, let url = app.bundleURL {
+            let cfg = NSWorkspace.OpenConfiguration()
+            cfg.activates = true
+            NSWorkspace.shared.openApplication(at: url, configuration: cfg) { _, _ in }
+            got = waitFront(until: deadline)
+        }
+        guard got == .front else { return got ?? .failed }
+        usleep(UInt32(FrontRule.settle * 1_000_000))
+        return stopState() != nil ? .stopped : .front
+    }
+
+    /// Whether a click at `point` reaches `node`: the window there is its app's, and the
+    /// element there is the node or one inside it.
+    static func hitIs(_ node: AXNode, at point: CGPoint, pid: pid_t) -> Bool {
+        guard Apps.pidAt(point) == pid else { return false }
+        var hit: AXUIElement?
+        guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &hit) == .success,
+              let found = hit else { return false }
+        var current: AXNode? = AXNode(found)
+        for _ in 0..<12 {
+            guard let c = current else { return false }
+            if CFEqual(c.element, node.element) { return true }
+            current = c.parent
+        }
+        return false
     }
 
     private func requirePosting() throws {
@@ -163,6 +237,11 @@ final class Executor {
                 try sleep(e.ms)
                 continue
             }
+            // Live-eval harness only (COWORK_HARNESS_ALLOW_PIDS; unset in the product): no input to an app it didn't start.
+            if harnessGuard.isOn, !harnessGuard.allows(front: Apps.frontmost?.processIdentifier) {
+                releaseAll()
+                throw Failure(code: "harness_blocked", message: "The app in front isn't one the test harness started.")
+            }
             do { try poster.post(e) } catch {
                 releaseAll()
                 throw Failure(code: "permission_missing", message: "The event could not be posted.")
@@ -184,6 +263,8 @@ final class Executor {
         if ownerPids.contains(entry.snapshot.pid) {
             throw Failure(code: "self_target", message: "That element is in Cowork.")
         }
+        // A terminal's output is read, never pressed or typed into (contract v1.7).
+        if entry.item.role == TerminalText.role { throw Failure(code: "element_disabled", message: TerminalText.readOnly) }
         guard AXIsProcessTrusted() else { throw Failure(code: "permission_missing", message: "Accessibility is off.") }
         let node = entry.ref
         let now = node.snapshot()
@@ -201,6 +282,32 @@ final class Executor {
         case .elPress:
             guard now.enabled else { throw Failure(code: "element_disabled", message: "That element is disabled.") }
             if node.isText, focus() { return ["via": "ax-focus", "observed": NSNull()] }
+            // A web view's list row (Slack's channel) takes AXPress and does nothing: a real click opens
+            // it, only where the hit test finds the row itself (never a header over it, nor another app).
+            if PressRoute.clicks(role: node.role, subrole: node.subrole) {
+                var scrolled = false
+                while true {
+                    guard let at = node.snapshot()?.center else { throw Failure(code: "stale_target", message: "The element is gone.") }
+                    let point = CGPoint(x: at.x, y: at.y)
+                    switch PressRoute.next(pointIsElement: Self.hitIs(node, at: point, pid: now.pid), scrolled: scrolled,
+                                           canAXPress: node.actions.contains(kAXPressAction)) {
+                    case .click:
+                        try requirePosting()
+                        try requireNotSelf(point, forbidden: forbidden)
+                        try post(EventPlanner.plan(.click(x: point.x, y: point.y, button: .left, count: 1)))
+                        return ["via": "hid-events", "observed": NSNull()]
+                    case .scrollAndRetry:
+                        scrolled = true
+                        node.perform("AXScrollToVisible")
+                        usleep(150_000)
+                    case .axPress:
+                        if node.perform(kAXPressAction) { return ["via": "ax-press", "observed": NSNull()] }
+                        throw Failure(code: "off_screen", message: "That row isn't where it can be clicked.")
+                    case .fail:
+                        throw Failure(code: "off_screen", message: "That row isn't where it can be clicked.")
+                    }
+                }
+            }
             if node.actions.contains(kAXPressAction), node.perform(kAXPressAction) { return ["via": "ax-press", "observed": NSNull()] }
             try clickCenter()
             return ["via": "hid-events", "observed": NSNull()]
@@ -208,6 +315,13 @@ final class Executor {
             if focus() { return ["via": "ax-focus", "observed": NSNull()] }
             try clickCenter()
             return ["via": "hid-events", "observed": NSNull()]
+        case .elSet(_, let text):
+            // The background lane: the value by Accessibility, or nothing. Never the focus, the pointer or keys.
+            guard now.enabled else { throw Failure(code: "element_disabled", message: "That element is disabled.") }
+            guard node.isSettable(kAXValueAttribute), node.set(kAXValueAttribute, text as CFString) else {
+                throw Failure(code: "not_settable", message: "That field can't be set without using the screen.")
+            }
+            return ["via": "ax-set", "observed": ["value": ElementNaming.capped(node.string(kAXValueAttribute) ?? "")]]
         case .elType(_, let text):
             guard now.enabled else { throw Failure(code: "element_disabled", message: "That element is disabled.") }
             if !focus() { try clickCenter() }
@@ -240,6 +354,10 @@ final class Executor {
             }
             return nil
         }
+        if let whole = TypeReplace.wholeRange(of: before), node.isSettable(kAXSelectedTextRangeAttribute) {
+            var range = CFRange(location: whole.location, length: whole.length)
+            if let asked = AXValueCreate(.cfRange, &range) { node.set(kAXSelectedTextRangeAttribute, asked) }
+        }
         if node.isSettable(kAXSelectedTextAttribute), node.set(kAXSelectedTextAttribute, text as CFString),
            let after = readBack(countMustGrow: false) { return after }
         let base = before == "\n" ? "" : before
@@ -252,6 +370,10 @@ final class Executor {
 
     private func open(_ target: String) throws {
         let t = target.trimmingCharacters(in: .whitespaces)
+        // Live-eval harness only: it opens nothing but the apps it started (a copy of the person's would come up).
+        if harnessGuard.isOn, !harnessGuard.allows(front: Apps.find(t)?.processIdentifier) {
+            throw Failure(code: "harness_blocked", message: "\(t) isn't an app the test harness started.")
+        }
         let ws = NSWorkspace.shared
         let cfg = NSWorkspace.OpenConfiguration()
         cfg.activates = true
@@ -302,3 +424,7 @@ final class Executor {
         return nil
     }
 }
+
+/// Live-eval harness only (COWORK_HARNESS_ALLOW_PIDS; unset in every install, so it allows everything):
+/// no input, activation, opening or window change on an app the harness didn't start.
+let harnessGuard = HarnessGuard.from(ProcessInfo.processInfo.environment[HarnessGuard.envKey])

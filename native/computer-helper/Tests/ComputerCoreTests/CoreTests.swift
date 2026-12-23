@@ -88,6 +88,9 @@ import Testing
         #expect(try Command.decode(["op": "click", "x": 1, "y": 2]) == .click(x: 1, y: 2, button: .left, count: 1))
         #expect(try Command.decode(["op": "press", "keys": ["Command", "opt", "q"]]) == .press(keys: ["cmd", "alt", "q"]))
         #expect(try Command.decode(["op": "el_type", "n": 3, "text": "hi"]) == .elType(n: 3, text: "hi"))
+        #expect(try Command.decode(["op": "el_set", "n": 4, "text": "Lighthouse"]) == .elSet(n: 4, text: "Lighthouse"))
+        #expect(EventPlanner.plan(.elSet(n: 4, text: "x")).isEmpty)
+        #expect(!FrontRule.needsFront([.elSet(n: 4, text: "x")]))
         #expect(try Command.decode(["op": "wait", "ms": 300]) == .wait(ms: 300))
     }
 
@@ -191,6 +194,17 @@ import Testing
     @Test func namingAndSecureRule() {
         #expect(ElementNaming.role("AXButton") == "button")
         #expect(ElementNaming.role("AXTextField", subrole: "AXSearchField") == "searchfield")
+        #expect(ElementNaming.role("AXButton", subrole: "AXZoomButton") == "window_button")
+    }
+
+    @Test func severalCopiesOfAnAppPickTheOneInUse() {
+        #expect(FrontTruth.instance([7], front: nil, onScreen: [], windowOrder: []) == 7)
+        #expect(FrontTruth.instance([7, 9], front: 9, onScreen: [7], windowOrder: [7]) == 9)
+        #expect(FrontTruth.instance([7, 9], front: 3, onScreen: [3, 9], windowOrder: [7]) == 9)
+        #expect(FrontTruth.instance([7, 9], front: nil, onScreen: [], windowOrder: [4, 9, 7]) == 9)
+        #expect(FrontTruth.instance([7, 9], front: nil, onScreen: [], windowOrder: []) == 7)
+        #expect(ElementNaming.role("AXButton", subrole: "AXFullScreenButton") == "window_button")
+        #expect(ElementNaming.role("AXButton", subrole: "AXCloseButton") == "window_button")
         #expect(ElementNaming.name(title: "", label: "", placeholder: "Search", identifier: "x") == "Search")
         #expect(ElementNaming.capped(String(repeating: "a", count: 80)).count == 60)
         #expect(ElementNaming.isSecure(role: "AXTextField", subrole: "AXSecureTextField"))
@@ -308,5 +322,24 @@ import Testing
         latch.set(.escape)
         let taken = latch.take()
         #expect(taken == .escape)
+    }
+}
+
+@Suite struct WindowScopeTests {
+    @Test func walksTheWindowInFrontAndWhatFloatsOnItOnlyNamingTheOthers() {
+        // Two Chrome windows and a dialog: the front one and the dialog are read, the other is named.
+        let (walked, named) = WindowScope.split(count: 3, transient: [2])
+        #expect(walked == [0, 2])
+        #expect(named == [1])
+        #expect(WindowScope.split(count: 1, transient: []) == ([0], []))
+        #expect(WindowScope.split(count: 0, transient: []) == ([], []))
+        // A dialog window in front: it and the window it belongs to are read.
+        #expect(WindowScope.split(count: 3, transient: [0]) == ([0, 1], [2]))
+    }
+
+    @Test func namesAtMostTenOtherWindowsByTitle() {
+        let (_, named) = WindowScope.split(count: 15, transient: [])
+        #expect(named.count == WindowScope.maxNamed)
+        #expect(WindowScope.titles(["Signup form - Google Chrome", "", "  Docs  "]) == ["Signup form - Google Chrome", "Docs"])
     }
 }

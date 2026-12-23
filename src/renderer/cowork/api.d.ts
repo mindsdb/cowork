@@ -323,11 +323,14 @@ export function readProjectFile(projectName: string, path: string): Promise<any>
 export function listSharedProjectFiles(projectId: string): Promise<any>;
 export function readSharedProjectFile(projectId: string, path: string): Promise<any>;
 export function downloadSharedProjectFile(projectId: string, path: string): Promise<Blob>;
-/** The server's answer plus `url`, the absolute iframe src ('' when it sent no `relUrl`). */
+/**
+ * The server's answer plus `url`, the absolute iframe src ('' when it sent no
+ * `relUrl`), and `previewUrl`, the page on the preview listener ('' without one).
+ */
 export function mountProjectFilePreview(
   projectName: string,
   path: string,
-): Promise<{ url: string; [key: string]: any }>;
+): Promise<{ url: string; previewUrl: string; [key: string]: any }>;
 export function projectFileDownloadUrl(projectName: string, path: string): string;
 export function writeProjectFile(projectName: string, path: string, content?: string | null): Promise<any>;
 /** A file of a type the server refuses is left out and comes back as a refused result. */
@@ -365,6 +368,8 @@ export interface ArtifactPreviewMount {
   port: number | null;
   /** Absolute iframe src for a static preview, '' for a proxy one. */
   url: string;
+  /** The static page on the preview listener, '' when the server sent none. */
+  previewUrl: string;
   proxyUrl: string;
   serveUrl: string;
   publishedUrl: string;
@@ -1236,3 +1241,11 @@ export function fetchComputerStatus(options?: { timeoutMs?: number }): Promise<R
 export function voiceConsult(body: Record<string, unknown>): Promise<Record<string, any>>;
 /** POST /voice/consult/outcome: whether a consult's advice worked. */
 export function voiceConsultOutcome(id: string, worked: boolean): Promise<void>;
+/** Voice computer control v2 (ENG-5836): POST /voice/v2/{job}; {unavailable: true} when the server can't serve it. */
+export const VOICE_V2_JOBS: readonly string[];
+export function voiceV2(job: string, body?: Record<string, unknown>): Promise<Record<string, any>>;
+/** ENG-5836: tells the server a new stop epoch for Anton's desktop work (its runs end); true when it took it. */
+export function voiceAntonEpoch(body?: Record<string, unknown>): Promise<boolean>;
+export function voiceExtract(body: { goal: string; read: { app: string; lines: string[] }; recent?: string[] }): Promise<{ found: Record<string, string>; missing: string[]; note: string }>;
+export const EXTRACT_LIMITS: { goal: number; app: number; lines: number; line: number; recent: number; said: number };
+export function extractBody(body: { goal: string; read: { app: string; lines: string[] }; recent?: string[] }): { goal: string; read: { app: string; lines: string[] }; recent: string[] };

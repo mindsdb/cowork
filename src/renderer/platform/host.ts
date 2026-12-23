@@ -66,6 +66,7 @@ import {
   toolsFrom,
   type CustomMcpSignIn,
   type CustomMcpWebAnswer,
+  type CustomMcpWebData,
 } from '../cowork/lib/customMcpWebConnect';
 
 const ANTON_SERVER_PORT = 26866;
@@ -103,6 +104,52 @@ export const codeModeAvailable: boolean =
    files in the default app. */
 export const supportsDocumentPreview: boolean =
   isWeb || bridge.supportsDocumentPreview === true;
+
+/* Whether this shell gives an artifact frame only its own artifact's server
+   routes, by the name it registers for the frame. An older shell, and the
+   web, have no registration: their frames mount without a name. */
+export const registersArtifactFrames: boolean =
+  isElectron && typeof bridge.registerArtifactFrame === 'function';
+
+/* The name to mount an artifact frame at `url` with, or null when the shell
+   grants that URL nothing (it names no artifact route of the local server).
+   Only where registersArtifactFrames is true. */
+export function registerArtifactFrame(url: string): Promise<string | null> {
+  return bridge.registerArtifactFrame(url);
+}
+
+/* Whether this shell keeps preview listener requests off proxies and out of
+   the OS browser; an older shell does not, so its renderer stays off the
+   listener. */
+export const supportsPreviewListener: boolean =
+  isElectron && bridge.supportsPreviewListener === true;
+
+const PREVIEW_LISTENER_TTL_MS = 30_000;
+let previewListenerAnswer: { promise: Promise<boolean>; at: number } | null = null;
+
+/* Whether the server runs its preview listener (/health `preview_port`). One
+   request answers every preview that asks within the TTL. A failed request
+   rejects and is forgotten at once: an unknown answer must not send previews
+   back to the API port, which only a server without the listener does. */
+export function previewListenerAvailable(): Promise<boolean> {
+  if (!supportsPreviewListener) return Promise.resolve(false);
+  if (previewListenerAnswer && Date.now() - previewListenerAnswer.at < PREVIEW_LISTENER_TTL_MS) {
+    return previewListenerAnswer.promise;
+  }
+  const entry = { at: Date.now(), promise: Promise.resolve(false) };
+  entry.promise = fetchJson<{ preview_port?: unknown }>('/api/v1/health/')
+    .then(({ preview_port: port }) => typeof port === 'number' && Number.isInteger(port) && port > 0)
+    .catch((error) => {
+      if (previewListenerAnswer === entry) previewListenerAnswer = null;
+      throw error;
+    });
+  previewListenerAnswer = entry;
+  return entry.promise;
+}
+
+export function forgetPreviewListener(): void {
+  previewListenerAnswer = null;
+}
 
 /* Whether this shell hosts the in-app browser: Electron's own Chromium, shown
    natively in the browser pane. Only a desktop shell whose preload reports
@@ -142,14 +189,25 @@ export function onInAppBrowserRegistered(cb: () => void): () => void {
   return () => {};
 }
 
-/* "Talk to your Mac" (ENG-5748): a macOS shell that ships the helper says so
-   with exactly true and exposes the computer bridge. Settings shows its
-   section only then; the floating widget runs only there. */
-/** An unpackaged run on macOS whose "Talk to your Mac" helper isn't built. */
+/* "Talk to your Mac" (ENG-5748) and "Talk to your PC" (ENG-5822): a shell
+   that ships the helper says so with exactly true and exposes the computer
+   bridge. Settings shows its section only then; the floating widget runs only
+   there. */
+/** An unpackaged run whose computer-control helper isn't built. */
 export const computerHelperMissing: boolean = isElectron && !(bridge.supportsComputerControl === true) && bridge.computerHelperMissing === true;
 
 export const supportsComputerControl: boolean =
   isElectron && bridge.supportsComputerControl === true && typeof bridge.computer === 'object' && bridge.computer !== null;
+
+/** The OS whose helper this shell has ("Talk to your Mac" or "Talk to your
+    PC"), or null where there is none. A shell names it (ENG-5822); an older
+    one doesn't, and only Mac shells had a helper then. What the words say and
+    what the voice call may offer read this, never the OS itself. */
+export function computerOs(): 'darwin' | 'win32' | null {
+  if (!isElectron) return null;
+  if (bridge.computerOs === 'darwin' || bridge.computerOs === 'win32') return bridge.computerOs;
+  return isMac() ? 'darwin' : null;
+}
 
 const NO_COMPUTER: ComputerControlBridge = {
   getStatus: async () => ({
@@ -176,6 +234,7 @@ const NO_COMPUTER: ComputerControlBridge = {
   setVoiceAvailable: () => {},
   onCallControl: () => () => {},
   reportCallState: () => {},
+  onAntonRequest: () => () => {},
 };
 
 /** The computer-control bridge, or one that does nothing where there is none. */
@@ -337,6 +396,8 @@ export interface ServerDiagnostics {
   portHolderPid: number | null;
   lastExitCode: number | null;
   lastStartAt: number | null;
+  /** When the process last exited. Absent from shells older than the field. */
+  lastExitAt?: number | null;
   recentLog: string;
   /** True when the backend went down because the user asked it to. */
   lastStopIntentional: boolean | null;
@@ -471,13 +532,13 @@ if (supportsComputerControl) {
   computerControl.onStatus((status) => { computerControlOn = status.enabled === true; });
 }
 
-/* Whether the voice call's steps can run here: a Mac shell with the helper
-   and the computerNav call, and Computer control on. */
+/* Whether the voice call's steps can run here: a shell with the helper and
+   the computerNav call, and Computer control on. */
 function computerStepsReady(): boolean {
-  return isElectron && isMac() && typeof bridge.computerNav === 'function' && supportsComputerControl && computerControlOn;
+  return isElectron && computerOs() !== null && typeof bridge.computerNav === 'function' && supportsComputerControl && computerControlOn;
 }
 
-/** Whether the voice call may read the screen here: the same as its steps (Computer control on, on a Mac). */
+/** Whether the voice call may read the screen here: the same as its steps (Computer control on, with a helper). */
 export function computerScreenReady(): boolean {
   return computerStepsReady();
 }
@@ -486,22 +547,26 @@ export function computerScreenReady(): boolean {
    bring this app's own window to the front (show_cowork), and, with Computer
    control on, start a Zoom call with a contact and look at the frontmost
    window that isn't this app's (look_at_screen). Only a desktop
-   shell on a Mac whose preload has the bridge calls; elsewhere none.
+   shell on an OS with a helper (a Mac, a PC) whose preload has the bridge
+   calls; elsewhere none.
    Operating an app is not listed: the server offers it from Computer
    control's switch, the bridge's registration, the org's switch and the
    decisions model. */
 export function computerCapabilities(): string[] {
-  if (!isElectron || typeof bridge.computerAction !== 'function' || !isMac()) return [];
+  if (!isElectron || typeof bridge.computerAction !== 'function' || computerOs() === null) return [];
   return computerStepsReady() ? ['open_app', 'show_cowork', 'call_contact', 'look_at_screen'] : ['open_app', 'show_cowork'];
 }
 
 /** Runs open_app or show_cowork in main; resolves the sentence for the operator. */
 export async function runComputerAction(action: string, args: Record<string, unknown>): Promise<string> {
-  if ((action !== 'open_app' && action !== 'show_cowork') || !computerCapabilities().includes(action)) return 'That only works in the desktop app on a Mac.';
+  if ((action !== 'open_app' && action !== 'show_cowork') || !computerCapabilities().includes(action)) return NOT_ON_THIS_COMPUTER;
   return String(await bridge.computerAction(action, args));
 }
 
-export type ComputerNavOp = 'observe' | 'act_body' | 'confirm' | 'dismiss_confirm' | 'record' | 'screen' | 'look_at_screen' | 'apps' | 'resolve_app' | 'confirm_spoken' | 'ask_before' | 'set_ask_before' | 'timing' | 'turn_debug' | 'speech_debug' | 'tabs';
+/** What the voice operator hears where computer control doesn't run. */
+const NOT_ON_THIS_COMPUTER = 'That only works in the desktop app on a Mac or a PC.';
+
+export type ComputerNavOp = 'observe' | 'act_body' | 'confirm' | 'dismiss_confirm' | 'record' | 'screen' | 'look_at_screen' | 'apps' | 'resolve_app' | 'confirm_spoken' | 'ask_before' | 'set_ask_before' | 'timing' | 'turn_debug' | 'speech_debug' | 'tabs' | 'resolve_browser' | 'front_app' | 'bring_to_front' | 'go_to_window' | 'desktop' | 'clipboard' | 'attention' | 'focus_back' | 'remember_result' | 'recent_results' | 'voice_text' | 'stop_actions' | 'window_step' | 'menu_path' | 'tab_to' | 'select_option' | 'fast_step' | 'v2_state' | 'plan_given' | 'run_actions' | 'store_write' | 'store_recent' | 'feed' | 'widget_show';
 
 /* One operation of operate_computer's loop in main (ENG-5770): `observe`
    the app's element table (or with `window`, its window's frame), run the
@@ -510,14 +575,28 @@ export type ComputerNavOp = 'observe' | 'act_body' | 'confirm' | 'dismiss_confir
    answer, or {error} where the shell can't or Computer control is off. */
 export async function computerNav(op: ComputerNavOp, args: Record<string, unknown>): Promise<Record<string, unknown>> {
   if (!computerStepsReady()) {
-    const mac = isElectron && isMac() && typeof bridge.computerNav === 'function' && supportsComputerControl;
+    const here = isElectron && computerOs() !== null && typeof bridge.computerNav === 'function' && supportsComputerControl;
     return {
-      error: mac
+      error: here
         ? 'Computer control is off. Tell the person: turn it on in Settings, then Agent, then Computer control, and ask again.'
-        : 'That only works in the desktop app on a Mac.',
+        : NOT_ON_THIS_COMPUTER,
     };
   }
   return (await bridge.computerNav(op, args)) as Record<string, unknown>;
+}
+
+/* A floating widget's page about its own window (ENG-5836): `fit` its height to the content, `close` it, `ask`
+   about it (the words go to the call, else its task), `open` its task in Cowork. {ok: false} off the desktop. */
+export type WidgetWindowOp = 'fit' | 'close' | 'ask' | 'open';
+export async function widgetWindow(op: WidgetWindowOp, args: Record<string, unknown> = {}): Promise<{ ok: boolean }> {
+  if (!isElectron || typeof bridge.widgetWindow !== 'function') return { ok: false };
+  return ((await bridge.widgetWindow(op, args)) as { ok: boolean }) ?? { ok: false };
+}
+/** In the main window: a widget's "Ask about this" ({card, text}) or "Open in Cowork" ({card, open: true}). */
+export interface WidgetAsk { card: { card_id?: string; goal_id?: string; title?: string; kind?: string }; text?: string; open?: boolean }
+export function onWidgetAsk(cb: (ask: WidgetAsk) => void): () => void {
+  if (isElectron && typeof bridge.onWidgetAsk === 'function') return bridge.onWidgetAsk(cb);
+  return () => {};
 }
 
 export async function openPath(path: string): Promise<{ ok: boolean; reason?: string }> {
@@ -1607,7 +1686,7 @@ async function customMcpRequest(
     });
     const { handleOrganizationBoundaryResponse } = await import('../cowork/lib/organizationRequestBoundary');
     if (handleOrganizationBoundaryResponse(res)) return { ok: false, code: 'organization_changed', reason: '' };
-    let data: unknown = null;
+    let data: CustomMcpWebData = null;
     if (res.status !== 204) {
       try {
         data = await res.json();
@@ -1699,14 +1778,14 @@ export async function customMcpConnect(opts: CustomMcpConnectOpts): Promise<Cust
   if (!started.ok) return started;
   const status = started.data?.status;
   if (status === 'confirm_login_hosts') {
-    const loginHosts = Array.isArray(started.data.login_hosts) ? started.data.login_hosts.map(String) : [];
+    const loginHosts = Array.isArray(started.data!.login_hosts) ? started.data!.login_hosts.map(String) : [];
     return { ok: false, code: 'confirm_login_hosts', loginHosts };
   }
   const name = typeof started.data?.name === 'string' ? started.data.name : '';
-  if (status === 'connected') return connectedFrom(started.data, name);
+  if (status === 'connected') return connectedFrom(started.data!, name);
   if (status !== 'pending' || !signIn) return { ok: false, code: 'unreadable_response', reason: '' };
-  const finished = await customMcpWebSignIn(signIn, started.data);
-  return finished.ok ? connectedFrom(finished.data, name) : finished;
+  const finished = await customMcpWebSignIn(signIn, started.data!);
+  return finished.ok ? connectedFrom(finished.data!, name) : finished;
 }
 
 export async function customMcpSummary(id: string): Promise<CustomMcpSummaryResult> {
@@ -1762,12 +1841,12 @@ export async function customMcpReconnect(id: string, confirmedLoginHosts?: strin
   if (!started.ok) return started;
   const status = started.data?.status;
   if (status === 'confirm_login_hosts') {
-    const loginHosts = Array.isArray(started.data.login_hosts) ? started.data.login_hosts.map(String) : [];
+    const loginHosts = Array.isArray(started.data!.login_hosts) ? started.data!.login_hosts.map(String) : [];
     return { ok: false, code: 'confirm_login_hosts', loginHosts };
   }
   if (status === 'connected') return { ok: true };
   if (status !== 'pending' || !signIn) return { ok: false, code: 'unreadable_response', reason: '' };
-  const finished = await customMcpWebSignIn(signIn, started.data);
+  const finished = await customMcpWebSignIn(signIn, started.data!);
   return finished.ok ? { ok: true } : finished;
 }
 
@@ -2615,9 +2694,15 @@ export const host = {
   keepScreenAwake,
   codeModeAvailable,
   supportsDocumentPreview,
+  registersArtifactFrames,
+  registerArtifactFrame,
+  supportsPreviewListener,
+  previewListenerAvailable,
+  forgetPreviewListener,
   supportsInAppBrowser,
   supportsComputerControl,
   computerHelperMissing,
+  computerOs,
   computerControl,
   inAppBrowser,
   onInAppBrowserRegistered,
@@ -2643,6 +2728,8 @@ export const host = {
   computerScreenReady,
   runComputerAction,
   computerNav,
+  widgetWindow,
+  onWidgetAsk,
   openPath,
   showItemInFolder,
   pickCodeFolder,

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 import { codingApi, type WorkspaceUsagePage } from './api';
 import i18n from '../../lib/i18n';
+import { formatBytes } from '../lib/formatBytes';
 
 // While the server is measuring, ask again every 2 seconds for the first
 // minute, then back off to every 30 seconds. A large workspace can take longer
@@ -27,19 +28,6 @@ export interface TaskDiskUsage {
   recoveryBytes: number;
   totalBytes: number;
   measuring: boolean;
-}
-
-/** A compact size, e.g. "740 MB" or "1.2 GB". */
-export function formatBytes(bytes: number): string {
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  let value = bytes;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit += 1;
-  }
-  const digits = unit === 0 || value >= 10 ? 0 : 1;
-  return `${value.toFixed(digits)} ${units[unit]}`;
 }
 
 export function taskDiskUsage(page: WorkspaceUsagePage | null, sessionId: string): TaskDiskUsage | null {

@@ -124,15 +124,11 @@
     "tryAgain": "Tentar novamente"
   },
   "shell": {
-    "welcome": "Boas-vindas ao {product}",
     "setupErrorTitle": "Não foi possível concluir a configuração",
     "setupErrorBody": "Seu provedor foi salvo, mas não conseguimos aplicar seu modelo. Verifique sua conexão e tente novamente.",
     "retrying": "Tentando novamente…",
     "retry": "Tentar novamente",
     "tryAgain": "Tentar novamente",
-    "switchToLight": "Mudar para o tema claro",
-    "switchToDark": "Mudar para o tema escuro",
-    "toggleTheme": "Alternar tema de cores",
     "dismiss": "Dispensar",
     "dismissUntilNextLaunch": "Dispensar até a próxima inicialização",
     "serviceUnconfiguredTitle": "O serviço ainda não está configurado",
@@ -293,7 +289,16 @@
   "bootStatus": {
     "downloading": "Baixando a atualização mais recente…",
     "finishing": "Finalizando…",
-    "installing": "Instalando a atualização — o Cowork será reaberto…"
+    "installing": "Instalando a atualização — o Cowork será reaberto…",
+    "signingIn": "Entrando…",
+    "starting": "Iniciando o motor…",
+    "workspace": "Carregando seu espaço de trabalho…"
+  },
+  "orgSwitch": {
+    "loading": "Carregando projetos, tarefas e conexões de {org}…",
+    "settingUp": "Configurando seu espaço de trabalho…",
+    "signingIn": "Entrando em {org}…",
+    "title": "Mudando para {org}"
   },
   "orgs": {
     "personal": "Pessoal"

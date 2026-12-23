@@ -1,25 +1,39 @@
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
-import { computerControl } from '../platform/host';
+import { computerControl, computerOs } from '../platform/host';
 import { useTranslation } from '../lib/i18n';
 import { fetchComputerStatus } from '../cowork/api';
 import { onVoiceZdrOff } from '../cowork/lib/voice/zdrVoice';
 import VoiceWaves from '../cowork/components/VoiceWaves';
 import Ico from '../cowork/components/Icons';
+import Tooltip from '../cowork/components/ui/Tooltip';
 import { CONFIRM_ARM_MS, ConfirmClock, INITIAL_TALK, talkInput } from '../../shared/computer-contract';
-import { INITIAL_WIDGET, SETTLING, widgetLine, widgetReducer } from './widgetState';
+import { FADE_MS, fadeStyle, readingMs, useFade } from '../cowork/lib/voice/useFade';
+import { INITIAL_WIDGET, SETTLING, endedTaskKey, widgetCaption, widgetLine, widgetReducer, withoutTask } from './widgetState';
 import { planFlight, pointAt } from './flight';
 import { clampHome, isDrag, ORB, placement, readHome, writeHome } from './home';
 import { levelMeter, widgetVoiceAvailable } from './widgetTurn';
 import './computer-widget.css';
 
+/* The helper's OS names the computer in the widget's words: "your PC" on Windows. */
+const PC = computerOs() === 'win32';
+
 /* The "Talk to your Mac" widget (ENG-5748): an orb in the corner of the
    screen and a pill beside it. Hold the talk shortcut to speak (rings follow
-   the microphone's level), let go to send; or click the orb to type. The
-   answer streams into a card above the pill. While anton works the orb flies
-   to what it is about to touch (an eased Bézier). The pill shows a status
-   (listening, thinking, acting, waiting for you, done, a failure) and what it
-   is doing right now ("Clicking New Meeting"), never what anyone said. It
-   wears the in-app voice card's look (the app's tokens). A confirm pill asks
+   the microphone's level), let go to send; or click the orb to type. A typed
+   request's answer streams into a card above the pill; a call's words are
+   heard, never shown.
+
+   The orb and its bubble are the widget, and nothing moves or resizes them
+   (ENG-5770 owner retest): in a call the bubble is the wave and the call's
+   controls, the same size whatever happens. Everything to read goes in one
+   caption slot beside it, one short line that replaces the last in place:
+   what it is doing ("Reading Terminal"), else its status word, a failure, or
+   a question waiting on the person. Nothing shows while the agent speaks:
+   the wave says so. Messages go away on their own (useFade.js): after about
+   4 s, a failure or a finished task's news after about 6 s, a typed answer
+   after its reading time; a question waiting on the person stays. While
+   anton works the orb flies to what it is about to touch (an eased Bézier).
+   It wears the in-app voice card's look (the app's tokens). A confirm pill asks
    before a risky step: a countdown, Cancel and Do it, no keyboard shortcut,
    clicks in its first half second ignored, the countdown paused while the
    pointer is over it, and no answer is no.
@@ -151,12 +165,12 @@ export default function ComputerWidget() {
   // Main starts the call on the talk key's down edge, only with voice available.
   useEffect(() => { computerControl.setVoiceAvailable?.(voiceOk); }, [voiceOk]);
 
-  // ---- Tray labels in the person's language. ----
+  // ---- Tray labels in the person's language ("Talk to your PC" on Windows). ----
   useEffect(() => {
     computerControl.setTrayLabels({
-      title: t('tray.title'), listen: t('tray.listen'), stopListening: t('tray.stopListening'),
+      title: t(PC ? 'tray.titlePc' : 'tray.title'), listen: t('tray.listen'), stopListening: t('tray.stopListening'),
       type: t('tray.type'), stop: t('tray.stop'), settings: t('tray.settings'),
-      showWidget: t('tray.showWidget'), hideWidget: t('tray.hideWidget'), turnOff: t('tray.turnOff'),
+      showWidget: t('tray.showWidget'), hideWidget: t('tray.hideWidget'), turnOff: t(PC ? 'tray.turnOffPc' : 'tray.turnOff'),
     });
   }, [t]);
 
@@ -251,9 +265,10 @@ export default function ComputerWidget() {
 
   useEffect(() => {
     if (!SETTLING.has(model.phase)) return undefined;
-    const timer = setTimeout(() => dispatch({ type: 'settle' }), model.answer ? SETTLE_MS * 3 : SETTLE_MS);
+    // A failure shows as long as any notice; the answer card goes on its own time.
+    const timer = setTimeout(() => dispatch({ type: 'settle' }), model.phase === 'error' ? FADE_MS.notice : SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [model.phase, model.answer]);
+  }, [model.phase]);
 
   // ---- The flight. ----
   // The flight starts from wherever the orb is when the target changes.
@@ -290,21 +305,6 @@ export default function ComputerWidget() {
     return () => { cancelAnimationFrame(frame); orb?.style.setProperty('--orb-level', '0'); };
   }, [speaking]);
 
-  // ---- The pill's rect, so main lets clicks through everywhere else. ----
-  const focusWanted = model.typing || model.confirm !== null;
-  useLayoutEffect(() => {
-    const el = shellRef.current;
-    if (!el) return undefined;
-    const report = () => {
-      const r = el.getBoundingClientRect();
-      computerControl.setPill({ x: r.left, y: r.top, width: r.width, height: r.height }, focusWanted);
-    };
-    report();
-    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(report) : null;
-    observer?.observe(el);
-    return () => observer?.disconnect();
-  }, [focusWanted, orbAt, home, model.phase, model.answer, model.confirm, model.typing]);
-
   useEffect(() => {
     if (model.typing) inputRef.current?.focus();
   }, [model.typing]);
@@ -325,19 +325,58 @@ export default function ComputerWidget() {
     if (model.confirm) computerControl.answerConfirm({ id: model.confirm.id, hover: on });
   };
 
-  // The status and what it is doing now; never what anyone said.
-  const shown = widgetLine(model);
+  // The status and what it is doing now; never what anyone said. A finished
+  // task's news (done, failed…) shows for a notice's time, then the call's own status.
+  const taskNews = endedTaskKey(model);
+  const taskNewsShows = useFade(taskNews, FADE_MS.notice);
+  const shown = widgetLine(taskNews && !taskNewsShows ? withoutTask(model) : model);
   const agent = model.call?.agentName || 'Anton';
   const statusText = shown.status ? t(`status.${shown.status}`) : '';
   const legend = shown.doing
     // A look at a named app says which ("Looking at Slack").
     ? t(`doing.${shown.doing.action === 'look' && shown.doing.target ? 'read' : shown.doing.action}`, { target: shown.doing.target, agent })
     : shown.label;
-  const line = statusText || legend;
-  // The call's controls, as on the app's voice card: Mute, End, and Stop while a computer task runs.
+  const answerMs = readingMs(model.answer);
+  // One card per turn: the same words in two turns are two answers; a streaming one keeps its card,
+  // and its time is counted again from each new chunk (answerMs grows with it).
+  const answerKey = model.phase === 'listening' || !model.answer ? '' : `turn-${model.turns}`;
   const inCall = model.call?.phase === 'live' || model.call?.phase === 'starting';
+  // A typed request's answer is read; a call's is heard, never shown.
+  const answerShows = useFade(inCall ? '' : answerKey, answerMs);
+  // The one line of news beside the widget (its caption slot): replaced in place, gone after its time.
+  // The typed field's own news: why it was refused, or that voice isn't available here.
+  const typingNote = notice || (voiceOk ? '' : t('type.voiceUnavailable'));
+  const caption = widgetCaption({ model, shown, statusText, legend, notice: model.typing ? typingNote : '', fade: FADE_MS });
+  const captionKey = caption && !answerShows ? `${caption.status}|${caption.text}` : '';
+  const captionShows = useFade(captionKey, caption?.ms ?? 0);
+  // The call's controls, as on the app's voice card: Mute, End, and Stop while a computer task runs.
   const micOn = model.call?.micOn !== false;
   const taskRuns = inCall && ['running', 'waiting_confirm', 'waiting_help'].includes(model.call?.task?.status);
+  // The bubble beside the orb: the call (its wave and its controls, the same size whatever happens) or the typed field.
+  const pillShows = model.typing || inCall;
+  const captionSlot = captionShows && caption ? (
+    <div className={`cw-caption-slot${pillShows ? ' is-centered' : ''}`} aria-live="polite">
+      <span key={captionKey} className={`cw-caption${caption.ms ? ' fades-out' : ''}`} data-status={caption.status || undefined} style={caption.ms ? fadeStyle(caption.ms) : undefined} title={caption.text}>
+        <span className="voice-call__dot" aria-hidden="true" />
+        <span className="cw-caption__text">{caption.text}</span>
+      </span>
+    </div>
+  ) : null;
+
+  // ---- The pill's rect, so main lets clicks through everywhere else. ----
+  const focusWanted = model.typing || model.confirm !== null;
+  useLayoutEffect(() => {
+    const el = shellRef.current;
+    if (!el) return undefined;
+    const report = () => {
+      const r = el.getBoundingClientRect();
+      computerControl.setPill({ x: r.left, y: r.top, width: r.width, height: r.height }, focusWanted);
+    };
+    report();
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(report) : null;
+    observer?.observe(el);
+    return () => observer?.disconnect();
+  }, [focusWanted, orbAt, home, model.phase, answerShows, model.confirm, model.typing, pillShows]);
 
   // The orb flies to a target, and back home: until it lands, the flying one shows.
   const atHome = !model.preview && Math.hypot(orbAt.x - home.x, orbAt.y - home.y) < 1;
@@ -396,63 +435,69 @@ export default function ComputerWidget() {
         className={`cw-shell${atHome ? ' is-home' : ''}${place.orbLeft ? ' is-left' : ''}${place.cardsBelow ? ' is-top' : ''}${atHome ? '' : ' is-away'}`}
         style={place.style}
       >
-        {model.answer && model.phase !== 'listening' && (
-          <section className="cw-answer" aria-live="polite" aria-label={t('answer.label')}>{model.answer}</section>
+        {answerShows && (
+          <section key={`${answerKey}|${model.phase}`} className="cw-answer fades-out" style={fadeStyle(answerMs)} aria-live="polite" aria-label={t('answer.label')}>{model.answer}</section>
         )}
         {model.confirm && <ConfirmPill key={model.confirm.id} confirm={model.confirm} onAnswer={answerConfirm} onHover={hoverConfirm} />}
         <div className="cw-row">
-          {(line || model.typing || inCall) && (
-            <div className={`cw-pill${model.connecting ? ' is-opening' : ''}${inCall ? ' has-controls' : ''}`}>
-              {model.typing ? (
-                <form className="cw-type" onSubmit={sendTyped}>
-                  <input
-                    ref={inputRef}
-                    value={draft}
-                    onChange={(e) => setDraft(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === 'Escape') { setDraft(''); dispatch({ type: 'type_close' }); } }}
-                    placeholder={t('type.placeholder')}
-                    aria-label={t('type.label')}
-                    maxLength={2000}
-                  />
-                </form>
-              ) : (
-                <span className="cw-line">
-                  {statusText && (
-                    <span className="cw-status" data-status={shown.status} aria-live="polite">
-                      <span className="voice-call__dot" aria-hidden="true" />
-                      {statusText}
-                    </span>
-                  )}
-                  {legend && <span className="cw-legend">{legend}</span>}
-                  {shown.detail && <span className="cw-detail">{shown.detail}</span>}
-                </span>
-              )}
-              {speaking && <span className="cw-waves"><VoiceWaves meters={callMeters} active /></span>}
-              {model.typing && notice && <span className="cw-note" role="status">{notice}</span>}
-              {!voiceOk && model.typing && !notice && <span className="cw-note">{t('type.voiceUnavailable')}</span>}
-              {inCall && (
-                <div className="cw-controls" role="group" aria-label={t('call.controls')}>
-                  {taskRuns && (
-                    <button type="button" className="cw-ctl cw-ctl--task" onClick={() => computerControl.callControl('stop_task')} title={t('call.stopTask')}>
-                      {Ico.stop(12)}
-                      <span>{t('call.stopTask')}</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className={`cw-ctl${micOn ? '' : ' is-off'}`}
-                    onClick={() => computerControl.callControl(micOn ? 'mic_off' : 'mic_on')}
-                    aria-pressed={!micOn}
-                    aria-label={micOn ? t('call.mute') : t('call.unmute')}
-                    title={micOn ? t('call.mute') : t('call.unmute')}
-                  >
-                    {micOn ? Ico.mic(14) : Ico.micOff(14)}
-                  </button>
-                  <button type="button" className="cw-ctl cw-ctl--end" onClick={() => talkAction('click')} aria-label={t('call.end')} title={t('call.end')}>
-                    {Ico.close(12)}
-                  </button>
-                </div>
-              )}
+          {/* The caption slot: one line, beside the widget, never moving it (it is out of the flow).
+              Over the bubble, its centre on the bubble's; with the orb alone, lined up with the orb. */}
+          {!pillShows && captionSlot}
+          {pillShows && (
+            <div className="cw-pill-wrap">
+              {captionSlot}
+              <div className={`cw-pill${model.connecting ? ' is-opening' : ''}${inCall ? ' has-controls' : ''}`}>
+                {model.typing ? (
+                  <form className="cw-type" onSubmit={sendTyped}>
+                    <input
+                      ref={inputRef}
+                      value={draft}
+                      onChange={(e) => setDraft(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === 'Escape') { setDraft(''); dispatch({ type: 'type_close' }); } }}
+                      placeholder={t(PC ? 'type.placeholderPc' : 'type.placeholder')}
+                      aria-label={t('type.label')}
+                      maxLength={2000}
+                    />
+                  </form>
+                ) : (
+                  // The wave is always there in a call, still when no one speaks: the bubble keeps its size.
+                  <span className="cw-waves"><VoiceWaves meters={callMeters} active={speaking} /></span>
+                )}
+                {inCall && (
+                  <div className="cw-controls" role="group" aria-label={t('call.controls')}>
+                    {/* Stop's place is kept while no task runs, so nothing beside it moves when one starts. */}
+                    <Tooltip content={t('call.stopTask')}>
+                      <button
+                        type="button"
+                        className={`cw-ctl cw-ctl--task${taskRuns ? '' : ' is-reserved'}`}
+                        onClick={() => computerControl.callControl('stop_task')}
+                        aria-label={t('call.stopTask')}
+                        disabled={!taskRuns}
+                        aria-hidden={taskRuns ? undefined : true}
+                        tabIndex={taskRuns ? undefined : -1}
+                      >
+                        {Ico.stop(12)}
+                      </button>
+                    </Tooltip>
+                    <Tooltip content={micOn ? t('call.mute') : t('call.unmute')}>
+                      <button
+                        type="button"
+                        className={`cw-ctl${micOn ? '' : ' is-off'}`}
+                        onClick={() => computerControl.callControl(micOn ? 'mic_off' : 'mic_on')}
+                        aria-pressed={!micOn}
+                        aria-label={micOn ? t('call.mute') : t('call.unmute')}
+                      >
+                        {micOn ? Ico.mic(14) : Ico.micOff(14)}
+                      </button>
+                    </Tooltip>
+                    <Tooltip content={t('call.end')}>
+                      <button type="button" className="cw-ctl cw-ctl--end" onClick={() => talkAction('click')} aria-label={t('call.end')}>
+                        {Ico.close(12)}
+                      </button>
+                    </Tooltip>
+                  </div>
+                )}
+              </div>
             </div>
           )}
           <button
@@ -461,6 +506,7 @@ export default function ComputerWidget() {
             className={`voice-orb cw-orb${model.phase === 'thinking' || model.phase === 'working' ? ' is-working' : ''}`}
             data-phase={model.connecting ? 'connecting' : model.phase}
             aria-label={model.typing ? t('orb.closeType') : t('orb.type')}
+            // Keep the native hint on the draggable orb.
             title={voiceOk ? t('orb.dragHintVoice') : t('orb.dragHint')}
             onClick={onOrbClick}
             onPointerDown={onOrbPointerDown}
