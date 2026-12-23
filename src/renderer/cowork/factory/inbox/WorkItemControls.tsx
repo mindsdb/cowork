@@ -46,7 +46,7 @@ export function flowAgentTitle(t: Translate, flowAgent: FlowAgent): string {
 }
 
 /* A Draft's first agent's title, by its kind: Plan for a Draft with no
-   kind yet, which Start work picks (firstAgentFor). */
+   kind yet, which Plan picks (firstAgentFor). */
 function firstAgentTitle(t: Translate, workKind: WorkKind | null): string {
   return flowAgentTitle(t, firstAgentFor(workKind));
 }
@@ -88,11 +88,11 @@ function ticketDueLine(t: Translate, agent: FlowAgent): string {
 
 /** What a refused Start says, on the work item page and on the Agents
     list's "+": `start` is the agent the Start asked for, and `again` says it
-    is the current agent again. `sign_off_required` names Start work, whose
+    is the current agent again. `sign_off_required` names Plan, whose
     draft waits on a sign-off, `draft_pr_due` the current agent, whose draft
     PR comes first, `skill_stop_due` the current agent, which has a step for
     the user to approve, and `linear_ticket_due` both the agent that waits
-    and Start work, which can show the ticket again (ticketDueLine). */
+    and Plan, which can show the ticket again (ticketDueLine). */
 export function startRefusalLine(t: Translate, code: NextAgentRefusal, again: boolean, start: FlowAgent, current: InboxAgent): string {
   if (code === 'linear_ticket_due') return ticketDueLine(t, start);
   const words = again && NOT_CURRENT.has(code) ? 'workItemPage.signOff.notCurrent' : NEXT_AGENT_WORDS[code];

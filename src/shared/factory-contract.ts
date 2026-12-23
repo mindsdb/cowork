@@ -3633,7 +3633,7 @@ export const SEND_RECORD_TEXT_MAX_CHARS = TRAY_TYPED_MAX_CHARS;
    box takes back: a Deliver now or Continue click on held mail
    (`mail_delivery`), a Sign off whose agent's own work goes on after it
    (`sign_off_delivery`), the approval or Keep planning of a Codex tab
-   writer's plan (`plan_delivery`), the Start box's Start that asks the
+   writer's plan (`plan_delivery`), the Create that asks the
    project's coordinator to prepare the new work item
    (`coordinator_prepare`), Capture's Add or Add and open that asks it to
    suggest picks for the new to-do (`coordinator_suggest`), and a kept

@@ -310,7 +310,7 @@
   },
   "trySample": {
     "title": "Experimente com um exemplo",
-    "body": "Clona o repositório público mindsdb/factory-sample em {folder}, cria um projeto de exemplo com ele e preenche esta caixa com uma pequena correção. Se você tem uma só conta do GitHub no github.com, o projeto de exemplo também recebe essa conta. Nada é criado até você clicar em Criar.",
+    "body": "Clona o repositório público mindsdb/factory-sample em {folder}, cria um projeto de exemplo com ele e preenche esta caixa com uma pequena correção. Se você tem uma só conta do GitHub no github.com, o projeto de exemplo também recebe essa conta. Nenhum item de trabalho é criado até você clicar em Criar.",
     "cloning": "Clonando mindsdb/factory-sample em {folder}…",
     "ready": "O exemplo está em {folder}, e esta caixa tem uma pequena correção no projeto dele. Clique em Criar quando estiver pronto.",
     "account": "O Cowork adicionou sua conta do GitHub {account} ao projeto de exemplo, então os agentes e as tarefas dele acessam o GitHub com ela. Você pode trocar a conta nas Configurações do projeto.",

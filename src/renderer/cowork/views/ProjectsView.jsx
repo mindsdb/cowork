@@ -671,6 +671,8 @@ export default function ProjectsView({
   // Factory's Projects page: opening a project calls this and the grid stays,
   // in place of the project's own page.
   onPickProject,
+  // The project whose card that page marks as the one in use.
+  currentProjectId = null,
   onCreateProject,
   onDeleteProject,
   // Makes a project the caller's default for new tasks (ENG-5823): the
@@ -932,6 +934,7 @@ export default function ProjectsView({
     pinned: pinned.has(p.shared ? p.id : p.name),
     editing: !p.shared && editingProjectName === p.name,
     deleting: isDeleting(p),
+    isCurrent: currentProjectId !== null && currentProjectId === p.id,
     onOpen: handleOpen,
     onTogglePin: (proj, next) => togglePin(proj.shared ? proj.id : proj.name, next),
     onMenuOpen: (proj, rect) => setMenuFor({ project: proj, rect }),
@@ -1144,7 +1147,7 @@ export default function ProjectsView({
           // listener refetches projects and updates the active
           // project pointer. `result.name` is the canonical
           // sanitised name returned by the server.
-          onCreateProject?.({ name: result?.name, _alreadyCreated: true });
+          onCreateProject?.({ id: result?.id, name: result?.name, _alreadyCreated: true });
         }}
       />
     </div>

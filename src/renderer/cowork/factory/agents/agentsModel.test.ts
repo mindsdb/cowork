@@ -469,7 +469,7 @@ describe('workItemGroups', () => {
     expect(step('risks')).toEqual({ kind: 'step', step: 'risks', label: 'Risks' });
   });
 
-  it('lists a general work item\'s Start work and then its Answer, and names the Answer\'s step as any other step\'s', () => {
+  it('lists a general work item\'s Plan and then its Answer, and names the Answer\'s step as any other step\'s', () => {
     const rows = [
       agent('answer-5', workItemUuid(5), { flow_agent: 'answer', name: 'answer', harness: 'anton', state_since: minutesAgo(3) }),
       agent('sw-5', workItemUuid(5), { ...startWork, group: 'idle', state: 'idle', line_code: 'idle' }),

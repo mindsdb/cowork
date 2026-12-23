@@ -1,10 +1,16 @@
 /*
  * A Project's repository resources, for the Start card's Repositories row:
- * their names, and which ones a work item can take. One read per Project
- * serves every card, so the card reads nothing again when its ask reopens. A
- * change of the Project's settings ("anton:projects-changed") reads it again.
+ * their names, and which ones a work item can take. A card shows the last
+ * list any card read at once, and reads the Project again behind it when it
+ * opens and when the window takes the focus, since another window can change
+ * the Project. A change of the Project's settings in this window
+ * ("anton:projects-changed") drops every list, whether or not a card shows.
+ *
+ * The row leaves out a repository the Project no longer holds, so a list that
+ * lacks one of the card's repositories counts only once it was read after the
+ * card held that repository. Until then the read is loading.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { codingApi, projectResources, type RepositoryResource } from '../../code/api';
 
 export type ProjectRepositoriesRead =
@@ -12,65 +18,102 @@ export type ProjectRepositoriesRead =
   | { readonly status: 'failed' }
   | { readonly status: 'ready'; readonly repositories: readonly RepositoryResource[] };
 
+export interface ProjectRepositories {
+  readonly project: ProjectRepositoriesRead;
+  /* Reads the Project again for the card, as after a failed read. */
+  readonly readAgain: () => Promise<readonly RepositoryResource[]>;
+}
+
 const LOADING: ProjectRepositoriesRead = { status: 'loading' };
+const FAILED: ProjectRepositoriesRead = { status: 'failed' };
 
-/* The read under way or answered, by Project id. A failed read leaves, so
-   the next card reads again. */
-const reads = new Map<string, Promise<readonly RepositoryResource[]>>();
-/* The answered reads, so a card that mounts again shows them at once. */
-const answered = new Map<string, readonly RepositoryResource[]>();
+/* The newest answered read of each Project, by id, with its place in the
+   order the reads began. */
+const lists = new Map<string, { readonly began: number; readonly repositories: readonly RepositoryResource[] }>();
+let reads = 0;
+/* The reads begun before the last change of a Project's settings, whose
+   answers no list keeps. */
+let changedAt = 0;
 
-function readProjectRepositories(projectId: string): Promise<readonly RepositoryResource[]> {
-  const known = reads.get(projectId);
-  if (known) return known;
-  const read = codingApi.project(projectId).then(project => {
-    const repositories = projectResources(project).filter((row): row is RepositoryResource => row.kind === 'repository');
-    answered.set(projectId, repositories);
-    return repositories;
-  });
-  reads.set(projectId, read);
-  read.catch(() => { if (reads.get(projectId) === read) reads.delete(projectId); });
-  return read;
+function forgetLists() {
+  lists.clear();
+  changedAt = reads;
+}
+/* For the window's life, so a change made while no card shows counts too. It
+   runs before a card's own listener, which came later. */
+window.addEventListener('anton:projects-changed', forgetLists);
+
+/* The Project's repositories as the sidecar has them now. */
+export async function readProjectRepositories(projectId: string): Promise<readonly RepositoryResource[]> {
+  reads += 1;
+  const began = reads;
+  const project = await codingApi.project(projectId);
+  const repositories = projectResources(project).filter((row): row is RepositoryResource => row.kind === 'repository');
+  if (began > changedAt && began > (lists.get(projectId)?.began ?? 0)) lists.set(projectId, { began, repositories });
+  return repositories;
 }
 
-function forget(projectId: string) {
-  reads.delete(projectId);
-  answered.delete(projectId);
+/* Drops every list, so each test reads its own Project. */
+export const forgetProjectRepositoriesForTests = forgetLists;
+
+/* What the card's own reads answered since the last change of the Project. */
+interface CardRead {
+  readonly projectId: string;
+  readonly change: number;
+  /* The newest list, and the repositories the card held when its read began;
+     null before a read answered. */
+  readonly list: { readonly repositories: readonly RepositoryResource[]; readonly held: readonly string[] } | null;
+  /* The newest read failed. */
+  readonly failed: boolean;
 }
 
-/* The Project's repositories as the sidecar has them now, past any read a
-   card already made. */
-export function readProjectRepositoriesAgain(projectId: string): Promise<readonly RepositoryResource[]> {
-  forget(projectId);
-  return readProjectRepositories(projectId);
+/* A failed read keeps the list the card has. */
+function failedRead(last: CardRead | null, projectId: string, change: number): CardRead {
+  return { projectId, change, list: last?.projectId === projectId && last.change === change ? last.list : null, failed: true };
 }
 
-/* Drops every read, so each test reads its own Project. */
-export function forgetProjectRepositoriesForTests() {
-  reads.clear();
-  answered.clear();
-}
+/* `held` is the id of each repository the card can show. */
+export function useProjectRepositories(projectId: string, held: readonly string[]): ProjectRepositories {
+  const [change, setChange] = useState(0);
+  const [focus, setFocus] = useState(0);
+  const [read, setRead] = useState<CardRead | null>(null);
+  const own = read?.projectId === projectId && read.change === change ? read : null;
+  const repositories = own?.list?.repositories ?? lists.get(projectId)?.repositories;
+  const missing = repositories ? held.filter(id => !repositories.some(resource => resource.id === id)) : [];
+  const missingKey = JSON.stringify(missing);
 
-export function useProjectRepositories(projectId: string): ProjectRepositoriesRead {
-  const [revision, setRevision] = useState(0);
-  const [result, setResult] = useState<{ projectId: string; revision: number; read: ProjectRepositoriesRead } | null>(null);
   useEffect(() => {
-    const refresh = () => {
-      forget(projectId);
-      setRevision(value => value + 1);
+    const changed = () => setChange(value => value + 1);
+    const focused = () => setFocus(value => value + 1);
+    window.addEventListener('anton:projects-changed', changed);
+    window.addEventListener('focus', focused);
+    return () => {
+      window.removeEventListener('anton:projects-changed', changed);
+      window.removeEventListener('focus', focused);
     };
-    window.addEventListener('anton:projects-changed', refresh);
-    return () => window.removeEventListener('anton:projects-changed', refresh);
-  }, [projectId]);
+  }, []);
+
+  const heldNow = useEffectEvent(() => held);
   useEffect(() => {
     let active = true;
+    const asked = heldNow();
     readProjectRepositories(projectId).then(
-      repositories => { if (active) setResult({ projectId, revision, read: { status: 'ready', repositories } }); },
-      () => { if (active) setResult({ projectId, revision, read: { status: 'failed' } }); },
+      answer => { if (active) setRead({ projectId, change, list: { repositories: answer, held: asked }, failed: false }); },
+      () => { if (active) setRead(last => failedRead(last, projectId, change)); },
     );
     return () => { active = false; };
-  }, [projectId, revision]);
-  if (result?.projectId === projectId && result.revision === revision) return result.read;
-  const known = answered.get(projectId);
-  return known ? { status: 'ready', repositories: known } : LOADING;
+  }, [projectId, change, focus, missingKey]);
+
+  async function readAgain() {
+    try {
+      const answer = await readProjectRepositories(projectId);
+      setRead({ projectId, change, list: { repositories: answer, held }, failed: false });
+      return answer;
+    } catch (cause) {
+      setRead(last => failedRead(last, projectId, change));
+      throw cause;
+    }
+  }
+  if (repositories && missing.every(id => own?.list?.held.includes(id))) return { project: { status: 'ready', repositories }, readAgain };
+  return { project: own?.failed ? FAILED : LOADING, readAgain };
 }

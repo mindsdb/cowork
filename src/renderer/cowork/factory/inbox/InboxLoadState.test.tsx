@@ -23,7 +23,7 @@ describe("the side bar's empty line", () => {
     expect(line).toHaveClass('flex', 'flex-col', 'gap-[7px]');
   });
 
-  it('shows the first line alone when Start work is off the build', () => {
+  it('shows the first line alone when Plan is off the build', () => {
     render(<InboxLoadLine load={loaded} hasEntries={false} />);
     const line = screen.getByText('No work items yet.').parentElement!;
     expect(line).toHaveTextContent(/^No work items yet\.$/);
