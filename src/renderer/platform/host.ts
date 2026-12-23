@@ -525,7 +525,7 @@ export function computerScreenReady(): boolean {
    control's switch, the bridge's registration, the org's switch and the
    decisions model. */
 /* W1 (ENG-5836): the floating widgets' tools, offered only with voice v2 on (its canvas makes them); the app sets it. */
-export const VOICE_WIDGET_TOOLS = ['widget_show', 'widget_close', 'widget_move', 'widget_change', 'widget_set'];
+export const VOICE_WIDGET_TOOLS = ['widget_show', 'widget_close', 'widget_move', 'widget_change', 'widget_set', 'widget_minimize', 'widget_restore'];
 let voiceWidgetTools = false;
 export function setVoiceWidgetTools(on: boolean): void { voiceWidgetTools = Boolean(on); }
 export function computerCapabilities(): string[] {
@@ -578,6 +578,11 @@ export function onWidgetAsk(cb: (ask: WidgetAsk) => void): () => void {
 /** In a widget's page: a change said by voice ({text}), to show in its ask row and send (W3). */
 export function onWidgetFill(cb: (fill: { text: string; send?: boolean }) => void): () => void {
   if (isElectron && typeof bridge.onWidgetFill === 'function') return bridge.onWidgetFill(cb);
+  return () => {};
+}
+/** In a widget's page: "minimize the widget" by voice; the page folds itself as its − does. */
+export function onWidgetFold(cb: () => void): () => void {
+  if (isElectron && typeof bridge.onWidgetFold === 'function') return bridge.onWidgetFold(cb);
   return () => {};
 }
 /** In a generating widget's page: the task's next progress line, or its end (W4). */
@@ -2707,6 +2712,7 @@ export const host = {
   widgetWindow,
   onWidgetAsk,
   onWidgetFill,
+  onWidgetFold,
   onWidgetProgress,
   setVoiceWidgetTools,
   openPath,

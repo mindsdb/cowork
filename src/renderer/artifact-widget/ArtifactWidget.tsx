@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { ExternalLink, MessageCircle, Minus, SendHorizontal, X } from 'lucide-react';
 import { ArtifactInlinePreview } from '../cowork/components/artifact/ArtifactInlinePreview';
-import { onWidgetFill, onWidgetProgress, widgetWindow, type HudEntry, type WidgetProgress } from '../platform/host';
+import { onWidgetFill, onWidgetFold, onWidgetProgress, widgetWindow, type HudEntry, type WidgetProgress } from '../platform/host';
 import { StepGlyph } from '../cowork/components/steps/stepIcons';
 import { TextDots } from '../cowork/components/steps/StepRow';
 import { progressShare } from '../../shared/widget-dock';
@@ -87,6 +87,10 @@ export function WidgetChrome({ title, children, contentRef, askable = true, stat
     setFold('folding');
     setTimeout(() => { setFold('folded'); void widgetWindow('minimize'); }, reducedMotion() ? FADE_FOLD_MS : FOLD_MS);
   };
+  // "Minimize the widget" by voice: the same fold as its −.
+  const minimizeRef = useRef(minimize);
+  useEffect(() => { minimizeRef.current = minimize; });
+  useEffect(() => onWidgetFold(() => minimizeRef.current()), []);
   // Shown again (the dock, or "show the widget again"): it unfolds out of its dot.
   useEffect(() => {
     if (fold !== 'folded') return undefined;

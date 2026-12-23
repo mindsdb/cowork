@@ -469,15 +469,41 @@ export function ownWindowMayShowSecret(said: unknown): boolean {
  */
 export function pointedAt(action: RuntimeAction, table: { items: Map<number, HelperItem> } | null, n: number | null): RuntimeAction {
   const t = action.target ?? {};
+  if (action.kind === 'pointer.scroll' && table && t.point && typeof t.point === 'object') {
+    const p = t.point as { x?: unknown; y?: unknown };
+    return typeof p.x === 'number' && typeof p.y === 'number' ? scrollSized(action, [...table.items.values()], { x: p.x, y: p.y }) : action;
+  }
   if (!/^pointer\.(?:click|hover|move|scroll)$/.test(action.kind) || (t.point && typeof t.point === 'object')) return action;
   const a = action.args ?? {};
   if (action.kind === 'pointer.click' && (a.button ?? 'left') === 'left' && (a.count ?? 1) === 1) return action;
   const item = table && n !== null ? table.items.get(n) : undefined;
-  if (item && Number.isFinite(item.x) && Number.isFinite(item.y)) return { ...action, target: { ...t, point: { x: Math.round(item.x), y: Math.round(item.y) } } };
+  const sized = (point: { x: number; y: number }) => (action.kind === 'pointer.scroll' && table ? scrollSized(action, [...table.items.values()], point) : action);
+  if (item && Number.isFinite(item.x) && Number.isFinite(item.y)) { const point = { x: Math.round(item.x), y: Math.round(item.y) }; return { ...sized(point), target: { ...t, point } }; }
   if (action.kind !== 'pointer.scroll' || !table?.items.size) return action;
   // No pane named: the window's main content (mainPanePoint), never its sidebar.
   const point = mainPanePoint([...table.items.values()]);
-  return point ? { ...action, target: { ...t, point } } : action;
+  return point ? { ...sized(point), target: { ...t, point } } : action;
+}
+
+/* A scroll's step from the pane it scrolls (the owner's 05:24 call: "you scrolled in the right place but too far"):
+   a page is SCROLL_PAGE of the pane's visible height, so its last lines stay on screen as context and nothing is
+   skipped; "a bit" is a third. The pane: the smallest scroll area, list or table under the point. With none, the
+   executor's fixed step. */
+export const SCROLL_PAGE = 0.8;
+const SCROLL_PANES = /^(?:scrollarea|list|table|outline|grid|webarea|textarea|collection|browser)$/i;
+export function scrollSized(action: RuntimeAction, items: HelperItem[], point: { x: number; y: number }): RuntimeAction {
+  const a = action.args ?? {};
+  if (typeof a.dy === 'number' || typeof a.dx === 'number') return action;
+  const dir = String(a.direction ?? 'down');
+  const pages = typeof a.amount === 'number' && a.amount > 0 ? a.amount : 1;
+  const panes = items.filter((i) => SCROLL_PANES.test(i.role) && (i.w ?? 0) > 0 && (i.h ?? 0) >= 80
+    && Math.abs(point.x - i.x) * 2 <= (i.w ?? 0) && Math.abs(point.y - i.y) * 2 <= (i.h ?? 0));
+  const pane = panes.sort((p, q) => (p.w ?? 0) * (p.h ?? 0) - (q.w ?? 0) * (q.h ?? 0))[0];
+  if (!pane) return action;
+  const along = dir === 'left' || dir === 'right' ? (pane.w ?? 0) : (pane.h ?? 0);
+  const px = Math.max(40, Math.round(Math.min(pages, 10) * SCROLL_PAGE * along));
+  const signed = dir === 'up' || dir === 'left' ? -px : px;
+  return { ...action, args: { ...a, ...(dir === 'left' || dir === 'right' ? { dx: signed, dy: 0 } : { dy: signed, dx: 0 }) } };
 }
 
 export function createComputerNav(deps: NavDeps) {
@@ -1584,6 +1610,9 @@ export function createComputerNav(deps: NavDeps) {
       return { handled: true, ok: true, kind: 'widget.change', title, line: send ? `Sending "${change.slice(0, 80)}" to "${title}".` : `"${change.slice(0, 80)}" is typed in the ask box of "${title}", not sent.` };
     }
     if (intent.op === 'show') {
+      // One folded into the orb: back the way it went, its dot flying out ("bring the widget back").
+      const found = canvas.find(intent.name);
+      if (found && canvas.docked().some((d) => d.id === found.id)) return widgetStep({ op: 'restore', name: intent.name });
       const shown = await canvas.reshowVisible(intent.name);
       // Said only once its window is really on screen (the 03:50 call: "back on screen" for one that wasn't).
       if (shown) return { handled: true, ok: true, kind: 'widget.show', line: "The widget's back on screen." };
@@ -1596,6 +1625,18 @@ export function createComputerNav(deps: NavDeps) {
       return { handled: true, ok: true, kind: 'widget.close', line: closed.length > 1 ? `Closed all ${closed.length} widgets.` : closed[0] ? `Closed "${closed[0]}".` : 'Closed the widget.' };
     }
     if (intent.op === 'change') return widgetStep({ op: 'show', name: intent.name }, intent.change);
+    // The owner's 05:29 call ("minimize the widget" closed it): folded into the orb as its − does, never closed.
+    if (intent.op === 'minimize') {
+      const done = await canvas.minimize(intent.name);
+      if (!done) return { handled: true, error: intent.name ? none(intent.name) : 'No widget is open.' };
+      return { handled: true, ok: true, kind: 'widget.minimize', line: done.already ? `"${done.title}" is already minimized.` : `Minimized "${done.title}".` };
+    }
+    if (intent.op === 'restore') {
+      const done = await canvas.restore(intent.name);
+      if (done) return { handled: true, ok: true, kind: 'widget.restore', line: `"${done.title}" is back.` };
+      const docked = canvas.docked().map((d) => d.title).filter(Boolean);
+      return { handled: true, error: !docked.length ? 'No widget is minimized.' : intent.name ? `There's no minimized widget called "${intent.name}"; minimized: ${docked.join(', ')}.` : 'No widget is minimized.' };
+    }
     let where: 'here' | 'all' = intent.to === 'here' ? 'here' : 'all';
     let later = '';
     if (intent.to === 'desktop' && intent.desktop) {
@@ -1718,6 +1759,8 @@ export function createComputerNav(deps: NavDeps) {
           ...(typeof w.x === 'number' && typeof w.y === 'number' && typeof w.width === 'number' && typeof w.height === 'number' ? { frame: { x: Math.round(w.x), y: Math.round(w.y), w: Math.round(w.width), h: Math.round(w.height) } } : {}),
           ...(w.desktop === null || (!w.on_screen && w.desktop !== null && w.desktop === (seen?.raw.desktops?.current ?? -1)) ? { minimized: true } : {}) })),
         ...pointerNow(),
+        // Widgets folded into the orb, with their status: "bring the Acme widget back" names one.
+        ...(deps.canvas ? { widgets_minimized: deps.canvas.docked().map((d) => ({ title: d.title, status: d.status })) } : {}),
         focus_history: deps.focus?.all() ?? [],
         // Teach: what the person showed (named anchors, the last demonstration), from the store.
         anchors: (deps.store?.recent(10, ['anchor']) ?? []).map((e) => e.anchor),
@@ -2351,6 +2394,8 @@ export function registerComputerNav(
         : tool === 'widget_close' ? { op: 'close', name, all: given.all === true }
         : tool === 'widget_move' ? { op: 'move', name, to: given.to === 'here' || given.to === 'desktop' ? given.to : 'all', ...(typeof given.desktop === 'number' ? { desktop: Math.max(1, Math.round(given.desktop)) } : {}) }
         : tool === 'widget_change' ? { op: 'show', name }
+        : tool === 'widget_minimize' ? { op: 'minimize', name }
+        : tool === 'widget_restore' ? { op: 'restore', name }
         : null;
       // W5: a scroll or a press inside the widget, said from what its page reads back.
       if (!text && (tool === 'widget_scroll' || tool === 'widget_click' || tool === 'widget_set')) {

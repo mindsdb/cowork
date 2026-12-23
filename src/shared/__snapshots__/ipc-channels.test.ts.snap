@@ -132,6 +132,7 @@ exports[`IPC channel contract > locks the full channel map (a rename here is a b
   "USAGE_EVENTS_SET": "usage-events:set",
   "VOICE_WIDGET_ASK": "voice:widget-ask",
   "VOICE_WIDGET_FILL": "voice:widget-fill",
+  "VOICE_WIDGET_FOLD": "voice:widget-fold",
   "VOICE_WIDGET_PROGRESS": "voice:widget-progress",
   "VOICE_WIDGET_WINDOW": "voice:widget-window",
 }

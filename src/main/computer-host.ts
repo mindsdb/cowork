@@ -1123,6 +1123,17 @@ export class ComputerHost {
     this.deps.widget.setSticky({ kind: 'dock', items });
   }
 
+  /** A minimized widget restored by voice: its dot flies out of the orb to this global point (the window's centre), as
+   *  a press on it in the dock does. False when the orb isn't on screen (the window just shows). */
+  dockFlewOut(id: number, at: { x: number; y: number }): boolean {
+    const widget = this.deps.widget;
+    if (!widget.open || !widget.visible) return false;
+    const local = widget.toLocal(at.x, at.y);
+    if (!local) return false;
+    widget.sendEvent({ kind: 'dock_out', id, x: local.x, y: local.y });
+    return true;
+  }
+
   /** A widget was just minimized from this global point: its dot flies from there into the orb. */
   dockFlewIn(id: number, at: { x: number; y: number }): void {
     const widget = this.deps.widget;

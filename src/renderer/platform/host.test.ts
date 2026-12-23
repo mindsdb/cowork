@@ -2096,7 +2096,7 @@ describe("the voice call's computer actions (ENG-5766)", () => {
     expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork']);
     // Voice v2's widget tools, a control set inside a widget among them (never a "Done" with nothing run).
     host.setVoiceWidgetTools(true);
-    expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork', 'widget_show', 'widget_close', 'widget_move', 'widget_change', 'widget_set']);
+    expect(host.computerCapabilities()).toEqual(['open_app', 'show_cowork', 'widget_show', 'widget_close', 'widget_move', 'widget_change', 'widget_set', 'widget_minimize', 'widget_restore']);
     host.setVoiceWidgetTools(false);
   });
 

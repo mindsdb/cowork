@@ -5,7 +5,7 @@
  * run_actions to act in front of the person, widget_op for our widgets. A pick of `anton` (more than one step), or
  * no answer from the server, hands the turn back to today's path (null).
  */
-import { actionableElements, createStepMemory, nameJoined, nameKey, namesApp, placeShown, runStep, screenFromGiven } from './stepMacros.js';
+import { actionableElements, createStepMemory, nameJoined, nameKey, namesApp, placeShown, runStep, screenFromGiven, scrollContinuation } from './stepMacros.js';
 
 /**
  * deps: {nav(op, args), step(body) -> pick | {unavailable}, os: 'mac' | 'win', callSince() -> number, log?}; the live
@@ -101,7 +101,8 @@ export function createStepTurns({ nav, step, os = 'mac', callSince = () => 0, lo
     const asked = memory.request(String(text || '').slice(0, 1000), shown);
     // What they pointed at as they said it ("this one"): the picker acts on it.
     if (pointed) asked.context = { ...asked.context, pointed };
-    let pick = await Promise.resolve(step(asked)).catch(() => null);
+    // "More", "too far", "go back a little" right after a scroll: that scroll carried on, here, by its own words.
+    let pick = scrollContinuation(text, memory.get().last_macro) || scrollContinuation(heard, memory.get().last_macro) || await Promise.resolve(step(asked)).catch(() => null);
     // A pointing request the picker only asked about, or looked at: the control pointed at is pressed (a press main
     // holds for a yes still asks first).
     // A click on the word itself ("that") is the same.

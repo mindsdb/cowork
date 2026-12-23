@@ -381,6 +381,7 @@ export function createStepMemory() {
           ...(draftOpen(screen) || (screen.window && m.drafts.includes(screen.window)) ? { draft: true } : {}),
           ...(eventOpen(screen) ? { event: eventOpen(screen) } : {}),
           widgets, widgets_shown: screen.widgets_shown || widgetWins.filter((w) => !w.minimized).map((w) => String(w.title).replace(/^widget:\s*/i, '')),
+          ...(screen.widgets_minimized?.length ? { widgets_minimized: screen.widgets_minimized } : {}),
           ...(isOwnApp(screen.app) && /^widget:/i.test(String(screen.window || '')) ? { ours_front: 'widget' } : {}),
           memory: {
             last_place: m.last_place, last_object: m.last_object, last_value: m.last_value, candidates: m.candidates,
@@ -415,7 +416,30 @@ const lastWord = (screen) => (String((screen?.elements || []).find((e) => e.focu
 const capitalized = (w) => (w ? w[0].toLocaleUpperCase() + w.slice(1) : '');
 const typeText = (text) => ({ kind: 'key.type', args: { text } });
 // In pages, as the catalog's pointer.scroll takes it (main makes a page 12 wheel lines); 12 here was 12 pages.
-const SCROLL_AMOUNT = { bit: 0.25, third: 0.4, page: 1, more: 0.5, less: 0.15 };
+// Main sizes a page from the pane it scrolls (SCROLL_PAGE, 80% of its visible height): "a bit" is a third of it.
+const SCROLL_AMOUNT = { bit: 0.42, third: 0.42, page: 1, more: 0.5, less: 0.21 };
+/* Words that carry on the scroll just made (the owner: "after each scroll you may want to ask: did I scroll too far"):
+   more of it, or back the other way; "too far" goes back half of it. */
+const SCROLL_MORE = /^(?:(?:ok(?:ay)?|yes|yeah|and|now|so)[,.]?\s+)*(?:(?:a\s+)?(?:little|bit|tad)\s+)?(?:(?:a\s+(?:little|bit)\s+)?more|further|keep (?:going|scrolling)|again|m[aá]s|un poco m[aá]s|sigue)(?:\s+(?:please|down|up))?[.!]?$/i;
+const SCROLL_BACK = /^(?:(?:oh|no|oops|whoa|okay|ok)[,.]?\s+)*(?:(?:that'?s\s+|you\s+went\s+|you\s+scrolled\s+)?too\s+far|(?:go\s+)?back(?:\s+(?:up|down))?(?:\s+a\s+(?:little|bit|tad))?|(?:a\s+(?:little|bit)\s+)?back|te\s+pasaste|vuelve(?:\s+un\s+poco)?|regresa(?:\s+un\s+poco)?)(?:\s+please)?[.!]?$/i;
+/** A scroll that carries on the one just made ("more", "a bit more", "too far", "go back a little"), or null. */
+export function scrollContinuation(text, last) {
+  if (!last || last.macro !== 'scroll' || last.params?.amount === 'top' || last.params?.amount === 'bottom') return null;
+  const t = String(text || '').trim();
+  const dir = last.params?.dir || 'down';
+  const pages = typeof last.params?.pages === 'number' ? last.params.pages : SCROLL_AMOUNT[last.params?.amount] || SCROLL_AMOUNT.page;
+  const back = { up: 'down', down: 'up', left: 'right', right: 'left' }[dir];
+  if (SCROLL_BACK.test(t)) return { macro: 'scroll', params: { ...last.params, dir: back, pages: /too\s+far|te\s+pasaste/i.test(t) ? pages / 2 : Math.min(pages, SCROLL_AMOUNT.bit), continues: true }, by: 'continuation' };
+  if (SCROLL_MORE.test(t)) return { macro: 'scroll', params: { ...last.params, dir, pages: /\b(?:little|bit|tad|poco)\b/i.test(t) ? SCROLL_AMOUNT.bit : pages, continues: true }, by: 'continuation' };
+  return null;
+}
+/* The top line of the pane after a scroll: of what moved (a sidebar that stayed put is not it), the highest. */
+function topLine(before, after) {
+  const LIST = /row|cell|option|result|text|heading|link/;
+  const was = new Map((before.elements || []).map((e) => [e.name, e.y]));
+  const moved = (after.elements || []).filter((e) => LIST.test(lower(e.role)) && String(e.name || '').trim() && typeof e.y === 'number' && was.get(e.name) !== e.y);
+  return moved.sort((a, b) => a.y - b.y)[0]?.name || '';
+}
 const selectAll = (os) => ({ kind: 'key.press', args: { combo: `${M(os)}+a` } });
 
 // The app's search, per app (E19): a chat app's search box, a browser's address bar, else find in the window.
@@ -510,7 +534,7 @@ export const STEP_MACROS = {
     steps: (p, c) => {
       if (p.amount === 'top' || p.amount === 'bottom') return key(c.os === 'win' ? `ctrl+${p.amount === 'top' ? 'home' : 'end'}` : `cmd+${p.amount === 'top' ? 'up' : 'down'}`).map((a) => (p.area ? { ...a, target: { label: p.area } } : a));
       const at = areaPoint(c.screen, p.area);
-      return [{ kind: 'pointer.scroll', ...(at ? { target: { point: at } } : {}), args: { direction: p.dir || 'down', amount: SCROLL_AMOUNT[p.amount] || SCROLL_AMOUNT.page, ...(p.area ? { to: { label: p.area } } : {}) } }];
+      return [{ kind: 'pointer.scroll', ...(at ? { target: { point: at } } : {}), args: { direction: p.dir || 'down', amount: typeof p.pages === 'number' ? p.pages : SCROLL_AMOUNT[p.amount] || SCROLL_AMOUNT.page, ...(p.area ? { to: { label: p.area } } : {}) } }];
     },
     check: (p) => ({ scrolled: p.dir || 'down', area: p.area || null }),
   },
@@ -978,6 +1002,8 @@ export function screenFromGiven(read) {
     // The front window's place and size (the window read, else the app's first on screen), for a move's readback.
     ...frameOf(read?.given?.windows || [], stage.app, stage.window),
     ...(read?.given?.pointer ? { pointer: read.given.pointer } : {}),
+    // Widgets folded into the orb (titles and status): "bring the Acme widget back" names one of them.
+    ...(Array.isArray(read?.given?.widgets_minimized) ? { widgets_minimized: read.given.widgets_minimized } : {}),
   };
 }
 
@@ -1689,7 +1715,21 @@ export async function runStep(pick, deps) {
     return finish(done.ok && shown.length ? { ...done, line: `${done.line.replace(/\.$/, '')}; suggestions: ${shown.slice(0, 3).map((n) => quote(n)).join(', ')}${shown.length > 3 ? `, and ${shown.length - 3} more` : ''}.` } : done);
   }
   // 3. The check, and 4. the line from what it saw.
+  if (macro === 'scroll' && !['top', 'bottom'].includes(params.amount)) return finish(scrollSaid(check(macro, params, ran, screen, screenAfter, ctx)));
   return finish(check(macro, params, ran, screen, screenAfter, ctx));
+
+  /* What a scroll says (the owner: "do it so you can capture all the things, and after each scroll ask: did I scroll
+     too far"): where the pane is now, and, the first time in a run of scrolls only, "More, or back a bit?"; at an
+     edge, that it is the top or the bottom. Never the question on every scroll. */
+  function scrollSaid(res) {
+    const edge = params.dir === 'up' ? 'top' : 'bottom';
+    const still = (x) => JSON.stringify((x?.elements || []).map((e) => [e.name, e.y]));
+    if (!res.ok) return ran && ok(ran) && still(screen) === still(screenAfter) ? { ...res, ok: true, line: `That looks like the ${edge}: nothing moved.`, checked: 'edge' } : res;
+    const first = m.last_macro?.macro !== 'scroll';
+    const top = topLine(screen, screenAfter || {});
+    const where = top ? `Now at "${quote(top)}".` : res.line;
+    return { ...res, line: first ? `${where} More, or back a bit?` : where };
+  }
 
   /** A slider moved one press: the presses left to reach the value, by the step that press made (a slider says no step). */
   async function sliderRest(first) {

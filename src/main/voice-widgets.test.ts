@@ -3,6 +3,7 @@ import type { BrowserWindow } from 'electron';
 import type { DockItem } from '../shared/widget-dock';
 import { FIT_MOST, WIDGET_MIN_HEIGHT, createWidgetCanvas, fitHeight, registerWidgetWindow, widgetCanvasWindowOptions, widgetCommand, widgetInputLine, widgetInputScript, widgetIntent, widgetReopen, windowNumberOf } from './voice-widgets';
 import { DISPLAY } from '../../tests/voice-computer/lib/widgets-spec';
+import { IPC } from '../shared/ipc-channels';
 import { FakeWindow, fakeCanvas } from '../../tests/voice-computer/lib/widgets-spec';
 
 const card = (kind: string, title: string) => ({ card_id: `c-${kind}`, goal_id: 'g1', project: 'Launch', kind, title, width: 480, height: 320, t: 1797778800000, artifact: { path: `/w/${kind}.html` } });
@@ -380,6 +381,74 @@ describe('the dock of minimized widgets', () => {
     expect(made[1].destroyed).toBe(true);
     expect(lists.at(-1)).toEqual([]);
     expect(canvas.dockOp(a, 'restore')).toEqual({ ok: false });
+  });
+  describe('by voice (the owner\'s 05:29 call: "minimize the widget" closed it)', () => {
+    const voiced = (folds: boolean) => {
+      const made: FakeWindow[] = [];
+      const lists: DockItem[][] = [];
+      const flewIn: number[] = [];
+      const flewOut: { id: number; at: { x: number; y: number } }[] = [];
+      const canvas = createWidgetCanvas({
+        create: (o) => {
+          const w = new FakeWindow(o as Record<string, unknown>);
+          made.push(w);
+          // Its page: told to fold, it folds and asks for 'minimize', as its − does.
+          const send = w.webContents.send;
+          w.webContents.send = (channel: string, payload: unknown) => { send(channel, payload); if (folds && channel === IPC.VOICE_WIDGET_FOLD) canvas.windowOp(w.webContents.id, 'minimize'); };
+          return w as unknown as BrowserWindow;
+        },
+        webPreferences: () => ({}),
+        load: (win) => { (win as unknown as FakeWindow).ready(); },
+        workArea: () => DISPLAY,
+        now: () => 1797778800000,
+        typing: () => false,
+        setTimer: (fn) => { fn(); return 0; },
+        clearTimer: () => {},
+        dock: { changed: (items) => lists.push(items), flewIn: (id) => flewIn.push(id), flewOut: (id, at) => { flewOut.push({ id, at }); return true; } },
+      });
+      return { canvas, made, lists, flewIn, flewOut };
+    };
+    it('minimize: the page folds, its dot flies in, the window hides and stays open, in the dock', async () => {
+      const { canvas, made, lists, flewIn } = voiced(true);
+      const id = canvas.show(card('summary', 'Acme Hub daily stats'))!;
+      expect(await canvas.minimize('daily stats')).toEqual({ title: 'Acme Hub daily stats', already: false });
+      expect(made[0].sent.some((m) => m.channel === IPC.VOICE_WIDGET_FOLD)).toBe(true);
+      expect(made[0].hidden).toBe(1);
+      expect(made[0].destroyed).toBe(false);
+      expect(flewIn).toEqual([id]);
+      expect(lists.at(-1)).toEqual([{ id, title: 'Acme Hub daily stats', status: 'ready', steps: 0 }]);
+      expect(await canvas.minimize('daily stats')).toEqual({ title: 'Acme Hub daily stats', already: true });
+    });
+    it('a page that never folds is still hidden, never closed', async () => {
+      const { canvas, made, flewIn } = voiced(false);
+      const id = canvas.show(card('summary', 'Northwind'))!;
+      expect(await canvas.minimize('')).toEqual({ title: 'Northwind', already: false });
+      expect(made[0].hidden).toBe(1);
+      expect(made[0].destroyed).toBe(false);
+      expect(flewIn).toEqual([id]);
+    });
+    it('restore by title, else the most recent; its dot flies out to where the window was; none by that name: null', async () => {
+      const { canvas, made, flewOut } = voiced(true);
+      const a = canvas.show(card('summary', 'Northwind'))!;
+      canvas.show({ ...card('diagram', 'Example Co'), goal_id: 'g2' });
+      await canvas.minimize('northwind');
+      await canvas.minimize('example');
+      expect(await canvas.restore('nobody')).toBeNull();
+      expect(await canvas.restore('northwind')).toEqual({ title: 'Northwind' });
+      const b = made[0].getBounds();
+      expect(flewOut).toEqual([{ id: a, at: { x: b.x + b.width / 2, y: b.y + b.height / 2 } }]);
+      expect(made[0].isVisible()).toBe(true);
+      expect(canvas.docked().map((d) => d.title)).toEqual(['Example Co']);
+      expect(await canvas.restore('')).toEqual({ title: 'Example Co' });
+      expect(canvas.docked()).toEqual([]);
+      expect(await canvas.restore('')).toBeNull();
+    });
+    it('the words: minimize and hide fold it, restore brings it back, close still closes', () => {
+      expect(widgetIntent('minimize the widget')).toEqual({ op: 'minimize', name: '' });
+      expect(widgetIntent('hide the Northwind chart')).toEqual({ op: 'minimize', name: 'northwind' });
+      expect(widgetIntent('restore the Northwind widget')).toEqual({ op: 'restore', name: 'northwind' });
+      expect(widgetIntent('close the Northwind widget')).toMatchObject({ op: 'close', name: 'northwind' });
+    });
   });
   it('shown again any other way, it leaves the dock', () => {
     const { canvas, made } = setup();

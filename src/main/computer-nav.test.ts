@@ -1382,6 +1382,26 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
   });
 
   // W1 (ENG-5836, the owner's 03:43-03:50 smoke test, made-up titles): widget commands by voice, and the operator's tools.
+  it('the owner\'s 05:29 call: "minimize the widget" folds it into the orb (never closes it); restore brings it back; the lines say what is so', async () => {
+    const { fakeCanvas } = await import('../../tests/voice-computer/lib/widgets-spec');
+    const { canvas, made } = fakeCanvas(() => false, { setTimer: (fn) => { fn(); return 0; }, clearTimer: () => {} });
+    const v2 = { act: vi.fn(async (b: { commands: unknown[] }) => ({ results: b.commands.map(() => ({ ok: true })) })), noteElements: vi.fn(), kill: vi.fn(() => ({ ok: true as const })), stop: vi.fn(), running: () => true };
+    const { nav } = setup(1, { v2, canvas });
+    canvas.show({ goal_id: 't-n', card_id: 'c-n', kind: 'diagram', title: 'Northwind revenue', width: 480, height: 320, t: 1, artifact: { path: '/w/n.html' } });
+    const passed = vi.fn();
+    registerComputerNav({ handle: (_c, fn) => { passed.mockImplementation(fn); } }, 'nav', () => ({ isDestroyed: () => false, webContents: { mainFrame: 'main' } }), nav);
+    expect(await nav.fastStep('minimize the widget')).toEqual({ handled: true, ok: true, kind: 'widget.minimize', line: 'Minimized "Northwind revenue".' });
+    expect(made[0]).toMatchObject({ destroyed: false, visible: false });
+    expect(canvas.docked().map((d) => d.title)).toEqual(['Northwind revenue']);
+    expect(await passed({ senderFrame: 'main' }, 'widget_op', { tool: 'widget_restore', title: 'budget' })).toEqual({ handled: true, error: 'There\'s no minimized widget called "budget"; minimized: Northwind revenue.' });
+    expect(await passed({ senderFrame: 'main' }, 'widget_op', { tool: 'widget_restore', title: 'Northwind' })).toEqual({ handled: true, ok: true, kind: 'widget.restore', line: '"Northwind revenue" is back.' });
+    expect(made[0].visible).toBe(true);
+    expect(await passed({ senderFrame: 'main' }, 'widget_op', { tool: 'widget_restore' })).toEqual({ handled: true, error: 'No widget is minimized.' });
+    // "Bring the widget back" after a minimize: the same restore.
+    await passed({ senderFrame: 'main' }, 'widget_op', { tool: 'widget_minimize', title: 'northwind' });
+    expect(await nav.fastStep('show the Northwind widget again')).toEqual({ handled: true, ok: true, kind: 'widget.restore', line: '"Northwind revenue" is back.' });
+    expect(await passed({ senderFrame: 'main' }, 'widget_op', { tool: 'widget_minimize', title: 'budget' })).toEqual({ handled: true, error: 'No widget called "budget" is open; the open ones: Northwind revenue.' });
+  });
   it("W1: \"close the Acme widget\", \"open the widget about this performance again\", \"move the widget to the desktop\": main's widget commands", async () => {
     const { fakeCanvas } = await import('../../tests/voice-computer/lib/widgets-spec');
     const { canvas, made } = fakeCanvas();

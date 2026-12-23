@@ -173,6 +173,8 @@ export const IPC = {
   VOICE_WIDGET_ASK: 'voice:widget-ask',
   // Pushed main → a widget's page: a change said by voice, typed into its ask row and sent (W3).
   VOICE_WIDGET_FILL: 'voice:widget-fill',
+  // Pushed main → a widget's page: "minimize the widget" by voice; the page folds itself as its − does.
+  VOICE_WIDGET_FOLD: 'voice:widget-fold',
   // Pushed main → a generating widget's page: the task's next progress line, or its end (W4).
   VOICE_WIDGET_PROGRESS: 'voice:widget-progress',
   // Quit the app as the menu's Quit does, through the before-quit server drain.

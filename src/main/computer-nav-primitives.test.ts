@@ -3,7 +3,8 @@
  * a go-to that picked an untitled window and then said "already in front", and a scroll that went to the sidebar.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { createComputerNav, mainPanePoint, pointedAt, pointerFirst, pressChanged, pressStateOf, type HelperItem, type NavDeps } from './computer-nav';
+import { createComputerNav, mainPanePoint, pointedAt, pointerFirst, pressChanged, pressStateOf, scrollSized, SCROLL_PAGE, type HelperItem, type NavDeps } from './computer-nav';
+import type { RuntimeAction } from './voice-runtime';
 import { isStandardWindow, pickWindow, type HelperAnyWindow } from './computer-screen';
 import type { ComputerOps } from './computer-bridge';
 
@@ -158,5 +159,24 @@ describe("a scroll's pane (the 04:35 call: \"scroll up a little\" scrolled the s
   it('a window that is one list (no sidebar beside content) is scrolled in its middle', () => {
     expect(mainPanePoint(sidebar)).toEqual({ x: 110, y: 225 });
     expect(mainPanePoint([])).toBeNull();
+  });
+});
+
+describe('a scroll sized from its pane (the owner: "you scrolled in the right place but too far")', () => {
+  const items: HelperItem[] = [
+    { n: 1, role: 'scrollarea', name: '', x: 600, y: 400, w: 800, h: 500 },
+    { n: 2, role: 'scrollarea', name: '', x: 600, y: 400, w: 400, h: 200 },
+    { n: 3, role: 'row', name: 'Line', x: 600, y: 400, w: 380, h: 20 },
+  ];
+  const scroll = (args: Record<string, unknown>) => ({ id: 's', lane: 'fg', kind: 'pointer.scroll', args }) as RuntimeAction;
+  it('a page is 80% of the smallest pane under the point, so its last lines stay on screen; a bit is a third of it', () => {
+    expect(scrollSized(scroll({ direction: 'down', amount: 1 }), items, { x: 600, y: 400 }).args).toMatchObject({ dy: Math.round(SCROLL_PAGE * 200), dx: 0 });
+    expect(scrollSized(scroll({ direction: 'up', amount: 0.42 }), items, { x: 600, y: 400 }).args).toMatchObject({ dy: -Math.round(0.42 * SCROLL_PAGE * 200) });
+    // Outside the small pane: the big one.
+    expect(scrollSized(scroll({ direction: 'down', amount: 1 }), items, { x: 300, y: 250 }).args).toMatchObject({ dy: Math.round(SCROLL_PAGE * 500) });
+  });
+  it('no pane under the point, or a step already in pixels: as it was', () => {
+    expect(scrollSized(scroll({ direction: 'down', amount: 1 }), items, { x: 5, y: 5 }).args).toEqual({ direction: 'down', amount: 1 });
+    expect(scrollSized(scroll({ direction: 'down', dy: 120 }), items, { x: 600, y: 400 }).args).toEqual({ direction: 'down', dy: 120 });
   });
 });

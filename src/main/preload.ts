@@ -279,6 +279,12 @@ contextBridge.exposeInMainWorld('antontron', {
     ipcRenderer.on(IPC.VOICE_WIDGET_FILL, listener);
     return () => ipcRenderer.removeListener(IPC.VOICE_WIDGET_FILL, listener);
   },
+  // A widget's page: "minimize the widget" by voice; it folds itself as its − does.
+  onWidgetFold: (cb: () => void) => {
+    const listener = () => cb();
+    ipcRenderer.on(IPC.VOICE_WIDGET_FOLD, listener);
+    return () => ipcRenderer.removeListener(IPC.VOICE_WIDGET_FOLD, listener);
+  },
   // A generating widget's page: the task's progress lines and its end (W4).
   onWidgetProgress: (cb: (update: unknown) => void) => {
     const listener = (_: IpcRendererEvent, update: unknown) => cb(update);

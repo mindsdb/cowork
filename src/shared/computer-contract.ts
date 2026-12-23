@@ -629,6 +629,7 @@ export type WidgetEvent =
   | { kind: 'dock'; items: DockItem[] }
   /** A widget was just minimized from (x, y) (widget pixels): its dot flies into the orb. */
   | { kind: 'dock_in'; id: number; x: number; y: number }
+  | { kind: 'dock_out'; id: number; x: number; y: number }
   | { kind: 'answer'; text: string }
   | { kind: 'confirm'; confirm: WidgetConfirm }
   | { kind: 'confirm_closed'; id: string }

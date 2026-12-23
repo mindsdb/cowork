@@ -6268,6 +6268,9 @@ function AppCore() {
     // W1: the floating widgets (draft.14's widget tools): main's widget commands, never the planner or a task.
     widget_show: ({ title = '' } = {}) => widgetTool('widget_show', { title }),
     widget_close: ({ title = '', all = false } = {}) => widgetTool('widget_close', { title, all: all === true }),
+    // The owner's 05:29 call: minimize folds a widget into the orb (never closes it); restore flies it back out.
+    widget_minimize: ({ title = '' } = {}) => widgetTool('widget_minimize', { title }),
+    widget_restore: ({ title = '' } = {}) => widgetTool('widget_restore', { title }),
     widget_move: ({ title = '', to = 'all', desktop } = {}) => widgetTool('widget_move', { title, to, ...(typeof desktop === 'number' ? { desktop } : {}) }),
     // W3: a change goes through the widget's own ask box, into its task (the widget updates when its new version lands).
     widget_change: ({ title = '', change = '', send } = {}) => widgetTool('widget_change', { title, change, ...(send === false ? { send: false } : {}) }),

@@ -254,6 +254,11 @@ export default function ComputerWidget() {
       setDock(dockItemsOf(event.items));
       return;
     }
+    // Restored by voice: the dot flies out of the orb to the window's spot (main shows the window as it lands).
+    if (event.kind === 'dock_out') {
+      void dockFlights.flyOut({ x: event.x, y: event.y });
+      return;
+    }
     if (event.kind === 'dock_in') {
       dockFlights.flyIn({ x: event.x, y: event.y });
       return;

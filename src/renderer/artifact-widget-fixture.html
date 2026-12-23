@@ -12,6 +12,7 @@
         widgetWindow: function (op, args) { window.__widgetAsks.push({ op: op, args: args || {} }); return Promise.resolve({ ok: true }); },
         // A generating widget's progress and a change said by voice: the fixture feeds them (window.__widgetFeed).
         onWidgetProgress: function (cb) { var f = window.__widgetFeed; f.progress.push(cb); return function () { f.progress = f.progress.filter(function (x) { return x !== cb; }); }; },
+        onWidgetFold: function () { return function () {}; },
         onWidgetFill: function (cb) { var f = window.__widgetFeed; f.fill.push(cb); return function () { f.fill = f.fill.filter(function (x) { return x !== cb; }); }; },
       };
       window.__widgetFeed = { progress: [], fill: [] };

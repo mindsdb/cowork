@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { STEP_MACROS, WIDGET_MACROS, META_MACROS, check, createStepMemory, namedTarget, namesApp, stepApp, eventOpen, joinHighlighted, joinSpelled, nameFit, nameJoined, nameKey, nameTokens, placeShown, sameName, matchName, paletteOpen, resolvePick, runStep, screenFromGiven, soundKey, terminalRunning, typePayload, widgetLabel } from './stepMacros';
+import { STEP_MACROS, WIDGET_MACROS, META_MACROS, check, createStepMemory, namedTarget, namesApp, stepApp, eventOpen, joinHighlighted, joinSpelled, nameFit, nameJoined, nameKey, nameTokens, placeShown, sameName, matchName, paletteOpen, resolvePick, runStep, screenFromGiven, soundKey, terminalRunning, typePayload, scrollContinuation, widgetLabel } from './stepMacros';
 
 const CONTRACT = JSON.parse(readFileSync(join(__dirname, '../../../../../tests/voice-computer/recorded/step_macros.json'), 'utf8'));
 
@@ -753,6 +753,64 @@ describe('what a step records and reads back', () => {
     expect(r.record.params.what).toBe('notes.txt');
     const none = at({ app: 'Finder', elements: [{ n: 2, role: 'row', name: 'Desktop', area: 'sidebar' }] });
     expect(await runStep({ macro: 'drag', params: { to: 'Desktop' } }, { ...none, memory: createStepMemory(), os: 'mac' })).toMatchObject({ ok: false, line: "I don't know what to drag; nothing is selected. Say which one." });
+  });
+});
+
+describe('minimized widgets in the screen read (the owner\'s 05:29 call)', () => {
+  it('main\'s list of widgets folded into the orb comes through, titles and status', () => {
+    const minimized = [{ title: 'Northwind revenue', status: 'ready' }];
+    expect(screenFromGiven({ given: { stage: { app: 'Notes Lab' }, windows: [], widgets_minimized: minimized } }).widgets_minimized).toEqual(minimized);
+    expect(screenFromGiven({ given: { stage: { app: 'Notes Lab' }, windows: [] } }).widgets_minimized).toBeUndefined();
+  });
+});
+
+describe('scrolling as a person would (the owner: "you scrolled in the right place but too far")', () => {
+  const at = (screen) => {
+    const s = { app: 'Notes Lab', window: 'Notes Lab', windows: [], elements: [], ...screen };
+    return { s, see: vi.fn(async () => JSON.parse(JSON.stringify(s))), act: vi.fn(), wait: async () => {} };
+  };
+  // A pane of ten lines, each 40 high, of which six show; a scroll moves them by what main scrolled.
+  const pane = () => {
+    const lines = Array.from({ length: 10 }, (_, i) => ({ n: i + 1, role: 'statictext', name: `Line ${i + 1}`, y: 100 + i * 40 }));
+    const d = at({ app: 'Notes Lab', elements: [{ n: 50, role: 'row', name: 'Inbox', y: 100 }, ...lines] });
+    let offset = 0;
+    d.act.mockImplementation(async (actions) => {
+      const a = actions[0];
+      const step = Math.round((a.args.amount ?? 1) * 160) * (a.args.direction === 'up' ? -1 : 1);
+      const next = Math.max(0, Math.min(160, offset + step));
+      const moved = next - offset;
+      offset = next;
+      d.s.elements = d.s.elements.map((e) => (e.n === 50 ? e : { ...e, y: e.y - moved }));
+      return { results: actions.map((x) => ({ id: x.id, status: 'done' })) };
+    });
+    return d;
+  };
+  it('says where the pane is now, and asks "More, or back a bit?" only the first time in a run of scrolls', async () => {
+    const d = pane();
+    const memory = createStepMemory();
+    const first = await runStep({ macro: 'scroll', params: { dir: 'down', amount: 'bit' } }, { ...d, memory, os: 'mac' });
+    expect(first.line).toBe('Now at "Line 1". More, or back a bit?');
+    const again = await runStep(scrollContinuation('a bit more', memory.get().last_macro), { ...d, memory, os: 'mac' });
+    expect(again.line).toMatch(/^Now at "Line \d+"\.$/);
+    expect(again.line).not.toMatch(/More, or back/);
+  });
+  it('at the edge, says so', async () => {
+    const d = pane();
+    const memory = createStepMemory();
+    const r = await runStep({ macro: 'scroll', params: { dir: 'up', amount: 'page' } }, { ...d, memory, os: 'mac' });
+    expect(r).toMatchObject({ ok: true, line: 'That looks like the top: nothing moved.', checked: 'edge' });
+  });
+  it('"more" carries on the same way; "too far" goes back half; "go back a little" goes back a bit; anything else is no continuation', () => {
+    const last = { macro: 'scroll', params: { dir: 'down', amount: 'page' } };
+    expect(scrollContinuation('more', last)).toMatchObject({ macro: 'scroll', params: { dir: 'down', pages: 1 } });
+    expect(scrollContinuation('a bit more', last)).toMatchObject({ params: { dir: 'down', pages: 0.42 } });
+    expect(scrollContinuation('too far', last)).toMatchObject({ params: { dir: 'up', pages: 0.5 } });
+    expect(scrollContinuation('Oops, you went too far', last)).toMatchObject({ params: { dir: 'up', pages: 0.5 } });
+    expect(scrollContinuation('go back a little', last)).toMatchObject({ params: { dir: 'up', pages: 0.42 } });
+    expect(scrollContinuation('back', last)).toMatchObject({ params: { dir: 'up' } });
+    expect(scrollContinuation('open the first email', last)).toBeNull();
+    expect(scrollContinuation('more', { macro: 'click', params: {} })).toBeNull();
+    expect(scrollContinuation('more', { macro: 'scroll', params: { amount: 'bottom' } })).toBeNull();
   });
 });
 

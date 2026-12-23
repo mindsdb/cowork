@@ -102,8 +102,12 @@ export interface WidgetCanvasDeps {
   runInPage?(win: BrowserWindow, script: string): Promise<unknown[]>;
   /** The dock (widget-dock.ts): the minimized widgets changed; a widget just minimized from this point (its window's
    *  centre, in global points), for its dot's flight into the orb. */
-  dock?: { changed(items: DockItem[]): void; flewIn(id: number, at: { x: number; y: number }): void };
+  dock?: { changed(items: DockItem[]): void; flewIn(id: number, at: { x: number; y: number }): void; flewOut?(id: number, at: { x: number; y: number }): boolean };
 }
+
+/** How long a page has to fold itself, by voice, before main hides its window anyway; and a restore's dot flight. */
+export const VOICE_FOLD_WAIT_MS = 1200;
+export const VOICE_FLIGHT_MS = 700;
 
 /** A scroll or a press inside a widget's own page (W5), by voice. */
 export type WidgetInput = { op: 'scroll'; dir: 'up' | 'down'; amount: 'bit' | 'page' | 'top' | 'bottom' } | { op: 'click'; label: string } | { op: 'set'; label: string; value: string };
@@ -289,6 +293,12 @@ export function createWidgetCanvas(deps: WidgetCanvasDeps) {
     dockOp(id: number, op: DockOp): { ok: boolean; at?: { x: number; y: number } };
     /** The minimized widgets, oldest first. */
     docked(): DockItem[];
+    /** By voice ("minimize the widget"), as its − does: its page folds it, the dot flies into the orb, the window hides
+     *  (never closes). The title, whether it already was, or null (none open by that name). */
+    minimize(name?: string): Promise<{ title: string; already: boolean } | null>;
+    /** By voice ("bring the widget back"): the named minimized widget (or the newest), its dot flying out of the orb
+     *  and the window shown where it was. Its title, or null (no minimized widget by that name). */
+    restore(name?: string): Promise<{ title: string } | null>;
   } = {
     show(card) {
       // The same goal's window (its generating HUD, a widget being changed, or an earlier version of the widget): the new
@@ -520,6 +530,48 @@ export function createWidgetCanvas(deps: WidgetCanvasDeps) {
       return { ok: true };
     },
     docked,
+    async minimize(name = '') {
+      const found = canvas.find(name);
+      const win = found ? wins.get(found.id) : undefined;
+      if (!found || !win || win.isDestroyed()) return null;
+      if (minimized.has(found.id)) return { title: found.title, already: true };
+      const set = deps.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms));
+      // On screen first, so the fold is seen; its page folds and asks for 'minimize' (the − button's path).
+      if (!visible(win)) { win.showInactive(); await whenVisible(win); }
+      win.webContents?.send(IPC.VOICE_WIDGET_FOLD, {});
+      await new Promise<void>((resolve) => {
+        let waited = 0;
+        const tick = () => { if (minimized.has(found.id) || waited >= VOICE_FOLD_WAIT_MS || win.isDestroyed()) { resolve(); return; } waited += 100; set(tick, 100); };
+        tick();
+      });
+      // A page that never folded (still loading, a page of its own): hidden as the − would, its dot still flying.
+      if (!minimized.has(found.id) && !win.isDestroyed()) {
+        const b = win.getBounds();
+        minimized.add(found.id);
+        deps.dock?.flewIn(found.id, { x: b.x + b.width / 2, y: b.y + b.height / 2 });
+        win.hide();
+        dockChanged();
+      }
+      return minimized.has(found.id) ? { title: found.title, already: false } : null;
+    },
+    async restore(name = '') {
+      const words = nameWords(name);
+      const ids = [...minimized].filter((id) => { const w = wins.get(id); return w && !w.isDestroyed(); });
+      const scored = ids.map((id, i) => ({ id, i, score: words.length ? titleScore(words, cards.get(id)?.title) : 1 }));
+      const best = scored.filter((x) => x.score > 0).sort((a, b) => b.score - a.score || b.i - a.i)[0];
+      const win = best ? wins.get(best.id) : undefined;
+      if (!best || !win) return null;
+      const b = win.getBounds();
+      // Its dot flies out of the orb to where the window was, as a press on it in the dock does; then it shows.
+      if (deps.dock?.flewOut?.(best.id, { x: b.x + b.width / 2, y: b.y + b.height / 2 })) {
+        const set = deps.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms));
+        await new Promise<void>((resolve) => { set(resolve, VOICE_FLIGHT_MS); });
+      }
+      if (win.isDestroyed()) return null;
+      win.showInactive();
+      undock(best.id);
+      return (await whenVisible(win)) ? { title: cards.get(best.id)?.title ?? '' } : null;
+    },
     windows: () => model.windows(),
     feed: (c: CanvasContext) => model.feed(c),
     focusLog: () => model.focusLog(),
@@ -556,7 +608,9 @@ export type WidgetIntent =
   | { op: 'show'; name: string }
   | { op: 'close'; name: string; all: boolean }
   | { op: 'move'; name: string; to: WidgetPlace; desktop?: number }
-  | { op: 'change'; name: string; change: string };
+  | { op: 'change'; name: string; change: string }
+  | { op: 'minimize'; name: string }
+  | { op: 'restore'; name: string };
 const NUMBER_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 const WIDGET_WORD = /\b(?:widgets?|charts?|infographics?|graphs?|panels?)\b/i;
 /**
@@ -577,11 +631,17 @@ export function widgetIntent(text: string): WidgetIntent | null {
   }
   // "the/that/this/my/all … widget": one already made, never "a chart of" (that's new work).
   const det = '(?:all(?: of)?\\s+)?(?:the|that|this|my|those|these|all)\\b';
-  const m = new RegExp(`^(re-?open|open|show(?: me)?|bring(?: back| up)?|pull up|put up|close|hide|dismiss|remove|get rid of|move|put|send|pin|take)\\s+(${det}.*)$`, 'i').exec(said);
+  // The owner's 05:29 call ("minimize the widget" closed it): minimize folds it into the orb, never closes it; and
+  // "restore" / "unminimize" bring a minimized one back.
+  const fold = new RegExp(`^(minimi[sz]e|hide|fold(?: up| away)?|tuck away|collapse)\\s+(${det}.*?)(?:\\s+(?:away|down|into the (?:orb|dock)))?$`, 'i').exec(said);
+  if (fold) return { op: 'minimize', name: nameOf(fold[2]) };
+  const back = new RegExp(`^(restore|unminimi[sz]e|unfold|expand)\\s+(${det}.*)$`, 'i').exec(said);
+  if (back) return { op: 'restore', name: nameOf(back[2]) };
+  const m = new RegExp(`^(re-?open|open|show(?: me)?|bring(?: back| up)?|pull up|put up|close|dismiss|remove|get rid of|move|put|send|pin|take)\\s+(${det}.*)$`, 'i').exec(said);
   if (!m) return null;
   const verb = m[1].toLowerCase();
   let rest = m[2];
-  if (/^(?:close|hide|dismiss|remove|get rid of)$/.test(verb)) {
+  if (/^(?:close|dismiss|remove|get rid of)$/.test(verb)) {
     const all = /^all\b/i.test(rest) || /\b(?:widgets|charts|graphs|panels|infographics)\b/i.test(rest) || /\ball\b/i.test(rest);
     return { op: 'close', name: all ? '' : nameOf(rest), all };
   }

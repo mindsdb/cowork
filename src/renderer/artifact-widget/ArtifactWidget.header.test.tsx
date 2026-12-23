@@ -2,9 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-const { fills, progress } = vi.hoisted(() => ({ fills: [] as ((f: { text: string; send?: boolean }) => void)[], progress: [] as ((u: unknown) => void)[] }));
+const { fills, progress, folds } = vi.hoisted(() => ({ fills: [] as ((f: { text: string; send?: boolean }) => void)[], progress: [] as ((u: unknown) => void)[], folds: [] as (() => void)[] }));
 const widgetWindow = vi.fn<(...args: unknown[]) => Promise<{ ok: boolean }>>(async () => ({ ok: true }));
-vi.mock('../platform/host', () => ({ widgetWindow: (...a: unknown[]) => widgetWindow(...a), onWidgetFill: (cb: (f: { text: string; send?: boolean }) => void) => { fills.push(cb); return () => {}; }, onWidgetProgress: (cb: (u: unknown) => void) => { progress.push(cb); return () => {}; } }));
+vi.mock('../platform/host', () => ({ widgetWindow: (...a: unknown[]) => widgetWindow(...a), onWidgetFold: (cb: () => void) => { folds.push(cb); return () => {}; }, onWidgetFill: (cb: (f: { text: string; send?: boolean }) => void) => { fills.push(cb); return () => {}; }, onWidgetProgress: (cb: (u: unknown) => void) => { progress.push(cb); return () => {}; } }));
 vi.mock('../cowork/components/artifact/ArtifactInlinePreview', () => ({
   ArtifactInlinePreview: ({ maxHeight }: { maxHeight: number }) => <div data-testid="frame" data-max={maxHeight} />,
 }));
@@ -274,6 +274,17 @@ describe('the header and the minimize button', () => {
     expect(panel.getAttribute('data-fold')).toBe('unfolding');
     act(() => { vi.advanceTimersByTime(FOLD_MS); });
     expect(panel.getAttribute('data-fold')).toBe('none');
+    vi.useRealTimers();
+  });
+  it('"minimize the widget" by voice: the same fold as its −, then main minimizes the window', () => {
+    vi.useFakeTimers();
+    widgetWindow.mockClear();
+    folds.length = 0;
+    render(<ArtifactWidget card={card} />);
+    act(() => { folds.at(-1)!(); });
+    expect(document.querySelector('.aw-panel')!.getAttribute('data-fold')).toBe('folding');
+    act(() => { vi.advanceTimersByTime(FOLD_MS); });
+    expect(widgetWindow).toHaveBeenCalledWith('minimize');
     vi.useRealTimers();
   });
   it('with reduced motion it only fades, quickly', () => {

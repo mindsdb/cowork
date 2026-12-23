@@ -390,6 +390,20 @@ describe('the dock of minimized widgets', () => {
     raf.mockRestore();
     now.mockRestore();
   });
+  it('a widget restored by voice: its dot flies out of the orb to the window\'s spot', () => {
+    const frames = [];
+    const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => { frames.push(cb); return frames.length; });
+    const now = vi.spyOn(performance, 'now').mockReturnValue(0);
+    const send = mount();
+    send({ kind: 'dock_out', id: 7, x: 200, y: 150 });
+    const run = (t) => { now.mockReturnValue(t); const due = frames.splice(0); due.forEach((f) => f(t)); };
+    act(() => { run(100); });
+    expect(document.querySelectorAll('.cw-dock-dot')).toHaveLength(1);
+    act(() => { run(5000); });
+    expect(document.querySelectorAll('.cw-dock-dot')).toHaveLength(0);
+    raf.mockRestore();
+    now.mockRestore();
+  });
 });
 
 // The action orb (the owner's design): the bear orb stays home; a smaller orb flies to the step, and to Anton's preview.
