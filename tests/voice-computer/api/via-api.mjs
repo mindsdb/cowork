@@ -164,6 +164,10 @@ export function createApiPort(deps) {
       const e = p.nth && !p.label ? findNth(map, p.nth, p.of) : findElement(map, p.label);
       if (!e) return { line: p.nth && !p.label ? `I don't see a number ${p.nth} ${p.of || 'item'} here.` : `There's no ${p.label} on screen.` };
       resolved.label = p.label ? recordedName(p.label, e.label) : e.label;
+      // A row named by its first part (a mail by its sender): the row, and what it holds after that part (the
+      // subject), as the current path records them; "delete this" next is that item.
+      const rest = e.role === 'row' && p.label ? new RegExp(`^\\s*${String(p.label).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*[,:–-]\\s*(.+)$`, 'i').exec(e.label)?.[1] : null;
+      if (rest) { resolved.row = e.label; resolved.item = rest.trim(); }
       return [{ tool: 'click', args: { element: e.ref, ...(p.count === 2 ? { how: 'double' } : p.button === 'right' ? { how: 'right' } : {}) } }];
     },
     async type_text(p, map) {
