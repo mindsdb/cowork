@@ -1005,9 +1005,11 @@
       },
       "skillInProject": "{skill} dans {project}",
       "allInProject": "Tous les éléments de {source} dans {project}",
+      "ownCopyUsed": "Votre propre copie est utilisée",
+      "ownCopyMayWin": "Si vous avez votre propre copie, c’est elle qui est utilisée.",
       "add": "Ajouter une source",
       "addTitle": "Ajouter une source",
-      "addLead": "Un dépôt Git, ou un dossier Git sur cet ordinateur, qui contient les compétences de votre équipe. Chaque projet peut ensuite activer ses compétences.",
+      "addLead": "Un dépôt Git, ou un dossier Git sur cet ordinateur, qui contient les compétences et les normes de votre équipe. Chaque projet peut ensuite les activer.",
       "repository": "URL Git ou dossier",
       "chooseFolder": "Choisir un dossier…",
       "name": "Nom",
@@ -1901,7 +1903,9 @@
       "title": "Règles de revue",
       "text": "Review et PR review les chargent à chaque démarrage."
     },
-    "none": "Aucune. Les agents suivent seulement leurs skills.",
+    "ownLoads": "Les agents de chaque projet chargent cette copie, même quand une source d’équipe a la sienne.",
+    "teamLoads": "Les agents chargent la copie d’une source d’équipe dans chaque projet qui en active une.",
+    "none": "Vous n’en avez pas.",
     "meta": "{source} · {bytes, plural, one {# octet} other {# octets}}",
     "source": {
       "edited": "Modifié dans Cowork",
@@ -1917,7 +1921,7 @@
     "clear": {
       "button": "Effacer",
       "title": "Effacer {name} ?",
-      "body": "Les agents cessent de charger cette norme à leur prochain démarrage. Ses versions précédentes restent dans son historique.",
+      "body": "Les agents cessent de charger cette norme à leur prochain démarrage et chargent la copie d’une source d’équipe quand leur projet en active une. Ses versions précédentes restent dans son historique.",
       "confirm": "Effacer"
     },
     "tooLarge": "Ce fichier fait {bytes, number} octets. Les agents chargent au plus {limit, number}. Raccourcissez-le, ou répartissez-le entre Normes de code et Règles de revue.",

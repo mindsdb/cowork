@@ -624,6 +624,7 @@
       "workflow": "워크플로",
       "skill": "스킬"
     },
+    "factoryOnly": "Factory 에이전트만 불러옵니다.",
     "unversioned": "버전 없음",
     "cancel": "취소",
     "close": "닫기",
@@ -633,7 +634,7 @@
     "updateAvailable": "업데이트 있음",
     "addSource": {
       "title": "팀 소스 추가",
-      "subtitle": "스킬, 지침 또는 워크플로가 담긴 Git 저장소를 연결하세요.",
+      "subtitle": "스킬, 표준, 지침 또는 워크플로가 담긴 Git 저장소를 연결하세요.",
       "repositoryLabel": "저장소 또는 폴더",
       "choose": "선택",
       "nameLabel": "이름",

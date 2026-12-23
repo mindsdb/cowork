@@ -103,8 +103,10 @@ export function ProjectSkillSelector({
 }) {
   const { t } = useTranslation('code');
   const [query, setQuery] = useState('');
+  /* A source's standards are Factory's alone: Code tasks don't load them, so
+     the picker leaves them out and keeps the ones the project has on. */
   const teamItems = useMemo(
-    () => items.filter((item) => item.origin === 'team' && item.source_id),
+    () => items.filter((item) => item.origin === 'team' && item.source_id && item.kind !== 'standard'),
     [items],
   );
   const maintainedItems = useMemo(
@@ -131,7 +133,10 @@ export function ProjectSkillSelector({
     }
     return [...result.entries()];
   }, [visibleTeamItems]);
-  const selectedCount = selected.reduce((total, source) => total + source.enabled_paths.length, 0);
+  const standardsOn = items.filter((item) => (
+    item.kind === 'standard' && item.source_id && includesPath(selected, item.source_id, item.path)
+  )).length;
+  const selectedCount = selected.reduce((total, source) => total + source.enabled_paths.length, 0) - standardsOn;
   const selectedNames = teamItems
     .filter((item) => item.source_id && includesPath(selected, item.source_id, item.path))
     .map((item) => item.name);

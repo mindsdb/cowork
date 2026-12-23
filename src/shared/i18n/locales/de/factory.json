@@ -1005,9 +1005,11 @@
       },
       "skillInProject": "{skill} in {project}",
       "allInProject": "Alle Elemente von {source} in {project}",
+      "ownCopyUsed": "Ihre eigene Kopie wird verwendet",
+      "ownCopyMayWin": "Falls Sie eine eigene Kopie haben, wird stattdessen diese verwendet.",
       "add": "Quelle hinzufügen",
       "addTitle": "Quelle hinzufügen",
-      "addLead": "Ein Git-Repository oder ein Git-Ordner auf diesem Computer mit den Skills Ihres Teams. Danach kann jedes Projekt seine Skills einschalten.",
+      "addLead": "Ein Git-Repository oder ein Git-Ordner auf diesem Computer mit den Skills und Standards Ihres Teams. Danach kann jedes Projekt sie einschalten.",
       "repository": "Git-URL oder Ordner",
       "chooseFolder": "Ordner auswählen…",
       "name": "Name",
@@ -1901,7 +1903,9 @@
       "title": "Review-Regeln",
       "text": "Review und PR-Review laden sie bei jedem Start."
     },
-    "none": "Keine. Agenten folgen nur ihren Skills.",
+    "ownLoads": "Agenten in jedem Projekt laden diese Kopie, auch wenn eine Teamquelle eine eigene hat.",
+    "teamLoads": "Agenten laden die Kopie einer Teamquelle in jedem Projekt, das eine einschaltet.",
+    "none": "Keine eigenen.",
     "meta": "{source} · {bytes, plural, one {# Byte} other {# Bytes}}",
     "source": {
       "edited": "In Cowork bearbeitet",
@@ -1917,7 +1921,7 @@
     "clear": {
       "button": "Leeren",
       "title": "{name} leeren?",
-      "body": "Agenten laden diesen Standard ab ihrem nächsten Start nicht mehr. Die früheren Versionen bleiben im Verlauf.",
+      "body": "Agenten laden diesen Standard ab ihrem nächsten Start nicht mehr. Schaltet ihr Projekt die Kopie einer Teamquelle ein, laden sie diese. Die früheren Versionen bleiben im Verlauf.",
       "confirm": "Leeren"
     },
     "tooLarge": "Diese Datei hat {bytes, number} Bytes. Agenten laden höchstens {limit, number}. Kürzen Sie sie, oder teilen Sie sie auf Coding-Standards und Review-Regeln auf.",

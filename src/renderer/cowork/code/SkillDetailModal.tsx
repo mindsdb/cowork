@@ -10,13 +10,8 @@ import Select from '../components/ui/Select';
 import Spinner from '../components/ui/Spinner';
 import { codingApi, type SkillLibraryDocument, type SkillLibraryItem } from './api';
 import { parseSkillContent } from './skillContent';
+import { kindLabel } from './skillKind';
 import './skill-detail.css';
-
-function kindLabel(kind: SkillLibraryItem['kind'], t: (key: string) => string): string {
-  if (kind === 'instructions') return t('skills.kind.instructions');
-  if (kind === 'workflow') return t('skills.kind.workflow');
-  return t('skills.kind.skill');
-}
 
 export function SkillDetailModal({
   item,
@@ -62,7 +57,7 @@ export function SkillDetailModal({
   const parsed = useMemo(() => parseSkillContent(document?.content || ''), [document?.content]);
   const displayedDocument = document?.item.id === item?.id ? document : null;
   const subtitle = item
-    ? `${item.source_name} · ${kindLabel(item.kind, t)}${item.version ? ` · ${item.version.slice(0, 8)}` : ''}`
+    ? `${item.source_name} · ${kindLabel(item, t)}${item.version ? ` · ${item.version.slice(0, 8)}` : ''}`
     : '';
 
   return (

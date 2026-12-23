@@ -1005,9 +1005,11 @@
       },
       "skillInProject": "{skill} in {project}",
       "allInProject": "All items of {source} in {project}",
+      "ownCopyUsed": "Your own copy is used",
+      "ownCopyMayWin": "Your own copy, if you have one, is used instead.",
       "add": "Add a source",
       "addTitle": "Add a source",
-      "addLead": "A Git repository, or a Git folder on this computer, that holds your team’s skills. Every project can then switch its skills on.",
+      "addLead": "A Git repository, or a Git folder on this computer, that holds your team’s skills and standards. Every project can then switch them on.",
       "repository": "Git URL or folder",
       "chooseFolder": "Choose folder…",
       "name": "Name",
@@ -1901,7 +1903,9 @@
       "title": "Review rules",
       "text": "Review and PR review load it at every start."
     },
-    "none": "None. Agents follow their skills only.",
+    "ownLoads": "Agents in every Project load this copy, even where a team source has its own.",
+    "teamLoads": "Agents load a team source’s copy in a Project that switches one on.",
+    "none": "None of your own.",
     "meta": "{source} · {bytes, plural, one {# byte} other {# bytes}}",
     "source": {
       "edited": "Edited in Cowork",
@@ -1917,7 +1921,7 @@
     "clear": {
       "button": "Clear",
       "title": "Clear {name}?",
-      "body": "Agents stop loading it at their next start. Its earlier versions stay in its history.",
+      "body": "Agents stop loading it at their next start, and load a team source’s copy where their Project switches one on. Its earlier versions stay in its history.",
       "confirm": "Clear"
     },
     "tooLarge": "This file is {bytes, number} bytes. Agents load at most {limit, number}. Shorten it, or split it across Coding standards and Review rules.",

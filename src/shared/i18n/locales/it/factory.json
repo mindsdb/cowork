@@ -1005,9 +1005,11 @@
       },
       "skillInProject": "{skill} in {project}",
       "allInProject": "Tutti gli elementi di {source} in {project}",
+      "ownCopyUsed": "Viene usata la tua copia",
+      "ownCopyMayWin": "Se hai una tua copia, viene usata quella.",
       "add": "Aggiungi un’origine",
       "addTitle": "Aggiungi un’origine",
-      "addLead": "Un repository Git, o una cartella Git su questo computer, con le competenze del tuo team. Ogni progetto potrà poi attivarne le competenze.",
+      "addLead": "Un repository Git, o una cartella Git su questo computer, con le competenze e gli standard del tuo team. Ogni progetto potrà poi attivarli.",
       "repository": "URL Git o cartella",
       "chooseFolder": "Scegli cartella…",
       "name": "Nome",
@@ -1901,7 +1903,9 @@
       "title": "Regole di revisione",
       "text": "Review e PR review le caricano a ogni avvio."
     },
-    "none": "Nessuno. Gli agenti seguono solo le loro skill.",
+    "ownLoads": "Gli agenti di ogni progetto caricano questa copia, anche dove un’origine del team ha la propria.",
+    "teamLoads": "Gli agenti caricano la copia di un’origine del team in ogni progetto che ne attiva una.",
+    "none": "Non ne hai di tuoi.",
     "meta": "{source} · {bytes, plural, one {# byte} other {# byte}}",
     "source": {
       "edited": "Modificato in Cowork",
@@ -1917,7 +1921,7 @@
     "clear": {
       "button": "Cancella",
       "title": "Cancellare {name}?",
-      "body": "Gli agenti smettono di caricare questo standard dal loro prossimo avvio. Le versioni precedenti restano nella cronologia.",
+      "body": "Gli agenti smettono di caricare questo standard dal loro prossimo avvio e caricano la copia di un’origine del team dove il loro progetto ne attiva una. Le versioni precedenti restano nella cronologia.",
       "confirm": "Cancella"
     },
     "tooLarge": "Questo file è di {bytes, number} byte. Gli agenti caricano al massimo {limit, number}. Accorcialo, oppure dividilo tra Standard di codice e Regole di revisione.",

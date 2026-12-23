@@ -1005,9 +1005,11 @@
       },
       "skillInProject": "{project} 中的 {skill}",
       "allInProject": "{project} 中 {source} 的所有项目",
+      "ownCopyUsed": "使用你自己的副本",
+      "ownCopyMayWin": "如果你有自己的副本，则改用你的副本。",
       "add": "添加来源",
       "addTitle": "添加来源",
-      "addLead": "包含团队技能的 Git 仓库，或这台电脑上的 Git 文件夹。添加后，每个项目都可以开启其中的技能。",
+      "addLead": "包含团队技能和规范的 Git 仓库，或这台电脑上的 Git 文件夹。添加后，每个项目都可以开启它们。",
       "repository": "Git URL 或文件夹",
       "chooseFolder": "选择文件夹…",
       "name": "名称",
@@ -1901,7 +1903,9 @@
       "title": "审查规则",
       "text": "Review 和 PR review 每次启动时都会加载。"
     },
-    "none": "无。智能体只遵循自己的技能。",
+    "ownLoads": "每个项目中的智能体都会加载此副本，即使团队来源有自己的副本。",
+    "teamLoads": "在开启了团队来源副本的项目中，智能体会加载该副本。",
+    "none": "你还没有自己的版本。",
     "meta": "{source} · {bytes, plural, other {# 字节}}",
     "source": {
       "edited": "在 Cowork 中编辑",
@@ -1917,7 +1921,7 @@
     "clear": {
       "button": "清除",
       "title": "清除{name}？",
-      "body": "智能体从下次启动起不再加载它。它的早期版本保留在历史记录中。",
+      "body": "智能体从下次启动起不再加载它；如果所在项目开启了团队来源的副本，则加载该副本。它的早期版本保留在历史记录中。",
       "confirm": "清除"
     },
     "tooLarge": "此文件有 {bytes, number} 字节。智能体最多加载 {limit, number} 字节。请缩短它，或将它拆分到编码规范和审查规则中。",
