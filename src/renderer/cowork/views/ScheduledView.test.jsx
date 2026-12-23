@@ -336,8 +336,17 @@ describe('ScheduledView — needs attention first', () => {
     expect(screen.queryByRole('heading', { name: 'Everything else' })).toBeNull();
   });
 
-  it('reads each schedule in words with its next run', () => {
+  it('reads each schedule in words, with its next run in the time column', () => {
     setup({ scheduled: [rows[0]] });
-    expect(screen.getByText(/^Every Friday at 9:00 AM · next /)).toBeInTheDocument();
+    expect(screen.getByText('Every Friday at 9:00 AM')).toBeInTheDocument();
+    expect(screen.queryByText(/· next/)).not.toBeInTheDocument();
+  });
+
+  // A row marks only the state worth noticing; an active schedule is the norm.
+  it('shows no state on an active schedule, and one on a paused schedule', () => {
+    setup({ scheduled: [rows[0], { ...rows[0], id: 'paused', title: 'Paused one', state: 'paused' }] });
+    const states = screen.getAllByRole('img');
+    expect(states).toHaveLength(1);
+    expect(states[0].closest('[class~="group/item"]')).toHaveTextContent('Paused one');
   });
 });

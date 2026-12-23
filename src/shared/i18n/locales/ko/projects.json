@@ -697,8 +697,6 @@
       "weekly": "매주",
       "monthly": "매월"
     },
-    "openProject": "{project} 열기",
-    "descriptionWithNext": "{sentence} · 다음 실행 {next}",
     "stop": "중지",
     "run": "실행",
     "pause": "일시 중지",

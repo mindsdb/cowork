@@ -5,7 +5,7 @@
 // page without changing what it does. Queries go by role, label and visible
 // text, never by class.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import ToastProvider from '../components/ui/Toast';
 import userEvent from '@testing-library/user-event';
 
@@ -194,7 +194,8 @@ describe('ScheduleDetailView — header and summary', () => {
       { ...RUNS[2], id: 'unknown', datasourceLost: null },
     ] });
     setup();
-    await screen.findAllByText(/Succeeded|Success|Completed/);
+    // Runs that went fine carry no state, so wait for the rows themselves.
+    await waitFor(() => expect(document.querySelectorAll('[class~="group/item"]')).toHaveLength(2));
     expect(screen.queryByTestId('connections-lost')).toBeNull();
   });
 
@@ -370,8 +371,8 @@ describe('ScheduleDetailView — how the last run went', () => {
       runs: [{ id: 'run-4', status: 'failed', outcome: 'stopped_at_limit', startedAt: '2026-10-02T09:00:00Z', error: 'Run reached its step limit.' }],
     });
     setup();
-    expect(await screen.findByText('Stopped at a limit')).toBeInTheDocument();
-    expect(screen.queryByText('Failed')).not.toBeInTheDocument();
+    expect(await screen.findByRole('img', { name: /^Stopped at a limit/ })).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: /^Failed/ })).not.toBeInTheDocument();
   });
 
   it('says a run whose changes went unapproved, and offers the run and Run again, not Settings', async () => {
@@ -416,8 +417,8 @@ describe('ScheduleDetailView — how the last run went', () => {
       runs: [{ id: 'run-5', status: 'failed', outcome: 'writes_refused', startedAt: '2026-10-02T09:00:00Z', error: 'Run stopped short.' }],
     });
     setup();
-    expect(await screen.findByText('Not approved')).toBeInTheDocument();
-    expect(screen.queryByText('Failed')).not.toBeInTheDocument();
+    expect(await screen.findByRole('img', { name: /^Not approved/ })).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: /^Failed/ })).not.toBeInTheDocument();
   });
 
   it('offers no Run again while a run is still going', async () => {

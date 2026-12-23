@@ -15,7 +15,6 @@ import {
   FilterChips,
   FilterMenu,
   FilterRow,
-  ItemActions,
   ListGroup,
   ListItem,
   ListNotice,
@@ -318,18 +317,15 @@ export function CodeSkillsView({ projects }: { projects: CodeProject[] }) {
       description={item.description || item.path}
       onActivate={() => setDetailItem(item)}
       activateLabel={t('skills.view.viewItem', { name: item.name })}
-      meta={<>
-        <span className="max-sm:hidden">{kindLabel(item.kind, t)}</span>
-        {item.origin === 'team' ? (
-          <ItemActions>
-            <Button size="sm" variant="subtle" onClick={() => setProjectItem(item)}>
-              {item.enabled_project_ids.length ? t('skills.view.projectCount', { count: item.enabled_project_ids.length }) : t('skills.projects.title')}
-            </Button>
-          </ItemActions>
-        ) : <span>{item.enabled ? t('skills.view.available') : t('skills.view.disabled')}</span>}
-      </>}
+      // Available is the normal state, so it shows nothing.
+      state={item.origin !== 'team' && !item.enabled ? { tone: 'muted', label: t('skills.view.disabled') } : undefined}
+      context={kindLabel(item.kind, t)}
       // Delete is its own flow beside Edit, not a button inside the editor.
-      actions={item.origin === 'personal'
+      actions={item.origin === 'team'
+        ? <Button size="sm" variant="subtle" onClick={() => setProjectItem(item)}>
+            {item.enabled_project_ids.length ? t('skills.view.projectCount', { count: item.enabled_project_ids.length }) : t('skills.projects.title')}
+          </Button>
+        : item.origin === 'personal'
         ? <OverflowMenu
             label={t('skills.view.moreActions', { name: item.name })}
             icon={Ico.more(14)}

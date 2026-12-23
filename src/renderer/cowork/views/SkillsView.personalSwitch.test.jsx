@@ -317,7 +317,7 @@ describe('disabled for everyone', () => {
       expect(toggle).toHaveAttribute('aria-checked', 'false');
       expect(toggle).toHaveAttribute('aria-disabled', 'true');
       expect(toggle).toHaveAttribute('title', DISABLED_HINT);
-      expect(within(r).getByText('Disabled for everyone')).toBeInTheDocument();
+      expect(within(r).getByRole('img', { name: 'Disabled for everyone' })).toBeInTheDocument();
     }
 
     await user.click(screen.getByText('team-playbook'));
@@ -330,12 +330,12 @@ describe('disabled for everyone', () => {
     expect(api.setSkillEnabledForMe).not.toHaveBeenCalled();
   });
 
-  it("keeps the plain Disabled badge on the caller's own private skill", async () => {
+  it("keeps the plain Disabled state on the caller's own private skill", async () => {
     await renderPage([{ ...privateOwn, enabled: false }]);
 
     const r = await screen.findByRole('article', { name: 'daily-notes' });
-    expect(within(r).getByText('Disabled')).toBeInTheDocument();
-    expect(within(r).queryByText('Disabled for everyone')).toBeNull();
+    expect(within(r).getByRole('img', { name: 'Disabled' })).toBeInTheDocument();
+    expect(within(r).queryByRole('img', { name: 'Disabled for everyone' })).toBeNull();
     expect(within(r).getByRole('switch')).not.toHaveAttribute('aria-disabled', 'true');
   });
 });

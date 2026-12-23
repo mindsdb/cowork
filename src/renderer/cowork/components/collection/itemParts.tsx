@@ -9,6 +9,10 @@
 import { forwardRef } from 'react';
 import type { ReactNode } from 'react';
 import { cn } from '../../lib/cn';
+import Tooltip from '../ui/Tooltip';
+import { Checkbox } from '../ui/Checkbox';
+import Ico from '../Icons';
+import type { StatusTone } from './StatusDot';
 
 /** Root classes for an item that hosts an <ItemActivator>: positioning
  *  context, the reveal group, and the focus ring drawn on the whole item. */
@@ -67,9 +71,19 @@ export interface ItemSlots {
   badges?: ReactNode;
   /** One muted line (row) or up to two (card). */
   description?: ReactNode;
-  /** Status and timestamps: right side of a row, footer of a card. Wrap any
-   *  control here in `<ItemActions>` so it sits above the activator. */
+  /** Anything else worth a glance (a duration, a run note): after the
+   *  description on a row's second line, in a card's footer. Wrap a control
+   *  here in `<ItemActions>` so it sits above the activator. */
   meta?: ReactNode;
+  /** Where the item lives or what it holds (a project, an account, counts):
+   *  one short fact. A row lines it up in a column with its neighbours'. */
+  context?: ReactNode;
+  /** When: an age or the next run. The row's last column before actions. */
+  time?: ReactNode;
+  /** Only a state worth noticing (running, needs you, paused, failed); the
+   *  normal one shows nothing. Its glyph takes the leading icon's place, and
+   *  its label is the glyph's tooltip and accessible name. */
+  state?: ItemState;
   /** Kebab etc. Always visible, in flow at the item's end. */
   actions?: ReactNode;
   /** Opens the item. Omit while the title holds an input (inline rename). */
@@ -88,6 +102,11 @@ export interface ItemSlots {
   className?: string;
 }
 
+export interface ItemState {
+  tone: StatusTone;
+  label: string;
+}
+
 export interface ItemSelect {
   checked: boolean;
   onChange: () => void;
@@ -104,4 +123,38 @@ export function ItemTitle({ title, onActivate, activateLabel, busy, className }:
   return onActivate
     ? <ItemActivator onActivate={onActivate} label={activateLabel} disabled={busy} className={className}>{title}</ItemActivator>
     : <span className={cn('min-w-0 truncate', className)}>{title}</span>;
+}
+
+// A state in place of the leading icon: a turning ring while it runs, an amber
+// dot when it needs someone, a warning when it failed, a hollow ring for a
+// quiet stop (paused, done). Above the activator so the tooltip can show.
+const GLYPH: Record<StatusTone, ReactNode> = {
+  accent: <span className="block size-3.5 rounded-full border-2 border-solid border-accent-bg border-t-accent motion-safe:animate-spin" />,
+  warning: <span className="block size-2.5 rounded-full bg-warning shadow-[0_0_0_3px_color-mix(in_srgb,var(--warning)_18%,transparent)]" />,
+  danger: <span className="inline-flex text-danger">{Ico.warning(16)}</span>,
+  muted: <span className="block size-3 rounded-full border-2 border-solid border-ink-4" />,
+  success: <span className="block size-2 rounded-full bg-[var(--success)]" />,
+};
+
+export function ItemStateGlyph({ state }: { state: ItemState }) {
+  return (
+    <Tooltip content={state.label}>
+      <span role="img" aria-label={state.label} className="relative z-10 inline-flex size-5 items-center justify-center">
+        {GLYPH[state.tone]}
+      </span>
+    </Tooltip>
+  );
+}
+
+/** The leading slot: the select checkbox, else the state, else the icon. */
+export function ItemLeading({ leading, state, select }: Pick<ItemSlots, 'leading' | 'state' | 'select'>) {
+  if (select) {
+    return (
+      <ItemActions className="w-6 justify-center">
+        <Checkbox size="sm" checked={select.checked} onCheckedChange={select.onChange} aria-label={select.label} />
+      </ItemActions>
+    );
+  }
+  if (state) return <span className="inline-flex w-6 shrink-0 justify-center"><ItemStateGlyph state={state} /></span>;
+  return leading ? <span className="inline-flex w-6 shrink-0 justify-center text-ink-4">{leading}</span> : null;
 }

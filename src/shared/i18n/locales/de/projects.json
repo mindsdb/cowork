@@ -697,8 +697,6 @@
       "weekly": "Wöchentlich",
       "monthly": "Monatlich"
     },
-    "openProject": "{project} öffnen",
-    "descriptionWithNext": "{sentence} · nächste Ausführung {next}",
     "stop": "Stoppen",
     "run": "Ausführen",
     "pause": "Pausieren",

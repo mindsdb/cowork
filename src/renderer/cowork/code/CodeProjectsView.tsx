@@ -55,10 +55,8 @@ export function CodeProjectsView({
       description: resources.map((resource) => resource.name).join(', ') || undefined,
       onActivate: () => onOpen(project.id),
       activateLabel: t('projects.viewTasks', { name: project.name }),
-      meta: <>
-        <span>{t('projects.resourceCount', { count: resources.length })}</span>
-        <time dateTime={project.updated_at}>{compactAge(project.updated_at)}</time>
-      </>,
+      context: t('projects.resourceCount', { count: resources.length }),
+      time: <time dateTime={project.updated_at}>{compactAge(project.updated_at)}</time>,
       actions: <Menu
         trigger={<Button icon variant="subtle" size="sm" aria-label={t('projects.actionsAriaLabel', { name: project.name })}>{Ico.moreVert(14)}</Button>}
         items={projectActions(project.id, onEdit, onDelete)}

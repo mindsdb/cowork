@@ -697,8 +697,6 @@
       "weekly": "每周",
       "monthly": "每月"
     },
-    "openProject": "打开 {project}",
-    "descriptionWithNext": "{sentence} · 下次：{next}",
     "stop": "停止",
     "run": "运行",
     "pause": "暂停",
