@@ -57,7 +57,7 @@ export function TaskList({
       <div className="flex flex-wrap items-center gap-2.5 mb-3 pl-1">
         <span className="flex items-baseline gap-2">
           <span className="s-h3">{t('taskList.title')}</span>
-          <span className="font-body text-13 text-ink-4">
+          <span className="font-body text-sm text-ink-4">
             {filtered ? ts('tasks.countFiltered', { shown: visible.length, total: rows.length }) : rows.length}
           </span>
         </span>

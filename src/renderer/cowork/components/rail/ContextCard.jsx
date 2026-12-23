@@ -122,7 +122,7 @@ function MemoryRow({ entry, onOpen }) {
           {labelCategory(entry.category) || entry.name}
         </span>
         {entry.modifiedAt && (
-          <span className="text-xs text-ink-4">{compactAge(entry.modifiedAt)}</span>
+          <span className="text-sm text-ink-4">{compactAge(entry.modifiedAt)}</span>
         )}
       </button>
     </Tooltip>
@@ -179,7 +179,7 @@ function SessionAttachmentRow({
       <span className="relative inline-flex items-center justify-end flex-none min-w-4">
         {when ? (
           <span className={clsx(
-            'text-xs text-ink-4 transition-opacity',
+            'text-sm text-ink-4 transition-opacity',
             hasMenuActions && 'group-hover:opacity-0',
             menuOpen && 'opacity-0',
           )}>
@@ -237,7 +237,7 @@ function ContextFileRow({ file, onOpen, onRequestDelete, deletable = true }) {
       <span className="relative inline-flex items-center justify-end flex-none min-w-4">
         {file.modified ? (
           <span className={clsx(
-            'text-xs text-ink-4 transition-opacity',
+            'text-sm text-ink-4 transition-opacity',
             canDelete && 'group-hover:opacity-0 group-focus-within:opacity-0',
           )}>
             {compactAge(file.modified * 1000)}
@@ -809,7 +809,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
             }}
           />
           {uploadError && (
-            <p className="text-xs px-1 pb-0.5 text-danger">
+            <p className="text-sm px-1 pb-0.5 text-danger">
               {uploadError}
             </p>
           )}
@@ -936,7 +936,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
             }}
           />
           {taskUploadError && (
-            <p className="text-xs px-1 pb-0.5 text-danger">
+            <p className="text-sm px-1 pb-0.5 text-danger">
               {taskUploadError}
             </p>
           )}

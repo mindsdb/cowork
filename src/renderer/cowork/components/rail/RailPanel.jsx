@@ -10,7 +10,7 @@ import { useTranslation } from '../../../lib/i18n';
 export function RailPanel({ children, ...rest }) {
   return (
     <SidePanel floatWidth={320} {...rest}>
-      <div className="flex-1 min-h-0 flex flex-col gap-3 pt-3 px-4 pb-3 overflow-x-hidden overflow-y-auto">
+      <div className="flex-1 min-h-0 flex flex-col gap-5 pt-4 px-6 pb-4 overflow-x-hidden overflow-y-auto">
         {children}
       </div>
     </SidePanel>
