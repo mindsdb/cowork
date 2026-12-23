@@ -13,11 +13,10 @@ import { Button, Tooltip } from '../ui';
 import { cn } from '../../lib/cn';
 import { ItemCard, ListItem } from '../collection';
 import { fetchMemory, fetchArtifacts, countNonEmptyMemory } from '../../api';
-import { relativeAge } from '../../lib/formatTime';
 import { belongsToProject } from '../../lib/artifactProject';
-import SharedResourceAttribution from '../SharedResourceAttribution';
+import { isSameEmail } from '../SharedResourceAttribution';
 import SharedProjectReference from './SharedProjectReference';
-import { isReservedProject } from '../../lib/sharedResourceAccess';
+import { isReservedProject, sharedResourceAttribution } from '../../lib/sharedResourceAccess';
 import { DefaultProjectBadge, showsDefaultBadge } from './ProjectAccessTag';
 import i18n, { useTranslation } from '../../../lib/i18n';
 
@@ -39,10 +38,7 @@ function activitySummary(project, tasks) {
     return tb - ta;
   });
   const top = sorted[0];
-  return {
-    text: top?.title || i18n.t('projectCard.untitledTask', { ns: 'projects' }),
-    time: relativeAge(top?.updatedAt) || top?.subtitle || '',
-  };
+  return { text: top?.title || i18n.t('projectCard.untitledTask', { ns: 'projects' }) };
 }
 
 function useProjectStats(project, { tasks = [], scheduled = [] }) {
@@ -133,6 +129,8 @@ function useProjectSlots({
   const cardStats = visibleStats(stats);
   const summary = activitySummary(project, tasks);
   const running = tasksFor(project, tasks).filter((t) => t.status === 'active').length;
+  const { t: tl } = useTranslation('library');
+  const createdBy = sharedResourceAttribution(project)?.createdBy;
   const triggerRef = useRef(null);
   const renameInputRef = useRef(null);
   const isReserved = isReservedProject(project);
@@ -226,10 +224,9 @@ function useProjectSlots({
     leading: Ico.folder(14),
     title,
     actions: actions || undefined,
-    // The caller's default for new tasks (ENG-5823) sits with the access tag.
-    badges: sharingTag || showsDefaultBadge(project)
-      ? <>{showsDefaultBadge(project) && <DefaultProjectBadge project={project} />}{sharingTag}</>
-      : undefined,
+    // The caller's default for new tasks (ENG-5823) sits beside the name.
+    badges: showsDefaultBadge(project) ? <DefaultProjectBadge project={project} /> : undefined,
+    sharingTag,
     selected: isSelected || editing,
     busy: deleting,
     onActivate: editing ? undefined : () => onOpen?.(project),
@@ -241,20 +238,26 @@ function useProjectSlots({
       : <span className="italic text-ink-4">{t('projectCard.noActivity')}</span>,
     children: <SharedProjectReference project={project} />,
     context: cardStats.map((s) => s.label).join(' · ') || undefined,
-    meta: <SharedResourceAttribution resource={project} viewerEmail={viewerEmail} inline />,
-    time: summary?.time,
+    // Who made it says something only when it wasn't you.
+    meta: createdBy && !(viewerEmail && isSameEmail(createdBy, viewerEmail))
+      ? <span>{tl('attribution.createdBy', { name: createdBy })}</span>
+      : undefined,
   };
 }
 
 /** Grid layout: a project is a place you open and work in. */
 export function ProjectCard(props) {
-  return <ItemCard {...useProjectSlots(props)} />;
+  const { sharingTag, context, ...slots } = useProjectSlots(props);
+  // The name gets its line: who can see it leads the footer instead.
+  const footer = sharingTag || context ? <span className="inline-flex min-w-0 items-center gap-3">{sharingTag}{context}</span> : undefined;
+  return <ItemCard {...slots} context={footer} />;
 }
 
 /** List layout: one line, so the latest activity and who made it stay on
- *  the card; the row keeps its state, counts and time. */
+ *  the card; the row keeps its state and counts. */
 export function ProjectRow(props) {
-  const { description, children: _c, meta: _m, ...slots } = useProjectSlots(props);
+  const { description, children: _c, meta: _m, sharingTag, badges, ...slots } = useProjectSlots(props);
+  // A row has room beside the name for who can see it.
   // With no description line, a delete in flight says so in the context column.
-  return <ListItem {...slots} context={slots.busy ? description : slots.context} />;
+  return <ListItem {...slots} badges={badges || sharingTag ? <>{badges}{sharingTag}</> : undefined} context={slots.busy ? description : slots.context} />;
 }

@@ -175,7 +175,6 @@
       "noPermission": "You do not have permission to enable or disable this skill.",
       "ownSharedHint": "{label}. Turning it on or off changes it for everyone it's shared with."
     },
-    "updatedAge": "Updated {age}",
     "sharedBy": "Shared by {email}",
     "sharedByPrefix": "Shared by {email}. ",
     "upload": {

@@ -135,7 +135,7 @@ function useConnectionSlots({
     title,
     badges: connection.custom || badge || accessLabel || accessChoice ? (
       <>
-        {connection.custom && <Badge variant="accent" size="xs">{t('connectionCard.custom')}</Badge>}
+        {connection.custom && <Badge variant="muted" size="sm">{t('connectionCard.custom')}</Badge>}
         {badge && <Badge variant="muted" size="sm">{badge}</Badge>}
         {accessChoice && (
           <AccessTag
@@ -197,7 +197,8 @@ function useConnectionSlots({
 }
 
 export default function ConnectionCard(props) {
-  return <ItemCard as="article" {...useConnectionSlots(props)} />;
+  // Two lines of content: the card fits them rather than the grid's taller default.
+  return <ItemCard as="article" className="min-h-0" {...useConnectionSlots(props)} />;
 }
 
 export function ConnectionRow(props) {

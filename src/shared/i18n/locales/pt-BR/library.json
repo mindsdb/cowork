@@ -175,7 +175,6 @@
       "noPermission": "Você não tem permissão para ativar ou desativar esta habilidade.",
       "ownSharedHint": "{label}. Ativá-la ou desativá-la altera isso para todos com quem ela é compartilhada."
     },
-    "updatedAge": "Atualizada {age}",
     "sharedBy": "Compartilhada por {email}",
     "sharedByPrefix": "Compartilhada por {email}. ",
     "upload": {

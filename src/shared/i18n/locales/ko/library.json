@@ -175,7 +175,6 @@
       "noPermission": "이 스킬을 사용하거나 사용 중지할 권한이 없습니다.",
       "ownSharedHint": "{label}. 켜거나 끄면 공유된 모든 사용자에게 적용됩니다."
     },
-    "updatedAge": "{age} 업데이트됨",
     "sharedBy": "공유한 사람: {email}",
     "sharedByPrefix": "공유한 사람: {email}. ",
     "upload": {
