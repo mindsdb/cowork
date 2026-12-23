@@ -14,6 +14,7 @@ const hostState = vi.hoisted(() => ({ isWeb: false, isElectron: true, local: tru
 const registerArtifactFrame = vi.hoisted(() => vi.fn());
 const previewListenerUsable = vi.hoisted(() => vi.fn(async () => false));
 const forgetPreviewListener = vi.hoisted(() => vi.fn());
+const previewListenerPossible = vi.hoisted(() => vi.fn(() => false));
 const setDraftLinks = vi.hoisted(() => vi.fn());
 
 vi.mock('../../api', () => ({ mountArtifactPreview: (...a) => mountArtifactPreview(...a) }));
@@ -38,7 +39,10 @@ vi.mock('../../lib/draftLinkRules', async () => {
     draftLinksWithdrawal: vi.fn(async () => null),
   };
 });
-vi.mock('../../../lib/previewListener', () => ({ previewListenerUsable: () => previewListenerUsable() }));
+vi.mock('../../../lib/previewListener', () => ({
+  previewListenerPossible: () => previewListenerPossible(),
+  previewListenerUsable: () => previewListenerUsable(),
+}));
 vi.mock('../../../lib/draftLinks', () => ({ setDraftLinks: (...a) => setDraftLinks(...a) }));
 vi.mock('../../../lib/viewSession', () => ({
   publishedFrameCredential: (...a) => publishedFrameCredential(...a),
@@ -67,6 +71,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   Object.assign(hostState, { isWeb: false, isElectron: true, local: true, registers: false });
   previewListenerUsable.mockResolvedValue(false);
+  previewListenerPossible.mockReturnValue(false);
   clearArtifactFrameNames();
 });
 
@@ -384,6 +389,51 @@ describe('loadHtmlRevision', () => {
     await expect(loadHtmlRevision({ artifact, revisionId: 'r3' })).rejects.toBeInstanceOf(HtmlPreviewError);
     loadArtifactRevision.mockResolvedValue({ id: 'r3', content: '' });
     await expect(loadHtmlRevision({ artifact, revisionId: 'r3' })).rejects.toMatchObject({ stage: 'revision' });
+  });
+});
+
+describe('loadHtmlRevision on a desktop with the preview listener', () => {
+  const artifact = { draftUrl: '/api/v1/artifacts/drafts/p/a1/index.html' };
+  const load = () => loadHtmlRevision({ artifact, revisionId: 'r3' });
+
+  beforeEach(() => {
+    hostState.registers = true;
+    registerArtifactFrame.mockResolvedValue('named');
+    previewListenerPossible.mockReturnValue(true);
+    previewListenerUsable.mockResolvedValue(true);
+    createDraftLink.mockResolvedValue({ url: 'http://r9.localhost:41000/_t/v1.rev.sig/old/page.html' });
+    loadArtifactRevision.mockResolvedValue({ id: 'r3', content: '<html><head></head><body>x</body></html>' });
+    inlineHtmlFromApi.mockResolvedValue('<p>inlined</p>');
+  });
+
+  it("bases the document on the revision's folder on the listener, with no frame name", async () => {
+    const out = await load();
+    expect(createDraftLink).toHaveBeenCalledWith('p', 'a1', { revision: 'r3' });
+    expect(inlineHtmlFromApi).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ baseUrl: 'http://r9.localhost:41000/_t/v1.rev.sig/old/' }),
+    );
+    expect(out.frameName).toBeUndefined();
+    expect(registerArtifactFrame).not.toHaveBeenCalled();
+  });
+
+  it('shows the document with no base and no frame name when the link is refused', async () => {
+    createDraftLink.mockRejectedValue(Object.assign(new Error('nope'), { status: 404 }));
+    const out = await load();
+    expect(inlineHtmlFromApi).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ baseUrl: '' }));
+    expect(out.doc).toContain('<p>inlined</p>');
+    expect(forgetPreviewListener).toHaveBeenCalled();
+    expect(out.frameName).toBeUndefined();
+    expect(registerArtifactFrame).not.toHaveBeenCalled();
+  });
+
+  it('keeps the frame name and the usual base when the listener is not usable', async () => {
+    previewListenerUsable.mockResolvedValue(false);
+    const out = await load();
+    expect(createDraftLink).not.toHaveBeenCalled();
+    expect(registerArtifactFrame).toHaveBeenCalled();
+    expect(inlineHtmlFromApi.mock.calls[0][1]).not.toHaveProperty('baseUrl');
+    expect(out.frameName).toBe('named');
   });
 });
 
