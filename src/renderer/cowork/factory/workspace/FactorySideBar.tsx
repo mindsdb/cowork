@@ -1,5 +1,5 @@
 import type { ComponentType, MouseEvent, ReactElement } from 'react';
-import { Book, Compass, Inbox, Plus, SquareTerminal, type LucideProps } from 'lucide-react';
+import { Book, Compass, Folder, Inbox, Plug, Plus, SquareTerminal, type LucideProps } from 'lucide-react';
 
 import { useTranslation } from '../../../lib/i18n';
 import Badge from '../../components/ui/Badge';
@@ -8,7 +8,7 @@ import { Icon } from '../../components/ui/Icon';
 import Kbd from '../../components/ui/Kbd';
 import Tooltip from '../../components/ui/Tooltip';
 import { badgeText } from '../../lib/badgeText';
-import { shortcut } from '../../lib/shortcutLabel';
+import { shortcut, usesMacShortcuts } from '../../lib/shortcutLabel';
 import { hasCount } from './counts';
 import { hasView, type FactoryPage, type FactoryRow, type FactorySideBarProps } from './types';
 import './factory-workspace.css';
@@ -18,13 +18,26 @@ export const FACTORY_ROW_GLYPHS: Record<FactoryRow, ComponentType<LucideProps>> 
   agents: SquareTerminal,
   library: Book,
   coordinator: Compass,
+  projects: Folder,
+  connectors: Plug,
 };
 
 export const START_WORK_GLYPH = Plus;
 
 export const START_WORK_SHORTCUT = shortcut('N');
 
-/** Each row's name. The Inbox and the Library keep their own views' titles. */
+/** The New button's spoken name and tooltip: the page it opens, with its key. */
+export function useStartWorkName(): string {
+  const { t } = useTranslation('factory');
+  return `${t('startBox.title')} (${START_WORK_SHORTCUT})`;
+}
+
+/** The New button's key as a screen reader says it. */
+export function startWorkAriaShortcut(): string {
+  return `${usesMacShortcuts() ? 'Meta' : 'Control'}+N`;
+}
+
+/** Each row's name. The Inbox and the Library keep their own views' titles, and Projects and Connectors read as in Cowork's side bar. */
 export function useFactoryRowLabels(): Record<FactoryRow, string> {
   const { t } = useTranslation('factory');
   return {
@@ -32,6 +45,8 @@ export function useFactoryRowLabels(): Record<FactoryRow, string> {
     agents: t('workspace.agents'),
     library: t('title', { ns: 'factoryLibrary' }),
     coordinator: t('workspace.coordinator'),
+    projects: t('sidebar.nav.projects', { ns: 'shell' }),
+    connectors: t('sidebar.nav.connectors', { ns: 'shell' }),
   };
 }
 
@@ -98,6 +113,8 @@ export function useFactoryRows({
       count: null,
       countTone: 'muted',
     },
+    page('projects', null, labels.projects, null),
+    page('connectors', null, labels.connectors, null),
   ];
 }
 
@@ -130,12 +147,13 @@ export function FactorySideBar(props: FactorySideBarProps) {
   const { t } = useTranslation('factory');
   const rows = useFactoryRows(props);
   const tooltip = useRowTooltip();
+  const startName = useStartWorkName();
   const { onStartWork, groups, status } = props;
   return (
     <nav className="factory-sidebar" aria-label={t('workspace.label')} title={t('workspace.shortcuts', {
       inbox: shortcut('1'), agents: shortcut('2'), library: shortcut('3'), sidebar: shortcut('B'),
     })}>
-      {/* Start work, the rows and the groups scroll together; the status line under them stays in view above the foot. */}
+      {/* New, the rows and the groups scroll together; the status line under them stays in view above the foot. */}
       <div className="factory-sidebar__scroll">
         {onStartWork && (
           <div className="anton-sidebar__cta-wrap">
@@ -144,11 +162,13 @@ export function FactorySideBar(props: FactorySideBarProps) {
               block
               size="lg"
               onClick={onStartWork}
+              aria-label={startName}
+              aria-keyshortcuts={startWorkAriaShortcut()}
               // .btn sets a 6px gap; the nav rows use 9px.
               style={{ gap: 9 }}
             >
               <Icon of={START_WORK_GLYPH} size={14} />
-              <span className="flex-1 text-left font-medium">{t('workspace.startWork')}</span>
+              <span className="flex-1 text-left font-medium">{t('workspace.new')}</span>
               <Kbd>{START_WORK_SHORTCUT}</Kbd>
             </Button>
           </div>

@@ -489,7 +489,8 @@ test("folds Build's done steps into one chip, and wraps the buttons under them w
   await expect(list).toBeVisible();
   await expect(list.getByRole('listitem')).toHaveText([/^Build plan\s*10:18\sAM$/, /^Code\s*10:55\sAM$/]);
   await page.keyboard.press('Escape');
-  await page.setViewportSize({ width: 1200, height: 900 });
+  // 1164 leaves the page 885px beside the side bar, a width where the line has no room for the buttons.
+  await page.setViewportSize({ width: 1164, height: 900 });
   const row = await box(stage);
   const steps = await box(stage.getByRole('list', { name: 'Build’s steps' }));
   for (const name of ['Revise build', 'Stop here', /^Start review/]) {
@@ -667,9 +668,9 @@ function expectWholeRows(rows: AgentRowBox[], at: string) {
   }
 }
 
-test("shows each agent's whole name beside all four chips at 1,920, where the list is 785px", async ({ page }) => {
+test("shows each agent's whole name beside all four chips at 1,920, where the list is 787px", async ({ page }) => {
   await openFullChips(page);
-  expect(Math.abs((await box(page.locator('.factory-wi-agents'))).width - 785)).toBeLessThanOrEqual(2);
+  expect(Math.abs((await box(page.locator('.factory-wi-agents'))).width - 787)).toBeLessThanOrEqual(2);
   const rows = await agentRows(page);
   expect(rows.filter(row => row.chips === 4).map(row => row.name).sort()).toEqual(['Build', 'Plan', 'Review']);
   expectWholeRows(rows, 'at 1,920');

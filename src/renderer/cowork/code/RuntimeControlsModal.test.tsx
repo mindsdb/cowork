@@ -165,6 +165,66 @@ it('sends no effort for a no-levels task that still stores one from an earlier m
 });
 
 
+it('keeps web search off for Windows Local even with a stale saved preference', async () => {
+  const user = userEvent.setup();
+  const onApply = vi.fn(async () => {});
+  render(
+    <RuntimeControlsModal
+      open
+      windowsLocal
+      sessionId="task-1"
+      value={{
+        model: 'gpt', permission_mode: 'supervised', reasoning_effort: null,
+        service_tier: 'standard', personality: 'pragmatic', network_access: false,
+        web_search: true, additional_dirs: [],
+      }}
+      {...gptAndKimi}
+      busy={false}
+      onClose={vi.fn()}
+      onApply={onApply}
+    />,
+  );
+  const search = screen.getByRole('switch', { name: 'Web search' });
+  expect(search).toHaveAttribute('aria-disabled', 'true');
+  expect(search).not.toBeChecked();
+  await user.click(screen.getByRole('button', { name: 'Apply' }));
+  expect(onApply).toHaveBeenCalledWith(expect.objectContaining({ web_search: false }));
+});
+
+
+it('switches network access and web search separately', async () => {
+  const user = userEvent.setup();
+  const onApply = vi.fn(async () => {});
+  render(
+    <RuntimeControlsModal
+      open
+      sessionId="task-1"
+      value={{
+        model: 'gpt', permission_mode: 'supervised', reasoning_effort: null,
+        service_tier: 'standard', personality: 'pragmatic', network_access: true,
+        web_search: true, additional_dirs: [],
+      }}
+      {...gptAndKimi}
+      busy={false}
+      onClose={vi.fn()}
+      onApply={onApply}
+    />,
+  );
+  const network = screen.getByRole('switch', { name: 'Network access' });
+  const search = screen.getByRole('switch', { name: 'Web search' });
+
+  await user.click(network);
+  expect(network).not.toBeChecked();
+  expect(search).toBeChecked();
+  await user.click(search);
+  await user.click(search);
+  expect(network).not.toBeChecked();
+
+  await user.click(screen.getByRole('button', { name: 'Apply' }));
+  await waitFor(() => expect(onApply).toHaveBeenCalledWith(expect.objectContaining({ network_access: false, web_search: true })));
+});
+
+
 it('keeps the stored effort when the task model is missing from the catalog', async () => {
   const user = userEvent.setup();
   const onApply = vi.fn(async () => {});

@@ -4,11 +4,6 @@
       "count": 3
     }
   },
-  "src/renderer/MobileShellRoot.test.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/App.jsx": {
     "react-hooks/exhaustive-deps": {
       "count": 3
@@ -30,11 +25,6 @@
   "src/renderer/cowork/code/EventTimeline.tsx": {
     "react-hooks/refs": {
       "count": 13
-    }
-  },
-  "src/renderer/cowork/code/ProjectResourcesEditor.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
     }
   },
   "src/renderer/cowork/code/useCodeProjects.ts": {
@@ -60,32 +50,12 @@
       "count": 2
     }
   },
-  "src/renderer/cowork/components/AskUserCard.jsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/AttachmentThumbnail.jsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/components/Composer.jsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
     },
     "react-hooks/set-state-in-effect": {
       "count": 2
-    }
-  },
-  "src/renderer/cowork/components/RecipientField.jsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/UsageBar.jsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
     }
   },
   "src/renderer/cowork/components/artifact/ArtifactInlinePreview.jsx": {
@@ -107,11 +77,6 @@
   "src/renderer/cowork/components/artifact/LiveAppPreview.jsx": {
     "react-hooks/set-state-in-effect": {
       "count": 2
-    }
-  },
-  "src/renderer/cowork/components/artifact/comments/useArtifactCommentLayer.postMessage.test.jsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
     }
   },
   "src/renderer/cowork/components/artifact/comments/useArtifactComments.js": {
@@ -214,18 +179,8 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/components/markdown/MarkdownImage.jsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
   "src/renderer/cowork/components/project/ContextFileModal.jsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/project/ProjectCard.jsx": {
-    "react-hooks/exhaustive-deps": {
       "count": 1
     }
   },
@@ -255,12 +210,7 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/components/thinking/FirstTake.jsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/ui/Modal.test.jsx": {
+  "src/renderer/cowork/components/thinking/FirstTake.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -275,7 +225,7 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/hooks/useFold.js": {
+  "src/renderer/cowork/hooks/useFold.ts": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -311,11 +261,6 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/preview/DocumentPreview.test.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/preview/DocumentPreview.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
@@ -337,7 +282,7 @@
       "count": 1
     },
     "react-hooks/set-state-in-effect": {
-      "count": 8
+      "count": 6
     }
   },
   "src/renderer/cowork/views/CompareView.jsx": {
@@ -348,11 +293,6 @@
   "src/renderer/cowork/views/HomeView.jsx": {
     "react-hooks/set-state-in-effect": {
       "count": 7
-    }
-  },
-  "src/renderer/cowork/views/HomeView.ownWork.test.jsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 2
     }
   },
   "src/renderer/cowork/views/SkillsView.jsx": {

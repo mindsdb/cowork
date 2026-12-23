@@ -107,11 +107,11 @@ export function Radio({ value, disabled, size, variant, indicator = 'start', chi
         indicatorVariants({ size }),
         // Nudge the dot onto the first text line of a multi-line row.
         children != null && (indicator === 'start' || variant === 'card') && 'mt-0.5',
-        'border-[var(--border-strong)] bg-[var(--surface)]',
-        'group-data-[checked]:border-[var(--primary-700)] group-data-[checked]:bg-[var(--primary-700)]',
+        'border-[var(--line-2)] bg-[var(--surface)]',
+        'group-data-[checked]:border-[var(--accent-solid)] group-data-[checked]:bg-[var(--accent-solid)]',
       )}
     >
-      <BaseRadio.Indicator className="block h-1.5 w-1.5 rounded-full bg-white" />
+      <BaseRadio.Indicator className="block h-1.5 w-1.5 rounded-full bg-[var(--accent-solid-ink)]" />
     </span>
   );
   return (

@@ -151,8 +151,6 @@ export function useNewTaskDraft({
   const [sourceContexts, setSourceContextsState] = useState<SourceContext[]>([]);
   const generatedSourcePrompt = useRef('');
   const sourcePromptEdited = useRef(false);
-  const [draggingFiles, setDraggingFiles] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const modelRefreshedAt = useRef(-Infinity);
   const promptRef = useRef<HTMLTextAreaElement>(null);
   const selectedProject = projects.find((project) => project.id === selectedProjectId) || null;
@@ -202,17 +200,19 @@ export function useNewTaskDraft({
     })();
     return () => { modeRequest.current += 1; };
   }, [selectedProjectKey, workspaceModeComputer, workspaceModeFolder, workspaceModeKey]);
-  const recheckWorkspaceModes = async (setupLocal = false) => {
+  const recheckWorkspaceModes = async (setup?: 'local' | 'sandbox') => {
     if (!currentModeResponse || currentModeResponse.checking) return;
     const request = ++modeRequest.current;
     setModeResponse({ ...currentModeResponse, checking: true, error: '' });
     try {
-      const options = setupLocal
+      const options = setup === 'local'
         ? await codingApi.setupWindowsLocal(workspaceModeFolder, selectedProjectKey ?? undefined)
-        : await codingApi.workspaceModes(selectedProjectKey, workspaceModeComputer, workspaceModeFolder);
+        : setup === 'sandbox'
+          ? await codingApi.setupWindowsSandboxForFolder(workspaceModeFolder, selectedProjectKey ?? undefined)
+          : await codingApi.workspaceModes(selectedProjectKey, workspaceModeComputer, workspaceModeFolder);
       if (request !== modeRequest.current || activeModeKey.current !== workspaceModeKey) return;
       setModeResponse({ key: workspaceModeKey, options, known: true });
-      if (setupLocal && options.windows_local_ready && options.supported.includes('in_place')) {
+      if (setup === 'local' && options.windows_local_ready && options.supported.includes('in_place')) {
         setExplicitWorkspaceMode({ key: workspaceModeKey, mode: 'in_place' });
       }
       setGitInitialization(null);
@@ -220,7 +220,7 @@ export function useNewTaskDraft({
       // A retry failure must not turn a known missing prerequisite into the
       // older-server fallback, which would enable Start without Git.
       if (request === modeRequest.current && activeModeKey.current === workspaceModeKey) {
-        setModeResponse({ ...currentModeResponse, checking: false, error: i18n.t(setupLocal ? 'workspaceMode.setupFailed' : 'workspaceMode.checkFailed', { ns: 'code' }) });
+        setModeResponse({ ...currentModeResponse, checking: false, error: i18n.t(setup ? 'workspaceMode.setupFailed' : 'workspaceMode.checkFailed', { ns: 'code' }) });
       }
     }
   };
@@ -723,9 +723,6 @@ export function useNewTaskDraft({
     setAttachments,
     sourceContexts,
     setSourceContexts,
-    draggingFiles,
-    setDraggingFiles,
-    fileInputRef,
     promptRef,
     modelOptions,
     refreshModels,

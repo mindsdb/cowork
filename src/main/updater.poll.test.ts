@@ -326,6 +326,18 @@ describe('offers through main\'s entry points', () => {
     expect(state().action).toBeNull();
   });
 
+  it('a check whose shell updater never started fails rather than saying up to date', async () => {
+    const unstarted = { ...idleSnapshot, phase: 'disabled', disabledReason: 'not-initialized' };
+    runtime.checkShellAutoUpdate.mockResolvedValue(unstarted as never);
+    vi.mocked(getShellAutoUpdateSnapshot).mockReturnValue(unstarted as never);
+    vi.mocked(fetchManifest).mockResolvedValue({ shellVersion: '2.26.1.1.1' } as never);
+    expect(await checkForUpdates()).toMatchObject({ ok: false, updateAvailable: false });
+    const killed = { ...unstarted, disabledReason: 'rollout-disabled' };
+    runtime.checkShellAutoUpdate.mockResolvedValue(killed as never);
+    vi.mocked(getShellAutoUpdateSnapshot).mockReturnValue(killed as never);
+    expect(await checkForUpdates()).toMatchObject({ ok: true, updateAvailable: false });
+  });
+
   it('an offer for a newer UI found while one reloads survives the reload', async () => {
     await offerFound(uiFound);
     vi.mocked(applyUIUpdate).mockResolvedValueOnce(true);

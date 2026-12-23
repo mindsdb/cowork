@@ -1,24 +1,20 @@
-/* Start work's card on a work item the project's coordinator prepares, as
-   the prepared work item's board draws it: the ask rows' box (12px corners, the
-   surface fill and the line border), its title and the coordinator's line
-   beside Start work, then the kind and the picks the Start box's pills draw. */
+/* The first agent's card on a work item that waits for Start
+   (PreparedStartCard), as its board draws it in Normal Dark: a 12px-cornered
+   box on the surface with the line border, holding the agent and what it will
+   do, the rows of picks, and the foot with Start. */
 .factory-wi-prepared {
   display: grid;
-  gap: 10px;
-  padding: 10px 12px;
+  gap: 12px;
+  padding: 14px 16px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--surface);
 }
-.factory-wi-prepared__head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.factory-wi-prepared__title {
-  display: grid;
-  flex: 1 1 auto;
-  min-width: 0;
+/* Focus lands on the card itself after a Create, so it shows as on a pill. */
+.factory-wi-prepared:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+  box-shadow: var(--ring);
 }
 .factory-wi-prepared__name {
   margin: 0;
@@ -26,8 +22,24 @@
   font-weight: 500;
   color: var(--ink);
 }
-.factory-wi-prepared__line {
-  margin: 0;
+.factory-wi-prepared__reason {
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+/* The rows share one 88px label column, each label on its row's first line. */
+.factory-wi-prepared__rows {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+.factory-wi-prepared__label {
+  display: flex;
+  align-items: center;
+  height: 30px;
   font-size: 12px;
   color: var(--ink-3);
 }
@@ -36,20 +48,19 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-}
-.factory-wi-prepared__label {
-  margin-inline-end: 4px;
-  font-size: 12px;
-  color: var(--ink-3);
+  min-width: 0;
+  min-height: 30px;
 }
 /* The Suggested tag sits at the pill's own 6px gap from its pick, as the
    board draws it, without the Start box's extra 4px. */
 .factory-wi-prepared__picks .factory-start__suggested {
   margin-left: 0;
 }
-/* 10px more between the kind and "Runs on". */
-.factory-wi-prepared__runs-on {
-  margin-inline-start: 10px;
+/* Fix my PR's kind, which can't change. */
+.factory-wi-prepared__fixed {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink-2);
 }
 /* What keeps Start off or why the last Start started nothing, as the
    next-agent card shows it (HostedStartNotes). With nothing to show, the
@@ -61,4 +72,39 @@
 }
 .factory-wi-prepared__notes:empty {
   display: none;
+}
+.factory-wi-prepared__foot {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.factory-wi-prepared__line {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-3);
+}
+/* The page, agent or address a to-do was captured from reads as a link
+   inside its line. */
+.factory-wi-prepared__source {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.factory-wi-prepared__source:hover {
+  text-decoration: underline;
+}
+.factory-wi-prepared__source:focus-visible {
+  border-radius: 3px;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }

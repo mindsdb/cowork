@@ -104,7 +104,10 @@
     "composer": {
       "placeholder": "Ajouter un commentaire…",
       "ariaLabel": "Ajouter un commentaire",
-      "send": "Envoyer"
+      "send": "Envoyer",
+      "anchoredTo": "Sur : {label}",
+      "clearAnchor": "Commenter tout l’artefact",
+      "pickIgnored": "Envoyez ou effacez d’abord votre commentaire, puis choisissez un élément."
     },
     "panel": {
       "title": "Commentaires",
@@ -124,6 +127,8 @@
       "reportIssue": "Signaler un problème…",
       "deleteTitle": "Supprimer ce fil de commentaires ?",
       "deleteMessage": "Tout le fil de commentaires sera définitivement supprimé.",
+      "deleteReplyTitle": "Supprimer cette réponse ?",
+      "deleteReplyMessage": "La réponse sera définitivement supprimée.",
       "viewOnly": "Vous pouvez lire ces commentaires, mais pas en ajouter."
     },
     "card": {

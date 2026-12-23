@@ -10,7 +10,7 @@
   min-height: 0;
 }
 
-/* Start work, the rows and the Inbox's groups scroll; the status line after them keeps its place above the foot. */
+/* New, the rows and the Inbox's groups scroll; the status line after them keeps its place above the foot. */
 .factory-sidebar__scroll {
   display: flex;
   flex: 1 1 auto;

@@ -87,12 +87,12 @@ beforeEach(() => {
   resetSkillLibraryCache();
 });
 
-/* The project's Mode pick in the Start box comes before a kind's mode
+/* The project's Mode pick in New work item comes before a kind's mode
    (project_modes in cowork-server), so the intro says so. */
-it('says a kind’s row sets the mode a new work item starts in unless the project’s Start box kept a Mode pick', async () => {
+it('says a kind’s row sets the mode a new work item starts in unless New work item kept a Mode pick for the project', async () => {
   await renderPane();
-  expect(screen.getByText('Each kind is a skill. Its row sets Plan’s picks, with the same menus as the Start box, and the mode a new work '
-    + 'item starts in, unless the project’s Start box kept a Mode pick.')).toBeVisible();
+  expect(screen.getByText('Each kind is a skill. Its row sets Plan’s picks, with the same menus as New work item, and the mode a new work '
+    + 'item starts in, unless New work item kept a Mode pick for the project.')).toBeVisible();
 });
 
 it('focuses the requested project’s kind harness when its settings load', async () => {

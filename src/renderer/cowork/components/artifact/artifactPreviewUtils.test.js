@@ -34,7 +34,7 @@ describe('artifact preview URLs', () => {
   it('versions query-capable preview URLs', () => {
     expect(withArtifactVersion('/draft.html', 'rev-5')).toBe('/draft.html?v=rev-5');
     expect(withArtifactCommentFlag('/draft.html?v=rev-5'))
-      .toBe('/draft.html?v=rev-5&__antonComments=1');
+      .toBe('/draft.html?v=rev-5&__antonComments=2');
   });
 
   it('does not corrupt content-addressed preview URLs with query suffixes', () => {
@@ -193,7 +193,7 @@ describe('injectDraftBaseHref', () => {
   it('strips the query string and filename, keeping only the directory', () => {
     const result = injectDraftBaseHref(
       '<head></head>',
-      'https://cowork.example/api/v1/artifacts/drafts/p1/a1/report.html?v=3&__antonComments=1',
+      'https://cowork.example/api/v1/artifacts/drafts/p1/a1/report.html?v=3&__antonComments=2',
     );
 
     expect(result).toContain('<base href="https://cowork.example/api/v1/artifacts/drafts/p1/a1/">');

@@ -16,6 +16,7 @@ import { sharedTranslator } from '../../../lib/i18n';
 import type { ShownChecks } from '../start/useHostedPreflight';
 import { agent, draftPrAsk, KEPT_QUESTION, snapshot as inboxSnapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
 import { showStartedRows } from '../start/startedRows';
+import { RepositoryNotCloned } from '../start/startRequest';
 import { createSendQueueStore, returnedTo, SendQueueStoreProvider, type SendQueueStore } from '../queue/sendQueueStore';
 import type {
   FactorySendQueueBridge, ReturnedText, SendQueueSnapshot, SendTypeOutcome,
@@ -1221,6 +1222,58 @@ it("names the user's own Codex to main when an answered start launches it", asyn
   });
 });
 
+/* The ask closes with its answer, and its launch runs on: the work item's
+   page reads the mark (useStartingAgent). */
+it("keeps a Start's closed ask marked as sending until its launch ends", async () => {
+  const row = { ...open, kind: 'next_agent' as const, opened_seq: 12 };
+  let current = snapshot([row]);
+  vi.mocked(authFetch).mockImplementation(async (_url, options) => {
+    if (options?.method !== 'POST') return json(current);
+    current = snapshot([]);
+    return json({ ask_id: row.ask_id, state: 'answered' });
+  });
+  let launched: (result: unknown) => void = () => {};
+  hostedLaunch.mockReturnValue(new Promise(resolve => { launched = resolve; }));
+  const view = renderHook(() => useFactoryAsks('store'));
+  await openStream();
+  let sent: Promise<unknown> = Promise.resolve();
+  await act(async () => {
+    sent = view.result.current.answer(row.ask_id, { decision: 'start', opened_seq: 12, pick: { model: null, effort: null, ultracode: false }, memory_level: null });
+    await vi.waitFor(() => expect(hostedLaunch).toHaveBeenCalledOnce());
+  });
+  expect(view.result.current.asks[0]).toMatchObject({ ask_id: row.ask_id, state: 'answered', submitting: true });
+  await act(async () => { launched({ ok: true, agent: { sessionId: 'start-12' } }); await sent; });
+  expect(view.result.current.asks.some(ask => ask.submitting)).toBe(false);
+});
+
+/* A failed launch opens the same ask again, and the opening it failed stays
+   in the store as answered. */
+it('marks only the opening a second Start answers, never the one whose launch failed', async () => {
+  const row = { ...open, kind: 'next_agent' as const, opened_seq: 12 };
+  let current = snapshot([row]);
+  vi.mocked(authFetch).mockImplementation(async (_url, options) => {
+    if (options?.method !== 'POST') return json(current);
+    current = snapshot([]);
+    return json({ ask_id: row.ask_id, state: 'answered' });
+  });
+  const start = (opened_seq: number) => ({ decision: 'start' as const, opened_seq, pick: { model: null, effort: null, ultracode: false }, memory_level: null });
+  const view = renderHook(() => useFactoryAsks('store'));
+  await openStream();
+  const reopened = { ...row, opened_seq: 20 };
+  hostedLaunch.mockImplementationOnce(async () => { current = snapshot([reopened]); return { ok: false, refusal: { code: 'launch_failed', reason: 'spawn_failed' } }; });
+  await act(async () => { await view.result.current.answer(row.ask_id, start(12)); });
+  await vi.waitFor(() => expect(view.result.current.asks.some(ask => ask.opened_seq === 20 && ask.state === 'open')).toBe(true));
+  let launched: (result: unknown) => void = () => {};
+  hostedLaunch.mockReturnValueOnce(new Promise(resolve => { launched = resolve; }));
+  let sent: Promise<unknown> = Promise.resolve();
+  await act(async () => {
+    sent = view.result.current.answer(row.ask_id, start(20));
+    await vi.waitFor(() => expect(hostedLaunch).toHaveBeenCalledTimes(2));
+  });
+  expect(view.result.current.asks.filter(ask => ask.submitting).map(ask => ask.opened_seq)).toEqual([20]);
+  await act(async () => { launched({ ok: true, agent: { sessionId: 'start-20' } }); await sent; });
+});
+
 it('recovers a committed proposal answer when its response is lost, for the submitted opening and picks only', async () => {
   const row = { ...open, kind: 'next_agent' as const, opened_seq: 12 };
   const body = { decision: 'start' as const, opened_seq: 12, pick: { model: 'opus', effort: 'low' as const, ultracode: false }, memory_level: null };
@@ -1375,6 +1428,22 @@ it("refuses Auto's Start with the sidecar's reason when its read finds the openi
   await act(async () => { await view.result.current.answer(row.ask_id, body).catch((cause: unknown) => { refused = cause; }); });
   expect(refused).toBeInstanceOf(StartAnswerRefused);
   expect(refused).toMatchObject({ status: 409, bodyReason: 'ask_closed' });
+  expect(hostedLaunch).not.toHaveBeenCalled();
+});
+
+it('names the repositories with no checkout on this computer when the sidecar refuses a Start for them, and launches nothing', async () => {
+  const row = { ...open, kind: 'next_agent' as const, opened_seq: 12, handoff: { kind: 'next' as const, flow_agent: 'start_work' as const, report_written: true } };
+  vi.mocked(authFetch).mockImplementation(async (_url, options) => options?.method === 'POST'
+    ? json({ reason: 'repository_not_cloned', repositories: ['billing', 'web'] }, 422) : json(snapshot([row])));
+  const view = renderHook(() => useFactoryAsks('store'));
+  await openStream();
+  let refused: unknown;
+  await act(async () => {
+    await view.result.current.answer(row.ask_id, { decision: 'start', opened_seq: 12, pick: { model: null, effort: null, ultracode: false }, memory_level: null })
+      .catch((cause: unknown) => { refused = cause; });
+  });
+  expect(refused).toBeInstanceOf(RepositoryNotCloned);
+  expect(refused).toMatchObject({ repositories: ['billing', 'web'] });
   expect(hostedLaunch).not.toHaveBeenCalled();
 });
 

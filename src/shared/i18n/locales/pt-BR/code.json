@@ -532,7 +532,7 @@
     "network": {
       "title": "Acesso à rede",
       "includedWithFullAccess": "Incluído no acesso total.",
-      "description": "Permita que os comandos acessem serviços externos."
+      "description": "Permitir que os comandos acessem qualquer site sem perguntar."
     },
     "webSearch": {
       "title": "Pesquisa na web",
@@ -878,9 +878,6 @@
     "sort": "Ordenar",
     "priority": "Prioridade",
     "lastUpdated": "Última atualização",
-    "searchPlaceholder": "Encontrar uma tarefa",
-    "searchAriaLabel": "Encontrar uma tarefa de código",
-    "noMatch": "Nenhuma tarefa de código corresponde à sua busca.",
     "empty": "Inicie uma tarefa de código para manter aqui a conversa e as alterações dela.",
     "pinned": "Fixadas",
     "archived": "Arquivadas"
@@ -978,6 +975,15 @@
       "needsYou": "{count, plural, one {# tarefa precisa de você →} other {# tarefas precisam de você →}}",
       "on": "Notificações ativadas",
       "off": "Avisar quando estiver ausente"
+    },
+    "bell": {
+      "needsYou": "{count, plural, one {# tarefa precisa de você} other {# tarefas precisam de você}}",
+      "triggerNeedsYou": "Código: {count, plural, one {# tarefa precisa de você} other {# tarefas precisam de você}}",
+      "menuLabel": "Atenção do Código",
+      "trigger": "Notificações do Código",
+      "none": "Nenhuma tarefa do Código precisa de você",
+      "untitled": "Tarefa sem título",
+      "onHint": "Ativado"
     }
   },
   "catalog": {
@@ -1161,9 +1167,6 @@
     "apply": "Aplicar à tarefa"
   },
   "workItemPicker": {
-    "justNow": "Agora mesmo",
-    "hours": "{count} h",
-    "days": "{count} d",
     "ariaLabel": "Iniciar a partir de trabalho existente",
     "title": "Iniciar a partir de trabalho",
     "searchSubtitle": "Busque issues e pull requests",
@@ -1205,7 +1208,10 @@
       "tool": "usou {count, plural, one {# ferramenta} other {# ferramentas}}",
       "plan": "atualizou o plano",
       "compact": "compactou o contexto",
-      "retry": "{count, plural, one {tentou de novo uma vez} other {tentou de novo # vezes}}"
+      "retry": "{count, plural, one {tentou de novo uma vez} other {tentou de novo # vezes}}",
+      "error": "{count, plural, one {encontrou um erro} other {encontrou # erros}}",
+      "web": "{count, plural, one {pesquisou na web} other {pesquisou na web # vezes}}",
+      "denied": "{count, plural, one {# ação negada} other {# ações negadas}}"
     },
     "askedForApproval": "Pediu aprovação",
     "thoughtItThrough": "Pensou no assunto",
@@ -1226,7 +1232,9 @@
       "listing": "Listando arquivos",
       "running": "Executando {command}",
       "reconnecting": "Reconectando…",
-      "thinking": "Pensando…"
+      "thinking": "Pensando…",
+      "searchingWebFor": "Pesquisando {query} na web",
+      "searchingWeb": "Pesquisando na web"
     },
     "step": {
       "edited": "Editou",
@@ -1250,7 +1258,17 @@
       "filesWord": "arquivos",
       "ran": "Executou",
       "created": "Criou",
-      "deleted": "Excluiu"
+      "deleted": "Excluiu",
+      "somethingWentWrong": "Algo deu errado",
+      "searchedWebFor": "Pesquisou na web",
+      "searchedWeb": "Pesquisou na web",
+      "searchedPageFor": "Pesquisou em {page}",
+      "searchedThePageFor": "Pesquisou na página",
+      "opened": "Abriu",
+      "aPage": "uma página",
+      "denied": "Negado:",
+      "deniedChange": "Alteração negada:",
+      "failedChange": "Não foi possível alterar"
     }
   },
   "presentation": {
@@ -1270,12 +1288,6 @@
       "answerNeeded": "Precisa de resposta",
       "reviewPlan": "Revisar plano",
       "planning": "Planejando"
-    },
-    "relative": {
-      "now": "agora",
-      "minutes": "{count} min",
-      "hours": "{count} h",
-      "days": "{count} d"
     },
     "replaces": "substitui {skills}"
   },
@@ -1297,7 +1309,6 @@
     "defaultEffort": "Esforço padrão"
   },
   "timeline": {
-    "failed": "Falhou",
     "exitCode": "Código de saída {code}",
     "failedCount": "{count, plural, one {# falhou} other {# falharam}}",
     "workedFor": "Trabalhou por {duration}",
@@ -1315,7 +1326,6 @@
       "preparing": "O agente está preparando um plano…"
     },
     "childWork": {
-      "ariaLabel": "Trabalho paralelo do Codex",
       "label": "Trabalho paralelo",
       "worker": "Processo do Codex",
       "working": "Trabalhando",
@@ -1544,10 +1554,7 @@
     "openIsolatedCopy": "Abrir cópia isolada",
     "forkTask": "Bifurcar tarefa",
     "taskSettings": "Configurações da tarefa",
-    "detailsMenuAriaLabel": "Cópia de trabalho e detalhes da tarefa",
-    "showDetailsAriaLabel": "Mostrar detalhes da tarefa para {label}",
     "details": {
-      "title": "Configuração da tarefa",
       "files": "Arquivos",
       "branch": "Branch",
       "computer": "Computador",
@@ -1569,8 +1576,11 @@
     "files": "Arquivos",
     "terminal": "Terminal",
     "reviewChanges": "Revisar alterações",
-    "review": "Revisar",
     "taskActionsAriaLabel": "Ações da tarefa de código",
+    "allTasksIn": "Todas as tarefas de {name}",
+    "allTasks": "Todas as tarefas",
+    "detailsMenuShortAriaLabel": "Detalhes da tarefa",
+    "showDetailsShortAriaLabel": "Mostrar detalhes da tarefa",
     "localFolder": "{count, plural, one {Local · sua pasta} other {Local · suas # pastas}}",
     "openYourFolder": "Abrir sua pasta"
   },
@@ -1652,11 +1662,20 @@
       "elevated": {
         "label": "Acesso elevado",
         "question": "Aprovar a ação elevada?"
+      },
+      "site": {
+        "label": "Site",
+        "question": "Conectar a este site?"
       }
     },
     "deny": "Negar",
     "alwaysAllow": "Sempre permitir",
     "alwaysAllowTooltip": "Permitir isto agora e os comandos indicados abaixo pelo resto desta tarefa",
+    "site": {
+      "allowForTask": "Permitir nesta tarefa",
+      "allowForTaskTooltip": "Permitir este site pelo resto desta tarefa",
+      "note": "Os comandos podem enviar dados a este site, inclusive arquivos que conseguem ler. Permitir uma vez vale até o fim deste turno."
+    },
     "label": "Aprovação necessária",
     "kind": "Aprovação",
     "allowOnce": "Permitir uma vez",
@@ -1675,6 +1694,7 @@
         "delete": "Excluir"
       },
       "writeRoot": "O Codex também pede para gravar em qualquer lugar desta pasta pelo resto da tarefa:",
+      "command": "Este comando solicita as seguintes permissões:",
       "paths": "Permitir dá ao agente este acesso durante este turno:",
       "access": {
         "read": "Leitura",
@@ -1718,7 +1738,8 @@
       "inPlaceUnsupportedPlatform": "Trabalhar na pasta original ainda não está disponível nesta plataforma. Escolha Worktree.",
       "inPlaceOtherComputer": "Tarefas em outro computador são executadas em uma worktree isolada. Escolha Worktree.",
       "sharedRepository": "Duas pastas do projeto estão no mesmo repositório, então não podem trabalhar as duas diretamente na pasta. Escolha Worktree.",
-      "gitUnavailable": "As tarefas de código no Windows exigem Git. Instale o Git para Windows e verifique novamente. Se você escolheu um local de instalação personalizado, adicione o Git ao PATH e reinicie o app."
+      "gitUnavailable": "As tarefas de código no Windows exigem Git. Instale o Git para Windows e verifique novamente. Se você escolheu um local de instalação personalizado, adicione o Git ao PATH e reinicie o app.",
+      "windowsSandboxSetup": "O Code precisa da aprovação de um administrador, uma única vez, para configurar o sandbox no Windows."
     },
     "setupLocal": "Configurar Local",
     "setupNotice": "Trabalhe nesta pasta sem Git. O Windows pode solicitar aprovação de administrador.",
@@ -1729,6 +1750,7 @@
     "sandboxOnly": "Escolha um nível de permissão com sandbox para o modo Local.",
     "installGitWindows": "Instalar Git para Windows",
     "checkAgain": "Verificar novamente",
-    "checkFailed": "Não foi possível verificar se o Git está disponível. Tente novamente."
+    "checkFailed": "Não foi possível verificar se o Git está disponível. Tente novamente.",
+    "setupSandbox": "Configurar sandbox"
   }
 }

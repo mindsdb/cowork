@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Toast } from '@base-ui/react/toast';
 import { useNativeOverlay } from '../../lib/nativeOverlay';
 import { ChevronLeft, ChevronRight, Folder, MoreHorizontal } from 'lucide-react';
@@ -21,7 +21,6 @@ import { useNativeWorkspaceClose } from './useWorkspaceRestore';
 import { agentRuns } from '../inbox/inboxModel';
 import { agentTitle } from '../agents/agentsLabels';
 import { WorkItemGlyph } from '../parts/glyphs';
-import { FactoryStartColumn } from './FactoryStartColumn';
 import { ResizeHandle } from './ResizeHandle';
 import type { FactoryPage, FactoryWorkspaceProps, ViewRenderContext } from './types';
 import { WorkspaceBarMenuContext, WorkspaceViewContext, WorkspaceViewShownContext } from './workspaceViewContext';
@@ -108,7 +107,7 @@ function keptOrder(previous: readonly string[], views: readonly Mounted[]): read
 }
 
 export function FactoryWorkspace({ tabs, getTabEntry, renderRoute, describeRoute, keysActive, onOpenList, onOpenSearch, onToggleSidebar,
-  onStartWork, modeSwitch, startBox, terminal, shown = true }: FactoryWorkspaceProps) {
+  onStartWork, modeSwitch, terminal, shown = true }: FactoryWorkspaceProps) {
   const { t } = useTranslation('factory');
   const labels = useFactoryRowLabels();
   /* One height with the Terminal panel in Cowork and Code. */
@@ -134,8 +133,9 @@ export function FactoryWorkspace({ tabs, getTabEntry, renderRoute, describeRoute
     const name = describeRoute?.(route)?.title ?? route.title;
     if (name) return name;
     switch (route.kind) {
-      case 'agents': case 'library': case 'inbox': return rowTitle(route.kind);
-      case 'start': return t('workspace.startWork');
+      case 'agents': case 'library': case 'inbox': case 'projects': return rowTitle(route.kind);
+      case 'connectors': return t('connections.title', { ns: 'library' });
+      case 'start': return t('startBox.title');
       default: return t(`workspace.${route.kind}`);
     }
   };
@@ -270,7 +270,7 @@ export function FactoryWorkspace({ tabs, getTabEntry, renderRoute, describeRoute
   ];
 
   const inboxMenuItems = (start: () => void): MenuItem[] => [
-    { key: 'start', icon: <Icon of={START_WORK_GLYPH} size={16} />, label: t('workspace.startWork'), hint: START_WORK_SHORTCUT, onClick: start },
+    { key: 'start', icon: <Icon of={START_WORK_GLYPH} size={16} />, label: t('startBox.title'), hint: START_WORK_SHORTCUT, onClick: start },
   ];
 
   /* The breadcrumb: the work item, project or list the view belongs to, as a
@@ -308,10 +308,6 @@ export function FactoryWorkspace({ tabs, getTabEntry, renderRoute, describeRoute
         <Icon of={MoreHorizontal} size={16} />
       </button>}
     </nav>;
-  };
-  const slot = (route: WorkspaceRoute, context: ViewRenderContext): ReactNode => {
-    if (route.kind !== 'welcome') return <PanelLookProvider value={panelLook(context.visible)}>{renderRoute(route, context)}</PanelLookProvider>;
-    return <FactoryStartColumn title={t('workspace.welcomeTitle')}>{startBox}</FactoryStartColumn>;
   };
   const back = stepTarget(layout, activeKey, -1) >= 0;
   const forward = stepTarget(layout, activeKey, 1) >= 0;
@@ -383,7 +379,7 @@ export function FactoryWorkspace({ tabs, getTabEntry, renderRoute, describeRoute
               <WorkspaceViewContext.Provider value={key}>
                 <WorkspaceViewShownContext.Provider value={visible}>
                   <WorkspaceBarMenuContext.Provider value={visible ? barMenuSlot : null}>
-                    {slot(route, context)}
+                    <PanelLookProvider value={panelLook(context.visible)}>{renderRoute(route, context)}</PanelLookProvider>
                   </WorkspaceBarMenuContext.Provider>
                 </WorkspaceViewShownContext.Provider>
               </WorkspaceViewContext.Provider>
