@@ -1739,12 +1739,12 @@ function preparedRow({ harness, model }: AskFirstCell): ResolvedStartPrefill {
 
 /* What the sidecar answers a cell's page through fetch: the remembered Ask
    in the Inbox that an older build read from the claude-ask-first route,
-   where off answers off and a cell with none answers nothing, and on Start
-   work's prepared card the kind's row, which names the cell's model. The
-   older build kept the answer it read in rememberedAskFirst.ts, which each
-   cell drops first, so that every cell reads its own. Neither the base
-   column's build nor this one has that module or reads that route, so a
-   remembered answer reaches nothing, which both columns show. */
+   where off answers off and a cell with none answers nothing, and on Plan's
+   prepared card the kind's row, which names the cell's model. The older
+   build kept the answer it read in rememberedAskFirst.ts, which each cell
+   drops first, so that every cell reads its own. Neither the base column's
+   build nor this one has that module or reads that route, so a remembered
+   answer reaches nothing, which both columns show. */
 async function answerSidecar(cell: AskFirstCell): Promise<{ restore: () => void }> {
   const remembered = import.meta.glob<{ resetRememberedAskFirstForTests: () => void }>('./rememberedAskFirst.ts');
   for (const load of Object.values(remembered)) (await load()).resetRememberedAskFirstForTests();

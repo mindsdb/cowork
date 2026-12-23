@@ -99,7 +99,7 @@ describe('inline artifact banner thumbnail for an image artifact', () => {
     // "Preview" for anything the in-app modal can render — images included.
     await user.click(screen.getByRole('button', { name: 'Preview' }));
 
-    const dialog = await screen.findByRole('dialog');
-    await within(dialog).findByRole('img', { name: 'MindsDB logo' });
+    const pane = await screen.findByRole('region', { name: 'MindsDB logo' });
+    await within(pane).findByRole('img', { name: 'MindsDB logo' });
   });
 });

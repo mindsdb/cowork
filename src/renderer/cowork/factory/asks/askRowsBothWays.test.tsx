@@ -128,7 +128,7 @@ function column(sha: string): Column {
   return JSON.parse(readFileSync(fixture(sha), 'utf8')) as Column;
 }
 
-it('keeps every ask that waits on you a row, and leaves each closed ask that waits on nothing to History', () => {
+it('keeps every ask that needs you a row, and leaves each closed ask that waits on nothing to History', () => {
   const cells = Object.fromEntries(CELLS.map(cell => [cell.id, placement(cell)]));
   const capture = process.env.ASK_ROWS_CAPTURE;
   if (capture) {
@@ -142,7 +142,7 @@ it('keeps every ask that waits on you a row, and leaves each closed ask that wai
   expect(cells).toEqual(head);
   /* Each column holds every cell. */
   expect(Object.keys(base).sort()).toEqual(CELLS.map(cell => cell.id).sort());
-  /* Nothing that waits on you leaves the rows. */
+  /* Nothing that needs you leaves the rows. */
   expect(CELLS.filter(cell => cell.waits && head[cell.id] !== 'row').map(cell => cell.id)).toEqual([]);
   /* A row the base showed stays a row, unless its ask closed and nothing waits. */
   expect(CELLS.filter(cell => base[cell.id] === 'row' && head[cell.id] !== 'row' && (cell.waits || cell.ask.state === 'open'))

@@ -206,6 +206,21 @@ it("counts an ask of no listed agent on its own, beside an agent that works", as
   expect(within(dialog).getAllByRole('listitem').map(row => row.textContent)).toEqual(['Plan waits for approval', 'Build is still running.']);
 });
 
+it.each([
+  ['works', 'working', 'Build is still running.'],
+  ['needs the user for something else', 'needs_you', 'Build needs you.'],
+] as const)("lists a question on a page on its own while the agent that wrote the page %s", async (_case, doing, line) => {
+  const asks = [ask('page-question', { kind: 'question', session_id: 'build-12', work_item_id: ids[0], page_id: 'pr-812' }),
+    ask('question-12', { kind: 'question', session_id: 'build-12', work_item_id: ids[0] })];
+  reply({ needs_confirm: true, confirmation_token: 'checked-1', running_agents: [{ ...findings.running_agents![0], doing }],
+    open_asks: [{ work_item_id: ids[0], ask_id: 'page-question', session_id: 'build-12', summary: 'Is this table right?' },
+      ...doing === 'needs_you' ? [{ work_item_id: ids[0], ask_id: 'question-12', session_id: 'build-12', summary: 'Retry 3 or 5 times?' }] : []] });
+  render(host(latest, false, 'account-a', true, snapshot({ work_items: items, open_asks: asks })));
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  const dialog = await screen.findByRole('dialog');
+  expect(within(dialog).getAllByRole('listitem').map(row => row.textContent)).toEqual(['Is this table right?', line]);
+});
+
 it('reads an agent from a sidecar that names no reason as working, and refuses a reason it does not know', async () => {
   const body = await response({ running_agents: [findings.running_agents![0]] }).json() as { running_agents: Record<string, unknown>[] };
   const [{ doing: _doing, ...unnamed }] = body.running_agents;

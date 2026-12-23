@@ -11,6 +11,8 @@ interface AntonTronAPI {
   supportsDocumentPreview?: boolean;
   /** The name to mount an artifact frame with, on shells that scope artifact frames to their own routes. */
   registerArtifactFrame?: (url: string) => Promise<string | null>;
+  /** True on shells that keep preview listener requests off proxies and out of the OS browser. */
+  supportsPreviewListener?: boolean;
   /** True on shells whose main process hosts the in-app browser. */
   supportsInAppBrowser?: boolean;
   browser?: import('../shared/browser-contract').InAppBrowserBridge;

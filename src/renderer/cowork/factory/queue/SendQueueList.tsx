@@ -9,7 +9,7 @@
  * (agentTitle), such as "Build", and by the handle desktop main names, such
  * as build-3f9a1c2e, only while the Inbox snapshot doesn't list the agent.
  */
-import { Fragment, useEffect, useId, useState } from 'react';
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { isOneOf, type TraySendRowNote } from '../../../../shared/factory-contract';
 import { FIXED_LINE_BOXES, type QueuedItem as QueuedItemRecord } from '../../../../shared/factory-send-queue';
 import { useTranslation } from '../../../lib/i18n';
@@ -18,7 +18,7 @@ import type { InboxAgent, WatchCause } from '../inbox/inboxModel';
 import { trayMarkdown } from '../library/trayMarkdown';
 import { writerWatchCause } from '../library/trayModel';
 import { listTraySends } from '../library/trayRequests';
-import { NoticeLine, OffLine, QueuedActions, QueuedNotesEditor, QueuedTextEditor, ReasonLine, useEditButton, useOffLine } from './QueuedItem';
+import { focusIfLost, NoticeLine, OffLine, QueuedActions, QueuedNotesEditor, QueuedTextEditor, ReasonLine, useMoreButton, useOffLine, type QueueAct } from './QueuedItem';
 import { NoteResumeButton, offersNoteResume, type NoteResumeRow } from '../resume/NoteResumeButton';
 import { queuedWords } from './queueModel';
 import { queueOf, useSendQueue, type SendQueueStore } from './sendQueueStore';
@@ -81,8 +81,57 @@ function useShownNotes(item: QueuedItemRecord): readonly TraySendRowNote[] | nul
   return notes;
 }
 
-function QueueRow({ item, agent, store, watchCause, resume }: {
-  item: QueuedItemRecord; agent: string; store: SendQueueStore; watchCause: WatchCause | null;
+/* An item's words, whole, in a box that scrolls once they run past its
+   height (send-queue.css). While it scrolls it is a tab stop with a name, so
+   the keyboard can scroll it, as ScrollBox is; words that fit take none. */
+function QueuedWords({ words, agent }: { words: readonly string[]; agent: string }) {
+  const { t } = useTranslation('factory');
+  const box = useRef<HTMLParagraphElement>(null);
+  const [scrolls, setScrolls] = useState(false);
+  const all = words.join('\n');
+  useEffect(() => {
+    const node = box.current;
+    if (!node) return undefined;
+    const measure = () => setScrolls(node.scrollHeight > node.clientHeight + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [all]);
+  const stop = scrolls ? { tabIndex: 0, role: 'group', 'aria-label': t('sendQueue.textLabel', { agent }) } : null;
+  return <p ref={box} className="factory-send-queue__text" title={all || undefined} {...stop}>
+    {words.map((said, index) => <Fragment key={index}>{index > 0 && ' '}<q>{said}</q></Fragment>)}
+  </p>;
+}
+
+/* Moves focus to the next item's ⋯ button, or the last one's, once the
+   user's Remove, Send now or Send anyway took its own item and its buttons
+   with it. An action that left the item queued moves no focus when the item
+   goes later. */
+function useFocusAfterLeave(items: readonly QueuedItemRecord[], act: QueueAct) {
+  const list = useRef<HTMLOListElement>(null);
+  const leaving = useRef<{ id: string; index: number } | null>(null);
+  useLayoutEffect(() => {
+    const gone = leaving.current;
+    if (!gone || items.some(item => item.id === gone.id)) return;
+    leaving.current = null;
+    const row = list.current?.children[Math.min(gone.index, items.length - 1)];
+    focusIfLost(row?.querySelector<HTMLElement>('[aria-haspopup="menu"]'));
+  }, [items]);
+  const actThenFocus: QueueAct = async action => {
+    if (action.action !== 'remove' && action.action !== 'send_now' && action.action !== 'send_anyway') return act(action);
+    leaving.current = { id: action.id, index: items.findIndex(item => item.id === action.id) };
+    const outcome = await act(action);
+    if (outcome.kind !== 'removed' && outcome.kind !== 'typed' && leaving.current?.id === action.id) leaving.current = null;
+    return outcome;
+  };
+  return { list, act: actThenFocus };
+}
+
+const NO_ITEMS: readonly QueuedItemRecord[] = [];
+
+function QueueRow({ item, agent, store, act, watchCause, resume }: {
+  item: QueuedItemRecord; agent: string; store: SendQueueStore; act: QueueAct; watchCause: WatchCause | null;
   /* The agent's row when its note Resume applies (offersNoteResume), else null. */
   resume: NoteResumeRow | null;
 }) {
@@ -90,7 +139,7 @@ function QueueRow({ item, agent, store, watchCause, resume }: {
   /* Edit's state: closed, a text send's editor, or a tray send's editor
      over the notes read when Edit was pressed. */
   const [editing, setEditing] = useState<'text' | readonly TraySendRowNote[] | null>(null);
-  const editButton = useEditButton(editing !== null);
+  const moreButton = useMoreButton(editing !== null);
   const typing = item.typing === true;
   /* The row offers its actions while no editor is open and the item isn't
      typing, and the line that says why Send now stays off goes with them. */
@@ -118,26 +167,26 @@ function QueueRow({ item, agent, store, watchCause, resume }: {
   }
 
   return <li data-queued-id={item.id} data-reason={item.reason} data-typing={typing ? '' : undefined}>
-    <div className="code-prompt-queue__item">
-      <p title={words.join('\n') || undefined}>
-        {words.map((said, index) => <Fragment key={index}>{index > 0 && ' '}<q>{said}</q></Fragment>)}
-      </p>
-      {item.kind === 'tray' && <small>{t('sendQueue.itemNotes', { count: item.noteCount })}</small>}
-      {offers && <div className="code-prompt-queue__actions">
-        <QueuedActions id={item.id} reason={item.reason} screen={item.screen} cause={item.cause}
+    <div className="factory-send-queue__item">
+      <div className="factory-send-queue__said">
+        <QueuedWords words={words} agent={agent} />
+        {typing
+          ? <p className="factory-send-queue__line">{t('sendQueue.sending')}</p>
+          : item.reason === 'stopped' && resume
+            ? <div className="factory-send-queue__hold">
+              <ReasonLine reason={item.reason} agent={agent} watchCause={watchCause} screen={item.screen} cause={item.cause} />
+              <NoteResumeButton agent={resume} name={agent} size="xs" />
+            </div>
+            : <ReasonLine reason={item.reason} agent={agent} watchCause={watchCause} screen={item.screen} cause={item.cause} />}
+        {offers && <OffLine line={off} />}
+      </div>
+      {(offers || item.kind === 'tray') && <div className="factory-send-queue__actions">
+        {item.kind === 'tray' && <small>{t('sendQueue.itemNotes', { count: item.noteCount })}</small>}
+        {offers && <QueuedActions id={item.id} reason={item.reason} screen={item.screen} cause={item.cause}
           sendNowOff={item.sendNowOff} off={off} markdown={markdown}
-          onEdit={item.kind === 'text' && isOneOf(FIXED_LINE_BOXES, item.box) ? undefined : () => { void edit(); }} editButton={editButton} />
+          onEdit={item.kind === 'text' && isOneOf(FIXED_LINE_BOXES, item.box) ? undefined : () => { void edit(); }} moreButton={moreButton} act={act} />}
       </div>}
     </div>
-    {typing
-      ? <p className="factory-send-queue__line">{t('sendQueue.sending')}</p>
-      : item.reason === 'stopped' && resume
-        ? <div className="factory-send-queue__hold">
-          <ReasonLine reason={item.reason} agent={agent} watchCause={watchCause} screen={item.screen} cause={item.cause} />
-          <NoteResumeButton agent={resume} name={agent} size="xs" />
-        </div>
-        : <ReasonLine reason={item.reason} agent={agent} watchCause={watchCause} screen={item.screen} cause={item.cause} />}
-    {offers && <OffLine line={off} />}
     {editing === 'text' && item.kind === 'text'
       && <QueuedTextEditor id={item.id} text={item.text} agent={agent} onDone={() => setEditing(null)} />}
     {editing !== null && editing !== 'text'
@@ -163,6 +212,7 @@ export function SendQueueList({ sessionId, session, offersResume = true, classNa
   const { store, state } = useSendQueue();
   const headingId = useId();
   const queue = sessionId ? queueOf(state, sessionId) : null;
+  const { list, act } = useFocusAfterLeave(queue?.items ?? NO_ITEMS, store.act);
   if (!queue) return null;
   const watchCause = writerWatchCause(session ?? null);
   const agent = session ? agentTitle(t, session) : queue.agentName;
@@ -170,8 +220,8 @@ export function SendQueueList({ sessionId, session, offersResume = true, classNa
   return <section className={className ? `factory-send-queue ${className}` : 'factory-send-queue'} aria-labelledby={headingId}
     data-send-queue={queue.sessionId}>
     <h3 id={headingId} className="factory-send-queue__heading">{t('sendQueue.heading', { agent })}</h3>
-    <ol className="factory-send-queue__items">
-      {queue.items.map(item => <QueueRow key={item.id} item={item} agent={agent} store={store} watchCause={watchCause} resume={resume} />)}
+    <ol ref={list} className="factory-send-queue__items">
+      {queue.items.map(item => <QueueRow key={item.id} item={item} agent={agent} store={store} act={act} watchCause={watchCause} resume={resume} />)}
     </ol>
   </section>;
 }

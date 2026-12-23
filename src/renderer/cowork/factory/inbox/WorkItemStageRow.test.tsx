@@ -1,5 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HostedAgentInfo, ResumeResult } from '../../../../shared/factory-launch';
 import { factoryLaunch } from '../../../platform/host';
@@ -119,6 +121,7 @@ describe('steps declared by the launched skill', () => {
     show({ entry: source === 'receipt' ? { ...entry, asks: [open] } : entry, agent: row,
       events: source === 'history' ? events : [], windowSkillStops: source === 'receipt' ? [receipt] : [] });
     expect(region().querySelector('.factory-stage-row__words')).toHaveTextContent(/^Plan·Working$/);
+    expect(region().querySelector('.factory-dot')).toHaveAttribute('data-state', 'working');
     await userEvent.click(within(region()).getByRole('button', { name: 'Plan’s steps' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Plan’s steps' }));
     expect(dialog.getAllByRole('listitem').map(row => row.textContent)).toEqual(['DraftDone', 'DesignDone', 'Sign-off']);
@@ -137,11 +140,17 @@ describe('steps declared by the launched skill', () => {
     expect(done.map(step => step.querySelector('.factory-stage-row__fold-name')?.textContent)).toEqual(['Draft', 'Design']);
   });
 
-  it('leaves the current work unnamed while a fresh read loads the stop answer', () => {
-    const running = { ...plan, state: 'working', group: 'working' } as const;
+  it('leaves the current work unnamed after the user approved the stop, before the history loads', () => {
+    const running = { ...plan, state: 'working', group: 'working', approved_stops: ['ux'] } as const;
     show({ entry: entryOf(running, item), agent: running });
     expect(region().querySelector('.factory-stage-row__words')).toHaveTextContent(/^Plan·Working$/);
     expect(within(region()).getByRole('button', { name: 'Plan’s steps' })).toBeVisible();
+  });
+
+  it('names the stop of an agent that works there again while nobody approved it', () => {
+    const running = { ...plan, state: 'working', group: 'working', approved_stops: [] } as const;
+    show({ entry: entryOf(running, item), agent: running });
+    expect(region().querySelector('.factory-stage-row__words')).toHaveTextContent(/^Plan·Design·Working$/);
   });
 
   it('opens the ordered list from the current step of a working stage', async () => {
@@ -149,9 +158,62 @@ describe('steps declared by the launched skill', () => {
       stage_steps: definitions.map(step => step.id === 'ux' ? { ...step, kind: 'work' as const } : step) } as const;
     show({ entry: entryOf(running, item), agent: running });
     expect(region().querySelector('.factory-stage-row__words')).toHaveTextContent('Plan·Design·Working');
-    await userEvent.click(within(region()).getByRole('button', { name: 'Plan’s steps' }));
+    /* The name starts with the words the button shows, so a voice command that says them presses it. */
+    await userEvent.click(within(region()).getByRole('button', { name: 'Design, Plan’s steps' }));
     const list = within(await screen.findByRole('dialog', { name: 'Plan’s steps' })).getAllByRole('listitem');
     expect(list.map(row => row.textContent)).toEqual(['DraftDone', 'DesignWorking', 'Sign-off']);
+  });
+
+  it('reads a stop the user never approved Stopped in a closed work item, beside the stage’s Done', () => {
+    const over = { ...plan, state: 'done', group: 'ended' } as const;
+    show({ entry: entryOf(over, { ...item, state: 'done' }), agent: over });
+    expect(region().querySelector('.factory-stage-row__words')).toHaveTextContent(/^Plan·Done/);
+    expect(stepsOf('Plan').map(step => step.textContent)).toEqual(['Draft', 'DesignStopped', 'Sign-off']);
+  });
+
+  describe('more steps than the row has room for', () => {
+    const many = [...definitions.slice(0, 2), ...Array.from({ length: 9 }, (_, index) =>
+      ({ id: 'more-' + index, label: 'More ' + index, kind: 'work' as const })), definitions[2]];
+    /* The width of every chip against the width of the row. */
+    const widths = (list: number, room: number) => Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+      configurable: true, get(this: HTMLElement) { return this.tagName === 'OL' ? list : room; } });
+
+    it.each([
+      ['waits', {}, 'DesignNeeds you'],
+      ['is stopped', { state: 'stopped', group: 'stopped' }, 'DesignStopped'],
+    ] as const)('opens every step, Sign-off included, from a button after the line while the agent %s', async (_, fields, current) => {
+      widths(1400, 600);
+      const row = { ...plan, stage_steps: many, ...fields };
+      const stop = ask('step-1', { kind: 'skill_stop', skill_step_id: 'ux', session_id: plan.session_id, work_item_id: ID, opened_seq: 9 });
+      show({ entry: { ...entryOf(row, item), asks: row.group === 'needs_you' ? [stop] : [] }, agent: row });
+      const button = within(region()).getByRole('button', { name: '12 steps, Plan’s steps' });
+      /* The room clips what it holds, so the button sits outside it. */
+      expect(button.closest('.factory-stage-row__steps-room')).toBeNull();
+      await userEvent.click(button);
+      const list = within(await screen.findByRole('dialog', { name: 'Plan’s steps' })).getAllByRole('listitem');
+      expect(list).toHaveLength(12);
+      expect(list[1]).toHaveTextContent(current);
+      expect(list.at(-1)).toHaveTextContent('Sign-off');
+    });
+
+    it('draws no button while the line fits, or for a stage whose skill declares no step', () => {
+      const named = { name: /^\d+ steps, / };
+      widths(600, 600);
+      const row = { ...plan, stage_steps: many };
+      show({ entry: entryOf(row, item), agent: row });
+      expect(within(region()).queryByRole('button', named)).toBeNull();
+      cleanup();
+      widths(1400, 600);
+      show({ entry: { ...entryOf(waiting), asks: [question] }, agent: waiting });
+      expect(within(region()).queryByRole('button', named)).toBeNull();
+    });
+  });
+
+  it('draws the focus ring of a step button inside its edge, where the boxes that clip the row can’t cut it', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/renderer/cowork/factory/inbox/work-item-stage-row.css'), 'utf8');
+    const ring = /button\.factory-stage-row__step:focus-visible \{([^}]*)\}/.exec(css)?.[1];
+    expect(ring).toMatch(/outline: 2px solid/);
+    expect(ring).toMatch(/outline-offset: -2px;/);
   });
 });
 
@@ -310,6 +372,23 @@ describe('the stage row', () => {
     expect(await screen.findByRole('dialog', { name: 'What Build asks' })).toBeVisible();
   });
 
+  /* Start or End on a stage that still owes its stop's approval goes to that stop's card. */
+  it("opens the answers on the ask a page control goes to, once per request", async () => {
+    const entry = { ...entryOf(waiting), asks: [question] };
+    const answerRequest = { askId: question.ask_id };
+    const row = (request: { askId: string } | null) => <WorkItemStageRow entry={entry} agent={waiting} events={[]} answers={ANSWERS} live answerRequest={request} />;
+    const view = render(row({ askId: 'another-ask' }));
+    expect(answers()).toBeNull();
+    view.rerender(row(answerRequest));
+    expect(await screen.findByRole('dialog', { name: 'What Build asks' })).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    await vi.waitFor(() => expect(answers()).toBeNull());
+    view.rerender(row(answerRequest));
+    expect(answers()).toBeNull();
+    view.rerender(row({ ...answerRequest }));
+    expect(await screen.findByRole('dialog', { name: 'What Build asks' })).toBeVisible();
+  });
+
   it("leaves the answers closed for a notification that names another ask, whose card stays under the row", async () => {
     const plan = ask('plan', { kind: 'plan_review', session_id: 'build', work_item_id: ID, opened_seq: 1, summary: 'Approve Build’s plan?' });
     const notification = { kind: 'work-item', workItemId: ID, askId: plan.ask_id } as WorkItemNotification;
@@ -379,7 +458,7 @@ describe('the stage row', () => {
     it('shows the refused plan once below the steps, including while Answer is open', async () => {
       const plan = ask('plan', { kind: 'plan_review', session_id: 'build', work_item_id: ID, opened_seq: 1, summary: 'Test the retry.' });
       const refused = { ...plan, refused_at: '2026-12-08T13:11:00Z' };
-      const words = 'An approval for this plan came from outside this window. Cowork refused it, and the plan still waits for you.';
+      const words = 'An approval for this plan came from outside this window. Cowork refused it, and the plan still needs you.';
       const next = ask('another', { session_id: 'build', opened_seq: 2, work_item_id: ID, refused_at: refused.refused_at });
       /* The stage's own line, under its steps; another ask's row under the row has its own. */
       const stageLine = () => region().querySelector<HTMLElement>(':scope > .factory-ask-refused');
@@ -539,6 +618,20 @@ describe('the stage row', () => {
     expect(region()).toHaveTextContent('Build·Code·Sent back');
     expect(within(region()).queryByRole('button', { name: 'Resume Build' })).toBeNull();
     expect(stepsOf('Build')[1]).toHaveTextContent('CodeSent back');
+  });
+
+  it("reads Review's row as Stopped, with no action, while the redo of Build's work it sent back waits on Start", () => {
+    const review = agent('review', ID, { flow_agent: 'review', group: 'stopped', state: 'stopped', action_code: 'resume', line_code: null });
+    const redo = ask('r1', { kind: 'next_agent', session_id: 'review', work_item_id: ID,
+      proposal: { harness: 'claude_code', effort: 'high', flow_agent: 'build', launch_mode: 'own_login', model: null, ultracode: false,
+        start_line: 'Build it again.', proposed_by_session_id: null, proposed_by_name: null },
+      handoff: { kind: 'next', flow_agent: 'review', report_written: true, sent_back: 'waits' } });
+    const [entry] = buildEntries(snapshot({ open_asks: [redo], sessions: [agent('build', ID, { group: 'ended', state: 'done' }), review],
+      work_items: [workItem(12, { flow_step: 'review', agent_step: null, session_ids: ['build', 'review'] })] }));
+    show({ entry, agent: entry.agents.find(row => row.session_id === 'review') });
+    expect(region()).toHaveAttribute('data-mode', 'sent_back');
+    expect(region()).toHaveTextContent(/^Review·(?:.+·)?Stopped/);
+    expect(within(region()).queryByRole('button', { name: 'Resume Review' })).toBeNull();
   });
 
   /* A tab whose process exited without Cowork asking, on a row the note

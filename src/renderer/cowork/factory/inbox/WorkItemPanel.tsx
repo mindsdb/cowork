@@ -33,10 +33,10 @@ export function StagesCard({ rows }: { rows: StageCardRow[] }) {
 /* An agent's span: "9:52 AM to now" while it runs or waits, "9:14 to
    9:52 AM" once its process stopped or ended, and its working time alone
    while it sits between turns. */
-function span(t: Translate, { agent, work, workSeconds }: CostRow, locale: string): { kind: 'running' | 'done' | 'stopped' | 'failed'; value: string } | null {
+function span(t: Translate, { agent, work, workSeconds }: CostRow, locale: string): { kind: 'running' | 'done' | 'stopped' | 'failed' | 'worked'; value: string } | null {
   const from = agent.launched_at;
   const kind = agent.state === 'failed' ? 'failed' : work === 'done' ? 'done' : 'stopped';
-  if (agent.group === 'idle' && work !== 'working' && work !== 'needs_you') return { kind, value: hoursAndMinutes(t, workSeconds) };
+  if (agent.group === 'idle' && work !== 'working' && work !== 'needs_you') return { kind: 'worked', value: hoursAndMinutes(t, workSeconds) };
   if (!from) return null;
   if (work === 'working' || work === 'needs_you') {
     return { kind: 'running', value: t('workItemPage.cost.toNow', { from: clockTime(from, locale) }) };

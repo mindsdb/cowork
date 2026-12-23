@@ -809,6 +809,37 @@ describe("a hosted agent's Chat in runs by step", () => {
     }
   });
 
+  it('reads a stop its skill declares Done once the user approves it, before the next report, and current until then', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.parse('2026-12-12T18:00:00Z'));
+    try {
+      history({ events: [report(1, 'plan', 5), report(2, 'ux', 18)] });
+      const definitions = [{ id: 'plan', label: null, kind: 'stop' }, { id: 'ux', label: 'Design', kind: 'stop' }] as const;
+      const view = render(<HostedAgentChat {...props} definitions={definitions} approvedStops={new Map()} stepState="Working" />);
+      expect(headers()[1]).toHaveTextContent(/^DesignWorking$/);
+      expect(headers()[1]).toHaveAttribute('data-current', 'true');
+      view.rerender(<HostedAgentChat {...props} definitions={definitions} approvedStops={new Map([['ux', '2026-12-12T15:30:00Z']])} stepState="Working" />);
+      expect(headers()[1]).toHaveTextContent(/^DesignDone \d{1,2}:30 [AP]M$/);
+      expect(headers()[1]).not.toHaveAttribute('data-current');
+      expect(headers()[1].querySelector('.factory-chat__step-check')).not.toBeNull();
+      /* An approval in the attempt this session continues has no time here. */
+      view.rerender(<HostedAgentChat {...props} definitions={definitions} approvedStops={new Map([['ux', null]])} stepState="Working" />);
+      expect(headers()[1]).toHaveTextContent(/^DesignDone$/);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reads an unapproved stop its skill declares by the words given for one, and any other step by the step’s own', () => {
+    history({ events: [report(1, 'plan', 5), report(2, 'ux', 18)] });
+    const words = { stepState: 'Done', stopState: 'Stopped' };
+    const stop = [{ id: 'ux', label: 'Design', kind: 'stop' }] as const;
+    const view = render(<HostedAgentChat {...props} definitions={stop} approvedStops={new Map()} {...words} />);
+    expect(headers()[1]).toHaveTextContent(/^DesignStopped$/);
+    view.rerender(<HostedAgentChat {...props} definitions={[{ ...stop[0], kind: 'work' }]} approvedStops={new Map()} {...words} />);
+    expect(headers()[1]).toHaveTextContent(/^DesignDone$/);
+  });
+
   it("keeps the current step's header at the top while its run is in view, over the items under it", () => {
     history({ events: STEP_EVENTS });
     render(<HostedAgentChat {...props} />);

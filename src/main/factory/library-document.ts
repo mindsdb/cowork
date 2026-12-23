@@ -2,6 +2,7 @@ import {
   FACTORY_DEFAULT_PICKS_PATH, FACTORY_KIND_OF_WORK_PATH, FACTORY_MEMORY_FOLDER_PATH, FACTORY_STANDARDS_PATH, FACTORY_START_PREFILL_PATH,
   FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_TRAY_NOTE_PATH, FACTORY_TRAY_NOTES_PATH, FACTORY_TRAY_RESOLVE_PATH,
   FACTORY_TRAY_ANTON_RESPONSE_PATH, FACTORY_TRAY_PREVIEW_PATH, FACTORY_TRAY_SENDS_PATH, FACTORY_TRAY_TAKE_BACK_PATH, isLibraryCreatePath,
+  LIBRARY_LINEAR_ROUTES,
 } from '../../shared/factory-contract';
 import { FACTORY_LIBRARY_THREAD_PATH, FACTORY_LIBRARY_THREADS_PATH } from '../../shared/library-threads';
 import type { FactoryEditScope } from '../server-process';
@@ -67,7 +68,10 @@ export function trayStoreRequest(path: string, method: string): 'read' | 'write'
   return TRAY_ROUTES.find((route) => route.method === method && route.pattern.test(path))?.kind ?? null;
 }
 
+const LINEAR_ROUTES = LIBRARY_LINEAR_ROUTES.map(({ method, path }) => ({ method, pattern: routePattern(path) }));
+
 export function documentStoreRequest(path: string, method: string): 'read' | 'write' | null {
+  if (LINEAR_ROUTES.some(route => route.method === method && route.pattern.test(path))) return method === 'GET' ? 'read' : 'write';
   const route = path.replace(/\/$/, '');
   if (method === 'GET' && [FACTORY_KIND_OF_WORK_PATH, FACTORY_DEFAULT_PICKS_PATH, FACTORY_START_PREFILL_PATH,
     FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_STANDARDS_PATH, FACTORY_MEMORY_FOLDER_PATH].includes(route)) return 'read';

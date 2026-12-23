@@ -76,7 +76,9 @@ vi.mock('../../api', async (importOriginal) => ({
   fetchSession: vi.fn(async (id) => ({ id, messages: [], hasMoreMessages: false, messagesCursor: null })),
   fetchSessionResult: (...args) => spies.fetchSessionResult(...args),
   fetchConversationList: vi.fn(async () => []),
-  fetchProjects: (...args) => spies.fetchProjects(...args),
+  // As the real pair: the strict read throws, and the other answers a failed read with an empty list.
+  fetchProjectsStrict: (...args) => spies.fetchProjects(...args),
+  fetchProjects: async (...args) => { try { return await spies.fetchProjects(...args); } catch { return []; } },
   fetchArtifacts: vi.fn(async () => []),
   fetchSettings: vi.fn(async () => ({})),
   fetchPins: vi.fn(async () => ({ pins: [] })),
@@ -87,7 +89,11 @@ vi.mock('../../api', async (importOriginal) => ({
   fetchRecommendedModels: vi.fn(async () => []),
   fetchConnector: vi.fn(async () => ({})),
   fetchSavedConnection: vi.fn(async () => ({})),
-  createProject: vi.fn(async (name) => ({ name })),
+  createProject: vi.fn(async (name) => {
+    window.dispatchEvent(new Event('anton:projects-changed'));
+    return { id: 'made-id', name };
+  }),
+  deleteProject: vi.fn(async () => ({})),
   updateSettings: vi.fn(async () => ({})),
   recordTaskVisit: vi.fn(async () => ({})),
 }));
@@ -1399,23 +1405,29 @@ describe('entering Factory', { timeout: 30_000 }, () => {
       await beforeResolve(user);
       expect(spies.readWorkspace).not.toHaveBeenCalled();
       await act(async () => finishRefresh());
-      return screen.findByRole('tab', { name: 'Saved work', hidden: true });
     };
+    const savedTab = () => screen.findByRole('tab', { name: 'Saved work' });
 
     it('keeps New work item in front of the account\'s saved tabs', async () => {
-      const tab = await clickThenResolve();
+      await clickThenResolve();
+      const tab = await savedTab();
       expect(document.documentElement.dataset.workspace).toBe('factory');
       expect(tab).toHaveAttribute('aria-selected', 'false');
       expect(shownView('New work item')).toBeVisible();
     });
 
-    it.each([
-      ['opened another view', async (user) => user.click(within(factoryNav()).getByRole('button', { name: 'Library' })), 'factory'],
-      ['left Factory', async (user) => user.click(await workspace('Cowork')), 'cowork'],
-    ])('leaves the saved place alone once the user %s', async (_name, move, mode) => {
-      const tab = await clickThenResolve(move);
-      expect(document.documentElement.dataset.workspace).toBe(mode);
-      expect(tab).toHaveAttribute('aria-selected', 'true');
+    it('leaves the saved place alone once the user opened another view', async () => {
+      await clickThenResolve(user => user.click(within(factoryNav()).getByRole('button', { name: 'Library' })));
+      expect(await savedTab()).toHaveAttribute('aria-selected', 'true');
+      expect(document.documentElement.dataset.workspace).toBe('factory');
+    });
+
+    it('leaves the saved place alone once the user left Factory', async () => {
+      await clickThenResolve(async user => user.click(await workspace('Cowork')));
+      /* The tab strip leaves with Factory. The hidden workspace keeps the place. */
+      await waitFor(() => expect(within(factoryPanel()).getByRole('navigation', { name: 'Where you are', hidden: true })).toHaveTextContent('Saved work'));
+      expect(document.documentElement.dataset.workspace).toBe('cowork');
+      expect(screen.queryByRole('tab', { name: 'Saved work', hidden: true })).toBeNull();
     });
   });
 
@@ -1461,6 +1473,86 @@ describe('Factory\'s Projects page', { timeout: 30_000 }, () => {
     return waitFor(() => shownView('Projects'));
   };
   const switcher = (name) => within(sideBarFoot()).findByRole('button', { name: new RegExp(`^Project: ${name}`) });
+  const cardOf = (page, name) => within(page).getByText(name).closest('.card');
+  const createLaunch = async (user, page) => {
+    await user.click(within(page).getByRole('button', { name: /new project/i }));
+    const dialog = await screen.findByRole('dialog', { name: /new project/i });
+    await user.type(within(dialog).getAllByRole('textbox')[0], 'launch');
+    return () => user.click(within(dialog).getByRole('button', { name: /^create/i }));
+  };
+
+  it('keeps the projects and Factory\'s own when the read that opening the page sends fails', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await factorySwitch());
+    expect(await switcher(general.name)).toBeVisible();
+    const reads = spies.fetchProjects.mock.calls.length;
+    spies.fetchProjects.mockRejectedValue(new Error('500'));
+    await user.click(within(factoryNav()).getByRole('button', { name: 'Projects' }));
+    await waitFor(() => expect(spies.fetchProjects.mock.calls.length).toBeGreaterThan(reads));
+    await act(async () => {});
+    expect(await switcher(general.name)).toBeVisible();
+    expect(within(shownView('Projects')).getByText(other.name)).toBeVisible();
+  });
+
+  it('keeps the projects and says so when the read after a new project fails', async () => {
+    const user = userEvent.setup();
+    const page = await openProjects(user);
+    const create = await createLaunch(user, page);
+    spies.fetchProjects.mockRejectedValue(new Error('500'));
+    await create();
+    expect(await screen.findByText('Cowork couldn\'t load your projects. Try again.')).toBeVisible();
+    expect(await switcher(general.name)).toBeVisible();
+    expect(within(page).getByText(other.name)).toBeVisible();
+  });
+
+  it('uses the project the user made, not another of the same name', async () => {
+    const made = { id: 'made-id', name: 'launch', path: '/projects/launch' };
+    const user = userEvent.setup();
+    const page = await openProjects(user);
+    const create = await createLaunch(user, page);
+    spies.fetchProjects.mockResolvedValue([{ ...made, id: 'their-id' }, general, other, made]);
+    await create();
+    expect(await switcher('launch')).toBeVisible();
+    await user.click(within(factoryNav()).getByRole('button', { name: /^New work item/ }));
+    expect(await screen.findByRole('heading', { name: 'Start in made-id' })).toBeVisible();
+  });
+
+  it('leaves Cowork on New task, not on another chat, after a delete there of the open unsent chat\'s project', async () => {
+    const elsewhere = { ...task, id: 'c2', title: 'Another chat', projectName: general.name, projectId: general.id, projectPath: general.path };
+    spies.fetchSessions.mockResolvedValue([elsewhere, { ...task, id: 'tmp-unsent' }]);
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await firstTask());
+    expect(await screen.findByText('Chat')).toBeVisible();
+    await user.click(await factorySwitch());
+    await user.click(within(factoryNav()).getByRole('button', { name: 'Projects' }));
+    const page = await waitFor(() => shownView('Projects'));
+    await user.click(within(cardOf(page, other.name)).getByRole('button', { name: /project (menu|actions)|more/i }));
+    await user.click(await screen.findByText(/^Delete/));
+    spies.fetchProjects.mockResolvedValue([general]);
+    spies.fetchSessions.mockResolvedValue([elsewhere]);
+    await user.click(await screen.findByRole('button', { name: 'Delete project' }));
+    await waitFor(() => expect(within(page).queryByText(other.name)).toBeNull());
+    await user.click(await workspace('Cowork'));
+    expect(await coworkComposer()).toBeVisible();
+    expect(screen.queryByText('Chat')).toBeNull();
+  });
+
+  it('drops only the deleted project when the read after a delete fails', async () => {
+    const user = userEvent.setup();
+    const page = await openProjects(user);
+    await user.click(within(cardOf(page, other.name)).getByRole('button', { name: /project (menu|actions)|more/i }));
+    await user.click(await screen.findByText(/^Delete/));
+    const reads = spies.fetchProjects.mock.calls.length;
+    spies.fetchProjects.mockRejectedValue(new Error('500'));
+    await user.click(await screen.findByRole('button', { name: 'Delete project' }));
+    await waitFor(() => expect(spies.fetchProjects.mock.calls.length).toBeGreaterThan(reads));
+    await act(async () => {});
+    expect(within(page).queryByText(other.name)).toBeNull();
+    expect(within(page).getByText(general.name)).toBeVisible();
+    expect(await switcher(general.name)).toBeVisible();
+  });
 
   it('makes a clicked card\'s project Factory\'s own, and stays on the page', async () => {
     const user = userEvent.setup();
@@ -1470,6 +1562,9 @@ describe('Factory\'s Projects page', { timeout: 30_000 }, () => {
     expect(await switcher(other.name)).toBeVisible();
     expect(shownView('Projects')).toBeVisible();
     expect(within(page).getByText(general.name)).toBeVisible();
+    expect(cardOf(page, other.name)).toHaveClass('selected');
+    expect(cardOf(page, other.name)).toHaveAttribute('aria-current', 'true');
+    expect(cardOf(page, general.name)).not.toHaveClass('selected');
     expect(document.documentElement.dataset.workspace).toBe('factory');
     await user.click(within(factoryNav()).getByRole('button', { name: /^New work item/ }));
     expect(await screen.findByRole('heading', { name: 'Start in other-id' })).toBeVisible();
@@ -1496,6 +1591,37 @@ describe('Factory\'s Projects page', { timeout: 30_000 }, () => {
     await user.click(within(dialog).getByRole('button', { name: /^create/i }));
     expect(await switcher('launch')).toBeVisible();
     expect(shownView('Projects')).toBeVisible();
+  });
+});
+
+describe('Factory\'s Connectors page with nothing connected', { timeout: 30_000 }, () => {
+  // Longer than the page waits before it opens the directory.
+  const settle = () => act(() => new Promise(resolve => { setTimeout(resolve, 400); }));
+
+  it('opens the directory on a click on Connectors, and not on the way back to it', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await factorySwitch());
+    await user.click(within(factoryNav()).getByRole('button', { name: 'Connectors' }));
+    const directory = await screen.findByRole('dialog');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(directory).not.toBeInTheDocument());
+    await user.click(within(factoryNav()).getByRole('button', { name: 'Library' }));
+    await user.click(tabBack());
+    expect(shownView('Connect Apps and Data')).toBeVisible();
+    await settle();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('opens no directory on a relaunch into Connectors', async () => {
+    spies.account = 'alice';
+    const layout = { tabs: [{ key: 'home', history: [{ kind: 'connectors' }], index: 0 }], activeTab: 'home', mode: 'factory' };
+    spies.readWorkspace.mockResolvedValue({ scope: 'alice-store', layout });
+    render(<App />);
+    await waitFor(() => expect(document.documentElement.dataset.workspace).toBe('factory'), BOOT);
+    expect(await waitFor(() => shownView('Connect Apps and Data'))).toBeVisible();
+    await settle();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
 

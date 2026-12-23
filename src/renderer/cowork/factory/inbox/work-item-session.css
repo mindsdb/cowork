@@ -4,16 +4,17 @@
    on Overview's left half alike, and both views draw in the same box at the
    same size, so a switch changes only what the box shows. */
 .factory-wi-session {
-  /* The terminal's least height, and the send queue bar's floor that keeps
-     its first item's reason line in view, as the agent's page keeps them
-     (agent-page.css). */
-  --factory-agent-terminal-min: calc(8 * 21px + 2 * 14px + 2px);
-  --factory-agent-queue-min: calc(3 * 1.5 * 12.5px + 10px + 28px + 1.5 * 12px + 1.5 * 11.5px + 2 * 8px + 2px);
   display: flex;
   flex-direction: column;
   flex: 1 1 0;
   min-width: 0;
   min-height: 0;
+}
+
+/* The queue bar's words take the room 40% of this window leaves them
+   (send-queue.css). */
+.factory-wi-session:has(.factory-send-queue--terminal) {
+  container-type: size;
 }
 
 /* The info line sits on the box's edge, with no inset of its own. */
@@ -86,14 +87,22 @@ body[data-skin="normal"][data-theme="dark"] .factory-wi-session__window[data-vie
 }
 
 /* The foot caps itself and scrolls, so the queue bar inside it takes no
-   cap of its own: its 40% would resolve against the foot and hide the
-   first item's reason line. While the bar shows, the foot keeps the bar's
-   floor, or its content's height where that is shorter (send-queue.css). */
+   cap of its own, whose 40% would resolve against the foot, and never
+   shrinks, so its items stay inside its border. While the bar shows, the
+   foot takes the bar's cap, which holds the first item whole, and once the
+   window's box is down to its least height it gives way, down to the bar's
+   floor, or its content's height where that is shorter (send-queue.css).
+   Both count the bar alone: the bar is the foot's first child, so its first
+   item's reason line is in view there, and the parts under the bar are a
+   scroll away when room runs out. */
 .factory-wi-session__foot:has(> .factory-send-queue--terminal) {
+  flex-shrink: 1;
+  max-height: max(40%, var(--factory-agent-queue-item));
   min-height: calc-size(max-content, min(size, var(--factory-agent-queue-min)));
 }
 
 .factory-wi-session__foot > .factory-send-queue--terminal {
+  flex: none;
   max-height: none;
   overflow-y: visible;
 }

@@ -49,6 +49,7 @@ import { useWorkspaceTabs } from '../cowork/factory/workspace/useWorkspaceTabs';
 import { activeView } from '../cowork/factory/workspace/workspaceModel';
 import { FactoryWorkspace } from '../cowork/factory/workspace/FactoryWorkspace';
 import type { FactorySideBarProps, FactoryView } from '../cowork/factory/workspace/types';
+import { versionListOf } from '../cowork/factory/library/versionListFixtures';
 
 /* Factory on Cowork's switch: the side bar, its rail, New work item with its
    box, and the Inbox. ?board names a canvas board, whose tabs open as the
@@ -98,13 +99,14 @@ import type { FactorySideBarProps, FactoryView } from '../cowork/factory/workspa
    the coordinator added with work_item_create, so its rows carry the
    coordinator's mark;
    &coordinator=asks on R11-Capture has coord-auth running, so Capture says
-   Add also asks it, &coordinator=queues has it a Codex tab Cowork watches
-   at telemetry, and &coordinator=none has none running (add ?hosted to each).
+   Add also asks it, and &coordinator=none has none running (add ?hosted to
+   each).
    ?layers draws the ENG-5314 boards in their scenario (skill-layers-scenario.ts),
    with the project auth: ?layers=project auth's Project settings scrolled
    to the Skills group's Team sources with factory-skills' Show changes open
-   (R12-Project-TeamSources-eng5314), and ?layers=reader the team's
-   kickoff-ticket in Factory's reader, opened from those settings
+   (R12-Project-TeamSources-eng5314) and engineering-standards' rows under
+   it, one of its standards replaced by the user's own, and ?layers=reader
+   the team's kickoff-ticket in Factory's reader, opened from those settings
    (E-Skill-v2-eng5314).
    ?codex=held opens the sync job's page in the Normal style, filling the
    window, with its Codex tab's shell permission held for the Inbox;
@@ -201,7 +203,7 @@ const project = layersCase ? { ...AUTH, resources: [] }
     resources: todoBoard ? TODO_REPOSITORIES : [] };
 const AUTH_SKILL_NAMES = ['feature', 'kickoff-ticket', 'review-own-pr', 'start-work', 'sweep', 'tests', 'triage', 'tune',
   'update-deps', 'upgrade', 'verify', 'watch-ci', 'write-docs', 'write-notes'];
-/* auth as Code's project list holds it, with factory-skills' kickoff-ticket switched on. */
+/* auth as Code's project list holds it, with its team items switched on. */
 const codeProject: CodeProject = {
   schema_version: 1, settings_revision: 'rev-1', id: AUTH.id, name: AUTH.name, resources: [], folders: [],
   skill_sources: AUTH_SKILL_SOURCES, connections: [], environment: { variables: {}, port_names: [] },
@@ -292,11 +294,6 @@ if (params.has('suggested') && todoBoard) {
 if (params.get('added') === 'coordinator' && board === 'R10-All') {
   plain.work_items = plain.work_items.map(item => (item.title === 'Add retry to the sync job' ? { ...item,
     origin: { page_id: null, session_id: COORDINATOR_SESSION, url: null, line: null, added_by: 'coordinator' as const } } : item));
-}
-/* A Codex tab coordinator Cowork watches at telemetry, which takes no typed text. */
-if (coordinatorCase === 'queues') {
-  plain.sessions = [...plain.sessions, agent(COORDINATOR_SESSION, null, { name: 'coord-auth', flow_agent: 'coordinator', project_id: project.id,
-    harness: 'codex_tab', watch_level: 'telemetry', group: 'idle', state: 'idle' })];
 }
 /* ?requests: one of each of the coordinators' requests, as the Inbox's list draws them. */
 const requestsCase = params.has('requests');
@@ -427,7 +424,7 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
   if (/\/factory\/library\/pages\/[^/]+\/read$/.test(path)) return answer({});
   const version = linear ? /\/factory\/library\/pages\/note\/versions\/(\d+)$/.exec(path) : null;
   if (version) return answer({ ...linearVersions.find(row => row.version === Number(version[1])), body_markdown: linearVersionBody(Number(version[1])) });
-  if (path.endsWith('/factory/library/versions') || path.endsWith('/versions')) return answer({ versions: linear ? linearVersions : [] });
+  if (path.endsWith('/factory/library/versions') || path.endsWith('/versions')) return answer(versionListOf(linear ? linearVersions : []));
   if (path.endsWith('/projects/' + project.id)) return answer(layersCase ? codeProject : project);
   if (layersCase) {
     /* Unified projects, as Factory's server answers, so Project settings names Repositories. */
@@ -467,7 +464,7 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     /* &coordinator=none: the project has no coordinator running. */
     return answer({ project_id: project.id, name: 'coord-auth', replies: [], started: [], coordinator: coordinatorCase === 'none' ? null : {
       session_id: COORDINATOR_SESSION, name: 'coord-auth', state: 'idle', launched_at: new Date().toISOString(), launch_seq: 1,
-      harness: coordinatorCase === 'queues' ? 'codex_tab' : 'claude_code' } });
+      harness: 'claude_code' } });
   }
   if (coordinatorCase && path.endsWith(FACTORY_WORK_SETTINGS_PATH)) return answer({ suggest_picks: true, new_work_item_mode: 'manual' });
   if (path.endsWith('/factory/agents/preferences')) return answer({ work_item_id: null, harness: null, show_cost: agentsCase === 'steps' || agentsCase === 'codex-cost' });

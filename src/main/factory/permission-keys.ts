@@ -15,6 +15,12 @@
  *   folder, Claude Code reads no project or local file, and neither does
  *   this. The managed settings files on disk are read for the same keys, for
  *   the plugins they turn on.
+ * - Whether the managed settings kept outside those files can stop the
+ *   launch's hooks (managedElsewhereStopsHooks()): the com.anthropic.claudecode
+ *   profiles on macOS, and remote-settings.json in the config folder, Claude
+ *   Code's copy of the settings an organization serves from claude.ai
+ *   (code.claude.com/docs/en/server-managed-settings). Only the keys that
+ *   turn hooks off are read from them.
  * - Each MCP server's name, `url` and `command`, and whether one of its
  *   `args` names Linear or GitHub, never its `env`, `headers` or an `args`
  *   value, from: the top-level `mcpServers` of .claude.json in the user's home
@@ -30,7 +36,9 @@
  * A file that isn't there adds nothing. A file that is there but can't be
  * read, isn't JSON or has the wrong shape is named in `unreadable`, with its
  * scope when it was read as a settings file, so the caller can say what it
- * couldn't read instead of treating it as empty. A settings file is parsed
+ * couldn't read instead of treating it as empty. A profile or a
+ * remote-settings.json in that state counts as one that stops the hooks, and
+ * is named nowhere, so it stops no launch. A settings file is parsed
  * as Claude Code 2.1.337 parses one: one leading byte-order mark is dropped,
  * an empty or whitespace-only file holds no settings, and a defaultMode
  * outside its six modes (`manual` read as `default`) or a disableAutoMode
@@ -55,8 +63,10 @@
  * and code.claude.com/docs/en/permissions, "MCP").
  */
 
+import { execFile } from 'node:child_process';
 import { constants, statSync } from 'node:fs';
 import { open, readdir, realpath, type FileHandle } from 'node:fs/promises';
+import { userInfo } from 'node:os';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { claudeDefaultMode, type ClaudePermissionMode, type ClaudeSettingsScope, type ScopedDefaultMode } from '../../shared/factory-permission';
 
@@ -79,6 +89,9 @@ export interface ConfigReadOptions {
    open or read. Tests inject one, so they never read the real home. */
 export interface ConfigFiles {
   readText(path: string, maxBytes: number, options?: ConfigReadOptions): Promise<string>;
+  /* A file's bytes, for a macOS profile, which can be a binary plist.
+     Injected files may leave it out, which reads no profile. */
+  readBytes?(path: string, maxBytes: number): Promise<Buffer>;
   listDirectory?(path: string): Promise<string[]>;
   /* The folder at `path` with every link on its path resolved, for the
      user's own config folders. Injected files may leave it out, which keeps
@@ -95,6 +108,10 @@ class NotAFile extends Error {
 }
 
 class NotUtf8 extends Error {
+  readonly code = 'EILSEQ';
+}
+
+class NotAProfile extends Error {
   readonly code = 'EILSEQ';
 }
 
@@ -181,6 +198,7 @@ export const diskConfigFiles: ConfigFiles = {
       throw new NotUtf8(path);
     }
   },
+  readBytes: readConfigBytes,
   listDirectory: listConfigDirectory,
   async resolveFolder(path) {
     if (!isAbsolute(path)) throw new NotAFile(path);
@@ -198,6 +216,57 @@ export async function managedConfigFiles(managedDir: string, files: ConfigFiles)
   }
   return [...names.filter(name => !name.startsWith('.') && name.endsWith('.json')).sort().reverse()
     .map(name => join(dropIns, name)), join(managedDir, 'managed-settings.json')];
+}
+
+const PROFILE_NAME = 'com.anthropic.claudecode.plist';
+/* The largest profile read, and the most JSON plutil may give for one. */
+const PROFILE_LIMIT = 1024 * 1024;
+
+/* Convert the bytes already read from the pinned file. plutil must never
+   reopen an untrusted pathname. */
+function plistJson(bytes: Buffer): Promise<string> {
+  return new Promise((resolveJson, reject) => {
+    const child = execFile('/usr/bin/plutil', ['-convert', 'json', '-o', '-', '--', '-'],
+      { timeout: 3000, maxBuffer: PROFILE_LIMIT }, (error, stdout) => error ? reject(error) : resolveJson(stdout));
+    child.stdin?.on('error', reject);
+    child.stdin?.end(bytes);
+  });
+}
+
+export interface ManagedProfileSources {
+  readonly platform?: NodeJS.Platform;
+  /* The folder macOS keeps managed preferences profiles in. */
+  readonly preferencesDir?: string;
+  readonly plistAsJson?: (bytes: Buffer) => Promise<string>;
+}
+
+/* A settings file whose text comes from `readText`. */
+export type ReadSettingsFile = SettingsFile & Required<Pick<SettingsFile, 'readText'>>;
+
+/* The com.anthropic.claudecode profiles Claude Code reads its managed
+   settings from on macOS, the user's own before the machine's, each read as
+   JSON text; none on another platform. A profile that isn't there rejects
+   with ENOENT, and one plutil can't convert rejects with a code of its own,
+   whatever plutil's error was, so it never reads as missing. */
+export function managedProfileFiles(sources: ManagedProfileSources, files: ConfigFiles = diskConfigFiles): ReadSettingsFile[] {
+  const { platform = process.platform, preferencesDir = '/Library/Managed Preferences', plistAsJson = plistJson } = sources;
+  const { readBytes } = files;
+  if (platform !== 'darwin' || !readBytes) return [];
+  return [join(preferencesDir, userInfo().username), preferencesDir].map((folder) => {
+    const path = join(folder, PROFILE_NAME);
+    return {
+      scope: 'managed',
+      path,
+      async readText() {
+        const bytes = await readBytes(path, PROFILE_LIMIT);
+        try {
+          return await plistAsJson(bytes);
+        } catch (cause) {
+          throw new NotAProfile(path, { cause });
+        }
+      },
+    };
+  });
 }
 
 export type UnreadableReason = 'permission_denied' | 'not_a_file' | 'too_large' | 'io_error' | 'not_json' | 'bad_shape';
@@ -226,11 +295,8 @@ export interface SettingsFileKeys {
      to "disable". */
   readonly disablesAutoMode: boolean;
   /* Whether the file can keep the hooks a launch passes with --settings from
-     running: it sets disableAllHooks to true, or, as a managed file,
-     allowManagedHooksOnly to true (code.claude.com/docs/en/hooks, "Disable
-     or remove hooks"). A `false` in a file of higher precedence can undo a
-     `true`, which this leaves out, so it can answer true where the hooks
-     still run. */
+     running (stopsHooks()). A file of higher precedence can undo it, which
+     this leaves out, so it can answer true where the hooks still run. */
   readonly disablesHooks: boolean;
   /* `<plugin>@<marketplace>` to whether this file turns it on. */
   readonly enabledPlugins: Readonly<Record<string, boolean>>;
@@ -267,6 +333,9 @@ export interface ClaudeSettingsKeys {
 
 export interface ClaudePermissionKeys extends ClaudeSettingsKeys {
   readonly mcpServers: readonly McpServerKey[];
+  /* Whether managed settings outside the settings files read can stop the
+     launch's hooks (managedElsewhereStopsHooks()). */
+  readonly managedElsewhereStopsHooks: boolean;
 }
 
 export interface ClaudeConfigLocations {
@@ -284,7 +353,7 @@ export interface SettingsSource {
   readText(maxBytes: number): Promise<string>;
 }
 
-export interface PermissionKeysSources extends ClaudeConfigLocations {
+export interface PermissionKeysSources extends ClaudeConfigLocations, ManagedProfileSources {
   /* null for a private folder, which holds no project settings, no .mcp.json
      and no project's plugins. */
   readonly workingFolder: string | null;
@@ -394,6 +463,23 @@ export function hooksMayBeOff(settings: readonly SettingsFileKeys[]): boolean {
   return settings.some((file) => file.disablesHooks);
 }
 
+/* What tells whether a launch's own hooks run. */
+export interface LaunchHookSources {
+  readonly keys: Pick<ClaudePermissionKeys, 'settings' | 'managedElsewhereStopsHooks'>;
+  /* The go's or the relaunch's hooks_locked. */
+  readonly hooksLocked: boolean;
+  /* The environment the tab's `claude` runs with. */
+  readonly tabEnv: Readonly<Record<string, string | undefined>>;
+}
+
+/* Whether anything Cowork can see may keep the launch's hooks from running:
+   a settings file (hooksMayBeOff()), managed settings kept elsewhere, the
+   last managed settings report the sidecar got, or safe mode in the tab's
+   environment. */
+export function launchHooksMayBeOff({ keys, hooksLocked, tabEnv }: LaunchHookSources): boolean {
+  return hooksMayBeOff(keys.settings) || keys.managedElsewhereStopsHooks || hooksLocked || isTruthy(tabEnv[SAFE_MODE_ENV]);
+}
+
 /* A server's name in tool names. Claude Code also folds runs of `_` in the
    names of claude.ai connectors, which start "claude.ai ". */
 export function toolServerName(name: string): string {
@@ -424,6 +510,47 @@ export function isLinearOrGitHubServer(server: McpServerKey): boolean {
 
 export function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/* Claude Code reads a truthy variable as 1, true, yes or on, in any case. */
+export function isTruthy(value: string | undefined): boolean {
+  return value !== undefined && ['1', 'true', 'yes', 'on'].includes(value.trim().toLowerCase());
+}
+
+/* A settings "env" value as Claude Code would put it in the environment. */
+export function settingsValue(value: unknown): string | undefined {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  return undefined;
+}
+
+/* Claude Code's safe mode, which runs no hook but managed ones and keeps
+   permission rules (code.claude.com/docs/en/debug-your-config). */
+const SAFE_MODE_ENV = 'CLAUDE_CODE_SAFE_MODE';
+
+/* What a managed lock holds while it is off: absent, null, which removes
+   the key, or false. */
+const LOCK_OFF: readonly unknown[] = [undefined, null, false];
+
+/* Whether managed settings lock hooks, so that Claude Code drops the ones a
+   launch passes with --settings. Claude Code reads a quoted "false" of
+   allowManagedHooksOnly as false, and any other value it can't read of either
+   key as the lock (code.claude.com/docs/en/managed-settings, "Keys that fail
+   closed"). cowork-server answers hooks_locked by the same rule. */
+function locksHooks({ allowManagedHooksOnly, strictPluginOnlyCustomization }: Readonly<Record<string, unknown>>): boolean {
+  if (!LOCK_OFF.includes(allowManagedHooksOnly) && allowManagedHooksOnly !== 'false') return true;
+  if (Array.isArray(strictPluginOnlyCustomization)) return strictPluginOnlyCustomization.includes('hooks');
+  return !LOCK_OFF.includes(strictPluginOnlyCustomization);
+}
+
+/* Whether settings of this scope can keep the hooks a launch passes with
+   --settings from running: disableAllHooks set to true, whose other values
+   Claude Code drops; a managed lock; or an `env` that turns safe mode on,
+   which Claude Code takes from user and managed settings alone. */
+function stopsHooks(settings: Readonly<Record<string, unknown>>, scope: SettingsScope): boolean {
+  if (settings.disableAllHooks === true) return true;
+  if (scope === 'managed' && locksHooks(settings)) return true;
+  return (scope === 'managed' || scope === 'user') && isObject(settings.env) && isTruthy(settingsValue(settings.env[SAFE_MODE_ENV]));
 }
 
 /* The code a failed file call's error carries, such as ENOENT, if any. */
@@ -558,7 +685,7 @@ async function readSettings(reader: ConfigReader, file: SettingsFile): Promise<S
       deny: strings(permissions.deny),
     },
     disablesAutoMode: disableAutoMode.includes('disable'),
-    disablesHooks: read.value.disableAllHooks === true || (scope === 'managed' && read.value.allowManagedHooksOnly === true),
+    disablesHooks: stopsHooks(read.value, scope),
     enabledPlugins: plugins,
   };
 }
@@ -836,6 +963,23 @@ export function factoryPluginDisabled(settings: readonly SettingsFileKeys[], man
   return settings.find(file => Object.hasOwn(file.enabledPlugins, id))?.enabledPlugins[id] === false;
 }
 
+/* Whether managed settings outside the managed files can keep the launch's
+   hooks from running: the macOS profiles, and remote-settings.json in the
+   config folder. Claude Code starts on that copy of the server's settings
+   before it fetches them again, and a config folder's link is the user's own,
+   so it is followed. One that is there but can't be read or parsed counts as
+   yes: a lock it may hold would leave the agent with no gate and no rule in
+   its place. */
+async function managedElsewhereStopsHooks(sources: PermissionKeysSources, files: ConfigFiles): Promise<boolean> {
+  const reader = new ConfigReader(files);
+  const served = join(sources.configDir, 'remote-settings.json');
+  const reads = await Promise.all([
+    ...managedProfileFiles(sources, files).map(({ path, readText }) => reader.object(path, undefined, readText)),
+    reader.object(served, undefined, (maxBytes) => files.readText(served, maxBytes, { followLinks: true })),
+  ]);
+  return reads.some((read) => read === null || (read.kind === 'read' && stopsHooks(read.value, 'managed')));
+}
+
 export async function readClaudePermissionKeys(sources: PermissionKeysSources): Promise<ClaudePermissionKeys> {
   const reader = new ConfigReader(sources.files ?? diskConfigFiles);
   const project = projectFolders(sources);
@@ -872,5 +1016,8 @@ export async function readClaudePermissionKeys(sources: PermissionKeysSources): 
     for (const install of here.values()) mcpServers.push(...await pluginServers(reader, id, install, on));
   }
 
-  return { settings, mcpServers, unreadable: reader.unreadable };
+  return {
+    settings, mcpServers, unreadable: reader.unreadable,
+    managedElsewhereStopsHooks: await managedElsewhereStopsHooks(sources, reader.files),
+  };
 }

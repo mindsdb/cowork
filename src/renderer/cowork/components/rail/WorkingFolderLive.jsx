@@ -48,7 +48,10 @@ import {
 } from '../../lib/artifactKinds';
 import { canPreviewDocument } from '../../preview/kinds';
 import { downloadArtifactFile } from '../../lib/artifactDownload';
-import { noteArtifactDeleted, onArtifactRenamed, revalidate } from '../../lib/artifactsStore';
+import {
+  ARTIFACT_PUBLISH_FIELDS, noteArtifactDeleted, onArtifactChanged, onArtifactDeleted, onArtifactRenamed, revalidate,
+} from '../../lib/artifactsStore';
+import { isSameArtifact } from '../artifact/artifactSameness';
 import { canRemoveFromProject } from '../../lib/orgSharing';
 import { RemoveArtifactDialog, REMOVE_ACTION } from '../project/RemoveArtifactDialog';
 import { withArtifactTitle } from '../../lib/artifactList';
@@ -102,6 +105,8 @@ export function WorkingFolderLive({
   receivedCopy = null,
   onReceivedCopyShown,
   onOpenDoc,
+  /* In a chat: the column beside it, for what the rail would preview in its own viewer. */
+  onShowArtifact,
 }) {
   const { t } = useTranslation('shell');
   const { t: tp } = useTranslation('projects');
@@ -205,18 +210,36 @@ export function WorkingFolderLive({
       .catch(() => { if (ticket === loadVersion.current) setArtifacts([]); });
   }, [projectName, projectId, projectPath]);
 
+  // An artifact renamed from any surface, or a store load: the rail does not refetch.
+  useEffect(() => onArtifactRenamed(({ id, title }) => {
+    setArtifacts((prev) => withArtifactTitle(prev, id, title));
+  }), []);
+  // A change made in the chat's column (a publish, an access change): only the
+  // publish fields, since the column may hold the chat card, which can name
+  // another file or a short id, and rows are keyed by path.
+  useEffect(() => onArtifactChanged((change) => {
+    const fields = Object.fromEntries(
+      ARTIFACT_PUBLISH_FIELDS.filter((key) => key in change).map((key) => [key, change[key]]),
+    );
+    setArtifacts((prev) => (prev.some((row) => isSameArtifact(row, change))
+      ? prev.map((row) => (isSameArtifact(row, change) ? { ...row, ...fields } : row))
+      : prev));
+  }), []);
+  // Deleted from any surface (the column, the library): the rail does not refetch.
+  useEffect(() => onArtifactDeleted((card) => {
+    setArtifacts((prev) => {
+      const next = prev.filter((row) => !isSameArtifact(row, card));
+      return next.length === prev.length ? prev : next;
+    });
+  }), []);
+
+  const listRef = useRef(null);
+  const [revealPath, setRevealPath] = useState(null);
   /*
    * A copy duplicated from "Shared with you" into this project shows at once,
    * and its row scrolls into view: the rail scrolls, and the copy may land
    * out of sight, or past the collapsed list's end, where it would be hidden.
    */
-  // An artifact renamed from any surface, or a store load: the rail does not refetch.
-  useEffect(() => onArtifactRenamed(({ id, title }) => {
-    setArtifacts((prev) => withArtifactTitle(prev, id, title));
-  }), []);
-
-  const listRef = useRef(null);
-  const [revealPath, setRevealPath] = useState(null);
   useEffect(() => {
     if (!receivedCopy?.path) return;
     onReceivedCopyShown?.();
@@ -262,6 +285,11 @@ export function WorkingFolderLive({
   }, [isStreaming, effectiveProject?.name, effectiveProject?.path]);
 
   const [previewArt, setPreviewArt] = useState(null);
+  // In a chat the column shows it; elsewhere this rail's own viewer.
+  const preview = (artifact) => {
+    if (onShowArtifact) onShowArtifact(artifact);
+    else setPreviewArt(artifact);
+  };
   // Keep the open viewer in sync with the 3s poll: when the artifact being
   // previewed is rebuilt, its row's `mtime` changes — propagate that into
   // `previewArt` so ArtifactViewer re-mounts and reloads the iframe instead
@@ -341,7 +369,7 @@ export function WorkingFolderLive({
         onClick: () => {
           setRowError('');
           setRowNote('');
-          setPreviewArt(a);
+          preview(a);
         },
       },
       canOpenLocalFile && {
@@ -450,11 +478,11 @@ export function WorkingFolderLive({
       setBusyPath(null);
     }
   };
-  // Inline-previewable artifacts open the ArtifactViewer modal; the
-  // viewer handles HTML via sandboxed iframe and .md/.txt/.csv via
-  // the inline text path. Anything else falls through to the OS
-  // handler so the user's default app picks it up, or on web to a
-  // download.
+  // Inline-previewable artifacts open in the chat's column, or outside a
+  // chat in the ArtifactViewer modal: HTML via a sandboxed iframe,
+  // .md/.txt/.csv via the inline text path. Anything else falls through
+  // to the OS handler so the user's default app picks it up, or on web
+  // to a download.
   const onOpenArtifact = async (artifact) => {
     // A doc opens in the doc editor. Handed to the OS, its doc.cdoc.json
     // opened in whatever edits .json (Xcode, on the QA Mac, which crashed).
@@ -498,7 +526,7 @@ export function WorkingFolderLive({
        */
       try { await host.openExternal(artifact.publishedUrl); } catch {}
     } else if (target === 'preview') {
-      setPreviewArt(artifact);
+      preview(artifact);
     } else if (target === 'download') {
       /* Nothing here renders the file and nobody shared it: its bytes are
          still one request away, and the note says why it saved. */

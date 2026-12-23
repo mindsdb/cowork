@@ -161,7 +161,6 @@
   "row": {
     "took": "Done · took {took}",
     "tookWithEstimate": "Done · took {took}, estimate {estimate}",
-    "waitsOnYou": "Needs you",
     "waiting": "waiting {time}",
     "running": "running {time}",
     "idleSince": "Idle since {day}",
@@ -316,22 +315,6 @@
   "modes": {
     "manual": "Manual",
     "auto": "Auto"
-  },
-  "agentStates": {
-    "starting": "Starting",
-    "waiting_on_trust": "Waiting on trust",
-    "waiting_on_setup": "Waiting on setup",
-    "waiting_on_approval": "Waiting on approval",
-    "working": "Working",
-    "needs_you": "Needs you",
-    "waiting_outside": "Waiting outside",
-    "limit_reached": "Usage limit",
-    "idle": "Idle",
-    "stopping": "Stopping",
-    "stopped": "Stopped",
-    "interrupted": "Interrupted",
-    "failed": "Failed",
-    "done": "Ended"
   },
   "workStates": {
     "needs_you": "Needs you",
@@ -548,6 +531,7 @@
       "ask": {
         "planReview": "{agent} asks you to approve its plan",
         "signOff": "{agent} asks for your sign-off",
+        "skillStop": "{agent} asks you to approve a step",
         "nextAgent": "{agent} asks you to start the next agent",
         "question": "{agent} asks you a question",
         "permission": "{agent} asks for your permission",
@@ -564,7 +548,8 @@
     },
     "controls": {
       "notOpen": "This work item isn’t in progress.",
-      "gone": "This work item is gone."
+      "gone": "This work item is gone.",
+      "stepDue": "{agent} still has a step for you to approve."
     },
     "start": {
       "label": "Next agent",
@@ -786,13 +771,14 @@
       "linear_sub_issues": "{agent} asks to create {target}’s sub-issues in Linear",
       "linear_update": "{agent} asks to update {target} in Linear"
     },
+    "skillStopStep": "{agent} needs your approval to continue past {step}",
     "trust_pending": "Answer the trust prompt in {agent}’s terminal",
-    "trustPendingFolder": "{agent} waits to trust {target}",
-    "trustPendingFolders": "{count, plural, one {{agent} waits to trust {target} and # more folder} other {{agent} waits to trust {target} and # more folders}}",
-    "trustPendingFolderInside": "{agent} waits to trust {target}, inside {inside}",
-    "trustPendingFoldersInside": "{count, plural, one {{agent} waits to trust {target}, inside {inside}, and # more folder} other {{agent} waits to trust {target}, inside {inside}, and # more folders}}",
+    "trustPendingFolder": "{agent} needs you to trust {target}",
+    "trustPendingFolders": "{count, plural, one {{agent} needs you to trust {target} and # more folder} other {{agent} needs you to trust {target} and # more folders}}",
+    "trustPendingFolderInside": "{agent} needs you to trust {target}, inside {inside}",
+    "trustPendingFoldersInside": "{count, plural, one {{agent} needs you to trust {target}, inside {inside}, and # more folder} other {{agent} needs you to trust {target}, inside {inside}, and # more folders}}",
     "setup_pending": "Finish Claude Code’s setup in {agent}’s terminal",
-    "waiting": "{agent} is waiting for you",
+    "waiting": "{agent} needs you",
     "report": {
       "findings": "New finding: {summary}",
       "plan": "New plan: {summary}",
@@ -849,6 +835,7 @@
     "answer": "Answer",
     "answersLabel": "What {stage} asks",
     "stepsOf": "{stage}’s steps",
+    "stepsFrom": "{shown}, {stage}’s steps",
     "doneSteps": "{count, plural, one {# step} other {# steps}}",
     "doneStepsLabel": "{count, plural, one {# step done} other {# steps done}}",
     "openAsk": "{step} needs you. Open the answers.",

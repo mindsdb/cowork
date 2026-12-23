@@ -622,8 +622,10 @@
     "kind": {
       "instructions": "Instrucciones",
       "workflow": "Flujo de trabajo",
-      "skill": "Habilidad"
+      "skill": "Habilidad",
+      "standard": "Estándar"
     },
+    "factoryOnly": "Solo lo cargan los agentes de Factory.",
     "unversioned": "Sin versión",
     "cancel": "Cancelar",
     "close": "Cerrar",
@@ -633,7 +635,7 @@
     "updateAvailable": "Actualización disponible",
     "addSource": {
       "title": "Agregar fuente del equipo",
-      "subtitle": "Conecta un repositorio Git con habilidades, instrucciones o flujos de trabajo.",
+      "subtitle": "Conecta un repositorio Git con habilidades, estándares, instrucciones o flujos de trabajo.",
       "repositoryLabel": "Repositorio o carpeta",
       "choose": "Elegir",
       "nameLabel": "Nombre",
@@ -649,6 +651,7 @@
     "projects": {
       "title": "Elegir proyectos",
       "subtitle": "Haz que esté disponible para las tareas de los proyectos de Code seleccionados.",
+      "instructionsSubtitle": "Haz que esté disponible para las tareas de los proyectos de Code seleccionados. También lo cargan todos los agentes de Factory de esos proyectos.",
       "folders": "{count, plural, one {# carpeta} other {# carpetas}}",
       "empty": "Crea un proyecto de Code antes de asignar habilidades del equipo."
     },
@@ -664,7 +667,7 @@
     },
     "view": {
       "title": "Habilidades",
-      "subtitle": "Tus flujos de trabajo y los estándares de ingeniería de tu equipo, listos para las tareas de Code.",
+      "subtitle": "Tus flujos de trabajo y las habilidades de tu equipo, listos para las tareas de Code.",
       "addPersonal": "Agregar habilidad personal",
       "searchPlaceholder": "Buscar habilidades",
       "noMatch": "Ninguna habilidad coincide con tu búsqueda.",

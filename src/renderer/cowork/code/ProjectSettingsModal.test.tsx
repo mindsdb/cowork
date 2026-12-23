@@ -74,7 +74,7 @@ vi.mock('../factory/workPicks/api', async (original) => ({
 }));
 
 import {
-  FACTORY_PROJECT_EXTRA_FOLDERS_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH,
+  FACTORY_PROJECT_EXTRA_FOLDERS_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH, FACTORY_STANDARDS_PATH,
   type ProjectLibraryFolder,
 } from '../../../shared/factory-contract';
 import { useSkillLayers } from '../factory/skills/useSkillLayers';
@@ -594,6 +594,60 @@ describe('ProjectSettingsModal', () => {
     } finally {
       vi.mocked(codingApi.skillLibrary).mockReset();
       vi.mocked(codingApi.refreshSkillSource).mockReset();
+    }
+  });
+
+  it("saves a team standard's switch while the read of the user's own standards is still on its way", async () => {
+    const user = userEvent.setup();
+    const coding: SkillLibraryItem = {
+      ...QUALITY, id: 'coding-standards', kind: 'standard', standard: 'coding', name: 'coding-standards.md', description: '',
+      path: 'standards/coding-standards.md',
+    };
+    vi.mocked(codingApi.skillLibrary).mockResolvedValue({ sources: [ENGINEERING], items: [coding] });
+    vi.mocked(codingApi.refreshSkillSource).mockResolvedValue(ENGINEERING);
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input).endsWith(FACTORY_STANDARDS_PATH)) return new Promise<Response>(() => {});
+      throw new Error(`Unexpected ${String(input)}`);
+    });
+    const onSave = vi.fn(async (values) => ({ ...project, ...values } as CodeProject));
+    try {
+      render(<ProjectSettingsModal open unified project={project} connections={[]} busy={false} onClose={vi.fn()} onSave={onSave} teamSources={{}} />);
+      await user.click(await screen.findByRole('switch', { name: 'coding-standards.md in MindsHub' }));
+      await waitFor(() => expect(fetchSpy.mock.calls.some(([input]) => String(input).endsWith(FACTORY_STANDARDS_PATH))).toBe(true));
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
+        skill_sources: [{ source_id: 'engineering', enabled_paths: ['standards/coding-standards.md'] }],
+      })));
+    } finally {
+      fetchSpy.mockRestore();
+      vi.mocked(codingApi.skillLibrary).mockReset();
+      vi.mocked(codingApi.refreshSkillSource).mockReset();
+    }
+  });
+
+  it('scrolls to the message each time a save is refused, and not to an error from opening', async () => {
+    const user = userEvent.setup();
+    const refusal = 'atlas can’t use AGENTS.md from factory-skills: it is 97,657 bytes, and agents load at most 96,000.';
+    const scrolled: { text: string | null; options: unknown }[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function scrollIntoView(options) { scrolled.push({ text: this.textContent, options }); };
+    playbook.mockRejectedValueOnce(new Error('offline'));
+    try {
+      const withPlaybook = { ...project, playbook: { repository: 'git@github.com:mindsdb/atlas.git', branch: 'main' } };
+      render(<ProjectSettingsModal open project={withPlaybook} connections={[]} busy={false} onClose={vi.fn()}
+        onSave={vi.fn().mockRejectedValue(Object.assign(new Error(refusal), { status: 409 }))} />);
+      expect(await screen.findByText('offline')).toBeInTheDocument();
+      expect(scrolled).toEqual([]);
+      const save = screen.getByRole('button', { name: 'Save changes' });
+      for (const refusals of [1, 2]) {
+        await user.click(save);
+        await waitFor(() => expect(scrolled).toHaveLength(refusals));
+        expect(screen.getByText(refusal)).toBeVisible();
+        expect(scrolled.at(-1)).toEqual({ text: expect.stringContaining(refusal), options: { block: 'end' } });
+        await waitFor(() => expect(save).toBeEnabled());
+      }
+    } finally {
+      Element.prototype.scrollIntoView = original;
     }
   });
 

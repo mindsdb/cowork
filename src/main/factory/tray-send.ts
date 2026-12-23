@@ -47,7 +47,7 @@ import {
   type TrayThreadReply,
   type TrayWriterHarness,
 } from '../../shared/factory-contract';
-import { KEY_ECHO_MS, wellFormedText } from '../../shared/factory-send-queue';
+import { KEY_ECHO_MS, wellFormedText, type SendHoldReason } from '../../shared/factory-send-queue';
 import {
   TRAY_SEND_REFUSALS,
   type AntonTrayHandoff, type AntonTrayReceipt, type TrayReopenSendIpcRequest, type TrayReopenSendOutcome, type TrayTransferIpcRequest,
@@ -59,12 +59,12 @@ import { callSidecar, readJson, staleNoteIds, type SidecarTarget } from './launc
 import type { ClaudeAgentRead } from './agent-stop';
 import {
   TYPED_BOX_POLL_MS, boxStartOf, checkTypedBox, dialogHoldsSend, dialogOverTextShows, dialogShows, promptHooksShow, readBoxMessage, readBoxWords, readInputArea, readScreenTurn,
-  readScreenVerdict, readTakeBackScreen, screenMessage, screenOf, type ScreenMessage, type ScreenRead, type ScreenSnapshot, type ScreenUnread, type ScreenVerdict,
+  readScreenVerdict, readTakeBackScreen, rewindListShows, screenMessage, screenOf, waitingCalls, type ScreenMessage, type ScreenRead, type ScreenSnapshot, type ScreenUnread, type ScreenVerdict,
   type TakeBackScreen,
 } from './claude-screen';
 import { checkCodexComposer, readCodexTurn, readCodexVerdict } from './codex-screen';
 import type { TypingTerminal } from './launcher';
-import { displayWidth, rowWidth, type EditorMode, type RecentPrompt, type TakeBackKey } from './redirects';
+import { displayWidth, rowWidth, type EditorMode, type PendingTools, type RecentPrompt, type TakeBackKey } from './redirects';
 import { RESTORE_WATCHES_MAX, type RestoreReportKind } from './restore-watch';
 import type { JoinFence, TrayJoin } from './send-queue';
 import {
@@ -80,13 +80,18 @@ import {
  *    Codex writer whose tab this app hosts, what its screen says of its turn
  *    (claude-screen.ts's readScreenTurn; codex-screen.ts's readCodexTurn,
  *    from the state Codex reports), `working` or `idle` only on a positive
- *    sign, and whether its input box reads clear (the screen check of
- *    step 4 reads `clear`: the box shows, is empty and nothing covers it).
- *    The send carries both as `screen` (screenReadOf), with the session it
- *    read, and carries none when the screen reads neither. A box that reads
- *    clear goes as `box: 'clear'`, and the sidecar then answers the writer
- *    idle or working from the turn, whatever its own record of the agent
- *    says (an open ask, the list's waitingFor, a watch level). Every
+ *    sign, and what its input box shows (the screen check of step 4):
+ *    `box: 'clear'` for a box that shows, is empty and has nothing over it,
+ *    and `box: 'text'` for one that holds text with nothing over it. The
+ *    send carries both as `screen` (screenReadOf), with the session it read,
+ *    and carries none when the screen reads neither. With either box, the
+ *    sidecar answers the writer idle or working from the turn, and neither
+ *    an open ask nor the row's watch level holds the send, but for a running
+ *    turn of a Claude Code writer whose hooks aren't known to reach the
+ *    sidecar (step 4). A writer that waits on a trust, approval or setup
+ *    step, waits for Resume, is stopping or sits at a usage limit whose
+ *    reset time hasn't passed still holds it. For a box with text, the checks below then hold
+ *    the send for the user's draft. A blocked screen names no box. Every
  *    release, retry and text record write carries the same read. The
  *    sidecar ignores a read of any session other than the writer it
  *    resolves, so a writer that changed in between takes nothing from it.
@@ -173,24 +178,38 @@ import {
  *    still can't be read blocks with its reason: `unread` for a timeout,
  *    which passes, and `no_mirror`, `mirror_dropped` or `host_gone`, which
  *    last as long as the tab's pty host. The agent list's row holds the
- *    send only where the screen doesn't read the box clear (agentListHold):
- *    there a row that waits on the user (`waitingFor`) holds it with
- *    `needs_you`, and a row that reads busy while the sidecar answered the
- *    writer idle holds it with `no_input_state` unless the screen reads the
- *    turn idle, since the hooks then missed a turn or the list is behind. A
- *    box the screen reads clear (it shows, is empty and nothing covers it)
- *    takes the message whether or not a turn runs, so neither row holds it
- *    there, and a busy row over the sidecar's idle answer reads the writer
- *    as working. Where Cowork's Enter would interrupt a turn or answer a
- *    permission prompt, the checks of step 5 still hold it: the pty host's
- *    dialog check, the Enter hold for a tool call that may still ask, and
- *    Responsive mode's interrupting Enter. The user's Send now types
+ *    send only where the screen shows something over the box, or no box
+ *    (agentListHold): there a row that waits on the user (`waitingFor`)
+ *    holds it with `needs_you`, and a row that reads busy while the sidecar
+ *    answered the writer idle holds it with `no_input_state` unless the
+ *    screen reads the turn idle, since the hooks then missed a turn or the
+ *    list is behind. Either hold carries the screen's blocker. A box that
+ *    shows with nothing over it takes the message whether or not a turn
+ *    runs, so neither row holds it there: an empty one types, and the
+ *    prompt check of step 3 decides one with text. A busy row over the
+ *    sidecar's idle answer reads the writer as working there. Where
+ *    Cowork's Enter would interrupt a turn or answer a permission prompt,
+ *    the checks of step 5 still hold it: the pty host's dialog check, the
+ *    Enter hold for a tool call that may still ask, and Responsive mode's
+ *    interrupting Enter. The user's Send now types
  *    whatever the writer's turn, so for it the busy row holds nothing. A
  *    send that waited behind another to the same terminal whose Enter went
  *    in reads the writer as working, whatever the sidecar answered: that
- *    Enter started the turn the list reads busy. No row (no poll listed the
- *    tab in time) leaves the hooks and the screen to decide. The screen must
- *    read `clear`, or for Send anyway an input whose glyph row shows and
+ *    Enter started the turn the list reads busy. A Claude Code tab from
+ *    which no hook reached desktop main since its launch
+ *    (TypingTerminal.hooksSeen) takes no message while such a turn, which
+ *    the sidecar's idle answer missed, runs: the message holds with
+ *    `no_input_state` before its first key and types once the turn is idle.
+ *    A Send now or a Send anyway types there all the same. The sidecar holds
+ *    a message the same way for the turns it knows of. Only the tool's PreToolUse hook holds the Enter of step 5 in time there: Claude
+ *    Code 2.1.355 takes keys for a permission dialog about 16 ms before its
+ *    first frame, and draws the tool's "Waiting…" row in the same burst, so
+ *    the screen gives no warning and an Enter in that gap approves a command
+ *    nobody saw. Any message types into a Codex tab's turn, since Codex
+ *    0.180.0 reports that it is blocked first and draws its dialog only once
+ *    keys have stopped for about a second. No row (no poll listed the tab in
+ *    time) leaves the hooks and the screen to decide. The screen must read
+ *    `clear`, or for Send anyway an input whose glyph row shows and
  *    that nothing blocks. Otherwise the send is held with
  *    `input_not_clear`, the window's answer carries the detail `screen` and
  *    the blocker when one blocked it, and the log names the screen's cause
@@ -202,7 +221,10 @@ import {
  *    Codex's approvals, questions, menus, lists and shell mode block. A
  *    Codex screen with no state from Codex blocks as `unrecognized`.
  * 5. Types the parts under terminal-typing.ts's rules and reports `written`
- *    with `entered_at`, the time just before Cowork's Enter. Before each
+ *    with `entered_at`, the time just before Cowork's Enter, and with
+ *    `writer_state: 'working'` when the sidecar answered the writer idle
+ *    while the screen or the agent list read a running turn, so the sidecar
+ *    keeps the send as `next_step`. Before each
  *    of them the box must hold what it held at the start (a Send anyway's
  *    draft) and then the parts written so far (claude-screen.ts's
  *    readBoxWritten). The message loses its leading white space only in a
@@ -236,13 +258,24 @@ import {
  *      the counter marks a tool pending (redirects.ts's toolPending, from
  *      the PreToolUse hook until the call can no longer ask), or while the
  *      screen shows the latest tool line waiting or its PreToolUse hooks
- *      running (claude-screen.ts's toolMayAsk, the cold path's only gate). It reads
- *      again every ENTER_HOLD_POLL_MS (terminal-typing.ts) until
+ *      running (claude-screen.ts's toolMayAsk, the cold path's only gate).
+ *      It reads again every ENTER_HOLD_POLL_MS (terminal-typing.ts) until
  *      ENTER_HOLD_MARGIN_MS before the sidecar's sending clock runs out
- *      from the post. Then the typing stops with no Enter, Cowork takes its
- *      words back out as at Responsive mode's interrupting Enter below, and
- *      the send holds with `input_not_clear` and its detail `screen`, with
- *      `leftover` when the words stayed. When the
+ *      from the post. Then the typing stops with no Enter, and Cowork takes
+ *      its words back out as at Responsive mode's interrupting Enter below.
+ *      Once the box is empty, the send holds with `input_not_clear` and its
+ *      detail `screen`, as a hold before Cowork's first key, so it queues
+ *      again. The queue's checks then type nothing while the call that held
+ *      the Enter waits (TabScreen.toolWaits): while its pending mark
+ *      (redirects.ts's pendingTools) or its waiting row on the screen
+ *      (claude-screen.ts's waitingCalls) is still there. The writer's own
+ *      marks also go once the agent list reads its turn idle and the screen
+ *      shows none, since a hook that would clear them can get lost. Once neither
+ *      is there, the send types again, even while another call waits. A box
+ *      Cowork didn't empty reports as the typing's stop does below, with
+ *      `leftover`. So does one the user pressed a key in since the typing
+ *      began, with no `leftover`: their Enter may have submitted some of the
+ *      words, so the send comes back rather than type them twice. When the
  *    typing stopped before Enter, it reports `input_not_clear` if some of the
  *    message may sit in the prompt or the screen stopped it, `unsent_text`
  *    if the user's key came first, and `not_delivered` if nothing was
@@ -321,8 +354,10 @@ import {
  *      A box it emptied holds the send with `input_not_clear` and the
  *      detail `screen`, as a hold before Cowork's first key, so the send
  *      queues again and types once the dialog closes, and so does a stop
- *      before Cowork's first key, which no text of the user's caused. A box
- *      it didn't empty reports as the typing's stop does below, with
+ *      before Cowork's first key, which no text of the user's caused. A key
+ *      of the user's that reached the box by then may have submitted some
+ *      of the words, so that send reports `after_keys` instead. A box it
+ *      didn't empty reports as the typing's stop does below, with
  *      `leftover`.
  *    Ctrl+C, which also empties the box, would stop a working writer's
  *    turn, and Esc Esc can open the rewind list, so neither is pressed.
@@ -400,9 +435,13 @@ import {
  * key reached the terminal, joins the writer's queue in desktop main
  * (send-queue.ts): desktop main reports `queued` with the reason, the sidecar
  * keeps the send `queued` with its parts, and the window gets the `queued`
- * outcome. So does a send the sidecar answers `to_type` while older items
- * wait in the writer's queue, so the order holds, and one whose turn to type
- * comes after an older item joined the queue while it waited. A send joins
+ * outcome. A send held with `needs_you` or `no_input_state` keeps the blocker
+ * the screen showed (heldOnScreen), from desktop main's own read or from the
+ * read the sidecar answered. A send the sidecar answers `to_type` while older
+ * items wait in the writer's queue joins it too, so the order holds, and so
+ * does one whose turn to type comes after an older item joined the queue
+ * while it waited: either takes the head's whole hold (TrayHold), its reason,
+ * blocker, cause and what keeps Send now off. A send joins
  * in its own typing's turn, and one the sidecar queued joins once the
  * writer's typing in flight is done, so sends join in the order they type.
  * A hold report no sidecar answered (no answer, a 5xx, or a sidecar that
@@ -413,8 +452,9 @@ import {
  * may hold some of Cowork's words: it reports its hold as step 5 says, and
  * a hold reason there goes with `after_keys`, so the sidecar returns the send
  * with that reason. The window's answer keeps the reason and its `leftover`.
- * A send a dialog stopped, whose box Cowork emptied again, holds as one held
- * before Cowork's first key (step 5), so it queues.
+ * A send a dialog stopped, or whose Enter a waiting tool call held past its
+ * bound, holds as one held before Cowork's first key once Cowork emptied the
+ * box again (step 5), so it queues.
  * `not_delivered` and `open_sends_limit` return the send as before. The
  * queue types a released send through steps 2 to 6
  * (typeTray), and a text send's text as one typed part, with no take-back
@@ -463,6 +503,9 @@ export interface TraySenderDeps {
   readonly sidecar: () => SidecarTarget | null;
   /* The writer's terminal, or null when it is gone (launcher.typingTerminal). */
   readonly terminal: (sessionId: string) => TypingTerminal | null;
+  /* Whether the session's tab runs Codex's trust step now, for which
+     `terminal` gives none. */
+  readonly trustStep: (sessionId: string) => boolean;
   /* Claude Code's agent list's read of the writer, or null when no poll
      listed it in time (agent-list.ts's read): a fresh one, or the last
      poll's. */
@@ -486,11 +529,21 @@ export interface TraySenderDeps {
   readonly newAttemptId?: () => string;
 }
 
+/* What a held item waits for: its reason, with the blocker its tab's screen
+   showed, and the key counter's cause with what keeps Send now off, as
+   TraySendOutcome's `queued` carries them. */
+export interface TrayHold {
+  readonly reason: TrayHoldReason;
+  readonly screen?: ScreenBlocker;
+  readonly cause?: InputHoldCause;
+  readonly sendNowOff?: SendNowOff;
+}
+
 /* What a tray send asks of desktop main's send queue (send-queue.ts). */
 export interface TraySendQueue {
-  /* Why the oldest item of the session's queue waits, or null when the
-     queue is empty. A new send waits behind it. */
-  waiting(sessionId: string): TrayHoldReason | null;
+  /* What the oldest item of the session's queue waits for, or null when the
+     queue is empty. A new send waits behind it, for the same. */
+  waiting(sessionId: string): TrayHold | null;
   /* What a send must still match when it joins later, read as the send
      starts. */
   fence(): JoinFence;
@@ -504,21 +557,26 @@ export type TrayRetrier = (request: TrayRetryIpcRequest) => Promise<TrayRetryOut
 
 /* What a queued item's release check reads of its Claude Code or Codex
    tab's screen: the screen read a send carries (TrayRelease.screen, built by
-   screenReadOf), with the writer's turn and whether the box reads clear, or
-   null when the screen reads neither; whether a dialog shows
-   (claude-screen.ts's dialogShows: no input box, or a dialog under it; for
+   screenReadOf), with the writer's turn and whether the box reads clear or
+   shows text, or null when the screen reads neither; whether a dialog shows
+   (claude-screen.ts's dialogShows: no input box, or a dialog under it, but
+   for the rewind list, which the user opened and no agent waits on; for
    Codex, codex-screen.ts's `dialog` blocker), which keeps Send now off;
    whether the input reads `clear` for typing, with the blocker that blocks
-   it when one does, or shows text (the `text` verdict); and why the screen
-   couldn't be read, which this read doesn't log, so the queue logs it once
-   per item. A tab this app doesn't host shows no screen read, no dialog, no
-   blocker and no text, and reads clear. */
+   it when one does, or shows text (the `text` verdict); whether the tool
+   call that held Cowork's last Enter there past its bound still waits (step
+   5), which holds the queue's next check; and why the screen couldn't be
+   read, which this read doesn't log, so the queue logs it once per item. A
+   tab this app doesn't host shows no screen read, no dialog, no blocker, no
+   text and no waiting call, and reads clear, but for one at Codex's trust
+   step, which shows its dialog. */
 export interface TabScreen {
   readonly turn: TrayScreenRead | null;
   readonly dialog: boolean;
   readonly clear: boolean;
   readonly blocker: ScreenBlocker | null;
   readonly boxText: boolean;
+  readonly toolWaits: boolean;
   readonly unread: ScreenUnread | null;
 }
 
@@ -584,10 +642,9 @@ export interface TextTyping {
 /* What a text send's typing came to. Desktop main reports nothing for it;
    the send queue writes the send record.
    - `typed`: Enter went in, just after `enteredAt`. `state` is `next_step`
-     for a working writer.
-   - `held`: a check held it before Cowork's first key, with the reason,
-     the blocker the screen showed, and the key counter's cause with what
-     keeps Send now off, as TraySendOutcome's `queued` carries them.
+     for a working writer, and `writerState` says that only the typing's own
+     reads knew it works (SendRecordWrite.writer_state).
+   - `held`: a check held it before Cowork's first key (TrayHold).
    - `not_typed`: it typed nothing for a reason that isn't the writer's: the
      sidecar restarted, the answer named another harness, it waited past
      the sidecar's sending clock, or Cowork quits.
@@ -599,11 +656,8 @@ export interface TextTyping {
      writer may have taken the text. `leftover` says some of Cowork's words
      may still sit in the input. */
 export type TextTypingResult =
-  | { readonly kind: 'typed'; readonly state: 'typed' | 'next_step'; readonly enteredAt: string }
-  | {
-    readonly kind: 'held'; readonly reason: TrayHoldReason; readonly screen?: ScreenBlocker; readonly cause?: InputHoldCause;
-    readonly sendNowOff?: SendNowOff;
-  }
+  | { readonly kind: 'typed'; readonly state: 'typed' | 'next_step'; readonly enteredAt: string; readonly writerState?: 'working' }
+  | { readonly kind: 'held' } & TrayHold
   | { readonly kind: 'not_typed' }
   | { readonly kind: 'tab_gone' }
   | { readonly kind: 'stopped'; readonly leftover: boolean };
@@ -950,6 +1004,13 @@ function written(enteredAt: string, sendNow = false): TrayDelivery {
   return sendNow ? { ...delivery, send_now: true } : delivery;
 }
 
+/* What the window reads of a message that went in when no sidecar's answer
+   says: `next_step` where the sidecar answered the writer working, or the
+   delivery says the typing's own reads did. */
+function typedStateOf(writerState: TraySendAnswer['writer_state'], delivery: TrayDelivery): 'typed' | 'next_step' {
+  return writerState === 'working' || delivery.writer_state === 'working' ? 'next_step' : 'typed';
+}
+
 /* A reason a queued send carries, or null for any other. */
 export function holdReasonOf(reason: unknown): TrayHoldReason | null {
   return isOneOf(TRAY_HOLD_REASONS, reason) ? reason : null;
@@ -1181,25 +1242,32 @@ export async function clearCoworkWordsNow(
    box again, after one more read, by which a key that came just before it
    drew. A box no dialog hid, as under Claude Code 2.1.348's dialog over a
    box that holds text, takes the presses at once, with no key of the
-   user's since the typing began. */
+   user's since the typing began. `touched` says a key of the user's may have
+   submitted some of the words: one that came after the box showed again, or
+   any since the typing began when the box shows empty before Cowork's first
+   press, since an Enter right after the dialog's answer can beat the read
+   that shows the box. */
 export async function clearOnceBoxShows(
   terminal: PressOutTerminal, clock: TypingClock, editorMode: EditorMode, mark: number, start: string, written: readonly WrittenPart[],
   holdEnterUntil: number,
-): Promise<{ readonly cleared: boolean; readonly verdict: ScreenVerdict }> {
+): Promise<{ readonly cleared: boolean; readonly touched: boolean; readonly verdict: ScreenVerdict }> {
   let read = await readScreen(terminal);
   const verdict = verdictOf(read, editorMode);
   const hidden = (shown: ScreenRead) => shown.kind === 'read' && dialogShows(shown.screen) && !dialogOverTextShows(shown.screen);
-  if (!mayClearBox(editorMode, start)) return { cleared: false, verdict };
-  if (!hidden(read)) return { cleared: await pressOutCoworkWords(terminal, clock, mark, screenOf(read), written, holdEnterUntil), verdict };
   let shownFrom = mark;
+  const ended = (cleared: boolean) => ({ cleared, touched: terminal.typedSince(shownFrom), verdict });
+  if (!mayClearBox(editorMode, start)) return ended(false);
+  if (!hidden(read)) return ended(await pressOutCoworkWords(terminal, clock, mark, screenOf(read), written, holdEnterUntil));
   while (hidden(read) && clock.now() < holdEnterUntil) {
     await clock.sleep(TYPED_BOX_POLL_MS);
     shownFrom = terminal.inputMark();
     read = await readScreen(terminal);
   }
-  if (hidden(read)) return { cleared: false, verdict };
+  if (hidden(read)) return ended(false);
   await clock.sleep(TYPED_BOX_POLL_MS);
-  return { cleared: await pressOutCoworkWords(terminal, clock, shownFrom, screenOf(await readScreen(terminal)), written, holdEnterUntil), verdict };
+  const box = screenOf(await readScreen(terminal));
+  if (readBoxWords(box, written) === 'empty') shownFrom = mark;
+  return ended(await pressOutCoworkWords(terminal, clock, shownFrom, box, written, holdEnterUntil));
 }
 
 /* A typing's place in its terminal's turn (TypingTurns). */
@@ -1259,6 +1327,23 @@ function withScreenDetail(outcome: TraySendOutcome, verdict: ScreenVerdict | nul
   return screen ? { ...outcome, detail: 'screen', screen } : { ...outcome, detail: 'screen' };
 }
 
+/* The blocker a needs_you or no_input_state hold keeps from the screen read
+   that gave it, so the item's line names what shows in the agent's tab, such
+   as a dialog. The sidecar gives those holds while the read carries no box,
+   or for a wait the box can't answer for, such as a trust step or a usage
+   limit, and agentListHold gives them over a blocker. Null for every other
+   reason: an input_not_clear hold takes its blocker from the check that gave
+   it. */
+export function heldOnScreen(reason: SendHoldReason, blocker: ScreenBlocker | null): ScreenBlocker | null {
+  return reason === 'needs_you' || reason === 'no_input_state' ? blocker : null;
+}
+
+/* The window's answer for a send that waits for `hold`, with all the hold
+   carries. An answer with another reason stands as it is. */
+function withHold(outcome: TraySendOutcome, hold: TrayHold): TraySendOutcome {
+  return outcome.kind === 'queued' && outcome.reason === hold.reason ? { ...outcome, ...hold } : outcome;
+}
+
 /* The window's answer for a send the key counter held, queued with the
    counter's cause and what keeps Send now off. */
 function withCause(outcome: TraySendOutcome, cause: InputHoldCause, off: SendNowOff | null): TraySendOutcome {
@@ -1279,14 +1364,22 @@ function sendNowOffOf(verdict: ScreenVerdict, read: ClaudeAgentRead | null, idle
 }
 
 /* The screen read a send, a retry, a release or a text record write posts
-   for a hosted tab (TrayScreenRead): the turn the screen reads, and `box:
-   'clear'` when the verdict reads the input box clear (it shows, is empty
-   and nothing covers it). The sidecar then answers the writer idle or
-   working from the turn, whatever its own record of the agent says. Null
-   when the screen reads neither. */
+   for a hosted tab (TrayScreenRead): the turn the screen reads, and what the
+   input box shows with nothing over it: `clear` when it is empty, and `text`
+   when it holds text. The sidecar then answers the writer idle or working
+   from the turn, whatever an open ask or the watch level says, but for a
+   running Claude Code turn whose hooks aren't known to reach it, and the
+   typing's own checks hold the send over a draft (typeInto). A blocker
+   carries no box. Null when the screen reads neither. */
 export function screenReadOf(sessionId: string, turn: TrayScreenTurn | null, verdict: ScreenVerdict): TrayScreenRead | null {
-  if (verdict.kind === 'clear') return { session_id: sessionId, turn, box: 'clear' };
+  if (verdict.kind !== 'blocked') return { session_id: sessionId, turn, box: verdict.kind };
   return turn && { session_id: sessionId, turn };
+}
+
+/* Whether the agent list shows the writer idle and waiting for nothing
+   (SendContext.listedIdle). */
+export function listedIdle(read: ClaudeAgentRead | null): boolean {
+  return read?.status === 'idle' && read.waitingFor === null;
 }
 
 /* Whether the agent list reads busy what the sidecar answered idle while
@@ -1310,7 +1403,7 @@ function listBusyOverIdle(
    can type it. */
 export function agentListHold(
   read: ClaudeAgentRead | null, writerState: TraySendAnswer['writer_state'], screenTurn: TrayScreenTurn | null, verdict: ScreenVerdict,
-): TrayQueuedReason | null {
+): 'needs_you' | 'no_input_state' | null {
   if (!read || verdict.kind !== 'blocked') return null;
   if (read.waitingFor !== null) return 'needs_you';
   return listBusyOverIdle(read, writerState, screenTurn) ? 'no_input_state' : null;
@@ -1408,6 +1501,21 @@ interface TypingSlot extends TurnSlot {
   readonly postedAt: number;
 }
 
+/* What the screen reads of one typing leave for its end: the verdict that
+   stopped it, and the tool calls that waited on the last read
+   (claude-screen.ts's waitingCalls). */
+interface TypingStop {
+  verdict: ScreenVerdict | null;
+  calls: readonly string[];
+}
+
+/* The tool calls that held Cowork's Enter past its bound: whether a mark of
+   theirs is still pending, and their names on the screen. */
+interface EnterHolder {
+  readonly pending: PendingTools;
+  readonly calls: readonly string[];
+}
+
 /* One typing into a writer's tab, a tray send's or a text send's, under
    steps 2 to 5 of the module header. */
 interface TypingJob {
@@ -1452,6 +1560,9 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
   const timeoutMs = deps.callTimeoutMs ?? CALL_TIMEOUT_MS;
   // Only a handoff this desktop returned may acknowledge the private chat's input.
   const antonReceipts = new Map<string, { sessionId: string; generation: SidecarTarget['generation']; attemptId: string; reporting: boolean }>();
+  /* For each session, the calls that held Cowork's last Enter past its bound
+     and whose words came back out, while they still wait (step 5). */
+  const enterHolders = new Map<string, EnterHolder>();
 
   function post(path: string, body: unknown) {
     return callSidecar(deps, { method: 'POST', path, body, headers: { [FACTORY_SIGNED_IN_HEADER]: '1' }, timeoutMs });
@@ -1696,7 +1807,7 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
     const named = { sendId: answer.send_id, agentName: answer.agent_name };
     /* Enter went in, so the message was typed whatever the sidecar answers. */
     const failed: TraySendOutcome = delivery.result === 'written'
-      ? { kind: 'typed', ...named, state: answer.writer_state === 'working' ? 'next_step' : 'typed' }
+      ? { kind: 'typed', ...named, state: typedStateOf(answer.writer_state, delivery) }
       : UNAVAILABLE;
     const sent = await postDelivery(answer.send_id, { ...delivery, recipient_session_id: answer.session_id });
     if (sent.kind !== 'response') return { outcome: failed, answered: false };
@@ -1746,25 +1857,28 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
     while (terminal.submitHeld() && deps.clock.now() < until) await deps.clock.sleep(HELD_SUBMIT_POLL_MS);
   }
 
-  /* What the page's writer's screen reads just before the send
-     (screenReadOf): its session, its turn and whether its box reads clear,
-     or null when the screen reads neither or the writer isn't a Claude Code
-     or Codex tab this app hosts. */
-  async function screenTurnOf(pageId: string, to: TrayRecipientKind): Promise<TrayScreenRead | null> {
+  /* What the page's writer's tab shows just before the send, or null when
+     the list names no Claude Code or Codex writer. */
+  async function writerScreen(pageId: string, to: TrayRecipientKind): Promise<WriterScreen | null> {
     const listed = await callSidecar(deps, {
       method: 'GET', path: `${FACTORY_TRAY_NOTES_PATH}?page_id=${encodeURIComponent(pageId)}`, timeoutMs,
     });
     if (listed.kind !== 'response' || !listed.response.ok) return null;
     const writer = readWriter(await readJson(listed.response), to);
     if (!writer || (writer.harness !== 'claude_code' && writer.harness !== 'codex_tab')) return null;
-    return (await tabScreen(writer.sessionId, true)).turn;
+    return { sessionId: writer.sessionId, screen: await tabScreen(writer.sessionId, true) };
   }
 
   /* What the session's Claude Code or Codex tab shows (TabScreen). A tab
-     this app doesn't host shows nothing, and posts no screen read. */
+     this app doesn't host shows nothing, and one at Codex's trust step shows
+     that step's dialog. Neither posts a screen read. */
   async function tabScreen(sessionId: string, logUnread: boolean): Promise<TabScreen> {
     const terminal = deps.terminal(sessionId);
-    if (!terminal) return { turn: null, dialog: false, clear: true, blocker: null, boxText: false, unread: null };
+    if (!terminal) {
+      enterHolders.delete(sessionId);
+      const trust = deps.trustStep(sessionId);
+      return { turn: null, dialog: trust, clear: !trust, blocker: trust ? 'dialog' : null, boxText: false, toolWaits: false, unread: null };
+    }
     /* A held Enter starts a turn the screen doesn't show yet. */
     await untilHeldSubmitLands(terminal);
     const read = await readScreen(terminal, logUnread);
@@ -1776,19 +1890,43 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
         clear: verdict.kind === 'clear',
         blocker: verdict.kind === 'blocked' ? verdict.blocker : null,
         boxText: verdict.kind === 'text',
+        toolWaits: false,
         unread: read.kind === 'unread' ? read.reason : null,
       };
     }
     const editorMode = await terminal.editorMode();
     const verdict = verdictOf(read, editorMode);
+    const turn = readScreenTurn(screenOf(read), editorMode);
     return {
-      turn: screenReadOf(sessionId, readScreenTurn(screenOf(read), editorMode), verdict),
-      dialog: read.kind === 'read' && dialogShows(read.screen),
+      turn: screenReadOf(sessionId, turn, verdict),
+      dialog: read.kind === 'read' && dialogShows(read.screen) && !rewindListShows(read.screen),
       clear: verdict.kind === 'clear',
       blocker: verdict.kind === 'blocked' ? verdict.blocker : null,
       boxText: verdict.kind === 'text',
+      /* Only manual mode's footer says a turn ended. Under another one, a
+         clear box with no turn on the screen leaves it to the agent list. */
+      toolWaits: await enterHolderWaits(sessionId, read, turn === 'idle' || (turn === null && verdict.kind === 'clear')),
       unread: read.kind === 'unread' ? read.reason : null,
     };
+  }
+
+  /* Whether a call that held Cowork's last Enter in the session's tab past
+     its bound still waits: its mark is pending, or its row still waits on
+     the screen. One that no longer does is forgotten, so the same words on a
+     later call's row hold nothing. A screen that can't be read keeps it. The
+     writer's own calls ended with its turn once the screen shows no turn
+     (`noTurnShows`) and the agent list reads it idle, whatever hook never
+     came. */
+  async function enterHolderWaits(sessionId: string, read: ScreenRead, noTurnShows: boolean): Promise<boolean> {
+    const holder = enterHolders.get(sessionId);
+    if (!holder) return false;
+    if (read.kind === 'unread' || waitingCalls(read.screen).some((call) => holder.calls.includes(call))) return true;
+    if (holder.pending.waiting() && noTurnShows && (await deps.readAgent(sessionId, false))?.status === 'idle') {
+      holder.pending.writerTurnEnded();
+    }
+    if (holder.pending.waiting()) return true;
+    enterHolders.delete(sessionId);
+    return false;
   }
 
   /* The tab's screen once Claude Code's UserPromptSubmit hooks row (the
@@ -1827,11 +1965,13 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
      TYPED_BOX_POLL_MS, up to TYPED_BOX_WAIT_MS, while the box reads
      empty or shows only a start of them. Enter answers `hold` while the
      screen shows a tool call that may still ask (toolMayAsk). `stopped`
-     keeps the verdict that stopped the typing. */
-  function screenStep(terminal: TypingTerminal, editorMode: EditorMode, start: string, stopped: { verdict: ScreenVerdict | null }) {
+     keeps the verdict that stopped the typing, and the calls that waited on
+     the last screen read. */
+  function screenStep(terminal: TypingTerminal, editorMode: EditorMode, start: string, stopped: TypingStop) {
     return async (step: TypingStep, written: readonly WrittenPart[]): Promise<ScreenAnswer> => {
       const check = await checkTypedBox(async () => {
         const read = await readScreen(terminal);
+        stopped.calls = waitingCalls(screenOf(read));
         return { screen: screenOf(read), verdict: verdictOf(read, editorMode) };
       }, step, start, written, deps.clock);
       if (check.answer === false) {
@@ -1846,7 +1986,7 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
   /* typeMessage's question before a Codex tab's Enter, the one step after
      its single paste (codex-screen.ts's checkCodexComposer). `stopped` keeps
      the verdict that stopped the typing. */
-  function codexStep(terminal: TypingTerminal, stopped: { verdict: ScreenVerdict | null }) {
+  function codexStep(terminal: TypingTerminal, stopped: Pick<TypingStop, 'verdict'>) {
     return async (step: TypingStep): Promise<ScreenAnswer> => {
       const check = await checkCodexComposer(async () => codexVerdictOf(await readScreen(terminal)), deps.clock);
       if (!check.answer) {
@@ -1872,7 +2012,7 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
        none when the sidecar answered it: one may have joined while this
        send waited its turn. */
     const ahead = job.fresh ? deps.queue.waiting(job.sessionId) : null;
-    if (ahead) return notTyped(queued(ahead));
+    if (ahead) return withHold(await notTyped(queued(ahead.reason)), ahead);
     /* The sidecar returns the notes of a send its clock ran out on, so one
        that waited this long types nothing. */
     if (deps.clock.now() - slot.postedAt > SENDING_WAIT_MAX_MS) {
@@ -1919,18 +2059,22 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
        sidecar's answer may not know of: the writer works. */
     const answered = slot.afterEnter ? 'working' : job.writerState;
     /* Send now types whatever the writer's turn, so the list's busy read
-       holds nothing. The list holds only where the screen doesn't read the
-       box clear (agentListHold). */
+       holds nothing. The list holds only where the screen shows something
+       over the box (agentListHold). */
     const listState = job.sendNow ? 'working' : answered;
     const held = agentListHold(agentRead, listState, turn, screen);
     if (held) {
       diagnostic(LOGGER, 'INFO', `factory_tray_agent_list_${held}`);
-      return notTyped(queued(held));
+      const blocker = screen.kind === 'blocked' ? heldOnScreen(held, screen.blocker) : null;
+      return withHold(await notTyped(queued(held)), { reason: held, ...(blocker && { screen: blocker }) });
     }
-    /* A list that reads busy over the sidecar's idle answer, over a box the
-       screen reads clear, types: the writer works on a turn the hooks
+    /* A list that reads busy over the sidecar's idle answer, over a box with
+       nothing over it, types: the writer works on a turn the hooks
        missed, as after an Enter this send waited behind. */
-    const writerState = listBusyOverIdle(agentRead, listState, turn) ? 'working' : answered;
+    const writerState = listBusyOverIdle(agentRead, answered, turn) ? 'working' : answered;
+    /* The typing's own reads show a turn that the sidecar's idle answer
+       missed, so the `written` report says the writer works. */
+    const missedTurn = job.writerState === 'idle' && (turn === 'working' || listBusyOverIdle(agentRead, 'idle', turn));
     /* The writer is idle: the screen reads the turn idle, or can't tell and
        the sidecar answered idle with no busy list row over that answer, as
        after an interrupted turn under a footer with no idle sign. */
@@ -1946,6 +2090,7 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
       /* Send now on the key log's hold, which the screen answers for only
          while the agent list's fresh read shows the writer idle. */
       screenOverKeys: job.screenOverKeys && agentRead?.status === 'idle',
+      listedIdle: listedIdle(agentRead),
     }) : { kind: screen.kind === 'text' ? 'draft' as const : 'clear' as const };
     if (input.kind === 'not_clear') {
       diagnostic(LOGGER, 'INFO', `factory_tray_input_not_clear_${input.cause}`);
@@ -1961,6 +2106,13 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
     if (!screenAllowsStart(screen, job.sendAnyway)) {
       diagnostic(LOGGER, 'INFO', `factory_tray_input_not_clear_screen_${screenCause(screen)}`);
       return withScreenDetail(await notTyped(queued('input_not_clear')), screen);
+    }
+    /* A turn the sidecar's idle answer missed runs in a Claude Code tab whose
+       hooks never reached desktop main, so nothing would hold Cowork's Enter
+       off a permission dialog that opens (step 4). */
+    if (claude && !job.sendNow && !job.sendAnyway && !terminal.hooksSeen() && (missedTurn || (slot.afterEnter && job.writerState === 'idle'))) {
+      diagnostic(LOGGER, 'INFO', 'factory_tray_hookless_turn_runs');
+      return notTyped(queued('no_input_state'));
     }
     /* A drain took the item before its first key. */
     if (job.cancelled()) return notTyped(queued('no_input_state'));
@@ -1983,7 +2135,7 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
     const parts = job.pastesImagePaths ? withImagePathsPasted(job.parts, terminal.readFolders()) : job.parts;
     const message = claude ? screenMessage(writtenParts(parts, terminal.harness, boxBefore)) : null;
     const takeBack = job.tray ? watchTakeBack(terminal, job.sessionId, job.tray.sendId, message) : null;
-    const stopped: { verdict: ScreenVerdict | null } = { verdict: null };
+    const stopped: TypingStop = { verdict: null, calls: [] };
     const screenAllows = claude ? screenStep(terminal, editorMode, start, stopped) : codexStep(terminal, stopped);
     const result = await typeMessage({
       parts, harness: terminal.harness, boxBefore, target: terminal, clock: deps.clock, mark, wallClock: deps.wallClock,
@@ -1995,7 +2147,10 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
       },
       holdEnterUntil,
     });
-    if (result.kind === 'stopped' && result.cause === 'enter_held') diagnostic(LOGGER, 'INFO', 'factory_tray_enter_held_past_bound');
+    const enterHeld = result.kind === 'stopped' && result.cause === 'enter_held';
+    /* The calls that hold the Enter now, before any await. */
+    const holder: EnterHolder | null = enterHeld ? { pending: terminal.pendingTools(), calls: stopped.calls } : null;
+    if (enterHeld) diagnostic(LOGGER, 'INFO', 'factory_tray_enter_held_past_bound');
     if (result.kind === 'stopped' && result.cause === 'enter_refused') diagnostic(LOGGER, 'INFO', 'factory_tray_enter_refused');
     slot.entered = result.kind === 'submitted';
     /* Some of the message went in, or may have, or its Enter did: a hold
@@ -2013,11 +2168,11 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
        step 5). */
     const byDialog = result.kind === 'stopped' && claude && !terminal.userKeysSince(mark)
       && (result.cause === 'user_input' || (result.cause === 'screen' && stopped.verdict?.kind === 'blocked' && stopped.verdict.blocker === 'dialog'));
+    const back = byDialog && result.wrote
+      ? await clearOnceBoxShows(userKeysOf(terminal), deps.clock, editorMode, mark, start, result.written, holdEnterUntil) : null;
     if (byDialog) {
-      const back = result.wrote
-        ? await clearOnceBoxShows(userKeysOf(terminal), deps.clock, editorMode, mark, start, result.written, holdEnterUntil) : null;
       diagnostic(LOGGER, 'INFO', 'factory_tray_typing_stopped_by_dialog', { wrote: result.wrote, cleared: back?.cleared ?? false });
-      if (!back || back.cleared) {
+      if (!back || (back.cleared && !back.touched)) {
         takeBack?.drop();
         const delivered = await job.deliver(queued('input_not_clear'), false);
         const verdict = back ? back.verdict : stopped.verdict;
@@ -2029,11 +2184,19 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
        the user's next Enter there would stop the writer's turn and submit
        them, so they come back out. So do they when the Enter held past its
        bound for a tool that may ask, since the user's next Enter would
-       submit them. */
+       submit them. That send then queues again, and the queue's checks hold
+       it while the same call waits (TabScreen.toolWaits). */
     const interrupting = result.kind === 'stopped' && result.cause === 'screen'
       && stopped.verdict?.kind === 'blocked' && stopped.verdict.blocker === 'interrupting_enter';
-    const cleared = claude && result.kind === 'stopped' && result.wrote && (interrupting || result.cause === 'enter_held')
+    const cleared = claude && result.kind === 'stopped' && result.wrote && (interrupting || enterHeld)
       && await clearCoworkWordsNow(terminal, deps.clock, editorMode, mark, start, result.written, holdEnterUntil);
+    /* A key of the user's since the typing began may have submitted some of
+       the words, so that send comes back instead of typing twice. */
+    if (holder && cleared && !terminal.userKeysSince(mark)) {
+      enterHolders.set(job.sessionId, holder);
+      takeBack?.drop();
+      return withScreenDetail(await job.deliver(queued('input_not_clear'), false), { kind: 'blocked', blocker: 'tool_waits' });
+    }
     /* The pty host refused the Enter, so the user's next Enter would submit
        the words: they come back out once no dialog hides the box. */
     const refusedAt = result.kind === 'stopped' && result.cause === 'enter_refused' && claude
@@ -2043,16 +2206,20 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
        the message, so the hold is why it holds. */
     const typingHold = result.kind === 'stopped' && result.cause === 'write_failed' && !result.wrote && terminal.running()
       ? await terminal.inputHold() : null;
+    const ended = deliveryFor(result, terminal.running());
     const delivered = await job.deliver(typingHold === 'writer_paused' ? queued('writer_paused')
-      : typingHold === 'keys_waiting' ? queued('input_not_clear') : deliveryFor(result, terminal.running()), keyed);
+      : typingHold === 'keys_waiting' ? queued('input_not_clear')
+        : ended.result === 'written' && missedTurn ? { ...ended, writer_state: 'working' } : ended, keyed);
     const detailed = result.kind === 'stopped' && (result.cause === 'screen' || result.cause === 'enter_held' || refusedAt)
       ? withScreenDetail(delivered, stopped.verdict) : delivered;
-    const outcome = result.kind === 'stopped' && result.wrote && !cleared && !refusedAt?.cleared && detailed.kind === 'returned'
+    const outcome = result.kind === 'stopped' && result.wrote && !cleared && !back?.cleared && !refusedAt?.cleared && detailed.kind === 'returned'
       ? { ...detailed, leftover: true as const } : detailed;
     if (result.kind === 'submitted' && outcome.kind === 'typed' && takeBack && job.tray) {
       takeBack.follow(job.tray.pageId);
       if (message && outcome.state === 'typed') {
-        repeatWhileDialogHolds(job.tray.sendId, { ...written(result.enteredAt, job.tray.sendNow), recipient_session_id: job.sessionId }, terminal, message);
+        repeatWhileDialogHolds(
+          job.tray.sendId, { ...written(result.enteredAt, job.tray.sendNow), recipient_session_id: job.sessionId }, terminal, message,
+        );
       }
     } else {
       takeBack?.drop();
@@ -2223,14 +2390,18 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
       deliver: async (delivery, keyed) => {
         report.delivery = delivery;
         report.keyed = keyed;
-        if (delivery.result === 'written') return { kind: 'typed', ...named, state: typing.writerState === 'working' ? 'next_step' : 'typed' };
+        if (delivery.result === 'written') return { kind: 'typed', ...named, state: typedStateOf(typing.writerState, delivery) };
         const held = delivery.result === 'queued' && !keyed ? holdReasonOf(delivery.reason) : null;
         if (held) return { kind: 'queued', ...named, reason: held };
         return { kind: 'returned', ...named, reason: delivery.reason ?? 'tab_gone', staleNoteIds: [] };
       },
     }, typing.postedAt);
     const { delivery, keyed } = report;
-    if (outcome.kind === 'typed' && outcome.state !== 'read' && delivery?.entered_at) return { kind: 'typed', state: outcome.state, enteredAt: delivery.entered_at };
+    if (outcome.kind === 'typed' && outcome.state !== 'read' && delivery?.entered_at) {
+      return {
+        kind: 'typed', state: outcome.state, enteredAt: delivery.entered_at, ...(delivery.writer_state && { writerState: delivery.writer_state }),
+      };
+    }
     if (outcome.kind === 'queued') {
       return {
         kind: 'held', reason: outcome.reason, ...(outcome.screen && { screen: outcome.screen }), ...(outcome.cause && { cause: outcome.cause }),
@@ -2243,35 +2414,34 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
 
   /* Keeps a held send in the writer's queue once the session's typing in
      flight, a send's or a stop's wrap-up, is done, so a send that waited
-     behind it joins after any send that typing holds. */
-  async function joinInTurn(send: TrayJoin, fence: JoinFence): Promise<void> {
-    await deps.typingTurns.current(send.sessionId);
-    deps.queue.join(send, fence);
+     behind it joins after any send that typing holds. `holdOf` reads what
+     the send waits for then. */
+  async function joinInTurn(answer: TraySendAnswer, request: SendFor, fence: JoinFence, holdOf: () => TrayHold): Promise<TraySendOutcome> {
+    await deps.typingTurns.current(answer.session_id);
+    const outcome = { kind: 'queued' as const, sendId: answer.send_id, agentName: answer.agent_name, ...holdOf() };
+    deps.queue.join(joinOf(answer, request, outcome), fence);
+    return outcome;
   }
 
   /* Types a new send the sidecar answered `to_type`, or holds it behind the
-     older items of the writer's queue with the reason the oldest waits for,
-     and keeps it in the queue when it comes to `queued`. A hold report no
+     older items of the writer's queue for what the oldest waits for, and
+     keeps it in the queue when it comes to `queued`. A hold report no
      sidecar answered still joins: the send may sit `queued` in the
      sidecar, and the queue's next check drops it when it doesn't. */
   async function sendToType(
     answer: TraySendAnswer, target: SidecarTarget, request: SendFor, postedAt: number, fence: JoinFence,
   ): Promise<TraySendOutcome> {
-    /* A hold before Cowork's first key whose report no sidecar answered. */
-    const unanswered: { hold: TrayHoldReason | null } = { hold: null };
+    /* A hold before Cowork's first key, which queues even when no sidecar
+       answered its report. */
     const reportHold = async (delivery: TrayDelivery): Promise<TraySendOutcome> => {
       const reported = await report(answer, delivery);
-      if (!reported.answered) unanswered.hold = holdReasonOf(delivery.reason);
-      return reported.outcome;
+      const hold = reported.answered ? null : holdReasonOf(delivery.reason);
+      return hold ? { kind: 'queued', sendId: answer.send_id, agentName: answer.agent_name, reason: hold } : reported.outcome;
     };
-    /* The window's answer: a hold no sidecar answered still queues. */
-    const kept = (outcome: TraySendOutcome): TraySendOutcome => (outcome.kind === 'failed' && unanswered.hold
-      ? { kind: 'queued', sendId: answer.send_id, agentName: answer.agent_name, reason: unanswered.hold } : outcome);
     const ahead = deps.queue.waiting(answer.session_id);
     if (ahead) {
-      const outcome = kept(await reportHold(queued(ahead)));
-      if (outcome.kind === 'queued') await joinInTurn(joinOf(answer, request, outcome), fence);
-      return outcome;
+      const outcome = withHold(await reportHold(queued(ahead.reason)), ahead);
+      return outcome.kind === 'queued' ? joinInTurn(answer, request, fence, () => outcome) : outcome;
     }
     const job = trayJob(answer, target, request.pageId, {
       sendAnyway: request.sendAnyway && request.confirmedSessionId === answer.session_id, sendNow: false, screenOverKeys: false, fresh: true,
@@ -2283,9 +2453,8 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
       ...job,
       deliver: (delivery, keyed) => (delivery.result === 'queued' && !keyed ? reportHold(delivery) : job.deliver(delivery, keyed)),
     }, postedAt, (outcome) => {
-      const answered = kept(outcome);
-      if (answered.kind === 'queued') deps.queue.join(joinOf(answer, request, answered), fence);
-      return answered;
+      if (outcome.kind === 'queued') deps.queue.join(joinOf(answer, request, outcome), fence);
+      return outcome;
     });
   }
 
@@ -2293,10 +2462,10 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
      module header's steps: `to_type` types, `queued` joins the writer's
      queue, and `held` or a 422 refusal gives the notes back. `sendId` is the
      send a refusal returns, null for a new send, which the sidecar made only
-     once it answered 200. */
+     once it answered 200. `read` is the writer's screen the post carried. */
   async function onAnswer(
     sent: { readonly response: Response; readonly target: SidecarTarget }, json: unknown, request: SendFor, sendId: string | null,
-    postedAt: number, fence: JoinFence,
+    postedAt: number, fence: JoinFence, read: WriterScreen | null,
   ): Promise<TraySendOutcome | AntonTrayHandoff> {
     const { response, target } = sent;
     if (response.ok && isRecord(json) && (json.harness === 'anton' || json.harness === 'codex_engine')) {
@@ -2317,12 +2486,13 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
     if (answer?.delivered === 'to_type') return sendToType(answer, target, request, postedAt, fence);
     /* The sidecar holds the send with its parts, and the writer's queue
        keeps it, even when that sidecar restarted since: its next check asks
-       the sidecar running then. */
+       the sidecar running then. Behind an older item it waits for what that
+       item waits for, and otherwise for the sidecar's reason, with what the
+       screen showed when the read was of that writer's tab. */
     const held = answer?.delivered === 'queued' ? holdReasonOf(answer.reason) : null;
     if (answer && held) {
-      const outcome: TraySendOutcome = { kind: 'queued', sendId: answer.send_id, agentName: answer.agent_name, reason: held };
-      await joinInTurn(joinOf(answer, request, outcome), fence);
-      return outcome;
+      const blocker = read?.sessionId === answer.session_id ? heldOnScreen(held, read.screen.blocker) : null;
+      return joinInTurn(answer, request, fence, () => deps.queue.waiting(answer.session_id) ?? { reason: held, ...(blocker && { screen: blocker }) });
     }
     if (deps.sidecar()?.generation !== target.generation) return UNAVAILABLE;
     if (answer) {
@@ -2361,7 +2531,7 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
 
   async function sendRequest(request: TraySendIpcRequest, fence: JoinFence, key: string | null): ReturnType<TraySender> {
     const to = request.threadReply?.to ?? request.to ?? 'writer';
-    const screen = await screenTurnOf(request.pageId, to);
+    const read = await writerScreen(request.pageId, to);
     const generation = deps.sidecar()?.generation;
     if (key && (!generation || deps.queue.fence().switches !== fence.switches || deps.queue.fence().scope !== fence.scope)) return UNAVAILABLE;
     // Keep the original clock through an explicit retry too: receiving the
@@ -2369,7 +2539,7 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
     const attempt = key ? replyAttempts.get(key) ?? { id: (deps.newAttemptId ?? newReleaseAttemptId)(), postedAt: deps.clock.now() } : null;
     if (key && attempt) replyAttempts.set(key, attempt);
     const body: TraySendRequest = {
-      page_id: request.pageId, to, notes: request.notes, screen,
+      page_id: request.pageId, to, notes: request.notes, screen: read?.screen.turn ?? null,
       ...(request.threadReply && { thread_reply: { ...request.threadReply, handoff_attempt: attempt?.id } }),
       ...(request.intent && { intent: request.intent }), ...(request.summary != null && { summary: request.summary }),
     };
@@ -2397,7 +2567,7 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
       pageId: request.pageId, noteCount: request.threadReply ? 1 : request.notes.length,
       sendAnyway: request.sendAnyway, confirmedSessionId: request.confirmedSessionId,
     };
-    return onAnswer(sent, json, forSend, null, postedAt, fence);
+    return onAnswer(sent, json, forSend, null, postedAt, fence, read);
   }
 
   async function postHandoff(path: string, body: TraySendRequest | TrayRetry, recover: boolean, generation: string | undefined) {
@@ -2431,8 +2601,9 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
       : route.kind === 'reopen' ? trayReopenPath(request.sendId) : trayCoordinatorPath(request.sendId);
     const attemptId = retryAttempts.get(path) ?? (deps.newAttemptId ?? newReleaseAttemptId)();
     retryAttempts.set(path, attemptId);
-    const screen = retrySession ? (await tabScreen(retrySession, true)).turn : await screenTurnOf(request.pageId, 'coordinator');
-    const body: TrayRetry = { screen, attempt_id: attemptId, notes: request.notes };
+    const read = retrySession
+      ? { sessionId: retrySession, screen: await tabScreen(retrySession, true) } : await writerScreen(request.pageId, 'coordinator');
+    const body: TrayRetry = { screen: read?.screen.turn ?? null, attempt_id: attemptId, notes: request.notes };
     const postedAt = deps.clock.now();
     const generation = deps.sidecar()?.generation;
     const response = await postHandoff(path, body, !retrySession, generation);
@@ -2462,7 +2633,7 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
       return { kind: 'reopen_refused', reason: refusal };
     }
     const forRetry: SendFor = { pageId: request.pageId, noteCount: request.noteCount, sendAnyway: false };
-    return onAnswer(sent, json, forRetry, request.sendId, postedAt, fence);
+    return onAnswer(sent, json, forRetry, request.sendId, postedAt, fence, read);
   }
 
   /* Only the reopen route refuses a go, so Retry and Send to the
@@ -2501,6 +2672,13 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
       typeInTurn(trayJob(answer, target, pageId, { sendAnyway, sendNow, screenOverKeys, fresh: false, cancelled, writing }), postedAt),
     typeText,
   };
+}
+
+/* The screen of a send's writer as the post read it, with the session of the
+   tab, since the sidecar may answer for another writer. */
+interface WriterScreen {
+  readonly sessionId: string;
+  readonly screen: TabScreen;
 }
 
 /* What a send's typing and its queue item take from the window's request:

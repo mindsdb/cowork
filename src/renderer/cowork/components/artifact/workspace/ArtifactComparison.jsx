@@ -10,6 +10,7 @@ import { compareSourceLines } from './sourceComparison';
 import { absoluteDraftUrl, comparisonSideRevisions, useInlinedFrameDocument } from './inlineArtifactFrame';
 import { DocumentPreview } from '../../../preview/DocumentPreview';
 import { useArtifactFrameName } from '../useArtifactFrameName';
+import { useListenerBase } from '../listenerBase';
 import i18n, { useTranslation } from '../../../../lib/i18n';
 
 function labelOf(revision, fallback) {
@@ -102,34 +103,48 @@ export function ArtifactComparison({
   );
   const htmlComparison = isHtmlComparison(contentType, comparison?.before, comparison?.after);
   const documentUrl = absoluteDraftUrl(baseUrl);
+  // Only an open HTML comparison has documents to inline; the component stays
+  // mounted while no comparison is open.
+  const frameUrl = comparison && htmlComparison ? documentUrl : '';
+  // Both sides are based on the draft's folder: on the preview listener where
+  // it applies, else on the API. Until the listener answers there is no
+  // model, and the visual comparison shows as loading.
+  const listener = useListenerBase(baseUrl, { enabled: !!frameUrl });
+  const frameBase = listener.usable ? listener.baseUrl : documentUrl;
   const visualModel = useMemo(
     () => {
-      if (!htmlComparison) return null;
+      if (!htmlComparison || !listener.ready) return null;
       const token = createFrameToken();
       return {
         token,
-        ...createHtmlVisualComparisonDocuments(beforeContent, afterContent, { baseUrl: documentUrl, token }),
+        ...createHtmlVisualComparisonDocuments(beforeContent, afterContent, { baseUrl: frameBase, token }),
       };
     },
-    [afterContent, documentUrl, beforeContent, htmlComparison],
+    [afterContent, frameBase, beforeContent, htmlComparison, listener.ready],
   );
-  // Only an open HTML comparison has documents to inline; the component stays
-  // mounted while no comparison is open.
-  const frameUrl = comparison && visualModel ? documentUrl : '';
   // Each side's files are its own (ENG-5509): a saved revision reads them
   // from that revision, the draft (or a change not saved yet) from the draft.
   const sideRevisions = comparisonSideRevisions(comparison);
-  const inlinedBefore = useInlinedFrameDocument(visualModel?.before ?? '', frameUrl, { revisionId: sideRevisions.before });
-  const inlinedAfter = useInlinedFrameDocument(visualModel?.after ?? '', frameUrl, { revisionId: sideRevisions.after });
-  // What wasn't inlined loads from the draft's folder or the revision's files.
-  const { ready: frameNameReady, name: frameName } = useArtifactFrameName(frameUrl);
+  const base = listener.usable ? listener.baseUrl : undefined;
+  const inlinedBefore = useInlinedFrameDocument(visualModel?.before ?? '', frameUrl, {
+    revisionId: sideRevisions.before, base, enabled: listener.ready,
+  });
+  const inlinedAfter = useInlinedFrameDocument(visualModel?.after ?? '', frameUrl, {
+    revisionId: sideRevisions.after, base, enabled: listener.ready,
+  });
+  // What wasn't inlined loads from the draft's folder or the revision's
+  // files. Frames on the listener need no API route, so they have no name.
+  const { ready: frameNameReady, name: frameName } = useArtifactFrameName(
+    listener.usable || !listener.ready ? '' : frameUrl,
+  );
 
   const beforeDocument = comparison && documentFor ? documentFor(comparison.before) : null;
   const afterDocument = comparison && documentFor ? documentFor(comparison.after) : null;
   const documentSides = beforeDocument && afterDocument ? { before: beforeDocument, after: afterDocument } : null;
-  const showVisual = !!visualModel && !showSource;
+  const showVisual = htmlComparison && !showSource;
+  const visualChangeCount = visualModel?.changes.length ?? 0;
   // A document's changes aren't counted or stepped through: both versions show whole.
-  const navCount = documentSides ? 0 : showVisual ? visualModel.changes.length : changes.hunks.length;
+  const navCount = documentSides ? 0 : showVisual ? visualChangeCount : changes.hunks.length;
   // `seq` counts jumps, so stepping onto the same change (the only one, or a
   // full lap) still scrolls to and flashes it again.
   const [jump, setJump] = useState({ index: 0, seq: 0 });
@@ -176,8 +191,8 @@ export function ArtifactComparison({
   const close = isPublish && publishReview?.onKeepDraft ? publishReview.onKeepDraft : onClose;
   const before = comparison.before;
   const after = comparison.after;
-  const changeCount = documentSides ? 0 : visualModel ? visualModel.changes.length : changes.count;
-  const changeLabel = visualModel
+  const changeCount = documentSides ? 0 : htmlComparison ? visualChangeCount : changes.count;
+  const changeLabel = htmlComparison
     ? t('comparison.textChanges', { count: changeCount })
     : t('comparison.changedLines', { count: changeCount });
   const beforeLabel = isUnshared ? t('comparison.sharedVersion') : labelOf(before, t('comparison.earlier'));
@@ -236,7 +251,7 @@ export function ArtifactComparison({
           model={visualModel}
           beforeDocument={inlinedBefore.content}
           afterDocument={inlinedAfter.content}
-          pending={inlinedBefore.pending || inlinedAfter.pending || !frameNameReady}
+          pending={inlinedBefore.pending || inlinedAfter.pending || !frameNameReady || !listener.ready}
           frameName={frameName}
           beforeLabel={beforeLabel}
           afterLabel={afterLabel}

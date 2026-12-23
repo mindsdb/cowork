@@ -24,6 +24,7 @@ function readHit(value: unknown): FactorySearchHit {
         state: oneOf(['draft', 'in_progress', 'done', 'dropped', 'combined'] as const, row.state),
         work_kind: row.work_kind === null ? null : oneOf(WORK_KINDS, row.work_kind),
         flow_step: role(row.flow_step), agent_step: nullableText(row.agent_step),
+        agent_step_label: nullableText(row.agent_step_label ?? null),
         created_at: text(row.created_at), updated_at: text(row.updated_at), snoozed_until: nullableText(row.snoozed_until) };
     case 'agent':
       return { ...base, type, work_item_title: nullableText(row.work_item_title),
@@ -36,6 +37,7 @@ function readHit(value: unknown): FactorySearchHit {
         writer_name: nullableText(row.writer_name ?? null), writer_is_user: row.writer_is_user ?? false };
     case 'message':
       return { ...base, type, sender_id: text(row.sender_id), sender_name: text(row.sender_name), recipient_name: nullableText(row.recipient_name),
+        recipient_fallback: row.recipient_fallback == null ? null : oneOf(['claude_session'] as const, row.recipient_fallback),
         work_item_title: nullableText(row.work_item_title), created_at: text(row.created_at) };
   }
 }

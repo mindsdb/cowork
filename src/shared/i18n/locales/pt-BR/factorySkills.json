@@ -26,17 +26,31 @@
     "cycleBody": "{chain}. Corrija uma delas na biblioteca de habilidades e tente novamente.",
     "openLibrary": "Abrir a biblioteca de habilidades",
     "checkFailed": "Não foi possível verificar as habilidades para esta inicialização",
-    "skill_step_invalid": "{name} contém uma declaração de etapa inválida.",
-    "skill_step_reserved": "{name} mantém a etapa {parent} do Factory.",
+    "skill_step_invalid": "{name} tem uma declaração de passos que o Factory não consegue ler, então {agent} trabalharia sem os passos e as paradas da própria habilidade.",
+    "skill_stop_reserved": "O Factory reserva o ID {parent} para um passo próprio, então {agent} omite a parada que {name} declara com esse ID.",
+    "skill_step_reserved": "{name} declara um passo com o ID {parent}, que o Factory reserva para os próprios passos, então {agent} ignora o passo declarado.",
+    "skill_steps_unused": "{name} declara passos que {agent} não usa. Só a habilidade que Planejamento, Implementação ou Revisão executa pode adicionar passos.",
     "skill_disabled": "{parent}: {name} está desativada neste projeto.",
     "skill_depth": "{parent}: {name} está a mais de quatro etapas e não será carregada.",
     "skill_entry_budget": "A entrada de catálogo de {name} excede 1.536 caracteres. O ambiente pode encurtar a descrição.",
     "skill_catalog_budget": "A lista de habilidades de {name} excede o limite do catálogo do ambiente. As descrições podem ser encurtadas.",
+    "unknownWarning": "{name} tem um aviso que esta versão do Cowork não consegue mostrar. Atualize o Cowork para vê-lo.",
     "pinnedFailed": "Não foi possível ler as habilidades fixadas na inicialização.",
     "pinned": "Habilidades carregadas na inicialização",
     "more": "+ {count} outras",
     "shared": "compartilhada, carregada uma vez",
     "tree": "{kind}: habilidades carregadas",
-    "replacesTeam": "{winner} · substitui a da equipe"
+    "replacesTeam": "{winner} · substitui a da equipe",
+    "stepsReasons": {
+      "id": "Comece cada ID de passo com uma letra minúscula e use até 48 caracteres entre letras minúsculas, dígitos, hífens e sublinhados.",
+      "label": "Dê a cada passo próprio um rótulo de 1 a 80 caracteres, depois do ID e de dois-pontos.",
+      "marker": "Escreva cada marcador como (stop) ou (work), no fim do rótulo do passo.",
+      "repeated": "Dois passos têm o mesmo ID.",
+      "too_long": "A declaração excede 2.048 caracteres.",
+      "too_many": "A declaração tem mais de 24 entradas.",
+      "one_line": "Escreva os passos em uma única linha, sem caracteres ocultos.",
+      "order": "Liste os passos do próprio Factory na ordem em que o Factory os executa.",
+      "reserved": "O Factory reserva um destes IDs para os próprios passos. Dê outro ID ao seu passo."
+    }
   }
 }

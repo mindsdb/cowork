@@ -13,7 +13,7 @@ import { activityEntries, addedBlocks, workItemFindings, type ActivityHistory, t
 const ID = workItemUuid(12);
 const TITLE = 'Add retry to the sync job';
 
-/* Build, waiting on you. */
+/* Build, which needs you. */
 const build = agent('build', ID, { group: 'needs_you', state: 'needs_you', launched_at: minutesAgo(40), state_since: minutesAgo(2) });
 
 function entryOf(agents: InboxAgent[] = [build]): InboxEntry {
@@ -130,6 +130,19 @@ describe('a kept card in Activity', () => {
     cleanup();
     expect(view(keptEntry({ shows: 'draft_pr', draft_pr: { repo: 'mindsdb/cowork', head: 'jdoe/export', base: 'staging', title: 'Add the CSV export' } }))
       .textContent).toContain('Build asks to push jdoe/export and open a draft PR on mindsdb/cowork');
+  });
+});
+
+describe('a declared stop in Activity', () => {
+  it('says that the agent asks for the approval of a step', () => {
+    const stop = ask('stop-1', { kind: 'skill_stop', skill_step_id: 'ux', session_id: build.session_id, work_item_id: ID, opened_at: minutesAgo(5),
+      summary: 'Approve the design?' });
+    const entry = buildEntries(snapshot({
+      work_items: [workItem(12, { title: TITLE, work_kind: 'feature', flow_step: 'build', notes_page_id: 'note', session_ids: [build.session_id] })],
+      sessions: [build], open_asks: [stop],
+    }))[0];
+    expect(view(activityEntries(entry, workItemFindings(entry, [FINDING]), [], undefined, { events: [], sends: [], comments: [] })).textContent)
+      .toContain('Build asks you to approve a step');
   });
 });
 

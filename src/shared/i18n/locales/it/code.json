@@ -622,8 +622,10 @@
     "kind": {
       "instructions": "Istruzioni",
       "workflow": "Flusso di lavoro",
-      "skill": "Competenza"
+      "skill": "Competenza",
+      "standard": "Standard"
     },
+    "factoryOnly": "Lo caricano solo gli agenti di Factory.",
     "unversioned": "Senza versione",
     "cancel": "Annulla",
     "close": "Chiudi",
@@ -633,7 +635,7 @@
     "updateAvailable": "Aggiornamento disponibile",
     "addSource": {
       "title": "Aggiungi origine del team",
-      "subtitle": "Collega un repository Git che contiene competenze, istruzioni o flussi di lavoro.",
+      "subtitle": "Collega un repository Git che contiene competenze, standard, istruzioni o flussi di lavoro.",
       "repositoryLabel": "Repository o cartella",
       "choose": "Scegli",
       "nameLabel": "Nome",
@@ -649,6 +651,7 @@
     "projects": {
       "title": "Scegli i progetti",
       "subtitle": "Rendi questo elemento disponibile alle attività dei progetti Code selezionati.",
+      "instructionsSubtitle": "Rendi questo elemento disponibile alle attività dei progetti Code selezionati. Lo caricano anche tutti gli agenti di Factory di quei progetti.",
       "folders": "{count, plural, one {# cartella} other {# cartelle}}",
       "empty": "Crea un progetto Code prima di assegnare le competenze del team."
     },
@@ -664,7 +667,7 @@
     },
     "view": {
       "title": "Competenze",
-      "subtitle": "I tuoi flussi di lavoro e gli standard di ingegneria del tuo team, pronti per le attività Code.",
+      "subtitle": "I tuoi flussi di lavoro e le competenze del tuo team, pronti per le attività Code.",
       "addPersonal": "Aggiungi competenza personale",
       "searchPlaceholder": "Cerca competenze",
       "noMatch": "Nessuna competenza corrisponde alla ricerca.",

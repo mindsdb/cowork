@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { Standard, StandardKind } from '../../../../shared/factory-contract';
 import type { ProjectSkillSource, SkillLibraryItem, SkillLibrarySource } from '../../code/api';
 
 const { codingApi, pickCodeFolder } = vi.hoisted(() => ({
@@ -24,11 +25,15 @@ vi.mock('../../../platform/host', async importOriginal => {
 });
 vi.mock('../skills/useSkillLayers', () => ({ useSkillLayers: vi.fn() }));
 vi.mock('../skills/skillLayersApi', () => ({ readSkillSourceUpdate: vi.fn() }));
+vi.mock('../standards/standardsApi', async importOriginal => ({
+  ...await importOriginal<typeof import('../standards/standardsApi')>(), listStandards: vi.fn(),
+}));
 
 import { resetSkillLibraryCache } from '../../code/useSkillLibrary';
 import { readSkillSourceUpdate } from '../skills/skillLayersApi';
 import { AUTH_PROJECT_ID, LAYERS, TEAM } from '../skills/skillLayerFixtures';
 import { useSkillLayers, type SkillLayersView } from '../skills/useSkillLayers';
+import { listStandards } from '../standards/standardsApi';
 import { FactoryTeamSources, type TeamSourcesOptions } from './FactoryTeamSources';
 
 const APPLIED = '3f2a91c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6';
@@ -528,5 +533,116 @@ describe("FactoryTeamSources' item list and source switch", () => {
     render(<Draft disabled />);
     await screen.findByRole('switch', { name: 'kickoff-ticket in auth' });
     expect(sourceSwitch()).toHaveAttribute('aria-disabled', 'true');
+  });
+});
+
+const CODING: SkillLibraryItem = { ...item(SOURCE, 'coding-standards.md', 'standard', 'standards/coding-standards.md'), standard: 'coding' };
+const WRITING: SkillLibraryItem = { ...item(SOURCE, 'writing-register.md', 'standard', 'standards/writing-register.md'), standard: 'writing' };
+const REVIEW: SkillLibraryItem = { ...item(SOURCE, 'review-rules.md', 'standard', 'standards/review-rules.md'), standard: 'review' };
+const ALL_STANDARDS_ON: ProjectSkillSource[] = [{ source_id: SOURCE.id, enabled_paths: [CODING.path, WRITING.path, REVIEW.path] }];
+const OWN_COPY = 'Your own copy is used';
+const OWN_COPY_RULE = 'Your own copy, if you have one, is used instead.';
+
+/* The user's own standards as the sidecar lists them, empty but for `texts`. */
+function ownStandards(texts: Partial<Record<StandardKind, string>> = {}): Standard[] {
+  return (['coding', 'writing', 'review'] as const).map((kind) => {
+    const text = texts[kind] ?? '';
+    return {
+      kind, text, bytes: text.length, source: text ? 'edited' : null, source_name: null, version: text ? 1 : null, updated_at: null,
+      over_cap_on_disk: false, unreadable_on_disk: false,
+    };
+  });
+}
+
+async function itemRow(name: string) {
+  return (await screen.findByRole('switch', { name: `${name} in auth` })).parentElement!;
+}
+
+describe("FactoryTeamSources' standards", () => {
+  beforeEach(() => {
+    codingApi.skillLibrary.mockImplementation(async () => ({ sources: catalog, items: [KICKOFF, CODING, WRITING, REVIEW] }));
+    vi.mocked(listStandards).mockResolvedValue(ownStandards());
+  });
+
+  it('names each standard by its file, with its kind', async () => {
+    render(<Draft />);
+    for (const [name, kind] of [['coding-standards.md', 'Coding standards'], ['writing-register.md', 'Writing register'], ['review-rules.md', 'Review rules']]) {
+      const row = await itemRow(name);
+      expect(within(row).getByText(name)).toBeVisible();
+      expect(within(row).getByText(kind)).toBeVisible();
+    }
+  });
+
+  it("says the user's own copy is used only on a switched-on standard whose own copy holds text", async () => {
+    const user = userEvent.setup();
+    vi.mocked(listStandards).mockResolvedValue(ownStandards({ coding: 'Run the tests.', writing: ' \n\t\u3000', review: 'Check the tests.' }));
+    render(<Draft initial={[{ source_id: SOURCE.id, enabled_paths: [KICKOFF.path, CODING.path, WRITING.path] }]} />);
+    expect(await within(await itemRow('coding-standards.md')).findByText(OWN_COPY)).toBeVisible();
+    expect(screen.getByRole('switch', { name: 'coding-standards.md in auth' })).toHaveAccessibleDescription(OWN_COPY);
+    expect(screen.getByRole('switch', { name: 'writing-register.md in auth' })).not.toHaveAttribute('aria-describedby');
+    /* Agents load nothing from whitespace, so the team's writing register is used. */
+    expect(screen.getAllByText(OWN_COPY)).toHaveLength(1);
+
+    await user.click(screen.getByRole('switch', { name: 'review-rules.md in auth' }));
+    expect(within(await itemRow('review-rules.md')).getByText(OWN_COPY)).toBeVisible();
+    await user.click(screen.getByRole('switch', { name: 'coding-standards.md in auth' }));
+    expect(within(await itemRow('coding-standards.md')).queryByText(OWN_COPY)).toBeNull();
+    expect(listStandards).toHaveBeenCalledOnce();
+  });
+
+  it('tells two instruction files of one name apart by their paths', async () => {
+    const user = userEvent.setup();
+    const nested = item(SOURCE, 'AGENTS.md', 'instructions', 'packages/api/AGENTS.md');
+    codingApi.skillLibrary.mockImplementation(async () => ({ sources: catalog, items: [AGENTS, nested] }));
+    render(<Draft />);
+    expect(await screen.findByText('packages/api/AGENTS.md')).toBeVisible();
+    await user.click(screen.getByRole('switch', { name: 'packages/api/AGENTS.md in auth' }));
+    expect(draft()).toEqual([{ source_id: SOURCE.id, enabled_paths: [nested.path] }]);
+    expect(screen.getByRole('switch', { name: 'AGENTS.md in auth' })).not.toBeChecked();
+  });
+
+  it("states the rule on each switched-on standard when the user's standards can't be read, and holds no switch", async () => {
+    const user = userEvent.setup();
+    vi.mocked(listStandards).mockRejectedValue(new Error('offline'));
+    render(<Draft initial={[{ source_id: SOURCE.id, enabled_paths: [KICKOFF.path, CODING.path] }]} />);
+    expect(await within(await itemRow('coding-standards.md')).findByText(OWN_COPY_RULE)).toBeVisible();
+    expect(screen.getAllByText(OWN_COPY_RULE)).toHaveLength(1);
+    expect(screen.queryByText(OWN_COPY)).toBeNull();
+
+    await user.click(screen.getByRole('switch', { name: 'writing-register.md in auth' }));
+    expect(within(await itemRow('writing-register.md')).getByText(OWN_COPY_RULE)).toBeVisible();
+    expect(draft()).toEqual([{ source_id: SOURCE.id, enabled_paths: [KICKOFF.path, CODING.path, WRITING.path] }]);
+  });
+
+  it("claims nothing and holds no switch while the user's standards are unread", async () => {
+    const user = userEvent.setup();
+    vi.mocked(listStandards).mockReturnValue(new Promise(() => {}));
+    render(<Draft initial={ALL_STANDARDS_ON} />);
+    const coding = await screen.findByRole('switch', { name: 'coding-standards.md in auth' });
+    await waitFor(() => expect(listStandards).toHaveBeenCalledOnce());
+    expect(screen.queryByText(/^Your own copy/)).toBeNull();
+    await user.click(coding);
+    expect(coding).not.toBeChecked();
+  });
+
+  it("reads the user's standards only when a listed source holds a standard", async () => {
+    codingApi.skillLibrary.mockImplementation(async () => ({ sources: catalog, items: [KICKOFF, AGENTS] }));
+    render(<Draft />);
+    await screen.findByRole('switch', { name: 'AGENTS.md in auth' });
+    await waitFor(() => expect(codingApi.refreshSkillSource).toHaveBeenCalledOnce());
+    expect(listStandards).not.toHaveBeenCalled();
+  });
+
+  it('counts standards in the source switch, which reads mixed while only some items are on', async () => {
+    const user = userEvent.setup();
+    render(<Draft initial={ALL_STANDARDS_ON} />);
+    await itemRow('coding-standards.md');
+    expect(sourceSwitch()).toHaveAttribute('aria-checked', 'mixed');
+    await user.click(sourceSwitch());
+    expect(draft()).toEqual([{ source_id: SOURCE.id, enabled_paths: [CODING.path, WRITING.path, REVIEW.path, KICKOFF.path] }]);
+    expect(sourceSwitch()).toHaveAttribute('role', 'switch');
+    expect(sourceSwitch()).toBeChecked();
+    await user.click(screen.getByRole('switch', { name: 'review-rules.md in auth' }));
+    expect(sourceSwitch()).toHaveAttribute('aria-checked', 'mixed');
   });
 });

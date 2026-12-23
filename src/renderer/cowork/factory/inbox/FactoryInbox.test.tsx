@@ -34,6 +34,7 @@ import { FactoryKeysHost } from '../keys/FactoryKeysHost';
 import { FactoryWorkItemActions, WorkItemActionsProvider } from '../keys/workItemActions';
 import { WorkItemLifecycleHost } from './WorkItemLifecycleHost';
 import { WorkItemRemindHost } from './WorkItemRemindHost';
+import { versionListOf } from '../library/versionListFixtures';
 
 /* The work item page's account line reads the Project's connections (useAccountLine); here the read waits. */
 vi.mock('../../api', () => ({ authFetch: vi.fn(), submitAnswer: vi.fn(), fetchFactoryProjectConnections: vi.fn(() => new Promise(() => {})),
@@ -606,7 +607,7 @@ describe('the side bar', () => {
           file_state: 'ok', body_markdown: 'Description version ' + version });
       }
       if (url.endsWith('/factory/library/pages/note-2/versions')) {
-        return json({ versions: Array.from({ length: version }, (_, index) => saved(version - index)) });
+        return json(versionListOf(Array.from({ length: version }, (_, index) => saved(version - index))));
       }
       const number = url.match(/\/factory\/library\/pages\/note-2\/versions\/(\d+)$/)?.[1];
       if (number) return json({ ...saved(Number(number)), body_markdown: 'Description version ' + number });
@@ -1932,7 +1933,7 @@ describe('Work items and the work item page', () => {
     render(<Window />);
     await openStream();
     const page = await openFirstItem();
-    /* The Start box's open first start, with no go, is Start work's card while the coordinator prepares the work item. */
+    /* A Create's open first start, with no go, is Plan's card while the coordinator prepares the work item. */
     expect(await page.findByRole('region', { name: 'Plan' })).toBeVisible();
     const reads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => url.split('?')[0].endsWith('/factory/state')).length;
     const prior = reads();
@@ -3212,6 +3213,7 @@ describe("the coordinators' requests", () => {
     await row.findByText(/^Written by /);
     await userEvent.click(row.getByRole('button', { name: 'Restart' }));
     expect(await row.findByRole('alert')).toHaveTextContent('Its Terminal holds text that wasn’t sent.');
+    expect(row.getByRole('button', { name: 'Open Terminal' })).toBeEnabled();
   });
 
   it('says that an action of the row failed, without a card to check', async () => {

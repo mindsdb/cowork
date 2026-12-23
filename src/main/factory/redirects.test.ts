@@ -18,6 +18,7 @@ import {
   type PromptContext,
   type PromptInput,
   type RecentPrompt,
+  type RedirectCounter,
   type RedirectCounterDeps,
   type RedirectResult,
   type TakeBackKey,
@@ -48,7 +49,7 @@ const MARKER = 'zebrafjord';
 function hookSeen(event: string, notificationType: string | null = null, more: Partial<ClaudeHookSeen> = {}): ClaudeHookSeen {
   return {
     event, notificationType, source: null, reason: null, via: null, toolName: null, toolUseId: null, toolCall: null, agentId: null,
-    startedAt: 0, promptHead: null, ...more,
+    startedAt: 0, promptHead: null, peerPrompt: false, ...more,
   };
 }
 
@@ -188,7 +189,8 @@ describe('what does not count', () => {
    after the step before it, or `lateMs` when the step says, and Claude Code
    queued the prompt only when the step says so. A Stop, StopFailure or
    Interrupt hook ends the turn, which drains each queued prompt before it.
-   A hook is the writer's own unless it names an agent. A `cols` step sets
+   A hook is the writer's own unless it names an agent, and a `peer` one's
+   prompt starts as another session's message does. A `cols` step sets
    the terminal's width, as the launcher does at each resize. A `shows` step
    draws the rows above the input box that the screen at each later key
    shows; with none, the key's screen read gives nothing. A `pressedOut`
@@ -200,7 +202,7 @@ type PromptStep =
   | { readonly stopKey: string }
   | {
     readonly hook: string; readonly notification?: string; readonly tool?: string; readonly call?: string; readonly source?: string;
-    readonly reason?: string; readonly via?: string; readonly agent?: string;
+    readonly reason?: string; readonly via?: string; readonly agent?: string; readonly peer?: boolean;
   }
   | { readonly shows: readonly string[] }
   | { readonly refused: true }
@@ -241,6 +243,9 @@ const STOP = { hook: 'Stop' } as const;
 const IDLE = STOP;
 /* The writer's turn starts: its prompt's UserPromptSubmit reaches the tap. */
 const TURN = { hook: 'UserPromptSubmit' } as const;
+/* Another session's message reaches the agent, as a prompt that starts so. */
+const PEER = { hook: 'UserPromptSubmit', peer: true } as const;
+const PEER_TEXT = '<cross-session-message from="uds:/tmp/cc-socks/1.sock">hello</cross-session-message>';
 /* Claude Code's report that the user's Esc or Ctrl+C stopped the turn. */
 const INTERRUPT = { hook: 'Interrupt', source: 'user', reason: 'stop', via: 'terminal' } as const;
 
@@ -281,7 +286,7 @@ async function promptAfter(steps: readonly PromptStep[], context: Partial<Prompt
     else if ('hook' in step) {
       counter.claudeHook('s1', hookSeen(step.hook, step.notification ?? null, {
         source: step.source ?? null, reason: step.reason ?? null, via: step.via ?? null, toolName: step.tool ?? null,
-        toolCall: step.call ?? null, agentId: step.agent ?? null,
+        toolCall: step.call ?? null, agentId: step.agent ?? null, peerPrompt: step.peer ?? false,
       }));
       if (TURN_ENDS.has(step.hook)) {
         prompts = prompts.map((prompt) => (prompt.queued && prompt.drainedAt === null && prompt.at.getTime() <= now
@@ -870,10 +875,70 @@ describe('what the prompt holds for a tray send', () => {
     ['a queued prompt folded at a failed tool step, the turn ends, then Esc', [
       TURN, 'use pnpm\r', { prompt: 'use pnpm', queued: true }, TURN, { hook: 'PostToolUseFailure' }, STOP, ESC,
     ], { kind: 'not_clear', cause: 'taken_back' }],
+    /* Claude Code 2.1.355 runs a message's UserPromptSubmit as it folds the
+       message into the running turn, so nothing waits for the turn's end. */
+    ["another session's message folded at the last tool step, the turn ends, then Esc Esc on words", [
+      TURN, POST_TOOL, PEER, STOP, 'draft', ESC, ESC,
+    ], { kind: 'clear' }],
+    ["another session's message folded at the last tool step, the turn ends, then Esc", [TURN, POST_TOOL, PEER, STOP, ESC], { kind: 'clear' }],
+    ["another session's message folded in, the turn ends, a turn with no tool, then Esc Esc on words", [
+      TURN, POST_TOOL, PEER, STOP, TURN, STOP, 'draft', ESC, ESC,
+    ], { kind: 'clear' }],
+    /* The hooks of a run recorded on Claude Code 2.1.355, in their order: a
+       message sent while a permission dialog showed (cowork-server's
+       tests/factory/fixtures/claude_2_1_355/dialog.jsonl). The Enter that
+       answers the dialog submits no prompt. */
+    ["a message sent while a dialog showed, in the recorded order of its hooks, then Esc Esc on words", [
+      { hook: 'SessionStart', source: 'startup' }, TURN, { hook: 'PreToolUse', tool: 'Bash', call: 'call-1' },
+      { hook: 'PermissionRequest', tool: 'Bash', call: 'call-1' }, { hook: 'Notification', notification: 'permission_prompt' }, '\r',
+      { hook: 'PostToolUseFailure', call: 'call-1' }, PEER, STOP, 'draft', ESC, ESC,
+    ], { kind: 'clear' }],
+    ["words, another session's message at idle, then Esc Esc: the message started a turn", [
+      IDLE, 'draft', PEER, ESC, ESC,
+    ], { kind: 'not_clear', cause: 'esc' }],
+    ["another session's message at idle, its turn ends, then Esc Esc on words", [IDLE, PEER, STOP, 'draft', ESC, ESC], { kind: 'clear' }],
+    ["a queued prompt, another session's message, the turn ends, then Esc Esc on words: the queue runs as a turn", [
+      TURN, 'use pnpm\r', { prompt: 'use pnpm', queued: true }, TURN, PEER, STOP, 'draft', ESC, ESC,
+    ], { kind: 'not_clear', cause: 'esc' }],
+    ["a prompt whose hook came, then another session's message, the turn ends, then Esc Esc on words", [
+      TURN, 'use pnpm\r', { prompt: 'use pnpm', queued: true }, TURN, POST_TOOL, PEER, STOP, 'draft', ESC, ESC,
+    ], { kind: 'clear' }],
+    /* The user can paste such text, and Claude Code queues it as any prompt. */
+    ["the user's Enter on a paste that starts as such a message, the turn ends, then Esc Esc on words", [
+      TURN, paste(PEER_TEXT), '\r', { prompt: PEER_TEXT, queued: true }, PEER, STOP, 'draft', ESC, ESC,
+    ], { kind: 'not_clear', cause: 'esc' }],
+    ["Cowork's Enter on words that start as such a message, the turn ends, then Esc Esc on words", [
+      TURN, { cowork: PEER_TEXT }, { cowork: '\r' }, { prompt: PEER_TEXT, queued: true }, PEER, STOP, 'draft', ESC, ESC,
+    ], { kind: 'not_clear', cause: 'esc' }],
+    ["an Enter 5 s before another session's message, the turn ends, then Esc Esc on words", [
+      TURN, 'use pnpm\r', { prompt: 'use pnpm' }, { wait: 4_900 }, PEER, STOP, 'draft', ESC, ESC,
+    ], { kind: 'clear' }],
+    ["an Enter 4.9 s before another session's message, the turn ends, then Esc Esc on words", [
+      TURN, 'use pnpm\r', { prompt: 'use pnpm' }, { wait: 4_800 }, PEER, STOP, 'draft', ESC, ESC,
+    ], { kind: 'not_clear', cause: 'esc' }],
     ['Ctrl+C on an empty line right after a prompt', [IDLE, 'use pnpm\r', { prompt: 'use pnpm' }, TURN, '\x03'], { kind: 'not_clear', cause: 'interrupt' }],
     ['a permission dialog of the turn, answered, then Esc', [IDLE, 'use pnpm\r', { prompt: 'use pnpm' }, TURN, ASK_BASH, TOOL_ROWS, '\r', ESC], { kind: 'clear' }],
   ])("reads Esc against the writer's turn: %s", async (_name, steps, input) => {
     expect(await promptAfter(steps)).toEqual(input);
+  });
+
+  /* A message sent while a dialog shows runs its hook once the user answered.
+     The Enter that answered the dialog with typed words submitted no prompt,
+     so the message isn't that Enter's. The key that allows a tool closes its
+     dialog, so an Enter while that tool runs submits what the user typed. */
+  it.each<[string, PromptStep[], PromptInput]>([
+    ['an AskUserQuestion answered with words, then the message', [
+      TURN, ASK_QUESTIONS, 'use pnpm', '\r', POST_TOOL, PEER, STOP, 'draft', ESC, ESC,
+    ], { kind: 'clear' }],
+    ['a Bash ask answered No with feedback, then the message', [
+      TURN, ASK_BASH, DOWN, DOWN, '\t', 'use pnpm', '\r', PEER, STOP, 'draft', ESC, ESC,
+    ], { kind: 'clear' }],
+    ["a Bash ask allowed with 1, then the user's paste of such a message, which the Esc on the tool runs as a turn", [
+      TURN, ASK_BASH, '1', TOOL_ROWS, paste(PEER_TEXT), '\r', { prompt: PEER_TEXT, queued: true }, PEER, ESC, INTERRUPT, { wait: 2_000 },
+      'draft', ESC, ESC,
+    ], { kind: 'not_clear', cause: 'esc' }],
+  ])("reads Esc Esc on words after a dialog and another session's message: %s", async (_name, steps, input) => {
+    expect(await promptAfter(steps, { screenGated: true })).toEqual(input);
   });
 
   /* The digit that answers a dialog leaves the run an Enter's digest reads,
@@ -1170,6 +1235,23 @@ describe('what the prompt holds for a tray send', () => {
     expect(await promptAfter(steps)).toEqual(input);
   });
 
+  /* The dialog that holds another session's message. After the user's key,
+     Claude Code sends no hook and no idle notification. */
+  const REMINDER: PromptStep = { hook: 'Notification', notification: 'permission_prompt' };
+  const GONE: Partial<PromptContext> = { screenGated: true, screenIdleClear: true, listedIdle: true, sinceMarkMs: 0 };
+  it.each<[string, PromptStep[], Partial<PromptContext>, PromptInput]>([
+    ['answered with Esc', [IDLE, REMINDER, ESC, { wait: 600_000 }], GONE, CLEAR],
+    ['answered with a digit', [IDLE, REMINDER, '2', { wait: 600_000 }], GONE, CLEAR],
+    ['answered with Down, Enter', [IDLE, REMINDER, DOWN, '\r', { wait: 600_000 }], GONE, CLEAR],
+    ['with a screen that shows no clear box', [IDLE, REMINDER, ESC], { ...GONE, screenIdleClear: false }, DIALOG],
+    ['with a writer that the agent list shows busy or waiting', [IDLE, REMINDER, ESC], { ...GONE, listedIdle: false }, DIALOG],
+    ['with no read of the agent list', [IDLE, REMINDER, ESC], { ...GONE, listedIdle: undefined }, DIALOG],
+    ["and then an ask of the writer's own", [IDLE, REMINDER, { wait: 5_000 }, ASK_BASH], GONE, DIALOG],
+    ["that reminds of the writer's own ask", [ASK_BASH, { wait: 6_000 }, REMINDER], GONE, DIALOG],
+  ])('reads a dialog that only a reminder reported, %s', async (_name, steps, context, input) => {
+    expect(await promptAfter(steps, context)).toEqual(input);
+  });
+
   it('reads every user key in vim mode as vim_keys after a dialog closes, screen or not', async () => {
     const steps: PromptStep[] = [ASK_BASH, DOWN, '\r', DENIED];
     expect(await promptAfter(steps, { ...GATED, editorMode: 'vim' })).toEqual({ kind: 'not_clear', cause: 'vim_keys' });
@@ -1209,6 +1291,23 @@ describe('what the prompt holds for a tray send', () => {
     ], { kind: 'not_clear', cause: 'dialog' }],
     ["a teammate's permission ask, then the lead's idle notification just under 2 s later", [
       { hook: 'Notification', notification: 'worker_permission_prompt' }, { wait: 1_799 }, { hook: 'Notification', notification: 'idle_prompt' },
+    ], { kind: 'not_clear', cause: 'dialog' }],
+    /* No PermissionRequest reports the dialog that holds another session's
+       message, and no hook follows the user's deny of it at an idle agent.
+       Claude Code sends the idle notification only while the user pressed no
+       key since the turn's end. */
+    ['a permission reminder alone, then an idle notification a minute later', [
+      IDLE, { hook: 'Notification', notification: 'permission_prompt' }, { wait: 60_000 }, { hook: 'Notification', notification: 'idle_prompt' },
+    ], { kind: 'clear' }],
+    ['a permission reminder alone', [
+      IDLE, { hook: 'Notification', notification: 'permission_prompt' }, { wait: 60_000 },
+    ], { kind: 'not_clear', cause: 'dialog' }],
+    ['a permission reminder alone, then an idle notification just under 2 s later', [
+      IDLE, { hook: 'Notification', notification: 'permission_prompt' }, { wait: 1_799 }, { hook: 'Notification', notification: 'idle_prompt' },
+    ], { kind: 'not_clear', cause: 'dialog' }],
+    ["a PermissionRequest and its reminder, then an idle notification a minute later", [
+      { hook: 'PermissionRequest' }, { wait: 6_000 }, { hook: 'Notification', notification: 'permission_prompt' }, { wait: 60_000 },
+      { hook: 'Notification', notification: 'idle_prompt' },
     ], { kind: 'not_clear', cause: 'dialog' }],
     ["a teammate's permission ask, then a draft and the lead's idle notification", [
       { hook: 'Notification', notification: 'worker_permission_prompt' }, { wait: 60_000 }, { hook: 'Notification', notification: 'idle_prompt' }, 'draft',
@@ -2719,6 +2818,51 @@ describe('the tool marks', () => {
     }
   });
 
+  /* Cowork's send gate runs beside the hook that marks the call, so the end
+     it reports for a refused call may come first. */
+  it.each(['PostToolUse', 'PostToolUseFailure', 'PermissionDenied'])("marks no call whose %s came before its PreToolUse, the writer's or an agent's", (end) => {
+    for (const agentId of [null, 'agent_a']) {
+      const { counter } = harness();
+      counter.claudeHook('s1', hookSeen(end, null, { toolUseId: 'toolu_1', agentId }));
+      /* Another call, and another session's call of the same id, still mark. */
+      counter.claudeHook('s2', pre('toolu_1', agentId));
+      expect(counter.toolPending('s2')).toBe(true);
+      counter.claudeHook('s1', pre('toolu_1', agentId));
+      expect(counter.toolPending('s1')).toBe(false);
+      counter.claudeHook('s1', pre('toolu_2', agentId));
+      expect(counter.toolPending('s1')).toBe(true);
+    }
+  });
+
+  it("keeps a session's latest 64 ends that found no mark, and none past SessionEnd or once the session is forgotten", () => {
+    const { counter } = harness();
+    const ended = (toolUseId: string) => counter.claudeHook('s1', hookSeen('PermissionDenied', null, { toolUseId }));
+    for (let call = 0; call <= 64; call += 1) ended(`toolu_${call}`);
+    for (let call = 1; call <= 64; call += 1) counter.claudeHook('s1', pre(`toolu_${call}`));
+    expect(counter.toolPending('s1')).toBe(false);
+    counter.claudeHook('s1', pre('toolu_0'));
+    expect(counter.toolPending('s1')).toBe(true);
+    for (const clear of [() => counter.claudeHook('s1', hookSeen('SessionEnd')), () => counter.forget('s1')]) {
+      ended('toolu_again');
+      clear();
+      counter.claudeHook('s1', pre('toolu_again'));
+      expect(counter.toolPending('s1')).toBe(true);
+      counter.claudeHook('s1', hookSeen('PostToolUse', null, { toolUseId: 'toolu_again' }));
+    }
+  });
+
+  /* The send gate reports no end for a send it allows, and Claude Code's own
+     permission check may still ask about that one. */
+  it('keeps the mark of an allowed SendMessage while its permission dialog may open, and past its open', () => {
+    const { counter } = harness();
+    counter.claudeHook('s1', hookSeen('PreToolUse', null, { toolUseId: 'toolu_1', toolCall: 'call-1', toolName: 'SendMessage' }));
+    expect(counter.toolPending('s1')).toBe(true);
+    counter.claudeHook('s1', hookSeen('PermissionRequest', null, { toolCall: 'call-1', toolName: 'SendMessage' }), new Promise(() => undefined));
+    expect(counter.toolPending('s1')).toBe(true);
+    counter.claudeHook('s1', hookSeen('PostToolUse', null, { toolUseId: 'toolu_1', toolCall: 'call-1' }));
+    expect(counter.toolPending('s1')).toBe(false);
+  });
+
   it('counts parallel calls, and calls whose hooks carry no id', () => {
     const { counter } = harness();
     counter.claudeHook('s1', pre('toolu_1'));
@@ -2732,6 +2876,52 @@ describe('the tool marks', () => {
     expect(counter.toolPending('s1')).toBe(true);
     counter.claudeHook('s1', hookSeen('PostToolUseFailure', null, { toolUseId: null }));
     expect(counter.toolPending('s1')).toBe(false);
+  });
+
+  it('says whether a call that was pending at the ask still is, and not whether another one is', () => {
+    const { counter } = harness();
+    const none = counter.pendingTools('s1');
+    counter.claudeHook('s1', pre('toolu_1'));
+    counter.claudeHook('s1', pre(null));
+    const both = counter.pendingTools('s1');
+    expect(none.waiting()).toBe(false);
+    expect(both.waiting()).toBe(true);
+    counter.claudeHook('s1', hookSeen('PostToolUse', null, { toolUseId: 'toolu_1' }));
+    expect(both.waiting()).toBe(true);
+    /* A later call with no id of its own is another call. */
+    counter.claudeHook('s1', hookSeen('PostToolUse', null, { toolUseId: null }));
+    counter.claudeHook('s1', pre(null));
+    expect(counter.toolPending('s1')).toBe(true);
+    expect(both.waiting()).toBe(false);
+    const last = counter.pendingTools('s1');
+    counter.forget('s1');
+    expect(last.waiting()).toBe(false);
+  });
+
+  it("ends the writer's own pending calls with its turn, and neither a subagent's nor a later one", () => {
+    const { counter } = harness();
+    counter.claudeHook('s1', pre('toolu_1'));
+    const writers = counter.pendingTools('s1');
+    counter.claudeHook('s1', pre('toolu_2'));
+    writers.writerTurnEnded();
+    expect(writers.waiting()).toBe(false);
+    expect(counter.toolPending('s1')).toBe(true);
+    counter.claudeHook('s1', hookSeen('PostToolUse', null, { toolUseId: 'toolu_2' }));
+    expect(counter.toolPending('s1')).toBe(false);
+    counter.claudeHook('s1', hookSeen('PreToolUse', null, { toolUseId: 'toolu_3', agentId: 'agent_a' }));
+    const subagents = counter.pendingTools('s1');
+    subagents.writerTurnEnded();
+    expect(subagents.waiting()).toBe(true);
+  });
+
+  it("knows a tab whose hooks reach desktop main from the launch's first hook to its end", () => {
+    const { counter } = harness();
+    expect(counter.hooksSeen('s1')).toBe(false);
+    counter.claudeHook('s1', hookSeen('SessionStart', null));
+    expect(counter.hooksSeen('s1')).toBe(true);
+    expect(counter.hooksSeen('s2')).toBe(false);
+    counter.forget('s1', '2.1.355');
+    expect(counter.hooksSeen('s1')).toBe(false);
   });
 
   /* A background subagent or a teammate goes on after the writer's turn
@@ -2870,22 +3060,219 @@ describe('the tool marks', () => {
     expect(counter.toolPending('s1')).toBe(false);
   });
 
+  const CLEAR: PromptInput = { kind: 'clear' };
+  const DIALOG: PromptInput = { kind: 'not_clear', cause: 'dialog' };
+
+  /* Opens an ask in the tab, and answers how its run through the relay ends. */
+  function ask(counter: RedirectCounter, hook: ClaudeHookSeen): (how: HookRunEnd) => Promise<void> {
+    let settle: (how: HookRunEnd) => void = () => undefined;
+    counter.claudeHook('s1', hook, new Promise<HookRunEnd>((resolve) => { settle = resolve; }));
+    return async (how) => {
+      settle(how);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    };
+  }
+
+  /* A counter whose tab runs a Claude Code that applies the first answer to a
+     permission at once. */
+  function answersAtOnce() {
+    const made = harness();
+    made.counter.forget('s1', '2.1.350');
+    return made;
+  }
+
   /* Cowork's Inbox answers a permission through the hook, so no key closes
      its dialog: the answer does, and the prompt reads clear while the
      allowed tool runs. An ask with no decision leaves the dialog open. */
   it.each<[HookRunEnd, PromptInput]>([
-    ['answered', { kind: 'clear' }],
-    ['cancelled', { kind: 'clear' }],
-    ['no_decision', { kind: 'not_clear', cause: 'dialog' }],
+    ['answered', CLEAR],
+    ['cancelled', CLEAR],
+    ['no_decision', DIALOG],
   ])("closes the dialog of an ask whose run ended %s, before the tool's report", async (end, input) => {
+    const { counter } = answersAtOnce();
+    counter.claudeHook('s1', preOf('toolu_1', 'call-1'));
+    const close = ask(counter, asked('call-1'));
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(DIALOG);
+    await close(end);
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(input);
+  });
+
+  /* Claude Code before 2.1.350 waits for every PermissionRequest hook before
+     it applies an answer, so another hook of the user's can keep the dialog
+     on screen after the Inbox's answer. */
+  it.each<[string | null, PromptInput]>([
+    ['2.1.350', CLEAR],
+    ['2.2.0', CLEAR],
+    ['2.1.349', DIALOG],
+    ['2.1.337', DIALOG],
+    [null, DIALOG],
+  ])("closes an answered ask's dialog at the answer from Claude Code 2.1.350 on, and else at the tool's report (%s)", async (version, input) => {
+    const { counter } = harness();
+    counter.forget('s1', version);
+    counter.claudeHook('s1', preOf('toolu_1', 'call-1'));
+    const close = ask(counter, asked('call-1'));
+    await close('answered');
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(input);
+    counter.claudeHook('s1', hookSeen('PostToolUse', null, { toolUseId: 'toolu_1', toolCall: 'call-1' }));
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(CLEAR);
+  });
+
+  it('closes the dialog of an ask Claude Code left before any answer in every version', async () => {
+    const { counter } = harness();
+    counter.forget('s1', '2.1.348');
+    counter.claudeHook('s1', preOf('toolu_1', 'call-1'));
+    await ask(counter, asked('call-1'))('cancelled');
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(CLEAR);
+  });
+
+  it('reads Down and Enter in a dialog that outlives the Inbox answer as keys of the dialog, not of the prompt', async () => {
+    const { counter, typeChunks } = harness();
+    counter.forget('s1', '2.1.348');
+    counter.claudeHook('s1', preOf('toolu_1', 'call-1'));
+    await ask(counter, asked('call-1'))('answered');
+    await typeChunks('s1', DOWN, '\r');
+    expect(counter.promptInput('s1', { ...PROMPT_CONTEXT, screenGated: true })).toEqual(CLEAR);
+  });
+
+  it('forgets the version with the session, so the next launch starts with none', async () => {
+    const { counter } = answersAtOnce();
+    counter.forget('s1');
+    counter.claudeHook('s1', preOf('toolu_1', 'call-1'));
+    await ask(counter, asked('call-1'))('answered');
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(DIALOG);
+  });
+
+  /* The agent runs one tool twice at once with the same input, and both
+     calls ask. No PermissionRequest names its call, so only its own run
+     tells the two apart. */
+  it.each([['first', 0], ['second', 1]] as const)('closes only its own dialog when the %s of two identical asks is answered', async (_name, answered) => {
+    const { counter } = answersAtOnce();
+    counter.claudeHook('s1', preOf('toolu_1', 'call-1'));
+    counter.claudeHook('s1', preOf('toolu_2', 'call-1'));
+    const closes = [ask(counter, asked('call-1')), ask(counter, asked('call-1'))];
+    await closes[answered]('answered');
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(DIALOG);
+    expect(counter.toolPending('s1')).toBe(true);
+    /* The allowed twin's own report leaves the other's dialog open too. */
+    counter.claudeHook('s1', hookSeen('PostToolUse', null, { toolUseId: `toolu_${answered + 1}`, toolCall: 'call-1' }));
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(DIALOG);
+    expect(counter.toolPending('s1')).toBe(true);
+    await closes[1 - answered]('answered');
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(CLEAR);
+    expect(counter.toolPending('s1')).toBe(false);
+  });
+
+  it("closes only the reported call's dialog of two identical asks answered in the tab", async () => {
     const { counter } = harness();
     counter.claudeHook('s1', preOf('toolu_1', 'call-1'));
-    let close: (how: HookRunEnd) => void = () => undefined;
-    counter.claudeHook('s1', asked('call-1'), new Promise<HookRunEnd>((resolve) => { close = resolve; }));
-    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual({ kind: 'not_clear', cause: 'dialog' });
-    close(end);
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(input);
+    counter.claudeHook('s1', preOf('toolu_2', 'call-1'));
+    ask(counter, asked('call-1'));
+    ask(counter, asked('call-1'));
+    counter.claudeHook('s1', hookSeen('PostToolUse', null, { toolUseId: 'toolu_1', toolCall: 'call-1' }));
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(DIALOG);
+    counter.claudeHook('s1', hookSeen('PostToolUse', null, { toolUseId: 'toolu_2', toolCall: 'call-1' }));
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(CLEAR);
+  });
+
+  it.each([['first', 0], ['second', 1]] as const)('keeps the other dialog open when the %s of two asks for different calls is answered', async (_name, answered) => {
+    const { counter } = answersAtOnce();
+    counter.claudeHook('s1', preOf('toolu_1', 'call-1'));
+    counter.claudeHook('s1', preOf('toolu_2', 'call-2'));
+    const closes = [ask(counter, asked('call-1')), ask(counter, asked('call-2'))];
+    await closes[answered]('answered');
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(DIALOG);
+    counter.claudeHook('s1', hookSeen('PostToolUse', null, { toolUseId: `toolu_${answered + 1}`, toolCall: `call-${answered + 1}` }));
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(DIALOG);
+    await closes[1 - answered]('answered');
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(CLEAR);
+  });
+
+  /* A key in the tab answers one of two open asks and the Inbox the other. */
+  it('reads the prompt clear once the Inbox answered the first of two asks and a key the second', async () => {
+    const { counter, typeChunks } = answersAtOnce();
+    counter.claudeHook('s1', preOf('toolu_1', 'call-1'));
+    counter.claudeHook('s1', preOf('toolu_2', 'call-2'));
+    const closeFirst = ask(counter, asked('call-1'));
+    ask(counter, asked('call-2'));
+    await closeFirst('answered');
+    await typeChunks('s1', '1');
+    expect(counter.promptInput('s1', { ...PROMPT_CONTEXT, askedSincePrompt: true })).toEqual(CLEAR);
+  });
+
+  it('reads the prompt clear once a key answered the first of two asks and the Inbox the second', async () => {
+    const { counter, typeChunks } = answersAtOnce();
+    counter.claudeHook('s1', preOf('toolu_1', 'call-1'));
+    counter.claudeHook('s1', preOf('toolu_2', 'call-2'));
+    const closeFirst = ask(counter, asked('call-1'));
+    const closeSecond = ask(counter, asked('call-2'));
+    await typeChunks('s1', '1');
+    expect(counter.promptInput('s1', { ...PROMPT_CONTEXT, askedSincePrompt: true })).toEqual(DIALOG);
+    /* The hook of the ask the key answered goes on running, as a subagent's
+       does, and its end then closes nothing more. */
+    await closeSecond('answered');
+    expect(counter.promptInput('s1', { ...PROMPT_CONTEXT, askedSincePrompt: true })).toEqual(CLEAR);
+    await closeFirst('cancelled');
+    expect(counter.promptInput('s1', { ...PROMPT_CONTEXT, askedSincePrompt: true })).toEqual(CLEAR);
+  });
+
+  it("keeps the writer's dialog open when a subagent's ask is answered, and the subagent's when the writer's is", async () => {
+    for (const answered of [0, 1]) {
+      const { counter } = answersAtOnce();
+      counter.claudeHook('s1', preOf('toolu_1', 'call-1'));
+      counter.claudeHook('s1', preOf('toolu_2', 'call-1', 'Bash', 'agent_a'));
+      const closes = [ask(counter, asked('call-1')), ask(counter, { ...asked('call-1'), agentId: 'agent_a' })];
+      await closes[answered]('answered');
+      expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(DIALOG);
+      await closes[1 - answered]('answered');
+      expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(CLEAR);
+    }
+  });
+
+  /* A hook of the user's own that rewrites the tool's input gives the ask
+     another digest than its PreToolUse's, so no mark matches it. */
+  it("closes the dialog of an ask that matches no call's mark at the end of its own run", async () => {
+    const { counter } = answersAtOnce();
+    counter.claudeHook('s1', preOf('toolu_1', 'call-1'));
+    const closeUnmarked = ask(counter, asked('call-9'));
+    const closeMarked = ask(counter, asked('call-1'));
+    await closeUnmarked('answered');
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(DIALOG);
+    await closeMarked('answered');
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(CLEAR);
+  });
+
+  it("leaves a dialog open at the end of a run that isn't a permission ask's", async () => {
+    const { counter } = answersAtOnce();
+    await ask(counter, hookSeen('Elicitation'))('cancelled');
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(DIALOG);
+  });
+
+  it.each(['AskUserQuestion', 'ExitPlanMode'])("counts one key at the Inbox's answer to an %s, and none at its later report", async (tool) => {
+    const { counter } = answersAtOnce();
+    counter.claudeHook('s1', preOf('toolu_1', 'call-1', tool));
+    const close = ask(counter, { ...asked('call-1'), toolName: tool });
+    const opened = counter.inputMark();
+    await close('answered');
+    expect(counter.keysSince('s1', opened)).toBe(true);
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(CLEAR);
+    const closed = counter.inputMark();
+    counter.claudeHook('s1', hookSeen('PostToolUse', null, { toolUseId: 'toolu_1', toolCall: 'call-1' }));
+    expect(counter.keysSince('s1', closed)).toBe(false);
+  });
+
+  it("closes nothing of a relaunch's when a run of the launch before it ends", async () => {
+    const { counter } = answersAtOnce();
+    counter.claudeHook('s1', preOf('toolu_1', 'call-1'));
+    const closeOld = ask(counter, asked('call-1'));
+    counter.forget('s1', '2.1.350');
+    counter.claudeHook('s1', preOf('toolu_1', 'call-1'));
+    const closeNew = ask(counter, asked('call-1'));
+    await closeOld('answered');
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(DIALOG);
+    expect(counter.toolPending('s1')).toBe(true);
+    await closeNew('answered');
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(CLEAR);
+    expect(counter.toolPending('s1')).toBe(false);
   });
 
   /* Claude Code 2.1.337 goes on running a subagent's PermissionRequest hook

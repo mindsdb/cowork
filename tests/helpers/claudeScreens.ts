@@ -458,6 +458,21 @@ export async function dialogFrameScreens(recording: DialogRecording, size: Dialo
   return frames;
 }
 
+/* Claude Code 2.1.355's own recap under a finished turn, one launch each in
+   manual mode, in auto mode and with vim keys, recorded through a Python pty
+   at 100x30 with focus reported, and with the scratch folder's path and the
+   user's name replaced by ones of the same length. After three turns the
+   terminal reported focus out, and about three minutes later Claude Code drew
+   the recap with no key pressed, over a box that held a dim prompt suggestion
+   in auto mode and in vim. Each file ends on that screen. A typed /recap
+   draws no such row: it shows an ordinary prompt and its answer. */
+export const RECAP_MODES = ['manual', 'auto', 'vim'] as const;
+export type RecapMode = (typeof RECAP_MODES)[number];
+
+export function recapScreen(mode: RecapMode): Promise<ScreenSnapshot> {
+  return renderScreen(100, 30, readFileSync(join(DIR, 'claude-screens', `recap-${mode}-2.1.355.ansi`)));
+}
+
 /* Claude Code's prompt suggestion under its own block cursor
    (blockCursorScreen). Claude Code draws that cursor, one inverse cell that
    isn't dim, when it doesn't use the terminal's, as in a config folder that

@@ -102,6 +102,7 @@ import {
   type StandardSource,
   type StandardTooLargeDetail,
   type StandardWrite,
+  type FactorySkillPreview,
   DEFAULT_FAMILY,
   DEFAULT_PICK_FAMILIES,
   harnessOffers,
@@ -307,7 +308,7 @@ import {
   FACTORY_TRAY_DELIVERY_PATH, FACTORY_TRAY_RESOLVE_PATH, FACTORY_TRAY_TAKE_BACK_PATH, TRAY_TYPED_MAX_CHARS, TRAY_NOTE_MAX_CHARS,
   TRAY_SEND_MAX_NOTES, TRAY_LINE_MAX, TRAY_SEND_STATES, TRAY_REOPENABLE_REASONS, TRAY_REOPENABLE_KEPT, TRAY_OPEN_STATES, TRAY_REASONS, TRAY_DELIVERY_RESULTS, TRAY_DELIVERED, TRAY_PART_KINDS,
   TRAY_QUEUED_REASONS, TRAY_REFUSALS, TRAY_WRITER_HARNESSES, TRAY_RECENT_PROMPTS, DIALOG_PROMPT_GRACE_SECONDS,
-  TRAY_DRAIN_MARGIN_SECONDS, TRAY_SENDING_TIMEOUT_SECONDS, TRAY_SCREEN_TURNS, TRAY_TAKE_BACK_EVIDENCE, type TrayNoteList,
+  TRAY_DRAIN_MARGIN_SECONDS, TRAY_SENDING_TIMEOUT_SECONDS, TRAY_SCREEN_BOXES, TRAY_SCREEN_TURNS, TRAY_TAKE_BACK_EVIDENCE, type TrayNoteList,
   type TrayWriter, type TraySendRequest, type TrayScreenRead, type TrayScreenTurn, type TrayThreadReply,
   type TrayReturned, trayNotePath, trayDeliveryPath, trayResolvePath, trayTakeBackPath,
   type TrayPrompt, type TraySentPassage, type TraySendAnswer, type TraySendRow, type TraySendChangedData, type TrayDelivery,
@@ -390,7 +391,7 @@ import {
 import { agent, ask, DRAFT_PR, DRAFT_PR_GRANT, snapshot, workItem } from '../renderer/cowork/factory/inbox/inboxFixtures';
 import { newLineText } from '../renderer/cowork/factory/inbox/inboxLabels';
 import type { WorkItemRepository } from '../renderer/cowork/factory/workItems';
-import { parseSkillPreview } from '../renderer/cowork/factory/skills/skillDependencies';
+import { parseSkillPreview, stepsReasonKey } from '../renderer/cowork/factory/skills/skillDependencies';
 import { parseFactorySearchResponse } from '../renderer/cowork/factory/search/searchResponse';
 import { parseSessionEventsPage } from '../renderer/cowork/factory/agent/sessionEvents';
 import { openFactorySearchResult } from '../renderer/cowork/factory/search/openFactorySearchResult';
@@ -401,6 +402,7 @@ import {
 } from '../renderer/cowork/lib/skillAdaptContract';
 import type { SkillAdaptation, SkillAdaptRequest, SkillUpdate } from '../renderer/cowork/lib/skillsStore';
 import { compareFactoryApiMarkers, FACTORY_API_MARKERS } from '../renderer/cowork/factory/factoryVersion';
+import { AGENT_STEPS, stepsFor } from '../renderer/cowork/factory/agentSteps';
 import { MIN_RECORDED_CODEX_VERSION } from './factory-cli';
 
 /* A direct run that synced the checkout's .venv to the lock would put the
@@ -840,11 +842,11 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
   it.skipIf(!sidecar)("matches the paired sidecar's Inbox New lines, reads, in-view report and reminders", () => {
     const params = {
       agent: 'build', other_agent: 'review', target: 'npm test', repo: 'mindsdb/cowork', summary: 's', number: 812, checks: ['unit'], part: 'B', count: 2,
-      folder: '/Users/me/code/cowork/docs', inside: 'cowork',
+      folder: '/Users/me/code/cowork/docs', inside: 'cowork', step: 'Design',
     } satisfies InboxNewLineParams;
     const paramKeys = Object.keys({
       agent: true, other_agent: true, target: true, repo: true, summary: true, number: true, checks: true, part: true, count: true,
-      folder: true, inside: true,
+      folder: true, inside: true, step: true,
     } satisfies Record<keyof InboxNewLineParams, true>);
     const unreadKeys = Object.keys({
       entry_key: true, last_read_seq: true, unread_reason: true, unread_params: true, marked_seq: true,
@@ -920,9 +922,9 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
       entry_key: `w${index}`, last_read_seq: 0, marked_seq: index + 1, unread_reason: line.code, unread_params: line.params,
     })) });
     expect(unread.map(entry => newLineText(sourceTranslator(inboxWords), { code: entry.unread_reason, params: entry.unread_params }))).toEqual([
-      'Build waits to trust mindsdb/anton and 2 more folders',
-      'Build waits to trust /Users/me/notes',
-      'Build waits to trust /Users/me/code/cowork/docs, inside mindsdb/cowork, and 1 more folder',
+      'Build needs you to trust mindsdb/anton and 2 more folders',
+      'Build needs you to trust /Users/me/notes',
+      'Build needs you to trust /Users/me/code/cowork/docs, inside mindsdb/cowork, and 1 more folder',
       'Answer the trust prompt in Build’s terminal',
     ]);
   }, 30_000);
@@ -1099,6 +1101,23 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
     expect(parsed.sessions[2].stage_steps).toBeUndefined();
     expect(parsed.open_asks[0]).toMatchObject({ kind: 'skill_stop', skill_step_id: 'ux', opened_seq: 9 });
     expect(accepted).toEqual(answer);
+  }, 30_000);
+
+  /* The window draws a stage with no declaration from its own list, and the
+     sidecar reads a step report against its list, so both must name the same
+     steps in the same order for each agent on each kind of work. */
+  it.skipIf(!sidecar)("matches the paired sidecar's built-in steps, on each kind of work", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory.stage_steps import DEFAULT_STEP_IDS, default_steps',
+      'kinds = json.loads(sys.argv[1])',
+      'print(json.dumps([DEFAULT_STEP_IDS,',
+      '                  {agent: [[step.id for step in default_steps(agent, kind)] for kind in kinds] for agent in DEFAULT_STEP_IDS}]))',
+    ].join('\n'), JSON.stringify([null, ...WORK_KINDS])], { encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([
+      AGENT_STEPS,
+      Object.fromEntries(Object.keys(AGENT_STEPS).map(agent => [agent, [null, ...WORK_KINDS].map(kind => stepsFor(agent, kind))])),
+    ]);
   }, 30_000);
 
   /* A queued ask names the open ask that holds it, which its card links to
@@ -1589,6 +1608,30 @@ describe('the factory launch contract with the sidecar', () => {
     expect(preview.skills.map(skill => skill.name).sort()).toEqual(['cowork-review', 'feature', 'findings-format', 'kickoff-ticket', 'work-item-format']);
   }, 35_000);
 
+  /* The window shows one general line for a code it doesn't know, so this
+     checks that it knows each code the sidecar can give, and has a sentence
+     for each reason a step declaration can't be followed. */
+  it.skipIf(!sidecar)('reads each warning and each declaration reason the paired sidecar can give on a skill check', () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from typing import get_args',
+      'from cowork.coding.skill_runtime import FactorySkillWarning',
+      'from cowork.factory.stage_steps import StepsErrorCode',
+      'codes = get_args(FactorySkillWarning.model_fields["code"].annotation)',
+      'warnings = [FactorySkillWarning(code=code, name="build", parent="plan") for code in codes]',
+      'warnings += [FactorySkillWarning(code="skill_step_invalid", name="build", reason=reason) for reason in get_args(StepsErrorCode)]',
+      'print(json.dumps([warning.model_dump() for warning in warnings]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const served: FactorySkillPreview['warnings'] = JSON.parse(output);
+    const read = parseSkillPreview({ roots: [], skills: [], warnings: served, refusal: null }).warnings;
+    const withReason = (warnings: FactorySkillPreview['warnings']) => warnings.map(warning => ({ ...warning, reason: warning.reason ?? null }));
+    expect(withReason(read)).toEqual(withReason(served));
+    expect(served.map(warning => warning.code)).toEqual(expect.arrayContaining(['skill_stop_reserved', 'skill_steps_unused']));
+    const reasons = served.flatMap(warning => warning.reason ?? []);
+    expect(reasons.length).toBeGreaterThan(0);
+    expect(reasons.filter(reason => stepsReasonKey(reason) === null)).toEqual([]);
+  }, 30_000);
+
   /* The sidecar's restore models, each validated with a body the desktop
      types accept, and their dumps read back through the desktop parsers.
      A field renamed on one side fails every restore and every Resume. The
@@ -1621,7 +1664,7 @@ describe('the factory launch contract with the sidecar', () => {
     const shared = {
       session_id: tab.session_id, launch_seq: 42, name: tab.name, flow_agent: 'build', work_item_id: '00000012-0000-4000-8000-000000000012',
       cwd: '/Users/me/wt/00000012-0000-4000-8000-000000000012', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'], conversation_empty: false, memory_md: '# Memory\n', auto_memory_directory: null,
-      plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n', files: [{ path: 'references/lint.md', text: '# Lint\n' }] }], sideload_locked: false, tab_open: true,
+      plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n', files: [{ path: 'references/lint.md', text: '# Lint\n' }] }], sideload_locked: false, hooks_locked: false, tab_open: true,
       ports: { PORT: 41000 }, extra_folders: ['/Users/me/notes'], library_folders: ['/Users/me/team-notes'], read_folders: ['/Users/me/alpha/library/images'],
       plugin_skills_next: 1, factory_plugin_enabled: true,
       claude_trust: NO_CLAUDE_TRUST,
@@ -3017,7 +3060,7 @@ describe('the factory launch contract with the sidecar', () => {
       work_item_id: null, harness: 'claude_code', launch_mode: 'mindshub', project_id: request.project_id, model: null, effort: null, ultracode: false,
       mode: 'manual', permission_mode: null, ask_first: false, plan_approved: false, start_line: 'You are the coordinator for the Cowork project "alpha".',
       start_line_without_plugin: 'Coordinate the work for alpha.', memory_without_plugin: 'Use the project notes.',
-      memory_md: '', auto_memory_directory: null, plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings', files: [] }], sideload_locked: false,
+      memory_md: '', auto_memory_directory: null, plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings', files: [] }], sideload_locked: false, hooks_locked: false,
       extra_folders: ['/Users/me/notes'], library_folders: ['/Users/me/team-notes'], read_folders: ['/Users/me/alpha/library/images'],
       plugin_skills_next: 1, factory_plugin_enabled: true,
       claude_trust: { trusted_resources: ['repo-a'], declined_resources: [], trusted_folders: [], declined_folders: ['/Users/me/notes'] },
@@ -3320,7 +3363,7 @@ describe('the factory launch contract with the sidecar', () => {
     const exits = [
       { quitting: false, exit_code: 7, pid: 123 },
       { quitting: true, exit_code: null },
-      { quitting: true, exit_code: null, pid: 123, hung_up_at: '2026-12-16T19:30:00.000Z' },
+      { quitting: true, exit_code: null, pid: 123, hung_up_at: '2026-12-16T19:30:00.000Z', relaunching: true },
     ] satisfies HostedTabExit[];
     expect(Object.keys(exit.properties).sort()).toEqual(Object.keys(exits[2]).sort());
     expect(exit.required).toEqual(['quitting']);
@@ -3330,6 +3373,7 @@ describe('the factory launch contract with the sidecar', () => {
     }
     /* When Cowork hung the process up, as main stamps it (launcher.ts's `ended`). */
     expect(exit.properties.hung_up_at.anyOf).toEqual([{ type: 'string', format: 'date-time' }, { type: 'null' }]);
+    expect(exit.properties.relaunching).toMatchObject({ type: 'boolean', default: false });
   }, 30000);
 
   it.skipIf(!sidecar)('matches the paired sidecar’s sideload route, answer, tools values, row cause, session folder variable, hooks bridge tool and Codex question tool', () => {
@@ -3879,7 +3923,7 @@ describe('the factory launch contract with the sidecar', () => {
     writer_session_id: 's1', writer_flow_agent: 'build', work_item_id: WORK_ITEM_ID, work_item_title: windowWorkItem.title,
     head_version: 1, updated_at: '2026-12-04T11:00:00Z', read_at: null, remind_later: { until: '2026-12-05T09:00:00Z' },
     asked: null, answered_at: null, trashed_at: null, file_missing: false, file_link: false, file_origin: 'cowork',
-    delete_keeps_file: false,
+    delete_keeps_file: false, is_findings_document: false,
   } satisfies Required<PageSummary>;
 
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("reads a work item and a Library page summary under the paired sidecar's field names", () => {
@@ -4078,7 +4122,7 @@ describe("a plugin skill's files", () => {
       session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', launch_seq: 41, name: 'build-12', flow_agent: 'build',
       work_item_id: '00000012-0000-4000-8000-000000000012',
       harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false, mode: 'manual', permission_mode: null,
-      start_line: 'Start work item 12 (feature).', memory_md: '', auto_memory_directory: null, plugin_skills: [dump], sideload_locked: false,
+      start_line: 'Start work item 12 (feature).', memory_md: '', auto_memory_directory: null, plugin_skills: [dump], sideload_locked: false, hooks_locked: false,
       library_folders: [],
     };
     expect(parseGoCheckAnswer(go, go.session_id)?.plugin_skills).toEqual([skill]);
@@ -4195,7 +4239,8 @@ describe('the tray contract with the sidecar', () => {
     expectTypeOf<keyof TrayReopen>().toEqualTypeOf<'ask_id' | 'opened_seq' | 'go' | 'off' | 'held_by'>();
     expectTypeOf<keyof TrayReopenGoAnswer>().toEqualTypeOf<'decision' | 'opened_seq'>();
     expectTypeOf<keyof TrayPrompt>().toEqualTypeOf<'at' | 'digest' | 'queued' | 'drained_at'>();
-    expectTypeOf<keyof TrayDelivery>().toEqualTypeOf<'result' | 'reason' | 'at' | 'entered_at' | 'evidence' | 'send_now' | 'after_keys' | 'recipient_session_id' | 'anton_attempt_id'>();
+    expectTypeOf<keyof TrayDelivery>().toEqualTypeOf<'result' | 'reason' | 'at' | 'entered_at' | 'evidence' | 'send_now' | 'after_keys' | 'recipient_session_id' | 'anton_attempt_id' | 'writer_state'>();
+    expectTypeOf<TrayDelivery['writer_state']>().toEqualTypeOf<'working' | undefined>();
     expectTypeOf<TrayDelivery['reason']>().toEqualTypeOf<
       (typeof TRAY_QUEUED_REASONS)[number] | (typeof TRAY_REMOVED_REASONS)[number] | null>();
     expectTypeOf<keyof TraySendRowNote>().toEqualTypeOf<'note_id' | 'anchor' | 'note' | 'line'>();
@@ -4208,7 +4253,7 @@ describe('the tray contract with the sidecar', () => {
     expectTypeOf<NonNullable<TraySendRequest['thread_reply']>['handoff_attempt']>().toEqualTypeOf<string | undefined>();
     expectTypeOf<keyof TrayScreenRead>().toEqualTypeOf<'session_id' | 'turn' | 'box'>();
     expectTypeOf<TrayScreenRead['turn']>().toEqualTypeOf<TrayScreenTurn | null>();
-    expectTypeOf<TrayScreenRead['box']>().toEqualTypeOf<'clear' | null | undefined>();
+    expectTypeOf<TrayScreenRead['box']>().toEqualTypeOf<'clear' | 'text' | null | undefined>();
     expectTypeOf<keyof TrayNoteList>().toEqualTypeOf<'notes' | 'writer' | 'coordinator' | 'returned'>();
     expectTypeOf<keyof TrayWriter>().toEqualTypeOf<'session_id' | 'agent_name' | 'harness' | 'state' | 'closed_item_reopen'>();
     expectTypeOf<keyof TrayReturned>().toEqualTypeOf<'send_id' | 'agent_name' | 'reason' | 'returned_at' | 'note_count'>();
@@ -4254,6 +4299,8 @@ describe('the tray contract with the sidecar', () => {
       '  "reasons": list(get_args(tray.TrayReason)),',
       '  "queued": list(get_args(tray.TrayQueuedReason)),',
       '  "screen_turns": list(get_args(tray.TrayScreenTurn)),',
+      '  "screen_boxes": literals(tray.TrayScreenRead.model_fields["box"].annotation),',
+      '  "delivery_writer_state": literals(tray.TrayDelivery.model_fields["writer_state"].annotation),',
       '  "evidence": list(get_args(tray.TrayTakeBackEvidence)),',
       '  "screen_read": sorted(tray.TrayScreenRead.model_fields),',
       '  "hook_input": sorted(hook_inputs.HookInput.model_fields),',
@@ -4315,6 +4362,8 @@ describe('the tray contract with the sidecar', () => {
     expect(contract.reasons).toEqual([...TRAY_REASONS]);
     expect(contract.queued).toEqual([...TRAY_QUEUED_REASONS]);
     expect(contract.screen_turns).toEqual([...TRAY_SCREEN_TURNS]);
+    expect(contract.screen_boxes).toEqual([...TRAY_SCREEN_BOXES]);
+    expect(contract.delivery_writer_state).toEqual(['working']);
     expect(contract.evidence).toEqual([...TRAY_TAKE_BACK_EVIDENCE]);
     expect(contract.screen_read).toEqual(['box', 'session_id', 'turn']);
     /* The hook relay adds started_at to every hook it posts (cowork-hook.ts),
@@ -4346,7 +4395,7 @@ describe('the tray contract with the sidecar', () => {
     expect(contract.request).toEqual(['intent', 'notes', 'page_id', 'screen', 'summary', 'thread_reply', 'to']);
     expect(contract.thread_reply).toEqual(['handoff_attempt', 'line', 'request_id', 'revision', 'text', 'thread_id', 'to', 'to_explicit', 'version']);
     expect(contract.thread_to).toEqual(contract.request_to);
-    expect(contract.delivery).toEqual(['after_keys', 'anton_attempt_id', 'at', 'entered_at', 'evidence', 'reason', 'recipient_session_id', 'result', 'send_now']);
+    expect(contract.delivery).toEqual(['after_keys', 'anton_attempt_id', 'at', 'entered_at', 'evidence', 'reason', 'recipient_session_id', 'result', 'send_now', 'writer_state']);
     expect(contract.changed).toEqual(['note_count', 'page_id', 'reason', 'send_id', 'state']);
     expect(contract.record_changed).toEqual(['box', 'reason', 'record_id', 'state']);
     expect(contract.part).toEqual(['kind', 'text']);
@@ -4388,10 +4437,15 @@ describe('the tray contract with the sidecar', () => {
     const sendNow = {
       result: 'written', reason: null, at: null, entered_at: '2026-12-09T15:00:00Z', evidence: null, send_now: true,
     } satisfies TrayDelivery;
+    /* Cowork typed into a running turn the sidecar answered idle for. */
+    const typedWhileWorking = {
+      result: 'written', reason: null, at: null, entered_at: '2026-12-09T15:00:00Z', evidence: null, writer_state: 'working',
+    } satisfies TrayDelivery;
     const removed = { result: 'removed', reason: 'removed_by_user', at: null, entered_at: null, evidence: null } satisfies TrayDelivery;
     const held = { result: 'queued', reason: 'unsent_text', at: null, entered_at: null, evidence: null } satisfies TrayDelivery;
     /* A hold after Cowork's first key, which returns the send: every field
-       of the model, so a field renamed on either side fails here. */
+       of the model but `writer_state`, which comes with `written` only, so a
+       field renamed on either side fails here. */
     const afterKeys = {
       result: 'queued', reason: 'input_not_clear', at: null, entered_at: null, evidence: null, send_now: false, after_keys: true, recipient_session_id: screen.session_id, anton_attempt_id: null,
     } satisfies TrayDelivery;
@@ -4424,19 +4478,21 @@ describe('the tray contract with the sidecar', () => {
       'import json, sys',
       'from pydantic import ValidationError',
       'from cowork.factory import tray_contracts as tray',
-      'release, edit, send_now, removed, held, after_keys, row, queued_row, go_answer, used_row, off_rows = json.load(sys.stdin)',
+      'release, edit, send_now, typed_while_working, removed, held, after_keys, row, queued_row, go_answer, used_row, off_rows = json.load(sys.stdin)',
       'for model, body in [(tray.TrayRelease, release), (tray.TrayNotesEdit, edit), (tray.TrayDelivery, after_keys),',
       '                    (tray.TraySendRow, row), (tray.TrayReopenGoAnswer, go_answer)]:',
       '    model.model_validate(body)',
-      '    assert set(body) == set(model.model_fields), (model.__name__, tuple(body), tuple(model.model_fields))',
+      '    left_out = {"writer_state"} if model is tray.TrayDelivery else set()',
+      '    assert set(body) | left_out == set(model.model_fields), (model.__name__, tuple(body), tuple(model.model_fields))',
       '# A queued row leaves `reopen` out, so it takes no field-set check.',
       'tray.TraySendRow.model_validate(queued_row)',
       'reopens = [tray.TraySendRow.model_validate(body).model_dump(mode="json")["reopen"] for body in (used_row, *off_rows)]',
-      'for body in (send_now, removed, held):',
+      'for body in (send_now, typed_while_working, removed, held):',
       '    tray.TrayDelivery.model_validate(body)',
       '# A release with no attempt reads as one with none.',
       'tray.TrayRelease.model_validate({key: release[key] for key in ("screen", "send_now")})',
-      '# A screen that reads the box clear and no turn, and a read from before the box, both validate.',
+      '# A screen that reads the box clear or with text in it and no turn, and a read with no box, all validate.',
+      'tray.TrayRelease.model_validate({**release, "screen": {**release["screen"], "turn": None, "box": "text"}})',
       'tray.TrayRelease.model_validate({**release, "screen": {**release["screen"], "turn": None}})',
       'tray.TrayRelease.model_validate({**release, "screen": {k: v for k, v in release["screen"].items() if k != "box"}})',
       'refused = []',
@@ -4447,7 +4503,8 @@ describe('the tray contract with the sidecar', () => {
       '        return True',
       '    return False',
       'for body in ({**held, "send_now": True}, {**removed, "reason": "needs_you"}, {**held, "reason": "restarted"},',
-      '             {**send_now, "after_keys": True}, {**removed, "after_keys": True}):',
+      '             {**send_now, "after_keys": True}, {**removed, "after_keys": True},',
+      '             {**held, "writer_state": "working"}, {**removed, "writer_state": "working"}, {**send_now, "writer_state": "idle"}):',
       '    refused.append(is_refused(tray.TrayDelivery, body))',
       'for attempt in ("ra_" + "0" * 31, "ra_" + "A" * 32, "rec_" + "0" * 32):',
       '    refused.append(is_refused(tray.TrayRelease, {**release, "attempt_id": attempt}))',
@@ -4455,13 +4512,14 @@ describe('the tray contract with the sidecar', () => {
     ].join('\n');
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', source], {
       encoding: 'utf8', timeout: 25_000,
-      input: JSON.stringify([release, edit, sendNow, removed, held, afterKeys, row, queuedRow, goAnswer, usedRow, offRows]),
+      input: JSON.stringify([release, edit, sendNow, typedWhileWorking, removed, held, afterKeys, row, queuedRow, goAnswer, usedRow, offRows]),
     });
     const [refused, notes, reopens] = JSON.parse(output) as [boolean[], unknown[], unknown[]];
     /* Send now comes with `written` only, and each of `queued` and `removed`
-       takes only its own reasons, and `after_keys` comes with `queued`
-       only. A release attempt id is `ra_` and 32 lowercase hex digits. */
-    expect(refused).toEqual([true, true, true, true, true, true, true, true]);
+       takes only its own reasons, `after_keys` comes with `queued` only, and
+       `writer_state` comes with `written` only, as `working`. A release
+       attempt id is `ra_` and 32 lowercase hex digits. */
+    expect(refused).toEqual([true, true, true, true, true, true, true, true, true, true, true]);
     expect(notes).toEqual([{ note_id: 'tn_1', anchor: { ...anchor, block_id: null }, note: 'Is this cached?', line: 11 }]);
     /* The sidecar always writes `off` and `held_by`, as null while they
        don't apply. */
@@ -4566,7 +4624,8 @@ describe('the send record contract with the sidecar', () => {
   it('keeps every field of each body the sidecar reads or writes', () => {
     expectTypeOf<keyof SendRecordWrite>().toEqualTypeOf<
       'state' | 'session_id' | 'box' | 'mail_batch_id' | 'ask_id' | 'kept' | 'work_item_id' | 'text' | 'reason' | 'screen' | 'send_now'
-      | 'entered_at' | 'retry'>();
+      | 'entered_at' | 'retry' | 'writer_state'>();
+    expectTypeOf<SendRecordWrite['writer_state']>().toEqualTypeOf<'working' | undefined>();
     expectTypeOf<keyof SendRecordRow>().toEqualTypeOf<
       'record_id' | 'session_id' | 'agent_name' | 'box' | 'state' | 'reason' | 'text' | 'created_at' | 'updated_at' | 'written_at'
       | 'taken_at' | 'read_at' | 'answered_at' | 'resolved_at'>();
@@ -4589,7 +4648,7 @@ describe('the send record contract with the sidecar', () => {
     const queuedWrite = {
       state: 'queued', session_id: session, box: 'dock', mail_batch_id: null, ask_id: null, kept: null, work_item_id: null, text: 'Check the export too.',
       reason: null,
-      screen: { session_id: session, turn: 'working' }, send_now: false, entered_at: null, retry: true,
+      screen: { session_id: session, turn: 'working', box: 'text' }, send_now: false, entered_at: null, retry: true,
     } satisfies SendRecordWrite;
     const writtenWrite = {
       state: 'written', session_id: session, box: 'dock', text: null, reason: null, screen: null, send_now: true, entered_at: at, retry: false,
@@ -4630,6 +4689,10 @@ describe('the send record contract with the sidecar', () => {
       { ...queuedWrite, box: 'coordinator_suggest', work_item_id: WORK_ITEM, text: coordinatorLine('coordinator_prepare', WORK_ITEM) },
       { ...writtenWrite, text: 'Check the export too.' },
       { ...writtenWrite, entered_at: null },
+      /* Cowork typed into a running turn: with `written` only, as `working`. */
+      { ...queuedWrite, writer_state: 'working' },
+      { ...removedWrite, writer_state: 'working' },
+      { ...writtenWrite, writer_state: 'idle' },
       { ...removedWrite, reason: null },
       { ...removedWrite, reason: 'needs_you' },
       /* A kept card's click comes with a queued kept line and only there, and
@@ -4640,8 +4703,10 @@ describe('the send record contract with the sidecar', () => {
       { ...writtenWrite, box: 'kept_ask', kept: { decision: 'ask_again' } },
       { ...queuedWrite, box: 'kept_ask', ask_id: 'kept-1', text: null },
     ];
-    /* The Sign off line's own writes, which the sidecar must take. */
+    /* A write typed into a running turn, and the fixed lines' own writes,
+       which the sidecar must take. */
     const accepted = [
+      { ...writtenWrite, writer_state: 'working' },
       { ...queuedWrite, box: 'sign_off_delivery', ask_id: 'ask-1', text: SIGN_OFF_LINE },
       { ...queuedWrite, box: 'sign_off_delivery', ask_id: 'step-1', text: SKILL_STEP_LINE },
       { ...writtenWrite, box: 'sign_off_delivery' },
@@ -4668,7 +4733,8 @@ describe('the send record contract with the sidecar', () => {
       'for model, body in [(records.SendRecordWrite, queued_write), (records.SendRecordRow, row),',
       '                    (records.SendRecordAnswer, answer), (records.SendRecordList, record_list), (records.QueuedSends, queued)]:',
       '    model.model_validate(body)',
-      '    assert set(body) == set(model.model_fields), (model.__name__, tuple(body), tuple(model.model_fields))',
+      '    left_out = {"writer_state"} if model is records.SendRecordWrite else set()',
+      '    assert set(body) | left_out == set(model.model_fields), (model.__name__, tuple(body), tuple(model.model_fields))',
       'for body in (written_write, removed_write):',
       '    records.SendRecordWrite.model_validate(body)',
       'def is_refused(body):',
@@ -5605,14 +5671,15 @@ const searchTimestamp = '2026-11-26T12:00:00Z';
 const searchProject = { project_id: 'p1', project_name: 'Auth' };
 const searchHits = [
   { ...searchProject, type: 'work_item', id: '00000031-0000-4000-8000-000000000031', title: 'Fix the login flake', item_type: 'work_item',
-    state: 'in_progress', work_kind: 'small_fix', flow_step: 'review', agent_step: 'fix_plan',
+    state: 'in_progress', work_kind: 'small_fix', flow_step: 'review', agent_step: 'ux', agent_step_label: 'Design',
     needs_you: true, running: false, created_at: searchTimestamp, updated_at: searchTimestamp, snoozed_until: null },
   { ...searchProject, type: 'agent', id: 'session-12', title: 'start-12', work_item_title: 'Fix the login flake',
     harness: 'claude_code', launch_mode: 'own_login', model: 'opus', effort: 'high', state: 'working', group: 'working' },
   { ...searchProject, type: 'page', id: 'pg_12', title: 'Login flake findings', kind: 'findings', writer: 'build', writer_name: 'Build 2', writer_is_user: false,
     work_item_title: 'Fix the login flake' },
   { ...searchProject, type: 'message', id: 'mail_12', title: 'Login flake fixture', sender_id: 'session-12',
-    sender_name: 'start-12', recipient_name: 'user', work_item_title: 'Fix the login flake', created_at: searchTimestamp },
+    sender_name: 'start-12', recipient_name: 'user', recipient_fallback: null, work_item_title: 'Fix the login flake',
+    created_at: searchTimestamp },
 ] satisfies FactorySearchHit[];
 
 it.skipIf(!searchSidecar)('can open all four search result shapes from the paired sidecar', () => {
@@ -5703,7 +5770,7 @@ describe("the work item page's reads and its next-agent route", () => {
     expectTypeOf<keyof NextAgentRefusal>().toEqualTypeOf<'error' | 'ask_id'>();
     expect(NEXT_AGENT_REFUSALS).toEqual([
       'not_open', 'invalid_agent', 'wrong_agent', 'ask_open', 'redo_session_unavailable', 'go_pending', 'agent_running',
-      'sign_off_required', 'draft_pr_due', 'linear_ticket_due',
+      'sign_off_required', 'draft_pr_due', 'linear_ticket_due', 'skill_stop_due',
     ]);
     expect(WORK_ITEM_EVENTS_MAX_LIMIT).toBe(500);
     expect(WORK_ITEM_EVENTS_LEFT_OUT).toEqual([
@@ -5856,7 +5923,7 @@ describe("the work item page's reads and its next-agent route", () => {
   it('names the manual gate, its request, its receipt and the refusals of a sign-off by hand', () => {
     expectTypeOf<keyof GateRequest>().toEqualTypeOf<'kind'>();
     expectTypeOf<keyof GateReceipt>().toEqualTypeOf<'gate_ask_id'>();
-    expect(SIGN_OFF_REFUSALS).toEqual(['gate_open', 'signed_off', 'not_open', 'wrong_agent', 'invalid_argument']);
+    expect(SIGN_OFF_REFUSALS).toEqual(['gate_open', 'signed_off', 'not_open', 'wrong_agent', 'invalid_argument', 'skill_stop_due']);
   });
 
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("matches the paired sidecar's manual gate route and request", () => {
@@ -5889,12 +5956,15 @@ it.skipIf(!markerSidecar)('holds the same Factory API markers as the paired side
 
 /* The suggested picks and Auto marker, the plan approval as shown marker,
    the team skill folders marker, the Undo time marker, the Create waits for
-   Start marker, the Claude Code folder trust and trust wait markers, and the
-   message sessions and agent-view screen markers say the same on each side, byte for byte, so a
-   change to their text on one side shows here. */
+   Start marker, the Claude Code folder trust and trust wait markers, the
+   message sessions marker, the markers of a screen read's text box and of
+   a send typed into a running turn, and the agent-view screen marker say the
+   same on each side, byte for byte, so a change to their text on one side
+   shows here. */
 it.skipIf(!markerSidecar).each([
   'suggested-picks-and-auto.md', 'plan-approval-as-shown.md', 'team-skill-folders.md', 'work-item-undo-until.md', 'create-waits-for-start.md',
-  `${CLAUDE_TRUST_MARKER}.md`, `${CLAUDE_TRUST_WAIT_MARKER}.md`, `${MESSAGE_SESSIONS_MARKER}.md`, 'work-item-findings-document.md', 'agent-view-screen-dialog.md',
+  `${CLAUDE_TRUST_MARKER}.md`, `${CLAUDE_TRUST_WAIT_MARKER}.md`, `${MESSAGE_SESSIONS_MARKER}.md`, 'work-item-findings-document.md',
+  'tray-screen-box-text.md', 'typed-while-working.md', 'agent-view-screen-dialog.md',
 ])(
   "holds the %s marker's text byte for byte as the paired sidecar", (name) => {
     const theirs = fs.readFileSync(path.join(markerSidecar!, 'cowork', 'factory', 'api_markers', name));
@@ -5915,8 +5985,20 @@ it('reads the coordinator mark on a snapshot origin and never sends it in a capt
   expectTypeOf<WorkItemOrigin>().not.toHaveProperty('added_by');
 });
 
+/* A sidecar without this marker refuses the progress past an owed stop with
+   no code of its own, so this build reads it as one it isn't written against. */
+it('names the skill stop holds marker among the Factory API markers this build is written against', () => {
+  expect(FACTORY_API_MARKERS).toContain('skill-stop-holds');
+});
+
 it('names the plan approval as shown marker among the Factory API markers this build is written against', () => {
   expect(FACTORY_API_MARKERS).toContain('plan-approval-as-shown');
+});
+
+/* This build posts a screen read whose box holds text, and says when it typed
+   into a running turn, each of which an older sidecar refuses. */
+it.each(['tray-screen-box-text', 'typed-while-working'])('names the %s marker among the Factory API markers this build is written against', (marker) => {
+  expect(FACTORY_API_MARKERS).toContain(marker);
 });
 
 /* The kept asks marker says the same on each side, byte for byte. */

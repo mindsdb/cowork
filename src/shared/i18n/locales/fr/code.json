@@ -622,8 +622,10 @@
     "kind": {
       "instructions": "Instructions",
       "workflow": "Workflow",
-      "skill": "Compétence"
+      "skill": "Compétence",
+      "standard": "Norme"
     },
+    "factoryOnly": "Seuls les agents Factory chargent cette norme.",
     "unversioned": "Sans version",
     "cancel": "Annuler",
     "close": "Fermer",
@@ -633,7 +635,7 @@
     "updateAvailable": "Mise à jour disponible",
     "addSource": {
       "title": "Ajouter une source d’équipe",
-      "subtitle": "Connectez un dépôt Git contenant des compétences, des instructions ou des workflows.",
+      "subtitle": "Connectez un dépôt Git contenant des compétences, des normes, des instructions ou des workflows.",
       "repositoryLabel": "Dépôt ou dossier",
       "choose": "Choisir",
       "nameLabel": "Nom",
@@ -649,6 +651,7 @@
     "projects": {
       "title": "Choisir des projets",
       "subtitle": "Rendez cet élément disponible pour les tâches des projets Code sélectionnés.",
+      "instructionsSubtitle": "Rendez cet élément disponible pour les tâches des projets Code sélectionnés. Tous les agents Factory de ces projets le chargent aussi.",
       "folders": "{count, plural, one {# dossier} other {# dossiers}}",
       "empty": "Créez un projet Code avant d’attribuer des compétences d’équipe."
     },
@@ -664,7 +667,7 @@
     },
     "view": {
       "title": "Compétences",
-      "subtitle": "Vos workflows et les standards d’ingénierie de votre équipe, prêts pour les tâches Code.",
+      "subtitle": "Vos workflows et les compétences de votre équipe, prêts pour les tâches Code.",
       "addPersonal": "Ajouter une compétence personnelle",
       "searchPlaceholder": "Rechercher des compétences",
       "noMatch": "Aucune compétence ne correspond à votre recherche.",

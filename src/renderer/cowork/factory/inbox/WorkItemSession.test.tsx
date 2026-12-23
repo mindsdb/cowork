@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SessionEvent, TurnOpener } from '../../../../shared/factory-contract';
 import type { HostedAgentInfo } from '../../../../shared/factory-launch';
 import { factoryLaunch } from '../../../platform/host';
 import { agent, snapshot, workItem } from './inboxFixtures';
@@ -14,11 +15,11 @@ vi.mock('../agent/AgentTerminal', () => ({
     <div data-testid="terminal" data-session={sessionId} data-focused={String(focused)} />,
 }));
 vi.mock('../agent/HostedAgentChat', () => ({
-  HostedAgentChat: ({ active, stepState, outlineRail, terminalPrompt, trustWait, footer }: {
-    active: boolean; stepState?: string | null; outlineRail?: boolean; terminalPrompt?: ReactNode; footer?: ReactNode;
+  HostedAgentChat: ({ active, stepState, stopState, outlineRail, terminalPrompt, trustWait, footer }: {
+    active: boolean; stepState?: string | null; stopState?: string | null; outlineRail?: boolean; terminalPrompt?: ReactNode; footer?: ReactNode;
     trustWait?: { projectId: string; folder: { target: string } } | null;
   }) =>
-    <div data-testid="hosted-chat" data-active={String(active)} data-step-state={stepState ?? ''} data-rail={String(outlineRail)}
+    <div data-testid="hosted-chat" data-active={String(active)} data-step-state={stepState ?? ''} data-stop-state={stopState ?? ''} data-rail={String(outlineRail)}
       data-trust-wait={trustWait ? `${trustWait.projectId}:${trustWait.folder.target}` : 'null'}>{terminalPrompt}{footer}</div>,
 }));
 /* The composer records the props it got, so a test reads whether it takes sends. */
@@ -30,8 +31,9 @@ vi.mock('../agent/EngineAgentChat', () => ({
 vi.mock('../agent/AntonAgentChat', () => ({ AntonAgentChat: () => <div data-testid="anton-chat" /> }));
 vi.mock('../queue/SendQueueList', () => ({ SendQueueList: () => <div data-testid="queue" /> }));
 vi.mock('../start/WorktreeCheck', () => ({ useWorktreeAuthority: () => ({ call: undefined, refresh: () => {} }), ReclaimWorktree: () => null }));
+const sessionEvents = vi.hoisted(() => ({ events: [] as SessionEvent[] }));
 vi.mock('../agent/useSessionEvents', () => ({
-  useSessionEvents: () => ({ events: [], loaded: true, error: false, unavailable: false, syncedAt: null, retry: () => {} }),
+  useSessionEvents: () => ({ events: sessionEvents.events, loaded: true, error: false, unavailable: false, syncedAt: null, retry: () => {} }),
 }));
 vi.mock('../agent/useHostedAgent', () => ({ useHostedAgent: vi.fn(), showSession: vi.fn(() => () => {}) }));
 /* Answer shows only where Cowork records Claude Code's trust: Cowork's
@@ -62,6 +64,7 @@ const box = () => document.querySelector('.factory-wi-session__window');
 const infoLine = () => document.querySelector('.factory-wi-session > .factory-agent__line');
 
 beforeEach(() => {
+  sessionEvents.events = [];
   vi.mocked(useHostedAgent).mockReset();
   vi.mocked(useHostedAgent).mockReturnValue({ hosted, registry: 'loaded', retry: () => {}, readAgain: () => {} });
   vi.mocked(HostedAgentComposer).mockClear();
@@ -110,6 +113,16 @@ describe("a work item's session window", () => {
     expect(screen.getByTestId('hosted-chat')).toHaveAttribute('data-active', 'false');
   });
 
+  it('keeps the queue first in the foot, over the lines that show only while they apply', () => {
+    vi.mocked(useHostedAgent).mockReturnValue({
+      hosted: { ...hosted, planRestart: { effort: 'high', ultracode: false } }, registry: 'loaded', retry: () => {}, readAgain: () => {},
+    });
+    render(session());
+    const foot = document.querySelector('.factory-wi-session__foot') as HTMLElement;
+    expect(foot.firstElementChild).toBe(screen.getByTestId('queue'));
+    expect(within(foot).getByRole('status')).toBeInTheDocument();
+  });
+
   it("names the folder a Claude Code agent waits to trust in its Chat, and offers Answer only while the Project's question answers one", () => {
     const folder = {
       kind: 'repository', target: 'res_anton', name: 'mindsdb/anton', folder: '/Users/me/wt/anton', library: false, working: true, answerable: true,
@@ -127,6 +140,18 @@ describe("a work item's session window", () => {
     expect(screen.getByTestId('hosted-chat')).toHaveAttribute('data-trust-wait', `${build.project_id}:res_anton`);
     view.rerender(session({ agent: waiting(false, false), view: 'chat' }));
     expect(screen.getByTestId('hosted-chat')).toHaveAttribute('data-trust-wait', 'null');
+  });
+
+  it('tells the chat a stop nobody approved is Stopped once the agent is done, and the plain state while it runs', () => {
+    const states = (row: InboxAgent) => {
+      const view = render(session({ view: 'chat', agent: row }));
+      const chat = screen.getByTestId('hosted-chat');
+      const read = [chat.dataset.stepState, chat.dataset.stopState];
+      view.unmount();
+      return read;
+    };
+    expect(states({ ...build, state: 'done', group: 'ended' })).toEqual(['Done', 'Stopped']);
+    expect(states(build)).toEqual(['Needs you', 'Needs you']);
   });
 
   it('shows the chat in the same box on the Chat view, and keeps the terminal mounted under it, hidden', () => {
@@ -162,6 +187,28 @@ describe("a work item's session window", () => {
     /* The registry never lists an engine agent, so the window reads none for it. */
     expect(useHostedAgent).toHaveBeenLastCalledWith(null, false);
     expect(infoLine()).toHaveTextContent(/^Codex · MindsHub · .+ · High · fix\/flaky-login-test$/);
+  });
+
+  /* Build runs on the launch at seq 41, whose go desktop main didn't type.
+     Another session's message starts a turn and leaves the go held. */
+  it("keeps a plan's go that Cowork didn't type while only another session's message started a turn in its launch, and clears it on the next prompt", () => {
+    const GO = 'Your plan is approved. Go on to Code.';
+    const NOTE = /paste this line there/;
+    const turn = (seq: number, opened_by: TurnOpener): SessionEvent => ({
+      seq, at: '2026-12-15T12:00:00Z', session_id: SESSION, harness: 'claude_code', source: 'hook', prompt_id: null, partial_fields: [],
+      kind: 'turn.started', data: { turn_index: 1, opened_by, prompt: 'Hello', spans: [], command: null },
+    });
+    vi.mocked(useHostedAgent).mockReturnValue({ hosted: { ...hosted, untypedPlanGo: GO }, registry: 'loaded', retry: () => {}, readAgain: () => {} });
+    sessionEvents.events = [turn(30, 'user')];
+    const view = render(session());
+    expect(screen.getByText(NOTE)).toBeVisible();
+    sessionEvents.events = [turn(30, 'user'), turn(44, 'peer_message')];
+    view.rerender(session());
+    expect(screen.getByText(NOTE)).toBeVisible();
+    expect(screen.getByText(GO)).toBeVisible();
+    sessionEvents.events = [turn(30, 'user'), turn(44, 'peer_message'), turn(50, 'user')];
+    view.rerender(session());
+    expect(screen.queryByText(NOTE)).toBeNull();
   });
 
   it("says the terminal is unavailable in the window when desktop main holds no tab of the agent", () => {

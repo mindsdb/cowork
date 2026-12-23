@@ -113,14 +113,14 @@
       "notifyWhen": "通知するタイミング",
       "dock": "Dockアイコン",
       "asks": "エージェントが応答を求めたとき",
-      "asksHelp": "質問があるとき、承認を待っているとき、またはプランの準備ができたときに通知します。",
+      "asksHelp": "質問があるとき、承認が必要なとき、またはプランの準備ができたときに通知します。",
       "failures": "エラーが発生したとき",
       "failuresHelp": "エージェントがエラーで停止したとき、または作業項目のPRでCIが失敗したとき。",
       "notes": "エージェントがメモに回答したとき",
       "notesHelp": "ライブラリのページから送ったメモへの回答を知らせます。",
       "parts": "一部の作業が完了したとき",
       "partsHelp": "Buildが作業を複数のパートに分けた場合に通知します。",
-      "badge": "応答待ちの依頼がある間、ドットを表示",
+      "badge": "対応が必要な依頼がある間、ドットを表示",
       "badgeHelp": "ルールカードは作業を止めないため、ドットは表示されません。",
       "loadFailed": "通知設定を読み込めませんでした。",
       "saveFailed": "変更を保存できませんでした。もう一度お試しください。"
@@ -134,7 +134,7 @@
       "ciFailed": "{repo} #{number}のCIが失敗しました",
       "partFailed": "パート{label}が失敗しました",
       "partsDone": "全{total}パートのうち{done}パートが完了",
-      "waiting": "{agent}が応答を待っています",
+      "waiting": "{agent}: 対応が必要",
       "answeredNotes": "{agent}がメモに回答しました",
       "permission": "{agent}が{command}の実行を求めています",
       "summary": "{agent}：{summary}",
@@ -184,7 +184,6 @@
     "ended": "{agent} は引き継ぎを行わずに終了しました。",
     "sentBackDraft": "{agent} の下書きが差し戻されました",
     "sentBackWork": "{agent} の作業が差し戻されました",
-    "sentBackRow": "差し戻し",
     "sentBackLine": "{agent} はあなたのメモで再開します:「{note}」",
     "sentBackLineNoNote": "{agent} は同じ選択で再開します。",
     "startAgain": "{agent} をもう一度開始",
@@ -368,14 +367,14 @@
       "foot": "選んだモードはこのプロジェクトで引き継がれます。",
       "notes": {
         "manual": "質問のたびにあなたの対応が必要です。",
-        "auto": "Claude Code の auto モードが、判断できる質問を判断します。Linear、GitHub、push は引き続きあなたの対応を待ちます。"
+        "auto": "Claude Code の auto モードが、判断できる質問を判断します。Linear、GitHub、push は引き続きあなたの対応が必要です。"
       }
     },
     "cloneBodyNamed": "{agent}はローカルのコピーで作業しますが、次のリポジトリはまだこのMacにありません：{repositories}。クローンするまで開始できません。"
   },
   "trySample": {
     "title": "サンプルで試す",
-    "body": "公開リポジトリ mindsdb/factory-sample を {folder} にクローンし、そのサンプルプロジェクトを作成して、このボックスに小さな修正を入力します。github.com の GitHub アカウントが 1 つだけの場合は、そのアカウントもサンプルプロジェクトに追加します。「作成」をクリックするまで何も作成されません。",
+    "body": "公開リポジトリ mindsdb/factory-sample を {folder} にクローンし、そのサンプルプロジェクトを作成して、このボックスに小さな修正を入力します。github.com の GitHub アカウントが 1 つだけの場合は、そのアカウントもサンプルプロジェクトに追加します。「作成」をクリックするまで作業項目は作成されません。",
     "cloning": "mindsdb/factory-sample を {folder} にクローンしています…",
     "ready": "サンプルは {folder} にあり、このボックスにはそのプロジェクトでの小さな修正が入っています。準備ができたら「作成」をクリックしてください。",
     "account": "Cowork はサンプルプロジェクトに GitHub アカウント {account} を追加しました。プロジェクトのエージェントとタスクはこのアカウントで GitHub にアクセスします。アカウントはプロジェクト設定で変更できます。",
@@ -512,7 +511,7 @@
       "target": "チーム：{team} · Issue：{issue}",
       "subIssuesOf": "{issue} のサブ Issue",
       "subIssuesBanner": "他の人に届く操作 · サブ Issue",
-      "waits": "Linear で作成すると他の人に公開されるため、自動モードでも承認が必要です。",
+      "waits": "Linear で作成すると他の人に公開されるため、自動モードでもあなたの対応が必要です。",
       "refusals": {
         "linear_changed": "このカードは最新ではありません。「今はしない」を選んでから、もう一度表示するようエージェントに依頼してください。",
         "linear_text_refused": "Cowork はこのテキストを Linear に送信できません。短くするか、パスワードやアクセスキーのように見える部分を削除してから、もう一度お試しください。"
@@ -536,7 +535,7 @@
       "refused": "{count, plural, other {#件拒否}}"
     },
     "agentKind": "{agent} · {kind}",
-    "needsYou": "{agent}が応答を待っています",
+    "needsYou": "{agent}への対応が必要です",
     "needsAnswer": "回答を待っているリクエストがあります",
     "minute": "{ask}の残り時間は約1分です",
     "allow": "今回のみ許可",
@@ -549,7 +548,7 @@
     },
     "timeLeft": "残り時間：{time}",
     "refused": "このウィンドウの外部から回答が届きました。Coworkは拒否しました。",
-    "planRefused": "このプランに対する承認がウィンドウの外部から届きました。Coworkは拒否しました。プランは引き続きあなたの判断を待っています。",
+    "planRefused": "このプランに対する承認がウィンドウの外部から届きました。Coworkは拒否しました。プランには引き続きあなたの対応が必要です。",
     "openAgent": "エージェントを開く",
     "expiredAt": "{time}に期限切れ",
     "engineDenied": "{time}に期限切れ · エンジンが自動的に拒否しました",
@@ -1070,9 +1069,11 @@
       },
       "skillInProject": "{project}の{skill}",
       "allInProject": "{project}の{source}のすべての項目",
+      "ownCopyUsed": "あなたのコピーが使われます",
+      "ownCopyMayWin": "あなたのコピーがある場合は、代わりにそのコピーが使われます。",
       "add": "ソースを追加",
       "addTitle": "ソースを追加",
-      "addLead": "チームのスキルを含むGitリポジトリ、またはこのコンピュータ上のGitフォルダです。追加すると、各プロジェクトでそのスキルをオンにできます。",
+      "addLead": "チームのスキルと標準を含むGitリポジトリ、またはこのコンピュータ上のGitフォルダです。追加すると、各プロジェクトでそれらをオンにできます。",
       "repository": "Git URLまたはフォルダ",
       "chooseFolder": "フォルダを選択…",
       "name": "名前",
@@ -1186,7 +1187,7 @@
     "continue": {
       "label": "{agent} を続行",
       "skillHead": "{time} にこのステップを承認しました。{agent} はまだ待機中です。",
-      "skillLine": "「続ける」を押すと、{agent} が同じステージを再開します。",
+      "skillLine": "「続行」を押すと、{agent} が同じステージを再開します。",
       "skillNotDue": "{agent} はすでにこのステップを完了しています。",
       "head": "{time} に最終承認しましたが、{agent} はまだ次のターンを始めていません。",
       "line": "続行すると、最終承認時に送られる行を {agent} に送り、次のターンを始めさせます。",
@@ -1334,7 +1335,7 @@
     "keptPlans": "{count, plural, other {プラン#件}}",
     "keptQuestions": "{count, plural, other {質問#件}}",
     "keptRequests": "{count, plural, other {ドラフト PR または Linear のリクエスト#件}}",
-    "kept": "{items}{count, plural, other {があなたを待っています。受信トレイに残ります。}}"
+    "kept": "{items}{count, plural, other {にはあなたの対応が必要です。受信トレイに残ります。}}"
   },
   "launch": {
     "before": "{agent}を開始する前に",
@@ -1524,7 +1525,8 @@
       "done": "完了 {value}",
       "failed": "失敗 {value}",
       "dropped": "破棄 {value}",
-      "combined": "統合済み {value}"
+      "combined": "統合済み {value}",
+      "worked": "作業時間 {value}"
     },
     "group": {
       "count": "{shown, number} / {total, number}",
@@ -1622,7 +1624,7 @@
       "message_too_long": "整形後のメッセージが送信先の上限を超えています。メモを短くして再試行してください。",
       "queue_full": "エンジンのキューにはすでに 20 件の指示があります。メモをトレイに戻しました。",
       "engine_unavailable": "エンジンはメモを受信できませんでした。再試行してください。",
-      "needs_you": "未送信: {agent}が応答を待っています。リクエストに回答してから、メモを送り直してください。",
+      "needs_you": "未送信: {agent}への対応が必要です。リクエストに回答してから、メモを送り直してください。",
       "unsent_text": "{agent} に未送信のテキストか開いたメニューがある可能性があります",
       "input_not_clear": "未送信: {agent} でメニューやダイアログを閉じ、Ctrl+U を 1 回以上、入力が空になるまで押し、Backspace を 1 回押して、メッセージを送ってください。vim では G、A の後すべて挿入モードで行います。その後メモを送り直してください。",
       "stopped": "未送信: {agent} は停止しています",
@@ -1659,7 +1661,7 @@
     },
     "watch": {
       "restarted": "未送信: {agent} の実行中に Cowork が再起動したため、入力を受け付けられるかまだ分かりません。{agent} がタブで待機中でダイアログがなければ、そこでメッセージを送ってから、メモを送り直してください。",
-      "restartedAsk": "未送信: {agent} の実行中に Cowork が再起動し、{agent}が応答を待っています。リクエストに回答してから、メモを送り直してください。",
+      "restartedAsk": "未送信: {agent} の実行中に Cowork が再起動し、{agent}への対応が必要です。リクエストに回答してから、メモを送り直してください。",
       "restartedWorking": "未送信: {agent} の実行中に Cowork が再起動し、{agent} は作業中です。ターンが終わったら、メモを送り直してください。",
       "hooks": "未送信: {agent} がいつ入力を受け付けられるか Cowork には分かりません: {cause}。解決したら {agent} を再起動し、メモを送り直してください。"
     },
@@ -1757,6 +1759,7 @@
       "insert_unseen": "{agent} の入力の下に vim の -- INSERT -- が表示されるまで待ちます。そこで G、A を押すか、「Markdownとしてコピー」してください。表示されないままなら、Cowork は入力できません。",
       "mode": "{agent} の入力がシェルモードの間は待ちます。そこで入力が空になるまで Ctrl+U を押してから Backspace を 1 回押すか、「Markdownとしてコピー」してください。",
       "unrecognized": "Cowork が {agent} のタブで入力欄を見つけるまで待ちます。代わりに表示されているものに答えるか閉じるか、「Markdownとしてコピー」してください。",
+      "tool_waits": "{agent} のタブのツール呼び出しが終わるまで待ちます。または「Markdownとしてコピー」してください。",
       "dialog": "{agent} のタブのダイアログが閉じるまで待ちます。そこで答えるか閉じるか、「Markdownとしてコピー」してください。"
     },
     "sendNowOff": "権限または信頼のダイアログが開いている間、「今すぐ送信」はオフのままです。",
@@ -1771,6 +1774,7 @@
       "sendNow": "今すぐ送信",
       "sendAnyway": "このまま送信",
       "copyMarkdown": "Markdownとしてコピー",
+      "more": "このメッセージのその他の操作",
       "edit": "編集",
       "remove": "削除",
       "save": "保存",
@@ -1965,7 +1969,9 @@
       "title": "レビューのルール",
       "text": "Review と PR review が毎回の開始時に読み込みます。"
     },
-    "none": "なし。エージェントは自分のスキルだけに従います。",
+    "ownLoads": "チームのソースに独自のコピーがあっても、すべてのプロジェクトのエージェントがこのコピーを読み込みます。",
+    "teamLoads": "チームのソースのコピーをオンにしたプロジェクトでは、エージェントがそのコピーを読み込みます。",
+    "none": "自分のものはありません。",
     "meta": "{source} · {bytes, plural, other {# バイト}}",
     "source": {
       "edited": "Cowork で編集",
@@ -1981,7 +1987,7 @@
     "clear": {
       "button": "クリア",
       "title": "{name}をクリアしますか？",
-      "body": "エージェントは次回の開始時から読み込まなくなります。以前のバージョンは履歴に残ります。",
+      "body": "エージェントは次回の開始時から読み込まなくなり、プロジェクトでチームのソースのコピーがオンの場合はそのコピーを読み込みます。以前のバージョンは履歴に残ります。",
       "confirm": "クリア"
     },
     "tooLarge": "このファイルは {bytes, number} バイトです。エージェントが読み込めるのは最大 {limit, number} バイトです。短くするか、コーディング標準とレビューのルールに分けてください。",
@@ -2117,6 +2123,7 @@
       "send_back": "差し戻し",
       "stop_here": "ここで終了",
       "plan_accepted": "承認済み",
+      "continue_step": "承認済み",
       "rerun": "再実行",
       "approve_review_edits": "変更を承認",
       "keep": "保持",
@@ -2213,8 +2220,7 @@
       "undoFailed": "元に戻せませんでした。ToDoは受信トレイに残っています。"
     },
     "coordinator": {
-      "asks": "追加すると、{coordinator} に作業の種類、モデル、深さの提案も依頼します。",
-      "queues": "{coordinator} はまだ入力したテキストを受け付けません。依頼は送信キューで待機します。"
+      "asks": "追加すると、{coordinator} に作業の種類、モデル、深さの提案も依頼します。"
     }
   },
   "sendRecord": {

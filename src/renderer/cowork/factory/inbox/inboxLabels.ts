@@ -159,7 +159,7 @@ export function stepWords(step: string): string {
 /* "Build · Plan" from the work item's flow_step and agent_step, or null
    when it has neither. A work item done on the last step of its kind's flow
    reads "Review · Signed off", whatever step it reported last. One the user
-   marked done on an earlier step, or before Start work picked its kind,
+   marked done on an earlier step, or before Plan picked its kind,
    keeps the step its agent reported last, since nobody signed that agent
    off. A step named as its agent is, as Answer's one step is, reads once:
    "Answer". */
@@ -190,7 +190,7 @@ export function progressLabel(t: Translate, entry: InboxEntry): string | null {
 }
 
 /* The bar's name for screen readers and its tooltip, in the shared states'
-   words: "Start work done, Build needs you, Review next". */
+   words: "Plan done, Build needs you, Review next". */
 export function barLabel(t: Translate, segments: readonly ProgressSegment[]): string {
   return formatList(segments.map(segment => t('progress.segment.' + segment.state, { agent: t('agents.' + segment.agent) })));
 }
@@ -258,7 +258,7 @@ export function stateLabel(t: Translate, entry: InboxEntry, now: number, locale:
 }
 
 /* The values a line can lack, which its text then names another way. */
-type NamedValue = 'agent' | 'other_agent' | 'target' | 'summary' | 'checks' | 'folder' | 'inside';
+type NamedValue = 'agent' | 'other_agent' | 'target' | 'summary' | 'checks' | 'step' | 'folder' | 'inside';
 
 /* The lines whose text names a value the event may lack, with the value and
    the line that reads in its place: a permission ask with no target reads
@@ -297,10 +297,10 @@ function names(params: InboxNewLineParams, value: NamedValue): boolean {
 
 /* A Claude Code agent's trust_pending line that names the folder it waits
    to trust as the agent's row does (trustWaitLine in
-   ../agents/agentsLabels.ts): by its name, "Build waits to trust
+   ../agents/agentsLabels.ts): by its name, "Build needs you to trust
    mindsdb/anton", or by its path where the sidecar sends one, for a folder
    the Project's trust question can't answer, with the repository it sits
-   inside, "Build waits to trust ~/code/cowork/docs, inside mindsdb/cowork".
+   inside, "Build needs you to trust ~/code/cowork/docs, inside mindsdb/cowork".
    "and 2 more folders" follows when the sidecar counts more. Without a
    folder it reads as before. */
 function trustPendingLine(params: InboxNewLineParams): { key: string; target: string | undefined } | null {
@@ -313,14 +313,16 @@ function trustPendingLine(params: InboxNewLineParams): { key: string; target: st
    test" or "PR #812 merged", or null for a code this build doesn't know or
    a line that lacks its value.
    An agent reads as its flow agent's label, or "An agent" when the event
-   named none. The failing checks read as the locale's list. */
+   named none. The failing checks read as the locale's list. A skill's stop
+   reads by the label the skill gives it, when the sidecar sends one. */
 export function newLineText(t: Translate, line: NewLine): string | null {
   const { code, params } = line;
   const required = code === null ? undefined : REQUIRED[code];
   if (code === null || (required && params[required] === undefined)) return null;
   const unnamed = UNNAMED[code];
   const trust = code === 'trust_pending' ? trustPendingLine(params) : null;
-  const key = trust ? trust.key : unnamed && !names(params, unnamed.needs) ? unnamed.key : code;
+  const namesStop = code === 'ask.skill_stop' && names(params, 'step');
+  const key = trust ? trust.key : namesStop ? 'skillStopStep' : unnamed && !names(params, unnamed.needs) ? unnamed.key : code;
   const agentName = (agent: FlowAgent | undefined) => (agent ? t('agents.' + agent) : t('workItemPage.activity.anAgent'));
   return t('newLine.' + key, {
     ...params, agent: agentName(params.agent), other_agent: agentName(params.other_agent),

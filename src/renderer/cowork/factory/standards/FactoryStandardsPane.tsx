@@ -48,7 +48,8 @@ interface FactoryStandardsPaneProps {
   inbox?: Pick<FactoryInbox, 'asks' | 'answer' | 'load'>;
 }
 
-/* The row's lines name the standard and the agents that load it. */
+/* The row's first two lines name the standard and the agents that load it.
+   The third says whether they load this copy or a team source's. */
 const ROW_KEYS: Record<StandardKind, { title: string; text: string }> = {
   coding: { title: 'standards.coding.title', text: 'standards.coding.text' },
   writing: { title: 'standards.writing.title', text: 'standards.writing.text' },
@@ -215,6 +216,7 @@ export function FactoryStandardsPane({ memoryMode, hints, canEnableMemory, onMem
         <div className="min-w-0">
           <h4 className="m-0 text-[13.5px] font-semibold text-ink">{label}</h4>
           <p className="m-0 mt-0.5 text-sm text-ink-3">{t(ROW_KEYS[kind].text)}</p>
+          <p className="m-0 mt-1 text-sm text-ink-3">{t(has ? 'standards.ownLoads' : 'standards.teamLoads')}</p>
         </div>
         <div className="flex min-w-0 items-center justify-end gap-1.5">
           <span className="mr-1 min-w-0 truncate text-sm text-ink-3" title={shown}>{shown}</span>

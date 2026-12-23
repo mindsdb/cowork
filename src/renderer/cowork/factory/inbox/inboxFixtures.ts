@@ -22,7 +22,7 @@ export function workItemUuid(n: number): string {
 /* Work item `n`, created `n` milliseconds after 10 hours before NOW, so a
    higher `n` is newer and every fixture's created time shows the same
    minute. It is in progress at Build, so its kind is fixed, as the sidecar
-   stores it. Start work's pick, which can still change, takes
+   stores it. Plan's pick, which can still change, takes
    `flow_step: 'start_work'` and `work_kind_fixed: false`. */
 export function workItem(n: number, fields: Partial<InboxWorkItem> = {}): InboxWorkItem {
   return {
@@ -46,13 +46,13 @@ export function agent(sessionId: string, workItemId: string | null, fields: Part
     session_id: sessionId, project_id: 'p1', work_item_id: workItemId, name: 'Build', harness: 'claude_code', flow_agent: 'build',
     pick: { model: 'claude-opus-5-5', effort: 'high', launch_mode: 'own_login' }, conversation_count: 1, background_tasks: 0, recurring_crons: 0,
     permission_mode: null, state: 'working', state_since: minutesAgo(31), last_signal_at: minutesAgo(1),
-    launched_at: null, launch_seq: null, trust_step: false, owes_start_line: false, plan_restart: null, watch_level: 'full', watch_cause: null, tools_cause: null, line_code: 'working',
+    launched_at: null, launch_seq: null, trust_step: false, owes_start_line: false, plan_restart: null, watch_level: 'full', watch_cause: null, tools_cause: null, stop_pending: null, line_code: 'working',
     line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: null, until: null, cause: null, trust_folder: null, more_folders: 0, answerable_any: false },
     unread_mail: 0, held_mail: fields.unread_mail ?? 0, mail_badge: null,
     mail_batch_id: fields.mail_badge === 'loop_stopped' || fields.mail_badge === 'permission_class' ? 'a'.repeat(64) : null,
     woken_by: null, woken_by_fallback: null, woken_by_others: 0,
     action_code: null, group: 'working', watch_codes: [], watch_action_code: null, codex_telemetry_missing: false,
-    records_deleted: false, latest_page: null, part_label: null,
+    records_deleted: false, latest_page: null, part_label: null, pending_wakeups: 0, text_on_its_way: false,
     ...fields,
   };
 }

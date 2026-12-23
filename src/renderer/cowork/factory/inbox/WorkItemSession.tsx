@@ -47,6 +47,7 @@ import { HostedAgentComposer } from '../agent/HostedAgentComposer';
 import { HostedAgentLine, TrustStep } from '../agent/HostedAgentTerminal';
 import { useKeptTerminal } from '../agent/keptTerminals';
 import { agentExit } from '../agent/agentExit';
+import { tookHeldGo } from '../agent/sessionEvents';
 import { showSession, useHostedAgent } from '../agent/useHostedAgent';
 import { useRelaunch } from '../agent/useRelaunch';
 import { useSessionEvents } from '../agent/useSessionEvents';
@@ -56,7 +57,7 @@ import { StartLine } from '../start/StartLine';
 import type { StartCatalog } from '../start/StartPicks';
 import { ReclaimWorktree, useWorktreeAuthority } from '../start/WorktreeCheck';
 import { stoppedStartAgain, type InboxAgent, type InboxEntry } from './inboxModel';
-import { agentWork, workWordKey } from './stageState';
+import { agentPlace, agentWork, workWordKey, type AgentWork } from './stageState';
 import type { FactoryInbox } from './useFactoryInbox';
 import type { WorkItemPageProps } from './WorkItemPage';
 import './work-item-session.css';
@@ -73,6 +74,8 @@ export interface WorkItemSessionProps {
   agent: InboxAgent | undefined;
   /* Which content the window shows. An agent with no terminal shows its chat in both. */
   view: SessionView;
+  /* The declared stops the person approved, by step (answeredSkillStops). */
+  approvedStops?: ReadonlyMap<string, string | null>;
   /* The page shows the window on a visible tab. */
   active: boolean;
   /* The page's pane holds the user's focus, so the terminal takes focus as it
@@ -120,7 +123,7 @@ function SessionInfoLine({ agent, hosted, branch, models }: {
   </p>;
 }
 
-function SessionWindow({ item, agent, view, active, focused = true, load, models, modelMeta, onOpenPage, inbox, onViewChange, chatEnd }: WorkItemSessionProps & { agent: InboxAgent }) {
+function SessionWindow({ item, agent, view, active, focused = true, load, models, modelMeta, onOpenPage, inbox, onViewChange, chatEnd, approvedStops }: WorkItemSessionProps & { agent: InboxAgent }) {
   const { t } = useTranslation('factory');
   const { t: translateInbox } = useTranslation('factoryInbox');
   const { t: translateAgents } = useTranslation('factoryAgents');
@@ -159,11 +162,12 @@ function SessionWindow({ item, agent, view, active, focused = true, load, models
      takes none of the user's keys (HostedAgentInfo.planRestart). */
   const restarting = hosted?.planRestart ? planRestartingLine(t, title, hosted.planRestart) : null;
   /* A plan's go that main didn't type waits, with Copy, while the launch it
-     was for runs and until that launch's first prompt. */
+     was for runs and until that launch's first prompt from the user or
+     Cowork (tookHeldGo). */
   const untypedGo = hosted?.running && hosted.untypedPlanGo ? hosted.untypedPlanGo : null;
   const launchSeq = hosted?.launchSeq;
   const goEvents = useSessionEvents(sessionId, { active: untypedGo !== null && launchSeq !== undefined, recordsDeleted: null, store: null });
-  const prompted = launchSeq !== undefined && goEvents.events.some(event => event.kind === 'turn.started' && event.seq > launchSeq);
+  const prompted = launchSeq !== undefined && tookHeldGo(goEvents.events, launchSeq);
   const pickHint = hosted?.harness === 'codex_tab' && hosted.running && hosted.pickHint ? hosted.pickHint : null;
 
   /* The pickers' catalog, as the chats' props take it. */
@@ -177,6 +181,10 @@ function SessionWindow({ item, agent, view, active, focused = true, load, models
   /* The folder the agent's Chat offers Answer for (HostedAgentChat). */
   const waitFolder = trustWaitAnswer(agent);
   const trustWait = waitFolder ? { projectId: agent.project_id, folder: waitFolder } : null;
+  /* An agent that ended, or whose work item closed, is done with its work,
+     but not with a stop nobody approved, as the stage row reads it. */
+  const work = agentWork(agent, agentPlace(load?.snapshot, agent), load?.snapshot?.open_asks ?? []);
+  const workWord = (word: AgentWork) => (agent.state ? translateInbox(workWordKey(word)) : null);
   let chat: JSX.Element;
   if (serviceDeleted) {
     chat = <EngineAgentRecordsDeleted />;
@@ -184,10 +192,10 @@ function SessionWindow({ item, agent, view, active, focused = true, load, models
     chat = <EngineAgentChat agent={engine} active={chatShows} announce={chatShows} models={catalog} modelMeta={modelMeta} inbox={inbox}
       authority={authority} onOpenPage={onOpenPage} />;
   } else if (hostedHarness) {
-    chat = <HostedAgentChat definitions={agent.stage_steps} sessionId={sessionId} harness={hostedHarness} agentName={title} watchLevel={agent.watch_level}
+    chat = <HostedAgentChat definitions={agent.stage_steps} approvedStops={approvedStops} sessionId={sessionId} harness={hostedHarness} agentName={title} watchLevel={agent.watch_level}
       watchCause={agent.watch_cause} terminalPrompt={terminalPromptText(translateAgents, agent)} trustWait={trustWait} recordsDeleted={agent.records_deleted}
       store={load?.snapshot ?? null} active={chatShows} onOpenTerminal={openTerminal} outlineRail={false} draftSlot={chatEnd}
-      stepState={agent.state ? translateInbox(workWordKey(agentWork(agent, item, load?.snapshot?.open_asks ?? []))) : null}
+      stepState={workWord(work)} stopState={workWord(work === 'done' ? 'stopped' : work)}
       footer={<HostedAgentComposer sessionId={sessionId} harness={hostedHarness} agentName={title} live={live} projectId={agent.project_id}
         picksHeld={false} row={agent} hosted={hosted} models={catalog} modelMeta={modelMeta} />} />;
   } else if (agent.harness === 'anton') {
@@ -222,9 +230,12 @@ function SessionWindow({ item, agent, view, active, focused = true, load, models
       {hostedHarness && <div className="factory-wi-session__pane factory-wi-session__terminal" hidden={shown !== 'terminal'}>{terminal}</div>}
       <div className="factory-wi-session__pane factory-wi-session__chat" hidden={shown !== 'chat'}>{chat}</div>
     </div>
-    {/* The Cowork parts a terminal needs, under its box, never over it. A
-        chat's composer holds its own queue. */}
+    {/* The Cowork parts a terminal needs, under its box, never over it. The
+        queue comes first, so no other part pushes a held item's reason under
+        the foot's edge (work-item-session.css). A chat's composer holds its
+        own queue. */}
     {hostedHarness && shown === 'terminal' && <div className="factory-wi-session__foot">
+      <SendQueueList sessionId={sessionId} session={agent} className="factory-send-queue--terminal" />
       {hosted?.harness === 'codex_tab' && trustStep && <TrustStep startAgain={startAgain} hooksNotListed={hosted.hooksNotListed === true}
         noWriteAsks={hosted.noWriteAsks === true} resumes={hosted.resumesConversation === true} />}
       {stoppedTrustStep !== null && <TrustStep startAgain={startAgain} resumes={stoppedTrustStep.intent === 'resume'} />}
@@ -238,7 +249,6 @@ function SessionWindow({ item, agent, view, active, focused = true, load, models
         <StartLine text={untypedGo} />
       </div>}
       {hostedWriter && <ReclaimWorktree sessionId={sessionId} name={title} call={authority.call} refresh={authority.refresh} />}
-      <SendQueueList sessionId={sessionId} session={agent} className="factory-send-queue--terminal" />
     </div>}
   </section>;
 }

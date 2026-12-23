@@ -3,9 +3,11 @@
  * drawing. Start <Agent> posts the next-agent route, sign-off by hand posts
  * the manual gate with `sign_off`, and a Draft's Start reads its first-start
  * ask. Each answers an outcome the control acts on: an ask to focus
- * (focusAsk), a refusal to show, or, for a sign-off whose gate is open, the
- * open hand-off ask to find in the snapshot (gateOpenAsk). Desktop main adds
- * the window's proof to each POST (src/main/server-token-listener.ts).
+ * (focusAsk), a refusal to show, or an open ask that the refusal doesn't
+ * name, to find in the snapshot: the hand-off ask that holds a sign-off's
+ * gate (gateOpenAsk), and the declared stop that a person still has to
+ * approve (openSkillStop). Desktop main adds the window's proof to each POST
+ * (src/main/server-token-listener.ts).
  * Start and sign-off by hand post nothing while the Inbox's stream is down
  * (`live` false), as an answer waits until Cowork reconnects, and answer
  * `reconnecting`. A status or body that a POST's route doesn't name, such
@@ -117,8 +119,23 @@ export async function requestSignOff(workItemId: string, live: boolean, signal: 
  * recorded go waits for its tab to start.
  */
 export function gateOpenAsk(asks: readonly FactoryAsk[], workItemId: string, sessionId: string): FactoryAsk | undefined {
-  return asks.filter(ask => ask.state === 'open' && ask.handoff && ask.work_item_id === workItemId && ask.session_id === sessionId)
-    .sort(compareAsks)[0];
+  return openAsksOf(asks, workItemId, sessionId).find(ask => ask.handoff);
+}
+
+/**
+ * The open card of a stop that the skill of `sessionId`, the work item's
+ * current agent, declares, which a Start or a sign-off by hand refused as
+ * `skill_stop_due` waits for: the newest, since a new summary opens a new
+ * ask before the one it replaces closes. Undefined while the agent hasn't
+ * reported the step, which leaves no card to approve yet.
+ */
+export function openSkillStop(asks: readonly FactoryAsk[], workItemId: string, sessionId: string): FactoryAsk | undefined {
+  return openAsksOf(asks, workItemId, sessionId).filter(ask => ask.kind === 'skill_stop').at(-1);
+}
+
+/* The open asks of the work item's agent `sessionId`, oldest first. */
+function openAsksOf(asks: readonly FactoryAsk[], workItemId: string, sessionId: string): FactoryAsk[] {
+  return asks.filter(ask => ask.state === 'open' && ask.work_item_id === workItemId && ask.session_id === sessionId).sort(compareAsks);
 }
 
 /** A Draft's Start: read its first-start ask (readFirstStart) and say what Start does with it. */

@@ -150,7 +150,8 @@ function SkillProjectsModal({
       <ModalHeader
         id="skill-projects-title"
         title={item?.name || t('skills.projects.title')}
-        subtitle={t('skills.projects.subtitle')}
+        subtitle={item?.kind === 'standard' ? t('skills.factoryOnly')
+          : item?.kind === 'instructions' ? t('skills.projects.instructionsSubtitle') : t('skills.projects.subtitle')}
         onClose={onClose}
       />
       <ModalBody padding="0">
@@ -310,11 +311,11 @@ export function CodeSkillsView({ projects }: { projects: CodeProject[] }) {
         {item.kind === 'skill' ? Ico.cube(14) : Ico.code(14)}
       </span>}
       title={item.name}
-      description={item.description || item.path}
+      description={[item.description || item.path, item.kind === 'standard' ? t('skills.factoryOnly') : ''].filter(Boolean).join(' · ')}
       onActivate={() => setDetailItem(item)}
       activateLabel={t('skills.view.viewItem', { name: item.name })}
       meta={<>
-        <span className="max-sm:hidden">{kindLabel(item.kind, t)}</span>
+        <span className="max-sm:hidden">{kindLabel(item, t)}</span>
         {item.origin === 'team' ? (
           <ItemActions>
             <Button size="sm" variant="subtle" onClick={() => setProjectItem(item)}>

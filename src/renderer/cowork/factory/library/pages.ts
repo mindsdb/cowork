@@ -71,6 +71,8 @@ export interface PageSummary {
   writer_name?: string | null;
   writer_session_id: string | null;
   writer_flow_agent: FlowAgent | null;
+  /** The work item already owns the Linear document and its sync controls. */
+  is_findings_document?: boolean;
   work_item_id: string | null;
   work_item_title: string | null;
   /* The page's newest version. A file the Save of a project's own Library
@@ -146,8 +148,6 @@ export function sharedTitles(titles: Iterable<string | null>): Set<string> {
 }
 
 export interface PageDetail extends PageSummary {
-  /** Only the stable, shared page for this work item. Older sidecars omit it. */
-  is_findings_document?: boolean;
   writer_context?: TrayWriterContext | null;
   // Absent on older sidecars. Only a recorded attachment can create a file card.
   attachment?: { name: string } | null;
@@ -215,9 +215,21 @@ export interface PageVersionDetail extends PageVersion {
 }
 
 /* The version list route's answer, as the sidecar's `PageVersionList` sends it
-   (cowork-server, cowork/factory/library_routes.py). */
+   (cowork-server, cowork/factory/library_contracts.py): every version, and
+   the runs among them, both newest first. */
 export interface PageVersionList {
   versions: PageVersion[];
+  runs: PageVersionRun[];
+}
+
+/* Versions in a row that the user saved while they typed, which the window
+   shows as one entry, as the sidecar's `PageVersionRun` sends them. */
+export interface PageVersionRun {
+  first_version: number;
+  last_version: number;
+  /* The version the run's first save started from, which the run's diff
+     compares with `last_version`. */
+  base_version: number;
 }
 
 /* The restore route's request body, the sidecar's `PageRestore`: the head the
@@ -550,13 +562,19 @@ function pagePath(pageId: string): string {
   return '/factory/library/pages/' + encodeURIComponent(pageId);
 }
 
-/* Every version of the page, newest first. The sidecar keeps an edit made
-   outside Cowork as its own version before it answers. */
-export async function listVersions(pageId: string, signal: AbortSignal): Promise<PageVersion[]> {
+/* Every version of the page and the runs among them, newest first. The
+   sidecar keeps an edit made outside Cowork as its own version before it
+   answers. */
+export async function readVersionList(pageId: string, signal: AbortSignal): Promise<PageVersionList> {
   const response = await read(pagePath(pageId) + '/versions', signal);
   if (!response.ok) throw await refusal(response);
-  const { versions }: PageVersionList = await response.json();
-  return versions.filter(version => version.page_id === pageId);
+  const list: PageVersionList = await response.json();
+  return { ...list, versions: list.versions.filter(version => version.page_id === pageId) };
+}
+
+/* Every version of the page, newest first, for a reader that needs no runs. */
+export async function listVersions(pageId: string, signal: AbortSignal): Promise<PageVersion[]> {
+  return (await readVersionList(pageId, signal)).versions;
 }
 
 export async function readVersion(pageId: string, version: number, signal: AbortSignal): Promise<PageVersionDetail> {

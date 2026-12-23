@@ -248,6 +248,7 @@ test('the bar that holds the mode switch keeps its end in view down to a 300px p
   for (const width of [451, 300]) {
     await open(page, `?view=bar&width=${width}&switch=1`);
     expect((await box(end)).x + (await box(end)).width).toBeLessThanOrEqual((await box(bar)).x + (await box(bar)).width - 8);
+    expect((await box(end)).y, 'the switch stays under the tab strip').toBeGreaterThanOrEqual((await box(bar)).y);
   }
 });
 
@@ -337,8 +338,8 @@ test.describe('the send queue', () => {
   const pane = (page: Page, name: (typeof PANES)[number]) => page.getByTestId(`send-queue-${name}`);
   const item = (page: Page, name: (typeof PANES)[number], id: string) => pane(page, name).locator(`li[data-queued-id="${id}"]`);
 
-  async function openQueue(page: Page, more = '') {
-    await open(page, '?view=send-queue' + more);
+  async function openQueue(page: Page) {
+    await open(page, '?view=send-queue');
     await expect(page.locator('li[data-queued-id]')).toHaveCount(2 * LINES.length);
   }
   /* Each of an item's buttons' tops, from the item's own top. */
@@ -385,10 +386,10 @@ test.describe('the send queue', () => {
       expect.soft(bounds.x, id).toBeGreaterThanOrEqual(narrow.x);
       expect.soft(bounds.x + bounds.width, id).toBeLessThanOrEqual(narrow.x + narrow.width);
       expect.soft(await row.evaluate(element => element.scrollWidth <= element.clientWidth), id).toBe(true);
-      /* The words, the line, any off line, and Send now, Copy as Markdown,
-         Edit and Remove; an empty notice line draws nothing. */
+      /* The words, the line, any off line, Send now and the ⋯ button; an
+         empty notice line draws nothing. */
       const parts = row.locator('p, button').filter({ visible: true });
-      expect(await parts.count()).toBeGreaterThanOrEqual(6);
+      expect(await parts.count()).toBeGreaterThanOrEqual(4);
       for (const part of await parts.all()) {
         const { x, width } = await box(part);
         expect.soft(x, id).toBeGreaterThanOrEqual(bounds.x);
@@ -406,19 +407,10 @@ test.describe('the send queue', () => {
 
   /* An off line takes a row of its own right under the item's reason line,
      with no gap between them, and its words start where the reason line's
-     words start. The item's words and buttons sit where they do without
-     it: as the same item shows in the twin queue, whose items keep their
-     words and reason lines but have no off line (QUEUE_TWIN_SNAPSHOT). */
-  test('an off line sits under its item’s reason line and leaves its buttons where they are without it', async ({ page }) => {
-    await openQueue(page, '&twins=1');
-    await expect(page.locator('.factory-send-queue__off')).toHaveCount(0);
-    const twins = new Map<string, { line: string; tops: number[] }>();
-    for (const name of PANES) {
-      for (const [id] of OFF_LINES) {
-        const row = item(page, name, id);
-        twins.set(`${name} ${id}`, { line: await row.locator('p.factory-send-queue__line').innerText(), tops: await buttonTops(row) });
-      }
-    }
+     words start. The item's buttons come after it, on one line at the
+     item's right edge: under the lines in the narrow pane, and beside them
+     in the wide one. */
+  test('an off line sits under its item’s reason line, and the buttons keep one line after them', async ({ page }) => {
     await openQueue(page);
     for (const name of PANES) {
       await expect(pane(page, name).locator('.factory-send-queue__off')).toHaveCount(OFF_LINES.length);
@@ -429,22 +421,39 @@ test.describe('the send queue', () => {
         const line = await box(reason);
         expect.soft((await box(offLine)).y, `${name} ${id}`).toBeCloseTo(line.y + line.height, 0);
         expect.soft(await textLeft(offLine), `${name} ${id}`).toBeCloseTo(await textLeft(reason), 0);
-        expect.soft({ line: await reason.innerText(), tops: await buttonTops(row) }, `${name} ${id}`).toEqual(twins.get(`${name} ${id}`));
+        const off = await box(offLine);
+        const tops = await buttonTops(row);
+        expect.soft(tops, `${name} ${id}`).toHaveLength(2);
+        expect.soft(new Set(tops).size, `${name} ${id}`).toBe(1);
+        const more = await box(row.getByRole('button', { name: 'More for this message' }));
+        expect.soft(more.x + more.width, `${name} ${id}`).toBeCloseTo((await box(row)).x + (await box(row)).width, 0);
+        if (name === 'narrow') expect.soft(more.y, id).toBeGreaterThanOrEqual(off.y + off.height);
+        else expect.soft(more.x, id).toBeGreaterThanOrEqual(off.x + off.width);
       }
     }
   });
 
-  /* The item keeps the code composer's PromptQueue row (code.css, which
-     the gallery's modules load as the app's do): its words, then its
-     buttons at the row's end. */
-  test('in the 720px pane an item whose buttons fit beside its words ends its first row with them', async ({ page }) => {
+  /* Edit opens from the menu, which closes with the buttons as the editor
+     takes their place: focus goes to the editor's box, not to the page, and
+     back to the ⋯ button on Cancel. */
+  test('the ⋯ menu holds the rest of the actions, and Edit hands focus to its box and back', async ({ page }) => {
     await openQueue(page);
-    const row = item(page, 'wide', QUEUE_ITEMS.sendNow);
-    const bounds = await box(row);
-    const words = await box(row.locator('.code-prompt-queue__item > p'));
-    const remove = await box(row.getByRole('button', { name: 'Remove' }));
-    expect(remove.y).toBeLessThan(words.y + words.height);
-    expect(remove.x + remove.width).toBeCloseTo(bounds.x + bounds.width, 0);
+    const row = item(page, 'narrow', QUEUE_ITEMS.held);
+    const more = row.getByRole('button', { name: 'More for this message' });
+    await more.click();
+    const menu = page.getByRole('menu', { name: 'More for this message' });
+    await expect(menu.getByRole('menuitem')).toHaveText(['Copy as Markdown', 'Edit', 'Remove']);
+    await shot(page, 'send-queue-menu', page.getByTestId('send-queue'));
+    expect(await axeViolations(page, '[role="menu"]')).toEqual([]);
+    await menu.getByRole('menuitem', { name: 'Edit' }).click();
+    await expect(menu).toHaveCount(0);
+    await expect(row.getByRole('textbox')).toBeFocused();
+    await row.getByRole('button', { name: 'Cancel' }).click();
+    await expect(more).toBeFocused();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(row.getByRole('textbox')).toBeFocused();
   });
 
   test('a Send now that an off line holds off names that line as its description', async ({ page }) => {

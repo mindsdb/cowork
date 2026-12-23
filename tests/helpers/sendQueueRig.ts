@@ -1,10 +1,14 @@
 /*
- * A hosted Claude Code tab's send queue on the real parts: the real prompt
- * log (src/main/factory/redirects.ts), the real tray typing (tray-send.ts)
- * and the real send queue (send-queue.ts), with fakes only at the sidecar
- * and the tab: its terminal and Claude Code's agent list's row for its
- * writer. The queue, the typing and the prompt log run on one clock, which
- * moves only as the test moves it on.
+ * A hosted tab's send queue on the real parts: the real prompt log
+ * (src/main/factory/redirects.ts), the real tray typing (tray-send.ts) and
+ * the real send queue (send-queue.ts), with fakes only at the sidecar and
+ * the tab: its terminal and Claude Code's agent list's row for its writer.
+ * The queue, the typing and the prompt log run on one clock, which moves
+ * only as the test moves it on.
+ *
+ * The fake sidecar answers by the table both repositories hold
+ * (writerAnswers.ts), so a rule that changes in cowork-server changes what
+ * the queue meets here.
  *
  * A test file that builds the rig mocks '../server-process' first, as the
  * prompt log's default origin reads it.
@@ -18,11 +22,15 @@ import { createRedirectCounter, type RedirectCounter, type SendContext } from '.
 import {
   createSendQueue, SEND_QUEUE_POLL_MS, type RecordAnswer, type SendQueue, type SendQueueClock, type SendQueueSidecar, type SidecarAnswer,
 } from '../../src/main/factory/send-queue';
-import type { TypingClock } from '../../src/main/factory/terminal-typing';
-import { createTrayTyping, createTypingTurns } from '../../src/main/factory/tray-send';
-import { FACTORY_TRAY_NOTES_PATH, type HostedTraySendAnswer, type SendRecordWrite } from '../../src/shared/factory-contract';
+import type { TypingClock, TypingHarness } from '../../src/main/factory/terminal-typing';
+import { createTrayTyping, createTypingTurns, type TrayTyping } from '../../src/main/factory/tray-send';
+import {
+  FACTORY_TRAY_NOTES_PATH, FACTORY_TRAY_SEND_PATH, type HostedTraySendAnswer, type SendRecordWrite, type TrayDelivery, type TrayPrompt,
+  type TrayRelease, type TrayScreenRead, type TraySendRequest,
+} from '../../src/shared/factory-contract';
 import type { QueuedItem } from '../../src/shared/factory-send-queue';
 import { inputScreen } from './claudeScreens';
+import { IDLE_WRITER, writerOutcome, type WriterOutcome, type WriterRow } from './writerAnswers';
 
 export const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-000000000001';
 const TARGET: SidecarTarget = { origin: 'http://127.0.0.1:47311', headers: { Authorization: 'Bearer b-1' }, generation: 'gen-1' };
@@ -30,11 +38,12 @@ const ENTERED = '2026-12-16T15:00:01.000Z';
 /* The rig's clock at its start. */
 export const START = Date.parse('2026-12-16T15:00:00.000Z');
 const RECORD_ID = `rec_${'1'.padStart(32, '0')}`;
+const DELIVERY_PATH = /^\/api\/v1\/factory\/library\/tray\/sends\/[^/]+\/delivery$/;
 
 export function hook(event: string, more: Partial<ClaudeHookSeen> = {}): ClaudeHookSeen {
   return {
     event, notificationType: null, source: null, reason: null, via: null, toolName: null, toolUseId: null, toolCall: null, agentId: null,
-    startedAt: 0, promptHead: null, ...more,
+    startedAt: 0, promptHead: null, peerPrompt: false, ...more,
   };
 }
 
@@ -46,6 +55,9 @@ function answered<T>(value: T): SidecarAnswer<T> {
   return { kind: 'answered', value, target: TARGET };
 }
 
+/* The one part of the rig's tray send, as its words land in the tab. */
+export const TRAY_TEXT = 'Notes on the intro (ts_1): shorten it';
+
 /* The writer's tab: its prompt log and tool marks are the real counter's,
    and its screen shows `shown` until Cowork's first write, then what
    `drawn` draws from Cowork's writes, or Cowork's words in an empty box.
@@ -56,14 +68,14 @@ function answered<T>(value: T): SidecarAnswer<T> {
    terminal hands it over; without it, the counter never sees Cowork's
    words, Ctrl+U or Enter. */
 class WriterTab implements TypingTerminal {
-  readonly harness = 'claude_code' as const;
   readonly written: string[] = [];
   readonly writtenAt: number[] = [];
   shown: ScreenSnapshot;
   drawn: ((written: readonly string[]) => ScreenSnapshot) | null = null;
   listed: ClaudeAgentRead | null = null;
   constructor(
-    private readonly counter: RedirectCounter, first: ScreenSnapshot, private readonly now: () => number, private readonly logsWrites: boolean,
+    readonly harness: TypingHarness, private readonly counter: RedirectCounter, first: ScreenSnapshot, private readonly now: () => number,
+    private readonly logsWrites: boolean,
   ) {
     this.shown = first;
   }
@@ -93,6 +105,8 @@ class WriterTab implements TypingTerminal {
   userKeysSince(mark: number) { return this.counter.userKeysSince(SESSION, mark); }
   coworkWordsPressedOut() { this.counter.coworkWordsPressedOut(SESSION); }
   toolPending() { return this.counter.toolPending(SESSION); }
+  pendingTools() { return this.counter.pendingTools(SESSION); }
+  hooksSeen() { return this.counter.hooksSeen(SESSION); }
   async inputHold(): Promise<InputHold | null> { return null; }
 }
 
@@ -128,27 +142,43 @@ class ManualClock implements SendQueueClock {
   }
 }
 
-/* The sidecar answers every release and record write `to_type`, after a
-   question the writer asked, with the writer's state as the test sets it:
-   idle unless set. */
-class ToTypeSidecar implements SendQueueSidecar {
-  writerState: RecordAnswer['writerState'] = 'idle';
-  private record(state: RecordAnswer['state']): RecordAnswer {
+/* The sidecar answers every send, release and queued record write as the
+   shared table answers the writer's Agents row, `agent`, and the posted
+   screen (writerAnswers.ts), after a question the writer asked, with the
+   recent prompts the test sets. The writer is idle, with its hooks at the
+   sidecar, unless the test sets another row. `posted` is each screen a send,
+   a release or a queued record write posted. */
+class TableSidecar implements SendQueueSidecar {
+  agent: WriterRow = IDLE_WRITER;
+  recentPrompts: readonly TrayPrompt[] = [];
+  readonly posted: Array<TrayScreenRead | null> = [];
+  /* The turn state the latest answer gave, which a typed send keeps. */
+  writerState: WriterOutcome['writer_state'] = null;
+  constructor(private readonly harness: TypingHarness) {}
+  private answer(screen: TrayScreenRead | null, sendNow: boolean): WriterOutcome {
+    this.posted.push(screen);
+    const outcome = writerOutcome(this.harness, this.agent, screen, sendNow);
+    this.writerState = outcome.writer_state;
+    return outcome;
+  }
+  tray(screen: TrayScreenRead | null, sendNow = false): HostedTraySendAnswer {
     return {
-      state, reason: null, agentName: 'build-7', text: null, delivered: 'to_type', harness: 'claude_code', writerState: this.writerState,
-      askedSincePrompt: true, recentPrompts: [],
+      send_id: 'ts_1', session_id: SESSION, agent_name: 'build-7', harness: this.harness, ...this.answer(screen, sendNow),
+      parts: [{ kind: 'typed', text: TRAY_TEXT }], inline: true, asked_since_prompt: true, recent_prompts: this.recentPrompts,
     };
   }
-  async release() {
-    const answer: HostedTraySendAnswer = {
-      send_id: 'ts_1', session_id: SESSION, agent_name: 'build-7', harness: 'claude_code', delivered: 'to_type', reason: null,
-      writer_state: this.writerState, parts: [], inline: true, asked_since_prompt: true, recent_prompts: [],
+  async release(_id: string, body: TrayRelease) { return answered(this.tray(body.screen, body.send_now)); }
+  async deliver() { return answered('returned' as const); }
+  async editNotes() { return answered('queued' as const); }
+  async writeRecord(_id: string, body: SendRecordWrite) {
+    const { delivered, reason, writer_state: writerState } = body.state === 'queued'
+      ? this.answer(body.screen, body.send_now) : { delivered: null, reason: null, writer_state: null };
+    const answer: RecordAnswer = {
+      state: body.state, reason, agentName: 'build-7', text: null, delivered, harness: this.harness, writerState,
+      askedSincePrompt: true, recentPrompts: this.recentPrompts,
     };
     return answered(answer);
   }
-  async deliver() { return answered('returned' as const); }
-  async editNotes() { return answered('queued' as const); }
-  async writeRecord(_id: string, body: SendRecordWrite) { return answered(this.record(body.state === 'queued' ? 'queued' : body.state)); }
   async takeRecord() { return answered('removed' as const); }
   async resolveRecord() { return answered('resolved' as const); }
   async recordWords() { return answered(null); }
@@ -158,7 +188,8 @@ class ToTypeSidecar implements SendQueueSidecar {
 export interface Rig {
   readonly tab: WriterTab;
   readonly counter: RedirectCounter;
-  readonly sidecar: ToTypeSidecar;
+  readonly sidecar: TableSidecar;
+  readonly typing: TrayTyping;
   readonly queue: SendQueue;
   readonly clock: ManualClock;
   /* A key the user pressed in the tab now. */
@@ -170,9 +201,10 @@ export interface Rig {
   held(): string;
 }
 
-/* How the rig's prompt log runs. With `monotonic`, it times each key on
-   the rig's clock (RedirectCounterDeps.monotonicNow), as desktop main's
-   does on performance.now(); without it, it times no key. With
+/* The tab's harness, Claude Code unless set, and how the rig's prompt log
+   runs. With `monotonic`, it times each key on the rig's clock
+   (RedirectCounterDeps.monotonicNow), as desktop main's does on
+   performance.now(); without it, it times no key. With
    `coworkWrites`, it logs each of Cowork's writes as desktop main's does
    (the typing terminal's write in launcher.ts): Cowork's words and its
    Ctrl+U go on the line, its Enter right after its words is a clean point
@@ -181,6 +213,7 @@ export interface Rig {
    presses emptied the box (redirects.ts's coworkWordsPressedOut). Without
    it, it logs none of them, so that word drops nothing. */
 export interface RigOptions {
+  readonly harness?: TypingHarness;
   readonly monotonic?: boolean;
   readonly coworkWrites?: boolean;
 }
@@ -192,17 +225,31 @@ export function createRig(first: ScreenSnapshot, options: RigOptions = {}): Rig 
     fetch: async () => json(200, { recorded: true }), origin: () => 'http://127.0.0.1:26866', headers: () => ({ Authorization: 'Bearer s' }),
     now: () => new Date(clock.at), ...(options.monotonic && { monotonicNow: () => clock.at }), timeoutMs: 1_000,
   });
-  const tab = new WriterTab(counter, first, () => clock.at, options.coworkWrites === true);
-  const sidecar = new ToTypeSidecar();
+  const harness = options.harness ?? 'claude_code';
+  const tab = new WriterTab(harness, counter, first, () => clock.at, options.coworkWrites === true);
+  const sidecar = new TableSidecar(harness);
   const readAgent = async () => tab.listed;
   let queue: SendQueue | null = null;
   const typingClock: TypingClock = { now: () => clock.at, sleep: async (ms) => { clock.at += ms; } };
+  const fetchFake = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = new URL(String(input)).pathname;
+    const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : null;
+    if (path === FACTORY_TRAY_NOTES_PATH) {
+      return json(200, { notes: [], writer: { session_id: SESSION, agent_name: 'build-7', harness }, returned: null });
+    }
+    if (path === FACTORY_TRAY_SEND_PATH) return json(200, sidecar.tray((body as TraySendRequest).screen));
+    if (DELIVERY_PATH.test(path)) {
+      const delivery = body as TrayDelivery;
+      if (delivery.result !== 'written') return json(200, { state: 'queued', reason: delivery.reason, closed: false });
+      return json(200, { state: (delivery.writer_state ?? sidecar.writerState) === 'working' ? 'next_step' : 'typed', reason: null, closed: false });
+    }
+    return json(404, {});
+  };
   const typing = createTrayTyping({
-    fetch: (async (input: RequestInfo | URL) => (new URL(String(input)).pathname === FACTORY_TRAY_NOTES_PATH
-      ? json(200, { notes: [], writer: { session_id: SESSION, agent_name: 'build-7', harness: 'claude_code' }, returned: null })
-      : json(404, {}))) as typeof fetch,
+    fetch: fetchFake as typeof fetch,
     sidecar: () => TARGET,
     terminal: () => tab,
+    trustStep: () => false,
     readAgent,
     typingTurns: createTypingTurns(),
     clock: typingClock,
@@ -214,13 +261,13 @@ export function createRig(first: ScreenSnapshot, options: RigOptions = {}): Rig 
     },
   });
   queue = createSendQueue({
-    sidecar, storeSidecar: () => sidecar, typing, terminal: () => tab, resumable: () => false, readAgent, clock,
+    sidecar, storeSidecar: () => sidecar, typing, terminal: () => tab, comesBack: () => false, trustStep: () => false, readAgent, clock,
     scope: () => 'account:org', newRecordId: () => RECORD_ID, newAttemptId: () => `ra_${'1'.padStart(32, '0')}`, push: () => {},
   });
   const made = queue;
   const item = () => made.snapshot().queues.flatMap((items) => items.items)[0];
   return {
-    tab, counter, sidecar, queue: made, clock, item,
+    tab, counter, sidecar, typing, queue: made, clock, item,
     key: async (data) => { await counter.input(SESSION, data, { typedByCowork: false }); },
     hook: (event, more = {}) => { counter.claudeHook(SESSION, hook(event, more)); },
     held: () => {

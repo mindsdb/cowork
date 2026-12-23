@@ -3,9 +3,9 @@ import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import {
-  ASK_OVER_TEXT_WORDS, BLOCK_CURSOR_RECORDINGS, CONFIG_DIR_WORDS, DEV_RUN_FOLDER, DIALOG_OFFSETS, RELEASE_FOLDER, SCREEN_MANIFEST,
+  ASK_OVER_TEXT_WORDS, BLOCK_CURSOR_RECORDINGS, CONFIG_DIR_WORDS, DEV_RUN_FOLDER, DIALOG_OFFSETS, RECAP_MODES, RELEASE_FOLDER, SCREEN_MANIFEST,
   SCREEN_MANIFEST_348, SUGGESTION_DRAFT, SUGGESTION_SIZES, SUGGESTION_TEXT, askOverTextScreen, blockCursorScreen, configDirWarning, dialogFrameScreens,
-  dialogRecording, dialogScreen, fixtureScreen, fixtureScreen348, fixtureScreens, fixtureScreens348, inputScreen, keyDrawScreens, renderScreen,
+  dialogRecording, dialogScreen, fixtureScreen, fixtureScreen348, fixtureScreens, fixtureScreens348, inputScreen, keyDrawScreens, recapScreen, renderScreen,
   suggestionScreen, tallBoxScreen, transcriptScreen, warningRows, withRowsUnderBox, type DialogRecording, type DialogSize,
 } from '../../../tests/helpers/claudeScreens';
 import type { AgentViewScreen } from '../../shared/factory-contract';
@@ -28,6 +28,7 @@ import {
   readScreenTurn,
   readTakeBackScreen,
   readScreenVerdict,
+  rewindListShows,
   screenClear,
   screenMessage,
   screenReadyForEnter,
@@ -35,6 +36,7 @@ import {
   stoppedEntries,
   stoppedEntryIs,
   toolMayAsk,
+  waitingCalls,
   type ScreenBlocker,
   type ScreenMessage,
   type ScreenMessagePart,
@@ -421,27 +423,41 @@ describe('the screen check on Claude Code 2.1.337 fixtures', () => {
     expect(readScreenTurn(next, 'normal')).toBeNull();
   });
 
-  /* Claude Code's recap under a finished turn's row: a hosted tab's own
-     screen in auto mode, 136 columns wide, whose dim prompt suggestion in
-     the box is left out, since plain text can't draw it dim. And Claude Code
-     2.1.355's recordings of a finished turn in manual mode, in auto mode and
-     in a vim launch's insert mode, through a pty of 100 by 30 into a
-     headless terminal, with that recap's rows placed under the finished
-     turn's row as Claude Code draws them. Claude Code draws its recap on its
-     own after the user has been away, so no recording can ask for one. Auto
-     mode's footer and a vim launch show no idle sign, so only the finished
-     turn's row past the recap reads the turn idle there. */
-  it.each<[string, number, EditorMode]>([
-    ['recap-auto-hosted', 136, 'normal'],
-    ['recap-manual-2.1.355', 100, 'normal'],
-    ['recap-auto-2.1.355', 100, 'normal'],
-    ['recap-vim-2.1.355', 100, 'vim'],
-  ])('reads a finished turn under a recap as idle (%s)', async (file, cols, editorMode) => {
-    const text = readFileSync(join(SCREENS_DIR, `${file}.txt`), 'utf8').replace(/\n$/, '');
-    const screen = await renderScreen(cols, 30, text.split('\n').join('\r\n'));
+  /* Claude Code's recap under a finished turn's row, as it drew it on its
+     own once the user was away (recapScreen). Auto mode's footer and a vim
+     launch show no idle sign, so only the finished turn's row past the recap
+     reads the turn idle there. Manual mode's "? for shortcuts" reads idle by
+     itself outside vim, so that screen is read with vim's keys too, where it
+     doesn't count. */
+  it.each(RECAP_MODES)('reads a finished turn under Claude Code’s own recap as idle (%s)', async mode => {
+    const screen = await recapScreen(mode);
+    const editorMode: EditorMode = mode === 'vim' ? 'vim' : 'normal';
+    expect(readInputArea(screen)?.above.some(row => row.startsWith('※ recap: '))).toBe(true);
+    expect(readScreenTurn(screen, 'vim')).toBe('idle');
     expect(readScreenTurn(screen, editorMode)).toBe('idle');
     expect(readScreenVerdict(screen, editorMode)).toEqual({ kind: 'clear' });
     expect(dialogShows(screen)).toBe(false);
+  });
+
+  /* A hosted tab's own screen in auto mode, 136 columns wide, as text. The
+     dim prompt suggestion in its box is left out, since plain text can't
+     draw it dim. */
+  it('reads a finished turn under a recap in a hosted tab’s copied screen as idle', async () => {
+    const text = readFileSync(join(SCREENS_DIR, 'recap-auto-hosted.txt'), 'utf8').replace(/\n$/, '');
+    const screen = await renderScreen(136, 30, text.split('\n').join('\r\n'));
+    expect(readScreenTurn(screen, 'normal')).toBe('idle');
+    expect(readScreenVerdict(screen, 'normal')).toEqual({ kind: 'clear' });
+    expect(dialogShows(screen)).toBe(false);
+  });
+
+  it('reads a finished turn under a recap whose first word wraps, which leaves no blank after the colon', async () => {
+    const rule = '─'.repeat(29);
+    const recap = ['✻ Worked for 9s · done 4:49 AM', '', '※ recap:', '  Internationalization is done', '  (turn off recaps in /config)', ''];
+    const screen = await renderScreen(31, 12, [...recap, `${rule}──`, '❯ ', `${rule}──`, '  ⏵⏵ auto mode on'].join('\r\n'));
+    expect(readScreenTurn(screen, 'normal')).toBe('idle');
+    /* Words that run on from the colon are no recap's row. */
+    const other = await renderScreen(31, 12, ['✻ Worked for 9s · done 4:49 AM', '', '※ recap:x', '', `${rule}──`, '❯ ', `${rule}──`, '  ⏵⏵ auto mode on'].join('\r\n'));
+    expect(readScreenTurn(other, 'normal')).toBeNull();
   });
 
   it('reads a recap as history once a prompt or a running turn shows under it', async () => {
@@ -1409,12 +1425,36 @@ describe('the screen around a tool call that may ask', () => {
     expect(toolMayAsk(null)).toBe(false);
   });
 
+  it('names each call that waits by the row over it, whatever its glyph blinks to', () => {
+    const waiting = (...rows: string[]) => waitingCalls(transcriptScreen(rows, 'fix it', COLS));
+    expect(waiting('⏺ Bash(touch q4-ran.txt)', '  ⎿  Waiting…', '')).toEqual(['Bash(touch q4-ran.txt)']);
+    expect(waiting('  Bash(touch q4-ran.txt)', '  ⎿  Waiting…', '')).toEqual(['Bash(touch q4-ran.txt)']);
+    expect(waiting('⏺ Bash(ls)', '  ⎿  Running…', '', '⏺ Bash(pwd)', '  ⎿  Waiting…', '')).toEqual(['Bash(pwd)']);
+    expect(waiting('⏺ Bash(ls)', '  ⎿  Waiting…', '', '⏺ Bash(pwd)', '  ⎿  Waiting…', '')).toEqual(['Bash(pwd)', 'Bash(ls)']);
+    /* The status row names no call of its own, so it takes the row of the
+       call it draws under. */
+    expect(waiting('⏺ Bash(ls)', '  ⎿  Waiting…', '', '✻ Baking… (running PreToolUse hook · 1s)', '')).toEqual(['Bash(ls)', 'Bash(ls)']);
+    expect(waiting('  ⎿  Waiting…', '')).toEqual(['']);
+    expect(waiting('⏺ Bash(ls)', '  ⎿  (No output)', '')).toEqual([]);
+    expect(waitingCalls(null)).toEqual([]);
+  });
+
   it('reads a dialog from its first chunk, which takes the place of the box, and no dialog on a box nothing blocks', () => {
     expect(dialogShows(firstDraw)).toBe(true);
     expect(dialogShows(dialog)).toBe(true);
     expect(dialogShows(toolLine)).toBe(false);
     expect(dialogShows(done)).toBe(false);
     expect(dialogShows(inputScreen('fix it', COLS))).toBe(false);
+  });
+
+  it('tells the rewind list from the permission, question, trust and teammate dialogs that take the box\'s place too', async () => {
+    for (const label of ['rewind-list', 'p349-rewind-list']) {
+      const { screen } = await fixtureScreen(label);
+      expect([label, rewindListShows(screen), dialogShows(screen)]).toEqual([label, true, true]);
+    }
+    for (const label of ['bash-dialog', 'ask-dialog', 'trust-dialog', 'teammate-dialog', 'ask-review-answers', 'p349-model-picker', 'p349-config-open', 'p349-rewind-closed']) {
+      expect([label, rewindListShows((await fixtureScreen(label)).screen)]).toEqual([label, false]);
+    }
   });
 
   it("reads a dialog under the box, the hookless ones included, as the screen check's dialog blocker reads it", () => {

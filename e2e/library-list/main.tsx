@@ -20,6 +20,7 @@
    the 20 ms check finds rows, so it reads at most one check and one frame
    late. */
 import React from 'react';
+import { linearFixture } from './linearFixture';
 import { createRoot } from 'react-dom/client';
 import { FactoryLibrary } from '../../src/renderer/cowork/factory/library/FactoryLibrary';
 import { defaultPreferences, type PageKind, type PageSummary } from '../../src/renderer/cowork/factory/library/pages';
@@ -81,7 +82,8 @@ const LONG_PATH = 'archive/2025/q4/old/drafts/' + 'a-very-long-folder-name-that-
 /* R8-List v2's Source rows and E-Project v2's project notes, at their boards' dates. */
 const FOLDER_PAGES: PageSummary[] = [
   folderPage('Login flake: the cookie parser throws', 'source', 'reports/2026-12-04-login-flake.md', '2026-12-04T12:00:00Z'),
-  folderPage('Session store', 'source', 'design/Session store.md', '2026-12-02T12:00:00Z'),
+  folderPage('Session store', 'source', 'design/Session store.md', '2026-12-02T12:00:00Z',
+    params.get('linear') === 'local' ? { head_version: 0 } : {}),
   folderPage('Note 9', 'source', LONG_PATH, '2025-11-28T12:00:00Z'),
   folderPage('An archived source', 'source', LONG_PATH.replace('n9', 'n10'), '2025-11-28T12:00:00Z', { trashed_at: MONDAY, delete_keeps_file: true }),
   folderPage('README', 'readme', 'README.md', '2026-12-03T12:00:00Z'),
@@ -148,11 +150,15 @@ class QuietStream extends EventTarget {
   for (const stream of streams) stream.dispatchEvent(new Event('factory-state-changed'));
 };
 const realFetch = window.fetch.bind(window);
+const linearMode = params.get('linear');
+const linear = linearMode ? linearFixture(FOLDER_PAGES[1], linearMode) : null;
 /* Picks persist for the page's life, as the sidecar keeps them per user. */
 const preferences = { ...defaultPreferences };
 window.fetch = async (input, init) => {
   const url = new URL(input instanceof Request ? input.url : String(input), location.href);
   if (!url.pathname.includes('/factory/')) return realFetch(input, init);
+  const answer = linear && await linear(url, init);
+  if (answer) return answer;
   if (url.pathname.endsWith('/state')) return Response.json({ epoch: 1, as_of_seq: 1 });
   if (url.pathname.endsWith('/preferences')) {
     if (init?.method === 'PATCH') Object.assign(preferences, JSON.parse(String(init.body)));

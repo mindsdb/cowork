@@ -45,6 +45,7 @@ function yes(overrides: GoCheckFields = {}): GoCheckAnswer {
     auto_memory_directory: null,
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n', files: [] }],
     sideload_locked: false,
+    hooks_locked: false,
     extra_folders: [],
     claude_trust: NO_CLAUDE_TRUST,
     library_folders: [],
@@ -178,6 +179,11 @@ describe('the go check', () => {
     expect(parseGoCheckAnswer({ ...engineAnswer, launch_mode: 'mindshub', project_id: 'p1' }, SESSION, 'codex_engine')).toBeNull();
     expect(parseGoCheckAnswer(yes(), SESSION, 'codex_engine')).toBeNull();
     expect(parseGoCheckAnswer({ ...engineAnswer, launch_mode: 'own_login' }, SESSION, 'codex_engine')).toBeNull();
+  });
+
+  it.each([false, true])('keeps the hooks lock %s of a go and a relaunch', (hooks_locked) => {
+    expect(parseGoCheckAnswer({ ...yes(), hooks_locked }, SESSION)).toMatchObject({ hooks_locked });
+    expect(parseRelaunchAnswer({ ...relaunched(), hooks_locked }, SESSION)).toMatchObject({ hooks_locked });
   });
 
   it.each([false, true])('preserves the server-managed plugin key %s across checks, go, and relaunch', async enabled => {
@@ -423,6 +429,8 @@ describe('parseGoCheckAnswer', () => {
     ['plugin skill count', { plugin_skills: Array.from({ length: 33 }, (_, i) => ({ name: `s${i}`, markdown: '', files: [] })) }],
     ['sideload_locked', { sideload_locked: 'true' }],
     ['missing sideload_locked', { sideload_locked: undefined }],
+    ['hooks_locked', { hooks_locked: 'true' }],
+    ['missing hooks_locked', { hooks_locked: undefined }],
     ['extra folder', { extra_folders: ['relative/notes'] }],
     ['extra folder with a NUL', { extra_folders: ['/Users/me/no\u0000tes'] }],
     ['extra folder type', { extra_folders: [7] }],
@@ -990,7 +998,7 @@ function relaunched(overrides: Partial<ClaudeRelaunchAnswer> = {}): ClaudeRelaun
     harness_session_id: HARNESS_ID, cwd: '/Users/me/wt/00000012-0000-4000-8000-000000000012', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'], extra_folders: [],
     claude_trust: NO_CLAUDE_TRUST, library_folders: [], read_folders: [], model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, resume_effort: 'high', resume_model: null, permission_pick: null,
     permission_mode: 'default', conversation_empty: false, memory_md: '# Memory\n', auto_memory_directory: null,
-    plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n', files: [] }], sideload_locked: true, tab_open: false, ports: { PORT: 41000 },
+    plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n', files: [] }], sideload_locked: true, hooks_locked: false, tab_open: false, ports: { PORT: 41000 },
     start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null, ...overrides,
   };
 }
@@ -1360,6 +1368,8 @@ describe('parseRelaunchAnswer', () => {
     ['missing auto_memory_directory', { auto_memory_directory: undefined }],
     ['plugin skill name', { plugin_skills: [{ name: '../escape', markdown: '', files: [] }] }],
     ['missing sideload_locked', { sideload_locked: undefined }],
+    ['hooks_locked', { hooks_locked: 1 }],
+    ['missing hooks_locked', { hooks_locked: undefined }],
     ['tab_open', { tab_open: null }],
     ['missing ports', { ports: undefined }],
     ['port number', { ports: { PORT: 80 } }],

@@ -55,6 +55,9 @@ const NOT_CLONED = { resources: [{ kind: 'repository', id: 'r1', name: 'app', lo
 
 /* A skill preview with nothing to hold a Start. */
 const CLEAR_SKILLS: FactorySkillPreview = { roots: ['feature'], skills: [], warnings: [], refusal: null };
+/* One whose Build skill declares steps the sidecar can't read, so Build would run past that skill's own stops. */
+const UNREADABLE_STEPS: FactorySkillPreview = { ...CLEAR_SKILLS, warning_revision: 'a'.repeat(64),
+  warnings: [{ code: 'skill_step_invalid', name: 'kickoff-ticket', parent: null, reason: 'id' }] };
 
 /* The repositories and the checks the card's Start reads are ready and clear,
    the sidecar serves no skill dependencies, this desktop launches every
@@ -438,6 +441,9 @@ describe("Auto's Start on a sidecar that serves skill dependencies, as the card'
     ['a missing skill', { ...CLEAR_SKILLS, refusal: { code: 'skill_missing', name: 'helper', chain: ['feature', 'helper'] } }],
     ['a skill that requires itself', { ...CLEAR_SKILLS, refusal: { code: 'skill_cycle', name: 'feature', chain: ['feature', 'helper', 'feature'] } }],
     ['a warning the user starts past', { ...CLEAR_SKILLS, warnings: [{ code: 'skill_depth', name: 'helper', parent: 'feature' }] }],
+    ["a step declaration that can't be read", UNREADABLE_STEPS],
+    ['a stop on an id Factory keeps', { ...CLEAR_SKILLS, warnings: [{ code: 'skill_stop_reserved', name: 'kickoff-ticket', parent: 'plan' }] }],
+    ['a revision that no warning this build knows explains', { ...CLEAR_SKILLS, warning_revision: 'b'.repeat(64) }],
   ] as const)('sends no Start while the skill preview holds %s, on every harness', async (_case, held) => {
     skills.preview.mockResolvedValue(held);
     const anton = nextAgent({
@@ -452,8 +458,27 @@ describe("Auto's Start on a sidecar that serves skill dependencies, as the card'
     expect(previewWorktree).not.toHaveBeenCalled();
   });
 
-  it('starts past a disabled skill, which the card shows but starts past too', async () => {
-    skills.preview.mockResolvedValue({ ...CLEAR_SKILLS, warnings: [{ code: 'skill_disabled', name: 'helper', parent: null }] });
+  it("starts nothing from Auto's timer while a step declaration can't be read, and starts once the skill is fixed", async () => {
+    vi.useFakeTimers();
+    skills.preview.mockResolvedValue(UNREADABLE_STEPS);
+    previewWorktree.mockResolvedValue(preview(null));
+    const answer = vi.fn<AnswerPath>(async () => undefined);
+    renderHook(() => useAutoAnswers([nextAgent()], answer, true));
+    await pass();
+    await pass(AUTO_LOCAL_RETRY_MS[0]);
+    expect(skills.preview).toHaveBeenCalledTimes(2);
+    expect(answer).not.toHaveBeenCalled();
+    skills.preview.mockResolvedValue(CLEAR_SKILLS);
+    await pass(AUTO_LOCAL_RETRY_MS[1]);
+    expect(answer).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['a disabled skill', { code: 'skill_disabled', name: 'helper', parent: null }],
+    ['a work step on an id Factory keeps', { code: 'skill_step_reserved', name: 'kickoff-ticket', parent: 'code' }],
+    ['steps no agent reads', { code: 'skill_steps_unused', name: 'feature', parent: null }],
+  ] as const)('starts past %s, which the card shows but starts past too', async (_case, warning) => {
+    skills.preview.mockResolvedValue({ ...CLEAR_SKILLS, warnings: [warning] });
     previewWorktree.mockResolvedValue(preview(null));
     await expect(sendAutoAnswer(nextAgent(), { decision: 'start' }, deps())).resolves.toBe('sent');
   });
@@ -581,6 +606,15 @@ describe("a Send back's redo, through the same sender", () => {
     expect([senderAnswer(redo('waits')), senderAnswer(redo(null)), senderAnswer({ ...redo('starts'), state: 'answered' })]).toEqual([null, null, null]);
     expect(senderAnswer(nextAgent())).toEqual({ decision: 'start' });
     expect(senderAnswer(ask('design', { kind: 'skill_stop', auto: { decision: 'sign_off' } }))).toBeNull();
+  });
+
+  it("leaves the redo to the person while its skill's step declaration can't be read", async () => {
+    skills.served.mockResolvedValue(true);
+    skills.preview.mockResolvedValue(UNREADABLE_STEPS);
+    previewWorktree.mockResolvedValue(preview(null));
+    const send = deps();
+    await expect(sendAutoAnswer(redo('starts'), { decision: 'send_back_start' }, send)).resolves.toBe('unsendable');
+    expect(send.answer).not.toHaveBeenCalled();
   });
 
   it('leaves the redo to the user once the sidecar refuses its go, and keeps nothing', async () => {
@@ -1034,6 +1068,7 @@ describe("a sign-off's click that starts the next agent, through the same sender
     ['a repository that needs a clone', () => { fetchProject.mockResolvedValue(NOT_CLONED); }],
     ["a busy agent that holds the writer's folder", () => { previewWorktree.mockResolvedValue(preview(HOLDER, true)); }],
     ['settings that read as unknown', () => { host.readPermission.mockResolvedValue(UNKNOWN_SETTINGS); }],
+    ["a step declaration that can't be read", () => { skills.served.mockResolvedValue(true); skills.preview.mockResolvedValue(UNREADABLE_STEPS); }],
   ])("starts nothing while the card's Start holds on %s, and nothing once it clears", async (_case, hold) => {
     vi.useFakeTimers();
     previewWorktree.mockResolvedValue(preview(HOLDER));
@@ -1046,6 +1081,7 @@ describe("a sign-off's click that starts the next agent, through the same sender
     fetchProject.mockResolvedValue(CLONED);
     previewWorktree.mockResolvedValue(preview(HOLDER));
     host.readPermission.mockResolvedValue(null);
+    skills.preview.mockResolvedValue(CLEAR_SKILLS);
     for (const delay of AUTO_LOCAL_RETRY_MS) await pass(delay);
     view.rerender({ rows: [opened()] });
     await pass();

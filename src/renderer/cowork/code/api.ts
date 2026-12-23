@@ -1,3 +1,4 @@
+import type { StandardKind } from '../../../shared/factory-contract';
 import type { WindowSpan } from '../../../shared/factory-input';
 import i18n from '../../lib/i18n';
 import { getApiOrigin, isElectron, serverStart, type ServerControlResult } from '../../platform/host';
@@ -558,7 +559,12 @@ export type CodeProjectUpdate = Partial<Omit<CodeProject, 'settings_revision' | 
 
 export interface SkillLibraryItem {
   id: string;
-  kind: 'skill' | 'instructions' | 'workflow';
+  /* `standard` is a team source's coding standards, writing register or review
+     rules, which only Factory's agents load. */
+  kind: 'skill' | 'instructions' | 'workflow' | 'standard';
+  /* Which standard the item is, when `kind` is `standard`. Absent from a
+     sidecar that lists no standards. */
+  standard?: StandardKind | null;
   name: string;
   description: string;
   origin: 'team' | 'personal' | 'built_in';

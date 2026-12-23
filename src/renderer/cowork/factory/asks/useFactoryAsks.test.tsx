@@ -2613,9 +2613,9 @@ describe('a Sign off whose agent goes on after it', () => {
     expect(signOffLine).not.toHaveBeenCalled();
   });
 
-  /* Only Start work's Sign off refused because the description can't take
+  /* Only Plan's Sign off refused because the description can't take
      the draft is sure to have written nothing, and tries no line (a refused
-     Sign off of Start work's draft, below). Start work's Sign off with a lost
+     Sign off of Plan's draft, below). Plan's Sign off with a lost
      receipt or a second click's ask_closed may have committed, and another
      agent's Sign off writes no description, so each still tries the line. */
   const startWork: FactoryAsk = {
@@ -2623,8 +2623,8 @@ describe('a Sign off whose agent goes on after it', () => {
   };
   const draftRefused = async () => json({ reason: 'page_file_not_text' }, 409);
   it.each([
-    ["a lost receipt on Start work's Sign off", startWork, lostReceipt],
-    ["a second click’s ask_closed on Start work's Sign off", startWork, askClosed],
+    ["a lost receipt on Plan's Sign off", startWork, lostReceipt],
+    ["a second click’s ask_closed on Plan's Sign off", startWork, askClosed],
     ["page_file_not_text on PR review's Sign off", signOff, draftRefused],
   ] as const)('still tries the line after %s', async (_name, ask, post) => {
     signOffLine.mockResolvedValue(typed);
@@ -2719,11 +2719,11 @@ describe("the answer to a Codex tab writer's plan", () => {
   });
 });
 
-/* Start work's Sign off adds the draft to the work item's description in the
+/* Plan's Sign off adds the draft to the work item's description in the
    sidecar's own write, which refuses it with 409 and the Library's code when
    the description can't take the draft. Nothing of the answer stays, and the
    same Sign off goes through once the user fixes the description. */
-describe("a refused Sign off of Start work's draft", () => {
+describe("a refused Sign off of Plan's draft", () => {
   const draft: FactoryAsk = {
     ...open, ask_id: 'draft-1', agent_name: 'Start work', kind: 'sign_off', grant: null, opened_seq: 16,
     summary: '# Add retry to the sync job\n\nThe sync job fails on the first `503`.',
@@ -2784,7 +2784,7 @@ describe("a refused Sign off of Start work's draft", () => {
     expect(signOffLine).not.toHaveBeenCalled();
   });
 
-  /* Only Start work's Sign off writes the description: another agent's
+  /* Only Plan's Sign off writes the description: another agent's
      sign-off refused with the same code keeps the card's general line. */
   it("reads the same code on Build's Sign off as an answer Cowork couldn't send", async () => {
     await showRefused({ ...draft, agent_name: 'Build', handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true } }, 'page_file_not_text');

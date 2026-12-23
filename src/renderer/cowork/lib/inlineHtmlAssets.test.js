@@ -437,6 +437,23 @@ describe('inlineHtmlAssets', () => {
     expect(out).toContain(`<base href="${root}Q3%20report/">`);
   });
 
+  it.each([
+    ['nothing inlined', '<p>x</p>'],
+    ['something inlined', '<img src="a.png">'],
+  ])('bases the page on a given folder, or on nothing: %s', async (_name, html) => {
+    fetchAuthenticatedResponse.mockImplementation(async () => response(new Blob(['PNG'], { type: 'image/png' })));
+    const options = { rootUrl: 'https://cowork.test/files/', filePath: 'page.html' };
+    const folder = 'http://a1.localhost:41000/_t/c/';
+
+    const based = await inlineHtmlFromApi(html, { ...options, baseUrl: folder });
+    expect(based).toContain(`<base href="${folder}">`);
+    expect(based).not.toContain('<base href="https://cowork.test/files/">');
+
+    const bare = await inlineHtmlFromApi(html, { ...options, baseUrl: '' });
+    expect(bare).not.toContain('<base');
+    expect(bare).not.toContain('<script');
+  });
+
   /* Clamping would read a different file at the root, which the browser
      would never have loaded for this ref. */
   it('refuses a ref that climbs above the root rather than clamping it onto the root', async () => {

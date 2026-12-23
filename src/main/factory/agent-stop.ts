@@ -2,14 +2,14 @@ import { diagnostic } from '../../shared/diagnostics';
 import {
   STOP_ALL_NOW_PATH, STOP_HARNESSES, STOP_HOWS, STOP_NOW_PATH, STOP_OBSERVATION_PATH, STOP_READY_PATH, STOP_SESSION_ID_MAX_CHARS,
   FACTORY_COORDINATOR_LIFECYCLE_PATH, type CoordinatorLifecycleAction, WRAP_UP_TEXT, type StopAllRequest, type StopHarness, type StopHow, type StopObservation, type StopObservationOutcome,
-  type StopRequest, type TrayPrompt,
+  type StopRequest, type TrayPrompt, isOneOf,
 } from '../../shared/factory-contract';
 import { checkTypedBox, readBoxWritten, readScreenTurn, readScreenVerdict, screenOf } from './claude-screen';
 import { checkCodexComposer, readCodexVerdict } from './codex-screen';
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 import { launchHeaders, type SidecarTarget } from './launch-client';
 import type { TypingTerminal } from './launcher';
-import type { EditorMode, SendContext } from './redirects';
+import type { EditorMode, NotClearCause, SendContext } from './redirects';
 import {
   clearOnceBoxShows, clearCoworkWordsNow, readRecentPrompts, recentPromptsOf, type TurnSlot, type TypingTurns,
 } from './tray-send';
@@ -78,11 +78,12 @@ export type StopKeyReceipt = TerminalWriteReceipt;
 /* What the prompt reader knows beyond the keys, from the stop command, as for
    a tray send. Resume also sets `screenOverKeys`, as the queue's Send now
    does: the user asked for the typing, so an empty box on screen answers for
-   an old key, such as Cowork's own stop key (redirects.ts). `ownTexts` are
+   an old key, such as Cowork's own stop key (redirects.ts), and
+   `screenOverLines`, for a command the user sent there. `ownTexts` are
    Resume's own prompts: a stop before the agent answered makes Claude Code
    put the interrupted prompt back in the box, and a box that holds exactly
    one of these holds nothing of the user's. */
-export type StopPromptContext = Pick<SendContext, 'askedSincePrompt' | 'recentPrompts' | 'screenOverKeys'>
+export type StopPromptContext = Pick<SendContext, 'askedSincePrompt' | 'recentPrompts' | 'screenOverKeys' | 'screenOverLines' | 'listedIdle'>
   & { readonly ownTexts?: readonly string[] };
 
 /*
@@ -91,19 +92,22 @@ export type StopPromptContext = Pick<SendContext, 'askedSincePrompt' | 'recentPr
  *   Enter's receipt never came;
  * - `not_typed`: none of the text sits in the box, and `draft` says the
  *   user's own input there refused the typing or stopped it. `unclear` marks
- *   a refusal where the box showed empty and the key log couldn't tell what
- *   the prompt holds, as with a dialog, a command line or a recent key;
+ *   a refusal where nothing showed text and Cowork couldn't tell what the
+ *   prompt holds: `passing` when that ends by itself or with what the
+ *   Terminal shows, as with a dialog or a recent key, and `lasting` when only
+ *   a prompt the user sends ends it, as with vim's keys (LASTING_CAUSES);
  * - `typed_not_sent`: some of the text may sit in the box with no Enter, and
  *   pressing it back out left the box holding something.
  */
 export type StopPromptResult =
   | { readonly kind: 'entered'; readonly writtenAt: string | null }
-  | { readonly kind: 'not_typed'; readonly draft: boolean; readonly unclear?: true }
+  | { readonly kind: 'not_typed'; readonly draft: boolean; readonly unclear?: 'passing' | 'lasting' }
   | { readonly kind: 'typed_not_sent' };
 
 export const STOP_PROMPT_NOT_TYPED: StopPromptResult = { kind: 'not_typed', draft: false };
 const STOP_PROMPT_DRAFT: StopPromptResult = { kind: 'not_typed', draft: true };
-const STOP_PROMPT_UNCLEAR: StopPromptResult = { kind: 'not_typed', draft: true, unclear: true };
+/* The key log's causes that hold every later typing too, until a prompt the user sends. */
+const LASTING_CAUSES = ['command', 'vim_keys', 'overflow'] as const satisfies readonly NotClearCause[];
 
 export interface StopTerminal {
   harness: 'claude_code' | 'codex_tab';
@@ -285,6 +289,10 @@ export async function typeStopPrompt(
   const ownText = claude && verdict.kind === 'text'
     ? ownTexts.map(own => writtenParts([{ kind: 'typed', text: own }], harness, 'empty')).find(words => readBoxWritten(screen, '', words) === 'whole')
     : undefined;
+  /* Vim's normal mode takes letters as commands. The Esc that left the box
+     there counts as one of vim's keys, so going back to insert mode doesn't
+     end the hold. */
+  if (verdict.kind === 'blocked' && verdict.blocker === 'insert_unseen') return { kind: 'not_typed', draft: false, unclear: 'lasting' };
   if (verdict.kind !== 'clear' && !ownText) return verdict.kind === 'text' ? STOP_PROMPT_DRAFT : STOP_PROMPT_NOT_TYPED;
   /* A Codex tab's composer, which read empty, stands for its prompt
      (tray-send.ts, step 4). The callers type only once the writer reads
@@ -298,8 +306,9 @@ export async function typeStopPrompt(
   if (input && input.kind !== 'clear') {
     /* Logged at the default level, so a stop prompt the key log keeps
        holding names its cause. */
-    if (input.kind === 'not_clear') diagnostic(LOGGER, 'WARNING', `factory_stop_prompt_input_not_clear_${input.cause}`);
-    return input.kind === 'not_clear' ? STOP_PROMPT_UNCLEAR : STOP_PROMPT_DRAFT;
+    if (input.kind === 'draft') return STOP_PROMPT_DRAFT;
+    diagnostic(LOGGER, 'WARNING', `factory_stop_prompt_input_not_clear_${input.cause}`);
+    return { kind: 'not_typed', draft: true, unclear: isOneOf(LASTING_CAUSES, input.cause) ? 'lasting' : 'passing' };
   }
   const holdEnterUntil = clock.now() + PROMPT_ENTER_HOLD_MS;
   if (ownText && !await clearCoworkWordsNow(terminal, clock, editorMode, mark, '', ownText, holdEnterUntil)) return STOP_PROMPT_DRAFT;
@@ -500,7 +509,12 @@ export function createAgentStops(deps: StopDependencies) {
   }
 
   async function usableClaude(connection: BoundConnection, cmd: StopCommand, fresh: boolean) {
-    const row = await readClaude(cmd.session_id, fresh);
+    let row = await readClaude(cmd.session_id, fresh);
+    /* The kept reading can be from before the turn the key is for, so only a
+       new one refuses the stop. */
+    if (!fresh && (!row || !sameTurn(cmd, row) || row.waitingFor || row.status === 'idle')) {
+      row = await readClaude(cmd.session_id, true);
+    }
     if (!connection.current()) { await report(connection, cmd, 'unconfirmed'); return null; }
     if (!row) { await report(connection, cmd, 'no_row'); return null; }
     if (!sameTurn(cmd, row)) { await report(connection, cmd, 'unconfirmed'); return null; }
@@ -562,7 +576,7 @@ export function createAgentStops(deps: StopDependencies) {
     if (claude && !await idleClaude(connection, cmd)) return;
     if (!connection.current()) { await report(connection, cmd, 'unconfirmed'); return; }
     const typing = await terminal.typePrompt(WRAP_UP_TEXT, {
-      askedSincePrompt: cmd.asked_since_prompt, recentPrompts: recentPromptsOf(cmd.recent_prompts),
+      askedSincePrompt: cmd.asked_since_prompt, recentPrompts: recentPromptsOf(cmd.recent_prompts), listedIdle: claude,
     });
     if (typing.kind === 'not_typed') {
       await report(connection, cmd, 'unconfirmed', undefined, typing.draft ? { reason: 'draft' } : {});

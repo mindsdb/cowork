@@ -622,8 +622,10 @@
     "kind": {
       "instructions": "Anweisungen",
       "workflow": "Workflow",
-      "skill": "Skill"
+      "skill": "Skill",
+      "standard": "Standard"
     },
+    "factoryOnly": "Nur Factory-Agenten laden diesen Standard.",
     "unversioned": "Ohne Version",
     "cancel": "Abbrechen",
     "close": "Schließen",
@@ -633,7 +635,7 @@
     "updateAvailable": "Update verfügbar",
     "addSource": {
       "title": "Teamquelle hinzufügen",
-      "subtitle": "Verbinden Sie ein Git-Repository mit Skills, Anweisungen oder Workflows.",
+      "subtitle": "Verbinden Sie ein Git-Repository mit Skills, Standards, Anweisungen oder Workflows.",
       "repositoryLabel": "Repository oder Ordner",
       "choose": "Auswählen",
       "nameLabel": "Name",
@@ -649,6 +651,7 @@
     "projects": {
       "title": "Projekte auswählen",
       "subtitle": "Für Aufgaben in den ausgewählten Code-Projekten verfügbar machen.",
+      "instructionsSubtitle": "Für Aufgaben in den ausgewählten Code-Projekten verfügbar machen. Auch jeder Factory-Agent darin lädt diese Datei.",
       "folders": "{count, plural, one {# Ordner} other {# Ordner}}",
       "empty": "Erstellen Sie ein Code-Projekt, bevor Sie Team-Skills zuweisen."
     },
@@ -664,7 +667,7 @@
     },
     "view": {
       "title": "Skills",
-      "subtitle": "Ihre Workflows und die Engineering-Standards Ihres Teams, bereit für Code-Aufgaben.",
+      "subtitle": "Ihre Workflows und die Skills Ihres Teams, bereit für Code-Aufgaben.",
       "addPersonal": "Persönlichen Skill hinzufügen",
       "searchPlaceholder": "Skills durchsuchen",
       "noMatch": "Keine Skills entsprechen Ihrer Suche.",

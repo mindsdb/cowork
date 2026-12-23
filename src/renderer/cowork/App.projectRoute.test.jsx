@@ -207,7 +207,7 @@ describe('the projects route on a cold load', () => {
   });
 });
 
-// The Library, the Inbox and Start work open inside Factory now, so none is a Cowork route.
+// The Library, the Inbox and New work item open inside Factory now, so none is a Cowork route.
 it.each(['/library', '/inbox', '/start-work'])('lands an old %s address on Home', async (address) => {
   spies.factoryVersion.kind = 'version';
   window.history.replaceState(null, '', address);

@@ -49,7 +49,7 @@ export interface TodoStart {
   readonly memoryLevel: MemoryLevel | null;
   /** The card's repositories where they differ from the to-do's, else null. */
   readonly repositories: NonNullable<WorkItemPatch['repositories']> | null;
-  /** The card's repositories. None starts on the Project's. */
+  /** The card's repositories. Empty only where the Project offers none, since the card keeps Start off otherwise. */
   readonly shownRepositories: NonNullable<WorkItemPatch['repositories']>;
   /** Sends the go to the opened ask. */
   readonly answer: (askId: string, openedSeq: number) => Promise<void | LaunchResult>;

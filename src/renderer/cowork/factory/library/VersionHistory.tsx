@@ -10,6 +10,7 @@ import { refusedFileState, restoreVersion, type PageFileState } from './pages';
 import { useReadOnlyReason } from './PageFileLines';
 import { clockTime, useVersionLabels } from './versionLabels';
 import type { VersionList } from './useVersionList';
+import type { VersionEntry } from './versionEntries';
 import { saveFailure, type SaveFailure } from './usePageSave';
 
 /* The refusals of a restore the dialog names by the reasons the page bar
@@ -36,10 +37,12 @@ export interface VersionHistoryProps {
   /* The writer's session. A `session` version another session saved names
      that session's agent. */
   writerSessionId: string | null;
-  /* The version an open edit's draft started from, which the list marks
-     "You · your edit starts here". Absent while the page shows in Read. */
+  /* The version an open edit's draft started from, whose entry the list
+     marks "You · your edit starts here" (`byline` in versionLabels.ts).
+     Absent while the page shows in Read. */
   editBase?: number;
-  onCompare: (version: number, head: number) => void;
+  /* Opens the diff of two versions, the older first. */
+  onCompare: (before: number, after: number) => void;
   /* Opens the text of an earlier version. Absent: the list offers no Open. */
   onOpen?: (version: number) => void;
   /* A restore saved a new head: the page reads it again. */
@@ -54,24 +57,28 @@ export interface VersionHistoryProps {
 
 const rowClass = 'grid w-full gap-0.5 rounded-[9px] border border-solid border-line bg-surface px-3 py-[9px] text-left font-body';
 
-/* Every version of the page, newest first. The selected version, unless it
-   is the head, offers a diff against the head, its text, and a restore
-   under the list. */
+/* The page's history, newest first, with each run of the user's saves as one
+   entry that stands for the run's latest version. Under the list, the picked
+   run offers the diff of what the user typed in it, and a picked entry other
+   than the newest offers a diff against the head, its text, and a restore.
+   The newest entry is the head, so it can be picked only when it is a run. */
 export function VersionHistory({
   pageId, headVersion, list, connected, readOnlyReason, agent, writerSessionId, editBase, onCompare, onOpen, onRestored,
   onFileRefused, restoreFocus,
 }: VersionHistoryProps) {
   const { t } = useTranslation('factoryLibrary');
   const labels = useVersionLabels({ agent, writerSessionId, editBase });
-  const { versions, loadedAt, failed, reload } = list;
-  const [selected, setSelected] = useState<{ pageId: string; version: number } | null>(null);
+  const { entries, loadedAt, failed, reload } = list;
+  /* The picked entry by its key, so a run stays picked while it grows. */
+  const [selected, setSelected] = useState<{ pageId: string; first: number } | null>(null);
   const [confirming, setConfirming] = useState<{ pageId: string; version: number } | null>(null);
-  const head = versions?.[0];
+  const newest = entries?.[0];
   /* The head a restore lands on: the list's newest version, or the page's
      head when a save moved it before the list loaded again. */
-  const liveHead = Math.max(head?.version ?? 0, headVersion);
-  const picked = versions && head && selected?.pageId === pageId && selected.version !== head.version
-    && versions.some(version => version.version === selected.version) ? selected.version : null;
+  const liveHead = Math.max(newest?.version.version ?? 0, headVersion);
+  const canPick = (entry: VersionEntry) => entry !== newest || entry.run !== null;
+  const picked = selected?.pageId === pageId
+    ? entries?.find(entry => entry.first === selected.first && canPick(entry)) : undefined;
   const now = useNow();
   /* A restore unmounts the button that opened the dialog, and so does a
      refusal once the page shows its read-only reason, so the closing dialog
@@ -95,7 +102,7 @@ export function VersionHistory({
     onFileRefused();
   }
   return <>
-    {!connected && versions && loadedAt !== null && <>
+    {!connected && entries && loadedAt !== null && <>
       <StaleBar>{t('history.reconnecting', { time: clockTime(loadedAt) })}</StaleBar>
       <p className="m-0 font-body text-[12px] leading-[18px] text-ink-3">{t('history.restoreWaits')}</p>
     </>}
@@ -103,40 +110,60 @@ export function VersionHistory({
       <span className="font-body text-[12.5px] font-medium text-danger">{t('history.loadError')}</span>
       <Button size="sm" onClick={reload}>{t('retry')}</Button>
     </div>
-      : !versions ? <Placeholder />
+      : !entries ? <Placeholder />
       /* A page whose first read the sidecar refused is still at version 0. */
-      : !head ? <p className="m-0 font-body text-[12.5px] text-ink-2">{t('history.empty')}</p>
+      : !newest ? <p className="m-0 font-body text-[12.5px] text-ink-2">{t('history.empty')}</p>
       : <>
         <ol className="m-0 grid list-none gap-2 p-0">
-          {versions.map(version => {
-            const isHead = version.version === head.version;
+          {entries.map(entry => {
+            const { first, version } = entry;
             const row = <>
               <span className="flex items-baseline justify-between gap-2 text-[13px] text-ink">
                 <span>{t('history.version', { version: version.version })}</span>
                 <time dateTime={version.created_at} title={dateTitle(version.created_at, currentLocale())} className="shrink-0 text-[11.5px] text-ink-3">{labels.when(version, now)}</time>
               </span>
-              <span className="break-words text-xs text-ink-3">{labels.byline(version)}</span>
+              <span className="break-words text-xs text-ink-3">{labels.byline(entry, entry === newest)}</span>
             </>;
-            return <li key={version.version}>
-              {isHead ? <div className={rowClass}>{row}</div>
-                : <button type="button" aria-pressed={picked === version.version}
+            return <li key={first}>
+              {!canPick(entry) ? <div className={rowClass}>{row}</div>
+                : <button type="button" aria-pressed={picked === entry}
                   className={`${rowClass} cursor-pointer hover:bg-surface-2 aria-pressed:border-[color:color-mix(in_srgb,var(--accent)_35%,transparent)]`}
-                  onClick={() => setSelected(picked === version.version ? null : { pageId, version: version.version })}>{row}</button>}
+                  onClick={() => setSelected(picked === entry ? null : { pageId, first })}>{row}</button>}
             </li>;
           })}
         </ol>
-        {picked !== null && <div className="mt-1 flex flex-wrap items-center gap-1.5">
-          <Button size="sm" onClick={() => onCompare(picked, head.version)}>{t('history.compare')}</Button>
-          {onOpen && <Button size="sm" onClick={() => onOpen(picked)}>{t('pageView.openVersion', { version: picked })}</Button>}
-          {readOnlyReason ? <span className="font-body text-[12.5px] text-ink-2">
-            {t('file.readOnly', { reason: readOnlyReason })}</span>
-            : connected && <Button size="sm" onClick={() => confirm(picked)}>
-              {t('history.restore', { version: picked })}</Button>}
+        {picked && <div className="mt-1 flex flex-wrap items-center gap-1.5">
+          <PickedActions picked={picked} head={picked === newest ? null : newest.version.version}
+            connected={connected} readOnlyReason={readOnlyReason} onCompare={onCompare} onOpen={onOpen} onRestore={confirm} />
         </div>}
       </>}
     {confirming?.pageId === pageId && <RestoreConfirm pageId={pageId} version={confirming.version} head={liveHead}
       writer={agent} connected={connected} finalFocus={focusAfterConfirm} onCancel={() => setConfirming(null)}
       onRestored={restored} onFileRefused={refused} />}
+  </>;
+}
+
+interface PickedActionsProps extends Pick<VersionHistoryProps, 'connected' | 'readOnlyReason' | 'onCompare' | 'onOpen'> {
+  picked: VersionEntry;
+  /* The head version, or null while the picked entry holds it. */
+  head: number | null;
+  onRestore: (version: number) => void;
+}
+
+/* What the picked entry offers. The entry that holds the head has nothing
+   to compare with it, open or restore. */
+function PickedActions({ picked, head, connected, readOnlyReason, onCompare, onOpen, onRestore }: PickedActionsProps) {
+  const { t } = useTranslation('factoryLibrary');
+  const { run, version: { version } } = picked;
+  return <>
+    {run && <Button size="sm" onClick={() => onCompare(run.base_version, run.last_version)}>{t('edit.newer.showDiff')}</Button>}
+    {head !== null && <>
+      <Button size="sm" onClick={() => onCompare(version, head)}>{t('history.compare')}</Button>
+      {onOpen && <Button size="sm" onClick={() => onOpen(version)}>{t('pageView.openVersion', { version })}</Button>}
+      {readOnlyReason ? <span className="font-body text-[12.5px] text-ink-2">
+        {t('file.readOnly', { reason: readOnlyReason })}</span>
+        : connected && <Button size="sm" onClick={() => onRestore(version)}>{t('history.restore', { version })}</Button>}
+    </>}
   </>;
 }
 

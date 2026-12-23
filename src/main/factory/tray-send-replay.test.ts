@@ -330,7 +330,7 @@ const START_MS = Date.parse('2026-12-05T15:00:00.000Z');
 function writerHook(event: string): ClaudeHookSeen {
   return {
     event, notificationType: null, source: null, reason: null, via: null, toolName: null, toolUseId: null, toolCall: null, agentId: null, startedAt: 0,
-    promptHead: null,
+    promptHead: null, peerPrompt: false,
   };
 }
 
@@ -505,7 +505,7 @@ function chunksOf(chunk: ReplayChunk): CounterChunk[] {
       hook: {
         event: chunk.hook, notificationType: chunk.notification ?? null, source: chunk.source ?? null, reason: chunk.reason ?? null,
         via: chunk.via ?? null, toolName: chunk.tool ?? null, toolUseId: null, toolCall: null, agentId: chunk.agent ?? null, startedAt: 0,
-        promptHead: null,
+        promptHead: null, peerPrompt: false,
       },
     }];
   }
@@ -961,6 +961,8 @@ class ReplayTerminal implements TypingTerminal {
   userKeysSince(mark: number): boolean { return this.counter.userKeysSince(SESSION, mark); }
   coworkWordsPressedOut(): void { this.counter.coworkWordsPressedOut(SESSION); }
   toolPending(): boolean { return this.counter.toolPending(SESSION); }
+  pendingTools() { return this.counter.pendingTools(SESSION); }
+  hooksSeen(): boolean { return this.counter.hooksSeen(SESSION); }
   running(): boolean { return true; }
   planGoCommand(): string | null { return null; }
   planGoTyped(): void {}
@@ -1272,6 +1274,7 @@ async function play(replay: ReplayCase, after?: AfterTheSend): Promise<Played> {
     }) as typeof fetch,
     sidecar: () => ({ origin: 'http://127.0.0.1:47311', headers: {}, generation: 'gen-1' }),
     terminal: () => terminal,
+    trustStep: () => false,
     readAgent: async () => null,
     typingTurns: createTypingTurns(),
     clock,

@@ -15,6 +15,7 @@ import { dateTitle } from '../inbox/inboxLabels';
 import type { InboxAgent, SessionCost } from '../inbox/inboxModel';
 import { OpenTraySendsProvider } from '../library/openTraySends';
 import { createSendQueueStore, SendQueueStoreProvider } from '../queue/sendQueueStore';
+import { closeQueuedMenu, openQueuedMenu, pickQueuedAction } from '../../../../../tests/helpers/queuedActions';
 import {
   AgentRow, attemptRowId, AttemptRow, changeCardCoordinators, CoordinatorRow, coordinatorsDot, type AgentRowProps, type AttemptRowProps,
 } from './AgentRow';
@@ -389,6 +390,12 @@ describe('an Agents row', () => {
       .toHaveTextContent('MindsHub access ended');
   });
 
+  it('offers Resume on an agent that couldn’t come back', () => {
+    render(rowOf({ ...build, group: 'stopped', state: 'stopped', line_code: 'not_back', action_code: 'resume' }));
+    expect(screen.getByText('Couldn’t come back')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Resume Build' })).toBeEnabled();
+  });
+
   it("colors each state line by its state, as the boards do", () => {
     const lineOf = (fields: Partial<InboxAgent>, text: string) => {
       const view = render(rowOf({ ...build, group: 'stopped', state: 'stopped', ...fields }));
@@ -397,6 +404,7 @@ describe('an Agents row', () => {
       return line;
     };
     expect(lineOf({ line_code: 'interrupted' }, 'Interrupted when Cowork closed, in the middle of a step')).toHaveClass('text-ink-2');
+    expect(lineOf({ line_code: 'not_back', action_code: 'resume' }, 'Couldn’t come back')).toHaveClass('text-ink-2');
     expect(lineOf({ group: 'idle', state: 'idle', line_code: 'interrupted_step', action_code: 'resume' }, 'It was mid-turn. Continue?'))
       .toHaveClass('text-ink-2');
     expect(lineOf({ group: 'needs_you', state: 'waiting_on_trust', line_code: 'waiting_on_trust' },
@@ -705,13 +713,13 @@ describe("an Agents row's Stop and its wrap-up lines", () => {
     expect(screen.getByRole('status')).toHaveTextContent('Stop requested');
   });
 
-  it('drops "Stop requested" once the agent has stopped, and keeps it gone after a resume', async () => {
+  it.each(['stopped', 'failed', 'interrupted', 'done'] as const)('drops "Stop requested" once the agent reads %s, and keeps it gone after a resume', async (state) => {
     vi.spyOn(factoryLaunch, 'stopNow').mockResolvedValue(true);
     const working = { ...build, group: 'working', state: 'working', line_code: 'working' } as const;
     const view = render(rowOf(working));
     await userEvent.click(within(await openMenu()).getByRole('menuitem', { name: 'Stop now' }));
     expect(screen.getByText('Stop requested')).toBeVisible();
-    view.rerender(rowOf({ ...build, group: 'stopped', state: 'stopped', line_code: 'stopped', action_code: 'resume' }));
+    view.rerender(rowOf({ ...build, group: 'stopped', state, line_code: 'stopped', action_code: 'resume' }));
     expect(screen.queryByText('Stop requested')).toBeNull();
     view.rerender(rowOf(working));
     expect(screen.queryByText('Stop requested')).toBeNull();
@@ -1273,16 +1281,22 @@ describe("an agent's queue under its row", () => {
     expect(list).toHaveClass('factory-agents__queue');
     expect(list.closest('[data-session-id]')).toHaveAttribute('data-session-id', 'n1');
     expect(within(list).getAllByRole('listitem').map(row => row.dataset.queuedId)).toEqual([OLDER, NEWER]);
-    await userEvent.click(within(list).getAllByRole('button', { name: 'Edit' })[0]);
+    /* The menu's edge and its divider run no item. */
+    const menu = await openQueuedMenu(within(list).getAllByRole('listitem')[0]);
+    fireEvent.click(menu);
+    fireEvent.click(within(menu).getByRole('separator'));
+    await closeQueuedMenu();
+    expect(open).not.toHaveBeenCalled();
+    await pickQueuedAction(within(list).getAllByRole('listitem')[0], 'Edit');
     expect(open).not.toHaveBeenCalled();
     expect(within(list).getByRole('textbox', { name: 'Queued text for Build' })).toHaveValue('also log the wait');
   });
 
-  /* Below full watch the item may wait until the user acts, so its line
-     names the row's watch cause in the row's own words. */
+  /* Below full watch the item waits for the turn's end, or after a sidecar
+     restart for the tab to read idle, in the row's own cause words. */
   it.each([
     ['a watch cause', { watch_level: 'agent_list', watch_cause: 'trust_declined' },
-      'Waits until Cowork can tell when Build takes input: its folder isn’t trusted. Restart Build once that’s fixed, or Send now.'],
+      'Waits until Build’s turn ends.'],
     ['a sidecar restart', { watch_level: 'none', watch_cause: 'sidecar_restarted' },
       'Waits until Build is idle in its tab with no dialog: Cowork restarted while it ran.'],
     ['full watch', { watch_level: 'full', watch_cause: null }, 'Waits until Build can take text.'],

@@ -23,12 +23,12 @@ const cmd = { session_id: id, attempt_id: 'attempt-1', harness: 'claude_code', h
   turn_index: 1 as number | null, harness_session_id: 'conversation' as string | null, engine_turn_id: null as string | null,
   asked_since_prompt: false, recent_prompts: [] as TrayPrompt[] };
 /* A stop prompt's context with no dialog answered in the tab and no recent prompt. */
-const NO_PROMPT: StopPromptContext = { askedSincePrompt: false, recentPrompts: [] };
+const NO_PROMPT: StopPromptContext = { askedSincePrompt: false, recentPrompts: [], listedIdle: true };
 const wrapUp = { ...cmd, how: 'wrap_up' };
 const TYPED_AT = '2026-12-05T00:00:12.345Z';
 const ENTERED: StopPromptResult = { kind: 'entered', writtenAt: TYPED_AT };
 const DRAFT: StopPromptResult = { kind: 'not_typed', draft: true };
-const UNCLEAR: StopPromptResult = { kind: 'not_typed', draft: true, unclear: true };
+const UNCLEAR: StopPromptResult = { kind: 'not_typed', draft: true, unclear: 'passing' };
 const TYPED_NOT_SENT: StopPromptResult = { kind: 'typed_not_sent' };
 
 function harness(commands = [cmd]) {
@@ -249,9 +249,25 @@ describe('desktop main dispatches each claimed stop in the current store', () =>
     }
   });
 
+  it.each(['idle', 'an earlier turn', 'dialog', 'missing'] as const)('reads the agent list again before a kept reading (%s) refuses the key', async kept => {
+    const h = harness();
+    const busy = h.claudeRow.getMockImplementation()!;
+    h.claudeRow.mockImplementation((sessionId, fresh) => {
+      const row = busy(sessionId, fresh)!;
+      if (fresh) return row;
+      if (kept === 'missing') return null;
+      if (kept === 'an earlier turn') return { ...row, turnIndex: 0 };
+      return kept === 'idle' ? { ...row, status: 'idle' } : { ...row, waitingFor: 'permission' };
+    });
+    await h.stops.stopNow(id, false);
+    expect(h.claudeRow.mock.calls).toEqual([[id, false], [id, true], [id, true]]);
+    expect(h.outcomes()).toEqual(['authorized', 'dispatched']);
+    expect(h.writeKey.mock.calls).toEqual([['escape']]);
+  });
+
   it('reports a failed CLI read on one agent and still cancels its engine sibling', async () => {
     const h = harness([cmd, { ...cmd, session_id: 'engine-1', harness: 'codex_engine', engine_turn_id: 'engine-turn-1' }]);
-    h.claudeRow.mockImplementationOnce(() => { throw new Error('agent list failed'); });
+    h.claudeRow.mockImplementation(() => { throw new Error('agent list failed'); });
     await expect(h.stops.stopAllNow()).resolves.toBe(true);
     expect(h.outcomes()).toContain('no_row');
     expect(h.calls.some(call => call.path === '/api/v1/coding/sessions/engine-1/cancel')).toBe(true);
@@ -618,6 +634,7 @@ describe('Stop types the wrap-up text once after the running turn ends', () => {
     await expect(h.stops.ready()).resolves.toBe(true);
     expect(h.typePrompt.mock.calls).toEqual([[WRAP_UP_TEXT, {
       askedSincePrompt: true, recentPrompts: [{ at: new Date(prompt.at), digest: prompt.digest, queued: false, drainedAt: null }],
+      listedIdle: true,
     }]]);
   });
 
@@ -952,7 +969,7 @@ describe('Stop types the wrap-up text once after the running turn ends', () => {
     h.terminal.harness = 'codex_tab';
     await h.stops.ready();
     await vi.advanceTimersByTimeAsync(15_000);
-    expect(h.typePrompt.mock.calls).toEqual([[WRAP_UP_TEXT, NO_PROMPT]]);
+    expect(h.typePrompt.mock.calls).toEqual([[WRAP_UP_TEXT, { ...NO_PROMPT, listedIdle: false }]]);
     expect(h.claudeRow).not.toHaveBeenCalled();
     expect(h.outcomes()).toEqual(['authorized', 'dispatched']);
   });
@@ -1083,6 +1100,7 @@ describe('typeStopPrompt', () => {
     ['a screen it cannot read', { screen: async () => ({ kind: 'unread', reason: 'timeout' }) as const }, STOP_PROMPT_NOT_TYPED],
     ['a prompt the user typed into', { promptInput: () => ({ kind: 'draft' as const }) }, DRAFT],
     ['a prompt that is not clear', { promptInput: () => ({ kind: 'not_clear' as const, cause: 'recalled' as const }) }, UNCLEAR],
+    ["a prompt vim's keys hold", { promptInput: () => ({ kind: 'not_clear' as const, cause: 'vim_keys' as const }) }, { kind: 'not_typed', draft: true, unclear: 'lasting' }],
   ] as const)('types nothing for %s', async (_name, change, expected) => {
     const t = promptTerminal();
     await expect(typeStopPrompt({ ...t.terminal, ...change }, 'claude_code', WRAP_UP_TEXT, t.clock, NO_PROMPT)).resolves.toEqual(expected);
@@ -1216,7 +1234,7 @@ describe('typeStopPrompt', () => {
     });
     const hook = (event: string, more: Partial<ClaudeHookSeen> = {}): ClaudeHookSeen => ({
       event, notificationType: null, source: null, reason: null, via: null, toolName: null, toolUseId: null, toolCall: null, agentId: null,
-      startedAt: 0, promptHead: null, ...more,
+      startedAt: 0, promptHead: null, peerPrompt: false, ...more,
     });
     counter.claudeHook(SESSION, hook('PermissionRequest', { toolName: 'Bash' }));
     await counter.input(SESSION, '\x1b[B', { typedByCowork: false });
@@ -1349,7 +1367,7 @@ describe("Cowork's stop key and a tray send's take-back watch", () => {
   function hookSeen(event: string): ClaudeHookSeen {
     return {
       event, notificationType: null, source: null, reason: null, via: null, toolName: null, toolUseId: null, toolCall: null, agentId: null,
-      startedAt: 0, promptHead: null,
+      startedAt: 0, promptHead: null, peerPrompt: false,
     };
   }
 
@@ -1384,6 +1402,8 @@ describe("Cowork's stop key and a tray send's take-back watch", () => {
       inputMark: () => counter.inputMark(),
       typedSince: (mark) => counter.keysSince(SESSION, mark),
       toolPending: () => counter.toolPending(SESSION),
+      pendingTools: () => counter.pendingTools(SESSION),
+      hooksSeen: () => counter.hooksSeen(SESSION),
       async write(data) {
         input = data === '\r' ? '' : input + data;
         void counter.input(SESSION, data, { typedByCowork: true });
@@ -1407,6 +1427,7 @@ describe("Cowork's stop key and a tray send's take-back watch", () => {
       }),
       sidecar: () => ({ origin: 'http://127.0.0.1:26866', headers: {}, generation: 'gen-1' }),
       terminal: () => terminal,
+      trustStep: () => false,
       readAgent: async () => null,
       typingTurns: createTypingTurns(),
       clock: { now: () => clock, sleep: async (ms: number) => { clock += ms; } },

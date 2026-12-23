@@ -643,6 +643,58 @@ describe("Adapt on a Git URL source's team skill", () => {
     });
   });
 
+  it("shows a thin version the team's steps once the user clears Use inherited steps, from a file with Windows line endings", async () => {
+    const user = userEvent.setup();
+    serveMarkers(['skill-layers', TEAM_SKILL_FOLDERS_MARKER, 'skill-stage-steps']);
+    mocks.skillDocument.mockResolvedValue({
+      item: PLATFORM_KICKOFF, files: ['kickoff-ticket/SKILL.md'], selected_path: 'kickoff-ticket/SKILL.md',
+      content: '---\r\nname: kickoff-ticket\r\nmetadata:\r\n  cowork.steps: "design: Design (stop)"\r\n---\r\nRun it.\r\n',
+    });
+    layerRead.load = { status: 'ready', layers: PLATFORM_WINS_KICKOFF };
+    serve(TEAM_PAGE);
+    renderPage({ factoryEnabled: true });
+    const dialog = await openTeamAdapt(user, 'kickoff-ticket');
+    await user.click(within(dialog).getByRole('radio', { name: /Start from the team/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'Continue' }));
+
+    const editor = within(await screen.findByRole('dialog', { name: 'Adapt kickoff-ticket' }));
+    expect(editor.getByRole('textbox', { name: 'Instructions' })).toHaveValue(`${ADAPT_TEAM_THIN_HEADER}\n\n`);
+    const inherit = await editor.findByRole('checkbox', { name: 'Use inherited steps' });
+    expect(inherit).toBeChecked();
+    await user.click(inherit);
+    expect(editor.getByRole('textbox', { name: 'Steps' })).toHaveValue('design: Design (stop)');
+  });
+
+  it("opens a full copy with the team's step declaration, sends none while it is untouched, and sends an edit of it", async () => {
+    const user = userEvent.setup();
+    serveMarkers(['skill-layers', TEAM_SKILL_FOLDERS_MARKER, 'skill-stage-steps']);
+    mocks.adaptSkillAndSync.mockRejectedValueOnce(new Error('Try again.')).mockResolvedValue({ label: 'kickoff-ticket' });
+    mocks.skillDocument.mockResolvedValue({
+      item: PLATFORM_KICKOFF, files: ['kickoff-ticket/SKILL.md'], selected_path: 'kickoff-ticket/SKILL.md',
+      content: '---\nname: kickoff-ticket\nmetadata:\n  cowork.steps: "design: Design (stop), risks: Risks"\n---\nRun it.\n',
+    });
+    serve(TEAM_PAGE);
+    renderPage({ factoryEnabled: true });
+    const dialog = await openTeamAdapt(user, 'kickoff-ticket');
+    await user.click(within(dialog).getByRole('radio', { name: /Full copy/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'Continue' }));
+
+    const editor = within(await screen.findByRole('dialog', { name: 'Adapt kickoff-ticket' }));
+    const steps = await editor.findByRole('textbox', { name: 'Steps' });
+    expect(steps).toHaveValue('design: Design (stop), risks: Risks');
+    expect(steps).toBeEnabled();
+    expect(editor.getByRole('checkbox', { name: 'Use inherited steps' })).not.toBeChecked();
+    const sent = { form: 'copy', declarative: 'Run it.\n', teamItemId: PLATFORM_KICKOFF.id };
+    await user.click(editor.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.adaptSkillAndSync).toHaveBeenLastCalledWith('kickoff-ticket', sent));
+
+    fireEvent.change(steps, { target: { value: 'design: Design (stop), risks: Risks, demo: Demo' } });
+    await user.click(editor.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.adaptSkillAndSync).toHaveBeenLastCalledWith('kickoff-ticket', {
+      ...sent, factorySteps: 'design: Design (stop), risks: Risks, demo: Demo',
+    }));
+  });
+
   it("offers only Full copy for a Factory name that another source's team skill wins in the picked project", async () => {
     const user = userEvent.setup();
     serve(TEAM_PAGE);

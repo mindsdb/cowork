@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TRAY_HOLD_REASONS, type TraySendRowNote } from '../../../../shared/factory-contract';
 import { SEND_NOW_HELD_CAUSES } from '../../../../shared/factory-send-queue';
-import type { InputHoldCause, SendNowOff } from '../../../../shared/factory-tray';
+import type { InputHoldCause, ScreenBlocker, SendNowOff } from '../../../../shared/factory-tray';
 import { SUPPORTED_LOCALES } from '../../../../shared/i18n/locales';
 import en from '../../../../shared/i18n/locales/en/factory.json';
 import { WATCH_CAUSES } from '../inbox/inboxModel';
@@ -20,6 +20,11 @@ const OVER_KEYS_CAUSES = CAUSES.filter(cause => !(SEND_NOW_HELD_CAUSES as readon
 /* Each thing a check read that keeps Send now off, which the type keeps
    complete. */
 const SEND_NOW_OFF = Object.keys({ box_text: true, writer_busy: true, recent_key: true } satisfies Record<SendNowOff, true>) as SendNowOff[];
+/* The reasons the sidecar holds an item for while the box doesn't read
+   clear, and the blockers that say what the screen shows there. `unread`
+   says only that the screen couldn't be read in time. */
+const HELD_WHILE_NOT_CLEAR = ['needs_you', 'no_input_state'] as const;
+const SHOWN_BLOCKERS = (Object.keys(SCREEN_LINES) as ScreenBlocker[]).filter(screen => screen !== 'unread');
 
 describe('what a queued item offers', () => {
   it.each([
@@ -74,11 +79,34 @@ describe('what a queued item offers', () => {
     }
   });
 
-  /* The key counter's `dialog` cause where the screen check saw no dialog
-     says why in its own line (sendNowOffLine). */
-  it('says a dialog holds Send now for the user’s answer and a dialog the screen check saw, and for nothing else', () => {
-    expect(dialogHolds('needs_you', null)).toBe(true);
-    expect(dialogHolds('input_not_clear', 'dialog')).toBe(true);
+  /* What the screen shows over the box holds the item, not the open ask or
+     the watch level, so the item offers what an input_not_clear item with
+     that blocker does. */
+  it.each(HELD_WHILE_NOT_CLEAR)('offers a %s item whose screen check saw something over the box what an input_not_clear item offers', reason => {
+    for (const screen of SHOWN_BLOCKERS) {
+      expect(queueActions(reason, screen, null, null), screen).toEqual({ sendNow: 'off', sendAnyway: false, copy: true });
+    }
+    expect(queueActions(reason, 'unread', null, null)).toEqual(queueActions(reason, null, null, null));
+  });
+
+  it('offers every other reason’s own actions whatever the screen check saw', () => {
+    for (const reason of ['stopped', 'writer_paused', 'writer_working', 'unsent_text'] as const) {
+      for (const screen of SHOWN_BLOCKERS) expect(queueActions(reason, screen, null, null), `${reason} ${screen}`).toEqual(queueActions(reason, null, null, null));
+    }
+  });
+
+  /* An ordinary Claude Code permission prompt takes the box's place, so the
+     screen check reads it `unrecognized`. The key counter's `dialog` cause
+     where the screen check saw no dialog says why in its own line
+     (sendNowOffLine). */
+  it('says a dialog holds Send now for a dialog the screen check saw, and for an open ask with no box in sight, and for nothing else', () => {
+    for (const reason of TRAY_HOLD_REASONS) expect(dialogHolds(reason, 'dialog'), reason).toBe(true);
+    expect(dialogHolds('needs_you', 'unrecognized')).toBe(true);
+    for (const screen of [null, 'unread', ...SHOWN_BLOCKERS.filter(shown => shown !== 'dialog' && shown !== 'unrecognized')] as const) {
+      expect(dialogHolds('needs_you', screen), String(screen)).toBe(false);
+    }
+    expect(dialogHolds('no_input_state', 'unrecognized')).toBe(false);
+    expect(dialogHolds('input_not_clear', 'unrecognized')).toBe(false);
     expect(dialogHolds('input_not_clear', null)).toBe(false);
     expect(dialogHolds('input_not_clear', 'menu')).toBe(false);
     expect(dialogHolds('no_input_state', null)).toBe(false);
@@ -127,14 +155,30 @@ describe('the queue’s words', () => {
     expect(reasonLine('input_not_clear', null, screen)).toBe(key);
   });
 
-  /* The sidecar answers needs_you only while the box doesn't read clear, so
-     what the screen shows over the box, such as the agent's own permission
-     dialog, says why the item waits. */
-  it('reads a needs_you item with the line of what the screen shows over the box, or its own', () => {
-    expect(reasonLine('needs_you', null, 'dialog')).toBe('sendQueue.screen.dialog');
-    expect(reasonLine('needs_you', null, 'no_mirror')).toBe(SCREEN_LINES.no_mirror);
-    expect(reasonLine('needs_you', null, 'menu')).toBe(REASON_LINES.needs_you);
-    expect(reasonLine('needs_you', null, null)).toBe(REASON_LINES.needs_you);
+  /* The sidecar gives these reasons only while the box doesn't read clear,
+     so what the screen shows, such as the agent's own permission dialog or
+     a menu the user opened, is what the item waits for: it types once that
+     closes, with the ask still open and the watch still below full. */
+  it.each(HELD_WHILE_NOT_CLEAR)('reads a %s item whose screen check saw something over the box as an input_not_clear item with that blocker', reason => {
+    for (const watchCause of [null, ...WATCH_CAUSES]) {
+      for (const screen of SHOWN_BLOCKERS) {
+        expect(reasonLine(reason, watchCause, screen), `${String(watchCause)} ${screen}`).toBe(reasonLine('input_not_clear', null, screen));
+      }
+    }
+    for (const watchCause of [null, 'sidecar_restarted'] as const) {
+      expect(reasonLine(reason, watchCause, 'unread'), String(watchCause)).toBe(reasonLine(reason, watchCause, null));
+    }
+    expect(reasonLine(reason, null, 'dialog')).toBe('sendQueue.screen.dialog');
+    expect(reasonLine(reason, null, 'menu')).toBe(REASON_LINES.input_not_clear);
+    expect(reasonLine(reason, null, null)).toBe(REASON_LINES[reason]);
+  });
+
+  /* A line that names a button sits on an item that offers it. */
+  it.each(TRAY_HOLD_REASONS)('offers Copy as Markdown on a %s item wherever its line names it', reason => {
+    for (const screen of [null, 'unread', ...SHOWN_BLOCKERS] as const) {
+      const names = (lookUp(reasonLine(reason, null, screen)) as string).includes(en.sendQueue.actions.copyMarkdown);
+      if (names) expect(queueActions(reason, screen, null, null).copy, String(screen)).toBe(true);
+    }
   });
 
   /* The generic line stays for a Codex tab's hold, which carries no cause,
@@ -178,10 +222,11 @@ describe('the queue’s words', () => {
 
   /* A held cause, a Codex tab's hold or a screen blocker keeps Send now off
      with the reason's own line, so no off line says what a check read. The
-     dialog line stays only while the writer waits on the user's answer or
-     the screen shows a dialog; the key counter's `dialog` cause with no
-     dialog on the screen, from a dialog the writer's hooks opened or a key
-     the counter couldn't follow inside one, gets its own off line. */
+     dialog line stays only while the screen shows a dialog, or shows no
+     input box while the writer waits on the user's answer; the key
+     counter's `dialog` cause with no dialog on the screen, from a dialog
+     the writer's hooks opened or a key the counter couldn't follow inside
+     one, gets its own off line. */
   it('gives an off line only where the screen may answer for the hold, a dialog shows, or the key counter holds for a dialog', () => {
     for (const off of [...SEND_NOW_OFF, null]) {
       for (const cause of [...SEND_NOW_HELD_CAUSES.filter(held => held !== 'dialog'), null]) {
@@ -190,8 +235,14 @@ describe('the queue’s words', () => {
       expect(sendNowOffLine('input_not_clear', 'menu', 'recalled', off)).toBeNull();
       expect(sendNowOffLine('no_input_state', null, null, off)).toBeNull();
       expect(sendNowOffLine('no_input_state', null, 'dialog', off)).toBeNull();
-      expect(sendNowOffLine('needs_you', null, null, off)).toBe('sendQueue.sendNowOff');
-      expect(sendNowOffLine('needs_you', null, 'dialog', off)).toBe('sendQueue.sendNowOff');
+      for (const screen of ['dialog', 'unrecognized'] as const) {
+        expect(sendNowOffLine('needs_you', screen, null, off), screen).toBe('sendQueue.sendNowOff');
+      }
+      for (const screen of [null, 'unread', ...SHOWN_BLOCKERS.filter(shown => shown !== 'dialog' && shown !== 'unrecognized')] as const) {
+        expect(sendNowOffLine('needs_you', screen, null, off), String(screen)).toBeNull();
+      }
+      expect(sendNowOffLine('no_input_state', 'dialog', null, off)).toBe('sendQueue.sendNowOff');
+      expect(sendNowOffLine('no_input_state', 'unrecognized', null, off)).toBeNull();
       expect(sendNowOffLine('input_not_clear', 'dialog', 'recalled', off)).toBe('sendQueue.sendNowOff');
       expect(sendNowOffLine('input_not_clear', 'dialog', 'dialog', off)).toBe('sendQueue.sendNowOff');
       expect(sendNowOffLine('input_not_clear', null, 'dialog', off)).toBe(SEND_NOW_OFF_DIALOG_CAUSE_LINE);
@@ -242,8 +293,8 @@ describe('the queue’s words', () => {
   });
 
   it('keeps every other reason’s line whatever the screen check saw', () => {
-    for (const reason of TRAY_HOLD_REASONS.filter(candidate => candidate !== 'input_not_clear' && candidate !== 'needs_you')) {
-      expect(reasonLine(reason, null, 'no_mirror')).toBe(REASON_LINES[reason]);
+    for (const reason of ['stopped', 'writer_paused', 'unsent_text'] as const) {
+      for (const screen of SHOWN_BLOCKERS) expect(reasonLine(reason, null, screen), `${reason} ${screen}`).toBe(REASON_LINES[reason]);
     }
   });
 
@@ -262,7 +313,8 @@ describe('the queue’s words', () => {
     expect(reasonLine('no_input_state', null)).toBe(REASON_LINES.no_input_state);
     expect(reasonLine('no_input_state', 'sidecar_restarted')).toBe('sendQueue.watch.restarted');
     for (const cause of WATCH_CAUSES.filter(candidate => candidate !== 'sidecar_restarted')) {
-      expect(reasonLine('no_input_state', cause)).toBe('sendQueue.watch.hooks');
+      expect(reasonLine('no_input_state', cause), cause).toBe(REASON_LINES.writer_working);
+      expect(reasonLine('no_input_state', cause, 'unread'), cause).toBe('sendQueue.watch.hooks');
     }
     for (const reason of TRAY_HOLD_REASONS.filter(candidate => candidate !== 'no_input_state')) {
       expect(reasonLine(reason, 'sidecar_restarted')).toBe(REASON_LINES[reason]);

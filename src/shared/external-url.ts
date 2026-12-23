@@ -1,3 +1,5 @@
+import { isPreviewListenerHost } from './preview-listener';
+
 const BROWSER_PROTOCOLS: ReadonlySet<string> = new Set(['https:', 'http:', 'mailto:']);
 const WEB_PROTOCOLS: ReadonlySet<string> = new Set(['https:', 'http:']);
 
@@ -8,6 +10,11 @@ function normalizeUrl(value: unknown, protocols: ReadonlySet<string>): string | 
   try {
     const parsed = new URL(value);
     if (!protocols.has(parsed.protocol)) return null;
+    // A preview listener link carries a capability that works until the
+    // server restarts; it must never reach another browser or its history.
+    // The server decodes the path, so the check does too; a malformed escape
+    // throws and is refused.
+    if (isPreviewListenerHost(parsed.hostname) && decodeURIComponent(parsed.pathname).startsWith('/_t/')) return null;
     return parsed.href;
   } catch {
     return null;

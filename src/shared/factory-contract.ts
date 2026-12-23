@@ -81,6 +81,18 @@ export interface FactorySignedInRoute {
   readonly mainOnly?: true;
 }
 
+/** The Library window and desktop main share the page-upload routes in cowork/factory/library_linear_routes.py. */
+export const LIBRARY_LINEAR_PATH = '/api/v1/factory/library/pages/{page_id}/linear-sync';
+export const LIBRARY_LINEAR_ROUTES = [
+  { method: 'GET', path: LIBRARY_LINEAR_PATH },
+  { method: 'POST', path: LIBRARY_LINEAR_PATH + '/confirm' },
+  { method: 'POST', path: LIBRARY_LINEAR_PATH + '/preview' },
+  { method: 'POST', path: LIBRARY_LINEAR_PATH + '/resolve' },
+  { method: 'POST', path: LIBRARY_LINEAR_PATH + '/retry' },
+  { method: 'POST', path: LIBRARY_LINEAR_PATH + '/stop' },
+  { method: 'GET', path: LIBRARY_LINEAR_PATH + '/targets' },
+] as const;
+
 /* Mirrored as FACTORY_SIGNED_IN_ROUTES in cowork-server's
    cowork/factory/contract.py, sorted by path and then method, and checked
    against it in factory-contract.test.ts. A route is here when it takes its
@@ -114,6 +126,7 @@ export const FACTORY_SIGNED_IN_ROUTES: readonly FactorySignedInRoute[] = [
   { method: 'POST', path: '/api/v1/factory/library/pages' },
   { method: 'POST', path: '/api/v1/factory/library/pages/attachment' },
   { method: 'GET', path: '/api/v1/factory/library/pages/attachment/availability' },
+  ...LIBRARY_LINEAR_ROUTES,
   { method: 'POST', path: '/api/v1/factory/library/pages/{page_id}/threads' },
   { method: 'PATCH', path: '/api/v1/factory/library/pages/{page_id}/threads/{thread_id}' },
   { method: 'POST', path: '/api/v1/factory/library/tray/notes' },
@@ -201,6 +214,8 @@ export interface FactoryWorkItemHit extends SearchRecord {
   readonly work_kind: WorkKind | null;
   readonly flow_step: FlowAgent | null;
   readonly agent_step: string | null;
+  /** The declared label of `agent_step`. A step Factory names has none. */
+  readonly agent_step_label?: string | null;
   readonly needs_you: boolean;
   readonly running: boolean;
   readonly created_at: string;
@@ -235,6 +250,10 @@ export interface FactoryMessageHit extends SearchRecord {
   readonly sender_id: string;
   readonly sender_name: string;
   readonly recipient_name: string | null;
+  /* 'claude_session' when recipient_name names a Claude Code session Cowork
+     doesn't host, which can hold any name, 'user' included. Null for the user
+     and for an agent. */
+  readonly recipient_fallback?: 'claude_session' | null;
   readonly work_item_title: string | null;
   readonly created_at: string;
 }
@@ -1142,6 +1161,12 @@ export interface GoCheckPick {
      disableSideloadFlags, so the launch leaves out --plugin-dir and
      --mcp-config. */
   readonly sideload_locked: boolean;
+  /* Whether the last managed_settings_resolved the user received whole stops
+     the hooks a launch passes, by the rule of stopsHooks() in
+     src/main/factory/permission-keys.ts for the three managed keys, so the
+     launch refuses SendMessage by rule in place of the send gate. False for
+     a Codex agent. */
+  readonly hooks_locked: boolean;
   readonly factory_plugin_enabled?: boolean | null;
   /* Mirrored as GoCheckAnswer.extra_folders in cowork-server's
      cowork/factory/contract.py. The Project's extra folders, each an absolute
@@ -1327,6 +1352,11 @@ export interface HostedTabExit {
      aware wall-clock time. The sidecar keeps the asks the dying process
      closed at or after it as kept cards. */
   readonly hung_up_at?: string | null;
+  /* Only with `quitting`: desktop main ended the process to relaunch the
+     agent at once, as for Start again or a plan's go, or closed a relaunch
+     that started none and can be tried again, so the sends in its queue
+     wait for the process that follows. */
+  readonly relaunching?: boolean;
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py.
@@ -1497,6 +1527,8 @@ interface RelaunchAnswerFields {
   /* As GoCheckPick's, read again at the relaunch. The launcher reads it for
      a Claude Code agent only. */
   readonly sideload_locked: boolean;
+  /* As GoCheckPick's, read again at the relaunch. */
+  readonly hooks_locked: boolean;
   readonly factory_plugin_enabled?: boolean | null;
 }
 
@@ -2046,9 +2078,17 @@ export interface FactorySkillPreview {
     readonly requires: readonly string[];
   })[];
   readonly warnings: readonly {
-    readonly code: 'skill_disabled' | 'skill_depth' | 'skill_entry_budget' | 'skill_catalog_budget' | 'skill_step_invalid' | 'skill_step_reserved';
+    readonly code: 'skill_disabled' | 'skill_depth' | 'skill_entry_budget' | 'skill_catalog_budget' | 'skill_step_invalid' | 'skill_step_reserved'
+      | 'skill_stop_reserved' | 'skill_steps_unused';
+    /* On `skill_steps_unused`, the skill whose step declaration this launch's agent doesn't read. */
     readonly name: string;
+    /* On `skill_step_reserved` and `skill_stop_reserved`, the id of the
+       Factory step that the declaration gave a label of its own. */
     readonly parent: string | null;
+    /* Why Factory can't follow the step declaration, a StepsError code of
+       cowork-server's cowork/factory/stage_steps.py. Only
+       `skill_step_invalid` carries one. */
+    readonly reason?: string | null;
   }[];
   readonly refusal: {
     readonly code: 'skill_missing' | 'skill_cycle';
@@ -2807,7 +2847,8 @@ export const TRAY_SENDING_TIMEOUT_SECONDS = 120;
    holds its message before it reads Needs attention, "typed, not sent":
    counted from Cowork's Enter, from the latest `written` report while a
    dialog holds the message, or, for a send typed while the writer's turn
-   ran, from that turn's end. */
+   ran, from that turn's end. A send typed to a writer whose hooks can't
+   confirm its prompt gets no such check, and stays `typed`. */
 export const TRAY_SUBMIT_CHECK_SECONDS = 30;
 /* How long a send may wait in desktop main's send queue, past the later of
    its queuing and the writer's last turn end, before it reads Needs
@@ -2940,8 +2981,13 @@ export const TRAY_ATTENTION_REASONS = [
 export type TrayAttentionReason = (typeof TRAY_ATTENTION_REASONS)[number];
 /* The reasons desktop main reports with a `queued` delivery. `needs_you`
    and `no_input_state` come from the agent list's fresh read just before
-   Cowork types (tray-send.ts): the writer waits on the user (`waitingFor`),
-   or the list reads it busy while the sidecar's answer said idle.
+   Cowork types, and only where the screen shows something over the input
+   box (tray-send.ts's agentListHold): the writer waits on the user
+   (`waitingFor`), or the list reads it busy while the sidecar's answer said
+   idle. A box that reads clear or holds text takes neither from the list.
+   `no_input_state` also comes at a clear box from a Claude Code tab whose
+   hooks don't reach Cowork, while a turn runs that the sidecar's answer
+   missed.
    `writer_paused`: factory-m0 paused the writer, so Cowork typed nothing:
    it froze the tab while another agent's Start takes its branch's folder, or
    the code writer's worktree authority is not authorized or did not answer.
@@ -2988,13 +3034,19 @@ export type TrayQueuedReason = (typeof TRAY_QUEUED_REASONS)[number];
    right above the input box. `working` only on a positive running sign: the
    running-turn footer or status row. The read's turn is null when the
    screen can't tell, as during a streamed reply in a vim launch or with a
-   draft in the input, and desktop main sends no screen read when it can't
-   tell the turn and the input box doesn't read clear either
-   (TrayScreenRead.box). The sidecar reads the turn to end a drained turn
-   that no hook of the writer's confirmed, and, under a clear box, to answer
-   the writer idle or working. */
+   draft in the input, and desktop main sends no screen read when it can
+   tell neither the turn nor the input box (TRAY_SCREEN_BOXES). The sidecar
+   reads the turn to end a drained turn that no hook of the writer's
+   confirmed, and, under a box that reads `clear` or `text`, to answer the
+   writer idle or working. */
 export const TRAY_SCREEN_TURNS = ['idle', 'working'] as const;
 export type TrayScreenTurn = (typeof TRAY_SCREEN_TURNS)[number];
+/* What the writer's screen showed of its input box (TrayScreenRead.box),
+   for a Claude Code or Codex tab: it shows, nothing covers it, and it is
+   empty (`clear`) or holds text (`text`). A read of anything else, such as
+   a dialog or a menu over the box, names no box. */
+export const TRAY_SCREEN_BOXES = ['clear', 'text'] as const;
+export type TrayScreenBox = (typeof TRAY_SCREEN_BOXES)[number];
 /* What the writer's screen showed at the user's take-back key
    (TrayDelivery.evidence), by claude-screen.ts. `queued`: Cowork's message
    still showed queued under the running turn, as its queued rows or "Press
@@ -3197,16 +3249,22 @@ export interface TraySendNote {
 /* Mirrored as TrayScreenRead: what desktop main's mirror of one hosted tab
    read of its turn and its input box. The sidecar ignores a read of any
    session other than the writer it resolves for the page. `turn` is null
-   when the screen shows no positive sign of its turn. `box` is `clear` when
-   the tab's input box shows, is empty and nothing covers it; the sidecar
-   then answers its writer `idle` or `working` from the turn, whatever its
-   own record of the agent says, except while the writer is stopped, gone,
-   stopping, at its limit or in its trust, approval or setup states. Absent
-   reads as null. */
+   when the screen shows no positive sign of its turn. `box` says the tab's
+   input box shows with nothing over it, empty or with text in it
+   (TRAY_SCREEN_BOXES). The sidecar then answers its writer `idle` or
+   `working` from the turn, whatever its own record of the agent says, so
+   desktop main's read of the prompt decides whether the send types: a draft
+   in the box holds it as `unsent_text`. A Claude Code writer whose hooks
+   aren't known to reach the sidecar answers `no_input_state` in place of `working`,
+   since no hook would hold Cowork's Enter off a permission dialog that its
+   running turn opens. The box changes nothing while the writer is stopped,
+   gone, stopping, or in its trust, approval or setup states, nor at a usage
+   limit until its stored reset time has passed.
+   Absent reads as null. */
 export interface TrayScreenRead {
   readonly session_id: string;
   readonly turn: TrayScreenTurn | null;
-  readonly box?: 'clear' | null;
+  readonly box?: TrayScreenBox | null;
 }
 /* Mirrored as TrayThreadReply in cowork-server's cowork/factory/tray_contracts.py.
    Only the current line comes from the reader. The sidecar uses the thread's
@@ -3230,7 +3288,7 @@ export interface TraySendRequest {
   /** Main generates the transport attempt after validating the renderer's reply. */
   readonly thread_reply?: TrayThreadReply & { readonly handoff_attempt?: string };
   /* Null when the screen reads neither: no mirror, or a screen with no
-     positive sign of its turn and no clear input box. */
+     positive sign of its turn and something over its input box. */
   readonly screen: TrayScreenRead | null;
 }
 
@@ -3382,6 +3440,11 @@ export interface TrayDelivery {
      `queued` only. Absent reads as false, the sidecar's default, so a report
      of a hold before any key leaves it out. */
   readonly after_keys?: boolean;
+  /* Cowork typed into a running turn that the sidecar's answer said was
+     idle: its own agent list or screen read the turn. The sidecar then keeps
+     the send as typed at a working writer, so it reads `next_step`. Allowed
+     with `written` only, and left out otherwise. */
+  readonly writer_state?: 'working';
 }
 
 /* Mirrored as TraySendRowNote: one note of a queued send, for Edit and Copy
@@ -3464,10 +3527,10 @@ export interface TraySendList {
 
 /* Mirrored as TrayRelease: desktop main's body for a queued send's release
    check. `screen` is the writer's screen read, as TraySendRequest.screen
-   carries it, or null when the screen reads neither its turn nor a clear
-   box. `send_now` is the user's Send now: the sidecar answers `to_type`
-   whatever the writer's state, except while the writer waits on the user
-   (`needs_you`) under a read that doesn't show its box clear, waits for Resume
+   carries it, or null when the screen reads neither its turn nor its box.
+   `send_now` is the user's Send now or Send anyway: the sidecar answers
+   `to_type` whatever the writer's state, except while the writer waits on the user (`needs_you`)
+   under a read that names no box (TrayScreenRead.box), waits for Resume
    (`stopped`), or its terminal is gone. `attempt_id` names the release
    attempt (TRAY_RELEASE_ATTEMPT_ID_PATTERN): desktop main makes one for each
    release and posts it again while it doesn't know how the release came
@@ -3623,7 +3686,7 @@ export const SEND_RECORD_TEXT_MAX_CHARS = TRAY_TYPED_MAX_CHARS;
    box takes back: a Deliver now or Continue click on held mail
    (`mail_delivery`), a Sign off whose agent's own work goes on after it
    (`sign_off_delivery`), the approval or Keep planning of a Codex tab
-   writer's plan (`plan_delivery`), the Start box's Start that asks the
+   writer's plan (`plan_delivery`), the Create that asks the
    project's coordinator to prepare the new work item
    (`coordinator_prepare`), Capture's Add or Add and open that asks it to
    suggest picks for the new to-do (`coordinator_suggest`), and a kept
@@ -3743,9 +3806,9 @@ export interface SendRecordWrite {
   readonly reason: SendRecordReason | null;
   /* The writer's screen read, as TrayRelease.screen; only with `queued`. */
   readonly screen: TrayScreenRead | null;
-  /* With `queued`, the user's Send now asks for a `to_type` answer as
-     TrayRelease.send_now does. With `written`, it counts one `redirect`
-     intervention, on the record's first move to `written` only. */
+  /* With `queued`, the user's Send now or Send anyway asks for a `to_type`
+     answer as TrayRelease.send_now does. With `written`, a Send now counts
+     one `redirect` intervention, on the record's first move to `written` only. */
   readonly send_now: boolean;
   /* When desktop main pressed Cowork's Enter, an aware time; required with
      `written`, refused otherwise. */
@@ -3755,6 +3818,10 @@ export interface SendRecordWrite {
      without it a `queued` write on a record in SEND_RECORD_RETRY_STATES
      answers the record as it stands, with no `delivered`. */
   readonly retry: boolean;
+  /* As TrayDelivery.writer_state: Cowork typed into a running turn that the
+     sidecar's answer said was idle. Allowed with `written` only, and left
+     out otherwise. */
+  readonly writer_state?: 'working';
 }
 
 /* Mirrored as SendRecordRow and SendRecordList: one text send as the
@@ -4080,16 +4147,18 @@ export interface NextAgentReceipt {
    (agent_running), Start work's draft isn't signed off, so the agent
    after it can't start (sign_off_required), the current agent was signed
    off with its draft PR due and hasn't handed off since, so the agent after
-   it waits for that hand-off (draft_pr_due), or Plan was signed off with the
+   it waits for that hand-off (draft_pr_due), Plan was signed off with the
    work item's Linear ticket due and the ticket can still be created
    (SnapshotWorkItem.takes_linear_ticket), so Build waits for the ticket
-   (linear_ticket_due). Mirrored as the Literal NextAgentRefusalCode in
-   cowork-server's cowork/factory/contract.py, in the same order, which types
-   NextAgentRefusal's `error`: the route answers the gate's and the ended
-   card's own refusals as one of these codes. */
+   (linear_ticket_due), or no person has approved yet a stop that the current
+   agent's skill declares, whether the agent reported it or not, so the agent
+   after it can't start (skill_stop_due). Mirrored as the Literal
+   NextAgentRefusalCode in cowork-server's cowork/factory/contract.py, in the
+   same order, which types NextAgentRefusal's `error`: the route answers the
+   gate's and the ended card's own refusals as one of these codes. */
 export const NEXT_AGENT_REFUSALS = [
   'not_open', 'invalid_agent', 'wrong_agent', 'ask_open', 'redo_session_unavailable', 'go_pending', 'agent_running',
-  'sign_off_required', 'draft_pr_due', 'linear_ticket_due',
+  'sign_off_required', 'draft_pr_due', 'linear_ticket_due', 'skill_stop_due',
 ] as const;
 export type NextAgentRefusalCode = (typeof NEXT_AGENT_REFUSALS)[number];
 
@@ -4120,9 +4189,11 @@ export interface GateReceipt {
    hand-off ask open, or a recorded go isn't used yet, and the 409 names
    neither (gate_open); its latest sign-off was answered Sign off
    (signed_off); the work item has no current agent (not_open); the current
-   agent's launch is not the work item's step (wrong_agent); or the step
-   takes no sign-off, such as Answer's (invalid_argument, a 422). */
-export const SIGN_OFF_REFUSALS = ['gate_open', 'signed_off', 'not_open', 'wrong_agent', 'invalid_argument'] as const;
+   agent's launch is not the work item's step (wrong_agent); the step takes
+   no sign-off, such as Answer's (invalid_argument, a 422); or no person has
+   approved yet a stop that the current agent's skill declares, whether the
+   agent reported it or not (skill_stop_due). */
+export const SIGN_OFF_REFUSALS = ['gate_open', 'signed_off', 'not_open', 'wrong_agent', 'invalid_argument', 'skill_stop_due'] as const;
 export type SignOffRefusalCode = (typeof SIGN_OFF_REFUSALS)[number];
 
 /* The codes of an Inbox entry's New line. Mirrored as NewLineCode in
@@ -4156,6 +4227,8 @@ export interface InboxNewLineParams {
   readonly number?: number;
   readonly checks?: readonly string[];
   readonly part?: string;
+  /* The label a skill declares for the stop it asks about. */
+  readonly step?: string | null;
   readonly count?: number;
   /* A trust_pending line's waiting folder, by its path, sent only for a
      folder the Project's trust question can't answer, which the agent's row

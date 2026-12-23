@@ -1,8 +1,10 @@
 /*
  * No agent of a work item starts without the user's Start, and one Start
- * starts one. The window's half of that rule, over every kind of work, each
- * way a project's coordinator stands and each way a work item comes to be:
+ * starts one, on the picks and repositories the card shows. The window's half
+ * of that rule, over every kind of work and each way a work item comes to be:
  * the box's Create, a to-do's Start and the coordinator's work_item_create.
+ * Only a Create reads the project's coordinator, so its cells also cover each
+ * way that coordinator stands.
  * The Inbox, the box and the card are the window's own; a sidecar in memory
  * answers their requests and counts the answers it takes, and desktop main's
  * launch counts the launches. cowork-server's tests hold the other half.
@@ -39,8 +41,10 @@ vi.mock('../../api', async actual => ({
 const PROJECT = '09aca8eb-f48a-46a9-8771-b97447cbd320';
 const RESOURCE = { kind: 'repository', id: 'r1', name: 'cowork', local_path: '/work/cowork', source_url: 'https://github.com/mindsdb/cowork.git',
   provider: 'github', repository: 'mindsdb/cowork', connector_name: null, default_branch: 'main', commands: [] };
+/* The project's other repository, which no work item here holds. */
+const OTHER = { ...RESOURCE, id: 'r2', name: 'anton', local_path: '/work/anton', source_url: 'https://github.com/mindsdb/anton.git', repository: 'mindsdb/anton' };
 vi.mock('../../code/api', () => ({
-  codingApi: { project: async () => ({ resources: [RESOURCE] }), models: async () => ({ items: [] }) },
+  codingApi: { project: async () => ({ resources: [RESOURCE, OTHER] }), models: async () => ({ items: [] }) },
   projectResources: (project: { resources: unknown[] }) => project.resources,
 }));
 vi.mock('../projectSettings/FactoryProjectSettings', async actual => ({
@@ -70,6 +74,9 @@ const ASK = 'start-1';
 const STORE = 'account-1';
 const DRAFT_KEY = 'factory.startTab.' + STORE;
 const PICK = { model: null, effort: null, ultracode: false };
+/* What the sidecar's row opens a card on, as the card's pills and its Start's answer name it. */
+const ROW_PICK = { model: 'claude-opus-5-5', effort: 'high', ultracode: false };
+const ROW_SHOWN = ['Opus 5.5', 'High'];
 const REPOSITORY = { resource_id: 'r1', repo: 'mindsdb/cowork', base_branch: 'main', branch_created_at: null, tier_key: 'github.com/mindsdb/cowork' };
 /* What Fix my PR starts on; the other kinds take any text. */
 const textFor = (kind: WorkKind | null) => (kind === 'pr_fix' ? 'https://github.com/mindsdb/cowork/pull/7' : 'Fix the flaky login test');
@@ -82,6 +89,8 @@ let coordinator: Coordinator;
 /* The Creates and answers the sidecar took. */
 let creates: FactoryStartRequest[];
 let answers: { ask: string; body: unknown }[];
+/* The changes of the work item the sidecar was asked for. */
+let patches: unknown[];
 /* Loses the reply of the next Create, which the sidecar still ran. */
 let loseReply: boolean;
 
@@ -105,7 +114,7 @@ function sidecar(url: string, init: RequestInit = {}): Response {
   const { pathname } = new URL(url);
   if (pathname.endsWith('/factory/state')) return json(state);
   if (pathname === FACTORY_START_PREFILL_PATH) {
-    return json({ prefill: { harness: 'claude_code', launch_mode: 'own_login', ...PICK, mode: 'manual' }, prefill_source: 'harness_default' });
+    return json({ prefill: { harness: 'claude_code', launch_mode: 'own_login', ...ROW_PICK, mode: 'manual' }, prefill_source: 'harness_default' });
   }
   if (pathname === FACTORY_COORDINATOR_PATH && init.method !== 'POST') {
     return json({ project_id: PROJECT, name: 'coord-cowork', replies: [], started: [], coordinator: coordinator === 'no' ? null : {
@@ -128,6 +137,7 @@ function sidecar(url: string, init: RequestInit = {}): Response {
     return open ? json({ work_item_id: ITEM, ask_id: ASK, opened_seq: open.opened_seq, original_opening: false, work_kind: open.proposal!.work_kind ?? null,
       flow_agent: open.proposal!.flow_agent, state: 'open', pick: PICK, session_id: null }) : json({ detail: 'first_start_not_found' }, 404);
   }
+  if (init.method === 'PATCH') patches.push(JSON.parse(String(init.body)));
   const answered = /\/factory\/asks\/([^/]+)\/answer$/.exec(pathname);
   if (answered && init.method === 'POST') {
     const body = JSON.parse(String(init.body)) as { opened_seq: number };
@@ -188,6 +198,11 @@ async function answeredFrame() {
 }
 const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
 const cardStart = (kind: WorkKind | null) => within(screen.getByRole('region', { name: AGENT[firstAgentFor(kind)] })).getByRole('button', { name: /^Start( anyway)?$/ });
+const shownCard = (kind: WorkKind | null) => within(screen.getByRole('region', { name: AGENT[firstAgentFor(kind)] }));
+const shownPicks = (kind: WorkKind | null) => [shownCard(kind).getByRole('combobox', { name: 'Model' }), shownCard(kind).getByRole('button', { name: 'Effort' })]
+  .map(pill => pill.textContent);
+const shownRepositories = (kind: WorkKind | null) => within(shownCard(kind).getByRole('list', { name: 'Repositories for this work item' }))
+  .getAllByRole('listitem').map(chip => chip.textContent);
 const AGENT = { start_work: 'Plan', pr_review: 'PR review', review: 'Review' } as const;
 
 async function createInBox(draft: object) {
@@ -229,9 +244,12 @@ const ORIGINS = {
 };
 type Origin = keyof typeof ORIGINS;
 
-/* Only the box makes a Fix my PR work item. */
-const CELLS = [null, ...WORK_KINDS].flatMap(kind => (['no', 'a running', 'a stopped'] as const).flatMap(running =>
-  (Object.keys(ORIGINS) as Origin[]).filter(origin => kind !== 'pr_fix' || origin === 'a box item').map(origin => [kind ?? 'no kind', running, origin, kind] as const)));
+/* Only the box makes a Fix my PR work item, and only its Create reads the coordinator. */
+const STANDINGS: Record<Origin, readonly Coordinator[]> = {
+  'a box item': ['no', 'a running', 'a stopped'], 'a to-do': ['no'], 'an item the coordinator made': ['a running'],
+};
+const CELLS = [null, ...WORK_KINDS].flatMap(kind => (Object.keys(ORIGINS) as Origin[]).filter(origin => kind !== 'pr_fix' || origin === 'a box item')
+  .flatMap(origin => STANDINGS[origin].map(standing => [kind ?? 'no kind', standing, origin, kind] as const)));
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -246,6 +264,7 @@ beforeEach(() => {
   coordinator = 'no';
   creates = [];
   answers = [];
+  patches = [];
   loseReply = false;
   host.launch.mockReset().mockImplementation(async askId => (askId === ASK
     ? { ok: true, agent: { sessionId: 'agent-1', workItemId: ITEM } } : { ok: false, refusal: { code: 'busy' } }) as unknown as LaunchResult);
@@ -259,13 +278,15 @@ afterEach(() => {
 });
 
 describe('a work item’s first agent', () => {
-  it.each(CELLS)('starts on the user’s Start alone, and once: %s, %s coordinator, %s', async (_kind, running, origin, kind) => {
+  it.each(CELLS)('starts on the user’s Start alone, once, and on what the card shows: %s, %s coordinator, %s', async (_kind, running, origin, kind) => {
     coordinator = running;
     await ORIGINS[origin](kind);
     await waitFor(() => expect(cardStart(kind)).toBeEnabled());
     await settle();
     expect(started()).toEqual({ answers: 0, launches: 0 });
     expect(creates).toHaveLength(origin === 'a box item' ? 1 : 0);
+    expect(shownPicks(kind)).toEqual(ROW_SHOWN);
+    expect(shownRepositories(kind)).toEqual(['cowork']);
 
     const start = cardStart(kind);
     fireEvent.click(start);
@@ -273,7 +294,10 @@ describe('a work item’s first agent', () => {
     await waitFor(() => expect(launches()).toHaveLength(1));
     await settle();
     expect(started()).toEqual({ answers: 1, launches: 1 });
-    expect(answers[0]).toMatchObject({ ask: ASK, body: { decision: 'start', opened_seq: 12 } });
+    expect(answers[0]).toMatchObject({ ask: ASK, body: { decision: 'start', opened_seq: 12, pick: ROW_PICK } });
+    /* The opened ask holds the repository the card shows, so no Start saves another list. */
+    expect(state.open_asks[0].proposal?.repositories?.map(repository => repository.resource_id)).toEqual([RESOURCE.id]);
+    expect(patches).toEqual([]);
     /* The box's Create is its only one, and a to-do's Start makes its own. */
     expect(creates.map(request => request.coordinator_prepares)).toEqual(origin === 'an item the coordinator made' ? [] : [true]);
   });

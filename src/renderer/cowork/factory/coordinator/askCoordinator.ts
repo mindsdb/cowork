@@ -9,9 +9,7 @@
  * title, a note or a selection never reaches it.
  *
  * Capture shows its line only while the coordinator runs, isn't Stopped and
- * "Suggest each agent's picks" is on. A Codex tab Cowork watches at
- * `telemetry` takes no typed text, so its line waits in the send queue, and
- * Capture says so.
+ * "Suggest each agent's picks" is on.
  */
 import { useEffect, useState } from 'react';
 import { diagnostic } from '../../../../shared/diagnostics';
@@ -55,13 +53,11 @@ export async function askCoordinator({ sessionId, box, workItemId }: Coordinator
    types the prepare line into it once. A shell that runs no Claude Code tabs
    brings nothing. A coordinator that can't come or takes no line
    (coordinatorTakesLine) gets none and only logs why, since Plan's card
-   already waits for the user's Start. `watchLevel` reads a session's level
-   from the Inbox snapshot. */
-export async function prepareWithCoordinator({ projectId, workItemId, catalog, watchLevel }: {
+   already waits for the user's Start. */
+export async function prepareWithCoordinator({ projectId, workItemId, catalog }: {
   readonly projectId: string;
   readonly workItemId: string;
   readonly catalog: StartCatalog;
-  readonly watchLevel: (sessionId: string) => string | null;
 }): Promise<void> {
   if (!factoryLaunch.supportsHostedClaude()) return;
   /* No view owns this, so nothing aborts it. */
@@ -76,73 +72,62 @@ export async function prepareWithCoordinator({ projectId, workItemId, catalog, w
       return;
     }
     const { coordinator } = await readCoordinator(projectId, signal);
-    if (coordinator === null || !coordinatorTakesLine({ step, coordinator }, watchLevel(coordinator.session_id))) return;
+    if (coordinator === null || !coordinatorTakesLine({ step, coordinator })) return;
     await askCoordinator({ sessionId: coordinator.session_id, box: 'coordinator_prepare', workItemId });
   } catch (error) {
     diagnostic(LOGGER, 'WARNING', 'factory_coordinator_prepare_failed', error);
   }
 }
 
-/* What Capture's two buttons do for the project's coordinator: ask it
-   to suggest picks (`asks`), or queue that ask for a Codex tab that takes no
-   typed text yet (`queues`). Null: no line, and nothing typed. */
+/* The project's coordinator that Capture's two buttons ask to suggest
+   picks. Null: no line, and nothing typed. */
 export interface CaptureCoordinatorLine {
-  readonly kind: 'asks' | 'queues';
   readonly sessionId: string;
   /* The coordinator's name, such as coord-auth. */
   readonly name: string;
 }
 
-/* The line for the project's coordinator, from its read, the setting and the
-   coordinator's watch level. A Stopped coordinator, one that isn't running,
-   and the setting off give no line, and so does a read that fails. A sidecar
-   that predates the setting reads it as on. */
-export async function readCaptureCoordinatorLine(projectId: string, watchLevel: (sessionId: string) => string | null,
-  signal: AbortSignal): Promise<CaptureCoordinatorLine | null> {
+/* The line for the project's coordinator, from its read and the setting. A
+   Stopped coordinator, one that isn't running, and the setting off give no
+   line, and so does a read that fails. A sidecar that predates the setting
+   reads it as on. */
+export async function readCaptureCoordinatorLine(projectId: string, signal: AbortSignal): Promise<CaptureCoordinatorLine | null> {
   if (!factoryLaunch.supportsHostedClaude()) return null;
   const [{ coordinator }, settings] = await Promise.all([readCoordinator(projectId, signal), readWorkSettings(signal)]);
   if (coordinator === null || (settings.kind === 'settings' && !settings.settings.suggest_picks)) return null;
-  const read = { step: null, coordinator };
-  if (coordinatorTakesLine(read, watchLevel(coordinator.session_id))) {
-    return { kind: 'asks', sessionId: coordinator.session_id, name: coordinator.name };
-  }
-  /* The one coordinator that runs and takes no line is a Codex tab at
-     `telemetry`: the line waits in its queue. */
-  return coordinatorTakesLine(read, null) ? { kind: 'queues', sessionId: coordinator.session_id, name: coordinator.name } : null;
+  return coordinatorTakesLine({ step: null, coordinator }) ? { sessionId: coordinator.session_id, name: coordinator.name } : null;
 }
 
 export function sameCaptureLine(a: CaptureCoordinatorLine | null, b: CaptureCoordinatorLine | null): boolean {
-  return a === null || b === null ? a === b : a.kind === b.kind && a.sessionId === b.sessionId;
+  return a?.sessionId === b?.sessionId;
 }
 
-/* Capture's line for `projectId`, read as the box opens and when its project
-   changes, with the coordinator's watch level from the Inbox snapshot. Null
-   until the read answers. `confirm` reads it again as either button
-   goes: the click types the line only while it still says what the box
-   showed. */
+/* Capture's line for `projectId`, read as the box opens, when its project
+   changes, and when a coordinator joins the Inbox snapshot, as one that
+   starts while the box is open. Null until the read answers. `confirm`
+   reads it again as either button goes: the click types the line only while
+   it still says what the box showed. */
 export function useCaptureCoordinatorLine(projectId: string | null): {
   line: CaptureCoordinatorLine | null;
   confirm: (shown: CaptureCoordinatorLine) => Promise<boolean>;
 } {
   const snapshot = useInboxSnapshot();
-  const watchLevel = (sessionId: string) => snapshot?.sessions.find(row => row.session_id === sessionId)?.watch_level ?? null;
   const [read, setRead] = useState<{ projectId: string; line: CaptureCoordinatorLine | null } | null>(null);
-  const levels = JSON.stringify(snapshot?.sessions.filter(row => row.flow_agent === 'coordinator').map(row => [row.session_id, row.watch_level]) ?? []);
+  const coordinators = JSON.stringify(snapshot?.sessions.filter(row => row.flow_agent === 'coordinator').map(row => row.session_id) ?? []);
   useEffect(() => {
     if (projectId === null) return;
     const controller = new AbortController();
-    const known = new Map<string, string>(JSON.parse(levels));
-    readCaptureCoordinatorLine(projectId, sessionId => known.get(sessionId) ?? null, controller.signal).then(
+    readCaptureCoordinatorLine(projectId, controller.signal).then(
       line => { if (!controller.signal.aborted) setRead({ projectId, line }); },
       () => { if (!controller.signal.aborted) setRead({ projectId, line: null }); },
     );
     return () => controller.abort();
-  }, [projectId, levels]);
+  }, [projectId, coordinators]);
   const line = read !== null && read.projectId === projectId ? read.line : null;
   const confirm = async (shown: CaptureCoordinatorLine) => {
     if (projectId === null) return false;
     try {
-      return sameCaptureLine(await readCaptureCoordinatorLine(projectId, watchLevel, new AbortController().signal), shown);
+      return sameCaptureLine(await readCaptureCoordinatorLine(projectId, new AbortController().signal), shown);
     } catch {
       /* Capture said it would ask the coordinator, so the log says why no line went. */
       diagnostic(LOGGER, 'WARNING', 'factory_coordinator_line_unconfirmed');

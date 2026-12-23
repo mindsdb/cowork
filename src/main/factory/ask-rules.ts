@@ -15,8 +15,9 @@
  *   each known write of those servers in place of the wildcard, and the read
  *   gate below asks before each other tool that isn't a known read, so auto
  *   mode decides the reads (claudeAsks()). The write rules hold where a
- *   policy Cowork can't read turns hooks off. Where a settings file it reads
- *   can turn hooks off, the wildcards stay, since the gate is a hook.
+ *   policy Cowork can't read turns hooks off. Where anything Cowork reads
+ *   says that hooks may be off (launchHooksMayBeOff() in permission-keys.ts),
+ *   the wildcards stay, since the gate is a hook.
  * - `git push`.
  * - gh's writes, while gh's reads keep running. Whole groups ask
  *   (GH_ASK_GROUPS), and in the groups agents read, only the write
@@ -280,9 +281,9 @@ export function readGate(linearOrGitHubToolServers: readonly string[]): HookMatc
 /* How a Claude Code agent starts: the mode the launcher works out for it
    (the go's or the relaunch's, else the user's defaultMode), null for Claude
    Code's built-in mode; the `claude --version` read at the go, or null when
-   it gave none; whether a settings file can keep the launch's hooks from
-   running (hooksMayBeOff() in permission-keys.ts); and whether a settings
-   file disables auto mode (autoModeDisabled() there). */
+   it gave none; whether anything Cowork can see may keep the launch's hooks
+   from running (launchHooksMayBeOff() in permission-keys.ts); and whether a
+   settings file disables auto mode (autoModeDisabled() there). */
 export interface ClaudeStart {
   readonly mode: string | null;
   readonly claudeVersion: string | null;
@@ -291,8 +292,8 @@ export interface ClaudeStart {
 }
 
 /* Whether a PreToolUse gate in the launch's settings.json can hold: the
-   Claude Code takes the gate's onFailure, and no settings file can turn its
-   hooks off. isOlderVersion() comes from the shared module, as
+   Claude Code takes the gate's onFailure, and nothing Cowork can see may turn
+   its hooks off. isOlderVersion() comes from the shared module, as
    claudeCodeAtLeast()'s module would bring Electron into the Codex shell
    check, which imports this file. */
 export function gateHolds({ claudeVersion, hooksMayBeOff }: Pick<ClaudeStart, 'claudeVersion' | 'hooksMayBeOff'>): boolean {

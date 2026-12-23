@@ -505,7 +505,7 @@
     "emptyDescription": "확인이 필요한 예약 실행이 여기에 표시됩니다.",
     "loadFailed": "알림을 불러올 수 없습니다.",
     "sections": {
-      "needs": "확인 필요",
+      "needs": "응답 필요",
       "problems": "문제",
       "finished": "완료"
     },

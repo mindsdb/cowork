@@ -179,6 +179,7 @@ function yes(sessionId: string, overrides: GoCheckFields = {}): GoCheckAnswer {
     auto_memory_directory: null,
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n', files: [] }],
     sideload_locked: false,
+    hooks_locked: false,
     extra_folders: [],
     claude_trust: NO_CLAUDE_TRUST,
     library_folders: [],
@@ -205,7 +206,7 @@ const PREPARED: WorktreesResult = {
   },
 };
 
-const NO_KEYS: ClaudePermissionKeys = { settings: [], mcpServers: [], unreadable: [] };
+const NO_KEYS: ClaudePermissionKeys = { settings: [], mcpServers: [], unreadable: [], managedElsewhereStopsHooks: false };
 
 /* A Linear server the user configured, and one that is neither Linear nor
    GitHub, for the asks that follow the start mode. */
@@ -264,6 +265,7 @@ function relaunched(overrides: Partial<ClaudeRelaunchAnswer> = {}): ClaudeRelaun
     auto_memory_directory: null,
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n', files: [] }],
     sideload_locked: false,
+    hooks_locked: false,
     tab_open: true,
     ports: {},
     start_line: null,
@@ -450,7 +452,7 @@ function harness(options: HarnessOptions = {}): Harness {
       promptInput: vi.fn(() => ({ kind: 'clear' as const })), keyAgeMs: vi.fn(() => Infinity), inputMark: vi.fn(() => 0),
       keysSince: vi.fn(() => false),
       coworkEnterRefused: vi.fn(), watchTakeBack: vi.fn(() => () => {}), resize: vi.fn(), submitHeld: vi.fn(() => false),
-      stopKeysSince: vi.fn(() => false), userKeysSince: vi.fn(() => false), toolPending: vi.fn(() => false), coworkEnterSent: vi.fn(),
+      stopKeysSince: vi.fn(() => false), userKeysSince: vi.fn(() => false), toolPending: vi.fn(() => false), pendingTools: vi.fn(() => ({ waiting: () => false, writerTurnEnded: vi.fn() })), hooksSeen: vi.fn(() => true), coworkEnterSent: vi.fn(),
       coworkWordsPressedOut: vi.fn(),
     },
     readEditorMode: vi.fn(async () => 'normal' as const),
@@ -815,6 +817,22 @@ describe('Claude Code on MindsHub', () => {
     expect(lease.revoke).toHaveBeenCalledOnce();
   });
 
+  it('leaves the queued messages of an agent whose MindsHub access ended to its next Resume when the relaunch is refused', async () => {
+    const { prepare } = hosted();
+    const agentEnded = vi.fn();
+    const h = harness({ answer: { launch_mode: 'mindshub', project_id: 'project-1' },
+      relaunch: () => ({ ok: false, no: { kind: 'refused', code: 'branch_not_held', status: 409 } }),
+      overrides: { prepareHostedClaude: prepare, agentEnded } });
+    const launcher = createFactoryLauncher(h.deps);
+    expect((await launcher.launch('ask_1')).ok).toBe(true);
+    await launcher.revokeInferenceAccess();
+    agentEnded.mockClear();
+    expect(await launcher.resumeMindsHub(SESSION, 'own_login')).toEqual({ ok: false, reason: 'branch_not_held' });
+    expect(h.client.hostedTabExit).toHaveBeenLastCalledWith(SESSION, expect.objectContaining({ quitting: true, relaunching: true }), 41);
+    expect(agentEnded).toHaveBeenCalledExactlyOnceWith(SESSION, true);
+    expect(launcher.comesBack(SESSION)).toBe(true);
+  });
+
   it("restarts a running agent for its plan's go: ends the process with no ended card, resumes it, and hands the held go on", async () => {
     const heldPlanGo = vi.fn();
     const agentEnded = vi.fn();
@@ -964,7 +982,7 @@ describe('Claude Code on MindsHub', () => {
       { type: 'exit', sessionId: SESSION, exitCode: null, resumable: true },
     ]);
     expect(launcher.agents()[0]).toMatchObject({ sessionId: SESSION, running: false, resumable: true, planRestart: null });
-    expect(agentEnded).toHaveBeenCalledExactlyOnceWith(SESSION, true, true);
+    expect(agentEnded).toHaveBeenCalledExactlyOnceWith(SESSION, true);
   });
 
   it("leaves an agent whose restart's relaunch threw with Resume, and passes the error on", async () => {
@@ -976,7 +994,7 @@ describe('Claude Code on MindsHub', () => {
     await expect(launcher.restartAgent(SESSION, 41, PICKS)).rejects.toThrow('socket closed');
     expect(h.hosts[0].hangUps).toBe(1);
     expect(launcher.agents()[0]).toMatchObject({ sessionId: SESSION, running: false, resumable: true, planRestart: null });
-    expect(agentEnded).toHaveBeenCalledExactlyOnceWith(SESSION, true, true);
+    expect(agentEnded).toHaveBeenCalledExactlyOnceWith(SESSION, true);
   });
 
   it("resumes an agent whose restart failed, and hands the held go its relaunch answers on", async () => {
@@ -1013,7 +1031,7 @@ describe('Claude Code on MindsHub', () => {
     expect((await launcher.launch('ask_1')).ok).toBe(true);
     expect(await launcher.restartAgent(SESSION, 41, PICKS)).toMatchObject({ ended: true, result: { ok: false } });
     expect(h.events.filter(event => event.type === 'exit' && event.resumable)).toEqual([]);
-    expect(agentEnded).not.toHaveBeenCalledWith(SESSION, true, true);
+    expect(agentEnded).not.toHaveBeenCalledWith(SESSION, true);
   });
 
   it("shows a plan's go that was not typed on the launch it was for, while that launch runs", async () => {
@@ -1114,6 +1132,26 @@ describe('Claude Code on MindsHub', () => {
       .toEqual({ ok: false, reason: 'library_folder_overlaps_config', overlap });
     expect(ownRestored.hosts).toHaveLength(0);
   });
+
+  /* The sidecar's row already names the new launch, so its receipt says the
+     agent can still come back, and its queued messages wait. A quit's
+     receipt says no relaunch follows. */
+  it.each([[false, { relaunching: true }], [true, {}]] as const)(
+    'closes a Resume that opened no process with a receipt that keeps its queued messages, unless Cowork quits (%s)', async (quits, relaunching) => {
+      const preflight: LaunchPreflight = { ...READY, launch: { cliPath: '/Users/me/.local/bin/claude', tabEnv: { source: 'login_shell', env: {
+        PATH: '/usr/bin', HOME: '/Users/me', CLAUDE_CONFIG_DIR: '/Users/me/notes/claude',
+      } } } };
+      const h = harness({ preflight, relaunch: () => {
+        h.quitting = quits;
+        return { ok: true, answer: relaunched({ library_folders: ['/Users/me/notes'] }) };
+      } });
+      const launcher = createFactoryLauncher(h.deps);
+      expect((await launcher.resumeStopped(SESSION, { launchSeq: 41, harness: 'claude_code' })).ok).toBe(false);
+      expect(h.hosts).toHaveLength(0);
+      await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalledExactlyOnceWith(
+        SESSION, { quitting: true, exit_code: null, ...relaunching }, 42,
+      ));
+    });
 
   /* A guard: no store's sidecar saves Cowork's data folders as a Library
      folder (app_data_roots in cowork-server), but the check still reads a
@@ -1818,14 +1856,22 @@ describe('a launch on a yes', () => {
       });
 
       it('Start again on a waiting Claude Code tab stops at any other refusal and resumes nothing', async () => {
+        const agentEnded = vi.fn();
         const h = harness({
           signal: () => WAITING,
           relaunch: () => ({ ok: false, no: { kind: 'refused', code: 'branch_not_held', status: 409 } }),
         });
-        const launcher = createFactoryLauncher(h.deps);
+        const launcher = createFactoryLauncher({ ...h.deps, agentEnded });
         expect((await launcher.launch('ask_1')).ok).toBe(true);
         expect(await launcher.startAgain(SESSION)).toEqual({ ok: false, reason: 'branch_not_held' });
+        /* The stop says a relaunch follows, so its queued sends wait, and the
+           refusal leaves the agent to come back. */
+        expect(h.client.hostedTabExit).toHaveBeenCalledExactlyOnceWith(SESSION, expect.objectContaining({ quitting: true, relaunching: true }), 41);
+        expect(agentEnded).toHaveBeenCalledExactlyOnceWith(SESSION, true);
+        expect(launcher.comesBack(SESSION)).toBe(true);
         expect(h.client.relaunch).toHaveBeenCalledExactlyOnceWith(SESSION, expect.objectContaining({ intent: 'start_again' }), 41);
+        expect(await launcher.end(SESSION, [])).toEqual({ ok: true });
+        expect(launcher.comesBack(SESSION)).toBe(false);
       });
 
       it.each([
@@ -2320,6 +2366,10 @@ describe('a launch on a yes', () => {
     const file = (scope: 'managed' | 'local' | 'project' | 'user', defaultMode: ClaudePermissionMode | null, disablesAutoMode = false, disablesHooks = false) => ({
       scope, path: `/${scope}/settings.json`, enabledPlugins: {}, disablesAutoMode, disablesHooks, permissions: { defaultMode, allow: [], ask: [], deny: [] },
     });
+    /* READY with Claude Code's safe mode variable in the tab's login shell. */
+    const withSafeMode = (value: string): LaunchPreflight => ({ ...READY, launch: { cliPath: '/Users/me/.local/bin/claude', tabEnv: {
+      source: 'login_shell', env: { PATH: '/usr/bin', HOME: '/Users/me', CLAUDE_CODE_SAFE_MODE: value },
+    } } });
     const shown = async (settings: ClaudePermissionKeys['settings'], harnessVersion: string | null = READY.harnessVersion) => {
       const result = await createFactoryLauncher(harness({ keys: { ...NO_KEYS, settings }, preflight: { ...READY, harnessVersion } }).deps).launch('ask_1');
       if (!result.ok) throw new Error('expected a launch');
@@ -2355,11 +2405,18 @@ describe('a launch on a yes', () => {
         expect(await launched({ keys: keysWith([file('user', null, true)]), answer: { permission_mode: 'auto' } })).toEqual(EVERY_TOOL_ASKS);
       });
 
-      /* The read gate is a hook, so a settings file that can keep hooks from
-         running keeps the rules in auto mode too. */
+      /* The read gate is a hook, so whatever can keep hooks from running
+         keeps the rules in auto mode too. */
       it('keeps every Linear and GitHub tool asking in auto mode when a settings file can turn hooks off', async () => {
         expect(await launched({ keys: keysWith([file('user', null, false, true)]) })).toEqual(EVERY_TOOL_ASKS);
         expect(await launched({ keys: keysWith([file('user', 'auto'), file('managed', null, false, true)]) })).toEqual(EVERY_TOOL_ASKS);
+      });
+
+      it('keeps every Linear and GitHub tool asking in auto mode under a lock outside the settings files, or in safe mode', async () => {
+        expect(await launched({ keys: { ...keysWith([]), managedElsewhereStopsHooks: true } })).toEqual(EVERY_TOOL_ASKS);
+        expect(await launched({ keys: keysWith([]), answer: { hooks_locked: true } })).toEqual(EVERY_TOOL_ASKS);
+        expect(await launched({ keys: keysWith([]), preflight: withSafeMode('1') })).toEqual(EVERY_TOOL_ASKS);
+        expect(await launched({ keys: keysWith([]), answer: { hooks_locked: false }, preflight: withSafeMode('0') })).toEqual(AUTO_ASKS);
       });
 
       it('keeps every Linear and GitHub tool asking on a Claude Code too old for the gate, or one whose version went unread', async () => {
@@ -2370,29 +2427,34 @@ describe('a launch on a yes', () => {
     });
 
     /* The send gate follows no start mode: every launch and relaunch gets it,
-       or the deny rules where it can't hold. */
+       or the deny rules and --disallowedTools where it can't hold. */
     describe('the send gate', () => {
       /* Under the HOME of READY's login shell. */
       const DEFAULT_CONFIG = '/Users/me/.claude';
-      const sendGateOf = (settings: SessionSettings | Record<string, never>) => {
+      const sendGateOf = (settings: SessionSettings | Record<string, never>, args: readonly string[]) => {
         const { hooks, permissions, disableAllHooks, isolatePeerMachines } = settings as SessionSettings;
         const entry = hooks.PreToolUse!.find(({ matcher }) => matcher === SEND_GATE_MATCHER);
-        return { command: entry?.hooks[0].command, deny: permissions.deny, disableAllHooks, isolatePeerMachines };
+        return {
+          command: entry?.hooks[0].command, deny: permissions.deny, disallowedTools: flagValue(args, '--disallowedTools'),
+          disableAllHooks, isolatePeerMachines,
+        };
       };
       const gated = (tab: string, personal: string) => ({
         command: sendGateCommand(ACCOUNT_HOME, `${ACCOUNT_HOME}/factory/sessions/${SESSION}`, { tab, personal }),
-        deny: undefined, disableAllHooks: false, isolatePeerMachines: true,
+        deny: undefined, disallowedTools: undefined, disableAllHooks: false, isolatePeerMachines: true,
       });
-      const DENIED = { command: undefined, deny: ['SendMessage', 'SendFile'], disableAllHooks: undefined, isolatePeerMachines: undefined };
+      const DENIED = {
+        command: undefined, deny: ['SendMessage', 'SendFile'], disallowedTools: 'SendMessage,SendFile', disableAllHooks: undefined, isolatePeerMachines: true,
+      };
       const launched = async (options: HarnessOptions) => {
         const h = harness(options);
         expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
-        return sendGateOf(vi.mocked(h.deps.writeFolder).mock.calls[0][1].settings);
+        return sendGateOf(vi.mocked(h.deps.writeFolder).mock.calls[0][1].settings, h.hosts[0].started[0].args);
       };
       const restored = async (options: HarnessOptions, answer: Partial<ClaudeRelaunchAnswer> = {}) => {
         const h = harness({ ...options, relaunch: (sessionId) => ({ ok: true, answer: relaunched({ session_id: sessionId, ...answer }) }) });
         expect(await createFactoryLauncher(h.deps).relaunch(SESSION, { intent: 'restore', seq: 41, announce: false })).toEqual({ ok: true });
-        return sendGateOf(vi.mocked(h.deps.rewriteFolder).mock.calls[0][1].settings);
+        return sendGateOf(vi.mocked(h.deps.rewriteFolder).mock.calls[0][1].settings, h.hosts[0].started[0].args);
       };
 
       it('goes into a launch in every mode and into a relaunch', async () => {
@@ -2408,25 +2470,54 @@ describe('a launch on a yes', () => {
         expect(await restored({ preflight: MOVED_CONFIG }, { launch_mode: 'own_login', claude_config_dir: profile })).toEqual(gated(profile, TAB_CLAUDE_CONFIG));
       });
 
-      it("names the hosted tab's own config folder beside the user's on MindsHub", async () => {
+      describe('on MindsHub', () => {
         const hostedConfig = '/tmp/hosted-claude-config';
-        const prepareHostedClaude = vi.fn<NonNullable<FactoryLauncherDeps['prepareHostedClaude']>>(async ({ env }) => ({
-          lease: { token: 'session-only', baseUrl: 'http://127.0.0.1:47311/x', access: async () => 'active' as const, revoke: async () => {} },
-          telemetryChoice: 'cowork', env: { ...env, CLAUDE_CONFIG_DIR: hostedConfig },
-        }));
+        const prepareHostedClaude: NonNullable<FactoryLauncherDeps['prepareHostedClaude']> = async ({ env }) => {
+          const lease = { token: 'session-only', baseUrl: 'http://127.0.0.1:47311/x', access: async () => 'active' as const, revoke: async () => {} };
+          const hostedEnv = { ...env };
+          applyMindsHubEnvironment(hostedEnv, lease, hostedConfig, true);
+          return { lease, telemetryChoice: 'cowork', env: hostedEnv };
+        };
         const answer = { launch_mode: 'mindshub', project_id: 'project-1' } as const;
-        expect(await launched({ answer, overrides: { prepareHostedClaude } })).toEqual(gated(hostedConfig, DEFAULT_CONFIG));
-        expect(await restored({ overrides: { prepareHostedClaude } }, answer)).toEqual(gated(hostedConfig, DEFAULT_CONFIG));
+
+        it("names the hosted tab's own config folder beside the user's", async () => {
+          expect(await launched({ answer, overrides: { prepareHostedClaude } })).toEqual(gated(hostedConfig, DEFAULT_CONFIG));
+          expect(await restored({ overrides: { prepareHostedClaude } }, answer)).toEqual(gated(hostedConfig, DEFAULT_CONFIG));
+        });
+
+        /* The hosted tab goes without the shell's safe mode variable
+           (applyMindsHubEnvironment()), so its hooks run. */
+        it("holds while the user's shell sets safe mode, which the hosted tab doesn't get", async () => {
+          const options: HarnessOptions = { preflight: withSafeMode('1'), overrides: { prepareHostedClaude } };
+          expect(await launched({ ...options, answer })).toEqual(gated(hostedConfig, DEFAULT_CONFIG));
+          for (const conversation_empty of [false, true]) {
+            expect(await restored(options, { ...answer, conversation_empty })).toEqual(gated(hostedConfig, DEFAULT_CONFIG));
+          }
+        });
       });
 
       it('gives way to the deny rules when hooks can be turned off or Claude Code is too old', async () => {
         for (const options of [
           { keys: { ...NO_KEYS, settings: [file('user', null, false, true)] } },
+          { keys: { ...NO_KEYS, managedElsewhereStopsHooks: true } }, { preflight: withSafeMode('true') },
           { preflight: { ...READY, harnessVersion: '2.1.294' } }, { preflight: { ...READY, harnessVersion: null } },
         ]) {
           expect(await launched(options)).toEqual(DENIED);
-          expect(await restored(options)).toEqual(DENIED);
+          for (const conversation_empty of [false, true]) expect(await restored(options, { conversation_empty })).toEqual(DENIED);
         }
+      });
+
+      it('gives way to the deny rules when the last managed settings report locks hooks, and holds when it doesn’t', async () => {
+        expect(await launched({ answer: { hooks_locked: true } })).toEqual(DENIED);
+        expect(await launched({ answer: { hooks_locked: false } })).toEqual(gated(DEFAULT_CONFIG, DEFAULT_CONFIG));
+        for (const conversation_empty of [false, true]) {
+          expect(await restored({}, { conversation_empty, hooks_locked: true })).toEqual(DENIED);
+          expect(await restored({}, { conversation_empty, hooks_locked: false })).toEqual(gated(DEFAULT_CONFIG, DEFAULT_CONFIG));
+        }
+      });
+
+      it('holds in a tab whose safe mode variable is off', async () => {
+        for (const value of ['0', 'false', '']) expect(await launched({ preflight: withSafeMode(value) }), value).toEqual(gated(DEFAULT_CONFIG, DEFAULT_CONFIG));
       });
 
       it('writes the helper again before the folder of each start, and fails the start when it can’t', async () => {
@@ -3384,7 +3475,8 @@ describe('a running agent', () => {
 
   it("hands each chunk the user types to the redirect counter as the user's own", async () => {
     const { h, launcher } = await running();
-    expect(h.deps.redirects.forget).toHaveBeenCalledWith(SESSION);
+    /* With the version of the Claude Code the tab runs. */
+    expect(h.deps.redirects.forget).toHaveBeenCalledWith(SESSION, '2.1.335');
     launcher.write(SESSION, 'retry the sync job');
     launcher.write(SESSION, '\r');
     launcher.write('unknown', '\r');
@@ -3859,6 +3951,13 @@ describe("a running agent's typing terminal", () => {
     vi.mocked(h.deps.redirects.toolPending).mockReturnValue(true);
     expect(terminal?.toolPending()).toBe(true);
     expect(h.deps.redirects.toolPending).toHaveBeenLastCalledWith(SESSION);
+    const waits = { waiting: () => true, writerTurnEnded: vi.fn() };
+    vi.mocked(h.deps.redirects.pendingTools).mockReturnValue(waits);
+    expect(terminal?.pendingTools()).toBe(waits);
+    expect(h.deps.redirects.pendingTools).toHaveBeenLastCalledWith(SESSION);
+    vi.mocked(h.deps.redirects.hooksSeen).mockReturnValue(false);
+    expect(terminal?.hooksSeen()).toBe(false);
+    expect(h.deps.redirects.hooksSeen).toHaveBeenLastCalledWith(SESSION);
     await terminal?.write('fix the intro');
     await terminal?.write('\r');
     expect(host.receipted).toEqual(['fix the intro', '\r']);
@@ -4161,7 +4260,7 @@ describe("a running agent's typing terminal", () => {
     expect(restored.mock.calls).toEqual([[new Date(1_000), 'restored'], [new Date(1_500), 'stopped']]);
     const hook: ClaudeHookSeen = {
       event: 'UserPromptSubmit', notificationType: null, source: null, reason: null, via: null, toolName: null, toolUseId: null,
-      toolCall: null, agentId: null, startedAt: 900, promptHead: 'ts1',
+      toolCall: null, agentId: null, startedAt: 900, promptHead: 'ts1', peerPrompt: false,
     };
     launcher.claudeHook(SESSION, hook);
     launcher.claudeHook(SESSION, { ...hook, agentId: 'a1' });
@@ -4353,7 +4452,7 @@ describe('a relaunch', () => {
           expect(h.hosts).toHaveLength(1);
           expect(h.order).toEqual(['relaunch', 'hostedTabExit']);
           expect(h.deps.sideload.deliver).not.toHaveBeenCalled();
-          expect(h.client.hostedTabExit).toHaveBeenLastCalledWith(SESSION, { quitting: true, exit_code: null }, 42);
+          expect(h.client.hostedTabExit).toHaveBeenLastCalledWith(SESSION, { quitting: true, exit_code: null, relaunching: true }, 42);
           expectLibraryFolderStopLogged(warn, folder);
           expect(warn.mock.calls.map(([line]) => JSON.parse(String(line))))
             .toContainEqual(expect.objectContaining({ event: 'factory_relaunch_failed', relaunch_reason: 'library_folder_overlaps_config' }));
@@ -4809,7 +4908,7 @@ describe('a relaunch', () => {
           .toEqual({ ok: false, reason: 'library_folder_overlaps_config', overlap: NOTES_OVERLAP });
         expect(h.deps.rewriteFolder).not.toHaveBeenCalled();
         expect(h.hosts).toHaveLength(1);
-        expect(h.client.hostedTabExit).toHaveBeenLastCalledWith(SESSION, { quitting: true, exit_code: null }, 42);
+        expect(h.client.hostedTabExit).toHaveBeenLastCalledWith(SESSION, { quitting: true, exit_code: null, relaunching: true }, 42);
         expectLibraryFolderStopLogged(warn, '/Users/me/notes');
       } finally {
         warn.mockRestore();
@@ -4911,7 +5010,7 @@ describe('a relaunch', () => {
     vi.mocked(h.deps.restoreWorktrees).mockResolvedValueOnce({ ok: false, status: 0, error: 'timed_out', git: null, detail: null });
     const launcher = createFactoryLauncher(h.deps);
     expect(await launcher.relaunch(SESSION, { intent: 'restore', announce: false, seq: 41 })).toEqual({ ok: false, reason: 'restore_timed_out' });
-    expect(h.client.hostedTabExit).toHaveBeenCalledExactlyOnceWith(SESSION, { quitting: true, exit_code: null }, 42);
+    expect(h.client.hostedTabExit).toHaveBeenCalledExactlyOnceWith(SESSION, { quitting: true, exit_code: null, relaunching: true }, 42);
     const printed = warn.mock.calls.map(([line]) => JSON.parse(String(line))).filter((event) => event.event === 'factory_relaunch_failed');
     expect(printed).toEqual([expect.objectContaining({ session_id: SESSION, intent: 'restore', relaunch_reason: 'restore_timed_out' })]);
     expect(printed[0]).not.toHaveProperty('status_code');
@@ -4927,7 +5026,7 @@ describe('a relaunch', () => {
     });
     const launcher = createFactoryLauncher(h.deps);
     expect(await launcher.relaunch(SESSION, { intent: 'restore', announce: false, seq: 41 })).toEqual({ ok: false, reason: 'restore_session_not_found' });
-    expect(h.client.hostedTabExit).toHaveBeenCalledExactlyOnceWith(SESSION, { quitting: true, exit_code: null }, 42);
+    expect(h.client.hostedTabExit).toHaveBeenCalledExactlyOnceWith(SESSION, { quitting: true, exit_code: null, relaunching: true }, 42);
   });
 
   it('launches in the folders a restore put back though their setup failed, and logs the failure', async () => {
@@ -4990,7 +5089,7 @@ describe('a relaunch', () => {
     expect(h.deps.restoreWorktrees).not.toHaveBeenCalled();
     expect(h.client.registerTokens).not.toHaveBeenCalled();
     expect(h.hosts).toEqual([]);
-    expect(h.client.hostedTabExit).toHaveBeenCalledExactlyOnceWith(SESSION, { quitting: true, exit_code: null }, 42);
+    expect(h.client.hostedTabExit).toHaveBeenCalledExactlyOnceWith(SESSION, { quitting: true, exit_code: null, relaunching: true }, 42);
     expect(h.events).toEqual([{ type: 'extra_folder_unavailable', notice: { sessionId: SESSION, folder: NOTES } }]);
     expect(launcher.extraFoldersUnavailable()).toEqual([{ sessionId: SESSION, folder: NOTES }]);
     const printed = warn.mock.calls.map(([line]) => JSON.parse(String(line)));
@@ -5293,7 +5392,7 @@ describe('a relaunch', () => {
     expect(h.client.hostedTabExit).not.toHaveBeenCalled();
     scope = 'account:org';
     await launcher.reregisterTokens();
-    expect(h.client.hostedTabExit).toHaveBeenCalledExactlyOnceWith(SESSION, { quitting: true, exit_code: null }, 42);
+    expect(h.client.hostedTabExit).toHaveBeenCalledExactlyOnceWith(SESSION, { quitting: true, exit_code: null, relaunching: true }, 42);
   });
 
   it('stops a claude that never reports its pid, and closes the new launch', async () => {
@@ -5445,34 +5544,33 @@ describe("the send queue's agentEnded hook", () => {
     return { h, launcher, host: h.hosts[0], agentEnded };
   }
 
-  it('says resumable for an exit Cowork did not ask for, which comes back with Resume', async () => {
+  it('says the agent comes back after an exit Cowork did not ask for, which offers Resume', async () => {
     const { h, launcher, host, agentEnded } = await hooked();
     expect(launcher.endedForGood(SESSION)).toBe(false);
     host.post({ type: 'exit', exitCode: 1 });
     await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalled());
-    expect(agentEnded).toHaveBeenCalledExactlyOnceWith(SESSION, true, true);
+    expect(agentEnded).toHaveBeenCalledExactlyOnceWith(SESSION, true);
     expect(launcher.endedForGood(SESSION)).toBe(false);
     expect(await launcher.end(SESSION, [])).toEqual({ ok: true });
-    expect(agentEnded).toHaveBeenLastCalledWith(SESSION, false, false);
+    expect(agentEnded).toHaveBeenLastCalledWith(SESSION, false);
     expect(launcher.endedForGood(SESSION)).toBe(true);
   });
 
-  it('says not resumable for a clean exit 0, which ends the agent for good', async () => {
+  it('says a clean exit 0 ends the agent for good', async () => {
     const { h, launcher, host, agentEnded } = await hooked();
     host.post({ type: 'exit', exitCode: 0 });
     await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalled());
-    expect(agentEnded).toHaveBeenCalledExactlyOnceWith(SESSION, false, false);
+    expect(agentEnded).toHaveBeenCalledExactlyOnceWith(SESSION, false);
     expect(launcher.endedForGood(SESSION)).toBe(true);
     expect(launcher.endedForGood('7c1d2e3f-4a5b-4c6d-8e7f-901a2b3c4d5e')).toBe(false);
   });
 
-  it('says not resumable once the sidecar recorded End agent, and never resumable for the exit that follows', async () => {
+  it('says End agent ends it for good once the sidecar recorded that, and never that it comes back at the exit that follows', async () => {
     const { h, launcher, agentEnded } = await hooked();
     expect(await launcher.end(SESSION, [])).toEqual({ ok: true });
     await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalled());
-    expect(agentEnded).toHaveBeenCalledWith(SESSION, false, false);
-    expect(agentEnded).not.toHaveBeenCalledWith(SESSION, true, expect.anything());
-    expect(agentEnded).not.toHaveBeenCalledWith(SESSION, expect.anything(), true);
+    expect(agentEnded).toHaveBeenCalledWith(SESSION, false);
+    expect(agentEnded).not.toHaveBeenCalledWith(SESSION, true);
     expect(launcher.endedForGood(SESSION)).toBe(true);
   });
 
@@ -5532,7 +5630,7 @@ describe('the send queue over the launcher', () => {
       sidecar,
       storeSidecar: () => sidecar,
       typing: {
-        screen: async () => ({ turn: null, dialog: false, clear: true, boxText: false, blocker: null, unread: null }),
+        screen: async () => ({ turn: null, dialog: false, clear: true, boxText: false, toolWaits: false, blocker: null, unread: null }),
         typeTray: async ({ answer }) => {
           typed.push(answer.send_id);
           return { kind: 'typed', sendId: answer.send_id, agentName: answer.agent_name, state: 'typed' };
@@ -5540,7 +5638,8 @@ describe('the send queue over the launcher', () => {
         typeText: async () => ({ kind: 'not_typed' }),
       },
       terminal: (sessionId) => launcher.typingTerminal(sessionId),
-      resumable: (sessionId) => launcher.agents().some((agent) => agent.sessionId === sessionId && agent.resumable === true),
+      comesBack: (sessionId) => launcher.comesBack(sessionId),
+      trustStep: (sessionId) => launcher.runsTrustStep(sessionId),
       readAgent: async () => null,
       clock: {
         now: () => 0,
@@ -5583,7 +5682,7 @@ describe('the send queue over the launcher', () => {
     join('ts_2');
     host.post({ type: 'exit', exitCode: 1 });
     await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalled());
-    await vi.waitFor(() => expect(queue.waiting(SESSION)).toBe('stopped'));
+    await vi.waitFor(() => expect(queue.waiting(SESSION)).toEqual({ reason: 'stopped' }));
     for (let i = 0; i < 3; i += 1) await poll();
     expect(released).toEqual([]);
     expect(queue.snapshot().queues[0].items.map((item) => [item.id, item.reason])).toEqual([['ts_1', 'stopped'], ['ts_2', 'stopped']]);
@@ -5773,7 +5872,7 @@ describe('End agent on a launch that has no confirmed tab yet', () => {
     expect(agentEnded).not.toHaveBeenCalled();
     h.client.putHostedTab.mockResolvedValue({ ok: true, replacedSession: 'old-coordinator' });
     await launcher.reregisterTokens();
-    expect(agentEnded).toHaveBeenCalledExactlyOnceWith('old-coordinator', false, false);
+    expect(agentEnded).toHaveBeenCalledExactlyOnceWith('old-coordinator', false);
     expect(h.client.endSession).not.toHaveBeenCalled();
     expect(launcher.agents().map(agent => agent.sessionId)).toContain(SESSION);
   });
@@ -7339,6 +7438,26 @@ describe('a Codex tab', () => {
     };
   }
 
+  it.each(['restore', 'resume'] as const)('replaces an older conversation’s folders under read-only on %s', async (intent) => {
+    for (const folders of [[NOTES], []]) {
+      const { h, codex, launcher } = codexHarness({
+        relaunch: (id) => ({ ok: true, answer: codexRelaunched({
+          session_id: id, harness_session_id: CODEX_CONVERSATION, flow_agent: 'build',
+          extra_dirs: [], extra_folders: folders, ask_first: false,
+        }) }),
+      });
+      const own = folders.length ? ['/Users/me/personal'] : [];
+      vi.mocked(codex.config).mockImplementation(async (_env, folder) => codexConfig(folder, { writableRoots: own }));
+      expect(await launcher.relaunch(SESSION, { intent, harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
+      const { args } = h.hosts[0].started[0];
+      expect([args[0], args.at(-1)]).toEqual(['resume', CODEX_CONVERSATION]);
+      expect(args.slice(args.indexOf('--sandbox'), args.indexOf('--sandbox') + 4)).toEqual(ASK_FIRST);
+      expect(args).toContain(rootsArg(...own, ...folders));
+      expect(args).not.toContain('--add-dir');
+      expect(launcher.typingTerminal(SESSION)?.planGoCommand()).toBe('/permissions :workspace --approval-policy=on-request --reviewer=user ');
+    }
+  });
+
   it('asks nothing about Claude Code setup on a Codex go, even one that names a hosted project', async () => {
     const setup = vi.fn(async () => true);
     const { h, launcher } = codexHarness({ codex: codexDeps({ hooks: 'trusted' }), overrides: { hostedSetupUnfinished: setup } });
@@ -8061,12 +8180,16 @@ describe('a Codex tab', () => {
     const agentEnded = vi.fn();
     const { h, launcher } = codexHarness({ codex: codexDeps({ hooks: 'untrusted' }), overrides: { agentEnded } });
     await launcher.launch('ask_1', undefined, { harness: 'codex_tab' });
+    expect(launcher.typingTerminal(SESSION)).toBeNull();
+    expect([launcher.comesBack(SESSION), launcher.runsTrustStep(SESSION)]).toEqual([true, true]);
     h.hosts[0].post({ type: 'exit', exitCode: 0 });
     await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalled());
-    expect(agentEnded).toHaveBeenCalledExactlyOnceWith(SESSION, false, true);
+    expect(agentEnded).toHaveBeenCalledExactlyOnceWith(SESSION, true);
     expect(launcher.endedForGood(SESSION)).toBe(false);
+    expect([launcher.comesBack(SESSION), launcher.runsTrustStep(SESSION)]).toEqual([true, false]);
     expect(await launcher.end(SESSION, null)).toEqual({ ok: true });
-    expect(agentEnded).toHaveBeenLastCalledWith(SESSION, false, false);
+    expect(agentEnded).toHaveBeenLastCalledWith(SESSION, false);
+    expect([launcher.comesBack(SESSION), launcher.runsTrustStep(SESSION)]).toEqual([false, false]);
     expect(launcher.agents()[0]).toMatchObject({ trustStep: true, running: false });
     expect(launcher.endedForGood(SESSION)).toBe(true);
   });
@@ -8077,8 +8200,8 @@ describe('a Codex tab', () => {
     await launcher.launch('ask_1', undefined, { harness: 'codex_tab' });
     expect(launcher.endedForGood(SESSION)).toBe(false);
     expect(await launcher.end(SESSION, null)).toEqual({ ok: true });
-    expect(agentEnded).toHaveBeenCalledWith(SESSION, false, false);
-    expect(agentEnded).not.toHaveBeenCalledWith(SESSION, expect.anything(), true);
+    expect(agentEnded).toHaveBeenCalledWith(SESSION, false);
+    expect(agentEnded).not.toHaveBeenCalledWith(SESSION, true);
     expect(launcher.endedForGood(SESSION)).toBe(true);
   });
 
@@ -8127,6 +8250,19 @@ describe('a Codex tab', () => {
     expect(codex.installShellHelper).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps the queued messages of a trust step whose Start again the sidecar refused after the stop', async () => {
+    const agentEnded = vi.fn();
+    const { codex, launcher } = codexHarness({
+      codex: codexDeps({ hooks: 'untrusted' }), overrides: { agentEnded },
+      relaunch: () => ({ ok: false, no: { kind: 'refused', code: 'branch_not_held', status: 409 } }),
+    });
+    await launcher.launch('ask_1', undefined, { harness: 'codex_tab' });
+    vi.mocked(codex.hookTrust).mockResolvedValue('trusted');
+    expect(await launcher.startAgain(SESSION)).toEqual({ ok: false, reason: 'branch_not_held' });
+    expect(agentEnded).toHaveBeenCalledExactlyOnceWith(SESSION, true);
+    expect([launcher.comesBack(SESSION), launcher.runsTrustStep(SESSION)]).toEqual([true, false]);
+  });
+
   it.each([['untrusted', 'hooks_untrusted'], ['not_listed', 'hooks_not_listed'], ['unread', 'hooks_unread']] as const)(
     'refuses Start again while Codex says %s of Cowork’s hooks, and keeps the trust step’s Codex open to trust them',
     async (hooks, reason) => {
@@ -8151,7 +8287,7 @@ describe('a Codex tab', () => {
     await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalled());
     expect(await launcher.startAgain(SESSION)).toEqual({ ok: true });
     expect(h.client.relaunch).toHaveBeenCalledExactlyOnceWith(SESSION, { intent: 'resume', harness_version: '0.174.0', telemetry: 'cowork' }, 41);
-    expect(h.hosts[1].started[0].args).toEqual(codexTrustArgs({ accountHome: ACCOUNT_HOME, askServers: ASK_SERVERS, apps: [], askFirst: [] }));
+    expect(h.hosts[1].started[0].args).toEqual(codexTrustArgs({ accountHome: ACCOUNT_HOME, askServers: ASK_SERVERS, apps: [], askFirst: ASK_FIRST }));
     expect(launcher.agents()[0]).toMatchObject({ trustStep: true, running: true });
     expect(codex.hookTrust).toHaveBeenCalledTimes(2);
   });
@@ -8268,7 +8404,7 @@ describe('a Codex tab', () => {
     });
     expect(await launcher.startAgain(SESSION, { launchSeq: 43, intent: 'resume' })).toEqual({ ok: true });
     expect(h.client.relaunch).toHaveBeenCalledExactlyOnceWith(SESSION, { intent: 'resume', harness_version: '0.174.0', telemetry: 'cowork' }, 43);
-    expect(h.hosts[0].started[0].args).toEqual(codexTrustArgs({ accountHome: ACCOUNT_HOME, askServers: ASK_SERVERS, apps: [], askFirst: [] }));
+    expect(h.hosts[0].started[0].args).toEqual(codexTrustArgs({ accountHome: ACCOUNT_HOME, askServers: ASK_SERVERS, apps: [], askFirst: ASK_FIRST }));
     expect(vi.mocked(h.client.putHostedTab).mock.calls[0][1].trust_step).toBe(true);
     h.hosts[0].post({ type: 'exit', exitCode: 0 });
     await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalledWith(SESSION, { quitting: false, exit_code: 0, pid: 4242 }, 44));
@@ -8293,7 +8429,7 @@ describe('a Codex tab', () => {
     });
     expect(await launcher.startAgain(SESSION, { launchSeq: 43, intent: 'start_again' })).toEqual({ ok: true });
     expect(h.client.relaunch).toHaveBeenCalledExactlyOnceWith(SESSION, { intent: 'resume', harness_version: '0.174.0', telemetry: 'cowork' }, 43);
-    expect(h.hosts[0].started[0].args).toEqual(codexTrustArgs({ accountHome: ACCOUNT_HOME, askServers: ASK_SERVERS, apps: [], askFirst: [] }));
+    expect(h.hosts[0].started[0].args).toEqual(codexTrustArgs({ accountHome: ACCOUNT_HOME, askServers: ASK_SERVERS, apps: [], askFirst: ASK_FIRST }));
     h.hosts[0].post({ type: 'exit', exitCode: 0 });
     await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalledWith(SESSION, { quitting: false, exit_code: 0, pid: 4242 }, 44));
     vi.mocked(codex.hookTrust).mockResolvedValue('trusted');
@@ -8608,7 +8744,7 @@ describe('a Codex tab', () => {
       expect(restored.codex.writeRules).not.toHaveBeenCalled();
       expect(restored.h.deps.rewriteFolder).not.toHaveBeenCalled();
       expect(restored.h.hosts).toEqual([]);
-      expect(restored.h.client.hostedTabExit).toHaveBeenLastCalledWith(SESSION, { quitting: true, exit_code: null }, 42);
+      expect(restored.h.client.hostedTabExit).toHaveBeenLastCalledWith(SESSION, { quitting: true, exit_code: null, relaunching: true }, 42);
       const again = codexHarness({
         relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, start_line: 'Start work item 00000012.', ...library }) }),
         overrides: { preflight: async () => MOVED_CODEX },
@@ -8641,9 +8777,7 @@ describe('a Codex tab', () => {
       expect(await restored.launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
     });
 
-    /* A restore the check stopped keeps a notice for the restore card, as a
-       missing extra folder does, until the agent comes back or ends. */
-    it('keeps a restore notice for a Codex tab the check stopped until it comes back', async () => {
+    it('keeps the Library overlap notice until the Codex folder checks pass', async () => {
       let library = [TAB_CODEX_HOME];
       const overlap = { libraryFolder: TAB_CODEX_HOME, configFolder: TAB_CODEX_HOME };
       const { h, launcher } = codexHarness({
@@ -8656,6 +8790,26 @@ describe('a Codex tab', () => {
       expect(launcher.extraFoldersUnavailable()).toEqual([{ sessionId: SESSION, overlap }]);
       library = [];
       expect(await launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
+      expect(launcher.extraFoldersUnavailable()).toEqual([]);
+    });
+
+    it('drops the old Library notice when Codex refuses the repaired restore before registration finishes', async () => {
+      let library = [TAB_CODEX_HOME];
+      const { launcher } = codexHarness({
+        relaunch: (id, _body, seq) => ({ ok: true, answer: codexRelaunched({
+          session_id: id, launch_seq: seq + 1, library_folders: library, harness_session_id: CODEX_CONVERSATION,
+        }) }),
+        overrides: { preflight: async () => MOVED_CODEX },
+        host: () => new FakeHost(self => {
+          self.post({ type: 'started', pid: 4242 });
+          self.post({ type: 'exit', exitCode: 1 });
+        }),
+      });
+      const retry = (seq: number) => launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq });
+      expect(await retry(41)).toMatchObject({ reason: 'library_folder_overlaps_config' });
+      expect(launcher.extraFoldersUnavailable()).toHaveLength(1);
+      library = [];
+      expect(await retry(42)).toEqual({ ok: false, reason: 'exited' });
       expect(launcher.extraFoldersUnavailable()).toEqual([]);
     });
 
@@ -8674,6 +8828,69 @@ describe('a Codex tab', () => {
       expect(h.hosts).toHaveLength(1);
       expect(restored.h.hosts).toHaveLength(1);
     });
+  });
+
+  it('clears a repaired folder notice even if setup then closes the Codex launch before spawn', async () => {
+    let missing = true;
+    const { h, launcher } = codexHarness({
+      relaunch: (id, _body, seq) => ({ ok: true, answer: codexRelaunched({
+        session_id: id, launch_seq: seq + 1, extra_folders: [NOTES], harness_session_id: CODEX_CONVERSATION,
+      }) }),
+      overrides: { folderExists: async path => !missing || path !== NOTES },
+    });
+    const retry = (seq: number) => launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq });
+    for (const seq of [41, 42]) {
+      expect(await retry(seq)).toMatchObject({ reason: 'extra_folder_unavailable' });
+      expect(launcher.extraFoldersUnavailable()).toEqual([{ sessionId: SESSION, folder: NOTES }]);
+    }
+    missing = false;
+    vi.mocked(h.deps.rewriteFolder).mockResolvedValueOnce({ ok: false, reason: 'unsafe_folder', detail: 'a link' });
+    expect(await retry(43)).toEqual({ ok: false, reason: 'files_failed' });
+    expect(h.client.hostedTabExit).toHaveBeenLastCalledWith(SESSION, { quitting: false, exit_code: null }, 44);
+    expect(launcher.extraFoldersUnavailable()).toEqual([]);
+    expect(launcher.resumeProcess(SESSION)).toBeNull();
+  });
+
+  it('uses the latest closed launch for the note while retaining the earlier Codex terminal', async () => {
+    let scope = 'one';
+    const { h, launcher } = codexHarness({
+      relaunch: (id, _body, seq) => ({ ok: true, answer: codexRelaunched({
+        session_id: id, launch_seq: seq + 1, harness_session_id: CODEX_CONVERSATION,
+      }) }),
+      overrides: { currentScope: () => scope },
+    });
+    expect(await launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
+    h.hosts[0].post({ type: 'exit', exitCode: 1 });
+    await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalledOnce());
+    const retry = (seq: number) => launcher.relaunch(SESSION, {
+      intent: 'resume', harness: 'codex_tab', announce: false, seq, confirmationCurrent: () => true,
+    });
+    vi.mocked(h.deps.rewriteFolder).mockResolvedValueOnce({ ok: false, reason: 'unsafe_folder', detail: 'a link' });
+    expect(await retry(42)).toEqual({ ok: false, reason: 'files_failed' });
+    expect(launcher.resumeProcess(SESSION)).toMatchObject({ info: { running: false, launchSeq: 42 }, resumeSeq: 43 });
+    scope = 'two';
+    expect(launcher.resumeProcess(SESSION)).toBeNull();
+    scope = 'one';
+    expect(await retry(42)).toEqual({ ok: false, reason: 'stale_launch' });
+    expect(h.client.relaunch).toHaveBeenCalledTimes(2);
+    expect(await retry(43)).toEqual({ ok: true, codexLaunchSeq: 44 });
+    expect(launcher.resumeProcess(SESSION)).toMatchObject({ info: { running: true, launchSeq: 44 }, resumeSeq: 44 });
+  });
+
+  it('identifies the retained terminal of a Codex process that exits during a confirmed resume', async () => {
+    const { launcher } = codexHarness({
+      relaunch: id => ({ ok: true, answer: codexRelaunched({ session_id: id, harness_session_id: CODEX_CONVERSATION }) }),
+      host: () => new FakeHost(self => {
+        self.post({ type: 'started', pid: 4242 });
+        self.post({ type: 'data', data: 'Could not resume the conversation' });
+        self.post({ type: 'exit', exitCode: 1 });
+      }),
+    });
+    expect(await launcher.relaunch(SESSION, {
+      intent: 'resume', harness: 'codex_tab', announce: false, seq: 41, confirmationCurrent: () => true,
+    })).toEqual({ ok: false, reason: 'exited', codexLaunchSeq: 42 });
+    expect(launcher.resumeProcess(SESSION)).toMatchObject({ info: { launchSeq: 42, running: false, resumable: true }, resumeSeq: 42 });
+    expect(launcher.page(SESSION, 0)?.items).toEqual([{ seq: 1, data: 'Could not resume the conversation' }]);
   });
 
   it('starts no Codex tab when an extra folder is gone, and names the folder to the window', async () => {
@@ -8702,7 +8919,7 @@ describe('a Codex tab', () => {
     vi.mocked(codex.config).mockImplementation(async (_env, folder) => codexConfig(folder, { folderTrust: folder === null ? null : 'untrusted' }));
     expect(await launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: false, reason: 'checks' });
     expect(codex.config).toHaveBeenLastCalledWith(expect.anything(), { cwd: WORKTREE, mainCheckoutRoot: '/Users/me/src/repo' });
-    expect(h.client.hostedTabExit).toHaveBeenCalledExactlyOnceWith(SESSION, { quitting: true, exit_code: null }, 42);
+    expect(h.client.hostedTabExit).toHaveBeenCalledExactlyOnceWith(SESSION, { quitting: true, exit_code: null, relaunching: true }, 42);
     expect(h.deps.restoreWorktrees).not.toHaveBeenCalled();
     expect(h.client.registerTokens).not.toHaveBeenCalled();
     expect(codex.writeRules).not.toHaveBeenCalled();
@@ -8757,7 +8974,7 @@ describe('a Codex tab', () => {
       relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, trust_step: true }) }),
     });
     await launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 });
-    expect(h.hosts[0].started[0].args).toEqual(codexTrustArgs({ accountHome: ACCOUNT_HOME, askServers: ASK_SERVERS, apps: [], askFirst: [] }));
+    expect(h.hosts[0].started[0].args).toEqual(codexTrustArgs({ accountHome: ACCOUNT_HOME, askServers: ASK_SERVERS, apps: [], askFirst: ASK_FIRST }));
     expect(launcher.agents()[0]).toMatchObject({ trustStep: true });
     /* The sidecar's own trust step still owes its start line. */
     expect(launcher.agents()[0].resumesConversation).toBeUndefined();
@@ -8772,7 +8989,7 @@ describe('a Codex tab', () => {
       });
       expect(await launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
       expect(codex.hookTrust).toHaveBeenCalledExactlyOnceWith({ codexPath: CODEX, env: expect.objectContaining({ PATH: '/usr/bin' }), accountHome: ACCOUNT_HOME });
-      expect(h.hosts[0].started[0].args).toEqual(codexTrustArgs({ accountHome: ACCOUNT_HOME, askServers: ASK_SERVERS, apps: [], askFirst: [] }));
+      expect(h.hosts[0].started[0].args).toEqual(codexTrustArgs({ accountHome: ACCOUNT_HOME, askServers: ASK_SERVERS, apps: [], askFirst: ASK_FIRST }));
       expect(launcher.agents()[0]).toMatchObject({ trustStep: true, pickHint: null, resumesConversation: true });
       expect(launcher.agents()[0].hooksNotListed).toBe(hooks === 'not_listed' ? true : undefined);
       /* Quitting Codex there says no quit: the sidecar reads the exit of the
