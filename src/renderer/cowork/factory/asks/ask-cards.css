@@ -801,12 +801,22 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 .factory-ask-rows .factory-ask-row .factory-ask-row__note { flex-grow: 1; }
 :where(.factory-ask-rows) .factory-ask-row__controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; max-width: 100%; }
 /* A Send back's redo in the work item page's strip, as WI-SentBack-Strip
-   draws it: two lines, the icon, "Sent back" and the words, which wrap,
-   then Start and Details under the words, 25px in past the icon. */
-.factory-wi__strip .factory-ask-row[data-sent-back] { flex-wrap: wrap; row-gap: 6px; }
-.factory-wi__strip .factory-ask-row[data-sent-back] .factory-ask-row__kind { width: auto; max-width: 84px; }
-.factory-wi__strip .factory-ask-row[data-sent-back] .factory-ask-row__text { flex: 1 1 0; white-space: normal; line-height: 1.45; }
-.factory-wi__strip .factory-ask-row[data-sent-back] .factory-ask-row__controls { flex: 1 0 100%; flex-wrap: nowrap; gap: 6px; padding-inline-start: 25px; box-sizing: border-box; }
+   draws it: the icon and "Sent back" centered on the words and the buttons
+   together, and Start and Details 10px under the words, on their left edge.
+   Any other part, such as "Start is off", an Auto tag or a held start's
+   explanation, takes a line of its own under the buttons. */
+.factory-wi__strip .factory-ask-row[data-sent-back] {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+}
+.factory-wi__strip .factory-ask-row[data-sent-back] > * { grid-column: 3; justify-self: start; }
+.factory-wi__strip .factory-ask-row[data-sent-back] > .factory-ask-row__icon { grid-area: 1 / 1 / 3 / 2; }
+.factory-wi__strip .factory-ask-row[data-sent-back] > .factory-ask-row__kind { grid-area: 1 / 2 / 3 / 3; width: auto; min-width: 0; max-width: 84px; margin-inline-end: 4px; }
+.factory-wi__strip .factory-ask-row[data-sent-back] > .factory-ask-row__text { grid-row: 1; max-width: 100%; white-space: normal; line-height: 1.5; }
+.factory-wi__strip .factory-ask-row[data-sent-back] > .factory-ask-row__controls { grid-row: 2; gap: 6px; }
 /* A sign-off's hand-off (HandOffActions) on its row, its card and its
    Details, as the hand-off board (3c) draws it: the way back, Revise and
    Stop here, as one quiet pair in --ink-2 parted by a dot, then a rule 14px
