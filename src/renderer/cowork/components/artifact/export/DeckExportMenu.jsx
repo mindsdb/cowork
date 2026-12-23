@@ -116,7 +116,7 @@ export function deckMenuItems({ deck, t, entry, html = null }) {
       key: 'foot',
       // As wide as the menu less its padding: the menu grows to fit a line it can't wrap.
       heading: (
-        <span className="block whitespace-normal font-body text-[12px] leading-snug text-ink-3" style={{ maxWidth: DECK_MENU_WIDTH - 28 }}>
+        <span className="block whitespace-normal font-body text-sm leading-snug text-ink-3" style={{ maxWidth: DECK_MENU_WIDTH - 28 }}>
           {foot}
         </span>
       ),
