@@ -1405,23 +1405,29 @@ describe('entering Factory', { timeout: 30_000 }, () => {
       await beforeResolve(user);
       expect(spies.readWorkspace).not.toHaveBeenCalled();
       await act(async () => finishRefresh());
-      return screen.findByRole('tab', { name: 'Saved work', hidden: true });
     };
+    const savedTab = () => screen.findByRole('tab', { name: 'Saved work' });
 
     it('keeps New work item in front of the account\'s saved tabs', async () => {
-      const tab = await clickThenResolve();
+      await clickThenResolve();
+      const tab = await savedTab();
       expect(document.documentElement.dataset.workspace).toBe('factory');
       expect(tab).toHaveAttribute('aria-selected', 'false');
       expect(shownView('New work item')).toBeVisible();
     });
 
-    it.each([
-      ['opened another view', async (user) => user.click(within(factoryNav()).getByRole('button', { name: 'Library' })), 'factory'],
-      ['left Factory', async (user) => user.click(await workspace('Cowork')), 'cowork'],
-    ])('leaves the saved place alone once the user %s', async (_name, move, mode) => {
-      const tab = await clickThenResolve(move);
-      expect(document.documentElement.dataset.workspace).toBe(mode);
-      expect(tab).toHaveAttribute('aria-selected', 'true');
+    it('leaves the saved place alone once the user opened another view', async () => {
+      await clickThenResolve(user => user.click(within(factoryNav()).getByRole('button', { name: 'Library' })));
+      expect(await savedTab()).toHaveAttribute('aria-selected', 'true');
+      expect(document.documentElement.dataset.workspace).toBe('factory');
+    });
+
+    it('leaves the saved place alone once the user left Factory', async () => {
+      await clickThenResolve(async user => user.click(await workspace('Cowork')));
+      /* The tab strip leaves with Factory. The hidden workspace keeps the place. */
+      await waitFor(() => expect(within(factoryPanel()).getByRole('navigation', { name: 'Where you are', hidden: true })).toHaveTextContent('Saved work'));
+      expect(document.documentElement.dataset.workspace).toBe('cowork');
+      expect(screen.queryByRole('tab', { name: 'Saved work', hidden: true })).toBeNull();
     });
   });
 
