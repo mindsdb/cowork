@@ -345,14 +345,14 @@ export default function MobileShell({
       </MobileChatHeaderTarget.Provider>
 
       {fabCall && (
-        <button
-          type="button"
+        <Button
+          variant="primary" icon
           className={`mshell__fab mshell__fab--call${fabCall.live ? ' is-live' : ''}`}
           aria-label={fabCall.label}
           onClick={fabCall.onClick}
         >
           {Ico.voice(20)}
-        </button>
+        </Button>
       )}
 
       {showFab && !fabCall && (
@@ -395,8 +395,8 @@ export default function MobileShell({
               </span>
             </Button>
           </div>
-          <button
-            type="button"
+          <Button
+            variant="primary" icon
             className={`mshell__fab ${fabMenuOpen ? 'is-open' : ''}`}
             aria-label={fabMenuOpen ? t('mobile.closeCreateMenu') : t('mobile.createNew')}
             aria-expanded={fabMenuOpen}
@@ -404,7 +404,7 @@ export default function MobileShell({
             onClick={() => setFabMenuOpen((v) => !v)}
           >
             {Ico.plus(20)}
-          </button>
+          </Button>
         </>
       )}
 

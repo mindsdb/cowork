@@ -335,13 +335,13 @@ export default function ScheduleDetailView({
                         names: lostConnectionNames(run).join(', '), count: lostConnectionNames(run).length,
                       })}>
                         {/* A button, so the note's names reach a keyboard too. */}
-                        <button
-                          type="button"
-                          className="relative z-10 cursor-help border-0 bg-transparent p-0 text-inherit [font:inherit]"
+                        <Button
+                          variant="hint"
+                          className="relative z-10"
                           data-testid="connections-lost"
                         >
                           {t('scheduleDetail.connectionsLostShort', { count: lostConnectionNames(run).length })}
-                        </button>
+                        </Button>
                       </Tooltip>
                     )}
                     {run.unavailableModel && (

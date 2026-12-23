@@ -19,6 +19,8 @@
 //   link          inline text action, inherits the surrounding type by default
 //   quiet-link    truncated card title or compact secondary link (xxs)
 //   disclosure    inline expand/collapse trigger (sm metadata, lg heading)
+//   badge         clickable badge or count, sized by the child
+//   hint          focusable tooltip text that inherits surrounding type
 //   menu-item     full-width menu action
 //   meta-pill     compact composer picker
 //   send          composer action slot
@@ -44,6 +46,8 @@ import type { ComponentPropsWithoutRef, ComponentRef } from 'react';
 // These shared controls already own their complete layout, including touch
 // targets and disabled states. Keep the generic .btn chrome and sizes off them.
 const FIXED = {
+  badge: 'badge-trigger',
+  hint: 'hint-trigger',
   'menu-item': 'menu-item',
   'meta-pill': 'meta-pill',
   send: 'send-btn',

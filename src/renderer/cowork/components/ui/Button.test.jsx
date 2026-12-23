@@ -5,6 +5,8 @@ import Button from './Button';
 
 describe('Button', () => {
   it.each([
+    ['badge', 'badge-trigger'],
+    ['hint', 'hint-trigger'],
     ['menu-item', 'menu-item'],
     ['meta-pill', 'meta-pill'],
     ['mobile-section', 'mshell-accordion__head'],

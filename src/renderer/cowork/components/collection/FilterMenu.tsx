@@ -94,14 +94,14 @@ export function FilterChips({ filters, onClear }: { filters: Filter[]; onClear: 
         <span key={f.id} className="inline-flex h-[26px] max-w-full items-center overflow-hidden rounded-md border border-solid border-line-2 bg-surface font-body text-xs text-ink-2">
           {!f.toggle && <span className="px-2 text-ink-4">{f.label}</span>}
           <span className={cn('min-w-0 truncate px-2', !f.toggle && 'border-y-0 border-r-0 border-l border-solid border-line')}>{valueLabel(f)}</span>
-          <button
-            type="button"
+          <Button
+            variant="subtle" icon size="xs"
             aria-label={t('collection.filter.removeAriaLabel', { label: f.label })}
             onClick={() => (f.toggle ? f.onChange(false) : f.onChange(f.allValue))}
-            className="inline-flex h-full cursor-pointer items-center border-y-0 border-r-0 border-l border-solid border-line bg-transparent px-1.5 text-ink-4 hover:bg-surface-2 hover:text-ink focus-visible:[box-shadow:var(--ring)] focus-visible:outline-none"
+            className="filter-remove"
           >
             <Icon of={X} size={12} />
-          </button>
+          </Button>
         </span>
       ))}
       {active.length > 1 && (

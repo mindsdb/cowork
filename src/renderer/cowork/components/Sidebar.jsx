@@ -188,9 +188,9 @@ function RailBrand({ logo, onExpand, expandTooltip, notices }) {
           ariaLabel={t('notices.title')}
           items={noticeMenu.items}
           trigger={(
-            <button type="button" className="sidebar-rail__inbox [-webkit-app-region:no-drag]" aria-label={noticeMenu.label}>
-              {badgeText(unread)}
-            </button>
+            <Button variant="badge" className="sidebar-rail__inbox [-webkit-app-region:no-drag]" aria-label={noticeMenu.label}>
+              <span>{badgeText(unread)}</span>
+            </Button>
           )}
         />
       )}
@@ -1152,13 +1152,13 @@ export default function Sidebar({
                   version: updateBanner.version,
                   step: updateBanner.debInstaller ? debInstallStep(updateBanner.version, sharedTranslator('app')) : t('sidebar.update.openToUpdate'),
                 })}>
-                  <button
-                    type="button"
+                  <Button
+                    variant="menu-item"
                     onClick={() => onUpdateAction?.(updateBanner.action)}
-                    className="flex-1 flex items-center gap-2 bg-transparent border-0 p-0 m-0 cursor-pointer text-left font-[inherit]"
+                    className="update-banner-action flex-1 min-w-0"
                   >
                     {dot}{label}{action}
-                  </button>
+                  </Button>
                 </Tooltip>
                 <Tooltip content={t('ui.toast.dismiss')}>
                   <Button variant="subtle" size="xxs" icon

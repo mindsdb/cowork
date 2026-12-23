@@ -1,3 +1,4 @@
+import Button from '../ui/Button';
 import Ico from '../Icons';
 import { useTranslation } from '../../../lib/i18n';
 import { sampleLabel } from './taskModes';
@@ -8,12 +9,7 @@ import { sampleLabel } from './taskModes';
 // sample's FULL prompt (the visible label is just the list text) via
 // onPick; it never sends — the user edits first.
 //
-// Styling notes: Tailwind utilities (no globals.css entries). Hover rules
-// are gated behind (hover:hover) and (pointer:fine) via arbitrary variants;
-// the stagger delay rides a --stagger CSS var built from the motion tokens,
-// so reduced motion (tokens zeroed) makes the entrance instant. Card/row class strings stay whole
-// literals in each ternary branch — Tailwind's scanner can't see through
-// interpolation.
+// Both layouts stagger in with the composer's motion tokens.
 export default function TaskModeSamples({ mode, onPick }) {
   const { t } = useTranslation('chat');
   const isCards = mode.samplesVariant === 'cards';
@@ -26,13 +22,12 @@ export default function TaskModeSamples({ mode, onPick }) {
       )}
       <div className={isCards ? 'grid grid-cols-[repeat(auto-fit,minmax(140px,1fr))] gap-2.5' : 'flex flex-col'}>
         {mode.samples.map((sample, i) => (
-          <button
+          <Button
             key={sample.label}
-            type="button"
+            variant="menu-item"
             style={{ '--stagger': `calc(${2 + i} * var(--dur-stagger))` }}
-            className={isCards
-              ? 'group flex min-h-[104px] cursor-pointer flex-col items-stretch gap-3 rounded-xl border border-solid border-line-2 bg-transparent px-3 py-3 text-left [font-family:inherit] text-13 leading-normal text-[var(--ink-2)] opacity-0 [animation:fadein-up_var(--dur-layout)_var(--ease-out)_var(--stagger)_both] [transition:background_var(--dur-hover)_ease,color_var(--dur-hover)_ease,border-color_var(--dur-hover)_ease] active:bg-[color-mix(in_srgb,var(--ink)_7%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[color-mix(in_srgb,var(--ink)_4%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:text-[var(--ink)]'
-              : 'group flex w-full cursor-pointer items-center gap-3 border-0 border-b border-solid border-line bg-transparent px-1 py-3 text-left [font-family:inherit] text-base text-[var(--ink-2)] last:border-b-0 opacity-0 [animation:fadein-up_var(--dur-layout)_var(--ease-out)_var(--stagger)_both] [transition:background_var(--dur-hover)_ease,color_var(--dur-hover)_ease,border-color_var(--dur-hover)_ease] active:bg-[color-mix(in_srgb,var(--ink)_7%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[color-mix(in_srgb,var(--ink)_4%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:text-[var(--ink)]'}
+            className="group task-sample opacity-0 [animation:fadein-up_var(--dur-layout)_var(--ease-out)_var(--stagger)_both]"
+            data-layout={isCards ? 'card' : 'row'}
             onClick={() => onPick(sample.prompt)}
           >
             <span className="min-w-0 flex-1">{sampleLabel(sample)}</span>
@@ -44,7 +39,7 @@ export default function TaskModeSamples({ mode, onPick }) {
             >
               {Ico.arrowUpLeft(14)}
             </span>
-          </button>
+          </Button>
         ))}
       </div>
     </div>

@@ -204,11 +204,11 @@ function creditsAction(t, isBillingOwner, consoleLink, balanceOff = false, walle
   const tooltip = !balanceOff ? 'picker.addCreditsTooltip' : walletEmpty ? 'picker.useBalanceFundsTooltip' : 'picker.useBalanceTooltip';
   return (
     <Tooltip content={t(tooltip)}>
-      <button
-        type="button"
+      <Button
+        variant="badge"
         /* Same metrics as the "Needs credits" tag beside it; strong when it is
            the lead action, with balance use off (ENG-4707). */
-        className={cn(balanceOff ? STRONG_PILL : QUIET_PILL)}
+        className="shrink-0"
         onClick={(e) => {
           e.stopPropagation();
           trackBillingOpened(balanceOff ? 'balance_use_off' : 'locked_model_row');
@@ -216,8 +216,8 @@ function creditsAction(t, isBillingOwner, consoleLink, balanceOff = false, walle
         }}
         onMouseDown={(e) => e.stopPropagation()}
       >
-        {t(balanceOff ? 'picker.useBalance' : 'picker.addCredits')}
-      </button>
+        <span className={cn(balanceOff ? STRONG_PILL : QUIET_PILL)}>{t(balanceOff ? 'picker.useBalance' : 'picker.addCredits')}</span>
+      </Button>
     </Tooltip>
   );
 }
@@ -228,17 +228,17 @@ function creditsAction(t, isBillingOwner, consoleLink, balanceOff = false, walle
 function upgradeRowAction(t, tier, onUpgrade, quiet = false) {
   return (
     <Tooltip content={t('picker.upgradeTooltip', { tier })}>
-      <button
-        type="button"
-        className={cn(quiet ? QUIET_PILL : STRONG_PILL)}
+      <Button
+        variant="badge"
+        className="shrink-0"
         onClick={(e) => {
           e.stopPropagation();
           onUpgrade(tier);
         }}
         onMouseDown={(e) => e.stopPropagation()}
       >
-        {t('picker.upgrade')}
-      </button>
+        <span className={cn(quiet ? QUIET_PILL : STRONG_PILL)}>{t('picker.upgrade')}</span>
+      </Button>
     </Tooltip>
   );
 }

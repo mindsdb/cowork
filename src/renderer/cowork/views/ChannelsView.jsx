@@ -64,9 +64,9 @@ function ChannelAgentSelect() {
       <span className="channels-agent-label">{t('channels.agent.label')}</span>
       <div className="channels-agent-tabs" role="tablist" aria-label={t('channels.agent.label')}>
         {agent.options.map((o) => (
-          <button
+          <Button
             key={o}
-            type="button"
+            variant="subtle" size="xs"
             role="tab"
             aria-selected={o === agent.harness}
             className={`channels-agent-tab${o === agent.harness ? ' is-active' : ''}`}
@@ -74,7 +74,7 @@ function ChannelAgentSelect() {
             onClick={() => { if (o !== agent.harness) change(o); }}
           >
             {o}
-          </button>
+          </Button>
         ))}
       </div>
       <span className="channels-agent-hint">

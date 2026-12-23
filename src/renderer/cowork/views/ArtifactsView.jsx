@@ -20,7 +20,7 @@ import OverflowMenu from '../components/OverflowMenu';
 import { useToastManager } from '../components/ui/Toast';
 import { Button, Tooltip } from '../components/ui';
 import { Checkbox } from '../components/ui/Checkbox';
-import { badgeVariants } from '../components/ui/Badge';
+import Badge from '../components/ui/Badge';
 import { cn } from '../lib/cn';
 import {
   revealArtifact, unpublishArtifact, updateArtifact,
@@ -253,22 +253,19 @@ function OpenCommentsCounter({ count, onOpen }) {
         </span>
       )}
     >
-      <button
-        type="button"
+      <Button
+        variant="badge"
         aria-label={label}
         data-testid="open-comments"
         onMouseDown={(e) => e.stopPropagation()}
         onClick={(e) => { e.stopPropagation(); onOpen(); }}
-        className={cn(
-          badgeVariants({ variant: 'accent', size: 'sm' }),
-          'm-0 shrink-0 cursor-pointer font-semibold tabular-nums transition-colors',
-          'hover:bg-[color-mix(in_srgb,var(--accent)_18%,transparent)]',
-          'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent',
-        )}
+        className="shrink-0"
       >
-        <span className="inline-flex shrink-0" aria-hidden="true">{Ico.chats(12)}</span>
-        {count > 99 ? '99+' : count}
-      </button>
+        <Badge variant="accent" size="sm" className="border-solid font-semibold tabular-nums">
+          <span className="inline-flex shrink-0" aria-hidden="true">{Ico.chats(12)}</span>
+          {count > 99 ? '99+' : count}
+        </Badge>
+      </Button>
     </Tooltip>
   );
 }

@@ -60,8 +60,7 @@ import { accountInitials } from '../lib/accountUser';
 import { trackBillingOpened, trackMenuApiDocsClicked, trackMenuApiKeysClicked } from '../lib/analytics';
 import { offersBilling } from '../lib/billingLinks';
 import { useUpgradeOffer } from '../hooks/useUpgradeOffer';
-import { badgeVariants } from './ui/Badge';
-import { cn } from '../lib/cn';
+import Badge from './ui/Badge';
 import { openExternal } from '../../platform/host';
 import { desktopDownloadUrl, desktopOfferAvailable } from '../lib/desktopOffer';
 import { useLanguagePicker } from '../views/settings/LanguageSection';
@@ -138,15 +137,15 @@ function PlanStatus({ upgrade, placement = null, className = '' }) {
     <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-3 ${className}`}>
       <span>{t('userMenu.plan', { tier: upgrade.plan.tier })}</span>
       {placement && upgrade.tier && (
-        <button
-          type="button"
+        <Button
+          variant="badge"
           onClick={() => upgrade.open(upgrade.tier, placement)}
-          // The accent badge's look, as a control: a button can't hold a Badge's span semantics.
-          // Wraps rather than overflows in the narrowest sidebar with a long label; 11px is a pill's radius at one line and stays a rounded box at two.
-          className={cn(badgeVariants({ variant: 'accent', size: 'md' }), 'h-auto min-h-[22px] max-w-full py-0.5 rounded-xl whitespace-normal text-left font-semibold cursor-pointer [-webkit-app-region:no-drag] hover:brightness-95')}
+          className="max-w-full [-webkit-app-region:no-drag]"
         >
-          {t('userMenu.upgradeTo', { tier: upgrade.tier })}
-        </button>
+          <Badge variant="accent" className="border-solid h-auto min-h-[22px] max-w-full py-0.5 rounded-xl whitespace-normal text-left font-semibold">
+            {t('userMenu.upgradeTo', { tier: upgrade.tier })}
+          </Badge>
+        </Button>
       )}
     </div>
   );
