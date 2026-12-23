@@ -226,7 +226,7 @@ describe('a Codex tab on on-request, as its launch arguments run in codex exec',
 
     const launch = buildCodexArgs({
       accountHome, sessionFolder, askServers: [], apps: [], telemetry: { choice: 'user_exporter' },
-      extraDirs: [], extraFolders: [], ownRoots: null, askFirst: codexAskFirstArgs(null), model: null, effort: null, startLine: START_LINE,
+      extraDirs: [], extraFolders: [], ownRoots: null, folderProfile: null, askFirst: codexAskFirstArgs(null), model: null, effort: null, startLine: START_LINE,
     });
     if (!launch.ok) throw new Error(`The launch refused its ${launch.refused}`);
 
