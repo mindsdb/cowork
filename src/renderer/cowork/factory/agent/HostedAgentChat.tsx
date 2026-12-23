@@ -36,6 +36,7 @@ import type { ClaudeTrustWaitFolder, HostedHarness, StageStepDefinition } from '
 import { useTranslation } from '../../../lib/i18n';
 import type { Translate } from '../../../../shared/i18n/translate';
 import { ChatScroller } from '../../components/chat/ChatScroller';
+import { TurnActions } from '../../components/chat/TurnActions';
 import { UserTurn } from '../../components/chat/UserTurn';
 import { useStickToBottom } from '../../components/chat/useStickToBottom';
 import { MarkdownContent } from '../../components/markdown/MarkdownContent';
@@ -175,7 +176,7 @@ function stepDetail(step: ChatStep): (() => ReactNode) | undefined {
 /* The link after a line that sends the reader to the Terminal. It only selects the Terminal section. */
 function OpenTerminal({ onOpenTerminal }: { onOpenTerminal: () => void }) {
   const { t } = useTranslation('factory');
-  return <button type="button" className="factory-chat__open-terminal" onClick={onOpenTerminal}>{t('asks.openTerminal')}</button>;
+  return <Button variant="link" className="factory-chat__open-terminal" onClick={onOpenTerminal}>{t('asks.openTerminal')}</Button>;
 }
 
 function Notes({ notes, harness, onOpenTerminal }: { notes: readonly ChatNote[]; harness: HostedHarness; onOpenTerminal: () => void }) {
@@ -191,10 +192,12 @@ interface ChatEntryProps {
   agentName: string;
   now: number;
   onOpenTerminal: () => void;
+  /* The chat's newest reply, whose actions stay in view. */
+  isLastReply: boolean;
 }
 
 /* One item of the list. The coordinator's chat draws its session's items with it too. */
-export function ChatEntry({ item, harness, agentName, now, onOpenTerminal }: ChatEntryProps) {
+export function ChatEntry({ item, harness, agentName, now, onOpenTerminal, isLastReply }: ChatEntryProps) {
   const { t, i18n } = useTranslation('factory');
   const notes = <Notes notes={item.notes} harness={harness} onOpenTerminal={onOpenTerminal} />;
   switch (item.kind) {
@@ -222,12 +225,15 @@ export function ChatEntry({ item, harness, agentName, now, onOpenTerminal }: Cha
         {notes}
       </div>;
     case 'reply':
-      return <article className="code-agent-message factory-chat__reply" data-seq={item.seq}
+      return <article className="code-agent-message answer-turn factory-chat__reply" data-seq={item.seq}
         aria-label={t('agent.chatView.reply', { agent: agentName })}>
         <MarkdownContent text={item.text} id={`chat-reply-${item.seq}`} complete animateStreamingWords={false} />
-        <p className="factory-chat__time">
-          <PartTime kind="done" value={dayLabel(item.at, now, i18n.language)} title={dateTitle(item.at, i18n.language)} />
-        </p>
+        <div className="factory-chat__reply-foot">
+          <p className="factory-chat__time">
+            <PartTime kind="done" value={dayLabel(item.at, now, i18n.language)} title={dateTitle(item.at, i18n.language)} />
+          </p>
+          <TurnActions text={item.text} copyLabel={t('chatView.turn.copyResponse', { ns: 'chat' })} isLast={isLastReply} />
+        </div>
         {notes}
       </article>;
     case 'terminal_reply':
@@ -288,6 +294,7 @@ export function HostedAgentChat({
   const [answering, setAnswering] = useState<string | null>(null);
   const history = useSessionEvents(sessionId, { active, recordsDeleted, store });
   const { items, outline, groups } = useMemo(() => chatModel(history.events, harness), [history.events, harness]);
+  const lastReply = useMemo(() => items.filter(item => item.kind === 'reply').at(-1), [items]);
   const now = useNow();
   const stick = useStickToBottom();
   const { follow, pause, scrollRef } = stick;
@@ -316,7 +323,7 @@ export function HostedAgentChat({
      prompt. A missing route reads as not loaded. */
   const railShown = outlineRail && history.loaded && outline.length > 0;
   const entry = (item: ChatItem) =>
-    <ChatEntry key={item.seq} item={item} harness={harness} agentName={agentName} now={now} onOpenTerminal={onOpenTerminal} />;
+    <ChatEntry key={item.seq} item={item} harness={harness} agentName={agentName} now={now} onOpenTerminal={onOpenTerminal} isLastReply={item === lastReply} />;
   let body: ReactNode;
   if (history.unavailable) {
     body = <p className="factory-agent-tab__empty">{t('workspace.rowNotOnBuild', { label: t('agent.chat') })}</p>;
@@ -357,8 +364,8 @@ export function HostedAgentChat({
       {(terminalPrompt !== null || degraded || staleAt !== null) && <div className="factory-hosted-chat__notices chat-column">
         {terminalPrompt !== null && <p role="status" className="factory-hosted-chat__degraded">
           <span className="text-warning-text">{terminalPrompt}</span>{' '}
-          {trustWait && <><button type="button" className="factory-chat__open-terminal" onClick={() => setAnswering(trustWait.projectId)}
-            aria-label={trustAnswerLabel(t, trustWait.folder, agentName)}>{t('claudeTrust.row.answer')}</button>{' '}</>}
+          {trustWait && <><Button variant="link" className="factory-chat__open-terminal" onClick={() => setAnswering(trustWait.projectId)}
+            aria-label={trustAnswerLabel(t, trustWait.folder, agentName)}>{t('claudeTrust.row.answer')}</Button>{' '}</>}
           <OpenTerminal onOpenTerminal={onOpenTerminal} />
         </p>}
         {degraded && <p role="status" className="factory-hosted-chat__degraded">{degraded}</p>}

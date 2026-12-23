@@ -34,6 +34,7 @@ import { useFactoryWindow } from './factory/workspace/useFactoryWindow';
 import { usePageUpdateStart } from './factory/start/pageUpdateStart';
 import { CaptureDialog } from './factory/capture/CaptureDialog';
 import { useModelMenuSync } from './factory/start/modelMenuSync';
+import { useFactoryCatalog } from './factory/start/useFactoryCatalog';
 import { useCoordinatorOnEntry } from './factory/coordinator/useCoordinatorOnEntry';
 import AppTitlebar from './components/AppTitlebar';
 import WorkspaceModeSwitch from './components/WorkspaceModeSwitch';
@@ -8625,13 +8626,9 @@ function AppCore() {
   // Model Router isn't a real catalog model — Composer.jsx injects its own
   // pinned row directly, so it must not also get merged in here or it'd
   // show up twice (once pinned, once sorted into the "Other" maker group).
-  const factoryModels = models === mindsModels ? models : [...models, ...mindsModels];
-  const factoryModelMeta = {
-    ...modelMeta,
-    engineCatalog: {
-      defaultModel: settings.codingAgentModel || DEFAULT_CODING_AGENT_MODEL, models: mindsModels, source: settings.mindsCatalog,
-    },
-  };
+  const { models: factoryModels, modelMeta: factoryModelMeta } = useFactoryCatalog({
+    models, mindsModels, modelMeta, codingAgentModel: settings.codingAgentModel, mindsCatalog: settings.mindsCatalog,
+  });
   // The coordinator suggests only a model the Start box's menu lists, so the
   // sidecar hears the menu as it loads or changes, and at each stream open.
   useModelMenuSync({ enabled: factoryModeEnabled, models: factoryModels, modelMeta: factoryModelMeta,

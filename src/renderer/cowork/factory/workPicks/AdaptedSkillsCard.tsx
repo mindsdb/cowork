@@ -261,10 +261,10 @@ function AdaptedSkillRow({ skill, reload, cardHeading, onResetDone, onChanged, o
           {state === 'update_available' && <span className="work-picks-copy-badge">{t('workPicks.copies.updateAvailable')}</span>}
         </h4>
         <p>{line}</p>
-        <button ref={resetButton} type="button" className="work-picks-copy-reset" disabled={busy} onClick={() => open(setResetting)}
+        <Button ref={resetButton} variant="link" className="mt-1 block" disabled={busy} onClick={() => open(setResetting)}
           aria-label={t('workPicks.copies.resetNamed', { name })}>
           {t('library:skills.reset.action')}
-        </button>
+        </Button>
         {writeError && !reviewing && <p className="work-picks-error" role="alert">
           {t(writeError, { name })}
           <ReconnectButton error={writeError} onOpenProjectSettings={onOpenProjectSettings} />

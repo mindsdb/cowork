@@ -4,7 +4,6 @@ import { SkillScopeContext } from '../../code/useSkillLibrary';
 import { FOLDER_SLOT, FolderSettingRow, slotted, type FolderSetting } from '../FolderSettingRow';
 import { isOneOf, WORKTREES_FOLDER_REFUSALS, type WorktreesFolderRefusal } from '../../../../shared/factory-contract';
 import { folderChanges, readWorktreesFolder, writeWorktreesFolder, type FolderSetting as StoredFolder } from './worktreesFolder';
-import './work-settings.css';
 
 interface Props {
   projectId?: string;
@@ -62,7 +61,6 @@ function FolderRow({ projectId, disabled }: Props) {
 
   if (projectId === undefined) {
     return <FolderSettingRow read={read} write={write} refusal={refusal} revision={revision} disabled={disabled}
-      buttonClassName="factory-work__folder-button"
       actions="below" place="page"
       /* The note sits 4px under the row's line, on its own 1.5 line, as R12-Work's strip draws it. */
       ownNote={<span className="-mt-1 block text-sm leading-[1.5] text-ink-3">{t('worktreesFolder.newOnly')}</span>}

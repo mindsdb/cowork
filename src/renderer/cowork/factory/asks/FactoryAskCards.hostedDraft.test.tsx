@@ -36,7 +36,7 @@ it('keeps one Plan sign-off mounted through Chat, Terminal, and a return to Chat
   expect(await chat.findByRole('heading', { name: 'Retry sync' })).toBeVisible();
   await userEvent.click(screen.getByRole('button', { name: 'Terminal' }));
   expect(await strip.findByRole('button', { name: 'Start build' })).toBeVisible();
-  expect(strip.getByRole('button', { name: /Details/ })).toBeVisible();
+  expect(strip.getByRole('button', { name: /^More actions / })).toBeVisible();
   expect(container.querySelectorAll('[data-factory-ask="plan"]')).toHaveLength(1);
   await userEvent.click(screen.getByRole('button', { name: 'Chat' }));
   expect(answer).not.toHaveBeenCalled();

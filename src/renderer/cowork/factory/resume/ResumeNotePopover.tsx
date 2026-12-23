@@ -96,10 +96,10 @@ function TargetNote({ target, first, markdown, staged, editing, canEdit, busy, o
   return <section className="resume-note__section" aria-labelledby={heading}>
     <div className="resume-note__top">
       <h3 id={heading} title={dateTitle(target.stopped_at, i18n.language)}>{t('resumeNote.' + title, { agent: name, time })}</h3>
-      {note && canEdit && <button ref={editButton} type="button" className="resume-note__edit"
+      {note && canEdit && <Button ref={editButton} variant="link"
         aria-label={t('resumeNote.editLabel', { agent: name })} onClick={() => { setValues(fields.map(f => f.value)); onEdit(); }}>
         {t('resumeNote.edit')}
-      </button>}
+      </Button>}
     </div>
     {note ? <>
       <NoteByline note={note} version writer={!note.writer_name || note.writer_name === target.name ? name

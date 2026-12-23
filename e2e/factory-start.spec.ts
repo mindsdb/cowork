@@ -88,14 +88,14 @@ test('a 680px Start box shows every pick whole: the project and the kind under t
   for (const part of [harness, model, effort]) {
     expect(part.y).toBeGreaterThanOrEqual(foot.y);
     expect(part.y).toBe(harness.y);
-    expect(part.height).toBe(30);
+    expect(part.height).toBe(28);
   }
   expect(runsOn.x + runsOn.width).toBeLessThanOrEqual(harness.x);
   expect(harness.x + harness.width).toBeLessThanOrEqual(model.x);
   expect(model.x + model.width).toBeLessThanOrEqual(effort.x);
   expect(effort.x + effort.width).toBeLessThanOrEqual(start.x);
   expect(Math.round(outer.x + outer.width - (start.x + start.width))).toBe(15);
-  expect(Math.round(outer.height)).toBe(157);
+  expect(Math.round(outer.height)).toBe(153);
 });
 
 /* The kind menu as C-KindMenu-K1-Scroll draws it: 340px wide, hung 6px under
@@ -290,7 +290,7 @@ test('a project name wider than the Start box wraps inside its pick', async ({ p
   const frame = await openStartBox(page, 480, name);
   await shot('start-box-long-project', page.locator('.factory-start-column'));
   await expectWholePicks(frame, name);
-  expect((await box(frame.locator('.factory-start__project .meta-pill'))).height).toBeGreaterThan(30);
+  expect((await box(frame.locator('.factory-start__project .meta-pill'))).height).toBeGreaterThan(28);
 });
 
 for (const width of [1440, 3840]) {
@@ -350,6 +350,57 @@ test('with no coordinator the start card sits 8px over the composer, which holds
     expect(row[index].x).toBeGreaterThanOrEqual(row[index - 1].x + row[index - 1].width);
     expect(Math.abs(row[index].y + row[index].height / 2 - (row[0].y + row[0].height / 2))).toBeLessThanOrEqual(1);
   }
+});
+
+test("the coordinator's picks have no border at rest, and the open harness pick looks as the open effort pick does", async ({ page }) => {
+  await page.goto('/coordinator-panel-fixture.html?style=normal&width=720&case=none');
+  const frame = page.getByRole('region', { name: 'Coordinator', exact: true }).locator('.composer-frame');
+  const harness = frame.getByRole('button', { name: /Claude · your sign-in/ });
+  const effort = frame.getByRole('button', { name: 'Effort' });
+  const look = (pick: Locator) => pick.evaluate(element => {
+    const { height, borderTopColor, borderTopLeftRadius, backgroundColor, fontSize } = getComputedStyle(element);
+    return { height, borderTopColor, borderTopLeftRadius, backgroundColor, fontSize };
+  });
+  const clear = 'rgba(0, 0, 0, 0)';
+  const rest = { height: '28px', borderTopColor: clear, borderTopLeftRadius: '8px', backgroundColor: clear, fontSize: '13px' };
+  await expect(harness).toBeEnabled();
+  for (const pick of [harness, frame.getByRole('combobox', { name: 'Model' }), effort]) expect(await look(pick)).toEqual(rest);
+  const opened = async (pick: Locator) => {
+    await pick.click();
+    await expect(pick).toHaveAttribute('data-popup-open', '');
+    await page.mouse.move(0, 0);
+    await expect.poll(async () => (await look(pick)).backgroundColor).not.toBe(clear);
+    await page.waitForTimeout(300);
+    const open = await look(pick);
+    await page.keyboard.press('Escape');
+    await expect(pick).not.toHaveAttribute('data-popup-open', '');
+    return open;
+  };
+  const effortOpen = await opened(effort);
+  expect(effortOpen).toMatchObject({ height: '28px', borderTopColor: clear });
+  expect(await opened(harness)).toEqual(effortOpen);
+});
+
+test("a coordinator's message shows Copy on hover in Cowork's own row, with nothing in the chat moving", async ({ page }) => {
+  await page.goto('/coordinator-panel-fixture.html?style=normal&width=720&case=change');
+  const replies = page.locator('.factory-coordinator-reply');
+  await expect(replies.first()).toBeVisible();
+  const list = page.getByRole('list', { name: 'Messages' });
+  const actions = list.locator('.turn-actions:not(.is-last)').first();
+  await expect(list.locator('.turn-actions.is-last')).toHaveCount(1);
+  await expect(list.locator('.turn-actions.is-last')).toHaveCSS('opacity', '1');
+  await expect(actions).toHaveCSS('opacity', '0');
+  const before = await box(list);
+  await actions.locator('xpath=ancestor::*[contains(@class, "answer-turn")][1]').hover();
+  await expect(actions).toHaveCSS('opacity', '1');
+  const after = await box(list);
+  expect(after.height).toBe(before.height);
+  /* 4px under the text, 28px tall. */
+  const row = await box(replies.first().locator('.turn-actions'));
+  const text = await box(replies.first().locator('p').last());
+  expect(row.y - text.y - text.height).toBeCloseTo(4, 0);
+  expect(row.height).toBe(28);
+  await shot('coordinator-copy', list);
 });
 
 for (const state of ['none', 'running']) {
@@ -497,10 +548,10 @@ for (const [width, themes] of [[1080, ['light', 'dark']], [960, ['light']], [760
       const restart = row(/^Restart the coordinator from its note\?/);
       const question = row(/Which comes first/);
       await expect(permission.getByRole('button', { name: 'Allow once' })).toBeEnabled();
-      await expect(replace.getByRole('button', { name: 'Replace' })).toBeEnabled();
+      await expect(replace.getByRole('button', { name: 'Replace', exact: true })).toBeEnabled();
       await expect(replace.getByRole('button', { name: 'Keep this one' })).toBeEnabled();
       await expect(replace).toContainText('Its context filled up and was compacted.');
-      await expect(restart.getByRole('button', { name: 'Restart' })).toBeEnabled();
+      await expect(restart.getByRole('button', { name: 'Restart', exact: true })).toBeEnabled();
       await expect(restart.getByRole('button', { name: 'Leave it stopped' })).toBeEnabled();
       await expect(restart.getByText(/^Written by/)).toBeVisible();
       /* Every hover hint is the app's own, beside its words: no native title, which macOS may draw at the window's top left. */

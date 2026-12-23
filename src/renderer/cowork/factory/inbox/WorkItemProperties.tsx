@@ -40,8 +40,6 @@ function patchField(patch: Patch): string {
   return 'priority' in patch ? 'selection.priority' : 'due' in patch ? 'selection.due' : 'fields.mode';
 }
 
-const LINK_CLASS = 'factory-wi-link';
-
 /* An editor the page asks the card to open, for P or D. */
 export type PropertyRequest = 'priority' | 'due';
 
@@ -233,7 +231,7 @@ export function WorkItemProperties({ item, projectName, creator, request, onRequ
       </dd>
       <dt>{t('workItemPage.properties.ticket')}</dt>
       <dd className={ticket ? undefined : 'factory-wi-props__none'}>
-        {ticket ? <SafeCodeExternalLink value={ticket.url} className={LINK_CLASS}>{ticket.ref}</SafeCodeExternalLink> : t('workItemPage.properties.noneYet')}
+        {ticket ? <SafeCodeExternalLink value={ticket.url} className="btn-link">{ticket.ref}</SafeCodeExternalLink> : t('workItemPage.properties.noneYet')}
       </dd>
       <dt>{t('workItemPage.properties.created')}</dt>
       <dd>
@@ -241,7 +239,7 @@ export function WorkItemProperties({ item, projectName, creator, request, onRequ
           ? t('workItemPage.properties.createdByAgent', { day, agent: agentTitle(t, creator) })
           : t('workItemPage.properties.createdBy', { day })}</span>
         {item.origin?.url && <span className="factory-wi-props__text">
-          {t('fields.capturedFrom')}{' '}<SafeCodeExternalLink value={item.origin.url} className={LINK_CLASS}>{item.origin.url}</SafeCodeExternalLink>
+          {t('fields.capturedFrom')}{' '}<SafeCodeExternalLink value={item.origin.url} className="btn-link">{item.origin.url}</SafeCodeExternalLink>
         </span>}
       </dd>
     </dl>

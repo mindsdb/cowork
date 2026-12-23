@@ -1,8 +1,12 @@
 /* The F-Standards board's settings rows: the text in the first column and the
    controls in the second. A standard's row widens the second column from
-   340px to 450px, so a file's name and size and three buttons fit on one
-   line, 16px from the text. A notice, or a standard's "changed outside
+   340px to 450px, so a file's name and size, two buttons and the ⋯ menu
+   fit on one line, 16px from the text. A notice, or a standard's "changed outside
    Cowork" card, spans both columns, 12px under its row. */
+.factory-standards {
+  container: factory-standards / inline-size;
+}
+
 .factory-standards__row {
   grid-template-columns: minmax(0, 1fr) 340px;
 }
@@ -12,14 +16,18 @@
   column-gap: 16px;
 }
 
+/* In a pane too narrow for both, the controls go under the text. */
+@container factory-standards (max-width: 640px) {
+  .factory-standards__row {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 8px;
+  }
+  .factory-standards__row > :nth-child(2) {
+    justify-content: flex-start;
+  }
+}
+
 .factory-standards__notice {
   grid-column: 1 / -1;
   margin-top: 12px;
-}
-
-/* The board's .bt: 30px tall with 12px of padding at each side. Only its size
-   differs from .btn.sm. */
-.btn.sm.factory-standards__button {
-  height: 30px;
-  padding: 0 12px;
 }

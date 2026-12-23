@@ -1,5 +1,5 @@
 import { cleanup, act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { namedBy, openDetails } from '../asks/askRowsTesting';
+import { namedBy, openDetails, pickMore } from '../asks/askRowsTesting';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -768,7 +768,7 @@ describe('the side bar', () => {
     expect(restart.getByRole('button', { name: 'Coordinator · p2' })).toBeVisible();
     expect(restart.getByRole('button', { name: 'Restart' })).toBeVisible();
     expect(restart.getByRole('button', { name: 'Leave it stopped' })).toBeVisible();
-    expect(restart.getByRole('button', { name: 'Open its note' })).toBeVisible();
+    expect(restart.getByRole('button', { name: /^More actions / })).toBeVisible();
     const replace = within(requestRow(/^Replace the coordinator\?/));
     expect(replace.getByRole('button', { name: 'Coordinator · Engineering' })).toBeVisible();
     expect(replace.getByRole('button', { name: 'Replace' })).toBeEnabled();
@@ -1942,7 +1942,7 @@ describe('Work items and the work item page', () => {
     /* A's own permission waits behind Answer, alone; the work item's other
        asks stay in the strip at the top of the left pane. */
     const answers = await openAnswers();
-    expect(answerCard(/touch probe\.txt/).getByRole('button', { name: 'Open Terminal' })).toBeEnabled();
+    expect(answerCard(/touch probe\.txt/).getByRole('button', { name: 'More actions' })).toBeEnabled();
     expect(answers.queryByRole('region', { name: 'Plan' })).toBeNull();
     const under = within(document.querySelector<HTMLElement>('.factory-wi__strip > .factory-stage-row__cards')!);
     expect(under.getByRole('region', { name: 'Plan' })).toBeVisible();
@@ -2035,14 +2035,16 @@ describe('Work items and the work item page', () => {
       await waitFor(() => expect(screen.queryByRole('article', { name: 'A asks' })).toBeNull());
       expect(screen.getByTestId('terminal')).toHaveTextContent('a1');
     }
-    await userEvent.click((await openAnswers()).getByRole('button', { name: 'Open Terminal' }));
+    await openAnswers();
+    await pickMore('Open Terminal', screen.getByRole('dialog'));
     await agentTab();
     const sidebar = within(screen.getByRole('navigation', { name: 'Test sidebar' }));
     await userEvent.click(sidebar.getByRole('button', { name: /B runs/ }));
     expect(page.getByRole('heading', { name: 'B runs' })).toBeVisible();
     expect(page.getByRole('article', { name: 'B runs' })).toContainElement(screen.getByTestId('terminal'));
     await openFirstItem();
-    await userEvent.click((await openAnswers()).getByRole('button', { name: 'Open Terminal' }));
+    await openAnswers();
+    await pickMore('Open Terminal', screen.getByRole('dialog'));
     await agentTab();
     await frame({ ...state, as_of_seq: 41, open_asks: [] }, 'ask.answered', {
       ask_id: 'ask-a', opened_seq: 37, answered_in: 'tab',
@@ -2986,8 +2988,7 @@ describe("the coordinators' requests", () => {
     expect(needsYou().getByRole('button', { name: /^Needs you\s*3$/ })).toBeVisible();
     expect(screen.queryByRole('region', { name: 'Engineering' })).toBeNull();
     expect(row.getByRole('button', { name: 'Deny' })).toBeEnabled();
-    expect(row.getByRole('button', { name: 'Open Terminal' })).toBeEnabled();
-    expect(row.getByRole('button', { name: /^Details/ })).toBeEnabled();
+    expect(row.getByRole('button', { name: /^More actions / })).toBeEnabled();
     /* A prompt only its terminal answers says so, and offers no Allow. */
     const terminal = within(requestRow(/rm -rf build/));
     expect(terminal.getByText('Answer in its terminal')).toBeVisible();
@@ -3150,7 +3151,8 @@ describe("the coordinators' requests", () => {
     await userEvent.unhover(stopped);
     expect(row.getByText(/^Written by /)).toHaveTextContent(dayLabel(NOTE.written_at, Date.now(), 'en'));
     expect(preview).not.toHaveBeenCalled();
-    await userEvent.click(row.getByRole('button', { name: 'Open its note' }));
+    await userEvent.click(row.getByRole('button', { name: /^More actions / }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Open its note' }));
     expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'note-1', projectId: 'p1', title: 'Note' });
     await userEvent.click(row.getByRole('button', { name: 'Restart' }));
     await waitFor(() => expect(restart).toHaveBeenCalledExactlyOnceWith('coord-1', 'reviewed', []));
@@ -3193,6 +3195,10 @@ describe("the coordinators' requests", () => {
     await userEvent.click(row.getByRole('button', { name: 'Restart' }));
     expect(await row.findByRole('alert')).toHaveTextContent('Its Terminal holds text that wasn’t sent.');
     expect(row.getByRole('button', { name: 'Open Terminal' })).toBeEnabled();
+    /* The row keeps two buttons, so Leave it stopped waits in its ⋯ menu. */
+    expect(row.queryByRole('button', { name: 'Leave it stopped' })).toBeNull();
+    await pickMore('Leave it stopped', requestRow(/^Restart the coordinator from its note\?/));
+    await waitFor(() => expect(lifecycle).toHaveBeenLastCalledWith({ project_id: 'p1', session_id: 'coord-1', ask_id: 'restart', action: 'cancel' }));
   });
 
   it('says that an action of the row failed, without a card to check', async () => {
@@ -3259,10 +3265,11 @@ describe("the coordinators' requests", () => {
     const row = (await findRequestRow(`Use Read on ${path}?`)).querySelector<HTMLElement>('.factory-ask-row')!;
     const line = row.querySelector<HTMLElement>('.factory-ask-row__text')!;
     expect(line.querySelector('.factory-ask-path__tail')).toHaveTextContent('SKILL.md');
-    const details = within(row).getByRole('button', { name: /^Details / });
-    for (const [named, name] of [[row, `Permission Use Read on ${path}?`], [details, `Details Permission Use Read on ${path}?`]] as const) {
-      const parts = namedBy(named);
-      expect(parts.map(part => part.textContent).join(' ')).toBe(name);
+    /* Details is in the row's ⋯, which the same words name. */
+    const more = within(row).getByRole('button', { name: /^More actions / });
+    expect(namedBy(more)[0]).toBe(more);
+    for (const parts of [namedBy(row), namedBy(more).slice(1)]) {
+      expect(parts.map(part => part.textContent).join(' ')).toBe(`Permission Use Read on ${path}?`);
       expect(parts.filter(part => part.querySelector('.factory-ask-path') || part.contains(line))).toEqual([]);
     }
     expect(namedBy(row).at(-1)!.hidden).toBe(true);

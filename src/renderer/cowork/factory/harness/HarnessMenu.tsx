@@ -1,15 +1,21 @@
 import { useEffect, useId, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactElement, type RefObject } from 'react';
-import { Menu } from '@base-ui/react/menu';
 import { ChevronDown } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import type { HarnessSignInState, PersonalHarness } from '../../../../shared/factory-cli';
 import { host } from '../../../platform/host';
 import { StatusDot } from '../../components/collection/StatusDot';
 import { useHarnessAccountSignIn } from '../account/HarnessAccountSignIn';
+import { Menu, MenuPlainItem, MenuRadioGroup, MenuRadioItem } from '../../components/ui/Menu';
 import { Tooltip } from '../../components/ui/Tooltip';
+import { cn } from '../../lib/cn';
 import { useCliVersions } from '../useCliVersions';
 import { harnessOptions, type HarnessAvailability, type HarnessPath } from './harnessOptions';
 import './harness-menu.css';
+
+/* The harness menu's own box, over the shared popup's: a border, 12px
+   corners and 6px padding on the raised surface. It opens and closes with no
+   motion; the important utility beats the shared one in any stylesheet order. */
+const POPUP_CLASSES = 'p-[6px] border border-solid border-line-2 rounded-[12px] bg-[var(--surface-raised)] text-ink text-start !animate-none';
 
 /** How a harness row shows its help: as the row's tooltip, which opens on
  * hover and on keyboard focus, in Factory's menus, or as a line under the
@@ -27,6 +33,9 @@ interface HarnessMenuProps<Path extends HarnessPath> {
   disabled?: boolean;
   /** For a narrow composer: the trigger stays on one line. */
   compact?: boolean;
+  /** In a chat composer's toolbar: the open trigger takes the shared menu's
+   * fill, as the effort pick beside it does. */
+  inComposer?: boolean;
   /** Cowork chat shows the "Agents" word and the plain harness name. Factory
    * hides the word, keeps it in the accessible name, and names whose sign-in
    * runs the harness. */
@@ -169,9 +178,9 @@ function FactoryHarnessRow({ row, account }: { row: HarnessRow<HarnessPath>; acc
   return <>
     <div className="harness-menu__choice">
       <RowTip row={row}>
-        <Menu.RadioItem value={row.path} closeOnClick label={row.label} {...rowProps(row, id, 'tooltip', status)} />
+        <MenuRadioItem value={row.path} closeOnClick label={row.label} {...rowProps(row, id, 'tooltip', status)} />
       </RowTip>
-      {button && <Menu.Item closeOnClick={false} {...button} />}
+      {button && <MenuPlainItem closeOnClick={false} {...button} />}
     </div>
     {error}
   </>;
@@ -188,13 +197,13 @@ function HarnessRows<Path extends HarnessPath>({ options, value, onChange, help,
 }) {
   const rows = useHarnessRows(options);
   const id = useId();
-  return <Menu.RadioGroup value={value} onValueChange={(path: Path) => onChange(path)}>
+  return <MenuRadioGroup value={value} onValueChange={(path: Path) => onChange(path)}>
     {showSignIn ? <FactoryHarnessRows rows={rows} /> : rows.map(row => {
-      const item = <Menu.RadioItem key={row.path} value={row.path} closeOnClick label={row.label}
+      const item = <MenuRadioItem key={row.path} value={row.path} closeOnClick label={row.label}
         {...rowProps(row, id + '-' + row.path, help)} />;
       return help === 'tooltip' ? <RowTip key={row.path} row={row}>{item}</RowTip> : item;
     })}
-  </Menu.RadioGroup>;
+  </MenuRadioGroup>;
 }
 
 /* A panel's row: the radio, and beside it the Sign in a signed-out row
@@ -250,7 +259,7 @@ export function HarnessPanel<Path extends HarnessPath>({ availability, agent, va
   </div>;
 }
 
-export function HarnessMenu<Path extends HarnessPath>({ availability, agent, value, onChange, onOpenChange, disabled, compact = false,
+export function HarnessMenu<Path extends HarnessPath>({ availability, agent, value, onChange, onOpenChange, disabled, compact = false, inComposer = false,
   showSignIn = true, agentsLabel = 'hidden', help = 'tooltip', composerWrapper, rowLabel, focusOnMount = false }: HarnessMenuProps<Path>) {
   const { t } = useTranslation('factory');
   const trigger = useRef<HTMLButtonElement>(null);
@@ -264,23 +273,20 @@ export function HarnessMenu<Path extends HarnessPath>({ availability, agent, val
   const options = harnessOptions(availability);
   const selected = options.find(row => row.path === value);
   const frame = () => rowLabel ? trigger.current : composerWrapper?.current?.querySelector('.composer-frame') ?? trigger.current?.closest('.composer-frame') ?? null;
-  return <Menu.Root onOpenChange={onOpenChange}>
-    <Menu.Trigger ref={trigger} type="button" className={'meta-pill harness-menu-trigger' + (compact ? ' whitespace-nowrap' : '')}
+  return <Menu
+    trigger={<button ref={trigger} type="button" className={'meta-pill harness-menu-trigger' + (compact ? ' whitespace-nowrap' : '')}
       disabled={disabled || options.length === 0}>
       {rowLabel ? <span>{rowLabel}</span> : <>
         <span className={agentsLabel === 'hidden' && selected ? 'sr-only' : undefined}>{t('composer.agents', { ns: 'chat' })}</span>{' '}
         {selected && <span>{t(agentsLabel === 'visible' ? selected.label : selected.triggerLabel)}</span>}
       </>}
       <ChevronDown size={12} aria-hidden />
-    </Menu.Trigger>
-    <Menu.Portal>
-      <Menu.Positioner anchor={frame} side="bottom" align="start" sideOffset={8} collisionPadding={0}
-        collisionAvoidance={{ side: 'flip', align: 'shift' }} className={rowLabel ? 'harness-menu-positioner work-picks-harness-menu' : 'harness-menu-positioner'}>
-        <Menu.Popup className="harness-menu" aria-labelledby={heading}>
-          <div className="harness-menu__heading" id={heading}>{t('harnessMenu.whoRuns', { agent })}</div>
-          <HarnessRows options={options} value={value} onChange={onChange} help={help} showSignIn={showSignIn} />
-        </Menu.Popup>
-      </Menu.Positioner>
-    </Menu.Portal>
-  </Menu.Root>;
+    </button>}
+    openTriggerFill={inComposer} onOpenChange={onOpenChange} aria-labelledby={heading}
+    anchor={frame} align="start" sideOffset={8} width={rowLabel ? undefined : 'anchor'}
+    collisionPadding={0} collisionAvoidance={{ side: 'flip', align: 'shift' }}
+    popupClassName={cn(POPUP_CLASSES, rowLabel && 'min-w-0 work-picks-harness-menu')}>
+    <div className="harness-menu__heading" id={heading}>{t('harnessMenu.whoRuns', { agent })}</div>
+    <HarnessRows options={options} value={value} onChange={onChange} help={help} showSignIn={showSignIn} />
+  </Menu>;
 }

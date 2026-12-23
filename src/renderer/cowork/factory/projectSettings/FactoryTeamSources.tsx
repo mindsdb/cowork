@@ -263,7 +263,7 @@ function SourceRows({
         <span className="factory-team-source__skill-text">
           <span className="factory-team-source__skill-title">
             {onOpenSkill && item.kind === 'skill'
-              ? <button type="button" className="factory-team-source__skill-name" onClick={() => onOpenSkill(item.name, projectId)}>{item.name}</button>
+              ? <Button variant="link" className="min-w-0 truncate" onClick={() => onOpenSkill(item.name, projectId)}>{item.name}</Button>
               : <strong className="factory-team-source__skill-name" title={name === item.name ? undefined : name}>{name}</strong>}
             <span className="factory-team-source__kind">{kindLabel(item, t)}</span>
           </span>

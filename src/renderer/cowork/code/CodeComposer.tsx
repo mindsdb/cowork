@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { WindowSpan } from '../../../shared/factory-input';
 import { observeComposer, PromptDraft } from '../factory/agent/inputOrigins';
 import Ico from '../components/Icons';
@@ -40,6 +40,10 @@ type CodeComposerProps = {
   onPermissionChange?: (permission: PermissionMode) => Promise<void>;
   history?: string[];
   referenceRequest?: { id: number; item: InputReference } | null;
+  /** The caller's own picks, drawn in the toolbar before Stop and Send, such
+   * as a Factory agent's model and effort. The composer draws again for each
+   * new node, so the caller memoizes it. */
+  picks?: ReactNode;
 };
 
 function sameStrings(left: string[] = [], right: string[] = []): boolean {
@@ -72,6 +76,7 @@ function sameComposerProps(left: CodeComposerProps, right: CodeComposerProps): b
     && left.planningLoading === right.planningLoading
     && left.canRecreateWorkspace === right.canRecreateWorkspace
     && left.referenceRequest?.id === right.referenceRequest?.id
+    && left.picks === right.picks
     && sameStrings(left.history, right.history);
 }
 
@@ -90,6 +95,7 @@ export const CodeComposer = memo(function CodeComposer({
   onPermissionChange,
   history = [],
   referenceRequest = null,
+  picks = null,
 }: CodeComposerProps) {
   const { t } = useTranslation('code');
   const [{ prompt, attachments, taskMode: draftMode }, updateDraft] = useComposerDraft(session.id);
@@ -342,7 +348,7 @@ export const CodeComposer = memo(function CodeComposer({
             })}
           </div>
         )}
-        <div className="code-composer__actions">
+        <div className={'code-composer__actions' + (picks ? ' code-composer__actions--picks' : '')}>
           {input.fileInput}
           <ComposerAddMenu disabled={busy} onAttach={input.pickFiles}
             planMode={mode === 'plan'} planDisabled={active}
@@ -355,6 +361,7 @@ export const CodeComposer = memo(function CodeComposer({
             disabledReason={permissionsLocked ? t('composer.permissionsLocked') : undefined}
           />
           <span className="code-composer__actions-spacer" aria-hidden="true" />
+          {picks && <div className="code-composer__picks">{picks}</div>}
           <div className="code-composer__delivery">
             {active && <Button variant="subtle" size="sm" disabled={busy} onClick={() => void onStop()} aria-label={t('composer.stopAriaLabel')}>{Ico.stop(12)} {t('composer.stop')}</Button>}
             {active && hasDraft && <Select variant="pill" aria-label={t('composer.deliveryAriaLabel')} value={waiting ? 'queue' : delivery} disabled={busy || waiting}

@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { WORK_KINDS } from '../../../../shared/factory-contract';
+import { badgeVariants } from '../../components/ui/Badge';
 
 // Strip comments so a prose mention of a property can't satisfy a match.
 function readCss(path: string): string {
@@ -118,11 +119,11 @@ describe("the work item page's title row", () => {
 
 describe("the work item page's branch chip", () => {
   /* A long branch keeps one line in its chip, at most 360px and never wider
-     than the row, and ends in an ellipsis. The rule names the chip's own
-     class too, so it outranks .factory-chip's flex: none. */
+     than the row, and ends in an ellipsis. The rule names the row too, so
+     it outranks the flex-none of Badge's chip shape. */
   it('cuts a long branch name on one line with an ellipsis', () => {
-    expect(declarations(parts, '.factory-chip').get('flex')).toBe('none');
-    const chip = declarations(page, '.factory-chip.factory-wi-chips__branch');
+    expect(badgeVariants({ shape: 'chip' }).split(' ')).toContain('flex-none');
+    const chip = declarations(page, '.factory-wi-chips > .factory-wi-chips__branch');
     expect([chip.get('flex'), chip.get('min-width'), chip.get('max-width')]).toEqual(['0 1 auto', '0', 'min(100%, 360px)']);
     const code = declarations(page, '.factory-wi-chips__branch code');
     expect([code.get('min-width'), code.get('overflow'), code.get('text-overflow'), code.get('white-space')])

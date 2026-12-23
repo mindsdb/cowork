@@ -398,7 +398,7 @@ export function useHarnessSwitch(pick: FactoryStartPick, catalog: StartCatalog, 
 
 export function StartPicks({ agent, pick, onChange, onSwitching, supported, engineSupported = false, codexTab = true, fixedHarness, harnessLocked = false,
   pathUnknown = false,
-  settings, disabled, waitingForPrefill = false, flexibleUltracode, compact = false, layout = 'row', models = [], modelMeta, suggested, suggestedTip,
+  settings, disabled, waitingForPrefill = false, flexibleUltracode, compact = false, inComposer = false, layout = 'row', models = [], modelMeta, suggested, suggestedTip,
   coordinatorTags }: StartCatalog & {
   pick: FactoryStartPick;
   onChange: (pick: FactoryStartPick) => void;
@@ -421,6 +421,10 @@ export function StartPicks({ agent, pick, onChange, onSwitching, supported, engi
    * and a model pill that shrinks and truncates last. The menus keep their
    * full entries. */
   compact?: boolean;
+  /** In a chat composer's toolbar: the model picker is Cowork's own
+   * `.meta-pill`, as the harness and the effort are, and the open harness
+   * pick takes the same fill as the open effort pick. */
+  inComposer?: boolean;
   /** `panel` stacks the picks, as the hand-off's picks pill opens them:
    * "Who runs …" with the harness rows listed (HarnessPanel), a rule, then
    * Model, Effort and Ultracode, each on a labeled row. `row` is the Start
@@ -538,8 +542,8 @@ export function StartPicks({ agent, pick, onChange, onSwitching, supported, engi
     if (path !== harnessPath) harnessSwitch.change(path);
   }
   /* The panel draws Model in Effort's box: the name, then one down chevron. */
-  const modelPicker = <ModelSelect variant={layout === 'panel' ? 'menu-pill' : 'pill'} size="sm" ariaLabel={t('startBox.model')} menuLabel={t('startBox.model')}
-    className={compact ? 'min-w-0 gap-[6px] px-[8px]' : undefined}
+  const modelPicker = <ModelSelect variant={layout === 'panel' ? 'menu-pill' : inComposer ? 'unstyled' : 'pill'} size="sm" ariaLabel={t('startBox.model')} menuLabel={t('startBox.model')}
+    className={inComposer ? 'meta-pill' : compact ? 'min-w-0 gap-[6px] px-[8px]' : undefined}
     trailing={modelTagged ? <SuggestedTag tip={coordinatorTags?.tip} /> : undefined}
     aria-describedby={modelTagged ? modelDescription : undefined}
     value={pick.model ?? DEFAULT} disabled={modelEffortDisabled}
@@ -588,7 +592,7 @@ export function StartPicks({ agent, pick, onChange, onSwitching, supported, engi
       <span title={lockedName}>{lockedName}</span>
     </span>}
     {!fixedHarness && !harnessLocked && <HarnessMenu agent={agent} availability={availability}
-      value={harnessPath} disabled={disabled} compact={compact}
+      value={harnessPath} disabled={disabled} compact={compact} inComposer={inComposer}
       onOpenChange={harnessSwitch.onOpenChange} onChange={changeHarness} />}
     {modelPicker}
     {modelNotes}

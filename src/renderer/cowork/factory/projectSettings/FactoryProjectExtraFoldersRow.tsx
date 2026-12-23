@@ -435,8 +435,8 @@ export function FactoryProjectExtraFoldersRow({ projectId, projectName, disabled
           setAnswering(false);
         }} />}
     </div>
-    {/* Each button keeps its label on one line. Where two don't fit side by
-        side, as in German or French, the second goes under the first. */}
-    <div className="flex basis-[300px] flex-wrap items-center justify-end gap-1.5 [&>*]:whitespace-nowrap">{actions}</div>
+    {/* The buttons keep one line, and their labels stay whole. Longer ones,
+        as in German or French, take room from the text. */}
+    <div className="flex basis-[300px] items-center justify-end gap-1.5 [&>*]:whitespace-nowrap">{actions}</div>
   </div>;
 }

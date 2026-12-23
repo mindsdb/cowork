@@ -478,7 +478,7 @@ export function PreparedStartCard({ ask, item, source, workItemMode, live, revea
     <div className="factory-wi-prepared__notes">
       {/* While the stream is down, the page says Factory is reconnecting. */}
       {prefill.failed && live && <p role="alert" className="factory-start__picks-failed">{factory('startBox.prefillUnavailable')}{' '}
-        <button type="button" className="factory-ask__link" onClick={prefill.retry}>{factory('startBox.retry')}</button></p>}
+        <Button variant="link" onClick={prefill.retry}>{factory('startBox.retry')}</Button></p>}
       {repositories.blocksStart && <p role="note">{factory('worktree.refused.noRepository')}</p>}
       {repositories.error && <p role="alert">{repositories.error}</p>}
       {autoClick && <p role="note">{factory('launch.refusals.go_auto_skips_asks')}</p>}
