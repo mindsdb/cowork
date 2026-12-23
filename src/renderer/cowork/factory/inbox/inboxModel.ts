@@ -161,6 +161,10 @@ export interface InboxAgent {
   harness: AgentHarness | null;
   flow_agent: string;
   stage_steps?: readonly StageStepDefinition[];
+  /* The ids of the declared stops the user approved in this session and in
+     the attempts it continues (SnapshotSessionRow.approved_stops). Absent
+     while they approved none. */
+  approved_stops?: readonly string[];
   pick: AgentPick | null;
   conversation_count: number;
   background_tasks: number;
@@ -737,6 +741,7 @@ function agent(value: unknown): InboxAgent {
       const step = record(value);
       return { id: text(step.id), label: step.label === null ? null : text(step.label), kind: oneOf(['work', 'stop'] as const, step.kind) };
     }) }),
+    ...(row.approved_stops != null && { approved_stops: texts(row.approved_stops) }),
     flow_agent: typeof row.flow_agent === 'string' ? row.flow_agent : '',
     pick: pick && { ...pick, launch_mode: known(PROPOSAL_LAUNCH_MODES, optionalText(pick.launch_mode)) } as AgentPick,
     conversation_count: optionalNumber(row.conversation_count, 0),
@@ -784,7 +789,7 @@ function newLineParams(value: unknown): InboxNewLineParams {
   const other = flowAgent(row.other_agent);
   if (named) params.agent = named;
   if (other) params.other_agent = other;
-  for (const key of ['target', 'repo', 'summary', 'part', 'folder', 'inside'] as const) {
+  for (const key of ['target', 'repo', 'summary', 'part', 'step', 'folder', 'inside'] as const) {
     const words = optionalText(row[key]);
     if (words !== null) params[key] = words;
   }

@@ -150,14 +150,24 @@ export function isDeclaredStop(agent: Pick<InboxAgent, 'stage_steps'>, step: str
   return !!agent.stage_steps?.some(def => def.id === step && def.label !== null && def.kind === 'stop');
 }
 
+/** Whether the user approved `step`, a stop that `agent`'s own skill declares.
+    The stop is then behind the agent, and no screen names it as the step the
+    agent is at until the agent reports the next one. `approved` holds the
+    stops the work item's history says the user approved (answeredSkillStops).
+    A list reads no history and leaves it out, so it takes the snapshot's word
+    (InboxAgent.approved_stops). */
+export function stopApproved(agent: InboxAgent, step: string | null, approved?: ReadonlyMap<string, string | null>): boolean {
+  if (step === null || !isDeclaredStop(agent, step)) return false;
+  return approved ? approved.has(step) : agent.approved_stops?.includes(step) === true;
+}
+
 /** Whether the user's answer finished the step the work item still names,
     until its agent reports the next one: the Sign-off of a signed-off stage,
-    or a declared stop whose ask is answered. */
-export function stepAnswered({ item, agents, asks }: Pick<InboxEntry, 'item' | 'agents' | 'asks'>): boolean {
+    or a declared stop the user approved (stopApproved). */
+export function stepAnswered({ item, agents }: Pick<InboxEntry, 'item' | 'agents'>): boolean {
   if (item.agent_step === 'sign_off') return item.done_stage_session !== null;
   const newest = newestAgentOfStep(item, agents);
-  return !!newest && (newest.group === 'working' || newest.group === 'idle') && isDeclaredStop(newest, item.agent_step)
-    && !asks.some(ask => ask.kind === 'skill_stop' && ownAsk(ask, newest));
+  return !!newest && stopApproved(newest, item.agent_step);
 }
 
 /** What an agent reads. `item` is its work item, or null for one the

@@ -546,6 +546,7 @@
       "ask": {
         "planReview": "{agent} bittet Sie, seinen Plan freizugeben",
         "signOff": "{agent} bittet um Ihre Freigabe",
+        "skillStop": "{agent} bittet Sie, einen Schritt zu genehmigen",
         "nextAgent": "{agent} bittet Sie, den nächsten Agenten zu starten",
         "question": "{agent} stellt Ihnen eine Frage",
         "permission": "{agent} bittet um Ihre Erlaubnis",
@@ -562,7 +563,8 @@
     },
     "controls": {
       "notOpen": "Dieses Arbeitselement ist nicht in Bearbeitung.",
-      "gone": "Dieses Arbeitselement gibt es nicht mehr."
+      "gone": "Dieses Arbeitselement gibt es nicht mehr.",
+      "stepDue": "{agent} hat noch einen Schritt, den Sie genehmigen müssen."
     },
     "start": {
       "label": "Nächster Agent",
@@ -777,13 +779,14 @@
       "next_agent_ended": "{agent} wurde ohne Übergabe beendet",
       "next_agent_sent_back": "{agent} überarbeitet",
       "sign_off": "{agent} bittet um deine Freigabe",
-      "skill_stop": "{agent} benötigt Ihre Freigabe, um diesen Schritt fortzusetzen",
+      "skill_stop": "{agent} benötigt Ihre Genehmigung, um diesen Schritt fortzusetzen",
       "reaches_people": "{agent} möchte: {target}",
       "draft_pr": "{agent} möchte {target} pushen und auf {repo} einen PR-Entwurf öffnen",
       "linear_ticket": "{agent} möchte das Linear-Ticket für dieses Arbeitselement erstellen",
       "linear_sub_issues": "{agent} möchte die Unteraufgaben von {target} in Linear erstellen",
       "linear_update": "{agent} möchte {target} in Linear aktualisieren"
     },
+    "skillStopStep": "{agent} benötigt Ihre Genehmigung, um nach {step} fortzufahren",
     "trust_pending": "Beantworte die Vertrauensabfrage im Terminal von {agent}",
     "trustPendingFolder": "{agent} wartet darauf, {target} zu vertrauen",
     "trustPendingFolders": "{count, plural, one {{agent} wartet darauf, {target} und # weiterem Ordner zu vertrauen} other {{agent} wartet darauf, {target} und # weiteren Ordnern zu vertrauen}}",
@@ -847,6 +850,7 @@
     "answer": "Antworten",
     "answersLabel": "Was {stage} fragt",
     "stepsOf": "Schritte von {stage}",
+    "stepsFrom": "{shown}, Schritte von {stage}",
     "doneSteps": "{count, plural, one {# Schritt} other {# Schritte}}",
     "doneStepsLabel": "{count, plural, one {# Schritt erledigt} other {# Schritte erledigt}}",
     "openAsk": "{step} braucht Sie. Antworten öffnen.",

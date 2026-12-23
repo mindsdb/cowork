@@ -546,6 +546,7 @@
       "ask": {
         "planReview": "{agent} te pide que apruebes su plan",
         "signOff": "{agent} pide tu visto bueno",
+        "skillStop": "{agent} te pide que apruebes un paso",
         "nextAgent": "{agent} te pide que inicies el siguiente agente",
         "question": "{agent} te hace una pregunta",
         "permission": "{agent} pide tu permiso",
@@ -562,7 +563,8 @@
     },
     "controls": {
       "notOpen": "Este elemento de trabajo no está en curso.",
-      "gone": "Este elemento de trabajo ya no existe."
+      "gone": "Este elemento de trabajo ya no existe.",
+      "stepDue": "{agent} todavía tiene un paso que debes aprobar."
     },
     "start": {
       "label": "Siguiente agente",
@@ -784,6 +786,7 @@
       "linear_sub_issues": "{agent} pide crear las subtareas de {target} en Linear",
       "linear_update": "{agent} pide actualizar {target} en Linear"
     },
+    "skillStopStep": "{agent} necesita tu aprobación para continuar después de {step}",
     "trust_pending": "Responde a la solicitud de confianza en la terminal de {agent}",
     "trustPendingFolder": "{agent} espera para confiar en {target}",
     "trustPendingFolders": "{count, plural, one {{agent} espera para confiar en {target} y # carpeta más} other {{agent} espera para confiar en {target} y # carpetas más}}",
@@ -847,6 +850,7 @@
     "answer": "Responder",
     "answersLabel": "Lo que pregunta {stage}",
     "stepsOf": "Pasos de {stage}",
+    "stepsFrom": "{shown}, pasos de {stage}",
     "doneSteps": "{count, plural, one {# paso} other {# pasos}}",
     "doneStepsLabel": "{count, plural, one {# paso hecho} other {# pasos hechos}}",
     "openAsk": "{step} te necesita. Abre las respuestas.",

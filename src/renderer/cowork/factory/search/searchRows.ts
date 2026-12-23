@@ -1,3 +1,4 @@
+import { workItemAgents } from '../../../../shared/factory-worktree';
 import { FACTORY_SEARCH_TYPES, type FactoryAgentHit, type FactorySearchHit, type FactoryWorkItemHit } from '../../../../shared/factory-contract';
 import { effortLabel } from '../../code/reasoning';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
@@ -7,7 +8,7 @@ import type { InboxSnapshot } from '../inbox/inboxModel';
 import { shownStep } from '../agentSteps';
 import { dateTitle, dayLabel, pickParts, type Translate } from '../inbox/inboxLabels';
 import { workItemStanding } from '../inbox/inboxModel';
-import { agentWork, workWordKey, type AgentWork } from '../inbox/stageState';
+import { agentWork, stepAnswered, workWordKey, type AgentWork } from '../inbox/stageState';
 import { progressAgent } from '../inbox/progress';
 import { pageGroup } from '../library/pages';
 
@@ -22,7 +23,7 @@ const join = (...parts: (string | null | undefined | false)[]) => parts.filter(B
 
 /* A work item row's subtitle, with a to-do's full date for the row's hover
    while the subtitle names the day it was added. */
-function workItemLine(hit: FactoryWorkItemHit, t: Translate, now: number, locale: string): Pick<SearchRow, 'subtitle' | 'dateHover'> {
+function workItemLine(hit: FactoryWorkItemHit, t: Translate, now: number, locale: string, snapshot: InboxSnapshot | null): Pick<SearchRow, 'subtitle' | 'dateHover'> {
   const kind = hit.work_kind && t('factoryInbox:workKinds.' + hit.work_kind);
   const snoozed = hit.snoozed_until && Date.parse(hit.snoozed_until) > now;
   const reminder = snoozed && t('search.reminded');
@@ -38,8 +39,12 @@ function workItemLine(hit: FactoryWorkItemHit, t: Translate, now: number, locale
   }
   const role = progressAgent(hit);
   const agent = role && t('factoryInbox:agents.' + role);
-  const stored = shownStep(role, hit.work_kind, hit.agent_step);
-  const step = stored && t('factoryInbox:steps.' + stored, { defaultValue: stored.replaceAll('_', ' ') });
+  /* A step the user's answer finished is behind the agent, as the Inbox's lists read it. */
+  const item = snapshot?.work_items.find(listed => listed.id === hit.id && listed.agent_step === hit.agent_step);
+  const agents = snapshot?.sessions.filter(agent => agent.work_item_id === hit.id) ?? [];
+  const answered = !!item && stepAnswered({ item, agents: workItemAgents(item, new Map(agents.map(agent => [agent.session_id, agent])), agents) });
+  const stored = answered ? null : shownStep(role, hit.work_kind, hit.agent_step);
+  const step = stored && (hit.agent_step_label || t('factoryInbox:steps.' + stored, { defaultValue: stored.replaceAll('_', ' ') }));
   let activity: string | undefined;
   if (standing === 'idle') activity = t('factoryInbox:groups.idle');
   if (standing === 'in_progress') activity = t('agent.running').toLocaleLowerCase(locale);
@@ -104,7 +109,7 @@ function row(hit: FactorySearchHit, t: Translate, now: number, locale: string, m
   snapshot: InboxSnapshot | null): SearchRow {
   switch (hit.type) {
     case 'work_item':
-      return { ...hit, ...workItemLine(hit, t, now, locale), needsAttention: hit.needs_you,
+      return { ...hit, ...workItemLine(hit, t, now, locale, snapshot), needsAttention: hit.needs_you,
         statusLabel: hit.needs_you && t('factoryInbox:groups.needsYou') };
     case 'agent': {
       const state = t('factoryInbox:' + workWordKey(hitWork(hit, snapshot)));

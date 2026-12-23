@@ -23,6 +23,7 @@ import { useDescriptionChanges, useWorkItemPages } from './useWorkItemReads';
 import { useWorkItemHistory } from './useWorkItemHistory';
 import { WorkItemPage } from './WorkItemPage';
 import { ActivityList } from './WorkItemActivity';
+import { useWorkItemControlCalls } from './WorkItemControls';
 import { WorkItemSession } from './WorkItemSession';
 import { WorkItemStageRow } from './WorkItemStageRow';
 import { AgentMessages } from '../agent/AgentMessages';
@@ -53,6 +54,10 @@ vi.mock('./WorkItemStageRow', async () => {
 });
 /* The strip at the top of the left pane, where the stage row draws the asks. */
 const strip = () => document.querySelector<HTMLElement>('.factory-wi__strip')!;
+vi.mock('./WorkItemControls', async importOriginal => {
+  const actual = await importOriginal<typeof import('./WorkItemControls')>();
+  return { ...actual, useWorkItemControlCalls: vi.fn(actual.useWorkItemControlCalls) };
+});
 vi.mock('./WorkItemSession', () => ({ WorkItemSession: vi.fn(() => <div data-testid="session" />) }));
 vi.mock('../agent/AgentMessages', () => ({ AgentMessages: vi.fn(({ name }: { name: string }) => <p>{`Messages of ${name}`}</p>) }));
 beforeEach(() => {
@@ -313,6 +318,22 @@ describe("the work item page in Linear's layout", () => {
     expect(screen.getByRole('tab', { name: 'Details' })).toBeVisible();
     const row = within(strip()).getByRole('group', { name: /Run npm test\?$/ });
     expect(within(row).getByRole('button', { name: /^Details / })).toHaveAccessibleName('Details Permission Run npm test?');
+  });
+
+  it("passes the stage row a control's request to answer, and the session window the stops the user approved", async () => {
+    const { useWorkItemControlCalls: actual } = await vi.importActual<typeof import('./WorkItemControls')>('./WorkItemControls');
+    const answerRequest = { askId: 'q1' };
+    vi.mocked(useWorkItemControlCalls).mockImplementation(options => ({ ...actual(options), answerRequest }));
+    const event = (seq: number, kind: string, data: Record<string, unknown>) => ({ seq, kind, at: minutesAgo(60 - seq), session_id: 'build',
+      work_item_id: ID, harness: 'claude_code', source: 'sidecar', data });
+    vi.mocked(useWorkItemHistory).mockReturnValue({ events: [
+      event(1, 'ask.opened', { ask_id: 'q1', kind: 'skill_stop', skill_step_id: 'ux' }),
+      event(2, 'ask.answered', { ask_id: 'q1', decision: 'continue_step' }),
+    ], loaded: true, sends: [], comments: [], failed: false, commentsFailure: null, retry: vi.fn() });
+    page();
+    expect(vi.mocked(WorkItemStageRow).mock.lastCall?.[0].answerRequest).toBe(answerRequest);
+    expect([...vi.mocked(WorkItemSession).mock.lastCall?.[0].approvedStops?.keys() ?? []]).toEqual(['ux']);
+    vi.mocked(useWorkItemControlCalls).mockImplementation(actual);
   });
 
   it('shows the state of each agent in words in place of its step, and a sign-off with its time', () => {

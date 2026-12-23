@@ -546,6 +546,7 @@
       "ask": {
         "planReview": "{agent} ti chiede di approvare il suo piano",
         "signOff": "{agent} chiede il tuo benestare",
+        "skillStop": "{agent} ti chiede di approvare un passo",
         "nextAgent": "{agent} ti chiede di avviare l’agente successivo",
         "question": "{agent} ti fa una domanda",
         "permission": "{agent} chiede il tuo permesso",
@@ -562,7 +563,8 @@
     },
     "controls": {
       "notOpen": "Questo elemento di lavoro non è in corso.",
-      "gone": "Questo elemento di lavoro non esiste più."
+      "gone": "Questo elemento di lavoro non esiste più.",
+      "stepDue": "{agent} ha ancora un passo che devi approvare."
     },
     "start": {
       "label": "Agente successivo",
@@ -777,13 +779,14 @@
       "next_agent_ended": "{agent} ha terminato senza passare il lavoro",
       "next_agent_sent_back": "{agent} sta rivedendo",
       "sign_off": "{agent} chiede il tuo benestare",
-      "skill_stop": "{agent} attende la tua approvazione per continuare questo passaggio",
+      "skill_stop": "{agent} attende la tua approvazione per continuare questo passo",
       "reaches_people": "{agent} chiede di: {target}",
       "draft_pr": "{agent} chiede di eseguire il push di {target} e aprire una bozza di PR su {repo}",
       "linear_ticket": "{agent} chiede di creare il ticket Linear di questo elemento di lavoro",
       "linear_sub_issues": "{agent} chiede di creare i sottoticket di {target} in Linear",
       "linear_update": "{agent} chiede di aggiornare {target} in Linear"
     },
+    "skillStopStep": "{agent} attende la tua approvazione per continuare dopo {step}",
     "trust_pending": "Rispondi alla richiesta di fiducia nel terminale di {agent}",
     "trustPendingFolder": "{agent} attende di considerare attendibile {target}",
     "trustPendingFolders": "{count, plural, one {{agent} attende di considerare attendibili {target} e # altra cartella} other {{agent} attende di considerare attendibili {target} e altre # cartelle}}",
@@ -847,6 +850,7 @@
     "answer": "Rispondi",
     "answersLabel": "Cosa chiede {stage}",
     "stepsOf": "Passi di {stage}",
+    "stepsFrom": "{shown}, passi di {stage}",
     "doneSteps": "{count, plural, one {# passo} other {# passi}}",
     "doneStepsLabel": "{count, plural, one {# passo fatto} other {# passi fatti}}",
     "openAsk": "{step} ha bisogno di te. Apri le risposte.",

@@ -133,6 +133,19 @@ describe('a kept card in Activity', () => {
   });
 });
 
+describe('a declared stop in Activity', () => {
+  it('says that the agent asks for the approval of a step', () => {
+    const stop = ask('stop-1', { kind: 'skill_stop', skill_step_id: 'ux', session_id: build.session_id, work_item_id: ID, opened_at: minutesAgo(5),
+      summary: 'Approve the design?' });
+    const entry = buildEntries(snapshot({
+      work_items: [workItem(12, { title: TITLE, work_kind: 'feature', flow_step: 'build', notes_page_id: 'note', session_ids: [build.session_id] })],
+      sessions: [build], open_asks: [stop],
+    }))[0];
+    expect(view(activityEntries(entry, workItemFindings(entry, [FINDING]), [], undefined, { events: [], sends: [], comments: [] })).textContent)
+      .toContain('Build asks you to approve a step');
+  });
+});
+
 describe('an ask to add a repository in Activity', () => {
   it('names the repository the agent asks to add', () => {
     const asked = ask('add-1', {

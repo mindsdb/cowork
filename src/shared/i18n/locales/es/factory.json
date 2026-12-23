@@ -1116,7 +1116,7 @@
     },
     "continue": {
       "label": "Continuar {agent}",
-      "skillHead": "Aprobaste este paso a las {time}. {agent} sigue inactivo.",
+      "skillHead": "Aprobaste este paso ({time}). {agent} sigue inactivo.",
       "skillLine": "Continuar indica a {agent} que reanude la misma etapa.",
       "skillNotDue": "{agent} ya ha pasado de este paso.",
       "head": "Diste el visto bueno ({time}) y {agent} aún no ha empezado su siguiente turno.",
@@ -2112,6 +2112,7 @@
       "send_back": "Devuelto",
       "stop_here": "Detenido aquí",
       "plan_accepted": "Aprobado",
+      "continue_step": "Aprobado",
       "rerun": "Ejecutado de nuevo",
       "approve_review_edits": "Cambios aprobados",
       "keep": "Conservado",

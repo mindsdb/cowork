@@ -450,6 +450,24 @@ describe('workItemGroups', () => {
     expect(steps('ended', 2)).toEqual([['review-2a', null]]);
   });
 
+  it('names a stop the skill declares while it waits, and no step once the user approves it', () => {
+    const row = agent('build-8', workItemUuid(8), { stage_steps: [
+      { id: 'plan', label: null, kind: 'stop' }, { id: 'ux', label: 'Design', kind: 'stop' }, { id: 'risks', label: 'Risks', kind: 'work' },
+    ] });
+    const step = (agentStep: string, fields: Partial<InboxAgent> = {}, asks = snapshot().open_asks) => {
+      const item = workItem(8, { flow_step: 'build', agent_step: agentStep, session_ids: ['build-8'] });
+      const rows = [{ ...row, ...fields }];
+      return workItemGroups(rows, buildEntries(snapshot({ sessions: rows, work_items: [item], open_asks: asks }), NOW), ALL, 'open')[0].rows[0].step;
+    };
+    const stop = ask('q1', { kind: 'skill_stop', skill_step_id: 'ux', session_id: 'build-8', work_item_id: workItemUuid(8) });
+    expect(step('ux', { group: 'needs_you', state: 'needs_you' }, [stop])).toEqual({ kind: 'step', step: 'ux', label: 'Design' });
+    for (const fields of [{}, { group: 'stopped', state: 'stopped' }] as const) {
+      expect(step('ux', { ...fields, approved_stops: ['ux'] })).toBeNull();
+      expect(step('ux', fields)).toEqual({ kind: 'step', step: 'ux', label: 'Design' });
+    }
+    expect(step('risks')).toEqual({ kind: 'step', step: 'risks', label: 'Risks' });
+  });
+
   it('lists a general work item\'s Start work and then its Answer, and names the Answer\'s step as any other step\'s', () => {
     const rows = [
       agent('answer-5', workItemUuid(5), { flow_agent: 'answer', name: 'answer', harness: 'anton', state_since: minutesAgo(3) }),

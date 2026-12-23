@@ -347,6 +347,27 @@ describe("a hand-off's question", () => {
   });
 });
 
+/* An agent reports its skill's own stop with a summary, which may be a whole
+   design. The user approves from that text, so it reads as a sign-off's does. */
+describe("a declared stop's question", () => {
+  const stop = (summary: string): FactoryAsk => ask('stop-1', { kind: 'skill_stop', skill_step_id: 'ux', agent_name: 'Plan', source: 'sidecar', summary });
+  const words = (node: ReactNode) => render(<p>{node}</p>).container.textContent;
+  const UNDER = '\n- Keep the **old** reader\n- Add a second reader\n\nIt ships behind a flag.';
+
+  it("asks a longer summary's one line and holds the text under it, as a sign-off does", () => {
+    const summary = '## The parser design\n' + UNDER;
+    const headings = askHeadings(stop(summary), factory);
+    expect(words(headings.question)).toBe('The parser design');
+    expect(headings).toMatchObject({ handoffText: UNDER, handoffFold: null, questionText: null, summary });
+    expect(words(askCardHeading(stop(summary), undefined, factory))).toBe('The parser design');
+  });
+
+  it('asks a one-line summary as written, and holds nothing to draw under it', () => {
+    const summary = 'Approve the `parser` change?';
+    expect(askHeadings(stop(summary), factory)).toMatchObject({ question: summary, handoffText: null, handoffFold: null, questionText: null });
+  });
+});
+
 /* ask_user's question is one text, which an agent may write over many lines
    of Markdown. */
 describe("a question's heading and the text under it", () => {

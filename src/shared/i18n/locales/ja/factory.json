@@ -1181,7 +1181,7 @@
     "continue": {
       "label": "{agent} を続行",
       "skillHead": "{time} にこのステップを承認しました。{agent} はまだ待機中です。",
-      "skillLine": "「続ける」を押すと、{agent} が同じステージを再開します。",
+      "skillLine": "「続行」を押すと、{agent} が同じステージを再開します。",
       "skillNotDue": "{agent} はすでにこのステップを完了しています。",
       "head": "{time} に最終承認しましたが、{agent} はまだ次のターンを始めていません。",
       "line": "続行すると、最終承認時に送られる行を {agent} に送り、次のターンを始めさせます。",
@@ -2112,6 +2112,7 @@
       "send_back": "差し戻し",
       "stop_here": "ここで終了",
       "plan_accepted": "承認済み",
+      "continue_step": "承認済み",
       "rerun": "再実行",
       "approve_review_edits": "変更を承認",
       "keep": "保持",

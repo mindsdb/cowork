@@ -3,7 +3,7 @@ import type { FactoryAsk } from '../asks/types';
 import type { WorkItemPart } from '../workItems';
 import { agent, ask, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxAgent, type InboxEntry, type InboxWorkItem } from './inboxModel';
-import { agentWork, stageState, stepAnswered, workDot, workTone } from './stageState';
+import { agentWork, stageState, stepAnswered, stopApproved, workDot, workTone } from './stageState';
 
 const ID = workItemUuid(12);
 
@@ -78,15 +78,35 @@ describe('the step the work item still names', () => {
     expect(at('sign_off', {}, idle, [own('sign_off')])).toBe(false);
   });
 
-  it('is behind a declared stop once its ask is answered, and not while it waits', () => {
+  it('is behind a declared stop only once the user approved it, whatever its agent does', () => {
     expect(at('ux', {}, idle, [own('skill_stop', { skill_step_id: 'ux' })])).toBe(false);
-    expect(at('ux', {}, idle)).toBe(true);
-    expect(at('ux', {}, {})).toBe(true);
-    expect(at('risks', {}, {})).toBe(false);
+    for (const fields of [idle, {}, { group: 'stopped', state: 'stopped' }, { group: 'ended', state: 'done' }] as const) {
+      expect(at('ux', {}, { ...fields, approved_stops: ['ux'] })).toBe(true);
+      /* An agent that the user stopped and resumed there runs with no open ask. */
+      expect(at('ux', {}, fields)).toBe(false);
+    }
+    expect(at('risks', {}, { approved_stops: ['ux'] })).toBe(false);
   });
 
-  it('keeps a declared stop whose agent stopped there', () => {
-    expect(at('ux', {}, { group: 'stopped', state: 'stopped' })).toBe(false);
+  it('is behind a declared stop the user approved while its agent waits on another ask', () => {
+    const asking = { group: 'needs_you', state: 'needs_you' } as const;
+    expect(at('ux', {}, { ...asking, approved_stops: ['ux'] }, [own('permission')])).toBe(true);
+    expect(at('ux', {}, asking, [own('permission'), own('skill_stop', { skill_step_id: 'ux' })])).toBe(false);
+  });
+});
+
+describe('a stop with its history read', () => {
+  const row = build({ stage_steps: [{ id: 'ux', label: 'Design', kind: 'stop' }, { id: 'sign_off', label: null, kind: 'stop' }] });
+
+  it('is approved only when the history says so, whatever its agent does', () => {
+    expect(stopApproved(row, 'ux', new Map())).toBe(false);
+    expect(stopApproved(row, 'ux', new Map([['ux', null]]))).toBe(true);
+    expect(stopApproved({ ...row, group: 'ended', state: 'done' }, 'ux', new Map([['ux', null]]))).toBe(true);
+  });
+
+  it("never covers one of Factory's own stops", () => {
+    expect(stopApproved(row, 'sign_off', new Map([['sign_off', null]]))).toBe(false);
+    expect(stopApproved({ ...row, approved_stops: ['sign_off'] }, 'sign_off')).toBe(false);
   });
 });
 

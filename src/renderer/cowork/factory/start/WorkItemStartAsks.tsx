@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { AskDetails, AskRow, AskRowIcon, clickKeptStart, isRowStartKey, RowStartButton, StartOffNote, useKeptContent } from '../asks/AskRow';
+import { AskDetails, AskRow, AskRowIcon, isRowStartKey, RowStartButton, startFromRow, StartOffNote, useKeptContent } from '../asks/AskRow';
 import { oneLine } from '../asks/askHeading';
 import Button from '../../components/ui/Button';
 import type { FactoryAgentInfo, LaunchResult } from '../../../../shared/factory-launch';
@@ -214,7 +214,7 @@ function SavedStartRow({ recovery, projectId, repositories, workItemTitle, workI
   function rowKey(event: KeyboardEvent<HTMLDivElement>) {
     if (!isRowStartKey(event) || off || failed) return;
     event.preventDefault();
-    clickKeptStart(content);
+    startFromRow({ state, content, onReview: () => setOpen(true) });
   }
   useEffect(() => frame?.register(record.ask_id, record.opened_seq, () => setOpen(true)), [frame, record.ask_id, record.opened_seq]);
   return <>
@@ -222,7 +222,7 @@ function SavedStartRow({ recovery, projectId, repositories, workItemTitle, workI
       kind={failed ? t('asks.rows.error') : title} text={failed ? t('startBox.answerFailed') : oneLine(line)} title={failed ? undefined : oneLineText(line)}
       note={off && !failed ? <StartOffNote /> : null} onDetails={() => setOpen(true)} onKeyDown={rowKey}>
       {failed && <Button size="sm" onClick={() => setOpen(true)}>{t('asks.rows.retry')}</Button>}
-      {!off && !failed && <RowStartButton state={state} content={content} />}
+      {!off && !failed && <RowStartButton state={state} content={content} onReview={() => setOpen(true)} />}
     </AskRow>}
     <AskDetails open={open} onClose={() => setOpen(false)} title={title} subtitle={workItemTitle} content={content}>
       <article className="factory-ask factory-ask--details">

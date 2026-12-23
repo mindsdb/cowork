@@ -336,7 +336,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
         {(engine || harness === 'anton') && row?.records_deleted ? <EngineAgentRecordsDeleted />
           : engine ? <EngineAgentChat agent={engine} revealedAsk={stepAsk} active={active && view === 'chat'} models={models} modelMeta={modelMeta} inbox={inbox}
             authority={authority} onOpenTerminal={openTerminal} onOpenPage={onOpenPage} onOutcome={onLaunchOutcome} announce={focused && view === 'chat'} />
-          : hostedChat ? <HostedAgentChat definitions={row?.stage_steps} sessionId={sessionId} harness={hostedChat} agentName={title} watchLevel={row?.watch_level ?? null}
+          : hostedChat ? <HostedAgentChat definitions={row?.stage_steps} approvedStops={signOff.approvedStops} sessionId={sessionId} harness={hostedChat} agentName={title} watchLevel={row?.watch_level ?? null}
             watchCause={row?.watch_cause ?? null}
             terminalPrompt={terminalPromptText(translateAgents, row ?? null)} trustWait={trustWait} recordsDeleted={row ? row.records_deleted : null}
             store={load.snapshot ?? null} active={active && view === 'chat'} onOpenTerminal={openTerminal} draftSlot={setDraftSlot}

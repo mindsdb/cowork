@@ -33,8 +33,9 @@ import type { HostedAgentInfo } from '../../shared/factory-launch';
 import { SYNC_JOB_ID } from './factory-sample-ids';
 
 /* The scenes of ENG-5776's boards, each a state of Build's stage, or of
-   Plan's before it. */
-const FLAKY_SCENES = ['wi-design-stop', 'wi-working', 'wi-asks', 'wi-handoff', 'wi-handoff-long', 'wi-stopped', 'wi-no-terminal', 'wi-sent-back',
+   Plan's before it. No board draws wi-long-steps, whose steps run past the
+   row. */
+const FLAKY_SCENES = ['wi-design-stop', 'wi-long-steps', 'wi-working', 'wi-asks', 'wi-handoff', 'wi-handoff-long', 'wi-stopped', 'wi-no-terminal', 'wi-sent-back',
   'wi-signed-off', 'wi-review-sign-off'] as const;
 type FlakySceneName = (typeof FLAKY_SCENES)[number];
 
@@ -1084,6 +1085,15 @@ const REVIEW_CODING: SceneCoding = {
   ],
 };
 
+/* What the long Plan skill does between its Design stop and Sign-off, with a second stop among the work. */
+const STEPS_AFTER_DESIGN: NonNullable<InboxAgent['stage_steps']> = [
+  { id: 'risks', label: 'List the risks', kind: 'work' }, { id: 'api', label: 'Draft the API', kind: 'work' },
+  { id: 'data', label: 'Plan the data changes', kind: 'work' }, { id: 'security', label: 'Security review', kind: 'stop' },
+  { id: 'rollout', label: 'Plan the rollout', kind: 'work' }, { id: 'metrics', label: 'Pick the metrics', kind: 'work' },
+  { id: 'tests', label: 'Plan the tests', kind: 'work' }, { id: 'docs', label: 'Outline the docs', kind: 'work' },
+  { id: 'support', label: 'Brief support', kind: 'work' }, { id: 'estimate', label: 'Estimate the work', kind: 'work' },
+];
+
 function flakyScene(name: FlakySceneName): Scene {
   const base = baseScene();
   const rest = others(tue(10, 28));
@@ -1124,12 +1134,15 @@ function flakyScene(name: FlakySceneName): Scene {
   let coding: SceneCoding | null = null;
   let answers: FactoryAsk[] | undefined;
   switch (name) {
-    case 'wi-design-stop': {
+    /* Plan at the Design stop its skill declares. The long one declares ten
+       more steps after Design, so Sign-off sits past the row's end. */
+    case 'wi-design-stop':
+    case 'wi-long-steps': {
       const plan: InboxAgent = { ...flakyPlan, group: 'needs_you', state: 'needs_you', line_code: 'needs_you', state_since: tue(11, 0),
         stage_steps: [
           { id: 'draft', label: null, kind: 'work' }, { id: 'ticket_draft', label: null, kind: 'work' },
-          { id: 'design', label: 'Design', kind: 'stop' }, { id: 'sign_off', label: null, kind: 'stop' },
-          { id: 'create_ticket', label: null, kind: 'stop' },
+          { id: 'design', label: 'Design', kind: 'stop' }, ...(name === 'wi-long-steps' ? STEPS_AFTER_DESIGN : []),
+          { id: 'sign_off', label: null, kind: 'stop' }, { id: 'create_ticket', label: null, kind: 'stop' },
         ] };
       item = { ...flaky, flow_step: 'start_work', agent_step: 'design' };
       agents = [plan];
@@ -1321,6 +1334,7 @@ export function sceneOf(name: SceneName, options: SceneOptions = {}): Scene {
     case 'parts-linear': return partsScene(name);
     case 'findings': return options.fullChips ? fullChipsScene() : findingsScene();
     case 'wi-design-stop':
+    case 'wi-long-steps':
     case 'wi-working':
     case 'wi-asks':
     case 'wi-handoff':

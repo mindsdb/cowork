@@ -546,6 +546,7 @@
       "ask": {
         "planReview": "{agent} pede que você aprove o plano",
         "signOff": "{agent} pede sua validação",
+        "skillStop": "{agent} pede que você aprove um passo",
         "nextAgent": "{agent} pede que você inicie o próximo agente",
         "question": "{agent} faz uma pergunta",
         "permission": "{agent} pede sua permissão",
@@ -562,7 +563,8 @@
     },
     "controls": {
       "notOpen": "Este item de trabalho não está em andamento.",
-      "gone": "Este item de trabalho não existe mais."
+      "gone": "Este item de trabalho não existe mais.",
+      "stepDue": "{agent} ainda tem um passo para você aprovar."
     },
     "start": {
       "label": "Próximo agente",
@@ -777,13 +779,14 @@
       "next_agent_ended": "{agent} terminou sem repassar o trabalho",
       "next_agent_sent_back": "{agent} está revisando",
       "sign_off": "{agent} pede sua validação",
-      "skill_stop": "{agent} precisa da sua aprovação para continuar esta etapa",
+      "skill_stop": "{agent} precisa da sua aprovação para continuar este passo",
       "reaches_people": "{agent} pede para: {target}",
       "draft_pr": "{agent} pede para fazer push de {target} e abrir um PR em rascunho em {repo}",
       "linear_ticket": "{agent} pede para criar o ticket do Linear deste item de trabalho",
       "linear_sub_issues": "{agent} pede para criar os subtickets de {target} no Linear",
       "linear_update": "{agent} pede para atualizar {target} no Linear"
     },
+    "skillStopStep": "{agent} precisa da sua aprovação para continuar após {step}",
     "trust_pending": "Responda à solicitação de confiança no terminal de {agent}",
     "trustPendingFolder": "{agent} aguarda para confiar em {target}",
     "trustPendingFolders": "{count, plural, one {{agent} aguarda para confiar em {target} e mais # pasta} other {{agent} aguarda para confiar em {target} e mais # pastas}}",
@@ -847,6 +850,7 @@
     "answer": "Responder",
     "answersLabel": "O que {stage} pergunta",
     "stepsOf": "Passos de {stage}",
+    "stepsFrom": "{shown}, passos de {stage}",
     "doneSteps": "{count, plural, one {# passo} other {# passos}}",
     "doneStepsLabel": "{count, plural, one {# passo concluído} other {# passos concluídos}}",
     "openAsk": "{step} precisa de você. Abra as respostas.",

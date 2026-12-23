@@ -453,6 +453,8 @@ describe('New and reminded entries', () => {
         unread_params: { agent: 'build', target: 'jdoe/login', repo: 'mindsdb/cowork' } },
       { entry_key: workItemUuid(4), last_read_seq: 0, marked_seq: 9, unread_reason: 'trust_pending',
         unread_params: { agent: 'build', target: 'docs', folder: '/Users/me/code/cowork/docs', inside: 'mindsdb/cowork' } },
+      { entry_key: workItemUuid(5), last_read_seq: 0, marked_seq: 9, unread_reason: 'ask.skill_stop', unread_params: { agent: 'build', step: 'Design' } },
+      { entry_key: workItemUuid(6), last_read_seq: 0, marked_seq: 9, unread_reason: 'ask.skill_stop', unread_params: { agent: 'build', step: null } },
     ] });
     expect(parsed.unread).toEqual([
       { entry_key: workItemUuid(1), last_read_seq: 2, marked_seq: 7, unread_reason: 'ask.permission.command',
@@ -462,6 +464,8 @@ describe('New and reminded entries', () => {
         unread_params: { agent: 'build', target: 'jdoe/login', repo: 'mindsdb/cowork' } },
       { entry_key: workItemUuid(4), last_read_seq: 0, marked_seq: 9, unread_reason: 'trust_pending',
         unread_params: { agent: 'build', target: 'docs', folder: '/Users/me/code/cowork/docs', inside: 'mindsdb/cowork' } },
+      { entry_key: workItemUuid(5), last_read_seq: 0, marked_seq: 9, unread_reason: 'ask.skill_stop', unread_params: { agent: 'build', step: 'Design' } },
+      { entry_key: workItemUuid(6), last_read_seq: 0, marked_seq: 9, unread_reason: 'ask.skill_stop', unread_params: { agent: 'build' } },
     ]);
     expect(parseInboxSnapshot({ epoch: 1, as_of_seq: 9 }).unread).toEqual([]);
     expect(() => parseInboxSnapshot({ epoch: 1, as_of_seq: 9, unread: [{ entry_key: workItemUuid(1), last_read_seq: -1, marked_seq: 2 }] }))
@@ -606,6 +610,18 @@ describe('the snapshot', () => {
     expect(read(null, null).work_items[0].parts[0].failure).toBeNull();
     expect(() => read(7, null)).toThrow(MalformedBody);
     expect(() => read(null, 7)).toThrow(MalformedBody);
+  });
+
+  it('reads the stops approved in the attempts an agent continues, and none where the sidecar sends none', () => {
+    const read = (stops: unknown) => parseInboxSnapshot({ epoch: 1, as_of_seq: 3, sessions: [
+      { ...agent('s1', null), approved_stops: stops },
+    ] }).sessions[0].approved_stops;
+    expect(read(['design', 'risks'])).toEqual(['design', 'risks']);
+    expect(read([])).toEqual([]);
+    expect(read(null)).toBeUndefined();
+    expect(read(undefined)).toBeUndefined();
+    expect(() => read('design')).toThrow(MalformedBody);
+    expect(() => read([7])).toThrow(MalformedBody);
   });
 
   it('reads the folder a Claude Code agent waits to trust, none from an older sidecar or of a kind this build does not know', () => {

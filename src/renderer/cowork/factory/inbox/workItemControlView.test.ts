@@ -523,6 +523,63 @@ describe("the Start card's run again", () => {
   });
 });
 
+/* A skill's own stop, which the agent reports with a summary and the user
+   approves with Continue. The route refuses the agent after it as
+   skill_stop_due until then. */
+describe('the Start card while a declared stop waits for the user', () => {
+  const steps = [{ id: 'plan', label: null, kind: 'stop' }, { id: 'risks', label: 'Risks', kind: 'stop' }, { id: 'code', label: null, kind: 'work' },
+    { id: 'demo', label: 'Demo', kind: 'stop' }, { id: 'sign_off', label: null, kind: 'stop' }] as const;
+  const declaring = { ...doneBuild, stage_steps: steps };
+  const card = (build: InboxAgent, events: WorkItemEvent[], openAsks: FactoryAsk[] = []) => startCard(entry({}, [startWork, build], openAsks), events);
+  const stopAsk = (step: string, askId: string) => event('ask.opened', 'build', { ask_id: askId, kind: 'skill_stop', skill_step_id: step });
+  const approved = (step: string) => [stopAsk(step, 'stop-' + step),
+    event('ask.answered', 'build', { ask_id: 'stop-' + step, decision: 'continue_step' })];
+  const again = { kind: 'again', current: expect.objectContaining({ session_id: 'build' }), start: 'build', stepDue: true };
+
+  it('runs a done agent again, not the agent after it, until the user approved each stop, reported or not', () => {
+    expect(card(declaring, [])).toEqual(again);
+    expect(card(declaring, approved('risks'))).toEqual(again);
+    expect(card(declaring, [...approved('risks'), ...approved('demo')])).toEqual(expect.objectContaining({ kind: 'next', start: 'review' }));
+  });
+
+  /* Closing the work item withdraws the stop and ends the agent with no ended
+     card, and reopening it brings the done agent back. */
+  it('runs the agent again on a reopened work item whose close withdrew the stop', () => {
+    const history = [...approved('risks'), stopAsk('demo', 'stop-demo'), event('ask.withdrawn', 'build', { ask_id: 'stop-demo', reason: 'closed' })];
+    expect(card(declaring, history)).toEqual(again);
+  });
+
+  it('counts a stop approved in the attempt that the agent continues', () => {
+    expect(card({ ...declaring, approved_stops: ['risks'] }, [])).toEqual(again);
+    expect(card({ ...declaring, approved_stops: ['risks', 'demo'] }, [])).toEqual(expect.objectContaining({ kind: 'next', start: 'review' }));
+  });
+
+  it('names the step on an agent that ended without a hand-off, once its ended card closed', () => {
+    const history = [...endedWithNoHandoff('build', 'build', 'rerun'), ...handoffAsk('build', 'next-2', 'build', 'next', 'build', 'not_now')];
+    expect(card(declaring, history)).toEqual(again);
+    expect(card(declaring, [...history, ...approved('risks'), ...approved('demo')])).toEqual(expect.objectContaining({ kind: 'next', start: 'review' }));
+  });
+
+  /* A Plan that runs again goes on with an earlier Plan's signed draft and
+     keeps the approvals given on the way there. A stop that it reported again,
+     or that nobody approved, waits for the user. */
+  it('offers Build beside a Plan that goes on with a signed draft once each stop is approved and none is open', () => {
+    const plan = { ...idlePlan, stage_steps: [{ id: 'ux', label: 'Design', kind: 'stop' }, { id: 'sign_off', label: null, kind: 'stop' }] as const };
+    const planning = (firstPlan: string[], openAsks: FactoryAsk[] = []) => startCard(entry({ flow_step: 'start_work',
+      start_sign_off: { session_id: 'plan', linear_ticket_due: false } },
+    [{ ...plan, session_id: 'first-plan', group: 'ended', state: 'done', approved_stops: firstPlan }, plan], openAsks), []);
+    expect(planning(['ux'])).toEqual(expect.objectContaining({ kind: 'next', start: 'build', signedOff: true }));
+    expect(planning(['ux'], [ask('stop-ux', { kind: 'skill_stop', skill_step_id: 'ux', session_id: 'plan', work_item_id: ID })])).toBeNull();
+    expect(planning([])).toBeNull();
+  });
+
+  it("offers the next agent as before when the skill declares work steps alone, or the stops are Factory's own", () => {
+    for (const stage_steps of [undefined, [steps[0], { id: 'risks', label: 'Risks', kind: 'work' }, steps[4]] as const]) {
+      expect(card({ ...doneBuild, stage_steps }, [])).toEqual(expect.objectContaining({ kind: 'next', start: 'review' }));
+    }
+  });
+});
+
 describe('closeCard', () => {
   const idleReview = agent('review', ID, { name: 'Review', flow_agent: 'review', group: 'idle', state: 'idle' });
   const doneReview = agent('review', ID, { name: 'Review', flow_agent: 'review', group: 'ended', state: 'done' });

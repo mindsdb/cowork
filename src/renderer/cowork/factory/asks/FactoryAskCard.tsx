@@ -40,7 +40,7 @@ import {
 } from './askHeading';
 import { AskRefusal, AskRowRefusal } from './AskRefusal';
 import {
-  answerChord, AskDetails, AskRow, AskRowActions, AskRowIcon, clickKeptStart, DetailsActions, isRowKey, isRowStartKey, RowStartButton, StartOffNote,
+  answerChord, AskDetails, AskRow, AskRowActions, AskRowIcon, DetailsActions, isRowKey, isRowStartKey, RowStartButton, startFromRow, StartOffNote,
   useKeptContent,
 } from './AskRow';
 import { PlanBox, PlanLineWait, planFirstLine, PlanPickRows, planRestartLine, UntypedNoteAlert } from './PlanAsk';
@@ -393,7 +393,7 @@ function stateLabel(ask: FactoryAsk, tabOnly: boolean, elapsed: boolean) {
 const HISTORY_DECISIONS: Readonly<Record<string, AnswerTone>> = {
   allow_once: 'go', allow: 'go', deny: 'refused', start: 'go', not_now: 'held', sign_off: 'go', send_back: 'held', stop_here: 'held',
   ...Object.fromEntries(LASTING_ALLOWS.map(decision => [decision, 'go'])),
-  plan_accepted: 'go',
+  plan_accepted: 'go', continue_step: 'go',
   rerun: 'held', approve_review_edits: 'go', keep: 'go', revert: 'refused', end_agent: 'refused', keep_running: 'held',
   save: 'go', edit: 'go', drop: 'refused',
   create_ticket: 'go', create_sub_issues: 'go', update_issue: 'go',
@@ -518,10 +518,11 @@ function DetailsLink({ questionId, onDetails }: { questionId: string; onDetails:
     aria-labelledby={`${detailsId} ${questionId}`} onClick={onDetails}>{t('asks.rows.details')}</button>;
 }
 
-/* A hand-off's or a question's text on its card, under the heading or in a
-   hand-off's fold, in a box named `label` that scrolls on its own (ScrollBox).
-   In the window's smallest size the box is about 96 px tall, so while it cuts
-   the text, a Details link under it opens the whole summary (DetailsLink). */
+/* A hand-off's, a declared stop's or a question's text on its card, under the
+   heading or in a hand-off's fold, in a box named `label` that scrolls on its
+   own (ScrollBox). In the window's smallest size the box is about 96 px tall,
+   so while it cuts the text, a Details link under it opens the whole summary
+   (DetailsLink). */
 function SummaryBox({ label, text, id, questionId, onDetails }: {
   label: string; text: string; id?: string; questionId: string; onDetails: () => void;
 }) {
@@ -1373,6 +1374,9 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
   /* A hand-off that only the terminal answers has the summary as its heading,
      or in the box under it. */
   const summaryShown = !ask.plan && (headings.question === summary || headings.handoffText !== null);
+  /* A declared stop whose card holds text under its one line reads its
+     summary in Details as a hand-off does. */
+  const longStop = ask.kind === 'skill_stop' && headings.handoffText !== null;
   const estimate = (open || history) && !ask.secret && (ask.kind === 'plan_review' || anton) && ask.estimate_text
     ? t('asks.plan.estimate', { text: ask.estimate_text }) : undefined;
   const sessionId = ask.session_id;
@@ -1728,7 +1732,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
     /* A Claude Code agent's own plan shows in Details as it was approved or
        sent back, and its row, like a question's, reads the plan's first line
        or the question, never the tool. */
-    const shownText = handoff && !planShown ? summary : hookPlan ? ask.plan || null : null;
+    const shownText = (handoff && !planShown) || longStop ? summary : hookPlan ? ask.plan || null : null;
     const hookAsked = hookPlan ? planFirstLine(ask.plan ?? '') || planWords?.ready : hookQuestionHeading(ask, t);
     const startLine = ask.proposal?.start_line.trim() ? ask.proposal.start_line : null;
     const chip = <span className={'factory-answer__chip factory-answer__chip--' + answer.tone} title={answer.text}>{answer.text}</span>;
@@ -1740,10 +1744,11 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
       <DraftPrFailureText repo={draftPr.repo} failure={draftPr.failure} /></p> : null;
     /* Details opens only on an ask with more than its one line to read: a
        hand-off, a plan, a Linear write, several questions, one of more than
-       one line, or a draft PR, whose read-only card holds its title, its
-       body and why it didn't finish when it didn't. A permission or a
-       Start's picks says all of it in the row. */
-    const hasDetails = Boolean(ask.handoff || ask.plan || linear || estimate || ask.questions.length > 1 || headings.questionText || draftPr);
+       one line, a declared stop's summary of more than one, or a draft PR,
+       whose read-only card holds its title, its body and why it didn't
+       finish when it didn't. A permission or a Start's picks says all of it
+       in the row. */
+    const hasDetails = Boolean(ask.handoff || ask.plan || linear || estimate || ask.questions.length > 1 || headings.questionText || longStop || draftPr);
     return <>
       <div {...cardIdentity} ref={rowElement} className="factory-answer" role="listitem">
         {/* Only the work item's history names each row's agent and gives today's answers a clock column. */}
@@ -1789,9 +1794,10 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
 
   if (row) {
     /* The text the popup's first tab shows: the hand-off, the plan, a Claude
-       Code agent's own plan while it waits, or a proposal's summary, as
-       Markdown with its line breaks as written. */
-    const detailsText = planShown ? planText : planOpenText ?? (handoff || proposalShown ? summary : null);
+       Code agent's own plan while it waits, a proposal's summary, or a
+       declared stop's of more than one line, as Markdown with its line breaks
+       as written. */
+    const detailsText = planShown ? planText : planOpenText ?? (handoff || proposalShown || longStop ? summary : null);
     const textTab = detailsText !== null || Boolean(planParts);
     const checksTab = proposalShown;
     const tabs: DetailsTab[] = [...(textTab ? ['text' as const] : []), ...(checksTab ? ['checks' as const] : [])];
@@ -1837,6 +1843,11 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
       setFocusPrimary(false);
       setNoteInDetails(false);
       setDetailsOpen(true);
+    }
+    /* A Start that waits for a skill warning's confirmation opens Details on the warning. */
+    function reviewStart() {
+      openDetails();
+      setDetailsTab('checks');
     }
     /* Plan's Review and sign off opens Details on the draft with its Sign
        off focused, and sends nothing itself. */
@@ -1908,7 +1919,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
           {t('asks.rows.reviewSignOff')}<kbd aria-hidden="true" className="ml-1 text-xs opacity-75">⌘↵</kbd></Button>}
         {showTerminal && !terminalInDetails && <Button size="sm" onClick={() => onOpenTerminal(sessionId, ask.project_id)}>{t('asks.openTerminal')}</Button>}
         {showAgent && <Button size="sm" onClick={() => onOpenAgent(sessionId, ask.project_id)}>{t('asks.openAgent')}</Button>}
-        {proposalShown && !startOff && <RowStartButton state={startState} content={detailsContent}
+        {proposalShown && !startOff && <RowStartButton state={startState} content={detailsContent} onReview={reviewStart}
           label={handoff?.sent_back ? t('handoff.startAgain', { agent: t('writers.' + proposal.proposal.flow_agent, { ns: 'factoryLibrary' }) }) : undefined} />}
       </>;
     /* The note that says what Allow lets Codex do, and the line under the
@@ -1924,7 +1935,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
        takes the platform's chord, as its Details does. */
     function rowKey(event: KeyboardEvent<HTMLDivElement>) {
       if (!(hookPlan ? isRowKey(event, mac) : isRowStartKey(event))) return;
-      if (proposalShown) { event.preventDefault(); clickKeptStart(detailsContent); }
+      if (proposalShown) { event.preventDefault(); startFromRow({ state: startState, content: detailsContent, onReview: reviewStart }); }
       else if (reviewSignOff) { event.preventDefault(); reviewDraft(); }
       else if (showPrimary && actions.primary?.shortcut && !actions.primary.disabled) { event.preventDefault(); actions.primary.onClick?.(); }
     }
@@ -1984,7 +1995,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
             {proposalShown ? <ProposalStart ask={ask} proposal={proposal.proposal} startable={proposal.startable} route={route ?? undefined} workItemMode={workItemMode}
               refusalNote={launchNote} onAnswer={onAnswer} onOutcome={onOutcome} onStarted={onStarted} onStartRefused={() => setStartRefused(true)}
               ready={startReady} projectId={ask.project_id} recovery={recovery} models={models} modelMeta={modelMeta} onNotNow={notNow}
-              details={{ showChecks: tab === 'checks', onState: setStartState, lead: <>
+              details={{ showChecks: tab === 'checks', onShowChecks: () => setDetailsTab('checks'), onState: setStartState, lead: <>
                 {textPanel}
                 <div className="factory-ask__rest">{restContent}</div>
               </> }} /> : <>
@@ -2054,10 +2065,10 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
             <AskText text={ask.summary} headingShift={2} />
           </ScrollBox>}
           {!chatDraft && headings.question && <h3 id={radioGroupId + '-summary'} className="code-decision-tray__question">{headings.question}</h3>}
-          {/* The text of a hand-off's summary or a question of more than
-              one line, under the one line that names it. A folded card keeps
-              the line. */}
-          {!chatDraft && textUnder && !folded && <SummaryBox label={t(headings.handoffText ? 'asks.details.handoff' : 'asks.kinds.question')}
+          {/* The text of a hand-off's or a declared stop's summary, or of a
+              question, of more than one line, under the one line that names
+              it. A folded card keeps the line. */}
+          {!chatDraft && textUnder && !folded && <SummaryBox label={handoff ? t('asks.details.handoff') : kind}
             text={textUnder} questionId={radioGroupId + '-summary'} onDetails={() => setDetailsOpen(true)} />}
           {folded && estimate && <p className="factory-ask__estimate">{estimate}</p>}
           {(!folded || (proposal && (open || !recovery))) && <div className="factory-ask__rest" hidden={folded}>{restContent}</div>}

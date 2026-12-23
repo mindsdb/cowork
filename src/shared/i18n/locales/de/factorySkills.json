@@ -26,17 +26,31 @@
     "cycleBody": "{chain}. Korrigieren Sie eine davon in der Fähigkeitenbibliothek und versuchen Sie es dann erneut.",
     "openLibrary": "Fähigkeitenbibliothek öffnen",
     "checkFailed": "Die Fähigkeiten für diesen Start konnten nicht geprüft werden",
-    "skill_step_invalid": "{name} enthält eine ungültige Schrittdefinition.",
-    "skill_step_reserved": "{name} behält den Factory-Schritt {parent} bei.",
+    "skill_step_invalid": "{name} enthält eine Schrittdefinition, die Factory nicht lesen kann. {agent} würde daher ohne die eigenen Schritte und Stopps des Skills laufen.",
+    "skill_stop_reserved": "Factory reserviert die ID {parent} für einen eigenen Schritt. {agent} lässt daher den Stopp weg, den {name} unter dieser ID definiert.",
+    "skill_step_reserved": "{name} definiert einen Schritt mit der ID {parent}, die Factory für eigene Schritte reserviert. {agent} ignoriert den definierten Schritt daher.",
+    "skill_steps_unused": "{name} definiert Schritte, die {agent} nicht verwendet. Nur der Skill, den „Planung“, „Umsetzung“ oder „Prüfung“ ausführt, kann Schritte hinzufügen.",
     "skill_disabled": "{parent}: {name} ist in diesem Projekt deaktiviert.",
     "skill_depth": "{parent}: {name} ist mehr als vier Schritte entfernt und wird nicht geladen.",
     "skill_entry_budget": "Der Katalogeintrag für {name} überschreitet 1.536 Zeichen. Die Laufzeit kann die Beschreibung kürzen.",
     "skill_catalog_budget": "Die Liste für {name} überschreitet das Katalogbudget der Laufzeit. Beschreibungen können gekürzt werden.",
+    "unknownWarning": "Zu {name} gibt es eine Warnung, die diese Cowork-Version nicht anzeigen kann. Aktualisieren Sie Cowork, um sie zu sehen.",
     "pinnedFailed": "Die beim Start geladenen Fähigkeiten konnten nicht gelesen werden.",
     "pinned": "Beim Start geladene Fähigkeiten",
     "more": "+ {count} weitere",
     "shared": "geteilt, einmal geladen",
     "tree": "{kind}: geladene Fähigkeiten",
-    "replacesTeam": "{winner} · ersetzt Team"
+    "replacesTeam": "{winner} · ersetzt Team",
+    "stepsReasons": {
+      "id": "Beginnen Sie jede Schritt-ID mit einem Kleinbuchstaben und verwenden Sie höchstens 48 Kleinbuchstaben, Ziffern, Bindestriche oder Unterstriche.",
+      "label": "Geben Sie jedem eigenen Schritt nach seiner ID und einem Doppelpunkt eine Bezeichnung mit 1 bis 80 Zeichen.",
+      "marker": "Schreiben Sie jede Markierung als (stop) oder (work) ans Ende der Schrittbezeichnung.",
+      "repeated": "Zwei Schritte haben dieselbe ID.",
+      "too_long": "Die Definition ist länger als 2.048 Zeichen.",
+      "too_many": "Die Definition hat mehr als 24 Einträge.",
+      "one_line": "Schreiben Sie die Schritte in eine Zeile, ohne unsichtbare Zeichen.",
+      "order": "Führen Sie die eigenen Schritte von Factory in der Reihenfolge auf, in der Factory sie ausführt.",
+      "reserved": "Factory reserviert eine dieser IDs für eigene Schritte. Geben Sie Ihrem Schritt eine andere ID."
+    }
   }
 }
