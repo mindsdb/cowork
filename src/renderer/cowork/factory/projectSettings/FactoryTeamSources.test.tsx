@@ -578,6 +578,8 @@ describe("FactoryTeamSources' standards", () => {
     vi.mocked(listStandards).mockResolvedValue(ownStandards({ coding: 'Run the tests.', writing: ' \n\t\u3000', review: 'Check the tests.' }));
     render(<Draft initial={[{ source_id: SOURCE.id, enabled_paths: [KICKOFF.path, CODING.path, WRITING.path] }]} />);
     expect(await within(await itemRow('coding-standards.md')).findByText(OWN_COPY)).toBeVisible();
+    expect(screen.getByRole('switch', { name: 'coding-standards.md in auth' })).toHaveAccessibleDescription(OWN_COPY);
+    expect(screen.getByRole('switch', { name: 'writing-register.md in auth' })).not.toHaveAttribute('aria-describedby');
     /* Agents load nothing from whitespace, so the team's writing register is used. */
     expect(screen.getAllByText(OWN_COPY)).toHaveLength(1);
 
@@ -586,6 +588,17 @@ describe("FactoryTeamSources' standards", () => {
     await user.click(screen.getByRole('switch', { name: 'coding-standards.md in auth' }));
     expect(within(await itemRow('coding-standards.md')).queryByText(OWN_COPY)).toBeNull();
     expect(listStandards).toHaveBeenCalledOnce();
+  });
+
+  it('tells two instruction files of one name apart by their paths', async () => {
+    const user = userEvent.setup();
+    const nested = item(SOURCE, 'AGENTS.md', 'instructions', 'packages/api/AGENTS.md');
+    codingApi.skillLibrary.mockImplementation(async () => ({ sources: catalog, items: [AGENTS, nested] }));
+    render(<Draft />);
+    expect(await screen.findByText('packages/api/AGENTS.md')).toBeVisible();
+    await user.click(screen.getByRole('switch', { name: 'packages/api/AGENTS.md in auth' }));
+    expect(draft()).toEqual([{ source_id: SOURCE.id, enabled_paths: [nested.path] }]);
+    expect(screen.getByRole('switch', { name: 'AGENTS.md in auth' })).not.toBeChecked();
   });
 
   it("states the rule on each switched-on standard when the user's standards can't be read, and holds no switch", async () => {
@@ -631,18 +644,5 @@ describe("FactoryTeamSources' standards", () => {
     expect(sourceSwitch()).toBeChecked();
     await user.click(screen.getByRole('switch', { name: 'review-rules.md in auth' }));
     expect(sourceSwitch()).toHaveAttribute('aria-checked', 'mixed');
-  });
-
-  it("shows an Apply refusal that names the file, and keeps the update", async () => {
-    const user = userEvent.setup();
-    const refusal = 'auth can’t use standards/coding-standards.md from factory-skills: it is 97,657 bytes, and agents load at most 96,000. '
-      + 'Shorten the file in the source, or switch it off for auth.';
-    codingApi.applySkillSource.mockRejectedValue(Object.assign(new Error(refusal), { status: 409 }));
-    render(<Draft initial={ALL_STANDARDS_ON} />);
-    const row = await sourceRow('factory-skills');
-    await user.click(await within(row).findByRole('button', { name: 'Apply' }));
-    expect(await within(row).findByRole('alert')).toHaveTextContent(`Couldn’t apply the update: ${refusal}`);
-    expect(within(row).getByText('Update available')).toBeVisible();
-    expect(screen.getByRole('switch', { name: 'coding-standards.md in auth' })).toBeChecked();
   });
 });

@@ -175,6 +175,7 @@ function SourceRows({
 }: SourceRowsProps) {
   const { t } = useTranslation('factory');
   const changesId = useId();
+  const ownCopyIds = useId();
   const [showChanges, setShowChanges] = useState(false);
   const [applying, setApplying] = useState(false);
   const [applyProblem, setApplyProblem] = useState<string | null>(null);
@@ -254,19 +255,24 @@ function SourceRows({
          reaches the layer read, so an unsaved switch shows no layer. */
       const layer = state?.state === 'resolved' && state.layer === 'team' && state.source_id === source.id ? layerBadge(state) : null;
       const ownCopy = on ? ownCopyKey(item, ownStandards) : null;
+      const ownCopyId = `${ownCopyIds}-${item.id}`;
+      /* Instruction files in different folders share one name, so one below
+         the top level shows its path, as a refusal names it. */
+      const name = item.kind === 'instructions' ? item.path : item.name;
       return <div key={item.id} className="code-project-resource factory-team-source__skill">
         <span className="factory-team-source__skill-text">
           <span className="factory-team-source__skill-title">
             {onOpenSkill && item.kind === 'skill'
               ? <Button variant="link" className="min-w-0 truncate" onClick={() => onOpenSkill(item.name, projectId)}>{item.name}</Button>
-              : <strong className="factory-team-source__skill-name">{item.name}</strong>}
+              : <strong className="factory-team-source__skill-name" title={name === item.name ? undefined : name}>{name}</strong>}
             <span className="factory-team-source__kind">{kindLabel(item, t)}</span>
           </span>
           {layer && <small>{layer}</small>}
-          {ownCopy && <small>{t(ownCopy)}</small>}
+          {ownCopy && <small id={ownCopyId}>{t(ownCopy)}</small>}
         </span>
         <Switch size="sm" checked={on} disabled={disabled}
-          aria-label={t('projectSettings.teamSources.skillInProject', { skill: item.name, project: projectName })}
+          aria-label={t('projectSettings.teamSources.skillInProject', { skill: name, project: projectName })}
+          aria-describedby={ownCopy ? ownCopyId : undefined}
           onCheckedChange={(checked) => onChange(toggleProjectSkill(selected, source.id, item.path, checked))} />
       </div>;
     })}

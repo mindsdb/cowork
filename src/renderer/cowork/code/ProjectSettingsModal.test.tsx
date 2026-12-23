@@ -625,6 +625,32 @@ describe('ProjectSettingsModal', () => {
     }
   });
 
+  it('scrolls to the message each time a save is refused, and not to an error from opening', async () => {
+    const user = userEvent.setup();
+    const refusal = 'atlas can’t use AGENTS.md from factory-skills: it is 97,657 bytes, and agents load at most 96,000.';
+    const scrolled: { text: string | null; options: unknown }[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function scrollIntoView(options) { scrolled.push({ text: this.textContent, options }); };
+    playbook.mockRejectedValueOnce(new Error('offline'));
+    try {
+      const withPlaybook = { ...project, playbook: { repository: 'git@github.com:mindsdb/atlas.git', branch: 'main' } };
+      render(<ProjectSettingsModal open project={withPlaybook} connections={[]} busy={false} onClose={vi.fn()}
+        onSave={vi.fn().mockRejectedValue(Object.assign(new Error(refusal), { status: 409 }))} />);
+      expect(await screen.findByText('offline')).toBeInTheDocument();
+      expect(scrolled).toEqual([]);
+      const save = screen.getByRole('button', { name: 'Save changes' });
+      for (const refusals of [1, 2]) {
+        await user.click(save);
+        await waitFor(() => expect(scrolled).toHaveLength(refusals));
+        expect(screen.getByText(refusal)).toBeVisible();
+        expect(scrolled.at(-1)).toEqual({ text: expect.stringContaining(refusal), options: { block: 'end' } });
+        await waitFor(() => expect(save).toBeEnabled());
+      }
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
   it("saves an unsaved Extra folders list with Save changes first, and stays open when the list is refused", async () => {
     const user = userEvent.setup();
     const route = FACTORY_PROJECT_EXTRA_FOLDERS_PATH.replace('{project_id}', project.id);

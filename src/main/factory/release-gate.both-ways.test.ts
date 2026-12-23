@@ -246,6 +246,8 @@ class GridTerminal implements TypingTerminal {
   userKeysSince() { return false; }
   coworkWordsPressedOut() {}
   toolPending() { return false; }
+  pendingTools() { return { waiting: () => false, writerTurnEnded: () => {} }; }
+  hooksSeen() { return true; }
   async inputHold() { return this.held; }
 }
 
@@ -317,6 +319,7 @@ function rig(row: HeadRow, screens: ReadonlyMap<string, FixtureScreen>, holdFor:
     fetch: fetch as unknown as typeof globalThis.fetch,
     sidecar: () => TARGET,
     terminal: () => terminal,
+    trustStep: () => false,
     readAgent: async (_sessionId, isFresh) => (isFresh ? fresh : lastPoll),
     typingTurns: createTypingTurns(),
     clock: typingClock(),
@@ -332,8 +335,9 @@ function rig(row: HeadRow, screens: ReadonlyMap<string, FixtureScreen>, holdFor:
     storeSidecar: () => sidecar,
     typing,
     terminal: () => terminal,
-    resumable: () => false,
-    readAgent: async (_sessionId, isFresh) => (isFresh ? fresh : lastPoll),
+    comesBack: () => false,
+    trustStep: () => false,
+    readAgent: async () => lastPoll,
     clock,
     scope: () => SCOPE,
     newRecordId: () => RECORD_ID,
@@ -477,6 +481,10 @@ interface Explained {
 const SEND_NOW_MODES: readonly HeadMode[] = ['send_now_tray', 'send_now_text'];
 const HELD = ['held:input_not_clear', 'held:needs_you', 'held:no_input_state', 'held:unsent_text', 'held:writer_paused'];
 
+/* The fixtures that show Claude Code's rewind list, which takes the box's
+   place as a dialog does. */
+const REWIND_LISTS: readonly string[] = ['rewind-list', 'p349-rewind-list'];
+
 function onDialogScreen(inputs: CellInputs): boolean {
   return (DIALOG_SCREENS as readonly (string | undefined)[]).includes(inputs.screen);
 }
@@ -499,6 +507,12 @@ function keyRowIn(inputs: CellInputs, rows: readonly string[]): boolean {
 }
 
 const EXPLAINED: readonly Explained[] = [
+  {
+    layer: 'screen', modes: ['tabScreen.dialog'], bases: ['true'], heads: ['false'],
+    when: "the screen shows Claude Code's rewind list",
+    matches: (i) => i.label !== undefined && REWIND_LISTS.includes(i.label),
+    reason: "The user opened the list, and no agent waits on it, so Send now doesn't answer `dialog_open` there. The box still doesn't read clear and its blocker is still `unrecognized`, so nothing types.",
+  },
   {
     layer: 'agentListHold', modes: ['send_now'], bases: ['no_input_state'], heads: ['null'],
     when: 'list reads busy, writer idle, screen turn not idle',
@@ -569,9 +583,9 @@ const EXPLAINED: readonly Explained[] = [
   },
   {
     layer: 'keys', modes: SEND_NOW_MODES, bases: ['held:input_not_clear'], heads: ['dialog_open'],
-    when: "Send now on a hold for a dialog the writer's hooks opened",
+    when: "Send now on a hold for a dialog the writer's hooks opened, which the screen shows",
     matches: (i) => keyRowIn(i, ['send_now_dialog']),
-    reason: "Send now reads the key counter's `dialog` cause as an open dialog and answers `dialog_open`. The base answered with the item as it waited. Nothing types either way.",
+    reason: "Send now on a hold with the key counter's `dialog` cause reads the screen, and answers `dialog_open` while it shows a dialog. The base answered with the item as it waited. Nothing types either way.",
   },
   {
     layer: 'keys', modes: TYPE_MODES, bases: ['held:input_not_clear'], heads: ['typed'],
@@ -781,9 +795,13 @@ describe('the release gate, both ways', () => {
       /* The head's release check reads the tab through tabScreen: Send now
          refuses on its dialog flag, and the check holds unless it reads
          clear. The base column is the same reading of the base's own
-         screen check: dialogShows, and the verdict. */
+         screen check: dialogShows, and the verdict. The rewind list is no
+         dialog an agent waits on, so its flag is no catch there. */
       const tab = await tabScreenOf(fixture);
-      cells.push({ layer: 'screen', mode: 'tabScreen.dialog', key: fixture.label, base: String(atBase.dialogShows), head: String(tab.dialog), baseHeldForShown: baseHeldForDialog, inputs });
+      cells.push({
+        layer: 'screen', mode: 'tabScreen.dialog', key: fixture.label, base: String(atBase.dialogShows), head: String(tab.dialog),
+        baseHeldForShown: baseHeldForDialog && !REWIND_LISTS.includes(fixture.label), inputs,
+      });
       cells.push({ layer: 'screen', mode: 'tabScreen.clear', key: fixture.label, base: String(atBase.verdict === 'clear'), head: String(tab.clear), baseHeldForShown: baseHeldForDialog, inputs });
       cells.push({
         layer: 'screen', mode: 'tabScreen.blocker', key: fixture.label,

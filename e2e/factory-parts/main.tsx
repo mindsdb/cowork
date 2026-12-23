@@ -10,10 +10,9 @@
    look is the default too; `?skin=custom` applies a custom look with a
    green accent, as Settings does, and `accent` sets another. `?view=sidebar`
    draws the Inbox's side bar groups `width` px wide (300 by default), and
-   `?view=send-queue` a hosted tab's send queue at two widths (queue.tsx),
-   with `twins=1` for its items without their off lines. `?view=shared` draws
-   the parts Cowork and Factory share (shared.tsx). body[data-ready] is
-   set once the parts show. */
+   `?view=send-queue` a hosted tab's send queue at two widths (queue.tsx).
+   `?view=shared` draws the parts Cowork and Factory share (shared.tsx).
+   body[data-ready] is set once the parts show. */
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 /* The global CSS loads before the parts' own, as CoworkApp loads it, so a
@@ -40,7 +39,7 @@ const page = view === 'bar'
   ? <Bar width={Number(params.get('width') ?? 590)} secondItem={params.get('secondItem') === '1'}
     modeSwitch={params.get('switch') === '1'} inbox={params.get('route') === 'inbox'} />
   : view === 'sidebar' ? <SideBar width={Number(params.get('width') ?? 300)} />
-    : view === 'send-queue' ? <SendQueue twins={params.get('twins') === '1'} />
+    : view === 'send-queue' ? <SendQueue />
       : view === 'shared' ? <SharedParts /> : <Gallery />;
 
 createRoot(document.getElementById('root')!).render(page);

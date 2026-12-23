@@ -1,5 +1,7 @@
 /* The agent page and the work-item stage row with the asks drawn on the
-   five Factory boards. Both views read the same shaped records as the app. */
+   five Factory boards. Both views read the same shaped records as the app.
+   The agent page is `?height=` px tall, and with `&queue=` its agent's send
+   queue holds that text for the dialog its ask opened. */
 import { FactoryAgentTab } from '../../src/renderer/cowork/factory/agent/FactoryAgentTab';
 import { FactoryAskCards } from '../../src/renderer/cowork/factory/asks/FactoryAskCards';
 import type { AskAnswer, FactoryAsk } from '../../src/renderer/cowork/factory/asks/types';
@@ -7,6 +9,7 @@ import { agent, ask, minutesAgo, snapshot, workItem, workItemUuid } from '../../
 import { buildEntries } from '../../src/renderer/cowork/factory/inbox/inboxModel';
 import { InboxSnapshotProvider } from '../../src/renderer/cowork/factory/inbox/inboxSnapshot';
 import { WorkItemActionsProvider } from '../../src/renderer/cowork/factory/keys/workItemActions';
+import { createSendQueueStore, SendQueueStoreProvider } from '../../src/renderer/cowork/factory/queue/sendQueueStore';
 import { WorkItemStageRow } from '../../src/renderer/cowork/factory/inbox/WorkItemStageRow';
 
 const params = new URLSearchParams(location.search);
@@ -84,6 +87,15 @@ function sceneAsks(): FactoryAsk[] {
   }
 }
 
+const queued = params.get('queue');
+const QUEUE = createSendQueueStore({
+  type: async () => ({ kind: 'taken' }), act: async () => ({ kind: 'taken' }), onChanged: () => () => {},
+  snapshot: async () => ({ returned: [], queues: queued === null ? [] : [{ sessionId: session, agentName: name, items: [{
+    kind: 'text', id: 'queued-1', sessionId: session, agentName: name, box: 'chat_view', text: queued, reason: 'needs_you',
+    screen: 'unrecognized', queuedAt: minutesAgo(1),
+  }] }] }),
+} as never);
+
 const nothing = () => undefined;
 const answer = async (askId: string, body: AskAnswer) => {
   window.dispatchEvent(new CustomEvent('factory-fit-answer', { detail: { askId, body } }));
@@ -102,12 +114,12 @@ export function AskPage() {
     </div>;
   }
   const load = { snapshot: state, failed: false, loading: false, stale: false, live: true, syncedAt: null, retry: nothing };
-  return <div style={{ height: 760, display: 'flex' }}>
-    <InboxSnapshotProvider value={state}>
+  return <div style={{ height: Number(params.get('height') ?? 760), display: 'flex' }}>
+    <SendQueueStoreProvider value={QUEUE}><InboxSnapshotProvider value={state}>
       <WorkItemActionsProvider value={actions}>
         <FactoryAgentTab sessionId={session} section={scene === 'terminal' ? 'terminal' : 'chat'}
           active focused inbox={{ load, asks, latest: entries, answer }} onBack={nothing} onOutcome={nothing} />
       </WorkItemActionsProvider>
-    </InboxSnapshotProvider>
+    </InboxSnapshotProvider></SendQueueStoreProvider>
   </div>;
 }

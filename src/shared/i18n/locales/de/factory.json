@@ -1695,6 +1695,7 @@
       "insert_unseen": "Wartet, bis unter der Eingabe von {agent} -- INSERT -- von vim steht. Drücken Sie dort G und A, oder Als Markdown kopieren. Erscheint es nie, kann Cowork dort nicht tippen.",
       "mode": "Wartet, solange die Eingabe von {agent} im Shell-Modus ist. Leeren Sie sie dort mit Ctrl+U, dann einmal die Rücktaste, oder Als Markdown kopieren.",
       "unrecognized": "Wartet, bis Cowork das Eingabefeld im Tab von {agent} findet. Beantworten oder schließen Sie, was an seiner Stelle steht, oder Als Markdown kopieren.",
+      "tool_waits": "Wartet, bis der Tool-Aufruf im Tab von {agent} endet, oder Als Markdown kopieren.",
       "dialog": "Wartet, bis der Dialog im Tab von {agent} geschlossen ist. Beantworten oder schließen Sie ihn dort, oder Als Markdown kopieren."
     },
     "sendNowOff": "„Jetzt senden“ bleibt aus, solange ein Berechtigungs- oder Vertrauensdialog offen ist.",
@@ -1709,6 +1710,7 @@
       "sendNow": "Jetzt senden",
       "sendAnyway": "Trotzdem senden",
       "copyMarkdown": "Als Markdown kopieren",
+      "more": "Mehr zu dieser Nachricht",
       "edit": "Bearbeiten",
       "remove": "Entfernen",
       "save": "Speichern",
@@ -2218,8 +2220,7 @@
       "undoFailed": "Rückgängig machen ist fehlgeschlagen. Das To-do ist weiterhin im Posteingang."
     },
     "coordinator": {
-      "asks": "„Hinzufügen“ bittet {coordinator} auch, Art der Arbeit, Modell und Tiefe vorzuschlagen.",
-      "queues": "{coordinator} nimmt noch keinen getippten Text an. Die Anfrage wartet in seiner Sendewarteschlange."
+      "asks": "„Hinzufügen“ bittet {coordinator} auch, Art der Arbeit, Modell und Tiefe vorzuschlagen."
     }
   },
   "sendRecord": {

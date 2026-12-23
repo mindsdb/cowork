@@ -110,6 +110,16 @@ describe("a work item's session window", () => {
     expect(screen.getByTestId('hosted-chat')).toHaveAttribute('data-active', 'false');
   });
 
+  it('keeps the queue first in the foot, over the lines that show only while they apply', () => {
+    vi.mocked(useHostedAgent).mockReturnValue({
+      hosted: { ...hosted, planRestart: { effort: 'high', ultracode: false } }, registry: 'loaded', retry: () => {}, readAgain: () => {},
+    });
+    render(session());
+    const foot = document.querySelector('.factory-wi-session__foot') as HTMLElement;
+    expect(foot.firstElementChild).toBe(screen.getByTestId('queue'));
+    expect(within(foot).getByRole('status')).toBeInTheDocument();
+  });
+
   it("names the folder a Claude Code agent waits to trust in its Chat, and offers Answer only while the Project's question answers one", () => {
     const folder = {
       kind: 'repository', target: 'res_anton', name: 'mindsdb/anton', folder: '/Users/me/wt/anton', library: false, working: true, answerable: true,

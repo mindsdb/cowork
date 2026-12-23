@@ -73,26 +73,18 @@ describe('coordinatorStep', () => {
 describe('coordinatorTakesLine', () => {
   const claude = { ...session, harness: 'claude_code' as const };
   it.each([
-    ['a coordinator the bring starts', { step: { kind: 'start' as const }, coordinator: null }, null, true],
-    ['an idle Claude Code coordinator', { step: null, coordinator: { ...claude, state: 'idle' as const } }, 'full', true],
-    ['a working Claude Code coordinator', { step: null, coordinator: { ...claude, state: 'working' as const } }, 'full', true],
-    ['a Codex tab coordinator Cowork watches fully', { step: null, coordinator: { ...session, state: 'idle' as const } }, 'full', true],
-    ['a Stopped coordinator the bring resumes', { step: { kind: 'resume' as const, session: claude }, coordinator: claude }, 'full', true],
-    ['a Codex tab coordinator at telemetry', { step: null, coordinator: { ...session, state: 'idle' as const } }, 'telemetry', false],
-    ['a Stopped Codex tab coordinator at telemetry that the bring resumes', { step: { kind: 'resume' as const, session }, coordinator: session },
-      'telemetry', false],
-    ['a Stopped coordinator whose process still runs', { step: null, coordinator: claude }, 'full', false],
-    ['a coordinator on its way to Stopped', { step: null, coordinator: { ...claude, state: 'stopping' as const } }, 'full', false],
-    ['a failed coordinator whose process still runs', { step: null, coordinator: { ...claude, state: 'failed' as const } }, 'full', false],
-    ['no coordinator and no step', { step: null, coordinator: null }, null, false],
-  ])('answers for %s', (_label, read, watchLevel, takes) => {
-    expect(coordinatorTakesLine(read, watchLevel)).toBe(takes);
-  });
-
-  /* Only a Codex tab takes no typed text at telemetry: Claude Code's level
-     says nothing about its input. */
-  it('takes the line from a Claude Code coordinator at any watch level', () => {
-    expect(coordinatorTakesLine({ step: null, coordinator: { ...claude, state: 'idle' } }, 'telemetry')).toBe(true);
+    ['a coordinator the bring starts', { step: { kind: 'start' as const }, coordinator: null }, true],
+    ['an idle Claude Code coordinator', { step: null, coordinator: { ...claude, state: 'idle' as const } }, true],
+    ['a working Claude Code coordinator', { step: null, coordinator: { ...claude, state: 'working' as const } }, true],
+    ['an idle Codex tab coordinator', { step: null, coordinator: { ...session, state: 'idle' as const } }, true],
+    ['a Stopped Claude Code coordinator the bring resumes', { step: { kind: 'resume' as const, session: claude }, coordinator: claude }, true],
+    ['a Stopped Codex tab coordinator the bring resumes', { step: { kind: 'resume' as const, session }, coordinator: session }, true],
+    ['a Stopped coordinator whose process still runs', { step: null, coordinator: claude }, false],
+    ['a coordinator on its way to Stopped', { step: null, coordinator: { ...claude, state: 'stopping' as const } }, false],
+    ['a failed coordinator whose process still runs', { step: null, coordinator: { ...claude, state: 'failed' as const } }, false],
+    ['no coordinator and no step', { step: null, coordinator: null }, false],
+  ])('answers for %s', (_label, read, takes) => {
+    expect(coordinatorTakesLine(read)).toBe(takes);
   });
 });
 

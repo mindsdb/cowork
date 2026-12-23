@@ -46,11 +46,14 @@ import type { LibraryFolderOverlap, ResumeFailure } from './factory-launch';
      under the typed words, whose Enter would stop a working writer's turn.
      Cowork's words stay after any draft in the input, as Send anyway typed
      them (the answer's `leftover`).
+   - `tool_waits`: a tool call held Cowork's Enter past its bound and still
+     runs or asks, so Cowork took its words back out and waits for that call.
+     The box itself shows clear.
    `dialog` also covers the choice dialogs Claude Code draws with no hook,
    such as the effort nudge or the use case chooser. */
 export type ScreenBlocker =
   | 'unrecognized' | 'mode' | 'insert_unseen' | 'interrupting_enter' | 'dialog' | 'menu' | 'esc_hint' | 'prompt_hooks' | 'unread'
-  | 'no_mirror' | 'mirror_dropped' | 'host_gone';
+  | 'no_mirror' | 'mirror_dropped' | 'host_gone' | 'tool_waits';
 
 /* Why desktop main's key counter (src/main/factory/redirects.ts's
    promptInput) reads the writer's prompt as not clear, which holds Cowork's
@@ -163,7 +166,9 @@ export type TraySendOutcome =
      (src/shared/factory-send-queue.ts) until the writer can take it, the
      user acts on it, or the queue drains. `detail` `screen` says desktop
      main's screen check held it, with `screen` naming what blocked the
-     typing, as for `returned`. `cause` is the key counter's, for an
+     typing, as for `returned`. A `needs_you` or `no_input_state` hold
+     carries `screen` with no `detail`: what the tab showed over its box as
+     the hold was read. `cause` is the key counter's, for an
      input_not_clear hold the counter gave in a Claude Code tab, with
      `sendNowOff` when the typing's reads saw what keeps Send now off; a
      screen that blocked the typing too adds its detail. */
