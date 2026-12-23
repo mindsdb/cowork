@@ -655,10 +655,6 @@ input, textarea { font-family: inherit; }
 .side-panel__resize:focus-visible { outline: none; box-shadow: 2px 0 0 var(--accent); }
 .side-panel.is-floating .side-panel__resize { display: none; }
 
-/* The right panel sets its rows and labels at the sidebar's 13px, a step
-   above the 12px secondary text elsewhere. */
-.rail-panel { --text-sm: 13px; }
-
 /* Right-panel sections read like the sidebar's groups: no rule between them,
    space does the grouping, and a section's chevron shows only while its
    heading is hovered or focused. */
