@@ -5671,7 +5671,8 @@ print(json.dumps({"path": FACTORY_SEARCH_PATH, "response": response.model_dump(m
   const open = vi.fn();
   for (const hit of results) openFactorySearchResult(hit, open);
   expect(open.mock.calls.map(([route]) => route)).toEqual([
-    { kind: 'workItem', id: '00000031-0000-4000-8000-000000000031' }, { kind: 'agent', id: 'session-12' },
+    { kind: 'workItem', id: '00000031-0000-4000-8000-000000000031', title: 'Fix the login flake', workKind: 'small_fix' },
+    { kind: 'agent', id: 'session-12' },
     { kind: 'page', id: 'pg_12', title: 'Login flake findings' }, { kind: 'agent', id: 'session-12' },
   ]);
 }, 30_000);
