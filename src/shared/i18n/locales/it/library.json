@@ -175,7 +175,6 @@
       "noPermission": "Non hai l’autorizzazione per attivare o disattivare questa competenza.",
       "ownSharedHint": "{label}. Attivarla o disattivarla la cambia per tutte le persone con cui è condivisa."
     },
-    "updatedAge": "Aggiornata {age}",
     "sharedBy": "Condivisa da {email}",
     "sharedByPrefix": "Condivisa da {email}. ",
     "upload": {

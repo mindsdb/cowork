@@ -175,7 +175,6 @@
       "noPermission": "Vous n’êtes pas autorisé à activer ou désactiver cette compétence.",
       "ownSharedHint": "{label}. L’activer ou la désactiver s’applique à toutes les personnes avec qui elle est partagée."
     },
-    "updatedAge": "Mise à jour {age}",
     "sharedBy": "Partagée par {email}",
     "sharedByPrefix": "Partagée par {email}. ",
     "upload": {

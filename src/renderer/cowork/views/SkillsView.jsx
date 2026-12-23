@@ -36,7 +36,6 @@ import {
   skillOwnerEmail,
 } from '../lib/orgSharing';
 import { LOAD_STATUS } from '../lib/sharingContract';
-import { relativeAge } from '../lib/formatTime';
 import SharedResourceAttribution from '../components/SharedResourceAttribution';
 import {
   canUseSharedResource,
@@ -152,12 +151,11 @@ function SkillTile() {
 }
 
 // A kit row: tile, name, one line of description, then a row of badges (who
-// it reaches, Always on, who shared it). Project and last update sit at the
+// it reaches, Always on, who shared it). The project sits at the
 // right; the switch, Share and the overflow menu after them. Share and the
 // menu show on hover or focus, and always on a touch screen.
 function SkillRow({ skill, onClick, projects = [], capabilities = null, orgName = null, teams = [], actions = null, disabled = false, disabledForEveryone = false }) {
   const { t } = useTranslation('library');
-  const age = relativeAge(skill.updatedAt);
   // Project label, not slug (ENG-1676); unscoped skills apply everywhere.
   const project = projectLabelByName(projects, skill.projects?.[0] || skill.project);
   /* Sharing in MindsHub mode is on where `capabilities`
@@ -209,7 +207,6 @@ function SkillRow({ skill, onClick, projects = [], capabilities = null, orgName 
       description={skill.description || skill.declarative?.slice(0, 120) || '—'}
       meta={sharedBy || author ? <span className="max-w-[240px] truncate" title={sharedBy || author}>{sharedBy ? t('skills.sharedBy', { email: sharedBy }) : author}</span> : undefined}
       context={project || t('skillDetail.allProjects')}
-      time={age ? t('skills.updatedAge', { age }) : undefined}
       onActivate={() => onClick(skill)}
       actions={actions}
     />
