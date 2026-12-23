@@ -1020,7 +1020,8 @@ export function screenFromGiven(read) {
   return {
     app: stage.app || '', window: stage.window || '', table_id: stage.table_id || null,
     // A checkbox, switch or radio button reads its state as "0" or "1"; it is said as on or off.
-    elements: (stage.elements || []).map((e) => ({ n: e.n, role: e.role || '', name: e.label || '', ...(e.value !== undefined ? { value: e.value } : {}),
+    // Each element keeps the dialog it sits in, so a question that comes up over another dialog is told apart.
+    elements: (stage.elements || []).map((e) => ({ n: e.n, role: e.role || '', name: e.label || '', ...(e.value !== undefined ? { value: e.value } : {}), ...(e.dialog ? { dialog: e.dialog } : {}),
       ...(e.focused ? { focused: true } : {}), ...(typeof e.y === 'number' ? { y: e.y } : {}), ...(typeof e.x === 'number' ? { x: e.x } : {}), ...(/check|switch|radio/i.test(e.role || '') && (e.value === '0' || e.value === '1') ? { checked: e.value === '1' } : {}) })),
     windows: read?.given?.windows || [],
     // A dialog the window shows (the helper names each element's dialog by its text): its text and buttons.
@@ -1384,7 +1385,10 @@ export async function runStep(pick, deps) {
     if (exact.length && exact.every((e) => /statictext|^text$/i.test(e.role || ''))) {
       const holders = els.filter((e) => /row|link|button|cell|option|listitem/i.test(e.role || '') && String(e.name || '').split(/,\s*/).some((part) => same(part, params.label)));
       // Pressed by its element; the name said stays what is said and checked ("Opened Lunch on Friday?").
-      if (holders.length === 1 && holders[0].n !== undefined) params = { ...params, element_id: holders[0].n };
+      // What the row holds besides the name said (a mail's subject): what the line says opened, and what "delete
+      // this" then names.
+      const rest = holders[0] ? String(holders[0].name).split(/,\s*/).filter((part) => !same(part, params.label)).join(', ') : '';
+      if (holders.length === 1 && holders[0].n !== undefined) params = { ...params, element_id: holders[0].n, ...(rest ? { row: rest } : {}) };
     }
   }
   // "Change it to 4500" on a sheet's selected cell (no field focused, a Name box naming the cell): what a cell said by
@@ -1929,7 +1933,7 @@ export async function runStep(pick, deps) {
     if (inTerminal && macro === 'submit' && res.ok && !res.asks) memory.set({ typed: null });
     // A search types its words into the search box: "type it" next replaces them there too.
     if (macro === 'search') memory.set({ typed: { field: 'Search', text: params.text || '' } });
-    if (params.label) memory.set({ last_object: { kind: macro, name: params.label } });
+    if (params.label) memory.set({ last_object: { kind: macro, name: params.row || params.label } });
     if (macro === 'open_place' && res.ok) memory.confirm(params.name, memory.get().heard);
     const record = { macro, params: { ...params, ...(def.place && app ? { app } : {}) } };
     if (macro === 'set_value' && params.step) record.params.delta = (params.step === 'down' ? -1 : 1) * Math.max(1, Number(params.count) || 1);
@@ -2361,7 +2365,7 @@ export function check(macro, params, ran, before, after, ctx) {
     default: {
       const changed = JSON.stringify(after.windows) !== JSON.stringify(before.windows) || after.overview !== before.overview || JSON.stringify(after.dialog) !== JSON.stringify(before.dialog) || after.app !== before.app || after.window !== before.window || after.state !== before.state || JSON.stringify(els) !== JSON.stringify(before.elements || []) || after.desktop !== before.desktop || after.frame !== before.frame;
       const what = {
-        click: clickSeen(before, after, params.label), window_state: { minimize: 'Minimized it.', maximize: 'Maximized it.', fullscreen: 'Full screen.', exit_fullscreen: 'Out of full screen.', restore: 'Brought it back.' }[params.state],
+        click: clickSeen(before, after, params.row || params.label), window_state: { minimize: 'Minimized it.', maximize: 'Maximized it.', fullscreen: 'Full screen.', exit_fullscreen: 'Out of full screen.', restore: 'Brought it back.' }[params.state],
         window_place: `Moved ${app} ${params.where === 'other_display' ? 'to the other screen' : params.where === 'bigger' || params.where === 'smaller' ? params.where : `to the ${params.where}`}.`,
         desktop_switch: after.desktop ? `On desktop ${after.desktop} now.` : params.n ? `On desktop ${params.n}.` : `On the ${params.dir || 'next'} desktop.`, overview: 'Showing the windows.', window_to_desktop: params.all ? 'On every desktop.' : `Moved it to desktop ${params.n}.`,
         close: params.what === 'app' ? `Quit ${params.app || app}.` : `Closed the ${params.what}.`, edit_text: { undo: 'Undone.', redo: 'Redone.', select_all: 'Selected all.', new_line: 'New line.', delete_word: 'Deleted the last word.', delete_char: 'Deleted a character.', capitalize: 'Capitalized it.', select_word: 'Selected the word.', cut: 'Cut.', copy: 'Copied.', paste: 'Pasted.' }[params.op],
@@ -2393,13 +2397,20 @@ export function check(macro, params, ran, before, after, ctx) {
         if (params.new_tab && !params.there) {
           const tabs = (x) => (x?.elements || []).filter((e) => /^tab$/i.test(e.role || '')).length;
           const name = quote(params.label || 'it');
-          if (tabs(after) > tabs(before)) return { ok: true, line: `Opened ${name} in a new tab.`, checked: 'changed' };
+          if (tabs(after) > tabs(before)) {
+            // The new tab said by what it shows: an error page or another page is never "opened" as the one asked for.
+            const had = new Set((before.elements || []).filter((e) => /^tab$/i.test(e.role || '')).map((e) => lower(e.name)));
+            const fresh = (after.elements || []).find((e) => /^tab$/i.test(e.role || '') && !had.has(lower(e.name)));
+            const title = String(fresh?.name || '');
+            if (!title || !params.label || lower(title).includes(lower(params.label)) || lower(params.label).includes(lower(title))) return { ok: true, line: `Opened ${name} in a new tab.`, checked: 'changed' };
+            return { ok: false, line: `A new tab opened, but it shows "${quote(title)}", not ${name}.`, checked: 'changed' };
+          }
           if (tabs(before)) return { ok: false, line: `I clicked ${name} to open it in a new tab, but no new tab opened.`, checked: 'changed' };
           return { ok: true, line: `I clicked ${name} to open it in a new tab, but I couldn't check it on screen.`, checked: 'action', unverified: true };
         }
         if ((ran?.results || []).some((x) => x.verified === true)) return { ok: true, line: what, checked: 'verified' };
         const shown = seenChange(before, after);
-        if (shown) return { ok: true, line: clickSeen(before, after, params.label), checked: 'changed' };
+        if (shown) return { ok: true, line: clickSeen(before, after, params.row || params.label), checked: 'changed' };
         if (pressSeen(before, after)) return { ok: true, line: what, checked: 'changed' };
         if (params.hover || params.button === 'right' || params.new_tab || params.there) return { ok: true, line: what, checked: 'action' };
         return { ok: false, line: `I pressed ${quote(params.label || 'it')}, but nothing on screen changed${after.window ? ` in ${quote(after.window)}` : ''}.`, checked: 'changed' };

@@ -821,6 +821,13 @@ describe('"send them, yes" while main holds the send question', () => {
   });
 });
 
+describe('screenFromGiven keeps the dialog each element sits in', () => {
+  it('so the new question over an open editor is found', () => {
+    const scr = screenFromGiven({ given: { stage: { app: 'Chrome', elements: [{ n: 1, role: 'button', label: 'Save', dialog: 'Event editor' }, { n: 2, role: 'button', label: 'Send', dialog: 'Send invitation emails?' }] } } });
+    expect(scr.elements.map((e) => e.dialog)).toEqual(['Event editor', 'Send invitation emails?']);
+  });
+});
+
 describe('the send question over a dialog already open (the event editor)', () => {
   it('is still asked out loud', async () => {
     const editor = [{ n: 1, role: 'button', name: 'Save', label: 'Save', dialog: 'Edit event' }];
@@ -868,6 +875,10 @@ describe('a new tab is said only from the tabs', () => {
   it('one more tab: opened in a new tab', async () => {
     expect((await run([tab(1, 'acme pricing - Google Search'), tab(2, 'Acme Docs – Getting started')])).line).toBe('Opened Acme Docs – Getting started in a new tab.');
   });
+  it('a new tab that shows something else (an error page): said as it is, never as opened', async () => {
+    const r = await run([tab(1, 'acme pricing - Google Search'), tab(2, 'www.google.com - Network error')]);
+    expect(r).toMatchObject({ ok: false, line: 'A new tab opened, but it shows "www.google.com - Network error", not Acme Docs – Getting started.' });
+  });
   it('no new tab: says so, never "Pressed"', async () => {
     const r = await run([tab(1, 'acme pricing - Google Search')]);
     expect(r).toMatchObject({ ok: false, line: 'I clicked Acme Docs – Getting started to open it in a new tab, but no new tab opened.' });
@@ -894,10 +905,15 @@ describe('a click on a name that is only text inside one row (APP-GMAIL-02)', ()
       { n: 3, role: 'statictext', name: 'Kenzie Example' },
     ] };
     const act = vi.fn(async (actions) => ({ results: actions.map((a) => ({ id: a.id, status: 'done', verified: true })) }));
-    const r = await runStep({ macro: 'click', params: { label: 'Kenzie Example' } }, { see: async () => s, act, memory: createStepMemory(), os: 'mac' });
+    const memory = createStepMemory();
+    const r = await runStep({ macro: 'click', params: { label: 'Kenzie Example' } }, { see: async () => s, act, memory, os: 'mac' });
     expect(act.mock.calls[0][0][0].target).toMatchObject({ element_id: 1 });
-    // The name said stays the one said and checked.
+    // "Delete this" next names the mail by its subject.
+    expect(memory.get().last_object.name).toBe('Lunch on Friday?');
+    // The name said stays the one said and checked; the line says the row that opened.
     expect(r.params.label).toBe('Kenzie Example');
+    expect(r.line).toContain('Lunch on Friday?');
+    expect(r.line).not.toContain('Kenzie Example,');
   });
   it('"the pricing one" never asks about the address printed under the result', async () => {
     const s = { app: 'Chrome', window: 'acme pricing - Google Search', elements: [
