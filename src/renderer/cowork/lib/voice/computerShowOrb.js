@@ -6,21 +6,21 @@
 import { useSyncExternalStore } from 'react';
 import { host } from '../../../platform/host';
 
-const KEY = 'cowork.computerShowOrb';
+const STORAGE_NAME = 'cowork.computerShowOrb';
 const listeners = new Set();
 let current = null;
 let loaded = false;
 
 function read() {
   try {
-    return window.localStorage.getItem(KEY) !== 'off';
+    return window.localStorage.getItem(STORAGE_NAME) !== 'off';
   } catch {
     return true;
   }
 }
 
 function keep(on) {
-  try { window.localStorage.setItem(KEY, on ? 'on' : 'off'); } catch { /* shown, not kept */ }
+  try { window.localStorage.setItem(STORAGE_NAME, on ? 'on' : 'off'); } catch { /* shown, not kept */ }
 }
 
 // Main's switch, once: it wins over this device's copy.
