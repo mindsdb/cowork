@@ -2,7 +2,7 @@
  * standard account: one with no administrator rights, which holds only what
  * its own folders grant it, as most people run Cowork. The
  * windows-project-privacy job makes such an account, runs this file as that
- * account through a scheduled task, and names the folder the cases work in
+ * account in a child process, and names the folder the cases work in
  * (`COWORK_STANDARD_USER_DIR`); it then reads the lists there itself. The
  * job's own account is elevated, so no other Windows case shows what a
  * standard account may do. Everywhere else these cases skip. */
@@ -47,7 +47,7 @@ describe.skipIf(process.platform !== 'win32' || workDir === undefined)('as a sta
     expect(execFileSync(WHOAMI, ['/groups', '/fo', 'csv', '/nh'], { encoding: 'utf8' })).not.toContain(ADMINISTRATORS_SID);
   });
 
-  it('replaces the private folder’s list whole, and removes a grant to another account placed on a file below it', async () => {
+  it('replaces the private folder’s list whole, and removes a grant to another account placed on a file below it', { timeout: 60_000 }, async () => {
     const mindshub = path.join(workDir!, '.claude-mindshub');
     const config = path.join(mindshub, 'config');
     const settings = path.join(config, 'settings.json');

@@ -6855,8 +6855,8 @@ const POWERSHELL_LIMITS: PowerShellLimits = { timeoutMs: 30_000, maxBuffer: 1024
  * Every script Cowork runs on a task's path is one Constrained Language mode
  * allows, the mode WDAC and AppLocker put PowerShell in: cmdlets, operators
  * and property reads, with no method call, New-Object, Add-Type or type
- * literal. Only `VOLUME_ACLS_SCRIPT`, asked after an access-list step failed,
- * needs Full Language mode. */
+ * literal. The volume and DACL fallbacks after an icacls failure require
+ * Full Language. Both refuse to run when the required access is unavailable. */
 function runPowerShell(script: string, env: Record<string, string>, { timeoutMs, maxBuffer }: PowerShellLimits = POWERSHELL_LIMITS): Promise<string> {
   const run = powerShellRun(script, env);
   return new Promise((resolve, reject) => {
@@ -7705,8 +7705,101 @@ function readSavedList(saved: string): SddlList | null {
  * (`ownerOnlySddl`), rejects, and the caller refuses the folder: the list that
  * replaced it would drop its deny entries. */
 function applyOwnerOnlyList(dir: string, userSid: string): Promise<void> {
-  return replaceOwnList(dir, (saved) => ownerOnlySddl(saved, userSid));
+  return replaceOwnList(dir, userSid, true, (saved) => ownerOnlySddl(saved, userSid));
 }
+
+/* icacls /restore can require a privilege a standard account lacks even
+ * when it owns the entry. Request WRITE_DAC directly, without changing
+ * owner, group or audit rules. No path or ACL text becomes script source.
+ * Like the volume probe, this fallback needs Full Language. */
+const SET_DACL_SCRIPT = String.raw`
+$ErrorActionPreference = 'Stop'
+Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using Microsoft.Win32.SafeHandles;
+
+public static class CoworkPrivateAcl {
+    [StructLayout(LayoutKind.Sequential)]
+    struct FileInfo {
+        public uint Attributes, CreatedLow, CreatedHigh, AccessLow, AccessHigh, WrittenLow, WrittenHigh;
+        public uint Volume, SizeHigh, SizeLow, Links, IndexHigh, IndexLow;
+    }
+
+    [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+    static extern SafeFileHandle CreateFileW(string path, uint access, uint share, IntPtr sa, uint mode, uint flags, IntPtr template);
+    [DllImport("kernel32.dll", SetLastError=true)]
+    static extern bool GetFileInformationByHandle(SafeFileHandle handle, out FileInfo info);
+    [DllImport("advapi32.dll")]
+    static extern uint GetSecurityInfo(SafeFileHandle h, int type, uint info, IntPtr owner, IntPtr group, IntPtr acl, IntPtr sacl, out IntPtr sd);
+    [DllImport("advapi32.dll")]
+    static extern int GetSecurityDescriptorLength(IntPtr sd);
+    [DllImport("kernel32.dll")]
+    static extern IntPtr LocalFree(IntPtr memory);
+    [DllImport("advapi32.dll")]
+    static extern uint SetSecurityInfo(SafeFileHandle h, int type, uint info, IntPtr owner, IntPtr group, byte[] acl, IntPtr sacl);
+
+    static RawSecurityDescriptor Read(SafeFileHandle h) {
+        IntPtr sd;
+        uint status = GetSecurityInfo(h, 1, 5, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, out sd);
+        if (status != 0) throw new Win32Exception((int)status);
+        try {
+            byte[] bytes = new byte[GetSecurityDescriptorLength(sd)];
+            Marshal.Copy(sd, bytes, 0, bytes.Length);
+            return new RawSecurityDescriptor(bytes, 0);
+        } finally { LocalFree(sd); }
+    }
+
+    static bool Protected(RawSecurityDescriptor sd) {
+        return (sd.ControlFlags & ControlFlags.DiscretionaryAclProtected) != 0;
+    }
+
+    // Windows computes inheritance. The explicit rules, including denies,
+    // must still be there in order when we read the descriptor back.
+    static string ExplicitRules(RawAcl acl) {
+        var explicitRules = new System.Text.StringBuilder();
+        foreach (GenericAce ace in acl) {
+            if (ace.IsInherited) continue;
+            byte[] bytes = new byte[ace.BinaryLength];
+            ace.GetBinaryForm(bytes, 0);
+            explicitRules.Append(Convert.ToBase64String(bytes)).Append('|');
+        }
+        return explicitRules.ToString();
+    }
+
+    public static string Apply(string path, uint volume, ulong index, string user, string list) {
+        // READ_CONTROL | WRITE_DAC | FILE_READ_ATTRIBUTES, OPEN_EXISTING,
+        // BACKUP_SEMANTICS | OPEN_REPARSE_POINT. Deny delete sharing.
+        using (var h = CreateFileW(path, 0x60080, 3, IntPtr.Zero, 3, 0x2200000, IntPtr.Zero)) {
+            FileInfo info;
+            if (h.IsInvalid || !GetFileInformationByHandle(h, out info)) throw new Win32Exception();
+            if (info.Volume != volume || (((ulong)info.IndexHigh << 32) | info.IndexLow) != index ||
+                (info.Attributes & 0x400) != 0 || ((info.Attributes & 0x10) == 0 && info.Links != 1))
+                throw new InvalidOperationException("Entry changed or linked");
+            string owner = Read(h).Owner.Value;
+            if (owner != user && owner != "S-1-5-18" && owner != "S-1-5-32-544")
+                throw new InvalidOperationException("Unexpected owner");
+            var wanted = new RawSecurityDescriptor(list);
+            RawAcl acl = wanted.DiscretionaryAcl;
+            if (acl == null) throw new InvalidOperationException("Missing DACL");
+            byte[] bytes = new byte[acl.BinaryLength];
+            acl.GetBinaryForm(bytes, 0);
+            uint flags = 4u | (Protected(wanted) ? 0x80000000u : 0x20000000u);
+            uint status = SetSecurityInfo(h, 1, flags, IntPtr.Zero, IntPtr.Zero, bytes, IntPtr.Zero);
+            if (status != 0) throw new Win32Exception((int)status);
+            var actual = Read(h);
+            if (actual.Owner.Value != owner || actual.DiscretionaryAcl == null || Protected(actual) != Protected(wanted) ||
+                ExplicitRules(acl) != ExplicitRules(actual.DiscretionaryAcl))
+                throw new InvalidOperationException("Could not verify DACL");
+            return actual.GetSddlForm(AccessControlSections.Access);
+        }
+    }
+}
+'@
+[CoworkPrivateAcl]::Apply($env:COWORK_ACL_ENTRY, $env:COWORK_ACL_VOLUME, $env:COWORK_ACL_INDEX, $env:COWORK_ACL_USER, $env:COWORK_ACL_LIST)
+`;
 
 /* Replace `entry`'s own list with what `rewrite` makes of it, in one icacls
  * call, or leave it as it is when `rewrite` returns null. `icacls /save`
@@ -7719,7 +7812,8 @@ function applyOwnerOnlyList(dir: string, userSid: string): Promise<void> {
  * enough to need `\\?\` gets it, as the owner read's do (`ownerReadPath`),
  * and so does its folder, since `/restore` reaches the entry by the folder's
  * path and the name. */
-async function replaceOwnList(entry: string, rewrite: (saved: string) => string | null): Promise<void> {
+async function replaceOwnList(entry: string, userSid: string, root: boolean, rewrite: (saved: string) => string | null): Promise<void> {
+  const seen = fs.lstatSync(entry, { bigint: true });
   const namespaced = entry.length >= NAMESPACED_FROM_CHARS;
   const asIcaclsReads = (target: string) => (namespaced ? path.toNamespacedPath(target) : target);
   const folder = fs.mkdtempSync(path.join(scratchParent(), 'cowork-acl-'));
@@ -7732,7 +7826,24 @@ async function replaceOwnList(entry: string, rewrite: (saved: string) => string 
     const list = rewrite(saved.slice(nameEnds + 2));
     if (list === null) return;
     fs.writeFileSync(file, Buffer.from(`${saved.slice(0, nameEnds)}\r\n${list}\r\n`, 'utf16le'));
-    await runIcacls([asIcaclsReads(path.dirname(entry)), '/restore', file, '/L', '/Q']);
+    try {
+      await runIcacls([asIcaclsReads(path.dirname(entry)), '/restore', file, '/L', '/Q']);
+    } catch (err) {
+      // ERROR_NOT_ALL_ASSIGNED. Other failures retain the original refusal.
+      if ((err as { code?: unknown } | null)?.code !== 1300) throw err;
+      if ((await runPowerShell(LANGUAGE_MODE_SCRIPT, {})).trim() !== 'FullLanguage') throw err;
+      const actual = (await runPowerShell(SET_DACL_SCRIPT, {
+        COWORK_ACL_ENTRY: asIcaclsReads(entry),
+        COWORK_ACL_VOLUME: String(seen.dev),
+        COWORK_ACL_INDEX: String(BigInt.asUintN(64, seen.ino)),
+        COWORK_ACL_USER: userSid,
+        COWORK_ACL_LIST: list,
+      })).trim();
+      const now = fs.lstatSync(entry, { bigint: true });
+      if (now.dev !== seen.dev || now.ino !== seen.ino) throw new ChangedWhileChecked(entry);
+      const verified = root ? sddlIsOwnerOnly(actual, userSid) : withoutGrantsToOthers(actual, userSid, seen.isDirectory()) === null;
+      if (!verified) throw new Error('Windows did not set the private access list', { cause: err });
+    }
   } finally {
     fs.rmSync(folder, { recursive: true, force: true });
   }
@@ -7979,7 +8090,7 @@ async function removeGrantsToOthers(entries: readonly string[], paths: readonly 
     try {
       const seen = fs.lstatSync(entry, { bigint: true });
       if (seen.isFile() && seen.nlink > 1n) giveOwnCopyOnWindows(entry, seen);
-      else await replaceOwnList(entry, (saved) => withoutGrantsToOthers(saved, security.user, seen.isDirectory()));
+      else await replaceOwnList(entry, security.user, false, (saved) => withoutGrantsToOthers(saved, security.user, seen.isDirectory()));
     } catch (err) {
       const owner = owners.get(entry);
       if (owner?.kind === 'owner' && (owner.sid === SYSTEM_SID || owner.sid === ADMINISTRATORS_SID) && windowsDeniedTheChange(err)) {

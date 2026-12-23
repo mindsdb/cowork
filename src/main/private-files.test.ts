@@ -10482,6 +10482,7 @@ describe('restrictToOwnerOnWindows', () => {
      * Windows error, 5 when Windows denies the change; none for a failure that
      * names no cause, as a run that times out. */
     restoreFailsWith?: number;
+    nativeResult?: string | Error;
     languageMode?: string;
     volumeFileSystem?: string;
     keepsAccessLists?: boolean | null;
@@ -10526,7 +10527,7 @@ describe('restrictToOwnerOnWindows', () => {
    * what it set is recorded in `restores`. The link owner read answers with each link's own owner,
    * the user's unless `linkOwners` names another. Only the full System32
    * paths answer. */
-  function windowsTools({ user = USER, owners = {}, probeOwner = user ?? USER, ownerReadFails = false, powershellBlocked = false, powershellTimesOut = false, powershellBusy = false, saved = INHERITED, lists = {}, applyFails = false, restoreFailsFor, restoreFailsWith, languageMode = 'FullLanguage', volumeFileSystem, keepsAccessLists = null, duringApply, duringOwnerRead, linkOwners = {}, linkOwnerReadFails = false, linkOwnerReadOutput }: Tools = {}): void {
+  function windowsTools({ user = USER, owners = {}, probeOwner = user ?? USER, ownerReadFails = false, powershellBlocked = false, powershellTimesOut = false, powershellBusy = false, saved = INHERITED, lists = {}, applyFails = false, restoreFailsFor, restoreFailsWith, nativeResult, languageMode = 'FullLanguage', volumeFileSystem, keepsAccessLists = null, duringApply, duringOwnerRead, linkOwners = {}, linkOwnerReadFails = false, linkOwnerReadOutput }: Tools = {}): void {
     const restoredForReadback = new Map<string, string>();
     execFile.mockImplementation((cmd: string, args: string[], opts: { env?: Record<string, string> }, cb: (err: Error | null, stdout?: string) => void) => {
       if (cmd === ICACLS && args.includes('/save')) {
@@ -10565,6 +10566,12 @@ describe('restrictToOwnerOnWindows', () => {
         return cb(null, ownerReadAnswer(paths, (entry) => owners[entry] ?? (isProbe(entry) ? probeOwner : USER)));
       }
       if (powershellScript(args).includes('Win32_UserAccount')) return cb(null, `${MACHINE_DOMAIN}\r\n`);
+      if (opts.env?.COWORK_ACL_ENTRY) {
+        if (nativeResult instanceof Error) return cb(nativeResult);
+        const actual = nativeResult ?? opts.env.COWORK_ACL_LIST;
+        restoredForReadback.set(opts.env.COWORK_ACL_ENTRY, actual);
+        return cb(null, actual);
+      }
       if (opts.env?.COWORK_PRIVATE_DIR === undefined) return cb(null, `${languageMode}\r\n`);
       if (volumeFileSystem !== undefined) return cb(null, `${volumeFileSystem}\r\n`);
       if (keepsAccessLists === null) return cb(new Error('powershell failed'));
@@ -10617,6 +10624,48 @@ describe('restrictToOwnerOnWindows', () => {
       expect(options).toMatchObject({ timeout: 30_000, killSignal: 'SIGKILL' });
     }
     expect(JSON.stringify(restores)).not.toMatch(/S-1-3-4|;OW\)/);
+  });
+
+  const nativeApplies = () => execFile.mock.calls.filter(([, , opts]) => opts.env?.COWORK_ACL_ENTRY);
+
+  it('uses only the checked DACL when a standard account lacks restore privilege', async () => {
+    const dir = mindshub();
+    const deny = '(D;OICI;FW;;;LS)';
+    windowsTools({ saved: `D:AI${deny}(A;OICI;FA;;;WD)`, restoreFailsFor: dir, restoreFailsWith: 1300 });
+    expect(await restrictToOwnerOnWindows(dir, { ...WINDOWS, verifyList: true })).toEqual(LISTED);
+    const calls = nativeApplies();
+    expect(calls).toHaveLength(1);
+    expect(calls[0][2].env).toMatchObject({
+      COWORK_ACL_ENTRY: dir,
+      COWORK_ACL_LIST: OWNER_ONLY.replace('D:PAI', `D:PAI${deny}`),
+      COWORK_ACL_USER: USER,
+    });
+    expect(powershellScript(calls[0][1])).not.toContain(dir);
+  });
+
+  it('verifies the repaired list of an entry below the private directory', async () => {
+    const dir = mindshub();
+    const config = folder(path.join(dir, 'config'), 0o700);
+    const list = `D:AI(A;OICI;FA;;;${ANOTHER_ACCOUNT})(A;OICIID;FA;;;${USER})`;
+    windowsTools({ owners: { [config]: { sddl: `O:${USER}G:${USER}${list}` } }, lists: { [config]: list }, restoreFailsFor: config, restoreFailsWith: 1300 });
+    expect(await restrictToOwnerOnWindows(dir, { ...WINDOWS, entries: ['config'] })).toEqual(LISTED);
+    expect(nativeApplies()[0][2].env.COWORK_ACL_LIST).not.toContain(ANOTHER_ACCOUNT);
+  });
+
+  it.each([new Error('timeout'), INHERITED, ''])('refuses failed or unverified standard-account repairs (%s)', async (nativeResult) => {
+    const dir = mindshub();
+    windowsTools({ restoreFailsFor: dir, restoreFailsWith: 1300, nativeResult });
+    await expect(restrictToOwnerOnWindows(dir, WINDOWS)).rejects.toThrow(new PrivateFolderError('access-list', dir));
+    expect(nativeApplies()).toHaveLength(1);
+    windowsTools();
+    expect((await restrictToOwnerOnWindows(dir, WINDOWS)).closedThisRun).toBe(true);
+  });
+
+  it('does not attempt a native ACL update in Constrained Language', async () => {
+    const dir = mindshub();
+    windowsTools({ restoreFailsFor: dir, restoreFailsWith: 1300, languageMode: 'ConstrainedLanguage', volumeFileSystem: 'NTFS' });
+    await expect(restrictToOwnerOnWindows(dir, WINDOWS)).rejects.toThrow(new PrivateFolderError('access-list', dir));
+    expect(nativeApplies()).toHaveLength(0);
   });
 
   /* Any account that held WRITE_DAC on the folder before the upgrade, such as
