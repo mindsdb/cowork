@@ -67,7 +67,7 @@ export function WorkItemTabStrip({ tabs, getTabEntry, describeRoute, title, clos
     const entry = getTabEntry?.(id);
     const route = tab.history.find(step => step.kind === 'workItem' && step.id === id);
     const name = entry?.item.title ?? title(route ?? { kind: 'workItem', id });
-    const glyph = WORK_KIND_ICONS[entry?.item.work_kind ?? 'general'];
+    const glyph = WORK_KIND_ICONS[entry?.item.work_kind ?? route?.workKind ?? 'general'];
     const dot = entry?.standing === 'needs_you' || entry?.standing === 'in_progress'
       ? <StateDot state={standingDot(entry.standing)} /> : null;
     return { name, glyph, dot };

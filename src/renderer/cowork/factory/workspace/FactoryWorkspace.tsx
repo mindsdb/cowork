@@ -286,7 +286,7 @@ export function FactoryWorkspace({ tabs, getTabEntry, renderRoute, describeRoute
     const hereIcon = described?.icon ?? (route.kind === 'inbox' ? FACTORY_ROW_GLYPHS.inbox : undefined);
     const parent = route.kind === 'workItem' ? undefined : described?.workItem
       ? { name: described.workItem.title ?? t('workspace.workItem'), icon: WorkItemGlyph,
-        open: () => tabs.open({ kind: 'workItem', id: described.workItem!.id }) }
+        open: () => tabs.open({ kind: 'workItem', id: described.workItem!.id, title: described.workItem!.title }) }
       : described?.project
         ? { name: described.project.name, icon: Folder,
           open: () => tabs.open({ kind: 'library', projectId: described.project!.id }) }

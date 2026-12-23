@@ -5,6 +5,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { WorkItemTabStrip } from './WorkItemTabStrip';
 import { useWorkspaceTabs } from './useWorkspaceTabs';
+import { snapshot, workItem } from '../inbox/inboxFixtures';
+import { buildEntries } from '../inbox/inboxModel';
 
 function Strip() {
   const tabs = useWorkspaceTabs();
@@ -19,6 +21,23 @@ function Strip() {
 }
 
 describe('the work item tab strip', () => {
+  it('draws a tab the same before and after its entry loads', () => {
+    const entry = buildEntries(snapshot({ work_items: [workItem(1, { work_kind: 'debug' })] }))[0]!;
+    function LateEntry({ loaded }: { loaded: boolean }) {
+      const tabs = useWorkspaceTabs();
+      const { open } = tabs;
+      useEffect(() => {
+        open({ kind: 'workItem', id: entry.item.id, title: entry.item.title, workKind: 'debug' });
+      }, [open]);
+      return <WorkItemTabStrip tabs={tabs} title={route => route.title ?? 'Work item'} close={tabs.close}
+        getTabEntry={id => loaded && id === entry.item.id ? entry : undefined} />;
+    }
+    const { rerender } = render(<LateEntry loaded={false} />);
+    const before = screen.getByRole('tab', { name: entry.item.title }).outerHTML;
+    rerender(<LateEntry loaded />);
+    expect(screen.getByRole('tab', { name: entry.item.title }).outerHTML).toBe(before);
+  });
+
   it('puts only the work items that do not fit in the menu and shows a selected overflow tab', async () => {
     const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(500);
     try {

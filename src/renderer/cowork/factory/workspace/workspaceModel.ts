@@ -1,10 +1,13 @@
 import { HOME_TAB, tabKeyForRoute, WORKSPACE_HISTORY_LIMIT, type WorkItemTab, type WorkspaceLocation } from '../../../../shared/factory-workspace';
+import type { WorkKind } from '../../../../shared/factory-contract';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
 import type { AgentHarness, WorkItemsTab } from '../inbox/inboxModel';
 
 /** One step in a workspace tab’s history. */
 export interface WorkspaceRoute extends WorkspaceLocation {
   title?: string;
+  /** A work item's kind, for its tab's icon until the window's list holds the item. */
+  workKind?: WorkKind;
   notification?: FactoryNotificationTarget;
   listTab?: WorkItemsTab;
   /** One search visit to a row in the Agents list. Only the list itself is restored on restart. */
