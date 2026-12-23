@@ -372,32 +372,16 @@
   line-height: 1.5;
 }
 
+/* The link never wraps, and its short line leaves the text's own line its height. */
 .factory-chat__open-terminal {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--accent);
+  line-height: 1;
   white-space: nowrap;
-  font: inherit;
-  cursor: pointer;
 }
 
-/* In the notice above the history, Answer and Open Terminal read as two
-   13.5px links, each 6px past the space before it, so they sit about 10px
-   apart. */
+/* In the notice above the history, Answer and Open Terminal are two links,
+   each 6px past the space before it, so they sit about 10px apart. */
 .factory-hosted-chat__degraded .factory-chat__open-terminal {
-  padding-left: 6px;
-  font-size: 13.5px;
-}
-
-.factory-chat__open-terminal:hover {
-  text-decoration: underline;
-}
-
-.factory-chat__open-terminal:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: var(--r);
+  margin-left: 6px;
 }
 
 .factory-chat__empty {

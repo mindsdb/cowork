@@ -103,9 +103,9 @@ function ShellReadError({ stderr }: { stderr: string }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className="factory-launch-checks__action" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <Button variant="link" className="factory-launch-checks__action" aria-expanded={open} onClick={() => setOpen(!open)}>
         {open ? t('launch.hideError') : t('launch.showError')}
-      </button>
+      </Button>
       {open && <pre className="factory-launch-checks__error">{stderr}</pre>}
     </>
   );
@@ -185,7 +185,7 @@ export function SkillRefusal({ code, name, chain, agent }: {
 function ProjectSettingsLink({ projectId }: { projectId: string }) {
   const open = useOpenFactoryProjectSettings();
   const { t } = useTranslation('factory');
-  return <button type="button" className="factory-launch-checks__action" onClick={() => open(projectId)}>{t('launch.projectSettings')}</button>;
+  return <Button variant="link" className="factory-launch-checks__action" onClick={() => open(projectId)}>{t('launch.projectSettings')}</Button>;
 }
 
 export function LaunchChecks({ checks, agent, projectId, heading = false, onRetry }: {
@@ -219,7 +219,7 @@ export function LaunchChecks({ checks, agent, projectId, heading = false, onRetr
             {checkText(check, agent, t)}
             {(check.code === 'factory_plugin_disabled' || check.code === 'codex_skills_no_repository') && projectId && <ProjectSettingsLink projectId={projectId} />}
             {check.code === 'sidecar_waiting' && onRetry && (
-              <button type="button" className="factory-launch-checks__action" onClick={onRetry}>{t('launch.retry')}</button>
+              <Button variant="link" className="factory-launch-checks__action" onClick={onRetry}>{t('launch.retry')}</Button>
             )}
             {check.code === 'shell_read_failed' && check.detail.stderr && <ShellReadError stderr={check.detail.stderr} />}
           </li>
@@ -386,7 +386,7 @@ export function LaunchRefusalNote({ refusal, agent, harness, projectId, onRetry,
   if (refusal.code === 'anton_start_unconfirmed') return (
     <div role="status">
       <p>{t('launch.refusals.anton_start_unconfirmed')}</p>
-      {onRetry && <button type="button" className="factory-launch-checks__action" onClick={onRetry}>{t('launch.retry')}</button>}
+      {onRetry && <Button variant="link" className="factory-launch-checks__action" onClick={onRetry}>{t('launch.retry')}</Button>}
     </div>
   );
   const pending = (refusal.code === 'go_refused' && refusal.go === 'mindshub_cost_records_pending')
@@ -417,8 +417,8 @@ export function LaunchRefusalNote({ refusal, agent, harness, projectId, onRetry,
     <div className="factory-launch-checks__check" data-level="refusal" role="alert">
       <p>{t(refusal.timedOut ? 'launch.refusals.setup_timed_out' : 'launch.refusals.setup_failed')}</p>
       {refusal.output && <pre className="factory-launch-checks__error">{refusal.output}</pre>}
-      {onRetry && <button type="button" className="factory-launch-checks__action" onClick={onRetry}>{t('launch.retry')}</button>}
-      {onStartAnyway && <button type="button" className="factory-launch-checks__action" onClick={onStartAnyway}>{t('launch.startAnyway')}</button>}
+      {onRetry && <Button variant="link" className="factory-launch-checks__action" onClick={onRetry}>{t('launch.retry')}</Button>}
+      {onStartAnyway && <Button variant="link" className="factory-launch-checks__action" onClick={onStartAnyway}>{t('launch.startAnyway')}</Button>}
     </div>
   );
   if (refusal.code === 'row_pending') return <p role="status">{t('launch.refusals.row_pending')}</p>;

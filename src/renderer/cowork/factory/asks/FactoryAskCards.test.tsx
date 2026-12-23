@@ -770,6 +770,15 @@ describe('Codex · MindsHub engine asks', () => {
     expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull();
   });
 
+  it('draws Deny outlined, as on the other agents, where no note sits beside it', () => {
+    const view = render(cards([engine]));
+    expect(screen.queryByRole('button', { name: 'Deny with a note' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Deny' })).toHaveClass('btn', 'default');
+    view.rerender(cards([{ ...base, harness: 'claude_code' }]));
+    expect(screen.getByRole('button', { name: 'Deny with a note' })).toHaveClass('btn', 'subtle');
+    expect(screen.getByRole('button', { name: 'Deny' })).toHaveClass('btn', 'default');
+  });
+
   it("offers the engine's own session choice for the task", async () => {
     render(cards([{ ...engine, grant: { ...engine.grant!, command: 'npm test', choices: [
       { decision: 'allow_session', keeps: ['npm test'], warning: 'editable_scripts' }] } }]));
@@ -1761,7 +1770,8 @@ describe('the one-box card', () => {
   it('puts Open Terminal in the row of buttons, after the text', () => {
     render(list([{ ...base, harness: 'claude_code' }]));
     const terminal = screen.getByRole('button', { name: 'Open Terminal' });
-    expect(terminal).not.toHaveClass('factory-ask__link');
+    expect(terminal).toHaveClass('btn', 'default', 'sm');
+    expect(terminal).not.toHaveClass('btn-link');
     const tray = screen.getByRole('region');
     expect(terminal.parentElement).toBe(tray);
     const body = tray.querySelector('.factory-ask__body')!;

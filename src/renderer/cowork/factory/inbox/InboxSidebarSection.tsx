@@ -196,10 +196,9 @@ function InboxSidebarGroups({ inbox, active, visible = true, envLines, notificat
     aria-label={t('inbox')} className="flex flex-col gap-1.5" data-testid="factory-inbox-groups" {...hold}>
     {notificationsUnavailable && <div role="status" className="mx-1 mt-1 mb-2 flex flex-col items-start gap-1 rounded-[9px] border border-solid border-line-2 bg-surface-2 px-2.5 py-[9px] text-[12px] leading-[1.45] text-ink-2">
       <span>{t('notifications.unavailable', { ns: 'factory' })}</span>
-      <button type="button" className="border-0 bg-transparent p-0 text-left text-accent-2 hover:underline focus-visible:underline dark:text-cyan-300"
-        onClick={() => void factoryNotifications?.openSystemSettings()}>
+      <Button variant="link" onClick={() => void factoryNotifications?.openSystemSettings()}>
         {t('notifications.systemSettings', { ns: 'factory' })}
-      </button>
+      </Button>
     </div>}
     <EnvNotice lines={envLines} />
     {!signedOut && inbox.pendingUpdates > 0 && <Button data-work-item-updates="" size="sm" variant="subtle" onClick={inbox.applyUpdates}>

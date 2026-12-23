@@ -18,6 +18,7 @@ import { Check, Undo2, X } from 'lucide-react';
 import { CARD_CHANGED } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
 import { ActionBar, shortcutHint } from '../../components/ui/ActionBar';
+import Button from '../../components/ui/Button';
 import { Checkbox } from '../../components/ui/Checkbox';
 import type { InboxEntry } from '../inbox/inboxModel';
 import { useNow } from '../inbox/useNow';
@@ -198,8 +199,8 @@ function AppliedStatus({ card, index, row, now, line }: AppliedRowProps & { line
   return <span ref={status} tabIndex={-1} className="factory-change-status">
     {undone && undoableRow(row) ? undoneLine(t, row, undone.at, now) : <>
       {appliedWhen(t, card, now)}
-      {offered && <> · <button type="button" className="factory-change-undo" aria-label={t('changes.undoLabel', { change: line })}
-        aria-disabled={state?.kind === 'sending' || undefined} onClick={undo}>{t('changes.undo')}</button></>}
+      {offered && <> · <Button variant="link" aria-label={t('changes.undoLabel', { change: line })}
+        aria-disabled={state?.kind === 'sending' || undefined} onClick={undo}>{t('changes.undo')}</Button></>}
       {failed && <span role="alert"> · {failed === 'fixed' ? changeRefusalText(t, 'work_kind_fixed')
         : t(failed === 'unanswered' ? 'changes.undoFailed' : 'changes.undoRefused')}</span>}
     </>}

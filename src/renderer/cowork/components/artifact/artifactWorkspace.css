@@ -55,12 +55,6 @@
   color: var(--ink-3);
   background: var(--surface);
 }
-.artifact-feedback-notice .artifact-notice-action {
-  margin-left: var(--space-1); padding: 0; border: 0; background: none; color: var(--accent);
-  font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap;
-}
-.artifact-feedback-notice .artifact-notice-action:hover { text-decoration: underline; }
-.artifact-feedback-notice .artifact-notice-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
 .artifact-publish-changes {
   display: inline-flex; align-items: center; gap: var(--space-1-5); height: 26px; padding: 0 var(--space-2) 0 var(--space-2-5);
   border: 1px solid var(--line); border-radius: var(--r); background: var(--surface);
@@ -279,9 +273,7 @@
 .artifact-feedback-notice.is-status { cursor: default; }
 .artifact-feedback-notice.is-status:hover { background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
 .artifact-repair-notice { align-self: flex-end; z-index: 4; display: inline-flex; align-items: center; gap: var(--space-2-5); margin: var(--space-2) var(--space-3) 0; padding: var(--space-2) var(--space-2-5); border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--line)); border-radius: var(--r-8); color: var(--ink); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); box-shadow: 0 4px 14px rgba(0, 0, 0, .08); font: 500 12px/1.35 var(--font-body); }
-.artifact-repair-notice button { color: var(--accent); font: inherit; text-decoration: underline; }
-.artifact-repair-notice button:disabled { opacity: .55; text-decoration: none; cursor: default; }
-.artifact-repair-notice .artifact-repair-notice-dismiss { color: var(--muted); text-decoration: none; display: inline-flex; }
+.artifact-repair-notice-dismiss { display: inline-flex; color: var(--muted); font: inherit; }
 
 .artifact-selection-comment { position: absolute; left: 18px; bottom: 76px; z-index: 42; width: min(330px, calc(100% - 36px)); padding: var(--space-2-5); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); box-shadow: 0 12px 32px rgba(0, 0, 0, .16), 0 0 0 .5px rgba(0, 0, 0, .08); }
 .artifact-selection-quote { margin-bottom: var(--space-2); padding-left: var(--space-2); border-left: 2px solid var(--accent); overflow: hidden; color: var(--ink-3); white-space: nowrap; text-overflow: ellipsis; font: 12px/1.4 var(--font-body); }

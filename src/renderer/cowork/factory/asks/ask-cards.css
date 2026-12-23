@@ -10,8 +10,7 @@
   font: 400 13px/1.45 var(--font-sans);
 }
 
-/* The session-close card keeps its band (SessionCloseCard), and the Retry
-   and Open links keep the link style. */
+/* The session-close card keeps its band (SessionCloseCard). */
 .factory-ask__header {
   display: flex;
   align-items: center;
@@ -21,25 +20,7 @@
   background: color-mix(in srgb, var(--warning) 6%, var(--surface));
 }
 
-.factory-ask__toggle, .factory-ask__link {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  border: 0;
-  padding: 2px 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
 .factory-ask__work { flex: 1; color: var(--ink-2); overflow-wrap: anywhere; }
-.factory-ask__link { color: var(--ink-2); text-decoration: underline; }
-.factory-ask__toggle:focus-visible, .factory-ask__link:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
 
 /* The buttons share the text's row and wrap under it, aligned right, once
    the card is too narrow for both. */
@@ -96,7 +77,7 @@
 .factory-ask:has(> .code-decision-tray > .factory-ask__body > .factory-ask__summary-frame) > .code-decision-tray { max-height: none; overflow: visible; }
 /* Details under a box that cuts its text, which opens the whole summary in
    a popup. */
-.factory-ask__read-whole { justify-self: start; font-size: 12px; line-height: 1.45; }
+.factory-ask__read-whole { justify-self: start; }
 /* A hand-off's summary on a card that proposes its next agent, in a fold
    under the card's Start box, so Start stays above it (HandoffFold). The
    toggle reads as the card's quiet text, and its chevron points right while
@@ -645,8 +626,6 @@ body:not([data-theme="dark"]) .factory-ask__pr-title { color: var(--ink); }
 /* The plan's suggestion and the restart line read as quiet notes under the
    rows. */
 .factory-ask__plan-suggestion, .factory-ask__plan-restart { margin: 0; color: var(--ink-3); font-size: 12px; line-height: 1.45; }
-.factory-ask__plan-suggestion .factory-ask__link { padding: 0; }
-.factory-ask__plan-suggestion .factory-ask__link:disabled { cursor: default; opacity: 0.6; }
 /* --ink-3 falls below WCAG AA on the amber tint in the light theme, so the
    rows' labels, the suggestion and the restart line take --ink-2 there. */
 body:not([data-theme="dark"]) :is(.factory-ask__plan-pick-label, .factory-ask__plan-suggestion, .factory-ask__plan-restart) { color: var(--ink-2); }
@@ -694,7 +673,7 @@ body[data-skin="normal"][data-theme="dark"] .factory-ask :is(.factory-ask__plan-
 .factory-ask__plan-line b { color: var(--ink); font: 500 13.5px/1.5 var(--font-sans); overflow-wrap: anywhere; }
 .factory-ask__plan-line > span { color: var(--ink-3); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
 /* A queued plan's link to the earlier ask, in place of the input's state. */
-.factory-ask__plan-line > .factory-ask__link { justify-self: start; font-size: 12px; line-height: 1.45; text-align: start; }
+.factory-ask__plan-line > .btn-link { justify-self: start; }
 .factory-ask__plan-line p { margin: 0; }
 .factory-ask__plan-actions { flex: none; margin-left: auto; white-space: nowrap; }
 .factory-ask__wait { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
@@ -941,15 +920,7 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 .factory-ask__next-start [data-factory-branch] > .flex-col > p { grid-column: 2; }
 .factory-ask__next-start-line { display: flex; flex-direction: column; gap: 4px; }
 .factory-ask__next-start-line-head { display: flex; align-items: center; gap: 8px; color: var(--ink-3); font-size: 12.5px; line-height: 1.5; }
-.factory-ask__next-start-line-head > button {
-  margin-left: auto;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--accent);
-  font: 500 12.5px/1.5 var(--font-sans);
-  cursor: pointer;
-}
+.factory-ask__next-start-line-head > .btn-link { margin-left: auto; }
 .factory-ask__next-start-line-head > [role='status'] { order: 1; color: var(--ink-3); font-size: 12px; }
 .factory-ask__next-start-line-text {
   margin: 0;
@@ -971,7 +942,7 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
    is 11.5px 600 --ink-3, the note 13px --ink, its time 12px --ink-3. The
    red card takes a 35% danger border on a 6% danger fill, its icon 16px in
    --danger-text, its title 13.5px 600, its words 13px --ink-2 with the
-   folder in code, and its two buttons 28px tall. */
+   folder in code, over Cowork's two small buttons. */
 .factory-ask__sent-back { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 8px; }
 .factory-ask__sent-back:has(> .factory-ask__sent-back-refused) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
 .factory-ask__sent-back:has(> .factory-ask__sent-back-refused:only-child) { grid-template-columns: minmax(0, 1fr); }
@@ -991,9 +962,6 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 .factory-ask__sent-back-refused p { margin: 4px 0 8px; color: var(--ink-2); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
 .factory-ask__sent-back-refused code { color: var(--ink); font: 400 12px/1.5 var(--font-mono, ui-monospace, monospace); }
 .factory-ask__sent-back-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.factory-ask__sent-back-actions > button { height: 28px; padding: 0 10px; border-radius: 7px; font: 500 12px/1 var(--font-sans); cursor: pointer; }
-.factory-ask__sent-back-actions > .factory-ask__sent-back-primary { border: 0; background: var(--accent); color: #04202a; font-weight: 600; }
-.factory-ask__sent-back-actions > .factory-ask__sent-back-secondary { border: 1px solid var(--line-2); background: none; color: var(--ink-2); }
 /* Revise's note popover (RevisePopover), as WI-Pick-A-Revise draws it: 380px
    wide under Revise, right edges in line, 12px in, the label "Note for
    Plan" in 11.5px 600 --ink-3, a four-line note 110px tall with no grip,
@@ -1214,7 +1182,6 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
   font-size: 12px;
   line-height: 1.45;
 }
-.factory-ask-row__held .factory-ask__link { padding: 0; text-align: start; }
 
 /* Details: the whole card in a popup (AskDetails), as RT2-After-Fold-v3
    draws it. The popup frame and its header are Cowork's Modal. */
@@ -1244,7 +1211,7 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
    the panel, at the panel's own margin. */
 .factory-ask-details__notes { display: grid; flex: none; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 14px 18px 0; }
 .factory-ask-details__notes:empty { display: none; }
-.factory-ask-details__notes > .factory-ask__link { justify-self: start; }
+.factory-ask-details__notes > .btn-link { justify-self: start; }
 .factory-ask-details__start { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
 /* Its one column takes no width from its words, so a long code line scrolls
    in its own block and never pushes the text past the popup's edge. */

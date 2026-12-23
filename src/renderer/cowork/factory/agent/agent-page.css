@@ -78,20 +78,10 @@
   text-overflow: ellipsis;
 }
 
+/* The button is 28px, and its margins give the line back what it adds. */
 .factory-agent__about {
-  display: inline-flex;
   flex: none;
-  align-items: center;
-  padding: 0;
-  border: 0;
-  color: inherit;
-  background: none;
-  cursor: pointer;
-}
-
-.factory-agent__about:hover,
-.factory-agent__about:focus-visible {
-  color: var(--ink);
+  margin: -5px -6px;
 }
 
 /* A findable Terminal's frame holds its find bar over the terminal's top

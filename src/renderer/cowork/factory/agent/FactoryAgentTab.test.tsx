@@ -1572,6 +1572,7 @@ describe("a hosted Claude Code agent's page", () => {
     expect(about).toHaveAccessibleDescription(
       'Background sessions are off in Cowork tabs, and /fork starts a subagent. Messages from your other agents arrive unchecked here.',
     );
+    expect(about).toHaveClass('btn', 'subtle', 'sm', 'icon');
     const line = about.closest('p')!;
     expect(line).toHaveTextContent(/^Claude Code 2\.1\.322 · Opus 5\.5 · xhigh · ultracode · plan mode · \/Users\/me\/\.cowork\/worktrees\/wt_1 \(fix\/flaky-login\)Background/);
     expect(screen.getAllByText(/Background sessions are off/).every(node => node.closest('[hidden]'))).toBe(true);

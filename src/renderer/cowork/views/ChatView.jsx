@@ -1641,7 +1641,7 @@ function Reconnecting({ at = null }) {
     return (
       <span className="chat-reconnecting is-countdown" role="status">
         {t('chatView.reconnectIn', { seconds })}
-        <button type="button" className="chat-reconnecting__now" onClick={retryDroppedTurnsNow}>{t('chatView.reconnectNow')}</button>
+        <Button variant="link" className="ml-2" onClick={retryDroppedTurnsNow}>{t('chatView.reconnectNow')}</Button>
       </span>
     );
   }
@@ -2233,11 +2233,10 @@ function UsageAlertCard({
       {offersBilling() && (
         <>
           <span aria-hidden="true">·</span>
-          <button
-            type="button"
+          <Button
+            variant="link"
             onClick={open(USAGE_ACTIONS.viewUsage)}
-            className="border-0 bg-transparent p-0 m-0 font-body text-xs underline underline-offset-2 text-[color:inherit] cursor-pointer hover:text-ink-2"
-          >{USAGE_ACTIONS.viewUsage.label}</button>
+          >{USAGE_ACTIONS.viewUsage.label}</Button>
         </>
       )}
     </div>

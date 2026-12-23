@@ -1727,7 +1727,7 @@ describe("the Agents list's links to an Anton agent's Live Artifacts", () => {
     name: 'answer-' + sessionId, flow_agent: 'answer', harness: 'anton', pick: { model: 'claude-sonnet-5-5' }, ...fields,
   });
   /* A row's artifacts line: the line that holds its links. */
-  const links = (sessionId: string) => row(sessionId).querySelector('.factory-agents__link')?.closest('.factory-agents__line') ?? null;
+  const links = (sessionId: string) => row(sessionId).querySelector('.factory-agents__line .btn-link')?.closest('.factory-agents__line') ?? null;
 
   it("links only each Anton agent's own artifacts, reads its project's list once, and opens a link in Cowork's Artifacts view", async () => {
     state = board();

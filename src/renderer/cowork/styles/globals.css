@@ -907,7 +907,6 @@ a[href],
 /* "Trying to reconnect…" beside a lost connection's error. */
 .chat-reconnecting { margin-left: var(--space-2-5); color: var(--ink-3); white-space: nowrap; }
 .chat-reconnecting.is-countdown { display: block; margin: var(--space-1) 0 0; white-space: normal; }
-.chat-reconnecting__now { margin-left: var(--space-2); padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .chat-reconnecting__dots span { animation: typing 1.2s infinite both; }
 .chat-reconnecting__dots span:nth-child(2) { animation-delay: 0.2s; }
 .chat-reconnecting__dots span:nth-child(3) { animation-delay: 0.4s; }
@@ -1652,6 +1651,12 @@ body[data-theme="dark"] .btn.primary:focus-visible {
   background: var(--ghost-press);
   box-shadow: none;
 }
+/* `<Button variant="subtle" toggle>` stays filled while it is on, under the
+   pointer too. Without `toggle`, a pressed or open subtle button has no fill. */
+.btn.subtle.btn-toggle:is([aria-pressed="true"], [aria-expanded="true"], [data-active]) {
+  background: var(--surface-3);
+  color: var(--ink);
+}
 
 /* Tinted — branded secondary: a faint accent wash with a soft accent
    border (not a full-strength outline) and a quiet hover with no glow
@@ -1750,6 +1755,32 @@ body[data-theme="dark"] .btn.danger-solid:focus-visible {
 
 /* Block */
 .btn.block { display: flex; width: 100%; }
+
+/* `<Button variant="link">`: text that acts, in a sentence or at a line's end.
+   One look in every mode, in light and dark. Not a `.btn`, so no box, no
+   shadow and no press. Display, margin and width are the caller's, so no
+   rule here sets them, and :where() lets any caller's text-align win. */
+:where(.btn-link) { text-align: inherit; }
+.btn-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 400;
+  text-decoration: none;
+  cursor: pointer;
+}
+.btn-link:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 2px; }
+.btn-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+.btn-link:is(:disabled, [aria-disabled="true"]) {
+  cursor: not-allowed;
+  opacity: 0.55;
+  pointer-events: none;
+  text-decoration: none;
+}
 
 /* Embedded keyboard hint */
 .btn .kbd {

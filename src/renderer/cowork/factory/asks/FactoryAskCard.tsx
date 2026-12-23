@@ -520,8 +520,8 @@ function overLimit(text: string, max: number): boolean {
 function DetailsLink({ questionId, onDetails }: { questionId: string; onDetails: () => void }) {
   const { t } = useTranslation('factory');
   const detailsId = useId();
-  return <button type="button" id={detailsId} className="factory-ask__link factory-ask__read-whole" aria-haspopup="dialog"
-    aria-labelledby={`${detailsId} ${questionId}`} onClick={onDetails}>{t('asks.rows.details')}</button>;
+  return <Button variant="link" id={detailsId} className="factory-ask__read-whole" aria-haspopup="dialog"
+    aria-labelledby={`${detailsId} ${questionId}`} onClick={onDetails}>{t('asks.rows.details')}</Button>;
 }
 
 /* A hand-off's or a question's text on its card, under the heading or in a
@@ -592,9 +592,9 @@ function AutoStartHoldLine({ reason, agent, kind, projectId }: {
   const kindName = t('startBox.kindLabels.' + kind);
   return <p className="m-0 text-sm text-ink-2">
     {t('launch.autoStartHold.' + reason, { agent: t('writers.' + agent, { ns: 'factoryLibrary' }), kind: kindName })}{' '}
-    {openKinds && <button type="button" className="factory-launch-checks__action" onClick={() => openKinds(projectId, kind)}>
+    {openKinds && <Button variant="link" className="factory-launch-checks__action" onClick={() => openKinds(projectId, kind)}>
       {t('launch.autoStartHold.openKind')}
-    </button>}
+    </Button>}
   </p>;
 }
 
@@ -1114,7 +1114,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
       label: t('asks.allow'), shortcut: 'Meta+Enter', disabled: !canAnswer, describedBy,
       onClick: () => void send({ decision: 'allow_once' }),
     };
-    actions.secondary = { label: t('asks.deny'), disabled: !canAnswer, describedBy, onClick: () => void send({ decision: 'deny' }) };
+    actions.secondary = { label: t('asks.deny'), outlined: true, disabled: !canAnswer, describedBy, onClick: () => void send({ decision: 'deny' }) };
     if (!engine) {
       deniesWithNote = true;
       actions.tertiary = {
@@ -1499,7 +1499,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
           {estimate && <span>{estimate}</span>}
           {status !== 'open' && <span>{t('asks.states.' + status)}</span>}
           {queued ? (onShowEarlierAsk
-            ? <button type="button" id={queuedLineId} className="factory-ask__link" onClick={onShowEarlierAsk}>{earlierAskFirst}</button>
+            ? <Button variant="link" id={queuedLineId} onClick={onShowEarlierAsk}>{earlierAskFirst}</Button>
             : <span id={queuedLineId}>{earlierAskFirst}</span>) : planInputState}
           {untypedAlert}
           {failure && <p role="alert">{failureText(failure, t)}</p>}
@@ -1529,8 +1529,8 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
       <p className="min-w-0"><span className="factory-ask__answered">{t('asks.states.answered')}</span>{' · '}
         <strong>{next ? t('handoff.startNext', { agent: startedAgent }) : summary}</strong>{' '}
         {t('handoff.startedOn', { agent: startedAgent, harness: t('harnessMenu.' + startHarnessPath(started.pick)) })}</p>
-      <button type="button" className="factory-ask__link shrink-0"
-        onClick={() => onOpenAgent(started.session_id, ask.project_id)}>{t('handoff.openStarted', { agent: startedAgent })}</button>
+      <Button variant="link" className="shrink-0"
+        onClick={() => onOpenAgent(started.session_id, ask.project_id)}>{t('handoff.openStarted', { agent: startedAgent })}</Button>
     </article>;
   }
   /* Start work writes the draft the sign-off shows, so a sign-off that carries one has no missing report to note. */
@@ -1723,7 +1723,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
             {/* The card links to the earlier ask. A row's Details opens in
                 a popup over the list, so there the row's own note links to it. */}
             {queued && (onShowEarlierAsk && !row
-              ? <p id={queuedLineId}><button type="button" className="factory-ask__link" onClick={onShowEarlierAsk}>{earlierAskFirst}</button></p>
+              ? <p id={queuedLineId}><Button variant="link" onClick={onShowEarlierAsk}>{earlierAskFirst}</Button></p>
               : <p id={queuedLineId}>{earlierAskFirst}</p>)}
             {open && !ask.sent_at && failure && <p role="alert">{failureText(failure, t)}</p>}
 </>;
@@ -1895,7 +1895,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
        hover, which opens beside it. */
     const noteShows = errorMessage === null && !startOff && status === 'open';
     const heldLine = noteShows && queued ? <p id={rowNoteId} className="factory-ask-row__held">{onShowEarlierAsk
-      ? <button type="button" className="factory-ask__link" onClick={onShowEarlierAsk}>{earlierAskFirst}</button>
+      ? <Button variant="link" onClick={onShowEarlierAsk}>{earlierAskFirst}</Button>
       : earlierAskFirst}</p> : null;
     const sandboxNote = noteShows && !queued && outsideSandbox ? t('asks.codexOutsideSandbox') : null;
     const describedBy = heldLine || sandboxNote ? rowNoteId : undefined;

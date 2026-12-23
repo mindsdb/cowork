@@ -181,7 +181,7 @@ async function highlight(page: Page, words: string) {
 async function openTray(page: Page): Promise<Locator> {
   await expect(page.locator('.library-page')).toBeVisible();
   const panel = page.locator('.library-panel');
-  if (!await panel.isVisible()) await page.locator('.library-page .factory-panel-toggle').click();
+  if (!await panel.isVisible()) await page.locator('.library-page .factory-pills-row__actions button').click();
   await expect(panel).toBeVisible();
   expect((await panel.boundingBox())!.width).toBe(360);
   return panel.locator('[data-tray]');
@@ -349,10 +349,10 @@ test('Sent resolves an answered send, and a returned send\'s reason shows again 
   await expect(tray.getByText('Is the hash read cached too?')).toBeVisible();
   await expect(tray.getByRole('button', { name: 'Send anyway' })).toHaveCount(0);
 
-  /* The tray's cyan comes from the accent on the dark theme too, near the boards' cyan-300. */
+  /* A note's actions are the shared text links, in the dark theme's accent, and follow a changed accent. */
   const remove = tray.getByRole('button', { name: 'Remove note 1' });
   const cyan = channels(await remove.evaluate(el => getComputedStyle(el).color));
-  [0x67, 0xE8, 0xF9].forEach((channel, at) => expect(Math.abs(cyan[at] - channel), String(cyan)).toBeLessThanOrEqual(12));
+  expect(cyan.slice(0, 3)).toEqual([0x22, 0xD3, 0xEE]);
   await page.evaluate(() => document.body.style.setProperty('--accent', 'rgb(240, 80, 40)'));
   expect(channels(await remove.evaluate(el => getComputedStyle(el).color))).not.toEqual(cyan);
   await page.evaluate(() => document.body.style.removeProperty('--accent'));

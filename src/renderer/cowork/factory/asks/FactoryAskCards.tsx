@@ -396,8 +396,8 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
       {refusal && keptNoteNames(refusal, savedGo) &&
         <LaunchRefusalNote refusal={refusal} agent={t('writers.' + ask.proposal?.flow_agent, { ns: 'factoryLibrary' })}
           harness={ask.proposal?.harness} projectId={ask.project_id} />}
-      {ask.work_item_id && onOpenWorkItem && <button className="factory-ask__link" type="button"
-        onClick={() => onOpenWorkItem(ask.work_item_id!)}>{t('handoff.openWorkItem')}</button>}
+      {ask.work_item_id && onOpenWorkItem && <Button variant="link"
+        onClick={() => onOpenWorkItem(ask.work_item_id!)}>{t('handoff.openWorkItem')}</Button>}
     </> : null;
     const card = { ask, agent, workItem, workItemMode: mode, onOpenTerminal, onOpenAgent, inAgentView, onShowEarlierAsk, otherPaths, onOpenPage, onStarted, announce, models, modelMeta, terminalBelow,
       agentRow: row, onAnswer: retainStarts ? answer : onAnswer, route: coordinatorRoute(ask, asks), onOutcome: retainStarts ? outcome : onOutcome,

@@ -28,8 +28,6 @@
 .factory-change-row { display: flex; align-items: flex-start; gap: 10px; color: var(--ink); font: 400 13px/1.5 var(--font-sans); }
 .factory-change-row__text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .factory-change-row small { display: block; color: var(--ink-3); font-size: 12px; line-height: 1.5; }
-/* The row's Undo, in the board's link size. */
-.factory-change-row .factory-change-undo { font-size: 12.5px; }
 /* A row left unticked: its sentence takes the muted ink, which holds 4.5:1
    on the card's tint, and never fades below it. */
 .factory-change-row[data-outcome="skipped"] { color: var(--ink-3); }
@@ -56,17 +54,6 @@
 .factory-change-row[data-outcome="refused"] .factory-change-row__mark { color: var(--danger); }
 
 .factory-change-status:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.factory-change-undo {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--factory-link-ink);
-  font: inherit;
-  cursor: pointer;
-}
-.factory-change-undo:hover { text-decoration: underline; }
-.factory-change-undo:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.factory-change-undo[aria-disabled="true"] { cursor: default; text-decoration: none; }
 
 /* The board's two buttons: 30px tall, with Cowork's own corner, Dismiss
    bordered in the strong line with the body ink, and Apply selected filled

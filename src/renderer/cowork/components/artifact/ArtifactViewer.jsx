@@ -57,6 +57,7 @@ import { artifactCommentsKey, artifactIdentity } from '../../lib/artifactIdentit
 import { isPublishableArtifact, isImageArtifact, isInlineArtifact, isWidgetArtifact, BACKEND_ARTIFACT_TYPES } from '../../lib/artifactKinds';
 import { hasViewerAnalytics } from '../../lib/orgSharing';
 import { useBlobImageSrc } from '../AttachmentThumbnail';
+import Button from '../ui/Button';
 import { Modal } from '../ui/Modal';
 import { ConfirmModal } from '../ConfirmModal';
 import { ArtifactDeleteConfirm, useArtifactDeleteConfirm } from './ArtifactDeleteConfirm';
@@ -2229,9 +2230,9 @@ export function ArtifactViewer({
           {notice.kind === 'linkFailed' && (
             <>
               {t('viewer.renameLinkFailed')}{' '}
-              <button type="button" className="underline" onClick={() => handleRename(title)}>
+              <Button variant="link" onClick={() => handleRename(title)}>
                 {t('viewer.renameRetry')}
-              </button>
+              </Button>
             </>
           )}
         </div>
@@ -2251,9 +2252,9 @@ export function ArtifactViewer({
           {Ico.eye(14)} <span>
             {t('viewer.frontendInsteadOfLive')}
             {publishedAddress && (
-              <button type="button" className="artifact-notice-action" onClick={() => { void host.openExternal(publishedAddress); }}>
+              <Button variant="link" className="ml-1 whitespace-nowrap" onClick={() => { void host.openExternal(publishedAddress); }}>
                 {t('viewer.openLiveApp')}
-              </button>
+              </Button>
             )}
           </span>
         </div>
@@ -2292,8 +2293,8 @@ export function ArtifactViewer({
               : t('viewer.suggestionWaiting')}
             {repairNoticeError ? ` ${repairNoticeError}` : ''}
           </span>
-          <button
-            type="button"
+          <Button
+            variant="link"
             disabled={repairBusy}
             onClick={async () => {
               setRepairNoticeError('');
@@ -2308,14 +2309,14 @@ export function ArtifactViewer({
             }}
           >
             {t('viewer.viewChange')}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="link"
             disabled={repairBusy}
             onClick={() => setPendingDiscard({ repairId: workspace.repair.id })}
           >
             {t('revisionBar.discard')}
-          </button>
+          </Button>
           <button
             type="button"
             className="artifact-repair-notice-dismiss"
@@ -2335,13 +2336,13 @@ export function ArtifactViewer({
               ? t('viewer.blockedFor', { comment: blockedComment })
               : t('viewer.blockedFile')}
           </span>
-          <button
-            type="button"
+          <Button
+            variant="link"
             disabled={repairBusy}
             onClick={() => setPendingDiscard({ repairId: blockedBy.repairId, clearBlocker: true })}
           >
             {t('viewer.discardPending')}
-          </button>
+          </Button>
           <button
             type="button"
             className="artifact-repair-notice-dismiss"

@@ -46,8 +46,8 @@
 }
 
 /* A reminded work item's page: the muted chip with the bell, and Clear
-   reminder as a text button in the Ultracode ink, as the board's links, on a
-   line under the title. Without a reminder the line takes no room. */
+   reminder as a link, on a line under the title. Without a reminder the line
+   takes no room. */
 .factory-wi-reminder {
   display: flex;
   flex: none;
@@ -71,18 +71,6 @@
   white-space: nowrap;
 }
 .factory-reminder__clear {
-  height: 28px;
-  padding: 0 4px;
-  border: 0;
-  background: none;
-  color: var(--factory-ultracode-ink);
-  font: inherit;
-  font-size: 12.5px;
-  font-weight: 500;
+  margin: 0 4px;
   white-space: nowrap;
-  cursor: pointer;
-}
-.factory-reminder__clear:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }

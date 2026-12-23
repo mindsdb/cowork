@@ -147,16 +147,7 @@ body[data-theme="dark"] .factory-workspace__bar {
   max-width: 60cqi;
   min-width: 0;
   overflow: hidden;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--factory-link-ink);
-  font: inherit;
   text-overflow: ellipsis;
-  cursor: pointer;
-}
-.factory-workspace__crumb-link:hover {
-  text-decoration: underline;
 }
 .factory-workspace__crumb-sep {
   flex: none;

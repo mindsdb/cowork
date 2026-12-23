@@ -140,9 +140,6 @@ const ICON_LINE = 'm-0 mt-1 flex items-start gap-1.5 text-xs';
 /* The type of a repository's path in the Repositories list
    (.code-project-resource__identity code), wrapping so the whole path shows. */
 const PATH = 'break-all font-mono text-[12px] text-ink-3';
-/* A text button, as ProjectConnections' Open Connect Apps and Data. */
-const TEXT_BUTTON = 'w-fit shrink-0 cursor-pointer whitespace-nowrap border-0 bg-transparent p-0 text-left text-sm text-accent '
-  + 'hover:underline disabled:cursor-not-allowed disabled:no-underline disabled:opacity-[0.55]';
 
 /* Stands in for the folder's path in the translated line, so the path renders
    as code wherever the locale puts it. */
@@ -322,9 +319,9 @@ function SkippedLines({ skipped }: { skipped: Skipped }) {
       <ul className="m-0 mt-0.5 grid list-none gap-0.5 p-0">
         {files.slice(0, SKIPPED_SHOWN).map((file) => <SkippedFileLine key={file.path} file={file} limit={limit} />)}
       </ul>
-      {unlisted > SKIPPED_SHOWN && <button type="button" className={`${TEXT_BUTTON} mt-1`} onClick={() => setShowingAll(true)}>
+      {unlisted > SKIPPED_SHOWN && <Button variant="link" className="mt-1 whitespace-nowrap" onClick={() => setShowingAll(true)}>
         {t('projectSettings.libraryFolder.skipped.showAll', { count: unlisted })}
-      </button>}
+      </Button>}
       <SkippedFilesDialog open={showingAll} skipped={skipped} limit={limit} onClose={() => setShowingAll(false)} />
     </div>}
     {skipped.unread_folders > 0 && <WarningLine>
@@ -681,10 +678,10 @@ export function FactoryProjectLibraryFolderRow({ projectId, projectName, disable
     }}>{t('startBox.retry')}</Button>;
   } else if (saved?.folder === null) {
     actions = <>
-      <button type="button" className={TEXT_BUTTON} disabled={disabled || busy !== null} aria-label={named(t('projectSettings.libraryFolder.change'))}
+      <Button variant="link" className="shrink-0 whitespace-nowrap" disabled={disabled || busy !== null} aria-label={named(t('projectSettings.libraryFolder.change'))}
         aria-describedby={problem?.action === 'pick' ? problemId : undefined} onClick={() => void pick()}>
         {t('projectSettings.libraryFolder.change')}
-      </button>
+      </Button>
       {picked !== null && <Button ref={saveButton} size="sm" variant="primary" disabled={disabled || busy !== null || going} focusableWhenDisabled
         aria-label={named(saveLabel)} aria-describedby={saveDescription} aria-busy={busy === 'planning' || undefined}
         onClick={() => void confirm({ folder: picked })}>

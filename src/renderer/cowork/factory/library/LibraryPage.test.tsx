@@ -669,7 +669,7 @@ it('links in Comments and notes only the threads no send carries, each in the cl
   render(<LibraryPage {...pageProps} summary={summary} opened={opened} />);
   const card = within(screen.getByRole('complementary', { name: 'Details' })).getByRole('group', { name: 'Comments and notes' });
   const link = await within(card).findByRole('button', { name: 'Open the thread · kept on the page' });
-  expect(link).toHaveClass('library-props__link');
+  expect(link).toHaveClass('btn-link', 'library-props__link');
   expect(link.closest('ul')).toHaveClass('library-props__threads');
   expect(within(card).queryByRole('button', { name: /sent to Build/ })).toBeNull();
   expect(card).not.toHaveTextContent('sent to Build');

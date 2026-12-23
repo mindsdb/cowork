@@ -403,8 +403,8 @@ export function AccountLine({ projectId, repositories }: { projectId: string; re
   const openProjectSettings = useOpenFactoryProjectSettings();
   return <ul className="factory-launch-checks factory-wi-account">
     {repositories.map(repository => <CheckRow key={repository.resource_id} level="warning" icon="warning"
-      action={<button type="button" className="factory-launch-checks__action factory-permission__action"
-        onClick={() => openProjectSettings(projectId, { repositoryId: repository.resource_id })}>{t('workItemPage.account.pick')}</button>}>
+      action={<Button variant="link" className="factory-permission__action"
+        onClick={() => openProjectSettings(projectId, { repositoryId: repository.resource_id })}>{t('workItemPage.account.pick')}</Button>}>
       {t('workItemPage.account.line', { repo: repository.repo })}
     </CheckRow>)}
   </ul>;

@@ -34,11 +34,11 @@ export interface TeamSkillFolderLineProps {
 function OpenSettingsLink({ onOpen }: { onOpen: () => void }) {
   const { t } = useTranslation('library');
   return (
-    <button
-      type="button"
+    <Button
+      variant="link"
+      className="ml-auto shrink-0"
       onClick={onOpen}
-      className="ml-auto shrink-0 cursor-pointer border-0 bg-transparent p-0 font-body text-[12.5px] text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-    >{t('skills.team.status.openSettings')}</button>
+    >{t('skills.team.status.openSettings')}</Button>
   );
 }
 

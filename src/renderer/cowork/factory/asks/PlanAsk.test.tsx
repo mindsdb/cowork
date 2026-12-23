@@ -761,7 +761,7 @@ describe("the plan's Effort and Ultracode rows", () => {
     expect(screen.getByText('On')).toBeVisible();
     expect(screen.queryByText('Suggested')).toBeNull();
     expect(screen.getByText(HINT_HIGH)).toBeVisible();
-    expect(useSuggestion()).toHaveClass('factory-ask__link');
+    expect(useSuggestion()).toHaveClass('btn-link');
     expect(screen.queryByText(/Approve restarts/)).toBeNull();
     /* The rows take the place of the one line. */
     expect(screen.queryByText(/^Effort for the build:/)).toBeNull();

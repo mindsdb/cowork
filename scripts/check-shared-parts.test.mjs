@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { ESLint } from 'eslint';
 import { SHARED_PART_EXCEPTIONS } from '../eslint.config.mjs';
-import { checkCopies, checkFilesExist, findCopies } from './check-shared-parts.mjs';
+import { checkCopies, checkFilesExist, EXCEPTIONS, findCopies } from './check-shared-parts.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const COWORK = 'src/renderer/cowork';
@@ -18,6 +18,7 @@ async function lint(file, code) {
 
 const failing = [
   ['a tabs import', 'factory/New.tsx', "import { Tabs } from '@base-ui/react/tabs';", /@base-ui\/react\/tabs .*Use Tabs from components\/ui/],
+  ['a button import', 'factory/New.tsx', "import { Button } from '@base-ui/react/button';", /@base-ui\/react\/button .*Use Button from components\/ui/],
   ['a menu import', 'factory/New.tsx', "import { Menu } from '@base-ui/react/menu';", /@base-ui\/react\/menu .*Use Menu from components\/ui/],
   ['the whole library', 'views/New.jsx', "import { Tabs } from '@base-ui/react';", /@base-ui\/react draws/],
   ['a re-export', 'factory/new.ts', "export { Tabs } from '@base-ui/react/tabs';", /@base-ui\/react\/tabs/],
@@ -122,5 +123,61 @@ test('a CSS exception covers its class in its files, and fails once the box is g
   assert.equal(checkCopies(copies.concat(findCopies('a.css', '.y-chip { height: 1px; }')), [exception]).length, 1);
   const stale = checkCopies(findCopies('a.css', '.x-chip { color: red; }'), [exception]);
   assert.equal(stale.length, 1);
-  assert.match(stale[0], /^a\.css: no longer gives \.x-chip a box/);
+  assert.match(stale[0], /^a\.css: no longer gives \.x-chip its own look/);
+});
+
+const FACTORY_CSS = `${COWORK}/factory/new.css`;
+const CODE_CSS = `${COWORK}/code/new.css`;
+const GLOBALS = `${COWORK}/styles/globals.css`;
+const namesIn = (file, css) => findCopies(file, css).map(({ name }) => name);
+
+test('the CSS check finds a text link drawn again, in any stylesheet', () => {
+  for (const declaration of ['color: red', 'background: none', 'font: inherit', 'font-size: 12px', 'font-weight: 600', 'text-decoration: underline', 'text-decoration-color: red']) {
+    assert.deepEqual(names(`.x__link { ${declaration}; }`), ['x__link'], declaration);
+  }
+  const copies = findCopies('a.css', '.row > .x-skill-link:hover { color: red; }');
+  assert.match(checkCopies(copies, [])[0], /^a\.css:1: \.x-skill-link .*Button with variant="link" from components\/ui.*EXCEPTIONS/);
+});
+
+test("the CSS check finds a button drawn again in Factory's and Code's stylesheets", () => {
+  for (const file of [FACTORY_CSS, CODE_CSS]) {
+    assert.deepEqual(namesIn(file, '.x-button { height: 28px; } .x__btn { border-radius: 7px; } .x__action { color: red; }'), ['x-button', 'x__btn', 'x__action'], file);
+  }
+  assert.deepEqual(names('.x-button { height: 28px; } .x__btn { color: red; } .x__action { color: red; }'), []);
+});
+
+test("the CSS check finds a rule that changes a Button's look, and names its whole selector", () => {
+  for (const declaration of ['color: red', 'background: none', 'border-color: red', 'border-radius: 7px', 'box-shadow: none', 'font-size: 12px', 'font-weight: 600', 'text-decoration: underline', 'height: 30px', 'min-height: 30px', 'padding-inline: 9px', 'opacity: .3', 'filter: none', 'outline: 0', 'outline-color: red', 'letter-spacing: 1px', 'text-transform: uppercase', 'text-shadow: none', 'text-underline-offset: 9px']) {
+    assert.deepEqual(names(`.card .btn { ${declaration}; }`), ['.card .btn'], declaration);
+    assert.deepEqual(names(`.card .btn-link { ${declaration}; }`), ['.card .btn-link'], declaration);
+  }
+  assert.deepEqual(names('.card\n  .btn.sm:hover, .row .btn { color: red; }'), ['.card .btn.sm:hover', '.row .btn']);
+  assert.deepEqual(namesIn(FACTORY_CSS, '.btn.sm.x__button { height: 30px; }'), ['.btn.sm.x__button']);
+  assert.deepEqual(names('.card { & .btn { color: red; } }'), ['& .btn']);
+  assert.match(checkCopies(findCopies('a.css', '.card .btn { color: red; }'), [])[0], /^a\.css:1: "\.card \.btn" changes the look of a Button/);
+});
+
+test("the CSS check passes a Button's layout, what is inside it, and the buttons that draw no copy", () => {
+  for (const css of [
+    '.card .btn { margin-left: auto; flex: none; width: 100%; max-width: 100%; justify-content: flex-start; align-self: end; gap: 4px; white-space: normal; overflow: hidden; text-overflow: ellipsis; text-align: start; }',
+    '.x__link { min-width: 0; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }',
+    '.card .btn kbd { font-size: 11px; color: red; }',
+    '.card button:not(.btn) { color: red; }',
+    '.row:has(> .btn) { padding: 0; }',
+    '.x-links { color: red; }',
+  ]) assert.deepEqual(namesIn(FACTORY_CSS, css), [], css);
+  assert.deepEqual(namesIn(GLOBALS, '.btn { color: red; } .btn-link { color: red; }'), []);
+});
+
+test("an exception for one restyle leaves the surface's other rules failing", () => {
+  const exception = { name: '.card .btn', files: ['a.css'], reason: 'A sample.' };
+  const copies = findCopies('a.css', '.card .btn { height: 30px; } .card .btn.primary { color: red; }');
+  assert.deepEqual(checkCopies(copies, [exception]).map((problem) => problem.match(/"(.+?)"/)[1]), ['.card .btn.primary']);
+  assert.match(checkCopies([], [exception])[0], /^a\.css: no longer gives "\.card \.btn" its own look/);
+});
+
+test('every CSS exception is named once and says why', () => {
+  const keys = EXCEPTIONS.flatMap(({ name, files }) => files.map((file) => `${file} ${name}`));
+  assert.equal(new Set(keys).size, keys.length);
+  for (const { name, reason } of EXCEPTIONS) assert.ok(reason, name);
 });

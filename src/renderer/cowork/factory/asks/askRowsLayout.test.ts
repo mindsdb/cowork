@@ -453,7 +453,10 @@ describe("the agent's info line", () => {
     expect(text.get('min-width')).toBe('0');
     expect(text.get('overflow')).toBe('hidden');
     expect(text.get('text-overflow')).toBe('ellipsis');
-    expect(declarations(agentPage, '.factory-agent__about').get('flex')).toBe('none');
+    const about = declarations(agentPage, '.factory-agent__about');
+    expect(about.get('flex')).toBe('none');
+    /* The 28px button takes 5px above and below the 18px line, so the line keeps its height. */
+    expect(about.get('margin')).toBe('-5px -6px');
   });
 });
 

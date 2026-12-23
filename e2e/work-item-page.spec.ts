@@ -827,12 +827,13 @@ test("keeps the Description's editor at least 8rem tall in one column, with one 
   expect(frame.height).toBeGreaterThanOrEqual(128);
 });
 
-test("draws a disabled head action in the muted ink with no hand, and a ticked box in the solid accent with its check cut out", async ({ page }) => {
+test("draws a disabled head action as the shared disabled link, and a ticked box in the solid accent with its check cut out", async ({ page }) => {
   await openDetails(page, 1440, 1610);
   const edit = page.locator('.factory-wi-description .factory-panel-card__head').getByRole('button', { name: 'Edit' });
   await edit.evaluate(node => { (node as HTMLButtonElement).disabled = true; });
-  await expect(edit).toHaveCSS('color', await tokenColor(page, '--ink-4'));
-  await expect(edit).toHaveCSS('cursor', 'default');
+  await expect(edit).toHaveCSS('color', await tokenColor(page, '--accent'));
+  await expect(edit).toHaveCSS('opacity', '0.55');
+  await expect(edit).toHaveCSS('cursor', 'not-allowed');
   const tick = page.locator('.factory-wi-description .task-list-item input[type="checkbox"]').first();
   await tick.evaluate(node => { (node as HTMLInputElement).checked = true; });
   await expect(tick).toHaveCSS('background-color', await tokenColor(page, '--accent-solid'));

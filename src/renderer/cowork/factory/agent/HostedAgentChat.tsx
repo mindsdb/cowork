@@ -167,7 +167,7 @@ function stepDetail(step: ChatStep): (() => ReactNode) | undefined {
 /* The link after a line that sends the reader to the Terminal. It only selects the Terminal section. */
 function OpenTerminal({ onOpenTerminal }: { onOpenTerminal: () => void }) {
   const { t } = useTranslation('factory');
-  return <button type="button" className="factory-chat__open-terminal" onClick={onOpenTerminal}>{t('asks.openTerminal')}</button>;
+  return <Button variant="link" className="factory-chat__open-terminal" onClick={onOpenTerminal}>{t('asks.openTerminal')}</Button>;
 }
 
 function Notes({ notes, harness, onOpenTerminal }: { notes: readonly ChatNote[]; harness: HostedHarness; onOpenTerminal: () => void }) {
@@ -347,8 +347,8 @@ export function HostedAgentChat({
       {(terminalPrompt !== null || degraded || staleAt !== null) && <div className="factory-hosted-chat__notices chat-column">
         {terminalPrompt !== null && <p role="status" className="factory-hosted-chat__degraded">
           <span className="text-warning-text">{terminalPrompt}</span>{' '}
-          {trustWait && <><button type="button" className="factory-chat__open-terminal" onClick={() => setAnswering(trustWait.projectId)}
-            aria-label={trustAnswerLabel(t, trustWait.folder, agentName)}>{t('claudeTrust.row.answer')}</button>{' '}</>}
+          {trustWait && <><Button variant="link" className="factory-chat__open-terminal" onClick={() => setAnswering(trustWait.projectId)}
+            aria-label={trustAnswerLabel(t, trustWait.folder, agentName)}>{t('claudeTrust.row.answer')}</Button>{' '}</>}
           <OpenTerminal onOpenTerminal={onOpenTerminal} />
         </p>}
         {degraded && <p role="status" className="factory-hosted-chat__degraded">{degraded}</p>}

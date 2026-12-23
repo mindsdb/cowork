@@ -16,11 +16,7 @@
 .factory-rule-card__head h3 { margin: 0; font-size: 13px; }
 .factory-rule-card__head span, .factory-rule-card p, .factory-rule-item__meta { color: var(--ink-3); font-size: 12px; }
 .factory-rule-card p { margin: 0; }
-.factory-rule-card button:not(.btn):not([role="checkbox"]) {
-  color: var(--accent); font: inherit; background: none; border: 0; padding: 0; cursor: pointer;
-}
-.factory-rule-card button:disabled { opacity: .5; }
-.factory-rule-card__head button, .factory-rule-item__edit { margin-inline-start: auto; }
+.factory-rule-card__head .btn-link, .factory-rule-item__edit { margin-inline-start: auto; }
 .factory-rule-item {
   display: flex; align-items: flex-start; gap: 10px; border: 1px solid var(--border-01);
   border-radius: var(--r-lg); padding: 10px 12px; background: var(--surface-1);

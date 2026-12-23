@@ -51,11 +51,11 @@ describe('the Properties card', () => {
     expect(sentence.has('white-space')).toBe(false);
   });
 
-  it('keeps the Retry in the sentence whole on one line', () => {
-    expect(declarations('.library-props__link').get('white-space')).toBe('nowrap');
-    const retry = declarations('.library-props__sentence .library-props__link');
-    expect(retry.get('overflow')).toBe('visible');
-    expect(retry.has('white-space')).toBe(false);
+  /* Button's link draws the look, so the class adds layout alone. */
+  it('keeps a link on one line, ending with … when it is longer, and gives it no look', () => {
+    const link = declarations('.library-props__link');
+    expect([link.get('white-space'), link.get('overflow'), link.get('text-overflow')]).toEqual(['nowrap', 'hidden', 'ellipsis']);
+    for (const property of ['color', 'font', 'font-size', 'background', 'text-decoration']) expect(link.has(property), property).toBe(false);
   });
 
   /* Each thread's quote fills the card's width and wraps to two lines at
@@ -65,8 +65,8 @@ describe('the Properties card', () => {
   it('fits each thread link in Comments and notes to the card, two lines at most', () => {
     expect(declarations('.library-props__threads li').get('min-width')).toBe('0');
     const link = declarations('.library-props__threads .library-props__link');
-    expect([link.get('width'), link.get('white-space'), link.get('-webkit-line-clamp'), link.get('overflow'), link.get('font-size')])
-      .toEqual(['100%', 'normal', '2', 'hidden', '16px']);
+    expect([link.get('width'), link.get('white-space'), link.get('-webkit-line-clamp'), link.get('overflow'), link.has('font-size')])
+      .toEqual(['100%', 'normal', '2', 'hidden', false]);
   });
 
   it('keeps a short value on one line, ending with … when it is longer', () => {

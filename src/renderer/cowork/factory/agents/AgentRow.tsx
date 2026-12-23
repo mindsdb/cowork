@@ -185,10 +185,10 @@ function PageLine({ page, projectId, onOpenPage }: PageLineProps) {
   const { t } = useTranslation('factoryAgents');
   return <span className={cn('factory-agents__line', TONE_INK.progress)}>
     {t('line.wrotePage', { title: page.title })}{t('row.separator')}
-    <button type="button" className="factory-agents__link" aria-label={t('row.openPage', { title: page.title })}
+    <Button variant="link" aria-label={t('row.openPage', { title: page.title })}
       onClick={() => onOpenPage({ id: page.page_id, title: page.title, projectId })}>
       {t('row.open')}
-    </button>
+    </Button>
   </span>;
 }
 
@@ -209,7 +209,7 @@ function ArtifactLinks({ artifacts, onOpenArtifact }: ArtifactLinksProps) {
     <span role="list" aria-label={t('row.artifacts')}>
       {artifacts.map((artifact, index) => <span role="listitem" key={artifact.path ?? index}>
         {index > 0 && <span aria-hidden="true">{t('row.separator')}</span>}
-        <button type="button" className="factory-agents__link" onClick={() => onOpenArtifact(artifact)}>{displayTitle(artifact)}</button>
+        <Button variant="link" onClick={() => onOpenArtifact(artifact)}>{displayTitle(artifact)}</Button>
       </span>)}
     </span>
   </span>;

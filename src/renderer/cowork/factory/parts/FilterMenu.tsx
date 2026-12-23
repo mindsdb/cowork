@@ -35,6 +35,7 @@ import { createPortal } from 'react-dom';
 import { Popover } from '@base-ui/react/popover';
 import { Check, Funnel, type LucideIcon } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
+import Button from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
 import { useNativeOverlay } from '../../lib/nativeOverlay';
 import './parts.css';
@@ -134,12 +135,12 @@ export function FilterMenu({ menu, disabled = false, ...filters }: FilterMenuPro
   }, [setFunnel]);
   return (
     <>
-      <button ref={ref} type="button" className="factory-filter-button" aria-label={t('parts.filter.filter')}
+      <Button ref={ref} icon variant="subtle" size="sm" toggle aria-label={t('parts.filter.filter')}
         data-active={anyFilterSet(filters.properties) || undefined} aria-haspopup="dialog"
         aria-expanded={menu.open && button !== null && menu.anchor === button} disabled={disabled}
         onClick={event => menu.show(event.currentTarget, null)}>
-        <Icon of={Funnel} size={16} className="factory-filter-button__icon" />
-      </button>
+        <Icon of={Funnel} size={16} className="factory-pills-row__icon" />
+      </Button>
       <FilterPopover menu={menu} {...filters} />
     </>
   );

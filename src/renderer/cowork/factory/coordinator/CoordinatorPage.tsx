@@ -194,11 +194,11 @@ export function CoordinatorPage({ route, projectId, projectName, inbox, active, 
         onAnswer={() => setAnswering({ projectId: trustWait.project_id, sessionId: trustWait.session_id })}
         onOpenTerminal={hasTerminal && section !== 'terminal' ? () => setPicked('terminal') : null} />}
       <Tabs value={section} onValueChange={value => setPicked(value as Section)} className="factory-coordinator-page__tabs">
-        <PillsRow label={t('coordinatorPage.views')} actions={<button type="button" className="factory-coordinator-page__toggle"
+        <PillsRow label={t('coordinatorPage.views')} actions={<Button icon variant="subtle" size="sm" toggle className="factory-coordinator-page__toggle"
           aria-pressed={details} aria-label={t('coordinatorPage.details')} title={t('coordinatorPage.details')}
           onClick={() => setDetails(open => !open)}>
           <Info aria-hidden="true" size={15} />
-        </button>}>
+        </Button>}>
           <ViewPill value="chat">{t('agent.chat')}</ViewPill>
           {(hasTerminal || terminalWaits) && <ViewPill value="terminal">{t('agent.terminal')}</ViewPill>}
           {coordinator && <ViewPill value="messages" count={coordinator.unread_mail || undefined}>{t('agent.messages')}</ViewPill>}

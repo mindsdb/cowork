@@ -776,7 +776,7 @@ function StartDraftForm({
           Factory says it is reconnecting, and the read runs again once the
           service answers. */}
       {resolution.failed && answering && (!draftOpening || modeUnread) && <p role="alert" className="factory-start__picks-failed">{t('startBox.prefillUnavailable')}{' '}
-        <button type="button" className="factory-ask__link" onClick={resolution.retry}>{t('startBox.retry')}</button></p>}
+        <Button variant="link" onClick={resolution.retry}>{t('startBox.retry')}</Button></p>}
       {error && <p role="alert">{error}</p>}
       {/* A request with no answer can have made its work item, which the Inbox
           then shows, so only this button gives the box a new draft. */}

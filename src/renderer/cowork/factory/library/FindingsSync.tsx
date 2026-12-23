@@ -117,7 +117,7 @@ export function FindingsSyncLine({ itemId, sync, editBase }: { itemId: string; s
       {!unavailable && !newer && !waiting && state?.last_synced_at && <> · {labels.at(state.last_synced_at, now)}</>}
     </span>}
     {state?.state === 'stopped' && <span role="status">{t('findingsSync.stopped')}</span>}
-    {state?.document_url && <SafeCodeExternalLink value={state.document_url} className="library-props__link">
+    {state?.document_url && <SafeCodeExternalLink value={state.document_url} className="btn-link inline-flex items-center gap-1">
       {t('findingsSync.open')}<ExternalLink size={12} aria-hidden /></SafeCodeExternalLink>}
     {unavailable && <><span>{state?.error?.includes('connection') ? t('findingsSync.disconnected')
       : t('findingsSync.' + (failure ?? 'offline'))}</span>

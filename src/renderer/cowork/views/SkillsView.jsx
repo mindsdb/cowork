@@ -202,11 +202,11 @@ function ReplacedLine({ labels, onOpen }) {
     <>
       <Badge variant="muted" size="sm">{labels.row}</Badge>
       {onOpen && (
-        <button
-          type="button"
+        <Button
+          variant="link"
+          className="relative z-10"
           onClick={onOpen}
-          className="relative z-10 m-0 cursor-pointer border-0 bg-transparent p-0 font-body text-sm text-accent hover:underline focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
-        >{labels.action}</button>
+        >{labels.action}</Button>
       )}
     </>
   );

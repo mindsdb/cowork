@@ -132,12 +132,6 @@ import { SafeCodeExternalLink } from '../../code/SafeCodeExternalLink';
 import './work-item-page.css';
 import './new-and-reminded.css';
 
-const LINK_FOCUS_CLASS = 'underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent rounded-sm';
-const LINK_CLASS = 'text-accent ' + LINK_FOCUS_CLASS;
-/* A value that copies itself: the row's own text, with no button frame,
-   underlined on hover and focus as the links are, in the code font. */
-const COPY_VALUE_CLASS = 'border-0 bg-transparent p-0 cursor-pointer text-start select-text font-mono text-[12px] text-ink-2 ' + LINK_FOCUS_CLASS;
-
 /* How many of the newest Activity entries the Activity card shows. */
 export const ACTIVITY_CARD_ENTRIES = 3;
 
@@ -211,8 +205,8 @@ function Reminder({ entry }: { entry: InboxEntry }) {
     {until && <span className="factory-reminder" role="status">
       <Icon of={Bell} size={12} />{t('reminder.chip', { time: remindedWhen(t, until, now, i18n.language) })}
     </span>}
-    {until && clearReminder && <button type="button" className="factory-reminder__clear"
-      onClick={() => clearReminder(entry.item.id)}>{t('reminder.clear')}</button>}
+    {until && clearReminder && <Button variant="link" className="factory-reminder__clear"
+      onClick={() => clearReminder(entry.item.id)}>{t('reminder.clear')}</Button>}
   </div>;
 }
 
@@ -256,15 +250,15 @@ function Lines({ items }: { items: ReactNode[] }) {
   return <ul className="m-0 p-0 list-none grid gap-1">{items.map((item, index) => <li key={index}>{item}</li>)}</ul>;
 }
 
-/* A value that a click copies, followed by "Copied" or the failure, as a
+/* A value in the code font that a click copies, followed by "Copied" or the failure, as a
    hand-off's start line Copy says it. Keyed by its value where it is used,
    so a new value drops the old line. */
 function CopyValue({ value }: { value: string }) {
   const { t } = useTranslation('chat');
   const [status, setStatus] = useState<'' | 'copied' | 'copyFailed'>('');
   return <>
-    <button type="button" className={COPY_VALUE_CLASS} title={t('turnActions.copy')}
-      onClick={async () => setStatus(await copyText(value) ? 'copied' : 'copyFailed')}>{value}</button>
+    <Button variant="link" className="select-text" title={t('turnActions.copy')}
+      onClick={async () => setStatus(await copyText(value) ? 'copied' : 'copyFailed')}><span className="font-mono">{value}</span></Button>
     {status && <span role="status" className="ms-2 text-ink-3">{t('turnActions.' + status)}</span>}
   </>;
 }
@@ -538,7 +532,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   const details: [string, ReactNode][] = [
     [t('fields.id'), <CopyValue key={item.id} value={item.id} />],
     [t('fields.sources'), item.sources.length > 0 && <Lines items={item.sources.map(source =>
-      <SafeCodeExternalLink value={source.url} className={LINK_CLASS}>{source.ref}</SafeCodeExternalLink>)} />],
+      <SafeCodeExternalLink value={source.url} className="btn-link">{source.ref}</SafeCodeExternalLink>)} />],
     [t('fields.repositories'), repositories.length > 0 && <Lines items={repositories.map(repo =>
       t('fields.repoFrom', { repo: repo.repo, branch: repo.base_branch }))} />],
     /* The count alone: each part's line, its state and why it stopped show on its row under Build. */
@@ -659,8 +653,8 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
                   </PanelCard>
                   <PanelCard title={t('workItemPage.cards.stages')}><StagesCard rows={stageCardRows(entry)} /></PanelCard>
                   <PanelCard title={t('workItemPage.cards.cost')}><CostCard summary={cost} /></PanelCard>
-                  {tab !== 'activity' && <PanelCard title={t('workItemPage.activity.title')} action={<button type="button" className="factory-panel-card__action"
-                    onClick={() => setTab('activity')}>{t('workItemPage.activity.seeAll')}</button>}>
+                  {tab !== 'activity' && <PanelCard title={t('workItemPage.activity.title')} action={<Button variant="link" className="ms-auto"
+                    onClick={() => setTab('activity')}>{t('workItemPage.activity.seeAll')}</Button>}>
                     <ActivityList entries={activity.slice(0, ACTIVITY_CARD_ENTRIES)} models={models} onOpenFinding={openFinding}
                       userInitials={userInitials} />
                   </PanelCard>}

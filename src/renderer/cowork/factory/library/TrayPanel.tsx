@@ -253,14 +253,14 @@ function NoteRow({ note, number, tray, file, onRemove }: NoteRowProps) {
           finds it, and marks the cut between a held long passage's two ends.
           A note a send carries can't leave the tray while that send goes out. */}
       <div className="library-tray-actions">
-        <button type="button" aria-label={t('tray.makeTodoLabel', { number })} onClick={() => openCapture({
+        <Button variant="link" aria-label={t('tray.makeTodoLabel', { number })} onClick={() => openCapture({
           quote: placed && (placed.outcome === 'found' || placed.outcome === 'moved') ? placed.passage
             : note.anchor.end_quote === null ? note.anchor.quote : `${note.anchor.quote} […] ${note.anchor.end_quote}`,
           note: note.note, origin: { page_id: note.anchor.page_id, session_id: null, url: null, line: line >= 1 ? line : null },
-        })}>{t('tray.makeTodo')}</button>
-        <button type="button" data-remove=""
+        })}>{t('tray.makeTodo')}</Button>
+        <Button variant="link" data-remove=""
           disabled={!tray.connected || tray.busy.has(note.note_id) || tray.sendingNotes.has(note.note_id)}
-          aria-label={t('tray.removeLabel', { number })} onClick={onRemove}>{t('tray.remove')}</button>
+          aria-label={t('tray.removeLabel', { number })} onClick={onRemove}>{t('tray.remove')}</Button>
       </div>
     </div>
   </li>;

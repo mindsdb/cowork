@@ -44,7 +44,7 @@ function SkillCell({ kind, skill, onOpenSkill }: { kind: WorkKind; skill: KindSk
   if (!skill) return <td><code>{kind.replaceAll('_', '-')}</code></td>;
   return <td>
     <span className="work-picks-skill">
-      <button type="button" className="work-picks-skill-link" onClick={() => onOpenSkill(skill.slug)}>{skill.slug}</button>
+      <Button variant="link" onClick={() => onOpenSkill(skill.slug)}>{skill.slug}</Button>
       <Badge variant="muted" size="sm">{layerOnlyBadge(skill.state)}</Badge>
     </span>
   </td>;

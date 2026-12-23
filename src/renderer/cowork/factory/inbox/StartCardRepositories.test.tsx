@@ -107,6 +107,7 @@ describe('the Start card’s Repositories row', () => {
     render(<Row repositories={PICKED} />);
     await openList();
     expect(within(row()).getByRole('button', { name: 'Add' })).toHaveAttribute('aria-expanded', 'true');
+    expect(within(row()).getByRole('button', { name: 'Add' })).toHaveClass('btn', 'subtle', 'sm', 'btn-toggle');
     expect(options()).toEqual(['anton', 'factory-sample', 'factory-skills', 'mindsdb', 'mindshub_frontend']);
     await userEvent.click(within(list()).getByRole('button', { name: '+ 10 more repositories' }));
     expect(options()).toHaveLength(15);

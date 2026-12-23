@@ -6,6 +6,7 @@
 import type { KeyboardEvent, ReactNode } from 'react';
 import { Clock, History, PencilLine } from 'lucide-react';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
+import Button from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
 import { TEXT_SLOT, withTextSlot } from '../../lib/textSlot';
 import { openFactoryAgentPage } from '../agent/agentPage';
@@ -73,8 +74,8 @@ export function PagePanel({ id, summary, headVersion, writer, writerContext, lin
         <PageProperties summary={summary} headVersion={headVersion} writer={writer} writerContext={writerContext} linear={linear} versions={versions} labels={labels} />
       </PanelCard>
       {comments && <PanelCard title={t('pageView.comments')} count={comments.noteCount}>{comments.tray}</PanelCard>}
-      <PanelCard title={t('pageView.activity')} action={<button type="button" className="factory-panel-card__action"
-        onClick={onSeeAll}>{t('pageView.seeAll')}</button>}>
+      <PanelCard title={t('pageView.activity')} action={<Button variant="link" className="factory-panel-card__action"
+        onClick={onSeeAll}>{t('pageView.seeAll')}</Button>}>
         <RecentVersions versions={versions} labels={labels} />
       </PanelCard>
     </div>
@@ -111,7 +112,7 @@ function PageProperties({ summary, headVersion, writer, writerContext, linear, v
     {itemId ? <>
       <dt>{t('workItem')}</dt>
       <dd>{openWorkItem
-        ? <button type="button" className="library-props__link" onClick={() => openWorkItem(itemId)}>{pageWorkItemLabel(summary)}</button>
+        ? <Button variant="link" className="library-props__link" onClick={() => openWorkItem(itemId)}>{pageWorkItemLabel(summary)}</Button>
         : <span className="library-props__text">{pageWorkItemLabel(summary)}</span>}</dd>
     </> : <>
       <dt>{t('project')}</dt>
@@ -127,7 +128,7 @@ function PageProperties({ summary, headVersion, writer, writerContext, linear, v
       <dt>{t('pageView.writtenBy')}</dt>
       <dd><Icon of={FACTORY_ROW_GLYPHS.agents} size={12} className="library-props__icon" aria-hidden="true" />
         {sessionId
-          ? <button type="button" className="library-props__link" onClick={() => openFactoryAgentPage(sessionId)}>{shownWriter}</button>
+          ? <Button variant="link" className="library-props__link" onClick={() => openFactoryAgentPage(sessionId)}>{shownWriter}</Button>
           : <span className="library-props__text">{shownWriter}</span>}</dd>
       {writerContext && <><dt className="sr-only">{t('trayDelivery.context')}</dt><dd className="col-start-2"><small className="library-props__sentence">{writerContext}</small></dd></>}
     </>}

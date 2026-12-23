@@ -81,9 +81,9 @@ function SavedVersion({ version, writer, onOpen }: {
   onOpen: ReaderTray['onOpenVersion'];
 }) {
   const { t } = useTranslation('factoryLibrary');
-  return version === null ? null : <button type="button" className="library-thread-version" onClick={() => onOpen?.(version)}>
+  return version === null ? null : <Button variant="link" className="justify-self-start" onClick={() => onOpen?.(version)}>
     {t('versions.saved', { writer, version })}
-  </button>;
+  </Button>;
 }
 
 type Passage = NonNullable<TraySendRow['passages']>[number];
@@ -118,9 +118,9 @@ function SendThread({ thread: { send, first, top }, tray }: { thread: PlacedSend
       </p>}>
     <TrayStartAction send={send} />
     <SavedVersion version={send.answered_version} writer={writer} onOpen={tray.onOpenVersion} />
-    {top === null && <button type="button" className="library-thread-version" onClick={() => tray.onOpenVersion?.(first.resolved_version)}>
+    {top === null && <Button variant="link" className="justify-self-start" onClick={() => tray.onOpenVersion?.(first.resolved_version)}>
       {library('history.version', { version: first.resolved_version })}
-    </button>}
+    </Button>}
     {failed && <p role="alert">{t('tray.failures.resolve')}</p>}
     {send.state !== 'resolved' && send.state !== 'sending' && tray.onResolveSend &&
       <Button size="sm" className="justify-self-end" disabled={!tray.connected || resolving} onClick={() => void resolve()}>
@@ -217,7 +217,7 @@ function ThreadDelivery({ send, actions, disabled, cli, run }: DeliveryProps) {
       <p className="m-0 text-warning-text">{t('margin.moved', { agent })}</p>
       {off && <p className="m-0">{t((actions.coordinatorName ? 'traySent.reopenOff.' : 'traySent.reopenOffAlone.')
         + (off === 'branch_held' && !proposed?.held_by ? 'branch_held_unnamed' : off), { agent, holder })}</p>}
-      <div className="library-thread-actions library-thread-delivery-actions">
+      <div className="library-thread-actions">
         {proposed && <Button size="xs" disabled={disabled || reopenBlocked}
           onClick={() => run(() => actions.reopenWriter(send.send_id))}>{t('traySent.reopen', { agent })}</Button>}
         <Button size="xs" disabled={disabled || !actions.coordinatorName || actions.coordinatorReplacing}
@@ -295,9 +295,9 @@ function CommentCard({ drafts, placed, tray, actions, sends, cli, picking, onPic
       {!resolved && send.state !== 'resolved' && send.state !== 'answered' && send.state !== 'returned' &&
         <ThreadDelivery send={send} actions={actions} cli={cli} disabled={disabled || orphaned} run={run} />}
     </Fragment>)}
-    {orphaned && <button type="button" className="library-thread-version" onClick={() => tray.onOpenVersion?.(anchor.version)}>
+    {orphaned && <Button variant="link" className="justify-self-start" onClick={() => tray.onOpenVersion?.(anchor.version)}>
       {t('history.version', { version: anchor.version })}
-    </button>}
+    </Button>}
     {(failed || (placementKey && failedAttempt === placementKey)) &&
       <p role="alert" className="m-0 text-danger">{t('margin.failed')}</p>}
     {!resolved && !orphaned && line !== null &&

@@ -32,10 +32,10 @@ export function HostedAgentLine({ agent, branch }: { agent: HostedAgentInfo; bra
   return <p className="factory-agent__line">
     <span className="factory-agent__line-text" title={line}>{line}</span>
     <Tooltip content={notes} open={aboutOpen} onOpenChange={setAboutOpen} closeOnClick={false}>
-      <button type="button" className="factory-agent__about" aria-label={t('agent.aboutTerminal')} aria-describedby={notesId}
+      <Button icon variant="subtle" size="sm" className="factory-agent__about" aria-label={t('agent.aboutTerminal')} aria-describedby={notesId}
         aria-expanded={aboutOpen} onClick={() => setAboutOpen(true)}>
         <Info aria-hidden size={13} />
-      </button>
+      </Button>
     </Tooltip>
     <span id={notesId} hidden>{notes}</span>
   </p>;

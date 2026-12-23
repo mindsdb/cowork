@@ -1202,6 +1202,25 @@ test.describe('the shared parts in both CSS orders', () => {
     height: '22px', ...padding('0px', '8px'), ...border('var(--line-2)'), ...radius('6px'),
     'background-color': 'transparent', color: 'var(--ink-2)', ...INHERITED_FONT, 'font-size': '12px', 'white-space': 'nowrap',
   };
+
+  /* A text link: one accent, 12.5px, with no box and no line until the pointer
+     or the keyboard is on it. */
+  const LINK: Look = {
+    ...padding('0px', '0px'), ...sides(side => `border-${side}-width`, '0px'), 'background-color': 'transparent', 'box-shadow': 'none',
+    color: 'var(--accent)', ...INHERITED_FONT, 'font-weight': '400', 'font-size': '12.5px',
+    'text-decoration-line': 'none', cursor: 'pointer', opacity: '1',
+  };
+  const LINK_HOVER: Look = { ...LINK, 'text-decoration-line': 'underline', 'text-underline-offset': '2px' };
+  const LINK_FOCUS: Look = { ...LINK_HOVER, ...RING };
+
+  /* A small quiet Button, with no line and no fill at rest. */
+  const QUIET: Look = {
+    display: 'flex', 'align-items': 'center', 'justify-content': 'center', height: '28px', ...border('transparent'), ...radius('6px'),
+    'background-color': 'transparent', 'box-shadow': 'none', color: 'var(--ink-3)',
+    'font-family': 'var(--font-sans)', 'font-size': '12px', 'font-weight': '500', cursor: 'pointer', opacity: '1',
+  };
+  const TOGGLE: Look = { ...QUIET, width: '28px', ...padding('0px', '0px') };
+  const TOGGLE_ON: Look = { ...TOGGLE, 'background-color': 'var(--surface-3)', color: 'var(--ink)' };
   const mix = (color: string, percent: number) => `color-mix(in srgb, ${color} ${percent}%, transparent)`;
 
   const ORDERS = [
@@ -1215,7 +1234,7 @@ test.describe('the shared parts in both CSS orders', () => {
         /* Vite names each style element after its file, in load order. */
         const files = await page.locator('style[data-vite-dev-id]').evaluateAll(styles =>
           styles.map(element => element.getAttribute('data-vite-dev-id')!.split('/').pop()));
-        for (const file of ['globals.css', 'parts.css', 'work-item-page.css']) {
+        for (const file of ['globals.css', 'parts.css', 'work-item-page.css', 'change-card.css', 'tray.css']) {
           expect(files).toContain(file);
           expect(files.indexOf('tailwind.css') > files.indexOf(file)).toBe(order.tailwindLast);
         }
@@ -1290,6 +1309,60 @@ test.describe('the shared parts in both CSS orders', () => {
           ...sides(side => `border-${side}-width`, '0px'), ...radius('9999px'), 'background-color': 'var(--surface-2)', color: 'var(--ink-2)',
           'font-family': 'var(--font-body)', 'font-size': '11px', 'font-weight': '500', 'white-space': 'nowrap',
         });
+      });
+
+      test('a text link at rest, under the pointer, on the keyboard and disabled', async ({ page }) => {
+        const links = page.getByTestId('shared-links');
+        const retry = links.getByRole('button', { name: 'Retry' });
+        const undo = links.getByRole('button', { name: 'Undo' });
+        await expectLook(retry, LINK);
+        if (theme === 'dark') expect(channels(await style(retry, 'color'))).toEqual([0x22, 0xD3, 0xEE, 1]);
+        await expectLook(undo, { ...LINK, opacity: '0.55', cursor: 'not-allowed' });
+        await retry.hover();
+        await expectLook(retry, LINK_HOVER);
+        await page.mouse.move(0, 0);
+        await expectLook(retry, LINK);
+        await retry.press('Shift');
+        await expect(retry).toBeFocused();
+        await expectLook(retry, LINK_FOCUS);
+        /* It sits in the sentence, on the one 21px line. Its smaller text on the
+           sentence's baseline adds under a pixel. */
+        expect(Math.abs((await box(links)).height - (21 + 2 * EDGE))).toBeLessThan(1);
+      });
+
+      test('a text link keeps its look in a card that restyles every button', async ({ page }) => {
+        const card = page.getByTestId('shared-card-link');
+        /* The card does reach its Button, so the link's look is not luck. */
+        await expectLook(card.getByRole('button', { name: 'Dismiss' }), { height: '30px', 'font-size': '12.5px', color: 'var(--ink-2)' });
+        const undo = card.getByRole('button', { name: 'Undo' });
+        await expectLook(undo, LINK);
+        await undo.hover();
+        await expectLook(undo, LINK_HOVER);
+        await undo.press('Shift');
+        await expectLook(undo, LINK_FOCUS);
+      });
+
+      test('an icon toggle at rest and while it is on', async ({ page }) => {
+        const toggles = page.getByTestId('shared-toggles');
+        const off = toggles.getByRole('button', { name: 'Off' });
+        await expectLook(off, TOGGLE);
+        for (const name of ['Pressed', 'Open', 'Filtered']) await expectLook(toggles.getByRole('button', { name }), TOGGLE_ON);
+        await off.hover();
+        await expectLook(off, { ...TOGGLE, 'background-color': 'var(--ghost-hover)', color: 'var(--ink)' });
+        const pressed = toggles.getByRole('button', { name: 'Pressed' });
+        await pressed.hover();
+        await expectLook(pressed, TOGGLE_ON);
+      });
+
+      test("the selection toolbar's buttons", async ({ page }) => {
+        const toolbar = page.getByTestId('shared-toolbar').getByRole('toolbar');
+        const buttons = await toolbar.getByRole('button').all();
+        expect(buttons).toHaveLength(4);
+        for (const button of buttons) await expectLook(button, { ...QUIET, ...padding('0px', '10px'), 'column-gap': '4px' });
+        await buttons[1].hover();
+        await expectLook(buttons[1], { ...QUIET, 'background-color': 'var(--ghost-hover)', color: 'var(--ink)' });
+        /* One row: 28px buttons, 4px of padding and a 1px line around them. */
+        expect((await box(toolbar)).height).toBe(28 + 2 * (4 + 1));
       });
 
       test("Cowork's gallery pills are the same box", async ({ page }) => {

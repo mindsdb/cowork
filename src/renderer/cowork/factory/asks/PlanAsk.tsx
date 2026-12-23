@@ -140,9 +140,9 @@ export function PlanPickRows({ picks, rows, levels, agent, disabled, onChange }:
     </div>
     {suggestion && <p className="factory-ask__plan-suggestion">
       {planSuggestionLine(t, agent, suggestion)}{' '}
-      <button type="button" className="factory-ask__link" disabled={disabled} onClick={() => onChange(suggestion.rows)}>
+      <Button variant="link" disabled={disabled} onClick={() => onChange(suggestion.rows)}>
         {t('asks.plan.useSuggestion')}
-      </button>
+      </Button>
     </p>}
     {restartLine && <p className="factory-ask__plan-restart">{restartLine}</p>}
   </div>;

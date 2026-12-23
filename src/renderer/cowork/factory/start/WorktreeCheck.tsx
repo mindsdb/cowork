@@ -102,7 +102,7 @@ function EndHolder({ holder, onEnded }: { holder: WorktreeHolder & { holder_sess
   const row = snapshot?.sessions.find(session => session.session_id === holder.holder_session_id);
   const handle = row?.name ?? holder.held_by ?? '';
   return <>
-    <button type="button" className="factory-launch-checks__action" onClick={() => setOpen(true)}>{t('end.confirm')}</button>
+    <Button variant="link" className="factory-launch-checks__action" onClick={() => setOpen(true)}>{t('end.confirm')}</Button>
     {open && <EndAgentConfirm sessionId={holder.holder_session_id} name={row ? agentTitle(t, row) : handle} handle={handle}
       onClose={() => setOpen(false)} onEnded={onEnded} />}
   </>;

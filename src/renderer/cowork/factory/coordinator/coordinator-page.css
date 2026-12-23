@@ -111,28 +111,6 @@
   font-size: 13px;
   line-height: 1.5;
 }
-.factory-coordinator-page__toggle {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: none;
-  color: var(--ink-3);
-  cursor: pointer;
-}
-/* R6-Coordinator-Load draws the toggle as an outlined box with no fill. */
-.factory-coordinator-page__toggle[aria-pressed="true"] {
-  color: var(--ink);
-}
-.factory-coordinator-page__toggle:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
 .factory-coordinator-page__details {
   display: flex;
   flex: none;
@@ -143,11 +121,11 @@
   overflow-y: auto;
   border-left: 1px solid var(--line);
 }
-/* A narrow pane gives the chat the room: the right panel closes under 760px. */
-/* A narrow pane has no room for the right panel, so its toggle goes too. */
+/* A narrow pane gives the chat the room: the right panel closes under 760px,
+   and its toggle goes too, over the display that .btn sets. */
 @container (max-width: 760px) {
   .factory-coordinator-page__details,
-  .factory-coordinator-page__toggle {
+  .factory-coordinator-page .factory-coordinator-page__toggle {
     display: none;
   }
 }

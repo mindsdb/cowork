@@ -981,10 +981,10 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
   /* Archived pages have no read state, so the display choices are off there. */
   const displayDisabled = trashOpen || (disableFilters && epoch === undefined);
   const displayButton = <Menu ariaLabel={t('display')} items={displayItems} align="end" trigger={
-    <button type="button" className="factory-filter-button" aria-label={t('displayLabel', { value: readStateLabel })}
+    <Button icon variant="subtle" size="sm" toggle aria-label={t('displayLabel', { value: readStateLabel })}
       data-active={!trashOpen && readState !== 'first' ? '' : undefined} disabled={displayDisabled}>
-      <Icon of={SlidersGlyph} size={16} className="factory-filter-button__icon" />
-    </button>} />;
+      <Icon of={SlidersGlyph} size={16} className="factory-pills-row__icon" />
+    </Button>} />;
 
   function dropDeleteFailure(id: string) {
     setDeleteErrors(rows => {

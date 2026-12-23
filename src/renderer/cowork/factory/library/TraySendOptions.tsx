@@ -1,6 +1,7 @@
 import { ChevronDown } from 'lucide-react';
 import { isOneOf, type TrayIntent, type TrayRecipientKind, type TrayWriterHarness } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
+import Button from '../../components/ui/Button';
 import { Radio, RadioGroup } from '../../components/ui/RadioGroup';
 import type { FactoryCliVersions } from '../../../../shared/factory-cli';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
@@ -79,7 +80,7 @@ export function TraySendOptions({ tray, project, workItem }: { tray: LibraryTray
     <textarea rows={1} disabled={tray.sending} value={tray.summary} aria-label={t('trayDelivery.summary')}
       placeholder={t('trayDelivery.summary')} onChange={event => tray.setSummary(event.target.value)} />
     {tray.oversize && <p role="status">{t('trayDelivery.oversize', { length: tray.oversize.length, limit: tray.oversize.limit })}</p>}
-    {tray.previewFailed && <p role="alert">{t('trayDelivery.previewFailed')} <button type="button"
-      className="library-props__link" onClick={tray.retryPreview}>{t('retry')}</button></p>}
+    {tray.previewFailed && <p role="alert">{t('trayDelivery.previewFailed')} <Button variant="link"
+      className="whitespace-nowrap" onClick={tray.retryPreview}>{t('retry')}</Button></p>}
   </section>;
 }

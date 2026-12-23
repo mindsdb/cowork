@@ -59,21 +59,6 @@
   background: var(--surface-2);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
-.library-tray-toolbar button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 9px;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--ink);
-  font: 500 12.5px var(--font-body, inherit);
-  cursor: pointer;
-}
-.library-tray-toolbar button:hover, .library-tray-toolbar button:focus-visible { background: var(--surface-3); }
-.library-tray-toolbar .kbd { font-size: 10.5px; }
 
 .library-tray-note {
   position: absolute;
@@ -112,12 +97,6 @@
 .library-tray-note__error { margin: 0; color: var(--danger); font: 500 12px var(--font-body, inherit); }
 .library-tray-note__actions { display: flex; justify-content: flex-end; }
 
-/* The tray's cyan for the note rows' actions: the accent a third of the way
-   to the ink, so a custom accent tints it too. The light theme's dark ink
-   darkens it; on the dark theme's light ink it comes out at about the
-   boards' cyan-300. */
-[data-tray] { --library-tray-cyan: color-mix(in srgb, var(--accent) 66%, var(--ink)); }
-
 /* The Comments and notes card's tray: the notes' heading with Send at its
    end, the notes, the footer, and Sent folded under them. */
 .library-tray { display: grid; gap: 8px; min-width: 0; }
@@ -147,16 +126,8 @@
   font: 600 11px var(--font-body, inherit);
 }
 .library-tray-row[data-held] .library-tray-number { background: var(--surface-3); color: var(--ink-3); }
-.library-tray-actions { display: flex; gap: 12px; }
-.library-tray-actions button {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--library-tray-cyan);
-  font: 500 12px var(--font-body, inherit);
-  cursor: pointer;
-}
-.library-tray-actions button:disabled { opacity: 0.45; cursor: default; }
+/* A normal line height keeps a note's row as tall as its text needs. */
+.library-tray-actions { display: flex; gap: 12px; line-height: normal; }
 
 .library-tray-footer {
   display: grid;
@@ -215,17 +186,6 @@
 }
 .library-thread-answer { min-width: 0; overflow-x: auto; }
 .library-thread-answer > strong { color: var(--ink); }
-.library-thread-version {
-  justify-self: start;
-  border: 0;
-  padding: 0;
-  background: transparent;
-  color: var(--accent);
-  font: inherit;
-  text-align: start;
-  text-decoration: underline;
-  cursor: pointer;
-}
 
 .library-tray-options {
   display: grid;
@@ -312,7 +272,6 @@
 /* In a narrow pane the To field must still identify the recipient. */
 .library-thread-to [role="combobox"] .truncate { white-space: normal; overflow-wrap: anywhere; text-align: left; }
 .library-thread-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
-.library-thread-delivery-actions .btn.xs { font-size: 12.5px; }
 .library-send-thread .btn { height: auto; min-height: 24px; max-width: 100%; white-space: normal; }
 .library-send-thread > * { min-width: 0; }
 @container thread-margin (width < 170px) {
