@@ -197,7 +197,7 @@ export function SharedLiveApps({ projectId, refreshKey = null, onDuplicated }) {
               {apps.map((app) => (
                 <li
                   key={app.shareId}
-                  className="grid grid-cols-[14px_minmax(0,1fr)_auto] items-center gap-2 rounded-md px-1 py-1.5"
+                  className="grid grid-cols-[14px_minmax(0,1fr)_auto] items-center gap-2 rounded-md px-1 py-1"
                   title={app.description || undefined}
                 >
                   <span className="inline-flex text-ink-4">{Ico.globe(14)}</span>

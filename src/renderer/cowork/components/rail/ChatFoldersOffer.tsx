@@ -40,7 +40,7 @@ export function ChatFoldersOffer() {
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
         className={clsx(
-          'flex items-center gap-2 px-1 py-1.5 rounded-card-row',
+          'flex items-center gap-2 px-1 py-1 rounded-card-row',
           'text-sm text-ink-4 hover:text-ink hover:bg-surface-2',
           'cursor-pointer bg-transparent border-0 text-left',
         )}

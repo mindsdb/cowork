@@ -608,7 +608,7 @@ export function WorkingFolderLive({
                   }}
                   title={`${a.path}${isPublished ? ` · ${t('rail.artifacts.published')}` : ''}${authorship ? ` · ${authorship.label}` : ''}`}
                   className={clsx(
-                    'group relative grid items-center gap-2 rounded-md px-1 py-1.5 text-left',
+                    'group relative grid items-center gap-2 rounded-md px-1 py-1 text-left',
                     'cursor-pointer transition-colors hover:bg-surface-2',
                     'outline-none focus-visible:ring-2 focus-visible:ring-offset-0 focus-visible:ring-accent [font:inherit]',
                     rowGridCols,
