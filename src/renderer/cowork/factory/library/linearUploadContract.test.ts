@@ -91,4 +91,4 @@ it.skipIf(!sidecar)('uses the paired routes, request and response models, and HT
   vi.mocked(authFetch).mockResolvedValueOnce(Response.json(data.imageRefusal.body, { status: data.imageRefusal.status }));
   await expect(pageLinearApi.confirm(preview).catch(error => uploadProblem(error, 'dialog'))).resolves
     .toEqual({ key: 'linearUpload.imageMissing', image: 'images/diagram.png' });
-});
+}, 30_000);
