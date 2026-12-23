@@ -18,7 +18,7 @@ export default function TaskModeSamples({ mode, onPick }) {
   const { t } = useTranslation('chat');
   const isCards = mode.samplesVariant === 'cards';
   return (
-    <div className="mt-[28px] w-full max-w-[var(--composer-max-width,640px)]">
+    <div className="mt-7 w-full max-w-[var(--composer-max-width,640px)]">
       {isCards && (
         <div className="mx-0.5 mb-3 text-13 font-semibold text-[var(--ink)] opacity-0 [animation:fadein-up_var(--dur-layout)_var(--ease-out)_var(--dur-stagger)_both]">
           {t('taskModes.samplePrompts')}

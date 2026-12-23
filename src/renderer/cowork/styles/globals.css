@@ -107,8 +107,7 @@
   --text-3xl:  36px;   /* home greeting, hero text */
 
   /* ─── Spacing scale (4px base) ───────────────────────────────────────── */
-  /* The half steps are Tailwind's 0.5/1.5/2.5/3.5; px-4 py-2.5 is the
-     agreed row spacing, so they are part of the scale, not exceptions. */
+  /* Half steps cover dense controls and panel insets. Collections use 15 for bottom clearance. */
   --space-0-5: 2px;
   --space-1:  4px;
   --space-1-5: 6px;
@@ -117,11 +116,16 @@
   --space-3:  12px;
   --space-3-5: 14px;
   --space-4:  16px;
+  --space-4-5: 18px;
   --space-5:  20px;
+  --space-5-5: 22px;
   --space-6:  24px;
+  --space-7: 28px;
   --space-8:  32px;
+  --space-9: 36px;
   --space-10: 40px;
   --space-12: 48px;
+  --space-15: 60px;
 
   /* ─── Line height ────────────────────────────────────────────────────── */
   --leading-tight:   1.3;  /* headings, titles */
@@ -190,6 +194,7 @@ body, body[data-theme="light"], .doc-themed[data-scheme="light"] {
   --ok:           #15803D;
   --ok-bg:        #DCFCE7;
   --danger:       #B91C1C;
+  --on-danger:    #fff;
   --danger-bg:    #FEE2E2;
   --danger-border:#F0C2B5;
   --danger-text:  #8F321A;
@@ -357,6 +362,7 @@ body[data-theme="dark"], .doc-themed[data-scheme="dark"] {
   --accent-solid-ink: var(--bg);
 
   --danger:       #F87171;
+  --on-danger:    #18181b;
   --danger-bg:    rgba(248, 113, 113, 0.12);
   --danger-border:rgba(248, 113, 113, 0.25);
   --danger-text:  #FCA5A5;
@@ -1488,7 +1494,7 @@ body:not([data-theme="dark"]) .btn.danger:focus-visible {
 body:not([data-theme="dark"]) .btn.danger-solid {
   background: var(--danger);
   border-color: var(--danger);
-  color: #fff;
+  color: var(--on-danger);
   box-shadow: var(--sh-1);
 }
 body:not([data-theme="dark"]) .btn.danger-solid:hover {
@@ -2491,7 +2497,7 @@ body[data-theme="dark"] .chrome-btn--small.is-on {
 body:has(.home-upgrade-actions) .floating-toggle-row--top-right { top: 12px; right: 14px; }
 body:has(.floating-toggle-row--top-right) .home-upgrade-actions { right: 54px; }
 /* The new-task screens' Cowork | Compare | Code switch (ENG-4923). */
-.code-start-mode-row { display: flex; justify-content: flex-end; margin-top: -4px; }
+.code-start-mode-row { display: flex; justify-content: flex-end; margin-top: calc(-1 * var(--space-1)); }
 /* Switching mode fades the new view in rather than cutting to it. Opacity
    only: a transform here would trap the views' fixed-position overlays. */
 @keyframes mode-enter { from { opacity: 0; } to { opacity: 1; } }
@@ -2630,21 +2636,6 @@ li[data-state="failed"] > .takeover__step-mark { border-color: var(--danger); co
    ENG-1038 shell simplification (the tablet band no longer uses an overlay).
    See lib/breakpoints.ts for the shared 640 / 900 / 1280 scale. */
 
-/* ─── Toggle ─────────────────────────────────────────────────────────────── */
-.toggle {
-  width: 38px; height: 22px; border-radius: var(--r-12);
-  background: var(--stone-300); border: 0; padding: var(--space-0-5);
-  position: relative; transition: background var(--dur-hover);
-}
-.toggle.on { background: var(--primary-700); }
-.toggle-thumb {
-  position: absolute; top: 2px; left: 2px;
-  width: 18px; height: 18px; border-radius: 50%;
-  background: #fff; transition: left var(--dur-hover);
-  box-shadow: 0 1px 2px rgba(0,0,0,0.2);
-}
-.toggle.on .toggle-thumb { left: 18px; }
-
 /* ─── Settings badge pulse ────────────────────────────────────────────────
    Drives the soft glow on active settings badges. The halo follows the
    badge's semantic text color, so success stays green and pending stays
@@ -2731,13 +2722,11 @@ li[data-state="failed"] > .takeover__step-mark { border-color: var(--danger); co
 .attachment-chip-meta {
   font-size: var(--text-2xs); color: var(--ink-3); text-transform: capitalize;
 }
-.attachment-chip-remove,
 .mini-icon-btn {
   width: 22px; height: 22px; border-radius: var(--r);
   border: 0; background: transparent; color: var(--ink-3);
   display: inline-flex; align-items: center; justify-content: center;
 }
-.attachment-chip-remove:hover,
 .mini-icon-btn:hover { background: var(--stone-200); color: var(--ink); }
 
 .dialog-error {
@@ -3236,12 +3225,12 @@ body[data-theme="dark"] .mshell__drawer-title {
   min-height: 0;
 }
 .mshell-accordion__inner > .mshell-row {
-  padding-left: 22px;
+  padding-left: var(--space-5-5);
   min-height: 44px;
 }
 
 .mshell-empty {
-  padding: 12px 22px 16px;
+  padding: var(--space-3) var(--space-5-5) var(--space-4);
   font-size: var(--text-13);
   color: var(--ink-4);
 }
@@ -3646,7 +3635,7 @@ body[data-theme="dark"] .mshell__drawer-title {
     flex-wrap: wrap;
     column-gap: var(--space-2);
     row-gap: 0;
-    margin-top: -4px;
+    margin-top: calc(-1 * var(--space-1));
   }
   .mshell .chat-transcript-col .turn-actions {
     align-items: center;

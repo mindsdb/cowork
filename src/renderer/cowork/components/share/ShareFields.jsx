@@ -205,7 +205,7 @@ function GeneralAccessRow({
               disabled={busy || state.website}
             />
           )}
-          {label.info && <span className="font-body text-sm leading-[16px] text-ink-3" data-testid="share-general-info">{label.info}</span>}
+          {label.info && <span className="font-body text-sm leading-4 text-ink-3" data-testid="share-general-info">{label.info}</span>}
         </div>
         <span className="flex shrink-0 items-center gap-1">
           <RowStatus rowKey={GENERAL_KEY} status={status} />

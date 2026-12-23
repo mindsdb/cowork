@@ -404,7 +404,7 @@
 /* The thread's Hide button (ENG-4594): top-right, staying there as the
    thread scrolls, in the right margin the messages leave it. */
 .artifact-quick-edit-thread-head { position: sticky; top: 0; z-index: 1; height: 0; display: flex; justify-content: flex-end; }
-.artifact-quick-edit-hide { margin-right: -6px; border-radius: var(--r-pill); background: var(--surface-2); box-shadow: 0 0 0 1px var(--line); color: var(--ink-2); cursor: pointer; transition: background var(--dur-hover) ease, color var(--dur-hover) ease; }
+.artifact-quick-edit-hide { margin-right: calc(-1 * var(--space-1-5)); border-radius: var(--r-pill); background: var(--surface-2); box-shadow: 0 0 0 1px var(--line); color: var(--ink-2); cursor: pointer; transition: background var(--dur-hover) ease, color var(--dur-hover) ease; }
 .artifact-quick-edit-hide:hover { background: var(--ghost-hover, var(--surface-2)); color: var(--ink, var(--ink)); }
 .artifact-quick-edit-hide:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 1px; }
 /* A message enters once: fade and a 5px rise, ~200ms ease-out. */

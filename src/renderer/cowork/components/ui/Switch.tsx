@@ -7,6 +7,7 @@
 //   <Switch checked={on} onCheckedChange={setOn} />
 //   <Switch checked={on} onCheckedChange={setOn} size="sm" />
 
+import type { MouseEventHandler } from 'react';
 import { Switch as BaseSwitch } from '@base-ui/react/switch';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '../../lib/cn';
@@ -32,7 +33,7 @@ const thumbVariants = cva(
     variants: {
       size: {
         sm: 'h-3.5 w-3.5 left-0.5 data-[checked]:left-4',
-        md: 'h-[18px] w-[18px] left-0.5 data-[checked]:left-5',
+        md: 'h-[18px] w-[18px] left-0.5 data-[checked]:left-4.5',
       },
     },
     defaultVariants: {
@@ -45,6 +46,7 @@ export interface SwitchProps extends VariantProps<typeof trackVariants> {
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
   disabled?: boolean;
+  onClick?: MouseEventHandler<HTMLElement>;
   className?: string;
   'aria-label'?: string;
   title?: string;

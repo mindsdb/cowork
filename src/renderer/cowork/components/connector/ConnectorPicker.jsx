@@ -442,7 +442,7 @@ export default function ConnectorPicker({ open, onPick, onDesktopOnly, onClose, 
         <ModalHeader id="connector-picker-title" title={t('connectorPicker.title')} onClose={onClose} />
         {/* Search, then filter/sort, then the cloud note — pinned above
             the scrolling grid as one "narrow my results" cluster. */}
-        <ModalToolbar style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8, padding: '12px 16px' }}>
+        <ModalToolbar style={{ flexDirection: 'column', alignItems: 'stretch', gap: 'var(--space-2)', padding: 'var(--space-3) var(--space-4)' }}>
         <div className="flex items-center gap-2.5">
           <Input
             ref={inputRef}

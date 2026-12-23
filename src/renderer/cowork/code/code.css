@@ -359,7 +359,7 @@ button.code-step__head:focus-visible { outline: 2px solid var(--accent); outline
 .code-task-outcome.is-waiting .code-task-outcome__icon { color: var(--warning); background: var(--warning-bg); }
 
 
-.code-composer { flex: none; padding: 0 0 22px; background: transparent; }
+.code-composer { flex: none; padding: 0 0 var(--space-5-5); background: transparent; }
 /* Queued follow-ups share the composer attachment frame in task-control.css. */
 .code-prompt-queue { padding: 2px 4px calc(2px + var(--code-attach-overlap, 0px)); display: grid; grid-template-columns: minmax(0, 1fr) auto; }
 .code-prompt-queue__item { grid-column: 1; }
@@ -412,7 +412,7 @@ button.code-step__head:focus-visible { outline: 2px solid var(--accent); outline
 .code-command-palette__choose small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-4); font-size: 9.5px; }
 .code-command-palette__choose em { max-width: 130px; overflow: hidden; color: var(--ink-4); text-overflow: ellipsis; white-space: nowrap; font: normal 8.5px var(--font-sans); }
 .code-command-palette__view { margin: 0 var(--space-2) 0 0; align-self: center; flex: none; }
-.code-command-palette__empty { padding: 28px 14px; color: var(--ink-4); text-align: center; font-size: var(--text-xs); }
+.code-command-palette__empty { padding: var(--space-7) var(--space-3-5); color: var(--ink-4); text-align: center; font-size: var(--text-xs); }
 
 /* A task-owned shell survives panel unmounts and Code/Cowork navigation. */
 .code-terminal { position: relative; min-height: 160px; max-height: 520px; flex: none; display: flex; flex-direction: column; border-top: 1px solid var(--line); background: var(--surface); }

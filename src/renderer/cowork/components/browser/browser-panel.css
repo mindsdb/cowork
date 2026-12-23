@@ -123,8 +123,8 @@ body[data-skin="8bit"] .browser-panel__blank-input { border: 2px solid var(--ink
 @media (pointer: coarse) and (max-width: 767px) {
   .browser-panel__ghostbar { padding: 6px 52px 6px 8px; }
   .browser-panel__ghost-button:nth-child(-n+2) { display: none; }
-  .browser-panel__ghost-button { width: 36px; height: 36px; border-radius: 18px; }
-  .browser-panel__ghost-address { height: 36px; border-radius: 18px; padding: 0 var(--space-3-5); font-size: 16px; }
+  .browser-panel__ghost-button { width: 36px; height: 36px; border-radius: var(--r-pill); }
+  .browser-panel__ghost-address { height: 36px; border-radius: var(--r-pill); padding: 0 var(--space-3-5); font-size: 16px; }
 }
 .browser-panel__blank-error { margin: 0; color: var(--danger); font-size: var(--text-sm); }
 body[data-skin="8bit"] .browser-panel__address { border: 2px solid var(--ink); border-radius: 0; }
@@ -170,7 +170,7 @@ body[data-skin="8bit"] .browser-panel.is-docked { border-bottom: 2px solid var(-
 .browser-panel__dock-min {
   position: absolute; z-index: 2; top: calc(env(safe-area-inset-top, 0px) + 6px); right: 8px;
   display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0;
-  border: 1px solid var(--line); border-radius: 18px; background: var(--surface); color: var(--ink-2); cursor: pointer;
+  border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface); color: var(--ink-2); cursor: pointer;
 }
 .browser-panel__dock-min:active { background: var(--surface-2); }
 body[data-skin="8bit"] .browser-panel__dock-min { border: 2px solid var(--ink); border-radius: 0; }

@@ -37,9 +37,9 @@ function ScheduledList({ items, onSelect }) {
             onClick={clickable ? () => onSelect(s) : undefined}
             style={{
               all: clickable ? 'unset' : undefined,
-              display: 'flex', alignItems: 'center', gap: 8,
+              display: 'flex', alignItems: 'center', gap: 'var(--space-2)',
               padding: clickable ? '6px 8px' : 0,
-              borderRadius: 6,
+              borderRadius: 'var(--r)',
               fontFamily: FONT_BODY,
               fontSize: 12.5, color: 'var(--ink-2)',
               cursor: clickable ? 'pointer' : 'default',

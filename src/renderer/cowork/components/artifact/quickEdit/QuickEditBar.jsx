@@ -698,14 +698,13 @@ export function QuickEditBar({
               <span className="artifact-quick-edit-queued-tag">{t('quickEdit.queued')}</span>
               <span className="artifact-quick-edit-queued-text">{entry.text}</span>
               <Tooltip content={t('quickEdit.removeQueued')}>
-                <button
-                  type="button"
-                  className="mini-icon-btn shrink-0"
+                <Button variant="subtle" size="xxs" icon
+                  className="shrink-0"
                   aria-label={t('quickEdit.removeQueued')}
                   onClick={() => removeQueued?.(entry.id)}
                 >
                   {Ico.close(12)}
-                </button>
+                </Button>
               </Tooltip>
             </li>
           ))}
@@ -729,7 +728,7 @@ export function QuickEditBar({
             // Chat only: the bar is a way into the chat, for questions too.
             placeholder={direct ? t('quickEdit.placeholder') : t('quickEdit.placeholderChat')}
             aria-label={t('quickEdit.inputLabel')}
-            className="flex-1 min-w-0 resize-none outline-none border-0 bg-transparent\n              text-base max-sm:text-[16px] leading-[24px] text-ink placeholder:text-ink-4 px-1 overflow-y-hidden"
+            className="flex-1 min-w-0 resize-none outline-none border-0 bg-transparent\n              text-base max-sm:text-[16px] leading-6 text-ink placeholder:text-ink-4 px-1 overflow-y-hidden"
             style={{ fontFamily: 'inherit', height: 24 }}
             onChange={(e) => { setText(e.target.value); requestAnimationFrame(grow); }}
             onPaste={attachments.onPaste}

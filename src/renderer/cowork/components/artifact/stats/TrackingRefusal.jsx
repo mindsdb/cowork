@@ -28,7 +28,7 @@ export function TrackingRefusal({ error, className = '' }) {
       ? t('analytics.errors.trackingOff')
       : (error.message || t('analytics.errors.saveFailed'));
   return (
-    <div role="alert" className={`flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm leading-[16px] text-ink-2 ${className}`}>
+    <div role="alert" className={`flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm leading-4 text-ink-2 ${className}`}>
       <span>{message}</span>
       {credits && !asksAdmin && (
         <button

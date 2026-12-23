@@ -861,7 +861,7 @@ function TurnSegments({ steps, startedAt, endedAt = null, conversationId, conver
       out.push(
         // A picture generate_image wrote, where it was made (ENG-4024). Same
         // spacing as a tool's message: it is not part of a block.
-        <div key={seg.key} style={{ marginTop: prevWasCard ? 12 : 4 }}>
+        <div key={seg.key} style={{ marginTop: prevWasCard ? 'var(--space-3)' : 'var(--space-1)' }}>
           <GeneratedImageCard
             image={seg.step.data || {}}
             projectName={imageSource?.projectName ?? null}
@@ -876,7 +876,7 @@ function TurnSegments({ steps, startedAt, endedAt = null, conversationId, conver
     if (seg.kind === 'message') {
       out.push(
         // Same spacing as a question card: the message is not part of a block.
-        <div key={seg.key} style={{ marginTop: prevWasCard ? 12 : 4 }}>
+        <div key={seg.key} style={{ marginTop: prevWasCard ? 'var(--space-3)' : 'var(--space-1)' }}>
           <ToolMessage
             markdown={seg.step.data?.markdown || ''}
             id={prefixId(idPrefix, seg.step.id)}
@@ -891,7 +891,7 @@ function TurnSegments({ steps, startedAt, endedAt = null, conversationId, conver
     }
     if (seg.kind === 'addon') {
       out.push(
-        <div key={seg.key} style={{ marginTop: prevWasCard ? 12 : 8, marginBottom: 4 }}>
+        <div key={seg.key} style={{ marginTop: prevWasCard ? 'var(--space-3)' : 'var(--space-2)', marginBottom: 'var(--space-1)' }}>
           <AddonRow step={seg.step} agentLabel={agentLabel} onMoveToQueue={live ? onMoveAddonToQueue : null} />
         </div>,
       );
@@ -901,7 +901,7 @@ function TurnSegments({ steps, startedAt, endedAt = null, conversationId, conver
     if (seg.kind === 'question') {
       out.push(
         // Spacing: 4px under a block, 12px between consecutive cards.
-        <div key={seg.key} style={{ marginTop: prevWasCard ? 12 : 4 }}>
+        <div key={seg.key} style={{ marginTop: prevWasCard ? 'var(--space-3)' : 'var(--space-1)' }}>
           {isHandOverCard(seg.step.data) ? (
             <HandOverCard
               step={seg.step}
@@ -4972,7 +4972,7 @@ export default function ChatView({
             with the gravity-field showing through it read as a dark
             band at the bottom of the chat. The composer's own border +
             shadow give enough visual separation on its own. */}
-        {!pane && (<div ref={dockRef} className="chat-floating-composer absolute left-10 right-10 max-sm:left-3.5 max-sm:right-3.5 bottom-[22px] flex flex-col items-center gap-2 pointer-events-auto [--composer-max-width:720px]">
+        {!pane && (<div ref={dockRef} className="chat-floating-composer absolute left-10 right-10 max-sm:left-3.5 max-sm:right-3.5 bottom-5.5 flex flex-col items-center gap-2 pointer-events-auto [--composer-max-width:720px]">
           {/* Queued-messages strip — pills with each waiting prompt
               + a × to drop it. The pills cross-fade in/out so the
               transition between queue states reads as deliberate. */}
@@ -5119,7 +5119,7 @@ export default function ChatView({
            While the shared browser holds the right-hand column on a wide
            screen, the docked rail steps aside rather than add a third grid
            track. A floating rail takes no track, so it still opens. */
-        className={`chat-rail-aside flex flex-col gap-2.5 pt-3.5 px-3.5 pb-[22px] overflow-x-hidden overflow-y-auto [-webkit-app-region:no-drag] ${railHidden ? 'hidden ' : ''}${
+        className={`chat-rail-aside flex flex-col gap-2.5 pt-3.5 px-3.5 pb-5.5 overflow-x-hidden overflow-y-auto [-webkit-app-region:no-drag] ${railHidden ? 'hidden ' : ''}${
           railFloats
             ? 'fixed top-2 bottom-2 right-2 w-[min(85vw,320px)] z-[51] bg-surface border border-solid border-line rounded-[14px] shadow-sh-2 transition-transform duration-layout ease-out'
             : 'bg-transparent min-w-0 transition-opacity duration-layout ease-[ease]'
@@ -5156,7 +5156,7 @@ export default function ChatView({
               // to win over the reset.
               style={{
                 all: 'unset', cursor: 'pointer',
-                width: 26, height: 26, borderRadius: 6,
+                width: 26, height: 26, borderRadius: 'var(--r)',
                 display: 'inline-grid', placeItems: 'center',
                 color: T.ink3,
               }}

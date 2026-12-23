@@ -688,7 +688,7 @@ export default function ContextFileModal({
             `flex: 1` and fill the same vertical space identically. A
             fixed-height viewer: content scrolls inside the textarea, the
             pre or the iframe, not the body. */}
-        <ModalBody style={{ overflowY: 'hidden', display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <ModalBody style={{ overflowY: 'hidden', display: 'flex', flexDirection: 'column', gap: 'var(--space-2-5)' }}>
           {loading && (
             <div className="text-ink-3 text-13">{t('contextFileModal.loading')}</div>
           )}

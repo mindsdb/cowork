@@ -3,6 +3,7 @@ import { projectLabel } from '../lib/projectLabel';
 import Ico from './Icons';
 import { ComposerFrame } from './chat/ComposerFrame';
 import { Spinner, Tooltip } from './ui';
+import Switch from './ui/Switch';
 import { ToggleGroup } from './ui/ToggleGroup';
 import ProjectPicker from './ProjectPicker';
 import {
@@ -1213,7 +1214,7 @@ export default function Composer({
                 // cascade-forced: legacy .menu sets padding:6px + z-index:50;
                 // this menu needs 4px/0 padding and z-40, and a same-property
                 // Tailwind utility would lose to .menu (loads after Tailwind).
-                padding: '4px 0', zIndex: 40,
+                padding: 'var(--space-1) 0', zIndex: 40,
               }}
             >
               {slashItems.map((item, i) => {
@@ -1537,20 +1538,13 @@ export default function Composer({
                     >
                       {Ico.globe(14)}
                       <span className="flex-1">{t('composer.menu.browser')}</span>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={!!browserSwitch.on}
+                      <Switch
                         aria-label={browserSwitch.on ? t('composer.menu.browserOff') : t('composer.menu.browserOn')}
-                        className={`toggle shrink-0${browserSwitch.on ? ' on' : ''}`}
+                        checked={!!browserSwitch.on}
                         disabled={busy}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          browserSwitch.onChange(!browserSwitch.on);
-                        }}
-                      >
-                        <span className="toggle-thumb" />
-                      </button>
+                        onClick={(e) => e.stopPropagation()}
+                        onCheckedChange={(checked) => browserSwitch.onChange(checked)}
+                      />
                     </div>
                   )}
                   {onStartVoiceCall && (
@@ -1620,20 +1614,13 @@ export default function Composer({
                                   <ConnectionLabel connection={c} title={title} subtitle={subtitle} />
                                 </span>
                                 {canMuteConnectors ? (
-                                  <button
-                                    type="button"
-                                    role="switch"
-                                    aria-checked={!muted}
+                                  <Switch
                                     aria-label={t(muted ? 'composer.menu.enableConnector' : 'composer.menu.disableConnector', { name: named })}
-                                    className={`toggle shrink-0${!muted ? ' on' : ''}`}
+                                    checked={!muted}
                                     disabled={busy}
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setConnectorUseInChat(c, muted);
-                                    }}
-                                  >
-                                    <span className="toggle-thumb" />
-                                  </button>
+                                    onClick={(e) => e.stopPropagation()}
+                                    onCheckedChange={(checked) => setConnectorUseInChat(c, checked)}
+                                  />
                                 ) : null}
                               </div>
                             );
@@ -1816,7 +1803,7 @@ export default function Composer({
                 }}
                 onMouseOver={(e) => {
                   e.currentTarget.style.background = 'var(--danger)';
-                  e.currentTarget.style.color = '#fff';
+                  e.currentTarget.style.color = 'var(--on-danger)';
                   e.currentTarget.style.borderColor = 'var(--danger)';
                 }}
                 onMouseOut={(e) => {

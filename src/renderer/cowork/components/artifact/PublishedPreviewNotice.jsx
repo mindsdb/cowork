@@ -5,9 +5,9 @@ import { host } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
 
 const FONT_BODY = "'Inter', system-ui, sans-serif";
-const COVER = { position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', padding: 28 };
+const COVER = { position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', padding: 'var(--space-7)' };
 const MESSAGE = { color: 'var(--ink-2)', fontSize: 'var(--text-13)', textAlign: 'center', maxWidth: 460, fontFamily: FONT_BODY };
-const ACTIONS = { display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap', marginTop: 14 };
+const ACTIONS = { display: 'flex', gap: 'var(--space-2)', justifyContent: 'center', flexWrap: 'wrap', marginTop: 'var(--space-3-5)' };
 
 // Only a transient failure (rate limit, a view host not answering) may load on
 // a reload; the others need the user or the app to change first.

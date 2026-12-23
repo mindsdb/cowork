@@ -1122,7 +1122,7 @@ export default function HomeView({
       data-mobile-compose={isMobile && showInteractiveSurface && !blocked || undefined}
       data-mobile-grid={showMobileGrid || undefined}
       data-home-page
-      className="relative flex-1 overflow-auto flex flex-col items-center justify-center pt-0 px-10 pb-[60px] bg-transparent mode-enter"
+      className="relative flex-1 overflow-auto flex flex-col items-center justify-center pt-0 px-10 pb-15 bg-transparent mode-enter"
     >
       {desktopWelcome && (
         // Out of the flow, so the centred greeting and composer do not move
@@ -1134,14 +1134,13 @@ export default function HomeView({
           className="absolute top-[52px] left-1/2 -translate-x-1/2 z-10 max-w-[calc(100%-32px)] flex items-center gap-2 w-max rounded-lg border border-line bg-surface-2 pl-4 pr-1.5 py-1 text-sm text-ink-2 shadow-sm"
         >
           <span className="min-w-0">{t('home.signupWelcome.fromDesktop', { product: productName('Cowork') })}</span>
-          <button
-            type="button"
-            className="mini-icon-btn shrink-0"
+          <Button variant="subtle" size="xxs" icon
+            className="shrink-0"
             aria-label={t('home.signupWelcome.dismiss')}
             onClick={() => setDesktopWelcome(false)}
           >
             {Ico.close(12)}
-          </button>
+          </Button>
         </div>
       )}
       <div className="home-upgrade-actions absolute top-3.5 right-3.5 z-10 flex items-center gap-2">

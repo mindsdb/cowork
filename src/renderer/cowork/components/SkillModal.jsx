@@ -49,8 +49,8 @@ const ALL_PROJECTS = '__all_projects__';
 export const skillFieldStyle = {
   width: '100%',
   border: '1px solid var(--border-01)',
-  borderRadius: 8,
-  padding: 8,
+  borderRadius: 'var(--r-8)',
+  padding: 'var(--space-2)',
   fontSize: 'var(--text-13)',
   outline: 'none',
   background: 'var(--surface)',

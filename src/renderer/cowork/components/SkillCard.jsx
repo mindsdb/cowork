@@ -210,7 +210,7 @@ export default function SkillCard({ skill, projectName }) {
         padding="compact"
         interactive
         onActivate={() => setOpen(true)}
-        style={{ marginTop: 4 }}
+        style={{ marginTop: 'var(--space-1)' }}
       >
         <div className="grid items-center gap-3.5" style={{ gridTemplateColumns: '56px 1fr auto' }}>
           {/* Icon — `cube` distinguishes a skill from the artifact card's doc/sparkle. */}

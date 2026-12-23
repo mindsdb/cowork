@@ -231,7 +231,7 @@ const REVEAL_ACTIONS = 'flex items-center gap-1 opacity-0 transition-opacity dur
 
 // Page margin of the row group, shared with its loading skeleton so loading
 // does not shift the layout.
-const LIST_CLASS = 'mx-8 max-sm:mx-3.5 mb-[60px]';
+const LIST_CLASS = 'mx-8 max-sm:mx-3.5 mb-15';
 
 /* Whether the person opened or folded the Built-in section: true, false, or
    null when they never chose (the page then decides, see builtinOpen). Storage
@@ -373,7 +373,7 @@ function UploadSkillModal({ open, onClose, onSaved, onError, canShare = false })
           </div>
 
           {/* File requirements */}
-          <div className="text-sm leading-[16px] text-ink-3 font-[family-name:var(--font-body)]">
+          <div className="text-sm leading-4 text-ink-3 font-[family-name:var(--font-body)]">
             <div className="font-medium mb-1">{t('skills.upload.requirements')}</div>
             <ul className="m-0 pl-5">
               <li>{t('skills.upload.requirementMd')}</li>
@@ -418,7 +418,7 @@ function CreateSkillDropdown({ onWrite, onUpload, onCowork }) {
   const trigger = (
     <Button
       variant="primary"
-      style={{ display: 'inline-flex', alignItems: 'center', gap: 8, paddingRight: 10 }}
+      style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--space-2)', paddingRight: 'var(--space-2-5)' }}
     >
       {Ico.plus(14)}
       <span>{t('skills.create.button')}</span>

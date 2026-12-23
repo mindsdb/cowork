@@ -126,11 +126,16 @@ export default {
         '3':  'var(--space-3)',
         '3.5': 'var(--space-3-5)',
         '4':  'var(--space-4)',
+        '4.5': 'var(--space-4-5)',
         '5':  'var(--space-5)',
+        '5.5': 'var(--space-5-5)',
         '6':  'var(--space-6)',
+        '7': 'var(--space-7)',
         '8':  'var(--space-8)',
+        '9': 'var(--space-9)',
         '10': 'var(--space-10)',
         '12': 'var(--space-12)',
+        '15': 'var(--space-15)',
       },
       // Card-system tokens (ENG-791) — so Tailwind-styled cards can use
       // `rounded-card` / `shadow-card` instead of arbitrary `rounded-[8px]`
@@ -151,6 +156,14 @@ export default {
         'card-row': 'var(--card-radius-row)',  // rounded-card-row  → 8
       },
       lineHeight: {
+        // Fixed line boxes for dense UI follow the same 4px grid as spacing.
+        '3': 'var(--space-3)',
+        '3.5': 'var(--space-3-5)',
+        '4': 'var(--space-4)',
+        '4.5': 'var(--space-4-5)',
+        '5': 'var(--space-5)',
+        '6': 'var(--space-6)',
+        '7': 'var(--space-7)',
         tight:   'var(--leading-tight)',
         snug:    'var(--leading-snug)',
         normal:  'var(--leading-normal)',

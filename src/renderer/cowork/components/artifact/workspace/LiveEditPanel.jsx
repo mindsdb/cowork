@@ -14,7 +14,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Ico from '../../Icons';
-import { Spinner, Tooltip } from '../../ui';
+import { Button, Spinner, Tooltip } from '../../ui';
 import { XIcon } from '../comments/icons';
 import { PanelGuide } from '../PanelGuide';
 import { useTranslation } from '../../../../lib/i18n';
@@ -26,22 +26,18 @@ export function LiveEditPanel({ slotRef, onClose }) {
   return (
     <div className="artifact-live-edit-panel flex flex-col gap-3 bg-surface px-3 py-2 font-[family-name:var(--font-body)]">
       <div className="flex shrink-0 items-center justify-between">
-        <span className="text-[18px] font-semibold leading-[28px] text-ink">{t('layers.source')}</span>
+        <span className="text-[18px] font-semibold leading-7 text-ink">{t('layers.source')}</span>
         <div className="flex items-center gap-1.5">
           {/* The editor's header actions (Source code) render here. */}
           <div className="artifact-live-edit-header-slot" data-live-edit-header-slot="" />
           {onClose && (
             <Tooltip content={t('liveEditPanel.close')}>
-              <button
-                type="button"
+              <Button variant="subtle" size="xs" icon
                 aria-label={t('liveEditPanel.close')}
-                className="w-[24px] h-[24px] flex items-center justify-center bg-transparent border-0
-                  rounded-md p-0 cursor-pointer text-ink-3 transition-colors
-                  hover:text-ink hover:bg-surface-2"
                 onClick={onClose}
               >
                 <XIcon />
-              </button>
+              </Button>
             </Tooltip>
           )}
         </div>

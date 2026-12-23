@@ -79,7 +79,7 @@ const CODE_RULES = [
   {
     id: 'arbitrary-spacing',
     match: count(new RegExp(`(?:^|[\\s"'\`:])${SPACING_UTIL}-\\[-?\\d+(?:\\.\\d+)?(?:px|rem)\\]`, 'g')),
-    hint: 'Use a spacing token (0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 5, 6, 8, 10, 12) instead of an arbitrary value.',
+    hint: 'Use a spacing token (0.5 through 6 in half steps, then 7, 8, 9, 10, 12, 15) instead of an arbitrary value.',
   },
   {
     id: 'arbitrary-radius',
@@ -89,7 +89,7 @@ const CODE_RULES = [
   {
     id: 'arbitrary-leading',
     match: count(/\bleading-\[[^\]]+\]/g),
-    hint: 'Use leading-none, leading-tight, leading-snug, leading-normal or leading-relaxed.',
+    hint: 'Use a relative line height such as leading-snug or a fixed grid step such as leading-4.',
   },
   {
     id: 'inline-font-size',

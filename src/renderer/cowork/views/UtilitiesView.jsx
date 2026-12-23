@@ -298,7 +298,7 @@ function MemoryView({ data, selected, onSelect, project, projects, setData, setS
       <div className="h-[14px] shrink-0" />
       <div className="util-split flex-1 min-h-0 grid grid-cols-[300px_1fr] px-8 pb-6 gap-6">
         <Card padding="snug" flat className="scroll-clean" style={{
-          display: 'flex', flexDirection: 'column', gap: 14,
+          display: 'flex', flexDirection: 'column', gap: 'var(--space-3-5)',
           overflowY: 'auto', minHeight: 0,
         }}>
           {globalSection && (
@@ -512,7 +512,7 @@ function PublishView({ data, setData, setStatus, onRefreshArtifacts }) {
   const artifacts = (data.artifacts || []).filter((a) => !isWidgetArtifact(a));
 
   return (
-    <div className="p-[28px] flex flex-col gap-2.5">
+    <div className="p-7 flex flex-col gap-2.5">
       {!data.publishReady && (
         <Alert variant="warning">
           {t('publish.notReady')}

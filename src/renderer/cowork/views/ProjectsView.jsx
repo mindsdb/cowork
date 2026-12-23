@@ -147,8 +147,8 @@ function NewProjectButton({ onClick }) {
 
 // Page padding of the card grid and the row group, shared with their
 // loading skeletons so loading does not shift the layout.
-const GRID_CLASS = 'px-8 max-sm:px-3.5 pb-[60px]';
-const LIST_CLASS = 'mx-8 max-sm:mx-3.5 mb-[60px]';
+const GRID_CLASS = 'px-8 max-sm:px-3.5 pb-15';
+const LIST_CLASS = 'mx-8 max-sm:mx-3.5 mb-15';
 
 // Sort options for the projects collection. Kept here (and not in
 // the kit) because the choices are page-specific. Labels translate at render.
@@ -525,7 +525,7 @@ function ProjectDetail({
           onDelete={() => onDelete?.(project)}
         />
 
-        <div data-scroll="true" className="min-h-0 overflow-y-auto overflow-x-hidden pt-8 px-7 max-sm:px-3.5 max-sm:pt-4 pb-[60px] bg-transparent [-webkit-app-region:no-drag]">
+        <div data-scroll="true" className="min-h-0 overflow-y-auto overflow-x-hidden pt-8 px-7 max-sm:px-3.5 max-sm:pt-4 pb-15 bg-transparent [-webkit-app-region:no-drag]">
           {/* Composer caps itself at --composer-max-width (640px by default);
               widen it to match the task list below. */}
           <div className="max-w-[720px] mx-auto flex flex-col gap-7 [--composer-max-width:720px]">
@@ -622,7 +622,7 @@ function ProjectDetail({
       </div>
 
       {!showMobileContext && (
-        <aside className={`project-detail-rail bg-transparent pt-3.5 px-3.5 pb-[22px] flex flex-col gap-2.5 overflow-x-hidden overflow-y-auto min-w-0 [-webkit-app-region:no-drag] [transition:opacity_var(--dur-layout)_ease] ${railOpen ? 'visible opacity-100' : 'invisible opacity-0'}`}>
+        <aside className={`project-detail-rail bg-transparent pt-3.5 px-3.5 pb-5.5 flex flex-col gap-2.5 overflow-x-hidden overflow-y-auto min-w-0 [-webkit-app-region:no-drag] [transition:opacity_var(--dur-layout)_ease] ${railOpen ? 'visible opacity-100' : 'invisible opacity-0'}`}>
           <div className="project-detail-rail-toggle-row flex items-center justify-end gap-2 shrink-0">
             {/* Here only while the panel shows: closed, it stays mounted but
                 hidden, and Share moves to the header's end. */}

@@ -986,7 +986,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
         ) : spec._is_probing ? (
           /* Probe running — replace the form with a spinner so the
              popup shows clear progress instead of appearing frozen. */
-          <div className="flex flex-col items-center justify-center pt-8 px-5 pb-[36px] gap-3">
+          <div className="flex flex-col items-center justify-center pt-8 px-5 pb-9 gap-3">
             <span
               aria-hidden
               className="block w-[22px] h-[22px] rounded-full"

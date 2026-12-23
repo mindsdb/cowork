@@ -519,7 +519,7 @@ function ClearableTextInput({ value, onChange, placeholder, ariaLabel }) {
         onChange={(next) => onChange(next)}
         placeholder={placeholder}
         aria-label={ariaLabel}
-        style={hasValue ? { paddingRight: 36 } : undefined}
+        style={hasValue ? { paddingRight: 'var(--space-9)' } : undefined}
       />
       {hasValue && (
         <Tooltip content={t('fields.clearTooltip')}>
@@ -1755,7 +1755,7 @@ export default function SettingsView({
                       <Button
                         variant="subtle"
                         onClick={() => addProviderOfType(type)}
-                        style={{ fontSize: 12.5, padding: '4px 10px', fontWeight: 400 }}
+                        style={{ fontSize: 12.5, padding: 'var(--space-1) var(--space-2-5)', fontWeight: 400 }}
                       >{typeLabels[type] || type}</Button>
                     </Tooltip>
                   ))}

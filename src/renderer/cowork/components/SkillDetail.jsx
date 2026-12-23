@@ -45,8 +45,8 @@ const NAMES_SHOWN = 2;
 function Property({ label, children, testId }) {
   return (
     <div className="flex min-w-0 max-w-full items-baseline gap-2" data-testid={testId}>
-      {label && <dt className="shrink-0 font-body text-sm leading-[20px] text-ink-4">{label}</dt>}
-      <dd className="m-0 flex min-w-0 items-center font-body text-13 leading-[20px] text-ink-2">{children}</dd>
+      {label && <dt className="shrink-0 font-body text-sm leading-5 text-ink-4">{label}</dt>}
+      <dd className="m-0 flex min-w-0 items-center font-body text-13 leading-5 text-ink-2">{children}</dd>
     </div>
   );
 }
@@ -100,7 +100,7 @@ function AudienceValue({ skill, orgName, teamsState: teamsProp }) {
     <Popover.Root>
       <Popover.Trigger
         aria-label={t('skillDetail.audienceAriaLabel', { names: compact })}
-        className="inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1 rounded-md border-0 bg-transparent p-0 font-body text-13 leading-[20px] text-ink-2 hover:text-ink hover:underline hover:decoration-line hover:underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
+        className="inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1 rounded-md border-0 bg-transparent p-0 font-body text-13 leading-5 text-ink-2 hover:text-ink hover:underline hover:decoration-line hover:underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
         data-testid="skill-audience-summary"
       >
         <span className="truncate">{compact}</span>

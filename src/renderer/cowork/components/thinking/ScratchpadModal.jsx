@@ -130,7 +130,7 @@ export function ScratchpadModal({ open, onClose, steps = [], focusStepId = null 
             etc. didn't have dark-mode partners and rendered as too-
             saturated stripes against the navy surface. */}
         {tabs.length > 1 && (
-          <ModalToolbar flush style={{ padding: '0 8px', gap: 2, overflowX: 'auto' }}>
+          <ModalToolbar flush style={{ padding: '0 var(--space-2)', gap: 'var(--space-0-5)', overflowX: 'auto' }}>
             {tabs.map((t) => {
               const active = t.id === activeTabId;
               return (

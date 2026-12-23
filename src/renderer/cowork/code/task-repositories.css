@@ -102,7 +102,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: -8px 0 -12px;
+  margin: calc(-1 * var(--space-2)) 0 calc(-1 * var(--space-3));
   font-size: var(--text-xs);
   color: var(--ink-3);
 }

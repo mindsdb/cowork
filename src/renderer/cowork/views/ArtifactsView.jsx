@@ -107,8 +107,8 @@ const EMPTY_ARTIFACTS = [];
 
 // Page padding of the row group, shared with its loading skeleton so loading
 // does not shift the layout.
-const LIST_CLASS = 'mx-8 max-sm:mx-3.5 mb-[60px]';
-const GRID_INSETS = 'px-8 pb-[60px] max-sm:px-3.5 max-sm:pb-[calc(80px+env(safe-area-inset-bottom,0px))]';
+const LIST_CLASS = 'mx-8 max-sm:mx-3.5 mb-15';
+const GRID_INSETS = 'px-8 pb-15 max-sm:px-3.5 max-sm:pb-[calc(80px+env(safe-area-inset-bottom,0px))]';
 
 // How long the page waits for what decides its sections (sharing, teams, who
 // restricted artifacts reach) before showing anyway, so a slow or failing read
@@ -1366,7 +1366,7 @@ export default function ArtifactsView({
           className: 'mx-8 max-sm:mx-3.5 mb-6',
           // Shorter than other pages' empty state: the gallery's examples
           // sit under it (ENG-4923).
-          style: starters ? { minHeight: 0, padding: '36px 24px' } : undefined,
+          style: starters ? { minHeight: 0, padding: 'var(--space-9) var(--space-6)' } : undefined,
         }}
       >
         {effectiveView === 'grid' ? (

@@ -39,8 +39,8 @@ export default function FirstArtifactTip({ open, anchorRef, onGotIt, onShowMe })
               background: 'var(--ink)',
               color: 'var(--surface)',
               fontFamily: 'var(--font-body)',
-              borderRadius: 12,
-              padding: '12px 14px',
+              borderRadius: 'var(--r-12)',
+              padding: 'var(--space-3) var(--space-3-5)',
               maxWidth: 300,
               boxShadow: 'var(--sh-popup, var(--sh-2))',
             }}
