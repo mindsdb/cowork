@@ -1,5 +1,5 @@
 import { syntaxTree } from '@codemirror/language';
-import { StateField, type EditorState, type Transaction } from '@codemirror/state';
+import { StateEffect, StateField, type EditorSelection, type EditorState, type Transaction } from '@codemirror/state';
 import { ViewPlugin, type DecorationSet, type EditorView, type ViewUpdate } from '@codemirror/view';
 
 /* A span of the text, from one position to another, both counted as
@@ -10,9 +10,10 @@ export interface CaretRange {
 }
 
 /* The user events that put the user's caret somewhere: a click or an arrow
-   key, typing, a paste, a delete, an undo or a redo, and a drag that moves
-   text. `input` covers `input.paste` and `input.type.compose`. */
-const USER_EVENTS: readonly string[] = ['select', 'input', 'delete', 'undo', 'redo', 'move.drop'];
+   key, typing, a paste, a delete, an undo or a redo, and a move of text by
+   a drag or by Ctrl-T on a Mac. `input` covers `input.paste` and
+   `input.type.compose`, and `move` covers `move.drop` and `move.character`. */
+const USER_EVENTS: readonly string[] = ['select', 'input', 'delete', 'undo', 'redo', 'move'];
 
 function movedByUser(tr: Transaction): boolean {
   return USER_EVENTS.some(event => tr.isUserEvent(event));
@@ -29,16 +30,93 @@ function replacesWholeText(tr: Transaction): boolean {
   return whole;
 }
 
+/* A press of a mouse button in the editor. `held` says it is the main
+   button's, which selects text until it comes up. */
+export const pointerPress = /*@__PURE__*/ StateEffect.define<{ held: boolean }>();
+/* The main button came up. */
+export const pointerRelease = /*@__PURE__*/ StateEffect.define<null>();
+
+/* The latest press of a mouse button, with the caret and the selection from
+   before it. */
+interface PointerGesture {
+  /* Whether the main button is still down. */
+  held: boolean;
+  caret: readonly CaretRange[] | null;
+  selection: EditorSelection;
+  /* Whether the held press set a selection, which becomes the user's caret
+     once the button comes up. */
+  selected: boolean;
+}
+
+/* A press's selection, as CodeMirror dispatches it: on the press, and again
+   on each pointer move and each drag scroll until the button comes up. */
+function setByPointer(tr: Transaction): boolean {
+  return tr.isUserEvent('select.pointer') && !tr.docChanged;
+}
+
+/* The latest press. While the button is down, live preview draws the marks
+   and the blocks as they were before the press: CodeMirror reads the
+   pointer's place again on every move, so a mark or a block that opened
+   under the pointer would move the text there and turn a click into a
+   selection. Any other transaction that sets a selection or changes the
+   text ends a press whose button is up, and moves what a held one keeps. */
+export const pointerGesture = /*@__PURE__*/ StateField.define<PointerGesture | null>({
+  create: () => null,
+  update(gesture, tr) {
+    for (const effect of tr.effects) {
+      if (!effect.is(pointerPress)) continue;
+      const { held } = effect.value;
+      return { held, caret: tr.startState.field(userCaret, false) ?? null, selection: tr.startState.selection, selected: false };
+    }
+    if (!gesture) return null;
+    if (tr.effects.some(effect => effect.is(pointerRelease))) return { ...gesture, held: false };
+    if (setByPointer(tr)) return gesture.held && !gesture.selected ? { ...gesture, selected: true } : gesture;
+    if (!tr.docChanged && !tr.selection) return gesture;
+    if (!gesture.held) return null;
+    return {
+      held: true,
+      caret: tr.state.field(userCaret, false) ?? null,
+      selection: tr.selection ? tr.newSelection : gesture.selection.map(tr.changes),
+      selected: gesture.selected && !tr.selection,
+    };
+  },
+});
+
+/* Whether a held press set the selection, so the user's caret takes it once
+   the button comes up. */
+export function caretWaits(state: EditorState): boolean {
+  const gesture = state.field(pointerGesture, false);
+  return !!gesture && gesture.held && gesture.selected;
+}
+
+/* The selection live preview opens blocks for: the state's own, or the one
+   from before the press while the main button is down. */
+export function settledSelection(state: EditorState): EditorSelection {
+  const gesture = state.field(pointerGesture, false);
+  return gesture?.held ? gesture.selection : state.selection;
+}
+
+function selectionRanges(selection: EditorSelection): readonly CaretRange[] {
+  return selection.ranges.map(range => ({ from: range.from, to: range.to }));
+}
+
 /* Where the user last put the caret, one range per selection range, or null
    while the caret sits where code put it. Live preview reveals the marks and
    opens the blocks this touches, and nothing else, so opening the editor at a
    line, the outline's revealLine and a merge's replaceText each leave every
    mark hidden and every block closed. Edits that come with no user event
-   carry it along. */
+   carry it along. A press of the main button moves it once the button comes
+   up (pointerGesture). */
 export const userCaret = StateField.define<readonly CaretRange[] | null>({
   create: () => null,
   update(value, tr) {
-    if (movedByUser(tr)) return tr.state.selection.ranges.map(range => ({ from: range.from, to: range.to }));
+    if (tr.startState.field(pointerGesture, false)?.held) {
+      if (setByPointer(tr)) return value;
+      if (tr.effects.some(effect => effect.is(pointerRelease))) {
+        return caretWaits(tr.startState) ? selectionRanges(tr.state.selection) : value;
+      }
+    }
+    if (movedByUser(tr)) return selectionRanges(tr.state.selection);
     if (tr.selection || replacesWholeText(tr)) return null;
     if (!value || !tr.docChanged) return value;
     return value.map(range => ({ from: tr.changes.mapPos(range.from, -1), to: tr.changes.mapPos(range.to, 1) }));

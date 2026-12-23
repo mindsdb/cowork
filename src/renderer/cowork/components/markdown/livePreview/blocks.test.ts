@@ -109,7 +109,44 @@ describe('findBlocks', () => {
     expect(contents[4]).toEqual({
       kind: 'image', source: PAGE.slice(IMAGE.from, IMAGE.to), src: 'images/chart.png', alt: 'Chart', title: 'Weekly',
     });
-    expect(contents[5]).toEqual({ kind: 'needsWord', source: PAGE.slice(NEEDS_WORD.from, NEEDS_WORD.to) });
+    expect(contents[5]).toEqual({ kind: 'needsWord', source: PAGE.slice(NEEDS_WORD.from, NEEDS_WORD.to), definitions: '' });
+  });
+
+  it('gives a table and Needs your word the link definitions they use, from anywhere on the page, and no footnote', () => {
+    const doc = [
+      '[Plan  A]: https://example.test/plan "The plan"', '',
+      '| a | b |', '| - | - |', '| [run log][log] | see[^1] |', '',
+      '## Needs your word', '', '- [q1] Is [the plan][plan a] fine?', '',
+      '## End', '', '> [log]: <https://example.test/a log>', '', '[unused]: https://example.test/no', '', '[^1]: Note.', '',
+    ].join('\n');
+    const definitions = drawn(stateOf(doc)).map(({ content }) => ('definitions' in content ? content.definitions : null));
+    expect(definitions).toEqual(['[log]: <https://example.test/a log>', '[Plan  A]: https://example.test/plan "The plan"']);
+  });
+
+  it('draws the table again when a definition it uses changes', () => {
+    const doc = '| a |\n| - |\n| [run][log] |\n\n[log]: /one\n';
+    const next = stateOf(doc).update({ changes: { from: doc.indexOf('one'), to: doc.indexOf('one') + 3, insert: 'two' } }).state;
+    expect(drawn(next)[0].content).toMatchObject({ definitions: '[log]: /two' });
+  });
+
+  it.each([
+    ['a table', '$$\na | b\n--|--\n1 | 2\n$$\n'],
+    ['a table between blank lines', 'x\n\n$$\n\n| a | b |\n| - | - |\n\n$$\n'],
+    ['an image', '$$\n\n![x](y.png)\n\n$$\n'],
+    ['a Needs your word section', '$$\n\n## Needs your word\n\n- [q1] Fine?\n\n$$\n'],
+  ])('leaves %s inside display math as source', (_name, doc) => {
+    expect(findBlocks(stateOf(doc))).toEqual([]);
+  });
+
+  it.each([
+    ['closed display math', '$$\nx\n$$\n\n| a |\n| - |\n'],
+    ['a list item that opens math and never closes it', '- $$ a month\n\nText.\n\n| a |\n| - |\n'],
+  ])('draws a table after %s', (_name, doc) => {
+    expect(findBlocks(stateOf(doc)).map(({ kind }) => kind)).toEqual(['table']);
+  });
+
+  it('draws a table whose first cell holds math', () => {
+    expect(findBlocks(stateOf('$$x$$ | b\n--|--\n1 | 2\n')).map(({ kind }) => kind)).toEqual(['table']);
   });
 
   it('leaves a fence that never closes as source', () => {
@@ -372,12 +409,13 @@ describe('needsWordSection', () => {
 });
 
 describe('BlockWidget', () => {
-  const content: BlockContent = { kind: 'table', source: '| a |\n| - |' };
+  const content: BlockContent = { kind: 'table', source: '| a |\n| - |', definitions: '' };
 
-  it('compares kind and source only', () => {
+  it('compares kind, source and definitions', () => {
     expect(new BlockWidget(content).eq(new BlockWidget({ ...content }))).toBe(true);
     expect(new BlockWidget(content).eq(new BlockWidget({ kind: 'mermaid', source: content.source }))).toBe(false);
-    expect(new BlockWidget(content).eq(new BlockWidget({ kind: 'table', source: '| b |\n| - |' }))).toBe(false);
+    expect(new BlockWidget(content).eq(new BlockWidget({ ...content, source: '| b |\n| - |' }))).toBe(false);
+    expect(new BlockWidget(content).eq(new BlockWidget({ ...content, definitions: '[a]: /b' }))).toBe(false);
   });
 
   it('lets drops and presses outside its controls reach the editor, and keeps the rest', () => {
