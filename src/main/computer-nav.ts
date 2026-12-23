@@ -1413,7 +1413,11 @@ export function createComputerNav(deps: NavDeps) {
     const named = index ? desktopTarget(seen.raw, { index }) : null;
     // The person is looking at the app (in front, or the window the call just brought up): a read
     // stays on it (owner retest: "go to my browser, then I give instructions"), unless the words name a desktop.
-    const front = seen.layout.front;
+    // In front means the active app's window on top: the topmost window alone (the layout's front) can be another
+    // app's while the active app's window sits behind it (R2-03 live: Slack active, Chrome's window topmost).
+    const active = seen.read.frontmost;
+    const front = seen.layout.front && (!active || active.own || seen.layout.front.own || namesSameApp(active.app, seen.layout.front.app, '')) ? seen.layout.front
+      : active ? { app: active.app, title: '', own: active.own, display: null } : null;
     // The app's window in front that no person uses (untitled and parked off the displays, or untitled and smaller
     // than a window), while the app has a real titled one, is not the app being looked at: the go-to goes on to its
     // real window, never "already in front" (the owner-calls Chrome case).
@@ -1446,7 +1450,9 @@ export function createComputerNav(deps: NavDeps) {
     // desktop that isn't the topmost window: the app's other window, or the app behind another.
     const top = (seen.raw.everywhere ?? []).find((w) => w.on_screen && !w.own);
     const here = target?.desktop === current;
-    if (!target || target.desktop === null || (here && (!raise || top?.id === target.id))) {
+    // Topmost but not active (another app active, its window behind: R2-03 live) still needs the raise.
+    const topAndActive = top?.id === target?.id && (!active || active.own || namesSameApp(found.app.name, active.app, found.app.bundle));
+    if (!target || target.desktop === null || (here && (!raise || topAndActive))) {
       // Why nothing moved, for the call log (plain values only): the owner-calls go-to that "was already" in front.
       traceMain('go_to_window', { app: found.app.name, raise, went: false, why: !target ? 'no_window' : target.desktop === null ? 'minimized' : !raise ? 'here' : 'top', window_id: target?.id ?? null, top_id: top?.id ?? null, top_app: top?.app ?? null, app_windows: windows.length });
       return { went: false };

@@ -1616,6 +1616,15 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     expect(desktop).toHaveBeenCalledWith({ op: 'window', id: 901, title: 'Q3 — zsh' });
   });
 
+  it('the app\'s window topmost while another app is active (its window behind): the go-to still raises it (R2-03 live)', async () => {
+    const { nav, desktop, ops } = setup(1, { displays: () => [{ id: 1, x: 0, y: 0, width: 1512, height: 982 }] });
+    const term = { id: 901, pid: 70, app: 'Terminal', title: 'Q3 — zsh', own: false, on_screen: true, desktop: 1, x: 0, y: 25, width: 1200, height: 800 };
+    const slack = { id: 902, pid: 71, app: 'Slack', title: 'general', own: false, on_screen: true, desktop: 1, x: 40, y: 60, width: 1100, height: 760 };
+    ops.windows.mockImplementation(async () => ({ ...WINDOWS_SAMPLE, frontmost: { app: 'Slack', pid: 71, own: false }, windows: [term, slack].map(({ id: _id, on_screen: _o, desktop: _d, ...w }) => w), desktops: { ...WINDOWS_SAMPLE.desktops, current: 1 }, everywhere: [term, slack] }) as never);
+    await nav.bringToFront('Terminal', { words: 'go to terminal' });
+    expect(desktop).toHaveBeenCalledWith({ op: 'window', id: 901, title: 'Q3 — zsh' });
+  });
+
   it('a window brought up earlier is no longer "looked at" once another app came in front: the go-to raises it again', async () => {
     const { nav, desktop, focus } = setup(1);
     focus.note({ app: 'Terminal', window: 'build — zsh', space: 7 });
