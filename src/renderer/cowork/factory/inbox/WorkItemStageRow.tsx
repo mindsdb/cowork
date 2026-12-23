@@ -349,7 +349,7 @@ function AnswerPopover({ stage, open, onOpenChange, children }: {
    beside it. Its hint is the button's description, from a hidden copy. */
 function StopAction({ agent, live }: { agent: InboxAgent; live: boolean }) {
   const { t } = useTranslation('factoryAgents');
-  const { state, stop } = useStopRequests(agent.session_id);
+  const { state, stop } = useStopRequests(agent.session_id, agent.state === 'stopped');
   const hint = useId();
   return <>
     <StopNowResult state={state} className="factory-stage-row__result" />

@@ -252,9 +252,12 @@ describe("the work item page in Linear's layout", () => {
      waits on you, the agents, the Findings card, Properties and the other
      cards, then Details under its end. The page holds them in the narrow
      page's order, so focus meets them as that page draws them. */
-  it('puts the asks in the strip over the session window on the left, and the document, then the agents and the cards, on the right', () => {
+  it('puts the asks in the strip over the session window on the left, and the document, then the agents and the cards, on the right', async () => {
     const onOpenPage = vi.fn();
-    page({ onOpenPage }, { notes_page_id: 'note' });
+    const head = { ...version(finding.head_version, 'build', 5, { page_id: finding.page_id }), body_markdown: '' };
+    vi.mocked(authFetch).mockImplementation(async url => url.endsWith('/pages/f1/versions/1')
+      ? Response.json(head) : new Response(null, { status: 404 }));
+    page({ onOpenPage }, { notes_page_id: 'note', findings_page_id: finding.page_id });
     const asks = within(strip()).getByRole('region', { name: 'Plan review' });
     expect(strip().parentElement!.firstElementChild).toBe(strip());
     expect(strip().parentElement).toHaveClass('factory-wi__left');
@@ -280,10 +283,10 @@ describe("the work item page in Linear's layout", () => {
     ]);
     /* The finding shows once, in the card, never under its writer. */
     expect(within(agents).queryByRole('button', { name: /^Where the sync job retries/ })).toBeNull();
-    expect(within(findings).getByRole('button', { name: /^Where the sync job retries, by Build, today, / })).toBeVisible();
+    expect(await within(findings).findByRole('button', { name: /^Where the sync job retries In the Library · NW-128 Last changed by Build, \d+:\d{2}/ })).toBeVisible();
     expect(Array.from(right.querySelectorAll('.factory-panel-card__toggle b'), node => node.textContent))
       .toEqual(['Findings', 'Properties', 'Stages', 'Time and cost', 'Activity']);
-    expect(within(findings).getByRole('button', { expanded: true })).toHaveAccessibleName('Findings 1 page');
+    expect(within(findings).getByRole('button', { expanded: true })).toHaveAccessibleName('Findings');
     expect(within(overview).queryByRole('complementary')).toBeNull();
     /* Overview's document is the Description bare, in place, with no card. */
     expect(vi.mocked(WorkItemDescription).mock.calls.every(([props]) => props.inPlace === true)).toBe(true);
@@ -903,16 +906,18 @@ describe("the work item page in Linear's layout", () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const onOpenAgent = vi.fn();
     const onOpenPage = vi.fn();
-    page({ onOpenAgent, onOpenPage });
+    page({ onOpenAgent, onOpenPage }, { findings_page_id: finding.page_id });
     await user.click(screen.getByRole('button', { name: /^Build · / }));
     expect(onOpenAgent).toHaveBeenLastCalledWith('build', { terminal: true });
-    await user.click(screen.getByRole('button', { name: /^Where the sync job retries, / }));
+    const findingButton = screen.getByRole('button', { name: /^Where the sync job retries In the Library · NW-128/ });
+    await user.click(findingButton);
     expect(onOpenPage).toHaveBeenLastCalledWith({ id: 'f1', title: 'Where the sync job retries', projectId: 'p1', workItemId: ID });
     await user.keyboard('{Meta>}');
     await user.click(screen.getByRole('button', { name: /^Answer/ }));
-    await user.click(screen.getByRole('button', { name: /^Where the sync job retries, / }));
+    await user.click(findingButton);
     await user.keyboard('{/Meta}');
     expect(onOpenAgent).toHaveBeenLastCalledWith('anton', { terminal: false });
+    expect(onOpenPage).toHaveBeenCalledTimes(2);
     expect(onOpenPage).toHaveBeenLastCalledWith({ id: 'f1', title: 'Where the sync job retries', projectId: 'p1', workItemId: ID });
   });
 

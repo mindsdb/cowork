@@ -327,7 +327,7 @@ export function AgentRow({
   const terminal = !quiet && opensTerminal(agent);
   const open = () => (onOpenAgent ?? openFactoryAgentPage)(agent.session_id);
   const terminalAction = () => onOpenAgent ? onOpenAgent(agent.session_id, true) : openFactoryAgentTerminal(agent.session_id);
-  const { state: stopState, stop, stopNow } = useStopRequests(agent.session_id);
+  const { state: stopState, stop, stopNow } = useStopRequests(agent.session_id, agent.state === 'stopped');
   const stopHintId = useId();
   const stoppable = offersStop(agent);
   const items: MenuItem[] = [{ id: 'open', label: t('row.open'), onClick: open }];
@@ -555,7 +555,7 @@ export function CoordinatorRow({
   const answerFolder = trustWaitAnswer(agent);
   const [answering, setAnswering] = useState(false);
   const lineAction = stopLineAction(agent.action_code);
-  const { state: stopState, stopNow } = useStopRequests(agent.session_id);
+  const { state: stopState, stopNow } = useStopRequests(agent.session_id, agent.state === 'stopped');
   const stopAnswered = stopState === 'accepted' || stopState === 'failed';
   const records = recordsLine(t, agent);
   const project = projectName?.(agent.project_id);

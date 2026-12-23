@@ -1614,6 +1614,23 @@ describe('with a running coordinator', () => {
     expect(footLine()).toBeEmptyDOMElement();
   });
 
+  it('says why a message resumed no coordinator, and keeps it in the composer', async () => {
+    const stopped = { ...running.coordinator!, state: 'stopped' as const };
+    vi.mocked(readCoordinator).mockResolvedValue({ ...running, coordinator: stopped, lifecycle: {
+      ask_id: 'a', kind: 'coordinator_restart', stage: 'offer', session_id: stopped.session_id, note: null, stopped_at: stopped.launched_at,
+    } });
+    host.previewStoppedAgent.mockResolvedValue({ revision: 'r', coordinator: null, agent: {
+      ...stopped, project_id: 'p1', flow_agent: 'coordinator', note: null,
+    } });
+    host.promptStoppedCoordinator.mockResolvedValue({ ok: false, reason: 'unsent_text', session_id: stopped.session_id });
+    renderWith(fakeQueue());
+    await userEvent.type(await screen.findByPlaceholderText('Ask the coordinator'), 'Which tasks are open?');
+    await userEvent.click(send());
+    await waitFor(() => expect(footLine()).toHaveTextContent('Nothing was sent to Coordinator. Its Terminal holds text that wasn’t sent.'));
+    expect(box()).toHaveValue('Which tasks are open?');
+    expect(openFactoryAgentTerminal).not.toHaveBeenCalled();
+  });
+
   it('shows what became of its typed messages, from its own box, with Retry and Resolve where they wait on the user', async () => {
     vi.mocked(readCoordinator).mockResolvedValue(running);
     const record = (letter: string, more: Partial<SendRecordRow>): SendRecordRow => ({

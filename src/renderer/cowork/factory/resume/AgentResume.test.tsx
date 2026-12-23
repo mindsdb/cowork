@@ -285,6 +285,65 @@ describe('reviewing and confirming a stopped agent', () => {
     expect(send).toHaveBeenNthCalledWith(2, 'worker', 'two', [], true);
   });
 
+  const UNSENT = 'Nothing was sent to Build. Its Terminal holds text that wasn’t sent. Send it or delete it there, then try again.';
+  const BUSY = 'Nothing was sent to Build. Its Terminal can’t take input now. Check what it shows, then try again.';
+  function terminalOpens() {
+    const opened = vi.fn();
+    const off = onFactoryAgentPageSelection((target, terminal) => { if (terminal) opened(target); });
+    return { opened, off };
+  }
+
+  it.each([['unsent_text', UNSENT], ['terminal_busy', BUSY]] as const)(
+    'stays open on %s, says why, and resumes on the next click', async (reason, line) => {
+      const { opened, off } = terminalOpens();
+      const { read, send } = offer(single);
+      read.mockResolvedValueOnce(single).mockResolvedValue({ ...single, revision: 'two' });
+      send.mockResolvedValueOnce({ ok: false, reason, session_id: 'worker' });
+      const done = vi.fn();
+      render(<Trigger done={done} />);
+      await open();
+      await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Resume' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent(line);
+      const dialog = within(screen.getByRole('dialog'));
+      expect(dialog.getByText('Fix the retry.')).toBeVisible();
+      expect(opened).not.toHaveBeenCalled();
+      expect(done).not.toHaveBeenCalled();
+      await userEvent.click(dialog.getByRole('button', { name: 'Resume' }));
+      expect(send).toHaveBeenLastCalledWith('worker', 'two', [], true);
+      await waitFor(() => expect(done).toHaveBeenCalledExactlyOnceWith(true));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      off();
+    });
+
+  it("names the coordinator and opens its Terminal when the coordinator's box held the pair", async () => {
+    const { opened, off } = terminalOpens();
+    const { send } = offer(pair);
+    send.mockResolvedValueOnce({ ok: false, reason: 'unsent_text', session_id: 'coord' });
+    const done = vi.fn();
+    render(<Trigger done={done} />);
+    await open();
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Resume with the coordinator' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Nothing was sent to Coordinator. Its Terminal holds text');
+    await userEvent.click(screen.getByRole('button', { name: 'Open Terminal' }));
+    expect(opened).toHaveBeenCalledExactlyOnceWith('coord');
+    expect(done).toHaveBeenCalledExactlyOnceWith(false);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    off();
+  });
+
+  it('still says why, and offers the Terminal, when the agent can’t be read again', async () => {
+    const { read, send } = offer(single);
+    read.mockResolvedValueOnce(single).mockRejectedValue(new Error('offline'));
+    send.mockResolvedValueOnce({ ok: false, reason: 'terminal_busy', session_id: 'worker' });
+    render(<Trigger />);
+    await open();
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Resume' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(BUSY);
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.getByRole('button', { name: 'Open Terminal' })).toBeEnabled();
+    expect(dialog.queryByRole('button', { name: 'Resume' })).toBeNull();
+  });
+
   it.each(['agents', 'restore'] as const)('continues an interrupted agent without a note on the first %s click', async origin => {
     const { send } = offer({ ...single, agent: { ...writer, state: 'interrupted', note: null, input: 'continue' } });
     render(<Trigger origin={origin} />);

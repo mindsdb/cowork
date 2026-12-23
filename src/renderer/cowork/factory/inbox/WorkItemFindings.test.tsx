@@ -1,9 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { PageSummary } from '../library/pages';
+import { readVersion, type PageSummary, type PageVersionDetail } from '../library/pages';
+import { readFindingsSync } from '../workItems';
 import { agent, minutesAgo, NOW, workItemUuid } from './inboxFixtures';
-import { dateTitle, dayLabel } from './inboxLabels';
+import { dateTitle, stepTimeLabel } from './inboxLabels';
 import { WorkItemFindings } from './WorkItemFindings';
 
 beforeEach(() => {
@@ -13,7 +14,6 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 const ID = workItemUuid(12);
-const clock = (at: string) => new Date(at).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' });
 
 function finding(id: string, title: string, fields: Partial<PageSummary> = {}): PageSummary {
   return { page_id: id, project_id: 'p1', project_name: 'general', kind: 'findings', title, path: id + '.md',
@@ -22,70 +22,73 @@ function finding(id: string, title: string, fields: Partial<PageSummary> = {}): 
 }
 
 const review = agent('review', ID, { name: 'review-3f9a', flow_agent: 'review' });
-const PAGES = [
-  finding('f3', 'PR #812: the backoff had no upper wait', { writer_session_id: 'review', updated_at: minutesAgo(3) }),
-  /* Its writer left the work item's list, so the page's own writer names it. */
-  finding('f2', 'Where the sync job calls the API', { writer_session_id: 'gone', writer_flow_agent: 'build', updated_at: minutesAgo(40) }),
-  finding('f1', 'A note with no writer', { updated_at: minutesAgo(90) }),
-];
+const shared = finding('canonical', 'Findings · Retry the sync job');
+const markdown = '# Findings\n\n## Signed plan\n\n1. Reproduce the retry.\n\n## Decisions\n\n- Keep the retry.\n\n## Findings\n\n### Build\n\n#### First observation\n- What it means.\n- Recommendation.\n\n#### Second observation\n- What it means.\n\n## Change log\n';
 
-describe("the work item page's Findings card", () => {
-  it('draws no card for a work item with no findings', () => {
-    const { container } = render(<WorkItemFindings pages={[]} agents={[review]} onOpenFinding={vi.fn()} />);
-    expect(container).toBeEmptyDOMElement();
-  });
+vi.mock('../library/pages', async importOriginal => ({
+  ...await importOriginal<typeof import('../library/pages')>(), readVersion: vi.fn(),
+}));
+vi.mock('../workItems', async importOriginal => ({
+  ...await importOriginal<typeof import('../workItems')>(), readFindingsSync: vi.fn(),
+}));
 
-  it('counts the pages on its head and lists each in the order given, with the agent that wrote it and its date', () => {
-    render(<WorkItemFindings pages={PAGES} agents={[review]} onOpenFinding={vi.fn()} />);
-    const card = screen.getByRole('group', { name: 'Findings' });
-    expect(card.querySelector('.factory-panel-card__count')).toHaveTextContent(/^3$/);
-    /* A screen reader hears what the count counts, not "Findings3". */
-    expect(within(card).getByRole('button', { expanded: true })).toHaveAccessibleName('Findings 3 pages');
-    const rows = within(card).getAllByRole('button').filter(button => button.classList.contains('factory-wi-findings__row'));
-    expect(rows.map(row => [row.querySelector('.factory-wi-findings__title')?.textContent, row.querySelector('.factory-wi-findings__meta')?.textContent]))
-      .toEqual([
-        ['PR #812: the backoff had no upper wait', `Review·today, ${clock(minutesAgo(3))}`],
-        ['Where the sync job calls the API', `Build·today, ${clock(minutesAgo(40))}`],
-        ['A note with no writer', `today, ${clock(minutesAgo(90))}`],
-      ]);
-    /* A row's name says no kind, since a work item's pages are plans and
-       answers as well as findings. */
-    expect(rows[0]).toHaveAccessibleName(`PR #812: the backoff had no upper wait, by Review, today, ${clock(minutesAgo(3))}`);
-    expect(rows[2]).toHaveAccessibleName(`A note with no writer, today, ${clock(minutesAgo(90))}`);
-    expect(within(card).getByRole('list')).toHaveAccessibleName('Pages, newest first');
-    const time = rows[0].querySelector('time');
-    expect(time).toHaveAttribute('datetime', minutesAgo(3));
-    expect(time).toHaveAttribute('title', new Date(minutesAgo(3)).toLocaleString('en', { dateStyle: 'full', timeStyle: 'short' }));
-  });
+const reviewVersion: PageVersionDetail = {
+  page_id: shared.page_id, version: 1, base_version: null, sha256: 'ab', body_markdown: markdown,
+  actor: { kind: 'session', id: review.session_id }, actor_flow_agent: 'review', actor_name: 'Review',
+  summary: null, restored_from: null, created_at: shared.updated_at,
+};
 
-  it('opens the selected finding with plain and modified clicks', async () => {
-    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    const onOpenFinding = vi.fn();
-    render(<WorkItemFindings pages={PAGES} agents={[review]} onOpenFinding={onOpenFinding} />);
-    await user.click(screen.getByRole('button', { name: /^Where the sync job calls the API,/ }));
-    expect(onOpenFinding).toHaveBeenLastCalledWith(PAGES[1]);
-    await user.keyboard('{Meta>}');
-    await user.click(screen.getByRole('button', { name: /^PR #812/ }));
-    await user.keyboard('{/Meta}');
-    expect(onOpenFinding).toHaveBeenLastCalledWith(PAGES[0]);
-    await user.keyboard('{Control>}');
-    await user.click(screen.getByRole('button', { name: /^A note with no writer/ }));
-    await user.keyboard('{/Control}');
-    expect(onOpenFinding).toHaveBeenLastCalledWith(PAGES[2]);
-  });
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(readVersion).mockResolvedValue(reviewVersion);
 });
 
-describe("a finding's date", () => {
-  const daysAgo = (days: number) => new Date(NOW - days * 86_400_000).toISOString();
+it('opens the one Library record, and its sections at the original lines, without marking the page read', async () => {
+  const open = vi.fn();
+  const user = userEvent.setup();
+  render(<WorkItemFindings page={shared} workItemId={ID} agents={[review]} onOpenFinding={open} />);
+  const decisions = await screen.findByRole('button', { name: 'Decisions 1' });
+  expect(screen.getByText('Only in the Library · no Linear ticket')).toBeVisible();
+  expect(screen.getByText(/Last changed by Review/)).toHaveAttribute('title', dateTitle(shared.updated_at, 'en'));
+  expect(readFindingsSync).not.toHaveBeenCalled();
+  expect(readVersion).toHaveBeenCalledWith('canonical', 1, expect.any(AbortSignal));
+  await user.click(screen.getByRole('button', { name: /Findings · Retry the sync job/ }));
+  expect(open).toHaveBeenLastCalledWith(shared);
+  await user.click(decisions);
+  expect(open).toHaveBeenLastCalledWith(shared, 7);
+  expect(screen.getByRole('button', { name: 'Plan' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Build’s findings 2' })).toBeVisible();
+});
 
-  it('reads as every Factory date does, the weekday within the week and the year before this one, with the full date and time on hover', () => {
-    const older = [finding('f4', 'Three days back', { updated_at: daysAgo(3) }), finding('f5', 'A year back', { updated_at: daysAgo(400) })];
-    render(<WorkItemFindings pages={older} agents={[]} onOpenFinding={vi.fn()} />);
-    for (const page of older) {
-      const time = screen.getByText(dayLabel(page.updated_at, NOW, 'en'), { selector: 'time' });
-      expect(time).toHaveAttribute('title', dateTitle(page.updated_at, 'en'));
-    }
-    expect(screen.getByText(dayLabel(daysAgo(3), NOW, 'en'), { selector: 'time' }).textContent).toMatch(/^[A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2}$/);
-    expect(screen.getByText(dayLabel(daysAgo(400), NOW, 'en'), { selector: 'time' }).textContent).toMatch(/, \d{4}$/);
+it('shows the actual destination and sync state for a linked document', async () => {
+  vi.mocked(readFindingsSync).mockResolvedValue({
+    page_id: shared.page_id, state: 'synced', common_version: 1, conflict_version: null, error: null,
+    destination: null, document_url: 'https://linear.app/sample/document/findings', last_synced_at: shared.updated_at,
   });
+  render(<WorkItemFindings page={shared} workItemId={ID} ticket="NW-128" agents={[]} onOpenFinding={vi.fn()} />);
+  expect(await screen.findByText('In step', { exact: false })).toBeVisible();
+  expect(screen.getByText(/On Linear with NW-128/)).toBeVisible();
+});
+
+it('shows when the work item seeded its findings document without naming an editor', async () => {
+  const created = minutesAgo(50);
+  vi.mocked(readVersion).mockResolvedValue({ ...reviewVersion, actor: { kind: 'user', id: 'owner' },
+    actor_name: undefined, actor_flow_agent: undefined, body_markdown: '## Signed plan\n\n## Decisions\n',
+    summary: "Created the work item's findings document", created_at: created });
+  render(<WorkItemFindings page={shared} workItemId={ID} agents={[]} onOpenFinding={vi.fn()} />);
+  expect(await screen.findByText('Created · ' + stepTimeLabel(created, NOW, 'en'))).toHaveAttribute('dateTime', created);
+  expect(screen.queryByText(/Last changed by/)).toBeNull();
+});
+
+it.each([
+  [{ kind: 'user', id: 'owner' }, 'You'],
+  [{ kind: 'auto', id: null }, 'Auto'],
+  [{ kind: 'external', id: null }, 'Your editor'],
+  [{ kind: 'external', id: null, provider: 'linear' }, 'Linear'],
+  [{ kind: 'session', id: null }, 'Agent'],
+] as const)('attributes a later save from %o using the Library’s English label', async (actor, author) => {
+  vi.mocked(readVersion).mockResolvedValue({ ...reviewVersion, actor, actor_name: undefined, actor_flow_agent: undefined,
+    version: 2, base_version: 1 });
+  render(<WorkItemFindings page={{ ...shared, head_version: 2 }} workItemId={ID} agents={[]} onOpenFinding={vi.fn()} />);
+  expect(await screen.findByText(`Last changed by ${author}, ${stepTimeLabel(shared.updated_at, NOW, 'en')}`)).toBeVisible();
 });

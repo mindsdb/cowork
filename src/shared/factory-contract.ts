@@ -171,6 +171,10 @@ export const FACTORY_SIGNED_IN_ROUTES: readonly FactorySignedInRoute[] = [
   { method: 'POST', path: '/api/v1/factory/work-items/{work_item_id}/comments' },
   { method: 'POST', path: '/api/v1/factory/work-items/{work_item_id}/done' },
   { method: 'POST', path: '/api/v1/factory/work-items/{work_item_id}/drop' },
+  { method: 'GET', path: '/api/v1/factory/work-items/{work_item_id}/findings-sync' },
+  { method: 'PUT', path: '/api/v1/factory/work-items/{work_item_id}/findings-sync' },
+  { method: 'POST', path: '/api/v1/factory/work-items/{work_item_id}/findings-sync/resolve' },
+  { method: 'POST', path: '/api/v1/factory/work-items/{work_item_id}/findings-sync/retry' },
   { method: 'GET', path: '/api/v1/factory/work-items/{work_item_id}/first-start' },
   { method: 'POST', path: '/api/v1/factory/work-items/{work_item_id}/gate' },
   { method: 'GET', path: '/api/v1/factory/work-items/{work_item_id}/launch-opening' },
@@ -3927,6 +3931,49 @@ export interface AgentViewAnswer {
 /* Mirrored in cowork/factory/contract.py; cowork/factory/start_box.py
    defines the request, proposal answer and receipt served at these routes. */
 export const FACTORY_WORK_ITEMS_PATH = '/api/v1/factory/work-items';
+
+export const WORK_ITEM_FINDINGS_SYNC_PATH = `${FACTORY_WORK_ITEMS_PATH}/{work_item_id}/findings-sync` as const;
+export const WORK_ITEM_FINDINGS_RESOLVE_PATH = `${WORK_ITEM_FINDINGS_SYNC_PATH}/resolve` as const;
+export const WORK_ITEM_FINDINGS_RETRY_PATH = `${WORK_ITEM_FINDINGS_SYNC_PATH}/retry` as const;
+export const FINDINGS_SYNC_STATES = ['local', 'needs_consent', 'stopped', 'pending', 'synced', 'conflict', 'unavailable'] as const;
+
+/** Identity returned by the sidecar for the Linear issue and account the user sees. */
+export interface FindingsSyncTarget {
+  readonly owner_user_id: string;
+  readonly project_id: string;
+  readonly work_item_id: string;
+  readonly page_id: string;
+  readonly issue_id: string;
+  readonly workspace_id: string;
+  readonly viewer_id: string;
+  readonly connection: string;
+  readonly team: string;
+  readonly ticket: string;
+  readonly ticket_url: string;
+}
+
+export interface FindingsSyncState {
+  readonly page_id: string;
+  readonly state: typeof FINDINGS_SYNC_STATES[number];
+  readonly destination: FindingsSyncTarget | null;
+  readonly document_url: string | null;
+  readonly last_synced_at: string | null;
+  readonly error: string | null;
+  readonly common_version: number | null;
+  readonly conflict_version: number | null;
+}
+
+export interface FindingsSyncConsent {
+  readonly enabled: boolean;
+  readonly destination?: FindingsSyncTarget | null;
+}
+
+export interface FindingsSyncResolution {
+  readonly action: 'apply' | 'discard';
+  readonly destination: FindingsSyncTarget;
+  readonly common_version: number;
+  readonly conflict_version: number;
+}
 
 /* Mirrored in cowork-server's cowork/factory/contract.py, with the page in
    cowork/factory/schemas.py. GET one work item's events with a `seq` above

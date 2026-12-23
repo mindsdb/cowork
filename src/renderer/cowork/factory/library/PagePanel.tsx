@@ -42,6 +42,7 @@ interface PagePanelProps {
      null when the page has none. */
   writer: string | null;
   writerContext?: ReactNode;
+  linear?: ReactNode;
   /* The agent the version list names the writer's versions by, or null. */
   agent: string | null;
   versions: VersionList;
@@ -54,7 +55,7 @@ interface PagePanelProps {
   onClose: () => void;
 }
 
-export function PagePanel({ id, summary, headVersion, writer, writerContext, agent, versions, comments, onSeeAll, onClose }: PagePanelProps) {
+export function PagePanel({ id, summary, headVersion, writer, writerContext, linear, agent, versions, comments, onSeeAll, onClose }: PagePanelProps) {
   const { t } = useTranslation('factoryLibrary');
   const labels = useVersionLabels({ agent, writerSessionId: summary.writer_session_id });
   /* ] closes the panel from any of its cards. It takes Option, since German,
@@ -69,7 +70,7 @@ export function PagePanel({ id, summary, headVersion, writer, writerContext, age
     {/* The panel's keys bubble to this wrapper, which only catches them. */}
     <div role="presentation" className="contents" onKeyDown={onKeyDown}>
       <PanelCard title={t('pageView.properties')}>
-        <PageProperties summary={summary} headVersion={headVersion} writer={writer} writerContext={writerContext} versions={versions} labels={labels} />
+        <PageProperties summary={summary} headVersion={headVersion} writer={writer} writerContext={writerContext} linear={linear} versions={versions} labels={labels} />
       </PanelCard>
       {comments && <PanelCard title={t('pageView.comments')} count={comments.noteCount}>{comments.tray}</PanelCard>}
       <PanelCard title={t('pageView.activity')} action={<button type="button" className="factory-panel-card__action"
@@ -85,6 +86,7 @@ interface PagePropertiesProps {
   headVersion: number;
   writer: string | null;
   writerContext?: ReactNode;
+  linear?: ReactNode;
   versions: VersionList;
   labels: VersionLabels;
 }
@@ -92,7 +94,7 @@ interface PagePropertiesProps {
 /* The page's work item, or its project when it has none, its kind, its
    writer, its head version unless it has none yet, and when it changed.
    The work item and the writer are links to their pages. */
-function PageProperties({ summary, headVersion, writer, writerContext, versions, labels }: PagePropertiesProps) {
+function PageProperties({ summary, headVersion, writer, writerContext, linear, versions, labels }: PagePropertiesProps) {
   const { t } = useTranslation('factoryLibrary');
   const openWorkItem = useWorkItemOpener();
   const now = useNow();
@@ -115,6 +117,7 @@ function PageProperties({ summary, headVersion, writer, writerContext, versions,
       <dt>{t('project')}</dt>
       <dd><span className="library-props__text">{summary.project_name || summary.project_id}</span></dd>
     </>}
+    {linear && <><dt>{t('findingsSync.location')}</dt><dd className="library-props__text">{linear}</dd></>}
     {group && <>
       <dt>{t('pageView.kind')}</dt>
       <dd><Icon of={LIBRARY_KIND_ICONS[group]} size={12} className="library-props__icon" aria-hidden="true" />

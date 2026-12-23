@@ -59,7 +59,7 @@ export function useVersionLabels({ agent, writerSessionId, editBase }: VersionLa
   const sessions = useInboxSnapshot()?.sessions ?? [];
   function who(version: PageVersion): string {
     if (version.actor.kind === 'user') return t('history.you');
-    if (version.actor.kind === 'external') return t('history.editor');
+    if (version.actor.kind === 'external') return t(version.actor.provider === 'linear' ? 'findingsSync.location' : 'history.editor');
     if (version.actor.kind === 'auto') return t('history.auto');
     if (version.actor.id !== writerSessionId) {
       return agentNameOf(t, sessions, { sessionId: version.actor.id, name: version.actor_name ?? '', flowAgent: version.actor_flow_agent })
@@ -70,6 +70,7 @@ export function useVersionLabels({ agent, writerSessionId, editBase }: VersionLa
   function detail(version: PageVersion): string | null {
     if (version.restored_from !== null) return t('history.restored', { version: version.restored_from });
     if (version.actor.kind === 'external') {
+      if (version.actor.provider === 'linear') return null;
       const writer = suspectedWriter(t, sessions, version);
       return writer ? t('history.outsideSuspected', { writer }) : t('history.outside');
     }

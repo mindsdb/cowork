@@ -115,6 +115,7 @@
     "turnCut": "Su turno se cortó antes de terminar. Envía un mensaje para continuar.",
     "failed": "Fallido",
     "failedExit": "Fallido: terminó con el código {code}",
+    "notBack": "No pudo volver",
     "trustNotAccepted": "Fallido: no se aceptó la confianza",
     "managedSettingsRejected": "Claude Code se cierra cuando se rechaza la configuración administrada de tu organización",
     "taskDeleted": "Se eliminó su tarea",
@@ -261,6 +262,10 @@
     "stale": "La nota o el agente ha cambiado. Revisa la última versión antes de continuar.",
     "unavailable": "No se pudo reanudar este agente.",
     "wrongWriter": "El agente que escribió esta página ya no puede recibir estas notas.",
+    "held": {
+      "unsent_text": "No se envió nada a {agent}. Su Terminal tiene texto sin enviar. Envíalo o bórralo allí y vuelve a intentarlo.",
+      "terminal_busy": "No se envió nada a {agent}. Su Terminal no puede recibir texto ahora. Mira qué muestra y vuelve a intentarlo."
+    },
     "replacement": "Ya no está la transcripción. Inicia un agente nuevo en este mismo paso del elemento de trabajo.",
     "endedTranscriptGone": "Ya no está la transcripción de {agent}, así que no se puede reabrir.",
     "loading": "Leyendo la nota de reanudación…"
