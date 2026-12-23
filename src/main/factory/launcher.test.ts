@@ -179,6 +179,7 @@ function yes(sessionId: string, overrides: GoCheckFields = {}): GoCheckAnswer {
     auto_memory_directory: null,
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n', files: [] }],
     sideload_locked: false,
+    hooks_locked: false,
     extra_folders: [],
     claude_trust: NO_CLAUDE_TRUST,
     library_folders: [],
@@ -205,7 +206,7 @@ const PREPARED: WorktreesResult = {
   },
 };
 
-const NO_KEYS: ClaudePermissionKeys = { settings: [], mcpServers: [], unreadable: [] };
+const NO_KEYS: ClaudePermissionKeys = { settings: [], mcpServers: [], unreadable: [], managedElsewhereStopsHooks: false };
 
 /* A Linear server the user configured, and one that is neither Linear nor
    GitHub, for the asks that follow the start mode. */
@@ -264,6 +265,7 @@ function relaunched(overrides: Partial<ClaudeRelaunchAnswer> = {}): ClaudeRelaun
     auto_memory_directory: null,
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n', files: [] }],
     sideload_locked: false,
+    hooks_locked: false,
     tab_open: true,
     ports: {},
     start_line: null,
@@ -2364,6 +2366,10 @@ describe('a launch on a yes', () => {
     const file = (scope: 'managed' | 'local' | 'project' | 'user', defaultMode: ClaudePermissionMode | null, disablesAutoMode = false, disablesHooks = false) => ({
       scope, path: `/${scope}/settings.json`, enabledPlugins: {}, disablesAutoMode, disablesHooks, permissions: { defaultMode, allow: [], ask: [], deny: [] },
     });
+    /* READY with Claude Code's safe mode variable in the tab's login shell. */
+    const withSafeMode = (value: string): LaunchPreflight => ({ ...READY, launch: { cliPath: '/Users/me/.local/bin/claude', tabEnv: {
+      source: 'login_shell', env: { PATH: '/usr/bin', HOME: '/Users/me', CLAUDE_CODE_SAFE_MODE: value },
+    } } });
     const shown = async (settings: ClaudePermissionKeys['settings'], harnessVersion: string | null = READY.harnessVersion) => {
       const result = await createFactoryLauncher(harness({ keys: { ...NO_KEYS, settings }, preflight: { ...READY, harnessVersion } }).deps).launch('ask_1');
       if (!result.ok) throw new Error('expected a launch');
@@ -2399,11 +2405,18 @@ describe('a launch on a yes', () => {
         expect(await launched({ keys: keysWith([file('user', null, true)]), answer: { permission_mode: 'auto' } })).toEqual(EVERY_TOOL_ASKS);
       });
 
-      /* The read gate is a hook, so a settings file that can keep hooks from
-         running keeps the rules in auto mode too. */
+      /* The read gate is a hook, so whatever can keep hooks from running
+         keeps the rules in auto mode too. */
       it('keeps every Linear and GitHub tool asking in auto mode when a settings file can turn hooks off', async () => {
         expect(await launched({ keys: keysWith([file('user', null, false, true)]) })).toEqual(EVERY_TOOL_ASKS);
         expect(await launched({ keys: keysWith([file('user', 'auto'), file('managed', null, false, true)]) })).toEqual(EVERY_TOOL_ASKS);
+      });
+
+      it('keeps every Linear and GitHub tool asking in auto mode under a lock outside the settings files, or in safe mode', async () => {
+        expect(await launched({ keys: { ...keysWith([]), managedElsewhereStopsHooks: true } })).toEqual(EVERY_TOOL_ASKS);
+        expect(await launched({ keys: keysWith([]), answer: { hooks_locked: true } })).toEqual(EVERY_TOOL_ASKS);
+        expect(await launched({ keys: keysWith([]), preflight: withSafeMode('1') })).toEqual(EVERY_TOOL_ASKS);
+        expect(await launched({ keys: keysWith([]), answer: { hooks_locked: false }, preflight: withSafeMode('0') })).toEqual(AUTO_ASKS);
       });
 
       it('keeps every Linear and GitHub tool asking on a Claude Code too old for the gate, or one whose version went unread', async () => {
@@ -2414,29 +2427,34 @@ describe('a launch on a yes', () => {
     });
 
     /* The send gate follows no start mode: every launch and relaunch gets it,
-       or the deny rules where it can't hold. */
+       or the deny rules and --disallowedTools where it can't hold. */
     describe('the send gate', () => {
       /* Under the HOME of READY's login shell. */
       const DEFAULT_CONFIG = '/Users/me/.claude';
-      const sendGateOf = (settings: SessionSettings | Record<string, never>) => {
+      const sendGateOf = (settings: SessionSettings | Record<string, never>, args: readonly string[]) => {
         const { hooks, permissions, disableAllHooks, isolatePeerMachines } = settings as SessionSettings;
         const entry = hooks.PreToolUse!.find(({ matcher }) => matcher === SEND_GATE_MATCHER);
-        return { command: entry?.hooks[0].command, deny: permissions.deny, disableAllHooks, isolatePeerMachines };
+        return {
+          command: entry?.hooks[0].command, deny: permissions.deny, disallowedTools: flagValue(args, '--disallowedTools'),
+          disableAllHooks, isolatePeerMachines,
+        };
       };
       const gated = (tab: string, personal: string) => ({
         command: sendGateCommand(ACCOUNT_HOME, `${ACCOUNT_HOME}/factory/sessions/${SESSION}`, { tab, personal }),
-        deny: undefined, disableAllHooks: false, isolatePeerMachines: true,
+        deny: undefined, disallowedTools: undefined, disableAllHooks: false, isolatePeerMachines: true,
       });
-      const DENIED = { command: undefined, deny: ['SendMessage', 'SendFile'], disableAllHooks: undefined, isolatePeerMachines: undefined };
+      const DENIED = {
+        command: undefined, deny: ['SendMessage', 'SendFile'], disallowedTools: 'SendMessage,SendFile', disableAllHooks: undefined, isolatePeerMachines: true,
+      };
       const launched = async (options: HarnessOptions) => {
         const h = harness(options);
         expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
-        return sendGateOf(vi.mocked(h.deps.writeFolder).mock.calls[0][1].settings);
+        return sendGateOf(vi.mocked(h.deps.writeFolder).mock.calls[0][1].settings, h.hosts[0].started[0].args);
       };
       const restored = async (options: HarnessOptions, answer: Partial<ClaudeRelaunchAnswer> = {}) => {
         const h = harness({ ...options, relaunch: (sessionId) => ({ ok: true, answer: relaunched({ session_id: sessionId, ...answer }) }) });
         expect(await createFactoryLauncher(h.deps).relaunch(SESSION, { intent: 'restore', seq: 41, announce: false })).toEqual({ ok: true });
-        return sendGateOf(vi.mocked(h.deps.rewriteFolder).mock.calls[0][1].settings);
+        return sendGateOf(vi.mocked(h.deps.rewriteFolder).mock.calls[0][1].settings, h.hosts[0].started[0].args);
       };
 
       it('goes into a launch in every mode and into a relaunch', async () => {
@@ -2452,25 +2470,54 @@ describe('a launch on a yes', () => {
         expect(await restored({ preflight: MOVED_CONFIG }, { launch_mode: 'own_login', claude_config_dir: profile })).toEqual(gated(profile, TAB_CLAUDE_CONFIG));
       });
 
-      it("names the hosted tab's own config folder beside the user's on MindsHub", async () => {
+      describe('on MindsHub', () => {
         const hostedConfig = '/tmp/hosted-claude-config';
-        const prepareHostedClaude = vi.fn<NonNullable<FactoryLauncherDeps['prepareHostedClaude']>>(async ({ env }) => ({
-          lease: { token: 'session-only', baseUrl: 'http://127.0.0.1:47311/x', access: async () => 'active' as const, revoke: async () => {} },
-          telemetryChoice: 'cowork', env: { ...env, CLAUDE_CONFIG_DIR: hostedConfig },
-        }));
+        const prepareHostedClaude: NonNullable<FactoryLauncherDeps['prepareHostedClaude']> = async ({ env }) => {
+          const lease = { token: 'session-only', baseUrl: 'http://127.0.0.1:47311/x', access: async () => 'active' as const, revoke: async () => {} };
+          const hostedEnv = { ...env };
+          applyMindsHubEnvironment(hostedEnv, lease, hostedConfig, true);
+          return { lease, telemetryChoice: 'cowork', env: hostedEnv };
+        };
         const answer = { launch_mode: 'mindshub', project_id: 'project-1' } as const;
-        expect(await launched({ answer, overrides: { prepareHostedClaude } })).toEqual(gated(hostedConfig, DEFAULT_CONFIG));
-        expect(await restored({ overrides: { prepareHostedClaude } }, answer)).toEqual(gated(hostedConfig, DEFAULT_CONFIG));
+
+        it("names the hosted tab's own config folder beside the user's", async () => {
+          expect(await launched({ answer, overrides: { prepareHostedClaude } })).toEqual(gated(hostedConfig, DEFAULT_CONFIG));
+          expect(await restored({ overrides: { prepareHostedClaude } }, answer)).toEqual(gated(hostedConfig, DEFAULT_CONFIG));
+        });
+
+        /* The hosted tab goes without the shell's safe mode variable
+           (applyMindsHubEnvironment()), so its hooks run. */
+        it("holds while the user's shell sets safe mode, which the hosted tab doesn't get", async () => {
+          const options: HarnessOptions = { preflight: withSafeMode('1'), overrides: { prepareHostedClaude } };
+          expect(await launched({ ...options, answer })).toEqual(gated(hostedConfig, DEFAULT_CONFIG));
+          for (const conversation_empty of [false, true]) {
+            expect(await restored(options, { ...answer, conversation_empty })).toEqual(gated(hostedConfig, DEFAULT_CONFIG));
+          }
+        });
       });
 
       it('gives way to the deny rules when hooks can be turned off or Claude Code is too old', async () => {
         for (const options of [
           { keys: { ...NO_KEYS, settings: [file('user', null, false, true)] } },
+          { keys: { ...NO_KEYS, managedElsewhereStopsHooks: true } }, { preflight: withSafeMode('true') },
           { preflight: { ...READY, harnessVersion: '2.1.294' } }, { preflight: { ...READY, harnessVersion: null } },
         ]) {
           expect(await launched(options)).toEqual(DENIED);
-          expect(await restored(options)).toEqual(DENIED);
+          for (const conversation_empty of [false, true]) expect(await restored(options, { conversation_empty })).toEqual(DENIED);
         }
+      });
+
+      it('gives way to the deny rules when the last managed settings report locks hooks, and holds when it doesn’t', async () => {
+        expect(await launched({ answer: { hooks_locked: true } })).toEqual(DENIED);
+        expect(await launched({ answer: { hooks_locked: false } })).toEqual(gated(DEFAULT_CONFIG, DEFAULT_CONFIG));
+        for (const conversation_empty of [false, true]) {
+          expect(await restored({}, { conversation_empty, hooks_locked: true })).toEqual(DENIED);
+          expect(await restored({}, { conversation_empty, hooks_locked: false })).toEqual(gated(DEFAULT_CONFIG, DEFAULT_CONFIG));
+        }
+      });
+
+      it('holds in a tab whose safe mode variable is off', async () => {
+        for (const value of ['0', 'false', '']) expect(await launched({ preflight: withSafeMode(value) }), value).toEqual(gated(DEFAULT_CONFIG, DEFAULT_CONFIG));
       });
 
       it('writes the helper again before the folder of each start, and fails the start when it can’t', async () => {
@@ -4213,7 +4260,7 @@ describe("a running agent's typing terminal", () => {
     expect(restored.mock.calls).toEqual([[new Date(1_000), 'restored'], [new Date(1_500), 'stopped']]);
     const hook: ClaudeHookSeen = {
       event: 'UserPromptSubmit', notificationType: null, source: null, reason: null, via: null, toolName: null, toolUseId: null,
-      toolCall: null, agentId: null, startedAt: 900, promptHead: 'ts1',
+      toolCall: null, agentId: null, startedAt: 900, promptHead: 'ts1', peerPrompt: false,
     };
     launcher.claudeHook(SESSION, hook);
     launcher.claudeHook(SESSION, { ...hook, agentId: 'a1' });

@@ -1544,7 +1544,7 @@ describe('Send now on an input_not_clear hold', () => {
       const input = counter.promptInput(SESSION, {
         askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], permissionMode: null,
         screenIdleClear: screen.clear && idle, screenGated: true, sinceMarkMs: 0,
-        screenOverKeys: screenOverKeys && listIdle,
+        screenOverKeys: screenOverKeys && listIdle, listedIdle: listIdle && h.state.lastPoll?.waitingFor === null,
       });
       return { input, off: off === null ? {} : { sendNowOff: off } };
     };
@@ -1621,6 +1621,26 @@ describe('Send now on an input_not_clear hold', () => {
     }
     expect(items(h)).toEqual([]);
     expect(h.sidecar.of('writeRecord').at(-1)).toMatchObject({ state: 'written', send_now: false });
+  });
+
+  /* The dialog that holds another session's message, which the user denied
+     with Esc: no hook follows, so the check's list read tells. */
+  it('types an item held on a dialog that only a reminder reported at the first check that lists the writer waiting for nothing', async () => {
+    const h = harness();
+    const { counter, press } = withCounter(h);
+    h.state.lastPoll = { ...IDLE_POLL, waitingFor: 'permission prompt' };
+    counter.claudeHook(SESSION, {
+      event: 'Notification', notificationType: 'permission_prompt', source: null, reason: null, via: null, toolName: null, toolUseId: null,
+      toolCall: null, agentId: null, startedAt: 0, promptHead: null, peerPrompt: false,
+    });
+    await press('\x1b');
+    await heldOnKey(h, 'text', 'dialog');
+    await h.clock.advance(SEND_QUEUE_POLL_MS);
+    expect(items(h)).toEqual([expect.objectContaining({ reason: 'input_not_clear', cause: 'dialog' })]);
+    h.state.lastPoll = IDLE_POLL;
+    await h.clock.advance(SEND_QUEUE_POLL_MS);
+    expect(items(h)).toEqual([]);
+    expect(h.typing.texts.at(-1)).toMatchObject({ sendNow: false, screenOverKeys: false });
   });
 
   it.each(['tray', 'text'] as const)('holds a %s send while a key came 1 s before the click, and keeps it queued with recent_key', async (kind) => {

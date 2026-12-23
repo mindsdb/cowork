@@ -89,6 +89,19 @@ it('names agents, writers and message senders by kind, and tells two Builds on o
     .toEqual(['Build to Review: Status']);
 });
 
+it('names a session Cowork does not host by its own name, even when the user or an agent has that name too', () => {
+  const inbox = snapshot({ work_items: [workItem(1, { title: item.title })], sessions: [
+    agent('r1', workItemUuid(1), { name: 'review-8cb51212', flow_agent: 'review' }),
+  ] });
+  const titles = (sent: object[]) => rows(parseFactorySearchResponse({ results: sent.map(fields => ({ ...message, ...fields })) }).results,
+    'en', undefined, inbox).map(row => row.title);
+  const outside = { recipient_fallback: 'claude_session' };
+  expect(titles([outside, { ...outside, title: 'Ready?' }, { ...outside, recipient_name: 'review-8cb51212' }]))
+    .toEqual(['Build to user: Status', 'Build asked user: Ready?', 'Build to review-8cb51212: Status']);
+  expect(titles([{ recipient_fallback: null }, { recipient_fallback: null, recipient_name: 'review-8cb51212' }]))
+    .toEqual(['Build to you: Status', 'Build to Review: Status']);
+});
+
 it('leaves two projects’ coordinators to their project on the second line', () => {
   const coordinator = (id: string, project: string, launched: string) => agent(id, null, { project_id: project, name: 'coord-' + project, flow_agent: 'coordinator', launched_at: launched });
   const inbox = snapshot({ sessions: [coordinator('c1', 'docs', '2026-12-16T09:00:00Z'), coordinator('c2', 'docs', '2026-12-16T10:00:00Z'),

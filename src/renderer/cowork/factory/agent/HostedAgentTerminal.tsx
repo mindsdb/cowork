@@ -12,6 +12,7 @@ import { ReclaimWorktree, useWorktreeAuthority } from '../start/WorktreeCheck';
 import { AgentTerminal } from './AgentTerminal';
 import { agentFolderLine, agentTopLine, planRestartingLine } from './agentPage';
 import { startAgainFailedLine } from './resumeFailedLine';
+import { tookHeldGo } from './sessionEvents';
 import type { Relaunch } from './useRelaunch';
 import { useSessionEvents } from './useSessionEvents';
 import './agent-page.css';
@@ -118,10 +119,12 @@ export function HostedAgentTerminal({ agent, startAgain, focused, projectId = nu
   const codex = agent.harness === 'codex_tab';
   const name = agentTitle(t, { name: agent.name, flow_agent: agent.flowAgent });
   /* The go that didn't type waits only while the launch it was for runs,
-     and only until that launch's first prompt: a turn that started after
-     the launch's own seq. That prompt, the pasted go or the user's own
-     words, ends the held go (ClaudeRelaunchAnswer.held_plan_go). The
-     Terminal reads the agent's events only while such a go shows. */
+     and only until that launch's first prompt from the user or Cowork: a
+     turn that started after the launch's own seq, other than one another
+     session's message opened (tookHeldGo). That prompt, the pasted go or
+     the user's own words, ends the held go
+     (ClaudeRelaunchAnswer.held_plan_go). The Terminal reads the agent's
+     events only while such a go shows. */
   const untypedGo = agent.running && agent.untypedPlanGo ? agent.untypedPlanGo : null;
   /* Desktop main is starting the agent again for its plan: from before it
      ends the process until the new launch's go typed. The Terminal sends
@@ -130,7 +133,7 @@ export function HostedAgentTerminal({ agent, startAgain, focused, projectId = nu
   const restarting = agent.planRestart ? planRestartingLine(t, name, agent.planRestart) : null;
   const { launchSeq } = agent;
   const events = useSessionEvents(agent.sessionId, { active: untypedGo !== null && launchSeq !== undefined, recordsDeleted: null, store: null });
-  const prompted = launchSeq !== undefined && events.events.some(event => event.kind === 'turn.started' && event.seq > launchSeq);
+  const prompted = launchSeq !== undefined && tookHeldGo(events.events, launchSeq);
   return <>
     {codex && startAgain && <TrustStep startAgain={startAgain} hooksNotListed={agent.hooksNotListed === true}
       noWriteAsks={agent.noWriteAsks === true} resumes={agent.resumesConversation === true} />}

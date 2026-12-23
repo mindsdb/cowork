@@ -47,6 +47,7 @@ import { HostedAgentComposer } from '../agent/HostedAgentComposer';
 import { HostedAgentLine, TrustStep } from '../agent/HostedAgentTerminal';
 import { useKeptTerminal } from '../agent/keptTerminals';
 import { agentExit } from '../agent/agentExit';
+import { tookHeldGo } from '../agent/sessionEvents';
 import { showSession, useHostedAgent } from '../agent/useHostedAgent';
 import { useRelaunch } from '../agent/useRelaunch';
 import { useSessionEvents } from '../agent/useSessionEvents';
@@ -161,11 +162,12 @@ function SessionWindow({ item, agent, view, active, focused = true, load, models
      takes none of the user's keys (HostedAgentInfo.planRestart). */
   const restarting = hosted?.planRestart ? planRestartingLine(t, title, hosted.planRestart) : null;
   /* A plan's go that main didn't type waits, with Copy, while the launch it
-     was for runs and until that launch's first prompt. */
+     was for runs and until that launch's first prompt from the user or
+     Cowork (tookHeldGo). */
   const untypedGo = hosted?.running && hosted.untypedPlanGo ? hosted.untypedPlanGo : null;
   const launchSeq = hosted?.launchSeq;
   const goEvents = useSessionEvents(sessionId, { active: untypedGo !== null && launchSeq !== undefined, recordsDeleted: null, store: null });
-  const prompted = launchSeq !== undefined && goEvents.events.some(event => event.kind === 'turn.started' && event.seq > launchSeq);
+  const prompted = launchSeq !== undefined && tookHeldGo(goEvents.events, launchSeq);
   const pickHint = hosted?.harness === 'codex_tab' && hosted.running && hosted.pickHint ? hosted.pickHint : null;
 
   /* The pickers' catalog, as the chats' props take it. */

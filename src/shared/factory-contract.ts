@@ -250,6 +250,10 @@ export interface FactoryMessageHit extends SearchRecord {
   readonly sender_id: string;
   readonly sender_name: string;
   readonly recipient_name: string | null;
+  /* 'claude_session' when recipient_name names a Claude Code session Cowork
+     doesn't host, which can hold any name, 'user' included. Null for the user
+     and for an agent. */
+  readonly recipient_fallback?: 'claude_session' | null;
   readonly work_item_title: string | null;
   readonly created_at: string;
 }
@@ -1157,6 +1161,12 @@ export interface GoCheckPick {
      disableSideloadFlags, so the launch leaves out --plugin-dir and
      --mcp-config. */
   readonly sideload_locked: boolean;
+  /* Whether the last managed_settings_resolved the user received whole stops
+     the hooks a launch passes, by the rule of stopsHooks() in
+     src/main/factory/permission-keys.ts for the three managed keys, so the
+     launch refuses SendMessage by rule in place of the send gate. False for
+     a Codex agent. */
+  readonly hooks_locked: boolean;
   readonly factory_plugin_enabled?: boolean | null;
   /* Mirrored as GoCheckAnswer.extra_folders in cowork-server's
      cowork/factory/contract.py. The Project's extra folders, each an absolute
@@ -1517,6 +1527,8 @@ interface RelaunchAnswerFields {
   /* As GoCheckPick's, read again at the relaunch. The launcher reads it for
      a Claude Code agent only. */
   readonly sideload_locked: boolean;
+  /* As GoCheckPick's, read again at the relaunch. */
+  readonly hooks_locked: boolean;
   readonly factory_plugin_enabled?: boolean | null;
 }
 
