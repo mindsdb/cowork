@@ -7,6 +7,8 @@
 
 // The error a turn ends with when it was stopped.
 export const TURN_STOPPED = 'The task was stopped.';
+// The error a queued message's turn ends with when the chat couldn't send it.
+export const TURN_NOT_SENT = 'not sent';
 
 const waiters = new Set();
 

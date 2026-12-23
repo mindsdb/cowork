@@ -1,7 +1,7 @@
 import ProjectPicker from './components/ProjectPicker';
 import { diagnostic } from '../../shared/diagnostics';
 import { planFailureFields } from './lib/subscriptionPlan';
-import { deckCopyLineKey, parseDeckCopyPrompt } from './lib/deckExport';
+import { deckCopyLineKey, deckCopySend, parseDeckCopyPrompt } from './lib/deckExport';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import Ico from './components/Icons';
@@ -257,8 +257,9 @@ import {
   approveCardsForPerson, browserApprovalIds, declineBrowserApproval, isAutoApprovedCard,
 } from './lib/browserApproval';
 import { forgetLegacyBrowserPrefs, setBrowserSettingSaver, syncBrowserPrefs } from './lib/browserPrefs';
-import { reportTurnEnd, TURN_STOPPED, waitForTurnEnd } from './lib/voice/turnEnds';
+import { reportTurnEnd, TURN_NOT_SENT, TURN_STOPPED, waitForTurnEnd } from './lib/voice/turnEnds';
 import { operatorCallRow, sendDevText } from './lib/voice/devText';
+import { isWatched, queueChanged, reportQueueDropped, reportQueueNotSent } from './lib/queueDrops';
 import { SharedArtifactPreview } from './components/artifact/SharedArtifactPreview';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 
@@ -400,7 +401,10 @@ export function pendingQuestionFor(steps) {
  * back to the user to decide.
  */
 export function drainQueueToInput(queued) {
-  return (queued || []).map((m) => m.text).filter(Boolean).join('\n');
+  // A deck's Export copy the app sent is its own request, not the person's
+  // words: it ends as not made, and its instructions never reach the composer.
+  // One the person pasted comes back like anything they typed.
+  return (queued || []).map((m) => m.text).filter((text) => text && !(parseDeckCopyPrompt(text) && isWatched(text))).join('\n');
 }
 
 /**
@@ -1859,6 +1863,8 @@ function AppCore() {
   const updateMessageQueue = (update) => {
     setMessageQueue(update);
     messageQueueRef.current = update(messageQueueRef.current);
+    // What it holds now, for a background send still waiting (a deck's Export copy).
+    queueChanged(Object.values(messageQueueRef.current || {}).flat().map((item) => item?.text));
     // A message the voice call waits on that left the queue without running.
     callQueueWatchRef.current.sweep(messageQueueRef.current);
   };
@@ -1902,6 +1908,7 @@ function AppCore() {
   // whatever follows them to their turn (queueWatch) stops waiting.
   const dropQueueOf = (taskId) => {
     if (!messageQueueRef.current[taskId]) return;
+    reportQueueDropped(taskId, messageQueueRef.current[taskId]);
     updateMessageQueue((prev) => {
       const next = { ...prev };
       delete next[taskId];
@@ -1924,6 +1931,7 @@ function AppCore() {
     const queued = messageQueueRef.current[taskId] || [];
     const item = queued.find((q) => q.id === itemId);
     removeFromQueue(taskId, itemId);
+    if (item) reportQueueDropped(taskId, [item]);
     if (item?.holdsOptimistic && !hasLiveTurnHere(taskId)
       && !queued.some((q) => q.id !== itemId && q.holdsOptimistic)) {
       clearOptimisticConversation(taskId);
@@ -2038,7 +2046,20 @@ function AppCore() {
     // Clear under the key the messages are filed under, but redirect to the
     // conversation the task is known by now — see planQueueDrain. Only the
     // items handed back: an add-on still waiting on its request stays.
-    plan.itemIds.forEach((itemId) => removeFromQueue(plan.queueTaskId, itemId));
+    reportQueueDropped(
+      plan.queueTaskId,
+      (messageQueueRef.current[plan.queueTaskId] || []).filter((item) => plan.itemIds.includes(item.id)),
+    );
+    // In one change, as Stop does: whatever follows these items sees them leave together.
+    updateMessageQueue((prev) => {
+      const arr = (prev[plan.queueTaskId] || []).filter((q) => !plan.itemIds.includes(q.id));
+      const next = { ...prev };
+      if (arr.length === 0) delete next[plan.queueTaskId];
+      else next[plan.queueTaskId] = arr;
+      return next;
+    });
+    // Nothing to hand back (only a deck's Export copy was queued): the composer stays as it is.
+    if (!plan.text && plan.attachments.length === 0) return;
     composerRedirectBumpRef.current += 1;
     // Only the newly restored batch, and only under this task's key — never
     // accumulated (that re-injects an earlier drain's text) and never into a
@@ -2225,6 +2246,7 @@ function AppCore() {
       else delete next[cidToCancel];
       return next;
     };
+    reportQueueDropped(cidToCancel, (messageQueueRef.current[cidToCancel] || []).filter((item) => queuedAtClick.has(item.id)));
     // The drain below reads messageQueueRef before the state→ref effect runs.
     updateMessageQueue(withoutQueuedAtClick);
 
@@ -5289,6 +5311,9 @@ function AppCore() {
   // left the composer sits `queued` forever, polling, showing "Agent is
   // thinking…" for a turn that will never run.
   const handleSendInTask = async (text, queuedAttachments = null, opts = {}) => {
+    // A deck's Export copy is sent the same way from every surface.
+    const copySend = deckCopySend(text, queuedAttachments, opts);
+    if (copySend) return handleSendInTask(text, copySend.attachments, copySend.opts);
     // opts.targetTask lets the queue drain re-send to a specific task the
     // user may not currently be viewing (ENG-1378); a fresh composer send
     // defaults to the task on screen. opts.output and opts.docRequest are
@@ -6571,7 +6596,10 @@ function AppCore() {
       ...(next.origin === 'voice' ? { origin: 'voice' } : {}),
     })).then((sent) => {
       // Nothing ran: whatever follows this item to its turn's end (queueWatch) stops waiting.
-      if (sent === false) reportTurnEnd([taskId], { error: 'not sent' });
+      if (sent === false) {
+        reportTurnEnd([taskId], { error: TURN_NOT_SENT });
+        reportQueueNotSent(next.text);
+      }
     }).catch(() => {
       enqueueMessage(taskId, next.text, next.attachments || [], next.disabledConnections || [], docChoices);
     });

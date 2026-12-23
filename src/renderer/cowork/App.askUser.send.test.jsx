@@ -146,6 +146,7 @@ import {
 } from './components/datavault/formStore';
 import { FINISHED_SEEN_KEY } from './lib/finishedTasks';
 import { __resetDraftsForTests } from './lib/draftStore';
+import { deckCopyPrompt } from './lib/deckExport';
 import { MINDSHUB_AIR_MODEL_ID } from './lib/modelCatalog';
 
 const actual = await vi.importActual('./api');
@@ -323,6 +324,23 @@ describe('composer send while a question is pending', () => {
     expect(spies.streamMessage).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(composer.value).toBe(''));
     expect(screen.queryByLabelText('Remove from queue')).toBeNull();
+  });
+
+  it('never takes a deck\'s Export copy request as the answer: it waits for its own turn', async () => {
+    const user = userEvent.setup();
+    const composer = await openTask(user);
+
+    await send(user, composer, 'first message');
+    await emit(ASK_EVENT);
+
+    const copy = deckCopyPrompt({ slug: 'retro-cccccccc' }, 'pptx');
+    await user.click(composer);
+    await user.paste(copy);
+    await user.keyboard('{Enter}');
+
+    expect(spies.submitAnswer).not.toHaveBeenCalled();
+    expect(await screen.findByLabelText('Remove from queue')).toBeInTheDocument();
+    expect(spies.streamMessage).toHaveBeenCalledTimes(1);
   });
 
   it('falls through to a normal send when the question is already gone', async () => {

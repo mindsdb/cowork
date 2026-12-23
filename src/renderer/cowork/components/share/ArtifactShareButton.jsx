@@ -40,7 +40,7 @@ const openedRequests = new WeakSet();
  */
 export function ArtifactShareButton({
   controller: pub, title, disabled = false, disabledReason = '', followsEdits = false,
-  openRequest = null, onRequestClosed, chooseSignal = 0, headerAction = null,
+  openRequest = null, onRequestClosed, chooseSignal = 0, headerAction = null, topNotice = null,
 }) {
   const [fromRequest, setFromRequest] = useState(() => !!openRequest && !disabled && !openedRequests.has(openRequest));
   const [open, setOpen] = useState(fromRequest);
@@ -106,7 +106,7 @@ export function ArtifactShareButton({
         disabledReason={disabledReason}
         onClick={openDialog}
       />
-      {open && <ArtifactShareDialog pub={pub} title={title} followsEdits={followsEdits} headerAction={headerAction} onClose={close} />}
+      {open && <ArtifactShareDialog pub={pub} title={title} followsEdits={followsEdits} headerAction={headerAction} topNotice={topNotice} onClose={close} />}
     </>
   );
 }
@@ -159,7 +159,7 @@ export function useArtifactAudience(artifact, { enabled }) {
 
 /* The read-only dialog: how the artifact is shared, and, for a member of
    its organization, with whom and as what. */
-function SharedArtifactDialog({ artifact, title, yourRole, headerAction, onClose }) {
+function SharedArtifactDialog({ artifact, title, yourRole, headerAction, topNotice = null, onClose }) {
   const { t } = useTranslation('artifacts');
   const { status, view, retry } = useArtifactAudience(artifact, { enabled: true });
   const orgName = useSharingOrgName(true);
@@ -176,6 +176,7 @@ function SharedArtifactDialog({ artifact, title, yourRole, headerAction, onClose
       onRetry={retry}
       value={value}
       headerAction={headerAction}
+      topNotice={topNotice}
       copyLink={artifact?.publishedUrl && view && (
         <CopyLinkButton
           url={artifact.publishedUrl}
@@ -202,7 +203,7 @@ function SharedArtifactDialog({ artifact, title, yourRole, headerAction, onClose
  * Someone else's shared artifact: "Shared", opening the read-only dialog.
  * `yourRole` is the caller's own role (the workspace's capabilities).
  */
-export function SharedArtifactButton({ artifact, title, yourRole = null, headerAction = null }) {
+export function SharedArtifactButton({ artifact, title, yourRole = null, headerAction = null, topNotice = null }) {
   const { t } = useTranslation('artifacts');
   const [open, setOpen] = useState(false);
   const state = artifactShareState(artifact, { orgSharing: true, audienceKnown: false });
@@ -217,7 +218,7 @@ export function SharedArtifactButton({ artifact, title, yourRole = null, headerA
         data-testid="shared-with-trigger"
         onClick={() => setOpen(true)}
       />
-      {open && <SharedArtifactDialog artifact={artifact} title={title} yourRole={yourRole} headerAction={headerAction} onClose={() => setOpen(false)} />}
+      {open && <SharedArtifactDialog artifact={artifact} title={title} yourRole={yourRole} headerAction={headerAction} topNotice={topNotice} onClose={() => setOpen(false)} />}
     </>
   );
 }

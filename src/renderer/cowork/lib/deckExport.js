@@ -106,6 +106,26 @@ export function parseDeckCopyPrompt(content) {
 }
 
 /**
+ * How a copy request must be sent, whichever surface sends it: a turn of its
+ * own, never the answer to the agent's question nor an add-on to the running
+ * turn, and without the composer's staged files or the doc beside the chat.
+ * Null when `text` isn't a copy request, or its send already says so.
+ *
+ * @param {unknown} text
+ * @param {unknown[] | null | undefined} attachments
+ * @param {{ skipPendingAnswer?: boolean, docContext?: unknown }} opts
+ * @returns {{ attachments: unknown[], opts: object } | null}
+ */
+export function deckCopySend(text, attachments, opts) {
+  if (!parseDeckCopyPrompt(text)) return null;
+  if (attachments != null && opts.skipPendingAnswer && opts.docContext !== undefined) return null;
+  return {
+    attachments: attachments ?? [],
+    opts: { ...opts, skipPendingAnswer: true, docContext: opts.docContext === undefined ? null : opts.docContext },
+  };
+}
+
+/**
  * The chat-namespace key of the short line a copy request shows as, in its
  * turn and as the title of a chat it starts.
  *
@@ -123,9 +143,9 @@ const SLIDES_LINK = /https:\/\/docs\.google\.com\/presentation\/d\/([A-Za-z0-9_-
  * chat). The copy is `pending` until its prompt is in the chat (a busy chat
  * queues it) and that turn has replied and stopped. Then `ready` carries the
  * last .pptx the turn produced or changed (an update to an earlier copy shows
- * as a card too), `failed` is a turn that ended on an error, and `done` a turn
- * that ended with no .pptx: an answer instead of a file, or a copy the agent
- * judged already up to date. A `done` turn that isn't waiting on a question
+ * as a card too), `failed` a turn that ended with no .pptx on an error or a
+ * Stop, and `done` one that ended with no .pptx otherwise: an answer instead
+ * of a file, or a copy the agent judged already up to date. A `done` turn that isn't waiting on a question
  * carries `earlier`, the file an earlier request for this deck made, for the
  * caller to offer only if it is still current (currentEarlierCopy).
  * `slidesUrl` is the Google Slides file the turn's replies link to, rebuilt
@@ -166,25 +186,32 @@ export function deckCopyOutcome(messages, prompt, before) {
   let asking = false;
   let card = null;
   let failed = false;
+  let stopped = false;
   let replied = false;
   let slidesUrl = '';
-  for (const message of list.slice(start + 1)) {
-    if (message?.role === 'user') break;
+  const after = list.slice(start + 1);
+  const next = after.findIndex((message) => message?.role === 'user');
+  const turn = next < 0 ? after : after.slice(0, next);
+  for (const message of turn) {
     if (message?.role === '_streaming') return { status: 'pending', running: true };
     // The chat ends a turn with provider_required instead of a reply when no model is set up.
     if (message?.role === 'error' || message?.role === 'provider_required') failed = true;
     if (message?.role === 'assistant') {
       replied = true;
+      if (message.incompleteReason === 'user_stopped') stopped = true;
       const id = SLIDES_LINK.exec(textOf(message))?.[1];
       if (id) slidesUrl = `https://docs.google.com/presentation/d/${id}/edit`;
     }
     card = lastPptxCard(message) || card;
     asking = asking || (message?.steps || []).some((step) => step?.badge === 'AskUser' && step.data?.answer == null && step.status !== 'completed');
   }
-  if (!replied && !failed) return { status: 'pending', running: true };
+  // No reply yet: still running, unless a later message shows the turn ended
+  // without one (stopped before its first word).
+  if (!replied && !failed) return next >= 0 ? { status: 'failed' } : { status: 'pending', running: true };
   const link = slidesUrl ? { slidesUrl } : {};
+  // A Stop that came after the file was written still leaves a usable copy.
   if (card) return { status: 'ready', card, ...link };
-  if (failed) return { status: 'failed', ...link };
+  if (failed || stopped) return { status: 'failed', ...link };
   return { status: 'done', ...link, ...(earlier && !asking ? { earlier } : {}) };
 }
 
@@ -231,4 +258,251 @@ function lastPptxCard(message) {
     if (step?.badge === 'Artifact' && ext === 'pptx') card = step.data;
   }
   return card;
+}
+
+/** The formats an agent makes, in menu order. @type {DeckExportFormat[]} */
+export const AGENT_DECK_EXPORTS = ['pptx', 'google-slides'];
+
+/**
+ * A copy the viewer asked for, kept per deck so a reload or a later visit
+ * finds it: `running` until its turn ends, then how it ended.
+ *
+ * @typedef {{
+ *   format: DeckExportFormat,
+ *   status: 'running' | 'ready' | 'failed' | 'done',
+ *   prompt: string,
+ *   before: number,
+ *   chatId?: string,
+ *   startedAt: number,
+ *   entry?: string,
+ *   page?: string,
+ *   started?: boolean,
+ *   finishedAt?: number,
+ *   card?: { slug?: string, mtime?: unknown } | null,
+ *   slidesUrl?: string,
+ *   result?: DeckCopyResult | null,
+ * }} DeckCopyRecord
+ *
+ * The message a finished copy leaves, until it is used or closed: a key in
+ * the `artifacts` namespace's deckExport group, its tone, and what its
+ * buttons act on.
+ *
+ * @typedef {{
+ *   text: string,
+ *   tone: 'info' | 'success' | 'error',
+ *   at: number,
+ *   card?: object | null,
+ *   slidesUrl?: string,
+ *   retry?: DeckExportFormat,
+ *   dismissed?: boolean,
+ * }} DeckCopyResult
+ */
+
+const STORE_PREFIX = 'cowork.deckCopies.';
+/** What this visit wrote where storage refused it, by deck. */
+const memory = new Map();
+const copyListeners = new Set();
+const snapshots = new Map();
+/** Records older than this are dropped when read: the chat holds them anyway. */
+const RECORD_TTL_MS = 30 * 24 * 60 * 60_000;
+
+function store() {
+  try {
+    return typeof window !== 'undefined' ? window.localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The deck's kept copies by format. Anything unreadable or expired is left
+ * out, so a bad entry only costs the Ready state, never the menu.
+ *
+ * @param {string} deckId
+ * @param {number} [now]
+ * @returns {Partial<Record<DeckExportFormat, DeckCopyRecord>>}
+ */
+export function readDeckCopies(deckId, now = Date.now()) {
+  if (!deckId) return {};
+  let parsed;
+  try {
+    parsed = JSON.parse(store()?.getItem(STORE_PREFIX + deckId) || memory.get(deckId) || '{}');
+  } catch {
+    try {
+      parsed = JSON.parse(memory.get(deckId) || '{}');
+    } catch {
+      return {};
+    }
+  }
+  /** @type {Partial<Record<DeckExportFormat, DeckCopyRecord>>} */
+  const out = {};
+  for (const format of AGENT_DECK_EXPORTS) {
+    const record = parsed?.[format];
+    if (!record || typeof record !== 'object' || typeof record.prompt !== 'string') continue;
+    if (!['running', 'ready', 'failed', 'done'].includes(record.status)) continue;
+    const startedAt = Number(record.startedAt);
+    if (!Number.isFinite(startedAt) || now - startedAt > RECORD_TTL_MS) continue;
+    out[format] = { ...record, format, startedAt, before: Number(record.before) || 0 };
+  }
+  return out;
+}
+
+/**
+ * Keeps the deck's copies; an empty set removes the entry. Storage that
+ * refuses (full, private mode) leaves the copies for this visit only.
+ *
+ * @param {string} deckId
+ * @param {Partial<Record<DeckExportFormat, DeckCopyRecord>>} copies
+ */
+export function writeDeckCopies(deckId, copies) {
+  if (!deckId) return;
+  const keep = Object.fromEntries(Object.entries(copies || {}).filter(([, record]) => record));
+  const empty = Object.keys(keep).length === 0;
+  memory.delete(deckId);
+  try {
+    const target = store();
+    if (!target) throw new Error('no storage');
+    if (empty) target.removeItem(STORE_PREFIX + deckId);
+    else target.setItem(STORE_PREFIX + deckId, JSON.stringify(keep));
+  } catch {
+    // Not kept past this visit, but still shown in it.
+    if (!empty) memory.set(deckId, JSON.stringify(keep));
+  }
+  for (const listener of [...copyListeners]) listener();
+}
+
+/**
+ * Listens for changes to every deck's kept copies, in this tab and (through the
+ * storage event) in this browser's other tabs.
+ *
+ * @param {() => void} listener
+ */
+export function subscribeDeckCopies(listener) {
+  copyListeners.add(listener);
+  const fromOtherTab = (event) => {
+    if (!event.key || event.key.startsWith(STORE_PREFIX)) listener();
+  };
+  if (typeof window !== 'undefined') window.addEventListener('storage', fromOtherTab);
+  return () => {
+    copyListeners.delete(listener);
+    if (typeof window !== 'undefined') window.removeEventListener('storage', fromOtherTab);
+  };
+}
+
+/**
+ * The deck's kept copies as one object that stays the same while they do,
+ * for useSyncExternalStore.
+ *
+ * @param {string} deckId
+ * @returns {Partial<Record<DeckExportFormat, DeckCopyRecord>>}
+ */
+export function deckCopiesSnapshot(deckId) {
+  let stored = '';
+  try {
+    stored = store()?.getItem(STORE_PREFIX + deckId) || '';
+  } catch {
+    // Unreadable storage: what this visit wrote, below.
+  }
+  const raw = stored || memory.get(deckId) || '';
+  const cached = snapshots.get(deckId);
+  if (cached && cached.raw === raw) return cached.copies;
+  const copies = raw ? readDeckCopies(deckId) : {};
+  snapshots.set(deckId, { raw, copies });
+  return copies;
+}
+
+/**
+ * Changes the deck's kept copies from what is kept now.
+ *
+ * @param {string} deckId
+ * @param {(copies: Partial<Record<DeckExportFormat, DeckCopyRecord>>) => Partial<Record<DeckExportFormat, DeckCopyRecord>>} change
+ */
+export function updateDeckCopies(deckId, change) {
+  writeDeckCopies(deckId, change(deckCopiesSnapshot(deckId)));
+}
+
+/**
+ * Whether a finished copy is newer than the deck's last change, from the
+ * server's list (both file times in whole seconds). A copy the list doesn't
+ * hold falls back to when its turn ended. Unknown deck time is not current:
+ * Ready must never offer a copy of an older deck.
+ *
+ * @param {DeckCopyRecord} record
+ * @param {Array<{ slug?: string, mtime?: unknown }> | null | undefined} artifacts
+ * @param {string} deckSlug
+ */
+export function deckCopyIsCurrent(record, artifacts, deckSlug) {
+  const list = Array.isArray(artifacts) ? artifacts : [];
+  const deckAt = Number(list.find((item) => item?.slug === deckSlug)?.mtime);
+  if (!Number.isFinite(deckAt) || deckAt <= 0) return false;
+  const slug = record?.card?.slug;
+  const listed = slug ? list.find((item) => item?.slug === slug) : null;
+  if (slug && !listed) return false;
+  const copyAt = listed ? Number(listed.mtime) : Number(record?.finishedAt) / 1000;
+  return Number.isFinite(copyAt) && copyAt > deckAt;
+}
+
+/**
+ * What one PowerPoint or Google Slides row says and does, in menu order of
+ * precedence: the copy being made, the other format waiting behind it, a
+ * current copy, one that didn't finish, Drive to connect, a busy chat, or
+ * Make.
+ *
+ * @param {{
+ *   format: DeckExportFormat,
+ *   making: DeckExportFormat | null,
+ *   record?: DeckCopyRecord | null,
+ *   current: boolean,
+ *   driveConnected: boolean,
+ *   chatBusy: boolean,
+ * }} input
+ * @returns {'making' | 'waiting' | 'ready' | 'failed' | 'nodrive' | 'busy' | 'new'}
+ */
+export function deckRowState({ format, making, record, current, driveConnected, chatBusy }) {
+  if (making === format) return 'making';
+  if (making) return 'waiting';
+  if (record?.status === 'ready' && current && (format === 'pptx' ? record.card : record.slidesUrl)) {
+    return 'ready';
+  }
+  if (record?.status === 'failed') return 'failed';
+  if (format === 'google-slides' && !driveConnected) return 'nodrive';
+  if (chatBusy) return 'busy';
+  return 'new';
+}
+
+/**
+ * How a finished copy is kept, from its turn's outcome: the records to
+ * change and the message it leaves. Google Slides that ended without a link
+ * reached no Drive, and the skill delivered the PowerPoint instead, which is
+ * kept as the PowerPoint's copy.
+ *
+ * @param {DeckCopyRecord} record
+ * @param {{ status: string, card?: object | null, slidesUrl?: string }} outcome
+ * @param {number} now
+ * @returns {Partial<Record<DeckExportFormat, DeckCopyRecord>>}
+ */
+export function settleDeckCopy(record, outcome, now) {
+  const base = { ...record, finishedAt: now };
+  const card = outcome.card || null;
+  if (record.format === 'google-slides' && outcome.slidesUrl) {
+    return {
+      'google-slides': {
+        ...base, status: 'ready', card, slidesUrl: outcome.slidesUrl,
+        result: { text: 'readyGoogleSlides', tone: 'success', at: now, card, slidesUrl: outcome.slidesUrl },
+      },
+    };
+  }
+  if (outcome.status === 'ready') {
+    if (record.format === 'google-slides') {
+      return {
+        'google-slides': { ...base, status: 'failed', result: { text: 'slidesNotMade', tone: 'success', at: now, card } },
+        pptx: { ...base, format: 'pptx', status: 'ready', card, result: null },
+      };
+    }
+    return { pptx: { ...base, status: 'ready', card, result: { text: 'readyPptx', tone: 'success', at: now, card } } };
+  }
+  if (outcome.status === 'failed') {
+    return { [record.format]: { ...base, status: 'failed', result: { text: 'failed', tone: 'error', at: now, retry: record.format } } };
+  }
+  return { [record.format]: { ...base, status: 'done', result: { text: 'inChat', tone: 'info', at: now } } };
 }

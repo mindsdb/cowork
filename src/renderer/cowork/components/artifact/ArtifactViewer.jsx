@@ -1928,8 +1928,10 @@ export function ArtifactViewer({
   // Universal "save to disk" — type-agnostic stream with
   // Content-Disposition: attachment, through the serve URL on desktop or the
   // authenticated draft URL on an org deployment (ENG-2044).
-  const onDownload = async () => {
-    if (!(await downloadArtifactFile(artifact, { actionPath, entry: 'viewer' }))) {
+  // `exportFrom` names a deck menu's way in; a button's click event is not one.
+  const onDownload = async (exportFrom) => {
+    const from = typeof exportFrom === 'string' ? exportFrom : '';
+    if (!(await downloadArtifactFile(artifact, { actionPath, entry: 'viewer', exportFrom: from }))) {
       setErr(downloadUnavailableMessage(disabledReason || t('viewer.noDownload')));
     }
   };

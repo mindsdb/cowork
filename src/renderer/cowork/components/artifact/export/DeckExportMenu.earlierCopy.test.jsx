@@ -17,7 +17,7 @@ vi.mock('../../../lib/analytics', () => ({ trackDataSourceConnected: vi.fn() }))
 vi.mock('../../../lib/artifactShareAnalytics', () => ({ reportDownloaded: vi.fn() }));
 vi.mock('../../../lib/artifactDownload', () => ({ saveArtifactFile: vi.fn(async () => true) }));
 
-import { DeckExportMenu } from './DeckExportMenu';
+import { DeckExportMenu, DeckExportResult } from './DeckExportMenu';
 import { useDeckExport } from './useDeckExport';
 import { deckCopyPrompt } from '../../../lib/deckExport';
 import { ConversationTranscriptsContext } from '../../../lib/chatTranscriptContext';
@@ -39,7 +39,12 @@ function Viewer({ artifact, viewer, startCopy }) {
     artifact, workspace: { capabilities: { deckExports: ALL } }, iframeRef: { current: { contentWindow: { postMessage() {} } } },
     chatLive: false, chatMessages: viewer, canStartCopy: true, startCopy, countInChat: () => 0,
   });
-  return <DeckExportMenu {...deck} />;
+  return (
+    <>
+      <DeckExportMenu deck={deck} entry="share" />
+      <DeckExportResult notice={deck.notice} onClose={deck.dismissNotice} />
+    </>
+  );
 }
 const sendTo = (count) => vi.fn(async (_p, { recount, onTarget }) => { recount(count); onTarget('chat-1'); return true; });
 async function pick(label) {
@@ -51,7 +56,7 @@ const prompt = deckCopyPrompt(A, 'pptx');
 const before = [{ role: 'user', content: prompt }, { role: 'assistant', steps: [{ badge: 'Artifact', data: pptx }] }];
 const said = { role: 'assistant', content: 'The copy is already up to date.' };
 
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => { cleanup(); vi.clearAllMocks(); window.localStorage.clear(); });
 
 describe('the earlier copy a copy turn left alone', () => {
   it('is judged against the deck the copy was asked for, though the viewer shows another', async () => {
@@ -63,10 +68,11 @@ describe('the earlier copy a copy turn left alone', () => {
     rerender(<Harness artifact={A} chat={[...before, { role: 'user', content: prompt }, { role: '_streaming' }]} startCopy={send} />);
     rerender(<Harness artifact={B} chat={[...before, { role: 'user', content: prompt }, { role: '_streaming' }]} startCopy={send} />);
     rerender(<Harness artifact={B} chat={[...before, { role: 'user', content: prompt }, said]} startCopy={send} />);
-    await waitFor(() => expect(mocks.fetchArtifacts).toHaveBeenCalledWith({ projectId: 'p1' }));
-    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    // Another deck shown: its menu offers its own copies, not this one's.
+    expect(screen.getByRole('button', { name: /^Export/ })).toBeInTheDocument();
     rerender(<Harness artifact={A} chat={[...before, { role: 'user', content: prompt }, said]} startCopy={send} />);
     await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/See this deck's chat/));
+    expect(mocks.fetchArtifacts).toHaveBeenCalledWith({ projectId: 'p1' });
     expect(screen.queryByRole('button', { name: 'Download' })).toBeNull();
   });
 
@@ -80,7 +86,7 @@ describe('the earlier copy a copy turn left alone', () => {
     await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/See this deck's chat/));
   });
 
-  it("doesn't replace a new copy's progress when its check ends late", async () => {
+  it('stays Making… while the earlier copy is checked, then offers it', async () => {
     let release;
     mocks.fetchArtifacts.mockImplementation(() => new Promise((resolve) => {
       release = () => resolve([{ ...A, mtime: 1000 }, { ...pptx, mtime: 1200 }]);
@@ -91,10 +97,10 @@ describe('the earlier copy a copy turn left alone', () => {
     rerender(<Harness artifact={A} chat={[...before, { role: 'user', content: prompt }, { role: '_streaming' }]} startCopy={send} />);
     rerender(<Harness artifact={A} chat={[...before, { role: 'user', content: prompt }, said]} startCopy={send} />);
     await waitFor(() => expect(mocks.fetchArtifacts).toHaveBeenCalled());
-    await pick('PowerPoint');
-    await waitFor(() => expect(screen.getByRole('button', { name: /Making PowerPoint/ })).toBeInTheDocument());
-    await act(async () => { release(); await Promise.resolve(); await Promise.resolve(); });
-    expect(screen.getByRole('status').textContent).not.toMatch(/PowerPoint ready/);
     expect(screen.getByRole('button', { name: /Making PowerPoint/ })).toBeInTheDocument();
+    expect(send).toHaveBeenCalledTimes(1);
+    await act(async () => { release(); await Promise.resolve(); await Promise.resolve(); });
+    await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/PowerPoint ready/));
+    expect(screen.getByRole('button', { name: /^Export/ })).toBeInTheDocument();
   });
 });
