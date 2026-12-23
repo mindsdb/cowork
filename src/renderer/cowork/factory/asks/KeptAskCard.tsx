@@ -32,7 +32,7 @@ import { answerFactoryKeptAsk } from '../../../platform/host';
 import { FAILURE_LINES, REASON_LINES, REFUSAL_LINES, type SendFailure } from '../queue/queueModel';
 import type { Translate } from '../inbox/inboxLabels';
 import { LegendText, OptionText, optionNaming } from './AskText';
-import { AskDetails, AskRow, AskRowActions, AskRowIcon, DetailsActions, useKeptContent } from './AskRow';
+import { AskDetails, AskRow, AskRowIcon, DetailsActions, useKeptContent } from './AskRow';
 import type { AskCardProps } from './FactoryAskCard';
 import { keptAnswerItems, keptAnswersValid, keptTypedChars } from './keptAnswers';
 import { PlanBox } from './PlanAsk';
@@ -208,8 +208,8 @@ function KeptBody({ ask, kept, agent, onAnswer, onErrorChange, layout, label, li
   const actions: ActionBarProps = {};
   if (answering) {
     actions.primary = { label: t('asks.sendAnswer'), disabled: !canClick || !answerReady, onClick: () => sendLine({ decision: 'answer', answers }) };
-    actions.secondary = askAgain;
-    actions.tertiary = dismissAction;
+    actions.secondary = askAgain && { ...askAgain, outlined: true };
+    actions.overflow = dismissAction ? [dismissAction] : [];
   } else if (clickable) {
     actions.primary = askAgain;
     actions.secondary = dismissAction && { ...dismissAction, outlined: true };
@@ -310,20 +310,15 @@ function KeptBody({ ask, kept, agent, onAnswer, onErrorChange, layout, label, li
     /* A row takes the clicks that need nothing typed. Answer opens Details,
        where the question's fields and Send answer wait, as a live
        question's row does. */
-    const buttons = errorText !== null
-      ? retry && <Button size="sm" disabled={busy} onClick={() => void lastClick.current?.()}>{t('asks.rows.retry')}</Button>
-      : <>
-        {answering
-          ? <AskRowActions actions={{ secondary: askAgain }} primary={false} secondary />
-          : <AskRowActions actions={actions} primary secondary />}
-        {answering && <Button size="sm" variant="primary" onClick={() => setDetailsOpen(true)}>{t('asks.rows.answer')}</Button>}
-      </>;
+    const rowActions = errorText !== null ? {} : answering ? { ...actions, primary: null } : actions;
     const tone = errorText !== null ? 'error' : 'ask';
     return <>
       <AskRow tone={tone} icon={<AskRowIcon kind={shownKind(ask)} tone={tone} />} kind={rowKind} text={rowText} title={rowTitle}
         note={errorText === null && status !== null ? <span className="factory-ask-row__state">{status}</span> : undefined}
-        onDetails={() => setDetailsOpen(true)} data={{ ...cardIdentity, 'data-factory-ask-kind': ask.kind }}>
-        {buttons}
+        actions={rowActions} onDetails={() => setDetailsOpen(true)} data={{ ...cardIdentity, 'data-factory-ask-kind': ask.kind }}>
+        {errorText !== null
+          ? retry && <Button size="sm" disabled={busy} onClick={() => void lastClick.current?.()}>{t('asks.rows.retry')}</Button>
+          : answering && <Button size="sm" variant="primary" onClick={() => setDetailsOpen(true)}>{t('asks.rows.answer')}</Button>}
       </AskRow>
       <AskDetails open={detailsOpen} onClose={() => setDetailsOpen(false)} title={label} subtitle={line} content={detailsContent}>
         <article className="factory-ask factory-ask--details" tabIndex={-1}>

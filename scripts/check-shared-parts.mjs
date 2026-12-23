@@ -48,7 +48,6 @@ const START_BOX = `${COWORK}/factory/start/start-box.css`;
 const ASK_CARDS = `${COWORK}/factory/asks/ask-cards.css`;
 const AGENTS_LIST = `${COWORK}/factory/agents/agents-list.css`;
 const STAGE_ROW = `${COWORK}/factory/inbox/work-item-stage-row.css`;
-const WORK_ITEM_PAGE = `${COWORK}/factory/inbox/work-item-page.css`;
 const TRAY = `${COWORK}/factory/library/tray.css`;
 const WORKSPACE = `${COWORK}/factory/workspace/factory-workspace.css`;
 
@@ -133,37 +132,23 @@ export const EXCEPTIONS = [
   { name: 'factory-group-bar__link', files: [`${COWORK}/factory/parts/parts.css`], reason: "A group's name, in the group bar's own font." },
   { name: 'factory-rail__btn', files: [WORKSPACE], reason: "Window chrome: a row of the rail that this build doesn't have." },
   // A Button whose height or padding a board sets between two sizes.
-  ...restyles(`${COWORK}/factory/records/FactoryRecordsPane.css`, 'Delete all records is 30px tall.', '.btn.sm.factory-records__delete'),
-  ...restyles(`${COWORK}/factory/standards/FactoryStandardsPane.css`, 'The Standards buttons are 30px tall.', '.btn.sm.factory-standards__button'),
-  ...restyles(START_BOX, 'Create and Start are 30px tall, as the picks beside them are.', '.factory-start__foot .btn.factory-start__go'),
-  ...restyles(START_BOX, "A hand-off's Not now is 30px tall.", '.btn.sm.factory-start__not-now'),
-  ...restyles(ASK_CARDS, "A draft PR card's buttons are 30px tall.", '.factory-ask--draft-pr .btn.sm'),
   ...restyles(WORKSPACE, "The bar's ⋯ is 26px, as Back and Forward beside it are.", '.factory-workspace__view-menu .btn.icon.sm'),
   ...restyles(AGENTS_LIST, "A group's + is 26px, and it has no fill while its menu is open.",
     '.factory-group-bar__action .btn.icon.factory-agents__add',
     '.factory-group-bar__action .btn.icon.factory-agents__add[data-popup-open]:not(:hover)'),
-  ...restyles(`${COWORK}/factory/account/sign-in.css`, 'Sign in has 12px at each side and 7px corners.', '.btn.sm.factory-sign-in'),
-  ...restyles(`${COWORK}/factory/work/work-settings.css`, 'The folder buttons are 12px text with 8px at each side.', '.btn.sm.factory-work__folder-button'),
   // A Button whose height grows with a long label.
   ...restyles(ASK_CARDS, "An ask's answers wrap, so a button is as tall as its answer.", '.factory-ask__choices .btn', '.factory-ask__permission-choice .btn'),
   ...restyles(TRAY, "A sent thread's buttons wrap in the page's narrow margin.", '.library-send-thread .btn'),
   // A Button an approved design draws its own way.
-  ...restyles(STAGE_ROW, "The stage row's kept ask draws small outlined buttons, its primary among them.",
-    '.factory-stage-row__answers .factory-ask--kept .btn.sm',
-    '.factory-stage-row__answers .factory-ask--kept .btn.sm.primary'),
   ...restyles(STAGE_ROW, "The stage row's Answer is filled while its popover is open.", 'body .factory-stage-row .btn.factory-stage-row__answer[data-popup-open]'),
-  ...restyles(`${COWORK}/factory/asks/change-card.css`, "The coordinator's change card draws 30px buttons, with Dismiss outlined.",
-    '.factory-change-card .btn', '.factory-change-card .btn.default', '.factory-change-card .btn.primary'),
-  ...restyles(ASK_CARDS, "A hand-off's way back is a quiet pair in the body's ink, and Revise is filled while its note is open.",
-    '.factory-ask__way-back .btn.subtle',
-    '.factory-ask__way-back .btn.subtle:hover',
-    '.factory-ask__way-back .btn.subtle.factory-ask__revise[data-popup-open]'),
+  ...restyles(ASK_CARDS, "A hand-off's Revise is quiet text in the body's ink.",
+    '.factory-ask__buttons > .btn.subtle.factory-ask__revise',
+    '.factory-ask__buttons > .btn.subtle.factory-ask__revise:is(:hover, [aria-expanded="true"])'),
   ...restyles(ASK_CARDS, "A hand-off's way forward joins the pill before it, so it has no corners on that side.",
     '.factory-ask__way-forward > .btn.primary',
     '.factory-ask__way-forward > .factory-ask__next-picks ~ .btn.primary',
     '.factory-ask__way-forward > .factory-ask__next-picks ~ .btn.primary:hover'),
   ...restyles(ASK_CARDS, "Details' fix for a refusal is outlined in the accent.", '.factory-ask-details__actions .factory-ask-details__fix.btn.default'),
-  ...restyles(WORK_ITEM_PAGE, "Run again is a 24px button on a part's line.", '.btn.factory-wi-part__run-again'),
   ...restyles(`${COWORK}/factory/projects/claude-trust.css`, "A picked Don't trust is filled, beside a picked Trust in the primary look.", '.claude-trust-pick .btn.default[aria-pressed="true"]'),
   ...restyles(`${COWORK}/factory/resume/resume-note.css`, "Resume is filled while its note is open, as a menu's trigger is.", '.btn.resume-note__button.resume-note__button[aria-expanded="true"]'),
 ];

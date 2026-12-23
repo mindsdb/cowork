@@ -79,7 +79,7 @@ describe('the Mode pill', () => {
     const view = render(<div className="factory-start__context"><ModePill mode="auto" onChange={vi.fn()} /></div>);
     expect(pill()).toHaveTextContent(/^Mode: Auto$/);
     const style = getComputedStyle(pill());
-    expect(style.height).toBe('30px');
+    expect(style.height).toBe('28px');
     expect(style.borderRadius).toBe('8px');
     expect(style.fontSize).toBe('12.5px');
     view.rerender(<div className="factory-start__context"><ModePill mode="manual" onChange={vi.fn()} /></div>);

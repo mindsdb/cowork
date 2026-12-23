@@ -1759,6 +1759,7 @@
     "replace": "Ersetzen",
     "keepThisOne": "Diesen behalten",
     "openNote": "Notiz öffnen",
+    "noNote": "Noch keine Notiz",
     "leaveStopped": "Angehalten lassen",
     "reviewNote": "Notiz prüfen",
     "writing": "Warten, bis der Koordinator seine Notiz geschrieben und angehalten hat.",
@@ -1916,7 +1917,7 @@
     "import": "Datei importieren",
     "editRow": "{name} bearbeiten",
     "reimportRow": "{name} neu importieren",
-    "clearRow": "{name} leeren",
+    "moreRow": "Weitere Aktionen für {name}",
     "importRow": "Datei in {name} importieren",
     "clear": {
       "button": "Leeren",

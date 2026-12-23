@@ -1,4 +1,5 @@
 import { test, expect, type Locator } from '@playwright/test';
+import { buttonRow } from './helpers/button-row';
 
 /* A quiet stream lets the fixture show the list read when the window opens. */
 test('shows a project watcher stop and the file and writer notices in the reader', async ({ page }) => {
@@ -60,7 +61,10 @@ test('compares an older version with the head as one change per edited paragraph
   expect(panelBox!.x).toBe(readerBox!.x);
   expect(panelBox!.y).toBe(readerBox!.y);
   await panel.getByRole('button', { name: /^Version 3/ }).click();
-  await panel.getByRole('button', { name: 'Compare with yours' }).click();
+  const compare = panel.getByRole('button', { name: 'Compare with yours' });
+  const row = await buttonRow(compare.locator('..').getByRole('button'), panel);
+  expect(row).toEqual({ answers: 2, lines: 1, heights: [28], inside: true, wrapped: [] });
+  await compare.click();
 
   const before = page.locator('.cm-merge-a');
   const after = page.locator('.cm-merge-b');

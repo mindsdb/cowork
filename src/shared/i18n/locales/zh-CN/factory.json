@@ -1759,6 +1759,7 @@
     "replace": "替换",
     "keepThisOne": "保留这个",
     "openNote": "打开笔记",
+    "noNote": "还没有笔记",
     "leaveStopped": "保持停止",
     "reviewNote": "查看笔记",
     "writing": "正在等待协调员写好笔记并停止。",
@@ -1916,7 +1917,7 @@
     "import": "导入文件",
     "editRow": "编辑{name}",
     "reimportRow": "重新导入{name}",
-    "clearRow": "清除{name}",
+    "moreRow": "{name} 的更多操作",
     "importRow": "将文件导入{name}",
     "clear": {
       "button": "清除",

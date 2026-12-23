@@ -129,6 +129,8 @@ function RestartRow({ ask, current, readKey, agentName, onOpenPage }: Props) {
           className="factory-request-row__written" changedClassName="factory-request-row__changed" />
       </span></>}</>}
     note={failed && <span role="alert" className="factory-ask-row__note factory-request-row__failed">{failed}</span>}
+    actions={{ overflow: [{ label: t('coordinator.openNote'), disabled: !note || !onOpenPage, offReason: note ? undefined : t('coordinator.noNote'),
+      onClick: () => openCoordinatorNote(onOpenPage, note, ask.project_id, agents('resumeNote.note')) }] }}
     data={rowData(ask)}>
     <Button size="sm" disabled={off || busy} onClick={() => {
       setTriedNote(null);
@@ -138,7 +140,5 @@ function RestartRow({ ask, current, readKey, agentName, onOpenPage }: Props) {
       setTriedNote(noteKey(note));
       void act('restart');
     }}>{t('userTerminal.restart')}</Button>
-    <Button size="sm" disabled={!note || !onOpenPage} onClick={() => openCoordinatorNote(onOpenPage, note, ask.project_id, agents('resumeNote.note'))}>
-      {t('coordinator.openNote')}</Button>
   </AskRow>;
 }

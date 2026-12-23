@@ -23,6 +23,7 @@ import type {
   TrayTransferIpcRequest,
 } from '../../../../shared/factory-tray';
 import { WORKTREE_UNREACHABLE, type WorktreeAuthority, type WorktreeCall } from '../../../../shared/factory-worktree';
+import { openMore, pickMore } from '../asks/askRowsTesting';
 import { SUPPORTED_LOCALES, type SupportedLocale } from '../../../../shared/i18n/locales';
 import type { FactoryHealthBridge } from '../../../../shared/factory-cli';
 
@@ -4094,6 +4095,9 @@ describe('the Sent tab’s returned sends', () => {
   });
 });
 
+/* The labels in a Sent row's ⋯ menu. */
+const moreOf = async (row: HTMLElement) => (await openMore(row)).getAllByRole('menuitem').map(item => item.textContent);
+
 describe('Back to tray', () => {
   afterEach(async () => { await changeLocale('en'); });
 
@@ -4114,9 +4118,10 @@ describe('Back to tray', () => {
     const buttons = within(panel.getByRole('listitem')).getAllByRole('button');
     expect(buttons.map(button => button.textContent)).toEqual(['Resolve', 'Back to tray']);
     expect(buttons[1]).toBeEnabled();
-    expect(buttons[1].className.split(' ')).toEqual(['btn', 'default', 'sm']);
+    expect(buttons[1]).toHaveClass('btn', 'default', 'sm');
     expect(buttons[1].parentElement).toBe(buttons[0].parentElement);
-    expect(buttons[1].parentElement).toHaveClass('flex', 'flex-wrap', 'gap-1.5');
+    expect(buttons[1].parentElement).toHaveClass('flex', 'gap-1.5');
+    expect(buttons[1].parentElement).not.toHaveClass('flex-wrap');
   });
 
   it('withdraws a private reply from Sent and focuses its margin thread', async () => {
@@ -5129,8 +5134,9 @@ describe('a send that stalled after it left the tray', () => {
     expect(row).toHaveTextContent(`Needs attention: ${words}`);
     expect(within(row).getByText(`Needs attention: ${words}`)).toHaveClass('text-warning-text');
     expect(row).toHaveAttribute('data-attention', '');
-    expect(buttonsOf(row)).toEqual(['Retry', 'Resolve', 'Back to tray']);
-    expect(within(row).getByRole('button', { name: 'Retry' }).className.split(' ')).toEqual(['btn', 'default', 'sm']);
+    expect(buttonsOf(row)).toEqual(['Retry', 'Resolve', '']);
+    expect(await moreOf(row)).toEqual(['Back to tray']);
+    expect(within(row).getByRole('button', { name: 'Retry' })).toHaveClass('btn', 'default', 'sm');
   });
 
   it('reads "finished without answering" in the plain tone, and offers Ask again, Resolve and Back to tray', async () => {
@@ -5139,8 +5145,9 @@ describe('a send that stalled after it left the tray', () => {
     const line = within(row).getByText('Build finished without answering');
     expect(line).toHaveClass('text-ink-2');
     expect(line).not.toHaveClass('text-warning-text');
-    expect(buttonsOf(row)).toEqual(['Ask again', 'Resolve', 'Back to tray']);
-    expect(within(row).getByRole('button', { name: 'Ask again' }).className.split(' ')).toEqual(['btn', 'default', 'sm']);
+    expect(buttonsOf(row)).toEqual(['Ask again', 'Resolve', '']);
+    expect(await moreOf(row)).toEqual(['Back to tray']);
+    expect(within(row).getByRole('button', { name: 'Ask again' })).toHaveClass('btn', 'default', 'sm');
   });
 
   it('counts both under Sent with no notes, and neither once both are resolved', async () => {
@@ -5166,16 +5173,14 @@ describe('a send that stalled after it left the tray', () => {
     await show({ inbox: snapshot(state) });
     const panel = await openTray();
     fireEvent.click(panel.getByRole('button', { name: /^Sent/ }));
-    const transfer = panel.queryByRole('button', { name: 'Send to the coordinator' });
-    if (state === 'done') expect(transfer).toBeEnabled();
-    else expect(transfer).toBeNull();
+    expect(await moreOf(rowOf(panel, 's1'))).toEqual(state === 'done' ? ['Send to the coordinator', 'Back to tray'] : ['Back to tray']);
   });
 
   it('starts a coordinator that isn’t running before it moves a stalled send to it', async () => {
     coordinatorBring.read = { step: { kind: 'start' }, coordinator: null };
     const { panel } = await sentTab({ sends: [sendRow('s1', 'needs_attention', 1, { reason: 'writer_ended', to: 'writer' })], coordinator: null });
     trayTransfer.mockResolvedValue(QUEUED);
-    fireEvent.click(panel.getByRole('button', { name: 'Send to the coordinator' }));
+    await pickMore('Send to the coordinator', rowOf(panel, 's1'));
     await waitFor(() => expect(trayTransfer).toHaveBeenCalledTimes(1));
     expect(coordinatorBring.bring).toHaveBeenCalledExactlyOnceWith('auth', {}, expect.any(AbortSignal));
   });
@@ -5184,7 +5189,7 @@ describe('a send that stalled after it left the tray', () => {
     coordinatorBring.read = { step: { kind: 'start' }, coordinator: null };
     coordinatorBring.bring.mockResolvedValue('failed');
     const { panel } = await sentTab({ sends: [sendRow('s1', 'needs_attention', 1, { reason: 'writer_ended', to: 'writer' })], coordinator: null });
-    fireEvent.click(panel.getByRole('button', { name: 'Send to the coordinator' }));
+    await pickMore('Send to the coordinator', rowOf(panel, 's1'));
     expect(await within(rowOf(panel, 's1')).findByRole('alert')).toHaveTextContent(
       'The coordinator didn’t start, so this send stays here. Open the coordinator’s page to start it.');
     expect(trayTransfer).not.toHaveBeenCalled();
@@ -5194,7 +5199,7 @@ describe('a send that stalled after it left the tray', () => {
     coordinatorBring.read = { step: { kind: 'start' }, coordinator: null };
     coordinatorBring.bring.mockResolvedValue('starting');
     const { panel } = await sentTab({ sends: [sendRow('s1', 'needs_attention', 1, { reason: 'writer_ended', to: 'writer' })], coordinator: null });
-    fireEvent.click(panel.getByRole('button', { name: 'Send to the coordinator' }));
+    await pickMore('Send to the coordinator', rowOf(panel, 's1'));
     expect(await within(rowOf(panel, 's1')).findByRole('alert')).toHaveTextContent(
       'The coordinator is still starting, so this send stays here. Try again once it’s ready.');
     expect(trayTransfer).not.toHaveBeenCalled();
@@ -5311,7 +5316,10 @@ describe('a send that stalled after it left the tray', () => {
       state.sends = [sendRow('s1', 'read', 0, { to: 'coordinator', session_id: 'coord-auth' })];
       return { kind: 'typed', sendId: 's1', agentName: 'Coordinator', state: 'read' };
     });
-    panel.getByRole('button', { name: 'Send to the coordinator' }).focus();
+    /* From the keyboard: ⋯, then its first item. */
+    within(rowOf(panel, 's1')).getByRole('button', { name: 'More actions' }).focus();
+    await userEvent.setup().keyboard('{Enter}');
+    await screen.findByRole('menu');
     await userEvent.setup().keyboard('{Enter}');
     await waitFor(() => expect(within(rowOf(panel, 's1')).getByRole('button', { name: 'Resolve' })).toHaveFocus());
     expect(trayTransfer).toHaveBeenCalledExactlyOnceWith({ harness: 'anton', sendId: 's1', pageId: 'pg', noteCount: 2, notes: [] });
@@ -5331,7 +5339,10 @@ describe('a send that stalled after it left the tray', () => {
       })];
       return { kind: 'already_transferred' };
     });
-    panel.getByRole('button', { name: 'Send to the coordinator' }).focus();
+    /* From the keyboard: ⋯, then its first item. */
+    within(rowOf(panel, 's1')).getByRole('button', { name: 'More actions' }).focus();
+    await userEvent.setup().keyboard('{Enter}');
+    await screen.findByRole('menu');
     await userEvent.setup().keyboard('{Enter}');
     const row = within(rowOf(panel, 's1'));
     expect(await row.findByText(/Coordinator’s turn ended with an error/)).toBeInTheDocument();
@@ -5395,7 +5406,8 @@ describe('a send that stalled after it left the tray', () => {
     await settle();
     const row = rowOf(panel, 's1');
     expect(within(row).getByRole('alert')).toHaveTextContent('Couldn’t send it again. Try again in a moment.');
-    expect(buttonsOf(row)).toEqual(['Retry', 'Resolve', 'Back to tray']);
+    expect(buttonsOf(row)).toEqual(['Retry', 'Resolve', '']);
+    expect(await moreOf(row)).toEqual(['Back to tray']);
   });
 
   it('shows a retry the sidecar gives back in the tray with its reason, and focuses the notes', async () => {
@@ -5511,7 +5523,7 @@ describe('a Proposed send, whose writer ended', () => {
     fireEvent.click(panel.getByRole('button', { name: 'Reopen Build' }));
     const row = within(rowOf(panel, 's1'));
     expect(await row.findByRole('alert')).toHaveTextContent('Build’s saved working folder is unavailable. Send your notes to the coordinator.');
-    expect(row.getByRole('button', { name: 'Reopen Build' })).toBeDisabled();
+    expect(row.queryByRole('button', { name: 'Reopen Build' })).toBeNull();
     expect(row.getByRole('button', { name: 'Send to the coordinator' })).toBeEnabled();
     if (at === 'go') expect(trayReopen).not.toHaveBeenCalled();
   });
@@ -5550,8 +5562,9 @@ describe('a Proposed send, whose writer ended', () => {
     const row = rowOf(panel, 's1');
     expect(within(row).getByText(PROPOSED)).toHaveClass('text-warning-text');
     expect(row).toHaveAttribute('data-attention', '');
-    expect(buttonsOf(row)).toEqual(['Reopen Build', 'Send to the coordinator', 'Resolve', 'Back to tray']);
-    expect(within(row).getByRole('button', { name: 'Reopen Build' }).className.split(' ')).toEqual(['btn', 'default', 'sm']);
+    expect(buttonsOf(row)).toEqual(['Reopen Build', 'Resolve', '']);
+    expect(await moreOf(row)).toEqual(['Send to the coordinator', 'Back to tray']);
+    expect(within(row).getByRole('button', { name: 'Reopen Build' })).toHaveClass('btn', 'default', 'sm');
     expect(panel.getByRole('button', { name: 'Sent 1' })).toBeInTheDocument();
   });
 
@@ -5560,7 +5573,8 @@ describe('a Proposed send, whose writer ended', () => {
       sends: [sendRow('s1', 'proposed', 1, { reopen: REOPEN, note_count: 1 })], carried: { s1: [RUNS] },
     });
     const posted = goRoute();
-    fireEvent.click(within(rowOf(panel, 's1')).getByRole('button', { name: action }));
+    if (action === 'Resolve') fireEvent.click(within(rowOf(panel, 's1')).getByRole('button', { name: action }));
+    else await pickMore(action, rowOf(panel, 's1'));
     await waitFor(() => expect(action === 'Resolve' ? state.resolved : state.takenBack).toEqual(['s1']));
     await settle();
     expect(document.querySelector('[data-open-sends] [data-send-id="s1"]')).toBeNull();
@@ -5608,7 +5622,7 @@ describe('a Proposed send, whose writer ended', () => {
       const row = rowOf(panel, 's1');
       expect(within(row).getByRole('button', { name: 'Reopen Build' })).toBeEnabled();
       expect(within(row).getByText(TRANSCRIPT_GONE)).toHaveAttribute('data-reopen-off', 'transcript_missing');
-      expect(within(row).getByRole('button', { name: 'Send to the coordinator' })).toBeEnabled();
+      expect(await moreOf(row)).toContain('Send to the coordinator');
     });
 
   it('offers only Resolve and Back to tray as alternatives to Reopen when the project has no coordinator', async () => {
@@ -5618,12 +5632,13 @@ describe('a Proposed send, whose writer ended', () => {
     const row = rowOf(panel, 's1');
     expect(row).toHaveTextContent('Build’s transcript is gone. Reopen checks again once it’s back. Resolve it, or bring its notes back to the tray.');
     expect(row).not.toHaveTextContent(/coordinator/i);
-    expect(row.querySelector('[data-transfer]')).toBeNull();
+    expect(await moreOf(row)).toEqual(['Back to tray']);
+    await userEvent.keyboard('{Escape}');
     goRoute(() => json({ reason: 'moved_on' }, 409));
     fireEvent.click(within(row).getByRole('button', { name: 'Reopen Build' }));
     expect(await within(row).findByRole('alert')).toHaveTextContent('This send can’t reopen Build. Resolve it, or bring its notes back to the tray.');
     expect(row).not.toHaveTextContent(/coordinator/i);
-    expect(row.querySelector('[data-transfer]')).toBeNull();
+    expect(row).not.toHaveAttribute('data-transferable');
   });
 
   it('shows the missing transcript without an alert when it disappeared after the check and the go', async () => {
@@ -5642,8 +5657,8 @@ describe('a Proposed send, whose writer ended', () => {
     const row = within(rowOf(panel, 's1'));
     expect(row.queryByRole('alert')).toBeNull();
     expect(row.getByRole('button', { name: 'Reopen Build' })).toBeEnabled();
-    expect(row.getByRole('button', { name: 'Send to the coordinator' })).toBeEnabled();
     await waitFor(() => expect(row.getByRole('button', { name: 'Resolve' })).toHaveFocus());
+    expect(await moreOf(rowOf(panel, 's1'))).toContain('Send to the coordinator');
   });
 
   it("turns Reopen off for a writer whose CLI isn't on this laptop, over a transcript the sidecar marked gone", async () => {
@@ -5654,7 +5669,7 @@ describe('a Proposed send, whose writer ended', () => {
     });
     const row = rowOf(panel, 's1');
     await settle();
-    await waitFor(() => expect(within(row).getByRole('button', { name: 'Reopen Build' })).toBeDisabled());
+    await waitFor(() => expect(within(row).queryByRole('button', { name: 'Reopen Build' })).toBeNull());
     expect(row).toHaveTextContent('Build’s harness isn’t on this laptop, so it can’t reopen.');
     expect(row).not.toHaveTextContent(TRANSCRIPT_GONE);
   });
@@ -5712,9 +5727,12 @@ describe('a Proposed send, whose writer ended', () => {
     const reopen = { ...REOPEN, go: 'recorded', off, ...(off === 'branch_held' && { held_by: 'Review' }) } as const;
     const { panel } = await sentTab({ sends: [sendRow('s1', 'proposed', 1, { reopen })] });
     const row = rowOf(panel, 's1');
-    expect(within(row).getByRole('button', { name: 'Reopen Build' })).toBeDisabled();
     expect(within(row).getByText(`${words} Send your notes to the coordinator.`)).toHaveAttribute('data-reopen-off', off);
-    expect(within(row).getByRole('button', { name: 'Send to the coordinator' })).toBeEnabled();
+    /* The way on that works takes Reopen's place, and ⋯ keeps Reopen with its reason. */
+    expect(buttonsOf(row)).toEqual(['Send to the coordinator', 'Resolve', '']);
+    const item = (await openMore(row)).getByRole('menuitem', { name: /^Reopen Build/ });
+    expect(item).toHaveAttribute('aria-disabled', 'true');
+    expect(item).toHaveTextContent(words);
   });
 
   it('names the agent that holds the writer’s branch by its kind when the Inbox lists it', async () => {
@@ -5727,7 +5745,7 @@ describe('a Proposed send, whose writer ended', () => {
   it("says another agent holds the writer's branch when the sidecar names no holder", async () => {
     const { panel } = await sentTab({ sends: [sendRow('s1', 'proposed', 1, { reopen: { ...REOPEN, go: 'recorded', off: 'branch_held', held_by: null } })] });
     const row = rowOf(panel, 's1');
-    expect(within(row).getByRole('button', { name: 'Reopen Build' })).toBeDisabled();
+    expect(within(row).queryByRole('button', { name: 'Reopen Build' })).toBeNull();
     expect(row).toHaveTextContent('Another agent holds Build’s branch, so Build can’t reopen. Send your notes to the coordinator.');
     expect(row).not.toHaveTextContent('Review');
   });
@@ -5743,13 +5761,13 @@ describe('a Proposed send, whose writer ended', () => {
       await settle();
       const words = 'Build’s harness isn’t on this laptop, so it can’t reopen. Send your notes to the coordinator.';
       if (off) {
-        await waitFor(() => expect(within(row).getByRole('button', { name: 'Reopen Build' })).toBeDisabled());
+        await waitFor(() => expect(buttonsOf(row)).toEqual(['Send to the coordinator', 'Resolve', '']));
         expect(row).toHaveTextContent(words);
       } else {
         expect(within(row).getByRole('button', { name: 'Reopen Build' })).toBeEnabled();
         expect(row).not.toHaveTextContent(words);
+        expect(await moreOf(row)).toContain('Send to the coordinator');
       }
-      expect(within(row).getByRole('button', { name: 'Send to the coordinator' })).toBeEnabled();
     });
 
   it('reads "Reopening <agent>…" with no Reopen and no Send to the coordinator once a reopen used the go', async () => {
@@ -6058,7 +6076,8 @@ describe('a Proposed send, whose writer ended', () => {
     await waitFor(() => expect(trayReopenDraft('build-1')).not.toBeNull());
     stop();
     expect(draft()).toBe(trayReopenDraft('build-1')?.text);
-    fireEvent.click(within(rowOf(panel, 's1')).getByRole('button', { name: action }));
+    if (action === 'Resolve') fireEvent.click(within(rowOf(panel, 's1')).getByRole('button', { name: action }));
+    else await pickMore(action, rowOf(panel, 's1'));
     await waitFor(() => expect(trayReopenDraft('build-1')).toBeNull());
     expect(draft()).toBe('');
   });
@@ -6076,7 +6095,7 @@ describe('a Proposed send, whose writer ended', () => {
       await waitFor(() => expect(trayReopenDraft('build-1')).not.toBeNull());
       stop();
       const bound = trayReopenDraft('build-1')?.text;
-      fireEvent.click(within(rowOf(panel, 's1')).getByRole('button', { name: 'Send to the coordinator' }));
+      await pickMore('Send to the coordinator', rowOf(panel, 's1'));
       await waitFor(() => expect(trayTransfer).toHaveBeenCalledOnce());
       // The outcome shows in the Notes tab, after the release would have run.
       await waitFor(() => expect(panel.getByRole('button', { name: /^Sent/ })).toHaveAttribute('aria-expanded', 'false'));
@@ -6112,7 +6131,7 @@ describe('a Proposed send, whose writer ended', () => {
       stop();
       expect(draft()).toBe(trayReopenDraft('build-1')?.text);
       const reads = state.reads.sends;
-      fireEvent.click(within(rowOf(panel, 's1')).getByRole('button', { name: 'Send to the coordinator' }));
+      await pickMore('Send to the coordinator', rowOf(panel, 's1'));
       await waitFor(() => expect(trayReopenDraft('build-1')).toBeNull());
       expect(state.reads.sends).toBeGreaterThan(reads);
       expect(draft()).toBe('');
@@ -6151,7 +6170,7 @@ describe('a Proposed send, whose writer ended', () => {
       state.sends = [sendRow('s1', 'read', 0, { to: 'coordinator', session_id: 'coord-auth' })];
       return { kind: 'typed', sendId: 's1', agentName: 'Coordinator', state: 'read' };
     });
-    fireEvent.click(panel.getByRole('button', { name: 'Send to the coordinator' }));
+    await pickMore('Send to the coordinator', rowOf(panel, 's1'));
     await waitFor(() => expect(trayTransfer).toHaveBeenCalledExactlyOnceWith({ harness: 'anton', sendId: 's1', pageId: 'pg', noteCount: 2, notes: [] }));
     expect(trayReopen).not.toHaveBeenCalled();
   });

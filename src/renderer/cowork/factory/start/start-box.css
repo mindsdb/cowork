@@ -188,14 +188,8 @@
   flex: none;
 }
 
-/* In the Start box's foot Create is as tall as the picks beside it, over
-   the small button's 28px. */
-.factory-start__foot .btn.factory-start__go {
-  height: 30px;
-  padding-inline: 12px;
-}
-
-/* Every pick is the board's pill: no fill, a --line-2 border, 30px tall, in
+/* Every pick is the board's pill: no fill, a --line-2 border, 28px tall, as the small
+   buttons beside it are, in
    the Start box, in the coordinator's composer, on a new work item's first
    agent's card, on a hand-off's card, in its Details popup's action row, in a
    plan's Effort row and in a sign-off's next stage's picks popover. */
@@ -205,7 +199,7 @@
 :is(.factory-start__picks, .factory-ask-details__actions, .factory-ask__plan-picks, .factory-ask__next-picks-popup) [role="combobox"] {
   max-width: 100%;
   min-width: 0;
-  height: 30px;
+  height: 28px;
   padding: 0 10px;
   gap: 6px;
   border: 1px solid var(--line-2);
@@ -272,11 +266,11 @@
 
 /* A project name wider than the Start box wraps inside its pill, which grows
    taller, over the pill's one line and fixed height above. A name that fits
-   keeps one line at the pill's 30px. */
+   keeps one line at the pill's 28px. */
 .factory-start__project .meta-pill {
   height: auto;
-  min-height: 30px;
-  padding-block: 4px;
+  min-height: 28px;
+  padding-block: 3px;
   white-space: normal;
 }
 
@@ -326,12 +320,6 @@
 
 .factory-start__refusal + .factory-start__picks-failed {
   margin-top: 8px;
-}
-
-/* A hand-off's Not now: Cowork's default button at the board's 30px, which
-   sits between the small (28px) and default (32px) sizes. */
-.btn.sm.factory-start__not-now {
-  height: 30px;
 }
 
 /* Try it: the sample card under the Start box. */

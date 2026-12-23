@@ -190,13 +190,12 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
 .factory-ask .code-decision-tray__actions,
 .factory-ask .code-decision-tray__actions:last-child {
   position: static;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: flex-end;
   margin: 0;
   padding: 0;
   background: none;
 }
-.factory-ask__terminal { flex-shrink: 0; }
 /* Under a card above its agent's Terminal, which takes the same answer. */
 .factory-ask__answer-below {
   margin: 6px 0 0;
@@ -485,9 +484,7 @@ body:not([data-theme="dark"]) .factory-ask__compact-head .factory-ask__wait { co
    Wrapped buttons take a line of their own, which grows to the card's
    width, so that fill covers the body passing under them; beside the text
    they take almost none of the free space. The board draws no deadline; the tool call's deadline lines take D-Expiry's
-   muted sub line, the quiet lines' style. The buttons are the board's 30px
-   with 12px sides, 8px apart, and Allow once's ⌘↵ sits 6px after its
-   label. A Linear card holds as much text, so it clips its corners and keeps
+   muted sub line, the quiet lines' style. A Linear card holds as much text, so it clips its corners and keeps
    its buttons on that edge in the same way. */
 .factory-ask--draft-pr,
 .factory-ask--draft-pr .code-decision-tray__question { line-height: 1.5; }
@@ -508,8 +505,6 @@ body:not([data-theme="dark"]) .factory-ask__compact-head .factory-ask__wait { co
 .factory-ask--draft-pr .factory-ask__rest { gap: 2px; }
 .factory-ask--linear .factory-ask__line,
 .factory-ask--draft-pr .factory-ask__line { cursor: auto; }
-.factory-ask--draft-pr .code-decision-tray__actions { gap: 8px; }
-.factory-ask--draft-pr .btn.sm { height: 30px; padding: 0 12px; gap: 0; }
 /* What a Linear card asks to write (LinearWritePreview). On the card it
    scrolls in its own box and fades at a cut edge, as a plan does; in
    History's Details it takes the popup's scroller. A word longer than the
@@ -737,7 +732,6 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 /* A Send back's redo waits on its Start, so its "Sent back" takes the same color. */
 .factory-ask-row[data-sent-back]:not([data-tone="error"]) .factory-ask-row__kind { color: var(--warning-text); }
 .factory-ask-row__text { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
-.factory-ask-row__controls { display: contents; }
 .factory-ask__estimate { color: var(--ink-2); overflow-wrap: anywhere; }
 .factory-ask-row__description {
   min-width: 0;
@@ -754,19 +748,11 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
     row-gap: 2px;
   }
   .factory-ask-row[data-plan-row] .factory-ask-row__kind { width: auto; max-width: 84px; }
-  .factory-ask-row[data-plan-row] .factory-ask-row__controls {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 2px 10px;
-    max-width: 100%;
-  }
   .factory-ask-row__description { flex: 1 0 100%; max-width: none; padding-inline-start: 25px; box-sizing: border-box; }
   /* A state, such as "Answer this on the agent's page", never shortens, so
      the buttons move under the line, which keeps room for its words. */
   .factory-ask-row:has(> .factory-ask-row__state) { flex-wrap: wrap; row-gap: 4px; }
   .factory-ask-row:has(> .factory-ask-row__state) .factory-ask-row__text { flex-basis: 8rem; }
-  .factory-ask-row:has(> .factory-ask-row__state) .factory-ask-row__controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; max-width: 100%; }
 }
 /* The buttons, and an Auto work item's tag, can leave a row's line no room.
    The line keeps 80px, and the buttons move as one group to a second
@@ -778,7 +764,6 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 :where(.factory-ask-rows) .factory-ask-row__text:has(~ :is(.factory-ask__auto-tag, .factory-ask-row__note)) { max-width: max-content; }
 :where(.factory-ask-rows) .factory-ask-row:not([data-tagged]) .factory-ask-row__note { margin-inline-end: auto; }
 .factory-ask-rows .factory-ask-row .factory-ask-row__note { flex-grow: 1; }
-:where(.factory-ask-rows) .factory-ask-row__controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; max-width: 100%; }
 /* A Send back's redo in the work item page's strip, as WI-SentBack-Strip
    draws it: the icon and "Sent back" centered on the words and the buttons
    together, and Start and Details 10px under the words, on their left edge.
@@ -795,34 +780,27 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 .factory-wi__strip .factory-ask-row[data-sent-back] > .factory-ask-row__icon { grid-area: 1 / 1 / 3 / 2; }
 .factory-wi__strip .factory-ask-row[data-sent-back] > .factory-ask-row__kind { grid-area: 1 / 2 / 3 / 3; width: auto; min-width: 0; max-width: 84px; margin-inline-end: 4px; }
 .factory-wi__strip .factory-ask-row[data-sent-back] > .factory-ask-row__text { grid-row: 1; max-width: 100%; white-space: normal; line-height: 1.5; }
-.factory-wi__strip .factory-ask-row[data-sent-back] > .factory-ask-row__controls { grid-row: 2; gap: 6px; }
-/* A sign-off's hand-off (HandOffActions) on its row, its card and its
-   Details, as the hand-off board (3c) draws it: the way back, Revise and
-   Stop here, as one quiet pair in --ink-2 parted by a dot, then a rule 14px
-   from each, then the way forward, the next stage's picks pill joined to the
-   primary in one accent box, with a 45% accent rule between the two. At the row's
-   narrowest the group takes its own line under the row's line, the way
-   forward wraps under the pair, and the pill's words end in an ellipsis
-   down to its minimum width, so the primary stays whole inside the row. */
-.factory-ask__handoff { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 0; min-width: 0; max-width: 100%; }
-/* The pair keeps one line. Where the row can't hold the pair and the way
-   forward, the way forward wraps to its own line at the end, and its rule,
-   then at the line's start, hides (HandOffActions sets data-wrapped). */
-.factory-ask__way-back { display: inline-flex; flex: 0 1 auto; align-items: center; gap: 2px; min-width: 0; white-space: nowrap; }
-.factory-ask__ahead { display: inline-flex; flex: 0 1 auto; align-items: center; min-width: 0; max-width: 100%; }
-.factory-ask__handoff[data-wrapped] .factory-ask__handoff-rule { visibility: hidden; }
-/* 7px inside the quiet button's clear 1px border puts the words the
-   board's 8px from each edge. */
-.factory-ask__way-back .btn.subtle { padding: 0 7px; color: var(--ink-2); font-weight: 500; }
-.factory-ask__way-back .btn.subtle:hover { color: var(--ink); }
-/* Revise while its note's popover is open (RevisePopover): the raised
-   surface's fill, as WI-Pick-A-Revise draws it, and the body ink. */
-.factory-ask__way-back .btn.subtle.factory-ask__revise[data-popup-open] { background: var(--surface-3); color: var(--ink); }
-.factory-ask__way-back-dot { flex: none; color: var(--ink-4); }
-.factory-ask__handoff-rule { flex: none; width: 1px; height: 18px; margin: 0 14px; background: var(--line-2); }
-.factory-ask__way-forward { display: inline-flex; flex: 0 1 auto; min-width: 0; max-width: 100%; }
+.factory-wi__strip .factory-ask-row[data-sent-back] > .factory-ask-row__controls { grid-row: 2; }
+/* An ask's buttons (AskButtons, HandOffActions), as the shared parts board's
+   Button row draws them: at most two 28px buttons and the ⋯ menu, 6px apart
+   on one line at the row's end. No button shrinks but a hand-off's two: the
+   picks pill's words end in an ellipsis down to its minimum width, then
+   Revise's do, so the primary stays whole inside the row. */
+.factory-ask__buttons { display: flex; flex: 0 1 auto; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; max-width: 100%; }
+.factory-ask__buttons > .btn { flex: none; }
+.factory-ask__buttons > .btn.factory-ask__revise { flex: 0 1 auto; min-width: 0; }
+/* Revise is quiet text in --ink-2. While its note's popover is open
+   (RevisePopover), Button's own `toggle` fills it. */
+.factory-ask__buttons > .btn.subtle.factory-ask__revise { color: var(--ink-2); }
+.factory-ask__buttons > .btn.subtle.factory-ask__revise:is(:hover, [aria-expanded="true"]) { color: var(--ink); }
+/* The way forward: the next stage's picks pill joined to the primary in one
+   accent box, with a 45% accent rule between the two. It gives way ten times
+   faster than Revise, down to the pill's floor and the whole primary: a grid's
+   least width holds its tracks' floors, where a flex box's would hold the
+   pill's whole words. */
+.factory-ask__way-forward { --factory-ask-picks-floor: 72px; display: inline-grid; grid-template-columns: minmax(var(--factory-ask-picks-floor), max-content) auto; flex: 0 10 auto; }
 .factory-ask__way-forward > .btn.primary {
-  flex: none;
+  white-space: nowrap;
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
   border-left-color: color-mix(in srgb, var(--accent) 45%, transparent);
@@ -836,13 +814,12 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 }
 /* The primary's chord hint, "⌘↵", in the button's own font at 11px, 500
    and 85%, as the hand-off board draws it, not the kbd's monospace. */
-.factory-ask__handoff .btn.primary > kbd { font: inherit; font-size: 11px; font-weight: 500; opacity: 0.85; }
+.factory-ask__buttons .btn.primary > kbd { font: inherit; font-size: 11px; font-weight: 500; opacity: 0.85; }
 /* Over the Details row's bordered pill (start-box.css). */
 .factory-ask__way-forward > button.meta-pill.factory-ask__next-picks {
-  flex: 0 1 auto;
-  /* Room for about "Claude · Op…": the pill cuts its words, never itself. */
-  min-width: 116px;
-  max-width: 100%;
+  /* Room for about "Clau…": the pill cuts its words, never itself, and
+     Revise keeps some of its own beside the longest primary at 400px. */
+  min-width: var(--factory-ask-picks-floor);
   height: 28px;
   padding: 0 10px;
   gap: 6px;
@@ -961,7 +938,7 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 .factory-ask__sent-back-refused b { color: var(--ink); font-size: 13.5px; font-weight: 600; line-height: 1.5; }
 .factory-ask__sent-back-refused p { margin: 4px 0 8px; color: var(--ink-2); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
 .factory-ask__sent-back-refused code { color: var(--ink); font: 400 12px/1.5 var(--font-mono, ui-monospace, monospace); }
-.factory-ask__sent-back-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.factory-ask__sent-back-actions { display: flex; gap: 8px; }
 /* Revise's note popover (RevisePopover), as WI-Pick-A-Revise draws it: 380px
    wide under Revise, right edges in line, 12px in, the label "Note for
    Plan" in 11.5px 600 --ink-3, a four-line note 110px tall with no grip,
@@ -1132,7 +1109,7 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 .factory-ask-row[data-has-reason] > .factory-ask-row__icon { grid-area: 1 / 1; }
 .factory-ask-row[data-has-reason] > .factory-ask-row__kind { grid-area: 1 / 2; width: auto; min-width: 64px; max-width: 84px; }
 .factory-ask-row[data-has-reason] > .factory-ask-row__text { grid-area: 1 / 3; }
-.factory-ask-row[data-has-reason] > .factory-ask-row__controls { grid-area: 1 / 4; display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; }
+.factory-ask-row[data-has-reason] > .factory-ask-row__controls { grid-area: 1 / 4; }
 .factory-ask-row[data-has-reason] > .factory-ask-row__reason {
   grid-area: 2 / 3 / 3 / 5;
   min-width: 0;
@@ -1256,7 +1233,6 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 .factory-ask-details__actions {
   display: flex;
   flex: none;
-  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 12px 16px;
@@ -1269,12 +1245,13 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
    on the picks' line when both fit and on a line of its own when not. */
 .factory-ask-details__buttons {
   display: flex;
-  flex-wrap: wrap;
   justify-content: flex-end;
   align-items: center;
   gap: 8px;
   margin-left: auto;
 }
+/* The Start's picks take a line of their own where they and its buttons don't fit one. */
+.factory-ask-details__actions:has(> .factory-ask-details__buttons) { flex-wrap: wrap; }
 /* Over the theme's body[data-theme] .btn.default. */
 .factory-ask-details__actions .factory-ask-details__fix.btn.default { border-color: color-mix(in srgb, var(--accent) 50%, transparent); color: color-mix(in srgb, var(--accent) 65%, var(--ink)); }
 

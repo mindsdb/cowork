@@ -6,7 +6,7 @@ import type { SendTypeOutcome } from '../../../../shared/factory-send-queue';
 import { FactoryAskCard, type AskCardProps } from './FactoryAskCard';
 import { FactoryAskCards } from './FactoryAskCards';
 import { AskCardsInFull } from './askCardsInFull';
-import { openDetails } from './askRowsTesting';
+import { openDetails, pickMore } from './askRowsTesting';
 import type { FactoryAsk, KeptAsk } from './types';
 import { AskAnswerRefused } from './useFactoryAsks';
 import { keptAsk } from '../inbox/inboxFixtures';
@@ -186,7 +186,7 @@ describe('a kept card', () => {
 
   it('closes through the answer route with Dismiss alone', async () => {
     card(keptAsk('kept-q'));
-    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    await pickMore('Dismiss');
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('kept-q', { decision: 'dismiss' });
     expect(answerKept).not.toHaveBeenCalled();
   });

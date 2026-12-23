@@ -1,19 +1,23 @@
 /*
  * The agent page and the work item page show each open ask or error as one
- * row above the Terminal: its kind, what it asks in one line, its main
- * buttons and Details. Details opens a popup with the whole card. The card's
+ * row above the Terminal: its kind, what it asks in one line, at most two
+ * buttons, and a ⋯ menu for the rest. Details is the second button of a row
+ * with one answer, and in the menu of a row with two. It opens a popup with
+ * the whole card. The card's
  * body stays mounted while the popup is closed, in a holder the page never
  * shows, so its checks, picks and drafts live on and the row's buttons act
  * on the same state the popup shows.
  */
 import { createPortal } from 'react-dom';
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { Children, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { ArrowRight, CircleAlert, CodeXml, FileText, ListChecks, MessageCircleQuestion, PenLine, Power, Shield, Undo2 } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { ActionBar, shortcutHint, type ActionBarProps, type ActionSpec } from '../../components/ui/ActionBar';
 import Button from '../../components/ui/Button';
+import { MoreMenu } from '../../components/ui/MoreMenu';
 import { Modal, ModalHeader } from '../../components/ui/Modal';
 import { Tooltip } from '../../components/ui/Tooltip';
+import { cn } from '../../lib/cn';
 import type { StartState } from '../start/HostedStartComposer';
 import { AskCardsInFull } from './askCardsInFull';
 import type { AskKind } from './types';
@@ -68,7 +72,9 @@ export interface AskRowProps {
   note?: ReactNode;
   /** A full-width explanation with its action, such as a held start's settings link. */
   supplement?: ReactNode;
-  /* The row's main buttons. */
+  /* The row's answers and its other actions (AskButtons). */
+  actions?: AskButtonsProps['actions'];
+  actionsDescribedBy?: string;
   children?: ReactNode;
   onDetails?: () => void;
   rowRef?: RefObject<HTMLDivElement | null>;
@@ -79,8 +85,7 @@ export interface AskRowProps {
   live?: ReactNode;
 }
 
-export function AskRow({ tone, icon, kind, text, label, title, description, reason, note, supplement, children, onDetails, rowRef, onKeyDown, data, live }: AskRowProps) {
-  const { t } = useTranslation('factory');
+export function AskRow({ tone, icon, kind, text, label, title, description, reason, note, supplement, actions, actionsDescribedBy, children, onDetails, rowRef, onKeyDown, data, live }: AskRowProps) {
   /* The row reads as its kind and its line, such as "Permission Run touch
      probe.txt?", so rows of one kind stay apart. A line laid out in parts
      is named by its words in one run (label), which no one sees. */
@@ -116,14 +121,8 @@ export function AskRow({ tone, icon, kind, text, label, title, description, reas
         <span id={`${id}-description`} className="factory-ask-row__description">{description}</span>
       </Tooltip>}
       {note}
-      <div className="factory-ask-row__controls">
-        {children}
-        {/* "Details" alone would name several buttons on a page, so its name
-            carries the row's kind and line, as "Details Permission Run touch
-            probe.txt?". */}
-        {onDetails && <Button id={`${id}-details`} size="sm" className="factory-ask-row__details" onClick={onDetails}
-          aria-labelledby={`${id}-details ${id}-kind ${lineName}`}>{t('asks.rows.details')}</Button>}
-      </div>
+      <AskButtons className="factory-ask-row__controls" actions={actions} describedBy={actionsDescribedBy} onDetails={onDetails}
+        name={`${id}-kind ${lineName}`}>{children}</AskButtons>
       {reason && <Tooltip content={reason} side="top" align="start" className="break-words">
         <span id={`${id}-reason`} className="factory-ask-row__reason">{reason}</span>
       </Tooltip>}
@@ -144,22 +143,46 @@ export function RowButton({ action, primary = false, describedBy }: { action: Ac
   </Button>;
 }
 
-/** A row's main buttons from its card's action row: the secondary, such as
- * Deny, then the primary, such as Allow once. `describedBy` names the row's
- * own note that both describe, since the actions' `describedBy` names a line
- * in Details. */
-export function AskRowActions({ actions, primary, secondary, describedBy }: {
-  actions: ActionBarProps; primary: boolean; secondary: boolean; describedBy?: string;
-}) {
-  return <>
-    {secondary && actions.secondary && <RowButton action={actions.secondary} describedBy={describedBy} />}
-    {primary && actions.primary && <RowButton action={actions.primary} primary={actions.primary.tone !== 'danger'} describedBy={describedBy} />}
-  </>;
+export interface AskButtonsProps {
+  /* The card's answers that the row takes too: the secondary, such as Deny,
+     then the primary, such as Allow once. The rest are in the ⋯ menu. */
+  actions?: Pick<ActionBarProps, 'secondary' | 'primary' | 'overflow'>;
+  /* The row's own note that both answers describe, since the actions'
+     `describedBy` names a line in Details. */
+  describedBy?: string;
+  /* Answers of the row's own, such as Answer, each a child of its own. */
+  children?: ReactNode;
+  onDetails?: () => void;
+  /* The ids of the row's kind and line. "Details" and "More actions" alone
+     would name several buttons on a page, so each name carries them, as
+     "Details Permission Run touch probe.txt?". */
+  name?: string;
+  className?: string;
+}
+
+/** An ask's one line of buttons: at most two, but for a question's choices,
+ * then a ⋯ menu. Details is the second button beside one answer, and in the
+ * menu after two. */
+export function AskButtons({ actions = {}, describedBy, children, onDetails, name, className }: AskButtonsProps) {
+  const { t } = useTranslation('factory');
+  const id = useId();
+  const { secondary, primary, overflow = [] } = actions;
+  const own = Children.toArray(children);
+  const detailsInMenu = [secondary, primary, ...own].filter(Boolean).length >= 2;
+  return <div className={cn('factory-ask__buttons', className)}>
+    {secondary && <RowButton action={secondary} describedBy={describedBy} />}
+    {primary && <RowButton action={primary} primary={primary.tone !== 'danger'} describedBy={describedBy} />}
+    {own}
+    {onDetails && !detailsInMenu && <Button id={`${id}-details`} size="sm" className="factory-ask-row__details" onClick={onDetails}
+      aria-labelledby={name && `${id}-details ${name}`}>{t('asks.rows.details')}</Button>}
+    <MoreMenu id={`${id}-more`} labelledBy={name && `${id}-more ${name}`}
+      items={[overflow, onDetails && detailsInMenu && { id: 'details', label: t('asks.rows.details'), onClick: onDetails }]} />
+  </div>;
 }
 
 /** The card's action row at the foot of Details, or nothing when the card has no buttons. */
 export function DetailsActions({ actions }: { actions: ActionBarProps }) {
-  if (!actions.primary && !actions.secondary && !actions.tertiary) return null;
+  if (!actions.primary && !actions.secondary) return null;
   return <ActionBar {...actions} menuSide="top" className="factory-ask-details__actions" />;
 }
 

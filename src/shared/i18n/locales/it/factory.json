@@ -1759,6 +1759,7 @@
     "replace": "Sostituisci",
     "keepThisOne": "Mantieni questo",
     "openNote": "Apri la sua nota",
+    "noNote": "Ancora nessuna nota",
     "leaveStopped": "Lascialo fermo",
     "reviewNote": "Rivedi la sua nota",
     "writing": "In attesa che il coordinatore scriva la nota e si fermi.",
@@ -1916,7 +1917,7 @@
     "import": "Importa un file",
     "editRow": "Modifica {name}",
     "reimportRow": "Reimporta {name}",
-    "clearRow": "Cancella {name}",
+    "moreRow": "Altre azioni per {name}",
     "importRow": "Importa un file in {name}",
     "clear": {
       "button": "Cancella",

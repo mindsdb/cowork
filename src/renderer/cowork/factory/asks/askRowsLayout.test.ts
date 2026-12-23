@@ -41,78 +41,62 @@ describe('the rows of open asks', () => {
     const picks = ':is(.factory-start__picks, .factory-ask-details__actions, .factory-ask__plan-picks, .factory-ask__next-picks-popup)';
     const pill = declarations(startBox, `${picks} [role="combobox"]`);
     expect(pill.get('border')).toBe('1px solid var(--line-2)');
-    expect(pill.get('height')).toBe('30px');
+    expect(pill.get('height')).toBe('28px');
     expect(pill.get('min-width')).toBe('0');
     expect(startBox).toContain(`${picks} .meta-pill,\n${picks} [role="combobox"] {`);
   });
 
   /* Details' foot wraps by group, as WI-HandOff-FixRow draws it: the picks
-     wrap inside their own flex box, and the buttons group (a fix, Not now,
-     Start) keeps to the right of its line, so Start ends the foot's last
-     line and no button starts a line at the left. */
-  it("wraps Details' foot by group: the picks at the left, and the fix, Not now and Start together at the right", () => {
+     wrap inside their own flex box, and the buttons (a fix or Not now, Start,
+     then ⋯) keep one line at the right. */
+  it("wraps Details' foot by group: the picks at the left, and the buttons on one line at the right", () => {
     const group = declarations(startBox, '.factory-ask-details__actions .factory-start__agent-picks');
     expect(group.get('gap')).toBe('8px');
     expect(startBox).toMatch(/\.factory-ask-details__actions \.factory-start__agent-picks,\n[^{]*\{[^}]*display: flex;[^}]*flex: 1 1 auto;[^}]*flex-wrap: wrap;[^}]*min-width: 0;/);
     const buttons = declarations(asks, '.factory-ask-details__buttons');
     expect(buttons.get('display')).toBe('flex');
-    expect(buttons.get('flex-wrap')).toBe('wrap');
+    expect(buttons.has('flex-wrap')).toBe(false);
     expect(buttons.get('justify-content')).toBe('flex-end');
     expect(buttons.get('margin-left')).toBe('auto');
     expect(buttons.get('gap')).toBe('8px');
     expect(asks).not.toContain('.factory-ask-details__actions .factory-start__spacer');
   });
 
-  /* A sign-off's hand-off, as the hand-off board (3c) draws it: the way
-     back as quiet text in --ink-2, a rule, then the picks pill and the
-     primary joined in one accent box with a 45% accent rule between them.
-     At its narrowest (the visual fixtures' 300 px hand-off row) the row's
-     controls wrap inside the row, the way forward wraps under the pair with
-     its rule hidden, and the pill's words end in an ellipsis down to its
-     minimum while the primary keeps its width, so it stays inside the row. */
-  it("draws a sign-off's hand-off as the board's joined control, and keeps it inside the row at its narrowest", () => {
-    const controls = declarations(asks, ':where(.factory-ask-rows) .factory-ask-row__controls');
-    expect(controls.get('flex-wrap')).toBe('wrap');
-    expect(controls.get('max-width')).toBe('100%');
-    const handOff = declarations(asks, '.factory-ask__handoff');
-    expect(handOff.get('min-width')).toBe('0');
-    expect(handOff.get('max-width')).toBe('100%');
-    expect(handOff.get('flex-wrap')).toBe('wrap');
-    expect(declarations(asks, '.factory-ask__way-back').get('min-width')).toBe('0');
-    expect(declarations(asks, '.factory-ask__way-back').get('white-space')).toBe('nowrap');
-    expect(declarations(asks, '.factory-ask__handoff[data-wrapped] .factory-ask__handoff-rule').get('visibility')).toBe('hidden');
-    expect(declarations(asks, '.factory-ask__way-back .btn.subtle').get('color')).toBe('var(--ink-2)');
-    const rule = declarations(asks, '.factory-ask__handoff-rule');
-    expect([rule.get('width'), rule.get('height'), rule.get('background')]).toEqual(['1px', '18px', 'var(--line-2)']);
+  /* An ask's buttons, as the shared parts board's Button row draws them: one
+     line, 6px apart. Of a hand-off's, the picks pill joins the primary in one
+     accent box with a 45% accent rule between them. At its narrowest the
+     pill's words end in an ellipsis down to its minimum, then Revise's do,
+     while the primary keeps its width, so the line stays inside the row
+     (e2e/factory-parts.spec.ts measures it). */
+  it("keeps an ask's buttons on one line, where only a hand-off's pill and Revise give way", () => {
+    const buttons = declarations(asks, '.factory-ask__buttons');
+    expect([buttons.get('display'), buttons.has('flex-wrap'), buttons.get('gap'), buttons.get('min-width'), buttons.get('max-width')])
+      .toEqual(['flex', false, '6px', '0', '100%']);
+    expect(asks.match(/\n[^\n{]*\.factory-ask-row__controls[^\n{]*\{[^}]*flex-wrap: wrap/g)).toBeNull();
+    expect(declarations(asks, '.factory-ask__buttons > .btn').get('flex')).toBe('none');
+    const revise = declarations(asks, '.factory-ask__buttons > .btn.factory-ask__revise');
+    expect([revise.get('flex'), revise.get('min-width')]).toEqual(['0 1 auto', '0']);
     const forward = declarations(asks, '.factory-ask__way-forward');
-    expect([forward.get('flex'), forward.get('min-width')]).toEqual(['0 1 auto', '0']);
+    expect([forward.get('flex'), forward.get('display'), forward.get('grid-template-columns')])
+      .toEqual(['0 10 auto', 'inline-grid', 'minmax(var(--factory-ask-picks-floor), max-content) auto']);
     const primary = declarations(asks, '.factory-ask__way-forward > .btn.primary');
-    expect(primary.get('flex')).toBe('none');
+    expect(primary.get('white-space')).toBe('nowrap');
     expect(primary.get('border-left-color')).toBe('color-mix(in srgb, var(--accent) 45%, transparent)');
     expect([primary.get('border-top-left-radius'), primary.get('border-bottom-left-radius')]).toEqual(['0', '0']);
     const pill = declarations(asks, '.factory-ask__way-forward > button.meta-pill.factory-ask__next-picks');
-    expect([pill.get('flex'), pill.get('min-width'), pill.get('overflow')]).toEqual(['0 1 auto', '116px', 'hidden']);
+    expect([pill.get('min-width'), pill.get('overflow')]).toEqual(['var(--factory-ask-picks-floor)', 'hidden']);
     expect([pill.get('border'), pill.get('border-right'), pill.get('height')]).toEqual(['1px solid var(--accent)', '0', '28px']);
     const text = declarations(asks, '.factory-ask__next-picks-text');
     expect([text.get('min-width'), text.get('overflow'), text.get('text-overflow'), text.get('white-space')])
       .toEqual(['0', 'hidden', 'ellipsis', 'nowrap']);
   });
 
-  /* WI-Pick-A-Revise: Revise plan, pressed while its note is open, fills
-     with the raised surface, #1A2640 in Normal Dark. */
-  it('fills a pressed Revise plan with the raised surface, over every other rule for the quiet button', () => {
-    const PRESSED = '.factory-ask__way-back .btn.subtle.factory-ask__revise[data-popup-open]';
-    expect(declarations(asks, PRESSED).get('background')).toBe('var(--surface-3)');
-    /* The way back's own rules for the quiet button set no fill, no other
-       rule here fills Revise, and the app's .btn.subtle:hover and :active
-       (0,3,0) lose to the pressed rule's 0,5,0. */
-    expect(declarations(asks, '.factory-ask__way-back .btn.subtle').has('background')).toBe(false);
-    expect(declarations(asks, '.factory-ask__way-back .btn.subtle:hover').has('background')).toBe(false);
-    /* The note's own parts (.factory-ask__revise-popup, -input) are other elements. */
-    expect([...asks.matchAll(/([^{}\n]*\.factory-ask__revise(?![\w-])[^{}\n]*) \{[^}]*\bbackground/g)].map(rule => rule[1].trim())).toEqual([PRESSED]);
-    const buttons = readCss('src/renderer/cowork/styles/globals.css');
-    expect(declarations(buttons, '.btn.subtle:hover').get('background')).toBe('var(--ghost-hover)');
-    expect(buttons).not.toMatch(/\.btn[^{]*\[data-popup-open\][^{]*\{[^}]*background/);
+  /* WI-Pick-A-Revise: Revise plan, pressed while its note is open, takes
+     Button's own toggle fill. No rule here fills it or sizes it. */
+  it('sets nothing but the ink of the quiet Revise', () => {
+    const QUIET = '.factory-ask__buttons > .btn.subtle.factory-ask__revise';
+    expect([...declarations(asks, QUIET)]).toEqual([['color', 'var(--ink-2)']]);
+    expect([...declarations(asks, QUIET + ':is(:hover, [aria-expanded="true"])')]).toEqual([['color', 'var(--ink)']]);
   });
 
   it('shows four 44 px rows and scrolls a fifth', () => {
@@ -161,8 +145,7 @@ describe('the rows of open asks', () => {
     const text = declarations(asks, row + ' > .factory-ask-row__text');
     expect([text.get('grid-row'), text.get('max-width'), text.get('white-space'), text.get('line-height')])
       .toEqual(['1', '100%', 'normal', '1.5']);
-    const controls = declarations(asks, row + ' > .factory-ask-row__controls');
-    expect([controls.get('grid-row'), controls.get('gap')]).toEqual(['2', '6px']);
+    expect(declarations(asks, row + ' > .factory-ask-row__controls').get('grid-row')).toBe('2');
     /* Outside the strip the mark sets only the kind's color. */
     const elsewhere = [...asks.matchAll(/\n([^\n{]*\.factory-ask-row\[data-sent-back\][^\n{]*) \{/g)].map(rule => rule[1])
       .filter(selector => !selector.startsWith('.factory-wi__strip '));
@@ -377,7 +360,6 @@ describe("a repeated agent's group", () => {
     const row = '.factory-ask-row:has(> .factory-ask-row__state)';
     expect(inContainer('factory-ask-rows (max-width: 639px)', row).get('flex-wrap')).toBe('wrap');
     expect(inContainer('factory-ask-rows (max-width: 639px)', row + ' .factory-ask-row__text').get('flex-basis')).toBe('8rem');
-    expect(inContainer('factory-ask-rows (max-width: 639px)', row + ' .factory-ask-row__controls').get('flex-wrap')).toBe('wrap');
   });
 });
 
@@ -630,7 +612,7 @@ describe("a row with its agent's reason", () => {
     expect(reason.get('grid-area')).toBe('2 / 3 / 3 / 5');
     expect([reason.get('color'), reason.get('font-size')]).toEqual(['var(--ink-3)', '12px']);
     expect([reason.get('white-space'), reason.get('overflow'), reason.get('text-overflow')]).toEqual(['nowrap', 'hidden', 'ellipsis']);
-    expect(declarations(asks, '.factory-ask-row[data-has-reason] > .factory-ask-row__controls').get('flex-wrap')).toBe('nowrap');
+    expect(declarations(asks, '.factory-ask-row[data-has-reason] > .factory-ask-row__controls').get('grid-area')).toBe('1 / 4');
   });
 });
 

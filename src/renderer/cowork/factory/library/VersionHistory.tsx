@@ -2,6 +2,7 @@ import { useId, useRef, useState, type RefObject } from 'react';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
+import { MoreMenu } from '../../components/ui/MoreMenu';
 import Modal from '../../components/ui/Modal';
 import { dateTitle } from '../inbox/inboxLabels';
 import { useNow } from '../inbox/useNow';
@@ -125,13 +126,13 @@ export function VersionHistory({
             </li>;
           })}
         </ol>
-        {picked !== null && <div className="mt-1 flex flex-wrap items-center gap-1.5">
+        {picked !== null && <div className="mt-1 flex items-center gap-1.5">
           <Button size="sm" onClick={() => onCompare(picked, head.version)}>{t('history.compare')}</Button>
-          {onOpen && <Button size="sm" onClick={() => onOpen(picked)}>{t('pageView.openVersion', { version: picked })}</Button>}
-          {readOnlyReason ? <span className="font-body text-[12.5px] text-ink-2">
+          {readOnlyReason ? <span className="min-w-0 font-body text-[12.5px] text-ink-2">
             {t('file.readOnly', { reason: readOnlyReason })}</span>
             : connected && <Button size="sm" onClick={() => confirm(picked)}>
               {t('history.restore', { version: picked })}</Button>}
+          <MoreMenu items={[onOpen && { label: t('pageView.openVersion', { version: picked }), onClick: () => onOpen(picked) }]} />
         </div>}
       </>}
     {confirming?.pageId === pageId && <RestoreConfirm pageId={pageId} version={confirming.version} head={liveHead}

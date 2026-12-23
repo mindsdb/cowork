@@ -462,22 +462,6 @@ button.factory-stage-row__step:focus-visible {
   gap: 8px;
   background: none;
 }
-.factory-stage-row__answers .factory-ask--kept .btn.sm {
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--line-2);
-  border-radius: 7px;
-  background: none;
-  color: var(--ink-2);
-  font-size: 12px;
-  font-weight: 500;
-}
-.factory-stage-row__answers .factory-ask--kept .btn.sm.primary {
-  border-color: var(--accent);
-  background: var(--accent-bg);
-  color: var(--factory-link-ink);
-  font-weight: 600;
-}
 
 /* The repeated permission's command takes the first line. Its state and
    Details share the next line, aligned with the words beside the shield. */

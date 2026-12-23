@@ -39,7 +39,8 @@
 }
 .factory-rule-source { white-space: pre-wrap; overflow-wrap: anywhere; }
 .factory-rule-card .code-decision-tray__actions:last-child { position: static; margin: 0; padding: 0; background: transparent; }
-/* A narrow column, such as a Memories section, wraps the row of buttons, never a button's label. */
+/* The two buttons keep one line in a narrow column too, such as a Memories section. */
+.factory-rule-card .code-decision-tray__actions { flex-wrap: nowrap; justify-content: flex-end; }
 .factory-rule-card .code-decision-tray__actions .btn { white-space: nowrap; }
 /* R12-Rules' fact row: "From a command it ran:" then the command in its chip. */
 .factory-rule-card .factory-rule-item__command {

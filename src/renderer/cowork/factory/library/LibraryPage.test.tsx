@@ -8,6 +8,7 @@ import type { FileRestore, PageActor, PageFileState, PageSummary, WrittenVersion
 import { emptyTrayAnswer } from './trayFixtures';
 import { WorkItemOpenerProvider } from '../inbox/workItemOpener';
 import { openFactoryAgentPage } from '../agent/agentPage';
+import { pickMore } from '../asks/askRowsTesting';
 
 vi.mock('../../api', async importOriginal => ({
   ...await importOriginal<typeof import('../../api')>(),
@@ -944,7 +945,7 @@ it('opens an old version from the Activity view with Open version', async () => 
   fireEvent.click(screen.getByRole('tab', { name: 'Activity' }));
   const activity = screen.getByRole('tabpanel', { name: 'Activity' });
   fireEvent.click(await within(activity).findByRole('button', { name: /^Version 1/ }));
-  fireEvent.click(within(activity).getByRole('button', { name: 'Open version 1' }));
+  await pickMore('Open version 1', activity);
   const dialog = await screen.findByRole('dialog');
   expect(await within(dialog).findByText('Version 1 of the page.')).toBeInTheDocument();
 });

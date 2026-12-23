@@ -5,6 +5,7 @@ import { useConfirm } from '../../components/ConfirmModal';
 import { MarkdownContent } from '../../components/markdown/MarkdownContent';
 import Button from '../../components/ui/Button';
 import Collapsible from '../../components/ui/Collapsible';
+import { MoreMenu } from '../../components/ui/MoreMenu';
 import { requestTrayStart } from '../start/pageUpdateStart';
 import { agentNameOf } from '../agents/agentNames';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
@@ -282,6 +283,11 @@ function CommentCard({ drafts, placed, tray, actions, sends, cli, picking, onPic
     }
   }
 
+  /* The card's two buttons are Resolve and, before it, Retry or Re-anchor. With both, Re-anchor goes in the ⋯ menu. */
+  const unplaced = placementKey !== null && failedAttempt === placementKey;
+  const reanchor = { label: t(choosing ? 'history.cancel' : 'margin.reanchor'), disabled: disabled || !onPick || thread.state !== 'orphaned',
+    onClick: () => onPick?.(choosing ? null : thread) };
+
   return <SendThreadCard sendId={id} passages={[{ note_id: id, anchor, note: null }]} writer="" reply={null}>
     {authorRuns(thread.entries).map((run, index) =>
       <ThreadEntry key={run.entries[0].created_at + ':' + index} run={run} />)}
@@ -298,7 +304,7 @@ function CommentCard({ drafts, placed, tray, actions, sends, cli, picking, onPic
     {orphaned && <Button variant="link" className="justify-self-start" onClick={() => tray.onOpenVersion?.(anchor.version)}>
       {t('history.version', { version: anchor.version })}
     </Button>}
-    {(failed || (placementKey && failedAttempt === placementKey)) &&
+    {(failed || unplaced) &&
       <p role="alert" className="m-0 text-danger">{t('margin.failed')}</p>}
     {!resolved && !orphaned && line !== null &&
       <ThreadComposer drafts={drafts} thread={thread} actions={actions} version={version} line={line} disabled={disabled}
@@ -309,12 +315,11 @@ function CommentCard({ drafts, placed, tray, actions, sends, cli, picking, onPic
       {resolved ? <Button size="xs" disabled={disabled} onClick={() => run(() => actions.change(thread, 'reopen', version))}>
         {t('margin.reopen')}
       </Button> : <>
-        {placementKey && failedAttempt === placementKey && <Button size="xs" disabled={disabled}
-          onClick={() => run(savePlacement)}>{t('retry')}</Button>}
-        {orphaned && <Button size="xs" disabled={disabled || !onPick || thread.state !== 'orphaned'}
-          onClick={() => onPick?.(choosing ? null : thread)}>{t(choosing ? 'history.cancel' : 'margin.reanchor')}</Button>}
+        {unplaced ? <Button size="xs" disabled={disabled} onClick={() => run(savePlacement)}>{t('retry')}</Button>
+          : orphaned && <Button size="xs" disabled={reanchor.disabled} onClick={reanchor.onClick}>{reanchor.label}</Button>}
         <Button size="xs" disabled={disabled || Boolean(thread.resolve_wait)}
           onClick={() => run(() => actions.change(thread, 'resolve', version))}>{factory('tray.sent.resolve')}</Button>
+        <MoreMenu size="xs" items={[unplaced && orphaned && reanchor]} />
       </>}
     </div>
   </SendThreadCard>;

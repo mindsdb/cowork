@@ -139,7 +139,7 @@ import type { InboxAgent, InboxSnapshot, InboxWorkItem } from '../inbox/inboxMod
 import { createSendQueueStore, SendQueueStoreProvider } from '../queue/sendQueueStore';
 import { listSendRecords } from '../queue/sendRecords';
 import { FactoryAgentTab } from './FactoryAgentTab';
-import { closeDetails, openDetails } from '../asks/askRowsTesting';
+import { closeDetails, openDetails, pickMore } from '../asks/askRowsTesting';
 import { agentFolderLine, agentTopLine } from './agentPage';
 import type { HostedAgentChatProps } from './HostedAgentChat';
 import type { HostedAgentComposerProps } from './HostedAgentComposer';
@@ -1549,7 +1549,7 @@ describe("a hosted Claude Code agent's page", () => {
     expect(screen.queryByText('Or answer in the Terminal below. The first answer counts.')).toBeNull();
     /* The agent line belongs to the Terminal section. */
     expect(screen.queryByRole('button', { name: 'About this Terminal' })).toBeNull();
-    await userEvent.click(within(ownCard).getByRole('button', { name: 'Open Terminal' }));
+    await pickMore('Open Terminal', ownCard);
     expect(screen.getByRole('tab', { name: 'Terminal' })).toHaveAttribute('aria-selected', 'true');
     /* The row keeps the answer line in its Details, as on the Terminal section. */
     expect((await openDetails(/touch factory-check\.txt/)).getByText('Or answer in the Terminal below. The first answer counts.')).toBeVisible();

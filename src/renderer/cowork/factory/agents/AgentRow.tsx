@@ -55,6 +55,7 @@ import { OverflowMenu } from '../../components/OverflowMenu';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
+import { MoreMenu } from '../../components/ui/MoreMenu';
 import { Tooltip } from '../../components/ui/Tooltip';
 import type { MenuItem } from '../../components/ui/Menu';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
@@ -581,13 +582,15 @@ export function CoordinatorRow({
     ]}
     time={null}
     trailing={<span className="factory-agents__buttons factory-agents__buttons--end">
-        {terminal && <Button size="xs" onClick={terminalAction}>{factoryT('asks.openTerminal')}</Button>}
+        {terminal && !(resumable && onOpen) && <Button size="xs" onClick={terminalAction}>{factoryT('asks.openTerminal')}</Button>}
         {resumable && <Button size="xs" disabled={resume.pending}
           aria-label={agent.line_code === 'transcript_missing' ? t('resumeNote.startAgent') : factoryT('agent.resumeAgent', { agent: title })}
           onClick={event => { event.stopPropagation(); void resume.requestResume(agent.session_id, { origin: 'agents', anchor: event.currentTarget, agentName: title }); }}>
           {agent.line_code === 'transcript_missing' ? t('resumeNote.startAgent') : factoryT('agent.resume')}
         </Button>}
         {onOpen && <Button size="xs" onClick={() => onOpen(agent.session_id)}>{t('row.open')}</Button>}
+        <MoreMenu size="xs" label={t('row.menu', { agent: title })}
+          items={[terminal && resumable && onOpen && { label: factoryT('asks.openTerminal'), onClick: terminalAction }]} />
       </span>}
     detail={second ? <>
       {agent.codex_telemetry_missing && <CodexTelemetryWarning />}
