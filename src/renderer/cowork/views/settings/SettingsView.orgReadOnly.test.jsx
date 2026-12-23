@@ -129,6 +129,18 @@ describe('org settings for a member', () => {
     for (const el of switches) expect(el.hasAttribute('data-disabled') || el.getAttribute('aria-disabled') === 'true').toBe(true);
   });
 
+  it('disables the budget fields and the no-limit checkbox for a member', () => {
+    setOrgMode(true);
+    renderSettings(settingsWith({ canManageOrg: false }));
+    fireEvent.click(screen.getByText('Advanced Settings'));
+    const fields = screen.getAllByRole('spinbutton');
+    expect(fields.length).toBeGreaterThan(0);
+    for (const el of fields) expect(el.disabled).toBe(true);
+    for (const el of screen.queryAllByRole('checkbox')) {
+      expect(el.hasAttribute('data-disabled') || el.getAttribute('aria-disabled') === 'true' || el.disabled).toBe(true);
+    }
+  });
+
   it('keeps the flag across a payload that omits it, and follows a change', () => {
     const base = settingsWith({ canManageOrg: false });
     expect(mergeRecommendedModels(base, {}).canManageOrg).toBe(false);
