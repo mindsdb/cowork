@@ -172,6 +172,7 @@ function InboxSidebarGroups({ inbox, active, visible = true, envLines, notificat
   // The side bar moves and opens; a selection starts only in the Work items list.
   const keys = useWorkItemListKeys(keysActive ? visibleEntries : [], inbox.showItem, { select: false });
   const targetItem = menu && visibleEntries.find(entry => entry.item.id === menu.id)?.item;
+  if (menu && (!targetItem || !visible)) setMenu(null);
   const canClose = targetItem && lifecycle.close && targetItem.item_type !== 'todo' && canMoveWorkItem(targetItem, 'done');
   const canDrop = targetItem && lifecycle.drop && canMoveWorkItem(targetItem, 'drop');
   const openItem = selection ? selection.workItemId ?? null : active && inbox.view.kind === 'item' ? inbox.view.id : null;

@@ -57,6 +57,19 @@ describe('Factory work item list shortcuts', () => {
     }
   });
 
+  it('dismisses the menu when its row disappears, including after Undo restores the row', () => {
+    const data = fourGroups();
+    const section = (state: InboxSnapshot) => <InboxSidebarSection inbox={inbox(state)} active envLines={[]} />;
+    const view = render(section(data));
+    fireEvent.contextMenu(screen.getByRole('button', { name: /B runs/ }));
+    expect(screen.getByRole('menu', { name: 'B runs' })).toBeInTheDocument();
+    view.rerender(section({ ...data, work_items: data.work_items.filter(item => item.id !== workItemUuid(2)) }));
+    expect(screen.queryByRole('menu')).toBeNull();
+    view.rerender(section(data));
+    expect(screen.getByRole('button', { name: /B runs/ })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
   it('offers only Open and Drop on a draft to-do and disables Drop while reconnecting', () => {
     const data = fourGroups();
     data.work_items[3].item_type = 'todo';
