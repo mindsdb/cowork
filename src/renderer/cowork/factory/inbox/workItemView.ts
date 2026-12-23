@@ -241,6 +241,7 @@ export interface StepRow {
   state: StepState;
   /* The current agent's step, such as `plan`, on its row only. */
   step: string | null;
+  label?: string;
   /* Its parts count, such as 1 of 2 parts done, on the current agent's row
      while the work is split and the row reads its step; null otherwise. */
   parts: PartsCount | null;
@@ -257,6 +258,7 @@ export function stepRows(entry: Pick<InboxEntry, 'progress'>): StepRow[] {
     const state = STEP_STATES[segment.state];
     const current = segment.agent === agent;
     return {
+      ...(current && entry.progress.label && { label: entry.progress.label }),
       agent: segment.agent, state, step: (state === 'waiting' || state === 'current') && current ? step : null,
       parts: state === 'current' && current ? parts : null,
     };

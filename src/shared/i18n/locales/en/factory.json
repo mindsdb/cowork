@@ -500,6 +500,7 @@
       "question": "Question",
       "plan_review": "Plan approval",
       "next_agent": "Next agent",
+      "skill_stop": "Step approval",
       "sign_off": "Sign-off",
       "reaches_people": "Reaches other people",
       "repository_add": "Repository",
@@ -1115,6 +1116,9 @@
     },
     "continue": {
       "label": "Continue {agent}",
+      "skillHead": "You approved this step {time}. {agent} is still idle.",
+      "skillLine": "Continue tells {agent} to resume the same stage.",
+      "skillNotDue": "{agent} has already continued past this step.",
       "head": "You signed off {time}, and {agent} has not started its next turn.",
       "line": "Continue sends {agent} the line that a sign-off sends, so its next turn starts.",
       "button": "Continue",

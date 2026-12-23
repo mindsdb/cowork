@@ -771,6 +771,7 @@
       "next_agent_ended": "{agent} ha terminato senza passare il lavoro",
       "next_agent_sent_back": "{agent} sta rivedendo",
       "sign_off": "{agent} chiede il tuo benestare",
+      "skill_stop": "{agent} attende la tua approvazione per continuare questo passaggio",
       "reaches_people": "{agent} chiede di: {target}",
       "draft_pr": "{agent} chiede di eseguire il push di {target} e aprire una bozza di PR su {repo}",
       "linear_ticket": "{agent} chiede di creare il ticket Linear di questo elemento di lavoro",
