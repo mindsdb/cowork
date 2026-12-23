@@ -525,7 +525,8 @@
     "legacy": "Guardada por una versión anterior. Desconéctala y vuelve a conectarla.",
     "activateLabel": "{action, select, view {Ver} reconnect {Reconectar} other {Administrar}} {title}: {subtitle}{hint}",
     "removing": "Quitando…",
-    "settingsLabel": "Configuración de {title}: {subtitle}"
+    "reconnect": "Volver a conectar",
+    "actionsLabel": "Más opciones para {title}: {subtitle}"
   },
   "datasource": {
     "failed": "Eso no funcionó.",

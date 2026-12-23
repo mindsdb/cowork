@@ -686,7 +686,6 @@
       "edit": "Modifica",
       "delete": "Elimina",
       "projectCount": "{count, plural, one {# progetto} other {# progetti}}",
-      "available": "Disponibile",
       "disabled": "Disattivata",
       "sourceFilter": "Origine",
       "itemCount": "{count, plural, one {# elemento} other {# elementi}}",
@@ -829,8 +828,7 @@
       "reconnect": "{count, plural, one {# account · da riconnettere} other {# account · da riconnettere}}",
       "connectedCount": "{count} connessi",
       "notConnected": "Non connesso",
-      "reconnectNeeded": "Riconnessione necessaria",
-      "connected": "Connesso"
+      "reconnectNeeded": "Riconnessione necessaria"
     },
     "connecting": "Connessione…",
     "addAccount": "Aggiungi account",

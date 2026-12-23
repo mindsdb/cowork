@@ -698,8 +698,6 @@
       "weekly": "Chaque semaine",
       "monthly": "Mensuel"
     },
-    "openProject": "Ouvrir {project}",
-    "descriptionWithNext": "{sentence} · prochaine {next}",
     "stop": "Arrêter",
     "run": "Exécuter",
     "pause": "Suspendre",

@@ -74255,40 +74255,6 @@
       "text": "8a6e65b4db37"
     }
   },
-  "code:connectors.status.connected": {
-    "de": {
-      "from": "22965568d22a",
-      "text": "0338189c985e"
-    },
-    "es": {
-      "from": "22965568d22a",
-      "text": "7444e37ea660"
-    },
-    "fr": {
-      "from": "22965568d22a",
-      "text": "e92b0f990863"
-    },
-    "it": {
-      "from": "22965568d22a",
-      "text": "075d9e8cef43"
-    },
-    "ja": {
-      "from": "22965568d22a",
-      "text": "5f22f0bb5868"
-    },
-    "ko": {
-      "from": "22965568d22a",
-      "text": "90704df74930"
-    },
-    "pt-BR": {
-      "from": "22965568d22a",
-      "text": "7444e37ea660"
-    },
-    "zh-CN": {
-      "from": "22965568d22a",
-      "text": "5be0323e8adc"
-    }
-  },
   "code:connectors.status.connectedCount": {
     "de": {
       "from": "894f17f96a43",
@@ -100943,40 +100909,6 @@
     "zh-CN": {
       "from": "5bad34e77485",
       "text": "b13aee2e1e32"
-    }
-  },
-  "code:skills.view.available": {
-    "de": {
-      "from": "e674447337e8",
-      "text": "3aa55273aef4"
-    },
-    "es": {
-      "from": "e674447337e8",
-      "text": "f4e4f699637b"
-    },
-    "fr": {
-      "from": "e674447337e8",
-      "text": "f4e4f699637b"
-    },
-    "it": {
-      "from": "e674447337e8",
-      "text": "170dc4386976"
-    },
-    "ja": {
-      "from": "e674447337e8",
-      "text": "0994e10a864f"
-    },
-    "ko": {
-      "from": "e674447337e8",
-      "text": "cc8139c27894"
-    },
-    "pt-BR": {
-      "from": "e674447337e8",
-      "text": "9b99805faf33"
-    },
-    "zh-CN": {
-      "from": "e674447337e8",
-      "text": "4d99c976beb8"
     }
   },
   "code:skills.view.builtInDescription": {
@@ -239835,6 +239767,40 @@
       "text": "aedd6814ff8c"
     }
   },
+  "library:connectionCard.actionsLabel": {
+    "de": {
+      "from": "8f0096927f39",
+      "text": "5bacde19e298"
+    },
+    "es": {
+      "from": "8f0096927f39",
+      "text": "811100f01c5e"
+    },
+    "fr": {
+      "from": "8f0096927f39",
+      "text": "0742dd58ea62"
+    },
+    "it": {
+      "from": "8f0096927f39",
+      "text": "4a18851908e8"
+    },
+    "ja": {
+      "from": "8f0096927f39",
+      "text": "d262ce9a3dbe"
+    },
+    "ko": {
+      "from": "8f0096927f39",
+      "text": "7a545b15904a"
+    },
+    "pt-BR": {
+      "from": "8f0096927f39",
+      "text": "72998d3c8a67"
+    },
+    "zh-CN": {
+      "from": "8f0096927f39",
+      "text": "1d47d0c60d0b"
+    }
+  },
   "library:connectionCard.activateLabel": {
     "de": {
       "from": "5f578591ca22",
@@ -240107,6 +240073,40 @@
       "text": "33686477c811"
     }
   },
+  "library:connectionCard.reconnect": {
+    "de": {
+      "from": "bf8a9eab9e7e",
+      "text": "4c47a5aab836"
+    },
+    "es": {
+      "from": "bf8a9eab9e7e",
+      "text": "81a086996fb1"
+    },
+    "fr": {
+      "from": "bf8a9eab9e7e",
+      "text": "939a3efa8fff"
+    },
+    "it": {
+      "from": "bf8a9eab9e7e",
+      "text": "1085afe519f5"
+    },
+    "ja": {
+      "from": "bf8a9eab9e7e",
+      "text": "b1ece2bba3d1"
+    },
+    "ko": {
+      "from": "bf8a9eab9e7e",
+      "text": "26e36f0909fa"
+    },
+    "pt-BR": {
+      "from": "bf8a9eab9e7e",
+      "text": "ce410cef7259"
+    },
+    "zh-CN": {
+      "from": "bf8a9eab9e7e",
+      "text": "68891ab35cab"
+    }
+  },
   "library:connectionCard.reconnectNeeded": {
     "de": {
       "from": "2b0211b3421a",
@@ -240241,40 +240241,6 @@
     "zh-CN": {
       "from": "5a1b167b0f28",
       "text": "31252562c699"
-    }
-  },
-  "library:connectionCard.settingsLabel": {
-    "de": {
-      "from": "63eebe24273b",
-      "text": "6f7af8b08fc4"
-    },
-    "es": {
-      "from": "63eebe24273b",
-      "text": "f0cefcff8780"
-    },
-    "fr": {
-      "from": "63eebe24273b",
-      "text": "45ba9842db05"
-    },
-    "it": {
-      "from": "63eebe24273b",
-      "text": "f9a239a24c6e"
-    },
-    "ja": {
-      "from": "63eebe24273b",
-      "text": "a62c4a2b0035"
-    },
-    "ko": {
-      "from": "63eebe24273b",
-      "text": "d7ef3947ef05"
-    },
-    "pt-BR": {
-      "from": "63eebe24273b",
-      "text": "d6cf728e55e7"
-    },
-    "zh-CN": {
-      "from": "63eebe24273b",
-      "text": "19bff982851a"
     }
   },
   "library:connections.close": {
@@ -290527,74 +290493,6 @@
     "zh-CN": {
       "from": "2975132481a7",
       "text": "92845d3b531d"
-    }
-  },
-  "projects:scheduleRow.descriptionWithNext": {
-    "de": {
-      "from": "b626e26bacae",
-      "text": "aca63b4db7bc"
-    },
-    "es": {
-      "from": "b626e26bacae",
-      "text": "508b2cdb82b2"
-    },
-    "fr": {
-      "from": "b626e26bacae",
-      "text": "92a581c6d80c"
-    },
-    "it": {
-      "from": "b626e26bacae",
-      "text": "93adaadf1531"
-    },
-    "ja": {
-      "from": "b626e26bacae",
-      "text": "1e5ef3ca135d"
-    },
-    "ko": {
-      "from": "b626e26bacae",
-      "text": "d903298597b6"
-    },
-    "pt-BR": {
-      "from": "b626e26bacae",
-      "text": "508b2cdb82b2"
-    },
-    "zh-CN": {
-      "from": "b626e26bacae",
-      "text": "a82c8685a052"
-    }
-  },
-  "projects:scheduleRow.openProject": {
-    "de": {
-      "from": "f9c528993810",
-      "text": "6ef43ea73e2c"
-    },
-    "es": {
-      "from": "f9c528993810",
-      "text": "3d0b64d9900f"
-    },
-    "fr": {
-      "from": "f9c528993810",
-      "text": "1ba9c6f2f860"
-    },
-    "it": {
-      "from": "f9c528993810",
-      "text": "dd7086cbe2ba"
-    },
-    "ja": {
-      "from": "f9c528993810",
-      "text": "a01bd18b4370"
-    },
-    "ko": {
-      "from": "f9c528993810",
-      "text": "dbb8c9018f23"
-    },
-    "pt-BR": {
-      "from": "f9c528993810",
-      "text": "3d0b64d9900f"
-    },
-    "zh-CN": {
-      "from": "f9c528993810",
-      "text": "36fd437212f5"
     }
   },
   "projects:scheduleRow.pause": {

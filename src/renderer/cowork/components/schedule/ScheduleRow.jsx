@@ -2,12 +2,14 @@
 //
 // Clicking the title (stretched over the row) opens the detail page. Run and
 // the ⋮ menu stay visible at rest. The project link sits above the row's
-// click area, so it opens the project without opening the schedule.
+// click area, so it opens the project without opening the schedule. Every
+// schedule has a cadence, so these rows are always two lines.
 
 import Ico from '../Icons';
 import { projectLabel } from '../../lib/projectLabel';
-import { Button, Spinner, Tooltip } from '../ui';
-import { ItemActions, ListItem, StatusDot } from '../collection';
+import { Button, Spinner } from '../ui';
+import { ListItem } from '../collection';
+import { ProjectLink } from '../task/TaskRows';
 import OverflowMenu from '../OverflowMenu';
 import { relativeTime } from '../../lib/formatTime';
 import { scheduleStatusBadge } from './ScheduleStatusBadge';
@@ -54,44 +56,23 @@ export default function ScheduleRow({
   const projectDisplay = projectLabel(projectMatch) || '';
   const status = scheduleStatusBadge(task);
 
-  // A fixed cap so a long name truncates. The row's meta sizes to its content
-  // (shrink-0 on desktop, min-width:auto on phones), and only a definite max
-  // width limits that; a percentage would not. 11rem fits a 320px phone row.
-  const project = projectDisplay && (
-    <span className="flex min-w-0 max-w-[11rem] items-center gap-1.5 sm:max-w-[16rem]">
-      <span className="inline-flex shrink-0">{Ico.folder(12)}</span>
-      {projectMatch && typeof onOpenProject === 'function' ? (
-        <ItemActions className="min-w-0 shrink">
-          <Tooltip content={t('scheduleRow.openProject', { project: projectDisplay })}>
-            <button
-              type="button"
-              onClick={() => onOpenProject(projectMatch)}
-              className="m-0 min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-body text-xs text-ink-3 hover:text-accent hover:underline hover:underline-offset-2"
-            >{projectDisplay}</button>
-          </Tooltip>
-        </ItemActions>
-      ) : (
-        <span title={projectDisplay} className="min-w-0 truncate text-ink-3">{projectDisplay}</span>
-      )}
-    </span>
-  );
-
-  // The schedule in words, then when it next runs: the row's second line.
+  // The schedule in words; when it next runs goes in the time column.
   const when = task.nextRunAt && !Number.isNaN(new Date(task.nextRunAt).getTime())
     ? describeWhen(whenFromDate(task.nextRunAt, task.cadence, task.timezone, task.recurrence))
     : cadenceLabel(task.cadence);
   // Name the zone only when it isn't the one the viewer is in.
   const sentence = usableZone(task.timezone) === deviceZone() ? when : `${when}, ${timeZoneLabel(task.timezone)}`;
   const next = task.state === 'active' && !task.running ? relativeTime(task.nextRunAt) : null;
-  const description = next ? t('scheduleRow.descriptionWithNext', { sentence, next }) : sentence;
-  // Badge variants (accent, muted, warning, danger, success) are StatusDot tones.
-  const statusDot = <StatusDot tone={status.variant}>{status.label}</StatusDot>;
 
   return (
     <ListItem
       leading={Ico.clock(16)}
+      // Active is the normal state, so it shows nothing.
+      state={status.variant === 'success' ? undefined : { tone: status.variant, label: status.label }}
       title={task.title || t('scheduleCommon.untitled')}
-      description={<span title={absoluteTime(task.nextRunAt) || undefined}>{description}</span>}
+      description={sentence}
+      context={projectDisplay && <ProjectLink label={projectDisplay} onOpen={projectMatch && onOpenProject ? () => onOpenProject(projectMatch) : undefined} />}
+      time={next && <span title={absoluteTime(task.nextRunAt) || undefined}>{next}</span>}
       onActivate={() => onOpen?.(task)}
       actions={(
           <>
@@ -116,12 +97,6 @@ export default function ScheduleRow({
               size="sm"
             />
           </>
-      )}
-      meta={(
-        <>
-          {project}
-          {statusDot}
-        </>
       )}
     />
   );

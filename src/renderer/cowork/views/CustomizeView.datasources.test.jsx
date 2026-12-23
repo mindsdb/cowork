@@ -27,6 +27,12 @@ vi.mock('../../platform/host', async (importOriginal) => ({
 
 import CustomizeView from './CustomizeView';
 
+// Opens a connection item's ⋮ menu and picks an entry; the menu is portaled, so the entry is found page-wide.
+async function pickFromMenu(card, item) {
+  await userEvent.click(within(card).getByRole('button', { name: /^More for / }));
+  await userEvent.click(await screen.findByRole('menuitem', { name: item }));
+}
+
 const POSTGRES = {
   id: 7, connector_id: 'postgres', method: 'host-port', name: 'Analytics',
   status: 'verified', credential_version: 3, revision: 6, host_masked: 'db.***.example.com',
@@ -108,7 +114,7 @@ describe('the connections page in cloud', () => {
     render(<CustomizeView connectors={[]} />);
     const card = (await screen.findByRole('button', { name: /Manage Postgres: Analytics/i })).closest('article');
     api.listDatasourceConnections.mockResolvedValue([]);
-    await userEvent.click(within(card).getByRole('button', { name: 'Disconnect' }));
+    await pickFromMenu(card, 'Disconnect');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Disconnect' }));
 
     await waitFor(() => expect(screen.queryByRole('button', { name: /Manage Postgres: Analytics/i })).not.toBeInTheDocument());
@@ -122,7 +128,7 @@ describe('the connections page in cloud', () => {
     api.deleteDatasourceConnection.mockRejectedValueOnce(Object.assign(new Error('the relay refused'), { status: 404 }));
     render(<CustomizeView connectors={[]} />);
     const card = (await screen.findByRole('button', { name: /Manage Postgres: Analytics/i })).closest('article');
-    await userEvent.click(within(card).getByRole('button', { name: 'Disconnect' }));
+    await pickFromMenu(card, 'Disconnect');
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Disconnect' }));
 
     const error = await screen.findByRole('dialog', { name: 'Could not disconnect' });

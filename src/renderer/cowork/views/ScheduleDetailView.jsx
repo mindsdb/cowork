@@ -306,14 +306,22 @@ export default function ScheduleDetailView({
               : { tone: status.tone, label: t(`scheduleDetail.runStatus.${status.key}`) };
             const reason = run.status === 'failed' ? (run.error || null) : null;
             const when = absoluteTime(run.startedAt);
+            const hasNotes = ranLate(run) || TEAMS_DELIVERY.includes(run.teamsDelivery)
+              || lostConnectionNames(run).length > 0 || run.unavailableModel;
             return (
               <ListItem
                 key={run.id || run.startedAt}
                 title={absoluteTime(run.startedAt) || '—'}
                 badges={run.isManual ? <Badge size="sm" variant="muted">{t('scheduleDetail.manual')}</Badge> : null}
-                meta={(
+                // A run that went fine shows nothing; any other ending is the
+                // row's state, its reason in the tooltip.
+                state={look.tone === 'success' ? undefined : {
+                  tone: look.tone,
+                  label: reason ? t('scheduleDetail.statusWithReason', { status: look.label, reason }) : look.label,
+                }}
+                // Notes about how it ran, kept on the one line.
+                context={hasNotes && (
                   <span className="inline-flex items-center gap-3">
-                    {run.durationMs > 0 && <span>{formatExactDuration(run.durationMs)}</span>}
                     {ranLate(run) && (
                       <Tooltip content={lateRunText(absoluteTime(run.slotAt))}>
                         <span tabIndex={0} className="relative z-10 cursor-help">{t('scheduleDetail.ranLate')}</span>
@@ -341,18 +349,9 @@ export default function ScheduleDetailView({
                         <span tabIndex={0} className="relative z-10 cursor-help">{t('scheduleDetail.ranOnDefaultModel')}</span>
                       </Tooltip>
                     )}
-                    {reason ? (
-                      // Above the row's stretched link, so the pointer reaches it.
-                      <Tooltip content={reason}>
-                        <span tabIndex={0} aria-label={t('scheduleDetail.statusWithReason', { status: look.label, reason })} className="relative z-10 inline-flex cursor-help rounded-sm">
-                          <StatusDot tone={look.tone}>{look.label}</StatusDot>
-                        </span>
-                      </Tooltip>
-                    ) : (
-                      <StatusDot tone={look.tone}>{look.label}</StatusDot>
-                    )}
                   </span>
                 )}
+                time={run.durationMs > 0 ? formatExactDuration(run.durationMs) : undefined}
                 onActivate={run.conversationId ? () => onOpenRunSession?.(run.conversationId) : undefined}
                 activateLabel={reason ? t('scheduleDetail.openFailedRun', { when, reason }) : t('scheduleDetail.openRun', { when })}
               />

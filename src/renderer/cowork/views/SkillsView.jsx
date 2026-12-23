@@ -252,45 +252,33 @@ function SkillRow({ skill, title, layer, onOpenYours = null, onOpenTeam = null, 
   const replacedLine = teamLabels ? teamLabels.row
     : layer.kind !== 'replaced' ? null
       : layer.by === 'managed' ? replacedByManagedLabel() : replacedByYoursLabels().row;
-  const hasBadges = disabled || disabledForEveryone || skill.isBuiltin || layerLabel || shared || alwaysOn || sharedBy;
   return (
     <ListItem
       as="article"
       aria-label={replacedLine ? t('skills.replacedRowName', { name: title, line: replacedLine }) : title}
       leading={<SkillTile skill={skill} />}
+      // Switched off is the one state worth a glyph; on is normal.
+      state={disabledForEveryone ? { tone: 'muted', label: t('skillDetail.disabledForEveryone') }
+        : disabled ? { tone: 'muted', label: t('skillDetail.disabled') } : undefined}
       /* The muted row's name in --ink-3. Its description keeps every row's
          --ink-3, so muted text stays above 4.5:1 contrast. */
       title={replaced ? <span className="text-ink-3">{title}</span> : title}
-      // Who can use it, beside its name as on a project (ENG-5106).
-      badges={audience ? (
-        <AccessTag
-          choice={audience}
-          teamIds={reach.allowedTeamIds}
-          userIds={reach.allowedUserIds}
-          orgName={orgName}
-          kind={SHARED_KIND.SKILL}
-          testId="skill-access-tag"
-        />
-      ) : undefined}
-      description={skill.description || skill.declarative?.slice(0, 120) || '—'}
-      onActivate={() => onClick(skill)}
-      meta={(
+      /* Who can use it and what kind it is, beside its name as on a project
+         (ENG-5106). Built-ins are everyone's and say so with their own badge,
+         which a replaced or layered row swaps for its "Replaced by" line or
+         its layer's label. */
+      badges={audience || skill.isBuiltin || replaced || layerLabel || shared || alwaysOn ? (
         <>
-          <span className="inline-flex min-w-0 items-center gap-1">
-            {Ico.folder(12)}
-            <span className="truncate">{project || t('skillDetail.allProjects')}</span>
-          </span>
-          {author && <span className="max-w-[160px] truncate" title={author}>{author}</span>}
-          {age && <span className="whitespace-nowrap">{t('skills.updatedAge', { age })}</span>}
-        </>
-      )}
-      actions={actions}
-    >
-      {hasBadges && (
-        <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5" data-testid="skill-badges">
-          {disabledForEveryone
-            ? <Badge variant="muted" size="sm">{t('skillDetail.disabledForEveryone')}</Badge>
-            : disabled && <Badge variant="muted" size="sm">{t('skillDetail.disabled')}</Badge>}
+          {audience && (
+            <AccessTag
+              choice={audience}
+              teamIds={reach.allowedTeamIds}
+              userIds={reach.allowedUserIds}
+              orgName={orgName}
+              kind={SHARED_KIND.SKILL}
+              testId="skill-access-tag"
+            />
+          )}
           {teamLabels ? <ReplacedLine labels={teamLabels} onOpen={onOpenTeam} />
             : replaced ? <ReplacedBuiltIn by={layer.by} onOpenYours={onOpenYours} />
             : layerLabel ? <Badge variant="muted" size="sm">{layerLabel}</Badge>
@@ -301,10 +289,15 @@ function SkillRow({ skill, title, layer, onOpenYours = null, onOpenTeam = null, 
               <span className="relative z-10 inline-flex"><Badge variant="accent" size="sm">{alwaysOnBadge()}</Badge></span>
             </Tooltip>
           )}
-          {sharedBy && <span className="max-w-[240px] truncate font-body text-xs text-ink-4" title={sharedBy}>{t('skills.sharedBy', { email: sharedBy })}</span>}
-        </div>
-      )}
-    </ListItem>
+        </>
+      ) : undefined}
+      description={skill.description || skill.declarative?.slice(0, 120) || '—'}
+      meta={sharedBy || author ? <span className="max-w-[240px] truncate" title={sharedBy || author}>{sharedBy ? t('skills.sharedBy', { email: sharedBy }) : author}</span> : undefined}
+      context={project || t('skillDetail.allProjects')}
+      time={age ? t('skills.updatedAge', { age }) : undefined}
+      onActivate={() => onClick(skill)}
+      actions={actions}
+    />
   );
 }
 

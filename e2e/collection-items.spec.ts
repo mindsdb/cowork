@@ -103,3 +103,14 @@ test.describe('desktop width', () => {
     expect(menu!.x).toBeGreaterThan(title!.x + title!.width);
   });
 });
+
+// A card's footer wraps its facts onto another line rather than squeezing one
+// of them into a column a few letters wide.
+test('a busy card footer wraps instead of squeezing its text', async ({ page }) => {
+  await page.goto('/');
+  const card = (await page.getByTestId('busy-card').boundingBox())!;
+  const meta = (await page.getByTestId('card-meta').boundingBox())!;
+  expect(meta.width, 'meta squeezed').toBeGreaterThan(card.width / 2);
+  expect(meta.height, 'meta wraps onto many lines').toBeLessThan(40);
+  expect(meta.x + meta.width).toBeLessThanOrEqual(card.x + card.width);
+});
