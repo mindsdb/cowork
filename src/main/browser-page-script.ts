@@ -1226,6 +1226,11 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     const holding = open.filter((el) => focusIn(el));
     return (holding.length ? holding[holding.length - 1] : open[open.length - 1]) ?? null;
   };
+  /* Whether `around`, an element's nearest open dialog, is the page's `dialog` or one
+     opened over it: inside it, or after it in the document, as a portalled date popover is.
+     An element of a dialog opened before it (the compose window under a date picker) is not. */
+  const overWindow = (around: Element, dialog: Element): boolean =>
+    around === dialog || (dialog.compareDocumentPosition(around) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
   const dialogAnswer = (chosen: Element): PageDialog => {
     const box = boxOf(chosen);
     const modal = chosen.getAttribute('aria-modal') === 'true' || (tagOf(chosen) === 'dialog' && chosen.matches(':modal'));
@@ -1324,8 +1329,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       if (!seen[index]) elements[index].y = Math.round(box.y);
       const around = el.closest(MODAL);
       if (around) elements[index].in_dialog = true;
-      // Its nearest open dialog is the page's own: an element of a dialog under it has in_dialog only.
-      if (around && around === dialog) elements[index].in_window = true;
+      if (around && dialog && overWindow(around, dialog)) elements[index].in_window = true;
       listedEls.push(el);
       if (seen[index]) {
         boxes.push({

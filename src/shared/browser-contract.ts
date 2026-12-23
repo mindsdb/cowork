@@ -159,7 +159,7 @@ export interface PageElement {
   card?: { group: number; item: number };
   /** Inside an open dialog. */
   in_dialog?: true;
-  /** Inside the page's own `dialog`, its nearest open dialog. */
+  /** Inside the page's own `dialog`, or a dialog opened over it. */
   in_window?: true;
   /** On the screen only: its box, in CSS pixels relative to the viewport. */
   box?: PageBox;

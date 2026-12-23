@@ -1257,7 +1257,7 @@ describe('an open dialog', () => {
     expect(entry(page, 'Compose').in_dialog).toBeUndefined();
   });
 
-  it('marks in_window only the elements whose nearest open dialog is the page\'s dialog', () => {
+  it('marks in_window the elements of the page\'s dialog and of a dialog opened over it, not of one opened before it', () => {
     document.body.innerHTML = COMPOSE + POPOVER;
     lay();
     const page = snapshot(freshWorld());
@@ -1266,6 +1266,11 @@ describe('an open dialog', () => {
     expect(flags('28')).toEqual([true, true]);
     expect(flags('To')).toEqual([true, undefined]);
     expect(flags('Compose')).toEqual([undefined, undefined]);
+    // The focus stays in the compose window's field while the date popover is open over it.
+    (byId('to') as HTMLInputElement).focus();
+    const typing = snapshot(freshWorld());
+    expect(typing.dialog).toMatchObject({ title: 'New Message' });
+    expect([entry(typing, 'To').in_window, entry(typing, '28').in_window]).toEqual([true, true]);
     // Inside the compose window's markup, the popover is still its own nearest dialog.
     byId('compose').appendChild(byId('popover'));
     (byId('day') as HTMLButtonElement).focus();
