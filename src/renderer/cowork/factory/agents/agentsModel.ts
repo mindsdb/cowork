@@ -14,9 +14,10 @@ import { declaredLabel, shownStep } from '../agentSteps';
 import type { FactoryAsk } from '../asks/types';
 import { flowFor } from '../flow';
 import {
-  AGENT_GROUPS, agentRuns, SIDE_BAR_GROUPS, sideBarGroups, type AgentGroup, type AgentHarness, type InboxAgent, type InboxEntry,
+  AGENT_GROUPS, agentBusy, SIDE_BAR_GROUPS, sideBarGroups, type AgentGroup, type AgentHarness, type InboxAgent, type InboxEntry,
   type InboxSnapshot, type SessionCost, type TodayTotals,
 } from '../inbox/inboxModel';
+import { wasSentBack } from '../inbox/stageState';
 
 /* The harness filter's choices and the saved view's harness are
    SessionRow.harness's values. */
@@ -51,7 +52,7 @@ export function isCoordinator(agent: InboxAgent): boolean {
  * an idle, stopped or ended agent.
  */
 export function countActiveAgents(rows: readonly InboxAgent[]): number {
-  return rows.filter(row => !isCoordinator(row) && agentRuns(row)).length;
+  return rows.filter(row => !isCoordinator(row) && agentBusy(row)).length;
 }
 
 /**
@@ -205,9 +206,10 @@ function flowOf(entry: InboxEntry): readonly string[] {
 /* The step column of `agent` on its work item: its own step where agentStep
    names one, "Signed off" for an agent of a step the work item has left
    behind, or of any step once the work item is done, and "Sent back" for an
-   agent of a step after the current one. Only a Send back moves a work item
-   back past a step that has an agent, as Review's does when it sends Build
-   back, and that agent keeps its row until its step runs again. A stored
+   agent whose work a Send back's redo starts again, or of a step after the
+   current one. Only a Send back moves a work item back past a step that has an
+   agent, as Review's does when it sends Build back, and that agent keeps its
+   row until its step runs again. A stored
    step that no agent runs any more reads as shownStep says. */
 function rowStep(entry: InboxEntry, flow: readonly string[], agent: InboxAgent): RowStep {
   const step = shownStep(agent.flow_agent, entry.item.work_kind, agentStep(entry.item, entry.agents, agent));
@@ -219,6 +221,7 @@ function rowStep(entry: InboxEntry, flow: readonly string[], agent: InboxAgent):
   if (at < 0) return null;
   if (entry.item.state === 'done') return { kind: 'signed_off' };
   const current = entry.item.flow_step ? flow.indexOf(entry.item.flow_step) : -1;
+  if (wasSentBack(agent, entry, entry.asks)) return { kind: 'sent_back' };
   if (at < current) return { kind: 'signed_off' };
   return current >= 0 && at > current ? { kind: 'sent_back' } : null;
 }
@@ -355,7 +358,7 @@ const LOAD_HARNESSES: readonly AgentHarness[] = ['claude_code', 'codex_engine', 
 const ALWAYS_LISTED: ReadonlySet<AgentHarness> = new Set(['claude_code', 'codex_engine', 'anton']);
 
 export function agentsLoad(rows: readonly InboxAgent[]): AgentsLoad {
-  const active = rows.filter(row => !isCoordinator(row) && agentRuns(row));
+  const active = rows.filter(row => !isCoordinator(row) && agentBusy(row));
   const harnesses = LOAD_HARNESSES.map(harness => {
     const mine = active.filter(row => row.harness === harness);
     return { harness, running: mine.length, waiting: mine.filter(row => row.group === 'needs_you').length };

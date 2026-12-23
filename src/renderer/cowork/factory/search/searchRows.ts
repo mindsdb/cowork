@@ -7,7 +7,7 @@ import type { InboxSnapshot } from '../inbox/inboxModel';
 import { shownStep } from '../agentSteps';
 import { dateTitle, dayLabel, pickParts, type Translate } from '../inbox/inboxLabels';
 import { workItemStanding } from '../inbox/inboxModel';
-import { agentWork, workWordKey, type AgentWork } from '../inbox/stageState';
+import { agentPlace, agentWork, workWordKey, type AgentWork } from '../inbox/stageState';
 import { progressAgent } from '../inbox/progress';
 import { pageGroup } from '../library/pages';
 
@@ -97,7 +97,7 @@ const UNLISTED_WORK: Readonly<Record<FactoryAgentHit['group'], AgentWork>> = {
 function hitWork(hit: FactoryAgentHit, snapshot: InboxSnapshot | null): AgentWork {
   const agent = snapshot?.sessions.find(session => session.session_id === hit.id);
   if (!snapshot || !agent) return UNLISTED_WORK[hit.group];
-  return agentWork(agent, snapshot.work_items.find(item => item.id === agent.work_item_id) ?? null, snapshot.open_asks);
+  return agentWork(agent, agentPlace(snapshot, agent), snapshot.open_asks);
 }
 
 function row(hit: FactorySearchHit, t: Translate, now: number, locale: string, models: readonly ModelPickerSource[] | undefined, names: HitNames,
@@ -107,7 +107,8 @@ function row(hit: FactorySearchHit, t: Translate, now: number, locale: string, m
       return { ...hit, ...workItemLine(hit, t, now, locale), needsAttention: hit.needs_you,
         statusLabel: hit.needs_you && t('factoryInbox:groups.needsYou') };
     case 'agent': {
-      const state = t('factoryInbox:' + workWordKey(hitWork(hit, snapshot)));
+      const work = hitWork(hit, snapshot);
+      const state = t('factoryInbox:' + workWordKey(work));
       /* An Anton agent reads as its Agents row does: "Anton · Sonnet 5.5", with no effort. */
       const picks = pickParts({
         harness: hit.harness,
@@ -118,7 +119,7 @@ function row(hit: FactorySearchHit, t: Translate, now: number, locale: string, m
       /* A coordinator works on no work item, so its project says which it is. */
       const where = hit.work_item_title ? t('search.onWorkItem', { title: hit.work_item_title }) : names.coordinator && hit.project_name;
       return { ...hit, title: names.agent ?? hit.title, subtitle: join(where, ...picks),
-        statusLabel: state, needsAttention: hit.group === 'needs_you' };
+        statusLabel: state, needsAttention: work === 'needs_you' };
     }
     case 'page': {
       const group = pageGroup(hit.kind);

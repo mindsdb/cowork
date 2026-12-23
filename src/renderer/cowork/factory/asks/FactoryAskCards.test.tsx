@@ -348,7 +348,7 @@ describe('Factory ask cards', () => {
     const frame = () => list([refused]);
     const view = render(<>{frame()}{frame()}{frame()}</>);
     expect(screen.getAllByText('Start work needs you')).toHaveLength(1);
-    expect(screen.getAllByText('An approval for this plan came from outside this window. Cowork refused it, and the plan still waits for you.')).toHaveLength(3);
+    expect(screen.getAllByText('An approval for this plan came from outside this window. Cowork refused it, and the plan still needs you.')).toHaveLength(3);
     /* An open ask's gray line names no state. */
     expect(screen.getAllByRole('button', { name: 'Start work · Add retry to sync job' })).toHaveLength(3);
     view.rerender(list([{ ...base, sent_at: base.opened_at }]));
@@ -634,7 +634,7 @@ describe('shared ask outcomes and controls', () => {
   it('removes the pending refusal when a plan closes and shows the known withdrawal reason', () => {
     const refused = { ...base, kind: 'plan_review' as const, refused_at: base.opened_at };
     const view = render(list([refused]));
-    expect(screen.getByRole('note')).toHaveTextContent('still waits for you');
+    expect(screen.getByRole('note')).toHaveTextContent('still needs you');
     view.rerender(list([{ ...refused, state: 'withdrawn', withdrawal_reason: 'Agent interrupted' }]));
     expect(screen.queryByRole('note')).not.toBeInTheDocument();
     expect(screen.getByText(/· Agent interrupted$/)).toBeVisible();
@@ -654,7 +654,7 @@ describe('shared ask outcomes and controls', () => {
   });
 
   it.each([
-    ['plan_review', 'An approval for this plan came from outside this window. Cowork refused it, and the plan still waits for you.'],
+    ['plan_review', 'An approval for this plan came from outside this window. Cowork refused it, and the plan still needs you.'],
     ['permission', 'An answer came from outside this window. Cowork refused it.'],
     ['question', 'An answer came from outside this window. Cowork refused it.'],
     ['sign_off', 'An answer came from outside this window. Cowork refused it.'],

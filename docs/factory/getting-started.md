@@ -228,7 +228,7 @@ A harness is the agent program that runs the work, and who pays for it:
 - **Codex · your sign-in** runs your own Codex, on your ChatGPT plan or key.
 - **Anton** runs MindsHub's own agent. General ships on it.
 
-**Manual** needs you at every ask. **Auto** answers the asks it can for agents that run on MindsHub: Build, Debug and Review plans and sign-offs, the next agent's start, and a question that comes with a suggested answer. Auto never answers Plan's sign-off or a command ask, and never answers for an agent on your own sign-in. Anything that reaches other people, such as a pull request, always waits on you.
+**Manual** needs you at every ask. **Auto** answers the asks it can for agents that run on MindsHub: Build, Debug and Review plans and sign-offs, the next agent's start, and a question that comes with a suggested answer. Auto never answers Plan's sign-off or a command ask, and never answers for an agent on your own sign-in. Anything that reaches other people, such as a pull request, always needs you.
 
 ## 13. Talk to the coordinator
 

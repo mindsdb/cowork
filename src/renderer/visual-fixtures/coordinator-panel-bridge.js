@@ -106,7 +106,7 @@ const incumbent = { ...SESSION, project_id: 'p1', flow_agent: 'coordinator', wor
 
 /* The C-Change boards' work items: the flaky login test and the CI jobs in
    progress at medium priority, each with a working Build, and the urgent
-   sync job waiting on you. */
+   sync job needing you. */
 const CI_JOBS_ID = '5c7e9a1b-3d5f-4a7b-9c1d-2e4f6a8b0c2d';
 const WORK_ITEMS = [
   workItem(18, { id: LOGIN_TEST_ID, title: 'Fix the flaky login test', priority: 3, session_ids: ['build-18'] }),
@@ -162,7 +162,7 @@ const EVENTS = [
   event(32, 14, 'tool.used', { tool_name: 'Bash', tool_use_id: 't32', turn_index: 1, success: true, input: { command: 'git log --oneline -3' },
     output: '4f2a91c Retry the sync job on a timeout\n9b17e03 Add the retry budget\n1c0d5aa Read the job state once', from_agent: false,
     measurement_source: null }),
-  event(33, 13, 'turn.ended', turnEnd(1, 'Add retry to the sync job is in Build. Its plan waits on your approval.')),
+  event(33, 13, 'turn.ended', turnEnd(1, 'Add retry to the sync job is in Build. Its plan needs your approval.')),
   event(34, 6, 'turn.started', turn(2, 'The flaky login test should go first. And it looks like the same work as Retry flaky CI jobs.')),
   event(35, 5, 'turn.ended', turnEnd(2, 'Here’s what I’d change:')),
 ];

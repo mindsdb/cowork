@@ -49,14 +49,14 @@
       "notifyWhen": "Notificarme cuando",
       "dock": "Ícono del Dock",
       "asks": "Un agente te necesita",
-      "asksHelp": "Te pregunta algo, espera tu aprobación o tiene su plan listo.",
+      "asksHelp": "Te pregunta algo, necesita tu aprobación o tiene su plan listo.",
       "failures": "Algo falla",
       "failuresHelp": "Un agente se detiene por un error o falla la CI en el PR de un elemento de trabajo.",
       "notes": "Un agente responde a tus notas",
       "notesHelp": "Después de enviar notas desde una página de la biblioteca.",
       "parts": "Se termina una parte",
       "partsHelp": "Cuando Build divide el trabajo en partes.",
-      "badge": "Mostrar un punto mientras haya solicitudes que esperan tu respuesta",
+      "badge": "Mostrar un punto mientras haya solicitudes que te necesitan",
       "badgeHelp": "Las tarjetas de reglas no lo activan porque no bloquean el trabajo.",
       "loadFailed": "No se pudo cargar la configuración de notificaciones.",
       "saveFailed": "No se pudo guardar el cambio. Inténtalo de nuevo."
@@ -70,7 +70,7 @@
       "ciFailed": "Falló la CI en {repo} #{number}",
       "partFailed": "Falló la parte {label}",
       "partsDone": "{done} de {total} partes terminadas",
-      "waiting": "{agent} espera tu respuesta",
+      "waiting": "{agent} te necesita",
       "answeredNotes": "{agent} respondió a tus notas",
       "permission": "{agent} solicita ejecutar {command}",
       "summary": "{agent}: {summary}",
@@ -120,7 +120,6 @@
     "ended": "{agent} terminó sin hacer el traspaso.",
     "sentBackDraft": "El borrador de {agent} se devolvió",
     "sentBackWork": "El trabajo de {agent} se devolvió",
-    "sentBackRow": "Devuelto",
     "sentBackLine": "{agent} empieza de nuevo con tu nota: «{note}»",
     "sentBackLineNoNote": "{agent} empieza de nuevo con la misma selección.",
     "startAgain": "Iniciar {agent} de nuevo",
@@ -304,7 +303,7 @@
       "foot": "Tu elección se mantiene para este proyecto.",
       "notes": {
         "manual": "Te necesita en cada solicitud.",
-        "auto": "El modo auto de Claude Code decide las solicitudes que puede. Linear, GitHub y push siguen esperándote."
+        "auto": "El modo auto de Claude Code decide las solicitudes que puede. Linear, GitHub y push siguen necesitándote."
       }
     },
     "cloneBodyNamed": "{agent} trabaja en una copia local, y este Mac aún no tiene ninguna de: {repositories}. Iniciar seguirá desactivado hasta que la tenga."
@@ -448,7 +447,7 @@
       "target": "Equipo: {team} · Ticket: {issue}",
       "subIssuesOf": "Subtareas de {issue}",
       "subIssuesBanner": "Llega a otras personas · las subtareas",
-      "waits": "Otras personas verán el ticket en Linear, así que también se espera tu aprobación en modo automático.",
+      "waits": "Otras personas verán el ticket en Linear, así que también te necesita en modo automático.",
       "refusals": {
         "linear_changed": "Esta tarjeta está desactualizada. Elige «Ahora no» y luego pídele al agente que vuelva a mostrarla.",
         "linear_text_refused": "Cowork no puede enviar este texto a Linear. Acórtalo o quita todo lo que parezca una contraseña o una clave de acceso, y vuelve a intentarlo."
@@ -485,7 +484,7 @@
     },
     "timeLeft": "Tiempo restante: {time}",
     "refused": "Llegó una respuesta desde fuera de esta ventana. Cowork la rechazó.",
-    "planRefused": "Llegó una aprobación para este plan desde fuera de esta ventana. Cowork la rechazó y el plan sigue esperando tu respuesta.",
+    "planRefused": "Llegó una aprobación para este plan desde fuera de esta ventana. Cowork la rechazó y el plan todavía te necesita.",
     "openAgent": "Abrir el agente",
     "expiredAt": "Caducó ({time})",
     "engineDenied": "Caducó ({time}) · el motor la denegó por su cuenta",
@@ -1270,7 +1269,7 @@
     "keptPlans": "{count, plural, one {un plan} other {# planes}}",
     "keptQuestions": "{count, plural, one {una pregunta} other {# preguntas}}",
     "keptRequests": "{count, plural, one {una solicitud de PR en borrador o de Linear} other {# solicitudes de PR en borrador o de Linear}}",
-    "kept": "{items} {count, plural, one {te espera. Seguirá en tu Bandeja de entrada.} other {te esperan. Seguirán en tu Bandeja de entrada.}}"
+    "kept": "{items} {count, plural, one {te necesita. Seguirá en tu Bandeja de entrada.} other {te necesitan. Seguirán en tu Bandeja de entrada.}}"
   },
   "launch": {
     "before": "Antes de que {agent} empiece",
@@ -1460,7 +1459,8 @@
       "done": "Hecho {value}",
       "failed": "Fallido {value}",
       "dropped": "Descartado {value}",
-      "combined": "Combinado {value}"
+      "combined": "Combinado {value}",
+      "worked": "Tiempo de trabajo: {value}"
     },
     "group": {
       "count": "{shown, number} / {total, number}",
@@ -1647,7 +1647,7 @@
       "replyStopped": "Un hook detuvo a {agent} antes de que contestara. Aún tiene tu respuesta y puede actuar en función de ella.",
       "replyPassageChanged": "El pasaje cambió antes de que se enviara esta respuesta.",
       "replyQueueFull": "La cola del destinatario está llena. No se envió esta respuesta.",
-      "replyNeedsYou": "La respuesta no se envió. {agent} necesita tu ayuda. Contesta su pregunta y vuelve a enviar tu respuesta.",
+      "replyNeedsYou": "La respuesta no se envió. {agent} te necesita. Contesta su pregunta y vuelve a enviar tu respuesta.",
       "replyTooLong": "La respuesta supera el límite de mensajes del destinatario. Acórtala y vuelve a intentarlo.",
       "replyEngineUnavailable": "El motor no pudo aceptar tu respuesta. Vuelve a intentarlo.",
       "replyInputNotClear": "La respuesta no se envió. Cierra los menús o diálogos abiertos en el terminal de {agent} y borra el texto de entrada. Después, vuelve a intentarlo.",

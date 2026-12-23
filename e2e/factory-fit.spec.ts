@@ -97,7 +97,7 @@ for (const width of [WIDE, SPLIT]) {
     await open(page, 'refused', width);
     await shot(page, `refused-${width}`);
     const line = page.getByRole('note');
-    await expect(line).toHaveText('An approval for this plan came from outside this window. Cowork refused it, and the plan still waits for you.');
+    await expect(line).toHaveText('An approval for this plan came from outside this window. Cowork refused it, and the plan still needs you.');
     expect((await box(line)).y).toBeGreaterThanOrEqual(bottom(await box(page.locator('.factory-ask-row').first())) - 0.5);
     await expectInside(page.locator('.factory-ask-rows__list'));
   });
@@ -328,7 +328,7 @@ for (const width of [WIDE, SPLIT]) {
     await openAskPage(page, 'refusal', width);
     const stage = page.getByRole('region', { name: 'Stage' });
     const line = stage.getByRole('note');
-    await expect(line).toHaveText('An approval for this plan came from outside this window. Cowork refused it, and the plan still waits for you.');
+    await expect(line).toHaveText('An approval for this plan came from outside this window. Cowork refused it, and the plan still needs you.');
     await expect(line).toHaveCSS('color', 'rgb(252, 165, 165)');
     await expect(line).toHaveCSS('border-top-color', 'rgba(239, 68, 68, 0.3)');
     await expect(line).toHaveCSS('background-color', 'rgba(239, 68, 68, 0.08)');
@@ -567,7 +567,7 @@ for (const width of [WIDE, SPLIT]) {
   test(`the coordinator's page in a ${width}px pane shows a stop's longest line whole under the title row, and Stop now inside that row`, async ({ page }) => {
     await openCoordinator(page, 'state=stopping&height=800&turns=40', width);
     const title = page.locator('.factory-coordinator-page__title');
-    await expect(title.locator('.factory-coordinator-page__state')).toHaveText('Stopping');
+    await expect(title.locator('.factory-coordinator-page__state')).toHaveText('Working');
     const line = page.locator('.factory-coordinator-page__stop-line');
     await expect(line).toHaveText(LONGEST_STOP_LINE);
     expect(await whole(line)).toBe(true);

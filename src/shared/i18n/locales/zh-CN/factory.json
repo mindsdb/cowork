@@ -49,14 +49,14 @@
       "notifyWhen": "在以下情况下通知我",
       "dock": "程序坞图标",
       "asks": "智能体需要你回应",
-      "asksHelp": "智能体提出问题、等待你的批准或计划已准备好。",
+      "asksHelp": "智能体提出问题、需要你的批准或计划已准备好。",
       "failures": "出现失败",
       "failuresHelp": "智能体因错误停止，或工作项的 PR 未通过 CI。",
       "notes": "智能体已回复笔记",
       "notesHelp": "从资料库页面发送笔记后收到回复。",
       "parts": "部分工作完成",
       "partsHelp": "当 Build 将工作拆分为多个部分时。",
-      "badge": "有请求等待你回应时显示圆点",
+      "badge": "有请求需要你处理时显示圆点",
       "badgeHelp": "规则卡片不会阻塞工作，因此不会显示圆点。",
       "loadFailed": "无法加载通知设置。",
       "saveFailed": "无法保存更改，请重试。"
@@ -70,7 +70,7 @@
       "ciFailed": "{repo} #{number} 的 CI 失败",
       "partFailed": "第 {label} 部分失败",
       "partsDone": "已完成 {done}/{total} 个部分",
-      "waiting": "{agent} 正在等待你的回应",
+      "waiting": "{agent} 需要你处理",
       "answeredNotes": "{agent} 已回复你的笔记",
       "permission": "{agent} 请求运行 {command}",
       "summary": "{agent}：{summary}",
@@ -120,7 +120,6 @@
     "ended": "{agent} 已结束，未进行交接。",
     "sentBackDraft": "{agent} 的草稿已退回",
     "sentBackWork": "{agent} 的工作已退回",
-    "sentBackRow": "已退回",
     "sentBackLine": "{agent} 将按你的备注重新启动：“{note}”",
     "sentBackLineNoNote": "{agent} 将按相同的选择重新启动。",
     "startAgain": "重新启动 {agent}",
@@ -304,7 +303,7 @@
       "foot": "你的选择会保留用于此项目。",
       "notes": {
         "manual": "每个请求都需要你处理。",
-        "auto": "Claude Code 的 auto 模式会决定它能决定的请求。Linear、GitHub 和 push 仍会等你处理。"
+        "auto": "Claude Code 的 auto 模式会决定它能决定的请求。Linear、GitHub 和 push 仍需要你处理。"
       }
     },
     "cloneBodyNamed": "{agent} 在本地副本中工作，而这台 Mac 上还没有以下仓库的副本：{repositories}。在克隆之前，开始按钮保持关闭。"
@@ -448,7 +447,7 @@
       "target": "团队：{team} · 议题：{issue}",
       "subIssuesOf": "{issue} 的子议题",
       "subIssuesBanner": "会影响其他人 · 子议题",
-      "waits": "在 Linear 中创建工单后，其他人就能看到。因此即使在自动模式下也需要你确认。",
+      "waits": "在 Linear 中创建工单后，其他人就能看到。因此即使在自动模式下也需要你处理。",
       "refusals": {
         "linear_changed": "此卡片已不是最新的。请选择“暂不”，然后让智能体重新显示它。",
         "linear_text_refused": "Cowork 无法将此文本发送到 Linear。请缩短文本，或删去任何看起来像密码或访问密钥的内容，然后重试。"
@@ -472,7 +471,7 @@
       "refused": "{count, plural, other {# 项被拒绝}}"
     },
     "agentKind": "{agent} · {kind}",
-    "needsYou": "{agent} 正在等你回应",
+    "needsYou": "{agent} 需要你处理",
     "needsAnswer": "有一项请求等待你的答复",
     "minute": "{ask} 还剩约一分钟",
     "allow": "允许一次",
@@ -485,7 +484,7 @@
     },
     "timeLeft": "剩余时间：{time}",
     "refused": "一个答复来自此窗口外部。Cowork 已拒绝该答复。",
-    "planRefused": "此计划收到来自窗口外部的批准。Cowork 已拒绝，计划仍在等待你的决定。",
+    "planRefused": "此计划收到来自窗口外部的批准。Cowork 已拒绝，计划仍需要你处理。",
     "openAgent": "打开智能体",
     "expiredAt": "已于 {time} 过期",
     "engineDenied": "已于 {time} 过期 · 引擎已自行拒绝",
@@ -1270,7 +1269,7 @@
     "keptPlans": "{count, plural, other {# 个计划}}",
     "keptQuestions": "{count, plural, other {# 个问题}}",
     "keptRequests": "{count, plural, other {# 个草稿 PR 或 Linear 请求}}",
-    "kept": "{items}{count, plural, other {正在等你，会一直留在你的收件箱中。}}"
+    "kept": "{items}{count, plural, other {需要你处理，会一直留在你的收件箱中。}}"
   },
   "launch": {
     "before": "{agent} 启动之前",
@@ -1460,7 +1459,8 @@
       "done": "完成 {value}",
       "failed": "失败 {value}",
       "dropped": "已放弃 {value}",
-      "combined": "已合并 {value}"
+      "combined": "已合并 {value}",
+      "worked": "工作时长 {value}"
     },
     "group": {
       "count": "{shown, number} / {total, number}",
@@ -1558,7 +1558,7 @@
       "message_too_long": "格式化后的消息超过接收方的长度限制。请缩短笔记后重试。",
       "queue_full": "引擎的队列中已有 20 条指令。笔记已退回托盘。",
       "engine_unavailable": "引擎未能接收笔记。请重试。",
-      "needs_you": "未发送：{agent} 正在等你回应。请先答复它的请求，再重新发送你的笔记。",
+      "needs_you": "未发送：{agent} 需要你处理。请先答复它的请求，再重新发送你的笔记。",
       "unsent_text": "{agent} 可能有你未发送的文本或打开的菜单",
       "input_not_clear": "未发送：请在 {agent} 中关闭菜单或对话框，按 Ctrl+U 至少一次、直到输入为空，再按一次 Backspace 键，然后发一条消息。在 vim 中，先按 G 再按 A，全程保持插入模式。之后再发送你的笔记。",
       "stopped": "未发送：{agent} 已停止",
@@ -1595,7 +1595,7 @@
     },
     "watch": {
       "restarted": "未发送：{agent} 运行期间 Cowork 重启了，所以还无法判断 {agent} 能否接收输入。等 {agent} 在其标签页中空闲且没有打开的对话框时，请在那里发一条消息，然后重新发送你的笔记。",
-      "restartedAsk": "未发送：{agent} 运行期间 Cowork 重启了，且 {agent} 正在等你回应。请先答复它的请求，再重新发送你的笔记。",
+      "restartedAsk": "未发送：{agent} 运行期间 Cowork 重启了，且 {agent} 需要你处理。请先答复它的请求，再重新发送你的笔记。",
       "restartedWorking": "未发送：{agent} 运行期间 Cowork 重启了，且 {agent} 正在工作。等它的回合结束后，再重新发送你的笔记。",
       "hooks": "未发送：Cowork 无法判断 {agent} 何时能接收输入：{cause}。解决后请重启 {agent}，然后重新发送你的笔记。"
     },

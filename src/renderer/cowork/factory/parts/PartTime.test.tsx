@@ -13,6 +13,7 @@ const TIMES: readonly [PartTimeKind, string, string][] = [
   ['failed', '8:14 AM', 'Failed 8:14 AM'],
   ['dropped', 'Tue', 'Dropped Tue'],
   ['combined', 'Wed', 'Combined Wed'],
+  ['worked', '21 min', 'Worked 21 min'],
 ];
 
 describe('PartTime', () => {

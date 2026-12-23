@@ -1,5 +1,5 @@
 import type { ReadingBand } from '../../components/markdown/MarkdownEditor';
-import type { LineSeparator } from '../../components/markdown/markdownEditorText';
+import { frontmatterExtent, type LineSeparator } from '../../components/markdown/markdownEditorText';
 
 /* A heading of a page's Markdown, as the outline lists it. */
 export interface MarkdownHeading {
@@ -93,6 +93,13 @@ function setextLevel(line: string): number {
   return char === EQUALS ? 1 : 2;
 }
 
+/* How the editor draws the page, which decides which lines can be headings. */
+export interface HeadingOptions {
+  /* The editor reads a front matter block that opens the text as YAML, as
+     MarkdownEditor's `frontmatter` option does. */
+  frontmatter?: boolean;
+}
+
 /* A thematic break: up to three spaces, then three or more `*`, `-` or `_`,
    with spaces or tabs between them. */
 const THEMATIC_BREAK = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
@@ -184,10 +191,14 @@ function headingLabel(words: string): string {
  * line in a file that breaks lines with line feeds keeps, isn't part of the
  * line. Lines inside fenced code, from a fence of three or more backticks or
  * tildes to a fence of the same character at least as long, or to the
- * page's end, are never headings, and neither is indented code. One pass
- * over the lines.
+ * page's end, are never headings, and neither is indented code. With
+ * `frontmatter`, the lines the editor's parser reads as front matter
+ * (frontmatterExtent) are never headings either: a closed YAML block's
+ * closing `---` would otherwise underline the lines above it as a heading.
+ * The lines after a block that doesn't close, or that holds a line that
+ * isn't YAML, are left to the rules above. One pass over the lines.
  */
-export function markdownHeadings(text: string, separator: LineSeparator): MarkdownHeading[] {
+export function markdownHeadings(text: string, separator: LineSeparator, options: HeadingOptions = {}): MarkdownHeading[] {
   const headings: MarkdownHeading[] = [];
   let fence: string | null = null;
   /* The paragraph the lines so far make: its first line and its lines' words. */
@@ -196,7 +207,7 @@ export function markdownHeadings(text: string, separator: LineSeparator): Markdo
      after them starts no paragraph. */
   let inItemOrQuote = false;
   const lines = text.split(separator);
-  for (let index = 0; index < lines.length; index += 1) {
+  for (let index = options.frontmatter ? frontmatterExtent(lines).lines : 0; index < lines.length; index += 1) {
     const line = lines[index].endsWith('\r') ? lines[index].slice(0, -1) : lines[index];
     if (fence !== null) {
       if (closesFence(line, fence)) fence = null;

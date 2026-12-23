@@ -6,7 +6,7 @@ import { useRestoredTabs } from './useRestoredTabs';
 import { onFactoryAgentPageSelection } from '../agent/agentPage';
 import { agentTitle } from '../agents/agentsLabels';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
-import { agentWork, workTone } from '../inbox/stageState';
+import { agentPlace, agentWork, workTone } from '../inbox/stageState';
 import { pageGroup } from '../library/pages';
 import { LIBRARY_KIND_ICONS } from '../parts/kindIcons';
 import { FACTORY_ROW_GLYPHS } from './FactorySideBar';
@@ -91,7 +91,7 @@ export function useWorkspaceItems(scope: string, tabs: WorkspaceTabs, inbox: Fac
       case 'agent': {
         const { snapshot } = inbox.load;
         const row = snapshot?.sessions.find(agent => agent.session_id === route.id);
-        const tone = row && workTone(agentWork(row, snapshot?.work_items.find(item => item.id === row.work_item_id) ?? null, snapshot?.open_asks ?? []), row);
+        const tone = row && workTone(agentWork(row, agentPlace(snapshot, row), snapshot?.open_asks ?? []), row);
         const receipt = route.id ? items.receipts.get(route.id) : undefined;
         const agent = row ?? (receipt ? { name: receipt.name ?? '', flow_agent: receipt.flowAgent } : null);
         const name = agent ? agentTitle(t, agent) : restored.title(route) ?? route.title;

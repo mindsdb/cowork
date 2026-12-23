@@ -919,9 +919,9 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
       entry_key: `w${index}`, last_read_seq: 0, marked_seq: index + 1, unread_reason: line.code, unread_params: line.params,
     })) });
     expect(unread.map(entry => newLineText(sourceTranslator(inboxWords), { code: entry.unread_reason, params: entry.unread_params }))).toEqual([
-      'Build waits to trust mindsdb/anton and 2 more folders',
-      'Build waits to trust /Users/me/notes',
-      'Build waits to trust /Users/me/code/cowork/docs, inside mindsdb/cowork, and 1 more folder',
+      'Build needs you to trust mindsdb/anton and 2 more folders',
+      'Build needs you to trust /Users/me/notes',
+      'Build needs you to trust /Users/me/code/cowork/docs, inside mindsdb/cowork, and 1 more folder',
       'Answer the trust prompt in Build’s terminal',
     ]);
   }, 30_000);

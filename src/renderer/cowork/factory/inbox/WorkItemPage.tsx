@@ -30,7 +30,7 @@
  *   the right, each scrolling on its own. The document is the Description
  *   bare, as Linear draws a description, which takes typing in place, or a
  *   muted line when the work item has none. Under the document's end the
- *   right side goes on with what waits on you (the account line, the
+ *   right side goes on with what needs you (the account line, the
  *   sign-off's line, the Start card once an agent ran, the Close card, the
  *   plan's line), the agents under a group bar per state, the Findings card
  *   and the cards Properties, Steps, Time and cost and Activity, in columns
@@ -169,7 +169,7 @@ export interface WorkItemPageProps {
   asks?: ReactNode;
   /* A line every tab shows under the stage row, such as a stale load's. */
   notice?: ReactNode;
-  /* The rest of the cards the Inbox shows, which close what waits on you. */
+  /* The rest of the cards the Inbox shows, which close what needs you. */
   children?: ReactNode;
   /* The model catalog that names a session's pick. */
   modelMeta?: StartCatalog['modelMeta'];
@@ -575,7 +575,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
           chatSlot={tab === 'chat' ? chatEnd : null} />
         {notice}
         <div className="factory-wi__body">
-          {/* The left pane: the strip of what waits on you, at its top on
+          {/* The left pane: the strip of what needs you, at its top on
               every tab, then the session window or the tab's body. The
               stage row draws its cards into the strip, which never moves
               between tabs, so they mount once. */}

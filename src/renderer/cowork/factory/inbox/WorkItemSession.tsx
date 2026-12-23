@@ -56,7 +56,7 @@ import { StartLine } from '../start/StartLine';
 import type { StartCatalog } from '../start/StartPicks';
 import { ReclaimWorktree, useWorktreeAuthority } from '../start/WorktreeCheck';
 import { stoppedStartAgain, type InboxAgent, type InboxEntry } from './inboxModel';
-import { agentWork, workWordKey } from './stageState';
+import { agentPlace, agentWork, workWordKey } from './stageState';
 import type { FactoryInbox } from './useFactoryInbox';
 import type { WorkItemPageProps } from './WorkItemPage';
 import './work-item-session.css';
@@ -187,7 +187,7 @@ function SessionWindow({ item, agent, view, active, focused = true, load, models
     chat = <HostedAgentChat definitions={agent.stage_steps} sessionId={sessionId} harness={hostedHarness} agentName={title} watchLevel={agent.watch_level}
       watchCause={agent.watch_cause} terminalPrompt={terminalPromptText(translateAgents, agent)} trustWait={trustWait} recordsDeleted={agent.records_deleted}
       store={load?.snapshot ?? null} active={chatShows} onOpenTerminal={openTerminal} outlineRail={false} draftSlot={chatEnd}
-      stepState={agent.state ? translateInbox(workWordKey(agentWork(agent, item, load?.snapshot?.open_asks ?? []))) : null}
+      stepState={agent.state ? translateInbox(workWordKey(agentWork(agent, agentPlace(load?.snapshot, agent), load?.snapshot?.open_asks ?? []))) : null}
       footer={<HostedAgentComposer sessionId={sessionId} harness={hostedHarness} agentName={title} live={live} projectId={agent.project_id}
         picksHeld={false} row={agent} hosted={hosted} models={catalog} modelMeta={modelMeta} />} />;
   } else if (agent.harness === 'anton') {

@@ -33,6 +33,7 @@ import { StateDot, type DotState } from '../parts/StateDot';
 import { useNow } from './useNow';
 import { useHoldHandlers, type FactoryInbox } from './useFactoryInbox';
 import { NewDot, NewLineText, useNewLineText } from './NewMark';
+import { workWordKey } from './stageState';
 import { addedByCoordinator, CoordinatorTimeMark } from './CoordinatorMark';
 
 /* A row's dot: amber while it waits on the user, cyan while an agent runs, dim while idle. A to-do has no agent, so no dot. */
@@ -99,7 +100,7 @@ function Row({ entry, now, selection, tabOpen, onOpenItem, onMenu, menuOpen, key
       {/* Two lines, 49px a row with its padding: the title, then the bar, what the row waits for (or its step when nothing waits) and the time. Each line has a set height, so every row matches, and each text cuts with … before the time leaves the row. */}
       <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
         <span className="flex h-5 min-w-0 items-center gap-2">
-          {entry.newLine ? <NewDot /> : dot ? <StateDot state={dot} label={dot === 'needs_you' ? t('row.waitsOnYou') : undefined} /> : <span className="w-[7px] shrink-0" />}
+          {entry.newLine ? <NewDot /> : dot ? <StateDot state={dot} label={dot === 'needs_you' ? t(workWordKey('needs_you')) : undefined} /> : <span className="w-[7px] shrink-0" />}
           <span className="factory-sidebar__item-title min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">{entry.item.title}</span>
           {tabOpen && <span className="factory-sidebar__open-tab" role="img" aria-label={t('sidebar.openTab')} />}
         </span>
