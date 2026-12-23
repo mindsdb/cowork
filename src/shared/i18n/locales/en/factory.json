@@ -56,8 +56,8 @@
       "notesHelp": "After you send notes from a Library page.",
       "parts": "A part is done",
       "partsHelp": "When Build splits the work into parts.",
-      "badge": "Show how many asks need you",
-      "badgeHelp": "Rule cards don’t count, since they block nothing.",
+      "badge": "Show a dot while asks need you",
+      "badgeHelp": "Rule cards don’t light it, since they block nothing.",
       "loadFailed": "Couldn’t load notification settings.",
       "saveFailed": "Couldn’t save that change. Try again."
     },

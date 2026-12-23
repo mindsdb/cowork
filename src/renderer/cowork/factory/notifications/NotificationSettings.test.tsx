@@ -26,14 +26,14 @@ describe('Settings › Factory › Notifications', () => {
     render(<NotificationSettings bridge={service} />);
     const switches = await screen.findAllByRole('switch');
     expect(switches.map(control => control.getAttribute('aria-label'))).toEqual([
-      'An agent needs you', 'Something fails', 'An agent answers your notes', 'A part is done', 'Show how many asks need you',
+      'An agent needs you', 'Something fails', 'An agent answers your notes', 'A part is done', 'Show a dot while asks need you',
     ]);
     const descriptions = [
       'It asks you something, needs your approval, or its plan is ready.',
       'An agent stops on an error, or CI fails on a work item’s PR.',
       'After you send notes from a Library page.',
       'When Build splits the work into parts.',
-      'Rule cards don’t count, since they block nothing.',
+      'Rule cards don’t light it, since they block nothing.',
     ];
     switches.forEach((control, index) => {
       expect(control).toBeChecked();
@@ -77,9 +77,9 @@ describe('Settings › Factory › Notifications', () => {
     const second = { scope: 'second', values: { ...defaults.values, badge: false } };
     service.readPreferences.mockResolvedValue(second);
     view.rerender(<NotificationSettings bridge={service} accountKey="second" />);
-    expect(await screen.findByRole('switch', { name: 'Show how many asks need you' })).not.toBeChecked();
+    expect(await screen.findByRole('switch', { name: 'Show a dot while asks need you' })).not.toBeChecked();
     await act(async () => finish({ scope: 'first', values: { ...defaults.values, asks: false } }));
     expect(screen.getByRole('switch', { name: 'An agent needs you' })).toBeChecked();
-    expect(screen.getByRole('switch', { name: 'Show how many asks need you' })).not.toBeChecked();
+    expect(screen.getByRole('switch', { name: 'Show a dot while asks need you' })).not.toBeChecked();
   });
 });

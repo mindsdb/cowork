@@ -56,8 +56,8 @@
       "notesHelp": "Après l’envoi de notes depuis une page de la bibliothèque.",
       "parts": "Une partie est terminée",
       "partsHelp": "Lorsque Build divise le travail en plusieurs parties.",
-      "badge": "Afficher le nombre de demandes en attente",
-      "badgeHelp": "Les cartes de règles ne comptent pas, car elles ne bloquent rien.",
+      "badge": "Afficher un point tant que des demandes vous attendent",
+      "badgeHelp": "Les cartes de règles ne l’affichent pas, car elles ne bloquent rien.",
       "loadFailed": "Impossible de charger les réglages de notification.",
       "saveFailed": "Impossible d’enregistrer la modification. Réessayez."
     },
