@@ -6,7 +6,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import type { FactoryCliVersions, HarnessSignInState, PersonalHarness } from '../../../../shared/factory-cli';
 import en from '../../../../shared/i18n/locales/en/factory.json';
 import { ChatHarnessMenu } from './ChatHarnessMenu';
-import { HarnessMenu } from './HarnessMenu';
+import { HarnessMenu, HarnessPanel } from './HarnessMenu';
 import type { HarnessAvailability, HarnessPath } from './harnessOptions';
 
 const personalSignInStatus = vi.hoisted(() => vi.fn<(path: PersonalHarness) => Promise<HarnessSignInState>>());
@@ -298,6 +298,44 @@ it('drops an earlier opening’s late result after the next probe fails', async 
   expect(within(menu).queryByRole('menuitem')).toBeNull();
 });
 
+it("offers Sign in on the panel's signed-out row, which picks nothing, and re-reads the state once it finishes", async () => {
+  personalSignInStatus.mockImplementation(async path => path === 'claudeOwn' ? 'signed_in' : 'signed_out');
+  const onChange = vi.fn();
+  render(<HarnessPanel availability={allPaths} agent="Build" value="claudeOwn" onChange={onChange} />);
+  const group = screen.getByRole('radiogroup', { name: 'Who runs Build' });
+  const codex = within(group).getByRole('radio', { name: 'Codex · your sign-in' });
+  expect(await within(codex).findByText('Not signed in')).toBeVisible();
+  expect(within(group).getAllByText('Signed in')).toHaveLength(4);
+  expect(within(group).getByRole('radio', { name: 'Claude · your sign-in' })).toHaveAccessibleDescription(rowDescription('claudeOwn'));
+  // The arrows skip the button and stay on the radios. Tab reaches it.
+  const claude = within(group).getByRole('radio', { name: 'Claude · your sign-in' });
+  claude.focus();
+  await userEvent.keyboard('{End}{Home}');
+  expect(onChange.mock.calls).toEqual([['anton'], ['claudeOwn']]);
+  expect(claude).toHaveFocus();
+  onChange.mockClear();
+  await userEvent.tab();
+  expect(within(group).getByRole('button', { name: /Sign in.*Codex/ })).toHaveFocus();
+  openPersonalSignIn.mockResolvedValueOnce(false);
+  await userEvent.keyboard('{Enter}');
+  expect(await within(group).findByRole('alert')).toHaveTextContent(en.harnessMenu.signInFailed);
+  personalSignInStatus.mockResolvedValue('signed_in');
+  await userEvent.click(await within(group).findByRole('button', { name: /Sign in.*Codex/ }));
+  expect(await within(codex).findByText('Signed in')).toBeVisible();
+  expect(openPersonalSignIn.mock.calls).toEqual([['codexOwn'], ['codexOwn']]);
+  expect(within(group).queryByRole('button')).toBeNull();
+  expect(within(group).queryByRole('alert')).toBeNull();
+  expect(onChange).not.toHaveBeenCalled();
+});
+
+it("opens Cowork sign-in from the panel's signed-out MindsHub row", async () => {
+  account.mindsHub = 'signed_out';
+  render(<HarnessPanel availability={{ paths: ['codexMindsHub', 'anton'], terminalTabs: false }} agent="Build" value="anton" onChange={vi.fn()} />);
+  await userEvent.click(screen.getByRole('button', { name: /Sign in.*Codex/ }));
+  expect(account.signIn).toHaveBeenCalledOnce();
+  expect(openPersonalSignIn).not.toHaveBeenCalled();
+});
+
 it('shows an inconclusive personal state on shells without the probe', async () => {
   shell.supportsSignIn = false;
   renderMenu({ paths: ['claudeOwn'], terminalTabs: true });
@@ -326,22 +364,27 @@ it('maps each Start path to its harness and back, and reads no harness as Claude
   expect(pathHarness('claudeMindsHub')).toBe('claude_code');
 });
 
-/* WI-A5-HandOff: a picks panel's harness row is 32px, as a menu's row is:
-   16px lines in the row's 8px padding. A button's own line height,
-   normal, made each of the five rows 33px and the panel 333px, not 328px.
-   The payer's smaller words sit on the name's baseline, and at a 16px line
-   they reached half a pixel below it, so the payer takes a 12px line. */
-it("draws a picks panel's harness rows 32px tall: 16px lines in the row's 8px padding", () => {
+/* WI-A5-HandOff: a picks panel's harness row is 52px: the name and the payer,
+   then the sign-in state, on 16px lines 4px apart in the row's 8px padding.
+   A button's own line height, normal, adds about 1px a line. The payer's
+   smaller words sit on the name's baseline, and at a 16px line they reached
+   half a pixel below it, so the payer takes a 12px line. */
+it("draws a picks panel's harness rows 52px tall: two 16px lines, 4px apart, in the row's 8px padding", () => {
   const css = readFileSync(join(__dirname, 'harness-menu.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   const rules = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].map(([, selector, body]) => ({ selector: selector.trim(), body }));
   const body = (selector: string) => rules.filter(rule => rule.selector === selector).map(rule => rule.body).join(';');
-  expect(body('.harness-panel__rows > .harness-menu__row')).toMatch(/\bline-height: 16px;/);
+  expect(body('.harness-panel__rows .harness-menu__row')).toMatch(/\bline-height: 16px;/);
   expect(body('.harness-menu__row')).toMatch(/\bpadding: 8px 10px;/);
-  expect(body('.harness-panel__rows > .harness-menu__row .harness-menu__payer')).toMatch(/\bline-height: 12px;/);
-  /* No other rule sets the line height of a row or of the words on its line:
+  expect(body('.harness-panel__rows .harness-menu__line')).toMatch(/\bgap: 4px 8px;/);
+  expect(body('.harness-panel__rows .harness-menu__row .harness-menu__payer')).toMatch(/\bline-height: 12px;/);
+  /* The state takes the whole second line, so a row keeps its height as its check ends. */
+  expect(body('.harness-panel__rows .harness-menu__status')).toMatch(/\bflex-basis: 100%;/);
+  expect(body('.harness-panel__rows .harness-menu__status > span')).toMatch(/\bline-height: 16px;/);
+  /* No other rule sets the line height of a row or of the words on its lines:
      the help under a row's name shows only in Cowork chat's menu, and the
      heading sits above the rows. */
   expect(rules.filter(rule => /\bline-height:/.test(rule.body)).map(rule => rule.selector))
-    .toEqual(['.harness-menu__details', '.harness-panel__rows > .harness-menu__row',
-      '.harness-panel__rows > .harness-menu__row .harness-menu__payer', '.harness-panel .harness-menu__heading']);
+    .toEqual(['.harness-menu__details', '.harness-panel__rows .harness-menu__row',
+      '.harness-panel__rows .harness-menu__row .harness-menu__payer', '.harness-panel .harness-menu__heading',
+      '.harness-panel__rows .harness-menu__status > span']);
 });

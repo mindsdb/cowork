@@ -4,7 +4,7 @@ import type { HarnessSignInState, PersonalHarness } from '../../shared/factory-c
 import { findOnTabPath } from './claude-cli';
 import { buildTabEnv } from './launch-env';
 import { readLoginShellEnv } from './login-shell-env';
-import { runHarnessLoginInTerminal } from './harness-login-terminal';
+import { runHarnessLoginInTerminal, showHarnessLoginTerminal } from './harness-login-terminal';
 
 const STATUS_TIMEOUT_MS = 3000;
 const STATUS_BYTES = 64 * 1024;
@@ -109,10 +109,14 @@ async function signIn(harness: PersonalHarness): Promise<boolean> {
 }
 
 /* Several windows may open the menu. Keep one attempt per CLI until the
-   interactive vendor process finishes (including cancellation or failure). */
+   interactive vendor process finishes (including cancellation or failure).
+   Its window can sit behind others, so a repeat click brings it forward. */
 export function openPersonalHarnessSignIn(harness: PersonalHarness): Promise<boolean> {
   const pending = signingIn.get(harness);
-  if (pending) return pending;
+  if (pending) {
+    void showHarnessLoginTerminal().catch(() => { /* The pending login goes on without the nudge. */ });
+    return pending;
+  }
   const attempt = signIn(harness).catch(() => false).finally(() => signingIn.delete(harness));
   signingIn.set(harness, attempt);
   return attempt;

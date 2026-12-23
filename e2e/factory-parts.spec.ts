@@ -789,8 +789,9 @@ test.describe("a Claude Code agent's own plan and question", () => {
       expect.soft(y, name).toBeGreaterThanOrEqual(bounds.y);
       expect.soft(y + height, name).toBeLessThanOrEqual(bounds.y + bounds.height);
     }
-    /* Each row keeps its name and payer on one line, with no cut. */
+    /* Each row keeps its name and payer on one line, with no cut, and its sign-in state on the next. */
     for (const radio of await radios.all()) {
+      expect.soft((await box(radio)).height, await radio.getAttribute('aria-label') ?? '').toBeCloseTo(52, 0);
       expect.soft(await radio.evaluate(element => element.scrollWidth <= element.clientWidth), await radio.getAttribute('aria-label') ?? '').toBe(true);
     }
     await expect(panel.locator('dt')).toHaveText(['Model', 'Effort', 'Ultracode']);
