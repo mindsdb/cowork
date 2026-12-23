@@ -228,6 +228,13 @@
       "kilobytes": "{size} KB",
       "megabytes": "{size} MB"
     },
+    "preview": {
+      "properties": "{count, plural, other {属性 · # 个字段}}",
+      "diagram": "Mermaid 示意图",
+      "image": "图片",
+      "table": "表格",
+      "needsWord": "需要你的意见"
+    },
     "baseByline": "你 · 你的编辑从这里开始",
     "baseSide": "版本 {version} · 你",
     "phrases": {

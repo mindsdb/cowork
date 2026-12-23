@@ -228,6 +228,13 @@
       "kilobytes": "{size} KB",
       "megabytes": "{size} MB"
     },
+    "preview": {
+      "properties": "{count, plural, one {Propiedades · # campo} other {Propiedades · # campos}}",
+      "diagram": "Diagrama de Mermaid",
+      "image": "Imagen",
+      "table": "Tabla",
+      "needsWord": "Necesita tu palabra"
+    },
     "baseByline": "Tú · tu edición empieza aquí",
     "baseSide": "Versión {version} · tú",
     "phrases": {
