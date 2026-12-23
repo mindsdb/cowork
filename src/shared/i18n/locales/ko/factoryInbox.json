@@ -531,6 +531,7 @@
       "ask": {
         "planReview": "{agent}이(가) 계획 승인을 요청합니다",
         "signOff": "{agent}이(가) 최종 승인을 요청합니다",
+        "skillStop": "{agent}이(가) 스텝 승인을 요청합니다",
         "nextAgent": "{agent}이(가) 다음 에이전트 시작을 요청합니다",
         "question": "{agent}이(가) 질문합니다",
         "permission": "{agent}이(가) 권한을 요청합니다",
@@ -547,7 +548,8 @@
     },
     "controls": {
       "notOpen": "이 작업 항목은 진행 중이 아닙니다.",
-      "gone": "이 작업 항목은 더 이상 없습니다."
+      "gone": "이 작업 항목은 더 이상 없습니다.",
+      "stepDue": "{agent}에 아직 승인해야 할 스텝이 있습니다."
     },
     "start": {
       "label": "다음 에이전트",
@@ -762,13 +764,14 @@
       "next_agent_ended": "{agent}이(가) 인계 없이 종료되었습니다",
       "next_agent_sent_back": "{agent}이(가) 수정 중입니다",
       "sign_off": "{agent}이(가) 최종 승인을 요청합니다",
-      "skill_stop": "{agent}에서 이 단계를 계속하려면 승인이 필요합니다",
+      "skill_stop": "{agent}에서 이 스텝을 계속하려면 승인이 필요합니다",
       "reaches_people": "{agent}이(가) 다음을 요청합니다: {target}",
       "draft_pr": "{agent}이(가) {target}을(를) 푸시하고 {repo}에 초안 PR을 열도록 요청합니다",
       "linear_ticket": "{agent}이(가) 이 작업 항목의 Linear 티켓 생성을 요청합니다",
       "linear_sub_issues": "{agent}이(가) Linear에서 {target}의 하위 이슈 생성을 요청합니다",
       "linear_update": "{agent}이(가) Linear에서 {target} 업데이트를 요청합니다"
     },
+    "skillStopStep": "{agent}에서 {step} 이후로 계속하려면 승인이 필요합니다",
     "trust_pending": "{agent}의 터미널에서 신뢰 확인에 답하세요",
     "trustPendingFolder": "{agent}: {target} 신뢰에 응답 필요",
     "trustPendingFolders": "{count, plural, other {{agent}: {target} 외 폴더 #개의 신뢰에 응답 필요}}",
@@ -832,6 +835,7 @@
     "answer": "답변",
     "answersLabel": "{stage}의 질문",
     "stepsOf": "{stage}의 스텝",
+    "stepsFrom": "{shown}, {stage}의 스텝",
     "doneSteps": "{count, plural, other {# 스텝}}",
     "doneStepsLabel": "{count, plural, other {# 스텝 완료}}",
     "openAsk": "{step}에서 확인이 필요합니다. 답변을 엽니다.",

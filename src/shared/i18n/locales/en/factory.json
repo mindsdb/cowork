@@ -2121,6 +2121,7 @@
       "send_back": "Sent back",
       "stop_here": "Stopped here",
       "plan_accepted": "Approved",
+      "continue_step": "Approved",
       "rerun": "Run again",
       "approve_review_edits": "Edits approved",
       "keep": "Kept",

@@ -130,10 +130,12 @@ body .factory-stage-row .btn.factory-stage-row__answer[data-popup-open] {
 
 /* The steps row, under the stage's line. */
 /* The steps under the words, as the boards' `.stp`: a 40px line whose
-   chips sit 6px above its foot. */
+   chips sit 6px above its foot. The gap parts the steps from the button that
+   ends a line too long for the row (AllSteps). */
 .factory-stage-row__steps-row {
   display: flex;
   align-items: center;
+  gap: 6px;
   min-height: 40px;
   padding-bottom: 6px;
   box-sizing: border-box;
@@ -153,10 +155,13 @@ body .factory-stage-row .btn.factory-stage-row__answer[data-popup-open] {
   overflow: hidden;
 }
 
+/* The list keeps the width of all its chips, which StepsLine measures
+   against the room. */
 .factory-stage-row__steps {
   display: flex;
   align-items: center;
   gap: 6px;
+  width: max-content;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -266,9 +271,11 @@ button.factory-stage-row__step[data-mark="waiting"]:hover {
   background: color-mix(in srgb, var(--warning) 12%, transparent);
 }
 
+/* The ring sits inside the button's edge, since the words and the steps' room
+   both clip what falls outside them. */
 button.factory-stage-row__step:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 .factory-stage-row__step svg {

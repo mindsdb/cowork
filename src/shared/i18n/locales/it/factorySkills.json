@@ -26,17 +26,31 @@
     "cycleBody": "{chain}. Correggi una delle competenze nella libreria, poi riprova.",
     "openLibrary": "Apri la libreria delle competenze",
     "checkFailed": "Impossibile verificare le competenze per questo avvio",
-    "skill_step_invalid": "{name} contiene una dichiarazione di passaggio non valida.",
-    "skill_step_reserved": "{name} mantiene il passaggio di Factory {parent}.",
+    "skill_step_invalid": "{name} contiene una dichiarazione dei passi che Factory non riesce a leggere, quindi {agent} lavorerebbe senza i passi e i punti di arresto della competenza.",
+    "skill_stop_reserved": "Factory riserva l’ID {parent} a un proprio passo, quindi {agent} omette il punto di arresto che {name} dichiara con quell’ID.",
+    "skill_step_reserved": "{name} dichiara un passo con l’ID {parent}, che Factory riserva ai propri passi, quindi {agent} ignora il passo dichiarato.",
+    "skill_steps_unused": "{name} dichiara passi che {agent} non usa. Solo la competenza eseguita da Pianificazione, Implementazione o Revisione può aggiungere passi.",
     "skill_disabled": "{parent}: {name} è disattivata in questo progetto.",
     "skill_depth": "{parent}: {name} dista più di quattro passaggi e non verrà caricata.",
     "skill_entry_budget": "La voce di catalogo di {name} supera i 1.536 caratteri. L’ambiente può abbreviare la descrizione.",
     "skill_catalog_budget": "L’elenco delle competenze di {name} supera il limite del catalogo dell’ambiente. Le descrizioni potrebbero essere abbreviate.",
+    "unknownWarning": "{name} ha un avviso che questa versione di Cowork non può mostrare. Aggiorna Cowork per vederlo.",
     "pinnedFailed": "Impossibile leggere le competenze fissate all’avvio.",
     "pinned": "Competenze caricate all’avvio",
     "more": "+ altre {count}",
     "shared": "condivisa, caricata una volta",
     "tree": "{kind}: competenze caricate",
-    "replacesTeam": "{winner} · sostituisce quella del team"
+    "replacesTeam": "{winner} · sostituisce quella del team",
+    "stepsReasons": {
+      "id": "Inizia ogni ID di passo con una lettera minuscola e usa fino a 48 caratteri tra lettere minuscole, cifre, trattini e trattini bassi.",
+      "label": "Dai a ogni tuo passo un’etichetta da 1 a 80 caratteri, dopo il suo ID e i due punti.",
+      "marker": "Scrivi ogni marcatore come (stop) o (work), alla fine dell’etichetta del passo.",
+      "repeated": "Due passi hanno lo stesso ID.",
+      "too_long": "La dichiarazione supera i 2.048 caratteri.",
+      "too_many": "La dichiarazione ha più di 24 voci.",
+      "one_line": "Scrivi i passi su una sola riga, senza caratteri nascosti.",
+      "order": "Elenca i passi propri di Factory nell’ordine in cui Factory li esegue.",
+      "reserved": "Factory riserva uno di questi ID ai propri passi. Dai un altro ID al tuo passo."
+    }
   }
 }

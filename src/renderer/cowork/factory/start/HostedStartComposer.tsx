@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { factoryLaunch } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
-import { isServiceHarness, type FactorySkillPreview, type FactoryStartPick, type FlowAgent, type HostedHarness, type MemoryLevel, type WorkKind } from '../../../../shared/factory-contract';
+import { isServiceHarness, type FactoryStartPick, type FlowAgent, type HostedHarness, type MemoryLevel, type WorkKind } from '../../../../shared/factory-contract';
 import {
   isAntonRefusal, isCheckoutPath, type AntonRefusal, type CodexCheckout, type HeldSetup, type FactoryAgentInfo, type LaunchResult, type LaunchRefusal,
   type SetupAction,
@@ -25,8 +25,8 @@ import { shellRunsHarness, shellRunsLaunchMode } from './startGate';
 import type { SuggestedPick } from './suggestedPick';
 import { MindsHubCostRecordsPending, RepositoryNotCloned, StartRequestError, StartSignInRequired } from './startRequest';
 import type { SpawnChecks } from './spawnChecks';
-import { useSkillPreview } from '../skills/skillDependencies';
-import { DependencyChecks, needsSkillWarningConfirmation, skillPreviewGate } from '../skills/DependencyChecks';
+import { useSkillPreview, type SkillPreview } from '../skills/skillDependencies';
+import { DependencyChecks, holdsStart, holdsUnseenWarning, skillPreviewGate } from '../skills/DependencyChecks';
 import '../parts/parts.css';
 import './start-box.css';
 
@@ -377,7 +377,7 @@ export function useHostedStart({ projectId, flowAgent, workKind = null, reposito
       }
       let skillWarningRevision: string | null | undefined;
       if (preview.read.status === 'ready') {
-        let fresh: FactorySkillPreview;
+        let fresh: SkillPreview;
         try {
           fresh = await preview.readNow(signal);
         } catch {
@@ -385,8 +385,7 @@ export function useHostedStart({ projectId, flowAgent, workKind = null, reposito
           return;
         }
         if (signal.aborted) return;
-        const seen = new Set(preview.read.value.warnings.map(warning => JSON.stringify(warning)));
-        if (fresh.refusal || fresh.warnings.some(warning => needsSkillWarningConfirmation(warning) && !seen.has(JSON.stringify(warning)))) {
+        if (fresh.refusal || holdsUnseenWarning(preview.read.value, fresh)) {
           setRevision(value => value + 1);
           return;
         }
@@ -534,9 +533,12 @@ interface HostedStartProps extends StartCatalog {
    a Start that ran failed, as when setup failed or the launch was refused
    for good (refusalFailsStart); its row shows an error, and Details shows
    the failure and its Retry. `antonRefusal`: the Anton refusal the surface
-   shows, which the row names in place of the failure. */
+   shows, which the row names in place of the failure. `confirms`: a skill
+   warning waits for the person's confirmation. The row shows no warning, so
+   its Start opens the checks instead of starting. */
 export interface StartState {
   canStart: boolean;
+  confirms: boolean;
   busy: boolean;
   refused: number;
   failed: boolean;
@@ -546,6 +548,8 @@ export interface StartState {
 export interface StartDetails {
   /* The Before tab shows; else `lead`, the Hand-off tab, shows. */
   showChecks: boolean;
+  /* Opens the Before tab, where `lead` can hide it. */
+  onShowChecks?: () => void;
   lead: ReactNode;
   onState: (state: StartState) => void;
 }
@@ -585,10 +589,15 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
     onReread, settingsFixed, onPendingConfirmed, onStart,
   });
   const { supported, engineSupported, busy, gate, canStart, refusal, error, submit } = start;
+  const confirms = start.skillRead.status === 'ready' && holdsStart(start.skillRead.value);
+  /* While the Hand-off tab hides a warning that waits for a confirmation, Start and each refusal's fix, which can be a
+     Retry, open the warning's tab. */
+  const showWarning = confirms && details && !details.showChecks ? details.onShowChecks : undefined;
+  const pressStart = showWarning ?? (() => { void submit(); });
   const startButton = (
     <Button type="button" className="factory-start__go" data-factory-start="" aria-keyshortcuts="Meta+Enter" variant="primary" size="sm" disabled={!canStart || refusal?.code === 'setup_failed'}
-      onClick={() => { void submit(); }}>
-      {busy ? t('startBox.preparing') : gate === 'warned' ? t('launch.startAnyway') : t('startBox.start')}
+      onClick={pressStart}>
+      {busy ? t('startBox.preparing') : gate === 'warned' && !showWarning ? t('launch.startAnyway') : t('startBox.start')}
       <kbd aria-hidden="true" className="ml-1 text-xs opacity-75">⌘↵</kbd>
     </Button>
   );
@@ -598,12 +607,14 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
   const refused = refusals.size;
   const failed = Boolean(error) || (refusal !== null && refusalFailsStart(refusal));
   const antonRefusal = refusal !== null && isAntonRefusal(refusal) ? refusal : null;
-  useEffect(() => { reportState({ canStart: startNow, busy, refused, failed, antonRefusal }); }, [startNow, busy, refused, failed, antonRefusal]);
+  useEffect(() => {
+    reportState({ canStart: startNow, confirms, busy, refused, failed, antonRefusal });
+  }, [startNow, confirms, busy, refused, failed, antonRefusal]);
   // ⌘↵ from any control in the card starts the work; the card only catches the key as it bubbles.
   const startKey = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Enter' && event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey
       && !event.nativeEvent.isComposing && !event.defaultPrevented) {
-      event.preventDefault(); event.stopPropagation(); void submit();
+      event.preventDefault(); event.stopPropagation(); pressStart();
     }
   };
   const startNotes = <HostedStartNotes start={start} agent={agent} handoffAgent={handoff?.flowAgent}
@@ -629,7 +640,7 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
         </div>
         {/* The buttons wrap as one group, at the right, so Start ends the foot's last line. */}
         <div className="factory-ask-details__buttons">
-          {refusalFixes(refusals).map(fix => <Button key={fix.label} type="button" size="sm" className="factory-ask-details__fix" onClick={fix.onClick}>{fix.label}</Button>)}
+          {refusalFixes(refusals).map(fix => <Button key={fix.label} type="button" size="sm" className="factory-ask-details__fix" onClick={showWarning ?? fix.onClick}>{fix.label}</Button>)}
           {handoff?.onNotNow && <Button type="button" size="sm" variant="subtle" className="factory-start__not-now" disabled={busy || !handoff.canDefer}
             onClick={handoff.onNotNow}>{t('handoff.notNow')}</Button>}
           {startButton}

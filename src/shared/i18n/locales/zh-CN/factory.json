@@ -2121,6 +2121,7 @@
       "send_back": "已退回",
       "stop_here": "已到此为止",
       "plan_accepted": "已批准",
+      "continue_step": "已批准",
       "rerun": "已重新运行",
       "approve_review_edits": "修改已批准",
       "keep": "已保留",

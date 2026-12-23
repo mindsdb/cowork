@@ -17,7 +17,7 @@ import {
   AGENT_GROUPS, agentBusy, SIDE_BAR_GROUPS, sideBarGroups, type AgentGroup, type AgentHarness, type InboxAgent, type InboxEntry,
   type InboxSnapshot, type SessionCost, type TodayTotals,
 } from '../inbox/inboxModel';
-import { wasSentBack } from '../inbox/stageState';
+import { stopApproved, wasSentBack } from '../inbox/stageState';
 
 /* The harness filter's choices and the saved view's harness are
    SessionRow.harness's values. */
@@ -209,11 +209,14 @@ function flowOf(entry: InboxEntry): readonly string[] {
    agent whose work a Send back's redo starts again, or of a step after the
    current one. Only a Send back moves a work item back past a step that has an
    agent, as Review's does when it sends Build back, and that agent keeps its
-   row until its step runs again. A stored
-   step that no agent runs any more reads as shownStep says. */
+   row until its step runs again. A stored step that no agent runs any more
+   reads as shownStep says. An agent past a stop the user approved names no
+   step until its next report, as on the work item's stage row
+   (stopApproved). */
 function rowStep(entry: InboxEntry, flow: readonly string[], agent: InboxAgent): RowStep {
   const step = shownStep(agent.flow_agent, entry.item.work_kind, agentStep(entry.item, entry.agents, agent));
   if (step !== null) {
+    if (stopApproved(agent, step)) return null;
     const label = declaredLabel(agent.stage_steps, step);
     return { kind: 'step', step, ...(label && { label }) };
   }
