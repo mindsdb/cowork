@@ -359,7 +359,7 @@
     "history": "Cronologia condivisioni"
   },
   "connectionCard": {
-    "disconnectTitle": "Disconnettere {engine}/{name}?",
+    "disconnectTitle": "Disconnettere {name}?",
     "disconnectShared": "È condivisa, quindi la perderanno anche tutte le persone con cui è condivisa. Una nuova connessione non può usare il suo nome finché il tuo operatore non ne interrompe la condivisione.",
     "customTitle": "{title} (connettore personalizzato)",
     "repairHint": ". Salvata da una versione precedente. Disconnettila e connettila di nuovo.",

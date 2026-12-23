@@ -359,7 +359,7 @@
     "history": "Freigabeverlauf"
   },
   "connectionCard": {
-    "disconnectTitle": "{engine}/{name} trennen?",
+    "disconnectTitle": "{name} trennen?",
     "disconnectShared": "Sie ist geteilt, daher verlieren sie auch alle, mit denen sie geteilt ist. Eine neue Verbindung kann ihren Namen erst verwenden, wenn Ihr Betreiber das Teilen beendet.",
     "customTitle": "{title} (benutzerdefinierter Connector)",
     "repairHint": ". Von einer älteren Version gespeichert. Trennen Sie die Verbindung und verbinden Sie sie erneut.",

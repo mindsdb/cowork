@@ -359,7 +359,7 @@
     "history": "分享历史"
   },
   "connectionCard": {
-    "disconnectTitle": "断开 {engine}/{name}？",
+    "disconnectTitle": "断开 {name}？",
     "disconnectShared": "此连接已分享，所有分享对象也将失去它。在你的运营方停止分享之前，新连接无法使用它的名称。",
     "customTitle": "{title}（自定义连接器）",
     "repairHint": "。由旧版本保存。请断开后重新连接。",

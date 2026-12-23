@@ -359,7 +359,7 @@
     "history": "Share history"
   },
   "connectionCard": {
-    "disconnectTitle": "Disconnect {engine}/{name}?",
+    "disconnectTitle": "Disconnect {name}?",
     "disconnectShared": "It's shared, so everyone it's shared with loses it too. A new connection can't use its name until your operator stops sharing it.",
     "customTitle": "{title} (custom connector)",
     "repairHint": ". Saved by an older version. Disconnect it and connect again.",

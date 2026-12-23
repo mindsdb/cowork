@@ -359,7 +359,7 @@
     "history": "共有履歴"
   },
   "connectionCard": {
-    "disconnectTitle": "{engine}/{name}の接続を解除しますか？",
+    "disconnectTitle": "{name}の接続を解除しますか？",
     "disconnectShared": "この接続は共有されているため、共有先の全員も使用できなくなります。運用担当者が共有を停止するまで、新しい接続でこの名前は使用できません。",
     "customTitle": "{title}（カスタムコネクタ）",
     "repairHint": "。古いバージョンで保存されています。接続を解除してから、もう一度接続してください。",

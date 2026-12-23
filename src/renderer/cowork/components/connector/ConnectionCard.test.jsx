@@ -161,7 +161,7 @@ describe('ConnectionCard', () => {
     render(<ConnectionCard connection={connection} onModify={onModify} onDelete={onDelete} />);
     await pickFromMenu('Disconnect');
     expect(onDelete).not.toHaveBeenCalled();
-    expect(await screen.findByRole('dialog')).toHaveAccessibleName('Disconnect github/ianu82?');
+    expect(await screen.findByRole('dialog')).toHaveAccessibleName('Disconnect GitHub?');
     await answerConfirm('Disconnect');
     expect(onDelete).toHaveBeenCalledExactlyOnceWith(connection);
     expect(onModify).not.toHaveBeenCalled();
@@ -234,7 +234,7 @@ describe('ConnectionCard', () => {
     render(<Item connection={{ ...connection, shared: true }} onDelete={onDelete} />);
     await pickFromMenu('Disconnect');
     const dialog = await screen.findByRole('dialog');
-    expect(dialog).toHaveAccessibleName('Disconnect github/ianu82?');
+    expect(dialog).toHaveAccessibleName('Disconnect GitHub?');
     expect(dialog).toHaveTextContent(
       "It's shared, so everyone it's shared with loses it too. A new connection can't use its name until your operator stops sharing it.",
     );
@@ -244,11 +244,15 @@ describe('ConnectionCard', () => {
   it.each([
     ['with shared false', { ...connection, shared: false }],
     ['with a non-boolean shared value', { ...connection, shared: 'true' }],
-  ])('asks only the plain question before disconnecting a connection %s', async (_, conn) => {
+  ])('says what is lost before disconnecting a connection %s', async (_, conn) => {
     render(<ConnectionCard connection={conn} onDelete={vi.fn()} />);
     await pickFromMenu('Disconnect');
     const dialog = await screen.findByRole('dialog');
-    expect(dialog).toHaveAccessibleName('Disconnect github/ianu82?');
+    expect(dialog).toHaveAccessibleName('Disconnect GitHub?');
+    expect(dialog).toHaveTextContent(
+      'The stored credentials are deleted and conversations that use this connection lose access. You can add it again later.',
+    );
+    expect(dialog).toHaveTextContent('ianu82');
     expect(dialog).not.toHaveTextContent("It's shared");
   });
 
