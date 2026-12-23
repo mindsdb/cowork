@@ -4,6 +4,7 @@
  *
  *   [-m <model>] [-c model_reasoning_effort="<level>"]
  *   [--sandbox <mode> | -c default_permissions="<profile>"] [--ask-for-approval on-request]   (ask first)
+ *   [-c sandbox_workspace_write.network_access=false]                 (beside --sandbox workspace-write)
  *   [-c sandbox_workspace_write.writable_roots=["<dir>", ...]]        (beside --sandbox: folderArgs())
  *   -c approvals_reviewer="user"
  *   -c apps._default.approvals_reviewer="user"
@@ -11,7 +12,8 @@
  *   -c apps.<app>.links.<link>.approvals_reviewer="user"              (each link its table names)
  *   -c mcp_servers.cowork.command="<cowork home>/bin/cowork-mcp"
  *   -c mcp_servers.cowork.args=["<session folder>"]
- *   -c mcp_servers.cowork.tool_timeout_sec=600
+ *   -c mcp_servers.cowork.tool_timeout_sec=86400
+ *   -c mcp_servers.cowork.env.COWORK_MCP_TOOL_TIMEOUT="86400"
  *   -c mcp_servers.cowork.default_tools_approval_mode="approve"
  *   -c mcp_servers.cowork.tools.<write tool>.approval_mode="prompt"     (each Cowork write tool)
  *   [-c mcp_servers.<server>.command="<command>" | -c mcp_servers.<server>.url="<url>"]
@@ -89,6 +91,8 @@ import {
   CODEX_QUESTION_TOOL,
   COWORK_MCP_SERVER,
   COWORK_SESSION_FOLDER_ENV,
+  COWORK_TOOL_TIMEOUT_ENV,
+  COWORK_TOOL_TIMEOUT_SECONDS,
   COWORK_WRITE_TOOLS,
   isOneOf,
   MAX_HOOK_BYTES,
@@ -105,7 +109,6 @@ import type { SessionTelemetry } from './session-settings';
 
 /* The bridge's hook mode, which Codex's PermissionRequest hook calls. */
 export const COWORK_HOOKS_SERVER = 'cowork_hooks';
-export const COWORK_TOOL_TIMEOUT_SECONDS = 600;
 export const OBSERVATIONAL_CODEX_HOOK_TIMEOUT_SECONDS = 3;
 /* The CLI estimates one token per four encoded bytes when deciding whether to
    spill hook context. Keep every memory response runCodexHook accepts inline. */
@@ -184,7 +187,9 @@ export interface CodexSessionInput {
      the session's folders, or null when `askFirst` passes no --sandbox and
      so the launch passes no folder. */
   readonly ownRoots: readonly string[] | null;
-  /* codexAskFirstArgs() for an agent the user asked to ask first, else none. */
+  /* codexAskFirstArgs() for an agent whose go recorded ask_first, as every
+     new Codex go does. None for an agent an older go started without it,
+     when a restore or a Resume brings it back. */
   readonly askFirst: readonly string[];
 }
 
@@ -554,6 +559,7 @@ function sessionArgs(input: CodexSessionInput, resumes: boolean): string[] {
     ...config(`mcp_servers.${COWORK_MCP_SERVER}.command`, mcp),
     '-c', codexSessionArg(input.sessionFolder),
     ...config(`mcp_servers.${COWORK_MCP_SERVER}.tool_timeout_sec`, String(COWORK_TOOL_TIMEOUT_SECONDS)),
+    ...config(`mcp_servers.${COWORK_MCP_SERVER}.env.${COWORK_TOOL_TIMEOUT_ENV}`, tomlString(String(COWORK_TOOL_TIMEOUT_SECONDS))),
     ...config(`mcp_servers.${COWORK_MCP_SERVER}.default_tools_approval_mode`, '"approve"'),
     ...COWORK_WRITE_TOOLS.flatMap((tool) => config(`mcp_servers.${COWORK_MCP_SERVER}.tools.${tool}.approval_mode`, '"prompt"')),
     ...askServerArgs(input.askServers),

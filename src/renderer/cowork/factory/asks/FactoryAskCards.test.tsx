@@ -124,13 +124,13 @@ describe('Factory ask cards', () => {
     expect(failure).toHaveTextContent("Next agent didn't start: Codex didn't start.");
   });
 
-  it('says the Code Project’s permission mode changed on an engine go the sidecar reopened', () => {
+  it('says the start’s permission settings changed on an engine go the sidecar reopened', () => {
     render(list([{ ...base, grant: null, kind: 'next_agent', launch_failure_reason: 'permission_changed',
       handoff: { kind: 'ended', flow_agent: 'build', report_written: false },
       proposal: { flow_agent: 'review', harness: 'codex_engine', launch_mode: null, model: null, effort: null, ultracode: false,
         start_line: '', proposed_by_session_id: null, proposed_by_name: null } }]));
     const failure = screen.getAllByRole('alert').find(alert => alert.textContent?.includes("didn't start:"));
-    expect(failure).toHaveTextContent("didn't start: the Code Project's permission mode changed after this card showed it.");
+    expect(failure).toHaveTextContent("didn't start: the permission settings this start uses changed after the card opened.");
   });
 
   /* The sidecar reopens a Claude Code go whose work item's Mode changed
@@ -410,6 +410,20 @@ describe('Factory ask cards', () => {
     act(() => vi.advanceTimersByTime(1000));
     expect(screen.getByRole('status')).toHaveTextContent('About a minute remains for Start work · Permission');
     expect(screen.getByText(/Time left: 59/)).toBeVisible();
+  });
+
+  it('shows no time on a held question, and the full time as soon as its ten minutes start', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(base.opened_at));
+    const view = render(list([{ ...base, expires_at: null }]));
+    expect(screen.queryByText(/Time left/)).toBeNull();
+    act(() => vi.advanceTimersByTime(3 * 3_600_000));
+    expect(screen.queryByText(/Time left/)).toBeNull();
+    /* The card has been on screen for three hours, and its first frame with a deadline reads the clock again. */
+    view.rerender(list([{ ...base, expires_at: new Date(Date.now() + 600_000).toISOString() }]));
+    expect(screen.getByText(/Time left: 10/)).toBeVisible();
+    act(() => vi.advanceTimersByTime(61_000));
+    expect(screen.getByText(/Time left: 9/)).toBeVisible();
   });
 
   it('sends indexed multi-select and free-text answers; secret questions offer no answer box', async () => {

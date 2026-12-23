@@ -1688,6 +1688,7 @@
     },
     "grant": {
       "files": "Permitir grava estes arquivos:",
+      "filesUnnamed": "O Codex não informou quais arquivos quer alterar.",
       "change": {
         "add": "Criar",
         "update": "Editar",

@@ -143,6 +143,32 @@ describe('the rows of open asks', () => {
     ]);
   });
 
+  /* WI-SentBack-Strip: the icon and "Sent back" span the words' and the
+     buttons' lines and center on both, the buttons start at the words' left
+     edge, and any other part takes a line of its own under them. */
+  it("lays a Send back's redo out on two columns in the work item page's strip, and in no other list", () => {
+    const row = '.factory-wi__strip .factory-ask-row[data-sent-back]';
+    const grid = declarations(asks, row);
+    expect([grid.get('display'), grid.get('grid-template-columns'), grid.get('align-items')])
+      .toEqual(['grid', 'auto auto minmax(0, 1fr)', 'center']);
+    expect([grid.get('gap'), grid.get('padding')]).toEqual(['10px', '14px 16px']);
+    const parts = declarations(asks, row + ' > *');
+    expect([parts.get('grid-column'), parts.get('justify-self')]).toEqual(['3', 'start']);
+    expect(declarations(asks, row + ' > .factory-ask-row__icon').get('grid-area')).toBe('1 / 1 / 3 / 2');
+    const kind = declarations(asks, row + ' > .factory-ask-row__kind');
+    expect([kind.get('grid-area'), kind.get('width'), kind.get('min-width'), kind.get('max-width'), kind.get('margin-inline-end')])
+      .toEqual(['1 / 2 / 3 / 3', 'auto', '0', '84px', '4px']);
+    const text = declarations(asks, row + ' > .factory-ask-row__text');
+    expect([text.get('grid-row'), text.get('max-width'), text.get('white-space'), text.get('line-height')])
+      .toEqual(['1', '100%', 'normal', '1.5']);
+    const controls = declarations(asks, row + ' > .factory-ask-row__controls');
+    expect([controls.get('grid-row'), controls.get('gap')]).toEqual(['2', '6px']);
+    /* Outside the strip the mark sets only the kind's color. */
+    const elsewhere = [...asks.matchAll(/\n([^\n{]*\.factory-ask-row\[data-sent-back\][^\n{]*) \{/g)].map(rule => rule[1])
+      .filter(selector => !selector.startsWith('.factory-wi__strip '));
+    expect(elsewhere).toEqual(['.factory-ask-row[data-sent-back]:not([data-tone="error"]) .factory-ask-row__kind']);
+  });
+
   it('draws the count in amber over the dark theme rule for b', () => {
     expect(declarations(asks, '.factory-ask-rows .factory-ask-rows__head b').get('color')).toBe('var(--warning-text)');
   });
@@ -262,7 +288,6 @@ describe('the rows of open asks', () => {
       ['.factory-ask-row__text', 'auto'],
       [state + '.factory-ask-row__text', '8rem'],
       [rows + '.factory-ask-row__text', '80px'],
-      ['.factory-wi__strip .factory-ask-row[data-sent-back] .factory-ask-row__text', '0'],
       [tagged + '.factory-ask-row__text', '72px'],
       [taggedPlan + '.factory-ask-row__text', '3.5rem'],
       ['.factory-ask-row[data-plan-row]:not([data-tagged]) .factory-ask-row__text', 'auto'],
@@ -272,8 +297,8 @@ describe('the rows of open asks', () => {
     ]);
     const place = (selector: string) => bases.findIndex(([other]) => other === selector);
     for (const [selector, basis] of bases) {
-      /* Neither a plan's line nor a Send back's redo draws a path. */
-      if (!/^\d/.test(basis!) || /\[data-(?:plan-row|sent-back)\]/.test(selector!)) continue;
+      /* A plan's line draws no path. */
+      if (!/^\d/.test(basis!) || /\[data-plan-row\]/.test(selector!)) continue;
       const like = selector!.replace(/\.factory-ask-row__text$/, PATH_LINE);
       expect(place(like), like).toBeGreaterThan(place(selector!));
     }

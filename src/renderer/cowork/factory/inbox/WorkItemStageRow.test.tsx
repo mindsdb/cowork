@@ -507,7 +507,7 @@ describe('the stage row', () => {
       expect(within(cards[2]).getByText('This copy of the plan may be cut. Ask again to see all of it.')).toBeVisible();
       expect(within(cards[1]).getByRole('textbox', { name: 'Your answer' })).toBeVisible();
       expect(within(cards[1]).getByRole('button', { name: 'Send answer' })).toBeVisible();
-      expect(within(cards[0]).getByText('The agent stopped waiting after ten minutes.')).toHaveClass('factory-ask__kept-cut');
+      expect(within(cards[0]).getByText('The agent stopped waiting before you answered.')).toHaveClass('factory-ask__kept-cut');
     });
 
     it("reads a lone one by its card's heading, with no count over the card", async () => {

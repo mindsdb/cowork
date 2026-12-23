@@ -69,7 +69,7 @@ export function registerFactoryNotifications(
     const denied = authorization === 'denied';
     if (denied === systemDenied) return;
     /* Turning notifications on in System Settings also retires an earlier
-       failed delivery, the Dock count included; a later refusal raises the
+       failed delivery, the Dock dot included; a later refusal raises the
        notice again. */
     if (authorization === 'allowed') {
       unavailableStore = undefined;
@@ -97,7 +97,8 @@ export function registerFactoryNotifications(
     isFocused: () => window()?.isFocused() ?? false,
     asksEnabled: () => settings.current().asks,
     badgeEnabled: () => activeTarget() !== null && settings.current().badge,
-    setBadge: (number) => { if (factoryRunEnabled()) app.setBadgeCount(number); },
+    /* `app.dock` is there only on macOS, the one platform Factory runs on. */
+    setBadge: (waiting) => { if (factoryRunEnabled()) app.dock?.setBadge(waiting ? '•' : ''); },
     translate: (key, vars) => translate(key, vars),
     onFailed: () => { unavailableStore = activeTarget()?.storeKey; changed(); },
     onAvailable: () => { unavailableStore = undefined; systemDenied = false; changed(); },

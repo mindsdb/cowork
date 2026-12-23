@@ -1306,9 +1306,8 @@ describe('A Create with no kind', () => {
   });
 });
 
-/* The Start box sends a Claude Code pick with no `ask_first`, since the work
-   item's Mode sets the agent's permission mode at the go. A Codex pick sends
-   none either unless its card recorded one, and a request sent before
+/* The Start box sends no `ask_first` on any harness, since the work item's
+   Mode sets the agent's permission at the go, and a request sent before
    replays as it was sent. */
 describe('Ask first', () => {
   const sentPick = (call = 0) => vi.mocked(createStartWorkItem).mock.calls[call][0].pick;

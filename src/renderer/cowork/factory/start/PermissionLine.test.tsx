@@ -93,13 +93,13 @@ describe('the Claude Code line', () => {
 });
 
 const ANSWER = { flowAgent: 'answer', agent: 'Answer' } as const;
-const asksLine = (agent: string) => `${agent} asks before it runs anything outside its sandbox, and its asks come to the Inbox.`;
+const asksLine = (agent: string) => `${agent} asks before it runs anything outside its sandbox, except what your own Codex rules allow. Its asks come to the Inbox.`;
 const tabAutoLine = (agent: string) =>
-  `${agent} starts as in Manual: it asks before it runs anything outside its sandbox, and its asks come to the Inbox.`;
+  `${agent} starts as in Manual: it asks before it runs anything outside its sandbox, except what your own Codex rules allow. Its asks come to the Inbox.`;
 const engineLine = (agent: string) => `${agent} runs read only until you approve its plan. `
   + 'Then it asks before it runs anything outside its sandbox, and its asks come to the Inbox.';
 const engineAutoLine = (agent: string) =>
-  `${agent} starts as in Manual, because Codex on MindsHub can’t leave a push to you under automatic review. `
+  `${agent} starts as in Manual: if Codex on MindsHub answered its own asks, it could also approve a push. `
   + 'It runs read only until its plan is approved, and then its asks come to the Inbox.';
 
 const texts = () => [...document.querySelectorAll('.factory-permission__text')].map(node => node.textContent);

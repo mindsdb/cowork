@@ -1688,6 +1688,7 @@
     },
     "grant": {
       "files": "Zulassen schreibt diese Dateien:",
+      "filesUnnamed": "Codex hat nicht angegeben, welche Dateien es ändern möchte.",
       "change": {
         "add": "Erstellen",
         "update": "Bearbeiten",

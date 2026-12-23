@@ -1,7 +1,7 @@
 /*
  * Launcher test (b) for a Codex tab on on-request. The launch's own arguments
  * (buildCodexArgs(), with the on-request flag codexAskFirstArgs() passes for
- * an agent asked to ask first) run in a real `codex exec` against a local
+ * an agent whose go recorded ask_first) run in a real `codex exec` against a local
  * stand-in for the Responses API, in a throwaway home and Codex home with a
  * fake API key, so the user's own Codex home is never read. A stub sits at
  * the path the launch names for cowork-mcp and serves both of the launch's

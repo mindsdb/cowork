@@ -131,14 +131,15 @@ describe('a Codex launch', () => {
     }
   });
 
-  it('gives the cowork server the session folder, a 600-second timeout and approves all but its writes', () => {
+  it('gives the cowork server the session folder and a 24-hour timeout, tells the bridge that timeout, and approves all but its writes', () => {
     const args = launchArgs();
     expect(value(args, 'mcp_servers.cowork.command')).toBe(`${HOME}/bin/cowork-mcp`);
     expect(value(args, 'mcp_servers.cowork.args')).toEqual([FOLDER]);
     /* The stale-process guard finds a leftover codex by this exact text. */
     expect(codexSessionArg(FOLDER)).toBe(`mcp_servers.cowork.args=["${FOLDER}"]`);
     expect(args).toContain(codexSessionArg(FOLDER));
-    expect(value(args, 'mcp_servers.cowork.tool_timeout_sec')).toBe(600);
+    expect(value(args, 'mcp_servers.cowork.tool_timeout_sec')).toBe(86_400);
+    expect(value(args, 'mcp_servers.cowork.env.COWORK_MCP_TOOL_TIMEOUT')).toBe('86400');
     expect(value(args, 'mcp_servers.cowork.default_tools_approval_mode')).toBe('approve');
     expect(value(args, 'mcp_servers.cowork.tools.pr_create_draft.approval_mode')).toBe('prompt');
     expect(value(args, 'mcp_servers.cowork.tools.linear_issue_create.approval_mode')).toBe('prompt');
