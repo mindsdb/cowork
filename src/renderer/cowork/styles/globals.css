@@ -193,6 +193,8 @@ body, body[data-theme="light"], .doc-themed[data-scheme="light"] {
   /* Solid CTA fill; color-mix so custom-skin accent re-tints propagate. */
   --accent-solid:     color-mix(in srgb, var(--accent) 75%, black);
   --accent-solid-ink: #FFFFFF;
+  /* A text link: the accent, mixed toward the ink so it reads on a light surface. */
+  --link-ink:     color-mix(in srgb, var(--accent) 65%, var(--ink));
   /* A running agent's state color: the stock accent, kept as its own token so
      an organization's custom style (customTheme.ts), which replaces the
      accent, never turns running into the done green. */
@@ -369,6 +371,7 @@ body[data-theme="dark"], .doc-themed[data-scheme="dark"] {
   /* Solid CTA fill; color-mix so custom-skin accent re-tints propagate. */
   --accent-solid:     var(--accent);
   --accent-solid-ink: var(--bg);
+  --link-ink:     var(--accent);
   --state-running: rgb(34, 211, 238);
 
   --danger:       #F87171;
@@ -1757,7 +1760,7 @@ body[data-theme="dark"] .btn.danger-solid:focus-visible {
 .btn.block { display: flex; width: 100%; }
 
 /* `<Button variant="link">`: text that acts, in a sentence or at a line's end.
-   One look in every mode, in light and dark. Not a `.btn`, so no box, no
+   One look in every mode, in the theme's --link-ink. Not a `.btn`, so no box, no
    shadow and no press. Display, margin and width are the caller's, so no
    rule here sets them, and :where() lets any caller's text-align win. */
 :where(.btn-link) { text-align: inherit; }
@@ -1766,7 +1769,7 @@ body[data-theme="dark"] .btn.danger-solid:focus-visible {
   border: 0;
   background: none;
   box-shadow: none;
-  color: var(--accent);
+  color: var(--link-ink);
   font: inherit;
   font-size: 12.5px;
   font-weight: 400;
