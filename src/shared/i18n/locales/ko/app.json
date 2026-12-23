@@ -288,9 +288,11 @@
   },
   "bootStatus": {
     "downloading": "최신 업데이트 다운로드 중…",
+    "downloadingApp": "업데이트를 다운로드하는 중입니다. 준비되면 Cowork가 다시 열립니다.",
     "finishing": "마무리하는 중…",
     "installing": "업데이트 설치 중 — Cowork가 다시 열립니다…",
     "signingIn": "로그인 중…",
+    "skipUpdate": "지금 열고 나중에 업데이트",
     "starting": "엔진 시작 중…",
     "workspace": "작업 공간 불러오는 중…"
   },

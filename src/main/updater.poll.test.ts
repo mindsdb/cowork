@@ -282,6 +282,16 @@ describe('an apply\'s progress settles with the page it was for', () => {
   });
 });
 
+describe('a start after setup', () => {
+  it('offers an update without applying it under the person', async () => {
+    vi.mocked(checkForServerUpdate).mockResolvedValue(serverFound);
+    vi.mocked(maybeUpdateServer).mockClear();
+    await new Promise<void>((resolve) => { initUpdater((() => null) as never, Promise.resolve(), () => 'auto', false, resolve, { atLaunch: false }); });
+    expect(maybeUpdateServer).not.toHaveBeenCalled();
+    expect(state()).toMatchObject({ server: { status: 'ready' }, action: 'reload' });
+  });
+});
+
 describe('handleUnifiedApply', () => {
   it('a ready shell download relaunches, passing the running-tasks question through', async () => {
     updateCoordinator.feed({ shell: shell('ready-to-install', { targetVersion: '2.26.10.9.1' }) });
