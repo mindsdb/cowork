@@ -39,7 +39,7 @@ export function PromptBlock({ title, text, collapsible = false, softBreaks = fal
   return (
     <ListGroup title={heading}>
       <ListNotice className="px-4 pt-4 pb-2">
-        <div className="max-w-[760px] select-text" onCopy={trimCopiedSelection} data-testid="prompt-text">
+        <div className="max-w-[760px] select-text [&_.markdown-content>:first-child]:mt-0 [&_.markdown-content>:last-child]:mb-0" onCopy={trimCopiedSelection} data-testid="prompt-text">
           <div ref={ref} {...clampProps}>
             {/* Forms and charts are for the assistant's own output. */}
             <MarkdownContent text={text} complete softBreaks={softBreaks} enableForms={false} enableCharts={false} />

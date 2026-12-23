@@ -303,30 +303,19 @@
     "disconnectFailed": "Não foi possível desconectar",
     "ok": "OK"
   },
-  "utilities": {
-    "title": "Utilitário"
-  },
   "memory": {
     "title": "Memórias",
-    "subtitle": "Perfil, regras e lições que o agente pode reutilizar entre tarefas.",
     "scope": {
       "global": "Global",
       "deployment": "Implantação",
-      "projectMemory": "Memória do projeto",
-      "project": "Projeto · {name}"
+      "projectMemory": "Memória do projeto"
     },
     "readOnly": {
       "deployment": "Somente leitura. Seu operador define estas regras para todos, e todas as respostas as seguem.",
       "ownAuto": "Só sua. O {product} salva isso por conta própria enquanto você trabalha, então não pode ser editada. Você pode excluí-la.",
-      "ownAutoEditTitle": "O {product} salva esta memória por conta própria, então ela não pode ser editada.",
       "shared": "Somente leitura. Somente o autor da memória ou um administrador da organização pode alterá-la."
     },
-    "noEditPermission": "Você não tem permissão para editar esta memória compartilhada.",
-    "noDeletePermission": "Você não tem permissão para excluir esta memória compartilhada.",
-    "noCategory": "Nenhuma categoria de memória selecionada.",
-    "pickProject": "Escolha um projeto para esta memória.",
     "saved": "Memória {name} salva.",
-    "saveFailed": "Não foi possível salvar a memória.",
     "delete": {
       "title": "Excluir a memória \"{name}\"?",
       "message": "Isso apaga o conteúdo salvo.",
@@ -342,9 +331,6 @@
       "confirm": "Redefinir minha memória",
       "busy": "Redefinindo…"
     },
-    "empty": "Nenhuma entrada de memória encontrada.",
-    "selectHint": "Escolha um item à esquerda para lê-lo.",
-    "active": "· ativo",
     "emptyHelp": {
       "title": "Nada guardado ainda",
       "body": "Enquanto você trabalha, o {product} faz anotações que o ajudam a ir melhor da próxima vez:",
@@ -352,7 +338,10 @@
       "rules": "Regras: coisas para fazer sempre, ou nunca.",
       "lessons": "Lições: o que funcionou antes e o que não funcionou.",
       "howTo": "Você não precisa configurar nada. Para ensinar algo agora, é só dizer em qualquer tarefa, por exemplo: “Lembre que nossas semanas começam na segunda-feira.” Vai aparecer aqui."
-    }
+    },
+    "searchPlaceholder": "Pesquisar memórias",
+    "content": "Memória",
+    "nothingSaved": "Nada salvo ainda."
   },
   "publish": {
     "title": "Compartilhar",

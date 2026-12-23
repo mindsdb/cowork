@@ -303,30 +303,19 @@
     "disconnectFailed": "无法断开连接",
     "ok": "好"
   },
-  "utilities": {
-    "title": "实用工具"
-  },
   "memory": {
     "title": "记忆",
-    "subtitle": "智能体可在各个任务中重复使用的个人资料、规则和经验。",
     "scope": {
       "global": "全局",
       "deployment": "部署",
-      "projectMemory": "项目记忆",
-      "project": "项目 · {name}"
+      "projectMemory": "项目记忆"
     },
     "readOnly": {
       "deployment": "只读。这些规则由你的运营方为所有人设定，每个回答都会遵循。",
       "ownAuto": "仅你可见。{product} 会在你工作时自动保存此内容，因此无法编辑。你可以删除它。",
-      "ownAutoEditTitle": "{product} 会自动保存此记忆，因此无法编辑。",
       "shared": "只读。只有记忆的作者或组织管理员可以更改。"
     },
-    "noEditPermission": "你无权编辑此共享记忆。",
-    "noDeletePermission": "你无权删除此共享记忆。",
-    "noCategory": "未选择记忆类别。",
-    "pickProject": "请为此记忆选择一个项目。",
     "saved": "已保存“{name}”记忆。",
-    "saveFailed": "无法保存记忆。",
     "delete": {
       "title": "删除“{name}”记忆？",
       "message": "这将清除已保存的内容。",
@@ -342,9 +331,6 @@
       "confirm": "重置我的记忆",
       "busy": "正在重置…"
     },
-    "empty": "未找到记忆条目。",
-    "selectHint": "在左侧选择一项即可查看。",
-    "active": "· 生效中",
     "emptyHelp": {
       "title": "还没有记住任何内容",
       "body": "在你工作时，{product} 会记下一些笔记，帮助它下次做得更好：",
@@ -352,7 +338,10 @@
       "rules": "规则：一定要做或绝不能做的事。",
       "lessons": "经验：以前什么有效，什么无效。",
       "howTo": "你不需要做任何设置。想现在教它点什么，只需在任意任务中说出来，例如：“记住我们的一周从周一开始。”它会显示在这里。"
-    }
+    },
+    "searchPlaceholder": "搜索记忆",
+    "content": "记忆",
+    "nothingSaved": "尚未保存任何内容。"
   },
   "publish": {
     "title": "分享",

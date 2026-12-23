@@ -3624,21 +3624,6 @@ body[data-theme="dark"] .mshell__drawer-title {
      counters) — no value on a phone. */
   .settings-hide-mobile { display: none !important; }
 
-  /* Memories and the Skills library use fixed-width sidebars (300px or
-     360px) in a 2-col grid. Collapse to single column on phone; the list
-     stacks above the detail. */
-  .util-split {
-    grid-template-columns: 1fr !important;
-    padding: 16px 14px calc(96px + env(safe-area-inset-bottom, 0)) !important;
-    gap: var(--space-3-5) !important;
-  }
-  /* The Skills view's sidebar uses a hard right border that reads as
-     a visible divider after stacking — soften it on phone. */
-  .util-split > div:first-child {
-    border-right: none !important;
-    border-bottom: 1px solid var(--line);
-  }
-
   /* The mobile FAB menu is the single create entry on phone — hide
      the in-page "+ New project" header button so we don't show two
      "+" affordances on one screen. */
