@@ -7266,7 +7266,7 @@ describe('a Codex tab', () => {
     return {
       userExporter: false, askServers: ASK_SERVERS, apps: [],
       folderTrust: folder === null ? null : 'trusted', unloadedServer: null, privateUrlServer: null, reservedServers: [], managedSkipsAsks: null,
-      retiredSetting: null, invalidSetting: null, reading: READING, writableRoots: [], ...over,
+      retiredSetting: null, invalidSetting: null, reading: READING, writableRoots: [], folderProfile: null, ...over,
     };
   }
 
@@ -8516,6 +8516,33 @@ describe('a Codex tab', () => {
       if (roots === null) expect(namesRoots(args)).toBe(false);
       else expect(args).toContain(rootsArg(...roots));
       expect(args.includes('--sandbox')).toBe(roots !== null);
+    }
+  });
+
+  /* The user's own profile takes the folders on the launch, so the switch
+     after the go on the plan brings them, and a tab that starts past its
+     plan runs under it at once. */
+  it('gives the folders to the user’s own profile, which the go on the plan moves the agent to', async () => {
+    const ownRoots = `permissions.my-ws.workspace_roots={"${OTHER_WORKTREE}"=true}`;
+    for (const { flowAgent, approved, extraDirs, starts, typed } of [
+      { flowAgent: 'build', approved: false, extraDirs: [OTHER_WORKTREE], starts: ':read-only', typed: 'my-ws' },
+      { flowAgent: 'build', approved: true, extraDirs: [OTHER_WORKTREE], starts: 'my-ws', typed: null },
+      { flowAgent: 'build', approved: false, extraDirs: [], starts: ':read-only', typed: ':workspace' },
+      { flowAgent: 'answer', approved: false, extraDirs: [OTHER_WORKTREE], starts: ':read-only', typed: null },
+    ] as const) {
+      const { h, codex, launcher } = codexHarness({ relaunch: (id) => ({ ok: true, answer: codexRelaunched({
+        session_id: id, flow_agent: flowAgent, harness_session_id: '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31', ask_first: true, plan_approved: approved,
+        extra_dirs: extraDirs,
+      }) }) });
+      vi.mocked(codex.config).mockImplementation(async (_env, folder) =>
+        codexConfig(folder, { reading: { ...READING, defaultPermissions: 'my-ws' }, folderProfile: 'my-ws' }));
+      expect(await launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
+      const { args } = h.hosts[0].started[0];
+      expect(args).toContain(`default_permissions="${starts}"`);
+      expect(args).not.toContain('--sandbox');
+      expect(args.includes(ownRoots)).toBe(extraDirs.length > 0 && flowAgent === 'build');
+      expect(launcher.typingTerminal(SESSION)?.planGoCommand() ?? null)
+        .toBe(typed && `/permissions ${typed} --approval-policy=on-request --reviewer=user `);
     }
   });
 

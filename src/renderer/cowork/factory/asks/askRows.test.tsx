@@ -194,7 +194,7 @@ describe('open asks as rows', () => {
   it.each([
     ['page_file_link', 'The work item’s description file is a link, so Sign off can’t add the draft to it. Replace the link with the file, then sign off again.'],
     ['invalid_argument', 'The work item’s description would be over 2 MB with the draft added, so Sign off can’t add the draft to it. Shorten the description and sign off again, or send the draft back for a shorter one.'],
-  ])("shows Start work's refused Sign off (%s) as an error with Details and no Retry, and signs off again from Details", async (reason, message) => {
+  ])("shows Plan's refused Sign off (%s) as an error with Details and no Retry, and signs off again from Details", async (reason, message) => {
     const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => {})
       .mockRejectedValueOnce(new AskAnswerRefused(409, null, null, reason));
     render(rows([planDraft()], onAnswer));
@@ -745,7 +745,7 @@ describe("a next-agent hand-off's card", () => {
   const DRAFT = '# Add retry to the sync job\n\nThe sync job fails on the first `503`.\n\n## Acceptance\n\n- The job retries three times.';
 
   it.each([
-    ['Start work hands off to Answer, named by its TLDR line', {}, 'Start Answer?', /^The parser keeps line breaks in summary\.$/, ['What changed', 'Tests pass']],
+    ['Plan hands off to Answer, named by its TLDR line', {}, 'Start Answer?', /^The parser keeps line breaks in summary\.$/, ['What changed', 'Tests pass']],
     ['Build hands off to Review, named by its heading', { summary: DRAFT, handoff: { kind: 'next', flow_agent: 'build', report_written: true },
       proposal: { ...handoff().proposal!, flow_agent: 'review', start_line: 'Review work item 1.' } },
     'Start Review?', /^Add retry to the sync job$/, ['The sync job fails', 'Acceptance', 'retries three times']],

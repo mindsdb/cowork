@@ -70,7 +70,7 @@
       "ciFailed": "CI failing on {repo} #{number}",
       "partFailed": "Part {label} failed",
       "partsDone": "{done} of {total} parts done",
-      "waiting": "{agent} is waiting for you",
+      "waiting": "{agent} needs you",
       "answeredNotes": "{agent} answered your notes",
       "permission": "{agent} asks to run {command}",
       "summary": "{agent}: {summary}",
@@ -120,7 +120,6 @@
     "ended": "{agent} ended without a hand-off.",
     "sentBackDraft": "{agent}’s draft is sent back",
     "sentBackWork": "{agent}’s work is sent back",
-    "sentBackRow": "Sent back",
     "sentBackLine": "{agent} starts again on your note: “{note}”",
     "sentBackLineNoNote": "{agent} starts again on the same picks.",
     "startAgain": "Start {agent} again",
@@ -311,7 +310,7 @@
   },
   "trySample": {
     "title": "Try it on a sample",
-    "body": "Clones the public mindsdb/factory-sample repository into {folder}, makes a sample project on it, and fills this box with a small fix. If you have only one GitHub account on github.com, the sample project gets it too. Nothing is made until you click Create.",
+    "body": "Clones the public mindsdb/factory-sample repository into {folder}, makes a sample project on it, and fills this box with a small fix. If you have only one GitHub account on github.com, the sample project gets it too. No work item is made until you click Create.",
     "cloning": "Cloning mindsdb/factory-sample into {folder}…",
     "ready": "The sample is in {folder}, and this box holds a small fix on its project. Click Create when you’re ready.",
     "account": "Cowork added your GitHub account {account} to the sample project, so its agents and tasks reach GitHub with it. You can change the account in Project settings.",
@@ -485,7 +484,7 @@
     },
     "timeLeft": "Time left: {time}",
     "refused": "An answer came from outside this window. Cowork refused it.",
-    "planRefused": "An approval for this plan came from outside this window. Cowork refused it, and the plan still waits for you.",
+    "planRefused": "An approval for this plan came from outside this window. Cowork refused it, and the plan still needs you.",
     "openAgent": "Open the agent",
     "expiredAt": "Expired {time}",
     "engineDenied": "Expired {time} · the engine denied it on its own",
@@ -1006,9 +1005,11 @@
       },
       "skillInProject": "{skill} in {project}",
       "allInProject": "All items of {source} in {project}",
+      "ownCopyUsed": "Your own copy is used",
+      "ownCopyMayWin": "Your own copy, if you have one, is used instead.",
       "add": "Add a source",
       "addTitle": "Add a source",
-      "addLead": "A Git repository, or a Git folder on this computer, that holds your team’s skills. Every project can then switch its skills on.",
+      "addLead": "A Git repository, or a Git folder on this computer, that holds your team’s skills and standards. Every project can then switch them on.",
       "repository": "Git URL or folder",
       "chooseFolder": "Choose folder…",
       "name": "Name",
@@ -1270,7 +1271,7 @@
     "keptPlans": "{count, plural, one {a plan} other {# plans}}",
     "keptQuestions": "{count, plural, one {a question} other {# questions}}",
     "keptRequests": "{count, plural, one {a draft PR or Linear request} other {# draft PR or Linear requests}}",
-    "kept": "{items} {count, plural, one {is waiting for you. It’ll still be in your Inbox.} other {are waiting for you. They’ll still be in your Inbox.}}"
+    "kept": "{items} {count, plural, one {needs you. It’ll still be in your Inbox.} other {need you. They’ll still be in your Inbox.}}"
   },
   "launch": {
     "before": "Before {agent} starts",
@@ -1460,7 +1461,8 @@
       "done": "Done {value}",
       "failed": "Failed {value}",
       "dropped": "Dropped {value}",
-      "combined": "Combined {value}"
+      "combined": "Combined {value}",
+      "worked": "Worked {value}"
     },
     "group": {
       "count": "{shown, number} / {total, number}",
@@ -1901,7 +1903,9 @@
       "title": "Review rules",
       "text": "Review and PR review load it at every start."
     },
-    "none": "None. Agents follow their skills only.",
+    "ownLoads": "Agents in every Project load this copy, even where a team source has its own.",
+    "teamLoads": "Agents load a team source’s copy in a Project that switches one on.",
+    "none": "None of your own.",
     "meta": "{source} · {bytes, plural, one {# byte} other {# bytes}}",
     "source": {
       "edited": "Edited in Cowork",
@@ -1917,7 +1921,7 @@
     "clear": {
       "button": "Clear",
       "title": "Clear {name}?",
-      "body": "Agents stop loading it at their next start. Its earlier versions stay in its history.",
+      "body": "Agents stop loading it at their next start, and load a team source’s copy where their Project switches one on. Its earlier versions stay in its history.",
       "confirm": "Clear"
     },
     "tooLarge": "This file is {bytes, number} bytes. Agents load at most {limit, number}. Shorten it, or split it across Coding standards and Review rules.",
@@ -2117,6 +2121,7 @@
       "send_back": "Sent back",
       "stop_here": "Stopped here",
       "plan_accepted": "Approved",
+      "continue_step": "Approved",
       "rerun": "Run again",
       "approve_review_edits": "Edits approved",
       "keep": "Kept",

@@ -161,7 +161,6 @@
   "row": {
     "took": "Terminé · durée : {took}",
     "tookWithEstimate": "Terminé · durée : {took}, estimation : {estimate}",
-    "waitsOnYou": "A besoin de vous",
     "waiting": "en attente depuis {time}",
     "running": "en cours depuis {time}",
     "idleSince": "Inactif depuis {day}",
@@ -316,22 +315,6 @@
   "modes": {
     "manual": "Manuel",
     "auto": "Automatique"
-  },
-  "agentStates": {
-    "starting": "Démarrage",
-    "waiting_on_trust": "En attente de confiance",
-    "waiting_on_setup": "En attente de configuration",
-    "waiting_on_approval": "En attente d’approbation",
-    "working": "Au travail",
-    "needs_you": "A besoin de vous",
-    "waiting_outside": "En attente externe",
-    "limit_reached": "Limite d’utilisation",
-    "idle": "Inactif",
-    "stopping": "Arrêt en cours",
-    "stopped": "Arrêté",
-    "interrupted": "Interrompu",
-    "failed": "Échec",
-    "done": "Clôturé"
   },
   "workStates": {
     "needs_you": "A besoin de vous",
@@ -548,6 +531,7 @@
       "ask": {
         "planReview": "{agent} vous demande d’approuver son plan",
         "signOff": "{agent} demande votre validation",
+        "skillStop": "{agent} vous demande d’approuver une étape",
         "nextAgent": "{agent} vous demande de lancer l’agent suivant",
         "question": "{agent} vous pose une question",
         "permission": "{agent} demande votre autorisation",
@@ -564,7 +548,8 @@
     },
     "controls": {
       "notOpen": "Cet élément de travail n’est pas en cours.",
-      "gone": "Cet élément de travail n’existe plus."
+      "gone": "Cet élément de travail n’existe plus.",
+      "stepDue": "{agent} a encore une étape à vous faire approuver."
     },
     "start": {
       "label": "Agent suivant",
@@ -616,7 +601,7 @@
       "pick": "En choisir une dans les paramètres du projet"
     },
     "mode": {
-      "autoNote": "Automatique ne répond qu’à ce qui s’ouvre à partir de maintenant, et seulement sur MindsHub. Avec votre propre compte ou votre propre clé, ce qui arrive dans la boîte de réception vous attend toujours. Avec n’importe quel compte, chaque agent Claude Code qui démarre à partir de maintenant fonctionne dans le mode auto de Claude Code, qui décide des demandes qu’il peut. Linear, GitHub et push vous attendent toujours. Automatique démarre l’agent suivant uniquement si la proposition et la ligne du type de travail prévoient toutes deux un environnement sur MindsHub. Si cette ligne est indisponible, le choix par défaut s’applique. Pour les agents sur MindsHub, Automatique peut toujours approuver les plans, valider le travail et répondre aux questions avec une option suggérée."
+      "autoNote": "Automatique ne répond qu’à ce qui s’ouvre à partir de maintenant, et seulement sur MindsHub. Avec votre propre compte ou votre propre clé, ce qui arrive dans la boîte de réception a toujours besoin de vous. Avec n’importe quel compte, chaque agent Claude Code qui démarre à partir de maintenant fonctionne dans le mode auto de Claude Code, qui décide des demandes qu’il peut. Linear, GitHub et push ont toujours besoin de vous. Automatique démarre l’agent suivant uniquement si la proposition et la ligne du type de travail prévoient toutes deux un environnement sur MindsHub. Si cette ligne est indisponible, le choix par défaut s’applique. Pour les agents sur MindsHub, Automatique peut toujours approuver les plans, valider le travail et répondre aux questions avec une option suggérée."
     },
     "startCard": {
       "kind": "Type",
@@ -786,13 +771,14 @@
       "linear_sub_issues": "{agent} demande à créer les sous-tickets de {target} dans Linear",
       "linear_update": "{agent} demande à mettre à jour {target} dans Linear"
     },
+    "skillStopStep": "{agent} attend votre approbation pour continuer après {step}",
     "trust_pending": "Répondez à la demande de confiance dans le terminal de {agent}",
-    "trustPendingFolder": "{agent} attend la confiance pour {target}",
-    "trustPendingFolders": "{count, plural, one {{agent} attend la confiance pour {target} et # autre dossier} other {{agent} attend la confiance pour {target} et # autres dossiers}}",
-    "trustPendingFolderInside": "{agent} attend la confiance pour {target}, dans {inside}",
-    "trustPendingFoldersInside": "{count, plural, one {{agent} attend la confiance pour {target}, dans {inside}, et # autre dossier} other {{agent} attend la confiance pour {target}, dans {inside}, et # autres dossiers}}",
+    "trustPendingFolder": "{agent} a besoin de vous pour faire confiance à {target}",
+    "trustPendingFolders": "{count, plural, one {{agent} a besoin de vous pour faire confiance à {target} et # autre dossier} other {{agent} a besoin de vous pour faire confiance à {target} et # autres dossiers}}",
+    "trustPendingFolderInside": "{agent} a besoin de vous pour faire confiance à {target}, dans {inside}",
+    "trustPendingFoldersInside": "{count, plural, one {{agent} a besoin de vous pour faire confiance à {target}, dans {inside}, et # autre dossier} other {{agent} a besoin de vous pour faire confiance à {target}, dans {inside}, et # autres dossiers}}",
     "setup_pending": "Terminez la configuration de Claude Code dans le terminal de {agent}",
-    "waiting": "{agent} vous attend",
+    "waiting": "{agent} a besoin de vous",
     "report": {
       "findings": "Nouveau constat : {summary}",
       "plan": "Nouveau plan : {summary}",
@@ -849,6 +835,7 @@
     "answer": "Répondre",
     "answersLabel": "Ce que demande {stage}",
     "stepsOf": "Étapes de {stage}",
+    "stepsFrom": "{shown}, étapes de {stage}",
     "doneSteps": "{count, plural, one {# étape} other {# étapes}}",
     "doneStepsLabel": "{count, plural, one {# étape terminée} other {# étapes terminées}}",
     "openAsk": "{step} a besoin de vous. Ouvrir les réponses.",

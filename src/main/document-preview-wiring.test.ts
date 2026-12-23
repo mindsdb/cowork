@@ -25,6 +25,14 @@ describe('the preload flag', () => {
   });
 });
 
+describe('the preview listener flag in the preload', () => {
+  it('reports supportsPreviewListener as literal true', async () => {
+    vi.resetModules();
+    await import('./preload');
+    expect(exposed.current?.supportsPreviewListener).toBe(true);
+  });
+});
+
 describe('the in-app browser in the preload', () => {
   it.each([
     ['39.8.10', false],

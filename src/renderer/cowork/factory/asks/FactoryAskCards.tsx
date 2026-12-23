@@ -45,7 +45,7 @@ export interface FactoryAskCardsProps extends Pick<AskCardProps, 'onAnswer' | 'o
   agentRow?: (sessionId: string, projectId: string) => AskAgentRow | undefined;
   workItemTitle?: (workItemId: string, projectId: string) => string | undefined;
   /** The work item's mode, where the caller holds it. In Auto, each open
-   * ask's line ends with whether Auto answers it or it waits on you. */
+   * ask's line ends with whether Auto answers it or it needs you. */
   workItemMode?: (workItemId: string, projectId: string) => WorkItemMode | undefined;
   onOpenAgent?: (sessionId: string, projectId: string) => void;
   /** `rows`: each open ask, and each kept Start that failed, as one row

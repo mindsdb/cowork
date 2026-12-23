@@ -22,7 +22,7 @@ export function workItemUuid(n: number): string {
 /* Work item `n`, created `n` milliseconds after 10 hours before NOW, so a
    higher `n` is newer and every fixture's created time shows the same
    minute. It is in progress at Build, so its kind is fixed, as the sidecar
-   stores it. Start work's pick, which can still change, takes
+   stores it. Plan's pick, which can still change, takes
    `flow_step: 'start_work'` and `work_kind_fixed: false`. */
 export function workItem(n: number, fields: Partial<InboxWorkItem> = {}): InboxWorkItem {
   return {
@@ -52,7 +52,7 @@ export function agent(sessionId: string, workItemId: string | null, fields: Part
     mail_batch_id: fields.mail_badge === 'loop_stopped' || fields.mail_badge === 'permission_class' ? 'a'.repeat(64) : null,
     woken_by: null, woken_by_fallback: null, woken_by_others: 0,
     action_code: null, group: 'working', watch_codes: [], watch_action_code: null, codex_telemetry_missing: false,
-    records_deleted: false, latest_page: null, part_label: null,
+    records_deleted: false, latest_page: null, part_label: null, pending_wakeups: 0, text_on_its_way: false,
     ...fields,
   };
 }

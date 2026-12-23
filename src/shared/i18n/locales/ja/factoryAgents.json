@@ -84,8 +84,7 @@
     "deleteRecordsOnceStopped": "記録を削除…（停止後）",
     "stop": "停止",
     "stopHint": "現在の状況をメモに書いてから停止します。いつでも再開できます。",
-    "signedOff": "最終承認済み",
-    "sentBack": "差し戻し"
+    "signedOff": "最終承認済み"
   },
   "time": {
     "noNewsSince": "最終更新（{day}）",
@@ -115,6 +114,7 @@
     "turnCut": "ターンが完了する前に中断されました。続けるにはメッセージを送信してください。",
     "failed": "失敗",
     "failedExit": "失敗: コード{code}で終了しました",
+    "notBack": "戻れませんでした",
     "trustNotAccepted": "失敗: 信頼が承認されませんでした",
     "managedSettingsRejected": "所属組織の管理設定が拒否されるとClaude Codeは終了します",
     "taskDeleted": "タスクが削除されました",

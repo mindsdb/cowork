@@ -86,7 +86,7 @@ it.each(['max', 'ultra'])('restores an engine opening with its saved %s effort',
   expect(validStartPrefill({ ...opening, prefill: { ...opening.prefill, effort: 'turbo' } })).toBe(false);
 });
 
-it('reads a first start with no kind as Start work, and refuses one that names another first agent', async () => {
+it('reads a first start with no kind as Plan, and refuses one that names another first agent', async () => {
   const record = { work_item_id: '00000012-0000-4000-8000-000000000012', ask_id: 'ask', opened_seq: 1, original_opening: true, state: 'open',
     pick: { model: null, effort: null, ultracode: false }, work_kind: null, flow_agent: 'start_work', session_id: null };
   const signal = new AbortController().signal;
@@ -107,7 +107,7 @@ it("reads a Codex tab hand-off's go with the session its setup reserved", async 
 });
 
 /* Each kind's first Start launches its first agent: Review on Fix my PR,
-   PR review on a PR review, and Start work on every other kind. */
+   PR review on a PR review, and Plan on every other kind. */
 it.each([
   ['pr_fix', 'review', 'start_work'], ['pr_review', 'pr_review', 'start_work'], ['feature', 'start_work', 'review'],
 ] as const)("reads a %s first Start whose agent is %s, and refuses one whose agent is %s", async (work_kind, agent, other) => {

@@ -21,13 +21,14 @@ import type { AskKind } from './types';
 /* The kind's icon in its row, as the boards draw them: a shield for a
    permission, an arrow for the next agent, the repository icon of Project
    settings' list (Ico.code) for an ask to add a repository, and the alert
-   for an error. A
-   kept card takes the icon of what it shows (shownKind), so a kept plan's
-   row draws a plan's. */
+   for an error. A stop that a skill declares takes a plan's icon, since it
+   waits for an approval too. A kept card takes the icon of what it shows
+   (shownKind), so a kept plan's row draws a plan's. */
 const KIND_ICONS: Partial<Record<AskKind, typeof Shield>> = {
   permission: Shield,
   question: MessageCircleQuestion,
   plan_review: ListChecks,
+  skill_stop: ListChecks,
   next_agent: ArrowRight,
   sign_off: PenLine,
   session_close: Power,
@@ -181,18 +182,23 @@ export function isRowStartKey(event: KeyboardEvent<HTMLElement>): boolean {
 }
 
 /** Clicks the Start of the composer kept in a row's Details, so its checks,
- * picks and in-flight guard decide the Start, as ⌘↵ on the card does. */
-export function clickKeptStart(content: HTMLElement) {
-  content.querySelector<HTMLButtonElement>('button[data-factory-start]')?.click();
+ * picks and in-flight guard decide the Start, as ⌘↵ on the card does. While a
+ * skill warning waits for the person's confirmation, it opens the checks with
+ * `onReview` instead, since the row shows no warning. */
+export function startFromRow({ state, content, onReview }: { state: StartState | null; content: HTMLElement; onReview: () => void }) {
+  if (state?.canStart && state.confirms) onReview();
+  else content.querySelector<HTMLButtonElement>('button[data-factory-start]')?.click();
 }
 
 /** A row's Start ⌘↵: the kept composer's Start, on while the composer can
     start. `label` names it in place of "Start", as "Start Plan again" on a
     Send back's redo. */
-export function RowStartButton({ state, content, label }: { state: StartState | null; content: HTMLElement; label?: string }) {
+export function RowStartButton({ state, content, onReview, label }: {
+  state: StartState | null; content: HTMLElement; onReview: () => void; label?: string;
+}) {
   const { t } = useTranslation('factory');
   return <Button size="sm" variant="primary" aria-keyshortcuts="Meta+Enter" disabled={!state?.canStart}
-    aria-busy={state?.busy || undefined} onClick={() => clickKeptStart(content)}>
+    aria-busy={state?.busy || undefined} onClick={() => startFromRow({ state, content, onReview })}>
     {state?.busy ? t('startBox.preparing') : label ?? t('startBox.start')}<kbd aria-hidden="true" className="ml-1 text-xs opacity-75">⌘↵</kbd>
   </Button>;
 }

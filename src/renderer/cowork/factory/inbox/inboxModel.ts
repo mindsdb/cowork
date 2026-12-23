@@ -94,7 +94,7 @@ export const LINE_CODES = [
   'stop_wrap_up_waits_draft', 'stop_wrap_up_typed_not_sent', 'stop_wrap_up_waits_outside',
   'stopped_wrote_note', 'stopped_no_note',
   'background_tasks', 'recurring_crons', 'wait_ended', 'limit_reached', 'idle', 'stopped', 'interrupted',
-  'failed', 'failed_exit', 'trust_not_accepted', 'managed_settings_rejected', 'done', 'task_deleted', 'archived',
+  'failed', 'failed_exit', 'not_back', 'trust_not_accepted', 'managed_settings_rejected', 'done', 'task_deleted', 'archived',
   'chat_deleted', 'turn_cut', 'ended_by_user', 'model_request_failed', 'interrupted_step', 'transcript_missing',
 ] as const;
 export type LineCode = typeof LINE_CODES[number];
@@ -161,6 +161,10 @@ export interface InboxAgent {
   harness: AgentHarness | null;
   flow_agent: string;
   stage_steps?: readonly StageStepDefinition[];
+  /* The ids of the declared stops the user approved in this session and in
+     the attempts it continues (SnapshotSessionRow.approved_stops). Absent
+     while they approved none. */
+  approved_stops?: readonly string[];
   pick: AgentPick | null;
   conversation_count: number;
   background_tasks: number;
@@ -235,6 +239,13 @@ export interface InboxAgent {
      agent under Build (agentGroups), and it never stands in for Build
      (newestAgentOfStep). */
   part_label: string | null;
+  /* The wakeups and crons the agent set itself: while one is pending, an Idle
+     agent starts its next turn on its own. */
+  pending_wakeups: number;
+  /* Text the user sent waits in desktop main's queue, or was typed seconds
+     ago, and starts the Idle agent's next turn (SnapshotSessionRow.text_on_its_way
+     in cowork-server's cowork/factory/schemas.py). */
+  text_on_its_way: boolean;
 }
 
 /* One agent's cost over all its conversations, in integer micro-USD
@@ -402,12 +413,27 @@ export interface InboxEntry {
 export type WorkItemsTab = 'open' | 'done' | 'dropped' | 'all';
 export const WORK_ITEMS_TABS: readonly WorkItemsTab[] = ['open', 'done', 'dropped', 'all'];
 
-/* An agent counts as running while its state is in the reducer's working or
-   needs-you group: starting, working, stopping, at a usage limit, or waiting
-   on a prompt in its terminal. Idle, waiting outside, stopped and ended
-   agents don't run. */
+/* Whether the agent runs a turn now, which a hand-off's Start and a Stop go
+   by: its state is in the reducer's working or needs-you group. An agent that
+   waits outside Cowork runs no turn, so the next agent can start beside it. */
 export function agentRuns(agent: InboxAgent): boolean {
   return agent.group === 'working' || agent.group === 'needs_you';
+}
+
+/* Whether the agent works, as every screen words it (agentWork): it runs a
+   turn, waits on something other than the user (outside Cowork, or at a usage
+   limit), or starts its next turn on its own, from its own wakeup or from text
+   on its way to it. A close counts the same agents as working
+   (agent_rest.py in cowork-server). */
+export function agentWorks(agent: Pick<InboxAgent, 'state' | 'group' | 'pending_wakeups' | 'text_on_its_way'>): boolean {
+  return agent.group === 'working' || agent.state === 'waiting_outside' || agent.state === 'limit_reached'
+    || agent.state === 'idle' && (agent.pending_wakeups > 0 || agent.text_on_its_way);
+}
+
+/* An agent that works or needs the user keeps its work item In progress, and
+   counts in the Agents list's totals. */
+export function agentBusy(agent: InboxAgent): boolean {
+  return agent.group === 'needs_you' || agentWorks(agent);
 }
 
 /* Close and Drop follow the sidecar's INACTIVE_SESSION_STATES, including an idle
@@ -737,6 +763,7 @@ function agent(value: unknown): InboxAgent {
       const step = record(value);
       return { id: text(step.id), label: step.label === null ? null : text(step.label), kind: oneOf(['work', 'stop'] as const, step.kind) };
     }) }),
+    ...(row.approved_stops != null && { approved_stops: texts(row.approved_stops) }),
     flow_agent: typeof row.flow_agent === 'string' ? row.flow_agent : '',
     pick: pick && { ...pick, launch_mode: known(PROPOSAL_LAUNCH_MODES, optionalText(pick.launch_mode)) } as AgentPick,
     conversation_count: optionalNumber(row.conversation_count, 0),
@@ -764,6 +791,8 @@ function agent(value: unknown): InboxAgent {
     records_deleted: row.records_deleted === true,
     latest_page: latestPage(row.latest_page),
     part_label: optionalText(row.part_label),
+    pending_wakeups: optionalNumber(row.pending_wakeups, 0),
+    text_on_its_way: row.text_on_its_way === true,
   };
 }
 
@@ -784,7 +813,7 @@ function newLineParams(value: unknown): InboxNewLineParams {
   const other = flowAgent(row.other_agent);
   if (named) params.agent = named;
   if (other) params.other_agent = other;
-  for (const key of ['target', 'repo', 'summary', 'part', 'folder', 'inside'] as const) {
+  for (const key of ['target', 'repo', 'summary', 'part', 'step', 'folder', 'inside'] as const) {
     const words = optionalText(row[key]);
     if (words !== null) params[key] = words;
   }
@@ -1428,7 +1457,7 @@ function waitStart(wait: EntryWait): string {
 function sinceOf(standing: EntryStanding, item: InboxWorkItem, agents: InboxAgent[], wait: EntryWait | null): string {
   if (standing === 'needs_you' && wait) return waitStart(wait);
   if (standing === 'in_progress' && (item.state === 'done' || item.state === 'dropped')) return item.updated_at;
-  const running = agents.filter(agentRuns);
+  const running = agents.filter(agentBusy);
   if (standing === 'in_progress' && running.length) return earliest(running.map(a => a.state_since));
   /* An idle item, or one in progress through a hand-off while no agent of it
      runs: the last agent to stop. An edit to the item's own fields isn't
@@ -1607,11 +1636,11 @@ export function buildEntries(snapshot: InboxSnapshot, now = Date.now(), stopping
   return snapshot.work_items.map(item => {
     const asks = (asksByItem.get(item.id) ?? []).sort(compareAsks);
     const agents = workItemAgents(item, agentsById, agentsByItem.get(item.id) ?? []);
-    /* An agent in the needs-you group runs (agentRuns); a stopped one never waits. */
+    /* An agent in the needs-you group is busy (agentBusy); a stopped one never waits. */
     const waiting = agents.filter(a => a.group === 'needs_you');
     const retained = retainedAgents({ item, agents }).filter(agent => !stopping.has(stopKey(agent.session_id, agent.launch_seq)));
     const standing = retained.length
-      ? 'in_progress' : workItemStanding(item, asks.length > 0 || waiting.length > 0, agents.some(agentRuns) || item.handoff_under_way);
+      ? 'in_progress' : workItemStanding(item, asks.length > 0 || waiting.length > 0, agents.some(agentBusy) || item.handoff_under_way);
     /* An agent with an open ask here waits through that ask, so only the
        other agents' waits compete with the oldest ask. */
     const asking = new Set(asks.map(open => open.session_id));

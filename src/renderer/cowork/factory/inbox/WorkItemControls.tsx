@@ -30,7 +30,8 @@ import type { InboxAgent, InboxSnapshot } from './inboxModel';
 import type { SavedStartOpeners } from './savedStartFrame';
 import type { CloseCardView, StartCardView } from './workItemControlView';
 import {
-  gateOpenAsk, readDraftStart, requestSignOff, startNextAgent, type DraftStartOutcome, type NextAgentOutcome, type SignOffOutcome,
+  gateOpenAsk, openSkillStop, readDraftStart, requestSignOff, startNextAgent, type DraftStartOutcome, type NextAgentOutcome,
+  type SignOffOutcome,
 } from './workItemStart';
 import '../asks/ask-cards.css';
 import '../launch/launch-checks.css';
@@ -45,7 +46,7 @@ export function flowAgentTitle(t: Translate, flowAgent: FlowAgent): string {
 }
 
 /* A Draft's first agent's title, by its kind: Plan for a Draft with no
-   kind yet, which Start work picks (firstAgentFor). */
+   kind yet, which Plan picks (firstAgentFor). */
 function firstAgentTitle(t: Translate, workKind: WorkKind | null): string {
   return flowAgentTitle(t, firstAgentFor(workKind));
 }
@@ -68,12 +69,15 @@ const NEXT_AGENT_WORDS: Readonly<Record<Exclude<NextAgentRefusal, 'linear_ticket
   agent_running: 'workItemPage.start.running',
   sign_off_required: 'workItemPage.start.signOffRequired',
   draft_pr_due: 'workItemPage.start.draftPrDue',
+  skill_stop_due: 'workItemPage.controls.stepDue',
   work_item_not_found: 'workItemPage.controls.gone',
   other: 'workItemPage.start.refused',
 };
 /* A run again names the current agent, so these refusals of it say it isn't
    the current agent any more. */
 const NOT_CURRENT: ReadonlySet<NextAgentRefusal> = new Set(['invalid_agent', 'wrong_agent']);
+/* These refusals name the current agent, whose own work comes first. */
+const NAMES_CURRENT: ReadonlySet<NextAgentRefusal> = new Set(['draft_pr_due', 'skill_stop_due']);
 /* What says that `agent` waits for the work item's Linear ticket, and how to
    bring the ticket's card back: ask Plan for it, or run Plan again. */
 function ticketDueLine(t: Translate, agent: FlowAgent): string {
@@ -84,14 +88,15 @@ function ticketDueLine(t: Translate, agent: FlowAgent): string {
 
 /** What a refused Start says, on the work item page and on the Agents
     list's "+": `start` is the agent the Start asked for, and `again` says it
-    is the current agent again. `sign_off_required` names Start work, whose
+    is the current agent again. `sign_off_required` names Plan, whose
     draft waits on a sign-off, `draft_pr_due` the current agent, whose draft
-    PR comes first, and `linear_ticket_due` both the agent that waits and
-    Start work, which can show the ticket again (ticketDueLine). */
+    PR comes first, `skill_stop_due` the current agent, which has a step for
+    the user to approve, and `linear_ticket_due` both the agent that waits
+    and Plan, which can show the ticket again (ticketDueLine). */
 export function startRefusalLine(t: Translate, code: NextAgentRefusal, again: boolean, start: FlowAgent, current: InboxAgent): string {
   if (code === 'linear_ticket_due') return ticketDueLine(t, start);
   const words = again && NOT_CURRENT.has(code) ? 'workItemPage.signOff.notCurrent' : NEXT_AGENT_WORDS[code];
-  const agent = code === 'draft_pr_due' ? agentTitle(t, current) : flowAgentTitle(t, start);
+  const agent = NAMES_CURRENT.has(code) ? agentTitle(t, current) : flowAgentTitle(t, start);
   return t(words, { ns: 'factoryInbox', agent, first: flowAgentTitle(t, 'start_work') });
 }
 type SignOffRefusal = Extract<SignOffOutcome, { kind: 'refused' }>['code'];
@@ -100,20 +105,27 @@ const SIGN_OFF_WORDS: Readonly<Record<SignOffRefusal, string>> = {
   not_open: 'workItemPage.controls.notOpen',
   wrong_agent: 'workItemPage.signOff.notCurrent',
   invalid_argument: 'workItemPage.signOff.noStep',
+  skill_stop_due: 'workItemPage.controls.stepDue',
   work_item_not_found: 'workItemPage.controls.gone',
 };
 
 /** Which control a call or its line belongs to. */
 export type WorkItemControl = 'start' | 'signOff' | 'draft';
 
-/* A control's line: a refusal, or a failure with Retry. `subject` is the
-   agent session or opening it was about, so the line leaves once its
-   control moves on to another. */
-export interface ControlNotice {
-  control: WorkItemControl;
-  subject: string;
+/* What a call's answer leaves under its control: a refusal, or a failure
+   that a later try can fix, with Retry. `stopOf` is the session whose
+   declared stop the line says still needs an approval. */
+interface Line {
   text: string;
   retry: boolean;
+  stopOf?: string;
+}
+
+/* A control's line. `subject` is the agent session or opening it was about,
+   so the line leaves once its control moves on to another. */
+export interface ControlNotice extends Line {
+  control: WorkItemControl;
+  subject: string;
 }
 
 /** A line under a control, and Retry when a later try can fix it. */
@@ -128,30 +140,27 @@ export function NoticeLine({ text, retry }: { text: string; retry?: () => void }
  * Focuses an ask on the page once its card mounts: the ask a call opened,
  * or the one it found open, which the stream may deliver after the call
  * answers. The ask is looked up by its id in the Inbox's latest snapshot,
- * among the open asks of this work item, and focused inside `scope`. A new
- * request, and the page's unmount, end the last wait.
+ * among the open asks of this work item, and focused inside `scope`. It
+ * says whether the card took focus at once. A new request, and the page's
+ * unmount, end the last wait.
  */
 function useAskFocus(scope: RefObject<HTMLElement | null>, latest: RefObject<InboxSnapshot | null | undefined>,
-  workItemId: string): (askId: string) => void {
+  workItemId: string): (askId: string) => boolean {
   const wait = useRef<(() => void) | null>(null);
   useEffect(() => () => wait.current?.(), []);
   return useCallback((askId: string) => {
+    let focused = false;
     wait.current?.();
     wait.current = focusAskOnceMounted(() => {
       const root = scope.current;
       const current = latest.current;
       const ask = current?.open_asks.find(candidate => candidate.ask_id === askId && candidate.state === 'open'
         && candidate.work_item_id === workItemId);
-      return Boolean(root && current && ask && focusAsk(root, ask, current.epoch));
+      focused = Boolean(root && current && ask && focusAsk(root, ask, current.epoch));
+      return focused;
     }, () => { wait.current = null; });
+    return focused;
   }, [scope, latest, workItemId]);
-}
-
-/* What a call's answer leaves under its control: a refusal, or a failure
-   that a later try can fix, with Retry. */
-interface Line {
-  text: string;
-  retry: boolean;
 }
 
 function refusal(text: string): Line {
@@ -164,9 +173,17 @@ export function startSubject(view: StartCardView): string {
   return view.current.session_id + '\n' + view.start;
 }
 
+/** An ask a control goes to while its card is out of sight, in the stage
+    row's closed Answer popover. Each request is a new object, so the row
+    opens the popover once for each. */
+export interface AnswerRequest {
+  readonly askId: string;
+}
+
 export interface WorkItemControlCalls {
   busy: WorkItemControl | null;
   notice: ControlNotice | null;
+  answerRequest: AnswerRequest | null;
   /* Start `view.start` through the next-agent route: the next agent, or the
      current one again. */
   startNext: (view: StartCardView) => void;
@@ -195,6 +212,10 @@ export function useWorkItemControlCalls({ workItemId, live, snapshot, scope, fra
   const focus = useAskFocus(scope, latest, workItemId);
   const [busy, setBusy] = useState<WorkItemControl | null>(null);
   const [notice, setNotice] = useState<ControlNotice | null>(null);
+  const [answerRequest, setAnswerRequest] = useState<AnswerRequest | null>(null);
+  /* Once the agent reports the step, its open card asks for the approval, so
+     the line goes, and doesn't come back when the user approves it. */
+  if (notice?.stopOf && openSkillStop(snapshot?.open_asks ?? [], workItemId, notice.stopOf)) setNotice(null);
   const running = useRef(false);
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
@@ -207,6 +228,16 @@ export function useWorkItemControlCalls({ workItemId, live, snapshot, scope, fra
       if (open || signal.aborted || tries >= GATE_ASK_TRIES) return open;
       await new Promise(resolve => setTimeout(resolve, GATE_ASK_POLL_MS));
     }
+  }
+
+  /* What a call refused as `skill_stop_due` leaves: the open card of the
+     stop gets focus, or `text` says that a step still needs an approval
+     while the agent hasn't reported it. */
+  function stepDue(current: InboxAgent, text: string): Line | null {
+    const stop = openSkillStop(latest.current?.open_asks ?? [], workItemId, current.session_id);
+    if (!stop) return { ...refusal(text), stopOf: current.session_id };
+    if (!focus(stop.ask_id)) setAnswerRequest({ askId: stop.ask_id });
+    return null;
   }
 
   /* Runs one control's call. A rejected call, such as a lost connection or
@@ -236,12 +267,14 @@ export function useWorkItemControlCalls({ workItemId, live, snapshot, scope, fra
   return {
     busy,
     notice,
+    answerRequest,
     startNext(view) {
       const agent = flowAgentTitle(t, view.start);
       void run('start', startSubject(view), signal => startNextAgent(workItemId, view.start, live, signal), outcome => {
         if (outcome.kind === 'ask' || outcome.kind === 'ask_open') focus(outcome.ask_id);
         if (outcome.kind !== 'refused') return null;
-        return refusal(startRefusalLine(t, outcome.code, view.kind === 'again', view.start, view.current));
+        const text = startRefusalLine(t, outcome.code, view.kind === 'again', view.start, view.current);
+        return outcome.code === 'skill_stop_due' ? stepDue(view.current, text) : refusal(text);
       }, t('workItemPage.start.failed', { agent }));
     },
     signOff(current) {
@@ -256,7 +289,9 @@ export function useWorkItemControlCalls({ workItemId, live, snapshot, scope, fra
           if (!open) return refusal(t('workItemPage.signOff.nextStarting', { agent }));
           focus(open.ask_id);
         }
-        return outcome.kind === 'refused' ? refusal(t(SIGN_OFF_WORDS[outcome.code], { agent })) : null;
+        if (outcome.kind !== 'refused') return null;
+        const text = t(SIGN_OFF_WORDS[outcome.code], { agent });
+        return outcome.code === 'skill_stop_due' ? stepDue(current, text) : refusal(text);
       }, t('workItemPage.signOff.failed', { agent }));
     },
     startDraft(workKind) {
@@ -275,13 +310,14 @@ export function useWorkItemControlCalls({ workItemId, live, snapshot, scope, fra
 
 /* The Start card's two lines. The next agent's: "Build is done. Review is
    next." over the PR and the sign-off when the card has them. A run
-   again's: the ended card's own "Review ended without a hand-off." over
-   "Run Review again when you're ready." */
+   again's: the ended card's own "Review ended without a hand-off.", or
+   "Build still has a step for you to approve." while a declared stop holds
+   the agent after it, over "Run Review again when you're ready." */
 function startLines(t: Translate, view: StartCardView): { head: string; line: string } {
   const agent = agentTitle(t, view.current);
   if (view.kind === 'again') {
     const line = t('workItemPage.start.lineAgain', { agent: flowAgentTitle(t, view.start) });
-    return { head: t('handoff.ended', { ns: 'factory', agent }), line };
+    return { head: view.stepDue ? t('workItemPage.controls.stepDue', { agent }) : t('handoff.ended', { ns: 'factory', agent }), line };
   }
   const next = flowAgentTitle(t, view.start);
   const line = view.signedOff && view.pr !== null ? t('workItemPage.start.lineSignedOffPr', { agent, number: view.pr, next })
@@ -314,9 +350,9 @@ function CardRow({ label, head, line, button, className }: { label: string; head
   </div>;
 }
 
-/** The Start card: "Build is done. Review is next." or "Review ended
-    without a hand-off.", the line under it, and its Start, laid out as one
-    ask row in the ask rows' box. */
+/** The Start card: "Build is done. Review is next.", "Review ended without
+    a hand-off." or "Build still has a step for you to approve.", the line
+    under it, and its Start, laid out as one ask row in the ask rows' box. */
 export function StartCard({ view, live, busy, notice, onStart }: {
   view: StartCardView;
   live: boolean;

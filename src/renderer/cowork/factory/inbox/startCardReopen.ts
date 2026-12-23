@@ -1,8 +1,9 @@
 /*
  * What the first agent's card on a work item (PreparedStartCard), its
  * Repositories row (StartCardRepositories) and a to-do's Start (todoStart)
- * share about the reopen an edit of the card waits for: the sidecar closes the ask and opens it again in one
- * write, with a later opening, once a new kind or new repositories save.
+ * share about the reopen an edit of the card waits for: the sidecar closes the
+ * ask and opens it again in one write, with a later opening, once a new kind
+ * or new repositories save.
  */
 import type { WorkKind } from '../../../../shared/factory-contract';
 import { hasOpeningSequence, type FactoryAsk } from '../asks/types';

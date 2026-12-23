@@ -2,6 +2,7 @@ import {
   useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject,
 } from 'react';
 import { Info } from 'lucide-react';
+import { SafeCodeExternalLink } from '../../code/SafeCodeExternalLink';
 import { useTranslation } from '../../../lib/i18n';
 import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
@@ -39,8 +40,9 @@ import { VersionsPanel } from './VersionsPanel';
 import { VersionHistory } from './VersionHistory';
 import { useVersionList } from './useVersionList';
 import { LoadError } from './LoadError';
+import { PageLinearSync, usePageLinearSync } from './PageLinearSync';
 import { PagePanel } from './PagePanel';
-import { FindingsSyncLine, useFindingsClash, useFindingsSync } from './FindingsSync';
+import { FindingsSyncLine, resolveFindingsClash, useFindingsSync, useLinearClash } from './FindingsSync';
 import { PageOutline } from './PageOutline';
 import { useConfirm } from '../../components/ConfirmModal';
 import { useLibraryThreads } from './useLibraryThreads';
@@ -639,8 +641,13 @@ export function LibraryPage({
   const inbox = useInboxSnapshot();
   const source = canonicalItem ? inbox?.work_items.find(item => item.id === canonicalItem)?.sources.find(link => link.provider === 'linear') : undefined;
   const sync = useFindingsSync(canonicalItem, initial.page_id, headVersion, visible, connected, source?.url);
-  const clash = useFindingsClash(sync, canonicalItem, initial.page_id);
-  const linearHead = sync.state?.common_version;
+  const upload = usePageLinearSync(initial.page_id, headVersion, visible, connected, !!page && !canonicalItem);
+  const syncState = canonicalItem ? sync : upload;
+  const clash = useLinearClash(initial.page_id, syncState.state, syncState.busy || !connected, action => {
+    if (canonicalItem) resolveFindingsClash(sync, canonicalItem, action);
+    else void upload.act(action);
+  });
+  const linearHead = syncState.state?.common_version;
   useEffect(() => {
     if (visible && linearHead != null && linearHead > headVersion) retry();
   }, [visible, linearHead, headVersion, retry]);
@@ -998,6 +1005,9 @@ export function LibraryPage({
       {t('edit.save')}<Kbd aria-hidden="true">{shortcut('S')}</Kbd>
     </Button>;
 
+    const editingOlderVersion = edit?.mark && versionList.versions?.some(version =>
+      version.version === linearHead && version.actor.provider === 'linear') ? edit.baseVersion : undefined;
+
     /* The title, which wraps when it is longer than its room, then the kind,
        and Mark unread, Save and the switch at the row's end. */
     const titleRow = <div className="library-page-title">
@@ -1134,9 +1144,9 @@ export function LibraryPage({
       {onList && <PageHeader crumbs={[{ label: t('title'), onClick: onList }]} onBack={onBack} className="pl-4" />}
       <Tabs className="library-page__views" value={view} onValueChange={value => showView(value as PageView)}>
         {titleRow}
-        {canonicalItem && <FindingsSyncLine key={canonicalItem} itemId={canonicalItem} sync={sync}
-          editBase={edit?.mark && versionList.versions?.some(version => version.version === linearHead && version.actor.provider === 'linear')
-            ? edit.baseVersion : undefined} />}
+        {canonicalItem ? <FindingsSyncLine key={canonicalItem} itemId={canonicalItem} sync={sync}
+          editBase={editingOlderVersion} /> : <PageLinearSync page={summary} sync={upload} connected={connected}
+          editBase={editingOlderVersion} />}
         {/* Mark unread's and Archive's failures, under the title row that
             Read and Edit share. */}
         <div className="library-page-lines select-text">{markError}</div>
@@ -1169,7 +1179,9 @@ export function LibraryPage({
       </div>
     </article>
     {panelOpen && <PagePanel id={panelId} summary={summary} headVersion={headVersion} writer={agent || null} agent={agent || null} versions={versionList}
-      linear={canonicalItem && (sync.state?.destination?.ticket || (sync.state?.state === 'local' ? t('findingsSync.noTicket') : null))}
+      linear={canonicalItem ? (sync.state?.destination?.ticket || (sync.state?.state === 'local' ? t('findingsSync.noTicket') : null))
+        : upload.state?.destination && upload.state.state !== 'needs_consent' && <SafeCodeExternalLink value={upload.state.destination.url} className="btn-link library-props__link">
+          {upload.state.destination.label}</SafeCodeExternalLink>}
       writerContext={page && summary.writer_session_id && (page.writer_context !== undefined || error) ? <>
         {!connected ? t('trayDelivery.reconnecting', { time: clockTime(loadedAt) })
           : error || !page?.writer_context || page.writer_context === 'unknown'
@@ -1206,11 +1218,12 @@ export function LibraryPage({
      page starts in the window, this one finishes: its save goes out as a
      closing save, and the page goes back to the reader even when that save
      failed, since the other edit restores the draft it kept. Focus stays
-     with the other edit. */
+     with the other edit. A Library page's editor draws the page in its live
+     preview; a work item's description keeps showing its Markdown. */
   return editing
     ? <PageEditSession page={editing.page} headVersion={headVersion} agent={agent || null}
       writerSessionId={summary.writer_session_id} connected={connected} visible={visible} focusOnOpen={editing.focus}
-      initialLine={editing.line} takesImages="page" handle={editHandle} onBodyShown={() => setDiff(null)} onFinished={outcome => showReader(outcome, editing.page)}>
+      initialLine={editing.line} takesImages="page" livePreview handle={editHandle} onBodyShown={() => setDiff(null)} onFinished={outcome => showReader(outcome, editing.page)}>
       {layout}</PageEditSession>
     : layout(null);
 }

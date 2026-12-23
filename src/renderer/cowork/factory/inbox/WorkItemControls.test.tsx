@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useLayoutEffect, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,9 +12,10 @@ import { WorkItemDescription } from '../library/LibraryPage';
 import type { WorkItemRepository } from '../workItems';
 import { agent, ask, minutesAgo, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxAgent, type InboxSnapshot, type InboxWorkItem } from './inboxModel';
-import { useSavedStartFrame } from './savedStartFrame';
+import { createSavedStartOpeners, useSavedStartFrame } from './savedStartFrame';
 import { useDescriptionChanges, useWorkItemPages } from './useWorkItemReads';
 import { useWorkItemHistory } from './useWorkItemHistory';
+import { useWorkItemControlCalls } from './WorkItemControls';
 import { WorkItemPage } from './WorkItemPage';
 import { WorkItemStageRow } from './WorkItemStageRow';
 
@@ -95,6 +96,14 @@ function handoffAsk(askId: string, kind: FactoryAsk['kind'], handoff: NonNullabl
   return ask(askId, { kind, session_id: 'build', work_item_id: ID, opened_seq: 30, summary: askId,
     handoff: { kind: handoff, flow_agent: 'build', report_written: true, note: null }, ...fields });
 }
+
+/* Build's skill declares a Design stop, which Build reports with a summary
+   and the user approves with Continue. */
+const DECLARED = [{ id: 'plan', label: null, kind: 'stop' }, { id: 'ux', label: 'Design', kind: 'stop' }, { id: 'code', label: null, kind: 'work' },
+  { id: 'sign_off', label: null, kind: 'stop' }] as const;
+const STEP_DUE = 'Build still has a step for you to approve.';
+const designStop = (fields: Partial<FactoryAsk> = {}) => ask('stop-1', { kind: 'skill_stop', skill_step_id: 'ux', source: 'sidecar',
+  session_id: 'build', work_item_id: ID, opened_seq: 30, summary: 'Approve the design?', ...fields });
 
 /* The open asks as the page's rows draw them: with the identity attributes
    FactoryAskCard sets, focusable. */
@@ -257,6 +266,9 @@ describe('the Start card', () => {
     /* The page's card waits while the draft PR is due (externalWriteDue), so only a
        Start that crossed Build's Sign off gets this. */
     [409, { error: 'draft_pr_due' }, 'Build is opening its draft PR first.'],
+    /* The page's card waits while a declared stop does (startCard), so only a
+       Start that crossed the stop gets this. */
+    [409, { error: 'skill_stop_due' }, STEP_DUE],
     [409, { error: 'linear_ticket_due' },
       'Review waits for the Linear ticket. Ask Plan to show the ticket again, in its tab or chat, or run Plan again.'],
     [409, { error: 'not_open' }, 'This work item isn’t in progress.'],
@@ -270,6 +282,37 @@ describe('the Start card', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(line);
     expect(within(screen.getByRole('alert')).queryByRole('button')).toBeNull();
     expect(posts('/next-agent')).toHaveLength(1);
+  });
+
+  it("focuses the current agent's open stop on a 409 skill_stop_due, with no line", async () => {
+    const user = userEvent.setup();
+    let reply!: () => void;
+    queue('POST', '/next-agent', () => new Promise(resolve => { reply = () => resolve(Response.json({ error: 'skill_stop_due' }, { status: 409 })); }));
+    const { again } = page(signedOff);
+    await user.click(screen.getByRole('button', { name: 'Start Review' }));
+    await waitFor(() => expect(posts('/next-agent')).toHaveLength(1));
+    again({ ...signedOff, openAsks: [designStop()] });
+    await act(async () => reply());
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Approve the design?' })).toHaveFocus());
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  /* A done Build that never got its stop approved: the route refuses Review
+     until the user approves it, and only another run reaches it. */
+  it('says that Build has a step to approve and runs Build again, not Review, while a declared stop is unapproved', async () => {
+    const user = userEvent.setup();
+    serve('POST', '/next-agent', 201, { ask_id: 'next-5' });
+    const build = agent('build', ID, { name: 'build-3f9a', group: 'ended', state: 'done', stage_steps: DECLARED });
+    const { again } = page({ sessions: [startWork, build] });
+    const card = screen.getByRole('group', { name: 'Next agent' });
+    expect(card.querySelector('.factory-wi-start__head')).toHaveTextContent(STEP_DUE);
+    expect(card.querySelector('.factory-wi-start__line')).toHaveTextContent('Run Build again when you’re ready.');
+    expect(screen.queryByRole('button', { name: 'Start Review' })).toBeNull();
+    await user.click(within(card).getByRole('button', { name: 'Run Build again' }));
+    await waitFor(() => expect(posts('/next-agent')).toEqual([{ flow_agent: 'build' }]));
+    again({ sessions: [startWork, build], events: [event('ask.opened', 'build', { ask_id: 'stop-1', kind: 'skill_stop', skill_step_id: 'ux' }),
+      event('ask.answered', 'build', { ask_id: 'stop-1', decision: 'continue_step' })] });
+    expect(screen.getByRole('group', { name: 'Next agent' })).toHaveTextContent('Build is done. Review is next.');
   });
 
   it('offers Retry after a failure that a later try can fix, and posts again', async () => {
@@ -806,6 +849,8 @@ describe('sign-off by hand', () => {
     [{ detail: 'signed_off' }, 409, 'Build is already signed off.'],
     [{ detail: 'wrong_agent' }, 409, 'Build isn’t this work item’s current agent.'],
     [{ detail: 'invalid_argument' }, 422, 'Build has no sign-off step.'],
+    /* Build hasn't reported the step yet, so there is no card to go to. */
+    [{ detail: 'skill_stop_due' }, 409, STEP_DUE],
   ])('shows the refusal %j with no Retry', async (body, status, line) => {
     serve('POST', '/gate', status, body);
     page(running);
@@ -813,6 +858,46 @@ describe('sign-off by hand', () => {
     const alert = await screen.findByRole('alert', {}, { timeout: 3_000 });
     expect(alert).toHaveTextContent(line);
     expect(within(alert).queryByRole('button')).toBeNull();
+  });
+
+  it("focuses the agent's open stop on a 409 skill_stop_due, and never says the next agent is starting", async () => {
+    serve('POST', '/gate', 409, { detail: 'skill_stop_due' });
+    const other = ask('perm-1', { session_id: 'build', work_item_id: ID, summary: 'Run npm test?' });
+    page({ ...running, openAsks: [other, designStop()] });
+    await signOff();
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Approve the design?' })).toHaveFocus());
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('drops the line about a step to approve once the agent reports it, and keeps it away after the approval', async () => {
+    serve('POST', '/gate', 409, { detail: 'skill_stop_due' });
+    const { again } = page(running);
+    await signOff();
+    expect(await screen.findByRole('alert')).toHaveTextContent(STEP_DUE);
+    again({ ...running, openAsks: [designStop()] });
+    expect(screen.queryByRole('alert')).toBeNull();
+    again(running);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  /* The stage row holds the asked card in its Answer popover, which draws
+     nothing to focus while it is closed, so the call asks for it by name. */
+  it("asks the stage row for the stop's card while its popover is closed, once for each click", async () => {
+    serve('POST', '/gate', 409, { detail: 'skill_stop_due' });
+    serve('POST', '/gate', 409, { detail: 'skill_stop_due' });
+    const scope = { current: document.createElement('article') };
+    const frame = createSavedStartOpeners();
+    const calls = renderHook(() => useWorkItemControlCalls({ workItemId: ID, live: true, scope, frame,
+      snapshot: snapshot({ sessions: [runningBuild], open_asks: [designStop()] }) }));
+    expect(calls.result.current.answerRequest).toBeNull();
+    act(() => calls.result.current.signOff(runningBuild));
+    await waitFor(() => expect(calls.result.current.answerRequest).toEqual({ askId: 'stop-1' }));
+    const first = calls.result.current.answerRequest;
+    expect(calls.result.current.notice).toBeNull();
+    await waitFor(() => expect(calls.result.current.busy).toBeNull());
+    act(() => calls.result.current.signOff(runningBuild));
+    await waitFor(() => expect(calls.result.current.answerRequest).not.toBe(first));
+    expect(calls.result.current.answerRequest).toEqual({ askId: 'stop-1' });
   });
 
   it('offers Retry after a failure that a later try can fix', async () => {

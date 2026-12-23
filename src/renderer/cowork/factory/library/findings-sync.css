@@ -20,10 +20,15 @@
   border-radius: 5px;
   color: var(--ink-2);
 }
+.library-findings-sync__status svg { flex: none; }
 .library-findings-sync__status[data-tone="done"] svg { color: var(--success); }
 .library-findings-sync__status[data-tone="working"] svg { color: var(--accent); }
 .library-findings-sync__status[data-tone="waiting"] svg { color: var(--warning); }
 .library-findings-sync__status[data-tone="failed"] svg { color: var(--danger); }
+.library-linear-sync .library-findings-sync__status[data-tone="waiting"] { color: var(--warning-text); }
+.library-linear-sync .library-findings-sync__status[data-tone="failed"] { color: var(--danger); }
+.library-linear-sync .library-findings-sync__label { flex: none; }
+.library-linear-sync__reason { min-width: 0; color: var(--ink-2); overflow-wrap: anywhere; }
 .library-findings-sync__consent { flex-wrap: wrap; }
 .library-findings-clash { margin: 8px 0 12px; color: var(--ink-2); }
 .library-findings-clash__actions {

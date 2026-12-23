@@ -21,7 +21,9 @@
  * The items come in runs by the step of the agent's flow they happened in
  * (stepGroups in chatModel.ts), each under its step's header: a step the
  * agent left reads Done with the time the next step began, and the last
- * step reads the agent's state when the page gives it. Each header sticks
+ * step reads the agent's state when the page gives it. A last step that is a
+ * stop the user approved reads Done with the approval's time, as the stage
+ * row and the agent's step row read it. Each header sticks
  * to the top of the transcript while its run is in view, so the step at
  * the top of the view always shows. The report that opens a run shows as
  * its header alone. Items before the agent's first report show with no
@@ -45,7 +47,7 @@ import type { StepIconName } from '../../components/steps/stepIcons';
 import '../../code/code.css';
 import { trustAnswerLabel } from '../agents/terminalPromptText';
 import { clockTime, dateTitle, dayLabel, stepTimeLabel, stepWords } from '../inbox/inboxLabels';
-import { workWordKey } from '../inbox/stageState';
+import { isDeclaredStop, workWordKey } from '../inbox/stageState';
 import type { WatchCause } from '../inbox/inboxModel';
 import { useNow } from '../inbox/useNow';
 import { PartTime } from '../parts';
@@ -59,6 +61,9 @@ import './hosted-chat.css';
 
 export interface HostedAgentChatProps {
   definitions?: readonly StageStepDefinition[];
+  /* The stops of `definitions` the user approved, each with the approval's
+     time or null (answeredSkillStops); none when absent. */
+  approvedStops?: ReadonlyMap<string, string | null>;
   sessionId: string;
   harness: HostedHarness;
   /* The agent's title, as its page names it: "Build". */
@@ -95,6 +100,9 @@ export interface HostedAgentChatProps {
   /* The words the current step's header reads after its name, such as
      "Needs you"; absent or null for none. */
   stepState?: string | null;
+  /* The words in place of `stepState` while the current step is a stop of
+     `definitions` that the user hasn't approved; `stepState` when absent. */
+  stopState?: string | null;
   /* Whether the Prompts rail shows beside the transcript; true when absent.
      A work item's session window has none, since its step headers do the
      rail's job. */
@@ -235,19 +243,19 @@ export function ChatEntry({ item, harness, agentName, now, onOpenTerminal }: Cha
 }
 
 /* A step's header over its run of items: "✓ Build plan Done 10:18 AM" for
-   a step the agent left, at the time the next step began, and "Code Needs
-   you" for the current one. */
+   a step behind the agent, at the time the next step began or the user
+   approved it, and "Code Needs you" for the current one. */
 function StepHeader({ step, label, endedAt, current, state, now }: {
   step: string; label: string | null; endedAt: string | null; current: boolean; state: string | null; now: number;
 }) {
   const { t, i18n } = useTranslation('factoryInbox');
   return <h3 className="factory-chat__step-head" data-current={current || undefined}>
-    {endedAt !== null ? <Check aria-hidden size={12} className="factory-chat__step-check" /> : <span aria-hidden className="factory-chat__step-dot" />}
+    {current ? <span aria-hidden className="factory-chat__step-dot" /> : <Check aria-hidden size={12} className="factory-chat__step-check" />}
     <span className="factory-chat__step-name">{label ?? t('steps.' + step, { defaultValue: stepWords(step) })}</span>
-    {endedAt !== null
-      ? <span className="factory-chat__step-state">{t(workWordKey('done'))}{' '}
-        <span title={dateTitle(endedAt, i18n.language)}>{stepTimeLabel(endedAt, now, i18n.language)}</span></span>
-      : state && <span className="factory-chat__step-state">{state}</span>}
+    {current
+      ? state && <span className="factory-chat__step-state">{state}</span>
+      : <span className="factory-chat__step-state">{t(workWordKey('done'))}{endedAt !== null && <>{' '}
+        <span title={dateTitle(endedAt, i18n.language)}>{stepTimeLabel(endedAt, now, i18n.language)}</span></>}</span>}
   </h3>;
 }
 
@@ -272,7 +280,7 @@ function Placeholders() {
 
 export function HostedAgentChat({
   sessionId, harness, agentName, watchLevel, watchCause, terminalPrompt, trustWait, recordsDeleted, store, active, onOpenTerminal, footer,
-  definitions, stepState = null, outlineRail = true, draftSlot,
+  definitions, approvedStops, stepState = null, stopState = stepState, outlineRail = true, draftSlot,
 }: HostedAgentChatProps) {
   const { t, i18n } = useTranslation('factory');
   /* The Project whose trust question Answer opened, which stays open
@@ -329,7 +337,9 @@ export function HostedAgentChat({
       ? <Fragment key={group.seq}>{group.items.map(entry)}</Fragment>
       /* The run holds its header, so the header sticks only while the run is in view. */
       : <section key={group.seq} className="factory-chat__group">
-        <StepHeader step={group.step} label={declaredLabel(definitions, group.step)} endedAt={group.endedAt} current={index === groups.length - 1} state={stepState} now={now} />
+        <StepHeader step={group.step} label={declaredLabel(definitions, group.step)} endedAt={group.endedAt ?? approvedStops?.get(group.step) ?? null}
+          current={index === groups.length - 1 && !approvedStops?.has(group.step)}
+          state={isDeclaredStop({ stage_steps: definitions }, group.step) ? stopState : stepState} now={now} />
         {/* The run's first item is the report that opened it, which the header stands for. */}
         {group.items.slice(1).map(entry)}
       </section>);

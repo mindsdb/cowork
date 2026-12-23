@@ -30,7 +30,7 @@
  *   the right, each scrolling on its own. The document is the Description
  *   bare, as Linear draws a description, which takes typing in place, or a
  *   muted line when the work item has none. Under the document's end the
- *   right side goes on with what waits on you (the account line, the
+ *   right side goes on with what needs you (the account line, the
  *   sign-off's line, the Start card once an agent ran, the Close card, the
  *   plan's line), the agents under a group bar per state, the Findings card
  *   and the cards Properties, Steps, Time and cost and Activity, in columns
@@ -70,6 +70,7 @@ import { Bell } from 'lucide-react';
 import type { MenuItem } from '../../components/ui/Menu';
 import { useTranslation } from '../../../lib/i18n';
 import { agentTitle } from '../agents/agentsLabels';
+import { answeredSkillStops } from '../agentSteps';
 import { AgentMessages } from '../agent/AgentMessages';
 import type { StartCatalog } from '../start/StartPicks';
 import { shortWorkItemId } from '../../../../shared/factory-worktree';
@@ -115,7 +116,7 @@ import { useStartingAgent } from './useStartingAgent';
 import { WorkItemSession, type SessionInbox } from './WorkItemSession';
 import { WorkItemStageRow, type WorkItemNotification } from './WorkItemStageRow';
 import { WorkItemTitle, type WorkItemTitleHandle } from './WorkItemTitle';
-import { TodoCommentField } from './TodoCommentField';
+import { TodoCommentField, useTodoComment } from './TodoCommentField';
 import { createSavedStartOpeners, SavedStartFrameContext, type SavedStartFrame } from './savedStartFrame';
 import { useAccountLine } from './useAccountLine';
 import { useNow } from './useNow';
@@ -165,7 +166,7 @@ export interface WorkItemPageProps {
   asks?: ReactNode;
   /* A line every tab shows under the stage row, such as a stale load's. */
   notice?: ReactNode;
-  /* The rest of the cards the Inbox shows, which close what waits on you. */
+  /* The rest of the cards the Inbox shows, which close what needs you. */
   children?: ReactNode;
   /* The model catalog that names a session's pick. */
   modelMeta?: StartCatalog['modelMeta'];
@@ -425,6 +426,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   const description = useDescriptionChanges(item.notes_page_id, fileRead);
   const change = useWorkItemFrameCounts(load?.workItemChanges, item.id);
   const timeline = useWorkItemHistory(item.id, snapshot?.epoch, load?.live ?? false, change);
+  const comment = useTodoComment(item.id, timeline.retry);
   const { events, sends, comments } = timeline;
   const findings = useMemo(() => workItemFindings(entry, pages.value), [entry, pages.value]);
   /* Before the history's first read, whether the user signed an agent off is
@@ -460,6 +462,9 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   /* The current stage's agent, whose session the window shows and whose
      stage the stage row draws. */
   const agent = currentAgent(entry);
+  /* The stops the person approved, read as the stage row reads them, so the row and the chat agree. */
+  const approvedStops = useMemo(() => agent && answeredSkillStops(events, agent.session_id,
+    [...entry.asks, ...(windowSkillStops ?? [])], agent.approved_stops), [agent, events, entry.asks, windowSkillStops]);
   /* The agent whose plan's line the page follows, once the history read. */
   const lineAgent = timeline.loaded ? agent : undefined;
   const draftFrame = showsDraftFrame(entry);
@@ -569,11 +574,11 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
         <ViewPill value="messages">{t('agent.messages', { ns: 'factory' })}</ViewPill>
       </PillsRow>
       <SavedStartFrameContext.Provider value={frame}>
-        <WorkItemStageRow entry={entry} agent={agent} starting={starting} events={events} windowSkillStops={windowSkillStops} answers={asks} live={live} cardsSlot={strip} notification={notification}
+        <WorkItemStageRow entry={entry} agent={agent} starting={starting} events={events} windowSkillStops={windowSkillStops} answers={asks} live={live} cardsSlot={strip} notification={notification} answerRequest={calls.answerRequest}
           chatSlot={tab === 'chat' ? chatEnd : null} />
         {notice}
         <div className="factory-wi__body">
-          {/* The left pane: the strip of what waits on you, at its top on
+          {/* The left pane: the strip of what needs you, at its top on
               every tab, then the session window or the tab's body. The
               stage row draws its cards into the strip, which never moves
               between tabs, so they mount once. */}
@@ -588,7 +593,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
               {!agent && timeline.loaded && !start && !draftFrame && !awaitsStart && !starting && <p className="factory-wi-empty">{t('workItemPage.session.none')}</p>}
               <WorkItemSession item={item} agent={agent} view={tab === 'chat' ? 'chat' : 'terminal'} active={visible && SESSION_TABS.has(tab)}
                 focused={navigationActive !== false}
-                load={load} models={models} modelMeta={modelMeta} onOpenPage={onOpenPage} onViewChange={setTab} inbox={inbox} chatEnd={setChatEnd} />
+                load={load} models={models} modelMeta={modelMeta} onOpenPage={onOpenPage} onViewChange={setTab} inbox={inbox} chatEnd={setChatEnd} approvedStops={approvedStops} />
             </div>
             <div className="factory-wi__main">
               <TabPanel bare value="details" className="factory-wi__panel select-text">
@@ -606,7 +611,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
                 {timeline.failed && <NoticeLine text={t('workItemPage.activityFailed')} retry={timeline.retry} />}
                 {timeline.commentsFailure && <NoticeLine text={t('todo.commentsFailed')}
                   retry={timeline.commentsFailure.retry ? timeline.retry : undefined} />}
-                {todo && <TodoCommentField id={item.id} onAdded={timeline.retry} />}
+                {todo && <TodoCommentField comment={comment} />}
                 <ActivityView entries={activity} filter={filter} onFilter={setFilter} models={models}
                   onOpenFinding={openFinding} userInitials={userInitials} />
               </TabPanel>

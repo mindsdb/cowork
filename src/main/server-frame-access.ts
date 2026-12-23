@@ -1,6 +1,6 @@
 import { randomBytes } from 'crypto';
 
-import type { GuardedFrame } from './document-preview-guard';
+import { isTopChild, type GuardedFrame } from './document-preview-guard';
 
 /*
  * Which frames may reach the local server, and with what. The server-token
@@ -133,12 +133,6 @@ export function createServerFrameAccess(deps: ServerFrameAccessDeps): ServerFram
   const names = new Map<string, string>();
   /* frameTreeNodeId -> what the frame, and every frame inside it, may do. */
   const frames = new Map<number, FrameAccess>();
-
-  /* Whether the frame sits directly under its window's top-level frame. */
-  const isTopChild = (frame: GuardedFrame): boolean => {
-    const { parent } = frame;
-    return !!parent && parent.parent === null;
-  };
 
   const attachShellWindow = (contents: ShellContents): void => {
     const windowId = contents.id;

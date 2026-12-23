@@ -23,11 +23,12 @@ import { coordinatorOf } from '../agents/agentsModel';
 import { agentTitle, harnessModel, lineTone, stateLine, STOP_LINES, stopLineAction, trustWaitFolder } from '../agents/agentsLabels';
 import { terminalPromptText, trustAnswerLabel, trustWaitAnswer } from '../agents/terminalPromptText';
 import { ClaudeTrustWaitQuestion } from '../projects/ClaudeTrustWait';
-import type { AgentGroup, AgentHarness, InboxAgent } from '../inbox/inboxModel';
+import type { AgentHarness, InboxAgent } from '../inbox/inboxModel';
 import { hoursAndMinutes } from '../inbox/inboxLabels';
+import { workDot, workWordKey, type AgentWork } from '../inbox/stageState';
 import { useNow } from '../inbox/useNow';
 import { EffortChip, PillsRow, StateDot, ViewPill, type DotState } from '../parts';
-import { agentDot, StopLineButton, TONE_INK } from '../agents/AgentRow';
+import { coordinatorWork, StopLineButton, TONE_INK } from '../agents/AgentRow';
 import { useFactoryMemorySample } from '../useFactoryMemorySample';
 import { StopNowResult, useStopRequests } from '../useStopNow';
 import type { WorkspaceRoute } from '../workspace/workspaceModel';
@@ -76,9 +77,8 @@ export { coordinatorOf } from '../agents/agentsModel';
 
 /* The header's state: the coordinator's group, its dot and its word. */
 interface HeaderState {
-  group: AgentGroup;
+  work: AgentWork;
   dot: DotState;
-  text: string;
 }
 
 /* A stop of the coordinator that hasn't finished, after the state's word:
@@ -159,11 +159,9 @@ export function CoordinatorPage({ route, projectId, projectName, inbox, active, 
      sidecar's state for it reads on; the header reads Needs you meanwhile,
      after the coordinator ends too. */
   const changeWaits = inbox.load.snapshot?.open_asks.some(ask => ask.project_id === projectId && isWaitingChangeCard(ask)) ?? false;
-  const header: HeaderState | null = changeWaits ? { group: 'needs_you', dot: 'needs_you', text: agents('groups.needs_you') }
-    : coordinator && coordinator.group !== 'ended' ? {
-      group: coordinator.group, dot: agentDot(coordinator),
-      text: coordinator.state ? inboxT('agentStates.' + coordinator.state) : agents('groups.' + coordinator.group),
-    } : null;
+  const work = coordinator && (changeWaits || coordinator.group !== 'ended')
+    ? coordinatorWork(coordinator, changeWaits, inbox.load.snapshot?.open_asks ?? []) : changeWaits ? 'needs_you' : null;
+  const header: HeaderState | null = work && { work, dot: workDot(work, coordinator) };
   /* The coordinator's note Resume shows on every pill, but on Chat only
      while its Restart card, which restarts it from its note, isn't there
      (CoordinatorPanel). */
@@ -183,8 +181,8 @@ export function CoordinatorPage({ route, projectId, projectName, inbox, active, 
         <h1>{t('workspace.coordinator')}</h1>
         {/* The page's project, beside its title, so a Send's start reads as this project's. */}
         <span className="factory-coordinator-page__project" title={project}>{project}</span>
-        {header && <span role="status" className="factory-coordinator-page__state" data-group={header.group}>
-          <StateDot state={header.dot} />{header.text}
+        {header && <span role="status" className="factory-coordinator-page__state" data-state={header.work}>
+          <StateDot state={header.dot} />{inboxT(workWordKey(header.work))}
         </span>}
         {stopUnderWay && <CoordinatorStopAction key={stopUnderWay.session_id} coordinator={stopUnderWay} />}
         {noteResume && <NoteResumeButton agent={coordinator} name={t('workspace.coordinator')} variant="subtle" icon={Ico.refresh(12)} className="ml-auto flex-none" />}

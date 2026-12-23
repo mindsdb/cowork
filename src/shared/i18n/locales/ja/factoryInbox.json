@@ -161,7 +161,6 @@
   "row": {
     "took": "完了 · 所要時間 {took}",
     "tookWithEstimate": "完了 · 所要時間 {took}、見積もり {estimate}",
-    "waitsOnYou": "対応が必要",
     "waiting": "{time}待ち",
     "running": "{time}実行中",
     "idleSince": "待機開始（{day}）",
@@ -316,22 +315,6 @@
   "modes": {
     "manual": "手動",
     "auto": "自動"
-  },
-  "agentStates": {
-    "starting": "起動中",
-    "waiting_on_trust": "信頼の確認待ち",
-    "waiting_on_setup": "セットアップ待ち",
-    "waiting_on_approval": "承認待ち",
-    "working": "作業中",
-    "needs_you": "対応が必要",
-    "waiting_outside": "外部の応答待ち",
-    "limit_reached": "使用上限",
-    "idle": "待機中",
-    "stopping": "停止中",
-    "stopped": "停止済み",
-    "interrupted": "中断",
-    "failed": "失敗",
-    "done": "終了済み"
   },
   "workStates": {
     "needs_you": "対応が必要",
@@ -548,6 +531,7 @@
       "ask": {
         "planReview": "{agent} が計画の承認を求めています",
         "signOff": "{agent} が最終承認を求めています",
+        "skillStop": "{agent} がステップの承認を求めています",
         "nextAgent": "{agent} が次のエージェントの開始を求めています",
         "question": "{agent} が質問しています",
         "permission": "{agent} が許可を求めています",
@@ -564,7 +548,8 @@
     },
     "controls": {
       "notOpen": "この作業項目は進行中ではありません。",
-      "gone": "この作業項目はもうありません。"
+      "gone": "この作業項目はもうありません。",
+      "stepDue": "{agent} には、まだ承認が必要なステップがあります。"
     },
     "start": {
       "label": "次のエージェント",
@@ -616,7 +601,7 @@
       "pick": "プロジェクト設定で選択"
     },
     "mode": {
-      "autoNote": "自動が回答するのは今後開かれるものだけで、MindsHub でのみ動作します。自分のサインインやキーでは、受信トレイに届いたものは引き続きあなたを待ちます。どのサインインでも、今後起動する Claude Code エージェントは Claude Code の auto モードで動作し、判断できる質問はこのモードが判断します。Linear、GitHub、push は引き続きあなたの対応を待ちます。次のエージェントを自動で起動するには、提案と作業の種類の行の両方で MindsHub の実行環境が選ばれている必要があります。その行が使えない場合は既定の設定が適用されます。MindsHub で動作中のエージェントについては、引き続きプランの承認、作業の確認、推奨された選択肢での質問への回答ができます。"
+      "autoNote": "自動が回答するのは今後開かれるものだけで、MindsHub でのみ動作します。自分のサインインやキーでは、受信トレイに届いたものは引き続きあなたの対応が必要です。どのサインインでも、今後起動する Claude Code エージェントは Claude Code の auto モードで動作し、判断できる質問はこのモードが判断します。Linear、GitHub、push は引き続きあなたの対応が必要です。次のエージェントを自動で起動するには、提案と作業の種類の行の両方で MindsHub の実行環境が選ばれている必要があります。その行が使えない場合は既定の設定が適用されます。MindsHub で動作中のエージェントについては、引き続きプランの承認、作業の確認、推奨された選択肢での質問への回答ができます。"
     },
     "startCard": {
       "kind": "種類",
@@ -786,13 +771,14 @@
       "linear_sub_issues": "{agent} が Linear での {target} のサブ Issue の作成を求めています",
       "linear_update": "{agent} が Linear での {target} の更新を求めています"
     },
+    "skillStopStep": "{agent} が {step} の先へ進むには承認が必要です",
     "trust_pending": "{agent} のターミナルで信頼の確認に答えてください",
-    "trustPendingFolder": "{agent} が {target} の信頼を待っています",
-    "trustPendingFolders": "{count, plural, other {{agent} が {target} とほか # 個のフォルダーの信頼を待っています}}",
-    "trustPendingFolderInside": "{agent} が {inside} 内の {target} の信頼を待っています",
-    "trustPendingFoldersInside": "{count, plural, other {{agent} が {inside} 内の {target} とほか # 個のフォルダーの信頼を待っています}}",
+    "trustPendingFolder": "{agent}: {target} を信頼するには対応が必要です",
+    "trustPendingFolders": "{count, plural, other {{agent}: {target} とほか # 個のフォルダーを信頼するには対応が必要です}}",
+    "trustPendingFolderInside": "{agent}: {inside} 内の {target} を信頼するには対応が必要です",
+    "trustPendingFoldersInside": "{count, plural, other {{agent}: {inside} 内の {target} とほか # 個のフォルダーを信頼するには対応が必要です}}",
     "setup_pending": "{agent} のターミナルで Claude Code のセットアップを完了してください",
-    "waiting": "{agent} があなたを待っています",
+    "waiting": "{agent}: 対応が必要",
     "report": {
       "findings": "新しい調査結果: {summary}",
       "plan": "新しい計画: {summary}",
@@ -849,6 +835,7 @@
     "answer": "回答",
     "answersLabel": "{stage} の質問",
     "stepsOf": "{stage} のステップ",
+    "stepsFrom": "{shown}、{stage} のステップ",
     "doneSteps": "{count, plural, other {# ステップ}}",
     "doneStepsLabel": "{count, plural, other {# ステップ完了}}",
     "openAsk": "{step} で対応が必要です。回答を開きます。",

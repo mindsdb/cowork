@@ -77,6 +77,7 @@ import { SkillDetailModal } from '../code/SkillDetailModal';
 import { useSourceFolderStatus } from './useSourceFolderStatus';
 import { codingApi } from '../code/api';
 import { parseSkillContent } from '../code/skillContent';
+import { declaredStageSteps } from '../factory/skills/skillDependencies';
 import { ADAPT_FORMS } from '../lib/skillAdaptContract';
 import { productName } from '../../lib/deploymentBrand';
 import { host } from '../../platform/host';
@@ -1041,17 +1042,23 @@ function SkillsPage({ onCreateWithCowork, onTryInChat, factoryEnabled = false, p
     setAdaptTeamItemId(null);
   };
   /* The team Adapt dialog's Continue: the editor opens on the team skill.
-     A full copy starts from the team's whole text as agents run it, read
-     from the source's clone at its applied revision; a failed read stays
-     in the dialog. */
+     A full copy starts from the team's whole text and its step declaration
+     as agents run them, read from the source's clone at its applied
+     revision. A thin version reads that text only for the steps it
+     inherits, where the sidecar supports them. A failed read stays in the
+     dialog. */
   const startTeamAdapt = async (form) => {
     const item = teamAdapting?.item;
     if (!item) return;
-    const declarative = form === 'copy' ? parseSkillContent((await codingApi.skillDocument(item.id)).content).body : '';
+    // A thin version starts with no text, and shows the steps it inherits once the user edits them.
+    const document = form === 'copy' || supportsStageSteps
+      ? (await codingApi.skillDocument(item.id)).content.replaceAll('\r\n', '\n') : '';
+    const content = form === 'copy' ? document : '';
+    const factorySteps = await declaredStageSteps(document);
     setTeamAdapting(null);
     setAdaptTeamItemId(item.id);
     setAdaptForm(form);
-    setModalSkill({ label: item.name, description: item.description || '', declarative });
+    setModalSkill({ label: item.name, description: item.description || '', declarative: parseSkillContent(content).body, factorySteps });
   };
   const editsSelected = selected && !hidesOwnerActions(selected) && !canAdaptSkill(selected)
     && canUseSharedResource(selected, 'canEdit');

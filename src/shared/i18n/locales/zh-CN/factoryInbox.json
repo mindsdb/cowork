@@ -161,7 +161,6 @@
   "row": {
     "took": "已完成 · 耗时 {took}",
     "tookWithEstimate": "已完成 · 耗时 {took}，预计 {estimate}",
-    "waitsOnYou": "需要你处理",
     "waiting": "已等待 {time}",
     "running": "已运行 {time}",
     "idleSince": "自 {day} 起空闲",
@@ -316,22 +315,6 @@
   "modes": {
     "manual": "手动",
     "auto": "自动"
-  },
-  "agentStates": {
-    "starting": "正在启动",
-    "waiting_on_trust": "等待信任",
-    "waiting_on_setup": "等待设置",
-    "waiting_on_approval": "等待批准",
-    "working": "工作中",
-    "needs_you": "需要你处理",
-    "waiting_outside": "在外部等待",
-    "limit_reached": "使用限额",
-    "idle": "空闲",
-    "stopping": "正在停止",
-    "stopped": "已停止",
-    "interrupted": "已中断",
-    "failed": "失败",
-    "done": "已结束"
   },
   "workStates": {
     "needs_you": "需要你处理",
@@ -548,6 +531,7 @@
       "ask": {
         "planReview": "{agent} 请你批准其计划",
         "signOff": "{agent} 请求你的最终确认",
+        "skillStop": "{agent} 请你批准一个步骤",
         "nextAgent": "{agent} 请你启动下一个智能体",
         "question": "{agent} 向你提问",
         "permission": "{agent} 请求你的许可",
@@ -564,7 +548,8 @@
     },
     "controls": {
       "notOpen": "此工作项不在进行中。",
-      "gone": "此工作项已不存在。"
+      "gone": "此工作项已不存在。",
+      "stepDue": "{agent} 还有一个步骤需要你批准。"
     },
     "start": {
       "label": "下一个智能体",
@@ -616,7 +601,7 @@
       "pick": "在项目设置中选择一个"
     },
     "mode": {
-      "autoNote": "自动模式只回答从现在起打开的内容，且仅在 MindsHub 上运行。使用你自己的登录或密钥时，进入收件箱的内容仍会等你处理。无论使用哪种登录，从现在起启动的每个 Claude Code 智能体都会以 Claude Code 的 auto 模式运行，由该模式决定它能决定的请求。Linear、GitHub 和 push 仍会等你处理。只有当提案和工作类型对应的设置行都选择了 MindsHub 上的运行环境时，自动模式才会启动下一个智能体。如果该行不可用，则采用默认设置。对于在 MindsHub 上运行的智能体，自动模式仍可批准计划、确认工作并用建议选项回答问题。"
+      "autoNote": "自动模式只回答从现在起打开的内容，且仅在 MindsHub 上运行。使用你自己的登录或密钥时，进入收件箱的内容仍需要你处理。无论使用哪种登录，从现在起启动的每个 Claude Code 智能体都会以 Claude Code 的 auto 模式运行，由该模式决定它能决定的请求。Linear、GitHub 和 push 仍需要你处理。只有当提案和工作类型对应的设置行都选择了 MindsHub 上的运行环境时，自动模式才会启动下一个智能体。如果该行不可用，则采用默认设置。对于在 MindsHub 上运行的智能体，自动模式仍可批准计划、确认工作并用建议选项回答问题。"
     },
     "startCard": {
       "kind": "类型",
@@ -786,13 +771,14 @@
       "linear_sub_issues": "{agent} 请求在 Linear 中创建 {target} 的子议题",
       "linear_update": "{agent} 请求在 Linear 中更新 {target}"
     },
+    "skillStopStep": "{agent} 需要你批准才能在 {step} 之后继续",
     "trust_pending": "请在 {agent} 的终端中回应信任提示",
-    "trustPendingFolder": "{agent} 正在等待信任 {target}",
-    "trustPendingFolders": "{count, plural, other {{agent} 正在等待信任 {target} 及另外 # 个文件夹}}",
-    "trustPendingFolderInside": "{agent} 正在等待信任 {inside} 中的 {target}",
-    "trustPendingFoldersInside": "{count, plural, other {{agent} 正在等待信任 {inside} 中的 {target} 及另外 # 个文件夹}}",
+    "trustPendingFolder": "{agent} 需要你信任 {target}",
+    "trustPendingFolders": "{count, plural, other {{agent} 需要你信任 {target} 及另外 # 个文件夹}}",
+    "trustPendingFolderInside": "{agent} 需要你信任 {inside} 中的 {target}",
+    "trustPendingFoldersInside": "{count, plural, other {{agent} 需要你信任 {inside} 中的 {target} 及另外 # 个文件夹}}",
     "setup_pending": "请在 {agent} 的终端中完成 Claude Code 的设置",
-    "waiting": "{agent} 正在等你",
+    "waiting": "{agent} 需要你处理",
     "report": {
       "findings": "新发现：{summary}",
       "plan": "新计划：{summary}",
@@ -849,6 +835,7 @@
     "answer": "回答",
     "answersLabel": "{stage} 的问题",
     "stepsOf": "{stage} 的步骤",
+    "stepsFrom": "{shown}，{stage} 的步骤",
     "doneSteps": "{count, plural, other {# 个步骤}}",
     "doneStepsLabel": "{count, plural, other {已完成 # 个步骤}}",
     "openAsk": "{step} 需要你处理。打开回答。",

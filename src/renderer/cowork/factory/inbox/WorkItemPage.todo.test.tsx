@@ -298,6 +298,23 @@ describe("a to-do's comments, in its Activity", () => {
     expect(state.posts).toEqual([{ path: `/factory/work-items/${ID}/comments`, body: { body: 'Pinned the seed.' } }]);
   });
 
+  it('keeps a comment’s text, and a failed add’s line, through a look at another tab', async () => {
+    sidecar({ addStatus: 503 });
+    render(<Page state={withTodo()} />);
+    await activityTab();
+    await userEvent.type(commentField(), 'Pinned the seed.');
+    await userEvent.click(screen.getByRole('tab', { name: 'Details' }));
+    expect(screen.queryByRole('textbox', { name: 'Add a comment' })).toBeNull();
+    await activityTab();
+    expect(commentField()).toHaveValue('Pinned the seed.');
+    await userEvent.type(commentField(), '{Enter}');
+    expect(await screen.findByText(/Your text is still here/)).toBeVisible();
+    await userEvent.click(screen.getByRole('tab', { name: 'Details' }));
+    await activityTab();
+    expect(commentField()).toHaveValue('Pinned the seed.');
+    expect(screen.getByText(/Your text is still here/)).toBeVisible();
+  });
+
   it('keeps the text and says so when adding a comment fails, and adds it on the next try', async () => {
     const state = sidecar({ addStatus: 503 });
     render(<Page state={withTodo()} />);

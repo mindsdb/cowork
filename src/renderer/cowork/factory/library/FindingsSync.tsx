@@ -84,10 +84,34 @@ export function useFindingsSync(itemId: string | null, pageId: string, head: num
 
 type Sync = ReturnType<typeof useFindingsSync>;
 
-export function FindingsSyncLine({ itemId, sync, editBase }: { itemId: string; sync: Sync; editBase?: number }) {
+/** The location, sync state and external document link shared by both kinds of Linear document. */
+export function LinearSyncIndicators({ label, documentUrl, status, reason, lastSync, children }: {
+  label?: string; documentUrl?: string | null; status?: 'unavailable' | 'newer' | 'pending' | 'synced' | 'stopped';
+  /** Why the sync failed, read out with the status. */
+  reason?: string; lastSync?: string | null; children?: ReactNode;
+}) {
   const { t } = useTranslation('factoryLibrary');
   const labels = useVersionLabels({ agent: null, writerSessionId: null });
   const now = useNow();
+  const Glyph = status === 'unavailable' || status === 'newer' ? CircleAlert : status === 'pending' ? LoaderCircle
+    : status === 'synced' ? Check : null;
+  const tone = status === 'unavailable' ? 'failed' : status === 'newer' ? 'waiting' : status === 'pending' ? 'working'
+    : status === 'synced' ? 'done' : undefined;
+  return <>
+    {label && <span className="library-findings-sync__chip"><Ticket size={12} />
+      {t(documentUrl ? 'findingsSync.onLinear' : 'findingsSync.localTicket', { ticket: label })}</span>}
+    {status && <span className="library-findings-sync__status" role="status" data-tone={tone}>{Glyph && <Glyph size={12} />}
+      <span className="library-findings-sync__label">{t('findingsSync.' + status)}{status === 'synced' && lastSync
+        && <> · {labels.at(lastSync, now)}</>}</span>
+      {reason && <span className="library-linear-sync__reason">{reason}</span>}</span>}
+    {children}
+    {documentUrl && <SafeCodeExternalLink value={documentUrl} className="btn-link inline-flex items-center gap-1">
+      {t('findingsSync.open')}<ExternalLink size={12} aria-hidden /></SafeCodeExternalLink>}
+  </>;
+}
+
+export function FindingsSyncLine({ itemId, sync, editBase }: { itemId: string; sync: Sync; editBase?: number }) {
+  const { t } = useTranslation('factoryLibrary');
   const [consentTarget, setConsentTarget] = useState<FindingsSyncTarget | null>(null);
   const { state, busy, run, failure } = sync;
   if (state?.state === 'local' && !failure) return <div className="library-findings-sync"><span className="library-findings-sync__chip">
@@ -98,8 +122,6 @@ export function FindingsSyncLine({ itemId, sync, editBase }: { itemId: string; s
   const unavailable = state?.state === 'unavailable' || failure;
   const newer = editBase !== undefined && state?.common_version != null && editBase < state.common_version;
   const waiting = !state || state.state === 'pending' || busy;
-  const Glyph = unavailable || newer ? CircleAlert : waiting ? LoaderCircle : Check;
-  const tone = unavailable ? 'failed' : newer ? 'waiting' : waiting ? 'working' : 'done';
   const statusKey = unavailable ? 'unavailable' : newer ? 'newer' : waiting ? 'pending' : 'synced';
   const retry = () => void run(() => retryFindingsSync(itemId));
   const consent = (enabled: boolean, destination: FindingsSyncTarget) => {
@@ -109,16 +131,8 @@ export function FindingsSyncLine({ itemId, sync, editBase }: { itemId: string; s
   const confirming = consentTarget && shown && Object.keys(shown).every(key =>
     shown[key as keyof FindingsSyncTarget] === consentTarget[key as keyof FindingsSyncTarget]);
   return <div className="library-findings-sync">
-    {shown && <span className="library-findings-sync__chip"><Ticket size={12} />{t(
-      state?.document_url ? 'findingsSync.onLinear' : 'findingsSync.localTicket', { ticket: shown.ticket },
-    )}</span>}
-    {(!starts || unavailable) && <span className="library-findings-sync__status" role="status" data-tone={tone}>
-      <Glyph size={12} />{t('findingsSync.' + statusKey)}
-      {!unavailable && !newer && !waiting && state?.last_synced_at && <> · {labels.at(state.last_synced_at, now)}</>}
-    </span>}
-    {state?.state === 'stopped' && <span role="status">{t('findingsSync.stopped')}</span>}
-    {state?.document_url && <SafeCodeExternalLink value={state.document_url} className="btn-link inline-flex items-center gap-1">
-      {t('findingsSync.open')}<ExternalLink size={12} aria-hidden /></SafeCodeExternalLink>}
+    <LinearSyncIndicators label={shown?.ticket} documentUrl={state?.document_url} lastSync={state?.last_synced_at}
+      status={!starts || unavailable ? statusKey : state?.state === 'stopped' ? 'stopped' : undefined} />
     {unavailable && <><span>{state?.error?.includes('connection') ? t('findingsSync.disconnected')
       : t('findingsSync.' + (failure ?? 'offline'))}</span>
       <Button size="sm" variant="subtle" disabled={busy} onClick={retry}>{t('findingsSync.retry')}</Button></>}
@@ -164,7 +178,7 @@ function wordChanges(a: string, b: string) {
 }
 
 // Paint the rendered text ranges without touching the reader's links, comments or anchors.
-function ClashColumns({ original, theirs, yours }: { original: ReactNode; theirs: string; yours: string }) {
+function ClashColumns({ original, theirs, yours, label }: { original: ReactNode; theirs: string; yours: string; label: string }) {
   const { t } = useTranslation('factoryLibrary');
   const left = useRef<HTMLDivElement>(null);
   const right = useRef<HTMLDivElement>(null);
@@ -204,20 +218,33 @@ function ClashColumns({ original, theirs, yours }: { original: ReactNode; theirs
         {original ?? <PassagePreview text={theirs} />}
       </div>
     </div>
-    <div role="group" aria-label={t('findingsSync.yours')} data-passage-controls="">
-      <strong>{t('findingsSync.yours')}</strong>
+    <div role="group" aria-label={label} data-passage-controls="">
+      <strong>{label}</strong>
       <div ref={right} className="library-findings-clash__body"><PassagePreview text={yours} /></div>
     </div>
   </div>;
 }
 
 /** Compare only the changed passages, using the exact two stored versions named in recovery. */
-export function useFindingsClash(sync: Sync, itemId: string | null, pageId: string) {
-  const { t } = useTranslation('factoryLibrary');
+export function resolveFindingsClash(sync: Sync, itemId: string, action: 'apply' | 'discard') {
   const state = sync.state;
+  if (!state?.destination || !state.common_version || !state.conflict_version) return;
+  const body = { action, destination: state.destination, common_version: state.common_version, conflict_version: state.conflict_version };
+  void sync.run(() => resolveFindingsSync(itemId, body));
+}
+
+type VersionClash = Pick<FindingsSyncState, 'state' | 'common_version' | 'conflict_version'> & { conflict_images?: boolean };
+
+const EDIT_WORDS = { conflict: 'findingsSync.conflict', yours: 'findingsSync.yours', apply: 'findingsSync.apply', discard: 'findingsSync.discard' };
+/* An edit in Linear alone can leave it open which links were the page's images, so these words name no edit made here. */
+const IMAGE_WORDS = { conflict: 'linearUpload.imageConflict', yours: 'linearUpload.withImages', apply: 'linearUpload.showImages',
+  discard: 'linearUpload.keepLinks' };
+
+export function useLinearClash(pageId: string, state: VersionClash | null, busy: boolean, resolve: (action: 'apply' | 'discard') => void) {
+  const { t } = useTranslation('factoryLibrary');
   const common = state?.common_version;
   const local = state?.conflict_version;
-  const active = Boolean(itemId && state?.state === 'conflict' && common && local);
+  const active = Boolean(state?.state === 'conflict' && common && local);
   const { pair, failed, retry } = useVersionPair(pageId, common ?? 0, local ?? 0, active);
   const passages = useMemo(() => {
     if (!pair) return [];
@@ -232,28 +259,25 @@ export function useFindingsClash(sync: Sync, itemId: string | null, pageId: stri
       yours: local.slice(change.sideStart, change.sideStart + change.sideLength).join('\n'),
     }));
   }, [pair]);
+  const words = state?.conflict_images ? IMAGE_WORDS : EDIT_WORDS;
   const annotations: ReaderAnnotation[] = [];
   let notice: ReactNode = null;
-  if (!active || !itemId || !state?.destination || !common || !local) return { annotations, notice };
+  if (!active) return { annotations, notice };
   if (!pair) {
     notice = failed ? <LoadError retry={retry} message={t('diff.loadError')} /> : <span role="status">{t('diff.loading')}</span>;
     return { annotations, notice };
   }
 
-  const destination = state.destination;
-  const resolve = (action: 'apply' | 'discard') => sync.run(() => resolveFindingsSync(itemId, {
-    action, destination, common_version: common, conflict_version: local,
-  }));
   for (const [index, { from, to, theirs, yours }] of passages.entries()) {
     annotations.push({
       from, to,
       render: original => <section className="library-findings-clash">
         {index === 0 && <div className="library-findings-clash__actions" data-passage-controls="">
-          <span role="alert">{t('findingsSync.conflict')}</span>
-          <Button size="sm" disabled={sync.busy} onClick={() => resolve('apply')}>{t('findingsSync.apply')}</Button>
-          <Button size="sm" variant="subtle" disabled={sync.busy} onClick={() => resolve('discard')}>{t('findingsSync.discard')}</Button>
+          <span role="alert">{t(words.conflict)}</span>
+          <Button size="sm" disabled={busy} onClick={() => resolve('apply')}>{t(words.apply)}</Button>
+          <Button size="sm" variant="subtle" disabled={busy} onClick={() => resolve('discard')}>{t(words.discard)}</Button>
         </div>}
-        <ClashColumns original={original} theirs={theirs} yours={yours} />
+        <ClashColumns original={original} theirs={theirs} yours={yours} label={t(words.yours)} />
       </section>,
     });
   }

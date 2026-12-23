@@ -624,6 +624,7 @@
       "workflow": "워크플로",
       "skill": "스킬"
     },
+    "factoryOnly": "Factory 에이전트만 불러옵니다.",
     "unversioned": "버전 없음",
     "cancel": "취소",
     "close": "닫기",
@@ -633,7 +634,7 @@
     "updateAvailable": "업데이트 있음",
     "addSource": {
       "title": "팀 소스 추가",
-      "subtitle": "스킬, 지침 또는 워크플로가 담긴 Git 저장소를 연결하세요.",
+      "subtitle": "스킬, 표준, 지침 또는 워크플로가 담긴 Git 저장소를 연결하세요.",
       "repositoryLabel": "저장소 또는 폴더",
       "choose": "선택",
       "nameLabel": "이름",
@@ -972,13 +973,13 @@
       "unavailable": "이 창에서는 데스크톱 알림을 사용할 수 없습니다.",
       "denied": "알림을 받으려면 시스템 설정에서 MindsHub 알림을 허용하세요.",
       "failed": "알림을 켜지 못했습니다. ‘확인 필요’에서 결정이 필요한 항목을 계속 확인할 수 있습니다.",
-      "needsYou": "{count, plural, other {작업 #개에서 확인 필요 →}}",
+      "needsYou": "{count, plural, other {작업 #개에서 응답 필요 →}}",
       "on": "알림 켜짐",
       "off": "자리 비움 시 알림"
     },
     "bell": {
-      "needsYou": "{count, plural, other {작업 #개에서 확인 필요}}",
-      "triggerNeedsYou": "코드: {count, plural, other {작업 #개에서 확인 필요}}",
+      "needsYou": "{count, plural, other {작업 #개에서 응답 필요}}",
+      "triggerNeedsYou": "코드: {count, plural, other {작업 #개에서 응답 필요}}",
       "menuLabel": "코드 확인 필요",
       "trigger": "코드 알림",
       "none": "확인이 필요한 코드 작업이 없습니다",

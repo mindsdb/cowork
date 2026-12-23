@@ -286,7 +286,7 @@ describe("a hand-off's question", () => {
      folds the summary under the Start box without the line the question
      says, as a sign-off's card draws it under the question. */
   it.each([
-    ['Start work proposes Build', 'start_work', 'build'],
+    ['Plan proposes Build', 'start_work', 'build'],
     ['Build proposes Review', 'build', 'review'],
   ] as const)("asks a longer summary's one line alone when %s, and folds the text under that line", (_who, from, to) => {
     const offer: Partial<FactoryAsk> = { kind: 'next_agent', handoff: { kind: 'next', flow_agent: from, report_written: true } };
@@ -344,6 +344,27 @@ describe("a hand-off's question", () => {
   it('names a row by its first line with a letter or a digit, past a rule or a lone TLDR label', () => {
     expect(words(askCardHeading(signOff('***\n\nShip the retry.\n\nIt is tested.'), undefined, factory))).toBe('Ship the retry.');
     expect(words(askCardHeading(signOff('TLDR;\nShip the retry.\n\nIt is tested.'), undefined, factory))).toBe('Ship the retry.');
+  });
+});
+
+/* An agent reports its skill's own stop with a summary, which may be a whole
+   design. The user approves from that text, so it reads as a sign-off's does. */
+describe("a declared stop's question", () => {
+  const stop = (summary: string): FactoryAsk => ask('stop-1', { kind: 'skill_stop', skill_step_id: 'ux', agent_name: 'Plan', source: 'sidecar', summary });
+  const words = (node: ReactNode) => render(<p>{node}</p>).container.textContent;
+  const UNDER = '\n- Keep the **old** reader\n- Add a second reader\n\nIt ships behind a flag.';
+
+  it("asks a longer summary's one line and holds the text under it, as a sign-off does", () => {
+    const summary = '## The parser design\n' + UNDER;
+    const headings = askHeadings(stop(summary), factory);
+    expect(words(headings.question)).toBe('The parser design');
+    expect(headings).toMatchObject({ handoffText: UNDER, handoffFold: null, questionText: null, summary });
+    expect(words(askCardHeading(stop(summary), undefined, factory))).toBe('The parser design');
+  });
+
+  it('asks a one-line summary as written, and holds nothing to draw under it', () => {
+    const summary = 'Approve the `parser` change?';
+    expect(askHeadings(stop(summary), factory)).toMatchObject({ question: summary, handoffText: null, handoffFold: null, questionText: null });
   });
 });
 

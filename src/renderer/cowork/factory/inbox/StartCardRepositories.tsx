@@ -2,7 +2,8 @@
  * The first agent's Start card's Repositories row (PreparedStartCard), as the
  * board draws it: the label in the card's first column, then a chip per work
  * item repository in the work item's order, each with a "Suggested" tag where
- * the coordinator picked it and its Remove button, then a quiet "+ Add".
+ * the coordinator picked it and the user didn't add it here, and its Remove
+ * button, then a quiet "+ Add".
  * Chips wrap under the first chip. Under them, a count line says how many of
  * the Project's repositories the work item takes, as "1 of 17". Fix my PR
  * works in its PR's repository, so its chips show with no button (`fixed`).
@@ -13,7 +14,8 @@
  * until the user clicks it or types. A check adds the chip at once and keeps
  * the list open, and an uncheck removes it. Under a rule, "Add repository…"
  * opens Project settings, and once that closes, each repository added there
- * joins the work item. Escape or a press outside closes the list.
+ * joins the work item. Escape or a press outside closes the list. After a
+ * failed read of the Project, "+ Add" reads it again and opens on its answer.
  *
  * Each change saves the work item's repositories, which reopens the card's
  * ask with the new ones (`repositories_changed`). The card stays through that
@@ -26,8 +28,7 @@
  * A to-do has no ask before its Start, so a change on it stays on the card,
  * and Start saves the chips only where they differ from the to-do's own
  * (`unsaved`). Its Start leaves out a repository the Project no longer
- * offers, so the row does too. A to-do with no chip can still start: the
- * sidecar gives it the Project's repositories.
+ * offers, so the row does too.
  */
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { Popover } from '@base-ui/react/popover';
@@ -46,7 +47,7 @@ import { StartRequestError } from '../start/startRequest';
 import { patchWorkItem, WorkItemRequestError, type WorkItemPatch } from '../workItems';
 import type { InboxWorkItem } from './inboxModel';
 import { holdsRepositories, REOPEN_WAIT_MS, reopenedSince, sameRepositories, type AwaitedReopen } from './startCardReopen';
-import { readProjectRepositoriesAgain, useProjectRepositories, type ProjectRepositoriesRead } from './useProjectRepositories';
+import { readProjectRepositories, useProjectRepositories, type ProjectRepositoriesRead } from './useProjectRepositories';
 import './start-card-repositories.css';
 
 /* cowork-server's 409 to a change of a work item's repositories once a
@@ -69,6 +70,13 @@ export interface ChosenRepository {
    identity, as cowork-server's has_remote_identity requires. */
 export function takeableRepositories(project: ProjectRepositoriesRead): readonly RepositoryResource[] {
   return project.status === 'ready' ? project.repositories.filter(hasRemoteIdentity) : [];
+}
+
+/* Whether a chip stands on the coordinator's pick, `suggested` by resource
+   id. A repository the user added on the card, which has no base branch yet,
+   is the user's own pick, even where the coordinator suggested it too. */
+export function isSuggestedRepository(repository: ChosenRepository, suggested: readonly string[]): boolean {
+  return repository.base_branch !== null && suggested.includes(repository.resource_id);
 }
 
 /* A repository's whole name: the Project's name for it, which can hold its
@@ -104,12 +112,14 @@ function pendingChange(before: FactoryAsk, ids: readonly string[]): PendingChang
 
 export interface StartCardRepositoryEdits {
   readonly project: ProjectRepositoriesRead;
+  readonly readProjectAgain: () => Promise<readonly RepositoryResource[]>;
   readonly chosen: readonly ChosenRepository[];
   /* The ask's repositories that the Project still holds, which the launch
      checks read. Undefined with no ask, or for one that names none. */
   readonly asked: NonNullable<FactoryAsk['proposal']>['repositories'] | undefined;
   /* No chip is left of a Project that offers repositories, so Start stays
-     off. Never on a to-do. */
+     off, on a to-do as on a work item: the sidecar would give a to-do with
+     none every repository of the Project, which the card doesn't show. */
   readonly blocksStart: boolean;
   /* The store's read left the work item's repositories out. They come with
      its next read, since the page follows them. Until then the row draws
@@ -145,10 +155,11 @@ export function useStartCardRepositories({ item, ask, agent, fixed = false, onAw
   onAwaitReopen: (awaited: AwaitedReopen | null) => void;
 }): StartCardRepositoryEdits {
   const { t } = useTranslation('factoryInbox');
-  const project = useProjectRepositories(item.project_id);
   /* The user's own list since the card opened; the work item's until then,
      and again after a refused save. */
   const [edited, setEdited] = useState<readonly ChosenRepository[] | null>(null);
+  const { project, readAgain: readProjectAgain } = useProjectRepositories(item.project_id,
+    [...new Set([...(edited ?? []), ...(item.repositories ?? []), ...(ask?.proposal?.repositories ?? [])].map(({ resource_id }) => resource_id))]);
   const [error, setError] = useState<string | null>(null);
   const pending = useRef<PendingChange | null>(null);
   /* The ask as the card last drew it, which a Start that waits on no change
@@ -238,8 +249,6 @@ export function useStartCardRepositories({ item, ask, agent, fixed = false, onAw
      and a Start that waits on it goes to the reopened ask. */
   const settle = useEffectEvent((current: FactoryAsk | null) => {
     if (current === null) return;
-    /* A to-do started with no chip takes the Project's repositories, so the row shows those once its ask opens. */
-    if (latest.current === null && edited?.length === 0) setEdited(null);
     latest.current = current;
     const waiting = pending.current;
     if (!waiting || !reopenedSince(current, waiting.before) || !isEditReopenReason(current.launch_failure_reason)
@@ -252,10 +261,10 @@ export function useStartCardRepositories({ item, ask, agent, fixed = false, onAw
   useEffect(() => () => stopWaiting(), []);
 
   return {
-    project, chosen, asked: ask?.proposal?.repositories && kept(ask.proposal.repositories), error, change, settled, holding, unread, shown: selection(chosen),
+    project, readProjectAgain, chosen, asked: ask?.proposal?.repositories && kept(ask.proposal.repositories), error, change, settled, holding, unread, shown: selection(chosen),
     unsaved: ask === null && !unread && !sameRepositories(chosenIds, own.map(repository => repository.resource_id))
       ? selection(chosen) : null,
-    blocksStart: ask !== null && !unread && chosen.length === 0 && takeable.length > 0,
+    blocksStart: !unread && chosen.length === 0 && takeable.length > 0,
   };
 }
 
@@ -271,7 +280,7 @@ interface RepositoryOption {
 export function StartCardRepositories({ projectId, edits, suggested, fixed = false, disabled }: {
   projectId: string;
   edits: StartCardRepositoryEdits;
-  /* The repositories the coordinator picked, by resource id, whose chips take the tag. */
+  /* The repositories the coordinator picked, by resource id, whose chips take the tag (isSuggestedRepository). */
   suggested: readonly string[];
   /* The work item's repositories can't change, as on Fix my PR. */
   fixed?: boolean;
@@ -281,7 +290,7 @@ export function StartCardRepositories({ projectId, edits, suggested, fixed = fal
   const { t } = useTranslation('factoryInbox');
   const { t: factory } = useTranslation('factory');
   const openProjectSettings = useOpenFactoryProjectSettings();
-  const { project, chosen, change } = edits;
+  const { project, readProjectAgain, chosen, change } = edits;
   /* The repositories the open list offers, fixed at its open, so a check
      keeps its row; null while the list is closed. */
   const [listed, setListed] = useState<readonly RepositoryOption[] | null>(null);
@@ -309,20 +318,28 @@ export function StartCardRepositories({ projectId, edits, suggested, fixed = fal
   });
   function addRepository() {
     setListed(null);
-    const before = new Set(resources.keys());
+    /* The Project as the settings open on it, since the row's own list can
+       be older. With either read failed, nothing says what was added there,
+       so nothing joins. */
+    const opened = readProjectRepositories(projectId);
+    void opened.catch(() => undefined);
     openProjectSettings(projectId, {
       onClose: () => {
-        readProjectRepositoriesAgain(projectId).then(
-          repositories => join.current?.(repositories.filter(resource => !before.has(resource.id) && hasRemoteIdentity(resource))),
-          /* The row's own read shows what the Project holds by then. */
-          () => undefined,
-        );
+        Promise.all([opened, readProjectRepositories(projectId)]).then(([before, after]) => {
+          const held = new Set(before.map(resource => resource.id));
+          join.current?.(after.filter(resource => !held.has(resource.id) && hasRemoteIdentity(resource)));
+        }, () => undefined);
       },
     });
   }
 
-  function open() {
-    setListed(takeable.filter(resource => !ids.includes(resource.id))
+  /* The failed read's own card in the notes says why, so a read that fails
+     again leaves the button for the next click. */
+  function openAfterFailure() {
+    readProjectAgain().then(repositories => open(repositories.filter(hasRemoteIdentity)), () => undefined);
+  }
+  function open(offered: readonly RepositoryResource[]) {
+    setListed(offered.filter(resource => !ids.includes(resource.id))
       .map(resource => ({ id: resource.id, name: resource.name, label: shortName(resource.name), repo: resource.repository ?? null }))
       .sort((a, b) => a.label.localeCompare(b.label)));
   }
@@ -351,7 +368,7 @@ export function StartCardRepositories({ projectId, edits, suggested, fixed = fal
             const name = shortName(whole);
             return <li key={repository.resource_id} className="factory-wi-repos__chip">
               <span className="factory-wi-repos__name" title={whole}>{name}</span>
-              {suggested.includes(repository.resource_id) && <span className="factory-start__suggested">{factory('startBox.suggested')}</span>}
+              {isSuggestedRepository(repository, suggested) && <span className="factory-start__suggested">{factory('startBox.suggested')}</span>}
               {!fixed && <button type="button" className="factory-wi-repos__remove" disabled={disabled}
                 aria-label={t('workItemPage.startCard.repositories.remove', { name })}
                 onClick={() => remove(repository.resource_id)}>
@@ -361,7 +378,7 @@ export function StartCardRepositories({ projectId, edits, suggested, fixed = fal
           })}
         </ul>
         {!fixed && <Button ref={addButton} variant="subtle" size="sm" toggle className="factory-wi-repos__add" aria-haspopup="dialog" aria-expanded={listed !== null}
-          disabled={disabled || project.status !== 'ready'} onClick={open}>
+          disabled={disabled || project.status === 'loading'} onClick={() => { if (project.status === 'failed') openAfterFailure(); else open(takeable); }}>
           <Icon of={Plus} size={12} />{t('workItemPage.startCard.repositories.add')}
         </Button>}
       </div>

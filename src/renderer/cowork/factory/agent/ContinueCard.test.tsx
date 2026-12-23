@@ -26,6 +26,12 @@ import { currentLocale } from '../../../lib/i18n';
 import { agent, minutesAgo, NOW, workItemUuid } from '../inbox/inboxFixtures';
 import { clockTime } from '../inbox/inboxLabels';
 import type { InboxAgent } from '../inbox/inboxModel';
+import de from '../../../../shared/i18n/locales/de/factory.json';
+import es from '../../../../shared/i18n/locales/es/factory.json';
+import fr from '../../../../shared/i18n/locales/fr/factory.json';
+import it_ from '../../../../shared/i18n/locales/it/factory.json';
+import ja from '../../../../shared/i18n/locales/ja/factory.json';
+import pt from '../../../../shared/i18n/locales/pt-BR/factory.json';
 import { createSendQueueStore, SendQueueStoreProvider, type SendQueueStore } from '../queue/sendQueueStore';
 import { ContinueCard } from './ContinueCard';
 
@@ -410,4 +416,13 @@ describe('Continue for the answer to a Codex tab writer’s plan', () => {
     await userEvent.click(await button());
     expect(await screen.findByRole('status')).toHaveTextContent('The line of your answer waits in Review’s queue, under its Terminal.');
   });
+});
+
+/* An approval from an earlier day carries its date in the time, so these locales set it in parentheses. */
+it.each(Object.entries({ de, es, fr, it: it_, 'pt-BR': pt }))('sets the time of an approved stop in parentheses in %s', (_locale, words) => {
+  expect(words.agent.continue.skillHead).toContain('({time})');
+});
+
+it.each(Object.entries({ de, ja }))("names the button's own word in the approved stop's line in %s", (_locale, words) => {
+  expect(words.agent.continue.skillLine).toContain(words.agent.continue.button);
 });

@@ -245,17 +245,19 @@ describe('the recommendation', () => {
     expect(codexRecommendation('build_part', reading)?.start).toEqual({ kind: 'profile', defaultPermissions: ':workspace', approvalPolicy: 'on-request' });
   });
 
-  /* A profile takes no folder list, so a tab with added folders runs the
-     sandbox that writes the same places. */
-  it('turns only a :workspace profile into the sandbox that takes folders, and never over an administrator’s', () => {
+  /* The built-in profile takes no folder list, so a tab with added folders
+     runs the sandbox that writes the same places. */
+  it('turns only a :workspace profile into the sandbox or the own profile that takes folders, and never over an administrator’s', () => {
     const reading = codex({ defaultPermissions: ':workspace' });
     const profile = (defaultPermissions: ':read-only' | ':workspace') => ({ kind: 'profile', defaultPermissions, approvalPolicy: 'on-request' }) as const;
     const workspace = { kind: 'sandbox', sandboxMode: 'workspace-write', approvalPolicy: 'on-request' } as const;
-    expect(codexFolderSetting(profile(':workspace'), reading)).toEqual(workspace);
-    expect(codexFolderSetting(profile(':read-only'), reading)).toEqual(profile(':read-only'));
-    expect(codexFolderSetting(workspace, codex())).toEqual(workspace);
+    expect(codexFolderSetting(profile(':workspace'), reading, null)).toEqual(workspace);
+    expect(codexFolderSetting(workspace, codex(), null)).toEqual(workspace);
+    expect(codexFolderSetting(profile(':workspace'), codex({ defaultPermissions: 'mine' }), 'mine'))
+      .toEqual({ kind: 'own_profile', profile: 'mine', approvalPolicy: 'on-request' });
+    for (const own of [null, 'mine']) expect(codexFolderSetting(profile(':read-only'), reading, own)).toEqual(profile(':read-only'));
     const managed = codex({ defaultPermissions: ':workspace', managed: { path: '/etc/codex/managed_config.toml', keys: ['default_permissions'] } });
-    expect(codexFolderSetting(profile(':workspace'), managed)).toEqual(profile(':workspace'));
+    for (const own of [null, 'mine']) expect(codexFolderSetting(profile(':workspace'), managed, own)).toEqual(profile(':workspace'));
   });
 
   /* Codex 0.175.0 takes a managed default_permissions over the launch's

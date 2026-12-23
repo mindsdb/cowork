@@ -406,7 +406,7 @@ export function FactoryAgentsView({
       const { agent, attempts } = row;
       const key = attemptsKey(row);
       /* A search visit to an earlier attempt opens its step's attempts. */
-      const workOf = (of: InboxAgent) => agentWork(of, group.entry?.item ?? null, snapshot?.open_asks ?? NO_ASKS);
+      const workOf = (of: InboxAgent) => agentWork(of, group.entry, snapshot?.open_asks ?? NO_ASKS);
       const attemptsOpen = openAttempts.has(key) || attempts.some(attempt => attempt.agent.session_id === reveal?.id);
       return [
         <AgentRow key={agent.session_id} rowRef={agent.session_id === reveal?.id ? focusRow : undefined} agent={agent} work={workOf(agent)}
@@ -505,11 +505,11 @@ export function FactoryAgentsView({
         actions={<Button size="sm" variant="subtle" onClick={load.retry}>{t('load.retry')}</Button>}>{t('load.error')}</Alert>}
     </div>
     {!(load.failed && !load.snapshot) && <div role="presentation" onKeyDown={moveBetweenRows}>
-      {coordinators.length > 0 && <AgentsGroup id={`${groupsId}-coordinator`} state={coordinatorsDot(coordinators, changeWaits)}
+      {coordinators.length > 0 && <AgentsGroup id={`${groupsId}-coordinator`} state={coordinatorsDot(coordinators, changeWaits, snapshot?.open_asks)}
         name={t('groups.coordinator')} shown={coordinators.length} total={coordinators.length} folded={coordinatorsFolded}
         onToggle={() => folds.toggle(COORDINATOR_GROUP)}>
         {coordinators.map(agent => <CoordinatorRow key={agent.session_id} rowRef={agent.session_id === reveal?.id ? focusRow : undefined}
-          agent={agent} changeWaits={changeWaits.has(agent.session_id)} mindsHubAccess={mindsHubAccess.get(agent.session_id)}
+          agent={agent} asks={snapshot?.open_asks ?? NO_ASKS} changeWaits={changeWaits.has(agent.session_id)} mindsHubAccess={mindsHubAccess.get(agent.session_id)}
           projectName={projectName} now={now} models={models}
           onOpen={onOpenCoordinator && canOpenCoordinator?.(agent.project_id) !== false ? onOpenCoordinator : undefined}
           onOpenAgent={onOpenAgent} />)}

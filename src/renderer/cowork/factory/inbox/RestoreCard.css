@@ -134,3 +134,9 @@
   color: var(--warning-text);
   font-size: 12.5px;
 }
+
+/* A line that names no folder keeps its own width, at the end of the row beside its button. */
+.factory-restore__missing--short {
+  flex: 0 1 auto;
+  margin-inline-start: auto;
+}

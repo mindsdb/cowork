@@ -7,6 +7,7 @@ import { Radio, RadioGroup } from '../../components/ui/RadioGroup';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../../components/ui/Modal';
 import { agentNamesTogether } from '../agents/agentNames';
 import { closeCheckAskLine, slot, withSlots } from '../asks/askHeading';
+import { holdsAgent } from '../asks/types';
 import type { Translate } from './inboxLabels';
 import type { InboxSnapshot } from './inboxModel';
 import type { LifecycleOperation } from './workItemLifecycleJournal';
@@ -17,10 +18,17 @@ export function initialChoice(agent: CheckedAgent): StopChoice {
   return agent.stop_capability === 'graceful' && agent.launch_seq !== null ? 'stop' : 'keep';
 }
 
-/* The open asks the dialog lists on their own. An ask of a listed agent is
-   that agent's "needs you" line, so the two count as one thing. */
-function looseAsks({ open_asks, running_agents }: CloseCheck): CheckedAsk[] {
-  return open_asks.filter(ask => !running_agents.some(agent => agent.session_id === ask.session_id && agent.work_item_id === ask.work_item_id));
+/* The open asks the dialog lists on their own. The ask an agent waits on is
+   that agent's "needs you" line, so the two count as one thing. Any other ask
+   of a listed agent keeps its own line, such as a question on a page it wrote,
+   which holds no agent (holdsAgent). */
+function looseAsks({ open_asks, running_agents }: CloseCheck, snapshot: InboxSnapshot | null): CheckedAsk[] {
+  const waiting = running_agents.filter(agent => agent.doing === 'needs_you');
+  return open_asks.filter(ask => {
+    const agent = waiting.find(row => row.session_id === ask.session_id && row.work_item_id === ask.work_item_id);
+    const open = snapshot?.open_asks.find(row => row.ask_id === ask.ask_id);
+    return !agent || !!open && !holdsAgent(open, agent.session_id);
+  });
 }
 
 function agentLine(t: Translate, agent: CheckedAgent, name: string): string {
@@ -59,7 +67,7 @@ export function WorkItemCloseDialog({ state, busy, live, snapshot, titleOf, choo
   const { operation: { action, ids }, view, check, changed, choices } = state;
   const ordinaryClose = state.operation.close_handoff && !check.open_asks.length;
   const proceedLabel = action === 'drop' ? 'lifecycle.dropAnyway' : ordinaryClose ? 'keys.close' : 'lifecycle.closeAnyway';
-  const openAsks = looseAsks(check);
+  const openAsks = looseAsks(check, snapshot);
   const openCount = openAsks.length + check.running_agents.length;
   const unavailable = check.unavailable.length > 0;
   const branches = check.unpushed_branches;

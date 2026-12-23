@@ -38,10 +38,10 @@ export interface ProgressLine {
 const PARTS_AGENTS: ReadonlySet<FlowAgent> = new Set(['build', 'debug']);
 
 /* The bar follows the kind's flow, one segment per stage in its state
-   (stageState). A work item started with no kind is on Start work, which
-   picks the kind as it hands off, so its bar is Start work alone until then.
-   A to-do, a draft that hasn't started, a work item with no kind past Start
-   work, or a step outside its kind's flow shows no bar. */
+   (stageState). A work item started with no kind is on Plan, which
+   picks the kind as it hands off, so its bar is Plan alone until then.
+   A to-do, a draft that hasn't started, a work item with no kind past Plan,
+   or a step outside its kind's flow shows no bar. */
 function segmentsOf(entry: Pick<InboxEntry, 'item' | 'agents' | 'asks'>): ProgressSegment[] {
   const { item } = entry;
   if (item.item_type !== 'work_item' || item.state === 'draft' || !item.flow_step) return [];

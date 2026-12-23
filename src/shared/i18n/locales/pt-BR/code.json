@@ -624,6 +624,7 @@
       "workflow": "Fluxo de trabalho",
       "skill": "Habilidade"
     },
+    "factoryOnly": "Só os agentes do Factory o carregam.",
     "unversioned": "Sem versão",
     "cancel": "Cancelar",
     "close": "Fechar",
@@ -633,7 +634,7 @@
     "updateAvailable": "Atualização disponível",
     "addSource": {
       "title": "Adicionar fonte da equipe",
-      "subtitle": "Conecte um repositório Git com habilidades, instruções ou fluxos de trabalho.",
+      "subtitle": "Conecte um repositório Git com habilidades, padrões, instruções ou fluxos de trabalho.",
       "repositoryLabel": "Repositório ou pasta",
       "choose": "Escolher",
       "nameLabel": "Nome",

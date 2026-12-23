@@ -128,7 +128,7 @@ export class AskAnswerRefused extends Error {
   }
 }
 
-/* The code with which the sidecar refused `ask`'s Start work Sign off or
+/* The code with which the sidecar refused `ask`'s Plan Sign off or
    Stop here because the work item's description can't take the draft, or
    null for every other failure. Both answers add the draft. The sidecar
    wrote nothing of such an answer, and the sign-off stays open
@@ -1224,7 +1224,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
          line (`claim_typed_line` in cowork-server's
          cowork/factory/sign_off_line.py, `claim_plan_line` in
          cowork/factory/plan_line.py), so the line is safe to try whether or
-         not the answer committed. A Start work Sign off that the sidecar
+         not the answer committed. A Plan Sign off that the sidecar
          refused because the description can't take the draft committed
          nothing, so no line is tried, and the card says why. */
       const tab = lineTab(opening);

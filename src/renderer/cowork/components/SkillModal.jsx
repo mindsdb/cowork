@@ -46,6 +46,7 @@ import {
   sharedFromValue,
   sharingValue,
 } from '../lib/skillSharing';
+import { refusedStepsReasonKey, takesStageSteps } from '../factory/skills/skillDependencies';
 import { useTranslation } from '../../lib/i18n';
 
 // Sentinel for the "All projects" choice in the Project <Select>. It must
@@ -97,9 +98,17 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
   const [referenceEdits, setReferenceEdits] = useState({});
   const [referenceErrors, setReferenceErrors] = useState({});
   const [stepsEdit, setStepsEdit] = useState(undefined);
-  const [stepsError, setStepsError] = useState(false);
-  const canEditSteps = supportsStageSteps && (isAdapt || !isEdit || canUseSharedResource(initial, 'canEdit'));
+  // Why the sidecar refused the step declaration on the last save, or ''.
+  const [stepsError, setStepsError] = useState('');
+  // A skill that already stores a declaration shows it whatever its name, so the user can clear it.
+  const canEditSteps = supportsStageSteps && (takesStageSteps(draft.label) || (!isAdapt && initial?.factorySteps != null))
+    && (isAdapt || !isEdit || canUseSharedResource(initial, 'canEdit'));
+  // A new skill's name can take the field away, and its refusal with it.
+  const stepsProblem = canEditSteps ? stepsError : '';
   const storedSteps = isAdapt && isThin ? null : initial?.factorySteps ?? null;
+  /* The declaration that "Use inherited steps" stands for, where this form holds it: a thin version stores none, and
+     the skill it starts from is `initial`. */
+  const inheritedSteps = isAdapt && isThin ? initial.factorySteps ?? null : null;
   const steps = stepsEdit === undefined ? storedSteps : stepsEdit;
   const stepsChange = canEditSteps && stepsEdit !== undefined && stepsEdit !== storedSteps
     ? { factorySteps: stepsEdit } : {};
@@ -146,7 +155,7 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
       setInlineError('');
       setReferenceEdits({});
       setStepsEdit(undefined);
-      setStepsError(false);
+      setStepsError('');
       setReferenceErrors({});
     }
   }
@@ -159,8 +168,15 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
     onClose();
   };
 
-  const isStepsError = err => canEditSteps && err?.status === 422 && Array.isArray(err.body?.detail)
-    && err.body.detail.some(issue => issue.loc?.[1] === 'factorySteps');
+  /* Why the sidecar refused the step declaration, or '' for any other failure. A reason this build doesn't know reads
+     as the general line. */
+  const refusedSteps = err => {
+    if (!canEditSteps || err?.status !== 422 || !Array.isArray(err.body?.detail)) return '';
+    const issue = err.body.detail.find(row => row?.loc?.[1] === 'factorySteps');
+    if (!issue) return '';
+    const reason = refusedStepsReasonKey(issue.type);
+    return reason ? t(reason, { ns: 'factorySkills' }) : t('skillModal.factory.invalidSteps');
+  };
 
   /* The user's own version of the built-in or the team's skill, under its
      name; the adapt route takes the form, instructions, step declaration and
@@ -178,8 +194,9 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
       handleClose();
       await onSaved(saved, { adapted: true });
     } catch (err) {
-      if (isStepsError(err)) {
-        setStepsError(true);
+      const refused = refusedSteps(err);
+      if (refused) {
+        setStepsError(refused);
         return;
       }
       const refusal = adaptTeamItemId ? adaptRefusalKey(err?.code ?? err?.header_code, err?.status) : null;
@@ -190,7 +207,7 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
   };
 
   const submit = async () => {
-    if (thinProblem || invalidReferences || stepsError) return;
+    if (thinProblem || invalidReferences || stepsProblem) return;
     if (isAdapt) {
       await submitAdapt();
       return;
@@ -263,14 +280,15 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
         }
       }
       if (Object.keys(errors).length) setReferenceErrors(errors);
-      if (isStepsError(err)) setStepsError(true);
+      const refused = refusedSteps(err);
+      if (refused) setStepsError(refused);
       else if (!Object.keys(errors).length) onError?.(err?.message || t('skillCard.saveFailed'));
     } finally {
       setBusy(false);
     }
   };
 
-  const canSubmit = draft.label.trim() && draft.declarative.trim() && !busy && !thinProblem && !invalidReferences && !stepsError;
+  const canSubmit = draft.label.trim() && draft.declarative.trim() && !busy && !thinProblem && !invalidReferences && !stepsProblem;
   const describedBy = [(isThin || isAdapt) && editorHintId, thinProblem && thinProblemId].filter(Boolean).join(' ') || undefined;
 
   return (
@@ -330,8 +348,9 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
                 ) : t(origin === 'team' ? 'skills.adapt.team.editorCopyHint' : 'skills.adapt.editorCopyHint')}
               </p>
             )}
-            {/* Instructions take whatever height the column has left. */}
-            <Field label={t('skillDetail.instructions')} className="min-[720px]:min-h-0 min-[720px]:flex-1">
+            {/* Instructions take whatever height the column has left, and never less than their own, so the column scrolls
+                instead of drawing them over the field below. */}
+            <Field label={t('skillDetail.instructions')} className="min-[720px]:flex-[1_0_auto]">
               <Textarea
                 aria-label={t('skillDetail.instructions')}
                 value={draft.declarative}
@@ -343,16 +362,17 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
               />
             </Field>
             {canEditSteps && <div className="flex flex-col gap-1.5">
-              <Field label={t('skillModal.factory.steps')} help={t('skillModal.factory.stepsHelp')}
-                error={stepsError ? t('skillModal.factory.invalidSteps') : undefined}>
+              <Field label={t('skillModal.factory.steps')}
+                help={<>{t('skillModal.factory.stepsHelp')}{steps?.trim() === '' && ' ' + t('skillModal.factory.stepsEmpty')}</>}
+                error={stepsProblem}>
                 <Input value={steps ?? ''} disabled={steps === null} placeholder="design: Design (stop)"
-                  onChange={value => { setStepsEdit(value); setStepsError(false); }}
+                  onChange={value => { setStepsEdit(value); setStepsError(''); }}
                   style={{ ...skillFieldStyle, height: 34, fontFamily: 'var(--font-mono)' }} />
               </Field>
               <label className="flex items-center gap-2 text-xs text-ink-3">
                 <Checkbox checked={steps === null} onCheckedChange={inherit => {
-                  setStepsEdit(inherit ? null : storedSteps ?? '');
-                  setStepsError(false);
+                  setStepsEdit(inherit ? null : storedSteps ?? inheritedSteps ?? '');
+                  setStepsError('');
                 }} />
                 {t('skillModal.factory.inheritSteps')}
               </label>

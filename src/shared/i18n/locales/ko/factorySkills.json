@@ -26,17 +26,31 @@
     "cycleBody": "{chain}. 스킬 라이브러리에서 하나를 수정한 후 다시 시도하세요.",
     "openLibrary": "스킬 라이브러리 열기",
     "checkFailed": "시작에 필요한 스킬을 확인할 수 없습니다",
-    "skill_step_invalid": "{name}에 잘못된 단계 선언이 있습니다.",
-    "skill_step_reserved": "{name}은 Factory 단계 {parent}을(를) 유지합니다.",
+    "skill_step_invalid": "Factory가 {name}의 스텝 선언을 읽을 수 없습니다. 이대로 시작하면 {agent}이(가) 스킬의 자체 스텝과 중지 지점 없이 실행됩니다.",
+    "skill_stop_reserved": "ID {parent}은(는) Factory가 자체 스텝용으로 예약한 것이므로, {agent}은(는) {name}에서 이 ID로 선언한 중지 지점을 제외합니다.",
+    "skill_step_reserved": "{name}에서 ID가 {parent}인 스텝을 선언했지만, 이 ID는 Factory가 자체 스텝용으로 예약한 것이므로 {agent}이(가) 선언된 스텝을 무시합니다.",
+    "skill_steps_unused": "{name}에서 {agent}이(가) 사용하지 않는 스텝을 선언했습니다. ‘기획’, ‘구현’, ‘검토’가 실행하는 스킬만 스텝을 추가할 수 있습니다.",
     "skill_disabled": "{parent}: 이 프로젝트에서 {name} 스킬이 꺼져 있습니다.",
     "skill_depth": "{parent}: {name} 스킬은 네 단계를 넘어 로드되지 않습니다.",
     "skill_entry_budget": "{name}의 카탈로그 항목이 1,536자를 초과하여 실행 환경이 설명을 줄일 수 있습니다.",
     "skill_catalog_budget": "{name}의 스킬 목록이 실행 환경의 카탈로그 한도를 초과하여 설명이 짧아질 수 있습니다.",
+    "unknownWarning": "{name}에 이 버전의 Cowork에서 표시할 수 없는 경고가 있습니다. 확인하려면 Cowork를 업데이트하세요.",
     "pinnedFailed": "시작할 때 고정한 스킬을 읽을 수 없습니다.",
     "pinned": "시작할 때 로드한 스킬",
     "more": "{count}개 더 보기",
     "shared": "공유됨, 한 번만 로드됨",
     "tree": "{kind}에서 로드하는 스킬",
-    "replacesTeam": "{winner} · 팀 버전을 대체"
+    "replacesTeam": "{winner} · 팀 버전을 대체",
+    "stepsReasons": {
+      "id": "각 스텝 ID는 영문 소문자로 시작하고, 영문 소문자, 숫자, 하이픈, 밑줄을 사용해 48자 이내로 입력하세요.",
+      "label": "직접 추가한 스텝마다 ID와 콜론 뒤에 1~80자의 이름을 입력하세요.",
+      "marker": "각 표시는 (stop) 또는 (work)로 쓰고 스텝 이름의 끝에 넣으세요.",
+      "repeated": "두 스텝의 ID가 같습니다.",
+      "too_long": "선언이 2,048자를 초과합니다.",
+      "too_many": "선언의 항목이 24개를 초과합니다.",
+      "one_line": "스텝을 한 줄로 쓰고 보이지 않는 문자를 넣지 마세요.",
+      "order": "Factory의 자체 스텝은 Factory가 실행하는 순서대로 나열하세요.",
+      "reserved": "이 ID 중 하나는 Factory가 자체 스텝용으로 예약한 것입니다. 추가한 스텝에 다른 ID를 지정하세요."
+    }
   }
 }

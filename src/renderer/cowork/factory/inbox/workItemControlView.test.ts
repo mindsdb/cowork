@@ -93,7 +93,7 @@ describe('signedOff', () => {
   });
 
   /* latest_sign_off in cowork-server reads the newest sign-off ask alone, for
-     a second sign-off (signed_off) and for Start work's next agent
+     a second sign-off (signed_off) and for Plan's next agent
      (sign_off_required). */
   it('reads a newer sign-off ask that waits or closed with no answer as not signed off', () => {
     const first = signOff('build', 'so-1', 'sign_off', true);
@@ -476,8 +476,8 @@ describe("the Start card's run again", () => {
 
   /* Plan's ended card offers Run again alone until the user signs its
      draft off (agent_ended in cowork-server's handoffs.py), and the route
-     refuses Build as sign_off_required, so the page offers Start work again. */
-  it("starts Start work again once it ended without a hand-off before its draft was signed off, and offers Build once it was", () => {
+     refuses Build as sign_off_required, so the page offers Plan again. */
+  it("starts Plan again once it ended without a hand-off before its draft was signed off, and offers Build once it was", () => {
     const starting = (sessions: InboxAgent[], signed = false) => entry({ flow_step: 'start_work',
       start_sign_off: signed ? { session_id: 'start', linear_ticket_due: false } : null }, sessions);
     const history = [...endedWithNoHandoff('start', 'start_work', 'rerun'),
@@ -513,13 +513,70 @@ describe("the Start card's run again", () => {
     expect(startCard(reviewing([startWork, doneBuild, doneReview, again]), history)).toBeNull();
   });
 
-  it("starts Start work again on a work item with no kind, which has no agent after it", () => {
+  it("starts Plan again on a work item with no kind, which has no agent after it", () => {
     const kindless = (sessions: InboxAgent[]) => entry({ work_kind: null, flow_step: 'start_work' }, sessions);
     expect(startCard(kindless([startWork]), [...endedWithNoHandoff('start', 'start_work', 'rerun'),
       ...handoffAsk('start', 'next-2', 'start_work', 'next', 'start', 'not_now')]))
       .toEqual({ kind: 'again', current: expect.objectContaining({ session_id: 'start' }), start: 'start_work' });
     expect(startCard(kindless([startWork]), [])).toBeNull();
     expect(startCard(kindless([startWork]), signOff('start', 'so-1', 'sign_off'))).toBeNull();
+  });
+});
+
+/* A skill's own stop, which the agent reports with a summary and the user
+   approves with Continue. The route refuses the agent after it as
+   skill_stop_due until then. */
+describe('the Start card while a declared stop waits for the user', () => {
+  const steps = [{ id: 'plan', label: null, kind: 'stop' }, { id: 'risks', label: 'Risks', kind: 'stop' }, { id: 'code', label: null, kind: 'work' },
+    { id: 'demo', label: 'Demo', kind: 'stop' }, { id: 'sign_off', label: null, kind: 'stop' }] as const;
+  const declaring = { ...doneBuild, stage_steps: steps };
+  const card = (build: InboxAgent, events: WorkItemEvent[], openAsks: FactoryAsk[] = []) => startCard(entry({}, [startWork, build], openAsks), events);
+  const stopAsk = (step: string, askId: string) => event('ask.opened', 'build', { ask_id: askId, kind: 'skill_stop', skill_step_id: step });
+  const approved = (step: string) => [stopAsk(step, 'stop-' + step),
+    event('ask.answered', 'build', { ask_id: 'stop-' + step, decision: 'continue_step' })];
+  const again = { kind: 'again', current: expect.objectContaining({ session_id: 'build' }), start: 'build', stepDue: true };
+
+  it('runs a done agent again, not the agent after it, until the user approved each stop, reported or not', () => {
+    expect(card(declaring, [])).toEqual(again);
+    expect(card(declaring, approved('risks'))).toEqual(again);
+    expect(card(declaring, [...approved('risks'), ...approved('demo')])).toEqual(expect.objectContaining({ kind: 'next', start: 'review' }));
+  });
+
+  /* Closing the work item withdraws the stop and ends the agent with no ended
+     card, and reopening it brings the done agent back. */
+  it('runs the agent again on a reopened work item whose close withdrew the stop', () => {
+    const history = [...approved('risks'), stopAsk('demo', 'stop-demo'), event('ask.withdrawn', 'build', { ask_id: 'stop-demo', reason: 'closed' })];
+    expect(card(declaring, history)).toEqual(again);
+  });
+
+  it('counts a stop approved in the attempt that the agent continues', () => {
+    expect(card({ ...declaring, approved_stops: ['risks'] }, [])).toEqual(again);
+    expect(card({ ...declaring, approved_stops: ['risks', 'demo'] }, [])).toEqual(expect.objectContaining({ kind: 'next', start: 'review' }));
+  });
+
+  it('names the step on an agent that ended without a hand-off, once its ended card closed', () => {
+    const history = [...endedWithNoHandoff('build', 'build', 'rerun'), ...handoffAsk('build', 'next-2', 'build', 'next', 'build', 'not_now')];
+    expect(card(declaring, history)).toEqual(again);
+    expect(card(declaring, [...history, ...approved('risks'), ...approved('demo')])).toEqual(expect.objectContaining({ kind: 'next', start: 'review' }));
+  });
+
+  /* A Plan that runs again goes on with an earlier Plan's signed draft and
+     keeps the approvals given on the way there. A stop that it reported again,
+     or that nobody approved, waits for the user. */
+  it('offers Build beside a Plan that goes on with a signed draft once each stop is approved and none is open', () => {
+    const plan = { ...idlePlan, stage_steps: [{ id: 'ux', label: 'Design', kind: 'stop' }, { id: 'sign_off', label: null, kind: 'stop' }] as const };
+    const planning = (firstPlan: string[], openAsks: FactoryAsk[] = []) => startCard(entry({ flow_step: 'start_work',
+      start_sign_off: { session_id: 'plan', linear_ticket_due: false } },
+    [{ ...plan, session_id: 'first-plan', group: 'ended', state: 'done', approved_stops: firstPlan }, plan], openAsks), []);
+    expect(planning(['ux'])).toEqual(expect.objectContaining({ kind: 'next', start: 'build', signedOff: true }));
+    expect(planning(['ux'], [ask('stop-ux', { kind: 'skill_stop', skill_step_id: 'ux', session_id: 'plan', work_item_id: ID })])).toBeNull();
+    expect(planning([])).toBeNull();
+  });
+
+  it("offers the next agent as before when the skill declares work steps alone, or the stops are Factory's own", () => {
+    for (const stage_steps of [undefined, [steps[0], { id: 'risks', label: 'Risks', kind: 'work' }, steps[4]] as const]) {
+      expect(card({ ...doneBuild, stage_steps }, [])).toEqual(expect.objectContaining({ kind: 'next', start: 'review' }));
+    }
   });
 });
 
@@ -639,7 +696,7 @@ describe('signOffAgent', () => {
     expect(signOffAgent(entry({ work_kind: 'general', flow_step: 'answer' }, [startWork, answer]), [])).toBeNull();
   });
 
-  it("names Start work only while it has Cowork's tools", () => {
+  it("names Plan only while it has Cowork's tools", () => {
     const withTools = agent('start', ID, { name: 'Start work', flow_agent: 'start_work' });
     expect(signOffAgent(entry({ flow_step: 'start_work' }, [withTools]), [])?.session_id).toBe('start');
     expect(signOffAgent(entry({ flow_step: 'start_work' }, [{ ...withTools, tools_cause: 'sideload_flags' }]), [])).toBeNull();

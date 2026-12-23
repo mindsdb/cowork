@@ -41,7 +41,8 @@
  * The Repositories row lists the work item's repositories, which the user can
  * change before Start (StartCardRepositories). Each change saves at once,
  * which reopens the ask with the new ones, and a Start clicked meanwhile goes
- * to the reopened ask. With no repository left, Start stays off.
+ * to the reopened ask. With no repository left, Start stays off. It stays off
+ * too while the picks can't be read, and the card says so with a Retry.
  *
  * A to-do's page shows the same card before the to-do has an ask (`ask` is
  * null). Its picks and repositories stay on the card, and its Start turns the
@@ -90,7 +91,7 @@ import { StartRequestError } from '../start/startRequest';
 import { NameFirstAgentContext } from './firstAgentName';
 import { openingKind, type InboxWorkItem } from './inboxModel';
 import { REOPEN_WAIT_MS, reopenedSince, type AwaitedReopen } from './startCardReopen';
-import { StartCardRepositories, useStartCardRepositories } from './StartCardRepositories';
+import { isSuggestedRepository, StartCardRepositories, useStartCardRepositories } from './StartCardRepositories';
 import './prepared-start-card.css';
 
 /* Whether `ask` is a new work item's own first start, open with no go and no
@@ -225,7 +226,8 @@ export function PreparedStartCard({ ask, item, source, workItemMode, live, revea
   const agent = writer('writers.' + flowAgent);
   const claude = factoryLaunch.supportsHostedClaude();
   const engine = factoryLaunch.supportsEngine?.() === true;
-  const row = useStartPrefill(item.project_id, kind, own.rowHarness ?? (engine ? undefined : 'claude_code'), { serviceOnly: engine && !claude }).opening;
+  const prefill = useStartPrefill(item.project_id, kind, own.rowHarness ?? (engine ? undefined : 'claude_code'), { serviceOnly: engine && !claude });
+  const row = prefill.opening;
   const levelsFor = (pick: FactoryStartPick) => startEffortLevels(pick, modelMeta);
   /* A recommended row shows as this card's menus offer it, as in the Start box. */
   const rowPick: FactoryStartPick | null = useOpeningPick(row ? {
@@ -280,7 +282,7 @@ export function PreparedStartCard({ ask, item, source, workItemMode, live, revea
   const kindTagged = suggestedKind !== null && kind === suggestedKind;
   const suggestedRepositories = suggestion?.repositories ?? [];
   const suggests = kindTagged || Boolean(holds?.model) || Boolean(holds?.effort)
-    || repositories.chosen.some(repository => suggestedRepositories.includes(repository.resource_id));
+    || repositories.chosen.some(repository => isSuggestedRepository(repository, suggestedRepositories));
   /* A to-do's first ask waits on the user, as every first start's does. */
   const tag = ask ? autoTagKind(ask, workItemMode) : workItemMode === 'auto' ? 'waits' : null;
   const busy = start.busy || starting;
@@ -474,6 +476,9 @@ export function PreparedStartCard({ ask, item, source, workItemMode, live, revea
     {/* The branch line where the start makes or takes a branch, the permission line while the card knows the Mode or a
         settings file stops Start, and any note that warns or blocks Start. */}
     <div className="factory-wi-prepared__notes">
+      {/* While the stream is down, the page says Factory is reconnecting. */}
+      {prefill.failed && live && <p role="alert" className="factory-start__picks-failed">{factory('startBox.prefillUnavailable')}{' '}
+        <Button variant="link" onClick={prefill.retry}>{factory('startBox.retry')}</Button></p>}
       {repositories.blocksStart && <p role="note">{factory('worktree.refused.noRepository')}</p>}
       {repositories.error && <p role="alert">{repositories.error}</p>}
       {autoClick && <p role="note">{factory('launch.refusals.go_auto_skips_asks')}</p>}
