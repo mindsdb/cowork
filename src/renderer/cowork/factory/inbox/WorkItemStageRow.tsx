@@ -28,9 +28,9 @@
  * - Hand-off, while a sign-off ask waits: the stage's name, then the
  *   hand-off line (the done steps, then the waiting Sign-off step). A
  *   sign-off that says what its answers lead to (`handoff.then`) ends the
- *   line with its hand-off controls, "Revise plan · Stop here | Claude ·
- *   Opus 5.5 · High ▾ | Start build ⌘↵", which the host's cards (`answers`)
- *   draw there (StageLine), and its Sign-off step opens its Details. Where
+ *   line with its hand-off controls, "Revise plan, Claude · Opus 5.5 ·
+ *   High ▾ | Start build ⌘↵, ⋯", which the host's cards (`answers`) draw
+ *   there (StageLine), and its Sign-off step opens its Details. Where
  *   the line has no room for the folded steps and the controls, the
  *   controls wrap under it, at its end. Any other sign-off's row sits under
  *   the line, and its Sign-off step goes to that row.

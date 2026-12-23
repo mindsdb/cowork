@@ -1026,6 +1026,53 @@ describe("a sign-off's row that says what it leads to", () => {
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('plan', { decision: 'send_back', opened_seq: 16, note: 'Name the audience.' });
   });
 
+  /* happy-dom lays nothing out, so the widths come from here: the other
+     buttons take 248px of `line` once the picks pill gives all of its room. */
+  describe('in a row too narrow for Revise plan', () => {
+    const WIDTHS: [string, number][] = [['.factory-ask__next-picks', 200], ['.factory-ask__way-forward', 420], ['.btn.icon', 28]];
+    let line = 0;
+    beforeEach(() => {
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => line);
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        return new DOMRect(0, 0, WIDTHS.find(([part]) => this.matches(part))?.[1] ?? 0, 28);
+      });
+    });
+
+    it('keeps Revise plan in the row where it has room', async () => {
+      line = 296;
+      render(page([planSignOff()]));
+      const row = askRow(/Add retry to the sync job$/);
+      await within(row).findByRole('button', { name: /’s picks: / });
+      expect(within(row).getByRole('button', { name: 'Revise plan' })).toBeVisible();
+      expect((await openMore(row)).getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Stop here', 'Details']);
+    });
+
+    it('puts Revise plan first in ⋯, where it opens Details on its note, and there too', async () => {
+      line = 290;
+      const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => {});
+      render(page([planSignOff()], onAnswer));
+      const row = askRow(/Add retry to the sync job$/);
+      await within(row).findByRole('button', { name: /’s picks: / });
+      await waitFor(() => expect(within(row).queryByRole('button', { name: 'Revise plan' })).toBeNull());
+      expect((await openMore(row)).getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Revise plan', 'Stop here', 'Details']);
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Revise plan' }));
+      const details = await screen.findByRole('dialog');
+      const note = within(details).getByRole('textbox', { name: 'Note for Plan' });
+      await waitFor(() => expect(note).toHaveFocus());
+      /* The popup's own row is as narrow, and its item says what the note needs. */
+      const foot = details.querySelector<HTMLElement>('.factory-ask-details__actions')!;
+      expect(within(foot).queryByRole('button', { name: 'Revise plan' })).toBeNull();
+      const revise = (await openMore(foot)).getByRole('menuitem', { name: /^Revise plan/ });
+      expect(revise).toHaveAttribute('aria-disabled', 'true');
+      expect(revise).toHaveTextContent('Revise planWrite a note first.');
+      await userEvent.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+      await userEvent.type(note, 'Name the audience.');
+      await pickMore('Revise plan', foot);
+      expect(onAnswer).toHaveBeenCalledExactlyOnceWith('plan', { decision: 'send_back', opened_seq: 16, note: 'Name the audience.' });
+    });
+  });
+
   it("closes Revise plan's popover on Escape and on a press outside, and keeps the note it held", async () => {
     const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => {});
     render(page([planSignOff()], onAnswer));

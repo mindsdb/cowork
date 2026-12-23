@@ -5260,6 +5260,24 @@ describe('a send that stalled after it left the tray', () => {
     expect(coordinatorBring.bring).toHaveBeenCalledExactlyOnceWith('auth', {}, expect.any(AbortSignal));
   });
 
+  it('says on the row that the coordinator starts, since the ⋯ menu closed on the move, and why each action waits', async () => {
+    coordinatorBring.read = { step: { kind: 'start' }, coordinator: null };
+    let started: (outcome: 'ready') => void = () => {};
+    coordinatorBring.bring.mockReturnValue(new Promise(resolve => { started = resolve; }));
+    trayTransfer.mockResolvedValue(QUEUED);
+    const { panel } = await sentTab({ sends: [sendRow('s1', 'needs_attention', 1, { reason: 'writer_ended', to: 'writer' })], coordinator: null });
+    const row = rowOf(panel, 's1');
+    expect(within(row).queryByText('Starting the coordinator…')).toBeNull();
+    await pickMore('Send to the coordinator', row);
+    expect(await within(row).findByText('Starting the coordinator…')).toBeVisible();
+    const items = (await openMore(row)).getAllByRole('menuitem');
+    expect(items.map(item => item.textContent)).toEqual(['Starting the coordinator…', 'Back to tray'].map(label => label + 'Waits for the last action to finish.'));
+    await userEvent.keyboard('{Escape}');
+    await act(async () => { started('ready'); });
+    await waitFor(() => expect(trayTransfer).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(within(rowOf(panel, 's1')).queryByText('Starting the coordinator…')).toBeNull());
+  });
+
   it('keeps a stalled send in place and says why when the coordinator it moves to doesn’t start', async () => {
     coordinatorBring.read = { step: { kind: 'start' }, coordinator: null };
     coordinatorBring.bring.mockResolvedValue('failed');
@@ -5602,6 +5620,9 @@ describe('a Proposed send, whose writer ended', () => {
     expect(row.queryByRole('button', { name: 'Reopen Build' })).toBeNull();
     expect(row.getByRole('button', { name: 'Send to the coordinator' })).toBeEnabled();
     if (at === 'go') expect(trayReopen).not.toHaveBeenCalled();
+    const reopen = (await openMore(rowOf(panel, 's1'))).getByRole('menuitem', { name: /^Reopen Build/ });
+    expect(reopen).toHaveAttribute('aria-disabled', 'true');
+    expect(reopen).toHaveTextContent('Reopen BuildBuild’s saved working folder is unavailable. Send your notes to the coordinator.');
   });
 
   it('moves focus to Sent when Send proposes reopening the writer', async () => {

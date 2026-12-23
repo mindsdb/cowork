@@ -118,9 +118,9 @@ function RestartRow({ ask, current, readKey, agentName, onOpenPage }: Props) {
   const note = card?.note ?? null;
   const failed = error && (error !== 'failed' ? agents('resumeNote.held.' + error, { agent: agentName }) : triedNote !== null && card && noteKey(card.note) !== triedNote ? t('coordinator.noteChanged') : t('coordinator.rowFailed'));
   /* The Terminal took nothing, so Open Terminal takes Leave it stopped's
-     place, and that goes in the ⋯ menu. */
+     place, and that goes in the ⋯ menu, where only a reconnect turns it off. */
   const held = card !== null && error !== null && error !== 'failed';
-  const leave = { label: t('coordinator.leaveStopped'), disabled: off || busy, onClick: () => {
+  const leave = { label: t('coordinator.leaveStopped'), disabled: off || busy, offReason: t('asks.reconnecting'), onClick: () => {
     setTriedNote(null);
     void act('cancel');
   } };
@@ -136,7 +136,7 @@ function RestartRow({ ask, current, readKey, agentName, onOpenPage }: Props) {
           className="factory-request-row__written" changedClassName="factory-request-row__changed" />
       </span></>}</>}
     note={failed && <span role="alert" className="factory-ask-row__note factory-request-row__failed">{failed}</span>}
-    actions={{ overflow: [held && leave, { label: t('coordinator.openNote'), disabled: !note || !onOpenPage, offReason: note ? undefined : t('coordinator.noNote'),
+    actions={{ overflow: [held && leave, onOpenPage && { label: t('coordinator.openNote'), disabled: !note, offReason: t('coordinator.noNote'),
       onClick: () => openCoordinatorNote(onOpenPage, note, ask.project_id, agents('resumeNote.note')) }] }}
     data={rowData(ask)}>
     {held ? <OpenHeldTerminal sessionId={card.session_id} /> : <Button size="sm" disabled={leave.disabled} onClick={leave.onClick}>{leave.label}</Button>}

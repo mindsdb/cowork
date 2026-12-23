@@ -1,4 +1,5 @@
 {
+  "actionBusy": "Attend la fin de la dernière action.",
   "search": {
     "label": "Rechercher dans Factory",
     "hint": "Recherchez des éléments de travail, des agents, des pages de la bibliothèque et des objets de messages.",
@@ -115,6 +116,7 @@
     "estimate": "{low} à {high} heures",
     "estimateOne": "{hours, plural, one {# heure} other {# heures}}",
     "noteLimit": "Utilisez au maximum 4 000 caractères.",
+    "noteFirst": "Écrivez d’abord une note.",
     "openWorkItem": "Ouvrir l’élément de travail",
     "invalidStartLine": "Modifiez la ligne de démarrage avant de lancer cet agent.",
     "ended": "{agent} a terminé sans passer le relais.",
@@ -851,8 +853,8 @@
       "none": "Aucun dossier supplémentaire. Les agents n’ont que leurs arbres de travail.",
       "loading": "Chargement des dossiers supplémentaires…",
       "loadFailed": "Impossible de charger les dossiers supplémentaires de ce projet.",
-      "add": "Ajouter un dossier supplémentaire",
-      "save": "Enregistrer les dossiers supplémentaires",
+      "add": "Ajouter un dossier",
+      "save": "Enregistrer les dossiers",
       "remove": "Retirer",
       "addAnyway": "Ajouter quand même",
       "dontAdd": "Ne pas ajouter",

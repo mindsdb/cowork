@@ -196,6 +196,9 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
   padding: 0;
   background: none;
 }
+/* In a card too narrow for both answers, the one beside the primary takes only
+   the room that the primary leaves, and its words end in an ellipsis. */
+.factory-ask .code-decision-tray__actions > .btn:not(.primary, .danger-solid, .icon) { flex: 1 1 0; min-width: 48px; max-width: max-content; }
 /* Under a card above its agent's Terminal, which takes the same answer. */
 .factory-ask__answer-below {
   margin: 6px 0 0;
@@ -783,11 +786,14 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 .factory-wi__strip .factory-ask-row[data-sent-back] > .factory-ask-row__controls { grid-row: 2; }
 /* An ask's buttons (AskButtons, HandOffActions), as the shared parts board's
    Button row draws them: at most two 28px buttons and the ⋯ menu, 6px apart
-   on one line at the row's end. No button shrinks but a hand-off's two: the
-   picks pill's words end in an ellipsis down to its minimum width, then
-   Revise's do, so the primary stays whole inside the row. */
+   on one line at the row's end. A hand-off's picks pill ends its words in an
+   ellipsis down to its minimum width, then Revise does, so the primary beside
+   them stays whole. In a row with no Revise the primary's words do, where the
+   longest ones, such as Italian's for a plan, have no room at 300px. */
 .factory-ask__buttons { display: flex; flex: 0 1 auto; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; max-width: 100%; }
 .factory-ask__buttons > .btn { flex: none; }
+.factory-ask__buttons > .btn.primary { flex: 0 1 auto; min-width: 0; }
+.factory-ask__buttons > .factory-ask__revise ~ .btn.primary { flex: none; }
 .factory-ask__buttons > .btn.factory-ask__revise { flex: 0 1 auto; min-width: 0; }
 /* Revise is quiet text in --ink-2. While its note's popover is open
    (RevisePopover), Button's own `toggle` fills it. */
@@ -833,6 +839,12 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
   font-weight: 500;
   white-space: nowrap;
 }
+/* With Revise in the ⋯ menu (useFolds), the pill takes only the room that the
+   primary leaves, down to 44px, and then the primary's words end in an
+   ellipsis, as Italian's longest do at 300px. */
+.factory-ask__buttons[data-folded] > .factory-ask__way-forward { display: inline-flex; min-width: 0; }
+.factory-ask__buttons[data-folded] > .factory-ask__way-forward > button.meta-pill.factory-ask__next-picks { flex: 1 1 0; min-width: 44px; max-width: max-content; }
+.factory-ask__buttons[data-folded] > .factory-ask__way-forward > .btn.primary { flex: 0 1 auto; min-width: 0; }
 .factory-ask__way-forward > button.meta-pill.factory-ask__next-picks:hover:not(:disabled) {
   background: color-mix(in srgb, var(--accent) 12%, transparent);
   color: var(--ink);
@@ -1229,7 +1241,7 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 }
 .factory-ask-details__text a { color: color-mix(in srgb, var(--accent) 65%, var(--ink)); text-decoration: none; }
 /* The card's action row at the popup's foot: the picks and the buttons
-   group (a refusal's fix, Not now and Start), or the card's own buttons. */
+   group (a refusal's fix or Not now, Start and ⋯), or the card's own buttons. */
 .factory-ask-details__actions {
   display: flex;
   flex: none;
@@ -1241,7 +1253,7 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
   color: var(--ink-3);
   font-size: 12px;
 }
-/* A start's fixes, Not now and Start: one group at the right of the foot,
+/* A start's fix or Not now, Start and ⋯: one group at the right of the foot,
    on the picks' line when both fit and on a line of its own when not. */
 .factory-ask-details__buttons {
   display: flex;

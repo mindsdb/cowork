@@ -84,7 +84,7 @@ export function cardActions(buttons: CardButton[] = []): ActionBarProps | null {
   return {
     primary,
     secondary,
-    overflow: rest.map((b) => ({ label: b.label, onClick: b.onClick, disabled: b.disabled || b.busy })),
+    overflow: rest.map((b) => ({ label: b.label, onClick: b.onClick, disabled: b.disabled || b.busy, offReason: b.offReason })),
   };
 }
 
