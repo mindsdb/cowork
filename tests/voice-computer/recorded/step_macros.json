@@ -133,7 +133,8 @@
   "search": {
    "cat": "E19",
    "params": {
-    "text": "string"
+    "text": "string",
+    "scope": "string? (direct_messages: the chat app's direct messages, opened before searching; absent = the app's own search)"
    }
   },
   "open_place": {
@@ -221,7 +222,8 @@
    "cat": "E30",
    "params": {
     "what": "string? (absent = the selection or the last object)",
-    "to": "string"
+    "to": "string",
+    "amount": "bit|some|lot? (a divider moved left or right: how far, from the words)"
    }
   },
   "dialog": {
