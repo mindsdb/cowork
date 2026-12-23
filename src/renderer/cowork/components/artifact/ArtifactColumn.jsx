@@ -6,7 +6,7 @@
 // the preview. Only mtime and title come from the listed card, and only when
 // its mtime is higher: the pane writes client-side mtimes after its own
 // changes, and the listed card can name another file or a longer id.
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import SideColumn from '../layout/SideColumn';
 import { ArtifactPane } from './ArtifactPane';
 import { artifactIdentity } from '../../lib/artifactIdentity';
@@ -24,7 +24,15 @@ export default function ArtifactColumn({
   const { t } = useTranslation('artifacts');
   const { item, openSeq } = side;
   const identity = artifactIdentity(item.artifact);
-  const listed = useArtifactCardById(identity || '');
+  const listedNow = useArtifactCardById(identity || '');
+  // The last listed card stays in use when the store drops it (a delete, a
+  // change of scope): going back to the older mtime would reload the preview,
+  // and a failed load would replace what the pane says about the delete.
+  const [lastListed, setLastListed] = useState({ openSeq, card: listedNow });
+  if (lastListed.openSeq !== openSeq || (listedNow && listedNow !== lastListed.card)) {
+    setLastListed({ openSeq, card: listedNow });
+  }
+  const listed = listedNow || (lastListed.openSeq === openSeq ? lastListed.card : null);
   const artifact = useMemo(() => {
     const base = item.artifact;
     if (!listed || !(Number(listed.mtime) > Number(base.mtime || 0))) return base;

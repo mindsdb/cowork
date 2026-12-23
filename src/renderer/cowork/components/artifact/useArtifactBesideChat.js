@@ -14,14 +14,16 @@ const FIXED_FIELDS = ['id', 'stableId', 'projectId', 'path'];
 
 /** @typedef {{ taskId: string, artifact: any, viewRequest: any, shareRequest: any, shareEntry: string, openSeq: number }} Item */
 
-export function useArtifactBesideChat({ taskId, enabled = true }) {
+/** `renamedFrom`: the id this chat had before the server gave it its own. */
+export function useArtifactBesideChat({ taskId, renamedFrom = null, enabled = true }) {
   const [state, setState] = useState(/** @type {Item | null} */ (null));
   // Reset while rendering, not in an effect: a stale item must not reappear
   // when the person returns to this chat.
   const [stateTaskId, setStateTaskId] = useState(taskId);
   if (stateTaskId !== taskId) {
     setStateTaskId(taskId);
-    setState(null);
+    const renamed = renamedFrom != null && renamedFrom === stateTaskId;
+    setState((s) => (renamed && s ? { ...s, taskId } : null));
   }
   const item = state?.taskId === taskId ? state : null;
   const itemRef = useRef(/** @type {Item | null} */ (item));

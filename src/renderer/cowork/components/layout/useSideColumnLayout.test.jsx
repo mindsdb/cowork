@@ -24,6 +24,13 @@ describe('useSideColumnLayout', () => {
     expect(result.current.expanded).toBe(false);
   });
 
+  it('stays expanded when the chat gets its server id', () => {
+    const { result, rerender } = setup({ taskId: 'tmp-1', occupied: true });
+    act(() => result.current.setExpanded(true));
+    rerender({ taskId: 'c1', renamedFrom: 'tmp-1', occupied: true });
+    expect(result.current.expanded).toBe(true);
+  });
+
   it('starts another chat collapsed and keeps the share', () => {
     const { result, rerender } = setup();
     act(() => { result.current.setExpanded(true); result.current.setShare(0.5); result.current.setResizing(true); });

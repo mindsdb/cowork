@@ -84,6 +84,7 @@ import { usePreviewFit } from './usePreviewFit';
 import { loadHtmlPreview, usesDraftLink, withdrawDraftLinks } from './htmlPreviewSource';
 import { usePreviewCheckTarget } from './usePreviewCheckTarget';
 import { usePreviewReloadTransition } from './usePreviewReloadTransition';
+import { useTypingKeptOnReload } from './useTypingKeptOnReload';
 import { useViewerLayers } from './useViewerLayers';
 import { ViewerModeRail } from './ViewerModeRail';
 import { useOriginChatAction } from './useOriginChatAction';
@@ -1274,9 +1275,11 @@ export function ArtifactPane({
   const onEditorView = useCallback((view) => { editorViewRef.current = view; }, []);
   useEffect(() => { editorViewRef.current = null; }, [artifact?.id, artifact?.path]);
   const sourceOnRef = useRef(false);
+  const keepTyping = useTypingKeptOnReload(iframeRef, iframeReady);
   const keepPreviewPlace = useCallback(() => {
+    keepTyping();
     keepPlace(sourceOnRef.current ? editorViewRef.current : null);
-  }, [keepPlace]);
+  }, [keepPlace, keepTyping]);
   const reloadKeepingPlace = useCallback(() => {
     keepPreviewPlace();
     reloadPreview();

@@ -4,7 +4,8 @@
 // so the column never commits empty and keeps its expanded state.
 import { useCallback, useState } from 'react';
 
-export function useSideColumnLayout({ taskId, occupied }) {
+/** `renamedFrom`: the id this chat had before the server gave it its own. */
+export function useSideColumnLayout({ taskId, renamedFrom = null, occupied }) {
   // null until the person drags the divider (docLayout holds the default).
   const [share, setShare] = useState(/** @type {number | null} */ (null));
   const [expanded, setExpanded] = useState(false);
@@ -12,7 +13,8 @@ export function useSideColumnLayout({ taskId, occupied }) {
   const [seen, setSeen] = useState({ taskId, occupied });
   if (seen.taskId !== taskId || seen.occupied !== occupied) {
     setSeen({ taskId, occupied });
-    if (seen.taskId !== taskId) {
+    const renamed = renamedFrom != null && renamedFrom === seen.taskId;
+    if (seen.taskId !== taskId && !renamed) {
       setExpanded(false);
       setResizing(false);
     } else if (!occupied) {

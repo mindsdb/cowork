@@ -2929,7 +2929,7 @@ export default function ChatView({
   const isStreaming = task.messages.some((m) => m.role === '_streaming');
   // The chat's right-hand column holds a doc or an artifact, never both. A
   // comparison pane has no column: its cards keep the modal viewer.
-  const artifactSide = useArtifactBesideChat({ taskId: task?.id, enabled: !pane });
+  const artifactSide = useArtifactBesideChat({ taskId: task?.id, renamedFrom: task?.renamedFrom, enabled: !pane });
   const artifactItemRef = useRef(null);
   useInsertionEffect(() => {
     artifactItemRef.current = artifactSide.item;
@@ -2942,7 +2942,7 @@ export default function ChatView({
   });
   const sideOpen = !!(docSide.doc || artifactSide.item);
   const sideInGrid = sideOpen && !isNarrow;
-  const sideLayout = useSideColumnLayout({ taskId: task?.id, occupied: sideOpen });
+  const sideLayout = useSideColumnLayout({ taskId: task?.id, renamedFrom: task?.renamedFrom, occupied: sideOpen });
   // Every doc and artifact open goes through these, so the shown artifact's
   // unsaved-text guard runs first, and the doc closes only once it lets go.
   // A floating rail closes too: it would cover what it put in the column.
@@ -2957,17 +2957,16 @@ export default function ChatView({
       onLeft: docSide.doc ? () => docSide.close({ dismiss: false }) : undefined,
     });
   };
-  // Never both in one commit; should it happen, the artifact keeps the column.
-  useEffect(() => {
-    if (artifactSide.item && docSide.doc) docSide.close({ dismiss: false });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [artifactSide.item, docSide.doc]);
   // A doc or an artifact the app brought this chat up for ("Edit with agent",
   // Open chat from the library) opens beside it, once.
   const entryRef = useRef(null);
   useInsertionEffect(() => {
-    entryRef.current = { openDocInColumn, openArtifactInColumn };
+    entryRef.current = { openDocInColumn, openArtifactInColumn, closeDoc: docSide.close };
   });
+  // Never both in one commit; should it happen, the artifact keeps the column.
+  useEffect(() => {
+    if (artifactSide.item && docSide.doc) entryRef.current.closeDoc({ dismiss: false });
+  }, [artifactSide.item, docSide.doc]);
   useEffect(() => {
     if (!dockItem) return;
     if (isDocArtifact(dockItem.artifact)) entryRef.current.openDocInColumn(dockItem.artifact, { tabId: dockItem.tabId });

@@ -83,6 +83,19 @@ describe('useArtifactBesideChat', () => {
     expect(result.current.item).toBeNull();
   });
 
+  it('keeps the artifact when the chat gets its server id, and still drops it for another chat', () => {
+    const { result, rerender } = setup('tmp-1');
+    act(() => result.current.open(A));
+    const seq = result.current.openSeq;
+    rerender({ taskId: 'c1', renamedFrom: 'tmp-1' });
+    expect(result.current.item).toMatchObject({ taskId: 'c1', artifact: A });
+    expect(result.current.openSeq).toBe(seq);
+    act(() => result.current.open(A, { share: true }));
+    expect(result.current.item.shareRequest).toEqual({});
+    rerender({ taskId: 'c2', renamedFrom: 'tmp-2' });
+    expect(result.current.item).toBeNull();
+  });
+
   it('keeps an item opened by an effect of the commit that switches chats', () => {
     const { result, rerender } = renderHook(({ taskId }) => {
       const side = useArtifactBesideChat({ taskId });
