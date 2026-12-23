@@ -181,6 +181,13 @@ export function ProjectSettingsModal({
   // Offer the setting only where a task can choose, as the composer does.
   const [workspaceModeChoice, setWorkspaceModeChoice] = useState(false);
   const [error, setError] = useState('');
+  /* A refused save's message ends the long body, out of sight of the button
+     that asked for the save, so each refusal scrolls the body down to it. */
+  const [refusedSaves, setRefusedSaves] = useState(0);
+  const settingsNode = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (refusedSaves) settingsNode.current?.scrollIntoView?.({ block: 'end' });
+  }, [refusedSaves]);
   const [settingsConflict, setSettingsConflict] = useState(false);
   const [reloadCount, setReloadCount] = useState(0);
   const savedResources = useRef<ProjectResource[]>([]);
@@ -497,6 +504,7 @@ export function ProjectSettingsModal({
         setError(t('factory:repositories.dialog.settingsChanged'));
         window.dispatchEvent(new Event('anton:projects-changed'));
       } else setError(reason instanceof Error ? reason.message : t('projectSettings.errors.save'));
+      setRefusedSaves((count) => count + 1);
     } finally {
       setPlaybookBusy(false);
       setSkillsSaving(false);
@@ -535,7 +543,7 @@ export function ProjectSettingsModal({
       />
       <ModalBody>
         <span ref={bodyStart} aria-hidden="true" className="block h-0" />
-        <div className="code-project-settings">
+        <div ref={settingsNode} className="code-project-settings">
           <Field label={t('projectSettings.name')} heading>
             <Input value={name} onChange={setName} placeholder="atlas" spellCheck={false} autoFocus />
           </Field>
