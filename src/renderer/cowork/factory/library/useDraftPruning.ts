@@ -6,9 +6,9 @@ import { readPage, type PageSummary } from './pages';
  * Drops the stored drafts of the pages the project no longer holds, after
  * each list read (`listRead`). `lists` holds every page that read gave: the
  * main list's listed, archived and reminded pages, and the folder group's
- * loaded pages. While the project's own Library folder holds no page
- * (`partial` false), that is every page the project has, so a draft whose
- * page it lacks goes at once, as it always did. Otherwise a page it lacks may
+ * loaded pages. While the project's own Library folder holds no note
+ * (`partial` false), that is every page with text the project has, so a draft
+ * whose page it lacks goes at once, as it always did. Otherwise a page it lacks may
  * sit in a folder the list hasn't opened. Such a page is read on its own,
  * once while the list stays open, and its draft goes only when that read
  * finds no page and the next list read still lacks it, so a page archived

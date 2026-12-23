@@ -96,14 +96,16 @@
     "plans": "Plans",
     "answers": "Answers",
     "projectNotes": "Project notes",
-    "sources": "Sources"
+    "sources": "Sources",
+    "images": "Images"
   },
   "kind": {
     "findings": "Finding",
     "plans": "Plan",
     "answers": "Answer",
     "projectNotes": "Project notes",
-    "sources": "Source"
+    "sources": "Source",
+    "images": "Image"
   },
   "writers": {
     "start_work": "Plan",

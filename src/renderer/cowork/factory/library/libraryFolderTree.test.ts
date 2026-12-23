@@ -6,18 +6,18 @@ import type { LoadedLevel } from './useLibraryPages';
 const page = (page_id: string, path: string, read = true) =>
   ({ page_id, path, read_at: read ? '2026-12-01T00:00:00Z' : null }) as PageSummary;
 function loaded(dir: string, level: Partial<FolderLevel>, pages: PageSummary[] = [], next: string | null = null): [string, LoadedLevel] {
-  const full: FolderLevel = { dir, folder_name: 'notes', total: 0, unread: 0, away: false, folders: [], pages, next, ...level };
-  return [dir, { level: full, pages, next, read: 1 }];
+  const full: FolderLevel = { dir, folder_name: 'notes', total: 0, unread: 0, images: 0, away: false, folders: [], pages, next, ...level };
+  return [dir, { kind: 'source', level: full, pages, next, read: 1 }];
 }
 const keys = (rows: FolderTreeRow[]) => rows.map(row => `${row.depth}:${row.key}`);
 const root = loaded('', {
   total: 6, unread: 2,
-  folders: [{ name: 'design', path: 'design', total: 2, unread: 0 }, { name: 'reports', path: 'reports', total: 3, unread: 2 }],
+  folders: [{ name: 'design', path: 'design', total: 2, unread: 0, images: 0 }, { name: 'reports', path: 'reports', total: 3, unread: 2, images: 0 }],
 }, [page('top', 'top.md')]);
 
 it('draws each level\'s folders, then each open folder\'s rows under it, then the level\'s own files', () => {
   const levels = new Map([root, loaded('reports', {
-    total: 3, unread: 2, folders: [{ name: '2026', path: 'reports/2026', total: 1, unread: 1 }],
+    total: 3, unread: 2, folders: [{ name: '2026', path: 'reports/2026', total: 1, unread: 1, images: 0 }],
   }, [page('r1', 'reports/one.md', false), page('r2', 'reports/two.md')], 'next-1')]);
   const rows = folderTreeRows({ levels, open: new Set(['reports']), shows: () => true, unreadOnly: false });
   expect(keys(rows)).toEqual([

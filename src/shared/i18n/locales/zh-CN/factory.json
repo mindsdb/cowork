@@ -897,7 +897,8 @@
         "reasons": {
           "tooLarge": "超过 {limit} MB",
           "unreadable": "Cowork 无法读取",
-          "name": "Cowork 无法使用其名称"
+          "name": "Cowork 无法使用其名称",
+          "tooManyImages": "超过 {limit, number} 张图片的上限"
         },
         "showAll": "显示全部 {count, number} 个",
         "title": "Cowork 未列出的 Markdown 文件",
@@ -2191,6 +2192,7 @@
         "answers": "来自回答 {title}",
         "projectNotes": "来自项目笔记 {title}",
         "sources": "来自来源 {title}",
+        "images": "来自图片 {title}",
         "other": "来自页面 {title}"
       },
       "onWorkItem": "{source} · 工作项：{workItem}"

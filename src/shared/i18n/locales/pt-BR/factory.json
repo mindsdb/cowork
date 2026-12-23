@@ -897,7 +897,8 @@
         "reasons": {
           "tooLarge": "tem mais de {limit} MB",
           "unreadable": "o Cowork não consegue lê-lo",
-          "name": "o Cowork não consegue usar o nome dele"
+          "name": "o Cowork não consegue usar o nome dele",
+          "tooManyImages": "ultrapassa o limite de {limit, number} imagens"
         },
         "showAll": "Mostrar todos os {count, number}",
         "title": "Arquivos Markdown que o Cowork não listou",
@@ -2191,6 +2192,7 @@
         "answers": "Da resposta {title}",
         "projectNotes": "Da nota do projeto {title}",
         "sources": "Da fonte {title}",
+        "images": "Da imagem {title}",
         "other": "Da página {title}"
       },
       "onWorkItem": "{source} · em {workItem}"

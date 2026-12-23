@@ -961,7 +961,8 @@
         "reasons": {
           "tooLarge": "{limit} MB を超えています",
           "unreadable": "Cowork が読み取れません",
-          "name": "Cowork がこの名前を使えません"
+          "name": "Cowork がこの名前を使えません",
+          "tooManyImages": "画像の上限{limit, number}件を超えています"
         },
         "showAll": "{count, number}件をすべて表示",
         "title": "Cowork が一覧に追加しなかった Markdown ファイル",
@@ -2191,6 +2192,7 @@
         "answers": "回答「{title}」から",
         "projectNotes": "プロジェクトノート「{title}」から",
         "sources": "資料「{title}」から",
+        "images": "画像「{title}」から",
         "other": "ページ「{title}」から"
       },
       "onWorkItem": "{source} · 作業項目: {workItem}"

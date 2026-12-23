@@ -12,7 +12,7 @@ const WORK_KIND_NAMES: Record<WorkKind, string> = {
   architecture: 'Architecture', general: 'General',
 };
 const LIBRARY_GROUP_NAMES: Record<LibraryGroup, string> = {
-  findings: 'Finding', plans: 'Plan', answers: 'Answer', projectNotes: 'Project notes', sources: 'Source',
+  findings: 'Finding', plans: 'Plan', answers: 'Answer', projectNotes: 'Project notes', sources: 'Source', images: 'Image',
 };
 
 /* The chip is the plain chip, with its icon in the muted ink and no color class. */
@@ -33,10 +33,10 @@ describe('WorkKindChip', () => {
     expect(screen.getByText(`Kind: ${WORK_KIND_NAMES[kind]}`)).toHaveClass('sr-only');
   });
 
-  it('gives each of the thirteen kinds of work and the five Library kinds its own icon', () => {
+  it('gives each of the thirteen kinds of work and the six Library kinds its own icon', () => {
     const icons = [...WORK_KINDS.map(kind => WORK_KIND_ICONS[kind]), ...groups.map(group => LIBRARY_KIND_ICONS[group])];
-    expect(icons).toHaveLength(18);
-    expect(new Set(icons).size).toBe(18);
+    expect(icons).toHaveLength(19);
+    expect(new Set(icons).size).toBe(19);
   });
 });
 

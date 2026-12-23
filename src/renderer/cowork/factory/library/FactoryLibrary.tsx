@@ -198,9 +198,13 @@ function countLabel(count: number): string {
   return count.toLocaleString(currentLocale());
 }
 
+/* The kind pills the list draws. Images have their group (libraryKinds) and no
+   pill: the list reads its folder group for notes alone. */
+const PILL_GROUPS = groups.filter(group => group !== 'images');
+
 /* How many of the pages each kind pill holds, in one pass. */
 function countByGroup(pages: readonly PageSummary[]): Record<LibraryGroup, number> {
-  const counts: Record<LibraryGroup, number> = { findings: 0, plans: 0, answers: 0, projectNotes: 0, sources: 0 };
+  const counts: Record<LibraryGroup, number> = { findings: 0, plans: 0, answers: 0, projectNotes: 0, sources: 0, images: 0 };
   for (const page of pages) {
     const group = pageGroup(page.kind);
     if (group) counts[group] += 1;
@@ -507,7 +511,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
   const focusedRow = useFocusFallback(() => focusLibraryHeading(list.current));
   const returnFocusId = useRef<string | null>(null);
   const location = history.at(-1);
-  const { pages, listing, trash, waiting, tree, treePages, moving, move, written, trayChanges, epoch, loading, error, stale, loadedAt, retry, invalidate, watcherStopped, fileRead, listRead } =
+  const { pages, listing, trash, waiting, tree, folder, treePages, moving, move, written, trayChanges, epoch, loading, error, stale, loadedAt, retry, invalidate, watcherStopped, fileRead, listRead } =
     useLibraryPages(projectId, listen, location?.unlisted?.project_id);
   /* The project's own Library folder's root, once the list has read it. */
   const root: LoadedLevel | undefined = tree.levels.get('');
@@ -515,8 +519,9 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
      included, proves gone a page it no longer holds, and that page's stored
      draft goes. The pills and the filters never narrow it. The folder
      group's pages load a folder at a time, so a page none of the reads
-     holds is checked on its own first (useDraftPruning). */
-  useDraftPruning(projectId, listRead, [pages, trash, waiting, treePages], (root?.level.total ?? 0) > 0);
+     holds is checked on its own first (useDraftPruning). `folder` counts the
+     notes, which alone have drafts, whichever kind the folder group shows. */
+  useDraftPruning(projectId, listRead, [pages, trash, waiting, treePages], (folder?.total ?? 0) > 0);
   const [waitingOpen, setWaitingOpen] = useState(false);
   const [trashOpen, setTrashOpen] = useState(false);
   const waitingView = waitingOpen && !trashOpen;
@@ -1224,7 +1229,7 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
         {addToLibrary}
       </>}>
         <ViewPill value="all" count={countLabel(countedPages.length + folderCounted)} disabled={kindPillDisabled('all')}>{t('kinds.all')}</ViewPill>
-        {groups.map(group => <ViewPill key={group} value={group} disabled={kindPillDisabled(group)}
+        {PILL_GROUPS.map(group => <ViewPill key={group} value={group} disabled={kindPillDisabled(group)}
           count={countLabel(pillCounts[group] + (group === 'sources' ? folderCounted : 0))}>{t('kinds.' + group)}</ViewPill>)}
         <ViewPill value="archived" count={countLabel(archivedCount)}>{t('archived.tab')}</ViewPill>
       </PillsRow>

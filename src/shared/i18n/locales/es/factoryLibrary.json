@@ -96,14 +96,16 @@
     "plans": "Planes",
     "answers": "Respuestas",
     "projectNotes": "Notas del proyecto",
-    "sources": "Fuentes"
+    "sources": "Fuentes",
+    "images": "Imágenes"
   },
   "kind": {
     "findings": "Hallazgo",
     "plans": "Plan",
     "answers": "Respuesta",
     "projectNotes": "Notas del proyecto",
-    "sources": "Fuente"
+    "sources": "Fuente",
+    "images": "Imagen"
   },
   "writers": {
     "start_work": "Planificación",

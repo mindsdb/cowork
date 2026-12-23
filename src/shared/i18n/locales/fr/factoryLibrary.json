@@ -96,14 +96,16 @@
     "plans": "Plans",
     "answers": "Réponses",
     "projectNotes": "Notes du projet",
-    "sources": "Sources"
+    "sources": "Sources",
+    "images": "Images"
   },
   "kind": {
     "findings": "Constat",
     "plans": "Plan",
     "answers": "Réponse",
     "projectNotes": "Notes du projet",
-    "sources": "Source"
+    "sources": "Source",
+    "images": "Image"
   },
   "writers": {
     "start_work": "Planification",

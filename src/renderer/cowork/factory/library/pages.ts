@@ -3,7 +3,7 @@ import { FACTORY_LIBRARY_FOLDER_TREE_PATH, type FlowAgent, type TrayWriterContex
 import { shortWorkItemId } from '../../../../shared/factory-worktree';
 import { pagePathKey, samePagePath, type RelativePageTarget } from './relativePage';
 
-// The five Library tabs group the stored kinds. Some pages belong only to
+// The six Library tabs group the stored kinds. Some pages belong only to
 // their work item or session and are absent from the Library list.
 export const libraryKinds = {
   findings: ['findings', 'security', 'architecture'],
@@ -11,10 +11,18 @@ export const libraryKinds = {
   answers: ['answer', 'explainer', 'how_to'],
   projectNotes: ['readme', 'context', 'state', 'log', 'learned', 'bill_of_materials'],
   sources: ['source'],
+  images: ['image'],
 } as const;
 
 export type LibraryGroup = keyof typeof libraryKinds;
 export type PageKind = (typeof libraryKinds)[LibraryGroup][number] | 'note' | 'resume';
+
+/* The kinds a listing gives the files it finds in a project's own Library
+   folder: a Markdown file's and an image file's. Mirrors LISTED_FILE_KINDS in
+   cowork-server's cowork/factory/library_contracts.py. An image's page holds
+   no text and stays at `head_version` 0. */
+export const LISTED_FILE_KINDS = ['source', 'image'] as const satisfies readonly PageKind[];
+export type ListedFileKind = (typeof LISTED_FILE_KINDS)[number];
 
 /* The kinds an agent writes as its analysis, which "Update it with an agent"
    offers. Mirrors ANALYSIS_KINDS in cowork-server's
@@ -32,7 +40,7 @@ export function pageGroup(kind: string): LibraryGroup | undefined {
    lists them (cowork-server, cowork/factory/library_contracts.py). Every
    other kind (a work item's note, the project's README, Context, State and Log
    pages, and a resume card) stays in the Library. */
-export const DELETABLE_KINDS = [...ANALYSIS_KINDS, 'answer', 'source'] as const satisfies readonly PageKind[];
+export const DELETABLE_KINDS = [...ANALYSIS_KINDS, 'answer', 'source', 'image'] as const satisfies readonly PageKind[];
 
 export function isDeletable(kind: PageKind): boolean {
   return (DELETABLE_KINDS as readonly PageKind[]).includes(kind);
@@ -81,7 +89,8 @@ export interface PageSummary {
      version 1 by an outside writer (the library-unread-text marker). A list
      row may still say 0 after the page's read took version 1, so the page
      takes its version, its first version, its versions and its threads from
-     its detail (PageDetail.version), never from a list row. */
+     its detail (PageDetail.version), never from a list row. An image holds 0
+     for good, in its detail too. */
   head_version: number;
   updated_at: string;
   read_at: string | null;
@@ -367,43 +376,52 @@ export interface PageList {
 /* A folder inside a level of the project's own Library folder, as the
    Library list's folder group shows it folded (cowork-server's FolderNode,
    cowork/factory/library_contracts.py): its name as the disk spells it, its
-   path from the Library folder's root, and how many of the group's pages it
-   holds at any depth, and how many of those are unread. */
+   path from the Library folder's root, how many of the group's notes it
+   holds at any depth, how many of those are unread, and how many images it
+   holds at any depth. */
 export interface FolderNode {
   name: string;
   path: string;
   total: number;
   unread: number;
+  images: number;
 }
 
 /* One level of the project's own Library folder (cowork-server's
-   FolderLevel). The folder group holds the folder's listed Sources that
-   belong to no work item and wait for no reminder (isFolderTreePage).
-   `total` and `unread` count the level's pages at any depth, `folders` its
-   folders by name, and `pages` a part of its own files, unread first and
-   then the newest change first; `next` reads the part after it, and is null
-   after the last part. `folder_name` names the Library folder, and is null
-   for a project whose pages live in Cowork's data folder. `away` says the
-   folder isn't there, so each of its pages counts as missing. */
+   FolderLevel). The folder group holds the folder's listed Sources, its
+   notes, and its images that belong to no work item and wait for no reminder
+   (isFolderTreePage). `total` and `unread` count the level's notes at any
+   depth, and `images` its images, whichever kind the read asked for.
+   `folders` holds by name its folders with a page of the asked kind at any
+   depth, and `pages` a part of its own files of that kind, unread first and
+   then the newest change first; `next` reads the part after it, of the same
+   kind, and is null after the last part. `folder_name` names the Library
+   folder, and is null for a project whose pages live in Cowork's data folder.
+   `away` says the folder isn't there, so each of its pages counts as missing. */
 export interface FolderLevel {
   dir: string;
   folder_name: string | null;
   total: number;
   unread: number;
+  images: number;
   away: boolean;
   folders: FolderNode[];
   pages: PageSummary[];
   next: string | null;
 }
 
+function isListedFileKind(kind: PageKind): kind is ListedFileKind {
+  return (LISTED_FILE_KINDS as readonly PageKind[]).includes(kind);
+}
+
 /* Whether the Library list shows the page in the folder group, not in the
-   main list: a listed Source that the listing found in the project's own
-   Library folder, with no work item and no reminder. It mirrors the rule
+   main list: a listed Source or image that the listing found in the project's
+   own Library folder, with no work item and no reminder. It mirrors the rule
    cowork-server's list leaves out under `folder_tree=true`
-   (cowork/factory/library.py). An archived or a reminded one shows in
-   Archived or Reminders, as any page does. */
+   (folder_tree_page in cowork/factory/library_listing.py). An archived or a
+   reminded one shows in Archived or Reminders, as any page does. */
 export function isFolderTreePage(page: Pick<PageSummary, 'kind' | 'file_origin' | 'work_item_id' | 'remind_later' | 'trashed_at'>): boolean {
-  return page.kind === 'source' && page.file_origin === 'folder' && !page.work_item_id && !page.remind_later && !page.trashed_at;
+  return isListedFileKind(page.kind) && page.file_origin === 'folder' && !page.work_item_id && !page.remind_later && !page.trashed_at;
 }
 
 /* The folder of the Library folder that holds a page at `path`: '' for a file
@@ -414,18 +432,19 @@ export function folderOfPath(path: string): string {
 }
 
 /* One level of the project's own Library folder: `dir` is '' for its root.
+   `kind` picks the files and the folders it answers, and changes no count.
    `limit` caps the level's own files in the answer, and `after` reads the
-   part after the one whose `next` it is. */
+   part after the one of the same kind whose `next` it is. */
 export async function readFolderLevel(
-  projectId: string, dir: string, part: { limit?: number; after?: string | null }, signal: AbortSignal,
+  projectId: string, dir: string, kind: ListedFileKind, part: { limit?: number; after?: string | null }, signal: AbortSignal,
 ): Promise<FolderLevel> {
-  const params = new URLSearchParams({ project_id: projectId, dir });
+  const params = new URLSearchParams({ project_id: projectId, dir, kind });
   if (part.limit !== undefined) params.set('limit', String(part.limit));
   if (part.after) params.set('after', part.after);
   const response = await read(FACTORY_LIBRARY_FOLDER_TREE_PATH.replace(/^\/api\/v1/, '') + '?' + params, signal);
   if (!response.ok) throw await refusal(response);
   const level = await response.json() as FolderLevel;
-  return { ...level, pages: level.pages.filter(page => page.project_id === projectId && pageGroup(page.kind)) };
+  return { ...level, pages: level.pages.filter(page => page.project_id === projectId && page.kind === kind) };
 }
 
 async function readPageList(projectId: string, params: URLSearchParams, signal: AbortSignal): Promise<PageList> {

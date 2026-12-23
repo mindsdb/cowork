@@ -329,7 +329,7 @@ import {
   type AgentViewRequest,
   COWORK_TOOLS, SIDELOAD_PATH, type AgentLatestPage, type SideloadAnswer,
   FACTORY_PROJECT_LIBRARY_FOLDER_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH,
-  LIBRARY_FOLDER_FILE_LIMIT, LIBRARY_FOLDER_WALK_ENTRY_LIMIT, LIBRARY_FOLDER_LIMITS, LIBRARY_FOLDER_REFUSALS, PROJECT_PAGE_KINDS,
+  LIBRARY_FOLDER_FILE_LIMIT, LIBRARY_FOLDER_IMAGE_LIMIT, LIBRARY_FOLDER_WALK_ENTRY_LIMIT, LIBRARY_FOLDER_LIMITS, LIBRARY_FOLDER_REFUSALS, PROJECT_PAGE_KINDS,
   LIBRARY_FOLDER_CLASH_KINDS, LIBRARY_FOLDER_RUN_KINDS, LIBRARY_FOLDER_RUN_PHASES, LIBRARY_SKIP_REASONS, LIBRARY_SKIPPED_FILES_LIMIT,
   type LibraryFolderClashKind, type LibraryFolderRefusal, type LibraryFolderRefused, type LibraryFolderRun, type SkippedFile,
   type ProjectLibraryFolder, type ProjectLibraryFolderListing, type ProjectLibraryFolderSave,
@@ -4798,7 +4798,7 @@ describe('the send record contract with the sidecar', () => {
 describe('the Library folder contract with the sidecar', () => {
   const folderValues = {
     FACTORY_PROJECT_LIBRARY_FOLDER_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH,
-    LIBRARY_FOLDER_FILE_LIMIT, LIBRARY_FOLDER_WALK_ENTRY_LIMIT, LIBRARY_SKIPPED_FILES_LIMIT,
+    LIBRARY_FOLDER_FILE_LIMIT, LIBRARY_FOLDER_IMAGE_LIMIT, LIBRARY_FOLDER_WALK_ENTRY_LIMIT, LIBRARY_SKIPPED_FILES_LIMIT,
   };
 
   it('pins the routes, the limits, the over-limit kinds, the skip reasons, the refusal codes and the run kinds and phases', () => {
@@ -4807,11 +4807,12 @@ describe('the Library folder contract with the sidecar', () => {
       FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH: '/api/v1/factory/projects/{project_id}/library-folder/listing',
       FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH: '/api/v1/factory/projects/{project_id}/library-folder/plan',
       LIBRARY_FOLDER_FILE_LIMIT: 50_000,
+      LIBRARY_FOLDER_IMAGE_LIMIT: 50_000,
       LIBRARY_FOLDER_WALK_ENTRY_LIMIT: 1_000_000,
       LIBRARY_SKIPPED_FILES_LIMIT: 1000,
     });
     expect(LIBRARY_FOLDER_LIMITS).toEqual(['markdown_files', 'entries']);
-    expect(LIBRARY_SKIP_REASONS).toEqual(['too_large', 'unreadable', 'name']);
+    expect(LIBRARY_SKIP_REASONS).toEqual(['too_large', 'unreadable', 'name', 'too_many_images']);
     expect(LIBRARY_FOLDER_REFUSALS).toEqual([
       'library_folder_not_found', 'library_folder_link', 'library_folder_data_folder', 'library_folder_project_folder',
       'library_folder_in_use', 'library_folder_too_large', 'library_folder_file_exists', 'library_folder_already_set',

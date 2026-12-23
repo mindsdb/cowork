@@ -96,14 +96,16 @@
     "plans": "計画",
     "answers": "回答",
     "projectNotes": "プロジェクトノート",
-    "sources": "資料"
+    "sources": "資料",
+    "images": "画像"
   },
   "kind": {
     "findings": "調査結果",
     "plans": "計画",
     "answers": "回答",
     "projectNotes": "プロジェクトノート",
-    "sources": "資料"
+    "sources": "資料",
+    "images": "画像"
   },
   "writers": {
     "start_work": "計画",

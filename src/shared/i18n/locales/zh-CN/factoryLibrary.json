@@ -96,14 +96,16 @@
     "plans": "计划",
     "answers": "回答",
     "projectNotes": "项目笔记",
-    "sources": "来源"
+    "sources": "来源",
+    "images": "图片"
   },
   "kind": {
     "findings": "调查结果",
     "plans": "计划",
     "answers": "回答",
     "projectNotes": "项目笔记",
-    "sources": "来源"
+    "sources": "来源",
+    "images": "图片"
   },
   "writers": {
     "start_work": "规划",

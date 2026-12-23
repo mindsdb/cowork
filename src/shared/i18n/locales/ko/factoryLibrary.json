@@ -96,14 +96,16 @@
     "plans": "계획",
     "answers": "답변",
     "projectNotes": "프로젝트 노트",
-    "sources": "출처"
+    "sources": "출처",
+    "images": "이미지"
   },
   "kind": {
     "findings": "조사 결과",
     "plans": "계획",
     "answers": "답변",
     "projectNotes": "프로젝트 노트",
-    "sources": "출처"
+    "sources": "출처",
+    "images": "이미지"
   },
   "writers": {
     "start_work": "기획",

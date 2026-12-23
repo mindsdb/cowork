@@ -810,6 +810,7 @@ describe("the files a listing skipped", () => {
   /* Each reason's text beside a skipped file's path. */
   const REASONS: Record<LibrarySkipReason, string> = {
     too_large: 'over 2 MB', unreadable: 'Cowork can’t read it', name: 'Cowork can’t use its name',
+    too_many_images: 'over the limit of 50,000 images',
   };
   const TITLE = 'Markdown files Cowork didn’t list';
   /* The first `count` skipped files, sorted by path, one reason after another. */
