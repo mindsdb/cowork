@@ -263,7 +263,8 @@
     "wrongWriter": "Der Agent, der diese Seite geschrieben hat, kann diese Notizen nicht mehr empfangen.",
     "held": {
       "unsent_text": "An {agent} wurde nichts gesendet. Im zugehörigen Terminal steht nicht gesendeter Text. Senden oder löschen Sie ihn dort und versuchen Sie es dann erneut.",
-      "terminal_busy": "An {agent} wurde nichts gesendet. Das zugehörige Terminal kann gerade keine Eingaben annehmen. Sehen Sie nach, was es anzeigt, und versuchen Sie es dann erneut."
+      "terminal_busy": "An {agent} wurde nichts gesendet. Das zugehörige Terminal kann gerade keine Eingaben annehmen. Sehen Sie nach, was es anzeigt, und versuchen Sie es dann erneut.",
+      "prompt_unknown": "An {agent} wurde nichts gesendet. Cowork kann nicht erkennen, ob das Eingabefeld dort leer ist. Geben Sie im zugehörigen Terminal „continue“ ein, um den Agenten fortzusetzen."
     },
     "replacement": "Das Protokoll fehlt. Starten Sie für diesen Schritt dieses Arbeitselements einen neuen Agenten.",
     "endedTranscriptGone": "Das Protokoll von {agent} fehlt, daher lässt sich {agent} nicht wieder öffnen.",

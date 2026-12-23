@@ -336,13 +336,46 @@ describe('loadHtmlPreview on a desktop with the preview listener', () => {
     expect(out.url.startsWith('http://127.0.0.1:26866/m/tok/index.html')).toBe(true);
   });
 
-  it('leaves a proxy preview alone', async () => {
-    mountArtifactPreview.mockResolvedValue({
-      kind: 'proxy', artifactDir: '/p/app', proxyUrl: 'http://127.0.0.1:5000/', backendRunning: true, port: 5000,
+  describe('a fullstack app', () => {
+    const app = { ...base, artifact: { type: 'fullstack-stateless-app' } };
+    const mount = {
+      kind: 'proxy', artifactDir: '/p/app', backendRunning: true, port: 5000,
+      proxyUrl: 'http://127.0.0.1:26866/api/v1/artifacts/proxy/t1/',
+      previewUrl: 'http://app1.localhost:41000/_t/v1.app.sig/',
+    };
+
+    it('loads from its own host, without a frame name or a question to the server', async () => {
+      previewListenerPossible.mockReturnValue(true);
+      mountArtifactPreview.mockResolvedValue(mount);
+      const out = await loadHtmlPreview({ ...app, withCommentLayer: true });
+      expect(out).toMatchObject({ kind: 'proxy', port: 5000, frameName: undefined });
+      expect(out.url).toMatch(/^http:\/\/app1\.localhost:41000\/_t\/v1\.app\.sig\/\?/);
+      expect(registerArtifactFrame).not.toHaveBeenCalled();
+      expect(previewListenerUsable).not.toHaveBeenCalled();
     });
-    const out = await loadHtmlPreview({ ...base, artifact: { type: 'fullstack-stateless-app' } });
-    expect(out.url).toContain(':5000/');
-    expect(previewListenerUsable).not.toHaveBeenCalled();
+
+    it('refuses a link that is not on the listener, and still names the backend port', async () => {
+      previewListenerPossible.mockReturnValue(true);
+      mountArtifactPreview.mockResolvedValue({ ...mount, previewUrl: 'https://evil.example/_t/x/' });
+      await expect(loadHtmlPreview(app)).rejects.toMatchObject({ stage: 'preview-link', port: 5000 });
+    });
+
+    it('keeps the proxy URL on a shell that grants it a frame name', async () => {
+      registerArtifactFrame.mockResolvedValue('named');
+      mountArtifactPreview.mockResolvedValue(mount);
+      const out = await loadHtmlPreview(app);
+      expect(out.url).toContain(':26866/api/v1/artifacts/proxy/t1/');
+      expect(out.frameName).toBe('named');
+    });
+
+    it('fails with the backend port, not an empty frame, on a shell that grants the proxy nothing', async () => {
+      previewListenerPossible.mockReturnValue(true);
+      registerArtifactFrame.mockResolvedValue(null);
+      mountArtifactPreview.mockResolvedValue({ ...mount, previewUrl: '' });
+      const err = await loadHtmlPreview(app).catch((e) => e);
+      expect(err).toBeInstanceOf(HtmlPreviewError);
+      expect(err).toMatchObject({ stage: 'mount', port: 5000 });
+    });
   });
 
   it('keeps the API draft URL and frame name when the listener is not usable', async () => {

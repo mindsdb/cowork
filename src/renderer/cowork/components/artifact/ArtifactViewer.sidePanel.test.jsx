@@ -403,8 +403,8 @@ describe('ArtifactViewer stats analytics', () => {
     expect(track()).toHaveBeenCalledWith({ artifactId: CARD_ID, accessMode: null, hasViews: true });
   });
 
-  // The viewer stays mounted when the host swaps the artifact on screen.
-  it('reports again for another artifact opened with the panel still open', async () => {
+  // Another artifact on screen mounts a new pane, and Stats is not remembered.
+  it('starts another artifact without Stats, and reports it once Stats is opened there', async () => {
     const props = { open: true, onClose: vi.fn(), onChange: vi.fn() };
     const view = render(<ArtifactViewer {...props} artifact={CARD} />);
     await settle();
@@ -418,8 +418,10 @@ describe('ArtifactViewer stats analytics', () => {
     statsMock.value = { ...statsMock.value, data: null };
     view.rerender(<ArtifactViewer {...props} artifact={OTHER} />);
     await settle();
+    expect(panels().stats).toBe('false');
     expect(track()).toHaveBeenCalledTimes(1);
 
+    click('Stats');
     statsMock.value = { ...statsMock.value, data: { total_views: 0 } };
     view.rerender(<ArtifactViewer {...props} artifact={OTHER} />);
     await settle();

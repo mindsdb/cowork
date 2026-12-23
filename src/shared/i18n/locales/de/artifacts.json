@@ -417,6 +417,8 @@
     "csvShownOfTotal": "Die ersten {count, number} von {total, number} Zeilen werden angezeigt."
   },
   "header": {
+    "expandColumn": "Erweitern",
+    "showChat": "Chat anzeigen",
     "showInFinder": "Im Finder anzeigen",
     "downloadPageOnly": "Nur die Seite herunterladen",
     "showInFolder": "Im Ordner anzeigen",
@@ -987,5 +989,8 @@
     "linkSettingsHint": "Passwort und weitere Link-Einstellungen",
     "moreSettings": "Weitere Einstellungen",
     "advancedSettings": "Erweiterte Einstellungen"
+  },
+  "column": {
+    "resize": "Artefaktgröße ändern"
   }
 }

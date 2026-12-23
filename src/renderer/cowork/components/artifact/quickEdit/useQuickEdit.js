@@ -159,8 +159,8 @@ export function useQuickEdit(artifact, {
   // Aborting the request closes the stream; the server keeps or undoes the
   // edit on its own.
   useEffect(() => {
-    // Same state back when there is nothing to clear: a closed viewer mounted
-    // in every chat must not render again for nothing.
+    // Same state back when there is nothing to clear, so that mounting does
+    // not render again for nothing.
     setMessages((prev) => (prev.length ? [] : prev));
     queueRef.current = [];
     setQueue((prev) => (prev.length ? [] : prev));

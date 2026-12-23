@@ -8,6 +8,7 @@ import { useFindingsSync } from './FindingsSync';
 import { LibraryPage } from './LibraryPage';
 import type { PageDetail } from './pages';
 import { emptyTrayAnswer } from './trayFixtures';
+import { versionListOf } from './versionListFixtures';
 
 vi.mock('../../api', async original => ({
   ...await original<typeof import('../../api')>(), authFetch: vi.fn(), BASE: 'http://localhost/api/v1',
@@ -49,7 +50,7 @@ function server(start: FindingsSyncState = local, current = { ...page }) {
       store.pageReads++;
       return Response.json(store.current);
     }
-    if (path.endsWith('/versions')) return Response.json({ versions: [] });
+    if (path.endsWith('/versions')) return Response.json(versionListOf([]));
     const version = path.match(/\/versions\/(\d+)$/)?.[1];
     if (version) {
       store.versionReads.push(Number(version));

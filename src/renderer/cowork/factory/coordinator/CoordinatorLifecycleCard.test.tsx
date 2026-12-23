@@ -129,12 +129,15 @@ describe('Coordinator lifecycle cards', () => {
 
   it.each([
     ['unsent_text', 'Its Terminal holds text that wasn’t sent.'], ['terminal_busy', 'Its Terminal can’t take input now.'],
-  ])('says why a Restart typed nothing on %s, and opens nothing', async (reason, line) => {
+    ['prompt_unknown', 'Type “continue” in its Terminal to resume it.'],
+  ])('says why a Restart typed nothing on %s, and opens the Terminal only on Open Terminal', async (reason, line) => {
     host.continueStoppedAgent.mockResolvedValue({ ok: false, reason, session_id: 'old' });
     show({ ...replace, kind: 'coordinator_restart', stopped_at: note.written_at, note });
     fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(line);
     expect(openFactoryAgentTerminal).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Open Terminal' }));
+    expect(openFactoryAgentTerminal).toHaveBeenCalledExactlyOnceWith('old');
   });
 
   it('a newer note invalidates the displayed edits', async () => {

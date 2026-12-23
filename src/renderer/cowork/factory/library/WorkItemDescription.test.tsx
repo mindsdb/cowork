@@ -9,6 +9,7 @@ import '../../components/markdown/MarkdownEditor';
 import { WorkItemDescription, type DescriptionFrame } from './LibraryPage';
 import { clearPageDraft, flushPageDrafts } from './pageDraft';
 import type { PageActor, PageSave, PageSummary, PageVersion } from './pages';
+import { versionListOf } from './versionListFixtures';
 
 vi.mock('../../api', async importOriginal => ({
   ...await importOriginal<typeof import('../../api')>(),
@@ -79,7 +80,7 @@ function sidecar(page: PageSummary, bodies: string[]) {
       const stored = versions.find(row => row.version === Number(number));
       return stored ? json({ ...listed(stored), body_markdown: stored.body }) : json({}, 404);
     }
-    if (list) return json({ versions: versions.map(listed).reverse() });
+    if (list) return json(versionListOf(versions.map(listed).reverse()));
     return json({ ...page, head_version: head().version, version: head().version, body_markdown: head().body, file_state: 'ok' });
   });
   return { saves };

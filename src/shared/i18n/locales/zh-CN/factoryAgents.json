@@ -263,7 +263,8 @@
     "wrongWriter": "写下此页面的智能体已无法接收这些笔记。",
     "held": {
       "unsent_text": "未向 {agent} 发送任何内容。其终端中有未发送的文本。请在终端中发送或删除该文本，然后重试。",
-      "terminal_busy": "未向 {agent} 发送任何内容。其终端目前无法接收输入。请查看终端显示的内容，然后重试。"
+      "terminal_busy": "未向 {agent} 发送任何内容。其终端目前无法接收输入。请查看终端显示的内容，然后重试。",
+      "prompt_unknown": "未向 {agent} 发送任何内容。Cowork 无法判断其输入框是否为空。请在其终端中输入“continue”以恢复。"
     },
     "replacement": "会话记录已丢失。请在此工作项的同一步骤启动新智能体。",
     "endedTranscriptGone": "{agent} 的会话记录已丢失，无法重新打开。",

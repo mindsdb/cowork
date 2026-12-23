@@ -212,6 +212,108 @@ test('ArrowDown from the line above a closed table and ArrowUp from the line bel
   await expect(block(page, 'table')).toHaveCount(0);
 });
 
+/* A press at `at`, one pointer move by `move` and a release there. A real
+   mouse sends a move during many clicks, at times one of no distance. */
+async function pressAndMove(page: Page, at: { x: number; y: number }, move: { x: number; y: number }) {
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  await page.mouse.move(at.x + move.x, at.y + move.y);
+  await page.mouse.up();
+}
+
+/* The marks and the block under the pointer open once the button comes up.
+   Opened on the press, they would move the text, and the move would select
+   what lay between, for the next key to replace. */
+for (const move of [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 1 }]) {
+  test(`a click whose pointer moves by ${move.x}, ${move.y} selects nothing on a heading, a bold word or a block, and typing changes no other text`, async ({ page }) => {
+    await edit(page);
+    const typeX = async (line: number, column: number) => {
+      expect(await page.evaluate(() => window.getSelection()!.toString())).toBe('');
+      await page.keyboard.type('X');
+      const typed = [...PREVIEW_LINES, ''];
+      typed[line] = typed[line].slice(0, column) + 'X' + typed[line].slice(column);
+      expect(await editorLines(page)).toEqual(typed);
+      await page.keyboard.press('Backspace');
+      expect(await editorText(page)).toBe(PREVIEW_FILE.slice(1));
+    };
+    await pressAndMove(page, await textEdge(page, 'mings', 'start'), move);
+    await typeX(lineIndex('## Timings'), '## Ti'.length);
+    await pressAndMove(page, await textEdge(page, 'old', 'start'), move);
+    await typeX(INLINE, 'Some **b'.length);
+    /* Where each block is pressed, as a share of its height, and the line
+       that then holds the caret: at its end for a press in the lower half,
+       and at its start for one in the upper half. The diagram's buttons sit
+       under it and keep their own clicks, so its press goes near its top. */
+    const presses: { kind: string; share: number; line: number }[] = [
+      { kind: 'properties', share: 0.7, line: 4 },
+      { kind: 'table', share: 0.7, line: TABLE_END },
+      { kind: 'mermaid', share: 0.2, line: MERMAID },
+      { kind: 'image', share: 0.7, line: lineIndex('![CI trace](../images/small.png)') },
+      { kind: 'needsWord', share: 0.7, line: NEEDS_WORD_END },
+    ];
+    for (const { kind, share, line } of presses) {
+      await block(page, kind).scrollIntoViewIfNeeded();
+      const area = (await block(page, kind).boundingBox())!;
+      await pressAndMove(page, { x: area.x + 6, y: area.y + area.height * share }, move);
+      await expect(block(page, kind)).toHaveCount(0);
+      await typeX(line, share < 0.5 ? 0 : PREVIEW_LINES[line].length);
+    }
+  });
+}
+
+test('a click at the middle of a block whose pointer moves down a pixel or two opens the block and selects nothing', async ({ page }) => {
+  await edit(page);
+  for (const kind of ['table', 'image', 'needsWord']) {
+    await block(page, kind).scrollIntoViewIfNeeded();
+    const area = (await block(page, kind).boundingBox())!;
+    await pressAndMove(page, { x: area.x + 6, y: area.y + area.height / 2 - 1 }, { x: 0, y: 2 });
+    await expect(block(page, kind)).toHaveCount(0);
+    expect(await page.evaluate(() => window.getSelection()!.toString())).toBe('');
+  }
+});
+
+test('a drag across the table selects from where it began to where it ended, and the table opens once the button comes up', async ({ page }) => {
+  await edit(page);
+  const from = await textEdge(page, 'Timings', 'end');
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  const area = (await block(page, 'table').boundingBox())!;
+  await page.mouse.move(area.x + 40, area.y + area.height * 0.9, { steps: 8 });
+  await expect(block(page, 'table')).toBeVisible();
+  await page.mouse.up();
+  await expect(block(page, 'table')).toHaveCount(0);
+  await page.keyboard.press('Backspace');
+  const left = [...PREVIEW_LINES.slice(0, TABLE - 1), ...PREVIEW_LINES.slice(TABLE_END + 1), ''];
+  expect(await editorLines(page)).toEqual(left);
+});
+
+test.describe('on a Mac', () => {
+  /* CodeMirror reads its Mac keys from the platform's name. */
+  test.beforeEach(({ page }) => page.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, 'platform', { get: () => 'MacIntel' });
+  }));
+
+  test('Ctrl-N and Ctrl-P go into a drawn table and open it, and Ctrl-T keeps the caret in it', async ({ page }) => {
+    await edit(page);
+    await clickText(page, 'Timings', 'end');
+    await page.keyboard.press('Control+n');
+    await page.keyboard.press('Control+n');
+    expect((await caret(page)).line).toBe(TABLE + 1);
+    await expect(block(page, 'table')).toHaveCount(0);
+    for (let row = TABLE; row <= TABLE_END; row += 1) await page.keyboard.press('Control+n');
+    await expect(block(page, 'table')).toBeVisible();
+    await page.keyboard.press('Control+p');
+    expect((await caret(page)).line).toBe(TABLE_END + 1);
+    await expect(block(page, 'table')).toHaveCount(0);
+
+    await page.keyboard.press('Home');
+    for (let press = 0; press < 3; press += 1) await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Control+t');
+    expect((await caret(page)).line).toBe(TABLE_END + 1);
+    await expect(block(page, 'table')).toHaveCount(0);
+  });
+});
+
 /* The window's record of what the page asked window.open for, which
    host.openExternal calls outside Electron. */
 interface OpenRecord {

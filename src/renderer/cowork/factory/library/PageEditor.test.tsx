@@ -26,6 +26,7 @@ import { settledPageSaves } from './usePageSave';
 import type {
   PageActor, PageDetail, PageFileState, PageSave, PageSummary, PageVersion, PageVersionDetail, WrittenVersion,
 } from './pages';
+import { versionListOf } from './versionListFixtures';
 
 vi.mock('../../api', async importOriginal => ({
   ...await importOriginal<typeof import('../../api')>(),
@@ -317,7 +318,7 @@ function sidecar(page: PageSummary, bodies: string[]): Sidecar {
       const stored = state.versions.find(row => row.version === Number(number));
       return stored ? json(detail(page, stored)) : json({}, 404);
     }
-    if (versions) return json({ versions: state.versions.map(stored => listed(page, stored)).reverse() });
+    if (versions) return json(versionListOf(state.versions.map(stored => listed(page, stored)).reverse()));
     if (state.readWait) await state.readWait;
     return json({
       ...page, head_version: head().version, version: head().version, body_markdown: head().body, file_state: state.fileState,
@@ -1295,7 +1296,7 @@ it('keeps an outside version and a typed description when the work item rereads 
   expect(await screen.findByText('First sentence. Typed in the work item.')).toBeInTheDocument();
   const history = screen.getByRole('complementary', { name: 'Versions' });
   const saved = (await within(history).findByText('Version 3')).closest('li')!;
-  expect(within(saved).getByText('You', { exact: true })).toBeVisible();
+  expect(within(saved).getByText('You · edited the page', { exact: true })).toBeVisible();
   const outside = within(history).getByText('Version 2').closest('li')!;
   expect(within(outside).getByText('Your editor · changed outside Cowork', { exact: true })).toBeVisible();
   expect(state.saves).toHaveLength(1);

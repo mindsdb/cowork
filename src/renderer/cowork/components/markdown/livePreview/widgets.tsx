@@ -11,12 +11,15 @@ import type { LiveBlockKind } from './blocks';
 import { widgetHost, type WidgetHostStore } from './widgetHost';
 
 /* What a block widget draws. `source` is the block's text as written, from
-   its first line's start to its last line's end; the other fields are read
-   from it, so two blocks with the same kind and source draw the same. */
+   its first line's start to its last line's end. `definitions` holds the
+   page's link definitions the block uses, one on each line, which can sit
+   anywhere on the page. The other fields are read from `source`, so two
+   blocks with the same kind, source and definitions draw the same. */
 export type BlockContent =
   | { kind: 'properties'; source: string; fields: number }
   | { kind: 'image'; source: string; src: string; alt: string; title: string | null }
-  | { kind: Exclude<LiveBlockKind, 'properties' | 'image'>; source: string };
+  | { kind: 'mermaid'; source: string }
+  | { kind: Exclude<LiveBlockKind, 'properties' | 'image' | 'mermaid'>; source: string; definitions: string };
 
 const t = /*@__PURE__*/ sharedTranslator('factoryLibrary');
 
@@ -27,7 +30,7 @@ const INTERACTIVE = 'a, button, summary, input, select, textarea, [role="button"
 /* The class every widget root carries, which INTERACTIVE matches stop at. */
 const WIDGET_ROOT = 'cm-lp-widget';
 
-/* The heights block widgets last drew at, by kind and source, so a block
+/* The heights block widgets last drew at, by BlockWidget's key, so a block
    CodeMirror draws again after it scrolls back into view reserves its
    space. The least recently used entry goes first past the bound. */
 const HEIGHT_CACHE_SIZE = 200;
@@ -139,12 +142,16 @@ function blockNode(content: BlockContent): ReactNode {
       return <PropertiesRow fields={content.fields} />;
     case 'image':
       return pageImage(content.src, content.alt, content.title, true);
+    case 'mermaid':
+      /* The reader draws the fence through LibraryMermaid once
+         validateMermaidSource passes it, with the fence as its fallback. */
+      return <MarkdownContent text={content.source} reader />;
     default:
       /* The reader draws the block from its own Markdown: a table through
-         MarkdownTable, a Mermaid fence through LibraryMermaid once
-         validateMermaidSource passes it (with the fence as its fallback), and
-         the "Needs your word" section through rehypeNeedsYourWord. */
-      return <MarkdownContent text={content.source} reader />;
+         MarkdownTable and the "Needs your word" section through
+         rehypeNeedsYourWord. The definitions draw nothing. They come first,
+         as the first of two with the same label counts. */
+      return <MarkdownContent text={content.definitions ? `${content.definitions}\n\n${content.source}` : content.source} reader />;
   }
 }
 
@@ -168,11 +175,12 @@ export class BlockWidget extends WidgetType {
   }
 
   private get key(): string {
-    return `${this.content.kind}\u0000${this.content.source}`;
+    const definitions = 'definitions' in this.content ? this.content.definitions : '';
+    return `${this.content.kind}\u0000${this.content.source}\u0000${definitions}`;
   }
 
   eq(other: BlockWidget): boolean {
-    return other.content.kind === this.content.kind && other.content.source === this.content.source;
+    return other.key === this.key;
   }
 
   get estimatedHeight(): number {

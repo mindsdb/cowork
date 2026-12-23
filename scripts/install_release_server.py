@@ -41,18 +41,12 @@ class InstallState:
     changed: bool = True
 
 
-def trust_bundled_roots(ca_file: Path) -> None:
-    """Verify every download against the platform's roots plus a PEM bundle.
-
-    Python on Windows sees only the roots Windows has already downloaded, and
-    Windows downloads a missing one only when a program verifies through
-    Windows. OpenSSL never does, so a fresh machine cannot verify PyPI. The
-    app passes the public roots its runtime bundles to close that gap.
-    """
-    context = ssl.create_default_context()
-    # Not create_default_context(cafile=...): that skips the platform's
-    # stores, which hold the roots an organization installs.
-    context.load_verify_locations(cafile=ca_file)
+def trust_bundled_roots(bundle: bytes) -> None:
+    """The desktop includes Keychain roots on macOS and public roots on both platforms."""
+    context = ssl.create_default_context(cadata=bundle.decode("ascii"))
+    if os.name == "nt":
+        # Windows keeps the organization's roots in its native stores.
+        context.load_default_certs()
     install_opener(build_opener(HTTPSHandler(context=context)))
 
 
@@ -422,14 +416,21 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--uv", default="uv")
     parser.add_argument("--venv-python", type=Path)
-    parser.add_argument("--ca-file", type=Path, help="PEM roots to trust beside the platform's")
+    parser.add_argument("--ca-file", type=Path, help="PEM roots supplied by the desktop")
+    parser.add_argument("--ca-sha256", help="SHA-256 of the desktop's PEM bundle")
     parser.add_argument("arguments", nargs=argparse.REMAINDER)
     args = parser.parse_args()
     arguments = args.arguments[1:] if args.arguments[:1] == ["--"] else args.arguments
     state = InstallState()
     try:
-        if args.ca_file:
-            trust_bundled_roots(args.ca_file)
+        if args.ca_file or args.ca_sha256:
+            if not args.ca_file or not args.ca_sha256:
+                raise ValueError("--ca-file and --ca-sha256 must be supplied together")
+            # Verify and load the same bytes. Reopening the path would allow a swap.
+            bundle = args.ca_file.read_bytes()
+            if hashlib.sha256(bundle).hexdigest() != args.ca_sha256:
+                raise ValueError("Desktop CA bundle changed before installation")
+            trust_bundled_roots(bundle)
         install(args.uv, arguments, args.venv_python, state)
     except (ValueError, OSError, subprocess.CalledProcessError) as exc:
         print(f"Locked server install failed: {exc}", file=sys.stderr)

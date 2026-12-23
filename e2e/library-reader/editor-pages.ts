@@ -27,6 +27,7 @@ import { CARET_BOARD_BODY, CARET_BOARD_TITLE } from './caret-board-page';
 import type {
   PageActor, PageSave, PageSummary, PageVersion, PageVersionDetail, PageWriteResult, WrittenVersion,
 } from '../../src/renderer/cowork/factory/library/pages';
+import { versionListOf } from '../../src/renderer/cowork/factory/library/versionListFixtures';
 
 /* How the next save fails: with this HTTP status, or with no answer, as when
    the sidecar is unreachable. */
@@ -481,7 +482,7 @@ export function editorFixture(params: URLSearchParams): EditorFixture | null {
       const rows: PageVersion[] = await Promise.all([...versions].reverse().map(async ({ body_markdown, ...row }) => ({
         ...row, sha256: await sha256(body_markdown),
       })));
-      return Response.json({ versions: rows });
+      return Response.json(versionListOf(rows));
     }
     const [, number] = path.slice(base.length).match(/^\/versions\/(\d+)$/) ?? [];
     const found = versions.find(row => row.version === Number(number));

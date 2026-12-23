@@ -287,13 +287,14 @@ describe('reviewing and confirming a stopped agent', () => {
 
   const UNSENT = 'Nothing was sent to Build. Its Terminal holds text that wasn’t sent. Send it or delete it there, then try again.';
   const BUSY = 'Nothing was sent to Build. Its Terminal can’t take input now. Check what it shows, then try again.';
+  const UNKNOWN = 'Nothing was sent to Build. Cowork can’t tell if its prompt is empty. Type “continue” in its Terminal to resume it.';
   function terminalOpens() {
     const opened = vi.fn();
     const off = onFactoryAgentPageSelection((target, terminal) => { if (terminal) opened(target); });
     return { opened, off };
   }
 
-  it.each([['unsent_text', UNSENT], ['terminal_busy', BUSY]] as const)(
+  it.each([['unsent_text', UNSENT], ['terminal_busy', BUSY], ['prompt_unknown', UNKNOWN]] as const)(
     'stays open on %s, says why, and resumes on the next click', async (reason, line) => {
       const { opened, off } = terminalOpens();
       const { read, send } = offer(single);

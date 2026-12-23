@@ -42,6 +42,37 @@
       "\r"
     ]
   },
+  "a command sent after Stop now": {
+    "answer": "open_terminal",
+    "typed": []
+  },
+  "the same, typed key by key": {
+    "answer": "open_terminal",
+    "typed": []
+  },
+  "a shell command sent after Stop now": {
+    "answer": "open_terminal",
+    "typed": []
+  },
+  "a command sent after a plain Stop": {
+    "answer": "resumed",
+    "typed": [
+      "Continue from your resume card.",
+      "\r"
+    ]
+  },
+  "words cleared with Ctrl+C after a plain Stop": {
+    "answer": "open_terminal",
+    "typed": []
+  },
+  "a command cleared with Ctrl+C after Stop now": {
+    "answer": "open_terminal",
+    "typed": []
+  },
+  "a command cleared with Ctrl+C after a plain Stop": {
+    "answer": "open_terminal",
+    "typed": []
+  },
   "words typed after Stop now": {
     "answer": "open_terminal",
     "typed": []
@@ -74,7 +105,27 @@
     "answer": "open_terminal",
     "typed": []
   },
-  "a command line": {
+  "a command not sent": {
+    "answer": "open_terminal",
+    "typed": []
+  },
+  "a command its Enter left in the box": {
+    "answer": "open_terminal",
+    "typed": []
+  },
+  "the picker a sent command opened": {
+    "answer": "open_terminal",
+    "typed": []
+  },
+  "a slash typed after Stop now, then deleted": {
+    "answer": "open_terminal",
+    "typed": []
+  },
+  "words Ctrl+C left in the box": {
+    "answer": "open_terminal",
+    "typed": []
+  },
+  "an open paste after a command, then Enter": {
     "answer": "open_terminal",
     "typed": []
   },

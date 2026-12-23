@@ -55,7 +55,7 @@ export const mathSpans = /*@__PURE__*/ StateField.define<readonly CaretRange[]>(
 
 /* The math spans that meet [from, to], from the field, or read from the
    text in a state without it. */
-function mathIn(state: EditorState, from: number, to: number): readonly CaretRange[] {
+export function mathIn(state: EditorState, from: number, to: number): readonly CaretRange[] {
   const spans = state.field(mathSpans, false);
   return spans === undefined ? mathRanges(state, from, to) : spans.filter(span => span.from <= to && span.to >= from);
 }
