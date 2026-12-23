@@ -29,7 +29,7 @@ type Row = {
 const ROWS: Row[] = readFileSync(join(__dirname, '../recorded/owner-calls-1223.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
 const of = (primitive: string) => ROWS.filter((r) => r.primitive === primitive).map((r) => [r.id, r] as const);
 
-const SIDEBAR = ['Threads', 'DMs', 'alerts-build', 'acmehub_daily_stats', 'acmehub_payments', 'dana-example', 'inbound-leads', 'design'];
+const SIDEBAR = ['Threads', 'DMs', 'northwind-alerts', 'acmehub_daily_stats', 'acmehub_payments', 'dana-example', 'example-leads', 'design'];
 const EMAILS = ['Notice of upcoming debit - Northwind', 'Your weekly summary', 'Team lunch on Friday'];
 // Slack's layout as it is: a narrow workspace rail, a 260 pt sidebar, then the conversation.
 const SIDEBAR_RIGHT = 330;
@@ -40,7 +40,7 @@ const APPS = [
 
 /** The owner's screen as the calls show it: Slack on desktop 1, Chrome on desktop 2 with its own untitled window. */
 function world(r: Row) {
-  const s = { front: r.front ?? 'Slack', channel: r.channel ?? 'alerts-build', mail: 'Inbox - Mail', desktop: r.front === 'Google Chrome' ? 2 : 1, raised: [] as number[], scrolls: [] as { x: number; y: number }[] };
+  const s = { front: r.front ?? 'Slack', channel: r.channel ?? 'northwind-alerts', mail: 'Inbox - Mail', desktop: r.front === 'Google Chrome' ? 2 : 1, raised: [] as number[], scrolls: [] as { x: number; y: number }[] };
   const pointerOpens = r.world?.pointer_opens !== false;
   const pid = (app: string) => (app === 'Slack' ? 9 : 7);
   const slackTitle = () => `${s.channel} (Channel) - Example Co - Slack`;

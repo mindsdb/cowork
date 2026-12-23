@@ -12,7 +12,7 @@ type Cmd = { op: string; n?: number; x?: number; y?: number };
 
 /** A helper whose window shows `state.title`; `opens(cmd)` says whether a command opens the target. */
 function world(app: string, items: HelperItem[], opens: (cmd: Cmd) => boolean, extra: Partial<NavDeps> = {}) {
-  const state = { title: 'alerts-build - Example Co - Slack', clicks: [] as Cmd[] };
+  const state = { title: 'northwind-alerts - Example Co - Slack', clicks: [] as Cmd[] };
   let seq = 0;
   const ops = {
     healthz: vi.fn(),
@@ -34,7 +34,7 @@ function world(app: string, items: HelperItem[], opens: (cmd: Cmd) => boolean, e
 }
 
 const ROWS: HelperItem[] = [
-  { n: 1, role: 'row', name: 'alerts-build', x: 120, y: 200, w: 200, h: 24 },
+  { n: 1, role: 'row', name: 'northwind-alerts', x: 120, y: 200, w: 200, h: 24 },
   { n: 2, role: 'row', name: 'acme-stats', x: 120, y: 230, w: 200, h: 24 },
   { n: 3, role: 'button', name: 'Manage my sidebar', x: 120, y: 500, w: 200, h: 24 },
 ];
@@ -75,10 +75,10 @@ describe('one verified press (the 04:35 call: "Pressed acme-stats" when nothing 
   it("the owner's simple-mode call: a Slack row the pointer only highlighted, while its unread badge moved, is failed as unchanged", async () => {
     const rows = ROWS.map((i) => ({ ...i }));
     const w = world('Slack', rows, (c) => {
-      if (c.op === 'el_press') { rows[1].focused = true; rows[1].value = '1'; w.state.title = 'alerts-build - Example Co - 6 new items - Slack'; }
+      if (c.op === 'el_press') { rows[1].focused = true; rows[1].value = '1'; w.state.title = 'northwind-alerts - Example Co - 6 new items - Slack'; }
       return false;
     });
-    w.state.title = 'alerts-build - Example Co - 5 new items - Slack';
+    w.state.title = 'northwind-alerts - Example Co - 5 new items - Slack';
     await w.nav.planGiven('Slack');
     const out = await w.nav.runActions([{ id: 'p', lane: 'fg', kind: 'element.press', target: { element_id: 2 } }], 'g');
     expect(w.state.clicks.map((c) => c.op)).toEqual(['el_press']);
@@ -133,18 +133,18 @@ describe('one verified press (the 04:35 call: "Pressed acme-stats" when nothing 
   it('the owner\'s simple-mode call: a Slack row pressed by the pointer that only highlighted, or a badge that moved, is no change', () => {
     const t = { role: 'row', name: 'acme-stats' };
     const front = (title: string) => ({ app: 'Slack', title });
-    const base = pressStateOf(ROWS, t, front('alerts-build (Channel) - Northwind - 5 new items - Slack'));
+    const base = pressStateOf(ROWS, t, front('northwind-alerts (Channel) - Northwind - 5 new items - Slack'));
     const self = ROWS.map((i) => (i.n === 2 ? { ...i, focused: true, value: '1' } : i));
     // Its own focus never counts; for a navigation row by the pointer, its value (highlight) doesn't either.
-    expect(pressChange(base, pressStateOf(ROWS.map((i) => (i.n === 2 ? { ...i, focused: true } : i)), t, front('alerts-build (Channel) - Northwind - 5 new items - Slack')))).toBe('');
-    expect(pressChange(base, pressStateOf(self, t, front('alerts-build (Channel) - Northwind - 5 new items - Slack')), { opens: true })).toBe('');
-    expect(pressChange(base, pressStateOf([...ROWS, { n: 9, role: 'statictext', name: 'tip', layer: 'tooltip', x: 1, y: 1 }], t, front('alerts-build (Channel) - Northwind - 5 new items - Slack')), { opens: true })).toBe('');
+    expect(pressChange(base, pressStateOf(ROWS.map((i) => (i.n === 2 ? { ...i, focused: true } : i)), t, front('northwind-alerts (Channel) - Northwind - 5 new items - Slack')))).toBe('');
+    expect(pressChange(base, pressStateOf(self, t, front('northwind-alerts (Channel) - Northwind - 5 new items - Slack')), { opens: true })).toBe('');
+    expect(pressChange(base, pressStateOf([...ROWS, { n: 9, role: 'statictext', name: 'tip', layer: 'tooltip', x: 1, y: 1 }], t, front('northwind-alerts (Channel) - Northwind - 5 new items - Slack')), { opens: true })).toBe('');
     // The unread badge moving is the same window.
-    expect(pressChange(base, pressStateOf(ROWS, t, front('alerts-build (Channel) - Northwind - 6 new items - Slack')), { opens: true })).toBe('');
+    expect(pressChange(base, pressStateOf(ROWS, t, front('northwind-alerts (Channel) - Northwind - 6 new items - Slack')), { opens: true })).toBe('');
     // The channel opened: its title changed.
     expect(pressChange(base, pressStateOf(self, t, front('acme-stats (Channel) - Northwind - 5 new items - Slack')), { opens: true })).toBe('title');
     // Elsewhere the focus moving to something else still counts.
-    expect(pressChange(base, pressStateOf(ROWS.map((i) => (i.n === 3 ? { ...i, focused: true } : i)), t, front('alerts-build (Channel) - Northwind - 5 new items - Slack')))).toBe('focus');
+    expect(pressChange(base, pressStateOf(ROWS.map((i) => (i.n === 3 ? { ...i, focused: true } : i)), t, front('northwind-alerts (Channel) - Northwind - 5 new items - Slack')))).toBe('focus');
   });
 });
 
@@ -197,7 +197,7 @@ describe('the window a go-to picks (the 04:35 call: an untitled Chrome window, t
 });
 
 describe("a scroll's pane (the 04:35 call: \"scroll up a little\" scrolled the sidebar)", () => {
-  const sidebar: HelperItem[] = ['Threads', 'DMs', 'alerts-build', 'acme-stats', 'design', 'general'].map((name, i) => ({ n: i + 1, role: 'row', name, x: 110, y: 150 + i * 30, w: 200, h: 24 }));
+  const sidebar: HelperItem[] = ['Threads', 'DMs', 'northwind-alerts', 'acme-stats', 'design', 'general'].map((name, i) => ({ n: i + 1, role: 'row', name, x: 110, y: 150 + i * 30, w: 200, h: 24 }));
   const messages: HelperItem[] = [1, 2, 3, 4].map((i) => ({ n: 10 + i, role: 'statictext', name: `message ${i}`, x: 700, y: 200 + i * 100, w: 600, h: 40 }));
   it('with no pane named, the main content right of the sidebar, never the sidebar', () => {
     const point = mainPanePoint([...sidebar, ...messages])!;

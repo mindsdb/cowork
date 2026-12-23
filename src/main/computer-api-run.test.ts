@@ -568,7 +568,7 @@ describe("smoke test 4, a terminal's reply: read here gives the buffer's last li
     const t = { reply: [] as string[] };
     const refs = new RefTable();
     const scrollback = Array.from({ length: 3000 }, (_, i) => `build step ${i + 1}: ok`);
-    const buffer = () => [...scrollback, '> What are the experiments to run now?', ...t.reply, '> '];
+    const buffer = () => [...scrollback, '> What should we test next?', ...t.reply, '> '];
     const session = (): RawSession => ({
       frontmost: { app: 'Terminal', pid: 77 }, running: [{ app: 'Terminal', pid: 77 }],
       desktops: { current: 1, list: [{ id: 101, number: 1, display: 1, index: 1 }] },
@@ -599,7 +599,7 @@ describe("smoke test 4, a terminal's reply: read here gives the buffer's last li
     const { t, nav, area } = terminal();
     const api = createComputerApi(nav);
     const before = await api.run({ tool: 'read', args: { ref: area(), direction: 'here' } });
-    expect(before.items!.map((i) => i.text).slice(-3)).toEqual(['build step 3000: ok', '> What are the experiments to run now?', '>']);
+    expect(before.items!.map((i) => i.text).slice(-3)).toEqual(['build step 3000: ok', '> What should we test next?', '>']);
     t.reply.push('Four experiments: A, B, C, D.');
     const mid = await api.run({ tool: 'read', args: { ref: area(), direction: 'here' } });
     t.reply.push('Want me to start the first?');

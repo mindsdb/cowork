@@ -159,14 +159,14 @@ describe('safety and saying only what was seen', () => {
   });
   // The owner's 02:36 call (made-up names): "go to AcmeHub Daily Stats" with "acmehub_daily_stats" in the sidebar.
   it('replay 02:36: a place in the sidebar by the same name is clicked there, never looked up in the switcher', async () => {
-    const world = { open: 'inbound-leads' };
+    const world = { open: 'example-leads' };
     const see = async () => ({ app: 'Slack', window: `${world.open} (Channel) - Example Co - Slack`, elements: [
-      { n: 1, role: 'row', name: 'inbound-leads', area: 'sidebar' }, { n: 2, role: 'row', name: 'acmehub_daily_stats', area: 'sidebar' }], windows: [] });
+      { n: 1, role: 'row', name: 'example-leads', area: 'sidebar' }, { n: 2, role: 'row', name: 'acmehub_daily_stats', area: 'sidebar' }], windows: [] });
     const acts = [];
     // Main's one press path opens it (its check, and its pointer click when the press changed nothing: computer-nav).
     const act = vi.fn(async (actions) => { acts.push(...actions); for (const a of actions) if (a.kind === 'element.press' && a.target?.label) world.open = a.target.label; return { results: actions.map((a) => ({ id: a.id, status: 'done', verified: true })) }; });
     for (const pick of [{ macro: 'name_lookup', params: { heard: 'AcmeHub Daily Stats' } }, { macro: 'open_place', params: { name: 'AcmeHub Daily Stats', via: 'memory' } }]) {
-      world.open = 'inbound-leads'; acts.length = 0;
+      world.open = 'example-leads'; acts.length = 0;
       const res = await runStep(pick, { memory: createStepMemory(), see, act, os: 'mac', app: 'Slack' });
       expect(res, pick.macro).toMatchObject({ ok: true });
       expect(acts.some((a) => a.kind === 'key.shortcut' || a.kind === 'key.type'), pick.macro).toBe(false);
@@ -1257,10 +1257,10 @@ describe('the step\'s app is the one in front (04:35: "open the first email" in 
 });
 
 describe('a click is said as pressed only once the screen changed (04:35: "Pressed acme-stats", "No, you didn\'t")', () => {
-  const before = { app: 'Slack', window: 'alerts-build - Example Co - Slack', elements: [{ n: 1, role: 'row', name: 'acme-stats' }, { n: 2, role: 'statictext', name: '10:41' }] };
+  const before = { app: 'Slack', window: 'northwind-alerts - Example Co - Slack', elements: [{ n: 1, role: 'row', name: 'acme-stats' }, { n: 2, role: 'statictext', name: '10:41' }] };
   it('nothing changed but a clock in the list: not pressed', () => {
     const after = { ...before, elements: [before.elements[0], { n: 2, role: 'statictext', name: '10:42' }] };
-    expect(check('click', { label: 'acme-stats' }, { results: [{ status: 'done' }] }, before, after, {})).toMatchObject({ ok: false, line: 'I pressed acme-stats, but nothing on screen changed in alerts-build - Example Co - Slack.' });
+    expect(check('click', { label: 'acme-stats' }, { results: [{ status: 'done' }] }, before, after, {})).toMatchObject({ ok: false, line: 'I pressed acme-stats, but nothing on screen changed in northwind-alerts - Example Co - Slack.' });
   });
   it("main's verified press, or a change in the window, is pressed; main's no-change is said as such", () => {
     expect(check('click', { label: 'acme-stats' }, { results: [{ status: 'done', verified: true }] }, before, before, {})).toMatchObject({ ok: true, line: 'Pressed acme-stats.' });

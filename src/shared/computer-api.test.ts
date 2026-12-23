@@ -315,21 +315,21 @@ describe('Return after typing, on a page whose focus does not read', () => {
 
 describe("the owner's simple-mode call: a Slack row that only highlighted, and an unread badge that moved", () => {
   const rows = (selected: boolean) => [
-    { role: 'AXRow', title: 'alerts-build', frame: [0, 10, 200, 20] as [number, number, number, number] },
+    { role: 'AXRow', title: 'northwind-alerts', frame: [0, 10, 200, 20] as [number, number, number, number] },
     { role: 'AXRow', title: 'acmehub_daily_stats', selected, frame: [0, 40, 200, 20] as [number, number, number, number] },
   ];
   it('a title whose only change is its unread badge is no change; a new channel is', () => {
     const refs = new RefTable();
-    const a = mapOf('Slack', rows(false), refs, 'alerts-build (Channel) - Northwind - 5 new items - Slack');
-    const b = mapOf('Slack', rows(false), refs, 'alerts-build (Channel) - Northwind - 6 new items - Slack');
+    const a = mapOf('Slack', rows(false), refs, 'northwind-alerts (Channel) - Northwind - 5 new items - Slack');
+    const b = mapOf('Slack', rows(false), refs, 'northwind-alerts (Channel) - Northwind - 6 new items - Slack');
     expect(diffMaps(a, b).title).toBeUndefined();
     const c = mapOf('Slack', rows(false), refs, 'acmehub_daily_stats (Channel) - Northwind - 6 new items - Slack');
     expect(diffMaps(a, c).title).toBeTruthy();
   });
   it('a press whose row only selected itself, with the badge moving, is not verified', () => {
     const refs = new RefTable();
-    const a = mapOf('Slack', rows(false), refs, 'alerts-build (Channel) - Northwind - 5 new items - Slack');
-    const b = mapOf('Slack', rows(true), refs, 'alerts-build (Channel) - Northwind - 6 new items - Slack');
+    const a = mapOf('Slack', rows(false), refs, 'northwind-alerts (Channel) - Northwind - 5 new items - Slack');
+    const b = mapOf('Slack', rows(true), refs, 'northwind-alerts (Channel) - Northwind - 6 new items - Slack');
     const row = a.window!.elements.find((e) => e.label === 'acmehub_daily_stats')!.ref;
     for (const tool of ['press', 'click']) expect(verifyCall({ tool, args: { element: row } }, a, b, { ok: true })).toMatchObject({ verified: false });
     const opened = mapOf('Slack', rows(true), refs, 'acmehub_daily_stats (Channel) - Northwind - 5 new items - Slack');

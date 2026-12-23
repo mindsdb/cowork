@@ -253,7 +253,7 @@ describe('a voice call', () => {
   it('words that hang on a word needing more are not a whole request; a piece that carries one on is no request of its own', () => {
     for (const t of ['Can you open the chat? Can you open the channel that', 'open the one called', 'the channel that says', 'go to the']) expect(danglingEnd(t), t).toBe(true);
     for (const t of ['Click that', 'Do that', 'Open Slack', 'Open the channel that says Acme Hub daily stats', 'Open the channel that.', '']) expect(danglingEnd(t), t).toBe(false);
-    for (const t of ['says Acme Hub daily stats', 'called alerts-build', 'that says inbound-leads']) expect(continuesRequest(t), t).toBe(true);
+    for (const t of ['says Acme Hub daily stats', 'called northwind-alerts', 'that says example-leads']) expect(continuesRequest(t), t).toBe(true);
     for (const t of ['Open Slack', 'Hello', 'Acme Hub daily stats']) expect(continuesRequest(t), t).toBe(false);
   });
 
