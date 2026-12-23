@@ -1738,7 +1738,8 @@
       "inPlaceUnsupportedPlatform": "Das Arbeiten im ursprünglichen Ordner ist auf dieser Plattform noch nicht verfügbar. Wähle Worktree.",
       "inPlaceOtherComputer": "Aufgaben auf einem anderen Computer laufen in einem isolierten Worktree. Wähle Worktree.",
       "sharedRepository": "Zwei Projektordner liegen im selben Repository und können daher nicht beide direkt im Ordner arbeiten. Wähle Worktree.",
-      "gitUnavailable": "Code-Aufgaben unter Windows erfordern Git. Installiere Git für Windows und prüfe erneut. Wenn du einen benutzerdefinierten Installationsort gewählt hast, füge Git zu PATH hinzu und starte die App neu."
+      "gitUnavailable": "Code-Aufgaben unter Windows erfordern Git. Installiere Git für Windows und prüfe erneut. Wenn du einen benutzerdefinierten Installationsort gewählt hast, füge Git zu PATH hinzu und starte die App neu.",
+      "windowsSandboxSetup": "Code benötigt einmalig die Zustimmung eines Administrators, um die Sandbox unter Windows einzurichten."
     },
     "setupLocal": "Lokal einrichten",
     "setupNotice": "Ohne Git in diesem Ordner arbeiten. Windows kann Administratorrechte anfordern.",
@@ -1749,6 +1750,7 @@
     "sandboxOnly": "Wähle für lokale Aufgaben eine Berechtigungsstufe mit Sandbox.",
     "installGitWindows": "Git für Windows installieren",
     "checkAgain": "Erneut prüfen",
-    "checkFailed": "Git konnte nicht überprüft werden. Versuche es erneut."
+    "checkFailed": "Git konnte nicht überprüft werden. Versuche es erneut.",
+    "setupSandbox": "Sandbox einrichten"
   }
 }
