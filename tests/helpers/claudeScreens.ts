@@ -369,7 +369,7 @@ export function suggestionScreen(size: SuggestionSize, state: SuggestionState): 
    attributes queries) in a scratch project outside any repository, with
    Haiku and hooks that only log, and with the scratch folder's path
    replaced by one of the same length. Each is at 120x32 unless its name
-   gives 100x24 (DialogSize). `mcp-permission-held` is the permission dialog
+   gives 100x24 or 60x24 (DialogSize). `mcp-permission-held` is the permission dialog
    of a claude.ai connector's read tool (Claude Docs' guide) while a
    PermissionRequest hook held it; `mcp-permission-write` the dialog of the
    same connector's write tool (Claude Docs' create); `mcp-permission-rui`
@@ -401,11 +401,18 @@ export function suggestionScreen(size: SuggestionSize, state: SuggestionState): 
    server signed in and one not signed in, a failed stdio server, a
    connected HTTP server, a disabled server, a failed HTTP server and a
    connected stdio server) and the claude.ai connector's tool list and the
-   detail view of one of its tools. */
+   detail view of one of its tools.
+
+   The both-ways critic's third recording of 23 Dec 2026, cut at the frame
+   end of its Write dialog: `narrow-wrap` at 60x24, an Edit and then a Write
+   of files whose long names wrap each dialog's question onto a second row,
+   cut mid-name where the row ends, as " Do you want to make this edit to
+   a_quite_long_file_name_fo" over " r_the_wrapped_question_probe_number_one.
+   txt?". */
 export type DialogRecording = 'mcp-permission-held' | 'mcp-permission-write' | 'mcp-permission-rui' | 'bash-permission' | 'elicitation'
   | 'askuserquestion-proceed' | 'unknown-headers' | 'tall-write-edit' | 'tall-bash' | 'slash-panels-idle' | 'slash-panels-busy'
-  | 'overwrite' | 'mcp-panel-views';
-export type DialogSize = '120x32' | '100x24';
+  | 'overwrite' | 'mcp-panel-views' | 'narrow-wrap';
+export type DialogSize = '120x32' | '100x24' | '60x24';
 
 /* Each case's frame end in its recording, at each size it was recorded at. */
 export const DIALOG_OFFSETS = {
@@ -425,6 +432,9 @@ export const DIALOG_OFFSETS = {
     claudeAi: 9228, toolList: 9891, toolDetail: 10196, pluginSignedIn: 14009, pluginNotSignedIn: 15781, failedStdio: 17691,
     connectedHttp: 19491, disabled: 21084, failedHttp: 22893, connectedStdio: 24533,
   },
+  /* The Edit dialog's first frame and the frame that drew its diff, and the
+     Write dialog's frame. */
+  narrowWrap: { edit: 22350, editDiff: 23694, write: 41098 },
 } as const;
 
 /* A dialog recording's bytes, and its screen at the end or at `offset`. */

@@ -2642,11 +2642,14 @@ describe('the factory launch contract with the sidecar', () => {
     const body = {
       polled_at: '2026-12-06T09:30:05.000Z',
       sessions: [
-        agentViewSession(listed, { pid: listed.pid, status: 'waiting', waitingFor: 'permission prompt' }, { dialog: 'permission', tool: label }, false),
-        agentViewSession(unlisted, null, null, false),
+        agentViewSession(listed, { pid: listed.pid, status: 'waiting', waitingFor: 'permission prompt' },
+          { dialog: { dialog: 'permission', tool: label }, shape: null }, null),
+        agentViewSession(unlisted, null, { dialog: null, shape: null }, null),
         /* A dialog the session posted on its last poll, redrawn while its row lags. */
-        agentViewSession(unreadable, { pid: unreadable.pid, status: 'busy', waitingFor: null }, { dialog: 'unreadable', tool: null }, true),
-        agentViewSession(unread, { pid: unread.pid, status: 'waiting', waitingFor: 'permission prompt' }, undefined, false),
+        agentViewSession(unreadable, { pid: unreadable.pid, status: 'busy', waitingFor: null },
+          { dialog: { dialog: 'unreadable', tool: null }, shape: { title: ' Bash command', question: null } },
+          { title: ' Bash command', question: ' Do you want to proceed?' }),
+        agentViewSession(unread, { pid: unread.pid, status: 'waiting', waitingFor: 'permission prompt' }, undefined, null),
       ],
     } satisfies AgentViewRequest;
     expect(body.sessions[0].screen?.tool).toHaveLength(AGENT_VIEW_SCREEN_TOOL_MAX_CHARS);

@@ -3982,7 +3982,8 @@ export const AGENT_VIEW_SCREEN_TOOL_MAX_CHARS = 200;
    `unreadable` only while the session's row reads `waiting` for something
    other than "dialog open", or while the row doesn't read `waiting` for
    "dialog open" and the last screen the sidecar accepted for the session in
-   its launch was a dialog (AgentViewSession.screen). */
+   its launch was a dialog of the same shape, with the same first row or the
+   same row over its first choice (AgentViewSession.screen). */
 export const AGENT_VIEW_SCREEN_DIALOGS = ['permission', 'unreadable'] as const;
 export type AgentViewScreenDialog = typeof AGENT_VIEW_SCREEN_DIALOGS[number];
 
@@ -4009,8 +4010,11 @@ export interface AgentViewSession {
      the row reads `waiting` with waiting_for other than "dialog open", and
      when the row doesn't read `waiting` for "dialog open" and the last
      screen the sidecar accepted (answered 200) for this session in this
-     launch was a dialog, `permission` or `unreadable`, so a dialog already on the screen keeps posting through a
-     redraw while the row lags; any other `unreadable` reading posts null.
+     launch was a dialog, `permission` or `unreadable`, of the same shape
+     (claude-screen.ts's readDialogShape and sameDialogShape: the same first
+     row or the same row over the first choice), so a dialog already on the
+     screen keeps posting through a redraw while the row lags; any other
+     `unreadable` reading, a dialog of another shape included, posts null.
      null: desktop main read the screen and no dialog that blocks the agent
      shows, or the tab has no screen to read for as long as its pty host
      lasts (no mirror, a dropped mirror or a host that is gone). Left out:

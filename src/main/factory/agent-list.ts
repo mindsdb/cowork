@@ -34,11 +34,14 @@
  * (PANEL_WAITING_FOR), as under an MCP server's request for input ("input
  * needed"). It also posts while the row doesn't read `waiting` for "dialog
  * open" and the last screen the session posted in this launch, of those
- * the sidecar took, was a dialog, `permission` or `unreadable`, so a dialog
- * already on the screen keeps posting through a redraw while the row lags
- * behind it. Claude Code 2.1.355 lists an agent as waiting for "dialog
- * open" while a panel the user's own keys open shows, as /mcp's, even over a
- * busy agent, and such a panel blocks nothing. A screen read that found no
+ * the sidecar took, was a dialog, `permission` or `unreadable`, of the same
+ * shape (claude-screen.ts's readDialogShape and sameDialogShape: the same
+ * first row or the same row over its first choice), so a dialog already on
+ * the screen keeps posting through a redraw while the row lags behind it,
+ * and no other screen that reads `unreadable` posts there. Claude Code
+ * 2.1.355 lists an agent as waiting for "dialog open" while a panel the
+ * user's own keys open shows, as /mcp's, even over a busy agent, and such a
+ * panel blocks nothing. A screen read that found no
  * dialog, or a dialog the row doesn't let through, posts a null screen. A
  * tab whose screen can't be read for as long as its pty host lasts (no
  * mirror, a dropped mirror or a host that is gone) posts a null screen too,
@@ -66,7 +69,7 @@ import {
   type AgentViewAnswer, type AgentViewRequest, type AgentViewScreen, type AgentViewSession, type AgentViewStatus, type AgentViewTurn,
 } from '../../shared/factory-contract';
 import { createAgentStops, validStopSessionId, type AgentStops, type ClaudeAgentRead, type StopConnection } from './agent-stop';
-import { readScreenDialog, type ScreenRead } from './claude-screen';
+import { readDialogShape, readScreenDialog, sameDialogShape, type DialogShape, type ScreenRead } from './claude-screen';
 import { DISABLE_AGENT_VIEW } from './launch-env';
 import type { FactoryLauncher } from './launcher';
 import { claudeConfigLocations } from './permission-keys';
@@ -225,12 +228,13 @@ function agentViewTurns(answer: AgentViewAnswer): ReadonlyMap<string, AgentViewT
    permission dialog and plan approval for "permission prompt". */
 const PANEL_WAITING_FOR = 'dialog open';
 
-/* The last screen one session posted that the sidecar took: whether it was
-   a dialog, and the launch and the process that posted it. */
+/* The last screen one session posted that the sidecar took: the shape of
+   its dialog, or null when it posted no dialog, and the launch and the
+   process that posted it. */
 interface PostedScreen {
   readonly launchSeq: number;
   readonly pid: number;
-  readonly dialog: boolean;
+  readonly shape: DialogShape | null;
 }
 
 /* What one agent-view post got back: whether the sidecar took it, and the
@@ -240,54 +244,65 @@ interface AgentViewPost {
   readonly turns: ReadonlyMap<string, AgentViewTurn> | null;
 }
 
-/* What a poll's screen read found: the dialog that blocks the agent, null
-   when the screen shows none or the tab has no screen to read, or undefined
-   when this one read failed. */
-export type ScreenDialogRead = AgentViewScreen | null | undefined;
+/* What a poll's screen read found: the dialog that blocks the agent and
+   its shape (claude-screen.ts's readDialogShape), each null when the screen
+   shows none or the tab has no screen to read. */
+export interface ScreenDialogRead {
+  readonly dialog: AgentViewScreen | null;
+  readonly shape: DialogShape | null;
+}
+
+/* A tab with no screen to read for as long as its pty host lasts. */
+const NO_SCREEN_DIALOG: ScreenDialogRead = { dialog: null, shape: null };
 
 /* The screen dialog a session posts: a permission dialog whatever the row
    says. An `unreadable` one posts while the row says the agent waits for
-   something other than a panel (PANEL_WAITING_FOR), and also while the row
-   doesn't wait for a panel and the last screen the session posted in its
-   launch, of those the sidecar took, was a dialog (`dialogPosted`), so a dialog already on the screen
-   keeps posting through a redraw while the row lags behind it. A panel the
-   user's own keys open blocks nothing, so a row that waits for one never
-   lets `unreadable` through. */
-function postedScreen(row: AgentListRow | null, screen: AgentViewScreen | null, dialogPosted: boolean): AgentViewScreen | null {
-  if (!screen) return null;
-  if (screen.dialog === 'unreadable') {
+   something other than a panel (PANEL_WAITING_FOR). It also posts while
+   the row doesn't wait for a panel and the last screen the session posted
+   in its launch, of those the sidecar took, was a dialog of the same shape
+   (`posted`, sameDialogShape: the same first row or the same row over the
+   first choice), so a dialog already on the screen keeps posting through a
+   redraw while the row lags behind it, and any other screen that reads
+   `unreadable` there, such as a startup screen or a different dialog's
+   rows, does not. A panel the user's own keys open blocks nothing,
+   so a row that waits for one never lets `unreadable` through. */
+function postedScreen(row: AgentListRow | null, read: ScreenDialogRead, posted: DialogShape | null): AgentViewScreen | null {
+  const { dialog, shape } = read;
+  if (!dialog) return null;
+  if (dialog.dialog === 'unreadable') {
     const panel = row?.status === 'waiting' && row.waitingFor === PANEL_WAITING_FOR;
-    if (panel || !(row?.status === 'waiting' || dialogPosted)) return null;
+    const redraw = posted !== null && shape !== null && sameDialogShape(posted, shape);
+    if (panel || !(row?.status === 'waiting' || redraw)) return null;
   }
-  return { dialog: screen.dialog, tool: screen.tool === null ? null : boundedText(screen.tool, AGENT_VIEW_SCREEN_TOOL_MAX_CHARS) };
+  return { dialog: dialog.dialog, tool: dialog.tool === null ? null : boundedText(dialog.tool, AGENT_VIEW_SCREEN_TOOL_MAX_CHARS) };
 }
 
 /* One session of an agent-view post: the process, its spawn time, its row
-   and the dialog on its screen (postedScreen, given whether the last screen
-   the session posted in its launch was a dialog), with the tool's label cut
-   to its bound, or no screen at all when this one read failed. */
+   and the dialog on its screen (postedScreen, given the shape of the dialog
+   the session last posted in its launch, or null), with the tool's label
+   cut to its bound, or no screen at all when this one read failed. */
 export function agentViewSession(
-  claude: ClaudeProcess, row: AgentListRow | null, screen: ScreenDialogRead, dialogPosted: boolean,
+  claude: ClaudeProcess, row: AgentListRow | null, read: ScreenDialogRead | undefined, posted: DialogShape | null,
 ): AgentViewSession {
   const session: AgentViewSession = {
     session_id: claude.sessionId, launch_seq: claude.launchSeq, pid: claude.pid,
     spawned_at: new Date(claude.spawnedAt).toISOString(),
     row: row && { status: row.status, waiting_for: row.waitingFor },
   };
-  return screen === undefined ? session : { ...session, screen: postedScreen(row, screen, dialogPosted) };
+  return read === undefined ? session : { ...session, screen: postedScreen(row, read, posted) };
 }
 
-/* The dialog that blocks the agent on the process's screen, null when none
-   does or when the tab has no screen to read for as long as its pty host
-   lasts (ScreenUnread), or undefined when the read timed out or threw. A
-   lasting failure must read null: the sidecar keeps its last reading while
-   the screen is left out, and a held dialog would keep its Terminal-only
-   ask open after the user answered it. */
-export async function screenDialog(claude: ClaudeProcess): Promise<ScreenDialogRead> {
+/* The dialog that blocks the agent on the process's screen and its shape,
+   each null when none shows or when the tab has no screen to read for as
+   long as its pty host lasts (ScreenUnread), or undefined when the read
+   timed out or threw. A lasting failure must read null: the sidecar keeps
+   its last reading while the screen is left out, and a held dialog would
+   keep its Terminal-only ask open after the user answered it. */
+export async function screenDialog(claude: ClaudeProcess): Promise<ScreenDialogRead | undefined> {
   try {
     const read = await claude.readScreen();
-    if (read.kind === 'read') return readScreenDialog(read.screen);
-    return read.reason === 'timeout' ? undefined : null;
+    if (read.kind === 'read') return { dialog: readScreenDialog(read.screen), shape: readDialogShape(read.screen) };
+    return read.reason === 'timeout' ? undefined : NO_SCREEN_DIALOG;
   } catch {
     return undefined;
   }
@@ -358,8 +373,9 @@ export function createAgentList(deps: AgentListDeps) {
   /* Whether the last post failed, logged once until a post succeeds. */
   let postFailing = false;
   const latest = new Map<string, SessionRead>();
-  /* Whether the last screen each session posted that the sidecar took was
-     a dialog, for the launch and the process that posted it (postedScreen). */
+  /* The shape of the dialog each session last posted that the sidecar
+     took, or null when that screen was no dialog, for the launch and the
+     process that posted it (postedScreen). */
   const postedScreens = new Map<string, PostedScreen>();
   const waiters = new Set<FreshWaiter>();
   /* Folders a fresh read found mid-run. The run's end starts another poll at
@@ -473,12 +489,12 @@ export function createAgentList(deps: AgentListDeps) {
     }
   }
 
-  /* Whether the last screen the session posted that the sidecar took was a
-     dialog, in this launch of this process; a new launch or a new process
-     starts with none. */
-  function dialogPosted(claude: ClaudeProcess): boolean {
+  /* The shape of the dialog the session last posted that the sidecar took,
+     in this launch of this process, or null when that screen was no dialog;
+     a new launch or a new process starts with none. */
+  function postedShape(claude: ClaudeProcess): DialogShape | null {
     const posted = postedScreens.get(claude.sessionId);
-    return posted !== undefined && posted.launchSeq === claude.launchSeq && posted.pid === claude.pid && posted.dialog;
+    return posted !== undefined && posted.launchSeq === claude.launchSeq && posted.pid === claude.pid ? posted.shape : null;
   }
 
   function agentRead(seq: number, at: string, row: AgentListRow, turn: AgentViewTurn): ClaudeAgentRead {
@@ -516,15 +532,16 @@ export function createAgentList(deps: AgentListDeps) {
     const observed = results.flatMap(result => result ?? []).slice(0, AGENT_VIEW_SESSIONS_MAX);
     const dialogs = await Promise.all(observed.map(({ claude }) => screens.get(claude.sessionId)));
     if (lifecycle !== generation || observed.length === 0) return;
-    const sessions = observed.map(({ claude, row }, index) => agentViewSession(claude, row, dialogs[index], dialogPosted(claude)));
+    const sessions = observed.map(({ claude, row }, index) => agentViewSession(claude, row, dialogs[index], postedShape(claude)));
     const { taken, turns } = await postAgentView(connection, { polled_at: polledAt, sessions });
     if (lifecycle !== generation) return;
     /* Only a screen the sidecar took counts as posted. */
     if (taken) {
       for (const [index, session] of sessions.entries()) {
         const { claude } = observed[index];
-        if (session.screen !== undefined) {
-          postedScreens.set(claude.sessionId, { launchSeq: claude.launchSeq, pid: claude.pid, dialog: session.screen !== null });
+        const read = dialogs[index];
+        if (session.screen !== undefined && read !== undefined) {
+          postedScreens.set(claude.sessionId, { launchSeq: claude.launchSeq, pid: claude.pid, shape: session.screen === null ? null : read.shape });
         }
       }
     }

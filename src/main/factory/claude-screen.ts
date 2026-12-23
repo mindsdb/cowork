@@ -201,11 +201,17 @@ export type { ScreenBlocker };
  *   draw theirs two blanks in. The question is "Do you want to proceed?" under any header, or any
  *   "Do you want to …?" under a header that names its tool, as "Do you want
  *   to create new1.txt?" under "Create file" or "Do you want to overwrite
- *   existing.txt?" under "Overwrite file". With no rule row and no
- *   header that names a tool, the header is off the screen, and a question
- *   that names its tool counts too, as "Do you want to create big.md?"
- *   (Write); over a box the rows over it can hold the transcript, so this
- *   never applies there. AskUserQuestion's "Do you want to proceed?" under
+ *   existing.txt?" under "Overwrite file". A question too long for its row
+ *   wraps onto up to three rows under it, as an Edit of a long file name
+ *   does at 60 columns, and every rule reads it with those rows joined.
+ *   The question is the asking row nearest over the dialog's first choice,
+ *   since a tall dialog's content rows can read as a question too.
+ *   With no rule row and no header that names a tool, the header is off the
+ *   screen, and a question that names its tool counts too, as "Do you want
+ *   to create big.md?" (Write). Over a box that holds text the rows over it
+ *   can hold the transcript, so this never applies there. Over a box that
+ *   just emptied, a dialog with no rule row over it took every row over the
+ *   box, so it applies there. AskUserQuestion's "Do you want to proceed?" under
  *   its "Ask · <header>" row is not this dialog. `tool` is the label the
  *   dialog draws for its tool: the tool a header names ("Bash" under "Bash
  *   command", "NotebookEdit" under "Edit notebook"); under "Tool use", an
@@ -213,11 +219,17 @@ export type { ScreenBlocker };
  *   "This tool:" row over the question names ("WebSearch" for "Web
  *   Search"). With the header off the screen, the tool comes from that
  *   "This tool:" row, from a question that names it, or for Bash from a
- *   choice that offers a rule for its commands. It is null when the screen
+ *   choice that offers a rule for its commands. A choice whose rule names an
+ *   MCP tool's "<server> — <tool>", as Claude Code 2.1.348 offers one, is no
+ *   Bash rule; a subject that holds " — " names one unless it holds a
+ *   double quote, which only a Bash command's quoted words carry. It is
+ *   null when the screen
  *   shows none of these, as under a header Factory has no tool for, or a
  *   Bash dialog taller than the screen that offers no rule for its
- *   commands. Over a box that holds text, only this dialog reads, since
- *   tray-send.ts presses Cowork's own words out from under any other.
+ *   commands. Over a box, only this dialog reads: tray-send.ts presses
+ *   Cowork's own words out from under any other over a box that holds
+ *   text, and a dialog over a box that just emptied takes the box's place
+ *   a moment later, where it reads as any dialog in the box's place does.
  * - `unreadable`: any other dialog in the box's place that shows a row of a
  *   dialog's keys or choices (DIALOG_MARKERS), as an MCP server's request
  *   for input or AskUserQuestion, but none that HOOKLESS_DIALOGS names, and
@@ -225,8 +237,8 @@ export type { ScreenBlocker };
  *   server's approval, which the sidecar reads as a pending trust, and the
  *   panels the user's own keys open, /model, /config, the rewind list, and
  *   Claude Code 2.1.355's /mcp, /permissions, /hooks, /memory, /plugin and
- *   /export, by the title row on top of the panel, and the server detail
- *   view and the tool list that /mcp opens from its server list, by their
+ *   /export, by the title row on top of the panel under its rule, and the
+ *   server detail view and the tool list that /mcp opens from its server list, by their
  *   top rows and the panel's key row under them, which ends "esc to go
  *   back". Another panel a slash command opens reads `unreadable` too.
  *   Claude Code 2.1.355 lists the agent as waiting for "dialog open" while
@@ -234,6 +246,12 @@ export type { ScreenBlocker };
  *   posts `unreadable` while the agent's row waits for "dialog open".
  * - null otherwise, a screen whose dialog shows no such row included, as
  *   the launch's splash or a dialog's first rows before its question draws.
+ *   Claude Code 2.1.355 draws a teammate's message as a transcript row over
+ *   the input box, "› Message from @worker3 (ctrl+o to expand)", even right
+ *   after the teammate's own dialog closed, so it reads null too.
+ * The dialog's shape (readDialogShape), its first row and the row over its
+ * first choice, tells agent-list.ts whether an `unreadable` reading is a
+ * redraw of the dialog it last posted (sameDialogShape).
  *
  * What the screen says of the writer's turn (readScreenTurn), for the send's
  * screen read (TraySendRequest.screen), only on a positive sign:
@@ -525,7 +543,8 @@ interface QuestionTool {
    teammate's or a background agent's, and on the same row a key hint set
    off by blanks, as "ctrl+x r to report unwanted prompt"; then its question
    with its first numbered choice under it, the selection cursor on it or
-   not. The question is " Do you want to proceed?", or under a header that
+   not. The question is the asking row nearest over that choice
+   (questionRowOf), since a tall dialog's content rows can read as one. The question is " Do you want to proceed?", or under a header that
    names its tool one of that tool's own: " Do you want to create
    new1.txt?" (Create file), " Do you want to overwrite existing.txt?"
    (Overwrite file, Write over a file that exists), " Do you want to make
@@ -542,7 +561,18 @@ interface QuestionTool {
    as " 2. Yes, and don't ask again for touch a.txt commands in <folder>",
    wrapped onto rows six blanks in; Claude Code 2.1.3xx offered the same
    words for an MCP tool, under its " About the <label> Tool:" row
-   (`mcpAbout`). AskUserQuestion draws its question two blanks in under
+   (`mcpAbout`), with the tool's "<server> — <tool>" label as the rule's
+   subject, as " 2. Yes, and don't ask again for probe — Ping Note commands
+   in <folder>". No Bash rule in the recordings holds " — " (`mcpLabelGap`),
+   so a subject that holds it names an MCP tool even when a tall dialog took
+   the "About" row off the top. A compound command's rule quotes each
+   command that holds quotes or other marks, as `touch busy#.txt and "echo
+   \"exit=$?\""`, and no MCP label holds a double quote, so a subject that
+   holds one is a Bash rule even with " — " in it; a Bash command whose
+   rule shows " — " and no double quote reads with no tool. A question too long for its row wraps onto the rows under
+   it, one blank in (`questionStart`, `questionWrap`, up to
+   `questionRowsMax` rows in all), as an Edit of a long file name at 60
+   columns does (questionAt). AskUserQuestion draws its question two blanks in under
    "  Ask · Proceed", or under "  Ask  Proceed   Target   Submit" when it
    asks more than one, a row no permission dialog draws (`askUserQuestion`).
    Its choices sit two blanks in too, as "  ❯ 1. Yes", and so do an MCP
@@ -554,6 +584,9 @@ const PERMISSION_DIALOG = {
   header: /^ (\S.*?)(?: · from the .+? agent)?(?: {2,}\S.*)?$/u,
   question: /^ Do you want to proceed\?$/u,
   toolQuestion: /^ Do you want to \S.*\?$/u,
+  questionStart: /^ Do you want to\b/u,
+  questionWrap: /^ \S/u,
+  questionRowsMax: 4,
   firstChoice: /^ (?:❯ | {2})1\. \S/u,
   choice: /^ {1,3}(?:❯ )?\d+\. (\S.*)$/u,
   choiceWrap: /^ {5,}\S/u,
@@ -561,7 +594,8 @@ const PERMISSION_DIALOG = {
   mcpTool: /^ (\S.*?) Tool: \(MCP\)$/u,
   thisTool: /^ │ This tool: (\S.*)$/u,
   mcpAbout: /^ About the .+ Tool:$/u,
-  bashRule: /^Yes, and don't ask again for .+ commands in\b/u,
+  bashRule: /^Yes, and don't ask again for (.+) commands in\b/u,
+  mcpLabelGap: ' — ',
   askUserQuestion: /^ {2}Ask(?: · | {2,})\S/u,
   headerTools: new Map([
     ['Bash command', 'Bash'], ['Create file', 'Write'], ['Overwrite file', 'Write'], ['Edit file', 'Edit'], ['Edit notebook', 'NotebookEdit'],
@@ -595,9 +629,11 @@ const NOT_AGENT_DIALOGS: readonly RegExp[] = [
 /* The title rows of the panels Claude Code 2.1.355's /mcp, /permissions,
    /hooks, /memory, /plugin and /export open, each two blanks in and alone
    on its row or followed by the panel's tabs. Each panel draws its title as
-   the first row under its rule, and only that row counts, since an MCP
-   server's request for input or AskUserQuestion draws its own message rows
-   two blanks in too and may say "Memory". */
+   the first row under its rule, and every recorded panel's frame shows that
+   rule. So only that row counts, and only under a rule that shows, since an
+   MCP server's request for input or AskUserQuestion draws its own message
+   rows two blanks in too and may say "Memory", and one taller than the
+   screen can put such a row first with its rule off the top. */
 const PANEL_TITLES: readonly RegExp[] = [
   /^ {2}MCP servers$/u,
   /^ {2}Permissions {2}Recently blocked\b/u,
@@ -967,20 +1003,56 @@ export function dialogShows(screen: ScreenSnapshot): boolean {
   return area.below.some((row) => isRule(row, screen.cols) || DIALOG_MARKERS.some((marker) => marker.test(row)));
 }
 
-/* The rows of a dialog that took the box's place, and whether its top rule
-   shows. */
+/* The rows of a dialog that took the box's place, whether its top rule
+   shows, and the screen's width. */
 interface DialogRows {
   readonly rows: readonly string[];
   readonly ruled: boolean;
+  readonly cols: number;
 }
 
 /* A dialog's rows: those under the screen's lowest rule row, or every row
    when a dialog taller than the screen took its top rule off. */
 function rowsUnderLowestRule(texts: readonly string[], cols: number): DialogRows {
   for (let y = texts.length - 1; y >= 0; y -= 1) {
-    if (isRule(texts[y], cols)) return { rows: texts.slice(y + 1), ruled: true };
+    if (isRule(texts[y], cols)) return { rows: texts.slice(y + 1), ruled: true, cols };
   }
-  return { rows: texts, ruled: false };
+  return { rows: texts, ruled: false, cols };
+}
+
+/* The question that starts at row `y` of a dialog's rows, with the rows it
+   wraps onto joined to it (PERMISSION_DIALOG.questionStart), or the row
+   alone when it starts no question or no row under it ends one. Claude Code
+   wraps a long question at a blank, and cuts a word longer than the row's
+   room, as a long file name, where the row ends: at 60 columns, a row cut
+   mid-word holds 59 characters. So a row of `cols` - 2 characters or more
+   joins the next row with nothing, and any other row joins it with a blank,
+   as the both-ways labeler joins them. Each row under the first is one
+   blank in and no numbered choice, and the question ends at the first row
+   that ends with "?". */
+function questionAt({ rows, cols }: DialogRows, y: number): string {
+  const first = rows[y] ?? '';
+  if (!PERMISSION_DIALOG.questionStart.test(first) || first.endsWith('?')) return first;
+  let text = first;
+  for (let next = y + 1; next < Math.min(rows.length, y + PERMISSION_DIALOG.questionRowsMax); next += 1) {
+    const row = rows[next];
+    if (!PERMISSION_DIALOG.questionWrap.test(row) || PERMISSION_DIALOG.choice.test(row)) return first;
+    text += ([...rows[next - 1]].length >= cols - 2 ? '' : ' ') + row.trim();
+    if (text.endsWith('?')) return text;
+  }
+  return first;
+}
+
+/* Whether a choice offers a rule for Bash commands: its subject names no
+   MCP tool's "<server> — <tool>" label. A subject names one when it holds
+   " — " (PERMISSION_DIALOG.mcpLabelGap) and no double quote, since Claude
+   Code quotes a command of a compound command's rule that holds quotes or
+   other marks, as `touch a.txt and "echo \"Build — done\""`, and no MCP
+   label holds one. */
+function offersBashRule(choice: string): boolean {
+  const subject = PERMISSION_DIALOG.bashRule.exec(choice)?.[1];
+  if (subject === undefined) return false;
+  return !subject.includes(PERMISSION_DIALOG.mcpLabelGap) || subject.includes('"');
 }
 
 /* Each numbered choice's words from the first choice among `rows` on, with
@@ -997,14 +1069,16 @@ function choicesOf(rows: readonly string[]): readonly string[] {
 }
 
 /* The tool of a permission dialog whose header is off the screen, from its
-   question at `question` (module header, `permission`): the tool a
-   question of its own names, or Bash for "Do you want to proceed?" when a
-   choice offers a rule for its commands and no row describes an MCP tool. */
-function headerOffTool(rows: readonly string[], question: number): string | null {
-  const named = PERMISSION_DIALOG.questionTools.find(({ words }) => words.test(rows[question]))?.tool;
+   question at row `question`, its wrapped rows joined (questionAt; module
+   header, `permission`): the tool a question of its own names, or Bash for
+   "Do you want to proceed?" when a choice offers a rule for its commands
+   (offersBashRule) and no row describes an MCP tool. */
+function headerOffTool(dialog: DialogRows, question: number): string | null {
+  const asked = questionAt(dialog, question);
+  const named = PERMISSION_DIALOG.questionTools.find(({ words }) => words.test(asked))?.tool;
   if (named !== undefined) return named;
-  if (rows.some((row) => PERMISSION_DIALOG.mcpAbout.test(row))) return null;
-  return choicesOf(rows.slice(question + 1)).some((choice) => PERMISSION_DIALOG.bashRule.test(choice)) ? 'Bash' : null;
+  if (dialog.rows.some((row) => PERMISSION_DIALOG.mcpAbout.test(row))) return null;
+  return choicesOf(dialog.rows.slice(question + 1)).some(offersBashRule) ? 'Bash' : null;
 }
 
 /* Whether a dialog's rows show a view the /mcp panel opens from its server
@@ -1015,44 +1089,118 @@ function showsMcpPanelView({ rows, ruled }: DialogRows): boolean {
   return MCP_PANEL_VIEWS.tops.some((top) => top.every((marker, index) => marker.test(shown[index] ?? '')));
 }
 
+/* The row of a dialog's question: the asking row (`asks`, its wrapped rows
+   joined by questionAt) nearest over the first numbered choice that sits
+   under any asking row, or -1 when no asking row has a choice under it.
+   A tall dialog's content rows can read as a question, as a heredoc's line
+   " Do you want to create a new" over " branch.txt?", so the row nearest
+   the choices, not the first from the top, is the dialog's own. */
+function questionRowOf(dialog: DialogRows, asks: (asked: string) => boolean): number {
+  const { rows } = dialog;
+  const first = rows.findIndex((_row, y) => asks(questionAt(dialog, y)));
+  if (first === -1) return -1;
+  const choice = rows.findIndex((row, y) => y > first && PERMISSION_DIALOG.firstChoice.test(row));
+  if (choice === -1) return -1;
+  for (let y = choice - 1; y > first; y -= 1) {
+    if (asks(questionAt(dialog, y))) return y;
+  }
+  return first;
+}
+
 /* The permission dialog among a dialog's rows (PERMISSION_DIALOG), with its
-   tool label, or null when the rows don't show one. `overBox` says the rows
-   sit over an input box, where the header-off rules never apply. */
-function readPermissionDialog({ rows, ruled }: DialogRows, overBox: boolean): AgentViewScreen | null {
+   tool label, or null when the rows don't show one. Each rule that reads
+   the question reads it with its wrapped rows joined (questionAt).
+   `overText` says the rows sit over an input box that holds text, where
+   the header-off rules never apply. */
+function readPermissionDialog(dialog: DialogRows, overText: boolean): AgentViewScreen | null {
+  const { rows, ruled } = dialog;
   if (rows.some((row) => PERMISSION_DIALOG.askUserQuestion.test(row))) return null;
   const [header, next] = rows.filter((row) => row !== '');
   const title = PERMISSION_DIALOG.header.exec(header ?? '')?.[1] ?? '';
   const named = PERMISSION_DIALOG.headerTools.get(title) ?? null;
-  const headerOff = !overBox && !ruled && named === null && title !== PERMISSION_DIALOG.toolUse;
-  const asks = (row: string) => PERMISSION_DIALOG.question.test(row)
-    || (named !== null && PERMISSION_DIALOG.toolQuestion.test(row))
-    || (headerOff && PERMISSION_DIALOG.questionTools.some(({ words }) => words.test(row)));
-  const question = rows.findIndex(asks);
-  if (question === -1 || !rows.slice(question + 1).some((row) => PERMISSION_DIALOG.firstChoice.test(row))) return null;
+  const headerOff = !overText && !ruled && named === null && title !== PERMISSION_DIALOG.toolUse;
+  const asks = (asked: string) => PERMISSION_DIALOG.question.test(asked)
+    || (named !== null && PERMISSION_DIALOG.toolQuestion.test(asked))
+    || (headerOff && PERMISSION_DIALOG.questionTools.some(({ words }) => words.test(asked)));
+  const question = questionRowOf(dialog, asks);
+  if (question === -1) return null;
   const mcpTool = title === PERMISSION_DIALOG.toolUse ? PERMISSION_DIALOG.mcpTool.exec(next ?? '')?.[1] : undefined;
   const shown = PERMISSION_DIALOG.thisTool.exec(rows[question - 1] ?? '')?.[1];
   const thisTool = shown === undefined ? undefined : PERMISSION_DIALOG.toolUseTools.get(shown) ?? shown;
-  return { dialog: 'permission', tool: named ?? mcpTool ?? thisTool ?? (headerOff ? headerOffTool(rows, question) : null) };
+  return { dialog: 'permission', tool: named ?? mcpTool ?? thisTool ?? (headerOff ? headerOffTool(dialog, question) : null) };
+}
+
+/* The rows of the dialog that may block the agent (readScreenDialog), and
+   where it sits: in the box's place (`boxless`), over a box that holds text
+   (`over_text`, DIALOG_OVER_TEXT) or over a box that just emptied
+   (`over_emptied_box`, DIALOG_OVER_EMPTIED_BOX). With no box, the dialog's
+   rows are those under the screen's lowest rule row, or every row. Over a
+   box, they are the rows over it under their lowest rule row, or every row
+   over it when a dialog taller than the screen took its rule off the top. */
+interface AgentDialog {
+  readonly dialog: DialogRows;
+  readonly place: 'boxless' | 'over_text' | 'over_emptied_box';
+}
+
+/* The dialog that may block the agent, or null when an input box shows
+   with no dialog over it. */
+function agentDialogOf(screen: ScreenSnapshot): AgentDialog | null {
+  const area = readInputArea(screen);
+  if (!area) return { dialog: rowsUnderLowestRule(screen.rows.map(plain), screen.cols), place: 'boxless' };
+  const dialog = rowsUnderLowestRule(area.above, screen.cols);
+  if (dialogOverText(area)) return { dialog, place: 'over_text' };
+  const last = lastRowOverBox(area);
+  return last !== undefined && DIALOG_OVER_EMPTIED_BOX.test(last) ? { dialog, place: 'over_emptied_box' } : null;
 }
 
 /* What dialog blocks the agent on the screen, under the module header's
-   rules, or null when none does. */
+   rules, or null when none does. Over a box, only a permission dialog
+   reads. Over a box that just emptied, a dialog whose rule went off the
+   top took every row over the box, so the header-off rules apply there as
+   they do with no box; over a box that holds text they never do. */
 export function readScreenDialog(screen: ScreenSnapshot): AgentViewScreen | null {
-  const area = readInputArea(screen);
-  if (area) {
-    const last = lastRowOverBox(area);
-    if (!dialogOverText(area) && !(last !== undefined && DIALOG_OVER_EMPTIED_BOX.test(last))) return null;
-    return readPermissionDialog(rowsUnderLowestRule(area.above, screen.cols), true);
-  }
-  const dialog = rowsUnderLowestRule(screen.rows.map(plain), screen.cols);
+  const found = agentDialogOf(screen);
+  if (!found) return null;
+  const { dialog, place } = found;
+  if (place !== 'boxless') return readPermissionDialog(dialog, place === 'over_text');
   if (showsHooklessDialog(dialog.rows)) return null;
   const permission = readPermissionDialog(dialog, false);
   if (permission) return permission;
   if (dialog.rows.some((row) => NOT_AGENT_DIALOGS.some((marker) => marker.test(row)))) return null;
   const title = dialog.rows.find((row) => row !== '');
-  if (title !== undefined && PANEL_TITLES.some((marker) => marker.test(title))) return null;
+  if (dialog.ruled && title !== undefined && PANEL_TITLES.some((marker) => marker.test(title))) return null;
   if (showsMcpPanelView(dialog)) return null;
   return dialog.rows.some((row) => DIALOG_MARKERS.some((marker) => marker.test(row))) ? { dialog: 'unreadable', tool: null } : null;
+}
+
+/* What tells one dialog from another across its redraws, for agent-list.ts's
+   post of an `unreadable` reading under a row that doesn't wait: the
+   dialog's first row of text, its header or title (`title`), and its
+   question, the row of text right over its first numbered choice or its
+   selection cursor, or null when no such row shows. A tall dialog's first
+   row changes as its rows move, so either row matching counts
+   (sameDialogShape). */
+export interface DialogShape {
+  readonly title: string;
+  readonly question: string | null;
+}
+
+/* A row that holds a numbered choice or the selection cursor. */
+const CHOICE_ROW = /^\s*(?:❯|\d+\.\s)/u;
+
+/* The shape of the dialog that may block the agent on the screen
+   (agentDialogOf), or null when the screen shows no such dialog's rows. */
+export function readDialogShape(screen: ScreenSnapshot): DialogShape | null {
+  const rows = agentDialogOf(screen)?.dialog.rows.filter((row) => row !== '') ?? [];
+  if (rows.length === 0) return null;
+  const choice = rows.findIndex((row) => CHOICE_ROW.test(row));
+  return { title: rows[0], question: choice > 0 ? rows[choice - 1] : null };
+}
+
+/* Whether two readings show the same dialog: the same title, or the same
+   question. */
+export function sameDialogShape(posted: DialogShape, now: DialogShape): boolean {
+  return posted.title === now.title || (posted.question !== null && posted.question === now.question);
 }
 
 /* Whether the screen shows Claude Code's rewind list, which Esc Esc opens on

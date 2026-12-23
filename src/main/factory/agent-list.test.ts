@@ -513,14 +513,61 @@ describe('the agent-list poll', () => {
     ]);
   });
 
-  /* A permission dialog redrawn before its choices show again, which reads
-     `unreadable` (claude-screen.ts's readScreenDialog). */
+  /* The recorded Bash permission dialog redrawn before its choices show
+     again, which reads `unreadable` (claude-screen.ts's readScreenDialog)
+     with the dialog's own header (readDialogShape). */
   const REDRAW: ScreenSnapshot = {
     cols: 120,
-    rows: ['❯ Call the tool once.', '', '─'.repeat(120), ' Tool use', ' Claude Docs — Guide Tool: (MCP)', '', ' Do you want to proceed?']
-      .map(text => [{ text, dim: false }]),
+    rows: ['❯ Run this exact Bash command.', '', '─'.repeat(120), ' Bash command', ' Create empty file x at the probe scratchpad path', '',
+      ' Do you want to proceed?'].map(text => [{ text, dim: false }]),
   };
   const redraw = async (): Promise<ScreenRead> => ({ kind: 'read', screen: REDRAW });
+  /* The both-ways critic's typed teammate tip, a screen of another shape
+     that reads `unreadable`. Claude Code 2.1.355 draws a teammate's message
+     as a transcript row over the box instead. */
+  const TIP: ScreenSnapshot = {
+    cols: 120,
+    rows: [' ▐▛███▛█   Claude Code v2.1.355', '', '─'.repeat(120), ' from the worker2 agent: done', '', ' ❯ 1. Reply']
+      .map(text => [{ text, dim: false }]),
+  };
+  const tip = async (): Promise<ScreenRead> => ({ kind: 'read', screen: TIP });
+
+  it.each<[string, 'idle' | 'busy' | null]>([
+    ['an idle row', 'idle'], ['a busy row', 'busy'], ['no row', null],
+  ])('posts null for an unreadable screen of another shape over %s right after a posted permission, and posts it over "input needed"', async (_case, status) => {
+    let read: () => Promise<ScreenRead> = shows('bash-permission');
+    const agent = claude(1, {}, () => read());
+    const h = harness();
+    h.spawn(agent);
+    h.rows.set(agent.pid, { pid: agent.pid, status: 'waiting', waitingFor: 'permission prompt' });
+    await vi.advanceTimersByTimeAsync(5_000);
+    read = tip;
+    if (status) h.rows.set(agent.pid, { pid: agent.pid, status, waitingFor: null });
+    else h.rows.delete(agent.pid);
+    await vi.advanceTimersByTimeAsync(5_000);
+    read = redraw;
+    await vi.advanceTimersByTimeAsync(5_000);
+    h.rows.set(agent.pid, { pid: agent.pid, status: 'waiting', waitingFor: 'input needed' });
+    read = tip;
+    await vi.advanceTimersByTimeAsync(5_000);
+    /* The tip posted null, so the redraw after it posts null too. */
+    expect(h.posts.map(post => post.sessions[0].screen)).toEqual([
+      { dialog: 'permission', tool: 'Bash' }, null, null, { dialog: 'unreadable', tool: null },
+    ]);
+  });
+
+  /* The both-ways recording r02's request for input: the row turned from
+     "input needed" to busy for a poll while the same dialog showed. */
+  it('keeps posting a request for input on a busy row right after it posted, by its header', async () => {
+    const agent = claude(1, {}, shows('elicitation'));
+    const h = harness();
+    h.spawn(agent);
+    h.rows.set(agent.pid, { pid: agent.pid, status: 'waiting', waitingFor: 'input needed' });
+    await vi.advanceTimersByTimeAsync(5_000);
+    h.rows.set(agent.pid, { pid: agent.pid, status: 'busy' });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.posts.map(post => post.sessions[0].screen)).toEqual([{ dialog: 'unreadable', tool: null }, { dialog: 'unreadable', tool: null }]);
+  });
 
   /* Claude Code's row can lag the screen by a poll or more, so a dialog
      that showed and posted keeps posting through a redraw that reads
