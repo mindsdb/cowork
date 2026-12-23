@@ -1,13 +1,15 @@
 /*
  * A kept card (`kept_ask`): the copy of a plan, a question, or a draft PR or
- * Linear request that a restart, a quit or the ten-minute limit cut off, so
+ * Linear request that a restart, a quit or the time limit cut off, so
  * its agent no longer waits on it. The card shows what was cut off and what
  * cut it, and offers the buttons its `kept.actions` name. Ask again, and
  * Answer on a question, have desktop main write a `kept_ask` send record,
  * whose create claims the card, and type the line the sidecar builds into
  * the agent (answerFactoryKeptAsk). The card then reads Sent until the line
  * reaches the agent, which answers it, or comes back unsent, which makes it
- * clickable again. Dismiss closes the card through the answer route, Sent
+ * clickable again. A Codex engine agent has no tab to type into, so its Ask
+ * again and Answer go through the answer route, and the sidecar gives the
+ * agent the line. Dismiss closes the card through the answer route, Sent
  * or not. A kept card's stream preview carries no `kept`, so it reads as its
  * summary, with no buttons, until the snapshot brings the rest.
  *
@@ -24,7 +26,7 @@ import { DecisionTray } from '../../code/DecisionTray';
 import type { ActionBarProps } from '../../components/ui/ActionBar';
 import Button from '../../components/ui/Button';
 import { Textarea } from '../../components/ui/Input';
-import { isOneOf, TRAY_HOLD_REASONS, type KeptLine } from '../../../../shared/factory-contract';
+import { isOneOf, KEPT_LINE_REFUSALS, TRAY_HOLD_REASONS, type KeptDismiss, type KeptLine, type KeptLineRefusal } from '../../../../shared/factory-contract';
 import type { SendRefusal, SendTypeOutcome } from '../../../../shared/factory-send-queue';
 import { answerFactoryKeptAsk } from '../../../platform/host';
 import { FAILURE_LINES, REASON_LINES, REFUSAL_LINES, type SendFailure } from '../queue/queueModel';
@@ -46,15 +48,17 @@ export interface KeptAskCardProps extends Pick<AskCardProps, 'ask' | 'agent' | '
 }
 
 /* Why a click on the card didn't go through: desktop main's refusal or
-   failure of the send record's write, or a Dismiss the answer route
-   refused (`dismissRefused`) or never answered (`dismissFailed`). */
-type KeptFailure = SendRefusal | SendFailure | 'dismissRefused' | 'dismissFailed';
+   failure of the send record's write, the sidecar's refusal of a Codex
+   engine agent's line, or any other click the answer route refused
+   (`answerRefused`) or never answered (`answerFailed`). */
+type KeptFailure = SendRefusal | SendFailure | KeptLineRefusal | 'answerRefused' | 'answerFailed';
 
 /* The failures the same click can get past when sent again: the queue or
-   the answer route was out of reach. Every other one stands. `not_due`
+   the answer route was out of reach, or the user can clear what the sidecar
+   named, as by resuming the agent. Every other one stands. `not_due`
    says the card closed or already sent its line, `no_agent` that no agent
    runs to type into, and the rest are refusals a second try meets again. */
-const RETRYABLE_KEPT_FAILURES: ReadonlySet<KeptFailure> = new Set(['unavailable', 'dismissFailed']);
+const RETRYABLE_KEPT_FAILURES: ReadonlySet<KeptFailure> = new Set(['unavailable', 'answerFailed', ...KEPT_LINE_REFUSALS]);
 
 /* Whether `failure` is the send's own failure, which FAILURE_LINES words. */
 function sendFailure(failure: KeptFailure): failure is SendFailure {
@@ -63,7 +67,8 @@ function sendFailure(failure: KeptFailure): failure is SendFailure {
 
 /* A failure's line, with the agent's name where it has one. */
 function failureLine(failure: KeptFailure, t: Translate, agent: string): string {
-  if (failure === 'dismissRefused' || failure === 'dismissFailed') return t('asks.answerFailed');
+  if (failure === 'answerRefused' || failure === 'answerFailed' || failure === 'line_not_sent') return t('asks.answerFailed');
+  if (isOneOf(KEPT_LINE_REFUSALS, failure)) return t('asks.kept.refusals.' + failure);
   return t(sendFailure(failure) ? FAILURE_LINES[failure] : REFUSAL_LINES[failure], { agent });
 }
 
@@ -167,10 +172,24 @@ function KeptBody({ ask, kept, agent, onAnswer, onErrorChange, layout, label, li
     }
   }
 
+  /* The answer route takes the click: a Dismiss, or a Codex engine agent's line. */
+  function answerRoute(body: KeptDismiss | KeptLine) {
+    void click(async () => {
+      try {
+        await onAnswer(ask.ask_id, body);
+        return null;
+      } catch (cause) {
+        if (!(cause instanceof AskAnswerRefused)) return 'answerFailed';
+        return KEPT_LINE_REFUSALS.find(reason => reason === cause.bodyReason) ?? 'answerRefused';
+      }
+    });
+  }
+
   /* Desktop main writes the record and types the sidecar's line. A typed
      or queued line marks the card Sent at the next snapshot. */
   function sendLine(kept: KeptLine) {
     if (!sessionId) return;
+    if (ask.harness === 'codex_engine') return answerRoute(kept);
     void click(async () => {
       let outcome: SendTypeOutcome;
       try {
@@ -184,19 +203,8 @@ function KeptBody({ ask, kept, agent, onAnswer, onErrorChange, layout, label, li
     });
   }
 
-  function dismiss() {
-    void click(async () => {
-      try {
-        await onAnswer(ask.ask_id, { decision: 'dismiss' });
-        return null;
-      } catch (cause) {
-        return cause instanceof AskAnswerRefused ? 'dismissRefused' : 'dismissFailed';
-      }
-    });
-  }
-
   const askAgain = kept.actions.includes('ask_again') ? { label: t('asks.kept.askAgain'), disabled: !canClick, onClick: () => sendLine({ decision: 'ask_again' }) } : null;
-  const dismissAction = open && kept.actions.includes('dismiss') ? { label: t('asks.kept.dismiss'), disabled: busy, onClick: dismiss } : null;
+  const dismissAction = open && kept.actions.includes('dismiss') ? { label: t('asks.kept.dismiss'), disabled: busy, onClick: () => answerRoute({ decision: 'dismiss' }) } : null;
   const actions: ActionBarProps = {};
   if (answering) {
     actions.primary = { label: t('asks.sendAnswer'), disabled: !canClick || !answerReady, onClick: () => sendLine({ decision: 'answer', answers }) };

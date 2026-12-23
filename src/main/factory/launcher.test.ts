@@ -8435,7 +8435,8 @@ describe('a Codex tab', () => {
     expect(args.at(-1)).toBe('--no-daemon');
     expect(args).not.toContain('--');
     expect(args.some((arg) => arg.startsWith('model_reasoning_effort='))).toBe(false);
-    expect(args).toContain('mcp_servers.cowork.tool_timeout_sec=600');
+    expect(args).toContain('mcp_servers.cowork.tool_timeout_sec=86400');
+    expect(args).toContain('mcp_servers.cowork.env.COWORK_MCP_TOOL_TIMEOUT="86400"');
     expect(args).toContain('approvals_reviewer="user"');
     expect(h.client.putHostedTab).toHaveBeenCalledWith(SESSION, expect.objectContaining({ harness_session_id: null, resume_effort: null }), 42);
     expect(codex.writeRules).toHaveBeenCalledExactlyOnceWith(RULES);

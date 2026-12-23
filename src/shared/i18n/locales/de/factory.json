@@ -710,7 +710,12 @@
       "cut": {
         "restart": "Der Agent wurde neu gestartet, bevor Sie geantwortet haben, daher wartet er nicht mehr.",
         "quit": "Cowork hat den Agenten gestoppt, bevor Sie geantwortet haben, daher wartet er nicht mehr.",
-        "timeout": "Der Agent hat nach zehn Minuten aufgehört zu warten."
+        "timeout": "Der Agent hat aufgehört zu warten, bevor Sie geantwortet haben."
+      },
+      "refusals": {
+        "agent_stopped": "Dieser Agent ist gestoppt. Senden Sie ihm in seinem Chat eine Nachricht, um ihn fortzusetzen, und versuchen Sie es dann erneut.",
+        "folder_moved": "Ein anderer Agent hat den Ordner dieses Agenten. Öffnen Sie den Chat dieses Agenten, um den Ordner zurückzuholen, und versuchen Sie es dann erneut.",
+        "queue_full": "Die Nachrichtenwarteschlange dieses Agenten ist voll. Versuchen Sie es erneut, sobald wieder Platz ist."
       },
       "heading": {
         "plan": "Die Genehmigung des Plans wurde unterbrochen",

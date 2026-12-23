@@ -677,7 +677,8 @@ export async function sideloadCell(cell: SideloadCell, parent: string): Promise<
   const sidecarAnswer = { sideload_locked: cell.locked, project_folder: cell.folder === 'project_folder' };
   const gives = sidecarGives(cell.folder, cell.agent);
 
-  /* `claude mcp add|remove --scope local cowork`, filed as Claude Code files it. */
+  /* `claude mcp add|add-json|remove --scope local cowork`, filed as Claude Code
+     files it. The commits this table compares add the entry either way. */
   async function runClaude(_claude: string, args: readonly string[], cwd: string): Promise<boolean> {
     const key = await claudeEntryKey(cwd);
     const config = JSON.parse(await exists(configFile) ? await readFile(configFile, 'utf8') : '{}');
@@ -686,6 +687,9 @@ export async function sideloadCell(cell: SideloadCell, parent: string): Promise<
     if (args[1] === 'add') {
       if (servers.cowork) return false;
       servers.cowork = { type: 'stdio', command: args.at(-1), args: [], env: {} };
+    } else if (args[1] === 'add-json') {
+      if (servers.cowork) return false;
+      servers.cowork = JSON.parse(args.at(-1)!);
     } else {
       if (!servers.cowork) return false;
       delete servers.cowork;

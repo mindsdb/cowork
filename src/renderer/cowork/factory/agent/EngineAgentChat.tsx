@@ -148,8 +148,8 @@ export function EngineAgentChat({ agent, inbox, revealedAsk, authority, active =
   }
   const owned = session?.id === agent.sessionId && session.factory_owned === true;
   /* The agent's open asks; its page's History keeps the closed ones. */
-  const cards = inbox?.asks.filter(ask => ask.state === 'open' && (ask.handoff || ask.kind === 'skill_stop' || (isAgentQuestion(ask) && ask.harness === 'codex_engine')
-    || isPageQuestion(ask) || isExternalWriteAsk(ask))
+  const cards = inbox?.asks.filter(ask => ask.state === 'open' && (ask.handoff || ask.kind === 'skill_stop' || ask.kind === 'kept_ask'
+    || (isAgentQuestion(ask) && ask.harness === 'codex_engine') || isPageQuestion(ask) || isExternalWriteAsk(ask))
     && ask.session_id === agent.sessionId && ask.project_id === session?.project_id && ask.work_item_id === agent.workItemId);
   const writing = writesCode(agent.flowAgent);
   const mayWrite = !writing || (authority.call?.kind === 'ok' && authority.call.value.authorized);

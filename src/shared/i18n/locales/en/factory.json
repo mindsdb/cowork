@@ -710,7 +710,12 @@
       "cut": {
         "restart": "The agent restarted before you answered, so it stopped waiting.",
         "quit": "Cowork stopped the agent before you answered, so the agent stopped waiting.",
-        "timeout": "The agent stopped waiting after ten minutes."
+        "timeout": "The agent stopped waiting before you answered."
+      },
+      "refusals": {
+        "agent_stopped": "This agent is stopped. Send it a message in its Chat to resume it, then try again.",
+        "folder_moved": "Another agent has this agent’s folder. Open this agent’s Chat to take the folder back, then try again.",
+        "queue_full": "This agent’s message queue is full. Try again once it has room."
       },
       "heading": {
         "plan": "The plan’s approval was cut off",
