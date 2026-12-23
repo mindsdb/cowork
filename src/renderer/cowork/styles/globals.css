@@ -1909,7 +1909,10 @@ body {
   --card-surface:       var(--surface);
   --card-border:        var(--line);
   --card-surface-hover: var(--surface-2);
-  --card-shadow-rest:   none;  /* cards are outlined; the composer is the raised surface */
+  /* Cards are outlined; the composer is the raised surface. A transparent
+     shadow, not none: focus rules list it after the ring, and none inside a
+     list voids the whole declaration. */
+  --card-shadow-rest:   0 0 #0000;
   --card-transition:    border-color var(--dur-hover) ease, box-shadow var(--dur-hover) ease,
                         background-color var(--dur-hover) ease;
 }
