@@ -153,8 +153,9 @@ function versionIcon(version: PageVersion) {
    the user's saves reads "You edited the page · version 5". A version that
    names what it did reads as the saver then the detail, such
    as "Build Add the cause", as the reader boards draw the card, and one that
-   names nothing as "Build saved version 5". The saver shows in bold, in each
-   language's own word order. */
+   names nothing as "Build saved version 5". The user's own saves and restores
+   have their own strings, since "You" takes another verb form in some
+   languages. The saver shows in bold, in each language's own word order. */
 function RecentVersions({ versions, labels }: { versions: VersionList; labels: VersionLabels }) {
   const { t } = useTranslation('factoryLibrary');
   const now = useNow();
@@ -162,9 +163,11 @@ function RecentVersions({ versions, labels }: { versions: VersionList; labels: V
   if (!versions.entries) return <p className="library-activity__note">{t('history.loading')}</p>;
   function what({ version, run }: VersionEntry): ReactNode {
     const detail = labels.detail(version);
+    const yours = version.actor.kind === 'user';
     const line = run ? t('pageView.editedPage', { who: TEXT_SLOT, version: version.version })
-      : detail === null ? t('pageView.savedVersion', { who: TEXT_SLOT, version: version.version })
-      : t('pageView.activityLine', { who: TEXT_SLOT, detail });
+      : yours && version.restored_from !== null ? t('pageView.youRestoredVersion', { who: TEXT_SLOT, version: version.restored_from })
+      : detail !== null ? t('pageView.activityLine', { who: TEXT_SLOT, detail })
+      : t(yours ? 'pageView.youSavedVersion' : 'pageView.savedVersion', { who: TEXT_SLOT, version: version.version });
     return withTextSlot(line, <b>{labels.who(version)}</b>);
   }
   return <ul className="library-activity">

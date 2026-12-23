@@ -95,11 +95,12 @@ test('shows a run of the user’s saves as one entry, and its whole change in on
   await page.goto('/?versions=runs');
   const card = page.getByRole('group', { name: 'Activity' });
   await expect(card.locator('.library-activity__what')).toHaveText([
-    'You edited the page · version 9', 'Build saved version 8', 'You edited the page · version 7',
+    'You edited the page · version 9', /^Build Add the second check on the build host/, 'You edited the page · version 7',
   ]);
-  /* A long summary cuts off, so its entry's time stays inside the card. */
-  await card.locator('.library-activity__what').first().evaluate(line => { line.textContent = 'A long summary '.repeat(20); });
-  const [cardBox, timeBox] = [await card.boundingBox(), await card.locator('time').first().boundingBox()];
+  /* Build's long summary cuts off, so its entry's time stays inside the card. */
+  const long = card.getByRole('listitem').nth(1);
+  expect(await long.locator('.library-activity__what').evaluate(line => line.scrollWidth > line.clientWidth)).toBe(true);
+  const [cardBox, timeBox] = [await card.boundingBox(), await long.locator('time').boundingBox()];
   expect(timeBox!.x + timeBox!.width).toBeLessThan(cardBox!.x + cardBox!.width);
   await page.getByRole('tab', { name: 'Activity' }).click();
   const panel = page.getByRole('tabpanel', { name: 'Activity' });

@@ -20,6 +20,8 @@ const PAGE_ID = 'page-clock';
 const BUILD = { kind: 'session', id: 'build-12a' } as const;
 const YOU = { kind: 'user', id: 'owner' } as const;
 const MINUTE = 60_000;
+/* Longer than the Activity card is wide. */
+const LONG_SUMMARY = 'Add the second check on the build host, with the drift it measured over one hour';
 
 /* The list's row and the stream's word on the newest version, once the
    versions held back until the page opened land. */
@@ -66,7 +68,7 @@ export function clockFixture(params: URLSearchParams): ClockFixture | null {
   if (mode === 'runs') {
     const typed = ['It ', 'It drifts ', 'It drifts at night.'].map(text => FOURTH + '\n' + text + '\n');
     typed.forEach((body, index) => save(YOU, body, 30 - index));
-    save(BUILD, typed[2] + '\nChecked again.\n', 12);
+    save(BUILD, typed[2] + '\nChecked again.\n', 12, { summary: LONG_SUMMARY });
     save(YOU, typed[2] + '\nChecked again, twice.\n', 3);
     runs = [{ first_version: 9, last_version: 9, base_version: 8 }, { first_version: 5, last_version: 7, base_version: 4 }];
   }

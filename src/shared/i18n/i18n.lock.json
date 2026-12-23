@@ -232695,6 +232695,74 @@
       "text": "7d4146ca0827"
     }
   },
+  "factoryLibrary:pageView.youRestoredVersion": {
+    "de": {
+      "from": "97230223d8e7",
+      "text": "3d0a1d654b59"
+    },
+    "es": {
+      "from": "97230223d8e7",
+      "text": "8b9fd00d916c"
+    },
+    "fr": {
+      "from": "97230223d8e7",
+      "text": "26589e25318d"
+    },
+    "it": {
+      "from": "97230223d8e7",
+      "text": "38dab1e3d3cd"
+    },
+    "ja": {
+      "from": "97230223d8e7",
+      "text": "162d7033c5c7"
+    },
+    "ko": {
+      "from": "97230223d8e7",
+      "text": "b51e61a26600"
+    },
+    "pt-BR": {
+      "from": "97230223d8e7",
+      "text": "a87e6fba2a9a"
+    },
+    "zh-CN": {
+      "from": "97230223d8e7",
+      "text": "e9c4d9884300"
+    }
+  },
+  "factoryLibrary:pageView.youSavedVersion": {
+    "de": {
+      "from": "891b27e3a1b8",
+      "text": "a27480ae2332"
+    },
+    "es": {
+      "from": "891b27e3a1b8",
+      "text": "ac22176a4263"
+    },
+    "fr": {
+      "from": "891b27e3a1b8",
+      "text": "e21dd8a8a9e4"
+    },
+    "it": {
+      "from": "891b27e3a1b8",
+      "text": "df537d31dd62"
+    },
+    "ja": {
+      "from": "891b27e3a1b8",
+      "text": "3766b949745c"
+    },
+    "ko": {
+      "from": "891b27e3a1b8",
+      "text": "a2be271327fd"
+    },
+    "pt-BR": {
+      "from": "891b27e3a1b8",
+      "text": "aa6564d35570"
+    },
+    "zh-CN": {
+      "from": "891b27e3a1b8",
+      "text": "af5d0c66e4b7"
+    }
+  },
   "factoryLibrary:preferencesError": {
     "de": {
       "from": "66fbdb53b050",
