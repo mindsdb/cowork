@@ -487,7 +487,10 @@
       "ticket": "チケット",
       "created": "作成",
       "noneYet": "まだありません",
-      "prLine": "#{number} · {state} · CI {ci}",
+      "from": "分岐元",
+      "on": "作業ブランチ",
+      "part": "パート {label}",
+      "prLine": "· {state} · CI {ci}",
       "createdBy": "{day}、あなたが作成",
       "createdByAgent": "{day}、{agent} が作成"
     },

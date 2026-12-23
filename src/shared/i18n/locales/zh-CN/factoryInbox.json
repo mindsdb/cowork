@@ -487,7 +487,10 @@
       "ticket": "工单",
       "created": "创建",
       "noneYet": "暂无",
-      "prLine": "#{number} · {state} · CI {ci}",
+      "from": "基于",
+      "on": "位于",
+      "part": "部分 {label}",
+      "prLine": "· {state} · CI {ci}",
       "createdBy": "{day}，由你创建",
       "createdByAgent": "{day}，由 {agent} 创建"
     },

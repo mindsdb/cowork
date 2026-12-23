@@ -2,17 +2,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useMemo, useState } from 'react';
+import type { RepositoryResource } from '../../code/api';
 import { FactoryKeysHost } from '../keys/FactoryKeysHost';
 import { WorkItemActionsProvider, type WorkItemActions } from '../keys/workItemActions';
 import { patchWorkItem, WorkItemPatchError } from '../workItems';
 import { agent, answeredWorkItem, NOW, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxWorkItem } from './inboxModel';
+import { forgetProjectRepositoriesForTests } from './useProjectRepositories';
 import { WorkItemProperties, type PropertyRequest } from './WorkItemProperties';
 
+const fetchProject = vi.hoisted(() => vi.fn());
+vi.mock('../../code/api', async importActual => ({
+  ...await importActual<typeof import('../../code/api')>(), codingApi: { project: fetchProject },
+}));
 vi.mock('../workItems', async importActual => ({
   ...await importActual<typeof import('../workItems')>(), patchWorkItem: vi.fn(),
 }));
 beforeEach(() => {
+  forgetProjectRepositoriesForTests();
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
 });
@@ -25,6 +32,11 @@ afterEach(() => {
 const calendar = () => screen.getByRole('dialog', { name: 'Due date' });
 const calendarDay = (name: string) => within(calendar()).getByRole('button', { name });
 const closed = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+function propertyLines(label: string) {
+  const value = screen.getByText(label, { selector: 'dt' }).nextElementSibling!;
+  return Array.from(value.querySelectorAll('.factory-wi-props__line'), line => line.textContent);
+}
 
 describe("the work item page's Properties card", () => {
   it('shows its rows in order, with the priority mark, the due day, the kind and project, and None yet for what is missing', () => {
@@ -41,6 +53,81 @@ describe("the work item page's Properties card", () => {
     expect(screen.getByText('feat/add-retry-sync-job').tagName).toBe('CODE');
     expect(screen.getByText('None yet')).toBeVisible();
     expect(screen.getByRole('link', { name: 'NW-128' })).toBeVisible();
+  });
+
+  it('shows each repository in work item order, switching from its base to the work branch only where created', () => {
+    const item = workItem(4, { branch: 'feature/batch', repositories: null });
+    const { rerender } = render(<WorkItemProperties item={item} />);
+    expect(screen.queryByText('Repositories')).toBeNull();
+    const queue = { resource_id: 'q', repo: 'orchard/queue', base_branch: 'stable', branch_created_at: null, tier_key: null };
+    const api = { resource_id: 'a', repo: 'orchard/api', base_branch: 'main', branch_created_at: null, tier_key: null };
+    rerender(<WorkItemProperties item={{ ...item, repositories: [queue, api] }} />);
+    expect(propertyLines('Repositories')).toEqual(['queue from stable', 'api from main']);
+    rerender(<WorkItemProperties item={{ ...item, repositories: [queue, { ...api, branch_created_at: new Date(NOW).toISOString() }] }} />);
+    expect(propertyLines('Repositories')).toEqual(['queue from stable', 'api on feature/batch']);
+    expect(screen.getByText('Branch').nextElementSibling).toHaveTextContent(/^feature\/batch$/);
+    expect(screen.getByText('PR').nextElementSibling).toHaveTextContent(/^None yet$/);
+    expect(fetchProject).not.toHaveBeenCalled();
+  });
+
+  it('keeps the owner for matching names and lists each part branch only under the repositories it uses', () => {
+    const part = (label: string, repository_ids: string[], branch: string | null): InboxWorkItem['parts'][number] => ({
+      label, repository_ids, branch, behavior: label, low_hours: 1, high_hours: 2, session_id: null,
+      ticket_ref: null, state: branch ? 'running' : 'proposed', agent_step: null, failure: null,
+    });
+    const base = { base_branch: 'main', branch_created_at: new Date(NOW).toISOString(), tier_key: null };
+    render(<WorkItemProperties item={workItem(4, {
+      branch: 'feature/batch', repositories: [
+        { ...base, resource_id: 'a', repo: 'orchard/api' },
+        { ...base, resource_id: 'b', repo: 'brook/api' },
+      ],
+      parts: [part('B', ['b'], 'batch/b'), part('C', ['a', 'b'], 'batch/c'), part('D', ['a'], null), part('E', ['other'], 'batch/e')],
+    })} />);
+    expect(propertyLines('Repositories')).toEqual([
+      'orchard/api on feature/batch', 'Part C on batch/c',
+      'brook/api on feature/batch', 'Part B on batch/b', 'Part C on batch/c',
+    ]);
+  });
+
+  it('links each PR with its own state and CI, shortening only names unique in the project', async () => {
+    const resource = (id: string, repository: string): RepositoryResource => ({
+      kind: 'repository', id, repository, name: id, checkout_strategy: 'worktree', commands: [],
+    });
+    fetchProject.mockResolvedValue({ resources: [
+      resource('a', 'orchard/api'), resource('b', 'brook/api'), resource('q', 'Orchard/Queue'),
+    ] });
+    const pr = { branch: 'feature/batch', session_id: 'build', linked_by: 'branch' as const, merge_after: [] };
+    render(<WorkItemProperties item={workItem(4, {
+      project_id: 'orchard',
+      repositories: [{ resource_id: 'm', repo: 'maple/tools', base_branch: 'main', branch_created_at: null, tier_key: null }],
+      prs: [
+        { ...pr, repo: 'orchard/queue', number: 37, state: 'open', ci: 'passing' },
+        { ...pr, repo: 'brook/api', number: 37, state: 'draft', ci: 'pending' },
+        { ...pr, repo: 'maple/tools', number: 9, state: 'closed', ci: 'failing' },
+      ],
+    })} />);
+    expect(await screen.findByRole('link', { name: 'queue#37' })).toHaveAttribute('href', 'https://github.com/orchard/queue/pull/37');
+    expect(fetchProject).toHaveBeenCalledWith('orchard');
+    expect(screen.getByRole('link', { name: 'brook/api#37' })).toHaveAttribute('href', 'https://github.com/brook/api/pull/37');
+    expect(screen.getByRole('link', { name: 'maple/tools#9' })).toHaveAttribute('href', 'https://github.com/maple/tools/pull/9');
+    expect(propertyLines('PR')).toEqual([
+      'queue#37 · open · CI passing', 'brook/api#37 · draft · CI pending', 'maple/tools#9 · closed · CI failing',
+    ]);
+    expect(propertyLines('Repositories')).toEqual(['tools from main']);
+  });
+
+  it('keeps the full PR link when the project read fails and leaves invalid repository paths as text', async () => {
+    fetchProject.mockRejectedValue(new Error('Project unavailable'));
+    const pr: InboxWorkItem['prs'][number] = {
+      repo: 'orchard/queue', number: 37, branch: 'feature/batch', session_id: 'build', linked_by: 'user', merge_after: [], state: 'merged', ci: 'none',
+    };
+    await act(async () => {
+      render(<WorkItemProperties item={workItem(4, { repositories: null, prs: [pr, { ...pr, repo: 'orchard/..' }] })} />);
+    });
+    expect(fetchProject).toHaveBeenCalled();
+    expect(screen.getByRole('link')).toHaveAttribute('href', 'https://github.com/orchard/queue/pull/37');
+    expect(propertyLines('PR')).toEqual(['orchard/queue#37 · merged · CI none', 'orchard/..#37 · merged · CI none']);
+    expect(screen.queryByText('Repositories')).toBeNull();
   });
 
   it('keeps Priority and Due as editors with their empty words, and Kind as Change before the project with no kind of work', () => {
