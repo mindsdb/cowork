@@ -23,7 +23,7 @@ const session: FactoryCoordinatorSession = {
 const read = (coordinator: FactoryCoordinatorSession | null): FactoryCoordinator => ({
   project_id: 'p1', name: 'coord-alpha', coordinator, lifecycle: null, replies: [], started: [],
 });
-const prepare = (watch: string | null = null) => prepareWithCoordinator({ projectId: 'p1', workItemId: WORK_ITEM, catalog: {}, watchLevel: () => watch });
+const prepare = () => prepareWithCoordinator({ projectId: 'p1', workItemId: WORK_ITEM, catalog: {} });
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -66,10 +66,10 @@ describe('prepareWithCoordinator', () => {
     expect(type).not.toHaveBeenCalled();
   });
 
-  it('types nothing into a Codex tab coordinator that takes no typed text', async () => {
+  it('types the prepare line into a Codex tab coordinator', async () => {
     vi.mocked(readCoordinator).mockResolvedValue(read({ ...session, harness: 'codex_tab' }));
-    await prepare('telemetry');
-    expect(type).not.toHaveBeenCalled();
+    await prepare();
+    expect(type).toHaveBeenCalledExactlyOnceWith(session.session_id, 'coordinator_prepare', WORK_ITEM);
   });
 
   it.each([

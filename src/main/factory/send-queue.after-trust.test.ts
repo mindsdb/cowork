@@ -6,7 +6,8 @@ import {
   DEV_RUN_FOLDER, configDirWarning, fixtureScreen348, inputScreen, warningRows, withRowsUnderBox,
 } from '../../../tests/helpers/claudeScreens';
 import { SESSION, START, createRig, typedWithin, type Rig } from '../../../tests/helpers/sendQueueRig';
-import { KEY_ECHO_MS, coordinatorLine, sendNowOverKeys, type SendTypeRequest } from '../../shared/factory-send-queue';
+import { IDLE_WRITER, type WriterRow } from '../../../tests/helpers/writerAnswers';
+import { KEY_ECHO_MS, coordinatorLine, sendNowOverKeys, type SendHoldReason, type SendTypeRequest } from '../../shared/factory-send-queue';
 import type { SendNowOff } from '../../shared/factory-tray';
 import type { ClaudeAgentRead } from './agent-stop';
 import { readInputArea, readScreenVerdict, type ScreenSnapshot } from './claude-screen';
@@ -120,10 +121,13 @@ async function shows(r: Rig, c: Case, state: string, prefix = LAUNCH[c.mode]): P
   r.tab.shown = await recorded(c, `${prefix}-${state}`);
 }
 
+/* The coordinator's Agents row while its trust dialog shows. */
+const AT_TRUST: WriterRow = { ...IDLE_WRITER, state: 'waiting_on_trust', watch_level: 'agent_list' };
+
 /* The coordinator's launch on the trust dialog, before any hook. */
 async function launch(c: Case): Promise<Rig> {
   const r = createRig(await recorded(c, `${LAUNCH[c.mode]}-trust-dialog`), { monotonic: true, coworkWrites: true });
-  r.sidecar.writerState = null;
+  r.sidecar.agent = AT_TRUST;
   return r;
 }
 
@@ -145,8 +149,8 @@ function sendOf(c: Case): SendTypeRequest {
   return c.box === 'coordinator_prepare' ? prepareLine(WORK_ITEM) : CHAT_SEND;
 }
 
-async function queueSend(r: Rig, c: Case): Promise<void> {
-  expect(await r.queue.type(sendOf(c))).toMatchObject({ kind: 'queued', reason: 'input_not_clear' });
+async function queueSend(r: Rig, c: Case, reason: SendHoldReason = 'input_not_clear'): Promise<void> {
+  expect(await r.queue.type(sendOf(c))).toMatchObject({ kind: 'queued', reason });
 }
 
 /* A turn of the coordinator's starts: with the warm relay its hook reports
@@ -156,7 +160,7 @@ async function startTurn(r: Rig, c: Case): Promise<void> {
   if (c.relay === 'warm') r.hook('UserPromptSubmit');
   await shows(r, c, 'running-shell');
   r.tab.listed = BUSY;
-  r.sidecar.writerState = 'working';
+  r.sidecar.agent = { ...IDLE_WRITER, state: 'working' };
 }
 
 /* The user answers the trust dialog with Down and Enter, which starts the
@@ -178,7 +182,7 @@ async function answerTrust(r: Rig, c: Case): Promise<void> {
 async function intoFirstTurn(r: Rig, c: Case): Promise<void> {
   if (c.box === 'coordinator_prepare') {
     await until(r, PREPARE_AT);
-    await queueSend(r, c);
+    await queueSend(r, c, 'needs_you');
   }
   await answerTrust(r, c);
   if (c.box === 'chat_view') {
@@ -195,7 +199,7 @@ async function endTurn(r: Rig, c: Case, at = IDLE_AT): Promise<void> {
   if (c.relay === 'warm') r.hook('Stop');
   await shows(r, c, 'idle-shell');
   r.tab.listed = IDLE;
-  r.sidecar.writerState = 'idle';
+  r.sidecar.agent = IDLE_WRITER;
 }
 
 /* Keys the user presses in the tab, each with the recorded state it

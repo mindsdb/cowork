@@ -85,6 +85,11 @@ export type ToolsCause = typeof TOOLS_CAUSES[number];
 export const WATCH_CODES = ['asks_in_terminal', 'chat_unavailable', 'cost_unavailable'] as const;
 export type WatchCode = typeof WATCH_CODES[number];
 
+/* How a Stop that waits stops the agent (SessionRow.stop_pending): at once,
+   or after the agent wrote its note. */
+export const STOPS_PENDING = ['now', 'wrap_up'] as const;
+export type StopPending = typeof STOPS_PENDING[number];
+
 /* The row's own line, with SessionRow.line_args. */
 export const LINE_CODES = [
   'starting', 'waiting_on_trust', 'waiting_on_setup', 'waiting_on_approval', 'working', 'needs_you', 'waiting_outside',
@@ -212,6 +217,10 @@ export interface InboxAgent {
   codex_telemetry_missing: boolean;
   /* Set when the agent started without Cowork's skills and tools. */
   tools_cause: ToolsCause | null;
+  /* The user's Stop that waits on the row's ask, tool or usage limit, or
+     that a finished turn left on an idle row (SessionRow.stop_pending):
+     Stop now, or a Stop with a wrap-up. */
+  stop_pending: StopPending | null;
   line_code: LineCode | null;
   line_args: LineArgs;
   action_code: string | null;
@@ -782,6 +791,7 @@ function agent(value: unknown): InboxAgent {
     watch_cause: known(WATCH_CAUSES, optionalText(row.watch_cause)),
     codex_telemetry_missing: row.codex_telemetry_missing === true,
     tools_cause: known(TOOLS_CAUSES, optionalText(row.tools_cause)),
+    stop_pending: known(STOPS_PENDING, optionalText(row.stop_pending)),
     line_code: known(LINE_CODES, optionalText(row.line_code)),
     line_args: lineArgs(row.line_args),
     action_code: optionalText(row.action_code),
