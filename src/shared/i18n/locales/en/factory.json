@@ -19,7 +19,7 @@
     "cannotCheck": "Sign-in can’t be checked",
     "signIn": "Sign in",
     "checking": "Checking sign-in…",
-    "signInFailed": "Sign-in did not complete. Try again.",
+    "signInFailed": "Sign-in didn’t complete. Try again.",
     "signInTo": "Sign in to {harness}",
     "whoRuns": "Who runs {agent}",
     "chatAgent": "this chat",
@@ -56,8 +56,8 @@
       "notesHelp": "After you send notes from a Library page.",
       "parts": "A part is done",
       "partsHelp": "When Build splits the work into parts.",
-      "badge": "Show how many asks need you",
-      "badgeHelp": "Rule cards don’t count, since they block nothing.",
+      "badge": "Show a dot while asks need you",
+      "badgeHelp": "Rule cards don’t light it, since they block nothing.",
       "loadFailed": "Couldn’t load notification settings.",
       "saveFailed": "Couldn’t save that change. Try again."
     },
@@ -710,7 +710,12 @@
       "cut": {
         "restart": "The agent restarted before you answered, so it stopped waiting.",
         "quit": "Cowork stopped the agent before you answered, so the agent stopped waiting.",
-        "timeout": "The agent stopped waiting after ten minutes."
+        "timeout": "The agent stopped waiting before you answered."
+      },
+      "refusals": {
+        "agent_stopped": "This agent is stopped. Send it a message in its Chat to resume it, then try again.",
+        "folder_moved": "Another agent has this agent’s folder. Open this agent’s Chat to take the folder back, then try again.",
+        "queue_full": "This agent’s message queue is full. Try again once it has room."
       },
       "heading": {
         "plan": "The plan’s approval was cut off",
@@ -1169,8 +1174,8 @@
     "trustHooksResume": "Codex asks you before each git push and GitHub write only once it trusts Cowork’s hooks. Pick “Trust all and continue” in Codex, or trust them in /hooks, then click Resume. Resume continues its conversation.",
     "trustHooksNotListed": "Codex’s hooks are turned off or not loaded: Codex lists none of Cowork’s hooks, so it can’t ask you before a git push or GitHub write. Turn hooks on in Codex’s config.toml, then click Start. Codex opened with no start line.",
     "trustHooksNotListedResume": "Codex’s hooks are turned off or not loaded: Codex lists none of Cowork’s hooks, so it can’t ask you before a git push or GitHub write. Turn hooks on in Codex’s config.toml, then click Resume. Resume continues its conversation.",
-    "trustHooksNoWriteAsks": "Codex runs Cowork’s hooks only once it trusts them. Pick “Trust all and continue” in Codex, or trust them in /hooks, then click Start. Cowork made no worktree for this agent, so Codex won’t ask you before a git push or GitHub write here. Codex opened with no start line.",
-    "trustHooksNoWriteAsksResume": "Codex runs Cowork’s hooks only once it trusts them. Pick “Trust all and continue” in Codex, or trust them in /hooks, then click Resume. Cowork made no worktree for this agent, so Codex won’t ask you before a git push or GitHub write here. Resume continues its conversation.",
+    "trustHooksNoWriteAsks": "Codex runs Cowork’s hooks only once it trusts them. Pick “Trust all and continue” in Codex, or trust them in /hooks, then click Start. Cowork made no worktree for this agent, so Cowork’s rules for git push and GitHub writes don’t apply here. Codex’s sandbox and your own Codex rules decide what asks you. Codex opened with no start line.",
+    "trustHooksNoWriteAsksResume": "Codex runs Cowork’s hooks only once it trusts them. Pick “Trust all and continue” in Codex, or trust them in /hooks, then click Resume. Cowork made no worktree for this agent, so Cowork’s rules for git push and GitHub writes don’t apply here. Codex’s sandbox and your own Codex rules decide what asks you. Resume continues its conversation.",
     "startAgainFailed": "Couldn’t start this agent.",
     "startAgainUntrusted": "Codex doesn’t trust Cowork’s hooks yet. Trust them in Codex, then try again.",
     "startAgainNotListed": "Codex’s hooks are still turned off or not loaded. Turn them on in Codex’s config.toml, then try again.",
@@ -1389,7 +1394,7 @@
       "spawn_failed": "{cli} didn't start",
       "branch_missing": "Cowork didn't make the work item's branch before this start",
       "port_name_reserved": "a Project port name would replace a variable the agent needs",
-      "permission_changed": "the Code Project's permission mode changed after this card showed it",
+      "permission_changed": "the permission settings this start uses changed after the card opened",
       "work_item_mode_changed": "the work item’s Mode changed after this card showed it",
       "own_login_changed": "its harness now runs outside MindsHub. Click Start to launch it",
       "sideload_unconfirmed": "it would start without skills and Cowork’s tools, and this start didn’t show why. Click Start to see the warning",
@@ -2043,11 +2048,11 @@
     "untrustedManaged": "Codex no longer supports {setting}, which {file} sets, and won’t start with it. Only an administrator can change that file.",
     "askInInboxClaude": "{agent} starts in Claude Code’s default mode, so its permission asks come to the Inbox.",
     "autoModeClaude": "{agent} starts in Claude Code’s auto mode, which decides the asks it can. Linear, GitHub and push still ask in the Inbox.",
-    "codexAsks": "{agent} asks before it runs anything outside its sandbox, and its asks come to the Inbox.",
-    "codexAuto": "{agent} starts as in Manual: it asks before it runs anything outside its sandbox, and its asks come to the Inbox.",
+    "codexAsks": "{agent} asks before it runs anything outside its sandbox, except what your own Codex rules allow. Its asks come to the Inbox.",
+    "codexAuto": "{agent} starts as in Manual: it asks before it runs anything outside its sandbox, except what your own Codex rules allow. Its asks come to the Inbox.",
     "codexManagedNever": "{agent} runs without Codex’s asks, so the Inbox gets none from it. An administrator sets {setting}.",
     "engineAsks": "{agent} runs read only until you approve its plan. Then it asks before it runs anything outside its sandbox, and its asks come to the Inbox.",
-    "engineAuto": "{agent} starts as in Manual, because Codex on MindsHub can’t leave a push to you under automatic review. It runs read only until its plan is approved, and then its asks come to the Inbox.",
+    "engineAuto": "{agent} starts as in Manual: if Codex on MindsHub answered its own asks, it could also approve a push. It runs read only until its plan is approved, and then its asks come to the Inbox.",
     "engineReadOnlyAgent": "{agent} changes no code, so it runs read only. Cowork refuses its requests to run anything outside its sandbox, with no ask.",
     "engineReadOnlyProject": "The Code Project is read only, so {agent} runs read only. Cowork refuses its requests to run anything outside its sandbox, with no ask."
   },

@@ -486,10 +486,12 @@
       "cost": "时间和成本"
     },
     "findings": {
-      "list": "页面，最新的在前",
-      "rowBy": "{title}，{agent} 撰写，{date}",
-      "row": "{title}，{date}",
-      "count": "{count, plural, other {# 个页面}}"
+      "changedBy": "最后修改者：{author}，{date}",
+      "plan": "计划",
+      "decisions": "决策",
+      "log": "变更记录",
+      "stage": "{stage}的调查结果",
+      "linked": "已关联 Linear 工单 {ticket}"
     },
     "properties": {
       "due": "截止",

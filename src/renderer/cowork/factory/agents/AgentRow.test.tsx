@@ -389,6 +389,12 @@ describe('an Agents row', () => {
       .toHaveTextContent('MindsHub access ended');
   });
 
+  it('offers Resume on an agent that couldn’t come back', () => {
+    render(rowOf({ ...build, group: 'stopped', state: 'stopped', line_code: 'not_back', action_code: 'resume' }));
+    expect(screen.getByText('Couldn’t come back')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Resume Build' })).toBeEnabled();
+  });
+
   it("colors each state line by its state, as the boards do", () => {
     const lineOf = (fields: Partial<InboxAgent>, text: string) => {
       const view = render(rowOf({ ...build, group: 'stopped', state: 'stopped', ...fields }));
@@ -397,6 +403,7 @@ describe('an Agents row', () => {
       return line;
     };
     expect(lineOf({ line_code: 'interrupted' }, 'Interrupted when Cowork closed, in the middle of a step')).toHaveClass('text-ink-2');
+    expect(lineOf({ line_code: 'not_back', action_code: 'resume' }, 'Couldn’t come back')).toHaveClass('text-ink-2');
     expect(lineOf({ group: 'idle', state: 'idle', line_code: 'interrupted_step', action_code: 'resume' }, 'It was mid-turn. Continue?'))
       .toHaveClass('text-ink-2');
     expect(lineOf({ group: 'needs_you', state: 'waiting_on_trust', line_code: 'waiting_on_trust' },
@@ -703,6 +710,18 @@ describe("an Agents row's Stop and its wrap-up lines", () => {
     expect(stop).toHaveBeenCalledExactlyOnceWith('n1');
     expect(stopNow).not.toHaveBeenCalled();
     expect(screen.getByRole('status')).toHaveTextContent('Stop requested');
+  });
+
+  it('drops "Stop requested" once the agent has stopped, and keeps it gone after a resume', async () => {
+    vi.spyOn(factoryLaunch, 'stopNow').mockResolvedValue(true);
+    const working = { ...build, group: 'working', state: 'working', line_code: 'working' } as const;
+    const view = render(rowOf(working));
+    await userEvent.click(within(await openMenu()).getByRole('menuitem', { name: 'Stop now' }));
+    expect(screen.getByText('Stop requested')).toBeVisible();
+    view.rerender(rowOf({ ...build, group: 'stopped', state: 'stopped', line_code: 'stopped', action_code: 'resume' }));
+    expect(screen.queryByText('Stop requested')).toBeNull();
+    view.rerender(rowOf(working));
+    expect(screen.queryByText('Stop requested')).toBeNull();
   });
 
   it('asks a working Anton agent to write its note and stop, as any other agent', async () => {

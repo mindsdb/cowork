@@ -31,6 +31,8 @@ import type {
 } from '../../shared/factory-contract';
 import type { HostedAgentInfo } from '../../shared/factory-launch';
 import { SYNC_JOB_ID } from './factory-sample-ids';
+import { findingsDocumentScene } from './factory-findings-document';
+import type { FindingsSyncState } from '../../shared/factory-contract';
 
 /* The scenes of ENG-5776's boards, each a state of Build's stage, or of
    Plan's before it. No board draws wi-long-steps, whose steps run past the
@@ -40,7 +42,7 @@ const FLAKY_SCENES = ['wi-design-stop', 'wi-long-steps', 'wi-working', 'wi-asks'
 type FlakySceneName = (typeof FLAKY_SCENES)[number];
 
 export const SCENES = ['start', 'plan-handoff', 'draft', 'more', 'due', 'account', 'activity', 'project', 'rerun', 'close', 'findings', 'library',
-  'repo-ask', 'cut-off', 'parts', 'parts-failed', 'parts-linear', ...FLAKY_SCENES] as const;
+  'repo-ask', 'cut-off', 'parts', 'parts-failed', 'parts-linear', 'findings-document', ...FLAKY_SCENES] as const;
 export type SceneName = (typeof SCENES)[number];
 
 export function isScene(value: string | null): value is SceneName {
@@ -58,7 +60,8 @@ export interface Scene {
   pages: PageDetail[];
   /* The description's versions, newest first, and each one's body. */
   versions: PageVersion[];
-  versionBody: (version: number) => string;
+  versionBody: (version: number, pageId?: string) => string;
+  findingsSync?: FindingsSyncState;
   /* The Project's connections read, or null for a 404. */
   connections: FactoryProjectConnections | null;
   /* The tray of the Library page the scene opens, or null for a 404. */
@@ -101,6 +104,7 @@ export interface SceneOptions {
   longPage?: boolean;
   noComment?: boolean;
   fullChips?: boolean;
+  findingsState?: FindingsSyncState['state'];
 }
 
 /* A wall-clock time in the page's own time zone: `day` 0 is Tue 1 Dec 2026,
@@ -1316,6 +1320,7 @@ function flakyScene(name: FlakySceneName): Scene {
 
 export function sceneOf(name: SceneName, options: SceneOptions = {}): Scene {
   switch (name) {
+    case 'findings-document': return findingsDocumentScene(baseScene(), options.findingsState);
     case 'library': return libraryScene(options);
     case 'repo-ask': return repoAskScene();
     case 'cut-off': return cutOffScene();
@@ -1332,7 +1337,12 @@ export function sceneOf(name: SceneName, options: SceneOptions = {}): Scene {
     case 'parts':
     case 'parts-failed':
     case 'parts-linear': return partsScene(name);
-    case 'findings': return options.fullChips ? fullChipsScene() : findingsScene();
+    case 'findings': {
+      const historical = options.fullChips ? fullChipsScene() : findingsScene();
+      const current = findingsDocumentScene(historical);
+      // Older reports stay reachable in Activity on a work item that now has a shared page.
+      return { ...current, pages: [current.pages[0], ...historical.pages] };
+    }
     case 'wi-design-stop':
     case 'wi-long-steps':
     case 'wi-working':

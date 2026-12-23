@@ -7266,7 +7266,7 @@ describe('a Codex tab', () => {
     return {
       userExporter: false, askServers: ASK_SERVERS, apps: [],
       folderTrust: folder === null ? null : 'trusted', unloadedServer: null, privateUrlServer: null, reservedServers: [], managedSkipsAsks: null,
-      retiredSetting: null, invalidSetting: null, reading: READING, writableRoots: [], ...over,
+      retiredSetting: null, invalidSetting: null, reading: READING, writableRoots: [], folderProfile: null, ...over,
     };
   }
 
@@ -7933,7 +7933,7 @@ describe('a Codex tab', () => {
     expect(launcher.agents()[0]).toMatchObject({ trustStep: true, hooksNotListed: true });
   });
 
-  it('marks a tab whose folder got no Cowork rules, so its trust line promises no ask before a push', async () => {
+  it('marks a tab whose folder got no Cowork rules, so its trust line says Codex’s sandbox and the user’s rules decide what asks', async () => {
     const written = codexHarness({ codex: codexDeps({ hooks: 'untrusted' }) });
     expect((await written.launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
     expect(written.launcher.agents()[0].noWriteAsks).toBeUndefined();
@@ -7951,13 +7951,37 @@ describe('a Codex tab', () => {
     expect(h.client.launchFailed).toHaveBeenCalledWith(SESSION, 'config_unreadable', undefined, undefined);
   });
 
-  it('starts a coordinator in its first worktree and names the others as writable roots', async () => {
+  it('starts a coordinator read-only and asking first in its first worktree, and names the others as writable roots', async () => {
     const { h, launcher } = codexHarness({ answer: { ask_first: true, flow_agent: 'coordinator', work_item_id: null, name: 'coord-auth', start_line: 'You coordinate auth.' } });
     expect((await launcher.launch('ask_coord', undefined, { harness: 'codex_tab' })).ok).toBe(true);
     const [start] = h.hosts[0].started;
     expect(start.cwd).toBe(WORKTREE);
-    expect(start.args).toContain(rootsArg(OTHER_WORKTREE));
+    const at = start.args.indexOf('--sandbox');
+    expect(start.args.slice(at, at + 6)).toEqual([...ASK_FIRST, '-c', rootsArg(OTHER_WORKTREE)]);
     expect(start.args.slice(-3)).toEqual(['--no-daemon', '--', 'You coordinate auth.']);
+  });
+
+  /* The user's own config turns Codex's asks and its sandbox off, and the launch's flags outrank it. */
+  it('asks first, with the network off once it can write, over a config.toml that says never and danger-full-access', async () => {
+    const reading: CodexPermissionReading = { ...READING, approvalPolicy: 'never', sandboxMode: 'danger-full-access' };
+    const conversation = '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31';
+    const { h, codex, launcher } = codexHarness({ answer: { ask_first: true } });
+    vi.mocked(codex.config).mockImplementation(async (_env, folder) => codexConfig(folder, { reading }));
+    expect((await launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
+    const go = h.hosts[0].started[0].args;
+    const at = go.indexOf('--sandbox');
+    expect(go.slice(at, at + 4)).toEqual(ASK_FIRST);
+
+    const approved = codexHarness({ relaunch: (id) => ({ ok: true, answer: codexRelaunched({
+      session_id: id, flow_agent: 'build', harness_session_id: conversation, ask_first: true, plan_approved: true,
+    }) }) });
+    vi.mocked(approved.codex.config).mockImplementation(async (_env, folder) => codexConfig(folder, { reading }));
+    expect(await approved.launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
+    const resume = approved.h.hosts[0].started[0].args;
+    const from = resume.indexOf('--sandbox');
+    expect(resume.slice(from, from + 6)).toEqual([
+      '--sandbox', 'workspace-write', '-c', 'sandbox_workspace_write.network_access=false', '--ask-for-approval', 'on-request',
+    ]);
   });
 
   it('passes the shell’s CODEX_HOME to Codex and to the config read unchanged', async () => {
@@ -8435,7 +8459,8 @@ describe('a Codex tab', () => {
     expect(args.at(-1)).toBe('--no-daemon');
     expect(args).not.toContain('--');
     expect(args.some((arg) => arg.startsWith('model_reasoning_effort='))).toBe(false);
-    expect(args).toContain('mcp_servers.cowork.tool_timeout_sec=600');
+    expect(args).toContain('mcp_servers.cowork.tool_timeout_sec=86400');
+    expect(args).toContain('mcp_servers.cowork.env.COWORK_MCP_TOOL_TIMEOUT="86400"');
     expect(args).toContain('approvals_reviewer="user"');
     expect(h.client.putHostedTab).toHaveBeenCalledWith(SESSION, expect.objectContaining({ harness_session_id: null, resume_effort: null }), 42);
     expect(codex.writeRules).toHaveBeenCalledExactlyOnceWith(RULES);
@@ -8491,6 +8516,33 @@ describe('a Codex tab', () => {
       if (roots === null) expect(namesRoots(args)).toBe(false);
       else expect(args).toContain(rootsArg(...roots));
       expect(args.includes('--sandbox')).toBe(roots !== null);
+    }
+  });
+
+  /* The user's own profile takes the folders on the launch, so the switch
+     after the go on the plan brings them, and a tab that starts past its
+     plan runs under it at once. */
+  it('gives the folders to the user’s own profile, which the go on the plan moves the agent to', async () => {
+    const ownRoots = `permissions.my-ws.workspace_roots={"${OTHER_WORKTREE}"=true}`;
+    for (const { flowAgent, approved, extraDirs, starts, typed } of [
+      { flowAgent: 'build', approved: false, extraDirs: [OTHER_WORKTREE], starts: ':read-only', typed: 'my-ws' },
+      { flowAgent: 'build', approved: true, extraDirs: [OTHER_WORKTREE], starts: 'my-ws', typed: null },
+      { flowAgent: 'build', approved: false, extraDirs: [], starts: ':read-only', typed: ':workspace' },
+      { flowAgent: 'answer', approved: false, extraDirs: [OTHER_WORKTREE], starts: ':read-only', typed: null },
+    ] as const) {
+      const { h, codex, launcher } = codexHarness({ relaunch: (id) => ({ ok: true, answer: codexRelaunched({
+        session_id: id, flow_agent: flowAgent, harness_session_id: '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31', ask_first: true, plan_approved: approved,
+        extra_dirs: extraDirs,
+      }) }) });
+      vi.mocked(codex.config).mockImplementation(async (_env, folder) =>
+        codexConfig(folder, { reading: { ...READING, defaultPermissions: 'my-ws' }, folderProfile: 'my-ws' }));
+      expect(await launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
+      const { args } = h.hosts[0].started[0];
+      expect(args).toContain(`default_permissions="${starts}"`);
+      expect(args).not.toContain('--sandbox');
+      expect(args.includes(ownRoots)).toBe(extraDirs.length > 0 && flowAgent === 'build');
+      expect(launcher.typingTerminal(SESSION)?.planGoCommand() ?? null)
+        .toBe(typed && `/permissions ${typed} --approval-policy=on-request --reviewer=user `);
     }
   });
 

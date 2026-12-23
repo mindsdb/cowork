@@ -115,6 +115,7 @@
     "turnCut": "Sein Durchgang wurde abgebrochen, bevor er fertig war. Senden Sie eine Nachricht, um fortzufahren.",
     "failed": "Fehlgeschlagen",
     "failedExit": "Fehlgeschlagen: mit Code {code} beendet",
+    "notBack": "Konnte nicht zurückkommen",
     "trustNotAccepted": "Fehlgeschlagen: Vertrauen nicht akzeptiert",
     "managedSettingsRejected": "Claude Code wird beendet, wenn die verwalteten Einstellungen Ihrer Organisation abgelehnt werden",
     "taskDeleted": "Seine Aufgabe wurde gelöscht",
@@ -261,6 +262,10 @@
     "stale": "Die Notiz oder der Agent hat sich geändert. Prüfen Sie die aktuelle Version, bevor Sie fortfahren.",
     "unavailable": "Dieser Agent konnte nicht fortgesetzt werden.",
     "wrongWriter": "Der Agent, der diese Seite geschrieben hat, kann diese Notizen nicht mehr empfangen.",
+    "held": {
+      "unsent_text": "An {agent} wurde nichts gesendet. Im zugehörigen Terminal steht nicht gesendeter Text. Senden oder löschen Sie ihn dort und versuchen Sie es dann erneut.",
+      "terminal_busy": "An {agent} wurde nichts gesendet. Das zugehörige Terminal kann gerade keine Eingaben annehmen. Sehen Sie nach, was es anzeigt, und versuchen Sie es dann erneut."
+    },
     "replacement": "Das Protokoll fehlt. Starten Sie für diesen Schritt dieses Arbeitselements einen neuen Agenten.",
     "endedTranscriptGone": "Das Protokoll von {agent} fehlt, daher lässt sich {agent} nicht wieder öffnen.",
     "loading": "Notiz zum Fortsetzen wird gelesen…"

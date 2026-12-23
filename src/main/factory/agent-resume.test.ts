@@ -64,7 +64,7 @@ function harness(agent = target('worker'), coordinator: ResumeTarget | null = nu
       && !url.searchParams.has('missing_transcript') && url.searchParams.get('reopen') !== 'true') return new Response(null, { status: 409 });
     return Response.json(preview);
   };
-  const terminal = (id: string) => ({ id, inputMark: () => 0, typedSince: () => false, running: () => true, write: vi.fn(async () => false) }) as unknown as TypingTerminal;
+  const terminal = (id: string) => ({ id, inputMark: () => 0, typedSince: () => false, keyAgeMs: () => Infinity, running: () => true, write: vi.fn(async () => false) }) as unknown as TypingTerminal;
   const relaunch = vi.fn(async (id: string) => {
     const prior = processes.get(id)!;
     processes.set(id, { ...prior, info: { ...prior.info, running: true, launchSeq: 13 }, relaunched: true });
@@ -189,15 +189,17 @@ describe('explicit resume from a note', () => {
     expect(await h.click()).toMatchObject({ reason: 'stale' });
   });
 
-  /* Up recalls a prompt the key log never saw, so the line stays unknown
-     until a prompt hook confirms its Enter. After a slash command's Enter
+  /* Up recalls a prompt the key log never saw, so the log can't tell what the
+     line holds until a prompt hook confirms its Enter, and the screen answers
+     for it once the last key had time to show. After a slash command's Enter
      the counter can't tell a picker from a prompt and leaves the line to the
      screen check, which reads the box. */
   const UP = '\x1b[A';
   const SLASH = '/review\r';
   it.each([
     ['confirmed prior Enter and dim suggestion', UP, true, '', '', true],
-    ['unconfirmed prior Enter and dim suggestion', UP, false, '', '', false],
+    ['unconfirmed prior Enter and dim suggestion', UP, false, '', '', true],
+    ['unconfirmed prior Enter and visible draft', UP, false, '', 'my draft', false],
     ['confirmed prior Enter and later keystroke', UP, true, 'x', '', false],
     ['confirmed prior Enter and visible draft', UP, true, '', 'my draft', false],
     ['confirmed prior Enter and visible permission dialog', UP, true, '', 'permission', false],
@@ -208,8 +210,9 @@ describe('explicit resume from a note', () => {
     const session = 'worker';
     const previous = 'Write the handoff note';
     const submittedAt = new Date('2026-12-13T10:58:00Z');
+    let skipped = 0;
     const counter = createRedirectCounter({
-      now: () => submittedAt, origin: () => 'http://127.0.0.1:26866', headers: () => ({}),
+      now: () => submittedAt, monotonicNow: () => skipped + performance.now(), origin: () => 'http://127.0.0.1:26866', headers: () => ({}),
       fetch: async () => Response.json({ recorded: true }), timeoutMs: 1_000,
     });
     await counter.input(session, before, { typedByCowork: false });
@@ -219,6 +222,7 @@ describe('explicit resume from a note', () => {
     h.typingContext.mockReturnValue({ asked_since_prompt: false, recent_prompts: [{
       at: submittedAt.toISOString(), digest: promptDigest(matched ? previous : 'A different line'), queued: false, drained_at: null,
     }] });
+    vi.mocked(h.deps.sleep!).mockImplementation(async ms => { skipped += ms; });
     let box = contents === 'permission' ? '' : String(contents);
     // The live 102-column Claude box drew dim words around a normal space,
     // with the cursor on the S. Only the dim attribute and the screen geometry are used.
@@ -241,7 +245,7 @@ describe('explicit resume from a note', () => {
       return { writtenAt: new Date().toISOString() };
     });
     const terminal = {
-      inputMark: () => counter.inputMark(), typedSince: (mark: number) => counter.keysSince(session, mark), running: () => true,
+      inputMark: () => counter.inputMark(), typedSince: (mark: number) => counter.keysSince(session, mark), keyAgeMs: () => counter.keyAgeMs(session), running: () => true,
       inputHold: async () => null, submitHeld: () => counter.submitHeld(session), editorMode: async () => 'normal' as const,
       toolPending: () => false, screen: async () => ({ kind: 'read' as const, screen: screen() }), write,
       promptInput: (context: Parameters<TypingTerminal['promptInput']>[0]) => counter.promptInput(session, { ...context, permissionMode: null }),

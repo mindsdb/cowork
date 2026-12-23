@@ -5,6 +5,7 @@
  * each outcome.
  */
 import { isOneOf, TRAY_HOLD_REASONS, type TrayHoldReason, type TrayReason, type TraySendRowNote } from '../../../../shared/factory-contract';
+import type { ResumeHold } from '../../../../shared/factory-resume';
 import type { InputHoldCause, ScreenBlocker, SendNowOff } from '../../../../shared/factory-tray';
 import {
   screenMayAnswer, SEND_NOW_HELD_CAUSES, sendNowOverKeys, type SendHoldReason, type SendRefusal, type SendReturnCause, type SendTypeOutcome,
@@ -226,7 +227,9 @@ export type SendFootLine =
   | { readonly kind: 'typed'; readonly state: 'typed' | 'next_step' }
   | { readonly kind: 'refused'; readonly refusal: SendRefusal }
   | { readonly kind: 'failed'; readonly failure: SendFailure }
-  | { readonly kind: 'returned'; readonly cause: SendReturnCause };
+  | { readonly kind: 'returned'; readonly cause: SendReturnCause }
+  /* A message that resumes a stopped coordinator typed nothing. */
+  | { readonly kind: 'held'; readonly hold: ResumeHold };
 
 export function sendFootText(t: (key: string, vars?: Record<string, unknown>) => string, line: SendFootLine, agent: string): string {
   switch (line.kind) {
@@ -234,6 +237,7 @@ export function sendFootText(t: (key: string, vars?: Record<string, unknown>) =>
     case 'refused': return t(REFUSAL_LINES[line.refusal], { agent });
     case 'failed': return t(FAILURE_LINES[line.failure], { agent });
     case 'returned': return t(RETURN_LINES[line.cause], { agent });
+    case 'held': return t('resumeNote.held.' + line.hold, { ns: 'factoryAgents', agent });
   }
 }
 

@@ -115,6 +115,7 @@
     "turnCut": "Its turn was cut off before it finished. Send a message to continue.",
     "failed": "Failed",
     "failedExit": "Failed: it exited with code {code}",
+    "notBack": "Couldn’t come back",
     "trustNotAccepted": "Failed: trust not accepted",
     "managedSettingsRejected": "Claude Code exits when your organization’s managed settings are rejected",
     "taskDeleted": "Its task was deleted",
@@ -261,6 +262,10 @@
     "stale": "The note or agent changed. Review the latest version before continuing.",
     "unavailable": "Couldn’t resume this agent.",
     "wrongWriter": "This page’s writer can no longer receive these notes.",
+    "held": {
+      "unsent_text": "Nothing was sent to {agent}. Its Terminal holds text that wasn’t sent. Send it or delete it there, then try again.",
+      "terminal_busy": "Nothing was sent to {agent}. Its Terminal can’t take input now. Check what it shows, then try again."
+    },
     "replacement": "The transcript is gone. Start a new agent on this work item and step.",
     "endedTranscriptGone": "{agent}’s transcript is gone, so it can’t reopen.",
     "loading": "Reading the resume note…"

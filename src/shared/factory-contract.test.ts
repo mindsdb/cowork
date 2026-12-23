@@ -340,6 +340,8 @@ import {
   type InboxInViewReport, type InboxNewLineParams, type UnreadEntry, type WorkItemReadRequest, type WorkItemSnoozeRequest,
   type AnsweredPick, type AnswerHistoryQuery, type AnswerReceipt,
   WORK_ITEM_EVENTS_PATH, WORK_ITEM_NEXT_AGENT_PATH, NEXT_AGENT_REFUSALS, WORK_ITEM_EVENTS_MAX_LIMIT, WORK_ITEM_EVENTS_LEFT_OUT,
+  FINDINGS_SYNC_STATES, WORK_ITEM_FINDINGS_SYNC_PATH, WORK_ITEM_FINDINGS_RESOLVE_PATH, WORK_ITEM_FINDINGS_RETRY_PATH,
+  type FindingsSyncConsent, type FindingsSyncResolution, type FindingsSyncState, type FindingsSyncTarget,
   type NextAgentReceipt, type NextAgentRefusal, type NextAgentRequest, type WorkItemEvent, type WorkItemEventsPage,
   WORK_ITEM_GATE_PATH, GATE_KINDS, SIGN_OFF_REFUSALS, type GateReceipt, type GateRequest,
   FACTORY_SKILL_LAYERS_PATH, FACTORY_SKILL_SOURCE_UPDATE_PATH, SKILL_LAYER_STATES, SKILL_LAYERS, SKILL_LAYERS_MARKER, SKILL_SOURCE_UPDATE_REFUSALS,
@@ -3797,7 +3799,7 @@ describe('the factory launch contract with the sidecar', () => {
     branch: 'alex/wi-3f9a1c2e-fix-the-flaky-login-test',
     prs: [{ repo: 'example/auth', number: 7, branch: 'alex/wi-3f9a1c2e-fix-the-flaky-login-test', session_id: 's1', linked_by: 'branch',
       merge_after: [], state: 'open', ci: 'passing' }],
-    priority: 2, due: '2026-12-20', notes_page_id: null, mode: 'manual',
+    priority: 2, due: '2026-12-20', notes_page_id: null, findings_page_id: 'pg_0123456789abcdef0123456789abcdef', mode: 'manual',
     prompts: [{ text: 'Fix it', session_id: 's1', saved_at: '2026-12-04T11:00:00Z' }],
     combined_into: null, combined_from: [], snoozed_until: null, created_at: '2026-12-04T10:00:00Z', updated_at: '2026-12-04T11:00:00Z',
     closed_reason: null, dropped_from: null, pending_close: 'merge', outcome: 'merged', finished_at: '2026-12-04T11:00:00Z',
@@ -5651,6 +5653,47 @@ print(json.dumps({"path": FACTORY_SEARCH_PATH, "response": response.model_dump(m
   ]);
 }, 30_000);
 
+describe('work item findings sync', () => {
+  const destination = {
+    owner_user_id: 'owner', project_id: 'project', work_item_id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f',
+    page_id: 'pg_0123456789abcdef0123456789abcdef',
+    issue_id: 'issue', workspace_id: 'workspace', viewer_id: 'viewer', connection: 'linear', team: 'ENG', ticket: 'ENG-42',
+    ticket_url: 'https://linear.app/example/issue/ENG-42',
+  } satisfies Required<FindingsSyncTarget>;
+  const state = {
+    page_id: destination.page_id, state: 'conflict', destination, document_url: 'https://linear.app/example/document/findings',
+    error: null, last_synced_at: '2026-12-22T14:00:00Z', common_version: 2, conflict_version: 4,
+  } satisfies Required<FindingsSyncState>;
+  const consent = { enabled: true, destination } satisfies Required<FindingsSyncConsent>;
+  const resolution = { action: 'discard', destination, common_version: 2, conflict_version: 4 } satisfies Required<FindingsSyncResolution>;
+  const routes = [
+    `GET ${WORK_ITEM_FINDINGS_SYNC_PATH}`, `PUT ${WORK_ITEM_FINDINGS_SYNC_PATH}`,
+    `POST ${WORK_ITEM_FINDINGS_RETRY_PATH}`, `POST ${WORK_ITEM_FINDINGS_RESOLVE_PATH}`,
+  ].sort();
+
+  it('authorizes the four findings routes for the signed-in window', () => {
+    expect(FACTORY_API_MARKERS).toContain('work-item-findings-document');
+    expect(FACTORY_SIGNED_IN_ROUTES.filter(r => r.path.includes('/findings-sync') && !r.mainOnly)
+      .map(r => `${r.method} ${r.path}`).sort()).toEqual(routes);
+  });
+
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)('exchanges status, consent and conflict resolutions with the paired sidecar', () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json, sys, typing',
+      'from cowork.factory.findings_sync import SyncState',
+      'from cowork.factory.findings_sync_routes import Consent, Resolution',
+      'from cowork.factory.router import router',
+      'samples = json.load(sys.stdin)',
+      'parsed = [model.model_validate(sample).model_dump(mode="json") for model, sample in zip((SyncState, Consent, Resolution), samples)]',
+      'routes = sorted(f"{method} /api/v1/factory{r.path}" for r in router.routes if "/findings-sync" in r.path',
+      '                and r.response_model is SyncState for method in r.methods)',
+      'print(json.dumps([routes, typing.get_args(SyncState.model_fields["state"].annotation),',
+      '                  typing.get_args(Resolution.model_fields["action"].annotation), parsed]))',
+    ].join('\n')], { input: JSON.stringify([state, consent, resolution]), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([routes, FINDINGS_SYNC_STATES, ['apply', 'discard'], [state, consent, resolution]]);
+  }, 30_000);
+});
+
 describe("the work item page's reads and its next-agent route", () => {
   it("names the work item page's routes, which the window fills with workItemPath", () => {
     expect(WORK_ITEM_EVENTS_PATH).toBe('/api/v1/factory/work-items/{work_item_id}/events');
@@ -5858,7 +5901,7 @@ it.skipIf(!markerSidecar)('holds the same Factory API markers as the paired side
    change to their text on one side shows here. */
 it.skipIf(!markerSidecar).each([
   'suggested-picks-and-auto.md', 'plan-approval-as-shown.md', 'team-skill-folders.md', 'work-item-undo-until.md', 'create-waits-for-start.md',
-  `${CLAUDE_TRUST_MARKER}.md`, `${CLAUDE_TRUST_WAIT_MARKER}.md`, `${MESSAGE_SESSIONS_MARKER}.md`,
+  `${CLAUDE_TRUST_MARKER}.md`, `${CLAUDE_TRUST_WAIT_MARKER}.md`, `${MESSAGE_SESSIONS_MARKER}.md`, 'work-item-findings-document.md',
 ])(
   "holds the %s marker's text byte for byte as the paired sidecar", (name) => {
     const theirs = fs.readFileSync(path.join(markerSidecar!, 'cowork', 'factory', 'api_markers', name));

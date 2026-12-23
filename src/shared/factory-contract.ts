@@ -171,6 +171,10 @@ export const FACTORY_SIGNED_IN_ROUTES: readonly FactorySignedInRoute[] = [
   { method: 'POST', path: '/api/v1/factory/work-items/{work_item_id}/comments' },
   { method: 'POST', path: '/api/v1/factory/work-items/{work_item_id}/done' },
   { method: 'POST', path: '/api/v1/factory/work-items/{work_item_id}/drop' },
+  { method: 'GET', path: '/api/v1/factory/work-items/{work_item_id}/findings-sync' },
+  { method: 'PUT', path: '/api/v1/factory/work-items/{work_item_id}/findings-sync' },
+  { method: 'POST', path: '/api/v1/factory/work-items/{work_item_id}/findings-sync/resolve' },
+  { method: 'POST', path: '/api/v1/factory/work-items/{work_item_id}/findings-sync/retry' },
   { method: 'GET', path: '/api/v1/factory/work-items/{work_item_id}/first-start' },
   { method: 'POST', path: '/api/v1/factory/work-items/{work_item_id}/gate' },
   { method: 'GET', path: '/api/v1/factory/work-items/{work_item_id}/launch-opening' },
@@ -763,6 +767,19 @@ export const COWORK_MCP_SERVER = 'cowork';
    environment table, so `cowork-mcp hooks` finds the session too. */
 export const COWORK_SESSION_FOLDER_ENV = 'COWORK_SESSION_FOLDER';
 
+/* Mirrored in cowork-server's cowork/factory/contract.py. How long a hosted
+   tab's harness waits on one of Cowork's own tools: 24 hours, so an agent's
+   question can wait while an older ask of the same agent holds it, and still
+   get its full ten minutes. */
+export const COWORK_TOOL_TIMEOUT_SECONDS = 86_400;
+
+/* Mirrored in cowork-server's cowork/factory/contract.py
+   (COWORK_TOOL_TIMEOUT_ENV), which cowork/factory/mcp_bridge.py repeats. The
+   variable that tells cowork-mcp the harness's tool timeout, in seconds.
+   Every entry that sets the timeout sets it too, so the sidecar holds a
+   question past ten minutes only for a tab whose harness waits that long. */
+export const COWORK_TOOL_TIMEOUT_ENV = 'COWORK_MCP_TOOL_TIMEOUT';
+
 /* Mirrored in cowork-server's cowork/factory/mcp_bridge.py
    (HOOKS_PERMISSION_TOOL["name"]). The one tool of `cowork-mcp hooks`,
    which a Codex tab's PermissionRequest hook calls on the `cowork_hooks`
@@ -807,8 +824,9 @@ export type BranchCompareError = (typeof BRANCH_COMPARE_ERRORS)[number];
 
 /* Mirrored as KeptCut in cowork-server's cowork/factory/contract.py. What
    cut off the ask a `kept_ask` card copies: a crash or a relaunch
-   (`restart`), a quit's exit receipt (`quit`), or the ten-minute limit of an
-   agent's question or request (`timeout`). */
+   (`restart`), a quit's exit receipt or, for a Codex engine agent, the end
+   of Cowork (`quit`), or the time limit of an agent's question or request
+   (`timeout`). */
 export const KEPT_CUTS = ['restart', 'quit', 'timeout'] as const;
 export type KeptCut = (typeof KEPT_CUTS)[number];
 /* Mirrored as KeptAction. What a kept card offers: Ask again and Answer type
@@ -836,8 +854,16 @@ export interface KeptAnswerItem {
   readonly values: readonly string[];
   readonly text?: string;
 }
+/* Mirrored as KeptLineRefusal in cowork-server's cowork/factory/contract.py.
+   The 409 `reason` of an Ask again or Answer on a Codex engine agent's kept
+   card, which the sidecar gives the agent itself. The card stays open:
+   the user stopped the agent, another agent holds its folder, its queue is
+   full, or Code didn't take the line. */
+export const KEPT_LINE_REFUSALS = ['agent_stopped', 'folder_moved', 'queue_full', 'line_not_sent'] as const;
+export type KeptLineRefusal = (typeof KEPT_LINE_REFUSALS)[number];
 /* Mirrored as KeptDismiss in cowork-server's cowork/factory/ask_answers.py:
-   Dismiss on a kept card, the only answer the answer route takes for one. */
+   Dismiss on a kept card. The answer route takes it for every kept card, and
+   a KeptLine only for a Codex engine agent's. */
 export interface KeptDismiss {
   readonly decision: 'dismiss';
 }
@@ -3916,6 +3942,49 @@ export interface AgentViewAnswer {
    defines the request, proposal answer and receipt served at these routes. */
 export const FACTORY_WORK_ITEMS_PATH = '/api/v1/factory/work-items';
 
+export const WORK_ITEM_FINDINGS_SYNC_PATH = `${FACTORY_WORK_ITEMS_PATH}/{work_item_id}/findings-sync` as const;
+export const WORK_ITEM_FINDINGS_RESOLVE_PATH = `${WORK_ITEM_FINDINGS_SYNC_PATH}/resolve` as const;
+export const WORK_ITEM_FINDINGS_RETRY_PATH = `${WORK_ITEM_FINDINGS_SYNC_PATH}/retry` as const;
+export const FINDINGS_SYNC_STATES = ['local', 'needs_consent', 'stopped', 'pending', 'synced', 'conflict', 'unavailable'] as const;
+
+/** Identity returned by the sidecar for the Linear issue and account the user sees. */
+export interface FindingsSyncTarget {
+  readonly owner_user_id: string;
+  readonly project_id: string;
+  readonly work_item_id: string;
+  readonly page_id: string;
+  readonly issue_id: string;
+  readonly workspace_id: string;
+  readonly viewer_id: string;
+  readonly connection: string;
+  readonly team: string;
+  readonly ticket: string;
+  readonly ticket_url: string;
+}
+
+export interface FindingsSyncState {
+  readonly page_id: string;
+  readonly state: typeof FINDINGS_SYNC_STATES[number];
+  readonly destination: FindingsSyncTarget | null;
+  readonly document_url: string | null;
+  readonly last_synced_at: string | null;
+  readonly error: string | null;
+  readonly common_version: number | null;
+  readonly conflict_version: number | null;
+}
+
+export interface FindingsSyncConsent {
+  readonly enabled: boolean;
+  readonly destination?: FindingsSyncTarget | null;
+}
+
+export interface FindingsSyncResolution {
+  readonly action: 'apply' | 'discard';
+  readonly destination: FindingsSyncTarget;
+  readonly common_version: number;
+  readonly conflict_version: number;
+}
+
 /* Mirrored in cowork-server's cowork/factory/contract.py, with the page in
    cowork/factory/schemas.py. GET one work item's events with a `seq` above
    `after`, oldest first, at most `limit` (1 to WORK_ITEM_EVENTS_MAX_LIMIT)
@@ -4842,7 +4911,8 @@ export interface FactoryStartPick {
       cowork-server's cowork/factory/first_start.py (FactoryStartPick). */
   readonly ask_first?: boolean;
   /** The Code Project's mode the next-agent ask showed, sent for an engine
-      pick only, so the go refuses when the Project's mode changed since. */
+      pick only, so the go refuses when the Project changed to or from Read only
+      since. */
   readonly engine_permission_mode?: EnginePermissionMode | null;
 }
 

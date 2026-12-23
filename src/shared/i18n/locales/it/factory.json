@@ -56,8 +56,8 @@
       "notesHelp": "Dopo l’invio di note da una pagina della libreria.",
       "parts": "Una parte è completata",
       "partsHelp": "Quando Build divide il lavoro in parti.",
-      "badge": "Mostra quante richieste attendono una risposta",
-      "badgeHelp": "Le schede delle regole non contano perché non bloccano il lavoro.",
+      "badge": "Mostra un punto quando ci sono richieste in attesa di una tua risposta",
+      "badgeHelp": "Le schede delle regole non lo attivano perché non bloccano il lavoro.",
       "loadFailed": "Impossibile caricare le impostazioni delle notifiche.",
       "saveFailed": "Impossibile salvare la modifica. Riprova."
     },
@@ -710,7 +710,12 @@
       "cut": {
         "restart": "L’agente si è riavviato prima della tua risposta, quindi ha smesso di aspettare.",
         "quit": "L’agente è stato fermato da Cowork prima della tua risposta, quindi ha smesso di aspettare.",
-        "timeout": "L’agente ha smesso di aspettare dopo dieci minuti."
+        "timeout": "L’agente ha smesso di aspettare prima della tua risposta."
+      },
+      "refusals": {
+        "agent_stopped": "Questo agente è fermo. Inviagli un messaggio nella sua Chat per riprenderlo, poi riprova.",
+        "folder_moved": "Un altro agente ha la cartella di questo agente. Apri la Chat di questo agente per riprendere la cartella, poi riprova.",
+        "queue_full": "La coda dei messaggi di questo agente è piena. Riprova quando ci sarà spazio."
       },
       "heading": {
         "plan": "L’approvazione del piano è stata interrotta",
@@ -1169,8 +1174,8 @@
     "trustHooksResume": "Codex ti chiede conferma prima di ogni git push e di ogni scrittura su GitHub solo quando considera attendibili gli hook di Cowork. Scegli «Trust all and continue» in Codex, oppure considerali attendibili in /hooks, poi fai clic su Riprendi. Riprendi continua la sua conversazione.",
     "trustHooksNotListed": "Gli hook di Codex sono disattivati o non caricati: Codex non elenca nessuno degli hook di Cowork, quindi non può chiederti conferma prima di un git push o di una scrittura su GitHub. Attiva gli hook nel config.toml di Codex, poi fai clic su Avvia. Codex si è aperto senza riga iniziale.",
     "trustHooksNotListedResume": "Gli hook di Codex sono disattivati o non caricati: Codex non elenca nessuno degli hook di Cowork, quindi non può chiederti conferma prima di un git push o di una scrittura su GitHub. Attiva gli hook nel config.toml di Codex, poi fai clic su Riprendi. Riprendi continua la sua conversazione.",
-    "trustHooksNoWriteAsks": "Codex esegue gli hook di Cowork solo quando li considera attendibili. Scegli «Trust all and continue» in Codex, oppure considerali attendibili in /hooks, poi fai clic su Avvia. Cowork non ha creato un worktree per questo agente, quindi qui Codex non ti chiederà conferma prima di un git push o di una scrittura su GitHub. Codex si è aperto senza riga iniziale.",
-    "trustHooksNoWriteAsksResume": "Codex esegue gli hook di Cowork solo quando li considera attendibili. Scegli «Trust all and continue» in Codex, oppure considerali attendibili in /hooks, poi fai clic su Riprendi. Cowork non ha creato un worktree per questo agente, quindi qui Codex non ti chiederà conferma prima di un git push o di una scrittura su GitHub. Riprendi continua la sua conversazione.",
+    "trustHooksNoWriteAsks": "Codex esegue gli hook di Cowork solo quando li considera attendibili. Scegli «Trust all and continue» in Codex, oppure considerali attendibili in /hooks, poi fai clic su Avvia. Cowork non ha creato un worktree per questo agente, quindi qui le regole di Cowork per git push e per le scritture su GitHub non si applicano. La sandbox di Codex e le tue regole di Codex decidono cosa ti viene chiesto. Codex si è aperto senza riga iniziale.",
+    "trustHooksNoWriteAsksResume": "Codex esegue gli hook di Cowork solo quando li considera attendibili. Scegli «Trust all and continue» in Codex, oppure considerali attendibili in /hooks, poi fai clic su Riprendi. Cowork non ha creato un worktree per questo agente, quindi qui le regole di Cowork per git push e per le scritture su GitHub non si applicano. La sandbox di Codex e le tue regole di Codex decidono cosa ti viene chiesto. Riprendi continua la sua conversazione.",
     "startAgainFailed": "Impossibile avviare questo agente.",
     "startAgainUntrusted": "Codex non considera ancora attendibili gli hook di Cowork. Considerali attendibili in Codex, poi riprova.",
     "startAgainNotListed": "Gli hook di Codex sono ancora disattivati o non caricati. Attivali nel config.toml di Codex, poi riprova.",
@@ -1389,7 +1394,7 @@
       "spawn_failed": "{cli} non è partito",
       "branch_missing": "Cowork non ha creato il branch dell’elemento di lavoro prima di questo avvio",
       "port_name_reserved": "un nome di porta del progetto sostituirebbe una variabile necessaria all’agente",
-      "permission_changed": "la modalità di autorizzazione del progetto Code è cambiata dopo che questa scheda l’ha mostrata",
+      "permission_changed": "le impostazioni di autorizzazione usate da questo avvio sono cambiate dopo l’apertura della scheda",
       "work_item_mode_changed": "la modalità dell’elemento di lavoro è cambiata dopo che questa scheda l’ha mostrata",
       "own_login_changed": "il suo ambiente di esecuzione ora è al di fuori di MindsHub. Fai clic su Avvia per avviarlo",
       "sideload_unconfirmed": "partirebbe senza le competenze e gli strumenti di Cowork, e questo avvio non ha mostrato il motivo. Fai clic su Avvia per vedere l’avviso",
@@ -2043,11 +2048,11 @@
     "untrustedManaged": "Codex non supporta più {setting}, impostato da {file}, e non si avvia con esso. Solo un amministratore può modificare quel file.",
     "askInInboxClaude": "{agent} si avvia nella modalità predefinita di Claude Code, quindi le sue richieste di autorizzazione arrivano nella Posta in arrivo.",
     "autoModeClaude": "{agent} si avvia nella modalità auto di Claude Code, che decide le richieste che può. Linear, GitHub e push chiedono ancora nella Posta in arrivo.",
-    "codexAsks": "{agent} chiede prima di eseguire qualsiasi cosa fuori dalla sua sandbox, e le sue richieste arrivano nella Posta in arrivo.",
-    "codexAuto": "{agent} si avvia come in Manuale: chiede prima di eseguire qualsiasi cosa fuori dalla sua sandbox, e le sue richieste arrivano nella Posta in arrivo.",
+    "codexAsks": "{agent} chiede prima di eseguire qualsiasi cosa fuori dalla sua sandbox, tranne ciò che le tue regole di Codex consentono. Le sue richieste arrivano nella Posta in arrivo.",
+    "codexAuto": "{agent} si avvia come in Manuale: chiede prima di eseguire qualsiasi cosa fuori dalla sua sandbox, tranne ciò che le tue regole di Codex consentono. Le sue richieste arrivano nella Posta in arrivo.",
     "codexManagedNever": "{agent} funziona senza le richieste di Codex, quindi la Posta in arrivo non ne riceve da lui. Un amministratore imposta {setting}.",
     "engineAsks": "{agent} funziona in sola lettura finché non approvi il suo piano. Poi chiede prima di eseguire qualsiasi cosa fuori dalla sua sandbox, e le sue richieste arrivano nella Posta in arrivo.",
-    "engineAuto": "{agent} si avvia come in Manuale, perché Codex su MindsHub non può lasciare a te la decisione su un push con la revisione automatica. Funziona in sola lettura finché il suo piano non viene approvato, poi le sue richieste arrivano nella Posta in arrivo.",
+    "engineAuto": "{agent} si avvia come in Manuale: se Codex su MindsHub rispondesse alle proprie richieste, potrebbe anche approvare un push. Funziona in sola lettura finché il suo piano non viene approvato, poi le sue richieste arrivano nella Posta in arrivo.",
     "engineReadOnlyAgent": "{agent} non modifica codice, quindi funziona in sola lettura. Cowork rifiuta le sue richieste di eseguire qualcosa fuori dalla sua sandbox, senza chiedertelo.",
     "engineReadOnlyProject": "Il progetto Code è in sola lettura, quindi {agent} funziona in sola lettura. Cowork rifiuta le sue richieste di eseguire qualcosa fuori dalla sua sandbox, senza chiedertelo."
   },

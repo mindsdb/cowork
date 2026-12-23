@@ -37,6 +37,7 @@ function input(overrides: Partial<CodexLaunchInput> = {}): CodexLaunchInput {
     extraDirs: ['/Users/me/.cowork/worktrees/wt_2'],
     extraFolders: [],
     ownRoots: [],
+    folderProfile: null,
     askFirst: [],
     model: 'gpt-6-astra',
     effort: 'high',
@@ -122,6 +123,18 @@ describe('a Codex launch', () => {
     }
   });
 
+  it('gives the folders to the user’s own profile in place of the sandbox’s list, and nothing with no folder', () => {
+    const own = { ownRoots: null, folderProfile: 'my-ws', extraFolders: ['/Users/me/factory "prompts"', '/Users/me/.cowork/worktrees/wt_2'] };
+    const resumed = buildCodexResumeArgs({ ...input(own), harnessSessionId: null, resumeEffort: null });
+    if (!resumed.ok) throw new Error('refused');
+    for (const args of [launchArgs(own), resumed.args]) {
+      expect(args).toContain('permissions.my-ws.workspace_roots={"/Users/me/.cowork/worktrees/wt_2"=true, "/Users/me/factory \\"prompts\\""=true}');
+      expect(value(args, ROOTS)).toBeUndefined();
+    }
+    expect(launchArgs({ ...own, extraDirs: [], extraFolders: [] }).some((arg) => arg.startsWith('permissions.'))).toBe(false);
+    expect(() => buildCodexArgs(input({ ...own, folderProfile: 'a.b' }))).toThrow('must be a -c key part');
+  });
+
   it('names no folder where the launch passes no --sandbox', () => {
     const resumed = buildCodexResumeArgs({ ...input({ ownRoots: null }), harnessSessionId: null, resumeEffort: null });
     if (!resumed.ok) throw new Error('refused');
@@ -131,14 +144,15 @@ describe('a Codex launch', () => {
     }
   });
 
-  it('gives the cowork server the session folder, a 600-second timeout and approves all but its writes', () => {
+  it('gives the cowork server the session folder and a 24-hour timeout, tells the bridge that timeout, and approves all but its writes', () => {
     const args = launchArgs();
     expect(value(args, 'mcp_servers.cowork.command')).toBe(`${HOME}/bin/cowork-mcp`);
     expect(value(args, 'mcp_servers.cowork.args')).toEqual([FOLDER]);
     /* The stale-process guard finds a leftover codex by this exact text. */
     expect(codexSessionArg(FOLDER)).toBe(`mcp_servers.cowork.args=["${FOLDER}"]`);
     expect(args).toContain(codexSessionArg(FOLDER));
-    expect(value(args, 'mcp_servers.cowork.tool_timeout_sec')).toBe(600);
+    expect(value(args, 'mcp_servers.cowork.tool_timeout_sec')).toBe(86_400);
+    expect(value(args, 'mcp_servers.cowork.env.COWORK_MCP_TOOL_TIMEOUT')).toBe('86400');
     expect(value(args, 'mcp_servers.cowork.default_tools_approval_mode')).toBe('approve');
     expect(value(args, 'mcp_servers.cowork.tools.pr_create_draft.approval_mode')).toBe('prompt');
     expect(value(args, 'mcp_servers.cowork.tools.linear_issue_create.approval_mode')).toBe('prompt');
@@ -396,6 +410,10 @@ describe('ask first', () => {
   it('names the command that moves a running Codex to a setting, in the setting’s form, closed by a space', () => {
     expect(codexPermissionsCommand({ kind: 'sandbox', sandboxMode: 'workspace-write', approvalPolicy: 'on-request' }))
       .toBe('/permissions :workspace --approval-policy=on-request --reviewer=user ');
+    expect(codexPermissionsCommand({ kind: 'own_profile', profile: 'my-ws', approvalPolicy: 'on-request' }))
+      .toBe('/permissions my-ws --approval-policy=on-request --reviewer=user ');
+    expect(codexAskFirstArgs({ kind: 'own_profile', profile: 'my-ws', approvalPolicy: 'on-request' }))
+      .toEqual(['-c', 'default_permissions="my-ws"', '--ask-for-approval', 'on-request']);
     expect(codexPermissionsCommand({ kind: 'profile', defaultPermissions: ':workspace', approvalPolicy: 'on-request' }))
       .toBe('/permissions :workspace --approval-policy=on-request --reviewer=user ');
   });
@@ -412,7 +430,7 @@ describe('ask first', () => {
 
 describe('a Codex resume', () => {
   const ID = '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31';
-  const session = { accountHome: HOME, sessionFolder: FOLDER, askServers: [], apps: [], telemetry: { choice: 'user_exporter' as const }, extraDirs: [], extraFolders: [], ownRoots: null, askFirst: [] };
+  const session = { accountHome: HOME, sessionFolder: FOLDER, askServers: [], apps: [], telemetry: { choice: 'user_exporter' as const }, extraDirs: [], extraFolders: [], ownRoots: null, folderProfile: null, askFirst: [] };
 
   const hasEffort = (args: readonly string[]) => overrides(args).some((arg) => arg.startsWith('model_reasoning_effort='));
 

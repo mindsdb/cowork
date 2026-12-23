@@ -402,8 +402,8 @@ test("keeps a long step list one click away while Plan waits at its stop", async
 
 /* WI-A5-HandOff's picks panel: the open pill takes a 16% accent fill with
    the ink's words, the picked harness keeps its fill, and each harness row
-   is 32px tall. */
-test("opens Build's picks from the line's pill, with the picked harness filled and 32px rows", async ({ page }) => {
+   is 52px tall, with its sign-in state under its name. */
+test("opens Build's picks from the line's pill, with the picked harness filled and 52px rows", async ({ page }) => {
   await openScene(page, 'wi-handoff');
   const pill = page.getByRole('button', { name: /’s picks: / });
   await pill.click();
@@ -413,7 +413,7 @@ test("opens Build's picks from the line's pill, with the picked harness filled a
   await expect(pill).toHaveCSS('color', 'rgb(242, 246, 255)');
   const radios = panel.getByRole('radiogroup', { name: 'Who runs Build' }).getByRole('radio');
   await expect(radios).toHaveCount(5);
-  for (const radio of await radios.all()) expect((await box(radio)).height).toBeCloseTo(32, 0);
+  for (const radio of await radios.all()) expect((await box(radio)).height).toBeCloseTo(52, 0);
   const picked = panel.getByRole('radio', { checked: true });
   await expect(picked).toHaveCount(1);
   await page.mouse.move(0, 0);

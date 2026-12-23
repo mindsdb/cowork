@@ -1688,6 +1688,7 @@
     },
     "grant": {
       "files": "允许后将写入这些文件：",
+      "filesUnnamed": "Codex 没有说明它要更改哪些文件。",
       "change": {
         "add": "创建",
         "update": "编辑",

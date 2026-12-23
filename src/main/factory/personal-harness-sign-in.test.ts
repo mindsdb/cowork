@@ -3,14 +3,14 @@ import type { ExecFileException } from 'child_process';
 import type { PersonalHarness } from '../../shared/factory-cli';
 
 const io = vi.hoisted(() => ({
-  execFile: vi.fn(), end: vi.fn(), login: vi.fn(), find: vi.fn(), shell: vi.fn(),
+  execFile: vi.fn(), end: vi.fn(), login: vi.fn(), show: vi.fn(), find: vi.fn(), shell: vi.fn(),
   fileRead: vi.fn(), diag: vi.fn(),
 }));
 vi.mock('child_process', () => ({ execFile: io.execFile }));
 vi.mock('./claude-cli', () => ({ findOnTabPath: io.find }));
 vi.mock('./login-shell-env', () => ({ readLoginShellEnv: io.shell }));
 vi.mock('./launch-env', () => ({ buildTabEnv: (read: { env: NodeJS.ProcessEnv }) => ({ env: read.env }) }));
-vi.mock('./harness-login-terminal', () => ({ runHarnessLoginInTerminal: io.login }));
+vi.mock('./harness-login-terminal', () => ({ runHarnessLoginInTerminal: io.login, showHarnessLoginTerminal: io.show }));
 vi.mock('../../shared/diagnostics', () => ({ diagnostic: io.diag }));
 // A read, open, or existence check is an access, even if the reader swallows
 // its failure. Cover sync and async imports (including fs.promises).
@@ -46,6 +46,7 @@ function answer(code: number | 'timeout', stdout: string, stderr: string): void 
 beforeEach(() => {
   vi.resetAllMocks();
   io.shell.mockResolvedValue({ ok: true, shell: '/bin/sh', env });
+  io.show.mockResolvedValue(undefined);
   io.find.mockImplementation((name: string) => '/own/bin/' + name);
   io.fileRead.mockImplementation(() => { throw new Error('desktop main accessed a credential file'); });
 });
@@ -113,13 +114,16 @@ describe('personal harness sign-in', () => {
     expect(io.shell.mock.calls.filter(([options]) => options.fresh)).toHaveLength(1);
   });
 
-  it('only starts login for a fresh signed-out result and joins a pending login', async () => {
+  it('only starts login for a fresh signed-out result and joins a pending login, bringing its window forward', async () => {
     answer(1, '', 'Not logged in');
     let finish!: (success: boolean) => void;
     io.login.mockImplementation(() => new Promise<boolean>(resolve => { finish = resolve; }));
     const first = openPersonalHarnessSignIn('codexOwn');
+    expect(io.show).not.toHaveBeenCalled();
+    io.show.mockRejectedValueOnce(new Error('no Terminal'));
     const second = openPersonalHarnessSignIn('codexOwn');
     expect(second).toBe(first);
+    expect(io.show).toHaveBeenCalledOnce();
     await vi.waitFor(() => expect(io.login).toHaveBeenCalledExactlyOnceWith('/own/bin/codex', ['login'], env));
     expect(io.shell).toHaveBeenCalledExactlyOnceWith({ fresh: true });
     finish(false);

@@ -1688,6 +1688,7 @@
     },
     "grant": {
       "files": "Consenti scrive questi file:",
+      "filesUnnamed": "Codex non ha indicato quali file vuole modificare.",
       "change": {
         "add": "Creare",
         "update": "Modificare",

@@ -486,10 +486,12 @@
       "cost": "Tiempo y coste"
     },
     "findings": {
-      "list": "Páginas, las más recientes primero",
-      "rowBy": "{title}, de {agent}, {date}",
-      "row": "{title}, {date}",
-      "count": "{count, plural, one {# página} other {# páginas}}"
+      "changedBy": "Último cambio de {author}, {date}",
+      "plan": "Plan",
+      "decisions": "Decisiones",
+      "log": "Historial de cambios",
+      "stage": "Hallazgos de {stage}",
+      "linked": "En Linear con {ticket}"
     },
     "properties": {
       "due": "Vence",
