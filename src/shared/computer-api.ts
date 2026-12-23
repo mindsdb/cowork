@@ -10,7 +10,7 @@
  * Return are asked first, with what they act on), the diff between two maps and each tool's verify rule.
  */
 import { untilOf, type ReadItem, type ReadReached } from './computer-read';
-import { findRef, sameStableTitle, type ComputerMap, type MapElement, type MapStructure, type MapWindow } from './computer-map';
+import { findRef, sameStableTitle, TERMINAL_APPS as TERMINALS, type ComputerMap, type MapElement, type MapStructure, type MapWindow } from './computer-map';
 
 export const COMPUTER_API_VERSION = 'computer-api.1';
 
@@ -188,7 +188,6 @@ export function startsWithWord(words: readonly string[]): RegExp {
 const REPLY_ONLY = /^[^\p{L}\p{N}]*(?:reply(?:\s+all)?|responder(?:\s+a\s+todos)?)[^\p{L}\p{N}]*$/iu;
 const foldTitle = (v: string) => v.toLowerCase().replace(/\s+/g, ' ').trim();
 const RISKY = startsWithWord([...GUARD_WORDS.sends, ...GUARD_WORDS.deletes, ...GUARD_WORDS.spends]);
-const TERMINALS = /^(?:terminal|iterm2?|warp|alacritty|kitty|hyper|windows terminal|powershell|command prompt|wezterm|ghostty)$/i;
 const CHAT = /^(?:slack|messages|microsoft teams|teams|discord|whatsapp|telegram|signal|mail|microsoft outlook|outlook)$/i;
 // The same apps in a browser tab, by the window's title (the --via-api live run sent Return in a web terminal and a
 // web chat unasked: the front app was the browser).
@@ -339,8 +338,9 @@ export function guardQuestion(call: ApiCall, m: ComputerMap, { lastTyped = '', l
     // The page's own title, without the browser's name the window adds.
     const page = app && title.endsWith(app) ? title.slice(0, -app.length).replace(/\s+[-–—]\s*$/u, '') : title;
     const where = (byApp: boolean) => (byApp || !page ? app : clip(page, 60));
-    // A terminal's line can live outside its input: then the text this run last typed, as the server reads it.
-    const line = String(focused?.value ?? '').trim() || lastTyped.trim();
+    // What this run typed, never the field's value: a terminal's text area holds its whole scrollback (the owner's
+    // call quoted "Last login: …"), and a web terminal's input may hold anything.
+    const line = lastTyped.trim();
     // Worded as the current path asks it ('Send "<text>" to the terminal?'), and where when it's a page.
     if (inTerminal) return `Send${line ? ` "${clip(line, 120)}"` : ' that'} to the terminal${TERMINALS.test(app) ? '' : ` in ${where(false)}`}? Say yes to go ahead.`;
     const typed = focused ? String(focused.value ?? '').trim() : '';

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createComputerTasks } from './computerTasks';
-import { createStepLoop, evidenceMoved, HISTORY_READ_CHARS, readsFitted, guardStep, loopState, optionSaid, shortHash, stateDigest, stepActions, stepResult } from './stepLoop';
+import { confirmReply, createStepLoop, evidenceMoved, HISTORY_READ_CHARS, readsFitted, guardStep, loopState, optionSaid, shortHash, stateDigest, stepActions, stepResult } from './stepLoop';
 
 /* A chat app made up for the tests (the owner's 10:38 call, its names replaced): a sidebar of channels, a Search
    button that opens a search dialog with a Query field, and results after Return. main is scripted: plan_given reads
@@ -451,6 +451,62 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
     await guarded.run('send it');
     expect(await guarded.answer('no')).toBe('OK, I left it.');
     expect(guarded.resumable()).toBe(false);
+  });
+
+  it('reads a reply to a confirm: a yes, words asking for the held step even after a no, a bare no, or a no with an instruction', () => {
+    for (const w of ['yes', 'Okay. Send it', 'Okay. Send it Press enter', 'No, you just wrote a message there. Can you just press enter', 'go ahead', 'just hit return']) expect(confirmReply(w), w).toBe('yes');
+    for (const w of ['no', 'No.', 'nope, leave it', 'no thanks', 'stop', "No, don't send it", 'cancel']) expect(confirmReply(w), w).toBe('no');
+    for (const w of ['No, type it in the other window', 'wait, change the last word to tomorrow']) expect(confirmReply(w), w).toBe('correction');
+    expect(confirmReply("don't press enter yet")).toBe('no');
+  });
+
+  it("smoke test 3 replay, a fixture terminal: the guard's yes, a yes after a no, a no with an instruction, a bare no", async () => {
+    // main scripted as a terminal: what this run typed is its line; Return asks until confirmed (main's guard).
+    const ret = { tool: 'key', args: { keys: 'return' } };
+    const terminal = () => {
+      const t = { line: '', sent: [], calls: [] };
+      const map = { version: 'computer-map.1', today: '2026-12-23', apps: [], displays: [], focus: { app: 'A1', window: 'W1' }, window: null, digest: 'd' };
+      const nav = vi.fn(async (op, args) => {
+        if (op === 'map') return { map };
+        if (op === 'fast_step') return { handled: true, error: 'The window changed before I could act.' };
+        if (op === 'api_call') {
+          t.calls.push({ tool: args.call.tool, confirmed: args.confirmed });
+          if (args.call.tool === 'type') { t.line = args.call.args.text; return { ok: true, verified: true, changed: true, changes: { value: { ref: 'E1', from: '', to: t.line } }, line: 'Typed.', digest: 'e' }; }
+          if (args.call.tool === 'key' && !args.confirmed) return { ask: `Send "${t.line}" to the terminal? Say yes to go ahead.` };
+          if (args.call.tool === 'key') { t.sent.push(t.line); const was = t.line; t.line = ''; return { ok: true, verified: true, changed: true, changes: { value: { ref: 'E1', from: was, to: '' } }, line: 'Pressed return.', digest: 'f' }; }
+        }
+        return { ok: true };
+      });
+      return { t, nav };
+    };
+    // The server's side: type, then Return (its guard asks); a yes comes back as the confirmed Return; then done.
+    const server = () => vi.fn(async (body) => {
+      const last = body.history.at(-1);
+      if (!body.history.length) return { call: { tool: 'type', args: { element: 'E1', text: 'Is there a ticket for this?' } }, by: 'planning' };
+      if (last.call.tool === 'type') return { call: ret, by: 'planning' };
+      if (last.call.tool === 'ask' && last.result.yes) return { call: ret, by: 'confirmed' };
+      if (last.call.tool === 'ask') return { call: { tool: 'fail', args: { why: 'Waiting on what to type instead.' } }, by: 'planning' };
+      return { call: { tool: 'done', args: { evidence: 'value:E1', say: 'Sent it.' } }, by: 'planning' };
+    });
+    for (const [reply, sent] of [['Okay. Send it Press enter', 1], ['No, you just wrote a message there. Can you just press enter', 1], ['No, type it in the other window', 0], ['No.', 0]]) {
+      const { t, nav } = terminal();
+      const next = server();
+      const loop = createStepLoop({ nav, next, api: true, decider: 'simple' });
+      const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), stepLoop: loop, fastPath: () => true });
+      expect(await tasks.operateNow({ goal: 'ask the chat if there is a ticket for this', app: 'Terminal' })).toBe('Send "Is there a ticket for this?" to the terminal? Say yes to go ahead.');
+      // The words heard while the question waits run nothing of their own (no fast step: it failed as stale and
+      // its failure answered the yes).
+      await tasks.heard('Press enter');
+      expect(nav.mock.calls.some(([op]) => op === 'fast_step')).toBe(false);
+      const line = await tasks.operateNow({ goal: reply, app: 'Terminal' });
+      expect(t.sent.length, reply).toBe(sent);
+      if (sent) {
+        expect(line).toBe('Sent it.');
+        expect(t.calls.filter((c) => c.tool === 'key').map((c) => c.confirmed)).toEqual([false, true]);
+      } else expect(t.calls.filter((c) => c.tool === 'key' && c.confirmed)).toEqual([]);
+      if (reply === 'No.') expect(line).toBe('OK, I left it.');
+      if (reply.startsWith('No, type')) expect(next.mock.calls.at(-1)[0].corrections).toEqual([reply]);
+    }
   });
 
   it('in the call, a reaction ("Yeah", "Great", "Are you sure?") never starts a run: it goes on with one that ended short, else is said as nothing waiting', async () => {

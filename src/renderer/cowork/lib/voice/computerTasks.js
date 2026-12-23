@@ -1198,6 +1198,13 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
         log?.({ intent: 'held_for_request', local: true, running: Boolean(planning) });
         return Promise.resolve({ tool: null });
       }
+      // The step loop holds the turn (running, or waiting on its question): the words go to it by the hand-over,
+      // never to a quick step of their own (the owner's terminal call: "Press enter" ran here as a fast step, failed,
+      // and its failure answered the yes meant for the run's question).
+      if (stepLoop && !isActive(task) && (stepLoop.parked() || stepLoop.running())) {
+        log?.({ intent: 'held_for_loop', local: true, parked: Boolean(stepLoop.parked()) });
+        return Promise.resolve({ tool: null });
+      }
       const ask = !isActive(task) ? desktopAsk(said) : null;
       if (ask) return toDesktop(ask).then(() => ({ tool: null }));
       if (fastPath?.() && !isActive(task)) {

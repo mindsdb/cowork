@@ -12,7 +12,7 @@
  */
 import type { ActionRun, RuntimeAction, SafePoints } from './voice-runtime';
 import type { WorldSnapshot } from './voice-world';
-import { sameStableTitle } from '../shared/computer-map';
+import { sameStableTitle, terminalApp } from '../shared/computer-map';
 
 /** Characters typed per chunk: a stop lands between chunks. */
 export const TYPE_CHUNK = 24;
@@ -24,6 +24,13 @@ const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFi
 function plannedItem(n: number, planned: WorldSnapshot | null): Record<string, unknown> | null {
   if (!planned?.elements) return null;
   return planned.elements.items.find((i) => i.n === n) ?? null;
+}
+
+/** Whether a step only presses or types keys into the window in front (no element, no point). */
+function keysOnly(action: RuntimeAction): boolean {
+  if (action.kind === 'key.press' || action.kind === 'key.type' || action.kind === 'key.shortcut') return true;
+  const commands = action.kind === 'helper.commands' && Array.isArray(action.args?.commands) ? (action.args.commands as Cmd[]) : [];
+  return commands.length > 0 && commands.every((c) => c.op === 'press' || c.op === 'type');
 }
 
 /** Null when the step still fits the world now; else what changed (said back, never acted on). */
@@ -47,7 +54,10 @@ export function actionFits(action: RuntimeAction, planned: WorldSnapshot | null,
     // Same window, another page (a tab switch, a navigation): its elements are not the planned ones. A title whose
     // unread badge moved ("5 new items" to "6 new items") still shows the same page (the owner's simple-mode call: every
     // scroll in Slack failed as "the window changed").
-    if (onScreen && planned.front?.window_id === windowId && !sameStableTitle(now.front?.window_title, planned.front?.window_title)) return 'the window shows something else now';
+    // Keys aimed at no element go to the window by its id and pid, whatever its title says (the owner's call: Return in
+    // Terminal failed as stale, the program in it rewrote the title); and a terminal's title is never its content.
+    const titleCounts = !keysOnly(action) && !terminalApp(now.front?.app ?? planned.front?.app);
+    if (titleCounts && onScreen && planned.front?.window_id === windowId && !sameStableTitle(now.front?.window_title, planned.front?.window_title)) return 'the window shows something else now';
   }
   if (n !== null) {
     const tableId = String(target.table_id ?? planned.elements?.table_id ?? '');

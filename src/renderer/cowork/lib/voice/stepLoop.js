@@ -317,6 +317,24 @@ export function optionSaid(answer, options) {
 
 const YES = /^\s*(?:yes|yeah|yep|sure|ok(?:ay)?|go ahead|do it|s[ií]|claro|dale|vale)\b/i;
 const NO = /^\s*(?:no|nope|don'?t|stop|cancel|wait)\b/i;
+// Words that ask for the step the question held ("Can you just press enter", "send it"), not negated.
+const GO_ON = /\b(?:go ahead|do it|send it|submit(?: it)?|run it|(?:press|hit|push|tap)\s+(?:the\s+)?(?:enter|return|send|it)|click (?:it|send))\b/i;
+const NEGATED = /\b(?:don'?t|do not|never|not)\s+(?:\w+\s+)?(?:go|do|send|submit|run|press|hit|push|tap|click)\b/i;
+// A no that only stops: nothing after it but these.
+const ONLY_NO = /^(?:no|nope|don'?t|stop|cancel|wait|leave it|never ?mind|forget it|thanks?|thank you|not now|not yet|please|okay|ok|[\s,.!])*$/i;
+
+/**
+ * The reply to a confirm: 'yes' (a yes, or words asking for the held step even after a no: "No, you just wrote a
+ * message there. Can you just press enter"), 'no' (a no and nothing more), or 'correction' (a no and an instruction:
+ * the run goes on with it).
+ */
+export function confirmReply(text) {
+  const words = String(text || '').trim();
+  if (GO_ON.test(words) && !NEGATED.test(words)) return 'yes';
+  if (YES.test(words) && !NO.test(words)) return 'yes';
+  if (!NO.test(words)) return 'correction';
+  return ONLY_NO.test(words) || NEGATED.test(words) ? 'no' : 'correction';
+}
 
 /**
  * deps: {nav(op, args), next(body) -> {step, by, model, escalated} | {unavailable}, os, say?(line) (a step's `say`,
@@ -556,22 +574,28 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
       const words = clip(text, 300);
       if (p.api) {
         // The server reads the answer: a yes to a call it asked about comes back as that call, by "confirmed".
-        const yes = YES.test(words) && !NO.test(words);
+        const reply = p.ask.args?.confirm ? confirmReply(words) : null;
+        const yes = reply ? reply === 'yes' : YES.test(words) && !NO.test(words);
         // The options the question named: the answer as the one it means, when it means one.
         const option = optionSaid(words, p.ask.args?.options);
         r.history.push({ call: p.ask, ...(p.by ? { by: p.by } : {}), result: { ok: true, verified: true, changed: false, line: 'Asked.', answer: option || words, ...(option ? { said: words } : {}), yes } });
-        if (p.ask.args?.confirm && !yes) return leftIt(r);
+        if (reply === 'no') return leftIt(r);
+        // A no with an instruction: the run goes on with it as a correction, nothing run on the no.
+        if (reply === 'correction') r.corrections.push(words);
         return loop(r);
       }
       r.history.push({ step: p.ask, result: { ok: true, verified: true, changed: false, line: 'Asked.', answer: words }, ...(p.by ? { by: p.by } : {}) });
-      if (p.ask.confirm_step && YES.test(words) && !NO.test(words)) {
+      const reply = p.ask.confirm_step ? confirmReply(words) : null;
+      if (reply === 'yes') {
         await Promise.resolve(nav('confirm_spoken', {})).catch(() => null);
         const view = await read('');
         const result = await execute(r, p.ask.confirm_step, view);
         r.history.push({ step: p.ask.confirm_step, result });
         if (result.held) return finish(r, `${result.line} It's still waiting for your yes in the app.`);
-      } else if (p.ask.confirm_step) {
+      } else if (reply === 'no') {
         return leftIt(r);
+      } else if (reply === 'correction') {
+        r.corrections.push(words);
       }
       return loop(r);
     },

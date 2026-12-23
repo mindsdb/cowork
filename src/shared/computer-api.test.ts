@@ -70,7 +70,7 @@ describe('computer-api.1', () => {
     expect(guardQuestion({ tool: 'click', args: { element: drafted.window!.elements[1]!.ref } }, drafted)).toBe('Reply "on my way" in Mail? Say yes to go ahead.');
     expect(guardQuestion({ tool: 'key', args: { keys: 'return' } }, chat)).toBe('Send "see you at 3" in Slack? Say yes to go ahead.');
     const term = mapOf('Terminal', [{ role: 'AXTextArea', label: 'shell', value: 'rm -rf build', focused: true, frame: [1, 1, 500, 400] }]);
-    expect(guardQuestion({ tool: 'key', args: { keys: 'return' } }, term)).toBe('Send "rm -rf build" to the terminal? Say yes to go ahead.');
+    expect(guardQuestion({ tool: 'key', args: { keys: 'return' } }, term, { lastTyped: 'rm -rf build' })).toBe('Send "rm -rf build" to the terminal? Say yes to go ahead.');
     const web = mapOf('Google Chrome', [{ role: 'AXTextField', label: 'Address', value: 'example.org', focused: true, frame: [1, 1, 500, 30] }]);
     expect(guardQuestion({ tool: 'key', args: { keys: 'return' } }, web)).toBe(null);
     expect(guardQuestion({ tool: 'key', args: { keys: 'cmd+k' } }, term)).toBe(null);
@@ -215,7 +215,7 @@ describe("a step that ran is never said as the goal done (the per-tool live run'
 describe('Return in a terminal or a chat open in a browser tab', () => {
   it('asks first, by the window title (the front app is the browser)', () => {
     const term = mapOf('Google Chrome', [{ role: 'AXTextField', title: 'Command', value: 'git status', focused: true, frame: [1, 1, 100, 20] }], new RefTable(), 'demo — zsh — 80×24');
-    expect(guardQuestion({ tool: 'key', args: { keys: 'return' } }, term)).toBe('Send "git status" to the terminal in demo — zsh — 80×24? Say yes to go ahead.');
+    expect(guardQuestion({ tool: 'key', args: { keys: 'return' } }, term, { lastTyped: 'git status' })).toBe('Send "git status" to the terminal in demo — zsh — 80×24? Say yes to go ahead.');
     const chat = mapOf('Google Chrome', [{ role: 'AXTextArea', title: 'Message', value: 'see you at three', focused: true, frame: [1, 1, 100, 20] }], new RefTable(), 'Slack – Example Co');
     expect(guardQuestion({ tool: 'key', args: { keys: 'return' } }, chat)).toBe('Send "see you at three" in Slack – Example Co? Say yes to go ahead.');
     // The chat's or mailbox's own search box only searches: no question. A plain field there still asks.
@@ -268,7 +268,14 @@ describe("the guard's words: one list, both sides", () => {
   });
   it("a web terminal's page is named without the browser's name", () => {
     const term = mapOf('Google Chrome for Testing', [{ role: 'AXTextArea', title: 'shell', value: 'ship it', focused: true, frame: [1, 1, 100, 20] }], new RefTable(), 'demo — zsh — 80×24 - Google Chrome for Testing');
-    expect(guardQuestion({ tool: 'key', args: { keys: 'return' } }, term)).toBe('Send "ship it" to the terminal in demo — zsh — 80×24? Say yes to go ahead.');
+    expect(guardQuestion({ tool: 'key', args: { keys: 'return' } }, term, { lastTyped: 'ship it' })).toBe('Send "ship it" to the terminal in demo — zsh — 80×24? Say yes to go ahead.');
+  });
+  it("a terminal's Return quotes what this run typed, never its text area's value (its whole scrollback)", () => {
+    // The owner's call: the question quoted the start of the scrollback, not the question typed.
+    const scrollback = 'Last login: Mon Dec 14 09:00:00 on ttys001\ndana@example-mac ~ % chat-cli\n> ';
+    const term = mapOf('Terminal', [{ role: 'AXTextArea', title: 'shell', value: scrollback, focused: true, frame: [1, 1, 100, 20] }], new RefTable(), 'demo — ⠋ chat-cli — 80×24');
+    expect(guardQuestion({ tool: 'key', args: { keys: 'return' } }, term, { lastTyped: 'Is there a ticket for this?' })).toBe('Send "Is there a ticket for this?" to the terminal? Say yes to go ahead.');
+    expect(guardQuestion({ tool: 'key', args: { keys: 'return' } }, term)).toBe('Send that to the terminal? Say yes to go ahead.');
   });
   it("a terminal whose input reads empty is asked about with the text last typed", () => {
     const term = mapOf('Terminal', [{ role: 'AXTextArea', title: 'shell', value: '', focused: true, frame: [1, 1, 100, 20] }], new RefTable(), 'demo — zsh');

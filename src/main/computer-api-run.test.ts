@@ -512,3 +512,52 @@ describe("computer-api.1 read (simple mode): a virtualized chat list, collected 
     expect(await api.run({ tool: 'read', args: { ref: 'E1', direction: 'here' } })).toMatchObject({ ok: false });
   });
 });
+
+describe('smoke test 3, a fixture terminal: a question typed into a CLI chat, then Return', () => {
+  // Terminal with a CLI chat in it (made up): its text area's value is the whole scrollback, and the program rewrites
+  // the window title with a spinner at every read.
+  function terminal() {
+    const t = { line: '', reads: 0, sent: [] as string[] };
+    const refs = new RefTable();
+    const title = () => `demo — ${'⠋⠙⠹⠸'[t.reads % 4]} chat-cli — 80×24`;
+    const session = (): RawSession => ({
+      frontmost: { app: 'Terminal', pid: 77 }, running: [{ app: 'Terminal', pid: 77 }],
+      desktops: { current: 1, list: [{ id: 101, number: 1, display: 1, index: 1 }] },
+      everywhere: [{ id: 601, pid: 77, app: 'Terminal', title: title(), on_screen: true, desktop: 1, x: 0, y: 25, width: 900, height: 600 }],
+    });
+    const window = (): RawWindowRead => ({
+      window_title: title(), menus: [],
+      nodes: [
+        { k: ['window'], p: -1, role: 'AXWindow', title: title(), frame: [0, 25, 900, 600] },
+        { k: ['window', 'textarea:shell'], p: 0, role: 'AXTextArea', label: 'shell', focused: true, value: `Last login: Mon Dec 14 09:00:00 on ttys001\ndana@example-mac ~ % chat-cli\n> ${t.line}`, frame: [0, 50, 900, 575] },
+      ],
+    });
+    const read = () => { t.reads += 1; return buildMap({ session: session(), displays: [{ id: 1, x: 0, y: 0, width_pt: 1512, height_pt: 982, main: true }], window: window(), refs, today: '2026-12-23' }); };
+    const nav = {
+      readMap: vi.fn(async () => read()), keyOf: (r: string) => refs.keyOf(r), lastSession: () => session(),
+      planGiven: vi.fn(async () => ({ given: { stage: { table_id: 't1', elements: [{ n: 1, role: 'textarea', label: 'shell', x: 450, y: 337, w: 900, h: 575 }] } } })),
+      runActions: vi.fn(async (actions: Array<Record<string, any>>) => {
+        for (const a of actions) {
+          if (a.kind === 'key.type') t.line += a.args.text;
+          if (a.kind === 'key.press' && /^(?:return|enter)$/.test(a.args.combo)) { t.sent.push(t.line); t.line = ''; }
+        }
+        return { results: actions.map((a) => ({ id: a.id, status: 'done' })) };
+      }),
+      sleep: async () => {}, os: 'mac',
+    } as unknown as ApiNav;
+    const shell = () => read().window!.elements.find((e) => e.role === 'textarea')!.ref;
+    return { t, nav, shell };
+  }
+
+  it("asks with the question typed (never the scrollback), and the yes presses Return into the same window", async () => {
+    const { t, nav, shell } = terminal();
+    const api = createComputerApi(nav);
+    expect(await api.run({ tool: 'type', args: { element: shell(), text: 'Is there a ticket for this?' } })).toMatchObject({ ok: true });
+    const asked = await api.run({ tool: 'key', args: { keys: 'return' } });
+    expect(asked.ask).toBe('Send "Is there a ticket for this?" to the terminal? Say yes to go ahead.');
+    expect(asked.ask).not.toMatch(/Last login/);
+    expect(t.sent).toEqual([]);
+    expect(await api.run({ tool: 'key', args: { keys: 'return' } }, { confirmed: true })).toMatchObject({ ok: true });
+    expect(t.sent).toEqual(['Is there a ticket for this?']);
+  });
+});

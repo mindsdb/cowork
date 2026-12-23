@@ -42,6 +42,19 @@ describe('actionFits', () => {
     // Main's kinds bring their app up themselves.
     expect(actionFits(act('window.move', { target: { app: 'TextEdit' } }), p, p)).toBeNull();
   });
+  it('a key press goes to the window by id whatever its title says; a terminal title is never its content', () => {
+    // The owner's call: Return in Terminal failed as stale_target, the program in it rewrote the window title.
+    const term = world({ front: { app: 'Terminal', pid: 662, own: false, window_id: 11, window_title: 'demo — ⠋ thinking — 80×24' } });
+    const spun = world({ front: { ...term.front!, window_title: 'demo — ⠙ working — 80×24' } });
+    const ret = act('helper.commands', { args: { commands: [{ op: 'press', keys: ['return'] }] }, target: { window_id: 11 } });
+    expect(actionFits(ret, term, spun)).toBeNull();
+    expect(actionFits(act('key.press', { args: { combo: 'return' }, target: { window_id: 11 } }), world(), world({ front: { ...world().front!, window_title: 'News' } }))).toBeNull();
+    // A terminal's element steps too; another window or app still stops it.
+    expect(actionFits(act('helper.commands', { args: { commands: [{ op: 'el_press', n: 4 }] }, target: { window_id: 11 } }), term, spun)).toBeNull();
+    expect(actionFits(ret, term, world({ front: { ...term.front!, window_id: 99 } }))).toMatch(/another window/);
+    // An element step elsewhere still reads a new page as changed.
+    expect(actionFits(act('helper.commands', { args: { commands: [{ op: 'el_press', n: 4 }] }, target: { window_id: 11 } }), world(), world({ front: { ...world().front!, window_title: 'News' } }))).toMatch(/something else/);
+  });
   it("between its own commands, only the person's changes count", () => {
     const p = world();
     expect(actionFits(press, p, world({ front: { ...p.front!, window_title: 'Signup form — Edited' } }), { started: true })).toBeNull();

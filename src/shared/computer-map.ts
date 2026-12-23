@@ -107,6 +107,10 @@ export function stableTitle(title: unknown): string {
   const text = String(title ?? '').replace(VOLATILE_TITLE, ' ');
   return text.replace(/(?:\s*[-–—|·:]\s*){2,}/gu, ' - ').split(/\s+/u).filter(Boolean).join(' ').replace(/^[\s\-–—|·:]+|[\s\-–—|·:]+$/gu, '');
 }
+/** The terminal apps by name. Their titles are the program in them's to rewrite (a status, a spinner): never what the
+ * window shows, and their text area's value is the whole scrollback, never the line being typed. */
+export const TERMINAL_APPS = /^(?:terminal|iterm2?|warp|alacritty|kitty|hyper|windows terminal|powershell|command prompt|wezterm|ghostty)$/i;
+export const terminalApp = (app: unknown): boolean => TERMINAL_APPS.test(String(app ?? '').trim());
 /** Whether two titles name the same thing once their badges are set aside. */
 export const sameStableTitle = (a: unknown, b: unknown): boolean => stableTitle(a).toLowerCase() === stableTitle(b).toLowerCase();
 
