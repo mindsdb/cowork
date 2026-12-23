@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { authFetch } from '../../api';
+import type { FactoryAsk } from '../asks/types';
 import { ask, workItemUuid } from './inboxFixtures';
-import { gateOpenAsk, readDraftStart, requestSignOff, startNextAgent, WorkItemStartFailed } from './workItemStart';
+import { gateOpenAsk, openSkillStop, readDraftStart, requestSignOff, startNextAgent, WorkItemStartFailed } from './workItemStart';
 
 vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: 'http://127.0.0.1:26866/api/v1' }));
 
@@ -32,7 +33,7 @@ describe('startNextAgent', () => {
     answer(409, { error: 'ask_open', ask_id: 'ask-9' });
     expect(await startNextAgent(ID, 'review', true, signal)).toEqual({ kind: 'ask_open', ask_id: 'ask-9' });
     for (const code of ['not_open', 'go_pending', 'agent_running', 'wrong_agent', 'redo_session_unavailable', 'sign_off_required',
-      'draft_pr_due', 'linear_ticket_due'] as const) {
+      'draft_pr_due', 'linear_ticket_due', 'skill_stop_due'] as const) {
       answer(409, { error: code });
       expect(await startNextAgent(ID, 'build', true, signal)).toEqual({ kind: 'refused', code });
     }
@@ -91,7 +92,7 @@ describe('requestSignOff', () => {
   it('answers gate_open for the snapshot to settle, and each refusal by its code', async () => {
     answer(409, { detail: 'gate_open' });
     expect(await requestSignOff(ID, true, signal)).toEqual({ kind: 'gate_open' });
-    for (const code of ['signed_off', 'not_open', 'wrong_agent'] as const) {
+    for (const code of ['signed_off', 'not_open', 'wrong_agent', 'skill_stop_due'] as const) {
       answer(409, { detail: code });
       expect(await requestSignOff(ID, true, signal)).toEqual({ kind: 'refused', code });
     }
@@ -136,6 +137,29 @@ describe('gateOpenAsk', () => {
 
   it('finds none while a recorded go waits for its tab, which leaves no open hand-off ask', () => {
     expect(gateOpenAsk([ask('permission', { session_id: 'build-1', work_item_id: ID })], ID, 'build-1')).toBeUndefined();
+  });
+});
+
+describe('openSkillStop', () => {
+  const stop = (id: string, fields: Partial<FactoryAsk> = {}) => ask(id, { session_id: 'build-1', work_item_id: ID, kind: 'skill_stop',
+    skill_step_id: 'ux', opened_at: '2026-12-04T11:30:00Z', ...fields });
+
+  it("finds the current agent's open stop on the work item, and the newest while one replaces another", () => {
+    const old = stop('old');
+    const revised = stop('revised', { opened_at: '2026-12-04T11:40:00Z' });
+    const asks = [
+      ask('permission', { session_id: 'build-1', work_item_id: ID, opened_at: '2026-12-04T11:50:00Z' }),
+      stop('other-agent', { session_id: 'build-0', opened_at: '2026-12-04T11:55:00Z' }),
+      stop('other-item', { work_item_id: workItemUuid(13), opened_at: '2026-12-04T11:55:00Z' }),
+      revised, old,
+    ];
+    expect(openSkillStop(asks, ID, 'build-1')).toBe(revised);
+    expect(openSkillStop([old], ID, 'build-1')).toBe(old);
+  });
+
+  it('finds none before the agent reports the step, and none once the user approved it', () => {
+    expect(openSkillStop([ask('permission', { session_id: 'build-1', work_item_id: ID })], ID, 'build-1')).toBeUndefined();
+    expect(openSkillStop([stop('approved', { state: 'answered', decision: 'continue_step' })], ID, 'build-1')).toBeUndefined();
   });
 });
 

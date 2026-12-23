@@ -27,14 +27,17 @@ import { AUTH, BILLING, skillLayerRoute } from './skill-layers-scenario';
    each kind's skill with its layer in the ENG-5314 boards' scenario
    (skill-layers-scenario.ts), in App's Settings dialog (its height and the
    Language pick in its header). R12-Kinds-eng5314 draws it at 1440 by 920.
+   ?records&standards opens Factory › Standards and learning on ?records'
+   bridge, with coding standards of the user's own and no other standard.
    Composer accepts catalog=empty and readonly=true. The HTML entry stubs all
-   fetch calls before modules load, and ?kinds answers its Factory reads here
-   before them. Saves stay in this page's React state.
+   fetch calls before modules load, and ?kinds and &standards answer their
+   Factory reads here before them. Saves stay in this page's React state.
    This entry is not an input of either production build. */
 
 const params = new URLSearchParams(window.location.search);
 const noop = () => {};
 const kinds = params.has('kinds');
+const standards = params.has('standards');
 const model = { id: 'configured-model', name: 'Configured model' };
 const modelMeta = {
   modelEfforts: { [model.id]: { efforts: ['low', 'medium', 'high'], default: 'medium' } },
@@ -70,11 +73,17 @@ const KIND_ROWS = [
   launch_mode: harness === 'claude_code' ? 'own_login' : null, model: rowModel, effort,
   ultracode: kind === 'architecture', mode,
 }));
-if (kinds) {
+/* The routes this module answers itself, before the scenario's. */
+const FACTORY_ROUTES = {
+  '/factory/kind-of-work': KIND_ROWS,
+  '/factory/memory-folder': { default: null, project: null, effective: null },
+};
+if (kinds || standards) {
   const stub = window.fetch;
   window.fetch = async (input, init) => {
     const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, location.href);
-    const body = url.pathname.endsWith('/factory/kind-of-work') ? KIND_ROWS : skillLayerRoute(url);
+    const route = Object.keys(FACTORY_ROUTES).find((path) => url.pathname.endsWith(path));
+    const body = route ? FACTORY_ROUTES[route] : skillLayerRoute(url);
     return body === undefined ? stub(input, init) : Response.json(body);
   };
 }
@@ -91,7 +100,7 @@ const initialSettings = {
 
 function SettingsFixture() {
   const [settings, setSettings] = useState(initialSettings);
-  const [section, setSection] = useState(params.has('records') ? 'factoryRecords' : params.has('health') ? 'factoryHealth' : kinds ? 'factoryKinds' : 'agent');
+  const [section, setSection] = useState(standards ? 'factoryStandards' : params.has('records') ? 'factoryRecords' : params.has('health') ? 'factoryHealth' : kinds ? 'factoryKinds' : 'agent');
   /* ?kinds: App's Settings dialog (App.jsx's Settings Modal and ModalHeader). */
   const shell = kinds ? { height: 'min(820px, 88vh)' } : { height: 792, maxHeight: 792 };
   return <Modal open onClose={noop} size="lg" {...shell} labelledBy="fixture-settings-title">

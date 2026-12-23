@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { FLOW_AGENTS } from '../../../shared/factory-contract';
-import { shownStep, stepsFor } from './agentSteps';
+import { FLOW_AGENTS, type WorkItemEvent } from '../../../shared/factory-contract';
+import { answeredSkillStops, shownStep, stepsFor } from './agentSteps';
+import { ask, minutesAgo } from './inbox/inboxFixtures';
 
 describe("each flow agent's steps", () => {
   it.each([
@@ -25,6 +26,32 @@ describe("each flow agent's steps", () => {
 
   it('lists no Picks step for any agent', () => {
     for (const agent of FLOW_AGENTS) for (const kind of [null, 'general', 'debug'] as const) expect(stepsFor(agent, kind)).not.toContain('picks');
+  });
+});
+
+describe('the stops the user approved', () => {
+  const event = (seq: number, kind: string, data: Record<string, unknown>, session = 'plan-2'): WorkItemEvent => ({
+    seq, kind, at: minutesAgo(20 - seq), session_id: session, work_item_id: null, harness: null, source: 'sidecar', data });
+  const opened = (seq: number, step: string, session?: string) =>
+    event(seq, 'ask.opened', { kind: 'skill_stop', ask_id: 'ask-' + seq, skill_step_id: step }, session);
+
+  it('count one approved in the attempt this session continues, whose events name another session', () => {
+    const history = [opened(1, 'design', 'plan-1'), event(2, 'ask.answered', { ask_id: 'ask-1', decision: 'continue_step' }, 'plan-1')];
+    expect([...answeredSkillStops(history, 'plan-2')]).toEqual([]);
+    expect([...answeredSkillStops(history, 'plan-2', [], ['design'])]).toEqual([['design', null]]);
+  });
+
+  it('hold on the snapshot’s word while the history still ends at the question', () => {
+    expect([...answeredSkillStops([opened(3, 'design')], 'plan-2', [], ['design', 'risks'])]).toEqual([['design', null], ['risks', null]]);
+    expect([...answeredSkillStops([opened(3, 'design')], 'plan-2')]).toEqual([]);
+  });
+
+  it('wait again while this session has the same stop open', () => {
+    const open = ask('ask-3', { kind: 'skill_stop', skill_step_id: 'design', session_id: 'plan-2', opened_seq: 3 });
+    expect([...answeredSkillStops([], 'plan-2', [open], ['design'])]).toEqual([]);
+    expect([...answeredSkillStops([opened(3, 'design')], 'plan-2', [open], ['design'])]).toEqual([]);
+    /* An ask whose place in the history is unknown still waits. */
+    expect([...answeredSkillStops([], 'plan-2', [{ ...open, opened_seq: undefined }], ['design'])]).toEqual([]);
   });
 });
 

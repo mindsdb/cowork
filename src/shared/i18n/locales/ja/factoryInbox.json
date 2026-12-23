@@ -531,6 +531,7 @@
       "ask": {
         "planReview": "{agent} が計画の承認を求めています",
         "signOff": "{agent} が最終承認を求めています",
+        "skillStop": "{agent} がステップの承認を求めています",
         "nextAgent": "{agent} が次のエージェントの開始を求めています",
         "question": "{agent} が質問しています",
         "permission": "{agent} が許可を求めています",
@@ -547,7 +548,8 @@
     },
     "controls": {
       "notOpen": "この作業項目は進行中ではありません。",
-      "gone": "この作業項目はもうありません。"
+      "gone": "この作業項目はもうありません。",
+      "stepDue": "{agent} には、まだ承認が必要なステップがあります。"
     },
     "start": {
       "label": "次のエージェント",
@@ -769,6 +771,7 @@
       "linear_sub_issues": "{agent} が Linear での {target} のサブ Issue の作成を求めています",
       "linear_update": "{agent} が Linear での {target} の更新を求めています"
     },
+    "skillStopStep": "{agent} が {step} の先へ進むには承認が必要です",
     "trust_pending": "{agent} のターミナルで信頼の確認に答えてください",
     "trustPendingFolder": "{agent}: {target} を信頼するには対応が必要です",
     "trustPendingFolders": "{count, plural, other {{agent}: {target} とほか # 個のフォルダーを信頼するには対応が必要です}}",
@@ -832,6 +835,7 @@
     "answer": "回答",
     "answersLabel": "{stage} の質問",
     "stepsOf": "{stage} のステップ",
+    "stepsFrom": "{shown}、{stage} のステップ",
     "doneSteps": "{count, plural, other {# ステップ}}",
     "doneStepsLabel": "{count, plural, other {# ステップ完了}}",
     "openAsk": "{step} で対応が必要です。回答を開きます。",

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  FACTORY_SESSION_SKILLS_PATH, FACTORY_SKILL_DEPENDENCIES_PATH, SKILL_DEPENDENCIES_MARKER, SKILL_LAYERS,
+  FACTORY_SESSION_SKILLS_PATH, FACTORY_SKILL_DEPENDENCIES_PATH, SKILL_DEPENDENCIES_MARKER, SKILL_LAYERS, WORK_KINDS, isOneOf,
   type FactorySessionSkills, type FactorySkillPreview, type FlowAgent, type WorkKind, type StartHarness,
 } from '../../../../shared/factory-contract';
 import { refusedSkill } from '../../../../shared/factory-launch';
 import type { RefusedSkill } from '../../../../shared/factory-contract';
+import { builtinSkillName } from '../../lib/skillAdaptContract';
 import { flowFor } from '../flow';
 import { underBase } from '../contractRoute';
 import { FactoryReadFailed, readFactoryRoute } from '../factoryRead';
@@ -28,23 +29,98 @@ function pin(value: unknown) {
   return { name: text(s.name), layer: oneOf(SKILL_LAYERS, s.layer), source_name: string(s.source_name), replaced: list(s.replaced, layer => oneOf(SKILL_LAYERS, layer)) };
 }
 
-export function parseSkillPreview(value: unknown): FactorySkillPreview {
+/* A warning as the sidecar sent it, whose code a newer sidecar can have added. */
+interface SentSkillWarning {
+  readonly code: string;
+  readonly name: string;
+  readonly parent: string | null;
+  readonly reason?: string | null;
+}
+
+/* The preview as this build reads it: the contract's, with each warning whose code it doesn't know kept apart, so
+   that one never fails the read. */
+export interface SkillPreview extends FactorySkillPreview {
+  readonly unknown_warnings?: readonly SentSkillWarning[];
+}
+
+type SkillWarning = FactorySkillPreview['warnings'][number];
+
+const SKILL_WARNING_CODES = [
+  'skill_disabled', 'skill_depth', 'skill_entry_budget', 'skill_catalog_budget', 'skill_step_invalid', 'skill_stop_reserved',
+  'skill_step_reserved', 'skill_steps_unused',
+] as const satisfies readonly SkillWarning['code'][];
+
+function isKnownWarning(warning: SentSkillWarning): warning is SkillWarning {
+  return isOneOf(SKILL_WARNING_CODES, warning.code);
+}
+
+export function parseSkillPreview(value: unknown): SkillPreview {
   const data = record(value);
   const refusal = data.refusal === null ? null : record(data.refusal);
   const revision = data.warning_revision;
   if (revision != null && (typeof revision !== 'string' || !/^[0-9a-f]{64}$/.test(revision))) throw new MalformedBody();
+  const warnings = list(data.warnings, (value): SentSkillWarning => {
+    const warning = record(value);
+    return { code: text(warning.code), name: text(warning.name), parent: nullableText(warning.parent),
+      ...(warning.reason != null && { reason: text(warning.reason) }) };
+  });
+  const unknown = warnings.filter(warning => !isKnownWarning(warning));
   return {
     ...(revision !== undefined && { warning_revision: revision }),
     roots: list(data.roots, text),
     skills: list(data.skills, node => ({ ...pin(node), version: nullableText(record(node).version), requires: list(record(node).requires, text) })),
-    warnings: list(data.warnings, value => {
-      const warning = record(value);
-      return { code: oneOf(['skill_disabled', 'skill_depth', 'skill_entry_budget', 'skill_catalog_budget', 'skill_step_invalid', 'skill_step_reserved'] as const, warning.code),
-        name: text(warning.name), parent: nullableText(warning.parent) };
-    }),
+    warnings: warnings.filter(isKnownWarning),
+    ...(unknown.length > 0 && { unknown_warnings: unknown }),
     refusal: refusal && { code: oneOf(['skill_missing', 'skill_cycle'] as const, refusal.code),
       name: text(refusal.name), chain: list(refusal.chain, text) },
   };
+}
+
+/* The codes of StepsError in cowork-server's cowork/factory/stage_steps.py: why a skill's step declaration can't be
+   used. A launch's warning carries one as its `reason`, and a refused save as its detail's `type`. */
+const STEPS_ERROR_CODES = ['id', 'label', 'marker', 'repeated', 'too_long', 'too_many', 'one_line', 'order', 'reserved'] as const;
+const STEPS_REFUSAL_PREFIX = 'stage_steps_';
+
+/* The factorySkills key of the sentence for a StepsError code, or null for a code this build doesn't know. */
+export function stepsReasonKey(code: string | null | undefined): string | null {
+  return isOneOf(STEPS_ERROR_CODES, code) ? 'dependencies.stepsReasons.' + code : null;
+}
+
+/* The same for the `type` of a refused save's 422 detail. */
+export function refusedStepsReasonKey(type: unknown): string | null {
+  return typeof type === 'string' && type.startsWith(STEPS_REFUSAL_PREFIX) ? stepsReasonKey(type.slice(STEPS_REFUSAL_PREFIX.length)) : null;
+}
+
+/* The built-in skills whose steps no agent reads: each kind of work's own skill, which only picks the agents, and the
+   skills of the Debug, PR review and Answer agents, whose steps are Factory's alone. PR review's shares its kind's
+   name. KIND_SKILLS and AGENT_SKILLS in cowork-server's cowork/factory/starter_skills.py name them. */
+const SKILLS_WITHOUT_STEPS: ReadonlySet<string> = new Set([
+  ...WORK_KINDS.map(kind => kind.replaceAll('_', '-')), 'find-and-fix', 'answer-question',
+]);
+
+/* Whether the skill `label` can declare stage steps. A skill of any other name can, since the skill of a kind of work
+   can give it to Plan, Build or Review. */
+export function takesStageSteps(label: string): boolean {
+  return !SKILLS_WITHOUT_STEPS.has(builtinSkillName(label.trim()));
+}
+
+const STAGE_STEPS_KEY = 'cowork.steps';
+
+/* The step declaration in a SKILL.md's frontmatter, read as the sidecar reads it: from `metadata`, else from the top
+   level, with an empty value as an empty declaration. Null when the file declares none, or when its frontmatter is no
+   YAML, which the sidecar refuses to copy. A repeated key takes its last value, as it does there. */
+export async function declaredStageSteps(markdown: string): Promise<string | null> {
+  const closing = markdown.startsWith('---\n') ? markdown.indexOf('\n---', 4) : -1;
+  if (closing < 0) return null;
+  const { load } = await import('js-yaml');
+  try {
+    const fields = record(load(markdown.slice(4, closing), { json: true }));
+    const metadata = fields.metadata == null ? {} : record(fields.metadata);
+    const declared = Object.hasOwn(metadata, STAGE_STEPS_KEY) ? metadata[STAGE_STEPS_KEY] : fields[STAGE_STEPS_KEY];
+    return declared === undefined ? null : String(declared ?? '').trim();
+  } catch {
+    return null;
+  }
 }
 
 function parseSessionSkills(value: unknown): FactorySessionSkills {
@@ -122,7 +198,7 @@ export async function skillDependenciesServed(): Promise<boolean> {
 /* One read of the skill preview a Start's card reads (useSkillPreview), for
    a Start that no card sends. It throws where the card's read fails. */
 export function readSkillPreview(projectId: string | null, kind: WorkKind | null, agent: FlowAgent, harness: StartHarness | 'anton',
-  signal: AbortSignal = new AbortController().signal): Promise<FactorySkillPreview> {
+  signal: AbortSignal = new AbortController().signal): Promise<SkillPreview> {
   return readRoute(previewRoute(projectId, kind, agent, harness), parseSkillPreview, signal);
 }
 

@@ -269,6 +269,9 @@ describe('newLineText', () => {
     [{ code: 'mail.loop_stopped', params: { agent: 'build', count: 1 } },
       'Build and another agent messaged each other 1 time in a row, so their messages stopped'],
     [{ code: 'reminder_due', params: {} }, 'Your reminder came due'],
+    [{ code: 'ask.skill_stop', params: { agent: 'start_work', step: 'Design' } }, 'Plan needs your approval to continue past Design'],
+    [{ code: 'ask.skill_stop', params: { agent: 'start_work', step: null } }, 'Plan needs your approval to continue this step'],
+    [{ code: 'ask.skill_stop', params: { agent: 'start_work' } }, 'Plan needs your approval to continue this step'],
   ] as const)('reads %o as %s', (line, words) => {
     expect(newLineText(inbox, line)).toBe(words);
   });

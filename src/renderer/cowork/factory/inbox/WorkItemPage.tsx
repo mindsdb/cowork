@@ -71,6 +71,7 @@ import { Bell } from 'lucide-react';
 import type { MenuItem } from '../../components/ui/Menu';
 import { useTranslation } from '../../../lib/i18n';
 import { agentTitle } from '../agents/agentsLabels';
+import { answeredSkillStops } from '../agentSteps';
 import { AgentMessages } from '../agent/AgentMessages';
 import type { StartCatalog } from '../start/StartPicks';
 import { shortWorkItemId } from '../../../../shared/factory-worktree';
@@ -462,6 +463,9 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   /* The current stage's agent, whose session the window shows and whose
      stage the stage row draws. */
   const agent = currentAgent(entry);
+  /* The stops the person approved, read as the stage row reads them, so the row and the chat agree. */
+  const approvedStops = useMemo(() => agent && answeredSkillStops(events, agent.session_id,
+    [...entry.asks, ...(windowSkillStops ?? [])], agent.approved_stops), [agent, events, entry.asks, windowSkillStops]);
   /* The agent whose plan's line the page follows, once the history read. */
   const lineAgent = timeline.loaded ? agent : undefined;
   const draftFrame = showsDraftFrame(entry);
@@ -571,7 +575,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
         <ViewPill value="messages">{t('agent.messages', { ns: 'factory' })}</ViewPill>
       </PillsRow>
       <SavedStartFrameContext.Provider value={frame}>
-        <WorkItemStageRow entry={entry} agent={agent} starting={starting} events={events} windowSkillStops={windowSkillStops} answers={asks} live={live} cardsSlot={strip} notification={notification}
+        <WorkItemStageRow entry={entry} agent={agent} starting={starting} events={events} windowSkillStops={windowSkillStops} answers={asks} live={live} cardsSlot={strip} notification={notification} answerRequest={calls.answerRequest}
           chatSlot={tab === 'chat' ? chatEnd : null} />
         {notice}
         <div className="factory-wi__body">
@@ -590,7 +594,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
               {!agent && timeline.loaded && !start && !draftFrame && !awaitsStart && !starting && <p className="factory-wi-empty">{t('workItemPage.session.none')}</p>}
               <WorkItemSession item={item} agent={agent} view={tab === 'chat' ? 'chat' : 'terminal'} active={visible && SESSION_TABS.has(tab)}
                 focused={navigationActive !== false}
-                load={load} models={models} modelMeta={modelMeta} onOpenPage={onOpenPage} onViewChange={setTab} inbox={inbox} chatEnd={setChatEnd} />
+                load={load} models={models} modelMeta={modelMeta} onOpenPage={onOpenPage} onViewChange={setTab} inbox={inbox} chatEnd={setChatEnd} approvedStops={approvedStops} />
             </div>
             <div className="factory-wi__main">
               <BaseTabs.Panel value="details" className="factory-wi__panel select-text">

@@ -1,10 +1,14 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, renderHook, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { currentLocale } from '../../../lib/i18n';
-import { ask, minutesAgo, NOW, workItemUuid } from '../inbox/inboxFixtures';
+import type { FactoryAsk } from '../asks/types';
+import { agent, ask, minutesAgo, NOW, snapshot, workItemUuid } from '../inbox/inboxFixtures';
 import { clockTime } from '../inbox/inboxLabels';
-import { AgentSteps } from './AgentSteps';
+import { useWorkItemHistory } from '../inbox/useWorkItemHistory';
+import { AgentSteps, useAgentSignOff } from './AgentSteps';
+
+vi.mock('../inbox/useWorkItemHistory', () => ({ useWorkItemHistory: vi.fn() }));
 
 const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55';
 const NONE = { waitingAsk: undefined, signedOffAt: null };
@@ -27,6 +31,19 @@ beforeEach(() => {
   vi.setSystemTime(NOW);
 });
 afterEach(() => vi.useRealTimers());
+
+it('counts a stop approved in the attempt the agent continues, until the agent asks for it again', () => {
+  vi.mocked(useWorkItemHistory).mockReturnValue({ events: [], loaded: true, sends: [], comments: [], failed: false, commentsFailure: null, retry: vi.fn() });
+  const item = { id: workItemUuid(12), project_id: 'p1' };
+  const load = { loading: false, failed: false, stale: false, live: true, syncedAt: null, retry: vi.fn(),
+    snapshot: snapshot({ sessions: [agent(SESSION, item.id, { approved_stops: ['ux'] })] }) };
+  const again = ask('design-2', { kind: 'skill_stop', skill_step_id: 'ux', session_id: SESSION, work_item_id: item.id, opened_seq: 9, storeEpoch: 1 });
+  const hook = renderHook(({ asks }) => useAgentSignOff({ sessionId: SESSION, item, load, asks }), { initialProps: { asks: [] as FactoryAsk[] } });
+  expect([...hook.result.current.approvedStops!.keys()]).toEqual(['ux']);
+  hook.rerender({ asks: [again] });
+  expect(hook.result.current.approvedStops!.size).toBe(0);
+  expect(hook.result.current.waitingStep).toBe(again);
+});
 
 describe("the agent page's steps", () => {
   it('shows the steps it is given, in their order, with a check on each done step and the mark on the current one', () => {

@@ -24,6 +24,7 @@ function readHit(value: unknown): FactorySearchHit {
         state: oneOf(['draft', 'in_progress', 'done', 'dropped', 'combined'] as const, row.state),
         work_kind: row.work_kind === null ? null : oneOf(WORK_KINDS, row.work_kind),
         flow_step: role(row.flow_step), agent_step: nullableText(row.agent_step),
+        agent_step_label: nullableText(row.agent_step_label ?? null),
         created_at: text(row.created_at), updated_at: text(row.updated_at), snoozed_until: nullableText(row.snoozed_until) };
     case 'agent':
       return { ...base, type, work_item_title: nullableText(row.work_item_title),
