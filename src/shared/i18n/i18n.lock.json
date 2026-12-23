@@ -10369,6 +10369,40 @@
       "text": "421ae9e7d4fe"
     }
   },
+  "artifacts:column.resize": {
+    "de": {
+      "from": "d58b364d1f62",
+      "text": "b8c449701d4c"
+    },
+    "es": {
+      "from": "d58b364d1f62",
+      "text": "db344b9e1a97"
+    },
+    "fr": {
+      "from": "d58b364d1f62",
+      "text": "2425d8d94766"
+    },
+    "it": {
+      "from": "d58b364d1f62",
+      "text": "9b99a7ea59cf"
+    },
+    "ja": {
+      "from": "d58b364d1f62",
+      "text": "2de650728c9e"
+    },
+    "ko": {
+      "from": "d58b364d1f62",
+      "text": "e55899f21322"
+    },
+    "pt-BR": {
+      "from": "d58b364d1f62",
+      "text": "54cf4ad61cd6"
+    },
+    "zh-CN": {
+      "from": "d58b364d1f62",
+      "text": "c469e8b32b64"
+    }
+  },
   "artifacts:comments.card.addressWithAgent": {
     "de": {
       "from": "5e9c7c3012ad",
@@ -19447,6 +19481,40 @@
       "text": "a225fffa2c96"
     }
   },
+  "artifacts:header.expandColumn": {
+    "de": {
+      "from": "07548c2c6511",
+      "text": "17a80a8ab7a2"
+    },
+    "es": {
+      "from": "07548c2c6511",
+      "text": "e095e6d5592b"
+    },
+    "fr": {
+      "from": "07548c2c6511",
+      "text": "88c7e3b5554f"
+    },
+    "it": {
+      "from": "07548c2c6511",
+      "text": "e8784a0877e9"
+    },
+    "ja": {
+      "from": "07548c2c6511",
+      "text": "771deab7bee4"
+    },
+    "ko": {
+      "from": "07548c2c6511",
+      "text": "0e3859a85d89"
+    },
+    "pt-BR": {
+      "from": "07548c2c6511",
+      "text": "e095e6d5592b"
+    },
+    "zh-CN": {
+      "from": "07548c2c6511",
+      "text": "00bd3960fea8"
+    }
+  },
   "artifacts:header.hideComments": {
     "de": {
       "from": "7ff1ff02ca92",
@@ -19853,6 +19921,40 @@
     "zh-CN": {
       "from": "dde90b25a187",
       "text": "c153ec34974b"
+    }
+  },
+  "artifacts:header.showChat": {
+    "de": {
+      "from": "cab806b44188",
+      "text": "027dc58012ed"
+    },
+    "es": {
+      "from": "cab806b44188",
+      "text": "9e70b8864b3e"
+    },
+    "fr": {
+      "from": "cab806b44188",
+      "text": "cd6c9cf5cd88"
+    },
+    "it": {
+      "from": "cab806b44188",
+      "text": "4d30d6ce18bf"
+    },
+    "ja": {
+      "from": "cab806b44188",
+      "text": "ab384ef56ae4"
+    },
+    "ko": {
+      "from": "cab806b44188",
+      "text": "400aaf2ff915"
+    },
+    "pt-BR": {
+      "from": "cab806b44188",
+      "text": "686d09716c5e"
+    },
+    "zh-CN": {
+      "from": "cab806b44188",
+      "text": "82009629946f"
     }
   },
   "artifacts:header.showInFinder": {
@@ -40833,6 +40935,40 @@
       "text": "2bc2c7c1c251"
     }
   },
+  "chat:chatView.artifactCard.kindOpen": {
+    "de": {
+      "from": "eba0b2c05063",
+      "text": "4dae1e25cbac"
+    },
+    "es": {
+      "from": "eba0b2c05063",
+      "text": "8b8ddf329ce9"
+    },
+    "fr": {
+      "from": "eba0b2c05063",
+      "text": "02423cce709e"
+    },
+    "it": {
+      "from": "eba0b2c05063",
+      "text": "7560c7ce2ae6"
+    },
+    "ja": {
+      "from": "eba0b2c05063",
+      "text": "5df5febf26b3"
+    },
+    "ko": {
+      "from": "eba0b2c05063",
+      "text": "febc07e88d64"
+    },
+    "pt-BR": {
+      "from": "eba0b2c05063",
+      "text": "9820a266d6a4"
+    },
+    "zh-CN": {
+      "from": "eba0b2c05063",
+      "text": "48b68509abef"
+    }
+  },
   "chat:chatView.artifactCard.liveArtifact": {
     "de": {
       "from": "2fe1b951917b",
@@ -41647,6 +41783,40 @@
     "zh-CN": {
       "from": "da478765741e",
       "text": "037c31ec9ecf"
+    }
+  },
+  "chat:chatView.artifactCard.showing": {
+    "de": {
+      "from": "d604310a789a",
+      "text": "0f7991183a05"
+    },
+    "es": {
+      "from": "d604310a789a",
+      "text": "a441cccdf812"
+    },
+    "fr": {
+      "from": "d604310a789a",
+      "text": "35766a4eb606"
+    },
+    "it": {
+      "from": "d604310a789a",
+      "text": "5f42eb4dd012"
+    },
+    "ja": {
+      "from": "d604310a789a",
+      "text": "f65012a60e70"
+    },
+    "ko": {
+      "from": "d604310a789a",
+      "text": "43c0ab2bce56"
+    },
+    "pt-BR": {
+      "from": "d604310a789a",
+      "text": "84276cb66432"
+    },
+    "zh-CN": {
+      "from": "d604310a789a",
+      "text": "959453ce2e91"
     }
   },
   "chat:chatView.artifactCard.shownInFinder": {

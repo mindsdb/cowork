@@ -89,7 +89,9 @@
       "openLinkTooltip": "Ouvrir le lien de l'artefact dans un nouvel onglet",
       "updatedSeeBelow": "Ceci a été mis à jour. Consultez la dernière version ci-dessous.",
       "previewThisVersion": "Prévisualiser cette version",
-      "hideVersionPreview": "Masquer cette version"
+      "hideVersionPreview": "Masquer cette version",
+      "showing": "Affiché",
+      "kindOpen": "{kind} · ouvert à côté de la discussion"
     },
     "kinds": {
       "provider": "Fournisseur",
