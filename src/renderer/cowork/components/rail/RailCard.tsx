@@ -10,7 +10,7 @@
 
 import { Collapsible } from '../ui/Collapsible';
 
-const TITLE_CLASS = 'font-sans text-13 font-semibold text-ink-3 min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap';
+const TITLE_CLASS = 'font-sans text-sm font-semibold text-ink-3 min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap';
 
 type RailCardProps = {
   title: React.ReactNode;

@@ -532,14 +532,14 @@ export function WorkingFolderLive({
   return (
     <div className="pt-2">
       {rowError && (
-        <p className="text-xs px-1 pb-0.5 text-danger">
+        <p className="text-sm px-1 pb-0.5 text-danger">
           {rowError}
         </p>
       )}
       {/* Mounted while empty so a screen reader hears the note arrive. */}
       <div role="status" aria-live="polite">
         {rowNote && (
-          <p className="text-xs px-1 pb-0.5 text-ink-3">
+          <p className="text-sm px-1 pb-0.5 text-ink-3">
             {rowNote}
           </p>
         )}
@@ -613,7 +613,7 @@ export function WorkingFolderLive({
                     <span className="flex flex-col min-w-0">
                       <span className="text-sm text-ink truncate">{title}</span>
                       {sublines.map((line) => (
-                        <span key={line} className="text-xs leading-[1.35] text-ink-4 [overflow-wrap:anywhere]">{line}</span>
+                        <span key={line} className="text-sm leading-[1.35] text-ink-4 [overflow-wrap:anywhere]">{line}</span>
                       ))}
                     </span>
                   ) : (
@@ -624,7 +624,7 @@ export function WorkingFolderLive({
                       trick keeps row width stable. */}
                   <span className="relative inline-flex items-center justify-end flex-none min-w-[22px]">
                     <span className={clsx(
-                      'text-xs text-ink-4 transition-opacity',
+                      'text-sm text-ink-4 transition-opacity',
                       'group-hover:opacity-0',
                       menuOpen && 'opacity-0',
                     )}>
