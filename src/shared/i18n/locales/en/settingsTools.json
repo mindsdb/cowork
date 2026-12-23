@@ -96,7 +96,6 @@
     "unavailable": "Unavailable",
     "codeModeTitle": "Code Mode",
     "enableCodeMode": "Enable Code Mode",
-    "enabledSubtitle": "Code is available on this computer.",
     "disabledSubtitle": "Build, test, and review code with an agent on this computer.",
     "groupTitle": "Coding agent",
     "agentTitle": "Agent",

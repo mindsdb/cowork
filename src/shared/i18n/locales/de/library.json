@@ -155,7 +155,6 @@
     "shareCreateFailed": "Der Skill wurde erstellt, konnte aber nicht geteilt werden: {reason}. Sie können ihn über das Menü des Skills teilen.",
     "editTitle": "Skill bearbeiten",
     "addTitle": "Skill hinzufügen",
-    "subtitle": "Geben Sie einen Namen, eine Beschreibung und Anweisungen für den Skill ein.",
     "ownSharedChangeNote": "Der Skill ist geteilt: Ihre Änderungen gelten für alle, mit denen er geteilt ist, ab ihrer nächsten Antwort.",
     "label": "Bezeichnung",
     "description": "Beschreibung",
@@ -192,14 +191,12 @@
       "noPermission": "Sie sind nicht berechtigt, diesen Skill zu aktivieren oder zu deaktivieren.",
       "ownSharedHint": "{label}. Das Aktivieren oder Deaktivieren gilt für alle, mit denen er geteilt ist."
     },
-    "updatedAge": "Aktualisiert {age}",
     "replacedRowName": "{name}, {line}",
     "sharedBy": "Geteilt von {email}",
     "sharedByPrefix": "Geteilt von {email}. ",
     "upload": {
       "failed": "Der Skill konnte nicht hochgeladen werden.",
       "title": "Skill-Dateien hochladen",
-      "subtitle": "Laden Sie eine .md- oder .skill-Datei hoch, um einen Skill zu importieren.",
       "sizeKb": "{size} KB",
       "dropHint": "Zum Hochladen hierher ziehen oder klicken",
       "requirements": "Dateianforderungen",
@@ -396,7 +393,6 @@
     "secretSaved": "•••••••• gespeichert",
     "sharepoint": {
       "title": "Schlüssel und Websites",
-      "intro": "Ändern Sie den App-Schlüssel oder die Websites, die diese Verbindung lesen darf. {product} prüft den Schlüssel vor dem Speichern bei Microsoft.",
       "edit": "Schlüssel und Websites bearbeiten"
     },
     "toolAccess": {
@@ -707,8 +703,7 @@
     "formCrashed": "Das Formular ist abgestürzt:",
     "theProvider": "Anbieter",
     "hero": {
-      "authorize": "Mit {provider} autorisieren",
-      "helper": "Öffnet die Autorisierung bei {provider} in Ihrem Browser – mit einem Klick verbunden."
+      "authorize": "Mit {provider} autorisieren"
     },
     "howToLink": "Anleitung",
     "pending": {
@@ -842,9 +837,7 @@
     "title": "MCP-Server hinzufügen",
     "subtitle": "Wenn der Server eine Anmeldung verlangt, meldest du dich auf seiner eigenen Anmeldeseite an.",
     "name": "Name",
-    "nameHelp": "So erscheint diese Verbindung in Anton.",
     "url": "Server-URL",
-    "urlHelp": "Die https-Adresse des Servers.",
     "advanced": "Erweitert",
     "clientId": "Client-ID",
     "clientIdHelp": "Nur für einen Server, der Apps nicht selbst registriert.",

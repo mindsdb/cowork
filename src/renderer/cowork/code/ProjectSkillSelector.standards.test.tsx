@@ -36,7 +36,8 @@ describe("Code mode's project skill picker with a team source's standards", () =
     expect(screen.getByRole('checkbox', { name: /^Release/ })).not.toBeChecked();
     expect(screen.getAllByRole('checkbox')).toHaveLength(2);
     expect(screen.queryByText(/coding-standards\.md/)).toBeNull();
-    expect(screen.getByText('1 selected for this project')).toBeInTheDocument();
+    expect(screen.getByText('1 skill added', { selector: 'strong' })).toBeInTheDocument();
+    expect(screen.getByText('Review', { selector: 'small' })).toBeInTheDocument();
   });
 
   it('counts no standard while the library loads, or once it has failed to', () => {

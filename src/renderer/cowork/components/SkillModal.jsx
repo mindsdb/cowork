@@ -305,7 +305,6 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
         id="skill-modal-title"
         title={isAdapt ? t('skills.adapt.title', { name: builtinSkillName(initial.label) })
           : isEdit ? t('skillModal.editTitle') : t('skillModal.addTitle')}
-        subtitle={isAdapt ? undefined : t('skillModal.subtitle')}
         onClose={handleClose}
       />
       {/* Two columns on a wide window: what the skill says on the left, where

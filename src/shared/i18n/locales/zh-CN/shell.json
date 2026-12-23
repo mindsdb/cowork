@@ -182,8 +182,6 @@
   },
   "themeModal": {
     "title": "显示设置",
-    "subtitle": "主题和样式，即时生效",
-    "subtitleThemeOnly": "主题，即时生效",
     "theme": "主题",
     "light": "浅色",
     "dark": "深色",
@@ -424,7 +422,6 @@
     "closeCreateMenu": "关闭新建菜单",
     "createNew": "新建",
     "chat": "新聊天",
-    "chatSubtitle": "开始新对话",
     "noProjects": "暂无项目。",
     "tapToStart": "轻点即可开始对话",
     "taskCount": "{count, plural, other {# 个任务}}",
@@ -449,7 +446,6 @@
       "project": "项目"
     },
     "allProjects": "所有项目",
-    "subtitle": "所有项目中的全部对话。排序、筛选，一键直达。",
     "searchPlaceholder": "搜索任务",
     "countFiltered": "{shown}/{total} 个任务",
     "noMatch": "没有符合筛选条件的任务。",
@@ -468,7 +464,6 @@
       "startFree": "免费开始",
       "bodyMobile": "在“设置”中连接你自己的提供商。"
     },
-    "handoffHint": "编辑此提示词，准备好后再发送。",
     "siteExampleHint": "此示例可以直接运行。点击发送即可，无需文件，也无需连接账户。",
     "signupWelcome": {
       "fromDesktop": "你的账户已准备就绪。直接在浏览器中开始，或打开 {product} 桌面应用并在那里登录。",

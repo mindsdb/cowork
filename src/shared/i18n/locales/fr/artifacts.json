@@ -617,7 +617,6 @@
     "allModels": "Tous les modèles",
     "newComparison": "Nouvelle comparaison",
     "historyTitle": "Comparaisons",
-    "historySubtitle": "Consultez vos comparaisons de modèles passées.",
     "search": "Rechercher des prompts et des modèles",
     "modelFilter": "Modèle",
     "openComparison": "Ouvrir la comparaison : {title}",

@@ -617,7 +617,6 @@
     "allModels": "所有模型",
     "newComparison": "新建对比",
     "historyTitle": "对比",
-    "historySubtitle": "查看你过去的模型对比。",
     "search": "搜索提示词和模型",
     "modelFilter": "模型",
     "openComparison": "打开对比：{title}",

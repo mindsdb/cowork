@@ -69,7 +69,7 @@ export default function ThemeModal({
   const styleLocked = orgLocks?.style === true;
   return (
     <Modal open={open} onClose={onClose} size="sm" labelledBy="theme-modal-title">
-      <ModalHeader id="theme-modal-title" title={t('themeModal.title')} subtitle={SKIN_LOCKED ? t('themeModal.subtitleThemeOnly') : t('themeModal.subtitle')} onClose={onClose} />
+      <ModalHeader id="theme-modal-title" title={t('themeModal.title')} onClose={onClose} />
       <ModalBody>
         <div className="flex flex-col gap-5">
           {!themeLocked && (

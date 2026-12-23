@@ -617,7 +617,6 @@
     "allModels": "すべてのモデル",
     "newComparison": "新しい比較",
     "historyTitle": "比較",
-    "historySubtitle": "過去のモデル比較を表示します。",
     "search": "プロンプトとモデルを検索",
     "modelFilter": "モデル",
     "openComparison": "比較を開く：{title}",
