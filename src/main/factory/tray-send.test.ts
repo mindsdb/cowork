@@ -724,6 +724,7 @@ describe('a send to type', () => {
       screenGated: true,
       sinceMarkMs: 0,
       screenOverKeys: false,
+      listedIdle: false,
       recentPrompts: [
         { at: new Date('2026-12-05T15:00:01.123Z'), digest: DIGEST, queued: true, drainedAt: null },
         { at: new Date('2026-12-05T15:00:00.000Z'), digest: '0'.repeat(64), queued: true, drainedAt: new Date('2026-12-05T15:00:04.500Z') },
@@ -738,6 +739,7 @@ describe('a send to type', () => {
     await send(REQUEST);
     expect(terminal.contexts).toEqual([{
       askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], screenIdleClear: true, screenGated: true, sinceMarkMs: 0, screenOverKeys: false,
+      listedIdle: false,
     }]);
   });
 
@@ -1465,6 +1467,22 @@ describe("a released item's typing", () => {
       await typed.counter.input(SESSION, UP, { typedByCowork: false });
       typed.wait(6_000);
       expect(await text(typed, { screenOverKeys: true })).toMatchObject({ kind: 'typed', state: 'typed' });
+    });
+
+    /* The dialog that holds another session's message, which the user denied
+       with Esc: Claude Code sends no hook after that key. */
+    it.each<[string, ClaudeAgentRead | null, unknown]>([
+      ['waits for nothing', agentRead(), typedAs('typed')],
+      ['still waits on the dialog', agentRead({ waitingFor: 'permission prompt' }), held('input_not_clear', 'ts_1', 'dialog')],
+    ])("after a dialog that only a reminder reported, types once the fresh list says that the writer %s", async (_name, read, outcome) => {
+      const h = overKeys(read);
+      h.counter.claudeHook(SESSION, {
+        event: 'Notification', notificationType: 'permission_prompt', source: null, reason: null, via: null, toolName: null, toolUseId: null,
+        toolCall: null, agentId: null, startedAt: 0, promptHead: null, peerPrompt: false,
+      });
+      await h.counter.input(SESSION, '\x1b', { typedByCowork: false });
+      h.wait(6_000);
+      expect(await release(h)).toEqual(outcome);
     });
 
     /* A key under KEY_ECHO_MS old keeps Send now off on the held item, as

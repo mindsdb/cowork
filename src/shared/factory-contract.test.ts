@@ -1663,7 +1663,7 @@ describe('the factory launch contract with the sidecar', () => {
     const shared = {
       session_id: tab.session_id, launch_seq: 42, name: tab.name, flow_agent: 'build', work_item_id: '00000012-0000-4000-8000-000000000012',
       cwd: '/Users/me/wt/00000012-0000-4000-8000-000000000012', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'], conversation_empty: false, memory_md: '# Memory\n', auto_memory_directory: null,
-      plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n', files: [{ path: 'references/lint.md', text: '# Lint\n' }] }], sideload_locked: false, tab_open: true,
+      plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n', files: [{ path: 'references/lint.md', text: '# Lint\n' }] }], sideload_locked: false, hooks_locked: false, tab_open: true,
       ports: { PORT: 41000 }, extra_folders: ['/Users/me/notes'], library_folders: ['/Users/me/team-notes'], read_folders: ['/Users/me/alpha/library/images'],
       plugin_skills_next: 1, factory_plugin_enabled: true,
       claude_trust: NO_CLAUDE_TRUST,
@@ -3024,7 +3024,7 @@ describe('the factory launch contract with the sidecar', () => {
       work_item_id: null, harness: 'claude_code', launch_mode: 'mindshub', project_id: request.project_id, model: null, effort: null, ultracode: false,
       mode: 'manual', permission_mode: null, ask_first: false, plan_approved: false, start_line: 'You are the coordinator for the Cowork project "alpha".',
       start_line_without_plugin: 'Coordinate the work for alpha.', memory_without_plugin: 'Use the project notes.',
-      memory_md: '', auto_memory_directory: null, plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings', files: [] }], sideload_locked: false,
+      memory_md: '', auto_memory_directory: null, plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings', files: [] }], sideload_locked: false, hooks_locked: false,
       extra_folders: ['/Users/me/notes'], library_folders: ['/Users/me/team-notes'], read_folders: ['/Users/me/alpha/library/images'],
       plugin_skills_next: 1, factory_plugin_enabled: true,
       claude_trust: { trusted_resources: ['repo-a'], declined_resources: [], trusted_folders: [], declined_folders: ['/Users/me/notes'] },
@@ -4085,7 +4085,7 @@ describe("a plugin skill's files", () => {
       session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', launch_seq: 41, name: 'build-12', flow_agent: 'build',
       work_item_id: '00000012-0000-4000-8000-000000000012',
       harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false, mode: 'manual', permission_mode: null,
-      start_line: 'Start work item 12 (feature).', memory_md: '', auto_memory_directory: null, plugin_skills: [dump], sideload_locked: false,
+      start_line: 'Start work item 12 (feature).', memory_md: '', auto_memory_directory: null, plugin_skills: [dump], sideload_locked: false, hooks_locked: false,
       library_folders: [],
     };
     expect(parseGoCheckAnswer(go, go.session_id)?.plugin_skills).toEqual([skill]);
@@ -5619,7 +5619,8 @@ const searchHits = [
   { ...searchProject, type: 'page', id: 'pg_12', title: 'Login flake findings', kind: 'findings', writer: 'build', writer_name: 'Build 2', writer_is_user: false,
     work_item_title: 'Fix the login flake' },
   { ...searchProject, type: 'message', id: 'mail_12', title: 'Login flake fixture', sender_id: 'session-12',
-    sender_name: 'start-12', recipient_name: 'user', work_item_title: 'Fix the login flake', created_at: searchTimestamp },
+    sender_name: 'start-12', recipient_name: 'user', recipient_fallback: null, work_item_title: 'Fix the login flake',
+    created_at: searchTimestamp },
 ] satisfies FactorySearchHit[];
 
 it.skipIf(!searchSidecar)('can open all four search result shapes from the paired sidecar', () => {

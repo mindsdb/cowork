@@ -34,7 +34,7 @@ const RECORD_ID = `rec_${'1'.padStart(32, '0')}`;
 export function hook(event: string, more: Partial<ClaudeHookSeen> = {}): ClaudeHookSeen {
   return {
     event, notificationType: null, source: null, reason: null, via: null, toolName: null, toolUseId: null, toolCall: null, agentId: null,
-    startedAt: 0, promptHead: null, ...more,
+    startedAt: 0, promptHead: null, peerPrompt: false, ...more,
   };
 }
 

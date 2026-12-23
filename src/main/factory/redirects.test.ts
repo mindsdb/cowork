@@ -48,7 +48,7 @@ const MARKER = 'zebrafjord';
 function hookSeen(event: string, notificationType: string | null = null, more: Partial<ClaudeHookSeen> = {}): ClaudeHookSeen {
   return {
     event, notificationType, source: null, reason: null, via: null, toolName: null, toolUseId: null, toolCall: null, agentId: null,
-    startedAt: 0, promptHead: null, ...more,
+    startedAt: 0, promptHead: null, peerPrompt: false, ...more,
   };
 }
 
@@ -188,7 +188,8 @@ describe('what does not count', () => {
    after the step before it, or `lateMs` when the step says, and Claude Code
    queued the prompt only when the step says so. A Stop, StopFailure or
    Interrupt hook ends the turn, which drains each queued prompt before it.
-   A hook is the writer's own unless it names an agent. A `cols` step sets
+   A hook is the writer's own unless it names an agent, and a `peer` one's
+   prompt starts as another session's message does. A `cols` step sets
    the terminal's width, as the launcher does at each resize. A `shows` step
    draws the rows above the input box that the screen at each later key
    shows; with none, the key's screen read gives nothing. A `pressedOut`
@@ -200,7 +201,7 @@ type PromptStep =
   | { readonly stopKey: string }
   | {
     readonly hook: string; readonly notification?: string; readonly tool?: string; readonly call?: string; readonly source?: string;
-    readonly reason?: string; readonly via?: string; readonly agent?: string;
+    readonly reason?: string; readonly via?: string; readonly agent?: string; readonly peer?: boolean;
   }
   | { readonly shows: readonly string[] }
   | { readonly refused: true }
@@ -241,6 +242,9 @@ const STOP = { hook: 'Stop' } as const;
 const IDLE = STOP;
 /* The writer's turn starts: its prompt's UserPromptSubmit reaches the tap. */
 const TURN = { hook: 'UserPromptSubmit' } as const;
+/* Another session's message reaches the agent, as a prompt that starts so. */
+const PEER = { hook: 'UserPromptSubmit', peer: true } as const;
+const PEER_TEXT = '<cross-session-message from="uds:/tmp/cc-socks/1.sock">hello</cross-session-message>';
 /* Claude Code's report that the user's Esc or Ctrl+C stopped the turn. */
 const INTERRUPT = { hook: 'Interrupt', source: 'user', reason: 'stop', via: 'terminal' } as const;
 
@@ -281,7 +285,7 @@ async function promptAfter(steps: readonly PromptStep[], context: Partial<Prompt
     else if ('hook' in step) {
       counter.claudeHook('s1', hookSeen(step.hook, step.notification ?? null, {
         source: step.source ?? null, reason: step.reason ?? null, via: step.via ?? null, toolName: step.tool ?? null,
-        toolCall: step.call ?? null, agentId: step.agent ?? null,
+        toolCall: step.call ?? null, agentId: step.agent ?? null, peerPrompt: step.peer ?? false,
       }));
       if (TURN_ENDS.has(step.hook)) {
         prompts = prompts.map((prompt) => (prompt.queued && prompt.drainedAt === null && prompt.at.getTime() <= now
@@ -870,10 +874,70 @@ describe('what the prompt holds for a tray send', () => {
     ['a queued prompt folded at a failed tool step, the turn ends, then Esc', [
       TURN, 'use pnpm\r', { prompt: 'use pnpm', queued: true }, TURN, { hook: 'PostToolUseFailure' }, STOP, ESC,
     ], { kind: 'not_clear', cause: 'taken_back' }],
+    /* Claude Code 2.1.355 runs a message's UserPromptSubmit as it folds the
+       message into the running turn, so nothing waits for the turn's end. */
+    ["another session's message folded at the last tool step, the turn ends, then Esc Esc on words", [
+      TURN, POST_TOOL, PEER, STOP, 'draft', ESC, ESC,
+    ], { kind: 'clear' }],
+    ["another session's message folded at the last tool step, the turn ends, then Esc", [TURN, POST_TOOL, PEER, STOP, ESC], { kind: 'clear' }],
+    ["another session's message folded in, the turn ends, a turn with no tool, then Esc Esc on words", [
+      TURN, POST_TOOL, PEER, STOP, TURN, STOP, 'draft', ESC, ESC,
+    ], { kind: 'clear' }],
+    /* The hooks of a run recorded on Claude Code 2.1.355, in their order: a
+       message sent while a permission dialog showed (cowork-server's
+       tests/factory/fixtures/claude_2_1_355/dialog.jsonl). The Enter that
+       answers the dialog submits no prompt. */
+    ["a message sent while a dialog showed, in the recorded order of its hooks, then Esc Esc on words", [
+      { hook: 'SessionStart', source: 'startup' }, TURN, { hook: 'PreToolUse', tool: 'Bash', call: 'call-1' },
+      { hook: 'PermissionRequest', tool: 'Bash', call: 'call-1' }, { hook: 'Notification', notification: 'permission_prompt' }, '\r',
+      { hook: 'PostToolUseFailure', call: 'call-1' }, PEER, STOP, 'draft', ESC, ESC,
+    ], { kind: 'clear' }],
+    ["words, another session's message at idle, then Esc Esc: the message started a turn", [
+      IDLE, 'draft', PEER, ESC, ESC,
+    ], { kind: 'not_clear', cause: 'esc' }],
+    ["another session's message at idle, its turn ends, then Esc Esc on words", [IDLE, PEER, STOP, 'draft', ESC, ESC], { kind: 'clear' }],
+    ["a queued prompt, another session's message, the turn ends, then Esc Esc on words: the queue runs as a turn", [
+      TURN, 'use pnpm\r', { prompt: 'use pnpm', queued: true }, TURN, PEER, STOP, 'draft', ESC, ESC,
+    ], { kind: 'not_clear', cause: 'esc' }],
+    ["a prompt whose hook came, then another session's message, the turn ends, then Esc Esc on words", [
+      TURN, 'use pnpm\r', { prompt: 'use pnpm', queued: true }, TURN, POST_TOOL, PEER, STOP, 'draft', ESC, ESC,
+    ], { kind: 'clear' }],
+    /* The user can paste such text, and Claude Code queues it as any prompt. */
+    ["the user's Enter on a paste that starts as such a message, the turn ends, then Esc Esc on words", [
+      TURN, paste(PEER_TEXT), '\r', { prompt: PEER_TEXT, queued: true }, PEER, STOP, 'draft', ESC, ESC,
+    ], { kind: 'not_clear', cause: 'esc' }],
+    ["Cowork's Enter on words that start as such a message, the turn ends, then Esc Esc on words", [
+      TURN, { cowork: PEER_TEXT }, { cowork: '\r' }, { prompt: PEER_TEXT, queued: true }, PEER, STOP, 'draft', ESC, ESC,
+    ], { kind: 'not_clear', cause: 'esc' }],
+    ["an Enter 5 s before another session's message, the turn ends, then Esc Esc on words", [
+      TURN, 'use pnpm\r', { prompt: 'use pnpm' }, { wait: 4_900 }, PEER, STOP, 'draft', ESC, ESC,
+    ], { kind: 'clear' }],
+    ["an Enter 4.9 s before another session's message, the turn ends, then Esc Esc on words", [
+      TURN, 'use pnpm\r', { prompt: 'use pnpm' }, { wait: 4_800 }, PEER, STOP, 'draft', ESC, ESC,
+    ], { kind: 'not_clear', cause: 'esc' }],
     ['Ctrl+C on an empty line right after a prompt', [IDLE, 'use pnpm\r', { prompt: 'use pnpm' }, TURN, '\x03'], { kind: 'not_clear', cause: 'interrupt' }],
     ['a permission dialog of the turn, answered, then Esc', [IDLE, 'use pnpm\r', { prompt: 'use pnpm' }, TURN, ASK_BASH, TOOL_ROWS, '\r', ESC], { kind: 'clear' }],
   ])("reads Esc against the writer's turn: %s", async (_name, steps, input) => {
     expect(await promptAfter(steps)).toEqual(input);
+  });
+
+  /* A message sent while a dialog shows runs its hook once the user answered.
+     The Enter that answered the dialog with typed words submitted no prompt,
+     so the message isn't that Enter's. The key that allows a tool closes its
+     dialog, so an Enter while that tool runs submits what the user typed. */
+  it.each<[string, PromptStep[], PromptInput]>([
+    ['an AskUserQuestion answered with words, then the message', [
+      TURN, ASK_QUESTIONS, 'use pnpm', '\r', POST_TOOL, PEER, STOP, 'draft', ESC, ESC,
+    ], { kind: 'clear' }],
+    ['a Bash ask answered No with feedback, then the message', [
+      TURN, ASK_BASH, DOWN, DOWN, '\t', 'use pnpm', '\r', PEER, STOP, 'draft', ESC, ESC,
+    ], { kind: 'clear' }],
+    ["a Bash ask allowed with 1, then the user's paste of such a message, which the Esc on the tool runs as a turn", [
+      TURN, ASK_BASH, '1', TOOL_ROWS, paste(PEER_TEXT), '\r', { prompt: PEER_TEXT, queued: true }, PEER, ESC, INTERRUPT, { wait: 2_000 },
+      'draft', ESC, ESC,
+    ], { kind: 'not_clear', cause: 'esc' }],
+  ])("reads Esc Esc on words after a dialog and another session's message: %s", async (_name, steps, input) => {
+    expect(await promptAfter(steps, { screenGated: true })).toEqual(input);
   });
 
   /* The digit that answers a dialog leaves the run an Enter's digest reads,
@@ -1170,6 +1234,23 @@ describe('what the prompt holds for a tray send', () => {
     expect(await promptAfter(steps)).toEqual(input);
   });
 
+  /* The dialog that holds another session's message. After the user's key,
+     Claude Code sends no hook and no idle notification. */
+  const REMINDER: PromptStep = { hook: 'Notification', notification: 'permission_prompt' };
+  const GONE: Partial<PromptContext> = { screenGated: true, screenIdleClear: true, listedIdle: true, sinceMarkMs: 0 };
+  it.each<[string, PromptStep[], Partial<PromptContext>, PromptInput]>([
+    ['answered with Esc', [IDLE, REMINDER, ESC, { wait: 600_000 }], GONE, CLEAR],
+    ['answered with a digit', [IDLE, REMINDER, '2', { wait: 600_000 }], GONE, CLEAR],
+    ['answered with Down, Enter', [IDLE, REMINDER, DOWN, '\r', { wait: 600_000 }], GONE, CLEAR],
+    ['with a screen that shows no clear box', [IDLE, REMINDER, ESC], { ...GONE, screenIdleClear: false }, DIALOG],
+    ['with a writer that the agent list shows busy or waiting', [IDLE, REMINDER, ESC], { ...GONE, listedIdle: false }, DIALOG],
+    ['with no read of the agent list', [IDLE, REMINDER, ESC], { ...GONE, listedIdle: undefined }, DIALOG],
+    ["and then an ask of the writer's own", [IDLE, REMINDER, { wait: 5_000 }, ASK_BASH], GONE, DIALOG],
+    ["that reminds of the writer's own ask", [ASK_BASH, { wait: 6_000 }, REMINDER], GONE, DIALOG],
+  ])('reads a dialog that only a reminder reported, %s', async (_name, steps, context, input) => {
+    expect(await promptAfter(steps, context)).toEqual(input);
+  });
+
   it('reads every user key in vim mode as vim_keys after a dialog closes, screen or not', async () => {
     const steps: PromptStep[] = [ASK_BASH, DOWN, '\r', DENIED];
     expect(await promptAfter(steps, { ...GATED, editorMode: 'vim' })).toEqual({ kind: 'not_clear', cause: 'vim_keys' });
@@ -1209,6 +1290,23 @@ describe('what the prompt holds for a tray send', () => {
     ], { kind: 'not_clear', cause: 'dialog' }],
     ["a teammate's permission ask, then the lead's idle notification just under 2 s later", [
       { hook: 'Notification', notification: 'worker_permission_prompt' }, { wait: 1_799 }, { hook: 'Notification', notification: 'idle_prompt' },
+    ], { kind: 'not_clear', cause: 'dialog' }],
+    /* No PermissionRequest reports the dialog that holds another session's
+       message, and no hook follows the user's deny of it at an idle agent.
+       Claude Code sends the idle notification only while the user pressed no
+       key since the turn's end. */
+    ['a permission reminder alone, then an idle notification a minute later', [
+      IDLE, { hook: 'Notification', notification: 'permission_prompt' }, { wait: 60_000 }, { hook: 'Notification', notification: 'idle_prompt' },
+    ], { kind: 'clear' }],
+    ['a permission reminder alone', [
+      IDLE, { hook: 'Notification', notification: 'permission_prompt' }, { wait: 60_000 },
+    ], { kind: 'not_clear', cause: 'dialog' }],
+    ['a permission reminder alone, then an idle notification just under 2 s later', [
+      IDLE, { hook: 'Notification', notification: 'permission_prompt' }, { wait: 1_799 }, { hook: 'Notification', notification: 'idle_prompt' },
+    ], { kind: 'not_clear', cause: 'dialog' }],
+    ["a PermissionRequest and its reminder, then an idle notification a minute later", [
+      { hook: 'PermissionRequest' }, { wait: 6_000 }, { hook: 'Notification', notification: 'permission_prompt' }, { wait: 60_000 },
+      { hook: 'Notification', notification: 'idle_prompt' },
     ], { kind: 'not_clear', cause: 'dialog' }],
     ["a teammate's permission ask, then a draft and the lead's idle notification", [
       { hook: 'Notification', notification: 'worker_permission_prompt' }, { wait: 60_000 }, { hook: 'Notification', notification: 'idle_prompt' }, 'draft',
@@ -2717,6 +2815,51 @@ describe('the tool marks', () => {
         expect(counter.toolPending('s1')).toBe(false);
       }
     }
+  });
+
+  /* Cowork's send gate runs beside the hook that marks the call, so the end
+     it reports for a refused call may come first. */
+  it.each(['PostToolUse', 'PostToolUseFailure', 'PermissionDenied'])("marks no call whose %s came before its PreToolUse, the writer's or an agent's", (end) => {
+    for (const agentId of [null, 'agent_a']) {
+      const { counter } = harness();
+      counter.claudeHook('s1', hookSeen(end, null, { toolUseId: 'toolu_1', agentId }));
+      /* Another call, and another session's call of the same id, still mark. */
+      counter.claudeHook('s2', pre('toolu_1', agentId));
+      expect(counter.toolPending('s2')).toBe(true);
+      counter.claudeHook('s1', pre('toolu_1', agentId));
+      expect(counter.toolPending('s1')).toBe(false);
+      counter.claudeHook('s1', pre('toolu_2', agentId));
+      expect(counter.toolPending('s1')).toBe(true);
+    }
+  });
+
+  it("keeps a session's latest 64 ends that found no mark, and none past SessionEnd or once the session is forgotten", () => {
+    const { counter } = harness();
+    const ended = (toolUseId: string) => counter.claudeHook('s1', hookSeen('PermissionDenied', null, { toolUseId }));
+    for (let call = 0; call <= 64; call += 1) ended(`toolu_${call}`);
+    for (let call = 1; call <= 64; call += 1) counter.claudeHook('s1', pre(`toolu_${call}`));
+    expect(counter.toolPending('s1')).toBe(false);
+    counter.claudeHook('s1', pre('toolu_0'));
+    expect(counter.toolPending('s1')).toBe(true);
+    for (const clear of [() => counter.claudeHook('s1', hookSeen('SessionEnd')), () => counter.forget('s1')]) {
+      ended('toolu_again');
+      clear();
+      counter.claudeHook('s1', pre('toolu_again'));
+      expect(counter.toolPending('s1')).toBe(true);
+      counter.claudeHook('s1', hookSeen('PostToolUse', null, { toolUseId: 'toolu_again' }));
+    }
+  });
+
+  /* The send gate reports no end for a send it allows, and Claude Code's own
+     permission check may still ask about that one. */
+  it('keeps the mark of an allowed SendMessage while its permission dialog may open, and past its open', () => {
+    const { counter } = harness();
+    counter.claudeHook('s1', hookSeen('PreToolUse', null, { toolUseId: 'toolu_1', toolCall: 'call-1', toolName: 'SendMessage' }));
+    expect(counter.toolPending('s1')).toBe(true);
+    counter.claudeHook('s1', hookSeen('PermissionRequest', null, { toolCall: 'call-1', toolName: 'SendMessage' }), new Promise(() => undefined));
+    expect(counter.toolPending('s1')).toBe(true);
+    counter.claudeHook('s1', hookSeen('PostToolUse', null, { toolUseId: 'toolu_1', toolCall: 'call-1' }));
+    expect(counter.toolPending('s1')).toBe(false);
   });
 
   it('counts parallel calls, and calls whose hooks carry no id', () => {

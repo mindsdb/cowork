@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SessionEvent, TurnOpener } from '../../../../shared/factory-contract';
 import type { HostedAgentInfo } from '../../../../shared/factory-launch';
 import { factoryLaunch } from '../../../platform/host';
 import { agent, snapshot, workItem } from './inboxFixtures';
@@ -30,8 +31,9 @@ vi.mock('../agent/EngineAgentChat', () => ({
 vi.mock('../agent/AntonAgentChat', () => ({ AntonAgentChat: () => <div data-testid="anton-chat" /> }));
 vi.mock('../queue/SendQueueList', () => ({ SendQueueList: () => <div data-testid="queue" /> }));
 vi.mock('../start/WorktreeCheck', () => ({ useWorktreeAuthority: () => ({ call: undefined, refresh: () => {} }), ReclaimWorktree: () => null }));
+const sessionEvents = vi.hoisted(() => ({ events: [] as SessionEvent[] }));
 vi.mock('../agent/useSessionEvents', () => ({
-  useSessionEvents: () => ({ events: [], loaded: true, error: false, unavailable: false, syncedAt: null, retry: () => {} }),
+  useSessionEvents: () => ({ events: sessionEvents.events, loaded: true, error: false, unavailable: false, syncedAt: null, retry: () => {} }),
 }));
 vi.mock('../agent/useHostedAgent', () => ({ useHostedAgent: vi.fn(), showSession: vi.fn(() => () => {}) }));
 /* Answer shows only where Cowork records Claude Code's trust: Cowork's
@@ -62,6 +64,7 @@ const box = () => document.querySelector('.factory-wi-session__window');
 const infoLine = () => document.querySelector('.factory-wi-session > .factory-agent__line');
 
 beforeEach(() => {
+  sessionEvents.events = [];
   vi.mocked(useHostedAgent).mockReset();
   vi.mocked(useHostedAgent).mockReturnValue({ hosted, registry: 'loaded', retry: () => {}, readAgain: () => {} });
   vi.mocked(HostedAgentComposer).mockClear();
@@ -174,6 +177,28 @@ describe("a work item's session window", () => {
     /* The registry never lists an engine agent, so the window reads none for it. */
     expect(useHostedAgent).toHaveBeenLastCalledWith(null, false);
     expect(infoLine()).toHaveTextContent(/^Codex · MindsHub · .+ · High · fix\/flaky-login-test$/);
+  });
+
+  /* Build runs on the launch at seq 41, whose go desktop main didn't type.
+     Another session's message starts a turn and leaves the go held. */
+  it("keeps a plan's go that Cowork didn't type while only another session's message started a turn in its launch, and clears it on the next prompt", () => {
+    const GO = 'Your plan is approved. Go on to Code.';
+    const NOTE = /paste this line there/;
+    const turn = (seq: number, opened_by: TurnOpener): SessionEvent => ({
+      seq, at: '2026-12-15T12:00:00Z', session_id: SESSION, harness: 'claude_code', source: 'hook', prompt_id: null, partial_fields: [],
+      kind: 'turn.started', data: { turn_index: 1, opened_by, prompt: 'Hello', spans: [], command: null },
+    });
+    vi.mocked(useHostedAgent).mockReturnValue({ hosted: { ...hosted, untypedPlanGo: GO }, registry: 'loaded', retry: () => {}, readAgain: () => {} });
+    sessionEvents.events = [turn(30, 'user')];
+    const view = render(session());
+    expect(screen.getByText(NOTE)).toBeVisible();
+    sessionEvents.events = [turn(30, 'user'), turn(44, 'peer_message')];
+    view.rerender(session());
+    expect(screen.getByText(NOTE)).toBeVisible();
+    expect(screen.getByText(GO)).toBeVisible();
+    sessionEvents.events = [turn(30, 'user'), turn(44, 'peer_message'), turn(50, 'user')];
+    view.rerender(session());
+    expect(screen.queryByText(NOTE)).toBeNull();
   });
 
   it("says the terminal is unavailable in the window when desktop main holds no tab of the agent", () => {

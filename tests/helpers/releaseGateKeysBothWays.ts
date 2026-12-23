@@ -477,7 +477,7 @@ async function play(r: KeyRig, steps: readonly KeyStep[]): Promise<void> {
     else if ('hook' in step) {
       void r.counter.claudeHook(SESSION, {
         event: step.hook, notificationType: null, source: step.source ?? null, reason: null, via: null, toolName: step.tool ?? null,
-        toolUseId: null, toolCall: null, agentId: null, startedAt: 0, promptHead: null,
+        toolUseId: null, toolCall: null, agentId: null, startedAt: 0, promptHead: null, peerPrompt: false,
       });
     } else if ('forget' in step) r.counter.forget(SESSION);
     else {

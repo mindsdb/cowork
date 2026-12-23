@@ -6,7 +6,7 @@ import { basename, dirname, isAbsolute, join, normalize } from 'node:path';
 import { type Readable } from 'node:stream';
 import { MAX_HOOK_BYTES, SEND_GATE_PATH, SESSION_TOKENS_FILE, type SendGateAnswer, type SendGateQuestion } from '../../shared/factory-contract';
 import { promptHead } from './screen-skeleton';
-import type { SendGateFolders } from './send-gate';
+import type { SendGateFolders, SendVerdict } from './send-gate';
 
 // Wire contract shared with the sidecar's private Factory listener.
 const HOOK_ROUTE = '/api/v1/factory/hooks';
@@ -110,7 +110,16 @@ export interface ClaudeHookSeen {
      it (screen-skeleton.ts's promptHead), and null for any other hook. It
      stays in desktop main's memory. */
   readonly promptHead: string | null;
+  /* Whether a UserPromptSubmit's prompt starts as another session's message
+     does (PEER_PROMPT_START), and false for any other hook. */
+  readonly peerPrompt: boolean;
 }
+
+/* How a prompt starts that Claude Code 2.1.355 puts to the agent for another
+   session's message, or for its own notice about one, after any leading
+   whitespace. cowork-server's cowork/factory/peer_sends.py tells such a
+   prompt from the user's by the same rule. */
+const PEER_PROMPT_START = /^\s*(?:<cross-session-message[\s>]|\[Cross-session (?:delivery|idle) notice\])/u;
 
 function stringOrNull(value: unknown): string | null {
   return typeof value === 'string' ? value : null;
@@ -209,6 +218,7 @@ function tapHook(observe: HookObserver | undefined, input: HookInput, startedAt:
   if (!observe || typeof input.hook_event_name !== 'string') return null;
   const event = input.hook_event_name;
   const interrupt = event === 'Interrupt';
+  const prompt = event === 'UserPromptSubmit' ? stringOrNull(input.prompt) : null;
   try {
     const wait = observe({
       event,
@@ -221,7 +231,8 @@ function tapHook(observe: HookObserver | undefined, input: HookInput, startedAt:
       toolCall: toolCallOf(input),
       agentId: stringOrNull(input.agent_id),
       startedAt,
-      promptHead: event === 'UserPromptSubmit' && typeof input.prompt === 'string' ? promptHead(input.prompt) : null,
+      promptHead: prompt === null ? null : promptHead(prompt),
+      peerPrompt: prompt !== null && PEER_PROMPT_START.test(prompt),
     });
     return wait ? wait.catch(() => undefined) : null;
   } catch {
@@ -259,13 +270,20 @@ function postHook(socketPath: string, token: string, body: Buffer, signal: Abort
   });
 }
 
+/* The account's Factory folder, which holds the session folder
+   `sessionFolder`, or null for a folder of another form. */
+function factoryFolderOf(sessionFolder: string): string | null {
+  const sessions = dirname(sessionFolder);
+  const factory = dirname(sessions);
+  return isAbsolute(sessionFolder) && basename(sessions) === 'sessions' && basename(factory) === 'factory' ? factory : null;
+}
+
 /* The sidecar's private socket and the hooks token of the session whose
    folder is `sessionFolder`, or null for a folder of another form or a token
    file with no such token. */
 function sessionListener(sessionFolder: string): { readonly socketPath: string; readonly token: string } | null {
-  const sessions = dirname(sessionFolder);
-  const factory = dirname(sessions);
-  if (!isAbsolute(sessionFolder) || basename(sessions) !== 'sessions' || basename(factory) !== 'factory') return null;
+  const factory = factoryFolderOf(sessionFolder);
+  if (factory === null) return null;
   const socketPath = factoryHookSocket(factory);
   const tokens: SessionTokens | null = JSON.parse(privateFile(join(sessionFolder, SESSION_TOKENS_FILE), 16 * 1024));
   const token = tokens?.hooks;
@@ -448,10 +466,17 @@ export async function runCodexShellHook(input: Readable, waitMs = CODEX_SHELL_IN
    of sendGateFolders(). */
 export const SEND_GATE_HOOK_ARG = 'send-gate';
 
-/* The most time the send gate's whole run may take from its process's start:
-   half of Claude Code's timeout for the hook (SEND_GATE_HOOK_TIMEOUT_SECONDS
-   in session-settings.ts), so the agent reads the gate's own refusal. */
+/* The most time the send gate waits for its input and the sidecar's decision,
+   from its process's start: half of Claude Code's timeout for the hook
+   (SEND_GATE_HOOK_TIMEOUT_SECONDS in session-settings.ts), so the agent reads
+   the gate's own refusal. */
 export const SEND_GATE_BUDGET_MS = 5_000;
+
+/* The least time the send gate gives its input, from its call. An Electron
+   that took the whole budget to start would otherwise destroy stdin before
+   its first read, and a refusal whose input wasn't read names no call to
+   report (reportRefusedCall). */
+export const SEND_GATE_INPUT_MS = 500;
 
 /* The send gate's folders from its command's arguments, or null when one is
    missing or isn't an absolute, normalized path. */
@@ -480,27 +505,71 @@ async function askSendGate(sessionFolder: string, question: SendGateQuestion, si
   return { decision: answer.decision, reason: answer.reason, own_agent: answer.own_agent };
 }
 
+/* The most time a refusal waits for its report's process to take its input
+   (reportRefusedCall), past SEND_GATE_BUDGET_MS or SEND_GATE_INPUT_MS and well
+   inside Claude Code's timeout for the hook. */
+export const SEND_GATE_REPORT_MS = 500;
+
+/* Tells desktop main that the call of the PreToolUse input `hook` ended.
+   Claude Code runs no hook after a PreToolUse hook's deny, so without it the
+   counter would hold Cowork's Enter for that call until the turn's end
+   (redirects.ts's trackToolCall). It runs the account's own cowork-hook with a
+   PermissionDenied for the call, which desktop main's relay taps and never
+   posts (LOCAL_TOOL_HOOKS). That process runs on its own once it has its
+   input, and no failure reaches the refusal. An input that couldn't be read
+   names no call, so nothing reports it. */
+async function reportRefusedCall(sessionFolder: string, hook: unknown): Promise<void> {
+  const factory = factoryFolderOf(sessionFolder);
+  if (factory === null || !isRecord(hook)) return;
+  try {
+    const [{ spawn }, { coworkHookPath }] = await Promise.all([import('node:child_process'), import('./session-files')]);
+    const ended = JSON.stringify({ hook_event_name: 'PermissionDenied', tool_use_id: hook.tool_use_id, agent_id: hook.agent_id });
+    const report = spawn(coworkHookPath(dirname(factory)), ['claude', sessionFolder], {
+      env: {}, detached: true, stdio: ['pipe', 'ignore', 'ignore'],
+    });
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, SEND_GATE_REPORT_MS);
+      const done = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      report.on('error', done);
+      report.stdin.on('error', done).end(ended, done);
+    });
+    report.stdin.destroy();
+    report.unref();
+  } catch {
+    // The refusal stands without its report.
+  }
+}
+
 /* The send gate's verdict on the PreToolUse input on `input`, as the line
    bin/cowork-send-gate reads (sendGateLine() in send-gate.ts). Every failure
-   is a refusal, the end of the budget included. `startedAt` is on
-   performance.now()'s clock, by default the process's own start. */
+   is a refusal, a sidecar with no decision by the budget's end included, and
+   each refusal whose input it read first reports its call's end to desktop
+   main. FACTORY-DEV.md names the refusals that nothing reports. `startedAt` is
+   on performance.now()'s clock, by default the process's own start. */
 export async function runSendGateHook(
   folders: SendGateFolders, input: Readable, startedAt = 0, budgetMs = SEND_GATE_BUDGET_MS,
 ): Promise<string> {
   const { judgeSend, sendCall, sendGateLine, SEND_UNCHECKED } = await import('./send-gate');
+  let hook: unknown;
+  let verdict: SendVerdict;
+  const left = budgetMs - (performance.now() - startedAt);
   const ended = new AbortController();
-  const timer = setTimeout(() => {
-    input.destroy();
-    ended.abort();
-  }, Math.max(0, budgetMs - (performance.now() - startedAt)));
+  const timer = setTimeout(() => ended.abort(), Math.max(0, left));
+  const stdinTimer = setTimeout(() => input.destroy(), Math.max(SEND_GATE_INPUT_MS, left));
   try {
-    const call = sendCall(JSON.parse((await readBounded(input, true)).toString('utf8')));
-    return sendGateLine(await judgeSend(call, folders, (question) => askSendGate(folders.session, question, ended.signal)));
+    hook = JSON.parse((await readBounded(input, true)).toString('utf8'));
+    verdict = await judgeSend(sendCall(hook), folders, (question) => askSendGate(folders.session, question, ended.signal));
   } catch {
-    return sendGateLine({ kind: 'deny', reason: SEND_UNCHECKED });
+    verdict = { kind: 'deny', reason: SEND_UNCHECKED };
   } finally {
     clearTimeout(timer);
+    clearTimeout(stdinTimer);
   }
+  if (verdict.kind === 'deny') await reportRefusedCall(folders.session, hook);
+  return sendGateLine(verdict);
 }
 
 export async function runHookCommand(args: readonly string[]): Promise<string | undefined> {

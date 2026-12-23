@@ -4,7 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterAll, afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { utilityProcess, type BrowserWindow } from 'electron';
+import { app, utilityProcess, type BrowserWindow } from 'electron';
 
 const electron = vi.hoisted(() => ({ handlers: new Map<string, (...args: unknown[]) => unknown>() }));
 const server = vi.hoisted(() => ({
@@ -59,8 +59,14 @@ vi.mock('./login-shell-env', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./login-shell-env')>();
   return { ...actual, readLoginShellEnv: vi.fn(actual.readLoginShellEnv) };
 });
+/* Whether Factory runs in this build, which a test of a packaged app answers. */
+vi.mock('./run-mode', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./run-mode')>();
+  return { ...actual, factoryRunEnabled: vi.fn(actual.factoryRunEnabled) };
+});
 
 import * as home from '../cowork-home';
+import { factoryRunEnabled } from './run-mode';
 import { WorkspaceStore } from './workspace';
 import type { AgentStops } from './agent-stop';
 import { ENTER_WRITE_WINDOW_MS } from './hook-relay';
@@ -2577,16 +2583,26 @@ describe("the app launcher's trust write", () => {
   });
 });
 
-it.skipIf(process.platform === 'win32')("installs a send gate that runs this build's compiled helper", () => {
+/* A checkout's script runs its compiled helper, and a packaged app's runs the
+   app with its hook switch. */
+it.skipIf(process.platform === 'win32').each([
+  ["a checkout's compiled helper", false, path.join(__dirname, 'cowork-hook.js'), '--cowork-factory-hook'],
+  ["a packaged app's hook switch", true, '--cowork-factory-hook', 'cowork-hook.js'],
+] as const)('installs a send gate that runs %s', (_name, packaged, helper, otherHelper) => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'send-gate-wiring-'));
+  vi.mocked(factoryRunEnabled).mockReturnValue(true);
+  Object.assign(app, { isPackaged: packaged });
   try {
     registerFactoryLaunchIpc(() => null);
     if (!wiring.deps) throw new Error('the app launcher was not built');
     wiring.deps.installSendGate(home);
     const script = fs.readFileSync(path.join(home, 'bin', 'cowork-send-gate'), 'utf8');
-    expect(script).toContain(path.join(__dirname, 'cowork-hook.js'));
+    expect(script).toContain(helper);
+    expect(script).not.toContain(otherHelper);
     expect(script).toContain(process.execPath);
   } finally {
+    vi.mocked(factoryRunEnabled).mockReset();
+    Object.assign(app, { isPackaged: false });
     fs.rmSync(home, { recursive: true, force: true });
   }
 });

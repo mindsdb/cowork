@@ -11,8 +11,10 @@ import {
 } from './hook-relay';
 import { CODEX_HOOK_EVENTS, codexShellHookCommand } from './codex-args';
 import { plainFormReason, UNCHECKED_DENY } from './codex-shell-check';
-import { type HookRunEnd, MAX_HOOK_BYTES, OBSERVATION_DEADLINE_MS, PLAN_STOP_DEADLINE_MS, PLAN_STOP_TOOL } from './cowork-hook';
-import { installCodexShellHelper, installHookShim } from './hook-shim';
+import { type ClaudeHookSeen, type HookRunEnd, MAX_HOOK_BYTES, OBSERVATION_DEADLINE_MS, PLAN_STOP_DEADLINE_MS, PLAN_STOP_TOOL } from './cowork-hook';
+import { installCodexShellHelper, installHookShim, installSendGateHelper } from './hook-shim';
+import { createRedirectCounter } from './redirects';
+import { SEND_FILE_REFUSED, sendDeny } from './send-gate';
 import { TOOL_GATE_HOOK_TIMEOUT_SECONDS } from './session-settings';
 
 const inspectorState = vi.hoisted(() => ({ url: undefined as string | undefined }));
@@ -196,7 +198,7 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
     expect(await response(client)).toBe(ACCEPTED + decision);
     expect(seen).toEqual([{
       sessionId: 'one', event: 'PermissionRequest', notificationType: null, source: null, reason: null, via: null, toolName: null,
-      toolUseId: null, toolCall: null, agentId: null, startedAt: expect.any(Number), promptHead: null,
+      toolUseId: null, toolCall: null, agentId: null, startedAt: expect.any(Number), promptHead: null, peerPrompt: false,
     }]);
   });
 
@@ -807,6 +809,53 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
     it('exits 0 quietly in the relay form without a hook credential', async ctx => {
       if (compilerMissing) ctx.skip(compilerMissing);
       await runsQuietly(() => installHookShim(home, process.execPath, helper, { client: peerChecker, socketPath: relay.socketPath }));
+    });
+
+    /* Claude Code runs both PreToolUse hooks of a send side by side, and no
+       hook after the gate's deny. Cowork's Enter holds while a call is
+       pending (terminal-typing.ts). */
+    it.for([
+      { sender: 'the agent', agentId: null, first: 'mark' }, { sender: 'the agent', agentId: null, first: 'refusal' },
+      { sender: 'a subagent', agentId: 'a8fa8eb7ae2fcad2e', first: 'mark' }, { sender: 'a subagent', agentId: 'a8fa8eb7ae2fcad2e', first: 'refusal' },
+    ])('leaves no call of $sender pending once the installed send gate refused it, with the $first first', { timeout: 30_000 }, async ({ agentId, first }, ctx) => {
+      if (compilerMissing) ctx.skip(compilerMissing);
+      await relay.stop();
+      const counter = createRedirectCounter({
+        fetch: async () => new Response('{}'), origin: () => 'http://127.0.0.1:1', headers: () => ({}), now: () => new Date(), timeoutMs: 1_000,
+      });
+      const seen: ClaudeHookSeen[] = [];
+      relay = await startHookRelay(home, peerChecker, (sessionId, hook, end) => {
+        seen.push(hook);
+        return counter.claudeHook(sessionId, hook, end);
+      });
+      installHookShim(home, process.execPath, helper, { client: peerChecker, socketPath: relay.socketPath });
+      installSendGateHelper(home, process.execPath, helper);
+      const runHook = async (name: string, args: string[], toolUseId: string) => {
+        const input = JSON.stringify({
+          hook_event_name: 'PreToolUse', tool_name: 'SendFile', tool_use_id: toolUseId, tool_input: { to: 'Payroll', path: 'x' },
+          ...(agentId !== null && { agent_id: agentId }),
+        });
+        const run = await runClient(join(home, 'bin', name), args, input, { PATH: '/missing' });
+        expect(run.code).toBe(0);
+        return run.stdout;
+      };
+      const mark = async (toolUseId: string) => expect(await runHook('cowork-hook', ['claude', folder], toolUseId)).toBe('');
+      const refuse = async (toolUseId: string) => {
+        expect(await runHook('cowork-send-gate', [folder, home, home], toolUseId)).toBe(JSON.stringify(sendDeny(SEND_FILE_REFUSED)));
+        await vi.waitFor(() => expect(seen).toContainEqual(expect.objectContaining({ event: 'PermissionDenied', toolUseId, agentId })), { timeout: 5_000 });
+      };
+      if (first === 'mark') {
+        await mark('toolu_1');
+        expect(counter.toolPending('one')).toBe(true);
+        await refuse('toolu_1');
+      } else {
+        await refuse('toolu_1');
+        await mark('toolu_1');
+      }
+      expect(counter.toolPending('one')).toBe(false);
+      /* A call nothing refused still holds the Enter. */
+      await mark('toolu_2');
+      expect(counter.toolPending('one')).toBe(true);
     });
 
     it('exits 0 quietly in the cold form without a hook credential', async () => {

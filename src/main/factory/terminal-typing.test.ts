@@ -854,7 +854,7 @@ describe("Enter against the counter's tool marks", () => {
   function hook(event: string, toolUseId: string | null, agentId: string | null = null): ClaudeHookSeen {
     return {
       event, notificationType: null, source: null, reason: null, via: null, toolName: 'Bash', toolUseId, toolCall: null, agentId,
-      startedAt: 0, promptHead: null,
+      startedAt: 0, promptHead: null, peerPrompt: false,
     };
   }
   function counted() {

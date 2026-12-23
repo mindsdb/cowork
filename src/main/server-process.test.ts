@@ -989,7 +989,7 @@ describe('dev-mode uv resolution', () => {
       const unlisten = listenToClaudeHooks(listener);
       const hook = {
         event: 'PermissionRequest', notificationType: null, source: null, reason: null, via: null, toolName: 'Bash', toolUseId: null,
-        toolCall: null, agentId: null, startedAt: 0, promptHead: null,
+        toolCall: null, agentId: null, startedAt: 0, promptHead: null, peerPrompt: false,
       };
       /* The end of a hook's run that has not ended. */
       const running = new Promise<HookRunEnd>(() => undefined);
