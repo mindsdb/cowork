@@ -701,6 +701,18 @@ describe("an Agents row's Stop and its wrap-up lines", () => {
     expect(screen.getByRole('status')).toHaveTextContent('Stop requested');
   });
 
+  it('drops "Stop requested" once the agent has stopped, and keeps it gone after a resume', async () => {
+    vi.spyOn(factoryLaunch, 'stopNow').mockResolvedValue(true);
+    const working = { ...build, group: 'working', state: 'working', line_code: 'working' } as const;
+    const view = render(rowOf(working));
+    await userEvent.click(within(await openMenu()).getByRole('menuitem', { name: 'Stop now' }));
+    expect(screen.getByText('Stop requested')).toBeVisible();
+    view.rerender(rowOf({ ...build, group: 'stopped', state: 'stopped', line_code: 'stopped', action_code: 'resume' }));
+    expect(screen.queryByText('Stop requested')).toBeNull();
+    view.rerender(rowOf(working));
+    expect(screen.queryByText('Stop requested')).toBeNull();
+  });
+
   it('asks a working Anton agent to write its note and stop, as any other agent', async () => {
     const stop = vi.spyOn(factoryLaunch, 'stop').mockResolvedValue(true);
     render(rowOf({ ...answer, group: 'working', state: 'working', line_code: 'working' }));
