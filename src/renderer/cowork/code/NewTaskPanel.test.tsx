@@ -2139,6 +2139,55 @@ describe('NewTaskPanel', () => {
     expect(pickCodeFolder).toHaveBeenCalledTimes(2);
   });
 
+  describe('a folder the Windows sandbox never reads', () => {
+    const path = 'C:\\Users\\Ian\\.config\\app';
+    const warning = "Windows keeps the sandbox out of C:\\Users\\Ian\\.config, so Code tasks can't work in a project there.";
+    const renderPanel = (onCreate = vi.fn(async () => {})) => {
+      render(<NewTaskPanel busy={false} error="" defaultEngineId="codex" defaultModel="gpt-5.6-sol"
+        models={models} modelMeta={modelMeta} projects={[project]} selectedProjectId={null}
+        onProjectChange={vi.fn()} onOpenProjectSettings={vi.fn()} onCreate={onCreate} />);
+      return onCreate;
+    };
+    beforeEach(() => {
+      pickCodeFolder.mockResolvedValue({ ok: true, path });
+      inspectFolder.mockResolvedValue({ path, exists: true, is_directory: true, is_git: true, dirty: false, warning });
+    });
+
+    it('explains it when the folder is chosen, and leaves refusing the task to the server', async () => {
+      const onCreate = renderPanel();
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: 'Choose folder' }));
+      // The attention style wraps; the usual one cuts the advice off at one line.
+      expect((await screen.findByText(warning)).closest('[role="status"]')).toHaveClass('is-attention');
+
+      await user.type(screen.getByRole('textbox', { name: 'Coding task' }), 'Build it');
+      await user.click(screen.getByRole('button', { name: /start task/i }));
+      await waitFor(() => expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ path })));
+    });
+
+    it('drops the message once another folder is chosen', async () => {
+      renderPanel();
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: 'Choose folder' }));
+      expect(await screen.findByText(warning)).toBeInTheDocument();
+      inspectFolder.mockResolvedValue({ path: 'C:\\work', exists: true, is_directory: true, is_git: true, dirty: false });
+      await user.click(screen.getByRole('button', { name: /Change folder/ }));
+      await waitFor(() => expect(screen.queryByText(warning)).not.toBeInTheDocument());
+    });
+
+    it('says nothing about a folder that only has uncommitted changes', async () => {
+      const note = 'The source repository has local changes.';
+      inspectFolder.mockResolvedValue({ path, exists: true, is_directory: true, is_git: true, dirty: true, warning: note });
+      const onCreate = renderPanel();
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: 'Choose folder' }));
+      await user.type(screen.getByRole('textbox', { name: 'Coding task' }), 'Build it');
+      expect(screen.queryByText(note)).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: /start task/i }));
+      await waitFor(() => expect(onCreate).toHaveBeenCalledOnce());
+    });
+  });
+
   describe('keyboard start and remembered folder', () => {
     const folderPanel = (onCreate = vi.fn(async () => {})) => (
       <NewTaskPanel busy={false} error="" defaultEngineId="codex" defaultModel="gpt-5.6-sol"
