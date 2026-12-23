@@ -1,11 +1,9 @@
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
-import {
-  EditorSelection, EditorState, Prec, StateEffect, StateField, Transaction, type Extension, type SelectionRange,
-} from '@codemirror/state';
+import { EditorSelection, EditorState, Prec, Transaction, type Extension, type SelectionRange } from '@codemirror/state';
 import { EditorView, keymap, ViewPlugin, type Command, type ViewUpdate } from '@codemirror/view';
 
-import { findBlocks, pastBlocks, type LiveBlock, type Tree } from './blocks';
-import { rangesTouch, userCaret, type CaretRange } from './caretSpan';
+import { findBlocks, pastBlocks, showsSource, type LiveBlock, type Tree } from './blocks';
+import { caretWaits, pointerGesture, pointerPress, pointerRelease, rangesTouch, userCaret } from './caretSpan';
 import { replacedRanges, type ReplacedRange } from './inlineMarks';
 
 /* Where live preview lets a caret rest, so a typed key lands in text that
@@ -19,8 +17,10 @@ import { replacedRanges, type ReplacedRange } from './inlineMarks';
      caret in or just after a heading's hidden closing `##` moves before it.
    - A click before a line's first word, on a line whose marks hid when the
      press began, moves past those marks, as the reader's text starts there.
-   - ArrowDown and ArrowUp stop at a closed block's near edge and open it,
-     where CodeMirror would step over its widget. */
+   - A press and a move that both stay in one closed block are a click on it.
+   - ArrowDown and ArrowUp, and Ctrl-N and Ctrl-P on a Mac, stop at a closed
+     block's near edge and open it, where CodeMirror would step over its
+     widget. */
 
 /* The marks that start a line and hide while the caret is off the line: an
    ATX heading's `#`, a quote's `>`, a bullet and a task's box. */
@@ -116,57 +116,79 @@ function parsedTree(state: EditorState, selection: EditorSelection): Tree {
   return ensureSyntaxTree(state, upto, PARSE_BUDGET_MS) ?? syntaxTree(state);
 }
 
-/* A press of a mouse button in the editor. */
-const pointerPress = /*@__PURE__*/ StateEffect.define<null>();
+/* Tells pointerGesture when a press begins and when its button comes up. DOM
+   observers run before CodeMirror's own mousedown handler, so the press is
+   known before its first select.pointer. The button can come up outside the
+   editor, so the document's events end the press, and a pointer that moves
+   with no button down ends one whose mouseup never came, as a drag of text
+   or a menu leaves it. */
+const pointerPresses = /*@__PURE__*/ ViewPlugin.fromClass(class {
+  private held = false;
 
-/* The user's caret as it was when the latest press began. */
-interface PointerGesture {
-  caret: readonly CaretRange[] | null;
+  constructor(private readonly view: EditorView) {}
+
+  press(button: number) {
+    this.release();
+    this.held = button === 0;
+    this.view.dispatch({ effects: pointerPress.of({ held: this.held }) });
+    if (!this.held) return;
+    const doc = this.view.contentDOM.ownerDocument;
+    doc.addEventListener('mouseup', this.release);
+    doc.addEventListener('mousemove', this.moved);
+  }
+
+  private readonly moved = (event: MouseEvent) => {
+    if (event.buttons === 0) this.release();
+  };
+
+  private readonly release = () => {
+    if (!this.held) return;
+    this.destroy();
+    this.view.dispatch({ effects: pointerRelease.of(null) });
+  };
+
+  destroy() {
+    this.held = false;
+    const doc = this.view.contentDOM.ownerDocument;
+    doc.removeEventListener('mouseup', this.release);
+    doc.removeEventListener('mousemove', this.moved);
+  }
+}, {
+  eventObservers: {
+    mousedown(event) {
+      this.press(event.button);
+    },
+  },
+});
+
+/* Whether a range covers exactly one closed block, as a press and a move
+   that both stay in the block make it: CodeMirror reads the block's upper
+   half as its start and its lower half as its end, so a small move across
+   its middle would select the whole block. */
+function overOneBlock(state: EditorState, tree: Tree, range: SelectionRange): boolean {
+  return !range.empty && findBlocks(state, tree)
+    .some(block => block.from === range.from && block.to === range.to && !showsSource(state, block));
 }
 
-/* The press whose select.pointer transactions are arriving, or null once
-   any other transaction sets a selection or changes the text. CodeMirror
-   dispatches select.pointer on the press and again on each pointer move
-   and each drag scroll until the button comes up, all measured from where
-   the press began. The press's first transaction already reveals the
-   line's marks, so the click rule reads the marks as they were when the
-   press began. */
-const pointerGesture = /*@__PURE__*/ StateField.define<PointerGesture | null>({
-  create: () => null,
-  update(gesture, tr) {
-    if (tr.effects.some(effect => effect.is(pointerPress))) return { caret: tr.startState.field(userCaret, false) ?? null };
-    if (tr.docChanged || (tr.selection && !tr.isUserEvent('select.pointer'))) return null;
-    return gesture;
-  },
-});
-
-/* Marks each press. DOM observers run before CodeMirror's own mousedown
-   handler, so the mark lands before the press's first select.pointer. */
-const pointerPressObserver = /*@__PURE__*/ EditorView.domEventObservers({
-  mousedown(_event, view) {
-    view.dispatch({ effects: pointerPress.of(null) });
-  },
-});
-
-/* A click's selection, with each caret, or range, that falls before the
-   hidden marks at its line's start moved to just past them, or null when no
-   range moves. The marks count as hidden when they hid as the current press
-   began, or, with no press under way, when they hide now. A range that
-   reaches the line's text stays, and so does a click on a line whose marks
-   show. */
+/* A click's selection, with a range over exactly one closed block made a
+   caret where the press began, and each caret, or range, that falls before
+   the hidden marks at its line's start moved to just past them, or null
+   when no range moves. The marks count as hidden when they hid as the
+   current press began, or, with no press under way, when they hide now. A
+   range that reaches the line's text stays, and so does a click on a line
+   whose marks show. */
 function pointerSelection(state: EditorState, selection: EditorSelection): EditorSelection | null {
   const tree = syntaxTree(state);
   const gesture = state.field(pointerGesture, false) ?? null;
   const caret = gesture ? gesture.caret : state.field(userCaret, false) ?? null;
-  let moved = false;
-  const ranges = selection.ranges.map((range): SelectionRange => {
+  const ranges = selection.ranges.map((selected): SelectionRange => {
+    const range = overOneBlock(state, tree, selected) ? EditorSelection.cursor(selected.anchor) : selected;
     const line = state.doc.lineAt(range.from);
     if (rangesTouch(caret, line.from, line.to)) return range;
     const lead = leadingMarksEnd(state, tree, line, replacedRanges(state, line.from, line.to, caret, tree));
-    if (range.to >= lead) return range;
-    moved = true;
-    return EditorSelection.cursor(lead);
+    return range.to >= lead ? range : EditorSelection.cursor(lead);
   });
+  const moved = ranges.some((range, index) => range !== selection.ranges[index]);
   return moved ? EditorSelection.create(ranges, selection.mainIndex) : null;
 }
 
@@ -187,6 +209,11 @@ const caretFilter = /*@__PURE__*/ EditorState.transactionFilter.of((tr) => {
   return selection ? [tr, { selection, sequential: true }] : tr;
 });
 
+/* Whether the caret still sits where code put it. */
+function caretFromCode(state: EditorState): boolean {
+  return state.field(userCaret, false) === null && !caretWaits(state);
+}
+
 /* The background parse can reach a closed block, or a line's marks, after
    code put the caret there and the filter's parse ran out of budget. When
    the tree grows while the caret still sits where code put it, the caret
@@ -200,12 +227,12 @@ const codeCaretFollowsParse = /*@__PURE__*/ ViewPlugin.fromClass(class {
 
   update(update: ViewUpdate) {
     if (this.queued || syntaxTree(update.startState) === syntaxTree(update.state)) return;
-    if (update.state.field(userCaret, false) !== null) return;
+    if (!caretFromCode(update.state)) return;
     this.queued = true;
     queueMicrotask(() => {
       this.queued = false;
       const { state } = this.view;
-      if (this.destroyed || state.field(userCaret, false) !== null) return;
+      if (this.destroyed || !caretFromCode(state)) return;
       const selection = codeSelection(state, state.selection, syntaxTree(state));
       if (selection) this.view.dispatch({ selection });
     });
@@ -229,11 +256,12 @@ function blockCrossed(state: EditorState, head: number, target: number, forward:
   return crossed;
 }
 
-/* ArrowDown or ArrowUp. CodeMirror moves a caret past a block widget, which
-   holds no text, so the arrow keys could never open a closed block. Where
-   the default move from a lone caret would cross a closed block, the caret
-   stops at the block's near edge with a select event, so the block opens
-   as source, as a click on it does. Any other move is the default's. */
+/* A key that moves the caret a line down or up. CodeMirror moves a caret
+   past a block widget, which holds no text, so these keys could never open
+   a closed block. Where the default move from a lone caret would cross a
+   closed block, the caret stops at the block's near edge with a select
+   event, so the block opens as source, as a click on it does. Any other
+   move is the default's. */
 function verticalIntoBlock(forward: boolean): Command {
   return (view) => {
     const { state } = view;
@@ -250,14 +278,17 @@ export const cursorIntoBlockDown: Command = /*@__PURE__*/ verticalIntoBlock(true
 export const cursorIntoBlockUp: Command = /*@__PURE__*/ verticalIntoBlock(false);
 
 /* The caret rules: the filter with the press it reads, the watch on the
-   background parse, and the arrow keys, ahead of the editor's own. */
+   background parse, and the keys that move a line down or up, ahead of the
+   editor's own. */
 export const caretRules: Extension = [
   pointerGesture,
-  pointerPressObserver,
+  pointerPresses,
   caretFilter,
   codeCaretFollowsParse,
   /*@__PURE__*/ Prec.high(keymap.of([
     { key: 'ArrowDown', run: cursorIntoBlockDown },
     { key: 'ArrowUp', run: cursorIntoBlockUp },
+    { mac: 'Ctrl-n', run: cursorIntoBlockDown },
+    { mac: 'Ctrl-p', run: cursorIntoBlockUp },
   ])),
 ];

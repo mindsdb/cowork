@@ -6,7 +6,7 @@ import { EditorSelection, EditorState, type Extension } from '@codemirror/state'
 import { EditorView, keymap, runScopeHandlers, type DecorationSet } from '@codemirror/view';
 
 import { liveBlocks } from './blocks';
-import { caretRules, cursorIntoBlockDown } from './caretRules';
+import { caretRules, cursorIntoBlockDown, cursorIntoBlockUp } from './caretRules';
 import { userCaret } from './caretSpan';
 
 function extensions(): Extension[] {
@@ -235,6 +235,120 @@ describe('a press', () => {
   });
 });
 
+describe('the main button held down', () => {
+  const DOC = 'Intro.\n\n## What I found\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\nEnd.\n\n| c |\n| - |';
+  const FOUND = DOC.indexOf('found');
+  const TABLE = { from: DOC.indexOf('| a'), to: DOC.indexOf('\n\nEnd.') };
+  const LAST = { from: DOC.indexOf('| c'), to: DOC.length };
+
+  /* CodeMirror's own mouse selection, with each event's clientX read as the
+     position under the pointer, since happy-dom has no layout to read. It
+     also fires selectionchange inside CodeMirror's update on a focus, which
+     CodeMirror refuses, so the focus is a spy. */
+  function pointerView(doc = DOC): EditorView {
+    const view = viewOf(stateOf(doc));
+    vi.spyOn(view.contentDOM, 'focus').mockImplementation(() => {});
+    vi.spyOn(view, 'posAndSideAtCoords').mockImplementation(({ x }: { x: number }) => ({ pos: x, assoc: 1 }));
+    return view;
+  }
+
+  function mouse(view: EditorView, type: 'mousedown' | 'mousemove' | 'mouseup', pos: number, buttons = type === 'mouseup' ? 0 : 1) {
+    const target = type === 'mousedown' ? view.contentDOM : document;
+    target.dispatchEvent(new MouseEvent(type, { clientX: pos, button: 0, buttons, detail: 1, bubbles: true, cancelable: true }));
+  }
+
+  const drawn = (view: EditorView, block: { from: number }) => decoratedFrom(view.state.field(liveBlocks), block.from);
+
+  it('moves the user\'s caret only once it comes up, so the marks under the pointer stay hidden until then', () => {
+    const view = pointerView();
+    mouse(view, 'mousedown', FOUND);
+    expect(view.state.selection.main.head).toBe(FOUND);
+    expect(view.state.field(userCaret)).toBeNull();
+    mouse(view, 'mousemove', FOUND);
+    expect(view.state.field(userCaret)).toBeNull();
+    mouse(view, 'mouseup', FOUND);
+    expect(view.state.field(userCaret)).toEqual([{ from: FOUND, to: FOUND }]);
+  });
+
+  it('keeps a pressed block drawn until it comes up, a block that ends the text included', () => {
+    for (const block of [TABLE, LAST]) {
+      const view = pointerView();
+      mouse(view, 'mousedown', block.to);
+      expect(view.state.selection.main.head).toBe(block.to);
+      expect(drawn(view, block)).toBe(true);
+      mouse(view, 'mouseup', block.to);
+      expect(drawn(view, block)).toBe(false);
+    }
+  });
+
+  it('keeps a block a drag crosses drawn until it comes up, then opens it and keeps the selection', () => {
+    const view = pointerView();
+    const end = DOC.indexOf('End.');
+    mouse(view, 'mousedown', FOUND);
+    mouse(view, 'mousemove', end);
+    expect(view.state.selection.main).toMatchObject({ anchor: FOUND, head: end });
+    expect(drawn(view, TABLE)).toBe(true);
+    mouse(view, 'mouseup', end);
+    expect(view.state.selection.main).toMatchObject({ anchor: FOUND, head: end });
+    expect(drawn(view, TABLE)).toBe(false);
+  });
+
+  it('reads a press and a move inside one drawn block as a click on it, and a drag past it as a selection', () => {
+    const view = pointerView();
+    mouse(view, 'mousedown', TABLE.from);
+    mouse(view, 'mousemove', TABLE.to);
+    expect(view.state.selection.main).toMatchObject({ anchor: TABLE.from, head: TABLE.from });
+    mouse(view, 'mousemove', TABLE.to + 1);
+    expect(view.state.selection.main).toMatchObject({ anchor: TABLE.from, head: TABLE.to + 1 });
+    mouse(view, 'mouseup', TABLE.to + 1);
+    mouse(view, 'mousedown', TABLE.from);
+    mouse(view, 'mousemove', TABLE.to);
+    expect(view.state.selection.main).toMatchObject({ anchor: TABLE.from, head: TABLE.to });
+  });
+
+  it('keeps the marks of the line the caret was on until it comes up', () => {
+    const view = pointerView();
+    view.dispatch({ selection: { anchor: 2 }, userEvent: 'select' });
+    mouse(view, 'mousedown', FOUND);
+    expect(view.state.field(userCaret)).toEqual([{ from: 2, to: 2 }]);
+    mouse(view, 'mouseup', FOUND);
+    expect(view.state.field(userCaret)).toEqual([{ from: FOUND, to: FOUND }]);
+  });
+
+  it('ends when the pointer moves with no button down, and at the next press', () => {
+    const view = pointerView();
+    mouse(view, 'mousedown', FOUND);
+    mouse(view, 'mousemove', 2, 0);
+    expect(view.state.field(userCaret)).toEqual([{ from: FOUND, to: FOUND }]);
+    mouse(view, 'mousedown', TABLE.to);
+    mouse(view, 'mousedown', 2);
+    expect(view.state.field(userCaret)).toEqual([{ from: TABLE.to, to: TABLE.to }]);
+    mouse(view, 'mouseup', 2);
+    expect(view.state.field(userCaret)).toEqual([{ from: 2, to: 2 }]);
+  });
+
+  it('gives a typed key the caret at once, and carries the press through a change code makes', () => {
+    const view = pointerView();
+    mouse(view, 'mousedown', FOUND);
+    view.dispatch({ changes: { from: 0, insert: 'So: ' } });
+    expect(view.state.field(userCaret)).toBeNull();
+    mouse(view, 'mouseup', FOUND);
+    expect(view.state.field(userCaret)).toEqual([{ from: FOUND + 4, to: FOUND + 4 }]);
+    mouse(view, 'mousedown', 2);
+    view.dispatch(view.state.update(view.state.replaceSelection('x'), { userEvent: 'input.type' }));
+    expect(view.state.field(userCaret)).toEqual([{ from: 3, to: 3 }]);
+  });
+
+  it('leaves the caret where code puts it while the button is down', () => {
+    const view = pointerView();
+    mouse(view, 'mousedown', FOUND);
+    view.dispatch({ selection: { anchor: 2 } });
+    mouse(view, 'mouseup', FOUND);
+    expect(view.state.field(userCaret)).toBeNull();
+    expect(view.state.selection.main.head).toBe(2);
+  });
+});
+
 describe('the background parse', () => {
   /* The table sits past what the filter parses ahead of a caret at the text's start. */
   const PAGE = longPage(600);
@@ -309,6 +423,12 @@ describe('ArrowDown and ArrowUp', () => {
     expect(press(view, 'ArrowUp')).toBe(true);
     expect(view.state.selection.main.head).toBe(TABLE.to);
     expect(decoratedFrom(view.state.field(liveBlocks), TABLE.from)).toBe(false);
+  });
+
+  it('runs for Ctrl-N and Ctrl-P on a Mac, ahead of CodeMirror\'s own', () => {
+    const bound = (key: string) => viewAt(0).state.facet(keymap).flat().find(binding => binding.mac === key)?.run;
+    expect(bound('Ctrl-n')).toBe(cursorIntoBlockDown);
+    expect(bound('Ctrl-p')).toBe(cursorIntoBlockUp);
   });
 
   it('leaves a move that crosses no closed block to the default', () => {
