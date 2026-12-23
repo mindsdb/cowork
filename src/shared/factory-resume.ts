@@ -9,6 +9,10 @@ export const SESSION_RESUME_MISSING_TRANSCRIPT_PATH = SESSION_RESUME_PATH + '/mi
 export const SESSION_RESUME_SIGNAL_PATH = SESSION_RESUME_PATH + '/signal';
 export const SESSION_RESUME_RECEIPT_PATH = SESSION_RESUME_PATH + '/receipt';
 
+/* The prompts Resume types into a stopped agent's Terminal: the first when its note is newer than its stop. */
+export const RESUME_INPUTS = ['Continue from your resume card.', 'continue'] as const;
+export type ResumeInput = typeof RESUME_INPUTS[number];
+
 /* The note and its journal position are supplied by the sidecar's session resume route. */
 export interface ResumeNote {
   readonly page_id: string;
@@ -46,7 +50,7 @@ export interface ResumeTarget extends ResumeSignal {
      row's own Codex tab, and null otherwise. */
   readonly codex_home?: string | null;
   readonly note: ResumeNote | null;
-  readonly input: 'Continue from your resume card.' | 'continue';
+  readonly input: ResumeInput;
   /* Desktop main sets this only after checking the conversation's file on disk. */
   readonly replacement?: boolean;
 }
@@ -69,9 +73,19 @@ export function isCoordinatorReplacement(value: unknown): value is CoordinatorRe
     && typeof value.start_line === 'string' && value.start_line.trim().length > 0;
 }
 export interface ResumeEdit { readonly session_id: string; readonly markdown: string }
-export type ContinueResult = { readonly ok: true } |
+/* Why Resume typed nothing into the agent's Terminal: `unsent_text` when its
+   box holds text nobody sent, and `terminal_busy` when it can't take input
+   for another reason, such as an open dialog or a key pressed meanwhile. */
+export const RESUME_HOLDS = ['unsent_text', 'terminal_busy'] as const;
+export type ResumeHold = (typeof RESUME_HOLDS)[number];
+export interface HeldResume { readonly ok: false; readonly reason: ResumeHold; readonly session_id: string }
+export type ContinueResult = { readonly ok: true } | HeldResume |
   { readonly ok: false; readonly reason: 'launch_refused'; readonly refusal: LaunchRefusal } |
   { readonly ok: false; readonly reason: 'stale' | 'unavailable' | 'not_main_frame' | 'open_terminal' | 'open_agent'; readonly session_id?: string };
+
+export function isHeldResume(result: ContinueResult | null | undefined): result is HeldResume {
+  return !!result && !result.ok && isOneOf(RESUME_HOLDS, result.reason);
+}
 
 function object(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -100,7 +114,7 @@ function isTarget(v: unknown): v is ResumeTarget {
     && (v.claude_config_dir === undefined || nullableString(v.claude_config_dir))
     && (v.codex_home === undefined || nullableString(v.codex_home))
     && typeof v.conversation_empty === 'boolean' && (v.note === null || isResumeNote(v.note))
-    && v.replacement === undefined && (v.input === 'Continue from your resume card.' || v.input === 'continue');
+    && v.replacement === undefined && isOneOf(RESUME_INPUTS, v.input);
 }
 export function isResumePreview(v: unknown, sessionId: string): v is ResumePreview {
   return object(v) && typeof v.revision === 'string' && v.revision.length > 0 && isTarget(v.agent)

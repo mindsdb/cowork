@@ -116,7 +116,7 @@ function RestartRow({ ask, current, readKey, agentName, onOpenPage }: Props) {
     card ?? { session_id: ask.session_id ?? '', ask_id: ask.ask_id, kind: 'coordinator_restart', stage: 'offer', stopped_at: null, note: null },
     ask.project_id, off, () => setActed(count => count + 1));
   const note = card?.note ?? null;
-  const failed = error && (triedNote !== null && card && noteKey(card.note) !== triedNote ? t('coordinator.noteChanged') : t('coordinator.rowFailed'));
+  const failed = error && (error !== 'failed' ? agents('resumeNote.held.' + error, { agent: agentName }) : triedNote !== null && card && noteKey(card.note) !== triedNote ? t('coordinator.noteChanged') : t('coordinator.rowFailed'));
   return <AskRow tone="ask" icon={<RotateCcw aria-hidden size={15} className="factory-ask-row__icon" />} kind=""
     /* What it asks, then why: when it stopped, and who wrote its note when. */
     text={<>{t('coordinator.restartTitle')}

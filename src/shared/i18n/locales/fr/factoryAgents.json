@@ -261,6 +261,10 @@
     "stale": "La note ou l’agent a changé. Vérifiez la dernière version avant de continuer.",
     "unavailable": "Impossible de reprendre cet agent.",
     "wrongWriter": "L’agent qui a écrit cette page ne peut plus recevoir ces notes.",
+    "held": {
+      "unsent_text": "Rien n’a été envoyé à {agent}. Son terminal contient du texte non envoyé. Envoyez-le ou supprimez-le dans ce terminal, puis réessayez.",
+      "terminal_busy": "Rien n’a été envoyé à {agent}. Son terminal ne peut rien recevoir pour le moment. Vérifiez ce qu’il affiche, puis réessayez."
+    },
     "replacement": "La transcription est introuvable. Démarrez un nouvel agent à cette étape de l’élément de travail.",
     "endedTranscriptGone": "La transcription de {agent} est introuvable, {agent} ne peut donc pas être rouvert.",
     "loading": "Lecture de la note de reprise…"
