@@ -85,20 +85,25 @@ export function useFindingsSync(itemId: string | null, pageId: string, head: num
 type Sync = ReturnType<typeof useFindingsSync>;
 
 /** The location, sync state and external document link shared by both kinds of Linear document. */
-export function LinearSyncIndicators({ label, documentUrl, status, lastSync, children }: {
+export function LinearSyncIndicators({ label, documentUrl, status, reason, lastSync, children }: {
   label?: string; documentUrl?: string | null; status?: 'unavailable' | 'newer' | 'pending' | 'synced' | 'stopped';
-  lastSync?: string | null; children?: ReactNode;
+  /** Why the sync failed, read out with the status. */
+  reason?: string; lastSync?: string | null; children?: ReactNode;
 }) {
   const { t } = useTranslation('factoryLibrary');
   const labels = useVersionLabels({ agent: null, writerSessionId: null });
   const now = useNow();
-  const Glyph = status === 'unavailable' || status === 'newer' ? CircleAlert : status === 'pending' ? LoaderCircle : Check;
-  const tone = status === 'unavailable' ? 'failed' : status === 'newer' ? 'waiting' : status === 'pending' ? 'working' : 'done';
+  const Glyph = status === 'unavailable' || status === 'newer' ? CircleAlert : status === 'pending' ? LoaderCircle
+    : status === 'synced' ? Check : null;
+  const tone = status === 'unavailable' ? 'failed' : status === 'newer' ? 'waiting' : status === 'pending' ? 'working'
+    : status === 'synced' ? 'done' : undefined;
   return <>
     {label && <span className="library-findings-sync__chip"><Ticket size={12} />
       {t(documentUrl ? 'findingsSync.onLinear' : 'findingsSync.localTicket', { ticket: label })}</span>}
-    {status && <span className="library-findings-sync__status" role="status" data-tone={tone}><Glyph size={12} />
-      {t('findingsSync.' + status)}{status === 'synced' && lastSync && <> · {labels.at(lastSync, now)}</>}</span>}
+    {status && <span className="library-findings-sync__status" role="status" data-tone={tone}>{Glyph && <Glyph size={12} />}
+      <span className="library-findings-sync__label">{t('findingsSync.' + status)}{status === 'synced' && lastSync
+        && <> · {labels.at(lastSync, now)}</>}</span>
+      {reason && <span className="library-linear-sync__reason">{reason}</span>}</span>}
     {children}
     {documentUrl && <SafeCodeExternalLink value={documentUrl} className="library-props__link">
       {t('findingsSync.open')}<ExternalLink size={12} aria-hidden /></SafeCodeExternalLink>}
@@ -173,7 +178,7 @@ function wordChanges(a: string, b: string) {
 }
 
 // Paint the rendered text ranges without touching the reader's links, comments or anchors.
-function ClashColumns({ original, theirs, yours }: { original: ReactNode; theirs: string; yours: string }) {
+function ClashColumns({ original, theirs, yours, label }: { original: ReactNode; theirs: string; yours: string; label: string }) {
   const { t } = useTranslation('factoryLibrary');
   const left = useRef<HTMLDivElement>(null);
   const right = useRef<HTMLDivElement>(null);
@@ -213,8 +218,8 @@ function ClashColumns({ original, theirs, yours }: { original: ReactNode; theirs
         {original ?? <PassagePreview text={theirs} />}
       </div>
     </div>
-    <div role="group" aria-label={t('findingsSync.yours')} data-passage-controls="">
-      <strong>{t('findingsSync.yours')}</strong>
+    <div role="group" aria-label={label} data-passage-controls="">
+      <strong>{label}</strong>
       <div ref={right} className="library-findings-clash__body"><PassagePreview text={yours} /></div>
     </div>
   </div>;
@@ -228,7 +233,12 @@ export function resolveFindingsClash(sync: Sync, itemId: string, action: 'apply'
   void sync.run(() => resolveFindingsSync(itemId, body));
 }
 
-type VersionClash = Pick<FindingsSyncState, 'state' | 'common_version' | 'conflict_version'>;
+type VersionClash = Pick<FindingsSyncState, 'state' | 'common_version' | 'conflict_version'> & { conflict_images?: boolean };
+
+const EDIT_WORDS = { conflict: 'findingsSync.conflict', yours: 'findingsSync.yours', apply: 'findingsSync.apply', discard: 'findingsSync.discard' };
+/* An edit in Linear alone can leave it open which links were the page's images, so these words name no edit made here. */
+const IMAGE_WORDS = { conflict: 'linearUpload.imageConflict', yours: 'linearUpload.withImages', apply: 'linearUpload.showImages',
+  discard: 'linearUpload.keepLinks' };
 
 export function useLinearClash(pageId: string, state: VersionClash | null, busy: boolean, resolve: (action: 'apply' | 'discard') => void) {
   const { t } = useTranslation('factoryLibrary');
@@ -249,6 +259,7 @@ export function useLinearClash(pageId: string, state: VersionClash | null, busy:
       yours: local.slice(change.sideStart, change.sideStart + change.sideLength).join('\n'),
     }));
   }, [pair]);
+  const words = state?.conflict_images ? IMAGE_WORDS : EDIT_WORDS;
   const annotations: ReaderAnnotation[] = [];
   let notice: ReactNode = null;
   if (!active) return { annotations, notice };
@@ -262,11 +273,11 @@ export function useLinearClash(pageId: string, state: VersionClash | null, busy:
       from, to,
       render: original => <section className="library-findings-clash">
         {index === 0 && <div className="library-findings-clash__actions" data-passage-controls="">
-          <span role="alert">{t('findingsSync.conflict')}</span>
-          <Button size="sm" disabled={busy} onClick={() => resolve('apply')}>{t('findingsSync.apply')}</Button>
-          <Button size="sm" variant="subtle" disabled={busy} onClick={() => resolve('discard')}>{t('findingsSync.discard')}</Button>
+          <span role="alert">{t(words.conflict)}</span>
+          <Button size="sm" disabled={busy} onClick={() => resolve('apply')}>{t(words.apply)}</Button>
+          <Button size="sm" variant="subtle" disabled={busy} onClick={() => resolve('discard')}>{t(words.discard)}</Button>
         </div>}
-        <ClashColumns original={original} theirs={theirs} yours={yours} />
+        <ClashColumns original={original} theirs={theirs} yours={yours} label={t(words.yours)} />
       </section>,
     });
   }

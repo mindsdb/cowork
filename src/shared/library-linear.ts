@@ -25,6 +25,8 @@ export interface UploadPreview {
   image_count: number;
   image_names: string[];
   image_digest: string;
+  /** The page's comments, which the reader hides and the upload sends. */
+  hidden_comments: number;
   destination: PageDestination;
 }
 
@@ -35,6 +37,10 @@ export interface PageSyncState {
   document_url: string | null;
   last_synced_at: string | null;
   error: string | null;
+  /** The Library path of the image that `error` names. */
+  error_image: string | null;
   common_version: number | null;
   conflict_version: number | null;
+  /** Whether the conflict only asks which of Linear's links are the page's images. Nobody edited the page here. */
+  conflict_images: boolean;
 }

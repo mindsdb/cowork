@@ -89,6 +89,7 @@ export const LIBRARY_LINEAR_ROUTES = [
   { method: 'POST', path: LIBRARY_LINEAR_PATH + '/preview' },
   { method: 'POST', path: LIBRARY_LINEAR_PATH + '/resolve' },
   { method: 'POST', path: LIBRARY_LINEAR_PATH + '/retry' },
+  { method: 'POST', path: LIBRARY_LINEAR_PATH + '/stop' },
   { method: 'GET', path: LIBRARY_LINEAR_PATH + '/targets' },
 ] as const;
 

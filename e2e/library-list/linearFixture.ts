@@ -22,13 +22,19 @@ async function diagram(labels: string[]) {
   return new Response(await canvas.convertToBlob({ type: 'image/png' }));
 }
 
+/** An image address without a place to break, as a signed link has. */
+const LONG_IMAGE = 'http://images.example.com/' + 'a1b2c3d4'.repeat(20) + '.png';
+
 /** The two destinations and the page on the Library upload boards. */
 export function linearFixture(page: PageSummary, mode: string) {
   const ticket: LinearTarget = { id: 'ticket-131', ref: 'ticket-131', kind: 'issue',
     label: 'NW-131 · Fix the flaky login test', status: 'In Progress', url: 'https://linear.app/example/issue/NW-131' };
   const project: LinearTarget = { id: 'project-1', ref: 'project-1', kind: 'project',
     label: 'Login and sessions', url: 'https://linear.app/example/project/northwind' };
-  const targets = [ticket, project];
+  const long: LinearTarget = { id: 'ticket-140', ref: 'ticket-140', kind: 'issue', status: 'In Progress',
+    label: 'NW-140 · Restore the workspace, its panes and the last open view when the app reopens after an update that restarts it while a session runs',
+    url: 'https://linear.app/example/issue/NW-140' };
+  const targets = [ticket, project, long];
   const destination = ({ status: _status, ...target }: LinearTarget) => ({ ...target, owner_user_id: 'owner', page_id: page.page_id,
     project_id: page.project_id, connection: 'Linear', team: 'NW', workspace_id: 'workspace', viewer_id: 'reader' });
   const body = [
@@ -37,17 +43,19 @@ export function linearFixture(page: PageSummary, mode: string) {
     '## Where the session is stored', '![Storage layout](../images/storage-layout.png)',
   ].join('\n\n');
   let state: PageSyncState = { page_id: page.page_id, state: 'local', destination: null, document_url: null,
-    last_synced_at: null, common_version: null, conflict_version: null, error: null };
+    last_synced_at: null, common_version: null, conflict_version: null, error: null, error_image: null,
+    conflict_images: false };
   function link(target: LinearTarget) {
     state = { ...state, state: 'synced', destination: destination(target),
       document_url: 'https://linear.app/example/document/session-storage', common_version: 1,
       last_synced_at: new Date(Date.now() - 120000).toISOString() };
   }
-  if (['synced', 'pending', 'conflict', 'unavailable'].includes(mode)) {
+  if (['synced', 'pending', 'conflict', 'unavailable', 'long-image'].includes(mode)) {
     link(ticket);
     if (mode === 'conflict') Object.assign(state, { state: 'conflict', conflict_version: 2 });
     if (mode === 'pending') state.state = 'pending';
-    if (mode === 'unavailable') Object.assign(state, { state: 'unavailable', error: 'image_upload_failed' });
+    if (mode === 'unavailable') Object.assign(state, { state: 'unavailable', error: 'image_upload_failed', error_image: 'images/session-flow.png' });
+    if (mode === 'long-image') Object.assign(state, { state: 'unavailable', error: 'unsupported_image', error_image: LONG_IMAGE });
   }
   const base = '/factory/library/pages/' + page.page_id;
   return async (url: URL, init?: RequestInit): Promise<Response | undefined> => {
@@ -77,15 +85,17 @@ export function linearFixture(page: PageSummary, mode: string) {
     if (path.endsWith('/preview')) {
       const target = targets.find(t => t.ref === payload.ref && t.kind === payload.kind);
       if (!target) return Response.json({ detail: 'out_of_scope' }, { status: 409 });
+      if (target === long) return Response.json({ detail: { error: 'unsupported_image', image: LONG_IMAGE } }, { status: 409 });
       return Response.json({ page_id: page.page_id, title: page.title, version: 1, image_count: 2,
-        image_names: ['session-flow.png', 'storage-layout.png'], image_digest: 'fixture',
+        image_names: ['session-flow.png', 'storage-layout.png'], image_digest: 'fixture', hidden_comments: 0,
         destination: destination(target) } satisfies UploadPreview);
     }
     if (path.endsWith('/confirm')) link(payload.preview.destination);
     if (path.endsWith('/retry') || path.endsWith('/resolve')) {
       link(ticket);
-      state.conflict_version = null; state.error = null;
+      state.conflict_version = null; state.error = null; state.error_image = null;
     }
+    if (path.endsWith('/stop')) state = { ...state, state: 'local', destination: null, document_url: null };
     return Response.json(state);
   };
 }

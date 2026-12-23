@@ -1151,7 +1151,7 @@ export function LibraryPage({
       <BaseTabs.Root className="library-page__views" value={view} onValueChange={value => showView(value as PageView)}>
         {titleRow}
         {canonicalItem ? <FindingsSyncLine key={canonicalItem} itemId={canonicalItem} sync={sync}
-          editBase={editingOlderVersion} /> : <PageLinearSync sync={upload} connected={connected}
+          editBase={editingOlderVersion} /> : <PageLinearSync page={summary} sync={upload} connected={connected}
           editBase={editingOlderVersion} />}
         {/* Mark unread's and Archive's failures, under the title row that
             Read and Edit share. */}
@@ -1186,7 +1186,7 @@ export function LibraryPage({
     </article>
     {panelOpen && <PagePanel id={panelId} summary={summary} headVersion={headVersion} writer={agent || null} agent={agent || null} versions={versionList}
       linear={canonicalItem ? (sync.state?.destination?.ticket || (sync.state?.state === 'local' ? t('findingsSync.noTicket') : null))
-        : upload.state?.destination && <SafeCodeExternalLink value={upload.state.destination.url} className="library-props__link">
+        : upload.state?.destination && upload.state.state !== 'needs_consent' && <SafeCodeExternalLink value={upload.state.destination.url} className="library-props__link">
           {upload.state.destination.label}</SafeCodeExternalLink>}
       writerContext={page && summary.writer_session_id && (page.writer_context !== undefined || error) ? <>
         {!connected ? t('trayDelivery.reconnecting', { time: clockTime(loadedAt) })

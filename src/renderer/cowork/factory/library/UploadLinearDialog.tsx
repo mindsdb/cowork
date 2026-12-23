@@ -5,9 +5,12 @@ import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import Modal, { ModalBody, ModalFooter, ModalHeader } from '../../components/ui/Modal';
-import { pageLinearApi, uploadErrorKey } from './linearUpload';
+import { pageLinearApi, problemValues, UploadRefusal, uploadProblem, type UploadProblem } from './linearUpload';
 import type { PageSummary } from './pages';
 import './linear-upload.css';
+
+/* The problems another try in this dialog can't settle. */
+const NO_RETRY: ReadonlySet<string> = new Set(['linearUpload.findings', 'linearUpload.teamMissing', 'linearUpload.teamUnknown']);
 
 /** Only Confirm publishes. Search and Preview belong to the current selection and
  * are cancelled when it changes. A refused confirmation requires a fresh preview. */
@@ -21,9 +24,10 @@ export function UploadLinearDialog({ page, onClose, onLinked }: {
   const [selected, setSelected] = useState<LinearTarget | null>(null);
   const [preview, setPreview] = useState<UploadPreview | null>(null);
   const [ready, setReady] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<UploadProblem | null>(null);
   const [attempt, refresh] = useReducer(n => n + 1, 0);
   const [busy, setBusy] = useState(false);
+  const searchField = useRef<HTMLInputElement>(null);
   const submitting = useRef(false);
   const afterLink = useRef(onLinked);
   useEffect(() => { afterLink.current = onLinked; }, [onLinked]);
@@ -37,8 +41,12 @@ export function UploadLinearDialog({ page, onClose, onLinked }: {
     pageLinearApi.status(page.page_id, ctl.signal).then(state => {
       if (ctl.signal.aborted) return;
       if (state.destination && state.state !== 'needs_consent' && state.state !== 'local' && state.state !== 'stopped') afterLink.current();
-      else setReady(true);
-    }).catch(reason => { if (!ctl.signal.aborted) setError(uploadErrorKey(reason)); });
+      else {
+        // An approval that stopped before its first upload opens on the destination it named.
+        if (state.state === 'needs_consent') setSelected(picked => picked ?? state.destination);
+        setReady(true);
+      }
+    }).catch(reason => { if (!ctl.signal.aborted) setError(uploadProblem(reason, 'dialog')); });
     return () => ctl.abort();
   }, [page.page_id, attempt]);
   useEffect(() => {
@@ -47,7 +55,7 @@ export function UploadLinearDialog({ page, onClose, onLinked }: {
     const timer = window.setTimeout(() => {
       pageLinearApi.targets(page.page_id, query, ctl.signal).then(data => {
         if (!ctl.signal.aborted) setTargets(data.targets);
-      }).catch(reason => { if (!ctl.signal.aborted) setError(uploadErrorKey(reason)); });
+      }).catch(reason => { if (!ctl.signal.aborted) setError(uploadProblem(reason, 'dialog')); });
     }, 180);
     return () => { clearTimeout(timer); ctl.abort(); };
   }, [page.page_id, query, ready, attempt]);
@@ -57,15 +65,17 @@ export function UploadLinearDialog({ page, onClose, onLinked }: {
     pageLinearApi.preview(page.page_id, selected, ctl.signal).then(value => {
       if (ctl.signal.aborted) return;
       if (value.page_id !== page.page_id || value.destination.kind !== selected.kind || value.destination.id !== selected.id) {
-        throw new Error('destination_changed');
+        throw new UploadRefusal('destination_changed');
       }
       setPreview(value);
-    }).catch(reason => { if (!ctl.signal.aborted) setError(uploadErrorKey(reason)); });
+    }).catch(reason => { if (!ctl.signal.aborted) setError(uploadProblem(reason, 'dialog')); });
     return () => ctl.abort();
   }, [page.page_id, selected, ready, attempt]);
 
   function search(value: string) {
     setQuery(value); setTargets(null); setSelected(null); setPreview(null); setError(null);
+    // The search waits for the page's status, so a failed status read runs again.
+    if (error && !ready) refresh();
   }
   function select(choice: LinearTarget) {
     if (selected?.id === choice.id && selected.kind === choice.kind) return;
@@ -84,26 +94,26 @@ export function UploadLinearDialog({ page, onClose, onLinked }: {
       if (result.page_id !== page.page_id || result.destination?.id !== preview.destination.id
         || result.destination.kind !== preview.destination.kind || result.state === 'local'
         || result.state === 'needs_consent' || result.state === 'stopped') {
-        throw new Error('preview_changed');
+        throw new UploadRefusal('preview_changed');
       }
-      // The reader also shows an accepted grant whose first delivery needs a retry.
+      // The upload runs after the approval. The reader shows its progress, and a delivery that needs a retry.
       afterLink.current();
     } catch (reason) {
       if (alive.current) {
-        setPreview(null); setError(uploadErrorKey(reason));
+        setPreview(null); setError(uploadProblem(reason, 'dialog'));
       }
     } finally {
       submitting.current = false;
       if (alive.current) setBusy(false);
     }
   }
-  return <Modal open onClose={onClose} dismissible={!busy} labelledBy={id} width="min(560px, 92vw)">
+  return <Modal open onClose={onClose} dismissible={!busy} labelledBy={id} width="min(560px, 92vw)" initialFocus={searchField}>
     <ModalHeader id={id} title={t('linearUpload.title')} onClose={onClose} />
     <ModalBody><div className="library-linear-dialog">
       <strong>{page.title}</strong>
       <small className="library-linear-path">{page.path}</small>
       <label htmlFor={id + '-q'}>{t('linearUpload.search')}</label>
-      <Input id={id + '-q'} maxLength={256} value={query} disabled={!ready || busy} onChange={search} leading={<Search size={14} />} />
+      <Input ref={searchField} id={id + '-q'} maxLength={256} value={query} disabled={busy} onChange={search} leading={<Search size={14} />} />
       <div className="library-linear-targets" role="group" aria-label={t('linearUpload.search')}>
         {targets?.map(target => {
           const picked = selected?.id === target.id && selected.kind === target.kind;
@@ -125,10 +135,12 @@ export function UploadLinearDialog({ page, onClose, onLinked }: {
           <dt>{t('linearUpload.to')}</dt><dd><Ticket />{preview.destination.label} <small>· {t(preview.destination.kind === 'issue'
             ? 'linearUpload.onTicket' : 'linearUpload.onProject')}</small></dd>
         </dl>
+        {preview.hidden_comments > 0 &&
+          <small className="library-linear-consent">{t('linearUpload.comments', { count: preview.hidden_comments })}</small>}
         <small className="library-linear-consent">{t('linearUpload.consent')}</small>
       </>}
       {selected && !preview && !error && <small role="status">{t('loading')}</small>}
-      {error && <div role="alert">{t(error)} {error !== 'linearUpload.findings' && <Button size="xs" onClick={retry}>{t('retry')}</Button>}</div>}
+      {error && <div role="alert">{t(error.key, problemValues(error))} {!NO_RETRY.has(error.key) && <Button size="xs" onClick={retry}>{t('retry')}</Button>}</div>}
     </div></ModalBody>
     <ModalFooter>
       <Button variant="subtle" disabled={busy} onClick={onClose}>{t('archived.cancel')}</Button>
