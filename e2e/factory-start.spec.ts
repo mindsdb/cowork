@@ -352,6 +352,57 @@ test('with no coordinator the start card sits 8px over the composer, which holds
   }
 });
 
+test("the coordinator's picks have no border at rest, and the open harness pick looks as the open effort pick does", async ({ page }) => {
+  await page.goto('/coordinator-panel-fixture.html?style=normal&width=720&case=none');
+  const frame = page.getByRole('region', { name: 'Coordinator', exact: true }).locator('.composer-frame');
+  const harness = frame.getByRole('button', { name: /Claude · your sign-in/ });
+  const effort = frame.getByRole('button', { name: 'Effort' });
+  const look = (pick: Locator) => pick.evaluate(element => {
+    const { height, borderTopColor, borderTopLeftRadius, backgroundColor, fontSize } = getComputedStyle(element);
+    return { height, borderTopColor, borderTopLeftRadius, backgroundColor, fontSize };
+  });
+  const clear = 'rgba(0, 0, 0, 0)';
+  const rest = { height: '28px', borderTopColor: clear, borderTopLeftRadius: '8px', backgroundColor: clear, fontSize: '13px' };
+  await expect(harness).toBeEnabled();
+  for (const pick of [harness, frame.getByRole('combobox', { name: 'Model' }), effort]) expect(await look(pick)).toEqual(rest);
+  const opened = async (pick: Locator) => {
+    await pick.click();
+    await expect(pick).toHaveAttribute('data-popup-open', '');
+    await page.mouse.move(0, 0);
+    await expect.poll(async () => (await look(pick)).backgroundColor).not.toBe(clear);
+    await page.waitForTimeout(300);
+    const open = await look(pick);
+    await page.keyboard.press('Escape');
+    await expect(pick).not.toHaveAttribute('data-popup-open', '');
+    return open;
+  };
+  const effortOpen = await opened(effort);
+  expect(effortOpen).toMatchObject({ height: '28px', borderTopColor: clear });
+  expect(await opened(harness)).toEqual(effortOpen);
+});
+
+test("a coordinator's message shows Copy on hover in Cowork's own row, with nothing in the chat moving", async ({ page }) => {
+  await page.goto('/coordinator-panel-fixture.html?style=normal&width=720&case=change');
+  const replies = page.locator('.factory-coordinator-reply');
+  await expect(replies.first()).toBeVisible();
+  const list = page.getByRole('list', { name: 'Messages' });
+  const actions = list.locator('.turn-actions:not(.is-last)').first();
+  await expect(list.locator('.turn-actions.is-last')).toHaveCount(1);
+  await expect(list.locator('.turn-actions.is-last')).toHaveCSS('opacity', '1');
+  await expect(actions).toHaveCSS('opacity', '0');
+  const before = await box(list);
+  await actions.locator('xpath=ancestor::*[contains(@class, "answer-turn")][1]').hover();
+  await expect(actions).toHaveCSS('opacity', '1');
+  const after = await box(list);
+  expect(after.height).toBe(before.height);
+  /* 4px under the text, 28px tall. */
+  const row = await box(replies.first().locator('.turn-actions'));
+  const text = await box(replies.first().locator('p').last());
+  expect(row.y - text.y - text.height).toBeCloseTo(4, 0);
+  expect(row.height).toBe(28);
+  await shot('coordinator-copy', list);
+});
+
 for (const state of ['none', 'running']) {
   test(`a 360px coordinator chat (${state}) gives the picks a line of their own, over + and the button, with nothing cut`, async ({ page }) => {
     await page.setViewportSize({ width: 400, height: 900 });

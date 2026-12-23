@@ -14,6 +14,7 @@ import { whenI18nReady } from '../../src/renderer/lib/i18n';
 import { HistoryRows, RefusedRow, RepeatedCard } from './asks';
 import { AskPage } from './ask-pages';
 import { Chat } from './chat';
+import { CodeTask, EngineChat } from './code-composers';
 import { Coordinator } from './coordinator';
 import { DetailsFoot } from './details-foot';
 import { Agents, Foot, Projects, WorkItems, WorkItemTitle } from './lists';
@@ -22,7 +23,7 @@ import { SideBar } from './sidebar';
 const PARTS: Readonly<Record<string, ComponentType>> = {
   'ask-page': AskPage, history: HistoryRows, repeated: RepeatedCard, refused: RefusedRow,
   work: WorkItems, title: WorkItemTitle, agents: Agents, projects: Projects, foot: Foot, chat: Chat, coordinator: Coordinator, sidebar: SideBar,
-  'details-foot': DetailsFoot,
+  'details-foot': DetailsFoot, engine: EngineChat, 'code-task': CodeTask,
 };
 
 const params = new URLSearchParams(location.search);

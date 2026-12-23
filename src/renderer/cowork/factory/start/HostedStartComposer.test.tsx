@@ -558,8 +558,8 @@ it("lets no pick in the Start box's body or foot shrink or cut its label, and wr
   const pick = /\.factory-start__(?:project|kind)|\.factory-start__pick-group > \*|\.meta-pill|\.harness-menu-trigger|\[role="combobox"\]/;
   const reaching = selectorRules(css).filter(({ selector }) => pick.test(selector) && !elsewhere.test(selector));
   expect(reaching.map(({ selector }) => selector)).toEqual(expect.arrayContaining([
-    ':is(.factory-start__context, .factory-start__foot, .factory-coordinator-picks, .factory-wi-prepared__picks) .meta-pill',
-    ':is(.factory-start__context, .factory-start__foot, .factory-coordinator-picks, .factory-wi-prepared__picks) [role="combobox"]',
+    ':is(.factory-start__context, .factory-start__foot, .factory-wi-prepared__picks) .meta-pill',
+    ':is(.factory-start__context, .factory-start__foot, .factory-wi-prepared__picks) [role="combobox"]',
     '.factory-start__pick-group > *', '.factory-start__project > *', '.factory-start__project .meta-pill',
   ]));
   for (const { selector, declarations } of reaching) {

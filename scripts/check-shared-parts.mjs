@@ -1,6 +1,7 @@
 // Shared parts guard: Cowork, Code and Factory draw a pill, a chip, a badge, a
 // tag, a button and a text link from one component in
-// src/renderer/cowork/components/ui, so a stylesheet must not draw another.
+// src/renderer/cowork/components/ui, and the frame of a composer from
+// ComposerFrame in components/chat, so a stylesheet must not draw another.
 // Outside EXCEPTIONS below, the check fails on a CSS rule that:
 //   - gives a box (a border, radius, background, height, padding or font size)
 //     to a class whose last name part is pill, chip, badge or tag
@@ -9,6 +10,8 @@
 //   - gives any look (a box, color, shadow, font, text decoration, outline,
 //     opacity, filter, case or letter spacing) to a class whose last name part
 //     is btn or button in Factory's and Code's stylesheets
+//   - gives a border around it, a radius or a shadow to a class whose last name
+//     part is composer
 //   - changes the look of .btn or .btn-link anywhere but in globals.css
 // Layout passes: margin, flex, width, gap, alignment, white space and overflow.
 // A modifier belongs to its class: .x-chip--warn is an .x-chip.
@@ -25,6 +28,9 @@
 //     .x-chips, .xChip or .x-chip-sm
 //   - a pill, chip, badge or tag drawn only with an outline, a shadow or @apply
 //   - a link or action class given only a border, radius, height or padding
+//   - a composer's frame on a class with another last name part, such as
+//     .x-composer__box, .x-composer-shell or .x-frame, or drawn with only a
+//     fill or with one side at a time
 //   - a button or link styled by its element (.x button), or by a class with
 //     another name, such as .x-undo or .x-toggle
 //   - a Button or link given only a line height, a maximum height or a new value
@@ -55,6 +61,8 @@ const WORKSPACE = `${COWORK}/factory/workspace/factory-workspace.css`;
 const BOX = /^((border|background|padding)(-.+)?|(min-)?height|(min-)?block-size|font|font-size)$/i;
 const LOOK = /^((border|background|padding|font|text-decoration)(-.+)?|(min-)?height|(min-)?block-size|color|box-shadow|text-shadow|opacity|filter|outline(-.+)?|letter-spacing|text-transform|text-underline-.+)$/i;
 const TEXT = /^((background|font|text-decoration)(-.+)?|color)$/i;
+/* A line on one side is a divider, not a frame. */
+const FRAME = /^(border(-(color|style|width))?|border-(.+-)?radius|box-shadow)$/i;
 
 /* Cowork's own btn, button and action classes are window chrome and icon
    controls, so those names mark a copy of Button only in these folders. */
@@ -72,6 +80,7 @@ const PARTS = {
   btn: { use: 'Button', draws: LOOK, folders: MODES },
   button: { use: 'Button', draws: LOOK, folders: MODES },
   action: { use: 'Button, or its variant="link" for text,', draws: TEXT, folders: MODES },
+  composer: { use: 'ComposerFrame', from: 'components/chat', draws: FRAME },
 };
 
 /* The classes Button draws, whose look only globals.css sets. */
@@ -106,7 +115,6 @@ export const EXCEPTIONS = [
       ARTIFACTS,
       ASK_CARDS,
       START_BOX,
-      `${COWORK}/factory/coordinator/coordinator-panel.css`,
       `${COWORK}/factory/harness/harness-menu.css`,
       `${COWORK}/factory/workPicks/work-picks.css`,
     ],
@@ -250,7 +258,7 @@ export function checkCopies(copies, exceptions) {
     ...copies.filter((copy) => !covered(copy)).map(({ file, line, name, part, restyle }) => {
       const problem = restyle
         ? `"${name}" changes the look of a Button. Pick a variant and a size, and leave the caller only layout.`
-        : `.${name} draws a shared part again. Use ${PARTS[part].use} from components/ui.`;
+        : `.${name} draws a shared part again. Use ${PARTS[part].use} from ${PARTS[part].from ?? 'components/ui'}.`;
       return `${file}:${line}: ${problem} If it needs its own look, name it with a reason in EXCEPTIONS in scripts/check-shared-parts.mjs.`;
     }),
     ...exceptions.flatMap(({ name, files }) => files.filter((file) => !drawn(name, file)).map((file) =>
@@ -277,7 +285,7 @@ function main() {
     console.error(`✗ shared parts:\n\n${problems.map((problem) => `  ${problem}`).join('\n')}`);
     process.exit(1);
   }
-  console.log('✓ shared parts: no new pill, chip, badge, tag, button or link in the renderer CSS, and every exception still holds');
+  console.log('✓ shared parts: no new pill, chip, badge, tag, button, link or composer frame in the renderer CSS, and every exception still holds');
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

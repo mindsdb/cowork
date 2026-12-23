@@ -73,7 +73,7 @@ npm run lint                 # lint:src + lint:tooling + lint:a11y + check:share
 npm run lint:src             # ESLint on src/: React hooks + React Compiler rules, typescript-eslint
 npm run lint:tooling         # ESLint on scripts/, e2e/, tests/, and release-smoke/
 npm run lint:a11y            # Oxlint's JSX accessibility rules on src/renderer
-npm run check:shared-parts   # no second pill, chip, badge, tag, button or text link in the renderer CSS; lint:src holds the same for tabs, menus and terminals
+npm run check:shared-parts   # no second pill, chip, badge, tag, button, text link or composer frame in the renderer CSS; lint:src holds the same for tabs, menus and terminals
 npm run lint:prune           # after fixing suppressed violations, drop them from the baselines
 ```
 
