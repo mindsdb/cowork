@@ -13,6 +13,8 @@
  * Pure: no Electron, no I/O. The decider gets each ref, op and key as a choice built from this map.
  */
 
+import { TERMINAL_APPS } from './voice-risky-actions';
+
 export const COMPUTER_MAP_VERSION = 'computer-map.1';
 
 /** Where a field came from: the accessibility tree, the window server, the Spaces API, AppleScript, or a vision model. */
@@ -111,7 +113,8 @@ export function stableTitle(title: unknown): string {
 }
 /** The terminal apps by name. Their titles are the program in them's to rewrite (a status, a spinner): never what the
  * window shows, and their text area's value is the whole scrollback, never the line being typed. */
-export const TERMINAL_APPS = /^(?:terminal|iterm2?|warp|alacritty|kitty|hyper|windows terminal|powershell|command prompt|wezterm|ghostty)$/i;
+// One list of terminal apps, the guards' (voice-risky-actions.ts).
+export { TERMINAL_APPS };
 export const terminalApp = (app: unknown): boolean => TERMINAL_APPS.test(String(app ?? '').trim());
 /** Whether two titles name the same thing once their badges are set aside. */
 export const sameStableTitle = (a: unknown, b: unknown): boolean => stableTitle(a).toLowerCase() === stableTitle(b).toLowerCase();

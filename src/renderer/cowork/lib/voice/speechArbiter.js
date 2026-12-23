@@ -95,7 +95,7 @@ export const ACK_MS = 8_000;
 // The recently heard lines kept, at most.
 export const SAID_RING = 12;
 // Rule 11: a question's response whose words have less than this in common with it asked something else.
-export const NOT_SAID = 0.2;
+const NOT_SAID = 0.2;
 const PUMP_MS = 100;
 // What a delegation's answer says when there is nothing to say (cowork-server #1449's VOICE_PROMPT keys on these words).
 export const SAY_NOTHING = 'Say nothing.';

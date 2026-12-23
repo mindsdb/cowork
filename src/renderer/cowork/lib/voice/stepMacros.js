@@ -15,7 +15,7 @@ import { isMessageBox, isTerminal, postsMessage } from '../../../../shared/voice
 
 // Our own windows: never a target, never left in front while acting on another app.
 // The app's name is "Cowork" behind any brand word ("<Brand> Cowork"); the product name lives in shared/product-name.ts.
-export const OWN_APPS = ['Electron', 'Cowork', 'Anton'];
+const OWN_APPS = ['Electron', 'Cowork', 'Anton'];
 export const isOwnApp = (app) => {
   const name = String(app || '').trim().toLowerCase();
   return OWN_APPS.some((a) => a.toLowerCase() === name) || / cowork$/.test(name);
@@ -102,7 +102,7 @@ export function nameFit(heard, shown) {
   return Math.max(spell, 0.92 * sound);
 }
 
-export const NAME_FIT = 0.72;
+const NAME_FIT = 0.72;
 
 /* The owner's 16:34 call: a calendar's event chips are buttons whose label is long ("11:30am to 12pm, Acme Standup,
    Dana Example, Accepted, December 22, 2026"), so "click Acme Standup" found nothing. A label that holds the name said
@@ -111,7 +111,7 @@ const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 
 const phraseOf = (x) => ` ${lower(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
 const minutesOf = (h, m, ap) => ((Number(h) % 12) + (/p/i.test(ap || '') ? 12 : 0)) * 60 + Number(m || 0);
 /** Whether a label says the given day ("December 22", "22 December", "today"). */
-export function saysDay(label, at) {
+function saysDay(label, at) {
   const t = phraseOf(label);
   const d = new Date(at);
   const month = MONTHS[d.getMonth()];
@@ -119,7 +119,7 @@ export function saysDay(label, at) {
   return t.includes(' today ') || t.includes(` ${month} ${day} `) || t.includes(` ${day} ${month} `) || t.includes(` ${month.slice(0, 3)} ${day} `);
 }
 /** Whether a label's time range ("11:30am to 12pm") holds the given moment. */
-export function holdsTime(label, at) {
+function holdsTime(label, at) {
   const r = /(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*(?:to|–|—|-)\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)/i.exec(String(label || ''));
   if (!r) return false;
   const end = minutesOf(r[4], r[5], r[6]);
@@ -133,7 +133,7 @@ export function holdsTime(label, at) {
  * The elements whose label holds the name said as a whole phrase, best first: [{n, name, score}]. Only labels longer
  * than the name (an exact name is matched as before); controls before plain text.
  */
-export function phraseHits(said, elements, { words = '', at = Date.now() } = {}) {
+function phraseHits(said, elements, { words = '', at = Date.now() } = {}) {
   const h = phraseOf(said);
   if (h.trim().length < 3) return [];
   const squashed = h.replace(/\s+/g, '');
@@ -150,7 +150,7 @@ export function phraseHits(said, elements, { words = '', at = Date.now() } = {})
 /* The owner's 15:25 call: the switcher was read before its suggestions came in, then the step got lost. After typing
    into a quick switcher or a search box, the list is read once it has come and settled: non-empty and the same on
    two reads a beat apart, or what it shows when the time is up. */
-export const LIST_SETTLE = { gapMs: 150, maxMs: 2500 };
+const LIST_SETTLE = { gapMs: 150, maxMs: 2500 };
 /**
  * Reads until a list settles: read() -> screen, rowsOf(screen) -> string[]. Returns {screen, rows} of the last read:
  * the settled list, or what showed when maxMs passed (empty when nothing came).
@@ -275,7 +275,7 @@ export function paletteOpen(screen = {}) {
 }
 /** A mail draft with something in it is on screen: a Send button beside a To, Subject or body field that holds text
  * (step-macros.9 context draft: closing its tab or window discards it, so the picker asks first). */
-export function draftOpen(screen = {}) {
+function draftOpen(screen = {}) {
   const els = screen.elements || [];
   if (!els.some((e) => /button/i.test(e.role || '') && /^send(?: now)?$/i.test(String(e.name || '').trim()))) return false;
   return els.some((e) => /^(?:to|cc|bcc|subject|body|message body|message)$/i.test(String(e.name || '').trim()) && /text|field|area|combo/i.test(e.role || '') && String(e.value ?? '').trim());
@@ -283,7 +283,7 @@ export function draftOpen(screen = {}) {
 
 /** The conversation in view: its heading; on a web page whose heading reads as plain text, the one text that repeats
  * a conversation's entry in the list (the header over the messages names the open conversation). '' when none. */
-export function conversationName(screen) {
+function conversationName(screen) {
   const els = screen?.elements || [];
   const entries = new Set(els.filter((e) => /button|row|link/i.test(e.role || '')).map((e) => lower(e.name)).filter(Boolean));
   const echoes = [...new Set(els.filter((e) => /statictext/i.test(e.role || '') && entries.has(lower(e.name))).map((e) => e.name))];
@@ -296,7 +296,7 @@ export function conversationName(screen) {
 const COMPOSE_LINES = 15;
 const COMPOSE_LINE_CHARS = 300;
 const COMPOSE_MOST_MS = 15000;
-export function composeContext(screen, p = {}, said = '') {
+function composeContext(screen, p = {}, said = '') {
   const els = screen?.elements || [];
   const controls = new Set(els.filter((e) => !/statictext/i.test(e.role || '')).map((e) => lower(e.name)));
   const thread = els.filter((e) => /statictext/i.test(e.role || '') && String(e.name || '').trim() && !controls.has(lower(e.name)))
@@ -496,10 +496,10 @@ const pageSearchBox = (c) => {
 };
 const BROWSERS = ['google chrome', 'chrome', 'safari', 'firefox', 'microsoft edge', 'arc', 'chromium', 'brave browser'];
 /** A web address as said or typed ("mail.google.com", "https://example.com/a"): never a sentence. */
-export const looksLikeAddress = (t) => /^(?:https?:\/\/)?(?:[\p{L}\p{N}-]+\.)+[\p{L}]{2,}(?::\d+)?(?:\/\S*)?$/iu.test(String(t || '').trim());
+const looksLikeAddress = (t) => /^(?:https?:\/\/)?(?:[\p{L}\p{N}-]+\.)+[\p{L}]{2,}(?::\d+)?(?:\/\S*)?$/iu.test(String(t || '').trim());
 // The browser's address bar by any of its names (Chrome's reads "Address and search bar").
 const ADDRESS_BAR = /\b(?:address|url|location|omnibox)\b|\bsearch bar\b|\baddress and search bar\b/i;
-export const isBrowser = (app) => BROWSERS.includes(lower(app));
+const isBrowser = (app) => BROWSERS.includes(lower(app));
 // A chat app's quick switcher (E20): cmd+K in Slack and Discord, cmd+E in Teams.
 const switcherKey = (app, os) => (/teams/i.test(app || '') ? `${M(os)}+e` : `${M(os)}+k`);
 

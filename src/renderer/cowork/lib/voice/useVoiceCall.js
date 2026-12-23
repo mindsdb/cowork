@@ -130,7 +130,7 @@ export function undelegatedRequest(parts, since) {
   return text && asksSomething(text) ? text : '';
 }
 // Pieces of a request heard while a result was said: handed over once the voice has had this long to do it itself.
-export const FRAGMENT_WAIT_MS = 2500;
+const FRAGMENT_WAIT_MS = 2500;
 /* The owner's 05:24 call: "Can you open the chat? Can you open the channel that" was handed over on its own while the
    person was still saying "says Acme Hub daily stats", and the operator asked "Which chat or channel?". Pieces go over
    only once the person's turn is over (TURN_END_MS of quiet), and not while the words hang on a word that needs more
@@ -156,7 +156,7 @@ export function continuesRequest(text) {
   return CONTINUES.has(wordsOf(text)[0] || '');
 }
 /** Whether the person said any words at all (not only a sound the transcript names, "[sigh]"). */
-export const anyWords = (text) => wordsOf(text).length > 0;
+const anyWords = (text) => wordsOf(text).length > 0;
 /* The owner's 05:24 call: after "One moment." the person spoke five times over 70 s and nothing answered or was handed
    over. A turn that gets no reply and no hand-over within WATCHDOG_MS of its end is handed over from here. */
 export const WATCHDOG_MS = 4000;

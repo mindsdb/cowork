@@ -1,7 +1,7 @@
 // Settings › Agent › Computer control › "Ask before" (ENG-5770), kept by
 // main in a small JSON file in the app's data folder: the guard in
 // computer-nav.ts reads it for every risky click, so nothing the window
-// sends with a step can turn a question off. Deleting asks by default.
+// sends with a step can turn a question off. Deleting and sending ask by default.
 
 import fs from 'node:fs';
 import { askBeforeOf, type AskBefore } from '../shared/voice-risky-actions';

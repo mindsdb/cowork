@@ -12,7 +12,7 @@ import { planFlight, pointAt } from './flight';
  */
 
 /** How long the orb's ripple lasts when a dot lands in it. */
-export const ABSORB_MS = 420;
+const ABSORB_MS = 420;
 
 /**
  * The dots in flight between a widget's spot and the orb (`home`, the orb's centre): `flyIn(from)` into the orb,
@@ -56,7 +56,7 @@ export function DockDots({ dots }) {
 }
 
 /** How long the list stays after the pointer leaves the orb and the panel. */
-export const DOCK_LINGER_MS = 300;
+const DOCK_LINGER_MS = 300;
 
 /** The panel's open state: open while the pointer is over the orb or the panel, closed DOCK_LINGER_MS after it left. */
 export function useDockHover(count) {

@@ -14,7 +14,7 @@ import { planFlight, pointAt } from './flight';
 /** How long the bear orb's ripple lasts when the action orb merges back. */
 export const MERGE_MS = 380;
 /** Where it waits, thinking, while it hasn't left: beside the bear orb, up and to its side. */
-export const BESIDE = { x: -38, y: -30 };
+const BESIDE = { x: -38, y: -30 };
 
 /**
  * @param {{x: number, y: number}} home - the bear orb's centre

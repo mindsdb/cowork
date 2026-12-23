@@ -13,10 +13,10 @@ import { CHAT_APPS } from './placeNames';
 import { isMessageBox, isTerminal, postsMessage } from '../../../../shared/voice-risky-actions';
 
 /** The budget of one run: steps and time. */
-export const LOOP_MOST_STEPS = 15;
-export const LOOP_MOST_MS = 90_000;
+const LOOP_MOST_STEPS = 15;
+const LOOP_MOST_MS = 90_000;
 /** What one state may hold (the contract's limit is 300; fewer keeps each turn quick). */
-export const STATE_MOST_ELEMENTS = 250;
+const STATE_MOST_ELEMENTS = 250;
 const TEXT_MOST = 80;
 const HISTORY_MOST = 30;
 /** Containers a scroll moves: the same kinds main sizes a scroll by. */
@@ -24,7 +24,6 @@ const SCROLL_PANES = /^(?:scrollarea|list|table|outline|grid|webarea|textarea|co
 const MIN_PANE_H = 80;
 /** A control that sends, posts or deletes: its press is asked about first, with what it acts on. */
 const RISKY_LABEL = /^(?:send(?: now)?|post|reply|submit|delete(?: [\p{L} ]{1,20})?|remove|trash|discard|move to trash|empty trash|erase|enviar|eliminar|borrar)$/iu;
-const TERMINALS = /^(?:terminal|iterm2?|warp|alacritty|kitty|hyper|windows terminal|powershell|command prompt|wezterm|ghostty)$/i;
 const TEXT_ROLE = /text|combo|search|area/i;
 /** Rows of a list, table, outline or sidebar. */
 const ROW_ROLE = /^(?:ax)?(?:row|cell|outlinerow|treeitem|listitem)$/i;
@@ -206,7 +205,7 @@ export function guardStep(step, view) {
   if (s.action === 'key' && /^(?:return|enter)$/i.test(String(s.keys || '').trim())) {
     const app = view.state.front_app || '';
     const focused = (view.state.elements || []).find((e) => e.focused);
-    const terminal = TERMINALS.test(app.trim());
+    const terminal = isTerminal(app);
     const composer = CHAT_APPS.some((a) => lower(a) === lower(app)) && focused && TEXT_ROLE.test(focused.role) && String(focused.value || '').trim();
     if (!terminal && !composer) return null;
     const text = clip(focused?.value || '', 120);
@@ -359,7 +358,7 @@ export const PRE_APPROVED_LINE = 'Typed it. Sending now.';
 const STOPPED_LINES = { send: "OK, I won't send it.", delete: "OK, I won't delete it.", buy: "OK, I won't buy it.", commit: "OK, I won't commit it.", act: "OK, I won't do it." };
 export const ASK_AGAIN = 'Sorry, should I still go ahead?';
 /** The kind of guarded step a question asks about. */
-export function graceAction(question, call) {
+function graceAction(question, call) {
   const q = String(question || '');
   if (/\bdelet|\bremov|\btrash/i.test(q)) return 'delete';
   if (/\bbuy|\bpurchas|\bpay\b|\border\b/i.test(q)) return 'buy';
@@ -407,18 +406,18 @@ export function evidenceMoved(fact, history, goal = '') {
 
 /* How long a run that stopped short (no done) can be gone on with by a "yeah" or "keep going" (the owner's simple-mode
    call: each "Yeah" started a run of its own). */
-export const LOOP_RESUME_MS = 120_000;
+const LOOP_RESUME_MS = 120_000;
 /* After a confirmed send (smoke test 4, the owner: "press enter or send the thing and wait to see what changed …
    and tell the user this happened, so more work can continue"): the window is watched until it settles (nothing
    changed for SEND_SETTLE_MS, once something did or SEND_MIN_MS passed), for at most SEND_WATCH_MS, or
    SEND_STREAM_MS in a terminal or a chat, whose replies stream. */
-export const SEND_POLL_MS = 500;
-export const SEND_SETTLE_MS = 2_000;
-export const SEND_MIN_MS = 6_000;
-export const SEND_WATCH_MS = 20_000;
-export const SEND_STREAM_MS = 45_000;
+const SEND_POLL_MS = 500;
+const SEND_SETTLE_MS = 2_000;
+const SEND_MIN_MS = 6_000;
+const SEND_WATCH_MS = 20_000;
+const SEND_STREAM_MS = 45_000;
 // A yes said before the question came ("Send it" while the text was typed) answers it, this long.
-export const PRE_APPROVED_MS = 60_000;
+const PRE_APPROVED_MS = 60_000;
 const STREAMS = /\b(?:terminal|iterm2?|warp|ghostty|kitty|alacritty|wezterm|hyper|claude|slack|messages|discord|teams|whatsapp|telegram|signal)\b/i;
 // A question that asks to send what this run typed (a terminal's Return, a chat's send): 'Send "…" …?'.
 const SENDS_TYPED = /^Send\s+"/;
@@ -451,7 +450,7 @@ export function sendCallFor(map, ref) {
 const REPLIES = /\b(?:claude|chatgpt|gemini|copilot)\b/i;
 // What's said when a streaming reply starts after a send: the report comes once it settles.
 // Past this after "Sent. It's replying…", with the person talking since, the report is its first sentence only.
-export const LATE_REPORT_MS = 10_000;
+const LATE_REPORT_MS = 10_000;
 export const SENT_EARLY = "Sent. It's replying; I'll tell you what it says.";
 /* The report after "Sent. It's replying…" (smoke test 8: a plain "Sent." 20 s later, out of the blue): only what it
    adds, the reply's summary or that it's still running, never "Sent" again; nothing when it adds nothing. Late, with

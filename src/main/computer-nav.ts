@@ -200,10 +200,9 @@ export interface NavDeps {
   pressVerifyMs?: number;
   /** The steps ended: the orb shows how, then goes home into the widget orb. */
   aimEnd?: (how: 'done' | 'stuck' | 'stopped' | 'ask') => void;
-  /** A stage the orb shows where it is (the step picker thinking, a question asked out loud). */
   /** A stage the orb shows where it is, or beside the bear orb when it is home; 'clear' when the step came back. */
   aimStage?: (stage: 'think' | 'ask' | 'look' | 'clear') => void;
-  /** "Show the orb while acting" (Settings › Computer control), kept by main; on by default. */
+  /** "Show the orb while acting" (Settings › Computer control), kept by main; off by default. */
   showOrb?: () => boolean;
   saveShowOrb?: (on: boolean) => void;
 }
@@ -858,7 +857,7 @@ export function createComputerNav(deps: NavDeps) {
     const gate = await ready();
     if ('error' in gate) return gate;
     try {
-      // v2 (ENG-5836, behind COWORK_VOICE_V2): each command checked against the world first, typing in chunks, a stop within a tick.
+      // v2 (ENG-5836, on unless COWORK_VOICE_V2=0): each command checked against the world first, typing in chunks, a stop within a tick.
       const answer = deps.v2 ? await deps.v2.act({ ...given, commands }) : await gate.computer.ops.act({ ...given, commands });
       const results = (answer.results as { ok?: boolean; error?: string }[] | undefined) ?? [];
       const failed = results.find((r) => !r.ok);
@@ -1963,14 +1962,15 @@ export function createComputerNav(deps: NavDeps) {
       const plain = action.kind !== 'pointer.click' || (!action.target?.point && (action.args?.button ?? 'left') === 'left' && (action.args?.count ?? 1) === 1);
       const verify = (deps.pressVerifyMs ?? 0) > 0 && !background && !deps.dryRun && table && pressed && plain && action.kind !== 'pointer.double_click'
         && !TEXT_ROLES.test(pressed.role) && action === actions.slice(0, 12).at(-1) ? { table, item: pressed } : null;
-      // A Chromium or Electron app's row: the pointer at its middle from the start.
-      const byPointer = !!verify && pointerFirst(verify.table.app, verify.item.role) && Number.isFinite(verify.item.x) && Number.isFinite(verify.item.y);
+      // A Chromium or Electron app's row: pressed by the helper's hit-tested route (el_press) from the start, judged as a
+      // navigation (only another app, title or rows show it opened), and never clicked again at the read's point.
+      const navRow = !!verify && pointerFirst(verify.table.app, verify.item.role) && Number.isFinite(verify.item.x) && Number.isFinite(verify.item.y);
       const before = verify ? pressStateOf([...verify.table.items.values()], verify.item, await frontNow()) : null;
       // The press goes to the helper as el_press, never as a click at the read's point (the owner's 05:24 call: a click
       // at the row's point from the read opened nothing, where el_press had worked at 04:36): the helper reads the row
       // again, hit-tests its centre in global points, scrolls it into view when something else is there, and only then
       // clicks it (PressRoute); a raw click trusts a point that may be under a header, out of view, or moved since.
-      const commands = byPointer && verify ? [{ op: 'el_press', n: verify.item.n }] : helperCommands(pointedAt(action, table, n), { n, win: onPc() });
+      const commands = navRow && verify ? [{ op: 'el_press', n: verify.item.n }] : helperCommands(pointedAt(action, table, n), { n, win: onPc() });
       let answer: Record<string, unknown>;
       // A window action on one of Cowork's widgets: main moves its own windows, no helper.
       const widgetId = typeof action.target?.window_id === 'number' && deps.canvas?.ids().has(action.target.window_id) ? action.target.window_id : null;
@@ -2028,7 +2028,7 @@ export function createComputerNav(deps: NavDeps) {
       if (verify && before && !answer.error && !('ask' in answer) && stops === began) {
         // How the helper's press landed: its route (hid-events, ax-press) and whether it scrolled the element into view.
         const landed = ((answer as { results?: { via?: unknown; scrolled?: unknown }[] }).results ?? [])[0];
-        checked = await pressVerified(verify.table.app, verify.item, before, byPointer, String(landed?.via ?? ''), typeof landed?.scrolled === 'boolean' ? landed.scrolled : null);
+        checked = await pressVerified(verify.table.app, verify.item, before, navRow, String(landed?.via ?? ''), typeof landed?.scrolled === 'boolean' ? landed.scrolled : null);
         if (checked.verified === false) answer = { error: `Nothing on screen changed after pressing ${clip(verify.item.name, 60) || 'it'}.`, code: 'unchanged' };
       }
       const status = 'ask' in answer ? 'asked' : answer.error ? 'failed' : 'done';

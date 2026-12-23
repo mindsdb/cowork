@@ -40,7 +40,7 @@ function load() {
 }
 
 /** Whether the action orb shows while the computer is used. */
-export function getShowOrb() {
+function getShowOrb() {
   if (current === null) current = read();
   load();
   return current;

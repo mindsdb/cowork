@@ -519,8 +519,8 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
   describe('smoke test 4 replay, a fixture terminal running a CLI chat', () => {
     // main scripted as Terminal with a CLI chat (made up): what the run types is its line; Return asks until
     // confirmed; after it, the chat's reply streams in over a few seconds of the loop's clock.
-    const QUESTION = 'What are the experiments to run now?';
-    const GOAL = 'go to terminal and ask Claude what are the experiments to run now';
+    const QUESTION = 'What should we test next?';
+    const GOAL = 'go to terminal and ask Claude what should we test next';
     function terminal(clock) {
       const t = { line: '', sentAt: null, sent: [], returns: [], held: null, out: ['dana@example-mac ~ % chat-cli', '> '] };
       const output = () => {
@@ -560,7 +560,7 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
       const told = vi.fn();
       const loop = createStepLoop({ nav, next, api: true, decider: 'simple', say: told, ...clock });
       const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), stepLoop: loop, fastPath: () => true });
-      const actions = { operate_computer: vi.fn((args) => tasks.operateNow({ goal: args.goal, app: 'Terminal' })), ask_anton: vi.fn(async () => 'Sent to Anton in "Hey, build me a hello world".') };
+      const actions = { operate_computer: vi.fn((args) => tasks.operateNow({ goal: args.goal, app: 'Terminal' })), ask_anton: vi.fn(async () => 'Sent to Anton in "Example task".') };
       // The model would hand a bare "Send it" to Anton's old task (what it did in the call).
       const operate = vi.fn(async (messages) => {
         const lastMsg = messages.at(-1);

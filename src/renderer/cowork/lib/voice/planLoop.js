@@ -88,7 +88,7 @@ function attemptOf(r, action) {
 /** The server's turn reply ({route, slow, expected_ms, group?, actions?|ask?}, catalog draft.7): what the client does. */
 export const TIERS = ['act', 'think', 'agent'];
 /** draft.14: the agent's work will make a widget ({kind: 'widget', title ≤40}): the generating window opens at once. */
-export const producesOf = (p) => (p && typeof p === 'object' && p.kind === 'widget' ? { kind: 'widget', title: String(p.title || '').slice(0, 40) } : null);
+const producesOf = (p) => (p && typeof p === 'object' && p.kind === 'widget' ? { kind: 'widget', title: String(p.title || '').slice(0, 40) } : null);
 export function turnPlan(reply) {
   const r = reply && typeof reply === 'object' && !reply.unavailable ? reply : null;
   if (!r) return { route: null };

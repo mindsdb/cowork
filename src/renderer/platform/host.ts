@@ -628,10 +628,10 @@ export function onWidgetFold(cb: () => void): () => void {
   if (isElectron && typeof bridge.onWidgetFold === 'function') return bridge.onWidgetFold(cb);
   return () => {};
 }
-/** In a generating widget's page: the task's next progress line, or its end (W4). */
 /** One step in a generating widget's HUD (main's voice-widgets.ts HudEntry). */
 export interface HudEntry { key: string; kind: 'message' | 'skill' | 'code' | 'tool' | 'other'; icon: string; text: string; status: 'running' | 'done' | 'failed' }
 export interface WidgetProgress { line?: string; entry?: HudEntry; t?: number; status?: 'running' | 'done' | 'failed'; reason?: string; overlay?: 'start'; title?: string }
+/** In a generating widget's page: the task's next progress line, or its end (W4). */
 export function onWidgetProgress(cb: (update: WidgetProgress) => void): () => void {
   if (isElectron && typeof bridge.onWidgetProgress === 'function') return bridge.onWidgetProgress(cb);
   return () => {};

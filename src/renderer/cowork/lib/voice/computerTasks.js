@@ -203,7 +203,7 @@ export const STOP_HOLD_MS = 5000;
 // What the call says when the person's words answered the task's question (it goes on with them).
 export const HELP_TAKEN_LINE = 'Got it, going on with that.';
 // A goal that asks for information (summarize, what happened, find): its answer may need a follow-up.
-export const INFO_GOAL = /\b(summari[sz]e|summary|what(?:'s| is| was| were| are)? (?:happened|new|going on|the)|tell me (?:what|how|about|the)|(?:the )?highlights|key points|find (?:out|me)?|how (?:many|much|did|are|is)|look up|catch me up)\b/i;
+const INFO_GOAL = /\b(summari[sz]e|summary|what(?:'s| is| was| were| are)? (?:happened|new|going on|the)|tell me (?:what|how|about|the)|(?:the )?highlights|key points|find (?:out|me)?|how (?:many|much|did|are|is)|look up|catch me up)\b/i;
 // A follow-up that moves the view to where the answer is (the server's list too): only these carry the question.
 export const MOVES_VIEW = /\b(scroll|page (?:up|down)|it(?:'ll| will) (?:say|show)|show (?:me )?more|expand|open the thread|look (?:up|again)|further (?:up|down|back)|go (?:up|back) (?:a bit|more|further))\b/i;
 // An answer that didn't answer.
@@ -243,8 +243,8 @@ const STAY_AFTER_MOVE_MS = 5 * 60_000;
    same answer, within this long, is that answer (never a second run). */
 export const ANSWER_HEARD_MS = 20_000;
 // The grace on a yes: polled this often, its quiet tail after the line, and how long a line may take at most.
-export const GRACE_POLL_MS = 100;
-export const GRACE_TAIL_MS = 500;
+const GRACE_POLL_MS = 100;
+const GRACE_TAIL_MS = 500;
 const GRACE_START_MS = 1200;
 const GRACE_WORD_MS = 450;
 const GRACE_MOST_MS = 6000;
@@ -270,12 +270,12 @@ const RUN_WORDS = /^\W*(?:(?:no|yes|yeah|okay|ok)[\s,.!]+)?(?:it(?:'s| is| was)?
    failed. A bare acknowledgement picks neither: the question is asked again, once, briefly. */
 const BARE_ACK = /^(?:ok(?:ay)?|okey|yes|yeah|yep|yup|sure|mm+[- ]?hm+|uh[- ]?huh|right|alright|all right|got it|cool|fine)[\s.,!]*$/i;
 /** Whether the words only acknowledge ("Okay", "Sure", "Mm-hm"): no choice made. */
-export const isBareAck = (said) => BARE_ACK.test(String(said || '').trim());
+const isBareAck = (said) => BARE_ACK.test(String(said || '').trim());
 /* The owner's simple-mode call: "Yeah", "Great" and "Are you sure" handed over as goals started runs of their own.
    Words that only react to what was said are never a goal. */
 const REACTION = /^(?:great|nice|perfect|awesome|thanks?|thank you|good|are you sure|really|you sure)[\s.,!?]*$/i;
 /** Whether the words only acknowledge or react ("Yeah", "Great", "Are you sure?"): never a goal of their own. */
-export const isReaction = (said) => isBareAck(said) || REACTION.test(String(said || '').trim());
+const isReaction = (said) => isBareAck(said) || REACTION.test(String(said || '').trim());
 /* Smoke test 2 (simple mode): "Yes, if you scroll down" and "No, that's where I wanted, now compare…" replaced the
    question being answered ("today's report vs yesterday's"). Words that only steer the work toward it (where to
    look, that this is the place) are no goal of their own. */
@@ -283,19 +283,19 @@ const ELABORATION = /^(?:(?:yes|yeah|yep|no|nope|ok(?:ay)?|right|so|well|um+|uh+
 /** Whether the words steer the work toward the question already asked ("Yes, if you scroll down"), not a new one. */
 export const isElaboration = (said) => ELABORATION.test(String(said || '').trim());
 // How long the person's last question stays the objective for words that only steer toward it.
-export const OBJECTIVE_MS = 3 * 60_000;
+const OBJECTIVE_MS = 3 * 60_000;
 /** Whether a question offers a choice ("Do you mean A or B?"): a yes picks none of them. */
-export const offersChoice = (question) => /\bor\b[^.?!]*\?\s*$/i.test(String(question || '').trim());
+const offersChoice = (question) => /\bor\b[^.?!]*\?\s*$/i.test(String(question || '').trim());
 /** The question's own asking, without the why before it: "Do you mean A or B?". */
-export const brieflyAsked = (question) => (String(question || '').trim().match(/[^.?!]*\?\s*$/)?.[0] || String(question || '')).trim();
+const brieflyAsked = (question) => (String(question || '').trim().match(/[^.?!]*\?\s*$/)?.[0] || String(question || '')).trim();
 /* The same call: "You're looking right at it", "so what do you think" after a failure or a question. They mean: look
    again (read the window, check the arrival), never a new goal and never the failure said again. */
 const CHECK_AGAIN = /\b(?:you'?re (?:looking (?:right )?at|on|in) it|you are (?:looking (?:right )?at|on|in) it|it'?s right (?:there|in front of you|on (?:the|your) screen)|(?:so )?what do you think|look again|check again|take another look|look (?:at it )?(?:now|closer)|it'?s (?:open|there) (?:now|already)|you'?re (?:already )?there)\b/i;
 /** Whether the person says to look again at what is on screen (not a new goal). */
-export const asksCheckAgain = (said) => CHECK_AGAIN.test(String(said || ''));
+const asksCheckAgain = (said) => CHECK_AGAIN.test(String(said || ''));
 /** Words that answer a question put to the person: a yes or no, a place, or a few words that aren't a question.
  * A bare acknowledgement doesn't answer an either/or `question`. */
-export function answersQuestion(said, question = '') {
+function answersQuestion(said, question = '') {
   const text = String(said || '').trim();
   if (!text || /\?\s*$/.test(text)) return false;
   if (offersChoice(question) && isBareAck(text)) return false;
@@ -308,7 +308,7 @@ const SPOKEN_KEEP_MS = 30_000;
 /* Words that point ("this one", "right here", "look"): the step goes to what the person pointed at as they said it
    (the owner's 22:40 call: "create a new channel. It's right here, look… this one" described the screen and did nothing). */
 const VOICE_SAID_KEEP_MS = 60_000;
-export const POINTING = /\b(?:this one|that one|right here|right there|over here|this button|that button|this|that|here|look)\b/i;
+const POINTING = /\b(?:this one|that one|right here|right there|over here|this button|that button|this|that|here|look)\b/i;
 const plainWords = (text) => String(text || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 /** How long the hand-back waits for the router, and how recent its words must be to be these. */
 export const ROUTED_WAIT_MS = 2_500;
@@ -917,15 +917,14 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     return COWORK_WORK.test(said) && said.split(/\s+/).length >= 4;
   };
   self = {
-    /** A request the person made in the call (the operator's input), kept a few minutes as the objective (simple mode). */
-    /** Whether these words belong to the computer run open now (working, waiting on its question, or just sent): a
-     * yes, a send, Return, or a word about whether it sent. They go to the run, never to Anton or another tool. */
     /** The grace on a yes, for the step loop: {choice: 'proceed' | 'stop' | 'change' | 'failed', words?}. */
     confirmGrace,
     /** Whether these words are a new request rather than something about the open run. */
     startsNew: (text, app = '') => startsNew(text, app),
     /** Whether the computer run waits on the person's yes (what it asks about is not done). */
     waitingOnYes: () => Boolean(stepLoop?.parked?.()),
+    /** Whether these words belong to the computer run open now (working, waiting on its question, or just sent): a
+     * yes, a send, Return, or a word about whether it sent. They go to the run, never to Anton or another tool. */
     owns(text) {
       if (!stepLoop?.open?.() || isActive(task)) return false;
       const words = String(text || '').trim();
@@ -937,6 +936,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       if (stepLoop.asksToSend?.() && words) return true;
       return confirmReply(words) === 'yes' || isBareAck(words) || RUN_WORDS.test(words);
     },
+    /** A request the person made in the call (the operator's input), kept a few minutes as the objective (simple mode). */
     noteRequest(text) {
       const t = String(text || '').trim().slice(0, 2000);
       if (!t) return;
