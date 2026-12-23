@@ -34,6 +34,31 @@ exit 1
    file marks success because screen itself exits 0 on a canceled login. */
 const LOGIN = 'donefile=$1; shift; "$@" && : > "$donefile"';
 
+/* `ti@:te@` keeps screen off the terminal's alternate screen, which Terminal
+   clears as screen ends. An error the vendor prints as it exits then stays in
+   the window for the person to read. */
+const SCREENRC = `autodetach off
+deflog off
+defscrollback 0
+startup_message off
+termcapinfo * 'ti@:te@'
+`;
+
+/* With a document, Terminal opens it in a new window. With none, it only
+   comes to the front. */
+function openTerminal(...documents: string[]): Promise<unknown> {
+  return run('/usr/bin/open', ['-b', 'com.apple.Terminal', ...documents], { cwd: homedir(), env: { PATH: '/usr/bin:/bin' }, timeout: OPEN_TIMEOUT_MS });
+}
+
+/* The logins whose Terminal window is up. */
+let openLogins = 0;
+
+/** Brings Terminal to the front while a login's window is up. Before that,
+ * Terminal is still on its way, and opening it here would add a window. */
+export async function showHarnessLoginTerminal(): Promise<void> {
+  if (openLogins > 0) await openTerminal();
+}
+
 async function present(path: string): Promise<boolean> {
   try { await access(path); return true; } catch { return false; }
 }
@@ -47,14 +72,15 @@ export async function runHarnessLoginInTerminal(file: string, args: readonly str
     const terminal = join(dir, 'Sign in.command');
     const config = join(dir, 'screenrc');
     await writeFile(terminal, ATTACH, { mode: 0o700 });
-    await writeFile(config, 'autodetach off\ndeflog off\ndefscrollback 0\nstartup_message off\n', { mode: 0o600 });
-    await run('/usr/bin/open', ['-b', 'com.apple.Terminal', terminal], { cwd: homedir(), env: { PATH: '/usr/bin:/bin' }, timeout: OPEN_TIMEOUT_MS });
+    await writeFile(config, SCREENRC, { mode: 0o600 });
+    await openTerminal(terminal);
     const deadline = Date.now() + OPEN_TIMEOUT_MS;
     while (!await present(join(dir, 'opened'))) {
       if (Date.now() >= deadline) return false;
       await delay(100);
     }
     const done = join(dir, 'done');
+    openLogins++;
     const completed = await new Promise<boolean>((resolve) => {
       const host = spawn('/usr/bin/screen', ['-D', '-m', '-c', config, '-S', 'login', '/bin/sh', '-c', LOGIN, 'login', done, file, ...args], {
         cwd: homedir(), env: { ...env, SCREENDIR: dir, SYSSCREENRC: '/dev/null' }, stdio: 'ignore',
@@ -62,7 +88,7 @@ export async function runHarnessLoginInTerminal(file: string, args: readonly str
       });
       host.once('error', () => resolve(false));
       host.once('exit', code => resolve(code === 0));
-    });
+    }).finally(() => { openLogins--; });
     return completed && await present(done);
   } finally {
     await rm(dir, { force: true, recursive: true });

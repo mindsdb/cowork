@@ -149,7 +149,7 @@ import { factoryCountsOf, hasCount, waitingCoordinatorProject } from './factory/
 import { InboxReconnectingLine, InboxSidebarSection, InboxSnapshotProvider, useIgnoredEnvLines } from './factory/inbox/FactoryInbox';
 import { factoryFooterReconnecting, setFactoryServiceAnswering, useFactoryAccount } from './factory/account/useFactoryAccount';
 import { FactorySignInProvider } from './factory/account/FactorySignIn';
-import { HarnessAccountProvider, useAntonSignInRoute } from './factory/account/HarnessAccountSignIn';
+import { HarnessAccountProvider, useAntonRouteReread, useAntonSignInRoute } from './factory/account/HarnessAccountSignIn';
 import { WorkItemLifecycleHost } from './factory/inbox/WorkItemLifecycleHost';
 import { WorkItemRemindHost } from './factory/inbox/WorkItemRemindHost';
 import { FactoryWorkItemActions } from './factory/keys/workItemActions';
@@ -4399,12 +4399,7 @@ function AppCore() {
     return warmBrowserForSession({ warm: warmBrowser, readStatus: readBrowseStatus });
   }, [warmAccount]);
   const codeSkillScopeKey = skillScopeKey(codeAccountUser);
-  const lastHarnessScope = useRef(null);
-  useLayoutEffect(() => {
-    if (accountSessionRead.state === 'unknown') return;
-    if (lastHarnessScope.current !== null && lastHarnessScope.current !== codeSkillScopeKey) invalidateAntonRead();
-    lastHarnessScope.current = codeSkillScopeKey;
-  }, [codeSkillScopeKey, accountSessionRead.state, invalidateAntonRead]);
+  useAntonRouteReread({ begin: beginAntonRead, invalidate: invalidateAntonRead }, accountSessionRead, codeSkillScopeKey);
   useLayoutEffect(() => {
     workspaceScope.current = codeSkillScopeKey;
     // A pick made while the native account identity was loading belongs to the

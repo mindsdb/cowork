@@ -19,7 +19,7 @@
     "cannotCheck": "Sign-in can’t be checked",
     "signIn": "Sign in",
     "checking": "Checking sign-in…",
-    "signInFailed": "Sign-in did not complete. Try again.",
+    "signInFailed": "Sign-in didn’t complete. Try again.",
     "signInTo": "Sign in to {harness}",
     "whoRuns": "Who runs {agent}",
     "chatAgent": "this chat",
