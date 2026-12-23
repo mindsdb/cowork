@@ -1221,11 +1221,12 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     return clean(label, 50);
   };
   /* The innermost open dialog holding the focus, else the last open one in document order. */
-  const openDialog = (): PageDialog | null => {
+  const pageDialog = (): Element | null => {
     const open = Array.from(doc.querySelectorAll(MODAL)).filter((el) => shown(el, boxOf(el)));
     const holding = open.filter((el) => focusIn(el));
-    const chosen = holding.length ? holding[holding.length - 1] : open[open.length - 1];
-    if (!chosen) return null;
+    return (holding.length ? holding[holding.length - 1] : open[open.length - 1]) ?? null;
+  };
+  const dialogAnswer = (chosen: Element): PageDialog => {
     const box = boxOf(chosen);
     const modal = chosen.getAttribute('aria-modal') === 'true' || (tagOf(chosen) === 'dialog' && chosen.matches(':modal'));
     return {
@@ -1312,6 +1313,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     const picked = byDistance.slice(0, maxElements);
     picked.push(...byDistance.slice(maxElements).filter((found) => CONTROL_ROLES.has(found.role)).slice(0, MAX_EXTRA_CONTROLS));
     const elements: Record<string, unknown>[] = [];
+    const dialog = pageDialog();
     const boxes: ElementBox[] = [];
     const listedEls: Element[] = [];
     // The controls past the limit can include more of the screen, so each entry says where it is.
@@ -1320,7 +1322,10 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       const id = (seen[index] ? adopt(el, role, box) : undefined) ?? idOf(el);
       elements.push(describe(el, id, role, !seen[index]));
       if (!seen[index]) elements[index].y = Math.round(box.y);
-      if (el.closest(MODAL)) elements[index].in_dialog = true;
+      const around = el.closest(MODAL);
+      if (around) elements[index].in_dialog = true;
+      // Its nearest open dialog is the page's own: an element of a dialog under it has in_dialog only.
+      if (around && around === dialog) elements[index].in_window = true;
       listedEls.push(el);
       if (seen[index]) {
         boxes.push({
@@ -1371,7 +1376,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       grids,
       sections,
       cards,
-      dialog: openDialog(),
+      dialog: dialog ? dialogAnswer(dialog) : null,
       viewport,
     };
   };

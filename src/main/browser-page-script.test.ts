@@ -1257,6 +1257,22 @@ describe('an open dialog', () => {
     expect(entry(page, 'Compose').in_dialog).toBeUndefined();
   });
 
+  it('marks in_window only the elements whose nearest open dialog is the page\'s dialog', () => {
+    document.body.innerHTML = COMPOSE + POPOVER;
+    lay();
+    const page = snapshot(freshWorld());
+    expect(page.dialog).toMatchObject({ box: { x: 820, y: 560 } });
+    const flags = (name: string) => [entry(page, name).in_dialog, entry(page, name).in_window];
+    expect(flags('28')).toEqual([true, true]);
+    expect(flags('To')).toEqual([true, undefined]);
+    expect(flags('Compose')).toEqual([undefined, undefined]);
+    // Inside the compose window's markup, the popover is still its own nearest dialog.
+    byId('compose').appendChild(byId('popover'));
+    (byId('day') as HTMLButtonElement).focus();
+    const nested = snapshot(freshWorld());
+    expect([entry(nested, '28').in_window, entry(nested, 'To').in_window]).toEqual([true, undefined]);
+  });
+
   it('gives the popover over the compose window, unless the focus is in the compose window, and modal follows aria-modal', () => {
     document.body.innerHTML = COMPOSE + POPOVER;
     lay();

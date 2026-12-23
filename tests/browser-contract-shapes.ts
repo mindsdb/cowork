@@ -82,6 +82,7 @@ const elementShape = shape(
     // The containers around it (the router's), and whether it is in an open dialog.
     context: str,
     in_dialog: bool,
+    in_window: bool,
     options: list(str),
     // A grid cell's: what it shows, and where it sits.
     text: str,
