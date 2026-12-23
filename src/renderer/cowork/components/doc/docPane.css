@@ -105,7 +105,7 @@
    The dark theme's tints are translucent: the page would show through. */
 .doc-banner--float {
   position: absolute; top: 0; left: 0; right: 0; z-index: 6;
-  box-shadow: var(--sh-1);
+  box-shadow: var(--sh-popup);
   background: linear-gradient(var(--warning-bg), var(--warning-bg)), var(--surface);
 }
 .doc-banner--float.doc-banner--info { background: linear-gradient(var(--accent-bg), var(--accent-bg)), var(--surface); }

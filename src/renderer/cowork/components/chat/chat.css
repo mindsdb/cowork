@@ -68,7 +68,7 @@
   border: 1px solid var(--border-01);
   border-radius: var(--r-pill);
   background: var(--surface);
-  box-shadow: var(--sh-2);
+  box-shadow: var(--sh-popup);
   color: var(--ink-3);
   cursor: pointer;
   transition: color var(--dur-hover) ease, border-color var(--dur-hover) ease;
