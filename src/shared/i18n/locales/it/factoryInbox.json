@@ -161,7 +161,6 @@
   "row": {
     "took": "Completato · durata: {took}",
     "tookWithEstimate": "Completato · durata: {took}, stima: {estimate}",
-    "waitsOnYou": "Ha bisogno di te",
     "waiting": "in attesa da {time}",
     "running": "in esecuzione da {time}",
     "idleSince": "Inattivo da {day}",
@@ -316,22 +315,6 @@
   "modes": {
     "manual": "Manuale",
     "auto": "Automatica"
-  },
-  "agentStates": {
-    "starting": "Avvio in corso",
-    "waiting_on_trust": "In attesa di attendibilità",
-    "waiting_on_setup": "In attesa di configurazione",
-    "waiting_on_approval": "In attesa di approvazione",
-    "working": "Al lavoro",
-    "needs_you": "Ha bisogno di te",
-    "waiting_outside": "In attesa all’esterno",
-    "limit_reached": "Limite di utilizzo",
-    "idle": "Inattivo",
-    "stopping": "Arresto in corso",
-    "stopped": "Arrestato",
-    "interrupted": "Interrotto",
-    "failed": "Non riuscito",
-    "done": "Terminato"
   },
   "workStates": {
     "needs_you": "Ha bisogno di te",
@@ -618,7 +601,7 @@
       "pick": "Scegline una nelle Impostazioni del progetto"
     },
     "mode": {
-      "autoNote": "Automatica risponde solo a ciò che si apre da ora in poi, e solo su MindsHub. Con il tuo accesso o la tua chiave personale, ciò che arriva nella posta in arrivo ti aspetta comunque. Con qualsiasi accesso, ogni agente Claude Code che si avvia da ora in poi funziona nella modalità auto di Claude Code, che decide le richieste che può. Linear, GitHub e push ti aspettano ancora. Automatica avvia l’agente successivo solo se sia la proposta sia la riga del tipo di lavoro indicano un ambiente su MindsHub. Se la riga non è disponibile, si usa l’ambiente predefinito. Per gli agenti su MindsHub, Automatica può comunque approvare i piani, confermare il lavoro e rispondere alle domande con un’opzione suggerita."
+      "autoNote": "Automatica risponde solo a ciò che si apre da ora in poi, e solo su MindsHub. Con il tuo accesso o la tua chiave personale, ciò che arriva nella posta in arrivo ha comunque bisogno di te. Con qualsiasi accesso, ogni agente Claude Code che si avvia da ora in poi funziona nella modalità auto di Claude Code, che decide le richieste che può. Linear, GitHub e push hanno ancora bisogno di te. Automatica avvia l’agente successivo solo se sia la proposta sia la riga del tipo di lavoro indicano un ambiente su MindsHub. Se la riga non è disponibile, si usa l’ambiente predefinito. Per gli agenti su MindsHub, Automatica può comunque approvare i piani, confermare il lavoro e rispondere alle domande con un’opzione suggerita."
     },
     "startCard": {
       "kind": "Tipo",
@@ -790,12 +773,12 @@
     },
     "skillStopStep": "{agent} attende la tua approvazione per continuare dopo {step}",
     "trust_pending": "Rispondi alla richiesta di fiducia nel terminale di {agent}",
-    "trustPendingFolder": "{agent} attende di considerare attendibile {target}",
-    "trustPendingFolders": "{count, plural, one {{agent} attende di considerare attendibili {target} e # altra cartella} other {{agent} attende di considerare attendibili {target} e altre # cartelle}}",
-    "trustPendingFolderInside": "{agent} attende di considerare attendibile {target}, in {inside}",
-    "trustPendingFoldersInside": "{count, plural, one {{agent} attende di considerare attendibili {target}, in {inside}, e # altra cartella} other {{agent} attende di considerare attendibili {target}, in {inside}, e altre # cartelle}}",
+    "trustPendingFolder": "{agent} ha bisogno di te per considerare attendibile {target}",
+    "trustPendingFolders": "{count, plural, one {{agent} ha bisogno di te per considerare attendibili {target} e # altra cartella} other {{agent} ha bisogno di te per considerare attendibili {target} e altre # cartelle}}",
+    "trustPendingFolderInside": "{agent} ha bisogno di te per considerare attendibile {target}, in {inside}",
+    "trustPendingFoldersInside": "{count, plural, one {{agent} ha bisogno di te per considerare attendibili {target}, in {inside}, e # altra cartella} other {{agent} ha bisogno di te per considerare attendibili {target}, in {inside}, e altre # cartelle}}",
     "setup_pending": "Completa la configurazione di Claude Code nel terminale di {agent}",
-    "waiting": "{agent} ti sta aspettando",
+    "waiting": "{agent} ha bisogno di te",
     "report": {
       "findings": "Nuova scoperta: {summary}",
       "plan": "Nuovo piano: {summary}",

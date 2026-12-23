@@ -56,7 +56,7 @@ import { StartLine } from '../start/StartLine';
 import type { StartCatalog } from '../start/StartPicks';
 import { ReclaimWorktree, useWorktreeAuthority } from '../start/WorktreeCheck';
 import { stoppedStartAgain, type InboxAgent, type InboxEntry } from './inboxModel';
-import { agentWork, workWordKey, type AgentWork } from './stageState';
+import { agentPlace, agentWork, workWordKey, type AgentWork } from './stageState';
 import type { FactoryInbox } from './useFactoryInbox';
 import type { WorkItemPageProps } from './WorkItemPage';
 import './work-item-session.css';
@@ -181,7 +181,7 @@ function SessionWindow({ item, agent, view, active, focused = true, load, models
   const trustWait = waitFolder ? { projectId: agent.project_id, folder: waitFolder } : null;
   /* An agent that ended, or whose work item closed, is done with its work,
      but not with a stop nobody approved, as the stage row reads it. */
-  const work = agentWork(agent, item, load?.snapshot?.open_asks ?? []);
+  const work = agentWork(agent, agentPlace(load?.snapshot, agent), load?.snapshot?.open_asks ?? []);
   const workWord = (word: AgentWork) => (agent.state ? translateInbox(workWordKey(word)) : null);
   let chat: JSX.Element;
   if (serviceDeleted) {

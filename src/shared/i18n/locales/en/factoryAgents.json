@@ -84,8 +84,7 @@
     "deleteRecordsOnceStopped": "Delete records… (once it stops)",
     "stop": "Stop",
     "stopHint": "Writes a note on where it is, then stops. You can resume it any time.",
-    "signedOff": "Signed off",
-    "sentBack": "Sent back"
+    "signedOff": "Signed off"
   },
   "time": {
     "noNewsSince": "no news since {day}",

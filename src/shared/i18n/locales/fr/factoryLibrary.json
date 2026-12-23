@@ -228,6 +228,13 @@
       "kilobytes": "{size} Ko",
       "megabytes": "{size} Mo"
     },
+    "preview": {
+      "properties": "{count, plural, one {Propriétés · # champ} other {Propriétés · # champs}}",
+      "diagram": "Diagramme Mermaid",
+      "image": "Image",
+      "table": "Tableau",
+      "needsWord": "Votre avis requis"
+    },
     "baseByline": "Vous · votre modification commence ici",
     "baseSide": "Version {version} · vous",
     "phrases": {
@@ -473,7 +480,7 @@
     "idleEngine": "Il est disponible. Vos notes ouvrent un nouveau tour.",
     "idleChat": "Il est disponible. Vos notes vont dans sa discussion.",
     "working": "Il travaille. Il lira vos notes à l’étape suivante.",
-    "needs_you": "Il vous attend. Vos notes restent dans sa file d’envoi jusqu’à votre réponse.",
+    "needs_you": "A besoin de vous. Vos notes restent dans sa file d’envoi jusqu’à votre réponse.",
     "resume": "Il est arrêté. L’envoi le reprend avec vos notes.",
     "resumeWithCoordinator": "Il est arrêté. L’envoi reprend le coordinateur puis l’auteur.",
     "endedRecipient": "Il a terminé. Vos notes attendent votre approbation pour le rouvrir.",

@@ -7,7 +7,7 @@ import { agent, ask, DRAFT_PR, fourGroups, KEPT_QUESTION, keptAsk, minutesAgo, N
 import { reviewCountLabel, sideBarTime, sideBarTimePart, stateLabel } from './inboxLabels';
 import {
   namesDroppedItem, parseStartedRows, withReadParts, withStartedRows,
-  agentPageAsks, buildEntries, heldStops, stopKey, canMoveWorkItem, canRemindWorkItem, countUpdates, entrySignature, isOpenSlotChange, isOpenStandardChange, isOpenWorkItem,
+  agentPageAsks, agentWorks, buildEntries, heldStops, stopKey, canMoveWorkItem, canRemindWorkItem, countUpdates, entrySignature, isOpenSlotChange, isOpenStandardChange, isOpenWorkItem,
   parseAnswerHistory, parseInboxSnapshot, parseKeptAsk, parseLinearWrite, sideBarGroups,
   terminalPrompts, type InboxAgent, type InboxEntry, type WorkItemsTab,
 } from './inboxModel';
@@ -594,6 +594,16 @@ describe('the snapshot', () => {
     ]) {
       expect(() => read(malformed), JSON.stringify(malformed)).toThrow(MalformedBody);
     }
+  });
+
+  it("reads what starts an Idle agent's next turn on its own, and nothing from a sidecar that doesn't say", () => {
+    const { pending_wakeups: _wakeups, text_on_its_way: _text, ...bare } = agent('a1', workItemUuid(1), { group: 'idle', state: 'idle' });
+    const read = (fields: Record<string, unknown>) => parseInboxSnapshot({
+      epoch: 1, as_of_seq: 3, sessions: [{ ...bare, ...fields }], work_items: [workItem(1)],
+    }).sessions[0];
+    expect(read({})).toMatchObject({ pending_wakeups: 0, text_on_its_way: false });
+    expect(read({ pending_wakeups: 2, text_on_its_way: true })).toMatchObject({ pending_wakeups: 2, text_on_its_way: true });
+    expect([read({}), read({ pending_wakeups: 1 }), read({ text_on_its_way: true })].map(agentWorks)).toEqual([false, true, true]);
   });
 
   it("reads the part an agent builds and a failed part's reason, and none where the sidecar sends none", () => {

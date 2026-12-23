@@ -49,14 +49,14 @@
       "notifyWhen": "Mich benachrichtigen, wenn",
       "dock": "Dock-Symbol",
       "asks": "Ein Agent braucht Sie",
-      "asksHelp": "Er fragt Sie etwas, wartet auf Ihre Genehmigung oder sein Plan ist fertig.",
+      "asksHelp": "Er fragt Sie etwas, braucht Ihre Genehmigung oder sein Plan ist fertig.",
       "failures": "Etwas schlägt fehl",
       "failuresHelp": "Ein Agent bricht mit einem Fehler ab oder die CI für den PR einer Aufgabe schlägt fehl.",
       "notes": "Ein Agent antwortet auf Ihre Notizen",
       "notesHelp": "Nachdem Sie Notizen von einer Bibliotheksseite gesendet haben.",
       "parts": "Ein Teil ist fertig",
       "partsHelp": "Wenn Build die Arbeit in Teile aufteilt.",
-      "badge": "Punkt anzeigen, solange Anfragen auf Sie warten",
+      "badge": "Punkt anzeigen, solange Anfragen Sie brauchen",
       "badgeHelp": "Regelkarten lösen ihn nicht aus, da sie nichts blockieren.",
       "loadFailed": "Mitteilungseinstellungen konnten nicht geladen werden.",
       "saveFailed": "Änderung konnte nicht gespeichert werden. Versuchen Sie es erneut."
@@ -70,7 +70,7 @@
       "ciFailed": "CI für {repo} #{number} fehlgeschlagen",
       "partFailed": "Teil {label} ist fehlgeschlagen",
       "partsDone": "{done} von {total} Teilen fertig",
-      "waiting": "{agent} wartet auf Sie",
+      "waiting": "{agent} braucht Sie",
       "answeredNotes": "{agent} hat auf Ihre Notizen geantwortet",
       "permission": "{agent} möchte {command} ausführen",
       "summary": "{agent}: {summary}",
@@ -120,7 +120,6 @@
     "ended": "{agent} wurde ohne Übergabe beendet.",
     "sentBackDraft": "Der Entwurf von {agent} wurde zurückgeschickt",
     "sentBackWork": "Die Arbeit von {agent} wurde zurückgeschickt",
-    "sentBackRow": "Zurückgeschickt",
     "sentBackLine": "{agent} startet erneut mit Ihrer Notiz: „{note}“",
     "sentBackLineNoNote": "{agent} startet erneut mit derselben Auswahl.",
     "startAgain": "{agent} erneut starten",
@@ -304,7 +303,7 @@
       "foot": "Ihre Auswahl bleibt für dieses Projekt erhalten.",
       "notes": {
         "manual": "Braucht Sie bei jeder Anfrage.",
-        "auto": "Der Auto-Modus von Claude Code entscheidet die Anfragen, die er kann. Linear, GitHub und Push warten weiterhin auf Sie."
+        "auto": "Der Auto-Modus von Claude Code entscheidet die Anfragen, die er kann. Linear, GitHub und Push brauchen Sie weiterhin."
       }
     },
     "cloneBodyNamed": "{agent} arbeitet in einer lokalen Kopie, und auf diesem Mac fehlt sie noch für: {repositories}. „Starten“ bleibt aus, bis sie da ist."
@@ -448,7 +447,7 @@
       "target": "Team: {team} · Ticket: {issue}",
       "subIssuesOf": "Unteraufgaben von {issue}",
       "subIssuesBanner": "Erreicht andere Personen · die Unteraufgaben",
-      "waits": "Sobald das Ticket in Linear erstellt ist, können andere es sehen. Wählen Sie auch im Auto-Modus „Ticket erstellen“, um es zu veröffentlichen.",
+      "waits": "Sobald das Ticket in Linear erstellt ist, können andere es sehen. Deshalb braucht es Sie auch im Auto-Modus.",
       "refusals": {
         "linear_changed": "Diese Karte ist nicht mehr aktuell. Wählen Sie „Nicht jetzt“ und bitten Sie den Agenten dann, sie erneut anzuzeigen.",
         "linear_text_refused": "Cowork kann diesen Text nicht an Linear senden. Kürzen Sie ihn oder entfernen Sie alles, was wie ein Passwort oder ein Zugriffsschlüssel aussieht, und versuchen Sie es dann erneut."
@@ -485,7 +484,7 @@
     },
     "timeLeft": "Verbleibende Zeit: {time}",
     "refused": "Eine Antwort kam von außerhalb dieses Fensters. Cowork hat sie abgelehnt.",
-    "planRefused": "Eine Genehmigung für diesen Plan kam von außerhalb dieses Fensters. Cowork hat sie abgelehnt. Der Plan wartet weiter auf Sie.",
+    "planRefused": "Eine Genehmigung für diesen Plan kam von außerhalb dieses Fensters. Cowork hat sie abgelehnt. Der Plan braucht Sie weiterhin.",
     "openAgent": "Agenten öffnen",
     "expiredAt": "Abgelaufen {time}",
     "engineDenied": "Abgelaufen {time} · die Engine hat sie selbst abgelehnt",
@@ -1270,7 +1269,7 @@
     "keptPlans": "{count, plural, one {ein Plan} other {# Pläne}}",
     "keptQuestions": "{count, plural, one {eine Frage} other {# Fragen}}",
     "keptRequests": "{count, plural, one {eine Draft-PR- oder Linear-Anfrage} other {# Draft-PR- oder Linear-Anfragen}}",
-    "kept": "{items} {count, plural, one {wartet auf Sie und bleibt in Ihrem Posteingang.} other {warten auf Sie und bleiben in Ihrem Posteingang.}}"
+    "kept": "{items} {count, plural, one {braucht Sie und bleibt in Ihrem Posteingang.} other {brauchen Sie und bleiben in Ihrem Posteingang.}}"
   },
   "launch": {
     "before": "Bevor {agent} startet",
@@ -1460,7 +1459,8 @@
       "done": "Fertig {value}",
       "failed": "Fehlgeschlagen {value}",
       "dropped": "Verworfen {value}",
-      "combined": "Zusammengeführt {value}"
+      "combined": "Zusammengeführt {value}",
+      "worked": "Arbeitszeit: {value}"
     },
     "group": {
       "count": "{shown, number} / {total, number}",
@@ -1647,7 +1647,7 @@
       "replyStopped": "Ein Hook hat {agent} vor dem Antworten gestoppt. Ihre Antwort liegt weiterhin vor und kann noch bearbeitet werden.",
       "replyPassageChanged": "Die Textstelle hat sich geändert, bevor diese Antwort gesendet wurde.",
       "replyQueueFull": "Die Warteschlange des Empfängers ist voll. Diese Antwort wurde nicht gesendet.",
-      "replyNeedsYou": "Die Antwort wurde nicht gesendet. {agent} braucht Ihre Hilfe. Beantworten Sie die Frage und senden Sie Ihre Antwort erneut.",
+      "replyNeedsYou": "Die Antwort wurde nicht gesendet. {agent} braucht Sie. Beantworten Sie die Frage und senden Sie Ihre Antwort erneut.",
       "replyTooLong": "Die Antwort überschreitet das Nachrichtenlimit des Empfängers. Kürzen Sie sie und versuchen Sie es erneut.",
       "replyEngineUnavailable": "Die Engine konnte Ihre Antwort nicht annehmen. Versuchen Sie es erneut.",
       "replyInputNotClear": "Die Antwort wurde nicht gesendet. Schließen Sie offene Menüs oder Dialoge im Terminal von {agent} und leeren Sie das Eingabefeld. Versuchen Sie es dann erneut.",

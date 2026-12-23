@@ -208,7 +208,7 @@ describe('Start work’s card on a prepared work item', () => {
   });
 
   /* The sidecar gives a first start no answer for Auto, so in an Auto work
-     item the card waits on you, as the row it stands in for would say. */
+     item the card needs you, as the row it stands in for would say. */
   it('shows "Needs you" beside Start in the foot in an Auto work item, and shows no tag in a Manual one', async () => {
     const page = (mode: WorkItemMode) => <WorkItemStartAsks asks={[firstStart('small_fix')]} answer={answer} storeKey="store-a" workItemId={WORK_ITEM}
       projectId="p1" models={MODELS} workItemMode={mode} workItem={{ ...ITEM, repositories: REPOSITORIES, work_kind: 'small_fix', suggestion: null }} live />;

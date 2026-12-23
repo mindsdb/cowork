@@ -13,7 +13,7 @@ import { activityEntries, addedBlocks, workItemFindings, type ActivityHistory, t
 const ID = workItemUuid(12);
 const TITLE = 'Add retry to the sync job';
 
-/* Build, waiting on you. */
+/* Build, which needs you. */
 const build = agent('build', ID, { group: 'needs_you', state: 'needs_you', launched_at: minutesAgo(40), state_since: minutesAgo(2) });
 
 function entryOf(agents: InboxAgent[] = [build]): InboxEntry {

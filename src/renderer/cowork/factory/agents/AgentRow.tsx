@@ -68,7 +68,7 @@ import { useRelaunch } from '../agent/useRelaunch';
 import type { AgentLatestPage } from '../../../../shared/factory-contract';
 import { isWaitingChangeCard } from '../../../../shared/factory-notifications';
 import type { FactoryAsk } from '../asks/types';
-import type { AgentGroup, InboxAgent, SessionCost } from '../inbox/inboxModel';
+import type { InboxAgent, SessionCost } from '../inbox/inboxModel';
 import { agentWork, workDot, type AgentWork } from '../inbox/stageState';
 import { AgentMailBadge, hasMailStatus } from '../agent/AgentMailBadge';
 import { duration } from '../inbox/inboxLabels';
@@ -98,15 +98,11 @@ export const TONE_INK: Record<LineTone, string> = {
   failure: 'text-danger',
 };
 
-/* Each group's dot, as its group bar shows it. */
-const GROUP_DOTS: Record<AgentGroup, DotState> = {
-  needs_you: 'needs_you', working: 'working', idle: 'idle', stopped: 'stopped', ended: 'done',
-};
-
-/* A coordinator's own dot: its group's, except that a failed one shows
-   Failed's red dot in whichever group the sidecar files it. */
-export function agentDot(agent: InboxAgent): DotState {
-  return agent.state === 'failed' ? 'failed' : GROUP_DOTS[agent.group];
+/* What a coordinator reads: Needs you while its change card waits on the
+   user, else as any agent does (agentWork). Its row, its group bar and its
+   own page all read it here. */
+export function coordinatorWork(agent: InboxAgent, changeWaits: boolean, asks: readonly FactoryAsk[]): AgentWork {
+  return changeWaits ? 'needs_you' : agentWork(agent, null, asks);
 }
 
 /* The coordinators whose change card waits on the user, by session: each
@@ -123,16 +119,12 @@ export function changeCardCoordinators(rows: readonly InboxAgent[], asks: readon
   return lit;
 }
 
-/* A coordinator row's dot: needs you while its change card waits, else its own. */
-function coordinatorDot(agent: InboxAgent, changeWaits: boolean): DotState {
-  return changeWaits ? 'needs_you' : agentDot(agent);
-}
-
 /* The Coordinator group bar's dot, from its coordinators: needs you when any
    needs the user, else working when any works, else the first one's. So a
    second project's coordinator that waits on the user shows on the bar. */
-export function coordinatorsDot(coordinators: readonly InboxAgent[], changeWaits: ReadonlySet<string> = new Set()): DotState {
-  const dots = coordinators.map(agent => coordinatorDot(agent, changeWaits.has(agent.session_id)));
+export function coordinatorsDot(coordinators: readonly InboxAgent[], changeWaits: ReadonlySet<string> = new Set(),
+  asks: readonly FactoryAsk[] = []): DotState {
+  const dots = coordinators.map(agent => workDot(coordinatorWork(agent, changeWaits.has(agent.session_id), asks), agent));
   return dots.includes('needs_you') ? 'needs_you' : dots.includes('working') ? 'working' : dots[0];
 }
 
@@ -512,6 +504,8 @@ export interface CoordinatorRowProps {
   agent: InboxAgent;
   /* Its change card waits on the user, so the row reads Needs you (changeCardCoordinators). */
   changeWaits?: boolean;
+  /* The snapshot's open asks. */
+  asks?: readonly FactoryAsk[];
   projectName?: (projectId: string) => string | undefined;
   now: number;
   /* Cowork's composer catalog, which names an Anton coordinator's model
@@ -524,7 +518,7 @@ export interface CoordinatorRowProps {
 }
 
 export function CoordinatorRow({
-  rowRef, agent, changeWaits = false, mindsHubAccess, projectName, now, models, onOpen, onOpenAgent,
+  rowRef, agent, changeWaits = false, asks = [], mindsHubAccess, projectName, now, models, onOpen, onOpenAgent,
 }: CoordinatorRowProps) {
   const { t, i18n } = useTranslation('factoryAgents');
   const { t: inbox } = useTranslation('factoryInbox');
@@ -536,8 +530,7 @@ export function CoordinatorRow({
     && (agent.state === 'stopped' || agent.state === 'interrupted' || agent.line_code === 'interrupted_step' || agent.line_code === 'transcript_missing');
   const terminal = opensTerminal(agent);
   const terminalAction = () => onOpenAgent ? onOpenAgent(agent.session_id, true) : openFactoryAgentTerminal(agent.session_id);
-  /* A coordinator whose change card waits reads as one that waits on the user, as its dot shows. */
-  const work = changeWaits ? 'needs_you' : agentWork(agent, null, []);
+  const work = coordinatorWork(agent, changeWaits, asks);
   const state = rowStateTime(t, inbox, agent, work, now, i18n.language);
   /* A stopped coordinator's own line, such as how it was interrupted or that
      it wrote its note, which its state's word alone doesn't say. A restored
@@ -569,7 +562,7 @@ export function CoordinatorRow({
     className="factory-agents__row factory-agents__coordinator"
     data-session-id={agent.session_id}
     onClick={event => { if (onOpen && !fromControl(event)) onOpen(agent.session_id); }}
-    state={coordinatorDot(agent, changeWaits)}
+    state={workDot(work, agent)}
     name={onOpen
       ? <button type="button" data-item-activator className="factory-agents__name" onClick={() => onOpen(agent.session_id)}
         aria-label={t('coordinator.openLabel', { details: [state.word, state.time, projectWords, picks].filter(Boolean).join(' · ') })}>

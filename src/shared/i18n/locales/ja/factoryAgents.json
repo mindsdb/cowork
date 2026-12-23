@@ -84,8 +84,7 @@
     "deleteRecordsOnceStopped": "記録を削除…（停止後）",
     "stop": "停止",
     "stopHint": "現在の状況をメモに書いてから停止します。いつでも再開できます。",
-    "signedOff": "最終承認済み",
-    "sentBack": "差し戻し"
+    "signedOff": "最終承認済み"
   },
   "time": {
     "noNewsSince": "最終更新（{day}）",

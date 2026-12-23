@@ -458,7 +458,7 @@ describe('the stage row', () => {
     it('shows the refused plan once below the steps, including while Answer is open', async () => {
       const plan = ask('plan', { kind: 'plan_review', session_id: 'build', work_item_id: ID, opened_seq: 1, summary: 'Test the retry.' });
       const refused = { ...plan, refused_at: '2026-12-08T13:11:00Z' };
-      const words = 'An approval for this plan came from outside this window. Cowork refused it, and the plan still waits for you.';
+      const words = 'An approval for this plan came from outside this window. Cowork refused it, and the plan still needs you.';
       const next = ask('another', { session_id: 'build', opened_seq: 2, work_item_id: ID, refused_at: refused.refused_at });
       /* The stage's own line, under its steps; another ask's row under the row has its own. */
       const stageLine = () => region().querySelector<HTMLElement>(':scope > .factory-ask-refused');
@@ -618,6 +618,20 @@ describe('the stage row', () => {
     expect(region()).toHaveTextContent('Build·Code·Sent back');
     expect(within(region()).queryByRole('button', { name: 'Resume Build' })).toBeNull();
     expect(stepsOf('Build')[1]).toHaveTextContent('CodeSent back');
+  });
+
+  it("reads Review's row as Stopped, with no action, while the redo of Build's work it sent back waits on Start", () => {
+    const review = agent('review', ID, { flow_agent: 'review', group: 'stopped', state: 'stopped', action_code: 'resume', line_code: null });
+    const redo = ask('r1', { kind: 'next_agent', session_id: 'review', work_item_id: ID,
+      proposal: { harness: 'claude_code', effort: 'high', flow_agent: 'build', launch_mode: 'own_login', model: null, ultracode: false,
+        start_line: 'Build it again.', proposed_by_session_id: null, proposed_by_name: null },
+      handoff: { kind: 'next', flow_agent: 'review', report_written: true, sent_back: 'waits' } });
+    const [entry] = buildEntries(snapshot({ open_asks: [redo], sessions: [agent('build', ID, { group: 'ended', state: 'done' }), review],
+      work_items: [workItem(12, { flow_step: 'review', agent_step: null, session_ids: ['build', 'review'] })] }));
+    show({ entry, agent: entry.agents.find(row => row.session_id === 'review') });
+    expect(region()).toHaveAttribute('data-mode', 'sent_back');
+    expect(region()).toHaveTextContent(/^Review·(?:.+·)?Stopped/);
+    expect(within(region()).queryByRole('button', { name: 'Resume Review' })).toBeNull();
   });
 
   /* A tab whose process exited without Cowork asking, on a row the note

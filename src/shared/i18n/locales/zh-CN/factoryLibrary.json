@@ -228,6 +228,13 @@
       "kilobytes": "{size} KB",
       "megabytes": "{size} MB"
     },
+    "preview": {
+      "properties": "{count, plural, other {属性 · # 个字段}}",
+      "diagram": "Mermaid 示意图",
+      "image": "图片",
+      "table": "表格",
+      "needsWord": "需要你的意见"
+    },
     "baseByline": "你 · 你的编辑从这里开始",
     "baseSide": "版本 {version} · 你",
     "phrases": {
@@ -473,7 +480,7 @@
     "idleEngine": "当前空闲。笔记将开启新一轮对话。",
     "idleChat": "当前空闲。笔记将发到聊天中。",
     "working": "正在工作，将在下一步阅读笔记。",
-    "needs_you": "正在等你回应。你回复前，笔记将留在发送队列中。",
+    "needs_you": "需要你处理。你回复前，笔记将留在发送队列中。",
     "resume": "已停止。发送时将携带笔记恢复运行。",
     "resumeWithCoordinator": "已停止。发送时将先恢复协调员，再恢复作者。",
     "endedRecipient": "已结束。你的笔记正等待你批准后重新打开它。",

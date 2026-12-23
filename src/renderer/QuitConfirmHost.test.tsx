@@ -106,21 +106,21 @@ describe('QuitConfirmHost', () => {
     render(<QuitConfirmHost />);
     push({ ...ASK, kept: { plans: 2, questions: 1, requests: 0 } });
     const dialog = within(await screen.findByRole('dialog', { name: 'Quit Cowork?' }));
-    expect(dialog.getByText('2 plans and a question are waiting for you. They’ll still be in your Inbox.')).toBeVisible();
+    expect(dialog.getByText('2 plans and a question need you. They’ll still be in your Inbox.')).toBeVisible();
 
     push({ ...ASK, id: 'quit-8', kept: { plans: 0, questions: 0, requests: 1 } });
-    expect(await dialog.findByText('A draft PR or Linear request is waiting for you. It’ll still be in your Inbox.')).toBeVisible();
+    expect(await dialog.findByText('A draft PR or Linear request needs you. It’ll still be in your Inbox.')).toBeVisible();
 
     push({ ...ASK, id: 'quit-9', kept: { plans: 1, questions: 3, requests: 2 } });
     expect(await dialog.findByText(
-      'A plan, 3 questions, and 2 draft PR or Linear requests are waiting for you. They’ll still be in your Inbox.')).toBeVisible();
+      'A plan, 3 questions, and 2 draft PR or Linear requests need you. They’ll still be in your Inbox.')).toBeVisible();
   });
 
   it('shows no count line when main sends none', async () => {
     render(<QuitConfirmHost />);
     push(ASK);
     const dialog = within(await screen.findByRole('dialog', { name: 'Quit Cowork?' }));
-    expect(dialog.queryByText(/waiting for you/)).toBeNull();
+    expect(dialog.queryByText(/needs? you/)).toBeNull();
   });
 
   it('tells main it drew the dialog, by the ask id, each time main pushes the ask', async () => {

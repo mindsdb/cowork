@@ -107,3 +107,98 @@ export const LONE_SURROGATES = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\
 export function wellFormed(text: string): string {
   return text.replace(LONE_SURROGATES, '\uFFFD');
 }
+
+/* A front matter block's opening line and closing line, with any trailing
+   spaces, tabs or a stray carriage return: a first line of `---`, closed by
+   the next line of `---` or `...`. The editor's `frontmatter` option, live
+   preview's Properties block and the outline read front matter by these. */
+export const FRONTMATTER_OPEN = /^---[ \t\r]*$/;
+export const FRONTMATTER_CLOSE = /^(?:---|\.\.\.)[ \t\r]*$/;
+
+/* The index of the first line after a closed front matter block that opens
+   the text. 0 for text that opens with no such block, or with one that
+   never closes. */
+export function linesAfterFrontmatter(lines: readonly string[]): number {
+  if (lines.length === 0 || !FRONTMATTER_OPEN.test(lines[0])) return 0;
+  for (let index = 1; index < lines.length; index += 1) if (FRONTMATTER_CLOSE.test(lines[index])) return index + 1;
+  return 0;
+}
+
+/* The lines of a front matter block that read as YAML: a key and a colon at
+   the line's start, a list item, an indented line under either, or a `#`
+   comment. A carriage return may end each line. */
+const YAML_KEY = /^[^\s#:-][^:]*:(?:[ \t\r]|$)/;
+const YAML_ITEM = /^[ \t]*-(?:[ \t\r]|$)/;
+const YAML_INDENTED = /^[ \t]+\S/;
+const YAML_COMMENT = /^#/;
+/* A line that opens a Markdown ATX heading, which a YAML comment can look like. */
+const ATX_HEADING = /^ {0,3}#{1,6}(?:[ \t\r]|$)/;
+
+/* Whether a front matter line is a YAML key and its colon, which the
+   Properties block counts as a field. */
+export function looksLikeYamlKey(line: string): boolean {
+  return YAML_KEY.test(line);
+}
+
+/* Whether a non-blank front matter line reads as YAML. A blank line is no
+   evidence either way, so callers skip blank lines. */
+export function looksLikeYamlLine(line: string): boolean {
+  return YAML_KEY.test(line) || YAML_ITEM.test(line) || YAML_INDENTED.test(line) || YAML_COMMENT.test(line);
+}
+
+/* How much of a text's opening `---` block is front matter. */
+export interface FrontmatterExtent {
+  /* Whether the block closes on a `---` or `...` line, every non-blank line
+     before the close reads as YAML, and one of them is a YAML key. Page
+     front matter is a mapping, so a block of only list items and comments,
+     such as a heading and a list between two rules, is no front matter. */
+  closed: boolean;
+  /* How many lines from the text's start are front matter. A closed block
+     runs through its closing line. Any other block, such as one whose
+     closing line was deleted, holds the opening line and its YAML lines up
+     to the first line that doesn't read as YAML or that opens a Markdown
+     heading, which the reader shows as Markdown. 0 when none of those YAML
+     lines is a key, or when the text doesn't open with `---`. */
+  lines: number;
+}
+
+/* Reads lines only up to the block's close or its first line that isn't
+   YAML, so an iterable that reads the text lazily stops early. */
+export function frontmatterExtent(lines: Iterable<string>): FrontmatterExtent {
+  let count = 0;
+  /* Whether any line before the close is a YAML key. */
+  let keyed = false;
+  /* The lines through the last YAML line before any line that opens a
+     heading, and whether one of those lines is a YAML key. */
+  let prefix = 0;
+  let prefixKeyed = false;
+  let headingSeen = false;
+  for (const line of lines) {
+    count += 1;
+    if (count === 1) {
+      if (!FRONTMATTER_OPEN.test(line)) return { closed: false, lines: 0 };
+      continue;
+    }
+    if (FRONTMATTER_CLOSE.test(line)) {
+      if (keyed) return { closed: true, lines: count };
+      break;
+    }
+    if (!line.trim()) continue;
+    if (!looksLikeYamlLine(line)) break;
+    const key = looksLikeYamlKey(line);
+    keyed ||= key;
+    if (ATX_HEADING.test(line)) headingSeen = true;
+    else if (!headingSeen) {
+      prefix = count;
+      prefixKeyed ||= key;
+    }
+  }
+  return { closed: false, lines: prefixKeyed ? prefix : 0 };
+}
+
+/* The index of the first line after a closed front matter block that opens
+   the text and reads as YAML (frontmatterExtent), or 0 for any other text. */
+export function yamlFrontmatterEnd(lines: readonly string[]): number {
+  const extent = frontmatterExtent(lines);
+  return extent.closed ? extent.lines : 0;
+}

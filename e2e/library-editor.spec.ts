@@ -28,6 +28,9 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 const firstLine = (page: Page) => editorBox(page).locator('.cm-line').first();
 const storedDraft = (page: Page) => page.evaluate(key => localStorage.getItem(key), DRAFT_KEY);
 const postedBases = (page: Page) => page.evaluate(() => window.posts.map(post => post.base_version));
+/* The editor's text as its document holds it: live preview hides marks and
+   draws blocks, so the DOM's text is no longer the source. */
+const editorText = (page: Page) => page.evaluate(() => window.editorText());
 
 async function box(locator: Locator) {
   const found = await locator.boundingBox();
@@ -131,8 +134,9 @@ for (const [name, text] of [
 
 /* happy-dom decodes no image, so whether the reader that mounts again after
    a save draws the image from a URL that still holds its bytes needs
-   Chromium. */
-test('Read draws the page\'s image, Edit shows its Markdown, and Read after the save draws it again from a new read', async ({ page }) => {
+   Chromium. Edit draws the image too, as live preview does, until the
+   user's caret goes into its line, which then shows its Markdown. */
+test('Read draws the page\'s image, Edit draws it until the caret goes in and then shows its Markdown, and Read after the save draws it again from a new read', async ({ page }) => {
   const markdown = '![CI trace](../images/small.png)';
   const fileReads = () => page.evaluate(() => (window as unknown as { imageRequests: string[] }).imageRequests);
   const image = page.locator('.library-reader img').and(page.getByRole('img', { name: 'CI trace', exact: true }));
@@ -151,10 +155,20 @@ test('Read draws the page\'s image, Edit shows its Markdown, and Read after the 
   await option(page, 'Edit').click();
   const editor = editorBox(page);
   await expect(editor).toBeFocused();
-  await expect(editor).toContainText(markdown);
-  await expect(page.getByRole('img', { name: 'CI trace', exact: true })).toHaveCount(0);
+  await expect(image).toBeHidden();
+  const drawn = editor.locator('.cm-lp-block[data-lp-kind="image"]').getByRole('img', { name: 'CI trace', exact: true });
+  await expect(drawn).toBeVisible();
+  await expect(editor).not.toContainText(markdown);
+  expect(await editorText(page)).toBe('# Screens from the CI run\n\nBefore the trace.\n\n' + markdown + '\n\nThe upload step failed.\n');
+  /* A click puts the caret in the image's line, which shows its Markdown. */
+  await drawn.click();
+  await expect(drawn).toHaveCount(0);
+  await expect(editor.locator('.cm-line').filter({ hasText: 'CI trace' })).toHaveText(markdown);
   await page.keyboard.press('ControlOrMeta+End');
   await page.keyboard.type('Checked on the CI runner.');
+  /* The caret left the image's line, so it draws again. */
+  await expect(drawn).toBeVisible();
+  const readsBeforeRead = (await fileReads()).length;
 
   await option(page, 'Read').click();
   await expect(page.locator('.library-reader')).toContainText('Checked on the CI runner.');
@@ -163,7 +177,7 @@ test('Read draws the page\'s image, Edit shows its Markdown, and Read after the 
   ]);
   /* The page reads the saved version and asks for the image again, since a
      save can rewrite its file in place. */
-  await expect.poll(async () => (await fileReads()).length).toBeGreaterThan(1);
+  await expect.poll(async () => (await fileReads()).length).toBeGreaterThan(readsBeforeRead);
   await expect.poll(() => image.getAttribute('src')).not.toBe(first.src);
   const again = await decoded();
   expect(again).toEqual({ src: expect.stringMatching(/^blob:/), width: 120 });
@@ -489,7 +503,10 @@ test('a draft outlives a reload, opens restored with Discard, and Discard opens 
   await button(page, 'Discard').click();
   await expect(restored).toBeHidden();
   await expect(editorBox(page)).toBeFocused();
-  await expect(firstLine(page)).toHaveText('# Clock test');
+  /* The heading draws as one, its `# ` hidden, and the source keeps it. */
+  await expect(firstLine(page)).toHaveText('Clock test');
+  await expect(firstLine(page)).toHaveClass(/\bcm-lp-h1\b/);
+  expect(await editorText(page)).toMatch(/^# Clock test\n\n/);
   await expect(editorBox(page)).not.toContainText('Kept across a reload.');
   await expect.poll(() => storedDraft(page)).toBeNull();
   expect(await page.evaluate(() => window.posts.length)).toBe(0);
@@ -953,6 +970,7 @@ test('a pasted image shows Saving image… until it is stored, then its link at 
   await edit(page, '/?editor=login');
   await page.keyboard.press('ControlOrMeta+End');
   await page.keyboard.press('Enter');
+  const before = await editorText(page);
   await page.evaluate(() => window.holdNextImage());
   await pasteFiles(page, [{ name: 'ci-failure.png', png: '#f87171' }]);
   await expect(editorBox(page).getByRole('status')).toHaveText('Saving image…');
@@ -960,10 +978,16 @@ test('a pasted image shows Saving image… until it is stored, then its link at 
   await page.evaluate(() => window.releaseImage());
   /* The saving mark sits inline in the line until the link replaces it. */
   await expect(editorBox(page).getByRole('status')).toHaveCount(0);
+  /* The line draws the image inline before the typed text, and its source
+     is the link at the paste, then the text. */
   const lines = editorBox(page).locator('.cm-line');
   await expect(lines.last()).toHaveText(/After\.$/);
-  const text = (await lines.last().textContent())!.replace(/After\.$/, '');
-  expect(text).toMatch(PASTED_LINK);
+  await expect(lines.last().getByRole('img', { name: 'ci-failure', exact: true })).toBeVisible();
+  const after = await editorText(page);
+  expect(after.startsWith(before)).toBe(true);
+  const added = after.slice(before.length);
+  expect(added).toMatch(/After\.$/);
+  expect(added.replace(/After\.$/, '')).toMatch(PASTED_LINK);
   await expect(editorBox(page).getByText(/^ci-failure\.png · pasted · \d+ KB$/)).toBeVisible();
   expect(await page.evaluate(() => window.imagePosts.length)).toBe(1);
   await option(page, 'Read').click();
@@ -994,7 +1018,7 @@ test('two images with one clipboard name store two files, and Read shows each it
   await page.keyboard.press('Enter');
   await pasteFiles(page, [{ name: 'ci-failure.png', png: '#60a5fa' }]);
   await expect(editorBox(page).getByText(/^ci-failure\.png · pasted/)).toHaveCount(2);
-  const links = (await editorBox(page).locator('.cm-line').allTextContents()).filter(line => PASTED_LINK.test(line));
+  const links = (await editorText(page)).split('\n').filter(line => PASTED_LINK.test(line));
   expect(links).toHaveLength(2);
   expect(new Set(links).size).toBe(2);
   await option(page, 'Read').click();
