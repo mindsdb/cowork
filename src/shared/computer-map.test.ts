@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildMap, buildSession, buildWindow, dividerDate, findRef, mapCoverage, RefTable, structureKind, type RawNode, type RawSession, type RawWindowRead } from './computer-map';
+import { buildMap, sameWindowTitle, buildSession, buildWindow, dividerDate, findRef, mapCoverage, RefTable, structureKind, type RawNode, type RawSession, type RawWindowRead } from './computer-map';
 
 const displays = [{ id: 1, x: 0, y: 0, width_pt: 1512, height_pt: 982, main: true }];
 const session: RawSession = {
@@ -56,6 +56,9 @@ describe('computer-map.1 L0: the session', () => {
     expect(m.apps.map((a) => a.name)).toEqual(['Chat Example', 'Notes Example', 'Cowork']);
     const notes = m.apps[1]!;
     expect(notes.windows.map((w) => [w.title, w.desktop, w.minimized])).toEqual([['Groceries', 'S2', false], ['Old list', null, true]]);
+    // A minimized window that keeps its Space (recent macOS): off screen on the desktop shown, its app not hidden.
+    const kept = buildSession({ ...session, everywhere: [...(session.everywhere ?? []), { id: 504, pid: 42, app: 'Notes Example', title: 'Kept', on_screen: false, desktop: 1, x: 0, y: 0, width: 800, height: 600 }] }, displays, new RefTable());
+    expect(kept.apps.find((a) => a.name === 'Notes Example')!.windows.find((w) => w.title === 'Kept')!.minimized).toBe(true);
     expect(m.apps[2]!.windows).toEqual([]);
     expect(m.focus).toEqual({ app: m.apps[0]!.ref, window: m.apps[0]!.windows[0]!.ref });
   });
@@ -178,5 +181,20 @@ describe('date dividers', () => {
     ['see you at 3', null], ['February 31', null],
   ])('%s -> %s', (text, want) => {
     expect(dividerDate(text, '2026-12-23')).toBe(want);
+  });
+});
+
+describe('computer-map.1: the focused window', () => {
+  it("matches a browser's AX title, which carries the app's name, to the window server's", () => {
+    expect(sameWindowTitle('Q3 plan – Example Docs', 'Q3 plan – Example Docs - Google Chrome for Testing', 'Google Chrome for Testing')).toBe(true);
+    expect(sameWindowTitle('Groceries', 'Groceries', 'Notes Example')).toBe(true);
+    expect(sameWindowTitle('Q3', 'Q3 plan - Google Chrome', 'Google Chrome')).toBe(false);
+    expect(sameWindowTitle('', 'x', 'y')).toBe(false);
+  });
+  it('picks the window AX says is focused, not the first on screen', () => {
+    const two = { ...session, frontmost: { app: 'Web Example', pid: 77 }, running: [...(session.running ?? []), { app: 'Web Example', pid: 77 }],
+      everywhere: [...(session.everywhere ?? []), { id: 701, pid: 77, app: 'Web Example', title: 'First page', on_screen: true, desktop: 1, x: 0, y: 0, width: 800, height: 600 }, { id: 702, pid: 77, app: 'Web Example', title: 'Second page', on_screen: true, desktop: 1, x: 0, y: 0, width: 800, height: 600 }] };
+    const m = buildSession(two, displays, new RefTable(), { focusedTitle: 'Second page - Web Example' });
+    expect(m.apps.find((a) => a.name === 'Web Example')!.windows.filter((w) => w.focused).map((w) => w.title)).toEqual(['Second page']);
   });
 });

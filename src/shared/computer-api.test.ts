@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkCall, diffMaps, guardQuestion, refsFor, toolDefinitions, TOOLS, verifyCall } from './computer-api';
+import { checkCall, diffMaps, guardQuestion, mainIdentity, refsFor, toolDefinitions, TOOLS, verifyCall } from './computer-api';
 import { buildMap, RefTable, type RawNode, type RawWindowRead } from './computer-map';
 // The server's copy of the contract (cowork-server evals/voice_agent/datasets/v2/fixtures/computer_api.json), vendored.
 import served from './__fixtures__/computer_api.json';
@@ -84,5 +84,36 @@ describe('computer-api.1', () => {
     const e = a.window!.elements[0]!.ref;
     expect(verifyCall({ tool: 'replace', args: { element: e, text: 'Lunch' } }, a, a, { ok: true })).toMatchObject({ ok: true, verified: false, line: 'Title says "Lunch on Fri", not "Lunch".' });
     expect(verifyCall({ tool: 'replace', args: { element: e, text: 'Lunch' } }, a, a, { ok: false, error: 'refused' })).toMatchObject({ ok: false, verified: false, line: "That didn't run: refused." });
+  });
+});
+
+describe('section.open on a page that keeps its title', () => {
+  // A chat page: sidebar rows, and a main pane whose heading names the channel shown. The title never changes.
+  const page = (heading: string, focusRow: number, refs: RefTable): ReturnType<typeof buildMap> => buildMap({
+    session: session('Chat Example', 'Chat – Example Co'), displays: [{ id: 1, x: 0, y: 0, width_pt: 1200, height_pt: 900 }], refs, today: '2026-12-23',
+    window: { window_title: 'Chat – Example Co', menus: [], nodes: [
+      { k: ['w'], p: -1, role: 'AXWindow', title: 'Chat – Example Co', frame: [0, 0, 1000, 800] },
+      { k: ['w', 'nav'], p: 0, role: 'AXGroup', subrole: 'AXLandmarkNavigation', frame: [0, 0, 200, 800] },
+      { k: ['w', 'nav', 'r1'], p: 1, role: 'AXRow', title: 'general', focused: focusRow === 1, frame: [0, 10, 200, 20] },
+      { k: ['w', 'nav', 'r2'], p: 1, role: 'AXRow', title: 'launch-q1', focused: focusRow === 2, frame: [0, 40, 200, 20] },
+      { k: ['w', 'main'], p: 0, role: 'AXGroup', subrole: 'AXLandmarkMain', frame: [200, 0, 800, 800] },
+      { k: ['w', 'main', 'h'], p: 4, role: 'AXHeading', title: heading, frame: [210, 10, 300, 30] },
+    ] },
+  });
+  it("the main pane's heading names it", () => {
+    expect(mainIdentity(page('# general', 1, new RefTable()))).toBe('# general');
+  });
+  it('opened when the heading changed to the one asked for; never on a focus or scroll change alone', () => {
+    const refs = new RefTable();
+    const before = page('# general', 1, refs);
+    const row = before.window!.elements.find((e) => e.label === 'launch-q1')!.ref;
+    const opened = page('# launch-q1', 2, refs);
+    expect(verifyCall({ tool: 'section.open', args: { section: row } }, before, opened, { ok: true })).toMatchObject({ verified: true });
+    // Only the focus moved to the row (the 11:08 call's false "opened").
+    const lit = page('# general', 2, refs);
+    expect(verifyCall({ tool: 'section.open', args: { section: row } }, before, lit, { ok: true })).toMatchObject({ verified: false });
+    // The heading changed, but to another channel.
+    const other = page('# random', 2, refs);
+    expect(verifyCall({ tool: 'section.open', args: { section: row } }, before, other, { ok: true })).toMatchObject({ verified: false });
   });
 });

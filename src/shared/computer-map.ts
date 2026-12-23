@@ -98,6 +98,18 @@ export function mapHash(text: string): string {
  * The session: displays with their desktops, the running apps with their windows (on any desktop, minimized ones
  * too), and the focus. `own` windows (this app's) are left out. `descriptions`: app name (lowercase) -> one line.
  */
+/**
+ * Whether the window server's title and Accessibility's are the same window's. A browser's AX title carries its
+ * app's name ("Q3 plan - Google Chrome"), the window server's doesn't ("Q3 plan"): every live map read the focus
+ * wrong for that.
+ */
+export function sameWindowTitle(cg: string, ax: string, app: string): boolean {
+  if (!cg || !ax) return false;
+  if (cg === ax) return true;
+  for (const dash of [' - ', ' – ', ' — ']) if (ax === `${cg}${dash}${app}` || (ax.startsWith(`${cg}${dash}`) && app && ax.endsWith(app))) return true;
+  return false;
+}
+
 export function buildSession(raw: RawSession, displays: RawDisplay[], refs: RefTable, { descriptions = {}, focusedTitle = '' }: { descriptions?: Record<string, string>; focusedTitle?: string } = {}): Pick<ComputerMap, 'displays' | 'apps' | 'focus'> {
   const displayRef = (id: string | number) => refs.ref('D', String(id));
   const list = raw.desktops?.list ?? [];
@@ -123,7 +135,7 @@ export function buildSession(raw: RawSession, displays: RawDisplay[], refs: RefT
     const isFront = Boolean(front && front.pid === a.pid);
     const mine = windows.filter((w) => w.pid === a.pid);
     // The front app's focused window: the one titled as AX says, else its topmost on screen.
-    const focusedId = isFront ? (mine.find((w) => focusedTitle && w.title === focusedTitle && w.on_screen) ?? mine.find((w) => w.on_screen))?.id : undefined;
+    const focusedId = isFront ? (mine.find((w) => w.on_screen && sameWindowTitle(w.title, focusedTitle, a.app)) ?? mine.find((w) => w.on_screen))?.id : undefined;
     const ws: MapWindow[] = mine.map((w) => {
       const ref = refs.ref('W', String(w.id));
       if (w.id === focusedId) focusWindow = ref;
@@ -131,8 +143,9 @@ export function buildSession(raw: RawSession, displays: RawDisplay[], refs: RefT
         ref, title: clip(w.title, MAP_MOST.label), desktop: desktopRef(w.desktop), display: displayOf(w),
         frame: [Math.round(w.x), Math.round(w.y), Math.round(w.width), Math.round(w.height)],
         focused: w.id === focusedId,
-        // A window on no desktop that isn't hidden with its app is minimized (CGS has no Space for it).
-        minimized: w.desktop === null && !w.hidden && !w.on_screen,
+        // Minimized: not on screen, its app not hidden, and on no desktop (CGS has no Space for it) or on the desktop
+        // shown (a minimized window keeps its Space on recent macOS: the live per-tool run read every one as not).
+        minimized: !w.hidden && !w.on_screen && (w.desktop === null || (w.desktop === raw.desktops?.current && !list.some((d) => d.number === w.desktop && d.full_screen))),
         fullscreen: list.some((s) => s.number === w.desktop && s.full_screen),
         on_screen: Boolean(w.on_screen),
       };

@@ -154,6 +154,20 @@ const TEXTY = new Set(['textfield', 'textarea', 'searchfield', 'combobox']);
 
 export const frontApp = (m: ComputerMap) => m.apps.find((a) => a.front) ?? null;
 const element = (m: ComputerMap, ref: unknown): MapElement | undefined => (typeof ref === 'string' ? findRef(m, ref)?.element : undefined);
+const foldWords = (v: string) => v.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+/** The main pane's identity: its first heading, else its first list's first item ('' without a main pane). */
+export function mainIdentity(m: ComputerMap): string {
+  const w = m.window;
+  const main = w?.structure.find((s) => s.name === 'main');
+  if (!w || !main) return '';
+  const parent = new Map(w.structure.map((s) => [s.ref, s.parent]));
+  const within = (ref: string | null, top: string) => { for (let r = ref, i = 0; r && i < 20; r = parent.get(r) ?? null, i += 1) if (r === top) return true; return false; };
+  const heading = w.elements.find((x) => x.role === 'heading' && x.label && within(x.in, main.ref));
+  if (heading) return heading.label;
+  const list = w.structure.find((s) => s.kind === 'list' && within(s.ref, main.ref));
+  return (list && w.elements.find((x) => x.label && within(x.in, list.ref))?.label) || '';
+}
 const clip = (v: unknown, n: number) => { const s = String(v ?? '').replace(/\s+/g, ' ').trim(); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
 
 /**
@@ -276,8 +290,13 @@ export function verifyCall(call: ApiCall, before: ComputerMap, after: ComputerMa
     case 'pane.focus': { const p = String(args.pane); const f = after.window?.elements.find((e) => e.focused); const v = Boolean(f && (f.in === p || after.window?.structure.find((s) => s.ref === f.in)?.parent === p)); return say(v, 'The focus is in that pane.', 'The focus is elsewhere.'); }
     case 'section.open': {
       // Opened means the window shows it: its title changed (or another window), never a highlight alone.
+      // A web app's page often keeps its title: then the main pane's own identity (its heading, else its list's first
+      // item) must have changed to the one asked for. Focus or scroll moving never counts (the 11:08 call's "opened").
       const e = element(before, args.section);
-      const v = Boolean(c.title || c.front_app);
+      const was = mainIdentity(before);
+      const now = mainIdentity(after);
+      const want = foldWords(e?.label ?? '');
+      const v = Boolean(c.title || c.front_app || (want && now !== was && foldWords(now).includes(want)));
       return say(v, `Now in ${after.window?.title || fb?.name}.`, `I selected ${e?.label ?? 'it'}, but it didn't open: the window still shows ${after.window?.title || 'the same'}.`);
     }
     case 'dialog.dismiss': return say(Boolean(c.dialog_closed), 'The dialog closed.', 'The dialog is still open.');
