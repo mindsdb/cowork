@@ -6,6 +6,44 @@
   "logo_color": "#4A154B",
   "methods": [
     {
+      "id": "browser_oauth_builtin",
+      "label": "In-Browser Connect",
+      "description": "Opens Slack sign-in in your browser. No credentials required, just click Connect. Anton acts as you and can read and post wherever you can in the workspace you pick; it shows you a message and waits for your OK before posting. Until Slack approves our app, reading channel history is slow: Slack allows one request a minute.",
+      "recommended": true,
+      "hidden": false,
+      "fields": [],
+      "oauth": {
+        "auth_url": "https://slack.com/oauth/v2_user/authorize",
+        "token_url": "https://slack.com/api/oauth.v2.user.access",
+        "scopes": [
+          "channels:history",
+          "channels:read",
+          "groups:history",
+          "groups:read",
+          "im:history",
+          "im:read",
+          "mpim:history",
+          "mpim:read",
+          "search:read",
+          "files:read",
+          "reactions:read",
+          "emoji:read",
+          "users:read",
+          "users:read.email",
+          "chat:write",
+          "reactions:write",
+          "im:write",
+          "mpim:write"
+        ],
+        "service_id": "slack",
+        "supports_refresh": true,
+        "supports_revoke": true,
+        "redirect_host": "localhost",
+        "redirect_port": 47297,
+        "redirect_relay_path": "/v1/oauth/slack/desktop-callback"
+      }
+    },
+    {
       "id": "mcp",
       "label": "In-Browser Connect",
       "description": "Opens Slack sign-in in your browser through Slack MCP, the same mechanism Claude's own Slack connector uses. No credentials required, just click Connect. Anton acts as you and can reach whatever you can reach in the workspace you pick. Anton can read; it posts or edits only when you allow it in Tool access. Code Projects posts an update only after you confirm it.",
@@ -51,7 +89,8 @@
         "supports_refresh": true,
         "supports_revoke": true,
         "redirect_host": "localhost",
-        "redirect_port": 47297
+        "redirect_port": 47297,
+        "redirect_relay_path": "/v1/oauth/slack/desktop-callback"
       }
     },
     {

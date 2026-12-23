@@ -255,17 +255,17 @@ describe('the form a picked connector opens', () => {
 });
 
 // The forms below are copies of cowork-server's connector specs
-// (cowork/services/connectors/specs/<id>.json, its `form`) at e2c2a913.
+// (cowork/services/connectors/specs/<id>.json, its `form`) at 7aefbd01.
 describe('a built-in connector on the hosted Connect page', () => {
-  const pick = (id, form, { orgMode = true, editingConnection = null } = {}) => connectSpecFor({
-    full: { id }, baseSpec: { ...form, engine: id, _connector_id: id }, label: id, orgMode, editingConnection,
+  const pick = (id, form, { orgMode = true, editingConnection = null, sharingOn = false } = {}) => connectSpecFor({
+    full: { id }, baseSpec: { ...form, engine: id, _connector_id: id }, label: id, orgMode, editingConnection, sharingOn,
   });
   const ids = (spec) => spec.methods.map((m) => m.id);
 
   it.each([
     ['linear', linearForm, ['browser_oauth_builtin', 'oauth']],
     ['github', githubForm, ['browser_oauth_builtin', 'oauth']],
-    ['slack', slackForm, ['mcp', 'oauth']],
+    ['slack', slackForm, ['browser_oauth_builtin', 'mcp', 'oauth']],
   ])('offers %s only its sign-in methods, never a token form the server refuses', (id, form, kept) => {
     const spec = pick(id, form);
 
@@ -297,6 +297,19 @@ describe('a built-in connector on the hosted Connect page', () => {
     expect(spec).toEqual(toCloudSpec(base, editingConnection));
     expect(spec._cloud_datasource).toBe(true);
     if (editingConnection) expect(spec._datasource_edit).toEqual({ id: 7, expectedRevision: 3 });
+  });
+
+  it('adds the budget limits to the database form only, never to the sign-in beside it', () => {
+    const spec = pick('supabase', supabaseForm, { sharingOn: true });
+    const signIns = spec.methods.filter((m) => m.oauth);
+    const databaseForms = spec.methods.filter((m) => !m.oauth);
+
+    expect(signIns).toEqual(supabaseForm.methods.filter((m) => m.oauth));
+    expect(signIns.length).toBeGreaterThan(0);
+    expect(databaseForms.length).toBeGreaterThan(0);
+    for (const method of databaseForms) {
+      expect(method.fields.map((f) => f.name)).toEqual(expect.arrayContaining(['max_concurrent', 'max_per_minute']));
+    }
   });
 });
 
