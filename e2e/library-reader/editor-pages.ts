@@ -1,4 +1,4 @@
-/* Eight pages for the Library's Markdown editor in a real browser.
+/* Nine pages for the Library's Markdown editor in a real browser.
    `?editor=findings` opens Clock test, a findings page Build saved last, at
    version 5. `?editor=note` opens a work item's note at version 2.
    `?editor=crlf` opens Line endings, 200 lines whose file starts with a byte
@@ -10,7 +10,9 @@
    the CI run, a findings page with a screenshot, at version 1.
    `?editor=blocks` opens Retry timings, a findings page with a table, a
    code block and a small image, at version 1. `?editor=preview` opens Live
-   preview, the page preview-page.ts holds, at version 1. The page,
+   preview, the page preview-page.ts holds, at version 1.
+   `?editor=caret-board` opens Sync retries: two things to fix before
+   review, the page caret-board-page.ts holds, at version 1. The page,
    version list, version and save routes answer here as the sidecar does,
    main.tsx answers the page-file route from images-pages.ts, and
    `?proof=missing` answers every save as the sidecar answers a window
@@ -21,6 +23,7 @@
 import { EditorView } from '@codemirror/view';
 import { LIBRARY_MAX_BODY_BYTES, LIBRARY_MAX_FILE_BYTES } from '../../src/shared/factory-contract';
 import { PREVIEW_FILE } from './preview-page';
+import { CARET_BOARD_BODY, CARET_BOARD_TITLE } from './caret-board-page';
 import type {
   PageActor, PageSave, PageSummary, PageVersion, PageVersionDetail, PageWriteResult, WrittenVersion,
 } from '../../src/renderer/cowork/factory/library/pages';
@@ -274,9 +277,20 @@ function previewPage(): FixturePage {
   };
 }
 
+/* Board WI-Edit-A1-Caret's findings page. */
+function caretBoardPage(): FixturePage {
+  return {
+    summary: {
+      ...LISTED, page_id: 'page-sync-retries', kind: 'findings', title: CARET_BOARD_TITLE, path: 'findings/sync-retries.md',
+      writer_session_id: 'build-12a', writer_flow_agent: 'build', work_item_id: null, work_item_title: null,
+    },
+    versions: [{ actor: BUILD, minutesAgo: HOUR, body: CARET_BOARD_BODY }],
+  };
+}
+
 const PAGES = new Map<string, () => FixturePage>([
   ['findings', findingsPage], ['note', notePage], ['crlf', lineEndingsPage], ['login', loginPage], ['plan', planPage],
-  ['image', imagePage], ['blocks', blocksPage], ['preview', previewPage],
+  ['image', imagePage], ['blocks', blocksPage], ['preview', previewPage], ['caret-board', caretBoardPage],
 ]);
 
 /* The body with a sentence added to its last paragraph, keeping its line breaks. */

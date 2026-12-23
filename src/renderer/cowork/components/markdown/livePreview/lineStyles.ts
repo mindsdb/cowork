@@ -6,11 +6,14 @@ import { caretDecorations, type CaretRange } from './caretSpan';
 
 /* Live preview's line classes, which theme.ts sizes and draws as the reader
    does: cm-lp-h1 to cm-lp-h6 on a heading's lines, cm-lp-quote on a quote's,
-   cm-lp-li with cm-lp-li-1 to cm-lp-li-6 for its depth on a list item's,
-   cm-lp-code with cm-lp-code-first and cm-lp-code-last on a code block's, and
-   cm-lp-hr on a rule. They come from the syntax tree each time it changes,
-   with nothing kept between builds, so a line that stops being a heading
-   loses its class in the same update. */
+   cm-lp-li with cm-lp-li-1 to cm-lp-li-6 for its depth on a list item's, with
+   cm-lp-li-start on an item's first line and cm-lp-li-gap on the last line of
+   an item whose next item starts on the line under it, cm-lp-code with
+   cm-lp-code-first and cm-lp-code-last on a code block's, cm-lp-hr on a rule,
+   and cm-lp-gap on a blank line between two blocks, which theme.ts draws as
+   the reader's gap between blocks in place of a full line. They come from
+   the syntax tree each time it changes, with nothing kept between builds, so
+   a line that stops being a heading loses its class in the same update. */
 
 const HEADING_LEVELS: ReadonlyMap<string, number> = /*@__PURE__*/ new Map([
   ['ATXHeading1', 1], ['ATXHeading2', 2], ['ATXHeading3', 3],
@@ -25,6 +28,9 @@ const UNSTYLED: ReadonlySet<string> = /*@__PURE__*/ new Set([
 ]);
 
 const MAX_LIST_DEPTH = 6;
+
+/* Blocks whose blank lines are their own text, not a gap between blocks. */
+const KEEPS_BLANK_LINES: ReadonlySet<string> = /*@__PURE__*/ new Set([...UNSTYLED, 'FencedCode', 'CodeBlock']);
 
 /* The classes of each line start, gathered over one build. */
 class LineClasses {
@@ -49,6 +55,20 @@ class LineClasses {
 
   addLines(from: number, to: number, clipFrom: number, clipTo: number, name: string): void {
     this.lines(from, to, clipFrom, clipTo, start => this.add(start, name));
+  }
+
+  /* Marks each blank line from `from`'s to `to`'s as a gap between blocks.
+     The document's first and last lines keep the full height: no block sits
+     on both sides of them, and the empty last line is where typing at the
+     end goes. A blank line inside a block in `kept` is that block's text. */
+  addGaps(from: number, to: number, kept: readonly CaretRange[]): void {
+    const { doc } = this.state;
+    this.lines(from, to, from, to, start => {
+      const line = doc.lineAt(start);
+      if (line.number === 1 || line.number === doc.lines || line.text.trim() !== '') return;
+      if (kept.some(range => range.from <= start && start <= range.to)) return;
+      this.add(start, 'cm-lp-gap');
+    });
   }
 
   /* A line inside nested list items takes the innermost item's depth. */
@@ -81,10 +101,12 @@ export function buildLines(state: EditorState, ranges: readonly CaretRange[]): D
   const { doc } = state;
   const lines = new LineClasses(state);
   for (const { from, to } of ranges) {
+    const kept: CaretRange[] = [];
     syntaxTree(state).iterate({
       from,
       to,
       enter: ref => {
+        if (KEEPS_BLANK_LINES.has(ref.name)) kept.push({ from: ref.from, to: ref.to });
         if (UNSTYLED.has(ref.name)) return false;
         const level = HEADING_LEVELS.get(ref.name);
         if (level !== undefined) {
@@ -98,9 +120,16 @@ export function buildLines(state: EditorState, ranges: readonly CaretRange[]): D
           case 'Blockquote':
             lines.addLines(ref.from, ref.to, from, to, 'cm-lp-quote');
             break;
-          case 'ListItem':
+          case 'ListItem': {
             lines.addListLines(ref.from, ref.to, from, to, listDepth(ref.node));
+            lines.add(doc.lineAt(ref.from).from, 'cm-lp-li-start');
+            /* Tight items sit 4px apart, as the reader's space-y-1 puts
+               them; a blank line between two items is the gap instead. */
+            const last = doc.lineAt(ref.to);
+            const next = ref.node.nextSibling;
+            if (next?.name === 'ListItem' && doc.lineAt(next.from).number === last.number + 1) lines.add(last.from, 'cm-lp-li-gap');
             break;
+          }
           case 'FencedCode':
           case 'CodeBlock': {
             lines.addLines(ref.from, ref.to, from, to, 'cm-lp-code');
@@ -115,6 +144,7 @@ export function buildLines(state: EditorState, ranges: readonly CaretRange[]): D
         return undefined;
       },
     });
+    lines.addGaps(from, to, kept);
   }
   return lines.finish();
 }

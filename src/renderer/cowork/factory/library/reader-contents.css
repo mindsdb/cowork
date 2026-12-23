@@ -172,28 +172,41 @@
 .library-contents button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 /* A findings page's "Needs your word" section (needsYourWord.ts): one amber
-   box, a dot per item, amber while the item waits on the user and muted once
-   answered, and the page's closing line in amber. The editor's live preview
-   draws the section the same way. */
+   box, a 5 px dot per item, amber while the item waits on the user and muted
+   once answered, and the page's closing line in the warning text color. The
+   box's border and fill are amber over whatever sits behind it, so the page
+   shows through the fill. The editor's live preview draws the section the
+   same way. */
 :is(.library-reader, .cm-live-preview) [data-needs-word-section] {
   margin-block: 8px;
   padding: 12px 14px;
-  border: 1px solid var(--warning-border);
+  border: 1px solid color-mix(in srgb, var(--warning) 35%, transparent);
   border-radius: 10px;
-  background: color-mix(in srgb, var(--warning) 5%, var(--surface-0));
+  background: color-mix(in srgb, var(--warning) 5%, transparent);
 }
 :is(.library-reader, .cm-live-preview) [data-needs-word-section] > :first-child { margin-top: 0; }
 :is(.library-reader, .cm-live-preview) [data-needs-word-section] > :last-child { margin-bottom: 0; }
+/* The item text sits 15 px in: the 5 px dot and a 10 px gap. */
+:is(.library-reader, .cm-live-preview) [data-needs-word-section] ul { padding-left: 15px; margin-block: 0; }
 :is(.library-reader, .cm-live-preview) li[data-needs-word] { position: relative; list-style: none; }
+/* The dot sits at the box's content edge, 9 px under the item's first line
+   top, which centers it on that line's x-height. */
 :is(.library-reader, .cm-live-preview) li[data-needs-word]::before {
   content: "";
   position: absolute;
-  top: 0.6em;
-  left: -16px;
-  width: 8px;
-  height: 8px;
+  top: 9px;
+  left: -15px;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
   background: var(--ink-4);
 }
 :is(.library-reader, .cm-live-preview) li[data-needs-word="open"]::before { background: var(--warning); }
-:is(.library-reader, .cm-live-preview) [data-needs-word-note] { margin-top: 8px; color: var(--warning); font-size: 12.5px; line-height: 1.5; }
+/* The section's own selector outranks the reader's 1.65 line height on
+   every paragraph. */
+:is(.library-reader, .cm-live-preview) [data-needs-word-section] [data-needs-word-note] {
+  margin-top: 10px;
+  color: var(--warning-text);
+  font-size: 13px;
+  line-height: 1.5;
+}

@@ -37,13 +37,13 @@ describe('buildLines', () => {
   it('sizes ATX headings by level and leaves body lines alone', () => {
     const state = stateOf('# One\n## Two\n### Three\n#### Four\n##### Five\n###### Six\n\nBody\n');
     expect(lineClasses(state)).toEqual({
-      1: 'cm-lp-h1', 2: 'cm-lp-h2', 3: 'cm-lp-h3', 4: 'cm-lp-h4', 5: 'cm-lp-h5', 6: 'cm-lp-h6',
+      1: 'cm-lp-h1', 2: 'cm-lp-h2', 3: 'cm-lp-h3', 4: 'cm-lp-h4', 5: 'cm-lp-h5', 6: 'cm-lp-h6', 7: 'cm-lp-gap',
     });
   });
 
   it('sizes a setext heading\'s text lines and leaves its underline at the body size', () => {
     const state = stateOf('Title\nover two\n===\n\nSub\n---\n');
-    expect(lineClasses(state)).toEqual({ 1: 'cm-lp-h1', 2: 'cm-lp-h1', 5: 'cm-lp-h2' });
+    expect(lineClasses(state)).toEqual({ 1: 'cm-lp-h1', 2: 'cm-lp-h1', 4: 'cm-lp-gap', 5: 'cm-lp-h2' });
   });
 
   it('marks quotes, list items by depth, code blocks and rules', () => {
@@ -51,19 +51,51 @@ describe('buildLines', () => {
     expect(lineClasses(state)).toEqual({
       1: 'cm-lp-quote',
       2: 'cm-lp-quote',
-      4: 'cm-lp-li cm-lp-li-1',
-      5: 'cm-lp-li cm-lp-li-2',
-      6: 'cm-lp-li cm-lp-li-1',
+      3: 'cm-lp-gap',
+      4: 'cm-lp-li cm-lp-li-1 cm-lp-li-start',
+      5: 'cm-lp-li cm-lp-li-2 cm-lp-li-start',
+      6: 'cm-lp-li cm-lp-li-1 cm-lp-li-start',
+      7: 'cm-lp-gap',
       8: 'cm-lp-code cm-lp-code-first',
       9: 'cm-lp-code',
       10: 'cm-lp-code cm-lp-code-last',
+      11: 'cm-lp-gap',
       12: 'cm-lp-code cm-lp-code-first cm-lp-code-last',
+      13: 'cm-lp-gap',
       14: 'cm-lp-hr',
     });
   });
 
   it('gives a line in a quoted list both classes', () => {
-    expect(lineClasses(stateOf('> - item\n'))).toEqual({ 1: 'cm-lp-li cm-lp-li-1 cm-lp-quote' });
+    expect(lineClasses(stateOf('> - item\n'))).toEqual({ 1: 'cm-lp-li cm-lp-li-1 cm-lp-li-start cm-lp-quote' });
+  });
+
+  it('marks blank lines between blocks as gaps, and not the first line, the last line or a code block\'s', () => {
+    const state = stateOf('\nText.\n\n\n## Head\n\n```\na\n\nb\n```\n\nEnd.\n');
+    expect(lineClasses(state)).toEqual({
+      3: 'cm-lp-gap',
+      4: 'cm-lp-gap',
+      5: 'cm-lp-h2',
+      6: 'cm-lp-gap',
+      7: 'cm-lp-code cm-lp-code-first',
+      8: 'cm-lp-code',
+      9: 'cm-lp-code',
+      10: 'cm-lp-code',
+      11: 'cm-lp-code cm-lp-code-last',
+      12: 'cm-lp-gap',
+    });
+  });
+
+  it('spaces tight items and leaves a loose list\'s blank line as the gap', () => {
+    const state = stateOf('- one\n  more\n- two\n- three\n\n- four\n');
+    expect(lineClasses(state)).toEqual({
+      1: 'cm-lp-li cm-lp-li-1 cm-lp-li-start',
+      2: 'cm-lp-li cm-lp-li-1 cm-lp-li-gap',
+      3: 'cm-lp-li cm-lp-li-1 cm-lp-li-gap cm-lp-li-start',
+      4: 'cm-lp-li cm-lp-li-1 cm-lp-li-start',
+      5: 'cm-lp-gap',
+      6: 'cm-lp-li cm-lp-li-1 cm-lp-li-start',
+    });
   });
 
   it('styles only the lines inside the ranges it is given', () => {
