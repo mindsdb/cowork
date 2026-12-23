@@ -42,13 +42,13 @@ function avatarColor(email) {
   return AVATAR_COLORS[h % AVATAR_COLORS.length];
 }
 
-/** 16px initials avatar, color hashed from the email (matches the layer's). */
+/** 20px initials avatar, color hashed from the email (matches the layer's). */
 function Avatar({ email }) {
   return (
     <span
-      className="w-[16px] h-[16px] rounded-full shrink-0 flex items-center justify-center
-        text-white text-[8px] font-semibold"
-      style={{ background: avatarColor(email), boxShadow: '0 0 0 0.5px rgba(39,39,42,0.1)' }}
+      className="w-5 h-5 rounded-full ring-1 ring-line shrink-0 flex items-center justify-center
+        text-white text-2xs leading-none font-semibold"
+      style={{ background: avatarColor(email) }}
     >
       {initials(email)}
     </span>

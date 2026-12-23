@@ -100,7 +100,7 @@ body, body[data-theme] {
    about half the orb, above the fill so the listening, working and done
    visuals still show around it. */
 .cw-orb-icon {
-  position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px;
+  position: absolute; inset: 0; margin: auto; width: 26px; height: 26px;
   display: flex; align-items: center; justify-content: center; pointer-events: none;
 }
 .cw-orb-mark {

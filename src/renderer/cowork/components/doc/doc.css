@@ -191,8 +191,8 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
    when they show, and a closed menu can give them the focus back. Unseen, they
    leave clicks to the tab. */
 .doc-tabstrip__item { position: relative; display: flex; align-items: center; flex: 0 0 auto; }
-.doc-tabstrip__item .doc-tab__input { flex: 0 0 auto; width: 16ch; min-height: 30px; padding: 5px 8px; }
-.doc-tabstrip__item:has(.doc-tab__more) :is(.doc-tab, .doc-tab__input) { padding-right: 26px; }
+.doc-tabstrip__item .doc-tab__input { flex: 0 0 auto; width: 16ch; min-height: 30px; padding: var(--space-1) var(--space-2); }
+.doc-tabstrip__item:has(.doc-tab__more) :is(.doc-tab, .doc-tab__input) { padding-right: var(--space-8); }
 .doc-tabstrip__item .doc-tab__more { position: absolute; right: 2px; display: inline-flex; pointer-events: none; }
 .doc-tabstrip__item:is(:hover, :focus-within, [data-menu-open]) .doc-tab__more { opacity: 1; pointer-events: auto; }
 
@@ -375,7 +375,7 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
 .doc-code__text {
   display: block; width: 100%;
   padding: var(--space-3) var(--doc-inset);
-  font-family: var(--font-mono); font-size: 12.5px; line-height: 1.6;
+  font-family: var(--font-mono); font-size: var(--doc-small); line-height: var(--leading-relaxed);
   color: var(--ink); white-space: pre; overflow-x: auto; resize: none;
   tab-size: 2;
 }
@@ -388,7 +388,7 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
 .doc-code__hl {
   position: absolute; inset: 0; margin: 0; overflow: hidden; pointer-events: none;
   padding: var(--space-3) var(--doc-inset);
-  font-family: var(--font-mono); font-size: 12.5px; line-height: 1.6;
+  font-family: var(--font-mono); font-size: var(--doc-small); line-height: var(--leading-relaxed);
   color: var(--ink); white-space: pre; tab-size: 2;
 }
 /* Tailwind's preflight gives <code> its own font; the layer's metrics must win. */
@@ -416,7 +416,7 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
 .doc-diagram img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
 .doc-diagram__error { border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--doc-code-bg); padding: var(--space-3) var(--doc-inset); }
 .doc-diagram__error p { margin: 0; padding-right: 180px; color: var(--danger-text); font-size: var(--doc-small); }
-.doc-diagram__error pre { margin: var(--space-2-5) 0 0; overflow-x: auto; font-family: var(--font-mono); font-size: 12.5px; line-height: 1.6; color: var(--ink); }
+.doc-diagram__error pre { margin: var(--space-2-5) 0 0; overflow-x: auto; font-family: var(--font-mono); font-size: var(--doc-small); line-height: var(--leading-relaxed); color: var(--ink); }
 
 /* A pane too narrow for both names shows the switch's icons only. */
 @container (max-width: 470px) {

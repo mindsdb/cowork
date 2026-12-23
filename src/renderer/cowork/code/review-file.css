@@ -8,7 +8,7 @@
 .code-diff-line__spacer { min-height: 22px; }
 .code-diff-line__number { min-height: 22px; padding: 0 var(--space-1); display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-1); border: 0; border-right: 1px solid var(--line); background: transparent; color: var(--ink-4); cursor: pointer; font: inherit; user-select: none; }
 .code-diff-line__number:hover { color: var(--ink-2); background: var(--surface-2); }
-.code-diff-line code { padding: 3px 9px; white-space: pre; color: inherit; font: inherit; }
+.code-diff-line code { align-self: center; padding: var(--space-0-5) var(--space-2); white-space: pre; color: inherit; font: inherit; }
 
 .code-file-review { border-top: 1px solid var(--line); background: var(--surface); }
 .code-file-review__toolbar { min-height: 38px; padding: var(--space-1) var(--space-2) var(--space-1) var(--space-2-5); display: flex; align-items: center; gap: var(--space-2); }

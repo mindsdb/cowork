@@ -1544,7 +1544,7 @@ body[data-theme="dark"] .btn.danger-solid:focus-visible {
    negative tracking stacked into cramped display type. Now on the "loose" scale —
    near-neutral, only a whisper of tightening at the top, H3 sits at 0.
    Operable text (=0) is unaffected. */
-.s-display     { font-family: var(--font-sans); font-size: 44px;   line-height: 1.05; letter-spacing: -0.010em; font-weight: 600; color: var(--ink); }
+.s-display     { font-family: var(--font-sans); font-size: var(--text-3xl); line-height: 1.05; letter-spacing: -0.010em; font-weight: 600; color: var(--ink); }
 .s-h1          { font-family: var(--font-sans); font-size: var(--text-2xl); line-height: 1.15; letter-spacing: -0.007em; font-weight: 600; color: var(--ink); }
 .s-h2          { font-family: var(--font-sans); font-size: var(--text-xl);  line-height: 1.2;  letter-spacing: -0.004em; font-weight: 600; color: var(--ink); }
 .s-h3          { font-family: var(--font-sans); font-size: var(--text-lg);  line-height: 1.3;  letter-spacing: 0;        font-weight: 600; color: var(--ink); }

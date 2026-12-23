@@ -631,69 +631,68 @@ function ApiKeyInput({ value, onChange, placeholder, disabled, revealName }) {
         : t('apiKey.copy');
 
   return (
-    <div className="relative">
-      <Input
-        variant="mono"
-        type={show ? 'text' : 'password'}
-        value={showSentinelAsMask ? '' : v}
-        onChange={(next) => onInput(next)}
-        placeholder={showSentinelAsMask ? '••••••••••••••••' : (placeholder || '••••••••••••••••••')}
-        disabled={disabled}
-        autoComplete="off"
-        spellCheck={false}
-        aria-label={revealName ? t('apiKey.namedAriaLabel', { name: revealName }) : t('apiKey.ariaLabel')}
-        style={{ paddingRight: 108 }}
-      />
-      <div className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex items-center gap-0.5">
-        <span className="relative inline-flex">
-          <Tooltip content={copyHint}>
-            <Button variant="subtle" size="sm" icon
-              onClick={onCopy}
-              onBlur={() => { if (copyState === 'failed') setCopyState('idle'); }}
-              disabled={!canCopy}
-              title={!canCopy ? copyHint : undefined}
-              aria-label={copyState === 'copied' ? t('apiKey.copiedAriaLabel') : t('apiKey.copyAriaLabel')}
+    <Input
+      variant="mono"
+      type={show ? 'text' : 'password'}
+      value={showSentinelAsMask ? '' : v}
+      onChange={(next) => onInput(next)}
+      placeholder={showSentinelAsMask ? '••••••••••••••••' : (placeholder || '••••••••••••••••••')}
+      disabled={disabled}
+      autoComplete="off"
+      spellCheck={false}
+      aria-label={revealName ? t('apiKey.namedAriaLabel', { name: revealName }) : t('apiKey.ariaLabel')}
+      trailing={
+        <span className="inline-flex items-center gap-0.5">
+          <span className="relative inline-flex">
+            <Tooltip content={copyHint}>
+              <Button variant="subtle" size="sm" icon
+                onClick={onCopy}
+                onBlur={() => { if (copyState === 'failed') setCopyState('idle'); }}
+                disabled={!canCopy}
+                title={!canCopy ? copyHint : undefined}
+                aria-label={copyState === 'copied' ? t('apiKey.copiedAriaLabel') : t('apiKey.copyAriaLabel')}
+              >
+                {copyState === 'copied' ? Ico.check(14) : Ico.copy(14)}
+              </Button>
+            </Tooltip>
+            {(copyState === 'copied' || copyState === 'failed') && (
+              <span
+                role="status"
+                aria-live="polite"
+                className={`absolute bottom-[calc(100%+6px)] left-1/2 py-1 px-2 text-xs font-semibold tracking-[0.04em] uppercase bg-surface-3 border border-solid rounded-md whitespace-nowrap pointer-events-none shadow-sh-2 z-[5] ${copyState === 'failed'
+                  ? 'text-danger border-[color-mix(in_srgb,var(--danger)_45%,transparent)]'
+                  : 'text-accent border-[color-mix(in_srgb,var(--accent)_45%,transparent)]'}`}
+                style={{
+                  // 'copied' pops in, holds, fades on its own 1.5s clock. 'failed'
+                  // only pops in and holds — it's cleared by state (next attempt
+                  // or blur), not by the animation, so it stays legible.
+                  animation: copyState === 'failed' ? 'failed-pop var(--dur-layout) ease forwards' : 'copied-pop 1.5s ease forwards',
+                }}
+              >{copyState === 'failed' ? t('apiKey.copyFailed') : t('apiKey.copied')}</span>
+            )}
+          </span>
+          <Tooltip content={show ? t('apiKey.hide') : (revealing ? t('apiKey.revealing') : t('apiKey.reveal'))}>
+            <Button variant={show ? "tinted" : "subtle"} size="sm" icon
+              onClick={onToggleShow}
+              disabled={revealing}
+              aria-label={show ? t('apiKey.hide') : t('apiKey.reveal')}
+              aria-pressed={show}
             >
-              {copyState === 'copied' ? Ico.check(14) : Ico.copy(14)}
+              {show ? Ico.eyeOff(14) : Ico.eye(14)}
             </Button>
           </Tooltip>
-          {(copyState === 'copied' || copyState === 'failed') && (
-            <span
-              role="status"
-              aria-live="polite"
-              className={`absolute bottom-[calc(100%+6px)] left-1/2 py-1 px-2 text-xs font-semibold tracking-[0.04em] uppercase bg-surface-3 border border-solid rounded-md whitespace-nowrap pointer-events-none shadow-sh-2 z-[5] ${copyState === 'failed'
-                ? 'text-danger border-[color-mix(in_srgb,var(--danger)_45%,transparent)]'
-                : 'text-accent border-[color-mix(in_srgb,var(--accent)_45%,transparent)]'}`}
-              style={{
-                // 'copied' pops in, holds, fades on its own 1.5s clock. 'failed'
-                // only pops in and holds — it's cleared by state (next attempt
-                // or blur), not by the animation, so it stays legible.
-                animation: copyState === 'failed' ? 'failed-pop var(--dur-layout) ease forwards' : 'copied-pop 1.5s ease forwards',
-              }}
-            >{copyState === 'failed' ? t('apiKey.copyFailed') : t('apiKey.copied')}</span>
-          )}
+          <Tooltip content={t('apiKey.clearTooltip')}>
+            <Button variant="subtle" size="sm" icon
+              onClick={onClearField}
+              disabled={!hasValue}
+              aria-label={t('apiKey.clearAriaLabel')}
+            >
+              {Ico.close(14)}
+            </Button>
+          </Tooltip>
         </span>
-        <Tooltip content={show ? t('apiKey.hide') : (revealing ? t('apiKey.revealing') : t('apiKey.reveal'))}>
-          <Button variant={show ? "tinted" : "subtle"} size="sm" icon
-            onClick={onToggleShow}
-            disabled={revealing}
-            aria-label={show ? t('apiKey.hide') : t('apiKey.reveal')}
-            aria-pressed={show}
-          >
-            {show ? Ico.eyeOff(14) : Ico.eye(14)}
-          </Button>
-        </Tooltip>
-        <Tooltip content={t('apiKey.clearTooltip')}>
-          <Button variant="subtle" size="sm" icon
-            onClick={onClearField}
-            disabled={!hasValue}
-            aria-label={t('apiKey.clearAriaLabel')}
-          >
-            {Ico.close(14)}
-          </Button>
-        </Tooltip>
-      </div>
-    </div>
+      }
+    />
   );
 }
 

@@ -53,17 +53,18 @@
 }
 .code-repository-row > label {
   display: flex;
-  gap: var(--space-3);
+  gap: var(--space-2);
   align-items: center;
   flex: 1;
   min-width: 0;
   cursor: pointer;
 }
 .code-repository-row input {
+  margin: 0;
   accent-color: var(--accent);
   flex-shrink: 0;
-  width: 15px;
-  height: 15px;
+  width: var(--space-4);
+  height: var(--space-4);
 }
 .code-repository-row label > span {
   min-width: 0;
@@ -234,7 +235,8 @@
     flex-wrap: wrap;
   }
   .code-repository-base {
-    margin-left: 27px;
+    /* Align with the label after its checkbox and gap. */
+    margin-left: var(--space-6);
     max-width: 100%;
   }
   .code-repository-summary {

@@ -121,7 +121,7 @@ body[data-skin="8bit"] .browser-panel__blank-input { border: 2px solid var(--ink
 }
 /* A phone's viewer: Reload and the address only, rounder and 16px. */
 @media (pointer: coarse) and (max-width: 767px) {
-  .browser-panel__ghostbar { padding: 6px 52px 6px 8px; }
+  .browser-panel__ghostbar { padding: var(--space-1-5) calc(36px + 2 * var(--space-2)) var(--space-1-5) var(--space-2); }
   .browser-panel__ghost-button:nth-child(-n+2) { display: none; }
   .browser-panel__ghost-button { width: 36px; height: 36px; border-radius: var(--r-pill); }
   .browser-panel__ghost-address { height: 36px; border-radius: var(--r-pill); padding: 0 var(--space-3); font-size: 16px; }
@@ -166,9 +166,9 @@ body[data-skin="8bit"] .browser-panel.is-docked { border-bottom: 2px solid var(-
 /* The note stays on a phone's open pane, so the person knows where what they
    type goes before they type; only the folded bar has no room for it. */
 .browser-panel.is-docked.is-collapsed .browser-panel__note { display: none; }
-.browser-panel.is-docked:not(.is-collapsed) .browser-panel__address { margin: 6px 52px 6px 8px; height: 36px; }
+.browser-panel.is-docked:not(.is-collapsed) .browser-panel__address { margin: var(--space-1-5) calc(36px + 2 * var(--space-2)) var(--space-1-5) var(--space-2); height: 36px; }
 .browser-panel__dock-min {
-  position: absolute; z-index: 2; top: calc(env(safe-area-inset-top, 0px) + 6px); right: 8px;
+  position: absolute; z-index: 2; top: calc(env(safe-area-inset-top, 0px) + var(--space-1-5)); right: var(--space-2);
   display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0;
   border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface); color: var(--ink-2); cursor: pointer;
 }

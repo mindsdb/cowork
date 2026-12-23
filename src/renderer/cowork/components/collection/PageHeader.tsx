@@ -90,7 +90,7 @@ export function PageHeader({
       return (
         <header className="flex flex-col gap-1.5 shrink-0 min-w-0 pb-5 pt-[max(var(--space-4),var(--titlebar-safe-top,0px))]">
           {/* The crumb's own inline padding lines its text up with the title. */}
-          <nav aria-label={t('collection.breadcrumb')} className="flex min-w-0 pl-[26px] pr-8 max-sm:pl-2.5 max-sm:pr-4">{trail}</nav>
+          <nav aria-label={t('collection.breadcrumb')} className="flex min-w-0 px-8 -ml-1.5 max-sm:px-4">{trail}</nav>
           <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 min-w-0 px-8 max-sm:px-4">
             <div className="min-w-0 flex-[1_1_18rem] flex flex-col gap-1">
               <h1 className="s-h1 m-0 text-ink [overflow-wrap:anywhere]">{title}</h1>

@@ -1126,7 +1126,7 @@ export default function HomeView({
         // narrower panes, and longer languages and the plan offer widen them.
         <div
           role="status"
-          className="absolute top-[52px] left-1/2 -translate-x-1/2 z-10 max-w-[calc(100%-32px)] flex items-center gap-2 w-max rounded-lg border border-line bg-surface-2 pl-4 pr-1.5 py-1 text-sm text-ink-2 shadow-sm"
+          className="absolute top-16 left-1/2 -translate-x-1/2 z-10 max-w-[calc(100%-32px)] flex items-center gap-2 w-max rounded-lg border border-line bg-surface-2 pl-4 pr-1.5 py-1 text-sm text-ink-2 shadow-sm"
         >
           <span className="min-w-0">{t('home.signupWelcome.fromDesktop', { product: productName('Cowork') })}</span>
           <Button variant="subtle" size="xxs" icon
@@ -1147,12 +1147,9 @@ export default function HomeView({
         )}
         {topShortcuts}
       </div>
-      {/* Deliberate exception to the .s-* ladder. This is the home hero, and
-          the ladder has no rung between s-h1 (28px) and s-display (44px): 28px
-          is dwarfed by the 42px orb, 44px wraps to two lines in the 640px
-          column. So it sits at a bespoke 36px (text-3xl), balanced against the
-          orb. Always flex-start — the orb stays at its REST flow position
-          (ml -58) and moves via translateX during boot. */}
+      {/* The orb stays at its rest position beside the greeting and moves
+          via translateX during boot. Its negative margin offsets its width
+          plus the gap so the text starts at the composer edge. */}
       <h1 hidden={showMobileGrid} className="home-greeting-row font-[family-name:var(--font-display)] text-3xl font-semibold tracking-[-0.004em] text-strong mt-0 mx-0 mb-6 w-full max-w-[var(--composer-max-width,640px)] flex items-center gap-4 justify-start">
         <span
           ref={orbRef}
