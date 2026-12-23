@@ -1,9 +1,11 @@
-/* Code mode's terminals draw at 12.5 px. */
+/* CodingTerminal.jsx, the terminal of a saved Claude Code task, draws at 12.5 px. */
 export const CODE_TERMINAL_FONT_SIZE = 12.5;
-/* Factory's terminals, a user's tab and an agent's Terminal, draw at 13 px. */
+/* Every TerminalView draws at 13 px: a user's tab, an agent's Terminal and Code
+   mode's terminals. */
 export const FACTORY_TERMINAL_FONT_SIZE = 13;
-/* xterm's lineHeight multiplies the font's own line, 17 px for JetBrains Mono
-   at 13 px, so 1.22 draws rows about 21 px tall, 1.6 times the font size. */
+/* The row height of a user's tab and an agent's Terminal. xterm's lineHeight
+   multiplies the font's own line, 17 px for JetBrains Mono at 13 px, so 1.22
+   draws rows about 21 px tall, 1.6 times the font size. */
 export const FACTORY_TERMINAL_LINE_HEIGHT = 1.22;
 
 const FALLBACK_MONO = 'ui-monospace, Menlo, monospace';
