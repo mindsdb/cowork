@@ -14,7 +14,7 @@ vi.mock('../../../platform/host', () => ({ host: { keepScreenAwake } }));
 
 import { startVoiceSession } from '../../api';
 import {
-  ABANDONED_CONNECT_MS, BARGE_CONFIRM_MS, BARGE_HOLD_MS, BARGE_LEVEL, createBargeIn, ANALYZE_MAX_MS, CUT_OFF_CLOSE_MS, AWAY_MS, FOLD_MS, IDLE_MS, LINGER_MS, MAX_SPOKEN_CHARS, STOP_SETTLE_MS, callTiming, keepsScreenOn, levelOf, useVoiceCall, voiceCallRunning, voiceStartFailure, REPEAT_MS, requestFor, freshPending, claimsScreenAction, undelegatedRequest, SCREEN_CLAIM_RULE,
+  ABANDONED_CONNECT_MS, BARGE_CONFIRM_MS, BARGE_HOLD_MS, BARGE_LEVEL, createBargeIn, ANALYZE_MAX_MS, CUT_OFF_CLOSE_MS, AWAY_MS, FOLD_MS, IDLE_MS, LINGER_MS, MAX_SPOKEN_CHARS, STOP_SETTLE_MS, callTiming, keepsScreenOn, levelOf, useVoiceCall, voiceCallRunning, voiceStartFailure, REPEAT_MS, requestFor, freshPending, claimsScreenAction, bareAcknowledgement, ACK_WAIT_MS, undelegatedRequest, SCREEN_CLAIM_RULE,
 } from './useVoiceCall';
 
 class FakeChannel {
@@ -221,6 +221,36 @@ describe('a voice call', () => {
     // The rule for the whole call went with the greeting.
     expect(JSON.stringify(peer.channel.sent)).toContain('Never say you did, are doing, or are showing anything on the screen');
     expect(SCREEN_CLAIM_RULE).toMatch(/pieces/);
+  });
+  // The owner's 02:36 call (made-up names): a look said "I see it: acmehub_daily_stats is in your sidebar", the person
+  // said "Click that", and the voice said only "Sure." with nothing handed over for 30 s. Handed over from here.
+  it('replay 02:36: a bare acknowledgement with no hand-over after it hands the request over', async () => {
+    const onAsk = vi.fn().mockResolvedValueOnce('Yes, I see it: acmehub_daily_stats is in your sidebar.').mockResolvedValueOnce('acmehub_daily_stats is open.');
+    await started({ onAsk, context: () => '' });
+    act(() => {
+      peer.channel.emit({ type: 'session.started' });
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Do you see AcmeHub Daily Stats?' });
+      peer.channel.emit({ type: 'session.delegation.created', delegation: { id: 'item_l', target: 'client' } });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+    expect(onAsk).toHaveBeenCalledTimes(1);
+    act(() => {
+      peer.channel.emit({ type: 'session.output_transcript.delta', delta: 'Yes, I see it: acmehub_daily_stats is in your sidebar.' });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(4000); });
+    act(() => {
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Click that' });
+      peer.channel.emit({ type: 'session.output_transcript.delta', delta: 'Sure.' });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(ACK_WAIT_MS + 3000); });
+    expect(onAsk).toHaveBeenCalledTimes(2);
+    expect(onAsk.mock.calls[1][0]).toBe('Click that');
+    // An acknowledgement isn't a claim: no correction is sent.
+    expect(peer.channel.sent.some((e) => e.type === 'session.thinking.append' && /nothing on the screen was done yet/.test(e.content))).toBe(false);
+  });
+  it('a bare acknowledgement is only that', () => {
+    for (const line of ['Sure.', 'Okay.', 'On it!', 'Okay, on it.', 'Yeah.', 'Mm.', 'Claro.', 'Got it.']) expect(bareAcknowledgement(line), line).toBe(true);
+    for (const line of ['Sure, which channel?', "Okay, I'll open it.", 'Slack is up.', '']) expect(bareAcknowledgement(line), line).toBe(false);
   });
   it('what counts as a screen claim, and what is a request still owed', () => {
     for (const line of ["I'm showing the Acme daily stats channel.", "I've opened it.", 'Slack is up.', 'Opened #general.', 'I clicked Send.']) expect(claimsScreenAction(line), line).toBe(true);

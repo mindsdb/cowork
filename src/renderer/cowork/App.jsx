@@ -952,7 +952,7 @@ function AppCore() {
     context: () => callContextRef.current?.() || '',
     recap: () => computerRecapRef.current,
     // What the person heard, every line, for the operator: "what did you just say?", and no repeats.
-    onSaid: (line) => noteSpoken(voiceHistoryRef.current, line),
+    onSaid: (line) => { noteSpoken(voiceHistoryRef.current, line); computerTasksRef.current?.said?.(line); },
     // Work running for the call: a quiet call hangs up and calls back once it's done.
     busy: () => callWorkRef.current.busy(),
     // A computer task runs: the call keeps listening, so the person can change it, ask, or stop it.

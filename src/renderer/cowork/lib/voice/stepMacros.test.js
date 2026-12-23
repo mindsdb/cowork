@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { STEP_MACROS, WIDGET_MACROS, META_MACROS, check, createStepMemory, eventOpen, joinHighlighted, joinSpelled, placeShown, matchName, paletteOpen, resolvePick, runStep, screenFromGiven, soundKey, terminalRunning, widgetLabel } from './stepMacros';
+import { STEP_MACROS, WIDGET_MACROS, META_MACROS, check, createStepMemory, eventOpen, joinHighlighted, joinSpelled, nameFit, nameJoined, nameKey, nameTokens, placeShown, sameName, matchName, paletteOpen, resolvePick, runStep, screenFromGiven, soundKey, terminalRunning, widgetLabel } from './stepMacros';
 
 const CONTRACT = JSON.parse(readFileSync(join(__dirname, '../../../../../tests/voice-computer/recorded/step_macros.json'), 'utf8'));
 
@@ -140,6 +140,37 @@ describe('safety and saying only what was seen', () => {
     expect(joinHighlighted(['Mint team', 'Other'], 'Mi')).toEqual(['Mint team', 'Other']);
     expect(placeShown({ window: 'acmehub-daily-stats (Channel) - Example Co - Slack', elements: [] }, 'Acme Hub daily stats channel')).toBe(true);
     expect(placeShown({ window: 'Dana Example (DM) - Example Co - Slack', elements: [] }, 'Acme Hub daily stats')).toBe(false);
+  });
+  // The shared name rule, as the server's voice_step name_key / same_name has it.
+  it('one name however it is joined: the server\'s name key', () => {
+    expect(nameJoined('acmehub_daily_stats')).toBe('acmehubdailystats');
+    for (const said of ['AcmeHub Daily Stats', 'Acme Hub daily stats', 'acmehub-daily-stats', 'acmehub.daily/stats', '#acmehub_daily_stats', 'acmehub·daily·stats', 'acmehub_daily_stats (Channel)', 'Ácmehub  daily stats']) {
+      expect(sameName(said, 'acmehub_daily_stats'), said).toBe(true);
+      expect(nameFit(said, 'acmehub_daily_stats'), said).toBeGreaterThanOrEqual(0.99);
+    }
+    expect(nameTokens("Dana's room - !")).toEqual(["dana's", 'room']);
+    expect(nameKey('@Straße_Team (Private channel)')).toBe('strasse team');
+    expect(sameName('', '')).toBe(false);
+    expect(sameName('acmehub daily', 'acmehub_daily_stats')).toBe(false);
+    expect(placeShown({ window: 'acmehub_daily_stats (Channel) - Example Co - Slack', elements: [] }, 'AcmeHub Daily Stats')).toBe(true);
+    expect(check('open_place', { name: 'AcmeHub Daily Stats' }, { results: [{ status: 'done' }] }, { elements: [] }, { window: 'Slack', elements: [{ role: 'heading', name: '# acmehub_daily_stats' }] }, {}).ok).toBe(true);
+  });
+  // The owner's 02:36 call (made-up names): "go to AcmeHub Daily Stats" with "acmehub_daily_stats" in the sidebar.
+  it('replay 02:36: a place in the sidebar by the same name is clicked there, never looked up in the switcher', async () => {
+    const world = { open: 'inbound-leads' };
+    const see = async () => ({ app: 'Slack', window: `${world.open} (Channel) - Example Co - Slack`, elements: [
+      { n: 1, role: 'row', name: 'inbound-leads', area: 'sidebar' }, { n: 2, role: 'row', name: 'acmehub_daily_stats', area: 'sidebar' }], windows: [] });
+    const acts = [];
+    // A row press that doesn't open it (the call: the row took the press and nothing changed); a pointer click does.
+    const act = vi.fn(async (actions) => { acts.push(...actions); for (const a of actions) if (a.kind === 'pointer.click' && a.target?.label) world.open = a.target.label; return { results: actions.map((a) => ({ id: a.id, status: 'done' })) }; });
+    for (const pick of [{ macro: 'name_lookup', params: { heard: 'AcmeHub Daily Stats' } }, { macro: 'open_place', params: { name: 'AcmeHub Daily Stats', via: 'memory' } }]) {
+      world.open = 'inbound-leads'; acts.length = 0;
+      const res = await runStep(pick, { memory: createStepMemory(), see, act, os: 'mac', app: 'Slack' });
+      expect(res, pick.macro).toMatchObject({ ok: true });
+      expect(acts.some((a) => a.kind === 'key.shortcut' || a.kind === 'key.type'), pick.macro).toBe(false);
+      expect(acts[0]).toMatchObject({ kind: 'element.press', target: { label: 'acmehub_daily_stats' } });
+      expect(acts.at(-1)).toMatchObject({ kind: 'pointer.click', target: { label: 'acmehub_daily_stats' } });
+    }
   });
   it('a delete asked about names the one item on screen the words point to, by its own name', async () => {
     const w = chat('');

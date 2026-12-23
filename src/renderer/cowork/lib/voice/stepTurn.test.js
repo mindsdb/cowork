@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { composedInput, createStepTurns, stepStuck } from './stepTurn';
+import { composedInput, createStepTurns, namedBefore, stepStuck } from './stepTurn';
 import { createComputerTasks, namesPlaceInside, withInputs } from './computerTasks';
 import { appsAsked } from './intent';
 import { nameFit, nameFromInstruction, opensHelp, runStep, createStepMemory } from './stepMacros';
@@ -291,6 +291,25 @@ describe('step-by-step mode in a call (COWORK_VOICE_STEP_MODE)', () => {
     nav.mockClear();
     await tasks.operate({ goal: 'Open the general channel', app: 'Slack' });
     expect(nav.mock.calls.some(([op]) => op === 'attention')).toBe(false);
+  });
+  // The owner's 02:36 call (made-up names): the look said "I see it: acmehub_daily_stats is in your sidebar", then
+  // "Click that". Nothing pointed at: "that" is what the voice's last line named, clicked by its label as seen.
+  it('replay 02:36: "click that" after a look clicks what the look named', async () => {
+    const screen = { app: 'Slack', elements: [{ role: 'row', name: 'inbound-leads' }, { role: 'row', name: 'acmehub_payments' }, { role: 'row', name: 'acmehub_daily_stats' }] };
+    const line = 'Yes, I see it: acmehub_daily_stats is in your sidebar, four below inbound-leads and just under acmehub_payments.';
+    expect(namedBefore('Click that', line, screen)).toEqual({ name: 'acmehub_daily_stats', role: 'row', app: 'Slack' });
+    expect(namedBefore('Click inbound leads', line, screen)).toBeNull();
+    expect(namedBefore('what is that', line, screen)).toBeNull();
+    const clicked = [];
+    const nav = vi.fn(async (op, args) => {
+      if (op === 'plan_given') return { given: { stage: { app: 'Slack', window: 'inbound-leads (Channel) - Example Co - Slack', elements: screen.elements.map((e, i) => ({ n: i + 1, role: e.role, label: e.name })) }, windows: [] } };
+      if (op === 'run_actions') { clicked.push(...args.actions.map((a) => a.target?.label)); return { results: args.actions.map((a) => ({ id: a.id, status: 'done' })) }; }
+      return { ok: true };
+    });
+    const step = vi.fn(async () => ({ macro: 'click', params: { label: 'that' } }));
+    await createStepTurns({ nav, step })('Click that', 'Slack', { lastLine: line });
+    expect(step.mock.calls[0][0].context.pointed).toEqual({ name: 'acmehub_daily_stats', role: 'row', app: 'Slack' });
+    expect(clicked).toContain('acmehub_daily_stats');
   });
   it('creating a channel is asked once, then its control pressed', async () => {
     const act = vi.fn(async (actions) => ({ results: actions.map((a) => ({ id: a.id, status: 'done' })) }));

@@ -5,7 +5,7 @@
  * run_actions to act in front of the person, widget_op for our widgets. A pick of `anton` (more than one step), or
  * no answer from the server, hands the turn back to today's path (null).
  */
-import { actionableElements, createStepMemory, placeShown, runStep, screenFromGiven } from './stepMacros.js';
+import { actionableElements, createStepMemory, nameJoined, nameKey, placeShown, runStep, screenFromGiven } from './stepMacros.js';
 
 /**
  * deps: {nav(op, args), step(body) -> pick | {unavailable}, os: 'mac' | 'win', callSince() -> number, log?}; the live
@@ -41,25 +41,56 @@ export function composedInput(inputs) {
   return key ? inputs[key].trim() : '';
 }
 
+const REFERS = /\b(?:that|this|it|that one|this one|there)\b/i;
+/** The control a line of the voice's named, for a request that refers back to it ("click that"): the one named
+ *  first in the line, by the shared name key (null when the request names its own, or the line names none). */
+export function namedBefore(text, line, screen = {}) {
+  const said = String(text || '');
+  if (!line || !REFERS.test(said) || !ACTS.test(said)) return null;
+  // The request's own words name a control: that's no reference back.
+  const own = said.replace(REFERS, ' ').replace(ACTS, ' ').replace(/\b(?:on|the|please|now|it|to|in)\b/gi, ' ');
+  const lineKey = ` ${nameKey(line)} `;
+  const joinedLine = nameJoined(line);
+  let best = null;
+  for (const e of screen.elements || []) {
+    const name = String(e.name || '').trim();
+    if (!name || !/button|link|menu|row|tab|cell|item|option/i.test(e.role || '')) continue;
+    const key = nameKey(name);
+    if (key.length < 4) continue;
+    const at = lineKey.indexOf(` ${key} `);
+    const pos = at >= 0 ? at : (key.includes(' ') ? -1 : joinedLine.indexOf(nameJoined(name)));
+    if (pos < 0) continue;
+    if (!best || pos < best.pos || (pos === best.pos && key.length > best.key.length)) best = { pos, key, name, role: e.role || '' };
+  }
+  if (!best || nameKey(own).length > 3) return null;
+  return { name: best.name.slice(0, 120), role: String(best.role).slice(0, 40), app: String(screen.app || '').slice(0, 80) };
+}
+
 export function createStepTurns({ nav, step, os = 'mac', callSince = () => 0, log = null, newMemory = createStepMemory, observe = null, consult = null, consultOutcome = null, say = null }) {
   let memory = newMemory();
   let since = null;
   // This instruction's id: the server consults once per instruction.
   let instructionId = '';
   const see = async (app = '') => screenFromGiven(await Promise.resolve(nav('plan_given', { app })).catch(() => null));
-  return async function stepTurn(text, app = '', { inputs = null, pointed = null } = {}) {
+  return async function stepTurn(text, app = '', { inputs = null, pointed: pointedAt = null, lastLine = '' } = {}) {
     // One memory per call.
     const call = callSince();
     if (call !== since) { memory = newMemory(); since = call; }
     const view = await Promise.resolve(nav('plan_given', { app })).catch(() => null);
     if (!view?.given) return null;
-    const asked = memory.request(String(text || '').slice(0, 1000), screenFromGiven(view));
+    const shown = screenFromGiven(view);
+    // Nothing pointed at, and "that" refers to what the voice just named ("I see it: acmehub_daily_stats is in your
+    // sidebar"): the control it named, as seen.
+    const pointed = pointedAt || namedBefore(text, lastLine, shown);
+    const asked = memory.request(String(text || '').slice(0, 1000), shown);
     // What they pointed at as they said it ("this one"): the picker acts on it.
     if (pointed) asked.context = { ...asked.context, pointed };
     let pick = await Promise.resolve(step(asked)).catch(() => null);
     // A pointing request the picker only asked about, or looked at: the control pointed at is pressed (a press main
     // holds for a yes still asks first).
-    if (pointed && ACTS.test(String(text || '')) && (!pick || ['ask', 'none', 'look', 'anton'].includes(pick.macro) || pick.unavailable)
+    // A click on the word itself ("that") is the same.
+    const onlyWord = pick?.macro === 'click' && /^(?:that|this|it|that one|this one|there)$/.test(nameKey(pick.params?.label));
+    if (pointed && ACTS.test(String(text || '')) && (!pick || ['ask', 'none', 'look', 'anton'].includes(pick.macro) || pick.unavailable || onlyWord)
       && /button|link|menu|row|tab|cell/i.test(pointed.role || '')) pick = { macro: 'click', params: { label: pointed.name }, by: 'pointed' };
     if (!pick || pick.unavailable || pick.error || !pick.macro || pick.macro === 'anton') {
       log?.({ intent: 'step_mode', handed: true, macro: pick?.macro ?? null });

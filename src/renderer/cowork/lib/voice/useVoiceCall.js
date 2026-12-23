@@ -103,6 +103,13 @@ export function requestFor(heard, now) {
 const SCREEN_CLAIM = /\b(?:i(?:'|\u2019)?m|i am|i(?:'|\u2019)?ve|i have|i)\s+(?:now\s+|just\s+)?(?:showing|opened|opening|clicked|clicking|switched|switching|moved|moving|went|going\s+to|gone\s+to|brought|bringing|pulled|pulling|navigat\w+|search(?:ed|ing)|found|finding|typed|typing|selected|selecting|created|creating|scrolled|scrolling|closed|closing)\b|\b(?:is|are)\s+(?:now\s+)?(?:open|opened|up|showing|on (?:the )?screen)\b|^(?:opened|showing|switched to|here(?:'|\u2019)s)\b/i;
 /** Whether a line of the voice's says it did something on the screen. */
 export const claimsScreenAction = (line) => SCREEN_CLAIM.test(String(line || '').trim());
+/* The owner's 02:36 call: "Click that" got "Sure." and nothing for 30 s. A bare acknowledgement is no hand-over: with
+   the person's request not handed over a moment after it, the request is handed over from here. */
+const BARE_ACK = /^(?:(?:sure|okay|ok|on it|yeah|yes|yep|right|got it|alright|all right|will do|mm+|hmm+|uh[- ]huh|claro|vale|s[ií]|de acuerdo|entendido|listo)[\s.,!]*){1,3}$/i;
+/** Whether a line of the voice's is only an acknowledgement ("Sure.", "Okay, on it."). */
+export const bareAcknowledgement = (line) => BARE_ACK.test(String(line || '').trim());
+// How long a bare acknowledgement waits for the voice's own hand-over before one is made from here.
+export const ACK_WAIT_MS = 2000;
 /* Words that make a request of the screen (fragments joined: "in Slack, find the channel … stats"). */
 const REQUEST_WORDS = /\b(?:open|go|find|show|search|look|create|make|send|click|press|type|write|switch|close|move|put|bring|pull|check|start|join|call|reply|scroll|select|pick|add|delete|remove|tell|abre|ve|busca|muestra|crea|cierra|pon|escribe)\b/i;
 /** The person's words heard after `since` (the last hand-over), joined; '' when none, or when they ask nothing. */
@@ -615,13 +622,13 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
 
   /* A request the voice didn't hand over (pieces said while it spoke, or a line that claims what nothing did): handed
      over from here, and its answer said as an instruction (no delegation to answer in). */
-  const delegateHere = useCallback((asking, request, { correct = '' } = {}) => {
+  const delegateHere = useCallback((asking, request, { correct = '', acked = '' } = {}) => {
     if (!asking || call.current !== asking || !request) return;
     delegatedAt.current = Date.now();
     clearTimeout(fragmentTimer.current);
     heard.current.pending = '';
     heard.current.parts = [];
-    onSpeechLogRef.current?.({ event: 'delegation', request, source: correct ? 'unbacked_claim' : 'fragments' });
+    onSpeechLogRef.current?.({ event: 'delegation', request, source: correct ? 'unbacked_claim' : acked ? 'bare_ack' : 'fragments' });
     if (correct) send({ type: 'session.thinking.append', event_id: eventId('unbacked'), delegation_id: null, content: `You said "${correct.slice(0, 200)}", but nothing on the screen was done yet: never say you did something on the screen that no result told you. It is being done now; say only the result when it comes.` });
     const reply = (kind, content, item = {}) => speak(asking, { type: 'session.instructions.append', kind, content, source: `delegation-${kind}`, priority: P2, retry: false, ...item });
     void answerRef.current(asking, request, false, reply);
@@ -634,13 +641,14 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     responseWords.current.delete(done.id);
     if (!owner || call.current !== owner || !undelegatedRequest(heard.current.parts, delegatedAt.current)) return;
     const claim = claimsScreenAction(words);
-    if (!claim && !String(done.source || '').startsWith('delegation-')) return;
+    const ack = !claim && bareAcknowledgement(words);
+    if (!claim && !ack && !String(done.source || '').startsWith('delegation-')) return;
     clearTimeout(fragmentTimer.current);
     // A hand-over of the voice's own can land just after its line: given that long first.
     fragmentTimer.current = setTimeout(() => {
       const still = undelegatedRequest(heard.current.parts, delegatedAt.current);
-      if (still && call.current === owner) delegateHere(owner, still, claim ? { correct: words.trim() } : {});
-    }, claim ? TRANSCRIPT_SETTLE_MS + 300 : FRAGMENT_WAIT_MS);
+      if (still && call.current === owner) delegateHere(owner, still, claim ? { correct: words.trim() } : ack ? { acked: words.trim() } : {});
+    }, claim ? TRANSCRIPT_SETTLE_MS + 300 : ack ? ACK_WAIT_MS : FRAGMENT_WAIT_MS);
   }, [delegateHere]);
   useInsertionEffect(() => { afterResponseRef.current = afterResponse; });
 

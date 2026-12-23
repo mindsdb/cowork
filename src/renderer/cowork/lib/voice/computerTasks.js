@@ -267,6 +267,7 @@ export function answersQuestion(said, question = '') {
 const SPOKEN_KEEP_MS = 30_000;
 /* Words that point ("this one", "right here", "look"): the step goes to what the person pointed at as they said it
    (the owner's 22:40 call: "create a new channel. It's right here, look… this one" described the screen and did nothing). */
+const VOICE_SAID_KEEP_MS = 60_000;
 export const POINTING = /\b(?:this one|that one|right here|right there|over here|this button|that button|this|that|here|look)\b/i;
 const plainWords = (text) => String(text || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 /** How long the hand-back waits for the router, and how recent its words must be to be these. */
@@ -513,6 +514,9 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     return line;
   };
   let partialTimer = null;
+  /* The voice's last line (the owner's 02:36 call: "I see it: acmehub_daily_stats is in your sidebar", then "Click
+     that"): what a pointing request with nothing pointed at refers to. Kept a minute. */
+  let voiceSaid = { text: '', at: 0 };
   /* What the person said as it grew, with times (the transcript across their pauses): main pairs it
      with what they pointed at or selected meanwhile (computer-attention.ts). Kept 30 s. */
   let spoken = { done: '', words: [] };
@@ -905,7 +909,8 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
           log?.({ intent: 'step_mode', repeat_after_failure: true });
           return Promise.resolve(`${again.line} Say that in a few words, and claim nothing beyond this.`);
         }
-        return pointedAt(text).then((pointed) => stepTurn(text, app || '', { inputs, ...(pointed ? { pointed } : {}) })).catch(() => null)
+        const lastLine = Date.now() - voiceSaid.at < VOICE_SAID_KEEP_MS ? voiceSaid.text : '';
+        return pointedAt(text).then((pointed) => stepTurn(text, app || '', { inputs, ...(pointed ? { pointed } : {}), ...(lastLine ? { lastLine } : {}) })).catch(() => null)
           .then((line) => {
             stepFailed = line && /claim nothing beyond this\.$/.test(line) ? { text, line: personWords(line), at: Date.now() } : null;
             return line ?? this.operateNow({ goal, app, inputs, announced, read_first: readFirst, stepped: true });
@@ -1019,6 +1024,11 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       if (!who) return 'Say who to call.';
       const appName = String(app || 'zoom').toLowerCase() === 'zoom' ? 'zoom.us' : String(app);
       return this.operate({ goal: `start a Zoom video call with ${who}`, app: appName, inputs: { contact: who }, announced });
+    },
+    /** A line the voice said, as said. */
+    said(line) {
+      const text = String(line || '').trim();
+      if (text) voiceSaid = { text: text.slice(0, 600), at: Date.now() };
     },
     /** What the person is saying, as the transcript comes: a switch said plainly goes up once it stops moving. */
     partial(soFar) {

@@ -59,20 +59,38 @@ export function soundKey(name) {
   return (/[aeiouy]/.test(first) ? 'A' : first.toUpperCase()) + rest.toUpperCase().replace(/(.)\1+/g, '$1');
 }
 
+/* One name, as the server reads it (cowork-server voice_step name_tokens / name_key / same_name; the owner's 02:36
+   call: "AcmeHub Daily Stats" said never matched "acmehub_daily_stats"). Whitespace runs collapsed; a row's trailing
+   "(Channel)" / "(DM …)" off; a leading # @ or space off; accents off and case folded; split on space _ - . / and ·;
+   tokens with no letter or digit dropped. The key joins the tokens with nothing between: two names are the same
+   when their keys are, and not empty. */
+const ROW_DESCRIPTOR = /\s*\((?:private |public )?(?:channel|dm|direct message|group dm|group)[^()]{0,40}\)\s*$/i;
+const casefold = (x) => x.toLowerCase().replace(/ß/g, 'ss').replace(/ς/g, 'σ');
+export function nameTokens(x) {
+  const t = String(x ?? '').replace(/\s+/g, ' ').replace(ROW_DESCRIPTOR, '').replace(/^[#@ ]+/, '');
+  return casefold(t.normalize('NFD').replace(/\p{Mn}/gu, '')).split(/[\s_\-./·]+/).filter((w) => /[\p{L}\p{N}]/u.test(w));
+}
+/** The tokens with a space between (a name's words, for phrase matches). */
+export const nameKey = (x) => nameTokens(x).join(' ');
+/** The server's name_key: the tokens joined. */
+export const nameJoined = (x) => nameTokens(x).join('');
+/** The server's same_name. */
+export const sameName = (a, b) => { const k = nameJoined(a); return Boolean(k) && k === nameJoined(b); };
+
 /** How well a heard name fits a shown one, 0..1: spelling, or sound when the transcript misheard it. */
 export function nameFit(heard, shown) {
-  const fold = (x) => lower(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^[@#]/, '').replace(/'s\b/g, '');
+  const fold = (x) => nameKey(String(x ?? '').replace(/'s\b/gi, ''));
   const h = fold(heard);
   const s = fold(shown);
   if (!h || !s) return 0;
   if (h === s) return 1;
-  // Spaces, hyphens, underscores and joined words are the same name ("acme hub payments" is "acmehub-payments").
-  const squash = (x) => x.replace(/[\s_.\-#@]+/g, '');
-  const hs = squash(h);
-  const ss = squash(s);
+  // Spaces, hyphens, underscores, dots, slashes and joined words are the same name ("acme hub payments" is
+  // "acmehub_payments" and "acmehub-payments").
+  const hs = h.replace(/ /g, '');
+  const ss = s.replace(/ /g, '');
   if (hs && hs === ss) return 0.99;
   if (hs.length >= 4 && ss.startsWith(hs)) return 0.9;
-  const words = s.split(/[\s_.-]+/).filter(Boolean);
+  const words = s.split(' ').filter(Boolean);
   if (words.some((w) => w === h)) return 0.95;
   // Several names said ("dana and minura"): every one of them is in the label.
   const said = h.split(/[\s,]+/).filter((t) => t.length > 2 && !['and', 'the', 'with', 'con', 'chat', 'group', 'grupo', 'dm'].includes(t));
@@ -1431,6 +1449,14 @@ export async function runStep(pick, deps) {
   if (confirmed) await Promise.resolve(deps.permit?.(kind || CONFIRM_KINDS[macro] || 'destroy')).catch(() => null);
 
   // Not on screen: let the app's autocomplete help, from the first letter (name_lookup when nothing fits).
+  /* The place shown in a list on screen (the sidebar) by the same name, however it's joined (the owner's 02:36 call:
+     "AcmeHub Daily Stats" said, "acmehub_daily_stats" in the sidebar, and the switcher's lookup said nothing starts
+     like it): its row clicked, before any switcher. */
+  if ((macro === 'open_place' && !params.onScreen) || macro === 'name_lookup') {
+    const said = macro === 'name_lookup' ? params.heard : params.name;
+    const row = (screen.elements || []).find((e) => e.name && /row|cell|link|item|button|tab/i.test(e.role || '') && sameName(e.name, said));
+    if (row) { macro = 'open_place'; def = STEP_MACROS.open_place; params = { name: row.name, via: params.via === 'spelled' ? 'spelled' : 'screen', onScreen: true }; }
+  }
   if (macro === 'open_place' && !params.onScreen && params.via !== 'memory') return openByAutocomplete(params);
   if (macro === 'name_lookup') return openByAutocomplete({ name: params.heard, lookup: true });
 
@@ -1505,6 +1531,12 @@ export async function runStep(pick, deps) {
   }
   if (macro === 'set_value' && ok(ran) && steps.length === 2 && steps[1].kind === 'key.press' && typeof params.value === 'number') ran = await sliderRest(ran);
   let screenAfter = await deps.see();
+  // A row pressed that didn't open (the owner's 02:36 call: Slack's sidebar row took the press and stayed on the
+  // channel before): clicked once with the pointer, as a person would, then checked again.
+  if (macro === 'open_place' && params.onScreen && ok(ran) && !check(macro, params, ran, screen, screenAfter, ctx).ok) {
+    ran = await deps.act([{ id: 'p1', kind: 'pointer.click', target: { label: params.name }, args: { count: 1 } }]).catch(() => null) || ran;
+    screenAfter = await deps.see();
+  }
   // A scroll shows on screen a beat later in some apps (a web view's tree catches up): read again before saying
   // nothing moved, so this turn's line, and the next turn's start, are what the screen settled on.
   if (['scroll', 'pick_option', 'toggle', 'set_value'].includes(macro) && ok(ran)) {
@@ -1866,11 +1898,12 @@ export function check(macro, params, ran, before, after, ctx) {
       {
         // The heading, or (a web page's heading can read as plain text) text that came with the step and names it.
         const had = new Set((before.elements || []).map((e) => `${e.role}|${e.name}`));
-        const want = lower(params.name).replace(/^[#@]/, '');
+        // One name however it's joined ("AcmeHub Daily Stats" is acmehub_daily_stats): the shared name key.
+        const want = nameJoined(params.name);
         const head = (after.elements || []).find((e) => e.role === 'heading')?.name
-          || (after.elements || []).find((e) => /statictext|^text$/.test(lower(e.role)) && !had.has(`${e.role}|${e.name}`) && lower(e.name).replace(/^#\s*/, '') === want)?.name || '';
-        if (head && lower(head).replace(/^#\s*/, '') === lower(params.name).replace(/^[#@]/, '')) return { ok: true, line: `${head.replace(/^#\s*/, '#')} is open.`, checked: 'title' };
-        if (lower(after.window).includes(lower(params.name).replace(/^[#@]/, ''))) return { ok: true, line: `${quote(params.name)} is open.`, checked: 'title' };
+          || (after.elements || []).find((e) => /statictext|^text$/.test(lower(e.role)) && !had.has(`${e.role}|${e.name}`) && nameJoined(e.name) === want)?.name || '';
+        if (head && nameJoined(head) === want) return { ok: true, line: `${head.replace(/^#\s*/, '#')} is open.`, checked: 'title' };
+        if (want && nameJoined(after.window).includes(want)) return { ok: true, line: `${quote(params.name)} is open.`, checked: 'title' };
         // A list's display name for a channel whose title shows its handle ("AcmeHub Daily Stats" is acmehub-daily-stats).
         if (placeShown(after, params.name)) return { ok: true, line: `${quote(params.name)} is open.`, checked: 'title' };
         return { ok: false, line: `It shows ${quote(head || after.window || 'something else')}, not ${quote(params.name)}.`, checked: 'title' };
