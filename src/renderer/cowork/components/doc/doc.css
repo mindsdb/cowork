@@ -53,7 +53,7 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
 
 /* One reset for the doc's own controls and fields; each rule below adds its
    look. It comes first so those rules win at the same specificity. */
-:is(.doc-header__title--editable, .doc-tab, .doc-tab__title, .doc-tabs__hide, .doc-tabs-show__btn,
+:is(.doc-header__title--editable, .doc-tab, .doc-tab__title,
   .doc-check, .doc-cellbtn) {
   all: unset;
   box-sizing: border-box;
@@ -112,10 +112,10 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
   text-transform: uppercase;
   color: var(--ink-4);
 }
+/* Match the shared page's tab rail, including the minimum hit area when using xs icons. */
 .doc-tabs__hide, .doc-tabs-show__btn {
-  display: inline-grid; place-items: center;
-  width: 26px; height: 26px; margin: calc(-1 * var(--space-1-5)) 0; border-radius: var(--r);
-  color: var(--ink-4);
+  width: 26px; height: 26px; min-width: 26px; min-height: 26px;
+  margin: calc(-1 * var(--space-1-5)) 0;
 }
 :is(.doc-tabs__hide, .doc-tabs-show__btn):hover { background: var(--doc-hover); color: var(--ink); }
 :is(.doc-tabs__hide, .doc-tabs-show__btn):focus-visible { box-shadow: 0 0 0 2px var(--accent-glow); }

@@ -134,20 +134,15 @@ body[data-skin="8bit"] .cw-preview-label { border-radius: 0; border: 2px solid v
   display: flex; align-items: center; gap: var(--space-0-5); margin-left: auto; flex: none;
   padding-left: var(--space-2); border-left: 1px solid var(--cw-line);
 }
-.cw-ctl {
-  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1);
-  min-width: 26px; height: 26px; padding: 0 var(--space-1-5); border-radius: var(--r-pill);
-  border: 0; background: transparent; color: var(--cw-ink-2);
-  font: inherit; font-size: var(--text-sm); cursor: pointer;
-}
-.cw-ctl:hover { background: var(--cw-line); color: var(--cw-ink); }
-.cw-ctl.is-off { color: var(--danger, #d64545); }
-.cw-ctl--task { color: var(--cw-ink); }
+.btn.icon.cw-ctl { width: 26px; height: 26px; border-radius: var(--r-pill); color: var(--cw-ink-2); }
+.btn.cw-ctl:hover { background: var(--cw-line); color: var(--cw-ink); }
+.btn.icon.cw-ctl.is-off { color: var(--danger, #d64545); }
+.btn.icon.cw-ctl--task { color: var(--cw-ink); }
 /* No task: Stop's place is kept, unseen, so the bubble keeps its size. */
 .cw-ctl.is-reserved { visibility: hidden; }
-.cw-ctl--end:hover { color: var(--danger, #d64545); }
+.btn.icon.cw-ctl--end:hover { color: var(--danger, #d64545); }
 .cw-ctl:focus-visible { outline: 2px solid var(--accent, #1F9CB0); outline-offset: 1px; }
-body[data-skin="8bit"] .cw-ctl { border-radius: 0; }
+body[data-skin="8bit"] .btn.icon.cw-ctl { border-radius: 0; }
 
 /* Connecting: the bubble opens from the orb and the rings grow outward,
    until the microphone is live ("Listening"). */

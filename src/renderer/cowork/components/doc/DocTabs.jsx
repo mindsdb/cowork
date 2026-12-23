@@ -238,9 +238,9 @@ export function TabRail({ tabs, activeId, unseen, editable, onSelect, apply, idB
         <div className="doc-tabs__label">{t('tabs.label')}</div>
         {onHide && (
           <Tooltip content={t('tabs.hide')}>
-            <button type="button" className="doc-tabs__hide" aria-label={t('tabs.hide')} onClick={onHide}>
+            <Button variant="subtle" icon size="xs" className="doc-tabs__hide" aria-label={t('tabs.hide')} onClick={onHide}>
               <Icon of={side === 'right' ? PanelRightClose : PanelLeftClose} size={16} />
-            </button>
+            </Button>
           </Tooltip>
         )}
       </div>
@@ -291,11 +291,11 @@ export function ShowTabsButton({ onShow, changed = false, buttonRef, side = 'lef
   return (
     <div className="doc-tabs-show">
       <Tooltip content={t('pane.showTabs')}>
-        <button type="button" ref={buttonRef} className="doc-tabs-show__btn" onClick={onShow}
+        <Button variant="subtle" icon size="xs" ref={buttonRef} className="doc-tabs-show__btn" onClick={onShow}
           aria-label={t(changed ? 'pane.showTabsChanged' : 'pane.showTabs')}>
           <Icon of={side === 'right' ? PanelRightOpen : PanelLeftOpen} size={16} />
           {changed && <span className="doc-tabs-show__dot" />}
-        </button>
+        </Button>
       </Tooltip>
     </div>
   );

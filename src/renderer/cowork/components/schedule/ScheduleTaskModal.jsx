@@ -320,13 +320,13 @@ export default function ScheduleTaskModal({
               {/* What happens when the app is closed at the task's time:
                   too long to sit under the field, so it's a tooltip. */}
               <Tooltip content={missedRunText(form.cadence)}>
-                <button
-                  type="button"
+                <Button
+                  variant="subtle" icon size="xxs"
                   aria-label={missedRunLabel()}
-                  className="inline-flex cursor-help border-0 bg-transparent p-0 text-ink-3 hover:text-ink"
+                  className="schedule-help"
                 >
                   {Ico.info(12)}
-                </button>
+                </Button>
               </Tooltip>
             </span>
             <div className="flex flex-wrap items-center gap-2">

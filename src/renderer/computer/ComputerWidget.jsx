@@ -468,8 +468,8 @@ export default function ComputerWidget() {
                   <div className="cw-controls" role="group" aria-label={t('call.controls')}>
                     {/* Stop's place is kept while no task runs, so nothing beside it moves when one starts. */}
                     <Tooltip content={t('call.stopTask')}>
-                      <button
-                        type="button"
+                      <Button
+                        variant="subtle" icon size="xxs"
                         className={`cw-ctl cw-ctl--task${taskRuns ? '' : ' is-reserved'}`}
                         onClick={() => computerControl.callControl('stop_task')}
                         aria-label={t('call.stopTask')}
@@ -478,23 +478,23 @@ export default function ComputerWidget() {
                         tabIndex={taskRuns ? undefined : -1}
                       >
                         {Ico.stop(12)}
-                      </button>
+                      </Button>
                     </Tooltip>
                     <Tooltip content={micOn ? t('call.mute') : t('call.unmute')}>
-                      <button
-                        type="button"
+                      <Button
+                        variant="subtle" icon size="xxs"
                         className={`cw-ctl${micOn ? '' : ' is-off'}`}
                         onClick={() => computerControl.callControl(micOn ? 'mic_off' : 'mic_on')}
                         aria-pressed={!micOn}
                         aria-label={micOn ? t('call.mute') : t('call.unmute')}
                       >
                         {micOn ? Ico.mic(14) : Ico.micOff(14)}
-                      </button>
+                      </Button>
                     </Tooltip>
                     <Tooltip content={t('call.end')}>
-                      <button type="button" className="cw-ctl cw-ctl--end" onClick={() => talkAction('click')} aria-label={t('call.end')}>
+                      <Button variant="subtle" icon size="xxs" className="cw-ctl cw-ctl--end" onClick={() => talkAction('click')} aria-label={t('call.end')}>
                         {Ico.close(12)}
-                      </button>
+                      </Button>
                     </Tooltip>
                   </div>
                 )}

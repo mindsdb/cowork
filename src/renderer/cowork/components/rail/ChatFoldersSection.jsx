@@ -74,18 +74,18 @@ function FolderCard({ folder, expanded, onToggle, onRequestRemove, filesState })
   return (
     <div className="flex flex-col gap-0.5 rounded-card-row">
       <div className="group grid items-center gap-1 px-1 py-1 grid-cols-[14px_14px_minmax(0,1fr)_auto]">
-        <button
-          type="button"
+        <Button
+          variant="subtle" icon size="xxs"
           aria-expanded={expanded}
           aria-label={t(expanded ? 'rail.workingFolders.hideFiles' : 'rail.workingFolders.showFiles', { name: folder.name })}
           disabled={!folder.available}
           onClick={onToggle}
-          className="inline-flex items-center justify-center bg-transparent border-0 p-0 text-ink-4 cursor-pointer disabled:cursor-default disabled:opacity-40"
+          className="folder-disclosure"
         >
           <span className={clsx('inline-flex transition-transform', expanded && 'rotate-90')}>
             {Ico.chevronRight(12)}
           </span>
-        </button>
+        </Button>
         <span className="text-ink-4 inline-flex flex-none">{Ico.folder(14)}</span>
         <span className="min-w-0" title={folder.path}>
           <span className="block truncate text-sm text-ink">{folder.name || folder.path}</span>

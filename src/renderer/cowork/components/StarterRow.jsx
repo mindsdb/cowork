@@ -1,3 +1,4 @@
+import { Button } from './ui';
 import { useId } from 'react';
 import { Tooltip } from './ui';
 import Ico from './Icons';
@@ -20,9 +21,9 @@ export default function StarterRow({ heading, items, more = null, className = ''
         {items.map((item) => <StarterTile key={item.id} item={item} />)}
         {more && (
           <Tooltip content={more.label}>
-            <button type="button" className="gallery-starters__more" onClick={more.onClick} aria-label={more.label}>
+            <Button variant="default" icon className="gallery-starters__more" onClick={more.onClick} aria-label={more.label}>
               {Ico.plus(16)}
-            </button>
+            </Button>
           </Tooltip>
         )}
       </div>

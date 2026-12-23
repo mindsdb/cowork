@@ -307,9 +307,9 @@ export default function MobileShell({
   return (
     <div className="mshell">
       <header className="mshell__top">
-        <button
-          type="button"
-          className={`mshell__hamburger ${drawerOpen ? 'is-open' : ''}`}
+        <Button
+          variant="subtle" icon
+          className={`mobile-header-icon mshell__hamburger ${drawerOpen ? 'is-open' : ''}`}
           aria-label={drawerOpen ? t('mobile.closeMenu') : t('mobile.openMenu')}
           aria-expanded={drawerOpen}
           onClick={() => setDrawerOpen((v) => !v)}
@@ -317,7 +317,7 @@ export default function MobileShell({
           <span />
           <span />
           <span />
-        </button>
+        </Button>
         {route === 'task' && <div className="mobile-chat-header" ref={setChatHeader} />}
         <div className="mshell__title" title={title}>{title}</div>
         {/* Top-bar "+" removed — the FAB is now the universal create
@@ -328,15 +328,15 @@ export default function MobileShell({
           </Button>
         )}
         {callShortcut && !fabCall && (
-          <button
-            type="button"
-            className={`mshell__header-action mshell__call${callShortcut.live ? ' is-live' : ''}`}
+          <Button
+            variant="tinted" icon
+            className={`mshell__call${callShortcut.live ? ' is-live' : ''}`}
             aria-label={callShortcut.label}
             aria-disabled={callShortcut.disabled || undefined}
             onClick={callShortcut.disabled ? undefined : callShortcut.onClick}
           >
             {Ico.voice(20)}
-          </button>
+          </Button>
         )}
       </header>
 

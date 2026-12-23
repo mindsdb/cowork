@@ -3389,14 +3389,14 @@ export default function ChatView({
           {callLive ? (
             <VoiceOrb call={phoneCall} onClick={() => { setBrowserMinimized(true); phoneCall.giveUpdate?.(); }} />
           ) : onStartVoiceCall ? (
-            <button
-              type="button"
+            <Button
+              variant="default" icon
               className="phone-browser-strip__talk"
               aria-label={tc('browser.talkTo', { agent: harnessLabel(task?.harness) || 'Anton' })}
               onClick={() => onStartVoiceCall()}
             >
               {Ico.mic(16)}
-            </button>
+            </Button>
           ) : null}
           <div className="phone-browser-strip__text" role="status" aria-live="polite">
             <p>{needsUser || nowDoing}</p>

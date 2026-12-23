@@ -66,13 +66,9 @@ export function FilterMenu({ filters }: { filters: Filter[] }) {
       width={220}
       items={items}
       trigger={(
-        <button
-          type="button"
+        <Button
+          variant="default"
           aria-label={active ? t('collection.filter.activeAriaLabel', { count: active }) : t('collection.filter.label')}
-          className={cn(
-            'inline-flex h-[34px] cursor-pointer items-center gap-1.5 rounded-lg border-0 px-3 font-body text-sm text-ink-2',
-            'bg-surface-2 hover:bg-surface-3 focus-visible:[box-shadow:var(--ring)] focus-visible:outline-none',
-          )}
         >
           <Icon of={ListFilter} size={14} className="text-ink-3" />
           {t('collection.filter.label')}
@@ -81,7 +77,7 @@ export function FilterMenu({ filters }: { filters: Filter[] }) {
               {active}
             </span>
           )}
-        </button>
+        </Button>
       )}
     />
   );
