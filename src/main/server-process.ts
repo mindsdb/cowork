@@ -150,10 +150,11 @@ function preferredServerPort(): number {
 
 /* The preview listener's preferred port: deterministic per user and build,
    like preferredServerPort, so a restarted server keeps its previews'
-   address. 0 lets the server pick when it would collide with the API. */
+   address and what its fullstack apps stored in the browser. The next port
+   when it would collide with the API. */
 export function preferredPreviewPort(apiPort: number): number {
   const port = portForKey(`${userBuildKey()}|preview`);
-  return port === apiPort ? 0 : port;
+  return port === apiPort ? port + 1 : port;
 }
 
 // Names this OS user and build kind, the inputs of the derived ports.
