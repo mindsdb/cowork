@@ -890,7 +890,6 @@
       "status": "Stato"
     },
     "allTasks": "Tutte le attività",
-    "projectSubtitle": "Attività di codice di questo progetto.",
     "projectActions": "Azioni di {name}",
     "newTask": "Nuova attività",
     "search": "Cerca attività",

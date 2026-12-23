@@ -890,7 +890,6 @@
       "status": "상태"
     },
     "allTasks": "모든 작업",
-    "projectSubtitle": "이 프로젝트의 코딩 작업입니다.",
     "projectActions": "{name} 작업 메뉴",
     "newTask": "새 작업",
     "search": "작업 검색",

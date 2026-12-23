@@ -790,73 +790,67 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
     <div className="scroll-clean titlebar-fade titlebar-fade--page flex-1 overflow-y-auto pb-10">
       {selected ? (
         // ── Detail view ────────────────────────────────────────────────────
-        <>
-          <PageHeader
-            crumbs={[{ label: t('skills.title'), onClick: () => setSelected(null) }]}
-            current={selected.label}
-          />
-          <SkillDetail
-            skill={selected}
-            projects={projects}
-            capabilities={sharingCapabilities}
-            orgName={orgName}
-            teamsState={orgSharingOn ? teamsState : null}
-            enabled={isEnabled(selected)}
-            disabledForEveryone={isDisabledForEveryone(selected)}
-            canEdit={!hidesOwnerActions(selected) && canUseSharedResource(selected, 'canEdit')}
-            onEdit={() => startEdit(selected)}
-            actions={(
-              <>
-                {canOpenShare(selected) && shareMenu(selected, (
-                  <Button variant="default">
-                    <ShareStateLabel state={shareState(selected)} />
-                  </Button>
-                ))}
-                {!hidesOwnerActions(selected) && canUseSharedResource(selected, 'canEdit') && (
-                  <Button variant="default" onClick={() => startEdit(selected)} aria-label={t('skills.editNamed', { name: selected.label })}>
-                    {Ico.edit(14)}
-                    {t('skills.menu.edit')}
-                  </Button>
-                )}
-                {enabledControl(selected, 'md')}
-                <OverflowMenu items={skillMenuItems(selected)} />
-              </>
-            )}
-            notes={(
-              <div className="flex flex-col gap-2 empty:hidden">
-                {!orgSharingOn && <SharedResourceAttribution resource={selected} />}
-                {orgSharingOn && !canEditSkill(selected) && !selected.isBuiltin && (
-                  <p className="m-0 text-sm text-ink-3" role="note">
-                    {skillOwnerEmail(selected) ? t('skills.sharedByPrefix', { email: skillOwnerEmail(selected) }) : ''}
-                    {readOnlyOrgNote(selected)}
-                  </p>
-                )}
-                {!orgSharingOn && !canUseSharedResource(selected, 'canEdit') && (
-                  <p className="m-0 text-sm text-ink-3" role="note">
-                    {readOnlyNote(selected)}
-                  </p>
-                )}
-                {!orgSharingOn && isOwnSharedSkill(selected) && (
-                  <p className="m-0 text-sm text-ink-3" role="note">
-                    {t('skillModal.ownSharedChangeNote')}
-                  </p>
-                )}
-              </div>
-            )}
-            sharingControl={!orgSharingOn && canShareSkill(selected) ? (
-              <Select
-                ariaLabel={skillSharingLabel()}
-                options={skillSharingOptions()}
-                value={pendingSharing.get(selected.label) ?? sharingValue(selected)}
-                onValueChange={(value) => changeSharing(selected, value)}
-                disabled={pendingSharing.has(selected.label)}
-                size="sm"
-                width={260}
-                menuMinWidth={300}
-              />
-            ) : null}
-          />
-        </>
+        <SkillDetail
+          skill={selected}
+          projects={projects}
+          capabilities={sharingCapabilities}
+          orgName={orgName}
+          teamsState={orgSharingOn ? teamsState : null}
+          enabled={isEnabled(selected)}
+          disabledForEveryone={isDisabledForEveryone(selected)}
+          canEdit={!hidesOwnerActions(selected) && canUseSharedResource(selected, 'canEdit')}
+          onBack={() => setSelected(null)}
+          onEdit={() => startEdit(selected)}
+          actions={(
+            <>
+              {canOpenShare(selected) && shareMenu(selected, (
+                <Button variant="default">
+                  <ShareStateLabel state={shareState(selected)} />
+                </Button>
+              ))}
+              {!hidesOwnerActions(selected) && canUseSharedResource(selected, 'canEdit') && (
+                <Button variant="default" onClick={() => startEdit(selected)} aria-label={t('skills.editNamed', { name: selected.label })}>
+                  {t('skills.menu.edit')}
+                </Button>
+              )}
+              {enabledControl(selected, 'md')}
+              <OverflowMenu icon={Ico.moreVert(16)} size="md" items={skillMenuItems(selected)} />
+            </>
+          )}
+          notes={(
+            <div className="flex flex-col gap-2 empty:hidden">
+              {!orgSharingOn && <SharedResourceAttribution resource={selected} />}
+              {orgSharingOn && !canEditSkill(selected) && !selected.isBuiltin && (
+                <p className="m-0 text-sm text-ink-3" role="note">
+                  {skillOwnerEmail(selected) ? t('skills.sharedByPrefix', { email: skillOwnerEmail(selected) }) : ''}
+                  {readOnlyOrgNote(selected)}
+                </p>
+              )}
+              {!orgSharingOn && !canUseSharedResource(selected, 'canEdit') && (
+                <p className="m-0 text-sm text-ink-3" role="note">
+                  {readOnlyNote(selected)}
+                </p>
+              )}
+              {!orgSharingOn && isOwnSharedSkill(selected) && (
+                <p className="m-0 text-sm text-ink-3" role="note">
+                  {t('skillModal.ownSharedChangeNote')}
+                </p>
+              )}
+            </div>
+          )}
+          sharingControl={!orgSharingOn && canShareSkill(selected) ? (
+            <Select
+              ariaLabel={skillSharingLabel()}
+              options={skillSharingOptions()}
+              value={pendingSharing.get(selected.label) ?? sharingValue(selected)}
+              onValueChange={(value) => changeSharing(selected, value)}
+              disabled={pendingSharing.has(selected.label)}
+              size="sm"
+              width={260}
+              menuMinWidth={300}
+            />
+          ) : null}
+        />
       ) : (
         // ── List ───────────────────────────────────────────────────────────
         <>

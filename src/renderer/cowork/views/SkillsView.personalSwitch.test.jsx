@@ -321,7 +321,7 @@ describe('disabled for everyone', () => {
     }
 
     await user.click(screen.getByText('team-playbook'));
-    const header = screen.getByTestId('skill-detail-header');
+    const header = screen.getByRole('heading', { level: 1, name: 'team-playbook' }).closest('header');
     expect(within(header).getByText('Disabled for everyone')).toBeInTheDocument();
     const toggle = within(header).getByRole('switch');
     expect(toggle).toHaveAttribute('aria-disabled', 'true');
