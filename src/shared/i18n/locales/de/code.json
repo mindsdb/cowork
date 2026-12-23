@@ -1199,7 +1199,8 @@
       "compact": "den Kontext komprimiert",
       "retry": "{count, plural, one {einmal wiederholt} other {# Mal wiederholt}}",
       "error": "{count, plural, one {auf einen Fehler gestoßen} other {auf # Fehler gestoßen}}",
-      "web": "{count, plural, one {im Web gesucht} other {# Mal im Web gesucht}}"
+      "web": "{count, plural, one {im Web gesucht} other {# Mal im Web gesucht}}",
+      "denied": "{count, plural, one {# Aktion abgelehnt} other {# Aktionen abgelehnt}}"
     },
     "askedForApproval": "Um Genehmigung gebeten",
     "thoughtItThrough": "Nachgedacht",
@@ -1253,7 +1254,10 @@
       "searchedPageFor": "Durchsuchte {page} nach",
       "searchedThePageFor": "Durchsuchte die Seite nach",
       "opened": "Öffnete",
-      "aPage": "eine Seite"
+      "aPage": "eine Seite",
+      "denied": "Abgelehnt:",
+      "deniedChange": "Änderung abgelehnt:",
+      "failedChange": "Änderung fehlgeschlagen:"
     }
   },
   "presentation": {

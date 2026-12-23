@@ -11,9 +11,9 @@ const SHELL_WRAPPER = /^\/bin\/(?:ba|z)?sh\s+-l?c\s+(['"])([\s\S]*)\1$/;
 // Codex echoes the user's own message back as an item. It is not work.
 const IGNORED_ITEM_TYPES = new Set(['userMessage']);
 
-type ActionKind = 'edit' | 'command' | 'read' | 'search' | 'web' | 'list' | 'tool' | 'plan' | 'compact' | 'retry' | 'error';
+type ActionKind = 'edit' | 'command' | 'read' | 'search' | 'web' | 'list' | 'tool' | 'plan' | 'compact' | 'retry' | 'denied' | 'error';
 
-const ACTION_ORDER: ActionKind[] = ['edit', 'command', 'read', 'search', 'web', 'list', 'tool', 'plan', 'compact', 'retry', 'error'];
+const ACTION_ORDER: ActionKind[] = ['edit', 'command', 'read', 'search', 'web', 'list', 'tool', 'plan', 'compact', 'retry', 'denied', 'error'];
 
 function t(key: string, values?: Record<string, unknown>): string {
   return i18n.t(key, { ns: 'code', ...values });
@@ -30,6 +30,7 @@ const ACTION_PHRASE: Record<ActionKind, (count: number) => string> = {
   plan: () => t('activity.phrase.plan'),
   compact: () => t('activity.phrase.compact'),
   retry: (count) => t('activity.phrase.retry', { count }),
+  denied: (count) => t('activity.phrase.denied', { count }),
   error: (count) => t('activity.phrase.error', { count }),
 };
 
@@ -140,8 +141,17 @@ export function displayCommand(event: CodingEvent): string {
 }
 
 
+// Codex finishes a refused command or patch like any other, and only its
+// status says that nothing ran or was written.
+function isDenied(event: CodingEvent): boolean {
+  return ['command', 'file_change'].includes(event.type) && event.data.status === 'declined';
+}
+
+
 function actionKinds(event: CodingEvent): ActionKind[] {
+  if (isDenied(event)) return ['denied'];
   if (event.type === 'file_change') {
+    if (stepFailed(event)) return ['error'];
     const changes = Array.isArray(event.data.changes) ? event.data.changes.length : 0;
     return Array.from({ length: Math.max(1, changes) }, () => 'edit' as const);
   }
@@ -292,7 +302,7 @@ export function stepLabel(event: CodingEvent): StepLabel {
   if (event.type === 'file_change') {
     const changes = fileChanges(event);
     if (changes.length === 1) return { icon: 'edit', ...changeLabel(changes[0]) };
-    return { icon: 'edit', verb: t('activity.step.edited'), target: t('activity.step.files', { count: changes.length }) };
+    return { icon: 'edit', verb: changeVerb(changes[0].outcome, 'update'), target: t('activity.step.files', { count: changes.length }) };
   }
   if (isPlanUpdate(event)) {
     const steps = planSteps(event);
@@ -315,6 +325,7 @@ export function stepLabel(event: CodingEvent): StepLabel {
     if (tool) return { icon: 'tool', verb: t('activity.step.called'), target: server ? `${server} · ${tool}` : tool };
     return { icon: 'tool', verb: t('activity.step.used'), target: event.title || t('activity.step.aTool') };
   }
+  if (isDenied(event)) return { icon: 'command', verb: t('activity.step.denied'), target: displayCommand(event) };
   const actions = commandActions(event);
   const [first] = actions;
   if (actions.length === 1 && first.type === 'read') return { icon: 'read', verb: t('activity.step.read'), target: first.name || basename(first.path) || displayCommand(event) };
@@ -348,6 +359,7 @@ export function exitCode(event: CodingEvent): number | null {
 
 export function stepFailed(event: CodingEvent): boolean {
   if (event.type === 'error') return !isRetryNotice(event);
+  if (event.type === 'file_change' && event.data.status === 'failed') return true;
   const code = exitCode(event);
   return event.phase === 'failed' || (code !== null && code !== 0);
 }
@@ -364,6 +376,7 @@ export function codeStepStatus(event: CodingEvent): StepStatus {
 export interface FileChange {
   path: string;
   kind: 'add' | 'update' | 'delete';
+  outcome: 'done' | 'denied' | 'failed';
   patch: string;
   additions: number;
   deletions: number;
@@ -400,23 +413,30 @@ function asPatch(kind: FileChange['kind'], diff: string): string {
 
 export function fileChanges(event: CodingEvent): FileChange[] {
   const raw = Array.isArray(event.data.changes) ? event.data.changes : [];
+  const outcome: FileChange['outcome'] = isDenied(event) ? 'denied' : stepFailed(event) ? 'failed' : 'done';
   const changes = raw
     .filter((change): change is Record<string, unknown> => !!change && typeof change === 'object')
     .map((change) => {
       const rawKind = change.kind && typeof change.kind === 'object' ? text((change.kind as Record<string, unknown>).type) : text(change.kind);
       const kind: FileChange['kind'] = rawKind === 'add' || rawKind === 'delete' ? rawKind : 'update';
       const patch = asPatch(kind, text(change.diff));
-      return { path: text(change.path), kind, patch, ...lineCounts(patch) };
+      return { path: text(change.path), kind, outcome, patch, ...lineCounts(patch) };
     });
   if (changes.length) return changes;
   const path = text(event.data.path) || event.text || event.title;
-  return [{ path, kind: 'update', patch: '', additions: 0, deletions: 0 }];
+  return [{ path, kind: 'update', outcome, patch: '', additions: 0, deletions: 0 }];
+}
+
+
+function changeVerb(outcome: FileChange['outcome'], kind: FileChange['kind']): string {
+  if (outcome === 'denied') return t('activity.step.deniedChange');
+  if (outcome === 'failed') return t('activity.step.failedChange');
+  return kind === 'add' ? t('activity.step.created') : kind === 'delete' ? t('activity.step.deleted') : t('activity.step.edited');
 }
 
 
 export function changeLabel(change: FileChange): { verb: string; target: string } {
-  const verb = change.kind === 'add' ? t('activity.step.created') : change.kind === 'delete' ? t('activity.step.deleted') : t('activity.step.edited');
-  return { verb, target: basename(change.path) || t('activity.aFile') };
+  return { verb: changeVerb(change.outcome, change.kind), target: basename(change.path) || t('activity.aFile') };
 }
 
 

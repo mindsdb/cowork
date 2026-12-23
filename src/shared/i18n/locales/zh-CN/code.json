@@ -1199,7 +1199,8 @@
       "compact": "压缩了上下文",
       "retry": "{count, plural, other {重试了 # 次}}",
       "error": "{count, plural, other {遇到 # 个错误}}",
-      "web": "{count, plural, other {搜索了 # 次网页}}"
+      "web": "{count, plural, other {搜索了 # 次网页}}",
+      "denied": "{count, plural, other {拒绝了 # 项操作}}"
     },
     "askedForApproval": "请求了批准",
     "thoughtItThrough": "已思考",
@@ -1253,7 +1254,10 @@
       "searchedPageFor": "在 {page} 中搜索了",
       "searchedThePageFor": "在页面中搜索了",
       "opened": "打开了",
-      "aPage": "一个页面"
+      "aPage": "一个页面",
+      "denied": "已拒绝",
+      "deniedChange": "已拒绝更改",
+      "failedChange": "无法更改"
     }
   },
   "presentation": {
