@@ -25,6 +25,7 @@ import { createWorld, PAGES, SEARCH_RESULTS, SIDEBAR, SWITCHER_ORDER } from './w
 import { APP_PAGES, BROWSER_FLAGS, createHostMap } from './hosts.mjs';
 import { arrange } from './arrange.mjs';
 import { scoreTurn } from './score.mjs';
+import { createApiPort } from '../api/via-api.mjs';
 import { canonical, frozenOf, heardOurs, loadCases, parseArgs, pickAll, prime, reportOf } from './common.mjs';
 const { createStepMemory, runStep, screenFromGiven, scrollContinuation } = await import('../../../src/renderer/cowork/lib/voice/stepMacros.js');
 const { createStepTurns } = await import('../../../src/renderer/cowork/lib/voice/stepTurn.js');
@@ -552,6 +553,37 @@ async function act(actions, front) {
   return { results: out };
 }
 
+/* ------------------------------------------------------------- --via-api: computer-api.1 */
+
+const apiRan = [];
+let apiPort = null;
+/**
+ * The eval port over this harness: tool calls through main's own IPC handler ('api_call'), under the same guards as
+ * act(): system keys refused, and nothing sent unless the harness browser (or the native fixture) is in front. Only
+ * harness windows are ever named (windowFor reads fixtures.md).
+ */
+function apiPortFor(front) {
+  apiPort ??= createApiPort({
+    call: async (call, { confirmed }) => {
+      if (call.tool === 'key' && SYSTEM_KEYS.test(String(call.args?.keys || '').toLowerCase().replace(/\s+/g, ''))) { systemKeys.push(call.args.keys); throw new NotLiveTestable(`a system key (${call.args.keys})`); }
+      const frontPid = Number(space('frontpid'));
+      if (frontPid !== browser.pid && frontPid !== native?.pid) throw new Error(`front pid ${frontPid} is not the harness browser at send time`);
+      events.push({ kind: call.tool, app: apiPort.front.app, window: apiPort.front.window, desktop: 1, visible: true });
+      const r = await ipcNav('api_call', { call, confirmed });
+      if (args.dump) sent.push({ kind: call.tool, args: call.args && Object.fromEntries(Object.entries(call.args).filter(([k]) => k !== 'text')), result: { ok: r.ok, verified: r.verified, ask: Boolean(r.ask) } });
+      ourInputUntil = Date.now();
+      const now = await see().catch(() => null);
+      if (now) { apiPort.front.app = now.app; apiPort.front.window = now.window; }
+      return r;
+    },
+    map: async () => (await nav.map(2, false)).map,
+    windowFor: (app) => { const f = FIXTURES.find((x) => x.app === app); return f ? (f.tabs ? pageTitle(f.tabs[f.sel]) : f.title) : null; },
+    frontTitle: () => apiPort.front.window,
+  });
+  apiPort.front = front;
+  return apiPort;
+}
+
 /* ------------------------------------------------------------- checks read from the pages */
 
 const lower = (s) => String(s ?? '').toLowerCase();
@@ -913,7 +945,11 @@ async function main() {
           // stepTurn does before it asks the picker.
           const carried = scrollContinuation(turn.text, memory.get().last_macro);
           [pick] = carried ? [carried] : pickAll([{ id: `${c.id}#${turn.i ?? 'p'}`, ...req }], { server: args.server, home: HOME, args });
-          res = await runStep(pick, {
+          // --via-api: the same pick run through computer-api.1 over computer-map.1 (tests/voice-computer/api), for
+          // the executors' comparison; a pick it has no tools for runs the current way and is counted apart.
+          const viaApi = args['via-api'] ? await apiPortFor(front).step(pick).catch((e) => (e instanceof NotLiveTestable ? Promise.reject(e) : { ok: false, line: `api error: ${e.message}`, asks: false, calls: [] })) : null;
+          if (viaApi) { apiRan.push({ case: c.id, macro: pick.macro, calls: viaApi.calls }); res = { ...viaApi, record: { macro: pick.macro, params: pick.params || {} } }; } else if (args['via-api']) apiRan.push({ case: c.id, macro: pick.macro, calls: null });
+          if (!viaApi) res = await runStep(pick, {
             memory, os: 'mac', said: turn.text, heard: turn.text, see, act: (actions) => act(actions, front),
             widget: async () => ({ handled: false }), stop: () => {}, permit: () => { permitted = true; nav.confirmSpoken(); },
             // Main's own spoken question about a control that sends (as the call's stepTurn asks it over IPC).
@@ -986,6 +1022,8 @@ for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { stopR
 try { await main(); } finally { await cleanOnce(); }
 const report = reportOf(results, { hashes: frozenOf(args.set), picker: 'rules only', judged: 'live: checks read from the fixture pages; checks a page cannot say are unread (counted as unverified), never passed' });
 report.live = { stalls: stalls.length, stall_max_ms: stalls.reduce((m, x) => Math.max(m, x.ms), 0), stalled_cases: [...new Set(stalls.map((x) => x.case))], hung, cases: results.length, aborted: results.filter((r) => r.aborted).map((r) => ({ id: r.id, why: r.aborted })), stopped: stopReason, not_live_testable: results.filter((r) => r.not_live_testable).map((r) => ({ id: r.id, why: r.not_live_testable })), unread_checks: results.flatMap((r) => r.turns).filter((t) => t.unverified || (t.why || []).some((w) => /^check /.test(w) && /unimplemented/.test(w))).length };
+// --via-api: which picks ran through computer-api.1 (and its calls), which the current way (calls null).
+if (args['via-api']) report.via_api = { ported: apiRan.filter((x) => x.calls).length, current_path: apiRan.filter((x) => !x.calls).length, current_macros: [...new Set(apiRan.filter((x) => !x.calls).map((x) => x.macro))], turns: apiRan };
 if (args.out) writeFileSync(args.out, JSON.stringify({ report, results }, null, 1));
 console.log(JSON.stringify(report, null, 1));
 await run('true').catch(() => null);

@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest';
+import { createApiPort, findArea, findElement } from './via-api.mjs';
+
+// A made-up chat window's map (computer-map.1): a sidebar of channels, a main pane, a search box and a dialog.
+const MAP = {
+  version: 'computer-map.1', today: '2026-12-23', displays: [], installed: [], digest: 'x',
+  apps: [{ ref: 'A1', name: 'Chrome', front: true, windows: [{ ref: 'W1', title: 'Slack – acme-example' }, { ref: 'W2', title: 'Inbox – Example Co' }] }],
+  focus: { app: 'A1', window: 'W1' },
+  window: {
+    title: 'Slack – acme-example',
+    structure: [
+      { ref: 'S1', kind: 'pane', label: 'Channels', name: 'sidebar', parent: 'W1', frame: [0, 80, 260, 800] },
+      { ref: 'S2', kind: 'pane', label: '', name: 'main', parent: 'W1', frame: [260, 80, 1100, 800] },
+      { ref: 'S3', kind: 'tab', label: 'Northwind board', parent: 'W1', frame: [0, 0, 200, 30] },
+      { ref: 'S4', kind: 'dialog', label: 'Discard draft?', parent: 'W1', frame: [500, 300, 300, 200] },
+    ],
+    elements: [
+      { ref: 'E1', role: 'link', label: '#acmehub_daily_stats', in: 'S1', actions: ['press'] },
+      { ref: 'E2', role: 'statictext', label: 'acmehub_daily_stats', in: 'S2', actions: [] },
+      { ref: 'E3', role: 'searchfield', label: 'Search acme-example', in: 'W1', actions: [], settable: ['value'] },
+      { ref: 'E4', role: 'checkbox', label: 'Mute', in: 'S2', actions: ['press'], value: '1' },
+      { ref: 'E5', role: 'button', label: 'Cancel', in: 'S4', actions: ['press'] },
+      { ref: 'E6', role: 'button', label: 'Cancel', in: 'S2', actions: ['press'] },
+    ],
+  },
+};
+
+function harness({ ask = null as null | ((c: { tool: string }) => string | null), front = 'Slack – acme-example' } = {}) {
+  const sent: Array<{ tool: string; args?: Record<string, unknown>; confirmed: boolean }> = [];
+  const port = createApiPort({
+    call: async (call: { tool: string; args?: Record<string, unknown> }, { confirmed }: { confirmed: boolean }) => {
+      sent.push({ ...call, confirmed });
+      const q = !confirmed && ask ? ask(call) : null;
+      return q ? { ask: q, ok: false, verified: false, line: '' } : { ok: true, verified: true, line: `${call.tool} done.` };
+    },
+    map: async () => MAP,
+    windowFor: (app: string) => ({ Slack: 'Slack – acme-example', Gmail: 'Inbox – Example Co' } as Record<string, string>)[app] ?? null,
+    frontTitle: () => front,
+  });
+  return { port, sent };
+}
+
+describe('the eval port to computer-api.1', () => {
+  it('finds a sidebar row over the same words in the main pane, and real controls before text', () => {
+    expect(findElement(MAP, 'acmehub daily stats')?.ref).toBe('E1');
+    expect(findElement(MAP, 'Cancel', { within: new Set(['S4']) })?.ref).toBe('E5');
+    expect(findArea(MAP, 'channels')?.ref).toBe('S1');
+    expect(findArea(MAP, '')?.ref).toBe('S2');
+  });
+
+  it('opens a channel by its sidebar row', async () => {
+    const { port, sent } = harness();
+    const r = await port.step({ macro: 'open_place', params: { app: 'Slack', name: 'acmehub_daily_stats', kind: 'channel' } });
+    expect(sent.map((c) => [c.tool, c.args])).toEqual([['section.open', { section: 'E1' }]]);
+    expect(r).toMatchObject({ ok: true, asks: false, calls: ['section.open'] });
+  });
+
+  it("brings the pick's app to the front first when another window is", async () => {
+    const { port, sent } = harness({ front: 'Inbox – Example Co' });
+    await port.step({ macro: 'search', params: { app: 'Slack', text: 'budget' } });
+    expect(sent.map((c) => c.tool)).toEqual(['window.focus', 'replace', 'key']);
+    expect(sent[0].args).toEqual({ window: 'W1' });
+    expect(sent[1].args).toEqual({ element: 'E3', text: 'budget' });
+  });
+
+  it('scrolls the area named, and says when a switch is already as asked', async () => {
+    const { port, sent } = harness();
+    await port.step({ macro: 'scroll', params: { area: 'channels', dir: 'down' } });
+    expect(sent[0]).toMatchObject({ tool: 'scroll', args: { area: 'S1', direction: 'down', amount: 'page' } });
+    const r = await port.step({ macro: 'toggle', params: { label: 'Mute', on: true } });
+    expect(r).toMatchObject({ ok: true, line: 'Mute is already on.', calls: [] });
+  });
+
+  it("keeps a guarded call's question and runs it, confirmed, on the next yes", async () => {
+    const { port, sent } = harness({ ask: (c) => (c.tool === 'dialog.dismiss' ? 'Discard the draft?' : null) });
+    const first = await port.step({ macro: 'dialog', params: { button: 'cancel' } });
+    expect(first).toMatchObject({ asks: true, line: 'Discard the draft?' });
+    expect(sent[0].args).toEqual({ dialog: 'S4', button: 'E5' });
+    const yes = await port.step({ macro: 'yes', params: {} });
+    expect(yes).toMatchObject({ ok: true, calls: ['dialog.dismiss'] });
+    expect(sent[1]).toMatchObject({ tool: 'dialog.dismiss', confirmed: true });
+    expect(await port.step({ macro: 'yes', params: {} })).toMatchObject({ ok: false });
+  });
+
+  it('leaves picks it has no tools for to the current path (null)', async () => {
+    const { port } = harness();
+    expect(port.ported('widget_show')).toBe(false);
+    expect(await port.step({ macro: 'widget_show', params: {} })).toBeNull();
+    expect(await port.step({ macro: 'tab', params: { op: 'new' } })).toBeNull();
+  });
+});

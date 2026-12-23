@@ -1,0 +1,188 @@
+// Eval port (ENG-5836, the rebuild, step 4): a picker's step (a step_macros pick, the same decider the current path
+// uses) run through computer-api.1 over computer-map.1 instead of the macro executor (runStep), so the two executors
+// are compared on the same picks. Each pick becomes tool calls on the map read at that moment; a guarded call's
+// question is kept and runs on the next turn's yes. Picks this port has no tools for yet return null (the caller
+// runs them the current way, and counts them apart).
+//
+// deps: { call(apiCall, {confirmed}) -> CallResult (& {ask}), map() -> ComputerMap, windowFor(app) -> the harness
+// window title that stands for an app (or null), frontTitle() -> the title in front }.
+
+const norm = (v) => String(v ?? '').toLowerCase().replace(/[#@]/g, '').replace(/[\s_-]+/g, ' ').trim();
+const CONTROL = new Set(['button', 'link', 'row', 'cell', 'checkbox', 'switch', 'radio', 'popup', 'menubutton', 'tab', 'menuitem', 'statictext', 'textfield', 'textarea', 'searchfield', 'combobox', 'slider', 'stepper', 'image', 'disclosure']);
+const FIELD = new Set(['textfield', 'textarea', 'searchfield', 'combobox']);
+
+/** The element a label names: the same words first, then one that holds them; real controls before text. */
+export function findElement(map, label, { roles = null, within = null } = {}) {
+  const want = norm(label);
+  if (!want) return null;
+  const els = (map?.window?.elements ?? []).filter((e) => CONTROL.has(e.role) && (!roles || roles.has(e.role)) && (!within || within.has(e.in)));
+  const rank = (e) => (e.role === 'statictext' ? 1 : 0);
+  const exact = els.filter((e) => norm(e.label) === want).sort((a, b) => rank(a) - rank(b));
+  if (exact.length) return exact[0];
+  const holds = els.filter((e) => norm(e.label).includes(want)).sort((a, b) => rank(a) - rank(b) || a.label.length - b.label.length);
+  return holds[0] ?? null;
+}
+
+/** A structure's refs under (and including) one structure. */
+function under(map, ref) {
+  const all = map?.window?.structure ?? [];
+  const out = new Set([ref]);
+  for (let grew = true; grew;) { grew = false; for (const s of all) if (s.parent && out.has(s.parent) && !out.has(s.ref)) { out.add(s.ref); grew = true; } }
+  return out;
+}
+
+/** The area a scroll names ("sidebar", "channels", "messages"), else the main pane, else the largest scrolling one. */
+export function findArea(map, area) {
+  const all = (map?.window?.structure ?? []).filter((s) => ['sidebar', 'pane', 'list', 'scroll_area', 'web_area'].includes(s.kind) && s.frame);
+  const want = norm(area);
+  const byName = want && all.find((s) => s.name && (want.includes(s.name) || (s.name === 'sidebar' && /side|channel|folder|mailbox|list/.test(want))));
+  const byLabel = want && all.find((s) => norm(s.label) && (norm(s.label).includes(want) || want.includes(norm(s.label))));
+  const main = all.find((s) => s.name === 'main');
+  const biggest = [...all].sort((a, b) => b.frame[2] * b.frame[3] - a.frame[2] * a.frame[3])[0];
+  return byName || byLabel || main || biggest || null;
+}
+
+export function createApiPort(deps) {
+  let pending = null;
+  const lines = [];
+
+  async function run(call, { confirmed = false } = {}) {
+    const r = await deps.call(call, { confirmed });
+    if (r.ask) { pending = call; lines.push(r.ask); return { stop: true, asked: true, r }; }
+    lines.push(r.line);
+    return { stop: !r.ok, asked: false, r };
+  }
+
+  /** The harness window that stands for the pick's app in front first (a window.focus on it), when it isn't. */
+  async function inApp(app) {
+    if (!app) return null;
+    const title = deps.windowFor(app);
+    if (!title || deps.frontTitle() === title) return null;
+    const map = await deps.map();
+    const w = (map.apps ?? []).flatMap((a) => a.windows).find((x) => x.title === title);
+    if (!w) return { stop: true, r: { ok: false, line: `${app} has no window here.` } };
+    return run({ tool: 'window.focus', args: { window: w.ref } });
+  }
+
+  const handlers = {
+    async open_place(p, map) {
+      const side = (map.window?.structure ?? []).find((s) => s.name === 'sidebar');
+      const e = findElement(map, p.name, { within: side ? under(map, side.ref) : null }) || findElement(map, p.name);
+      return e ? [{ tool: 'section.open', args: { section: e.ref } }] : { line: `There's no ${p.name} in ${p.app || 'this window'}.` };
+    },
+    async search(p, map) {
+      const els = map.window?.elements ?? [];
+      const f = els.find((e) => e.role === 'searchfield') || els.find((e) => FIELD.has(e.role) && /search|find/i.test(e.label));
+      return f ? [{ tool: 'replace', args: { element: f.ref, text: String(p.text ?? '') } }, { tool: 'key', args: { keys: 'return' } }] : { line: 'There is no search box here.' };
+    },
+    async click(p, map) {
+      const e = findElement(map, p.label);
+      return e ? [{ tool: 'click', args: { element: e.ref, ...(p.count === 2 ? { how: 'double' } : p.button === 'right' ? { how: 'right' } : {}) } }] : { line: `There's no ${p.label} on screen.` };
+    },
+    async type_text(p, map) {
+      const f = p.field ? findElement(map, p.field, { roles: FIELD }) : null;
+      const calls = [{ tool: 'type', args: { ...(f ? { element: f.ref } : {}), text: String(p.text ?? '') } }];
+      if (p.submit) calls.push({ tool: 'key', args: { keys: 'return' } });
+      return calls;
+    },
+    async replace_text(p, map) {
+      const els = map.window?.elements ?? [];
+      const f = (p.field && findElement(map, p.field, { roles: FIELD })) || els.find((e) => e.focused && FIELD.has(e.role));
+      return f ? [{ tool: 'replace', args: { element: f.ref, text: String(p.text ?? '') } }] : { line: 'Which field?' };
+    },
+    async submit() { return [{ tool: 'key', args: { keys: 'return' } }]; },
+    async scroll(p, map) {
+      const a = findArea(map, p.area);
+      return a ? [{ tool: 'scroll', args: { area: a.ref, direction: p.dir || 'down', amount: ['bit', 'page', 'top', 'bottom'].includes(p.amount) ? p.amount : 'page' } }] : { line: 'Nothing here scrolls.' };
+    },
+    async toggle(p, map) {
+      const e = findElement(map, p.label, { roles: new Set(['checkbox', 'switch']) });
+      if (!e) return { line: `There's no ${p.label} switch.` };
+      if (typeof p.on === 'boolean' && (e.value === '1') === p.on) return { line: `${e.label} is already ${p.on ? 'on' : 'off'}.`, ok: true };
+      return [{ tool: 'toggle', args: { element: e.ref } }];
+    },
+    async set_value(p, map) {
+      const e = findElement(map, p.label, { roles: new Set(['slider', 'stepper', 'textfield', 'combobox']) });
+      return e ? [{ tool: 'set_value', args: { element: e.ref, value: String(p.value ?? '') } }] : { line: `There's no ${p.label} here.` };
+    },
+    async pick_option(p, map) {
+      const e = findElement(map, p.menu, { roles: new Set(['popup', 'combobox', 'menubutton']) });
+      return e ? [{ tool: 'choose', args: { element: e.ref, option: String(p.option ?? '') } }] : { line: `There's no ${p.menu} menu here.` };
+    },
+    async menu(p) { return Array.isArray(p.path) && p.path.length ? [{ tool: 'menu.select', args: { path: p.path.map(String) } }] : { line: 'Which menu item?' }; },
+    async tab(p, map) {
+      if (p.op === 'title') {
+        const t = (map.window?.structure ?? []).find((s) => s.kind === 'tab' && norm(s.label).includes(norm(p.title)));
+        return t ? [{ tool: 'tab.select', args: { tab: t.ref } }] : { line: `There's no ${p.title} tab.` };
+      }
+      return null;
+    },
+    async window_state(p, map) {
+      const w = map.focus?.window;
+      const tool = { minimize: 'window.minimize', maximize: 'window.maximize', fullscreen: 'window.fullscreen', restore: 'window.restore' }[p.state];
+      return w && tool ? [{ tool, args: { window: w } }] : null;
+    },
+    async window_place(p, map) {
+      const w = map.focus?.window;
+      if (!w) return null;
+      if (p.where === 'fill' || p.where === 'maximize') return [{ tool: 'window.maximize', args: { window: w } }];
+      const side = ['left', 'right', 'top', 'bottom', 'top_left', 'top_right', 'bottom_left', 'bottom_right', 'center'].includes(p.where) ? p.where : null;
+      return side ? [{ tool: 'window.tile', args: { window: w, side } }] : null;
+    },
+    async press_keys(p) {
+      const n = Math.min(10, Math.max(1, Number(p.repeat) || 1));
+      return Array.from({ length: n }, () => ({ tool: 'key', args: { keys: String(p.combo ?? '').toLowerCase() } }));
+    },
+    async browse(p) {
+      if (p.op === 'url' && !p.new_tab) return [{ tool: 'browser.go', args: { url: String(p.url ?? '') } }];
+      const tool = { back: 'browser.back', forward: 'browser.forward', refresh: 'browser.refresh' }[p.op];
+      return tool ? [{ tool }] : null;
+    },
+    async dialog(p, map) {
+      const d = (map.window?.structure ?? []).find((s) => s.kind === 'dialog');
+      if (!d) return { line: 'No dialog is open.' };
+      const label = { ok: 'OK', cancel: 'Cancel', dont_save: "Don't Save", allow: 'Allow', replace: 'Replace', save: 'Save' }[p.button] || p.button || '';
+      const b = label ? findElement(map, label, { roles: new Set(['button']), within: under(map, d.ref) }) : null;
+      return [{ tool: 'dialog.dismiss', args: { dialog: d.ref, ...(b ? { button: b.ref } : {}) } }];
+    },
+  };
+
+  return {
+    /** Macros this port runs. */
+    ported: (macro) => macro === 'yes' || macro === 'no' || Object.hasOwn(handlers, macro),
+    /**
+     * One pick, run through the API: {ok, line, asks, calls} (calls: the tool names run), or null when this port has
+     * no tools for it.
+     */
+    async step(pick) {
+      lines.length = 0;
+      const p = pick?.params ?? {};
+      if (pick?.macro === 'yes' || pick?.macro === 'no') {
+        const call = pending;
+        pending = null;
+        if (!call) return { ok: false, line: 'Nothing was waiting for a yes.', asks: false, calls: [] };
+        if (pick.macro === 'no') return { ok: true, line: 'OK, I left it.', asks: false, calls: [] };
+        const { r } = await run(call, { confirmed: true });
+        return { ok: r.ok && r.verified, line: lines.join(' '), asks: false, calls: [call.tool] };
+      }
+      const handler = handlers[pick?.macro];
+      if (!handler) return null;
+      pending = null;
+      const went = await inApp(p.app);
+      if (went?.stop) return { ok: false, line: lines.join(' ') || went.r.line, asks: Boolean(went.asked), calls: ['window.focus'] };
+      const calls = await handler(p, await deps.map());
+      if (calls === null) return null;
+      if (!Array.isArray(calls)) return { ok: Boolean(calls.ok), line: calls.line, asks: false, calls: [] };
+      const ran = went ? ['window.focus'] : [];
+      let last = null;
+      for (const call of calls) {
+        const step = await run(call);
+        ran.push(call.tool);
+        last = step.r;
+        if (step.asked) return { ok: false, line: lines.join(' '), asks: true, calls: ran };
+        if (step.stop) break;
+      }
+      return { ok: Boolean(last?.ok && last?.verified), line: lines.join(' '), asks: false, calls: ran };
+    },
+  };
+}
