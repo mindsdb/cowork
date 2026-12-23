@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactElement, type RefObject } from 'react';
+import { useEffect, useId, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactElement, type RefObject } from 'react';
 import { Menu } from '@base-ui/react/menu';
 import { ChevronDown } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
@@ -126,12 +126,12 @@ function usePersonalStatus(path: PersonalHarness | null, revision: number) {
   return answer?.revision === revision && answer.path === path ? answer.state : 'checking';
 }
 
-function FactoryHarnessRow({ row, account }: {
-  row: HarnessRow<HarnessPath>;
-  account: ReturnType<typeof useHarnessAccountSignIn>;
-}) {
+type HostedSignIn = ReturnType<typeof useHarnessAccountSignIn>;
+
+/* A row's sign-in while its picker is open: its state as the row says it, and
+   the Sign in that only a confirmed signed-out row offers. */
+function useRowSignIn(row: HarnessRow<HarnessPath>, account: HostedSignIn) {
   const { t } = useTranslation('factory');
-  const id = useId();
   const personal = row.path === 'claudeOwn' || row.path === 'codexOwn' ? row.path : null;
   const [revision, setRevision] = useState(0);
   const personalStatus = usePersonalStatus(personal, revision);
@@ -152,18 +152,28 @@ function FactoryHarnessRow({ row, account }: {
       setAttempt('failed');
     }
   }
-  const status = <StatusDot tone={state === 'signed_in' ? 'success' : 'muted'}>{t(statusKeys[state])}</StatusDot>;
+  return {
+    status: <StatusDot tone={state === 'signed_in' ? 'success' : 'muted'}>{t(statusKeys[state])}</StatusDot>,
+    button: state === 'signed_out' ? {
+      className: 'harness-menu__signin', disabled: attempt === 'opening',
+      'aria-label': t('harnessMenu.signInTo', { harness: row.label }), onClick: () => void signIn(), children: t('harnessMenu.signIn'),
+    } : null,
+    error: attempt === 'failed' && state !== 'signed_in'
+      ? <div role="alert" className="harness-menu__error">{t('harnessMenu.signInFailed')}</div> : null,
+  };
+}
+
+function FactoryHarnessRow({ row, account }: { row: HarnessRow<HarnessPath>; account: HostedSignIn }) {
+  const id = useId();
+  const { status, button, error } = useRowSignIn(row, account);
   return <>
     <div className="harness-menu__choice">
       <RowTip row={row}>
         <Menu.RadioItem value={row.path} closeOnClick label={row.label} {...rowProps(row, id, 'tooltip', status)} />
       </RowTip>
-      {state === 'signed_out' && <Menu.Item className="harness-menu__signin" closeOnClick={false} disabled={attempt === 'opening'}
-        aria-label={t('harnessMenu.signInTo', { harness: row.label })} onClick={() => void signIn()}>
-        {t('harnessMenu.signIn')}
-      </Menu.Item>}
+      {button && <Menu.Item closeOnClick={false} {...button} />}
     </div>
-    {attempt === 'failed' && state !== 'signed_in' && <div role="alert" className="harness-menu__error">{t('harnessMenu.signInFailed')}</div>}
+    {error}
   </>;
 }
 
@@ -187,16 +197,38 @@ function HarnessRows<Path extends HarnessPath>({ options, value, onChange, help,
   </Menu.RadioGroup>;
 }
 
+/* A panel's row: the radio, and beside it the Sign in a signed-out row
+   offers, which picks nothing. */
+function HarnessPanelRow({ row, account, checked, ...radio }: {
+  row: HarnessRow<HarnessPath>;
+  account: HostedSignIn;
+  checked: boolean;
+} & Pick<ComponentProps<'button'>, 'tabIndex' | 'disabled' | 'onClick' | 'onKeyDown'>) {
+  const id = useId();
+  const { status, button, error } = useRowSignIn(row, account);
+  return <>
+    <div className="harness-menu__choice">
+      <RowTip row={row}>
+        <button type="button" role="radio" aria-checked={checked} data-checked={checked ? '' : undefined} {...radio} {...rowProps(row, id, 'tooltip', status)} />
+      </RowTip>
+      {button && <button type="button" {...button} />}
+    </div>
+    {error}
+  </>;
+}
+
 /** The harness rows in a panel rather than a menu, as the hand-off's picks
  * panel draws them: "Who runs …", then the same rows as radios, each with
- * its help as its tooltip. As in any radio group, the arrow keys move to the
- * next or the previous row and pick it, Home and End to the first or the
- * last, and a click picks a row. */
+ * its sign-in state under its name and its help as its tooltip. As in any
+ * radio group, the arrow keys move to the next or the previous row and pick
+ * it, Home and End to the first or the last, and a click picks a row. Tab
+ * reaches a signed-out row's Sign in. */
 export function HarnessPanel<Path extends HarnessPath>({ availability, agent, value, onChange, disabled }:
   Pick<HarnessMenuProps<Path>, 'availability' | 'agent' | 'value' | 'onChange' | 'disabled'>) {
   const { t } = useTranslation('factory');
   const heading = useId();
-  const id = useId();
+  const group = useRef<HTMLDivElement>(null);
+  const account = useHarnessAccountSignIn();
   const rows = useHarnessRows(harnessOptions(availability));
   const tabStop = rows.some(row => row.path === value) ? value : rows[0]?.path;
   function move(event: KeyboardEvent<HTMLButtonElement>, at: number) {
@@ -205,17 +237,15 @@ export function HarnessPanel<Path extends HarnessPath>({ availability, agent, va
     if (next === undefined) return;
     event.preventDefault();
     const to = (next + rows.length) % rows.length;
-    event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="radio"]')[to]?.focus();
+    group.current?.querySelectorAll<HTMLButtonElement>('[role="radio"]')[to]?.focus();
     onChange(rows[to].path);
   }
   return <div className="harness-panel">
     <div className="harness-menu__heading" id={heading}>{t('harnessMenu.whoRuns', { agent })}</div>
-    <div className="harness-panel__rows" role="radiogroup" aria-labelledby={heading}>
-      {rows.map((row, at) => <RowTip key={row.path} row={row}>
-        <button type="button" role="radio" aria-checked={row.path === value}
-          data-checked={row.path === value ? '' : undefined} tabIndex={row.path === tabStop ? 0 : -1} disabled={disabled}
-          onClick={() => onChange(row.path)} onKeyDown={event => move(event, at)} {...rowProps(row, id + '-' + row.path, 'tooltip')} />
-      </RowTip>)}
+    <div ref={group} className="harness-panel__rows" role="radiogroup" aria-labelledby={heading}>
+      {rows.map((row, at) => <HarnessPanelRow key={row.path} row={row} account={account} checked={row.path === value}
+        tabIndex={row.path === tabStop ? 0 : -1} disabled={disabled}
+        onClick={() => onChange(row.path)} onKeyDown={event => move(event, at)} />)}
     </div>
   </div>;
 }

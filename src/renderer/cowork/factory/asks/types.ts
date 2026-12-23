@@ -3,7 +3,7 @@ import {
   ANTON_REOPEN_REASONS, EDIT_REOPEN_REASONS, KIND_CHANGED_REOPEN, CLAUDE_EFFORT_LEVELS, ENGINE_PERMISSION_MODES, EVENT_SOURCES, FLOW_AGENTS, LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, REPORT_WRITTEN_KIND, START_HARNESSES,
   WORK_KINDS, harnessOffers, isOneOf, isServiceHarness, proposesFirstAgent, readDraftPr, type AnswerRefusal, type AnsweredPick, type AntonReopenReason, type ClaudeEffortLevel, type DraftPr, type EditReopenReason,
   type EnginePermissionMode, type HarnessEffort, type CoordinatorLifecycleKind, type FactoryEventSource, type FlowAgent, type KeptAction,
-  type KeptCut, type KeptDismiss, type LinearWriteKind, type MemoryLevel, type PlanRestart, type RepositoryAddRequest, type SendRecordReason,
+  type KeptCut, type KeptDismiss, type KeptLine, type LinearWriteKind, type MemoryLevel, type PlanRestart, type RepositoryAddRequest, type SendRecordReason,
   type ProposalLaunchMode, type StandardKind, type StartHarness, type StartOwnPicks, type TrayReopenGoAnswer, type WorkKind, type WorkItemChangeOutcome, type WorkItemChangeRefusal,
 } from '../../../../shared/factory-contract';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
@@ -245,7 +245,7 @@ export type KeptShown =
   | { shows: 'linear_write'; linear_kind: LinearWriteKind; summary: string };
 
 /** Mirrored as KeptAsk in cowork-server's cowork/factory/ask_records.py: a
- * `kept_ask` card's copy of the ask a restart, a quit or the ten-minute
+ * `kept_ask` card's copy of the ask a restart, a quit or the time
  * limit cut off, and what the card offers. `actions` always holds
  * `dismiss`; `answer` comes only with a question the agent can still take an
  * answer for, and then `answer_max_chars` bounds the typed text of all
@@ -1295,9 +1295,9 @@ export type FactoryAnswerBody = PermissionAnswer
   | ChangeAnswer
   /* A Proposed tray send's Reopen, the go its writer_reopen ask records. */
   | TrayReopenGoAnswer
-  /* Dismiss on a kept card. Its Ask again and Answer go through desktop
-     main's send instead (KeptLine). */
-  | KeptDismiss;
+  /* Dismiss on a kept card, and a Codex engine agent's Ask again or Answer.
+     A hosted agent's go through desktop main's send instead. */
+  | KeptDismiss | KeptLine;
 
 /** A change card's answer, told from a rule card's by its rows' `apply`. */
 export function isChangeAnswer(body: AskAnswer): body is ChangeAnswer {
