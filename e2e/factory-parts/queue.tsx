@@ -4,13 +4,12 @@
    the coordinator's panel's column and an agent's Terminal foot show it.
    The wide one is 720px, the coordinator's panel's column in a wide pane:
    764px less its 22px gutters. The panes sit side by side, so both fit in
-   the page, which doesn't scroll. With `twins`, the queue's items show
-   without their off lines (QUEUE_TWIN_SNAPSHOT). */
+   the page, which doesn't scroll. */
 import React, { useState } from 'react';
 import type { FactorySendQueueBridge, SendQueueSnapshot } from '../../src/shared/factory-send-queue';
 import { SendQueueList } from '../../src/renderer/cowork/factory/queue/SendQueueList';
 import { createSendQueueStore, SendQueueStoreProvider } from '../../src/renderer/cowork/factory/queue/sendQueueStore';
-import { QUEUE_AGENT, QUEUE_SESSION, QUEUE_SNAPSHOT, QUEUE_TWIN_SNAPSHOT } from './queueFixture';
+import { QUEUE_AGENT, QUEUE_SESSION, QUEUE_SNAPSHOT } from './queueFixture';
 
 /* Desktop main's side answers the snapshot alone; an action the page takes
    finds no sidecar. */
@@ -25,8 +24,8 @@ function bridgeOf(snapshot: SendQueueSnapshot): FactorySendQueueBridge {
 
 const PANES = [['narrow', 256], ['wide', 720]] as const;
 
-export function SendQueue({ twins }: { twins: boolean }) {
-  const [store] = useState(() => createSendQueueStore(bridgeOf(twins ? QUEUE_TWIN_SNAPSHOT : QUEUE_SNAPSHOT)));
+export function SendQueue() {
+  const [store] = useState(() => createSendQueueStore(bridgeOf(QUEUE_SNAPSHOT)));
   return (
     <SendQueueStoreProvider value={store}>
       <div data-testid="send-queue" style={{ display: 'flex', alignItems: 'flex-start', gap: 28, padding: '24px 22px' }}>

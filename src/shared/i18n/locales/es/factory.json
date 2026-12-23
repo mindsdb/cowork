@@ -1695,6 +1695,7 @@
       "insert_unseen": "Espera hasta que se vea el -- INSERT -- de vim bajo la entrada de {agent}. Pulsa ahí G y luego A, o Copiar como Markdown. Si nunca aparece, Cowork no puede escribir ahí.",
       "mode": "Espera mientras la entrada de {agent} esté en modo shell. Pulsa ahí Ctrl+U hasta vaciarla y luego un Retroceso, o Copiar como Markdown.",
       "unrecognized": "Espera hasta que Cowork encuentre el cuadro de entrada en la pestaña de {agent}. Responde o cierra lo que aparece en su lugar, o Copiar como Markdown.",
+      "tool_waits": "Espera hasta que termine la llamada a la herramienta en la pestaña de {agent}, o Copiar como Markdown.",
       "dialog": "Espera hasta que se cierre el diálogo en la pestaña de {agent}. Respóndelo o ciérralo ahí, o Copiar como Markdown."
     },
     "sendNowOff": "Enviar ahora sigue desactivado mientras haya abierto un diálogo de permiso o de confianza.",
@@ -1709,6 +1710,7 @@
       "sendNow": "Enviar ahora",
       "sendAnyway": "Enviar de todos modos",
       "copyMarkdown": "Copiar como Markdown",
+      "more": "Más opciones para este mensaje",
       "edit": "Editar",
       "remove": "Quitar",
       "save": "Guardar",
@@ -2219,8 +2221,7 @@
       "undoFailed": "No se ha podido deshacer. El pendiente sigue en la bandeja de entrada."
     },
     "coordinator": {
-      "asks": "Añadir también pide a {coordinator} que sugiera su tipo de trabajo, su modelo y su profundidad.",
-      "queues": "{coordinator} aún no acepta texto escrito. La petición espera en su cola de envío."
+      "asks": "Añadir también pide a {coordinator} que sugiera su tipo de trabajo, su modelo y su profundidad."
     }
   },
   "sendRecord": {

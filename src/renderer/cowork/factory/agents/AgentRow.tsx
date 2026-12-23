@@ -135,10 +135,11 @@ export function opensTerminal(agent: InboxAgent): boolean {
 }
 
 /* A press on the row opens the agent, unless it landed on one of the row's
-   own controls: a button, a chip with a tip, the menu or the queue. */
+   own controls: a button, a chip with a tip, the queue or a menu, whose
+   dividers and edges run no item. */
 function fromControl(event: MouseEvent<HTMLElement>): boolean {
   const target = event.target as HTMLElement;
-  return target.closest('button, a, input, textarea, [role="menuitem"], [tabindex="0"], .factory-send-queue') !== null;
+  return target.closest('button, a, input, textarea, [role="menu"], [tabindex="0"], .factory-send-queue') !== null;
 }
 
 /* The cost's notes on the second line with Show cost on: "cost unavailable",

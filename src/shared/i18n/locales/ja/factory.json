@@ -1759,6 +1759,7 @@
       "insert_unseen": "{agent} の入力の下に vim の -- INSERT -- が表示されるまで待ちます。そこで G、A を押すか、「Markdownとしてコピー」してください。表示されないままなら、Cowork は入力できません。",
       "mode": "{agent} の入力がシェルモードの間は待ちます。そこで入力が空になるまで Ctrl+U を押してから Backspace を 1 回押すか、「Markdownとしてコピー」してください。",
       "unrecognized": "Cowork が {agent} のタブで入力欄を見つけるまで待ちます。代わりに表示されているものに答えるか閉じるか、「Markdownとしてコピー」してください。",
+      "tool_waits": "{agent} のタブのツール呼び出しが終わるまで待ちます。または「Markdownとしてコピー」してください。",
       "dialog": "{agent} のタブのダイアログが閉じるまで待ちます。そこで答えるか閉じるか、「Markdownとしてコピー」してください。"
     },
     "sendNowOff": "権限または信頼のダイアログが開いている間、「今すぐ送信」はオフのままです。",
@@ -1773,6 +1774,7 @@
       "sendNow": "今すぐ送信",
       "sendAnyway": "このまま送信",
       "copyMarkdown": "Markdownとしてコピー",
+      "more": "このメッセージのその他の操作",
       "edit": "編集",
       "remove": "削除",
       "save": "保存",
@@ -2219,8 +2221,7 @@
       "undoFailed": "元に戻せませんでした。ToDoは受信トレイに残っています。"
     },
     "coordinator": {
-      "asks": "追加すると、{coordinator} に作業の種類、モデル、深さの提案も依頼します。",
-      "queues": "{coordinator} はまだ入力したテキストを受け付けません。依頼は送信キューで待機します。"
+      "asks": "追加すると、{coordinator} に作業の種類、モデル、深さの提案も依頼します。"
     }
   },
   "sendRecord": {

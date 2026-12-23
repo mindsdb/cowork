@@ -18,12 +18,13 @@ import { Chat } from './chat';
 import { Coordinator } from './coordinator';
 import { DetailsFoot } from './details-foot';
 import { Agents, Foot, Projects, WorkItems, WorkItemTitle } from './lists';
+import { SessionFoot } from './session-foot';
 import { SideBar } from './sidebar';
 
 const PARTS: Readonly<Record<string, ComponentType>> = {
   'ask-page': AskPage, history: HistoryRows, repeated: RepeatedCard, refused: RefusedRow,
   work: WorkItems, title: WorkItemTitle, agents: Agents, projects: Projects, foot: Foot, chat: Chat, coordinator: Coordinator, sidebar: SideBar,
-  'details-foot': DetailsFoot, 'button-rows': ButtonRows,
+  'details-foot': DetailsFoot, 'button-rows': ButtonRows, 'session-foot': SessionFoot,
 };
 
 const params = new URLSearchParams(location.search);

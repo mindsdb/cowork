@@ -39,14 +39,17 @@ vi.mock('../server-auth', () => ({ authHeader: () => ({ Authorization: 'Bearer b
 vi.mock('./memory-reading', () => ({ readFactoryMemory: vi.fn(async () => ({ level: 'warning', swap: '32.00M' })) }));
 /* The deps the app's launcher is built with, and the managed settings folder
    its readers see. */
-const wiring = vi.hoisted(() => ({ deps: null as FactoryLauncherDeps | null, managedDir: '/nonexistent/ClaudeCode' }));
+const wiring = vi.hoisted(() => ({
+  deps: null as FactoryLauncherDeps | null, launcher: null as FactoryLauncher | null, managedDir: '/nonexistent/ClaudeCode',
+}));
 vi.mock('./launcher', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./launcher')>();
   return {
     ...actual,
     createFactoryLauncher: (deps: FactoryLauncherDeps) => {
       wiring.deps = deps;
-      return actual.createFactoryLauncher(deps);
+      wiring.launcher = actual.createFactoryLauncher(deps);
+      return wiring.launcher;
     },
   };
 });
@@ -672,13 +675,44 @@ describe('the send queue IPC', () => {
     expect(queue.act).not.toHaveBeenCalled();
   });
 
+  /* The app's queue reads the launcher for a tab with no terminal to type
+     into: a Codex trust step's dialog, and an agent that comes back. */
+  it("holds a message to a running Codex trust step with the step's dialog, through the app's own queue", async () => {
+    const bound = { ...window, webContents: { ...window.webContents, mainFrame: top, on: vi.fn() } } as unknown as BrowserWindow;
+    registerFactoryLaunchIpc(() => bound);
+    bindFactoryLaunchDocument(bound);
+    if (!wiring.launcher) throw new Error('the app launcher was not built');
+    const comesBack = vi.spyOn(wiring.launcher, 'comesBack').mockReturnValue(true);
+    const runsTrustStep = vi.spyOn(wiring.launcher, 'runsTrustStep').mockReturnValue(true);
+    const writes: unknown[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+      writes.push(JSON.parse(String(init?.body)));
+      return new Response(JSON.stringify({
+        record: { state: 'queued', reason: 'needs_you', agent_name: 'build-7', text: null },
+        delivered: 'queued', harness: 'codex_tab', writer_state: null, asked_since_prompt: false, recent_prompts: [],
+      }), { status: 200 });
+    }));
+    try {
+      const held = await call(IPC.FACTORY_SEND_TYPE, fromTop, request) as Extract<SendTypeOutcome, { kind: 'queued' }>;
+      expect(held).toMatchObject({ kind: 'queued', reason: 'needs_you', screen: 'dialog' });
+      expect(writes).toEqual([expect.objectContaining({ state: 'queued', session_id: SESSION_ID, text: request.text, screen: null })]);
+      runsTrustStep.mockReturnValue(false);
+      comesBack.mockReturnValue(false);
+      expect(await call(IPC.FACTORY_SEND_TYPE, fromTop, request)).toEqual({ kind: 'refused', refusal: 'no_agent' });
+      await call(IPC.FACTORY_SEND_QUEUE_ACT, fromTop, { action: 'remove', id: held.id });
+    } finally {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    }
+  });
+
   /* The queue's own refusal: the IPC passes a command on, and the queue
      answers it before it records anything. */
   it("refuses a command through the real queue, and records and types nothing", async () => {
     const sidecar = { release: vi.fn(), deliver: vi.fn(), editNotes: vi.fn(), writeRecord: vi.fn(), takeRecord: vi.fn(), resolveRecord: vi.fn(), queuedSends: vi.fn(), recordWords: vi.fn() };
     const typing = { screen: vi.fn(), typeTray: vi.fn(), typeText: vi.fn() };
     const queue = createSendQueue({
-      sidecar, storeSidecar: () => sidecar, typing, terminal: () => ({ harness: 'claude_code' }) as TypingTerminal, resumable: () => false,
+      sidecar, storeSidecar: () => sidecar, typing, terminal: () => ({ harness: 'claude_code' }) as TypingTerminal, comesBack: () => false, trustStep: () => false,
       readAgent: async () => null, clock: { now: () => 0, after: () => () => {}, wall: () => new Date(0) }, scope: () => 'scope',
       newRecordId: () => RECORD, newAttemptId: () => `ra_${'0'.repeat(32)}`, push: () => {},
     });
@@ -896,11 +930,9 @@ describe("the Chat's unsent text IPC", () => {
     if (!wiring.deps) throw new Error('the app launcher was not built');
     const store = new ChatDraftStore(() => root);
     store.write(SESSION_ID, 'unsent');
-    wiring.deps.agentEnded?.(SESSION_ID, true, true);
+    wiring.deps.agentEnded?.(SESSION_ID, true);
     expect(store.read(SESSION_ID)).toBe('unsent');
-    wiring.deps.agentEnded?.(SESSION_ID, false, true);
-    expect(store.read(SESSION_ID)).toBe('unsent');
-    wiring.deps.agentEnded?.(SESSION_ID, false, false);
+    wiring.deps.agentEnded?.(SESSION_ID, false);
     expect(store.read(SESSION_ID)).toBe('');
     store.write(SESSION_ID, 'typed again');
     dropFactoryChatDraft(SESSION_ID);
@@ -2120,6 +2152,8 @@ describe('quit recovery storage', () => {
         { ...entry, operation: { ...entry.operation, exit: { quitting: false, exit_code: null, pid: 0 } } },
         { ...entry, operation: { ...entry.operation, exit: { quitting: false, exit_code: 1, pid: 12, hung_up_at: '2026-12-16T19:30:00.000Z' } } },
         { ...entry, operation: { ...entry.operation, exit: { quitting: true, exit_code: null, pid: 12, hung_up_at: 'soon' } } },
+        { ...entry, operation: { ...entry.operation, exit: { quitting: false, exit_code: 1, pid: 12, relaunching: true } } },
+        { ...entry, operation: { ...entry.operation, exit: { quitting: true, exit_code: null, pid: 12, relaunching: 'yes' } } },
         { ...entry, operation: { ...entry.operation, seq: 0 } },
         { ...cancellation, operation: { ...cancellation.operation, expectedOpenedSeq: 0 } },
         { ...cancellation, operation: { ...cancellation.operation, folder: '/Users/me/work/fixtures' } },

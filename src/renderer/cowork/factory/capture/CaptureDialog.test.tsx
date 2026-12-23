@@ -449,7 +449,6 @@ describe('Capture and the project’s coordinator', () => {
     launched_at: '2026-12-13T01:00:00Z', launch_seq: 7, harness: 'claude_code', left_stopped: false,
   };
   const asks = 'Add also asks Coordinator to suggest its kind of work, model and depth.';
-  const queues = 'Coordinator takes no typed text yet. The request waits in its send queue.';
   const coordinatorIs = (coordinator: FactoryCoordinatorSession | null) => vi.mocked(readCoordinator).mockResolvedValue({
     project_id: general.id, name: 'coord-general', coordinator, replies: [], started: [],
   });
@@ -487,9 +486,9 @@ describe('Capture and the project’s coordinator', () => {
     expect(onOpenItem).toHaveBeenCalledOnce();
   });
 
-  /* A Codex tab Cowork watches at telemetry takes no typed text: the line
-     says so, and the ask still goes to its send queue, which holds it. */
-  it('says a Codex tab coordinator at telemetry takes no typed text yet, and queues the line', async () => {
+  /* The send queue types the ask once the tab's screen shows its input box
+     clear, so a Codex tab Cowork watches at telemetry is asked as any other. */
+  it('says Add also asks a Codex tab coordinator at telemetry, and types the line', async () => {
     const codex = { ...running, harness: 'codex_tab' as const };
     coordinatorIs(codex);
     const user = userEvent.setup();
@@ -497,11 +496,25 @@ describe('Capture and the project’s coordinator', () => {
       project_id: general.id, flow_agent: 'coordinator', harness: 'codex_tab', state: 'idle', watch_level: 'telemetry',
     })] }));
     act(() => openCapture());
-    expect(await within(dialog()).findByText(queues)).toBeVisible();
-    expect(within(dialog()).queryByText(asks)).toBeNull();
+    expect(await within(dialog()).findByText(asks)).toBeVisible();
     await user.type(title(), 'Fix the flaky signup test');
     await user.keyboard('{Enter}');
     await waitFor(() => expect(askCoordinator).toHaveBeenCalledExactlyOnceWith(suggestAsk));
+  });
+
+  it('says so once a coordinator starts while the box is open', async () => {
+    coordinatorIs(null);
+    const box = (inbox: InboxSnapshot) => <ToastProvider><InboxSnapshotProvider value={inbox}>
+      <CaptureDialog storeKey={STORE} projects={[general, web]} defaultProjectId={general.id} onOpenItem={onOpenItem} />
+    </InboxSnapshotProvider></ToastProvider>;
+    const view = render(box(snapshot({ sessions: [] })));
+    act(() => openCapture());
+    await waitFor(() => expect(readCoordinator).toHaveBeenCalledOnce());
+    await act(async () => { await new Promise(resolve => { setTimeout(resolve, 0); }); });
+    expect(line()).toBeNull();
+    coordinatorIs(running);
+    view.rerender(box(snapshot({ sessions: [agent(running.session_id, null, { project_id: general.id, flow_agent: 'coordinator', state: 'idle' })] })));
+    expect(await within(dialog()).findByText(asks)).toBeVisible();
   });
 
   it.each([

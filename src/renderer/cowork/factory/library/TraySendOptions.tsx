@@ -5,23 +5,29 @@ import Button from '../../components/ui/Button';
 import { Radio, RadioGroup } from '../../components/ui/RadioGroup';
 import type { FactoryCliVersions } from '../../../../shared/factory-cli';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
+import { useNow } from '../inbox/useNow';
 import { harnessNotInstalled, useCliVersions } from '../useCliVersions';
-import { trayAgentName, type TrayRecipient } from './trayModel';
+import { holdsOverFreeBox, trayAgentName, writerSession, type TrayRecipient } from './trayModel';
 import type { LibraryTray } from './useLibraryTray';
 
 /* The choices, in the order they show. */
 const RECIPIENTS: readonly TrayRecipientKind[] = ['writer', 'coordinator'];
 const INTENTS: readonly TrayIntent[] = ['discuss', 'start_line'];
 
-function stateLine(recipient: TrayRecipient, harness?: TrayWriterHarness, off = false, replacing = false) {
+/* `notReady` says the writer holds the notes even over a free input box
+   (holdsOverFreeBox). */
+function stateLine(recipient: TrayRecipient, notReady: boolean, harness?: TrayWriterHarness, off = false, replacing = false) {
   if (replacing) return 'coordinatorReplacing';
   if (off) return 'coordinatorOff';
   if (recipient.kind === 'none') return 'missing';
   const state = recipient.state;
   if (state === 'unavailable') return 'unavailable';
   if (state === 'idle') return harness === 'codex_engine' ? 'idleEngine' : harness === 'anton' ? 'idleChat' : 'idle';
-  if (state === 'working' || state === 'needs_you' || state === 'resume' || state === 'resumeWithCoordinator') return state;
-  return state === 'tab_gone' ? 'endedRecipient' : 'held';
+  /* A Stop that waits on the running turn or the open ask holds the notes. */
+  if (state === 'working' || state === 'needs_you') return notReady ? 'notReady' : state;
+  if (state === 'resume' || state === 'resumeWithCoordinator') return state;
+  if (state === 'tab_gone') return 'endedRecipient';
+  return notReady ? 'notReady' : 'held';
 }
 
 /* Whether an ended writer's Reopen would find no CLI for its harness. */
@@ -34,6 +40,7 @@ export function TraySendOptions({ tray, project, workItem }: { tray: LibraryTray
   const { t } = useTranslation('factoryLibrary');
   const { t: factory } = useTranslation('factory');
   const snapshot = useInboxSnapshot();
+  const now = useNow();
   /* Only an ended writer's line can say its harness is missing, so a page
      with a live writer reads no CLI versions. */
   const writer = tray.to === 'writer' ? tray.recipient : tray.writer;
@@ -59,11 +66,12 @@ export function TraySendOptions({ tray, project, workItem }: { tray: LibraryTray
           /* An ended writer whose harness is missing can't reopen, so its
              line says so in place of the Ended line, and names the
              coordinator only when the project has one. */
+          const notReady = who.kind === 'writer' && holdsOverFreeBox(writerSession(snapshot, who.sessionId), who.agentState, now);
           const status = who.kind === 'writer' && who.state === 'paused'
             ? factory('tray.reasons.writer_paused', { agent: title })
             : to === 'writer' && harnessMissing(who, harness, cli)
               ? t(tray.coordinator.kind === 'none' ? 'trayDelivery.harnessMissing' : 'traySent.reopenOff.harness_missing', { agent: title })
-              : t('trayDelivery.' + stateLine(who, harness, off, to === 'coordinator' && tray.coordinatorReplacing));
+              : t('trayDelivery.' + stateLine(who, notReady, harness, off, to === 'coordinator' && tray.coordinatorReplacing));
           return <Radio key={to} value={to} size="sm" className="library-tray-option"
             disabled={(who.kind === 'none' && !off) || (to === 'writer' && tray.writerUnavailable)}>
             <span><strong>{title}</strong><small>{description} {status}</small></span>

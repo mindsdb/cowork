@@ -95,7 +95,9 @@ export interface QueuedTraySend {
   readonly reason: SendHoldReason;
   /* When the item joined the queue, an ISO time. */
   readonly queuedAt: string;
-  /* What blocked it, when desktop main's screen check held it. */
+  /* What blocked it, when desktop main's screen check held it, or what the
+     tab showed over its box as a `needs_you` or `no_input_state` hold was
+     read (tray-send.ts's heldOnScreen). */
   readonly screen?: ScreenBlocker;
   /* Why the key counter held it, for an input_not_clear hold the counter
      gave in a Claude Code tab. With no screen blocker and no `sendNowOff`, a

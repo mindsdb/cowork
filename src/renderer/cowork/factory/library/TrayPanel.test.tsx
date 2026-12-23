@@ -26,6 +26,8 @@ import { WORKTREE_UNREACHABLE, type WorktreeAuthority, type WorktreeCall } from 
 import { openMore, pickMore } from '../asks/askRowsTesting';
 import { SUPPORTED_LOCALES, type SupportedLocale } from '../../../../shared/i18n/locales';
 import type { FactoryHealthBridge } from '../../../../shared/factory-cli';
+import { closeQueuedMenu, openQueuedMenu, pickQueuedAction, queuedActions, queuedMore } from '../../../../../tests/helpers/queuedActions';
+import { expectTurnedOn } from '../../../../../tests/helpers/turnedOff';
 
 vi.mock('../../lib/skillsStore', () => ({ useSkillNames: () => new Set() }));
 vi.mock('./mermaid/bundle', () => ({ loadMermaidBundle: () => new Promise(() => {}) }));
@@ -399,10 +401,11 @@ const GROUPS: Record<string, AgentGroup> = {
 /* The Inbox snapshot with the writer at `state`, or without the writer,
    and an open ask of each kind in `asks` from the writer. */
 function snapshot(state: string | null, watch: WatchLevel = 'full', harness = 'claude_code', cause: WatchCause | null = null,
-  flowAgent = 'build', asks: readonly string[] = []): InboxSnapshot {
+  flowAgent = 'build', asks: readonly string[] = [], line: object = {}): InboxSnapshot {
   const sessions = state === null ? [] : [{
     session_id: 'build-1', project_id: 'auth', work_item_id: 'w1', name: 'build-1', harness, flow_agent: flowAgent, pick: null, state,
-    state_since: new Date(Date.now() - 3 * MINUTE).toISOString(), group: GROUPS[state], watch_level: watch, watch_cause: cause,
+    state_since: new Date(Date.now() - 3 * MINUTE).toISOString(), group: GROUPS[state], watch_level: watch, watch_cause: cause, stop_pending: null, line_code: null,
+    line_args: { until: null }, ...line,
   }];
   const openAsks = asks.map((kind, index) => ({ ask_id: `ask-${index}`, kind, state: 'open', session_id: 'build-1' }));
   return { epoch: 1, as_of_seq: 1, open_asks: openAsks, sessions, work_items: [] } as unknown as InboxSnapshot;
@@ -1455,6 +1458,22 @@ describe('the page’s writer', () => {
     expect(cliVersions).not.toHaveBeenCalled();
   });
 
+  /* The notes type as soon as the writer's input box shows clear, with its
+     ask still open or its watch still below full, so the line promises no
+     wait for either. */
+  it.each([
+    ['needs_you', snapshot('needs_you'), 'Needs you. Your notes go in once its input is free.'],
+    ['working with an open ask', snapshot('working', 'full', 'claude_code', null, 'build', ['sign_off']),
+      'Needs you. Your notes go in once its input is free.'],
+    ['idle below full watch', snapshot('idle', 'agent_list', 'claude_code', 'no_hooks'), 'Your notes go in once its input is free.'],
+  ] as const)('says a writer that is %s gets the notes once its input is free', async (_name, inbox, line) => {
+    sidecar({ notes: [RUNS] });
+    await show({ inbox });
+    const panel = await openTray();
+    fireEvent.click(panel.getByText('Recipient', { selector: 'summary' }));
+    expect(panel.getByText('The agent on Fix the flaky login test that wrote this page. ' + line)).toBeInTheDocument();
+  });
+
   const HARNESS_MISSING = 'Build’s harness isn’t on this laptop, so it can’t reopen.';
   it.each([
     ['claude_code', 'claude', true], ['codex_tab', 'codex', true], ['claude_code', 'codex', false], ['codex_engine', 'codex', false],
@@ -1477,6 +1496,64 @@ describe('the page’s writer', () => {
         expect(writer).not.toHaveTextContent('harness isn’t on this laptop');
       }
     });
+
+  /* A usage limit or a stop under way holds the notes even over a free
+     input, and an agent Cowork watches below full doesn't. */
+  it.each([
+    ['limit_reached', 'full', 'Your notes wait until it can take input.'],
+    ['stopping', 'full', 'Your notes wait until it can take input.'],
+    ['idle', 'none', 'Your notes go in once its input is free.'],
+  ] as const)('says what the notes wait for at a writer that reads %s at watch level %s', async (state, watch, line) => {
+    sidecar({ notes: [RUNS], writer: { ...START_WORK, state }, coordinator });
+    await show({ inbox: snapshot(state, watch) });
+    const panel = await openTray();
+    fireEvent.click(panel.getByText('Recipient', { selector: 'summary' }));
+    expect(panel.getByRole('radio', { name: /^Build/ })).toHaveTextContent(line);
+  });
+
+  /* The sidecar's table (writer-answers.json) types over a free box once a
+     limit's reset time passed or a turn left a Stop on an idle row, and
+     holds for the others but a Codex turn. */
+  const AT = (offset: number) => ({ line_args: { until: new Date(Date.now() + offset).toISOString() } });
+  it.each<[string, InboxSnapshot, string]>([
+    ['a usage limit that has reset', snapshot('limit_reached', 'full', 'codex_tab', null, 'build', [], AT(-MINUTE)), 'Your notes go in once its input is free.'],
+    ['a usage limit still ahead', snapshot('limit_reached', 'full', 'codex_tab', null, 'build', [], AT(30 * MINUTE)), 'Your notes wait until it can take input.'],
+    ['a Stop that waits on a limit that has reset',
+      snapshot('limit_reached', 'full', 'codex_tab', null, 'build', [], { ...AT(-MINUTE), stop_pending: 'now' }), 'Your notes wait until it can take input.'],
+    ['a Stop with a wrap-up that waits on a limit that has reset',
+      snapshot('limit_reached', 'full', 'claude_code', null, 'build', [], { ...AT(-MINUTE), stop_pending: 'wrap_up' }), 'Your notes wait until it can take input.'],
+    ['a Stop with a wrap-up that waits on background tasks',
+      snapshot('waiting_outside', 'full', 'claude_code', null, 'build', [], { stop_pending: 'wrap_up' }), 'Your notes wait until it can take input.'],
+    ['a Stop that waits on the tool the user allowed',
+      snapshot('working', 'full', 'claude_code', null, 'build', [], { stop_pending: 'now' }), 'Your notes wait until it can take input.'],
+    ['a Stop that waits on the open ask',
+      snapshot('needs_you', 'full', 'claude_code', null, 'build', ['question'], { stop_pending: 'now' }), 'Your notes wait until it can take input.'],
+    ['a Stop with a wrap-up that waits on the open ask',
+      snapshot('needs_you', 'full', 'claude_code', null, 'build', ['question'], { stop_pending: 'wrap_up' }), 'Your notes wait until it can take input.'],
+    ['an open ask', snapshot('needs_you', 'full', 'claude_code', null, 'build', ['question']), 'Your notes go in once its input is free.'],
+    ['a Stop left on an idle agent Cowork watches below full',
+      snapshot('idle', 'agent_list', 'claude_code', 'no_hooks', 'build', [], { stop_pending: 'now' }), 'Your notes go in once its input is free.'],
+    ['a tab that waits on trust', snapshot('waiting_on_trust', 'agent_list'), 'Your notes wait until it can take input.'],
+    ['a tab that waits on its setup', snapshot('waiting_on_setup', 'agent_list'), 'Your notes wait until it can take input.'],
+    ['a tab that waits on its approval', snapshot('waiting_on_approval', 'agent_list'), 'Your notes wait until it can take input.'],
+    ['a running turn with no hooks', snapshot('working', 'agent_list', 'claude_code', 'no_hooks'), 'Your notes wait until it can take input.'],
+    ['a running Codex turn with no hooks', snapshot('working', 'telemetry', 'codex_tab', 'no_hooks'), 'Your notes go in once its input is free.'],
+  ])('says what the notes wait for at %s', async (_name, inbox, line) => {
+    const { state, harness } = inbox.sessions[0];
+    sidecar({ notes: [RUNS], writer: { ...START_WORK, state, harness } as TrayWriter, coordinator });
+    await show({ inbox });
+    const panel = await openTray();
+    fireEvent.click(panel.getByText('Recipient', { selector: 'summary' }));
+    expect(panel.getByRole('radio', { name: /^Build/ })).toHaveTextContent(line);
+  });
+
+  it.each(['limit_reached', 'stopping'] as const)('reads a %s writer from the notes list while the Inbox lists no such agent', async state => {
+    sidecar({ notes: [RUNS], writer: { ...START_WORK, state }, coordinator });
+    await show({ inbox: snapshot(null) });
+    const panel = await openTray();
+    fireEvent.click(panel.getByText('Recipient', { selector: 'summary' }));
+    expect(panel.getByRole('radio', { name: new RegExp(`^${START_WORK.agent_name}`) })).toHaveTextContent('Your notes wait until it can take input.');
+  });
 
   it("says an ended writer can't reopen while its CLI isn't on this laptop, naming no coordinator in a project that has none", async () => {
     const read = { kind: 'version', version: '1.0.0', path: '/usr/local/bin/cli' } as const;
@@ -2703,7 +2780,8 @@ const agentsCatalog = async (locale: string) =>
 
 /* The words desktop main's screen check holds a send with, by what it saw:
    TrayPanel's SCREEN_WORDS, for every blocker the type names. An "esc again
-   to clear" hint takes input_not_clear's own words. otherWords is for a
+   to clear" hint takes input_not_clear's own words, and so would a tool
+   call's wait, which always queues the send again. otherWords is for a
    typing the check stopped with no blocker, since the input didn't hold
    what Cowork had typed. */
 type ScreenWords =
@@ -2712,7 +2790,7 @@ type ScreenWords =
 const SCREEN_HOLD_WORDS: Record<ScreenBlocker, ScreenWords | null> = {
   dialog: 'menuOrDialog', menu: 'menuOrDialog', mode: 'mode', unrecognized: 'unrecognized', unread: 'unread', esc_hint: null,
   insert_unseen: 'insertUnseen', interrupting_enter: 'interruptingEnter', prompt_hooks: 'promptHooks', no_mirror: 'noMirror',
-  mirror_dropped: 'mirrorDropped', host_gone: 'hostGone',
+  mirror_dropped: 'mirrorDropped', host_gone: 'hostGone', tool_waits: null,
 };
 const SCREEN_HOLDS = Object.entries(SCREEN_HOLD_WORDS) as [ScreenBlocker, ScreenWords | null][];
 /* The screen holds whose words empty the input or restart the agent, which
@@ -4727,11 +4805,11 @@ describe('a queued send in the Sent tab', () => {
     expect(panel.getByRole('button', { name: 'Sent 1' })).toBeInTheDocument();
     expect(row()).toHaveTextContent(/^To Build· 2 notes1 min ago/);
     expect(within(row()).getByText('Queued: waits for your answer in Build')).toBeInTheDocument();
-    expect(buttons(row())).toEqual(['Send now', 'Edit', 'Remove']);
+    expect(await queuedActions(row())).toEqual(['Send now', 'Edit', 'Remove']);
     const sendNow = within(row()).getByRole('button', { name: 'Send now' });
     expect(sendNow).toBeDisabled();
-    expect(within(row()).getByText('Send now stays off while a permission or trust dialog is open.')).toBeVisible();
-    expect(sendNow).toHaveAccessibleDescription('Send now stays off while a permission or trust dialog is open.');
+    /* No dialog shows in the tab, so no line says one keeps Send now off. */
+    expect(sendNow).not.toHaveAccessibleDescription();
   });
 
   it.each([
@@ -4745,16 +4823,14 @@ describe('a queued send in the Sent tab', () => {
   ] as const)('reads %s’s line and offers its actions', async (reason, line, offered, sendNowOn) => {
     const { row } = await sentWith(reason);
     expect(within(row()).getByText('Queued: ' + line)).toBeInTheDocument();
-    expect(buttons(row())).toEqual(offered);
+    expect(await queuedActions(row())).toEqual(offered);
     if (sendNowOn !== null) expect(within(row()).getByRole('button', { name: 'Send now' }).hasAttribute('disabled')).toBe(!sendNowOn);
   });
 
-  /* Below full watch the send may wait until the user acts, so its line
-     names the writer row's watch cause, as the Notes tab's words for a
-     returned send do. */
+  /* Below full watch the send waits for the turn's end, or after a sidecar
+     restart for the tab to read idle, in the writer row's own cause words. */
   it.each([
-    ['a watch cause', snapshot('idle', 'agent_list', 'claude_code', 'no_hooks'), 'Waits until Cowork can tell when Build '
-      + 'takes input: Cowork’s hooks don’t reach it. Restart Build once that’s fixed, or Send now.'],
+    ['a watch cause', snapshot('idle', 'agent_list', 'claude_code', 'no_hooks'), 'Waits until Build’s turn ends.'],
     ['a sidecar restart', snapshot('working', 'none', 'claude_code', 'sidecar_restarted'),
       'Waits until Build is idle in its tab with no dialog: Cowork restarted while it ran.'],
     ['full watch', snapshot('working', 'full', 'claude_code', 'no_hooks'), 'waits until Build can take text'],
@@ -4764,8 +4840,10 @@ describe('a queued send in the Sent tab', () => {
     expect(within(row()).getByRole('button', { name: 'Send now' })).toBeEnabled();
   });
 
-  it('keeps Send now off with its line while the screen check saw a dialog', async () => {
-    const { row } = await sentWith('input_not_clear', {}, 'dialog');
+  it.each(['input_not_clear', 'needs_you', 'no_input_state'] as const)(
+    'keeps a %s send’s Send now off with its line, and offers Copy as Markdown, while the screen check saw a dialog', async reason => {
+    const { row } = await sentWith(reason, {}, 'dialog');
+    expect(await queuedActions(row())).toEqual(['Send now', 'Copy as Markdown', 'Edit', 'Remove']);
     const sendNow = within(row()).getByRole('button', { name: 'Send now' });
     expect(sendNow).toBeDisabled();
     expect(within(row()).getByText('Send now stays off while a permission or trust dialog is open.')).toBeVisible();
@@ -4799,7 +4877,7 @@ describe('a queued send in the Sent tab', () => {
   ] as const)('reads an input_not_clear send the key counter held for %s, with %s, with its line and Send now', async (cause, off, line, on, offLine) => {
     const { row } = await sentWith('input_not_clear', {}, undefined, snapshot('idle'), cause, off);
     expect(within(row()).getByText('Queued: ' + line)).toBeInTheDocument();
-    expect(buttons(row())).toEqual(['Send now', 'Copy as Markdown', 'Edit', 'Remove']);
+    expect(await queuedActions(row())).toEqual(['Send now', 'Copy as Markdown', 'Edit', 'Remove']);
     const sendNow = within(row()).getByRole('button', { name: 'Send now' });
     expect(sendNow.hasAttribute('disabled')).toBe(!on);
     if (offLine) {
@@ -4828,7 +4906,7 @@ describe('a queued send in the Sent tab', () => {
   it('keeps a send the queue holds Queued, with its open editor, while the sends list says sending', async () => {
     const user = userEvent.setup();
     const { state, queue, row, view } = await sentWith('needs_you');
-    await user.click(within(row()).getByRole('button', { name: 'Edit' }));
+    await pickQueuedAction(row(), 'Edit');
     await user.type(within(row()).getByRole('textbox', { name: 'Words of note 2' }), 'Check part b');
     state.sends = [sendRow('s1', 'sending', 1, { notes: [] })];
     view.again({ changed: 1 });
@@ -4849,7 +4927,6 @@ describe('a queued send in the Sent tab', () => {
   });
 
   it('copies the notes it read queued while the sends list says sending', async () => {
-    const user = userEvent.setup();
     const writeText = vi.fn(async () => {});
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     try {
@@ -4857,7 +4934,7 @@ describe('a queued send in the Sent tab', () => {
       state.sends = [sendRow('s1', 'sending', 1, { notes: [] })];
       view.again({ changed: 1 });
       await settle();
-      await user.click(within(row()).getByRole('button', { name: 'Copy as Markdown' }));
+      await pickQueuedAction(row(), 'Copy as Markdown');
       await settle();
       expect(writeText).toHaveBeenCalledWith(
         '> runs passed\n\nIs this only on staging?\n\n[Line 3](library:pg#L3)\n\n> Part b\n\n[Line 5](library:pg#L5)');
@@ -4884,7 +4961,7 @@ describe('a queued send in the Sent tab', () => {
   it('keeps an editor open before the typing, with no other action, while the queue types the send', async () => {
     const user = userEvent.setup();
     const { state, queue, row, view } = await sentWith('needs_you');
-    await user.click(within(row()).getByRole('button', { name: 'Edit' }));
+    await pickQueuedAction(row(), 'Edit');
     await user.type(within(row()).getByRole('textbox', { name: 'Words of note 2' }), 'Check part b');
     const typingNow = queueOf('needs_you');
     state.sends = [sendRow('s1', 'sending', 1, { notes: [] })];
@@ -4906,13 +4983,13 @@ describe('a queued send in the Sent tab', () => {
     expect(within(row()).queryByRole('button')).toBeNull();
   });
 
-  it('gives focus back to Edit when its editor closes on Cancel', async () => {
+  it('gives focus back to the ⋯ button when its editor closes on Cancel', async () => {
     const user = userEvent.setup();
     const { queue, row } = await sentWith('needs_you');
-    await user.click(within(row()).getByRole('button', { name: 'Edit' }));
+    await pickQueuedAction(row(), 'Edit');
     await user.click(within(row()).getByRole('button', { name: 'Cancel' }));
     expect(within(row()).queryByRole('textbox')).toBeNull();
-    expect(within(row()).getByRole('button', { name: 'Edit' })).toHaveFocus();
+    expect(queuedMore(row())).toHaveFocus();
     expect(queue.bridge.act.mock.calls).toEqual([[{ action: 'edit_begin', id: 's1' }], [{ action: 'edit_end', id: 's1' }]]);
   });
 
@@ -4927,12 +5004,11 @@ describe('a queued send in the Sent tab', () => {
   });
 
   it('copies the notes as Markdown with their quotes and line links, and types nothing', async () => {
-    const user = userEvent.setup();
     const writeText = vi.fn(async () => {});
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     try {
       const { queue, row } = await sentWith('unsent_text');
-      await user.click(within(row()).getByRole('button', { name: 'Copy as Markdown' }));
+      await pickQueuedAction(row(), 'Copy as Markdown');
       await settle();
       expect(writeText).toHaveBeenCalledWith(
         '> runs passed\n\nIs this only on staging?\n\n[Line 3](library:pg#L3)\n\n> Part b\n\n[Line 5](library:pg#L5)');
@@ -4948,7 +5024,7 @@ describe('a queued send in the Sent tab', () => {
   it('edits each note’s own words under its quote, and sends only the changed notes', async () => {
     const user = userEvent.setup();
     const { state, queue, row } = await sentWith('needs_you');
-    await user.click(within(row()).getByRole('button', { name: 'Edit' }));
+    await pickQueuedAction(row(), 'Edit');
     const first = within(row()).getByRole('textbox', { name: 'Words of note 1' });
     const second = within(row()).getByRole('textbox', { name: 'Words of note 2' });
     expect(first).toHaveValue('Is this only on staging?');
@@ -4969,7 +5045,7 @@ describe('a queued send in the Sent tab', () => {
   it('keeps the editor open with its line when the queue refuses the edit', async () => {
     const user = userEvent.setup();
     const { queue, row } = await sentWith('needs_you');
-    await user.click(within(row()).getByRole('button', { name: 'Edit' }));
+    await pickQueuedAction(row(), 'Edit');
     await user.clear(within(row()).getByRole('textbox', { name: 'Words of note 1' }));
     queue.bridge.act.mockResolvedValueOnce({ kind: 'refused', refusal: 'not_queued' });
     await user.click(within(row()).getByRole('button', { name: 'Save' }));
@@ -4980,7 +5056,6 @@ describe('a queued send in the Sent tab', () => {
   });
 
   it('brings the notes back to the tray on Remove, with its line, and shows the Notes tab', async () => {
-    const user = userEvent.setup();
     const { state, queue, panel, row } = await sentWith('needs_you');
     queue.bridge.act.mockImplementationOnce(async () => {
       const at = new Date().toISOString();
@@ -4989,7 +5064,7 @@ describe('a queued send in the Sent tab', () => {
       state.sends = state.sends.map(send => ({ ...send, state: 'returned', reason: 'removed_by_user', closed: true, notes: [] }));
       return { kind: 'removed', text: null };
     });
-    await user.click(within(row()).getByRole('button', { name: 'Remove' }));
+    await pickQueuedAction(row(), 'Remove');
     await queue.push({ queues: [], returned: [] });
     await settle();
     expect(queue.bridge.act).toHaveBeenCalledWith({ action: 'remove', id: 's1', sessionId: 'build-1' });
@@ -5009,7 +5084,7 @@ describe('a queued send in the Sent tab', () => {
       state.threads = [{ ...thread, returned: [{ send_id: 's1', request_id: 'req', reason: 'removed_by_user', agent_name: 'Build' }] }];
       return { kind: 'removed', text: null };
     });
-    fireEvent.click(within(row()).getByRole('button', { name: 'Remove' }));
+    await pickQueuedAction(row(), 'Remove');
     const card = await screen.findByRole('article', { name: thread.anchor.quote });
     await waitFor(() => expect(card).toHaveFocus());
     expect(await within(card).findByText('You removed this reply from the queue.')).toBeVisible();
@@ -5065,7 +5140,7 @@ describe('a queued send in the Sent tab', () => {
     await settle();
     expect(state.sends).toHaveLength(1);
     expect(panel.getByText('Queued: waits until Build resumes')).toBeInTheDocument();
-    expect(buttons(sentList().getByRole('listitem'))).toEqual(['Send now', 'Edit', 'Remove']);
+    expect(await queuedActions(sentList().getByRole('listitem'))).toEqual(['Send now', 'Edit', 'Remove']);
   });
 
   it('moves the notes and focus to the Sent tab when a send is queued', async () => {
@@ -5289,7 +5364,8 @@ describe('a send that stalled after it left the tray', () => {
         'Coordinator ended before it took these notes, so this send can’t reach it. Remove puts them back in the tray to send again.')).toBeVisible();
       expect(within(row).queryByText('Queued: waits until Coordinator resumes')).toBeNull();
       expect(within(row).queryByRole('button', { name: 'Resume Coordinator' })).toBeNull();
-      expect(within(row).getByRole('button', { name: 'Remove' })).toBeEnabled();
+      expectTurnedOn(within(await openQueuedMenu(row)).getByRole('menuitem', { name: 'Remove' }));
+      await closeQueuedMenu();
       expect(row).toHaveAttribute('data-attention', '');
     });
 

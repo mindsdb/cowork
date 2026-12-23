@@ -110,15 +110,20 @@ import type { TrayPart } from '../../shared/factory-contract';
  *   toolPending: from its PreToolUse until it can no longer ask, under
  *   redirects.ts's rules) or while the screen asks it to (screenAllows'
  *   `hold`, as while a tool line reads "Waiting…"), and checks again every
- *   ENTER_HOLD_POLL_MS, keys and screen included, until holdEnterUntil. A lone Enter that reaches a permission
- *   dialog approves it, and Claude Code 2.1.337 makes the dialog live up to
- *   about 36 ms before it draws, after its PreToolUse hooks returned. So the
- *   check of toolPending and the start of the Enter's write are one
- *   synchronous step: either the PreToolUse tap came first and the Enter
- *   holds, or the Enter's write registered first and the relay answers that
- *   PreToolUse only once the pty host took the Enter (hook-relay.ts), which
- *   then reaches the prompt. A hold that reaches holdEnterUntil stops the
- *   typing with no Enter (`enter_held`).
+ *   ENTER_HOLD_POLL_MS, keys and screen included, until holdEnterUntil. A
+ *   lone Enter that reaches a permission dialog approves it, and Claude Code
+ *   2.1.337 makes the dialog live up to about 36 ms before it draws, after
+ *   its PreToolUse hooks returned. So the check of toolPending and the start
+ *   of the Enter's write are one synchronous step: either the PreToolUse tap
+ *   came first and the Enter holds, or the Enter's write registered first
+ *   and the relay answers that PreToolUse only once the pty host took the
+ *   Enter (hook-relay.ts), which then reaches the prompt. A hold that
+ *   reaches holdEnterUntil stops the typing with no Enter (`enter_held`).
+ *   A Claude Code tab whose hooks don't run gives this hold nothing to go
+ *   by: 2.1.355 takes keys for the dialog about 16 ms before its first
+ *   frame, and draws the tool line's "Waiting…" in the same burst. So a
+ *   message waits there for the end of a running turn, but for the user's
+ *   Send now (tray-send.ts, step 4).
  * - A write the terminal refused, or whose receipt never came, stops the
  *   typing. Nothing is ever written twice. An Enter the pty host refused
  *   (its mirror showed a dialog, the mirror went, or the Enter's deadline

@@ -622,7 +622,8 @@
     "kind": {
       "instructions": "지침",
       "workflow": "워크플로",
-      "skill": "스킬"
+      "skill": "스킬",
+      "standard": "표준"
     },
     "factoryOnly": "Factory 에이전트만 불러옵니다.",
     "unversioned": "버전 없음",
@@ -650,6 +651,7 @@
     "projects": {
       "title": "프로젝트 선택",
       "subtitle": "선택한 코드 프로젝트의 작업에서 사용할 수 있게 합니다.",
+      "instructionsSubtitle": "선택한 코드 프로젝트의 작업에서 사용할 수 있게 합니다. 해당 프로젝트의 모든 Factory 에이전트도 불러옵니다.",
       "folders": "{count, plural, other {폴더 #개}}",
       "empty": "팀 스킬을 할당하기 전에 코드 프로젝트를 만드세요."
     },
@@ -665,7 +667,7 @@
     },
     "view": {
       "title": "스킬",
-      "subtitle": "내 워크플로와 팀의 엔지니어링 표준을 코드 작업에서 바로 사용할 수 있습니다.",
+      "subtitle": "내 워크플로와 팀의 스킬을 코드 작업에서 바로 사용할 수 있습니다.",
       "addPersonal": "개인 스킬 추가",
       "searchPlaceholder": "스킬 검색",
       "noMatch": "검색과 일치하는 스킬이 없습니다.",

@@ -175,7 +175,8 @@ export type HookObserver = (hook: ClaudeHookSeen) => Promise<void> | null | void
 
 /* How a hook's run through the relay ended, which tells whether a
    PermissionRequest's ask closed: `answered` with a decision Claude Code
-   applies, which closes the dialog; `cancelled` when Claude Code left
+   applies, which closes the dialog at once from Claude Code 2.1.350 on
+   (redirects.ts); `cancelled` when Claude Code left
    before any answer, as it aborts the turn's hooks when the user denies the
    dialog in the tab; or `no_decision` when the run ended with no decision,
    which leaves any dialog to the user. */

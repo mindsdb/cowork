@@ -1695,6 +1695,7 @@
       "insert_unseen": "Aguarda até o -- INSERT -- do vim aparecer em {agent}. Aperte G e A ali, ou Copiar como Markdown. Se nunca aparecer, o Cowork não digita ali.",
       "mode": "Aguarda enquanto a entrada de {agent} está no modo shell. Aperte Ctrl+U ali até esvaziá-la, e depois Backspace uma vez, ou Copiar como Markdown.",
       "unrecognized": "Aguarda até o Cowork encontrar a caixa de entrada na aba de {agent}. Responda ou feche o que aparece no lugar dela, ou Copiar como Markdown.",
+      "tool_waits": "Aguarda até a chamada de ferramenta na aba de {agent} terminar, ou Copiar como Markdown.",
       "dialog": "Aguarda até o diálogo na aba de {agent} fechar. Responda ou feche-o ali, ou Copiar como Markdown."
     },
     "sendNowOff": "Enviar agora fica desativado enquanto um diálogo de permissão ou de confiança estiver aberto.",
@@ -1709,6 +1710,7 @@
       "sendNow": "Enviar agora",
       "sendAnyway": "Enviar mesmo assim",
       "copyMarkdown": "Copiar como Markdown",
+      "more": "Mais opções para esta mensagem",
       "edit": "Editar",
       "remove": "Remover",
       "save": "Salvar",
@@ -2219,8 +2221,7 @@
       "undoFailed": "Não foi possível desfazer. O afazer continua na caixa de entrada."
     },
     "coordinator": {
-      "asks": "Adicionar também pede a {coordinator} que sugira o tipo de trabalho, o modelo e a profundidade.",
-      "queues": "{coordinator} ainda não aceita texto digitado. O pedido espera na fila de envio."
+      "asks": "Adicionar também pede a {coordinator} que sugira o tipo de trabalho, o modelo e a profundidade."
     }
   },
   "sendRecord": {

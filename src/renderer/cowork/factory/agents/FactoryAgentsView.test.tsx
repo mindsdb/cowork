@@ -977,17 +977,21 @@ describe("the Agents list's keys", () => {
     expect(nameOf('w1')).toHaveFocus();
   });
 
-  it('leaves Down to a row\'s menu button, and a key pressed with a modifier to its own meaning', async () => {
+  it('leaves Down to a row\'s menu button and to a queued message that scrolls, and a key pressed with a modifier to its own meaning', async () => {
     await loaded();
-    /* The list moves no focus for a key from the menu's button, or from a text field in a row. */
+    /* The list moves no focus for a key from the menu's button, from a text field in a row, or from a queued
+       message's words, which are a tab stop while they scroll. */
     const moved = vi.spyOn(nameOf('w2'), 'focus');
     const field = row('n1').appendChild(document.createElement('input'));
-    for (const control of [within(row('n1')).getByRole('button', { name: 'More for Build' }), field]) {
+    const words = row('n1').appendChild(document.createElement('p'));
+    Object.assign(words, { className: 'factory-send-queue__text', tabIndex: 0 });
+    for (const control of [within(row('n1')).getByRole('button', { name: 'More for Build' }), field, words]) {
       control.focus();
       act(() => { control.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })); });
     }
     expect(moved).not.toHaveBeenCalled();
     field.remove();
+    words.remove();
     await userEvent.keyboard('{Escape}');
 
     nameOf('n1').focus();
