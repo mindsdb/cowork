@@ -1227,79 +1227,72 @@ function SkillsPage({ onCreateWithCowork, onTryInChat, factoryEnabled = false, p
     <div className="scroll-clean titlebar-fade titlebar-fade--page flex-1 overflow-y-auto pb-10">
       {selected ? (
         // ── Detail view ────────────────────────────────────────────────────
-        <>
-          <PageHeader
-            crumbs={[{ label: t('skills.title'), onClick: () => setSelected(null) }]}
-            current={selected.label}
-          />
-          <SkillDetail
-            skill={selected}
-            projects={projects}
-            capabilities={sharingCapabilities}
-            orgName={orgName}
-            teamsState={orgSharingOn ? teamsState : null}
-            enabled={isEnabled(selected)}
-            disabledForEveryone={isDisabledForEveryone(selected)}
-            canEdit={editsSelected}
-            onEdit={() => startEdit(selected)}
-            actions={(
-              <>
-                {canOpenShare(selected) && shareMenu(selected, (
-                  <Button variant="default">
-                    <ShareStateLabel state={shareState(selected)} />
-                  </Button>
-                ))}
-                {canAdaptSkill(selected) && (
-                  <Button variant="default" onClick={() => setAdapting(selected)} aria-label={t('skills.adapt.title', { name: builtinSkillName(selected.label) })}>
-                    {Ico.copy(14)}
-                    {t('skills.adapt.button')}
-                  </Button>
-                )}
-                {editsSelected && (
-                  <Button ref={editButtonRef} variant="default" onClick={() => startEdit(selected)} aria-label={t('skills.editNamed', { name: selected.label })}>
-                    {Ico.edit(14)}
-                    {t('skills.menu.edit')}
-                  </Button>
-                )}
-                {enabledControl(selected, 'md')}
-                <SkillMenu items={skillMenuItems(selected)} />
-              </>
-            )}
-            notes={(
-              <div className="flex flex-col gap-2 empty:hidden">
-                {!orgSharingOn && <SharedResourceAttribution resource={selected} />}
-                {orgSharingOn && !canEditSkill(selected) && !selected.isBuiltin && !canAdaptSkill(selected) && (
-                  <p className="m-0 text-sm text-ink-3" role="note">
-                    {selectedSharedBy ? t('skills.sharedByPrefix', { email: selectedSharedBy }) : ''}
-                    {readOnlyOrgNote(selected)}
-                  </p>
-                )}
-                {!orgSharingOn && !canUseSharedResource(selected, 'canEdit') && !canAdaptSkill(selected) && (
-                  <p className="m-0 text-sm text-ink-3" role="note">
-                    {readOnlyNote(selected)}
-                  </p>
-                )}
-                {!orgSharingOn && isOwnSharedSkill(selected) && (
-                  <p className="m-0 text-sm text-ink-3" role="note">
-                    {t('skillModal.ownSharedChangeNote')}
-                  </p>
-                )}
-              </div>
-            )}
-            sharingControl={!orgSharingOn && canShareSkill(selected) ? (
-              <Select
-                ariaLabel={skillSharingLabel()}
-                options={skillSharingOptions()}
-                value={pendingSharing.get(selected.label) ?? sharingValue(selected)}
-                onValueChange={(value) => changeSharing(selected, value)}
-                disabled={pendingSharing.has(selected.label)}
-                size="sm"
-                width={260}
-                menuMinWidth={300}
-              />
-            ) : null}
-          />
-        </>
+        <SkillDetail
+          skill={selected}
+          projects={projects}
+          capabilities={sharingCapabilities}
+          orgName={orgName}
+          teamsState={orgSharingOn ? teamsState : null}
+          enabled={isEnabled(selected)}
+          disabledForEveryone={isDisabledForEveryone(selected)}
+          canEdit={editsSelected}
+          onBack={() => setSelected(null)}
+          onEdit={() => startEdit(selected)}
+          actions={(
+            <>
+              {canOpenShare(selected) && shareMenu(selected, (
+                <Button variant="default">
+                  <ShareStateLabel state={shareState(selected)} />
+                </Button>
+              ))}
+              {canAdaptSkill(selected) && (
+                <Button variant="default" onClick={() => setAdapting(selected)} aria-label={t('skills.adapt.title', { name: builtinSkillName(selected.label) })}>
+                  {t('skills.adapt.button')}
+                </Button>
+              )}
+              {editsSelected && (
+                <Button ref={editButtonRef} variant="default" onClick={() => startEdit(selected)} aria-label={t('skills.editNamed', { name: selected.label })}>
+                  {t('skills.menu.edit')}
+                </Button>
+              )}
+              {enabledControl(selected, 'md')}
+              <SkillMenu icon={Ico.moreVert(16)} size="md" items={skillMenuItems(selected)} />
+            </>
+          )}
+          notes={(
+            <div className="flex flex-col gap-2 empty:hidden">
+              {!orgSharingOn && <SharedResourceAttribution resource={selected} />}
+              {orgSharingOn && !canEditSkill(selected) && !selected.isBuiltin && !canAdaptSkill(selected) && (
+                <p className="m-0 text-sm text-ink-3" role="note">
+                  {selectedSharedBy ? t('skills.sharedByPrefix', { email: selectedSharedBy }) : ''}
+                  {readOnlyOrgNote(selected)}
+                </p>
+              )}
+              {!orgSharingOn && !canUseSharedResource(selected, 'canEdit') && !canAdaptSkill(selected) && (
+                <p className="m-0 text-sm text-ink-3" role="note">
+                  {readOnlyNote(selected)}
+                </p>
+              )}
+              {!orgSharingOn && isOwnSharedSkill(selected) && (
+                <p className="m-0 text-sm text-ink-3" role="note">
+                  {t('skillModal.ownSharedChangeNote')}
+                </p>
+              )}
+            </div>
+          )}
+          sharingControl={!orgSharingOn && canShareSkill(selected) ? (
+            <Select
+              ariaLabel={skillSharingLabel()}
+              options={skillSharingOptions()}
+              value={pendingSharing.get(selected.label) ?? sharingValue(selected)}
+              onValueChange={(value) => changeSharing(selected, value)}
+              disabled={pendingSharing.has(selected.label)}
+              size="sm"
+              width={260}
+              menuMinWidth={300}
+            />
+          ) : null}
+        />
       ) : (
         // ── List ───────────────────────────────────────────────────────────
         <>

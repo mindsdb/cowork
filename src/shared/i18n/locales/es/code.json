@@ -904,7 +904,6 @@
       "status": "Estado"
     },
     "allTasks": "Todas las tareas",
-    "projectSubtitle": "Tareas de código de este proyecto.",
     "projectActions": "Acciones de {name}",
     "newTask": "Nueva tarea",
     "search": "Buscar tareas",
