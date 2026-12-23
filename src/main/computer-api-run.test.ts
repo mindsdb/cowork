@@ -394,6 +394,6 @@ describe('computer-api.1 additions: copy with a target, system steps, drags and 
     (nav.windowStep as ReturnType<typeof vi.fn>).mockImplementationOnce(async () => { w.notes.minimized = true; lag = 2; return { ok: true }; });
     const notes = read().apps.flatMap((a) => a.windows).find((x) => x.title === 'Groceries')!.ref;
     const got = await createComputerApi(nav).run({ tool: 'window.minimize', args: { window: notes } });
-    expect(got).toMatchObject({ ok: true, verified: true, line: 'Minimized.' });
+    expect(got).toMatchObject({ ok: true, verified: true, line: 'Minimized.', settle: { reads: 2 } });
   });
 });

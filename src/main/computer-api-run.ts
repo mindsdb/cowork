@@ -327,7 +327,7 @@ export function createComputerApi(nav: ApiNav) {
      * Runs one call. `confirmed`: the person said yes to this call's question. Returns the result, or {ask} (the
      * question to say first) when the call is guarded and not yet confirmed.
      */
-    async run(call: ApiCall, { confirmed = false }: { confirmed?: boolean } = {}): Promise<CallResult & { ask?: string }> {
+    async run(call: ApiCall, { confirmed = false }: { confirmed?: boolean } = {}): Promise<CallResult & { ask?: string; settle?: { reads: number; ms: number } }> {
       const read = await nav.readMap();
       if ('error' in read) return { ok: false, verified: false, changed: false, error: read.error, line: read.error, digest: '' };
       const before = read;
@@ -344,15 +344,19 @@ export function createComputerApi(nav: ApiNav) {
       if (!after) { const again = await nav.readMap(); after = 'error' in again ? before : again; }
       let result = verifyCall(call, before, after, ran);
       // The screen settles after a step (a window's minimize animation, a page's new title, a scroll's last frame):
-      // an unverified result is read again a few times, a moment apart, before it is said so.
-      for (let i = 0; ran.ok && !result.verified && typeof ran.line !== 'string' && i < SETTLE_READS; i += 1) {
+      // an unverified result is read again a few times, a moment apart, before it is said so. How many reads that
+      // took, and how long, goes with the result (so a lagging map read shows).
+      const settleFrom = Date.now();
+      let reads = 0;
+      for (; ran.ok && !result.verified && typeof ran.line !== 'string' && reads < SETTLE_READS; reads += 1) {
         await nav.sleep(SETTLE_MS);
         const again = await nav.readMap();
         if ('error' in again) break;
         result = verifyCall(call, before, again, ran);
       }
+      const settle = reads ? { settle: { reads, ms: Date.now() - settleFrom } } : {};
       // A step checked by its own read-back (the clipboard, the volume, a file saved) says that, not the map.
-      return ran.ok && typeof ran.line === 'string' ? { ...result, verified: ran.verified === true, line: ran.line } : result;
+      return ran.ok && typeof ran.line === 'string' ? { ...result, verified: ran.verified === true, line: ran.line } : { ...result, ...settle };
     },
   };
 }

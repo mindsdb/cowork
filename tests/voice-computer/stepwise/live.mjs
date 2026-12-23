@@ -585,6 +585,8 @@ function apiPortFor(front) {
  * One computer-api.1 call through main's own IPC handler ('api_call'), under the same guards as act(): system keys
  * refused, nothing sent unless the harness browser (or the native fixture) is in front.
  */
+/** Every computer-api.1 call's settle reads (how often the map lagged the step, and by how much). */
+const apiCalls = [];
 async function apiCallGuarded(call, { confirmed }) {
   if (call.tool === 'key' && SYSTEM_KEYS.test(String(call.args?.keys || '').toLowerCase().replace(/\s+/g, ''))) { systemKeys.push(call.args.keys); throw new NotLiveTestable(`a system key (${call.args.keys})`); }
   // Desktop steps go to Mission Control (the Dock) by design: the guard is on the window in front before them.
@@ -592,6 +594,7 @@ async function apiCallGuarded(call, { confirmed }) {
   if (frontPid !== browser.pid && frontPid !== native?.pid) throw new Error(`front pid ${frontPid} is not the harness browser at send time`);
   events.push({ kind: call.tool, app: apiPort.front.app, window: apiPort.front.window, desktop: 1, visible: true });
   const r = await ipcNav('api_call', { call, confirmed });
+  apiCalls.push({ tool: call.tool, settle: r.settle ?? null, verified: Boolean(r.verified) });
   if (args.dump) sent.push({ kind: call.tool, args: call.args && Object.fromEntries(Object.entries(call.args).filter(([k]) => k !== 'text')), result: { ok: r.ok, verified: r.verified, ask: Boolean(r.ask) } });
   ourInputUntil = Date.now();
   const now = await see().catch(() => null);
@@ -607,7 +610,10 @@ async function apiCallGuarded(call, { confirmed }) {
  */
 async function runToolCase(c, front) {
   const port = apiPortFor(front);
-  const ctx = { made: null, start: null };
+  const ctx = { made: null, start: null, moved: null };
+  // A case that makes a desktop: the Spaces as they were, to hold the case to (ids only).
+  const makesDesktop = c.calls.some((x) => x.tool === 'desktop.create');
+  const spacesBefore = makesDesktop ? JSON.stringify(world().spaces) : null;
   const desks = (m) => (m.displays ?? []).flatMap((d) => d.desktops);
   const calls = [];
   const lines = [];
@@ -633,7 +639,8 @@ async function runToolCase(c, front) {
     const missing = Object.entries(args).filter(([, v]) => v === undefined || v === null).map(([k]) => k);
     if (missing.length) { why.push(`${step.tool}: the map had nothing for ${missing.join(', ')}`); break; }
     const r = await port.rawCall({ tool: step.tool, args }, { confirmed: false });
-    calls.push({ tool: step.tool, ok: Boolean(r.ok), verified: Boolean(r.verified), asked: Boolean(r.ask) });
+    calls.push({ tool: step.tool, ok: Boolean(r.ok), verified: Boolean(r.verified), asked: Boolean(r.ask), ...(r.settle ? { settle: r.settle } : {}) });
+    if (step.tool === 'window.move_to_desktop' && r.ok && args.desktop === ctx.made) ctx.moved = args.window;
     // What a typing step says can carry its text: never kept.
     lines.push(/^(?:type|replace)$/.test(step.tool) ? (r.ok ? 'typed' : r.error || 'not typed') : r.ask || r.line || r.error || '');
     if (step.tool === 'desktop.create' && r.ok) ctx.made = desks(await port.mapNow()).map((d) => d.id).find((id) => !before.has(id)) ?? null;
@@ -648,6 +655,19 @@ async function runToolCase(c, front) {
     const still = () => desks(apiPort.lastMap ?? { displays: [] }).some((d) => d.id === ctx.made);
     apiPort.lastMap = await port.mapNow();
     if (still()) {
+      // The harness window is never left on the desktop about to be removed: moved back once more, else closed (it is
+      // the harness's own window).
+      const onMade = () => apiPort.lastMap.apps.flatMap((a) => a.windows).find((w) => w.ref === ctx.moved && w.desktop === ctx.made);
+      if (ctx.moved && ctx.start && onMade()) {
+        await ipcNav('api_call', { call: { tool: 'window.move_to_desktop', args: { window: ctx.moved, desktop: ctx.start } }, confirmed: true });
+        apiPort.lastMap = await port.mapNow();
+        if (onMade()) {
+          await ipcNav('api_call', { call: { tool: 'window.close', args: { window: ctx.moved } }, confirmed: true });
+          apiPort.lastMap = await port.mapNow();
+          why.push('closed the harness window: it could not be moved off the desktop made');
+          if (onMade()) why.push('the harness window stayed on the desktop made');
+        }
+      }
       if (desks(apiPort.lastMap).find((d) => d.current)?.id === ctx.made && ctx.start) {
         await ipcNav('api_call', { call: { tool: 'desktop.switch', args: { desktop: ctx.start } }, confirmed: true });
         await sleep(800);
@@ -657,7 +677,11 @@ async function runToolCase(c, front) {
       if (still()) why.push(`left a desktop behind: ${r.error || r.line}`);
     }
   }
-  return { calls, line: lines.join(' '), why };
+  // The Spaces after are the Spaces before, or the whole run stops here.
+  const spacesAfter = makesDesktop ? JSON.stringify(world().spaces) : null;
+  const spacesChanged = makesDesktop && spacesAfter !== spacesBefore ? `the Spaces changed: ${spacesBefore} -> ${spacesAfter}` : null;
+  if (spacesChanged) why.push(spacesChanged);
+  return { calls, line: lines.join(' '), why, spacesChanged };
 }
 
 /* ------------------------------------------------------------- checks read from the pages */
@@ -995,8 +1019,9 @@ async function main() {
         // case says (done and verified, or asked first), on the fixture windows; then the case's checks.
         if (c.calls && turn.i === 0) {
           const ran = await runToolCase(c, front);
+          if (ran.spacesChanged) { aborted = ran.spacesChanged; stopReason = `stopped after ${c.id}: ${ran.spacesChanged}`; }
           const after = await see();
-          if (after.foreign) aborted = `${after.app} took the front`;
+          if (!aborted && after.foreign) aborted = `${after.app} took the front`;
           const state = await pageStates(opened);
           const why = [...ran.why];
           for (const [k, v] of Object.entries(c.check || {})) {
@@ -1092,6 +1117,7 @@ async function main() {
     log(`${c.id} ${pass ? 'pass' : notLive ? `not live-testable: ${notLive}` : aborted ? `aborted: ${aborted}` : 'fail'}`);
     if (args.out) writeFileSync(args.out, JSON.stringify({ results }, null, 1));
     // Another app in front, or another window on this desktop, means the run is no longer on its own screen: stop.
+    if (stopReason) break;
     if (aborted && /took the front|not the harness browser/.test(aborted)) { stopReason = `stopped after ${c.id}: ${aborted}`; break; }
   }
 }
@@ -1115,6 +1141,10 @@ try { await main(); } finally { await cleanOnce(); }
 const report = reportOf(results, { hashes: frozenOf(args.set), picker: 'rules only', judged: 'live: checks read from the fixture pages; checks a page cannot say are unread (counted as unverified), never passed' });
 report.live = { stalls: stalls.length, stall_max_ms: stalls.reduce((m, x) => Math.max(m, x.ms), 0), stalled_cases: [...new Set(stalls.map((x) => x.case))], hung, cases: results.length, aborted: results.filter((r) => r.aborted).map((r) => ({ id: r.id, why: r.aborted })), stopped: stopReason, not_live_testable: results.filter((r) => r.not_live_testable).map((r) => ({ id: r.id, why: r.not_live_testable })), unread_checks: results.flatMap((r) => r.turns).filter((t) => t.unverified || (t.why || []).some((w) => /^check /.test(w) && /unimplemented/.test(w))).length };
 // --via-api: which picks ran through computer-api.1 (and its calls), which the current way (calls null).
+if (apiCalls.length) {
+  const settled = apiCalls.filter((x) => x.settle);
+  report.settle = { calls: apiCalls.length, needed: settled.length, verified_after: settled.filter((x) => x.verified).length, worst_ms: settled.reduce((m, x) => Math.max(m, x.settle.ms), 0), by_tool: Object.fromEntries([...new Set(settled.map((x) => x.tool))].map((t) => [t, settled.filter((x) => x.tool === t).length])) };
+}
 if (args['via-api']) report.via_api = { ported: apiRan.filter((x) => x.calls).length, current_path: apiRan.filter((x) => !x.calls).length, current_macros: [...new Set(apiRan.filter((x) => !x.calls).map((x) => x.macro))], turns: apiRan };
 if (args.out) writeFileSync(args.out, JSON.stringify({ report, results }, null, 1));
 console.log(JSON.stringify(report, null, 1));
