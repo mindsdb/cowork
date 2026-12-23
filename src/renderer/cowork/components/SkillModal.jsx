@@ -65,7 +65,7 @@ export const skillFieldStyle = {
   padding: 8,
   fontSize: 13,
   outline: 'none',
-  background: 'var(--surface-0)',
+  background: 'var(--surface)',
   color: 'var(--ink)',
   fontFamily: 'var(--font-body)',
   resize: 'vertical',
@@ -300,7 +300,7 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
             className="flex min-w-0 flex-col gap-3 p-5 min-[720px]:min-h-0 min-[720px]:flex-1 min-[720px]:overflow-y-auto"
           >
             {isEdit && !isAdapt && isOwnSharedSkill(initial) && (
-              <p className="m-0 text-[12px] text-ink-3" role="note">{t('skillModal.ownSharedChangeNote')}</p>
+              <p className="m-0 text-sm text-ink-3" role="note">{t('skillModal.ownSharedChangeNote')}</p>
             )}
             <Field label={t('skillModal.label')}>
               <Input
@@ -412,7 +412,7 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
                         label={skillSharingLabel()}
                       />
                       {savedAccess.alwaysOn && (
-                        <span className="font-body text-[12px] text-ink-3">{alwaysOnBadgeHint()}</span>
+                        <span className="font-body text-sm text-ink-3">{alwaysOnBadgeHint()}</span>
                       )}
                     </div>
                   )}

@@ -222,13 +222,13 @@ describe('CommentThreadCard pinned and inline edit', () => {
     expect(screen.queryByRole('textbox', { name: 'Edit comment' })).toBeNull();
   });
 
-  it('saves when focus leaves the box, and cancels on Escape', () => {
+  it('saves when focus leaves the box, and cancels on Escape', async () => {
     const onEditThread = vi.fn(async () => true);
     const { unmount } = render(<CommentThreadCard thread={mineThread} viewer={reviewer} onEditThread={onEditThread} />);
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Edit comment' }), { target: { value: 'Blurred' } });
     fireEvent.blur(screen.getByRole('textbox', { name: 'Edit comment' }));
-    expect(onEditThread).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(onEditThread).toHaveBeenCalledTimes(1));
     unmount();
 
     render(<CommentThreadCard thread={mineThread} viewer={reviewer} onEditThread={onEditThread} />);
@@ -268,8 +268,175 @@ describe('CommentThreadCard holding its thread (a doc)', () => {
     await vi.waitFor(() => expect(onReply).toHaveBeenCalledWith('thread-1', 'Thanks', []));
   });
 
-  it('keeps replies in the popover where the card has no onReply', () => {
+  it('renders no reply composer where the card has no onReply', () => {
     render(<CommentThreadCard thread={withReply} viewer={{ user_id: 'owner' }} expanded />);
     expect(screen.queryByRole('textbox', { name: 'Reply to this comment' })).toBeNull();
+  });
+});
+
+const REPLY_THREAD = {
+  ...THREAD,
+  payload: {
+    ...THREAD.payload,
+    replies: [
+      { id: 'r-mine', text: 'My reply', author: { user_id: 'me', email: 'me@example.com' } },
+      { id: 'r-other', text: 'Their reply', author: { user_id: 'other', email: 'o@example.com' } },
+    ],
+  },
+};
+
+let cleanupCard = () => {};
+function openCard(props = {}) {
+  const handlers = { onEditReply: vi.fn(async () => true), onRequestDelete: vi.fn(), onReply: vi.fn() };
+  const { rerender } = render(<CommentThreadCard thread={REPLY_THREAD} viewer={{ user_id: 'me' }} expanded {...handlers} {...props} />);
+  // Folding the card unmounts its replies, as a pin click elsewhere does.
+  cleanupCard = () => rerender(
+    <CommentThreadCard thread={REPLY_THREAD} viewer={{ user_id: 'me' }} expanded={false} {...handlers} {...props} />,
+  );
+  return handlers;
+}
+
+describe('CommentThreadCard replies', () => {
+  it('offers edit and delete on your own replies only', () => {
+    openCard();
+    expect(screen.getAllByRole('button', { name: 'Edit' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'More' })).toHaveLength(1);
+  });
+
+  it('keeps a gap between Edit and More on a reply', () => {
+    openCard();
+    const controls = screen.getByRole('button', { name: 'Edit' }).closest('.ml-auto');
+    expect(controls).toContainElement(screen.getByRole('button', { name: 'More' }));
+    expect(controls).toHaveClass('gap-1.5');
+  });
+
+  it('offers nothing to a viewer who cannot comment', () => {
+    openCard({ canComment: false });
+    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
+  });
+
+  it('saves an edited reply with Enter', async () => {
+    const { onEditReply } = openCard();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    const box = screen.getByRole('textbox', { name: 'Edit comment' });
+    fireEvent.change(box, { target: { value: 'Better reply' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await vi.waitFor(() => expect(onEditReply).toHaveBeenCalledWith('thread-1', 'r-mine', 'Better reply'));
+  });
+
+  it('does not save when focus leaves for the preview frame', async () => {
+    const { onEditReply } = openCard();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    const box = screen.getByRole('textbox', { name: 'Edit comment' });
+    fireEvent.change(box, { target: { value: 'Half typed' } });
+    // Not attached: happy-dom would try to load it. Only the tag is read.
+    const frame = document.createElement('iframe');
+    Object.defineProperty(document, 'activeElement', { configurable: true, get: () => frame });
+    try {
+      fireEvent.blur(box);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    } finally {
+      delete document.activeElement;
+    }
+    expect(onEditReply).not.toHaveBeenCalled();
+    expect(screen.getByRole('textbox', { name: 'Edit comment' })).toBeInTheDocument();
+  });
+
+  it('saves when the person clicks into the preview and then elsewhere in the app', async () => {
+    const { onEditReply } = openCard();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    const box = screen.getByRole('textbox', { name: 'Edit comment' });
+    fireEvent.change(box, { target: { value: 'Looked at the page' } });
+    const frame = document.createElement('iframe');
+    Object.defineProperty(document, 'activeElement', { configurable: true, get: () => frame });
+    try {
+      fireEvent.blur(box);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    } finally {
+      delete document.activeElement;
+    }
+    expect(onEditReply).not.toHaveBeenCalled();
+    // Back in the app: no blur is left to fire, the press itself saves.
+    fireEvent.pointerDown(document.body);
+    expect(onEditReply).toHaveBeenCalledWith('thread-1', 'r-mine', 'Looked at the page');
+  });
+
+  it('keeps editing when the press is inside the box', () => {
+    const { onEditReply } = openCard();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    const box = screen.getByRole('textbox', { name: 'Edit comment' });
+    fireEvent.pointerDown(box);
+    expect(onEditReply).not.toHaveBeenCalled();
+    expect(screen.getByRole('textbox', { name: 'Edit comment' })).toBeInTheDocument();
+  });
+
+  it('saves when focus leaves for the rest of the app', async () => {
+    const { onEditReply } = openCard();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    const box = screen.getByRole('textbox', { name: 'Edit comment' });
+    fireEvent.change(box, { target: { value: 'Done typing' } });
+    fireEvent.blur(box);
+    await vi.waitFor(() => expect(onEditReply).toHaveBeenCalledWith('thread-1', 'r-mine', 'Done typing'));
+  });
+
+  it('does not save when the card folds with the edit still focused', () => {
+    const { onEditReply } = openCard();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Edit comment' }), { target: { value: 'Half typed' } });
+    cleanupCard();
+    expect(onEditReply).not.toHaveBeenCalled();
+  });
+
+  it('saves when the person clicked away and the card folded before the save ran', () => {
+    const { onEditReply } = openCard();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    const box = screen.getByRole('textbox', { name: 'Edit comment' });
+    fireEvent.change(box, { target: { value: 'Clicked away' } });
+    fireEvent.blur(box);
+    cleanupCard();
+    expect(onEditReply).toHaveBeenCalledWith('thread-1', 'r-mine', 'Clicked away');
+  });
+
+  it('does not save when the frame takes focus and hands it back to the app', async () => {
+    const { onEditReply } = openCard();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    const box = screen.getByRole('textbox', { name: 'Edit comment' });
+    fireEvent.focus(box);
+    fireEvent.change(box, { target: { value: 'Half typed' } });
+    fireEvent.blur(box);
+    window.dispatchEvent(new Event('blur'));   // window.focus() in the frame
+    window.dispatchEvent(new Event('focus'));  // parent.focus() back
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(onEditReply).not.toHaveBeenCalled();
+  });
+
+  it('keeps the images of a reply it edits', async () => {
+    const IMG_ID = '0123456789abcdef0123456789abcdef.png';
+    const withImage = {
+      ...REPLY_THREAD,
+      payload: {
+        ...REPLY_THREAD.payload,
+        replies: [{ id: 'r-mine', text: `Mine\n\n![s.png](cowork-image:${IMG_ID})`,
+          author: { user_id: 'me', email: 'me@example.com' } }],
+      },
+    };
+    const onEditReply = vi.fn(async () => true);
+    render(<CommentThreadCard thread={withImage} viewer={{ user_id: 'me' }} expanded onReply={vi.fn()}
+      onEditReply={onEditReply} onRequestDelete={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    const box = screen.getByRole('textbox', { name: 'Edit comment' });
+    expect(box).toHaveValue('Mine');
+    fireEvent.change(box, { target: { value: 'New' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await vi.waitFor(() => expect(onEditReply).toHaveBeenCalledWith(
+      'thread-1', 'r-mine', `New\n\n![s.png](cowork-image:${IMG_ID})`,
+    ));
+  });
+
+  it('asks the panel to confirm a reply delete', async () => {
+    const { onRequestDelete } = openCard();
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
+    expect(onRequestDelete).toHaveBeenCalledWith({ threadId: 'thread-1', replyId: 'r-mine' });
   });
 });

@@ -105,12 +105,14 @@
     "factoryBuiltin": "{name}은(는) Factory 기본 제공 스킬입니다. 스킬에서 맞춤 설정하거나 다른 이름으로 저장하세요.",
     "sharingKept": "기존 스킬을 덮어써서 저장했습니다. 사용할 수 있는 사용자는 변경되지 않았으니 스킬 페이지에서 설정하세요.",
     "saveFailed": "스킬을 저장하지 못했습니다.",
-    "saved": "저장됨",
-    "draft": "초안 · 저장되지 않음",
-    "download": "스킬 다운로드",
+    "saved": "스킬 · 저장됨",
+    "draft": "스킬 초안 · 저장되지 않음",
+    "download": "다운로드",
     "saving": "저장 중…",
     "readOnly": "읽기 전용",
-    "save": "스킬 저장"
+    "save": "스킬 저장",
+    "downloadFile": "{filename} 다운로드",
+    "preview": "스킬 미리 보기: {name}"
   },
   "skillDetail": {
     "you": "나",

@@ -1,7 +1,11 @@
-import { useEffect, useId, useRef, type KeyboardEvent, type ReactElement, type RefObject } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactElement, type RefObject } from 'react';
 import { Menu } from '@base-ui/react/menu';
 import { ChevronDown } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
+import type { HarnessSignInState, PersonalHarness } from '../../../../shared/factory-cli';
+import { host } from '../../../platform/host';
+import { StatusDot } from '../../components/collection/StatusDot';
+import { useHarnessAccountSignIn } from '../account/HarnessAccountSignIn';
 import { Tooltip } from '../../components/ui/Tooltip';
 import { useCliVersions } from '../useCliVersions';
 import { harnessOptions, type HarnessAvailability, type HarnessPath } from './harnessOptions';
@@ -17,6 +21,8 @@ interface HarnessMenuProps<Path extends HarnessPath> {
   agent: string;
   value: Path | null;
   onChange: (path: Path) => void;
+  /** Factory's live picker offers sign-in. Cowork chat uses the same rows without it. */
+  showSignIn?: boolean;
   onOpenChange?: (open: boolean) => void;
   disabled?: boolean;
   /** For a narrow composer: the trigger stays on one line. */
@@ -68,13 +74,14 @@ function tipText(row: HarnessRow<HarnessPath>): string {
    on one line, then the help. As a tooltip, the help describes the row from
    a hidden copy. As a line, it shows, and a missing CLI's note is the row's
    title and the end of its description. */
-function rowProps<Path extends HarnessPath>(row: HarnessRow<Path>, id: string, help: HarnessHelp) {
+function rowProps<Path extends HarnessPath>(row: HarnessRow<Path>, id: string, help: HarnessHelp, status?: ReactElement) {
   const line = <span className="harness-menu__line">
     <span>{row.label}</span>
+    {status && <span id={id + '-status'} className="harness-menu__status">{status}</span>}
     <span className="harness-menu__payer" id={id + '-payer'}>{row.payer}</span>
   </span>;
   return {
-    className: 'harness-menu__row', 'aria-label': row.label, 'aria-describedby': id + '-payer ' + id,
+    className: 'harness-menu__row', 'aria-label': row.label, 'aria-describedby': id + '-payer ' + id + (status ? ' ' + id + '-status' : ''),
     ...(help === 'line' && row.missing && { title: row.missing }),
     children: help === 'tooltip' ? <>{line}<span id={id} hidden>{tipText(row)}</span></> : <>
       {line}
@@ -91,14 +98,88 @@ function RowTip({ row, children }: { row: HarnessRow<HarnessPath>; children: Rea
   return <Tooltip content={tipText(row)} side="right" className="harness-menu__tip">{children}</Tooltip>;
 }
 
-function HarnessRows<Path extends HarnessPath>({ options, value, onChange, help }: Pick<HarnessMenuProps<Path>, 'value' | 'onChange'> & {
+const statusKeys = {
+  signed_in: 'harnessMenu.signedIn',
+  signed_out: 'harnessMenu.signedOut',
+  unknown: 'harnessMenu.cannotCheck',
+  checking: 'harnessMenu.checking',
+} as const;
+
+/* A personal row mounts when its popup opens. A read started by an earlier
+   opening cannot replace this row's answer, even if the old CLI finishes last. */
+function usePersonalStatus(path: PersonalHarness | null, revision: number) {
+  const [answer, setAnswer] = useState<{ path: PersonalHarness; revision: number; state: HarnessSignInState } | null>(null);
+  const bridge = host.factoryHealth;
+  useEffect(() => {
+    if (!path || !bridge?.personalSignInStatus) return;
+    let current = true;
+    const finish = (state: HarnessSignInState) => {
+      if (current) setAnswer({ path, revision, state });
+    };
+    bridge.personalSignInStatus(path).then(
+      result => finish(result === 'signed_in' || result === 'signed_out' ? result : 'unknown'),
+      () => finish('unknown'),
+    );
+    return () => { current = false; };
+  }, [bridge, path, revision]);
+  if (!path || !bridge?.personalSignInStatus) return 'unknown';
+  return answer?.revision === revision && answer.path === path ? answer.state : 'checking';
+}
+
+function FactoryHarnessRow({ row, account }: {
+  row: HarnessRow<HarnessPath>;
+  account: ReturnType<typeof useHarnessAccountSignIn>;
+}) {
+  const { t } = useTranslation('factory');
+  const id = useId();
+  const personal = row.path === 'claudeOwn' || row.path === 'codexOwn' ? row.path : null;
+  const [revision, setRevision] = useState(0);
+  const personalStatus = usePersonalStatus(personal, revision);
+  const state = personal ? personalStatus : row.path === 'anton' ? account.anton : account.mindsHub;
+  const [attempt, setAttempt] = useState<'idle' | 'opening' | 'failed'>('idle');
+  async function signIn() {
+    setAttempt('opening');
+    try {
+      if (personal) {
+        const completed = await host.factoryHealth?.openPersonalSignIn?.(personal);
+        setAttempt(completed ? 'idle' : 'failed');
+        setRevision(current => current + 1);
+      } else {
+        await account.signIn();
+        setAttempt('idle');
+      }
+    } catch {
+      setAttempt('failed');
+    }
+  }
+  const status = <StatusDot tone={state === 'signed_in' ? 'success' : 'muted'}>{t(statusKeys[state])}</StatusDot>;
+  return <>
+    <div className="harness-menu__choice">
+      <RowTip row={row}>
+        <Menu.RadioItem value={row.path} closeOnClick label={row.label} {...rowProps(row, id, 'tooltip', status)} />
+      </RowTip>
+      {state === 'signed_out' && <Menu.Item className="harness-menu__signin" closeOnClick={false} disabled={attempt === 'opening'}
+        aria-label={t('harnessMenu.signInTo', { harness: row.label })} onClick={() => void signIn()}>
+        {t('harnessMenu.signIn')}
+      </Menu.Item>}
+    </div>
+    {attempt === 'failed' && state !== 'signed_in' && <div role="alert" className="harness-menu__error">{t('harnessMenu.signInFailed')}</div>}
+  </>;
+}
+
+function FactoryHarnessRows({ rows }: { rows: HarnessRow<HarnessPath>[] }) {
+  const account = useHarnessAccountSignIn();
+  return rows.map(row => <FactoryHarnessRow key={row.path} row={row} account={account} />);
+}
+
+function HarnessRows<Path extends HarnessPath>({ options, value, onChange, help, showSignIn }: Pick<HarnessMenuProps<Path>, 'value' | 'onChange' | 'showSignIn'> & {
   options: ReturnType<typeof harnessOptions<Path>>;
   help: HarnessHelp;
 }) {
   const rows = useHarnessRows(options);
   const id = useId();
   return <Menu.RadioGroup value={value} onValueChange={(path: Path) => onChange(path)}>
-    {rows.map(row => {
+    {showSignIn ? <FactoryHarnessRows rows={rows} /> : rows.map(row => {
       const item = <Menu.RadioItem key={row.path} value={row.path} closeOnClick label={row.label}
         {...rowProps(row, id + '-' + row.path, help)} />;
       return help === 'tooltip' ? <RowTip key={row.path} row={row}>{item}</RowTip> : item;
@@ -140,7 +221,7 @@ export function HarnessPanel<Path extends HarnessPath>({ availability, agent, va
 }
 
 export function HarnessMenu<Path extends HarnessPath>({ availability, agent, value, onChange, onOpenChange, disabled, compact = false,
-  agentsLabel = 'hidden', help = 'tooltip', composerWrapper, rowLabel, focusOnMount = false }: HarnessMenuProps<Path>) {
+  showSignIn = true, agentsLabel = 'hidden', help = 'tooltip', composerWrapper, rowLabel, focusOnMount = false }: HarnessMenuProps<Path>) {
   const { t } = useTranslation('factory');
   const trigger = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -167,7 +248,7 @@ export function HarnessMenu<Path extends HarnessPath>({ availability, agent, val
         collisionAvoidance={{ side: 'flip', align: 'shift' }} className={rowLabel ? 'harness-menu-positioner work-picks-harness-menu' : 'harness-menu-positioner'}>
         <Menu.Popup className="harness-menu" aria-labelledby={heading}>
           <div className="harness-menu__heading" id={heading}>{t('harnessMenu.whoRuns', { agent })}</div>
-          <HarnessRows options={options} value={value} onChange={onChange} help={help} />
+          <HarnessRows options={options} value={value} onChange={onChange} help={help} showSignIn={showSignIn} />
         </Menu.Popup>
       </Menu.Positioner>
     </Menu.Portal>

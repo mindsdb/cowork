@@ -16,16 +16,8 @@
 import clsx from 'clsx';
 import Ico from '../Icons';
 import { usePhraseRotation } from '../../lib/usePhraseRotation';
+import { formatDuration } from '../../lib/duration';
 import i18n from '../../../lib/i18n';
-
-function formatDuration(ms) {
-  if (ms == null || !Number.isFinite(ms) || ms < 0) return null;
-  const s = Math.floor(ms / 1000);
-  if (s < 60) return i18n.t('duration.seconds', { ns: 'chat', seconds: s });
-  const m = Math.floor(s / 60);
-  const r = s % 60;
-  return i18n.t('duration.minutesSeconds', { ns: 'chat', minutes: m, seconds: r });
-}
 
 // Past-tense headline banks. We pick deterministically per turn (using
 // the conversation id + phase as the seed) so the same conversation
@@ -66,7 +58,9 @@ function PhaseRow({
     <div
       onClick={onClick}
       className={clsx(
-        'flex items-start gap-2.5 py-1',
+        // px-1, like the rail's other rows, so the step markers line up
+        // under the section heading and the Context row icons.
+        'flex items-start gap-2.5 px-1 py-1',
         onClick && 'cursor-pointer'
       )}
       title={sublabel || displayLabel}
@@ -85,12 +79,12 @@ function PhaseRow({
         )}
       </span>
       <span className={clsx(
-        'flex-1 min-w-0 text-[12.5px]',
+        'flex-1 min-w-0 text-sm',
         isDone ? 'text-ink-3' : 'text-ink-2'
       )}>
         <span className="block truncate">{displayLabel}</span>
         {sublabel && (
-          <span className="mt-0.5 block truncate text-[11px] text-ink-4">
+          <span className="mt-0.5 block truncate text-xs text-ink-4">
             {sublabel}
           </span>
         )}
@@ -130,7 +124,7 @@ export function PhaseProgress({ steps = [], streamStatus = null, conversationId 
   // Don't render the card before anything has happened.
   if (!isInFlight && !isDone && steps.length === 0) {
     return (
-      <p className="px-1 py-2 text-[12.5px] text-ink-4">
+      <p className="px-1 py-2 text-sm text-ink-4">
         {i18n.t('phaseProgress.empty', { ns: 'chat' })}
       </p>
     );

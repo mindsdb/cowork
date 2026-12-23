@@ -45,7 +45,7 @@ import { useHoldHandlers, type FactoryInbox } from './useFactoryInbox';
 import { PriorityMark } from './PriorityMark';
 import { addedByCoordinator, CoordinatorChip } from './CoordinatorMark';
 import { NewDot, NewLineText, useNewLineText } from './NewMark';
-import type { WorkItem, WorkKind } from '../workItems';
+import type { WorkKind } from '../workItems';
 import {
   FILTER_PROPERTIES, clearChips, pillCounts, removeChip, setFlagChip, toggleChipValue, valueCounts, workItemsList,
   type ChipValue, type DueWindow, type FilterProperty, type StepValue,
@@ -184,7 +184,7 @@ function Row({ entry, now, onOpen, keys, selecting, showReopen }: {
 }
 
 function WorkItemGroups({ list, onOpen, now, stale, showReopen, requests }: {
-  list: ReturnType<typeof workItemsList>; onOpen: (id: string, itemType?: WorkItem['item_type']) => void; now: number; stale: boolean;
+  list: ReturnType<typeof workItemsList>; onOpen: (id: string) => void; now: number; stale: boolean;
   showReopen: boolean; requests?: RequestRows;
 }) {
   const { t } = useTranslation('factoryInbox');
@@ -222,7 +222,7 @@ function WorkItemGroups({ list, onOpen, now, stale, showReopen, requests }: {
             folded={folded} onToggle={() => folds.toggle(group.key)} controls={region} />
           <div id={region} role="list" hidden={folded}>
             {!folded && group.rows.map(entry => <Row key={entry.item.id} entry={entry} keys={keys} selecting={selecting} now={now} showReopen={showReopen}
-              onOpen={() => onOpen(entry.item.id, entry.item.item_type)} />)}
+              onOpen={() => onOpen(entry.item.id)} />)}
             {!folded && groupRequests.map(request => requests!.row(request, selecting))}
           </div>
         </section>;

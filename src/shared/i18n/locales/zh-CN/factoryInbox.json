@@ -91,7 +91,6 @@
     "drop": "放弃",
     "remind": "稍后提醒我",
     "rename": "重命名",
-    "startTodo": "开始处理待办事项",
     "approve": "批准或继续",
     "nextButton": "移到下一个按钮",
     "dismissAsk": "关闭但不答复",
@@ -201,7 +200,7 @@
     "retry": "重试",
     "empty": "暂无工作项。",
     "emptyStart": "按 {shortcut} 开始一个工作项。",
-    "emptyDescription": "在“开始”框中开始工作后，工作项会显示在这里。",
+    "emptyDescription": "在“新建工作项”中创建工作项后，它会显示在这里。",
     "noneInTab": "“{tab}”中没有工作项。",
     "stale": "正在重新连接… 当前显示上次加载的收件箱",
     "staleAsOf": "正在重新连接… 当前显示截至 {time} 的收件箱",
@@ -619,10 +618,9 @@
     },
     "startCard": {
       "kind": "类型",
-      "start": "开始工作",
-      "failed": "无法启动“规划”。请重试。",
-      "kindChanged": "工作类型已改为{kind}，因此未启动任何内容。请检查所选项，然后点击“开始工作”。",
-      "kindCleared": "工作类型已清除，因此未启动任何内容。请检查所选项，然后点击“开始工作”。",
+      "failed": "无法启动“{agent}”。请重试。",
+      "kindChanged": "工作类型已改为{kind}，因此未启动任何内容。请检查所选项，然后点击“开始”。",
+      "kindCleared": "工作类型已清除，因此未启动任何内容。请检查所选项，然后点击“开始”。",
       "noReopen": "卡片未按新的工作类型重新打开，因此未启动任何内容。请重试。",
       "repositories": {
         "label": "仓库",
@@ -633,11 +631,15 @@
         "search": "搜索仓库…",
         "more": "{count, plural, other {+ 另外 # 个仓库}}",
         "count": "{count}/{total}",
-        "picked": "{count}/{total} · 由协调员{from, select, ticket {根据工单} start_text {根据你的开始文本} other {根据项目上下文}}选择",
-        "mixed": "{count}/{total} · {picked} 个由协调员{from, select, ticket {根据工单} start_text {根据你的开始文本} other {根据项目上下文}}选择，{yours} 个由你选择",
         "fixed": "{agent} 已在准备这些仓库的文件夹，因此现在无法更改。",
         "failed": "Cowork 无法保存仓库。请重试。",
-        "noReopen": "卡片没有以新仓库重新打开，因此没有启动任何内容。请重试。"
+        "noReopen": "卡片没有以新仓库重新打开，因此没有启动任何内容。请重试。",
+        "addToProject": "添加仓库…"
+      },
+      "does": {
+        "start_work": "“规划”会阅读工作项，并起草一份计划供你签核。",
+        "pr_review": "“PR 审查”会阅读该拉取请求，并起草一份审查意见供你签核。",
+        "review": "“审查”会阅读你的拉取请求，并起草一份修复计划供你签核。"
       }
     },
     "planLine": {
@@ -651,23 +653,12 @@
       "none": "还没有会话，因此没有消息。"
     }
   },
-  "todoPage": {
+  "todo": {
     "markDone": "标记为已完成",
     "markDoneWaits": "Cowork 重新连接后才能标记为已完成。",
-    "meta": "待办事项 · {project} · {day} 添加",
-    "startWork": "开始工作",
-    "more": "更多操作",
-    "note": "笔记",
-    "comments": "评论",
-    "commentsCount": "评论 {count}",
     "addComment": "添加评论",
     "commentFailed": "无法添加评论。你的文字仍保留在这里。",
     "commentsFailed": "无法加载评论。",
-    "hint": "待办事项不会运行智能体。点击“开始工作”会打开已填入此笔记的“开始”框，你在那里选择工作类型。",
-    "loadError": "无法加载此待办事项。",
-    "missing": "此待办事项不在收件箱中。",
-    "stale": "正在重新连接… 当前显示上次加载的待办事项",
-    "staleAsOf": "正在重新连接… 截至 {time}",
     "source": {
       "key": "用 C 采集，{day}",
       "from": "采集自 {source}，{day}",
@@ -675,15 +666,7 @@
       "chat": "采集自 {source} 的聊天，{day}",
       "aPage": "资料库页面",
       "anAgent": "智能体"
-    },
-    "suggestion": {
-      "by": "{coordinator} 的建议：",
-      "depths": {
-        "lean": "精简",
-        "thorough": "全面"
-      }
-    },
-    "hintSuggested": "待办事项不会运行智能体。点击“开始工作”会打开已填入此笔记和 {coordinator} 建议选项的“开始”框。"
+    }
   },
   "filters": {
     "kind": {

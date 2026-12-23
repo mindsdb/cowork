@@ -41,6 +41,7 @@ vi.mock('../../code/api', () => ({
   codingApi: { project: async () => ({ resources: [] }), models: async () => ({ items: [] }) },
   projectResources: () => [],
 }));
+vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => vi.fn() }));
 vi.mock('../agent/agentPage', async actual => ({ ...await actual<typeof import('../agent/agentPage')>(), openFactoryAgentPage: vi.fn() }));
 vi.mock('./firstStart', async actual => ({ ...await actual<typeof import('./firstStart')>(), readFirstStart: vi.fn(), readLaunchOpening: vi.fn() }));
 /* What a Claude Code Start click with no warnings carries: the project its
@@ -1600,7 +1601,7 @@ interface AskFirstView {
 
 const ASK_FIRST_FIELDS = ['shown', 'detail', 'sent', 'starts'] as const satisfies readonly (keyof AskFirstView)[];
 
-/* 'card' is a hand-off's Start Build? card, and 'prepared' is Start work's
+/* 'card' is a hand-off's Start Build? card, and 'prepared' is Plan's
    card on a work item the coordinator prepares (PreparedStartCard), which
    opens on the harness its kind's row names. */
 const ASK_FIRST_SURFACES = ['card', 'prepared'] as const;
@@ -1718,9 +1719,8 @@ const askFirstCells: readonly AskFirstCell[] = [
 
 const PREPARED_ITEM = '00000013-0000-4000-8000-000000000013';
 
-/* Start work's first start, open with no go, as the Start box leaves it
-   while the coordinator prepares a work item of no kind, with the setting's
-   own fields. The card takes its harness from the kind's row. */
+/* Plan's first start, open with no go, as Create leaves it on a work item of
+   no kind, with the setting's own fields. The card takes its harness from the kind's row. */
 const preparedStart = (fields: Partial<FactoryAsk> = {}) => ask('start-13', {
   kind: 'next_agent', work_item_id: PREPARED_ITEM, opened_seq: 12, source: 'sidecar', handoff: null, agent_folder: { path: '/work/alpha', base_ref: 'main' },
   proposal: { flow_agent: 'start_work', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
@@ -1780,15 +1780,16 @@ async function openAskFirstCard(cell: AskFirstCell, answer: AnswerAsk): Promise<
   return start;
 }
 
-/* Opens Start work's prepared card, on the kind's row, once its Start is on
+/* Opens Plan's prepared card, on the kind's row, once its Start is on
    and the settings read has answered, and gives its Start. The card draws
    its permission line only where it has something to say, so the cell's
    `detail` tells whether it drew. */
 async function openPreparedCard(cell: AskFirstCell, answer: AnswerAsk): Promise<HTMLElement> {
   render(<WorkItemStartAsks asks={[preparedStart(ASK_FIRST_SETTINGS[`${cell.harness}/${cell.setting}`].fields)]} workItemId={PREPARED_ITEM} storeKey="owner" projectId="p1" {...modeProps(cell)} answer={answer}
-    workItem={{ id: PREPARED_ITEM, project_id: 'p1', repositories: [], work_kind: null, suggestion: null }} />);
+    workItem={{ id: PREPARED_ITEM, project_id: 'p1', repositories: [], work_kind: null, suggestion: null,
+      title: 'Fix the flaky login test', notes_page_id: null, mode: 'manual', item_type: 'work_item', state: 'in_progress' }} />);
   const card = await screen.findByRole('region', { name: 'Plan' });
-  const start = await within(card).findByRole('button', { name: /^Start (work|anyway)$/ });
+  const start = await within(card).findByRole('button', { name: /^Start( anyway)?$/ });
   await waitFor(() => expect(start).toBeEnabled());
   if (cell.harness !== 'codex_engine') await waitFor(() => expect(host.readPermission).toHaveBeenCalledWith(expect.objectContaining({ harness: cell.harness })));
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });

@@ -261,7 +261,17 @@
         "19": "우선 첫 단계부터…"
       },
       "artifact": "아티팩트",
-      "skill": "스킬"
+      "skill": "스킬",
+      "memory": {
+        "loadingSkill": "{label} 스킬 불러오기",
+        "loadingASkill": "스킬 불러오기",
+        "searchingFor": "이전 대화에서 \"{query}\" 검색",
+        "searching": "이전 대화 검색",
+        "savingNotes": "{count, plural, other {메모 #개}}를 메모리에 저장",
+        "savingText": "메모리에 저장: {text}",
+        "saving": "메모리에 저장"
+      },
+      "contextCompacted": "컨텍스트 확보를 위해 이전 메시지 요약"
     },
     "compare": {
       "unjudgeable": {
@@ -1064,8 +1074,6 @@
     },
     "noRenamePermission": "이 프로젝트의 이름을 변경할 권한이 없습니다.",
     "renameFailed": "이름을 변경하지 못했습니다: {error}",
-    "expandPanel": "패널 펼치기",
-    "collapsePanel": "패널 접기",
     "title": "프로젝트",
     "allProjects": "모든 프로젝트",
     "deleting": "삭제 중…",

@@ -142,8 +142,8 @@ describe('the to-do requests', () => {
     ]);
   });
 
-  /* A comment the sidecar's WorkItemComment model would never send reaches
-     neither the to-do page nor Activity: a string `comments` would draw one
+  /* A comment the sidecar's WorkItemComment model would never send never
+     reaches Activity: a string `comments` would draw one
      entry per character. */
   it.each([
     ['a body with no comments list', {}],

@@ -414,14 +414,15 @@ describe('StatsPanel open viewer', () => {
 
   it('picks one visit from the list to see its bars, device and place', async () => {
     const { user } = renderPanel(opened('v_1', DETAIL));
-    const picker = screen.getByRole('combobox', { name: 'Visit' });
-    expect(within(picker).getAllByRole('option').map((o) => o.textContent)).toEqual([
+    await user.click(screen.getByRole('combobox', { name: 'Visit' }));
+    const options = screen.getAllByRole('option');
+    expect(options.map((o) => o.textContent)).toEqual([
       'All 2 visits · 02:05',
       expect.stringMatching(/ · 01:35 · Desktop$/),
       expect.stringMatching(/ · 00:30 · Mobile$/),
     ]);
 
-    await user.selectOptions(picker, 'visit-2');
+    await user.click(options[2]);
 
     const chart = screen.getByRole('group', { name: /^Time per page, a@example\.com, visit of / });
     expect(barLabels(chart)).toEqual(['Page 1 of 3, Intro: 30s', 'Page 2 of 3, Pricing: 0s', 'Page 3 of 3, Team: 0s']);

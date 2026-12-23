@@ -22,7 +22,7 @@ import {
   CLAUDE_TRUST_TARGET_KINDS, isOneOf, parsePlanRestart, PROPOSAL_LAUNCH_MODES, SEND_RECORD_REASONS, SESSION_STATES, STANDARD_KINDS, START_HARNESSES, type StageStepDefinition, type StartHarness,
   WORK_ITEM_CHANGE_OUTCOMES, WORK_ITEM_CHANGE_REFUSALS, WORK_KINDS, type AgentLatestPage, type AnsweredPick, type FlowAgent,
   type ClaudeTrustWaitFolder, type CloseHandoff, type FactoryStateInclude, type InboxNewLineCode, type InboxNewLineParams, type PlanRestart, type ProposalLaunchMode, type SessionState, type StartSignOff,
-  type WorkItemSuggestion,
+  type WorkItemSuggestion, type WorkKind,
 } from '../../../../shared/factory-contract';
 import type { StartAgainRow } from '../../../../shared/factory-launch';
 import type { StartLineHeads } from '../../../../shared/factory-start-line';
@@ -418,7 +418,7 @@ export const INACTIVE_SESSION_STATES: ReadonlySet<SessionState> = new Set(['stop
    progress and drops from Draft or In progress. A to-do runs no agents, so
    Mark done and Drop both move it from Draft, with no checks. */
 export function canMoveWorkItem(item: Pick<WorkItem, 'state' | 'item_type'>, action: 'done' | 'drop'): boolean {
-  if (item.item_type === 'todo') return item.state === 'draft';
+  if (item.item_type === 'todo') return isDraftTodo(item);
   return item.item_type === 'work_item' && (item.state === 'in_progress' || (action === 'drop' && item.state === 'draft'));
 }
 
@@ -431,6 +431,17 @@ export type OpenWorkItemState = (typeof OPEN_WORK_ITEM_STATES)[number];
    done, dropped or combined. */
 export function isOpenWorkItem<T extends Pick<WorkItem, 'state'>>(item: T): item is T & { state: OpenWorkItemState } {
   return isOneOf(OPEN_WORK_ITEM_STATES, item.state);
+}
+
+/* A to-do no Start has taken yet. */
+export function isDraftTodo(item: Pick<WorkItem, 'state' | 'item_type'>): boolean {
+  return item.item_type === 'todo' && item.state === 'draft';
+}
+
+/* The kind of work the first agent's card opens on: the item's own, else the
+   one the coordinator suggests, or null while neither names one. */
+export function openingKind(item: Pick<InboxWorkItem, 'work_kind' | 'suggestion'>): WorkKind | null {
+  return item.work_kind ?? item.suggestion?.work_kind ?? null;
 }
 
 /* Remind me later takes an open work item or to-do. A done, dropped or

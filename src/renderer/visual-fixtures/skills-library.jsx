@@ -70,7 +70,7 @@ const DAY = 86_400_000;
 const daysAgo = (days) => new Date(Date.now() - days * DAY).toISOString();
 const OWN = { canEdit: true, canDelete: true, canDisable: true };
 const READ_ONLY = { canEdit: false, canDelete: false, canDisable: false };
-const FEATURE = 'Deliver a new capability through Start work, Build and Review.';
+const FEATURE = 'Deliver a new capability through Plan, Build and Review.';
 const KICKOFF = 'Plan, implement and verify an approved Factory work item on its branch, then hand the result to Review.';
 const SECURITY = 'Review a reported security concern and verify the defensive change.';
 const COORDINATOR = 'Coordinate a Factory project’s work and propose agents from its available context.';

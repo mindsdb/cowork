@@ -5,7 +5,7 @@
 //
 // Mounting pattern copied from App.deleteTask.test.jsx.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ask, fourGroups, workItemUuid } from './factory/inbox/inboxFixtures';
 
@@ -97,7 +97,11 @@ import App from './App';
 import { __resetDraftsForTests } from './lib/draftStore';
 import { FIRST_TASK_KEY } from './lib/firstRun';
 
-const workspace = (name) => screen.findByRole('button', { name });
+// The Cowork/Code switch is the icon toggle beside the titlebar wordmark.
+const switchTo = async (user, name) => {
+  const toggle = await screen.findByRole('group', { name: 'Workspace' });
+  await user.click(within(toggle).getByRole('button', { name }));
+};
 
 beforeEach(() => {
   // An existing user: past the first visit's short sidebar and Home (ENG-5349).
@@ -113,17 +117,17 @@ describe('counting Code visits', () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.click(await workspace('Code'));
+    await switchTo(user, 'Code');
     await waitFor(() => expect(spies.trackCodeViewOpened).toHaveBeenCalledTimes(1));
 
     await user.click(await screen.findByRole('button', { name: /New code task/ }));
-    await user.click(await workspace('Code'));
+    await switchTo(user, 'Code');
     expect(spies.trackCodeViewOpened).toHaveBeenCalledTimes(1);
 
-    await user.click(await workspace('Cowork'));
+    await switchTo(user, 'Cowork');
     expect(spies.trackCodeViewOpened).toHaveBeenCalledTimes(1);
 
-    await user.click(await workspace('Code'));
+    await switchTo(user, 'Code');
     await waitFor(() => expect(spies.trackCodeViewOpened).toHaveBeenCalledTimes(2));
   });
 
@@ -132,6 +136,7 @@ describe('counting Code visits', () => {
     render(<App />);
 
     await screen.findByRole('button', { name: /New task/ });
+    // The switch may still offer Compare, but not Code.
     expect(screen.queryByRole('button', { name: 'Code' })).toBeNull();
     expect(spies.trackCodeViewOpened).not.toHaveBeenCalled();
   });
@@ -147,11 +152,12 @@ it('keeps A and ? in Code after leaving an open Factory Inbox', async () => {
     } })];
   render(<App />);
   // The Inbox lives in Factory, so the visit goes through Factory's switch.
-  await user.click((await screen.findAllByRole('button', { name: 'Factory' }))[0]);
+  // An open ask names the waiting in the button: "Factory, something needs you".
+  await switchTo(user, /^Factory/);
   await user.click(await screen.findByRole('button', { name: 'Inbox, 1 open ask' }));
   await screen.findByRole('tablist', { name: 'Work items' });
   await screen.findAllByText('B runs');
-  await user.click(await workspace('Code'));
+  await switchTo(user, 'Code');
   expect(await screen.findByText('Code workspace')).toBeVisible();
   act(() => document.activeElement.blur());
   expect(document.body).toHaveFocus();

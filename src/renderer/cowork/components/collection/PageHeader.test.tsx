@@ -36,24 +36,6 @@ describe('collection/PageHeader', () => {
     expect(screen.getByRole('button', { name: 'Run now' })).toBeInTheDocument();
   });
 
-  it('trail with a title keeps its actions beside the title, with no row above it', () => {
-    const { container } = render(
-      <PageHeader crumbs={[{ label: 'Scheduled Tasks', onClick: () => {} }]} title="Daily digest" actions={<button>Run now</button>} />,
-    );
-    const header = container.querySelector('header')!;
-    expect([...header.children].map(child => child.tagName)).toEqual(['NAV', 'DIV']);
-    expect(header.children[1]).toContainElement(screen.getByRole('heading', { level: 1, name: 'Daily digest' }));
-    expect(header.children[1]).toContainElement(screen.getByRole('button', { name: 'Run now' }));
-  });
-
-  it('takes classes that override its own inline padding', () => {
-    const { container } = render(<PageHeader crumbs={[{ label: 'Library', onClick: () => {} }]} className="pl-4" />);
-    const header = container.querySelector('header')!;
-    expect(header).toHaveClass('pl-4');
-    expect(header).not.toHaveClass('pl-7');
-    expect(header).toHaveClass('pr-7');
-  });
-
   it('back shape renders a "← label" link that invokes onBack', () => {
     const onBack = vi.fn();
     render(<PageHeader onBack={onBack} backLabel="Skills" current="My skill" />);

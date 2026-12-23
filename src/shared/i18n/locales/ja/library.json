@@ -105,12 +105,14 @@
     "factoryBuiltin": "{name}はFactoryの組み込みスキルです。スキルでカスタマイズするか、別の名前で保存してください。",
     "sharingKept": "既存のスキルに上書き保存しました。使用できるユーザーは変更されていません。スキルのページで設定してください。",
     "saveFailed": "スキルを保存できませんでした。",
-    "saved": "保存しました",
-    "draft": "下書き · 未保存",
-    "download": "スキルをダウンロード",
+    "saved": "スキル · 保存済み",
+    "draft": "スキルの下書き · 未保存",
+    "download": "ダウンロード",
     "saving": "保存中…",
     "readOnly": "読み取り専用",
-    "save": "スキルを保存"
+    "save": "スキルを保存",
+    "downloadFile": "{filename}をダウンロード",
+    "preview": "スキルをプレビュー：{name}"
   },
   "skillDetail": {
     "you": "あなた",

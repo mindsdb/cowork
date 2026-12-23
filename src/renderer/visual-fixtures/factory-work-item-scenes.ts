@@ -126,7 +126,7 @@ const RETRY_REPOSITORY = {
 };
 
 /* The sync job as the approved base, WI-Linear-a5-eng5362, draws it: Build
-   waits on its plan, Start work finished on Monday, and an Anton agent
+   waits on its plan, Plan finished on Monday, and an Anton agent
    idles. Each scene changes what its board changes. */
 const retry = workItem(12, {
   id: SYNC_JOB_ID, title: 'Add retry to the sync job', work_kind: 'feature', notes_page_id: 'note', priority: 1, due: '2026-12-04',
@@ -134,7 +134,7 @@ const retry = workItem(12, {
   session_ids: ['retry-start', 'build', 'answer'], created_at: mon(8, 38), updated_at: tue(11, 0), changed_seq: 120,
 });
 const retryStart = agent('retry-start', retry.id, {
-  name: 'Start work', flow_agent: 'start_work', group: 'ended', state: 'done', pick: { model: 'claude-opus-5-5', effort: 'high', launch_mode: 'own_login' },
+  name: 'Plan', flow_agent: 'start_work', group: 'ended', state: 'done', pick: { model: 'claude-opus-5-5', effort: 'high', launch_mode: 'own_login' },
   launched_at: mon(9, 14), state_since: mon(9, 52), last_signal_at: mon(9, 52),
 });
 const build = agent('build', retry.id, {
@@ -158,7 +158,7 @@ const login = workItem(18, {
   session_ids: ['login-start', 'login-build', 'review'], changed_seq: 110,
 });
 const loginAgents = [
-  agent('login-start', login.id, { name: 'Start work', flow_agent: 'start_work', group: 'ended', state: 'done' }),
+  agent('login-start', login.id, { name: 'Plan', flow_agent: 'start_work', group: 'ended', state: 'done' }),
   agent('login-build', login.id, { group: 'ended', state: 'done' }),
 ];
 const review = (waitedSince: string) => agent('review', login.id, {
@@ -220,7 +220,7 @@ function pagesWith(note: boolean): PageDetail[] {
   return [
     page('calls-api', 'Where the sync job calls the API', '## Where it calls\n\nThe sync job calls the API once per batch.', 'findings'),
     page('gives-up', 'The sync job gives up after one timeout', '## What I found\n\nThe sync job stops after its first timeout.', 'findings', {
-      writer_name: 'Start work', writer_flow_agent: 'start_work', writer_session_id: 'retry-start', updated_at: mon(9, 47),
+      writer_name: 'Plan', writer_flow_agent: 'start_work', writer_session_id: 'retry-start', updated_at: mon(9, 47),
     }),
     page('note', 'Add retry to the sync job', note ? DESCRIPTION + '\n\n- ' + BUILD_NOTE : DESCRIPTION, 'note', {
       writer_name: null, writer_flow_agent: null, writer_session_id: null, version: note ? 2 : 1, head_version: note ? 2 : 1,
@@ -239,7 +239,7 @@ const buildVersion: PageVersion = {
 const versionBody = (version: number) => (version === 2 ? DESCRIPTION + '\n\n- ' + BUILD_NOTE : DESCRIPTION);
 
 /* Your comment on Plan's finding, with its passage, your note and
-   Start work's reply. */
+   Plan's reply. */
 function commentSend(createdAt: string): TraySendRow {
   const passage: TraySendRowNote = {
     note_id: 'note-1', line: 3, note: 'Does this hold for the hourly job too?',
@@ -269,7 +269,7 @@ const stepMoved = (seq: number, when: string, old: string, next: string) =>
 /* Plan's launch and end, Build's launch, and Ask about retry limits'
    launch: the base's history. */
 const baseEvents = [
-  launching(10, mon(9, 14), 'retry-start', 'Start work', 'start_work', 'claude-opus-5-5', 'high'),
+  launching(10, mon(9, 14), 'retry-start', 'Plan', 'start_work', 'claude-opus-5-5', 'high'),
   event(11, 'session.ended', mon(9, 52), 'retry-start', { reason: 'exit' }),
   launching(12, mon(9, 52), 'build', 'Build', 'build', 'claude-opus-5-5', 'xhigh'),
   launching(13, tue(10, 56), 'answer', 'Ask about retry limits', 'ask_about', 'claude-sonnet-5-5', null, 'anton'),
@@ -558,7 +558,7 @@ function activityScene(): Scene {
   const base = baseScene();
   const rest = others(tue(10, 28));
   const firstStart = agent('retry-start-1', retry.id, {
-    name: 'Start work', flow_agent: 'start_work', group: 'ended', state: 'done', pick: { model: 'claude-opus-5-5', effort: 'high', launch_mode: 'own_login' },
+    name: 'Plan', flow_agent: 'start_work', group: 'ended', state: 'done', pick: { model: 'claude-opus-5-5', effort: 'high', launch_mode: 'own_login' },
     launched_at: mon(8, 41), state_since: mon(9, 5),
   });
   const firstBuild = agent('build-1', retry.id, {
@@ -577,9 +577,9 @@ function activityScene(): Scene {
         cost('answer', 60_000, 3)],
     }),
     events: [
-      launching(1, mon(8, 41), 'retry-start-1', 'Start work', 'start_work', 'claude-opus-5-5', 'high'),
+      launching(1, mon(8, 41), 'retry-start-1', 'Plan', 'start_work', 'claude-opus-5-5', 'high'),
       event(2, 'session.ended', mon(9, 5), 'retry-start-1', { reason: 'exit' }),
-      launching(10, mon(9, 14), 'retry-start', 'Start work', 'start_work', 'claude-opus-5-5', 'high'),
+      launching(10, mon(9, 14), 'retry-start', 'Plan', 'start_work', 'claude-opus-5-5', 'high'),
       event(11, 'session.ended', mon(9, 52), 'retry-start', { reason: 'exit' }),
       launching(12, mon(9, 52), 'build-1', 'Build', 'build', 'claude-opus-5-5', 'xhigh'),
       event(14, 'stop.requested', mon(10, 31), 'build-1', { attempt_id: 'stop-1' }, 'window'),

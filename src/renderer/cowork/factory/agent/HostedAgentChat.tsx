@@ -39,8 +39,9 @@ import { useStickToBottom } from '../../components/chat/useStickToBottom';
 import { MarkdownContent } from '../../components/markdown/MarkdownContent';
 import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
-import type { StepIcon } from '../../code/activitySummary';
-import { Step, StepHead } from '../../code/EventTimeline';
+import { inDetail } from '../../code/EventTimeline';
+import { StepRow } from '../../components/steps/StepRow';
+import type { StepIconName } from '../../components/steps/stepIcons';
 import '../../code/code.css';
 import { trustAnswerLabel } from '../agents/terminalPromptText';
 import { clockTime, dateTitle, dayLabel, stepTimeLabel, stepWords } from '../inbox/inboxLabels';
@@ -123,7 +124,7 @@ const NOTE_KEYS: Readonly<Record<HostedHarness, Readonly<Record<ChatNote, string
 };
 
 /* Each tool's icon, as Code mode's step rows draw the same work. */
-const TOOL_ICONS: Readonly<Partial<Record<string, StepIcon>>> = {
+const TOOL_ICONS: Readonly<Partial<Record<string, StepIconName>>> = {
   Bash: 'command', shell: 'command', exec_command: 'command', local_shell: 'command',
   Read: 'read', Edit: 'edit', MultiEdit: 'edit', Write: 'edit', NotebookEdit: 'edit', apply_patch: 'edit',
   Grep: 'search', Glob: 'search', WebSearch: 'search', LS: 'list', TodoWrite: 'plan', ExitPlanMode: 'plan',
@@ -205,10 +206,11 @@ export function ChatEntry({ item, harness, agentName, now, onOpenTerminal }: Cha
       return <CoworkLine line={item.line} agentName={agentName} text={item.text} seq={item.seq}>{notes}</CoworkLine>;
     case 'step':
       return <div className="factory-chat__step" data-seq={item.seq}>
-        <Step failed={!item.success} detail={stepDetail(item)} head={<StepHead icon={TOOL_ICONS[item.tool] ?? 'tool'} verb={item.tool}
+        <StepRow className="code-step" icon={TOOL_ICONS[item.tool] ?? 'tool'} verb={item.tool}
           target={item.scope === null ? item.summary : t('agent.chatView.searchIn', { pattern: item.summary, path: item.scope })}
-          failed={!item.success}
-          extra={item.subagent ? <span className="factory-chat__subagent">{t('agent.chatView.subagent')}</span> : undefined} />} />
+          status={item.success ? 'done' : 'failed'}
+          extra={item.subagent ? <span className="factory-chat__subagent">{t('agent.chatView.subagent')}</span> : undefined}
+          detail={inDetail(stepDetail(item))} />
         {notes}
       </div>;
     case 'reply':

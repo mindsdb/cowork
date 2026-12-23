@@ -69,7 +69,8 @@ vi.mock('../useFactoryVersion', async (importOriginal) => ({
     result: { kind: 'version', version: '0123456789ab', markers: ['factory-api-110'], branch: null, commit: null }, refresh: vi.fn(),
   }),
 }));
-vi.mock('../../hooks/useBreakpoint', () => ({
+vi.mock('../../hooks/useBreakpoint', async (importOriginal) => ({
+  ...await importOriginal(),
   useBreakpoint: () => ({ isMobile: false, isNarrow: false, paneFloats: false }),
 }));
 vi.mock('../start/FactoryStartBox', () => ({ FactoryStartBox: () => null }));

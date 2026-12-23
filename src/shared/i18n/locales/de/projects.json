@@ -261,7 +261,17 @@
         "19": "Eins nach dem anderen…"
       },
       "artifact": "Artefakt",
-      "skill": "Skill"
+      "skill": "Skill",
+      "memory": {
+        "loadingSkill": "Skill {label} wird geladen",
+        "loadingASkill": "Skill wird geladen",
+        "searchingFor": "Frühere Unterhaltungen nach „{query}“ durchsuchen",
+        "searching": "Frühere Unterhaltungen durchsuchen",
+        "savingNotes": "{count, plural, one {# Notiz} other {# Notizen}} im Gedächtnis speichern",
+        "savingText": "Im Gedächtnis speichern: {text}",
+        "saving": "Im Gedächtnis speichern"
+      },
+      "contextCompacted": "Ältere Nachrichten zusammengefasst, um Kontext freizugeben"
     },
     "compare": {
       "unjudgeable": {
@@ -1064,8 +1074,6 @@
     },
     "noRenamePermission": "Sie haben keine Berechtigung, dieses Projekt umzubenennen.",
     "renameFailed": "Umbenennen fehlgeschlagen: {error}",
-    "expandPanel": "Bereich einblenden",
-    "collapsePanel": "Bereich ausblenden",
     "title": "Projekte",
     "allProjects": "Alle Projekte",
     "deleting": "Wird gelöscht…",

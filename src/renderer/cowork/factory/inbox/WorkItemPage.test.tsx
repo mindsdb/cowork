@@ -442,8 +442,8 @@ describe("the work item page in Linear's layout", () => {
     expect(retryPages).toHaveBeenCalledOnce();
   });
 
-  /* A failed comments read with none landed says so, as the to-do page's
-     comments do, so a to-do's comments never read as none. */
+  /* A failed comments read with none landed says so, so a to-do's comments
+     never read as none. */
   it('says the comments could not load, with Retry only for a failure a later try can fix', async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const retryHistory = vi.fn();

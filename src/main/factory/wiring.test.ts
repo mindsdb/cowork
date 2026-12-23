@@ -561,23 +561,20 @@ describe('the hosted agent page in the renderer', () => {
 
   it("opens New work item from a Library page's Update it with an agent, with the opening on that view alone", () => {
     expect(app).toContain("import { usePageUpdateStart } from './factory/start/pageUpdateStart';");
-    // A to-do's Start opens the Start view the same way.
     expect(app).toContain(`
   const openStartTab = (projectId, opening) => {
     setStartUpdate({ store: codeSkillScopeKey, opening });
     workspaceTabs.open({ kind: 'start', projectId });
   };
   usePageUpdateStart(codeSkillScopeKey, openStartTab);
-  useTodoStart(codeSkillScopeKey, openStartTab);
 `);
     expect(app).toContain('const startViewUpdate = startUpdate?.store === codeSkillScopeKey ? startUpdate.opening : null;');
-    expect(app).toContain("startProps={startProps(location.projectId ?? (location.kind === 'start' ? factorySourceProjectId() : undefined), context.viewKey, location.kind === 'start' ? startViewUpdate : null,\n"
+    expect(app).toContain("startProps={startProps(location.projectId ?? (location.kind === 'start' ? factorySourceProjectId() : undefined), location.kind === 'start' ? startViewUpdate : null,\n"
       + "                  location.kind === 'start' ? startFocus : null)}");
     // New and ⌘N give the page's box a new focus request.
     expect(app).toContain("    setStartFocus({});\n    workspaceTabs.open({ kind: 'start', projectId: factorySourceProjectId() ?? undefined });");
-    // The box reads a sent Start's mode from the entries, and the coordinator's watch level and a to-do's suggestion from the snapshot around every view.
-    expect(content).toContain("case 'start':\n      return <FactoryStartColumn title={t('startBox.title')}><InboxEntriesProvider value={inbox.latest}>\n"
-      + "        <FactoryStartBox key={route.projectId} {...startProps} />\n      </InboxEntriesProvider></FactoryStartColumn>;");
+    // The box reads the coordinator's watch level from the snapshot around every view.
+    expect(content).toContain("case 'start':\n      return <FactoryStartColumn title={t('startBox.title')}><FactoryStartBox key={route.projectId} {...startProps} /></FactoryStartColumn>;");
   });
 
   it("gives every view the Inbox snapshot, so each names an agent by its kind and the tray's Send menu reads its writer's state, and the Library list its entries, so a group bar shows its work item's standing", () => {

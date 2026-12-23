@@ -121,10 +121,10 @@ describe('the progress line', () => {
     expect(within(sideBarRow(workItemUuid(12))).getByText('Running 31 min')).toBeInTheDocument();
   });
 
-  it('shows no bar on a to-do: Work items reads its kind, "To-do" and the day it was added', async () => {
+  it('shows no bar on a to-do: the side bar names the agent its Start starts, and Work items its kind, "To-do" and the day it was added', async () => {
     render(<Window />);
     await waitFor(() => expect(sideBarRow(workItemUuid(15))).toBeTruthy());
-    expect(line(sideBarRow(workItemUuid(15)))).toEqual({ segments: null, bar: null, label: null });
+    expect(line(sideBarRow(workItemUuid(15)))).toEqual({ segments: null, bar: null, label: 'Plan' });
     expect(line(workItemsRow(workItemUuid(15)))).toEqual({ segments: null, bar: null, label: null });
     expect(sideBarRow(workItemUuid(15))).toHaveTextContent(/added /);
     const row = within(workItemsRow(workItemUuid(15)));

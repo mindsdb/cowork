@@ -178,8 +178,8 @@ describe("the signed-out lines' Sign in", () => {
   });
 
   it('offers no Sign in where the window cannot sign in', () => {
-    render(<FactorySignInProvider><SignInLine text="Sign in to Cowork to start work." /></FactorySignInProvider>);
-    expect(screen.getByRole('status').textContent).toBe('Sign in to Cowork to start work.');
+    render(<FactorySignInProvider><SignInLine text="Sign in to Cowork to create a work item." /></FactorySignInProvider>);
+    expect(screen.getByRole('status').textContent).toBe('Sign in to Cowork to create a work item.');
     expect(screen.queryByRole('button')).toBeNull();
   });
 });

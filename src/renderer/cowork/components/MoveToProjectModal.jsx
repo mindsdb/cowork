@@ -97,7 +97,7 @@ export default function MoveToProjectModal({ open, tasks = [], projects = [], on
   const currentLabel = currentName ? projectLabelByName(projects, currentName) : '';
   const reveal = sharingOn ? moveRevealLine(t, tasks, target, projects, { teams, orgName }) : null;
 
-  const ROW_CLASS = 'flex items-center gap-2 w-full text-left py-[9px] px-[11px] rounded-[9px] cursor-pointer text-[13px]';
+  const ROW_CLASS = 'flex items-center gap-2 w-full text-left py-2 px-3 rounded-[9px] cursor-pointer text-13';
 
   const submit = async () => {
     if (!canConfirm) return;
@@ -142,7 +142,7 @@ export default function MoveToProjectModal({ open, tasks = [], projects = [], on
           }}
         />
 
-        <div className="max-h-[220px] overflow-y-auto flex flex-col gap-[2px]">
+        <div className="max-h-[220px] overflow-y-auto flex flex-col gap-0.5">
           {candidates.map((p) => (
             <button
               key={p.name}
@@ -173,7 +173,7 @@ export default function MoveToProjectModal({ open, tasks = [], projects = [], on
           )}
 
           {!candidates.length && !canCreateNew && (
-            <div className="py-[10px] px-1 text-sm opacity-60">
+            <div className="py-2.5 px-1 text-sm opacity-60">
               {currentName
                 ? (tasks.length > 1 ? t('moveToProjectModal.alreadyInMany', { name: currentLabel }) : t('moveToProjectModal.alreadyIn', { name: currentLabel }))
                 : t('moveToProjectModal.noOtherProjects')}
@@ -182,12 +182,12 @@ export default function MoveToProjectModal({ open, tasks = [], projects = [], on
         </div>
 
         {reveal && (
-          <p className="mt-[10px] mb-0 text-[12.5px] text-warning" role="status" data-testid="move-reveal">
+          <p className="mt-2.5 mb-0 text-sm text-warning" role="status" data-testid="move-reveal">
             {reveal}
           </p>
         )}
 
-        <label className="flex items-center gap-2 mt-[14px] text-[13px] cursor-pointer">
+        <label className="flex items-center gap-2 mt-3.5 text-13 cursor-pointer">
           <Checkbox
             checked={moveEverything}
             onCheckedChange={setMoveEverything}

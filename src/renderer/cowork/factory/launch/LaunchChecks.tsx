@@ -12,8 +12,8 @@ import './launch-checks.css';
 
 /*
  * The checks before a Claude Code or Codex tab agent starts, and why a
- * launch started nothing. The Start box shows them under itself for Plan, and the
- * next-agent ask under "Before <agent> starts". `agent` is the agent's
+ * launch started nothing. The first agent's card shows them under its picks,
+ * and a later agent's ask under "Before <agent> starts". `agent` is the agent's
  * display name, such as "Build".
  */
 
@@ -367,7 +367,7 @@ function AntonVersionRefusal({ refusal }: { refusal: AntonTooOld }) {
     action={openBackendSettings && { label: t('sidebar.openSettings', { ns: 'shell' }), onClick: openBackendSettings }} />;
 }
 
-/* Why a launch started nothing, under the Start box or on the ask. */
+/* Why a launch started nothing, on the first agent's card or on the ask. */
 export function LaunchRefusalNote({ refusal, agent, harness, projectId, onRetry, onStartAnyway, onOwnSignIn }: {
   /* A launch's refusal, or the reason a reopened ask's card names. */
   refusal: LaunchRefusal | { readonly code: 'launch_failed'; readonly reason: AskReopenReason };

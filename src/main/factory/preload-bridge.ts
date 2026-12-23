@@ -61,6 +61,8 @@ export function factoryHealthBridge(ipc: Pick<IpcRenderer, 'invoke'>): FactoryHe
   return {
     cliVersions: () => ipc.invoke(IPC.FACTORY_CLI_VERSIONS),
     codexModels: () => ipc.invoke(IPC.FACTORY_CODEX_MODELS),
+    personalSignInStatus: (harness) => ipc.invoke(IPC.FACTORY_PERSONAL_SIGN_IN_STATUS, harness),
+    openPersonalSignIn: (harness) => ipc.invoke(IPC.FACTORY_PERSONAL_SIGN_IN_OPEN, harness),
   };
 }
 

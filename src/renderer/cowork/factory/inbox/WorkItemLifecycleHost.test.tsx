@@ -6,7 +6,6 @@ import { authFetch } from '../../api';
 import { factoryLaunch } from '../../../platform/host';
 import { ToastProvider } from '../../components/ui/Toast';
 import { FactoryWorkItemActions, useWorkItemActions, WorkItemBulkBar } from '../keys/workItemActions';
-import { requestTodoStart } from '../start/todoStart';
 import { WorkItemLifecycleHost } from './WorkItemLifecycleHost';
 import { buildEntries, type InboxEntry, type InboxSnapshot, type InboxWorkItem } from './inboxModel';
 import { MalformedBody } from '../health/parseHelpers';
@@ -15,7 +14,6 @@ import { parseWorkItemCloseCheck, type CloseCheck, type UnpushedBranch } from '.
 import { usePendingMoves, withMoves } from './useFactoryInbox';
 
 vi.mock('../../api', () => ({ BASE: '/api/v1', authFetch: vi.fn() }));
-vi.mock('../start/todoStart', () => ({ requestTodoStart: vi.fn() }));
 vi.mock('../../../platform/host', async importOriginal => ({
   ...await importOriginal<typeof import('../../../platform/host')>(),
   factoryLaunch: { stop: vi.fn(), stopNow: vi.fn() },
@@ -904,12 +902,11 @@ it("replays a Delete whose answer was lost with keep_branches false", async () =
 
 const todo = workItem(16, { item_type: 'todo', state: 'draft', title: 'Check the flaky login test' });
 
-/* The to-do's Mark done, Start work and Drop, as its page and keys run them. */
+/* The to-do's Mark done and Drop, as its page and keys run them. */
 function TodoButtons({ id = todo.id }: { id?: string }) {
   const actions = useWorkItemActions();
   return <>
     <button onClick={() => actions.markDone?.(id)}>Mark done</button>
-    <button onClick={() => actions.start?.(id)}>Start work</button>
     <button onClick={() => actions.drop?.([id])}>Drop to-do</button>
   </>;
 }
@@ -948,21 +945,16 @@ it('drops a Draft to-do with no dialog', async () => {
   expect(urls()).toEqual(['/api/v1/factory/work-items/' + todo.id + '/drop']);
 });
 
-it("opens the Start box on a Draft to-do's Start work, and leaves Mark done and Start to Draft to-dos", () => {
+it('leaves Mark done to Draft to-dos', () => {
   const view = render(todoHost());
-  fireEvent.click(screen.getByRole('button', { name: 'Start work' }));
-  expect(requestTodoStart).toHaveBeenCalledExactlyOnceWith(todo);
   const done = { ...todo, state: 'done' as const, closed_reason: 'done' as const };
-  /* A Draft work item has a Start box of its own, so its Start opens none here. */
   const draftWorkItem = { ...items[0], state: 'draft' as const, flow_step: 'start_work' as const, agent_step: null };
   for (const [entries, id] of [[buildEntries(snapshot({ work_items: [items[0]] })), items[0].id],
     [buildEntries(snapshot({ work_items: [draftWorkItem] })), items[0].id],
     [buildEntries(snapshot({ work_items: [done] })), todo.id]] as const) {
     view.rerender(todoHost(entries, id));
     fireEvent.click(screen.getByRole('button', { name: 'Mark done' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Start work' }));
   }
-  expect(requestTodoStart).toHaveBeenCalledTimes(1);
   expect(authFetch).not.toHaveBeenCalled();
 });
 

@@ -1,5 +1,5 @@
-// Side-panel host that mounts the latest `data-vault-form` for the
-// active conversation. Subscribes to the form store; the markdown
+// Form host that mounts the latest `data-vault-form` for the active
+// conversation. ChatView shows it in the app's Modal. Subscribes to the form store; the markdown
 // extension publishes specs into that store as it parses
 // `data-vault-form` code blocks during streaming.
 //
@@ -58,7 +58,7 @@ function getOAuthMethod(spec, methodId) {
   return (Array.isArray(spec?.methods) ? spec.methods.find((m) => m.id === methodId) : null) || null;
 }
 
-export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNavigateToConnectors, onClose, highlighted = false, onUseBrowser }) {
+export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNavigateToConnectors, onClose, onUseBrowser }) {
   const { t } = useTranslation('library');
   const spec = useSyncExternalStore(
     useCallback((onChange) => subscribe(conversationId, onChange), [conversationId]),
@@ -293,7 +293,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
           payload: { kind: 'retry_form', form_id: spec.form_id },
         });
       }
-      // Any action on the error form clears it from the side panel
+      // Any action on the error form clears it from the form modal
       // so a successful retry can replace it cleanly.
       return;
     }
@@ -907,16 +907,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
       key={appearKey}
       // The <Modal> around it draws the card (border, radius, shadow).
       className="relative bg-surface"
-      style={{
-        // Highlight ring driven from outside (e.g. the chat's
-        // connect-intro bubble on hover). Inset, so the modal's clipping
-        // can't hide it.
-        boxShadow: highlighted
-          ? 'inset 0 0 0 2px var(--accent)'
-          : 'none',
-        transition: 'box-shadow var(--dur-hover) ease',
-        animation: 'dvf-appear var(--dur-layout) var(--ease-out) both',
-      }}
+      style={{ animation: 'dvf-appear var(--dur-layout) var(--ease-out) both' }}
     >
       {/* Header bar — during the connect flow it's the
           "← Back to options · <method>" navigation (when a method is
@@ -933,7 +924,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
             type="button"
             onClick={onBackToOptions}
             disabled={busy}
-            className="flex-1 min-w-0 flex items-center gap-2 px-[14px] py-0 bg-transparent border-0 text-left font-[family-name:var(--font-body)]"
+            className="flex-1 min-w-0 flex items-center gap-2 px-3.5 py-0 bg-transparent border-0 text-left font-[family-name:var(--font-body)]"
             style={{
               cursor: busy ? 'not-allowed' : 'pointer',
               opacity: busy ? 0.6 : 1,
@@ -942,7 +933,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
             onMouseOver={(e) => { if (!busy) e.currentTarget.style.background = 'var(--surface-2)'; }}
             onMouseOut={(e) => { e.currentTarget.style.background = 'transparent'; }}
           >
-            <span className="text-accent text-[13px] font-semibold inline-flex items-center gap-1 shrink-0">
+            <span className="text-accent text-13 font-semibold inline-flex items-center gap-1 shrink-0">
               <span aria-hidden>{'←'}</span>
               {t('dataVault.backToOptions')}
             </span>
@@ -951,7 +942,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
             </span>
           </button>
         ) : (
-          <div className="flex-1 min-w-0 flex items-center px-[14px] py-0 font-[family-name:var(--font-body)] text-[13px] font-semibold text-ink tracking-[0] overflow-hidden text-ellipsis whitespace-nowrap">
+          <div className="flex-1 min-w-0 flex items-center px-3.5 py-0 font-[family-name:var(--font-body)] text-13 font-semibold text-ink tracking-[0] overflow-hidden text-ellipsis whitespace-nowrap">
             {t('connections.connect')}
           </div>
         )}
@@ -970,7 +961,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
         </Tooltip>
       </div>
 
-      <div className="pt-[10px] px-[14px] pb-[14px]">
+      <div className="pt-2.5 px-3.5 pb-3.5">
         {pendingTest ? (
           <ConnectorTestPrompt
             pending={pendingTest}
@@ -996,19 +987,19 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
                 animation: 'spin 720ms linear infinite',
               }}
             />
-            <span className="text-ink-2 text-[13px] text-center">
+            <span className="text-ink-2 text-13 text-center">
               {spec.status_text || t('dataVault.testing')}
             </span>
           </div>
         ) : spec.form_error && !spec._is_error ? (
           /* Probe returned failure — show error card + Try again. */
-          <div className="flex flex-col gap-3 pt-1 px-0 pb-[2px]">
+          <div className="flex flex-col gap-3 pt-1 px-0 pb-0.5">
             <Alert variant="danger" title={t('dataVault.connectionFailed')}>
               <div className="text-sm text-ink-2 leading-[1.55]">
                 {spec.form_error}
               </div>
               {spec.subtitle && (
-                <div className="text-sm text-ink-3 leading-[1.4] mt-[6px]">
+                <div className="text-sm text-ink-3 leading-snug mt-1.5">
                   {spec.subtitle}
                 </div>
               )}
@@ -1055,7 +1046,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
             {showStatusToast && (
               <div
                 key={spec.status_text}
-                className="flex items-center gap-[10px] mb-3 pt-2 pr-[10px] pb-2 pl-3 rounded-card-row text-ink-2 text-sm"
+                className="flex items-center gap-2.5 mb-3 pt-2 pr-2.5 pb-2 pl-3 rounded-card-row text-ink-2 text-sm"
                 style={{
                   background: 'color-mix(in srgb, var(--accent) 10%, var(--surface))',
                   border: '1px solid color-mix(in srgb, var(--accent) 30%, transparent)',
