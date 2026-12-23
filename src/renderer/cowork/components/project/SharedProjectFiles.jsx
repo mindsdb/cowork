@@ -100,7 +100,7 @@ export default function SharedProjectFiles({ project, onShowAll }) {
           <SharedProjectReference project={project} />
           <p className="text-sm mt-2 text-ink-3">{t('sharedProjectFiles.intro')}</p>
         </div>
-        {error ? <p role="alert">{error}</p> : loading ? <p role="status">{t('sharedProjectFiles.loadingFiles')}</p> : (
+        {error ? <p role="alert" className="text-sm">{error}</p> : loading ? <p role="status" className="text-sm text-ink-3">{t('sharedProjectFiles.loadingFiles')}</p> : (
           <div className="grid grid-cols-1 md:grid-cols-[240px_minmax(0,1fr)] gap-5">
             <div className="flex flex-col gap-1 min-w-0">
               <h2 className="text-sm font-semibold mb-2">{t('sharedProjectFiles.files')}</h2>
@@ -121,7 +121,7 @@ export default function SharedProjectFiles({ project, onShowAll }) {
                   <Button size="sm" onClick={download}>{t('sharedProjectFiles.download')}</Button>
                 </div>
                 {fileError ? <p role="alert" className="text-sm">{fileError}</p>
-                  : content === null ? <p role="status">{t('sharedProjectFiles.loadingFile')}</p>
+                  : content === null ? <p role="status" className="text-sm text-ink-3">{t('sharedProjectFiles.loadingFile')}</p>
                     : <pre className="text-xs font-mono whitespace-pre-wrap break-words">{content}</pre>}
               </> : <p className="text-sm text-ink-3">{t('sharedProjectFiles.selectFile')}</p>}
             </div>

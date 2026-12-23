@@ -423,7 +423,7 @@ function ModelTag({ id, name }) {
 // nobody has said.
 function WinnerChip({ verdict, names }) {
   const { t } = useTranslation('artifacts');
-  if (!verdict) return <span className="text-ink-4" aria-label={t('compare.verdictFilters.none')}>—</span>;
+  if (!verdict) return <span className="text-xs text-ink-4" aria-label={t('compare.verdictFilters.none')}>—</span>;
   if (verdict === 'a' || verdict === 'b') {
     // Badge is a flex box, which never draws an ellipsis itself: the name's own span does.
     return (
