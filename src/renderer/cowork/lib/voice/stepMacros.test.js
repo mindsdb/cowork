@@ -834,6 +834,15 @@ describe('the send question over a dialog already open (the event editor)', () =
   });
 });
 
+describe('"yeah her" after a type that brought up one suggestion (server pick_option {option, menu})', () => {
+  it('presses the suggestion under the field the menu names, never the account button', () => {
+    const screen = { app: 'Chrome', elements: [{ n: 1, role: 'textfield', name: 'Add guests', value: 'minura', focused: true }, { n: 2, role: 'statictext', name: 'Minura Testperson <minura@example.com>' }, { n: 3, role: 'button', name: 'You' }] };
+    const steps = STEP_MACROS.pick_option.steps({ option: 'Minura Testperson', menu: 'guests' }, { os: 'mac', screen });
+    expect(JSON.stringify(steps)).toContain('Minura Testperson <minura@example.com>');
+    expect(JSON.stringify(steps)).not.toContain('"You"');
+  });
+});
+
 describe('"change it to 4500" on a spreadsheet\'s selected cell', () => {
   it('is what a cell said by its reference takes, and says the cell from the formula bar', async () => {
     let bar = '4300';
