@@ -133,7 +133,7 @@ function currentAccountRoot(): string | null {
 // from the account root because an organization switch keeps the same account:
 // comparing account ids alone reads as unchanged across a switch, so the
 // sidecar would never be moved off the previous organization's database.
-function currentOrgStoreRoot(): string {
+export function currentOrgStoreRoot(): string {
   const account = accountDataRoot();
   return orgStoreRoot(account, readActiveOrg(account));
 }

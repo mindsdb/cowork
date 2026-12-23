@@ -1,5 +1,4 @@
 import { diagnostic } from '../shared/diagnostics';
-import { logIfSlow } from './slow-step';
 // MUST be first: sets the per-channel Electron app name (→ userData dir) before
 // any module that reads app.getPath('userData') at load time (e.g. token-store),
 // then starts the crash reporter so a native crash while the rest loads leaves
@@ -14,7 +13,7 @@ import { pathToFileURL } from 'node:url';
 import { installHideOnClose, shouldQuitWhenAllWindowsClosed } from './window-close';
 import { IPC } from '../shared/ipc-channels';
 import { checkInstallStatus, runInstaller } from './installer';
-import { ensureSidecarOnCurrentAccountRoot, sidecarIsOnCurrentStores, sidecarIsStartingOnCurrentStores, startServer, stopServer, forceReapServer, isServerRunning, isServerStarting, getServerPort, getServerDiagnostics, getServerLogPath, resolveServerPort, fetchServerVersions, setServerStartedHook, activeStoreRoot, activeAccountDataRoot, runningServerPort, serverClearsPendingCredentials, SERVER_STOP_CEILING_MS, untilServerStartSettles, startFreshDataStore, upgradeDataStoreAndStart } from './server-process';
+import { currentOrgStoreRoot, ensureSidecarOnCurrentAccountRoot, sidecarIsOnCurrentStores, sidecarIsStartingOnCurrentStores, startServer, stopServer, forceReapServer, isServerRunning, isServerStarting, getServerPort, getServerDiagnostics, getServerLogPath, resolveServerPort, fetchServerVersions, setServerStartedHook, activeStoreRoot, activeAccountDataRoot, runningServerPort, serverClearsPendingCredentials, SERVER_STOP_CEILING_MS, untilServerStartSettles, startFreshDataStore, upgradeDataStoreAndStart } from './server-process';
 import { markStoresForSignOut, storesToClearAtSignOut } from './pending-credential-clear';
 import { setUpdateNotifier, recreateVenvIfUnsupportedPython, repairServerInstall } from './server-updater';
 import { recordUpdatePhase, registerUpdateJournalHandlers } from './update-journal';
@@ -74,6 +73,7 @@ import {
   performSignOutCleanup,
   type SignOutDeps,
 } from './sign-out';
+import { finalizeSignIn } from './finalize-sign-in';
 import { awaitSignOutSidecarFlush, startSignOutSidecarFlush } from './sign-out-restart';
 import { SERVER_START_CAP_MS } from '../shared/server-status';
 import { devRendererUrl } from './dev-renderer-url';
@@ -1611,70 +1611,27 @@ function setupIPC() {
     // suppress a fallback, so anything but a real `true` off the wire must not
     // arm it. Today's renderer sends a boolean or nothing, so this is the
     // contract written down rather than a hole being closed.
-    // Before anything this session can read. The account is recorded and its
-    // root claimed at the token choke point, well before this handler, but the
-    // SIDECAR is only moved by commitMindsSignIn below — and the branches under
-    // it return early, so a failed organization selection leaves a signed-in
-    // session served by the previous account's database. The Settings sign-in
-    // treats this handler as non-gating and refreshes regardless, and the
-    // readiness check reconciles a reload rather than a live document.
-    if (isServerRunning() || isServerStarting()) {
-      if (!(await logIfSlow('mindshub_finalize_slow_moving_the_sidecar_onto_this_account_root', () => ensureSidecarOnCurrentAccountRoot()))) {
-        diagnostic("main.app", "ERROR", "mindshub_finalize_could_not_move_the_sidecar_onto_this_account_root", '[mindshub:finalize] could not move the sidecar onto this account root');
-        return { ok: false, reason: 'Could not open this account\'s data. Restart Cowork and try again.' };
-      }
-    }
-
-    const selected = await logIfSlow('mindshub_finalize_slow_selecting_an_organization', () => selectEntitledOrg(token, {
-      preferOrgId: organizationId,
-      chosenByUser: chosenByUser === true,
-    }));
-    if (!selected.token) {
-      diagnostic("main.app", "ERROR", "mindshub_finalize_could_not_select_an_organization", '[mindshub:finalize] could not select an organization:', selected.error);
-      return { ok: false, reason: selected.error || 'Could not select a MindsHub organization.' };
-    }
-    /*
-     * Let a sign-out's sidecar restart land before handing this user's
-     * credential over. Signing a second user in right after the first signed
-     * out is the ordinary case (a tester, a shared machine), and since the
-     * sign-out reply no longer waits for the restart, that restart can still
-     * be running here. Its `stopServer` would take down the sidecar this
-     * credential was just pushed to, and `commitMindsSignIn` reports nothing
-     * when it bails, so sign-in would look fine and no turn would work.
-     *
-     * Bounded and non-fatal: `commitMindsSignIn` ensures a live sidecar itself
-     * and queues on the same lifecycle tail, so a start that runs to its cap
-     * costs a slower sign-in rather than a broken one.
-     */
-    const flushWait = await awaitSignOutSidecarFlush(SIGN_OUT_FLUSH_SIGN_IN_WAIT_MS);
-    if (flushWait === 'timeout') {
-      diagnostic("main.app", "WARNING", "mindshub_finalize_sign_out_sidecar_restart_still_running_continuing", '[mindshub:finalize] sign-out sidecar restart still running; continuing');
-    }
-    try {
-      const { dataRootChanged } = await logIfSlow('mindshub_finalize_slow_committing_the_sign_in', () => commitMindsSignIn());
-      if (dataRootChanged) {
-        // Reload from main, the same way sign-out does. A sign-in otherwise
-        // ends by switching page in the SAME document, so React seeds the
-        // composer draft and the settings cache from the previous account
-        // during render — and the draft store's module cache then re-persists
-        // them under this account, where nothing purges them again. The purge
-        // only runs before mount, so the document has to be new. The main
-        // window loads through loadMainRenderer, so the reload runs the
-        // folder check; any other window reloads in place.
+    return finalizeSignIn({
+      selectOrganization: () => selectEntitledOrg(token, {
+        preferOrgId: organizationId,
+        chosenByUser: chosenByUser === true,
+      }),
+      sessionStoreRoot: currentOrgStoreRoot,
+      isSidecarUp: () => isServerRunning() || isServerStarting(),
+      moveSidecar: ensureSidecarOnCurrentAccountRoot,
+      awaitSignOutFlush: () => awaitSignOutSidecarFlush(SIGN_OUT_FLUSH_SIGN_IN_WAIT_MS),
+      commit: commitMindsSignIn,
+      hasTermsConsent: () => readEnvFile().ANTON_TERMS_CONSENT === 'true',
+      // The main window loads through loadMainRenderer, so the reload runs the
+      // folder check; any other window reloads in place.
+      reloadWindows: () => {
         for (const win of BrowserWindow.getAllWindows()) {
           if (win.isDestroyed()) continue;
           if (win === mainWindow) loadMainRenderer(win);
           else win.webContents.reload();
         }
-      }
-    } catch (err) {
-      diagnostic("main.app", "ERROR", "mindshub_finalize_commitmindssignin_failed", '[mindshub:finalize] commitMindsSignIn failed:', err);
-      return { ok: false, reason: `Failed to save MindsHub settings: ${(err as Error | null)?.message || err}` };
-    }
-    // The organization the presented token names. The ranking asks for one and
-    // the entitlement hunt can still move it — but never past an explicit
-    // pick — so onboarding names this rather than what it requested.
-    return { ok: true, organization: selected.organization };
+      },
+    });
   });
 
   // The organizations this person belongs to, company ones first, and which
