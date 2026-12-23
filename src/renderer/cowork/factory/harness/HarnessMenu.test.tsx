@@ -128,8 +128,7 @@ it('opens nothing while it is disabled or has no harness to offer', async () => 
    toolbar. The exclusion adds no weight, so .meta-pill's hover still wins. */
 it("draws its bordered pill everywhere but in a composer's toolbar", () => {
   const css = readFileSync(join(__dirname, 'harness-menu.css'), 'utf8');
-  expect(css).toMatch(/button\.meta-pill\.harness-menu-trigger:not\(:where\(\.composer-toolbar \*\)\) \{\s+height: 30px;\s+border: 1px solid var\(--line-2\);/);
-  expect(css.match(/height: 30px/g)).toHaveLength(1);
+  expect(css).toMatch(/button\.meta-pill\.harness-menu-trigger:not\(:where\(\.composer-toolbar \*\)\) \{\s+border: 1px solid var\(--line-2\);/);
   /* Its accent border and fill while open stay out of a toolbar too. */
   expect(css.match(/\.harness-menu-trigger[^{]*\[data-popup-open\][^{]*\{/g)).toEqual(['.harness-menu-trigger[data-popup-open]:not(:where(.composer-toolbar *)) {']);
 });

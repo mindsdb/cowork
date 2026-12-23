@@ -112,10 +112,6 @@ export function MemoryChangeCard({ ask, onAnswer, refresh, repositoryKeys }: Mem
   const retryRevert = change.revert_pending === true || error === 'revertFailed';
   return <article className="factory-rule-card" aria-label={title}>
     <DecisionTray label={title} focusOnMount={false} actions={{
-      leading: <Button size="sm" aria-expanded={expanded} onClick={() => {
-        setExpanded(!expanded);
-        setDiff(null);
-      }}>{t(expanded ? 'memoryChange.hide' : 'memoryChange.see')}</Button>,
       // Keep stays open while a Revert waits: the sidecar takes it only if the restore never reached the file.
       secondary: retryRevert
         ? { label: t('memoryChange.keep'), disabled, onClick: () => void decide('keep') }
@@ -130,7 +126,10 @@ export function MemoryChangeCard({ ask, onAnswer, refresh, repositoryKeys }: Mem
         <p className="m-0 text-sm text-ink-2">{t('memoryChange.message.' + change.scope, {
           writer: change.suspected_writer || t('memoryChange.writer'),
           attribution: change.suspected_writer ? 'suspected' : 'unknown', time, slot,
-        })}</p>
+        })}{' '}<Button variant="link" aria-expanded={expanded} onClick={() => {
+          setExpanded(!expanded);
+          setDiff(null);
+        }}>{t(expanded ? 'memoryChange.hide' : 'memoryChange.see')}</Button></p>
         {change.initial_snapshot && <p className="m-0 text-xs text-ink-3">{t('memoryChange.initialSnapshot')}</p>}
         {change.removed && <p className="m-0 text-xs text-ink-3">{t('memoryChange.removed')}</p>}
         <AskRefusal ask={ask} />

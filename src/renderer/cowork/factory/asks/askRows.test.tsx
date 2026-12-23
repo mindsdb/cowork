@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { ask, minutesAgo, snapshot, workItem } from '../inbox/inboxFixtures';
-import { askRow, checksTab, closeDetails, namedBy, openDetails } from './askRowsTesting';
+import { askRow, checksTab, closeDetails, namedBy, openDetails, openMore, pickMore } from './askRowsTesting';
 import { isRowKey } from './AskRow';
 import { FactoryAskCards, type FactoryAskCardsProps } from './FactoryAskCards';
 import { askProjectionKey, type FactoryAsk, type NextStagePick } from './types';
@@ -246,8 +246,8 @@ describe('open asks as rows', () => {
     const onAnswer = vi.fn(async () => {});
     render(rows([command('own', 'touch probe.txt')], onAnswer));
     const row = askRow(/touch probe\.txt/);
-    /* Off the agent page, a Claude Code permission's row offers its Terminal too. */
-    expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(['Deny', 'Allow once⌘↵', 'Open Terminal', 'Details']);
+    /* Off the agent page, a Claude Code permission's ⋯ offers its Terminal too. */
+    expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(['Deny', 'Allow once⌘↵', '']);
     expect(within(row).getByRole('button', { name: /Allow once/ })).toHaveAttribute('aria-keyshortcuts', 'Meta+Enter');
     /* Hover shows the whole command the row may cut, in the app's own hint
        beside the line, and no native title, which macOS may draw at the
@@ -339,10 +339,11 @@ describe("one agent's several permission asks", () => {
     /* The line draws the path in parts, and its own words, which the hover shows, are the same run. */
     expect(line.querySelector('.factory-ask-path__tail')).not.toBeNull();
     expect(line.textContent).toBe(words);
-    const details = within(row).getByRole('button', { name: /^Details / });
-    for (const [named, name] of [[row, 'Permission ' + words], [details, 'Details Permission ' + words]] as const) {
-      const parts = namedBy(named);
-      expect(parts.map(part => part.textContent).join(' ')).toBe(name);
+    /* Details is in the row's ⋯, which the same words name. */
+    const more = within(row).getByRole('button', { name: /^More actions / });
+    expect(namedBy(more)[0]).toBe(more);
+    for (const parts of [namedBy(row), namedBy(more).slice(1)]) {
+      expect(parts.map(part => part.textContent).join(' ')).toBe('Permission ' + words);
       expect(parts.filter(part => part.querySelector('.factory-ask-path') || part.contains(line))).toEqual([]);
     }
     /* The words are no content of the row: only the names read them, so a screen reader meets the path once. */
@@ -575,8 +576,9 @@ describe("a row's Details", () => {
     expect(picks).toHaveClass('factory-start__agent-picks');
     expect(picks).toHaveTextContent(/^Answer runs on/);
     expect(buttons).toHaveClass('factory-ask-details__buttons');
-    expect([...buttons.children].map(button => button.textContent)).toEqual(['Project settings', 'Not now', expect.stringMatching(/^Start/)]);
-    expect(buttons.lastElementChild).toBe(start);
+    expect([...buttons.children].map(button => button.textContent)).toEqual(['Project settings', expect.stringMatching(/^Start/), '']);
+    /* Not now is in ⋯, after Start. */
+    expect(buttons.lastElementChild?.previousElementSibling).toBe(start);
     await userEvent.click(within(foot).getByRole('button', { name: 'Project settings' }));
     expect(openSettings).toHaveBeenCalledExactlyOnceWith('p1');
     checksTab();
@@ -957,9 +959,9 @@ describe("a sign-off's row that says what it leads to", () => {
   beforeEach(() => { close.mockReset().mockReturnValue(true); });
   afterEach(() => { vi.restoreAllMocks(); signOffStarts.forgetSignOffStarts(); forgetStopHereFailures(); });
 
-  /* The hand-off board's order (3c): the way back, Revise plan · Stop here,
-     a rule, then Build's picks joined to Start build. */
-  it('lists Revise plan · Stop here, a rule, then the picks joined to Start build ⌘↵, on the row and in Details, and signs off and starts Build in one click', async () => {
+  /* The board's Button row: Revise plan, Build's picks joined to Start build,
+     then ⋯ with Stop here. */
+  it('lists Revise plan, the picks joined to Start build ⌘↵, then ⋯, on the row and in Details, and signs off and starts Build in one click', async () => {
     const request = vi.spyOn(signOffStarts, 'requestSignOffStart');
     const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => {});
     render(page([planSignOff()], onAnswer));
@@ -967,19 +969,15 @@ describe("a sign-off's row that says what it leads to", () => {
     const pill = await within(row).findByRole('button', { name: /’s picks: / });
     expect(pill).toHaveTextContent('Claude · Opus 5.5 · High');
     expect(pill).toHaveAccessibleName('Build’s picks: Claude · Opus 5.5 · High');
-    const order = ['Revise plan', 'Stop here', 'Claude · Opus 5.5 · High', 'Start build⌘↵'];
-    expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual([...order, 'Details']);
-    const handOff = row.querySelector('.factory-ask__handoff')!;
-    expect([...handOff.children].map(part => part.className)).toEqual(['factory-ask__way-back', 'factory-ask__ahead']);
-    expect([...handOff.querySelector('.factory-ask__ahead')!.children].map(part => part.className))
-      .toEqual(['factory-ask__handoff-rule', 'factory-ask__way-forward']);
-    expect(handOff.querySelector('.factory-ask__way-back')).toHaveTextContent('Revise plan·Stop here');
+    const order = ['Revise plan', 'Claude · Opus 5.5 · High', 'Start build⌘↵', ''];
+    expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(order);
+    const handOff = row.querySelector('.factory-ask__buttons')!;
     expect([...handOff.querySelector('.factory-ask__way-forward')!.children]).toEqual([pill, within(row).getByRole('button', { name: 'Start build' })]);
     expect(within(row).getByRole('button', { name: 'Revise plan' })).toHaveClass('subtle');
-    expect(within(row).getByRole('button', { name: 'Stop here' })).toHaveClass('subtle');
+    expect((await openMore(row)).getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Stop here', 'Details']);
     expect(within(row).queryByRole('button', { name: 'Review and sign off' })).toBeNull();
-    await userEvent.click(within(row).getByRole('button', { name: /^Details/ }));
-    const footer = (await screen.findByRole('dialog')).querySelector('.factory-ask-details__actions.factory-ask__handoff')!;
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Details' }));
+    const footer = (await screen.findByRole('dialog')).querySelector('.factory-ask-details__actions.factory-ask__buttons')!;
     expect(within(footer as HTMLElement).getAllByRole('button').map(button => button.textContent)).toEqual(order);
     /* A sign-off's foot holds no picks, so it keeps its own layout. */
     expect(footer.querySelector('.factory-ask-details__buttons, .factory-start__agent-picks')).toBeNull();
@@ -1065,14 +1063,14 @@ describe("a sign-off's row that says what it leads to", () => {
     const request = vi.spyOn(signOffStarts, 'requestSignOffStart');
     const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => {});
     render(page([planSignOff()], onAnswer));
-    await userEvent.click(within(askRow(/Add retry to the sync job$/)).getByRole('button', { name: 'Stop here' }));
+    await pickMore('Stop here', askRow(/Add retry to the sync job$/));
     let dialog = within(await screen.findByRole('dialog', { name: 'Stop here?' }));
     expect(dialog.getByText('Build and Review won’t run.')).toBeVisible();
     expect(dialog.getByText('The work item closes, and its page keeps Plan’s plan.')).toBeVisible();
     await userEvent.click(dialog.getByRole('button', { name: 'Keep working' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Stop here?' })).toBeNull());
     expect(close).not.toHaveBeenCalled();
-    await userEvent.click(within(askRow(/Add retry to the sync job$/)).getByRole('button', { name: 'Stop here' }));
+    await pickMore('Stop here', askRow(/Add retry to the sync job$/));
     dialog = within(await screen.findByRole('dialog', { name: 'Stop here?' }));
     await userEvent.click(dialog.getByRole('button', { name: 'Stop here' }));
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('plan', { decision: 'stop_here', opened_seq: 16 });
@@ -1087,7 +1085,7 @@ describe("a sign-off's row that says what it leads to", () => {
     const request = vi.spyOn(signOffStarts, 'requestSignOffStart');
     const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => { throw new TypeError('offline'); });
     render(page([planSignOff()], onAnswer));
-    await userEvent.click(within(askRow(/Add retry to the sync job$/)).getByRole('button', { name: 'Stop here' }));
+    await pickMore('Stop here', askRow(/Add retry to the sync job$/));
     await userEvent.click(within(await screen.findByRole('dialog', { name: 'Stop here?' })).getByRole('button', { name: 'Stop here' }));
     const error = await screen.findByRole('group', { name: 'Error Cowork could not send your answer.' });
     expect(close).not.toHaveBeenCalled();
@@ -1107,7 +1105,7 @@ describe("a sign-off's row that says what it leads to", () => {
   it('says the work item didn’t close once the sign-off of a failed Stop here leaves the list', async () => {
     const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => { throw new TypeError('offline'); });
     const view = render(page([planSignOff()], onAnswer));
-    await userEvent.click(within(askRow(/Add retry to the sync job$/)).getByRole('button', { name: 'Stop here' }));
+    await pickMore('Stop here', askRow(/Add retry to the sync job$/));
     await userEvent.click(within(await screen.findByRole('dialog', { name: 'Stop here?' })).getByRole('button', { name: 'Stop here' }));
     await screen.findByRole('group', { name: 'Error Cowork could not send your answer.' });
     /* The sidecar took the Stop here: the work item offers its close at the sign-off, with no next agent's ask. */
@@ -1125,7 +1123,7 @@ describe("a sign-off's row that says what it leads to", () => {
   it('says nothing of a failed Stop here whose sign-off another window answered otherwise', async () => {
     const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => { throw new TypeError('offline'); });
     const view = render(page([planSignOff()], onAnswer));
-    await userEvent.click(within(askRow(/Add retry to the sync job$/)).getByRole('button', { name: 'Stop here' }));
+    await pickMore('Stop here', askRow(/Add retry to the sync job$/));
     await userEvent.click(within(await screen.findByRole('dialog', { name: 'Stop here?' })).getByRole('button', { name: 'Stop here' }));
     await screen.findByRole('group', { name: 'Error Cowork could not send your answer.' });
     view.rerender(page([], onAnswer, { ...AT_HANDOFF, handoff_seq: 18 }));
@@ -1138,7 +1136,7 @@ describe("a sign-off's row that says what it leads to", () => {
   it('says nothing more of a Stop here the sidecar refused, which left the sign-off open', async () => {
     const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => { throw new AskAnswerRefused(422, null); });
     const view = render(page([planSignOff()], onAnswer));
-    await userEvent.click(within(askRow(/Add retry to the sync job$/)).getByRole('button', { name: 'Stop here' }));
+    await pickMore('Stop here', askRow(/Add retry to the sync job$/));
     await userEvent.click(within(await screen.findByRole('dialog', { name: 'Stop here?' })).getByRole('button', { name: 'Stop here' }));
     await screen.findByRole('group', { name: /^Error / });
     view.rerender(page([], onAnswer));

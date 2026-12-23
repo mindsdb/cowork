@@ -12,7 +12,7 @@ import { DecisionTray } from '../../code/DecisionTray';
 import type { WorkItemMode } from '../../../../shared/factory-contract';
 import type { ActionBarProps } from '../../components/ui/ActionBar';
 import { AskRefusal, AskRowRefusal } from '../asks/AskRefusal';
-import { AskDetails, AskRow, AskRowActions, AskRowIcon, DetailsActions, useKeptContent } from '../asks/AskRow';
+import { AskDetails, AskRow, AskRowIcon, DetailsActions, useKeptContent } from '../asks/AskRow';
 import { sessionCloseName, sessionCloseTitle, type AskAgentRow } from '../asks/askHeading';
 import { AutoTag, autoTagKind, TaggedLine } from '../asks/AutoTag';
 import type { FactoryAsk } from '../asks/types';
@@ -129,9 +129,7 @@ export function SessionCloseCard({ ask, agent, workItem, workItemMode, announce 
   if (layout === 'row' && open) return <>
     <AskRow tone="ask" icon={<AskRowIcon kind="session_close" tone="ask" />} kind={factoryT('asks.kinds.session_close')} text={title}
       note={tag && <AutoTag kind={tag} />}
-      onDetails={() => setDetailsOpen(true)} live={<div ref={liveRegion} role="status" aria-live="polite" className="sr-only" />}>
-      <AskRowActions actions={actions} primary secondary />
-    </AskRow>
+      onDetails={() => setDetailsOpen(true)} live={<div ref={liveRegion} role="status" aria-live="polite" className="sr-only" />} actions={actions} />
     {!detailsOpen && <AskRowRefusal ask={ask} />}
     <AskDetails open={detailsOpen} onClose={() => setDetailsOpen(false)} title={title}
       subtitle={tag ? <TaggedLine kind={tag}><span>{line}</span></TaggedLine> : line} content={detailsContent}>

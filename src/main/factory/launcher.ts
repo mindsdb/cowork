@@ -43,7 +43,7 @@ import type { ClaudeProcess } from './agent-list';
 import type { ProcessRow } from '../server-os';
 import type { AgentProcesses } from './agent-processes';
 import { STOP_PROMPT_NOT_TYPED, typeStopPrompt, type CleanupHolder, type StopTerminal } from './agent-stop';
-import { claudeAsks } from './ask-rules';
+import { claudeAsks, gateHolds } from './ask-rules';
 import type { FactoryBranch } from './branch';
 import type { LaunchPreflight, ShellRead } from './launch-checks';
 import { MindsHubLaunchError, mindsHubConfigEnvironment, type TerminalToken } from '../coding-anthropic';
@@ -66,8 +66,8 @@ import {
 import type { CodexRulesRequest, CodexRulesWrite } from './codex-rules';
 import type { CodexHookTrust, CodexHookTrustRequest } from './codex-hook-trust';
 import {
-  autoModeDisabled, claudeConfigLocations, factoryPluginDisabled, hooksMayBeOff, isLinearOrGitHubServer, scopedDefaultModes, withClaudeConfigDir,
-  type ClaudePermissionKeys, type ConfigFiles,
+  autoModeDisabled, claudeConfigLocations, factoryPluginDisabled, isLinearOrGitHubServer, launchHooksMayBeOff, scopedDefaultModes,
+  withClaudeConfigDir, type ClaudePermissionKeys, type ConfigFiles, type LaunchHookSources,
 } from './permission-keys';
 import {
   buildMcpConfig,
@@ -911,6 +911,18 @@ interface TabSpawn {
   readonly readFolders?: readonly string[];
 }
 
+/* Whether a Claude Code launch's gates can hold, decided once per spawn, so
+   its arguments and its settings.json never differ on it. */
+interface LaunchGates {
+  readonly hooksMayBeOff: boolean;
+  readonly sendGateHolds: boolean;
+}
+
+function launchGates(sources: LaunchHookSources, claudeVersion: string | null): LaunchGates {
+  const hooksMayBeOff = launchHooksMayBeOff(sources);
+  return { hooksMayBeOff, sendGateHolds: gateHolds({ claudeVersion, hooksMayBeOff }) };
+}
+
 /* What the session folder's settings.json and files carry for a spawn. */
 interface SessionFilesRequest {
   readonly sessionId: string;
@@ -924,6 +936,7 @@ interface SessionFilesRequest {
      MindsHub or in another profile, one with that config folder in it. */
   readonly tabEnv: Readonly<Record<string, string | undefined>>;
   readonly keys: ClaudePermissionKeys;
+  readonly gates: LaunchGates;
   readonly tokens: CapabilityTokens;
   readonly telemetryChoice: TelemetryChoice;
   readonly harnessVersion: string | null;
@@ -1759,6 +1772,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
 
   function argsInput(
     answer: GoCheckAnswer, harnessSessionId: string, folder: string, extraDirs: readonly string[], coworkTools: CoworkTools,
+    sendGateHolds: boolean,
   ): ClaudeArgsInput {
     return {
       name: answer.name,
@@ -1770,6 +1784,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       permissionMode: answer.permission_mode,
       extraDirs,
       coworkTools,
+      sendGateHolds,
       startLine: answer.start_line,
     };
   }
@@ -2006,17 +2021,16 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     } catch {
       throw new LaunchStepFailed('files_failed');
     }
-    const hooksOff = hooksMayBeOff(request.keys.settings);
     const settings = buildSessionSettings({
       accountHome: request.accountHome,
       sessionFolder: request.folder,
       claudeVersion: request.harnessVersion,
-      hooksMayBeOff: hooksOff,
+      sendGateHolds: request.gates.sendGateHolds,
       configFolders: {
         tab: claudeConfigLocations(request.tabEnv, homedir()).configDir, personal: claudeConfigLocations(request.env, homedir()).configDir,
       },
       asks: claudeAsks(linearOrGitHubToolServers(request.keys), {
-        mode: request.startMode, claudeVersion: request.harnessVersion, hooksMayBeOff: hooksOff,
+        mode: request.startMode, claudeVersion: request.harnessVersion, hooksMayBeOff: request.gates.hooksMayBeOff,
         autoModeDisabled: autoModeDisabled(request.keys.settings),
       }),
       telemetry,
@@ -2586,7 +2600,9 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
             if (!check.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[check.refused]);
           } else {
             harnessSessionId = deps.newUuid();
-            const check = buildClaudeArgs(argsInput(answer, harnessSessionId, folder, [], 'flags'));
+            /* Only the picks and the start line are checked here. The spawn
+               builds its own list, once it knows whether the gate holds. */
+            const check = buildClaudeArgs(argsInput(answer, harnessSessionId, folder, [], 'flags', false));
             if (!check.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[check.refused]);
           }
           tokens = deps.mintTokens();
@@ -2718,14 +2734,15 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         const trustFolders = await trustWait(sessionId, trustInput, found, waits, tabEnv);
         assertActive();
         const projectSkillsOff = pluginDisabled || coworkTools === 'none';
+        const gates = launchGates({ keys, hooksLocked: answer.hooks_locked, tabEnv }, preflight.harnessVersion);
         const startLine = projectSkillsOff ? answer.start_line_without_plugin ?? answer.start_line : answer.start_line;
         const args = buildClaudeArgs({
-          ...argsInput(answer, harnessSessionId, folder, [...claudeDirs, ...extraFolders], coworkTools), startLine, pluginDisabled,
+          ...argsInput(answer, harnessSessionId, folder, [...claudeDirs, ...extraFolders], coworkTools, gates.sendGateHolds), startLine, pluginDisabled,
         });
         if (!args.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[args.refused]);
         const permissionMode = answer.permission_mode ?? startingMode(keys, preflight.harnessVersion);
         const files = await sessionFiles({
-          sessionId, accountHome, folder, env: agentEnv, tabEnv, keys, tokens, telemetryChoice, harnessVersion: preflight.harnessVersion,
+          sessionId, accountHome, folder, env: agentEnv, tabEnv, keys, gates, tokens, telemetryChoice, harnessVersion: preflight.harnessVersion,
           startMode: permissionMode, ultracode: args.ultracode, memoryMd: projectSkillsOff ? answer.memory_without_plugin ?? answer.memory_md : answer.memory_md,
           autoMemoryDirectory: answer.auto_memory_directory,
           readFolders: answer.read_folders,
@@ -3547,14 +3564,16 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       const startLine = projectSkillsOff ? answer.start_line_without_plugin ?? answer.start_line : answer.start_line;
       const prompt = reopen ? reopenPrompt(reopenSend, reopen.sendId, 'claude_code') : startLine ?? undefined;
       if (prompt === null) throw new LaunchStepFailed('spawn_failed');
+      const gates = launchGates({ keys, hooksLocked: answer.hooks_locked, tabEnv }, preflight.harnessVersion);
       const built = buildRelaunchArgs({
         answer, extraFolders, sessionFolder: folder, transcriptMode, newHarnessSessionId: deps.newUuid(), coworkTools, pluginDisabled,
+        sendGateHolds: gates.sendGateHolds,
         ...(prompt !== undefined && { prompt }),
       });
       if (!built.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[built.refused]);
       const permissionMode = built.permissionMode ?? startingMode(keys, preflight.harnessVersion);
       const files = await sessionFiles({
-        sessionId, accountHome, folder, env: withPorts.env, tabEnv, keys, tokens, telemetryChoice, harnessVersion: preflight.harnessVersion,
+        sessionId, accountHome, folder, env: withPorts.env, tabEnv, keys, gates, tokens, telemetryChoice, harnessVersion: preflight.harnessVersion,
         startMode: permissionMode, ultracode: built.ultracode, memoryMd: projectSkillsOff ? answer.memory_without_plugin ?? answer.memory_md : answer.memory_md,
         autoMemoryDirectory: answer.auto_memory_directory,
         readFolders: answer.read_folders,

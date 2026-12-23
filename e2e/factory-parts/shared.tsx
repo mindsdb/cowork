@@ -75,7 +75,7 @@ export function SharedParts() {
       <p data-testid="shared-links" style={{ margin: 0, padding: 22, color: 'var(--ink-3)', font: '600 14px/1.5 var(--font-sans)' }}>
         The page did not load. <Button variant="link">Retry</Button> or <Button variant="link" disabled>Undo</Button>
       </p>
-      {/* The change card gives every .btn in it its own height and font. */}
+      {/* The change card's buttons, beside a link in its text. */}
       <div data-testid="shared-card-link" style={{ padding: 22 }}>
         <section className="factory-change-card">
           <p style={{ margin: 0 }}>Made Urgent · <Button variant="link">Undo</Button></p>

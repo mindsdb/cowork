@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
+import { buttonRow } from './helpers/button-row';
 import { axeViolations } from './helpers/axe';
 
 /* What Factory's parts hold fits inside their boxes, with the longest words
@@ -236,7 +237,7 @@ async function checkLongTicket(page: Page) {
   await expect(draft).not.toHaveClass(/is-cut-end/);
   expect((await box(last)).y).toBeGreaterThanOrEqual((await box(draft)).y - 1);
   expect(bottom(await box(last))).toBeLessThanOrEqual(bottom(await box(draft)) + 1);
-  await expect(card.getByRole('button', { name: 'Stop here' })).toBeVisible();
+  await expect(card.getByRole('button', { name: /^More actions/ })).toBeVisible();
   await shot(page, 'H-Ticket-owed-520-end');
 }
 
@@ -257,7 +258,7 @@ for (const width of [WIDE, SPLIT]) {
         await expect(card).toContainText('Acceptance criteria');
         await expect(card).toContainText('A retry never writes a row twice.');
         await expect(card.getByRole('button', { name: 'Start build' })).toBeVisible();
-        await expect(card.getByRole('button', { name: 'Stop here' })).toBeVisible();
+        await expect(card.getByRole('button', { name: /^More actions/ })).toBeVisible();
       } else {
         const heading = card.getByText('Reaches other people · the sub-issues', { exact: true });
         await expect(heading).toHaveCSS('color', 'rgb(253, 230, 138)');
@@ -298,7 +299,7 @@ for (const width of [WIDE, SPLIT]) {
     await expect(row).toContainText('Build added the retries and covered them with tests.');
     await expect(row).toHaveCSS('line-height', '19.5px');
     await expect(row.getByRole('button', { name: 'Open draft PR' })).toBeVisible();
-    await expect(row.getByRole('button', { name: /Details/ })).toBeVisible();
+    await expect(row.getByRole('button', { name: /^More actions/ })).toBeVisible();
     expect(bottom(await box(row))).toBeLessThanOrEqual((await box(terminal)).y + 1);
     await shot(page, `R14-AgentTerm-k3-Waiting-eng5502-owed-${width}`);
   });
@@ -833,20 +834,22 @@ for (const [query, label] of [['sidebar&name=long&elsewhere=1', 'the longest nam
 }
 
 /* A hand-off's Details foot wraps by group, as WI-HandOff-FixRow draws it:
-   the picks start the foot, and the fixes, Not now and Start keep together at
-   its right, so Start always ends the foot's last line at the right edge and
-   no button starts a line at the left. `below` says whether the buttons
-   take a line under the picks' first line. */
+   the picks start the foot, and a fix or Not now, Start and ⋯ keep one line at
+   its right, so they always end the foot's last line at the right edge and
+   no button starts a line at the left. The other fixes and Not now are in ⋯.
+   `below` says whether the buttons take a line under the picks' first line,
+   and is null where the fonts' widths decide: a fix fits beside the picks at
+   900px by a few pixels on macOS, and not on Linux. */
 for (const { popup, fixes, kept, below, picksWrap } of [
-  { popup: 900, fixes: 1, kept: false, below: true, picksWrap: false },
-  { popup: 900, fixes: 2, kept: false, below: true, picksWrap: false },
+  { popup: 900, fixes: 1, kept: false, below: null, picksWrap: false },
+  { popup: 900, fixes: 2, kept: false, below: null, picksWrap: false },
   { popup: 900, fixes: 0, kept: false, below: false, picksWrap: false },
   { popup: 800, fixes: 0, kept: false, below: true, picksWrap: false },
   { popup: 640, fixes: 1, kept: false, below: true, picksWrap: true },
   { popup: 900, fixes: 1, kept: true, below: false, picksWrap: false },
 ]) {
   const name = `${popup}px, ${fixes} fix${fixes === 1 ? '' : 'es'}${kept ? ', kept start' : ''}`;
-  test(`a hand-off's Details foot at ${name} keeps Start at the right end of its last line`, async ({ page }) => {
+  test(`a hand-off's Details foot at ${name} keeps its buttons at the right end of its last line`, async ({ page }) => {
     // A desktop shell whose launcher passes every check, and a project with no repository, so only the scene's refusals show.
     await page.addInitScript(() => {
       Object.assign(window, { antontron: { factoryLaunch: {
@@ -859,8 +862,9 @@ for (const { popup, fixes, kept, below, picksWrap } of [
     const foot = page.locator('.factory-ask-details__actions');
     const start = foot.getByRole('button', { name: /^Start/ });
     await expect(start).toBeVisible();
-    await expect(foot.locator('.factory-ask-details__fix')).toHaveCount(fixes);
-    await expect(foot.getByRole('button', { name: 'Not now' })).toHaveCount(kept ? 0 : 1);
+    await expect(foot.locator('.factory-ask-details__fix')).toHaveCount(Math.min(fixes, 1));
+    await expect(foot.getByRole('button', { name: 'Not now' })).toHaveCount(kept || fixes ? 0 : 1);
+    await expect(foot.getByRole('button', { name: 'More actions' })).toHaveCount(fixes > (kept ? 1 : 0) ? 1 : 0);
     await shot(page, `details-foot-${popup}-${fixes}${kept ? '-kept' : ''}`, page.getByTestId('popup'));
     const edges = await foot.evaluate(element => {
       const style = getComputedStyle(element);
@@ -881,22 +885,115 @@ for (const { popup, fixes, kept, below, picksWrap } of [
       const lastBottom = Math.max(...[...element.querySelectorAll('button, .factory-start__runs-on')].map(item => item.getBoundingClientRect().bottom));
       return {
         left, right, lastBottom,
-        start: buttons.at(-1)!, firstButton: buttons[0],
+        lastButton: buttons.at(-1)!, firstButton: buttons[0],
         pickLines: lines.length, picksBottom: lines[0].bottom, pickLefts: lines.map(line => line.left),
       };
     });
-    /* Start ends the foot's last line at its right edge. */
-    expect(Math.abs(edges.start.right - edges.right)).toBeLessThanOrEqual(1);
-    expect(Math.abs(edges.start.bottom - edges.lastBottom)).toBeLessThanOrEqual(1);
+    /* The buttons end the foot's last line at its right edge. */
+    expect(Math.abs(edges.lastButton.right - edges.right)).toBeLessThanOrEqual(1);
+    expect(Math.abs(edges.lastButton.bottom - edges.lastBottom)).toBeLessThanOrEqual(1);
     /* The buttons share the picks' line only when both fit, and then never start it. */
-    expect(edges.firstButton.top >= edges.picksBottom).toBe(below);
-    if (below) expect(edges.firstButton.left).toBeGreaterThan(edges.left + 1);
+    const under = edges.firstButton.top >= edges.picksBottom;
+    if (below !== null) expect(under).toBe(below);
+    if (under) expect(edges.firstButton.left).toBeGreaterThan(edges.left + 1);
     /* The picks wrap only in a narrow popup, and each picks line starts at the left. */
     expect(edges.pickLines > 1).toBe(picksWrap);
     for (const pickLeft of edges.pickLefts) expect(Math.abs(pickLeft - edges.left)).toBeLessThanOrEqual(1);
     await expectInside(foot);
   });
 }
+
+/* The shared parts board's Button row: at most two buttons, then ⋯, on one
+   line at one height, inside the row, at a narrow pane's width and at a
+   wide one's, also with the longer words of another language. */
+for (const layout of ['rows', 'cards'] as const) for (const width of [400, 860]) for (const language of ['en', 'de']) {
+  test(`every ask's buttons keep one line and one height as ${layout} in a ${width}px pane, in ${language}`, async ({ page }) => {
+    await page.addInitScript(lang => localStorage.setItem('cowork.language', lang), language);
+    await open(page, `button-rows&layout=${layout}`, width);
+    await expect(page.locator('html')).toHaveAttribute('lang', language);
+    await expect(page.locator('[data-row="handoff"] .factory-ask__next-picks').first()).toContainText('Opus');
+    await shot(page, `button-rows-${layout}-${width}-${language}`);
+    const rows = await page.locator('[data-row]').evaluateAll(sections => sections.map(section => {
+      /* The row that shows: a row keeps its card's own in Details, hidden. */
+      const line = [...section.querySelectorAll('.factory-ask__buttons, .code-decision-tray__actions, :has(> button.icon[aria-haspopup="menu"])')]
+        .find(element => element.checkVisibility() && element.getBoundingClientRect().height > 0)!;
+      const edge = section.getBoundingClientRect();
+      const buttons = [...line.querySelectorAll<HTMLElement>('button')];
+      const boxes = buttons.map(button => button.getBoundingClientRect());
+      return {
+        name: section.getAttribute('data-row'),
+        /* The picks pill is joined to the primary, so the two count as one. */
+        answers: buttons.filter(button => !button.matches('.icon, .factory-ask__next-picks')).length,
+        lines: new Set(boxes.map(({ top }) => Math.round(top))).size,
+        heights: [...new Set(boxes.map(({ height }) => height))],
+        inside: boxes.every(({ left, right: end }) => left >= edge.left && end <= edge.right),
+        wrapped: buttons.filter(button => {
+          const words = document.createRange();
+          words.selectNodeContents(button);
+          return words.getBoundingClientRect().height > button.getBoundingClientRect().height;
+        }).map(button => button.textContent),
+        primaryWhole: [...line.querySelectorAll('.btn.primary')].every(button => button.scrollWidth <= button.clientWidth),
+      };
+    }));
+    expect(rows.length).toBeGreaterThanOrEqual(9);
+    for (const { name, answers, ...row } of rows) {
+      expect.soft(answers, name!).toBeLessThanOrEqual(2);
+      expect.soft(row, name!).toEqual({ lines: 1, heights: [28], inside: true, wrapped: [], primaryWhole: true });
+    }
+  });
+}
+
+for (const width of [400, 860]) for (const language of ['en', 'de']) {
+  test(`the Agents list's and the standards' buttons keep one line and one height in a ${width}px pane, in ${language}`, async ({ page }) => {
+    await page.addInitScript(lang => localStorage.setItem('cowork.language', lang), language);
+    await open(page, 'button-rows&layout=others', width);
+    await expect(page.locator('html')).toHaveAttribute('lang', language);
+    const standards = page.locator('.factory-standards__row--wide');
+    await expect(standards).toHaveCount(3);
+    await shot(page, `button-rows-others-${width}-${language}`);
+    const agents = page.locator('[data-row="agents"]');
+    expect.soft(await buttonRow(agents.locator('.factory-agents__buttons button'), agents)).toEqual({ answers: 2, lines: 1, heights: [24], inside: true, wrapped: [] });
+    for (const row of await standards.all()) {
+      expect.soft(await buttonRow(row.getByRole('button'), row)).toEqual({ answers: 2, lines: 1, heights: [28], inside: true, wrapped: [] });
+      /* What the standard is keeps room to read beside the buttons, or over them. */
+      expect.soft((await box(row.getByRole('heading'))).width).toBeGreaterThan(150);
+    }
+  });
+}
+
+/* An action in ⋯ that moves the focus on keeps it there, over the menu's own
+   return of the focus to ⋯. */
+test('the ⋯ menu opens the note, Details and Stop here with the focus inside each, and says why an action is off', async ({ page }) => {
+  await open(page, 'button-rows', 860);
+  /* A Linear ask is a card in a list of rows too. */
+  const row = (name: string) => page.locator(`[data-row="${name}"]`).locator('.factory-ask-row, article').first();
+  const pick = async (name: string, item: string | RegExp) => {
+    await row(name).getByRole('button', { name: /^More actions/ }).click();
+    await page.getByRole('menuitem', { name: item }).click();
+    await expect(page.getByRole('menu')).toHaveCount(0);
+  };
+  const dialog = page.getByRole('dialog');
+  await pick('permission', 'Deny with a note');
+  await expect(dialog.getByRole('textbox', { name: 'Tell the agent what to do instead' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await pick('linear', 'Edit the draft');
+  await expect(row('linear').getByRole('textbox', { name: 'Title' })).toBeFocused();
+  await pick('handoff', 'Stop here');
+  const stop = page.getByRole('dialog', { name: 'Stop here?' });
+  await expect(stop).toBeVisible();
+  expect(await stop.evaluate(element => element.contains(document.activeElement))).toBe(true);
+  await stop.getByRole('button', { name: 'Keep working' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(row('handoff').getByRole('button', { name: /^More actions/ })).toBeFocused();
+  /* A held permission's ⋯ says why, whole. */
+  await row('permission-held').getByRole('button', { name: /^More actions/ }).click();
+  const off = page.getByRole('menuitem', { name: /^Deny with a note/ });
+  await expect(off).toHaveAttribute('aria-disabled', 'true');
+  await expect(off).toContainText('Answer Build’s earlier ask first.');
+  await shot(page, 'more-menu-off', page.getByRole('menu'));
+  for (const words of await off.locator('span').all()) expect.soft(await whole(words)).toBe(true);
+});
 
 /* A work item's Terminal in a panel `height` px tall, with `items` texts in
    its agent's send queue while another agent holds its folder: the foot
@@ -936,18 +1033,22 @@ async function hostTerminal(page: Page, sessionId: string, { held = false } = {}
   }, { sessionId, held });
 }
 
+/* Letters this much wider wrap an ask's buttons at 400px onto one more line,
+   as CI's Linux does with none. */
+const WIDE_LETTERS = 0.3;
+
 /* A held message under an agent's Terminal and the ask it may wait on, over
    that Terminal: the Terminal gives its rows first, so both show. */
-for (const [width, height] of [[900, 650], [520, 700], [400, 760]] as const) {
-  test(`a queued message leaves the agent's open ask whole over its Terminal in a ${width} by ${height}px pane`, async ({ page }) => {
+for (const [width, height, spacing] of [[900, 650, 0], [520, 700, 0], [400, 760, 0], [400, 760, WIDE_LETTERS]] as const) {
+  test(`a queued message leaves the agent's open ask whole over its Terminal in a ${width} by ${height}px pane${spacing ? ', in wide letters' : ''}`, async ({ page }) => {
     await hostTerminal(page, '2ed04e18-0000-4000-8000-000000000001');
-    await openAskPage(page, `terminal&height=${height}&queue=Run+the+unit+tests.`, width);
+    await openAskPage(page, `terminal&height=${height}&queue=Run+the+unit+tests.&spacing=${spacing}`, width);
     await expect(page.locator('.factory-agent__terminal .xterm')).toBeAttached();
     const cards = await box(page.locator('.factory-agent-tab__cards'));
     const row = await box(page.locator('.factory-agent-tab__cards [data-factory-ask="terminal"]'));
     const bar = await box(page.locator('.factory-send-queue--terminal'));
     const reason = await box(page.locator('.factory-send-queue--terminal .factory-send-queue__line'));
-    await shot(page, `agent-ask-over-queue-${width}x${height}`);
+    await shot(page, `agent-ask-over-queue-${width}x${height}${spacing ? '-wide' : ''}`);
     expect(row.y).toBeGreaterThanOrEqual(cards.y);
     expect(bottom(row)).toBeLessThanOrEqual(bottom(cards) + 1);
     expect(bottom(reason)).toBeLessThanOrEqual(bottom(bar));
@@ -984,8 +1085,9 @@ for (const height of [360, 420, 520]) {
    own box, and in a short panel the box keeps fewer lines, so the reason
    and the buttons stay in view. */
 for (const { name, width, height, more, lines, whole } of [
-  { name: 'shows whole at 400px', width: 400, height: 760, more: '', lines: 6, whole: true },
-  { name: 'shows whole at 860px', width: 860, height: 760, more: '', lines: 3, whole: true },
+  { name: 'shows whole at 400px', width: 400, height: 760, more: '', lines: null, whole: true },
+  { name: 'shows whole at 400px in wide letters', width: 400, height: 760, more: `&spacing=${WIDE_LETTERS}`, lines: null, whole: true },
+  { name: 'shows whole at 860px', width: 860, height: 760, more: '', lines: null, whole: true },
   { name: 'scrolls its words past eight lines', width: 400, height: 860, more: '&words=long', lines: 8, whole: false },
   { name: 'keeps three lines of its words in a short panel', width: 400, height: 450, more: '&words=long', lines: 3, whole: false },
 ]) {
@@ -993,8 +1095,9 @@ for (const { name, width, height, more, lines, whole } of [
     const foot = await sessionFoot(page, { items: 1, height, width, more: `&hold=dialog${more}` });
     const words = foot.locator('.factory-send-queue__text');
     const size = await words.evaluate(element => ({ shown: element.clientHeight, all: element.scrollHeight }));
-    expect(size.shown).toBeGreaterThanOrEqual(lines * 18.75 - 1);
-    expect(size.shown).toBeLessThanOrEqual(lines * 18.75 + 1);
+    /* How many lines whole words take is the font's to say, within the box's three to eight. */
+    expect(size.shown).toBeGreaterThanOrEqual((lines ?? 3) * 18.75 - 1);
+    expect(size.shown).toBeLessThanOrEqual((lines ?? 8) * 18.75 + 1);
     expect(size.all <= size.shown + 1).toBe(whole);
     const reason = await box(foot.getByText('Waits until Cowork finds the input box in Build’s tab.', { exact: false }));
     const off = await box(foot.getByText('Send now stays off while a permission or trust dialog is open.'));

@@ -163,7 +163,7 @@ function goBody(shape: ExtraFolderShape, sessionId: string, folders: Folders, si
     harness: codex ? 'codex_tab' : 'claude_code', launch_mode: codex ? null : 'own_login',
     model: codex ? 'gpt-6-astra' : 'claude-sonnet-5-5', effort: 'high', ultracode: false, mode: 'manual', permission_mode: null,
     start_line: build ? 'Build.' : 'Start work item 12.', memory_md: '# Rules\n', auto_memory_directory: null,
-    plugin_skills: codex ? [] : [{ name: 'findings-format', markdown: '# Save your findings\n', files: [] }], sideload_locked: false,
+    plugin_skills: codex ? [] : [{ name: 'findings-format', markdown: '# Save your findings\n', files: [] }], sideload_locked: false, hooks_locked: false,
     library_folders: [], read_folders: [], ...(codex && { ask_first: true }), ...folderField(sidecar, folders),
   };
 }
@@ -174,7 +174,7 @@ function relaunchBody(shape: ExtraFolderShape, sessionId: string, folders: Folde
     session_id: sessionId, launch_seq: 42, name: 'start-work-12', flow_agent: 'start_work', work_item_id: '00000012-0000-4000-8000-000000000012',
     cwd: folders.worktree, worktree: 'wt_1', extra_dirs: [folders.other], effort: 'high', resume_effort: 'high', ultracode: false,
     resume_model: null, permission_pick: null, permission_mode: null, memory_md: '# Rules\n', auto_memory_directory: null, tab_open: true, ports: {},
-    sideload_locked: false, trust_step: false, ask_first: isCodex(shape), pick_hint: null, library_folders: [], read_folders: [], ...folderField(sidecar, folders),
+    sideload_locked: false, hooks_locked: false, trust_step: false, ask_first: isCodex(shape), pick_hint: null, library_folders: [], read_folders: [], ...folderField(sidecar, folders),
   };
   if (!isCodex(shape)) {
     return {
@@ -319,6 +319,7 @@ async function captureOne(shape: ExtraFolderShape, sidecar: SidecarFolders, pare
     },
     readPermissionKeys: ({ workingFolder, mainCheckoutRoot, env: keysEnv }) => readClaudePermissionKeys({
       ...claudeConfigLocations(keysEnv, '/nonexistent-home'), workingFolder, mainCheckoutRoot, managedDir: join(root, 'managed'),
+      preferencesDir: join(root, 'preferences'),
     }),
     telemetryChoice: async () => 'cowork',
     writeFolder: async () => ({ ok: true }),

@@ -22,6 +22,7 @@ import type {
   FactorySendQueueBridge, ReturnedText, SendQueueSnapshot, SendTypeOutcome,
 } from '../../../../shared/factory-send-queue';
 import { resetUntypedNotesForTests } from './untypedNotes';
+import { pickMore } from './askRowsTesting';
 
 const hostedLaunch = vi.hoisted(() => vi.fn());
 const signOffLine = vi.hoisted(() => vi.fn());
@@ -2842,7 +2843,8 @@ describe('a kept card', () => {
     }
     render(<View />);
     await openStream();
-    await userEvent.click(await screen.findByRole('button', { name: 'Dismiss' }));
+    await screen.findByRole('button', { name: 'More actions' });
+    await pickMore('Dismiss');
     const posts = vi.mocked(authFetch).mock.calls.filter(([, init]) => init?.method === 'POST');
     expect(posts).toEqual([[expect.stringMatching(/\/asks\/.+\/answer/), expect.objectContaining({ body: '{"decision":"dismiss"}' })]]);
   });

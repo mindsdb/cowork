@@ -14,6 +14,7 @@ export { default as Tabs, TabList, Tab, TabPanel } from './Tabs';
 export { default as Spinner } from './Spinner';
 export { default as OrbitMorph } from './OrbitMorph';
 export { default as Menu, MenuRadioGroup, MenuRadioItem, MenuPlainItem } from './Menu';
+export { default as MoreMenu } from './MoreMenu';
 export { default as OutsidePressLayer } from './OutsidePressLayer';
 export { default as Select } from './Select';
 export { default as Combobox } from './Combobox';

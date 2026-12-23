@@ -151,14 +151,19 @@
  *   writer's own marks too, which the tray sender calls once the tab's
  *   screen shows no turn and the agent list reads the session idle
  *   (enterHolderWaits in tray-send.ts). SessionEnd and forget clear every
- *   mark of the session. A
- *   PreToolUse answers the receipt
- *   of Cowork's Enter on its way to the session's pty (coworkEnterSent), if
- *   any, which the relay awaits before it answers the hook
- *   (hook-relay.ts). A PermissionRequest, or a dialog's close, that lands
- *   within DIALOG_AFTER_ENTER_MS after Cowork's Enter may mean the Enter
- *   answered that dialog, so it logs a warning that names the session and
- *   the tool (toolLabel).
+ *   mark of the session. Claude Code runs no end hook for a call a
+ *   PreToolUse hook denies, so Cowork's send gate hands over a
+ *   PermissionDenied for each call it refuses whose input it read
+ *   (cowork-hook.ts's reportRefusedCall). The gate runs beside the hook that
+ *   marks the call, so that end may come before the call's PreToolUse. The
+ *   counter keeps the ids of a session's latest ENDED_CALLS_MAX ends that
+ *   found no mark, and a PreToolUse that names one of them marks nothing. A
+ *   PreToolUse answers the receipt of Cowork's Enter on its way to the
+ *   session's pty (coworkEnterSent), if any, which the relay awaits before
+ *   it answers the hook (hook-relay.ts). A PermissionRequest, or a dialog's
+ *   close, that lands within DIALOG_AFTER_ENTER_MS after Cowork's Enter may
+ *   mean the Enter answered that dialog, so it logs a warning that names the
+ *   session and the tool (toolLabel).
  * - submitHeld: the window holds the user's Enter in the session's tab while
  *   it attests the submitted line (attestTerminalInput in the renderer's
  *   inputOrigins.ts), from the attest's first request, which
@@ -398,13 +403,19 @@
  *   UserPromptSubmit starts a turn that has shown nothing yet or, while a
  *   turn runs, marks a prompt queued, since Claude Code 2.1.337 runs the hook
  *   about 30 ms after Enter even for a queued prompt and runs none when its
- *   queue drains. PostToolUse folds the queue into the turn: Claude Code
- *   absorbs it once the tool call's batch is done. Cowork's launches
- *   register no PostToolBatch hook (session-settings.ts), so a batch of
- *   denied or blocked calls, which Claude Code also absorbs the queue at,
- *   folds nothing here: the queue then reads as the turn the next turn end
- *   starts, which holds a later send rather than letting one through. What
- *   the turn has shown comes from the screen at a key, not from hooks.
+ *   queue drains. A prompt that starts as another session's message does
+ *   (ClaudeHookSeen.peerPrompt) queues nothing: Claude Code 2.1.355 runs its
+ *   hook as it folds the message into the running turn. The user can paste
+ *   such text too, so it marks a prompt queued when an Enter that submitted
+ *   text, the user's or Cowork's, came less than SUBMIT_HOOK_WAIT_MS before
+ *   it with no prompt's hook in between. An Enter that answered a dialog with
+ *   typed words submitted none (dialogTakesKeys). PostToolUse folds the queue
+ *   into the turn: Claude Code absorbs it once the tool call's batch is done.
+ *   Cowork's launches register no PostToolBatch hook (session-settings.ts), so
+ *   a batch of denied or blocked calls, which Claude Code also absorbs the
+ *   queue at, folds nothing here: the queue then reads as the turn the next
+ *   turn end starts, which holds a later send rather than letting one through.
+ *   What the turn has shown comes from the screen at a key, not from hooks.
  *   Stop, StopFailure and Interrupt end the turn or, with a prompt queued,
  *   start the turn Claude Code runs the queue as. SessionEnd ends it. Until
  *   the tap sees a turn end, the turn is unknown, and Esc Esc there never
@@ -449,9 +460,16 @@
  *   a plan (AskUserQuestion, ExitPlanMode): Claude Code 2.1.337 draws an
  *   AskUserQuestion about 2.6 s after its PermissionRequest and puts the keys
  *   typed before that in the prompt, so the prompt came before the dialog.
- *   An `idle_prompt` Notification closes a pane teammate's ask once
+ *   An `idle_prompt` Notification closes a pane teammate's ask, and a dialog
+ *   that only a `permission_prompt` Notification reported, once
  *   DIALOG_PROMPT_GRACE_SECONDS passed since it opened, since Claude Code
- *   sends it only while no dialog is on screen.
+ *   sends it only while no dialog is on screen. The dialog that holds another
+ *   session's message is of the second kind: no hook follows the user's deny,
+ *   and Claude Code 2.1.355 sends no `idle_prompt` once the user pressed a
+ *   key since the turn's end. So such a dialog holds no send whose screen
+ *   read shows the box clear while Claude Code's own agent list says that the
+ *   writer is idle and waits for nothing (SendContext.listedIdle), and a lone
+ *   digit answered it.
  *
  * What it can't see from the keys alone, so it misses the count or, where
  * noted, posts for a line Claude Code didn't send: a prompt Ctrl+V's image
@@ -596,6 +614,10 @@ export interface SendContext {
      dialog, or reached the prompt before it drew, then hold nothing once
      it closes: the screen shows any they left in the box. */
   readonly screenGated: boolean;
+  /* Claude Code's agent list, read for this send, shows the writer idle and
+     waiting for nothing. With screenIdleClear, a dialog that only a
+     `permission_prompt` Notification reported is then gone. */
+  readonly listedIdle?: boolean;
 }
 
 /* What promptInput reads beyond the keys: the send's context, and the
@@ -802,6 +824,8 @@ interface OpenDialog {
   /* The key that answers the dialog closes it: a PermissionRequest for a
      tool other than AskUserQuestion or ExitPlanMode (closesAtKey). */
   readonly closesAtKey: boolean;
+  /* Only Claude Code's `permission_prompt` Notification reported it. */
+  readonly noticeOnly: boolean;
 }
 
 /* The tool calls that were pending when they were asked for (pendingTools). */
@@ -919,6 +943,10 @@ interface PromptLog {
   turn: WriterTurn;
   /* When the user's latest Enter on a run that can confirm a submit came. */
   typedEnterAt: number;
+  /* When the latest Enter that submitted text came, the user's or Cowork's,
+     in milliseconds, until a prompt's hook of the writer's reaches the tap.
+     An Enter that answered a dialog submits none. Null otherwise. */
+  unreportedEnterAt: number | null;
   /* When the pty host wrote Cowork's latest Enter that it wrote, as its
      receipt says (coworkEnterSent). An Enter the host refused, or whose
      receipt never came, leaves it as it was. */
@@ -1102,6 +1130,12 @@ const SUBMIT_HOOK_WAIT_MS = 5_000;
    its attest's 1.5 s, and a margin for the IPC that brings the Enter. */
 const SUBMIT_HELD_MS = 1_700;
 const NO_SCREEN: Promise<ScreenSnapshot | null> = Promise.resolve(null);
+/* The context of a read of the log at a key, where no send asks
+   (dialogTakesKeys). */
+const KEYS_CONTEXT: PromptContext = {
+  askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], permissionMode: null, screenIdleClear: false, screenGated: false,
+  sinceMarkMs: null,
+};
 /* The width the launcher starts each pty at (launcher.ts's INITIAL_COLS),
    until it sets another. */
 const DEFAULT_COLS = 120;
@@ -1186,6 +1220,10 @@ const TOOL_REPORT_HOOKS = new Set(['PostToolUse', 'PostToolUseFailure']);
    agent id, a subagent's or teammate's for one that names it (toolPending). */
 const TOOL_END_HOOKS = new Set(['PostToolUse', 'PostToolUseFailure', 'PermissionDenied']);
 const TURN_END_HOOKS = new Set(['Stop', 'StopFailure', 'Interrupt']);
+/* The most ends of a session with no mark to clear that the counter keeps.
+   The hooks of one call run within seconds of each other, so an end that
+   waits for its PreToolUse is among the latest. */
+const ENDED_CALLS_MAX = 64;
 /* Claude Code 2.1.337's subagent tool, Agent, and its older name. */
 const SUBAGENT_TOOLS = new Set(['Agent', 'Task']);
 /* The ends of a PermissionRequest's run that close its ask. */
@@ -1206,8 +1244,8 @@ const BYPASS_PERMISSIONS = 'bypassPermissions';
 function freshLog(): PromptLog {
   return {
     events: [], chars: 0, run: '', chunk: 0, dialogs: [],
-    turn: { phase: 'unknown', queued: false, submittedAt: null }, typedEnterAt: -Infinity, coworkEnterAt: -Infinity, watchKeys: [],
-    cols: DEFAULT_COLS,
+    turn: { phase: 'unknown', queued: false, submittedAt: null }, typedEnterAt: -Infinity, unreportedEnterAt: null,
+    coworkEnterAt: -Infinity, watchKeys: [], cols: DEFAULT_COLS,
   };
 }
 
@@ -1550,6 +1588,13 @@ function runDigest(run: string): string | null {
   return first === undefined || isCommandStart(first) ? null : promptDigest(run);
 }
 
+/* Whether an open dialog takes the user's keys now, as readLog reads the log.
+   The key that allows a tool closes its dialog there, while `dialogs` keeps
+   it until a hook, so the user's keys go to the prompt while that tool runs. */
+function dialogTakesKeys(log: PromptLog): boolean {
+  return log.dialogs.length > 0 && readLog(log.events, KEYS_CONTEXT, -Infinity).dialogs.length > 0;
+}
+
 /* Logs the user's Enter. After a `\`, Enter adds a new line in place of the
    `\`, so it submits nothing and the run goes on. */
 function logEnter(log: PromptLog, at: number): void {
@@ -1558,6 +1603,7 @@ function logEnter(log: PromptLog, at: number): void {
   log.run = continues ? `${log.run.slice(0, -1)}${LINE_FEED}` : '';
   if (digest !== null) {
     log.typedEnterAt = at;
+    if (!dialogTakesKeys(log)) log.unreportedEnterAt = at;
     if (log.turn.phase !== 'running') log.turn.submittedAt = at;
   }
   pushEvent(log, { kind: 'enter', at, digest, chunk: log.chunk, alone: false });
@@ -1891,6 +1937,7 @@ function logCoworkData(log: PromptLog, data: string, at: number): void {
   const typed = log.events.at(-1)?.kind === 'cowork_text';
   const enter: PromptEvent = { kind: 'cowork_enter', at, digest: runDigest(log.run), typed, refused: false };
   log.run = '';
+  if (typed) log.unreportedEnterAt = at;
   if (typed && log.turn.phase !== 'running') log.turn.submittedAt = at;
   if (!typed) {
     pushEvent(log, enter);
@@ -2409,6 +2456,11 @@ function latestStart(events: readonly PromptEvent[]): number {
    screen read (Reading.echoedBy), under the rules in this module's
    header. */
 function readPrompt(events: readonly PromptEvent[], context: PromptContext, echoedBy: number): PromptInput {
+  return answerOf(readLog(events, context, echoedBy), context);
+}
+
+/* Where readPrompt stands past the log's last event. */
+function readLog(events: readonly PromptEvent[], context: PromptContext, echoedBy: number): Reading {
   const confirmed = confirmedSubmits(events, context.recentPrompts);
   const vim = context.editorMode !== 'normal';
   const reading: Reading = {
@@ -2443,14 +2495,16 @@ function readPrompt(events: readonly PromptEvent[], context: PromptContext, echo
     readEvent(reading, event, confirmed.get(index) ?? null);
     settleAlt(reading);
   }
-  return answerOf(reading, context);
+  return reading;
 }
 
 /* The prompt's answer once readPrompt read the whole log. A cause Send
    now's screen answer never types over names a not-clear prompt wherever
    it came, so every reader of the answer sees it. */
 function answerOf(reading: Reading, context: PromptContext): PromptInput {
-  if (reading.dialogs.length > 0) return notClear('dialog');
+  const noticeGone = reading.dialogs.length > 0 && reading.dialogs.every((dialog) => dialog.noticeOnly)
+    && context.screenIdleClear && context.listedIdle === true;
+  if (reading.dialogs.length > 0 && !noticeGone) return notClear('dialog');
   if (reading.dirty !== null) return notClear(reading.heldCause ?? reading.dirty);
   if (reading.search) return notClear('recalled');
   if (reading.dialogKeys && !context.screenGated) return notClear('dialog');
@@ -2461,8 +2515,9 @@ function answerOf(reading: Reading, context: PromptContext): PromptInput {
   if (lines.some(holdsCoworkWords)) return notClear('cowork_words');
   if (reading.alt === null && reading.line.text === '') return CLEAR;
   /* One digit typed alone onto an empty line, after an ask the writer's
-     hooks saw since its last prompt: the digit answered it. */
-  if (reading.alt === null && reading.soloPrefix === 1 && DIGIT.test(reading.line.text) && context.askedSincePrompt) return CLEAR;
+     hooks saw since its last prompt, or while a dialog that is now gone
+     showed: the digit answered it. */
+  if (reading.alt === null && reading.soloPrefix === 1 && DIGIT.test(reading.line.text) && (context.askedSincePrompt || noticeGone)) return CLEAR;
   return DRAFT;
 }
 
@@ -2530,20 +2585,24 @@ function closesDialog(log: PromptLog, hook: ClaudeHookSeen, at: number, dialog: 
     return hook.agentId === null && dialog.owner === 'writer' && !dialog.question && graceBefore(dialog.at, log.typedEnterAt);
   }
   return hook.event === 'Notification' && hook.notificationType === IDLE_NOTIFICATION
-    && dialog.owner === 'pane_teammate' && graceBefore(dialog.at, at);
+    && (dialog.owner === 'pane_teammate' || dialog.noticeOnly) && graceBefore(dialog.at, at);
 }
 
 /* Moves the writer's turn along at one of its own hooks, under the rules in
    this module's header. A subagent's or a teammate's hook names its agent
-   and moves nothing. */
-function trackTurn(turn: WriterTurn, hook: ClaudeHookSeen): void {
+   and moves nothing. `at` is the hook's time on main's clock. */
+function trackTurn(log: PromptLog, hook: ClaudeHookSeen, at: number): void {
   if (hook.agentId !== null) return;
+  const { turn } = log;
   switch (hook.event) {
-    case 'UserPromptSubmit':
-      if (turn.phase === 'running') turn.queued = true;
-      else Object.assign(turn, { phase: 'running', queued: false });
+    case 'UserPromptSubmit': {
+      const entered = log.unreportedEnterAt !== null && at - log.unreportedEnterAt < SUBMIT_HOOK_WAIT_MS;
+      if (turn.phase !== 'running') Object.assign(turn, { phase: 'running', queued: false });
+      else if (!hook.peerPrompt || entered) turn.queued = true;
       turn.submittedAt = null;
+      log.unreportedEnterAt = null;
       return;
+    }
     case 'PostToolUse':
       /* A tool step folds the queued prompts into the turn. */
       Object.assign(turn, { phase: 'running', queued: false, submittedAt: null });
@@ -2630,6 +2689,9 @@ export function createRedirectCounter(deps: RedirectCounterDeps): RedirectCounte
   /* Each session's tool calls between their PreToolUse and their end,
      oldest first. */
   const toolCalls = new Map<string, ToolMark[]>();
+  /* For each session, the tool_use_ids of the latest ends that found no
+     mark, oldest first, at most ENDED_CALLS_MAX. */
+  const endedCalls = new Map<string, Set<string>>();
   /* The sessions a hook came from since their terminal started. */
   const hooked = new Set<string>();
   /* The version of the CLI each session's launch started, for the sessions
@@ -2648,6 +2710,7 @@ export function createRedirectCounter(deps: RedirectCounterDeps): RedirectCounte
   function trackToolCall(sessionId: string, hook: ClaudeHookSeen): ToolMark | null {
     const marks = toolCalls.get(sessionId);
     if (hook.event === 'PreToolUse') {
+      if (hook.toolUseId !== null && endedCalls.get(sessionId)?.delete(hook.toolUseId)) return null;
       const mark = { toolUseId: hook.toolUseId, call: hook.toolCall, tool: hook.toolName, agentId: hook.agentId };
       toolCalls.set(sessionId, [...marks ?? [], mark]);
     } else if (hook.event === 'PermissionRequest') {
@@ -2656,15 +2719,29 @@ export function createRedirectCounter(deps: RedirectCounterDeps): RedirectCounte
         ? mark.toolUseId === hook.toolUseId
         : hook.toolCall !== null && mark.call === hook.toolCall && mark.agentId === hook.agentId && !held.includes(mark))) ?? null;
     } else if (TOOL_END_HOOKS.has(hook.event)) {
-      clearMark(sessionId, marks?.find((mark) => mark.toolUseId === hook.toolUseId) ?? null);
+      const mark = marks?.find((open) => open.toolUseId === hook.toolUseId) ?? null;
+      if (mark) clearMark(sessionId, mark);
+      else if (hook.toolUseId !== null) keepEnd(sessionId, hook.toolUseId);
     } else if (hook.event === 'SubagentStart') {
       clearMark(sessionId, marks?.find((mark) => mark.tool !== null && SUBAGENT_TOOLS.has(mark.tool)) ?? null);
     } else if (hook.event === 'SessionEnd') {
       toolCalls.delete(sessionId);
+      endedCalls.delete(sessionId);
     } else if (TURN_END_HOOKS.has(hook.event) || (hook.event === 'SubagentStop' && hook.agentId !== null)) {
       clearMarksOf(sessionId, hook.agentId);
     }
     return null;
+  }
+
+  /* Keeps the end of a call that has no mark, for a PreToolUse of the same
+     call that comes after it, and drops the oldest past ENDED_CALLS_MAX. */
+  function keepEnd(sessionId: string, toolUseId: string): void {
+    const ended = endedCalls.get(sessionId) ?? new Set<string>();
+    endedCalls.set(sessionId, ended.add(toolUseId));
+    if (ended.size > ENDED_CALLS_MAX) {
+      const [oldest] = ended;
+      ended.delete(oldest);
+    }
   }
 
   /* Clears the pending marks of one owner's calls: the writer's for a null
@@ -2693,7 +2770,7 @@ export function createRedirectCounter(deps: RedirectCounterDeps): RedirectCounte
     /* A session that ended keeps no log it didn't have. */
     const log = hook.event === 'SessionEnd' ? logs.get(sessionId) : logOf(sessionId);
     if (!log) return null;
-    trackTurn(log.turn, hook);
+    trackTurn(log, hook, at);
     if (hook.event === 'SessionStart' && hook.agentId === null && hook.source !== null && LAUNCH_STARTS.has(hook.source)) {
       pushEvent(log, { kind: 'started' });
     }
@@ -2706,6 +2783,7 @@ export function createRedirectCounter(deps: RedirectCounterDeps): RedirectCounte
       const question = hook.toolName !== null && MULTI_ANSWER_TOOLS.has(hook.toolName);
       const dialog: OpenDialog = {
         owner: dialogOwner(hook), call: hook.toolCall, question, at, tool: hook.toolName, mark, closesAtKey: closesAtKey(hook),
+        noticeOnly: hook.notificationType === PERMISSION_NOTIFICATION,
       };
       log.dialogs.push(dialog);
       logEvent(log, { kind: 'dialog', open: true, dialog });
@@ -2931,6 +3009,7 @@ export function createRedirectCounter(deps: RedirectCounterDeps): RedirectCounte
       takeBackWatches.delete(sessionId);
       heldSubmits.delete(sessionId);
       toolCalls.delete(sessionId);
+      endedCalls.delete(sessionId);
       hooked.delete(sessionId);
       entersOnTheirWay.delete(sessionId);
     },
