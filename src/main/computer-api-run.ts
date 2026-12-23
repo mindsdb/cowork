@@ -325,6 +325,7 @@ export function createComputerApi(nav: ApiNav) {
   // The text the last type or replace put in (memory only, never logged): a terminal's guard question names it when
   // the terminal's input reads empty.
   let lastTyped = '';
+  let lastField = '';
 
   return {
     /**
@@ -337,7 +338,7 @@ export function createComputerApi(nav: ApiNav) {
       const before = read;
       const bad = checkCall(call, before);
       if (bad) return { ok: false, verified: false, changed: false, error: bad.error, line: bad.error, digest: before.digest };
-      const question = confirmed ? null : guardQuestion(call, before, { lastTyped });
+      const question = confirmed ? null : guardQuestion(call, before, { lastTyped, lastField });
       if (question) return { ok: false, verified: false, changed: false, error: 'asked first', line: question, digest: before.digest, ask: question };
       let ran: Ran | null;
       let after: ComputerMap | null = null;
@@ -345,7 +346,10 @@ export function createComputerApi(nav: ApiNav) {
       else ran = (await goTo(call, before)) ?? (await doCall(call, before)) ?? (await systemCall(call));
       if (!ran || ran.error === 'unsupported') return { ok: false, verified: false, changed: false, error: 'unsupported', line: `I can't do ${call.tool} here yet.`, digest: before.digest };
       if (ran.ask) return { ok: false, verified: false, changed: false, error: 'held for a yes', line: ran.ask, digest: before.digest, ask: ran.ask };
-      if (ran.ok && (call.tool === 'type' || call.tool === 'replace')) lastTyped = String(call.args?.text ?? '');
+      if (ran.ok && (call.tool === 'type' || call.tool === 'replace')) {
+        lastTyped = String(call.args?.text ?? '');
+        lastField = typeof call.args?.element === 'string' ? call.args.element : before.window?.elements.find((e) => e.focused)?.ref ?? '';
+      }
       if (!after) { const again = await nav.readMap(); after = 'error' in again ? before : again; }
       let result = verifyCall(call, before, after, ran);
       // The screen settles after a step (a window's minimize animation, a page's new title, a scroll's last frame):

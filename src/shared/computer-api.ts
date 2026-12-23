@@ -276,7 +276,7 @@ export function returnOnlyMovesOn(f: MapElement, m: ComputerMap): boolean {
   return !els.some((e) => e.role === 'button' && RISKY.test(clip(e.label, 60))) && !guestsOf(m).names.length;
 }
 
-export function guardQuestion(call: ApiCall, m: ComputerMap, { lastTyped = '' }: { lastTyped?: string } = {}): string | null {
+export function guardQuestion(call: ApiCall, m: ComputerMap, { lastTyped = '', lastField = '' }: { lastTyped?: string; lastField?: string } = {}): string | null {
   const args = call.args ?? {};
   const app = frontApp(m)?.name ?? '';
   const draft = () => (m.window?.elements ?? []).find((e) => TEXTY.has(e.role) && e.value && (e.focused || /message|reply|body|compose|chat|write/i.test(e.label)))?.value;
@@ -302,7 +302,9 @@ export function guardQuestion(call: ApiCall, m: ComputerMap, { lastTyped = '' }:
   }
   // Return, and cmd/ctrl+Return (a send in many composers), as the server's guard reads them.
   if (call.tool === 'key' && /^(?:(?:cmd|command|ctrl|control|⌘)\s*\+\s*)?(?:return|enter)$/i.test(String(args.keys ?? '').trim())) {
-    const focused = (m.window?.elements ?? []).find((e) => e.focused);
+    // The field Return lands in: the focused one, else (a page whose focus doesn't read) the one this run just typed
+    // into.
+    const focused = (m.window?.elements ?? []).find((e) => e.focused) ?? (lastField ? element(m, lastField) : undefined);
     const title = m.window?.title ?? '';
     const inTerminal = TERMINALS.test(app) || TERMINAL_TITLE.test(title);
     const inChat = CHAT.test(app) || CHAT_TITLE.test(title);

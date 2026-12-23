@@ -257,3 +257,13 @@ describe('something new on screen', () => {
     expect(verifyCall({ tool: 'key', args: { keys: 'return' } }, a, b, { ok: true })).toMatchObject({ verified: true, line: 'Pressed return: 2 new things on screen, first: "Lisbon weather – Weather Example".' });
   });
 });
+
+describe('Return after typing, on a page whose focus does not read', () => {
+  it('lands in the field just typed into: a search field goes through, a composer asks', () => {
+    const page = (role: string, title: string) => mapOf('Google Chrome', [{ role, title, value: 'budget', frame: [1, 1, 100, 20] }, { role: 'AXWebArea', title: 'Example', frame: [0, 0, 900, 700] }], new RefTable(), 'Acme Team');
+    const search = page('AXSearchField', 'Search');
+    expect(guardQuestion({ tool: 'key', args: { keys: 'return' } }, search, { lastField: search.window!.elements[0]!.ref })).toBeNull();
+    const composer = page('AXTextArea', 'Message');
+    expect(guardQuestion({ tool: 'key', args: { keys: 'return' } }, composer, { lastField: composer.window!.elements[0]!.ref })).toMatch(/^Press Return with "budget"/);
+  });
+});
