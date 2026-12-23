@@ -123,7 +123,7 @@ describe('saving an event with guests', () => {
     { role: 'AXTextField', title: 'Add title', value: 'Planning', frame: [1, 1, 100, 20] },
     { role: 'AXTextField', title: 'Add guests', value: '', frame: [1, 30, 100, 20] },
     { role: 'AXGroup', title: 'Guests', frame: [1, 60, 100, 40] },
-    ...(guest ? [{ role: 'AXStaticText', value: 'Dana Example', frame: [1, 70, 100, 20] }] : []),
+    ...(guest ? [{ role: 'AXStaticText', value: 'Dana Example', frame: [1, 70, 100, 20] as [number, number, number, number] }] : []),
     { role: 'AXTextField', title: 'Add location', value: '', frame: [1, 110, 100, 20] },
     { role: 'AXButton', title: 'Save', frame: [1, 140, 60, 20] },
   ]);
