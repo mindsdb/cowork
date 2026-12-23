@@ -1196,6 +1196,7 @@ export function LibraryPage({
             </li>)}
           </ul>}
           <TrayCardBody key={summary.page_id} tray={tray} path={summary.path} project={summary.project_name || summary.project_id}
+            showUserAddedNotice={page !== null && !page.is_findings_document}
             workItem={summary.work_item_title || summary.work_item_id} onOpenThread={openMarginThread} />
         </>,
       }} />}
