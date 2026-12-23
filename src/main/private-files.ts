@@ -68,8 +68,8 @@ const stripGroupAndOther = (mode: number) => mode & MODE_BITS & ~GROUP_AND_OTHER
  *  `unlistable`: a folder of the user's that Cowork can't open to check what
  *  is inside it. `constrained-language`: an access-list step failed, or the
  *  folder's owner reads as Everyone, as every owner does on a FAT or exFAT
- *  drive, and PowerShell's Constrained Language mode keeps Cowork from asking
- *  whether the volume keeps access lists at all. `not-a-folder`: an entry that
+ *  drive, and Get-Volume could not identify the filesystem under PowerShell's
+ *  Constrained Language mode. `not-a-folder`: an entry that
  *  must be a folder, such as a task's checkout, is something else.
  *  `another-owner-in-home`: entries another account owns in a Cowork home,
  *  root's files another account can write there, root's or an
@@ -105,6 +105,7 @@ export type PrivateFolderRefusal =
   | 'not-a-folder'
   | 'another-owner-in-home'
   | 'shared-settings-file'
+  | 'external-link-unchecked'
   | 'writable-outside-checkout'
   | 'cannot-remove-shared-folder'
   | 'tool-environment-unchecked'
@@ -158,23 +159,24 @@ const REFUSAL_MESSAGES: Record<PrivateFolderRefusal, (entry: string, named: Name
    * that account's to change, so a link must go. */
   'another-owner-in-home': (_entry, named) => {
     const mounts = named.mounts ?? { entries: [], count: 0 };
-    const unmount = `Another account mounted its own files at ${listOfEntries(mounts)} in your Cowork folder, which neither a delete nor a chown changes. Unmount ${mounts.count === 1 ? 'it' : 'them'} (sudo umount), or ask an administrator to, then start Cowork again`;
+    const unmount = `Another account mounted its own files at ${listOfEntries(mounts)} in your Cowork folder, which neither a delete nor a chown changes. Unmount ${mounts.count === 1 ? 'it' : 'them'}, or ask an administrator to, then start Cowork again`;
     // Every mount top counts here, a top past the names included, so none of them gets the advice below.
     const owned: EntryList = { entries: named.entries.filter((entry) => !mounts.entries.includes(entry)), count: named.count - mounts.count };
     if (owned.count === 0) return unmount;
     const them = owned.count === 1 ? 'it' : 'them';
     const lead = owned.count === 1 ? 'it leads' : 'they lead';
-    const owns = `Another account owns ${listOfEntries(owned)} in your Cowork folder, or can change ${them} or what ${lead} to. Delete ${them}, or make ${them} yours (sudo chown -R on macOS and Linux, takeown /r on Windows), then start Cowork again. Delete a link even once it is yours, since another account can still change what it leads to`;
+    const owns = `Another account owns ${listOfEntries(owned)} in your Cowork folder, or can change ${them} or what ${lead} to. Have an administrator check ${them} and replace any unsafe entry with a private copy, then start Cowork again. Remove unsafe links without following them`;
     return mounts.count === 0 ? owns : `${unmount}. ${owns}`;
   },
   'shared-settings-file': (entry) => `${entry} shares its contents through a hard link outside Cowork’s control. Use a private copy of the settings file, then try again`,
+  'external-link-unchecked': (entry) => `Cowork could not verify the directory linked from ${entry} without scanning other folders. Ask an administrator to point this link directly at a private folder containing only the required files, then try again`,
   'writable-outside-checkout': (entry) => `${entry} reaches, through a link, a folder outside the task's checkout that other accounts can write`,
   'cannot-remove-shared-folder': (entry) => `Cowork could not remove ${entry}, which other accounts could write, and which holds code that runs as you. Remove it, then start Cowork again`,
   'tool-environment-unchecked': (entry) => `Cowork has not finished checking whether another account could change ${entry}, which holds code that runs as you, so it won't start from it yet. Start Cowork again in a few minutes. If this keeps happening, remove that folder, and Cowork installs it again`,
   // The unmount and the folder to make, in the start gate's words (`startGateMessage`).
   'others-fuse-mount': (entry, _named, missing) => {
-    const unmount = `Another account's FUSE mount at ${entry} sits at, above or inside what Cowork keeps for you, or beside it in a folder whose listing doesn't show Cowork that the way there doesn't lead onto it, so that account's program would answer each look there. Neither a delete nor a chown changes a mount. Unmount it (sudo umount ${shellWord(entry)}), or ask an administrator to, then start Cowork again`;
-    return missing === undefined ? unmount : `${unmount}. If ${missing} isn't there yet, make it (mkdir ${shellWord(missing)}) and start Cowork again instead`;
+    const unmount = `Another account's FUSE mount at ${shownInOneLine(entry)} sits at, above or inside what Cowork keeps for you, or beside it in a folder whose listing doesn't show Cowork that the way there doesn't lead onto it, so that account's program would answer each look there. Neither a delete nor a chown changes a mount. Unmount it${repairCommand('sudo umount', entry)}, or ask an administrator to, then start Cowork again`;
+    return missing === undefined ? unmount : `${unmount}. If ${shownInOneLine(missing)} isn't there yet, make it${repairCommand('mkdir -m 700', missing)} and start Cowork again instead`;
   },
   // The start gate's words for a table it can't read, for the one entry a check after it guards (`startGateMessage`).
   'mount-table-unread': (entry) => `Cowork could not read the mount table (/proc/self/mountinfo) to check that no other account's FUSE mount sits at, above or inside ${entry}. Start Cowork again`,
@@ -195,7 +197,7 @@ export class PrivateFolderError extends Error {
 
   constructor(readonly refusal: PrivateFolderRefusal, readonly entry: string, options?: { cause?: unknown; named?: NamedEntries; missing?: string }) {
     const named = options?.named ?? { entries: [entry], count: 1 };
-    super(REFUSAL_MESSAGES[refusal](shownInOneLine(entry), named, options?.missing === undefined ? undefined : shownInOneLine(options.missing)), options?.cause === undefined ? undefined : { cause: options.cause });
+    super(REFUSAL_MESSAGES[refusal](refusal === 'others-fuse-mount' ? entry : shownInOneLine(entry), named, options?.missing), options?.cause === undefined ? undefined : { cause: options.cause });
     this.name = 'PrivateFolderError';
     this.named = named;
     this.missing = options?.missing;
@@ -265,6 +267,12 @@ export function shellWord(text: string): string {
   return `'${text.replaceAll("'", `'"'"'`)}'`;
 }
 
+/** Do not offer a copyable command for a path whose display loses bytes. */
+export function repairCommand(command: 'sudo umount' | 'mkdir -m 700', entry: string): string {
+  if (entry !== shownInOneLine(entry) || entry.includes('\uFFFD') || !path.isAbsolute(entry)) return '';
+  return ` (${command} ${shellWord(entry)})`;
+}
+
 /* `entry` as a refusal names a folder Cowork keeps: from `~` where it is in
  * the home folder, `~` for the home folder itself, else in full, as anton
  * names `~/.anton` and cowork-server names a folder (`shown_from_home`). A
@@ -285,14 +293,14 @@ function startGateMessage(refusal: StartGateRefusal): string {
   switch (refusal.kind) {
     case 'others-fuse-mount': {
       const top = shownInOneLine(refusal.top);
-      return `Cowork won't start, because another account's FUSE mount at ${top} sits at, above or inside ${shownInOneLine(shownFromHome(refusal.folder))}, which Cowork keeps private to you. Unmount it (sudo umount ${shellWord(top)}), or ask an administrator to, then start Cowork again`;
+      return `Cowork won't start, because another account's FUSE mount at ${top} sits at, above or inside ${shownInOneLine(shownFromHome(refusal.folder))}, which Cowork keeps private to you. Unmount it${repairCommand('sudo umount', refusal.top)}, or ask an administrator to, then start Cowork again`;
     }
     case 'others-fuse-beside': {
       const top = shownInOneLine(refusal.top);
-      const beside = `Cowork won't start, because another account's FUSE mount at ${top} sits in a folder on the way to ${shownInOneLine(shownFromHome(refusal.folder))}, which Cowork keeps private to you, and Cowork could not tell from that folder's listing that the way doesn't lead onto it. Unmount it (sudo umount ${shellWord(top)}), or ask an administrator to, then start Cowork again`;
+      const beside = `Cowork won't start, because another account's FUSE mount at ${top} sits in a folder on the way to ${shownInOneLine(shownFromHome(refusal.folder))}, which Cowork keeps private to you, and Cowork could not tell from that folder's listing that the way doesn't lead onto it. Unmount it${repairCommand('sudo umount', refusal.top)}, or ask an administrator to, then start Cowork again`;
       if (refusal.missing === undefined) return beside;
-      const missing = shownInOneLine(refusal.missing);
-      return `${beside}. If ${missing} isn't there yet, make it (mkdir ${shellWord(missing)}) and start Cowork again instead`;
+      const missing = refusal.missing;
+      return `${beside}. If ${shownInOneLine(missing)} isn't there yet, make it${repairCommand('mkdir -m 700', missing)} and start Cowork again instead`;
     }
     case 'mount-table-unread':
       return `Cowork won't start, because it could not read the mount table (/proc/self/mountinfo) to check that no other account's FUSE mount sits at, above or inside the folders Cowork keeps private to you. Start Cowork again`;
@@ -399,15 +407,16 @@ interface OwnEntryChmod {
  * records no owner is used as it is, with a warning. A mode the filesystem
  * refuses (MODES_NOT_KEPT_CODES) or doesn't keep is a warning too, and counts
  * as no change; any other chmod error throws. */
-function chmodOwnEntry(entry: string, flags: number, wanted: (seen: fs.Stats) => number | null): OwnEntryChmod {
+function chmodOwnEntry(entry: string, flags: number, wanted: (seen: fs.Stats, fd: number) => number | null, beforeChange?: (fd: number) => void): OwnEntryChmod {
   const fd = fs.openSync(entry, openNoFollowFlags(flags));
   try {
     const seen = fs.fstatSync(fd);
     const ownership = seen.isDirectory() ? folderOwnership(fd, entry, seen) : seen.uid === currentUid() ? 'owned' : 'another-owner';
     if (ownership === 'not-recorded') warnModesNotKept(entry, 'owner_not_kept');
     if (ownership !== 'owned') return { ownership, changed: false };
-    const mode = wanted(seen);
+    const mode = wanted(seen, fd);
     if (mode === null || mode === (seen.mode & MODE_BITS)) return { ownership, changed: false };
+    beforeChange?.(fd);
     try {
       fs.fchmodSync(fd, mode);
     } catch (err) {
@@ -453,7 +462,14 @@ const refusedHomes = new Map<string, PrivateFolderError>();
  *  pin of it and the sidecar's start refuse it in this process: on Windows, a
  *  home outside the profile that another account owns. */
 export function recordRefusedHome(home: string, refusal: PrivateFolderError): void {
-  refusedHomes.set(fs.realpathSync.native(home), refusal);
+  if (refusal.refusal === 'mount-table-unread' || refusal.refusal === 'others-fuse-mount') return;
+  refusedHomes.set(path.resolve(home), refusal);
+  try {
+    refusedHomes.set(fs.realpathSync.native(home), refusal);
+  } catch {
+    // An unreadable root stays refused by its original name.
+  }
+  homeRefusedHook?.();
 }
 
 /** Why the home at `home`, or a folder of one such as an account root, is
@@ -714,12 +730,19 @@ function othersFuseTopRefusal({ top, mount, missing }: OthersFuseFound): Private
  * writer that makes its folder first, as the account records and the browser
  * store do, would make it there. */
 function recordedRefusalHolding(folder: string): PrivateFolderError | null {
-  if (refusedHomes.size === 0) return null;
-  const real = realPathOfNearestEntry(folder);
-  for (const [home, refusal] of refusedHomes) {
-    if (isInsideFolder(home, real)) return refusal;
-  }
-  return null;
+  if (refusedHomes.size === 0 && accountRootsNotTheUsers.size === 0) return null;
+  const refusedAt = (candidate: string) => {
+    for (const [home, refusal] of refusedHomes) {
+      if (isInsideFolder(home, candidate)) return refusal;
+    }
+    // A refused accounts container also rules out newly named children.
+    // Check the identity so a replacement made by the user can be used.
+    for (const [root, identity] of accountRootsNotTheUsers) {
+      if (isInsideFolder(root, candidate) && entryIdentity(root) === identity) return new PrivateFolderError('another-owner', root);
+    }
+    return null;
+  };
+  return refusedAt(path.resolve(folder)) ?? refusedAt(realPathOfNearestEntry(folder));
 }
 
 /* The real path of `entry`, or, where it is not there or a name above it is
@@ -813,6 +836,8 @@ export function startRefusalOfHome(home: string, { platform = process.platform }
   const othersFuse = othersFuseInHomeRefusal(home, platform);
   // A home at or below such a top, or a link in a top's place on its way, comes first.
   if (othersFuse !== null && othersFuse.refusal !== 'another-owner-in-home') return othersFuse;
+  const denied = recordedRefusalHolding(home);
+  if (denied !== null) return denied;
   const hold = holdOfHome(home);
   return hold?.foreignEntries ?? othersFuse ?? hold?.toolEnvironment ?? null;
 }
@@ -857,18 +882,21 @@ function expectToolEnvironmentVerdict(home: string): () => void {
   };
 }
 
-/* The walk of `home`, a real path, has made its verdict on `uv`
- * (`expectToolEnvironmentVerdict`). */
-function toolEnvironmentJudged(home: string): void {
-  toolEnvironmentWalks.get(home)?.settle();
-}
-
 /** Whether the pass or the Windows walk of the home at `home` could not remove
  *  its OTA UI cache in this process, so the window serves its bundled renderer
  *  and the updater writes nothing there for the rest of the launch. The next
  *  launch's pass, which finds no marker, removes the cache again. */
 export function uiCacheIsHeld(home: string): boolean {
   return holdOfHome(home)?.uiCacheHeld ?? false;
+}
+
+/** Keep the bundled renderer until the pass has checked or removed the cache. */
+export function holdUiCache(home: string): void {
+  holdHome(home, (hold) => { hold.uiCacheHeld = true; });
+}
+
+function releaseUiCache(home: string): void {
+  holdHome(home, (hold) => { hold.uiCacheHeld = false; });
 }
 
 /* mkdir reports EEXIST for a file at `dir`, or a link to one, and ENOENT for a
@@ -907,14 +935,14 @@ function makeFolder(dir: string, allowHomeLink: boolean): void {
  * (`startRefusalOfHome`), not a settings write. */
 export function pinPrivateDir(
   dir: string,
-  options: PlatformOption & { allowHomeLink?: boolean } = {},
+  options: PlatformOption & { allowHomeLink?: boolean; config?: boolean } = {},
 ): PinnedFolder {
   return pinDirectory(dir, options, () => PRIVATE_DIR_MODE);
 }
 
 function pinDirectory(
   dir: string,
-  { platform = process.platform, allowHomeLink = true }: PlatformOption & { allowHomeLink?: boolean },
+  { platform = process.platform, allowHomeLink = true, config = false }: PlatformOption & { allowHomeLink?: boolean; config?: boolean },
   wantedMode: (seen: fs.Stats) => number | null,
 ): PinnedFolder {
   // Before any lookup of the folder, which another account's FUSE daemon would answer as it likes.
@@ -926,7 +954,12 @@ function pinDirectory(
   const target = allowHomeLink ? fs.realpathSync(dir) : dir;
   let pinned: OwnEntryChmod;
   try {
-    pinned = chmodOwnEntry(target, fs.constants.O_DIRECTORY, wantedMode);
+    pinned = chmodOwnEntry(target, fs.constants.O_DIRECTORY, wantedMode, (fd) => {
+      // A restart after the chmod must never mistake an old pass for this one.
+      if (allowHomeLink) invalidateMarkers(fd, target, PRIVATE_MODES_MARKER, platform);
+      else if (config) invalidateMarkers(fd, target, HARD_LINKS_CUT_MARKER, platform);
+      else invalidateConfigMarkers(fd, target, platform);
+    });
   } catch (err) {
     // Swapped for a link after the check above.
     if (errorCode(err) === 'ELOOP') throw new PrivateFolderError('link', dir, { cause: err });
@@ -991,6 +1024,53 @@ function throwIfPastPathMax(anchor: string, rest: string): void {
   }
 }
 
+/* Remove both possible receipts before closing an open directory. Do not
+ * remove unrelated entries, links or another account's files. If we cannot
+ * invalidate a receipt, leave the mode unchanged so the next pin retries. */
+function invalidateMarkers(fd: number, dir: string, marker: string, platform: NodeJS.Platform): void {
+  const anchor = openDirectoryPath(fd, dir);
+  let removed = false;
+  for (const name of markerNames(marker)) {
+    const refused = othersFuseRefusal(path.join(dir, name), platform);
+    if (refused) throw refused;
+    throwIfPastPathMax(anchor, name);
+    const file = path.join(anchor, name);
+    const seen = fs.lstatSync(file, { throwIfNoEntry: false, bigint: true });
+    if (!seen?.isFile() || seen.uid !== BigInt(currentUid()) || seen.size > BigInt(MARKER_MAX_BYTES)) continue;
+    const receipt = fs.openSync(file, openNoFollowFlags(0));
+    try {
+      const open = fs.fstatSync(receipt, { bigint: true });
+      if (open.dev !== seen.dev || open.ino !== seen.ino) throw new ChangedWhileChecked(file);
+      const buffer = Buffer.alloc(MARKER_MAX_BYTES);
+      if (!isMarkerBody(buffer.subarray(0, fs.readSync(receipt, buffer)).toString('utf8'))) continue;
+      fs.unlinkSync(file);
+      removed = true;
+    } finally {
+      fs.closeSync(receipt);
+    }
+  }
+  if (removed) fs.fsyncSync(fd);
+}
+
+function invalidateConfigMarkers(fd: number, dir: string, platform: NodeJS.Platform): void {
+  const logical = path.join(dir, 'config');
+  const refused = othersFuseRefusal(logical, platform);
+  if (refused) throw refused;
+  const anchor = openDirectoryPath(fd, dir);
+  throwIfPastPathMax(anchor, 'config');
+  const entry = path.join(anchor, 'config');
+  const seen = fs.lstatSync(entry, { throwIfNoEntry: false });
+  if (!seen?.isDirectory() || seen.uid !== currentUid()) return;
+  const config = fs.openSync(entry, openNoFollowFlags(fs.constants.O_DIRECTORY));
+  try {
+    const open = fs.fstatSync(config);
+    if (open.dev !== seen.dev || open.ino !== seen.ino) throw new ChangedWhileChecked(logical);
+    invalidateMarkers(config, logical, HARD_LINKS_CUT_MARKER, platform);
+  } finally {
+    fs.closeSync(config);
+  }
+}
+
 function mkdirIfMissing(dir: string): void {
   try {
     fs.mkdirSync(dir, { mode: PRIVATE_DIR_MODE });
@@ -1006,7 +1086,7 @@ function mkdirIfMissing(dir: string): void {
  * with ENAMETOOLONG before it is made or opened (`throwIfPastPathMax`), and so
  * does an account root that `visit` reaches below it, so the kernel never
  * reaches either by a name cut short. */
-function withAccountContainer(home: string, create: boolean, visit: (dir: string, device: number) => void): void {
+function withAccountContainer(home: string, create: boolean, visit: (dir: string, device: number, mount: string | null) => void): void {
   const realHome = fs.realpathSync(home);
   const root = fs.openSync(realHome, openNoFollowFlags(fs.constants.O_DIRECTORY));
   try {
@@ -1027,7 +1107,9 @@ function withAccountContainer(home: string, create: boolean, visit: (dir: string
     try {
       const seen = fs.fstatSync(accounts);
       if (seen.dev !== homeStat.dev || seen.uid !== homeStat.uid) throw new Error('Unexpected accounts directory');
-      visit(openDirectoryPath(accounts, logicalContainer), seen.dev);
+      const mount = directoryMountIdSync(root);
+      checkAccountMount(mount, accounts);
+      visit(openDirectoryPath(accounts, logicalContainer), seen.dev, mount);
     } finally {
       fs.closeSync(accounts);
     }
@@ -1036,8 +1118,26 @@ function withAccountContainer(home: string, create: boolean, visit: (dir: string
   }
 }
 
-function pinAccountRoot(dir: string, device: number): void {
-  const { ownership } = chmodOwnEntry(dir, fs.constants.O_DIRECTORY, (seen) => {
+/* Same-device bind mounts are separate mounts. As in directoryMountId,
+ * only missing metadata permits falling back to the device comparison. */
+function directoryMountIdSync(fd: number): string | null {
+  if (process.platform !== 'linux') return null;
+  try {
+    return /^mnt_id:\s*(\d+)$/m.exec(fs.readFileSync(`/proc/self/fdinfo/${fd}`, 'utf8'))?.[1] ?? null;
+  } catch (err) {
+    if (errorCode(err) === 'ENOENT') return null;
+    throw err;
+  }
+}
+
+function checkAccountMount(mount: string | null, fd: number): void {
+  const found = directoryMountIdSync(fd);
+  if (mount !== null && found !== null && mount !== found) throw new Error('Account directory is on another mount');
+}
+
+function pinAccountRoot(dir: string, device: number, mount: string | null): void {
+  const { ownership } = chmodOwnEntry(dir, fs.constants.O_DIRECTORY, (seen, fd) => {
+    checkAccountMount(mount, fd);
     if (seen.dev !== device) throw new Error('Account root is on another device');
     return PRIVATE_DIR_MODE;
   });
@@ -1046,12 +1146,12 @@ function pinAccountRoot(dir: string, device: number): void {
 
 export function pinAccountRoots(home: string, { platform = process.platform }: PlatformOption = {}): void {
   if (platform === 'win32') return;
-  withAccountContainer(home, false, (dir, device) => {
+  withAccountContainer(home, false, (dir, device, mount) => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       if (!entry.isDirectory()) continue;
       try {
         throwIfPastPathMax(dir, entry.name);
-        pinAccountRoot(path.join(dir, entry.name), device);
+        pinAccountRoot(path.join(dir, entry.name), device, mount);
       } catch (err) {
         diagnostic(LOGGER, 'WARNING', 'private_files_could_not_pin_account_root', '[private-files] could not pin an account root', err);
       }
@@ -1059,7 +1159,7 @@ export function pinAccountRoots(home: string, { platform = process.platform }: P
   });
 }
 
-/* The account roots of the Cowork homes outside the profile that the Windows
+/* The accounts folders and account roots outside the profile that the Windows
  * home walk (`walkHomeOnWindows`) did not find to be the user's,
  * Administrators' or SYSTEM's, a junction or symbolic link of another
  * account's included, by their name under the home's real path, with the
@@ -1070,6 +1170,12 @@ const accountRootsNotTheUsers = new Map<string, string>();
 export function createPrivateAccountRoot(home: string, name: string): void {
   if (process.platform === 'win32') {
     const accounts = path.join(home, ACCOUNTS_DIR);
+    if (accountRootsNotTheUsers.size > 0) {
+      // Check the container by its name in the real home, before following
+      // a junction or creating anything below it.
+      const container = path.join(fs.realpathSync.native(home), ACCOUNTS_DIR);
+      if (recordedRefusalHolding(container)) throw new Error('Another account owns the accounts directory');
+    }
     mkdirIfMissing(accounts);
     if (!fs.lstatSync(accounts).isDirectory()) throw new Error('Expected a real accounts directory');
     const root = path.join(accounts, name);
@@ -1083,11 +1189,11 @@ export function createPrivateAccountRoot(home: string, name: string): void {
     }
     return;
   }
-  withAccountContainer(home, true, (dir, device) => {
+  withAccountContainer(home, true, (dir, device, mount) => {
     throwIfPastPathMax(dir, name);
     const root = path.join(dir, name);
     mkdirIfMissing(root);
-    pinAccountRoot(root, device);
+    pinAccountRoot(root, device, mount);
   });
 }
 
@@ -1118,7 +1224,8 @@ export function tightenLegacyHome(legacyHome: string, { platform = process.platf
   if (platform === 'win32') return nothing;
   const tighten = (entry: string, flags: number, isRightType: (seen: fs.Stats) => boolean): Ownership | null => {
     try {
-      return chmodOwnEntry(entry, flags, (seen) => (isRightType(seen) ? stripGroupAndOther(seen.mode) : null)).ownership;
+      return chmodOwnEntry(entry, flags, (seen) => (isRightType(seen) ? stripGroupAndOther(seen.mode) : null),
+        flags === fs.constants.O_DIRECTORY ? (fd) => invalidateMarkers(fd, entry, HARD_LINKS_CUT_MARKER, platform) : undefined).ownership;
     } catch (err) {
       // Absent, a link (ELOOP), or not a folder (ENOTDIR): nothing to tighten.
       if (['ENOENT', 'ELOOP', 'ENOTDIR'].includes(errorCode(err) ?? '')) return null;
@@ -1228,7 +1335,7 @@ export type OwnFileRead =
  * administrator's link by its resolution (`resolveRootsLink`): kept, it is
  * opened, following the link, and read only when the descriptor is the entry
  * the resolution reached; passed over, it is `roots-unreadable`; refused, it
- * is `another-owner`, with a warning that gives the chown command and says to
+ * is `another-owner`, with a warning that gives recovery advice and says to
  * delete the link (`warnRootsLeftover`). A link there that leads to a folder,
  * or to anything else but a regular file, is refused as a link, so the import
  * goes on; so is the user's own link the kernel can't follow to the end, and
@@ -1378,24 +1485,17 @@ function readThroughLink(file: string, judge: (opened: fs.BigIntStats) => 'read'
   }
 }
 
-/* The command that makes everything in `~/.anton` the user's, wherever a
- * warning or a refusal names it. The trailing slash makes chown follow a
- * `~/.anton` that is a link, which `chown -R` would otherwise change alone.
- * anton and cowork-server print the same command. */
-const CHOWN_ANTON_HOME = 'sudo chown -R "$USER" ~/.anton/';
-
 /* The warning for root's leftover at `file`, directly in the legacy
  * `~/.anton`, that a reader did not read: one it passed over (`roots-unread`),
  * a file of root's the user can't read or whose group or others can write
  * it, or root's or an administrator's link that leads to such an entry, to
  * no file, or nowhere (`resolveRootsLink`), and root's or
- * an administrator's link it refused (`roots-link-refused`), which the user
- * can delete once the chown has made the folder that holds it theirs. */
+ * an administrator's link it refused (`roots-link-refused`), which may require administrator help. */
 function warnRootsLeftover(file: string, taken: 'roots-unread' | 'roots-link-refused'): void {
   if (taken === 'roots-unread') {
-    diagnostic(LOGGER, 'WARNING', 'private_files_did_not_read_a_leftover_root_owns_in_the_legacy_home', `[private-files] did not read an entry in ~/.anton that root or an administrator owns, as running anton with sudo can leave one, since you can’t read it or what it leads to, its group or others can write it, or it leads to no file; ${CHOWN_ANTON_HOME} makes it yours`, { entry: path.basename(file) });
+    diagnostic(LOGGER, 'WARNING', 'private_files_did_not_read_a_leftover_root_owns_in_the_legacy_home', `[private-files] did not read an entry in ~/.anton that root or an administrator owns, as running anton with sudo can leave one, since you can’t read it or what it leads to, its group or others can write it, or it leads to no file. Ask an administrator to check this entry before replacing it`, { entry: path.basename(file) });
   } else {
-    diagnostic(LOGGER, 'WARNING', 'private_files_did_not_read_a_link_root_owns_in_the_legacy_home', `[private-files] did not read a link in ~/.anton that root or an administrator owns, since it leads through a folder another account can write, or to another account’s entry; run ${CHOWN_ANTON_HOME}, then delete the link`, { entry: path.basename(file) });
+    diagnostic(LOGGER, 'WARNING', 'private_files_did_not_read_a_link_root_owns_in_the_legacy_home', `[private-files] did not read a link in ~/.anton that root or an administrator owns, since it leads through a folder another account can write, or to another account’s entry. Ask an administrator to remove the link without following it`, { entry: path.basename(file) });
   }
 }
 
@@ -1472,7 +1572,7 @@ let ownerReadsUnavailable = false;
  * for stays unread (`OwnerUnread`). A whoami or PowerShell run past its own
  * time limit, as on a machine too busy to answer either in time, counts as
  * transient too: execFileSync reports it as `ETIMEDOUT`. Only a run Windows
- * refuses, as where AppLocker blocks PowerShell, one that gives no answer, or
+ * refuses, as where AppLocker blocks PowerShell, or
  * a language mode the owner read can't run in means they can't, and that
  * holds for the rest of the process, with one warning that says what it
  * means and what to do. */
@@ -1481,10 +1581,10 @@ function ownerReadsCannotRun(): boolean {
   try {
     readUserSidSync();
     const mode = runPowerShellSync(LANGUAGE_MODE_SCRIPT, {}, POWERSHELL_LIMITS).trim();
-    if (mode === 'FullLanguage' || mode === 'ConstrainedLanguage') return false;
+    if (mode !== 'NoLanguage' && mode !== 'RestrictedLanguage') return false;
   } catch (err) {
-    if (errorCode(err) === 'ETIMEDOUT' || ranOutOfTime(err)) return false;
-    /* whoami or PowerShell did not run, or did not answer. */
+    // AppLocker policy rejection is persistent. Other errors can be temporary.
+    if (errorCode(err) !== 'EACCES' && errorCode(err) !== 'EPERM') return false;
   }
   ownerReadsUnavailable = true;
   diagnostic(LOGGER, 'WARNING', 'private_files_uses_homes_outside_the_profile_as_they_are_where_windows_wont_run_the_owner_read', '[private-files] Windows does not let Cowork run its owner check, as where AppLocker blocks PowerShell, so Cowork uses a Cowork home outside your user profile as it is, and another account may be able to read and change it. Keep the Cowork home inside your user profile, or ask your administrator to allow Windows PowerShell');
@@ -1584,7 +1684,7 @@ function rootsLeftoverInAntonHomeSync(file: string, named: fs.BigIntStats, opene
  * name counts by its resolution, as anton and cowork-server read them
  * (`rootsLeftoverInAntonHomeSync`). A leftover of root's it doesn't take,
  * the kernel's refusal to open it included, reads as none, with a warning
- * that gives the chown command (`warnRootsLeftover`). Before any lookup of
+ * that gives recovery advice (`warnRootsLeftover`). Before any lookup of
  * `file`, a file at or below the top of a FUSE mount another account made,
  * on Linux, by the mount table, and a file in a home this process refused,
  * on Windows one outside the profile that another account owns, reads as
@@ -1602,9 +1702,8 @@ function rootsLeftoverInAntonHomeSync(file: string, named: fs.BigIntStats, opene
  * account's, and refuses the home (`walkHomeOnWindows`). Once that walk has
  * checked the home in this process, or found its marker counting, a file it
  * found is not the user's is skipped while its name still holds that same
- * entry. Until then, as at a launch's token load, which runs before the boot
- * step, or while the boot goes on past its wait for the list, a file there is
- * read only once its own owner read accepts it (`readOwnerCheckedFileSync`):
+ * entry. Boot waits for the active home before loading tokens. Any direct
+ * read before the walk checks the file's owner (`readOwnerCheckedFileSync`):
  * the home may still be as open as an older build left it. A file whose owner
  * read fails while PowerShell itself runs, as one past its time limit does,
  * may be the user's own, so it throws `OwnerUnread` rather than read as none:
@@ -1729,7 +1828,7 @@ function readOwnerCheckedFileSync(file: string, named: string): Buffer | null {
       }
       // As a volume with no access lists, once the owner read can't run here at all.
       if (read === 'unread' && ownerReadsCannotRun()) return fs.readFileSync(fd);
-      ownersReadBeforeWalk.set(named, { identity, read });
+      if (read !== 'unread') ownersReadBeforeWalk.set(named, { identity, read });
     }
     if (read === 'accepted') return fs.readFileSync(fd);
     if (read === 'refused') {
@@ -1799,8 +1898,7 @@ export const HARD_LINKS_CUT_MARKER = '.hard-links-cut';
  * root: the home, an account root, or an organization root. */
 const CODING_DIR = 'coding';
 
-/* What a folder is to the pass. `checkouts` is a folder whose modes the pass
- * leaves as they are, cutting only files another account may have hard-linked.
+/* The role of a folder visited by a pass. Checkout containers are pinned but never entered.
  * `private-tree` is a repository's `.claude-mindshub/config` or a folder below
  * it: its files get the same cut, and the folder itself keeps only its
  * owner's bits (`closeFolder`). `legacy-anton` is the legacy `~/.anton` or a
@@ -1808,11 +1906,10 @@ const CODING_DIR = 'coding';
  * inode, which keeps the owner's bits (`rewriteAsSingleName`), as anton's own
  * walk of that folder gives it, behind the marker both share, and every other
  * mode stays as it is. */
-type FolderRole = 'store-root' | 'store-container' | 'projects' | 'project' | 'mindshub' | 'checkouts' | 'private-tree' | 'legacy-anton' | 'plain';
+type FolderRole = 'store-root' | 'store-container' | 'projects' | 'project' | 'mindshub' | 'private-tree' | 'legacy-anton' | 'plain';
 
 function childRole(parent: FolderRole, name: string): FolderRole {
-  if (parent === 'checkouts' || parent === 'private-tree' || parent === 'legacy-anton') return parent;
-  if (parent === 'store-root' && name === CODING_DIR) return 'checkouts';
+  if (parent === 'private-tree' || parent === 'legacy-anton') return parent;
   if (parent === 'store-root' && (name === ACCOUNTS_DIR || name === ORGS_DIR)) return 'store-container';
   if (parent === 'store-container') return 'store-root';
   if (parent === 'store-root' && name === 'projects') return 'projects';
@@ -1948,7 +2045,7 @@ function wantedMode(role: FolderRole, name: string, seen: fs.BigIntStats, hardLi
   const current = Number(seen.mode) & MODE_BITS;
   if (role === 'legacy-anton') return null;
   // A `private-tree` folder is closed once it is open for its listing (`closeFolder`).
-  if (role === 'checkouts' || role === 'private-tree') return isForeignHardLinkCandidate(seen, hardLinksProtected) ? stripGroupAndOther(current) : null;
+  if (role === 'private-tree') return isForeignHardLinkCandidate(seen, hardLinksProtected) ? stripGroupAndOther(current) : null;
   if (isOwnHardLink(seen, hardLinksProtected)) return null;
   if (seen.isDirectory() && holdsCheckouts(role, name)) return PRIVATE_DIR_MODE;
   return stripGroupAndOther(current);
@@ -1958,7 +2055,7 @@ function wantedMode(role: FolderRole, name: string, seen: fs.BigIntStats, hardLi
  *  is refused (`checkPrivateTreeOnce`), or the first entry another account
  *  owns in a Cowork home (`tightenHomeOnce`). */
 export interface RefusedEntry {
-  refusal: Extract<PrivateFolderRefusal, 'link' | 'another-owner' | 'owner-unreadable' | 'unlistable' | 'access-list' | 'another-owner-in-home' | 'cannot-remove-shared-folder' | 'others-fuse-mount'>;
+  refusal: Extract<PrivateFolderRefusal, 'link' | 'another-owner' | 'owner-unreadable' | 'unlistable' | 'access-list' | 'another-owner-in-home' | 'external-link-unchecked' | 'cannot-remove-shared-folder' | 'others-fuse-mount'>;
   entry: string;
 }
 
@@ -2042,6 +2139,7 @@ type UncheckedEntries =
  * and the entry it hit. Each
  * names an entry by its path under the pass's real root, `root`. */
 interface PassRun {
+  external: ExternalBudget;
   platform: NodeJS.Platform;
   uid: bigint;
   dev: bigint;
@@ -2060,7 +2158,7 @@ interface PassRun {
   takesRootsEntries: boolean;
   /* The entries root or an administrator owns that the pass passed over,
    * which no other account can write, and which it names in a warning with
-   * the chown command (`rootMadeAt`). */
+   * recovery advice (`rootMadeAt`). */
   rootsUnread: string[];
   /* The account directory, read at most once, when a root link's resolution
    * or an administrator's link needs it (`directoryOnce`). */
@@ -2077,22 +2175,6 @@ interface PassRun {
   skipped: number;
   failures: number;
   firstFailure: { err: unknown; entry: string } | null;
-  /* While the home pass visits every entry outside the checkouts folders and
-   * the home's `uv`, it leaves the checkouts folders in `deferred`, and enters
-   * them once it has judged `uv` (`walkPassTree`). */
-  deferring: boolean;
-  deferred: DeferredFolder[];
-}
-
-/* A folder the home pass enters only once it has visited every other entry
- * and judged the home's `uv`: `coding` under a store root. `logical` is its
- * path under the pass's real root; `seen` is what the pass's lstat read, and
- * `mode` the mode the pass left it at. */
-interface DeferredFolder {
-  logical: string;
-  seen: fs.BigIntStats;
-  mode: number;
-  role: FolderRole;
 }
 
 /* An entry root made is one the home pass takes as the user's (`rootMade`),
@@ -2130,7 +2212,7 @@ function usersAccess(seen: fs.BigIntStats): number {
  * - `passed-over`: a folder the user can't both list and search, or such a
  *   file the user can't read, or that its group or others can write (`sudo`
  *   makes 0644 or 0600 files, so this costs nothing legitimate). It is left
- *   as it is and named in a warning that gives the chown command, as anton's
+ *   as it is and named in a warning that gives recovery advice, as anton's
  *   `_root_made` leaves one in `~/.anton`, where nothing reads it. The
  *   sidecar reads a Cowork home's entries by their path, so the home pass
  *   takes such a file another account can write as another account's
@@ -2185,7 +2267,7 @@ function kernelLetsReadSync(entry: string, folder: boolean): boolean {
  *   compares with what it opened. A folder there that sits outside the folder
  *   a pass walks counts only by everything below it (`judgeFolderOutside`).
  * - `passed-over`: the `~/.anton` readers read nothing through it, and it is
- *   named with the chown command. `reason` says why: the entry it resolves to
+ *   named with recovery advice. `reason` says why: the entry it resolves to
  *   is root's or an administrator's and is neither a regular file nor a folder
  *   (`not-a-file-or-folder`), or its group or others can write it
  *   (`writable`), each with that entry's real path in `entry` and its lstat
@@ -2391,7 +2473,19 @@ function isOutsideFolder(inside: string, entry: string): boolean {
  * account made, in that folder and outside it (`MountsBelow.othersFuse`),
  * which a look below a link of root's takes as that account's entries
  * without looking at them, with the platform whose mount table named them. */
+interface ExternalBudget {
+  entries: number;
+  milliseconds: number;
+}
+
+/* One budget per walk, shared by all directory aliases. Count only the time
+ * spent checking aliases, not the ordinary walk of a large home. */
+function externalBudget(): ExternalBudget {
+  return { entries: 20_000, milliseconds: 5_000 };
+}
+
 interface WalkedFolder {
+  external: ExternalBudget;
   root: string;
   unwalked: (name: string) => boolean;
   othersFuse: OthersFuse;
@@ -2430,45 +2524,28 @@ async function folderWalkLeaves(reached: { entry: string; seen: fs.BigIntStats }
  * (`judgeFolderOutside`): `exposed`, with why, at the first entry another
  * account can write; `unread` when nothing it read was exposed but it could
  * not read all of it; or `kept`. */
-type FolderOutside = { kind: 'kept' } | { kind: 'unread' } | { kind: 'exposed'; reason: ExposureReason };
+type FolderOutside = { kind: 'unchecked' } | { kind: 'kept' } | { kind: 'unread' } | { kind: 'exposed'; reason: ExposureReason };
 
-/* How the folder at the real path `top`, which lstat read as `seen`, is
- * taken by everything below it, where a link of root's or an administrator's
- * leads to it from inside the folder `walked` walks, but that walk leaves it
- * (`walkLeaves`, `judgeRootsLink`), as anton's `_judge_folder_outside` takes
- * one (anton/utils/private_dir.py): the sidecar, anton and a tool
- * environment read what it holds by its path, and no walk follows the link
- * to check it. Each folder it lists, the user's own included, must be one no
- * other account can write (the proven-exposure test, `exposureWith`), since
- * such an account could add an entry after the look. Each other entry there
- * counts as the user's when it is the user's own, whatever its mode, as when
- * the link leads to it (`finalOfLink`) and as anton's `_link_end_taken` takes
- * it, and must otherwise be one another account neither owns nor can write.
- * The top of a FUSE mount another account made (`WalkedFolder.othersFuse`)
- * counts as that account's entry, with no look at it, whatever its daemon
- * would answer, and so does a name in a folder that holds such a top as an
- * entry whose listing leaves open which entry a lookup of it finds
- * (`othersFuseMayAnswer`). So does one the table names so, at
- * the name the look reached, when it is read again for a mount top found
- * below a folder there (`isOthersFuseTopNow`), as one made since the first
- * read. Each link there is resolved (`resolveRootsLink`) and taken by the
- * entry it reaches, as the link was, and a folder it reaches that the walk
- * leaves, by its name on disk (`folderWalkLeaves`), is looked into too, one
- * it passes over for a write bit no other account can use included. The
- * first entry that fails decides (`exposed`), so a look into a large tree
- * stops there. A folder or an entry it can't read, or a link there it passes
- * over, is `unread`: nothing shows whether another account can write it, or
- * the link counts as passed over. Each folder is listed once, by its device
- * and inode. What the walk covers is never listed: in `walked.root` itself,
- * which a link that climbs above it reaches, it reads only the names the walk
- * never enters, so it neither walks the home nor judges the user's entries
- * there before the pass has tightened them. Rejects on any other error, such
- * as EIO. */
+/* A directly linked vault or library is part of the data that will be
+ * consumed. Verify that target only. Never enumerate an ancestor of the home
+ * or follow a second directory link into an unrelated tree. A limit is an
+ * incomplete check, not evidence that a tool environment should be removed. */
 async function judgeFolderOutside(top: string, seen: fs.BigIntStats, walked: WalkedFolder, uid: bigint, directory: DirectoryOnce): Promise<FolderOutside> {
+  if (top !== walked.root && isInsideFolder(top, walked.root)) return { kind: 'unchecked' };
+  const start = performance.now();
+  try {
+    return await checkLinkedDirectory(top, seen, walked, uid, directory, start + walked.external.milliseconds);
+  } finally {
+    walked.external.milliseconds -= performance.now() - start;
+  }
+}
+
+async function checkLinkedDirectory(top: string, seen: fs.BigIntStats, walked: WalkedFolder, uid: bigint, directory: DirectoryOnce, deadline: number): Promise<FolderOutside> {
   const pending = [{ folder: top, seen }];
   const listed = new Set<string>();
   let unread = false;
   for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+    if (performance.now() >= deadline || --walked.external.entries < 0) return { kind: 'unchecked' };
     const { folder } = next;
     const id = `${next.seen.dev}:${next.seen.ino}`;
     if (listed.has(id)) continue;
@@ -2485,7 +2562,10 @@ async function judgeFolderOutside(top: string, seen: fs.BigIntStats, walked: Wal
       continue;
     }
     if (folder === walked.root) names = names.filter(walked.unwalked);
+    walked.external.entries -= names.length;
+    if (walked.external.entries < 0) return { kind: 'unchecked' };
     for (const name of names.sort()) {
+      if (performance.now() >= deadline) return { kind: 'unchecked' };
       const entry = path.join(folder, name);
       // That account's daemon would answer the lstat as it likes.
       if (await othersFuseMayAnswer(walked.othersFuse, folder, name)) return { kind: 'exposed', reason: 'another-owner' };
@@ -2516,7 +2596,10 @@ async function judgeFolderOutside(top: string, seen: fs.BigIntStats, walked: Wal
       // A folder passed over for a write bit no other account can use is read through it too.
       if ('seen' in taken) {
         const leaves = await folderWalkLeaves(taken, walked);
-        if (leaves !== null) pending.push({ folder: leaves, seen: taken.seen });
+        if (leaves !== null) {
+          if (isOutsideFolder(top, leaves) && isOutsideFolder(walked.root, leaves)) return { kind: 'unchecked' };
+          pending.push({ folder: leaves, seen: taken.seen });
+        }
       }
     }
   }
@@ -2575,8 +2658,14 @@ async function rootMadeAt(entry: string, folder: string, seen: fs.BigIntStats, r
   if (made === 'passed-over' && seen.isFile() && (await exposureWith(seen, run.uid, run.directory)) !== null) return 'not-root-made';
   if (made !== 'kept') return made;
   if (!seen.isSymbolicLink()) return (await kernelLetsRead(entry, seen.isDirectory())) ? 'kept' : 'passed-over';
-  const walked: WalkedFolder = { root: run.root, unwalked: unwalkedInHome, othersFuse: run.othersFuse, platform: run.platform };
+  const walked: WalkedFolder = { external: run.external, root: run.root, unwalked: unwalkedInHome, othersFuse: run.othersFuse, platform: run.platform };
   const judged = await judgeRootsLink(await resolveRootsLink(entry, folder, run.uid, run.directory, run.othersFuse), walked, run.uid, run.directory);
+  if (judged.kind === 'unchecked') {
+    const link = path.join(folder, path.basename(entry));
+    run.firstUnchecked ??= { refusal: 'external-link-unchecked', entry: link };
+    if (run.home) recordStartRefusal(run.root, (hold) => { hold.foreignEntries ??= new PrivateFolderError('external-link-unchecked', link); });
+    return 'passed-over';
+  }
   if (judged.kind === 'exposed') return 'not-root-made';
   return judged.kind === 'kept' ? 'kept' : 'passed-over';
 }
@@ -2697,8 +2786,7 @@ function recordFailure(run: PassRun, err: unknown, entry: string): void {
  * enters the home's `.moved-aside` or a `uv` it moved out of the way when
  * they are the user's (`unwalkedInHome`; another account's is named as any
  * other), leaves the home's `uv` to its own judgment
- * (`walkToolEnvironment`), and, while `run.deferring`, leaves the checkouts
- * folders to be entered later (`DeferredFolder`). */
+ * (`walkToolEnvironment`), and, pins checkout containers without entering them. */
 async function walkFolder(handle: fs.promises.FileHandle, logical: string, role: FolderRole, run: PassRun): Promise<void> {
   const anchor = openDirectoryPath(handle.fd, logical);
   for (const name of await fs.promises.readdir(anchor)) {
@@ -2762,9 +2850,8 @@ async function visitEntry(anchor: string, logical: string, name: string, role: F
         mode = wanted;
       }
     }
-    if (seen.isDirectory() && !(role === 'mindshub' && name === 'tasks')) {
-      if (run.deferring && role === 'store-root' && name === CODING_DIR) run.deferred.push({ logical: logicalEntry, seen, mode, role: childRole(role, name) });
-      else await enterFolder(entry, logicalEntry, seen, mode, childRole(role, name), run);
+    if (seen.isDirectory() && !holdsCheckouts(role, name)) {
+      await enterFolder(entry, logicalEntry, seen, mode, childRole(role, name), run);
     }
   } catch (err) {
     recordFailure(run, err, logicalEntry);
@@ -2933,7 +3020,11 @@ async function filesKeepModes(folder: string): Promise<boolean> {
  * has no O_NOFOLLOW on Windows, so there the open follows a link. Before
  * macOS 27, a name the kernel would cut short or refuse in its `/.vol` path
  * is no marker (`throwIfPastPathMax`): one cut short would read another name. */
-async function isOwnMarker(file: string, { uid, checkModes }: MarkerOwner): Promise<boolean> {
+async function isOwnMarker(file: string, owner: MarkerOwner): Promise<boolean> {
+  return checkMarker(file, owner, 'read');
+}
+
+async function checkMarker(file: string, { uid, checkModes }: MarkerOwner, action: 'read' | 'invalidate'): Promise<boolean> {
   let named: fs.BigIntStats;
   try {
     throwIfPastPathMax(path.dirname(file), path.basename(file));
@@ -2952,7 +3043,7 @@ async function isOwnMarker(file: string, { uid, checkModes }: MarkerOwner): Prom
   try {
     const seen = await handle.stat({ bigint: true });
     if (seen.dev !== named.dev || seen.ino !== named.ino) return false;
-    if (!seen.isFile() || seen.nlink !== 1n || seen.size > BigInt(MARKER_MAX_BYTES)) return false;
+    if (!seen.isFile() || (action === 'read' && seen.nlink !== 1n) || seen.size > BigInt(MARKER_MAX_BYTES)) return false;
     if (uid !== null && seen.uid !== uid) return false;
     const { bytesRead, buffer } = await handle.read(Buffer.alloc(MARKER_MAX_BYTES), 0, MARKER_MAX_BYTES, 0);
     if (!isMarkerBody(buffer.subarray(0, bytesRead).toString('utf8'))) return false;
@@ -2961,6 +3052,14 @@ async function isOwnMarker(file: string, { uid, checkModes }: MarkerOwner): Prom
     return false;
   } finally {
     await handle.close();
+  }
+  if (action === 'invalidate') {
+    // Do not let a hard-link split or chmod promote an invalid receipt to a
+    // valid one. Unlink just this reserved name and leave any other name alone.
+    const current = await fs.promises.lstat(file, { bigint: true });
+    if (current.dev !== named.dev || current.ino !== named.ino) throw new ChangedWhileChecked(file);
+    await fs.promises.unlink(file);
+    return true;
   }
   return !checkModes || !groupOrOther || !(await filesKeepModes(path.dirname(file)));
 }
@@ -3038,8 +3137,8 @@ async function writeMarker(anchor: string, marker: string, owner: MarkerOwner): 
   throw new Error('Another entry holds every marker name');
 }
 
-/* A one-time pass. `home`: the home pass, which leaves the checkouts folders
- * and the home's `uv` for last (`walkPassTree`), removes the tool environment
+/* A one-time pass. `home`: the home pass, which skips checkouts and leaves
+ * the home's `uv` for last (`walkPassTree`), removes the tool environment
  * there when others could write it and the OTA UI cache, and never enters
  * `.moved-aside`. `takesRootsEntries`: the pass takes an entry root made as
  * the user's, and a link of root's or an administrator's by its resolution,
@@ -3069,6 +3168,7 @@ async function runOncePass(
   { ignoreMarker = false, compareOwners = true, platform = process.platform }: { ignoreMarker?: boolean; compareOwners?: boolean } & PlatformOption = {},
 ): Promise<OncePassResult> {
   const run: PassRun = {
+    external: externalBudget(),
     platform,
     uid: 0n,
     dev: 0n,
@@ -3090,8 +3190,6 @@ async function runOncePass(
     skipped: 0,
     failures: 0,
     firstFailure: null,
-    deferring: false,
-    deferred: [],
   };
   const incomplete = (failure: CheckFailure, err: unknown): OncePassResult => {
     diagnostic(LOGGER, 'WARNING', pass.incompleteEvent, '[private-files] could not finish a one-time pass; it runs again next launch', { count: run.failures }, err);
@@ -3120,6 +3218,15 @@ async function runOncePass(
     ({ mountPoints: run.mountPoints, othersFuse: run.othersFuse } = await linuxMountsBelow(root, platform, run.directory));
     if (pass.home && (await run.othersFuse.has(root))) return refuseHomeOnOthersFuse({ top: root, mount: true });
     if (pass.home) await nameOthersFuseInHome(run);
+    // Neither accepted name can become evidence of success while this walk
+    // is still in progress. Keep unrelated files and other owners' entries.
+    let discarded = false;
+    for (const name of markerNames(pass.marker)) {
+      const logical = path.join(root, name);
+      if (run.mountPoints.has(logical) || await run.othersFuse.has(logical)) continue;
+      if (await checkMarker(path.join(anchor, name), markerOwner, 'invalidate')) discarded = true;
+    }
+    if (discarded) await rootHandle.sync();
     run.hardLinksProtected = await hardLinksAreProtected();
     // This pass judges the home's `uv` afresh, unless the start is judging it now.
     if (pass.home && toolEnvironmentJudgments.get(root)?.made) toolEnvironmentJudgments.delete(root);
@@ -3141,7 +3248,7 @@ async function runOncePass(
       logForeignEntries(run.foreign, root);
       return { kind: 'refused', refusal: 'another-owner-in-home', entry: refusal.entry, named: refusal.named };
     }
-    if (run.firstUnchecked !== null && pass.uncheckedEntries.kind === 'refuse') {
+    if (run.firstUnchecked !== null && (pass.uncheckedEntries.kind === 'refuse' || run.firstUnchecked.refusal === 'external-link-unchecked')) {
       const entry = underDir(run.firstUnchecked.entry);
       return run.firstUnchecked.refusal === 'others-fuse-mount' ? othersFuseTopRefused(entry) : { kind: 'refused', refusal: run.firstUnchecked.refusal, entry };
     }
@@ -3153,12 +3260,10 @@ async function runOncePass(
       diagnostic(LOGGER, 'WARNING', pass.skippedEvent, '[private-files] left some entries as they are; the folders above them are private', { count: run.skipped });
     }
     if (run.rootsUnread.length > 0) {
-      // The command names the home's own folder, with a trailing slash, so chown follows a home that is a link.
       // A file of root's that another account could write may still be read by the sidecar, so the warning claims nothing about readers.
-      diagnostic(LOGGER, 'WARNING', 'private_files_left_entries_root_owns_that_the_user_cannot_read', '[private-files] left entries root or an administrator owns as they are, since they don’t count as yours: you can’t read them or what they lead to, a group only you and administrators are in can write them or what they lead to, or they lead to no file or to one that is neither a file nor a folder; the command in this entry makes them yours', {
+      diagnostic(LOGGER, 'WARNING', 'private_files_left_entries_root_owns_that_the_user_cannot_read', '[private-files] left entries root or an administrator owns as they are, since they don’t count as yours: you can’t read them or what they lead to, a group only you and administrators are in can write them or what they lead to, or they lead to no file or to one that is neither a file nor a folder. Ask an administrator to check the listed entries', {
         count: run.rootsUnread.length,
         entries: run.rootsUnread.slice(0, NAMED_ENTRIES_CAP).map((entry) => path.relative(root, entry)),
-        command: `sudo chown -R "$USER" "${dir}${path.sep}"`,
       });
     }
     if (run.firstUnchecked !== null && pass.uncheckedEntries.kind === 'unmarked') {
@@ -3255,31 +3360,13 @@ function othersFuseInHome(root: string, mountPoint: string): boolean {
  * the OTA UI cache (`checkServableSlot` in ui-updater.ts), refuse the home from
  * then on.
  * Then it judges `uv` and moves it away or walks it (`walkToolEnvironment`),
- * removes the OTA UI cache (`discardUiCache`), and enters the checkouts
- * folders last. */
+ * and removes the OTA UI cache (`discardUiCache`). */
 async function walkPassTree(rootHandle: fs.promises.FileHandle, root: string, pass: OncePass, run: PassRun): Promise<void> {
-  run.deferring = run.home;
   await walkFolder(rootHandle, root, pass.role, run);
-  run.deferring = false;
   if (!run.home) return;
   if (run.foreign.length > 0) recordForeignEntries(root, foreignEntriesRefusal(run.foreign, { mounts: run.othersMounts }));
   await walkToolEnvironment(rootHandle, root, run);
   await discardUiCache(rootHandle, root, run);
-  await enterDeferred(run);
-}
-
-/* Enters each folder the home pass left (`DeferredFolder`), by its path under
- * the real root. The open never follows a link at its name and must find the
- * folder the pass's lstat saw (`enterFolder`), so a folder swapped since
- * counts as a failure of the pass. */
-async function enterDeferred(run: PassRun): Promise<void> {
-  for (const folder of run.deferred) {
-    try {
-      await enterFolder(folder.logical, folder.logical, folder.seen, folder.mode, folder.role, run);
-    } catch (err) {
-      recordFailure(run, err, folder.logical);
-    }
-  }
 }
 
 /* The mounts a pass or a judgment of a folder on Linux takes account of
@@ -3666,8 +3753,8 @@ function toolEnvironmentVerdict(home: string, platform: NodeJS.Platform): Promis
 }
 
 /* Where the home pass moves an exposed `uv` before it removes it: a folder in
- * the home named this, then the instant the move ran. Nothing reads it, and
- * the pass never enters it. */
+ * the home named this, then the instant the move ran and, where it can be
+ * read, the device and inode. Nothing reads it, and the pass never enters it. */
 const DISCARDED_TOOLS_PREFIX = '.cowork-discarded-uv-';
 
 /* Judges the home's `uv`, the sidecar's tool environment and its commands,
@@ -3715,21 +3802,30 @@ async function judgeToolEnvironment(home: string, platform: NodeJS.Platform): Pr
     throwIfPastPathMax(anchor, TOOLS_DIR);
     // Before any lookup of `uv`, which that account's daemon answers as it likes.
     const [othersMount] = await othersFuse.where((mountPoint) => mountPoint === logical || mountPoint.startsWith(logical + path.sep));
+    const source = path.join(anchor, TOOLS_DIR);
+    // Never ask another account's FUSE daemon for the identity of its mount.
+    const tools = await othersFuse.has(logical) ? undefined : await lstatIfPresent(source);
     let exposure: ProvenExposure;
     if (othersMount !== undefined) {
       exposure = { kind: 'exposed', entry: othersMount, reason: 'another-owner' };
     } else {
-      const tools = await lstatIfPresent(path.join(anchor, TOOLS_DIR));
       if (tools === undefined || tools.dev !== homeStat.dev || mountPoints.has(logical)) return { kind: 'kept' };
-      exposure = await provenExposure(path.join(anchor, TOOLS_DIR), { platform, named: logical, mountPoints, othersFuse, rootsEntries: 'root-made', uvLocks: { folders: UV_LOCKS_IN_A_HOME.folders.map((name) => path.join(logical, name)) } });
+      exposure = await provenExposure(source, { platform, named: logical, mountPoints, othersFuse, rootsEntries: 'root-made', uvLocks: { folders: UV_LOCKS_IN_A_HOME.folders.map((name) => path.join(logical, name)) } });
     }
     if (exposure.kind === 'not-proven') warnToolEnvironmentNotProven(home, exposure.entry);
     if (exposure.kind === 'modes-not-kept') warnModesNotKept(logical, 'modes_not_kept');
     if (exposure.kind !== 'exposed') return { kind: 'kept' };
-    const discarded = `${DISCARDED_TOOLS_PREFIX}${new Date().toISOString().replace(/[-:]/g, '')}`;
+    const expected = tools && `${tools.dev}:${tools.ino}`;
+    const suffix = tools ? `-id-${tools.dev}-${tools.ino}` : '';
+    const discarded = `${DISCARDED_TOOLS_PREFIX}${new Date().toISOString().replace(/[-:]/g, '')}${suffix}`;
     try {
       throwIfPastPathMax(anchor, discarded);
-      await fs.promises.rename(path.join(anchor, TOOLS_DIR), path.join(anchor, discarded));
+      const target = path.join(anchor, discarded);
+      // A concurrent repair may have installed a replacement during the
+      // exposure check. Only remove the entry we actually judged.
+      if (expected && entryIdentity(source) !== expected) throw new ChangedWhileChecked(logical);
+      await fs.promises.rename(source, target);
+      if (expected && entryIdentity(target) !== expected) throw new ChangedWhileChecked(logical);
     } catch (err) {
       diagnostic(LOGGER, 'WARNING', 'private_files_could_not_move_a_tool_environment_another_account_could_write', '[private-files] could not move the sidecar’s tool environment, which another account could write, out of the way; it stays as it is, and the sidecar won’t start from it', { entry: path.relative(home, exposure.entry), reason: exposure.reason }, err);
       return { kind: 'refused', refusal: new PrivateFolderError('cannot-remove-shared-folder', logical, { cause: err }) };
@@ -3739,6 +3835,7 @@ async function judgeToolEnvironment(home: string, platform: NodeJS.Platform): Pr
     return { kind: 'discarded' };
   } catch (err) {
     diagnostic(LOGGER, 'WARNING', 'private_files_could_not_check_a_tool_environment', '[private-files] could not check whether another account could write the sidecar’s tool environment; the sidecar won’t start from it until it can', err);
+    if (err instanceof PrivateFolderError && err.refusal === 'external-link-unchecked') return { kind: 'refused', refusal: err };
     return { kind: 'refused', refusal: new PrivateFolderError('tool-environment-unchecked', logical, { cause: err }) };
   } finally {
     await handle?.close();
@@ -3788,7 +3885,12 @@ async function removeDiscardedToolEnvironments(home: string): Promise<void> {
     const anchor = openDirectoryPath(handle.fd, real);
     for (const name of (await fs.promises.readdir(anchor)).filter((entry) => entry.startsWith(DISCARDED_TOOLS_PREFIX))) {
       throwIfPastPathMax(anchor, name);
-      if ((await lstatIfPresent(path.join(anchor, name)))?.uid !== uid) continue;
+      const entry = await lstatIfPresent(path.join(anchor, name));
+      if (!entry || entry.uid !== uid) continue;
+      // A different inode may have won the race at rename. Leave that
+      // replacement alone on later launches too. Older names have no id.
+      const expected = /-id-(\d+)-(\d+)$/.exec(name);
+      if (expected && (expected[1] !== String(entry.dev) || expected[2] !== String(entry.ino))) continue;
       await removeDiscardedToolEnvironment(handle, real, name, seen.dev);
     }
   } catch (err) {
@@ -3837,9 +3939,9 @@ async function walkToolEnvironment(rootHandle: fs.promises.FileHandle, root: str
  * `HomeHold`), for this launch only too, or null.
  */
 export async function toolEnvironmentRefusal(home: string, { platform = process.platform, limitMs }: PlatformOption & { limitMs: number }): Promise<PrivateFolderError | null> {
-  if (platform === 'win32') return toolEnvironmentRefusalOnWindows(home, limitMs);
-  const refusedHome = othersFuseRefusal(home, platform);
+  const refusedHome = refusalOfHome(home, { platform }) ?? holdOfHome(home)?.foreignEntries ?? null;
   if (refusedHome !== null) return refusedHome;
+  if (platform === 'win32') return toolEnvironmentRefusalOnWindows(home, limitMs);
   if (await homePassIsDone(home, { platform })) return null;
   let real: string;
   try {
@@ -3865,7 +3967,7 @@ async function toolEnvironmentRefusalOnWindows(home: string, limitMs: number): P
   }
   const due = toolEnvironmentWalks.get(real);
   if (due !== undefined && (await withinLimit(due.judged, limitMs)) === 'past-limit') return new PrivateFolderError('tool-environment-unchecked', path.join(real, TOOLS_DIR));
-  return holdOfHome(real)?.toolEnvironment ?? null;
+  return startRefusalOfHome(real, { platform: 'win32' });
 }
 
 /* What `promise` resolves to, or `past-limit` when `limitMs` passes first. */
@@ -3908,9 +4010,11 @@ async function discardUiCache(handle: fs.promises.FileHandle, root: string, run:
   if (run.foreign.some((entry) => entry === cache || entry.startsWith(cache + path.sep))) return;
   try {
     await removeOnHomeMount(handle, root, UI_CACHE_DIR, run.dev, await directoryMountId(handle.fd));
+    releaseUiCache(root);
   } catch (err) {
     recordFailure(run, err, cache);
-    if (errorCode(err) !== 'ENOENT') holdHome(root, (hold) => { hold.uiCacheHeld = true; });
+    if (errorCode(err) === 'ENOENT') releaseUiCache(root);
+    else holdUiCache(root);
   }
 }
 
@@ -4359,6 +4463,7 @@ interface ExposureJudgment {
 async function exposureOfRootsLink(entry: string, named: string, judgment: ExposureJudgment): Promise<ExposureReason | null> {
   const taken = await resolveRootsLink(entry, path.dirname(named), judgment.uid, judgment.directory, judgment.walked.othersFuse);
   const judged = await judgeRootsLink(taken, judgment.walked, judgment.uid, judgment.directory);
+  if (judged.kind === 'unchecked') throw new PrivateFolderError('external-link-unchecked', named);
   if (judged.kind === 'exposed') return judged.reason;
   if (judged.kind === 'unread') judgment.notProven ??= named;
   return null;
@@ -4496,7 +4601,7 @@ export async function provenExposure(entry: string, { platform = process.platfor
     rootsEntries,
     linksCount: true,
     uvLocks,
-    walked: { root: named, unwalked: ENTERS_EVERY_NAME, othersFuse, platform },
+    walked: { external: externalBudget(), root: named, unwalked: ENTERS_EVERY_NAME, othersFuse, platform },
     dev: seen.dev,
     mountPoints,
     hardLinksProtected: await hardLinksAreProtected(),
@@ -4566,7 +4671,7 @@ async function removeOpenScratchpadFolders(handle: fs.promises.FileHandle, root:
     rootsEntries: 'every-entry',
     linksCount: false,
     uvLocks: {},
-    walked: { root, unwalked: ENTERS_EVERY_NAME, othersFuse: run.othersFuse, platform: run.platform },
+    walked: { external: run.external, root, unwalked: ENTERS_EVERY_NAME, othersFuse: run.othersFuse, platform: run.platform },
     dev: run.dev,
     mountPoints: run.mountPoints,
     hardLinksProtected: run.hardLinksProtected,
@@ -4671,7 +4776,7 @@ const PRIVATE_TREE_CHECK: OncePass = {
  * can't read, by the bits or the kernel, a folder of root's the user can't
  * both list and search, and root's file its group can write whose group only
  * the user and the administrators are in, are left as they are and named in a
- * warning that gives the chown command for the home's folder. The sidecar
+ * warning that gives targeted recovery advice. The sidecar
  * reads the home's entries by their path, so root's file another account can
  * write (the proven-exposure test, `exposureWith`), as a 0666 one, counts as
  * another account's, and so does root's file or link that has a second name,
@@ -4715,8 +4820,7 @@ const PRIVATE_TREE_CHECK: OncePass = {
  *
  * The pass visits every entry outside the checkouts folders (`coding/` under
  * each store root) and `uv` first, then judges and removes or walks `uv`, then
- * removes the UI cache, and enters the checkouts folders last
- * (`walkPassTree`), which hold the most entries.
+ * removes the UI cache. It never enters a checkout container.
  *
  * The pass does not touch `home` itself: `pinPrivateDir` owns that.
  *
@@ -4760,7 +4864,7 @@ export async function tightenHomeOnce(home: string, { platform = process.platfor
  */
 export async function homePassIsDone(home: string, { platform = process.platform }: PlatformOption = {}): Promise<boolean> {
   if (platform === 'win32') return true;
-  if (othersFuseRefusal(home, platform) !== null) return false;
+  if (refusalOfHome(home, { platform }) !== null) return false;
   let handle: fs.promises.FileHandle;
   let real: string;
   try {
@@ -4771,7 +4875,7 @@ export async function homePassIsDone(home: string, { platform = process.platform
   }
   try {
     const uid = BigInt(currentUid());
-    if ((await handle.stat({ bigint: true })).uid !== uid) return true;
+    if ((await handle.stat({ bigint: true })).uid !== uid) return false;
     return await hasMarker(openDirectoryPath(handle.fd, real), HOME_PASS.marker, { uid, checkModes: true });
   } finally {
     await handle.close();
@@ -6732,7 +6836,7 @@ const whoamiPath = () => system32('whoami.exe');
 
 function runIcacls(args: string[]): Promise<void> {
   return new Promise((resolve, reject) => {
-    execFile(icaclsPath(), args, { windowsHide: true }, (err) => (err ? reject(err) : resolve()));
+    execFile(icaclsPath(), args, { windowsHide: true, timeout: 30_000, killSignal: 'SIGKILL' }, (err) => (err ? reject(err) : resolve()));
   });
 }
 
@@ -7361,13 +7465,27 @@ const VOLUME_ACLS_SCRIPT = [
 ].join('\n');
 
 /** Whether the volume that holds `dir` keeps access lists. FAT, exFAT and some
- *  shares keep none. Rejects when Windows can't say, and with the
- *  `constrained-language` refusal when PowerShell runs in a mode that refuses
- *  the question's Add-Type. */
+ *  shares keep none. Full Language reads the volume flag directly. In other
+ *  modes Get-Volume identifies known filesystems. An unknown result there
+ *  raises the `constrained-language` refusal. */
 export async function volumeKeepsAccessLists(dir: string): Promise<boolean> {
   const mode = (await runPowerShell(LANGUAGE_MODE_SCRIPT, {})).trim();
   if (!LANGUAGE_MODES.has(mode)) throw new Error('Windows did not report the PowerShell language mode');
-  if (mode !== 'FullLanguage') throw new PrivateFolderError('constrained-language', dir);
+  if (mode !== 'FullLanguage') {
+    // The Storage module does not need Add-Type. Only a positive identification
+    // of a filesystem without ACLs can relax the check.
+    try {
+      const fileSystem = (await runPowerShell(
+        'Get-Volume -FilePath $env:COWORK_PRIVATE_DIR -ErrorAction Stop | Select-Object -ExpandProperty FileSystemType',
+        { COWORK_PRIVATE_DIR: dir },
+      )).trim();
+      if (/^(?:FAT|FAT32|exFAT)$/i.test(fileSystem)) return false;
+      if (/^(?:NTFS|ReFS)$/i.test(fileSystem)) return true;
+    } catch {
+      // Unknown capability is a refusal, not a drive without ACLs.
+    }
+    throw new PrivateFolderError('constrained-language', dir);
+  }
   const answer = (await runPowerShell(VOLUME_ACLS_SCRIPT, { COWORK_PRIVATE_DIR: dir })).trim();
   if (answer !== 'True' && answer !== 'False') throw new Error('Windows did not report whether the volume keeps access lists');
   return answer === 'True';
@@ -7375,9 +7493,9 @@ export async function volumeKeepsAccessLists(dir: string): Promise<boolean> {
 
 /* After an access-list step failed: a volume that keeps no access lists has no
  * list and no owner to protect a folder with, so the folder is used as it is,
- * with the warning. A volume that keeps them, or one Windows can't answer for,
- * leaves the failure standing; under Constrained Language mode it becomes the
- * `constrained-language` refusal, which names that case. */
+ * with the warning. A volume that keeps them leaves the failure standing.
+ * If Get-Volume cannot identify the filesystem under Constrained Language,
+ * the `constrained-language` refusal explains the failed check. */
 async function usedWithoutAccessLists(dir: string): Promise<boolean> {
   let keeps: boolean;
   try {
@@ -7413,11 +7531,10 @@ function onNetworkShare(dir: string): boolean {
  * there does a probe decide (`probeOwnerOnWindows`). A local volume records
  * every owner unless it keeps no access lists at all, as FAT and exFAT keep
  * none (`usedWithoutAccessLists`); a probe there would let the account that
- * owns the folder decide. Constrained Language mode can't ask that. Under it,
- * an owner that reads as Everyone gets the `constrained-language` refusal,
- * which names that mode and such a drive: Windows reports Everyone as every
- * owner on a volume with no security, and no standard account can make
- * Everyone an NTFS folder's owner. Any other foreign owner stands. */
+ * owns the folder decide. If Get-Volume cannot identify the filesystem in
+ * Constrained Language mode, report the failed check for Everyone, the
+ * owner Windows reports on a volume with no security. Any other foreign
+ * owner still causes an ownership refusal. */
 async function recordsNoOwner(dir: string, owner: string): Promise<boolean> {
   if (onNetworkShare(dir)) {
     if ((await probeOwnerOnWindows(dir)) !== 'not-recorded') return false;
@@ -7898,7 +8015,7 @@ function aclIsOwnerOnly(dir: string, userSid: string): Promise<boolean> {
   }
   const saved = path.join(folder, 'acl');
   return new Promise((resolve) => {
-    execFile(icaclsPath(), [ownerReadPath(dir), '/save', saved, '/L', '/Q'], { windowsHide: true }, (err) => {
+    execFile(icaclsPath(), [ownerReadPath(dir), '/save', saved, '/L', '/Q'], { windowsHide: true, timeout: 30_000, killSignal: 'SIGKILL' }, (err) => {
       try {
         resolve(!err && sddlIsOwnerOnly(fs.readFileSync(saved).toString('utf16le'), userSid));
       } catch {
@@ -8054,7 +8171,7 @@ function isRegularFile(entry: string): boolean {
  * `access-list`. Each of `alsoRead` that
  * exists as a regular file has its owner read in the same run, and its verdict
  * is returned. */
-async function checkEntriesAfterList(dir: string, entries: readonly string[], alsoRead: readonly string[]): Promise<ReadonlyMap<string, OwnerVerdict>> {
+async function checkEntriesAfterList(dir: string, entries: readonly string[], alsoRead: readonly string[], beforeRepair: () => void): Promise<ReadonlyMap<string, OwnerVerdict>> {
   const made = entries.map((name) => path.join(dir, name));
   for (const entry of made) mkdirIfMissing(entry);
   const present = await presentEntries(dir, entries);
@@ -8070,7 +8187,18 @@ async function checkEntriesAfterList(dir: string, entries: readonly string[], al
     const verdicts = verdictsOf(owners);
     const refused = firstRefused(present, verdicts.slice(0, present.length));
     if (refused !== null) throw new PrivateFolderError(refused.refusal, refused.entry);
-    const unchanged = await removeGrantsToOthers(present.filter((entry) => owners.grantingOthers.has(entry)), [...present, ...files], owners);
+    const granting = present.filter((entry) => owners.grantingOthers.has(entry));
+    if (granting.length > 0) {
+      // An explicit grant on config can come back independently of its
+      // parent's ACL. Make both receipts unusable before removing the grant.
+      beforeRepair();
+      for (const [index, file] of files.entries()) {
+        if (verdicts[present.length + index] === 'accepted' && (await isOwnMarker(file, WINDOWS_MARKER))) {
+          fs.unlinkSync(file);
+        }
+      }
+    }
+    const unchanged = await removeGrantsToOthers(granting, [...present, ...files], owners);
     if (unchanged !== null) throw new PrivateFolderError('access-list', unchanged.entry, { cause: unchanged.err });
     files.forEach((file, index) => {
       const verdict = verdicts[present.length + index];
@@ -8089,6 +8217,8 @@ async function checkEntriesAfterList(dir: string, entries: readonly string[], al
 export interface WindowsListedFolder extends PinnedFolder {
   /** The verdict on each of `alsoRead` that exists, read once the list is on. */
   ownersAfterList: ReadonlyMap<string, OwnerVerdict>;
+  /** Publish the root receipt only once the dependent walk also succeeds. */
+  recordChecked?: () => void;
 }
 
 const USED_AS_IT_IS: WindowsListedFolder = { ownershipRecorded: false, closedThisRun: false, ownersAfterList: NOTHING_READ };
@@ -8117,7 +8247,7 @@ const USED_AS_IT_IS: WindowsListedFolder = { ownershipRecorded: false, closedThi
  *  import verifies the applied list before publishing any data. */
 export async function restrictToOwnerOnWindows(
   dir: string,
-  { platform = process.platform, entries = [], alsoRead = [], verifyList = false }: PlatformOption & { entries?: readonly string[]; alsoRead?: readonly string[]; verifyList?: boolean } = {},
+  { platform = process.platform, entries = [], alsoRead = [], verifyList = false, deferMarker = false }: PlatformOption & { entries?: readonly string[]; alsoRead?: readonly string[]; verifyList?: boolean; deferMarker?: boolean } = {},
 ): Promise<WindowsListedFolder> {
   if (platform !== 'win32') return { ownershipRecorded: true, closedThisRun: false, ownersAfterList: NOTHING_READ };
   const checked = [dir, ...(await presentEntries(dir, entries))];
@@ -8141,9 +8271,19 @@ export async function restrictToOwnerOnWindows(
   const refused = firstRefused(checked, verdicts.slice(0, checked.length));
   if (refused !== null) throw new PrivateFolderError(refused.refusal, refused.entry);
   const ownMarkers = markers.filter((_, index) => verdicts[checked.length + index] === 'accepted');
-  const applies = !(ownerOnlyMarkerMatches(dir, ownMarkers) && (await aclIsOwnerOnly(dir, owners.user)));
-  if (applies) {
+  // A concurrent repair can remove the receipt while icacls reads the
+  // newly private ACL. Its descendant checks might still be pending.
+  const stillChecked = () => ownerOnlyMarkerMatches(dir, ownMarkers);
+  const applies = !(stillChecked() && (await aclIsOwnerOnly(dir, owners.user)) && stillChecked());
+  let recordChecked: (() => void) | undefined;
+  const invalidate = () => {
+    if (recordChecked) return;
     const identity = folderIdentity(dir);
+    for (const marker of ownMarkers) if (isRegularFile(marker)) fs.unlinkSync(marker);
+    recordChecked = () => recordOwnerOnlyMarker(dir, identity);
+  };
+  if (applies) {
+    invalidate();
     try {
       await applyOwnerOnlyList(dir, owners.user);
     } catch (err) {
@@ -8151,9 +8291,13 @@ export async function restrictToOwnerOnWindows(
       throw new PrivateFolderError('access-list', dir, { cause: err });
     }
     if (verifyList && !(await aclIsOwnerOnly(dir, owners.user))) throw new PrivateFolderError('access-list', dir);
-    recordOwnerOnlyMarker(dir, identity);
   }
-  return { ownershipRecorded: true, closedThisRun: applies, ownersAfterList: await checkEntriesAfterList(dir, entries, alsoRead) };
+  const ownersAfterList = await checkEntriesAfterList(dir, entries, alsoRead, invalidate);
+  if (!recordChecked && !stillChecked()) throw new ChangedWhileChecked(dir);
+  const listed = { ownershipRecorded: true, closedThisRun: recordChecked !== undefined, ownersAfterList };
+  if (recordChecked && deferMarker) return { ...listed, recordChecked };
+  recordChecked?.();
+  return listed;
 }
 
 /** Give a Cowork home whose real path is outside the user's profile, such as
@@ -8190,15 +8334,15 @@ export async function restrictHomeOutsideProfile(
     return;
   }
   // Set before the first await, so the sidecar's start, which reads it, never runs ahead of it.
+  if (!beforeImport) holdUiCache(real);
   const verdictMade = beforeImport ? null : expectToolEnvironmentVerdict(real);
   try {
     let listed: WindowsListedFolder;
     try {
-      listed = await restrictToOwnerOnWindows(real, { platform, verifyList: beforeImport, alsoRead: beforeImport ? [] : homePassMarkers(real) });
+      listed = await restrictToOwnerOnWindows(real, { platform, verifyList: true, deferMarker: true, alsoRead: beforeImport ? [] : homePassMarkers(real) });
     } catch (err) {
-      if (err instanceof PrivateFolderError && err.refusal === 'another-owner' && err.entry === real) recordRefusedHome(real, err);
-      else if (!beforeImport && err instanceof PrivateFolderError && err.refusal === 'access-list' && ownerReadsCannotRun()) return;
-      else if (!beforeImport) toolEnvironmentUnjudgedOnWindows(real, err);
+      if (!beforeImport && err instanceof PrivateFolderError && err.refusal === 'access-list' && ownerReadsCannotRun()) return;
+      if (!beforeImport && !(err instanceof PrivateFolderError && err.refusal === 'another-owner')) toolEnvironmentUnjudgedOnWindows(real, err);
       throw err;
     }
     if (beforeImport && !listed.ownershipRecorded) throw new PrivateFolderError('access-list', real);
@@ -8207,6 +8351,13 @@ export async function restrictHomeOutsideProfile(
     if (!beforeImport || (listed.closedThisRun && homePassMarkers(real).some(isRegularFile))) {
       await walkHomeOnWindows(real, listed);
     }
+  } catch (err) {
+    if ((!beforeImport || (err instanceof PrivateFolderError && err.refusal === 'another-owner')) && !(err instanceof PrivateFolderError && err.refusal === 'another-owner-in-home')) {
+      const refusal = err instanceof PrivateFolderError ? err : new PrivateFolderError('access-list', real, { cause: err });
+      recordRefusedHome(real, refusal);
+      throw refusal;
+    }
+    throw err;
   } finally {
     verdictMade?.();
   }
@@ -8222,8 +8373,7 @@ function warnToolEnvironmentNotProven(home: string, entry: string, err?: unknown
 
 /* On Windows, a boot step that stops before its walk judges the home's `uv`,
  * as when the list apply or the listing of the home fails, leaves `uv`
- * unjudged, which is not proven either way: the sidecar's start goes on from
- * it, and this warns, naming `uv` when there is one, with `err`. The next
+ * unjudged. Its consumers remain blocked. Warn if `uv` exists. The next
  * launch walks again. */
 function toolEnvironmentUnjudgedOnWindows(home: string, err: unknown): void {
   const tools = path.join(home, TOOLS_DIR);
@@ -8276,9 +8426,7 @@ function homeWalkIncomplete(err: unknown): void {
  * PowerShell run reads the owner of every other entry listed, CLM-safe, with a
  * time limit that grows with the number of entries (`readWindowsOwners`), and
  * a second one reads the owner of each junction and symbolic link itself,
- * without following it (`readLinkOwners`) (`judgeOnWindows`); the checkouts
- * folders are listed and judged the same way last, so what the store roots
- * hold is judged first. Every entry that is not shown to be the user's is
+ * without following it (`readLinkOwners`) (`judgeOnWindows`). Every entry that is not shown to be the user's is
  * recorded by its identity, so a read of it reads as none while its name
  * still holds it (`readOwnFileSync`), and, for an account root, so that root
  * is refused (`createPrivateAccountRoot`), as POSIX's pin refuses one. Then:
@@ -8295,7 +8443,7 @@ function homeWalkIncomplete(err: unknown): void {
  * When it names any entry, those entries are recorded
  * (`recordForeignEntries`) as soon as the store roots are judged, so the
  * sidecar's start refuses the home when they are judged before it stops
- * waiting for the walk, and once the checkouts folders are judged too, the refusal
+ * waiting for the walk. The refusal
  * names every such entry, up to `NAMED_ENTRIES_CAP`, with their count, and this
  * rejects. The home's `.moved-aside`, where an earlier build moved such
  * entries, is judged itself but never entered. A walk that can't finish
@@ -8304,10 +8452,11 @@ function homeWalkIncomplete(err: unknown): void {
  * judged `uv`, so it also warns that `uv` stays unjudged
  * (`toolEnvironmentUnjudgedOnWindows`).
  */
-async function walkHomeOnWindows(home: string, { ownershipRecorded, closedThisRun, ownersAfterList }: WindowsListedFolder): Promise<void> {
+async function walkHomeOnWindows(home: string, { ownershipRecorded, closedThisRun, ownersAfterList, recordChecked }: WindowsListedFolder): Promise<void> {
   // A volume that records no owner reports the same one for every entry, and has no links.
   if (!ownershipRecorded || (!closedThisRun && (await windowsMarker(homePassMarkers(home), ownersAfterList, true)).kind === 'counts')) {
     homesWalked.add(home);
+    releaseUiCache(home);
     return;
   }
   const movedAside = path.join(home, MOVED_ASIDE_DIR);
@@ -8315,48 +8464,46 @@ async function walkHomeOnWindows(home: string, { ownershipRecorded, closedThisRu
   if (listing.kind !== 'listed') {
     const err = listing.kind === 'failed' ? listing.err : new PrivateFolderError(listing.refusal, listing.entry);
     toolEnvironmentUnjudgedOnWindows(home, err);
-    return homeWalkIncomplete(err);
+    homeWalkIncomplete(err);
+    throw new PrivateFolderError('access-list', home, { cause: err });
   }
   const walk: HomeWalkOnWindows = { home, foreign: [], failure: null };
 
+  let cleanupFailure: unknown;
   const discarded = [path.join(home, UI_CACHE_DIR)];
   const tools = await toolEnvironmentExposedOnWindows(home, listing);
   if (tools.exposed) discarded.unshift(path.join(home, TOOLS_DIR));
   for (const dir of discarded) {
     try {
       await discardOnWindows(dir, listing);
+      if (path.basename(dir) === UI_CACHE_DIR) releaseUiCache(home);
     } catch (err) {
-      walk.failure ??= err;
+      cleanupFailure ??= err;
       // The sidecar must not start from that `uv`, nor the window serve that cache, for the rest of this launch.
       if (path.basename(dir) === TOOLS_DIR) recordStartRefusal(home, (hold) => { hold.toolEnvironment = new PrivateFolderError('cannot-remove-shared-folder', dir, { cause: err }); });
       else holdHome(home, (hold) => { hold.uiCacheHeld = true; });
     }
   }
-  toolEnvironmentJudged(home);
   // What a removal that failed left is judged with the rest.
   const left = (entry: string) => !discarded.some((dir) => isInsideFolder(dir, entry)) || fs.lstatSync(entry, { throwIfNoEntry: false }) !== undefined;
   // A `uv` it kept is judged from the owner reads its judgment made, not read again.
   const keptToolsRead = tools.exposed ? null : tools.read;
   const elsewhere = (entry: string) => left(entry) && (keptToolsRead === null || !isInsideFolder(path.join(home, TOOLS_DIR), entry));
-  const judgedElsewhere = await judgeOnWindows(walk, listing.entries.filter(elsewhere), listing.unchecked.filter(({ entry }) => elsewhere(entry)), listing.onAnotherVolume);
-  const judgedTools = keptToolsRead === null || (await judgeOnWindows(walk, keptToolsRead.entries, keptToolsRead.unchecked, listing.onAnotherVolume, { known: keptToolsRead }));
-  const judged = judgedElsewhere && judgedTools;
-  if (walk.foreign.length > 0) recordForeignEntries(home, foreignEntriesRefusal(walk.foreign));
-  for (const checkouts of judged ? listing.entries.filter((entry) => isCheckoutsFolder(home, entry)) : []) {
-    // Another account's, or a link, or gone since.
-    if (walk.foreign.some((named) => isInsideFolder(named, checkouts)) || !(fs.lstatSync(checkouts, { throwIfNoEntry: false })?.isDirectory() ?? false)) continue;
-    const below = await listTreeOnWindows(checkouts, true, { collect: true });
-    if (below.kind !== 'listed') {
-      walk.failure ??= below.kind === 'failed' ? below.err : new PrivateFolderError(below.refusal, below.entry);
-      continue;
-    }
-    if (!(await judgeOnWindows(walk, below.entries, below.unchecked, below.onAnotherVolume, { inCheckouts: true }))) break;
+  await judgeOnWindows(walk, listing.entries.filter(elsewhere), listing.unchecked.filter(({ entry }) => elsewhere(entry)), listing.onAnotherVolume);
+  if (keptToolsRead !== null) await judgeOnWindows(walk, keptToolsRead.entries, keptToolsRead.unchecked, listing.onAnotherVolume, { known: keptToolsRead });
+  const foreign = walk.foreign.length > 0 ? recordForeignEntriesOnWindows(walk) : null;
+  // A failed inspection or repair also blocks metadata readers and writers.
+  // Do not let a simultaneous sidecar-only refusal mask that failure.
+  if (walk.failure !== null) {
+    homeWalkIncomplete(walk.failure);
+    throw new PrivateFolderError('access-list', home, { cause: walk.failure });
   }
-  if (walk.foreign.length > 0) refuseHomeOnWindows(walk);
-  if (walk.failure !== null) return homeWalkIncomplete(walk.failure);
+  if (foreign) throw foreign;
+  if (cleanupFailure || tools.unchecked) return homeWalkIncomplete(cleanupFailure ?? holdOfHome(home)?.toolEnvironment);
   try {
     // Every entry has just been checked, any file at a marker name included.
     await writeMarker(home, PRIVATE_MODES_MARKER, WINDOWS_MARKER);
+    recordChecked?.();
     homesWalked.add(home);
   } catch (err) {
     homeWalkIncomplete(err);
@@ -8376,18 +8523,19 @@ interface HomeWalkOnWindows {
  * of its store roots, the home itself or an account's or organization's root. */
 function isCheckoutsFolder(home: string, entry: string): boolean {
   const parts = path.relative(home, entry).split(path.sep);
-  if (parts.length === 1) return parts[0] === CODING_DIR;
-  return parts.length === 3 && (parts[0] === ACCOUNTS_DIR || parts[0] === ORGS_DIR) && parts[2] === CODING_DIR;
+  let role: FolderRole = 'store-root';
+  for (const part of parts.slice(0, -1)) role = childRole(role, part.toLowerCase());
+  return holdsCheckouts(role, parts[parts.length - 1].toLowerCase());
 }
 
 /* The refusal of a Windows home whose walk found entries another account
  * owns: recorded, so the sidecar's start refuses the home
- * (`recordForeignEntries`), logged, and thrown. */
-function refuseHomeOnWindows(walk: HomeWalkOnWindows): never {
+ * (`recordForeignEntries`), logged, and returned to the caller. */
+function recordForeignEntriesOnWindows(walk: HomeWalkOnWindows): PrivateFolderError {
   const err = foreignEntriesRefusal(walk.foreign);
   recordForeignEntries(walk.home, err);
   logForeignEntries(walk.foreign, walk.home);
-  throw err;
+  return err;
 }
 
 /* One owner read of `entries`, and one of each junction and symbolic link
@@ -8400,19 +8548,14 @@ function refuseHomeOnWindows(walk: HomeWalkOnWindows): never {
  * is removed (`removeGrantsToOthers`); an entry whose list can't be changed
  * is the walk's failure, so the walk writes no marker and runs again at the
  * next launch, unless SYSTEM or Administrators own it and Windows won't let
- * the user change it, which is passed over with a warning. Below a checkouts folder (`inCheckouts`) no grant is
- * removed once the walk has a failure: the read there takes the checkouts
- * folder's own list as one the first read left passing no grant to another
- * account down (`grantingOthersOf`), which a failure may have kept from being
- * true, so every entry below would be rewritten for nothing, and Windows would
- * pass the grant back down, at every launch. With `known`, the owner reads the
+ * the user change it, which is passed over with a warning. With `known`, the owner reads the
  * judgment of the home's `uv` made of exactly `entries` and `unchecked`
  * (`ToolEnvironmentRead`), it reads nothing again. Resolves false when Windows can't report the owners, with the
  * failure in `walk.failure`, so the walk writes no marker: having named
  * nothing when the owner read fails, and, when only the link owner read
  * fails, having named what the owner read found and left the links
  * unjudged. */
-async function judgeOnWindows(walk: HomeWalkOnWindows, entries: readonly string[], unchecked: readonly RefusedEntry[], onAnotherVolume: ReadonlySet<string>, { inCheckouts = false, known }: { inCheckouts?: boolean; known?: ToolEnvironmentRead } = {}): Promise<boolean> {
+async function judgeOnWindows(walk: HomeWalkOnWindows, entries: readonly string[], unchecked: readonly RefusedEntry[], onAnotherVolume: ReadonlySet<string>, { known }: { known?: ToolEnvironmentRead } = {}): Promise<boolean> {
   let owners: WindowsSecurity | null;
   let verdicts: (OwnerVerdict | 'gone')[];
   try {
@@ -8450,7 +8593,10 @@ async function judgeOnWindows(walk: HomeWalkOnWindows, entries: readonly string[
     }
     if (identity === null) continue;
     judgedNotTheUsers.set(entry, identity);
-    if (path.dirname(entry) === path.join(walk.home, ACCOUNTS_DIR)) accountRootsNotTheUsers.set(entry, identity);
+    const accounts = path.join(walk.home, ACCOUNTS_DIR);
+    if (path.win32.relative(accounts, entry) === '' || path.win32.relative(accounts, path.dirname(entry)) === '') {
+      accountRootsNotTheUsers.set(entry, identity);
+    }
   }
   // Shorter paths first, so a folder is named before anything below it would be. A link is judged as itself, wherever it leads.
   const named = notTheUsers
@@ -8460,7 +8606,7 @@ async function judgeOnWindows(walk: HomeWalkOnWindows, entries: readonly string[
   for (const entry of named) {
     if (!walk.foreign.some((above) => isInsideFolder(above, entry))) walk.foreign.push(entry);
   }
-  if (owners !== null && !(inCheckouts && walk.failure !== null)) {
+  if (owners !== null) {
     const granting = entries.filter((entry, index) => verdicts[index] === 'accepted' && owners.grantingOthers.has(entry) && !onAnotherVolume.has(entry) && !walk.foreign.some((above) => isInsideFolder(above, entry)));
     const unchanged = await removeGrantsToOthers(granting, entries, owners);
     if (unchanged !== null) walk.failure ??= unchanged.err;
@@ -8494,7 +8640,8 @@ async function toolEnvironmentExposedOnWindows(home: string, listing: Extract<Tr
   let read: ToolEnvironmentRead | null = null;
   const notProven = (entry: string, err?: unknown): ToolEnvironmentOnWindows => {
     warnToolEnvironmentNotProven(home, entry, err);
-    return { exposed: false, read };
+    recordStartRefusal(home, (hold) => { hold.toolEnvironment = new PrivateFolderError('tool-environment-unchecked', tools, { cause: err }); });
+    return { exposed: false, read, unchecked: true };
   };
   const above = path.dirname(home);
   let first: WindowsSecurity;
@@ -8552,6 +8699,7 @@ interface ToolEnvironmentRead {
  * write the home's `uv`, and the owner reads it made of the entries there,
  * or null where it made none. */
 interface ToolEnvironmentOnWindows {
+  unchecked?: boolean;
   exposed: boolean;
   read: ToolEnvironmentRead | null;
 }
@@ -8597,11 +8745,82 @@ export function writePrivateFileSync(file: string, content: string | Buffer, mod
   throwIfFileRefused(file);
   const temporary = `${file}.${crypto.randomBytes(6).toString('hex')}.tmp`;
   throwIfPastPathMax(path.dirname(temporary), path.basename(temporary));
-  fs.writeFileSync(temporary, content, { mode, flag: 'wx' });
+  writeNewFile(temporary, content, mode);
   try {
     fs.renameSync(temporary, file);
   } catch (err) {
     fs.rmSync(temporary, { force: true });
+    throw err;
+  }
+}
+
+/** A file under fixed home subdirectories. Reject a redirected parent before
+ * creating its children, and do not read a redirected or shared leaf. */
+export function checkedHomeFile(home: string, parts: readonly string[], name: string, create: boolean): string | null {
+  const refused = startRefusalOfHome(home);
+  if (refused !== null) throw refused;
+  let dir = home;
+  for (const part of [...parts, name]) {
+    if (!part || part === '.' || part === '..' || part !== path.basename(part)) throw new Error('Expected one file name');
+  }
+  for (const part of parts) {
+    const entry = path.join(dir, part);
+    throwIfHomeRefused(entry);
+    if (create) mkdirIfMissing(entry);
+    const seen = fs.lstatSync(entry, { throwIfNoEntry: false });
+    if (!seen) return null;
+    if (!seen.isDirectory()) throw new PrivateFolderError('link', entry);
+    if (process.platform === 'win32' ? judgedNotTheUsersOnWindows(entry) : seen.uid !== currentUid() && folderRecordsOwners(dir)) {
+      throw new PrivateFolderError('another-owner', entry);
+    }
+    dir = entry;
+  }
+  const file = path.join(dir, name);
+  throwIfFileRefused(file);
+  const seen = fs.lstatSync(file, { throwIfNoEntry: false });
+  if (seen) {
+    if (!seen.isFile() || seen.nlink !== 1) throw new PrivateFolderError('shared-settings-file', file);
+    if (process.platform === 'win32' ? judgedNotTheUsersOnWindows(file) : seen.uid !== currentUid() && folderRecordsOwners(dir)) {
+      throw new PrivateFolderError('another-owner', file);
+    }
+  }
+  return file;
+}
+
+/** Use the same descriptor for verification and append. Opening a replacement
+ * name cannot truncate or write anything before the identity check. */
+export function appendPrivateLog(home: string, parts: readonly string[], name: string, line: string): void {
+  const file = checkedHomeFile(home, parts, name, true);
+  if (!file) throw new Error('Log directory is missing');
+  const named = fs.lstatSync(file, { bigint: true, throwIfNoEntry: false });
+  const create = named ? 0 : fs.constants.O_CREAT | fs.constants.O_EXCL;
+  const fd = fs.openSync(file, openNoFollowFlags(fs.constants.O_WRONLY | fs.constants.O_APPEND | create), OWNER_READ_WRITE);
+  try {
+    const opened = fs.fstatSync(fd, { bigint: true });
+    if (!opened.isFile() || opened.nlink !== 1n || (named && (named.ino !== opened.ino || named.dev !== opened.dev))) {
+      throw new ChangedWhileChecked(file);
+    }
+    if (process.platform === 'win32' ? judgedNotTheUsersOnWindows(file) : opened.uid !== BigInt(currentUid()) && folderRecordsOwners(path.dirname(file))) {
+      throw new PrivateFolderError('another-owner', file);
+    }
+    fs.writeFileSync(fd, line);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+/** A failed exclusive create must never remove someone else's file. Once
+ * open succeeds, even an interrupted write must clean up the partial copy. */
+function writeNewFile(file: string, content: string | Buffer, mode: number): void {
+  const fd = fs.openSync(file, 'wx', mode);
+  try {
+    try {
+      fs.writeFileSync(fd, content);
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch (err) {
+    try { fs.rmSync(file, { force: true }); } catch { /* preserve the write error */ }
     throw err;
   }
 }
@@ -8655,7 +8874,7 @@ export async function writeEnvFileAtomic(
   } catch { /* dir unreadable: nothing to sweep */ }
   // Random suffix (not pid alone) so two writers can never collide on the name.
   const tmpPath = path.join(dir, `${base}.tmp-${process.pid}-${crypto.randomBytes(6).toString('hex')}`);
-  fs.writeFileSync(tmpPath, content, { encoding: 'utf-8', mode: 0o600 });
+  writeNewFile(tmpPath, content, OWNER_READ_WRITE);
   try {
     await retryOnTransientLock(() => fs.renameSync(tmpPath, targetPath), opts);
   } catch (err) {

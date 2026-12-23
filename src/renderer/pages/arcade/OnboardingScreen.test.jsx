@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { PERSONAL_ORG_LABEL } from '../../../shared/minds-orgs';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 
 // Mutable host mock — flip isWeb / checkConfigured per test. ENG-912: a
 // console-hosted (web) instance is pre-provisioned (config_ready:true, key
@@ -20,6 +20,14 @@ const hostMock = vi.hoisted(() => ({
   // belongs to. One organization is the default answer here, so every existing
   // test below goes straight to the mint as it always did.
   mindshubListOrgs: vi.fn(async () => ({ orgs: [], activeOrgId: null })),
+  /* Main's view of the local server, read when a settings save reaches no
+     server. A running server by default: the save failed for another reason. */
+  serverDiagnostics: vi.fn(async () => ({ running: true, starting: false, lastError: null, lastErrorKind: null })),
+  serverStart: vi.fn(async () => ({ running: true })),
+  canRecoverDataStore: vi.fn(() => true),
+  dataStoreStartFresh: vi.fn(async () => ({ ok: true, setAside: 'cowork.db.set-aside-20261217T101509Z' })),
+  dataStoreUpgrade: vi.fn(async () => ({ running: true })),
+  quitApp: vi.fn(async () => {}),
 }));
 // Mutable keycloak mock so a test can flip authenticated (standalone/localhost
 // auto-finalize path). Hosted cloud never authenticates here → stays false.
@@ -64,6 +72,17 @@ describe('OnboardingScreen — configured cloud instance (ENG-912)', () => {
     expect(screen.queryByText('MindsHub API Key')).toBeNull();
     // ...but terms consent is still shown (never silently recorded).
     expect(screen.getByRole('button', { name: 'Terms of Service' })).toBeInTheDocument();
+  });
+
+  it('opens the terms over the screen and closes them with Back or Escape', async () => {
+    render(<OnboardingScreen onComplete={() => {}} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Terms of Service' }));
+    expect(screen.getByRole('dialog', { name: 'Terms of Service' })).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(await screen.findByRole('button', { name: 'Continue' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Privacy Policy' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('Continue records consent + enters the app via onComplete', async () => {
@@ -130,19 +149,6 @@ describe('OnboardingScreen — configured cloud instance (ENG-912)', () => {
     fireEvent.click(link);
     expect(hostMock.openExternal).toHaveBeenCalledTimes(2);
     nowSpy.mockRestore();
-  });
-
-  // ENG-2311 (AC1): the HUD credits the copyright to MindsDB, Inc., the entity
-  // that holds it. It previously read a bare "MINDSDB", which on a
-  // MindsHub-branded signup reads as a stray product name. ArcadeShell renders
-  // the string twice (an invisible width mirror plus the visible copy), so both
-  // occurrences are asserted.
-  it('welcome page HUD credits the copyright to the entity, not a bare product name', async () => {
-    render(<OnboardingScreen onComplete={() => {}} />);
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Continue' })).toBeInTheDocument(),
-    );
-    expect(screen.getAllByText(`©${new Date().getFullYear()} MINDSDB, INC.`)).toHaveLength(2);
   });
 
   it('web + config_ready:false → full provider flow (key prompt), no short-circuit', async () => {
@@ -226,9 +232,21 @@ describe('OnboardingScreen — desktop sign-up returns to the app (ENG-917)', ()
     await waitFor(() => expect(hostMock.mindshubSignup).toHaveBeenCalledTimes(1));
     expect(hostMock.openExternal).not.toHaveBeenCalled();
     // The wait state sets the email-verification expectation and offers Cancel.
-    expect(screen.getByText('FINISH SIGN-UP IN YOUR BROWSER')).toBeInTheDocument();
+    expect(screen.getByText('Finish sign-up in your browser')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
     resolveSignup({ ok: false, reason: 'cancelled' }); // let the pending promise settle
+  });
+
+  it('Open it again restarts sign-up and stays on the wait screen when main cancels the first try', async () => {
+    const pending = [];
+    hostMock.mindshubSignup = vi.fn(() => new Promise((r) => { pending.push(r); }));
+    await clickCreateAccount();
+    fireEvent.click(await screen.findByRole('button', { name: 'Open it again' }));
+    await waitFor(() => expect(hostMock.mindshubSignup).toHaveBeenCalledTimes(2));
+    await act(async () => { pending[0]({ ok: false, reason: 'cancelled' }); });
+    expect(screen.getByText('Finish sign-up in your browser')).toBeInTheDocument();
+    await act(async () => { pending[1]({ ok: false, reason: 'cancelled' }); });
+    expect(await screen.findByRole('button', { name: 'I already have an account' })).toBeEnabled();
   });
 
   it('completed signup finalizes like sign-in — no second sign-in required', async () => {
@@ -242,7 +260,10 @@ describe('OnboardingScreen — desktop sign-up returns to the app (ENG-917)', ()
       { ok: false, reason: 'OAuth timed out — no callback received within 30 minutes.' }
     ));
     await clickCreateAccount();
-    await waitFor(() => expect(screen.getByText(/one click away/)).toBeInTheDocument());
+    const nudge = await screen.findByText(/Verified your email\?/);
+    // The nudge names the button the user can actually click.
+    expect(nudge).toHaveTextContent('Verified your email? Choose I already have an account to finish.');
+    expect(screen.getByRole('button', { name: 'I already have an account' })).toBeEnabled();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -250,9 +271,9 @@ describe('OnboardingScreen — desktop sign-up returns to the app (ENG-917)', ()
     hostMock.mindshubSignup = vi.fn(async () => ({ ok: false, reason: 'cancelled' }));
     await clickCreateAccount();
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled(),
+      expect(screen.getByRole('button', { name: 'I already have an account' })).toBeEnabled(),
     );
-    expect(screen.queryByText('FINISH SIGN-UP IN YOUR BROWSER')).toBeNull();
+    expect(screen.queryByText('Finish sign-up in your browser')).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 });
@@ -279,12 +300,31 @@ describe('OnboardingScreen — BYOK setup-deferral hands the model up (ENG-922)'
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({}) })));
   });
 
+  it('holds the own-key form while the key is tested, and shows a rejection on it', async () => {
+    let answer;
+    hostMock.validateProvider = vi.fn(() => new Promise((r) => { answer = r; }));
+    render(<OnboardingScreen onComplete={() => {}} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Use your own API key' }));
+    fireEvent.click(screen.getByRole('button', { name: 'OpenAI' }));
+    fireEvent.change(screen.getByPlaceholderText('Enter model name...'), { target: { value: 'gpt-x' } });
+    fireEvent.change(screen.getByLabelText('OpenAI API key'), { target: { value: 'sk-bad' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    const testingButton = await screen.findByRole('button', { name: 'Testing connection…' });
+    expect(testingButton).toBeDisabled();
+    expect(testingButton).toHaveAttribute('aria-busy', 'true');
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(screen.getByLabelText('OpenAI API key')).toBeDisabled();
+    await act(async () => { answer({ ok: false, error: 'Invalid API key' }); });
+    expect(screen.getByRole('alert')).toHaveTextContent('Invalid API key');
+    expect(screen.getByRole('button', { name: 'Connect' })).toBeEnabled();
+  });
+
   it('defers with a failed DB sync + uninstalled server → onComplete receives the chosen model lines', async () => {
     const onComplete = vi.fn();
     render(<OnboardingScreen onComplete={onComplete} />);
 
     // Electron start screen → drop into BYOK ("continue without an account").
-    fireEvent.click(await screen.findByRole('button', { name: /Continue without an account/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Use your own API key' }));
     // Custom (openai-compatible): free-text base URL + model — the exact
     // config-not-ready case (no server-side default model).
     fireEvent.click(await screen.findByRole('button', { name: 'Custom' }));
@@ -313,7 +353,7 @@ describe('OnboardingScreen — BYOK setup-deferral hands the model up (ENG-922)'
     const onComplete = vi.fn();
     render(<OnboardingScreen onComplete={onComplete} />);
 
-    fireEvent.click(await screen.findByRole('button', { name: /Continue without an account/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Use your own API key' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Custom' }));
     fireEvent.change(screen.getByPlaceholderText('http://localhost:11434/v1'), {
       target: { value: 'http://localhost:11434/v1' },
@@ -325,6 +365,252 @@ describe('OnboardingScreen — BYOK setup-deferral hands the model up (ENG-922)'
 
     await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
     expect(onComplete).not.toHaveBeenCalled();
+  });
+});
+
+/* A settings save that reaches no server because the server did not start
+   used to end on "Could not save your settings to the server", which names no
+   cause. It now shows why the server did not start, and what can be done. */
+describe('OnboardingScreen: the settings save after a server start that failed', () => {
+  const READY = { antonInstalled: true, serverDepsReady: true };
+  const SAVE_ERROR = 'Could not save your settings to the server. Please try again.';
+  /* Main's diagnostics after a start that failed, as platform/host returns them. */
+  const failedStart = (over = {}) => ({
+    running: false,
+    starting: false,
+    port: 26866,
+    lastError: 'The backend exited while starting up (code 1) after 2.0s.',
+    lastErrorKind: 'exited',
+    portHolderPid: null,
+    lastExitCode: 1,
+    lastStartAt: 1_800_000_000_000,
+    recentLog: 'Traceback (most recent call last):',
+    lastStopIntentional: false,
+    dataStoreRefusal: null,
+    dataStorePath: null,
+    ...over,
+  });
+  const unstampedStore = (over = {}) => failedStart({
+    lastError: 'The backend exited while starting up (code 3) after 0.4s. cowork-server: [data_store_unstamped] the store has no version record',
+    lastErrorKind: 'data-store',
+    lastExitCode: 3,
+    dataStoreRefusal: 'data_store_unstamped',
+    dataStorePath: '/Users/someone/.cowork/cowork.db',
+    ...over,
+  });
+
+  beforeEach(() => {
+    hostMock.isWeb = false;
+    hostMock.isElectron = true;
+    keycloakMock.authenticated = false;
+    hostMock.validateProvider = vi.fn(async () => ({ ok: true }));
+    hostMock.saveSettings = vi.fn(async () => true);
+    hostMock.readSettings = vi.fn(async () => ({}));
+    hostMock.checkInstall = vi.fn(async () => READY);
+    hostMock.serverDiagnostics = vi.fn(async () => failedStart());
+    hostMock.serverStart = vi.fn(async () => ({ running: true }));
+    hostMock.canRecoverDataStore = vi.fn(() => true);
+    hostMock.dataStoreStartFresh = vi.fn(async () => ({ ok: true, setAside: 'cowork.db.set-aside-20261217T101509Z' }));
+    hostMock.dataStoreUpgrade = vi.fn(async () => ({ running: true }));
+    syncSettingsToDb.mockReset().mockResolvedValue(false);
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({}) })));
+  });
+
+  /* Bring-your-own-key with a custom endpoint, up to the settings save. */
+  async function connectCustomProvider() {
+    fireEvent.click(await screen.findByRole('button', { name: 'Use your own API key' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Custom' }));
+    fireEvent.change(screen.getByPlaceholderText('http://localhost:11434/v1'), {
+      target: { value: 'http://localhost:11434/v1' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('Enter model name...'), {
+      target: { value: 'llama-3.3-70b' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+  }
+
+  it('shows the start failure and the server\'s reason in place of the save error', async () => {
+    const onComplete = vi.fn();
+    render(<OnboardingScreen onComplete={onComplete} />);
+
+    await connectCustomProvider();
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('The backend started and then exited before it finished booting.');
+    expect(alert).toHaveTextContent('The backend exited while starting up (code 1) after 2.0s.');
+    expect(screen.getByText('If it keeps failing, send this log to support.')).toBeInTheDocument();
+    expect(screen.getByText('Traceback (most recent call last):')).toBeInTheDocument();
+    expect(screen.queryByText(SAVE_ERROR)).toBeNull();
+    expect(onComplete).not.toHaveBeenCalled();
+  });
+
+  it('keeps the save error when the server runs and refused the save', async () => {
+    hostMock.serverDiagnostics = vi.fn(async () => failedStart({ running: true, lastError: null, lastErrorKind: null }));
+    render(<OnboardingScreen onComplete={() => {}} />);
+
+    await connectCustomProvider();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(SAVE_ERROR);
+    expect(screen.queryByTestId('start-failure-screen')).toBeNull();
+  });
+
+  it('keeps the save error when a start is still under way, or main cannot be asked', async () => {
+    hostMock.serverDiagnostics = vi.fn(async () => failedStart({ starting: true }));
+    const first = render(<OnboardingScreen onComplete={() => {}} />);
+    await connectCustomProvider();
+    expect(await screen.findByRole('alert')).toHaveTextContent(SAVE_ERROR);
+    first.unmount();
+
+    hostMock.serverDiagnostics = vi.fn(async () => { throw new Error('no bridge'); });
+    render(<OnboardingScreen onComplete={() => {}} />);
+    await connectCustomProvider();
+    expect(await screen.findByRole('alert')).toHaveTextContent(SAVE_ERROR);
+  });
+
+  it('still defers to setup when the install is not ready, whatever the last start did', async () => {
+    hostMock.checkInstall = vi.fn(async () => ({ antonInstalled: false, serverDepsReady: false }));
+    const onComplete = vi.fn();
+    render(<OnboardingScreen onComplete={onComplete} />);
+
+    await connectCustomProvider();
+
+    await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId('start-failure-screen')).toBeNull();
+  });
+
+  it('does not ask main about the server when the save worked', async () => {
+    syncSettingsToDb.mockResolvedValue(true);
+    render(<OnboardingScreen onComplete={() => {}} />);
+
+    await connectCustomProvider();
+
+    await waitFor(() => expect(syncSettingsToDb).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Connect' })).toBeNull());
+    expect(hostMock.serverDiagnostics).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('start-failure-screen')).toBeNull();
+  });
+
+  it('starts the backend from that page, then saves the same settings again', async () => {
+    const onComplete = vi.fn();
+    render(<OnboardingScreen onComplete={onComplete} />);
+    await connectCustomProvider();
+    const firstSave = (await waitFor(() => { expect(syncSettingsToDb).toHaveBeenCalledOnce(); return syncSettingsToDb.mock.calls[0][0]; }));
+    syncSettingsToDb.mockResolvedValue(true);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Start backend' }));
+
+    await waitFor(() => expect(syncSettingsToDb).toHaveBeenCalledTimes(2));
+    expect(hostMock.serverStart).toHaveBeenCalledOnce();
+    expect(syncSettingsToDb.mock.calls[1][0]).toEqual(firstSave);
+    await waitFor(() => expect(screen.queryByTestId('start-failure-screen')).toBeNull());
+    expect(screen.queryByText(SAVE_ERROR)).toBeNull();
+  });
+
+  it('shows the new failure when the start from that page fails again', async () => {
+    hostMock.serverStart = vi.fn(async () => ({ running: false, error: 'timed out' }));
+    render(<OnboardingScreen onComplete={() => {}} />);
+    await connectCustomProvider();
+    await screen.findByRole('button', { name: 'Start backend' });
+    hostMock.serverDiagnostics = vi.fn(async () => failedStart({ lastErrorKind: 'timeout', lastError: 'The backend did not answer within 180s.' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Start backend' }));
+
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('The backend did not answer within 180s.'));
+    expect(screen.getByRole('alert')).toHaveTextContent('The backend was still starting when the app stopped waiting.');
+    expect(syncSettingsToDb).toHaveBeenCalledOnce();
+    expect(screen.getByRole('button', { name: 'Start backend' })).toBeEnabled();
+  });
+
+  it('keeps the failure on screen when main cannot be asked again', async () => {
+    hostMock.serverStart = vi.fn(async () => ({ running: false, error: 'timed out' }));
+    render(<OnboardingScreen onComplete={() => {}} />);
+    await connectCustomProvider();
+    await screen.findByRole('button', { name: 'Start backend' });
+    hostMock.serverDiagnostics = vi.fn(async () => { throw new Error('no bridge'); });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Start backend' }));
+
+    await waitFor(() => expect(hostMock.serverDiagnostics).toHaveBeenCalledOnce());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Start backend' })).toBeEnabled());
+    expect(screen.getByRole('alert')).toHaveTextContent('The backend exited while starting up (code 1) after 2.0s.');
+  });
+
+  it('goes back to the form it came from', async () => {
+    render(<OnboardingScreen onComplete={() => {}} />);
+    await connectCustomProvider();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Back to sign in' }));
+
+    expect(await screen.findByRole('button', { name: 'Connect' })).toBeInTheDocument();
+    expect(screen.queryByTestId('start-failure-screen')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  describe('when the backend would not open its local data', () => {
+    beforeEach(() => { hostMock.serverDiagnostics = vi.fn(async () => unstampedStore()); });
+
+    it('says so, with the reason, the data file and the actions, and no Start button', async () => {
+      render(<OnboardingScreen onComplete={() => {}} />);
+
+      await connectCustomProvider();
+
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent("Cowork couldn't open your local data.");
+      expect(alert).toHaveTextContent('cowork-server: [data_store_unstamped] the store has no version record');
+      expect(screen.getByText(/has no version record, so Cowork can't tell which updates it needs/)).toBeInTheDocument();
+      expect(screen.getByText('/Users/someone/.cowork/cowork.db')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Back up and start fresh' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Upgrade this data' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Quit' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Start backend' })).toBeNull();
+      expect(screen.queryByText(SAVE_ERROR)).toBeNull();
+    });
+
+    it('saves the settings again once "Back up and start fresh" brought a server up', async () => {
+      render(<OnboardingScreen onComplete={() => {}} />);
+      await connectCustomProvider();
+      const startFresh = await screen.findByRole('button', { name: 'Back up and start fresh' });
+      syncSettingsToDb.mockResolvedValue(true);
+
+      fireEvent.click(startFresh);
+
+      await waitFor(() => expect(syncSettingsToDb).toHaveBeenCalledTimes(2));
+      expect(hostMock.dataStoreStartFresh).toHaveBeenCalledOnce();
+      expect(hostMock.serverStart).not.toHaveBeenCalled();
+      await waitFor(() => expect(screen.queryByTestId('start-failure-screen')).toBeNull());
+    });
+
+    it('offers no upgrade once a failed upgrade left a store whose update failed', async () => {
+      hostMock.dataStoreUpgrade = vi.fn(async () => ({ running: false, error: 'cowork-server: [data_store_migration_failed] the update failed' }));
+      render(<OnboardingScreen onComplete={() => {}} />);
+      await connectCustomProvider();
+      const upgrade = await screen.findByRole('button', { name: 'Upgrade this data' });
+      hostMock.serverDiagnostics = vi.fn(async () => unstampedStore({
+        lastError: 'The backend exited while starting up (code 3) after 0.9s. cowork-server: [data_store_migration_failed] the update failed',
+        dataStoreRefusal: 'data_store_migration_failed',
+      }));
+
+      fireEvent.click(upgrade);
+
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Upgrade this data' })).toBeNull());
+      expect(screen.getByText("The upgrade didn't finish, and the backend didn't start.")).toBeInTheDocument();
+      expect(screen.getByText(/An update of the data on this computer failed, and Cowork undid it/)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Back up and start fresh' })).toBeEnabled();
+      expect(syncSettingsToDb).toHaveBeenCalledOnce();
+    });
+
+    it('shows the reason and the data file, and no button, on a shell without the actions', async () => {
+      hostMock.canRecoverDataStore = vi.fn(() => false);
+      render(<OnboardingScreen onComplete={() => {}} />);
+
+      await connectCustomProvider();
+
+      expect(await screen.findByRole('alert')).toHaveTextContent("Cowork couldn't open your local data.");
+      expect(screen.getByText('/Users/someone/.cowork/cowork.db')).toBeInTheDocument();
+      expect(screen.getByText(/Install the latest Cowork app/)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Back up and start fresh' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Quit' })).toBeNull();
+    });
   });
 });
 // ENG-1533: on first run a provisioning refusal does NOT show a paywall — it
@@ -501,7 +787,7 @@ describe('OnboardingScreen — choosing an organization at sign-in', () => {
 
   const signIn = async () => {
     render(<OnboardingScreen onComplete={() => {}} />);
-    (await screen.findByRole('button', { name: 'Sign in' })).click();
+    (await screen.findByRole('button', { name: 'I already have an account' })).click();
   };
 
   it('asks nothing of a personal-only account, and mints straight away', async () => {

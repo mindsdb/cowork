@@ -189,7 +189,8 @@
     "patternPlaceholder": "padrão regex",
     "instructionsPlaceholder": "persona / tom para este chat",
     "save": "Salvar",
-    "removeRoute": "Remover rota"
+    "removeRoute": "Remover rota",
+    "lockedRoute": "Somente um administrador da organização, ou quem adicionou esta rota, pode alterá-la ou removê-la."
   },
   "decisionModel": {
     "title": "Modelo de decisão",
@@ -208,6 +209,7 @@
     "jev": "Jev",
     "modelLabel": "Modelo:",
     "subtitle": "Usado para rotear e decidir ações no agente.",
+    "notSaved": "Não foi possível salvar o modelo de decisão ({error}). Tente de novo.",
     "showMore": "Mostrar mais",
     "showLess": "Mostrar menos"
   }

@@ -963,12 +963,9 @@ describe('records that were hand-edited or written by an older build', () => {
 
 // A claim or account record whose one owner read fails while PowerShell runs,
 // in a Windows home outside the profile that the walk has not checked yet, or,
-// on Linux, whose reader can't read the mount table. Only the router may take
-// that claim as free. Nothing writes over the claim, and a sign-out writes
-// nothing over the record.
+// on Linux, whose reader can't read the mount table. An unreadable claim keeps every
+// account off the default root. No writer may replace it.
 describe('a claim or record whose owner Cowork could not check', () => {
-  // Whether this launch signed in another account lasts for the process, so
-  // each case loads the module as a new launch does.
   let accounts: typeof import('./account-data');
   let files: typeof import('./private-files');
   const claimFile = () => path.join(home, '.account');
@@ -986,18 +983,18 @@ describe('a claim or record whose owner Cowork could not check', () => {
     unread.clear();
   });
 
-  it('routes the claim as unclaimed while the home has no account root but a quarantine one, so a single-account install stays on its default root', () => {
+  it('keeps the default root unavailable when its owner check fails, even on a single-account install', () => {
     accounts.observePreExistingData(home);
     accounts.claimDefaultRoot(home, A);
     recorded({ accountId: A, lastAccountId: A });
     makeAccountRoot('_unresolved-deadbeef');
     unread.add(claimFile());
 
-    expect(accounts.accountDataHome(home, accounts.readActiveAccount(home))).toBe(home);
+    expect(accounts.accountDataHome(home, accounts.readActiveAccount(home))).toBe(accountRoot(A));
     // Signing in again as the account the record names changes no account.
     accounts.writeActiveAccountSync(home, A);
-    expect(accounts.accountDataHome(home, accounts.readActiveAccount(home))).toBe(home);
-    // Every other reader takes the claim as unreadable, and no writer replaces it.
+    expect(accounts.accountDataHome(home, accounts.readActiveAccount(home))).toBe(accountRoot(A));
+    // Every reader takes the claim as unreadable, and no writer replaces it.
     expect(accounts.readAccountClaim(home)).toEqual({ kind: 'unreadable' });
     expect(accounts.claimDefaultRoot(home, B)).toEqual({ kind: 'unreadable' });
     expect(JSON.parse(fs.readFileSync(claimFile(), 'utf-8'))).toEqual({ accountId: A });
@@ -1014,16 +1011,24 @@ describe('a claim or record whose owner Cowork could not check', () => {
     expect(accounts.resolveAccountRoot(home, NEVER)).toMatch(/^_unresolved-/);
   });
 
-  it('routes the claim as unreadable once this launch signs in an account the record did not name, as at a second account\'s first sign-in', () => {
+  it('keeps a new account off the default root after a restart, even before it has its own folder', async () => {
     accounts.observePreExistingData(home);
     accounts.claimDefaultRoot(home, A);
     recorded({ accountId: null, lastAccountId: A });
     unread.add(claimFile());
-    expect(accounts.accountDataHome(home, accounts.readActiveAccount(home))).toBe(home);
+    expect(accounts.accountDataHome(home, accounts.readActiveAccount(home))).toBe(accountRoot(A));
 
     accounts.writeActiveAccountSync(home, B);
 
     expect(accounts.accountDataHome(home, accounts.readActiveAccount(home))).toBe(accountRoot(B));
+
+    // The process stops after recording B but before creating B's folder.
+    // Even an error listing accounts on the next launch grants no access.
+    fs.writeFileSync(path.join(home, 'accounts'), 'not a directory');
+    vi.resetModules();
+    const restarted = await import('./account-data');
+    expect(restarted.accountDataHome(home, restarted.readActiveAccount(home))).toBe(accountRoot(B));
+    expect(JSON.parse(fs.readFileSync(claimFile(), 'utf-8'))).toEqual({ accountId: A });
   });
 
   it('counts a sign-in over a record it could not read as a change of account, so that account stays off the default root', () => {

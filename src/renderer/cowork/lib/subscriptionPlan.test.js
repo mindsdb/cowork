@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
+  spentWindowOf,
   planOf, isPaidPlan, nextUpgradeTier, tierCovers, cleanRequiredTier, cleanAllowanceWindow,
-  planFailureFields, windowWarnStep, windowState,
+  planFailureFields, windowWarnStep, windowState, shownWindows,
 } from './subscriptionPlan';
 
 const read = (plan, over = {}) => ({ reachable: true, plan, ...over });
@@ -32,6 +33,14 @@ describe('planOf', () => {
     expect(plan.windows.map((w) => w.window)).toEqual(['5h', '7d']);
   });
 
+  it('reads the balance-use setting as true, false or unknown (ENG-4707)', () => {
+    expect(planOf(read({ ...PLUS, useBalanceBeyondPlan: true })).useBalanceBeyondPlan).toBe(true);
+    expect(planOf(read({ ...PLUS, useBalanceBeyondPlan: false })).useBalanceBeyondPlan).toBe(false);
+    expect(planOf(read({ ...PLUS, useBalanceBeyondPlan: null })).useBalanceBeyondPlan).toBeNull();
+    expect(planOf(read({ ...PLUS, useBalanceBeyondPlan: 'off' })).useBalanceBeyondPlan).toBeNull();
+    expect(planOf(read(PLUS)).useBalanceBeyondPlan).toBeNull();
+  });
+
   it('drops unreadable windows and clamps the share to 0-100', () => {
     const plan = planOf(read({
       ...PLUS,
@@ -46,7 +55,7 @@ describe('planOf', () => {
 
   it('reads a Free plan with no windows', () => {
     expect(planOf(read({ tier: 'free', status: 'active', renewsAt: null, cancelAtPeriodEnd: false, windows: [] })))
-      .toEqual({ tier: 'free', status: 'active', renewsAt: null, cancelAtPeriodEnd: false, windows: [] });
+      .toEqual({ tier: 'free', status: 'active', renewsAt: null, cancelAtPeriodEnd: false, windows: [], useBalanceBeyondPlan: null });
   });
 });
 
@@ -75,9 +84,27 @@ describe('tiers', () => {
     expect(cleanRequiredTier('free')).toBeNull();
     expect(cleanAllowanceWindow('7d')).toBe('7d');
     expect(cleanAllowanceWindow('1d')).toBeNull();
-    expect(planFailureFields({ window: '5h', required_tier: 'plus' })).toEqual({ allowanceWindow: '5h', requiredTier: 'plus' });
-    expect(planFailureFields({ requiredTier: 'pro' })).toEqual({ allowanceWindow: null, requiredTier: 'pro' });
-    expect(planFailureFields(null)).toEqual({ allowanceWindow: null, requiredTier: null });
+    expect(planFailureFields({ window: '5h', required_tier: 'plus' })).toEqual({ allowanceWindow: '5h', requiredTier: 'plus', balanceUse: null });
+    expect(planFailureFields({ requiredTier: 'pro' })).toEqual({ allowanceWindow: null, requiredTier: 'pro', balanceUse: null });
+    expect(planFailureFields(null)).toEqual({ allowanceWindow: null, requiredTier: null, balanceUse: null });
+  });
+
+  it('reads balance_use only when it says off (ENG-4707)', () => {
+    expect(planFailureFields({ balance_use: 'off' }).balanceUse).toBe('off');
+    expect(planFailureFields({ balanceUse: 'off' }).balanceUse).toBe('off');
+    expect(planFailureFields({ balance_use: 'on' }).balanceUse).toBeNull();
+    expect(planFailureFields({}).balanceUse).toBeNull();
+  });
+});
+
+describe('shownWindows', () => {
+  it('names the limits a surface shows, so its explanation covers only those', () => {
+    expect(shownWindows([{ window: '5h' }, { window: '7d' }])).toBe('both');
+    expect(shownWindows([{ window: '5h' }])).toBe('5h');
+    expect(shownWindows([{ window: '7d' }])).toBe('7d');
+    expect(shownWindows([{ window: 'allowance' }])).toBeNull();
+    expect(shownWindows([])).toBeNull();
+    expect(shownWindows(undefined)).toBeNull();
   });
 });
 
@@ -108,5 +135,19 @@ describe('windows', () => {
       ],
     }));
     expect(windowState(plan).exhausted.window).toBe('7d');
+  });
+});
+
+describe('spentWindowOf: the used-up window the others wait on', () => {
+  const w = (window, percentUsed, resetsAt = null) => ({ window, percentUsed, resetsAt });
+
+  it('names the used-up window while another has room', () => {
+    expect(spentWindowOf([w('5h', 4), w('7d', 100)])?.window).toBe('7d');
+  });
+
+  it('is null when none or every window is used up', () => {
+    expect(spentWindowOf([w('5h', 90), w('7d', 99)])).toBeNull();
+    expect(spentWindowOf([w('5h', 100), w('7d', 100)])).toBeNull();
+    expect(spentWindowOf([])).toBeNull();
   });
 });

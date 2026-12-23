@@ -37,6 +37,11 @@ describe('useSidebarNav', () => {
     expect(result.current.sidebarPopout).toBe(true);
   });
 
+  it('the desktop app keeps the sidebar docked in the narrow band', () => {
+    const { result } = render({ isNarrow: true, alwaysDocked: true });
+    expect(result.current.sidebarPopout).toBe(false);
+  });
+
   it('sidebarPopout stays false on a wide desktop', () => {
     const { result } = render({ isNarrow: false });
     expect(result.current.sidebarPopout).toBe(false);
@@ -54,5 +59,23 @@ describe('useSidebarNav', () => {
     const addSpy = vi.spyOn(window, 'addEventListener');
     render();
     expect(addSpy.mock.calls.some(([type]) => type === 'keydown')).toBe(false);
+  });
+});
+
+// ENG-5349: a new person's first visit starts on the rail, saved as their choice.
+describe('useSidebarNav on a first visit', () => {
+  it('starts collapsed and keeps it after the first task, until they open it', () => {
+    const { result, rerender } = render({ firstRun: true });
+    expect(result.current.sidebarCollapsed).toBe(true);
+    expect(window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY)).toBe('1');
+    rerender({ isNarrow: false, firstRun: false });
+    expect(result.current.sidebarCollapsed).toBe(true);
+    act(() => result.current.setSidebarCollapsed((c) => !c));
+    expect(result.current.sidebarCollapsed).toBe(false);
+  });
+
+  it('keeps a choice the person already made', () => {
+    window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, '0');
+    expect(render({ firstRun: true }).result.current.sidebarCollapsed).toBe(false);
   });
 });

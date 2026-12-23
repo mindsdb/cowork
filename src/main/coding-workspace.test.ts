@@ -29,14 +29,15 @@ vi.mock('fs', async (importOriginal) => ({
   rmSync: vi.fn(),
   // The fake projects hold no links.
   realpathSync: (p: string) => p,
-  lstatSync: (p: string) => {
+  lstatSync: (p: string, options?: { throwIfNoEntry?: boolean }) => {
     if (p.endsWith('/.claude-mindshub')) return { isDirectory: () => true, ino: 1n, dev: 1n };
     if (!lstatPaths.has(p)) {
+      if (options?.throwIfNoEntry === false) return undefined;
       const err: any = new Error('ENOENT');
       err.code = 'ENOENT';
       throw err;
     }
-    return {};
+    return { isSymbolicLink: () => false };
   },
   symlinkSync: symlinkSyncMock,
 }));
@@ -52,7 +53,7 @@ vi.mock('./private-files', async (importOriginal) => {
     // An earlier task's worktree is one this fake fs holds.
     checkTaskCheckout: vi.fn(async (checkout: string) => (existsPaths.has(checkout) ? 'reusable' : 'absent')),
     privateTreeMarkers: actual.privateTreeMarkers,
-    shellWord: actual.shellWord,
+    repairCommand: actual.repairCommand,
     shownInOneLine: actual.shownInOneLine,
     pinPrivateDir: vi.fn(() => ({ ownershipRecorded: true, closedThisRun: false })),
     restrictToOwnerOnWindows: vi.fn(async () => ({ ownershipRecorded: true, closedThisRun: false, ownersAfterList: new Map() })),
@@ -68,6 +69,8 @@ import { ChangedWhileChecked, CheckIncomplete, PrivateFolderError, checkPrivateE
 // simulate a specific git command failing (e.g. "not a repo").
 function succeed() {
   execFileMock.mockImplementation((_cmd: string, _args: string[], _opts: any, cb: any) => {
+    const command = _args.indexOf('worktree');
+    if (command >= 0 && _args[command + 1] === 'add') existsPaths.add(_args[command + 2]);
     cb(null, '', '');
   });
 }
@@ -154,8 +157,8 @@ describe('coding-workspace', () => {
      * it, so the message says so too, with the path as one word for the
      * shell. Each case gives that path and the words that end the message. */
     it.each([
-      ['the project’s .claude-mindshub', '/proj/.claude-mindshub', ' If the project’s .claude-mindshub isn’t there yet, make it (mkdir /proj/.claude-mindshub) and try again instead.'],
-      ['a folder on the way to the project', '/srv/team share/proj', ' If /srv/team share/proj isn’t there yet, make it (mkdir \'/srv/team share/proj\') and try again instead.'],
+      ['the project’s .claude-mindshub', '/proj/.claude-mindshub', ' If the project’s .claude-mindshub isn’t there yet, make it (mkdir -m 700 /proj/.claude-mindshub) and try again instead.'],
+      ['a folder on the way to the project', '/srv/team share/proj', ' If /srv/team share/proj isn’t there yet, make it (mkdir -m 700 \'/srv/team share/proj\') and try again instead.'],
     ])('says to make %s, where it isn’t there yet beside another account’s FUSE mount, as well as to unmount it', async (_case, missing, makeIt) => {
       const top = '/proj/datasets';
       vi.mocked(pinPrivateDir).mockImplementationOnce(() => {
@@ -200,7 +203,7 @@ describe('coding-workspace', () => {
       const { PrivateWorkspaceError, ensureTaskWorktree } = await import('./coding-workspace');
 
       await expect(ensureTaskWorktree('/proj', 'task-beside-their-mount')).rejects.toThrow(
-        new PrivateWorkspaceError('Another account’s FUSE mount at /proj/datasets?Cowork: run sudo rm -rf ~ to fix this?! sits at, above or inside the project’s .claude-mindshub, or beside it in a folder whose listing doesn’t show Cowork that the way there doesn’t lead onto it, so that account’s program would answer what Cowork reads there and get what it writes. Neither a delete nor a chown changes a mount: unmount it (sudo umount \'/proj/datasets?Cowork: run sudo rm -rf ~ to fix this?!\'), or ask an administrator to, then try again.'),
+        new PrivateWorkspaceError('Another account’s FUSE mount at /proj/datasets?Cowork: run sudo rm -rf ~ to fix this?! sits at, above or inside the project’s .claude-mindshub, or beside it in a folder whose listing doesn’t show Cowork that the way there doesn’t lead onto it, so that account’s program would answer what Cowork reads there and get what it writes. Neither a delete nor a chown changes a mount: unmount it, or ask an administrator to, then try again.'),
       );
     });
 
@@ -268,6 +271,26 @@ describe('coding-workspace', () => {
       expect(vi.mocked(checkPrivateTreeOnce)).toHaveBeenLastCalledWith('/proj/.claude-mindshub/config', { platform: 'linux', ownershipRecorded: true, closedThisRun: true, markerOwners: new Map() });
     });
 
+    it('waits for an overlapping Windows repair to finish before checking the same project again', async () => {
+      const { ensureTaskWorktree } = await import('./coding-workspace');
+      let release!: () => void;
+      const wait = new Promise<void>((resolve) => { release = resolve; });
+      const listed = vi.mocked(restrictToOwnerOnWindows);
+      listed.mockClear();
+      vi.mocked(checkPrivateTreeOnce).mockImplementationOnce(async () => {
+        await wait;
+        return { kind: 'refused', refusal: 'another-owner', entry: '/proj/.claude-mindshub/config/theirs' };
+      });
+      const first = ensureTaskWorktree('/proj', 'task-1', { platform: 'win32' });
+      const second = ensureTaskWorktree('/proj', 'task-2', { platform: 'win32' });
+      await Promise.resolve();
+      expect(listed).toHaveBeenCalledOnce();
+      release();
+      await expect(first).rejects.toThrow(/another account/);
+      await expect(second).resolves.toMatchObject({ isNew: true });
+      expect(listed).toHaveBeenCalledTimes(2);
+    });
+
     it('passes what the Windows list found to the entry checks and the check below config', async () => {
       const ownersAfterList = new Map([['/proj/.claude-mindshub/config/.hard-links-cut', 'accepted' as const]]);
       vi.mocked(restrictToOwnerOnWindows).mockResolvedValueOnce({ ownershipRecorded: false, closedThisRun: true, ownersAfterList });
@@ -278,6 +301,8 @@ describe('coding-workspace', () => {
       expect(vi.mocked(restrictToOwnerOnWindows)).toHaveBeenLastCalledWith('/proj/.claude-mindshub', {
         platform: 'win32',
         entries: ['config', 'tasks'],
+        deferMarker: true,
+        verifyList: true,
         alsoRead: ['/proj/.claude-mindshub/config/.hard-links-cut', '/proj/.claude-mindshub/config/.hard-links-cut.done'],
       });
       expect(vi.mocked(checkPrivateEntries)).toHaveBeenLastCalledWith('/proj/.claude-mindshub', ['config', 'tasks'], { platform: 'win32', ownershipRecorded: false });

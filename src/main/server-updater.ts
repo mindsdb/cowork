@@ -19,6 +19,7 @@ import { diagnostic } from '../shared/diagnostics';
 // Call after the server has booted so users aren't blocked. Disable with
 // COWORK_SERVER_DISABLE_AUTOUPDATE=1. Never throws.
 
+import type { RestartConfirmation } from '../shared/restart-confirmation';
 import { execFile } from 'child_process';
 import * as http from 'http';
 import * as https from 'https';
@@ -73,14 +74,17 @@ const PYPI_JSON_URL = `https://pypi.org/pypi/${PACKAGE_NAME}/json`;
 const PYPI_TIMEOUT_MS = 5000;
 const DISABLE_VAR = 'COWORK_SERVER_DISABLE_AUTOUPDATE';
 
+export type BeforeServerStop = () => Promise<RestartConfirmation | null>;
+
 export interface ServerUpdateResult {
+  confirmation?: RestartConfirmation;
   updated: boolean;
   previousVersion?: string;
   newVersion?: string;
   error?: string;
-  /** What a failed health check led to. Absent when nothing was changed on
-   *  disk, so the caller can tell a rollback from an install that never ran.
-   *  `restore-failed`: the previous build was reinstalled but did not start.
+  /** Outcome of recovery after a failed update.
+   *  `restore-failed`: the previous build did not restart, even if the
+   *  installer left its files untouched.
    *  `database-restore-failed`: the same, after the store's database could
    *  not be put back from its pre-migration backup. */
   outcome?: 'rolled-back' | 'rollback-failed' | 'restore-failed' | 'database-restore-failed';
@@ -291,6 +295,7 @@ function readVenvPython(toolsDir: string): { major: number; minor: number } | nu
  * restart. Never throws. */
 export async function recreateVenvIfUnsupportedPython(): Promise<boolean> {
   try {
+    if (await skippedForRefusedStart('server maintenance')) return false;
     const disable = (process.env[DISABLE_VAR] || '').toLowerCase();
     if (disable === '1' || disable === 'true') return false;
     const uv = await resolveUv();
@@ -364,6 +369,7 @@ export async function recreateVenvIfUnsupportedPython(): Promise<boolean> {
  * — so we skip it and return false. */
 export async function repairServerInstall(failureLog?: string): Promise<boolean> {
   try {
+    if (await skippedForRefusedStart('server maintenance')) return false;
     const disable = (process.env[DISABLE_VAR] || '').toLowerCase();
     if (disable === '1' || disable === 'true') return false;
     // Only a broken/partial install is fixable by a reinstall. Anything else
@@ -445,7 +451,7 @@ function fetchPypiJson(url: string): Promise<Record<string, unknown> | null> {
         let data = '';
         res.on('data', (c) => (data += c));
         res.on('end', () => {
-          let parsed: Record<string, unknown> | null = null;
+          let parsed: Record<string, unknown> | null;
           try { parsed = JSON.parse(data); } catch { parsed = null; }
           done(parsed);
         });
@@ -485,6 +491,21 @@ let _notify: ((payload: Record<string, unknown>) => void) | null = null;
 
 export function setUpdateNotifier(fn: (payload: Record<string, unknown>) => void): void {
   _notify = fn;
+}
+
+async function recoverUnchangedServer(wasRunning: boolean, failure: ServerUpdateResult): Promise<ServerUpdateResult> {
+  if (!wasRunning) return failure;
+  let reason: string;
+  try {
+    const restored = await startServer();
+    if (restored.ok) return failure;
+    reason = restored.reason ?? 'health check failed';
+  } catch (err) {
+    reason = err instanceof Error ? err.message : String(err);
+  }
+  const message = `Server update failed and the previous server did not restart (${reason}). Restart the app to recover.`;
+  _notify?.({ phase: 'error', critical: true, error: message });
+  return { ...failure, outcome: 'restore-failed', error: `${failure.error}. ${message}` };
 }
 
 export interface ServerUpdateCheckResult {
@@ -595,7 +616,7 @@ export async function checkForServerUpdate(): Promise<ServerUpdateCheckResult> {
       latestVersion,
       component: 'cowork-server',
     };
-  } catch (err: any) {
+  } catch (err) {
     diagnostic("main.server-updater", "ERROR", "server_updater_check_failed", '[server-updater] check failed:', err);
     return { updateAvailable: false, error: true };
   }
@@ -606,7 +627,7 @@ export async function checkForServerUpdate(): Promise<ServerUpdateCheckResult> {
  *  sidecar's start is refused (`serverStartIsRefused`), and a start the
  *  update's restart finds refused is not rolled back: both would run uv
  *  against the environment the start refused. */
-export async function maybeUpdateServer(): Promise<ServerUpdateResult> {
+export async function maybeUpdateServer(beforeStop?: BeforeServerStop): Promise<ServerUpdateResult> {
   try {
     const disable = (process.env[DISABLE_VAR] || '').toLowerCase();
     if (disable === '1' || disable === 'true') {
@@ -622,13 +643,13 @@ export async function maybeUpdateServer(): Promise<ServerUpdateResult> {
     // Source-aware: a git install updates on git; otherwise PyPI.
     const coworkVcs = readVcsInfo('cowork_server');
     if (coworkVcs) {
-      return await _gitUpdate(uv, coworkVcs);
+      return await _gitUpdate(uv, coworkVcs, beforeStop);
     }
-    return await _pypiUpdate(uv);
-  } catch (err: any) {
+    return await _pypiUpdate(uv, beforeStop);
+  } catch (err) {
     diagnostic("main.server-updater", "ERROR", "server_updater_unexpected_error", '[server-updater] unexpected error:', err);
-    _notify?.({ phase: 'error', error: err.message });
-    return { updated: false, error: err.message };
+    _notify?.({ phase: 'error', error: (err as Error).message });
+    return { updated: false, error: (err as Error).message };
   }
 }
 
@@ -695,7 +716,7 @@ function databaseRestoreFailed(...results: Array<MigrationRestoreResult | null |
 
 // ---- git channel ----------------------------------------------------------
 
-async function _gitUpdate(uv: string, coworkVcs: VcsInfo): Promise<ServerUpdateResult> {
+async function _gitUpdate(uv: string, coworkVcs: VcsInfo, beforeStop?: BeforeServerStop): Promise<ServerUpdateResult> {
   const coworkRef = getCoworkRef();
   const antonRef = getAntonRef();
   const antonVcs = readVcsInfo('anton_agent');
@@ -724,7 +745,11 @@ async function _gitUpdate(uv: string, coworkVcs: VcsInfo): Promise<ServerUpdateR
     const prevAnton = antonVcs?.commit;
 
     const wasRunning = isServerRunning();
-    if (wasRunning) await stopServer();
+    if (wasRunning) {
+      const confirmation = await beforeStop?.();
+      if (confirmation) return { updated: false, confirmation };
+      await stopServer();
+    }
 
     _notify?.({ phase: 'downloading', to: (coworkRemote || prevCowork).slice(0, 7) }); // sidecar goes down (ENG-749)
     const upgrade = await installGit(uv, coworkRemote || prevCowork, antonVcs ? antonRemote || prevAnton : antonRef);
@@ -732,8 +757,7 @@ async function _gitUpdate(uv: string, coworkVcs: VcsInfo): Promise<ServerUpdateR
     let databaseRestore: MigrationRestoreResult | null | undefined;
     if (!upgrade.ok) {
       if (upgrade.unchanged) {
-        if (wasRunning) await startServer();
-        return { updated: false, previousVersion: prevCowork, error: upgrade.stderr };
+        return recoverUnchangedServer(wasRunning, { updated: false, previousVersion: prevCowork, error: upgrade.stderr });
       }
       // The installer can fail its final inventory check after replacing the
       // environment. Restore the prior selection before starting any process.
@@ -779,7 +803,7 @@ async function _gitUpdate(uv: string, coworkVcs: VcsInfo): Promise<ServerUpdateR
 
 // ---- PyPI channel (release) ------------------------------------------------
 
-async function _pypiUpdate(uv: string): Promise<ServerUpdateResult> {
+async function _pypiUpdate(uv: string, beforeStop?: BeforeServerStop): Promise<ServerUpdateResult> {
   const [currentVersion, latestVersion] = await Promise.all([
     getInstalledVersion(uv),
     fetchLatestVersion(),
@@ -807,7 +831,11 @@ async function _pypiUpdate(uv: string): Promise<ServerUpdateResult> {
   diagnostic("main.server-updater", "INFO", "server_updater_update_available", `[server-updater] update available: ${from} → ${to}`);
   return withServerMaintenance(async () => {
     const wasRunning = isServerRunning();
-    if (wasRunning) await stopServer();
+    if (wasRunning) {
+      const confirmation = await beforeStop?.();
+      if (confirmation) return { updated: false, confirmation };
+      await stopServer();
+    }
 
     // The consumer installs this exact release and snapshots the existing
     // environment before replacement, so repair and rollback retain its pins.
@@ -820,8 +848,7 @@ async function _pypiUpdate(uv: string): Promise<ServerUpdateResult> {
     let databaseRestore: MigrationRestoreResult | null | undefined;
     if (!upgrade.ok) {
       if (upgrade.unchanged) {
-        if (wasRunning) await startServer();
-        return { updated: false, previousVersion: from, newVersion: to, error: upgrade.stderr, ...repairFlag };
+        return recoverUnchangedServer(wasRunning, { updated: false, previousVersion: from, newVersion: to, error: upgrade.stderr, ...repairFlag });
       }
       reason = `release installation failed: ${upgrade.stderr}`;
     } else {

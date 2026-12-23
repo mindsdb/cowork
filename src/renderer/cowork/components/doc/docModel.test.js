@@ -263,6 +263,12 @@ describe('chartData', () => {
     expect(chartData({ type: 'chart', source: { table: 'b_gone', x: 'Region', y: ['Price'] } }, tab).missing).toBe('table');
     expect(chartData({ type: 'chart', source: { table: 'b_2', x: 'Nope', y: ['Price'] } }, tab).missing).toBe('x');
   });
+  it('names the columns it draws, the labels first, each once', () => {
+    const table = { id: 'b_t', type: 'table', rows: [], columns: [{ id: 'c_o', name: 'Owner' }, { id: 'c_p', name: 'Price' }, { id: 'c_v', name: 'Vendor' }] };
+    const drawn = (x, y) => chartData({ type: 'chart', source: { table: 'b_t', x, y } }, { blocks: [table] }).columns.map((c) => c.id);
+    expect(drawn('Vendor', ['price', 'Gone'])).toEqual(['c_v', 'c_p']);
+    expect(drawn('Price', ['Price'])).toEqual(['c_p']);
+  });
 });
 
 describe('ids and factories', () => {
@@ -297,6 +303,84 @@ describe('chart sources that lost their table', () => {
     expect(chartSourceTable(chart, { blocks: [chart, table('b_c')] }).id).toBe('b_c');
     expect(chartSourceTable({ ...chart, source: { table: 'b_gone' } }, { blocks: [table('b_a')] })).toBeNull();
     expect(chartSourceTable({ ...chart, source: { x: 'Region', y: ['Price'] } }, { blocks: [table('b_a')] })).toBeNull();
+  });
+});
+
+// The same cases as cowork-server tests/test_docs_ops.py, for a person's edit.
+describe('a chart whose table or columns are deleted', () => {
+  const table = (id, price = '$10') => ({
+    id, type: 'table',
+    columns: [{ id: 'c_v', name: 'Vendor', kind: 'text' }, { id: 'c_p', name: 'Price', kind: 'number' }, { id: 'c_s', name: 'Seats', kind: 'number' }],
+    rows: [{ id: 'r_1', cells: { c_v: '**Acme**', c_p: price, c_s: '3' } }, { id: 'r_2', cells: { c_v: 'Beta', c_p: '20', c_s: 'n/a' } }],
+  });
+  const source = { table: 'b_t', x: 'Vendor', y: ['Price', 'Seats'] };
+  const chart = { id: 'b_ch', type: 'chart', chart: 'bar', title: 'Cost', source };
+  const docOf = (...blocks) => ({ id: 'd', title: 'Plan', tabs: [{ id: 't', title: 'Plan', blocks }] });
+  const chartAfter = (doc, ...ops) => {
+    const { title, x, series, source: from } = applyLocal(doc, ops, { tab: 't' }).tabs[0].blocks.find((b) => b.id === 'b_ch');
+    return { title, x, series, source: from };
+  };
+  const del = { op: 'delete', target: ['b_t'] };
+  const dropColumn = (col) => ({ op: 'delete_column', table: 'b_t', col });
+  const kept = { title: 'Cost', x: ['Acme', 'Beta'], series: [{ name: 'Price', values: [10, 20] }, { name: 'Seats', values: [3, null] }], source: undefined };
+  const linked = { title: 'Cost', x: undefined, series: undefined, source };
+
+  it('keeps the numbers it last drew', () => {
+    const doc = docOf(table('b_t'), chart);
+    expect(chartAfter(doc, del)).toEqual(kept);
+    expect(chartAfter(doc, dropColumn('c_v'))).toEqual(kept);
+    expect(chartAfter(doc, dropColumn('c_p'), dropColumn('c_s'))).toEqual(kept);
+    expect(doc.tabs[0].blocks[1]).toBe(chart);
+    expect(chart.source).toBe(source);
+  });
+
+  it('names a series whose column had no name, as the format does', () => {
+    const blank = table('b_t');
+    blank.columns[1].name = '';
+    const unnamed = { ...chart, source: { table: 'b_t', x: 'Vendor', y: [''] } };
+    expect(chartAfter(docOf(blank, unnamed), del).series).toEqual([{ name: 'Series', values: [10, 20] }]);
+  });
+
+  it('follows its table while that has a column to draw', () => {
+    const doc = docOf(table('b_t'), chart);
+    expect(chartAfter(doc, dropColumn('c_s'))).toEqual(linked);
+    expect(chartAfter(doc, { op: 'delete_rows', table: 'b_t', rows: ['r_1', 'r_2'] })).toEqual(linked);
+  });
+
+  it('never moves to another column with the deleted one\'s name', () => {
+    const twins = table('b_t');
+    twins.columns[2].name = 'Price';
+    const doc = docOf(twins, { ...chart, source: { ...source, y: ['Price'] } });
+    expect(chartAfter(doc, dropColumn('c_s'))).toEqual({ ...kept, series: [{ name: 'Price', values: [3, null] }] });
+    expect(chartAfter(doc, dropColumn('c_p')).source).toEqual({ ...source, y: ['Price'] });
+  });
+
+  it('reads a label of two lines as one', () => {
+    const lines = table('b_t');
+    lines.rows[0].cells.c_v = 'Q1\n2026';
+    expect(chartAfter(docOf(lines, chart), del).x).toEqual(['Q1 2026', 'Beta']);
+  });
+
+  it('never takes the numbers of another table that was there, only of a copy or a new one', () => {
+    expect(chartAfter(docOf(table('b_o', '99'), table('b_t'), chart), del)).toEqual(kept);
+    expect(chartAfter(docOf(table('b_o'), table('b_t'), chart), del)).toEqual(linked);
+    expect(chartAfter(docOf(table('b_t'), chart), del, { op: 'insert', position: 'start', blocks: [table('b_n', '12')] })).toEqual(linked);
+  });
+
+  it('stays linked when the table it fell back to is edited', () => {
+    const doc = docOf(table('b_o'), chart);
+    expect(chartAfter(doc, { op: 'update_cell', table: 'b_o', row: 'r_1', col: 'c_p', value: '15' })).toEqual(linked);
+  });
+
+  it('leaves a source the edit itself writes', () => {
+    const next = { table: 'b_t', x: 'Vendor', y: ['Cost'] };
+    expect(chartAfter(docOf(table('b_t'), chart), { op: 'update', id: 'b_ch', set: { source: next } })).toEqual({ ...linked, source: next });
+  });
+
+  it('is told apart from a delete the server never got', () => {
+    const doc = docOf(table('b_t'), chart);
+    expect(holdsEdit(doc, [del], { tab: 't' })).toBe(false);
+    expect(holdsEdit(applyLocal(doc, [del], { tab: 't' }), [del], { tab: 't' })).toBe(true);
   });
 });
 
@@ -451,6 +535,8 @@ describe('block helpers', () => {
     expect(makeBlock('callout')).toMatchObject({ type: 'callout', tone: 'info' });
     expect(makeBlock('code')).toMatchObject({ type: 'code', language: '', code: '' });
     expect(makeBlock('chart')).toMatchObject({ type: 'chart', chart: 'bar', series: [{ name: 'Value' }] });
+    // In the doc a diagram is a code block: no server knows a "mermaid" type.
+    expect(makeBlock('mermaid')).toMatchObject({ type: 'code', language: 'mermaid', code: expect.stringMatching(/^flowchart LR\n/) });
     expect(makeBlock('metrics').items).toHaveLength(1);
     expect(makeBlock('quote', { text: 'q' })).toMatchObject({ type: 'quote', text: 'q' });
     expect(makeBlock('divider')).toEqual({ id: expect.any(String), type: 'divider' });
@@ -594,5 +680,48 @@ describe('undo', () => {
     expect(next.tabs[0].blocks.map((b) => b.id)).toEqual(['b_1']);
     expect(holdsEdit(doc, undo)).toBe(false);
     expect(holdsEdit(next, undo)).toBe(true);
+  });
+});
+
+describe('set_theme', () => {
+  const DARK = { name: 'Dark', font: 'inter', text: '#e6e6e6', background: '#1e1f22', pageWidth: 760, tabs: 'left' };
+  const plain = () => ({ title: 'Plan', rev: 1, tabs: [{ id: 't_1', title: 'Plan', blocks: [] }] });
+
+  it('sets the theme, rebuilt from its known keys and lower-cased', () => {
+    const next = applyLocal(plain(), [{ op: 'set_theme', theme: { ...DARK, text: '#E6E6E6', extra: 1 } }]);
+    expect(next.theme).toEqual(DARK);
+  });
+
+  it('keeps the theme object through every other op', () => {
+    const doc = { ...plain(), theme: DARK };
+    const next = applyLocal(doc, [{ op: 'rename_tab', tab: 't_1', title: 'Notes' }]);
+    expect(next.tabs[0].title).toBe('Notes');
+    expect(next.theme).toBe(doc.theme);
+  });
+
+  it('removes the key for null, and refuses an op without a theme key or with a bad theme', () => {
+    const next = applyLocal({ ...plain(), theme: DARK }, [{ op: 'set_theme', theme: null }]);
+    expect(Object.hasOwn(next, 'theme')).toBe(false);
+    expect(applyLocal(plain(), [{ op: 'set_theme' }])).toBeNull();
+    expect(applyLocal(plain(), [{ op: 'set_theme', theme: { ...DARK, text: null } }])).toBeNull();
+  });
+
+  it('holds a theme change whose answer was lost once the doc shows it', () => {
+    expect(holdsEdit({ ...plain(), theme: DARK }, [{ op: 'set_theme', theme: DARK }])).toBe(true);
+    expect(holdsEdit(plain(), [{ op: 'set_theme', theme: DARK }])).toBe(false);
+    expect(holdsEdit(plain(), [{ op: 'set_theme', theme: null }])).toBe(true);
+  });
+
+  it('undoes a theme change only while the doc still has the theme that write left', () => {
+    const undo = { ops: [{ op: 'set_theme', theme: null }], after: { ...plain(), theme: DARK } };
+    expect(undoStillApplies({ ...plain(), theme: DARK }, undo)).toBe(true);
+    expect(undoStillApplies({ ...plain(), theme: { ...DARK, font: 'mono' } }, undo)).toBe(false);
+    expect(undoStillApplies(plain(), undo)).toBe(false);
+  });
+
+  it('takes a missing theme and a null one as the same: no theme', () => {
+    const redo = { ops: [{ op: 'set_theme', theme: DARK }], after: plain() };
+    expect(undoStillApplies(plain(), redo)).toBe(true);
+    expect(undoStillApplies({ ...plain(), theme: null }, redo)).toBe(true);
   });
 });

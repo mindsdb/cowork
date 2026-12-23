@@ -28,6 +28,14 @@ import { lateRunText, missedRunText, ranLate } from '../lib/scheduleCopy';
 import { dateLocale, describeWhen, timeZoneLabel, whenFromDate } from '../lib/scheduleWhen';
 import i18n, { useTranslation } from '../../lib/i18n';
 import { relativeTime } from '../lib/formatTime';
+import { formatExactDuration } from '../lib/duration';
+
+/** The database connections a run had in its last run but not in this one,
+    by their latest names; none when the run could not learn what it may use. */
+export function lostConnectionNames(run) {
+  const lost = Array.isArray(run?.datasourceLost) ? run.datasourceLost : [];
+  return lost.map((entry) => (typeof entry?.name === 'string' ? entry.name.trim() : '')).filter(Boolean);
+}
 
 // How many runs show before "Show older runs".
 const RUNS_SHOWN = 20;
@@ -40,15 +48,6 @@ function absoluteTime(iso) {
     weekday: 'short', month: 'short', day: 'numeric',
     hour: 'numeric', minute: '2-digit',
   });
-}
-
-function formatDuration(ms) {
-  if (!Number.isFinite(ms) || ms <= 0) return '';
-  if (ms < 1000)   return `${ms}ms`;
-  if (ms < 60_000) return `${(ms / 1000).toFixed(1)}s`;
-  const m = Math.floor(ms / 60_000);
-  const s = Math.round((ms % 60_000) / 1000);
-  return `${m}m ${s}s`;
 }
 
 // Labels are scheduleDetail.runStatus.<key>.
@@ -64,8 +63,13 @@ const RUN_STATUS = {
 // but they did their work up to there, so they read as a warning.
 const STOPPED_SHORT = {
   stopped_at_limit: { tone: 'warning', key: 'stoppedAtLimit' },
+  waiting_for_user: { tone: 'warning', key: 'waitingForUser' },
   writes_refused: { tone: 'warning', key: 'writesRefused' },
 };
+// How posting a run's result to the owner's Teams chat went (scheduleDetail.teamsDelivery.*).
+const TEAMS_DELIVERY = ['sending', 'delivered', 'failed', 'unknown'];
+const TEAMS_POLL_MS = 3000;
+const TEAMS_SETTLE_MS = 60_000;
 
 const msg = (key, vars) => i18n.t(`scheduleDetail.${key}`, { ns: 'projects', ...vars });
 
@@ -107,7 +111,7 @@ export default function ScheduleDetailView({
 }) {
   const { t } = useTranslation('projects');
   const [runs, setRuns] = useState([]);
-  const [loadingRuns, setLoadingRuns] = useState(false);
+  const [loadingRuns, setLoadingRuns] = useState(Boolean(task?.id));
   const [busy, setBusy] = useState(false);
   const toastManager = useToastManager();
   const [editOpen, setEditOpen] = useState(false);
@@ -123,17 +127,43 @@ export default function ScheduleDetailView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [taskId, autoPausedAt]);
 
+  const lastRunAt = task?.lastRunAt;
+  const running = task?.running;
+  // Each read of the runs shows as loading from the render that asks for it.
+  const [seenRead, setSeenRead] = useState({ taskId, lastRunAt, running });
+  if (seenRead.taskId !== taskId || seenRead.lastRunAt !== lastRunAt || seenRead.running !== running) {
+    setSeenRead({ taskId, lastRunAt, running });
+    if (taskId) setLoadingRuns(true);
+  }
   useEffect(() => {
     if (!taskId) return;
-    setLoadingRuns(true);
     fetchScheduleRuns(taskId, { limit: 100 })
       .then((data) => setRuns(Array.isArray(data?.runs) ? data.runs : []))
       .catch(() => setRuns([]))
       .finally(() => setLoadingRuns(false));
-  }, [taskId, task?.lastRunAt, task?.running]);  // refresh when a run starts or reaches a terminal state
+  }, [taskId, lastRunAt, running]);  // refresh when a run starts or reaches a terminal state
+
+  // The server posts a run's result to Teams after the run ends, so its delivery
+  // settles later: re-read quietly until it does, for a minute at most.
+  useEffect(() => {
+    if (!taskId) return undefined;
+    const newest = runs.find((r) => r.status !== 'running');
+    const ended = newest && new Date(newest.finishedAt || newest.startedAt).getTime();
+    const settling = runs.some((r) => r.teamsDelivery === 'sending')
+      || (task?.deliverToTeams && newest?.status === 'success' && !newest.trial && !newest.teamsDelivery
+        && Date.now() - ended < TEAMS_SETTLE_MS);
+    if (!settling) return undefined;
+    const timer = setTimeout(() => {
+      fetchScheduleRuns(taskId, { limit: 100 })
+        .then((data) => { if (Array.isArray(data?.runs)) setRuns(data.runs); })
+        .catch(() => {});
+    }, TEAMS_POLL_MS);
+    return () => clearTimeout(timer);
+  }, [taskId, runs, task?.deliverToTeams]);
 
   const [showAll, setShowAll] = useState(false);
   const finished = useMemo(() => runs.filter((r) => r.status !== 'running'), [runs]);
+  const partial = finished.filter((r) => r.outcome === 'partial_refusal').length;
   const succeeded = finished.filter((r) => r.status === 'success').length;
 
   if (!task) {
@@ -154,7 +184,7 @@ export default function ScheduleDetailView({
     finally     { setBusy(false); }
   }
 
-  const { state, canPause, canResume } = scheduleStatus(task);
+  const { state, canPause, canResume, canRun } = scheduleStatus(task);
 
   // Resolve the project name from the stored id (ENG-1255) — the schedule
   // response keys the project by id (a UUID), not a name.
@@ -167,7 +197,7 @@ export default function ScheduleDetailView({
   const shown = showAll ? runs : runs.slice(0, RUNS_SHOWN);
 
   return (
-    <div className="scroll-clean flex-1 overflow-y-auto flex flex-col font-[family-name:var(--font-body)]">
+    <div className="scroll-clean titlebar-fade titlebar-fade--page flex-1 overflow-y-auto flex flex-col font-[family-name:var(--font-body)]">
       <PageHeader
         crumbs={[{ label: t('scheduleCommon.breadcrumb'), onClick: onBack, title: t('scheduleDetail.allScheduledTasks') }]}
         title={task.title || t('scheduleCommon.untitled')}
@@ -200,7 +230,7 @@ export default function ScheduleDetailView({
                 {Ico.stop(12)}
                 {busy ? t('scheduleDetail.stopping') : t('scheduleDetail.stopRun')}
               </Button>
-            ) : (
+            ) : canRun && (
               <Button variant="primary" onClick={() => withBusy(() => onRunNow?.(task.id))} disabled={busy}>
                 {Ico.send(14)}
                 {busy ? t('scheduleDetail.running') : t('scheduleDetail.runNow')}
@@ -222,9 +252,9 @@ export default function ScheduleDetailView({
         )}
       />
 
-      <div className="px-8 pb-14 flex flex-col gap-6">
+      <div className="px-8 pb-14 flex flex-col gap-6 max-sm:px-3.5 max-sm:gap-4">
         <section className="flex flex-col gap-2" aria-label={t('scheduleDetail.scheduleAriaLabel')}>
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] text-ink-3">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-13 text-ink-3">
             <span>{projectDisplay || t('scheduleCommon.noProject')}</span>
             <span aria-hidden className="text-ink-4">·</span>
             {/* "default" is the account's configured model, not a model id. */}
@@ -232,11 +262,13 @@ export default function ScheduleDetailView({
             {finished.length > 0 && (
               <>
                 <span aria-hidden className="text-ink-4">·</span>
-                <span>{t('scheduleDetail.succeededCount', { succeeded, total: finished.length })}</span>
+                <span>{partial
+                  ? t('scheduleDetail.completionBreakdown', { complete: succeeded - partial, partial, total: finished.length })
+                  : t('scheduleDetail.succeededCount', { succeeded, total: finished.length })}</span>
               </>
             )}
           </div>
-          <p className="m-0 text-[12.5px] text-ink-3">{missedRunText(task.cadence)}</p>
+          <p className="m-0 text-sm text-ink-3">{missedRunText(task.cadence)}</p>
         </section>
 
 
@@ -252,7 +284,7 @@ export default function ScheduleDetailView({
         />
 
         {task.prompt && (
-          <section aria-label={t('scheduleDetail.promptAriaLabel')} className="rounded-card-row bg-surface-2 px-3.5 py-3 text-[13px] leading-[1.55] text-ink-2 whitespace-pre-wrap max-h-[168px] overflow-y-auto">
+          <section aria-label={t('scheduleDetail.promptAriaLabel')} className="rounded-card-row bg-surface-2 px-3.5 py-3 text-13 leading-[1.55] text-ink-2 whitespace-pre-wrap max-h-[168px] overflow-y-auto">
             {task.prompt}
           </section>
         )}
@@ -267,7 +299,11 @@ export default function ScheduleDetailView({
           {shown.map((run) => {
             const status = (run.status === 'failed' && STOPPED_SHORT[run.outcome])
               || RUN_STATUS[run.status] || RUN_STATUS.cancelled;
-            const look = { tone: status.tone, label: t(`scheduleDetail.runStatus.${status.key}`) };
+            const refusal = run.outcome === 'partial_refusal' ? 'partialRefusal'
+              : run.outcome === 'task_refused' ? 'taskRefused' : null;
+            const look = refusal
+              ? { tone: 'warning', label: t(`scheduleStatus.${refusal}`) }
+              : { tone: status.tone, label: t(`scheduleDetail.runStatus.${status.key}`) };
             const reason = run.status === 'failed' ? (run.error || null) : null;
             const when = absoluteTime(run.startedAt);
             return (
@@ -277,10 +313,27 @@ export default function ScheduleDetailView({
                 badges={run.isManual ? <Badge size="sm" variant="muted">{t('scheduleDetail.manual')}</Badge> : null}
                 meta={(
                   <span className="inline-flex items-center gap-3">
-                    {formatDuration(run.durationMs) && <span>{formatDuration(run.durationMs)}</span>}
+                    {run.durationMs > 0 && <span>{formatExactDuration(run.durationMs)}</span>}
                     {ranLate(run) && (
                       <Tooltip content={lateRunText(absoluteTime(run.slotAt))}>
                         <span tabIndex={0} className="relative z-10 cursor-help">{t('scheduleDetail.ranLate')}</span>
+                      </Tooltip>
+                    )}
+                    {TEAMS_DELIVERY.includes(run.teamsDelivery) && (
+                      <span>{t(`scheduleDetail.teamsDelivery.${run.teamsDelivery}`)}</span>
+                    )}
+                    {lostConnectionNames(run).length > 0 && (
+                      <Tooltip content={t('scheduleDetail.connectionsLost', {
+                        names: lostConnectionNames(run).join(', '), count: lostConnectionNames(run).length,
+                      })}>
+                        {/* A button, so the note's names reach a keyboard too. */}
+                        <button
+                          type="button"
+                          className="relative z-10 cursor-help border-0 bg-transparent p-0 text-inherit [font:inherit]"
+                          data-testid="connections-lost"
+                        >
+                          {t('scheduleDetail.connectionsLostShort', { count: lostConnectionNames(run).length })}
+                        </button>
                       </Tooltip>
                     )}
                     {run.unavailableModel && (

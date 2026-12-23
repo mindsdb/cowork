@@ -7,7 +7,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-const h = vi.hoisted(() => ({ home: '', unread: '', tableUnread: '', mountInfoFails: false, mountInfo: null as string | null, made: [] as string[] }));
+const h = vi.hoisted(() => ({ home: '', unread: '', io: '', tableUnread: '', mountInfoFails: false, mountInfo: null as string | null, made: [] as string[] }));
 vi.mock('./cowork-home', () => ({ coworkHome: () => h.home }));
 
 /* Real fs, with Linux's mount table as `mountInfo` gives it, or failing as
@@ -37,6 +37,7 @@ vi.mock('fs', async (importOriginal) => {
 vi.mock('./private-files', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./private-files')>();
   const readOwnTextFileSync: typeof actual.readOwnTextFileSync = (file, options) => {
+    if (file === h.io) throw Object.assign(new Error('read denied'), { code: 'EACCES' });
     if (h.unread !== '' && file === h.unread) throw new actual.OwnerUnread(file);
     if (file !== h.tableUnread) return actual.readOwnTextFileSync(file, options);
     h.mountInfoFails = true;
@@ -94,6 +95,13 @@ describe('getInstallationId', () => {
     const made = (await import('./installation-id')).getInstallationId();
     expect(made).toMatch(HEX);
     expect(fs.readFileSync(idPath, 'utf8')).toBe(`${made}\n`);
+  });
+
+  it('preserves the installed id after an access error on the initial read', async () => {
+    h.io = path.join(h.home, '.installation_id');
+    fs.writeFileSync(h.io, '0123456789abcdef\n');
+    expect((await import('./installation-id')).getInstallationId()).toMatch(HEX);
+    expect(fs.readFileSync(h.io, 'utf8')).toBe('0123456789abcdef\n');
   });
 
   it('uses an id of its own for the launch, and leaves the file as it is, where Windows could not report who owns it', async () => {

@@ -13,7 +13,7 @@
 import { useEffect, useState } from 'react';
 import Ico from '../components/Icons';
 import { iconSize } from '../components/ui/Icon';
-import { Badge, Button, Field, Tooltip } from '../components/ui';
+import { Badge, Button, Field, Input, Tooltip } from '../components/ui';
 import ChannelBindings from './ChannelBindings';
 import { useTranslation } from '../../lib/i18n';
 import { publicAsset } from '../../lib/publicAsset';
@@ -281,13 +281,16 @@ function ChannelCard({ plugin, status, onChanged }) {
               label={<>{f.label}{isSet ? <Badge variant="muted" size="xs">{t('channels.fieldSet')}</Badge> : null}</>}
               required={f.required}
               error={fieldErrors[f.name]}
+              // The description says what belongs in the field. As a placeholder
+              // it was cut off once it outgrew the input (the 8-Bit typeface is
+              // wider) and vanished on the first keystroke.
+              help={f.description || undefined}
             >
-              <input
+              <Input
                 type={f.secret ? 'password' : 'text'}
-                className="channels-input"
                 value={draft[f.name] ?? (f.secret ? '' : (stored ?? ''))}
-                placeholder={f.secret && isSet ? t('channels.secretPlaceholder') : (f.description || '')}
-                onChange={(e) => setField(f.name, e.target.value)}
+                placeholder={f.secret && isSet ? t('channels.secretPlaceholder') : undefined}
+                onChange={(v) => setField(f.name, v)}
                 autoComplete="off"
                 spellCheck={false}
               />

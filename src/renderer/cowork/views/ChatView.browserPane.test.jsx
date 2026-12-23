@@ -857,16 +857,16 @@ describe("ChatView shared browser pane, shown only when the person is needed (th
     expect(waitStrip()).toBeNull();
   });
 
-  it('the Electron panel carries the overlay strip too, at 800px, and its button closes it', async () => {
+  it('docks the Electron panel beside the chat at 800px, so the question stays in view without a strip', async () => {
     shell.isWeb = false;
     shell.inApp = true;
     stageHasArea();
     setWidth(800);
     render(<ChatView task={task('ov-6', [asked, live(HELD)])} onSend={vi.fn()} browserOn />);
     await act(async () => {});
-    expect(waitStrip()?.querySelector('p')?.textContent).toBe('Anton has a question waiting in the chat.');
-    fireEvent.click(within(waitStrip()).getByRole('button', { name: 'Go to the question' }));
-    expect(pane()).toBeNull();
+    expect(pane()).not.toBeNull();
+    expect(pane()).not.toHaveClass('is-floating');
+    expect(waitStrip()).toBeNull();
   });
 
   /* The blank pane (no browser open yet) gets the same footer, with its own
@@ -880,6 +880,15 @@ describe("ChatView shared browser pane, shown only when the person is needed (th
     expect(pane()).not.toBeNull();
     expect(waitStrip()?.querySelector('p')?.textContent).toBe('Anton has a question waiting in the chat.');
     fireEvent.click(within(waitStrip()).getByRole('button', { name: 'Go to the question' }));
+    expect(pane()).toBeNull();
+  });
+
+  // ChatView isn't keyed by task, so the blank pane has to be dropped by hand.
+  it('drops the blank pane when the task changes', async () => {
+    const { rerender } = render(<ChatView task={task('bl-1', [asked])} onSend={vi.fn()} openBrowserSignal={1} />);
+    await act(async () => {});
+    expect(pane()).not.toBeNull();
+    rerender(<ChatView task={task('bl-2', [asked])} onSend={vi.fn()} openBrowserSignal={1} />);
     expect(pane()).toBeNull();
   });
 });

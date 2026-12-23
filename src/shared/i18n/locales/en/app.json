@@ -124,15 +124,11 @@
     "tryAgain": "Try again"
   },
   "shell": {
-    "welcome": "Welcome to {product}",
     "setupErrorTitle": "Couldn't finish setup",
     "setupErrorBody": "Your provider is saved, but we couldn't apply your model. Check your connection, then try again.",
     "retrying": "Retrying…",
     "retry": "Retry",
     "tryAgain": "Try again",
-    "switchToLight": "Switch to light theme",
-    "switchToDark": "Switch to dark theme",
-    "toggleTheme": "Toggle colour theme",
     "dismiss": "Dismiss",
     "dismissUntilNextLaunch": "Dismiss until the next launch",
     "serviceUnconfiguredTitle": "The service is not configured yet",
@@ -233,6 +229,12 @@
       "reopen": "Quit {product} completely and reopen it so the matching backend can be installed and started.",
       "rerun": "If the update does not complete, re-run the latest installer."
     },
+    "dataStore": {
+      "headline": "Cowork couldn't open your local data.",
+      "unstamped": "The data on this computer has no version record, so Cowork can't tell which updates it needs. Nothing was changed.",
+      "newer": "A newer version of Cowork wrote the data on this computer. Update Cowork to open it.",
+      "migrationFailed": "An update of the data on this computer failed, and Cowork undid it."
+    },
     "notRunning": {
       "headline": "The backend is not running.",
       "startBelow": "Start it below."
@@ -249,6 +251,33 @@
       "default": "No log has been captured yet, so there is nothing to send."
     }
   },
+  "dataStore": {
+    "heading": "What you can do",
+    "file": "Data file",
+    "fileUnknown": "This version of the app doesn't report where the file is. It is the file cowork.db in the Cowork data folder on this computer.",
+    "startFreshNote": "Back up and start fresh: your current data file stays on disk under a new name, and Cowork starts with empty local data.",
+    "upgradeNote": "Upgrade this data: Cowork updates your current data file where it is. If the update fails, Cowork puts the file back as it was.",
+    "noActions": "This version of the app can't fix this from here. Install the latest Cowork app, then open it again.",
+    "actions": {
+      "startFresh": "Back up and start fresh",
+      "startingFresh": "Backing up…",
+      "upgrade": "Upgrade this data",
+      "upgrading": "Upgrading…",
+      "quit": "Quit"
+    },
+    "error": {
+      "notApplicable": "The last start didn't stop on your local data, so nothing was changed.",
+      "serverActive": "The backend is running or starting, so nothing was changed.",
+      "storeMissing": "Cowork couldn't find the data file, so nothing was changed.",
+      "unsafeFile": "The data file, or a file beside it, is a link, a folder or another user's file. Nothing was changed.",
+      "targetExists": "A file already has the backup's name, so nothing was changed. Try again in a moment.",
+      "moveFailed": "Cowork couldn't move the data file aside, so nothing was changed.",
+      "moveIncomplete": "Cowork renamed some of the data files and couldn't put them back. Check the data folder before you try again.",
+      "startFailed": "Your data file is now named {file}, but the backend still didn't start.",
+      "upgradeFailed": "The upgrade didn't finish, and the backend didn't start.",
+      "unexpected": "Something went wrong, and Cowork can't tell whether anything changed."
+    }
+  },
   "restartConfirm": {
     "confirm": "Restart anyway",
     "cancel": "Cancel",
@@ -260,7 +289,16 @@
   "bootStatus": {
     "downloading": "Downloading the latest update…",
     "finishing": "Finishing up…",
-    "installing": "Installing the update — Cowork will reopen…"
+    "installing": "Installing the update — Cowork will reopen…",
+    "signingIn": "Signing in…",
+    "starting": "Starting the engine…",
+    "workspace": "Loading your workspace…"
+  },
+  "orgSwitch": {
+    "loading": "Loading {org}'s projects, tasks and connections…",
+    "settingUp": "Setting up your workspace…",
+    "signingIn": "Signing in to {org}…",
+    "title": "Switching to {org}"
   },
   "orgs": {
     "personal": "Personal"
@@ -283,5 +321,9 @@
   "deleteTasks": {
     "title": "{count, plural, one {Delete # task?} other {Delete # tasks?}}",
     "message": "Their conversation history and any per-task scratchpad cells will be removed. This can't be undone."
+  },
+  "projects": {
+    "defaultSet": "New tasks now start in {name}.",
+    "defaultFailed": "Couldn't make this your default project."
   }
 }

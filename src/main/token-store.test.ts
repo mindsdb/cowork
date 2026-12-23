@@ -121,7 +121,7 @@ vi.mock('child_process', async (importActual) => {
   const tools = await import('../../tests/helpers/windowsTools');
   const execFileSync = ((file: string, args: readonly string[], options?: { env?: Record<string, string> }) => {
     if (file === tools.WHOAMI) return tools.whoamiAnswer(WINDOWS_USER);
-    if (file === tools.POWERSHELL && h.powershellBlocked.value) throw new Error('This program is blocked by group policy.');
+    if (file === tools.POWERSHELL && h.powershellBlocked.value) throw Object.assign(new Error('This program is blocked by group policy.'), { code: 'EACCES' });
     const paths = file === tools.POWERSHELL ? tools.ownerReadPaths(options?.env) : undefined;
     if (paths !== undefined && (h.ownerReadBlocked.value || paths.some((entry) => h.ownerReadFailsFor.has(entry)))) throw new Error('Windows PowerShell ran past its time limit.');
     if (paths !== undefined) return tools.ownerReadAnswer(paths, (entry) => h.owners.get(entry) ?? WINDOWS_USER);
@@ -778,7 +778,7 @@ describe('token-store write ordering', () => {
     }
   });
 
-  it('keeps a single-account install on its default root when one owner read of its record and of its claim fails while PowerShell runs', async () => {
+  it('quarantines an unknown account when both its record and default claim are unreadable', async () => {
     h.profile.value = fs.mkdtempSync(path.join(path.dirname(path.dirname(h.home)), 'token-store-profile-'));
     try {
       fs.writeFileSync(path.join(h.home, 'active-account.json'), `${JSON.stringify({ accountId: 'acct-only', lastAccountId: 'acct-only' })}\n`);
@@ -790,7 +790,7 @@ describe('token-store write ordering', () => {
       const accounts = await import('./account-data');
 
       expect(accounts.readActiveAccount(h.home)).toEqual({ kind: 'unknown' });
-      expect(accounts.accountDataHome(h.home, accounts.readActiveAccount(h.home))).toBe(h.home);
+      expect(accounts.accountDataHome(h.home, accounts.readActiveAccount(h.home))).not.toBe(h.home);
       // Every other reader still takes the claim it could not read as unreadable, and nothing replaces it.
       expect(accounts.readAccountClaim(h.home)).toEqual({ kind: 'unreadable' });
       expect(accounts.claimForRecordedIncumbent(h.home)).toBeNull();
@@ -860,6 +860,12 @@ describe('token-store write ordering', () => {
       expect(active).toEqual({ kind: 'signed-in', accountId: 'acct-b' });
       expect(accounts.accountDataHome(h.home, active)).toBe(path.join(h.home, 'accounts', 'acct-b'));
       expect(clears.storesToClearAtSignOut(h.home, active, null, true)).not.toContain(h.home);
+
+      // Restart before creating B's directory. No process-local state survives.
+      expect(fs.existsSync(path.join(h.home, 'accounts'))).toBe(false);
+      await bootStore('win32');
+      const restarted = await import('./account-data');
+      expect(restarted.accountDataHome(h.home, restarted.readActiveAccount(h.home))).toBe(path.join(h.home, 'accounts', 'acct-b'));
       expect(JSON.parse(fs.readFileSync(path.join(h.home, '.account'), 'utf8'))).toEqual({ accountId: 'acct-a' });
     } finally {
       fs.rmSync(h.profile.value, { recursive: true, force: true });

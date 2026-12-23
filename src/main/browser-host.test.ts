@@ -67,7 +67,7 @@ function fakeSession() {
     setDevicePermissionHandler: vi.fn(),
     setDisplayMediaRequestHandler: vi.fn(),
     on: vi.fn(),
-    webRequest: { onBeforeRequest: vi.fn() },
+    webRequest: { onBeforeRequest: vi.fn(), onSendHeaders: vi.fn(), onCompleted: vi.fn(), onErrorOccurred: vi.fn() },
     getUserAgent: () => 'Mozilla/5.0 Chrome/142 Electron/39 Safari/537.36',
     setUserAgent: vi.fn(),
     cookies: { get: vi.fn(async () => []), flushStore: vi.fn(async () => {}) },
@@ -554,6 +554,26 @@ describe('the pane IPC', () => {
     expect(handlers[IPC.BROWSER_SET_BOUNDS](self, { x: 0, y: 0, width: 150.4, height: 120 })).toEqual({ drawn: true });
     expect(factory.tabs[0].show).toHaveBeenLastCalledWith({ x: 0, y: 0, width: 301, height: 240 });
     expect(() => handlers[IPC.BROWSER_SET_BOUNDS](self, { x: -1, y: 0, width: 1, height: 1 })).toThrow('bad bounds');
+  });
+
+  it("hands the voice call the browser the pane shows, and nothing when none is shown", async () => {
+    const fake = fakeWindow();
+    host.attachWindow(fake.window);
+    const handlers = ipc();
+    expect(host.shownPane()).toBeNull();
+    await open('t-a');
+    handlers[IPC.BROWSER_SHOW]({ senderFrame: fake.mainFrame }, 't-a', { x: 10, y: 20, width: 300, height: 400 });
+    const sessions = (host as unknown as { sessions: { page: Mock; action: Mock; screenshot: Mock } }).sessions;
+    const page = vi.spyOn(sessions, 'page').mockResolvedValue({} as never);
+    const action = vi.spyOn(sessions, 'action').mockResolvedValue({} as never);
+    const screenshot = vi.spyOn(sessions, 'screenshot').mockResolvedValue({} as never);
+    const pane = host.shownPane()!;
+    await pane.page(500);
+    await pane.act({ action: 'click' } as never);
+    await pane.screenshot(60);
+    expect(page).toHaveBeenCalledWith('t-a', 500);
+    expect(action).toHaveBeenCalledWith('t-a', { action: 'click' });
+    expect(screenshot).toHaveBeenCalledWith('t-a', false, 60);
   });
 
   it('keeps a covered task shown but draws nothing while the pane reports an empty rectangle', async () => {

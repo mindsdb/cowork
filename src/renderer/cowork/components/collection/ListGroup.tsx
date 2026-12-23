@@ -11,7 +11,7 @@
 // Slots are the same as <ItemCard>'s; see itemParts.tsx.
 
 import { forwardRef } from 'react';
-import type { ComponentPropsWithoutRef, HTMLAttributes, ReactNode } from 'react';
+import type { ComponentPropsWithoutRef, ElementType, HTMLAttributes, ReactNode } from 'react';
 import { cva } from 'class-variance-authority';
 import { cn } from '../../lib/cn';
 import { Checkbox } from '../ui/Checkbox';
@@ -70,7 +70,9 @@ const listItem = cva(
   {
     variants: {
       activatable: { true: 'hover:bg-surface-2', false: '' },
-      selected: { true: 'bg-surface-3 hover:bg-surface-3', false: '' },
+      // The accent tint, not a deeper hover grey, so a ticked row doesn't read
+      // as the one under the pointer.
+      selected: { true: 'bg-accent-bg hover:bg-accent-bg', false: '' },
     },
     defaultVariants: { activatable: false, selected: false },
   },
@@ -85,8 +87,8 @@ export const ListItem = forwardRef<HTMLElement, ListItemProps>(function ListItem
   as: As = 'div', leading, title, badges, description, meta, actions,
   onActivate, activateLabel, selected = false, select, busy = false, children, className, ...rest
 }, ref) {
-  // Polymorphic tag; `any` sidesteps ref typing across tags (as in ui/Card).
-  const Comp: any = As;
+  // Widened so JSX accepts the HTMLElement ref for whichever tag is chosen.
+  const Comp = As as ElementType;
   return (
     <Comp
       ref={ref}
@@ -99,12 +101,13 @@ export const ListItem = forwardRef<HTMLElement, ListItemProps>(function ListItem
       )}
       {...rest}
     >
-      {select && (
-        <ItemActions>
+      {/* In select mode the checkbox takes the icon's slot, so titles stay on
+          one line whether or not a row can be selected. */}
+      {select ? (
+        <ItemActions className="w-6 justify-center">
           <Checkbox size="sm" checked={select.checked} onCheckedChange={select.onChange} aria-label={select.label} />
         </ItemActions>
-      )}
-      {leading && <span className="inline-flex w-6 shrink-0 justify-center text-ink-4">{leading}</span>}
+      ) : leading && <span className="inline-flex w-6 shrink-0 justify-center text-ink-4">{leading}</span>}
       {/* Title and meta wrap as one unit: the title column claims at least
           14rem, so once the row can't fit that beside the meta, the meta
           drops under the title rather than squeezing it. This follows the

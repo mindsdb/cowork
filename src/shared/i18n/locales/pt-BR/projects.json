@@ -7,7 +7,8 @@
         "setUpAutoTopUp": "Configurar recarga automática",
         "manageAutoTopUp": "Gerenciar recarga automática",
         "updatePaymentMethod": "Atualizar forma de pagamento",
-        "upgrade": "{tier, select, plus {Assinar Plus} pro {Mudar para Pro} other {Fazer upgrade}}"
+        "upgrade": "{tier, select, plus {Assinar Plus} pro {Mudar para Pro} other {Fazer upgrade}}",
+        "turnOnBalanceUse": "Ativar uso do saldo"
       },
       "noFreeGrant": "Esta conta não inclui tokens gratuitos. Todos os modelos usam seu saldo.",
       "allowanceStop": {
@@ -15,21 +16,30 @@
         "withTime": "Sua cota gratuita acabou e seu saldo está vazio. Adicione fundos para continuar trabalhando ou aguarde até haver mais disponível às {time}.",
         "noTime": "Sua cota gratuita acabou e seu saldo está vazio. Adicione fundos para continuar trabalhando.",
         "noTimeMobile": "Sua cota gratuita acabou e seu saldo está vazio.",
+        "noTimeMember": "Sua cota gratuita acabou e seu saldo está vazio. Peça a um administrador da sua organização para adicionar fundos.",
         "noGrantMobile": "{noGrant} Seu saldo está vazio.",
-        "withTimeMobile": "Sua cota gratuita acabou e seu saldo está vazio. Mais disponível às {time}."
+        "noGrantMember": "{noGrant} Seu saldo está vazio. Peça a um administrador da sua organização para adicionar fundos.",
+        "withTimeMobile": "Sua cota gratuita acabou e seu saldo está vazio. Mais disponível às {time}.",
+        "withTimeMember": "Sua cota gratuita acabou e seu saldo está vazio. Mais disponível às {time}. Peça a um administrador da sua organização para adicionar fundos."
       },
       "freeServingPaused": {
         "until": "Os modelos gratuitos estão pausados para todos até {until}. Isso não usa sua cota. Adicione fundos para continuar trabalhando agora.",
         "dailyReset": "Os modelos gratuitos estão pausados para todos até o orçamento diário ser reiniciado. Isso não usa sua cota. Adicione fundos para continuar trabalhando agora.",
         "untilMobile": "Os modelos gratuitos estão pausados para todos até {until}. Isso não usa sua cota.",
-        "dailyResetMobile": "Os modelos gratuitos estão pausados para todos até o orçamento diário ser reiniciado. Isso não usa sua cota."
+        "untilMember": "Os modelos gratuitos estão pausados para todos até {until}. Isso não usa sua cota. Peça a um administrador da sua organização para adicionar fundos.",
+        "dailyResetMobile": "Os modelos gratuitos estão pausados para todos até o orçamento diário ser reiniciado. Isso não usa sua cota.",
+        "dailyResetMember": "Os modelos gratuitos estão pausados para todos até o orçamento diário ser reiniciado. Isso não usa sua cota. Peça a um administrador da sua organização para adicionar fundos."
       },
       "balanceEmptySentence": "Seu saldo está vazio.",
+      "balanceEmptySentenceMember": "Seu saldo está vazio. Peça a um administrador da sua organização para adicionar fundos.",
+      "autoTopUpYouCan": "Você também pode configurar a recarga automática.",
       "percentLeft": "Resta {percent} da sua cota gratuita",
       "autoTopUpFailed": {
         "title": "A recarga automática falhou",
         "body": "Não conseguimos cobrar seu cartão. Adicione fundos ou atualize sua forma de pagamento.",
-        "bodyMobile": "Não conseguimos cobrar seu cartão."
+        "bodyFundsOnly": "Não conseguimos cobrar seu cartão. Adicione fundos para continuar.",
+        "bodyMobile": "Não conseguimos cobrar seu cartão.",
+        "bodyMember": "Não conseguimos cobrar seu cartão. Peça a um administrador da sua organização para adicionar fundos ou atualizar a forma de pagamento."
       },
       "balanceEmpty": {
         "title": "Saldo vazio",
@@ -37,16 +47,22 @@
         "freeUsedToo": "Sua cota gratuita também acabou. Adicione fundos ou aguarde até haver mais disponível.",
         "freeUsedTooWithTime": "Sua cota gratuita também acabou. Adicione fundos ou aguarde até haver mais disponível às {time}.",
         "freeUsedTooMobile": "Sua cota gratuita também acabou.",
+        "freeUsedTooMember": "Sua cota gratuita também acabou. Peça a um administrador da sua organização para adicionar fundos.",
         "freeUsedTooWithTimeMobile": "Sua cota gratuita também acabou. Mais disponível às {time}.",
-        "bodyMobile": "Seu saldo está vazio. Os modelos pagos estão indisponíveis."
+        "freeUsedTooWithTimeMember": "Sua cota gratuita também acabou. Mais disponível às {time}. Peça a um administrador da sua organização para adicionar fundos.",
+        "bodyMobile": "Seu saldo está vazio. Os modelos pagos estão indisponíveis.",
+        "bodyMember": "Seu saldo está vazio. Os modelos pagos estão indisponíveis. Peça a um administrador da sua organização para adicionar fundos."
       },
       "balanceLow": {
         "title": "Saldo baixo",
         "autoPending": "Restam {usd}. A recarga automática está aguardando seu banco.",
         "autoCapReached": "Restam {usd} e a recarga automática está pausada para respeitar o limite mensal. Adicione fundos para continuar.",
         "body": "Restam {usd}. Adicione fundos ou ative a recarga automática.",
+        "bodyFundsOnly": "Restam {usd}. Adicione fundos para continuar.",
         "bodyMobile": "Restam {usd}.",
-        "autoCapReachedMobile": "Restam {usd} e a recarga automática está pausada para respeitar o limite mensal."
+        "bodyMember": "Restam {usd}. Peça a um administrador da sua organização para adicionar fundos.",
+        "autoCapReachedMobile": "Restam {usd} e a recarga automática está pausada para respeitar o limite mensal.",
+        "autoCapReachedMember": "Restam {usd} e a recarga automática está pausada para respeitar o limite mensal. Peça a um administrador da sua organização para adicionar fundos."
       },
       "freeUsed": {
         "title": "Cota gratuita esgotada",
@@ -56,7 +72,8 @@
       "freeLow": {
         "body": "Depois disso, os modelos gratuitos usam seu saldo até haver mais disponível.",
         "bodyWithTime": "Depois disso, os modelos gratuitos usam seu saldo até haver mais disponível às {time}.",
-        "balanceLowToo": "Seu saldo também está baixo ({usd})."
+        "balanceLowToo": "Seu saldo também está baixo ({usd}).",
+        "balanceLowTooMember": "Seu saldo também está baixo ({usd}). Peça a um administrador da sua organização para adicionar fundos."
       },
       "budgetExceeded": {
         "airOnPlan": "{hasModel, select, true {{scope, select, org {{model} não pode ser executado até que um proprietário ou administrador aumente o orçamento em Orçamentos. Os outros modelos continuam funcionando.} other {{model} não pode ser executado até que um administrador aumente o orçamento em Orçamentos. Os outros modelos continuam funcionando.}}} other {{scope, select, org {Os modelos pagos não podem ser executados até que um proprietário ou administrador o aumente em Orçamentos. O MindsHub Air continua funcionando enquanto durar a cota do seu plano.} other {Os modelos pagos não podem ser executados até que um administrador o aumente em Orçamentos. O MindsHub Air continua funcionando enquanto durar a cota do seu plano.}}}}",
@@ -64,20 +81,43 @@
         "airHasRoom": "{hasModel, select, true {{scope, select, org {{model} não pode ser executado até que um proprietário ou administrador aumente o orçamento em Orçamentos. Os outros modelos continuam funcionando.} other {{model} não pode ser executado até que um administrador aumente o orçamento em Orçamentos. Os outros modelos continuam funcionando.}}} other {{scope, select, org {Os modelos pagos não podem ser executados até que um proprietário ou administrador o aumente em Orçamentos. O MindsHub Air continua funcionando enquanto durar sua cota gratuita.} other {Os modelos pagos não podem ser executados até que um administrador o aumente em Orçamentos. O MindsHub Air continua funcionando enquanto durar sua cota gratuita.}}}}"
       },
       "window": {
-        "usedUpTitle": "{window, select, 7d {Cota semanal esgotada} other {Cota de 5 horas esgotada}}",
+        "usedUpTitle": "{window, select, 7d {Limite semanal esgotado} other {Limite da sessão esgotado}}",
         "onWallet": "Continuando com seu saldo a preços de API até haver mais disponível.",
+        "onWalletIfOn": "As tarefas continuam com seu saldo a preços de API se você ativou o uso do saldo em Cobrança, ou pausam até haver mais disponível.",
         "onWalletWithTime": "Continuando com seu saldo a preços de API até haver mais disponível às {time}.",
+        "onWalletWithTimeIfOn": "As tarefas continuam com seu saldo a preços de API se você ativou o uso do saldo em Cobrança, ou pausam até haver mais disponível às {time}.",
         "paused": "As tarefas do seu plano estão pausadas até haver mais disponível. Adicione fundos para continuar.",
         "pausedWithTime": "As tarefas do seu plano estão pausadas até {time}. Adicione fundos para continuar.",
         "pausedMobile": "As tarefas do seu plano estão pausadas até haver mais disponível.",
+        "pausedMember": "As tarefas do seu plano estão pausadas até haver mais disponível. Peça a um administrador da sua organização para adicionar fundos.",
         "pausedWithTimeMobile": "As tarefas do seu plano estão pausadas até {time}.",
-        "lowTitle": "Resta {percent} da sua cota {window, select, 7d {semanal} other {de 5 horas}}",
+        "pausedWithTimeMember": "As tarefas do seu plano estão pausadas até {time}. Peça a um administrador da sua organização para adicionar fundos.",
+        "pausedBalanceOff": "As tarefas do seu plano estão pausadas até haver mais disponível. Ative o uso do saldo em Cobrança para continuar a preços de API.",
+        "pausedBalanceOffMember": "As tarefas do seu plano estão pausadas até haver mais disponível. Peça a um proprietário da sua organização para ativar o uso do saldo.",
+        "pausedBalanceOffWithTime": "As tarefas do seu plano estão pausadas até {time}. Ative o uso do saldo em Cobrança para continuar a preços de API.",
+        "pausedBalanceOffWithTimeMember": "As tarefas do seu plano estão pausadas até {time}. Peça a um proprietário da sua organização para ativar o uso do saldo.",
+        "pausedBalanceOffFunds": "As tarefas do seu plano estão pausadas até haver mais disponível. Ative o uso do saldo e adicione fundos em Cobrança para continuar a preços de API.",
+        "pausedBalanceOffFundsMember": "As tarefas do seu plano estão pausadas até haver mais disponível. Peça a um proprietário da sua organização para ativar o uso do saldo e adicionar fundos.",
+        "pausedBalanceOffFundsWithTime": "As tarefas do seu plano estão pausadas até {time}. Ative o uso do saldo e adicione fundos em Cobrança para continuar a preços de API.",
+        "pausedBalanceOffFundsWithTimeMember": "As tarefas do seu plano estão pausadas até {time}. Peça a um proprietário da sua organização para ativar o uso do saldo e adicionar fundos.",
+        "lowTitle": "Resta {percent} do seu limite {window, select, 7d {semanal} other {da sessão}}",
         "lowThenWallet": "Depois disso, as tarefas continuam com seu saldo a preços de API até haver mais disponível.",
+        "lowThenWalletIfOn": "Depois disso, as tarefas continuam com seu saldo a preços de API se você ativou o uso do saldo em Cobrança, ou pausam até haver mais disponível.",
         "lowThenWalletWithTime": "Depois disso, as tarefas continuam com seu saldo a preços de API até haver mais disponível às {time}.",
+        "lowThenWalletWithTimeIfOn": "Depois disso, as tarefas continuam com seu saldo a preços de API se você ativou o uso do saldo em Cobrança, ou pausam até haver mais disponível às {time}.",
         "lowThenPause": "Depois disso, as tarefas ficam pausadas até haver mais disponível.",
-        "lowThenPauseWithTime": "Depois disso, as tarefas ficam pausadas até {time}."
+        "lowThenPauseWithTime": "Depois disso, as tarefas ficam pausadas até {time}.",
+        "rolling": "{window, select, 7d {Cada uso deixa de contar 7 dias depois, então não há um dia fixo para zerar.} other {Cada uso deixa de contar 5 horas depois.}}"
       },
-      "resetsAt": "Mais disponível às {time}."
+      "resetsAt": "Mais disponível às {time}.",
+      "resetDateTime": "{time} do dia {date}",
+      "notInPlan": {
+        "title": "Este modelo não está incluído no seu plano",
+        "balanceOff": "Ative o uso do saldo em Faturamento para usá-lo com tarifas de API.",
+        "balanceOffMember": "Peça a um proprietário da sua organização para ativar o uso do saldo.",
+        "balanceOffFunds": "Ative o uso do saldo e adicione fundos em Faturamento para usá-lo com tarifas de API.",
+        "balanceOffFundsMember": "Peça a um proprietário da sua organização para ativar o uso do saldo e adicionar fundos."
+      }
     },
     "scheduleWhen": {
       "timeZone": "horário de {city}",
@@ -125,7 +165,12 @@
         "allowanceExhausted": "Nenhum token gratuito disponível, e o saldo está vazio.",
         "freeAirPaused": "Os modelos gratuitos estão pausados no momento.",
         "budgetExceeded": "Um orçamento acabou.",
-        "walletEmptyMobile": "Nenhum crédito disponível."
+        "planLimit": "Limite do plano atingido. Ative o uso do saldo em Cobrança para continuar.",
+        "planLimitMember": "Limite do plano atingido. Peça a um proprietário da sua organização para ativar o uso do saldo.",
+        "planLimitFunds": "Limite do plano atingido e o saldo está vazio. Ative o uso do saldo e adicione fundos em Cobrança para continuar.",
+        "planLimitFundsMember": "Limite do plano atingido e o saldo está vazio. Peça a um proprietário da sua organização para ativar o uso do saldo e adicionar fundos.",
+        "walletEmptyMobile": "Nenhum crédito disponível.",
+        "walletEmptyMember": "Nenhum crédito disponível. Peça a um administrador da sua organização para adicionar fundos."
       },
       "missingApiKey": "Adicione uma chave de API à direita.",
       "missingBaseUrl": "Adicione uma URL base à direita.",
@@ -216,14 +261,26 @@
         "19": "Uma coisa de cada vez…"
       },
       "artifact": "Artefato",
-      "skill": "Habilidade"
+      "skill": "Habilidade",
+      "memory": {
+        "loadingSkill": "Carregando a habilidade {label}",
+        "loadingASkill": "Carregando uma habilidade",
+        "searchingFor": "Pesquisando \"{query}\" em conversas anteriores",
+        "searching": "Pesquisando em conversas anteriores",
+        "savingNotes": "Salvando {count, plural, one {# nota} other {# notas}} na memória",
+        "savingText": "Salvando na memória: {text}",
+        "saving": "Salvando na memória"
+      },
+      "contextCompacted": "Mensagens antigas resumidas para liberar contexto"
     },
     "compare": {
       "unjudgeable": {
         "both": "Os dois modelos ficaram sem créditos antes de terminar, então este turno não pode ser avaliado.",
         "one": "{name} ficou sem créditos antes de terminar, então este turno não pode ser avaliado.",
         "bothBudget": "{scope, select, org {Os dois modelos atingiram o orçamento da sua organização} workspace {Os dois modelos atingiram o orçamento deste espaço de trabalho} api_key {Os dois modelos atingiram o orçamento desta chave de API} team {Os dois modelos atingiram o orçamento da sua equipe} member {Os dois modelos atingiram o seu orçamento} other {Os dois modelos atingiram um orçamento}} antes de terminar, então este turno não pode ser avaliado.",
-        "oneBudget": "{scope, select, org {{name} atingiu o orçamento da sua organização} workspace {{name} atingiu o orçamento deste espaço de trabalho} api_key {{name} atingiu o orçamento desta chave de API} team {{name} atingiu o orçamento da sua equipe} member {{name} atingiu o seu orçamento} other {{name} atingiu um orçamento}} antes de terminar, então este turno não pode ser avaliado."
+        "oneBudget": "{scope, select, org {{name} atingiu o orçamento da sua organização} workspace {{name} atingiu o orçamento deste espaço de trabalho} api_key {{name} atingiu o orçamento desta chave de API} team {{name} atingiu o orçamento da sua equipe} member {{name} atingiu o seu orçamento} other {{name} atingiu um orçamento}} antes de terminar, então este turno não pode ser avaliado.",
+        "bothPlanLimit": "Os dois modelos atingiram o limite do seu plano antes de terminar, então este turno não pode ser avaliado.",
+        "onePlanLimit": "{name} atingiu o limite do seu plano antes de terminar, então este turno não pode ser avaliado."
       },
       "verdict": {
         "tie": "Mais ou menos igual",
@@ -239,7 +296,8 @@
         "rateLimited": "Limite de solicitações",
         "failed": "Falhou",
         "stopped": "Interrompido",
-        "budgetReached": "Orçamento esgotado"
+        "budgetReached": "Orçamento esgotado",
+        "planLimit": "Limite do plano atingido"
       },
       "block": {
         "loadFailed": "Um lado não carregou. Tente de novo acima antes de continuar.",
@@ -249,13 +307,23 @@
         "firstFailed": "A tarefa ainda não chegou a nenhum modelo. Tente enviá-la de novo acima.",
         "outOfCreditsBoth": "Os dois modelos pararam porque o saldo acabou. Adicione fundos para continuar comparando.",
         "outOfCreditsOne": "{name} parou porque o saldo acabou. Adicione fundos para continuar comparando.",
+        "balanceOffBoth": "Os dois modelos pararam no limite do seu plano. Ative o uso do saldo em Cobrança para continuar comparando.",
+        "balanceOffBothMember": "Os dois modelos pararam no limite do seu plano. Peça a um proprietário da sua organização para ativar o uso do saldo.",
+        "balanceOffOne": "{name} parou no limite do seu plano. Ative o uso do saldo em Cobrança para continuar comparando.",
+        "balanceOffOneMember": "{name} parou no limite do seu plano. Peça a um proprietário da sua organização para ativar o uso do saldo.",
+        "balanceOffFundsBoth": "Os dois modelos pararam no limite do seu plano. Ative o uso do saldo e adicione fundos em Cobrança para continuar comparando.",
+        "balanceOffFundsBothMember": "Os dois modelos pararam no limite do seu plano. Peça a um proprietário da sua organização para ativar o uso do saldo e adicionar fundos.",
+        "balanceOffFundsOne": "{name} parou no limite do seu plano. Ative o uso do saldo e adicione fundos em Cobrança para continuar comparando.",
+        "balanceOffFundsOneMember": "{name} parou no limite do seu plano. Peça a um proprietário da sua organização para ativar o uso do saldo e adicionar fundos.",
         "bothWorking": "Você pode continuar quando os dois modelos terminarem.",
         "oneWorking": "Você pode continuar quando {name} terminar.",
         "bothContinued": "Os dois lados foram continuados como tarefas, então esta comparação não aceita mais mensagens.",
         "sideContinued": "{name} foi continuado como tarefa. Envie só para {other}.",
         "sideWorking": "{name} ainda está trabalhando. Envie só para {other} ou aguarde.",
         "outOfCreditsBothMobile": "Os dois modelos pararam porque o saldo acabou.",
-        "outOfCreditsOneMobile": "{name} parou porque o saldo acabou."
+        "outOfCreditsBothMember": "Os dois modelos pararam porque o saldo acabou. Peça a um administrador da sua organização para adicionar fundos.",
+        "outOfCreditsOneMobile": "{name} parou porque o saldo acabou.",
+        "outOfCreditsOneMember": "{name} parou porque o saldo acabou. Peça a um administrador da sua organização para adicionar fundos."
       },
       "twiceTheCredits": "Uma comparação executa dois modelos, então usa cerca do dobro de créditos de uma tarefa.",
       "turnsTitle": "{nameA}: {countA, plural, one {# turno} other {# turnos}} · {nameB}: {countB, plural, one {# turno} other {# turnos}}",
@@ -292,11 +360,6 @@
         "skill": "Ninguém mais pode usá-la",
         "artifact": "Ninguém mais pode abrir isto"
       },
-      "specificTitle": "Equipes e pessoas específicas",
-      "specificDesc": {
-        "skill": "Escolha equipes ou colegas",
-        "artifact": "Escolha equipes, colegas ou e-mails externos"
-      },
       "alwaysOnLabel": "Sempre incluir em todas as tarefas",
       "thisSkill": "esta habilidade",
       "alwaysOnHelp": {
@@ -318,13 +381,11 @@
         "addTeamPersonOrEmail": "Adicione pelo menos uma equipe, pessoa ou e-mail.",
         "addTeamOrPerson": "Adicione pelo menos uma equipe ou pessoa."
       },
-      "teamBadge": "Equipe: {team}",
       "sections": {
         "mine": "Suas",
-        "sharedWithMe": "Compartilhadas comigo",
         "sharedByOthers": "Compartilhados por outros",
-        "team": "Minhas equipes",
-        "builtin": "Integradas"
+        "builtin": "Integradas",
+        "sharedWithYou": "Compartilhado com você"
       },
       "share": {
         "everyoneAt": "Compartilhado com todos em {org}",
@@ -334,6 +395,12 @@
         "public": "Link público: qualquer pessoa com a URL pode abrir",
         "password": "Protegido por senha",
         "shared": "Compartilhado"
+      },
+      "restrictedDesc": "Compartilhado com equipes e pessoas escolhidas",
+      "accessTag": {
+        "sharedCount": "Compartilhado · {count}",
+        "defaultStaysPrivate": "Seu projeto padrão continua privado. Para compartilhá-lo, escolha outro padrão primeiro.",
+        "builtinStaysPrivate": "Seu projeto integrado é sempre privado. Para trabalhar com outras pessoas, crie um projeto e compartilhe-o."
       }
     },
     "sharedResourceAccess": {
@@ -344,7 +411,7 @@
       "shareLabel": "Permitir que outros dupliquem…",
       "everyoneLabel": "Todos neste stack",
       "sharedWithYouLabel": "Apps que você pode duplicar",
-      "copyGoesToGeneral": "Sua cópia vai para o seu projeto General.",
+      "copyGoesToBuiltin": "Sua cópia vai para {name}.",
       "from": "De {owner}",
       "fromForEveryone": "De {owner} · para todos",
       "duplicatedFrom": "Duplicado de {owner}",
@@ -442,7 +509,9 @@
         "nameRequired": "Dê um nome a esta conexão para diferenciá-la depois.",
         "tlsModeRequired": "Escolha como o certificado deste servidor deve ser verificado.",
         "caRequired": "Cole o certificado da CA ou escolha autoridades certificadoras públicas.",
-        "caTooLarge": "Esse certificado da CA passa do limite de 64 KiB. Cole só a cadeia de que este servidor precisa."
+        "caTooLarge": "Esse certificado da CA passa do limite de 64 KiB. Cole só a cadeia de que este servidor precisa.",
+        "budgetRange": "Digite um número inteiro de {min} a {max}.",
+        "budgetMin": "Digite um número inteiro de pelo menos {min}."
       },
       "hints": {
         "tlsFailed": "Não foi possível verificar o certificado do servidor. Um banco de dados auto-hospedado costuma apresentar um certificado gerado por ele mesmo, que nenhum cliente consegue verificar. Se for o caso deste servidor, desative \"Only connect if the certificate is signed by a public authority\".",
@@ -474,7 +543,8 @@
       "requestTooLarge": "Esta solicitação excede o limite de tamanho. Tente enviar menos conteúdo."
     },
     "projectUploads": {
-      "notUploaded": "Arquivos não enviados: {files}."
+      "notUploaded": "Arquivos não enviados: {files}.",
+      "unsupportedType": "Arquivos não enviados: {files}. Arquivos compactados, executáveis e imagens SVG não são compatíveis."
     },
     "fileDrop": {
       "uploading": "Enviando…"
@@ -493,12 +563,20 @@
     "modelCatalog": {
       "modelRouter": {
         "label": "Roteador de modelos",
-        "desc": "Direciona automaticamente para o modelo configurado nesta conta"
+        "desc": "Direciona automaticamente para o modelo configurado nesta conta",
+        "fallback": "{running} · {model} {reason, select, restricted {está restrito} budget {excedeu o orçamento} unavailable {está indisponível} other {precisa de créditos}}"
       },
       "operatorDefault": "Padrão do operador",
+      "auto": {
+        "desc": "Escolhe o melhor modelo para cada tarefa"
+      },
       "restricted": {
         "title": "Um administrador da sua organização restringiu este modelo.",
         "tag": "Restrito"
+      },
+      "zdrRestricted": {
+        "title": "A retenção zero de dados está ativada, então só é possível usar modelos de provedores compatíveis com ZDR.",
+        "tag": "Retenção zero de dados"
       },
       "needsCredits": "Requer créditos",
       "budgetReached": {
@@ -507,7 +585,9 @@
       },
       "notInTier": {
         "tag": "{tier, select, plus {Requer Plus} pro {Requer Pro} other {Requer upgrade}}",
-        "title": "A cota do seu plano não cobre este modelo. Faça upgrade ou adicione créditos para usá-lo a preços de API."
+        "title": "A cota do seu plano não cobre este modelo. Faça upgrade ou adicione créditos para usá-lo a preços de API.",
+        "titleBalanceOff": "A cota do seu plano não cobre este modelo. Faça upgrade ou ative o uso do saldo em Cobrança para usá-lo a preços de API.",
+        "titleBalanceOffFunds": "A cota do seu plano não cobre este modelo. Faça upgrade, ou ative o uso do saldo e adicione fundos em Cobrança para usá-lo a preços de API."
       }
     },
     "settingsTransform": {
@@ -555,17 +635,16 @@
       "switchStyle": "Mudar para o estilo {style}"
     },
     "conversationHistory": {
-      "thinkingDots": "Pensando...",
       "thinking": "Pensando…",
       "runningTask": "Executando tarefa…",
-      "finishedReasoning": "Raciocínio concluído",
-      "updatedContext": "Contexto atualizado",
-      "agentPhase": "{agent}: {phase}",
-      "agentWorking": "{agent} está trabalhando",
       "unexpectedError": "Ocorreu um erro inesperado."
     },
     "cloudConnector": {
-      "editTitle": "Editar {name}"
+      "editTitle": "Editar {name}",
+      "maxConcurrent": "Consultas simultâneas",
+      "maxConcurrentHelp": "Quantas consultas desta conexão podem rodar ao mesmo tempo, para todos que a usam. Se ficar vazio, uma conexão nova permite 2 e uma salva mantém o limite atual.",
+      "maxPerMinute": "Consultas por minuto",
+      "maxPerMinuteHelp": "Quantas consultas podem começar a cada minuto, para todos que a usam. Se ficar vazio, uma conexão nova permite 60 e uma salva mantém o limite atual."
     },
     "artifactRepair": {
       "queued": "Fazendo alterações",
@@ -600,6 +679,9 @@
     "lastFailed": "Última falhou",
     "lastRunFailed": "Última execução falhou",
     "stoppedAtLimit": "Parada em um limite",
+    "taskRefused": "Recusada",
+    "partialRefusal": "Parcialmente concluída",
+    "waitingForUser": "Precisa da sua resposta",
     "writesRefused": "Requer aprovação",
     "done": "Concluída",
     "active": "Ativa"
@@ -635,6 +717,8 @@
     "partialNote": "Algumas das ações podem ter sido concluídas. Revise a execução antes de executá-la novamente.",
     "limitTitle": "A última execução parou em um limite",
     "limitNote": "Parte do trabalho pode ter sido concluída. Revise a execução antes de executá-la novamente.",
+    "waitingTitle": "A última execução precisa da sua resposta",
+    "waitingNote": "Abra a conversa para responder.",
     "approvalTitle": "As alterações da última execução não foram aprovadas",
     "failedTitle": "A última execução falhou",
     "resume": "Retomar",
@@ -652,6 +736,8 @@
     "succeededBody": "“{title}” concluiu uma execução. Clique para abrir.",
     "succeededToast": "A tarefa agendada “{title}” concluiu uma execução.",
     "openAction": "Abrir tarefa",
+    "waitingTitle": "Precisa da sua resposta",
+    "waitingLine": "“{title}” precisa da sua resposta.",
     "stoppedTitle": "Tarefa agendada interrompida",
     "stoppedBody": "“{title}” parou no limite antes de terminar. Clique para revisar.",
     "stoppedToast": "A tarefa agendada “{title}” parou no limite antes de terminar.",
@@ -722,7 +808,10 @@
     "saveAndRunOnce": "Salvar e executar uma vez",
     "saving": "Salvando…",
     "saveChanges": "Salvar alterações",
-    "schedule": "Agendar"
+    "schedule": "Agendar",
+    "sendToTeams": "Enviar resultados para meu chat do Teams",
+    "sendToTeamsHint": "A resposta de cada execução concluída vai para seu chat pessoal com {agent} no Teams.",
+    "sendToTeamsNotConnected": "O Teams não está conectado, então os resultados não são enviados. Conecte o Microsoft Teams (Bot) em Conectar apps e dados."
   },
   "scheduledView": {
     "sort": {
@@ -759,6 +848,7 @@
       "failed": "Falhou",
       "cancelled": "Parada",
       "stoppedAtLimit": "Parada em um limite",
+      "waitingForUser": "Precisa da sua resposta",
       "writesRefused": "Não aprovada"
     },
     "sentence": "{when}, {zone}",
@@ -778,6 +868,7 @@
     "ranOnDefaultModel": "Modelo padrão",
     "ranLate": "Atrasada",
     "modelUnavailable": "{model} não está disponível, então esta execução usou seu modelo padrão.",
+    "completionBreakdown": "{complete} concluídas · {partial} parcialmente concluídas · {total} no total",
     "succeededCount": "{total, plural, one {{succeeded} de # execução concluída} other {{succeeded} de # execuções concluídas}}",
     "promptAriaLabel": "Prompt",
     "runs": "Execuções",
@@ -787,7 +878,15 @@
     "statusWithReason": "{status}: {reason}",
     "openFailedRun": "Abrir a execução com falha de {when}: {reason}",
     "openRun": "Abrir a execução de {when}",
-    "showOlder": "Mostrar execuções anteriores"
+    "showOlder": "Mostrar execuções anteriores",
+    "teamsDelivery": {
+      "sending": "Enviando para o Teams…",
+      "delivered": "Enviado para o Teams",
+      "failed": "Não enviado para o Teams",
+      "unknown": "Pode não ter chegado ao Teams"
+    },
+    "connectionsLost": "{count, plural, one {{names} não estava disponível nesta execução.} other {{names} não estavam disponíveis nesta execução.}}",
+    "connectionsLostShort": "{count, plural, one {Um banco de dados estava indisponível} other {# bancos de dados estavam indisponíveis}}"
   },
   "contextFileModal": {
     "download": "Baixar",
@@ -927,7 +1026,10 @@
     "moveTo": "Mover para {name}",
     "move": "Mover",
     "subtitleMany": "{count, plural, one {Mover # tarefa e seu trabalho} other {Mover # tarefas e seu trabalho}}",
-    "alreadyInMany": "Estas tarefas já estão em “{name}”."
+    "alreadyInMany": "Estas tarefas já estão em “{name}”.",
+    "revealsOrg": "Todos em {org} poderão ver esta tarefa e os arquivos dela.",
+    "revealsOrgGeneric": "Todos na sua organização poderão ver esta tarefa e os arquivos dela.",
+    "revealsSpecific": "As pessoas com quem este projeto é compartilhado poderão ver esta tarefa e os arquivos dela."
   },
   "projectsView": {
     "newProject": "Novo projeto",
@@ -954,12 +1056,12 @@
       "delete": "Excluir…",
       "generalUndeletable": "O projeto General não pode ser excluído — é o espaço de trabalho de reserva para tarefas sem projeto.",
       "noDeletePermission": "Você não tem permissão para excluir este projeto.",
-      "ariaLabel": "Ações do projeto"
+      "ariaLabel": "Ações do projeto",
+      "makeDefault": "Usar como padrão para novas tarefas",
+      "personalUndeletable": "Seu projeto privado integrado não pode ser excluído."
     },
     "noRenamePermission": "Você não tem permissão para renomear este projeto.",
     "renameFailed": "Não foi possível renomear: {error}",
-    "expandPanel": "Expandir painel",
-    "collapsePanel": "Recolher painel",
     "title": "Projetos",
     "allProjects": "Todos os projetos",
     "deleting": "Excluindo…",
@@ -972,7 +1074,10 @@
       "title": "Ainda não há projetos",
       "description": "Crie seu primeiro projeto para começar a agrupar conversas e resultados.",
       "action": "Criar seu primeiro projeto"
-    }
+    },
+    "viewerCantRun": "Você pode ver este projeto. Somente o proprietário ou um editor pode iniciar tarefas aqui.",
+    "defaultBadge": "Padrão",
+    "defaultBadgeHint": "Novas tarefas começam aqui quando você não escolhe um projeto."
   },
   "scheduleStarters": {
     "heading": "Comece com uma ideia",
@@ -1023,10 +1128,7 @@
     }
   },
   "projectSharing": {
-    "whoCanOpen": "Quem pode abrir este projeto",
     "sharedBy": "Compartilhado por {name}",
-    "restrictedHint": "Compartilhado com equipes e pessoas escolhidas",
-    "ownerOnly": "Só o proprietário pode mudar com quem ele é compartilhado.",
     "changeFailed": "Não foi possível mudar quem pode abrir este projeto.",
     "notice": {
       "message": "Após uma atualização, este projeto está compartilhado com todos em {org}.",
@@ -1049,10 +1151,6 @@
       "label": "As conversas e os artefatos dessas pessoas",
       "giveBack": "Devolver a elas, no próprio projeto privado de cada uma",
       "delete": "Excluir com o projeto"
-    },
-    "notShareable": {
-      "label": "Não pode ser compartilhado",
-      "hint": "General é o seu espaço privado, então não pode ser compartilhado. Para trabalhar com outras pessoas, crie um projeto e compartilhe-o."
     }
   }
 }

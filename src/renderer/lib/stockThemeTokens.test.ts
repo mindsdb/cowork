@@ -5,10 +5,14 @@ import { STOCK_THEME_SURFACES, stockBackground } from './stockThemeTokens';
 
 const css = readFileSync(join(__dirname, '../cowork/styles/globals.css'), 'utf8');
 
+// Body of the first top-level rule whose selector list has `selector` as an entry,
+// so other selectors sharing the block do not matter.
 function themeBlock(selector: string): string {
-  const start = css.indexOf(`${selector} {`);
-  if (start < 0) throw new Error(`no ${selector} block`);
-  return css.slice(start, css.indexOf('\n}', start));
+  const rules = css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/(?:^|\})\s*([^{}]+)\{([^}]*)\}/g);
+  for (const [, head, body] of rules) {
+    if (head.split(',').some((entry) => entry.trim() === selector)) return body;
+  }
+  throw new Error(`no ${selector} block`);
 }
 
 function token(block: string, name: string): string {
@@ -19,7 +23,7 @@ function token(block: string, name: string): string {
 
 describe('stock theme tokens', () => {
   it.each([
-    ['light', 'body, body[data-theme="light"]'],
+    ['light', 'body[data-theme="light"]'],
     ['dark', 'body[data-theme="dark"]'],
   ] as const)('match globals.css for %s', (theme, selector) => {
     const block = themeBlock(selector);

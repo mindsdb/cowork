@@ -264,12 +264,22 @@ async function fetchNotionIdentity(accessToken: string, extra?: OAuthExtra): Pro
   return { email: data.account_email || '', name: data.account_name || undefined };
 }
 
+/** The fields this module reads from Slack's auth.test and users.info. */
+interface SlackResponse {
+  ok?: unknown;
+  error?: unknown;
+  user_id?: unknown;
+  team_id?: unknown;
+  team?: unknown;
+  user?: { profile?: { email?: unknown } };
+}
+
 // Slack answers failures with HTTP 200 and {"ok": false, "error": ...}.
-async function slackApi(method: string, accessToken: string, query = ''): Promise<Record<string, any>> {
+async function slackApi(method: string, accessToken: string, query = ''): Promise<SlackResponse> {
   const res = await fetch(`https://slack.com/api/${method}${query}`, {
     headers: { Authorization: `Bearer ${accessToken}` },
   });
-  const data = await res.json().catch(() => ({})) as Record<string, any>;
+  const data = await res.json().catch(() => ({})) as SlackResponse;
   if (!res.ok || data.ok !== true) {
     throw new Error(`Slack ${method} failed: ${data.error || res.status}`);
   }
@@ -280,9 +290,9 @@ async function slackApi(method: string, accessToken: string, query = ''): Promis
 // `<email>:<team_id>` (one connection per workspace) and the tile shows the
 // workspace name. Same shape as cowork-server's _fetch_userinfo_slack.
 async function fetchSlackIdentity(accessToken: string): Promise<OAuthIdentity> {
-  let who: Record<string, any>;
-  let user: Record<string, any>;
-  let userId = '';
+  let who: SlackResponse;
+  let user: SlackResponse;
+  let userId: string;
   try {
     who = await slackApi('auth.test', accessToken);
     userId = String(who.user_id || '').trim();

@@ -307,14 +307,13 @@ describe.skipIf(!onWindows)('the Constrained Language mode these tests put Power
     }
   }, 60_000);
 
-  /* The question Cowork asks only after an access-list step fails needs
-   * Add-Type, so under Constrained Language mode it refuses, naming that case. */
-  it('refuses to ask whether a volume keeps access lists, naming Constrained Language mode, where Full Language mode reads that NTFS keeps them', async () => {
+  // Constrained Language uses Get-Volume because it cannot load Add-Type.
+  it('reports persistent NTFS access lists in both Full and Constrained Language modes', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-volume-'));
     try {
       expect(await volumeKeepsAccessLists(dir)).toBe(true);
       constrained.on = true;
-      await expect(volumeKeepsAccessLists(dir)).rejects.toMatchObject({ refusal: 'constrained-language', entry: dir });
+      expect(await volumeKeepsAccessLists(dir)).toBe(true);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -560,9 +559,7 @@ describe.skipIf(!onWindows).each([
     }
   }, 60_000);
 
-  /* The token load runs before the boot step that walks a home outside the
-   * profile, and the boot goes on past its wait for the list, so until the
-   * walk a file there is read only once its own owner read accepts it. */
+  // A direct read before the home walk must check the file's own owner.
   it('reads as none a file another account owns in a home outside the profile before any walk, and the user’s own file as it is', async () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-home-unwalked-'));
     const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-other-profile-'));

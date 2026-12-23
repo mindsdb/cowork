@@ -57,10 +57,21 @@ describe.skipIf(process.platform !== 'win32' || workDir === undefined)('as a sta
     execFileSync(ICACLS, [mindshub, '/grant', `${ANOTHER_ACCOUNT}:(OI)(CI)F`]);
     execFileSync(ICACLS, [settings, '/grant', `${ANOTHER_ACCOUNT}:R`]);
 
-    const listed = await restrictToOwnerOnWindows(mindshub, { entries: ['config', 'tasks'], alsoRead: privateTreeMarkers(config) });
+    const checkList = () => restrictToOwnerOnWindows(mindshub, {
+      entries: ['config', 'tasks'],
+      alsoRead: privateTreeMarkers(config),
+      verifyList: true,
+      deferMarker: true,
+    });
+    const listed = await checkList();
+    expect(listed.recordChecked).toBeTypeOf('function');
     const tree = await checkPrivateTreeOnce(config, { ownershipRecorded: listed.ownershipRecorded, closedThisRun: listed.closedThisRun, markerOwners: listed.ownersAfterList });
 
     expect(tree).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+    listed.recordChecked?.();
+    const next = await checkList();
+    expect(next.closedThisRun).toBe(false);
+    expect(next.recordChecked).toBeUndefined();
     const { user } = await readWindowsOwners([mindshub]);
     expect(listOf(mindshub)).toMatch(/^D:PAI/);
     for (const entry of [mindshub, settings]) {

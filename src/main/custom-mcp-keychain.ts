@@ -30,8 +30,20 @@ export class CustomMcpKeychainError extends Error {
   }
 }
 
-async function keytar() {
+/** The keytar module itself; callers use `keytar()`, which imports it only once. */
+async function importKeytar() {
   return (await import('keytar')).default;
+}
+
+let keytarModule: ReturnType<typeof importKeytar> | null = null;
+
+/** keytar, imported once and shared, so calls that start together all use the same module. */
+async function keytar() {
+  keytarModule ??= importKeytar().catch((err: unknown) => {
+    keytarModule = null;
+    throw err;
+  });
+  return keytarModule;
 }
 
 function connectionPrefix(storeRoot: string, id: string): string {

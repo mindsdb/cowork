@@ -36,7 +36,7 @@ import {
   pinPrivateDir,
   privateTreeMarkers,
   restrictToOwnerOnWindows,
-  shellWord,
+  repairCommand,
   shownInOneLine,
   type OwnerVerdict,
   type PlatformOption,
@@ -220,7 +220,7 @@ function makeItInstead(missing: string | undefined): string {
   if (missing === undefined) return '';
   const shown = shownInOneLine(missing);
   const what = path.basename(missing) === MINDSHUB_DIRNAME ? `the project’s ${MINDSHUB_DIRNAME}` : shown;
-  return ` If ${what} isn’t there yet, make it (mkdir ${shellWord(shown)}) and try again instead.`;
+  return ` If ${what} isn’t there yet, make it${repairCommand('mkdir -m 700', missing)} and try again instead.`;
 }
 
 /* What the terminal shows when the folder can't be made private: which case it
@@ -244,7 +244,7 @@ function privateWorkspaceMessage(repoPath: string, err: unknown): string {
       return `The project’s ${entry} is a link that points at nothing, where another account could later put what it points at. Remove the link so Cowork can make a private folder there.`;
     // A delete can't clear the top of another account's FUSE mount (`NamedEntries.mounts`).
     case 'others-fuse-mount':
-      return `Another account’s FUSE mount at ${shownInOneLine(err.entry)} sits at, above or inside the project’s ${MINDSHUB_DIRNAME}, or beside it in a folder whose listing doesn’t show Cowork that the way there doesn’t lead onto it, so that account’s program would answer what Cowork reads there and get what it writes. Neither a delete nor a chown changes a mount: unmount it (sudo umount ${shellWord(shownInOneLine(err.entry))}), or ask an administrator to, then try again.${makeItInstead(err.missing)}`;
+      return `Another account’s FUSE mount at ${shownInOneLine(err.entry)} sits at, above or inside the project’s ${MINDSHUB_DIRNAME}, or beside it in a folder whose listing doesn’t show Cowork that the way there doesn’t lead onto it, so that account’s program would answer what Cowork reads there and get what it writes. Neither a delete nor a chown changes a mount: unmount it${repairCommand('sudo umount', err.entry)}, or ask an administrator to, then try again.${makeItInstead(err.missing)}`;
     // On Linux, a check could not read the mount table, so it can't tell whether such a mount sits there (`MountTableUnread`).
     case 'mount-table-unread':
       return `Cowork could not read the mount table (/proc/self/mountinfo) to check that no other account’s FUSE mount sits at, above or inside the project’s ${MINDSHUB_DIRNAME}, so it won’t start the task. Try again.`;
@@ -263,6 +263,7 @@ function privateWorkspaceMessage(repoPath: string, err: unknown): string {
     case 'shared-settings-file':
       return `The project’s ${entry} has multiple hard links. Use a private copy of this file, then try again.`;
     // Refusals of a Cowork home, which already say what to do.
+    case 'external-link-unchecked':
     case 'another-owner-in-home':
     case 'cannot-remove-shared-folder':
     case 'tool-environment-unchecked':
@@ -270,25 +271,53 @@ function privateWorkspaceMessage(repoPath: string, err: unknown): string {
   }
 }
 
+// Keep each project's pin, repair, walk and publication together. A later
+// task must recheck even if its predecessor failed partway through.
+const pendingChecks = new Map<string, Promise<{ ownershipRecorded: boolean }>>();
+
+async function ensurePrivateMindshubDir(repoPath: string, options: PlatformOption): Promise<{ ownershipRecorded: boolean }> {
+  const absolute = path.resolve(repoPath);
+  const key = (options.platform ?? process.platform) === 'win32' ? absolute.toLowerCase() : absolute;
+  const previous = pendingChecks.get(key);
+  const check = () => checkMindshubDir(repoPath, options);
+  const pending = previous ? previous.then(check, check) : check();
+  pendingChecks.set(key, pending);
+  try {
+    return await pending;
+  } finally {
+    if (pendingChecks.get(key) === pending) pendingChecks.delete(key);
+  }
+}
+
 /* Makes `.claude-mindshub` private and checks what is inside, and resolves to
  * whether its filesystem records owners (`PinnedFolder.ownershipRecorded`). */
-async function ensurePrivateMindshubDir(repoPath: string, options: PlatformOption): Promise<{ ownershipRecorded: boolean }> {
+async function checkMindshubDir(repoPath: string, options: PlatformOption): Promise<{ ownershipRecorded: boolean }> {
   const dir = path.join(repoPath, MINDSHUB_DIRNAME);
   const config = path.join(dir, CONFIG_SUBDIR);
   try {
     let { ownershipRecorded, closedThisRun } = pinPrivateDir(dir, { ...options, allowHomeLink: false });
+    let recordChecked: (() => void) | undefined;
     let markerOwners: ReadonlyMap<string, OwnerVerdict> = new Map();
     if ((options.platform ?? process.platform) === 'win32') {
       const before = fs.lstatSync(dir, { bigint: true });
       /* The check's marker owners are read with config's and tasks', so the
        * check below needs no owner read of its own once its marker exists. */
-      const listed = await restrictToOwnerOnWindows(dir, { ...options, entries: MINDSHUB_ENTRIES, alsoRead: privateTreeMarkers(config) });
+      const listed = await restrictToOwnerOnWindows(dir, { ...options, entries: MINDSHUB_ENTRIES, alsoRead: privateTreeMarkers(config), verifyList: true, deferMarker: true });
       const after = fs.lstatSync(dir, { bigint: true });
       if (!after.isDirectory() || before.dev !== after.dev || before.ino !== after.ino) throw new ChangedWhileChecked(dir);
       ({ ownershipRecorded, closedThisRun } = listed);
       markerOwners = listed.ownersAfterList;
+      recordChecked = listed.recordChecked;
     }
     await checkPrivateEntries(dir, MINDSHUB_ENTRIES, { ...options, ownershipRecorded });
+    if ((options.platform ?? process.platform) !== 'win32') {
+      for (const name of MINDSHUB_ENTRIES) {
+        const entry = path.join(dir, name);
+        if (fs.lstatSync(entry, { throwIfNoEntry: false })?.isSymbolicLink()) throw new PrivateFolderError('link', entry);
+      }
+      const pinned = pinPrivateDir(config, { ...options, allowHomeLink: false, config: true });
+      closedThisRun ||= pinned.closedThisRun;
+    }
     /* Runs again at the next task until it finishes. A check that can't
      * finish refuses the task, so another account can stop a task but never
      * let one through. One that checked every entry but could not write its
@@ -299,6 +328,7 @@ async function ensurePrivateMindshubDir(repoPath: string, options: PlatformOptio
     const tree = await checkPrivateTreeOnce(config, { ...options, ownershipRecorded, closedThisRun, markerOwners });
     if (tree.kind === 'refused') throw new PrivateFolderError(tree.refusal, tree.entry, tree.named === undefined ? undefined : { named: tree.named });
     if (tree.kind === 'incomplete' && tree.failure.kind !== 'marker') throw new CheckIncomplete(config, tree.failure);
+    if (tree.kind !== 'incomplete') recordChecked?.();
     return { ownershipRecorded };
   } catch (err) {
     diagnostic("main.coding-workspace", "WARNING", "coding_workspace_could_not_make_the_mindshub_folder_private", '[coding-workspace] could not make the .claude-mindshub folder private', err);
@@ -411,11 +441,15 @@ export async function ensureTaskWorktree(
   const projectFitsTrust = () => refuseUntrustedProject(repoPath, { ...options, ownershipRecorded });
   try {
     await ensureRepo(repoPath, projectFitsTrust);
-    fs.mkdirSync(tasksDir(repoPath), { recursive: true });
+    fs.mkdirSync(tasksDir(repoPath), { recursive: true, mode: 0o700 });
     await git(['worktree', 'add', worktreePath, '-b', taskBranchName(taskId), 'main'], repoPath);
   } catch (err) {
     if (!(err instanceof PrivateWorkspaceError)) await projectFitsTrust();
     throw err;
+  }
+  // A checkout can introduce tracked settings and links absent from the project.
+  if (!(await reusableCheckout(repoPath, worktreePath, { ...options, ownershipRecorded }))) {
+    throw new PrivateWorkspaceError(TRUSTED_FOLDER.checkout.unchecked);
   }
   ensureSharedLinks(repoPath, worktreePath);
   return { path: worktreePath, isNew: true };

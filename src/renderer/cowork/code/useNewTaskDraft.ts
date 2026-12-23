@@ -1,5 +1,7 @@
-import { offersBilling } from '../lib/billingLinks';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { asksAdminForFunds, offersBilling } from '../lib/billingLinks';
+import { useHubUsageContext } from '../lib/hubUsageContext';
+import { noteCodeDraft, takeCarriedToCode } from '../lib/modeSwitchDraft';
+import { useCallback, useEffect, useMemo, useRef, useState, useInsertionEffect } from 'react';
 
 import {
   buildModelPickerOptions,
@@ -7,6 +9,7 @@ import {
   type ModelPickerSource,
 } from '../lib/modelPickerOptions';
 import { MODEL_REFRESH_TTL_MS } from '../lib/modelRefresh';
+import { withoutRouterModels } from '../lib/modelCatalog';
 import { modelLabel } from '../lib/settingsTransform';
 import { effortLevelsFor, requestedEffort, resolveEffort } from './reasoning';
 import { host } from '../../platform/host';
@@ -129,6 +132,8 @@ export function useNewTaskDraft({
 }: NewTaskDraftOptions) {
   const localCatalog = useCodingCatalog(catalog === undefined);
   const codingCatalog = catalog || localCatalog;
+  const { loadModels: loadEngineModels, revision: catalogRevision } = codingCatalog;
+  // Opens with what was typed in New task before switching to Code (ENG-5106).
   const [prompt, setPromptState] = useState('');
   const [catalogError, setCatalogError] = useState('');
   const [engineId, setEngineId] = useState(defaultEngineId);
@@ -150,8 +155,6 @@ export function useNewTaskDraft({
   const [sourceContexts, setSourceContextsState] = useState<SourceContext[]>([]);
   const generatedSourcePrompt = useRef('');
   const sourcePromptEdited = useRef(false);
-  const [draggingFiles, setDraggingFiles] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const modelRefreshedAt = useRef(-Infinity);
   const promptRef = useRef<HTMLTextAreaElement>(null);
   const selectedProject = projects.find((project) => project.id === selectedProjectId) || null;
@@ -174,29 +177,57 @@ export function useNewTaskDraft({
   const workspaceModeFolder = selectedProject ? undefined : standaloneFolderPath || undefined;
   const workspaceModeKey = JSON.stringify([selectedProjectKey, workspaceModeComputer, workspaceModeFolder]);
   const activeModeKey = useRef(workspaceModeKey);
-  activeModeKey.current = workspaceModeKey;
+  useInsertionEffect(() => {
+    activeModeKey.current = workspaceModeKey;
+  });
   const [modeResponse, setModeResponse] = useState<{
-    key: string; options: WorkspaceModeOptions; known: boolean;
+    key: string; options: WorkspaceModeOptions; known: boolean; checking?: boolean; error?: string;
   } | null>(null);
   const currentModeResponse = modeResponse?.key === workspaceModeKey ? modeResponse : null;
   const workspaceModeOptions = currentModeResponse?.options ?? WORKTREE_ONLY;
-  const workspaceModesLoading = !currentModeResponse;
+  const workspaceModesLoading = !currentModeResponse || currentModeResponse.checking === true;
+  const workspaceModeCheckError = currentModeResponse?.error || '';
+  const modeRequest = useRef(0);
   const [gitInitialization, setGitInitialization] = useState<{ key: string; busy: boolean; error: string } | null>(null);
   const initializingGit = gitInitialization?.key === workspaceModeKey && gitInitialization.busy;
   const initializeGitError = gitInitialization?.key === workspaceModeKey ? gitInitialization.error : '';
   useEffect(() => {
-    let current = true;
+    const request = ++modeRequest.current;
     void (async () => {
       try {
         const options = await codingApi.workspaceModes(selectedProjectKey, workspaceModeComputer, workspaceModeFolder);
-        if (current) setModeResponse({ key: workspaceModeKey, options, known: true });
+        if (request === modeRequest.current) setModeResponse({ key: workspaceModeKey, options, known: true });
       } catch {
         // Older servers have no modes endpoint; omit the mode in their requests.
-        if (current) setModeResponse({ key: workspaceModeKey, options: WORKTREE_ONLY, known: false });
+        if (request === modeRequest.current) setModeResponse({ key: workspaceModeKey, options: WORKTREE_ONLY, known: false });
       }
     })();
-    return () => { current = false; };
+    return () => { modeRequest.current += 1; };
   }, [selectedProjectKey, workspaceModeComputer, workspaceModeFolder, workspaceModeKey]);
+  const recheckWorkspaceModes = async (setup?: 'local' | 'sandbox') => {
+    if (!currentModeResponse || currentModeResponse.checking) return;
+    const request = ++modeRequest.current;
+    setModeResponse({ ...currentModeResponse, checking: true, error: '' });
+    try {
+      const options = setup === 'local'
+        ? await codingApi.setupWindowsLocal(workspaceModeFolder, selectedProjectKey ?? undefined)
+        : setup === 'sandbox'
+          ? await codingApi.setupWindowsSandboxForFolder(workspaceModeFolder, selectedProjectKey ?? undefined)
+          : await codingApi.workspaceModes(selectedProjectKey, workspaceModeComputer, workspaceModeFolder);
+      if (request !== modeRequest.current || activeModeKey.current !== workspaceModeKey) return;
+      setModeResponse({ key: workspaceModeKey, options, known: true });
+      if (setup === 'local' && options.windows_local_ready && options.supported.includes('in_place')) {
+        setExplicitWorkspaceMode({ key: workspaceModeKey, mode: 'in_place' });
+      }
+      setGitInitialization(null);
+    } catch {
+      // A retry failure must not turn a known missing prerequisite into the
+      // older-server fallback, which would enable Start without Git.
+      if (request === modeRequest.current && activeModeKey.current === workspaceModeKey) {
+        setModeResponse({ ...currentModeResponse, checking: false, error: i18n.t(setup ? 'workspaceMode.setupFailed' : 'workspaceMode.checkFailed', { ns: 'code' }) });
+      }
+    }
+  };
   const initializingKey = useRef<string | null>(null);
   const initializeGit = async () => {
     if ((!workspaceModeFolder && !selectedProjectKey) || initializingKey.current === workspaceModeKey) return;
@@ -219,7 +250,11 @@ export function useNewTaskDraft({
   const workspaceModeChoice = offersWorkspaceChoice(workspaceModeOptions);
   // A choice holds only for this project, computer and folder.
   const [explicitWorkspaceMode, setExplicitWorkspaceMode] = useState<{ key: string; mode: WorkspaceMode } | null>(null);
-  useEffect(() => { setExplicitWorkspaceMode(null); }, [workspaceModeKey]);
+  const [explicitModeScope, setExplicitModeScope] = useState(workspaceModeKey);
+  if (explicitModeScope !== workspaceModeKey) {
+    setExplicitModeScope(workspaceModeKey);
+    setExplicitWorkspaceMode(null);
+  }
   const workspaceMode = effectiveWorkspaceMode(workspaceModeOptions, {
     explicit: explicitWorkspaceMode?.key === workspaceModeKey ? explicitWorkspaceMode.mode : null,
     projectDefault: selectedProject?.default_workspace_mode ?? null,
@@ -256,7 +291,21 @@ export function useNewTaskDraft({
   const engineModelIds = codingCatalog.modelIds(engineId);
   const modelsLoading = codingCatalog.modelsLoading(engineId);
 
+  // Leaving Code carries these words back to New task (lib/modeSwitchDraft).
+  useEffect(() => {
+    noteCodeDraft(prompt);
+    return () => noteCodeDraft('');
+  }, [prompt]);
+  // Words typed in New task before switching to Code land here (ENG-5106).
+  // Follow Cowork edits until the person edits this draft independently.
+  // An explicit clear also belongs to the person editing Code.
+  const editedInCode = useRef(false);
+  useEffect(() => takeCarriedToCode((words) => {
+    if (!editedInCode.current) setPromptState(words);
+  }), []);
+
   const setPrompt = useCallback((value: string) => {
+    editedInCode.current = true;
     const matchesGeneratedPrompt = value === generatedSourcePrompt.current;
     sourcePromptEdited.current = !!value.trim() && !matchesGeneratedPrompt;
     if (!matchesGeneratedPrompt) generatedSourcePrompt.current = '';
@@ -264,6 +313,7 @@ export function useNewTaskDraft({
   }, []);
 
   const setSourceContexts = useCallback((contexts: SourceContext[]) => {
+    if (contexts.length) editedInCode.current = true;
     setSourceContextsState(contexts);
     const generated = sourcePrompt(contexts);
     setPromptState((current) => {
@@ -282,7 +332,7 @@ export function useNewTaskDraft({
     }
   }, [defaultEngineId, engines]);
 
-  useEffect(() => { void codingCatalog.loadModels(engineId); }, [codingCatalog.loadModels, codingCatalog.revision, engineId]);
+  useEffect(() => { void loadEngineModels(engineId); }, [loadEngineModels, catalogRevision, engineId]);
 
   /* A project's folders can be renamed away and back while this composer is
      open, so one answer per project load goes stale in both directions. A
@@ -305,7 +355,8 @@ export function useNewTaskDraft({
     folderChecksPending.current += 1;
     try {
       const { items } = await codingApi.projectFolders(selectedProject.id);
-      const issue = await projectFolderIssue(selectedProject.id, items.filter(item => resourceIds.includes(item.folder.id)), repositorySetup, workspaceMode);
+      const scopedIds = JSON.parse(resourceScopeKey) as string[];
+      const issue = await projectFolderIssue(selectedProject.id, items.filter(item => scopedIds.includes(item.folder.id)), repositorySetup, workspaceMode);
       if (seq === folderCheckSeq.current) setFolderIssue(issue);
       return issue;
     } catch (reason) {
@@ -358,8 +409,9 @@ export function useNewTaskDraft({
   const engineModels = useMemo(() => {
     if (!engineModelIds) return [];
     const sharedById = new Map(models.map((item) => [item.id, item]));
-    return engineModelIds.map((id) => sharedById.get(id) || { id, name: modelLabel(id) });
-  }, [engineModelIds, models]);
+    // A router (Auto) picks a model per request; Code runs one coding model.
+    return withoutRouterModels(engineModelIds, modelMeta).map((id) => sharedById.get(id) || { id, name: modelLabel(id) });
+  }, [engineModelIds, models, modelMeta]);
 
   const modelOptions = useMemo(
     () => buildModelPickerOptions(engineModels, modelMeta),
@@ -386,7 +438,8 @@ export function useNewTaskDraft({
     const configuredProjectModel = selectedProject?.default_model;
     setModel((current) => (
       ids.includes(current) ? current
-        : configuredProjectModel && modelOptions.some((option) => option.value === configuredProjectModel)
+        // A project default zero data retention rules out is skipped for an allowed model.
+        : configuredProjectModel && modelOptions.some((option) => option.value === configuredProjectModel && !option.zdr)
         ? configuredProjectModel
         : preferredCodingModel(current, ids, configuredProjectModel || defaultModel)
     ));
@@ -461,17 +514,21 @@ export function useNewTaskDraft({
 
   useEffect(() => {
     setSourceContexts([]);
-  }, [selectedProjectId]);
+  }, [selectedProjectId, setSourceContexts]);
   const selectedModelOption = modelOptions.find((option) => option.value === model);
   const selectedModelValid = !!selectedModelOption && !selectedModelOption.disabled;
   const selectedEngine = engines.find((engine) => engine.id === engineId);
   const selectedEngineAvailable = selectedEngine?.available === true;
   const workspaceLoading = selectedProject ? foldersLoading || startChecking : standaloneFolderLoading;
-  const modeIssue = currentModeResponse?.known && (workspaceModeOptions.supported.length === 0
+  const needsSetup = workspaceModeOptions.windows_local_setup && !workspaceModeOptions.supported.length;
+  const unsafeLocal = workspaceModeOptions.windows_local_ready && workspaceMode === 'in_place' && permissionMode === 'full_access';
+  const modeIssue = unsafeLocal ? i18n.t('workspaceMode.sandboxOnly', { ns: 'code' })
+    : needsSetup ? i18n.t('workspaceMode.setupRequired', { ns: 'code' })
+    : currentModeResponse?.known && (workspaceModeOptions.supported.length === 0
     || (!!repositorySetup && !workspaceModeOptions.supported.includes('worktree')))
     ? worktreeUnavailableText(workspaceModeOptions) || inPlaceUnavailableText(workspaceModeOptions) || i18n.t('workspaceMode.unavailable', { ns: 'code' })
     : '';
-  const initializeOnStart = !!selectedProject && workspaceModeOptions.supported.length === 0
+  const initializeOnStart = !needsSetup && !!selectedProject && workspaceModeOptions.supported.length === 0
     && workspaceModeOptions.can_initialize_git === true;
   const workspaceIssue = (selectedProject ? folderIssue : standaloneFolderIssue) || (initializeOnStart ? '' : modeIssue);
   const workspaceSelected = !!selectedProject || !!standaloneFolderPath;
@@ -499,6 +556,8 @@ export function useNewTaskDraft({
     || enabledModelOptions.length === 0;
 
   const readiness = (key: string) => i18n.t(`newTaskDraft.readiness.${key}`, { ns: 'code' });
+  // A member can't add credits, so a locked model asks them to get an admin to.
+  const asksAdmin = asksAdminForFunds(useHubUsageContext()?.usage);
   // Checked by identity below: an empty model list is how a missing MindsHub
   // connection first shows up.
   let noModelsMessage = '';
@@ -515,12 +574,13 @@ export function useNewTaskDraft({
     /* A catalog error already shows in the alert below, so these stay quiet
        rather than repeat it. */
     if (!selectedEngineAvailable) return selectedEngine?.reason || (catalogError ? '' : readiness('noAgent'));
-    /* An admin's model rule is not something credits unlock, so it never
+    /* An admin's model rule or ZDR is not something credits unlock, so neither
        mentions them. */
+    if (selectedModelOption?.zdr) return readiness('zdrRestricted');
     if (selectedModelOption?.restricted) return readiness('modelRestricted');
     if (!offersBilling() && (selectedModelOption?.locked || selectedModelOption?.budgetReached)) return readiness('chooseModel');
     if (selectedModelOption?.budgetReached) return readiness('budgetReached');
-    if (selectedModelOption?.locked) return readiness('addCredits');
+    if (selectedModelOption?.locked) return readiness(asksAdmin ? 'addCreditsMember' : 'addCredits');
     if (enabledModelOptions.length === 0) return catalogError ? '' : (noModelsMessage = readiness('noModels'));
     if (!selectedModelValid) return readiness('chooseModel');
     if (!workspaceSelected) return readiness('chooseFolder');
@@ -653,6 +713,8 @@ export function useNewTaskDraft({
     workspaceModeChoice,
     workspaceModeOptions,
     workspaceModesLoading,
+    workspaceModeCheckError,
+    recheckWorkspaceModes,
     initializeGit,
     initializeOnStart,
     initializingGit,
@@ -665,9 +727,6 @@ export function useNewTaskDraft({
     setAttachments,
     sourceContexts,
     setSourceContexts,
-    draggingFiles,
-    setDraggingFiles,
-    fileInputRef,
     promptRef,
     modelOptions,
     refreshModels,

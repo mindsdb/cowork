@@ -1,6 +1,6 @@
-// All-tasks page. Reached via the sidebar's Recents → "View all →"
-// affordance. Replaces the previous RecentsModal which capped at 100
-// rows and didn't surface filtering / sorting.
+// All-tasks page. Reached from the All tasks row under the sidebar's
+// Recent tasks, and the folded sidebar's matching button. Lists every task,
+// with filtering and sorting.
 //
 // Rows only, the shared TaskRow (components/task). Every run of one schedule
 // collapses into a single group row that opens the schedule.
@@ -149,7 +149,7 @@ export default function TasksView({
   }];
 
   return (
-    <div className="scroll-clean flex-1 overflow-y-auto flex flex-col">
+    <div className="scroll-clean titlebar-fade titlebar-fade--page flex-1 overflow-y-auto flex flex-col">
       <PageHeader
         title={t('mobile.tasks')}
         subtitle={t('tasks.subtitle')}
@@ -169,6 +169,7 @@ export default function TasksView({
           filter={<FilterMenu filters={filters} />}
           chips={<FilterChips filters={filters} onClear={() => setProjectFilter('all')} />}
           right={bulk.enabled ? <SelectToggle selection={bulk.selection} /> : undefined}
+          selecting={bulk.selection.active ? <SelectionBar selection={bulk.selection} actions={bulk.actions} /> : undefined}
           sort={<SortPill value={sort} onChange={setSort} options={SORT_OPTIONS.map((o) => ({ ...o, label: t(o.label) }))} />}
           counts={
             <>
@@ -178,10 +179,6 @@ export default function TasksView({
             </>
           }
         />
-      )}
-
-      {bulk.selection.active && (
-        <SelectionBar selection={bulk.selection} actions={bulk.actions} className="mx-8 mb-3" />
       )}
 
       <CollectionState
@@ -197,10 +194,10 @@ export default function TasksView({
           icon: Ico.chats(20),
           title: t('sidebar.noTasks'),
           description: t('tasks.emptyDescription'),
-          className: 'mx-8 mb-8',
+          className: 'mx-8 max-sm:mx-3.5 mb-8',
         }}
       >
-        <ListGroup className="mx-8 mb-8">
+        <ListGroup className="mx-8 max-sm:mx-3.5 mb-8">
           {visible.map((row) => {
             if (row.kind === 'task') {
               return (

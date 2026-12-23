@@ -31,10 +31,7 @@ const FONT_MONO = "var(--font-mono)";
 export function PreviewPlaceholder() {
   const { t } = useTranslation('artifacts');
   return (
-    <div aria-hidden="true" style={{
-      position: 'absolute', inset: 0, display: 'grid', placeItems: 'center',
-      background: 'var(--surface-2)', overflow: 'hidden',
-    }}>
+    <div aria-hidden="true" className="absolute inset-0 grid bg-surface-2 overflow-hidden" style={{ placeItems: 'center' }}>
       <span style={{
         fontFamily: FONT_DISPLAY, fontWeight: 600,
         fontSize: 'clamp(40px, 9vw, 84px)', color: 'var(--ink)', opacity: 0.06,
@@ -59,12 +56,12 @@ function LiveAppPanel({ notice, state, reloadKey, onOpen, onLaunch }) {
   if (!notice) return <PreviewPlaceholder />;
   const address = notice.address ? new URL(notice.address) : null;
   return (
-    <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', padding: 28 }}>
+    <div className="absolute inset-0 grid" style={{ placeItems: 'center', padding: 28 }}>
       <div style={{
         display: 'grid', justifyItems: 'center', gap: 12, maxWidth: 460,
         textAlign: 'center', fontFamily: FONT_BODY,
       }}>
-        <div style={{ color: 'var(--ink-2)', fontSize: 13 }}>{notice.text}</div>
+        <div className="text-ink-2 text-13">{notice.text}</div>
         {address && (
           <Button onClick={onOpen} title={address.href}>
             {Ico.arrowUpRight(14)}
@@ -122,6 +119,7 @@ export function ArtifactViewerBody({
     url: previewUrl,
     doc: previewDoc = '',
     kind: previewKind,
+    frameName,
     iframeRef,
     view: previewView = null,
     onEditorView = null,
@@ -141,8 +139,6 @@ export function ArtifactViewerBody({
     open: commentsOpen,
     enabled: commentsEnabled,
     inboxOpen,
-    markersShown,
-    setMarkersShown,
     onToggle: toggleComments,
     userDir: commentUserDir,
     reportId: commentReportId,
@@ -153,6 +149,9 @@ export function ArtifactViewerBody({
     setTextSelection,
   } = review;
   const { busy: repairBusy, setBusy: setRepairBusy } = agentReview;
+  // A viewer of a shared artifact reads its comments and leaves none
+  // (ENG-5283). A missing key is an older server, which decides per write.
+  const canComment = comments?.capabilities?.canComment !== false;
   const sourcePath = workspace.source?.path || '';
   const htmlSource = !!workspace.source && (
     workspace.source.contentType === 'html'
@@ -181,12 +180,9 @@ export function ArtifactViewerBody({
   // Once the preview has painted, prepare the HTML editor during idle time.
   // The first Edit click is then a surface swap, not a second parse/download;
   // after visiting Edit we keep both iframes alive for instant mode changes.
+  if (editorKey && retainedEditorKey !== editorKey && showEditor) setRetainedEditorKey(editorKey);
   useEffect(() => {
-    if (!editorKey || retainedEditorKey === editorKey) return undefined;
-    if (showEditor) {
-      setRetainedEditorKey(editorKey);
-      return undefined;
-    }
+    if (!editorKey || retainedEditorKey === editorKey || showEditor) return undefined;
     if (!iframeReady) return undefined;
     const prepare = () => setRetainedEditorKey(editorKey);
     if (typeof window.requestIdleCallback === 'function') {
@@ -217,7 +213,7 @@ export function ArtifactViewerBody({
     publishedFailure ? (
       <PublishedPreviewNotice message={err} reason={publishedFailure.reason} url={publishedFailure.url} onReload={onReload} />
     ) : (
-      <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', padding: 28 }}>
+      <div className="absolute inset-0 grid" style={{ placeItems: 'center', padding: 28 }}>
         <div style={{ color: 'var(--danger)', fontSize: 13, textAlign: 'center', maxWidth: 460, fontFamily: FONT_BODY }}>{err}</div>
       </div>
     )
@@ -232,10 +228,7 @@ export function ArtifactViewerBody({
       <div
         ref={textContentRef}
         onMouseUp={captureTextSelection}
-        style={{
-          maxWidth: 920, margin: '0 auto', padding: '24px 28px',
-          background: 'var(--surface)', minHeight: '100%',
-        }}
+        className="bg-surface min-h-full" style={{ maxWidth: 920, margin: '0 auto', padding: '24px 28px' }}
       >
         {textExt === '.md' ? (
           <MarkdownContent text={textPreview.content} id={artifact.path} loadImage={loadDraftImage} />
@@ -268,15 +261,15 @@ export function ArtifactViewerBody({
     )
   ) : isImage ? (
     imageFailed ? (
-      <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', padding: 28 }}>
+      <div className="absolute inset-0 grid" style={{ placeItems: 'center', padding: 28 }}>
         <div style={{ color: 'var(--ink-3)', fontSize: 13, fontFamily: FONT_BODY }}>{t('body.imageFailed')}</div>
       </div>
     ) : imageSrc ? (
-      <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+      <div className="absolute inset-0 flex items-center justify-center p-6">
         <img
           src={imageSrc}
           alt={title || t('body.artifactPreview')}
-          style={{ maxWidth: '100%', maxHeight: '100%', width: 'auto', height: 'auto', objectFit: 'contain' }}
+          className="max-w-full w-auto h-auto object-contain" style={{ maxHeight: '100%' }}
         />
       </div>
     ) : (
@@ -286,7 +279,9 @@ export function ArtifactViewerBody({
     <>
       {(previewUrl || previewDoc) && (
         <iframe
+          key={frameName}
           ref={iframeRef}
+          name={frameName}
           title={title || t('body.artifactPreview')}
           // The comment-layer activation flag (when applicable) is already
           // baked into previewUrl/previewDoc at mount time, so neither prop
@@ -355,15 +350,19 @@ export function ArtifactViewerBody({
             ) : showEditor ? sourceEditor : previewContent}
           </div>
           {/* The compact toolbar is for placing and revealing comments. It
-              shows with the inbox, and closing either turns Comments off. */}
-          {commentsOpen && commentsEnabled && (
+              shows with the inbox, and closing either turns Comments off.
+              Not over a published app: its frame holds only the app's own
+              code, with no comment layer to place a pin, so Comment would do
+              nothing; its comments are left in the inbox's composer. Nor for
+              a viewer, who reads comments but places none (ENG-5283). */}
+          {commentsOpen && commentsEnabled && previewKind !== 'published' && canComment && (
             <CommentsToolbar
               mode={layer.mode}
-              onChangeMode={(on) => (layer.setPlacing ? layer.setPlacing(on) : layer.toggleMode())}
+              onChangeMode={(on) => layer.setPlacing?.(on)}
             />
           )}
           {/* Stats replaces the comments chrome, so no composer opens beside it. */}
-          {textSelection && commentsOpen && !stats?.open && (
+          {textSelection && commentsOpen && !stats?.open && canComment && (
             <TextSelectionComment
               selection={textSelection}
               onCancel={() => setTextSelection(null)}
@@ -397,7 +396,16 @@ export function ArtifactViewerBody({
                 : undefined}
               onDeleteThread={comments.deleteThread}
               onEditThread={comments.editThread}
-              onCreate={createArtifactComment}
+              onCreate={review.onCreateFromPanel || createArtifactComment}
+              onReply={review.onReply}
+              onEditReply={comments.editReply}
+              onDeleteReply={comments.deleteReply}
+              anchor={review.draftAnchor}
+              pickIgnored={review.pickIgnored}
+              onClearAnchor={review.clearDraftAnchor}
+              onDraftChange={review.onDraftChange}
+              expandedId={review.setExpandedCommentId ? review.expandedCommentId ?? null : undefined}
+              onExpandedChange={review.setExpandedCommentId}
               loadImage={review.loadCommentImage}
               onHoverThread={layer.hlOn}
               onLeaveThread={layer.hlOff}

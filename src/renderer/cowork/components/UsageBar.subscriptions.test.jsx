@@ -45,7 +45,7 @@ beforeEach(() => {
 describe('UsageBar on a plan', () => {
   it('says the window is used up and opens the plan confirm from Upgrade to Pro', async () => {
     renderBar();
-    expect(document.querySelector('[data-usage-notice="window_exhausted"]')).toHaveTextContent(/5-hour allowance used up/);
+    expect(document.querySelector('[data-usage-notice="window_exhausted"]')).toHaveTextContent(/Session limit used up/);
     await userEvent.click(screen.getByRole('button', { name: 'Upgrade to Pro' }));
     const url = new URL(hostMock.host.openExternal.mock.calls.at(-1)[0]);
     expect(url.searchParams.get('upgrade')).toBe('pro');
@@ -72,8 +72,8 @@ describe('UsageBar on a plan inside the mobile app', () => {
   });
 
   it.each([
-    ['a used-up window, empty wallet', plus(100), 'window_exhausted', /5-hour allowance used up.*Tasks on your plan are paused until/],
-    ['a window past 90%, empty wallet', plus(92), 'window_low', /8% of your 5-hour allowance left.*After that, tasks pause until/],
+    ['a used-up window, empty wallet', plus(100), 'window_exhausted', /Session limit used up.*Tasks on your plan are paused until/],
+    ['a window past 90%, empty wallet', plus(92), 'window_low', /8% of your session limit left.*After that, tasks pause until/],
   ])('%s says how full the window is, with no wallet and no buttons', (_name, usage, kind, text) => {
     hostMock.host.isMobileShell = true;
     try {

@@ -24,7 +24,7 @@ export interface CardGridProps {
 
 /** Responsive card grid, the same track and gap as the loading skeleton. */
 export function CardGrid({ children, className }: CardGridProps) {
-  return <div className={cn('grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-[14px]', className)}>{children}</div>;
+  return <div className={cn('grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-3.5', className)}>{children}</div>;
 }
 
 export interface ItemCardProps extends ItemSlots, Omit<HTMLAttributes<HTMLElement>, 'title' | 'children' | 'className'> {
@@ -49,12 +49,12 @@ export const ItemCard = forwardRef<HTMLElement, ItemCardProps>(function ItemCard
       {...rest}
     >
       <div className="flex min-h-7 min-w-0 items-center gap-2">
-        {select && (
+        {/* In select mode the checkbox takes the icon's place, as in a row. */}
+        {select ? (
           <ItemActions>
             <Checkbox size="sm" checked={select.checked} onCheckedChange={select.onChange} aria-label={select.label} />
           </ItemActions>
-        )}
-        {leading && <span className="inline-flex shrink-0 text-ink-4">{leading}</span>}
+        ) : leading && <span className="inline-flex shrink-0 text-ink-4">{leading}</span>}
         <ItemTitle
           title={title}
           onActivate={onActivate}
@@ -74,5 +74,3 @@ export const ItemCard = forwardRef<HTMLElement, ItemCardProps>(function ItemCard
   );
 });
 ItemCard.displayName = 'ItemCard';
-
-export default ItemCard;

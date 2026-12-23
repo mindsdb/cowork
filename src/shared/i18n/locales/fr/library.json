@@ -30,13 +30,9 @@
   "share": {
     "shared": "Partagée",
     "share": "Partager",
-    "whoCanUseSkill": "Qui peut utiliser cette compétence",
     "changeFailed": "Impossible de modifier qui peut utiliser cette compétence.",
     "shareNamed": "Partager {name}",
-    "dismiss": "Fermer",
-    "audienceLocked": "Seul son propriétaire ou un administrateur peut modifier qui peut l’utiliser.",
-    "updating": "Mise à jour…",
-    "update": "Mettre à jour"
+    "dismiss": "Fermer"
   },
   "recipients": {
     "directoryFailed": {
@@ -64,9 +60,8 @@
     },
     "team": "Équipe",
     "teams": "Équipes",
-    "invite": "Inviter {email}",
     "add": "Ajouter {email}",
-    "outside": " (hors de {org})",
+    "outsideAccess": "Obtient l’accès seulement, sans rejoindre {org}",
     "peopleIn": "Membres de {org}",
     "noOneElse": "Personne d’autre n’a encore rejoint {org}. ",
     "invitePeople": "Inviter des personnes ↗",
@@ -109,12 +104,14 @@
     "verifyFailed": "Impossible de vérifier l’autorisation de remplacer cette compétence partagée. Réessayez.",
     "sharingKept": "La compétence existante a été remplacée. Les personnes qui peuvent l’utiliser n’ont pas changé : modifiez-les sur la page de la compétence.",
     "saveFailed": "Impossible d’enregistrer la compétence.",
-    "saved": "Enregistrée",
-    "draft": "Brouillon · non enregistré",
-    "download": "Télécharger la compétence",
+    "saved": "Compétence · enregistrée",
+    "draft": "Brouillon de compétence · non enregistré",
+    "download": "Télécharger",
     "saving": "Enregistrement…",
     "readOnly": "Lecture seule",
-    "save": "Enregistrer la compétence"
+    "save": "Enregistrer la compétence",
+    "downloadFile": "Télécharger {filename}",
+    "preview": "Aperçu de la compétence : {name}"
   },
   "skillDetail": {
     "you": "Vous",
@@ -350,8 +347,16 @@
       "busy": "Réinitialisation…"
     },
     "empty": "Aucune entrée de mémoire.",
-    "selectHint": "Sélectionnez une entrée de mémoire pour l’examiner.",
-    "active": "· active"
+    "selectHint": "Choisissez un élément à gauche pour le lire.",
+    "active": "· active",
+    "emptyHelp": {
+      "title": "Rien de mémorisé pour l’instant",
+      "body": "Pendant que vous travaillez, {product} prend des notes qui l’aident à mieux faire la prochaine fois :",
+      "profile": "Profil : qui vous êtes et comment vous aimez travailler.",
+      "rules": "Règles : ce qu’il faut toujours faire, ou ne jamais faire.",
+      "lessons": "Leçons : ce qui a marché, et ce qui n’a pas marché.",
+      "howTo": "Vous n’avez rien à configurer. Pour lui apprendre quelque chose maintenant, dites-le dans n’importe quelle tâche, par exemple : « Souviens-toi que nos semaines commencent le lundi. » Cela apparaîtra ici."
+    }
   },
   "publish": {
     "title": "Partager",
@@ -421,7 +426,12 @@
     "working": "En cours…",
     "tryAgain": "Réessayer",
     "removeTitle": "Retirer {name} ?",
-    "removeMessage": "Les identifiants enregistrés seront supprimés et les conversations qui utilisent cette connexion n’y auront plus accès. Vous pourrez l’ajouter de nouveau plus tard."
+    "removeMessage": "Les identifiants enregistrés seront supprimés et les conversations qui utilisent cette connexion n’y auront plus accès. Vous pourrez l’ajouter de nouveau plus tard.",
+    "description": "Description",
+    "type": "Type",
+    "status": "Statut",
+    "access": "Qui peut l'utiliser",
+    "sharedReadOnly": "Partagée avec vous. Vous pouvez l'utiliser dans les chats et les tâches, mais vous ne pouvez ni voir ses informations de connexion ni la modifier."
   },
   "connectorPicker": {
     "category": {
@@ -491,7 +501,8 @@
     "cloudAvailable": "Disponibles ici (MindsHub Cloud)",
     "available": "Connecteurs disponibles",
     "featured": "À la une",
-    "desktopOnly": "Connecteurs disponibles dans l’application de bureau Cowork"
+    "desktopOnly": "Connecteurs disponibles dans l’application de bureau Cowork",
+    "bot": "Bot"
   },
   "sharepoint": {
     "folderListFailed": "Impossible de lister le contenu de ce dossier.",
@@ -538,6 +549,18 @@
       "skipped": "{count, plural, one {# élément ignoré} other {# éléments ignorés}} :",
       "done": "Terminé"
     }
+  },
+  "teamsBot": {
+    "title": "Microsoft Teams (Bot)",
+    "about": "Interrogez {name} depuis les conversations et canaux Teams. C'est un bot, pas un connecteur de données : {name} ne peut pas lire vos messages Teams.",
+    "notConnected": "Connectez-vous, puis envoyez un message à {name} dans Teams. Votre compte Teams est associé à celui-ci par votre nom de connexion Microsoft, qui doit être votre e-mail {name}.",
+    "waiting": "Connecté ici. Envoyez un message à {name} dans Teams pour terminer : cela associe votre compte Teams à celui-ci.",
+    "connected": "Connecté. Interrogez {name} dans Teams.",
+    "connectedAs": "Connecté en tant que {teamsName}.",
+    "connect": "Connecter",
+    "disconnect": "Déconnecter",
+    "close": "Fermer",
+    "unavailable": "La connexion Teams est indisponible. Réessayez dans un instant."
   },
   "dataVault": {
     "howTo": "Mode d’emploi",
@@ -715,6 +738,7 @@
       "notHandedOver": "L'application n'a pas encore transmis ses réglages à ce serveur. Redémarrez l'application et réessayez.",
       "missing": "Cette connexion n'existe plus.",
       "unreadable": "L'enregistrement de cette connexion est illisible pour le moment. Réessayez plus tard.",
+      "notMcp": "Cette adresse n'a pas répondu comme un serveur MCP. Vérifiez qu'il s'agit bien de l'adresse MCP du serveur.",
       "port": "Le cloud d'Anton se connecte uniquement sur le port https standard. Retirez le port de l'URL.",
       "listingTooLarge": "La liste d'outils de ce serveur est trop volumineuse pour être lue.",
       "unreadableResponse": "Le serveur a envoyé une réponse qu'Anton n'a pas pu lire. Réessayez.",
@@ -765,5 +789,21 @@
       "failed": "Impossible de finaliser la connexion. Reconnectez-vous depuis Cowork.",
       "close": "Fermer la fenêtre"
     }
+  },
+  "datasourceShare": {
+    "share": "Partager",
+    "title": "Partager {name}",
+    "whoCanUse": "Qui peut utiliser {name}",
+    "reviewTitle": "Vérifiez ce qu'ils verront",
+    "nameLabel": "Nom",
+    "descriptionLabel": "Description",
+    "descriptionPlaceholder": "Ce qu'elle contient et à quoi elle sert",
+    "whatTheySee": "Ils verront le nom, la description et le type de base de données. Ils ne verront ni l'hôte, ni le nom d'utilisateur, ni le mot de passe.",
+    "back": "Retour",
+    "cancel": "Annuler",
+    "next": "Suivant",
+    "save": "Enregistrer",
+    "stopOnly": "Vous ne pouvez plus partager de connexions, mais vous pouvez arrêter de partager celle-ci. Vous seul pourrez l'utiliser.",
+    "stopSharing": "Arrêter le partage"
   }
 }

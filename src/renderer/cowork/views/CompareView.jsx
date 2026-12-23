@@ -5,14 +5,11 @@
 // screen runs the two sides' streams itself rather than through App's
 // single app-wide stream slot, which holds one turn at a time.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useInsertionEffect } from 'react';
 import { ChevronDown, X } from 'lucide-react';
 import { host } from '../../platform/host';
-import { markWorkStarted } from '../lib/documentWork';
 import ChatView from './ChatView';
 import ModelSelect from '../components/ModelSelect.jsx';
-import TaskModePills from '../components/taskmodes/TaskModePills';
-import ProjectPicker from '../components/ProjectPicker';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { OverflowMenu } from '../components/OverflowMenu';
 import { PageHeader } from '../components/collection';
@@ -25,13 +22,14 @@ import { ComposerFrame } from '../components/chat/ComposerFrame';
 import { modelPickerMode } from '../../lib/modelPicker';
 import { modelMaker } from '../lib/modelCatalog';
 import { initialStreamState, reduceStream } from '../lib/responseStreamAdapter';
+import { formatDuration } from '../lib/duration';
 import { relativeAge } from '../lib/formatTime';
 import { projectLabel } from '../lib/projectLabel';
 import { useHubUsageContext } from '../lib/hubUsageContext';
-import { USAGE_ACTIONS, deriveUsageWarning, usageActionUrl } from '../lib/usageWarnings';
+import { USAGE_ACTIONS, balanceKnownEmpty, deriveUsageWarning, usageActionUrl } from '../lib/usageWarnings';
 import { useConsoleLink } from '../hooks/useConsoleLink';
 import { useElementWidth } from '../hooks/useElementWidth';
-import { billingActions, offersBilling } from '../lib/billingLinks';
+import { asksAdminForFunds, asksOwnerForPlan, billingActions, offersBilling } from '../lib/billingLinks';
 import {
   trackBillingOpened,
   trackCompareViewOpened,
@@ -63,16 +61,15 @@ import {
   VERDICT_ORDER,
   allCallsIncluded,
   combinedCost,
+  compareCreditNotice,
   comparisonCostProps,
   historyCost,
-  compareCreditNotice,
   composerBlock,
   divergedAt,
   isCreditFailure,
   noticeStopsSide,
   silentFor,
   unjudgeableReason,
-  formatDuration,
   judgeableTurn,
   firstUserText,
   messagesUpToTurn,
@@ -101,8 +98,6 @@ const tr = (key, vars) => i18n.t(`compare.${key}`, { ns: 'artifacts', ...vars })
 // operator's picker must offer only its efforts (operatorEffortLevels), as
 // the composer does.
 const EFFORT_SUPPORTED = !host.isWeb;
-
-const EMPTY_START = '__empty__';
 
 // Failures of the connection itself. Anything else the agent reported is saved
 // with the turn and drawn by the transcript as its error card, so repeating it
@@ -145,7 +140,18 @@ function useCreditNotices(modelIds, modelCoveredByTier = null) {
     model: model || null,
     coveredByTier: modelCoveredByTier?.[model] ?? null,
   }));
-  return { notices, isBillingOwner: !!usage?.isBillingOwner };
+  return { notices, isBillingOwner: !!usage?.isBillingOwner, asksAdmin: asksAdminForFunds(usage), asksOwner: asksOwnerForPlan(usage) };
+}
+
+/** Tells the rail's usage gauge which models this comparison runs, while it is on screen. */
+function useGaugeCompareModels(active, a, b) {
+  const setCompareModels = useHubUsageContext()?.setCompareModels;
+  const key = active ? [a, b].filter(Boolean).join('\n') : '';
+  useEffect(() => {
+    if (!setCompareModels || !key) return undefined;
+    setCompareModels(key.split('\n'));
+    return () => setCompareModels(null);
+  }, [setCompareModels, key]);
 }
 
 function openBilling(action, isBillingOwner, trigger, consoleLink) {
@@ -173,27 +179,30 @@ function CreditNotice({ notice, isBillingOwner, trigger }) {
   const closable = !notice.blocks;
   if (closable && dismissed.includes(key)) return null;
   const actions = usageActions.visible(billingActions(notice.actions));
+  const leadKey = actions.some((a) => a.key === 'turnOnBalanceUse') ? 'turnOnBalanceUse' : 'addFunds';
   return (
     <Alert variant={NOTICE_VARIANT[notice.tone] || 'info'} title={notice.title} className="relative w-full pr-10">
       {closable && (
-        <button
-          type="button"
-          onClick={() => dismiss(key)}
-          aria-label={t('publish.dismiss')}
-          title={t('publish.dismiss')}
-          className="absolute top-1.5 right-1.5 inline-flex items-center justify-center w-7 h-7 rounded-md border-0 bg-transparent text-[color:inherit] opacity-70 cursor-pointer hover:opacity-100 hover:bg-[rgba(127,127,127,0.12)]"
-        >
-          <X size={14} strokeWidth={1.5} aria-hidden="true" />
-        </button>
+        <Tooltip content={t('publish.dismiss')}>
+          <button
+            type="button"
+            onClick={() => dismiss(key)}
+            aria-label={t('publish.dismiss')}
+            className="absolute top-1.5 right-1.5 inline-flex items-center justify-center w-7 h-7 rounded-md border-0 bg-transparent text-[color:inherit] opacity-70 cursor-pointer hover:opacity-100 hover:bg-[rgba(127,127,127,0.12)]"
+          >
+            <X size={14} strokeWidth={1.5} aria-hidden="true" />
+          </button>
+        </Tooltip>
       )}
       <div className="flex flex-col gap-2">
         <span>{notice.body}</span>
         {actions.length > 0 && (
           <span className="flex flex-wrap gap-2">
+            {/* Bordered, so the buttons' edges line up with the copy above. Balance use leads when offered (ENG-4707). */}
             {actions.map((action) => (
-              <Button key={action.key} size="sm" variant={action.key === 'addFunds' ? 'primary' : 'subtle'} onClick={() => (usageActions.isUpgrade(action)
+              <Button key={action.key} size="sm" variant={action.key === leadKey ? 'primary' : 'default'} onClick={() => (usageActions.isUpgrade(action)
                 ? usageActions.openUpgrade(action, 'compare')
-                : openBilling(action, isBillingOwner, trigger, consoleLink))}>
+                : openBilling(action, isBillingOwner, action.key === 'turnOnBalanceUse' ? 'balance_use_off' : trigger, consoleLink))}>
                 {action.label}
               </Button>
             ))}
@@ -217,7 +226,9 @@ function useComparisonUsage(comparisonId, busy) {
   const [finishes, setFinishes] = useState(0);
   const wasBusy = useRef({});
   const busyNow = useRef(busy);
-  busyNow.current = busy;
+  useInsertionEffect(() => {
+    busyNow.current = busy;
+  });
   const busyKey = SIDE_LABELS.map((l) => (busy[l] ? '1' : '0')).join('');
   useEffect(() => {
     const finished = SIDE_LABELS.some((l) => wasBusy.current[l] && !busy[l]);
@@ -268,19 +279,41 @@ const STATUS_DOT = {
   muted: 'bg-ink-4',
 };
 
-export default function CompareView({ models = [], modelMeta, projects = [], agentLabel, onOpenTask, onOpenSettings, modeSwitch = null, opensNew = false }) {
+/**
+ * Starts a comparison from New task (ENG-5106): its two sides, in a copy of
+ * `projectId`'s files each when one is picked. Answers what CompareView's
+ * `open` takes, so the comparison opens and sends `text` (and `files`) to
+ * both sides once they load.
+ */
+export async function startComparison({ text, files = [], sides, projectId = null }) {
+  const comparison = await createComparison({
+    title: titleFromPrompt(text),
+    sides: SIDE_LABELS.map((label) => ({
+      model: sides[label].model,
+      reasoningEffort: EFFORT_SUPPORTED ? sides[label].reasoningEffort || null : null,
+    })),
+    sourceProjectId: projectId ? String(projectId) : null,
+  });
+  trackComparisonStarted(comparison, { fileCount: files.length });
+  return { id: comparison.id, firstSend: { comparisonId: comparison.id, text: text.trim(), files } };
+}
+
+/* `open`: a comparison New task just started ({ id, firstSend }), shown at
+   once, and `onOpenTaken` says it was, so coming back later shows the list
+   rather than sending again; `onNewComparison`: New task in Compare, where
+   comparisons start. */
+export default function CompareView({ models = [], modelMeta, projects = [], agentLabel, onOpenTask, onOpenSettings, open = null, onOpenTaken, onNewComparison }) {
   const { t } = useTranslation('artifacts');
   useEffect(() => { trackCompareViewOpened(); }, []);
   const [comparisons, setComparisons] = useState(undefined);
   const [hasMore, setHasMore] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [loadError, setLoadError] = useState('');
-  // Reached from the Cowork | Compare | Code switch: straight to a new comparison.
-  const [mode, setMode] = useState(opensNew ? 'new' : 'list');
-  const [openId, setOpenId] = useState(null);
-  // The new-comparison form's prompt, sent by the detail screen once both
-  // sides have loaded.
-  const [firstSend, setFirstSend] = useState(null);
+  const [mode, setMode] = useState(open ? 'detail' : 'list');
+  const [openId, setOpenId] = useState(open?.id ?? null);
+  // New task's message, sent by the detail screen once both sides have loaded.
+  const [firstSend, setFirstSend] = useState(open?.firstSend ?? null);
+  useEffect(() => { if (open) onOpenTaken?.(); }, [open, onOpenTaken]);
 
   const reload = useCallback(async () => {
     try {
@@ -289,7 +322,7 @@ export default function CompareView({ models = [], modelMeta, projects = [], age
       setHasMore(!!page?.hasMore);
       setLoadError('');
     } catch (err) {
-      setLoadError(err?.message || t('compare.loadFailed'));
+      setLoadError(err?.message || tr('loadFailed'));
     }
   }, []);
 
@@ -306,7 +339,7 @@ export default function CompareView({ models = [], modelMeta, projects = [], age
         setHasMore(page.hasMore);
       }
     } catch (err) {
-      setLoadError(err?.message || t('compare.loadOlderFailed'));
+      setLoadError(err?.message || tr('loadOlderFailed'));
     } finally {
       setLoadingOlder(false);
     }
@@ -328,26 +361,6 @@ export default function CompareView({ models = [], modelMeta, projects = [], age
             : t('compare.updateNeededDesktop')}
         />
       </div>
-    );
-  }
-
-  // With nothing in the history yet, the start screen is the page.
-  const firstVisit = mode === 'list' && Array.isArray(comparisons) && comparisons.length === 0;
-  if (mode === 'new' || firstVisit) {
-    return (
-      <NewComparison
-        modeSwitch={modeSwitch}
-        models={models}
-        modelMeta={modelMeta}
-        projects={projects}
-        onCancel={firstVisit ? null : () => setMode('list')}
-        onStarted={(comparison, firstSend) => {
-          setFirstSend(firstSend);
-          setOpenId(comparison.id);
-          setMode('detail');
-          reload();
-        }}
-      />
     );
   }
 
@@ -377,7 +390,7 @@ export default function CompareView({ models = [], modelMeta, projects = [], age
       onLoadOlder={loadOlder}
       error={loadError}
       models={models}
-      onNew={() => setMode('new')}
+      onNew={onNewComparison}
       onOpen={(id) => { setOpenId(id); setMode('detail'); }}
     />
   );
@@ -401,7 +414,7 @@ function ModelTag({ id, name }) {
   return (
     <span className="inline-flex items-center gap-1.5 min-w-0">
       <ProviderIcon maker={makerOf(id, name)} size={13} />
-      <span className="truncate text-[13px] text-ink font-medium">{name}</span>
+      <span className="truncate text-13 text-ink font-medium">{name}</span>
     </span>
   );
 }
@@ -422,7 +435,7 @@ function WinnerChip({ verdict, names }) {
   return <Badge>{verdict === 'tie' ? t('compare.tie') : t('compare.neither')}</Badge>;
 }
 
-const LABEL_CLASS = 'font-[family-name:var(--font-mono)] text-[10.5px] text-ink-4 tracking-[0.10em] uppercase';
+const LABEL_CLASS = 'font-[family-name:var(--font-mono)] text-xs text-ink-4 tracking-[0.10em] uppercase';
 
 // At module scope: a component defined inside a render is a new type on every
 // render, so React remounts its cells each time.
@@ -434,7 +447,7 @@ function HistoryHeaderRow() {
   const { t } = useTranslation('artifacts');
   return (
     <div
-      className="grid gap-[14px] py-[10px] px-[14px] border-b border-t-0 border-x-0 border-solid border-line"
+      className="grid gap-3.5 py-2.5 px-3.5 border-b border-t-0 border-x-0 border-solid border-line"
       style={{ gridTemplateColumns: historyGrid() }}
     >
       <Cell>{t('compare.columns.prompt')}</Cell>
@@ -499,7 +512,7 @@ function ComparisonHistory({ comparisons, hasMore = false, loadingOlder = false,
         actions={newButton}
       />
       <div className="flex-1 min-h-0 overflow-y-auto pb-8">
-        <div ref={listRef} className="max-w-[1080px] mx-auto w-full px-7 flex flex-col gap-3">
+        <div ref={listRef} className="max-w-[1080px] mx-auto w-full px-7 max-sm:px-3.5 flex flex-col gap-3">
           {error && <Alert variant="danger">{error}</Alert>}
           {comparisons === undefined && !error && <div className="py-10 text-center"><Spinner /></div>}
           {filtering && (
@@ -510,8 +523,15 @@ function ComparisonHistory({ comparisons, hasMore = false, loadingOlder = false,
               <SortPill value={sort} onChange={setSort} options={SORTS.map((id) => ({ id, label: t(`compare.sorts.${id}`) }))} />
             </div>
           )}
+          {all.length === 0 && !error && (
+            <EmptyState
+              icon={Ico.columns(32)}
+              title={t('compare.newTitle')}
+              description={t('compare.newSubtitle')}
+            />
+          )}
           {all.length > 0 && (
-            <div className="rounded-[12px] border border-solid border-line overflow-hidden">
+            <div className="rounded-xl border border-solid border-line overflow-hidden">
               {!stacked && <HistoryHeaderRow />}
               {rows.map((c) => {
                 const [a, b] = c.sides || [];
@@ -519,7 +539,7 @@ function ComparisonHistory({ comparisons, hasMore = false, loadingOlder = false,
                 const turns = turnsLabel(a?.turnCount, b?.turnCount, names);
                 const cost = historyCost(c.sides || []);
                 const costText = cost?.included ? t('compare.includedInPlan') : cost?.text;
-                const title = (extra = '') => <span className={`truncate text-[14px] text-ink font-medium${extra}`} title={c.title}>{c.title}</span>;
+                const title = (extra = '') => <span className={`truncate text-base text-ink font-medium${extra}`} title={c.title}>{c.title}</span>;
                 /* One model per line, so each name is shown whole. */
                 const modelTags = (
                   <span className="flex flex-col gap-1 min-w-0">
@@ -547,7 +567,7 @@ function ComparisonHistory({ comparisons, hasMore = false, loadingOlder = false,
                 };
                 if (stacked) {
                   return (
-                    <CardRow key={c.id} {...rowProps} className="group flex flex-col gap-2 py-3 px-[14px] cursor-pointer transition-colors hover:bg-surface-2">
+                    <CardRow key={c.id} {...rowProps} className="group flex flex-col gap-2 py-3 px-3.5 cursor-pointer transition-colors hover:bg-surface-2">
                       <span className="flex items-center gap-2 min-w-0">
                         {title(' flex-1 min-w-0')}
                         {age}
@@ -572,7 +592,7 @@ function ComparisonHistory({ comparisons, hasMore = false, loadingOlder = false,
                   <CardRow
                     key={c.id}
                     {...rowProps}
-                    className="group grid gap-[14px] py-3 px-[14px] items-center cursor-pointer transition-colors hover:bg-surface-2"
+                    className="group grid gap-3.5 py-3 px-3.5 items-center cursor-pointer transition-colors hover:bg-surface-2"
                     style={{ gridTemplateColumns: historyGrid() }}
                   >
                     {title()}
@@ -586,7 +606,7 @@ function ComparisonHistory({ comparisons, hasMore = false, loadingOlder = false,
                 );
               })}
               {rows.length === 0 && (
-                <div className="py-10 text-center text-[13px] text-ink-4">{t('compare.noMatch')}</div>
+                <div className="py-10 text-center text-13 text-ink-4">{t('compare.noMatch')}</div>
               )}
             </div>
           )}
@@ -603,39 +623,51 @@ function ComparisonHistory({ comparisons, hasMore = false, loadingOlder = false,
   );
 }
 
-// Starting points, each an angle on which models tend to differ. Every prompt
-// works with nothing attached, since most comparisons start empty, and asks
-// for one focused output: a model that tries to write everything in a single
-// reply runs out of output budget, which then reads as the model failing.
-// Each example's label, hint and prompt are read through i18n
-// (compare.examples.<id>), so they follow the current language.
-function example(id, icon) {
-  return {
-    id,
-    icon,
-    get pillLabel() { return tr(`examples.${id}.pillLabel`); },
-    get hint() { return tr(`examples.${id}.hint`); },
-    get prompt() { return tr(`examples.${id}.prompt`); },
-  };
+const NO_SIDES = { a: { model: '', reasoningEffort: '' }, b: { model: '', reasoningEffort: '' } };
+
+/**
+ * New task in Compare (ENG-5106): its two models, held while `active`.
+ * `pickers` goes in the composer toolbar in the model pill's place, `notice`
+ * under the box (anything about either model's credits, and the only
+ * explanation when a side cannot run), and `ready` says both are picked and
+ * can run; `sides` is what startComparison takes.
+ */
+export function useNewComparison(active, { models, modelMeta }) {
+  const { t } = useTranslation('artifacts');
+  const [sides, setSides] = useState(NO_SIDES);
+  const credits = useCreditNotices(active ? [sides.a.model, sides.b.model] : [], modelMeta?.modelCoveredByTier);
+  useGaugeCompareModels(active, sides.a.model, sides.b.model);
+  const creditNotice = active ? compareCreditNotice(credits.notices) : null;
+  // A side that could not run at all would stop on its first step.
+  const ready = Boolean(active && sides.a.model && sides.b.model && !creditNotice?.blocks);
+  const side = (label) => (
+    <SidePicker
+      label={label}
+      value={sides[label]}
+      onChange={(next) => setSides((prev) => ({ ...prev, [label]: next }))}
+      models={models}
+      modelMeta={modelMeta}
+    />
+  );
+  const pickers = active ? (
+    <span className="inline-flex min-w-0 flex-wrap items-center gap-1">
+      {side('a')}
+      <Tooltip content={t('compare.swap')}>
+        <Button icon size="sm" variant="subtle" aria-label={t('compare.swap')} onClick={() => setSides((prev) => ({ a: prev.b, b: prev.a }))}>
+          {Ico.swap(14)}
+        </Button>
+      </Tooltip>
+      {side('b')}
+    </span>
+  ) : null;
+  const notice = creditNotice ? (
+    <CreditNotice notice={creditNotice} isBillingOwner={credits.isBillingOwner} trigger="compare_start" />
+  ) : null;
+  return { sides, ready, pickers, notice };
 }
 
-export const EXAMPLES = [
-  example('website', 'appWindow'),
-  example('games', 'gamepad'),
-  example('visualization', 'chartColumn'),
-  example('spreadsheet', 'table'),
-  example('research', 'telescope'),
-  example('slides', 'presentation'),
-  example('reasoning', 'brain'),
-  example('writing', 'edit'),
-];
-
-function SideIcon({ model, name }) {
-  return model
-    ? <ProviderIcon maker={makerOf(model, name)} size={30} />
-    : <span className="text-ink-4 text-lg">?</span>;
-}
-
+/** One side's model (and effort) for a comparison, a pill in New task's
+    composer toolbar (ENG-5106): its side's letter, then the picker. */
 function SidePicker({ label, value, onChange, models, modelMeta }) {
   const { t } = useTranslation('artifacts');
   // Under an operator's picker, only the models the operator offers, as in
@@ -649,10 +681,10 @@ function SidePicker({ label, value, onChange, models, modelMeta }) {
   );
   const efforts = EFFORT_SUPPORTED ? modelMeta?.modelEfforts || {} : undefined;
   return (
-    <div className="flex-1 min-w-0 flex items-center gap-2 h-12 pl-3 pr-1.5 rounded-[12px] border border-solid border-line bg-surface">
+    <span className="inline-flex min-w-0 items-center gap-1">
       <span
         aria-hidden
-        className="inline-grid place-items-center w-6 h-6 rounded-[6px] bg-surface-2 font-mono text-[11.5px] text-ink-3 flex-shrink-0"
+        className="inline-grid place-items-center w-5 h-5 rounded-[5px] bg-surface-2 font-mono text-xs text-ink-3 flex-shrink-0"
       >
         {label.toUpperCase()}
       </span>
@@ -661,7 +693,7 @@ function SidePicker({ label, value, onChange, models, modelMeta }) {
         onValueChange={(model) => onChange({ model, reasoningEffort: '' })}
         options={options}
         variant="unstyled"
-        className="meta-pill flex-1 min-w-0 justify-between"
+        className="meta-pill min-w-0"
         ariaLabel={t('compare.modelSide', { side: label.toUpperCase() })}
         placeholder={t('compare.chooseModel')}
         // Opening re-checks the wallet (App throttles it), so a top-up unlocks rows here too.
@@ -672,151 +704,7 @@ function SidePicker({ label, value, onChange, models, modelMeta }) {
           onEffortChange: (reasoningEffort) => onChange({ ...value, reasoningEffort }),
         } : {})}
       />
-    </div>
-  );
-}
-
-function NewComparison({ models, modelMeta, projects, onCancel, onStarted, modeSwitch = null }) {
-  const { t } = useTranslation('artifacts');
-  const [prompt, setPrompt] = useState('');
-  const [sides, setSides] = useState({ a: { model: '', reasoningEffort: '' }, b: { model: '', reasoningEffort: '' } });
-  const [source, setSource] = useState(EMPTY_START);
-  const [files, setFiles] = useState([]);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const fileInput = useRef(null);
-
-  const nameA = modelName(models, sides.a.model);
-  const nameB = modelName(models, sides.b.model);
-  const credits = useCreditNotices([sides.a.model, sides.b.model], modelMeta?.modelCoveredByTier);
-  const creditNotice = compareCreditNotice(credits.notices);
-  // A side that could not run at all would stop on its first step.
-  const ready = prompt.trim() && sides.a.model && sides.b.model && !busy && !creditNotice?.blocks;
-
-  const start = async () => {
-    if (!ready) return;
-    setBusy(true);
-    setError('');
-    try {
-      const comparison = await createComparison({
-        title: titleFromPrompt(prompt),
-        sides: SIDE_LABELS.map((label) => ({
-          model: sides[label].model,
-          reasoningEffort: EFFORT_SUPPORTED ? sides[label].reasoningEffort || null : null,
-        })),
-        sourceProjectId: source === EMPTY_START ? null : source,
-      });
-      trackComparisonStarted(comparison, {
-        fileCount: files.length,
-        exampleId: EXAMPLES.find((example) => example.prompt === prompt)?.id,
-      });
-      onStarted(comparison, { comparisonId: comparison.id, text: prompt.trim(), files });
-    } catch (err) {
-      setError(err?.message || t('compare.startFailed'));
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="flex-1 min-h-0 flex flex-col mode-enter">
-      {onCancel && <PageHeader onBack={onCancel} backLabel={t('compare.historyTitle')} current={t('compare.newComparison')} />}
-      <div className="flex-1 min-h-0 overflow-y-auto flex flex-col items-center justify-center px-7 pb-12">
-        <div className="w-full max-w-[640px] flex flex-col items-center gap-5">
-          <div className="flex items-center gap-5" aria-hidden>
-            <span className="compare-vs-orb inline-grid place-items-center w-16 h-16 rounded-full bg-surface border border-solid border-line">
-              <SideIcon model={sides.a.model} name={nameA} />
-            </span>
-            <span className="font-[family-name:var(--font-display)] text-xl font-semibold text-ink-3 tracking-[0.08em]">{t('compare.vs')}</span>
-            <span className="compare-vs-orb compare-vs-orb--right inline-grid place-items-center w-16 h-16 rounded-full bg-surface border border-solid border-line">
-              <SideIcon model={sides.b.model} name={nameB} />
-            </span>
-          </div>
-          <div className="text-center">
-            <h1 className="m-0 font-[family-name:var(--font-display)] text-3xl font-semibold tracking-[-0.004em] text-strong">{t('compare.newTitle')}</h1>
-            <p className="mt-2 mb-0 text-[14px] text-ink-3">{t('compare.newSubtitle')}</p>
-          </div>
-
-          <ComposerFrame className="composer-wrap w-full">
-            <textarea
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); start(); }
-              }}
-              rows={3}
-              placeholder={t('compare.taskPlaceholder')}
-              aria-label={t('compare.taskAria')}
-              className="block w-full border-0 outline-0 resize-none bg-transparent font-[family-name:var(--font-sans)] text-[length:var(--text-md)] leading-[1.5] text-strong px-[18px] pt-4 pb-1 min-h-[88px] placeholder:text-[color:var(--frost-500)]"
-            />
-            <div className="composer-toolbar">
-              <input
-                ref={fileInput}
-                type="file"
-                multiple
-                hidden
-                onChange={(e) => { setFiles(Array.from(e.target.files || [])); e.target.value = ''; }}
-              />
-              <button type="button" className="meta-pill" onClick={() => fileInput.current?.click()}>
-                {Ico.attach(14)}
-                <span>{files.length === 0 ? t('compare.addFiles') : files.length === 1 ? files[0].name : t('compare.files', { count: files.length })}</span>
-              </button>
-              {/* Home's project picker. Picking a project gives each model its
-                  own copy of that project's files to work on. */}
-              <ProjectPicker
-                projects={projects}
-                project={projects.find((p) => String(p.id) === source) || null}
-                onChange={(picked) => setSource(picked ? String(picked.id) : EMPTY_START)}
-                noneLabel={t('compare.noProject')}
-              />
-              <span className="flex-1" />
-              <Tooltip content={t('compare.start')}>
-                <button
-                  type="button"
-                  className="send-btn"
-                  aria-label={t('compare.start')}
-                  disabled={!ready}
-                  onClick={start}
-                >
-                  {Ico.send(16)}
-                </button>
-              </Tooltip>
-            </div>
-          </ComposerFrame>
-          {modeSwitch && <div className="w-full flex justify-end -mt-1">{modeSwitch}</div>}
-
-          <div className="w-full flex items-center gap-2 max-sm:flex-col">
-            <SidePicker label="a" value={sides.a} onChange={(next) => setSides((prev) => ({ ...prev, a: next }))} models={models} modelMeta={modelMeta} />
-            <Tooltip content={t('compare.swap')}>
-              <Button
-                icon
-                variant="subtle"
-                aria-label={t('compare.swap')}
-                onClick={() => setSides((prev) => ({ a: prev.b, b: prev.a }))}
-              >
-                {Ico.swap(16)}
-              </Button>
-            </Tooltip>
-            <SidePicker label="b" value={sides.b} onChange={(next) => setSides((prev) => ({ ...prev, b: next }))} models={models} modelMeta={modelMeta} />
-          </div>
-
-          <CreditNotice notice={creditNotice} isBillingOwner={credits.isBillingOwner} trigger="compare_start" />
-          {error && <Alert variant="danger" className="w-full">{error}</Alert>}
-          <Button variant="primary" size="lg" disabled={!ready} onClick={start}>
-            {busy ? t('comments.card.starting') : <>{t('compare.start')} {Ico.chevRight(14)}</>}
-          </Button>
-          <p className="m-0 text-xs text-ink-4 text-center max-w-[520px]">
-            {t('compare.isolationNote')}
-          </p>
-
-          {!prompt.trim() && (
-            <TaskModePills modes={EXAMPLES} label={t('compare.examplesLabel')} onPick={(example) => {
-              markWorkStarted();
-              setPrompt(example.prompt);
-            }} />
-          )}
-        </div>
-      </div>
-    </div>
+    </span>
   );
 }
 
@@ -842,7 +730,9 @@ function useComparisonSides(comparison, { onRefused } = {}) {
   const [ready, setReady] = useState({});
   const [unknown, setUnknown] = useState({});
   const onRefusedRef = useRef(onRefused);
-  onRefusedRef.current = onRefused;
+  useInsertionEffect(() => {
+    onRefusedRef.current = onRefused;
+  });
   const [lastEventAt, setLastEventAt] = useState({});
   const streams = useRef({});
 
@@ -956,7 +846,9 @@ function useComparisonSides(comparison, { onRefused } = {}) {
   const recheck = useCallback(async (labels) => {
     for (const label of labels) settle(label, await followRunning(label));
   }, [followRunning, settle]);
-  followRunningRef.current = followRunning;
+  useInsertionEffect(() => {
+    followRunningRef.current = followRunning;
+  });
 
   // Load one side, or say it could not be loaded; then re-attach to a turn it
   // is still running.
@@ -1035,7 +927,7 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
     try {
       setComparison(await fetchComparison(comparisonId));
     } catch (err) {
-      setError(err?.message || t('compare.loadOneFailed'));
+      setError(err?.message || tr('loadOneFailed'));
     }
   }, [comparisonId]);
 
@@ -1075,7 +967,7 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
         const uploaded = await uploadAttachments(files, { projectName: tasks[label]?.projectName, sessionId: sides[label].conversationId });
         attachmentIds[label] = uploaded.map((a) => a.id).filter(Boolean);
       } catch (err) {
-        setError(err?.message || t('compare.attachFailed'));
+        setError(err?.message || tr('attachFailed'));
         return false;
       }
     }
@@ -1111,6 +1003,7 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
   // side that happens to be free, which would make the two diverge.
   const names = namesFor(models, sides.a, sides.b);
   const credits = useCreditNotices([sides.a?.model, sides.b?.model], modelMeta?.modelCoveredByTier);
+  useGaugeCompareModels(true, sides.a?.model, sides.b?.model);
   const consoleLink = useConsoleLink();
   // A side whose state is unknown may still be mid-turn: its cost waits too.
   const holding = Object.fromEntries(SIDE_LABELS.map((label) => [label, !!busy[label] || !!unknown[label]]));
@@ -1129,7 +1022,9 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
   else if (unloaded.some((label) => unknown[label])) starting = 'checkFailed';
   else if (unloaded.length) starting = 'loading';
   else if (firstSend) starting = firstSendFailed ? 'firstFailed' : 'sending';
-  const block = composerBlock(target, sideState, names, { outOfCredits, starting });
+  const balanceOff = SIDE_LABELS.filter((l) => turns[l][turns[l].length - 1]?.balanceUse === 'off');
+  const walletEmpty = balanceKnownEmpty(useHubUsageContext()?.usage);
+  const block = composerBlock(target, sideState, names, { outOfCredits, balanceOff, walletEmpty, starting, asksAdmin: credits.asksAdmin, asksOwner: credits.asksOwner });
   const cannotJudge = unjudgeableReason(turns.a, turns.b, names);
 
   const submit = () => {
@@ -1180,7 +1075,7 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
     return (
       <div className="flex-1 min-h-0 flex flex-col">
         <PageHeader onBack={onBack} backLabel={t('compare.historyTitle')} current={t('compare.comparison')} />
-        {error ? <div className="px-7"><Alert variant="danger">{error}</Alert></div> : <div className="py-10 text-center"><Spinner /></div>}
+        {error ? <div className="px-7 max-sm:px-3.5"><Alert variant="danger">{error}</Alert></div> : <div className="py-10 text-center"><Spinner /></div>}
       </div>
     );
   }
@@ -1201,11 +1096,11 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
           />
         )}
       />
-      <div className="px-7 pb-3 flex flex-col gap-1">
-        <h1 className="m-0 font-[family-name:var(--font-display)] text-[22px] leading-7 font-semibold text-strong" title={firstPrompt || comparison.title}>
+      <div className="px-7 max-sm:px-3.5 pb-3 flex flex-col gap-1">
+        <h1 className="m-0 font-[family-name:var(--font-display)] text-xl leading-7 font-semibold text-strong" title={firstPrompt || comparison.title}>
           {comparison.title}
         </h1>
-        <span className="text-[12.5px] text-ink-3">
+        <span className="text-sm text-ink-3">
           {t('compare.byline', { a: names.a, b: names.b, started: relativeAge(comparison.createdAt) || t('comments.card.justNow') })}
           {combined && (
             <span title={t('compare.combinedCostTitle')}>
@@ -1215,7 +1110,7 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
         </span>
       </div>
       {error && (
-        <div className="px-7 pb-2">
+        <div className="px-7 max-sm:px-3.5 pb-2">
           <Alert variant="danger">
             <span className="flex flex-wrap items-center gap-3">
               <span>{firstSendFailed ? t('compare.firstSendFailed', { error }) : error}</span>
@@ -1225,11 +1120,11 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
         </div>
       )}
       {diverged !== null && (
-        <div className="px-7 pb-2 text-xs text-ink-3" role="status">
+        <div className="px-7 max-sm:px-3.5 pb-2 text-xs text-ink-3" role="status">
           {t('compare.diverged', { turn: diverged + 1 })}
         </div>
       )}
-      <div className="flex-1 min-h-0 grid grid-cols-2 max-md:grid-cols-1 gap-3 px-4">
+      <div className="flex-1 min-h-0 grid grid-cols-2 max-md:grid-cols-1 gap-3 px-4 max-sm:px-3.5">
         {SIDE_LABELS.map((label) => (
           <SidePane
             key={label}
@@ -1250,7 +1145,7 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
             // What the pane itself sends (a pick on a question that timed out)
             // follows the composer's rules for that side alone, so a pane never
             // sends what the composer would refuse, or nothing at all.
-            onSendHere={composerBlock(label, sideState, names, { outOfCredits, starting })
+            onSendHere={composerBlock(label, sideState, names, { outOfCredits, balanceOff, walletEmpty, starting, asksAdmin: credits.asksAdmin, asksOwner: credits.asksOwner })
               ? undefined
               : (text) => sendToSides(text, [label])}
             onContinue={() => setContinuing(label)}
@@ -1269,9 +1164,9 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
           />
         ))}
       </div>
-      <div className="px-7 pt-3 pb-5 flex flex-col gap-2 max-w-[1100px] w-full mx-auto">
+      <div className="px-7 max-sm:px-3.5 pt-3 pb-5 flex flex-col gap-2 max-w-[1100px] w-full mx-auto">
         {judgeable === null && cannotJudge && (
-          <div role="status" className="px-4 py-2.5 rounded-[12px] border border-solid border-line bg-surface text-[13px] text-ink-3">
+          <div role="status" className="px-4 py-2.5 rounded-xl border border-solid border-line bg-surface text-13 text-ink-3">
             {cannotJudge}
           </div>
         )}
@@ -1290,7 +1185,7 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
           {block ? (
             // A message cannot go out right now. Say so where the text box
             // would be, rather than showing a box that looks usable.
-            <div role="status" aria-label={t('compare.followUp')} className="flex items-center gap-2 min-h-[56px] px-[18px] text-[13.5px] text-ink-2">
+            <div role="status" aria-label={t('compare.followUp')} className="flex items-center gap-2 min-h-[56px] px-5 text-base text-ink-2">
               {!block.canSwitch && !block.action && (starting === 'loading' || starting === 'sending' || SIDE_LABELS.some((l) => sideState[l].busy)) && <Spinner />}
               <span className="flex-1">{block.message}</span>
               {block.action === 'recheck' && (
@@ -1309,8 +1204,13 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
                   {rechecking ? t('compare.checking') : t('compare.checkAgain')}
                 </Button>
               )}
-              {block.action === 'addFunds' && offersBilling() && (
-                <Button size="sm" variant="primary" onClick={() => openBilling(USAGE_ACTIONS.addFunds, credits.isBillingOwner, 'compare_follow_up', consoleLink)}>
+              {block.action === 'turnOnBalanceUse' && offersBilling() && (
+                <Button size="sm" variant="primary" onClick={() => openBilling(USAGE_ACTIONS.turnOnBalanceUse, credits.isBillingOwner, 'balance_use_off', consoleLink)}>
+                  {t('compare.turnOnBalanceUse')}
+                </Button>
+              )}
+              {(block.action === 'addFunds' || block.addFunds) && offersBilling() && (
+                <Button size="sm" variant={block.addFunds ? 'subtle' : 'primary'} onClick={() => openBilling(USAGE_ACTIONS.addFunds, credits.isBillingOwner, 'compare_follow_up', consoleLink)}>
                   {t('compare.addFunds')}
                 </Button>
               )}
@@ -1327,7 +1227,7 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); }
                 }}
-                className="block w-full border-0 outline-0 resize-none bg-transparent font-[family-name:var(--font-sans)] text-[length:var(--text-md)] leading-[1.5] text-strong px-[18px] pt-3.5 pb-1 min-h-[56px] placeholder:text-[color:var(--frost-500)]"
+                className="block w-full border-0 outline-0 resize-none bg-transparent font-[family-name:var(--font-sans)] text-[length:var(--text-md)] leading-normal text-strong px-5 pt-3.5 pb-1 min-h-[56px] placeholder:text-[color:var(--ink-4)]"
               />
               <div className="composer-toolbar">
                 <span className="text-xs text-ink-4 px-2 truncate">
@@ -1401,10 +1301,10 @@ function VerdictBar({ turnIndex, showTurn, chosen, saving, names, sides, onChoos
     <div
       role="group"
       aria-label={t('compare.whichBetter')}
-      className="flex items-center gap-3 flex-wrap px-4 py-2.5 rounded-[12px] border border-solid border-line bg-surface"
+      className="flex items-center gap-3 flex-wrap px-4 py-2.5 rounded-xl border border-solid border-line bg-surface"
     >
       <span className="flex items-baseline gap-2">
-        <span className="text-[13.5px] font-medium text-ink">{t('compare.whichBetter')}</span>
+        <span className="text-base font-medium text-ink">{t('compare.whichBetter')}</span>
         {showTurn && <span className="text-xs text-ink-4">{t('compare.turn', { turn: turnIndex + 1 })}</span>}
       </span>
       <span className="flex-1" />
@@ -1419,7 +1319,7 @@ function VerdictBar({ turnIndex, showTurn, chosen, saving, names, sides, onChoos
               aria-pressed={selected}
               disabled={saving}
               onClick={() => onChoose(winner)}
-              className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-solid text-[13px] cursor-pointer transition-colors disabled:cursor-default ${
+              className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-solid text-13 cursor-pointer transition-colors disabled:cursor-default ${
                 selected
                   ? 'border-accent bg-accent-bg text-accent'
                   : 'border-line bg-transparent text-ink-2 hover:bg-surface-2 hover:text-ink'
@@ -1464,7 +1364,7 @@ function SidePane({ label, name, side, task, turns, usage, usageOpen, onToggleUs
         <div className="flex items-center gap-2 min-w-0">
           <span
             aria-hidden
-            className="inline-grid place-items-center w-6 h-6 rounded-[6px] bg-surface-2 font-mono text-[11px] text-ink-3 flex-shrink-0"
+            className="inline-grid place-items-center w-6 h-6 rounded-md bg-surface-2 font-mono text-xs text-ink-3 flex-shrink-0"
           >
             {label.toUpperCase()}
           </span>
@@ -1479,7 +1379,7 @@ function SidePane({ label, name, side, task, turns, usage, usageOpen, onToggleUs
         </div>
         <div className="flex items-center gap-3 pl-8 min-w-0">
           <span
-            className="flex flex-1 items-center gap-1.5 text-[12px] text-ink-3 min-w-0"
+            className="flex flex-1 items-center gap-1.5 text-sm text-ink-3 min-w-0"
             role="status"
             aria-label={t('compare.sideStatus', { side: label.toUpperCase() })}
             title={total.counted > 1 ? t('compare.allTurns', { duration: formatDuration(total.total) }) : undefined}
@@ -1501,7 +1401,7 @@ function SidePane({ label, name, side, task, turns, usage, usageOpen, onToggleUs
               onClick={onToggleUsage}
               aria-expanded={!!usageOpen}
               aria-label={t('compare.costToggle', { side: label.toUpperCase(), cost: cost.text, open: usageOpen ? 'yes' : 'no' })}
-              className="flex-shrink-0 inline-flex items-center gap-1 border-0 bg-transparent p-0 font-body text-[12.5px] text-ink-3 cursor-pointer hover:text-ink"
+              className="flex-shrink-0 inline-flex items-center gap-1 border-0 bg-transparent p-0 font-body text-sm text-ink-3 cursor-pointer hover:text-ink"
             >
               <span className="font-semibold text-ink tabular-nums">{cost.text}</span>
               <span>{t('compare.total')}</span>
@@ -1513,7 +1413,7 @@ function SidePane({ label, name, side, task, turns, usage, usageOpen, onToggleUs
               />
             </button>
           )}
-          {included && <span className="flex-shrink-0 text-[12.5px] text-ink-3">{t('compare.includedInPlan')}</span>}
+          {included && <span className="flex-shrink-0 text-sm text-ink-3">{t('compare.includedInPlan')}</span>}
         </div>
       </header>
       {cost && usageOpen && <UsageTable label={label} usage={usage} turns={turns} notes={cost.notes} />}
@@ -1571,12 +1471,12 @@ function UsageTable({ label, usage, turns, notes = [] }) {
   return (
     <div className="px-4 py-3 bg-surface-2 border-b border-x-0 border-t-0 border-solid border-line">
       <div className="flex items-baseline justify-between gap-3 mb-1.5">
-        <h3 className="m-0 text-[13px] font-semibold text-ink">{t('compare.usageByTurn')}</h3>
-        <span className="text-[12px] text-ink-3 tabular-nums">
+        <h3 className="m-0 text-13 font-semibold text-ink">{t('compare.usageByTurn')}</h3>
+        <span className="text-sm text-ink-3 tabular-nums">
           {t('compare.usageSummary', { count: turnCount, tokens: formatTokens(usageTokens(usage)) })}
         </span>
       </div>
-      <table aria-label={t('compare.sideUsage', { side: label.toUpperCase() })} className="w-full border-collapse text-[12.5px] text-ink-2">
+      <table aria-label={t('compare.sideUsage', { side: label.toUpperCase() })} className="w-full border-collapse text-sm text-ink-2">
         <thead>
           <tr className="text-ink-3">
             <th scope="col" className="py-1.5 text-left font-normal">{t('compare.columns.turn')}</th>
@@ -1604,7 +1504,7 @@ function UsageTable({ label, usage, turns, notes = [] }) {
           ))}
         </tbody>
       </table>
-      <p className="m-0 mt-2 text-[11.5px] text-ink-3">
+      <p className="m-0 mt-2 text-sm text-ink-3">
         {t('compare.listPriceNote')}
         {notes.map((note) => ` ${note}`).join('')}
       </p>

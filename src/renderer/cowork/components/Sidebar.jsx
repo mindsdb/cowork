@@ -1,15 +1,15 @@
 import { PLATFORM_UI } from '../../lib/deployment';
+import { cn } from '../lib/cn';
 import { useEffect, useRef, useState } from 'react';
 import Ico from './Icons';
-import { Spinner, Kbd, Badge, Input, Button, Tooltip, Menu } from './ui';
+import { Spinner, Badge, Input, Tooltip, Menu, Collapsible } from './ui';
 import { TaskMenu } from './TaskMenu';
-import RecentsModal from './RecentsModal';
 import { useRevealOnHover } from '../hooks/useRevealOnHover';
 import { host } from '../../platform/host';
 import { debInstallStep } from '../../../shared/update-banner';
 import { relativeAge } from '../lib/formatTime';
 import { useAccountUser } from '../hooks/useAccountUser';
-import UserMenu from './UserMenu';
+import UserMenu, { SidebarPlanStatus } from './UserMenu';
 import { ProviderIcon } from './ProviderIcon';
 import NoticeBell, { badgeText, useNoticeMenuItems } from './NoticeBell';
 import { Bell } from 'lucide-react';
@@ -20,13 +20,13 @@ import OnboardingChecklist from './onboarding/OnboardingChecklist';
 import FirstArtifactTip from './onboarding/FirstArtifactTip';
 import { CodeSidebarSessions } from '../code/CodeSidebarSessions';
 import WorkspaceModeSwitch from './WorkspaceModeSwitch';
-import DesktopOfferModal from './DesktopOfferModal';
-import VoiceLauncher from './VoiceLauncher';
 import { UsageGaugeBar, UsageGaugeRail } from './usage/UsageGauge';
-import { desktopOfferAvailable } from '../lib/desktopOffer';
+import RailRecentTasks, { railRecents } from './RailRecentTasks';
 import { surfaceCopy } from '../lib/surface';
-import { brandLogoUrl, productName } from '../../lib/deploymentBrand';
-import { STOCK_PRODUCT_NAME, STOCK_WORDMARK } from '../../../shared/product-name';
+import { STOCK_PRODUCT_NAME } from '../../../shared/product-name';
+import { shortcutLabel as shortcut } from '../lib/shortcut';
+import { SidebarBrand } from './WorkspaceBrand';
+import { useAppHeaderSlots } from './appHeader';
 import { sharedTranslator, useTranslation } from '../../lib/i18n';
 import { scheduleRunResolver } from '../lib/scheduleRuns';
 
@@ -50,15 +50,9 @@ const UPDATE_TONE_CLASS = {
   },
 };
 
-// Platform-aware modifier symbol for keyboard hints. Mac uses ⌘ glyph,
-// Windows/Linux use Ctrl+ literal.
-const IS_MAC = host.isMac() || /Mac|iPhone|iPod|iPad/.test(typeof navigator !== 'undefined' ? navigator.userAgent : '');
-const MOD_LABEL = IS_MAC ? '⌘' : 'Ctrl+';
-const shortcut = (key) => `${MOD_LABEL}${key}`;
-
-function NavItem({ icon, label, active, onClick, badge, comingSoon, elementRef }) {
+function NavItem({ icon, label, tooltip, active, onClick, badge, comingSoon, elementRef }) {
   const { t } = useTranslation('shell');
-  return (
+  const row = (
     <button
       ref={elementRef}
       className={`nav-item${active ? ' active' : ''}`}
@@ -81,7 +75,11 @@ function NavItem({ icon, label, active, onClick, badge, comingSoon, elementRef }
       )}
     </button>
   );
+  return tooltip ? <Tooltip content={tooltip} side="right">{row}</Tooltip> : row;
 }
+
+// The Agent group's pages: it opens on its own when one of them is showing.
+const AGENT_ROUTES = new Set(['memory', 'skills']);
 
 // One destination on the collapsed sidebar's icon rail (ENG-4923): the same
 // place its NavItem goes, with the label as tooltip and accessible name.
@@ -199,7 +197,7 @@ function RailBrand({ logo, onExpand, expandTooltip, notices }) {
   );
 }
 
-function RecentItem({ task, onClick, projects, onPin, onUnpin, onRename, onDelete, onMoveToProject, showTimestamp = true, isActive = false, selected = false, agentLabel }) {
+function RecentItem({ task, onClick, projects, onPin, onUnpin, onRename, onDelete, onMoveToProject, showTimestamp = true, isActive = false, finished = null, selected = false, agentLabel }) {
   const { t } = useTranslation('shell');
   const [menuOpen, setMenuOpen] = useState(false);
   const [anchorRect, setAnchorRect] = useState(null);
@@ -242,7 +240,12 @@ function RecentItem({ task, onClick, projects, onPin, onUnpin, onRename, onDelet
   // shows something at rest; otherwise it floats over the row's end, so the
   // title runs to the edge and fades out early only while the kebab shows.
   const age = showTimestamp ? (relativeAge(task.updatedAt || task.subtitle) || task.subtitle || '') : '';
-  const slotAtRest = isActive || !!age;
+  // An answer that finished while the task wasn't on screen shows a dot in
+  // place of the timestamp until the task is opened, as Code's sidebar does.
+  const mark = isActive ? null : finished;
+  const markLabel = mark === 'unseen' ? 'sidebar.updatedUnseen'
+    : mark === 'failed' ? 'sidebar.failedUnseen' : 'sidebar.finishedUnseen';
+  const slotAtRest = isActive || !!mark || !!age;
   return (
     <div
       className="relative flex"
@@ -310,6 +313,12 @@ function RecentItem({ task, onClick, projects, onPin, onUnpin, onRename, onDelet
                 title={t('sidebar.agentWorking', { agent: agentLabel || 'Anton' })}
                 aria-label={t('sidebar.active')}
               />
+            ) : mark ? (
+              <span
+                className={`inline-block w-1.5 h-1.5 mr-2 rounded-full ${mark === 'unseen' ? 'bg-[var(--ink-3)]' : mark === 'failed' ? 'bg-[var(--danger)]' : 'bg-accent'}`}
+                title={t(markLabel)}
+                aria-label={t(markLabel)}
+              />
             ) : age}
           </span>
           <span
@@ -346,6 +355,9 @@ function RecentItem({ task, onClick, projects, onPin, onUnpin, onRename, onDelet
 }
 
 export default function Sidebar({
+  // A new person's first visit, before their first task (ENG-5349): the
+  // sidebar shows only what starting one needs.
+  firstRun = false,
   tasks,
   // The account's notices, from useNotices, for the header bell. Omitted, or
   // on a server without notices, there is no bell.
@@ -357,6 +369,12 @@ export default function Sidebar({
   onRetryTasks,
   pins = [],
   inFlightIds = null,
+  // Unseen tasks, id → 'finished', 'failed', or 'unseen' while the transcript
+  // is unknown (sidebarFinishedMarks), marked until they are opened.
+  finishedMarks = null,
+  // Asks for a background refresh of `tasks`: hovering the rail's recents
+  // calls it, so the list is current by the time it opens (ENG-5491).
+  onPeekTasks = null,
   scheduledCount = 0,
   projectsCount = 0,
   artifactsCount = 0,
@@ -366,7 +384,13 @@ export default function Sidebar({
   activeRoute,
   activeTaskId,
   activeWorkspace = 'cowork',
+  // The switch's value, which adds Compare to the two workspaces.
+  workspaceSwitchValue = activeWorkspace,
   showWorkspaceSwitch = false,
+  // Code only offers the desktop app (the web build).
+  codeOffersDesktop = false,
+  // Whether the switch offers Code at all.
+  showCodeInSwitch = true,
   activeCodeRoute = null,
   codingSessions = [],
   activeCodingSessionId = null,
@@ -393,9 +417,17 @@ export default function Sidebar({
   collapsed = false,
   // The voice call's card, docked above the footer while a call runs.
   callCard = null,
-  // The voice call's button while folded to the icon rail (ENG-4923).
-  railCall = null,
   onToggleCollapsed,
+  // Off-canvas drawer (web's narrow band): its head row closes it instead of
+  // collapsing to the rail.
+  popout = false,
+  // Where the head row starts: past the macOS window controls.
+  lightsInset = 18,
+  // The brand row: { wordmark, logo, stockMark, logoWide, titleHidden }.
+  brand = null,
+  // Display settings, docked in the footer: { label, icon, onClick }, or
+  // null when both Appearance switches are off.
+  displayToggle = null,
   onPinTask,
   onUnpinTask,
   onRenameTask,
@@ -409,7 +441,6 @@ export default function Sidebar({
   // (lib/scheduleRuns).
   schedules = [],
   onOpenSchedule,
-  onToggleServer,
   onShowServerHelp,
   // The single derived update banner (deriveUpdateBanner), or null.
   updateBanner = null,
@@ -425,16 +456,9 @@ export default function Sidebar({
   // false, hide the per-nav badge counts AND the time-since slot
   // on each Recent row. Default true.
   showCounters = false,
-  // Settings → Appearance → Sidebar title/logo. Replaces the "MindsHub"
-  // wordmark; null/empty falls back to the default (text-only, no logo).
-  navTitle = null,
-  navLogo = null,
-  // The org's logo is a wordmark, not a square icon, so it gets a
-  // wider box than a logo uploaded in Settings.
-  navLogoWide = false,
-  // The org chose "None (logo only)": no title at all, not even
-  // the product name.
-  navTitleHidden = false,
+  // The collapsed rail's square mark (orgBranding's railIcon); null: the
+  // brand's logo.
+  navRailIcon = null,
   // Onboarding — "Get to know Cowork" checklist. Each step seeds a new
   // chat via this handler (App's send-from-home). Omit to hide the card
   // (tests, web shells that don't wire it).
@@ -448,23 +472,48 @@ export default function Sidebar({
   artifactTipOpen = false,
   onArtifactTipDismiss,
 }) {
+  // The first task just arrived (ENG-5349): the rail's other icons play in,
+  // once, instead of popping in. Only on that change in this visit, never on
+  // a load that already has tasks.
+  const [prevFirstRun, setPrevFirstRun] = useState(firstRun);
+  const [railRevealed, setRailRevealed] = useState(false);
+  if (prevFirstRun !== firstRun) {
+    setPrevFirstRun(firstRun);
+    if (prevFirstRun && !firstRun) setRailRevealed(true);
+  }
+  useEffect(() => {
+    if (!railRevealed) return undefined;
+    // Long enough for the last icon's entrance; after it, a re-mount (the
+    // rail collapsed again later) shows them still.
+    const timer = setTimeout(() => setRailRevealed(false), 1500);
+    return () => clearTimeout(timer);
+  }, [railRevealed]);
   const { t } = useTranslation('shell');
   const codeRoute = activeWorkspace === 'code';
   // Signed-in account identity (null when signed out) — decides whether the
   // footer shows the account row + user menu or the plain Settings row.
   const accountUser = useAccountUser(isSsoConnected);
   const workspaceReturnFocusRef = useRef(null);
+  // Code's attention bell portals into the brand row, or onto the rail.
+  const { setAttention } = useAppHeaderSlots();
 
-  // Footer states. The status pill wins over everything (Electron-only, the
-  // server needs attention); otherwise a signed-in user gets the account row.
-  // The quick toggles are keyed off "is the user menu actually rendered", not
-  // "is the user signed in" — while the pill shows, the menu (which hosts the
-  // theme switch) isn't on screen, so the toggles must stay.
   // The macOS desktop app hides its title bar and draws the traffic lights
   // over the sidebar's top-left corner. Windows and Linux keep a native one.
   const hasTrafficLights = !host.isWeb && host.isMac();
   const showsStatusPill = !host.isWeb && (!serverOnline || serverBusy);
   const showsUserMenu = !showsStatusPill && !!accountUser;
+  const displayButton = displayToggle && (
+    <Tooltip content={displayToggle.label}>
+      <button
+        type="button"
+        className="anton-sidebar__footer-btn shrink-0 [-webkit-app-region:no-drag]"
+        onClick={displayToggle.onClick}
+        aria-label={displayToggle.label}
+      >
+        {displayToggle.icon}
+      </button>
+    </Tooltip>
+  );
   // Which app this is (ENG-2172), and the note that explains an empty list
   // to someone whose work lives in the other one (ENG-2169).
   const surface = surfaceCopy(host.isWeb);
@@ -532,9 +581,9 @@ export default function Sidebar({
           title: baseTitle,
           subtitle: t.subtitle,
           updatedAt: t.updatedAt,
-          // Orphan schedules (no project) resolve to "general" —
+          // A run with no project resolves to "general" —
           // matches the server's _run_schedule fallback.
-          projectName: sched?.project || t.projectName || 'general',
+          projectName: t.projectName || 'general',
           // Marker fields the click handler / row renderer key off:
           _scheduleGroup: { scheduleId: sid, runs: 1, baseTitle },
         };
@@ -571,24 +620,13 @@ export default function Sidebar({
     return out;
   })();
 
-  // Strict hover state for the Recents heading row only. CSS
-  // `:hover` was bleeding (or appearing to bleed) onto the recents
-  // list below; pinning this to onMouseEnter/onMouseLeave on the
-  // heading div makes the hit area exactly the heading's bounding
-  // box and nothing else.
-  const [recentsHeadingHover, setRecentsHeadingHover] = useState(false);
   // Render into the overflow container and let it scroll instead of
   // slicing the list to whatever fits the viewport (which left older
-  // tasks unreachable). Capped at 100 to match RecentsModal; the
-  // "View all →" link covers anything beyond that.
+  // tasks unreachable). Capped at 100; View all, beside the heading, covers
+  // anything beyond that.
   // ponytail: bump the cap or virtualize if row counts get huge.
   const recents = recentsAll.slice(0, 100);
-  // "Show more" hidden for now — kept the modal + state plumbing
-  // so we can flip this back on later without rewiring anything.
-  const hasMoreRecents = false;
 
-  const [recentsModalOpen, setRecentsModalOpen] = useState(false);
-  const [codeOfferOpen, setCodeOfferOpen] = useState(false);
 
   // Anchor for the first-artifact tip — the Live Artifacts nav row (the
   // count badge sits at its right edge, where the tip's arrow points).
@@ -623,12 +661,11 @@ export default function Sidebar({
           and draggable like the full sidebar's chrome row. */}
       {hasTrafficLights && <div className="sidebar-rail__lights drag-region" aria-hidden="true" />}
       <RailBrand
-        logo={navLogo || brandLogoUrl()}
+        logo={navRailIcon || brand?.logo}
         onExpand={onToggleCollapsed}
         expandTooltip={`${t('sidebar.expand')}  (${shortcut('B')})`}
         notices={notices}
       />
-      <div className="sidebar-rail__divider" aria-hidden="true" />
       <RailButton
         icon={Ico.plus(16)}
         label={codeRoute ? t('sidebar.newCodeTask') : t('sidebar.newTask')}
@@ -638,6 +675,7 @@ export default function Sidebar({
       />
       {codeRoute ? (
         <>
+          <div ref={setAttention} className="sidebar-rail__attention" />
           <RailButton icon={Ico.folder(16)} label={t('sidebar.nav.projects')} onClick={onOpenCodingProjects} active={activeCodeRoute === 'projects'} />
           <RailButton icon={Ico.list(16)} label={t('sidebar.nav.allTasks')} onClick={onOpenCodingTasks} active={activeCodeRoute === 'tasks'} />
           <RailButton icon={Ico.plug(16)} label={t('sidebar.nav.connectors')} onClick={onOpenCodingConnectors} active={activeCodeRoute === 'connectors'} />
@@ -652,21 +690,45 @@ export default function Sidebar({
         </>
       ) : (
         <>
-          <RailButton icon={Ico.folder(16)} label={t('sidebar.nav.projects')} onClick={() => onNavigate('projects')} active={activeRoute === 'projects'} />
-          <RailButton icon={Ico.clock(16)} label={t('sidebar.nav.scheduled')} onClick={() => onNavigate('scheduled')} active={activeRoute === 'scheduled'} />
-          <RailButton icon={Ico.sparkle(16)} label={t('sidebar.nav.artifacts')} onClick={openArtifacts} active={activeRoute === 'artifacts'} />
+          {/* The rail before the first task (ENG-5349) holds New task and
+              Connect Apps only; the rest arrives with the first task, played
+              in once (`railRevealed`). The expanded sidebar always shows all. */}
+          {!firstRun && (
+            <div className={cn('sidebar-rail__group', railRevealed && 'sidebar-rail__group--reveal')} style={{ '--reveal-from': 0 }}>
+              <RailButton icon={Ico.folder(16)} label={t('sidebar.nav.projects')} onClick={() => onNavigate('projects')} active={activeRoute === 'projects'} />
+              <RailButton icon={Ico.clock(16)} label={t('sidebar.nav.scheduled')} onClick={() => onNavigate('scheduled')} active={activeRoute === 'scheduled'} />
+              <RailButton icon={Ico.fileStack(16)} label={t('sidebar.nav.artifacts')} tooltip={t('sidebar.nav.artifactsHint')} onClick={openArtifacts} active={activeRoute === 'artifacts'} />
+            </div>
+          )}
           <RailButton icon={Ico.connectApps(16)} label={connectorsLabel} onClick={() => onNavigate('customize')} active={activeRoute === 'customize'} />
+          {!firstRun && (
+          <div className={cn('sidebar-rail__group', railRevealed && 'sidebar-rail__group--reveal')} style={{ '--reveal-from': 3 }}>
           <RailMoreMenu
             notices={notices}
             active={['memory', 'skills', 'compare'].includes(activeRoute)}
             items={[
               railSearchItem,
               { icon: Ico.brain(14), label: t('sidebar.nav.memories'), onClick: () => onNavigate('memory') },
-              { icon: Ico.cube(14), label: t('sidebar.nav.skillsLibrary'), onClick: () => onNavigate('skills') },
+              { icon: Ico.cube(14), label: t('sidebar.nav.skills'), onClick: () => onNavigate('skills') },
               showCompare && { icon: Ico.columns(14), label: t('sidebar.nav.compare'), onClick: () => onNavigate('compare') },
             ].filter(Boolean)}
           />
-          <RailButton icon={Ico.chats(16)} label={t('sidebar.viewAllTasks')} onClick={() => onNavigate('tasks')} active={activeRoute === 'tasks'} />
+          <RailRecentTasks
+            icon={Ico.chats(16)}
+            label={t('sidebar.viewAllTasks')}
+            active={activeRoute === 'tasks'}
+            tasks={railRecents(pinnedTasks, recentsAll)}
+            selectedId={activeTaskId}
+            activeIds={activeTaskIds}
+            agentLabel={agentLabel}
+            onPeek={onPeekTasks}
+            onViewAll={() => onNavigate('tasks')}
+            onOpenTask={(task) => (task._scheduleGroup
+              ? onOpenSchedule?.(task._scheduleGroup.scheduleId)
+              : onSelectTask(task.id))}
+          />
+          </div>
+          )}
         </>
       )}
       <div className="flex-1" />
@@ -685,10 +747,17 @@ export default function Sidebar({
           onClick={onShowServerHelp}
         />
       )}
+      {/* Display settings, as at the end of the full sidebar's footer. */}
+      {displayToggle && (
+        <RailButton icon={displayToggle.icon} label={displayToggle.label} onClick={displayToggle.onClick} />
+      )}
       {/* Signed in, the account avatar ends the rail and its menu holds
           Settings (ENG-4923); otherwise the cog does. */}
-      <VoiceLauncher rail call={railCall} />
-      {showsUserMenu && <UsageGaugeRail onManage={() => onNavigate('settings:usage')} />}
+      {showsUserMenu && !firstRun && (
+        <div className={cn('sidebar-rail__group', railRevealed && 'sidebar-rail__group--reveal')} style={{ '--reveal-from': 5 }}>
+          <UsageGaugeRail onManage={() => onNavigate('settings:usage')} />
+        </div>
+      )}
       {showsUserMenu ? (
         <UserMenu compact user={accountUser} onOpenSettings={() => onNavigate('settings')} onOpenAppearance={onOpenDisplaySettings} />
       ) : (
@@ -702,158 +771,111 @@ export default function Sidebar({
     </nav>
   );
 
+  // Width animates only while collapsing or expanding. The open width is
+  // --sidebar-w (a vw clamp), so a standing width transition also eased every
+  // window resize and the sidebar lagged the titlebar row beside it. The flag
+  // flips in the same render as `collapsed`, so the toggle still animates.
+  const [prevCollapsed, setPrevCollapsed] = useState(collapsed);
+  const [widthAnimating, setWidthAnimating] = useState(false);
+  if (prevCollapsed !== collapsed) {
+    setPrevCollapsed(collapsed);
+    setWidthAnimating(true);
+  }
+  const canToggle = typeof onToggleCollapsed === 'function';
+  const toggleLabel = popout ? t('sidebar.close') : t('sidebar.collapse');
+
   return (
     <aside
-      className={`app-sidebar${collapsed ? ' collapsed' : ''} shrink-0 h-full bg-[var(--sidebar-bg,var(--surface))] border border-solid border-line rounded-[14px] shadow-sh-2 origin-left flex flex-col overflow-hidden will-change-[width] [transition:width_var(--dur-layout)_var(--ease-out)]`}
+      // A full-height column on the window's left edge, docked or as the web's
+      // drawer. A floating card's shadow competed with the page's own cards,
+      // so one hairline on the right separates it instead.
+      className={cn(
+        'app-sidebar shrink-0 h-full bg-[var(--sidebar-bg,var(--surface))] border-0 border-r border-solid border-line flex flex-col overflow-hidden',
+        collapsed && 'collapsed',
+        widthAnimating && 'will-change-[width] [transition:width_var(--dur-layout)_var(--ease-out)]',
+      )}
+      onTransitionEnd={(e) => {
+        if (e.target === e.currentTarget && e.propertyName === 'width') setWidthAnimating(false);
+      }}
       style={{
-        // Dynamic-only: the transition lives in the className above.
-        // Collapsed, the sidebar narrows to its icon rail (ENG-4923); on
-        // macOS it stays wide enough for the traffic lights over its top.
-        width: collapsed ? (hasTrafficLights ? 78 : 60) : 'clamp(240px, 24vw, 320px)',
+        // Collapsed, the sidebar narrows to its icon rail. In the macOS app
+        // the traffic lights (52px wide at x 26) sit centred over its icons:
+        // a 104px column.
+        width: collapsed ? (hasTrafficLights ? 104 : 60) : 'var(--sidebar-w)',
       }}
     >
       {collapsed ? rail : (
       <>
-      {/* Top chrome row: traffic-light pad + collapse/search + ANTON wordmark.
-          padding-top reduced from 14 → 9 to bring the buttons + wordmark
-          5px upward, so they line up with the macOS traffic lights at
-          their new (x:18, y:22) position. */}
-      <div
-        className="anton-sidebar__chrome drag-region shrink-0"
-        // cascade-forced: overrides .anton-sidebar__chrome's default
-        // `padding: 14px 14px 8px` — also dynamic: only the macOS desktop
-        // app draws traffic lights inside the window, so only it needs the
-        // wide left inset. Windows and Linux keep their native title bar
-        // (ENG-4415).
-        style={{ padding: `9px 14px 8px ${hasTrafficLights ? 88 : 14}px` }}
-      >
-        {/* Collapse + search icons, then a middle-dot separator, then the
-            ANTON wordmark. On macOS and the web the cluster sits against the
-            right edge (on macOS the left half is the traffic-light pad). On
-            Windows and Linux there is nothing to clear, so it starts at the
-            left edge (ENG-4415). */}
-        {(host.isWeb || hasTrafficLights) && <div className="flex-1" />}
-        <div
-          className={host.isWeb || hasTrafficLights ? 'anton-sidebar__chrome-left ml-auto' : 'anton-sidebar__chrome-left'}
-          // cascade-forced: overrides .anton-sidebar__chrome-left's default
-          // `gap: 14px` with a tighter 4px for this cluster.
-          style={{ gap: 4 }}
-        >
-          <div className="anton-sidebar__chrome-buttons">
-            {/* Collapse button — always mounted so the search icon
-                next to it never shifts when the host route changes
-                whether the toggle is allowed or not.
-                  • allowed   (chat task)  → fully visible, clickable
-                  • disallowed (other routes) → fades + scales out +
-                    soft blur, but the layout slot stays put so the
-                    search icon doesn't displace.
-                The transition is gentle and a touch over-eased so
-                the hide reads as deliberate without being theatrical. */}
-            {(() => {
-              const canToggle = typeof onToggleCollapsed === 'function';
-              return (
-                <Tooltip content={canToggle ? `${t('sidebar.collapse')}  (${shortcut('B')})` : ''}>
-                  <button
-                    className="icon-btn [-webkit-app-region:no-drag] origin-center"
-                    onClick={canToggle ? onToggleCollapsed : undefined}
-                    disabled={!canToggle}
-                    aria-hidden={canToggle ? undefined : 'true'}
-                    tabIndex={canToggle ? undefined : -1}
-                    aria-label={canToggle ? t('sidebar.collapse') : undefined}
-                    style={{
-                      // All dynamic (canToggle-gated), plus `transition` stays
-                      // inline: .icon-btn sets its own `transition: background
-                      // var(--dur-hover), color var(--dur-hover)` — a Tailwind class would lose that
-                      // cascade tie (same specificity, .icon-btn declared later
-                      // in the stylesheet), silently dropping this custom
-                      // opacity/transform/filter transition.
-                      opacity: canToggle ? 1 : 0,
-                      // Slight scale + tilt + blur on hide so the
-                      // motion is recognisable from the corner of the
-                      // eye but never noisy. Origin pinned to center
-                      // so the slot's geometry stays symmetric.
-                      transform: canToggle
-                        ? 'scale(1) rotate(0deg)'
-                        : 'scale(0.72) rotate(-8deg)',
-                      filter: canToggle ? 'blur(0)' : 'blur(2px)',
-                      pointerEvents: canToggle ? 'auto' : 'none',
-                      cursor: canToggle ? 'pointer' : 'default',
-                      transition:
-                        'opacity var(--dur-layout) var(--ease-out), ' +
-                        'transform var(--dur-layout) var(--ease-out), ' +
-                        'filter var(--dur-layout) var(--ease-out)',
-                    }}
-                  >
-                    {Ico.sidebarCollapseLeft(16)}
-                  </button>
-                </Tooltip>
-              );
-            })()}
-            <Tooltip content={`${t('search.ariaLabel')}  (${shortcut('K')})`}>
-              <button
-                className="icon-btn [-webkit-app-region:no-drag]"
-                onClick={onOpenSearch}
-                aria-label={t('search.ariaLabel')}
-              >
-                {Ico.search(16)}
-              </button>
-            </Tooltip>
-            {notices && <NoticeBell {...notices} />}
-          </div>
-          {(!navTitleHidden || navLogo || brandLogoUrl()) && (
-            <span
-              aria-hidden="true"
-              className="text-ink-3 opacity-50 text-[13px] select-none"
-            >·</span>
-          )}
-          {(navLogo || brandLogoUrl()) && (
-            <img
-              src={navLogo || brandLogoUrl()}
-              alt=""
-              aria-hidden="true"
-              className={navLogoWide ? 'anton-sidebar__logo anton-sidebar__logo--wide' : 'anton-sidebar__logo'}
-            />
-          )}
-          {!navTitleHidden && <div className="anton-sidebar__wordmark">{navTitle || productName(STOCK_WORDMARK)}</div>}
-        </div>
+      {/* Head row: the sidebar's share of the titlebar band, past the window
+          controls. Its toggle collapses the sidebar to the rail (in the
+          drawer, closes it); the workspace switch ends the row. */}
+      <div className="app-sidebar__head" style={{ paddingLeft: lightsInset }}>
+        {canToggle && (
+          <Tooltip content={popout ? toggleLabel : `${toggleLabel}  (${shortcut('B')})`}>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={onToggleCollapsed}
+              aria-label={toggleLabel}
+            >
+              {Ico.sidebarCollapseLeft(16)}
+            </button>
+          </Tooltip>
+        )}
+        {/* The mobile app has its own tabs, and no Code. */}
+        {showWorkspaceSwitch && !host.isMobileShell && (
+          <WorkspaceModeSwitch
+            value={workspaceSwitchValue}
+            onChange={onWorkspaceChange}
+            withCompare={showCompare}
+            codeOffersDesktop={codeOffersDesktop}
+            withCode={showCodeInSwitch}
+          />
+        )}
       </div>
+      {brand && (
+        <SidebarBrand
+          wordmark={brand.wordmark}
+          logo={brand.logo}
+          stockMark={brand.stockMark}
+          logoWide={brand.logoWide}
+          titleHidden={brand.titleHidden}
+          // One bell per workspace: Code's attention bell portals in here;
+          // in Cowork, the account's notices.
+          bell={codeRoute
+            ? <div ref={setAttention} className="app-brand__attention" />
+            : (notices && <NoticeBell {...notices} />)}
+          onOpenSearch={onOpenSearch}
+          searchShortcut={shortcut('K')}
+        />
+      )}
 
       {/* Body — fades + slides in slightly behind the container so
           the motion staggers. On appearance the body lags two stagger
           steps (--dur-stagger) so
           the surrounding chrome lands first; on dismissal it leads
           the container so the contents exit before the box does. */}
-      <div className="flex-1 min-h-0 flex flex-col">
-        {!host.isWeb && showWorkspaceSwitch && (
-          <WorkspaceModeSwitch
-            value={activeWorkspace}
-            onChange={onWorkspaceChange}
-          />
-        )}
-        {/* The web build shows the same switch; Code stays unselected and
-            only opens the offer of the desktop app, where Code runs. */}
-        {desktopOfferAvailable() && (
-          <WorkspaceModeSwitch
-            value="cowork"
-            onChange={(next) => { if (next === 'code') setCodeOfferOpen(true); }}
-          />
-        )}
-
+      {/* px-1.5: flush to the window, the rows need their own inset from the
+          sidebar's edges. */}
+      <div className="app-sidebar__body flex-1 min-h-0 flex flex-col px-1.5 pt-1">
         {/* The primary action follows the active workspace. Code tasks stay
             distinct from Cowork conversations, but use the same shell grammar. */}
         <div className="anton-sidebar__cta-wrap">
-          <Button
-            variant="tinted"
-            block
-            size="lg"
-            onClick={codeRoute ? onNewCodingTask : onNewTask}
-            // cascade-forced: .btn sets `gap: 6px`; match the nav rows' 9px.
-            style={{ gap: 9 }}
-          >
-            {Ico.plus(14)}
-            <span className="flex-1 text-left font-medium">{codeRoute ? t('sidebar.newCodeTask') : t('sidebar.newTask')}</span>
-            <Kbd>{shortcut('N')}</Kbd>
-          </Button>
+          {/* A row like the nav below it: the brand above carries the
+              emphasis, and the shortcut waits in the tooltip rather than
+              sitting on the row as a badge. */}
+          <Tooltip content={shortcut('N')}>
+            <button
+              type="button"
+              className="nav-item anton-sidebar__new-task"
+              onClick={codeRoute ? onNewCodingTask : onNewTask}
+            >
+              <span className="nav-row__icon inline-flex shrink-0 items-center">{Ico.newTask(16)}</span>
+              <span className="nav-row__label flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">
+                {codeRoute ? t('sidebar.newCodeTask') : t('sidebar.newTask')}
+              </span>
+            </button>
+          </Tooltip>
         </div>
 
         {/* Cowork navigation belongs to Cowork. Keeping it out of Code avoids
@@ -864,8 +886,9 @@ export default function Sidebar({
             <NavItem icon={Ico.folder(16)}  label={t('sidebar.nav.projects')} onClick={() => onNavigate('projects')}  active={activeRoute === 'projects'}  badge={showCounters ? (projectsCount  || null) : null} />
             <NavItem icon={Ico.clock(16)}   label={t('sidebar.nav.scheduled')} onClick={() => onNavigate('scheduled')} active={activeRoute === 'scheduled'} badge={showCounters ? (scheduledCount || null) : null} />
             <NavItem
-              icon={Ico.sparkle(16)}
+              icon={Ico.fileStack(16)}
               label={t('sidebar.nav.artifacts')}
+              tooltip={t('sidebar.nav.artifactsHint')}
               elementRef={artifactsNavRef}
               onClick={openArtifacts}
               active={activeRoute === 'artifacts'}
@@ -940,14 +963,20 @@ export default function Sidebar({
             as a category alongside Pinned / Recent instead of a drawn
             box (fewer edges). Labels name what the user OWNS (plural
             collections) rather than the engine's abstract concepts. */}
-        <div className="section-label">{t('sidebar.agent')}</div>
-        <div className="nav-list px-2.5 flex flex-col gap-px">
-          <NavItem icon={Ico.brain(16)} label={t('sidebar.nav.memories')} onClick={() => onNavigate('memory')} active={activeRoute === 'memory'} />
-          <NavItem icon={Ico.cube(16)}  label={t('sidebar.nav.skillsLibrary')} onClick={() => onNavigate('skills')} active={activeRoute === 'skills'} />
-          {showCompare && (
-            <NavItem icon={Ico.columns(16)} label={t('sidebar.nav.compare')} onClick={() => onNavigate('compare')} active={activeRoute === 'compare'} />
-          )}
-        </div>
+        {/* Collapsed by default (ENG-5106), so the person's tasks get the
+            room; open already when one of its pages is the one showing. */}
+        <Collapsible
+          variant="compact"
+          title={t('sidebar.agent')}
+          defaultOpen={AGENT_ROUTES.has(activeRoute)}
+          triggerClassName="section-label"
+          panelClassName="pt-0"
+        >
+          <div className="nav-list px-2.5 flex flex-col gap-px">
+            <NavItem icon={Ico.brain(16)} label={t('sidebar.nav.memories')} onClick={() => onNavigate('memory')} active={activeRoute === 'memory'} />
+            <NavItem icon={Ico.cube(16)}  label={t('sidebar.nav.skills')} onClick={() => onNavigate('skills')} active={activeRoute === 'skills'} />
+          </div>
+        </Collapsible>
 
         {/* Pinned — only rendered when there are pinned tasks; an empty
             section just wastes rail space. */}
@@ -968,6 +997,7 @@ export default function Sidebar({
                   onMoveToProject={onMoveTaskToProject}
                   showTimestamp={showCounters}
                   isActive={activeTaskIds.has(task.id)}
+                  finished={finishedMarks?.get(task.id) ?? null}
                   selected={activeTaskId === task.id}
                   agentLabel={agentLabel}
                 />
@@ -976,40 +1006,32 @@ export default function Sidebar({
           </>
         )}
 
-        {/* Recents — heading row with a "View all →" link pinned
-            to the right end. Hidden at rest; appears on hover of
-            the *entire* row, including the empty space between
-            "Recents" and the link. CSS-driven hover (on the
-            `recents-heading` class) — using the parent's :hover
-            pseudo-class avoids the inline-mouseenter / pointer-
-            events gap that left the dead space between elements
-            non-receptive. The span flex-grows to fill the row so
-            the heading itself owns the empty space too. */}
-        <div
-          className="section-label recents-heading flex items-baseline gap-2 cursor-default w-full"
-          onMouseEnter={() => setRecentsHeadingHover(true)}
-          onMouseLeave={() => setRecentsHeadingHover(false)}
+        {/* Recents — open by default and collapsible from its heading
+            (ENG-5106), filling the rest of the sidebar while open. "View
+            all" sits at the end of the list, always shown. */}
+        <Collapsible
+          variant="compact"
+          fill
+          defaultOpen
+          title={t('search.recentTasks')}
+          // The task list, beside its heading: shown while the heading is
+          // hovered or the link has focus, as before ENG-5106.
+          aside={(
+            <Tooltip content={t('sidebar.viewAllTasks')}>
+              <button
+                type="button"
+                onClick={() => onNavigate?.('tasks')}
+                className="ml-2 cursor-pointer bg-transparent border-0 p-0 font-[family-name:var(--font-body)] text-xs normal-case text-ink-3 hover:text-accent opacity-0 group-hover/header:opacity-100 focus-visible:opacity-100 [transition:opacity_var(--dur-hover)_ease,color_var(--dur-hover)_ease]"
+              >
+                {t('sidebar.viewAll')}
+              </button>
+            </Tooltip>
+          )}
+          triggerClassName="section-label"
+          panelClassName="pt-0"
         >
-          <span className="flex-1">{t('search.recentTasks')}</span>
-          <Tooltip content={t('sidebar.viewAllTasks')}>
-            <button
-              type="button"
-              className="recents-viewall bg-transparent border-0 p-0 font-[family-name:var(--font-body)] text-xs tracking-[0.02em] normal-case"
-              onClick={() => onNavigate?.('tasks')}
-              style={{
-                // Dynamic: hover state (recentsHeadingHover), driven by the
-                // parent row's onMouseEnter/onMouseLeave above.
-                cursor: recentsHeadingHover ? 'pointer' : 'default',
-                opacity: recentsHeadingHover ? 1 : 0,
-                transform: recentsHeadingHover ? 'translateX(0)' : 'translateX(2px)',
-                pointerEvents: recentsHeadingHover ? 'auto' : 'none',
-              }}
-            >
-              {t('sidebar.viewAll')}
-            </button>
-          </Tooltip>
-        </div>
-        <div className="scroll-clean px-2.5 flex-1 min-h-0 overflow-y-auto flex flex-col gap-px">
+        {/* As tall as its tasks, and scrolling once they outrun the sidebar. */}
+        <div className="scroll-clean px-2.5 min-h-0 overflow-y-auto flex flex-col gap-px">
           {/* Keyed on `tasksWithPin`, NOT `recents`: recents deliberately
               excludes pinned items, so keying on it told a user whose tasks
               are all pinned that they have none — while their pinned tasks
@@ -1031,7 +1053,7 @@ export default function Sidebar({
           {tasksStatus === 'failed' && tasksWithPin.length === 0 && (
             // Distinct from "No tasks yet" on purpose: an empty list after a
             // failed fetch reads as lost work, which is the bug this fixes.
-            <div role="alert" className="px-2.5 py-3 text-xs" style={{ color: 'var(--text-secondary, #6b7280)' }}>
+            <div role="alert" className="px-2.5 py-3 text-xs text-ink-2">
               <div>{t('sidebar.loadFailed')}</div>
               {onRetryTasks && (
                 <button
@@ -1046,7 +1068,7 @@ export default function Sidebar({
             </div>
           )}
           {tasksStatus === 'ready' && tasksWithPin.length === 0 && (
-            <div className="px-2.5 py-3 text-xs" style={{ color: 'var(--text-secondary, #6b7280)' }}>
+            <div className="px-2.5 py-3 text-xs text-ink-2">
               <div>{t('sidebar.noTasks')}</div>
               {/* Where a returning user looks for missing work. The two apps
                   keep separate work by design, so the honest answer is to
@@ -1077,26 +1099,21 @@ export default function Sidebar({
                 onMoveToProject={isGroup ? undefined : onMoveTaskToProject}
                 showTimestamp={showCounters}
                 isActive={!isGroup && activeTaskIds.has(t.id)}
+                finished={isGroup ? null : finishedMarks?.get(t.id) ?? null}
                 selected={!isGroup && activeTaskId === t.id}
                 agentLabel={agentLabel}
               />
             );
           })}
-          {hasMoreRecents && (
-            <button
-              type="button"
-              onClick={() => setRecentsModalOpen(true)}
-              className="recents-show-more mt-1.5 mx-0 mb-1 py-[7px] px-2.5 bg-transparent border border-dashed border-line-2 rounded-[7px] text-ink-3 font-[family-name:var(--font-body)] text-[12px] cursor-pointer flex items-center justify-between gap-2 hover:bg-surface-2 hover:border-line hover:text-ink [transition:background_var(--dur-hover)_ease,color_var(--dur-hover)_ease,border-color_var(--dur-hover)_ease]"
-            >
-              <span>{t('sidebar.showMore')}</span>
-              <span className="text-xs tabular-nums text-ink-4">
-                +{recentsAll.length - recents.length}
-              </span>
-            </button>
-          )}
         </div>
+        </Collapsible>
         </>
         )}
+
+        {/* Where the scrolling task list ends and the docked footer (plan,
+            balance, settings) begins (ENG-5766): without it the balance read
+            as one more task. */}
+        <div className="sidebar-dock-divider" aria-hidden="true" />
 
         {/* Onboarding tracker — docked above the footer on every screen.
             Hides itself once dismissed (post-completion). */}
@@ -1112,7 +1129,7 @@ export default function Sidebar({
           const box = `mt-0 mx-2.5 mb-1.5 py-2 px-3 border border-solid rounded-lg flex items-center gap-2 w-[calc(100%-20px)] [-webkit-app-region:no-drag] ${tone.box}`;
           const dot = <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${tone.dot}`} />;
           const label = (
-            <span className="flex-1 text-[11.5px] text-left text-ink font-[family-name:var(--font-sans)]">
+            <span className="flex-1 text-sm text-left text-ink font-[family-name:var(--font-sans)]">
               {updateBanner.title}
             </span>
           );
@@ -1179,107 +1196,91 @@ export default function Sidebar({
         {/* What is left of the allowance, or that the balance is paying, one
             click from the detail. Signed in only: there is no usage otherwise.
             Above the workspace control, which stays docked with the account row. */}
+        {/* The plan and its upgrade sit right above the usage they explain. */}
+        {showsUserMenu && <SidebarPlanStatus />}
         {showsUserMenu && <UsageGaugeBar onManage={() => onNavigate('settings:usage')} />}
 
         {WORKSPACE_SELECTOR_ENABLED && PLATFORM_UI && accountUser && <WorkspaceSelector user={accountUser} returnFocusRef={workspaceReturnFocusRef} />}
 
-        {/* Footer — the settings / backend-status controls stay
-            Electron-only: the FastAPI process IS the host on web, so
-            start/stop/diagnostics don't apply. Settings itself is NOT
-            Electron-only any more — the web shell used to hide it
-            entirely, which also hid the only workaround for ENG-1042;
-            see the gate below (ENG-932).
+        {/* Footer. Signed in, the account row is always here, and Settings
+            lives in its menu. Signed out there is no menu, so the footer
+            shows Settings directly. Display settings (light/dark, skin) end
+            the footer's last row in every state. Settings is reachable on web
+            too: it holds the reasoning-effort control, the user's workaround
+            for a turn that spends its whole output budget and returns nothing.
 
-            Normal state: a settings nav row — no server noise when everything
-            is working fine.
-            Disconnected / busy: the status pill replaces the settings row so
-            the problem is immediately visible. */}
+            The backend status pill is Electron-only: on web the FastAPI
+            process is the host, so there is no local server to report on.
+            When the server is down or busy, the pill sits in its own row
+            above the account row; signed out, it replaces the Settings row. */}
         <div className="anton-sidebar__footer">
-          {/* The status-pill variant is Electron-only — on web the FastAPI
-              process IS the host, so there is no local server lifecycle to
-              report on. But Settings itself must be reachable on web
-              (ENG-932): it holds the reasoning-effort control, which is the
-              only user-side workaround for a turn that burns its whole
-              output budget and returns nothing (ENG-1042). So web always
-              gets the plain Settings row; only the pill is gated. */}
-          {showsStatusPill ? (
-              <>
-                <Tooltip content={t('sidebar.status.details')}>
-                  <button
-                    type="button"
-                    className={
-                      'backend-status-control is-clickable flex-1 [-webkit-app-region:no-drag]' +
-                      (serverBusy ? ' is-busy' : '')
-                    }
-                    onClick={onShowServerHelp}
-                    aria-label={t('sidebar.status.details')}
-                  >
-                    <span className={'status-dot' + (serverBusy ? ' busy' : ' offline')} />
-                    <span className="status-text">
-                      <span className="status-text__faded">{t('sidebar.status.backend')}</span>{' '}
-                      {serverBusy ? (
-                        <>
-                          <span className="status-text__live">{serverBusyKind === 'stopping' ? t('sidebar.status.stopping')
-                            : serverBusyKind === 'starting' ? t('sidebar.status.starting')
-                            : serverBusyKind}</span>{' '}
-                          <Spinner />
-                        </>
-                      ) : (
-                        <span className="status-text__faded">{t('sidebar.status.offline')}</span>
-                      )}
-                    </span>
-                  </button>
-                </Tooltip>
+          {showsStatusPill && (
+            <div className="anton-sidebar__footer-row">
+              <Tooltip content={t('sidebar.status.details')}>
+                <button
+                  type="button"
+                  className={
+                    'backend-status-control is-clickable flex-1 [-webkit-app-region:no-drag]' +
+                    (serverBusy ? ' is-busy' : '')
+                  }
+                  onClick={onShowServerHelp}
+                  aria-label={t('sidebar.status.details')}
+                >
+                  <span className={'status-dot' + (serverBusy ? ' busy' : ' offline')} />
+                  <span className="status-text">
+                    <span className="status-text__faded">{t('sidebar.status.backend')}</span>{' '}
+                    {serverBusy ? (
+                      <>
+                        <span className="status-text__live">{serverBusyKind === 'stopping' ? t('sidebar.status.stopping')
+                          : serverBusyKind === 'starting' ? t('sidebar.status.starting')
+                          : serverBusyKind}</span>{' '}
+                        <Spinner />
+                      </>
+                    ) : (
+                      <span className="status-text__faded">{t('sidebar.status.offline')}</span>
+                    )}
+                  </span>
+                </button>
+              </Tooltip>
+              {!accountUser && (
                 <Tooltip content={t('sidebar.settings')}>
                   <button
                     ref={workspaceReturnFocusRef}
-                    className={'chrome-btn--small shrink-0 [-webkit-app-region:no-drag]' + (settingsActive ? ' is-on' : '')}
+                    type="button"
+                    className={'anton-sidebar__footer-btn shrink-0 [-webkit-app-region:no-drag]' + (settingsActive ? ' is-on' : '')}
                     onClick={() => onNavigate('settings:backend')}
                     aria-label={t('sidebar.settings')}
                   >
                     {Ico.settings(14)}
                   </button>
                 </Tooltip>
-              </>
-            ) : showsUserMenu ? (
-              // Signed in: the account row + user menu (ENG-1408), curated to
-              // the account destinations (Settings, Billing & Usage, Members,
-              // Help & Feedback, Logout).
-              <>
+              )}
+              {!accountUser && displayButton}
+            </div>
+          )}
+          {(accountUser || !showsStatusPill) && (
+            <div className="anton-sidebar__footer-row">
+              {accountUser ? (
                 <UserMenu
                   user={accountUser}
                   onOpenSettings={() => onNavigate('settings')}
                   onOpenAppearance={onOpenDisplaySettings}
+                  buttonRef={workspaceReturnFocusRef}
                 />
-                {/* Quick shortcut — kept visible even with the user menu
-                    present, so Settings stays one click away rather than
-                    buried behind opening the menu first. The status-pill
-                    and signed-out states already show a Settings button
-                    directly, so this only adds value here. Display
-                    settings (theme/8-bit/coding mode) moved to the
-                    floating corner button — see App.jsx. */}
-                <Tooltip content={t('sidebar.settings')}>
-                  <button
-                    ref={workspaceReturnFocusRef}
-                    className="chrome-btn--small shrink-0 ml-auto [-webkit-app-region:no-drag]"
-                    onClick={() => onNavigate('settings')}
-                    aria-label={t('sidebar.openSettings')}
-                  >
-                    {Ico.settings(16)}
-                  </button>
-                </Tooltip>
-              </>
-            ) : (
-              <button
-                ref={workspaceReturnFocusRef}
-                className={'anton-sidebar__footer-settings flex-1 min-w-0 [-webkit-app-region:no-drag]' + (settingsActive ? ' is-on' : '')}
-                onClick={() => onNavigate('settings')}
-                aria-label={t('sidebar.settings')}
-              >
-                <span className="inline-flex shrink-0">{Ico.settings(14)}</span>
-                <span>{t('sidebar.settings')}</span>
-              </button>
-            )}
+              ) : (
+                <button
+                  ref={workspaceReturnFocusRef}
+                  className={'anton-sidebar__footer-settings flex-1 min-w-0 [-webkit-app-region:no-drag]' + (settingsActive ? ' is-on' : '')}
+                  onClick={() => onNavigate('settings')}
+                  aria-label={t('sidebar.settings')}
+                >
+                  <span className="inline-flex shrink-0">{Ico.settings(14)}</span>
+                  <span>{t('sidebar.settings')}</span>
+                </button>
+              )}
+              {displayButton}
+            </div>
+          )}
         </div>
 
         {/* Version is shown on the Settings page — no need to repeat here. */}
@@ -1301,21 +1302,6 @@ export default function Sidebar({
         }}
       />
 
-      <DesktopOfferModal
-        feature={codeOfferOpen ? 'code_mode' : null}
-        entry="sidebar_switch"
-        onClose={() => setCodeOfferOpen(false)}
-      />
-      <RecentsModal
-        projects={projects}
-        open={recentsModalOpen}
-        onClose={() => setRecentsModalOpen(false)}
-        // Cap at 100 — beyond that the list is more usefully reached
-        // via global search (Cmd+K) than by scrolling.
-        tasks={recentsAll.slice(0, 100)}
-        onSelect={(id) => onSelectTask?.(id)}
-        onDelete={(id) => onDeleteTask?.(id)}
-      />
     </aside>
   );
 }

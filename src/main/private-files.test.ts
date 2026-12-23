@@ -75,6 +75,9 @@ const control = vi.hoisted(() => ({
   /* The removal of a path that ends so fails with EPERM, as Windows refuses one. */
   rmFailSuffix: null as string | null,
   lastWriteOpts: undefined as unknown,
+  failPartialWrite: false,
+  refuseUnlink: false,
+  mountBoundary: '',
   /* A folder chmod the filesystem ignores, or refuses with this errno. */
   folderChmod: null as 'ignore' | string | null,
   /* False for a macOS volume that resolves no file IDs, as FAT and exFAT. */
@@ -320,7 +323,11 @@ vi.mock('fs', async (importOriginal) => {
     return control.protectedHardlinks;
   };
   const writeFileSync = (...args: Parameters<typeof actual.writeFileSync>) => {
-    control.lastWriteOpts = args[2];
+    if (control.failPartialWrite && typeof args[0] === 'number') {
+      actual.writeSync(args[0], 'partial');
+      throw Object.assign(new Error('disk full'), { code: 'ENOSPC' });
+    }
+    if (typeof args[0] !== 'number') control.lastWriteOpts = args[2];
     return actual.writeFileSync(...args);
   };
   /* `entry` with a `respelled` spelling of a folder on its path put back as
@@ -473,6 +480,7 @@ vi.mock('fs', async (importOriginal) => {
       throw Object.assign(new Error('Directory lookup refused'), { code: 'ELOOP' });
     }
     const [entry, flags, mode] = args;
+    if (flags === 'wx') control.lastWriteOpts = { mode: Number(mode) };
     failSyncLookup('open', entry, !(typeof flags === 'number' && (flags & actual.constants.O_NOFOLLOW) !== 0));
     control.onOpenSync?.(String(entry), 'before');
     const exclusive = typeof flags === 'number' && (flags & EXLOCK) !== 0;
@@ -560,6 +568,15 @@ vi.mock('fs', async (importOriginal) => {
       const table = mountInfo(options);
       if (table !== null) return table;
     }
+    if (String(entry).startsWith('/proc/self/fdinfo/')) {
+      if (control.mountBoundary) {
+        const fd = Number(path.basename(String(entry)));
+        const name = path.basename(descriptorPaths.get(fd) ?? '');
+        return `mnt_id:\t${name === control.mountBoundary ? 2 : 1}\n`;
+      }
+      if (typeof control.fdInfo === 'string') return control.fdInfo;
+      if (control.fdInfo) throw Object.assign(new Error('fdinfo error'), { code: control.fdInfo.code });
+    }
     if (typeof entry === 'number' && control.forbidWholeFileRead &&
         actual.fstatSync(entry).ino === actual.statSync(control.forbidWholeFileRead).ino) {
       throw new Error('unexpected unbounded read of an artifact');
@@ -568,6 +585,7 @@ vi.mock('fs', async (importOriginal) => {
   }) as typeof actual.readFileSync;
   const unlinkSync = ((...args: Parameters<typeof actual.unlinkSync>) => {
     failSyncLookup('unlink', args[0], false);
+    if (control.refuseUnlink) throw Object.assign(new Error('unlink denied'), { code: 'EPERM' });
     return actual.unlinkSync(...args);
   }) as typeof actual.unlinkSync;
   const mocked = { ...actual, promises, readFileSync, openSync, closeSync, fstatSync, lstatSync, statSync, readdirSync, realpathSync, writeFileSync, renameSync, rmSync, unlinkSync, fchmodSync, accessSync, copyFileSync, mkdirSync, existsSync, readlinkSync };
@@ -599,6 +617,8 @@ vi.mock('path', async (importOriginal) => {
 
 import {
   ChangedWhileChecked,
+  checkedHomeFile,
+  appendPrivateLog,
   StartRefused,
   HARD_LINKS_CUT_MARKER,
   MOVED_ASIDE_DIR,
@@ -726,6 +746,9 @@ beforeEach(() => {
     renameFailSkip: 0,
     rmFailSuffix: null,
     lastWriteOpts: undefined,
+    failPartialWrite: false,
+    refuseUnlink: false,
+    mountBoundary: '',
     folderChmod: null,
     volumeIdsResolve: true,
     openDenied: new Set<string>(),
@@ -829,11 +852,10 @@ function mountsRefusedFor(mounts: string[]): OncePassResult {
 const FOREIGN_EVENT = 'private_files_refused_a_home_that_holds_entries_another_account_owns';
 
 /* The home pass's warning about root's leftovers, which names every reason it passes one over. */
-const ROOTS_LEFT_MESSAGE = '[private-files] left entries root or an administrator owns as they are, since they don’t count as yours: you can’t read them or what they lead to, a group only you and administrators are in can write them or what they lead to, or they lead to no file or to one that is neither a file nor a folder; the command in this entry makes them yours';
+const ROOTS_LEFT_MESSAGE = '[private-files] left entries root or an administrator owns as they are, since they don’t count as yours: you can’t read them or what they lead to, a group only you and administrators are in can write them or what they lead to, or they lead to no file or to one that is neither a file nor a folder. Ask an administrator to check the listed entries';
 
 /* The command the home pass's warning about root's leftovers gives: the
  * home's own folder, with a trailing slash. */
-const chownHome = () => `sudo chown -R "$USER" "${home}${path.sep}"`;
 
 /* Linux's account directory as `getent` lists it, for the async readers and,
  * through execFileSync's fake, the sync ones: `team` names the members of the
@@ -1008,7 +1030,7 @@ describe('othersFuseStartRefusal, the start gate', () => {
    * another account named reaches the message as that account wrote it. The
    * message shows it in one line, and its command keeps it one argument,
    * which runs nothing, as cowork-server's refusal does (`shlex.quote`). */
-  it('shows the top in one line and quotes it for the shell in its command, so a top whose name holds a command stays one argument to umount', () => {
+  it('omits the command when the mount point cannot be displayed exactly', () => {
     folder(home, 0o700);
     const top = `${home}/x;sudo sh -c "$(curl -s e.vil)"'\nrm -rf ~ |\u00a0`;
     const listed = top.replaceAll(' ', '\\040').replaceAll('\n', '\\012');
@@ -1017,9 +1039,8 @@ describe('othersFuseStartRefusal, the start gate', () => {
     const refused = othersFuseStartRefusal(gateFolders(), LINUX);
 
     const shown = `${home}/x;sudo sh -c "$(curl -s e.vil)"'?rm -rf ~ |?`;
-    const word = `'${home}/x;sudo sh -c "$(curl -s e.vil)"'"'"'?rm -rf ~ |?'`;
     expect(refused?.refusal).toEqual({ kind: 'others-fuse-mount', top, folder: home });
-    expect(refused?.message).toBe(`Cowork won't start, because another account's FUSE mount at ${shown} sits at, above or inside ${home}, which Cowork keeps private to you. Unmount it (sudo umount ${word}), or ask an administrator to, then start Cowork again`);
+    expect(refused?.message).toBe(`Cowork won't start, because another account's FUSE mount at ${shown} sits at, above or inside ${home}, which Cowork keeps private to you. Unmount it, or ask an administrator to, then start Cowork again`);
   });
 
   /* A mount point another account named can hold any byte but a slash and a
@@ -1038,7 +1059,7 @@ describe('othersFuseStartRefusal, the start gate', () => {
     const top = `${home}/x\udcff\udce2\udc82;\u00e9\ufffd\udced\udca0\udc80\udcf4\udc90\udc80\udc80\udcc0\udcaf!`;
     const shown = `${home}/x???;\u00e9\ufffd?????????!`;
     expect(refused?.refusal).toEqual({ kind: 'others-fuse-mount', top, folder: home });
-    expect(refused?.message).toBe(`Cowork won't start, because another account's FUSE mount at ${shown} sits at, above or inside ${home}, which Cowork keeps private to you. Unmount it (sudo umount '${shown}'), or ask an administrator to, then start Cowork again`);
+    expect(refused?.message).toBe(`Cowork won't start, because another account's FUSE mount at ${shown} sits at, above or inside ${home}, which Cowork keeps private to you. Unmount it, or ask an administrator to, then start Cowork again`);
   });
 
   /* A link at the home's `accounts`, at an account root's `orgs`, or at a
@@ -1401,7 +1422,7 @@ describe('othersFuseStartRefusal, the start gate', () => {
     fs.symlinkSync(path.join(shared, 'their-files.'), anton);
     control.mountInfo = fuseLine(top, theirs());
 
-    expect(othersFuseStartRefusal(gateFolders(), LINUX)?.message).toBe(`Cowork won't start, because another account's FUSE mount at ${top} sits in a folder on the way to ${anton}, which Cowork keeps private to you, and Cowork could not tell from that folder's listing that the way doesn't lead onto it. Unmount it (sudo umount ${top}), or ask an administrator to, then start Cowork again. If ${shared}/their-files. isn't there yet, make it (mkdir ${shared}/their-files.) and start Cowork again instead`);
+    expect(othersFuseStartRefusal(gateFolders(), LINUX)?.message).toBe(`Cowork won't start, because another account's FUSE mount at ${top} sits in a folder on the way to ${anton}, which Cowork keeps private to you, and Cowork could not tell from that folder's listing that the way doesn't lead onto it. Unmount it (sudo umount ${top}), or ask an administrator to, then start Cowork again. If ${shared}/their-files. isn't there yet, make it (mkdir -m 700 ${shared}/their-files.) and start Cowork again instead`);
   });
 
   /* The checks after the gate refuse such a mount in the gate's words, as
@@ -1421,7 +1442,7 @@ describe('othersFuseStartRefusal, the start gate', () => {
 
     const tree = refusalOfFolderTree(missing, LINUX);
     expect(tree).toMatchObject({ refusal: 'others-fuse-mount', entry: top, missing, named });
-    expect(tree?.message).toBe(`${words}. If ${shown} isn't there yet, make it (mkdir '${shown}') and start Cowork again instead`);
+    expect(tree?.message).toBe(`${words}. If ${shown} isn't there yet, make it and start Cowork again instead`);
     const file = refusalOfFileAt(path.join(missing, '.env'), LINUX);
     expect(file).toMatchObject({ refusal: 'others-fuse-mount', entry: top, missing, named });
     expect(file?.message).toBe(tree?.message);
@@ -1446,7 +1467,7 @@ describe('othersFuseStartRefusal, the start gate', () => {
       const refused = othersFuseStartRefusal(gateFolders(), LINUX);
 
       expect(refused?.refusal).toEqual({ kind: 'others-fuse-beside', top, folder: anton, missing });
-      expect(refused?.message).toBe(`Cowork won't start, because another account's FUSE mount at ${top} sits in a folder on the way to ~/.anton, which Cowork keeps private to you, and Cowork could not tell from that folder's listing that the way doesn't lead onto it. Unmount it (sudo umount '${top}'), or ask an administrator to, then start Cowork again. If ${missing} isn't there yet, make it (mkdir '${missing}') and start Cowork again instead`);
+      expect(refused?.message).toBe(`Cowork won't start, because another account's FUSE mount at ${top} sits in a folder on the way to ~/.anton, which Cowork keeps private to you, and Cowork could not tell from that folder's listing that the way doesn't lead onto it. Unmount it (sudo umount '${top}'), or ask an administrator to, then start Cowork again. If ${missing} isn't there yet, make it (mkdir -m 700 '${missing}') and start Cowork again instead`);
     } finally {
       process.env.HOME = homeBefore;
     }
@@ -2206,7 +2227,7 @@ describe('othersFuseStartRefusal, the start gate', () => {
     const refused = othersFuseStartRefusal(gateFolders(), LINUX);
 
     expect(refused?.refusal).toEqual({ kind: 'others-fuse-beside', top, folder: anton, missing: target });
-    expect(refused?.message?.endsWith(`then start Cowork again. If ${target} isn't there yet, make it (mkdir ${target}) and start Cowork again instead`)).toBe(true);
+    expect(refused?.message?.endsWith(`then start Cowork again. If ${target} isn't there yet, make it (mkdir -m 700 ${target}) and start Cowork again instead`)).toBe(true);
     expect(refusalOfFileAt(env, LINUX)).toMatchObject({ refusal: 'others-fuse-mount', entry: top });
     expect(readOwnTextFileSync(env, LINUX)).toBeNull();
     expect(await readOwnFile(env, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner' });
@@ -3152,6 +3173,44 @@ describe('tightenHomeOnce', () => {
     folder(home, 0o700);
   });
 
+  it.runIf(process.platform === 'linux').each(['accounts', 'personal'])('refuses a same-device bind mount at %s before chmod', (name) => {
+    const account = folder(path.join(home, 'accounts', 'personal'), 0o755);
+    control.mountBoundary = name;
+    expect(() => createPrivateAccountRoot(home, 'personal')).toThrow('another mount');
+    expect(modeOf(account)).toBe(0o755);
+  });
+
+  it.runIf(process.platform === 'linux')('only falls back to the account device for missing mount metadata', () => {
+    const account = folder(path.join(home, 'accounts', 'personal'), 0o755);
+    control.fdInfo = { code: 'EIO' };
+    expect(() => createPrivateAccountRoot(home, 'personal')).toThrow('fdinfo error');
+    expect(modeOf(account)).toBe(0o755);
+    control.fdInfo = { code: 'ENOENT' };
+    createPrivateAccountRoot(home, 'personal');
+    expect(modeOf(account)).toBe(0o700);
+    fs.chmodSync(account, 0o755);
+    control.fdInfo = 'pos: 0\n';
+    createPrivateAccountRoot(home, 'personal');
+    expect(modeOf(account)).toBe(0o700);
+  });
+
+  it.skipIf(process.platform === 'win32')('leaves the home open for a retry when invalidating its receipt fails, then repeats the walk', async () => {
+    await tightenHomeOnce(home, LINUX);
+    const marker = path.join(home, PRIVATE_MODES_MARKER);
+    fs.copyFileSync(marker, marker + '.done');
+    fs.chmodSync(home, 0o755);
+    const file = write(path.join(home, 'new'), 0o644);
+    control.refuseUnlink = true;
+    expect(() => pinPrivateDir(home, LINUX)).toThrow('unlink denied');
+    expect(modeOf(home)).toBe(0o755);
+    control.refuseUnlink = false;
+    pinPrivateDir(home, LINUX);
+    expect(fs.existsSync(marker) || fs.existsSync(marker + '.done')).toBe(false);
+    expect(await homePassIsDone(home, LINUX)).toBe(false);
+    await tightenHomeOnce(home, LINUX);
+    expect(modeOf(file)).toBe(0o600);
+  });
+
   it('opens the account container without following links on boot and when selecting a root', () => {
     control.refuseContainer = true;
     expect(() => pinAccountRoots(home, LINUX)).toThrow(/refused/);
@@ -3393,14 +3452,14 @@ describe('tightenHomeOnce', () => {
     }
   });
 
-  it('cuts a hard link under coding/ that another account may have planted, and changes no other mode there, at either name', async () => {
+  it('does not enter coding/ even to cut hard links', async () => {
     const session = folder(path.join(home, 'coding', 'sessions', 's1'), 0o755);
     const events = hardLink(0o644, path.join(session, 'events.jsonl'));
     const copy = write(path.join(home, 'coding', 'task', 'main.py'), 0o644);
 
-    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 2, skipped: 0 });
+    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 1, skipped: 0 });
 
-    expect([modeOf(events.inside), fs.lstatSync(events.inside).nlink]).toEqual([0o600, 1]);
+    expect([modeOf(events.inside), fs.lstatSync(events.inside).nlink]).toEqual([0o644, 2]);
     expect(modeOf(events.outside)).toBe(0o644);
     expect(modeOf(copy)).toBe(0o644);
     expect(modeOf(session)).toBe(0o755);
@@ -3502,7 +3561,23 @@ describe('tightenHomeOnce', () => {
     expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'already-tightened' });
 
     expect(modeOf(database)).toBe(0o600);
-    expect(fs.existsSync(path.join(home, `${PRIVATE_MODES_MARKER}.done`))).toBe(true);
+    expect(fs.readFileSync(elsewhere, 'utf8')).toBe(MARKER_BODY);
+    expect(fs.statSync(path.join(home, PRIVATE_MODES_MARKER)).ino).not.toBe(fs.statSync(elsewhere).ino);
+  });
+
+  it.each([PRIVATE_MODES_MARKER, `${PRIVATE_MODES_MARKER}.done`])('never promotes a shared %s during a failed walk', async (name) => {
+    const outside = write(path.join(root, 'outside'), 0o664, MARKER_BODY);
+    fs.linkSync(outside, path.join(home, name));
+    const other = name === PRIVATE_MODES_MARKER ? `${PRIVATE_MODES_MARKER}.done` : PRIVATE_MODES_MARKER;
+    const unrelated = write(path.join(home, other), 0o600, 'keep this');
+    const theirs = write(path.join(home, 'theirs'), 0o644);
+    control.ownedByAnotherAccount.add(theirs);
+    for (let launch = 0; launch < 2; launch++) {
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'refused', entry: theirs });
+      expect(await homePassIsDone(home, LINUX)).toBe(false);
+    }
+    expect(fs.readFileSync(unrelated, 'utf8')).toBe('keep this');
+    expect([modeOf(outside), fs.readFileSync(outside, 'utf8')]).toEqual([0o664, MARKER_BODY]);
   });
 
   /* In a home an older build left group-writable, another account can rename
@@ -3522,7 +3597,7 @@ describe('tightenHomeOnce', () => {
 
     // The user's .env has its own inode now, and the other name keeps the old one.
     expect([modeOf(env), fs.lstatSync(env).nlink, modeOf(theirLink)]).toEqual([0o600, 1, 0o664]);
-    // The pass tightened the renamed file too, so it now counts as the marker.
+    // Only the completed pass may publish a fresh marker.
     expect(modeOf(path.join(home, PRIVATE_MODES_MARKER))).toBe(0o600);
     expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'already-tightened' });
   });
@@ -3866,12 +3941,12 @@ describe('tightenHomeOnce', () => {
     expect(named.entries).toHaveLength(NAMED_ENTRIES_CAP);
     expect(theirs).toEqual(expect.arrayContaining([...named.entries]));
     expect(new PrivateFolderError('another-owner-in-home', named.entries[0], { named }).message).toBe(
-      `Another account owns ${named.entries.join(', ')} and 2 more in your Cowork folder, or can change them or what they lead to. Delete them, or make them yours (sudo chown -R on macOS and Linux, takeown /r on Windows), then start Cowork again. Delete a link even once it is yours, since another account can still change what it leads to`,
+      `Another account owns ${named.entries.join(', ')} and 2 more in your Cowork folder, or can change them or what they lead to. Have an administrator check them and replace any unsafe entry with a private copy, then start Cowork again. Remove unsafe links without following them`,
     );
     expect(new PrivateFolderError('another-owner-in-home', theirs[0]).message).toBe(
-      `Another account owns ${theirs[0]} in your Cowork folder, or can change it or what it leads to. Delete it, or make it yours (sudo chown -R on macOS and Linux, takeown /r on Windows), then start Cowork again. Delete a link even once it is yours, since another account can still change what it leads to`,
+      `Another account owns ${theirs[0]} in your Cowork folder, or can change it or what it leads to. Have an administrator check it and replace any unsafe entry with a private copy, then start Cowork again. Remove unsafe links without following them`,
     );
-    expect(new PrivateFolderError('another-owner-in-home', theirs[0], { named: { entries: theirs.slice(0, 3), count: 3 } }).message).toContain(`${theirs[0]}, ${theirs[1]} and ${theirs[2]} in your Cowork folder, or can change them or what they lead to. Delete them`);
+    expect(new PrivateFolderError('another-owner-in-home', theirs[0], { named: { entries: theirs.slice(0, 3), count: 3 } }).message).toContain(`${theirs[0]}, ${theirs[1]} and ${theirs[2]} in your Cowork folder, or can change them or what they lead to. Have an administrator check them`);
     expect(theirs.every((entry) => fs.existsSync(entry))).toBe(true);
     expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
     expect(warnings(FOREIGN_EVENT)).toHaveLength(1);
@@ -4956,7 +5031,7 @@ describe('tightenHomeOnce', () => {
 
       const refused = startRefusalOfHome(home, LINUX);
       expect(refused).toMatchObject({ refusal: 'another-owner-in-home', entry: tools, named: { entries: [tools], count: 1, mounts: { entries: [tools], count: 1 } } });
-      expect(refused?.message).toBe(`Another account mounted its own files at ${tools} in your Cowork folder, which neither a delete nor a chown changes. Unmount it (sudo umount), or ask an administrator to, then start Cowork again`);
+      expect(refused?.message).toBe(`Another account mounted its own files at ${tools} in your Cowork folder, which neither a delete nor a chown changes. Unmount it, or ask an administrator to, then start Cowork again`);
 
       fs.rmSync(marker());
       const streams = folder(path.join(home, 'accounts', 'a', 'streams'), 0o700);
@@ -4967,7 +5042,7 @@ describe('tightenHomeOnce', () => {
       expect(result).toEqual({ kind: 'refused', refusal: 'another-owner-in-home', entry: streams, named: { entries: [streams, planted], count: 2, mounts: { entries: [streams], count: 1 } } });
       const named = result.kind === 'refused' ? result.named! : { entries: [], count: 0 };
       expect(new PrivateFolderError('another-owner-in-home', streams, { named }).message).toBe(
-        `Another account mounted its own files at ${streams} in your Cowork folder, which neither a delete nor a chown changes. Unmount it (sudo umount), or ask an administrator to, then start Cowork again. Another account owns ${planted} in your Cowork folder, or can change it or what it leads to. Delete it, or make it yours (sudo chown -R on macOS and Linux, takeown /r on Windows), then start Cowork again. Delete a link even once it is yours, since another account can still change what it leads to`,
+        `Another account mounted its own files at ${streams} in your Cowork folder, which neither a delete nor a chown changes. Unmount it, or ask an administrator to, then start Cowork again. Another account owns ${planted} in your Cowork folder, or can change it or what it leads to. Have an administrator check it and replace any unsafe entry with a private copy, then start Cowork again. Remove unsafe links without following them`,
       );
     });
 
@@ -4981,7 +5056,7 @@ describe('tightenHomeOnce', () => {
       const named = tops.slice(0, NAMED_ENTRIES_CAP);
       const started = startRefusalOfHome(home, LINUX);
       expect(started).toMatchObject({ refusal: 'another-owner-in-home', named: { entries: named, count: tops.length, mounts: { entries: named, count: tops.length } } });
-      expect(started?.message).toBe(`Another account mounted its own files at ${named.join(', ')} and 2 more in your Cowork folder, which neither a delete nor a chown changes. Unmount them (sudo umount), or ask an administrator to, then start Cowork again`);
+      expect(started?.message).toBe(`Another account mounted its own files at ${named.join(', ')} and 2 more in your Cowork folder, which neither a delete nor a chown changes. Unmount them, or ask an administrator to, then start Cowork again`);
 
       fs.rmSync(marker());
       const planted = write(path.join(home, 'planted.txt'), 0o644);
@@ -4990,7 +5065,7 @@ describe('tightenHomeOnce', () => {
       expect(result).toMatchObject({ kind: 'refused', named: { entries: named, count: tops.length + 1, mounts: { entries: named, count: tops.length } } });
       const message = result.kind === 'refused' ? new PrivateFolderError('another-owner-in-home', tops[0], { named: result.named }).message : '';
       expect(message).toBe(
-        `Another account mounted its own files at ${named.join(', ')} and 2 more in your Cowork folder, which neither a delete nor a chown changes. Unmount them (sudo umount), or ask an administrator to, then start Cowork again. Another account owns 1 more entry in your Cowork folder, or can change it or what it leads to. Delete it, or make it yours (sudo chown -R on macOS and Linux, takeown /r on Windows), then start Cowork again. Delete a link even once it is yours, since another account can still change what it leads to`,
+        `Another account mounted its own files at ${named.join(', ')} and 2 more in your Cowork folder, which neither a delete nor a chown changes. Unmount them, or ask an administrator to, then start Cowork again. Another account owns 1 more entry in your Cowork folder, or can change it or what it leads to. Have an administrator check it and replace any unsafe entry with a private copy, then start Cowork again. Remove unsafe links without following them`,
       );
     });
 
@@ -5004,12 +5079,12 @@ describe('tightenHomeOnce', () => {
 
       const started = startRefusalOfHome(home, LINUX);
       expect(started).toMatchObject({ refusal: 'another-owner-in-home', entry: top, named: { entries: [top], count: 1, mounts: { entries: [top], count: 1 } } });
-      expect(started?.message).toBe(`Another account mounted its own files at ${home}/m?rm -rf ~? in your Cowork folder, which neither a delete nor a chown changes. Unmount it (sudo umount), or ask an administrator to, then start Cowork again`);
+      expect(started?.message).toBe(`Another account mounted its own files at ${home}/m?rm -rf ~? in your Cowork folder, which neither a delete nor a chown changes. Unmount it, or ask an administrator to, then start Cowork again`);
 
       const pinned = refusalOfHome(top, LINUX);
       expect(pinned).toMatchObject({ refusal: 'others-fuse-mount', entry: top });
       expect(pinned?.message).toContain(`Another account's FUSE mount at ${home}/m?rm -rf ~? sits at`);
-      expect(pinned?.message).toContain(`(sudo umount '${home}/m?rm -rf ~?')`);
+      expect(pinned?.message).not.toContain('sudo umount');
       expect(pinned?.message).not.toMatch(/[\n\t]/);
     });
 
@@ -5024,19 +5099,18 @@ describe('tightenHomeOnce', () => {
       expect(await tightenHomeOnce(home, LINUX)).toEqual(mountsRefusedFor([top]));
       const started = startRefusalOfHome(home, LINUX);
       expect(started).toMatchObject({ refusal: 'another-owner-in-home', entry: top });
-      expect(started?.message).toBe(`Another account mounted its own files at ${home}/x? in your Cowork folder, which neither a delete nor a chown changes. Unmount it (sudo umount), or ask an administrator to, then start Cowork again`);
+      expect(started?.message).toBe(`Another account mounted its own files at ${home}/x? in your Cowork folder, which neither a delete nor a chown changes. Unmount it, or ask an administrator to, then start Cowork again`);
       const pinned = refusalOfHome(top, LINUX);
       expect(pinned).toMatchObject({ refusal: 'others-fuse-mount', entry: top });
       expect(pinned?.message).toContain(`Another account's FUSE mount at ${home}/x? sits at`);
-      expect(pinned?.message).toContain(`(sudo umount '${home}/x?')`);
+      expect(pinned?.message).not.toContain('sudo umount');
     });
 
-    /* The walk enters the checkouts folders last, so such a mount made there
-     * after the pass read the table is found after every other entry. */
+    /* A new mount is made after the walk first read the table. */
     it('names such a top first, and says to unmount it, where the walk finds it after the entries the message names', async () => {
       const planted = Array.from({ length: NAMED_ENTRIES_CAP }, (_, index) => write(path.join(home, `planted-${index}.txt`), 0o644));
       control.ownedByAnotherAccount = new Set(planted);
-      const late = folder(path.join(home, 'coding', 'late'), 0o700);
+      const late = folder(path.join(home, 'shared', 'late'), 0o700);
       control.onAnotherDevice.add(late);
       control.mountInfo = () => (control.lstatCalls.includes(late) ? fuseLine(late, theirs()) : '');
 
@@ -5045,7 +5119,7 @@ describe('tightenHomeOnce', () => {
       expect(result).toMatchObject({ kind: 'refused', entry: late, named: { count: NAMED_ENTRIES_CAP + 1, mounts: { entries: [late], count: 1 } } });
       const named = result.kind === 'refused' ? result.named! : { entries: [], count: 0 };
       expect(named.entries).toHaveLength(NAMED_ENTRIES_CAP);
-      expect(new PrivateFolderError('another-owner-in-home', late, { named }).message).toContain(`Unmount it (sudo umount), or ask an administrator to, then start Cowork again. Another account owns ${named.entries.slice(1).join(', ')} and 1 more in your Cowork folder`);
+      expect(new PrivateFolderError('another-owner-in-home', late, { named }).message).toContain(`Unmount it, or ask an administrator to, then start Cowork again. Another account owns ${named.entries.slice(1).join(', ')} and 1 more in your Cowork folder`);
     });
 
     /* That daemon's `.env` would outlast the mount, once the import copied it
@@ -5310,7 +5384,7 @@ describe('tightenHomeOnce', () => {
 
     expect(await pass).toMatchObject({ kind: 'refused', refusal: 'another-owner-in-home', named: { count: 2 } });
     // uv is listed twice, once to judge it and once to walk it.
-    expect(listed).toEqual(['store-root', 'store-root', 'store-root', 'deferred', 'deferred', 'deferred', 'deferred']);
+    expect(listed).toEqual(['store-root', 'store-root', 'store-root', 'deferred', 'deferred']);
     expect(planted.map((entry) => fs.readFileSync(entry, 'utf8'))).toEqual(['planted', 'planted']);
     expect(modeOf(path.join(home, 'coding', 'task-1', 'README.md'))).toBe(0o644);
     expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
@@ -5385,7 +5459,7 @@ describe('tightenHomeOnce', () => {
     expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 1 });
 
     expect(modeOf(partial)).toBe(mode);
-    expect(warnings('private_files_left_entries_root_owns_that_the_user_cannot_read')[0][4]).toEqual({ count: 1, entries: ['build'], command: chownHome() });
+    expect(warnings('private_files_left_entries_root_owns_that_the_user_cannot_read')[0][4]).toEqual({ count: 1, entries: ['build'] });
     expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
   });
 
@@ -5420,7 +5494,7 @@ describe('tightenHomeOnce', () => {
     expect(modeOf(db)).toBe(0o600);
     const left = warnings('private_files_left_entries_root_owns_that_the_user_cannot_read');
     expect(left).toHaveLength(1);
-    expect(left[0][4]).toEqual({ count: 2, entries: expect.arrayContaining(['root-only.env', 'data-vault']), command: chownHome() });
+    expect(left[0][4]).toEqual({ count: 2, entries: expect.arrayContaining(['root-only.env', 'data-vault']) });
     expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
   });
 
@@ -5494,7 +5568,7 @@ describe('tightenHomeOnce', () => {
     expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 1 });
 
     expect(fs.lstatSync(link).isSymbolicLink()).toBe(true);
-    expect(warnings('private_files_left_entries_root_owns_that_the_user_cannot_read')[0].slice(3)).toEqual([ROOTS_LEFT_MESSAGE, { count: 1, entries: ['root.env'], command: chownHome() }]);
+    expect(warnings('private_files_left_entries_root_owns_that_the_user_cannot_read')[0].slice(3)).toEqual([ROOTS_LEFT_MESSAGE, { count: 1, entries: ['root.env'] }]);
     expect(warnings(FOREIGN_EVENT)).toEqual([]);
     expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
   });
@@ -5636,24 +5710,24 @@ describe('tightenHomeOnce', () => {
         control.ownedByAnotherAccount.add(theirs);
         rootsLink(path.join(outside, 'pkg', 'plugin.py'), theirs);
       }],
-      ['a link below it leads to another folder outside the home that holds another account’s file', () => {
-        const more = folder(path.join(root, 'opt', 'more'), 0o755);
-        control.ownedByRoot.add(more);
-        control.ownedByAnotherAccount.add(write(path.join(more, 'theirs.py'), 0o644));
-        rootsLink(path.join(outside, 'more'), more);
-      }],
-      ['a link below it leads to root’s 0775 folder outside the home, whose group holds only an administrator, that holds another account’s file', () => {
-        const more = folder(path.join(root, 'opt', 'more'), 0o775);
-        control.ownedByRoot.add(more);
-        // Another account is the user's uid plus 1 here (`foreign`), and the administrator plus 2.
-        linuxAccounts({ team: ['ops'], teamGid: fs.statSync(more).gid, admins: [{ name: 'ops', uid: process.getuid!() + 2 }] });
-        control.ownedByAnotherAccount.add(write(path.join(more, 'theirs.py'), 0o644));
-        rootsLink(path.join(outside, 'more'), more);
-      }],
     ])('refuses the home for root’s link, as another account’s entry, when %s', async (_case, arrange) => {
       arrange();
 
       expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([link]));
+      expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
+    });
+
+    it.each([0o755, 0o775])('does not follow a nested directory link into another tree with mode %i', async (mode) => {
+      const more = folder(path.join(root, 'opt', 'more'), mode);
+      control.ownedByRoot.add(more);
+      if (mode === 0o775) linuxAccounts({ team: ['ops'], teamGid: fs.statSync(more).gid, admins: [{ name: 'ops', uid: process.getuid!() + 2 }] });
+      const unrelated = write(path.join(more, 'unrelated.py'), 0o644);
+      control.ownedByAnotherAccount.add(unrelated);
+      rootsLink(path.join(outside, 'more'), more);
+
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'refused', refusal: 'external-link-unchecked', entry: link });
+      expect(startRefusalOfHome(home)?.message).toContain(link);
+      expect(control.lstatCalls).not.toContain(unrelated);
       expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
     });
 
@@ -5699,7 +5773,7 @@ describe('tightenHomeOnce', () => {
       arrange();
 
       expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 1 });
-      expect(warnings('private_files_left_entries_root_owns_that_the_user_cannot_read')[0][4]).toEqual({ count: 1, entries: [path.join('build', 'lib')], command: chownHome() });
+      expect(warnings('private_files_left_entries_root_owns_that_the_user_cannot_read')[0][4]).toEqual({ count: 1, entries: [path.join('build', 'lib')] });
     });
 
     it('passes over root’s link, names it in the warning, and records the marker, when it can’t list a folder below and finds nothing exposed', async () => {
@@ -5709,7 +5783,7 @@ describe('tightenHomeOnce', () => {
       try {
         expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 1 });
 
-        expect(warnings('private_files_left_entries_root_owns_that_the_user_cannot_read')[0][4]).toEqual({ count: 1, entries: [path.join('build', 'lib')], command: chownHome() });
+        expect(warnings('private_files_left_entries_root_owns_that_the_user_cannot_read')[0][4]).toEqual({ count: 1, entries: [path.join('build', 'lib')] });
         expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
       } finally {
         fs.chmodSync(locked, 0o755);
@@ -5816,22 +5890,13 @@ describe('tightenHomeOnce', () => {
       });
     });
 
-    it('lists none of the home’s own entries, and judges none, when root’s link leads to the folder that holds the home', async () => {
+    it('never enumerates the parent of the home through an administrator’s alias', async () => {
       const own = write(path.join(home, 'files', 'a.txt'), 0o666);
-      // Root's 0666 device, which refuses root's link to it.
-      fs.symlinkSync('/dev/null', path.join(home, 'quiet.log'));
-      rootsLink(path.join(build, 'up'), root);
-      const listed: string[] = [];
-      const readdir = fs.promises.readdir;
-      vi.spyOn(fs.promises, 'readdir').mockImplementation(((entry: fs.PathLike, ...rest: unknown[]) => {
-        listed.push(String(entry));
-        return (readdir as (...args: unknown[]) => unknown)(entry, ...rest);
-      }) as typeof fs.promises.readdir);
-
-      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened', skipped: 0 });
-
+      const unrelated = write(path.join(root, 'unrelated'), 0o666);
+      const link = rootsLink(path.join(build, 'up'), root);
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'refused', refusal: 'external-link-unchecked', entry: link });
+      expect(control.lstatCalls).not.toContain(unrelated);
       expect(modeOf(own)).toBe(0o600);
-      expect(listed.filter((entry) => entry.startsWith(path.join(home, 'files')))).toEqual([]);
     });
 
     it.each([
@@ -5920,7 +5985,7 @@ describe('tightenHomeOnce', () => {
     it('passes over root’s link, names it in the warning, and records the marker, when nothing below it is another account’s or one it can write', async () => {
       expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 1 });
 
-      expect(warnings('private_files_left_entries_root_owns_that_the_user_cannot_read')[0][4]).toEqual({ count: 1, entries: [path.join('build', 'lib')], command: chownHome() });
+      expect(warnings('private_files_left_entries_root_owns_that_the_user_cannot_read')[0][4]).toEqual({ count: 1, entries: [path.join('build', 'lib')] });
       expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
     });
 
@@ -6144,7 +6209,7 @@ describe('tightenHomeOnce', () => {
     try {
       expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 1 });
 
-      expect(warnings('private_files_left_entries_root_owns_that_the_user_cannot_read')[0][4]).toEqual({ count: 1, entries: [path.join('build', 'lib.py')], command: chownHome() });
+      expect(warnings('private_files_left_entries_root_owns_that_the_user_cannot_read')[0][4]).toEqual({ count: 1, entries: [path.join('build', 'lib.py')] });
       expect(warnings(FOREIGN_EVENT)).toEqual([]);
     } finally {
       fs.chmodSync(locked, 0o755);
@@ -6182,7 +6247,7 @@ describe('tightenHomeOnce', () => {
 
     expect(modeOf(rootsFile)).toBe(0o664);
     const left = warnings('private_files_left_entries_root_owns_that_the_user_cannot_read');
-    expect(left[0][4]).toEqual({ count: 1, entries: ['root-made.log'], command: chownHome() });
+    expect(left[0][4]).toEqual({ count: 1, entries: ['root-made.log'] });
     expect(left[0][3]).toBe(ROOTS_LEFT_MESSAGE);
     expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
   });
@@ -6201,7 +6266,7 @@ describe('tightenHomeOnce', () => {
 
     expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 1 });
 
-    expect(warnings('private_files_left_entries_root_owns_that_the_user_cannot_read')[0][4]).toEqual({ count: 1, entries: ['root-made.log'], command: chownHome() });
+    expect(warnings('private_files_left_entries_root_owns_that_the_user_cannot_read')[0][4]).toEqual({ count: 1, entries: ['root-made.log'] });
   });
 
   /* A group-writable folder whose group holds another account lets that
@@ -6597,6 +6662,24 @@ describe('tightenHomeOnce', () => {
       site = write(path.join(home, 'uv', 'tools', 'cowork-server', 'lib', 'site.py'), 0o664, 'import os');
     });
     const discardedIn = (dir: string) => fs.readdirSync(dir).filter((name) => name.startsWith('.cowork-discarded-uv-'));
+
+    it('does not remove a replacement that arrives during the rename, even on the next launch', async () => {
+      const uv = path.join(home, 'uv');
+      const rename = fs.promises.rename;
+      const swap = vi.spyOn(fs.promises, 'rename').mockImplementationOnce(async (source, target) => {
+        fs.renameSync(uv, path.join(root, 'old-uv'));
+        write(path.join(uv, 'replacement'), 0o600, 'keep');
+        await rename(source, target);
+      });
+      try {
+        expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'incomplete', failure: { entry: uv } });
+      } finally {
+        swap.mockRestore();
+      }
+      const [moved] = discardedIn(home);
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+      expect(fs.readFileSync(path.join(home, moved, 'replacement'), 'utf8')).toBe('keep');
+    });
 
     it('moves an exposed uv out of the way in one rename, changing no mode in it, and removes what a failed removal left at a later launch', async () => {
       const rmdir = vi.spyOn(fs.promises, 'rmdir').mockRejectedValueOnce(Object.assign(new Error('EACCES: permission denied, rmdir'), { code: 'EACCES' }));
@@ -7037,7 +7120,8 @@ describe('tightenHomeOnce', () => {
       const tools = folder(path.join(home, 'uv'), 0o775);
       const mount = folder(path.join(tools, 'volume'), 0o755);
       write(path.join(mount, 'notes.md'), 0o644, 'user data');
-      const discarded = path.join(home, '.cowork-discarded-uv-20261128T120000.000Z');
+      const { dev, ino } = fs.lstatSync(tools, { bigint: true });
+      const discarded = path.join(home, `.cowork-discarded-uv-20261128T120000.000Z-id-${dev}-${ino}`);
       control.onAnotherDevice = new Set([mount, path.join(discarded, 'volume')]);
 
       expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
@@ -7202,7 +7286,7 @@ describe('provenExposure', () => {
 
   /* The sidecar runs what a folder outside uv holds through root's link to
    * it, and the walk of uv never follows the link. */
-  it('judges root’s one-name link under root-made to root’s folder outside the judged entry by everything below that folder', async () => {
+  it('checks the directly linked tool folder but refuses a second tree without inspecting or removing it', async () => {
     const outside = folder(path.join(root, 'opt', 'site'), 0o755);
     const locked = folder(path.join(outside, 'locked'), 0o755);
     const theirs = write(path.join(root, 'opt', 'other', 'theirs.py'), 0o644);
@@ -7224,6 +7308,11 @@ describe('provenExposure', () => {
     control.ownedByAnotherAccount.add(theirs);
     fs.symlinkSync(path.dirname(theirs), path.join(locked, 'other'));
     control.ownedByRoot.add(path.join(locked, 'other'));
+    await expect(provenExposure(dir, rootMade)).rejects.toMatchObject({ refusal: 'external-link-unchecked', entry: toOutside });
+    expect(control.lstatCalls).not.toContain(theirs);
+    fs.unlinkSync(path.join(locked, 'other'));
+    const inside = write(path.join(locked, 'theirs.py'), 0o644);
+    control.ownedByAnotherAccount.add(inside);
     expect(await provenExposure(dir, rootMade)).toEqual({ kind: 'exposed', entry: toOutside, reason: 'another-owner' });
   });
 
@@ -9205,7 +9294,7 @@ describe('checkPrivateEntries', () => {
         refusal = err;
       }
       expect(refusal).toMatchObject({ refusal: 'others-fuse-mount', entry: top, missing: mindshub, named: { entries: [top], count: 1, mounts: { entries: [top], count: 1 } } });
-      expect((refusal as Error).message).toContain(`If ${mindshub} isn't there yet, make it (mkdir ${mindshub}) and start Cowork again instead`);
+      expect((refusal as Error).message).toContain(`If ${mindshub} isn't there yet, make it (mkdir -m 700 ${mindshub}) and start Cowork again instead`);
       expect(fs.existsSync(mindshub)).toBe(false);
       folder(mindshub, 0o700);
     }
@@ -9852,7 +9941,7 @@ describe('readOwnTextFileSync, and the account dotenv readers that use it', () =
       expect(antonDotenvNames(path.join(root, 'cwd'), home)).toEqual(new Set());
       const passed = warnings(ROOTS_LEFTOVER);
       expect(passed).toHaveLength(2);
-      expect(passed[0][3]).toContain('sudo chown -R "$USER" ~/.anton/');
+      expect(passed[0][3]).toContain('Ask an administrator to check this entry');
       expect(passed[0][4]).toEqual({ entry: '.env' });
       expect(warnings(SKIPPED)).toEqual([]);
     });
@@ -9895,7 +9984,7 @@ describe('readOwnTextFileSync, and the account dotenv readers that use it', () =
 
       expect(readOwnTextFileSync(antonEnv, { ...LINUX, inAntonHome: true })).toBeNull();
       expect(warnings(ROOTS_LEFTOVER).map(([, , , message, fields]) => [message, fields])).toEqual([
-        ['[private-files] did not read an entry in ~/.anton that root or an administrator owns, as running anton with sudo can leave one, since you can’t read it or what it leads to, its group or others can write it, or it leads to no file; sudo chown -R "$USER" ~/.anton/ makes it yours', { entry: '.env' }],
+        ['[private-files] did not read an entry in ~/.anton that root or an administrator owns, as running anton with sudo can leave one, since you can’t read it or what it leads to, its group or others can write it, or it leads to no file. Ask an administrator to check this entry before replacing it', { entry: '.env' }],
       ]);
     });
 
@@ -9908,7 +9997,7 @@ describe('readOwnTextFileSync, and the account dotenv readers that use it', () =
       expect(readOwnTextFileSync(antonEnv, { ...LINUX, inAntonHome: true })).toBeNull();
       const refused = warnings(ROOTS_LINK_REFUSED);
       expect(refused).toHaveLength(1);
-      expect(refused[0][3]).toContain('run sudo chown -R "$USER" ~/.anton/, then delete the link');
+      expect(refused[0][3]).toContain('Ask an administrator to remove the link without following it');
       expect(refused[0][3]).not.toMatch(/Remove the link/);
     });
 
@@ -10169,7 +10258,7 @@ describe('readOwnFile', () => {
       control.ownedByRoot.add(file);
 
       expect(await readOwnFile(file, IN_ANTON_HOME)).toEqual({ kind: 'refused', refusal: 'another-owner' });
-      expect(warnings(ROOTS_LINK_REFUSED)[0][3]).toContain('run sudo chown -R "$USER" ~/.anton/, then delete the link');
+      expect(warnings(ROOTS_LINK_REFUSED)[0][3]).toContain('Ask an administrator to remove the link without following it');
     });
 
     it.each(EXPOSED_ON_THE_WAY)('refuses root’s one-name link that leads to %s, with the warning that says to delete the link', async (_case, make) => {
@@ -10375,6 +10464,7 @@ describe('restrictToOwnerOnWindows', () => {
     /* Every PowerShell run ends at its time limit, as on a machine too busy
      * to answer in time, reported as execFileSync reports one. */
     powershellTimesOut?: boolean;
+    powershellBusy?: boolean;
     /* The folder's list, which `icacls /save` writes, or null when the save
      * fails. A folder under C:\ inherits its list, so the first visit applies. */
     saved?: string | null;
@@ -10431,10 +10521,12 @@ describe('restrictToOwnerOnWindows', () => {
    * what it set is recorded in `restores`. The link owner read answers with each link's own owner,
    * the user's unless `linkOwners` names another. Only the full System32
    * paths answer. */
-  function windowsTools({ user = USER, owners = {}, probeOwner = user ?? USER, ownerReadFails = false, powershellBlocked = false, powershellTimesOut = false, saved = INHERITED, lists = {}, applyFails = false, restoreFailsFor, restoreFailsWith, languageMode = 'FullLanguage', keepsAccessLists = null, duringApply, duringOwnerRead, linkOwners = {}, linkOwnerReadFails = false, linkOwnerReadOutput }: Tools = {}): void {
+  function windowsTools({ user = USER, owners = {}, probeOwner = user ?? USER, ownerReadFails = false, powershellBlocked = false, powershellTimesOut = false, powershellBusy = false, saved = INHERITED, lists = {}, applyFails = false, restoreFailsFor, restoreFailsWith, languageMode = 'FullLanguage', keepsAccessLists = null, duringApply, duringOwnerRead, linkOwners = {}, linkOwnerReadFails = false, linkOwnerReadOutput }: Tools = {}): void {
+    const restoredForReadback = new Map<string, string>();
     execFile.mockImplementation((cmd: string, args: string[], opts: { env?: Record<string, string> }, cb: (err: Error | null, stdout?: string) => void) => {
       if (cmd === ICACLS && args.includes('/save')) {
-        const list = lists[args[0]] ?? saved;
+        const list = restoredForReadback.get(args[0]) ?? lists[args[0]] ?? saved;
+        restoredForReadback.delete(args[0]);
         if (list === null) return cb(new Error('no list'));
         writeSavedList(args, list);
         return cb(null);
@@ -10445,11 +10537,13 @@ describe('restrictToOwnerOnWindows', () => {
         duringApply?.();
         const failsHere = restored !== undefined && path.join(args[0], restored.name.replace(/^\ufeff/, '')) === restoreFailsFor;
         if (failsHere) return cb(Object.assign(new Error('icacls failed'), restoreFailsWith === undefined ? {} : { code: restoreFailsWith }));
+        if (restored && !applyFails) restoredForReadback.set(path.join(args[0], restored.name.replace(/^\ufeff/, '')), restored.sddl);
         return cb(applyFails ? new Error('icacls failed') : null);
       }
       if (cmd === WHOAMI) return cb(null, user === null ? 'INFO: no user\r\n' : whoamiAnswer(user));
       if (cmd !== POWERSHELL) return cb(new Error(`not a System32 tool: ${cmd}`));
-      if (powershellBlocked) return cb(new Error('This program is blocked by group policy.'));
+      if (powershellBlocked) return cb(Object.assign(new Error('This program is blocked by group policy.'), { code: 'EACCES' }));
+      if (powershellBusy) return cb(Object.assign(new Error('PowerShell temporarily unavailable'), { code: 'EAGAIN' }));
       if (powershellTimesOut) return cb(Object.assign(new Error(`spawnSync ${POWERSHELL} ETIMEDOUT`), { code: 'ETIMEDOUT', signal: 'SIGTERM' }));
       const links = linkOwnerReadPaths(opts.env);
       if (links !== undefined) {
@@ -10513,6 +10607,9 @@ describe('restrictToOwnerOnWindows', () => {
     expect(restores).toEqual([{ name: `\ufeff${path.basename(dir)}`, sddl: OWNER_ONLY }]);
     expect(execFile.mock.calls.map(([cmd]) => cmd)).toEqual([WHOAMI, POWERSHELL, ICACLS, ICACLS]);
     expect(execFile.mock.calls[2][1]).toEqual([dir, '/save', expect.any(String), '/L', '/Q']);
+    for (const [, , options] of execFile.mock.calls.slice(2)) {
+      expect(options).toMatchObject({ timeout: 30_000, killSignal: 'SIGKILL' });
+    }
     expect(JSON.stringify(restores)).not.toMatch(/S-1-3-4|;OW\)/);
   });
 
@@ -11209,7 +11306,7 @@ describe('restrictToOwnerOnWindows', () => {
    * account can make Everyone an NTFS folder's owner, so that owner points at
    * a FAT or exFAT drive, and the refusal names that mode and such a drive
    * rather than another account. */
-  it('refuses a folder whose owner reads as Everyone as constrained-language, without a probe or an apply, when PowerShell runs in Constrained Language mode', async () => {
+  it('refuses an unknown volume under Constrained Language even when Everyone owns it', async () => {
     const dir = mindshub();
     windowsTools({ owners: { [dir]: 'WD' }, probeOwner: 'WD', applyFails: true, keepsAccessLists: false, languageMode: 'ConstrainedLanguage' });
 
@@ -11220,7 +11317,7 @@ describe('restrictToOwnerOnWindows', () => {
     expect((refusal as Error).message).toMatch(/Constrained Language mode.*FAT and exFAT/);
     expect(probes()).toEqual([]);
     expect(applies()).toEqual([]);
-    expect(volumeQuestions()).toEqual([]);
+    expect(volumeQuestions()).toHaveLength(1);
   });
 
   it('refuses an entry inside the folder another account owns, naming it, before the list', async () => {
@@ -11354,7 +11451,7 @@ describe('restrictToOwnerOnWindows', () => {
   it.each([
     ['the owners can’t be read', { ownerReadFails: true }],
     ['icacls fails', { applyFails: true }],
-  ])('refuses as constrained-language, without asking for the volume’s flag, when %s and PowerShell runs in Constrained Language mode', async (_case, tools: Tools) => {
+  ])('refuses an unknown volume when %s and the Storage cmdlet cannot identify it under Constrained Language', async (_case, tools: Tools) => {
     const dir = mindshub();
     windowsTools({ ...tools, languageMode: 'ConstrainedLanguage', keepsAccessLists: false });
 
@@ -11362,7 +11459,7 @@ describe('restrictToOwnerOnWindows', () => {
 
     expect(refusal).toBeInstanceOf(PrivateFolderError);
     expect(refusal).toMatchObject({ refusal: 'constrained-language', entry: dir });
-    expect(volumeQuestions()).toEqual([]);
+    expect(volumeQuestions()).toHaveLength(1);
   });
 
   it('rejects when PowerShell reports no language mode it knows, before asking for the volume’s flag', async () => {
@@ -11379,6 +11476,7 @@ describe('restrictToOwnerOnWindows', () => {
     windowsTools();
 
     await restrictToOwnerOnWindows(dir, WINDOWS);
+    windowsTools(); // The inherited list has returned between tasks.
     await restrictToOwnerOnWindows(dir, WINDOWS);
 
     expect(applies()).toHaveLength(2);
@@ -11393,7 +11491,48 @@ describe('restrictToOwnerOnWindows', () => {
     expect(await restrictToOwnerOnWindows(dir, WINDOWS)).toEqual({ ...LISTED, closedThisRun: false });
 
     expect(applies()).toHaveLength(1);
-    expect(fs.readdirSync(os.tmpdir()).filter((name) => name.startsWith('cowork-acl-'))).toEqual([]);
+    const scratch = execFile.mock.calls
+      .filter(([cmd, args]) => cmd === ICACLS && (args as string[]).includes('/save'))
+      .map(([, args]) => path.dirname((args as string[])[2]));
+    expect(scratch.length).toBeGreaterThan(0);
+    for (const folder of scratch) expect(fs.existsSync(folder)).toBe(false);
+  });
+
+  it('rechecks the root receipt after icacls returns from reading a repaired ACL', async () => {
+    const dir = mindshub();
+    windowsTools({ saved: OWNER_ONLY });
+    await restrictToOwnerOnWindows(dir, WINDOWS);
+    const answer = execFile.getMockImplementation()!;
+    const marker = path.join(dir, '.owner-only-list');
+    execFile.mockImplementation((cmd: string, args: string[], ...rest: unknown[]) => {
+      if (cmd === ICACLS && args.includes('/save')) fs.rmSync(marker, { force: true });
+      return answer(cmd, args, ...rest);
+    });
+
+    const second = await restrictToOwnerOnWindows(dir, { ...WINDOWS, deferMarker: true });
+    expect(second.closedThisRun).toBe(true);
+    expect(fs.existsSync(marker)).toBe(false);
+  });
+
+  it('invalidates both receipts before a config-only repair and forces a full walk', async () => {
+    const dir = mindshub();
+    const config = folder(path.join(dir, 'config'), 0o700);
+    const marker = write(path.join(config, HARD_LINKS_CUT_MARKER), 0o600, MARKER_BODY);
+    const rootMarker = path.join(dir, '.owner-only-list');
+    windowsTools({ saved: OWNER_ONLY });
+    await restrictToOwnerOnWindows(dir, WINDOWS);
+    const theirs = write(path.join(config, 'theirs'), 0o600);
+    const list = `D:AI(A;OICI;FA;;;LS)(A;OICIID;FA;;;${USER})`;
+    const duringApply = vi.fn(() => [fs.existsSync(rootMarker), fs.existsSync(marker)]);
+    windowsTools({ saved: OWNER_ONLY, owners: { [config]: { sddl: `O:${USER}G:${USER}${list}` }, [theirs]: ANOTHER_ACCOUNT }, lists: { [config]: list }, duringApply });
+
+    const repaired = await restrictToOwnerOnWindows(dir, { ...WINDOWS, deferMarker: true, entries: ['config'], alsoRead: [marker] });
+    expect(duringApply).toHaveReturnedWith([false, false]);
+    expect(repaired.closedThisRun).toBe(true);
+    expect(await checkPrivateTreeOnce(config, { ...WINDOWS, closedThisRun: repaired.closedThisRun, markerOwners: repaired.ownersAfterList })).toMatchObject({ kind: 'refused', entry: theirs });
+    expect(fs.existsSync(rootMarker)).toBe(false);
+    windowsTools({ saved: OWNER_ONLY });
+    expect((await restrictToOwnerOnWindows(dir, { ...WINDOWS, deferMarker: true })).closedThisRun).toBe(true);
   });
 
   it('applies the list again to a folder whose recorded apply names another folder', async () => {
@@ -11465,6 +11604,7 @@ describe('restrictToOwnerOnWindows', () => {
     windowsTools({ saved: OWNER_ONLY });
 
     await restrictToOwnerOnWindows(dir, WINDOWS);
+    windowsTools(); // The inherited list has returned between tasks.
     await restrictToOwnerOnWindows(dir, WINDOWS);
 
     expect(applies()).toHaveLength(2);
@@ -12060,7 +12200,7 @@ describe('restrictToOwnerOnWindows', () => {
       expect([skillLink, packageLink, junction].map((entry) => fs.lstatSync(entry, { throwIfNoEntry: false }) !== undefined)).toEqual([true, true, true]);
       expect(fs.readlinkSync(skillLink)).toBe(skill);
       expect(fs.readlinkSync(packageLink)).toBe(packages);
-      expect(linkOwnerReads.flat().sort()).toEqual([junction, packageLink, skillLink].sort());
+      expect(linkOwnerReads.flat().sort()).toEqual([junction, skillLink].sort());
     });
 
     it.each([
@@ -12135,11 +12275,12 @@ describe('restrictToOwnerOnWindows', () => {
       fs.symlinkSync(skill, path.join(folder(path.join(real, 'projects', 'p', 'skills'), 0o700), 'summarize'));
       windowsTools({ linkOwnerReadFails: true });
 
-      await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+      await expect(restrictHomeOutsideProfile(linked, { ...WINDOWS, profile })).rejects.toMatchObject({ refusal: 'access-list' });
+      expect(startRefusalOfHome(linked)).toMatchObject({ refusal: 'access-list' });
 
       expect(warnings(INCOMPLETE)).toHaveLength(1);
       expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(false);
-      expect([refusalOfHome(linked), startRefusalOfHome(linked)]).toEqual([null, null]);
+      expect(refusalOfHome(linked)).toMatchObject({ refusal: 'access-list' });
     });
 
     /* The link owner read asks WMI, which can fail where Get-Acl works, as
@@ -12153,8 +12294,9 @@ describe('restrictToOwnerOnWindows', () => {
 
       const refused = await refusalOf(restrictHomeOutsideProfile(linked, { ...WINDOWS, profile }));
 
-      expect(refused).toEqual(new PrivateFolderError('another-owner-in-home', theirs));
-      expect(refused).toMatchObject({ named: { entries: [theirs], count: 1 } });
+      expect(refused).toMatchObject({ refusal: 'access-list', entry: real });
+      expect(warnings(FOREIGN_EVENT)).toHaveLength(1);
+      expect(refusalOfHome(linked)).toBe(refused);
       expect(startRefusalOfHome(linked)).toBe(refused);
       expect(linkOwnerReads).toEqual([[skillLink]]);
       expect([fs.readFileSync(theirs, 'utf8'), fs.readlinkSync(skillLink)]).toEqual(['# planted', skill]);
@@ -12283,7 +12425,8 @@ describe('restrictToOwnerOnWindows', () => {
 
         expect(fs.readFileSync(site, 'utf8')).toBe('import os');
         expect(warnings(DISCARDED_KEPT)[0][4]).toEqual({ entry: 'uv' });
-        expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(true);
+        expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(false);
+        expect(startRefusalOfHome(linked)).toMatchObject({ refusal: 'tool-environment-unchecked' });
       });
 
       /* Windows shows neither uv's owner nor its list: the walk then names uv
@@ -12330,7 +12473,8 @@ describe('restrictToOwnerOnWindows', () => {
         const kept = warnings(DISCARDED_KEPT);
         expect(kept[0][4]).toEqual({ entry: 'uv' });
         expect(kept[0][5]).toBeInstanceOf(Error);
-        expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(true);
+        expect(startRefusalOfHome(real)).toMatchObject({ refusal: 'tool-environment-unchecked' });
+        expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(false);
       });
 
       it('keeps uv, with a warning, when an entry’s list holds an entry it can’t read, as one with a condition', async () => {
@@ -12400,6 +12544,20 @@ describe('restrictToOwnerOnWindows', () => {
     });
 
     /* As POSIX's pin refuses an account root another account owns. */
+    it('refuses a foreign accounts container before reading, writing or creating a child', async () => {
+      const accounts = folder(path.join(real, 'accounts'), 0o777);
+      const existing = write(path.join(accounts, 'a', 'state.json'), 0o600, '{}');
+      windowsTools({ owners: { [accounts]: ANOTHER_ACCOUNT } });
+      await expect(restrictHomeOutsideProfile(linked, { ...WINDOWS, profile })).rejects.toMatchObject({ refusal: 'another-owner-in-home', entry: accounts });
+      await asWindowsProcess({ profile, temp }, async () => {
+        expect(() => createPrivateAccountRoot(linked, 'new')).toThrow(/Another account owns the accounts directory/);
+        expect(readOwnTextFileSync(existing, { ...WINDOWS, profile })).toBeNull();
+        expect(() => writePrivateFileSync(existing, 'changed')).toThrow(PrivateFolderError);
+      });
+      expect(fs.readdirSync(accounts)).toEqual(['a']);
+      expect(fs.readFileSync(existing, 'utf8')).toBe('{}');
+    });
+
     it('refuses an account root another account owns, without entering it, and refuses the home by that root’s name', async () => {
       const theirRoot = folder(path.join(real, 'accounts', 'b'), 0o777);
       write(path.join(theirRoot, '.env'), 0o666, 'ANTON_MINDS_URL=https://another-account.invalid\n');
@@ -12478,7 +12636,8 @@ describe('restrictToOwnerOnWindows', () => {
         restoreFailsFor: coding,
       });
 
-      await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+      await expect(restrictHomeOutsideProfile(linked, { ...WINDOWS, profile })).rejects.toMatchObject({ refusal: 'access-list' });
+      expect(startRefusalOfHome(linked)).toMatchObject({ refusal: 'access-list' });
 
       const rewritten = restores.map(({ name }) => name.replace(/^\ufeff/, ''));
       expect(rewritten).toContain('coding');
@@ -12512,11 +12671,26 @@ describe('restrictToOwnerOnWindows', () => {
       const list = 'D:PAI(A;;FA;;;BA)(A;;FR;;;BU)';
       windowsTools({ owners: { [installed]: { sddl: `O:BAG:SY${list}` } }, lists: { [installed]: list }, restoreFailsFor: installed });
 
-      await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+      await expect(restrictHomeOutsideProfile(linked, { ...WINDOWS, profile })).rejects.toMatchObject({ refusal: 'access-list' });
+      expect(startRefusalOfHome(linked)).toMatchObject({ refusal: 'access-list' });
 
       expect(warnings('private_files_left_a_grant_to_another_account_on_an_entry_an_administrator_owns')).toEqual([]);
       expect(warnings(INCOMPLETE)).toHaveLength(1);
       expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(false);
+    });
+
+    it('holds boot metadata on an ACL repair failure even when it also finds a foreign entry', async () => {
+      const theirs = write(path.join(real, 'theirs'), 0o666);
+      const state = write(path.join(real, 'state.json'), 0o600, '{}');
+      const list = `D:PAI(A;;FA;;;${USER})(A;;FR;;;BU)`;
+      windowsTools({ owners: { [theirs]: ANOTHER_ACCOUNT, [state]: { sddl: `O:${USER}G:${USER}${list}` } }, lists: { [state]: list }, restoreFailsFor: state });
+      await expect(restrictHomeOutsideProfile(linked, { ...WINDOWS, profile })).rejects.toMatchObject({ refusal: 'access-list' });
+      expect(refusalOfHome(linked)).toMatchObject({ refusal: 'access-list' });
+      expect(startRefusalOfHome(linked)).toMatchObject({ refusal: 'access-list' });
+      expect(readOwnTextFileSync(state, { ...WINDOWS, profile })).toBeNull();
+      expect(() => writePrivateFileSync(state, 'changed')).toThrow(PrivateFolderError);
+      expect(fs.readFileSync(state, 'utf8')).toBe('{}');
+      expect(warnings(FOREIGN_EVENT)).toHaveLength(1);
     });
 
     it('writes no marker, and walks again at the next launch, when it can’t change the list of the user’s own entry that grants another account', async () => {
@@ -12524,7 +12698,8 @@ describe('restrictToOwnerOnWindows', () => {
       const list = `D:PAI(A;;FA;;;${USER})(A;;FR;;;BU)`;
       windowsTools({ owners: { [mine]: { sddl: `O:${USER}G:${USER}${list}` } }, lists: { [mine]: list }, restoreFailsFor: mine });
 
-      await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+      await expect(restrictHomeOutsideProfile(linked, { ...WINDOWS, profile })).rejects.toMatchObject({ refusal: 'access-list' });
+      expect(startRefusalOfHome(linked)).toMatchObject({ refusal: 'access-list' });
 
       expect(warnings('private_files_left_a_grant_to_another_account_on_an_entry_an_administrator_owns')).toEqual([]);
       expect(warnings(INCOMPLETE)).toHaveLength(1);
@@ -12566,7 +12741,8 @@ describe('restrictToOwnerOnWindows', () => {
       const list = `D:AI(A;;0x1200a9;;;${ANOTHER_ACCOUNT})(A;ID;FA;;;${USER})`;
       windowsTools({ owners: { [env]: { sddl: `O:${USER}G:${USER}${list}` } }, lists: { [env]: list }, restoreFailsFor: env });
 
-      await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+      await expect(restrictHomeOutsideProfile(linked, { ...WINDOWS, profile })).rejects.toMatchObject({ refusal: 'access-list' });
+      expect(startRefusalOfHome(linked)).toMatchObject({ refusal: 'access-list' });
 
       expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(false);
       expect(warnings(INCOMPLETE)).toHaveLength(1);
@@ -12640,10 +12816,11 @@ describe('restrictToOwnerOnWindows', () => {
       execFile.mockImplementation((cmd: string, args: string[], opts: { env?: Record<string, string> }, cb: (err: Error | null) => void) =>
         cmd === POWERSHELL && ownerReadPaths(opts.env)?.includes(env) ? cb(new Error('powershell failed')) : answer(cmd, args, opts, cb));
 
-      await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+      await expect(restrictHomeOutsideProfile(linked, { ...WINDOWS, profile })).rejects.toMatchObject({ refusal: 'access-list' });
+      expect(startRefusalOfHome(linked)).toMatchObject({ refusal: 'access-list' });
 
-      expect(() => readOwnTextFileSync(path.join(linked, '.env'), WINDOWS)).toThrow(OwnerUnread);
-      expect(warnings('private_files_could_not_read_the_owner_of_a_file_in_a_home')).toHaveLength(1);
+      expect(readOwnTextFileSync(path.join(linked, '.env'), WINDOWS)).toBeNull();
+      expect(warnings('private_files_could_not_read_the_owner_of_a_file_in_a_home')).toHaveLength(0);
       expect(warnings(INCOMPLETE)).toHaveLength(1);
       expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(false);
     });
@@ -12730,7 +12907,7 @@ describe('restrictToOwnerOnWindows', () => {
     /* On a large home, the owner read of everything outside uv can outlast
      * the start's wait for the verdict on uv, which the walk has made by
      * then. */
-    it('settles the start’s wait for the verdict on uv right after the uv step, while the owner read of the rest of the home still runs', async () => {
+    it('holds the start while the owner read of the rest of the home still runs', async () => {
       write(path.join(real, 'uv', 'tools', 'cowork-server', 'lib', 'site.py'), 0o600, 'import os');
       const db = write(path.join(real, 'cowork.db'), 0o600);
       windowsTools();
@@ -12749,7 +12926,7 @@ describe('restrictToOwnerOnWindows', () => {
 
       const walk = restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
       await started;
-      expect(await toolEnvironmentRefusal(linked, { ...WINDOWS, limitMs: 50 })).toBeNull();
+      expect(await toolEnvironmentRefusal(linked, { ...WINDOWS, limitMs: 50 })).toMatchObject({ refusal: 'tool-environment-unchecked' });
       expect(fs.existsSync(path.join(real, 'uv'))).toBe(true);
       finishOwnerRead!();
       await walk;
@@ -12766,13 +12943,13 @@ describe('restrictToOwnerOnWindows', () => {
         windowsTools();
         control.readdirFails = new Map([[real, 'EIO']]);
       }],
-    ])('lets the sidecar’s start go on at once from a uv the walk never judged when %s, and warns that uv stays unjudged', async (_case, arrange) => {
+    ])('refuses startup from an unchecked uv when %s', async (_case, arrange) => {
       write(path.join(real, 'uv', 'tools', 'cowork-server', 'lib', 'site.py'), 0o600, 'import os');
       arrange();
 
       await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile }).catch(() => undefined);
 
-      expect(await toolEnvironmentRefusal(linked, { ...WINDOWS, limitMs: 50 })).toBeNull();
+      expect(await toolEnvironmentRefusal(linked, { ...WINDOWS, limitMs: 50 })).toMatchObject({ refusal: 'access-list' });
       expect(warnings('private_files_kept_a_tool_environment_it_could_not_read_all_of').map(([, , , , fields]) => fields)).toEqual([{ entry: 'uv' }]);
       expect(fs.existsSync(path.join(real, 'uv'))).toBe(true);
       expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(false);
@@ -12858,11 +13035,13 @@ describe('restrictToOwnerOnWindows', () => {
       expect(ownerReads.flat().filter((entry) => entry.startsWith(`${coding}${path.sep}`))).toEqual([]);
     });
 
-    it('refuses the home for what another account left at the store roots before it reads the owners below coding/, under the home and an account root alike, and names what it finds there too', async () => {
+    it('checks the store roots without reading owners below coding/ under a home, account or organization', async () => {
       const theirs = write(path.join(real, 'files', 'upload.txt'), 0o666, 'planted');
       const checkout = write(path.join(real, 'coding', 'task-1', 'repo', 'README.md'), 0o600);
       const inAccountRoot = write(path.join(real, 'accounts', 'a', 'coding', 'task-2', 'README.md'), 0o600);
-      windowsTools({ owners: { [theirs]: ANOTHER_ACCOUNT, [inAccountRoot]: ANOTHER_ACCOUNT } });
+      const inOrg = write(path.join(real, 'accounts', 'a', 'orgs', 'org', 'CODING', 'task', 'README.md'), 0o600);
+      const inTask = write(path.join(real, 'accounts', 'a', 'orgs', 'org', 'projects', 'project', '.claude-mindshub', 'tasks', 'task', 'README.md'), 0o600);
+      windowsTools({ owners: { [theirs]: ANOTHER_ACCOUNT, [inAccountRoot]: ANOTHER_ACCOUNT, [inOrg]: ANOTHER_ACCOUNT, [inTask]: ANOTHER_ACCOUNT } });
       const answer = execFile.getMockImplementation()!;
       const refusedBeforeCheckouts: boolean[] = [];
       execFile.mockImplementation((cmd: string, args: string[], opts: { env?: Record<string, string> }, cb: (err: Error | null, stdout?: string) => void) => {
@@ -12873,12 +13052,13 @@ describe('restrictToOwnerOnWindows', () => {
 
       const refused = await refusalOf(restrictHomeOutsideProfile(linked, { ...WINDOWS, profile }));
 
-      expect(refusedBeforeCheckouts).toEqual([true, true]);
+      expect(refusedBeforeCheckouts).toEqual([]);
+      for (const file of [inOrg, inTask]) expect(ownerReads.flat()).not.toContain(file);
       // The owner read of the store roots reads each checkouts folder itself, and nothing below it.
       const storeRoots = ownerReads.find((paths) => paths.includes(theirs))!;
       expect(storeRoots).toEqual(expect.arrayContaining([path.join(real, 'coding'), path.join(real, 'accounts', 'a', 'coding')]));
       expect(storeRoots.filter((entry) => entry.includes(`${path.sep}coding${path.sep}`))).toEqual([]);
-      expect(refused).toMatchObject({ refusal: 'another-owner-in-home', named: { entries: [theirs, inAccountRoot], count: 2 } });
+      expect(refused).toMatchObject({ refusal: 'another-owner-in-home', named: { entries: [theirs], count: 1 } });
       expect(fs.readFileSync(theirs, 'utf8')).toBe('planted');
       expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(false);
     });
@@ -12943,13 +13123,15 @@ describe('restrictToOwnerOnWindows', () => {
      * time limit does. The file may be the user's own, so it is neither read
      * nor taken for no file: a reader takes it as none, and a write that
      * merges into it writes nothing. */
-    it('throws OwnerUnread for a file whose owner read fails while PowerShell runs, once per launch, and says so', () => {
+    it('retries transient owner failures without disabling checks for the rest of the launch', () => {
       const file = write(path.join(real, 'refresh-token.dat'), 0o600, 'mine');
       windowsTools({ ownerReadFails: true });
 
       expect(() => read(file)).toThrow(OwnerUnread);
       expect(() => read(file)).toThrow(OwnerUnread);
-      expect(ownerReads).toHaveLength(1);
+      expect(ownerReads).toHaveLength(2);
+      windowsTools();
+      expect(read(file)).toBe('mine');
       expect(warnings(UNREAD)).toHaveLength(2);
       expect(warnings(USED_AS_IT_IS)).toEqual([]);
     });
@@ -13002,11 +13184,11 @@ describe('restrictToOwnerOnWindows', () => {
      * home is used as it is, and the next boot step still gives the home its
      * list and its walk. A module of its own, as the case it must not reach
      * holds for the rest of the process. */
-    it('keeps a file unread, and the home’s list to come, when the owner read and the language-mode question both run past their time limit', async () => {
+    it.each([{ powershellTimesOut: true }, { powershellBusy: true }])('keeps a file unread and retries after a transient owner read and diagnostic failure (%o)', async (fault) => {
       vi.resetModules();
       const files = await import('./private-files');
       const file = write(path.join(real, 'refresh-token.dat'), 0o600, 'mine');
-      windowsTools({ powershellTimesOut: true });
+      windowsTools(fault);
 
       expect(() => files.readOwnTextFileSync(file, { ...WINDOWS, profile })).toThrow(files.OwnerUnread);
 
@@ -13071,6 +13253,29 @@ describe('writeEnvFileAtomic', () => {
     target = path.join(dir, '.env');
   });
 
+  it.each(['private', 'settings'])('cleans up a partial %s write without touching the previous file', async (writer) => {
+    const old = write(path.join(dir, 'preferences'), 0o600, 'previous');
+    control.failPartialWrite = true;
+    if (writer === 'private') expect(() => writePrivateFileSync(old, 'replacement')).toThrow('disk full');
+    else await expect(writeEnvFileAtomic(old, 'replacement')).rejects.toThrow('disk full');
+    expect(fs.readFileSync(old, 'utf8')).toBe('previous');
+    expect(fs.readdirSync(dir)).toEqual(['preferences']);
+  });
+
+  it.each(['private', 'settings'])('does not truncate or unlink a pre-existing %s temporary name', async (writer) => {
+    control.onOpenSync = (entry, phase) => {
+      if (phase === 'before' && entry.startsWith(target + '.')) {
+        control.onOpenSync = null;
+        fs.writeFileSync(entry, 'already there');
+      }
+    };
+    if (writer === 'private') expect(() => writePrivateFileSync(target, 'replacement')).toThrow(/EEXIST/);
+    else await expect(writeEnvFileAtomic(target, 'replacement')).rejects.toMatchObject({ code: 'EEXIST' });
+    const names = fs.readdirSync(dir);
+    expect(names).toHaveLength(1);
+    expect(fs.readFileSync(path.join(dir, names[0]), 'utf8')).toBe('already there');
+  });
+
   it('writes content to a fresh path and leaves no temp file behind', async () => {
     await writeEnvFileAtomic(target, 'ANTON_MINDS_API_KEY=mdb_abc\n');
     expect(fs.readFileSync(target, 'utf-8')).toBe('ANTON_MINDS_API_KEY=mdb_abc\n');
@@ -13133,5 +13338,37 @@ describe('writeEnvFileAtomic', () => {
     expect(fs.existsSync(stale)).toBe(false);
     expect(fs.existsSync(fresh)).toBe(true);
     expect(fs.readFileSync(target, 'utf-8')).toBe('K=v\n');
+  });
+});
+
+describe('private voice files', () => {
+  const parts = ['memory', 'voice_v2'];
+
+  it('creates the registry and appends only to a private log', () => {
+    folder(home, 0o700);
+    const registry = checkedHomeFile(home, parts, 'desktops.json', true)!;
+    writePrivateFileSync(registry, '{}');
+    expect(readOwnTextFileSync(registry)).toBe('{}');
+    appendPrivateLog(home, parts, 'call.jsonl', 'one');
+    appendPrivateLog(home, parts, 'call.jsonl', 'two');
+    const log = path.join(home, ...parts, 'call.jsonl');
+    expect(fs.readFileSync(log, 'utf8')).toBe('onetwo');
+    if (process.platform !== 'win32') expect(modeOf(log)).toBe(0o600);
+  });
+
+  it.skipIf(process.platform === 'win32').each(['voice_calls', 'voice_v2'])('refuses redirected %s logs, registry and parents', (kind) => {
+    const dir = folder(path.join(home, 'memory', kind), 0o700);
+    const outside = write(path.join(root, 'outside'), 0o644, 'unchanged');
+    fs.symlinkSync(outside, path.join(dir, 'desktops.json'));
+    fs.linkSync(outside, path.join(dir, 'log.jsonl'));
+    const names = ['memory', kind];
+    expect(() => checkedHomeFile(home, names, 'desktops.json', false)).toThrow();
+    expect(() => checkedHomeFile(home, names, 'desktops.json', true)).toThrow();
+    expect(() => appendPrivateLog(home, names, 'log.jsonl', 'changed')).toThrow();
+    fs.renameSync(dir, dir + '-old');
+    fs.symlinkSync(root, dir);
+    expect(() => appendPrivateLog(home, names, 'outside', 'changed')).toThrow();
+    expect(fs.readFileSync(outside, 'utf8')).toBe('unchanged');
+    expect(modeOf(outside)).toBe(0o644);
   });
 });

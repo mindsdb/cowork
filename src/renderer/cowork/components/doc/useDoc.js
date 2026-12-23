@@ -19,9 +19,31 @@
 // changed (cowork-server docs/undo.py); an undo is a write of those, and its
 // answer's `undo` is the redo. One is sent only while what it would put back
 // still reads as that write left it (`undoStillApplies`), so it never takes
-// the agent's later change with it.
+// the agent's later change with it. `refuseStep(ops)`, when it answers true,
+// keeps a step from being sent (a block it would change is locked) and leaves
+// it on the stack.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { applyLocal, holdsEdit, newId, undoStillApplies } from './docModel';
+import { applyLocal, holdsEdit, newId, settleOps, undoStillApplies } from './docModel';
+
+/** @typedef {import('./docModel').Doc} Doc */
+/** @typedef {import('./docModel').DocOp} DocOp */
+/** @typedef {{ canEdit?: boolean, canAddressWithAgent?: boolean, exportFormats?: string[] }} DocCapabilities */
+/** @typedef {import('../artifact').ArtifactViewerArtifact & { htmlPath?: string }} DocCard */
+/** What docApi throws: the answer's status and the server's code beside the message.
+ * @typedef {Error & { status?: number, code?: string }} DocError */
+/** An edit waiting for its answer; `resolve` takes the server's, or null when it was dropped.
+ * @typedef {{
+ *   ops: DocOp[], tab?: string, kind?: string, unsure?: boolean,
+ *   resolve?: (res: { doc: Doc, undo?: DocOp[] } | null) => void,
+ * }} QueuedEdit */
+/** @typedef {{ ops: DocOp[], after: Doc }} UndoStep */
+/**
+ * @typedef {{
+ *   projectRef: string, artifactId: string, base: Doc | null, queue: QueuedEdit[], sending: boolean,
+ *   retry: { n: number, timer: ReturnType<typeof setTimeout> | null },
+ *   undo: UndoStep[], redo: UndoStep[], idle: ((value?: unknown) => void)[], hasCard?: boolean,
+ * }} DocRun
+ */
 
 const FLASH_MS = 1800;
 export const AGENT_ACTIVE_MS = 4000;
@@ -38,18 +60,21 @@ const UNDO_STEPS = 100;
 /** The server failed, or took too long to answer: the edit may have landed or not. */
 const outcomeUnknown = (e) => e?.code === 'timeout' || (typeof e?.status === 'number' && e.status >= 500);
 
-export function useDoc({ projectRef, artifactId, transport }) {
+/** The server's copy with the edits still waiting replayed on it. */
+const withQueue = (r) => r.queue.reduce((d, item) => applyLocal(d, item.ops, { tab: item.tab }) || d, r.base);
+
+export function useDoc({ projectRef, artifactId, transport, refuseStep }) {
   const { fetchDoc, followDoc, postDocOps } = transport;
-  const [doc, setDoc] = useState(null);
+  const [doc, setDoc] = useState(/** @type {Doc | null} */ (null));
   const [status, setStatus] = useState('loading');
-  const [error, setError] = useState(null);
-  const [capabilities, setCapabilities] = useState(null);
+  const [error, setError] = useState(/** @type {DocError | null} */ (null));
+  const [capabilities, setCapabilities] = useState(/** @type {DocCapabilities | null} */ (null));
   // The doc's artifact card: its rendered page (htmlPath) and publish state.
-  const [card, setCard] = useState(null);
+  const [card, setCard] = useState(/** @type {DocCard | null} */ (null));
   const [saving, setSaving] = useState(false);
   const [agentActive, setAgentActive] = useState(false);
   const [flash, setFlash] = useState({});
-  const [writeError, setWriteError] = useState(null);
+  const [writeError, setWriteError] = useState(/** @type {DocError | null} */ (null));
 
   const clientId = useMemo(() => newId('client_'), []);
   // One run per open doc (per run of the effect below): its server copy
@@ -57,15 +82,14 @@ export function useDoc({ projectRef, artifactId, transport }) {
   // that doc. Only the open run reaches the screen: every await checks it
   // still is, so an answer for the doc open before never lands on the next
   // one. An ended run still sends what it queued, to its own doc.
-  const run = useRef(null);
-  const agentTimer = useRef(null);
+  const run = useRef(/** @type {DocRun | null} */ (null));
+  const agentTimer = useRef(/** @type {ReturnType<typeof setTimeout> | null} */ (null));
+  const refuse = useRef(refuseStep);
+  useEffect(() => { refuse.current = refuseStep; });
 
   const rebase = useCallback(() => {
     const r = run.current;
-    let d = r?.base;
-    if (!d) return;
-    for (const item of r.queue) d = applyLocal(d, item.ops, { tab: item.tab }) || d;
-    setDoc(d);
+    if (r?.base) setDoc(withQueue(r));
   }, []);
 
   /** Read the doc into the open run; true once it has. */
@@ -99,7 +123,7 @@ export function useDoc({ projectRef, artifactId, transport }) {
     try {
       const res = await fetchDoc(r.projectRef, r.artifactId);
       if (r !== run.current || !res.card) return;
-      // A new card object resets the Share panel's state (usePublish), so
+      // A new card object resets the Share dialog's state (usePublish), so
       // only a changed link or modified flag replaces it.
       setCard((cur) => (cur && cur.publishedUrl === res.card.publishedUrl && cur.modified === res.card.modified
         ? cur : res.card));
@@ -256,10 +280,10 @@ export function useDoc({ projectRef, artifactId, transport }) {
 
   useEffect(() => {
     const r = artifactId
-      ? {
+      ? /** @type {DocRun} */ ({
         projectRef, artifactId, base: null, queue: [], sending: false, retry: { n: 0, timer: null },
         undo: [], redo: [], idle: [],
-      }
+      })
       : null;
     run.current = r;
     setDoc(null);
@@ -309,10 +333,12 @@ export function useDoc({ projectRef, artifactId, transport }) {
     };
   }, [projectRef, artifactId, clientId, load, rebase, flashBlocks, followDoc, retryNow, reloadCard]);
 
-  /** Apply ops: locally now when the op allows it, on the server always. */
-  const apply = useCallback((ops, { tab, kind } = {}) => new Promise((resolve) => {
+  /** Apply ops: locally now when the op allows it, on the server always. A `set` may be a function (settleOps). */
+  const apply = useCallback((asked, { tab, kind } = {}) => new Promise((resolve) => {
     const r = run.current;
-    if (!ops?.length || !r?.base) { resolve(null); return; }
+    if (!asked?.length || !r?.base) { resolve(null); return; }
+    const ops = asked.some((op) => typeof op.set === 'function') ? settleOps(withQueue(r), asked, { tab }) : asked;
+    if (!ops.length) { resolve(null); return; }
     r.queue.push({ ops, tab, kind, resolve });
     rebase();
     pump(r);
@@ -321,15 +347,19 @@ export function useDoc({ projectRef, artifactId, transport }) {
   /**
    * Undo (or redo) the person's last step: once every edit already typed has
    * its answer, so the step undone is the newest. Resolves 'done', 'none'
-   * (nothing to undo) or 'changed' (it has changed since; the step is dropped).
+   * (nothing to undo), 'changed' (it has changed since; the step is dropped)
+   * or 'locked' (refuseStep refused it; the step stays).
    */
   const step = useCallback(async (kind) => {
     const r = run.current;
     if (!r) return 'none';
     if (r.queue.length || r.sending) await new Promise((done) => r.idle.push(done));
     if (r !== run.current) return 'none';
-    const entry = (kind === 'undo' ? r.undo : r.redo).pop();
+    const stack = kind === 'undo' ? r.undo : r.redo;
+    const entry = stack.at(-1);
     if (!entry) return 'none';
+    if (refuse.current?.(entry.ops)) return 'locked';
+    stack.pop();
     if (!undoStillApplies(r.base, entry)) return 'changed';
     await apply(entry.ops, { kind });
     return 'done';

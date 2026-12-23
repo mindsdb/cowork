@@ -24,7 +24,7 @@ vi.mock('../../api', () => ({
   fetchRecommendedModels: vi.fn(async () => ({})),
   testProviders: mocks.testProviders,
 }));
-vi.mock('../../lib/analytics', () => ({ resetDeviceIdentity: vi.fn(), trackBillingOpened: vi.fn() }));
+vi.mock('../../lib/analytics', () => ({ trackSettingsOpened: vi.fn(), trackSettingsSectionViewed: vi.fn(), trackSettingsChanged: vi.fn(), resetDeviceIdentity: vi.fn(), trackBillingOpened: vi.fn() }));
 vi.mock('../ChannelsView', () => ({ default: () => <div>Channels</div> }));
 
 import SettingsView from './SettingsView';

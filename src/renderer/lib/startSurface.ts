@@ -31,9 +31,10 @@ export const UPGRADE_PLACEMENTS = Object.freeze([
   'usage_panel',
   'code_composer',
   'compare',
+  'home',
+  'account_row',
+  'user_menu',
 ] as const);
-
-export type UpgradePlacement = (typeof UPGRADE_PLACEMENTS)[number];
 
 /** The start surface of an upgrade offered at `placement` in Cowork, or null
  *  for a placement outside UPGRADE_PLACEMENTS or a value the subscription

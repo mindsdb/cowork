@@ -166,7 +166,8 @@
       "addFunds": "Agregar fondos",
       "setUpAutoTopUp": "Configurar recarga automática",
       "manageAutoTopUp": "Gestionar recarga automática",
-      "updatePaymentMethod": "Actualizar método de pago"
+      "updatePaymentMethod": "Actualizar método de pago",
+      "turnOnBalanceUse": "Activar uso del saldo"
     },
     "free": {
       "title": "Cupo gratuito",
@@ -209,6 +210,8 @@
       "spentDate": "de crédito gastado {date}",
       "spentThisPeriod": "de crédito gastado en este período",
       "notOwner": "Solo el responsable de facturación de tu organización puede agregar fondos o cambiar la recarga automática.",
+      "askAdmin": "Pide a un administrador de tu organización que agregue fondos.",
+      "autoTopUpYouCan": "También puedes configurar la recarga automática.",
       "emptyMobile": "Tu saldo está vacío. Los modelos de pago no están disponibles."
     },
     "signIn": {
@@ -231,14 +234,18 @@
       "ending": "Por terminar",
       "pastDue": "Pago fallido",
       "pastDueBody": "No pudimos renovar tu plan. Actualiza tu tarjeta en Administrar para conservarlo.",
-      "windowName": "{window, select, 7d {Límite semanal} other {Límite de 5 horas}}",
+      "windowName": "{window, select, 7d {Límite semanal} other {Límite de sesión}}",
       "windowLeft": "Queda {percent}",
       "windowLeftMore": "Queda {percent} · Más disponible a las {time}",
       "windowUsedUp": "Agotado",
       "windowUsedUpMore": "Agotado · Más disponible a las {time}",
-      "windowMeterLabel": "{window, select, 7d {Límite semanal restante} other {Límite de 5 horas restante}}",
-      "afterCap": "Pasado cualquiera de los límites, las tareas continúan con tu saldo a tarifas de API, o se pausan hasta que haya más disponible.",
-      "refresh": "Ambos límites se renuevan de forma continua: el uso deja de contar 5 horas, o 7 días, después de producirse.",
+      "windowPaused": "{window, select, 7d {En pausa · A la espera del límite semanal} other {En pausa · A la espera del límite de sesión}}",
+      "windowMeterLabel": "{window, select, 7d {Límite semanal restante} other {Límite de sesión restante}}",
+      "afterCap": "Al llegar a un límite, las tareas continúan con tu saldo a tarifas de API, o se pausan hasta que haya más disponible.",
+      "afterCapIfOn": "Al llegar a un límite, las tareas se pausan hasta que haya más disponible, salvo que hayas activado el uso del saldo en Facturación, que las mantiene a tarifas de API.",
+      "afterCapBalanceOff": "Al llegar a un límite, las tareas se pausan hasta que haya más disponible. Activa el uso del saldo en Facturación para mantenerlas a tarifas de API.",
+      "afterCapBalanceOffMember": "Al llegar a un límite, las tareas se pausan hasta que haya más disponible. Pide a un propietario de tu organización que active el uso del saldo.",
+      "refresh": "{windows, select, 5h {El límite de sesión cuenta lo que usaste en las últimas 5 horas. No se reinicia en un día fijo.} 7d {El límite semanal cuenta lo que usaste en los últimos 7 días. No se reinicia en un día fijo.} other {El límite de sesión cuenta lo que usaste en las últimas 5 horas, y el semanal, en los últimos 7 días. Ninguno se reinicia en un día fijo.}}",
       "upgrade": "{tier, select, plus {Obtener Plus} pro {Mejorar a Pro} other {Mejorar plan}}",
       "manage": "Administrar"
     }

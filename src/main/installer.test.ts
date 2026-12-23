@@ -520,6 +520,17 @@ describe('installer startup gate', () => {
     expect(cp.execFile).not.toHaveBeenCalled();
   });
 
+  it.each(['home', 'uv'])('runs no installer commands when the %s check failed', async (failed) => {
+    const refusal = new Error('Check the permissions on this folder');
+    if (failed === 'home') toolVerdict.home = refusal;
+    else toolVerdict.refusal = Promise.resolve(refusal);
+    const { win, errors } = fakeWindow();
+    await expect(runInstaller(win)).resolves.toBe(false);
+    expect(errors).toContain(refusal.message);
+    expect(cp.execFile).not.toHaveBeenCalled();
+    expect(cp.spawn).not.toHaveBeenCalled();
+  });
+
   it('never looks at a uv the verdict refuses, and reports it installed, so the sidecar’s start says why it won’t start', async () => {
     toolVerdict.refusal = Promise.resolve(new Error('Another account could change /home/u/.cowork/uv'));
 

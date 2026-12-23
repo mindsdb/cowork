@@ -21,7 +21,7 @@ import {
   INLINE_SANDBOX,
   clampInlineHeight,
 } from './ArtifactInlinePreview';
-import { PREVIEW_PARENT_SOURCE } from './usePreviewView';
+import { PREVIEW_PARENT_SOURCE, previewThemeVars } from './usePreviewView';
 import { widgetsOnScreen } from '../../lib/voice/screenWidgets';
 
 const artifact = {
@@ -44,6 +44,16 @@ const setInView = (inView) => act(() => {
 });
 
 const frame = () => screen.getByTitle('Revenue by month');
+// The frame is in the DOM before the effects of the render that put it there
+// have run, and the listeners the tests message attach in those. React
+// queues that flush on setImmediate; under load, waitFor's own setTimeout
+// drain can settle first, so a message sent straight after went unheard (a
+// flake on slow CI runners). Immediates run in order, so one more turn means
+// the frame is listening.
+const frameShown = async () => {
+  await waitFor(() => expect(frame()).toBeInTheDocument());
+  await new Promise((resolve) => { setImmediate(resolve); });
+};
 const box = () => screen.getByTestId('artifact-inline-preview');
 const fromWindow = (source, data) => act(() => {
   window.dispatchEvent(new MessageEvent('message', { data, source }));
@@ -60,6 +70,17 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   delete document.body.dataset.theme;
+});
+
+describe('previewThemeVars', () => {
+  it("names the host's tokens, leaving out any it does not set", () => {
+    const tokens = { '--bg': ' #fafafa ', '--surface': '#fff', '--ink': '#111', '--ink-3': '#777', '--line': '#ddd', '--accent': '#d43f1e', '--card-radius': '12px', '--font-body': 'Inter, sans-serif' };
+    expect(previewThemeVars({ getPropertyValue: (name) => tokens[name] ?? '' })).toEqual({
+      bg: '#fafafa', surface: '#fff', text: '#111', muted: '#777', border: '#ddd', accent: '#d43f1e', radius: '12px', font: 'Inter, sans-serif',
+    });
+    expect(previewThemeVars({ getPropertyValue: (name) => (name === '--accent' ? '#123456' : '') })).toEqual({ accent: '#123456' });
+    expect(previewThemeVars(null)).toEqual({});
+  });
 });
 
 describe('clampInlineHeight', () => {
@@ -85,7 +106,7 @@ describe('ArtifactInlinePreview', () => {
     expect(screen.queryByTitle('Revenue by month')).toBeNull();
 
     setInView(true);
-    await waitFor(() => expect(frame()).toBeInTheDocument());
+    await frameShown();
     expect(loadHtmlPreview).toHaveBeenCalledTimes(1);
     expect(loadHtmlPreview.mock.calls[0][0]).toMatchObject({
       artifact,
@@ -95,10 +116,18 @@ describe('ArtifactInlinePreview', () => {
     });
   });
 
+  it('mounts the frame with the name the loader registered for it', async () => {
+    loadHtmlPreview.mockResolvedValue({ kind: 'static', url: '', doc: '<p>chart</p>', frameName: 'cowork-artifact-frame-1', port: null, expiresAt: null });
+    render(<ArtifactInlinePreview artifact={artifact} title="Revenue by month" />);
+    setInView(true);
+    await frameShown();
+    expect(frame().getAttribute('name')).toBe('cowork-artifact-frame-1');
+  });
+
   it('frames the page with scripts only: no same-origin, popups, forms or modals', async () => {
     render(<ArtifactInlinePreview artifact={artifact} title={artifact.title} />);
     setInView(true);
-    await waitFor(() => expect(frame()).toBeInTheDocument());
+    await frameShown();
     expect(INLINE_SANDBOX).toBe('allow-scripts');
     expect(frame().getAttribute('sandbox')).toBe('allow-scripts');
     expect(frame().getAttribute('srcdoc')).toBe('<p>chart</p>');
@@ -115,7 +144,7 @@ describe('ArtifactInlinePreview', () => {
   it('tells the page the theme on load and again when the app theme changes', async () => {
     render(<ArtifactInlinePreview artifact={artifact} title={artifact.title} />);
     setInView(true);
-    await waitFor(() => expect(frame()).toBeInTheDocument());
+    await frameShown();
     const post = vi.spyOn(frame().contentWindow, 'postMessage');
 
     fireEvent.load(frame());
@@ -126,10 +155,36 @@ describe('ArtifactInlinePreview', () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith({ source: 'anton-preview-parent', type: 'theme', mode: 'dark' }, '*'));
   });
 
+  // ENG-5738: a widget matches the host from these, as `--host-<name>`.
+  it("sends the host's look with the theme, and again when a skin or custom theme changes it", async () => {
+    document.body.style.setProperty('--accent', '#d43f1e');
+    document.body.style.setProperty('--surface', '#ffffff');
+    try {
+      render(<ArtifactInlinePreview artifact={artifact} title={artifact.title} />);
+      setInView(true);
+      await frameShown();
+      const post = vi.spyOn(frame().contentWindow, 'postMessage');
+
+      fireEvent.load(frame());
+      expect(post).toHaveBeenCalledWith({
+        source: PREVIEW_PARENT_SOURCE, type: 'theme', mode: 'light', vars: { accent: '#d43f1e', surface: '#ffffff' },
+      }, '*');
+
+      post.mockClear();
+      await act(async () => { document.body.style.setProperty('--accent', '#112233'); });
+      await waitFor(() => expect(post).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'theme', mode: 'light', vars: { accent: '#112233', surface: '#ffffff' } }), '*',
+      ));
+    } finally {
+      document.body.style.removeProperty('--accent');
+      document.body.style.removeProperty('--surface');
+    }
+  });
+
   it('grows to the height its own page reports, clamped', async () => {
     render(<ArtifactInlinePreview artifact={artifact} title={artifact.title} />);
     setInView(true);
-    await waitFor(() => expect(frame()).toBeInTheDocument());
+    await frameShown();
     expect(box().style.height).toBe(`${INLINE_MIN_HEIGHT}px`);
 
     const own = frame().contentWindow;
@@ -143,7 +198,7 @@ describe('ArtifactInlinePreview', () => {
   it('ignores a size report from any window but its own frame', async () => {
     render(<ArtifactInlinePreview artifact={artifact} title={artifact.title} />);
     setInView(true);
-    await waitFor(() => expect(frame()).toBeInTheDocument());
+    await frameShown();
 
     fromWindow(window, { source: 'anton-preview', type: 'size', height: 160, content: 500 });
     fromWindow(null, { source: 'anton-preview', type: 'size', height: 160, content: 500 });
@@ -155,7 +210,7 @@ describe('ArtifactInlinePreview', () => {
   it('unmounts far from the viewport, keeps its height, and reuses the page on return', async () => {
     render(<ArtifactInlinePreview artifact={artifact} title={artifact.title} />);
     setInView(true);
-    await waitFor(() => expect(frame()).toBeInTheDocument());
+    await frameShown();
     fromWindow(frame().contentWindow, { source: 'anton-preview', type: 'size', height: 160, content: 400 });
 
     setInView(false);
@@ -163,15 +218,39 @@ describe('ArtifactInlinePreview', () => {
     expect(box().style.height).toBe('400px');
 
     setInView(true);
-    await waitFor(() => expect(frame()).toBeInTheDocument());
+    await frameShown();
     expect(loadHtmlPreview).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for a preview listener link again on return, once it is a minute old', async () => {
+    const url = 'http://a1b2.localhost:41000/_t/v1.x.y/index.html';
+    loadHtmlPreview.mockResolvedValue({ kind: 'static', url, doc: '', port: null, expiresAt: null });
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    try {
+      render(<ArtifactInlinePreview artifact={artifact} title={artifact.title} />);
+      setInView(true);
+      await frameShown();
+
+      setInView(false);
+      now.mockReturnValue(1_059_000);
+      setInView(true);
+      await frameShown();
+      expect(loadHtmlPreview).toHaveBeenCalledTimes(1);
+
+      setInView(false);
+      now.mockReturnValue(1_060_000);
+      setInView(true);
+      await waitFor(() => expect(loadHtmlPreview).toHaveBeenCalledTimes(2));
+    } finally {
+      now.mockRestore();
+    }
   });
 
   it('hands up where the user is in its own page, for Preview to open on', async () => {
     const onView = vi.fn();
     render(<ArtifactInlinePreview artifact={artifact} title={artifact.title} onView={onView} />);
     setInView(true);
-    await waitFor(() => expect(frame()).toBeInTheDocument());
+    await frameShown();
     const view = { source: 'anton-preview', type: 'view', hash: '#slide-3', scrollX: 0, scrollY: 40, inputs: [{ type: 'key', key: 'ArrowRight' }] };
     fromWindow(window, view);
     expect(onView).not.toHaveBeenCalledWith(expect.objectContaining({ hash: '#slide-3' }));
@@ -197,7 +276,7 @@ describe('ArtifactInlinePreview on screen for the voice operator', () => {
     const { unmount } = render(<ArtifactInlinePreview artifact={widget} title={widget.title} onSubmit={vi.fn()} />);
     expect(widgetsOnScreen()).toEqual([]);
     setInView(true);
-    await screen.findByTitle('Revenue by month');
+    await frameShown();
     expect(widgetsOnScreen()).toEqual([
       expect.objectContaining({ title: 'Revenue by month', display: 'widget', excerpt: 'chart', submittable: true }),
     ]);
@@ -208,7 +287,7 @@ describe('ArtifactInlinePreview on screen for the voice operator', () => {
   it('leaves out a frame showing an earlier revision', async () => {
     render(<ArtifactInlinePreview artifact={artifact} title={artifact.title} revisionId="rev-1" />);
     setInView(true);
-    await screen.findByTitle('Revenue by month');
+    await frameShown();
     expect(widgetsOnScreen()).toEqual([]);
   });
 });

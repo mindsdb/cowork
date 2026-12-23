@@ -1,5 +1,5 @@
 import { diagnostic } from '../shared/diagnostics';
-import { app, type BrowserWindow } from 'electron';
+import { app, ipcMain, type BrowserWindow } from 'electron';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { IPC } from '../shared/ipc-channels';
@@ -185,8 +185,8 @@ function markBootInstallAttempt(snapshot: ShellUpdateSnapshot): boolean {
 
 function clearEvidence(): void {
   lastEvidenceVersion = null;
-  try { fs.unlinkSync(evidencePath()); } catch (error: any) {
-    if (error?.code !== 'ENOENT') diagnostic("main.shell-auto-update-runtime", "WARNING", "shell_updater_could_not_clear_target_evidence", '[shell-updater] could not clear target evidence:', error);
+  try { fs.unlinkSync(evidencePath()); } catch (error) {
+    if ((error as NodeJS.ErrnoException | null)?.code !== 'ENOENT') diagnostic("main.shell-auto-update-runtime", "WARNING", "shell_updater_could_not_clear_target_evidence", '[shell-updater] could not clear target evidence:', error);
   }
 }
 
@@ -231,7 +231,7 @@ export function configureShellAutoUpdate(options: {
   timings?: { bootInstallWindowMs?: number; installLaunchWindowMs?: number };
 }): ShellUpdateSnapshot {
   bootInstallWindowMs = options.timings?.bootInstallWindowMs ?? DEFAULT_BOOT_INSTALL_WINDOW_MS;
-  let buildKind: string | null = null;
+  let buildKind: string | null;
   try { buildKind = buildKindStrict(); } catch { buildKind = null; }
   const feed = resolveShellUpdateFeed(buildKind, process.platform);
   const mode = options.getMode();
@@ -381,8 +381,17 @@ async function stopServerForInstall(): Promise<void> {
  *  quitting within the launch window, the sidecar is started again and the
  *  install is re-armed, so the app the user still has open keeps its backend. */
 export async function installShellAutoUpdate(source: ShellInstallSource = 'user'): Promise<boolean> {
+  return (await queueShellInstall(source, false)) === true;
+}
+
+async function queueShellInstall(source: ShellInstallSource, checkTasks: boolean): Promise<RestartRequestResult> {
   if (!controller) return false;
   return withUpdateMaintenance(() => withServerMaintenance(async () => {
+    // Another apply may have held either queue since the first count.
+    if (checkTasks) {
+      const runningTasks = await countRunningTasks();
+      if (runningTasks === null || runningTasks > 0) return { confirm: true, runningTasks };
+    }
     const active = controller;
     if (!active?.beginInstall(source)) return false;
     const wasRunning = isServerRunning();
@@ -432,11 +441,10 @@ export async function requestShellInstall(options: { force?: boolean } = {}): Pr
     const runningTasks = await countRunningTasks();
     if (runningTasks === null || runningTasks > 0) return { confirm: true, runningTasks };
   }
-  return installShellAutoUpdate();
+  return queueShellInstall('user', !options.force);
 }
 
 export function registerShellAutoUpdateHandlers(): void {
-  const { ipcMain } = require('electron');
   ipcMain.handle(IPC.SHELL_UPDATE_GET, () => getShellAutoUpdateSnapshot());
   ipcMain.handle(IPC.SHELL_UPDATE_CHECK, () => checkShellAutoUpdate('manual'));
   ipcMain.handle(IPC.SHELL_UPDATE_DOWNLOAD, () => downloadShellAutoUpdate());

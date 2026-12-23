@@ -1,7 +1,8 @@
-import { describe, expect, it, vi } from 'vitest';
-import { readGalleryManifest, fetchGalleryManifest, galleryManifestUrl } from './galleryManifest';
-import { filterGallery, matchesQuery, ALL_CATEGORIES } from './galleryFilter';
-import { startsNow, galleryOffered, opensByItself, readGallerySettled, markGallerySettled, runMinutes, firstRunPreviewRequested, takeFirstRunPreview, clearFirstRunPreview } from './galleryRules';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readGalleryManifest, fetchGalleryManifest, galleryManifestUrl, GALLERY_MANIFEST_TIMEOUT_MS } from './galleryManifest';
+import { filterGallery, finishedEntries, listUseCases, matchesQuery, sampleEntries, ALL_CATEGORIES } from './galleryFilter';
+import { TASK_MODES } from '../taskmodes/taskModes';
+import { startsNow, galleryOffered, forgetGallerySettled, runMinutes } from './galleryRules';
 
 const CONSOLE = 'https://console.example.test';
 const LIST_URL = `${CONSOLE}/gallery-examples/manifest.json`;
@@ -150,7 +151,7 @@ describe('fetchGalleryManifest', () => {
   it('reads the list from the console without credentials', async () => {
     const fetchImpl = respond(RAW);
     const result = await fetchGalleryManifest(`${CONSOLE}/`, fetchImpl);
-    expect(fetchImpl).toHaveBeenCalledWith(LIST_URL, { credentials: 'omit', cache: 'no-cache' });
+    expect(fetchImpl).toHaveBeenCalledWith(LIST_URL, expect.objectContaining({ credentials: 'omit', cache: 'no-cache' }));
     expect(result.manifest.entries).toHaveLength(3);
   });
 
@@ -162,6 +163,48 @@ describe('fetchGalleryManifest', () => {
     ['empty', respond({ ...RAW, entries: [] })],
   ])('names the failure: %s', async (failure, fetchImpl) => {
     expect(await fetchGalleryManifest(CONSOLE, fetchImpl)).toEqual({ failure });
+  });
+
+  describe('a read that takes too long', () => {
+    // A fetch that answers only when it is aborted, as the browser's does.
+    const hanging = () => vi.fn((url, { signal }) => new Promise((resolve, reject) => {
+      signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+    }));
+    afterEach(() => vi.useRealTimers());
+
+    it('gives up after the time limit and names it a network failure', async () => {
+      vi.useFakeTimers();
+      const read = fetchGalleryManifest(CONSOLE, hanging());
+      let settled = false;
+      read.then(() => { settled = true; });
+      await vi.advanceTimersByTimeAsync(GALLERY_MANIFEST_TIMEOUT_MS - 1);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await read).toEqual({ failure: 'network' });
+    });
+
+    it('gives up on a body that stops arriving', async () => {
+      vi.useFakeTimers();
+      const fetchImpl = vi.fn(async (url, { signal }) => ({
+        ok: true,
+        json: () => new Promise((resolve, reject) => {
+          signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+        }),
+      }));
+      const read = fetchGalleryManifest(CONSOLE, fetchImpl);
+      await vi.advanceTimersByTimeAsync(GALLERY_MANIFEST_TIMEOUT_MS);
+      expect(await read).toEqual({ failure: 'network' });
+    });
+
+    it('still reads a slow list that answers within the limit', async () => {
+      vi.useFakeTimers();
+      const fetchImpl = vi.fn(() => new Promise((resolve) => {
+        setTimeout(() => resolve({ ok: true, json: async () => RAW }), GALLERY_MANIFEST_TIMEOUT_MS - 1000);
+      }));
+      const read = fetchGalleryManifest(CONSOLE, fetchImpl);
+      await vi.advanceTimersByTimeAsync(GALLERY_MANIFEST_TIMEOUT_MS);
+      expect((await read).manifest.entries).toHaveLength(3);
+    });
   });
 
   it('builds the address from the console url', () => {
@@ -227,41 +270,6 @@ describe('galleryOffered', () => {
   });
 });
 
-describe('opensByItself', () => {
-  const base = { offered: true, hasManifest: true, tasksStatus: 'ready', taskCount: 0, settled: false };
-
-  it('opens for an account with no tasks yet', () => {
-    expect(opensByItself(base)).toBe(true);
-  });
-
-  it.each([
-    ['not offered here', { offered: false }],
-    ['no examples to show', { hasManifest: false }],
-    ['tasks still loading', { tasksStatus: 'loading' }],
-    ['the task list failed', { tasksStatus: 'failed' }],
-    ['the account has tasks', { taskCount: 2 }],
-    ['already folded or used', { settled: true }],
-  ])('stays shut when %s', (_name, over) => {
-    expect(opensByItself({ ...base, ...over })).toBe(false);
-  });
-});
-
-describe('gallery settled flag', () => {
-  it('is remembered', () => {
-    const store = new Map();
-    const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
-    expect(readGallerySettled(storage)).toBe(false);
-    markGallerySettled(storage);
-    expect(readGallerySettled(storage)).toBe(true);
-  });
-
-  it('reads as not settled when storage throws, and never throws itself', () => {
-    const storage = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } };
-    expect(readGallerySettled(storage)).toBe(false);
-    expect(() => markGallerySettled(storage)).not.toThrow();
-  });
-});
-
 describe('runMinutes', () => {
   it('rounds to whole minutes, never below one', () => {
     expect(runMinutes(20)).toBe(1);
@@ -270,43 +278,89 @@ describe('runMinutes', () => {
   });
 });
 
-describe('firstRunPreviewRequested', () => {
-  it.each([
-    ['?gallery=first-run', 'https://api-pr-cowork-1568.dev.mindshub.ai', true],
-    ['?x=1&gallery=first-run', 'https://api.staging.mindshub.ai', true],
-    ['?gallery=first-run', 'https://api.mindshub.ai', false],
-    ['?gallery=first-run', 'https://api.mindshub.ai/', false],
-    ['?gallery=other', 'https://api.staging.mindshub.ai', false],
-    ['', 'https://api.staging.mindshub.ai', false],
-  ])('%s on %s → %s', (search, apiBase, expected) => {
-    expect(firstRunPreviewRequested({ search, apiBase })).toBe(expected);
+describe('forgetGallerySettled', () => {
+  it('drops the flag the first-run opening kept, and never throws', () => {
+    const storage = { removeItem: vi.fn() };
+    forgetGallerySettled(storage);
+    expect(storage.removeItem).toHaveBeenCalledWith('anton.gallery.settled');
+    expect(() => forgetGallerySettled({ removeItem: () => { throw new Error('blocked'); } })).not.toThrow();
   });
 });
 
-describe('takeFirstRunPreview', () => {
-  const memory = () => {
-    const store = new Map();
-    return { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
-  };
-  const STAGING = 'https://api.staging.mindshub.ai';
+/* ENG-5106: a use case picked under New task's box opens the gallery on it,
+   listing its finished examples and the sample prompts the box used to offer. */
+describe('a use case in the gallery', () => {
+  const manifest = read();
+  const slides = TASK_MODES.find((m) => m.id === 'slides');
+  const spreadsheet = TASK_MODES.find((m) => m.id === 'spreadsheet');
 
-  it('remembers the request across the sign-in redirect, which drops the query, until it is shown', () => {
-    const storage = memory();
-    expect(takeFirstRunPreview({ search: '?gallery=first-run', apiBase: STAGING, storage })).toBe(true);
-    expect(takeFirstRunPreview({ search: '', apiBase: STAGING, storage })).toBe(true);
-    clearFirstRunPreview(storage);
-    expect(takeFirstRunPreview({ search: '', apiBase: STAGING, storage })).toBe(false);
+  it("lists a use case's sample prompts as cards that fill the box, under its name", () => {
+    const cards = sampleEntries('slides', manifest);
+    expect(cards.map((c) => c.sample)).toEqual(slides.samples);
+    expect(cards[0]).toMatchObject({ isSample: true, mode: slides, category: slides.chipLabel, title: slides.samples[0].label, thumbnail: null });
+    expect(sampleEntries('no-such-mode', manifest)).toEqual([]);
   });
 
-  it('never honours it against production, even if a request was kept', () => {
-    const storage = memory();
-    storage.setItem('anton.gallery.firstRunPreview', '1');
-    expect(takeFirstRunPreview({ search: '?gallery=first-run', apiBase: 'https://api.mindshub.ai', storage })).toBe(false);
+  it('leaves out a sample the console already shows as a finished example', () => {
+    const shown = manifest.entries.find((e) => e.mode.id === 'spreadsheet').sample;
+    const cards = sampleEntries('spreadsheet', manifest);
+    expect(cards.map((c) => c.sample)).not.toContain(shown);
+    expect(cards).toHaveLength(spreadsheet.samples.length - 1);
   });
 
-  it('falls back to the address when storage throws', () => {
-    const storage = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } };
-    expect(takeFirstRunPreview({ search: '?gallery=first-run', apiBase: STAGING, storage })).toBe(true);
-    expect(takeFirstRunPreview({ search: '', apiBase: STAGING, storage })).toBe(false);
+  it('narrows the list to the use case: its examples, then its samples, with no Start here', () => {
+    const view = filterGallery(manifest, { mode: 'spreadsheet' });
+    expect(view.list[0].id).toBe('turn-a-bank-statement-into-a-spreadsheet');
+    expect(view.list.slice(1).every((e) => e.isSample && e.mode.id === 'spreadsheet')).toBe(true);
+    expect(view.startHere).toEqual([]);
+    expect(view.categories).toContain(spreadsheet.chipLabel);
+    expect(view.counts[spreadsheet.chipLabel]).toBe(spreadsheet.samples.length - 1);
+  });
+
+  it('gives a use case the console has no example for its own samples to show', () => {
+    const view = filterGallery(manifest, { mode: 'slides' });
+    expect(view.list).toHaveLength(slides.samples.length);
+    expect(filterGallery(manifest, { mode: 'slides', category: slides.chipLabel }).list).toHaveLength(slides.samples.length);
+  });
+
+  it('lists no samples without a use case', () => {
+    expect(filterGallery(manifest).list.some((e) => e.isSample)).toBe(false);
+    expect(filterGallery(manifest).categories).toEqual(manifest.sections.map((s) => s.category));
+  });
+});
+
+describe('releasesUseCase', () => {
+  it('lets go of a use case only while nothing was written or attached for it', async () => {
+    const { releasesUseCase } = await import('./galleryRules');
+    expect(releasesUseCase({ draft: '', attachmentCount: 0 })).toBe(true);
+    expect(releasesUseCase({ draft: '   ', attachmentCount: 0 })).toBe(true);
+    expect(releasesUseCase({ draft: 'A deck on Q3', attachmentCount: 0 })).toBe(false);
+    expect(releasesUseCase({ draft: '', attachmentCount: 1 })).toBe(false);
+  });
+});
+
+describe('a use case shown through its examples', () => {
+  const kpi = entry({ id: 'track-monthly-kpis-across-departments', mode: 'visualization', title: 'Build a KPI dashboard' });
+  const rates = entry({ id: 'a-report-that-updates-itself', mode: 'reports', title: 'A report that updates itself' });
+  const manifest = read({ ...RAW, entries: [...RAW.entries, kpi, rates] });
+
+  it('lists an example it shares with another use case as its own, in the order of its samples', () => {
+    const finished = finishedEntries(manifest, 'reports');
+    expect(finished.map((e) => [e.id, e.mode.id])).toEqual([
+      ['a-report-that-updates-itself', 'reports'], ['track-monthly-kpis-across-departments', 'reports'],
+    ]);
+    expect(finishedEntries(manifest, 'visualization').map((e) => e.id)).toContain('track-monthly-kpis-across-departments');
+    expect(sampleEntries('reports', manifest).map((e) => e.sample)).not.toContain(finished[1].sample);
+  });
+
+  it('is listed among the use cases only once it has an example to show', () => {
+    expect(listUseCases(manifest).map((item) => [item.mode.id, item.starts, item.examples])).toEqual([['slides', 3, 0], ['reports', 0, 2], ['email', 0, 1]]);
+    expect(listUseCases(read()).map((item) => item.mode.id)).toEqual(['slides', 'email']);
+    expect(listUseCases(read({ ...RAW, entries: RAW.entries.slice(1) })).map((item) => item.mode.id)).toEqual(['slides']);
+  });
+
+  it('shows a prospect example under Email too, after the examples the email links open', () => {
+    expect(finishedEntries(read(), 'email').map((e) => [e.id, e.mode.id])).toEqual([['research-a-prospect-and-draft-outreach', 'email']]);
+    expect(finishedEntries(read(), 'wide-research').map((e) => e.id)).toContain('research-a-prospect-and-draft-outreach');
   });
 });

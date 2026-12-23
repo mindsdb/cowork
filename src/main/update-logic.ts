@@ -494,14 +494,14 @@ export function summarizeUpdateCheck(input: {
     error?: boolean;
     component?: 'cowork-server' | 'anton-agent';
   };
-  shell?: { updateAvailable: boolean; version?: string; downloadUrl?: string };
+  shell?: { updateAvailable: boolean; version?: string; downloadUrl?: string; error?: boolean };
 }): UpdateCheckSummary {
   const uiUpdateAvailable = !!input.ui.updateAvailable;
   const serverUpdateAvailable = !!input.server.updateAvailable;
   const shellUpdateAvailable = !!input.shell?.updateAvailable;
   const updateAvailable = uiUpdateAvailable || serverUpdateAvailable || shellUpdateAvailable;
 
-  if (!updateAvailable && (input.ui.error || input.server.error)) {
+  if (!updateAvailable && (input.ui.error || input.server.error || input.shell?.error)) {
     return {
       ok: false,
       offline: !!input.ui.error && !!input.server.error,
@@ -762,13 +762,15 @@ export function startFailureMessage(input: {
   exitCode: number | null;
   spawnError: string | null;
   elapsedMs: number;
-  /* The server's own refusal line (serverStartRefusal), shown after an exit. */
+  /* The server's own refusal line (serverStartRefusal), shown after an exit.
+     A `data-store` start is an exit whose refusal line carries the code. */
   refusal?: string | null;
 }): string {
   switch (input.kind) {
     case 'spawn-error':
       return `The backend could not be launched: ${input.spawnError || 'unknown spawn error'}.`;
-    case 'exited': {
+    case 'exited':
+    case 'data-store': {
       const code = typeof input.exitCode === 'number' ? `code ${input.exitCode}` : 'no exit code';
       const exited = `The backend exited while starting up (${code}) after ${formatElapsed(input.elapsedMs)}.`;
       return input.refusal ? `${exited} ${input.refusal}` : exited;
@@ -804,6 +806,17 @@ export function shellUpdateIsNewer(
  *  (idle/checking/disabled), terminal (complete) and failed phases. */
 export function shellAutoUpdateIsActive(phase: string): boolean {
   return phase === 'available' || phase === 'downloading' || phase === 'ready-to-install';
+}
+
+/** A packaged stable or prod build whose shell updater was never configured
+ *  (the boot path that starts it did not run) cannot answer a manual check.
+ *  Dev and preview builds have no shell feed, so "nothing" is a real answer. */
+export function shellUpdaterNeverStarted(
+  packaged: boolean,
+  buildKind: string | null,
+  disabledReason: string | undefined,
+): boolean {
+  return packaged && (buildKind === 'stable' || buildKind === 'prod') && disabledReason === 'not-initialized';
 }
 
 /** Whether the ENG-849 manual installer notice is the fallback path for a shell

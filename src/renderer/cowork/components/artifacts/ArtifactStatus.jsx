@@ -22,7 +22,7 @@ import i18n, { useTranslation } from '../../../lib/i18n';
 import { ArtifactAuthorshipBadge } from './ArtifactAuthorshipBadge';
 
 // One badge per artifact for who can open it (ENG-1212, ENG-4647), from its
-// audience (artifactAudienceChoice, the Share panel's AUDIENCE_CHOICE): the same rule in every group and for
+// audience (artifactAudienceChoice, the Share dialog's AUDIENCE_CHOICE): the same rule in every group and for
 // every kind of file. ONLY a genuinely public artifact (a link or a website) gets the green
 // "success" treatment, so a protected one can never read as available to all.
 // A shared artifact's badge carries a `dot` (the "this is live" affordance);
@@ -136,7 +136,7 @@ export function ArtifactStatus({ artifact, phase, publishable = true, inlineChan
   const teams = useContext(ArtifactStatusTeams);
   const tag = authorship ? <ArtifactAuthorshipBadge authorship={authorship} /> : null;
   const withExtra = (primary) => (tag
-    ? <span className="inline-flex items-center gap-[10px] min-w-0 flex-wrap">{primary}{tag}</span>
+    ? <span className="inline-flex items-center gap-2.5 min-w-0 flex-wrap">{primary}{tag}</span>
     : primary);
 
   // Transient phases win over the persisted state.
@@ -174,7 +174,7 @@ export function ArtifactStatus({ artifact, phase, publishable = true, inlineChan
     // warning pushed to the right (margin-left:auto). On a tight card it wraps
     // to its own line, still right-aligned there. `tag` sits between them, in
     // the same row.
-    <span className="flex items-center gap-[10px] w-full min-w-0 flex-wrap">
+    <span className="flex items-center gap-2.5 w-full min-w-0 flex-wrap">
       <Tooltip content={hover}>
         <Badge variant={badge.variant} size="sm" dot icon={badge.icon}>
           {label}

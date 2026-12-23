@@ -74,10 +74,8 @@ function readStore(): Record<string, string> {
     throwIfHomeRefused(path.dirname(FALLBACK_FILE));
     raw = readOwnTextFileSync(FALLBACK_FILE);
   } catch (err) {
-    if (err instanceof OwnerUnread) throw err;
     if (err instanceof PrivateFolderError && err.refusal === 'mount-table-unread') throw new OwnerUnread(FALLBACK_FILE, { cause: err });
-    diagnostic("main.keychain-fallback", "WARNING", "keychain_fallback_could_not_read_fallback_store_treating_as_empty", '[keychain-fallback] could not read fallback store, treating as empty:', err);
-    return {};
+    throw err;
   }
   if (raw === null) return {};
   try {
@@ -91,7 +89,7 @@ function readStore(): Record<string, string> {
 
 function writeStore(store: Record<string, string>): void {
   throwIfHomeRefused(path.dirname(FALLBACK_FILE));
-  fs.mkdirSync(path.dirname(FALLBACK_FILE), { recursive: true });
+  fs.mkdirSync(path.dirname(FALLBACK_FILE), { recursive: true, mode: 0o700 });
   writePrivateFileSync(FALLBACK_FILE, JSON.stringify(store));
 }
 
@@ -99,8 +97,7 @@ export function getFallbackPassword(service: string, account: string): string | 
   let store: Record<string, string>;
   try {
     store = readStore();
-  } catch (err) {
-    if (!(err instanceof OwnerUnread)) throw err;
+  } catch {
     return null;
   }
   const value = store[entryKey(service, account)];
@@ -126,8 +123,7 @@ export function deleteFallbackPassword(service: string, account: string): void {
   try {
     store = readStore();
   } catch (err) {
-    if (!(err instanceof OwnerUnread)) throw err;
-    diagnostic("main.keychain-fallback", "WARNING", "keychain_fallback_left_a_store_whose_owner_it_could_not_check", '[keychain-fallback] left the fallback store as it is: Cowork could not check who owns it', err);
+    diagnostic("main.keychain-fallback", "WARNING", "keychain_fallback_left_a_store_whose_owner_it_could_not_check", '[keychain-fallback] left the fallback store as it is because Cowork could not read it', err);
     return;
   }
   const key = entryKey(service, account);

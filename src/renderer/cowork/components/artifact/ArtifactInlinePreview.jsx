@@ -31,11 +31,11 @@
 // draft: an earlier chat card opened to see the page as it was then. That is
 // a snapshot: no state of its own, and nothing it submits.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useInsertionEffect } from 'react';
 import { loadHtmlPreview, loadHtmlRevision, usesDraftLink, withdrawDraftLinks } from './htmlPreviewSource';
 import { useInlineArtifactState } from './useInlineArtifactState';
 import { previewReportFrom, previewSize } from './usePreviewFit';
-import { postPreviewTheme, usePreviewView } from './usePreviewView';
+import { postPreviewTheme, readPreviewThemeVars, usePreviewView } from './usePreviewView';
 import { usePreviewDiagnostics } from './usePreviewDiagnostics';
 import { PreviewErrorsButton } from './PreviewErrorsButton';
 import { PreviewPlaceholder } from './ArtifactViewerBody';
@@ -43,6 +43,7 @@ import { useIntersection } from '../../hooks/useIntersection';
 import { useBodyTheme } from '../../hooks/useBodyTheme';
 import { useDraftLinks } from '../../../lib/draftLinks';
 import { draftLinkLifetimeMs } from '../../lib/draftLinkRules';
+import { isPreviewListenerHost } from '../../../../shared/preview-listener';
 import { showWidgetOnScreen } from '../../lib/voice/screenWidgets';
 
 export const INLINE_MIN_HEIGHT = 160;
@@ -51,15 +52,26 @@ export const INLINE_MAX_HEIGHT = 640;
 export const INLINE_SANDBOX = 'allow-scripts';
 // How far outside the viewport a frame mounts (and stays mounted).
 const NEAR_VIEWPORT = '600px 0px';
+// A preview listener link has no expiry but dies with its server, so a card
+// back in view asks again once the link is this old.
+const LISTENER_LINK_RENEW_MS = 60 * 1000;
 
-/** The frame height for a reported page height, or null to keep the current one. */
-export function clampInlineHeight(content) {
-  const value = previewSize(content);
-  if (!value) return null;
-  return Math.min(INLINE_MAX_HEIGHT, Math.max(INLINE_MIN_HEIGHT, Math.ceil(value)));
+function staleAtFor({ url, expiresAt }) {
+  if (expiresAt != null) return Date.now() + draftLinkLifetimeMs(expiresAt);
+  let hostname = '';
+  try { hostname = new URL(url).hostname; } catch { /* srcdoc or no URL */ }
+  return isPreviewListenerHost(hostname) ? Date.now() + LISTENER_LINK_RENEW_MS : 0;
 }
 
-export function ArtifactInlinePreview({ artifact, title = '', revisionId = '', onSubmit = null, onView = null }) {
+/** The frame height for a reported page height, or null to keep the current one. */
+export function clampInlineHeight(content, most = INLINE_MAX_HEIGHT) {
+  const value = previewSize(content);
+  if (!value) return null;
+  return Math.min(most, Math.max(INLINE_MIN_HEIGHT, Math.ceil(value)));
+}
+
+/* `maxHeight`: the most the frame grows to (a floating widget's own window lets it grow, and fits itself to it). */
+export function ArtifactInlinePreview({ artifact, title = '', revisionId = '', onSubmit = null, onView = null, maxHeight = INLINE_MAX_HEIGHT }) {
   const boxRef = useRef(null);
   const iframeRef = useRef(null);
   // Where IntersectionObserver is missing there is nothing to wait for.
@@ -67,7 +79,9 @@ export function ArtifactInlinePreview({ artifact, title = '', revisionId = '', o
   useIntersection(boxRef, setNear, { rootMargin: NEAR_VIEWPORT });
   const theme = useBodyTheme();
   const themeRef = useRef(theme);
-  themeRef.current = theme;
+  useInsertionEffect(() => {
+    themeRef.current = theme;
+  });
   const draftLinkEnabled = usesDraftLink(artifact, useDraftLinks());
 
   const actionPath = artifact?.canonicalPath || artifact?.file_path || artifact?.path || '';
@@ -76,7 +90,7 @@ export function ArtifactInlinePreview({ artifact, title = '', revisionId = '', o
   const sourceKey = revisionId
     ? `revision|${revisionId}`
     : [actionPath, artifact?.draftUrl || '', artifact?.mtime || '', draftLinkEnabled].join('|');
-  const [loaded, setLoaded] = useState(null); // { key, url, doc, staleAt }
+  const [loaded, setLoaded] = useState(null); // { key, url, doc, frameName, staleAt }
   const [error, setError] = useState('');
   const [height, setHeight] = useState(INLINE_MIN_HEIGHT);
   const source = loaded && loaded.key === sourceKey ? loaded : null;
@@ -106,7 +120,8 @@ export function ArtifactInlinePreview({ artifact, title = '', revisionId = '', o
           key: sourceKey,
           url: next.doc ? '' : next.url,
           doc: next.doc,
-          staleAt: next.expiresAt != null ? Date.now() + draftLinkLifetimeMs(next.expiresAt) : 0,
+          frameName: next.frameName,
+          staleAt: staleAtFor(next),
         });
       })
       .catch(async (e) => {
@@ -133,13 +148,17 @@ export function ArtifactInlinePreview({ artifact, title = '', revisionId = '', o
   // page it loaded through srcdoc (a page loaded by URL can't be read here)
   // and its Submit. Read when the operator asks.
   const onScreenRef = useRef(null);
-  onScreenRef.current = { artifact, html: source?.doc || '', onSubmit };
+  useInsertionEffect(() => {
+    onScreenRef.current = { artifact, html: source?.doc || '', onSubmit };
+  });
   useEffect(() => {
     if (!mounted || revisionId) return undefined;
     return showWidgetOnScreen(() => onScreenRef.current);
   }, [mounted, revisionId]);
   const onViewRef = useRef(onView);
-  onViewRef.current = onView;
+  useInsertionEffect(() => {
+    onViewRef.current = onView;
+  });
   useEffect(() => { onViewRef.current?.(revisionId ? null : view); }, [view, revisionId]);
 
   useEffect(() => {
@@ -147,16 +166,25 @@ export function ArtifactInlinePreview({ artifact, title = '', revisionId = '', o
     const onMessage = (event) => {
       const data = previewReportFrom(event, iframeRef.current);
       if (!data || data.type !== 'size') return;
-      const next = clampInlineHeight(data.content);
+      const next = clampInlineHeight(data.content, maxHeight);
       if (next) setHeight(next);
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [mounted]);
+  }, [mounted, maxHeight]);
 
   // A theme switch reaches a page already loaded; a new load gets it onLoad.
+  // The host's look goes with it, and again when a skin or custom theme
+  // changes it without a light/dark switch (the attributes on <body> it sets,
+  // as the browser pane watches them).
   useEffect(() => {
-    if (mounted) postPreviewTheme(iframeRef.current?.contentWindow, theme);
+    if (!mounted) return undefined;
+    const post = () => postPreviewTheme(iframeRef.current?.contentWindow, themeRef.current, readPreviewThemeVars());
+    post();
+    if (typeof MutationObserver === 'undefined' || typeof document === 'undefined') return undefined;
+    const observer = new MutationObserver(post);
+    observer.observe(document.body, { attributes: true, attributeFilter: ['data-skin', 'style'] });
+    return () => observer.disconnect();
   }, [mounted, theme]);
 
   const frameStyle = useMemo(() => ({
@@ -173,12 +201,14 @@ export function ArtifactInlinePreview({ artifact, title = '', revisionId = '', o
     >
       {mounted && (
         <iframe
+          key={source.frameName}
           ref={iframeRef}
+          name={source.frameName}
           title={title}
           src={source.url || undefined}
           srcDoc={source.doc || undefined}
           sandbox={INLINE_SANDBOX}
-          onLoad={() => postPreviewTheme(iframeRef.current?.contentWindow, themeRef.current)}
+          onLoad={() => postPreviewTheme(iframeRef.current?.contentWindow, themeRef.current, readPreviewThemeVars())}
           style={frameStyle}
         />
       )}
@@ -199,5 +229,3 @@ export function ArtifactInlinePreview({ artifact, title = '', revisionId = '', o
     </div>
   );
 }
-
-export default ArtifactInlinePreview;

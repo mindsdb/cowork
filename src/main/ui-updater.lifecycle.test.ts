@@ -726,6 +726,15 @@ describe('verifyServedUiCompat (serve-time re-enforcement)', () => {
 });
 
 describe('rollbackUI (quarantine + slot rotation)', () => {
+  it('skips an intact rejected slot left behind by a failed rollback on the next launch', async () => {
+    seedSlot('current', '2.26.7.13.1');
+    fs.writeFileSync(rejectedFile(), JSON.stringify({ version: '2.26.7.13.1' }));
+    const ui = await loadUpdater();
+
+    expect(ui.resolveRendererLoad().kind).toBe('bundled');
+    expect(ui.isServingOta()).toBe(false);
+  });
+
   it('quarantines the failed version and restores the previous slot with its own signed manifest', async () => {
     // bundled 2.26.7.6.1 < previous 2.26.7.10.1 < current 2.26.7.13.1, so the
     // restored previous slot is still newer than bundled (and thus served).

@@ -324,15 +324,14 @@ export function isReachedThroughAnotherAccountsLink(home: string, accountRoot: s
 /**
  * Who owns `home`. `unreadable` is distinct from `unclaimed` on purpose: a
  * corrupt claim must never read as free, or the next account to sign in would
- * adopt a root that already holds someone's data. `unread` is what a claim
- * whose owner Cowork could not check reads as (`OwnerUnread`): unreadable,
- * except where `resolveAccountRoot` routes a session. It is asked only then.
+ * adopt a root that already holds someone's data. The record of a new sign-in
+ * can survive a restart before the second account's directory exists, so an
+ * empty directory listing cannot establish who owns the default root.
  */
 function readClaimRecord(
   dir: string,
   file: string,
   key: string,
-  unread: () => ClaimRecord = () => ({ kind: 'unreadable' }),
 ): ClaimRecord {
   const claimPath = path.join(dir, file);
   let raw: string | null;
@@ -342,8 +341,8 @@ function readClaimRecord(
      * the name below would ask that daemon. */
     throwIfFileRefused(claimPath);
     raw = readOwnTextFileSync(claimPath);
-  } catch (err) {
-    return err instanceof OwnerUnread ? unread() : { kind: 'unreadable' };
+  } catch {
+    return { kind: 'unreadable' };
   }
   // Nothing there is free. A claim another account wrote while an older build
   // left the folder open, or a link to one, is skipped (readOwnTextFileSync)
@@ -360,34 +359,6 @@ function readClaimRecord(
 
 export function readAccountClaim(home: string): ClaimState {
   const claim = readClaimRecord(home, CLAIM_FILE, 'accountId');
-  return claim.kind === 'claimed' ? { kind: 'claimed', accountId: claim.id } : claim;
-}
-
-/* Whether this process recorded a sign-in of an account other than the one
- * the account record named just before, or of any account where that record
- * named none or could not be read (`stageActiveAccount`). The claim may then
- * be another account's, though no second account has a root in `accounts`
- * yet, as at a second account's first sign-in. Process-lifetime, as the owner
- * read that failed stays failed for the launch. */
-let _accountChangedThisLaunch = false;
-
-/* The claim as `resolveAccountRoot` routes by it. One whose owner Cowork could
- * not check once, as when one owner read before the home's walk fails, or, on
- * Linux, when its reader's read of the mount table fails, routes
- * as unclaimed, as it would were the file not there, only while the home holds
- * no account root but a quarantine one and this launch has signed in no
- * account other than the one the account record named
- * (`_accountChangedThisLaunch`): a single-account install then stays on its
- * default root rather than opening an empty one. Otherwise the claim may be
- * another account's, so it routes as unreadable, which keeps each named
- * account on its own root in `accounts`, an empty one for that launch for the
- * account the claim names, and keeps the default root's stores out of a
- * sign-out. Every other reader keeps reading it as unreadable, and nothing is
- * written over it: each writer of the claim puts it in place exclusively
- * (`writeClaimRecord`), which never replaces a file at the name. */
-function readAccountClaimForRouting(home: string): ClaimState {
-  const claim = readClaimRecord(home, CLAIM_FILE, 'accountId', () =>
-    _accountChangedThisLaunch || knownAccountRoots(home).some((name) => !name.startsWith(QUARANTINE_PREFIX)) ? { kind: 'unreadable' } : { kind: 'unclaimed' });
   return claim.kind === 'claimed' ? { kind: 'claimed', accountId: claim.id } : claim;
 }
 
@@ -553,22 +524,6 @@ function stageUnresolved(home: string): { tmp: string; target: string } {
   return { tmp, target };
 }
 
-/* The account the record names, signed in or last, or null where it names
- * none: unknown, unresolved, or one whose owner Cowork could not check
- * (`OwnerUnread`). */
-function namedByRecord(home: string): string | null {
-  let current: ActiveAccount;
-  try {
-    current = readActiveAccountOrUnread(home);
-  } catch (err) {
-    if (err instanceof OwnerUnread) return null;
-    throw err;
-  }
-  return current.kind === 'signed-in' ? current.accountId
-    : current.kind === 'signed-out' ? current.lastAccountId
-      : null;
-}
-
 function stageActiveAccount(
   home: string,
   accountId: string | null,
@@ -596,7 +551,6 @@ function stageActiveAccount(
   } else {
     const trimmed = accountId.trim();
     assertUsableAsPathSegment(trimmed);
-    if (namedByRecord(home) !== trimmed) _accountChangedThisLaunch = true;
     record = { accountId: trimmed, lastAccountId: trimmed };
   }
   const target = path.join(home, ACTIVE_FILE);
@@ -691,7 +645,7 @@ export function resolveAccountRoot(home: string, active: ActiveAccount): string 
   // root that belongs to somebody is the wrong one, the default root included.
   if (active.kind === 'unresolved') return QUARANTINE_ACCOUNT;
 
-  const claim = readAccountClaimForRouting(home);
+  const claim = readAccountClaim(home);
 
   const named =
     active.kind === 'signed-in' ? active.accountId

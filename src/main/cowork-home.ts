@@ -15,7 +15,7 @@ import { app } from 'electron';
 import { updateEnvFile } from './dotenv-update';
 import { accountDataHome, readActiveAccount } from './account-data';
 import { BUILD_KINDS, CHANNELS, normalizeBuildKind, type BuildKind } from './channels';
-import { holdForHomePass } from './home-pass-gate';
+import { HOME_PASS_WAIT_LIMIT_MS, holdForHomePass } from './home-pass-gate';
 import {
   ChangedWhileChecked,
   CheckIncomplete,
@@ -24,6 +24,8 @@ import {
   createPrivateAccountRoot,
   cutForeignHardLinksOnce,
   homePassIsDone,
+  holdUiCache,
+  recordRefusedHome,
   pinAccountRoots,
   pinPrivateDir,
   publishStagedFile,
@@ -111,6 +113,7 @@ export function readBuildConfigKind(): string | undefined {
     throw new Error(
       `[cowork-home] build-config.json is present but unreadable ` +
         `(${(err as NodeJS.ErrnoException).code ?? 'unknown'}); refusing to fall back to prod.`,
+      { cause: err },
     );
   }
   let config: { buildKind?: unknown } | null;
@@ -212,9 +215,9 @@ export function startGateRefusal(options: PlatformOption = {}): StartRefused | n
 /**
  * Pin each Cowork home and each of its account roots to 0700, and return the
  * homes it pinned. Synchronous, and run at boot before any sidecar can start:
- * this pin is what keeps other accounts out. A failure logs and never blocks
- * boot. An account root that cannot be pinned costs only itself: its home is
- * still returned, so the home still gets its one-time pass.
+ * this pin is what keeps other accounts out. A failed home is refused and
+ * the other homes still get their pass. The active account root is pinned
+ * separately before boot consumers or the sidecar may use it.
  */
 export function pinPrivateHomes(options: PlatformOption = {}): string[] {
   const pinned: string[] = [];
@@ -229,6 +232,7 @@ export function pinPrivateHomes(options: PlatformOption = {}): string[] {
     try {
       pinPrivateDir(home, options);
     } catch (err) {
+      recordRefusedHome(home, err instanceof PrivateFolderError ? err : new PrivateFolderError('unlistable', home, { cause: err }));
       diagnostic("main.cowork-home", "WARNING", "cowork_home_could_not_pin_a_home_to_its_owner", '[cowork-home] could not pin a home to its owner', err);
       continue;
     }
@@ -294,6 +298,10 @@ async function restrictHomesOutsideProfile(homes: readonly string[], options: Pl
     try {
       await restrictHomeOutsideProfile(home, options);
     } catch (err) {
+      // Failures resolving the real path can precede the ACL check itself.
+      if (!(err instanceof PrivateFolderError && err.refusal === 'another-owner-in-home') && !refusalOfHome(home, options)) {
+        recordRefusedHome(home, err instanceof PrivateFolderError ? err : new PrivateFolderError('access-list', home, { cause: err }));
+      }
       diagnostic("main.cowork-home", "WARNING", "cowork_home_could_not_restrict_a_home_outside_the_profile", '[cowork-home] could not restrict a home outside the profile to its owner', err);
     }
   }
@@ -306,10 +314,11 @@ async function restrictHomesOutsideProfile(homes: readonly string[], options: Pl
  * The boot step that makes every Cowork home private. It resolves once each
  * home and account root is pinned, and on Windows once a home whose real path
  * is outside the profile has the owner-only list, so the caller awaits it
- * before any sidecar can start. It never rejects: each failure is logged.
+ * before any sidecar can start. A timeout of the active Windows check
+ * refuses boot. Other failures are recorded for the next pin.
  *
- * Boot waits at most `BOOT_WAIT_FOR_HOME_LISTS_MS` for those lists, and logs
- * that it went on while one is still being applied. That apply keeps running,
+ * Boot waits for the active home, and at most `BOOT_WAIT_FOR_HOME_LISTS_MS`
+ * for the remaining lists. That apply keeps running,
  * and so does the walk of the home that follows it (`walkHomeOnWindows` in
  * private-files.ts); an apply or a walk cut short runs again next launch.
  * Until the walk has checked the home, a file there is read only once its own
@@ -350,19 +359,42 @@ export async function makeHomesPrivateAtBoot(
   let timer: ReturnType<typeof setTimeout> | undefined;
   const waited = new Promise<void>((resolve) => {
     timer = setTimeout(() => {
-      diagnostic("main.cowork-home", "WARNING", "cowork_home_boot_goes_on_while_a_home_outside_the_profile_gets_its_access_list", '[cowork-home] boot goes on while a home outside the profile still gets its owner-only access list');
+      diagnostic("main.cowork-home", "WARNING", "cowork_home_still_checking_access_lists", '[cowork-home] still checking access lists outside the profile');
       resolve();
     }, BOOT_WAIT_FOR_HOME_LISTS_MS);
   });
-  // The current home first, so the walk's verdict on its `uv` is due before anything can start the sidecar.
-  const listed = restrictHomesOutsideProfile(current === undefined ? homes : [current, ...homes.filter((home) => home !== current)], options);
+  // A slow check of a different channel can continue in the background.
+  // The active home must be checked before *any* credential or metadata IO.
+  const active = current === undefined ? Promise.resolve() : restrictHomesOutsideProfile([current], options);
+  const listed = active.then(() => {
+    const rest = homes.filter((home) => home !== current);
+    if (rest.length) return restrictHomesOutsideProfile(rest, options);
+  });
+  let deadline: ReturnType<typeof setTimeout> | undefined;
+  let timeout: Error | undefined;
+  const activeWait = [active];
+  if (onWindows && current !== undefined) {
+    // Register before the sidecar wait's timer so the refusal takes effect
+    // before any waiter can resume. Late completion cannot lift the refusal.
+    activeWait.push(new Promise<void>((resolve) => {
+      deadline = setTimeout(() => {
+        timeout = new Error('Windows took more than three minutes to check access to your Cowork folder. Make sure the drive is available and restart Cowork.');
+        recordRefusedHome(current, new PrivateFolderError('access-list', current, { cause: timeout }));
+        resolve();
+      }, HOME_PASS_WAIT_LIMIT_MS);
+    }));
+  }
   if (onWindows) holdForHomePass(listed);
   try {
     await Promise.race([listed, waited]);
+    await Promise.race(activeWait);
+    if (timeout) throw timeout;
   } finally {
     clearTimeout(timer);
+    clearTimeout(deadline);
   }
   const firstLaunch = current !== undefined && !(await homePassIsDone(current, options));
+  if (current !== undefined && firstLaunch) holdUiCache(current);
   const currentPass = current === undefined ? Promise.resolve() : tightenPrivateHomes([current], options);
   if (!onWindows && firstLaunch) holdForHomePass(currentPass);
   void currentPass
@@ -370,6 +402,19 @@ export async function makeHomesPrivateAtBoot(
     .then(async () => {
       if (legacyFolder !== null) await cutForeignHardLinksOnce(legacyFolder, options);
     });
+}
+
+/**
+ * The Electron data folder for an unpackaged run with its own Cowork home
+ * (COWORK_DEV_HOME): `<home>/electron`, so the single-instance lock, which
+ * Electron keys on that folder, is that home's alone and a second checkout
+ * with its own home runs beside the first. Null otherwise, and when the
+ * command line already names a folder (--user-data-dir).
+ */
+export function devUserDataDir(hasUserDataSwitch: boolean): string | null {
+  if (app?.isPackaged || hasUserDataSwitch) return null;
+  if (!process.env.COWORK_DEV_HOME?.trim()) return null;
+  return path.join(coworkHome(), 'electron');
 }
 
 /**
@@ -396,8 +441,8 @@ export function accountDataRoot(): string {
  */
 export function ensureAccountDataRoot(): string {
   const home = coworkHome();
-  const root = accountDataRoot();
   pinPrivateDir(home);
+  const root = accountDataRoot();
   if (root !== home) createPrivateAccountRoot(home, path.basename(root));
   return root;
 }
@@ -688,6 +733,7 @@ export async function migrateLegacyHomeInto(
   }
   pinPrivateDir(home, options);
   if (kind !== 'prod') return tightened.folder;
+  await restrictHomeOutsideProfile(home, { ...options, beforeImport: true });
   await sweepStaleLegacyCopies(home, options);
   const imports: LegacyImport[] = [
     // tightenLegacyHome has already said it leaves a .env another account owns.
@@ -697,7 +743,6 @@ export async function migrateLegacyHomeInto(
     { source: path.join(legacyHome, 'cowork', 'state.json'), target: path.join(home, 'state.json'), notImportedEvent: 'cowork_home_did_not_import_the_legacy_state_json_which_is_a_link_or_another_accounts', inAntonHome: false },
   ].filter(({ target }) => !legacyTargetIsThere(target, options));
   if (imports.length === 0) return tightened.folder;
-  await restrictHomeOutsideProfile(home, { ...options, beforeImport: true });
   for (const legacy of imports) await copyLegacyFile(legacy, options);
   return tightened.folder;
 }

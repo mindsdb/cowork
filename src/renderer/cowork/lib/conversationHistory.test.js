@@ -4,8 +4,6 @@ import {
   removeThinkingPlaceholder,
   withThinkingPlaceholder,
   markActivityDone,
-  humanizeToken,
-  describeActivity,
   reconcileTaskMessages,
   readConvTurns,
   writeConvTurns,
@@ -65,31 +63,6 @@ describe('markActivityDone', () => {
     expect(out[0].state).toBe('done');
     expect(out[1].state).toBe('done');
     expect(out[2]).toEqual(assistant());
-  });
-});
-
-describe('humanizeToken', () => {
-  it('normalizes separators and whitespace', () => {
-    expect(humanizeToken('tool_result-name')).toBe('tool result name');
-    expect(humanizeToken('  a__b  ')).toBe('a b');
-    expect(humanizeToken(null)).toBe('');
-  });
-});
-
-describe('describeActivity', () => {
-  it('describes a tool_result with a capitalized action', () => {
-    expect(describeActivity({ type: 'tool_result', action: 'read', name: 'file_store' }))
-      .toBe('Read file store');
-  });
-  it('prefers an explicit message', () => {
-    expect(describeActivity({ message: 'Summarizing results' })).toBe('Summarizing results');
-  });
-  it('maps the reasoning phase to the thinking placeholder', () => {
-    expect(describeActivity({ phase: 'reasoning' })).toBe('Thinking...');
-  });
-  it('falls back to an agent-working line', () => {
-    expect(describeActivity({}, 'Ada')).toBe('Ada is working');
-    expect(describeActivity({ phase: 'planning' }, 'Ada')).toBe('Ada is planning');
   });
 });
 
@@ -395,6 +368,13 @@ describe('hydrateMessagesFromServerEvents', () => {
     ]);
     const err = out.find((m) => m.role === 'error');
     expect(err.requestId).toBe('corr-abc');
+  });
+
+  it('carries the plan stop fields onto a reloaded error bubble (ENG-4707)', () => {
+    const out = hydrateMessagesFromServerEvents([
+      { role: 'assistant', content: '', events: [{ type: 'response.failed', code: 'model_not_in_tier', error: 'x', required_tier: 'pro', balance_use: 'off' }] },
+    ]);
+    expect(out.find((m) => m.role === 'error')).toMatchObject({ requiredTier: 'pro', balanceUse: 'off', allowanceWindow: null });
   });
 
   it('appends a provider_required bubble after a config failure', () => {

@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ipcRenderer } from 'electron';
 import type { InAppBrowserBridge } from '../shared/browser-contract';
 import { IPC } from '../shared/ipc-channels';
-import { mainWindowWebPreferences } from './main-window-preferences';
+import { computerControlArgument, mainWindowWebPreferences } from './main-window-preferences';
 
 const exposed = vi.hoisted(() => ({ current: null as Record<string, unknown> | null }));
 
@@ -22,6 +22,14 @@ describe('the preload flag', () => {
     vi.resetModules();
     await import('./preload');
     expect(exposed.current?.supportsDocumentPreview).toBe(true);
+  });
+});
+
+describe('the preview listener flag in the preload', () => {
+  it('reports supportsPreviewListener as literal true', async () => {
+    vi.resetModules();
+    await import('./preload');
+    expect(exposed.current?.supportsPreviewListener).toBe(true);
   });
 });
 
@@ -78,6 +86,18 @@ describe('mainWindowWebPreferences', () => {
     expect(preferences.additionalArguments).toEqual(['--cowork-server-port=43210']);
     expect(preferences.preload).toBe(resolve(__dirname, 'preload.js'));
   });
+
+  it('adds the computer-control flag only where the shell supports it', () => {
+    expect(mainWindowWebPreferences(43210, computerControlArgument(true)).additionalArguments)
+      .toEqual(['--cowork-server-port=43210', '--cowork-computer-control=1']);
+    expect(mainWindowWebPreferences(43210, computerControlArgument(false)).additionalArguments).toEqual(['--cowork-server-port=43210']);
+    // An unpackaged run on macOS without the helper: Settings says how to build it.
+    expect(computerControlArgument(false, true)).toEqual(['--cowork-computer-helper-missing=1']);
+    expect(computerControlArgument(true, true)).toEqual(['--cowork-computer-control=1']);
+    expect(computerControlArgument(true, false, 'win32')).toEqual(['--cowork-computer-control=1', '--cowork-computer-os=win32']);
+    expect(computerControlArgument(false, true, 'darwin')).toEqual(['--cowork-computer-helper-missing=1', '--cowork-computer-os=darwin']);
+    expect(computerControlArgument(false, false, 'win32')).toEqual(['--cowork-computer-os=win32']);
+  });
 });
 
 describe('the main window wiring in app.ts', () => {
@@ -105,20 +125,38 @@ describe('the main window wiring in app.ts', () => {
   });
 
   it('builds the main window from mainWindowWebPreferences', () => {
-    expect(createWindow).toContain('webPreferences: mainWindowWebPreferences(getServerPort())');
+    // The second argument is "Talk to your Mac"'s flag (computerControlArgument).
+    expect(createWindow).toContain('webPreferences: mainWindowWebPreferences(getServerPort(), computerControlArgument(computerControl.supported(), DEV_HELPER_OS, computerOs?.os ?? null))');
   });
 
   it('registers the guard on the main window before the window loads anything', () => {
-    /* The whole declaration, so the listener's `guard: previewGuard` below is the real guard. */
-    const registered = createWindow.indexOf('const previewGuard = guardDocumentPreviewFrames(mainWindow.webContents);');
+    const registered = createWindow.indexOf('mainPreviewGuard = guardDocumentPreviewFrames(mainWindow.webContents);');
     expect(registered).toBeGreaterThan(-1);
     for (const load of ['loadMainRenderer(mainWindow);']) {
       expect(createWindow.indexOf(load)).toBeGreaterThan(registered);
     }
   });
 
-  it('registers serverTokenListener with the guard and the per-request port, token and proof getters', () => {
-    for (const dep of ['serverTokenListener({', 'guard: previewGuard,', 'serverPort: getServerPort,', 'token: getServerAuthToken,', 'windowProof: getWindowProof,', 'viteDevPort,', 'viteProxyPort,']) {
+  it('attaches the main window to the frame access before the window loads anything', () => {
+    const attached = createWindow.indexOf('shellWindow(mainWindow);');
+    expect(attached).toBeGreaterThan(-1);
+    expect(createWindow.indexOf('loadMainRenderer(mainWindow);')).toBeGreaterThan(attached);
+  });
+
+  it('attaches every other window app.ts creates to the frame access as it creates it', () => {
+    const outside = source.slice(0, start) + source.slice(end);
+    const created = outside.match(/new BrowserWindow\(/g) ?? [];
+    const attached = outside.match(/(?:widgetShellWindow|shellWindow)\(new BrowserWindow\(options\)\)/g) ?? [];
+    expect(created.length).toBeGreaterThan(0);
+    expect(attached).toHaveLength(created.length);
+  });
+
+  it('registers artifact frames for the window that asks, from the frame that asks', () => {
+    expect(source).toContain('ipcMain.handle(IPC.ARTIFACT_FRAME_REGISTER, (event, url) => (\n    serverFrameAccess.registerFrame(event.sender.id, event.senderFrame, url)\n  ));');
+  });
+
+  it('registers serverTokenListener with the frame access and the per-request port, token and proof getters', () => {
+    for (const dep of ['serverTokenListener({', 'access: serverFrameAccess,', 'serverPort: getServerPort,', 'token: getServerAuthToken,', 'windowProof: getWindowProof,', 'viteDevPort,', 'viteProxyPort,']) {
       expect(listener).toContain(dep);
     }
   });

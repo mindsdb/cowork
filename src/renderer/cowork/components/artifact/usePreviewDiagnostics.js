@@ -62,10 +62,26 @@ function httpMessage(data) {
   return `${method} ${url} → ${status}${body ? `: ${body}` : ''}`;
 }
 
+/* A preview listener URL carries a signed capability that reads the
+   artifact's files; reports are shown and sent to the agent without it. */
+function redactCapability(text) {
+  return text.replace(/\/_t\/[^/\s?#]+/g, '/_t/…');
+}
+
 /* Returns null for a type we don't recognize or a report too empty to say
    anything useful. */
 /** @returns {PreviewDiagnostic | null} */
 function normalize(data) {
+  const entry = toDiagnostic(data);
+  if (!entry) return null;
+  entry.message = redactCapability(entry.message);
+  entry.file = redactCapability(entry.file);
+  entry.url = redactCapability(entry.url);
+  return entry;
+}
+
+/** @returns {PreviewDiagnostic | null} */
+function toDiagnostic(data) {
   if (data.type === 'resource') {
     const tag = String(data.tagName || 'resource').toLowerCase();
     const url = String(data.url || '').trim();
@@ -203,13 +219,15 @@ export function usePreviewDiagnostics(iframeRef, { enabled = true, resetKey = ''
   // (ArtifactViewer.jsx:594-608 returns null but keeps its hooks). Without it,
   // reopening the same artifact would flash the previous session's error
   // button until the mount effect swapped the preview URL.
-  useEffect(() => {
+  const [shownFor, setShownFor] = useState({ enabled, resetKey });
+  if (shownFor.enabled !== enabled || shownFor.resetKey !== resetKey) {
+    setShownFor({ enabled, resetKey });
     // Same bail-out as the document-start handler: `enabled` and `resetKey`
     // both flip twice per preview mount, and a fresh `[]` each time would
     // re-render the whole viewer for nothing.
     setErrors((prev) => (prev.length ? [] : prev));
     setDismissedSignature('');
-  }, [enabled, resetKey]);
+  }
 
   const current = useMemo(() => signature(errors), [errors]);
   const dismiss = useCallback(() => setDismissedSignature(current), [current]);
@@ -220,7 +238,7 @@ export function usePreviewDiagnostics(iframeRef, { enabled = true, resetKey = ''
     // re-announcing the same document (document-start with no new errors)
     // instead of only ever surviving one render. It does NOT survive a save:
     // the mount effect resets previewUrl/previewDoc to '' on every run and a
-    // save bumps the cache-busting nonce, so `resetKey` changes, the effect
+    // save bumps the cache-busting nonce, so `resetKey` changes, the reset
     // above clears `dismissedSignature`, and the error button comes back even
     // for an unchanged failure. That's intended here — the content did change
     // (a new revision was written), so treating it as worth re-flagging is the

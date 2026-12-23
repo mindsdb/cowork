@@ -53,6 +53,14 @@ defaults:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # A new revision cancels a superseded build. Only a first attempt cancels,
+    # because a re-run keeps its original event, which can name an older
+    # revision. A re-run therefore waits behind the current build. A label run's
+    # build never cancels another one, and the push callers already run one at a
+    # time.
+    concurrency:
+      group: ${{ github.workflow_ref }}-build-${{ inputs.pr-environment && (github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.run_id || 'revision' }}
+      cancel-in-progress: ${{ inputs.pr-environment && github.run_attempt == '1' }}
     permissions:
       contents: read
       # The OIDC token configure-aws-credentials exchanges for the ECR role.
@@ -100,6 +108,10 @@ jobs:
 
   scan:
     runs-on: ubuntu-latest
+    # The same per-revision group and first-attempt cancel as the build.
+    concurrency:
+      group: ${{ github.workflow_ref }}-scan-${{ inputs.pr-environment && (github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.run_id || 'revision' }}
+      cancel-in-progress: ${{ inputs.pr-environment && github.run_attempt == '1' }}
     permissions:
       contents: read
       id-token: write
@@ -136,15 +148,48 @@ jobs:
       statuses: write # argocd/pr-env pending on the head commit
     needs: [build]
     if: inputs.pr-environment && contains(github.event.pull_request.labels.*.name, 'deploy')
+    # Serialize complete rollouts. Each queued writer rechecks its head and labels
+    # under the lock, so an older request cannot overwrite a newer one.
+    concurrency:
+      group: ${{ github.workflow_ref }}-deploy-pr-env
+      cancel-in-progress: false
+      queue: max
+    env:
+      DEPLOY_LABEL: deploy
     outputs:
       deployed: ${{ steps.rollout.outputs.deployed }}
     steps:
+      # The head, not the test merge: GitHub recomputes the merge without a PR
+      # event when the base moves, and a re-run keeps the original merge.
+      - name: Check the revision and current deployment label
+        id: freshness
+        env:
+          GH_TOKEN: ${{ secrets.GH_PULL_REQUEST_READ_TOKEN || github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          EVENT_LABELS: ${{ toJson(github.event.pull_request.labels.*.name) }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            current="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" |
+              jq -r --arg repo "$GITHUB_REPOSITORY" --arg sha "$HEAD_SHA" --arg label "$DEPLOY_LABEL" --argjson eventLabels "$EVENT_LABELS" '
+                def pins: map(select(ascii_downcase | startswith("argocd-envs:") or startswith("customer:"))) | sort;
+                ($label != "deploy" or ([.labels[].name] | pins) == ($eventLabels | pins)) and
+                .state == "open" and .head.repo.full_name == $repo and .head.sha == $sha and
+                any(.labels[]; (.name | ascii_downcase) == ($label | ascii_downcase))')"
+            if [[ "$current" != true ]]; then
+              echo "superseded=true" >> "$GITHUB_OUTPUT"
+              echo "::warning title=PR changed::PR #${PR_NUMBER} is closed, moved past ${HEAD_SHA}, or changed its ${DEPLOY_LABEL} or pin labels, so this job skips its remaining steps."
+            fi
+          fi
       - name: Assume the ECR push role
+        if: steps.freshness.outputs.superseded != 'true'
         uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5.1.1
         with:
           role-to-assume: ${{ vars.ECR_PUSH_ROLE_ARN }}
           aws-region: us-east-1
       - name: Mint a token for argocd-state
+        if: steps.freshness.outputs.superseded != 'true'
         id: release-train
         uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
         with:
@@ -154,10 +199,16 @@ jobs:
           repositories: argocd-state
           permission-contents: write
       - uses: mindsdb/github-actions/argocd-pr-env-deploy@main
+        id: argocd
+        if: steps.freshness.outputs.superseded != 'true'
         with:
           state-token: ${{ steps.release-train.outputs.token }}
           gh-token: ${{ secrets.GH_PULL_REQUEST_READ_TOKEN }}
+      # The shared action sets `obsolete` when the PR closes, loses `deploy`, or
+      # Argo CD already reported the rollout on a newer head. The pr-env-status
+      # job in the PR pipeline also re-reads the PR before it comments.
       - name: Record that the environment is up
+        if: steps.freshness.outputs.superseded != 'true' && steps.argocd.outputs.obsolete != 'true'
         id: rollout
         run: echo "deployed=true" >> "$GITHUB_OUTPUT"
 

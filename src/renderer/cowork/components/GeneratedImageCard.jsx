@@ -68,7 +68,7 @@ export function GeneratedImageCard({ image, projectName = null, projectPath = ''
   if (failed || undecodable) {
     return (
       <div
-        className="inline-flex items-center gap-2 max-w-full py-2 px-3 rounded-xl border border-solid border-line bg-surface-2 text-ink-3 text-[12.5px]"
+        className="inline-flex items-center gap-2 max-w-full py-2 px-3 rounded-xl border border-solid border-line bg-surface-2 text-ink-3 text-sm"
         title={image?.path || undefined}
       >
         <span className="inline-flex flex-none">{Ico.image(16)}</span>
@@ -105,7 +105,7 @@ export function GeneratedImageCard({ image, projectName = null, projectPath = ''
           </button>
         </Tooltip>
       ) : picture}
-      <figcaption className="text-[11.5px] text-ink-4 truncate max-w-[360px]" title={image?.path || undefined}>
+      <figcaption className="text-sm text-ink-4 truncate max-w-[360px]" title={image?.path || undefined}>
         {name}
       </figcaption>
     </figure>

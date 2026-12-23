@@ -17,7 +17,7 @@ export function parseChartIntent(text) {
       return { error: i18n.t('markdown.chart.unsupportedType', { ns: 'chat', type: intent.type, supported: CHART_TYPES.join(', ') }) };
     }
     return intent;
-  } catch (e) {
+  } catch {
     return { error: i18n.t('markdown.chart.invalidJson', { ns: 'chat' }) };
   }
 }
@@ -189,16 +189,20 @@ export function estimateMermaidNodes(text) {
   return nodes.size;
 }
 
-/** Cap a ```mermaid fence body. Returns `{ source }` or `{ error }`. */
-export function validateMermaidSource(text) {
+/**
+ * Cap a ```mermaid fence body. Returns `{ source }` or `{ error }`. A doc passes
+ * no node cap: its page cannot count nodes the same way, and one diagram must
+ * not draw there and be refused in the app.
+ */
+export function validateMermaidSource(text, { maxNodes = MERMAID_LIMITS.maxNodes } = {}) {
   const source = String(text ?? '').replace(/\n$/, '');
   if (!source.trim()) return chartError('emptyDiagram');
   if (byteLength(source) > MERMAID_LIMITS.maxBytes) {
     return chartError('tooLarge', { limit: Math.round(MERMAID_LIMITS.maxBytes / 1000) });
   }
-  const nodes = estimateMermaidNodes(source);
-  if (nodes > MERMAID_LIMITS.maxNodes) {
-    return chartError('tooManyNodes', { count: nodes, limit: MERMAID_LIMITS.maxNodes });
+  if (Number.isFinite(maxNodes)) {
+    const nodes = estimateMermaidNodes(source);
+    if (nodes > maxNodes) return chartError('tooManyNodes', { count: nodes, limit: maxNodes });
   }
   return { source };
 }
@@ -208,15 +212,32 @@ export function validateMermaidSource(text) {
 // (Mermaid), so neither follows CSS tokens on its own. These read the app's
 // tokens, resolved to concrete colours (a token can be a color-mix()).
 
-const SERIES_TOKENS = ['--accent', '--sage-500', '--warn', '--frost-500', '--danger'];
+const SERIES_TOKENS = ['--accent', '--sage-500', '--warn', '--ink-4', '--danger'];
+
+const SRGB = /^color\(srgb ([\d.e+-]+) ([\d.e+-]+) ([\d.e+-]+)(?: \/ ([\d.e+-]+))?\)$/;
+
+/**
+ * A computed colour in a form Mermaid can parse. A color-mix() token computes
+ * to `color(srgb r g b)`, on which Mermaid throws; any other form stays as it is.
+ */
+export function plainColor(color) {
+  const m = SRGB.exec(color);
+  if (!m) return color;
+  const rgb = m.slice(1, 4).map((n) => Math.round(Number(n) * 255)).join(', ');
+  return m[4] === undefined ? `rgb(${rgb})` : `rgba(${rgb}, ${m[4]})`;
+}
 
 function resolveToken(probe, name, fallback) {
   probe.style.color = '';
   probe.style.color = `var(${name}, ${fallback})`;
-  return getComputedStyle(probe).color || fallback;
+  return plainColor(getComputedStyle(probe).color) || fallback;
 }
 
-/** The app's current chart palette, read from its CSS tokens. */
+/**
+ * The chart palette at `root`, read from its CSS tokens. Dark or light comes
+ * from the closest element that sets its own scheme (a doc with a theme), else
+ * from the app's theme on <body>.
+ */
 export function readChartTheme(root = typeof document === 'undefined' ? null : document.body) {
   const fallback = {
     ink: '#0E0F10', ink2: '#3A3D40', ink3: '#6B6F73', line: '#E4E4E1', surface: '#FFFFFF',
@@ -242,7 +263,7 @@ export function readChartTheme(root = typeof document === 'undefined' ? null : d
       fontBody: font('--font-body', fallback.fontBody),
       fontMono: font('--font-mono', fallback.fontMono),
       series: SERIES_TOKENS.map((name, i) => resolveToken(probe, name, fallback.series[i])),
-      dark: root.dataset?.theme === 'dark',
+      dark: (root.closest('[data-scheme]')?.dataset.scheme ?? document.body.dataset.theme) === 'dark',
     };
   } finally {
     probe.remove();
@@ -299,7 +320,11 @@ export function applyChartTheme(config, theme) {
   };
 }
 
-/** Mermaid `base` theme variables from the same tokens. */
+/**
+ * Mermaid `base` theme variables from the same tokens. A doc's page draws the
+ * same diagrams with the same mapping (cowork-server, cowork/docs/diagram.py):
+ * __fixtures__/docs-diagram/contract.json pins both.
+ */
 export function mermaidThemeVariables(theme) {
   return {
     darkMode: theme.dark,
@@ -332,6 +357,11 @@ export function mermaidThemeVariables(theme) {
 
 const EXPORT_PADDING = 16;
 
+/** An SVG element as an image's address. */
+export function svgDataUrl(svgEl) {
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(svgEl))}`;
+}
+
 function loadSvgImage(svgEl) {
   const rect = svgEl.getBoundingClientRect();
   const width = Math.max(1, Math.round(rect.width));
@@ -341,11 +371,10 @@ function loadSvgImage(svgEl) {
   clone.setAttribute('width', String(width));
   clone.setAttribute('height', String(height));
   clone.style.maxWidth = 'none';
-  const xml = new XMLSerializer().serializeToString(clone);
   const img = new Image();
   img.width = width;
   img.height = height;
-  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(xml)}`;
+  img.src = svgDataUrl(clone);
   return img.decode().then(() => ({ image: img, width, height }));
 }
 
@@ -360,7 +389,7 @@ export async function chartBlockToPngBlob(block) {
   const canvasEl = block?.querySelector?.('.anton-chart-canvas canvas');
   const svgEl = block?.querySelector?.('.anton-mermaid-svg svg');
   let drawn;
-  let scale = 1;
+  let scale;
   if (canvasEl) {
     drawn = { image: canvasEl, width: canvasEl.width, height: canvasEl.height };
     scale = canvasEl.width / Math.max(1, canvasEl.clientWidth || canvasEl.width);

@@ -34,6 +34,7 @@ vi.mock('os', async (importOriginal) => {
 });
 // No sidecar runs here.
 vi.mock('./server-process', () => ({
+  serverStartIsRefused: vi.fn(async () => false),
   isServerRunning: vi.fn(() => false),
   startServer: vi.fn(async () => ({ ok: true, port: 26866 })),
   stopServer: vi.fn(async () => {}),

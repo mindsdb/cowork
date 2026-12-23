@@ -40,7 +40,7 @@ vi.mock('../components/doc/docApi');
 vi.mock('../components/doc/DocPane', async (importOriginal) => {
   const { useEffect } = await import('react');
   const { default: RealDocPane } = await importOriginal();
-  function FakeDocPane({ artifactId, projectRef, onClose, onViewChange, onAskAgent, shareRequest }) {
+  function FakeDocPane({ artifactId, projectRef, onClose, onViewChange, onAskAgent }) {
     useEffect(() => {
       // A doc still loading (or one that failed to) reports nothing, as the real pane.
       if (conv.unloaded.has(artifactId)) return;
@@ -48,7 +48,7 @@ vi.mock('../components/doc/DocPane', async (importOriginal) => {
       onViewChange?.({ artifactId, projectId: projectRef, title: 'Vendor shortlist', tab: 't_1', rev: 1, mode: 'edit' });
     }, [artifactId, projectRef, onViewChange]);
     return (
-      <div data-testid="doc-pane" data-artifact={artifactId} data-project={projectRef} data-share={String(!!shareRequest)}>
+      <div data-testid="doc-pane" data-artifact={artifactId} data-project={projectRef}>
         <button type="button" onClick={onClose}>Close doc</button>
         {onAskAgent && (
           <button type="button" onClick={() => onAskAgent({ blockIds: ['b_1'], quote: '  Acme   leads\non price ', request: 'Make it shorter', tabId: 't_1', mode: 'edit' })}>
@@ -164,24 +164,6 @@ describe('docs in the chat', () => {
     expect(screen.queryByTestId('doc-pane')).toBeNull();
     act(() => conv.handlers.onUpdated({ type: 'doc.updated', artifactId: 'ffffffffffffffffffffffffffffffff', title: 'Other' }));
     expect(screen.getByTestId('doc-pane').dataset.artifact).toBe('ffffffffffffffffffffffffffffffff');
-  });
-});
-
-describe('a Share asked for from Home\'s Continue card', () => {
-  it('opens the doc beside the chat with its Share panel asked for', () => {
-    const consumed = vi.fn();
-    render(<ChatView task={{ ...task(), status: 'idle' }} shareRequest={{ taskId: 'conv-a', bump: 1 }} onShareRequestConsumed={consumed} />);
-    const pane = screen.getByTestId('doc-pane');
-    expect(pane.dataset.artifact).toBe(DOC_ID);
-    expect(pane.dataset.share).toBe('true');
-    expect(consumed).toHaveBeenCalledTimes(1);
-  });
-
-  it('asks for no Share panel when the doc opens from its card', async () => {
-    const user = userEvent.setup();
-    render(<ChatView task={task()} />);
-    await user.click(screen.getByRole('button', { name: 'Open' }));
-    expect(screen.getByTestId('doc-pane').dataset.share).toBe('false');
   });
 });
 

@@ -15,16 +15,9 @@ import { Badge } from '../ui';
 import { Modal, ModalBody, ModalHeader, ModalToolbar } from '../ui/Modal';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { CodeBlock } from './CodeBlock';
-import i18n, { useTranslation } from '../../../lib/i18n';
+import { useTranslation } from '../../../lib/i18n';
+import { formatExactDuration } from '../../lib/duration';
 
-function fmtMs(ms) {
-  if (!Number.isFinite(ms) || ms < 0) return null;
-  if (ms < 1000) return i18n.t('duration.milliseconds', { ns: 'chat', ms: Math.round(ms) });
-  if (ms < 60_000) return i18n.t('duration.seconds', { ns: 'chat', seconds: (ms / 1000).toFixed(1) });
-  const m = Math.floor(ms / 60000);
-  const s = Math.floor((ms % 60000) / 1000);
-  return i18n.t('duration.minutesSeconds', { ns: 'chat', minutes: m, seconds: s });
-}
 
 function detectLanguage(data, isToolCall) {
   if (isToolCall) return 'json';
@@ -44,7 +37,7 @@ const UNNAMED_TAB_KEY = '__unnamed__';
 
 export function ScratchpadModal({ open, onClose, steps = [], focusStepId = null }) {
   const { t } = useTranslation('chat');
-  const { isNarrow } = useBreakpoint();
+  const { isMobile } = useBreakpoint();
 
   // Group cells by their canonical tab id (anton's `name` field).
   // Trim + validate so the empty string and whitespace-only strings
@@ -86,7 +79,11 @@ export function ScratchpadModal({ open, onClose, steps = [], focusStepId = null 
   }, [focusStepId, steps, tabs]);
 
   const [activeTabId, setActiveTabId] = useState(focusTabId);
-  useEffect(() => { if (focusTabId) setActiveTabId(focusTabId); }, [focusTabId]);
+  const [shownFocusTabId, setShownFocusTabId] = useState(focusTabId);
+  if (shownFocusTabId !== focusTabId) {
+    setShownFocusTabId(focusTabId);
+    if (focusTabId) setActiveTabId(focusTabId);
+  }
 
   const activeTab = tabs.find((t) => t.id === activeTabId) || tabs[0];
   // The modal now also opens for pure tool-call activity (no
@@ -104,7 +101,10 @@ export function ScratchpadModal({ open, onClose, steps = [], focusStepId = null 
       size="lg"
       width="min(1040px, 94vw)"
       height="82vh"
-      fullBleed={isNarrow}
+      // Full window only on a phone. A desktop window narrowed to tablet width
+      // still draws the macOS window buttons over its top-left corner, where
+      // a full-window header would sit under them.
+      fullBleed={isMobile}
       labelledBy="scratchpad-title"
     >
         {/* Per-cell `step x/y` already says the count, so the title
@@ -131,7 +131,7 @@ export function ScratchpadModal({ open, onClose, steps = [], focusStepId = null 
                   key={t.id}
                   type="button"
                   onClick={() => setActiveTabId(t.id)}
-                  className="relative inline-flex items-center gap-2 shrink-0 py-[10px] px-3 bg-transparent border-0 cursor-pointer font-[family-name:var(--font-display)] text-sm font-medium tracking-[0] [transition:color_var(--dur-hover)_ease]"
+                  className="relative inline-flex items-center gap-2 shrink-0 py-2.5 px-3 bg-transparent border-0 cursor-pointer font-[family-name:var(--font-display)] text-sm font-medium tracking-[0] [transition:color_var(--dur-hover)_ease]"
                   // Colour is active-state driven; the hover tint only applies to
                   // inactive tabs, so it stays a conditional JS handler rather
                   // than a CSS :hover (which can't see `active`).
@@ -242,7 +242,11 @@ function CellView({ cell, index, total, focused = false }) {
   const hasErr = !!stderr;
   // Auto-reveal code for the cell that has an error (likely what the
   // user wants to inspect right away).
-  useEffect(() => { if (hasErr) setShowCode(true); }, [hasErr]);
+  const [hadErr, setHadErr] = useState(false);
+  if (hadErr !== hasErr) {
+    setHadErr(hasErr);
+    if (hasErr) setShowCode(true);
+  }
 
   return (
     <div
@@ -272,7 +276,7 @@ function CellView({ cell, index, total, focused = false }) {
           a single column (see globals.css) so output/code fill the
           full width. */}
       <div className="scratchpad-cell-grid grid items-start grid-cols-[auto_1fr] gap-x-3">
-        <span className="text-xs tabular-nums text-ink-4 pt-[2px]">
+        <span className="text-xs tabular-nums text-ink-4 pt-0.5">
           {t('scratchpad.stepOf', { index, total })}
         </span>
 
@@ -295,13 +299,13 @@ function CellView({ cell, index, total, focused = false }) {
               the meta strip going missing entirely. */}
           {!isToolCall && (
             <div className="flex items-center gap-3 text-xs tabular-nums text-ink-4">
-              <span>{t('scratchpad.reason')} <span className="text-ink-3">{fmtMs(reasoningMs) ?? '—'}</span></span>
-              <span>{t('scratchpad.exec')} <span className="text-ink-3">{fmtMs(executionMs) ?? '—'}</span></span>
+              <span>{t('scratchpad.reason')} <span className="text-ink-3">{formatExactDuration(reasoningMs) ?? '—'}</span></span>
+              <span>{t('scratchpad.exec')} <span className="text-ink-3">{formatExactDuration(executionMs) ?? '—'}</span></span>
             </div>
           )}
           {isToolCall && executionMs != null && (
             <div className="flex items-center gap-3 text-xs tabular-nums text-ink-4">
-              <span>{t('scratchpad.duration')} <span className="text-ink-3">{fmtMs(executionMs) ?? '—'}</span></span>
+              <span>{t('scratchpad.duration')} <span className="text-ink-3">{formatExactDuration(executionMs) ?? '—'}</span></span>
             </div>
           )}
 
@@ -344,7 +348,7 @@ function CellView({ cell, index, total, focused = false }) {
               }
               const outputBlock = outputLang
                 ? <div className="overflow-hidden rounded-md border border-line"><CodeBlock code={formattedOutput} language={outputLang} /></div>
-                : <pre className="overflow-x-auto rounded-md border border-line bg-surface-2 p-3 font-mono text-[12px] leading-snug text-ink">{formattedOutput}</pre>;
+                : <pre className="overflow-x-auto rounded-md border border-line bg-surface-2 p-3 font-mono text-sm leading-snug text-ink">{formattedOutput}</pre>;
               return showCode
                 ? <Section label={t('scratchpad.output')}>{outputBlock}</Section>
                 : <div className="mt-4">{outputBlock}</div>;
@@ -354,10 +358,10 @@ function CellView({ cell, index, total, focused = false }) {
           {/* Stderr — only visible alongside the rest of the
               inspector (toggle on) since it's a debug signal, not a
               top-line result. Auto-revealed for errored cells via
-              the useEffect that flips showCode true above. */}
+              the check that flips showCode true above. */}
           {showCode && hasErr && (
             <Section label={t('scratchpad.stderr')}>
-              <pre className="overflow-x-auto rounded-md border border-red-200 bg-red-50 p-3 font-mono text-[12px] leading-snug text-red-700">
+              <pre className="overflow-x-auto rounded-md border border-red-200 bg-red-50 p-3 font-mono text-sm leading-snug text-red-700">
 {stderr}
               </pre>
             </Section>
@@ -385,7 +389,7 @@ function CodeToggle({ checked, onChange, isToolCall = false }) {
       aria-checked={!!checked}
       aria-label={ariaLabel}
       onClick={() => onChange?.(!checked)}
-      className="inline-flex items-center gap-2 shrink-0 py-1 px-[6px] bg-transparent border-0 rounded-[6px] cursor-pointer font-[family-name:var(--font-body)] text-[11.5px] font-medium text-ink-3 hover:text-ink-2 [transition:color_var(--dur-hover)_ease]"
+      className="inline-flex items-center gap-2 shrink-0 py-1 px-1.5 bg-transparent border-0 rounded-md cursor-pointer font-[family-name:var(--font-body)] text-sm font-medium text-ink-3 hover:text-ink-2 [transition:color_var(--dur-hover)_ease]"
     >
       <span>{label}</span>
       <span
@@ -398,7 +402,7 @@ function CodeToggle({ checked, onChange, isToolCall = false }) {
         }}
       >
         <span
-          className="absolute top-[2px] w-[14px] h-[14px] rounded-full bg-white shadow-[0_1px_2px_rgba(15,16,17,0.18)] [transition:left_var(--dur-hover)_var(--ease-in-out)]"
+          className="absolute top-0.5 w-[14px] h-[14px] rounded-full bg-white shadow-[0_1px_2px_rgba(15,16,17,0.18)] [transition:left_var(--dur-hover)_var(--ease-in-out)]"
           style={{ left: checked ? 16 : 2 }}
         />
       </span>

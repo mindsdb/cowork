@@ -32,7 +32,7 @@
 //     `animate-[queue-pop-in_220ms_ease]` — where the name is followed by
 //     an underscore, not a word boundary. The keyframe matcher treats `_`
 //     as a boundary for CSS-side names precisely because of that case.
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, extname } from 'node:path';
 
 const CSS_FILES = [
@@ -59,10 +59,8 @@ function walk(dir, out) {
 
 const sources = [];
 walk('src', sources);
-try { walk('tests', sources); } catch {} // Playwright e2e specs query the DOM too
-for (const entry of ['index.html']) {
-  try { statSync(entry); sources.push(entry); } catch {}
-}
+if (existsSync('tests')) walk('tests', sources);
+if (existsSync('index.html')) sources.push('index.html');
 // Strip comments before matching — a class named only in prose ("Reuse the
 // global .btn-primary styling — …") is not a usage. Whole-line `//` comments
 // and block comments only; trailing same-line `//` is left alone so URLs
@@ -93,7 +91,7 @@ function classIsUsed(name) {
   return false;
 }
 
-function keyframeIsUsed(name, ownFile) {
+function keyframeIsUsed(name) {
   const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   // CSS animation shorthand/longhand references (any css file in src)
   const cssRef = new RegExp(
@@ -121,7 +119,7 @@ for (const f of CSS_FILES) {
   for (const m of css.matchAll(/@keyframes\s+([a-zA-Z][\w-]*)/g)) keyframes.add(m[1]);
 
   const deadClasses = [...classes].sort().filter((n) => !classIsUsed(n));
-  const deadKeyframes = [...keyframes].sort().filter((n) => !keyframeIsUsed(n, f));
+  const deadKeyframes = [...keyframes].sort().filter((n) => !keyframeIsUsed(n));
 
   console.log(`\n=== ${f} ===`);
   console.log(`class names: ${classes.size} (${deadClasses.length} dead) · keyframes: ${keyframes.size} (${deadKeyframes.length} dead)`);

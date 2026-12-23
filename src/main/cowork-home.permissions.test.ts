@@ -56,6 +56,7 @@ vi.mock('./account-data', async (importOriginal) => ({
 /* The home pass, held until a test lets it run, or answered by a test; and
  * each home the Windows list and walk were asked for, in order. */
 const pass = vi.hoisted(() => ({
+  pinFailure: null as Error | null,
   hold: null as Promise<void> | null,
   answer: null as import('./private-files').OncePassResult | null,
   restricted: [] as string[],
@@ -66,6 +67,10 @@ vi.mock('./private-files', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./private-files')>();
   return {
     ...actual,
+    pinPrivateDir: (...args: Parameters<typeof actual.pinPrivateDir>) => {
+      if (pass.pinFailure) throw pass.pinFailure;
+      return actual.pinPrivateDir(...args);
+    },
     tightenHomeOnce: async (...args: Parameters<typeof actual.tightenHomeOnce>) => {
       if (pass.hold !== null) await pass.hold;
       return pass.answer ?? actual.tightenHomeOnce(...args);
@@ -82,8 +87,9 @@ vi.mock('./private-files', async (importOriginal) => {
 });
 
 import { accountDataRoot, coworkHome, ensureAccountDataRoot, makeHomesPrivateAtBoot, migrateLegacyHomeInto, pinPrivateHomes, startGateRefusal, tightenPrivateHomes } from './cowork-home';
-import { homePassIsHeld, untilHomePassFinishes } from './home-pass-gate';
-import { HARD_LINKS_CUT_MARKER, PRIVATE_MODES_MARKER, PrivateFolderError, pinPrivateDir, refusalOfHome, startRefusalOfHome } from './private-files';
+import { BUILD_KINDS, CHANNELS } from './channels';
+import { HOME_PASS_WAIT_LIMIT_MS, homePassIsHeld, untilHomePassFinishes } from './home-pass-gate';
+import { HARD_LINKS_CUT_MARKER, PRIVATE_MODES_MARKER, PrivateFolderError, pinPrivateDir, refusalOfHome, startRefusalOfHome, uiCacheIsHeld } from './private-files';
 import { updateEnvFile } from './dotenv-update';
 import { ICACLS, POWERSHELL, WHOAMI, ownerReadAnswer, ownerReadPaths, whoamiAnswer, writeSavedList } from '../../tests/helpers/windowsTools';
 
@@ -144,7 +150,7 @@ describe('per-account root permissions', () => {
  * sidecar starts. The channel homes below live under a fake os.homedir(). */
 describe('the boot pin of every home', () => {
   let userHome: string;
-  const channelHomes = ['.cowork', '.cowork-dev', '.cowork-preview', '.cowork-stable'];
+  const channelHomes = BUILD_KINDS.map((kind) => CHANNELS[kind].homeDirName);
 
   beforeEach(() => {
     userHome = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-user-home-'));
@@ -173,7 +179,7 @@ describe('the boot pin of every home', () => {
 
     const anton = path.join(userHome, '.anton');
     expect(pass.gated).toEqual([
-      { folders: { homes: ['.cowork-dev', '.cowork-preview', '.cowork-stable', '.cowork'].map((name) => path.join(userHome, name)), others: [anton] }, platform: 'darwin' },
+      { folders: { homes: channelHomes.map((name) => path.join(userHome, name)), others: [anton] }, platform: 'darwin' },
       { folders: { homes: [path.normalize(home)], others: [anton] }, platform: 'linux' },
     ]);
   });
@@ -213,6 +219,21 @@ describe('the boot pin of every home', () => {
     expect(modeOf(ownRoot)).toBe(0o700);
     expect(modeOf(path.join(userHome, '.cowork-poc-x'))).toBe(0o755);
     expect(fs.existsSync(path.join(userHome, '.cowork-preview'))).toBe(false);
+  });
+
+  it('records a failed pin of a writable active home before any later read or sidecar start', async () => {
+    fs.chmodSync(home, 0o777);
+    pass.pinFailure = new PrivateFolderError('another-owner', home);
+    try {
+      expect(pinPrivateHomes({ platform: 'darwin' })).toEqual([]);
+    } finally {
+      pass.pinFailure = null;
+    }
+    const refusal = refusalOfHome(home);
+    expect(refusal).toMatchObject({ refusal: 'another-owner' });
+    expect(startRefusalOfHome(home)).toBe(refusal);
+    expect(() => ensureAccountDataRoot()).toThrow(PrivateFolderError);
+    expect(modeOf(home)).toBe(0o777);
   });
 
   it('ignores the override in a packaged app', () => {
@@ -389,10 +410,7 @@ describe('makeHomesPrivateAtBoot', () => {
       expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
     });
 
-    /* The start, the install check and the OTA UI cache await the wait
-     * without a catch, so it must never reject: a pass that throws is logged,
-     * lets them go on, and runs again next launch. */
-    it('never rejects the wait when the home’s pass throws, and lets the start go on', async () => {
+    it('resolves the wait after a failed pass while keeping the unchecked UI cache unavailable', async () => {
       diagnostics.diagnostic.mockClear();
       let failPass: (err: Error) => void = () => {};
       pass.hold = new Promise<void>((_resolve, reject) => {
@@ -404,6 +422,7 @@ describe('makeHomesPrivateAtBoot', () => {
       failPass(Object.assign(new Error('read failed'), { code: 'EIO' }));
 
       await expect(untilHomePassFinishes()).resolves.toBeUndefined();
+      expect(uiCacheIsHeld(home)).toBe(true);
       expect(homePassIsHeld()).toBe(false);
       expect([refusalOfHome(home), startRefusalOfHome(home)]).toEqual([null, null]);
       expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
@@ -448,7 +467,7 @@ describe('makeHomesPrivateAtBoot', () => {
       await tightenPrivateHomes([home], { platform: 'linux' });
 
       const refusal = new PrivateFolderError('others-fuse-mount', top, { named, missing: home });
-      expect(refusal.message).toContain(`make it (mkdir ${home})`);
+      expect(refusal.message).toContain(`make it (mkdir -m 700 ${home})`);
       expect(startRefusalOfHome(home)).toEqual(refusal);
       expect(startRefusalOfHome(home)?.message).toBe(refusal.message);
     });
@@ -465,8 +484,10 @@ describe('makeHomesPrivateAtBoot', () => {
 
       await makeHomesPrivateAtBoot(null, { platform: 'linux' });
       expect(homePassIsHeld()).toBe(true);
+      expect(uiCacheIsHeld(home)).toBe(true);
       letPassRun();
       await untilHomePassFinishes();
+      expect(uiCacheIsHeld(home)).toBe(false);
       expect([homePassIsHeld(), fs.existsSync(path.join(home, 'ui-cache'))]).toEqual([false, false]);
 
       fs.mkdirSync(cache, { recursive: true });
@@ -555,13 +576,14 @@ describe('makeHomesPrivateAtBoot', () => {
     /* The start, the install check and the OTA UI cache await the wait for
      * the lists and the walk without a catch, so a home whose list can't be
      * applied must resolve that wait too, not only the boot step. */
-    it('never rejects the wait when a home’s list can’t be applied, and lets the start go on', async () => {
+    it('resolves the wait after a failed list check and retains the refusal', async () => {
       owners[real] = 'S-1-5-21-9-9-9-1002';
 
       await makeHomesPrivateAtBoot(null, { platform: 'win32', profile });
 
       await expect(untilHomePassFinishes()).resolves.toBeUndefined();
       expect(homePassIsHeld()).toBe(false);
+      expect(startRefusalOfHome(real, { platform: 'win32' })).toMatchObject({ refusal: 'another-owner' });
       expect(applies()).toEqual([]);
       expect(logged('WARNING', 'cowork_home_could_not_restrict_a_home_outside_the_profile')).toHaveLength(1);
     });
@@ -661,7 +683,7 @@ describe('makeHomesPrivateAtBoot', () => {
       });
     });
 
-    it('waits at most ten seconds for a slow apply, says so, and lets the apply finish', async () => {
+    it('keeps active-home consumers waiting past ten seconds until the list and owner checks complete', async () => {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       applyAnswers = 'when-let';
       let resolved = false;
@@ -674,13 +696,15 @@ describe('makeHomesPrivateAtBoot', () => {
       expect(resolved).toBe(false);
 
       await vi.advanceTimersByTimeAsync(1);
-      await boot;
-      expect(logged('WARNING', 'cowork_home_boot_goes_on_while_a_home_outside_the_profile_gets_its_access_list')).toHaveLength(1);
+      expect(resolved).toBe(false);
+      expect(logged('WARNING', 'cowork_home_still_checking_access_lists')).toHaveLength(1);
       expect(fs.readdirSync(real)).toEqual([]);
       // The sidecar's start, the install check and the UI cache wait for the list and the walk.
       expect(homePassIsHeld()).toBe(true);
 
       finishApply!();
+      await boot;
+      expect(resolved).toBe(true);
       // The apply records its marker, and the walk of the home its own.
       // The marker shows before its write resolves, so the INFO that follows may still be pending.
       await vi.waitFor(() => {
@@ -688,6 +712,21 @@ describe('makeHomesPrivateAtBoot', () => {
         expect(logged('INFO', 'cowork_home_checked_the_access_lists_of_the_homes_outside_the_profile')).toHaveLength(1);
       });
       await vi.waitFor(() => expect(homePassIsHeld()).toBe(false));
+    });
+
+    it('stops boot and keeps the active home refused after a Windows check times out', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      applyAnswers = 'when-let';
+      const boot = makeHomesPrivateAtBoot(null, { platform: 'win32', profile });
+      const stopped = expect(boot).rejects.toThrow(/Windows took more than three minutes/);
+      await vi.advanceTimersByTimeAsync(HOME_PASS_WAIT_LIMIT_MS);
+      await stopped;
+      expect(refusalOfHome(real)).toMatchObject({ refusal: 'access-list' });
+      expect(fs.readdirSync(real)).toEqual([]);
+      finishApply!();
+      await vi.waitFor(() => expect(logged('INFO', 'cowork_home_checked_the_access_lists_of_the_homes_outside_the_profile')).toHaveLength(1));
+      expect(() => pinPrivateDir(real, { platform: 'win32' })).toThrow(PrivateFolderError);
+      expect(startRefusalOfHome(real)).toMatchObject({ refusal: 'access-list' });
     });
 
     it('holds nothing once the lists are on within the boot wait', async () => {

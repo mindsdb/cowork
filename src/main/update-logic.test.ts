@@ -26,6 +26,7 @@ import {
   shellDownloadUrl,
   shellAutoUpdateIsActive,
   shellManualNoticeIsFallback,
+  shellUpdaterNeverStarted,
   summarizeUpdateCheck,
   decideBootShellInstall,
   decideMigrationRestore,
@@ -773,6 +774,12 @@ describe('startFailureMessage', () => {
       .toBe(`The backend exited while starting up (code 1) after 10s. ${refusal}`);
   });
 
+  it('reports a data-store refusal as the exit it is, with the line that carries its code', () => {
+    const refusal = 'cowork-server: [data_store_newer] the local data store was written by a newer version';
+    expect(startFailureMessage({ kind: 'data-store', exitCode: 3, spawnError: null, elapsedMs: 1_200, refusal }))
+      .toBe(`The backend exited while starting up (code 3) after 1.2s. ${refusal}`);
+  });
+
   it('says so when the process died without an exit code', () => {
     expect(startFailureMessage({ kind: 'exited', exitCode: null, spawnError: null, elapsedMs: 15_000 }))
       .toBe('The backend exited while starting up (no exit code) after 15s.');
@@ -906,6 +913,20 @@ describe('shellManualNoticeIsFallback (ENG-1739: dedupe redundant shell polling)
   });
 });
 
+describe('shellUpdaterNeverStarted', () => {
+  it.each([
+    [true, 'stable', 'not-initialized', true],
+    [true, 'prod', 'not-initialized', true],
+    [true, 'stable', 'rollout-disabled', false], // kill switch: off on purpose
+    [true, 'stable', undefined, false],          // started
+    [true, 'preview', 'not-initialized', false], // no shell feed to ask
+    [true, null, 'not-initialized', false],
+    [false, 'stable', 'not-initialized', false], // unpackaged runs never start it
+  ])('packaged=%s %s %s → %s', (packaged, kind, reason, expected) => {
+    expect(shellUpdaterNeverStarted(packaged, kind, reason)).toBe(expected);
+  });
+});
+
 describe('summarizeUpdateCheck (ENG-671 "Check for updates")', () => {
   const clean = { updateAvailable: false };
   const empty = {
@@ -919,6 +940,7 @@ describe('summarizeUpdateCheck (ENG-671 "Check for updates")', () => {
     ['all current', { ui: clean, server: clean }, { ok: true, offline: false, ...empty }],
     ['UI failure', { ui: { ...clean, error: true }, server: clean }, { ok: false, offline: false, ...empty }],
     ['server failure', { ui: clean, server: { ...clean, error: true } }, { ok: false, offline: false, ...empty }],
+    ['shell unanswered', { ui: clean, server: clean, shell: { ...clean, error: true } }, { ok: false, offline: false, ...empty }],
     ['both failures', { ui: { ...clean, error: true }, server: { ...clean, error: true } }, { ok: false, offline: true, ...empty }],
     [
       'UI update',

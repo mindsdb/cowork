@@ -46,7 +46,7 @@ function StatusCell({ value, column, editable, onChange }) {
   };
   const option = (column.options || []).find((o) => o.name.toLowerCase() === String(value || '').toLowerCase());
   const tone = option?.tone || toneFor(value);
-  const chip = value ? <span className={`doc-chip doc-tone--${tone}`}>{value}</span> : <span style={{ color: 'var(--ink-5)' }}>—</span>;
+  const chip = value ? <span className={`doc-chip doc-tone--${tone}`}>{value}</span> : <span className="text-ink-5">—</span>;
   if (!editable) return <div className="doc-td">{chip}</div>;
   if (typing) {
     // Any other value: it becomes one of the column's options once set.
@@ -136,33 +136,49 @@ function DateCell({ value, editable, onChange }) {
   return (
     <div className="doc-td">
       {editable
-        ? <button type="button" className="doc-cellbtn" onClick={() => setEditing(true)} aria-label={label ? t('table.dateValue', { value: label }) : t('table.dateEmpty')}>{label || <span style={{ color: 'var(--ink-5)' }}>—</span>}</button>
+        ? <button type="button" className="doc-cellbtn" onClick={() => setEditing(true)} aria-label={label ? t('table.dateValue', { value: label }) : t('table.dateEmpty')}>{label || <span className="text-ink-5">—</span>}</button>
         : label}
     </div>
   );
 }
 
+// What a column's header offers, unless the column names its own `tools`.
+const COLUMN_TOOLS = ['rename', 'kind', 'sort', 'insert', 'delete'];
+
+// A name is kept trimmed: the space typed before its next word is no change from outside.
+const sameName = (a, b) => a.trim() === b.trim();
+
+/** Menu groups as one list, a divider between each two; empty groups leave none behind. */
+const joinGroups = (groups) => groups.filter((g) => g.length).flatMap((g, i) => (i ? [{ divider: true }, ...g] : g));
+
 function ColumnHeader({ table, column, index, editable, onOps }) {
   const { t } = useTranslation('docs');
+  const tools = column.tools ?? COLUMN_TOOLS;
   const [open, setOpen] = useState(false);
   const set = (patch) => onOps([{ op: 'update_column', table: table.id, col: column.id, ...patch }]);
-  const items = [
-    { heading: t('table.type') },
-    ...Object.entries(COLUMN_KINDS).map(([k, icon]) => ({
-      key: `kind-${k}`,
-      icon: <Icon of={icon} size={14} />,
-      label: t(`table.kind.${k}`),
-      onClick: () => set({ kind: k }),
-      aria: { role: 'menuitemradio', 'aria-checked': column.kind === k },
-    })),
-    { divider: true },
-    { key: 'asc', icon: <Icon of={ArrowUp} size={14} />, label: t('table.sortAsc'), onClick: () => onOps([{ op: 'sort_rows', table: table.id, col: column.id }]) },
-    { key: 'desc', icon: <Icon of={ArrowDown} size={14} />, label: t('table.sortDesc'), onClick: () => onOps([{ op: 'sort_rows', table: table.id, col: column.id, descending: true }]) },
-    { divider: true },
-    { key: 'left', label: t('table.insertLeft'), onClick: () => onOps([{ op: 'add_column', table: table.id, name: 'Column', index: opIndex(index) }]) },
-    { key: 'right', label: t('table.insertRight'), onClick: () => onOps([{ op: 'add_column', table: table.id, name: 'Column', index: opIndex(index + 1) }]) },
-    ...(table.columns.length > 1 ? [{ divider: true }, { key: 'del', danger: true, label: t('table.deleteColumn'), onClick: () => onOps([{ op: 'delete_column', table: table.id, col: column.id }]) }] : []),
-  ];
+  const items = joinGroups([
+    tools.includes('kind') ? [
+      { heading: t('table.type') },
+      ...Object.entries(COLUMN_KINDS).map(([k, icon]) => ({
+        key: `kind-${k}`,
+        icon: <Icon of={icon} size={14} />,
+        label: t(`table.kind.${k}`),
+        onClick: () => set({ kind: k }),
+        aria: { role: 'menuitemradio', 'aria-checked': column.kind === k },
+      })),
+    ] : [],
+    tools.includes('sort') ? [
+      { key: 'asc', icon: <Icon of={ArrowUp} size={14} />, label: t('table.sortAsc'), onClick: () => onOps([{ op: 'sort_rows', table: table.id, col: column.id }]) },
+      { key: 'desc', icon: <Icon of={ArrowDown} size={14} />, label: t('table.sortDesc'), onClick: () => onOps([{ op: 'sort_rows', table: table.id, col: column.id, descending: true }]) },
+    ] : [],
+    tools.includes('insert') ? [
+      { key: 'left', label: t('table.insertLeft'), onClick: () => onOps([{ op: 'add_column', table: table.id, name: 'Column', index: opIndex(index) }]) },
+      { key: 'right', label: t('table.insertRight'), onClick: () => onOps([{ op: 'add_column', table: table.id, name: 'Column', index: opIndex(index + 1) }]) },
+    ] : [],
+    tools.includes('delete') && table.columns.length > 1
+      ? [{ key: 'del', danger: true, label: t('table.deleteColumn'), onClick: () => onOps([{ op: 'delete_column', table: table.id, col: column.id }]) }]
+      : [],
+  ]);
   return (
     <th scope="col" className={column.kind === 'number' ? 'doc-td--number' : ''}>
       <div className="doc-th">
@@ -170,17 +186,18 @@ function ColumnHeader({ table, column, index, editable, onOps }) {
         <EditableText
           className="doc-th__name"
           value={column.name}
+          same={sameName}
           plain
           singleLine
-          editable={editable}
+          editable={editable && tools.includes('rename')}
           ariaLabel={t('table.columnName')}
           onCommit={(name) => {
             if (!name.trim()) return false; // a column keeps a name: the old one comes back
-            set({ name: name.trim() });
+            return set({ name: name.trim() });
           }}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }}
         />
-        {editable && (
+        {editable && items.length > 0 && (
           <span className="doc-th__menu" data-open={open}>
             <Menu
               open={open}
@@ -217,12 +234,19 @@ function RowMenu({ table, row, index, onOps, onAddRow }) {
   );
 }
 
-export default function TableBlock({ block, editable, onOps }) {
+/**
+ * A chart's data view passes a table of its own making. Its columns can also
+ * say what their header offers (`tools`), that their cells are plain text
+ * (`plain`) and when two cell texts are one value (`same`); `fixedColumns`
+ * leaves out the button that adds one. `onOps` may return false to refuse a
+ * cell's text or a column's name: the field goes back to its last value.
+ */
+export default function TableBlock({ block, editable, onOps, fixedColumns }) {
   const { t } = useTranslation('docs');
-  const wrap = useRef(null);
+  const wrap = useRef(/** @type {HTMLDivElement | null} */ (null));
   const blankRow = () => ({ id: newId('r_'), cells: Object.fromEntries(block.columns.map((c) => [c.id, ''])) });
   // A new row takes the caret, so typing goes into it rather than nowhere.
-  const focusRowAt = useRef(null);
+  const focusRowAt = useRef(/** @type {number | null} */ (null));
   const addRow = (index) => {
     focusRowAt.current = index ?? block.rows.length;
     onOps([{ op: 'add_rows', table: block.id, rows: [blankRow()], ...(index != null ? { index: opIndex(index) } : {}) }]);
@@ -267,10 +291,12 @@ export default function TableBlock({ block, editable, onOps }) {
               ))}
               {editable && (
                 <th className="doc-table__addcol">
-                  <button type="button" className="doc-gutter__btn" style={{ margin: '6px auto', display: 'grid' }} aria-label={t('table.addColumn')}
-                    onClick={() => onOps([{ op: 'add_column', table: block.id, name: 'Column' }])}>
-                    <Icon of={Plus} size={14} />
-                  </button>
+                  {!fixedColumns && (
+                    <button type="button" className="doc-gutter__btn my-1.5 mx-auto" style={{ display: 'grid' }} aria-label={t('table.addColumn')}
+                      onClick={() => onOps([{ op: 'add_column', table: block.id, name: 'Column' }])}>
+                      <Icon of={Plus} size={14} />
+                    </button>
+                  )}
                 </th>
               )}
             </tr>
@@ -292,6 +318,8 @@ export default function TableBlock({ block, editable, onOps }) {
                         <EditableText
                           className={`doc-td ${col.kind === 'number' ? 'doc-td--number' : ''}`}
                           value={value}
+                          plain={col.plain}
+                          same={col.same}
                           editable={editable}
                           singleLine
                           ariaLabel={t('table.cell', { column: col.name, number: ri + 1 })}

@@ -82,6 +82,7 @@ export interface FixtureServer {
   /** Full manifest URL to hand the app via COWORK_OTA_MANIFEST_URL. */
   manifestUrl: string;
   origin: string;
+  readonly hangRequested: boolean;
   /** Swap what the server advertises (rebuilds the tarball). null → 404 (no
    *  manifest available, i.e. an unreachable/empty channel). */
   setFixture(fixture: OtaFixture | null): void;
@@ -99,12 +100,16 @@ export async function startFixtureServer(key: TestSigningKey, initial: OtaFixtur
   setFixture(initial);
 
   let origin = '';
+  let hangRequested = false;
   const server = http.createServer((req, res) => {
     const url = req.url ?? '';
     // Never respond — holds the request open so a bundle's <head> script stalls
     // and the load never completes (see stallingHtml). Left dangling on purpose;
     // closeAllConnections() reaps it on teardown.
-    if (url.startsWith(HANG_PATH)) return;
+    if (url === HANG_PATH) {
+      hangRequested = true;
+      return;
+    }
     if (!state) { res.writeHead(404); res.end(); return; }
     if (url.startsWith('/latest.json')) {
       const manifest: Record<string, unknown> = {
@@ -137,6 +142,7 @@ export async function startFixtureServer(key: TestSigningKey, initial: OtaFixtur
   return {
     manifestUrl: `${origin}/latest.json`,
     origin,
+    get hangRequested() { return hangRequested; },
     setFixture,
     close: () => new Promise<void>((resolve) => {
       server.closeAllConnections?.(); // reap any dangling /hang sockets (Node 18.2+)

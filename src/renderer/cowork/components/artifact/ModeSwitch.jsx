@@ -21,8 +21,8 @@ function ModeButton({ on, icon, label, hint, onClick }) {
         aria-pressed={on}
         onClick={onClick}
         className={[
-          'h-[24px] px-[10px] flex items-center gap-[6px] rounded-full border-0 cursor-pointer',
-          'text-[12px] font-medium whitespace-nowrap font-[inherit]',
+          'h-[24px] px-2.5 flex items-center gap-1.5 rounded-full border-0 cursor-pointer',
+          'text-sm font-medium whitespace-nowrap font-[inherit]',
           'transition-[background,color] duration-hover',
           on ? 'bg-ink text-surface' : 'bg-transparent text-ink hover:bg-surface-2',
         ].join(' ')}
@@ -43,8 +43,8 @@ export function ModeSwitch({ ariaLabel, value, options, onChange, className = ''
   return (
     <Toolbar.Root
       aria-label={ariaLabel}
-      className={`artifact-mode-switch absolute left-1/2 bottom-[4px] z-20 h-[32px]
-        flex items-center gap-[2px] px-1 rounded-[46px] motion-reduce:!animate-none ${className}`}
+      className={`artifact-mode-switch absolute left-1/2 bottom-1 z-20 h-[32px]
+        flex items-center gap-0.5 px-1 rounded-[46px] motion-reduce:!animate-none ${className}`}
       style={{
         transform: 'translateX(-50%)',
         background: 'color-mix(in srgb, var(--surface) 92%, transparent)',
@@ -68,5 +68,3 @@ export function ModeSwitch({ ariaLabel, value, options, onChange, className = ''
     </Toolbar.Root>
   );
 }
-
-export default ModeSwitch;

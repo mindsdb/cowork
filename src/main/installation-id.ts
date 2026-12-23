@@ -18,7 +18,7 @@ import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { coworkHome } from './cowork-home';
-import { OwnerUnread, readOwnTextFileSync, throwIfFileRefused, writePrivateFileSync } from './private-files';
+import { readOwnTextFileSync, throwIfFileRefused, writePrivateFileSync } from './private-files';
 
 function installationIdPath(): string {
   return path.join(coworkHome(), '.installation_id');
@@ -50,24 +50,16 @@ export function getInstallationId(): string {
       return _cached;
     }
     // Absent, or non-hex/corrupt contents: fall through and regenerate, replacing it.
-  } catch (err) {
-    /* One whose owner Cowork could not check (`OwnerUnread`), as where Windows
-     * could not report it or the Linux mount table could not be read, may be
-     * the user's own id, so it stays as it is, and this process uses a new
-     * one, as when persistence fails. Anything else falls through to
-     * (re)create it. */
-    if (err instanceof OwnerUnread) persist = false;
+  } catch {
+    // A transient read failure must not overwrite an existing device ID.
+    persist = false;
   }
 
   const id = crypto.randomBytes(8).toString('hex');
   if (persist) {
     try {
-      // Owner-only perms, as the rest of ~/.cowork's state files: the id lives
-      // alongside secrets under ~/.cowork, so keep it readable only by this OS
-      // user (least-privilege hygiene: it's an opaque device id, not a
-      // credential). A new 0600 file is renamed over the name, so the id never
-      // lands in a file that was there before.
-      // Before the home is made, which would look it up in a refused one, as another account's FUSE mount.
+      /* Check the path before mkdir can consult it. Replace the name with a
+       * fresh private file so the id cannot be written through a link. */
       throwIfFileRefused(idPath);
       fs.mkdirSync(coworkHome(), { recursive: true, mode: 0o700 });
       writePrivateFileSync(idPath, id + '\n');

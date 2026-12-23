@@ -1,5 +1,5 @@
 import { PLATFORM_UI } from '../../lib/deployment';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { fetchHubUsage } from '../api';
 import { isAppVisible, subscribeAppVisibility } from '../code/useAppVisible';
 import { planOf } from '../lib/subscriptionPlan';
@@ -15,6 +15,9 @@ import { setUsagePlanTier } from '../lib/usagePlanTier';
    sidecar caches the read for 30s, so a poll costs it nothing most of the time. */
 
 export const HUB_USAGE_POLL_MS = 30_000;
+/* A failed read keeps the last good one only while it's younger than this many
+   polls: one blip doesn't flicker the bar, but an outage can't show an old figure. */
+export const HUB_USAGE_STALE_POLLS = 2;
 
 const DARK = Object.freeze({ reachable: false });
 /* No account yet (signed out, or the sign-in still resolving at boot): no read
@@ -22,14 +25,28 @@ const DARK = Object.freeze({ reachable: false });
 const NO_ACCOUNT = Object.freeze({ reachable: false, noAccount: true });
 
 /**
- * `usage` is null until the first read answers, then the view or DARK. The
- * distinction matters: "not fetched yet" must not read as "failed" (no error
- * card during boot) nor as "healthy" (no clearing of a closed bar).
+ * `usage` is null until the first read answers (again after an account or org
+ * switch), then the view or DARK. The distinction matters: "not fetched yet"
+ * must not read as "failed" (no error card during boot) nor as "healthy" (no
+ * clearing of a closed bar).
  */
 export function useHubUsage(accountUser, { pollMs = HUB_USAGE_POLL_MS } = {}) {
   const [usage, setUsage] = useState(null);
   const generation = useRef(0);
+  const lastGoodAt = useRef(0);
   const sub = accountUser?.sub ?? null;
+  // An in-place org switch keeps `sub`, so the org is part of whose read this is.
+  const account = sub ? `${sub}:${accountUser?.orgId ?? ''}` : null;
+  const [readFor, setReadFor] = useState(account);
+  if (readFor !== account) {
+    // Another account's or org's read is never ours to show or hold.
+    setReadFor(account);
+    setUsage(null);
+  }
+  const maxAgeMs = (pollMs || HUB_USAGE_POLL_MS) * HUB_USAGE_STALE_POLLS;
+  // Set at commit, before any read can answer into it: a read for an older account is dropped.
+  const committedAccount = useRef(account);
+  useLayoutEffect(() => { committedAccount.current = account; }, [account]);
 
   // `{ fresh: true }` asks past the sidecar's cache: a turn that just ended
   // spent allowance a cached read doesn't show yet. Polls and focus don't,
@@ -41,18 +58,22 @@ export function useHubUsage(accountUser, { pollMs = HUB_USAGE_POLL_MS } = {}) {
       setUsage(PLATFORM_UI ? NO_ACCOUNT : DARK);
       return;
     }
+    // Age counts from when a read was asked for, so latency can't stretch the hold.
+    const startedAt = Date.now();
     const payload = await fetchHubUsage({ refresh: opts?.fresh === true });
-    if (generation.current !== mine) return;
+    if (generation.current !== mine || committedAccount.current !== account) return;
+    if (payload?.reachable) lastGoodAt.current = Math.max(lastGoodAt.current, startedAt);
+    const heldIsFresh = Date.now() - lastGoodAt.current < maxAgeMs;
     setUsage((prev) => {
-      // Keep the last good read through a blip, so a warning doesn't flicker
-      // off and on when one poll fails.
-      const next = payload?.reachable ? payload : prev?.reachable ? prev : DARK;
+      // Keep the last good read through one failed poll; from maxAgeMs it goes dark.
+      const next = payload?.reachable ? payload : prev?.reachable && heldIsFresh ? prev : DARK;
       // Same answer as last time: keep the same object so consumers (every
       // Composer, the whole ChatView tree) don't re-render every 30s.
       return prev && JSON.stringify(prev) === JSON.stringify(next) ? prev : next;
     });
-  }, [sub]);
+  }, [sub, account, maxAgeMs]);
 
+  // Keyed on `account`, not just `sub`: an org switch needs its own read.
   useEffect(() => {
     generation.current += 1;
     refresh();
@@ -74,7 +95,7 @@ export function useHubUsage(accountUser, { pollMs = HUB_USAGE_POLL_MS } = {}) {
       unsubscribeVisibility();
       if (timer) clearInterval(timer);
     };
-  }, [refresh, sub, pollMs]);
+  }, [refresh, sub, account, pollMs]);
 
   // Analytics stamps the plan tier this read names over the realm roles.
   useEffect(() => { setUsagePlanTier(planOf(usage)?.tier ?? null); }, [usage]);

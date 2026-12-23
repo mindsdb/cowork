@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { fireEvent, render as rtlRender, screen, within } from '@testing-library/react';
+import { act, fireEvent, render as rtlRender, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ToastProvider } from './ui/Toast';
 
@@ -94,6 +94,16 @@ describe('Sidebar — persistent Cowork / Code workspace switch', () => {
     expect(onWorkspaceChange).toHaveBeenCalledWith('cowork');
   });
 
+  it('offers Compare between the two workspaces, on the web too', () => {
+    hostMock.isWeb = true;
+    const onWorkspaceChange = vi.fn();
+    render(<Sidebar {...baseProps} showCompare workspaceSwitchValue="compare" onWorkspaceChange={onWorkspaceChange} />);
+    const compare = screen.getByRole('button', { name: 'Compare Models' });
+    expect(compare).toHaveAttribute('aria-pressed', 'true');
+    screen.getByRole('button', { name: 'Cowork' }).click();
+    expect(onWorkspaceChange).toHaveBeenCalledWith('cowork');
+  });
+
   it('gives Code first-class Projects and Connectors destinations without leaking Cowork navigation', () => {
     hostMock.isWeb = false;
     const onOpenCodingProjects = vi.fn();
@@ -165,6 +175,28 @@ describe('Sidebar — persistent Cowork / Code workspace switch', () => {
     expect(onToggleCollapsed).toHaveBeenCalledOnce();
   });
 
+  it('is a full-height column on the window edge, not an inset card', () => {
+    const { container } = render(<Sidebar {...baseProps} />);
+    const aside = container.querySelector('.app-sidebar');
+    expect(aside).toHaveClass('h-full', 'border-r');
+    expect(aside.className).not.toMatch(/rounded|shadow|my-\[/);
+  });
+
+  it.each([
+    ['the macOS app', { isWeb: false, isMac: () => true }, '104px'],
+    ['the web on a Mac', { isWeb: true, isMac: () => true }, '60px'],
+    ['the Windows app', { isWeb: false, isMac: () => false }, '60px'],
+  ])('sizes the rail in %s so the traffic lights, if any, sit centred over it', (_, platform, width) => {
+    const before = { isWeb: hostMock.isWeb, isMac: hostMock.isMac };
+    Object.assign(hostMock, platform);
+    try {
+      const { container } = render(<Sidebar {...baseProps} collapsed onToggleCollapsed={vi.fn()} />);
+      expect(container.querySelector('.app-sidebar')).toHaveStyle({ width });
+    } finally {
+      Object.assign(hostMock, before);
+    }
+  });
+
   it('collapses Cowork to an icon rail with its destinations (ENG-4923)', () => {
     hostMock.isWeb = false;
     const onNavigate = vi.fn();
@@ -176,6 +208,70 @@ describe('Sidebar — persistent Cowork / Code workspace switch', () => {
     expect(within(rail).getByRole('button', { name: 'Scheduled Tasks' })).toHaveAttribute('aria-current', 'page');
     fireEvent.click(within(rail).getByRole('button', { name: 'Projects' }));
     expect(onNavigate).toHaveBeenCalledWith('projects');
+  });
+
+  it('peeks at the latest conversations on hover over the rail\'s all-tasks button', () => {
+    vi.useFakeTimers();
+    try {
+      hostMock.isWeb = false;
+      const onNavigate = vi.fn();
+      const onSelectTask = vi.fn();
+      const tasks = Array.from({ length: 12 }, (_, i) => ({
+        id: `t${i}`, title: `Task ${i}`, updatedAt: new Date(Date.UTC(2026, 0, 1, i)).toISOString(),
+      }));
+      render(<Sidebar {...baseProps} tasks={tasks} collapsed onToggleCollapsed={vi.fn()} onNavigate={onNavigate} onSelectTask={onSelectTask} />);
+      const button = screen.getByRole('button', { name: 'View all tasks and conversations' });
+
+      fireEvent.mouseEnter(button);
+      act(() => { vi.advanceTimersByTime(200); });
+      const rows = screen.getAllByRole('listitem').map((row) => row.textContent);
+      expect(rows).toEqual(['Task 11', 'Task 10', 'Task 9', 'Task 8', 'Task 7', 'Task 6', 'Task 5', 'Task 4']);
+
+      expect(screen.getByRole('button', { name: 'Task 10' })).toHaveAttribute('title', 'Task 10');
+      fireEvent.click(screen.getByRole('button', { name: 'Task 10' }));
+      expect(onSelectTask).toHaveBeenCalledWith('t10');
+
+      fireEvent.mouseEnter(button);
+      act(() => { vi.advanceTimersByTime(200); });
+      fireEvent.click(screen.getByRole('button', { name: 'View all →' }));
+      expect(onNavigate).toHaveBeenCalledWith('tasks');
+
+      fireEvent.click(button);
+      expect(onNavigate).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // ENG-5491: reaching the button refreshes the list behind it, and a task
+  // running anywhere shows the working dot.
+  it('asks for a fresh list as the pointer reaches the rail\'s all-tasks button, and marks running tasks', () => {
+    vi.useFakeTimers();
+    try {
+      hostMock.isWeb = false;
+      const onPeekTasks = vi.fn();
+      const tasks = [
+        { id: 'run', title: 'Running elsewhere', updatedAt: '2026-01-02T00:00:00Z' },
+        { id: 'idle', title: 'Done', updatedAt: '2026-01-01T00:00:00Z' },
+      ];
+      render(<Sidebar {...baseProps} tasks={tasks} inFlightIds={new Set(['run'])} onPeekTasks={onPeekTasks} collapsed onToggleCollapsed={vi.fn()} />);
+      fireEvent.mouseEnter(screen.getByRole('button', { name: 'View all tasks and conversations' }));
+      expect(onPeekTasks).toHaveBeenCalledTimes(1);
+      act(() => { vi.advanceTimersByTime(200); });
+      const [running, done] = screen.getAllByRole('listitem');
+      expect(within(running).getByLabelText('Active')).toBeInTheDocument();
+      expect(within(done).queryByLabelText('Active')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('asks for a fresh list on hover even before there are tasks to peek at', () => {
+    hostMock.isWeb = false;
+    const onPeekTasks = vi.fn();
+    render(<Sidebar {...baseProps} tasks={[]} onPeekTasks={onPeekTasks} collapsed onToggleCollapsed={vi.fn()} />);
+    fireEvent.mouseEnter(screen.getByRole('button', { name: 'View all tasks and conversations' }));
+    expect(onPeekTasks).toHaveBeenCalledTimes(1);
   });
 
   it('tints the rail\'s New task like the full sidebar\'s, and only that button', () => {
@@ -192,14 +288,14 @@ describe('Sidebar — persistent Cowork / Code workspace switch', () => {
     const onOpenSearch = vi.fn();
     render(<Sidebar {...baseProps} collapsed showCompare onToggleCollapsed={vi.fn()} onNavigate={onNavigate} onOpenSearch={onOpenSearch} />);
     const rail = screen.getByRole('navigation', { name: 'Navigation' });
-    for (const name of ['Search', 'Memories', 'Skills library', 'Compare Models']) {
+    for (const name of ['Search', 'Memories', 'Skills', 'Compare Models']) {
       expect(within(rail).queryByRole('button', { name })).toBeNull();
     }
     const names = within(rail).getAllByRole('button').map((b) => b.getAttribute('aria-label'));
     expect(names.indexOf('View all tasks and conversations')).toBe(names.indexOf('More') + 1);
 
     fireEvent.click(within(rail).getByRole('button', { name: 'More' }));
-    expect(screen.getAllByRole('menuitem').map((item) => item.textContent.replace(/⌘K|Ctrl\+K/, ''))).toEqual(['Search', 'Memories', 'Skills library', 'Compare Models']);
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent.replace(/⌘K|Ctrl\+K/, ''))).toEqual(['Search', 'Memories', 'Skills', 'Compare Models']);
     fireEvent.click(screen.getByRole('menuitem', { name: /Memories/ }));
     expect(onNavigate).toHaveBeenCalledWith('memory');
     fireEvent.click(within(rail).getByRole('button', { name: 'More' }));
@@ -223,7 +319,8 @@ describe('Sidebar — persistent Cowork / Code workspace switch', () => {
     const onToggleCollapsed = vi.fn();
     const showList = vi.fn();
     const notices = { available: true, unreadCount: 3, notices: [], listStatus: 'ready', showList, openNotice: vi.fn(), markAllRead: vi.fn() };
-    const { container, rerender } = render(<Sidebar {...baseProps} collapsed onToggleCollapsed={onToggleCollapsed} notices={notices} navLogo="/org.png" />);
+    const brand = { wordmark: 'MindsHub', logo: '/org.png' };
+    const { container, rerender } = render(<Sidebar {...baseProps} collapsed onToggleCollapsed={onToggleCollapsed} notices={notices} brand={brand} />);
     const rail = screen.getByRole('navigation', { name: 'Navigation' });
     expect(container.querySelector('.sidebar-rail__brand-logo img')).toHaveAttribute('src', '/org.png');
     fireEvent.click(within(rail).getByRole('button', { name: 'Expand sidebar' }));
@@ -235,27 +332,24 @@ describe('Sidebar — persistent Cowork / Code workspace switch', () => {
     expect(showList).toHaveBeenCalledOnce();
     expect(screen.getByText('No notifications')).toBeInTheDocument();
 
+    // The org's square icon, when it set one, tops the rail rather than its
+    // wide logo.
+    rerender(<Sidebar {...baseProps} collapsed onToggleCollapsed={onToggleCollapsed} notices={notices} brand={brand} navRailIcon="/org-icon.png" />);
+    expect(container.querySelector('.sidebar-rail__brand-logo img')).toHaveAttribute('src', '/org-icon.png');
+
     // No organization logo: the MindsHub mark. Nothing unread: no count.
     rerender(<Sidebar {...baseProps} collapsed onToggleCollapsed={onToggleCollapsed} notices={{ ...notices, unreadCount: 0 }} />);
     expect(container.querySelector('.sidebar-rail__brand-logo svg')).not.toBeNull();
     expect(within(rail).queryByRole('button', { name: /^Notifications/ })).toBeNull();
   });
 
-  it('shows Code on the hosted web shell, where choosing it offers the desktop app and never switches', async () => {
+  // The web shows no Cowork / Code tabs in the sidebar: New task's switch is
+  // where people find Code mode there.
+  it('shows no Cowork / Code tabs on the hosted web shell', () => {
     hostMock.isWeb = true;
-    const onWorkspaceChange = vi.fn();
-    render(<Sidebar {...baseProps} showWorkspaceSwitch={false} onWorkspaceChange={onWorkspaceChange} />);
-    expect(screen.getByRole('button', { name: 'Cowork' })).toHaveAttribute('aria-pressed', 'true');
-    const code = screen.getByRole('button', { name: 'Code' });
-    // No "Desktop" pill beside Code (ENG-4923).
-    expect(code).not.toHaveTextContent('Desktop');
-    expect(code.parentElement).not.toHaveClass('workspace-mode-switch--tagged');
-    expect(screen.queryByRole('dialog')).toBeNull();
-
-    fireEvent.click(code);
-
-    expect(await screen.findByRole('dialog', { name: 'Code mode runs in the Desktop app' })).toBeInTheDocument();
-    expect(onWorkspaceChange).not.toHaveBeenCalled();
+    render(<Sidebar {...baseProps} showWorkspaceSwitch={false} />);
+    expect(screen.queryByRole('button', { name: 'Cowork' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Code/ })).toBeNull();
   });
 
   it('shows no Code entry inside the mobile app', () => {
@@ -275,18 +369,88 @@ describe('Sidebar — persistent Cowork / Code workspace switch', () => {
     render(<Sidebar {...baseProps} />);
     expect(screen.getByRole('button', { name: 'Code' })).not.toHaveTextContent('Desktop');
     expect(screen.getAllByRole('button', { name: /^Code/ })).toHaveLength(1);
-    // Desktop keeps its equal halves.
-    expect(screen.getByRole('button', { name: 'Code' }).parentElement).not.toHaveClass('workspace-mode-switch--tagged');
-    expect(screen.getByRole('button', { name: 'Code' }).style.padding).not.toBe('5px 6px');
   });
 });
 
 describe('Sidebar — notification bell', () => {
-  it('sits in the header beside search, and is absent on a server without notices', () => {
-    const { rerender } = render(<Sidebar {...baseProps} notices={{ available: true, unreadCount: 3, notices: [] }} />);
-    expect(screen.getByRole('button', { name: 'Notifications, 3 unread' })).toBeInTheDocument();
-    rerender(<Sidebar {...baseProps} notices={{ available: false, unreadCount: 3, notices: [] }} />);
+  const brand = { wordmark: 'MindsHub' };
+
+  it('sits in the brand row beside search, and is absent on a server without notices', () => {
+    const notices = { available: true, unreadCount: 3, notices: [] };
+    const { container, rerender } = render(<Sidebar {...baseProps} brand={brand} onOpenSearch={vi.fn()} notices={notices} />);
+    const bell = screen.getByRole('button', { name: 'Notifications, 3 unread' });
+    expect(container.querySelector('.app-brand').contains(bell)).toBe(true);
+    rerender(<Sidebar {...baseProps} brand={brand} notices={{ ...notices, available: false }} />);
     expect(screen.queryByRole('button', { name: /Notifications/ })).toBeNull();
+  });
+
+  it('gives Code its attention slot in place of the notices bell, docked or as the rail', () => {
+    const notices = { available: true, unreadCount: 3, notices: [] };
+    const { container, rerender } = render(<Sidebar {...baseProps} brand={brand} activeWorkspace="code" notices={notices} />);
+    expect(container.querySelector('.app-brand .app-brand__attention')).not.toBeNull();
+    expect(container.querySelector('.app-brand').textContent).not.toContain('3');
+    rerender(<Sidebar {...baseProps} brand={brand} activeWorkspace="code" notices={notices} collapsed onToggleCollapsed={vi.fn()} />);
+    expect(container.querySelector('.sidebar-rail .sidebar-rail__attention')).not.toBeNull();
+  });
+});
+
+describe('Sidebar — head and brand rows', () => {
+  it('heads its column with the toggle and the switch, then the brand in its own row', () => {
+    hostMock.isWeb = false;
+    const onToggleCollapsed = vi.fn();
+    const { container } = render(<Sidebar {...baseProps} brand={{ wordmark: 'MindsHub' }} onToggleCollapsed={onToggleCollapsed} />);
+    const head = container.querySelector('.app-sidebar__head');
+    expect(head.closest('aside')).not.toBeNull();
+    expect(head.querySelector('[role="group"][aria-label="Workspace"]')).not.toBeNull();
+    const brandRow = container.querySelector('.app-brand');
+    expect(head.nextElementSibling).toBe(brandRow);
+    expect(brandRow).toHaveTextContent('MindsHub');
+    fireEvent.click(within(head).getByRole('button', { name: 'Collapse sidebar' }));
+    expect(onToggleCollapsed).toHaveBeenCalledOnce();
+  });
+
+  it('starts a task from a plain row, and opens search from the brand row', () => {
+    hostMock.isWeb = false;
+    const onNewTask = vi.fn();
+    const onOpenSearch = vi.fn();
+    const { container } = render(<Sidebar {...baseProps} brand={{ wordmark: 'MindsHub' }} onNewTask={onNewTask} onOpenSearch={onOpenSearch} />);
+    const newTask = screen.getByRole('button', { name: /^New task/ });
+    expect(newTask).toHaveClass('nav-item');
+    expect(newTask).not.toHaveClass('btn');
+    fireEvent.click(newTask);
+    expect(onNewTask).toHaveBeenCalledOnce();
+    const search = screen.getByRole('button', { name: 'Search' });
+    expect(container.querySelector('.app-brand').contains(search)).toBe(true);
+    fireEvent.click(search);
+    expect(onOpenSearch).toHaveBeenCalledOnce();
+  });
+
+  it('as a drawer, closes from the head row instead of collapsing', () => {
+    hostMock.isWeb = true;
+    const onToggleCollapsed = vi.fn();
+    render(<Sidebar {...baseProps} popout onToggleCollapsed={onToggleCollapsed} />);
+    expect(screen.queryByRole('button', { name: 'Collapse sidebar' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Close sidebar' }));
+    expect(onToggleCollapsed).toHaveBeenCalledOnce();
+  });
+
+  it('keeps display settings on the rail too', () => {
+    hostMock.isWeb = true;
+    const onClick = vi.fn();
+    render(<Sidebar {...baseProps} collapsed onToggleCollapsed={vi.fn()} displayToggle={{ label: 'Display settings', icon: null, onClick }} />);
+    const rail = screen.getByRole('navigation', { name: 'Navigation' });
+    fireEvent.click(within(rail).getByRole('button', { name: 'Display settings' }));
+    expect(onClick).toHaveBeenCalledOnce();
+  });
+
+  it('docks display settings in the footer when enabled', () => {
+    hostMock.isWeb = true;
+    const onClick = vi.fn();
+    const { rerender } = render(<Sidebar {...baseProps} />);
+    expect(screen.queryByRole('button', { name: 'Display settings' })).toBeNull();
+    rerender(<Sidebar {...baseProps} displayToggle={{ label: 'Display settings', icon: null, onClick }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Display settings' }));
+    expect(onClick).toHaveBeenCalledOnce();
   });
 });
 
@@ -501,44 +665,6 @@ describe('Sidebar — the single update banner (consolidated, shell-first)', () 
   });
 });
 
-describe('Sidebar — nav title/logo override', () => {
-  it('shows the default "MindsHub" wordmark and no logo when unset', () => {
-    render(<Sidebar {...baseProps} />);
-    expect(screen.getByText('MindsHub')).toBeInTheDocument();
-    expect(document.querySelector('.anton-sidebar__logo')).toBeNull();
-  });
-
-  it("gives the org's wordmark logo a wider box than a square icon", () => {
-    const { rerender } = render(<Sidebar {...baseProps} navLogo="https://auth.acme.com/logo.png" navLogoWide />);
-    expect(document.querySelector('.anton-sidebar__logo')).toHaveClass('anton-sidebar__logo--wide');
-    rerender(<Sidebar {...baseProps} navLogo="data:image/png;base64,abc123" />);
-    expect(document.querySelector('.anton-sidebar__logo')).not.toHaveClass('anton-sidebar__logo--wide');
-  });
-
-  it('shows the logo alone, with no product name, when the org chose None', () => {
-    const { rerender } = render(<Sidebar {...baseProps} navLogo="https://auth.acme.com/logo.png" navLogoWide navTitleHidden />);
-    expect(document.querySelector('.anton-sidebar__wordmark')).toBeNull();
-    expect(document.querySelector('.anton-sidebar__logo')).not.toBeNull();
-    rerender(<Sidebar {...baseProps} navTitleHidden />);
-    expect(document.querySelector('.anton-sidebar__wordmark')).toBeNull();
-    expect(document.querySelector('.anton-sidebar__logo')).toBeNull();
-  });
-
-  it('shows a custom navTitle and navLogo when set', () => {
-    render(<Sidebar {...baseProps} navTitle="Acme Workspace" navLogo="data:image/png;base64,abc123" />);
-    expect(screen.getByText('Acme Workspace')).toBeInTheDocument();
-    expect(screen.queryByText('MindsHub')).toBeNull();
-    const img = document.querySelector('.anton-sidebar__logo');
-    expect(img).not.toBeNull();
-    expect(img.getAttribute('src')).toBe('data:image/png;base64,abc123');
-  });
-
-  it('falls back to "MindsHub" when navTitle is an empty string', () => {
-    render(<Sidebar {...baseProps} navTitle="" />);
-    expect(screen.getByText('MindsHub')).toBeInTheDocument();
-  });
-});
-
 describe('Sidebar — footer user menu when signed in (ENG-1408)', () => {
   // Parity with the web console: a signed-in user gets the account row
   // (avatar + name · org + menu) instead of the bare Settings row. Settings
@@ -569,23 +695,38 @@ describe('Sidebar — footer user menu when signed in (ENG-1408)', () => {
     expect(await screen.findByRole('button', { name: 'Settings' })).toBeInTheDocument();
   });
 
-  it('shows the backend status pill instead of the account row when the server is down', async () => {
+  it('offers Settings only through the account menu', async () => {
+    hostMock.isWeb = false;
+    render(<Sidebar {...baseProps} serverOnline />);
+    await screen.findByRole('button', { name: /Hazem Ahmed/ });
+    expect(screen.queryByRole('button', { name: /Settings/ })).toBeNull();
+  });
+
+  it('keeps display settings in the footer beside the account row', async () => {
+    hostMock.isWeb = false;
+    const onClick = vi.fn();
+    render(<Sidebar {...baseProps} serverOnline displayToggle={{ label: 'Display settings', icon: null, onClick }} />);
+    await screen.findByRole('button', { name: /Hazem Ahmed/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Display settings' }));
+    expect(onClick).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the account row under the backend status pill when the server is down', async () => {
     hostMock.isWeb = false;
     render(<Sidebar {...baseProps} serverOnline={false} />);
     expect(await screen.findByRole('button', { name: /Backend status/i })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Hazem Ahmed/ })).toBeNull();
+    expect(await screen.findByRole('button', { name: /Hazem Ahmed/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Settings/ })).toBeNull();
   });
 
-  it('puts the voice call button in the collapsed rail, above the account avatar (ENG-4923)', async () => {
+  /* ENG-5106: the voice call starts from the composer, in Send's place,
+     not from the sidebar. */
+  it('keeps no voice call button in the collapsed rail', async () => {
     hostMock.isWeb = false;
-    const onClick = vi.fn();
-    render(<Sidebar {...baseProps} serverOnline collapsed onToggleCollapsed={vi.fn()} railCall={{ label: 'Call Anton', onClick }} />);
+    render(<Sidebar {...baseProps} serverOnline collapsed onToggleCollapsed={vi.fn()} />);
     const rail = screen.getByRole('navigation', { name: 'Navigation' });
-    const avatar = await within(rail).findByRole('button', { name: 'Account' });
-    const call = within(rail).getByRole('button', { name: 'Call Anton' });
-    expect(call.compareDocumentPosition(avatar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    fireEvent.click(call);
-    expect(onClick).toHaveBeenCalledOnce();
+    await within(rail).findByRole('button', { name: 'Account' });
+    expect(within(rail).queryByRole('button', { name: /^Call / })).toBeNull();
   });
 
   it('ends the collapsed rail with the account avatar instead of the cog, its menu holding Settings and Appearance (ENG-4923)', async () => {
@@ -688,7 +829,7 @@ describe('Sidebar — where the MindsHub workspace control sits', () => {
     rerender(<Sidebar {...baseProps} serverOnline />);
 
     expect(screen.queryByRole('button', { name: /^Workspace:/ })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Open Settings' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: /Hazem Ahmed/ })).toHaveFocus();
   });
 
   it.each([
@@ -858,21 +999,27 @@ describe('Sidebar — task row titles', () => {
   });
 });
 
-// App decides whether the build offers Compare Models (compareAvailable); the
-// entry follows it.
-describe('Sidebar — Compare models entry', () => {
-  it.each([[true], [false]])('is shown when App offers it: %s', (shown) => {
-    render(<Sidebar {...baseProps} showCompare={shown} />);
-    expect(!!screen.queryByRole('button', { name: 'Compare Models' })).toBe(shown);
+/* ENG-5106: the Memory & Skills group (Memories, Skills) starts
+   closed, so the person's tasks get the room, and opens by itself when one
+   of its pages is the one showing. Compare Models is not in it: it is an
+   option of the switch under the new-task box. */
+describe('Sidebar — the Memory & Skills group', () => {
+  it('starts closed, and opens and closes from its heading', () => {
+    // Without the top row's switch, which offers Compare too.
+    render(<Sidebar {...baseProps} showWorkspaceSwitch={false} showCompare />);
+    const heading = screen.getByRole('button', { name: 'Memory & Skills' });
+    expect(heading).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('button', { name: 'Memories' })).toBeNull();
+    fireEvent.click(heading);
+    expect(heading).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Memories' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Skills' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Compare Models' })).toBeNull();
   });
-});
 
-describe('Sidebar — Compare models', () => {
-  it('sits in the Agent group and opens the compare route', () => {
-    const onNavigate = vi.fn();
-    render(<Sidebar {...baseProps} showCompare onNavigate={onNavigate} />);
-    screen.getByRole('button', { name: 'Compare Models' }).click();
-    expect(onNavigate).toHaveBeenCalledWith('compare');
+  it.each(['memory', 'skills'])('starts open on its own %s page', (route) => {
+    render(<Sidebar {...baseProps} showCompare activeRoute={route} />);
+    expect(screen.getByRole('button', { name: 'Memory & Skills' })).toHaveAttribute('aria-expanded', 'true');
   });
 });
 
@@ -897,5 +1044,149 @@ describe('Sidebar — a schedule’s runs fold into one Recents row', () => {
     expect(screen.getAllByText('Daily digest')).toHaveLength(1);
     expect(screen.getByText('3 runs')).toBeInTheDocument();
     expect(screen.getByText('Chat')).toBeInTheDocument();
+  });
+});
+
+/* ENG-5106: Recent tasks is open by default and collapsible from its
+   heading, with View all beside the heading. */
+describe('Sidebar — Recent tasks', () => {
+  const task = { id: 't1', title: 'Quarterly review', messages: [], updatedAt: new Date().toISOString() };
+
+  it('starts open, and collapses and opens from its heading', () => {
+    render(<Sidebar {...baseProps} tasks={[task]} tasksStatus="ready" />);
+    const heading = screen.getByRole('button', { name: 'Recent tasks' });
+    expect(heading).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Quarterly review' })).toBeInTheDocument();
+    fireEvent.click(heading);
+    expect(heading).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('button', { name: 'Quarterly review' })).toBeNull();
+    fireEvent.click(heading);
+    expect(screen.getByRole('button', { name: 'Quarterly review' })).toBeInTheDocument();
+  });
+
+  /* View all sits beside the Recent tasks heading, as before ENG-5106:
+     right after the title, outside the heading's toggle. */
+  it('offers View all beside the heading, and it opens the task list', () => {
+    const onNavigate = vi.fn();
+    render(<Sidebar {...baseProps} tasks={[task]} tasksStatus="ready" onNavigate={onNavigate} />);
+    const heading = screen.getByRole('button', { name: 'Recent tasks' });
+    const viewAll = screen.getByRole('button', { name: 'View all →' });
+    // Not inside the toggle, so a click on it never folds the list.
+    expect(heading.contains(viewAll)).toBe(false);
+    fireEvent.click(viewAll);
+    expect(onNavigate).toHaveBeenCalledWith('tasks');
+    expect(heading).toHaveAttribute('aria-expanded', 'true');
+    // The heading still opens and closes the list.
+    fireEvent.click(heading);
+    expect(heading).toHaveAttribute('aria-expanded', 'false');
+    // No navigation row for it any more.
+    expect(screen.queryByRole('button', { name: /^All tasks and conversations/ })).toBeNull();
+  });
+});
+
+
+// ENG-5349: the nav row reads "Artifacts"; hovering it says what lives there.
+describe('the Artifacts nav row', () => {
+  it('says "Documents & Artifacts" on hover in the expanded sidebar', async () => {
+    render(<Sidebar {...baseProps} />);
+    await userEvent.hover(screen.getByRole('button', { name: /^Artifacts/ }));
+    expect(await screen.findByText('Documents & Artifacts')).toBeInTheDocument();
+  });
+
+  it('says the same on hover on the collapsed rail', async () => {
+    render(<Sidebar {...baseProps} collapsed onToggleCollapsed={vi.fn()} />);
+    await userEvent.hover(screen.getByRole('button', { name: 'Artifacts' }));
+    expect(await screen.findByText('Documents & Artifacts')).toBeInTheDocument();
+  });
+});
+
+// ENG-5349: before the first task, the collapsed rail shows only what starting
+// one needs; the expanded sidebar shows everything. The rail's other icons
+// play in once when the first task arrives.
+describe('the sidebar on a first visit', () => {
+  const railHidden = ['Projects', 'Scheduled Tasks', 'Artifacts'];
+
+  it('keeps the expanded sidebar whole', () => {
+    render(<Sidebar {...baseProps} firstRun />);
+    for (const name of [...railHidden, 'Memory & Skills']) {
+      expect(screen.getByRole('button', { name: new RegExp(`^${name}`) })).toBeInTheDocument();
+    }
+  });
+
+  it('shows only New task and Connect Apps on the collapsed rail', () => {
+    render(<Sidebar {...baseProps} firstRun collapsed onToggleCollapsed={vi.fn()} />);
+    for (const name of railHidden) {
+      expect(screen.queryByRole('button', { name: new RegExp(`^${name}`) })).toBeNull();
+    }
+    expect(screen.queryByRole('button', { name: /View all tasks/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /More/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /New task/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Connect Apps/ })).toBeInTheDocument();
+  });
+
+  it('plays the other rail icons in once when the first task arrives', () => {
+    const props = { ...baseProps, collapsed: true, onToggleCollapsed: vi.fn() };
+    const { rerender } = render(<Sidebar {...props} firstRun />);
+    rerender(<Sidebar {...props} firstRun={false} />);
+    const projects = screen.getByRole('button', { name: /^Projects/ });
+    expect(projects.closest('.sidebar-rail__group')).toHaveClass('sidebar-rail__group--reveal');
+  });
+
+  it('does not play them in on a load that already has tasks', () => {
+    render(<Sidebar {...baseProps} collapsed onToggleCollapsed={vi.fn()} />);
+    const projects = screen.getByRole('button', { name: /^Projects/ });
+    expect(projects.closest('.sidebar-rail__group')).not.toHaveClass('sidebar-rail__group--reveal');
+  });
+});
+
+describe('Sidebar — a finished task is marked until opened', () => {
+  const at = new Date().toISOString();
+  const tasks = [
+    { id: 'done', title: 'Carrier rates', messages: [], updatedAt: at },
+    { id: 'bad', title: 'Supplier emails', messages: [], updatedAt: at },
+    { id: 'run', title: 'Supply plan', messages: [], updatedAt: at },
+    { id: 'seen', title: 'Vendor sheet', messages: [], updatedAt: at },
+  ];
+  const marks = new Map([['done', 'finished'], ['bad', 'failed'], ['run', 'finished']]);
+  const rowOf = (title) => screen.getByRole('button', { name: title }).parentElement;
+
+  it('marks finished and failed rows, and leaves running and seen rows alone', () => {
+    render(<Sidebar {...baseProps} tasks={tasks} tasksStatus="ready" inFlightIds={new Set(['run'])} finishedMarks={marks} />);
+    expect(within(rowOf('Carrier rates')).getByLabelText('Finished since you last opened it')).toBeInTheDocument();
+    expect(within(rowOf('Supplier emails')).getByLabelText('Failed since you last opened it')).toBeInTheDocument();
+    // Running wins over a stale mark: the row shows it is working.
+    expect(within(rowOf('Supply plan')).queryByLabelText(/since you last opened it/)).toBeNull();
+    expect(within(rowOf('Vendor sheet')).queryByLabelText(/since you last opened it/)).toBeNull();
+  });
+
+  it('shows no marks without any', () => {
+    render(<Sidebar {...baseProps} tasks={tasks} tasksStatus="ready" />);
+    expect(screen.queryByLabelText(/since you last opened it/)).toBeNull();
+  });
+
+  it('uses a neutral mark while the outcome is unknown, then shows the loaded outcome', () => {
+    const props = { ...baseProps, tasks, tasksStatus: 'ready' };
+    const { rerender } = render(<Sidebar {...props} finishedMarks={new Map([['bad', 'unseen']])} />);
+    const unknown = within(rowOf('Supplier emails')).getByLabelText('Updated since you last opened it');
+    expect(unknown).toHaveClass('bg-[var(--ink-3)]');
+    expect(unknown).not.toHaveClass('bg-accent');
+    expect(screen.queryByLabelText('Finished since you last opened it')).toBeNull();
+    rerender(<Sidebar {...props} finishedMarks={new Map([['bad', 'failed']])} />);
+    expect(within(rowOf('Supplier emails')).getByLabelText('Failed since you last opened it')).toHaveClass('bg-[var(--danger)]');
+    expect(screen.queryByLabelText('Updated since you last opened it')).toBeNull();
+  });
+});
+
+describe('Sidebar — docked footer divider (ENG-5766)', () => {
+  it('draws one line between the task list and the docked footer when expanded', () => {
+    const { container } = render(<Sidebar {...baseProps} />);
+    const dividers = container.querySelectorAll('.sidebar-dock-divider');
+    expect(dividers).toHaveLength(1);
+    expect(dividers[0]).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('leaves it out of the collapsed rail', () => {
+    const { container } = render(<Sidebar {...baseProps} collapsed onToggleCollapsed={() => {}} />);
+    expect(container.querySelector('.sidebar-dock-divider')).toBeNull();
   });
 });

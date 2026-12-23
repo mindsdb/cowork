@@ -38,7 +38,9 @@ import {
   parseLoginAnswer,
   parseStageBounds,
   SESSION_ID_PATTERN,
+  type PageSnapshot,
   type StageBounds,
+  type StepRequest,
 } from '../shared/browser-contract';
 import { type Bridge, startBridge } from './browser-bridge';
 import {
@@ -51,6 +53,7 @@ import {
 import { BrowserRegistration } from './browser-register';
 import { BrowserSessions, type TabFactory, type TabHooks, type ViewBounds } from './browser-sessions';
 import { BrowserStore } from './browser-store';
+import { PageRequests } from './browser-requests';
 import { electronTabFactory, type TabContext } from './browser-view';
 import { refusalOfFolderTree, throwIfFileRefused } from './private-files';
 
@@ -152,6 +155,8 @@ export class ReservedPaths {
     `reserved`. A name too long loses the end of its stem; an extension too
     long to keep is cut with the rest of the name. */
 export function uniqueDownloadPath(dir: string, suggested: string, reserved: ReservedPaths = new ReservedPaths()): string {
+  // Control characters are invalid in file names, so stripping them is the point.
+  // eslint-disable-next-line no-control-regex
   const base = path.basename(suggested.replace(/\\/g, '/')).replace(/[\u0000-\u001f<>:"|?*]/g, '_').replace(/^\.+/, '').trim() || 'download';
   let ext = path.extname(base);
   if (Buffer.byteLength(ext) >= MAX_NAME_BYTES) ext = '';
@@ -213,6 +218,7 @@ export class InAppBrowserHost {
   /* session.fromPath returns the same session for the same folder, so an
      account switched away from and back to is configured only once. */
   private readonly configured = new WeakSet<Session>();
+  private readonly requests = new WeakMap<Session, PageRequests>();
   private readonly sessions: BrowserSessions;
   private readonly registration: BrowserRegistration;
   private sweep: NodeJS.Timeout | null = null;
@@ -222,6 +228,7 @@ export class InAppBrowserHost {
       window: () => this.window,
       session: () => this.profileSession(),
       register: (contents, hooks) => this.owners.set(contents, hooks),
+      requests: () => this.requests.get(this.profileSession()) ?? null,
     };
     this.sessions = new BrowserSessions({
       factory: (deps.tabFactory ?? electronTabFactory)(ctx),
@@ -233,6 +240,23 @@ export class InAppBrowserHost {
       authHeader: deps.authHeader,
       fetch: deps.fetch,
     });
+  }
+
+  /* The browser the pane shows now, for the voice call's navigation
+     (ENG-5770, computer-nav.ts): read its page's elements and act on one, the
+     way the agent's own browser steps do. Null with no browser shown. */
+  shownPane(): {
+    page: (maxText: number) => Promise<PageSnapshot>;
+    act: (request: StepRequest) => Promise<unknown>;
+    screenshot: (quality: number) => Promise<{ jpeg: Buffer; width: number; height: number }>;
+  } | null {
+    const id = this.sessions.shownSessionId();
+    if (!id) return null;
+    return {
+      page: (maxText) => this.sessions.page(id, maxText),
+      act: (request) => this.sessions.action(id, request),
+      screenshot: (quality) => this.sessions.screenshot(id, false, quality),
+    };
   }
 
   /** Whether this shell's Electron may host the in-app browser. */
@@ -298,6 +322,7 @@ export class InAppBrowserHost {
          logged. */
       configureBrowserSession(ses, { protectedPorts: () => [this.deps.serverPort(), this.bridge?.port ?? 0].filter(Boolean) });
       ses.on('will-download', (_event, item, contents) => this.placeDownload(root, item, this.owners.get(contents)));
+      this.requests.set(ses, new PageRequests(ses));
       this.configured.add(ses);
       // A download left waiting when the app last closed never resumes.
       const staging = path.join(root, DOWNLOAD_STAGING);

@@ -256,7 +256,6 @@ describe('Composer — model picker (ENG-1656)', () => {
   });
 
   it('renders a fixed label instead of a picker when modelReadOnly', async () => {
-    const user = userEvent.setup();
     renderComposer({ models: MODELS, modelMeta: MODEL_META, model: MODELS[0], modelReadOnly: true });
 
     expect(screen.queryByRole('combobox', { name: 'Choose model' })).toBeNull();
@@ -299,22 +298,38 @@ describe('Composer — reasoning effort pill (ENG-2591)', () => {
   });
 
   // An empty pick sends no effort, and the server then runs the turn at the
-  // effort saved beside the planning model in Settings. The pill has to say
-  // so, or a saved High runs while the pill reads Medium.
+  // effort saved beside the planning model in Settings, while the picked
+  // model is that planning model. The pill has to say so, or a saved High
+  // runs while the pill reads Medium.
   it('shows the effort saved in Settings when nothing was picked', () => {
     renderComposer({
       models: MODELS,
-      modelMeta: { ...MODEL_META, modelEfforts: MODEL_EFFORTS, planningReasoningEffort: 'high' },
+      modelMeta: { ...MODEL_META, modelEfforts: MODEL_EFFORTS, planningModel: 'sonnet', planningReasoningEffort: 'high' },
       model: MODELS[1],
       effort: '',
     });
     expect(effortPill()).toHaveTextContent('High effort');
   });
 
+  it("shows the picked model's default when it isn't the planning model the effort was saved for", () => {
+    renderComposer({
+      models: MODELS,
+      modelMeta: {
+        ...MODEL_META,
+        modelEfforts: { ...MODEL_EFFORTS, kimi: { efforts: ['low', 'high'], default: 'high' } },
+        planningModel: 'kimi',
+        planningReasoningEffort: 'low',
+      },
+      model: MODELS[1], // sonnet
+      effort: '',
+    });
+    expect(effortPill()).toHaveTextContent('Medium effort');
+  });
+
   it('lets an explicit pick win over the effort saved in Settings', () => {
     renderComposer({
       models: MODELS,
-      modelMeta: { ...MODEL_META, modelEfforts: MODEL_EFFORTS, planningReasoningEffort: 'high' },
+      modelMeta: { ...MODEL_META, modelEfforts: MODEL_EFFORTS, planningModel: 'sonnet', planningReasoningEffort: 'high' },
       model: MODELS[1],
       effort: 'low',
     });
@@ -324,7 +339,7 @@ describe('Composer — reasoning effort pill (ENG-2591)', () => {
   it("falls back to the model's default when the saved Settings effort is a level it does not offer", () => {
     renderComposer({
       models: MODELS,
-      modelMeta: { ...MODEL_META, modelEfforts: MODEL_EFFORTS, planningReasoningEffort: 'max' },
+      modelMeta: { ...MODEL_META, modelEfforts: MODEL_EFFORTS, planningModel: 'sonnet', planningReasoningEffort: 'max' },
       model: MODELS[1],
       effort: '',
     });
@@ -1117,5 +1132,197 @@ describe('Composer — a caller\'s send rule', () => {
   it('keeps the usual rule without one: text is needed', () => {
     renderComposer();
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+  });
+});
+
+// ─── Enter on a touch keyboard (ENG-5266) ────────────────────────────
+//
+// On a phone the keyboard's return key is the only way to a new line, and
+// the send button sends; with a mouse, Enter still sends.
+describe('Enter on a touch keyboard', () => {
+  const coarsePointer = (coarse) => vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
+    matches: coarse && query === '(pointer: coarse)',
+    media: query,
+    addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
+  }));
+  afterEach(() => vi.restoreAllMocks());
+
+  it('makes a new line, and the send button sends both lines', async () => {
+    coarsePointer(true);
+    const user = userEvent.setup();
+    const props = renderComposer({ draftKey: 'touch-enter-newline' });
+    const box = screen.getByRole('textbox');
+
+    await user.type(box, 'first line{Enter}second line');
+    expect(props.onSend).not.toHaveBeenCalled();
+    expect(box).toHaveValue('first line\nsecond line');
+    expect(box).toHaveAttribute('enterkeyhint', 'enter');
+
+    await user.click(screen.getByRole('button', { name: /^send/i }));
+    expect(props.onSend).toHaveBeenCalledWith('first line\nsecond line');
+  });
+
+  it('still sends with Cmd/Ctrl+Enter, for a tablet with a hardware keyboard', async () => {
+    coarsePointer(true);
+    const user = userEvent.setup();
+    const props = renderComposer({ draftKey: 'touch-enter-ctrl' });
+
+    await user.type(screen.getByRole('textbox'), 'ship it');
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    expect(props.onSend).toHaveBeenCalledWith('ship it');
+  });
+
+  it('sends on a plain Enter with a mouse or trackpad, as before', async () => {
+    coarsePointer(false);
+    const user = userEvent.setup();
+    const props = renderComposer({ draftKey: 'mouse-enter-sends' });
+    const box = screen.getByRole('textbox');
+
+    await user.type(box, 'hello{Enter}');
+    expect(props.onSend).toHaveBeenCalledWith('hello');
+    expect(box).toHaveAttribute('enterkeyhint', 'send');
+  });
+});
+
+// ─── One send per keyboard press while a send is in flight (ENG-5258) ──
+//
+// The send button is disabled while a send is settling, but Enter and
+// Cmd/Ctrl+Enter reach handleSend directly. onSend waits on a health check
+// before it queues a message typed while a turn runs, and the send button
+// is the stop square then, so a person pressing send again in that window
+// got the same message queued once per press. Every press after the first
+// must do nothing until the send settles, and the box clears once it has.
+describe('a keyboard send while the previous send is still settling', () => {
+  const coarsePointer = (coarse) => vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
+    matches: coarse && query === '(pointer: coarse)',
+    media: query,
+    addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
+  }));
+  beforeEach(() => { __resetDraftsForTests(); });
+  afterEach(() => vi.restoreAllMocks());
+
+  // A send that settles only when the test says so, as a queue into a
+  // running turn does once its preflight checks come back.
+  const pendingSend = () => {
+    let settle;
+    const onSend = vi.fn(() => new Promise((resolve) => { settle = resolve; }));
+    return { onSend, settle: () => act(async () => { settle(true); }) };
+  };
+
+  it('queues once for several Enter presses with a mouse, then clears the box', async () => {
+    coarsePointer(false);
+    const user = userEvent.setup();
+    const { onSend, settle } = pendingSend();
+    renderComposer({ onSend, streaming: true, onStop: vi.fn(), draftKey: 'mouse-enter-once' });
+    const box = screen.getByRole('textbox');
+
+    await user.type(box, 'use the sales DB instead{Enter}{Enter}{Enter}');
+    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(onSend).toHaveBeenCalledWith('use the sales DB instead');
+    // The text stays until the send settles: a failed send keeps it.
+    expect(box).toHaveValue('use the sales DB instead');
+
+    await settle();
+    expect(box).toHaveValue('');
+
+    // With nothing in the box, Enter does nothing.
+    await user.keyboard('{Enter}');
+    expect(onSend).toHaveBeenCalledTimes(1);
+  });
+
+  it('queues once for several Cmd/Ctrl+Enter presses on a touch keyboard, then clears the box', async () => {
+    coarsePointer(true);
+    const user = userEvent.setup();
+    const { onSend, settle } = pendingSend();
+    renderComposer({ onSend, streaming: true, onStop: vi.fn(), draftKey: 'touch-enter-once' });
+    const box = screen.getByRole('textbox');
+
+    await user.type(box, 'and the Q3 figures');
+    await user.keyboard('{Control>}{Enter}{Enter}{Enter}{/Control}');
+    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(onSend).toHaveBeenCalledWith('and the Q3 figures');
+    expect(box).toHaveValue('and the Q3 figures');
+
+    await settle();
+    expect(box).toHaveValue('');
+
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    expect(onSend).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps Stop available and sends once from the touch button during a turn', async () => {
+    coarsePointer(true);
+    const user = userEvent.setup();
+    const { onSend, settle } = pendingSend();
+    const onStop = vi.fn();
+    renderComposer({ onSend, streaming: true, onStop, draftKey: 'touch-send' });
+    const box = screen.getByRole('textbox');
+    await user.type(box, 'follow{Enter}up');
+    const send = screen.getByRole('button', { name: 'Send' });
+    await user.dblClick(send);
+    expect(send).toBeDisabled();
+    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(onSend).toHaveBeenCalledWith('follow\nup');
+    expect(onStop).not.toHaveBeenCalled();
+    expect(document.querySelector('.send-btn.stop')).toBeEnabled();
+    await settle();
+    expect(box).toHaveValue('');
+    expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
+    await user.click(document.querySelector('.send-btn.stop'));
+    expect(onStop).toHaveBeenCalledTimes(1);
+  });
+
+  it('preserves a replacement draft typed while the first send settles', async () => {
+    coarsePointer(false);
+    const user = userEvent.setup();
+    const { onSend, settle } = pendingSend();
+    renderComposer({ onSend, draftKey: 'edited-while-sending' });
+    const box = screen.getByRole('textbox');
+    await user.type(box, 'first{Enter}');
+    await user.clear(box);
+    await user.type(box, 'second{Enter}');
+    expect(onSend).toHaveBeenCalledTimes(1);
+    await settle();
+    expect(box).toHaveValue('second');
+    await user.keyboard('{Enter}');
+    expect(onSend.mock.calls.map(([text]) => text)).toEqual(['first', 'second']);
+    await settle();
+  });
+
+  it('takes the next message once the first send has settled', async () => {
+    coarsePointer(false);
+    const user = userEvent.setup();
+    const { onSend, settle } = pendingSend();
+    renderComposer({ onSend, streaming: true, onStop: vi.fn(), draftKey: 'enter-after-settle' });
+    const box = screen.getByRole('textbox');
+
+    await user.type(box, 'first{Enter}');
+    await settle();
+    await user.type(box, 'second{Enter}');
+    expect(onSend.mock.calls.map(([text]) => text)).toEqual(['first', 'second']);
+  });
+});
+
+/* ENG-5823: the project chip under a project's composer carries the host's
+   access tag (ProjectsView passes the compact ProjectAccessTag), beside the
+   project's name. */
+describe('Composer — project access on the chip (ENG-5823)', () => {
+  it("shows the host's tag beside the project name", () => {
+    const project = { name: '_general-1', display_label: 'My workspace' };
+    renderComposer({ project, projects: [project], metaReadOnly: true, metaProjectTag: <span data-testid="chip-tag">Only you</span> });
+    const tag = screen.getByTestId('chip-tag');
+    expect(tag.closest('.meta-pill')).toHaveTextContent('My workspace');
+  });
+
+  it('shows nothing extra without one', () => {
+    renderComposer({ metaReadOnly: true });
+    expect(screen.queryByTestId('chip-tag')).toBeNull();
+  });
+
+  it('can drop the project pill and keep its tag, for a page that is the project', () => {
+    const project = { name: '_general-1', display_label: 'My workspace' };
+    renderComposer({ project, projects: [project], metaReadOnly: true, metaHideProject: true, metaProjectTag: <span data-testid="chip-tag">Only you</span> });
+    expect(screen.queryByText('My workspace')).toBeNull();
+    expect(screen.getByTestId('chip-tag')).toBeInTheDocument();
   });
 });

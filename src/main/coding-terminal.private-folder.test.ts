@@ -31,6 +31,8 @@ type Step =
 const fake = vi.hoisted(() => ({
   steps: [] as Step[],
   gitMissing: false,
+  materializeLink: false,
+  verifying: false,
   icaclsFails: false,
   /* Whether the volume keeps access lists, as PowerShell reads its flag. */
   keepsAccessLists: true,
@@ -90,12 +92,14 @@ function fakeExecFile(cmd: string, args: string[], opts: { env?: Record<string, 
       cb(new Error('no saved list'), '', '');
       return;
     }
-    writeSavedList(args, fake.savedList);
+    writeSavedList(args, fake.verifying ? OWNER_ONLY : fake.savedList);
+    fake.verifying = false;
     cb(null, '', '');
     return;
   }
   if (cmd === ICACLS) {
     fake.steps.push({ kind: 'icacls', args });
+    fake.verifying = args[0] === repo && !fake.icaclsFails;
     fake.duringIcacls?.();
     cb(fake.icaclsFails ? new Error('icacls failed') : null, '', '');
     return;
@@ -115,7 +119,8 @@ function fakeExecFile(cmd: string, args: string[], opts: { env?: Record<string, 
       fake.duringOwnerRead?.();
       cb(null, answer, '');
     } else if (opts.env?.COWORK_PRIVATE_DIR !== undefined) {
-      cb(null, fake.keepsAccessLists ? 'True\r\n' : 'False\r\n', '');
+      if (fake.languageMode === 'ConstrainedLanguage') cb(null, fake.keepsAccessLists ? 'NTFS' : 'exFAT', '');
+      else cb(null, fake.keepsAccessLists ? 'True\r\n' : 'False\r\n', '');
     } else {
       // The language-mode question asked before the volume's flag.
       cb(null, `${fake.languageMode}\r\n`, '');
@@ -137,6 +142,10 @@ function fakeExecFile(cmd: string, args: string[], opts: { env?: Record<string, 
       folderMode: modeOf(mindshub),
     });
     fs.mkdirSync(worktreePath, { recursive: true });
+    if (fake.materializeLink) {
+      fs.mkdirSync(path.join(worktreePath, '.claude'));
+      fs.symlinkSync(path.join(repo, 'nowhere.json'), path.join(worktreePath, '.claude', 'settings.json'));
+    }
   }
   cb(null, '', '');
 }
@@ -146,6 +155,8 @@ beforeEach(() => {
   forkMock.mockReset();
   fake.steps = [];
   fake.gitMissing = false;
+  fake.materializeLink = false;
+  fake.verifying = false;
   fake.icaclsFails = false;
   fake.keepsAccessLists = true;
   fake.languageMode = 'FullLanguage';
@@ -193,6 +204,7 @@ describe('the .claude-mindshub folder a coding terminal uses', () => {
 
     expect(checkouts()).toEqual([{ kind: 'checkout', folderMode: 0o700 }]);
     expect(modeOf(mindshub)).toBe(0o700);
+    expect(modeOf(path.join(mindshub, 'config'))).toBe(0o700);
     expect(JSON.parse(fs.readFileSync(path.join(mindshub, 'config', 'settings.json'), 'utf8'))).toEqual({ theme: 'dark' });
   });
 
@@ -313,19 +325,14 @@ describe('the .claude-mindshub folder a coding terminal uses', () => {
     expect(fs.existsSync(path.join(mindshub, 'config', HARD_LINKS_CUT_MARKER))).toBe(true);
   });
 
-  /* Constrained Language mode can't ask for the volume's flag, so a FAT drive
-   * is refused there, with a message that names that mode and such a drive
-   * rather than another account. */
-  it('refuses a FAT drive under Constrained Language mode before checkout, naming that mode and FAT and exFAT drives', async () => {
+  it('checks out on an exFAT drive identified by the Storage cmdlet under Constrained Language', async () => {
     fake.everyOwner = EVERYONE;
     fake.icaclsFails = true;
     fake.keepsAccessLists = false;
     fake.languageMode = 'ConstrainedLanguage';
 
-    await expect(ensureTaskWorktree(repo, 'task-fat-clm', { platform: 'win32' })).rejects.toThrow(
-      new PrivateWorkspaceError('Windows reports Everyone as the owner of the project’s .claude-mindshub, or could not give it an access list that admits only you, and PowerShell’s Constrained Language mode on this computer keeps Cowork from checking whether that drive keeps access lists at all, as FAT and exFAT drives don’t. Move the project to an NTFS drive, or check that you can change that folder’s permissions, then try again.'),
-    );
-    expect(checkouts()).toHaveLength(0);
+    await ensureTaskWorktree(repo, 'task-fat-clm', { platform: 'win32' });
+    expect(checkouts()).toHaveLength(1);
   });
 
   it('stops before checkout when the access list fails, says so, and retries on the next task', async () => {
@@ -477,6 +484,7 @@ describe('the .claude-mindshub folder a coding terminal uses', () => {
     expect(fake.ownerReads).toEqual([
       [mindshub, config, path.join(mindshub, 'tasks'), path.join(mindshub, '.owner-only-list')],
       [config, path.join(mindshub, 'tasks'), path.join(config, HARD_LINKS_CUT_MARKER)],
+      [path.join(mindshub, 'tasks', 'task-second')],
     ]);
     expect(icaclsCalls()).toHaveLength(1);
     expect(checkouts()).toHaveLength(2);
@@ -496,8 +504,32 @@ describe('the .claude-mindshub folder a coding terminal uses', () => {
     await expect(ensureTaskWorktree(repo, 'task-second', { platform: 'win32' })).rejects.toThrow(
       new PrivateWorkspaceError(`The project’s ${path.join('.claude-mindshub', 'config', 'settings.local.json')} belongs to another account on this computer, which could read what Cowork writes there. Remove it, or ask that account or an administrator to, so Cowork can make a private folder there.`),
     );
-    expect(icaclsCalls()).toHaveLength(2);
+    expect(fs.existsSync(path.join(mindshub, '.owner-only-list'))).toBe(false);
+    fake.savedList = OWNER_ONLY;
+    await expect(ensureTaskWorktree(repo, 'task-third', { platform: 'win32' })).rejects.toThrow(/settings.local.json belongs/);
+    expect(icaclsCalls()).toHaveLength(3);
     expect(checkouts()).toHaveLength(1);
+  });
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('invalidates both config receipts before a failed recheck and retries on the third task', async () => {
+    const config = path.join(mindshub, 'config');
+    const marker = path.join(config, HARD_LINKS_CUT_MARKER);
+    await ensureTaskWorktree(repo, 'first');
+    fs.copyFileSync(marker, `${marker}.done`);
+    fs.chmodSync(mindshub, 0o755);
+    const unreadable = path.join(config, 'closed');
+    fs.mkdirSync(unreadable, { mode: 0o300 });
+    try {
+      for (const task of ['second', 'third']) {
+        await expect(ensureTaskWorktree(repo, task)).rejects.toThrow(PrivateWorkspaceError);
+        expect(fs.existsSync(marker) || fs.existsSync(`${marker}.done`)).toBe(false);
+      }
+      expect(checkouts()).toHaveLength(1);
+    } finally {
+      fs.chmodSync(unreadable, 0o700);
+    }
+    await ensureTaskWorktree(repo, 'fixed');
+    expect(fs.existsSync(marker)).toBe(true);
   });
 
   /* The same holds on macOS and Linux for a .claude-mindshub that went back
@@ -613,6 +645,14 @@ describe('the .claude-mindshub folder a coding terminal uses', () => {
     expect(checkouts()).toEqual([]);
   });
 
+  it.skipIf(process.platform === 'win32')('checks newly materialized settings as strictly as a reused checkout', async () => {
+    fake.materializeLink = true;
+    for (let use = 0; use < 2; use++) {
+      await expect(ensureTaskWorktree(repo, 'task-new-link')).rejects.toThrow(/settings.json is a link that points at nothing/);
+    }
+    expect(checkouts()).toHaveLength(1);
+  });
+
   it.skipIf(process.platform === 'win32')('refuses to reuse a task’s checkout whose .claude/settings.json links to nothing, naming it, and starts nothing there', async () => {
     const checkout = path.join(mindshub, 'tasks', 'task-reused');
     fs.mkdirSync(path.join(checkout, '.claude'), { recursive: true });
@@ -674,15 +714,21 @@ describe('the .claude-mindshub folder a coding terminal uses', () => {
     }
   });
 
-  it.skipIf(process.platform === 'win32')('uses a config folder the user linked to a folder of their own', async () => {
+  it.skipIf(process.platform === 'win32').each(['config', 'tasks'])('refuses a linked %s without changing the outside tree', async (name) => {
     const shared = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-shared-config-'));
     try {
+      fs.chmodSync(shared, name === 'config' ? 0o755 : 0o775);
+      const child = path.join(shared, 'settings.json');
+      fs.writeFileSync(child, '{}');
+      fs.chmodSync(child, 0o664);
       fs.mkdirSync(mindshub);
-      fs.symlinkSync(shared, path.join(mindshub, 'config'));
+      fs.symlinkSync(shared, path.join(mindshub, name));
 
-      await ensureTaskWorktree(repo, 'task-own-link', { platform: 'linux' });
-
-      expect(checkouts()).toHaveLength(1);
+      await expect(ensureTaskWorktree(repo, 'task-own-link', { platform: 'linux' })).rejects.toThrow(PrivateWorkspaceError);
+      expect(checkouts()).toHaveLength(0);
+      expect(modeOf(shared)).toBe(name === 'config' ? 0o755 : 0o775);
+      expect(modeOf(child)).toBe(0o664);
+      expect(fs.readdirSync(shared)).toEqual(['settings.json']);
     } finally {
       fs.rmSync(shared, { recursive: true, force: true });
     }

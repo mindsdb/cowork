@@ -45,11 +45,12 @@ test('at 1000px the history is a table under its column headers', async ({ page 
 });
 
 test('coming back to the history at 390px, the first frame drawn already shows cards', async ({ page }) => {
-  await expect(await openHistory(page, 390)).toBeVisible();
-  await page.getByRole('button', { name: 'New comparison' }).click();
+  const row = await openHistory(page, 390);
+  await expect(row).toBeVisible();
+  await row.click();
   const back = page.getByRole('button', { name: /Comparisons/ });
   await expect(back).toBeVisible();
-  // Leaving the start screen remounts the history with its rows already loaded.
+  // Leaving a comparison remounts the history with its rows already loaded.
   // A requestAnimationFrame callback sees the DOM the browser is about to paint.
   const frames = await back.evaluate((button: HTMLElement) => new Promise<string[]>((resolve) => {
     const seen: string[] = [];

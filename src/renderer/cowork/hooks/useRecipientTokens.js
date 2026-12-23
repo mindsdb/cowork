@@ -188,5 +188,3 @@ export function useRecipientTokens({
     clearNotAdded: () => setNotAdded([]),
   };
 }
-
-export default useRecipientTokens;

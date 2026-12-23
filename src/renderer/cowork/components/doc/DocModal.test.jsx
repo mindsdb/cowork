@@ -2,7 +2,7 @@
 // does, and shares the remembered choice with it. Its panel rail adds tabs and
 // opens the doc's comments.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 vi.mock('./docApi');
 // The doc's comments as the rail and inbox see them; off unless a test turns them on.
@@ -10,7 +10,11 @@ const comments = vi.hoisted(() => ({ current: null }));
 vi.mock('./useDocComments', () => ({ useDocComments: () => comments.current }));
 vi.mock('../ui/Modal', async (importOriginal) => ({
   ...(await importOriginal()),
-  Modal: ({ children, fullBleed }) => <div data-testid="modal" data-full-bleed={fullBleed ? 'true' : 'false'}>{children}</div>,
+  // Closed, like the real Modal, it draws nothing: the pane's closed delete
+  // confirmation is a Modal too.
+  Modal: ({ open, children, fullBleed }) => (open
+    ? <div data-testid="modal" data-full-bleed={fullBleed ? 'true' : 'false'}>{children}</div>
+    : null),
 }));
 
 import DocModal from './DocModal';
@@ -18,6 +22,7 @@ import * as api from './docApi';
 import { host } from '../../../platform/host';
 import { LAYOUT_STORAGE_KEY } from '../artifact/useViewerLayout';
 import { OriginChatContext } from '../../lib/originChat';
+import { ConversationTranscriptsContext, transcriptLookup } from '../../lib/chatTranscriptContext';
 
 const doc = {
   schema: 'cowork.doc/1',
@@ -169,7 +174,15 @@ describe('DocModal panel rail', () => {
       tabId: 't_2',
       request: 'Address this comment on the text “Beta”:\n> Say by how much',
       attachments: [],
+      onTurnEnd: expect.any(Function),
+      // Sent through the ask bar, which follows the chat the host names.
+      onChat: expect.any(Function),
+      conversationId: null,
     }));
+    // The block the comment is on is the agent's until its turn is over.
+    await waitFor(() => expect(document.querySelector('[data-block-id="b_2"]')).toHaveClass('doc-block--locked'));
+    act(() => onAskAgent.mock.calls[0][0].onTurnEnd());
+    expect(document.querySelector('[data-block-id="b_2"]')).not.toHaveClass('doc-block--locked');
   });
 
   const commentsOn = (more = {}) => ({
@@ -200,6 +213,22 @@ describe('DocModal panel rail', () => {
       selector: JSON.stringify({ type: 'doc-block', tab: 't_1', blocks: ['b_1'], css: '#blk-b_1', quote: '' }),
       text: 'Too vague',
     })));
+  });
+
+  it('shows the comments and the appearance settings one at a time, and the settings take edits', async () => {
+    comments.current = commentsOn();
+    api.fetchDoc.mockResolvedValue({ doc, capabilities: { canEdit: true, themes: true } });
+    await renderModal();
+    fireEvent.click(railButton(/^Comments/));
+    fireEvent.click(screen.getByRole('button', { name: 'Appearance' }));
+    const bar = screen.getByRole('region', { name: 'Doc appearance' });
+    expect(railButton(/^Comments/)).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getAllByTestId('viewer-side-panel')).toHaveLength(1);
+    expect(within(bar).getByRole('button', { name: 'Light' })).toBeEnabled();
+    expect(within(bar).getByLabelText('Text color')).toBeEnabled();
+    fireEvent.click(railButton(/^Comments/));
+    expect(screen.queryByRole('region', { name: 'Doc appearance' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Appearance' })).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('switches to Edit and back, and closing the comments leaves edit mode on', async () => {
@@ -250,6 +279,35 @@ describe('DocModal panel rail', () => {
     expect(screen.queryByRole('button', { name: /^Comments/ })).toBeNull();
   });
 
+  it("opens the chat its ask bar sent to from the bar's Open in chat, the doc docked beside it", async () => {
+    api.fetchDoc.mockResolvedValue({ doc, capabilities: { canEdit: true } });
+    const chats = { open: vi.fn(), check: vi.fn().mockResolvedValue('ok') };
+    const onClose = vi.fn();
+    const onAskAgent = vi.fn(async ({ onChat }) => {
+      onChat('conv-7', [], 'Shorten it');
+      return true;
+    });
+    // The agent's turn waits on a question: the bar offers the chat to answer it.
+    const tasks = [{ id: 'conv-7', messages: [
+      { role: 'user', content: 'Shorten it' },
+      { role: 'assistant', content: 'Which part?', steps: [{ badge: 'AskUser', data: { question: 'Which part?' }, status: 'running' }] },
+    ] }];
+    render(
+      <OriginChatContext.Provider value={chats}>
+        <ConversationTranscriptsContext.Provider value={transcriptLookup(tasks)}>
+          <DocModal artifact={artifact} onClose={onClose} onAskAgent={onAskAgent} />
+        </ConversationTranscriptsContext.Provider>
+      </OriginChatContext.Provider>,
+    );
+    const input = await screen.findByRole('textbox', { name: 'Ask for a change' });
+    fireEvent.change(input, { target: { value: 'Shorten it' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Open in chat' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(chats.open).toHaveBeenCalledWith('conv-7', { dock: { artifact, tabId: 't_1' } });
+  });
+
   describe('Open chat', () => {
     const ORIGIN = '3f6a1c8e-6b1d-4a2f-9a1e-2c7d5b0e4a11';
     const fromChat = { ...artifact, originConversationId: ORIGIN };
@@ -266,15 +324,32 @@ describe('DocModal panel rail', () => {
     };
     const rail = () => screen.getByRole('toolbar', { name: 'Viewer panels' });
 
-    it('closes the doc and opens the chat it was made in', async () => {
+    it('closes the doc and opens the chat it was made in, the doc docked beside it on the tab it showed', async () => {
+      api.fetchDoc.mockResolvedValue({
+        doc: { ...doc, tabs: [...doc.tabs, { id: 't_2', title: 'Risks', blocks: [] }] },
+        capabilities: { canEdit: true },
+      });
       const { chats, onClose } = await renderWithChats();
+      fireEvent.click(screen.getByRole('tab', { name: 'Risks' }));
       const button = within(rail()).getByRole('button', { name: 'Open chat' });
       await waitFor(() => expect(button).not.toHaveAttribute('aria-disabled'));
 
       fireEvent.click(button);
 
       expect(onClose).toHaveBeenCalledTimes(1);
-      expect(chats.open).toHaveBeenCalledWith(ORIGIN);
+      expect(chats.open).toHaveBeenCalledWith(ORIGIN, { dock: { artifact: fromChat, tabId: 't_2' } });
+    });
+
+    it('only opens the chat on a narrow window, where a docked doc would cover it', async () => {
+      const width = window.innerWidth;
+      window.innerWidth = 800;
+      try {
+        const { chats } = await renderWithChats();
+        const button = within(rail()).getByRole('button', { name: 'Open chat' });
+        await waitFor(() => expect(button).not.toHaveAttribute('aria-disabled'));
+        fireEvent.click(button);
+        expect(chats.open).toHaveBeenCalledWith(ORIGIN);
+      } finally { window.innerWidth = width; }
     });
 
     it('is absent inside the chat the doc was made in', async () => {
