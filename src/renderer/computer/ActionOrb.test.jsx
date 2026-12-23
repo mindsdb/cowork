@@ -110,7 +110,7 @@ describe('the action orb', () => {
   it('every stage has its look, and all of them hold still under reduced motion', () => {
     const css = readFileSync(path.join(__dirname, 'computer-widget.css'), 'utf-8');
     for (const stage of ['click', 'double', 'type', 'scroll', 'drag', 'look', 'think', 'ask', 'done', 'stuck']) {
-      expect(css).toMatch(new RegExp(`\\.cw-action\\[data-action="${stage}"\\]`));
+      expect(css).toContain(`.cw-action[data-action="${stage}"]`);
     }
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.cw-action \.cw-action-orb, \.cw-action \.cw-action-fill, \.cw-action \.cw-action-orb::after \{ animation: none; transform: none; \}/);
     expect(css).toMatch(/\.cw-action \{[^}]*pointer-events: none/);
