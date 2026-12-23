@@ -425,7 +425,7 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
   const approvesPart = (b.ask_first === true || b.permission_mode === 'auto') && b.flow_agent === 'build' && harness === 'claude_code';
   if (b.plan_approved === true && !approvesPart) return null;
   const pluginSkills = parsePluginSkills(b.plugin_skills);
-  if (!pluginSkills || typeof b.sideload_locked !== 'boolean') return null;
+  if (!pluginSkills || typeof b.sideload_locked !== 'boolean' || typeof b.hooks_locked !== 'boolean') return null;
   if (b.start_line_without_plugin != null && typeof b.start_line_without_plugin !== 'string') return null;
   if (b.memory_without_plugin != null && typeof b.memory_without_plugin !== 'string') return null;
   if (b.factory_plugin_enabled != null && typeof b.factory_plugin_enabled !== 'boolean') return null;
@@ -459,6 +459,7 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
     ...(typeof b.memory_without_plugin === 'string' && { memory_without_plugin: b.memory_without_plugin }),
     ...(typeof b.factory_plugin_enabled === 'boolean' && { factory_plugin_enabled: b.factory_plugin_enabled }),
     sideload_locked: b.sideload_locked,
+    hooks_locked: b.hooks_locked,
     extra_folders: extraFolders,
     claude_trust: claudeTrust,
     library_folders: libraryFolders,
@@ -607,7 +608,7 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
   if (typeof b.memory_md !== 'string' || typeof b.tab_open !== 'boolean' || !validPorts(b.ports)) return null;
   if (!memoryFolderOrNull(b.auto_memory_directory)) return null;
   const pluginSkills = parsePluginSkills(b.plugin_skills);
-  if (!pluginSkills || typeof b.sideload_locked !== 'boolean') return null;
+  if (!pluginSkills || typeof b.sideload_locked !== 'boolean' || typeof b.hooks_locked !== 'boolean') return null;
   if (b.memory_without_plugin != null && typeof b.memory_without_plugin !== 'string') return null;
   if (b.factory_plugin_enabled != null && typeof b.factory_plugin_enabled !== 'boolean') return null;
   if (b.plugin_skills_next != null && (b.plugin_skills_next !== pluginSkills.length || pluginSkills.length === 0)) return null;
@@ -631,6 +632,7 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
     ...(typeof b.memory_without_plugin === 'string' && { memory_without_plugin: b.memory_without_plugin }),
     ...(typeof b.factory_plugin_enabled === 'boolean' && { factory_plugin_enabled: b.factory_plugin_enabled }),
     sideload_locked: b.sideload_locked,
+    hooks_locked: b.hooks_locked,
     tab_open: b.tab_open, ports: { ...b.ports },
   };
   const oneOrNull = <T extends string>(values: readonly T[], value: unknown): value is T | null => value === null || isOneOf(values, value);

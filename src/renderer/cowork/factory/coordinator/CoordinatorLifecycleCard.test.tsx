@@ -7,6 +7,7 @@ import type { ReplaceReason } from '../asks/types';
 import { agent, snapshot } from '../inbox/inboxFixtures';
 import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
 import { CoordinatorLifecycleCard, restartCoordinator } from './CoordinatorLifecycleCard';
+import { pickMore } from '../asks/askRowsTesting';
 
 const host = vi.hoisted(() => ({ coordinatorLifecycle: vi.fn(), replaceCoordinator: vi.fn(), continueStoppedAgent: vi.fn(),
   supportsHostedClaude: vi.fn(), readMemory: vi.fn(), preflight: vi.fn(), projectChecks: vi.fn(),
@@ -57,7 +58,7 @@ describe('Coordinator lifecycle cards', () => {
 
   it('closes a Restart card with Leave it stopped, beside Restart, and restarts nothing', async () => {
     show({ ...replace, kind: 'coordinator_restart', stopped_at: note.written_at, note });
-    expect(screen.getAllByRole('button').map(button => button.textContent)).toEqual(['Restart', 'Leave it stopped', 'Open its note']);
+    expect(screen.getAllByRole('button').map(button => button.textContent)).toEqual(['Restart', 'Leave it stopped', '']);
     fireEvent.click(screen.getByRole('button', { name: 'Leave it stopped' }));
     await waitFor(() => expect(host.coordinatorLifecycle).toHaveBeenCalledExactlyOnceWith({
       ask_id: 'ask-1', session_id: 'old', project_id: 'auth', action: 'cancel',
@@ -136,8 +137,12 @@ describe('Coordinator lifecycle cards', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(line);
     expect(openFactoryAgentTerminal).not.toHaveBeenCalled();
+    /* Open Terminal takes Leave it stopped's place, which the ⋯ menu holds. */
+    expect(screen.getAllByRole('button').map(button => button.textContent)).toEqual(['Restart', 'Open Terminal', '']);
     fireEvent.click(screen.getByRole('button', { name: 'Open Terminal' }));
     expect(openFactoryAgentTerminal).toHaveBeenCalledExactlyOnceWith('old');
+    await pickMore('Leave it stopped');
+    await waitFor(() => expect(host.coordinatorLifecycle).toHaveBeenCalledWith(expect.objectContaining({ session_id: 'old', action: 'cancel' })));
   });
 
   it('a newer note invalidates the displayed edits', async () => {
@@ -151,7 +156,7 @@ describe('Coordinator lifecycle cards', () => {
   it('opens the stopped note and restarts only the same session', async () => {
     const open = vi.fn();
     show({ ...replace, kind: 'coordinator_restart', stopped_at: note.written_at, note }, open);
-    fireEvent.click(screen.getByRole('button', { name: 'Open its note' }));
+    await pickMore('Open its note');
     expect(open).toHaveBeenCalledExactlyOnceWith({ id: note.page_id, projectId: 'auth', title: 'Note' });
     fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
     await waitFor(() => expect(host.continueStoppedAgent).toHaveBeenCalledExactlyOnceWith('old', 'reviewed', []));

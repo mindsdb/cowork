@@ -290,7 +290,7 @@ function NoItemPage({ title, load, onBack }: {
   const { t } = useTranslation('factoryInbox');
   return <div className="w-full">
     <PageHeader title={title} />
-    {load && !load.loading && <div className="flex flex-wrap items-center gap-2 px-8 max-sm:px-3.5">
+    {load && !load.loading && <div className="flex items-center gap-2 px-8 max-sm:px-3.5">
       <Button size="sm" onClick={load.retry}>{t('load.retry')}</Button>
       {onBack && <Button size="sm" variant="subtle" onClick={onBack}>{t('workspace.back', { ns: 'factory' })}</Button>}
     </div>}

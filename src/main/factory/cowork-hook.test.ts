@@ -1,5 +1,6 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { createServer as createSocket, type Server as SocketServer } from 'node:net';
 import { dirname, join, relative, resolve } from 'node:path';
 import { once } from 'node:events';
 import { PassThrough, Readable } from 'node:stream';
@@ -7,7 +8,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UNCHECKED_DENY } from './codex-shell-check';
 import {
   type ClaudeHookSeen, MAX_HOOK_BYTES, OBSERVATION_DEADLINE_MS, PLAN_STOP_DEADLINE_MS, runClaudeHook, runCodexHook, runCodexShellHook,
+  runSendGateHook, SEND_GATE_BUDGET_MS, SEND_GATE_INPUT_MS, SEND_GATE_REPORT_MS,
 } from './cowork-hook';
+import { SEND_FILE_REFUSED, SEND_GATE_ALLOW, SEND_UNCHECKED, SEND_UNDECIDED, sendGateLine } from './send-gate';
+import { SEND_GATE_HOOK_TIMEOUT_SECONDS } from './session-settings';
 
 /* The checkout's own modules a module loads at run time, followed through
    each: every relative import but an `import type` or one that names only
@@ -222,7 +226,7 @@ describe.skipIf(process.platform === 'win32')('the Claude hook helper', () => {
     await runClaudeHook(folder, Readable.from([start]), undefined, undefined, tap);
     const none = {
       source: null, reason: null, via: null, toolName: null, toolUseId: null, toolCall: null, agentId: null, startedAt: expect.any(Number),
-      promptHead: null,
+      promptHead: null, peerPrompt: false,
     };
     expect(seen).toEqual([
       { event: 'Notification', notificationType: 'permission_prompt', ...none },
@@ -234,6 +238,33 @@ describe.skipIf(process.platform === 'win32')('the Claude hook helper', () => {
       { event: 'SessionStart', notificationType: null, ...none, source: 'startup' },
     ]);
     expect(received.map((body) => unstamped(body).body)).toEqual([notification, ask, unnamed, prompt, interrupt, bare, start]);
+  });
+
+  /* cowork-server's peer_sends.py tells these prompts apart by the same
+     rule. The user's own text may hold the tag or a notice further in. */
+  it("says whether a UserPromptSubmit's prompt starts as another session's message or Claude Code's notice about one does", async () => {
+    await listen(join(factory, 'cowork.sock'), (req, res) => { req.resume(); res.end('{}'); });
+    const seen: ClaudeHookSeen[] = [];
+    const tap = (hook: ClaudeHookSeen) => { seen.push(hook); };
+    const peers = [
+      '<cross-session-message from="uds:/tmp/cc-socks/1.sock" from-name="build">\nhello\n</cross-session-message>',
+      '<cross-session-message from-name="build">hello</cross-session-message>', '<cross-session-message>hello</cross-session-message>',
+      '<cross-session-message\nfrom="uds:/tmp/cc-socks/1.sock">hello', ' \n\t<cross-session-message from="bridge:1">hello',
+      '[Cross-session delivery notice] Your message was held.', '\n[Cross-session idle notice] "build" is idle now.',
+    ];
+    const users = [
+      'Go on', '', 'Why does <cross-session-message from="x"> show?', '<cross-session-messages>', '<cross-session-message', '< cross-session-message >',
+      '<Cross-session-message from="x">', '[Cross-session notice] x', 'see [Cross-session idle notice]', '[cross-session idle notice]',
+    ];
+    for (const prompt of [...peers, ...users]) {
+      await runClaudeHook(folder, Readable.from([JSON.stringify({ hook_event_name: 'UserPromptSubmit', prompt })]), undefined, undefined, tap);
+    }
+    expect(seen.map((hook) => hook.peerPrompt)).toEqual([...peers.map(() => true), ...users.map(() => false)]);
+    seen.length = 0;
+    for (const hook of [{ hook_event_name: 'Stop', prompt: peers[0] }, { hook_event_name: 'UserPromptSubmit', prompt: [peers[0]] }]) {
+      await runClaudeHook(folder, Readable.from([JSON.stringify(hook)]), undefined, undefined, tap);
+    }
+    expect(seen.map((hook) => hook.peerPrompt)).toEqual([false, false]);
   });
 
   /* The shapes are Claude Code 2.1.337's: a PermissionRequest names no tool
@@ -393,6 +424,166 @@ describe.skipIf(process.platform === 'win32')('the Claude hook helper', () => {
     expect(input.destroyed).toBe(true);
     expect(took).toBeGreaterThanOrEqual(1_150);
     expect(took).toBeLessThan(2_000);
+  });
+});
+
+/* Claude Code runs no hook after a PreToolUse hook's deny, so the gate itself
+   hands desktop main the call's end, through the account's cowork-hook. Here
+   a script stands in for that command and keeps what each run got. */
+describe.skipIf(process.platform === 'win32')("the send gate's report of a call it refuses", () => {
+  let home: string;
+  let folder: string;
+  let reports: string;
+  let sidecar: ReturnType<typeof createServer> | undefined;
+  let session: SocketServer | undefined;
+  const AGENT = 'a8fa8eb7ae2fcad2e';
+
+  beforeEach(() => {
+    home = mkdtempSync('/tmp/cw-gate-report-');
+    folder = join(home, 'factory', 'sessions', 'one');
+    reports = join(home, 'reports');
+    for (const path of [folder, reports, join(home, 'bin'), join(home, 'claude', 'sessions')]) mkdirSync(path, { recursive: true, mode: 0o700 });
+    writeFileSync(join(folder, 'tokens.json'), JSON.stringify({ hooks: 'fixture-only' }), { mode: 0o600 });
+    installReport(`out=$(/usr/bin/mktemp ${reports}/run-XXXXXX)\nprintf '%s|%s|%s\\n' "$#" "$1" "$2" > "$out"\n/bin/cat >> "$out"\nmv "$out" "$out.done"`);
+  });
+
+  afterEach(async () => {
+    if (sidecar) {
+      sidecar.closeAllConnections();
+      await new Promise<void>(resolve => sidecar!.close(() => resolve()));
+      sidecar = undefined;
+    }
+    session?.close();
+    session = undefined;
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  function installReport(script: string): void {
+    writeFileSync(join(home, 'bin', 'cowork-hook'), `#!/bin/sh\n${script}\n`, { mode: 0o700 });
+  }
+
+  /* A sidecar that answers each question with `body`, or never. */
+  async function answers(body: string | null): Promise<void> {
+    sidecar = createServer((req, res) => {
+      req.resume();
+      if (body !== null) res.end(body);
+    });
+    sidecar.listen(join(home, 'factory', 'cowork.sock'));
+    await once(sidecar, 'listening');
+  }
+
+  const call = (to: unknown, more: Record<string, unknown> = {}) => ({
+    hook_event_name: 'PreToolUse', tool_name: 'SendMessage', tool_use_id: 'toolu_1', tool_input: { to, message: 'Hello.' }, ...more,
+  });
+  const folders = () => ({ session: folder, tabConfig: join(home, 'claude'), personalConfig: join(home, 'claude') });
+  const gate = (input: string, budgetMs = 4_000) => runSendGateHook(folders(), Readable.from([input]), performance.now(), budgetMs);
+  const denied = (reason: string) => sendGateLine({ kind: 'deny', reason });
+  /* The one report that landed: its arguments, then its input. */
+  async function reported(): Promise<unknown> {
+    const done = await vi.waitFor(() => {
+      const files = readdirSync(reports).filter((name) => name.endsWith('.done'));
+      expect(files).toHaveLength(1);
+      return files[0];
+    }, { timeout: 10_000 });
+    const [args, input] = readFileSync(join(reports, done), 'utf8').split('\n');
+    expect(args).toBe(`2|claude|${folder}`);
+    return JSON.parse(input);
+  }
+
+  const DENY = JSON.stringify({ decision: 'deny', reason: 'Not on the list.', own_agent: false });
+  const SENDERS: Array<[string, Record<string, unknown>]> = [['the agent', {}], ['a subagent', { agent_id: AGENT }]];
+  const REFUSALS: Array<[string, Record<string, unknown>, string | null | undefined, string]> = [
+    ["the sidecar's deny", call('Payroll'), DENY, 'Not on the list.'],
+    ['a file', call('Payroll', { tool_name: 'SendFile' }), undefined, SEND_FILE_REFUSED],
+    ['a sidecar that is down', call('Payroll'), undefined, SEND_UNDECIDED],
+    ['a sidecar that never answers', call('Payroll'), null, SEND_UNDECIDED],
+    ['an answer that is no decision', call('Payroll'), '{}', SEND_UNDECIDED],
+    ['a send that names no receiver', call(undefined), undefined, SEND_UNCHECKED],
+  ];
+  it.each(SENDERS.flatMap(([sender, from]) => REFUSALS.map(([name, hook, body, reason]) => (
+    [`${name}, from ${sender}`, { ...hook, ...from }, body, reason] as const))))("reports the call's end: %s", { timeout: 20_000 }, async (_name, hook, body, reason) => {
+    if (body !== undefined) await answers(body);
+    expect(await gate(JSON.stringify(hook), body === null ? 300 : undefined)).toBe(denied(reason));
+    expect(await reported()).toEqual({
+      hook_event_name: 'PermissionDenied', tool_use_id: 'toolu_1', ...('agent_id' in hook && { agent_id: AGENT }),
+    });
+  });
+
+  it('reports nothing for a send it lets through, or for an input that names no call', async () => {
+    expect(await gate(JSON.stringify(call(AGENT)))).toBe(SEND_GATE_ALLOW);
+    expect(await gate(JSON.stringify(call('main', { agent_id: AGENT })))).toBe(SEND_GATE_ALLOW);
+    await answers(JSON.stringify({ decision: 'allow', reason: '', own_agent: true }));
+    expect(await gate(JSON.stringify(call('scout')))).toBe(SEND_GATE_ALLOW);
+    for (const input of ['', '{', '[]', 'null']) expect(await gate(input), input).toBe(denied(SEND_UNCHECKED));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(readdirSync(reports)).toEqual([]);
+  });
+
+  /* Claude Code's own permission check may still ask about a send whose
+     receiver the gate rewrote, so its call keeps its mark. */
+  it.each(SENDERS)('reports nothing for a send it lets through with the receiver rewritten, from %s', { timeout: 20_000 }, async (_sender, from) => {
+    const socket = join(home, `${process.pid}.sock`);
+    session = createSocket().listen(socket);
+    await once(session, 'listening');
+    writeFileSync(join(home, 'claude', 'sessions', `${process.pid}.json`), JSON.stringify({
+      pid: process.pid, name: 'Payroll', sessionId: 'session-1', messagingSocketPath: socket,
+    }));
+    await answers(JSON.stringify({ decision: 'allow', reason: '', own_agent: false }));
+    expect(await gate(JSON.stringify(call('payroll', { ...from, tool_use_id: 'toolu_rewritten' }))))
+      .toBe(sendGateLine({ kind: 'rewrite', input: { to: `uds:${socket}`, message: 'Hello.' } }));
+    /* The report of a later refusal is the only one. */
+    expect(await gate(JSON.stringify(call('payroll', { ...from, tool_name: 'SendFile' })))).toBe(denied(SEND_FILE_REFUSED));
+    expect(await reported()).toMatchObject({ tool_use_id: 'toolu_1' });
+    expect(readdirSync(reports)).toHaveLength(1);
+  });
+
+  it("leaves room for the report inside Claude Code's timeout for the gate", () => {
+    expect(SEND_GATE_BUDGET_MS + SEND_GATE_INPUT_MS + SEND_GATE_REPORT_MS).toBeLessThan(SEND_GATE_HOOK_TIMEOUT_SECONDS * 1_000 - 1_000);
+  });
+
+  /* The process started 6 s before the gate runs, past its whole budget, and
+     its input comes 20 ms later. */
+  function lateGate(input: PassThrough, body?: string): Promise<string> {
+    const line = runSendGateHook(folders(), input, performance.now() - 6_000, SEND_GATE_BUDGET_MS);
+    if (body !== undefined) setTimeout(() => input.end(body), 20);
+    return line;
+  }
+
+  it.each(SENDERS)("refuses and reports a send that needs the sidecar after a start that took the budget, from %s", { timeout: 20_000 }, async (_sender, from) => {
+    await answers(JSON.stringify({ decision: 'allow', reason: '', own_agent: true }));
+    expect(await lateGate(new PassThrough(), JSON.stringify(call('scout', from)))).toBe(denied(SEND_UNDECIDED));
+    expect(await reported()).toEqual({ hook_event_name: 'PermissionDenied', tool_use_id: 'toolu_1', ...from });
+  });
+
+  it("lets a send to the agent's own subagent through after a start that took the budget", async () => {
+    expect(await lateGate(new PassThrough(), JSON.stringify(call(AGENT)))).toBe(SEND_GATE_ALLOW);
+  });
+
+  it('ends a stalled read soon after its call, after a start that took the budget', async () => {
+    const input = new PassThrough();
+    input.write('{"hook_event_name":');
+    const started = performance.now();
+    expect(await lateGate(input)).toBe(denied(SEND_UNCHECKED));
+    const took = performance.now() - started;
+    expect(input.destroyed).toBe(true);
+    expect(took).toBeGreaterThanOrEqual(SEND_GATE_INPUT_MS - 50);
+    expect(took).toBeLessThan(SEND_GATE_INPUT_MS + 1_000);
+  });
+
+  /* The refusal is the gate's answer whatever becomes of the report. */
+  it.each<[string, () => void, string?]>([
+    ['is missing', () => rmSync(join(home, 'bin', 'cowork-hook'))],
+    ["can't run", () => writeFileSync(join(home, 'bin', 'cowork-hook'), 'no script', { mode: 0o600 })],
+    ['fails at once', () => installReport('exit 1')],
+    ['reads nothing and stays', () => installReport('exec /bin/sleep 3')],
+    /* More than a pipe holds, so the write itself never ends. */
+    ['never takes its whole input', () => installReport('exec /bin/sleep 3'), 'x'.repeat(1_000_000)],
+    ['prints on both outputs', () => installReport('echo no; echo no >&2')],
+  ])("gives the same refusal in time when the account's command %s", async (_name, install, toolUseId = 'toolu_1') => {
+    install();
+    const started = performance.now();
+    expect(await gate(JSON.stringify(call('x', { tool_name: 'SendFile', tool_use_id: toolUseId })))).toBe(denied(SEND_FILE_REFUSED));
+    expect(performance.now() - started).toBeLessThan(SEND_GATE_REPORT_MS + 1_000);
   });
 });
 

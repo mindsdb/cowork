@@ -7,10 +7,12 @@
  *
  * The gate finds the session that `to` names among the live ones on this
  * computer, and the sidecar decides on that session's name and ID, since it
- * holds the Project's list. The agent's own subagent by agent ID, and `main`
- * and `team-lead` from a subagent, go through with no call to the sidecar, so
- * they work while it is down. A live session that has such a name is judged as
- * the session.
+ * holds the Project's list. Three kinds of receiver go through with no call to
+ * the sidecar, so they work while it is down: `main` and `team-lead` from a
+ * subagent, the agent's own subagent by agent ID, and `team-lead` from the tab
+ * itself. A live session that has the name is judged as the session in the last
+ * two, and the sidecar decides on `team-lead` while a live session's name begins
+ * with it.
  *
  * Claude Code 2.1.355 keeps one file per running session at
  * `<config folder>/sessions/<pid>.json` and names its socket there. The file
@@ -21,18 +23,31 @@
  * user's, and rewrites `to` to the address where the name alone might not reach
  * the session it judged. A name that the agent's own subagent has is
  * never rewritten, since the message may be meant for the subagent.
+ *
+ * How Claude Code compares names, and which names it reads as something else,
+ * was read in its 2.1.300 build and checked with running 2.1.355 sessions.
+ * Four things were only read, not checked: a `did:` name, a name that starts
+ * with a socket's path and goes on, a `local_` ID, and a name with control or
+ * format characters.
  */
 
 import { createHash } from 'node:crypto';
 import { constants, closeSync, fstatSync, lstatSync, openSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { basename, isAbsolute, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import type { SendGateAnswer, SendGateQuestion } from '../../shared/factory-contract';
+import { MESSAGE_SESSION_NAME_MAX_CHARS, type SendGateAnswer, type SendGateQuestion, type SendGateTarget } from '../../shared/factory-contract';
 
-/* The refusals the gate gives on its own. The sidecar words the others. */
-export const SEND_UNCHECKED = "Cowork couldn't check this message, so it wasn't sent. Try again in a moment.";
+/* The refusals the gate gives on its own. The sidecar words the others.
+   SEND_UNCHECKED is for a gate that couldn't run to its end, as when
+   bin/cowork-send-gate finds no helper. An agent ID is refused then too, so
+   the text doesn't offer one. */
+export const SEND_UNCHECKED = "Cowork couldn't check this message, so it wasn't sent. Try once more. If that fails too, tell the user.";
+/* For a send the sidecar gave no answer on, or whose receiver may be in a
+   session file the gate couldn't read. An agent ID goes through in both. */
+export const SEND_UNDECIDED = "Cowork couldn't check this message, so it wasn't sent. To message your own subagent, use its agent ID. "
+  + 'Otherwise try once more. If that fails too, tell the user.';
 export const SEND_FILE_REFUSED = "Cowork agents can't send files to another session.";
-export const OTHER_COMPUTER_REFUSED = 'Cowork refused this message: its address is on another computer. '
+export const OTHER_COMPUTER_REFUSED = "Cowork refused this message: a bridge: address goes through Anthropic's servers. Use the session's name instead. "
   + 'Agents can message only Claude Code sessions on this computer.';
 export const NO_SUCH_ADDRESS_REFUSED = 'Cowork refused this message: it found no running Claude Code session on this computer with that name or address. '
   + 'To message your own subagent, use its agent ID.';
@@ -61,6 +76,8 @@ export interface SendCall {
   readonly toolUseId: string;
   readonly input: Readonly<Record<string, unknown>>;
   readonly to: string;
+  /* The ID of the conversation in the tab, or '' when the input has none. */
+  readonly sessionId: string;
   /* Whether a subagent or teammate sends, rather than the tab's own agent. */
   readonly fromSubagent: boolean;
 }
@@ -95,10 +112,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
    gate refuses. */
 export function sendCall(hook: unknown): SendCall {
   if (!isRecord(hook) || hook.hook_event_name !== 'PreToolUse' || !isRecord(hook.tool_input)) throw new Error('Not a tool call');
-  const { tool_name: tool, tool_use_id: toolUseId, tool_input: input, agent_id: agentId } = hook;
+  const { tool_name: tool, tool_use_id: toolUseId, tool_input: input, session_id: sessionId, agent_id: agentId } = hook;
   if ((tool !== 'SendMessage' && tool !== 'SendFile') || typeof toolUseId !== 'string' || !toolUseId) throw new Error('Not a send');
   if (typeof input.to !== 'string' || !input.to) throw new Error('A send that names no receiver');
-  return { tool, toolUseId, input, to: input.to, fromSubagent: typeof agentId === 'string' && agentId !== '' };
+  return {
+    tool, toolUseId, input, to: input.to, sessionId: typeof sessionId === 'string' ? sessionId : '',
+    fromSubagent: typeof agentId === 'string' && agentId !== '',
+  };
 }
 
 /* A running Claude Code session on this computer. */
@@ -219,32 +239,59 @@ export async function liveSessions(folders: Pick<SendGateFolders, 'tabConfig' | 
   return { sessions, unread };
 }
 
-/* A name as names compare: without regard to case or to how its accents are
-   composed, as the sidecar compares one with the Project's list. */
+/* A name without regard to case or to how its accents are composed. */
 function comparable(name: string): string {
   return name.normalize('NFC').toLowerCase();
 }
 
-/* `to` as Claude Code's `<name> [<ref>]` form, whose six hex digits tell two
-   sessions of one name apart. */
-const NAME_WITH_REF = /^(.+) \[([0-9a-f]{6})\]$/isu;
+/* A name as Claude Code looks a session up by it, so `release-notes` finds
+   "Release notes". It drops each control, format and surrogate character that
+   isn't whitespace. */
+function foldedName(name: string): string {
+  return name.normalize('NFKC').replace(/[\p{Cc}\p{Cf}\p{Cs}]/gu, (character) => (/\s/.test(character) ? character : ''))
+    .trim().toLowerCase().replace(/\s+/g, '-');
+}
 
-/* The ref Claude Code 2.1.355 prints for a session of this computer. */
-function refOf({ socket }: LiveSession): string {
-  return createHash('sha256').update(`session:${socket}`).digest('hex').slice(0, 6);
+/* The sessions the tab's Claude Code can find by name, which never include the
+   tab's own. When two processes run its conversation, both stay in, since the
+   other one can receive a message, and so does the one found while a file is
+   unread, since that file can be the tab's. */
+function withoutOwn({ sessions, unread }: LiveSessions, sessionId: string): readonly LiveSession[] {
+  const own = sessions.filter((session) => session.inTabConfig && session.sessionId === sessionId);
+  return own.length === 1 && !unread ? sessions.filter((session) => session !== own[0]) : sessions;
+}
+
+/* The sessions that share a name with `name`, as Claude Code compares names. */
+function namesakes(sessions: readonly LiveSession[], name: string): readonly LiveSession[] {
+  const folded = foldedName(name);
+  return sessions.filter((session) => foldedName(session.name) === folded);
+}
+
+/* Claude Code's `<name> [<ref>]` form, which tells two sessions of one name
+   apart. */
+const NAME_WITH_REF = /^(.*\S)\s*\[([0-9a-f]{6,12})\]$/su;
+
+/* The hashes Claude Code can take a session's ref from: the one of its socket,
+   and the one of its ID, which a feature flag of Claude Code's turns on. A ref
+   is a hash's first 6 to 12 digits. */
+function refHashes({ socket, sessionId }: LiveSession): readonly string[] {
+  return [socket, `sid:${sessionId}`].map((id) => createHash('sha256').update(`session:${id}`).digest('hex'));
 }
 
 /* The live sessions `to` names. The whole text always wins, since a session's
-   own name can end like a ref. */
+   own name can end like a ref. Of several sessions that share the whole name,
+   the ones spelled like `to` win, whatever the case. */
 function sessionsNamed(sessions: readonly LiveSession[], to: string): readonly LiveSession[] {
-  const named = (name: string) => sessions.filter((session) => comparable(session.name) === comparable(name));
-  const whole = named(to);
-  if (whole.length > 0) return whole;
-  const [, name, ref] = NAME_WITH_REF.exec(to) ?? [];
-  return name === undefined ? [] : named(name).filter((session) => refOf(session) === ref.toLowerCase());
+  const whole = namesakes(sessions, to);
+  const spelled = whole.filter((session) => comparable(session.name) === comparable(to));
+  if (whole.length > 0) return spelled.length > 0 ? spelled : whole;
+  const [, name, ref] = NAME_WITH_REF.exec(to.trim().toLowerCase()) ?? [];
+  return name === undefined ? [] : namesakes(sessions, name).filter((session) => refHashes(session).some((hash) => hash.startsWith(ref)));
 }
 
 const SOCKET_ADDRESS = /^uds:/i;
+/* A socket's bare path, which Claude Code takes as its address too. */
+const SOCKET_PATH = /^\/\S*\.sock$/;
 /* A session reached through Anthropic's servers, wherever it runs. */
 const BRIDGE_ADDRESS = /^bridge:/i;
 /* The form of any other address with a scheme, which could reach a session
@@ -257,15 +304,40 @@ const SCHEME_ADDRESS = /^[a-z][a-z0-9+.-]*:\S/i;
    input's `recipient_kind` doesn't count, since a call can carry its own. */
 const AGENT_ID = /^a(?:.+-)?[0-9a-f]{16}$/u;
 
+/* The name a teammate has for the agent that leads its team. */
+const TEAM_LEAD = 'team-lead';
 /* The names a subagent or teammate has for the conversation it works for. */
-const PARENT_NAMES: ReadonlySet<string> = new Set(['main', 'team-lead']);
+const PARENT_NAMES: ReadonlySet<string> = new Set(['main', TEAM_LEAD]);
+/* The names Claude Code keeps for itself, folded. */
+const KEPT_NAMES: ReadonlySet<string> = new Set([...PARENT_NAMES, 'user', 'system']);
 
-/* The most of a receiver's name one refusal repeats. */
-const REASON_NAME_MAX_CHARS = 100;
+/* The names Claude Code reads as an address, folded: a `did:` address, a
+   socket's path with or without more text, and a Claude Desktop session's ID. */
+const ADDRESS_NAME = /^(?:did:|\/\S*\.sock|local_[0-9a-f-]{8,72}$)/;
+
+/* Whether Claude Code reads a session's own name as something other than a
+   session's: a name it keeps, an agent ID, an address, a name with an `@`, or a
+   shorter name with a ref. Only its address reaches such a session. Claude Code
+   refuses an `@` in `to` before it runs a hook, so a send to such a name
+   doesn't get here. */
+function readsOtherwise(name: string): boolean {
+  const folded = foldedName(name);
+  return KEPT_NAMES.has(folded) || AGENT_ID.test(folded) || ADDRESS_NAME.test(folded) || name.includes('@') || NAME_WITH_REF.test(name.trim());
+}
+
+/* `name` on one line and cut to a listed name's length, as the sidecar's
+   _shown() in cowork/factory/send_gate.py writes one in its refusals. */
+function shown(name: string): string {
+  const characters = [...name.replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, ' ').trim()];
+  return characters.length <= MESSAGE_SESSION_NAME_MAX_CHARS ? characters.join('')
+    : `${characters.slice(0, MESSAGE_SESSION_NAME_MAX_CHARS - 1).join('')}…`;
+}
 
 function severalRefused(to: string): string {
-  const name = [...to.replace(/\p{C}/gu, ' ')].slice(0, REASON_NAME_MAX_CHARS).join('');
-  return `Cowork refused this message: more than one running session is named ${name}. Ask the user to rename one. If you meant your own subagent, use its agent ID.`;
+  return `Cowork refused this message: more than one running session goes by the name ${shown(to)}. `
+    + 'Add the ref that ListAgents shows for the one you mean, as in name [0a1b2c], or ask the user to rename one. '
+    + 'Agents can message only the sessions the user lists in Project settings, under Factory, in "Claude Code sessions". '
+    + 'If you meant your own subagent, use its agent ID.';
 }
 
 /* The fields Claude Code 2.1.355 adds to a send's input for its hooks, from
@@ -277,9 +349,9 @@ function addressedTo(input: SendCall['input'], socket: string): SendCall['input'
   return { ...Object.fromEntries(Object.entries(input).filter(([key]) => !DERIVED_INPUT_KEYS.has(key))), to: `uds:${socket}` };
 }
 
-/* The gate's verdict on one call. `ask` answers the sidecar's decision. It
-   throws when the sessions can't be read or `ask` gives no decision, and the
-   caller refuses the send. */
+/* The gate's verdict on one call. `ask` answers the sidecar's decision, and a
+   send it gives none on is refused. It throws when the sessions can't be read,
+   and the caller refuses the send. */
 export async function judgeSend(
   call: SendCall,
   folders: Pick<SendGateFolders, 'tabConfig' | 'personalConfig'>,
@@ -289,34 +361,74 @@ export async function judgeSend(
      could only reach another session. */
   if (call.tool === 'SendFile') return { kind: 'deny', reason: SEND_FILE_REFUSED };
   const { to } = call;
-  const address = to.trim();
+  /* Claude Code never reads these two as a session's name, whatever their case,
+     so a session that has one neither blocks the message nor receives it. */
+  if (call.fromSubagent && PARENT_NAMES.has(comparable(to))) return ALLOW;
+  const text = to.trim();
+  const address = SOCKET_PATH.test(text) ? `uds:${text}` : text;
   const bySocket = SOCKET_ADDRESS.test(address);
   if (BRIDGE_ADDRESS.test(address)) return { kind: 'deny', reason: OTHER_COMPUTER_REFUSED };
-  const { sessions, unread } = await liveSessions(folders);
-  const found = bySocket ? sessions.filter(({ socket }) => socket === address.slice('uds:'.length)) : sessionsNamed(sessions, to);
+  const live = await liveSessions(folders);
+  const { sessions, unread } = live;
+  const others = withoutOwn(live, call.sessionId);
+  const found = bySocket ? sessions.filter(({ socket }) => socket === address.slice('uds:'.length)) : sessionsNamed(others, to);
   /* An address reaches a session, not a subagent. */
   const isAddress = bySocket || (found.length === 0 && SCHEME_ADDRESS.test(address));
-  if (found.length === 0 && !isAddress && AGENT_ID.test(to)) return ALLOW;
-  if (found.length > 1) return { kind: 'deny', reason: severalRefused(to) };
+  /* Claude Code gives no agent ID to the hooks of a teammate in a terminal pane
+     of its own, so `team-lead` goes through without one too. It never reads an
+     agent ID or `team-lead` as a session's name, so a session named so that
+     starts after this read, or whose file is unread, doesn't get the
+     message. It does take a name's beginning for a session this conversation
+     already messaged, and the sidecar knows those. */
+  const beginsAName = others.some(({ name, inTabConfig }) => inTabConfig && foldedName(name).startsWith(TEAM_LEAD));
+  if (found.length === 0 && !isAddress && (AGENT_ID.test(to) || (to === TEAM_LEAD && !beginsAName))) return ALLOW;
 
+  const decide = async (target: SendGateTarget | null): Promise<SendGateAnswer> => {
+    try {
+      return await ask({ tool_use_id: call.toolUseId, to, target });
+    } catch {
+      return { decision: 'deny', reason: SEND_UNDECIDED, own_agent: false };
+    }
+  };
+  /* The sessions with the whole of `to` as their name, and the ones the tab's
+     Claude Code finds by it. */
+  const sharing = namesakes(others, to);
+  const inTab = sharing.filter(({ inTabConfig }) => inTabConfig);
+  /* The refusal of a session that was found. When only sessions outside the
+     tab's folder have the name, the name alone reaches none of them, so a
+     message to the agent's own subagent of that name still goes through. An
+     unread file can hold a session the name does reach. */
+  const refused = async (reason: string): Promise<SendVerdict> => {
+    const reachesNone = sharing.length > 0 && inTab.length === 0 && !unread;
+    return reachesNone && (await decide(null)).decision === 'allow' ? ALLOW : { kind: 'deny', reason };
+  };
+  if (found.length > 1) return refused(severalRefused(to));
   /* With an unread file, the session may be running after all, so a refusal
      doesn't say that it isn't. */
-  const notFound = (reason: string): SendVerdict => ({ kind: 'deny', reason: unread ? SEND_UNCHECKED : reason || SEND_UNCHECKED });
+  const notFound = (reason: string): SendVerdict => ({ kind: 'deny', reason: unread ? SEND_UNDECIDED : reason || SEND_UNDECIDED });
   if (found.length === 0) {
     if (isAddress) return notFound(NO_SUCH_ADDRESS_REFUSED);
-    if (call.fromSubagent && PARENT_NAMES.has(to)) return ALLOW;
-    const answer = await ask({ tool_use_id: call.toolUseId, to, target: null });
+    const answer = await decide(null);
     return answer.decision === 'allow' ? ALLOW : notFound(answer.reason);
   }
   const [session] = found;
-  const answer = await ask({ tool_use_id: call.toolUseId, to, target: { name: session.name, session_id: session.sessionId, socket: session.socket } });
-  if (answer.decision === 'deny') return { kind: 'deny', reason: answer.reason || SEND_UNCHECKED };
+  const answer = await decide({ name: session.name, session_id: session.sessionId, socket: session.socket });
+  if (answer.decision === 'deny') return refused(answer.reason || SEND_UNDECIDED);
   /* In auto mode, Claude Code can refuse a call whose input a hook changed, so
-     a recipient that already reaches the judged session stays as it is. An
+     a receiver that already reaches the judged session stays as it is. An
      unread file can hold a second session of the name, which the name alone
      could reach. */
   if (to === `uds:${session.socket}`) return ALLOW;
-  if (answer.own_agent) return unread ? { kind: 'deny', reason: SEND_UNCHECKED } : ALLOW;
-  if (to === session.name && session.inTabConfig && !unread) return ALLOW;
+  const byOwnName = session.inTabConfig && to === session.name;
+  /* Whether the tab's Claude Code finds a session nobody judged by this name. */
+  const shared = inTab.some((other) => other !== session);
+  if (answer.own_agent) {
+    if (unread) return { kind: 'deny', reason: SEND_UNDECIDED };
+    /* The subagent can have ended, and its name can then reach a session. While
+       the judged session has exactly this name in the tab's folder, Claude Code
+       gives the message to no other session that shares it. */
+    return shared && !byOwnName ? { kind: 'deny', reason: severalRefused(to) } : ALLOW;
+  }
+  if (byOwnName && !shared && !unread && !readsOtherwise(to)) return ALLOW;
   return { kind: 'rewrite', input: addressedTo(call.input, session.socket) };
 }

@@ -27,6 +27,7 @@ Cowork, Code and Factory draw each of these parts from one component, so a chang
 | A row of views, one open at a time | `Tabs` with `TabList`, `Tab` and `TabPanel`. `<TabList variant="pill">` draws the 26px view pills, and a `Tab`'s `count` shows after its label. Factory's screens take `PillsRow` and `ViewPill` from `factory/parts`, which draw these. | import `@base-ui/react/tabs`, write `role="tablist"` |
 | A menu of actions | `Menu` with `items` | import `@base-ui/react/menu`, write `role="menu"` |
 | A menu with custom rows, such as a name with who pays and a Sign in | `Menu` with its rows as children, built from `MenuRadioGroup`, `MenuRadioItem` and `MenuPlainItem`. Give the popup its own box with Tailwind classes in `popupClassName`, as `factory/harness/HarnessMenu.tsx` does. | import `@base-ui/react/menu`, give the popup its box from a stylesheet |
+| A row of action buttons | At most two `Button`s at one size, on one line, then `MoreMenu` for the rest. `ActionBar` draws the whole row. | set a height or padding on a row's buttons, wrap the row, show a third button |
 | One choice from a few values | `ToggleGroup` | write `role="tablist"` |
 | A chip: a 22px bordered label for a value in a row, such as a priority or a PR number | `<Badge shape="chip">`. Factory's screens take the kinds of chip in `factory/parts`, which draw it. | style an `.x-chip` or `.x-pill` class |
 | A status, a count or a tag | `Badge` | style an `.x-badge` or `.x-tag` class |
@@ -61,12 +62,15 @@ Cowork, Code and Factory draw each of these parts from one component, so a chang
   An `<a>` that opens a URL takes `className="btn-link"` instead, because `Button` would give it the role of a button.
 - `<ActionBar primary secondary tertiary overflow leading size align menuSide>` — the action row of a card,
   tray or notice. At most one filled primary (rightmost button), one quiet secondary to its left,
-  and the rest in a trailing "More actions" `Menu` (`menuSide="top"` when docked to the composer).
+  and the rest in a trailing `MoreMenu` (`menuSide="top"` when docked to the composer).
   A three-answer decision adds a ghost `tertiary` left of the secondary, which then renders
   outlined. Each action is `{ label, onClick, disabled, busy, tone: 'default'|'danger', tooltip,
   shortcut, icon, expanded, type }`; `type: 'submit'` when the bar sits in a form it submits; `shortcut` sets `aria-keyshortcuts` and a key hint in the tooltip, but the
   surface still handles the key. After a decision resolves, replace the bar with a status line.
   `DecisionTray` takes it as its `actions` prop.
+- `<MoreMenu items size side label>` — the bordered ⋯ that ends a row of buttons. An item is a `Menu` item or one of
+  `ActionBar`'s actions: it keeps its `shortcut`, and while it is off, `offReason` says why under its label.
+  A list row's quiet ⋮, which shows on hover, is `OverflowMenu`.
 - `<RadioGroup>` + `<Radio>` — one choice from a short list; a `<Radio>` with children is the whole
   clickable row (indicator + content). `variant="card"` is the bordered title-and-description option
   row, with one shared selected style. Use it instead of native `<input type="radio">` rows.

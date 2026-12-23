@@ -332,7 +332,7 @@ function goBody(cell: TrustCell, sessionId: string, root: string, answers: Trust
     harness: codex ? 'codex_tab' : 'claude_code', launch_mode: codex ? null : 'own_login',
     model: codex ? 'gpt-6-astra' : 'claude-sonnet-5-5', effort: 'high', ultracode: false, mode: 'manual', permission_mode: null,
     start_line: START_LINE, memory_md: '# Rules\n', auto_memory_directory: null,
-    plugin_skills: codex ? [] : [{ name: 'findings-format', markdown: '# Save your findings\n', files: [] }], sideload_locked: false,
+    plugin_skills: codex ? [] : [{ name: 'findings-format', markdown: '# Save your findings\n', files: [] }], sideload_locked: false, hooks_locked: false,
     library_folders: (cell.libraryFolders ?? []).map(atRun), extra_folders: (cell.extraFolders ?? EXTRA_FOLDERS).map(atRun),
     claude_trust: trustField(answers, root),
   };
@@ -354,7 +354,7 @@ function relaunchBody(cell: TrustCell, sessionId: string, root: string, relaunch
     cwd: worktreeOf(root, WORKING_REPOSITORY), worktree: `wt_${WORKING_REPOSITORY}`,
     extra_dirs: others.map((repository) => worktreeOf(root, repository)), effort: 'high', resume_effort: 'high', ultracode: false,
     resume_model: null, permission_pick: null, permission_mode: null, memory_md: '# Rules\n', auto_memory_directory: null, tab_open: true, ports: {},
-    sideload_locked: false, trust_step: false, ask_first: false, pick_hint: null, library_folders: (cell.libraryFolders ?? []).map(atRun),
+    sideload_locked: false, hooks_locked: false, trust_step: false, ask_first: false, pick_hint: null, library_folders: (cell.libraryFolders ?? []).map(atRun),
     extra_folders: (cell.extraFolders ?? EXTRA_FOLDERS).map(atRun), claude_trust: trustField(cellAnswers(cell), root),
   };
   if (!isCodex(cell.shape)) {
@@ -548,6 +548,7 @@ async function captureOne(
     },
     readPermissionKeys: ({ workingFolder, mainCheckoutRoot, env: keysEnv }) => readClaudePermissionKeys({
       ...claudeConfigLocations(keysEnv, '/nonexistent-home'), workingFolder, mainCheckoutRoot, managedDir: join(root, 'managed'),
+      preferencesDir: join(root, 'preferences'),
     }),
     telemetryChoice: async () => 'cowork',
     writeFolder: async () => ({ ok: true }),

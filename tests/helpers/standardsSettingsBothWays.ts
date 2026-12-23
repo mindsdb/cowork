@@ -116,7 +116,7 @@ function goBody(shape: SettingsShape, sessionId: string, memoryFolder: string | 
     harness: codex ? 'codex_tab' : 'claude_code', launch_mode: codex ? null : 'own_login',
     model: codex ? 'gpt-6-astra' : 'claude-sonnet-5-5', effort: 'high', ultracode: false, mode: 'manual', permission_mode: null,
     start_line: 'Start work item 12.', memory_md: '# Rules\n', auto_memory_directory: memoryFolder,
-    plugin_skills: codex ? [] : [{ name: 'findings-format', markdown: '# Save your findings\n' }], sideload_locked: false,
+    plugin_skills: codex ? [] : [{ name: 'findings-format', markdown: '# Save your findings\n' }], sideload_locked: false, hooks_locked: false,
     extra_folders: [], library_folders: [], read_folders: [],
   };
 }
@@ -127,7 +127,7 @@ function relaunchBody(shape: SettingsShape, sessionId: string, worktree: string,
     session_id: sessionId, launch_seq: 42, name: 'start-work-12', flow_agent: 'start_work', work_item_id: '00000012-0000-4000-8000-000000000012',
     cwd: worktree, worktree: 'wt_1', extra_dirs: [], extra_folders: [], library_folders: [], read_folders: [], effort: 'high', resume_effort: 'high', ultracode: false,
     resume_model: null, permission_pick: null, permission_mode: null, conversation_empty: false, memory_md: '# Rules\n',
-    auto_memory_directory: memoryFolder, tab_open: true, ports: {}, sideload_locked: false,
+    auto_memory_directory: memoryFolder, tab_open: true, ports: {}, sideload_locked: false, hooks_locked: false,
     start_line: null, trust_step: false, ask_first: false, pick_hint: null,
   };
   if (isCodex(shape)) {
@@ -240,6 +240,7 @@ async function captureOne(shape: SettingsShape, memoryFolder: MemoryFolderState,
     },
     readPermissionKeys: ({ workingFolder, mainCheckoutRoot, env: keysEnv }) => readClaudePermissionKeys({
       ...claudeConfigLocations(keysEnv, '/nonexistent-home'), workingFolder, mainCheckoutRoot, managedDir: join(root, 'managed'),
+      preferencesDir: join(root, 'preferences'),
     }),
     telemetryChoice: async () => 'cowork',
     writeFolder: async (_paths, contents) => {

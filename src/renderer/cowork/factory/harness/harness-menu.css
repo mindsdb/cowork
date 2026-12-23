@@ -1,8 +1,7 @@
-/* The 30px bordered pill and its open look, except in a composer's toolbar,
+/* The bordered pill and its open look, except in a composer's toolbar,
    whose pickers keep .meta-pill's own look (globals.css). :where keeps the
    weight, so .meta-pill's hover still wins. */
 button.meta-pill.harness-menu-trigger:not(:where(.composer-toolbar *)) {
-  height: 30px;
   border: 1px solid var(--line-2);
   border-radius: 8px;
   color: var(--ink-2);

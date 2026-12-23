@@ -1,7 +1,5 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FactoryRecordsDeleteResult, FactoryRecordsPending } from '../../../../shared/factory-records';
 import type { MindsOrg } from '../../../../shared/minds-orgs';
@@ -201,12 +199,9 @@ describe('Settings › Factory › Records', () => {
     expect(screen.getByRole('button', { name: 'Delete all records…' })).toBeDisabled();
   });
 
-  it('sizes Delete all records… as the board’s button: 30px tall with 12px at each side, over .btn.sm', () => {
+  it('draws Delete all records… as Cowork’s small red button', () => {
     render(<FactoryRecordsPane bridge={null} orgs={[]} />);
-    expect(screen.getByRole('button', { name: 'Delete all records…' })).toHaveClass('btn', 'danger', 'sm', 'factory-records__delete');
-    const css = readFileSync(resolve(process.cwd(), 'src/renderer/cowork/factory/records/FactoryRecordsPane.css'), 'utf8')
-      .replace(/\/\*[\s\S]*?\*\//g, '');
-    expect(css).toMatch(/\.btn\.sm\.factory-records__delete\s*\{\s*height:\s*30px;\s*padding:\s*0 12px;\s*\}/);
+    expect(screen.getByRole('button', { name: 'Delete all records…' })).toHaveClass('btn', 'danger', 'sm');
   });
 
   it('lists the stores that still hold records under Delete all’s text, each after a clock, as F-Records-v2-Pending draws it', async () => {

@@ -5,6 +5,7 @@ import { currentLocale, useTranslation } from '../../../lib/i18n';
 import { factoryLaunch } from '../../../platform/host';
 import { clearDraft, getDraft, setDraft } from '../../lib/draftStore';
 import Button from '../../components/ui/Button';
+import { MoreMenu } from '../../components/ui/MoreMenu';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import type { ReplaceReason } from '../asks/types';
 import { HostedStartNotes, useHostedStart } from '../start/HostedStartComposer';
@@ -132,6 +133,10 @@ export function CoordinatorLifecycleCard({ card, projectId, replaceReason, agent
   const restart = card.kind === 'coordinator_restart';
   const inactive = disabled || busy;
   const note = card.note;
+  /* The Terminal took nothing, so Open Terminal takes Leave it stopped's
+     place, and that goes in the ⋯ menu. */
+  const held = error !== null && error !== 'failed';
+  const leave = { label: t('coordinator.leaveStopped'), disabled: inactive, onClick: () => { void act('cancel'); } };
   return <section aria-labelledby={title} className="flex flex-col gap-1.5 rounded-card border border-solid border-line-2 bg-surface px-3.5 py-3">
     <span className="text-[11px] font-semibold text-ink-3">{restart ? t('coordinator.afterStopped') : replaceReasonText(t, replaceReason)}</span>
     <h3 id={title} className="m-0 text-[13.5px] font-semibold text-ink">{t(restart ? 'coordinator.restartTitle' : 'coordinator.replaceTitle')}</h3>
@@ -147,15 +152,15 @@ export function CoordinatorLifecycleCard({ card, projectId, replaceReason, agent
       agentName={agentName} harness={harness} storeKey={storeKey} disabled={inactive} onChanged={onChanged} />}
     {error && <p role="alert" className="m-0 text-sm text-danger">
       {error === 'failed' ? t('coordinator.actionFailed') : agents('resumeNote.held.' + error, { agent: agentName })}</p>}
-    <div className="flex flex-wrap items-center justify-end gap-2 empty:hidden">
-      {error && error !== 'failed' && <OpenHeldTerminal sessionId={card.session_id} />}
+    <div className="flex items-center justify-end gap-2 empty:hidden">
       {/* Leave it stopped and Keep this one close the offer: the stopped
           coordinator stays stopped, and the running one goes on. */}
       {restart && <>
         <Button type="button" size="sm" variant="primary" disabled={inactive} onClick={() => { void act('restart'); }}>{t('userTerminal.restart')}</Button>
-        <Button type="button" size="sm" disabled={inactive} onClick={() => { void act('cancel'); }}>{t('coordinator.leaveStopped')}</Button>
-        <Button type="button" size="sm" disabled={!note || !onOpenPage}
-          onClick={() => openCoordinatorNote(onOpenPage, note, projectId, agents('resumeNote.note'))}>{t('coordinator.openNote')}</Button>
+        {held ? <OpenHeldTerminal sessionId={card.session_id} />
+          : <Button type="button" size="sm" disabled={leave.disabled} onClick={leave.onClick}>{leave.label}</Button>}
+        <MoreMenu items={[held && leave, { label: t('coordinator.openNote'), disabled: !note || !onOpenPage, offReason: note ? undefined : t('coordinator.noNote'),
+          onClick: () => openCoordinatorNote(onOpenPage, note, projectId, agents('resumeNote.note')) }]} />
       </>}
       {!restart && card.stage === 'offer' && <>
         <Button type="button" size="sm" variant="primary" disabled={inactive} onClick={() => { void act('replace'); }}>{t('coordinator.replace')}</Button>

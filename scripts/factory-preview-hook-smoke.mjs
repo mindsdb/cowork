@@ -7,7 +7,7 @@ import { once } from 'node:events';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { basename, join, resolve } from 'node:path';
-import { installHookShim, installCodexShellHelper } from '../dist/main/main/factory/hook-shim.js';
+import { installHookShim, installCodexShellHelper, installSendGateHelper } from '../dist/main/main/factory/hook-shim.js';
 import { startHookRelay } from '../dist/main/main/factory/hook-relay.js';
 
 const app = resolve(process.argv[2]);
@@ -30,15 +30,23 @@ const session = join(factory, 'sessions', '88db0200-6383-4954-a8d2-23dd4d6b2bf4'
 const token = 'fixture-preview-hook';
 const permission = { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'deny' } } };
 const context = { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: 'preview hook fixture' } };
+const sendRefused = 'The preview fixture refuses this session.';
 const observed = [];
+const sendQuestions = [];
 const server = createServer(async (request, response) => {
-  if (request.url !== '/api/v1/factory/hooks' || request.headers['x-cowork-hook-token'] !== token) {
+  const sendGate = request.url === '/api/v1/factory/hooks/send-gate';
+  if ((!sendGate && request.url !== '/api/v1/factory/hooks') || request.headers['x-cowork-hook-token'] !== token) {
     response.writeHead(403).end();
     return;
   }
   const parts = [];
   for await (const part of request) parts.push(part);
   const event = JSON.parse(Buffer.concat(parts));
+  if (sendGate) {
+    sendQuestions.push(event);
+    response.end(JSON.stringify({ decision: 'deny', reason: sendRefused, own_agent: false }));
+    return;
+  }
   observed.push(event.hook_event_name);
   response.end(JSON.stringify(event.hook_event_name === 'PermissionRequest' ? permission : context));
 });
@@ -64,9 +72,23 @@ try {
   const hook = (args, input) => invoke(join(profile, 'bin', 'cowork-hook'), args, input, agentEnv);
   installHookShim(profile, executable, entry);
   installCodexShellHelper(profile, executable, entry);
+  installSendGateHelper(profile, executable, entry);
   assert.equal(await hook(['claude', session], { hook_event_name: 'UserPromptSubmit' }), '');
   assert.deepEqual(JSON.parse(await hook(['codex'], { hook_event_name: 'SessionStart' })), context);
   assert.equal(await invoke(join(profile, 'bin', 'cowork-codex-shell'), [], { tool_name: 'Bash', tool_input: { command: 'pwd' } }, agentEnv), '');
+
+  // The gate answers its own refusal when the app never starts, so the
+  // sidecar's words prove that the signed app ran it.
+  const claudeConfig = join(home, 'agent-home', '.claude');
+  const send = to => invoke(join(profile, 'bin', 'cowork-send-gate'), [session, claudeConfig, claudeConfig], {
+    hook_event_name: 'PreToolUse', tool_name: 'SendMessage', tool_use_id: 'toolu_preview', tool_input: { to, message: 'preview hook fixture' },
+  }, agentEnv);
+  assert.equal(await send('a8fa8eb7ae2fcad2e'), '', 'an agent ID goes through with no refusal');
+  assert.deepEqual(sendQuestions, [], 'the gate allows an agent ID without the sidecar');
+  assert.deepEqual(JSON.parse(await send('preview-no-such-session')), {
+    hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: sendRefused },
+  });
+  assert.deepEqual(sendQuestions, [{ tool_use_id: 'toolu_preview', to: 'preview-no-such-session', target: null }]);
 
   let warmPermission = false;
   const relay = await startHookRelay(profile, client, (_session, hook) => { warmPermission ||= hook.event === 'PermissionRequest'; });
@@ -82,7 +104,7 @@ try {
   const fallback = await invoke(client, [relay.socketPath, executable, entry, 'claude', session], { hook_event_name: 'PermissionRequest' }, { HOME: home });
   assert.deepEqual(JSON.parse(fallback), permission);
   assert.deepEqual(observed, ['UserPromptSubmit', 'SessionStart', 'PermissionRequest', 'PermissionRequest']);
-  console.log('Packaged Factory shims delivered progress, a permission decision through the native client and its fallback, and Codex startup context.');
+  console.log('Packaged Factory shims delivered progress, a permission decision through the native client and its fallback, Codex startup context, and the send gate\'s answers.');
 } finally {
   if (server.listening) await new Promise(resolve => server.close(resolve));
   await rm(home, { recursive: true, force: true });

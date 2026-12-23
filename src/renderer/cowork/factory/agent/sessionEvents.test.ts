@@ -1,11 +1,26 @@
 import { describe, expect, it, vi } from 'vitest';
-import { SESSION_EVENTS_PATH } from '../../../../shared/factory-contract';
+import { SESSION_EVENTS_PATH, TURN_OPENERS } from '../../../../shared/factory-contract';
 import { MalformedBody } from '../health/parseHelpers';
 
 vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: 'http://localhost/api/v1' }));
-import { parseSessionEvent, parseSessionEventsPage, readSessionFrame, sessionEventsRoute } from './sessionEvents';
+import { parseSessionEvent, parseSessionEventsPage, readSessionFrame, sessionEventsRoute, tookHeldGo } from './sessionEvents';
 
 const base = { seq: 7, at: '2026-12-12T15:00:00Z', session_id: 's1', harness: 'claude_code', source: 'hook', prompt_id: null };
+
+describe("a plan's held go", () => {
+  const turn = (seq: number, opened_by: string) => parseSessionEvent({ ...base, seq, kind: 'turn.started', data: { turn_index: 1, opened_by, prompt: 'Hi' } });
+
+  it("goes with a turn that started after the launch, unless another session's message opened it", () => {
+    expect(TURN_OPENERS.filter(opener => !tookHeldGo([turn(44, opener)], 41))).toEqual(['peer_message']);
+    expect(tookHeldGo([turn(44, 'peer_message'), turn(50, 'user')], 41)).toBe(true);
+  });
+
+  it('stays past a turn of an earlier launch and an event that starts no turn', () => {
+    const ended = parseSessionEvent({ ...base, seq: 45, kind: 'turn.ended', data: { turn_index: 1, reason: 'stop' } });
+    expect(tookHeldGo([turn(30, 'user'), turn(41, 'user'), ended], 41)).toBe(false);
+    expect(tookHeldGo([], 41)).toBe(false);
+  });
+});
 
 describe("the Chat's events route and bodies", () => {
   it("builds the contract's path under BASE, with the id as one segment and the seq it reads after", () => {

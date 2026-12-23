@@ -129,7 +129,7 @@ describe('writeSessionFolder', () => {
       settings: buildSessionSettings({
         accountHome: home,
         sessionFolder: folder,
-        claudeVersion: '2.1.335', hooksMayBeOff: false, configFolders: { tab: '/Users/tester/.claude', personal: '/Users/tester/.claude' },
+        claudeVersion: '2.1.335', sendGateHolds: true, configFolders: { tab: '/Users/tester/.claude', personal: '/Users/tester/.claude' },
         asks: { rules: buildAskRules([]), readGate: null },
         telemetry: { choice: 'cowork', sidecarPort: 47_831, token: tokens.telemetry },
         ultracodeInSettings: false,
@@ -282,6 +282,7 @@ describe('writeSessionFolder', () => {
       extraDirs: [join(home, 'other-repo')],
       startLine: 'Start work',
       coworkTools: 'flags',
+      sendGateHolds: true,
     });
     if (!result.ok) throw new Error(result.refused);
 
@@ -319,7 +320,7 @@ describe('rewriteSessionFolder', () => {
       settings: buildSessionSettings({
         accountHome: home,
         sessionFolder: folder,
-        claudeVersion: '2.1.335', hooksMayBeOff: false, configFolders: { tab: '/Users/tester/.claude', personal: '/Users/tester/.claude' },
+        claudeVersion: '2.1.335', sendGateHolds: true, configFolders: { tab: '/Users/tester/.claude', personal: '/Users/tester/.claude' },
         asks: { rules: buildAskRules([]), readGate: null },
         telemetry: { choice: 'cowork', sidecarPort: port, token: tokens.telemetry },
         ultracodeInSettings: false,
@@ -502,19 +503,19 @@ describe('rewriteSessionFolder', () => {
       session_id: SESSION_ID, launch_seq: 42, name: 'build-12b', flow_agent: 'build', work_item_id: '00000012-0000-4000-8000-000000000012',
       harness: 'claude_code', harness_session_id: '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55', cwd: '/w', worktree: null, extra_dirs: [], model: null,
       effort: 'high', ultracode: true, resume_effort: 'high', resume_model: null, permission_pick: null, permission_mode: null,
-      conversation_empty: false, memory_md: '', auto_memory_directory: null, plugin_skills: [], sideload_locked: false, tab_open: true, ports: {},
+      conversation_empty: false, memory_md: '', auto_memory_directory: null, plugin_skills: [], sideload_locked: false, hooks_locked: false, tab_open: true, ports: {},
       start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null, extra_folders: [], library_folders: [], read_folders: [],
       claude_trust: NO_CLAUDE_TRUST,
     } as const;
     for (const [resumeEffort, carried] of [['high', true], [null, false]] as const) {
       const args = buildRelaunchArgs({
         answer: { ...answer, resume_effort: resumeEffort }, sessionFolder: paths().folder, transcriptMode: { kind: 'none' },
-        newHarnessSessionId: '0b6c9d1e-2f3a-4b5c-8d6e-7f8091a2b3c4', coworkTools: 'flags', extraFolders: [],
+        newHarnessSessionId: '0b6c9d1e-2f3a-4b5c-8d6e-7f8091a2b3c4', coworkTools: 'flags', sendGateHolds: true, extraFolders: [],
       });
       if (!args.ok) throw new Error(args.refused);
       const tokens = mintCapabilityTokens();
       const settings = buildSessionSettings({
-        accountHome: home, sessionFolder: paths().folder, claudeVersion: '2.1.335', hooksMayBeOff: false, configFolders: { tab: '/Users/tester/.claude', personal: '/Users/tester/.claude' }, asks: { rules: buildAskRules([]), readGate: null },
+        accountHome: home, sessionFolder: paths().folder, claudeVersion: '2.1.335', sendGateHolds: true, configFolders: { tab: '/Users/tester/.claude', personal: '/Users/tester/.claude' }, asks: { rules: buildAskRules([]), readGate: null },
         telemetry: { choice: 'cowork', sidecarPort: 51_002, token: tokens.telemetry }, ultracodeInSettings: args.ultracode === 'settings',
         autoMemoryDirectory: null, askFirst: false, editRules: NO_EDIT_RULES,
         readFolders: [],

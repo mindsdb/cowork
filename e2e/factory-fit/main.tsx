@@ -2,7 +2,10 @@
    can measure that their text and buttons stay inside their boxes, which
    happy-dom can't lay out. `?part` names the part, and `width` sets the width
    of the pane around it (1080 by default, a work item's page at 1,440). The
-   Normal look in Dark is the default, as the boards draw it.
+   Normal look in Dark is the default, as the boards draw it. `spacing` widens
+   every letter by that many pixels: Linux draws the same font a little wider
+   than macOS, and other languages have longer words, so a line that only just
+   fits here wraps there.
    body[data-ready] is set once the part shows. */
 import { Suspense, type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -13,6 +16,7 @@ import '../../src/renderer/cowork/styles/globals.css';
 import { whenI18nReady } from '../../src/renderer/lib/i18n';
 import { HistoryRows, RefusedRow, RepeatedCard } from './asks';
 import { AskPage } from './ask-pages';
+import { ButtonRows } from './button-rows';
 import { Chat } from './chat';
 import { CodeTask, EngineChat } from './code-composers';
 import { Coordinator } from './coordinator';
@@ -24,7 +28,7 @@ import { SideBar } from './sidebar';
 const PARTS: Readonly<Record<string, ComponentType>> = {
   'ask-page': AskPage, history: HistoryRows, repeated: RepeatedCard, refused: RefusedRow,
   work: WorkItems, title: WorkItemTitle, agents: Agents, projects: Projects, foot: Foot, chat: Chat, coordinator: Coordinator, sidebar: SideBar,
-  'details-foot': DetailsFoot, 'session-foot': SessionFoot, engine: EngineChat, 'code-task': CodeTask,
+  'details-foot': DetailsFoot, 'button-rows': ButtonRows, 'session-foot': SessionFoot, engine: EngineChat, 'code-task': CodeTask,
 };
 
 const params = new URLSearchParams(location.search);
@@ -35,6 +39,12 @@ if (!Part) throw new Error(`no part "${part}"; the parts are ${Object.keys(PARTS
 document.body.setAttribute('data-theme', params.get('theme') === 'light' ? 'light' : 'dark');
 document.body.setAttribute('data-skin', 'normal');
 document.body.style.background = 'var(--surface)';
+const spacing = Number(params.get('spacing') ?? 0);
+if (spacing) {
+  const wide = document.createElement('style');
+  wide.textContent = `* { letter-spacing: ${spacing}px !important; }`;
+  document.head.append(wide);
+}
 
 await whenI18nReady();
 createRoot(document.getElementById('root')!).render(

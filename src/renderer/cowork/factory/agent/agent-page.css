@@ -380,8 +380,10 @@
 
 .factory-agent-tab__terminal-panel:has(> .factory-send-queue--terminal) {
   /* What stands over the panel with one open ask in a 400px pane: the
-     section tabs, and "1 needs you" over an ask of four lines. */
-  --factory-agent-ask-room: 188px;
+     section tabs, and "1 needs you" over an ask of five lines, as its
+     buttons wrap in a wider font or a longer language. The panel grows into
+     what a shorter ask leaves. */
+  --factory-agent-ask-room: 218px;
   --factory-agent-queue-room: calc(1rem + var(--factory-agent-queue-min));
   container-type: size;
   flex-basis: min(

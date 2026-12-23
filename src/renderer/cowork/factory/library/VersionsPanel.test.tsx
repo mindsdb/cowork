@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { authFetch } from '../../api';
+import { pickMore } from '../asks/askRowsTesting';
 import { LibraryPage } from './LibraryPage';
 import { VersionDiff } from './VersionDiff';
 import { VersionsPanel } from './VersionsPanel';
@@ -210,7 +211,7 @@ function twoRuns() {
   return state;
 }
 
-/* The buttons under the list, in order. */
+/* The buttons under the list, in order; the ⋯ menu's button has no text. */
 const actions = () => within(screen.getByRole('complementary', { name: 'Versions' })).getAllByRole('button')
   .filter(button => !button.closest('li')).map(button => button.textContent);
 
@@ -244,8 +245,8 @@ it('compares, restores and shows the diff of an earlier run by its latest versio
   const onCompare = vi.fn();
   render(<VersionsPanel {...panelProps} headVersion={7} onCompare={onCompare} />);
   fireEvent.click(await screen.findByRole('button', { name: /^Version 4/ }));
-  expect(actions()).toEqual(['Show diff', 'Compare with yours', 'Restore version 4']);
-  fireEvent.click(screen.getByRole('button', { name: 'Show diff' }));
+  expect(actions()).toEqual(['Compare with yours', 'Restore version 4', '']);
+  await pickMore('Show diff');
   fireEvent.click(screen.getByRole('button', { name: 'Compare with yours' }));
   expect(onCompare.mock.calls).toEqual([[1, 4], [4, 7]]);
   fireEvent.click(screen.getByRole('button', { name: 'Restore version 4' }));
@@ -279,7 +280,7 @@ it('keeps a picked run picked and focused while it grows, and offers the rest on
   view.rerender(<VersionsPanel {...panelProps} headVersion={9} />);
   expect(await screen.findByText('Version 9')).toBeInTheDocument();
   expect(grown).toHaveAttribute('aria-pressed', 'true');
-  expect(actions()).toEqual(['Show diff', 'Compare with yours', 'Restore version 8']);
+  expect(actions()).toEqual(['Compare with yours', 'Restore version 8', '']);
 });
 
 it('marks the entry an open edit started from by any version in its run, but not the run the edit’s own saves add to', async () => {
@@ -324,7 +325,7 @@ it('shows the same entries in the page’s Activity card and its Activity view, 
     ['Version 5', 'You · Answer written back'], ['Version 4', 'You · edited the page'], ['Version 1', 'Build'],
   ]);
   fireEvent.click(within(activity).getByRole('button', { name: /^Version 4/ }));
-  fireEvent.click(within(activity).getByRole('button', { name: 'Open version 4' }));
+  await pickMore('Open version 4', activity);
   expect(await within(await screen.findByRole('dialog')).findByText('Typed 4.')).toBeInTheDocument();
 });
 
@@ -334,7 +335,7 @@ it('shows the diff of a run in the Activity view, from the version it started fr
   await screen.findByText('Typed 7.');
   const activity = openActivity();
   fireEvent.click(await within(activity).findByRole('button', { name: /^Version 4/ }));
-  fireEvent.click(within(activity).getByRole('button', { name: 'Show diff' }));
+  await pickMore('Show diff', activity);
   expect(await within(activity).findByRole('heading', { name: 'Version 1 · Build' })).toBeInTheDocument();
   expect(within(activity).getByRole('heading', { name: 'Version 4 · You' })).toBeInTheDocument();
 });
