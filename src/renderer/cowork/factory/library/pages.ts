@@ -146,6 +146,8 @@ export function sharedTitles(titles: Iterable<string | null>): Set<string> {
 }
 
 export interface PageDetail extends PageSummary {
+  /** Only the stable, shared page for this work item. Older sidecars omit it. */
+  is_findings_document?: boolean;
   writer_context?: TrayWriterContext | null;
   // Absent on older sidecars. Only a recorded attachment can create a file card.
   attachment?: { name: string } | null;
@@ -166,6 +168,8 @@ export type PageActorKind = (typeof PAGE_ACTOR_KINDS)[number];
 export interface PageActor {
   kind: PageActorKind;
   id: string | null;
+  /** The provider whose text the sidecar imported for this version. */
+  provider?: 'linear' | null;
   /* The suspected session's display name at capture, when known. */
   name?: string | null;
 }

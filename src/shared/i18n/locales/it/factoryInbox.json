@@ -486,10 +486,12 @@
       "cost": "Tempo e costo"
     },
     "findings": {
-      "list": "Pagine, dalla più recente",
-      "rowBy": "{title}, di {agent}, {date}",
-      "row": "{title}, {date}",
-      "count": "{count, plural, one {# pagina} other {# pagine}}"
+      "changedBy": "Ultima modifica di {author}, {date}",
+      "plan": "Piano",
+      "decisions": "Decisioni",
+      "log": "Registro delle modifiche",
+      "stage": "Risultati di {stage}",
+      "linked": "Su Linear con {ticket}"
     },
     "properties": {
       "due": "Scadenza",

@@ -688,19 +688,8 @@
   font-size: 11.5px;
 }
 
-/* The Findings card: a row per page, 40px tall and one link, with the
-   page glyph, the title on one line, and under it the agent that wrote it
-   and its date. Its hover fill reaches 6px past the text. The head's count
-   is 12px, as a group bar's is. */
 .factory-wi__cards .factory-panel-card__count {
   font-size: 12px;
-}
-.factory-wi-findings {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 .factory-wi-findings__row {
   display: grid;
@@ -708,9 +697,8 @@
   align-content: center;
   column-gap: 8px;
   width: calc(100% + 12px);
-  height: 40px;
   margin: 0 -6px;
-  padding: 0 6px;
+  padding: 4px 6px 6px;
   border: 0;
   border-radius: 6px;
   background: none;
@@ -727,7 +715,7 @@
   outline-offset: -2px;
 }
 .factory-wi-findings__icon {
-  grid-row: 1 / span 2;
+  grid-row: 1 / span 3;
   align-self: start;
   margin-top: 2.5px;
   color: var(--ink-3);
@@ -749,16 +737,55 @@
   color: var(--ink-3);
   font-size: 12px;
   line-height: 17px;
-  white-space: nowrap;
+  flex-wrap: wrap;
+  align-items: center;
+  white-space: normal;
 }
-.factory-wi-findings__writer {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.factory-wi-findings__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
-.factory-wi-findings__meta time {
-  flex: none;
+.factory-wi-findings__status[data-state="synced"] svg {
+  color: var(--success);
 }
+.factory-wi-findings__status[data-state="conflict"] {
+  color: var(--warning-text);
+}
+.factory-wi-findings__status[data-state="conflict"]::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warning);
+}
+.factory-wi-findings__status[data-state="unavailable"] {
+  color: var(--danger-text);
+}
+.factory-wi-findings__sections {
+  display: flex;
+  flex-wrap: wrap;
+  padding: 0;
+  margin: 2px 0 2px 22px;
+  list-style: none;
+}
+.factory-wi-findings__sections li + li::before {
+  margin: 0 7px;
+  color: var(--ink-3);
+  content: '·';
+}
+.factory-wi-findings__sections button {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 20px;
+  cursor: pointer;
+}
+.factory-wi-findings__sections button:hover { text-decoration: underline; }
+.factory-wi-findings__sections button span { color: var(--ink-3); }
 
 /* Under 900px of page, one column that scrolls as one, in the page's own
    order: the session window or the tab's body, then the side. The session
