@@ -218,7 +218,7 @@ export function rowAnswer(session: InboxAgent | null): TrayRowAnswer | null {
    wait on the user in the Inbox (BLOCKING_ASK_KINDS), but never hold a
    send. */
 export const WAITING_ASK_KINDS: ReadonlySet<FactoryAsk['kind']> = new Set([
-  'permission', 'question', 'plan_review', 'sign_off', 'reaches_people', 'repository_add',
+  'permission', 'question', 'plan_review', 'sign_off', 'skill_stop', 'reaches_people', 'repository_add',
 ]);
 
 /* Whether the writer has an open ask the sidecar holds a send for, as the

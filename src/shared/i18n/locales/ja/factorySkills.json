@@ -26,6 +26,8 @@
     "cycleBody": "{chain}。スキルライブラリでいずれかを修正してから、もう一度お試しください。",
     "openLibrary": "スキルライブラリを開く",
     "checkFailed": "起動に必要なスキルを確認できませんでした",
+    "skill_step_invalid": "{name} のステップ宣言が無効です。",
+    "skill_step_reserved": "{name} は Factory のステップ {parent} を維持します。",
     "skill_disabled": "{parent}: このプロジェクトでは {name} は無効です。",
     "skill_depth": "{parent}: {name} は4段階を超えているため読み込まれません。",
     "skill_entry_budget": "{name} のカタログ項目は1,536文字を超えています。実行環境が説明を短縮する場合があります。",

@@ -26,6 +26,8 @@
     "cycleBody": "{chain}。请在技能库中修正其中一个技能，然后重试。",
     "openLibrary": "打开技能库",
     "checkFailed": "无法检查本次启动所需的技能",
+    "skill_step_invalid": "{name} 包含无效的步骤声明。",
+    "skill_step_reserved": "{name} 保留了 Factory 步骤 {parent}。",
     "skill_disabled": "{parent}：此项目已禁用 {name}。",
     "skill_depth": "{parent}：{name} 超过四层依赖，不会加载。",
     "skill_entry_budget": "{name} 的目录条目超过 1,536 个字符。运行环境可能会缩短其描述。",

@@ -26,6 +26,8 @@
     "cycleBody": "{chain}. Corrija uma delas na biblioteca de habilidades e tente novamente.",
     "openLibrary": "Abrir a biblioteca de habilidades",
     "checkFailed": "Não foi possível verificar as habilidades para esta inicialização",
+    "skill_step_invalid": "{name} contém uma declaração de etapa inválida.",
+    "skill_step_reserved": "{name} mantém a etapa {parent} do Factory.",
     "skill_disabled": "{parent}: {name} está desativada neste projeto.",
     "skill_depth": "{parent}: {name} está a mais de quatro etapas e não será carregada.",
     "skill_entry_budget": "A entrada de catálogo de {name} excede 1.536 caracteres. O ambiente pode encurtar a descrição.",

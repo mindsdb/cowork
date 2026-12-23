@@ -26,6 +26,8 @@
     "cycleBody": "{chain}. 스킬 라이브러리에서 하나를 수정한 후 다시 시도하세요.",
     "openLibrary": "스킬 라이브러리 열기",
     "checkFailed": "시작에 필요한 스킬을 확인할 수 없습니다",
+    "skill_step_invalid": "{name}에 잘못된 단계 선언이 있습니다.",
+    "skill_step_reserved": "{name}은 Factory 단계 {parent}을(를) 유지합니다.",
     "skill_disabled": "{parent}: 이 프로젝트에서 {name} 스킬이 꺼져 있습니다.",
     "skill_depth": "{parent}: {name} 스킬은 네 단계를 넘어 로드되지 않습니다.",
     "skill_entry_budget": "{name}의 카탈로그 항목이 1,536자를 초과하여 실행 환경이 설명을 줄일 수 있습니다.",

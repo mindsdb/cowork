@@ -16,7 +16,7 @@ import type { WorkItem } from '../workItems';
 import type { SuggestedPick } from '../start/suggestedPick';
 
 /** The card's fields from the sidecar's open_asks projection. */
-export type AskKind = 'permission' | 'question' | 'plan_review' | 'next_agent' | 'sign_off'
+export type AskKind = 'permission' | 'question' | 'plan_review' | 'next_agent' | 'sign_off' | 'skill_stop'
   | 'reaches_people' | 'repository_add' | 'rule_proposal' | 'work_item_change' | 'memory_change' | 'session_close' | 'kept_ask'
   | CoordinatorLifecycleKind;
 export type AskState = 'open' | 'answered' | 'answered_in_tab' | 'withdrawn' | 'expired';
@@ -349,6 +349,7 @@ export interface FactoryAsk {
   /** The durable opening's position, available for stores with structural event correlation. */
   opened_seq?: number | null;
   kind: AskKind;
+  skill_step_id?: string | null;
   coordinator_writing?: boolean;
   harness?: 'claude_code' | 'codex_tab' | 'codex_engine' | 'anton' | null;
   /** What opened the ask: "mcp" for the Factory MCP tool, "engine" for the coding engine's own broker.
@@ -1083,7 +1084,7 @@ export function isEndedCard(ask: FactoryAsk): boolean {
  * (signOffAsk) and goes to its row, as the agent page lists it
  * (agentPageAsks). */
 export function isWorkItemCard(ask: FactoryAsk): boolean {
-  return Boolean(ask.handoff) || ask.kind === 'sign_off' || isAgentQuestion(ask) || isPageQuestion(ask) || isEngineAsk(ask) || isAntonAsk(ask)
+  return Boolean(ask.handoff) || ask.kind === 'sign_off' || ask.kind === 'skill_stop' || isAgentQuestion(ask) || isPageQuestion(ask) || isEngineAsk(ask) || isAntonAsk(ask)
     || Boolean(agentProposal(ask)) || isExternalWriteAsk(ask) || isRepositoryAddAsk(ask) || ask.kind === 'kept_ask';
 }
 
@@ -1267,6 +1268,7 @@ export interface RepositoryAddAnswer { decision: 'allow_once' | 'deny' }
 
 /** What the Factory's answer route takes. */
 export type FactoryAnswerBody = PermissionAnswer
+  | { decision: 'continue_step'; opened_seq: number }
   | DraftPrAnswer | RepositoryAddAnswer | ({ decision: 'allow_once' } & LinearTicketDraft)
   | QuestionAnswer | LaunchAnswer | HandoffDecision | PlanAnswer
   | { decision: 'keep' | 'revert'; external_version_id: string }

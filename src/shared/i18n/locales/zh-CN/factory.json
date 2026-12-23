@@ -14,6 +14,13 @@
     "message": "消息"
   },
   "harnessMenu": {
+    "signedIn": "已登录",
+    "signedOut": "未登录",
+    "cannotCheck": "无法检查登录状态",
+    "signIn": "登录",
+    "checking": "正在检查登录状态…",
+    "signInFailed": "登录未完成。请重试。",
+    "signInTo": "登录 {harness}",
     "whoRuns": "由谁运行{agent}",
     "chatAgent": "此聊天",
     "claude": "Claude",
@@ -493,6 +500,7 @@
       "question": "问题",
       "plan_review": "计划批准",
       "next_agent": "下一个智能体",
+      "skill_stop": "步骤审批",
       "sign_off": "签核",
       "reaches_people": "会影响其他人",
       "repository_add": "仓库",
@@ -1108,6 +1116,9 @@
     },
     "continue": {
       "label": "继续 {agent}",
+      "skillHead": "你已于 {time} 批准此步骤。{agent} 仍处于空闲状态。",
+      "skillLine": "选择“继续”将让 {agent} 恢复当前阶段。",
+      "skillNotDue": "{agent} 已完成此步骤并继续运行。",
       "head": "你在 {time} 签核了，{agent} 还没有开始下一轮。",
       "line": "继续会向 {agent} 发送签核时发送的那一行，让它开始下一轮。",
       "button": "继续",

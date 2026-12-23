@@ -78,6 +78,13 @@
     }
   },
   "harnessMenu": {
+    "signedIn": "로그인됨",
+    "signedOut": "로그인되지 않음",
+    "cannotCheck": "로그인 상태를 확인할 수 없음",
+    "signIn": "로그인",
+    "checking": "로그인 상태 확인 중…",
+    "signInFailed": "로그인이 완료되지 않았습니다. 다시 시도하세요.",
+    "signInTo": "{harness}에 로그인",
     "whoRuns": "{agent} 실행 주체",
     "chatAgent": "이 채팅",
     "claude": "Claude",
@@ -557,6 +564,7 @@
       "question": "질문",
       "plan_review": "계획 승인",
       "next_agent": "다음 에이전트",
+      "skill_stop": "단계 승인",
       "sign_off": "최종 승인",
       "reaches_people": "다른 사람에게 전달되는 작업",
       "repository_add": "저장소",
@@ -1172,6 +1180,9 @@
     },
     "continue": {
       "label": "{agent} 계속",
+      "skillHead": "{time}에 이 단계를 승인했습니다. {agent}는 아직 대기 중입니다.",
+      "skillLine": "계속을 누르면 {agent}가 같은 작업 단계를 재개합니다.",
+      "skillNotDue": "{agent}가 이미 이 단계를 지났습니다.",
       "head": "{time}에 최종 승인했지만 {agent}이(가) 아직 다음 차례를 시작하지 않았습니다.",
       "line": "계속을 누르면 최종 승인 시 보내는 줄을 {agent}에 보내 다음 차례를 시작하게 합니다.",
       "button": "계속",

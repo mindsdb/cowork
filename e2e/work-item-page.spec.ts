@@ -380,6 +380,17 @@ test("ends the stage line with the sign-off's buttons, and draws nothing under t
   await expect(startButton).toHaveCSS('border-left-color', accentAt(0.45));
 });
 
+test('opens the Design stop in Plan while its stage hand-off stays ahead', async ({ page }) => {
+  await openScene(page, 'wi-design-stop');
+  const stage = page.getByRole('region', { name: 'Stage', exact: true });
+  await expect(stage.locator('.factory-stage-row__words')).toHaveText('Plan·Design·Needs you');
+  await stage.getByRole('button', { name: 'Answer', exact: true }).click();
+  const card = page.getByRole('dialog', { name: 'What Plan asks' });
+  await expect(card).toContainText('Which design should Build follow?');
+  await expect(card.getByRole('button', { name: 'Continue', exact: true })).toBeEnabled();
+  await expect(stage.getByRole('button', { name: /^Start build/ })).toHaveCount(0);
+});
+
 /* WI-A5-HandOff's picks panel: the open pill takes a 16% accent fill with
    the ink's words, the picked harness keeps its fill, and each harness row
    is 32px tall. */
@@ -484,10 +495,21 @@ test("folds Build's done steps into one chip, and wraps the buttons under them w
   await expect(stage.locator('.factory-stage-row__stage')).toHaveText('Build');
   for (const name of ['Revise build', 'Stop here', /’s picks: /, /^Start review/]) await expect(stage.getByRole('button', { name })).toBeVisible();
   expect((await box(stage.locator('.factory-stage-row__line'))).height).toBe(48);
-  await stage.getByRole('button', { name: '2 steps done' }).click();
+  const fold = stage.getByRole('button', { name: '7 steps done' });
+  await expect(fold.locator('svg').first()).toHaveCSS('color', 'rgb(34, 211, 238)');
+  await expect(fold.locator('.factory-stage-row__done-at')).toHaveCSS('font-size', '12px');
+  await fold.click();
   const list = page.getByRole('dialog', { name: 'Build’s steps' });
   await expect(list).toBeVisible();
-  await expect(list.getByRole('listitem')).toHaveText([/^Build plan\s*10:18\sAM$/, /^Code\s*10:55\sAM$/]);
+  const first = list.getByRole('listitem').first();
+  await expect(first).toHaveCSS('color', 'rgb(199, 210, 229)');
+  await expect(first.locator('svg')).toHaveCSS('color', 'rgb(34, 211, 238)');
+  await expect(first.locator('.factory-stage-row__done-at')).toHaveCSS('font-size', '12px');
+  await expect(list.getByRole('list')).toHaveCSS('row-gap', '2px');
+  await expect(list.getByRole('listitem')).toHaveText([
+    /^Build plan\s*10:18\sAM$/, /^Write tests\s*10:24\sAM$/, /^Code\s*10:38\sAM$/, /^Lint\s*10:40\sAM$/,
+    /^Run tests\s*10:46\sAM$/, /^Self-review\s*10:52\sAM$/, /^Docs\s*10:55\sAM$/,
+  ]);
   await page.keyboard.press('Escape');
   // 1164 leaves the page 885px beside the side bar, a width where the line has no room for the buttons.
   await page.setViewportSize({ width: 1164, height: 900 });

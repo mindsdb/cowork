@@ -16,6 +16,13 @@ describe("each flow agent's steps", () => {
     expect(stepsFor(agent, kind)).toEqual(steps);
   });
 
+  it('removes the ticket action if Plan picks General after its skill steps were pinned', () => {
+    const pinned = [{ id: 'design', label: 'Design', kind: 'stop' }, { id: 'sign_off', label: null, kind: 'stop' },
+      { id: 'create_ticket', label: null, kind: 'stop' }] as const;
+    expect(stepsFor('start_work', 'general', pinned)).toEqual(['design', 'sign_off']);
+    expect(stepsFor('start_work', 'feature', pinned)).toEqual(['design', 'sign_off', 'create_ticket']);
+  });
+
   it('lists no Picks step for any agent', () => {
     for (const agent of FLOW_AGENTS) for (const kind of [null, 'general', 'debug'] as const) expect(stepsFor(agent, kind)).not.toContain('picks');
   });

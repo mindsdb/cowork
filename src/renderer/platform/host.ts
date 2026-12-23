@@ -1056,8 +1056,9 @@ export const factoryChatDrafts = factoryChatDraftsHost(isElectron ? bridge.facto
 
 /* Types the fixed Sign off line into the hosted tab of `sessionId`, for the
    person's Sign off on the answered sign-off `askId`. */
-export async function deliverFactorySignOff(sessionId: string, askId: string) {
-  return factorySendQueue.deliverSignOff?.(sessionId, askId) ?? { kind: 'failed', failure: 'unavailable' } as const;
+export async function deliverFactorySignOff(sessionId: string, askId: string, line?: 'skill_stop') {
+  if (!factorySendQueue.deliverSignOff) return { kind: 'failed', failure: 'unavailable' } as const;
+  return line ? factorySendQueue.deliverSignOff(sessionId, askId, line) : factorySendQueue.deliverSignOff(sessionId, askId);
 }
 
 /* Types the line of the user's answer to a Codex tab writer's plan, its

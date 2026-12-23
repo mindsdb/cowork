@@ -183,7 +183,7 @@ function SessionWindow({ item, agent, view, active, focused = true, load, models
     chat = <EngineAgentChat agent={engine} active={chatShows} announce={chatShows} models={catalog} modelMeta={modelMeta} inbox={inbox}
       authority={authority} onOpenPage={onOpenPage} />;
   } else if (hostedHarness) {
-    chat = <HostedAgentChat sessionId={sessionId} harness={hostedHarness} agentName={title} watchLevel={agent.watch_level}
+    chat = <HostedAgentChat definitions={agent.stage_steps} sessionId={sessionId} harness={hostedHarness} agentName={title} watchLevel={agent.watch_level}
       watchCause={agent.watch_cause} terminalPrompt={terminalPromptText(translateAgents, agent)} trustWait={trustWait} recordsDeleted={agent.records_deleted}
       store={load?.snapshot ?? null} active={chatShows} onOpenTerminal={openTerminal} outlineRail={false} draftSlot={chatEnd}
       stepState={agent.state ? translateInbox('agentStates.' + agent.state) : null}

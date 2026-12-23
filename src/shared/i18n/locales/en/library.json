@@ -142,6 +142,10 @@
       "none": "None",
       "invalidName": "Use up to 64 lowercase letters and digits. Separate words with a single hyphen.",
       "invalidAgents": "Check the skill names assigned to the agents.",
+      "steps": "Steps",
+      "stepsHelp": "Separate steps with commas. Add (stop) to wait for an answer.",
+      "inheritSteps": "Use inherited steps",
+      "invalidSteps": "Enter each step as id: Label, or use a built-in work step’s id to set its position.",
       "invalidRequires": "Separate skill names with commas. Each name allows up to 64 lowercase letters and digits, with single hyphens between words."
     },
     "noEditPermission": "You do not have permission to edit this shared skill.",

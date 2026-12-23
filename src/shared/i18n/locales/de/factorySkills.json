@@ -26,6 +26,8 @@
     "cycleBody": "{chain}. Korrigieren Sie eine davon in der Fähigkeitenbibliothek und versuchen Sie es dann erneut.",
     "openLibrary": "Fähigkeitenbibliothek öffnen",
     "checkFailed": "Die Fähigkeiten für diesen Start konnten nicht geprüft werden",
+    "skill_step_invalid": "{name} enthält eine ungültige Schrittdefinition.",
+    "skill_step_reserved": "{name} behält den Factory-Schritt {parent} bei.",
     "skill_disabled": "{parent}: {name} ist in diesem Projekt deaktiviert.",
     "skill_depth": "{parent}: {name} ist mehr als vier Schritte entfernt und wird nicht geladen.",
     "skill_entry_budget": "Der Katalogeintrag für {name} überschreitet 1.536 Zeichen. Die Laufzeit kann die Beschreibung kürzen.",

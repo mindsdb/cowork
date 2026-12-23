@@ -6,7 +6,8 @@
  */
 import type { FlowAgent } from '../../../../shared/factory-contract';
 import type { FactoryAsk } from '../asks/types';
-import { shownStep } from '../agentSteps';
+import { newestAgentOfStep } from '../../../../shared/factory-worktree';
+import { declaredLabel, shownStep } from '../agentSteps';
 import { flowFor } from '../flow';
 import type { InboxAgent, InboxWorkItem } from './inboxModel';
 
@@ -33,6 +34,7 @@ export interface ProgressLine {
   segments: ProgressSegment[];
   agent: FlowAgent | null;
   step: string | null;
+  label?: string;
   /* Set only while Build, or Debug, is the current agent and the work item
      has parts. */
   parts: PartsCount | null;
@@ -90,10 +92,13 @@ export function progressAgent(item: Pick<InboxWorkItem, 'item_type' | 'state' | 
  * it, in the order they joined. */
 export function progressOf(item: InboxWorkItem, asks: readonly FactoryAsk[], agents: readonly InboxAgent[]): ProgressLine {
   const agent = progressAgent(item);
+  const step = shownStep(agent, item.work_kind, item.agent_step);
+  const label = step && declaredLabel(newestAgentOfStep(item, agents)?.stage_steps, step);
   return {
     segments: segmentsOf(item, asks, agents),
     agent,
-    step: shownStep(agent, item.work_kind, item.agent_step),
+    step,
+    ...(label && { label }),
     parts: partsOf(item),
   };
 }

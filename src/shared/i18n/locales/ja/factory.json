@@ -78,6 +78,13 @@
     }
   },
   "harnessMenu": {
+    "signedIn": "サインイン済み",
+    "signedOut": "未サインイン",
+    "cannotCheck": "サインイン状態を確認できません",
+    "signIn": "サインイン",
+    "checking": "サインイン状態を確認中…",
+    "signInFailed": "サインインが完了しませんでした。もう一度お試しください。",
+    "signInTo": "{harness} にサインイン",
     "whoRuns": "{agent}の実行元",
     "chatAgent": "このチャット",
     "claude": "Claude",
@@ -557,6 +564,7 @@
       "question": "質問",
       "plan_review": "プランの承認",
       "next_agent": "次のエージェント",
+      "skill_stop": "ステップの承認",
       "sign_off": "最終承認",
       "reaches_people": "他の人に届く操作",
       "repository_add": "リポジトリ",
@@ -1172,6 +1180,9 @@
     },
     "continue": {
       "label": "{agent} を続行",
+      "skillHead": "{time} にこのステップを承認しました。{agent} はまだ待機中です。",
+      "skillLine": "「続ける」を押すと、{agent} が同じステージを再開します。",
+      "skillNotDue": "{agent} はすでにこのステップを完了しています。",
       "head": "{time} に最終承認しましたが、{agent} はまだ次のターンを始めていません。",
       "line": "続行すると、最終承認時に送られる行を {agent} に送り、次のターンを始めさせます。",
       "button": "続行",

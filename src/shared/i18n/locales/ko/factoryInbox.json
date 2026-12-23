@@ -773,6 +773,7 @@
       "next_agent_ended": "{agent}이(가) 인계 없이 종료되었습니다",
       "next_agent_sent_back": "{agent}이(가) 수정 중입니다",
       "sign_off": "{agent}이(가) 최종 승인을 요청합니다",
+      "skill_stop": "{agent}에서 이 단계를 계속하려면 승인이 필요합니다",
       "reaches_people": "{agent}이(가) 다음을 요청합니다: {target}",
       "draft_pr": "{agent}이(가) {target}을(를) 푸시하고 {repo}에 초안 PR을 열도록 요청합니다",
       "linear_ticket": "{agent}이(가) 이 작업 항목의 Linear 티켓 생성을 요청합니다",
