@@ -4,14 +4,14 @@ import { factoryLaunch } from '../../../platform/host';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import { ResumeNotePopover, type Notice } from './ResumeNotePopover';
 
-interface Options {
+export interface ResumeOptions {
   origin: 'agents' | 'page' | 'restore' | 'send';
   anchor?: HTMLElement | null;
   expectedCoordinator?: string | null;
   /* The agent's title as the caller names it, for the note's title before its preview loads or after a refusal. */
   agentName?: string;
 }
-interface Request extends Options {
+interface Request extends ResumeOptions {
   sessionId: string;
   finish: (ok: boolean) => void;
   detach: () => void;
@@ -22,7 +22,7 @@ interface View {
   busy: boolean;
   notice?: Notice;
 }
-type Begin = (sessionId: string, options: Options, signal: AbortSignal) => Promise<boolean>;
+type Begin = (sessionId: string, options: ResumeOptions, signal: AbortSignal) => Promise<boolean>;
 interface Controller {
   begin: Begin;
   /* A note is open, loading, refused or sending. */
@@ -156,7 +156,7 @@ export function useAgentResume() {
   useLayoutEffect(() => { begin.current = controller.begin; }, [controller.begin]);
   const lifetime = useRef<AbortController | null>(null);
   useEffect(() => () => { lifetime.current?.abort(); }, []);
-  const requestResume = useCallback((sessionId: string, options: Options) => {
+  const requestResume = useCallback((sessionId: string, options: ResumeOptions) => {
     if (!lifetime.current || lifetime.current.signal.aborted) lifetime.current = new AbortController();
     return begin.current(sessionId, options, lifetime.current.signal);
   }, []);

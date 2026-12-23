@@ -135,7 +135,7 @@ describe('RestoreCard', () => {
     expect(screen.getByRole('listitem').textContent).toBe('Build· Fix invoice roundingCouldn’t come backResume');
     expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
     await userEvent.click(button);
-    expect(requestResume).toHaveBeenCalledWith('s1', { origin: 'restore', anchor: button });
+    expect(requestResume).toHaveBeenCalledWith('s1', { origin: 'agents', anchor: button, agentName: 'Build' });
     expect(screen.getByRole('button', { name: 'Resume Build' })).toBeEnabled();
 
     view.rerender(<RestoreCard noticeAgent={listed('idle', null)} />);

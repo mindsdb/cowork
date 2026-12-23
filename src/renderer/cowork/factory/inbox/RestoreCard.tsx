@@ -9,7 +9,8 @@
  * config folders is, holds or sits inside a Project's Library folder, names
  * both folders, as its page's Resume line does, with Retry. A Codex agent
  * whose process exited with an error before the agent came back says so, with
- * Resume, once the Inbox's snapshot has its `not_back` line. When no
+ * the Resume of its Agents row, which shows its note first, once the Inbox's
+ * snapshot has its `not_back` line. When no
  * unexpected close left a card, as after a quit and a reopen, such agents
  * show on a card of their own. Dismiss closes the card until Cowork closes
  * unexpectedly again, or a check stops a restore again, and changes no
@@ -25,7 +26,7 @@ import { factoryLaunch, host } from '../../../platform/host';
 import Button from '../../components/ui/Button';
 import { displayFolder } from '../../terminal/userTerminalLabels';
 import { libraryFolderOverlapText } from '../launch/LaunchChecks';
-import { useAgentResume } from '../resume/AgentResume';
+import { useAgentResume, type ResumeOptions } from '../resume/AgentResume';
 import { agentTitle } from '../agents/agentsLabels';
 import { useOpenFactoryProjectSettings } from '../projectSettings/FactoryProjectSettings';
 import { dateTitle, dayLabel, type Translate } from './inboxLabels';
@@ -161,7 +162,7 @@ function RowEnd({ t, agent, notice, projectId, retrying, onRetry, interrupted, n
   onRetry: () => void;
   interrupted: boolean;
   notBack: boolean;
-  onResume: (sessionId: string, anchor: HTMLElement) => Promise<boolean>;
+  onResume: (sessionId: string, options: ResumeOptions) => Promise<boolean>;
 }) {
   const { t: factoryT } = useTranslation('factory');
   const [resuming, setResuming] = useState(false);
@@ -176,21 +177,23 @@ function RowEnd({ t, agent, notice, projectId, retrying, onRetry, interrupted, n
       {missing && projectId !== undefined && <ProjectSettingsButton projectId={projectId} />}
     </>;
   }
-  const resume = async (sessionId: string, anchor: HTMLElement) => {
+  const resume = async (sessionId: string, options: ResumeOptions) => {
     setResuming(true);
-    try { return await onResume(sessionId, anchor); }
+    try { return await onResume(sessionId, options); }
     finally { setResuming(false); }
   };
-  if (agent && notBack) return <>
-    <span className="factory-restore__missing factory-restore__missing--short">{t('line.notBack', { ns: 'factoryAgents' })}</span>
-    <Button size="sm" variant="primary" disabled={resuming}
-      aria-label={factoryT('agent.resumeAgent', { agent: agentTitle(t, { name: agent.name, flow_agent: agent.flowAgent }) })}
-      onClick={event => { void resume(agent.sessionId, event.currentTarget); }}>{factoryT('agent.resume')}</Button>
-  </>;
+  if (agent && notBack) {
+    const agentName = agentTitle(t, { name: agent.name, flow_agent: agent.flowAgent });
+    return <>
+      <span className="factory-restore__missing factory-restore__missing--short">{t('line.notBack', { ns: 'factoryAgents' })}</span>
+      <Button size="sm" variant="primary" disabled={resuming} aria-label={factoryT('agent.resumeAgent', { agent: agentName })}
+        onClick={event => { void resume(agent.sessionId, { origin: 'agents', anchor: event.currentTarget, agentName }); }}>{factoryT('agent.resume')}</Button>
+    </>;
+  }
   if (agent && interrupted && !continued) return <span className="factory-restore__continue">
     <span className="factory-restore__question">{t('restoreCard.interrupted')}</span>
     <Button size="sm" variant="primary" disabled={resuming} onClick={async event => {
-      if (await resume(agent.sessionId, event.currentTarget)) setContinued(true);
+      if (await resume(agent.sessionId, { origin: 'restore', anchor: event.currentTarget })) setContinued(true);
     }}>{t('restoreCard.continue')}</Button>
   </span>;
   const back = agent && backLabel(t, agent);
@@ -274,7 +277,7 @@ export function RestoreCard({ noticeAgent }: {
             interrupted={agent?.back === 'back' && agent.interrupted === true && (!listed?.state || listed.state === 'interrupted'
               || (listed.state === 'idle' && listed.lineCode === 'interrupted_step'))}
             notBack={listed?.state === 'stopped' && listed.lineCode === 'not_back'}
-            onResume={(id, anchor) => requestResume(id, { origin: 'restore', anchor })} />
+            onResume={requestResume} />
         </li>;
       })}
     </ul>}
