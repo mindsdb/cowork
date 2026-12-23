@@ -218,4 +218,11 @@ describe("a search on a page", () => {
     expect(sent).toEqual([]);
     expect(none).toMatchObject({ ok: false, line: "There's no To menu here." });
   });
+
+  it('a tab by its exact name before one whose name holds the words', async () => {
+    const sent: Array<{ tool: string; args?: Record<string, unknown> }> = [];
+    const tabs = { ...MAP, window: { ...MAP.window, structure: [...MAP.window.structure, { ref: 'T1', kind: 'tab', label: 'Q3 plan – Google Docs', parent: 'W1', frame: [0, 0, 200, 30] }, { ref: 'T2', kind: 'tab', label: 'Google', parent: 'W1', frame: [200, 0, 200, 30] }] } };
+    await createApiPort({ call: async (c: { tool: string; args?: Record<string, unknown> }) => { sent.push(c); return { ok: true, verified: true, line: '' }; }, map: async () => tabs, windowFor: () => null, frontTitle: () => '' }).step({ macro: 'tab', params: { op: 'title', title: 'Google' } });
+    expect(sent).toEqual([{ tool: 'tab.select', args: { tab: 'T2' } }]);
+  });
 });

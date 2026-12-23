@@ -220,7 +220,9 @@ export function createApiPort(deps) {
     async menu(p) { return Array.isArray(p.path) && p.path.length ? [{ tool: 'menu.select', args: { path: p.path.map(String) } }] : { line: 'Which menu item?' }; },
     async tab(p, map) {
       if (p.op === 'title') {
-        const t = (map.window?.structure ?? []).find((s) => s.kind === 'tab' && norm(s.label).includes(norm(p.title)));
+        // The tab by that name first, then one whose name holds it ("the google tab" is Google, not Q3 plan – Google Docs).
+        const tabs = (map.window?.structure ?? []).filter((s) => s.kind === 'tab');
+        const t = tabs.find((s) => norm(s.label) === norm(p.title)) ?? tabs.find((s) => norm(s.label).includes(norm(p.title)));
         return t ? [{ tool: 'tab.select', args: { tab: t.ref } }] : { line: `There's no ${p.title} tab.` };
       }
       return null;
