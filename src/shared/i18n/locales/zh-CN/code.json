@@ -890,7 +890,6 @@
       "status": "状态"
     },
     "allTasks": "所有任务",
-    "projectSubtitle": "此项目中的编程任务。",
     "projectActions": "{name} 操作",
     "newTask": "新建任务",
     "search": "搜索任务",

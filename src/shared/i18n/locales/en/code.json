@@ -890,7 +890,6 @@
       "status": "Status"
     },
     "allTasks": "All tasks",
-    "projectSubtitle": "Coding tasks in this project.",
     "projectActions": "{name} actions",
     "newTask": "New task",
     "search": "Search tasks",

@@ -890,7 +890,6 @@
       "status": "ステータス"
     },
     "allTasks": "すべてのタスク",
-    "projectSubtitle": "このプロジェクトのコーディングタスクです。",
     "projectActions": "{name}の操作",
     "newTask": "新しいタスク",
     "search": "タスクを検索",
