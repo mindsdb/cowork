@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { STEP_MACROS, WIDGET_MACROS, META_MACROS, check, createStepMemory, namedTarget, namesApp, stepApp, eventOpen, joinHighlighted, joinSpelled, nameFit, nameJoined, nameKey, nameTokens, placeShown, sameName, matchName, paletteOpen, resolvePick, runStep, screenFromGiven, soundKey, terminalRunning, typePayload, scrollContinuation, widgetLabel } from './stepMacros';
+import { STEP_MACROS, WIDGET_MACROS, META_MACROS, check, createStepMemory, namedTarget, namesApp, stepApp, eventOpen, joinHighlighted, joinSpelled, nameFit, nameJoined, nameKey, nameTokens, placeShown, sameName, matchName, paletteOpen, resolvePick, runStep, screenFromGiven, soundKey, terminalRunning, typePayload, scrollContinuation, widgetLabel, withoutWhere } from './stepMacros';
 
 const CONTRACT = JSON.parse(readFileSync(join(__dirname, '../../../../../tests/voice-computer/recorded/step_macros.json'), 'utf8'));
 
@@ -74,6 +74,8 @@ describe('runStep', () => {
     const memory = createStepMemory();
     await runStep({ macro: 'app_open', params: { app: 'Slack' } }, { ...w, memory });
     for (const [actions] of w.act.mock.calls) for (const a of actions) expect(a.lane ?? 'fg').toBe('fg');
+    // An open is main's bring-to-front (its real window, else opened), the app its target.
+    expect(w.act.mock.calls.flatMap(([actions]) => actions).find((a) => a.kind === 'app.front')).toMatchObject({ target: { app: 'Slack' } });
     expect(await runStep({ macro: 'widget_close', params: { title: 'Acme' } }, { ...w, memory })).toMatchObject({ ok: true, line: 'Closed "Acme".' });
     expect(w.widget).toHaveBeenCalledWith('widget_op', { tool: 'widget_close', title: 'Acme' });
   });
@@ -753,6 +755,58 @@ describe('what a step records and reads back', () => {
     expect(r.record.params.what).toBe('notes.txt');
     const none = at({ app: 'Finder', elements: [{ n: 2, role: 'row', name: 'Desktop', area: 'sidebar' }] });
     expect(await runStep({ macro: 'drag', params: { to: 'Desktop' } }, { ...none, memory: createStepMemory(), os: 'mac' })).toMatchObject({ ok: false, line: "I don't know what to drag; nothing is selected. Say which one." });
+  });
+});
+
+describe('a click said with where the thing is ("eng oncall in the sidebar")', () => {
+  it('the place is no part of the name', () => {
+    expect(withoutWhere('eng oncall in the sidebar')).toBe('eng oncall');
+    expect(withoutWhere('Settings at the top of the list')).toBe('Settings');
+    expect(withoutWhere('Archive on the toolbar')).toBe('Archive');
+    expect(withoutWhere('Line in the sand')).toBe('Line in the sand');
+  });
+  it('the row by its name alone is clicked; a name not on screen is still not guessed at', async () => {
+    const s = { app: 'Slack', window: 'Slack – acme-example', elements: [{ n: 4, role: 'row', name: 'eng-oncall' }, { n: 5, role: 'row', name: 'random' }, { n: 6, role: 'row', name: '#weekly-standup' }] };
+    const act = vi.fn(async (actions) => ({ results: actions.map((a) => ({ id: a.id, status: 'done' })) }));
+    await runStep({ macro: 'click', params: { label: 'eng oncall in the sidebar' } }, { see: async () => s, act, memory: createStepMemory(), os: 'mac' });
+    expect(act.mock.calls[0][0][0].target).toMatchObject({ label: 'eng-oncall' });
+    await runStep({ macro: 'click', params: { label: 'weekly standup in the sidebar' } }, { see: async () => s, act, memory: createStepMemory(), os: 'mac' });
+    expect(act.mock.calls.at(-1)[0][0].target).toMatchObject({ label: '#weekly-standup' });
+    const r = await runStep({ macro: 'click', params: { label: 'design crit in the sidebar' } }, { see: async () => s, act, memory: createStepMemory(), os: 'mac' });
+    expect(r).toMatchObject({ ok: false, checked: 'not_found' });
+  });
+});
+
+describe('a press that only retitles its own window (a mail row opened)', () => {
+  it('says what was pressed opened, not the new title', () => {
+    const before = { app: 'Chrome', window: 'Inbox (3) – Example Mail', elements: [{ n: 1, role: 'row', name: 'Kenzie Example, Lunch on Friday?' }] };
+    const after = { app: 'Chrome', window: 'Inbox (2) – Example Mail', elements: [{ n: 1, role: 'row', name: 'Kenzie Example, Lunch on Friday?' }] };
+    const r = check('click', { label: 'Kenzie Example, Lunch on Friday?' }, { results: [{ status: 'done' }] }, before, after, {});
+    expect(r.line).toBe('Opened Kenzie Example, Lunch on Friday?.');
+  });
+});
+
+describe('a first name said that is a whole word of one shown name', () => {
+  it('is that name, never a question about names that only sound like it', () => {
+    const shown = ['Donna Placeholder', 'Dana Example', 'Dan Exemplar', 'Minura Testperson'];
+    expect(matchName('Dana', shown)).toEqual({ name: 'Dana Example', fit: 0.95, others: [] });
+  });
+  it('still asks when the word is in two names', () => {
+    expect(matchName('Dana', ['Dana Example', 'Dana Sample']).others).toEqual(['Dana Sample']);
+  });
+});
+
+describe('"click the pricing one" on a search for pricing', () => {
+  it('is the result, never the tab already showing the search', async () => {
+    const s = { app: 'Chrome', window: 'acme pricing - Google Search', elements: [
+      { n: 3, role: 'tab', name: 'acme pricing - Google Search', value: '1' },
+      { n: 9, role: 'link', name: 'Pricing – Acme Example' },
+    ] };
+    const act = vi.fn(async (actions) => ({ results: actions.map((a) => ({ id: a.id, status: 'done' })) }));
+    const r = await runStep({ macro: 'click', params: { label: 'the pricing one' } }, { see: async () => s, act, memory: createStepMemory(), os: 'mac', said: 'click on the pricing one' });
+    expect(r.asks).not.toBe(true);
+    expect(act.mock.calls[0][0][0].target.label || act.mock.calls[0][0][0].target.element_id).toBeTruthy();
+    expect(JSON.stringify(act.mock.calls[0][0][0].target)).toMatch(/Pricing – Acme Example|"element_id":9/);
   });
 });
 

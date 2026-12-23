@@ -110,6 +110,12 @@ describe('the window a go-to picks (the 04:35 call: an untitled Chrome window, t
     expect(pickWindow([win(266650, ''), win(2, 'Inbox - Mail')])?.id).toBe(2);
     expect(pickWindow([win(3, 'Picture in picture', { width: 120, height: 80 }), win(2, 'Inbox - Mail')])?.id).toBe(2);
     expect(pickWindow([win(266650, '')])?.id).toBe(266650);
+    // An untitled window parked off every display is a helper window, though "on screen"; on a display it is real.
+    const displays = [{ id: 1, x: 0, y: 0, width: 1512, height: 982 }];
+    expect(pickWindow([win(266650, '', { on_screen: true, x: -4000, y: -4000 }), win(2, 'Q3 budget', { on_screen: true })], { displays })?.id).toBe(2);
+    expect(pickWindow([win(266650, '', { on_screen: true }), win(2, 'Q3 budget', { on_screen: true })], { displays })?.id).toBe(266650);
+    // macOS keeps an edge of a window moved off every display showing: still parked.
+    expect(pickWindow([win(266650, '', { on_screen: true, x: -460, y: 38, width: 500, height: 300 }), win(2, 'Q3 budget', { on_screen: true })], { displays })?.id).toBe(2);
     expect(isStandardWindow(win(1, 'Docs', { width: undefined, height: undefined }))).toBe(true);
     expect(isStandardWindow(win(1, '  '))).toBe(false);
     // The untitled window the person is looking at is a real one.

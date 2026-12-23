@@ -161,11 +161,11 @@ const OTHER_DESKTOP = /\b(?:other|another|second|next|previous|different)\s+(?:d
  * name only part of ("fixture list" is "Fixture list", not "Fixture list 2"), and a one-letter word
  * counts ("harness-b"). Null when the app has no window anywhere.
  */
-export function pickWindow(windows: HelperAnyWindow[], { words = '', recent = '', recentDesktop = null as number | null, current = null as number | null, desktop = null as number | null } = {}): HelperAnyWindow | null {
+export function pickWindow(windows: HelperAnyWindow[], { words = '', recent = '', recentDesktop = null as number | null, current = null as number | null, desktop = null as number | null, displays = [] as DisplayBounds[] } = {}): HelperAnyWindow | null {
   const ours = windows.filter((w) => !w.own);
   // A real window only (the owner's 04:35 call: Chrome's untitled helper window was picked three times, 5 s each, and
   // never came to the front): a title and a window's size, when the app has one such; else what there is.
-  const standard = ours.filter(isStandardWindow);
+  const standard = ours.filter((w) => isStandardWindow(w, displays));
   const mine = standard.length ? standard : ours;
   if (!mine.length) return null;
   const said = new Set(String(words).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w && !NOT_TITLE_WORDS.has(w)));
@@ -186,10 +186,11 @@ export function pickWindow(windows: HelperAnyWindow[], { words = '', recent = ''
 
 /** A window a person uses: a size a window has (bounds unknown count as one: an older helper), and a title, unless it
     is on screen now (the window the person sees, an app's untitled front window); an untitled window elsewhere is an
-    app's own helper window. */
+    app's own helper window. "On screen" is on a display, when the displays are known: an untitled window parked off
+    every display (the owner-calls Chrome case) is a helper window too. */
 export const WINDOW_MIN = { width: 200, height: 120 };
-export function isStandardWindow(w: HelperAnyWindow): boolean {
-  if (!String(w.title ?? '').trim() && !w.on_screen) return false;
+export function isStandardWindow(w: HelperAnyWindow, displays: DisplayBounds[] = []): boolean {
+  if (!String(w.title ?? '').trim() && (!w.on_screen || offDisplays(w, displays))) return false;
   if (typeof w.width === 'number' && typeof w.height === 'number') return w.width >= WINDOW_MIN.width && w.height >= WINDOW_MIN.height;
   return true;
 }
@@ -246,6 +247,15 @@ const GRID = 12;
 
 const inside = (x: number, y: number, r: { x: number; y: number; width: number; height: number }) =>
   x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height;
+
+/** A window with bounds less than half of which is on the displays (with displays known): parked off screen, as
+    macOS leaves a window moved off every display with an edge still showing. */
+export function offDisplays(w: { x?: number; y?: number; width?: number; height?: number }, displays: DisplayBounds[]): boolean {
+  if (!displays.length || typeof w.x !== 'number' || typeof w.y !== 'number' || typeof w.width !== 'number' || typeof w.height !== 'number' || w.width <= 0 || w.height <= 0) return false;
+  const { x, y, width, height } = w;
+  const shown = displays.reduce((sum, d) => sum + Math.max(0, Math.min(x + width, d.x + d.width) - Math.max(x, d.x)) * Math.max(0, Math.min(y + height, d.y + d.height) - Math.max(y, d.y)), 0);
+  return shown < (width * height) / 2;
+}
 
 /** The display a window is on: the one holding its centre (the nearest one's id otherwise, or null). */
 export function displayOf(w: { x: number; y: number; width: number; height: number }, displays: DisplayBounds[]): number | null {

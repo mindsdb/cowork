@@ -67,6 +67,7 @@ describe('helperCommands', () => {
     expect(helperCommands(act('element.set', { args: { text: 'x' } }), { n: 3 })).toEqual([{ op: 'el_focus', n: 3 }, { op: 'press', keys: ['cmd', 'a'] }, { op: 'el_type', n: 3, text: 'x' }]);
     expect(helperCommands(act('element.clear'), { n: 3 })?.at(-1)).toEqual({ op: 'press', keys: ['delete'] });
     expect(helperCommands(act('app.open', { target: { app: 'TextEdit' } }))).toEqual([{ op: 'open', target: 'TextEdit' }]);
+    expect(helperCommands(act('app.open', { args: { name: 'Ledger Lab' } }))).toEqual([{ op: 'open', target: 'Ledger Lab' }]);
     expect(helperCommands(act('app.quit'), { win: true })).toBeNull();
     expect(helperCommands(act('window.move'))).toBeNull();
   });

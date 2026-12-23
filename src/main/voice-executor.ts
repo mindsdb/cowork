@@ -170,7 +170,8 @@ export function helperCommands(action: RuntimeAction, { n = num(action.target?.e
     case 'app.hide': return win ? null : [{ op: 'press', keys: ['cmd', 'h'] }];
     case 'app.quit': return win ? null : [{ op: 'press', keys: ['cmd', 'q'] }];
     case 'system.wait': return [{ op: 'wait', ms: Math.round(Math.min(10_000, num(a.ms) ?? 500)) }];
-    case 'app.open': { const app = t.app ?? a.app; return typeof app === 'string' && app.trim() ? [{ op: 'open', target: app }] : null; }
+    // Step mode named the app in args.name before it named it as the target (the live eval's real app): both read.
+    case 'app.open': { const app = t.app ?? a.app ?? a.name; return typeof app === 'string' && app.trim() ? [{ op: 'open', target: app }] : null; }
     default: return null;
   }
 }

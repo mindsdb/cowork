@@ -89,9 +89,9 @@ export function nameFit(heard, shown) {
   const hs = h.replace(/ /g, '');
   const ss = s.replace(/ /g, '');
   if (hs && hs === ss) return 0.99;
-  if (hs.length >= 4 && ss.startsWith(hs)) return 0.9;
   const words = s.split(' ').filter(Boolean);
   if (words.some((w) => w === h)) return 0.95;
+  if (hs.length >= 4 && ss.startsWith(hs)) return 0.9;
   // Several names said ("dana and minura"): every one of them is in the label.
   const said = h.split(/[\s,]+/).filter((t) => t.length > 2 && !['and', 'the', 'with', 'con', 'chat', 'group', 'grupo', 'dm'].includes(t));
   if (said.length > 1 && said.every((t) => words.some((w) => w.startsWith(t)))) return 0.95;
@@ -200,6 +200,11 @@ export function matchName(heard, shown, confirmed = [], opts = {}) {
   const scored = pool.map((n, i) => ({ name: n, fit: nameFit(heard, n) + ((confirmed || []).includes(n) ? 0.05 : 0), i }))
     .filter((x) => x.fit >= NAME_FIT).sort((a, b) => b.fit - a.fit || a.i - b.i);
   if (!scored.length) return null;
+  // A name said that is a whole word of only one shown name ("Dana" in "Dana Example") is that one: a name that only
+  // sounds or spells like it ("Donna", "Dan") is no second choice to ask about.
+  const said = nameKey(String(heard || '').replace(/'s\b/gi, ''));
+  const literal = scored.filter((x) => said && nameKey(x.name).split(' ').includes(said));
+  if (literal.length === 1 && literal[0] === scored[0]) return { name: scored[0].name, fit: Math.min(1, scored[0].fit), others: [] };
   return { name: scored[0].name, fit: Math.min(1, scored[0].fit), others: scored.slice(1).filter((x) => scored[0].fit - x.fit < 0.05).map((x) => x.name) };
 }
 
@@ -422,6 +427,12 @@ const SCROLL_AMOUNT = { bit: 0.42, third: 0.42, page: 1, more: 0.5, less: 0.21 }
    more of it, or back the other way; "too far" goes back half of it. */
 const SCROLL_MORE = /^(?:(?:ok(?:ay)?|yes|yeah|and|now|so)[,.]?\s+)*(?:(?:a\s+)?(?:little|bit|tad)\s+)?(?:(?:a\s+(?:little|bit)\s+)?more|further|keep (?:going|scrolling)|again|m[aá]s|un poco m[aá]s|sigue)(?:\s+(?:please|down|up))?[.!]?$/i;
 const SCROLL_BACK = /^(?:(?:oh|no|oops|whoa|okay|ok)[,.]?\s+)*(?:(?:that'?s\s+|you\s+went\s+|you\s+scrolled\s+)?too\s+far|(?:go\s+)?back(?:\s+(?:up|down))?(?:\s+a\s+(?:little|bit|tad))?|(?:a\s+(?:little|bit)\s+)?back|te\s+pasaste|vuelve(?:\s+un\s+poco)?|regresa(?:\s+un\s+poco)?)(?:\s+please)?[.!]?$/i;
+/* Where a thing is, said after its name ("in the sidebar", "on the left", "at the top of the list"): no part of it. */
+const WHERE_SAID = /\s+(?:(?:in|on|at|from|under)\s+(?:the\s+)?(?:top\s+of\s+the\s+|bottom\s+of\s+the\s+)?(?:side\s*bar|left|right|list|menu|toolbar|top|bottom|inbox|channel list|nav(?:igation)?(?: bar)?|panel|page|screen|window)|(?:en|de)\s+(?:la\s+|el\s+)?(?:barra lateral|lista|izquierda|derecha))\s*$/i;
+/** The name said without where it is, or the name as said. */
+export function withoutWhere(label) {
+  return String(label || '').replace(WHERE_SAID, '').trim() || String(label || '');
+}
 /** A scroll that carries on the one just made ("more", "a bit more", "too far", "go back a little"), or null. */
 export function scrollContinuation(text, last) {
   if (!last || last.macro !== 'scroll' || last.params?.amount === 'top' || last.params?.amount === 'bottom') return null;
@@ -469,7 +480,9 @@ const switcherKey = (app, os) => (/teams/i.test(app || '') ? `${M(os)}+e` : `${M
  * Steps never carry a lane: run_actions runs them on the visible lane.
  */
 export const STEP_MACROS = {
-  app_open: { cat: 'E1', place: false, steps: (p) => [{ kind: 'app.open', args: { name: p.app } }], check: (p) => ({ front: p.app }) },
+  // Main's app.front: the app's real window raised (never an untitled or offscreen one an activation leaves in
+  // front, the owner-calls Chrome case), and the app opened when it isn't running.
+  app_open: { cat: 'E1', place: false, steps: (p) => [{ kind: 'app.front', target: { app: p.app }, args: { name: p.app } }], check: (p) => ({ front: p.app }) },
   window_pick: {
     cat: 'E2', place: true,
     steps: (p, c) => (p.title ? [{ kind: 'window.focus', target: { app: p.app || c.app, window_title: p.title } }]
@@ -1331,6 +1344,12 @@ export async function runStep(pick, deps) {
     const opened = await deps.act([{ id: 's1', kind: 'key.press', args: { combo: `${M(os)}+,` } }]).catch(() => null);
     if (ok(opened)) screen = await deps.see();
   }
+  // "Click eng oncall in the sidebar": where it is is no part of its name; the name alone is looked for (and matched
+  // as any name said is, "weekly standup" being "#weekly-standup").
+  if (macro === 'click' && params.label && !(screen.elements || []).some((e) => sameName(e.name, params.label))) {
+    const bare = withoutWhere(params.label);
+    if (bare && bare !== params.label && (screen.elements || []).some((e) => e.name && nameFit(bare, e.name) >= NAME_FIT)) params = { ...params, label: bare };
+  }
   // A click's target, by the shared name rule (the owner's 04:35 call: "click the sidebar channel labeled
   // acmehub_daily_stats" was picked as "Manage my sidebar"): the control the request names wins over a label it doesn't.
   if (macro === 'click' && params.label && params.element_id === undefined && !params.there && !params.nth) {
@@ -1339,11 +1358,15 @@ export async function runStep(pick, deps) {
   }
   const ctx = { os, app, screen, memory: m };
   const shownNames = (screen.elements || []).map((e) => e.name).filter(Boolean);
+  // The page already showing is no click target (its selected tab, its window's title): "click the pricing one" on a
+  // search for pricing is the result, never the tab the search is in.
+  const showing = (e) => (/tab/i.test(e.role || '') && String(e.value) === '1') || Boolean(screen.window && same(e.name, screen.window));
+  const clickable = (screen.elements || []).filter((e) => e.name && !showing(e));
   // A name said that only a longer label holds (a calendar's event chip): that control, by its number.
   if (macro === 'click' && params.label && params.element_id === undefined && !shownNames.some((n) => same(n, params.label))) {
     // step-macros.8: an event's `when` (now | today) says which showing, as the person's words would.
     const when = params.when === 'now' ? 'right now' : params.when === 'today' ? 'today' : '';
-    const hits = phraseHits(params.label, screen.elements, { words: `${deps.said || ''} ${params.label} ${when}`, at: deps.now?.() ?? Date.now() });
+    const hits = phraseHits(params.label, clickable, { words: `${deps.said || ''} ${params.label} ${when}`, at: deps.now?.() ?? Date.now() });
     if (hits.length > 1 && hits[0].score === hits[1].score && !pick.spelled) {
       const short = (x) => quote(String(x).slice(0, 60));
       memory.set({ candidates: hits.map((x) => x.name), question: { kind: 'either_or', options: [hits[0].name, hits[1].name] } });
@@ -1356,7 +1379,7 @@ export async function runStep(pick, deps) {
   if (macro === 'open_place' || (macro === 'click' && params.label)) {
     const heard = macro === 'open_place' ? params.name : params.label;
     const alias = (m.aliases || {})[lower(heard)];
-    const hit = alias ? { name: alias, fit: 1, others: [] } : matchName(heard, macro === 'open_place' ? shownNames.filter((n) => !/^(?:search|send|preferences|activity|dms|composer)$/i.test(n)) : shownNames, m.confirmed_names, { group: params.kind === 'group_dm' });
+    const hit = alias ? { name: alias, fit: 1, others: [] } : matchName(heard, macro === 'open_place' ? shownNames.filter((n) => !/^(?:search|send|preferences|activity|dms|composer)$/i.test(n)) : clickable.map((e) => e.name), m.confirmed_names, { group: params.kind === 'group_dm' });
     if (hit && hit.others.length && hit.fit < 1 && !pick.spelled) {
       memory.set({ candidates: [hit.name, ...hit.others], question: { kind: 'either_or', options: [hit.name, hit.others[0]] } });
       return out({ ok: false, asks: true, line: `Do you mean ${hit.name} or ${hit.others[0]}?`, macro: 'ask', params: { about: heard, options: [hit.name, hit.others[0]] } });
@@ -1968,6 +1991,15 @@ function pressSeen(before, after) {
   return els.some((e) => was.has(`${e.role}|${e.name}`) && was.get(`${e.role}|${e.name}`) !== state(e));
 }
 
+/* A press whose only sign is its own app's window retitled (a mail row opened: "Inbox (3)" became "Inbox (2)") says
+   what was pressed opened, never the window's new title (the owner-calls "first email about lunch" case). */
+function clickSeen(before, after, label) {
+  const shown = seenChange(before, after);
+  const retitled = after.window && after.window !== before.window && same(after.app, before.app) && shown === `${quote(after.window)} is in front.`;
+  if (retitled && label) return `Opened ${quote(label)}.`;
+  return shown || `Pressed ${quote(label || 'it')}.`;
+}
+
 function seenChange(before, after) {
   const idOf = (w) => w.id ?? `${w.app}|${w.title}`;
   const ids = (s) => (s.windows || []).map(idOf);
@@ -2233,7 +2265,7 @@ export function check(macro, params, ran, before, after, ctx) {
     default: {
       const changed = JSON.stringify(after.windows) !== JSON.stringify(before.windows) || after.overview !== before.overview || JSON.stringify(after.dialog) !== JSON.stringify(before.dialog) || after.app !== before.app || after.window !== before.window || after.state !== before.state || JSON.stringify(els) !== JSON.stringify(before.elements || []) || after.desktop !== before.desktop || after.frame !== before.frame;
       const what = {
-        click: seenChange(before, after) || `Pressed ${quote(params.label || 'it')}.`, window_state: { minimize: 'Minimized it.', maximize: 'Maximized it.', fullscreen: 'Full screen.', exit_fullscreen: 'Out of full screen.', restore: 'Brought it back.' }[params.state],
+        click: clickSeen(before, after, params.label), window_state: { minimize: 'Minimized it.', maximize: 'Maximized it.', fullscreen: 'Full screen.', exit_fullscreen: 'Out of full screen.', restore: 'Brought it back.' }[params.state],
         window_place: `Moved ${app} ${params.where === 'other_display' ? 'to the other screen' : params.where === 'bigger' || params.where === 'smaller' ? params.where : `to the ${params.where}`}.`,
         desktop_switch: after.desktop ? `On desktop ${after.desktop} now.` : params.n ? `On desktop ${params.n}.` : `On the ${params.dir || 'next'} desktop.`, overview: 'Showing the windows.', window_to_desktop: params.all ? 'On every desktop.' : `Moved it to desktop ${params.n}.`,
         close: params.what === 'app' ? `Quit ${params.app || app}.` : `Closed the ${params.what}.`, edit_text: { undo: 'Undone.', redo: 'Redone.', select_all: 'Selected all.', new_line: 'New line.', delete_word: 'Deleted the last word.', delete_char: 'Deleted a character.', capitalize: 'Capitalized it.', select_word: 'Selected the word.', cut: 'Cut.', copy: 'Copied.', paste: 'Pasted.' }[params.op],
@@ -2263,7 +2295,7 @@ export function check(macro, params, ran, before, after, ctx) {
       if (macro === 'click') {
         if ((ran?.results || []).some((x) => x.verified === true)) return { ok: true, line: what, checked: 'verified' };
         const shown = seenChange(before, after);
-        if (shown) return { ok: true, line: shown, checked: 'changed' };
+        if (shown) return { ok: true, line: clickSeen(before, after, params.label), checked: 'changed' };
         if (pressSeen(before, after)) return { ok: true, line: what, checked: 'changed' };
         if (params.hover || params.button === 'right' || params.new_tab || params.there) return { ok: true, line: what, checked: 'action' };
         return { ok: false, line: `I pressed ${quote(params.label || 'it')}, but nothing on screen changed${after.window ? ` in ${quote(after.window)}` : ''}.`, checked: 'changed' };

@@ -1597,6 +1597,19 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     expect(desktop).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ['parked off the displays', { x: -4000, y: -4000, width: 800, height: 600 }],
+    ['smaller than a window, on screen', { x: 0, y: 38, width: 160, height: 90 }],
+  ])('a go-to with only an untitled window of the app in front (%s) raises its titled window, never "already in front"', async (_why, frame) => {
+    // The owner-calls Chrome case, made up: an activation left an untitled helper window in front.
+    const { nav, desktop, ops } = setup(1, { displays: () => [{ id: 1, x: 0, y: 0, width: 1512, height: 982 }] });
+    const blank = { id: 900, pid: 70, app: 'Terminal', title: '', own: false, on_screen: true, desktop: 1, ...frame };
+    const real = { id: 901, pid: 70, app: 'Terminal', title: 'Q3 — zsh', own: false, on_screen: true, desktop: 1, x: 0, y: 25, width: 1200, height: 800 };
+    ops.windows.mockImplementation(async () => ({ ...WINDOWS_SAMPLE, frontmost: { app: 'Terminal', pid: 70, own: false }, windows: [blank, real].map(({ id: _id, on_screen: _o, desktop: _d, ...w }) => w), desktops: { ...WINDOWS_SAMPLE.desktops, current: 1 }, everywhere: [blank, real] }) as never);
+    expect(await nav.bringToFront('Terminal', { words: 'go to terminal' })).toMatchObject({ app: { name: 'Terminal' } });
+    expect(desktop).toHaveBeenCalledWith({ op: 'window', id: 901, title: 'Q3 — zsh' });
+  });
+
   it('"bring up my terminal" with Terminal in front already: nothing moves', async () => {
     const { nav, desktop, focus } = setup(1);
     focus.note({ app: 'Terminal', window: 'build — zsh', space: 7 });

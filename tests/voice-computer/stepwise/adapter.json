@@ -349,6 +349,18 @@
     "title": "widget"
    }
   },
+  "widget_minimize": {
+   "to": "minimize_widget",
+   "params": {
+    "title": "widget"
+   }
+  },
+  "widget_restore": {
+   "to": "restore_widget",
+   "params": {
+    "title": "widget"
+   }
+  },
   "widget_move": {
    "to": "widget_to_desktop",
    "params": {

@@ -49,7 +49,7 @@ import { MAIN_KINDS, mainKind, type MainKindNav } from './voice-main-kinds';
 import type { RuntimeAction } from './voice-runtime';
 import { STORE_MOST, type VoiceStore } from './voice-store';
 import { cardsFromStore, createCanvasModel } from './voice-canvas';
-import { desktopLabel, desktopTarget, desktopsSummary, lookTarget, ownWindowShows, pickWindow, runningApps, screenLayout, withOwnName, type DesktopAsk, type DisplayBounds, type HelperAnyWindow, type HelperDesktop, type HelperWindows, type ScreenLayout, type SeenDisplay, type SeenWindow } from './computer-screen';
+import { desktopLabel, desktopTarget, desktopsSummary, isStandardWindow, lookTarget, ownWindowShows, pickWindow, runningApps, screenLayout, withOwnName, type DesktopAsk, type DisplayBounds, type HelperAnyWindow, type HelperDesktop, type HelperWindows, type ScreenLayout, type SeenDisplay, type SeenWindow } from './computer-screen';
 
 export const MAX_VALUE_CHARS = 80;
 export const MAX_LABEL_CHARS = 120;
@@ -1414,9 +1414,17 @@ export function createComputerNav(deps: NavDeps) {
     // The person is looking at the app (in front, or the window the call just brought up): a read
     // stays on it (owner retest: "go to my browser, then I give instructions"), unless the words name a desktop.
     const front = seen.layout.front;
-    const looking = (front && !front.own && namesSameApp(found.app.name, front.app, found.app.bundle))
+    // The app's window in front that no person uses (untitled and parked off the displays, or untitled and smaller
+    // than a window), while the app has a real titled one, is not the app being looked at: the go-to goes on to its
+    // real window, never "already in front" (the owner-calls Chrome case).
+    const shownOn = deps.displays?.() ?? [];
+    const frontWin = seen.read.windows?.[0];
+    const blankFront = !!front && !!frontWin && !frontWin.own && !String(frontWin.title ?? '').trim()
+      && !isStandardWindow({ id: -1, desktop: current, on_screen: true, ...frontWin }, shownOn)
+      && windows.some((w) => String(w.title ?? '').trim() && isStandardWindow(w, shownOn));
+    const looking = (front && !front.own && !blankFront && namesSameApp(found.app.name, front.app, found.app.bundle))
       || (shown && namesSameApp(found.app.name, shown.app, '') && windows.some((w) => w.id === shown?.id && w.desktop === current));
-    const target = pickWindow(windows, { words, recent, recentDesktop, current, desktop: named?.number ?? null });
+    const target = pickWindow(windows, { words, recent, recentDesktop, current, desktop: named?.number ?? null, displays: shownOn });
     // …and a bring-up of the app in front changes nothing, unless the words name another window.
     // The app's own name is not a window's title ("open Google Chrome" names no "Google …" window), and only the part
     // of what was said that names the app picks its window: "…and go to calendar" is the next step's, in the window in
