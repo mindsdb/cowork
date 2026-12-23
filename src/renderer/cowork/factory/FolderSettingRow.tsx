@@ -83,14 +83,13 @@ interface FolderSettingRowProps {
   ownNote?: ReactNode;
   /* Classes the row and its buttons add, for a page's own row styles. */
   className?: string;
-  buttonClassName?: string;
 }
 
 /* The last change that failed: the folder dialog, or the save. */
 type Issue = { readonly kind: 'pick' } | { readonly kind: 'save'; readonly error: unknown };
 
 export function FolderSettingRow({
-  read, write, refusal, revision = 0, labels, actions, place, disabled = false, tag, ownNote, className = '', buttonClassName,
+  read, write, refusal, revision = 0, labels, actions, place, disabled = false, tag, ownNote, className = '',
 }: FolderSettingRowProps) {
   const titleId = useId();
   /* undefined until the first read answers. */
@@ -160,7 +159,7 @@ export function FolderSettingRow({
     return slotted(own === null ? labels.inherited : labels.own, <code className={pathClass}>{loaded.effective}</code>);
   }
 
-  const changeButton = <Button size="sm" className={buttonClassName} disabled={disabled || busy || !loaded}
+  const changeButton = <Button size="sm" disabled={disabled || busy || !loaded}
     onClick={() => void change(false)}>{labels.change}</Button>;
 
   /* Standards and learning's board: the folder and its two buttons in the
@@ -178,10 +177,10 @@ export function FolderSettingRow({
           {loaded ? loaded.effective ?? labels.none : readFailed ? labels.readFailed : labels.loading}
         </span>
         {readFailed && !loaded
-          ? <Button size="sm" className={buttonClassName} onClick={retry}>{labels.retry}</Button>
+          ? <Button size="sm" onClick={retry}>{labels.retry}</Button>
           : <>
             {changeButton}
-            <Button size="sm" className={buttonClassName} disabled={disabled || busy || own === null} onClick={() => void change(true)}>
+            <Button size="sm" disabled={disabled || busy || own === null} onClick={() => void change(true)}>
               {labels.reset}
             </Button>
           </>}
@@ -190,7 +189,7 @@ export function FolderSettingRow({
     </div>;
   }
 
-  const resetButton = own !== null && <Button size="sm" variant="subtle" className={buttonClassName} disabled={disabled || busy} onClick={() => void change(true)}>
+  const resetButton = own !== null && <Button size="sm" variant="subtle" disabled={disabled || busy} onClick={() => void change(true)}>
     {labels.reset}
   </Button>;
   const retryButton = readFailed && !loaded && <Button size="sm" variant="subtle" onClick={retry}>{labels.retry}</Button>;
@@ -224,7 +223,7 @@ export function FolderSettingRow({
   </div>;
   const controls = loaded && <div className={'flex min-w-0 flex-col items-start ' + (page ? 'gap-2' : 'gap-1.5')}>
     <p className={'m-0 [overflow-wrap:anywhere] ' + (page ? 'text-[13px] leading-5 font-medium text-ink' : 'text-xs text-ink-2')}>{folderLine()}</p>
-    <div className="flex flex-wrap items-center gap-1.5">
+    <div className="flex items-center gap-1.5 [&>button]:whitespace-nowrap">
       {changeButton}
       {resetButton}
     </div>

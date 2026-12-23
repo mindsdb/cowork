@@ -41,8 +41,8 @@ import {
 } from './askHeading';
 import { AskRefusal, AskRowRefusal } from './AskRefusal';
 import {
-  answerChord, AskDetails, AskRow, AskRowActions, AskRowIcon, DetailsActions, isRowKey, isRowStartKey, RowStartButton, startFromRow, StartOffNote,
-  useKeptContent,
+  answerChord, AskButtons, AskDetails, AskRow, AskRowIcon, DetailsActions, isRowKey, isRowStartKey, RowStartButton, startFromRow, StartOffNote,
+  useKeptContent, type AskButtonsProps,
 } from './AskRow';
 import { PlanBox, PlanLineWait, planFirstLine, PlanPickRows, planRestartLine, UntypedNoteAlert } from './PlanAsk';
 import { ScrollBox } from './ScrollBox';
@@ -67,7 +67,7 @@ import { SignOffBefore, useSignOffChecks } from './SignOffBefore';
 import { folderStoppedRedo, SentBackCards } from './SentBackCards';
 import { dropStopHereFailure, recordStopHereFailure, type StopHereFailureCause } from './stopHereFailures';
 import {
-  HandOffActions, NextPicksPill, reviseLabel, reviseNote, signOffLabel, signOffTooltip, stopHereConfirmed, StopHereDialog, stopHereSkips,
+  HandOffActions, HandOffForward, HandOffRevise, NextPicksPill, reviseLabel, reviseNote, signOffLabel, signOffTooltip, stopHereConfirmed, StopHereDialog, stopHereSkips,
   type HandOff,
 } from './SignOffControls';
 import './ask-cards.css';
@@ -133,6 +133,16 @@ export interface AskCardProps extends StartCatalog {
 /* The Details popup's tabs: the hand-off or plan text, and the checks before
    the next agent starts. */
 type DetailsTab = 'text' | 'checks';
+/* What takes the focus as Details opens, by what opened it: Details' Sign
+   off, which takes ⌘↵; the redo's start line; the note a Deny goes with; or
+   a Linear ticket's title. */
+const DETAILS_FOCUS = {
+  primary: '.factory-ask-details__actions button[aria-keyshortcuts="Meta+Enter"]',
+  startLine: '.factory-handoff__line textarea',
+  note: 'textarea.factory-ask__note-input',
+  ticket: '.factory-ask__linear-preview input',
+};
+type DetailsFocus = keyof typeof DETAILS_FOCUS;
 
 /* The seconds left until `expiresAt`, or null while the ask has none. A held
    question gets its deadline while its card is on screen, so a new deadline
@@ -632,17 +642,16 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
   /* Edit the note asked for the redo's start line: on the card, the box takes
      focus once it shows; on a row, Details opens with the box focused. */
   const [noteFocus, setNoteFocus] = useState(false);
-  const [noteInDetails, setNoteInDetails] = useState(false);
-  /* Details opened from Plan's Review and sign off, so its Sign off takes
-     the focus as the popup opens. */
-  const [focusPrimary, setFocusPrimary] = useState(false);
+  /* What takes the focus as Details opens: Sign off, from Plan's Review and
+     sign off; or the box an action in the row's menu types in. */
+  const [detailsFocus, setDetailsFocus] = useState<DetailsFocus | null>(null);
   /* While the stage line draws this sign-off's buttons, its Sign-off step
      opens the sign-off's Details (StageLine). */
   const stageLine = useContext(StageLineContext);
   useLayoutEffect(() => {
     if (!inLine || !stageLine) return undefined;
     const opener = stageLine.openDetails;
-    const openFromLine = () => { setFocusPrimary(false); setDetailsOpen(true); };
+    const openFromLine = () => { setDetailsFocus(null); setDetailsOpen(true); };
     opener.current = openFromLine;
     return () => { if (opener.current === openFromLine) opener.current = null; };
   }, [inLine, stageLine]);
@@ -737,6 +746,10 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
      that the Inbox can answer. */
   const queued = open && ask.queue_blocked && !ask.sent_at && !tabOnly && !movedOn && !elapsed;
   const earlierAskFirst = agent ? t('asks.earlierAskFirst', { agent }) : t('asks.earlierAskFirstUnknown');
+  const status = open && !ask.sent_at && movedOn ? 'answered_in_tab' : stateLabel(ask, tabOnly, elapsed);
+  /* Why the answers are off, which a ⋯ menu's items say. */
+  const offReason = queued ? earlierAskFirst : ask.disconnected ? t('asks.reconnecting') : busy || ask.submitting ? t('tray.sending')
+    : status !== 'open' ? t('asks.states.' + status) : undefined;
   const kind = t('asks.kinds.' + ask.kind);
   const label = ask.handoff?.kind === 'final' ? t('writers.' + ask.handoff.flow_agent, { ns: 'factoryLibrary' })
     : agent ? t('asks.agentKind', { agent, kind }) : kind;
@@ -1004,8 +1017,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
       return;
     }
     setDetailsTab('checks');
-    setFocusPrimary(false);
-    setNoteInDetails(true);
+    setDetailsFocus('startLine');
     setDetailsOpen(true);
   }
   useEffect(() => {
@@ -1082,8 +1094,11 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
   let sendsBack = false;
   /* Whether that note goes with Keep planning, which labels it. */
   let keepsPlanning = false;
-  /* Whether the third action denies with a note, so the note box shows. */
+  /* Whether the permission takes a Deny with a note, so the note box shows. */
   let deniesWithNote = false;
+  /* The permission's plain Deny and Deny with a note, which its row shows
+     whether or not the note is open in Details. */
+  let rowDeny: AskButtonsProps['actions'] = {};
   /* Every launch failure but go_check_unanswered comes after the go check
      wrote the go, and a first agent's go moves its work item to In progress.
      go_check_unanswered may come before it, so desktop main can't tell. */
@@ -1108,22 +1123,35 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
     };
   } else if (open && !tabOnly && !ask.secret && ask.kind === 'permission') {
     /* ⌘↵ is always Allow once. A plain Deny stops a Claude Code agent, as
-       its Terminal's No does, and Deny with a note lets it go on with the
-       note. The lasting choices are in the card's body (PermissionChoices).
+       its Terminal's No does, and Deny with a note, in the ⋯ menu, lets it
+       go on with the note. With the note open, the button that sends it
+       takes Deny's place, and Deny goes in the menu. The lasting choices are in the card's body (PermissionChoices).
        The engine takes no note. */
     const describedBy = queued ? queuedLineId : outsideSandbox ? sandboxLineId : undefined;
     actions.primary = {
       label: t('asks.allow'), shortcut: 'Meta+Enter', disabled: !canAnswer, describedBy,
       onClick: () => void send({ decision: 'allow_once' }),
     };
-    actions.secondary = { label: t('asks.deny'), outlined: true, disabled: !canAnswer, describedBy, onClick: () => void send({ decision: 'deny' }) };
+    const deny: ActionSpec = { label: t('asks.deny'), outlined: true, disabled: !canAnswer, offReason, describedBy,
+      onClick: () => void send({ decision: 'deny' }) };
+    actions.secondary = deny;
     if (!engine) {
       deniesWithNote = true;
-      actions.tertiary = {
-        label: t(editingNote ? 'asks.permission.sendNote' : 'asks.permission.denyWithNote'),
-        disabled: !canAnswer || (editingNote && (!note.trim() || noteTooLong)),
-        onClick: () => editingNote ? void send({ decision: 'deny', note }) : setEditingNote(true),
-      };
+      /* The note's box is the card's, so a row's Deny with a note opens Details. */
+      const denyWithNote: ActionSpec = { label: t('asks.permission.denyWithNote'), disabled: !canAnswer, offReason, onClick: () => {
+        setEditingNote(true);
+        if (row) {
+          setDetailsFocus('note');
+          setDetailsOpen(true);
+        }
+      } };
+      rowDeny = { secondary: deny, overflow: [denyWithNote] };
+      actions.overflow = [denyWithNote];
+      if (editingNote) {
+        actions.secondary = { label: t('asks.permission.sendNote'), outlined: true, disabled: !canAnswer || !note.trim() || noteTooLong,
+          onClick: () => void send({ decision: 'deny', note }) };
+        actions.overflow = [deny];
+      }
     }
   } else if (open && !tabOnly && !ask.secret && linear) {
     const describedBy = queued ? queuedLineId : undefined;
@@ -1132,18 +1160,21 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
       shortcut: answerShortcut, disabled: !canAnswer || (ticket !== null && (!ticket.title.trim() || titleTooLong || descriptionTooLong)), describedBy,
       onClick: () => void send(ticket ? { decision: 'allow_once', title: ticket.title, description: ticket.description } : { decision: 'allow_once' }),
     };
-    const decline = { label: t('asks.notNow'), outlined: true, disabled: !canAnswer, describedBy, onClick: () => void send({ decision: 'deny' }) };
+    actions.secondary = { label: t('asks.notNow'), outlined: true, disabled: !canAnswer, describedBy, onClick: () => void send({ decision: 'deny' }) };
+    /* One item in the ⋯ menu opens the edit and goes back to the agent's
+       words. The edit's fields are the card's, so a row's opens Details. */
     if (ticket) {
-      /* One button opens the edit and goes back to the agent's words, so it
-         keeps its place and its focus, and Not now never moves. */
-      actions.tertiary = decline;
-      actions.secondary = editedTicket
-        ? { label: t('asks.linear.agentDraft'), disabled: !canAnswer, describedBy, onClick: () => setEditedTicket(undefined) }
-        : { label: t('asks.linear.edit'), disabled: !canAnswer, describedBy, onClick: () => {
+      actions.overflow = [editedTicket
+        ? { label: t('asks.linear.agentDraft'), disabled: !canAnswer, offReason, onClick: () => setEditedTicket(undefined) }
+        : { label: t('asks.linear.edit'), disabled: !canAnswer, offReason, onClick: () => {
           focusTicketEdit.current = true;
           setEditedTicket({ title: ticket.title, description: ticket.description });
-        } };
-    } else actions.secondary = decline;
+          if (row) {
+            setDetailsFocus('ticket');
+            setDetailsOpen(true);
+          }
+        } }];
+    }
   } else if (open && !tabOnly && !ask.secret && draftPr) {
     /* A draft PR ask takes Allow once or Deny alone, with no rule and no
        note (ReachesPeopleAnswer in cowork-server's cowork/factory/ask_answers.py).
@@ -1174,17 +1205,11 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
     actions.primary = { label: approveLabel, shortcut: answerShortcut, disabled: planAnswerOff,
       describedBy: queued ? queuedLineId : undefined, onClick: () => void send(planAnswer('plan_accepted')) };
     const asker = ask.session_id;
-    const openAgent = !inAgentView && asker
-      ? { label: t('asks.openAgent'), outlined: true, onClick: () => onOpenAgent(asker, ask.project_id) } : null;
-    /* A card puts Keep planning first, outside this bar, so it takes a row
-       of its own when the three buttons don't fit, and Open the agent stays
-       just left of Approve plan. Details puts Keep planning in the bar, left
-       of Approve plan, and Open the agent left of both. */
-    if (row) {
-      actions.secondary = { label: t('asks.plan.keepPlanning'), outlined: true, disabled: planAnswerOff,
-        describedBy: queued ? queuedLineId : undefined, onClick: () => void send(planAnswer('send_back')) };
-      actions.tertiary = openAgent;
-    } else if (openAgent) actions.secondary = openAgent;
+    actions.secondary = { label: t('asks.plan.keepPlanning'), outlined: true, disabled: planAnswerOff,
+      describedBy: queued ? queuedLineId : undefined, onClick: () => void send(planAnswer('send_back')) };
+    if (!inAgentView && asker) {
+      actions.overflow = [{ label: t('asks.openAgent'), onClick: () => onOpenAgent(asker, ask.project_id) }];
+    }
   } else if (open && !tabOnly && !ask.secret && ask.kind === 'question') {
     /* A compact question sends on a pick or on Enter in its typed answer. */
     if (!compact) actions.primary = { label: t('asks.sendAnswer'), shortcut: answerShortcut, disabled: !complete || !canAnswer,
@@ -1241,19 +1266,20 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
          the agents that write code take it, as Send back. */
       const sendBackTo = signOffThen?.send_back_to ?? null;
       sendsBack = signOffThen ? sendBackTo !== null : handoff.flow_agent === 'start_work' || writesCode(handoff.flow_agent);
-      const revise: ActionSpec | null = sendsBack ? { label: sendBackTo ? reviseLabel(t, sendBackTo) : t('handoff.sendBack'),
+      const revise: HandOff['revise'] = sendsBack ? { label: sendBackTo ? reviseLabel(t, sendBackTo) : t('handoff.sendBack'),
         disabled: !canAnswer || (editingNote && (!note.trim() || noteTooLong)),
         onClick: () => editingNote ? void send({ decision: 'send_back', opened_seq: openedSeq, note }) : setEditingNote(true) } : null;
       /* Stop here takes Plan's draft as Sign off does, so a draft that
          is missing holds both. */
       const stopHereAction: ActionSpec | null = stopHereSkipped.length > 0
-        ? { label: t('handoff.stopHere.action'), disabled: !canAnswer || draftMissing, onClick: () => setStopping(true) } : null;
+        ? { label: t('handoff.stopHere.action'), disabled: !canAnswer || draftMissing,
+          offReason: offReason ?? (draftMissing ? t('handoff.noReport') : undefined), onClick: () => setStopping(true) } : null;
       actions.secondary = revise;
-      actions.tertiary = stopHereAction;
+      actions.overflow = [stopHereAction];
       /* The row's and the line's Revise send the note from its popover. */
-      const reviseBox = revise && sendBackTo ? { ...reviseNote(t, sendBackTo), canAnswer, note, onNote: setNote, tooLong: noteTooLong,
+      const reviseBox = sendsBack && sendBackTo ? { ...reviseNote(t, sendBackTo), canAnswer, note, onNote: setNote, tooLong: noteTooLong,
         onSend: () => void send({ decision: 'send_back', opened_seq: openedSeq, note }) } : null;
-      handOff = { revise, note: reviseBox, stopHere: stopHereAction, picks: nextPicks, primary };
+      handOff = { revise, note: reviseBox, picks: nextPicks, primary };
       handOffShown = signOffThen !== null;
     }
   }
@@ -1304,7 +1330,6 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
     }
   }
 
-  const status = open && !ask.sent_at && movedOn ? 'answered_in_tab' : stateLabel(ask, tabOnly, elapsed);
   const refusalNote = refused && status !== 'open' && status !== 'sent' ? t('asks.states.' + status) : '';
 
   /* The live region gets its words from here, not from state, so an
@@ -1410,6 +1435,12 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
      leave the button off. */
   const codexPlan = sidecarPlanAsk(ask) && ask.harness === 'codex_engine';
   const showAgent = !inAgentView && sessionId && open && (((engine || anton) && tabOnly) || codexPlan);
+  /* The way to the ask's agent: in the ⋯ menu after its answers, or, on an
+     ask that only the agent's own view answers, the button in their place. */
+  const link: ActionSpec | null = showTerminal ? { label: t('asks.openTerminal'), outlined: true, onClick: () => onOpenTerminal(sessionId, ask.project_id) }
+    : showAgent ? { label: t('asks.openAgent'), outlined: true, onClick: () => onOpenAgent(sessionId, ask.project_id) } : null;
+  const linkAnswers = link !== null && tabOnly;
+  const linkedActions: ActionBarProps = { ...actions, secondary: linkAnswers ? link : actions.secondary, overflow: [actions.overflow, !linkAnswers && link] };
   const expiredAt = (engine || anton) && ask.state === 'expired' ? ask.closed_at ?? ask.expires_at : null;
   const cardIdentity = {
     'data-factory-ask': ask.ask_id, 'data-factory-opening': askProjectionKey(ask), 'data-factory-epoch': ask.storeEpoch,
@@ -1598,7 +1629,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
             {editingNote && (sendsBack || deniesWithNote) && <>
               <label className="factory-ask__question">{revise?.label
                 ?? t(deniesWithNote ? 'asks.permission.note' : keepsPlanning ? 'asks.plan.keepPlanningNote' : 'handoff.note')}
-                <Textarea ref={noteInput} className="text-sm" rows={revise ? 4 : 2} placeholder={revise?.placeholder} aria-invalid={noteTooLong}
+                <Textarea ref={noteInput} className="factory-ask__note-input text-sm" rows={revise ? 4 : 2} placeholder={revise?.placeholder} aria-invalid={noteTooLong}
                   aria-describedby={noteTooLong ? radioGroupId + '-note-limit' : undefined} disabled={!canAnswer} value={note} onChange={setNote} />
               </label>
               {noteTooLong && <p role="alert" id={radioGroupId + '-note-limit'}>{t('handoff.noteLimit')}</p>}
@@ -1847,8 +1878,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
        on the Before tab, and an answer's beside the answer. */
     function openDetails() {
       if (errorMessage !== null && !failedAnswer && proposalShown) setDetailsTab('checks');
-      setFocusPrimary(false);
-      setNoteInDetails(false);
+      setDetailsFocus(null);
       setDetailsOpen(true);
     }
     /* A Start that waits for a skill warning's confirmation opens Details on the warning. */
@@ -1859,12 +1889,9 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
     /* Plan's Review and sign off opens Details on the draft with its Sign
        off focused, and sends nothing itself. */
     function reviewDraft() {
-      setFocusPrimary(true);
+      setDetailsFocus('primary');
       setDetailsOpen(true);
     }
-    /* Details' Sign off, the action row's button that takes ⌘↵. */
-    const detailsPrimary = () => detailsContent.querySelector<HTMLElement>('.factory-ask-details__actions button[aria-keyshortcuts="Meta+Enter"]');
-    const detailsNote = () => detailsContent.querySelector<HTMLElement>('.factory-handoff__line textarea');
     /* A row carries the answers that need nothing typed: a question's fields,
        a send-back's note and Remember's rule wait in Details. A Claude Code
        agent's plan offers Approve plan, with the input the user typed in
@@ -1913,22 +1940,30 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
     const describedBy = heldLine || sandboxNote ? rowNoteId : undefined;
     /* The popover's repeated row names the Terminal; Details opens it. */
     const terminalInDetails = inPopover && status === 'terminal' && showTerminal;
-    const buttons = errorMessage !== null
+    const rowLink = !terminalInDetails && link;
+    /* A failed row's one button is Retry. Any other's are its answers: the
+       card's own, or the row's, such as Answer, which AskButtons counts. */
+    const rowActions: AskButtonsProps['actions'] = errorMessage !== null ? {} : {
+      primary: showPrimary && !handOffShown ? actions.primary : null,
+      secondary: linkAnswers ? rowLink || null : !showSecondary || handOffShown ? null : deniesWithNote ? rowDeny.secondary : actions.secondary,
+      /* A plan's row has one answer, so its Details holds Open the agent. */
+      overflow: [deniesWithNote ? rowDeny.overflow : !hookPlan && actions.overflow, !linkAnswers && rowLink],
+    };
+    const answers = errorMessage !== null
       ? (resend ? <Button size="sm" onClick={() => { if (lastAnswer.current) answerAgain(lastAnswer.current); }}>{t('asks.rows.retry')}</Button>
         : !failedAnswer && !failedStart?.antonRefusal && <Button size="sm" onClick={openDetails}>{t('asks.rows.retry')}</Button>)
-      : <>
-        {handOffShown ? <HandOffActions handOff={handOff} describedBy={describedBy} notePopover />
-          : <AskRowActions actions={actions} primary={showPrimary} secondary={showSecondary} describedBy={describedBy} />}
-        {rowChoices?.map(option => <Button key={option.label} size="sm" disabled={!canAnswer} title={option.description ?? undefined}
-          aria-describedby={describedBy} onClick={() => void send({ answers: [{ index: 0, values: [optionValue(option)], text: null }] })}>{option.label}</Button>)}
-        {((answerable && !rowChoices) || answersInDetails) && <Button size="sm" variant="primary" aria-describedby={describedBy} onClick={openDetails}>{t('asks.rows.answer')}</Button>}
-        {reviewSignOff && <Button size="sm" variant="primary" aria-keyshortcuts="Meta+Enter" aria-describedby={describedBy} onClick={reviewDraft}>
-          {t('asks.rows.reviewSignOff')}<kbd aria-hidden="true" className="ml-1 text-xs opacity-75">⌘↵</kbd></Button>}
-        {showTerminal && !terminalInDetails && <Button size="sm" onClick={() => onOpenTerminal(sessionId, ask.project_id)}>{t('asks.openTerminal')}</Button>}
-        {showAgent && <Button size="sm" onClick={() => onOpenAgent(sessionId, ask.project_id)}>{t('asks.openAgent')}</Button>}
-        {proposalShown && !startOff && <RowStartButton state={startState} content={detailsContent} onReview={reviewStart}
-          label={handoff?.sent_back ? t('handoff.startAgain', { agent: t('writers.' + proposal.proposal.flow_agent, { ns: 'factoryLibrary' }) }) : undefined} />}
-      </>;
+      : [
+        handOffShown && sendsBack && <HandOffRevise key="revise" handOff={handOff} describedBy={describedBy} notePopover />,
+        handOffShown && <HandOffForward key="forward" handOff={handOff} describedBy={describedBy} />,
+        rowChoices?.map(option => <Button key={option.label} size="sm" disabled={!canAnswer} title={option.description ?? undefined}
+          aria-describedby={describedBy} onClick={() => void send({ answers: [{ index: 0, values: [optionValue(option)], text: null }] })}>{option.label}</Button>),
+        ((answerable && !rowChoices) || answersInDetails) && <Button key="answer" size="sm" variant="primary" aria-describedby={describedBy}
+          onClick={openDetails}>{t('asks.rows.answer')}</Button>,
+        reviewSignOff && <Button key="review" size="sm" variant="primary" aria-keyshortcuts="Meta+Enter" aria-describedby={describedBy} onClick={reviewDraft}>
+          {t('asks.rows.reviewSignOff')}<kbd aria-hidden="true" className="ml-1 text-xs opacity-75">⌘↵</kbd></Button>,
+        proposalShown && !startOff && <RowStartButton key="start" state={startState} content={detailsContent} onReview={reviewStart}
+          label={handoff?.sent_back ? t('handoff.startAgain', { agent: t('writers.' + proposal.proposal.flow_agent, { ns: 'factoryLibrary' }) }) : undefined} />,
+      ];
     /* The note that says what Allow lets Codex do, and the line under the
        row that says why the answers are off, show in place of a Claude Code
        plan's input state. */
@@ -1957,7 +1992,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
         {tag && <AutoTag kind={tag} />}
         {rowNote}
         {errorMessage !== null && <span className="factory-ask-line__error">{errorMessage}</span>}
-        {buttons}
+        <AskButtons actions={rowActions} describedBy={describedBy}>{answers}</AskButtons>
       </div>
       {heldLine}
       {!detailsOpen && <AskRowRefusal ask={ask} />}
@@ -1966,11 +2001,11 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
         icon={<AskRowIcon kind={ask.kind} tone={errorMessage !== null ? 'error' : 'ask'} pageQuestion={pageQuestion} sentBack={sentBackRow} />}
         kind={rowKind} text={rowText} label={rowLabel} title={rowTitle} description={estimate} note={<>{tag && <AutoTag kind={tag} />}{rowNote}</>}
         reason={errorMessage === null ? repositoryReason ?? undefined : undefined}
-        supplement={heldLine || autoHold ? <>{heldLine}{autoHold}</> : undefined} onDetails={repositoryAdd ? undefined : openDetails} rowRef={rowElement} onKeyDown={rowKey}
+        supplement={heldLine || autoHold ? <>{heldLine}{autoHold}</> : undefined} actions={rowActions} actionsDescribedBy={describedBy} onDetails={repositoryAdd ? undefined : openDetails} rowRef={rowElement} onKeyDown={rowKey}
         data={{ ...cardIdentity, 'data-factory-ask-kind': ask.kind, 'data-plan-row': ask.kind === 'plan_review' || estimate ? '' : undefined,
           'data-tagged': tag ? '' : undefined, 'data-sent-back': sentBackRow ? '' : undefined }}
         live={<div ref={liveRegion} role="status" aria-live="polite" className="sr-only" />}>
-        {buttons}
+        {answers}
       </AskRow>
       {untypedAlert && <div className="factory-ask-row__untyped">{untypedAlert}</div>}
       {proposalShown && sentBackCards}
@@ -1979,7 +2014,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
     return <>
       {shown}
       <AskDetails open={detailsOpen} onClose={() => setDetailsOpen(false)} title={headings.next ?? label} aside={suggester} subtitle={subtitle}
-        content={detailsContent} initialFocus={focusPrimary ? detailsPrimary : noteInDetails ? detailsNote : undefined}>
+        content={detailsContent} initialFocus={detailsFocus ? () => detailsContent.querySelector<HTMLElement>(DETAILS_FOCUS[detailsFocus]) : undefined}>
         <div role="presentation" className="contents" onKeyDown={keyDown}>
           <article ref={cardElement} className="factory-ask factory-ask--details" tabIndex={-1}>
             {/* Both tabs share the content below, which stays mounted, so there is no TabPanel.
@@ -2006,8 +2041,8 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
                 <div className="factory-ask__rest">{restContent}</div>
                 {answerBelow && <p className="factory-ask__answer-below">{t('asks.answerBelow')}</p>}
               </div>
-              {handOffShown ? <HandOffActions handOff={handOff} className="factory-ask-details__actions" /> : <DetailsActions actions={actions} />}
-              {terminalInDetails && <Button size="sm" onClick={() => onOpenTerminal(sessionId, ask.project_id)}>{t('asks.openTerminal')}</Button>}
+              {handOffShown ? <HandOffActions handOff={handOff} overflow={actions.overflow} className="factory-ask-details__actions" />
+                : <DetailsActions actions={terminalInDetails ? linkedActions : actions} />}
             </>}
           </article>
         </div>
@@ -2039,7 +2074,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
     <article {...cardIdentity} ref={cardElement} className={cardClass} tabIndex={-1}>
       <div ref={liveRegion} role="status" aria-live="polite" className="sr-only" />
       <DecisionTray focusOnMount={false} label={endedSummary ?? label}
-        actions={folded ? undefined : handOffShown ? { leading: <HandOffActions handOff={handOff} /> } : actions}>
+        actions={folded ? undefined : handOffShown ? { leading: <HandOffActions handOff={handOff} overflow={linkedActions.overflow} /> } : linkedActions}>
         <div className="factory-ask__body">
           {/* Folding a waiting plan draws its line, which takes the focus, as Escape's fold does. */}
           {chatDraft ? <TaggedLine kind={tag}>
@@ -2077,14 +2112,6 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
           {/* The words Cowork didn't type stay in view, folded or closed. */}
           {untypedAlert}
         </div>
-        {planLive && !folded && <Button size="sm" className="factory-ask__terminal" disabled={planAnswerOff}
-          aria-describedby={queued ? queuedLineId : undefined}
-          onClick={() => void send(planAnswer('send_back'))}>{t('asks.plan.keepPlanning')}</Button>}
-        {/* Beside the ActionBar, which holds three buttons: the permission card's Allow once, Deny and Deny with a note. */}
-        {showTerminal && !folded && <Button size="sm" className="factory-ask__terminal"
-          onClick={() => onOpenTerminal(sessionId, ask.project_id)}>{t('asks.openTerminal')}</Button>}
-        {showAgent && !folded && <Button size="sm" className="factory-ask__terminal"
-          onClick={() => onOpenAgent(sessionId, ask.project_id)}>{t('asks.openAgent')}</Button>}
       </DecisionTray>
       {planLive && canAnswer && !folded && <p className="factory-ask__keys">{t('asks.plan.keys')}</p>}
     </article>

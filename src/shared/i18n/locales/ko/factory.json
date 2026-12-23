@@ -1825,6 +1825,7 @@
     "replace": "교체",
     "keepThisOne": "이대로 유지",
     "openNote": "메모 열기",
+    "noNote": "아직 메모 없음",
     "leaveStopped": "중지된 상태로 두기",
     "reviewNote": "메모 검토",
     "writing": "코디네이터가 메모를 작성하고 중지할 때까지 기다리는 중입니다.",
@@ -1982,7 +1983,7 @@
     "import": "파일 가져오기",
     "editRow": "{name} 편집",
     "reimportRow": "{name} 다시 가져오기",
-    "clearRow": "{name} 지우기",
+    "moreRow": "{name} 추가 작업",
     "importRow": "{name}에 파일 가져오기",
     "clear": {
       "button": "지우기",
