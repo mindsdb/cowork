@@ -521,7 +521,7 @@
     "network": {
       "title": "Acesso à rede",
       "includedWithFullAccess": "Incluído no acesso total.",
-      "description": "Permita que os comandos acessem serviços externos."
+      "description": "Permitir que os comandos acessem qualquer site sem perguntar."
     },
     "webSearch": {
       "title": "Pesquisa na web",
@@ -1649,11 +1649,20 @@
       "elevated": {
         "label": "Acesso elevado",
         "question": "Aprovar a ação elevada?"
+      },
+      "site": {
+        "label": "Site",
+        "question": "Conectar a este site?"
       }
     },
     "deny": "Negar",
     "alwaysAllow": "Sempre permitir",
     "alwaysAllowTooltip": "Permitir isto agora e os comandos indicados abaixo pelo resto desta tarefa",
+    "site": {
+      "allowForTask": "Permitir nesta tarefa",
+      "allowForTaskTooltip": "Permitir este site pelo resto desta tarefa",
+      "note": "Os comandos podem enviar dados a este site, inclusive arquivos que conseguem ler. Permitir uma vez vale até o fim deste turno."
+    },
     "label": "Aprovação necessária",
     "kind": "Aprovação",
     "allowOnce": "Permitir uma vez",

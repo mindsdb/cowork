@@ -521,7 +521,7 @@
     "network": {
       "title": "网络访问",
       "includedWithFullAccess": "完全访问权限已包含此项。",
-      "description": "允许命令访问外部服务。"
+      "description": "允许命令无需询问即可访问任何网站。"
     },
     "webSearch": {
       "title": "网页搜索",
@@ -1649,11 +1649,20 @@
       "elevated": {
         "label": "提升的权限",
         "question": "批准需要提升权限的操作？"
+      },
+      "site": {
+        "label": "网站",
+        "question": "连接到此网站？"
       }
     },
     "deny": "拒绝",
     "alwaysAllow": "始终允许",
     "alwaysAllowTooltip": "允许本次操作，并在此任务剩余时间内允许下方所列的命令",
+    "site": {
+      "allowForTask": "在此任务中允许",
+      "allowForTaskTooltip": "在此任务的剩余时间内允许此网站",
+      "note": "命令可以向此网站发送数据，包括其可读取的文件。“允许一次”在本轮结束前有效。"
+    },
     "label": "需要批准",
     "kind": "批准",
     "allowOnce": "允许一次",

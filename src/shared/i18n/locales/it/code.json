@@ -521,7 +521,7 @@
     "network": {
       "title": "Accesso alla rete",
       "includedWithFullAccess": "Incluso con l’accesso completo.",
-      "description": "Consenti ai comandi di raggiungere servizi esterni."
+      "description": "Consenti ai comandi di raggiungere qualsiasi sito web senza chiedere."
     },
     "webSearch": {
       "title": "Ricerca web",
@@ -1649,11 +1649,20 @@
       "elevated": {
         "label": "Privilegi elevati",
         "question": "Approvare l’azione con privilegi elevati?"
+      },
+      "site": {
+        "label": "Sito web",
+        "question": "Connettersi a questo sito?"
       }
     },
     "deny": "Nega",
     "alwaysAllow": "Consenti sempre",
     "alwaysAllowTooltip": "Consenti ora questo comando e quelli indicati sotto per il resto dell’attività",
+    "site": {
+      "allowForTask": "Consenti per questa attività",
+      "allowForTaskTooltip": "Consenti questo sito per il resto di questa attività",
+      "note": "I comandi possono inviare dati a questo sito, inclusi i file che possono leggere. Consenti una volta vale fino alla fine di questo turno."
+    },
     "label": "Approvazione richiesta",
     "kind": "Approvazione",
     "allowOnce": "Consenti una volta",

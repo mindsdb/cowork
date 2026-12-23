@@ -521,7 +521,7 @@
     "network": {
       "title": "ネットワークアクセス",
       "includedWithFullAccess": "フルアクセスに含まれます。",
-      "description": "コマンドから外部サービスへのアクセスを許可します。"
+      "description": "確認なしで、コマンドがあらゆるウェブサイトにアクセスすることを許可します。"
     },
     "webSearch": {
       "title": "ウェブ検索",
@@ -1649,11 +1649,20 @@
       "elevated": {
         "label": "管理者権限",
         "question": "管理者権限での操作を承認しますか？"
+      },
+      "site": {
+        "label": "ウェブサイト",
+        "question": "このサイトに接続しますか？"
       }
     },
     "deny": "拒否",
     "alwaysAllow": "常に許可",
     "alwaysAllowTooltip": "今回を許可し、このタスクの間は下に示すコマンドも許可します",
+    "site": {
+      "allowForTask": "このタスクで許可",
+      "allowForTaskTooltip": "このタスクの残りの間、このサイトを許可します",
+      "note": "コマンドは、読み取れるファイルを含むデータをこのサイトに送信できます。「1回だけ許可」はこのターンが終わるまで有効です。"
+    },
     "label": "承認が必要です",
     "kind": "承認",
     "allowOnce": "1回だけ許可",

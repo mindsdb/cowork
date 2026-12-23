@@ -521,7 +521,7 @@
     "network": {
       "title": "네트워크 액세스",
       "includedWithFullAccess": "전체 액세스에 포함됩니다.",
-      "description": "명령이 외부 서비스에 접근하도록 허용합니다."
+      "description": "명령이 묻지 않고 모든 웹사이트에 접근하도록 허용합니다."
     },
     "webSearch": {
       "title": "웹 검색",
@@ -1649,11 +1649,20 @@
       "elevated": {
         "label": "상승된 권한",
         "question": "상승된 권한으로 작업을 승인할까요?"
+      },
+      "site": {
+        "label": "웹사이트",
+        "question": "이 사이트에 연결할까요?"
       }
     },
     "deny": "거부",
     "alwaysAllow": "항상 허용",
     "alwaysAllowTooltip": "지금 허용하고, 이 작업이 끝날 때까지 아래에 표시된 명령도 허용합니다",
+    "site": {
+      "allowForTask": "이 작업에서 허용",
+      "allowForTaskTooltip": "이 작업이 끝날 때까지 이 사이트를 허용합니다",
+      "note": "명령이 읽을 수 있는 파일을 포함한 데이터를 이 사이트로 보낼 수 있습니다. 한 번 허용은 이 턴이 끝날 때까지 유지됩니다."
+    },
     "label": "승인 필요",
     "kind": "승인",
     "allowOnce": "한 번 허용",

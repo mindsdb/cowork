@@ -48,6 +48,22 @@ describe('ApprovalCard', () => {
     );
   });
 
+  it('asks about a site by name and offers it for the turn or the task', () => {
+    const onDecision = vi.fn();
+    render(<ApprovalCard
+      approval={{ ...approval, kind: 'site', title: 'Connect to a site', detail: 'A command wants to connect to example.net.',
+        cwd: null, session_rule: 'example.net' }}
+      busy={false}
+      onDecision={onDecision}
+    />);
+    expect(screen.getByRole('heading', { name: 'Connect to this site?' })).toBeInTheDocument();
+    expect(screen.getByText('example.net')).toBeInTheDocument();
+    expect(screen.queryByText(/every command that starts with/)).not.toBeInTheDocument();
+    screen.getByRole('button', { name: 'Allow once' }).click();
+    screen.getByRole('button', { name: 'Allow for this task' }).click();
+    expect(onDecision.mock.calls.map((call) => call[0])).toEqual(['approve_once', 'approve_session']);
+  });
+
   it('describes the access requested by a command without promising a grant', () => {
     render(<ApprovalCard
       approval={{ ...approval, allow_session: false, session_rule: null,
