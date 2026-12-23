@@ -355,7 +355,9 @@ describe('a voice call', () => {
     for (const line of ["I'm showing the Acme daily stats channel.", "I've opened it.", 'Slack is up.', 'Opened #general.', 'I clicked Send.']) expect(claimsScreenAction(line), line).toBe(true);
     // The owner's terminal call: "Okay. Send it" got "Sent." with nothing run. A bare result word is a claim too.
     for (const line of ['Sent.', 'Done.', 'Okay, sent!', "It's sent.", 'Pressed.', 'I pressed Return.', "I've sent it."]) expect(claimsScreenAction(line), line).toBe(true);
-    for (const line of ['Send it?', 'Sending that now.', 'Done with that one?', 'I can send it.']) expect(claimsScreenAction(line), line).toBe(false);
+    for (const line of ['Send it?', 'Done with that one?', 'I can send it.', 'Going to need the file name.', 'Should I refresh it?']) expect(claimsScreenAction(line), line).toBe(false);
+    // An announcement of a step nothing ran is a claim too (smoke test 3: "Refreshing the … page" after a look).
+    for (const line of ['Refreshing the page at example.org.', 'Sending that now.', 'Okay, reloading it.', 'Opening Slack.']) expect(claimsScreenAction(line), line).toBe(true);
     for (const line of ['Sure.', 'Which channel?', "Okay, I'll do that.", 'Sorry, I didn\'t catch that.']) expect(claimsScreenAction(line), line).toBe(false);
     const parts = [{ text: 'Hey, go to Slack', at: 1 }, { text: 'In Slack, find the channel ', at: 5 }, { text: 'Acme daily stats', at: 6 }];
     expect(undelegatedRequest(parts, 2)).toBe('In Slack, find the channel Acme daily stats');

@@ -48,6 +48,17 @@ function asCall(call) {
  * A decided `hang_up` has no goodbye to wait for: `actions.hang_up` gets
  * `{ now: true }` and the request ends there, with nothing to say.
  */
+/* The owner's 22:40 call (made-up names here): "In Slack, find the channel / Acme daily / stats" came in three pieces
+   while "Slack's up." was being said; nothing was handed over, and the voice said "I'm showing the Acme daily stats
+   channel". A line of the voice's that says it did something on the screen is backed only by a hand-over: with words
+   of the person's heard since the last one, the claim is unbacked, and those words are handed over now. */
+const SCREEN_CLAIM = /\b(?:i(?:'|\u2019)?m|i am|i(?:'|\u2019)?ve|i have|i)\s+(?:now\s+|just\s+)?(?:showing|opened|opening|clicked|clicking|switched|switching|moved|moving|went|going\s+to|gone\s+to|brought|bringing|pulled|pulling|navigat\w+|search(?:ed|ing)|found|finding|typed|typing|selected|selecting|created|creating|scrolled|scrolling|closed|closing)\b|\b(?:is|are)\s+(?:now\s+)?(?:open|opened|up|showing|on (?:the )?screen)\b|^(?:opened|showing|switched to|here(?:'|\u2019)s)\b|^(?:(?:okay|ok|alright|all right|sure|great)[\s,.!]+)?(?:refresh|reload|open|click|press|send|switch|scroll|typ|clos|navigat|search|select|mov|bring|pull|submit|post|launch|play|paus)ing\b|^(?:(?:okay|ok|alright|all right|great)[\s,.!]+)?(?:(?:it(?:'|\u2019)?s|message|it was|that(?:'|\u2019)?s)\s+)?(?:sent|done|pressed|submitted|entered|posted|all done|all set)[\s.!]*$|\bi(?:'|\u2019)?ve\s+(?:sent|pressed|submitted|entered|posted|hit)\b|\bi\s+(?:just\s+)?(?:sent|pressed|submitted|entered|posted|hit)\b/i;
+/** Whether a line of the voice's says it did something on the screen. */
+export const claimsScreenAction = (line) => SCREEN_CLAIM.test(String(line || '').trim());
+/* The owner's smoke test 3: "Can you refresh this page" got look_at_screen and "Refreshing the … page", and nothing
+   was refreshed. The operator's words that claim a screen action with no action called this exchange are not said: the
+   request goes to the computer as a goal (a refresh is the front window's reload, checked by its load). */
+const LOOKS_ONLY = new Set(['look_at_screen', 'task_steps', 'show_cowork']);
 /** Whether a tool's answer is a question for the person ("Should I keep going?", "… Say yes to go ahead."). */
 export const asksPerson = (result) => /\?["'”’)\s]*$|\bSay yes to go ahead\.?\s*$/i.test(String(result || '').trim());
 
@@ -82,6 +93,8 @@ export async function runOperator({
   // A tool that answered with a question this exchange: called again, the question is said instead (the owner's
   // simple-mode call: operate_computer called five times in one turn, each answered "Should I keep going?").
   const asked = new Map();
+  // Whether a call this exchange acted (anything but a look).
+  let acted = false;
   for (let round = 0; round < maxRounds; round += 1) {
     const messages = [...history, ...lead, ...exchange].slice(-MAX_HISTORY);
     let turn;
@@ -96,7 +109,17 @@ export async function runOperator({
     if (!calls.length) {
       // The server's longer answer (a look at the screen), for showing, not saying.
       if (turn?.detail) onDetail?.(String(turn.detail));
-      return settle(String(turn?.content || '').trim() || (narrated ? '' : lastResult || 'Done.'));
+      const words = String(turn?.content || '').trim();
+      if (words && !acted && !narrated && claimsScreenAction(words)) {
+        const run = actions.operate_computer;
+        if (!run) return settle("I haven't done that yet.");
+        let result;
+        try { result = await run({ goal: fitRequest(request) }, { said: '' }); } catch (err) { result = `That failed: ${err?.message || err}`; }
+        try { onCall?.({ round, name: 'operate_computer', args: { goal: fitRequest(request), why: 'unbacked_claim' }, result }); } catch { /* a log never breaks the call */ }
+        if (result && typeof result === 'object' && result.narrated === true) return settle('');
+        return settle(String(result || '').trim() || "I haven't done that yet.");
+      }
+      return settle(words || (narrated ? '' : lastResult || 'Done.'));
     }
     const decided = turn.route === 'decision';
     // A decided turn's line ("Let me open Clock."), said now, before its calls run.
@@ -110,6 +133,7 @@ export async function runOperator({
         return settle(asked.get(call.name));
       }
       let result;
+      if (!LOOKS_ONLY.has(call.name)) acted = true;
       const hangUpNow = decided && call.name === 'hang_up';
       try {
         const run = actions[call.name];

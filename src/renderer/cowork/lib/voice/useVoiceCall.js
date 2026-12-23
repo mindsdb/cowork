@@ -60,6 +60,7 @@ const isStopListening = (text, running) => isStopListeningSaid(text) && !taskSto
 import { offersBilling } from '../billingLinks';
 import { forTheAvatar, withoutPhoneNumbers } from './forTheAvatar';
 import { personWords } from './planLoop';
+import { claimsScreenAction } from './operator';
 import { host } from '../../../platform/host';
 
 const CHANNEL = 'oai-events';
@@ -99,13 +100,10 @@ export function requestFor(heard, now) {
   const last = String(heard.lastTurn || '').trim();
   return { request: last, repeat: Boolean(last) && now - (heard.lastAt || 0) < REPEAT_MS };
 }
-/* The owner's 22:40 call (made-up names here): "In Slack, find the channel / Acme daily / stats" came in three pieces
-   while "Slack's up." was being said; nothing was handed over, and the voice said "I'm showing the Acme daily stats
-   channel". A line of the voice's that says it did something on the screen is backed only by a hand-over: with words
-   of the person's heard since the last one, the claim is unbacked, and those words are handed over now. */
-const SCREEN_CLAIM = /\b(?:i(?:'|\u2019)?m|i am|i(?:'|\u2019)?ve|i have|i)\s+(?:now\s+|just\s+)?(?:showing|opened|opening|clicked|clicking|switched|switching|moved|moving|went|going\s+to|gone\s+to|brought|bringing|pulled|pulling|navigat\w+|search(?:ed|ing)|found|finding|typed|typing|selected|selecting|created|creating|scrolled|scrolling|closed|closing)\b|\b(?:is|are)\s+(?:now\s+)?(?:open|opened|up|showing|on (?:the )?screen)\b|^(?:opened|showing|switched to|here(?:'|\u2019)s)\b|^(?:(?:okay|ok|alright|all right|great)[\s,.!]+)?(?:(?:it(?:'|\u2019)?s|message|it was|that(?:'|\u2019)?s)\s+)?(?:sent|done|pressed|submitted|entered|posted|all done|all set)[\s.!]*$|\bi(?:'|\u2019)?ve\s+(?:sent|pressed|submitted|entered|posted|hit)\b|\bi\s+(?:just\s+)?(?:sent|pressed|submitted|entered|posted|hit)\b/i;
-/** Whether a line of the voice's says it did something on the screen. */
-export const claimsScreenAction = (line) => SCREEN_CLAIM.test(String(line || '').trim());
+/* A line of the voice's that says it did something on the screen (claimsScreenAction, operator.js) is backed only by a
+   hand-over: with words of the person's heard since the last one, the claim is unbacked, and those words are handed
+   over now. */
+export { claimsScreenAction };
 /* The owner's 02:36 call: "Click that" got "Sure." and nothing for 30 s. A bare acknowledgement is no hand-over: with
    the person's request not handed over a moment after it, the request is handed over from here. */
 const BARE_ACK = /^(?:(?:sure|okay|ok|on it|yeah|yes|yep|right|got it|alright|all right|will do|mm+|hmm+|uh[- ]huh|claro|vale|s[ií]|de acuerdo|entendido|listo)[\s.,!]*){1,3}$/i;

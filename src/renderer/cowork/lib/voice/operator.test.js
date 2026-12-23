@@ -58,6 +58,31 @@ describe('the voice operator', () => {
     ]);
   });
 
+  it("smoke test 3: words that claim a screen step after only a look are not said; the request goes to the computer as a goal", async () => {
+    const look = { id: 'c1', name: 'look_at_screen', arguments: {} };
+    const operate = () => vi.fn()
+      .mockResolvedValueOnce({ content: '', route: 'llm', tool_calls: [look] })
+      .mockResolvedValueOnce({ content: 'Refreshing the Example page at example.org.', route: 'look', tool_calls: [] });
+    const actions = { look_at_screen: vi.fn(async () => 'The frontmost Google Chrome window.'), operate_computer: vi.fn(async () => 'Reloaded: the page loaded again.') };
+    const onCall = vi.fn();
+    const said = await runOperator({ request: 'Can you refresh this page', history: [], snapshot: () => 'Home', actions, operate: operate(), onCall });
+    expect(said).toBe('Reloaded: the page loaded again.');
+    expect(actions.operate_computer).toHaveBeenCalledWith({ goal: 'Can you refresh this page' }, { said: '' });
+    expect(onCall).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'operate_computer', args: { goal: 'Can you refresh this page', why: 'unbacked_claim' } }));
+    // A computer task that speaks for itself: nothing more said here.
+    const narrating = { ...actions, operate_computer: vi.fn(async () => ({ text: 'Working on it.', narrated: true })) };
+    expect(await runOperator({ request: 'Can you refresh this page', history: [], snapshot: () => 'Home', actions: narrating, operate: operate() })).toBe('');
+    // No computer to hand it to: never the claim.
+    expect(await runOperator({ request: 'Can you refresh this page', history: [], snapshot: () => 'Home', actions: { look_at_screen: actions.look_at_screen }, operate: operate() })).toBe("I haven't done that yet.");
+    // An action that ran backs its words; a plain answer after a look is said as it is.
+    const opened = vi.fn().mockResolvedValueOnce({ content: '', route: 'decision', tool_calls: [{ id: 'c2', name: 'open_app', arguments: { name: 'Slack' } }] }).mockResolvedValueOnce({ content: 'Opening Slack.', route: 'llm', tool_calls: [] });
+    expect(await runOperator({ request: 'open slack', history: [], snapshot: () => 'Home', actions: { open_app: vi.fn(async () => "Slack's up.") }, operate: opened })).toBe('Opening Slack.');
+    const answered = vi.fn().mockResolvedValueOnce({ content: '', route: 'llm', tool_calls: [look] }).mockResolvedValueOnce({ content: 'The page shows the Example pricing table.', route: 'look', tool_calls: [] });
+    const quiet = { look_at_screen: actions.look_at_screen, operate_computer: vi.fn() };
+    expect(await runOperator({ request: 'what is on this page', history: [], snapshot: () => 'Home', actions: quiet, operate: answered })).toBe('The page shows the Example pricing table.');
+    expect(quiet.operate_computer).not.toHaveBeenCalled();
+  });
+
   it("tells the call log each call and its answer; a log that throws changes nothing", async () => {
     const operate = vi.fn()
       .mockResolvedValueOnce({ content: '', route: 'decision', tool_calls: [{ id: 'c1', name: 'open_app', arguments: { name: 'Terminal' } }] })
