@@ -307,7 +307,7 @@
   "system.screenshot": {
    "group": "system",
    "args": {
-    "to": "clipboard|file (the client picks the file, in a folder Cowork owns)",
+    "to": "clipboard|file (file: where the OS keeps screenshots, as the voice screenshot step does; the line names only the file)",
     "window": "optional window ref, on screen; none: the whole screen"
    }
   },
