@@ -32,8 +32,8 @@ describe("Code mode's project skill picker with a team source's standards", () =
     const user = userEvent.setup();
     render(<Picker items={[REVIEW, RELEASE, CODING]} initial={[{ source_id: SOURCE, enabled_paths: [REVIEW.path, CODING_PATH] }]} />);
     await user.click(screen.getByText('1 skill added', { selector: 'strong' }));
-    expect(screen.getByRole('checkbox', { name: 'Review' })).toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'Release' })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /^Review/ })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /^Release/ })).not.toBeChecked();
     expect(screen.getAllByRole('checkbox')).toHaveLength(2);
     expect(screen.queryByText(/coding-standards\.md/)).toBeNull();
     expect(screen.getByText('1 selected for this project')).toBeInTheDocument();
@@ -50,9 +50,9 @@ describe("Code mode's project skill picker with a team source's standards", () =
     const onChange = vi.fn();
     render(<Picker items={[REVIEW, CODING]} initial={[{ source_id: SOURCE, enabled_paths: [CODING_PATH] }]} onChange={onChange} />);
     await user.click(screen.getByText('Choose skills', { selector: 'strong' }));
-    await user.click(screen.getByRole('checkbox', { name: 'Review' }));
+    await user.click(screen.getByRole('checkbox', { name: /^Review/ }));
     expect(onChange).toHaveBeenLastCalledWith([{ source_id: SOURCE, enabled_paths: [CODING_PATH, REVIEW.path] }]);
-    await user.click(screen.getByRole('checkbox', { name: 'Review' }));
+    await user.click(screen.getByRole('checkbox', { name: /^Review/ }));
     expect(onChange).toHaveBeenLastCalledWith([{ source_id: SOURCE, enabled_paths: [CODING_PATH] }]);
   });
 });
