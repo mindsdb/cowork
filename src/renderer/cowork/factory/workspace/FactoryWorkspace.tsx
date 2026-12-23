@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, Folder, MoreHorizontal } from 'lucide-react'
 
 import { useTranslation } from '../../../lib/i18n';
 import { StatusDot } from '../../components/collection/StatusDot';
+import { AppHeader } from '../../components/appHeader';
 import Button from '../../components/ui/Button';
 import Menu, { type MenuItem } from '../../components/ui/Menu';
 import Kbd from '../../components/ui/Kbd';
@@ -315,7 +316,11 @@ export function FactoryWorkspace({ tabs, getTabEntry, renderRoute, describeRoute
   const backName = t('workspace.back');
   return (
     <div className="factory-workspace">
-      <WorkItemTabStrip tabs={tabs} getTabEntry={getTabEntry} describeRoute={describeRoute} title={title} close={closeTab} />
+      {/* The strip fills the window's title bar row. With no title bar mounted,
+          it heads the workspace, without the padding a page's header takes. */}
+      <AppHeader as="div" className="factory-titlebar items-stretch p-0 max-sm:p-0">
+        <WorkItemTabStrip tabs={tabs} getTabEntry={getTabEntry} describeRoute={describeRoute} title={title} close={closeTab} />
+      </AppHeader>
       <div className="factory-workspace__body">
         <div className="factory-workspace__grid">
           <div className="factory-workspace__bar" data-factory-key-bar={keysActive ? '' : undefined}>

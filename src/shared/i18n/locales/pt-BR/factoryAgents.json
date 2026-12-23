@@ -263,7 +263,8 @@
     "wrongWriter": "O agente que escreveu esta página não pode mais receber estas notas.",
     "held": {
       "unsent_text": "Nada foi enviado para {agent}. O terminal dele tem texto não enviado. Envie ou apague o texto lá e tente novamente.",
-      "terminal_busy": "Nada foi enviado para {agent}. O terminal dele não pode receber texto agora. Veja o que ele mostra e tente novamente."
+      "terminal_busy": "Nada foi enviado para {agent}. O terminal dele não pode receber texto agora. Veja o que ele mostra e tente novamente.",
+      "prompt_unknown": "Nada foi enviado para {agent}. O Cowork não consegue saber se o prompt dele está vazio. Digite “continue” no terminal dele para retomá-lo."
     },
     "replacement": "A transcrição não está mais disponível. Inicie um novo agente nesta etapa do mesmo item de trabalho.",
     "endedTranscriptGone": "A transcrição de {agent} não está mais disponível, então não é possível reabri-lo.",

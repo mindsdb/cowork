@@ -53,6 +53,13 @@ describe('userCaret', () => {
     expect(undone.field(userCaret)).toEqual([{ from: 9, to: 9 }]);
   });
 
+  it('follows Ctrl-T on a Mac, which swaps two letters, and a drag that moves text', () => {
+    for (const userEvent of ['move.character', 'move.drop']) {
+      const moved = userSelects(stateOf(), 4).update({ changes: { from: 0, insert: 'x' }, selection: { anchor: 6 }, userEvent }).state;
+      expect(moved.field(userCaret)).toEqual([{ from: 6, to: 6 }]);
+    }
+  });
+
   it('carries the caret through an edit that comes with no user event', () => {
     const state = userSelects(stateOf(), 12);
     const next = state.update({ changes: { from: 0, insert: 'ab' } }).state;

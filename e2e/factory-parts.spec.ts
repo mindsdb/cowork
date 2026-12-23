@@ -248,6 +248,7 @@ test('the bar that holds the mode switch keeps its end in view down to a 300px p
   for (const width of [451, 300]) {
     await open(page, `?view=bar&width=${width}&switch=1`);
     expect((await box(end)).x + (await box(end)).width).toBeLessThanOrEqual((await box(bar)).x + (await box(bar)).width - 8);
+    expect((await box(end)).y, 'the switch stays under the tab strip').toBeGreaterThanOrEqual((await box(bar)).y);
   }
 });
 

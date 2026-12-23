@@ -7324,6 +7324,26 @@ describe('a Codex tab', () => {
     };
   }
 
+  it.each(['restore', 'resume'] as const)('replaces an older conversation’s folders under read-only on %s', async (intent) => {
+    for (const folders of [[NOTES], []]) {
+      const { h, codex, launcher } = codexHarness({
+        relaunch: (id) => ({ ok: true, answer: codexRelaunched({
+          session_id: id, harness_session_id: CODEX_CONVERSATION, flow_agent: 'build',
+          extra_dirs: [], extra_folders: folders, ask_first: false,
+        }) }),
+      });
+      const own = folders.length ? ['/Users/me/personal'] : [];
+      vi.mocked(codex.config).mockImplementation(async (_env, folder) => codexConfig(folder, { writableRoots: own }));
+      expect(await launcher.relaunch(SESSION, { intent, harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
+      const { args } = h.hosts[0].started[0];
+      expect([args[0], args.at(-1)]).toEqual(['resume', CODEX_CONVERSATION]);
+      expect(args.slice(args.indexOf('--sandbox'), args.indexOf('--sandbox') + 4)).toEqual(ASK_FIRST);
+      expect(args).toContain(rootsArg(...own, ...folders));
+      expect(args).not.toContain('--add-dir');
+      expect(launcher.typingTerminal(SESSION)?.planGoCommand()).toBe('/permissions :workspace --approval-policy=on-request --reviewer=user ');
+    }
+  });
+
   it('asks nothing about Claude Code setup on a Codex go, even one that names a hosted project', async () => {
     const setup = vi.fn(async () => true);
     const { h, launcher } = codexHarness({ codex: codexDeps({ hooks: 'trusted' }), overrides: { hostedSetupUnfinished: setup } });
@@ -8136,7 +8156,7 @@ describe('a Codex tab', () => {
     await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalled());
     expect(await launcher.startAgain(SESSION)).toEqual({ ok: true });
     expect(h.client.relaunch).toHaveBeenCalledExactlyOnceWith(SESSION, { intent: 'resume', harness_version: '0.174.0', telemetry: 'cowork' }, 41);
-    expect(h.hosts[1].started[0].args).toEqual(codexTrustArgs({ accountHome: ACCOUNT_HOME, askServers: ASK_SERVERS, apps: [], askFirst: [] }));
+    expect(h.hosts[1].started[0].args).toEqual(codexTrustArgs({ accountHome: ACCOUNT_HOME, askServers: ASK_SERVERS, apps: [], askFirst: ASK_FIRST }));
     expect(launcher.agents()[0]).toMatchObject({ trustStep: true, running: true });
     expect(codex.hookTrust).toHaveBeenCalledTimes(2);
   });
@@ -8253,7 +8273,7 @@ describe('a Codex tab', () => {
     });
     expect(await launcher.startAgain(SESSION, { launchSeq: 43, intent: 'resume' })).toEqual({ ok: true });
     expect(h.client.relaunch).toHaveBeenCalledExactlyOnceWith(SESSION, { intent: 'resume', harness_version: '0.174.0', telemetry: 'cowork' }, 43);
-    expect(h.hosts[0].started[0].args).toEqual(codexTrustArgs({ accountHome: ACCOUNT_HOME, askServers: ASK_SERVERS, apps: [], askFirst: [] }));
+    expect(h.hosts[0].started[0].args).toEqual(codexTrustArgs({ accountHome: ACCOUNT_HOME, askServers: ASK_SERVERS, apps: [], askFirst: ASK_FIRST }));
     expect(vi.mocked(h.client.putHostedTab).mock.calls[0][1].trust_step).toBe(true);
     h.hosts[0].post({ type: 'exit', exitCode: 0 });
     await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalledWith(SESSION, { quitting: false, exit_code: 0, pid: 4242 }, 44));
@@ -8278,7 +8298,7 @@ describe('a Codex tab', () => {
     });
     expect(await launcher.startAgain(SESSION, { launchSeq: 43, intent: 'start_again' })).toEqual({ ok: true });
     expect(h.client.relaunch).toHaveBeenCalledExactlyOnceWith(SESSION, { intent: 'resume', harness_version: '0.174.0', telemetry: 'cowork' }, 43);
-    expect(h.hosts[0].started[0].args).toEqual(codexTrustArgs({ accountHome: ACCOUNT_HOME, askServers: ASK_SERVERS, apps: [], askFirst: [] }));
+    expect(h.hosts[0].started[0].args).toEqual(codexTrustArgs({ accountHome: ACCOUNT_HOME, askServers: ASK_SERVERS, apps: [], askFirst: ASK_FIRST }));
     h.hosts[0].post({ type: 'exit', exitCode: 0 });
     await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalledWith(SESSION, { quitting: false, exit_code: 0, pid: 4242 }, 44));
     vi.mocked(codex.hookTrust).mockResolvedValue('trusted');
@@ -8626,9 +8646,7 @@ describe('a Codex tab', () => {
       expect(await restored.launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
     });
 
-    /* A restore the check stopped keeps a notice for the restore card, as a
-       missing extra folder does, until the agent comes back or ends. */
-    it('keeps a restore notice for a Codex tab the check stopped until it comes back', async () => {
+    it('keeps the Library overlap notice until the Codex folder checks pass', async () => {
       let library = [TAB_CODEX_HOME];
       const overlap = { libraryFolder: TAB_CODEX_HOME, configFolder: TAB_CODEX_HOME };
       const { h, launcher } = codexHarness({
@@ -8641,6 +8659,26 @@ describe('a Codex tab', () => {
       expect(launcher.extraFoldersUnavailable()).toEqual([{ sessionId: SESSION, overlap }]);
       library = [];
       expect(await launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
+      expect(launcher.extraFoldersUnavailable()).toEqual([]);
+    });
+
+    it('drops the old Library notice when Codex refuses the repaired restore before registration finishes', async () => {
+      let library = [TAB_CODEX_HOME];
+      const { launcher } = codexHarness({
+        relaunch: (id, _body, seq) => ({ ok: true, answer: codexRelaunched({
+          session_id: id, launch_seq: seq + 1, library_folders: library, harness_session_id: CODEX_CONVERSATION,
+        }) }),
+        overrides: { preflight: async () => MOVED_CODEX },
+        host: () => new FakeHost(self => {
+          self.post({ type: 'started', pid: 4242 });
+          self.post({ type: 'exit', exitCode: 1 });
+        }),
+      });
+      const retry = (seq: number) => launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq });
+      expect(await retry(41)).toMatchObject({ reason: 'library_folder_overlaps_config' });
+      expect(launcher.extraFoldersUnavailable()).toHaveLength(1);
+      library = [];
+      expect(await retry(42)).toEqual({ ok: false, reason: 'exited' });
       expect(launcher.extraFoldersUnavailable()).toEqual([]);
     });
 
@@ -8659,6 +8697,69 @@ describe('a Codex tab', () => {
       expect(h.hosts).toHaveLength(1);
       expect(restored.h.hosts).toHaveLength(1);
     });
+  });
+
+  it('clears a repaired folder notice even if setup then closes the Codex launch before spawn', async () => {
+    let missing = true;
+    const { h, launcher } = codexHarness({
+      relaunch: (id, _body, seq) => ({ ok: true, answer: codexRelaunched({
+        session_id: id, launch_seq: seq + 1, extra_folders: [NOTES], harness_session_id: CODEX_CONVERSATION,
+      }) }),
+      overrides: { folderExists: async path => !missing || path !== NOTES },
+    });
+    const retry = (seq: number) => launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq });
+    for (const seq of [41, 42]) {
+      expect(await retry(seq)).toMatchObject({ reason: 'extra_folder_unavailable' });
+      expect(launcher.extraFoldersUnavailable()).toEqual([{ sessionId: SESSION, folder: NOTES }]);
+    }
+    missing = false;
+    vi.mocked(h.deps.rewriteFolder).mockResolvedValueOnce({ ok: false, reason: 'unsafe_folder', detail: 'a link' });
+    expect(await retry(43)).toEqual({ ok: false, reason: 'files_failed' });
+    expect(h.client.hostedTabExit).toHaveBeenLastCalledWith(SESSION, { quitting: false, exit_code: null }, 44);
+    expect(launcher.extraFoldersUnavailable()).toEqual([]);
+    expect(launcher.resumeProcess(SESSION)).toBeNull();
+  });
+
+  it('uses the latest closed launch for the note while retaining the earlier Codex terminal', async () => {
+    let scope = 'one';
+    const { h, launcher } = codexHarness({
+      relaunch: (id, _body, seq) => ({ ok: true, answer: codexRelaunched({
+        session_id: id, launch_seq: seq + 1, harness_session_id: CODEX_CONVERSATION,
+      }) }),
+      overrides: { currentScope: () => scope },
+    });
+    expect(await launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
+    h.hosts[0].post({ type: 'exit', exitCode: 1 });
+    await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalledOnce());
+    const retry = (seq: number) => launcher.relaunch(SESSION, {
+      intent: 'resume', harness: 'codex_tab', announce: false, seq, confirmationCurrent: () => true,
+    });
+    vi.mocked(h.deps.rewriteFolder).mockResolvedValueOnce({ ok: false, reason: 'unsafe_folder', detail: 'a link' });
+    expect(await retry(42)).toEqual({ ok: false, reason: 'files_failed' });
+    expect(launcher.resumeProcess(SESSION)).toMatchObject({ info: { running: false, launchSeq: 42 }, resumeSeq: 43 });
+    scope = 'two';
+    expect(launcher.resumeProcess(SESSION)).toBeNull();
+    scope = 'one';
+    expect(await retry(42)).toEqual({ ok: false, reason: 'stale_launch' });
+    expect(h.client.relaunch).toHaveBeenCalledTimes(2);
+    expect(await retry(43)).toEqual({ ok: true, codexLaunchSeq: 44 });
+    expect(launcher.resumeProcess(SESSION)).toMatchObject({ info: { running: true, launchSeq: 44 }, resumeSeq: 44 });
+  });
+
+  it('identifies the retained terminal of a Codex process that exits during a confirmed resume', async () => {
+    const { launcher } = codexHarness({
+      relaunch: id => ({ ok: true, answer: codexRelaunched({ session_id: id, harness_session_id: CODEX_CONVERSATION }) }),
+      host: () => new FakeHost(self => {
+        self.post({ type: 'started', pid: 4242 });
+        self.post({ type: 'data', data: 'Could not resume the conversation' });
+        self.post({ type: 'exit', exitCode: 1 });
+      }),
+    });
+    expect(await launcher.relaunch(SESSION, {
+      intent: 'resume', harness: 'codex_tab', announce: false, seq: 41, confirmationCurrent: () => true,
+    })).toEqual({ ok: false, reason: 'exited', codexLaunchSeq: 42 });
+    expect(launcher.resumeProcess(SESSION)).toMatchObject({ info: { launchSeq: 42, running: false, resumable: true }, resumeSeq: 42 });
+    expect(launcher.page(SESSION, 0)?.items).toEqual([{ seq: 1, data: 'Could not resume the conversation' }]);
   });
 
   it('starts no Codex tab when an extra folder is gone, and names the folder to the window', async () => {
@@ -8742,7 +8843,7 @@ describe('a Codex tab', () => {
       relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, trust_step: true }) }),
     });
     await launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 });
-    expect(h.hosts[0].started[0].args).toEqual(codexTrustArgs({ accountHome: ACCOUNT_HOME, askServers: ASK_SERVERS, apps: [], askFirst: [] }));
+    expect(h.hosts[0].started[0].args).toEqual(codexTrustArgs({ accountHome: ACCOUNT_HOME, askServers: ASK_SERVERS, apps: [], askFirst: ASK_FIRST }));
     expect(launcher.agents()[0]).toMatchObject({ trustStep: true });
     /* The sidecar's own trust step still owes its start line. */
     expect(launcher.agents()[0].resumesConversation).toBeUndefined();
@@ -8757,7 +8858,7 @@ describe('a Codex tab', () => {
       });
       expect(await launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
       expect(codex.hookTrust).toHaveBeenCalledExactlyOnceWith({ codexPath: CODEX, env: expect.objectContaining({ PATH: '/usr/bin' }), accountHome: ACCOUNT_HOME });
-      expect(h.hosts[0].started[0].args).toEqual(codexTrustArgs({ accountHome: ACCOUNT_HOME, askServers: ASK_SERVERS, apps: [], askFirst: [] }));
+      expect(h.hosts[0].started[0].args).toEqual(codexTrustArgs({ accountHome: ACCOUNT_HOME, askServers: ASK_SERVERS, apps: [], askFirst: ASK_FIRST }));
       expect(launcher.agents()[0]).toMatchObject({ trustStep: true, pickHint: null, resumesConversation: true });
       expect(launcher.agents()[0].hooksNotListed).toBe(hooks === 'not_listed' ? true : undefined);
       /* Quitting Codex there says no quit: the sidecar reads the exit of the

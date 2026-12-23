@@ -104,6 +104,13 @@ export function openCoordinatorNote(onOpenPage: OpenLibraryTab | undefined, note
   if (note) onOpenPage?.({ id: note.page_id, projectId, title });
 }
 
+/* Open Terminal, beside why the coordinator's Terminal took nothing: on the
+   card and on the Inbox's row. */
+export function OpenHeldTerminal({ sessionId }: { sessionId: string }) {
+  const { t } = useTranslation('factory');
+  return <Button type="button" size="sm" onClick={() => openFactoryAgentTerminal(sessionId)}>{t('asks.openTerminal')}</Button>;
+}
+
 interface Props {
   card: CoordinatorLifecycle;
   projectId: string;
@@ -126,6 +133,10 @@ export function CoordinatorLifecycleCard({ card, projectId, replaceReason, agent
   const restart = card.kind === 'coordinator_restart';
   const inactive = disabled || busy;
   const note = card.note;
+  /* The Terminal took nothing, so Open Terminal takes Leave it stopped's
+     place, and that goes in the ⋯ menu. */
+  const held = error !== null && error !== 'failed';
+  const leave = { label: t('coordinator.leaveStopped'), disabled: inactive, onClick: () => { void act('cancel'); } };
   return <section aria-labelledby={title} className="flex flex-col gap-1.5 rounded-card border border-solid border-line-2 bg-surface px-3.5 py-3">
     <span className="text-[11px] font-semibold text-ink-3">{restart ? t('coordinator.afterStopped') : replaceReasonText(t, replaceReason)}</span>
     <h3 id={title} className="m-0 text-[13.5px] font-semibold text-ink">{t(restart ? 'coordinator.restartTitle' : 'coordinator.replaceTitle')}</h3>
@@ -146,8 +157,9 @@ export function CoordinatorLifecycleCard({ card, projectId, replaceReason, agent
           coordinator stays stopped, and the running one goes on. */}
       {restart && <>
         <Button type="button" size="sm" variant="primary" disabled={inactive} onClick={() => { void act('restart'); }}>{t('userTerminal.restart')}</Button>
-        <Button type="button" size="sm" disabled={inactive} onClick={() => { void act('cancel'); }}>{t('coordinator.leaveStopped')}</Button>
-        <MoreMenu items={[{ label: t('coordinator.openNote'), disabled: !note || !onOpenPage, offReason: note ? undefined : t('coordinator.noNote'),
+        {held ? <OpenHeldTerminal sessionId={card.session_id} />
+          : <Button type="button" size="sm" disabled={leave.disabled} onClick={leave.onClick}>{leave.label}</Button>}
+        <MoreMenu items={[held && leave, { label: t('coordinator.openNote'), disabled: !note || !onOpenPage, offReason: note ? undefined : t('coordinator.noNote'),
           onClick: () => openCoordinatorNote(onOpenPage, note, projectId, agents('resumeNote.note')) }]} />
       </>}
       {!restart && card.stage === 'offer' && <>

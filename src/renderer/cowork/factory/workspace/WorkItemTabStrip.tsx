@@ -14,6 +14,8 @@ interface Props extends Pick<FactoryWorkspaceProps, 'tabs' | 'getTabEntry' | 'de
   close: (key: string) => void;
 }
 
+/* The strip fills the window's title bar row (<AppHeader>), so its empty part
+   drags the window. */
 /* The strip's padding, its first tab, the gap on either side of a tab and a work item's minimum width. */
 const PADDING = 16;
 const HOME = 40;

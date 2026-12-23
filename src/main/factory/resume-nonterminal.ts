@@ -1,4 +1,5 @@
-import type { ResumeTarget } from '../../shared/factory-resume';
+import { isOneOf } from '../../shared/factory-contract';
+import { RESUME_INPUTS, type ResumeTarget } from '../../shared/factory-resume';
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 import { SseParser } from '../guarded-fetch';
 import { validStopSessionId, type StopConnection } from './agent-stop';
@@ -46,7 +47,7 @@ export async function deliverNonterminalResume(connection: StopConnection, targe
   const { harness, session_id: id, input } = target;
   if (!connection.current() || !validStopSessionId(id) || (harness !== 'anton' && harness !== 'codex_engine')
     || (target.state !== 'stopped' && target.state !== 'interrupted')
-    || (input !== 'continue' && input !== 'Continue from your resume card.')) return null;
+    || !isOneOf(RESUME_INPUTS, input)) return null;
 
   const escaped = encodeURIComponent(id);
   const engine = harness === 'codex_engine';

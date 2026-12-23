@@ -19,10 +19,11 @@ import { LIBRARY_KIND_ICONS } from '../parts/kindIcons';
 import { FACTORY_ROW_GLYPHS } from '../workspace/FactorySideBar';
 import { pageGroup, pageWorkItemLabel, type PageSummary, type PageVersion } from './pages';
 import type { VersionList } from './useVersionList';
+import type { VersionEntry } from './versionEntries';
 import { useVersionLabels, type VersionLabels } from './versionLabels';
 
-/* The versions the Activity card lists, newest first. */
-const ACTIVITY_CARD_VERSIONS = 3;
+/* How many of the history's entries the Activity card lists, newest first. */
+const ACTIVITY_CARD_ENTRIES = 3;
 
 /* What the Comments and notes card holds. */
 export interface PageComments {
@@ -149,8 +150,9 @@ function versionIcon(version: PageVersion) {
   return version.actor.kind === 'external' ? PencilLine : Clock;
 }
 
-/* The page's latest versions: who saved each, what it did, and when. A
-   version that names what it did reads as the saver then the detail, such
+/* The page's latest entries: who saved each, what it did, and when. A run of
+   the user's saves reads "You edited the page · version 5". A version that
+   names what it did reads as the saver then the detail, such
    as "Build Add the cause", as the reader boards draw the card, and one that
    names nothing as "Build saved version 5". The saver shows in bold, in each
    language's own word order. */
@@ -158,19 +160,20 @@ function RecentVersions({ versions, labels }: { versions: VersionList; labels: V
   const { t } = useTranslation('factoryLibrary');
   const now = useNow();
   if (versions.failed) return <p className="library-activity__note">{t('history.loadError')}</p>;
-  if (!versions.versions) return <p className="library-activity__note">{t('history.loading')}</p>;
-  function what(version: PageVersion): ReactNode {
+  if (!versions.entries) return <p className="library-activity__note">{t('history.loading')}</p>;
+  function what({ version, run }: VersionEntry): ReactNode {
     const detail = labels.detail(version);
-    const line = detail === null ? t('pageView.savedVersion', { who: TEXT_SLOT, version: version.version })
+    const line = run ? t('pageView.editedPage', { who: TEXT_SLOT, version: version.version })
+      : detail === null ? t('pageView.savedVersion', { who: TEXT_SLOT, version: version.version })
       : t('pageView.activityLine', { who: TEXT_SLOT, detail });
     return withTextSlot(line, <b>{labels.who(version)}</b>);
   }
   return <ul className="library-activity">
-    {versions.versions.slice(0, ACTIVITY_CARD_VERSIONS).map(version => <li key={version.version}>
-      <Icon of={versionIcon(version)} size={12} className="library-props__icon" aria-hidden="true" />
-      <span className="library-activity__what">{what(version)}</span>
+    {versions.entries.slice(0, ACTIVITY_CARD_ENTRIES).map(entry => <li key={entry.first}>
+      <Icon of={versionIcon(entry.version)} size={12} className="library-props__icon" aria-hidden="true" />
+      <span className="library-activity__what">{what(entry)}</span>
       <span className="sr-only"> · </span>
-      <time dateTime={version.created_at} title={dateTitle(version.created_at, currentLocale())}>{labels.when(version, now)}</time>
+      <time dateTime={entry.version.created_at} title={dateTitle(entry.version.created_at, currentLocale())}>{labels.when(entry.version, now)}</time>
     </li>)}
   </ul>;
 }

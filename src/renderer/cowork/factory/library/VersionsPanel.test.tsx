@@ -1,11 +1,13 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { authFetch } from '../../api';
+import { pickMore } from '../asks/askRowsTesting';
 import { LibraryPage } from './LibraryPage';
 import { VersionDiff } from './VersionDiff';
 import { VersionsPanel } from './VersionsPanel';
-import type { PageActor, PageRestore, PageSummary, PageVersion, PageVersionDetail, WrittenVersion } from './pages';
+import { listVersions, type PageActor, type PageRestore, type PageSummary, type PageVersion, type PageVersionDetail, type PageVersionRun, type WrittenVersion } from './pages';
 import { emptyTrayAnswer } from './trayFixtures';
+import { versionListOf } from './versionListFixtures';
 
 vi.mock('../../api', async importOriginal => ({
   ...await importOriginal<typeof import('../../api')>(),
@@ -58,7 +60,9 @@ function withoutBody({ body_markdown, ...version }: PageVersionDetail): PageVers
    `names` holds them, and leave `actor_name` out for any other version. */
 function sidecar(pages: Record<string, PageVersionDetail[]> = { p1: clockTest() }) {
   const state = {
-    pages, names: new Map<string, string>(), listStatus: 200, versionStatus: 200, restoreStatus: 201,
+    pages, names: new Map<string, string>(),
+    /* The runs the list names. While unset, each save the user typed is a run of one. */
+    runs: undefined as PageVersionRun[] | undefined, listStatus: 200, versionStatus: 200, restoreStatus: 201,
     /* The code a restore's 409 names, as a page file that holds the restore back sends it. */
     restoreRefusal: null as string | null,
     /* The status that refusal comes with. */
@@ -110,7 +114,7 @@ function sidecar(pages: Record<string, PageVersionDetail[]> = { p1: clockTest() 
     if (versionsPath) {
       await state.listWaits.get(pageId);
       if (state.listStatus !== 200) return json({}, state.listStatus);
-      return json({ versions: versions.map(row => withoutBody(named(row))).reverse() });
+      return json(versionListOf(versions.map(row => withoutBody(named(row))).reverse(), state.runs));
     }
     const head = versions.at(-1);
     return head ? json({
@@ -187,6 +191,153 @@ it('dates a version by the minute within the hour, by the time today, by the wee
   expect(times.slice(3)).toEqual(['Mon, Nov 30', 'Nov 20']);
   const oldest = within(screen.getByRole('list')).getAllByRole('listitem').at(-1)!.querySelector('time');
   expect(oldest).toHaveAttribute('title', expect.stringMatching(/^Friday, November 20, 2026(?:,| at) 9:00\sAM$/));
+});
+
+const OWNER: PageActor = { kind: 'user', id: 'owner' };
+
+/* A save the user typed on the version before it. */
+const typed = (version: number, more: Partial<PageVersion> = {}) => stored('p1', version, OWNER, 'Typed ' + version + '.\n', more);
+
+const run = (first: number, last: number, base = first - 1): PageVersionRun => (
+  { first_version: first, last_version: last, base_version: base });
+
+/* Build's version 1, the user's run of versions 2 to 4, Build's version 5,
+   and the user's run of versions 6 and 7, which holds the head. */
+function twoRuns() {
+  const state = sidecar({ p1: [
+    stored('p1', 1, BUILD, 'A plan.\n'), typed(2), typed(3), typed(4), stored('p1', 5, BUILD, 'A new plan.\n'), typed(6), typed(7),
+  ] });
+  state.runs = [run(6, 7), run(2, 4)];
+  return state;
+}
+
+/* The buttons under the list, in order; the ⋯ menu's button has no text. */
+const actions = () => within(screen.getByRole('complementary', { name: 'Versions' })).getAllByRole('button')
+  .filter(button => !button.closest('li')).map(button => button.textContent);
+
+it('shows a run of the user’s saves as one entry with the latest save’s number and time', async () => {
+  twoRuns();
+  render(<VersionsPanel {...panelProps} headVersion={7} />);
+  expect(await screen.findByText('Version 7')).toBeInTheDocument();
+  expect(rows()).toEqual([
+    ['Version 7', '3 min ago', 'You · edited the page'],
+    ['Version 5', '5 min ago', 'Build'],
+    ['Version 4', '6 min ago', 'You · edited the page'],
+    ['Version 1', '9 min ago', 'Build'],
+  ]);
+});
+
+it('offers only Show diff for the run that holds the head, against the version the run started from', async () => {
+  twoRuns();
+  const onCompare = vi.fn();
+  render(<VersionsPanel {...panelProps} headVersion={7} onCompare={onCompare} readOnlyReason="This file isn’t valid UTF-8 text." />);
+  fireEvent.click(await screen.findByRole('button', { name: /^Version 7/ }));
+  expect(actions()).toEqual(['Show diff']);
+  expect(screen.queryByText(/read-only/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Show diff' }));
+  expect(onCompare.mock.calls).toEqual([[5, 7]]);
+});
+
+it('compares, restores and shows the diff of an earlier run by its latest version', async () => {
+  const state = twoRuns();
+  /* The user typed on version 1 while someone else saved version 2. */
+  state.runs = [run(6, 7), run(3, 4, 1)];
+  const onCompare = vi.fn();
+  render(<VersionsPanel {...panelProps} headVersion={7} onCompare={onCompare} />);
+  fireEvent.click(await screen.findByRole('button', { name: /^Version 4/ }));
+  expect(actions()).toEqual(['Compare with yours', 'Restore version 4', '']);
+  await pickMore('Show diff');
+  fireEvent.click(screen.getByRole('button', { name: 'Compare with yours' }));
+  expect(onCompare.mock.calls).toEqual([[1, 4], [4, 7]]);
+  fireEvent.click(screen.getByRole('button', { name: 'Restore version 4' }));
+  fireEvent.click(within(await screen.findByRole('dialog', { name: 'Restore version 4?' })).getByRole('button', { name: 'Restore' }));
+  await waitFor(() => expect(state.restores).toEqual([{ pageId: 'p1', version: 4, base: 7 }]));
+});
+
+it('offers no Show diff for a version that is not a run', async () => {
+  twoRuns();
+  render(<VersionsPanel {...panelProps} headVersion={7} />);
+  fireEvent.click(await screen.findByRole('button', { name: /^Version 5/ }));
+  expect(actions()).toEqual(['Compare with yours', 'Restore version 5']);
+});
+
+it('keeps a picked run picked and focused while it grows, and offers the rest once another version lands above it', async () => {
+  const state = twoRuns();
+  const view = render(<VersionsPanel {...panelProps} headVersion={7} />);
+  const row = await screen.findByRole('button', { name: /^Version 7/ });
+  row.focus();
+  fireEvent.click(row);
+  state.pages.p1.push(typed(8));
+  state.runs = [run(6, 8), run(2, 4)];
+  view.rerender(<VersionsPanel {...panelProps} headVersion={8} />);
+  const grown = await screen.findByRole('button', { name: /^Version 8/ });
+  expect(grown).toBe(row);
+  expect(grown).toHaveFocus();
+  expect(grown).toHaveAttribute('aria-pressed', 'true');
+  expect(actions()).toEqual(['Show diff']);
+
+  state.pages.p1.push(stored('p1', 9, BUILD, 'A newer plan.\n'));
+  view.rerender(<VersionsPanel {...panelProps} headVersion={9} />);
+  expect(await screen.findByText('Version 9')).toBeInTheDocument();
+  expect(grown).toHaveAttribute('aria-pressed', 'true');
+  expect(actions()).toEqual(['Compare with yours', 'Restore version 8', '']);
+});
+
+it('marks the entry an open edit started from by any version in its run, but not the run the edit’s own saves add to', async () => {
+  twoRuns();
+  const view = render(<VersionsPanel {...panelProps} headVersion={7} editBase={3} />);
+  expect(await screen.findByText('You · your edit starts here')).toBeInTheDocument();
+  expect(rows().map(([, , byline]) => byline)).toEqual(['You · edited the page', 'Build', 'You · your edit starts here', 'Build']);
+  view.rerender(<VersionsPanel {...panelProps} headVersion={7} editBase={5} />);
+  expect(rows().map(([, , byline]) => byline)).toEqual(['You · edited the page', 'You · your edit starts here', 'You · edited the page', 'Build']);
+  view.rerender(<VersionsPanel {...panelProps} headVersion={7} editBase={7} />);
+  expect(rows().map(([, , byline]) => byline)).toEqual(['You · edited the page', 'Build', 'You · edited the page', 'Build']);
+});
+
+it('says the versions couldn’t load when the answer names no runs, while a reader of the versions alone still gets them', async () => {
+  const answered = [stored('p1', 1, BUILD, 'A plan.\n')].map(withoutBody);
+  vi.mocked(authFetch).mockImplementation(async () => json({ versions: answered }));
+  render(<VersionsPanel {...panelProps} headVersion={1} />);
+  expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load the versions.");
+  expect(await listVersions('p1', new AbortController().signal)).toEqual(answered);
+});
+
+it('shows the same entries in the page’s Activity card and its Activity view, and opens a run’s latest version', async () => {
+  const state = sidecar({ p1: [
+    stored('p1', 1, BUILD, 'A plan.\n'), typed(2), typed(3), typed(4), typed(5, { summary: 'Answer written back' }),
+    typed(6), typed(7), typed(8, { restored_from: 1 }), typed(9),
+  ] });
+  state.runs = [run(9, 9), run(6, 7), run(2, 4)];
+  render(libraryPage(undefined, { ...summary, head_version: 9 }));
+  await screen.findByText('Typed 9.');
+  const card = screen.getByRole('group', { name: 'Activity' });
+  await waitFor(() => expect(within(card).getAllByRole('listitem')).toHaveLength(3));
+  const lines = within(card).getAllByRole('listitem').map(item => item.querySelector('.library-activity__what')!);
+  expect(lines.map(line => line.textContent)).toEqual([
+    'You edited the page · version 9', 'You restored version 1', 'You edited the page · version 7',
+  ]);
+  for (const line of lines) expect(line.querySelector('b')).toHaveTextContent(/^You$/);
+
+  const activity = openActivity();
+  const listed = await within(activity).findAllByRole('listitem');
+  expect(listed.map(item => [item.querySelector('span span')!.textContent, item.firstElementChild!.lastElementChild!.textContent])).toEqual([
+    ['Version 9', 'You · edited the page'], ['Version 8', 'You · restored version 1'], ['Version 7', 'You · edited the page'],
+    ['Version 5', 'You · Answer written back'], ['Version 4', 'You · edited the page'], ['Version 1', 'Build'],
+  ]);
+  fireEvent.click(within(activity).getByRole('button', { name: /^Version 4/ }));
+  await pickMore('Open version 4', activity);
+  expect(await within(await screen.findByRole('dialog')).findByText('Typed 4.')).toBeInTheDocument();
+});
+
+it('shows the diff of a run in the Activity view, from the version it started from to its latest save', async () => {
+  twoRuns();
+  render(libraryPage(undefined, { ...summary, head_version: 7 }));
+  await screen.findByText('Typed 7.');
+  const activity = openActivity();
+  fireEvent.click(await within(activity).findByRole('button', { name: /^Version 4/ }));
+  await pickMore('Show diff', activity);
+  expect(await within(activity).findByRole('heading', { name: 'Version 1 · Build' })).toBeInTheDocument();
+  expect(within(activity).getByRole('heading', { name: 'Version 4 · You' })).toBeInTheDocument();
 });
 
 it('names a session version by its session when the page names no agent', async () => {

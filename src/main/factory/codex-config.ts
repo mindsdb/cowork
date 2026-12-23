@@ -233,8 +233,8 @@ export interface CodexLaunchConfig {
      project file of a folder Codex trusts and the managed file, merged as
      Codex merges them (codexPermissionKeys() in permission-reading.ts). */
   readonly reading: CodexPermissionReading;
-  /* `sandbox_workspace_write.writable_roots` of the same files, as absolute
-     paths (ownWritableRoots()). */
+  /* `sandbox_workspace_write.writable_roots` safe to repeat as a CLI
+     override both before and after the folder trust prompt. */
   readonly writableRoots: readonly string[];
   /* The default_permissions profile of the same files that may carry a
      session's added folders (folderProfileOf()), or null. */
@@ -851,6 +851,21 @@ function ownWritableRoots(layers: readonly CodexKeyLayer[], fileOf: (layer: Code
   return [];
 }
 
+/* Trust and continue loads the project file under the same CLI overrides.
+   Only repeat roots effective in both configurations. The project cannot
+   add a grant before trust, or leave a lower grant in place after replacing
+   it. The next launch reads the trusted list in full. */
+function launchWritableRoots(
+  layers: readonly CodexKeyLayer[], fileOf: (layer: CodexLayerKind) => string, home: string, pendingProject: string | null,
+): string[] {
+  const roots = ownWritableRoots(layers, fileOf, home);
+  if (pendingProject === null || roots.length === 0) return roots;
+  const afterTrust = new Set(ownWritableRoots([
+    ...layers.slice(0, -1), { kind: 'project', text: pendingProject }, ...layers.slice(-1),
+  ], fileOf, home));
+  return roots.filter((root) => afterTrust.has(root));
+}
+
 /* The user's named default_permissions profile, when an agent whose plan the
    user approved may run under it with the session's folders added: one that
    reaches :workspace through each `extends`, so it writes the working folder
@@ -862,7 +877,8 @@ function ownWritableRoots(layers: readonly CodexKeyLayer[], fileOf: (layer: Code
    outrank, leaves none either. */
 function folderProfileOf(layers: readonly CodexKeyLayer[], project: string | null, reading: CodexPermissionReading): string | null {
   const name = reading.defaultPermissions;
-  if (name === null || !/^[A-Za-z0-9]/.test(name) || !isCodexKeyPart(name)) return null;
+  // A leading underscore is valid both in a -c key and at the /permissions prompt.
+  if (name === null || !/^[A-Za-z0-9_]/.test(name) || !isCodexKeyPart(name)) return null;
   if (reading.managed?.keys.includes('default_permissions')) return null;
   const tableOf = (text: string | null) => (text === null ? null : parsed(text)) ?? {};
   if ((['default_permissions', 'permissions'] as const).some((key) => own(tableOf(project), key) !== undefined)) return null;
@@ -905,7 +921,7 @@ export async function readCodexLaunchConfig(
     /* The text of the project file Codex loads, or loads once the user
        trusts the folder, or null. */
     let projectSource: string | null = null;
-    /* The project file whose keys the merge takes, or null. */
+    /* Resolve relative roots in the project file, including after Trust and continue. */
     let keyProjectFile: string | null = null;
     if (folder !== null) {
       const trust = trustOf([...layers, managed.file]);
@@ -914,7 +930,10 @@ export async function readCodexLaunchConfig(
       folderTrust = read.folderTrust;
       const project = source === null ? null : codexLaunchConfig(source);
       if (source !== null && project === null) return null;
-      if (folderTrust !== 'untrusted') projectSource = source;
+      if (folderTrust !== 'untrusted') {
+        projectSource = source;
+        keyProjectFile = file;
+      }
       /* The server names the system, user and managed layers define, which
          every load of Codex holds. */
       const lower = new Set([...layers, managed.file].flatMap((layer) => [...layer.serverTools.keys()]));
@@ -932,7 +951,6 @@ export async function readCodexLaunchConfig(
         }
         layers.push({ ...project, askServers });
         keyLayers.push({ kind: 'project', text: source });
-        keyProjectFile = file;
       }
       if (project !== null && folderTrust === 'unknown') {
         /* "Trust and continue" loads this file with the launch's overrides.
@@ -971,7 +989,7 @@ export async function readCodexLaunchConfig(
       retiredSetting: retiredSetting(keys, fileOf),
       invalidSetting: invalidSetting(keys, fileOf),
       reading,
-      writableRoots: ownWritableRoots(keyLayers, fileOf, envHome(env, homeDir)),
+      writableRoots: launchWritableRoots(keyLayers, fileOf, envHome(env, homeDir), folderTrust === 'unknown' ? projectSource : null),
       folderProfile: folderProfileOf(keyLayers, projectSource, reading),
     };
   } catch (error) {

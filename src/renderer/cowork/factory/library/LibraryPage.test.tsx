@@ -9,6 +9,7 @@ import { emptyTrayAnswer } from './trayFixtures';
 import { WorkItemOpenerProvider } from '../inbox/workItemOpener';
 import { openFactoryAgentPage } from '../agent/agentPage';
 import { pickMore } from '../asks/askRowsTesting';
+import { versionListOf } from './versionListFixtures';
 
 vi.mock('../../api', async importOriginal => ({
   ...await importOriginal<typeof import('../../api')>(),
@@ -89,10 +90,10 @@ function sidecar(page: PageSummary, disk: Disk) {
       /* The list checks the file first, as a read does: a page still at
          version 0, whose first read the sidecar refuses, lists none. */
       firstReadRefusal();
-      return json({ versions: Array.from({ length: state.head }, (_, index) => ({
+      return json(versionListOf(Array.from({ length: state.head }, (_, index) => ({
         page_id: id, version: state.head - index, sha256: 'sha', base_version: null, actor: state.actor,
         summary: state.summaries[state.head - index] ?? null, restored_from: null, created_at: '2026-12-04T22:41:00Z',
-      })) });
+      }))));
     }
     const version = route?.match(/^\/versions\/(\d+)$/)?.[1];
     if (version) {

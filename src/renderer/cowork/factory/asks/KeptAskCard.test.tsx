@@ -3,13 +3,15 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { KeptLine } from '../../../../shared/factory-contract';
 import type { SendTypeOutcome } from '../../../../shared/factory-send-queue';
+import { factoryLaunch } from '../../../platform/host';
 import { FactoryAskCard, type AskCardProps } from './FactoryAskCard';
 import { FactoryAskCards } from './FactoryAskCards';
 import { AskCardsInFull } from './askCardsInFull';
 import { openDetails, pickMore } from './askRowsTesting';
 import type { FactoryAsk, KeptAsk } from './types';
 import { AskAnswerRefused } from './useFactoryAsks';
-import { keptAsk } from '../inbox/inboxFixtures';
+import { agent, keptAsk, snapshot } from '../inbox/inboxFixtures';
+import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
 
 /* Desktop main's answer to a kept card's line, as each test sets it. */
 const answerKept = vi.hoisted(() => vi.fn<(sessionId: string, askId: string, kept: KeptLine) => Promise<SendTypeOutcome>>());
@@ -30,7 +32,71 @@ function card(ask: FactoryAsk, layout: 'card' | 'row' = 'card') {
   return render(<FactoryAskCard ask={ask} agent="build-7" workItem="CSV export" layout={layout} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} />);
 }
 
-afterEach(() => { vi.clearAllMocks(); });
+afterEach(() => { answerKept.mockReset(); vi.restoreAllMocks(); vi.clearAllMocks(); });
+
+describe('kept requests after a Codex tab failed to return', () => {
+  const stopped = agent('b1', null, { harness: 'codex_tab', state: 'stopped', group: 'stopped', line_code: 'not_back', action_code: 'resume', launch_seq: 7 });
+  function withAgent(ask: FactoryAsk, session = stopped, layout: 'card' | 'row' = 'card') {
+    return <InboxSnapshotProvider value={snapshot({ sessions: [session] })}>
+      <FactoryAskCard ask={ask} agent="build-7" layout={layout} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} />
+    </InboxSnapshotProvider>;
+  }
+
+  it('keeps a refused answer through Resume and navigation, waiting for the user to send it again', async () => {
+    const ask = keptAsk('missing-tab', {}, { harness: 'codex_tab', storeEpoch: 1 });
+    answerKept.mockResolvedValueOnce({ kind: 'refused', refusal: 'no_agent' }).mockResolvedValueOnce(TYPED);
+    const read = vi.spyOn(factoryLaunch, 'previewStoppedAgent').mockResolvedValue({
+      revision: 'one', coordinator: null,
+      agent: { session_id: 'b1', project_id: 'p1', work_item_id: null, flow_agent: 'build', name: 'build-7',
+        harness: 'codex_tab', state: 'stopped', stopped_at: '2026-12-16T19:30:00Z', launch_seq: 7, turn_seq: 3,
+        hook_ready: false, harness_session_id: 'thread', pid: null, launch_mode: null, conversation_empty: false, input: 'continue', note: null },
+    });
+    const resume = vi.spyOn(factoryLaunch, 'continueStoppedAgent').mockResolvedValue({ ok: true });
+    const { unmount } = render(withAgent(ask));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Your answer' }), 'MySQL');
+    await userEvent.click(screen.getByRole('button', { name: 'Send answer' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('build-7 isn’t running');
+    expect(screen.queryByRole('button', { name: 'Send answer' })).toBeNull();
+    await userEvent.type(screen.getByRole('textbox', { name: 'Your answer' }), ' 8');
+    await userEvent.click(screen.getByRole('button', { name: 'Resume build-7' }));
+    expect(read).toHaveBeenCalledExactlyOnceWith('b1');
+    expect(resume).not.toHaveBeenCalled();
+    const note = await screen.findByRole('dialog');
+    await userEvent.click(within(note).getByRole('button', { name: 'Resume' }));
+    expect(resume).toHaveBeenCalledExactlyOnceWith('b1', 'one', [], true);
+    unmount();
+
+    render(withAgent(ask, agent('b1', null, { harness: 'codex_tab', state: 'idle', line_code: 'idle', launch_seq: 9 })));
+    expect(screen.getByRole('textbox', { name: 'Your answer' })).toHaveValue('MySQL 8');
+    expect(answerKept).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole('button', { name: 'Send answer' }));
+    expect(answerKept).toHaveBeenLastCalledWith('b1', 'missing-tab', { decision: 'answer', answers: [{ index: 0, values: [], text: 'MySQL 8' }] });
+  });
+
+  it('offers Resume on a refused Ask again row only while records allow it, without approving an old plan', async () => {
+    const ask = keptAsk('missing-plan', { shown: PLAN, original_kind: 'plan_review', ...askAgainOnly }, { harness: 'codex_tab' });
+    answerKept.mockResolvedValueOnce({ kind: 'refused', refusal: 'no_agent' });
+    const { rerender } = render(withAgent(ask, stopped, 'row'));
+    await userEvent.click(screen.getByRole('button', { name: 'Ask again' }));
+    expect(answerKept).toHaveBeenCalledExactlyOnceWith('b1', 'missing-plan', { decision: 'ask_again' });
+    expect(screen.getByRole('button', { name: 'Resume build-7' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: /Retry|Approve|Send answer/ })).toBeNull();
+    rerender(withAgent(ask, { ...stopped, records_deleted: true, action_code: null }, 'row'));
+    expect(screen.queryByRole('button', { name: 'Resume build-7' })).toBeNull();
+    const details = await openDetails();
+    await userEvent.click(details.getByRole('button', { name: 'Dismiss' }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('missing-plan', { decision: 'dismiss' });
+  });
+
+  it('still queues a line for a stopped tab that desktop main can resume', async () => {
+    answerKept.mockResolvedValueOnce({ kind: 'queued', id: TYPED.id, agentName: 'build-7', reason: 'stopped' });
+    render(withAgent(keptAsk('queued-tab', askAgainOnly, { harness: 'codex_tab' })));
+    await userEvent.click(screen.getByRole('button', { name: 'Ask again' }));
+    expect(answerKept).toHaveBeenCalledExactlyOnceWith('b1', 'queued-tab', { decision: 'ask_again' });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Resume build-7' })).toBeNull();
+  });
+});
 
 describe('a kept card', () => {
   it("shows a cut-off plan as a plan that may be cut, says what cut it, and offers Ask again and Dismiss, never Approve", async () => {

@@ -165,7 +165,10 @@ describe('Factory in the side bar: the footer notice', () => {
   it('stacks the footer and lays the controls in a row', () => {
     const css = readFileSync(resolve(process.cwd(), 'src/renderer/cowork/styles/globals.css'), 'utf8');
     expect(css).toMatch(/\n\.anton-sidebar__footer \{[^}]*flex-direction: column;/);
-    expect(css).toMatch(/\n\.anton-sidebar__footer-row \{\s+display: flex;\s+align-items: center;\s+gap: 6px;\s+\}/);
+    const rows = css.match(/^\.anton-sidebar__footer-row \{[^}]*\}/gm);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toContain('align-items: center;');
+    expect(rows[0]).not.toContain('flex-direction');
   });
 });
 

@@ -22,7 +22,7 @@
  */
 import { useCallback, useSyncExternalStore } from 'react';
 import type { PlanRows } from './planRestart';
-import { askProjectionKey, type FactoryAsk, type LinearTicketDraft } from './types';
+import { askProjectionKey, type FactoryAsk, type LinearTicketDraft, type QuestionReply } from './types';
 
 /* One kind of draft, by its ask's key, with the mounted copies' listeners.
    `outlivesCards` keeps a draft after its last copy unmounts. */
@@ -33,6 +33,7 @@ class DraftStore<T> {
 }
 
 const ticketDrafts = new DraftStore<LinearTicketDraft>(true);
+const keptReplies = new DraftStore<QuestionReply[]>(true);
 const notes = new DraftStore<string>();
 const planRows = new DraftStore<PlanRows>();
 
@@ -77,6 +78,12 @@ function useDraft<T>(store: DraftStore<T>, key: string): readonly [T | undefined
  * agent's, and the setter every copy of the card shares. Undefined drops it. */
 export function useLinearTicketDraft(ask: FactoryAsk): readonly [LinearTicketDraft | undefined, (draft: LinearTicketDraft | undefined) => void] {
   return useDraft(ticketDrafts, ticketKey(ask));
+}
+
+/* Resume may open a terminal and unmount the card. Keep a refused answer
+   for this opening until the user sends or dismisses it. */
+export function useKeptReplyDraft(ask: FactoryAsk) {
+  return useDraft(keptReplies, draftKey(ask));
 }
 
 /* The ask's note, and the setter every mounted copy of its card shares. */
