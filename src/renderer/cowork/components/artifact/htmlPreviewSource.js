@@ -20,8 +20,8 @@
 //   - Otherwise (desktop / local web): mounted by path, as a static bundle
 //     or, for a fullstack app, behind the loopback proxy.
 //   - In the desktop main window with the server's preview listener, a draft
-//     on this server and a static mount load from the listener instead of the
-//     API port (previewListenerUsable).
+//     on this server, a static mount and a fullstack app load from the
+//     listener instead of the API port.
 
 import { mountArtifactPreview } from '../../api';
 import {
@@ -39,7 +39,7 @@ import {
   previewListenerUrl,
 } from '../../lib/draftLinkRules';
 import { setDraftLinks } from '../../../lib/draftLinks';
-import { previewListenerUsable } from '../../../lib/previewListener';
+import { previewListenerPossible, previewListenerUsable } from '../../../lib/previewListener';
 import { inlineHtmlFromApi } from '../../lib/inlineHtmlAssets';
 import { artifactFrameName } from './useArtifactFrameName';
 import { listenerBaseFor } from './listenerBase';
@@ -104,16 +104,19 @@ export const PUBLISHED_FRAME_ALLOW = 'fullscreen; clipboard-write; autoplay';
 /**
  * A failed load. `message` is the sentence to show; `cause` the original
  * error; `stage` where it failed, so a caller can tell a refused draft link
- * (which turns links off: see withdrawDraftLinks) from the rest.
+ * (which turns links off: see withdrawDraftLinks) from the rest. `port` is
+ * the running backend's of a fullstack app that can't show here: the browser
+ * can still open it.
  */
 export class HtmlPreviewError extends Error {
-  constructor(message, { cause = null, stage = '', reason = '' } = {}) {
+  constructor(message, { cause = null, stage = '', reason = '', port = null } = {}) {
     super(message);
     this.name = 'HtmlPreviewError';
     this.cause = cause;
     this.stage = stage;
     // For stage 'published': why the app has no preview (publishedFrameCredential's error).
     this.reason = reason;
+    this.port = port;
   }
 }
 
@@ -324,6 +327,18 @@ async function loadHtmlPreviewSource({
     if (backendRunning === false) {
       throw new HtmlPreviewError(launchError || tr('viewer.backendFailed'), { stage: 'mount' });
     }
+    const backendPort = typeof port === 'number' ? port : null;
+    // The server hands out the app's own host only while its listener runs,
+    // so there is nothing more to ask it.
+    if (previewUrl && previewListenerPossible()) {
+      let page;
+      try {
+        page = previewListenerUrl(previewUrl);
+      } catch (e) {
+        throw new HtmlPreviewError(tr('viewer.proxyUnavailable'), { cause: e, stage: 'preview-link', port: backendPort });
+      }
+      return result({ kind: 'proxy', url: withFlags(page, cacheVersion, withCommentLayer), port: backendPort });
+    }
     if (!proxyUrl) throw new HtmlPreviewError(tr('viewer.proxyUnavailable'), { stage: 'mount' });
     let iframeUrl = proxyUrl;
     try {
@@ -332,12 +347,17 @@ async function loadHtmlPreviewSource({
       if (window.location?.hostname) u.hostname = window.location.hostname;
       iframeUrl = u.toString();
     } catch { /* fall through with the raw URL */ }
+    // A shell that registers frames but grants the proxy none would cancel the
+    // app's every request: only the listener serves apps there.
+    if (host.registersArtifactFrames && !await artifactFrameName(iframeUrl)) {
+      throw new HtmlPreviewError(tr('viewer.proxyUnavailable'), { stage: 'mount', port: backendPort });
+    }
     // The proxy injects the comment marker layer on the same activation flag
     // (preview_proxy.py), baked in at mount time so the src stays stable.
     return result({
       kind: 'proxy',
       url: withFlags(iframeUrl, cacheVersion, withCommentLayer),
-      port: typeof port === 'number' ? port : null,
+      port: backendPort,
     });
   }
   if (!url) throw new HtmlPreviewError(tr('viewer.noMountUrl'), { stage: 'mount' });
