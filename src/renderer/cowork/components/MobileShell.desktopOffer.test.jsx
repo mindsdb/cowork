@@ -27,7 +27,8 @@ const analytics = vi.hoisted(() => ({
 }));
 vi.mock('../lib/analytics', () => analytics);
 
-import MobileShell, { isTextEntry } from './MobileShell';
+import MobileShell from './MobileShell';
+import { isTextEntry } from '../lib/isTextEntry';
 
 const baseProps = { route: 'home', tasks: [], projects: [], scheduled: [], artifacts: [] };
 

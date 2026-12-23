@@ -55,7 +55,7 @@ function syncChanges(changes, content, elements) {
 function buildFrame(content, baseUrl) {
   const token = createFrameToken();
   const document = createHtmlVisualEditorDocument(content, { baseUrl, token });
-  return { key: token, token, ...document };
+  return { key: token, token, source: content, ...document };
 }
 
 export function ArtifactHtmlVisualEditor({
@@ -124,6 +124,7 @@ export function ArtifactHtmlVisualEditor({
     inlinedOriginalsRef.current = inlined.originals;
   });
   const elementRangesRef = useRef(frame?.elements ?? []);
+  const loadedFrameRef = useRef(/** @type {HTMLIFrameElement | null} */ (null));
   // An edit to text a script writes is waiting for the canvas to run it.
   const scriptEditedRef = useRef(false);
   const scriptRebuildTimerRef = useRef(0);
@@ -531,6 +532,14 @@ export function ArtifactHtmlVisualEditor({
             sandbox="allow-scripts"
             className="artifact-html-edit-iframe"
             onLoad={(event) => {
+              // A frame moved in the page loads its srcdoc again, which has
+              // none of the edits made since it was built.
+              const reloaded = loadedFrameRef.current === event.currentTarget;
+              loadedFrameRef.current = event.currentTarget;
+              if (reloaded && visualValueRef.current !== frame.source) {
+                rebuildFrame(visualValueRef.current, { keepPlace: true });
+                return;
+              }
               setReady(true);
               event.currentTarget.contentWindow?.postMessage({
                 source: HTML_VISUAL_EDITOR_PARENT_SOURCE,
