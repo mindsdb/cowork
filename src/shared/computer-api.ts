@@ -282,7 +282,8 @@ export function guardQuestion(call: ApiCall, m: ComputerMap): string | null {
     const q = saveQuestion('Save', m);
     if (q) return q;
   }
-  if (call.tool === 'key' && /^(?:return|enter)$/i.test(String(args.keys ?? '').trim())) {
+  // Return, and cmd/ctrl+Return (a send in many composers), as the server's guard reads them.
+  if (call.tool === 'key' && /^(?:(?:cmd|command|ctrl|control|⌘)\s*\+\s*)?(?:return|enter)$/i.test(String(args.keys ?? '').trim())) {
     const focused = (m.window?.elements ?? []).find((e) => e.focused);
     const title = m.window?.title ?? '';
     const inTerminal = TERMINALS.test(app) || TERMINAL_TITLE.test(title);

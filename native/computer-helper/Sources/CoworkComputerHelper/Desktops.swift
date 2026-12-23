@@ -292,23 +292,12 @@ enum Desktops {
         if before.contains(target.id) && before.count == 1 { return ["ok": true, "via": "here", "from": here.number, "to": target.number, "on": [target.number], "ms": 0] }
         // Held where the person can see it: the window has to be on this desktop.
         guard before.contains(here.id) else { return ["ok": false, "error": "not_on_this_desktop", "from": here.number] }
-        // A held window can't be carried through a full-screen app's Space with ctrl-arrow: Mission Control instead.
-        let row = map.desktops.filter { $0.display == target.display }.sorted { $0.position < $1.position }
-        let (lo, hi) = (min(here.position, target.position), max(here.position, target.position))
-        if row.contains(where: { $0.fullScreen && $0.position > lo && $0.position < hi }) {
-            if !harnessGuard.allows(front: w.pid) { return ["ok": false, "error": "harness_blocked"] }
-            var out = DesktopMake.carryInMissionControl(windowTitle: title.isEmpty ? w.title : title, target: target.id, poster: poster)
-            let after = spaces(of: id)
-            let ok = (out["ok"] as? Bool ?? false) && after.contains(target.id) && !after.contains(here.id)
-            // Then along with it, as a carry by the title bar goes: the person sees where it went.
-            if ok { _ = switchTo(space: target.id, number: target.number, poster: poster) }
-            out["ok"] = ok
-            out["from"] = here.number; out["to"] = target.number; out["ms"] = ms()
-            out["on"] = after.compactMap { map.desktop(id: $0)?.number }.sorted()
-            if !ok && out["error"] == nil { out["error"] = "window_did_not_move" }
-            return out
-        }
-        guard let presses = SpaceCarry.shortcuts(to: target, in: map, hotkeys: hotkeys()) else { return ["ok": false, "error": "no_shortcut", "from": here.number] }
+        guard var presses = SpaceCarry.shortcuts(to: target, in: map, hotkeys: hotkeys()) else { return ["ok": false, "error": "no_shortcut", "from": here.number] }
+        // With a window held, ctrl-arrow passes over a full-screen app's Space (a window can't go there): one press
+        // per desktop on the way, and each waited for (TOOL-11 waited on the full-screen Space and dropped the window).
+        let arrows = presses.first == SpaceKeys.left || presses.first == SpaceKeys.right
+        let path = arrows ? SpaceCarry.heldPath(to: target, in: map) : []
+        if arrows, let dir = presses.first { presses = Array(repeating: dir, count: path.count) }
         guard let node = axWindow(pid: w.pid, id: id, title: title.isEmpty ? w.title : title), let frame = node.frame else { return ["ok": false, "error": "no_such_window"] }
         node.perform(kAXRaiseAction)
         app.activate(options: [])
@@ -336,12 +325,10 @@ enum Desktops {
         for dx in [2.0, 4.0, 6.0] { held = CGPoint(x: at.x + dx, y: at.y); mouse(.leftMouseDragged, held); usleep(40_000) }
         let keys = hotkeys()
         var via = presses.first == SpaceKeys.left || presses.first == SpaceKeys.right ? "ctrl_arrow" : presses.isEmpty ? "here" : "ctrl_n"
-        let line = map.desktops.filter { $0.display == target.display }.sorted { $0.position < $1.position }
-        var position = here.position
-        for p in presses {
+        for (i, p) in presses.enumerated() {
             press(p, keys: keys, poster: poster)
-            let next: Desktop? = p == SpaceKeys.left || p == SpaceKeys.right ? { position += p == SpaceKeys.right ? 1 : -1; return line.first { $0.position == position } }() : target
-            if let next, !waitActive([next.id]) { via = "stuck"; break }
+            let next: Desktop = arrows ? path[i] : target
+            if !waitActive([next.id]) { via = "stuck"; break }
             mouse(.leftMouseDragged, held)
         }
         usleep(200_000)

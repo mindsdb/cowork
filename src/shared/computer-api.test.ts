@@ -206,6 +206,7 @@ describe('Return after typed text asks by default', () => {
     const term = mapOf('Google Chrome', [{ role: 'AXTextArea', title: 'Terminal input', value: '', focused: true, frame: [1, 1, 100, 20] }], new RefTable(), 'demo-box');
     expect(guardQuestion(ret, term)).toBe('Press Return in demo-box? It may send or run it. Say yes to go ahead.');
     expect(guardQuestion(ret, field('AXTextField', 'Reply', [{ role: 'AXButton', title: 'Send', frame: [1, 30, 40, 20] }], 'Acme Team'))).toMatch(/^Press Return/);
+    expect(guardQuestion({ tool: 'key', args: { keys: 'cmd+return' } }, field('AXTextArea', 'Message', [], 'Acme Team'))).toMatch(/^Press Return with "see you at three"/);
   });
   it('lets Return through where it only searches or moves on', () => {
     expect(guardQuestion(ret, field('AXSearchField', 'Search mail'))).toBeNull();

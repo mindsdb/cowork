@@ -175,6 +175,17 @@ public enum SpaceCarry {
         return SpaceKeys.enabled(id, in: hotkeys) ? Array(repeating: id, count: abs(steps)) : nil
     }
 
+    /// The desktops a held window passes through on the way to `target` by ctrl-arrow, the target last: a full-screen
+    /// app's Space is passed over (a window can't go there), so each press lands on the next plain desktop.
+    public static func heldPath(to target: Desktop, in map: SpaceMap) -> [Desktop] {
+        guard let here = map.current, here.display == target.display, here.id != target.id else { return [] }
+        let line = map.desktops.filter { $0.display == here.display && !$0.fullScreen }
+        let between = target.position > here.position
+            ? line.filter { $0.position > here.position && $0.position <= target.position }.sorted { $0.position < $1.position }
+            : line.filter { $0.position < here.position && $0.position >= target.position }.sorted { $0.position > $1.position }
+        return between
+    }
+
     /// Where to hold a window: points along its title bar (top-left origin, the
     /// band below the top edge), clear of the traffic lights at the left, the
     /// middle first, then outwards. Each is tried until one hits the window's own

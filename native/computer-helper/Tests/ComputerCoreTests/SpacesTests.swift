@@ -167,3 +167,13 @@ private let managed: [[String: Any]] = [
     #expect(WindowIdentity.same(focusedNumber: nil, targetNumber: 7, focusedTitle: "Docs - Example Browser", targetTitle: "Docs", focusedFrame: nil, targetFrame: b) == true)
     #expect(WindowIdentity.same(focusedNumber: nil, targetNumber: 7, focusedTitle: nil, targetTitle: "", focusedFrame: nil, targetFrame: b) == nil)
 }
+
+@Test func aHeldWindowPassesOverAFullScreenSpace() {
+    // Desktop 2 (id 3) to desktop 4 (id 12), past a full-screen app's Space (id 9): one press lands on 12.
+    let map = SpaceMap.parse(managed, active: 3)
+    #expect(SpaceCarry.heldPath(to: map.desktop(id: 12)!, in: map).map(\.id) == [12])
+    #expect(SpaceCarry.heldPath(to: map.desktop(id: 1)!, in: map).map(\.id) == [1])
+    let fromFirst = SpaceMap.parse(managed, active: 1)
+    #expect(SpaceCarry.heldPath(to: fromFirst.desktop(id: 12)!, in: fromFirst).map(\.id) == [3, 12])
+    #expect(SpaceCarry.heldPath(to: map.desktop(id: 3)!, in: map).isEmpty)
+}
