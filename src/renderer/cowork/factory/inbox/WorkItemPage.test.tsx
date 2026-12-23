@@ -34,6 +34,7 @@ import type { AddedBlock } from './workItemView';
 vi.mock('../../api', () => ({ authFetch: vi.fn(), submitAnswer: vi.fn(), fetchFactoryProjectConnections: vi.fn(() => new Promise(() => {})),
   BASE: 'http://localhost/api/v1' }));
 import { authFetch } from '../../api';
+import { versionListOf } from '../library/versionListFixtures';
 vi.mock('../../lib/clipboard', () => ({ copyText: vi.fn() }));
 vi.mock('./useWorkItemReads', () => ({ useWorkItemPages: vi.fn(), useDescriptionChanges: vi.fn() }));
 vi.mock('./useWorkItemHistory', () => ({ useWorkItemHistory: vi.fn() }));
@@ -765,7 +766,7 @@ describe("the work item page in Linear's layout", () => {
       noteReads.push(number ? 'version ' + number : list ? 'versions' : 'page');
       const head = stored[stored.length - 1];
       const answer = number ? stored[Number(number) - 1]
-        : list ? { versions: stored.map(({ body_markdown: _body, ...listed }) => listed).reverse() }
+        : list ? versionListOf(stored.map(({ body_markdown: _body, ...listed }) => listed).reverse())
         : { ...finding, page_id: 'note', kind: 'note', title: 'Add retry to the sync job', head_version: head.version, version: head.version,
           body_markdown: head.body_markdown, file_state: 'ok' };
       return new Response(JSON.stringify(answer));
@@ -841,7 +842,7 @@ describe("the work item page in Linear's layout", () => {
       if (!path) return new Promise<Response>(() => {});
       libraryReads.push(number ? 'version ' + number : list ? 'versions' : 'page');
       const { body_markdown: body, ...listed } = stored;
-      const answer = number ? stored : list ? { versions: [listed] }
+      const answer = number ? stored : list ? versionListOf([listed])
         : { ...finding, page_id: 'note', kind: 'note', title: 'Add retry to the sync job', head_version: 1, version: 1, body_markdown: body, file_state: 'ok' };
       return new Response(JSON.stringify(answer));
     });
@@ -1224,7 +1225,7 @@ describe("the work item page's Description", () => {
         return json({ page_id: NOTE, version: bodies.length, concurrent_with: null }, 201);
       }
       if (number) return json({ ...version(Number(number)), body_markdown: bodies[Number(number) - 1] });
-      if (list) return json({ versions: bodies.map((_, index) => version(index + 1)).reverse() });
+      if (list) return json(versionListOf(bodies.map((_, index) => version(index + 1)).reverse()));
       return json({ ...page, head_version: bodies.length, version: bodies.length, body_markdown: bodies.at(-1), file_state: 'ok' });
     });
     return { saves };

@@ -11,6 +11,7 @@ import { clearPageDraft, flushPageDrafts, readPageDraft } from './pageDraft';
 import type { PageActor, PageFileState, PageSave, PageSummary, PageVersion } from './pages';
 import { emptyTrayAnswer } from './trayFixtures';
 import { settledPageSaves } from './usePageSave';
+import { versionListOf } from './versionListFixtures';
 
 vi.mock('../../api', async importOriginal => ({
   ...await importOriginal<typeof import('../../api')>(),
@@ -113,7 +114,7 @@ function sidecar(page: PageSummary, bodies: string[], fileState: PageFileState =
     }
     if (list) {
       reads.list += 1;
-      return json({ versions: versions.map(listed).reverse() });
+      return json(versionListOf(versions.map(listed).reverse()));
     }
     reads.page += 1;
     const answer = () => json({

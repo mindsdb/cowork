@@ -22,7 +22,7 @@ import {
   type PageActor, type PageDetail, type ProjectImage,
   type PageFileState, type PageRestore,
   type PageAction, type PageActionRequest, type PageActionTarget, type PageActionResult, type PageReminder, type PageSave,
-  type PageList, type PageSummary, type PageVersion, type PageVersionList, type PageWriteResult, type WatcherStopped, type WrittenVersion,
+  type PageList, type PageSummary, type PageVersion, type PageVersionList, type PageVersionRun, type PageWriteResult, type WatcherStopped, type WrittenVersion,
   type FolderLevel, type FolderNode,
 } from './pages';
 import { saveFailure, type SaveFailure } from './usePageSave';
@@ -58,7 +58,10 @@ const FOLDER_LEVEL_FIELDS = {
 const FOLDER_NODE_FIELDS = { name: true, path: true, total: true, unread: true } satisfies Record<keyof FolderNode, true>;
 const WATCHER_STOP_FIELDS = { entries: true, largest_folder: true } satisfies Record<keyof WatcherStopped, true>;
 /* The list route's answer, the restore route's body and the save route's body. */
-const VERSION_LIST_FIELDS = { versions: true } satisfies Record<keyof PageVersionList, true>;
+const VERSION_LIST_FIELDS = { versions: true, runs: true } satisfies Record<keyof PageVersionList, true>;
+const VERSION_RUN_FIELDS = {
+  first_version: true, last_version: true, base_version: true,
+} satisfies Record<keyof PageVersionRun, true>;
 const RESTORE_FIELDS = { base_version: true, restore_id: true } satisfies Record<keyof PageRestore, true>;
 const SAVE_FIELDS = {
   base_version: true, body_markdown: true, save_id: true, summary: true,
@@ -103,6 +106,7 @@ interface SidecarContract {
   page_write_result_fields: string[];
   page_actor_fields: string[];
   page_version_list_fields: string[];
+  page_version_run_fields: string[];
   page_restore_fields: string[];
   analysis_kinds: string[];
   page_save_fields: string[];
@@ -372,6 +376,7 @@ print(json.dumps({
     "page_write_result_fields": sorted(contracts.PageWriteResult.model_fields),
     "page_actor_fields": sorted(contracts.PageActor.model_fields),
     "page_version_list_fields": sorted(routes.PageVersionList.model_fields),
+    "page_version_run_fields": sorted(contracts.PageVersionRun.model_fields),
     "page_restore_fields": sorted(routes.PageRestore.model_fields),
     "analysis_kinds": sorted(contracts.ANALYSIS_KINDS),
     "page_save_fields": sorted(routes.PageSave.model_fields),
@@ -511,6 +516,7 @@ it.skipIf(!sidecar)('mirrors the paired sidecar\'s anchor limits, report.written
   expect(contract.page_write_result_fields).toEqual(Object.keys(WRITE_RESULT_FIELDS).sort());
   expect(contract.page_actor_fields).toEqual(Object.keys(ACTOR_FIELDS).sort());
   expect(contract.page_version_list_fields).toEqual(Object.keys(VERSION_LIST_FIELDS).sort());
+  expect(contract.page_version_run_fields).toEqual(Object.keys(VERSION_RUN_FIELDS).sort());
   expect(contract.page_restore_fields).toEqual(Object.keys(RESTORE_FIELDS).sort());
   expect(contract.analysis_kinds).toEqual([...ANALYSIS_KINDS].sort());
   expect(contract.page_save_fields).toEqual(Object.keys(SAVE_FIELDS).sort());

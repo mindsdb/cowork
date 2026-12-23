@@ -262,6 +262,8 @@
 /* Activity: who saved each of the latest versions, what it did, and when. */
 .library-activity {
   display: grid;
+  /* A long line cuts off with an ellipsis, so its time stays in the card. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   margin: 0;
   padding: 0;
