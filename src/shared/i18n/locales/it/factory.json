@@ -14,6 +14,13 @@
     "message": "Messaggio"
   },
   "harnessMenu": {
+    "signedIn": "Accesso effettuato",
+    "signedOut": "Accesso non effettuato",
+    "cannotCheck": "Impossibile verificare lo stato di accesso",
+    "signIn": "Accedi",
+    "checking": "Verifica dell’accesso…",
+    "signInFailed": "Accesso non completato. Riprova.",
+    "signInTo": "Accedi a {harness}",
     "whoRuns": "Chi esegue {agent}",
     "chatAgent": "questa chat",
     "claude": "Claude",
@@ -493,6 +500,7 @@
       "question": "Domanda",
       "plan_review": "Approvazione del piano",
       "next_agent": "Agente successivo",
+      "skill_stop": "Approvazione del passaggio",
       "sign_off": "Benestare",
       "reaches_people": "Visibile ad altre persone",
       "repository_add": "Repository",
@@ -1113,6 +1121,9 @@
     },
     "continue": {
       "label": "Continua {agent}",
+      "skillHead": "Hai approvato questo passaggio alle {time}. {agent} è ancora inattivo.",
+      "skillLine": "Continua indica a {agent} di riprendere la stessa fase.",
+      "skillNotDue": "{agent} ha già superato questo passaggio.",
       "head": "Hai dato il benestare ({time}) e {agent} non ha ancora iniziato il turno successivo.",
       "line": "Continua invia a {agent} la riga che invia un benestare, così inizia il turno successivo.",
       "button": "Continua",

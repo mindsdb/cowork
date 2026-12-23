@@ -18,7 +18,7 @@ export function StepsCard({ rows }: { rows: StepRow[] }) {
   if (!rows.length) return <p className="factory-wi-empty">{t('workItemPage.steps.none')}</p>;
   return <ul className="factory-wi-steps">
     {rows.map(row => {
-      const step = row.step ? t('steps.' + row.step, { defaultValue: stepWords(row.step) }) : null;
+      const step = row.step ? row.label ?? t('steps.' + row.step, { defaultValue: stepWords(row.step) }) : null;
       const label = row.state === 'done' ? t('workItemPage.steps.done')
         : row.state === 'not_started' ? t('workItemPage.steps.notStarted')
           : row.state === 'waiting' ? (step ? t('workItemPage.steps.waitsOnYouStep', { step }) : t('workItemPage.steps.waitsOnYou'))

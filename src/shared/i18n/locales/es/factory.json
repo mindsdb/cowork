@@ -14,6 +14,13 @@
     "message": "Mensaje"
   },
   "harnessMenu": {
+    "signedIn": "Sesión iniciada",
+    "signedOut": "Sin sesión iniciada",
+    "cannotCheck": "No se puede comprobar el inicio de sesión",
+    "signIn": "Iniciar sesión",
+    "checking": "Comprobando el inicio de sesión…",
+    "signInFailed": "No se completó el inicio de sesión. Vuelve a intentarlo.",
+    "signInTo": "Iniciar sesión en {harness}",
     "whoRuns": "Quién ejecuta {agent}",
     "chatAgent": "este chat",
     "claude": "Claude",
@@ -493,6 +500,7 @@
       "question": "Pregunta",
       "plan_review": "Aprobación del plan",
       "next_agent": "Siguiente agente",
+      "skill_stop": "Aprobación del paso",
       "sign_off": "Visto bueno",
       "reaches_people": "Llega a otras personas",
       "repository_add": "Repositorio",
@@ -1113,6 +1121,9 @@
     },
     "continue": {
       "label": "Continuar {agent}",
+      "skillHead": "Aprobaste este paso a las {time}. {agent} sigue inactivo.",
+      "skillLine": "Continuar indica a {agent} que reanude la misma etapa.",
+      "skillNotDue": "{agent} ya ha pasado de este paso.",
       "head": "Diste el visto bueno ({time}) y {agent} aún no ha empezado su siguiente turno.",
       "line": "Continuar envía a {agent} la línea que envía un visto bueno, para que empiece su siguiente turno.",
       "button": "Continuar",

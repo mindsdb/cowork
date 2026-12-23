@@ -26,6 +26,8 @@
     "cycleBody": "{chain}. Corrigez l’une de ces compétences dans la bibliothèque, puis réessayez.",
     "openLibrary": "Ouvrir la bibliothèque de compétences",
     "checkFailed": "Impossible de vérifier les compétences pour ce démarrage",
+    "skill_step_invalid": "{name} contient une déclaration d’étape non valide.",
+    "skill_step_reserved": "{name} conserve l’étape Factory {parent}.",
     "skill_disabled": "{parent} : {name} est désactivée dans ce projet.",
     "skill_depth": "{parent} : {name} se trouve à plus de quatre niveaux et ne sera pas chargée.",
     "skill_entry_budget": "L’entrée de catalogue de {name} dépasse 1 536 caractères. L’environnement peut raccourcir sa description.",

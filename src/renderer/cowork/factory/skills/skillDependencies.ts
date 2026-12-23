@@ -39,7 +39,7 @@ export function parseSkillPreview(value: unknown): FactorySkillPreview {
     skills: list(data.skills, node => ({ ...pin(node), version: nullableText(record(node).version), requires: list(record(node).requires, text) })),
     warnings: list(data.warnings, value => {
       const warning = record(value);
-      return { code: oneOf(['skill_disabled', 'skill_depth', 'skill_entry_budget', 'skill_catalog_budget'] as const, warning.code),
+      return { code: oneOf(['skill_disabled', 'skill_depth', 'skill_entry_budget', 'skill_catalog_budget', 'skill_step_invalid', 'skill_step_reserved'] as const, warning.code),
         name: text(warning.name), parent: nullableText(warning.parent) };
     }),
     refusal: refusal && { code: oneOf(['skill_missing', 'skill_cycle'] as const, refusal.code),

@@ -8,6 +8,10 @@ const electron = vi.hoisted(() => ({
 const revealServerLog = vi.hoisted(() => vi.fn(async () => {}));
 const readFactoryCliVersions = vi.hoisted(() => vi.fn());
 const readCodexBundledModels = vi.hoisted(() => vi.fn());
+const personalSignIn = vi.hoisted(() => ({
+  readPersonalHarnessSignIn: vi.fn(async () => 'signed_out'),
+  openPersonalHarnessSignIn: vi.fn(async () => true),
+}));
 
 vi.mock('electron', () => ({
   app: { quit: electron.quit },
@@ -16,6 +20,7 @@ vi.mock('electron', () => ({
 vi.mock('./server-log-reveal', () => ({ revealServerLog }));
 vi.mock('./cli-versions', () => ({ readFactoryCliVersions }));
 vi.mock('./codex-models', () => ({ readCodexBundledModels }));
+vi.mock('./personal-harness-sign-in', () => personalSignIn);
 /* The Records handlers' real dependencies read the signed-in session and the
    running sidecar; these tests pass their own. */
 vi.mock('../server-process', () => ({ canEditFactoryStore: vi.fn(), factoryEditScope: vi.fn(), noOtherServerLeft: vi.fn() }));
@@ -146,6 +151,24 @@ describe('registerFactoryHealthIpc', () => {
     expect(() => ask(gone.mainFrame)).toThrow('refused');
 
     expect(readFactoryCliVersions).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [IPC.FACTORY_PERSONAL_SIGN_IN_STATUS, 'readPersonalHarnessSignIn', 'signed_out'],
+    [IPC.FACTORY_PERSONAL_SIGN_IN_OPEN, 'openPersonalHarnessSignIn', true],
+  ] as const)('accepts only personal harnesses from the main frame on %s', async (channel, method, answer) => {
+    const { window, mainFrame } = mainWindowWithFrames();
+    registerFactoryHealthIpc(() => window);
+    const call = electron.handlers.get(channel)!;
+    expect(() => call({ senderFrame: null }, 'claudeOwn')).toThrow('refused');
+    expect(() => call({ senderFrame: {} }, 'codexOwn')).toThrow('refused');
+    expect(() => call({ senderFrame: mainFrame }, 'codexMindsHub')).toThrow('refused');
+    expect(() => call({ senderFrame: mainFrame }, { path: 'codexOwn' })).toThrow('refused');
+    expect(personalSignIn[method]).not.toHaveBeenCalled();
+
+    await expect(call({ senderFrame: mainFrame }, 'claudeOwn')).resolves.toBe(answer);
+    await expect(call({ senderFrame: mainFrame }, 'codexOwn')).resolves.toBe(answer);
+    expect(personalSignIn[method].mock.calls).toEqual([['claudeOwn'], ['codexOwn']]);
   });
 
   it("answers the main window's main frame with a fresh read of Codex's bundled models, and refuses any other frame", async () => {

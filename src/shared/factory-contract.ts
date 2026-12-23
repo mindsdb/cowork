@@ -1750,10 +1750,17 @@ export const CONTINUE_ON_ITS_WAY = 'continue_on_its_way';
    MindsHub key, which a later try can get past. */
 export const CONTINUE_UNAVAILABLE = 'continue_unavailable';
 
+export interface StageStepDefinition {
+  readonly id: string;
+  /** Null for a built-in label translated by the desktop. */
+  readonly label: string | null;
+  readonly kind: 'work' | 'stop';
+}
+
 /* Mirrored in cowork-server's cowork/factory/contract.py: which line
    Continue carries, a Sign off's, or the approval or Keep planning of a
    Codex tab writer's plan. */
-export const CONTINUE_LINES = ['sign_off', 'plan_approved', 'keep_planning'] as const;
+export const CONTINUE_LINES = ['sign_off', 'skill_stop', 'plan_approved', 'keep_planning'] as const;
 export type ContinueLine = (typeof CONTINUE_LINES)[number];
 
 /* The answer of a GET to SESSION_CONTINUE_PATH: whether Continue is due, and
@@ -1977,6 +1984,7 @@ export const FACTORY_SKILL_LAYERS_PATH = '/api/v1/factory/skill-layers';
    cowork/factory/api_markers. */
 export const SKILL_LAYERS_MARKER = 'skill-layers';
 export const SKILL_DEPENDENCIES_MARKER = 'skill-dependencies';
+export const SKILL_STAGE_STEPS_MARKER = 'skill-stage-steps';
 export const FACTORY_SKILL_DEPENDENCIES_PATH = '/api/v1/factory/skill-dependencies';
 export const FACTORY_SESSION_SKILLS_PATH = '/api/v1/factory/sessions/{session_id}/skills';
 export const FACTORY_SESSION_SKILL_FILES_PATH = '/api/v1/factory/sessions/{session_id}/skill-files';
@@ -2001,7 +2009,7 @@ export interface FactorySkillPreview {
     readonly requires: readonly string[];
   })[];
   readonly warnings: readonly {
-    readonly code: 'skill_disabled' | 'skill_depth' | 'skill_entry_budget' | 'skill_catalog_budget';
+    readonly code: 'skill_disabled' | 'skill_depth' | 'skill_entry_budget' | 'skill_catalog_budget' | 'skill_step_invalid' | 'skill_step_reserved';
     readonly name: string;
     readonly parent: string | null;
   }[];
@@ -4003,7 +4011,7 @@ export type SignOffRefusalCode = (typeof SIGN_OFF_REFUSALS)[number];
    `newLine.<code>`. */
 export const INBOX_NEW_LINE_CODES = [
   'ask.permission.command', 'ask.permission.file_write', 'ask.permission.network', 'ask.permission.tool',
-  'ask.question', 'ask.plan_review', 'ask.next_agent', 'ask.next_agent_final', 'ask.next_agent_ended', 'ask.next_agent_sent_back', 'ask.sign_off', 'ask.reaches_people',
+  'ask.question', 'ask.plan_review', 'ask.next_agent', 'ask.next_agent_final', 'ask.next_agent_ended', 'ask.next_agent_sent_back', 'ask.sign_off', 'ask.skill_stop', 'ask.reaches_people',
   'ask.draft_pr', 'ask.linear_ticket', 'ask.linear_sub_issues', 'ask.linear_update',
   'trust_pending', 'setup_pending', 'waiting', 'report.findings', 'report.plan', 'report.answer',
   'pr.opened', 'pr.merged', 'pr.closed', 'ci.failing', 'ci.passing_again', 'part.done', 'part.failed',
