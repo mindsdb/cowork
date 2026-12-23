@@ -149,7 +149,7 @@ describe("Before Build starts in a sign-off's picks menu", () => {
     render(card());
     const menu = await openMenu();
     await userEvent.click(menu.getByRole('radio', { name: 'Codex · your sign-in' }));
-    expect(await menu.findByText('Build asks before it runs anything outside its sandbox, and its asks come to the Inbox.')).toBeVisible();
+    expect(await menu.findByText('Build asks before it runs anything outside its sandbox, except what your own Codex rules allow. Its asks come to the Inbox.')).toBeVisible();
     expect(menu.queryByRole('button', { name: 'Ask in the Inbox for this agent' })).toBeNull();
     await userEvent.keyboard('{Escape}');
     await userEvent.click(primary());

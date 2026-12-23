@@ -286,8 +286,9 @@ export interface HostedAgentInfo {
      offers no trust to pick. */
   readonly hooksNotListed?: boolean;
   /* A Codex tab whose folder holds no Cowork rules (codex-rules.ts), as a
-     Project's own folder: Codex asks before no git push or GitHub write
-     there, so the trust line promises none. */
+     Project's own folder: Codex's sandbox and the user's own Codex rules
+     decide whether a plain `git push` or `gh` write asks there, and the trust
+     line says so. A Linear or GitHub server's tools still ask there. */
   readonly noWriteAsks?: boolean;
   /* A trust step desktop main opened in place of a restore's or Resume's
      `codex resume`: its Start again resumes the conversation, and no start

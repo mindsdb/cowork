@@ -4,6 +4,7 @@
  *
  *   [-m <model>] [-c model_reasoning_effort="<level>"]
  *   [--sandbox <mode> | -c default_permissions="<profile>"] [--ask-for-approval on-request]   (ask first)
+ *   [-c sandbox_workspace_write.network_access=false]                 (beside --sandbox workspace-write)
  *   [-c sandbox_workspace_write.writable_roots=["<dir>", ...]]        (beside --sandbox: folderArgs())
  *   -c approvals_reviewer="user"
  *   -c apps._default.approvals_reviewer="user"
@@ -186,7 +187,9 @@ export interface CodexSessionInput {
      the session's folders, or null when `askFirst` passes no --sandbox and
      so the launch passes no folder. */
   readonly ownRoots: readonly string[] | null;
-  /* codexAskFirstArgs() for an agent the user asked to ask first, else none. */
+  /* codexAskFirstArgs() for an agent whose go recorded ask_first, as every
+     new Codex go does. None for an agent an older go started without it,
+     when a restore or a Resume brings it back. */
   readonly askFirst: readonly string[];
 }
 

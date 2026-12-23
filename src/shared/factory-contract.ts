@@ -4848,7 +4848,8 @@ export interface FactoryStartPick {
       cowork-server's cowork/factory/first_start.py (FactoryStartPick). */
   readonly ask_first?: boolean;
   /** The Code Project's mode the next-agent ask showed, sent for an engine
-      pick only, so the go refuses when the Project's mode changed since. */
+      pick only, so the go refuses when the Project changed to or from Read only
+      since. */
   readonly engine_permission_mode?: EnginePermissionMode | null;
 }
 
