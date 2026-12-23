@@ -442,7 +442,6 @@ export default function MobileShell({
             >
               <span className="mshell-row__text">
                 <span className="mshell-row__primary">{t('mobile.chat')}</span>
-                <span className="mshell-row__secondary">{t('mobile.chatSubtitle')}</span>
               </span>
               <span className="mshell-row__chev">{Ico.chevronRight(14)}</span>
             </button>

@@ -716,7 +716,6 @@
     "limitTitle": "The last run stopped at a limit",
     "limitNote": "Some of its work may be done. Review the run before running it again.",
     "waitingTitle": "The last run needs your answer",
-    "waitingNote": "Open the conversation to reply.",
     "approvalTitle": "The last run’s changes weren’t approved",
     "failedTitle": "The last run failed",
     "resume": "Resume",
@@ -808,7 +807,6 @@
     "saveChanges": "Save changes",
     "schedule": "Schedule",
     "sendToTeams": "Send results to my Teams chat",
-    "sendToTeamsHint": "Each completed run's answer goes to your personal chat with {agent} in Teams.",
     "sendToTeamsNotConnected": "Teams isn't connected, so results aren't sent. Connect Microsoft Teams (Bot) in Connect Apps and Data."
   },
   "scheduledView": {

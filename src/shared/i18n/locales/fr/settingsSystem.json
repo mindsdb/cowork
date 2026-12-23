@@ -6,7 +6,6 @@
     },
     "currentVersion": {
       "title": "Version actuelle",
-      "subtitle": "La version en cours d’exécution. Les mises à jour du serveur et de l’interface s’appliquent automatiquement au lancement ; les composants sous-jacents sont affichés dans les détails.",
       "releaseWeek": "Semaine de version {range}",
       "outOfSyncHint": "Les composants sous-jacents s’étalent sur {days} jours : l’un d’eux est en retard. Voir les détails.",
       "outOfSync": "⚠ désynchronisé",

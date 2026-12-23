@@ -9,7 +9,6 @@
     "ariaLabel": "审查更改",
     "closeAriaLabel": "关闭审查面板",
     "resizeAriaLabel": "调整审查面板大小",
-    "eyebrow": "任务输出",
     "title": "审查更改",
     "tabsAriaLabel": "审查分区",
     "tabs": {
@@ -28,7 +27,6 @@
       "description": "智能体工作时，文件更改会汇总到这里。"
     },
     "deliver": {
-      "heading": "交付此任务",
       "project": "项目",
       "branch": "分支",
       "openOriginalFolder": "打开原始文件夹",
@@ -61,7 +59,6 @@
       "title": "应用到本地",
       "tooltip": "将审查后的更改复制回原始文件夹",
       "applied": "已应用",
-      "appliedNotice": "这些审查后的更改已应用到源文件夹。",
       "nothingToApply": "此任务已直接在所选文件夹中工作，无需应用。"
     },
     "git": {
@@ -122,7 +119,6 @@
     "ariaLabel": "任务文件",
     "closeAriaLabel": "关闭文件面板",
     "resizeAriaLabel": "调整文件面板大小",
-    "eyebrow": "任务上下文",
     "title": "文件",
     "folderMenuAriaLabel": "项目文件夹",
     "resourceAriaLabel": "资源：{name}",
@@ -158,7 +154,6 @@
   "previewPanel": {
     "ariaLabel": "实时预览",
     "closeAriaLabel": "关闭预览",
-    "eyebrow": "项目操作",
     "title": "预览",
     "reloadAriaLabel": "重新加载预览",
     "openInBrowserAriaLabel": "在浏览器中打开预览",
@@ -524,12 +519,10 @@
       "description": "允许命令无需询问即可访问任何网站。"
     },
     "webSearch": {
-      "title": "网页搜索",
-      "description": "允许编码智能体在需要时搜索网页。"
+      "title": "网页搜索"
     },
     "folders": {
       "title": "其他文件夹",
-      "description": "允许此任务跨相关的本地文件夹工作。",
       "add": "添加文件夹",
       "removeAriaLabel": "移除其他文件夹 {path}"
     },
@@ -679,9 +672,7 @@
       "sourceDetails": "来源详情",
       "sourceUnavailable": "来源不可用，打开以查看详情。",
       "noItemsMatch": "没有与此搜索匹配的项目。",
-      "noSharedItems": "未找到共享内容。",
-      "personalDescription": "可在代码模式中使用的个人技能",
-      "builtInDescription": "由 MindsHub 维护的工程技能"
+      "noSharedItems": "未找到共享内容。"
     },
     "errors": {
       "updateProjects": "无法更新项目技能。",
@@ -771,11 +762,6 @@
       "included": "已包含 {count} 个",
       "none": "没有可用的代码技能"
     },
-    "footer": {
-      "selected": "已为此项目选择 {count} 个",
-      "maintained": "{count, plural, other {已自动包含 # 个维护技能}}",
-      "default": "选择每个任务都应获得的指南"
-    },
     "loadingEngineering": "正在加载工程技能…",
     "search": "搜索代码技能",
     "loading": "正在加载技能…",
@@ -788,10 +774,6 @@
     "title": "连接器",
     "subtitle": "只需连接一次开发者工具，即可将其添加到任意代码项目。",
     "ariaLabel": "代码连接器",
-    "providers": {
-      "github": "从议题开始，创建草稿拉取请求，并跟踪审查和检查。",
-      "linear": "从 Linear 议题开始，并将进展同步回议题。"
-    },
     "usage": {
       "none": "未被任何项目使用",
       "used": "{count, plural, other {已被 # 个项目使用}}"
@@ -1121,7 +1103,6 @@
     "branchExists": "该分支已存在。请为任务分支另取一个名称。",
     "remoteCheckFailed": "无法检查远程分支。",
     "retryApply": "{message}再次应用以重试。",
-    "newTask": "新建任务",
     "title": "仓库和文件夹",
     "remoteNotice": "选择这台电脑才能设置任务分支和包含本地更改。资源选择在任何电脑上都可用。",
     "branchLabel": "此任务的新分支",
@@ -1145,7 +1126,6 @@
     "refresh": "刷新",
     "localChanges": "本地更改",
     "committedTitle": "从已提交的代码开始",
-    "committedHint": "本地更改保留在这台电脑上。",
     "includeTitle": "包含我的本地更改",
     "includeHint": "将其复制到此任务中，原始文件保持不变。",
     "count": "{repositories, plural, other {# 个仓库}} · {folders, plural, other {# 个文件夹}}",
@@ -1402,13 +1382,11 @@
     "removeAriaLabel": "移除排队的第 {position} 条指令"
   },
   "mentionMenu": {
-    "ariaLabel": "任务文件",
-    "label": "此任务中的文件和文件夹"
+    "ariaLabel": "任务文件"
   },
   "composerAddMenu": {
     "ariaLabel": "添加",
     "triggerAriaLabel": "添加到提示词",
-    "heading": "添加",
     "planMode": "规划模式",
     "planUnavailable": "当前轮次结束后可用",
     "files": "文件和文件夹",

@@ -313,7 +313,7 @@ function UploadSkillModal({ open, onClose, onSaved, onError, canShare = false })
 
   return (
     <Modal open={open} onClose={onClose} width="min(549px, 92vw)" labelledBy="upload-skill-title" dismissible={!busy}>
-      <ModalHeader id="upload-skill-title" title={t('skills.upload.title')} subtitle={t('skills.upload.subtitle')} onClose={onClose} />
+      <ModalHeader id="upload-skill-title" title={t('skills.upload.title')} onClose={onClose} />
       <ModalBody padding="20px">
         <div className="flex flex-col gap-4">
 

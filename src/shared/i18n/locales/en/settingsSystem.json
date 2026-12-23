@@ -6,7 +6,6 @@
     },
     "currentVersion": {
       "title": "Current version",
-      "subtitle": "The version currently running. Server and UI updates are applied automatically at launch; components under the hood are shown in details.",
       "releaseWeek": "Release week {range}",
       "outOfSyncHint": "Underlying components span {days} days — a component is lagging. See details.",
       "outOfSync": "⚠ out of sync",

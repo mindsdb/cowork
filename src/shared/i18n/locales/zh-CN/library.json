@@ -138,7 +138,6 @@
     "shareCreateFailed": "技能已创建，但无法分享：{reason}。你可以从技能菜单中分享它。",
     "editTitle": "编辑技能",
     "addTitle": "添加技能",
-    "subtitle": "为技能填写名称、描述和说明。",
     "ownSharedChangeNote": "此技能已分享，你的更改会在分享对象下次获得回答时生效。",
     "label": "名称",
     "description": "描述",
@@ -181,7 +180,6 @@
     "upload": {
       "failed": "无法上传技能。",
       "title": "上传技能文件",
-      "subtitle": "上传 .md 或 .skill 文件以导入技能。",
       "sizeKb": "{size} KB",
       "dropHint": "拖放文件或点击上传",
       "requirements": "文件要求",
@@ -278,7 +276,6 @@
     "secretSaved": "•••••••• 已保存",
     "sharepoint": {
       "title": "密钥和站点",
-      "intro": "更改此连接可读取的应用密钥或站点。{product} 会在保存前向 Microsoft 验证密钥。",
       "edit": "编辑密钥和站点"
     },
     "toolAccess": {
@@ -568,8 +565,7 @@
     "formCrashed": "表单面板出错：",
     "theProvider": "提供商",
     "hero": {
-      "authorize": "使用 {provider} 授权",
-      "helper": "在浏览器中打开 {provider} 授权 — 一键即可完成连接。"
+      "authorize": "使用 {provider} 授权"
     },
     "howToLink": "如何操作？",
     "pending": {
@@ -703,9 +699,7 @@
     "title": "添加 MCP 服务器",
     "subtitle": "当服务器要求登录时，你会在它自己的登录页面上登录。",
     "name": "名称",
-    "nameHelp": "此连接在 Anton 中显示的名称。",
     "url": "服务器 URL",
-    "urlHelp": "服务器的 https 地址。",
     "advanced": "高级",
     "clientId": "客户端 ID",
     "clientIdHelp": "仅适用于不会自行注册应用的服务器。",

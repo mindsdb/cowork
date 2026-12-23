@@ -1585,11 +1585,6 @@ export default function Composer({
                         className="menu-connectors-accordion__scroll"
                         inert={!connectorsOpen || undefined}
                       >
-                        {connectors.length > 0 && (
-                          <div className="pt-1.5 px-3.5 pb-1 text-xs text-ink-4 leading-normal">
-                            {t('composer.menu.connectorsHint')}
-                          </div>
-                        )}
                         {connectors.length === 0 ? (
                           <div className="py-2 px-3.5 text-sm text-ink-3">
                             {noConnectorsBefore}

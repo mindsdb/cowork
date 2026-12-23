@@ -367,18 +367,6 @@ describe('HomeView own-work mode', () => {
 
     await new Promise((r) => setTimeout(r, 30));
     expect(screen.getByRole('textbox')).toHaveValue('');
-    expect(screen.queryByText(/Edit this prompt/)).not.toBeInTheDocument();
-  });
-
-  it('retires the console example hint when the row opens the mode', async () => {
-    captureConsoleHandoff({ search: '?from=console&mode=games&sample=classic-snake-game', pathname: '/', hash: '' });
-    const { rerender } = render(<Home onSend={vi.fn()} request={0} />);
-    expect(await screen.findByText(/Edit this prompt/)).toBeInTheDocument();
-
-    rerender(<Home onSend={vi.fn()} request={2} />);
-
-    await screen.findByText('What should Cowork work on?');
-    expect(screen.queryByText(/Edit this prompt/)).not.toBeInTheDocument();
   });
 
   it('moves between kinds of work with the arrow keys', async () => {

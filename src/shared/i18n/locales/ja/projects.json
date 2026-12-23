@@ -716,7 +716,6 @@
     "limitTitle": "前回の実行は上限に達して停止しました",
     "limitNote": "作業の一部は完了している可能性があります。再実行する前に実行内容を確認してください。",
     "waitingTitle": "前回の実行で回答が必要です",
-    "waitingNote": "会話を開いて返信してください。",
     "approvalTitle": "前回の実行の変更は承認されませんでした",
     "failedTitle": "前回の実行に失敗しました",
     "resume": "再開",
@@ -808,7 +807,6 @@
     "saveChanges": "変更を保存",
     "schedule": "スケジュール",
     "sendToTeams": "結果を自分の Teams チャットに送信",
-    "sendToTeamsHint": "完了した各実行の回答が、Teams の {agent} との個人チャットに届きます。",
     "sendToTeamsNotConnected": "Teams が接続されていないため、結果は送信されません。「アプリとデータを接続」で Microsoft Teams (Bot) を接続してください。"
   },
   "scheduledView": {

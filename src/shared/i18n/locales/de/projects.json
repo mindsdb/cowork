@@ -716,7 +716,6 @@
     "limitTitle": "Die letzte Ausführung wurde an einem Limit gestoppt",
     "limitNote": "Ein Teil der Arbeit ist möglicherweise erledigt. Prüfen Sie die Ausführung, bevor Sie sie wiederholen.",
     "waitingTitle": "Der letzte Lauf benötigt deine Antwort",
-    "waitingNote": "Öffne die Unterhaltung, um zu antworten.",
     "approvalTitle": "Die Änderungen des letzten Laufs wurden nicht freigegeben",
     "failedTitle": "Die letzte Ausführung ist fehlgeschlagen",
     "resume": "Fortsetzen",
@@ -808,7 +807,6 @@
     "saveChanges": "Änderungen speichern",
     "schedule": "Planen",
     "sendToTeams": "Ergebnisse an meinen Teams-Chat senden",
-    "sendToTeamsHint": "Die Antwort jedes abgeschlossenen Laufs geht an deinen persönlichen Chat mit {agent} in Teams.",
     "sendToTeamsNotConnected": "Teams ist nicht verbunden, daher werden keine Ergebnisse gesendet. Verbinde Microsoft Teams (Bot) unter „Apps und Daten verbinden“."
   },
   "scheduledView": {
