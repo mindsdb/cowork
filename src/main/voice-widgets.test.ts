@@ -327,7 +327,7 @@ describe('a change to a widget on screen shows in its window at once (the owner\
   it('a control inside the widget set to a value, said from its value after', () => {
     expect(widgetInputLine({ op: 'set', label: 'point slider', value: '3' }, [{ found: true, control: 'Point', value: '3' }])).toEqual({ ok: true, line: 'Point is at 3 now.' });
     expect(widgetInputLine({ op: 'set', label: 'slider', value: '30' }, [{ found: true, control: 'Point', value: '10', min: '0', max: '10' }])).toEqual({ ok: false, line: 'Point shows 10, not 30 (it goes from 0 to 10).' });
-    expect(widgetInputScript({ op: 'set', label: 'slider', value: '3' })).toContain("dispatchEvent(new Event('input'");
+    expect(widgetInputScript({ op: 'set', label: 'slider', value: '3' })).toContain('dispatchEvent(new Event(');
   });
 });
 

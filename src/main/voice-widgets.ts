@@ -112,7 +112,72 @@ export const VOICE_FLIGHT_MS = 700;
 /** A scroll or a press inside a widget's own page (W5), by voice. */
 export type WidgetInput = { op: 'scroll'; dir: 'up' | 'down'; amount: 'bit' | 'page' | 'top' | 'bottom' } | { op: 'click'; label: string } | { op: 'set'; label: string; value: string };
 /** What a page answers for an input: whether it found its target, whether anything moved, and what shows after. */
-export interface WidgetInputRead { found: boolean; moved?: boolean; at?: 'top' | 'bottom' | null; shows?: string[]; pressed?: string; changed?: string[]; control?: string; value?: string; min?: string; max?: string }
+export interface WidgetInputRead { found: boolean; moved?: boolean; at?: 'top' | 'bottom' | null; shows?: string[]; pressed?: string; changed?: string[]; control?: string; value?: string; min?: string; max?: string; options?: string[] }
+
+/**
+ * A widget's control set to a value said (W5, widget_set), run inside the widget's page (its source goes in the
+ * page script, so it reads nothing outside `doc`). The control by its label: its aria-label, aria-labelledby, its
+ * <label>, or the text just before it; the only one when there is one. An option is matched by its label or its value
+ * under the same folding (case, accents and punctuation aside; the whole name first, then the one option that holds
+ * it): the owner's 11:40 call set a <select> to "Exponential" by value when its option's value was another word, so it
+ * chose nothing. A custom dropdown (role combobox or listbox) is opened and its option pressed. The read back is the
+ * option shown after: the selected option's label, never its value.
+ */
+export function widgetSetInPage(doc: Document, input: { label: string; value: string }): WidgetInputRead | Promise<WidgetInputRead> {
+  const fold = (v: unknown) => String(v ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const shown = (e: Element) => e.getBoundingClientRect().height > 0 || (e as HTMLElement).offsetParent !== null || !!e.getClientRects?.().length;
+  const textOf = (e: Element | null | undefined) => String(e ? (e as HTMLElement).innerText || e.textContent || '' : '').trim().replace(/\s+/g, ' ');
+  const byIds = (ids: string | null) => (ids || '').split(/\s+/).map((id) => doc.getElementById(id)).filter((x): x is HTMLElement => !!x);
+  const nameOf = (e: Element) => (e.getAttribute('aria-label') || byIds(e.getAttribute('aria-labelledby')).map(textOf).join(' ')
+    || ((e as HTMLInputElement).labels && (e as HTMLInputElement).labels![0] && textOf((e as HTMLInputElement).labels![0]))
+    || textOf(e.previousElementSibling) || e.getAttribute('name') || e.id || '').trim();
+  const custom = '[role=combobox], [role=listbox], [aria-haspopup=listbox]';
+  const controls = Array.from(doc.querySelectorAll(`input, select, textarea, ${custom}`))
+    .filter((e) => shown(e) && (e as HTMLInputElement).type !== 'hidden' && !(e.matches('[role=listbox]') && e.closest('[role=combobox]')));
+  const said = fold(input.label);
+  const words = said.split(' ').filter((w) => w.length > 2 && !['the', 'slider', 'control', 'field', 'box', 'value', 'selector', 'dropdown', 'menu'].includes(w));
+  const el = controls.find((e) => fold(nameOf(e)) === said) || controls.find((e) => words.length > 0 && words.every((w) => fold(nameOf(e)).includes(w))) || (controls.length === 1 ? controls[0] : null);
+  if (!el) return { found: false };
+  const control = nameOf(el).slice(0, 80);
+  const want = fold(input.value);
+  // The option meant: its whole label or value; else the one option whose label holds the words.
+  const pick = <T extends object>(list: T[], label: (o: T) => string, value: (o: T) => string): T | undefined => list.find((o) => fold(label(o)) === want || fold(value(o)) === want)
+    ?? (() => { const holds = list.filter((o) => want.length > 0 && fold(label(o)).includes(want)); return holds.length === 1 ? holds[0] : undefined; })();
+  const fire = (e: Element) => { e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); };
+  if (el.tagName === 'SELECT') {
+    const sel = el as HTMLSelectElement;
+    const options = Array.from(sel.options);
+    const labelOf = (o: HTMLOptionElement) => (o.label || o.text || '').trim();
+    const opt = pick(options, labelOf, (o) => o.value);
+    const now = () => labelOf(sel.options[sel.selectedIndex] ?? ({ label: '', text: '' } as HTMLOptionElement));
+    if (!opt) return { found: true, control, value: now(), options: options.map(labelOf).filter(Boolean).slice(0, 12) };
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(sel, opt.value);
+    fire(sel);
+    return { found: true, control, value: now() };
+  }
+  if (el.matches(custom)) {
+    const listOf = () => [el, ...byIds(el.getAttribute('aria-controls')), ...byIds(el.getAttribute('aria-owns'))]
+      .flatMap((x) => Array.from(x.querySelectorAll('[role=option]'))).filter((o, i, all) => all.indexOf(o) === i);
+    const press = (x: Element) => { for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) x.dispatchEvent(new MouseEvent(t, { bubbles: true })); (x as HTMLElement).click(); };
+    const current = () => { const on = listOf().find((o) => o.getAttribute('aria-selected') === 'true'); return on ? textOf(on) : ((el as HTMLInputElement).value ?? textOf(el)); };
+    const choose = (): WidgetInputRead => {
+      const options = listOf();
+      const opt = pick(options, textOf, (o) => o.getAttribute('data-value') || o.getAttribute('value') || '');
+      if (!opt) return { found: true, control, value: current(), options: options.map(textOf).filter(Boolean).slice(0, 12) };
+      press(opt);
+      fire(el);
+      return { found: true, control, value: current() };
+    };
+    if (listOf().some(shown) || el.getAttribute('aria-expanded') === 'true') return choose();
+    press(el);
+    return new Promise((done) => setTimeout(() => done(choose()), 120));
+  }
+  const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, String(input.value));
+  fire(el);
+  const box = el as HTMLInputElement;
+  return { found: true, control, value: String(box.value), min: box.min || undefined, max: box.max || undefined };
+}
 
 /**
  * The script a widget page runs for an input. It looks only at the page's own elements: the biggest scrollable area
@@ -138,19 +203,7 @@ export function widgetInputScript(input: WidgetInput): string {
       return { found: true, moved: area.scrollTop !== before, at, shows: inView(box) };
     }
     const said = String(input.label || '').trim().toLowerCase();
-    if (input.op === 'set') {
-      // A control by its label: its aria-label, its <label>, or the text just before it; the only one when one is there.
-      const controls = [...document.querySelectorAll('input, select, textarea')].filter((e) => e.getBoundingClientRect().height > 0 && e.type !== 'hidden');
-      const nameOf = (e) => (e.getAttribute('aria-label') || (e.labels && e.labels[0] && e.labels[0].innerText) || (e.previousElementSibling && e.previousElementSibling.innerText) || e.name || e.id || '').trim();
-      const words = said.split(/\\s+/).filter((w) => w.length > 2 && !['the', 'slider', 'control', 'field', 'box', 'value'].includes(w));
-      const el = controls.find((e) => nameOf(e).toLowerCase() === said) || controls.find((e) => words.length && words.every((w) => nameOf(e).toLowerCase().includes(w))) || (controls.length === 1 ? controls[0] : null);
-      if (!el) return { found: false };
-      const proto = el.tagName === 'SELECT' ? HTMLSelectElement.prototype : el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-      Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, String(input.value));
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-      el.dispatchEvent(new Event('change', { bubbles: true }));
-      return { found: true, control: nameOf(el).slice(0, 80), value: String(el.value), min: el.min || undefined, max: el.max || undefined };
-    }
+    if (input.op === 'set') return (${widgetSetInPage.toString()})(document, input);
     const cands = [...document.querySelectorAll('button, a, [role=button], [role=tab], [aria-label], li, tr, [role=row], td, span, div')].filter((e) => e.getBoundingClientRect().height > 0);
     const hit = cands.find((e) => text(e).toLowerCase() === said) || cands.find((e) => /^(BUTTON|A)$/.test(e.tagName) && text(e).toLowerCase().includes(said));
     if (!hit) return { found: false };
@@ -167,10 +220,14 @@ export function widgetInputLine(input: WidgetInput, reads: WidgetInputRead[]): {
   if (!read) return { ok: false, line: input.op === 'scroll' ? "The widget has nothing to scroll." : `I can't find "${input.label}" in the widget.` };
   if (input.op === 'set') {
     const name = read.control || input.label;
-    // Said from the control's own value after: a range clamps what it can't take.
-    return read.value === String(input.value)
-      ? { ok: true, line: `${name} is at ${read.value} now.` }
-      : { ok: false, line: `${name} shows ${read.value}, not ${input.value}${read.min !== undefined && read.max !== undefined ? ` (it goes from ${read.min} to ${read.max})` : ''}.` };
+    // Said from the control's own value after (a choice's label): a range clamps what it can't take, a list may not
+    // have the option said.
+    const fold = (v: unknown) => String(v ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    const value = String(read.value ?? '');
+    if (fold(value) === fold(input.value) || (read.options === undefined && value === String(input.value))) return { ok: true, line: `${name} is at ${value} now.` };
+    if (read.options) return { ok: false, line: `${name} has no ${input.value} option; it has ${read.options.join(', ')}${value ? `, and shows ${value}` : ''}.` };
+    if (!value) return { ok: false, line: `${name} didn't take ${input.value}; it shows nothing.` };
+    return { ok: false, line: `${name} shows ${value}, not ${input.value}${read.min !== undefined && read.max !== undefined ? ` (it goes from ${read.min} to ${read.max})` : ''}.` };
   }
   if (input.op === 'scroll') {
     const shows = (read.shows ?? []).filter(Boolean);
