@@ -62,6 +62,11 @@ describe('computer-api.1', () => {
   it('the guard asks about a send with its text, a terminal\'s Return with its command; never a plain Return', () => {
     const chat = mapOf('Slack', [{ role: 'AXTextArea', label: 'Message #general', value: 'see you at 3', focused: true, frame: [1, 700, 500, 40] }, { role: 'AXButton', title: 'Send', actions: ['AXPress'], frame: [600, 700, 40, 30] }]);
     expect(guardQuestion({ tool: 'click', args: { element: chat.window!.elements[1]!.ref } }, chat)).toBe('Send "see you at 3" in Slack? Say yes to go ahead.');
+    // Reply with nothing written opens the reply box: no question; with a draft, it sends it: asked.
+    const mail = mapOf('Mail', [{ role: 'AXButton', title: 'Reply', actions: ['AXPress'], frame: [600, 100, 40, 30] }]);
+    expect(guardQuestion({ tool: 'click', args: { element: mail.window!.elements[0]!.ref } }, mail)).toBeNull();
+    const drafted = mapOf('Mail', [{ role: 'AXTextArea', label: 'Message Body', value: 'on my way', frame: [1, 300, 500, 200] }, { role: 'AXButton', title: 'Reply', actions: ['AXPress'], frame: [600, 100, 40, 30] }]);
+    expect(guardQuestion({ tool: 'click', args: { element: drafted.window!.elements[1]!.ref } }, drafted)).toBe('Reply "on my way" in Mail? Say yes to go ahead.');
     expect(guardQuestion({ tool: 'key', args: { keys: 'return' } }, chat)).toBe('Send "see you at 3" in Slack? Say yes to go ahead.');
     const term = mapOf('Terminal', [{ role: 'AXTextArea', label: 'shell', value: 'rm -rf build', focused: true, frame: [1, 1, 500, 400] }]);
     expect(guardQuestion({ tool: 'key', args: { keys: 'return' } }, term)).toBe('Send "rm -rf build" to the terminal? Say yes to go ahead.');

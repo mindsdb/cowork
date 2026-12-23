@@ -264,7 +264,12 @@ export function createComputerApi(nav: ApiNav) {
         // Keys with no field named go to the focus: with nothing focused they'd land on the page (its shortcuts).
         if (!e && !m.window?.elements.some((x) => x.focused)) return { ok: false, error: 'nothing has the keyboard focus, so say which field' };
         return focusThen([{ id: 'l1', kind: 'key.type', args: { text: String(a.text ?? '') } }]);
-      case 'replace': return String(a.text ?? '') ? byItem('element.type', { text: String(a.text) }) : byItem('element.clear');
+      // Replace as the current path types: the field focused, everything in it selected, and the text typed over it by
+      // keys (the live run: the helper's Accessibility insert put "B4" after a web field's "A1", the selection lost).
+      case 'replace':
+        if (!String(a.text ?? '')) return byItem('element.clear');
+        if (!item || !t) return { ok: false, error: `${e?.label || 'That'} isn't one I can reach now.` };
+        return focusThen([{ id: 'l1', kind: 'key.press', args: { combo: `${mod}+a` } }, { id: 'l2', kind: 'key.type', args: { text: String(a.text) } }]);
       case 'clear': return byItem('element.clear');
       case 'choose': {
         if (!item) return { ok: false, error: `${e?.label || 'That'} isn't one I can reach now.` };

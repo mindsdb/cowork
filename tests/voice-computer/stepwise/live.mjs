@@ -1089,6 +1089,12 @@ async function main() {
             // The step's memory, as runStep's finish keeps it: "more" or "back a bit" carries on from it.
             // A question the port asked is a yes/no the picker hears as one (the port holds the call to run on yes).
             memory.set({ scope: '', last_macro: { macro: pick.macro, params: { ...(pick.params || {}) }, place: { app: front.app } }, offer: null, question: viaApi.asks ? { kind: 'yes_no' } : null });
+            // And what runStep's finish keeps for the next turn: the text typed and where, and the thing acted on
+            // ("delete this" after opening a mail is that mail).
+            const kept = viaApi.params || pick.params || {};
+            if (pick.macro === 'type_text' || pick.macro === 'replace_text') memory.set({ typed: { field: kept.field || '', text: kept.text || '' } });
+            if (pick.macro === 'search') memory.set({ typed: { field: 'Search', text: kept.text || '' } });
+            if (kept.label) memory.set({ last_object: { kind: pick.macro, name: kept.item || kept.label } });
           } else if (args['via-api']) apiRan.push({ case: c.id, macro: pick.macro, calls: null });
           if (!viaApi) res = await runStep(pick, {
             memory, os: 'mac', said: turn.text, heard: turn.text, see, act: (actions) => act(actions, front),

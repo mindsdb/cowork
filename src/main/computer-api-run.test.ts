@@ -225,7 +225,7 @@ describe('matching a map element to main\'s read', () => {
 /* A made-up form in front (an event editor): a title field, a checkbox, a pop-up, a slider, a Send button, and a
    list to drag onto. main's read numbers the same elements; runActions changes them as the app would. */
 function form() {
-  const f = { title: 'Lunch on Fri', allDay: '0', repeat: 'Never', volume: '3', dragged: false, focused: '', clip: '', level: 30, muted: false };
+  const f = { all: false, title: 'Lunch on Fri', allDay: '0', repeat: 'Never', volume: '3', dragged: false, focused: '', clip: '', level: 30, muted: false };
   const refs = new RefTable();
   const els = (): Array<Omit<RawNode, 'k' | 'p'> & { key: string }> => [
     { key: 'textfield:title', role: 'AXTextField', title: 'Title', value: f.title, focused: f.focused === 'title', frame: [100, 100, 300, 24], settable: ['AXValue'] },
@@ -257,7 +257,10 @@ function form() {
         if (a.kind === 'element.focus' && name === 'Title') f.focused = 'title';
         if (a.kind === 'element.type' && name === 'Title') f.title = a.args.text;
         if (a.kind === 'element.clear' && name === 'Title') f.title = '';
-        if (a.kind === 'key.type' && f.focused === 'title') f.title += a.args.text;
+        // Keys as a field takes them: select-all, then typing replaces the selection.
+        if (a.kind === 'element.focus') f.all = false;
+        if (a.kind === 'key.press' && a.args?.combo === 'cmd+a' && f.focused === 'title') f.all = true;
+        if (a.kind === 'key.type' && f.focused === 'title') { f.title = f.all ? a.args.text : f.title + a.args.text; f.all = false; }
         if (a.kind === 'element.press' && name === 'All day') f.allDay = f.allDay === '1' ? '0' : '1';
         if (a.kind === 'element.set' && name === 'Alert volume') f.volume = a.args.text;
         if (a.kind === 'pointer.drag') f.dragged = true;
@@ -285,7 +288,8 @@ describe('computer-api.1 DO in the window', () => {
     const { nav, ref, sent } = form();
     const api = createComputerApi(nav);
     expect(await api.run({ tool: 'replace', args: { element: ref('Title'), text: 'Lunch' } })).toMatchObject({ verified: true, line: 'Title says "Lunch".' });
-    expect(sent.at(-1)).toMatchObject({ kind: 'element.type', target: { element_id: 1, table_id: 't9' }, args: { text: 'Lunch' } });
+    // Focused, all selected, typed over by keys (as the current path does).
+    expect(sent.slice(-3)).toMatchObject([{ kind: 'element.focus', target: { element_id: 1, table_id: 't9' } }, { kind: 'key.press', args: { combo: 'cmd+a' } }, { kind: 'key.type', args: { text: 'Lunch' } }]);
     expect(await api.run({ tool: 'type', args: { element: ref('Title'), text: ' with Dana' } })).toMatchObject({ verified: true, line: 'Title says "Lunch with Dana".' });
     expect(sent.slice(-2).map((a) => a.kind)).toEqual(['element.focus', 'key.type']);
     expect(await api.run({ tool: 'clear', args: { element: ref('Title') } })).toMatchObject({ verified: true, line: 'Title is empty.' });

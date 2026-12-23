@@ -10,6 +10,7 @@
 const norm = (v) => String(v ?? '').toLowerCase().replace(/[#@]/g, '').replace(/[\s_-]+/g, ' ').trim();
 const CONTROL = new Set(['button', 'link', 'row', 'cell', 'checkbox', 'switch', 'radio', 'popup', 'menubutton', 'tab', 'menuitem', 'statictext', 'textfield', 'textarea', 'searchfield', 'combobox', 'slider', 'stepper', 'image', 'disclosure']);
 const FIELD = new Set(['textfield', 'textarea', 'searchfield', 'combobox']);
+const ONE_LINE = new Set(['textfield', 'searchfield', 'combobox']);
 
 /** The element a label names: the same words first, then one that holds them; real controls before text. */
 export function findElement(map, label, { roles = null, within = null } = {}) {
@@ -97,6 +98,18 @@ function findDivider(map, what) {
   return /sidebar|side bar|left/i.test(String(what ?? '')) && all.length ? [...all].sort((a, b) => (a.frame?.[0] ?? 1e9) - (b.frame?.[0] ?? 1e9))[0] : null;
 }
 
+/**
+ * The name a pick records for what its words found on screen, as the current path records it: the screen's own name
+ * when the words are only written another way ("launch q1" is #launch-q1) or don't appear in it ("the pricing one"),
+ * the words as said when the screen's name holds them ("body" in "Message Body", "Metrics" in "Slide 3: Metrics").
+ */
+export function recordedName(said, onScreen) {
+  const a = norm(said);
+  const b = norm(onScreen);
+  if (!a || !b || a === b) return onScreen || said;
+  return ` ${b} `.includes(` ${a} `) ? said : onScreen;
+}
+
 /** A sheet cell said by its reference ("B4", "cell B6"), else null. */
 const cellRef = (words) => /^(?:cell\s+)?([a-z]{1,3}\d{1,6})$/i.exec(String(words ?? '').trim())?.[1]?.toUpperCase() ?? null;
 
@@ -128,7 +141,7 @@ export function createApiPort(deps) {
     async open_place(p, map) {
       const side = (map.window?.structure ?? []).find((s) => s.name === 'sidebar');
       const e = findElement(map, p.name, { within: side ? under(map, side.ref) : null }) || findElement(map, p.name);
-      if (e) resolved.name = e.label;
+      if (e) resolved.name = recordedName(p.name, e.label);
       return e ? [{ tool: 'section.open', args: { section: e.ref } }] : { line: `There's no ${p.name} in ${p.app || 'this window'}.` };
     },
     async search(p, map) {
@@ -149,7 +162,7 @@ export function createApiPort(deps) {
     async click(p, map) {
       const e = p.nth && !p.label ? findNth(map, p.nth, p.of) : findElement(map, p.label);
       if (!e) return { line: p.nth && !p.label ? `I don't see a number ${p.nth} ${p.of || 'item'} here.` : `There's no ${p.label} on screen.` };
-      resolved.label = e.label;
+      resolved.label = p.label ? recordedName(p.label, e.label) : e.label;
       return [{ tool: 'click', args: { element: e.ref, ...(p.count === 2 ? { how: 'double' } : p.button === 'right' ? { how: 'right' } : {}) } }];
     },
     async type_text(p, map) {
@@ -160,9 +173,10 @@ export function createApiPort(deps) {
       const nameBox = ref && els.find((e) => /^name box$/i.test(e.label.trim()));
       if (nameBox) return [{ tool: 'replace', args: { element: nameBox.ref, text: ref } }, { tool: 'key', args: { keys: 'return' } }, { tool: 'type', args: { text: String(p.text ?? '') } }, { tool: 'key', args: { keys: 'return' } }];
       const f = p.field ? findField(map, p.field) : null;
-      if (f) resolved.field = f.label;
-      // Typing into a field said by name that holds other text replaces it (as the current path does).
-      const tool = f && String(f.value ?? '').trim() ? 'replace' : 'type';
+      if (f) resolved.field = recordedName(p.field, f.label);
+      // Typing into a one-line field said by name that holds other text replaces it (as the current path does); in a
+      // text area or a document the words go in where the caret is, never over what it holds.
+      const tool = f && ONE_LINE.has(f.role) && String(f.value ?? '').trim() ? 'replace' : 'type';
       const calls = [{ tool, args: { ...(f ? { element: f.ref } : {}), text: String(p.text ?? '') } }];
       if (p.submit) calls.push({ tool: 'key', args: { keys: 'return' } });
       return calls;
@@ -189,7 +203,11 @@ export function createApiPort(deps) {
     },
     async pick_option(p, map) {
       const e = findElement(map, p.menu, { roles: new Set(['popup', 'combobox', 'menubutton']) });
-      return e ? [{ tool: 'choose', args: { element: e.ref, option: String(p.option ?? '') } }] : { line: `There's no ${p.menu} menu here.` };
+      if (e) return [{ tool: 'choose', args: { element: e.ref, option: String(p.option ?? '') } }];
+      // A field's suggestions ("the first suggestion" under To): the option shown by that name, clicked, as the current
+      // path picks it.
+      const shown = (map.window?.elements ?? []).find((x) => ['menuitem', 'row', 'cell', 'button', 'link', 'statictext', 'option', 'listitem'].includes(x.role) && norm(x.label).startsWith(norm(p.option)) && norm(p.option));
+      return shown ? [{ tool: 'click', args: { element: shown.ref } }] : { line: `There's no ${p.menu} menu here.` };
     },
     async menu(p) { return Array.isArray(p.path) && p.path.length ? [{ tool: 'menu.select', args: { path: p.path.map(String) } }] : { line: 'Which menu item?' }; },
     async tab(p, map) {
@@ -263,7 +281,10 @@ export function createApiPort(deps) {
       if (!handler) return null;
       pending = null;
       resolved = {};
-      const went = await inApp(p.app);
+      // The app a pick names: in its params, else in its place (the picker puts "in slack" there).
+      // A browser named as the place is only where the page is: the page in front stays.
+      const placed = pick?.place?.app && !/^(?:google chrome|chrome|safari|firefox|microsoft edge|edge|arc|brave browser|chromium)$/i.test(pick.place.app) ? pick.place.app : null;
+      const went = await inApp(p.app || placed);
       if (went?.stop) return { ok: false, line: lines.join(' ') || went.r.line, asks: Boolean(went.asked), calls: ['window.focus'] };
       const calls = await handler(p, await deps.map());
       if (calls === null) return null;

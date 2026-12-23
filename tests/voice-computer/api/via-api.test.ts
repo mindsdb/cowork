@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createApiPort, findArea, findElement, findField, findNth } from './via-api.mjs';
+import { createApiPort, findArea, findElement, findField, findNth, recordedName } from './via-api.mjs';
 import { found, needOf } from '../map/accuracy.mjs';
 
 // A made-up chat window's map (computer-map.1): a sidebar of channels, a main pane, a search box and a dialog.
@@ -180,5 +180,30 @@ describe("a search on a page", () => {
     await port.step({ macro: 'drag', params: { what: 'Mute', to: 'acmehub daily stats' } });
     expect(sent.at(-1)).toEqual({ tool: 'drag', args: { element: 'E4', to: 'E1' } });
     expect(await createApiPort({ call: async () => ({ ok: true, verified: true, line: '' }), map: async () => MAP, windowFor: () => null, frontTitle: () => '' }).step({ macro: 'drag', params: { what: 'sidebar divider', to: 'left', amount: 'bit' } })).toMatchObject({ ok: false, line: "I don't see the sidebar divider on screen." });
+  });
+
+  it("records the screen's name when the words are written another way or absent, the words when the name holds them", () => {
+    expect(recordedName('launch q1', '#launch-q1')).toBe('#launch-q1');
+    expect(recordedName('the pricing one', 'Pricing – Acme Example')).toBe('Pricing – Acme Example');
+    expect(recordedName('body', 'Message Body')).toBe('body');
+    expect(recordedName('Metrics', 'Slide 3: Metrics')).toBe('Metrics');
+    expect(recordedName('C', 'Column C')).toBe('C');
+  });
+
+  it("goes to the app the pick's place names (not a browser), types into a document, and picks a field's suggestion", async () => {
+    const sent: Array<{ tool: string; args?: Record<string, unknown> }> = [];
+    const doc = { ...MAP, window: { ...MAP.window, elements: [...MAP.window.elements, { ref: 'E12', role: 'textarea', label: 'Document content', value: 'Q3 plan', in: 'S2', actions: [] }, { ref: 'E13', role: 'menuitem', label: 'Minura Testperson <minura@example.com>', in: 'S2', actions: ['press'] }] } };
+    const port = createApiPort({ call: async (c: { tool: string; args?: Record<string, unknown> }) => { sent.push(c); return { ok: true, verified: true, line: '' }; }, map: async () => doc, windowFor: (app: string) => ({ Gmail: 'Inbox – Example Co', Chrome: 'Inbox – Example Co' } as Record<string, string>)[app] ?? null, frontTitle: () => 'Slack – acme-example' });
+    await port.step({ macro: 'click', params: { label: 'Mute' }, place: { app: 'Gmail' } });
+    expect(sent[0]).toEqual({ tool: 'window.focus', args: { window: 'W2' } });
+    sent.length = 0;
+    await port.step({ macro: 'click', params: { label: 'Mute' }, place: { app: 'Chrome' } });
+    expect(sent.map((c) => c.tool)).toEqual(['click']);
+    sent.length = 0;
+    await port.step({ macro: 'type_text', params: { field: 'Document content', text: 'we will hire' } });
+    expect(sent[0]).toEqual({ tool: 'type', args: { element: 'E12', text: 'we will hire' } });
+    sent.length = 0;
+    await port.step({ macro: 'pick_option', params: { menu: 'To', option: 'Minura Testperson' } });
+    expect(sent[0]).toEqual({ tool: 'click', args: { element: 'E13' } });
   });
 });

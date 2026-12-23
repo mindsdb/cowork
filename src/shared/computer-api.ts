@@ -172,6 +172,7 @@ export function startsWithWord(words: readonly string[]): RegExp {
   const alts = [...words].sort((a, b) => b.length - a.length).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'));
   return new RegExp(`^[^\\p{L}\\p{N}]*(?:${alts.join('|')})(?![\\p{L}\\p{N}])`, 'iu');
 }
+const REPLY_ONLY = /^[^\p{L}\p{N}]*(?:reply(?:\s+all)?|responder(?:\s+a\s+todos)?)[^\p{L}\p{N}]*$/iu;
 const RISKY = startsWithWord([...GUARD_WORDS.sends, ...GUARD_WORDS.deletes, ...GUARD_WORDS.spends]);
 const TERMINALS = /^(?:terminal|iterm2?|warp|alacritty|kitty|hyper|windows terminal|powershell|command prompt|wezterm|ghostty)$/i;
 const CHAT = /^(?:slack|messages|microsoft teams|teams|discord|whatsapp|telegram|signal|mail|microsoft outlook|outlook)$/i;
@@ -296,6 +297,9 @@ export function guardQuestion(call: ApiCall, m: ComputerMap, { lastTyped = '', l
     if (saving) return saving;
     if (!e || !RISKY.test(clip(e.label, 60))) return null;
     const text = draft();
+    // Reply (or Reply all) with nothing written yet only opens the reply box (the live run asked before Gmail's
+    // Reply): it sends only what is written in it, and then it asks.
+    if (REPLY_ONLY.test(clip(e.label, 60)) && !text) return null;
     return `${clip(e.label, 60)}${text ? ` "${clip(text, 120)}"` : ''}${app ? ` in ${app}` : ''}? Say yes to go ahead.`;
   }
   if (call.tool === 'menu.select') {
