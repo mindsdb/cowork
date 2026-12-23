@@ -74,11 +74,6 @@ export const SHARED_PART_EXCEPTIONS = [
     files: [`${COWORK}/components/MobileShell.jsx`],
   },
   {
-    copy: '@base-ui/react/menu',
-    reason: 'Moves to the shared Menu, which then deletes this entry.',
-    files: [`${COWORK}/factory/harness/HarnessMenu.tsx`],
-  },
-  {
     copy: '@base-ui/react/popover',
     reason: 'A popover with its own content; components/ui has no Popover.',
     files: [

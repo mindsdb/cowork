@@ -77,6 +77,62 @@ async function openMenu() {
   return screen.findByRole('menu', { name: 'Who runs Build' });
 }
 
+it('keeps its own box and trigger over the shared menu, and opts out of the window drag region', async () => {
+  renderMenu();
+  const trigger = screen.getByRole('button', { name: /^Agents\b/ });
+  expect(trigger).toHaveClass('meta-pill harness-menu-trigger', { exact: true });
+  const menu = await openMenu();
+  expect(menu).toHaveClass('p-[6px]', 'border', 'border-solid', 'border-line-2', 'rounded-[12px]', 'bg-[var(--surface-raised)]',
+    'shadow-sh-popup', '!animate-none', '[-webkit-app-region:no-drag]');
+  /* cn drops the shared popup's own fill, corners and padding, so neither stylesheet order brings them back. */
+  for (const shared of ['bg-surface', 'rounded-[10px]', 'py-1']) expect(menu).not.toHaveClass(shared);
+  expect(trigger).toHaveAttribute('data-popup-open');
+  expect(trigger).toHaveClass('meta-pill harness-menu-trigger', { exact: true });
+});
+
+it("takes the shared menu's open fill in a composer's toolbar", async () => {
+  render(<div className="composer-frame"><HarnessMenu inComposer availability={allPaths} agent="Build" value="claudeOwn" onChange={vi.fn()} /></div>);
+  await openMenu();
+  expect(document.querySelector('.harness-menu-trigger')).toHaveClass('data-[popup-open]:!bg-surface-2', 'data-[popup-open]:!text-ink');
+});
+
+it('reports each open and close, returns focus to the trigger, and closes as focus moves into an iframe', async () => {
+  const onOpenChange = vi.fn();
+  render(<><div className="composer-frame"><HarnessMenu availability={allPaths} agent="Build" value="claudeOwn"
+    onChange={vi.fn()} onOpenChange={onOpenChange} /></div><iframe title="Preview" /></>);
+  await openMenu();
+  await userEvent.keyboard('{Escape}');
+  await waitFor(() => expect(screen.getByRole('button', { name: /^Agents\b/ })).toHaveFocus());
+  expect(onOpenChange.mock.calls.map(([open]) => open)).toEqual([true, false]);
+
+  await openMenu();
+  const active = vi.spyOn(document, 'activeElement', 'get').mockReturnValue(screen.getByTitle('Preview'));
+  window.dispatchEvent(new Event('blur'));
+  await act(() => new Promise(resolve => setTimeout(resolve, 0)));
+  active.mockRestore();
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+  expect(onOpenChange.mock.calls.map(([open]) => open)).toEqual([true, false, true, false]);
+});
+
+it('opens nothing while it is disabled or has no harness to offer', async () => {
+  const { rerender } = render(<HarnessMenu availability={allPaths} agent="Build" value="claudeOwn" onChange={vi.fn()} disabled />);
+  const trigger = screen.getByRole('button', { name: /^Agents\b/ });
+  expect(trigger).toBeDisabled();
+  await userEvent.click(trigger);
+  expect(screen.queryByRole('menu')).toBeNull();
+  rerender(<HarnessMenu availability={{ paths: [], terminalTabs: true }} agent="Build" value={null} onChange={vi.fn()} />);
+  expect(screen.getByRole('button', { name: 'Agents' })).toBeDisabled();
+});
+
+/* Only .meta-pill's own look, 28px with no border, reaches a composer's
+   toolbar. The exclusion adds no weight, so .meta-pill's hover still wins. */
+it("draws its bordered pill everywhere but in a composer's toolbar", () => {
+  const css = readFileSync(join(__dirname, 'harness-menu.css'), 'utf8');
+  expect(css).toMatch(/button\.meta-pill\.harness-menu-trigger:not\(:where\(\.composer-toolbar \*\)\) \{\s+border: 1px solid var\(--line-2\);/);
+  /* Its accent border and fill while open stay out of a toolbar too. */
+  expect(css.match(/\.harness-menu-trigger[^{]*\[data-popup-open\][^{]*\{/g)).toEqual(['.harness-menu-trigger[data-popup-open]:not(:where(.composer-toolbar *)) {']);
+});
+
 it('orders every shipped path and gives each its payer, its help as a tooltip, and own launch choice', async () => {
   const onChange = renderMenu();
   const menu = await openMenu();

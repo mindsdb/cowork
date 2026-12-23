@@ -1,9 +1,14 @@
 /* The parts Cowork and Factory draw from one component: the view pills and their
    row, the chips, Activity's filters, which are chips on a button, the underline
    tabs, a badge, the text link, the icon toggle, the selection toolbar's buttons,
-   and Cowork's gallery column with its category pills. */
+   a composer's picks in the coordinator's row and in an engine agent's composer,
+   a bordered harness pick, and Cowork's gallery column with its category pills. */
 import React from 'react';
 import { GitPullRequest, Info } from 'lucide-react';
+import type { CodingSession } from '../../src/renderer/cowork/code/api';
+import { CodeComposer } from '../../src/renderer/cowork/code/CodeComposer';
+import '../../src/renderer/cowork/code/code.css';
+import { ComposerFrame } from '../../src/renderer/cowork/components/chat/ComposerFrame';
 import GalleryColumn from '../../src/renderer/cowork/components/gallery/GalleryColumn';
 import { readGalleryManifest } from '../../src/renderer/cowork/components/gallery/galleryManifest';
 import { Badge } from '../../src/renderer/cowork/components/ui/Badge';
@@ -12,15 +17,29 @@ import { Icon } from '../../src/renderer/cowork/components/ui/Icon';
 import { Tab, TabList, Tabs } from '../../src/renderer/cowork/components/ui/Tabs';
 import '../../src/renderer/cowork/factory/asks/change-card.css';
 import { ActivityView } from '../../src/renderer/cowork/factory/inbox/WorkItemActivity';
+import '../../src/renderer/cowork/factory/coordinator/coordinator-panel.css';
+import { HarnessMenu } from '../../src/renderer/cowork/factory/harness/HarnessMenu';
 import '../../src/renderer/cowork/factory/inbox/work-item-page.css';
 import { SelectionToolbar } from '../../src/renderer/cowork/factory/library/trayReader';
 import { AccessChip, AttentionChip, PillsRow, PropertyChip, UltracodeChip, ViewPill } from '../../src/renderer/cowork/factory/parts';
+import { StartPicks } from '../../src/renderer/cowork/factory/start/StartPicks';
 import rawManifest from '../../src/renderer/visual-fixtures/home-gallery.manifest.json';
 
 /* This server stands in for the console, so no picture loads from outside. */
 const manifest = readGalleryManifest(rawManifest, `${location.origin}/gallery-examples/manifest.json`);
 const ignore = () => {};
 const attach = async () => {};
+
+const ENGINE_SESSION: CodingSession = {
+  schema_version: 1, id: 'e0000000-0000-4000-8000-000000000001', title: 'Trace the failure', engine_id: 'codex', engine_adapter_version: '1',
+  model: 'gpt-sol-6-1', reasoning_effort: 'xhigh', permission_mode: 'read_only', task_mode: 'build', status: 'completed',
+  source_path: '/work/repo', workspace_path: '/work/repo', workspace_kind: 'git_worktree', source_dirty: false,
+  event_count: 2, created_at: '2026-12-01T10:00:00Z', updated_at: '2026-12-01T10:01:00Z', factory_owned: true,
+};
+const ENGINE_PICKS = <StartPicks inComposer fixedHarness supported={false} engineSupported flexibleUltracode={false} disabled={false}
+  pick={{ harness: 'codex_engine', model: 'gpt-sol-6-1', effort: 'xhigh', ultracode: false }} onChange={ignore}
+  models={[{ id: 'gpt-sol-6-1', name: 'GPT-6.1 Sol' }]}
+  modelMeta={{ modelProviders: { 'gpt-sol-6-1': 'openai' }, modelEfforts: { 'gpt-sol-6-1': { efforts: ['low', 'medium', 'high', 'xhigh'] } } }} />;
 
 export function SharedParts() {
   return (
@@ -72,6 +91,26 @@ export function SharedParts() {
       <div data-testid="shared-toolbar" style={{ position: 'relative', height: 50 }}>
         <SelectionToolbar at={{ top: 0, left: 22 }} picking={false} onHighlight={ignore} onNote={ignore} onComment={ignore}
           onTodo={ignore} onAttach={attach} onCancel={ignore} />
+      </div>
+      {/* The coordinator's row (CoordinatorPanel.tsx): its picks in Cowork's composer toolbar. */}
+      <div data-testid="shared-coordinator-picks" style={{ padding: 22 }}>
+        <ComposerFrame>
+          <div className="composer-toolbar">
+            <span className="factory-coordinator-picks">
+              <StartPicks inComposer agent="the coordinator" supported engineSupported flexibleUltracode={false} disabled={false}
+                pick={{ harness: 'claude_code', launch_mode: 'own_login', model: null, effort: 'high', ultracode: false }} onChange={ignore} />
+            </span>
+          </div>
+        </ComposerFrame>
+      </div>
+      <div data-testid="shared-engine-composer" style={{ padding: 22 }}>
+        <CodeComposer session={ENGINE_SESSION} busy={false} onSend={attach} onStop={attach} commands={[]} onClientCommand={ignore} picks={ENGINE_PICKS} />
+      </div>
+      {/* Outside a composer's toolbar, as in the Start box, the harness pick has a border. */}
+      <div data-testid="shared-harness" style={{ padding: 22 }}>
+        <ComposerFrame style={{ padding: 10 }}>
+          <HarnessMenu agent="Build" availability={{ paths: ['claudeOwn', 'anton'], terminalTabs: true }} value="claudeOwn" onChange={ignore} />
+        </ComposerFrame>
       </div>
       <div data-testid="shared-gallery" style={{ display: 'flex', flexDirection: 'column', width: 440, height: 700 }}>
         <GalleryColumn manifest={manifest} onRetry={ignore} onHide={ignore} onStart={ignore} />

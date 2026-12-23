@@ -848,7 +848,7 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 .factory-ask__way-forward > button.meta-pill.factory-ask__next-picks[data-popup-open] > svg { color: var(--ink); }
 .factory-ask__next-picks-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The pill's panel holds the Start box's picks stacked (StartPicks,
-   layout="panel"), in the harness menu's box (harness-menu.css .harness-menu):
+   layout="panel"), in the harness menu's box (POPUP_CLASSES in harness/HarnessMenu.tsx):
    "Who runs …" and the harness rows, a rule, then Model, Effort and
    Ultracode on rows with a 72px label column. */
 .factory-ask__next-picks-popup {

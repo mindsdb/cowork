@@ -338,9 +338,19 @@
   overflow-wrap: anywhere;
 }
 
-/* A reply's time, 8px under its text, and a note 8px under the time. */
-.factory-chat__time {
-  margin: 8px 0 0;
+/* A reply's time, 8px under its text, with the reply's actions beside it, and
+   a note 8px under the time. The actions are taller than the time, and the
+   margins take that back, so the row is as tall as the time alone. */
+.factory-chat__reply-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  margin: 4.5px 0 -3.5px;
+}
+
+.factory-chat__reply-foot > :is(.factory-chat__time, .turn-actions) {
+  margin: 0;
 }
 
 .factory-chat__reply > .factory-chat__note {

@@ -147,16 +147,11 @@
 .code-new-task__heading { display: flex; align-items: center; gap: var(--space-3); }
 .code-new-task__mark { width: 31px; height: 31px; flex: 0 0 31px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--border-01)); border-radius: 9px; background: color-mix(in srgb, var(--accent) 7%, var(--surface)); color: var(--accent); }
 .code-new-task__intro h1 { margin: 0; color: var(--ink); font: 600 clamp(25px, 2.25vw, 30px)/1.16 var(--font-display); letter-spacing: -.008em; }
+/* Its border, corners, shadow, focus and drag states come from the shared ComposerFrame (components/chat). */
 .code-start-composer {
-  position: relative;
   max-width: var(--code-measure);
   margin: 0 auto;
   padding: var(--space-2-5) var(--space-2-5) var(--space-2);
-  border: 1px solid var(--border-01);
-  border-radius: var(--r-xl);
-  background: var(--surface);
-  box-shadow: var(--sh-1);
-  transition: border-color var(--dur-hover), box-shadow var(--dur-hover);
 }
 .code-start-project-bar { min-height: 41px; margin: -2px 0 2px; padding: 0 var(--space-0-5) var(--space-2); display: flex; align-items: center; gap: var(--space-1); border-bottom: 1px solid var(--line); }
 .code-task-execution-controls { min-width: 0; margin-left: auto; display: flex; align-items: center; gap: var(--space-1); }
@@ -320,7 +315,6 @@ button:hover > * > .code-activity-group__copy,
 .code-prompt-queue__actions .btn:not(.icon) { gap: var(--space-1); }
 /* Border, shadow and focus ring come from the shared ComposerFrame (components/chat). */
 .code-composer__shell { width: min(var(--code-measure), 100%); margin: 0 auto; padding: 8px 10px 8px 13px; }
-.code-start-composer.is-dragging-files { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent), var(--sh-1); }
 .code-drop-hint { position: absolute; inset: 5px; z-index: 4; display: grid; place-items: center; border: 1px dashed var(--accent); border-radius: calc(var(--r-xl) - 4px); background: color-mix(in srgb, var(--surface) 92%, var(--accent)); color: var(--ink); font-size: var(--text-sm); font-weight: 650; pointer-events: none; }
 .code-composer textarea { min-height: 52px; padding: var(--space-2) var(--space-1); resize: none; border: 0; background: transparent; box-shadow: none; font-size: 14.5px; line-height: 1.5; }
 .code-composer textarea:focus { border: 0; box-shadow: none; }
@@ -329,6 +323,12 @@ button:hover > * > .code-activity-group__copy,
 .code-composer__actions { display: flex; align-items: center; gap: var(--space-1-5); }
 .code-permission-picker { color: var(--ink-2); }
 .code-composer__actions-spacer { min-width: 5px; flex: 1 1 auto; }
+/* A caller's picks, before Stop and Send. A row too short for them wraps, and
+   each line ends at Send's edge, so no pick shortens to make room. */
+.code-composer__actions--picks,
+.code-composer__actions--picks > .code-composer__delivery { flex-wrap: wrap; justify-content: flex-end; }
+.code-composer__picks { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-1-5); min-width: 0; max-width: 100%; white-space: nowrap; }
+.code-composer__picks > * { flex: none; max-width: 100%; }
 .code-slash-menu { position: absolute; z-index: 24; right: 0; bottom: calc(100% + 7px); left: 0; max-height: min(390px, 52vh); padding: var(--space-1-5); overflow-y: auto; border: 1px solid var(--line-2); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--sh-3); }
 .code-slash-menu__label { padding: var(--space-1) var(--space-2) var(--space-2); }
 .code-slash-menu button { width: 100%; min-height: 50px; padding: var(--space-2) var(--space-2); display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); border: 0; border-radius: var(--r); background: transparent; color: var(--ink); cursor: pointer; text-align: left; }
@@ -742,7 +742,6 @@ button:hover > * > .code-activity-group__copy,
   .code-new-task__intro p { margin-left: 0; }
   .code-new-task__mark { width: 34px; height: 34px; flex-basis: 34px; }
   .code-new-task__intro h1 { font-size: 26px; }
-  .code-start-composer { border-radius: var(--r-lg); }
   .code-start-composer__controls { align-items: stretch; }
   .code-agent-picker,
   .code-model-picker,

@@ -1211,6 +1211,27 @@ test.describe('the shared parts in both CSS orders', () => {
   };
   const TOGGLE: Look = { ...QUIET, width: '28px', ...padding('0px', '0px') };
   const TOGGLE_ON: Look = { ...TOGGLE, 'background-color': 'var(--surface-3)', color: 'var(--ink)' };
+
+  /* A picker in a composer's toolbar, with no line and no fill at rest. */
+  const PICKER: Look = {
+    display: 'flex', 'align-items': 'center', height: '28px', ...padding('0px', '10px'), ...border('transparent'), ...radius('8px'),
+    'background-color': 'transparent', color: 'var(--ink-2)', 'font-family': 'var(--font-sans)', 'font-size': '13px',
+    cursor: 'pointer', opacity: '1',
+  };
+  const PICKER_OPEN: Look = { ...PICKER, 'background-color': 'var(--surface-2)', color: 'var(--ink)' };
+  /* The harness pick outside a composer's toolbar, and its menu's own box. */
+  const HARNESS_PILL: Look = {
+    height: '28px', ...border('var(--line-2)'), ...radius('8px'), 'background-color': 'transparent', color: 'var(--ink-2)',
+    'font-size': '12.5px', 'font-weight': '500', cursor: 'pointer',
+  };
+  const HARNESS_PILL_OPEN: Look = {
+    ...HARNESS_PILL, ...border('color-mix(in srgb, var(--accent) 55%, var(--line-2))'), 'background-color': 'var(--accent-bg)',
+  };
+  const HARNESS_BOX: Look = {
+    ...padding('6px', '6px'), ...border('var(--line-2)'), ...radius('12px'), 'background-color': 'var(--surface-raised)', color: 'var(--ink)',
+    /* Tailwind's shadow utility puts its two ring layers, empty here, before the shadow. */
+    'box-shadow': '0 0 0 0 transparent, 0 0 0 0 transparent, var(--sh-popup)', 'animation-name': 'none',
+  };
   const mix = (color: string, percent: number) => `color-mix(in srgb, ${color} ${percent}%, transparent)`;
 
   const ORDERS = [
@@ -1224,7 +1245,7 @@ test.describe('the shared parts in both CSS orders', () => {
         /* Vite names each style element after its file, in load order. */
         const files = await page.locator('style[data-vite-dev-id]').evaluateAll(styles =>
           styles.map(element => element.getAttribute('data-vite-dev-id')!.split('/').pop()));
-        for (const file of ['globals.css', 'parts.css', 'work-item-page.css', 'change-card.css', 'tray.css']) {
+        for (const file of ['globals.css', 'parts.css', 'work-item-page.css', 'change-card.css', 'tray.css', 'chat.css', 'code.css', 'coordinator-panel.css', 'start-box.css', 'harness-menu.css']) {
           expect(files).toContain(file);
           expect(files.indexOf('tailwind.css') > files.indexOf(file)).toBe(order.tailwindLast);
         }
@@ -1354,6 +1375,53 @@ test.describe('the shared parts in both CSS orders', () => {
         await expectLook(buttons[1], { ...QUIET, 'background-color': 'var(--ghost-hover)', color: 'var(--ink)' });
         /* One row: 28px buttons, 4px of padding and a 1px line around them. */
         expect((await box(toolbar)).height).toBe(28 + 2 * (4 + 1));
+      });
+
+      test("a composer's picks, in the coordinator's row and in an engine agent's composer", async ({ page }) => {
+        const coordinator = page.getByTestId('shared-coordinator-picks');
+        const harness = coordinator.getByRole('button', { name: 'Agents Claude · your sign-in' });
+        const effort = coordinator.getByRole('button', { name: 'Effort' });
+        const engine = page.getByTestId('shared-engine-composer');
+        const picks = [
+          harness, coordinator.getByRole('combobox', { name: 'Model' }), effort,
+          engine.getByRole('combobox', { name: 'Model' }), engine.getByRole('button', { name: 'Effort' }),
+        ];
+        for (const pick of picks) {
+          await expectLook(pick, PICKER);
+          expect((await box(pick)).height).toBe(28);
+        }
+        for (const pick of [harness, effort]) {
+          await pick.click();
+          await expect(page.getByRole('menu')).toBeVisible();
+          await page.mouse.move(0, 0);
+          await expectLook(pick, PICKER_OPEN);
+          await page.keyboard.press('Escape');
+          await expect(page.getByRole('menu')).toHaveCount(0);
+        }
+      });
+
+      test('the harness menu and its bordered trigger', async ({ page }) => {
+        const frame = page.getByTestId('shared-harness').locator('.composer-frame');
+        const trigger = frame.getByRole('button', { name: 'Agents Claude · your sign-in' });
+        await expectLook(trigger, HARNESS_PILL);
+        await trigger.click();
+        const menu = page.getByRole('menu', { name: 'Who runs Build' });
+        await expect(menu).toBeVisible();
+        await page.mouse.move(0, 0);
+        await expectLook(trigger, HARNESS_PILL_OPEN);
+        await expectLook(menu, HARNESS_BOX);
+        /* As wide as the composer's frame, 8px from it, and the rows fill the box. */
+        const [popup, anchor, row] = [await box(menu), await box(frame), await box(menu.getByRole('menuitemradio').first())];
+        expect(popup.width).toBeCloseTo(anchor.width, 0);
+        expect(popup.x).toBeCloseTo(anchor.x, 0);
+        const below = await menu.getAttribute('data-side') === 'bottom';
+        const gap = below ? popup.y - anchor.y - anchor.height : anchor.y - popup.y - popup.height;
+        /* The popup sits on whole pixels, and the frame's edge can fall between two. */
+        expect(Math.abs(gap - 8)).toBeLessThan(1);
+        expect(row.x - popup.x).toBe(7);
+        await expectLook(menu.getByRole('menuitemradio').first(), { ...padding('8px', '10px'), ...radius('8px'), 'background-color': 'var(--ghost-hover)' });
+        await page.keyboard.press('Escape');
+        await expect(trigger).toBeFocused();
       });
 
       test("Cowork's gallery pills are the same box", async ({ page }) => {
