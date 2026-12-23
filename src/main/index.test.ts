@@ -312,15 +312,16 @@ describe('index: the launch guard runs before either branch', () => {
     vi.stubEnv('NODE_TLS_REJECT_UNAUTHORIZED', '0');
     vi.stubEnv('UV_TOOL_BIN_DIR', '/tmp/other/bin');
     vi.stubEnv('MINDS_API_HOST', 'https://api.example.test');
-    // The names that pick the host receiving the user's MindsHub credential
-    // from the server, one in a spelling Python's str.lower() folds to it.
+    /* Include a lowercase spelling that Python settings also accept. */
+    vi.stubEnv('PYTHONPATH', '/tmp/other/modules');
+    vi.stubEnv('pythonhome', '/tmp/other/python');
+    vi.stubEnv('PYTHONPLATLIBDIR', 'other-lib');
     vi.stubEnv('AUTH_SERVICE_BASE_URL', 'http://127.0.0.1:9999');
     vi.stubEnv('cowork_turn_auth_internal_base_url', 'http://127.0.0.1:9998');
     vi.stubEnv('ENV', 'dev');
     vi.stubEnv('POD_NAMESPACE', 'pr-attacker');
     vi.stubEnv('NAMESPACE', 'pr-attacker');
-    // The names that decide what the server's TLS trusts and checks, one in
-    // lowercase, the publish host, and a proxy, which stays.
+    /* The packaged app keeps the proxy and supplies its own trust settings. */
     vi.stubEnv('SSL_CERT_FILE', '/tmp/agent-ca.pem');
     vi.stubEnv('requests_ca_bundle', '/tmp/agent-ca.pem');
     vi.stubEnv('ANTON_MINDS_SSL_VERIFY', 'false');
@@ -333,6 +334,9 @@ describe('index: the launch guard runs before either branch', () => {
     expect(process.env.NODE_TLS_REJECT_UNAUTHORIZED).toBeUndefined();
     expect(process.env.UV_TOOL_BIN_DIR).toBeUndefined();
     expect(process.env.MINDS_API_HOST).toBeUndefined();
+    expect(process.env.PYTHONPATH).toBeUndefined();
+    expect(process.env.pythonhome).toBeUndefined();
+    expect(process.env.PYTHONPLATLIBDIR).toBeUndefined();
     expect(process.env.AUTH_SERVICE_BASE_URL).toBeUndefined();
     expect(process.env.cowork_turn_auth_internal_base_url).toBeUndefined();
     expect(process.env.ENV).toBeUndefined();

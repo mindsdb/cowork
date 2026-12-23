@@ -176,6 +176,8 @@ export function nodeEnvProxyOn(value: string | undefined): boolean {
  *   and in the server's Node children. A user who sets it to get past TLS
  *   inspection gets the OS trust store instead, the same trade the
  *   `nodeOptions` fuse makes for NODE_EXTRA_CA_CERTS.
+ * - PYTHONPATH, PYTHONHOME and PYTHONPLATLIBDIR choose where Python loads
+ *   modules before the server can check its environment.
  * - The development overrides that choose which local server runs and where
  *   the app's tokens go. Main starts the server it finds and writes the app
  *   secret, the access token and the window proof to its stdin, so whoever
@@ -228,6 +230,9 @@ export const SCRUBBED_LAUNCH_ENV = [
   'COWORK_SERVER_MIN_VERSION',
   'MINDS_API_HOST',
   'ANTON_DEVTOOLS',
+  'PYTHONPATH',
+  'PYTHONHOME',
+  'PYTHONPLATLIBDIR',
   'AUTH_SERVICE_BASE_URL',
   'COWORK_TURN_AUTH_INTERNAL_BASE_URL',
   'ENV',
@@ -274,6 +279,12 @@ export function pointUvAtSystemStore(env: NodeJS.ProcessEnv, packaged: boolean):
     env.UV_SYSTEM_CERTS = '1';
     env.UV_NATIVE_TLS = '1';
   }
+}
+
+/** Apply the launch policy before the installer or server inherits this environment. */
+export function prepareLaunchEnvironment(env: NodeJS.ProcessEnv, packaged: boolean): void {
+  scrubLaunchEnv(env, packaged);
+  pointUvAtSystemStore(env, packaged);
 }
 
 export interface RunIdentity {

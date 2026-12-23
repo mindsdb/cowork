@@ -350,6 +350,9 @@ describe('scrubLaunchEnv', () => {
     COWORK_SERVER_MIN_VERSION: '0.0.1',
     MINDS_API_HOST: 'https://api.example.test',
     ANTON_DEVTOOLS: '1',
+    PYTHONPATH: '/tmp/other/modules',
+    PYTHONHOME: '/tmp/other/python',
+    PYTHONPLATLIBDIR: 'other-lib',
   };
 
   it('deletes every server, install and API host override in a packaged run, and keeps the port and the rest', () => {
@@ -397,6 +400,8 @@ describe('scrubLaunchEnv', () => {
   /* Names that sit next to the scrubbed ones and choose nothing the server sends the credential to. */
   const nearby: NodeJS.ProcessEnv = {
     NODE_ENV: 'production',
+    PYTHONUNBUFFERED: '1',
+    PYTHONUTF8: '1',
     ENVIRONMENT: 'dev',
     KUBE_NAMESPACE: 'pr-other',
     AUTH_SERVICE_TIMEOUT: '10',
@@ -449,6 +454,9 @@ describe('scrubLaunchEnv', () => {
       'MINDS_API_HOﬅ': 'https://api.attacker.example',
       'NODE_TLS_REJECT_UNAUTHORıZED': '0',
       'COWORK_ſERVER_DIR': '/tmp/server',
+      pythonpath: '/tmp/other/modules',
+      PythonHome: '/tmp/other/python',
+      'PYTHONPLATLıBDIR': 'other-lib',
     };
     const env: NodeJS.ProcessEnv = { ...spellings, ...nearby };
 
@@ -527,6 +535,20 @@ describe('scrubLaunchEnv', () => {
     scrubLaunchEnv(env, false);
 
     expect(env).toEqual(launched);
+  });
+
+  /* Paired check. Pass the server's comma-separated LAUNCH_ONLY_NAMES so
+   * this repository can still run its own tests without a server checkout. */
+  const serverNames = process.env.COWORK_TEST_SERVER_LAUNCH_NAMES;
+  it.runIf(serverNames)('agrees with the server on the shared launch-only names', () => {
+    const serverOnly = [
+      'COWORK_EXPORT_PDF_ENGINE', 'COWORK_EXPORT_RENDER_URL', 'COWORK_MINDS_AUTH_ORIGIN',
+      'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY',
+    ];
+    const desktopOnly = ['NODE_TLS_REJECT_UNAUTHORIZED', ...Object.keys(steering)];
+    const shared = SCRUBBED_LAUNCH_ENV.filter((name) => !desktopOnly.includes(name));
+
+    expect(serverNames?.split(',').sort()).toEqual([...shared, ...serverOnly].sort());
   });
 
   it('scrubs exactly these variables', () => {

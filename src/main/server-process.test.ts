@@ -71,10 +71,12 @@ vi.mock('./account-data', async (importOriginal) => ({
     : { kind: 'unclaimed' }),
 }));
 /** The build's environment slug; a test flips it for a staging build. */
-const mindsUrls = vi.hoisted(() => ({ envSlug: '' }));
+const mindsUrls = vi.hoisted(() => ({ envSlug: '', authHost: 'https://auth-pr-example-1.dev.mindshub.ai' }));
 vi.mock('./minds-urls', () => ({
   MINDS_API_HOST: 'https://gateway.example.test:8443',
-  MINDS_AUTH_HOST: 'https://auth-pr-auth-1.dev.mindshub.ai',
+  get MINDS_AUTH_HOST() {
+    return mindsUrls.authHost;
+  },
   get MINDS_ENV_SLUG() {
     return mindsUrls.envSlug;
   },
@@ -146,6 +148,7 @@ vi.mock('http');
 vi.mock('net');
 
 import { app } from 'electron';
+import { prepareLaunchEnvironment } from './launch-guard';
 import {
   __resetServerPortForTests,
   startServer,
@@ -947,27 +950,66 @@ describe('dev-mode uv resolution', () => {
 });
 
 describe("the build's environment", () => {
-  it("gives a staging build's server the build's ENV", async () => {
-    /* A packaged build deletes an inherited ENV at start (SCRUBBED_LAUNCH_ENV
-       in launch-guard.ts), so this pin is the server's only ENV, and it picks
-       the MindsHub hosts the server derives from ENV. */
-    mindsUrls.envSlug = 'staging';
-    const inherited = process.env.ENV;
-    delete process.env.ENV;
+  const originalAuthHost = mindsUrls.authHost;
+  afterEach(() => {
+    envState.kind = 'prod';
+    mindsUrls.envSlug = '';
+    mindsUrls.authHost = originalAuthHost;
+    (app as { isPackaged: boolean }).isPackaged = true;
+    vi.unstubAllEnvs();
+  });
+
+  it.each([
+    { kind: 'prod', slug: '', auth: 'https://auth.example.test' },
+    { kind: 'stable', slug: 'staging', auth: 'https://auth.staging.example.test' },
+    { kind: 'dev', slug: 'dev', auth: 'https://auth.dev.example.test' },
+  ])('applies the $kind launch policy through the server spawn', async ({ kind, slug, auth }) => {
+    const packaged = kind !== 'dev';
+    (app as { isPackaged: boolean }).isPackaged = packaged;
+    envState.kind = kind;
+    mindsUrls.envSlug = slug;
+    mindsUrls.authHost = auth;
+    const inherited: NodeJS.ProcessEnv = {
+      ENV: 'override',
+      COWORK_MINDS_AUTH_ORIGIN: 'https://other.example.test',
+      AUTH_SERVICE_BASE_URL: 'https://other.example.test/v1',
+      HTTPS_PROXY: 'http://proxy.example.test:3128',
+      SSL_CERT_FILE: '/tmp/other-ca',
+      PYTHONPATH: '/tmp/other/modules',
+      UV_TLS_CA_STORE: 'bundled',
+      UV_SYSTEM_CERTS: '0',
+      UV_NATIVE_TLS: '0',
+    };
+    const launch = { ...inherited };
+    prepareLaunchEnvironment(launch, packaged);
+    for (const name of Object.keys(inherited)) vi.stubEnv(name, launch[name]);
+    vi.stubEnv('PYTHONUTF8', undefined);
+    if (!packaged) {
+      vi.stubEnv('COWORK_SERVER_DIR', '/dev/cowork-server');
+      vi.mocked(fs.existsSync).mockImplementation((p) => String(p).endsWith('pyproject.toml'));
+    }
     const child = makeChild();
     vi.mocked(cp.spawn).mockImplementation((() => {
       setTimeout(() => child.emit('error', new Error('stop after env capture')), 0);
       return child as never;
     }) as never);
-    try {
-      await startServer({ port: PORT, readyTimeoutMs: 5_000 });
-    } finally {
-      mindsUrls.envSlug = '';
-      if (inherited !== undefined) process.env.ENV = inherited;
-    }
+
+    await startServer({ port: PORT, readyTimeoutMs: 5_000 });
 
     const options = vi.mocked(cp.spawn).mock.calls[0]?.[2] as cp.SpawnOptions;
-    expect(options.env).toMatchObject({ ENV: 'staging' });
+    expect(options.env).toMatchObject({
+      COWORK_MINDS_AUTH_ORIGIN: auth,
+      HTTPS_PROXY: inherited.HTTPS_PROXY,
+      PYTHONUNBUFFERED: '1',
+      PYTHONUTF8: '1',
+      UV_TLS_CA_STORE: packaged ? 'system' : 'bundled',
+      UV_SYSTEM_CERTS: packaged ? '1' : '0',
+      UV_NATIVE_TLS: packaged ? '1' : '0',
+    });
+    expect(options.env?.ENV).toBe(packaged ? slug || undefined : inherited.ENV);
+    for (const name of ['AUTH_SERVICE_BASE_URL', 'SSL_CERT_FILE', 'PYTHONPATH']) {
+      expect(options.env?.[name]).toBe(packaged ? undefined : inherited[name]);
+    }
   });
 });
 
@@ -1904,7 +1946,7 @@ describe('the sidecar organization stores', () => {
     spawnHealthy();
     await startServer({ port: PORT, readyTimeoutMs: 60_000 });
 
-    expect(spawnedEnv().COWORK_MINDS_AUTH_ORIGIN).toBe('https://auth-pr-auth-1.dev.mindshub.ai');
+    expect(spawnedEnv().COWORK_MINDS_AUTH_ORIGIN).toBe('https://auth-pr-example-1.dev.mindshub.ai');
   });
 
   it('has the sidecar revoke its turn keys before an organization switch restarts it', async () => {

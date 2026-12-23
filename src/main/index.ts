@@ -30,13 +30,11 @@ import {
   LAUNCH_GUARD_LOGGER,
   launchRefusal,
   launchRefusalReport,
-  pointUvAtSystemStore,
-  scrubLaunchEnv,
+  prepareLaunchEnvironment,
 } from './launch-guard';
 
 const packaged = isPackagedRun({ isPackaged: app.isPackaged, defaultApp: process.defaultApp });
-scrubLaunchEnv(process.env, packaged);
-pointUvAtSystemStore(process.env, packaged);
+prepareLaunchEnvironment(process.env, packaged);
 const refusal = launchRefusal({
   packaged,
   hasSwitch: (name) => app.commandLine.hasSwitch(name),

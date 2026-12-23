@@ -1254,8 +1254,8 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
       /* Auth, tenancy, identity headers and CORS origins. The server ranks
          its environment above every .env file, and code the agent runs can
          write those files, so these go after the inherited and account
-         variables and no .env line decides them. The environment the app
-         inherits is trusted here, as it already is for PYTHONPATH. */
+         variables and no .env line decides them. Packaged builds have already removed
+         inherited Python module search paths in launch-guard.ts. */
       ...serverSecuritySwitches({ serverPort, env: inheritedEnv }),
       /* Propagate the client's environment (staging/dev) to the server so its
          own env-aware MindsHub defaults resolve to the same host the desktop
