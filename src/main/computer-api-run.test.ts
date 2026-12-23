@@ -373,11 +373,21 @@ describe('computer-api.1 additions: copy with a target, system steps, drags and 
     expect(await bare.run({ tool: 'system.volume', args: { step: 'down' } })).toMatchObject({ error: 'unsupported', line: "I can't do system.volume here yet." });
   });
 
-  it('a drag with no target goes a way by an amount (a divider wider); one with neither is refused', async () => {
+  it('a drag with no target goes a way by a share of its pane (bit 5%, some 15%, lot 30%); one with neither is refused', async () => {
     const { nav, ref, sent } = form();
     const api = createComputerApi(nav);
+    // The pane: the 900 x 600 window the field sits in.
     await api.run({ tool: 'drag', args: { element: ref('Title'), direction: 'right', amount: 'some' } });
-    expect(sent.at(-1)).toMatchObject({ kind: 'pointer.drag', args: { from: { x: 250, y: 112 }, to: { x: 370, y: 112 } } });
+    expect(sent.at(-1)).toMatchObject({ kind: 'pointer.drag', args: { from: { x: 250, y: 112 }, to: { x: 385, y: 112 } } });
+    await api.run({ tool: 'drag', args: { element: ref('Title'), direction: 'left', amount: 'bit' } });
+    expect(sent.at(-1)).toMatchObject({ args: { to: { x: 205, y: 112 } } });
+    await api.run({ tool: 'drag', args: { element: ref('Title'), direction: 'right', amount: 'lot' } });
+    expect(sent.at(-1)).toMatchObject({ args: { to: { x: 520, y: 112 } } });
+    await api.run({ tool: 'drag', args: { element: ref('Title'), direction: 'down', amount: 'lot' } });
+    expect(sent.at(-1)).toMatchObject({ args: { to: { x: 250, y: 292 } } });
+    // No amount said: some.
+    await api.run({ tool: 'drag', args: { element: ref('Title'), direction: 'right' } });
+    expect(sent.at(-1)).toMatchObject({ args: { to: { x: 385, y: 112 } } });
     expect(await api.run({ tool: 'drag', args: { element: ref('Title') } })).toMatchObject({ ok: false, error: 'drag needs to, or a direction.' });
   });
 

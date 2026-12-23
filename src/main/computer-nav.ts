@@ -51,7 +51,7 @@ import { STORE_MOST, type VoiceStore } from './voice-store';
 import { cardsFromStore, createCanvasModel } from './voice-canvas';
 import { createMapReader, type MapLevel } from './computer-map-read';
 import { createComputerApi } from './computer-api-run';
-import type { ApiCall } from '../shared/computer-api';
+import { dragShare, type ApiCall } from '../shared/computer-api';
 import { desktopLabel, desktopTarget, desktopsSummary, isStandardWindow, lookTarget, ownWindowShows, pickWindow, runningApps, screenLayout, withOwnName, type DesktopAsk, type DisplayBounds, type HelperAnyWindow, type HelperDesktop, type HelperWindows, type ScreenLayout, type SeenDisplay, type SeenWindow } from './computer-screen';
 
 export const MAX_VALUE_CHARS = 80;
@@ -472,6 +472,7 @@ export function ownWindowMayShowSecret(said: unknown): boolean {
  */
 export function pointedAt(action: RuntimeAction, table: { items: Map<number, HelperItem> } | null, n: number | null): RuntimeAction {
   const t = action.target ?? {};
+  if (action.kind === 'pointer.drag') return dragAWay(action, table, n);
   if (action.kind === 'pointer.scroll' && table && t.point && typeof t.point === 'object') {
     const p = t.point as { x?: unknown; y?: unknown };
     return typeof p.x === 'number' && typeof p.y === 'number' ? scrollSized(action, [...table.items.values()], { x: p.x, y: p.y }) : action;
@@ -486,6 +487,29 @@ export function pointedAt(action: RuntimeAction, table: { items: Map<number, Hel
   // No pane named: the window's main content (mainPanePoint), never its sidebar.
   const point = mainPanePoint([...table.items.values()]);
   return point ? { ...sized(point), target: { ...t, point } } : action;
+}
+
+/* A drag that says a way and an amount, not where to ("make the sidebar a bit wider": the divider right by a bit):
+   from the element's middle, by DRAG_SHARE of the pane it splits along that way. The pane: the smallest split group
+   around the element, else the window's elements end to end. Any other drag is left as it is. */
+const DRAG_WAYS = new Set(['left', 'right', 'up', 'down']);
+export function dragAWay(action: RuntimeAction, table: { items: Map<number, HelperItem> } | null, n: number | null): RuntimeAction {
+  const a = action.args ?? {};
+  const way = String(a.direction ?? '');
+  const item = table && n !== null ? table.items.get(n) : undefined;
+  if (!DRAG_WAYS.has(way) || a.to !== undefined || !item || !Number.isFinite(item.x) || !Number.isFinite(item.y)) return action;
+  const items = [...(table?.items.values() ?? [])].filter((i) => Number.isFinite(i.x) && Number.isFinite(i.y));
+  const vertical = way === 'up' || way === 'down';
+  const around = items.filter((i) => /^split ?group$/i.test(i.role) && i.n !== item.n && (i.w ?? 0) > 0 && (i.h ?? 0) > 0 && Math.abs(item.x - i.x) * 2 <= (i.w ?? 0) && Math.abs(item.y - i.y) * 2 <= (i.h ?? 0))
+    .sort((p, q) => (p.w ?? 0) * (p.h ?? 0) - (q.w ?? 0) * (q.h ?? 0))[0];
+  const lo = (i: HelperItem) => (vertical ? i.y - (i.h ?? 0) / 2 : i.x - (i.w ?? 0) / 2);
+  const hi = (i: HelperItem) => (vertical ? i.y + (i.h ?? 0) / 2 : i.x + (i.w ?? 0) / 2);
+  const span = around ? (vertical ? around.h ?? 0 : around.w ?? 0) : Math.max(...items.map(hi)) - Math.min(...items.map(lo));
+  if (!(span > 0)) return action;
+  const d = Math.round(dragShare(a.amount) * span) * (way === 'left' || way === 'up' ? -1 : 1);
+  const from = { x: Math.round(item.x), y: Math.round(item.y) };
+  const to = vertical ? { x: from.x, y: from.y + d } : { x: from.x + d, y: from.y };
+  return { ...action, target: { ...(action.target ?? {}), point: from }, args: { ...a, from, to } };
 }
 
 /* A scroll's step from the pane it scrolls (the owner's 05:24 call: "you scrolled in the right place but too far"):

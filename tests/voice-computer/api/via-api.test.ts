@@ -149,4 +149,36 @@ describe("a search on a page", () => {
     await port.step({ macro: 'search', params: { text: 'weather in lisbon' } });
     expect(sent[0]).toEqual({ tool: 'replace', args: { element: 'E2', text: 'weather in lisbon' } });
   });
+
+  it('a search scoped to the direct messages opens them first (section.open), then searches on the map they show', async () => {
+    const sent: Array<{ tool: string; args?: Record<string, unknown> }> = [];
+    let open = false;
+    const before = { ...MAP, window: { ...MAP.window, elements: [...MAP.window.elements, { ref: 'E8', role: 'row', label: 'Direct messages', in: 'S1', actions: ['press'] }] } };
+    const after = { ...MAP, window: { ...MAP.window, elements: [{ ref: 'E9', role: 'heading', label: 'Direct messages', in: 'S2', actions: [] }, { ref: 'E10', role: 'searchfield', label: 'Search direct messages', in: 'S2', actions: [] }] } };
+    const deps = (verified: boolean, map = () => (open ? after : before)) => ({ call: async (c: { tool: string; args?: Record<string, unknown> }) => { sent.push(c); if (c.tool === 'section.open') open = true; return { ok: true, verified, line: '' }; }, map: async () => map(), windowFor: () => null, frontTitle: () => '' });
+    await createApiPort(deps(true)).step({ macro: 'search', params: { text: 'M', scope: 'direct_messages' } });
+    expect(sent.map((c) => c.tool)).toEqual(['section.open', 'replace', 'key']);
+    expect(sent[0].args).toEqual({ section: 'E8' });
+    expect(sent[1].args).toEqual({ element: 'E10', text: 'M' });
+    // Not seen open: nothing searched.
+    sent.length = 0; open = false;
+    const r = await createApiPort(deps(false)).step({ macro: 'search', params: { text: 'M', scope: 'direct_messages' } });
+    expect(sent.map((c) => c.tool)).toEqual(['section.open']);
+    expect(r).toMatchObject({ ok: false, line: expect.stringContaining("I can't see the direct messages open, so I didn't search.") });
+    // None on screen: said; no scope: the app's own search, as before.
+    sent.length = 0;
+    expect(await createApiPort(deps(true, () => MAP)).step({ macro: 'search', params: { text: 'M', scope: 'direct_messages' } })).toMatchObject({ ok: false, line: "I don't see the direct messages in this app, so I didn't search." });
+    expect(sent).toEqual([]);
+  });
+
+  it('a divider goes a way by an amount; a drag between two elements goes to the second', async () => {
+    const sent: Array<{ tool: string; args?: Record<string, unknown> }> = [];
+    const map = { ...MAP, window: { ...MAP.window, elements: [...MAP.window.elements, { ref: 'E11', role: 'divider', label: '', in: 'W1', frame: [258, 80, 4, 800], actions: [] }] } };
+    const port = createApiPort({ call: async (c: { tool: string; args?: Record<string, unknown> }) => { sent.push(c); return { ok: true, verified: true, line: '' }; }, map: async () => map, windowFor: () => null, frontTitle: () => '' });
+    await port.step({ macro: 'drag', params: { what: 'sidebar divider', to: 'right', amount: 'lot' } });
+    expect(sent.at(-1)).toEqual({ tool: 'drag', args: { element: 'E11', direction: 'right', amount: 'lot' } });
+    await port.step({ macro: 'drag', params: { what: 'Mute', to: 'acmehub daily stats' } });
+    expect(sent.at(-1)).toEqual({ tool: 'drag', args: { element: 'E4', to: 'E1' } });
+    expect(await createApiPort({ call: async () => ({ ok: true, verified: true, line: '' }), map: async () => MAP, windowFor: () => null, frontTitle: () => '' }).step({ macro: 'drag', params: { what: 'sidebar divider', to: 'left', amount: 'bit' } })).toMatchObject({ ok: false, line: "I don't see the sidebar divider on screen." });
+  });
 });

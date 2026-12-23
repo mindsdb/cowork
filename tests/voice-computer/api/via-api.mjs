@@ -83,6 +83,20 @@ export function findNth(map, nth, of = '') {
   return (n < 0 ? rows[rows.length + n] : rows[n - 1]) ?? null;
 }
 
+/** The chat app's direct messages: the sidebar's entry by that name, and whether the map shows them open (a heading). */
+const DMS_NAME = /^(?:direct messages?|dms?)$/i;
+const dmsEntry = (map) => (map?.window?.elements ?? []).find((e) => DMS_NAME.test(e.label.trim()) && ['row', 'cell', 'link', 'button', 'tab', 'statictext'].includes(e.role));
+const dmsShown = (map) => (map?.window?.elements ?? []).some((e) => e.role === 'heading' && DMS_NAME.test(e.label.trim())) || /\b(?:direct messages?|dms)\b/i.test(map?.window?.title ?? '');
+const WAYS = new Set(['left', 'right', 'up', 'down']);
+/** The divider a drag names: by its label, else the only one, else (the sidebar's) the leftmost. */
+function findDivider(map, what) {
+  const all = (map?.window?.elements ?? []).filter((e) => e.role === 'divider');
+  const named = all.filter((e) => e.label && norm(e.label) === norm(what));
+  if (named.length === 1) return named[0];
+  if (all.length === 1) return all[0];
+  return /sidebar|side bar|left/i.test(String(what ?? '')) && all.length ? [...all].sort((a, b) => (a.frame?.[0] ?? 1e9) - (b.frame?.[0] ?? 1e9))[0] : null;
+}
+
 /** A sheet cell said by its reference ("B4", "cell B6"), else null. */
 const cellRef = (words) => /^(?:cell\s+)?([a-z]{1,3}\d{1,6})$/i.exec(String(words ?? '').trim())?.[1]?.toUpperCase() ?? null;
 
@@ -118,6 +132,13 @@ export function createApiPort(deps) {
       return e ? [{ tool: 'section.open', args: { section: e.ref } }] : { line: `There's no ${p.name} in ${p.app || 'this window'}.` };
     },
     async search(p, map) {
+      // Scoped to the direct messages: they open first (section.open, verified by their heading), and the search is
+      // in them, on the map read once they show. Never the whole app's search in their place.
+      if (p.scope === 'direct_messages' && !dmsShown(map)) {
+        const entry = dmsEntry(map);
+        if (!entry) return { line: `I don't see the direct messages in ${p.app || 'this app'}, so I didn't search.` };
+        return [{ tool: 'section.open', args: { section: entry.ref } }, { next: (now, last) => (last?.verified && dmsShown(now) ? handlers.search({ ...p, scope: undefined }, now) : { line: "I can't see the direct messages open, so I didn't search." }) }];
+      }
       // The page's own search box before the browser's address bar (typing a search there leaves the page); the bar
       // only when the page has none.
       const els = (map.window?.elements ?? []).filter((e) => !/^address(?: and search)? bar$/i.test(e.label.trim()));
@@ -199,6 +220,17 @@ export function createApiPort(deps) {
       const tool = { back: 'browser.back', forward: 'browser.forward', refresh: 'browser.refresh' }[p.op];
       return tool ? [{ tool }] : null;
     },
+    async drag(p, map) {
+      // A divider a way by an amount ("make the sidebar a bit wider"): drag's direction and amount (main moves it by a
+      // share of its pane). Otherwise from one element to another.
+      if (WAYS.has(p.to) && p.amount) {
+        const d = findDivider(map, p.what);
+        return d ? [{ tool: 'drag', args: { element: d.ref, direction: p.to, amount: p.amount } }] : { line: `I don't see the ${String(p.what ?? 'divider').replace(/^the\s+/i, '')} on screen.` };
+      }
+      const e = findElement(map, p.what);
+      const to = findElement(map, p.to);
+      return e && to ? [{ tool: 'drag', args: { element: e.ref, to: to.ref } }] : { line: `I don't see ${e ? p.to : p.what} on screen.` };
+    },
     async dialog(p, map) {
       const d = (map.window?.structure ?? []).find((s) => s.kind === 'dialog');
       if (!d) return { line: 'No dialog is open.' };
@@ -238,7 +270,15 @@ export function createApiPort(deps) {
       if (!Array.isArray(calls)) return { ok: Boolean(calls.ok), line: calls.line, asks: false, calls: [] };
       const ran = went ? ['window.focus'] : [];
       let last = null;
-      for (const call of calls) {
+      for (let i = 0; i < calls.length; i += 1) {
+        const call = calls[i];
+        // A step planned on the map the calls before it leave (the search in the direct messages once they show).
+        if (typeof call.next === 'function') {
+          const more = await call.next(await deps.map(), last);
+          if (!Array.isArray(more)) { if (more?.line) lines.push(more.line); return { ok: Boolean(more?.ok), line: lines.join(' '), asks: false, calls: ran, params: { ...p, ...resolved } }; }
+          calls.splice(i + 1, 0, ...more);
+          continue;
+        }
         const step = await run(call);
         ran.push(call.tool);
         last = step.r;

@@ -6,7 +6,7 @@
  * orb on each target, the verified press with its pointer retry, and main's own confirm for a Send control). The map
  * is read before and after each call, and the result says only what the read after it shows.
  */
-import { checkCall, frontApp, guardQuestion, verifyCall, type ApiCall, type CallResult } from '../shared/computer-api';
+import { checkCall, dragShare, frontApp, guardQuestion, verifyCall, type ApiCall, type CallResult } from '../shared/computer-api';
 import { findRef, type ComputerMap, type Frame, type MapElement, type RawSession } from '../shared/computer-map';
 import type { MainKindNav } from './voice-main-kinds';
 import type { RuntimeAction } from './voice-runtime';
@@ -42,8 +42,7 @@ export interface ApiNav {
  * line and whether it holds. `unsupported`: a tool in the catalog this build doesn't run yet. */
 type Ran = { ok: boolean; error?: string; ask?: string; line?: string; verified?: boolean };
 const UNSUPPORTED: Ran = { ok: false, error: 'unsupported' };
-/** How far a drag or a resize goes, by words. */
-const DRAG_BY: Record<string, number> = { bit: 40, some: 120, lot: 300 };
+/** How far a resize goes, by words (a drag goes by DRAG_SHARE of its pane). */
 const RESIZE_BY: Record<string, number> = { bit: 0.1, some: 0.25, lot: 0.5 };
 /** Reads after an unverified step before it is said so (about 1.2 s in all). */
 const SETTLE_READS = 4;
@@ -65,6 +64,19 @@ function local(m: ComputerMap, x: number, y: number): { x: number; y: number } {
   return d ? { x: Math.round(x - d.frame[0]), y: Math.round(y - d.frame[1]) } : { x: Math.round(x), y: Math.round(y) };
 }
 const middle = (f: Frame) => ({ x: f[0] + f[2] / 2, y: f[1] + f[3] / 2 });
+
+/**
+ * The pane a divider splits, as the frame a drag by an amount is a share of: the nearest structure around the element
+ * that is wider (or, for up and down, taller) than three of it, else the window's own frame, else null.
+ */
+export function paneFrameOf(m: ComputerMap, e: MapElement, way: string): Frame | null {
+  const along = way === 'up' || way === 'down' ? 3 : 2;
+  const big = (f: Frame | null | undefined): f is Frame => !!f && !!e.frame && f[along] >= e.frame[along] * 3;
+  const all = m.window?.structure ?? [];
+  for (let s = all.find((x) => x.ref === e.in), hops = 0; s && hops < 20; s = all.find((x) => x.ref === s?.parent), hops += 1) if (big(s.frame)) return s.frame;
+  const w = m.apps.flatMap((a) => a.windows).find((x) => x.ref === m.focus.window);
+  return w?.frame ?? null;
+}
 
 /**
  * A map element's item in main's read: the same label and kind nearest its middle, else whatever sits at its middle
@@ -277,12 +289,15 @@ export function createComputerApi(nav: ApiNav) {
       case 'drag': {
         const to = typeof a.to === 'string' ? findRef(m, a.to) : null;
         const toFrame = to?.element?.frame ?? to?.structure?.frame ?? null;
-        // No target: a way, by a bit, some or a lot ("make the sidebar wider": its divider right by some).
+        // No target: a way, by a bit, some or a lot of the pane it splits ("make the sidebar wider": its divider right
+        // by some, DRAG_SHARE).
         const way = !to && typeof a.direction === 'string' ? a.direction : '';
         if (!e?.frame || (!toFrame && !way)) return { ok: false, error: 'Drag needs both ends on screen.' };
         await table();
         const from = local(m, middle(e.frame).x, middle(e.frame).y);
-        const d = DRAG_BY[String(a.amount ?? 'some')] ?? DRAG_BY.some;
+        const pane = way ? paneFrameOf(m, e, way) : null;
+        if (way && !pane) return { ok: false, error: "I can't tell how wide that pane is." };
+        const d = pane ? Math.round(dragShare(a.amount) * pane[way === 'up' || way === 'down' ? 3 : 2]) : 0;
         const dest = toFrame ? local(m, middle(toFrame).x, middle(toFrame).y)
           : { x: from.x + (way === 'right' ? d : way === 'left' ? -d : 0), y: from.y + (way === 'down' ? d : way === 'up' ? -d : 0) };
         return act([{ id: 'l1', kind: 'pointer.drag', target: { point: from }, args: { from, to: dest } } as unknown as RuntimeAction]);

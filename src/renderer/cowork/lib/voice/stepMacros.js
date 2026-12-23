@@ -419,6 +419,25 @@ const key = (combo, n = 1) => Array.from({ length: Math.max(1, Math.min(20, n)) 
 const cantMoveToDesktop = (p, c) => (c.os === 'win' ? "I can't move a window to another desktop; Task View (Win+Tab) lets you drag it there."
   : p.all ? "I can't put a window on every desktop; its Dock menu has Options, All Desktops." : !p.n ? 'Which desktop should it go to?' : null);
 const press = (label, role) => ({ kind: 'element.press', target: { label, ...(role ? { role } : {}) } });
+/* A divider moved a way by an amount (step-macros: drag to left|right|up|down with amount bit|some|lot, "make the
+   sidebar a bit wider"): main moves it by a share of the pane it splits. Without an amount, a drag to a place, as before. */
+const DRAG_WAYS = new Set(['left', 'right', 'up', 'down']);
+const DRAG_AMOUNTS = new Set(['bit', 'some', 'lot']);
+const dragsAWay = (p) => DRAG_WAYS.has(p?.to) && DRAG_AMOUNTS.has(p?.amount);
+/** The divider a drag names: the one by that name, else the only one, else (for the sidebar's) the leftmost or topmost. */
+function dividerFor(screen, what) {
+  const all = (screen?.elements || []).filter((e) => /splitter|divider/i.test(e.role || '') && typeof e.n === 'number');
+  const named = all.filter((e) => e.name && same(e.name, what));
+  if (named.length === 1) return named[0];
+  if (all.length === 1) return all[0];
+  const at = (e) => (typeof e.x === 'number' ? e.x : Infinity) + (typeof e.y === 'number' ? e.y : Infinity);
+  return /sidebar|side bar|left/i.test(String(what || '')) && all.length ? [...all].sort((p, q) => at(p) - at(q))[0] : null;
+}
+/* The chat app's direct messages (step-macros: search scope direct_messages, "go to messages and filter by M"): the
+   sidebar's row or the app's tab by that name, and the view that shows them, by its heading or its window title. */
+const DMS_NAME = /^(?:direct messages?|dms?)$/i;
+const dmsEntry = (screen) => (screen?.elements || []).find((e) => typeof e.n === 'number' && DMS_NAME.test(String(e.name || '').trim()) && /row|cell|link|item|button|tab/i.test(e.role || ''));
+const dmsShown = (screen) => (screen?.elements || []).some((e) => /heading/i.test(e.role || '') && DMS_NAME.test(String(e.name || '').trim())) || /\b(?:direct messages?|dms)\b/i.test(String(screen?.window || ''));
 // The word just before the caret (the end of the focused field's value), and it with a capital.
 const lastWord = (screen) => (String((screen?.elements || []).find((e) => e.focused)?.value ?? '').match(/(\S+)\s*$/) || [])[1] || '';
 const capitalized = (w) => (w ? w[0].toLocaleUpperCase() + w.slice(1) : '');
@@ -653,8 +672,11 @@ export const STEP_MACROS = {
   search: {
     cat: 'E19', place: true,
     steps: (p, c) => {
-      const box = pageSearchBox(c);
-      return [...(box ? [{ kind: 'element.press', target: { element_id: box.n, ...(c.screen?.table_id ? { table_id: c.screen.table_id } : {}) } }] : key(searchKey(c.app, c.os))), selectAll(c.os), typeText(p.text), ...key('return')];
+      // In the direct messages: their own search or filter box, before the app's search key (which searches the app).
+      // Its name goes with it, so the Return after the words is the search's, never a message's post.
+      const dmBox = p.scope === 'direct_messages' ? (c.screen?.elements || []).find((e) => typeof e.n === 'number' && /searchfield|textfield|combobox/.test(lower(e.role)) && /search|find|filter/.test(lower(e.name))) : null;
+      const box = dmBox || pageSearchBox(c);
+      return [...(box ? [{ kind: 'element.press', target: { ...(dmBox ? { label: dmBox.name } : {}), element_id: box.n, ...(c.screen?.table_id ? { table_id: c.screen.table_id } : {}) } }] : key(searchKey(c.app, c.os))), selectAll(c.os), typeText(p.text), ...key('return')];
     },
     check: (p) => ({ results: p.text }),
   },
@@ -767,7 +789,15 @@ export const STEP_MACROS = {
     }[p.op] || []),
     check: (p) => ({ rows: p.op, label: p.label, labels: p.labels, column: p.column }),
   },
-  drag: { cat: 'E30', place: true, steps: (p) => [{ kind: 'pointer.drag', target: { label: p.what }, args: { to: { label: p.to } } }], check: (p) => ({ moved: p.what, to: p.to }) },
+  drag: {
+    cat: 'E30', place: true,
+    steps: (p, c) => {
+      if (!dragsAWay(p)) return [{ kind: 'pointer.drag', target: { label: p.what }, args: { to: { label: p.to } } }];
+      const d = dividerFor(c.screen, p.what);
+      return [{ kind: 'pointer.drag', target: d ? { element_id: d.n, ...(c.screen?.table_id ? { table_id: c.screen.table_id } : {}) } : { label: p.what }, args: { direction: p.to, amount: p.amount } }];
+    },
+    check: (p) => ({ moved: p.what, to: p.to }),
+  },
   dialog: {
     cat: 'E31', place: true,
     steps: (p) => [press({ ok: 'OK', cancel: 'Cancel', dont_save: "Don't Save", allow: 'Allow', replace: 'Replace', save: 'Save' }[p.button] || p.button || 'OK', 'button')],
@@ -1416,6 +1446,17 @@ export async function runStep(pick, deps) {
     if (named && named !== params.label) params = { ...params, label: named };
   }
   const ctx = { os, app, screen, memory: m };
+  // "Go to messages and filter by M": the direct messages first, seen open by their heading, then the search there.
+  // Not seen: said, and nothing searched (never the whole app's search in their place).
+  if (macro === 'search' && params.scope === 'direct_messages' && !dmsShown(screen)) {
+    const entry = dmsEntry(screen);
+    if (!entry) return finish({ ok: false, line: `I don't see the direct messages in ${app || 'this app'}, so I didn't search.` });
+    const went = await deps.act([{ id: 'd1', kind: 'element.press', target: { label: entry.name, element_id: entry.n, ...(screen.table_id ? { table_id: screen.table_id } : {}) } }]).catch(() => null);
+    const now = ok(went) ? await deps.see() : null;
+    if (!now || !dmsShown(now)) return finish({ ok: false, line: `I pressed ${entry.name}, but I can't see the direct messages open, so I didn't search.` });
+    screen = now;
+    ctx.screen = now;
+  }
   const shownNames = (screen.elements || []).map((e) => e.name).filter(Boolean);
   // The page already showing is no click target (its selected tab, its window's title): "click the pricing one" on a
   // search for pricing is the result, never the tab the search is in.
@@ -1593,7 +1634,8 @@ export async function runStep(pick, deps) {
     if (sel) params = { ...params, what: sel };
   }
   if (macro === 'drag' && !params.what) return finish({ ok: false, line: "I don't know what to drag; nothing is selected. Say which one." });
-  if (macro === 'drag') params = { ...params, what: resolveLabel(params.what), to: resolveLabel(params.to) };
+  if (macro === 'drag' && dragsAWay(params) && !dividerFor(screen, params.what)) return finish({ ok: false, line: `I don't see the ${String(params.what).replace(/^the\s+/i, '')} on screen.` });
+  if (macro === 'drag' && !dragsAWay(params)) params = { ...params, what: resolveLabel(params.what), to: resolveLabel(params.to) };
   if (macro === 'files' && params.name) params = { ...params, name: resolveLabel(params.name, /row|cell/) };
   // A press on a button of the open dialog is the dialog macro.
   if (macro === 'click' && params.label && screen.dialog && !screen.dialog.system) {
@@ -2379,7 +2421,7 @@ export function check(macro, params, ran, before, after, ctx) {
         tab: { new: 'New tab.', close: 'Closed the tab.', next: 'Next tab.', prev: 'Previous tab.', reopen: 'Reopened the tab.', index: `On tab ${params.index}.`, title: `On the ${params.title} tab.` }[params.op],
         browse: { url: `Opened ${params.url}.`, back: 'Went back.', forward: 'Went forward.', refresh: 'Reloaded.', open_link: 'Opened the link.' }[params.op],
         find_on_page: params.next ? 'Next match.' : `Found ${quote(params.text)}.`, list_rows: { select: `Selected ${params.label}.`, select_many: `Selected ${andList(params.labels || [])}.`, sort: `Sorted by ${params.column}.`, expand: `Expanded ${params.label}.`, collapse: `Collapsed ${params.label}.` }[params.op],
-        drag: `Moved ${params.what} to ${params.to}.`, context_menu: `Chose ${params.item} for ${params.target}.`, dialog: seenChange(before, after) || 'The dialog is gone.', files: { open_folder: `${params.name} is open.`, open_file: `Opened ${params.name}.`, new_folder: 'Made a new folder.' }[params.op],
+        drag: dragsAWay(params) ? `Moved the ${String(params.what).replace(/^the\s+/i, '')} ${params.to}.` : `Moved ${params.what} to ${params.to}.`, context_menu: `Chose ${params.item} for ${params.target}.`, dialog: seenChange(before, after) || 'The dialog is gone.', files: { open_folder: `${params.name} is open.`, open_file: `Opened ${params.name}.`, new_folder: 'Made a new folder.' }[params.op],
         clipboard: { copy: 'Copied the selection.', cut: 'Cut the selection.', paste: pasteSeen(before, after) || 'Pasted.', copy_link: `Copied the address of ${quote(after.window || 'the page')}.` }[params.op], system: 'Done on the system.',
       }[macro] || 'It changed.';
       // Keys that change nothing visible (copy, select all, the system) pass on the action's result alone.

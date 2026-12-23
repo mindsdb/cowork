@@ -1939,6 +1939,26 @@ describe('attention while the person speaks (contract v1.9)', () => {
   });
 });
 
+describe('dragAWay', () => {
+  const items = new Map([[1, { n: 1, role: 'splitter', name: '', x: 260, y: 400, w: 2, h: 800 }], [2, { n: 2, role: 'row', name: 'Groceries', x: 100, y: 100, w: 200, h: 20 }], [3, { n: 3, role: 'statictext', name: 'Note', x: 900, y: 100, w: 200, h: 20 }]]);
+  const drag = (args: Record<string, unknown>) => ({ id: 'd', lane: 'fg' as const, kind: 'pointer.drag', target: { element_id: 1 }, args });
+  it("moves a divider by a share of its pane: bit 5%, some 15%, lot 30% of the window's elements end to end", () => {
+    // Elements span 0..1000.
+    expect(pointedAt(drag({ direction: 'right', amount: 'some' }), { items }, 1).args).toMatchObject({ from: { x: 260, y: 400 }, to: { x: 410, y: 400 } });
+    expect(pointedAt(drag({ direction: 'left', amount: 'bit' }), { items }, 1).args).toMatchObject({ to: { x: 210, y: 400 } });
+    expect(pointedAt(drag({ direction: 'right', amount: 'lot' }), { items }, 1).args).toMatchObject({ to: { x: 560, y: 400 } });
+    // A split group around it is the pane.
+    const split = new Map([...items, [4, { n: 4, role: 'splitgroup', name: '', x: 300, y: 400, w: 600, h: 800 }]]);
+    expect(pointedAt(drag({ direction: 'right', amount: 'some' }), { items: split }, 1).args).toMatchObject({ to: { x: 350, y: 400 } });
+  });
+  it('leaves a drag to a place, or one with nothing read, as it is', () => {
+    const to = drag({ to: { label: 'Desktop' } });
+    expect(pointedAt(to, { items }, 1)).toBe(to);
+    const blind = drag({ direction: 'right', amount: 'some' });
+    expect(pointedAt(blind, null, null)).toBe(blind);
+  });
+});
+
 describe('pointedAt', () => {
   const items = new Map([[1, { n: 1, role: 'link', name: 'Blog', x: 300, y: 200 }], [2, { n: 2, role: 'statictext', name: 'Intro', x: 700, y: 900 }]]);
   it('aims a pointer step at the element it names, and an unaimed scroll at the middle of the window read', () => {

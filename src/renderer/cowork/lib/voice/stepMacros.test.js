@@ -756,6 +756,47 @@ describe('what a step records and reads back', () => {
     const none = at({ app: 'Finder', elements: [{ n: 2, role: 'row', name: 'Desktop', area: 'sidebar' }] });
     expect(await runStep({ macro: 'drag', params: { to: 'Desktop' } }, { ...none, memory: createStepMemory(), os: 'mac' })).toMatchObject({ ok: false, line: "I don't know what to drag; nothing is selected. Say which one." });
   });
+  it('a divider moved a way by an amount: the divider by number, the way and the amount for main; none on screen is said', async () => {
+    const two = at({ app: 'Notes Example', window: 'Notes Example', table_id: 't1', elements: [{ n: 4, role: 'splitter', name: '', x: 220, y: 400 }, { n: 9, role: 'splitter', name: '', x: 700, y: 400 }, { n: 5, role: 'row', name: 'Groceries', x: 100, y: 120 }] });
+    const r = await runStep({ macro: 'drag', params: { what: 'sidebar divider', to: 'right', amount: 'bit' } }, { ...two, memory: createStepMemory(), os: 'mac' });
+    const sent = two.act.mock.calls.flat(2).find((a) => a.kind === 'pointer.drag');
+    expect(sent).toMatchObject({ target: { element_id: 4, table_id: 't1' }, args: { direction: 'right', amount: 'bit' } });
+    expect(r.record).toMatchObject({ macro: 'drag', params: { what: 'sidebar divider', to: 'right', amount: 'bit' } });
+    const bare = at({ app: 'Notes Example', elements: [{ n: 5, role: 'row', name: 'Groceries' }] });
+    expect(await runStep({ macro: 'drag', params: { what: 'sidebar divider', to: 'right', amount: 'some' } }, { ...bare, memory: createStepMemory(), os: 'mac' })).toMatchObject({ ok: false, line: "I don't see the sidebar divider on screen." });
+    expect(bare.act).not.toHaveBeenCalled();
+    // No amount: a drag to a place, as before (the place is a label).
+    const old = at({ app: 'Finder', elements: [{ n: 1, role: 'row', name: 'notes.txt' }, { n: 2, role: 'row', name: 'Desktop' }] });
+    await runStep({ macro: 'drag', params: { what: 'notes.txt', to: 'Desktop' } }, { ...old, memory: createStepMemory(), os: 'mac' });
+    expect(old.act.mock.calls.flat(2).find((a) => a.kind === 'pointer.drag')).toMatchObject({ args: { to: { label: 'Desktop' } } });
+  });
+  it('a search scoped to direct messages opens them first, seen by their heading, then searches there; else says so', async () => {
+    const memory = createStepMemory();
+    const s = { app: 'Slack', window: 'Example Co - Slack', windows: [], table_id: 't1', elements: [{ n: 3, role: 'row', name: 'Direct messages', area: 'sidebar' }, { n: 4, role: 'heading', name: '#general' }, { n: 6, role: 'searchfield', name: 'Search Example Co' }] };
+    const dm = { see: vi.fn(async () => JSON.parse(JSON.stringify(s))), act: vi.fn(async (actions) => {
+      if (actions.some((a) => a.kind === 'element.press' && a.target?.element_id === 3)) s.elements = [{ n: 3, role: 'row', name: 'Direct messages', area: 'sidebar' }, { n: 7, role: 'heading', name: 'Direct messages' }, { n: 8, role: 'searchfield', name: 'Search direct messages' }];
+      if (actions.some((a) => a.kind === 'key.type')) s.elements = [...s.elements, { n: 9, role: 'row', name: 'M dana-example' }];
+      return { results: actions.map((a) => ({ id: a.id, status: 'done' })) };
+    }) };
+    const r = await runStep({ macro: 'search', params: { text: 'M', scope: 'direct_messages' }, place: { app: 'Slack' } }, { ...dm, memory, os: 'mac' });
+    const sent = dm.act.mock.calls.map((c) => c[0]);
+    expect(sent[0][0]).toMatchObject({ kind: 'element.press', target: { element_id: 3 } });
+    // The search box pressed is the DMs' own, after they showed.
+    expect(sent.slice(1).flat()[0]).toMatchObject({ kind: 'element.press', target: { element_id: 8 } });
+    expect(r).toMatchObject({ ok: true, record: { params: { text: 'M', scope: 'direct_messages' } } });
+    // The view never showed: nothing searched.
+    const stuck = at({ app: 'Slack', elements: [{ n: 3, role: 'row', name: 'Direct messages' }, { n: 6, role: 'searchfield', name: 'Search' }] });
+    expect(await runStep({ macro: 'search', params: { text: 'M', scope: 'direct_messages' }, place: { app: 'Slack' } }, { ...stuck, memory: createStepMemory(), os: 'mac' })).toMatchObject({ ok: false, line: "I pressed Direct messages, but I can't see the direct messages open, so I didn't search." });
+    expect(stuck.act.mock.calls.flat(2).some((a) => a.kind === 'key.type')).toBe(false);
+    // No DMs on screen: said; no scope: the app's own search, as before.
+    const none = at({ app: 'Slack', elements: [{ n: 6, role: 'searchfield', name: 'Search' }] });
+    expect(await runStep({ macro: 'search', params: { text: 'M', scope: 'direct_messages' }, place: { app: 'Slack' } }, { ...none, memory: createStepMemory(), os: 'mac' })).toMatchObject({ ok: false, line: "I don't see the direct messages in Slack, so I didn't search." });
+    expect(none.act).not.toHaveBeenCalled();
+    const plain = at({ app: 'Slack', elements: [{ n: 3, role: 'row', name: 'Direct messages' }, { n: 6, role: 'searchfield', name: 'Search' }] });
+    await runStep({ macro: 'search', params: { text: 'M' }, place: { app: 'Slack' } }, { ...plain, memory: createStepMemory(), os: 'mac' });
+    expect(plain.act.mock.calls.flat(2)[0]).toMatchObject({ kind: 'key.press', args: { combo: 'cmd+g' } });
+    expect(plain.act.mock.calls.flat(2).some((a) => a.target?.element_id === 3)).toBe(false);
+  });
 });
 
 describe('a click said with where the thing is ("eng oncall in the sidebar")', () => {

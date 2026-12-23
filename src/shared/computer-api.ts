@@ -154,6 +154,13 @@ export function checkCall(call: ApiCall, m: ComputerMap): { error: string } | nu
  * computer_api.json's guard_words): a label that starts with one of them, as whole words, sends, deletes, spends, or
  * commits a form.
  */
+/**
+ * How far a divider goes when the words say only a way and an amount ("make the sidebar a bit wider"): a share of the
+ * pane it splits, along the way it moves. Both executors (the step path's pointer.drag, computer-api.1's drag) use it.
+ */
+export const DRAG_SHARE: Readonly<Record<'bit' | 'some' | 'lot', number>> = { bit: 0.05, some: 0.15, lot: 0.3 };
+export const dragShare = (amount: unknown): number => DRAG_SHARE[String(amount) as keyof typeof DRAG_SHARE] ?? DRAG_SHARE.some;
+
 export const GUARD_WORDS = {
   sends: ['send', 'send now', 'post', 'submit', 'reply', 'reply all', 'publish', 'share', 'enviar', 'envía', 'envia', 'publicar'],
   deletes: ['delete', 'remove', 'trash', 'move to trash', 'empty trash', 'discard', 'erase', "don't save", 'dont save', 'leave', 'leave channel', 'archive', 'eliminar', 'borrar'],
