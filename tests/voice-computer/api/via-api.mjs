@@ -108,7 +108,8 @@ export function recordedName(said, onScreen) {
   const a = norm(said);
   const b = norm(onScreen);
   if (!a || !b || a === b) return onScreen || said;
-  return ` ${b} `.includes(` ${a} `) ? said : onScreen;
+  const words = (v) => ` ${v.replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
+  return words(b).includes(words(a)) ? said : onScreen;
 }
 
 /** A sheet cell said by its reference ("B4", "cell B6"), else null. */
