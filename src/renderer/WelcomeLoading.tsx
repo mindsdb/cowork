@@ -53,7 +53,7 @@ export function WelcomeLoading({ phase = 'signingIn', update, leaving, onSkipUpd
         title={productName(STOCK_PRODUCT_NAME)}
         status={deriveBootStatus(update, phase, t)}
         progress={percent === null ? { kind: 'indeterminate' } : { kind: 'percent', value: percent }}
-        actions={percent !== null && onSkipUpdate ? { secondary: { label: t('bootStatus.skipUpdate'), onClick: onSkipUpdate } } : undefined}
+        actions={update?.launchHold && !update.applying && onSkipUpdate ? { secondary: { label: t('bootStatus.skipUpdate'), onClick: onSkipUpdate } } : undefined}
       />
     </div>
   );

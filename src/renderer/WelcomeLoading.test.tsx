@@ -32,6 +32,18 @@ describe('WelcomeLoading', () => {
     expect(onSkipUpdate).toHaveBeenCalledOnce();
   });
 
+  it('lets the user skip a held download before the first progress event', () => {
+    const onSkipUpdate = vi.fn();
+    const update = coordinateUpdates({
+      ...EMPTY_UPDATE_INPUT, launchHold: true,
+      shell: { phase: 'downloading', mode: 'auto', channel: 'prod', currentVersion: '1' },
+    });
+    mountAt(2000, { update, onSkipUpdate });
+    expect(screen.getByRole('progressbar')).not.toHaveAttribute('aria-valuenow');
+    fireEvent.click(screen.getByRole('button', { name: 'Open now, update later' }));
+    expect(onSkipUpdate).toHaveBeenCalledOnce();
+  });
+
   it('offers no way past any other boot step', () => {
     mountAt(2000, { onSkipUpdate: vi.fn() });
     expect(screen.queryByRole('button')).toBeNull();
