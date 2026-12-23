@@ -532,7 +532,7 @@
     "network": {
       "title": "Acesso à rede",
       "includedWithFullAccess": "Incluído no acesso total.",
-      "description": "Permita que os comandos acessem serviços externos."
+      "description": "Permitir que os comandos acessem qualquer site sem perguntar."
     },
     "webSearch": {
       "title": "Pesquisa na web",
@@ -1210,7 +1210,8 @@
       "compact": "compactou o contexto",
       "retry": "{count, plural, one {tentou de novo uma vez} other {tentou de novo # vezes}}",
       "error": "{count, plural, one {encontrou um erro} other {encontrou # erros}}",
-      "web": "{count, plural, one {pesquisou na web} other {pesquisou na web # vezes}}"
+      "web": "{count, plural, one {pesquisou na web} other {pesquisou na web # vezes}}",
+      "denied": "{count, plural, one {# ação negada} other {# ações negadas}}"
     },
     "askedForApproval": "Pediu aprovação",
     "thoughtItThrough": "Pensou no assunto",
@@ -1264,7 +1265,10 @@
       "searchedPageFor": "Pesquisou em {page}",
       "searchedThePageFor": "Pesquisou na página",
       "opened": "Abriu",
-      "aPage": "uma página"
+      "aPage": "uma página",
+      "denied": "Negado:",
+      "deniedChange": "Alteração negada:",
+      "failedChange": "Não foi possível alterar"
     }
   },
   "presentation": {
@@ -1658,11 +1662,20 @@
       "elevated": {
         "label": "Acesso elevado",
         "question": "Aprovar a ação elevada?"
+      },
+      "site": {
+        "label": "Site",
+        "question": "Conectar a este site?"
       }
     },
     "deny": "Negar",
     "alwaysAllow": "Sempre permitir",
     "alwaysAllowTooltip": "Permitir isto agora e os comandos indicados abaixo pelo resto desta tarefa",
+    "site": {
+      "allowForTask": "Permitir nesta tarefa",
+      "allowForTaskTooltip": "Permitir este site pelo resto desta tarefa",
+      "note": "Os comandos podem enviar dados a este site, inclusive arquivos que conseguem ler. Permitir uma vez vale até o fim deste turno."
+    },
     "label": "Aprovação necessária",
     "kind": "Aprovação",
     "allowOnce": "Permitir uma vez",

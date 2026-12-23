@@ -532,7 +532,7 @@
     "network": {
       "title": "Accesso alla rete",
       "includedWithFullAccess": "Incluso con l’accesso completo.",
-      "description": "Consenti ai comandi di raggiungere servizi esterni."
+      "description": "Consenti ai comandi di raggiungere qualsiasi sito web senza chiedere."
     },
     "webSearch": {
       "title": "Ricerca web",
@@ -1210,7 +1210,8 @@
       "compact": "ha compattato il contesto",
       "retry": "{count, plural, one {ha riprovato una volta} other {ha riprovato # volte}}",
       "error": "{count, plural, one {ha riscontrato un errore} other {ha riscontrato # errori}}",
-      "web": "{count, plural, one {ha cercato sul web} other {ha cercato sul web # volte}}"
+      "web": "{count, plural, one {ha cercato sul web} other {ha cercato sul web # volte}}",
+      "denied": "{count, plural, one {# azione negata} other {# azioni negate}}"
     },
     "askedForApproval": "Ha chiesto l’approvazione",
     "thoughtItThrough": "Ci ha riflettuto a fondo",
@@ -1264,7 +1265,10 @@
       "searchedPageFor": "Ha cercato in {page}",
       "searchedThePageFor": "Ha cercato nella pagina",
       "opened": "Ha aperto",
-      "aPage": "una pagina"
+      "aPage": "una pagina",
+      "denied": "Negato:",
+      "deniedChange": "Modifica negata:",
+      "failedChange": "Impossibile modificare"
     }
   },
   "presentation": {
@@ -1658,11 +1662,20 @@
       "elevated": {
         "label": "Privilegi elevati",
         "question": "Approvare l’azione con privilegi elevati?"
+      },
+      "site": {
+        "label": "Sito web",
+        "question": "Connettersi a questo sito?"
       }
     },
     "deny": "Nega",
     "alwaysAllow": "Consenti sempre",
     "alwaysAllowTooltip": "Consenti ora questo comando e quelli indicati sotto per il resto dell’attività",
+    "site": {
+      "allowForTask": "Consenti per questa attività",
+      "allowForTaskTooltip": "Consenti questo sito per il resto di questa attività",
+      "note": "I comandi possono inviare dati a questo sito, inclusi i file che possono leggere. Consenti una volta vale fino alla fine di questo turno."
+    },
     "label": "Approvazione richiesta",
     "kind": "Approvazione",
     "allowOnce": "Consenti una volta",

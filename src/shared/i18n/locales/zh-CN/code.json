@@ -532,7 +532,7 @@
     "network": {
       "title": "网络访问",
       "includedWithFullAccess": "完全访问权限已包含此项。",
-      "description": "允许命令访问外部服务。"
+      "description": "允许命令无需询问即可访问任何网站。"
     },
     "webSearch": {
       "title": "网页搜索",
@@ -1210,7 +1210,8 @@
       "compact": "压缩了上下文",
       "retry": "{count, plural, other {重试了 # 次}}",
       "error": "{count, plural, other {遇到 # 个错误}}",
-      "web": "{count, plural, other {搜索了 # 次网页}}"
+      "web": "{count, plural, other {搜索了 # 次网页}}",
+      "denied": "{count, plural, other {拒绝了 # 项操作}}"
     },
     "askedForApproval": "请求了批准",
     "thoughtItThrough": "已思考",
@@ -1264,7 +1265,10 @@
       "searchedPageFor": "在 {page} 中搜索了",
       "searchedThePageFor": "在页面中搜索了",
       "opened": "打开了",
-      "aPage": "一个页面"
+      "aPage": "一个页面",
+      "denied": "已拒绝",
+      "deniedChange": "已拒绝更改",
+      "failedChange": "无法更改"
     }
   },
   "presentation": {
@@ -1658,11 +1662,20 @@
       "elevated": {
         "label": "提升的权限",
         "question": "批准需要提升权限的操作？"
+      },
+      "site": {
+        "label": "网站",
+        "question": "连接到此网站？"
       }
     },
     "deny": "拒绝",
     "alwaysAllow": "始终允许",
     "alwaysAllowTooltip": "允许本次操作，并在此任务剩余时间内允许下方所列的命令",
+    "site": {
+      "allowForTask": "在此任务中允许",
+      "allowForTaskTooltip": "在此任务的剩余时间内允许此网站",
+      "note": "命令可以向此网站发送数据，包括其可读取的文件。“允许一次”在本轮结束前有效。"
+    },
     "label": "需要批准",
     "kind": "批准",
     "allowOnce": "允许一次",

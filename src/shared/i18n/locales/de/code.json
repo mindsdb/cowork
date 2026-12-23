@@ -532,7 +532,7 @@
     "network": {
       "title": "Netzwerkzugriff",
       "includedWithFullAccess": "Im Vollzugriff enthalten.",
-      "description": "Befehlen den Zugriff auf externe Dienste erlauben."
+      "description": "Befehlen den Zugriff auf jede Website ohne Nachfrage erlauben."
     },
     "webSearch": {
       "title": "Websuche",
@@ -1210,7 +1210,8 @@
       "compact": "den Kontext komprimiert",
       "retry": "{count, plural, one {einmal wiederholt} other {# Mal wiederholt}}",
       "error": "{count, plural, one {auf einen Fehler gestoßen} other {auf # Fehler gestoßen}}",
-      "web": "{count, plural, one {im Web gesucht} other {# Mal im Web gesucht}}"
+      "web": "{count, plural, one {im Web gesucht} other {# Mal im Web gesucht}}",
+      "denied": "{count, plural, one {# Aktion abgelehnt} other {# Aktionen abgelehnt}}"
     },
     "askedForApproval": "Um Genehmigung gebeten",
     "thoughtItThrough": "Nachgedacht",
@@ -1264,7 +1265,10 @@
       "searchedPageFor": "Durchsuchte {page} nach",
       "searchedThePageFor": "Durchsuchte die Seite nach",
       "opened": "Öffnete",
-      "aPage": "eine Seite"
+      "aPage": "eine Seite",
+      "denied": "Abgelehnt:",
+      "deniedChange": "Änderung abgelehnt:",
+      "failedChange": "Änderung fehlgeschlagen:"
     }
   },
   "presentation": {
@@ -1658,11 +1662,20 @@
       "elevated": {
         "label": "Erweiterter Zugriff",
         "question": "Erweiterte Aktion genehmigen?"
+      },
+      "site": {
+        "label": "Website",
+        "question": "Mit dieser Website verbinden?"
       }
     },
     "deny": "Ablehnen",
     "alwaysAllow": "Immer erlauben",
     "alwaysAllowTooltip": "Jetzt erlauben, ebenso die unten genannten Befehle für den Rest dieser Aufgabe",
+    "site": {
+      "allowForTask": "Für diese Aufgabe erlauben",
+      "allowForTaskTooltip": "Diese Website für den Rest dieser Aufgabe erlauben",
+      "note": "Befehle können Daten an diese Website senden, auch Dateien, die sie lesen können. „Einmal erlauben“ gilt bis zum Ende dieses Durchgangs."
+    },
     "label": "Genehmigung erforderlich",
     "kind": "Genehmigung",
     "allowOnce": "Einmal erlauben",

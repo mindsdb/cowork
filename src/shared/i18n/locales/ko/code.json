@@ -532,7 +532,7 @@
     "network": {
       "title": "네트워크 액세스",
       "includedWithFullAccess": "전체 액세스에 포함됩니다.",
-      "description": "명령이 외부 서비스에 접근하도록 허용합니다."
+      "description": "명령이 묻지 않고 모든 웹사이트에 접근하도록 허용합니다."
     },
     "webSearch": {
       "title": "웹 검색",
@@ -1210,7 +1210,8 @@
       "compact": "컨텍스트 압축",
       "retry": "{count, plural, other {#회 재시도}}",
       "error": "{count, plural, other {오류 #개 발생}}",
-      "web": "{count, plural, other {웹 #회 검색}}"
+      "web": "{count, plural, other {웹 #회 검색}}",
+      "denied": "{count, plural, other {작업 #개 거부}}"
     },
     "askedForApproval": "승인 요청함",
     "thoughtItThrough": "충분히 생각함",
@@ -1264,7 +1265,10 @@
       "searchedPageFor": "{page}에서 검색",
       "searchedThePageFor": "페이지에서 검색",
       "opened": "열기",
-      "aPage": "페이지"
+      "aPage": "페이지",
+      "denied": "거부",
+      "deniedChange": "변경 거부",
+      "failedChange": "변경 실패"
     }
   },
   "presentation": {
@@ -1658,11 +1662,20 @@
       "elevated": {
         "label": "상승된 권한",
         "question": "상승된 권한으로 작업을 승인할까요?"
+      },
+      "site": {
+        "label": "웹사이트",
+        "question": "이 사이트에 연결할까요?"
       }
     },
     "deny": "거부",
     "alwaysAllow": "항상 허용",
     "alwaysAllowTooltip": "지금 허용하고, 이 작업이 끝날 때까지 아래에 표시된 명령도 허용합니다",
+    "site": {
+      "allowForTask": "이 작업에서 허용",
+      "allowForTaskTooltip": "이 작업이 끝날 때까지 이 사이트를 허용합니다",
+      "note": "명령이 읽을 수 있는 파일을 포함한 데이터를 이 사이트로 보낼 수 있습니다. 한 번 허용은 이 턴이 끝날 때까지 유지됩니다."
+    },
     "label": "승인 필요",
     "kind": "승인",
     "allowOnce": "한 번 허용",

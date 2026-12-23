@@ -532,7 +532,7 @@
     "network": {
       "title": "Accès réseau",
       "includedWithFullAccess": "Inclus avec l’accès complet.",
-      "description": "Autoriser les commandes à joindre des services externes."
+      "description": "Autoriser les commandes à accéder à n’importe quel site web sans demander."
     },
     "webSearch": {
       "title": "Recherche web",
@@ -1210,7 +1210,8 @@
       "compact": "a compacté le contexte",
       "retry": "{count, plural, one {a réessayé une fois} other {a réessayé # fois}}",
       "error": "{count, plural, one {a rencontré une erreur} other {a rencontré # erreurs}}",
-      "web": "{count, plural, one {a effectué une recherche sur le Web} other {a effectué # recherches sur le Web}}"
+      "web": "{count, plural, one {a effectué une recherche sur le Web} other {a effectué # recherches sur le Web}}",
+      "denied": "{count, plural, one {# action refusée} other {# actions refusées}}"
     },
     "askedForApproval": "A demandé une approbation",
     "thoughtItThrough": "A mûrement réfléchi",
@@ -1264,7 +1265,10 @@
       "searchedPageFor": "A recherché dans {page}",
       "searchedThePageFor": "A recherché dans la page",
       "opened": "A ouvert",
-      "aPage": "une page"
+      "aPage": "une page",
+      "denied": "Refusé :",
+      "deniedChange": "Modification refusée :",
+      "failedChange": "Impossible de modifier"
     }
   },
   "presentation": {
@@ -1658,11 +1662,20 @@
       "elevated": {
         "label": "Accès élevé",
         "question": "Approuver l’action avec privilèges élevés ?"
+      },
+      "site": {
+        "label": "Site web",
+        "question": "Se connecter à ce site ?"
       }
     },
     "deny": "Refuser",
     "alwaysAllow": "Toujours autoriser",
     "alwaysAllowTooltip": "Autoriser maintenant, ainsi que les commandes indiquées ci-dessous pour le reste de cette tâche",
+    "site": {
+      "allowForTask": "Autoriser pour cette tâche",
+      "allowForTaskTooltip": "Autoriser ce site pour le reste de cette tâche",
+      "note": "Les commandes peuvent envoyer des données à ce site, y compris les fichiers qu’elles peuvent lire. Autoriser une fois vaut jusqu’à la fin de ce tour."
+    },
     "label": "Approbation requise",
     "kind": "Approbation",
     "allowOnce": "Autoriser une fois",
