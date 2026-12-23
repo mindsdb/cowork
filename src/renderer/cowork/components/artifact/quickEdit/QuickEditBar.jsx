@@ -740,21 +740,13 @@ export function QuickEditBar({
           />
           {picker && <div className="artifact-quick-edit-picker">{picker}</div>}
           <Tooltip content={t('quickEdit.send')}>
-            <button
-              type="button"
+            <Button variant="primary" size="xs" icon className="shrink-0 artifact-quick-edit-send"
               aria-label={t('quickEdit.send')}
               disabled={!canSend}
               onClick={submit}
-              className={[
-                'artifact-quick-edit-send w-[24px] h-[24px] rounded-full flex items-center justify-center shrink-0',
-                'border-0 p-0 transition-[background,opacity,transform] active:scale-[.92]',
-                canSend
-                  ? 'bg-[#146573] text-white opacity-100 cursor-pointer'
-                  : 'bg-transparent text-ink opacity-45 cursor-default',
-              ].join(' ')}
             >
               <ArrowUpIcon />
-            </button>
+            </Button>
           </Tooltip>
         </div>
         <FileDropOverlay active={attachments.isDragging} label={t('imageAttachments.drop')} />

@@ -1235,9 +1235,9 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
                 </span>
                 <span className="flex-1" />
                 <SendToPicker target={target} names={names} onChange={setTarget} />
-                <button type="button" className="send-btn" aria-label={t('comments.composer.send')} disabled={!draft.trim()} onClick={submit}>
+                <Button variant="send" aria-label={t('comments.composer.send')} disabled={!draft.trim()} onClick={submit}>
                   {Ico.send(16)}
-                </button>
+                </Button>
               </div>
             </>
           )}
@@ -1313,22 +1313,16 @@ function VerdictBar({ turnIndex, showTurn, chosen, saving, names, sides, onChoos
           const selected = chosen === winner;
           const side = winner === 'a' || winner === 'b' ? sides[winner] : null;
           return (
-            <button
+            <Button variant={selected ? "tinted" : "default"}
               key={winner}
-              type="button"
               aria-pressed={selected}
               disabled={saving}
               onClick={() => onChoose(winner)}
-              className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-solid text-13 cursor-pointer transition-colors disabled:cursor-default ${
-                selected
-                  ? 'border-accent bg-accent-bg text-accent'
-                  : 'border-line bg-transparent text-ink-2 hover:bg-surface-2 hover:text-ink'
-              }`}
             >
               {selected && <span aria-hidden className="inline-flex">{Ico.check(14)}</span>}
               {side && <ProviderIcon maker={makerOf(side.model, names[winner])} size={13} />}
               <span>{verdictLabel(winner, names)}</span>
-            </button>
+            </Button>
           );
         })}
       </div>

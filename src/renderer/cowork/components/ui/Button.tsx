@@ -17,6 +17,11 @@
 //   default       neutral, quiet          (surface + hairline border)
 //   primary       accent, prominent       (filled accent — the main CTA)
 //   link          inline text action, inherits the surrounding type by default
+//   quiet-link    truncated card title or compact secondary link (xxs)
+//   menu-item     full-width menu action
+//   meta-pill     compact composer picker
+//   send          composer action slot
+//   mobile-section  drawer and settings navigation
 //   tinted        accent, quiet           (faint accent wash)
 //   subtle        ghost                   (borderless until hover)
 //   danger        destructive, quiet      (red label; reddens on hover)
@@ -35,7 +40,16 @@ import { forwardRef } from 'react';
 import { Button as BaseButton } from '@base-ui/react/button';
 import type { ComponentPropsWithoutRef, ComponentRef } from 'react';
 
-export type ButtonVariant = 'default' | 'primary' | 'subtle' | 'link' | 'tinted' | 'danger' | 'danger-solid';
+// These shared controls already own their complete layout, including touch
+// targets and disabled states. Keep the generic .btn chrome and sizes off them.
+const FIXED = {
+  'menu-item': 'menu-item',
+  'meta-pill': 'meta-pill',
+  send: 'send-btn',
+  'mobile-section': 'mshell-accordion__head',
+} as const;
+
+export type ButtonVariant = keyof typeof FIXED | 'quiet-link' | 'default' | 'primary' | 'subtle' | 'link' | 'tinted' | 'danger' | 'danger-solid';
 export type ButtonSize = 'xxs' | 'xs' | 'sm' | 'md' | 'lg' | 'xl';
 
 // Extend Base UI's Button props (which include `render`, native button attrs,
@@ -51,7 +65,7 @@ export interface ButtonProps
   className?: string;
 }
 
-const VARIANTS = new Set<ButtonVariant>(['default', 'primary', 'subtle', 'link', 'tinted', 'danger', 'danger-solid']);
+const VARIANTS = new Set<ButtonVariant>(['quiet-link', 'default', 'primary', 'subtle', 'link', 'tinted', 'danger', 'danger-solid']);
 const SIZES = new Set<ButtonSize>(['xxs', 'xs', 'sm', 'md', 'lg', 'xl']);
 
 const Button = forwardRef<ComponentRef<typeof BaseButton>, ButtonProps>(function Button({
@@ -63,6 +77,10 @@ const Button = forwardRef<ComponentRef<typeof BaseButton>, ButtonProps>(function
   type = 'button',
   ...rest
 }, ref) {
+  if (Object.prototype.hasOwnProperty.call(FIXED, variant)) {
+    const base = FIXED[variant as keyof typeof FIXED];
+    return <BaseButton ref={ref} type={type} className={[base, className].filter(Boolean).join(' ')} {...rest} />;
+  }
   const v = VARIANTS.has(variant) ? variant : 'default';
   const s = SIZES.has(size) ? size : 'md';
   // Plain join — NOT twMerge — so the legacy `.btn` modifier tokens pass

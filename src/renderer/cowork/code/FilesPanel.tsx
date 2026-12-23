@@ -307,9 +307,9 @@ export function FilesPanel({
           {!query && !file && resources.length > 0 && (
             <div className="code-files__browser">
               <div className="code-files__crumbs">
-                <button type="button" onClick={() => setPath('')}>{selectedResource?.name}</button>
+                <Button variant="quiet-link" size="xxs" onClick={() => setPath('')}>{selectedResource?.name}</Button>
                 {path.split('/').filter(Boolean).map((part, index, parts) => (
-                  <span key={`${part}-${index}`}><i>/</i><button type="button" onClick={() => setPath(parts.slice(0, index + 1).join('/'))}>{part}</button></span>
+                  <span key={`${part}-${index}`}><i>/</i><Button variant="quiet-link" size="xxs" onClick={() => setPath(parts.slice(0, index + 1).join('/'))}>{part}</Button></span>
                 ))}
               </div>
               {path && (

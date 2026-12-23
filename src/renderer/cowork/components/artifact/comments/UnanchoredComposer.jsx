@@ -8,7 +8,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowUpIcon } from './icons';
-import { Tooltip } from '../../ui';
+import { Button, Tooltip } from '../../ui';
 import { AttachmentStrip } from '../../AttachmentChip';
 import { useImageAttachments } from '../../../lib/imageAttachments';
 import { FileDropOverlay } from '../../../lib/useFileDrop';
@@ -91,21 +91,13 @@ export function UnanchoredComposer({
         }}
       />
       <Tooltip content={t('comments.composer.send')}>
-        <button
-          type="button"
+        <Button variant="primary" size="xs" icon className="shrink-0"
           aria-label={t('comments.composer.send')}
           disabled={!canSend}
           onClick={send}
-          className={[
-            'w-[24px] h-[24px] rounded-full flex items-center justify-center shrink-0',
-            'border-0 p-0 transition-[background,opacity,transform] active:scale-[.92]',
-            canSend
-              ? 'bg-[#146573] text-white opacity-100 cursor-pointer'
-              : 'bg-transparent text-ink opacity-45 cursor-default',
-          ].join(' ')}
         >
           <ArrowUpIcon />
-        </button>
+        </Button>
       </Tooltip>
       </div>
       <FileDropOverlay active={attachments.isDragging} label={t('imageAttachments.drop')} />

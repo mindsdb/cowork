@@ -228,6 +228,7 @@
 
 .artifact-workspace-notice { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2-5); margin: var(--space-2-5) var(--space-3) 0; padding: var(--space-2) var(--space-3); border: 1px solid color-mix(in srgb, var(--danger) 26%, var(--line)); border-radius: var(--r-8); color: var(--danger); background: color-mix(in srgb, var(--danger) 6%, var(--surface)); font: 500 var(--text-sm)/1.45 var(--font-body); }
 .artifact-feedback-badge { position: absolute; top: -4px; right: -4px; min-width: 15px; height: 15px; display: grid; place-items: center; padding: 0 var(--space-1); border: 2px solid var(--surface); border-radius: var(--r-pill); color: white; background: var(--danger); font: 700 8px/1 var(--font-body); pointer-events: none; }
+.btn.artifact-feedback-action { align-self: flex-end; z-index: 4; margin: var(--space-2) var(--space-3) 0; height: auto; padding: var(--space-2) var(--space-2-5); white-space: normal; }
 .artifact-feedback-notice { align-self: flex-end; z-index: 4; display: inline-flex; align-items: center; gap: var(--space-2); margin: var(--space-2) var(--space-3) 0; padding: var(--space-2) var(--space-2-5); border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--line)); border-radius: var(--r-8); color: var(--ink); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); box-shadow: 0 4px 14px rgba(0, 0, 0, .08); font: 500 var(--text-sm)/1.35 var(--font-body); cursor: pointer; }
 .artifact-feedback-notice:hover { background: color-mix(in srgb, var(--accent) 11%, var(--surface)); }
 .artifact-feedback-notice.is-status { cursor: default; }
@@ -400,7 +401,7 @@
   .artifact-quick-edit-inputrow > textarea { flex-basis: 100%; }
   .artifact-quick-edit-inputrow .artifact-quick-edit-picker,
   .artifact-quick-edit-inputrow .artifact-quick-edit-picker:has(.meta-pill-routed) { flex-shrink: 1; min-width: 0; max-width: calc(100% - 44px); }
-  .artifact-quick-edit-inputrow .artifact-quick-edit-send { width: 32px; height: 32px; margin-left: auto; }
+  .artifact-quick-edit-inputrow .btn.icon.artifact-quick-edit-send { width: 32px; height: 32px; margin-left: auto; }
 }
 /* "Mark the comment as resolved?" under the chat's answer to a comment, with
    Resolve and Not now beside it (ENG-4560). */

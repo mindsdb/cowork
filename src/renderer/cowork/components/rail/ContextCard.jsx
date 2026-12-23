@@ -814,18 +814,12 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
             </p>
           )}
           {!hasAnyProjectFiles && !uploadBusy && canWriteFiles && (
-            <button
-              type="button"
+            <Button variant="subtle" size="sm" block className="rail-empty-action"
               onClick={() => fileInputRef.current?.click()}
-              className={clsx(
-                'flex items-center gap-2 px-1 py-1 rounded-card-row',
-                'text-sm text-ink-4 hover:text-ink hover:bg-surface-2',
-                'cursor-pointer bg-transparent border-0 text-left',
-              )}
             >
               <span className="text-ink-4 inline-flex flex-none">{Ico.upload(14)}</span>
               <span>{t('rail.context.emptyProjectFiles')}</span>
-            </button>
+            </Button>
           )}
           {hasAnyProjectFiles && (
             <div
@@ -942,14 +936,8 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
             </p>
           )}
           {!attachmentsLoading && !attachmentsError && sessionAttachments.length === 0 && !taskUploadBusy && (
-            <button
-              type="button"
+            <Button variant="subtle" size="sm" block className="rail-empty-action"
               onClick={() => taskUploadInputRef.current?.click()}
-              className={clsx(
-                'flex items-center gap-2 px-1 py-1 rounded-card-row',
-                'text-sm text-ink-4 hover:text-ink hover:bg-surface-2',
-                'cursor-pointer bg-transparent border-0 text-left',
-              )}
             >
               {/* Same attach-paperclip glyph the empty-state used,
                   but the row is now an active "click to upload"
@@ -958,7 +946,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
                   list is empty and the user might miss the header. */}
               <span className="text-ink-4 inline-flex flex-none">{Ico.attach(14)}</span>
               <span>{t('rail.context.emptyTaskUploads')}</span>
-            </button>
+            </Button>
           )}
           {!attachmentsLoading
             && sessionAttachments.map((item) => {

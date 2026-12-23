@@ -118,8 +118,7 @@
 .code-taskbar__title { max-width: min(42vw, 680px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-base); font-weight: 620; letter-spacing: -.005em; }
 .code-taskbar__meta { margin-top: 3px; display: flex; min-width: 0; align-items: center; gap: var(--space-1); overflow: hidden; color: var(--ink-4); font-size: var(--text-xs); white-space: nowrap; }
 .code-taskbar__meta span { overflow: hidden; text-overflow: ellipsis; }
-.code-taskbar__origin { min-width: 0; max-width: 210px; padding: 0; overflow: hidden; border: 0; background: transparent; color: var(--accent); cursor: pointer; text-overflow: ellipsis; white-space: nowrap; font: inherit; }
-.code-taskbar__origin:hover { text-decoration: underline; }
+.btn.link.code-taskbar__origin { min-width: 0; max-width: 210px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .code-taskbar__detail-trigger { min-width: 0; padding: 0; display: inline-flex; align-items: center; gap: var(--space-1); overflow: hidden; border: 0; background: transparent; color: var(--ink-3); cursor: pointer; font: inherit; white-space: nowrap; }
 .code-taskbar__detail-trigger:hover { color: var(--ink); }
 .code-taskbar__detail-trigger:focus-visible { border-radius: var(--r-sm); outline: none; box-shadow: var(--ring); }

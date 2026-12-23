@@ -1352,11 +1352,9 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
             {artifact.title && <span className="min-w-0 truncate font-medium">{artifact.title}</span>}
             {superseded && (
               <Tooltip content={t('chatView.artifactCard.goToLatestTooltip')}>
-                <button
-                  type="button"
+                <Button variant="quiet-link" size="xxs"
                   onClick={() => scrollToLiveInlineArtifact(inlineArtifactKey(artifact))}
-                  className="m-0 min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-body text-xs text-ink-3 underline-offset-[3px] hover:underline"
-                >{t('chatView.artifactCard.updatedSeeBelow')}</button>
+                >{t('chatView.artifactCard.updatedSeeBelow')}</Button>
               </Tooltip>
             )}
           </div>
@@ -1422,21 +1420,17 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
         {/* The title is a keyboard stop of its own: it opens what the card
             opens, and carries the reason in `title` when there is nowhere to
             go. Preflight is off, so the native button chrome is reset here. */}
-        <button
-          type="button"
+        <Button variant="quiet-link"
           onClick={(e) => { e.stopPropagation(); if (canActivate) openArtifact(liveInline ? liveInlineViewRef.current : null); }}
           disabled={!canActivate}
           title={deleted ? t('chatView.artifactCard.deletedTitle') : (canActivate ? t('chatView.artifactCard.actionTarget', { action: activateLabel, target: artifact.title }) : noDestinationReason)}
-          className="m-0 block min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-body text-base font-semibold text-ink underline-offset-[3px] enabled:hover:underline disabled:cursor-not-allowed disabled:opacity-70"
-        >{artifact.title}</button>
+        >{artifact.title}</Button>
         <span className="flex min-w-0 items-center gap-1.5 font-body text-xs text-ink-3">
           {superseded ? (
             <Tooltip content={t('chatView.artifactCard.goToLatestTooltip')}>
-              <button
-                type="button"
+              <Button variant="quiet-link" size="xxs"
                 onClick={(e) => { e.stopPropagation(); scrollToLiveInlineArtifact(inlineArtifactKey(artifact)); }}
-                className="m-0 min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-body text-xs text-ink-3 underline-offset-[3px] hover:underline"
-              >{t('chatView.artifactCard.updatedSeeBelow')}</button>
+              >{t('chatView.artifactCard.updatedSeeBelow')}</Button>
             </Tooltip>
           ) : (
             <span className="shrink-0">{artifact.kind && artifact.kind !== 'live artifact' ? artifact.kind : t('chatView.artifactCard.liveArtifact')}</span>
@@ -3991,15 +3985,13 @@ export default function ChatView({
           <div className="chat-transcript-col chat-column flex flex-col gap-6">
             {task.hasMoreMessages && (
               // Adapted from Sidebar's dashed-pill "Show more" idiom.
-              <button
-                type="button"
+              <Button variant="subtle" block className="mb-1"
                 ref={loadEarlierSentinelRef}
                 onClick={() => onLoadEarlierMessages?.()}
                 disabled={loadingEarlierMessages}
-                className="mt-0 mx-0 mb-1 py-2 px-2.5 bg-transparent border border-dashed border-line-2 rounded-lg text-ink-3 font-[family-name:var(--font-body)] text-sm cursor-pointer flex items-center justify-center gap-2 hover:bg-surface-2 hover:border-line hover:text-ink disabled:opacity-60 disabled:cursor-default [transition:background_120ms_ease,color_120ms_ease,border-color_120ms_ease]"
               >
                 <span>{loadingEarlierMessages ? t('chatView.transcript.loading') : t('chatView.transcript.loadEarlier')}</span>
-              </button>
+              </Button>
             )}
             {(() => {
               // Skip + orphan rules live together in lib/turnVisibility so a

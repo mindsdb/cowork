@@ -3025,9 +3025,7 @@ export default function SettingsView({
                     <div className="section-label pt-4 px-3 pb-1.5">{t(`nav.groups.${item.group}`)}</div>
                   )}
                   <div className="mshell-accordion">
-                    <button
-                      type="button"
-                      className="mshell-accordion__head"
+                    <Button variant="mobile-section"
                       aria-disabled={disabled || undefined}
                       disabled={disabled}
                       onClick={() => onSectionChange?.(item.id)}
@@ -3040,7 +3038,7 @@ export default function SettingsView({
                       )}
                       <span className="mshell-accordion__label">{labelFor(item)}</span>
                       <span className="mshell-accordion__chev">{Ico.chevronRight(16)}</span>
-                    </button>
+                    </Button>
                   </div>
                   </Fragment>
                 );

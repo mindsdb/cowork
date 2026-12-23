@@ -548,11 +548,9 @@ function ArtifactProject({ artifact, projects, onOpenProject }) {
       {canOpenProject ? (
         <ItemActions className="min-w-0 shrink">
           <Tooltip content={t('artifactsView.openProject', { project: projectLabel(projectMatch) })}>
-            <button
-              type="button"
+            <Button variant="quiet-link" size="xxs"
               onClick={(e) => { e.stopPropagation(); onOpenProject(projectMatch); }}
-              className="m-0 min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 font-body text-xs text-ink-3 underline-offset-2 transition-colors hover:text-accent hover:underline"
-            >{projectDisplay}</button>
+            >{projectDisplay}</Button>
           </Tooltip>
         </ItemActions>
       ) : (

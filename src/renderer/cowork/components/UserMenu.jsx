@@ -1,3 +1,4 @@
+import Button from './ui/Button';
 import { PLATFORM_UI } from '../../lib/deployment';
 /**
  * `<UserMenu>` — the signed-in sidebar footer row: avatar (or initials
@@ -368,18 +369,16 @@ export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = fal
   ];
 
   const trigger = compact ? (
-    <button
+    <Button variant="subtle" size="lg" icon className="shrink-0 [-webkit-app-region:no-drag]"
       ref={setTriggerEl}
-      type="button"
       aria-haspopup="menu"
       aria-expanded={menuOpen}
       aria-label={t('userMenu.account')}
       title={displayName}
       onClick={() => setMenuOpen((current) => !current)}
-      className="w-9 h-9 inline-flex items-center justify-center rounded-lg border-0 bg-transparent cursor-pointer p-0 transition-colors hover:bg-[color-mix(in_srgb,var(--ink)_6%,transparent)] [-webkit-app-region:no-drag]"
     >
       <Avatar key={user.picture || 'initials'} user={user} />
-    </button>
+    </Button>
   ) : (
     <button
       ref={setTriggerEl}

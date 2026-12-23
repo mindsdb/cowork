@@ -203,16 +203,15 @@ export default function VoiceCallWindow({ call, agentLabel = 'Anton', docked = f
               <Tooltip content={t('voiceCall.mute')}>
                 {/* Native title only while disabled: a disabled button fires no
                     hover events, so the Tooltip can't open. */}
-                <button
-                  type="button"
-                  className={`send-btn voice-call__mic${micOn ? '' : ' is-off'}`}
+                <Button variant="send"
+                  className={`voice-call__mic${micOn ? '' : ' is-off'}`}
                   onClick={call.signOff}
                   disabled={!live || !micOn}
                   aria-label={t('voiceCall.muteAndEnd')}
                   title={(!live || !micOn) ? t('voiceCall.mute') : undefined}
                 >
                   {micOn ? Ico.mic(16) : Ico.micOff(16)}
-                </button>
+                </Button>
               </Tooltip>
             </div>
           )}

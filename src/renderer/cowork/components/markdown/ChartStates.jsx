@@ -3,6 +3,7 @@
 // mdb-ai/src/components/Message/ChartLoadingState.jsx + ChartErrorState.jsx
 // with our tokens and a small inline spinner so we don't pull lucide.
 
+import Button from '../ui/Button';
 import { useState } from 'react';
 import Ico from '../Icons';
 import { useTranslation } from '../../../lib/i18n';
@@ -47,9 +48,7 @@ export function ChartErrorState({ error }) {
    way it does for `data-copy-code`. */
 function ChartActionButton({ action, icon, label }) {
   return (
-    <button
-      type="button"
-      className="anton-code-block-copy anton-chart-block-export"
+    <Button variant="subtle" size="xs" icon className="anton-code-block-copy anton-chart-block-export"
       data-chart-action={action}
       aria-label={label}
       title={label}
@@ -57,7 +56,7 @@ function ChartActionButton({ action, icon, label }) {
       <span className="anton-code-block-copy-icon anton-code-block-copy-icon--idle" aria-hidden="true">{icon}</span>
       <span className="anton-code-block-copy-icon anton-code-block-copy-icon--done" aria-hidden="true">{Ico.check(12)}</span>
       <span className="anton-code-block-copy-label" aria-live="polite">{label}</span>
-    </button>
+    </Button>
   );
 }
 
@@ -76,16 +75,14 @@ export function ChartBlock({ kind, label, source, children }) {
         <span className="anton-chart-block-actions">
           <ChartActionButton action="copy-image" icon={Ico.copy(12)} label={t('markdown.chart.copyImage')} />
           <ChartActionButton action="download-png" icon={Ico.download(12)} label={t('markdown.chart.downloadPng')} />
-          <button
-            type="button"
-            className="anton-code-block-copy"
+          <Button variant="subtle" size="xs" icon className="anton-code-block-copy"
             aria-expanded={showSource}
             aria-label={showSource ? t('markdown.chart.hideSource') : t('markdown.chart.showSource')}
             title={showSource ? t('markdown.chart.hideSource') : t('markdown.chart.showSource')}
             onClick={() => setShowSource((v) => !v)}
           >
             <span className="anton-code-block-copy-icon" aria-hidden="true">{Ico.code(12)}</span>
-          </button>
+          </Button>
         </span>
       </div>
       <div className="anton-chart-block-body">{children}</div>

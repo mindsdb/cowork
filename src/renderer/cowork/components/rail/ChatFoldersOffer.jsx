@@ -4,7 +4,6 @@
 // of the desktop app instead of a folder picker.
 
 import { useState } from 'react';
-import clsx from 'clsx';
 import Ico from '../Icons';
 import { Button, Tooltip } from '../ui';
 import DesktopOfferModal, { DesktopTag } from '../DesktopOfferModal';
@@ -29,20 +28,14 @@ export function ChatFoldersOffer() {
           </Button>
         </Tooltip>
       </div>
-      <button
-        type="button"
+      <Button variant="subtle" size="sm" block className="rail-empty-action"
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
-        className={clsx(
-          'flex items-center gap-2 px-1 py-1 rounded-card-row',
-          'text-sm text-ink-4 hover:text-ink hover:bg-surface-2',
-          'cursor-pointer bg-transparent border-0 text-left',
-        )}
       >
         <span className="text-ink-4 inline-flex flex-none">{Ico.folder(14)}</span>
         <span className="flex-1">{t('rail.workingFolders.emptyHint')}</span>
         <DesktopTag />
-      </button>
+      </Button>
       <DesktopOfferModal
         feature={open ? 'local_folder' : null}
         entry="chat_context"

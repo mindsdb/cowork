@@ -1,3 +1,4 @@
+import Button from '../ui/Button';
 import { useState, useEffect, useRef } from 'react';
 import { useOnboarding } from './useOnboarding';
 import OnboardingItem from './OnboardingItem';
@@ -95,15 +96,13 @@ export default function OnboardingChecklist({ onStartChat, onOpenExamples, onOpe
   // Always-available close — dismisses the checklist for good without
   // requiring all the steps to be completed first (ENG-1502).
   const closeBtn = (
-    <button
-      type="button"
-      className="onboarding-collapse-toggle inline-flex shrink-0 self-center border-0 cursor-pointer rounded-[var(--r-sm)] p-1 text-[var(--ink-3)]"
+    <Button variant="subtle" size="xxs" icon className="shrink-0 self-center"
       aria-label={t('checklist.closeAriaLabel')}
       title={t('checklist.close')}
       onClick={dismiss}
     >
       {Ico.close(14)}
-    </button>
+    </Button>
   );
 
   // Thin progress track under the header — fills left-to-right as steps

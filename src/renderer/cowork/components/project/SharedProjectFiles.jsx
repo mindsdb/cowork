@@ -102,11 +102,10 @@ export default function SharedProjectFiles({ project, onShowAll }) {
               <h2 className="text-sm font-semibold mb-2">{t('sharedProjectFiles.files')}</h2>
               {!files.length && <p className="text-sm text-ink-3">{t('sharedProjectFiles.noFiles')}</p>}
               {files.map((file) => (
-                <button key={file.path} type="button" onClick={() => openFile(file)}
-                  aria-pressed={selected?.path === file.path}
-                  className={`text-left text-sm truncate px-3 py-2 rounded-md border-0 cursor-pointer ${selected?.path === file.path ? 'bg-surface-2 text-ink' : 'bg-transparent text-ink-2 hover:bg-surface-2'}`}>
-                  {file.path}
-                </button>
+                <Button variant="menu-item" key={file.path} onClick={() => openFile(file)}
+                  aria-pressed={selected?.path === file.path}>
+                  <span className="truncate">{file.path}</span>
+                </Button>
               ))}
               {truncated && <p className="text-xs text-ink-3">{t('sharedProjectFiles.truncated')}</p>}
             </div>

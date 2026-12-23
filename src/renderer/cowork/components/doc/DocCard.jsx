@@ -1,7 +1,7 @@
 // DocCard — a doc in the chat transcript. Opens the doc beside the chat.
 import { FileText } from 'lucide-react';
 import { Icon } from '../ui/Icon';
-import { ActionBar, Card } from '../ui';
+import { ActionBar, Button, Card } from '../ui';
 import { useArtifactLiveness } from '../../lib/artifactsStore';
 import { useTranslation } from '../../../lib/i18n';
 
@@ -24,12 +24,10 @@ export default function DocCard({ artifact, onOpen, live = false, active = false
         <Icon of={FileText} size={16} />
       </div>
       <div className="chat-artifact-card__text flex min-w-0 flex-col gap-0.5">
-        <button
-          type="button"
+        <Button variant="quiet-link"
           onClick={(e) => { e.stopPropagation(); open(); }}
           disabled={deleted}
-          className="m-0 block min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-body text-base font-semibold text-ink underline-offset-[3px] enabled:hover:underline disabled:cursor-not-allowed disabled:opacity-70"
-        >{artifact.title}</button>
+        >{artifact.title}</Button>
         <span className="font-body text-xs text-ink-3">{deleted ? t('card.kindDeleted') : active ? t('card.kindOpen') : t('doc')}</span>
       </div>
       <div

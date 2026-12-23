@@ -9330,17 +9330,13 @@ function AppCore() {
         <ModalBody>
           <div className="flex flex-col gap-1.5">
             {(driveAccountChoice?.connections || []).map((c) => (
-              <button
+              <Button variant="default" block className="account-choice"
                 key={c.name}
-                type="button"
                 onClick={() => resolveDriveAccountChoice(c)}
-                className="flex items-center gap-2.5 py-2.5 px-3" style={{ borderRadius: 8, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--ink)', fontFamily: 'var(--font-body)', fontSize: 'var(--text-base)', cursor: 'pointer', textAlign: 'left', transition: 'background var(--dur-hover) ease' }}
-                onMouseOver={(e) => { e.currentTarget.style.background = 'var(--surface-2)'; }}
-                onMouseOut={(e) => { e.currentTarget.style.background = 'var(--surface)'; }}
               >
                 <span className="text-ink-3 shrink-0" style={{ display: 'inline-flex' }}>{Ico.googleDrive(16)}</span>
                 <span>{c.display_name || c.name}</span>
-              </button>
+              </Button>
             ))}
           </div>
         </ModalBody>

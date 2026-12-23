@@ -4,6 +4,43 @@ import userEvent from '@testing-library/user-event';
 import Button from './Button';
 
 describe('Button', () => {
+  it.each([
+    ['menu-item', 'menu-item'],
+    ['meta-pill', 'meta-pill'],
+    ['mobile-section', 'mshell-accordion__head'],
+    ['send', 'send-btn'],
+  ])('keeps %s geometry and native keyboard behavior', async (variant, base) => {
+    const user = userEvent.setup();
+    const activate = vi.fn();
+    const submit = vi.fn((event) => event.preventDefault());
+    render(
+      <form onSubmit={submit}>
+        <Button variant={variant} className="extra" onClick={activate}>Run</Button>
+        <Button variant={variant} disabled onClick={activate}>Unavailable</Button>
+      </form>,
+    );
+    const action = screen.getByRole('button', { name: 'Run' });
+    expect(action).toHaveClass(base, 'extra', { exact: true });
+    await user.tab();
+    expect(action).toHaveFocus();
+    await user.keyboard('{Enter} ');
+    await user.click(screen.getByRole('button', { name: 'Unavailable' }));
+    expect(activate).toHaveBeenCalledTimes(2);
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it('keeps a swapped-out send action out of the tab order', async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <Button variant="send" aria-hidden tabIndex={-1}>Send</Button>
+        <Button variant="send">Call</Button>
+      </>,
+    );
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Call' })).toHaveFocus();
+  });
+
   it('keeps inline actions keyboard accessible without submitting the enclosing form', async () => {
     const user = userEvent.setup();
     const activate = vi.fn();

@@ -2238,9 +2238,9 @@ export function ArtifactViewer({
         </div>
       )}
       {changedElsewhere && (
-        <button type="button" className="artifact-feedback-notice" onClick={reloadChangedElsewhere}>
+        <Button variant="tinted" size="sm" className="artifact-feedback-action" onClick={reloadChangedElsewhere}>
           {Ico.reload(14)} <span>{t('viewer.changedElsewhere')}</span>
-        </button>
+        </Button>
       )}
       {draftNoteKind === 'awaiting' && (
         <div className="artifact-feedback-notice is-status" role="status">
@@ -2260,9 +2260,9 @@ export function ArtifactViewer({
         </div>
       )}
       {draftLinkExpired && (
-        <button type="button" className="artifact-feedback-notice" onClick={onReload}>
+        <Button variant="tinted" size="sm" className="artifact-feedback-action" onClick={onReload}>
           {Ico.reload(14)} <span>{t('viewer.linkExpired')}</span>
-        </button>
+        </Button>
       )}
       {changePublished && (
         <div className="artifact-feedback-notice is-status" role="status">
@@ -2270,13 +2270,11 @@ export function ArtifactViewer({
         </div>
       )}
       {feedbackNotice && (
-        <button
-          type="button"
-          className="artifact-feedback-notice"
+        <Button variant="tinted" size="sm" className="artifact-feedback-action"
           onClick={() => setLayer('comments', true)}
         >
           {Ico.chats(14)} <span>{feedbackNotice}</span>
-        </button>
+        </Button>
       )}
       {/* A superseded suggestion is still decidable, so it is announced rather
           than taking over the canvas the way a current one does. */}

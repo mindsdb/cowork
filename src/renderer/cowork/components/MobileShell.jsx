@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect, useCallback } from 'react';
 import { projectLabel, projectLabelByName } from '../lib/projectLabel';
 import Ico from './Icons';
 import { MobileChatHeaderTarget } from './MobileChatHeader';
-import { Badge } from './ui';
+import { Badge, Button } from './ui';
 import { brandLogoUrl, productName } from '../../lib/deploymentBrand';
 import { STOCK_PRODUCT_NAME } from '../../../shared/product-name';
 import { ConfirmModal } from './ConfirmModal';
@@ -94,9 +94,7 @@ function tasksForProject(tasks, project) {
 function AccordionRow({ open, label, count, onToggle, children }) {
   return (
     <div className="mshell-accordion">
-      <button
-        type="button"
-        className="mshell-accordion__head"
+      <Button variant="mobile-section"
         aria-expanded={open}
         onClick={onToggle}
       >
@@ -107,7 +105,7 @@ function AccordionRow({ open, label, count, onToggle, children }) {
         <span className={`mshell-accordion__chev ${open ? 'is-open' : ''}`}>
           {Ico.chevronRight(16)}
         </span>
-      </button>
+      </Button>
       <div className={`mshell-accordion__body ${open ? 'is-open' : ''}`}>
         <div className="mshell-accordion__inner">{children}</div>
       </div>
@@ -429,14 +427,12 @@ export default function MobileShell({
             )}
             {!navTitleHidden && <span className="mshell__drawer-title">{navTitle || productName(STOCK_PRODUCT_NAME)}</span>}
           </div>
-          <button
-            type="button"
-            className="mshell__close"
+          <Button variant="subtle" size="lg" icon className="shrink-0"
             aria-label={t('mobile.closeMenu')}
             onClick={closeDrawer}
           >
             {Ico.close(16)}
-          </button>
+          </Button>
         </div>
 
         <nav className="mshell__drawer-body">
@@ -464,14 +460,12 @@ export default function MobileShell({
                 <div className="mshell-recents__head">
                   <span className="mshell-recents__label">{t('mobile.recents')}</span>
                   {tasksList.length > RECENT_CHATS && (
-                    <button
-                      type="button"
-                      className="mshell-recents__more"
+                    <Button variant="link" size="sm" className="mshell-recents__more"
                       aria-expanded={allChats}
                       onClick={() => setAllChats((v) => !v)}
                     >
                       {allChats ? t('mobile.showFewer') : t('mobile.seeAllCount', { count: tasksList.length })}
-                    </button>
+                    </Button>
                   )}
                 </div>
                 <div className="mshell-recent-chats">
@@ -495,14 +489,12 @@ export default function MobileShell({
               closing the offer leaves the drawer as it was. */}
           {desktopOfferAvailable() && (
             <div className="mshell-accordion">
-              <button
-                type="button"
-                className="mshell-accordion__head"
+              <Button variant="mobile-section"
                 aria-haspopup="dialog"
                 onClick={() => setCodeOfferOpen(true)}
               >
                 <span className="mshell-accordion__label">{t('workspaceMode.code')}</span>
-              </button>
+              </Button>
             </div>
           )}
 
@@ -590,15 +582,13 @@ export default function MobileShell({
           })}
 
           <div className="mshell-accordion">
-            <button
-              type="button"
-              className="mshell-accordion__head"
+            <Button variant="mobile-section"
               onClick={() => handleNavigate('artifacts')}
             >
               <span className="mshell-accordion__label">{t('sidebar.nav.artifacts')}</span>
               {artifactCount > 0 && <span className="mshell-accordion__count">{artifactCount}</span>}
               <span className="mshell-accordion__chev">{Ico.chevronRight(16)}</span>
-            </button>
+            </Button>
           </div>
 
           {/* Connect + Settings are top-level nav too, so render them with
@@ -609,27 +599,23 @@ export default function MobileShell({
               the drawer reads as one consistent list (the accordion
               border-bottom + :last-of-type rule handles separators). */}
           <div className="mshell-accordion">
-            <button
-              type="button"
-              className="mshell-accordion__head"
+            <Button variant="mobile-section"
               onClick={() => handleNavigate('customize')}
             >
               <span className="mshell-accordion__label">{t('sidebar.nav.connectApps')}</span>
               <span className="mshell-accordion__chev">{Ico.chevronRight(16)}</span>
-            </button>
+            </Button>
           </div>
           {/* Memories and Skills library are intentionally omitted —
               those surfaces are desktop-focused (file editor, skill
               code editor) and don't read well at phone widths. */}
           <div className="mshell-accordion">
-            <button
-              type="button"
-              className="mshell-accordion__head"
+            <Button variant="mobile-section"
               onClick={() => handleNavigate('settings')}
             >
               <span className="mshell-accordion__label">{t('sidebar.settings')}</span>
               <span className="mshell-accordion__chev">{Ico.chevronRight(16)}</span>
-            </button>
+            </Button>
           </div>
           {accountUser && <MobileOrganizationPicker key={accountUser.sub} user={accountUser} />}
         </nav>

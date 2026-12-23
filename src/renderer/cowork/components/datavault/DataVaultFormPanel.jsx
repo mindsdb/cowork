@@ -956,17 +956,12 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
           </div>
         )}
         <Tooltip content={t('dataVault.closeForm')}>
-          <button
-            type="button"
+          <Button variant="subtle" size="lg" icon className="shrink-0 self-center"
             onClick={handleClose}
             aria-label={t('dataVault.closeForm')}
-            className="shrink-0 w-[38px] self-stretch bg-transparent border-0 text-ink-4 inline-grid place-items-center cursor-pointer"
-            style={{ transition: 'color var(--dur-hover) ease, background var(--dur-hover) ease' }}
-            onMouseOver={(e) => { e.currentTarget.style.color = 'var(--ink)'; e.currentTarget.style.background = 'var(--surface-2)'; }}
-            onMouseOut={(e) => { e.currentTarget.style.color = 'var(--ink-4)'; e.currentTarget.style.background = 'transparent'; }}
           >
             {Ico.close ? Ico.close(14) : <span className="text-lg leading-none">×</span>}
-          </button>
+          </Button>
         </Tooltip>
       </div>
 

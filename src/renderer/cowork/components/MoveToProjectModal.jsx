@@ -97,8 +97,6 @@ export default function MoveToProjectModal({ open, tasks = [], projects = [], on
   const currentLabel = currentName ? projectLabelByName(projects, currentName) : '';
   const reveal = sharingOn ? moveRevealLine(t, tasks, target, projects, { teams, orgName }) : null;
 
-  const ROW_CLASS = 'flex items-center gap-2 w-full text-left py-2 px-3 rounded-lg cursor-pointer text-13';
-
   const submit = async () => {
     if (!canConfirm) return;
     setBusy(true);
@@ -108,14 +106,6 @@ export default function MoveToProjectModal({ open, tasks = [], projects = [], on
       setBusy(false);
     }
   };
-
-  // The row's active state drives border/background/colour off a color-mix and
-  // `inherit`, so it stays inline; the static layout is a className constant.
-  const rowStyle = (active) => ({
-    border: active ? '1px solid var(--accent)' : '1px solid transparent',
-    background: active ? 'color-mix(in srgb, var(--accent) 12%, transparent)' : 'transparent',
-    color: active ? 'var(--accent)' : 'inherit',
-  });
 
   return (
     <Modal open={open} onClose={onClose} size="sm" labelledBy="move-modal-title" dismissible={!busy}>
@@ -145,32 +135,30 @@ export default function MoveToProjectModal({ open, tasks = [], projects = [], on
 
         <div className="max-h-[220px] overflow-y-auto flex flex-col gap-0.5">
           {candidates.map((p) => (
-            <button
+            <Button variant={selected === p.name ? "tinted" : "subtle"} block
               key={p.name}
-              type="button"
-              className={ROW_CLASS}
-              style={rowStyle(selected === p.name)}
+              className="project-choice"
+              aria-pressed={selected === p.name}
               onClick={() => { setSelected(p.name); }}
             >
               <span className="flex-1 overflow-hidden text-ellipsis whitespace-nowrap">{projectLabel(p)}</span>
               {sharingOn && <ProjectAccessTag project={p} orgName={orgName} teams={teams} testId="move-project-access-tag" />}
               <DefaultProjectBadge project={p} />
               {selected === p.name && <span aria-hidden>✓</span>}
-            </button>
+            </Button>
           ))}
 
           {canCreateNew && (
-            <button
-              type="button"
-              className={ROW_CLASS}
-              style={rowStyle(!selected)}
+            <Button variant={!selected ? "tinted" : "subtle"} block
+              className="project-choice"
+              aria-pressed={!selected}
               onClick={() => setSelected(null)}
             >
               <span aria-hidden className="opacity-80">＋</span>
               <span className="flex-1 overflow-hidden text-ellipsis whitespace-nowrap">
                 {t('moveToProjectModal.createNew', { name: q })}
               </span>
-            </button>
+            </Button>
           )}
 
           {!candidates.length && !canCreateNew && (
