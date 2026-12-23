@@ -111,11 +111,22 @@ export const bareAcknowledgement = (line) => BARE_ACK.test(String(line || '').tr
 // How long a bare acknowledgement waits for the voice's own hand-over before one is made from here.
 export const ACK_WAIT_MS = 2000;
 /* Words that make a request of the screen (fragments joined: "in Slack, find the channel … stats"). */
-const REQUEST_WORDS = /\b(?:open|go|find|show|search|look|create|make|send|click|press|type|write|switch|close|move|put|bring|pull|check|start|join|call|reply|scroll|select|pick|add|delete|remove|tell|abre|ve|busca|muestra|crea|cierra|pon|escribe)\b/i;
+const REQUEST_VERB = '(?:open|go|find|show|search|look|create|make|send|click|press|type|write|switch|close|move|put|bring|pull|check|start|join|call|reply|scroll|select|pick|add|delete|remove|tell|abre|ve|busca|muestra|crea|cierra|pon|escribe|abrir|ir|buscar|mostrar|crear|cerrar|poner|escribir)';
+// Words before the verb that keep it a request: fillers, then a way of asking ("can you", "please", "I want you to").
+const LEAD = '(?:(?:okay|ok|so|now|and|then|please|just|yeah|yes|no|well|alright|hey|um|uh|oh|also|first|y|ahora|bueno|vale|porfa|por favor)\\s+)*';
+const ASKING = '(?:(?:can|could|would|will) (?:you|we)(?: please)?(?: just)? |(?:i want|i need|i\'d like)(?: you)? to |let\'s |let us |try to |go ahead and |(?:me )?puedes |podr[ií]as )?';
+const REQUEST_CLAUSE = new RegExp(`^${LEAD}${ASKING}${LEAD}${REQUEST_VERB}\\b`, 'i');
+/** Whether the words ask for something: a clause that starts with a request verb, after fillers and a way of asking.
+    An acknowledgement or thanks is none, whatever verb it holds (the owner's 04:35 call: "There you go" was handed
+    over as a request: "go"). */
+export function asksSomething(text) {
+  return String(text || '').toLowerCase().replace(/[\u2019]/g, "'").split(/[.,!?;:¿¡]+|\s+-\s+|\b(?:and then|then|and|but|y)\b/)
+    .some((clause) => REQUEST_CLAUSE.test(clause.trim()));
+}
 /** The person's words heard after `since` (the last hand-over), joined; '' when none, or when they ask nothing. */
 export function undelegatedRequest(parts, since) {
   const text = (parts || []).filter((p) => p.at > since).map((p) => p.text).join('').replace(/\s+/g, ' ').trim();
-  return text && REQUEST_WORDS.test(text) ? text : '';
+  return text && asksSomething(text) ? text : '';
 }
 // Pieces of a request heard while a result was said: handed over once the voice has had this long to do it itself.
 export const FRAGMENT_WAIT_MS = 2500;

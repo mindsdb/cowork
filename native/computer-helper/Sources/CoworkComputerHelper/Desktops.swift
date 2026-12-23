@@ -246,7 +246,8 @@ enum Desktops {
                 raised = raise(pid: w.pid, window: id, title: title.isEmpty ? w.title : title, bounds: w.bounds) || raised
                 app.activate(options: [])
             }
-            let until = Date().addingTimeInterval(0.8)
+            // About 1.5 s for the whole check, both tries (the owner's 04:35 call: 5 s on a window that never came up).
+            let until = Date().addingTimeInterval(GoToCheck.tryBudget)
             repeat {
                 ids = spaces(of: id)
                 let now = active()

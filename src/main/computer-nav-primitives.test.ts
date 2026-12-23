@@ -1,0 +1,160 @@
+/*
+ * The primitives under the owner's 04:35 call (2026-12-23, made-up names): a press said as done when nothing changed,
+ * a go-to that picked an untitled window and then said "already in front", and a scroll that went to the sidebar.
+ */
+import { describe, expect, it, vi } from 'vitest';
+import { createComputerNav, mainPanePoint, pointedAt, pointerFirst, pressChanged, pressStateOf, type HelperItem, type NavDeps } from './computer-nav';
+import { isStandardWindow, pickWindow, type HelperAnyWindow } from './computer-screen';
+import type { ComputerOps } from './computer-bridge';
+
+type Cmd = { op: string; n?: number; x?: number; y?: number };
+
+/** A helper whose window shows `state.title`; `opens(cmd)` says whether a command opens the target. */
+function world(app: string, items: HelperItem[], opens: (cmd: Cmd) => boolean, extra: Partial<NavDeps> = {}) {
+  const state = { title: 'alerts-build - Example Co - Slack', clicks: [] as Cmd[] };
+  let seq = 0;
+  const ops = {
+    healthz: vi.fn(),
+    observe: vi.fn(async () => { seq += 1; return { ok: true, frame: { seq }, elements: { table_id: `t${seq}`, app, items: items.map((i) => ({ ...i, path: state.title })) }, stopped: null, frames_held: null }; }),
+    act: vi.fn(async (body: { commands: Cmd[] }) => {
+      for (const c of body.commands) { state.clicks.push(c); if (opens(c)) state.title = 'acme-stats - Example Co - Slack'; }
+      return { ok: true, results: body.commands.map(() => ({ ok: true })) };
+    }),
+    windows: vi.fn(async () => ({ frontmost: { app, pid: 5, own: false }, pointer: null, windows: [{ pid: 5, app, title: state.title, own: false, x: 0, y: 25, width: 1200, height: 800 }] })),
+    confirm: vi.fn(), overlay: vi.fn(), stop: vi.fn(),
+  };
+  const deps: NavDeps = {
+    supported: () => true,
+    computer: () => ({ ops: ops as unknown as ComputerOps, permissions: () => ({ accessibility: true, screen: true }), dismissConfirm: vi.fn() }),
+    openPrivacy: vi.fn(), downscale: vi.fn(), pane: () => null, record: null, appName: 'MindsHub Cowork', dryRun: false,
+    now: () => Date.now(), pressVerifyMs: 300, ...extra,
+  };
+  return { nav: createComputerNav(deps), ops, state };
+}
+
+const ROWS: HelperItem[] = [
+  { n: 1, role: 'row', name: 'alerts-build', x: 120, y: 200, w: 200, h: 24 },
+  { n: 2, role: 'row', name: 'acme-stats', x: 120, y: 230, w: 200, h: 24 },
+  { n: 3, role: 'button', name: 'Manage my sidebar', x: 120, y: 500, w: 200, h: 24 },
+];
+
+describe('one verified press (the 04:35 call: "Pressed acme-stats" when nothing changed)', () => {
+  it('a press that changes nothing is clicked once with the pointer at its middle, then said as done only once the window changed', async () => {
+    // A native app (not Chromium): the Accessibility press first; it takes the press and does nothing, the pointer opens it.
+    const { nav, ops, state } = world('Notes Lab', ROWS, (c) => c.op === 'click' && c.x === 120 && c.y === 230);
+    await nav.planGiven('Notes Lab');
+    const out = await nav.runActions([{ id: 'p', lane: 'fg', kind: 'element.press', target: { element_id: 2 } }], 'g');
+    expect(state.clicks).toEqual([{ op: 'el_press', n: 2 }, { op: 'click', x: 120, y: 230, button: 'left', count: 1 }]);
+    expect(out.results).toEqual([{ id: 'p', status: 'done', verified: true, via: 'pointer' }]);
+    expect(ops.act).toHaveBeenCalledTimes(2);
+  });
+
+  it('nothing changed after the press and the pointer: failed, said as nothing changed, never "Pressed"', async () => {
+    const { nav, state } = world('Notes Lab', ROWS, () => false);
+    await nav.planGiven('Notes Lab');
+    const out = await nav.runActions([{ id: 'p', lane: 'fg', kind: 'element.press', target: { element_id: 2 } }], 'g');
+    expect(out.results).toEqual([{ id: 'p', status: 'failed', error: 'Nothing on screen changed after pressing acme-stats.', verified: false, via: 'pointer', code: 'unchanged' }]);
+    expect(state.clicks.map((c) => c.op)).toEqual(['el_press', 'click']);
+  });
+
+  it("a Chromium or Electron app's row is clicked with the pointer from the start, and once only", async () => {
+    const { nav, state } = world('Slack', ROWS, (c) => c.op === 'click');
+    await nav.planGiven('Slack');
+    const out = await nav.runActions([{ id: 'p', lane: 'fg', kind: 'element.press', target: { element_id: 2 } }], 'g');
+    expect(state.clicks).toEqual([{ op: 'click', x: 120, y: 230, button: 'left', count: 1 }]);
+    expect(out.results).toEqual([{ id: 'p', status: 'done', verified: true, via: 'pointer' }]);
+    expect(pointerFirst('Slack', 'row')).toBe(true);
+    expect(pointerFirst('Google Chrome', 'link')).toBe(true);
+    expect(pointerFirst('Slack', 'button')).toBe(false);
+    expect(pointerFirst('Notes Lab', 'row')).toBe(false);
+  });
+
+  it('a control that sends is never pressed a second time, even when nothing seemed to change', async () => {
+    const send: HelperItem[] = [{ n: 1, role: 'button', name: 'Archive all', x: 300, y: 300, w: 80, h: 24 }, { n: 2, role: 'button', name: 'Send', x: 400, y: 300, w: 60, h: 24 }];
+    const { nav, state } = world('Notes Lab', send, () => false, { askBefore: () => ({ send: false, delete: false, buy: false }) as never });
+    await nav.planGiven('Notes Lab');
+    const out = await nav.runActions([{ id: 's', lane: 'fg', kind: 'element.press', target: { element_id: 2 } }], 'g');
+    expect(state.clicks.map((c) => c.op)).toEqual(['el_press']);
+    expect(out.results).toMatchObject([{ id: 's', status: 'failed', code: 'unchanged' }]);
+  });
+
+  it('off unless the app sets pressVerifyMs, and never for a step in the middle of a batch', async () => {
+    const off = world('Notes Lab', ROWS, () => false, { pressVerifyMs: 0 });
+    await off.nav.planGiven('Notes Lab');
+    expect((await off.nav.runActions([{ id: 'p', lane: 'fg', kind: 'element.press', target: { element_id: 2 } }], 'g')).results).toEqual([{ id: 'p', status: 'done' }]);
+    const mid = world('Notes Lab', ROWS, () => false);
+    await mid.nav.planGiven('Notes Lab');
+    const out = await mid.nav.runActions([{ id: 'p', lane: 'fg', kind: 'element.press', target: { element_id: 1 } }, { id: 'k', lane: 'fg', kind: 'key.press', args: { combo: 'down' } }], 'g');
+    expect((out.results as unknown[])[0]).toEqual({ id: 'p', status: 'done' });
+  });
+
+  it('what a press can change: the title, the app, the focus, a value, a menu or dialog, rows that came or went', () => {
+    const t = { role: 'row', name: 'acme-stats' };
+    const base = pressStateOf(ROWS, t, { app: 'Slack', title: 'a' });
+    expect(pressChanged(base, pressStateOf(ROWS, t, { app: 'Slack', title: 'a' }))).toBe(false);
+    expect(pressChanged(base, pressStateOf(ROWS, t, { app: 'Slack', title: 'b' }))).toBe(true);
+    expect(pressChanged(base, pressStateOf(ROWS, t, { app: 'Notes Lab', title: 'a' }))).toBe(true);
+    expect(pressChanged(base, pressStateOf(ROWS.map((i) => (i.n === 3 ? { ...i, focused: true } : i)), t, { app: 'Slack', title: 'a' }))).toBe(true);
+    expect(pressChanged(base, pressStateOf(ROWS.map((i) => (i.n === 2 ? { ...i, value: '1' } : i)), t, { app: 'Slack', title: 'a' }))).toBe(true);
+    expect(pressChanged(base, pressStateOf([...ROWS, { n: 9, role: 'menuitem', name: 'Mute', layer: 'menu', x: 1, y: 1 }], t, { app: 'Slack', title: 'a' }))).toBe(true);
+    expect(pressChanged(base, pressStateOf([...ROWS, { n: 9, role: 'row', name: 'x', x: 1, y: 1 }, { n: 10, role: 'row', name: 'y', x: 1, y: 1 }], t, { app: 'Slack', title: 'a' }))).toBe(true);
+  });
+});
+
+describe('the window a go-to picks (the 04:35 call: an untitled Chrome window, three times, 5 s each)', () => {
+  const win = (id: number, title: string, extra: Partial<HelperAnyWindow> = {}): HelperAnyWindow => ({ id, pid: 7, app: 'Google Chrome', title, own: false, on_screen: false, desktop: 3, x: 0, y: 0, width: 1200, height: 800, ...extra });
+  it('only a window of a window\'s size, titled unless on screen, when the app has one; else what there is', () => {
+    expect(pickWindow([win(266650, ''), win(2, 'Inbox - Mail')])?.id).toBe(2);
+    expect(pickWindow([win(3, 'Picture in picture', { width: 120, height: 80 }), win(2, 'Inbox - Mail')])?.id).toBe(2);
+    expect(pickWindow([win(266650, '')])?.id).toBe(266650);
+    expect(isStandardWindow(win(1, 'Docs', { width: undefined, height: undefined }))).toBe(true);
+    expect(isStandardWindow(win(1, '  '))).toBe(false);
+    // The untitled window the person is looking at is a real one.
+    expect(isStandardWindow(win(1, '', { on_screen: true }))).toBe(true);
+  });
+
+  it('a go-to that failed is never "already in front", even with the app activated', async () => {
+    const everywhere = [
+      { id: 266650, pid: 7, app: 'Google Chrome', title: '', own: false, on_screen: false, desktop: 2, x: 0, y: 0, width: 1200, height: 800 },
+      { id: 2, pid: 7, app: 'Google Chrome', title: 'Inbox - Mail', own: false, on_screen: false, desktop: 2, x: 0, y: 0, width: 1200, height: 800 },
+      { id: 33, pid: 9, app: 'Slack', title: 'acme-stats - Example Co - Slack', own: false, on_screen: true, desktop: 1, x: 0, y: 0, width: 1200, height: 800 },
+    ];
+    let activated = false;
+    const desktop = vi.fn(async () => { activated = true; return { ok: false, reason: 'window_not_focused', path: ['a:activate', 'c:raise'], from: 1, to: 2, ms: 1400 }; });
+    const ops = {
+      healthz: vi.fn(), observe: vi.fn(), act: vi.fn(), confirm: vi.fn(), overlay: vi.fn(), stop: vi.fn(), desktop,
+      // After the activation macOS shows Chrome's menu bar and one of its windows on screen: it reads as in front.
+      windows: vi.fn(async () => ({
+        frontmost: activated ? { app: 'Google Chrome', pid: 7, own: false } : { app: 'Slack', pid: 9, own: false }, pointer: null,
+        windows: activated ? [{ pid: 7, app: 'Google Chrome', title: '', own: false, x: 0, y: 0, width: 1200, height: 800 }] : [{ pid: 9, app: 'Slack', title: everywhere[2].title, own: false, x: 0, y: 0, width: 1200, height: 800 }],
+        desktops: { current: 1, list: [{ id: 1, number: 1, display: 0, index: 1 }, { id: 2, number: 2, display: 0, index: 2 }] },
+        everywhere: everywhere.map((w) => ({ ...w, on_screen: activated ? w.app === 'Google Chrome' : w.on_screen })),
+      })),
+    };
+    const deps: NavDeps = {
+      supported: () => true,
+      computer: () => ({ ops: ops as unknown as ComputerOps, permissions: () => ({ accessibility: true, screen: true }), dismissConfirm: vi.fn() }),
+      openPrivacy: vi.fn(), downscale: vi.fn(), pane: () => null, record: null, appName: 'MindsHub Cowork', dryRun: false, now: () => Date.now(),
+      apps: { list: async () => [{ name: 'Google Chrome', path: '/Applications/Google Chrome.app', bundle: 'com.google.Chrome' }, { name: 'Slack', path: '/Applications/Slack.app', bundle: 'com.tinyspeck.slackmacgap' }] },
+    };
+    const out = await createComputerNav(deps).bringToFront('Google Chrome', { settleMs: 20, pollMs: 1 });
+    expect(desktop).toHaveBeenCalledWith(expect.objectContaining({ op: 'window', id: 2, title: 'Inbox - Mail' }));
+    expect(out).toEqual({ error: "I went to Desktop 2, but I couldn't bring Google Chrome's window to the front.", not_front: true });
+  });
+});
+
+describe("a scroll's pane (the 04:35 call: \"scroll up a little\" scrolled the sidebar)", () => {
+  const sidebar: HelperItem[] = ['Threads', 'DMs', 'alerts-build', 'acme-stats', 'design', 'general'].map((name, i) => ({ n: i + 1, role: 'row', name, x: 110, y: 150 + i * 30, w: 200, h: 24 }));
+  const messages: HelperItem[] = [1, 2, 3, 4].map((i) => ({ n: 10 + i, role: 'statictext', name: `message ${i}`, x: 700, y: 200 + i * 100, w: 600, h: 40 }));
+  it('with no pane named, the main content right of the sidebar, never the sidebar', () => {
+    const point = mainPanePoint([...sidebar, ...messages])!;
+    expect(point.x).toBeGreaterThan(210);
+    expect(point).toEqual({ x: 700, y: 450 });
+    const items = new Map([...sidebar, ...messages].map((i) => [i.n, i]));
+    expect(pointedAt({ id: 's', lane: 'fg', kind: 'pointer.scroll', args: { direction: 'up' } }, { items }, null).target).toEqual({ point: { x: 700, y: 450 } });
+  });
+  it('a window that is one list (no sidebar beside content) is scrolled in its middle', () => {
+    expect(mainPanePoint(sidebar)).toEqual({ x: 110, y: 225 });
+    expect(mainPanePoint([])).toBeNull();
+  });
+});

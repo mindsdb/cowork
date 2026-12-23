@@ -506,3 +506,41 @@ describe('step-by-step mode in a call (COWORK_VOICE_STEP_MODE)', () => {
     expect(personWords(line)).toBe('Opened example-mail.test.');
   });
 });
+
+// The owner's 04:35 call: Chrome brought up by open_app, and the step memory still on Slack.
+describe('an app brought up outside a step: the step memory follows the person', () => {
+  it('broughtUp moves the last place there, and keeps the one before for "go back"', async () => {
+    const memory = createStepMemory();
+    memory.place({ app: 'Slack' });
+    const turns = createStepTurns({ nav: vi.fn(async () => null), step: vi.fn(), callSince: () => 1, newMemory: () => memory });
+    turns.broughtUp('Google Chrome');
+    expect(memory.get().last_place).toEqual({ app: 'Google Chrome' });
+    expect(memory.get().app_history).toEqual(['Slack']);
+    turns.broughtUp('');
+    expect(memory.get().last_place).toEqual({ app: 'Google Chrome' });
+  });
+});
+
+describe('open_app tells the step memory (computerTasks)', () => {
+  it('a bring-up by open_app calls stepTurn.broughtUp with the app that came up', async () => {
+    const stepTurn = Object.assign(vi.fn(async () => null), { broughtUp: vi.fn() });
+    const nav = vi.fn(async (op) => (op === 'bring_to_front' ? { app: { name: 'Google Chrome' } } : {}));
+    const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(), endCall: vi.fn(), stepTurn });
+    await tasks.openApp('Google Chrome');
+    expect(stepTurn.broughtUp).toHaveBeenCalledWith('Google Chrome');
+  });
+});
+
+describe('a click label only part of a control holds (04:35: "the first email about Northwind" pressed "First time")', () => {
+  it('needs every word that names something, never an ordinal or the kind of thing alone', async () => {
+    const els = [{ n: 9, role: 'link', name: 'First time here? Take the tour' }, { n: 1, role: 'row', name: 'Notice of upcoming debit - Northwind' }, { n: 2, role: 'row', name: 'Your weekly summary' }];
+    const act = vi.fn(async (actions) => ({ results: actions.map((a) => ({ id: a.id, status: 'done', verified: true })) }));
+    const see = async () => ({ app: 'Google Chrome', window: 'Inbox - Mail', elements: els, windows: [] });
+    await runStep({ macro: 'click', params: { label: 'first email about Northwind' } }, { memory: createStepMemory(), see, act, os: 'mac', said: 'Open the first email about Northwind' });
+    expect(act.mock.calls.flat(2).find((a) => a.kind === 'element.press')).toMatchObject({ target: { label: 'Notice of upcoming debit - Northwind', element_id: 1 } });
+    act.mockClear();
+    const res = await runStep({ macro: 'click', params: { label: 'first email about Contoso' } }, { memory: createStepMemory(), see, act, os: 'mac', said: 'Open the first email about Contoso' });
+    expect(act.mock.calls.flat(2).some((a) => a.target?.element_id === 9)).toBe(false);
+    expect(res.ok).toBe(false);
+  });
+});

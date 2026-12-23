@@ -56,7 +56,8 @@ for (let round = 0; round < 12; round += 1) {
     w.dialogGone = false; w.itemRan = null; w.windowOpened = null; w.scrolledArea = null; w.pressedToggle = false; w.toast = null;
     const permits = [];
     const res = await runStep(pick, {
-      memory: s.memory, os: 'mac',
+      // The person's words of this turn, as a call passes them (stepApp names an app only from these).
+      memory: s.memory, os: 'mac', said: turn.text, heard: turn.text,
       see: async () => see(w), act: async (actions) => act(w, actions), widget: async (_op, a) => widgetOp(w, a),
       stop: () => {}, permit: (kind) => { permits.push(kind); if (kind === 'send') w.allowSend = true; else w.allowDestroy = true; },
     }).catch((e) => ({ ok: false, line: `runner error: ${e.message}`, record: { macro: 'none', params: {} } }));

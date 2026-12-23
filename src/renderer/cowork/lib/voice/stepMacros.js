@@ -849,6 +849,70 @@ export function resolvePick(pick, memory) {
   return { macro, params, place: pick.place || null };
 }
 
+/**
+ * The control a click means, by the shared name rule (nameJoined): the picked label when the request's words name it
+ * (or name no control on screen); else the one control on screen whose whole name the request says, the longest when
+ * several are said ("acmehub_daily_stats" over "stats"). Names shorter than four letters are never taken from words.
+ */
+export function namedTarget(label, said, elements) {
+  const words = nameJoined(said);
+  const controls = (elements || []).filter((e) => e.name && !/statictext|^text$|heading/i.test(e.role || ''));
+  const inWords = (name) => { const k = nameJoined(name); return k.length >= 4 && words.includes(k); };
+  if (!words || inWords(label)) return label;
+  const said2 = controls.filter((e) => inWords(e.name)).sort((a, b) => nameJoined(b.name).length - nameJoined(a.name).length);
+  if (!said2.length) return label;
+  const best = said2[0];
+  // Two different controls said as long as each other: the request doesn't settle it, so the pick stands.
+  if (said2.length > 1 && nameJoined(said2[1].name).length === nameJoined(best.name).length && !sameName(said2[1].name, best.name)) return label;
+  return best.name;
+}
+
+// Words of a spoken label that name no control: ordinals, the kind of thing, and fillers.
+const LABEL_FILLER = new Set(['the', 'first', 'second', 'third', 'fourth', 'fifth', 'last', 'next', 'previous', 'top', 'one', 'that', 'this', 'about', 'from', 'with', 'for', 'called', 'named', 'labeled', 'labelled', 'and',
+  'email', 'emails', 'mail', 'message', 'messages', 'row', 'item', 'link', 'button', 'tab', 'file', 'folder', 'channel', 'chat', 'thread', 'entry', 'result', 'open', 'click', 'press', 'please']);
+
+/* ---------------------------------------------------------------- the step's app */
+// Macros whose own words name the app they go to.
+const APP_MACROS = new Set(['app_open', 'window_pick', 'go_back']);
+// Macros that act on a window, and words that refer back to one ("restore it").
+const WINDOW_MACROS = new Set(['window_state', 'window_place', 'window_to_desktop', 'close']);
+const REFERS_BACK = /\b(?:it|that|this one|that one|lo|la)\b/i;
+// Words that say the place is a chat app's conversation.
+const CHAT_WORDS = /\b(?:channels?|dms?|direct messages?|chats?|conversations?|threads?|canal|chat)\b/i;
+// Words of an app's name that don't name it alone ("Google", "Microsoft").
+const VENDOR_WORDS = new Set(['google', 'microsoft', 'apple', 'the', 'app']);
+/** Whether `text` names `app`: its whole name, or a word of it four letters or longer that isn't the vendor's. */
+export function namesApp(text, app) {
+  const words = (x) => nameTokens(String(x ?? '').replace(/[^\p{L}\p{N}]+/gu, ' ')).join(' ');
+  const said = ` ${words(text)} `;
+  const key = words(app);
+  if (!key) return false;
+  if (said.includes(` ${key} `)) return true;
+  return key.split(' ').some((w) => w.length >= 4 && !VENDOR_WORDS.has(w) && said.includes(` ${w} `));
+}
+/**
+ * The app a step acts in (the owner's 04:35 call: "open the first email" in Chrome raised Slack, the app a step before
+ * had used): the app in front as main sees it when the step runs, unless this request names another. The picker's or
+ * the operator's app is a hint, taken only when the person's words name it; the kind of app the request needs (a web
+ * address's browser, a channel's chat app) when the front one isn't of it; a remembered app only when nothing but our
+ * own window is in front. {app, why: 'named' | 'kind' | 'front' | 'remembered' | 'none'}.
+ */
+export function stepApp({ front = '', named = '', macro = '', heard = '', kind = '', remembered = '', oursFront = false, scope = '' }) {
+  if (named && (APP_MACROS.has(macro) || namesApp(heard, named))) return { app: named, why: 'named' };
+  // "In Slack" said just before, with no step run since: named by the person too.
+  if (scope) return { app: scope, why: 'named' };
+  // The kind of app the request needs, when the front one isn't of it: a web address's browser, a channel's chat app.
+  if (kind) return { app: kind, why: 'kind' };
+  // Our own window in front: the app the call was in, else the one behind ours.
+  if (oursFront && remembered && !isOwnApp(remembered)) return { app: remembered, why: 'remembered' };
+  // A window the request refers back to ("restore it", "put it on the left") that isn't in front any more.
+  if (remembered && WINDOW_MACROS.has(macro) && REFERS_BACK.test(heard) && !same(remembered, front)) return { app: remembered, why: 'referred' };
+  if (front) return { app: front, why: 'front' };
+  if (named && !isOwnApp(named)) return { app: named, why: 'named' };
+  if (remembered) return { app: remembered, why: 'remembered' };
+  return { app: '', why: 'none' };
+}
+
 /* ---------------------------------------------------------------- running a step */
 
 const DAYS = { monday: 'Mon', tuesday: 'Tue', wednesday: 'Wed', thursday: 'Thu', friday: 'Fri', saturday: 'Sat', sunday: 'Sun', lunes: 'Mon', martes: 'Tue', miercoles: 'Wed', miércoles: 'Wed', jueves: 'Thu', viernes: 'Fri', sabado: 'Sat', sábado: 'Sat', domingo: 'Sun' };
@@ -1033,6 +1097,8 @@ export async function runStep(pick, deps) {
   if (pick.macro === 'anton') return out({ ok: true, handoff: pick.params?.request || '', line: '', macro: 'anton', params: pick.params || {} });
   if (pick.macro === 'scope') {
     memory.place(pick.place);
+    // "In Slack": the person named the app the next step goes to (stepApp), until a step runs.
+    memory.set({ scope: pick.place?.app && !isOwnApp(pick.place.app) ? pick.place.app : '' });
     const where = /^widget:/i.test(String(pick.place?.window || '')) ? `the ${String(pick.place.window).replace(/^widget:\s*/i, '')} widget` : pick.place?.app;
     return out({ ok: true, line: where ? `Okay, in ${where}.` : 'Okay.', macro: 'scope', params: pick.place?.window ? { window: pick.place.window } : {} });
   }
@@ -1162,16 +1228,24 @@ export async function runStep(pick, deps) {
   let named = resolved.place?.app || (macro === 'app_open' ? params.app : '') || params.app || '';
   // A window named by its title: whichever app has it.
   if (!named && macro === 'window_pick' && params.title) named = (screen.windows || []).find((w) => lower(w.title).includes(lower(params.title)))?.app || '';
-  // A conversation or a name lookup lives in a chat app: the one discussed, else the one running.
+  const heardNow = String(deps.heard ?? deps.said ?? '');
+  // A conversation said as one ("the channel X", "my DM with Dana") lives in a chat app: the one running, when the
+  // app in front isn't one. Only the person's words make it one: an operator's goal never does (the 04:35 call).
   const chatRunning = (screen.windows || []).find((w) => CHAT_APPS.some((a) => same(a, w.app)))?.app || '';
-  const chatPlace = ['open_place', 'name_lookup', 'open_view'].includes(macro) && !CHAT_APPS.some((a) => same(a, m.last_place?.app)) && !CHAT_APPS.some((a) => same(a, behindOurs)) ? chatRunning : '';
-  // Browser macros run in a browser: the one discussed, else the one running.
+  const chatKind = ['open_place', 'name_lookup', 'open_view'].includes(macro) && !CHAT_APPS.some((a) => same(a, behindOurs)) && CHAT_WORDS.test(heardNow) ? chatRunning : '';
+  // A web address or a tab only exists in a browser: the one named, else the one running, when the front app isn't.
   const browserRunning = (screen.windows || []).find((w) => isBrowser(w.app))?.app || '';
   const browserMacro = ['browse', 'tab'].includes(macro);
-  // A web address or a tab only exists in a browser: a non-browser place is never where they run.
   if (browserMacro && named && !isBrowser(named) && browserRunning) named = browserRunning;
-  const browserPlace = browserMacro && !named && !isBrowser(m.last_place?.app) && !isBrowser(behindOurs) ? browserRunning : '';
-  let app = named || chatPlace || browserPlace || m.last_place?.app || behindOurs || '';
+  const browserKind = browserMacro && !isBrowser(behindOurs) ? (isBrowser(named) ? named : browserRunning) : '';
+  // A folder or a file opens in the file manager.
+  const filer = os === 'win' ? 'File Explorer' : 'Finder';
+  const filesKind = macro === 'files' && !same(behindOurs, filer) ? filer : '';
+  const chosen = stepApp({ front: behindOurs, named, macro, heard: heardNow, kind: browserKind || chatKind || filesKind, remembered: m.last_place?.app || '', oursFront: isOwnApp(screen.app), scope: m.scope || '' });
+  let app = chosen.app;
+  if (def.place) deps.log?.({ intent: 'step_app', front: behindOurs || '', chosen: app || '', why: chosen.why });
+  // Never a different app than the one in front unless this request named it (or nothing of another app is in front).
+  if (def.place && app && behindOurs && !same(app, behindOurs) && !['named', 'kind', 'referred'].includes(chosen.why) && !(chosen.why === 'remembered' && isOwnApp(screen.app))) return out({ ok: false, line: `${behindOurs} is in front, so I didn't switch to ${app}.`, macro, params });
   if (def.place && app && (!same(screen.app, app) || isOwnApp(screen.app))) {
     const up = await deps.act([{ id: 'p1', kind: 'app.front', target: { app: app }, args: { name: app } }]).catch(() => null);
     screen = await deps.see();
@@ -1196,6 +1270,12 @@ export async function runStep(pick, deps) {
   if (macro === 'toggle' && params.label && !(screen.elements || []).some((e) => /check|switch|toggle/.test(lower(e.role)))) {
     const opened = await deps.act([{ id: 's1', kind: 'key.press', args: { combo: `${M(os)}+,` } }]).catch(() => null);
     if (ok(opened)) screen = await deps.see();
+  }
+  // A click's target, by the shared name rule (the owner's 04:35 call: "click the sidebar channel labeled
+  // acmehub_daily_stats" was picked as "Manage my sidebar"): the control the request names wins over a label it doesn't.
+  if (macro === 'click' && params.label && params.element_id === undefined && !params.there && !params.nth) {
+    const named = namedTarget(params.label, `${deps.heard || ''} ${deps.said || ''}`, screen.elements || []);
+    if (named && named !== params.label) params = { ...params, label: named };
   }
   const ctx = { os, app, screen, memory: m };
   const shownNames = (screen.elements || []).map((e) => e.name).filter(Boolean);
@@ -1306,7 +1386,11 @@ export async function runStep(pick, deps) {
       const ofKind = pool.filter((e) => new RegExp(role).test(lower(e.role)));
       if (ofKind.length === 1) return ofKind[0].name;
     }
-    const word = pool.filter((e) => lower(e.name).split(/[\s_.-]+/).some((w) => w.startsWith(lower(clean).split(/\s+/)[0]) && lower(clean).length >= 3));
+    // Words said that only part of a label holds: every word that names something (never an ordinal, the kind of
+    // thing, or a filler) in the one label (the owner's 04:35 call: "the first email about Northwind" was pressed as
+    // "first time", by its first word alone).
+    const named = nameTokens(clean.replace(/[^\p{L}\p{N}_\-. ]+/gu, ' ')).filter((w) => w.length >= 3 && !LABEL_FILLER.has(w));
+    const word = named.length ? pool.filter((e) => { const have = nameTokens(e.name); return named.every((w) => have.some((h) => h.startsWith(w))); }) : [];
     if (word.length === 1) return word[0].name;
     // A word said in another language that shares its stem ("notificaciones", "notifications").
     const fold = (x) => lower(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -1483,6 +1567,11 @@ export async function runStep(pick, deps) {
     if (to) params = { ...params, to };
     else if (isOwnApp(screen.app)) return finish({ ok: false, line: "I don't know which app you were in before. Which one?", asks: true });
   }
+  // A click on a name no control on screen has (by the shared name rule): said as not seen, never pressed by a guess.
+  if (macro === 'click' && params.label && params.element_id === undefined && !params.there && !params.nth && !params.hover && (screen.elements || []).length
+    && !(screen.elements || []).some((e) => sameName(e.name, params.label))) {
+    return finish({ ok: false, line: `I couldn't find ${quote(params.label)} on the screen.`, checked: 'not_found' });
+  }
   // 2. The steps, in front of the person.
   // A step aimed at a label: the control on screen with that name, by its number (a label alone is ambiguous
   // when the window also shows it as text, as a form's field label is).
@@ -1530,13 +1619,9 @@ export async function runStep(pick, deps) {
     }
   }
   if (macro === 'set_value' && ok(ran) && steps.length === 2 && steps[1].kind === 'key.press' && typeof params.value === 'number') ran = await sliderRest(ran);
+  // A press that changed nothing is clicked once with the pointer in main, the one path every press takes (the owner's
+  // 02:36 and 04:35 calls: a "pointer click" sent from here with a label only was a press again in main).
   let screenAfter = await deps.see();
-  // A row pressed that didn't open (the owner's 02:36 call: Slack's sidebar row took the press and stayed on the
-  // channel before): clicked once with the pointer, as a person would, then checked again.
-  if (macro === 'open_place' && params.onScreen && ok(ran) && !check(macro, params, ran, screen, screenAfter, ctx).ok) {
-    ran = await deps.act([{ id: 'p1', kind: 'pointer.click', target: { label: params.name }, args: { count: 1 } }]).catch(() => null) || ran;
-    screenAfter = await deps.see();
-  }
   // A scroll shows on screen a beat later in some apps (a web view's tree catches up): read again before saying
   // nothing moved, so this turn's line, and the next turn's start, are what the screen settled on.
   if (['scroll', 'pick_option', 'toggle', 'set_value'].includes(macro) && ok(ran)) {
@@ -1629,7 +1714,7 @@ export async function runStep(pick, deps) {
     // The app that was in front before this step brought another up: where "go back" goes.
     if (startApp && res.ok && !same(place.app, startApp)) memory.left(startApp);
     memory.place(place);
-    memory.set({ last_macro: { macro, params: { ...params }, place }, offer: res.asks ? memory.get().offer : null, question: res.asks ? memory.get().question : null });
+    memory.set({ scope: '', last_macro: { macro, params: { ...params }, place }, offer: res.asks ? memory.get().offer : null, question: res.asks ? memory.get().question : null });
     const v = valueOf(macro, params);
     if (v) memory.value(v);
     if (macro === 'type_text' || macro === 'replace_text') memory.set({ typed: { field: params.field || res.field || '', text: params.text || '' } });
@@ -1776,6 +1861,17 @@ function optionNow(before, after, params) {
   return c ? String(c.value) : '';
 }
 
+/** What a press can change besides what seenChange says: the front app, a control's value, checked, selected or
+    focused state, or a couple of controls that came or went (main's pressChanged, from the renderer's reads). */
+function pressSeen(before, after) {
+  if (after.app !== before.app || after.desktop !== before.desktop) return true;
+  const state = (e) => `${e.value ?? ''}|${e.checked ?? ''}|${e.selected ?? ''}|${e.focused ?? ''}`;
+  const was = new Map((before.elements || []).map((e) => [`${e.role}|${e.name}`, state(e)]));
+  const els = after.elements || [];
+  if (Math.abs(els.length - was.size) >= 2) return true;
+  return els.some((e) => was.has(`${e.role}|${e.name}`) && was.get(`${e.role}|${e.name}`) !== state(e));
+}
+
 function seenChange(before, after) {
   const idOf = (w) => w.id ?? `${w.app}|${w.title}`;
   const ids = (s) => (s.windows || []).map(idOf);
@@ -1797,6 +1893,8 @@ function seenChange(before, after) {
 export function check(macro, params, ran, before, after, ctx) {
   if (!ok(ran)) {
     const why = firstError(ran);
+    // Main pressed it, then clicked it with the pointer, and nothing on screen changed: said as that.
+    if ((ran?.results || []).some((x) => x.code === 'unchanged')) return { ok: false, line: `I pressed ${quote(params?.label || params?.name || 'it')}, but nothing on screen changed.`, checked: 'unchanged' };
     // What the person hears is plain: a step that found nothing to act on says so, never the executor's words.
     if (/missing what it acts on/i.test(why || '')) return { ok: false, line: params?.label || params?.name ? `I couldn't find ${quote(params.label || params.name)} on the screen.` : "I couldn't find that on the screen.", checked: 'failed' };
     return { ok: false, line: why ? `That didn't work: ${why}` : "That didn't work.", checked: 'failed' };
@@ -2055,6 +2153,16 @@ export function check(macro, params, ran, before, after, ctx) {
         if (['delete_word', 'delete_char', 'delete_line'].includes(params.op) && els.some((e) => typeof e.value === 'string' && /text|area|field/.test(lower(e.role)))) {
           return { ok: false, line: 'No text changed, so nothing was deleted.', checked: 'field' };
         }
+      }
+      // A press main saw change the screen (its one verified path) is said as pressed; any other click is said only
+      // from what changed in its window, never from the list of names alone (the 04:35 call: "Pressed …" for nothing).
+      if (macro === 'click') {
+        if ((ran?.results || []).some((x) => x.verified === true)) return { ok: true, line: what, checked: 'verified' };
+        const shown = seenChange(before, after);
+        if (shown) return { ok: true, line: shown, checked: 'changed' };
+        if (pressSeen(before, after)) return { ok: true, line: what, checked: 'changed' };
+        if (params.hover || params.button === 'right' || params.new_tab || params.there) return { ok: true, line: what, checked: 'action' };
+        return { ok: false, line: `I pressed ${quote(params.label || 'it')}, but nothing on screen changed${after.window ? ` in ${quote(after.window)}` : ''}.`, checked: 'changed' };
       }
       if (macro === 'dialog' && after.dialog && before.dialog && after.dialog.text === before.dialog.text) return { ok: false, line: `The dialog is still open: ${quote(after.dialog.text || '')}.`, checked: 'changed' };
       if (changed || quiet) return { ok: true, line: what, checked: 'changed' };

@@ -5,7 +5,7 @@
  * run_actions to act in front of the person, widget_op for our widgets. A pick of `anton` (more than one step), or
  * no answer from the server, hands the turn back to today's path (null).
  */
-import { actionableElements, createStepMemory, nameJoined, nameKey, placeShown, runStep, screenFromGiven } from './stepMacros.js';
+import { actionableElements, createStepMemory, nameJoined, nameKey, namesApp, placeShown, runStep, screenFromGiven } from './stepMacros.js';
 
 /**
  * deps: {nav(op, args), step(body) -> pick | {unavailable}, os: 'mac' | 'win', callSince() -> number, log?}; the live
@@ -72,11 +72,25 @@ export function createStepTurns({ nav, step, os = 'mac', callSince = () => 0, lo
   // This instruction's id: the server consults once per instruction.
   let instructionId = '';
   const see = async (app = '') => screenFromGiven(await Promise.resolve(nav('plan_given', { app })).catch(() => null));
-  return async function stepTurn(text, app = '', { inputs = null, pointed: pointedAt = null, lastLine = '' } = {}) {
+  /* An app the person had brought up outside a step (open_app, a switch said plainly): the step memory follows them
+     (the owner's 04:35 call: Chrome brought up by open_app, the memory still on Slack). */
+  const fresh = () => { const call = callSince(); if (call !== since) { memory = newMemory(); since = call; } };
+  stepTurn.broughtUp = (app) => {
+    if (!app) return;
+    fresh();
+    const was = memory.get().last_place?.app;
+    if (was && nameJoined(was) !== nameJoined(app)) memory.left(was);
+    memory.place({ app: String(app) });
+  };
+  return stepTurn;
+
+  async function stepTurn(text, app = '', { inputs = null, pointed: pointedAt = null, lastLine = '', heard = '' } = {}) {
     // One memory per call.
-    const call = callSince();
-    if (call !== since) { memory = newMemory(); since = call; }
-    const view = await Promise.resolve(nav('plan_given', { app })).catch(() => null);
+    fresh();
+    // What is in front, as main sees it now: the operator's app is a hint only, read only when the person named it
+    // (stepApp); never a remembered app's window in place of the one in front.
+    const hinted = app && namesApp(heard || text, app) ? app : '';
+    const view = await Promise.resolve(nav('plan_given', { app: hinted })).catch(() => null);
     if (!view?.given) return null;
     const shown = screenFromGiven(view);
     // Nothing pointed at, and "that" refers to what the voice just named ("I see it: acmehub_daily_stats is in your
@@ -100,6 +114,9 @@ export function createStepTurns({ nav, step, os = 'mac', callSince = () => 0, lo
     instructionId = goalId;
     const deps = {
       memory, os, said: String(text || ''),
+      // The person's own words of this request (the operator's goal when there are none): an app is named only there.
+      heard: String(heard || text || ''),
+      ...(log ? { log } : {}),
       see: () => see(''),
       // Every step in front of the person (run_actions' visible lane), never in the background.
       act: (actions) => Promise.resolve(nav('run_actions', { actions, goal_id: goalId })).catch(() => ({ results: [], error: "The step didn't run." })),
@@ -122,14 +139,14 @@ export function createStepTurns({ nav, step, os = 'mac', callSince = () => 0, lo
     let res = await runStep(pick, deps).catch(() => null);
     if (!res) return null;
     // Stuck: one consult, its one recovery pick run in front and checked; else today's line or question.
-    if (consult && stepStuck(res)) res = (await consultOnce(text, app, pick, res, deps)) || res;
+    if (consult && stepStuck(res)) res = (await consultOnce(text, hinted, pick, res, deps)) || res;
     observe?.(res);
     log?.({ intent: 'step_mode', macro: res.record?.macro ?? pick.macro, ok: Boolean(res.ok), asks: Boolean(res.asks) });
     if (!res.line) return 'Nothing to do yet. Say nothing, or a few words at most.';
     // A step that didn't work is said as it is: the voice adds nothing (16:34: "I can't click for you" was said).
     if (!res.asks && res.ok === false) return `${res.line} Say that in a few words, and claim nothing beyond this.`;
     return res.asks ? `Ask exactly this: ${res.line}` : `${res.line} Say that in a few words.`;
-  };
+  }
 
   async function consultOnce(text, app, pick, res, deps) {
     const started = Date.now();

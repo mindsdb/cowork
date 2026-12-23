@@ -241,6 +241,9 @@ public struct SpaceRoute: Sendable, Equatable {
 /// What a go-to checks before it says an app is up: the person is on the window's Space, the app is the front one,
 /// and its focused window is that window. The first that doesn't hold, or nil.
 public enum GoToCheck {
+    /// Seconds one try of the check waits for the window to come up; two tries keep the check near 1.5 s.
+    public static let tryBudget: Double = 0.6
+
     public static func failed(onSpace: Bool, frontIsApp: Bool, focusedIsWindow: Bool?) -> String? {
         if !onSpace { return "not_on_its_desktop" }
         if !frontIsApp { return "app_not_in_front" }

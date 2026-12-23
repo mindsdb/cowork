@@ -162,7 +162,11 @@ const OTHER_DESKTOP = /\b(?:other|another|second|next|previous|different)\s+(?:d
  * counts ("harness-b"). Null when the app has no window anywhere.
  */
 export function pickWindow(windows: HelperAnyWindow[], { words = '', recent = '', recentDesktop = null as number | null, current = null as number | null, desktop = null as number | null } = {}): HelperAnyWindow | null {
-  const mine = windows.filter((w) => !w.own);
+  const ours = windows.filter((w) => !w.own);
+  // A real window only (the owner's 04:35 call: Chrome's untitled helper window was picked three times, 5 s each, and
+  // never came to the front): a title and a window's size, when the app has one such; else what there is.
+  const standard = ours.filter(isStandardWindow);
+  const mine = standard.length ? standard : ours;
   if (!mine.length) return null;
   const said = new Set(String(words).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w && !NOT_TITLE_WORDS.has(w)));
   const elsewhere = OTHER_DESKTOP.test(words);
@@ -178,6 +182,16 @@ export function pickWindow(windows: HelperAnyWindow[], { words = '', recent = ''
     return points;
   };
   return mine.map((w, i) => ({ w, i, s: score(w) })).sort((a, b) => b.s - a.s || a.i - b.i)[0].w;
+}
+
+/** A window a person uses: a size a window has (bounds unknown count as one: an older helper), and a title, unless it
+    is on screen now (the window the person sees, an app's untitled front window); an untitled window elsewhere is an
+    app's own helper window. */
+export const WINDOW_MIN = { width: 200, height: 120 };
+export function isStandardWindow(w: HelperAnyWindow): boolean {
+  if (!String(w.title ?? '').trim() && !w.on_screen) return false;
+  if (typeof w.width === 'number' && typeof w.height === 'number') return w.width >= WINDOW_MIN.width && w.height >= WINDOW_MIN.height;
+  return true;
 }
 
 /** The names of the apps that run, this app never: the front one, those with a window on screen, then the rest. */

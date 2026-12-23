@@ -21,7 +21,7 @@ import { recordUpdatePhase, registerUpdateJournalHandlers } from './update-journ
 import { registerKeepAwakeHandlers } from './keep-awake';
 import { createAppCatalog, openApp as openComputerApp, registerComputerActions } from './computer-actions';
 import { createAskBeforeStore, createShowOrbStore } from './computer-ask-before';
-import { callLogPath, createComputerNav, createFocusHistory, registerComputerNav } from './computer-nav';
+import { callLogPath, createComputerNav, createFocusHistory, PRESS_VERIFY_MS, registerComputerNav } from './computer-nav';
 import { createVoiceV2, voiceV2Enabled } from './voice-v2';
 import { createVoiceStore } from './voice-store';
 import { createVoiceAnton } from './voice-anton';
@@ -2201,6 +2201,8 @@ function setupIPC() {
     saveShowOrb: (on) => computerShowOrb.set(on),
     aim: (aim) => (computerShowOrb.get() ? computerControl.aim(aim) : Promise.resolve()),
     aimEnd: (how) => computerControl.aimEnd(how),
+    // Every press checked: the screen changed, or one pointer click, or said as nothing changed (computer-nav).
+    pressVerifyMs: PRESS_VERIFY_MS,
     aimStage: (stage) => { if (stage === 'clear' || computerShowOrb.get()) computerControl.aimStage(stage); },
     dryRun: process.env.COWORK_COMPUTER_DRY_RUN === '1',
     // switch_app: the same matching and launch as open_app.

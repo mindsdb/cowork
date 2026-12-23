@@ -191,6 +191,9 @@ export interface NavDeps {
   store?: VoiceStore | null;
   /** The action orb (voice-aim.ts): flies to a step's target before the step runs; resolves as it lands. */
   aim?: (aim: AimOf & { label: string }) => Promise<void>;
+  /** How long a press waits for the screen to change before it clicks with the pointer, then says nothing changed
+      (PRESS_VERIFY_MS in the app; 0 or absent: a press is not verified). */
+  pressVerifyMs?: number;
   /** The steps ended: the orb shows how, then goes home into the widget orb. */
   aimEnd?: (how: 'done' | 'stuck' | 'stopped' | 'ask') => void;
   /** A stage the orb shows where it is (the step picker thinking, a question asked out loud). */
@@ -461,8 +464,8 @@ export function ownWindowMayShowSecret(said: unknown): boolean {
 /** One navigation session: the table last read, so an /act body runs on what /decide saw. */
 /**
  * A pointer step with no point of its own: the element it names (the read's items are at their centers), and a
- * scroll that names none goes in the middle of the window read, never wherever the pointer happens to rest
- * (live eval: a scroll at the screen's corner moved nothing). A plain left click stays a press of the element.
+ * scroll that names none goes in the window's main content (mainPanePoint: never its sidebar), never wherever the
+ * pointer happens to rest (live eval: a scroll at the screen's corner moved nothing). A plain left click stays a press of the element.
  */
 export function pointedAt(action: RuntimeAction, table: { items: Map<number, HelperItem> } | null, n: number | null): RuntimeAction {
   const t = action.target ?? {};
@@ -472,10 +475,9 @@ export function pointedAt(action: RuntimeAction, table: { items: Map<number, Hel
   const item = table && n !== null ? table.items.get(n) : undefined;
   if (item && Number.isFinite(item.x) && Number.isFinite(item.y)) return { ...action, target: { ...t, point: { x: Math.round(item.x), y: Math.round(item.y) } } };
   if (action.kind !== 'pointer.scroll' || !table?.items.size) return action;
-  const all = [...table.items.values()].filter((i) => Number.isFinite(i.x) && Number.isFinite(i.y));
-  if (!all.length) return action;
-  const xs = all.map((i) => i.x); const ys = all.map((i) => i.y);
-  return { ...action, target: { ...t, point: { x: Math.round((Math.min(...xs) + Math.max(...xs)) / 2), y: Math.round((Math.min(...ys) + Math.max(...ys)) / 2) } } };
+  // No pane named: the window's main content (mainPanePoint), never its sidebar.
+  const point = mainPanePoint([...table.items.values()]);
+  return point ? { ...action, target: { ...t, point } } : action;
 }
 
 export function createComputerNav(deps: NavDeps) {
@@ -1168,6 +1170,8 @@ export function createComputerNav(deps: NavDeps) {
     // The window meant (owner retest: "bring up my terminal… and stay there"): the one the request
     // names, else where the person was last, else the app's front one, on whatever desktop it is,
     // raised and focused, then confirmed in front. It stays: nothing switches back after.
+    // In front already: its real window on the desktop in view, before anything is raised.
+    const wasFront = await inFront();
     const raised = await goToWindow(name, words, { raise: true });
     if (raised.went === true) {
       const ok = await waitFront();
@@ -1175,15 +1179,16 @@ export function createComputerNav(deps: NavDeps) {
       // Which desktop it came from, for the line ("Chrome's up, from desktop 4").
       return ok ? { ...found, ...(typeof raised.desktop === 'string' && !raised.desktop.toLowerCase().startsWith(found.app.name.toLowerCase()) ? { desktop: raised.desktop } : {}) } : { error: `${found.app.name} didn't come to the front.`, not_front: true };
     }
-    if (await inFront()) {
-      traceMain('bring_to_front', { app: found.app.name, already: true, ms: deps.now() - started });
-      return found;
-    }
-    // Its window is on another desktop and the go-to said why it couldn't get there: that, never an open that
-    // activates it again and claims nothing.
+    // The go-to said why it couldn't get there: that, never an open that activates it again and claims nothing, and
+    // never "already in front" (the owner's 04:35 call: go_to_window ok:false, then already:true and "Chrome's up"):
+    // the go-to activated the app, which is not its window up.
     if (typeof raised.error === 'string' && raised.error) {
       traceMain('bring_to_front', { app: found.app.name, ok: false, ms: deps.now() - started });
       return { error: raised.error, not_front: true };
+    }
+    if (wasFront || await inFront()) {
+      traceMain('bring_to_front', { app: found.app.name, already: true, ms: deps.now() - started });
+      return found;
     }
     // Where they were, for "go back".
     deps.focus?.note(await placeNow(computer));
@@ -1684,7 +1689,7 @@ export function createComputerNav(deps: NavDeps) {
      the table planGiven read (its checks, asks and dry run; v2 checks the world first); the rest through
      main's tools. Stops at the first that fails or asks. {results: [{id, status, error?}], ask?}. */
   async function runActions(actions: RuntimeAction[], goal_id = '', { background = false, consented = false }: { background?: boolean; consented?: boolean } = {}): Promise<Record<string, unknown>> {
-    const results: { id: string; status: string; error?: string; read?: string; cut?: boolean; image?: string }[] = [];
+    const results: { id: string; status: string; error?: string; read?: string; cut?: boolean; image?: string; verified?: boolean | null; via?: string; code?: string }[] = [];
     const began = stops;
     // Phase 6, the background lane: work that needs the screen waits until the person has been idle a
     // moment; then it goes if they already allowed it ("when I'm done"), else it asks once.
@@ -1746,7 +1751,14 @@ export function createComputerNav(deps: NavDeps) {
           if (stops !== began) { deps.aimEnd?.('stopped'); return { results, stopped: true }; }
         }
       }
-      const commands = helperCommands(pointedAt(action, table, n), { n, win: onPc() });
+      // One verified path for every plain press on an element of the read: pressed, then checked (pressVerified).
+      const plain = action.kind !== 'pointer.click' || (!action.target?.point && (action.args?.button ?? 'left') === 'left' && (action.args?.count ?? 1) === 1);
+      const verify = (deps.pressVerifyMs ?? 0) > 0 && !background && !deps.dryRun && table && pressed && plain && action.kind !== 'pointer.double_click'
+        && !TEXT_ROLES.test(pressed.role) && action === actions.slice(0, 12).at(-1) ? { table, item: pressed } : null;
+      // A Chromium or Electron app's row: the pointer at its middle from the start.
+      const byPointer = !!verify && pointerFirst(verify.table.app, verify.item.role) && Number.isFinite(verify.item.x) && Number.isFinite(verify.item.y);
+      const before = verify ? pressStateOf([...verify.table.items.values()], verify.item, await frontNow()) : null;
+      const commands = byPointer && verify ? [{ op: 'click', x: Math.round(verify.item.x), y: Math.round(verify.item.y), button: 'left', count: 1 }] : helperCommands(pointedAt(action, table, n), { n, win: onPc() });
       let answer: Record<string, unknown>;
       // A window action on one of Cowork's widgets: main moves its own windows, no helper.
       const widgetId = typeof action.target?.window_id === 'number' && deps.canvas?.ids().has(action.target.window_id) ? action.target.window_id : null;
@@ -1800,9 +1812,14 @@ export function createComputerNav(deps: NavDeps) {
         } else answer = await run;
         if ((answer as { ok?: boolean }).ok === false) answer = { error: String((answer as { error?: string }).error ?? 'it did not go through') };
       }
+      let checked: { verified: boolean | null; via: string } | null = null;
+      if (verify && before && !answer.error && !('ask' in answer) && stops === began) {
+        checked = await pressVerified(verify.table.app, verify.item, before, byPointer);
+        if (checked.verified === false) answer = { error: `Nothing on screen changed after pressing ${clip(verify.item.name, 60) || 'it'}.`, code: 'unchanged' };
+      }
       const status = 'ask' in answer ? 'asked' : answer.error ? 'failed' : 'done';
       // A read's text goes back to the plan loop (the result line, the never-repeat check), never to the store.
-      results.push({ id: action.id, status, ...(answer.error ? { error: String(answer.error) } : {}), ...(typeof answer.read === 'string' && !answer.error ? { read: answer.read, ...((answer as { cut?: boolean }).cut ? { cut: true } : {}) } : {}),
+      results.push({ id: action.id, status, ...(answer.error ? { error: String(answer.error) } : {}), ...(checked ? { verified: checked.verified, via: checked.via } : {}), ...(answer.code === 'unchanged' ? { code: 'unchanged' } : {}), ...(typeof answer.read === 'string' && !answer.error ? { read: answer.read, ...((answer as { cut?: boolean }).cut ? { cut: true } : {}) } : {}),
         ...(typeof (answer as { image?: unknown }).image === 'string' && !answer.error ? { image: (answer as { image: string }).image } : {}),
         ...((answer as { clip?: unknown }).clip && !answer.error ? { clip: (answer as { clip: { chars: number; sig: string } }).clip } : {}),
         ...((answer as { system?: unknown }).system && !answer.error ? { system: (answer as { system: Record<string, unknown> }).system } : {}) });
@@ -1812,6 +1829,50 @@ export function createComputerNav(deps: NavDeps) {
     }
     return { results };
   }
+  }
+
+  /** The app and window in front now, for a press's check (null without the helper's windows). */
+  async function frontNow(): Promise<{ app: string; title: string } | null> {
+    const computer = deps.computer();
+    const f = computer ? (await layoutOf(computer))?.layout.front : null;
+    return f ? { app: f.app, title: f.title ?? '' } : null;
+  }
+
+  /* A press checked (the owner's 04:35 call): the screen read again until it changed, within pressVerifyMs; nothing
+     changed, one real click with the pointer at the element's middle (the helper's guards: never on our own window,
+     never another app), then read again. A control that sends, deletes or pays is never pressed twice. */
+  async function pressVerified(app: string, item: HelperItem, before: PressState, pointerUsed: boolean): Promise<{ verified: boolean | null; via: string }> {
+    const via = pointerUsed ? 'pointer' : 'press';
+    const began0 = stops;
+    // true: it changed; false: nothing changed in time; null: the window couldn't be read (or a stop came), unknown.
+    const changedWithin = async (): Promise<boolean | null> => {
+      const until = deps.now() + (deps.pressVerifyMs ?? PRESS_VERIFY_MS);
+      do {
+        await new Promise((r) => { setTimeout(r, PRESS_POLL_MS); });
+        const read = await observe(app, false, true);
+        if ('error' in read) return null;
+        const now = last?.source === 'app' ? last : null;
+        if (now && pressChanged(before, pressStateOf([...now.items.values()], item, await frontNow()))) return true;
+      } while (deps.now() < until && stops === began0);
+      return stops === began0 ? false : null;
+    };
+    const first = await changedWithin();
+    if (first !== false) {
+      traceMain('press_verified', { via, verified: first, role: item.role, fallback: false });
+      return { verified: first, via };
+    }
+    const label = clip(item.name, MAX_LABEL_CHARS);
+    const now = last?.source === 'app' ? last : null;
+    const again = now ? [...now.items.values()].filter((i) => i.role === item.role && clip(i.name, MAX_LABEL_CHARS) === label)
+      .sort((a, b) => Math.hypot(a.x - item.x, a.y - item.y) - Math.hypot(b.x - item.x, b.y - item.y))[0] : undefined;
+    if (pointerUsed || !now || !again || !Number.isFinite(again.x) || !Number.isFinite(again.y) || isRiskyControl(item.role, label) || stops !== began0) {
+      traceMain('press_verified', { via, verified: false, role: item.role, fallback: false });
+      return { verified: false, via };
+    }
+    const clicked = await actBody({ table_id: now.table_id, frame_seq: now.frame_seq, commands: [{ op: 'click', x: Math.round(again.x), y: Math.round(again.y), button: 'left', count: 1 }] });
+    const second = clicked.error ? false : await changedWithin();
+    traceMain('press_verified', { via: 'pointer', verified: second, role: item.role, fallback: true });
+    return { verified: second, via: 'pointer' };
   }
 
   /* The app in front, by name, and whether it is this one: for a task that
@@ -2021,6 +2082,59 @@ export function isWindowButton(item: { role?: unknown; name?: unknown }): boolea
   return item.role === 'button' && /^(?:close|minimi[sz]e|zoom|full ?screen|enter full ?screen|exit full ?screen) button$/i.test(String(item.name ?? '').trim());
 }
 const WINDOW_STEP_OPS = new Set(['move', 'resize', 'frame', 'tile', 'maximize', 'minimize', 'restore', 'close', 'raise']);
+
+/* One verified press (the owner's 04:35 call: "Pressed acmehub_daily_stats", "No, you didn't"). A press is said only
+   after the screen changed: the front window's title or app, the focus, the element's value, a menu or dialog that
+   opened, rows that came or went. Chromium and Electron apps take an Accessibility press on many rows as done and do
+   nothing, so their navigation rows are clicked with the pointer from the start. */
+export const PRESS_VERIFY_MS = 1200;
+const PRESS_POLL_MS = 150;
+const CHROMIUM_APPS = /^(?:slack|google chrome|chrome|chromium|brave browser|microsoft edge|arc|vivaldi|opera|visual studio code|code|cursor|discord|microsoft teams|teams|notion|figma|obsidian|spotify|linear|whatsapp|signal|postman)$/i;
+const NAV_ROLES = /^(?:row|cell|link|treeitem|listitem|outlinerow)$/i;
+// A press on a text field only focuses it; nothing to verify.
+const TEXT_ROLES = /^(?:textfield|textarea|searchfield|combobox|securetextfield)$/i;
+/** Whether a press on `role` in `app` goes as a pointer click from the start (a Chromium or Electron app's row). */
+export function pointerFirst(app: string, role: string): boolean {
+  return CHROMIUM_APPS.test(String(app || '').trim()) && NAV_ROLES.test(String(role || ''));
+}
+export interface PressState { app: string; title: string; focused: string; value: string; layers: string; count: number }
+/** What a press can change, from a read of the window and the window in front. */
+export function pressStateOf(items: HelperItem[], target: { role: string; name?: string | null }, front: { app?: string; title?: string } | null): PressState {
+  const same = items.filter((i) => i.role === target.role && clip(i.name, MAX_LABEL_CHARS) === clip(target.name, MAX_LABEL_CHARS));
+  const focused = items.find((i) => i.focused);
+  return {
+    app: String(front?.app ?? ''), title: String(front?.title ?? ''),
+    focused: focused ? `${focused.role}|${clip(focused.name, MAX_LABEL_CHARS)}` : '',
+    value: same.length === 1 ? String(same[0].secure ? '' : same[0].value ?? '') : '',
+    layers: [...new Set(items.map((i) => `${i.layer ?? ''}|${i.dialog ?? ''}`).filter((l) => l !== '|'))].sort().join(','),
+    count: items.length,
+  };
+}
+/** Whether the screen changed between two press states (a couple of rows that came or went counts). */
+export function pressChanged(a: PressState, b: PressState): boolean {
+  return a.app !== b.app || a.title !== b.title || a.focused !== b.focused || a.value !== b.value || a.layers !== b.layers || Math.abs(a.count - b.count) >= 2;
+}
+
+/* The pane a scroll means when none is named (the owner's 04:35 call: "scroll up a little" scrolled Slack's sidebar):
+   the window's main content, never a sidebar. The sidebar is the leftmost column of five rows or more; the content is
+   what lies to its right, its middle. With no sidebar, the middle of the whole read. */
+export function mainPanePoint(items: HelperItem[]): { x: number; y: number } | null {
+  const all = items.filter((i) => Number.isFinite(i.x) && Number.isFinite(i.y));
+  if (!all.length) return null;
+  const rows = all.filter((i) => /^(?:button|row|cell|link|treeitem|listitem|outlinerow)$/i.test(i.role) && i.name);
+  const cols = new Map<number, HelperItem[]>();
+  for (const i of rows) { const k = Math.round(i.x / 40); cols.set(k, [...(cols.get(k) ?? []), i]); }
+  const xs0 = all.map((i) => i.x);
+  const left = Math.min(...xs0);
+  const right = Math.max(...all.map((i) => i.x + (i.w ?? 0) / 2));
+  const col = [...cols.entries()].filter(([, v]) => v.length >= 5).sort((a, b) => a[0] - b[0])[0]?.[1];
+  // A sidebar is a column on the left side of the window, not the window's one list.
+  const edge = col ? Math.max(...col.map((i) => i.x + (i.w ?? 0) / 2)) : null;
+  const content = edge !== null && edge < left + (right - left) * 0.5 ? all.filter((i) => i.x > edge) : [];
+  const pool = content.length >= 3 ? content : all;
+  const xs = pool.map((i) => i.x); const ys = pool.map((i) => i.y);
+  return { x: Math.round((Math.min(...xs) + Math.max(...xs)) / 2), y: Math.round((Math.min(...ys) + Math.max(...ys)) / 2) };
+}
 
 /** How long a background goal waits for the person to be idle before it gives up (and says so). */
 export const BACKGROUND_WAIT_MS = 120_000;

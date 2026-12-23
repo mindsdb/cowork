@@ -453,6 +453,12 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
   let quick = { said: '', moved: Promise.resolve(null) };
   // The last app a line said plainly brought up, and when: a later word wins over an older request's open_app.
   let lastMove = { at: 0, app: '', went: null };
+  /* An app brought up (open_app, a switch said plainly, a bring-up): the call's last move, and the step memory follows
+     the person there (where the next step's "it" is, and where "go back" returns from). */
+  const movedTo = (app, went = null) => {
+    lastMove = { at: Date.now(), app, went };
+    stepTurn?.broughtUp?.(app);
+  };
   const moveFor = async (said) => {
     if (said.length > MOVE_SAID_MAX) return null;
     if (isActive(task) && (task.wants?.() || task.get().status === 'waiting_confirm')) return null;
@@ -468,7 +474,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     if (plainWords(lastMove.app) === plainWords(name) && Date.now() - lastMove.at < MOVE_AGAIN_MS) return { tool: 'update_objective', p: 1, rewritten: null, app: name };
     const going = switchTo(name, said);
     if (!going) return null;
-    lastMove = { at: Date.now(), app: name, went: going === true ? null : going };
+    movedTo(name, going === true ? null : going);
     log?.({ intent: 'move_app', local: true, quick: true, task: isActive(task) });
     return { tool: 'update_objective', p: 1, rewritten: null, app: name };
   };
@@ -597,7 +603,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     log?.({ intent: 'bring_up', app: name, ok: Boolean(went?.app), error: went?.error || null, ms: Date.now() - started, local: true });
     if (went?.error && /no operation/i.test(went.error)) return null;
     if (!went?.app) return `I couldn't bring up ${name}${went?.error ? `: ${went.error}` : '.'} Say that in a few words.`;
-    lastMove = { at: Date.now(), app: name, went: null };
+    movedTo(name);
     return upLine(name, went.desktop || '');
   };
 
@@ -910,7 +916,9 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
           return Promise.resolve(`${again.line} Say that in a few words, and claim nothing beyond this.`);
         }
         const lastLine = Date.now() - voiceSaid.at < VOICE_SAID_KEEP_MS ? voiceSaid.text : '';
-        return pointedAt(text).then((pointed) => stepTurn(text, app || '', { inputs, ...(pointed ? { pointed } : {}), ...(lastLine ? { lastLine } : {}) })).catch(() => null)
+        // The person's last words (a request heard in pieces): the app the step acts in is named only there (stepApp).
+        const heardNow = recent.slice(-3).join(' ');
+        return pointedAt(text).then((pointed) => stepTurn(text, app || '', { inputs, heard: heardNow, ...(pointed ? { pointed } : {}), ...(lastLine ? { lastLine } : {}) })).catch(() => null)
           .then((line) => {
             stepFailed = line && /claim nothing beyond this\.$/.test(line) ? { text, line: personWords(line), at: Date.now() } : null;
             return line ?? this.operateNow({ goal, app, inputs, announced, read_first: readFirst, stepped: true });
@@ -1153,7 +1161,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       const routed = quickly.then((moved) => routeIntent({ utterance: said, recent: before, task: working }, { decide, endCall, log, findApp, apps: runningApps, back: () => goBack({ take: true }) })
         .then((verdict) => {
           // The router moved the task ("go to my terminal"): the person is to stay there.
-          if (verdict?.tool === 'switch_to' && working.get().objective.app) lastMove = { at: Date.now(), app: String(working.get().objective.app) };
+          if (verdict?.tool === 'switch_to' && working.get().objective.app) movedTo(String(working.get().objective.app));
           // ENG-5836 (the owner's 17:03 call): an answer to the task's question is answered out loud, even when
           // GPT-Live hands nothing over; an acknowledgement, so it drops if the call just said one.
           if (verdict?.tool === 'append_to_objective') tell?.(`If the person isn't talking, say exactly this now, once, and nothing more: "${HELP_TAKEN_LINE}"`, { source: 'task-help', priority: 2, said: HELP_TAKEN_LINE, ack: true, event: `${working.get().id}:help:${Date.now()}`, stale: () => !isActive(working) });
@@ -1176,7 +1184,7 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       const went = await Promise.resolve(nav('bring_to_front', { name: asked })).catch((err) => ({ error: err?.message || 'no answer' }));
       log?.({ intent: 'bring_up', app: asked, ok: Boolean(went?.app), error: went?.error || null, ms: Date.now() - started, via: 'open_app' });
       if (went?.app?.name) {
-        lastMove = { at: Date.now(), app: String(went.app.name), went: null };
+        movedTo(String(went.app.name));
         return upLine(String(went.app.name), went.desktop || '');
       }
       if (went?.not_front) return String(went.error);

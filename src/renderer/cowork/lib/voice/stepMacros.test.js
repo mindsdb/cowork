@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { STEP_MACROS, WIDGET_MACROS, META_MACROS, check, createStepMemory, eventOpen, joinHighlighted, joinSpelled, nameFit, nameJoined, nameKey, nameTokens, placeShown, sameName, matchName, paletteOpen, resolvePick, runStep, screenFromGiven, soundKey, terminalRunning, widgetLabel } from './stepMacros';
+import { STEP_MACROS, WIDGET_MACROS, META_MACROS, check, createStepMemory, namedTarget, namesApp, stepApp, eventOpen, joinHighlighted, joinSpelled, nameFit, nameJoined, nameKey, nameTokens, placeShown, sameName, matchName, paletteOpen, resolvePick, runStep, screenFromGiven, soundKey, terminalRunning, widgetLabel } from './stepMacros';
 
 const CONTRACT = JSON.parse(readFileSync(join(__dirname, '../../../../../tests/voice-computer/recorded/step_macros.json'), 'utf8'));
 
@@ -161,15 +161,16 @@ describe('safety and saying only what was seen', () => {
     const see = async () => ({ app: 'Slack', window: `${world.open} (Channel) - Example Co - Slack`, elements: [
       { n: 1, role: 'row', name: 'inbound-leads', area: 'sidebar' }, { n: 2, role: 'row', name: 'acmehub_daily_stats', area: 'sidebar' }], windows: [] });
     const acts = [];
-    // A row press that doesn't open it (the call: the row took the press and nothing changed); a pointer click does.
-    const act = vi.fn(async (actions) => { acts.push(...actions); for (const a of actions) if (a.kind === 'pointer.click' && a.target?.label) world.open = a.target.label; return { results: actions.map((a) => ({ id: a.id, status: 'done' })) }; });
+    // Main's one press path opens it (its check, and its pointer click when the press changed nothing: computer-nav).
+    const act = vi.fn(async (actions) => { acts.push(...actions); for (const a of actions) if (a.kind === 'element.press' && a.target?.label) world.open = a.target.label; return { results: actions.map((a) => ({ id: a.id, status: 'done', verified: true })) }; });
     for (const pick of [{ macro: 'name_lookup', params: { heard: 'AcmeHub Daily Stats' } }, { macro: 'open_place', params: { name: 'AcmeHub Daily Stats', via: 'memory' } }]) {
       world.open = 'inbound-leads'; acts.length = 0;
       const res = await runStep(pick, { memory: createStepMemory(), see, act, os: 'mac', app: 'Slack' });
       expect(res, pick.macro).toMatchObject({ ok: true });
       expect(acts.some((a) => a.kind === 'key.shortcut' || a.kind === 'key.type'), pick.macro).toBe(false);
       expect(acts[0]).toMatchObject({ kind: 'element.press', target: { label: 'acmehub_daily_stats' } });
-      expect(acts.at(-1)).toMatchObject({ kind: 'pointer.click', target: { label: 'acmehub_daily_stats' } });
+      // One press from here, never a second "pointer click" by label (main made that a press again).
+      expect(acts.filter((a) => a.kind === 'pointer.click')).toEqual([]);
     }
   });
   it('a delete asked about names the one item on screen the words point to, by its own name', async () => {
@@ -786,5 +787,67 @@ describe('step-macros.7: the first apps', () => {
     expect(mail.request('ok', { app: 'Chrome', window: 'Inbox – Mail', elements: [{ n: 1, role: 'button', name: 'Compose' }] }).context.draft).toBeUndefined();
     expect(createStepMemory().request('hi', { app: 'Chrome', window: 'Inbox – Mail', elements: [{ n: 1, role: 'textfield', name: 'To', value: '' }, { n: 2, role: 'button', name: 'Send' }] }).context.draft).toBeUndefined();
     expect(m.request('hi', { app: 'Slack' }).context).not.toHaveProperty('running');
+  });
+});
+
+// The owner's 04:35 call (2026-12-23, made-up names): the primitives under every symptom.
+describe('the step\'s app is the one in front (04:35: "open the first email" in Chrome raised Slack)', () => {
+  it('stepApp: named in these words, else the kind the request needs, else the front app; a remembered app only with nothing else in front', () => {
+    expect(stepApp({ front: 'Google Chrome', named: 'Slack', macro: 'click', heard: 'Yes. Can you open the first email about Northwind' })).toEqual({ app: 'Google Chrome', why: 'front' });
+    expect(stepApp({ front: 'Google Chrome', named: 'Slack', macro: 'click', heard: 'in Slack, click acme-stats' })).toEqual({ app: 'Slack', why: 'named' });
+    expect(stepApp({ front: 'Google Chrome', named: '', macro: 'click', heard: 'open the first email', remembered: 'Slack' })).toEqual({ app: 'Google Chrome', why: 'front' });
+    expect(stepApp({ front: '', named: '', macro: 'click', heard: 'click it', remembered: 'Slack' })).toEqual({ app: 'Slack', why: 'remembered' });
+    expect(stepApp({ front: 'Slack', named: '', macro: 'browse', heard: 'go to mail.example.com', kind: 'Google Chrome' })).toEqual({ app: 'Google Chrome', why: 'kind' });
+    expect(stepApp({ front: 'Google Chrome', named: 'Google Chrome', macro: 'app_open' })).toEqual({ app: 'Google Chrome', why: 'named' });
+    expect(namesApp('can you go to chrome', 'Google Chrome')).toBe(true);
+    expect(namesApp('open google docs', 'Google Chrome')).toBe(false);
+    expect(namesApp('the first email about it', 'Slack')).toBe(false);
+  });
+
+  it('a click with Chrome in front and Slack remembered from the step before acts in Chrome, and logs step_app', async () => {
+    const memory = createStepMemory();
+    memory.place({ app: 'Slack' });
+    const rows = [{ n: 1, role: 'row', name: 'Notice of upcoming debit', x: 500, y: 300 }];
+    let shown = { app: 'Google Chrome', window: 'Inbox - Mail', elements: rows, windows: [{ app: 'Google Chrome', title: 'Inbox - Mail' }, { app: 'Slack', title: 'acme-stats - Example Co - Slack' }] };
+    const act = vi.fn(async (actions) => { if (actions.some((a) => a.kind === 'element.press')) shown = { ...shown, window: 'Notice of upcoming debit - Mail' }; return { results: actions.map((a) => ({ id: a.id, status: 'done', verified: true })) }; });
+    const log = vi.fn();
+    const res = await runStep({ macro: 'click', params: { label: 'Notice of upcoming debit' } }, { memory, see: async () => shown, act, os: 'mac', said: 'Open the first email about Northwind', heard: 'Yes. Can you open the first email about Northwind', log });
+    expect(act.mock.calls.flat(2).some((a) => a.kind === 'app.front')).toBe(false);
+    expect(res).toMatchObject({ ok: true });
+    expect(log).toHaveBeenCalledWith({ intent: 'step_app', front: 'Google Chrome', chosen: 'Google Chrome', why: 'front' });
+  });
+
+  it('an open of a place the operator added to the request ("go to the channel") with Chrome in front stays in Chrome', async () => {
+    const memory = createStepMemory();
+    const shown = { app: 'Google Chrome', window: 'Inbox - Mail', elements: [], windows: [{ app: 'Google Chrome', title: 'Inbox - Mail' }, { app: 'Slack', title: 'acme-stats - Example Co - Slack' }] };
+    const act = vi.fn(async (actions) => ({ results: actions.map((a) => ({ id: a.id, status: 'done' })) }));
+    await runStep({ macro: 'open_place', params: { name: 'acme-stats' }, place: { app: 'Slack' } }, { memory, see: async () => shown, act, os: 'mac', said: 'Go to the acme-stats channel', heard: 'Now go to mail .example dot com' });
+    expect(act.mock.calls.flat(2).filter((a) => a.kind === 'app.front')).toEqual([]);
+  });
+});
+
+describe('a click is said as pressed only once the screen changed (04:35: "Pressed acme-stats", "No, you didn\'t")', () => {
+  const before = { app: 'Slack', window: 'alerts-build - Example Co - Slack', elements: [{ n: 1, role: 'row', name: 'acme-stats' }, { n: 2, role: 'statictext', name: '10:41' }] };
+  it('nothing changed but a clock in the list: not pressed', () => {
+    const after = { ...before, elements: [before.elements[0], { n: 2, role: 'statictext', name: '10:42' }] };
+    expect(check('click', { label: 'acme-stats' }, { results: [{ status: 'done' }] }, before, after, {})).toMatchObject({ ok: false, line: 'I pressed acme-stats, but nothing on screen changed in alerts-build - Example Co - Slack.' });
+  });
+  it("main's verified press, or a change in the window, is pressed; main's no-change is said as such", () => {
+    expect(check('click', { label: 'acme-stats' }, { results: [{ status: 'done', verified: true }] }, before, before, {})).toMatchObject({ ok: true, line: 'Pressed acme-stats.' });
+    expect(check('click', { label: 'acme-stats' }, { results: [{ status: 'done' }] }, before, { ...before, window: 'acme-stats - Example Co - Slack' }, {})).toMatchObject({ ok: true });
+    expect(check('click', { label: 'acme-stats' }, { results: [{ status: 'failed', code: 'unchanged', error: 'Nothing on screen changed after pressing acme-stats.' }] }, before, before, {})).toMatchObject({ ok: false, line: 'I pressed acme-stats, but nothing on screen changed.' });
+  });
+  it('the control the request names wins over a picked label it never said ("Manage my sidebar")', () => {
+    const els = [{ n: 1, role: 'button', name: 'Manage my sidebar' }, { n: 2, role: 'row', name: 'acmehub_daily_stats' }, { n: 3, role: 'row', name: 'stats' }];
+    expect(namedTarget('Manage my sidebar', 'Click the sidebar channel labeled acmehub_daily_stats to open Acme Hub daily stats', els)).toBe('acmehub_daily_stats');
+    expect(namedTarget('acmehub_daily_stats', 'click acmehub daily stats', els)).toBe('acmehub_daily_stats');
+    // Words that name no control: the pick stands.
+    expect(namedTarget('Send', 'send it', els)).toBe('Send');
+  });
+  it('the click step presses the named control, not the picked one', async () => {
+    const els = [{ n: 1, role: 'button', name: 'Manage my sidebar' }, { n: 2, role: 'row', name: 'acmehub_daily_stats' }];
+    const act = vi.fn(async (actions) => ({ results: actions.map((a) => ({ id: a.id, status: 'done', verified: true })) }));
+    await runStep({ macro: 'click', params: { label: 'Manage my sidebar' } }, { memory: createStepMemory(), see: async () => ({ app: 'Slack', window: 'x', elements: els, windows: [] }), act, os: 'mac', said: 'Click the sidebar channel labeled acmehub_daily_stats' });
+    expect(act.mock.calls.flat(2).find((a) => a.kind === 'element.press')).toMatchObject({ target: { label: 'acmehub_daily_stats', element_id: 2 } });
   });
 });

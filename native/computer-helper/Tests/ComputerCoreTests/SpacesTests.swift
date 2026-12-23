@@ -152,6 +152,11 @@ private let managed: [[String: Any]] = [
     #expect(GoToCheck.failed(onSpace: true, frontIsApp: true, focusedIsWindow: nil) == nil)
 }
 
+@Test func aGoToCheckStaysNearOneAndAHalfSecondsForBothTries() {
+    // The owner's 04:35 call: 5 s per go-to on a window that never came up.
+    #expect(GoToCheck.tryBudget * 2 <= 1.5)
+}
+
 @Test func aRaisedWindowIsToldByItsNumberElseItsTitleElseItsFrame() {
     let b = CGRect(x: 10, y: 20, width: 800, height: 600)
     #expect(WindowIdentity.same(focusedNumber: 7, targetNumber: 7, focusedTitle: "Other", targetTitle: "Docs", focusedFrame: nil, targetFrame: b) == true)

@@ -14,7 +14,7 @@ vi.mock('../../../platform/host', () => ({ host: { keepScreenAwake } }));
 
 import { startVoiceSession } from '../../api';
 import {
-  ABANDONED_CONNECT_MS, BARGE_CONFIRM_MS, BARGE_HOLD_MS, BARGE_LEVEL, createBargeIn, ANALYZE_MAX_MS, CUT_OFF_CLOSE_MS, AWAY_MS, FOLD_MS, IDLE_MS, LINGER_MS, MAX_SPOKEN_CHARS, STOP_SETTLE_MS, callTiming, keepsScreenOn, levelOf, useVoiceCall, voiceCallRunning, voiceStartFailure, REPEAT_MS, requestFor, freshPending, claimsScreenAction, bareAcknowledgement, ACK_WAIT_MS, undelegatedRequest, SCREEN_CLAIM_RULE,
+  ABANDONED_CONNECT_MS, BARGE_CONFIRM_MS, BARGE_HOLD_MS, BARGE_LEVEL, createBargeIn, ANALYZE_MAX_MS, CUT_OFF_CLOSE_MS, AWAY_MS, FOLD_MS, IDLE_MS, LINGER_MS, MAX_SPOKEN_CHARS, STOP_SETTLE_MS, callTiming, keepsScreenOn, levelOf, useVoiceCall, voiceCallRunning, voiceStartFailure, REPEAT_MS, requestFor, freshPending, claimsScreenAction, bareAcknowledgement, ACK_WAIT_MS, undelegatedRequest, asksSomething, SCREEN_CLAIM_RULE,
   HOLD_CONTEXT_MS, INJECTION_INCOMPLETE, REINJECT_WAIT_MS, injectionToRetry, trimInjection,
 } from './useVoiceCall';
 
@@ -260,6 +260,17 @@ describe('a voice call', () => {
     expect(undelegatedRequest(parts, 2)).toBe('In Slack, find the channel Acme daily stats');
     expect(undelegatedRequest([{ text: 'thanks, great', at: 5 }], 2)).toBe('');
     expect(undelegatedRequest(parts, 9)).toBe('');
+  });
+  // The owner's 04:35 call: "There you go", the person acknowledging, was handed over as a request ("go").
+  it('only words that ask for something are a request; an acknowledgement or thanks never is, whatever verb it holds', () => {
+    for (const text of ['There you go', 'There you go.', 'Here you go', 'Nice', 'Thank you so much', 'Great, thanks', "That's it", 'There it is', 'Yeah, you got it', 'Good to go', 'No, you didn\'t', 'I know.'])
+      expect(asksSomething(text), text).toBe(false);
+    for (const text of ['Can you scroll down just a little bit', 'Just go to Acme Hub daily stats, click on it', 'Look, there is a channel called acme stats. Just go to that one',
+      'No, on the channel, can you scroll up on the conversation', 'Yeah, so once you go to Slack, can you open the channel', 'I want you to open the Acme Hub daily stats channel',
+      'Okay, now, can you go to Chrome, and in Chrome open a new tab', 'Now go to mail.example.com', 'I know. Can you please click in that email', 'In Slack, find the channel Acme daily stats',
+      'Click that', "Let's open the report", 'abre Slack', '¿Puedes buscar el canal?'])
+      expect(asksSomething(text), text).toBe(true);
+    expect(undelegatedRequest([{ text: 'There you go', at: 5 }], 2)).toBe('');
   });
 
   it('keeps an answer within what GPT-Live takes, and says when Anton fails', async () => {
