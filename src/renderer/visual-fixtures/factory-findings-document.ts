@@ -15,15 +15,22 @@ const BODY = `## Signed plan
 
 ## Decisions
 
+### Plan
+
 - **Keep the client’s timeout.** The API client already has a timeout setting, so the retry wraps the call and keeps that timeout.
+
+### Build
+
 - **Retry only timeouts and 5xx errors.** ${DECISION}
 - **Stop after three tries.** A fourth wait would push the nightly import past its 6 AM window.
 
 ## Change log
 
-- **Plan, 9:52 AM:** handed off to Build with the plan.
-- **Build, 10:21 AM:** asked you which errors retry, and you said not a 404.
-- **Build, 10:52 AM:** handed you its build plan to approve.
+**2026-12-01 10:52** · Build: handed you its build plan to approve.
+
+**2026-12-01 10:21** · Build: asked you which errors retry, and you said not a 404.
+
+**2026-12-01 09:52** · Plan: handed off to Build with the plan.
 
 ## Findings
 
@@ -71,6 +78,9 @@ export function findingsDocumentScene(base: Scene, state: FindingsSyncState['sta
   ] : [saved];
   return {
     ...base, pages: [page, note], sends: [], versions: [...versions, ...base.versions],
+    events: [...base.events, { seq: (base.events.at(-1)?.seq ?? 0) + 1, kind: 'report.written', session_id: page.writer_session_id,
+      work_item_id: item.id, at: saved.created_at, harness: 'claude_code', source: 'sidecar',
+      data: { page_id: DOCUMENT_ID, version: saved.version, report_kind: 'findings' } }],
     versionBody: (version, id) => id === DOCUMENT_ID ? (version === 8 ? remoteEdit : version === 7 ? localEdit : BODY)
       : base.versionBody(version, id),
     snapshot: { ...base.snapshot, work_items: base.snapshot.work_items.map(row => row === item ? {

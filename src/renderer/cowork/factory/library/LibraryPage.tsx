@@ -640,13 +640,13 @@ export function LibraryPage({
   const canonicalItem = page?.is_findings_document ? page.work_item_id : null;
   const inbox = useInboxSnapshot();
   const source = canonicalItem ? inbox?.work_items.find(item => item.id === canonicalItem)?.sources.find(link => link.provider === 'linear') : undefined;
-  const sync = useFindingsSync(canonicalItem, initial.page_id, headVersion, visible, connected, source?.url);
+  const sync = useFindingsSync(canonicalItem, initial.page_id, headVersion, visible, connected, source?.url, refreshRead);
   const upload = usePageLinearSync(initial.page_id, headVersion, visible, connected, !!page && !canonicalItem);
   const syncState = canonicalItem ? sync : upload;
   const clash = useLinearClash(initial.page_id, syncState.state, syncState.busy || !connected, action => {
     if (canonicalItem) resolveFindingsClash(sync, canonicalItem, action);
     else void upload.act(action);
-  });
+  }, page);
   const linearHead = syncState.state?.common_version;
   useEffect(() => {
     if (visible && linearHead != null && linearHead > headVersion) retry();

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { readVersion, type PageSummary, type PageVersionDetail } from '../library/pages';
 import { readFindingsSync } from '../workItems';
@@ -60,6 +60,27 @@ it('opens the one Library record, and its sections at the original lines, withou
   expect(screen.getByRole('button', { name: 'Build’s findings 2' })).toBeVisible();
 });
 
+it.each(['\r\n', '\r', '\n'])('counts stage decisions and dated hand-offs in documents using %j', async separator => {
+  const open = vi.fn();
+  const user = userEvent.setup();
+  const lines = [
+    '---', 'title: Build', '---', '', '<!--', '## Decisions', '- Hidden', '-->', '',
+    '## Decisions', '', '### Plan', '', '- Keep retries.', '', '### Build', '', '- Skip 404.', '',
+    '~~~md', '## Change log', '- Example', '~~~', '',
+    '## Change log', '', '**2026-12-01 10:52** · Build: sent a request.', '',
+    '**2026-12-01 09:52** · Plan: handed off to Build.', '',
+    '## Findings', '', '### Build', '', '#### A real finding', '', '- A detail.',
+  ];
+  vi.mocked(readVersion).mockResolvedValue({ ...reviewVersion, body_markdown: lines.join(separator) });
+  render(<WorkItemFindings page={shared} workItemId={ID} agents={[review]} onOpenFinding={open} />);
+  await user.click(await screen.findByRole('button', { name: 'Decisions 2' }));
+  expect(open).toHaveBeenLastCalledWith(shared, lines.lastIndexOf('## Decisions') + 1);
+  await user.click(screen.getByRole('button', { name: 'Change log 2' }));
+  expect(open).toHaveBeenLastCalledWith(shared, lines.lastIndexOf('## Change log') + 1);
+  expect(screen.getAllByRole('button', { name: /Decisions|Change log/ })).toHaveLength(2);
+  expect(screen.getByRole('button', { name: 'Build’s findings 1' })).toBeVisible();
+});
+
 it('shows the actual destination and sync state for a linked document', async () => {
   vi.mocked(readFindingsSync).mockResolvedValue({
     page_id: shared.page_id, state: 'synced', common_version: 1, conflict_version: null, error: null,
@@ -68,6 +89,39 @@ it('shows the actual destination and sync state for a linked document', async ()
   render(<WorkItemFindings page={shared} workItemId={ID} ticket="NW-128" agents={[]} onOpenFinding={vi.fn()} />);
   expect(await screen.findByText('In step', { exact: false })).toBeVisible();
   expect(screen.getByText(/On Linear with NW-128/)).toBeVisible();
+});
+
+it('replaces a stale success when the next status read fails', async () => {
+  vi.mocked(readFindingsSync).mockResolvedValueOnce({
+    page_id: shared.page_id, state: 'synced', common_version: 1, conflict_version: null, error: null,
+    destination: null, document_url: 'https://linear.app/sample/document/findings', last_synced_at: shared.updated_at,
+  }).mockRejectedValueOnce(new Error('offline'));
+  const props = { page: shared, workItemId: ID, ticket: 'NW-128', agents: [], onOpenFinding: vi.fn() };
+  const card = render(<WorkItemFindings {...props} refresh={1} />);
+  expect(await screen.findByText('In step')).toBeVisible();
+  card.rerender(<WorkItemFindings {...props} refresh={2} />);
+  expect(await screen.findByText('Couldn’t sync')).toBeVisible();
+  expect(screen.queryByText('In step')).toBeNull();
+});
+
+it('rechecks a pending push on the same head and pauses when the card is hidden', async () => {
+  vi.useRealTimers();
+  vi.useFakeTimers();
+  vi.setSystemTime(NOW);
+  const link = { page_id: shared.page_id, common_version: 1, conflict_version: null, error: null,
+    destination: null, document_url: 'https://linear.app/sample/document/findings', last_synced_at: shared.updated_at };
+  vi.mocked(readFindingsSync).mockResolvedValueOnce({ ...link, state: 'pending' }).mockResolvedValue({ ...link, state: 'synced' });
+  const props = { page: shared, workItemId: ID, ticket: 'NW-128', agents: [], onOpenFinding: vi.fn() };
+  const card = render(<WorkItemFindings {...props} />);
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  expect(screen.getByText('Syncing')).toBeVisible();
+  await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+  expect(screen.getByText('In step')).toBeVisible();
+  card.rerender(<WorkItemFindings {...props} visible={false} />);
+  await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+  expect(readFindingsSync).toHaveBeenCalledTimes(2);
+  expect(readVersion).toHaveBeenCalledTimes(1);
+  card.unmount();
 });
 
 it('shows when the work item seeded its findings document without naming an editor', async () => {

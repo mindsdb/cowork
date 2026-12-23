@@ -531,6 +531,9 @@ export const START_DRAFT_SIGN_OFF_REFUSALS = [
 ] as const;
 export type StartDraftSignOffRefusal = (typeof START_DRAFT_SIGN_OFF_REFUSALS)[number];
 
+/** A hand-off refused by the findings file leaves the approval open for retry. */
+export const FINDINGS_WRITE_REFUSAL = { status: 409, detail: 'findings' } as const;
+
 /* Mirrored as AUTO_DECLINED in cowork-server's cowork/factory/auto_mode.py:
    the 409 `reason` of an answer marked `by_auto` that isn't the one Auto
    gives the ask now, and the branch route's 409 `error` for such a start.
