@@ -69,9 +69,9 @@ const POPUP_STYLE: CSSProperties = {
   lineHeight: 1.3,
   padding: '5px 9px',
   borderRadius: 7,
-  /* The light shadow (sh-2, not sh-popup), so a hint bubble sits lower than
-     a dropdown or a modal. */
-  boxShadow: 'var(--sh-2)',
+  /* Floating, like every popover: the elevation ladder has one level for
+     anything drawn over the page. */
+  boxShadow: 'var(--sh-popup)',
   maxWidth: 240,
   userSelect: 'none',
 };

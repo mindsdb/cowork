@@ -2086,19 +2086,12 @@ body.custom-bg-active .app-sidebar::before {
    crisp ring + soft drop shadow and only a whisper of top highlight. */
 .onboarding-card {
   background: var(--surface);
+  border: 1px solid var(--line);
   border-radius: var(--r-lg);
-  box-shadow:
-    0 -1px 0 -0.5px rgba(0, 0, 0, 0.08) inset,
-    0 2px 2px -1px rgba(0, 0, 0, 0.06),
-    0 0 0 0.5px rgba(39, 39, 42, 0.10) inset,
-    0 1px 1px 0.5px #FFF inset;
+  box-shadow: var(--sh-popup);
 }
 body[data-theme="dark"] .onboarding-card {
   background: var(--surface-3);
-  box-shadow:
-    0 0 0 1px var(--line-2),
-    0 8px 22px rgba(0, 0, 0, 0.45),
-    0 1px 0 0 rgba(255, 255, 255, 0.05) inset;
 }
 
 /* Collapsible sidebar tracker header — hover affordance in CSS (not React
@@ -3173,7 +3166,7 @@ body[data-skin="8bit"] .mshell-recent-chats { border-left-width: 2px; }
   width: min(86vw, 340px);
   background: var(--surface);
   border-right: 1px solid var(--line);
-  box-shadow: 4px 0 28px rgba(0, 0, 0, 0.22);
+  box-shadow: var(--sh-modal);
   transform: translateX(-105%);
   transition: transform var(--dur-layout) var(--ease-out);
   z-index: 51;
@@ -3454,7 +3447,7 @@ body[data-theme="dark"] .mshell__drawer-title {
   align-items: center;
   justify-content: center;
   box-shadow:
-    0 6px 18px rgba(0, 0, 0, 0.22),
+    var(--sh-popup),
     0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent);
   -webkit-tap-highlight-color: transparent;
   transition: transform var(--dur-layout) var(--ease-out), background-color var(--dur-hover) ease;
@@ -3502,9 +3495,7 @@ body[data-theme="dark"] .mshell__drawer-title {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--r-12);
-  box-shadow:
-    0 10px 28px rgba(0, 0, 0, 0.22),
-    0 1px 0 rgba(255, 255, 255, 0.02) inset;
+  box-shadow: var(--sh-popup);
   padding: var(--space-1-5);
   display: flex;
   flex-direction: column;
