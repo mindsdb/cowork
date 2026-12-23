@@ -295,13 +295,14 @@ final class Executor {
                         try requirePosting()
                         try requireNotSelf(point, forbidden: forbidden)
                         try post(EventPlanner.plan(.click(x: point.x, y: point.y, button: .left, count: 1)))
-                        return ["via": "hid-events", "observed": NSNull()]
+                        // `scrolled`: it was scrolled into view first (the log tells how each press landed).
+                        return ["via": "hid-events", "scrolled": scrolled, "observed": NSNull()]
                     case .scrollAndRetry:
                         scrolled = true
                         node.perform("AXScrollToVisible")
                         usleep(150_000)
                     case .axPress:
-                        if node.perform(kAXPressAction) { return ["via": "ax-press", "observed": NSNull()] }
+                        if node.perform(kAXPressAction) { return ["via": "ax-press", "scrolled": scrolled, "observed": NSNull()] }
                         throw Failure(code: "off_screen", message: "That row isn't where it can be clicked.")
                     case .fail:
                         throw Failure(code: "off_screen", message: "That row isn't where it can be clicked.")

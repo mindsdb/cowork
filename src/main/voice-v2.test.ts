@@ -42,6 +42,14 @@ describe('voice v2 in the call', () => {
     expect(v2.running()).toBe(false);
   });
 
+  it("passes back how each command landed (the helper's via, and whether it scrolled into view), nothing else of its answer", async () => {
+    const { v2, act } = make();
+    act.mockImplementationOnce(async () => ({ results: [{ ok: true, via: 'hid-events', scrolled: true, observed: null, at: 1 }] }) as never);
+    act.mockImplementationOnce(async () => ({ results: [{ ok: true, observed: null }] }) as never);
+    const answer = await run(v2.act({ table_id: 't1', commands: [{ op: 'el_press', n: 2 }, { op: 'el_focus', n: 3 }] }));
+    expect(answer).toEqual({ results: [{ ok: true, via: 'hid-events', scrolled: true }, { ok: true }] });
+  });
+
   it('never sends a step once another window came to the front: the window changed', async () => {
     let front = 11;
     const { v2, act } = make(() => attention({ window: { id: front, title: front === 11 ? 'Signup form' : 'Other' } }));

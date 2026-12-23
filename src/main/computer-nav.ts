@@ -2024,8 +2024,9 @@ export function createComputerNav(deps: NavDeps) {
       }
       let checked: { verified: boolean | null; via: string } | null = null;
       if (verify && before && !answer.error && !('ask' in answer) && stops === began) {
-        const route = String(((answer as { results?: { via?: unknown }[] }).results ?? [])[0]?.via ?? '');
-        checked = await pressVerified(verify.table.app, verify.item, before, byPointer, route);
+        // How the helper's press landed: its route (hid-events, ax-press) and whether it scrolled the element into view.
+        const landed = ((answer as { results?: { via?: unknown; scrolled?: unknown }[] }).results ?? [])[0];
+        checked = await pressVerified(verify.table.app, verify.item, before, byPointer, String(landed?.via ?? ''), typeof landed?.scrolled === 'boolean' ? landed.scrolled : null);
         if (checked.verified === false) answer = { error: `Nothing on screen changed after pressing ${clip(verify.item.name, 60) || 'it'}.`, code: 'unchanged' };
       }
       const status = 'ask' in answer ? 'asked' : answer.error ? 'failed' : 'done';
@@ -2052,7 +2053,7 @@ export function createComputerNav(deps: NavDeps) {
   /* A press checked (the owner's 04:35 call): the screen read again until it changed, within pressVerifyMs; nothing
      changed, one real click with the pointer at the element's middle (the helper's guards: never on our own window,
      never another app), then read again. A control that sends, deletes or pays is never pressed twice. */
-  async function pressVerified(app: string, item: HelperItem, before: PressState, pointerUsed: boolean, route = ''): Promise<{ verified: boolean | null; via: string }> {
+  async function pressVerified(app: string, item: HelperItem, before: PressState, pointerUsed: boolean, route = '', scrolled: boolean | null = null): Promise<{ verified: boolean | null; via: string }> {
     const via = pointerUsed ? 'pointer' : 'press';
     const began0 = stops;
     const started = deps.now();
@@ -2064,7 +2065,7 @@ export function createComputerNav(deps: NavDeps) {
     // box in the read (frame pixels, centre), the helper's route (hid-events: a hit-tested click; ax-press), the app
     // and title in front before and after, how many reads and how long.
     const about = () => ({
-      role: item.role, route: route || null, box: [item.x, item.y, item.w ?? null, item.h ?? null], frame_seq: last?.source === 'app' ? last.frame_seq : null,
+      role: item.role, route: route || null, scrolled, box: [item.x, item.y, item.w ?? null, item.h ?? null], frame_seq: last?.source === 'app' ? last.frame_seq : null,
       front_before: clip(before.app, 40), title_before: clip(before.title, 80), front_after: after ? clip(after.app, 40) : null, title_after: after ? clip(after.title, 80) : null,
       count_before: before.count, count_after: after?.count ?? null, reads, ms: deps.now() - started, why: why || null,
     });

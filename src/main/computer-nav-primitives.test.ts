@@ -85,6 +85,20 @@ describe('one verified press (the 04:35 call: "Pressed acme-stats" when nothing 
     expect(out.results).toMatchObject([{ id: 'p', status: 'failed', code: 'unchanged', verified: false, via: 'pointer' }]);
   });
 
+  it("the log says how the press landed: the helper's route and whether it scrolled the row into view", async () => {
+    const rows: string[] = [];
+    const w = world('Slack', ROWS, (c) => c.op === 'el_press', { callLog: async (_f: string, line: string) => { rows.push(line); } });
+    const base = w.ops.act.getMockImplementation()!;
+    w.ops.act.mockImplementation(async (body: { commands: Cmd[] }) => {
+      const out = await base(body);
+      return { ...out, results: out.results.map(() => ({ ok: true, via: 'hid-events', scrolled: true })) };
+    });
+    await w.nav.planGiven('Slack');
+    await w.nav.runActions([{ id: 'p', lane: 'fg', kind: 'element.press', target: { element_id: 2 } }], 'g');
+    await vi.waitFor(() => expect(rows.some((l) => l.includes('press_verified'))).toBe(true));
+    expect(JSON.parse(rows.find((l) => l.includes('press_verified'))!)).toMatchObject({ route: 'hid-events', scrolled: true, verified: true, why: 'title' });
+  });
+
   it('a control that sends is never pressed a second time, even when nothing seemed to change', async () => {
     const send: HelperItem[] = [{ n: 1, role: 'button', name: 'Archive all', x: 300, y: 300, w: 80, h: 24 }, { n: 2, role: 'button', name: 'Send', x: 400, y: 300, w: 60, h: 24 }];
     const { nav, state } = world('Notes Lab', send, () => false, { askBefore: () => ({ send: false, delete: false, buy: false }) as never });
