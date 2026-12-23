@@ -9,7 +9,6 @@
     "ariaLabel": "変更を確認",
     "closeAriaLabel": "レビューパネルを閉じる",
     "resizeAriaLabel": "レビューパネルのサイズを変更",
-    "eyebrow": "タスクの出力",
     "title": "変更を確認",
     "tabsAriaLabel": "レビューのセクション",
     "tabs": {
@@ -28,7 +27,6 @@
       "description": "エージェントの作業中、ファイルの変更がここに表示されます。"
     },
     "deliver": {
-      "heading": "このタスクを反映",
       "project": "プロジェクト",
       "branch": "ブランチ",
       "openOriginalFolder": "元のフォルダを開く",
@@ -61,7 +59,6 @@
       "title": "ローカルに適用",
       "tooltip": "確認済みの変更を元のフォルダにコピーします",
       "applied": "適用済み",
-      "appliedNotice": "確認済みの変更をソースフォルダに適用しました。",
       "nothingToApply": "このタスクは選択したフォルダで直接作業しているため、適用する変更はありません。"
     },
     "git": {
@@ -122,7 +119,6 @@
     "ariaLabel": "タスクのファイル",
     "closeAriaLabel": "ファイルパネルを閉じる",
     "resizeAriaLabel": "ファイルパネルのサイズを変更",
-    "eyebrow": "タスクのコンテキスト",
     "title": "ファイル",
     "folderMenuAriaLabel": "プロジェクトフォルダ",
     "resourceAriaLabel": "リソース：{name}",
@@ -158,7 +154,6 @@
   "previewPanel": {
     "ariaLabel": "ライブプレビュー",
     "closeAriaLabel": "プレビューを閉じる",
-    "eyebrow": "プロジェクトのアクション",
     "title": "プレビュー",
     "reloadAriaLabel": "プレビューを再読み込み",
     "openInBrowserAriaLabel": "ブラウザでプレビューを開く",
@@ -524,12 +519,10 @@
       "description": "確認なしで、コマンドがあらゆるウェブサイトにアクセスすることを許可します。"
     },
     "webSearch": {
-      "title": "ウェブ検索",
-      "description": "必要に応じて、コーディングエージェントがウェブを検索できるようにします。"
+      "title": "ウェブ検索"
     },
     "folders": {
       "title": "追加のフォルダ",
-      "description": "このタスクで、関連するローカルフォルダもまとめて扱えるようにします。",
       "add": "フォルダを追加",
       "removeAriaLabel": "追加のフォルダ {path} を削除"
     },
@@ -679,9 +672,7 @@
       "sourceDetails": "ソースの詳細",
       "sourceUnavailable": "ソースを利用できません。開いて詳細を確認してください。",
       "noItemsMatch": "この検索に一致する項目はありません。",
-      "noSharedItems": "共有されている項目はありません。",
-      "personalDescription": "コードモードで使える個人スキル",
-      "builtInDescription": "MindsHubが管理するエンジニアリングスキル"
+      "noSharedItems": "共有されている項目はありません。"
     },
     "errors": {
       "updateProjects": "プロジェクトのスキルを更新できませんでした。",
@@ -771,11 +762,6 @@
       "included": "{count}個を含む",
       "none": "利用できるコードスキルがありません"
     },
-    "footer": {
-      "selected": "このプロジェクトで{count}個を選択中",
-      "maintained": "{count, plural, other {管理対象のスキル#個が自動的に含まれます}}",
-      "default": "すべてのタスクに渡すガイダンスを選択してください"
-    },
     "loadingEngineering": "エンジニアリングスキルを読み込み中…",
     "search": "コードスキルを検索",
     "loading": "スキルを読み込み中…",
@@ -788,10 +774,6 @@
     "title": "コネクタ",
     "subtitle": "開発ツールを一度接続すれば、どのコードプロジェクトにも追加できます。",
     "ariaLabel": "コードのコネクタ",
-    "providers": {
-      "github": "Issueから作業を開始し、ドラフトのプルリクエストを作成して、レビューやチェックを追跡します。",
-      "linear": "LinearのIssueから作業を開始し、進捗をIssueに投稿します。"
-    },
     "usage": {
       "none": "どのプロジェクトでも使用されていません",
       "used": "{count, plural, other {#個のプロジェクトで使用中}}"
@@ -1121,7 +1103,6 @@
     "branchExists": "そのブランチはすでに存在します。新しいタスクブランチ名を指定してください。",
     "remoteCheckFailed": "リモートブランチを確認できませんでした。",
     "retryApply": "{message}もう一度適用して再試行してください。",
-    "newTask": "新しいタスク",
     "title": "リポジトリとフォルダ",
     "remoteNotice": "タスクブランチの設定やローカルの変更を含めるには、このコンピュータを選択してください。リソースの選択はどのコンピュータでも行えます。",
     "branchLabel": "このタスク用の新しいブランチ",
@@ -1145,7 +1126,6 @@
     "refresh": "更新",
     "localChanges": "ローカルの変更",
     "committedTitle": "コミット済みのコードから開始",
-    "committedHint": "ローカルの変更はこのコンピュータに残します。",
     "includeTitle": "ローカルの変更を含める",
     "includeHint": "変更をこのタスクにコピーします。元の変更はそのまま残ります。",
     "count": "{repositories, plural, other {#個のリポジトリ}} · {folders, plural, other {#個のフォルダ}}",
@@ -1402,13 +1382,11 @@
     "removeAriaLabel": "キューの指示{position}を削除"
   },
   "mentionMenu": {
-    "ariaLabel": "タスクのファイル",
-    "label": "このタスクのファイルとフォルダ"
+    "ariaLabel": "タスクのファイル"
   },
   "composerAddMenu": {
     "ariaLabel": "追加",
     "triggerAriaLabel": "プロンプトに追加",
-    "heading": "追加",
     "planMode": "プランモード",
     "planUnavailable": "現在のターンが終わると利用できます",
     "files": "ファイルとフォルダ",

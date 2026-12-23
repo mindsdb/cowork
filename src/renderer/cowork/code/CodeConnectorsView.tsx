@@ -41,19 +41,16 @@ type FormAction = {
 const PROVIDERS: Array<{
   id: ProviderId;
   label: string;
-  descriptionKey: string;
   logo: string;
 }> = [
   {
     id: 'github',
     label: 'GitHub',
-    descriptionKey: 'connectors.providers.github',
     logo: 'logos/github.svg',
   },
   {
     id: 'linear',
     label: 'Linear',
-    descriptionKey: 'connectors.providers.linear',
     logo: 'logos/linear.svg',
   },
 ];
@@ -292,7 +289,6 @@ export function CodeConnectorsView({
                   <img src={publicAsset(provider.logo)} alt="" className="block size-3.5" />
                 </span>}
                 title={<span role="heading" aria-level={2} id={`code-connector-${provider.id}`}>{provider.label}</span>}
-                description={t(provider.descriptionKey)}
                 state={needsAttention ? { tone: 'warning', label: t('connectors.status.reconnect', { count: accounts.length }) } : undefined}
                 context={accounts.length ? t('connectors.status.connectedCount', { count: accounts.length }) : t('connectors.status.notConnected')}
                 actions={(

@@ -182,8 +182,6 @@
   },
   "themeModal": {
     "title": "Impostazioni di visualizzazione",
-    "subtitle": "Tema e stile, applicati subito",
-    "subtitleThemeOnly": "Tema, applicato subito",
     "theme": "Tema",
     "light": "Chiaro",
     "dark": "Scuro",
@@ -420,7 +418,6 @@
     "closeCreateMenu": "Chiudi menu di creazione",
     "createNew": "Crea",
     "chat": "Nuova chat",
-    "chatSubtitle": "Avvia una nuova conversazione",
     "noProjects": "Ancora nessun progetto.",
     "tapToStart": "Tocca per iniziare a chattare",
     "taskCount": "{count, plural, one {# attività} other {# attività}}",
@@ -445,7 +442,6 @@
       "project": "Progetto"
     },
     "allProjects": "Tutti i progetti",
-    "subtitle": "Tutte le conversazioni di tutti i progetti. Ordina, filtra e riprendi da dove eri rimasto.",
     "searchPlaceholder": "Cerca attività",
     "countFiltered": "{shown} di {total} attività",
     "noMatch": "Nessuna attività corrisponde a questi filtri.",
@@ -464,7 +460,6 @@
       "startFree": "Inizia gratis",
       "bodyMobile": "Collega il tuo provider in Impostazioni."
     },
-    "handoffHint": "Modifica questo prompt, poi invialo quando sei pronto.",
     "siteExampleHint": "Questo esempio è pronto. Premi Invia: non servono file né account da collegare.",
     "signupWelcome": {
       "fromDesktop": "Il tuo account è pronto. Inizia qui nel browser, oppure apri l’app desktop di {product} e accedi lì.",

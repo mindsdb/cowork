@@ -617,7 +617,6 @@
     "allModels": "Alle Modelle",
     "newComparison": "Neuer Vergleich",
     "historyTitle": "Vergleiche",
-    "historySubtitle": "Ihre bisherigen Modellvergleiche ansehen.",
     "search": "Prompts und Modelle suchen",
     "modelFilter": "Modell",
     "openComparison": "Vergleich öffnen: {title}",

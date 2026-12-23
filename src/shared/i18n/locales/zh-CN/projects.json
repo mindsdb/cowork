@@ -716,7 +716,6 @@
     "limitTitle": "上次运行达到上限后停止",
     "limitNote": "部分工作可能已经完成。再次运行前，请先查看本次运行。",
     "waitingTitle": "上次运行需要你回复",
-    "waitingNote": "打开对话以回复。",
     "approvalTitle": "上次运行的更改未获批准",
     "failedTitle": "上次运行失败",
     "resume": "恢复",
@@ -808,7 +807,6 @@
     "saveChanges": "保存更改",
     "schedule": "创建定时",
     "sendToTeams": "将结果发送到我的 Teams 聊天",
-    "sendToTeamsHint": "每次完成运行的回答都会发送到你在 Teams 中与 {agent} 的个人聊天。",
     "sendToTeamsNotConnected": "Teams 未连接，因此不会发送结果。请在“连接应用和数据”中连接 Microsoft Teams (Bot)。"
   },
   "scheduledView": {

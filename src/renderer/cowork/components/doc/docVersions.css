@@ -21,7 +21,6 @@
 .doc-versions__look { display: inline-flex; opacity: 0; color: var(--ink-4); }
 [data-highlighted] .doc-versions__look, .doc-versions__look--on { opacity: 1; }
 .doc-versions__look--on, .doc-versions__mark { display: inline-flex; color: var(--accent-2); }
-.doc-versions__foot { font-size: var(--text-sm); font-weight: 400; color: var(--ink-4); text-transform: none; letter-spacing: 0; }
 
 /* A version being looked at */
 .doc-version-bar {

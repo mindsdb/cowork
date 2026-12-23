@@ -138,7 +138,6 @@
     "shareCreateFailed": "スキルは作成されましたが、共有できませんでした：{reason}。スキルのメニューから共有できます。",
     "editTitle": "スキルを編集",
     "addTitle": "スキルを追加",
-    "subtitle": "スキルの名前、説明、指示を入力します。",
     "ownSharedChangeNote": "このスキルは共有されているため、変更内容は共有先の全員の次の回答から反映されます。",
     "label": "ラベル",
     "description": "説明",
@@ -181,7 +180,6 @@
     "upload": {
       "failed": "スキルをアップロードできませんでした。",
       "title": "スキルファイルをアップロード",
-      "subtitle": ".mdまたは.skillファイルをアップロードして、スキルをインポートします。",
       "sizeKb": "{size} KB",
       "dropHint": "ドラッグ＆ドロップ、またはクリックしてアップロード",
       "requirements": "ファイルの要件",
@@ -278,7 +276,6 @@
     "secretSaved": "•••••••• 保存済み",
     "sharepoint": {
       "title": "キーとサイト",
-      "intro": "この接続が読み取るアプリキーやサイトを変更します。{product}は保存前にMicrosoftでキーを確認します。",
       "edit": "キーとサイトを編集"
     },
     "toolAccess": {
@@ -568,8 +565,7 @@
     "formCrashed": "フォームパネルでエラーが発生しました：",
     "theProvider": "プロバイダ",
     "hero": {
-      "authorize": "{provider}で認証",
-      "helper": "ブラウザで{provider}の認証画面が開きます。ワンクリックで接続できます。"
+      "authorize": "{provider}で認証"
     },
     "howToLink": "設定方法",
     "pending": {
@@ -703,9 +699,7 @@
     "title": "MCP サーバーを追加",
     "subtitle": "サーバーがログインを求めた場合は、サーバー自身のログインページでログインします。",
     "name": "名前",
-    "nameHelp": "Anton でのこの接続の表示名です。",
     "url": "サーバー URL",
-    "urlHelp": "サーバーの https アドレスです。",
     "advanced": "詳細設定",
     "clientId": "クライアント ID",
     "clientIdHelp": "アプリを自動で登録しないサーバーの場合のみ。",

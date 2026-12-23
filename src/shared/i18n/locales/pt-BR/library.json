@@ -138,7 +138,6 @@
     "shareCreateFailed": "A habilidade foi criada, mas não foi possível compartilhá-la: {reason}. Você pode compartilhá-la pelo menu da habilidade.",
     "editTitle": "Editar habilidade",
     "addTitle": "Adicionar uma habilidade",
-    "subtitle": "Escreva um nome, uma descrição e instruções para a habilidade.",
     "ownSharedChangeNote": "Ela está compartilhada, então suas alterações chegam a todos com quem ela é compartilhada na próxima resposta.",
     "label": "Rótulo",
     "description": "Descrição",
@@ -181,7 +180,6 @@
     "upload": {
       "failed": "Não foi possível enviar a habilidade.",
       "title": "Enviar arquivos de habilidade",
-      "subtitle": "Envie um arquivo .md ou .skill para importar uma habilidade.",
       "sizeKb": "{size} KB",
       "dropHint": "Arraste e solte ou clique para enviar",
       "requirements": "Requisitos do arquivo",
@@ -278,7 +276,6 @@
     "secretSaved": "•••••••• salvo",
     "sharepoint": {
       "title": "Chave e sites",
-      "intro": "Altere a chave do app ou os sites que esta conexão pode ler. O {product} verifica a chave com a Microsoft antes de salvar.",
       "edit": "Editar chave e sites"
     },
     "toolAccess": {
@@ -568,8 +565,7 @@
     "formCrashed": "O painel do formulário falhou:",
     "theProvider": "o provedor",
     "hero": {
-      "authorize": "Autorizar com {provider}",
-      "helper": "Abre a autorização de {provider} no seu navegador — um clique para conectar."
+      "authorize": "Autorizar com {provider}"
     },
     "howToLink": "Como fazer?",
     "pending": {
@@ -703,9 +699,7 @@
     "title": "Adicionar um servidor MCP",
     "subtitle": "Quando o servidor pede login, você entra pela página de login dele.",
     "name": "Nome",
-    "nameHelp": "Como esta conexão aparece no Anton.",
     "url": "URL do servidor",
-    "urlHelp": "O endereço https do servidor.",
     "advanced": "Avançado",
     "clientId": "ID do cliente",
     "clientIdHelp": "Só para um servidor que não registra apps por conta própria.",

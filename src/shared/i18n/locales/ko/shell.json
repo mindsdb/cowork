@@ -182,8 +182,6 @@
   },
   "themeModal": {
     "title": "디스플레이 설정",
-    "subtitle": "테마와 스타일이 즉시 적용됩니다",
-    "subtitleThemeOnly": "테마가 즉시 적용됩니다",
     "theme": "테마",
     "light": "라이트",
     "dark": "다크",
@@ -420,7 +418,6 @@
     "closeCreateMenu": "만들기 메뉴 닫기",
     "createNew": "새로 만들기",
     "chat": "새 채팅",
-    "chatSubtitle": "새 대화 시작",
     "noProjects": "아직 프로젝트가 없습니다.",
     "tapToStart": "탭하여 채팅 시작",
     "taskCount": "{count, plural, other {작업 #개}}",
@@ -445,7 +442,6 @@
       "project": "프로젝트"
     },
     "allProjects": "모든 프로젝트",
-    "subtitle": "모든 프로젝트의 모든 대화를 한곳에서 확인하세요. 정렬하고 필터링하고 바로 이어서 작업할 수 있습니다.",
     "searchPlaceholder": "작업 검색",
     "countFiltered": "작업 {total}개 중 {shown}개",
     "noMatch": "이 필터와 일치하는 작업이 없습니다.",
@@ -464,7 +460,6 @@
       "startFree": "무료로 시작",
       "bodyMobile": "설정에서 직접 공급자를 연결하세요."
     },
-    "handoffHint": "이 프롬프트를 수정한 다음 준비되면 보내세요.",
     "siteExampleHint": "이 예시는 바로 실행할 수 있습니다. 보내기를 누르세요. 파일이나 계정 연결은 필요 없습니다.",
     "signupWelcome": {
       "fromDesktop": "계정이 준비되었습니다. 여기 브라우저에서 바로 시작하거나 {product} 데스크톱 앱을 열고 로그인하세요.",

@@ -182,8 +182,6 @@
   },
   "themeModal": {
     "title": "Configurações de exibição",
-    "subtitle": "Tema e estilo — aplicados na hora",
-    "subtitleThemeOnly": "Tema — aplicado na hora",
     "theme": "Tema",
     "light": "Claro",
     "dark": "Escuro",
@@ -420,7 +418,6 @@
     "closeCreateMenu": "Fechar menu de criação",
     "createNew": "Criar novo",
     "chat": "Novo chat",
-    "chatSubtitle": "Comece uma nova conversa",
     "noProjects": "Ainda não há projetos.",
     "tapToStart": "Toque para começar a conversar",
     "taskCount": "{count, plural, one {# tarefa} other {# tarefas}}",
@@ -445,7 +442,6 @@
       "project": "Projeto"
     },
     "allProjects": "Todos os projetos",
-    "subtitle": "Todas as conversas de todos os projetos. Ordene, filtre e entre direto.",
     "searchPlaceholder": "Pesquisar tarefas",
     "countFiltered": "{shown} de {total} tarefas",
     "noMatch": "Nenhuma tarefa corresponde a estes filtros.",
@@ -464,7 +460,6 @@
       "startFree": "Começar grátis",
       "bodyMobile": "Conecte seu próprio provedor em Configurações."
     },
-    "handoffHint": "Edite este prompt e envie quando estiver pronto.",
     "siteExampleHint": "Este exemplo está pronto para executar. Pressione Enviar: não é preciso arquivo nem conectar uma conta.",
     "signupWelcome": {
       "fromDesktop": "Sua conta está pronta. Comece aqui no navegador ou abra o app para desktop do {product} e entre por lá.",

@@ -9,7 +9,6 @@
     "ariaLabel": "Revisar alterações",
     "closeAriaLabel": "Fechar painel de revisão",
     "resizeAriaLabel": "Redimensionar painel de revisão",
-    "eyebrow": "Resultado da tarefa",
     "title": "Revisar alterações",
     "tabsAriaLabel": "Seções de revisão",
     "tabs": {
@@ -28,7 +27,6 @@
       "description": "As alterações nos arquivos vão aparecer aqui enquanto o agente trabalha."
     },
     "deliver": {
-      "heading": "Entregar esta tarefa",
       "project": "Projeto",
       "branch": "Branch",
       "openOriginalFolder": "Abrir pasta original",
@@ -61,7 +59,6 @@
       "title": "Aplicar localmente",
       "tooltip": "Copiar as alterações revisadas de volta para as pastas originais",
       "applied": "Aplicado",
-      "appliedNotice": "Estas alterações revisadas foram aplicadas às pastas de origem.",
       "nothingToApply": "Esta tarefa já trabalha na pasta selecionada, então não há nada para aplicar."
     },
     "git": {
@@ -122,7 +119,6 @@
     "ariaLabel": "Arquivos da tarefa",
     "closeAriaLabel": "Fechar painel de arquivos",
     "resizeAriaLabel": "Redimensionar painel de arquivos",
-    "eyebrow": "Contexto da tarefa",
     "title": "Arquivos",
     "folderMenuAriaLabel": "Pasta do projeto",
     "resourceAriaLabel": "Recurso: {name}",
@@ -158,7 +154,6 @@
   "previewPanel": {
     "ariaLabel": "Pré-visualização ao vivo",
     "closeAriaLabel": "Fechar pré-visualização",
-    "eyebrow": "Ação do projeto",
     "title": "Pré-visualização",
     "reloadAriaLabel": "Recarregar pré-visualização",
     "openInBrowserAriaLabel": "Abrir pré-visualização no navegador",
@@ -524,12 +519,10 @@
       "description": "Permitir que os comandos acessem qualquer site sem perguntar."
     },
     "webSearch": {
-      "title": "Pesquisa na web",
-      "description": "Deixe o agente de código pesquisar na web quando for útil."
+      "title": "Pesquisa na web"
     },
     "folders": {
       "title": "Pastas adicionais",
-      "description": "Deixe esta tarefa trabalhar em pastas locais relacionadas.",
       "add": "Adicionar pasta",
       "removeAriaLabel": "Remover a pasta adicional {path}"
     },
@@ -679,9 +672,7 @@
       "sourceDetails": "Detalhes da fonte",
       "sourceUnavailable": "Fonte indisponível — abra para ver os detalhes.",
       "noItemsMatch": "Nenhum item corresponde a esta busca.",
-      "noSharedItems": "Nenhum item compartilhado encontrado.",
-      "personalDescription": "Habilidades pessoais disponíveis no modo Code",
-      "builtInDescription": "Habilidades de engenharia mantidas pela MindsHub"
+      "noSharedItems": "Nenhum item compartilhado encontrado."
     },
     "errors": {
       "updateProjects": "Não foi possível atualizar as habilidades do projeto.",
@@ -771,11 +762,6 @@
       "included": "{count} incluídas",
       "none": "Nenhuma habilidade do Code disponível"
     },
-    "footer": {
-      "selected": "{count} selecionadas para este projeto",
-      "maintained": "{count, plural, one {# habilidade mantida incluída automaticamente} other {# habilidades mantidas incluídas automaticamente}}",
-      "default": "Escolha as orientações que toda tarefa deve receber"
-    },
     "loadingEngineering": "Carregando habilidades de engenharia…",
     "search": "Buscar habilidades do Code",
     "loading": "Carregando habilidades…",
@@ -788,10 +774,6 @@
     "title": "Conectores",
     "subtitle": "Conecte suas ferramentas de desenvolvimento uma vez e adicione-as a qualquer projeto do Code.",
     "ariaLabel": "Conectores do Code",
-    "providers": {
-      "github": "Comece a partir de issues, crie pull requests em rascunho e acompanhe revisões e checks.",
-      "linear": "Comece a partir de issues do Linear e publique o progresso nelas."
-    },
     "usage": {
       "none": "Não usado por nenhum projeto",
       "used": "Usado em {count, plural, one {# projeto} other {# projetos}}"
@@ -1121,7 +1103,6 @@
     "branchExists": "Esse branch já existe. Escolha um novo nome para o branch da tarefa.",
     "remoteCheckFailed": "Não foi possível verificar os branches remotos.",
     "retryApply": "{message} Aplique novamente para tentar de novo.",
-    "newTask": "Nova tarefa",
     "title": "Repositórios e pastas",
     "remoteNotice": "Escolha este computador para definir branches de tarefa e incluir alterações locais. A seleção de recursos funciona em qualquer computador.",
     "branchLabel": "Novo branch para esta tarefa",
@@ -1145,7 +1126,6 @@
     "refresh": "Atualizar",
     "localChanges": "Alterações locais",
     "committedTitle": "Iniciar do código commitado",
-    "committedHint": "Deixe as alterações locais neste computador.",
     "includeTitle": "Incluir minhas alterações locais",
     "includeHint": "Copie-as para esta tarefa. Mantenha os originais.",
     "count": "{repositories, plural, one {# repositório} other {# repositórios}} · {folders, plural, one {# pasta} other {# pastas}}",
@@ -1402,13 +1382,11 @@
     "removeAriaLabel": "Remover a instrução na fila {position}"
   },
   "mentionMenu": {
-    "ariaLabel": "Arquivos da tarefa",
-    "label": "Arquivos e pastas desta tarefa"
+    "ariaLabel": "Arquivos da tarefa"
   },
   "composerAddMenu": {
     "ariaLabel": "Adicionar",
     "triggerAriaLabel": "Adicionar ao prompt",
-    "heading": "Adicionar",
     "planMode": "Modo plano",
     "planUnavailable": "Disponível quando o turno atual terminar",
     "files": "Arquivos e pastas",

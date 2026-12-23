@@ -716,7 +716,6 @@
     "limitTitle": "A última execução parou em um limite",
     "limitNote": "Parte do trabalho pode ter sido concluída. Revise a execução antes de executá-la novamente.",
     "waitingTitle": "A última execução precisa da sua resposta",
-    "waitingNote": "Abra a conversa para responder.",
     "approvalTitle": "As alterações da última execução não foram aprovadas",
     "failedTitle": "A última execução falhou",
     "resume": "Retomar",
@@ -808,7 +807,6 @@
     "saveChanges": "Salvar alterações",
     "schedule": "Agendar",
     "sendToTeams": "Enviar resultados para meu chat do Teams",
-    "sendToTeamsHint": "A resposta de cada execução concluída vai para seu chat pessoal com {agent} no Teams.",
     "sendToTeamsNotConnected": "O Teams não está conectado, então os resultados não são enviados. Conecte o Microsoft Teams (Bot) em Conectar apps e dados."
   },
   "scheduledView": {

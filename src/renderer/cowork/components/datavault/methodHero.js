@@ -95,9 +95,7 @@ export function computeHeroView(methods, spec) {
   // on click instead, so we never skip required input.
   const heroOneClick = heroIsOAuth && !fields.some((f) => f && f.required);
   const heroLabel = heroIsOAuth ? tr('dataVault.hero.authorize', { provider: providerName }) : (hero.label || hero.id);
-  const heroHelper = heroIsOAuth
-    ? tr('dataVault.hero.helper', { provider: providerName })
-    : (hero.description || '');
+  const heroHelper = heroIsOAuth ? '' : (hero.description || '');
 
   return { hero, rest, heroIsOAuth, heroOneClick, providerName, heroLabel, heroHelper };
 }
