@@ -624,6 +624,7 @@
       "workflow": "Workflow",
       "skill": "Skill"
     },
+    "factoryOnly": "Only Factory agents load it.",
     "unversioned": "Unversioned",
     "cancel": "Cancel",
     "close": "Close",
@@ -633,7 +634,7 @@
     "updateAvailable": "Update available",
     "addSource": {
       "title": "Add team source",
-      "subtitle": "Connect a Git repository containing skills, instructions, or workflows.",
+      "subtitle": "Connect a Git repository containing skills, standards, instructions, or workflows.",
       "repositoryLabel": "Repository or folder",
       "choose": "Choose",
       "nameLabel": "Name",

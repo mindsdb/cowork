@@ -1066,9 +1066,11 @@
       },
       "skillInProject": "{project}의 {skill}",
       "allInProject": "{project}의 {source} 전체 항목",
+      "ownCopyUsed": "내 복사본이 사용됩니다",
+      "ownCopyMayWin": "내 복사본이 있으면 그 복사본이 대신 사용됩니다.",
       "add": "소스 추가",
       "addTitle": "소스 추가",
-      "addLead": "팀의 스킬이 담긴 Git 저장소 또는 이 컴퓨터의 Git 폴더입니다. 추가하면 각 프로젝트에서 해당 스킬을 켤 수 있습니다.",
+      "addLead": "팀의 스킬과 표준이 담긴 Git 저장소 또는 이 컴퓨터의 Git 폴더입니다. 추가하면 각 프로젝트에서 켤 수 있습니다.",
       "repository": "Git URL 또는 폴더",
       "chooseFolder": "폴더 선택…",
       "name": "이름",
@@ -1961,7 +1963,9 @@
       "title": "리뷰 규칙",
       "text": "Review와 PR review가 매번 시작할 때 불러옵니다."
     },
-    "none": "없음. 에이전트는 자신의 스킬만 따릅니다.",
+    "ownLoads": "팀 소스에 자체 복사본이 있어도 모든 프로젝트의 에이전트가 이 복사본을 불러옵니다.",
+    "teamLoads": "팀 소스의 복사본을 켠 프로젝트에서는 에이전트가 그 복사본을 불러옵니다.",
+    "none": "내 항목이 없습니다.",
     "meta": "{source} · {bytes, plural, other {#바이트}}",
     "source": {
       "edited": "Cowork에서 편집함",
@@ -1977,7 +1981,7 @@
     "clear": {
       "button": "지우기",
       "title": "{name}을(를) 지울까요?",
-      "body": "에이전트는 다음 시작부터 불러오지 않습니다. 이전 버전은 기록에 남습니다.",
+      "body": "에이전트는 다음 시작부터 불러오지 않으며, 프로젝트에서 팀 소스의 복사본을 켠 경우 그 복사본을 불러옵니다. 이전 버전은 기록에 남습니다.",
       "confirm": "지우기"
     },
     "tooLarge": "이 파일은 {bytes, number}바이트입니다. 에이전트는 최대 {limit, number}바이트까지 불러옵니다. 줄이거나 코딩 표준과 리뷰 규칙으로 나누세요.",

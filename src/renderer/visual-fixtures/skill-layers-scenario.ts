@@ -4,14 +4,18 @@
  * on for auth and gives it kickoff-ticket. The user's own feature replaces
  * the built-in everywhere, and their own kickoff-ticket is limited to
  * billing. The organization manages security, and every other Factory skill
- * is Built-in. The winners and the Project ids are skillLayerFixtures'. The
- * routes answer the skill layer read, the source update read, and Code's
- * skill library and its refresh, as a desktop sidecar on this build's
- * Factory API would. All data is synthetic.
+ * is Built-in. A second team source, engineering-standards, holds three
+ * standards: auth has its coding standards and writing register on, and the
+ * user has coding standards of their own. The winners and the Project ids are
+ * skillLayerFixtures'. The routes answer the skill layer read, the source
+ * update read, the user's standards, and Code's skill library and its
+ * refresh, as a desktop sidecar on this build's Factory API would. All data
+ * is synthetic.
  */
 import {
-  FACTORY_SKILL_LAYERS_PATH, FACTORY_SKILL_DEPENDENCIES_PATH, skillSourceUpdatePath,
+  FACTORY_SKILL_LAYERS_PATH, FACTORY_SKILL_DEPENDENCIES_PATH, FACTORY_STANDARDS_PATH, skillSourceUpdatePath,
   type FactorySkillLayers, type FactorySkillPreview, type FlowAgent, type WorkKind, type SkillLayerAnswer, type SkillLayerState, type SkillLayerWinner, type SkillSourceUpdate,
+  type Standard, type StandardKind,
 } from '../../shared/factory-contract';
 import type { SkillLibraryDocument, SkillLibraryItem, SkillLibraryPage, SkillLibrarySource } from '../cowork/code/api';
 import { FACTORY_API_MARKERS, FACTORY_VERSION_PATH } from '../cowork/factory/factoryVersion';
@@ -40,6 +44,13 @@ export const FACTORY_SKILLS_SOURCE: SkillLibrarySource = {
   id: 'src_3f9a1c2e', name: 'factory-skills', kind: 'git', repository: 'https://github.com/northwind/factory-skills', branch: 'main',
   current_revision: APPLIED, available_revision: FETCHED, update_available: true, last_checked_at: '2026-12-13T09:00:00Z',
   item_count: 4, enabled_project_count: 1, diff: ' kickoff-ticket/SKILL.md | 5 +++--', error: null,
+};
+
+/* engineering-standards, on its fetched revision. */
+const STANDARDS_SOURCE: SkillLibrarySource = {
+  id: 'src_5e8d2b7a', name: 'engineering-standards', kind: 'git', repository: 'https://github.com/northwind/engineering-standards',
+  branch: 'main', current_revision: 'a36aac54d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6', available_revision: 'a36aac54d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6',
+  update_available: false, last_checked_at: '2026-12-13T09:00:00Z', item_count: 3, enabled_project_count: 1, diff: '', error: null,
 };
 
 /* A team skill from factory-skills, as auth's kickoff-ticket wins, at
@@ -87,12 +98,46 @@ const RELEASE_NOTES_ITEM = teamItem('release-notes', 'Draft the release notes fr
 const AGENTS_ITEM = teamItem('AGENTS.md', '', [AUTH_PROJECT_ID], 'instructions', 'AGENTS.md');
 const LINT_ITEM = teamItem('lint', '', [], 'workflow', '.github/workflows/lint.yml');
 
+function standardItem(standard: StandardKind, name: string, enabledIn: readonly string[]): SkillLibraryItem {
+  const path = `standards/${name}`;
+  return {
+    id: `${STANDARDS_SOURCE.id}:${path}`, kind: 'standard', standard, name, description: '', origin: 'team',
+    source_id: STANDARDS_SOURCE.id, source_name: STANDARDS_SOURCE.name, path,
+    enabled: enabledIn.length > 0, enabled_project_ids: [...enabledIn],
+  };
+}
+
+/* On in auth, but the user's own coding standards are used in its place. */
+const CODING_ITEM = standardItem('coding', 'coding-standards.md', [AUTH_PROJECT_ID]);
+/* On in auth, and used: the user has no writing register. */
+const WRITING_ITEM = standardItem('writing', 'writing-register.md', [AUTH_PROJECT_ID]);
+const REVIEW_ITEM = standardItem('review', 'review-rules.md', []);
+
+/* The user's own standard: an imported file's text, or none. */
+function ownStandard(kind: StandardKind, file: { name: string; text: string } | null): Standard {
+  const text = file?.text ?? '';
+  return {
+    kind, text, bytes: new TextEncoder().encode(text).length, source: file ? 'imported' : null, source_name: file?.name ?? null,
+    version: file ? 1 : null, updated_at: file ? '2026-12-12T09:00:00Z' : null, over_cap_on_disk: false, unreadable_on_disk: false,
+  };
+}
+
+const OWN_STANDARDS: readonly Standard[] = [
+  ownStandard('coding', { name: '_coding-standards.md', text: '# Coding standards\n\nReuse an existing helper before you write one.\n' }),
+  ownStandard('writing', null),
+  ownStandard('review', null),
+];
+
 /* auth's saved switches: kickoff-ticket and AGENTS.md on, release-notes off,
-   so factory-skills' own switch shows mixed. */
-export const AUTH_SKILL_SOURCES = [{ source_id: FACTORY_SKILLS_SOURCE.id, enabled_paths: [KICKOFF_ITEM.path, AGENTS_ITEM.path] }];
+   and two of the three standards on, so each source's own switch shows mixed. */
+export const AUTH_SKILL_SOURCES = [
+  { source_id: FACTORY_SKILLS_SOURCE.id, enabled_paths: [KICKOFF_ITEM.path, AGENTS_ITEM.path] },
+  { source_id: STANDARDS_SOURCE.id, enabled_paths: [CODING_ITEM.path, WRITING_ITEM.path] },
+];
 
 export const LIBRARY: SkillLibraryPage = {
-  sources: [FACTORY_SKILLS_SOURCE], items: [KICKOFF_ITEM, RELEASE_NOTES_ITEM, AGENTS_ITEM, LINT_ITEM],
+  sources: [FACTORY_SKILLS_SOURCE, STANDARDS_SOURCE],
+  items: [KICKOFF_ITEM, RELEASE_NOTES_ITEM, AGENTS_ITEM, LINT_ITEM, CODING_ITEM, WRITING_ITEM, REVIEW_ITEM],
 };
 
 const KICKOFF_DOCUMENT: SkillLibraryDocument = {
@@ -142,6 +187,8 @@ export function skillLayerRoute(url: URL): unknown {
   if (path.endsWith(FACTORY_SKILL_LAYERS_PATH)) return layersFor(url.searchParams.get('project_id'));
   if (path.endsWith(skillSourceUpdatePath(FACTORY_SKILLS_SOURCE.id))) return SOURCE_UPDATE;
   if (path.endsWith(`/coding/skills/sources/${FACTORY_SKILLS_SOURCE.id}/refresh`)) return FACTORY_SKILLS_SOURCE;
+  if (path.endsWith(`/coding/skills/sources/${STANDARDS_SOURCE.id}/refresh`)) return STANDARDS_SOURCE;
+  if (path.endsWith(FACTORY_STANDARDS_PATH)) return OWN_STANDARDS;
   if (path.endsWith('/coding/skills/library/content') && url.searchParams.get('itemId') === KICKOFF_ITEM.id) return KICKOFF_DOCUMENT;
   if (path.endsWith('/coding/skills/library')) return LIBRARY;
   return undefined;

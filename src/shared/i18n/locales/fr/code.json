@@ -624,6 +624,7 @@
       "workflow": "Workflow",
       "skill": "Compétence"
     },
+    "factoryOnly": "Seuls les agents Factory chargent cette norme.",
     "unversioned": "Sans version",
     "cancel": "Annuler",
     "close": "Fermer",
@@ -633,7 +634,7 @@
     "updateAvailable": "Mise à jour disponible",
     "addSource": {
       "title": "Ajouter une source d’équipe",
-      "subtitle": "Connectez un dépôt Git contenant des compétences, des instructions ou des workflows.",
+      "subtitle": "Connectez un dépôt Git contenant des compétences, des normes, des instructions ou des workflows.",
       "repositoryLabel": "Dépôt ou dossier",
       "choose": "Choisir",
       "nameLabel": "Nom",

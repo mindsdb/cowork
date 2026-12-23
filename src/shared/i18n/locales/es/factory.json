@@ -1002,9 +1002,11 @@
       },
       "skillInProject": "{skill} en {project}",
       "allInProject": "Todos los elementos de {source} en {project}",
+      "ownCopyUsed": "Se usa tu propia copia",
+      "ownCopyMayWin": "Si tienes tu propia copia, se usa esa en su lugar.",
       "add": "Agregar una fuente",
       "addTitle": "Agregar una fuente",
-      "addLead": "Un repositorio Git, o una carpeta Git en esta computadora, con las habilidades de tu equipo. Después, cada proyecto puede activar sus habilidades.",
+      "addLead": "Un repositorio Git, o una carpeta Git en esta computadora, con las habilidades y los estándares de tu equipo. Después, cada proyecto puede activarlos.",
       "repository": "URL de Git o carpeta",
       "chooseFolder": "Elegir carpeta…",
       "name": "Nombre",
@@ -1897,7 +1899,9 @@
       "title": "Reglas de revisión",
       "text": "Review y PR review las cargan en cada inicio."
     },
-    "none": "Ninguno. Los agentes solo siguen sus skills.",
+    "ownLoads": "Los agentes de todos los proyectos cargan esta copia, incluso donde una fuente del equipo tiene la suya.",
+    "teamLoads": "Los agentes cargan la copia de una fuente del equipo en los proyectos que activan una.",
+    "none": "Ninguno propio.",
     "meta": "{source} · {bytes, plural, one {# byte} many {# bytes} other {# bytes}}",
     "source": {
       "edited": "Editado en Cowork",
@@ -1913,7 +1917,7 @@
     "clear": {
       "button": "Borrar",
       "title": "¿Borrar {name}?",
-      "body": "Los agentes dejan de cargar este estándar en su próximo inicio. Sus versiones anteriores se quedan en su historial.",
+      "body": "Los agentes dejan de cargar este estándar en su próximo inicio y cargan la copia de una fuente del equipo donde su proyecto activa una. Sus versiones anteriores se quedan en su historial.",
       "confirm": "Borrar"
     },
     "tooLarge": "Este archivo tiene {bytes, number} bytes. Los agentes cargan como máximo {limit, number}. Acórtalo o divídelo entre Estándares de código y Reglas de revisión.",

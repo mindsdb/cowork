@@ -624,6 +624,7 @@
       "workflow": "Workflow",
       "skill": "Skill"
     },
+    "factoryOnly": "Nur Factory-Agenten laden diesen Standard.",
     "unversioned": "Ohne Version",
     "cancel": "Abbrechen",
     "close": "Schließen",
@@ -633,7 +634,7 @@
     "updateAvailable": "Update verfügbar",
     "addSource": {
       "title": "Teamquelle hinzufügen",
-      "subtitle": "Verbinden Sie ein Git-Repository mit Skills, Anweisungen oder Workflows.",
+      "subtitle": "Verbinden Sie ein Git-Repository mit Skills, Standards, Anweisungen oder Workflows.",
       "repositoryLabel": "Repository oder Ordner",
       "choose": "Auswählen",
       "nameLabel": "Name",

@@ -11,8 +11,8 @@ The screenshots mark each control you use with an amber ring and a number, in th
 1. **Get the app.** Download the macOS installer from the [Installers built comment](https://github.com/mindsdb/cowork/pull/1714#issuecomment-7802972860) on cowork#1714, install it, and sign in to MindsHub.
 2. **Have your tools ready:** a Mac with Apple silicon, and Claude Code and the GitHub CLI, both signed in. [What you need](#what-you-need) says why.
 3. **Run a first task.** Open **Factory**, connect GitHub, click **Try it**, and answer the asks in the Inbox. Steps [3](#3-open-factory) to [8](#8-see-the-result) walk through it.
-4. **Add your team's skills.** Your team keeps its skills in a Git repository. Ask a teammate for its URL, and add it as a team source in your project's **Project settings**, as [step 10](#10-add-your-teams-skills) shows.
-5. **Import your team's standards.** Your team's coding standards and writing register are two files, often in the same repository. Import them in **Settings**, as [step 11](#11-import-your-teams-standards) shows.
+4. **Add your team's skills.** Your team keeps its skills in a Git repository, often with its standards. Ask a teammate for its URL, and add it as a team source in your project's **Project settings**, as [step 10](#10-add-your-teams-skills) shows.
+5. **Use your team's standards.** When the team source holds your team's coding standards, writing register or review rules, switch them on beside its skills. Import a file of your own in **Settings** only to use it in place of the team's. [Step 11](#11-use-your-teams-standards) shows both.
 6. **Try more examples.** The [sample's README](https://github.com/mindsdb/factory-sample#the-examples) holds one example for each kind of work.
 
 ## Contents
@@ -28,7 +28,7 @@ The screenshots mark each control you use with an amber ring and a number, in th
 - [8. See the result](#8-see-the-result)
 - [9. Try more examples](#9-try-more-examples)
 - [10. Add your team's skills](#10-add-your-teams-skills)
-- [11. Import your team's standards](#11-import-your-teams-standards)
+- [11. Use your team's standards](#11-use-your-teams-standards)
 - [12. Choose who runs each kind of work](#12-choose-who-runs-each-kind-of-work)
 - [13. Talk to the coordinator](#13-talk-to-the-coordinator)
 - [14. Work on your own repository](#14-work-on-your-own-repository)
@@ -177,7 +177,7 @@ The sample's [README](https://github.com/mindsdb/factory-sample#the-examples) ha
 
 ## 10. Add your team's skills
 
-Each Factory agent loads a built-in skill for its role, such as Plan or Build. A team source adds your team's own skills to a project, from a Git repository or a Git folder on your Mac that holds `SKILL.md` files. A team skill can also replace a built-in one.
+Each Factory agent loads a built-in skill for its role, such as Plan or Build. A team source adds your team's own skills to a project, from a Git repository or a Git folder on your Mac that holds `SKILL.md` files. A team skill can also replace a built-in one. The same source can hold your team's standards and instruction files.
 
 Factory's side bar has no entry for Project settings. To open them, click **Cowork** in the switch, then **Projects**, then your project's name. On the project's **Repositories** card, click **Project settings**.
 
@@ -185,36 +185,58 @@ Factory's side bar has no entry for Project settings. To open them, click **Cowo
 
 1. Under **Skills**, in **Team sources**, click **Add a source**.
 2. In **Git URL or folder**, paste the repository's URL, or click **Choose folder…** and pick a Git folder on your Mac. **Name** is optional. **Branch** starts at `main`; change it to follow another branch.
-3. Click **Add source**. The source's row shows its revision, and then one row for each item it holds, each with its own switch.
-4. Switch on the items this project should use, and click **Save changes**.
+3. Click **Add source**. The source's row shows its revision, and then one row for each item it holds, with the item's kind and its own switch.
+4. Switch on the items this project should use, or turn on the switch on the source's own row to switch on all of them. Then click **Save changes**.
 
 ![The Add a source dialog, with Git URL or folder marked 1, Branch marked 2 and Add source marked 3](images/13-add-source.png)
 
 ![A team source's items, with one item's switch marked 1 and Save changes marked 2](images/14-source-items.png)
 
-A source lists three kinds of items: skills, instruction files such as `AGENTS.md` or `CLAUDE.md`, and the repository's GitHub workflow files. No switch turns a whole source on at once, so switch on each item you want. Your team's skills repository says which items to switch on.
+A source lists three kinds of items: skills, standards, and instruction files such as `AGENTS.md` or `CLAUDE.md`. It doesn't list the repository's GitHub workflow files, which no Factory agent loads. Your team's skills repository says which items to switch on.
 
 When a team skill replaces a built-in one, the Start box says so under its picks, for example "Plan runs the team's start-work (replaces the built-in)."
 
-An instruction file reaches only agents that run on **Codex · MindsHub**. Claude Code agents, Codex on your own sign-in and Anton don't load it. Put the rules that every agent must follow in your writing register, as [step 11](#11-import-your-teams-standards) shows.
+A switched-on instruction file reaches every agent in the project, on every harness, the coordinator too. If you switched on an `AGENTS.md` before you updated Cowork, only agents on **Codex · MindsHub** loaded it then. Every agent loads it now, with no new click, so read it again, and switch it off if it's meant for Codex alone. Where an instruction file conflicts with one of your own rules or standards, agents follow yours.
 
-When the source's branch moves on, its row shows **Update available**. Click **Show changes** to read what changed, and **Apply** to take it. An update reaches every project that uses the source.
+When the source's branch moves on, its row shows **Update available**. Click **Show changes** to read what changed, and **Apply** to take it. An update reaches every project that uses the source. An agent that is already running keeps the skills it started with. New standards and instruction files reach it when its text is next built:
 
-## 11. Import your team's standards
+- **Claude Code and Codex on your own sign-in, and Claude · MindsHub**: at the agent's next start or relaunch.
+- **Codex · MindsHub**: when the agent's runtime next opens.
+- **Anton**: at the agent's next turn.
 
-Standards are Markdown files that agents load at every start, beside their skills. Open **Settings**, and under **Factory**, click **Standards and learning**. **Your standards** holds three:
+**Save changes** and **Apply** refuse a standard or an instruction file that agents can't load, and the message names the file. A file can hold up to 96,000 bytes of UTF-8 text, and a project's instruction files can hold up to 120,000 bytes together. If Cowork can't read a switched-on file when an agent starts, the agent starts anyway and tells you which file is missing before it changes anything.
+
+## 11. Use your team's standards
+
+Standards are Markdown files that agents load at every start, beside their skills. There are three:
 
 - **Coding standards**: Build, Review, Debug and PR review load it.
-- **Writing register**: every agent loads it, the coordinator too. Put the rules that every agent must follow here.
+- **Writing register**: every agent loads it, the coordinator too.
 - **Review rules**: Review and PR review load it.
 
-On each one, click **Import a file**, and pick the file. The row then shows the file's name and size, such as "coding-standards.md · 3,548 bytes". A standard can hold up to 96,000 bytes. Cowork keeps its own copy, so click **Re-import** after the file changes. **Edit** changes Cowork's copy, and **Clear** removes it.
+### Switch on the team's copies
 
-Standards belong to you, not to a project: one copy on your Mac serves every project. A team source can't supply them, so each teammate imports the team's files once.
+A team source supplies a standard when its repository holds one of these files, with exactly this name, in a `standards` folder at its top level:
+
+- `standards/coding-standards.md`
+- `standards/writing-register.md`
+- `standards/review-rules.md`
+
+Each one has a row under the source in **Team sources**. Switch it on and click **Save changes**, as [step 10](#10-add-your-teams-skills) shows. The switch covers this project only, so do it in each project that should use the team's standards. A project takes one standard of each kind, so if two sources both hold coding standards, switch on one of them.
+
+### Use a copy of your own
+
+Import a file only when you want your own text in place of the team's. Open **Settings**, and under **Factory**, click **Standards and learning**. Under **Your standards**, click **Import a file** on the standard you want, and pick the file. The row then shows the file's name and size, such as "coding-standards.md · 3,548 bytes". A standard can hold up to 96,000 bytes. Cowork keeps its own copy, so click **Re-import** after the file changes. **Edit** changes Cowork's copy, and **Clear** removes it.
 
 ![Standards and learning, with Coding standards' Import a file button marked 1 and Writing register's marked 2](images/15-standards.png)
 
-The same page holds the **Claude Code memory folder**, where Claude Code agents load and save their auto memory. By default, each repository keeps its own. To share one folder across your projects, click **Choose** and pick it. Codex and Anton agents don't load this memory.
+Your own copy belongs to you, not to a project: one copy on your Mac serves every project. It wins over the team's copy of the same kind, and the team's row in **Team sources** then says **Your own copy is used**. If you imported your team's file before team sources could supply it, agents still load that import, and the team's later updates don't reach them. Click **Clear** on it, and agents load the team's copy from their next start in each project that switches it on.
+
+A teammate's own writing register replaces the team's whole file. Put the rules that every agent must follow in an instruction file such as `AGENTS.md`, which no import replaces.
+
+### Choose the Claude Code memory folder
+
+**Standards and learning** also holds the **Claude Code memory folder**, where Claude Code agents load and save their auto memory. By default, each repository keeps its own. To share one folder across your projects, click **Choose** and pick it. Codex and Anton agents don't load this memory.
 
 ## 12. Choose who runs each kind of work
 
@@ -290,7 +312,7 @@ Project settings has more rows under **Factory**:
 
 ## What of your own setup reaches an agent
 
-Factory's own parts reach agents on every harness: your standards, the team source items a project switches on, and Factory's built-in skills. Your own Claude Code and Codex setup reaches only the harnesses that run on your own sign-in:
+Factory's own parts reach agents on every harness: your standards, the skills, standards and instruction files a project switches on from a team source, and Factory's built-in skills. Your own Claude Code and Codex setup reaches only the harnesses that run on your own sign-in:
 
 - **Claude · your sign-in** runs your own `claude` with your own `~/.claude` folder. It loads your `CLAUDE.md`, your `settings.json` with its permissions and hooks, your MCP servers, your plugins and your skills.
 - **Claude · MindsHub** runs Claude Code on Cowork's own config folder, so nothing in your `~/.claude` reaches it.

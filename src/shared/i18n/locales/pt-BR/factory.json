@@ -1002,9 +1002,11 @@
       },
       "skillInProject": "{skill} em {project}",
       "allInProject": "Todos os itens de {source} em {project}",
+      "ownCopyUsed": "Sua própria cópia é usada",
+      "ownCopyMayWin": "Se você tiver sua própria cópia, ela será usada no lugar desta.",
       "add": "Adicionar uma fonte",
       "addTitle": "Adicionar uma fonte",
-      "addLead": "Um repositório Git, ou uma pasta Git neste computador, com as habilidades da sua equipe. Depois, cada projeto pode ativar as habilidades dela.",
+      "addLead": "Um repositório Git, ou uma pasta Git neste computador, com as habilidades e os padrões da sua equipe. Depois, cada projeto pode ativá-los.",
       "repository": "URL do Git ou pasta",
       "chooseFolder": "Escolher pasta…",
       "name": "Nome",
@@ -1897,7 +1899,9 @@
       "title": "Regras de revisão",
       "text": "Review e PR review as carregam a cada início."
     },
-    "none": "Nenhum. Os agentes seguem só as próprias skills.",
+    "ownLoads": "Os agentes de todos os projetos carregam esta cópia, mesmo onde uma fonte da equipe tem a dela.",
+    "teamLoads": "Os agentes carregam a cópia de uma fonte da equipe nos projetos que ativam uma.",
+    "none": "Nenhum próprio.",
     "meta": "{source} · {bytes, plural, one {# byte} many {# bytes} other {# bytes}}",
     "source": {
       "edited": "Editado no Cowork",
@@ -1913,7 +1917,7 @@
     "clear": {
       "button": "Limpar",
       "title": "Limpar {name}?",
-      "body": "Os agentes deixam de carregar este padrão no próximo início. As versões anteriores continuam no histórico.",
+      "body": "Os agentes deixam de carregar este padrão no próximo início e carregam a cópia de uma fonte da equipe onde o projeto deles ativa uma. As versões anteriores continuam no histórico.",
       "confirm": "Limpar"
     },
     "tooLarge": "Este arquivo tem {bytes, number} bytes. Os agentes carregam no máximo {limit, number}. Encurte-o ou divida-o entre Padrões de código e Regras de revisão.",

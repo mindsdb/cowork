@@ -109,8 +109,9 @@ import type { FactorySideBarProps, FactoryView } from '../cowork/factory/workspa
    picked and its skill line under it (C-StartBox-coord-eng5314; add
    ?hosted for its picks), ?layers=project auth's Project settings scrolled
    to the Skills group's Team sources with factory-skills' Show changes open
-   (R12-Project-TeamSources-eng5314), and ?layers=reader the team's
-   kickoff-ticket in Factory's reader, opened from those settings
+   (R12-Project-TeamSources-eng5314) and engineering-standards' rows under
+   it, one of its standards replaced by the user's own, and ?layers=reader
+   the team's kickoff-ticket in Factory's reader, opened from those settings
    (E-Skill-v2-eng5314).
    ?codex=held opens the sync job's page in the Normal style, filling the
    window, with its Codex tab's shell permission held for the Inbox;
@@ -205,7 +206,7 @@ const project = layersCase ? { ...AUTH, resources: [] }
   : { id: 'p1', name: startBoxWidth ? params.get('project') ?? 'cowork-server' : linear || todoBoard ? 'general' : 'engineering', resources: [] };
 const AUTH_SKILL_NAMES = ['feature', 'kickoff-ticket', 'review-own-pr', 'start-work', 'sweep', 'tests', 'triage', 'tune',
   'update-deps', 'upgrade', 'verify', 'watch-ci', 'write-docs', 'write-notes'];
-/* auth as Code's project list holds it, with factory-skills' kickoff-ticket switched on. */
+/* auth as Code's project list holds it, with its team items switched on. */
 const codeProject: CodeProject = {
   schema_version: 1, settings_revision: 'rev-1', id: AUTH.id, name: AUTH.name, resources: [], folders: [],
   skill_sources: AUTH_SKILL_SOURCES, connections: [], environment: { variables: {}, port_names: [] },

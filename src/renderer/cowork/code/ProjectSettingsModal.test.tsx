@@ -74,7 +74,7 @@ vi.mock('../factory/workPicks/api', async (original) => ({
 }));
 
 import {
-  FACTORY_PROJECT_EXTRA_FOLDERS_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH,
+  FACTORY_PROJECT_EXTRA_FOLDERS_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH, FACTORY_STANDARDS_PATH,
   type ProjectLibraryFolder,
 } from '../../../shared/factory-contract';
 import { useSkillLayers } from '../factory/skills/useSkillLayers';
@@ -579,6 +579,34 @@ describe('ProjectSettingsModal', () => {
         skill_sources: [{ source_id: 'engineering', enabled_paths: ['skills/quality/SKILL.md'] }],
       })));
     } finally {
+      vi.mocked(codingApi.skillLibrary).mockReset();
+      vi.mocked(codingApi.refreshSkillSource).mockReset();
+    }
+  });
+
+  it("saves a team standard's switch while the read of the user's own standards is still on its way", async () => {
+    const user = userEvent.setup();
+    const coding: SkillLibraryItem = {
+      ...QUALITY, id: 'coding-standards', kind: 'standard', standard: 'coding', name: 'coding-standards.md', description: '',
+      path: 'standards/coding-standards.md',
+    };
+    vi.mocked(codingApi.skillLibrary).mockResolvedValue({ sources: [ENGINEERING], items: [coding] });
+    vi.mocked(codingApi.refreshSkillSource).mockResolvedValue(ENGINEERING);
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input).endsWith(FACTORY_STANDARDS_PATH)) return new Promise<Response>(() => {});
+      throw new Error(`Unexpected ${String(input)}`);
+    });
+    const onSave = vi.fn(async (values) => ({ ...project, ...values } as CodeProject));
+    try {
+      render(<ProjectSettingsModal open unified project={project} connections={[]} busy={false} onClose={vi.fn()} onSave={onSave} teamSources={{}} />);
+      await user.click(await screen.findByRole('switch', { name: 'coding-standards.md in MindsHub' }));
+      await waitFor(() => expect(fetchSpy.mock.calls.some(([input]) => String(input).endsWith(FACTORY_STANDARDS_PATH))).toBe(true));
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
+        skill_sources: [{ source_id: 'engineering', enabled_paths: ['standards/coding-standards.md'] }],
+      })));
+    } finally {
+      fetchSpy.mockRestore();
       vi.mocked(codingApi.skillLibrary).mockReset();
       vi.mocked(codingApi.refreshSkillSource).mockReset();
     }
