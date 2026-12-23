@@ -962,6 +962,8 @@ function AppCore() {
     busy: () => callWorkRef.current.busy(),
     // A computer task runs: the call keeps listening, so the person can change it, ask, or stop it.
     keepListening: () => computerTasksRef.current?.state() != null,
+    // The computer run waits on its question: nothing it asks about was done, so a claim of it is unbacked.
+    waitingOnYes: () => computerTasksRef.current?.waitingOnYes?.() === true,
     onAway: () => { callBackRef.current = true; setCallBackPending(true); },
     // A tap on the card: what Anton is doing for the call, said in a sentence or two (ENG-5766).
     update: () => describeCallActivity({ works: callWorkRef.current.all(), tasks: tasksRef.current }),
@@ -6337,6 +6339,10 @@ function AppCore() {
     request,
     filler,
     say,
+    // Words for the computer run open now go to it, never to a tool the model picks (smoke test 4).
+    owns: (words) => computerTasksRef.current?.owns?.(words) === true,
+    // Anton has an open question: only then may a bare yes go to it.
+    antonAsking: () => tasksRef.current.some((t) => openNeeds(liveStepsRef.current[t.id]).length > 0),
     history: voiceHistoryRef.current,
     snapshot: () => describeScreen({
       ...callScreenRef.current, tasks: tasksRef.current, callTaskId: callTaskIdRef.current, working: callWorkRef.current.all(),

@@ -376,6 +376,28 @@ export function evidenceMoved(fact, history, goal = '') {
 /* How long a run that stopped short (no done) can be gone on with by a "yeah" or "keep going" (the owner's simple-mode
    call: each "Yeah" started a run of its own). */
 export const LOOP_RESUME_MS = 120_000;
+/* After a confirmed send (smoke test 4, the owner: "press enter or send the thing and wait to see what changed …
+   and tell the user this happened, so more work can continue"): the window is watched until it settles (nothing
+   changed for SEND_SETTLE_MS, once something did or SEND_MIN_MS passed), for at most SEND_WATCH_MS, or
+   SEND_STREAM_MS in a terminal or a chat, whose replies stream. */
+export const SEND_POLL_MS = 500;
+export const SEND_SETTLE_MS = 2_000;
+export const SEND_MIN_MS = 6_000;
+export const SEND_WATCH_MS = 20_000;
+export const SEND_STREAM_MS = 45_000;
+// A yes said before the question came ("Send it" while the text was typed) answers it, this long.
+export const PRE_APPROVED_MS = 60_000;
+const STREAMS = /\b(?:terminal|iterm2?|warp|ghostty|kitty|alacritty|wezterm|hyper|claude|slack|messages|discord|teams|whatsapp|telegram|signal)\b/i;
+// A question that asks to send what this run typed (a terminal's Return, a chat's send): 'Send "…" …?'.
+const SENDS_TYPED = /^Send\s+"/;
+/** The plain report of a watched send, when the server's answer doesn't come (the server's own fallback words). */
+export function sentLine(after) {
+  if (!after) return 'Sent.';
+  if (!after.settled) return "Sent; it's still running. Want me to keep watching?";
+  if (after.items?.length) return "Sent. There's new output on screen.";
+  if (after.cleared || after.moved) return 'Sent.';
+  return "Sent, but I don't see a change yet.";
+}
 // How much of an answer is said.
 const ANSWER_MOST = 1200;
 /* The read items the history carries to the server, all reads together: past this, the oldest reads' items go
@@ -397,7 +419,7 @@ export function readsFitted(history) {
   return out;
 }
 
-export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, now = () => Date.now(), stopped = () => false, mostSteps = LOOP_MOST_STEPS, mostMs = LOOP_MOST_MS, api = false, decider = '' }) {
+export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, now = () => Date.now(), stopped = () => false, mostSteps = LOOP_MOST_STEPS, mostMs = LOOP_MOST_MS, api = false, decider = '', sleep = (ms) => new Promise((res) => { setTimeout(res, ms); }) }) {
   let run = null;
   let parked = null;
   // The last run that ended short of done, and when: a reaction to its line goes on with it.
@@ -438,17 +460,75 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
       }
       if (call.tool === 'fail') return finish(r, finalLine(r, call.args.why || "I couldn't do that."));
       // Simple mode's answer, from what was read or noted (the server holds it to that): the run's last words.
-      if (call.tool === 'answer') return finish(r, clip(call.args.text || "I couldn't find that.", ANSWER_MOST), true);
-      if (call.tool === 'ask') return parkApi(r, call, by);
+      if (call.tool === 'answer') return finish(r, clip(call.args.text || (r.sent ? sentLine(r.sent) : "I couldn't find that."), ANSWER_MOST), true);
+      if (call.tool === 'ask') { if (await preApproved(r, call, by)) continue; return parkApi(r, call, by); }
+      // After a watched send the server's answer is the report; anything else ends the run with the plain one.
+      if (r.sent && !['answer', 'done', 'fail'].includes(call.tool)) return finish(r, sentLine(r.sent), true);
       // A note keeps a fact across steps: in the history, nothing on screen.
       if (call.tool === 'note') { r.history.push({ call, ...(by ? { by } : {}), result: { ok: true, verified: true, changed: false, line: 'Noted.' } }); continue; }
       // Confirmed only when the server gives back the very call the person just said yes to.
       const last = r.history.at(-1);
       const confirmed = by === 'confirmed' && last?.call?.tool === 'ask' && last.result?.yes === true && sameCall(last.call.args?.confirm, call);
+      // A confirmed send of what this run typed: the output area read before, to tell what's new after.
+      const sending = confirmed && SENDS_TYPED.test(String(last.call.args?.question || '')) ? await outputNow(map) : null;
       const result = await runCall(call, confirmed);
-      if (result.ask) return parkApi(r, { tool: 'ask', args: { question: result.ask, confirm: call } }, by, result);
+      if (result.ask) {
+        const ask = { tool: 'ask', args: { question: result.ask, confirm: call } };
+        if (await preApproved(r, ask, by)) continue;
+        return parkApi(r, ask, by, result);
+      }
+      if (call.tool === 'type' || call.tool === 'replace') r.typedInto = typeof call.args.element === 'string' ? call.args.element : r.typedInto;
+      if (sending && result.ok) { result.after = await watchSend(sending, r.typedInto); r.sent = result.after; }
       r.history.push({ call, ...(by ? { by } : {}), result });
     }
+  }
+  /* A yes said before the question (pre-approval) answers a question that sends what this run typed, once: the
+     person said it plainly, so it isn't asked again. Any other question still asks. */
+  async function preApproved(r, ask, by) {
+    const yes = r.approved && now() - r.approved.at < PRE_APPROVED_MS ? r.approved : null;
+    if (!yes || !ask.args?.confirm || !SENDS_TYPED.test(String(ask.args.question || ''))) return false;
+    r.approved = null;
+    log?.({ intent: 'step_loop_pre_approved', run: r.id });
+    r.history.push({ call: ask, ...(by ? { by } : {}), result: { ok: true, verified: true, changed: false, line: 'Asked.', answer: yes.text, yes: true, said_before: true } });
+    return true;
+  }
+  // The largest list, pane or scroll area of the front window: where a send's output or reply shows.
+  function outputArea(map) {
+    const areas = (map?.window?.structure || []).filter((x) => ['list', 'pane', 'scroll_area', 'web_area'].includes(x.kind) && Array.isArray(x.frame));
+    areas.sort((a, b) => b.frame[2] * b.frame[3] - a.frame[2] * a.frame[3]);
+    return areas[0]?.ref || null;
+  }
+  async function readHere(ref) {
+    if (!ref) return [];
+    const got = await Promise.resolve(nav('api_call', { call: { tool: 'read', args: { ref, direction: 'here', max_ms: 2000 } }, confirmed: false })).catch(() => null);
+    return Array.isArray(got?.items) ? got.items : [];
+  }
+  async function outputNow(map) {
+    const ref = outputArea(map);
+    return { ref, before: await readHere(ref), digest: map?.digest || '', streams: STREAMS.test(`${(map?.apps || []).find((x) => x.front)?.name || ''} ${map?.window?.title || ''}`) };
+  }
+  /* Watches the window after a send until it settles, then reads what's new in its output area: {settled, cleared,
+     moved, items, ms}. The items go to the server's planning model only (the run's history), never logged. */
+  async function watchSend(sending, typedInto) {
+    const started = now();
+    const cap = sending.streams ? SEND_STREAM_MS : SEND_WATCH_MS;
+    let digest = sending.digest;
+    let moved = false;
+    let still = now();
+    let map;
+    let settled = false;
+    for (;;) {
+      await sleep(SEND_POLL_MS);
+      map = await readMap();
+      if (map?.digest && map.digest !== digest) { digest = map.digest; moved = true; still = now(); }
+      if (now() - still >= SEND_SETTLE_MS && (moved || now() - started >= SEND_MIN_MS)) { settled = true; break; }
+      if (now() - started >= cap || stopped()) break;
+    }
+    const key = (i) => `${i.divider ?? ''}|${i.author ?? ''}|${i.time ?? ''}|${i.text}`;
+    const had = new Set(sending.before.map(key));
+    const items = (await readHere(outputArea(map) || sending.ref)).filter((i) => !had.has(key(i)));
+    const field = typedInto ? (map?.window?.elements || []).find((e) => e.ref === typedInto) : null;
+    return { settled, cleared: Boolean(field) && !String(field.value ?? '').trim(), moved, items, ms: now() - started };
   }
   async function windowShot(map) {
     const ref = map.window?.ref;
@@ -521,7 +601,9 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
 
   function finish(r, line, done = false) {
     if (run === r) run = null;
-    ended = !done && !r.stop && !stopped() ? { run: r, at: now() } : null;
+    // A run that sent and said what happened stays open: the next words go on with it (the owner: "so more work can
+    // continue"); one that ended short stays open for a "yeah".
+    ended = (!done || r.sent) && !r.stop && !stopped() ? { run: r, at: now(), ...(r.sent ? { sent: true } : {}) } : null;
     log?.({ intent: 'step_loop_end', run: r.id, steps: r.history.length, done, ms: now() - r.started });
     return line;
   }
@@ -556,6 +638,17 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
       run = r;
       return loop(r);
     },
+    /** A yes said while the run works, before its question (smoke test 4: "Send it" while the text was typed): it
+     * answers the run's next question that sends what it typed; nothing else. */
+    preApprove(text) {
+      if (!run || !String(text || '').trim()) return false;
+      run.approved = { at: now(), text: clip(text, 300) };
+      return true;
+    },
+    /** Whether a run that sent is open just now (its next words go on with it). */
+    continues: () => Boolean(ended?.sent && !run && !parked && now() - ended.at < LOOP_RESUME_MS),
+    /** Whether a run is open: working, waiting on its question, or just sent. */
+    open: () => Boolean(run || parked || (ended?.sent && now() - ended.at < LOOP_RESUME_MS)),
     /** Words said while a run goes on: they join the goal, and the run takes them at its next step. */
     correct(text) {
       if (!run || !String(text || '').trim()) return false;
@@ -611,6 +704,7 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
       // A fresh allowance of steps and time; the steps so far stay in its history.
       r.started = now();
       r.from = r.history.length;
+      r.sent = null;
       run = r;
       return loop(r);
     },

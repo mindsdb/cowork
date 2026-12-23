@@ -21,6 +21,7 @@ import { runComputerTask, stuckContext } from './computerNav';
 import { BROWSER_WORDS, MOVE_SAID_MAX, appsAsked, forOperator, helpAnswer, isActive, routeIntent, saysNo, saysStop, spokenValue, switchTask } from './intent';
 import { likeness } from './speechArbiter';
 import { createNarrator } from './narrator';
+import { confirmReply } from './stepLoop';
 import { goalPlace, stuckQuestion } from './stuck';
 import { arrivedAt, closestPlaces, placeLabels, resolvePlace, sayLabel, spokenPlace } from './placeNames';
 
@@ -239,6 +240,8 @@ const STAY_AFTER_MOVE_MS = 5 * 60_000;
    GPT-Live never made. An answer heard to the request's question goes to it at once; GPT-Live's hand-back of the
    same answer, within this long, is that answer (never a second run). */
 export const ANSWER_HEARD_MS = 20_000;
+// Words about a run's send, misheard ones included ("sent", "Resender", "it is not sent", "press enter").
+const RUN_WORDS = /^\W*(?:(?:no|yes|yeah|okay|ok)[\s,.!]+)?(?:it(?:'s| is| was)?\s+(?:not\s+)?sent|not sent|re-?send(?:er)?|sen[dt]|(?:press|hit)\s+(?:the\s+)?(?:enter|return)|enter|return)\b/i;
 /* ENG-5836, the owner's 03:34 call: "Okay" to "Do you mean A or B?" was taken as the answer, replanned with, and
    failed. A bare acknowledgement picks neither: the question is asked again, once, briefly. */
 const BARE_ACK = /^(?:ok(?:ay)?|okey|yes|yeah|yep|yup|sure|mm+[- ]?hm+|uh[- ]?huh|right|alright|all right|got it|cool|fine)[\s.,!]*$/i;
@@ -837,6 +840,15 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
 
   self = {
     /** A request the person made in the call (the operator's input), kept a few minutes as the objective (simple mode). */
+    /** Whether these words belong to the computer run open now (working, waiting on its question, or just sent): a
+     * yes, a send, Return, or a word about whether it sent. They go to the run, never to Anton or another tool. */
+    /** Whether the computer run waits on the person's yes (what it asks about is not done). */
+    waitingOnYes: () => Boolean(stepLoop?.parked?.()),
+    owns(text) {
+      if (!stepLoop?.open?.() || isActive(task)) return false;
+      const words = String(text || '').trim();
+      return confirmReply(words) === 'yes' || isBareAck(words) || RUN_WORDS.test(words);
+    },
     noteRequest(text) {
       const t = String(text || '').trim().slice(0, 2000);
       if (!t) return;
@@ -884,10 +896,15 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       if (stepLoop && !isActive(task)) {
         const text = withInputs(goal, inputs);
         if (stepLoop.running()) {
-          stepLoop.correct(text);
+          // A yes before the question (smoke test 4: "Send it" while the text was typed) answers the send it asks
+          // next; other words join the run as a correction. The goal stays the run's.
+          if (confirmReply(text) === 'yes') stepLoop.preApprove(text);
+          else stepLoop.correct(text);
           return narrated('Going on with that.');
         }
         if (stepLoop.parked()) return stepLoop.answer(text).then((line) => line ?? 'Going on with that.');
+        // A run that sent and said what happened: the next words go on with it, its goal kept.
+        if (stepLoop.continues?.()) return stepLoop.resume(text);
         // Simple mode: words that steer toward the question still open ("Yes, if you scroll down") go on with its run,
         // or start one for that question with them as its correction; the question stays the goal until answered.
         if (stepLoop.simple && isElaboration(goal)) {

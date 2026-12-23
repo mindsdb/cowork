@@ -451,7 +451,7 @@ export function injectionToRetry(injected, error = {}) {
  * computer did on earlier calls, or '': known from the start, and never
  * silencing the greeting (the task's context does).
  */
-export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, update, onUtterance, onPartial = null, onSpeechStart, onTiming, onSpeechLog, onSaid = null, keepListening }) {
+export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, update, onUtterance, onPartial = null, onSpeechStart, onTiming, onSpeechLog, onSaid = null, keepListening, waitingOnYes = null }) {
   // idle | starting | live | ending | ended
   const [phase, setPhase] = useState('idle');
   const [notice, setNotice] = useState('');
@@ -518,8 +518,10 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
   // Work the person may talk to while it runs (a computer task): the call
   // stays up and listening, however long it is quiet.
   const keepListeningRef = useRef(keepListening);
+  const waitingOnYesRef = useRef(waitingOnYes);
   useInsertionEffect(() => {
     keepListeningRef.current = keepListening;
+    waitingOnYesRef.current = waitingOnYes;
   });
   const onAwayRef = useRef(onAway);
   useInsertionEffect(() => {
@@ -780,7 +782,14 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
   const afterResponse = useCallback((owner, done) => {
     const words = responseWords.current.get(done.id) || '';
     responseWords.current.delete(done.id);
-    if (!owner || call.current !== owner || !undelegatedRequest(heard.current.parts, delegatedAt.current)) return;
+    if (!owner || call.current !== owner) return;
+    // A claim while the computer waits on the person's yes (smoke test 4: 'Sent — "…"' with nothing sent): corrected,
+    // with nothing handed over (the words go to the question as they come).
+    if (claimsScreenAction(words) && waitingOnYesRef.current?.()) {
+      inject('unbacked', `You said "${words.trim().slice(0, 200)}", but nothing was sent or done: the computer is waiting for the person's yes to its question. Never say it was done; say the question again if they ask.`);
+      return;
+    }
+    if (!undelegatedRequest(heard.current.parts, delegatedAt.current)) return;
     const claim = claimsScreenAction(words);
     const ack = !claim && bareAcknowledgement(words);
     if (!claim && !ack && !String(done.source || '').startsWith('delegation-')) return;
@@ -800,7 +809,7 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
       delegateHere(owner, still, claim ? { correct: words.trim() } : ack ? { acked: words.trim() } : {});
     };
     fragmentTimer.current = setTimeout(handOver, claim ? TRANSCRIPT_SETTLE_MS + 300 : ack ? ACK_WAIT_MS : FRAGMENT_WAIT_MS);
-  }, [delegateHere]);
+  }, [delegateHere, inject]);
   useInsertionEffect(() => { delegateHereRef.current = delegateHere; });
 
   /* The watchdog (the owner's 05:24 call went deaf for 70 s): the person's turn ended WATCHDOG_MS ago and nothing

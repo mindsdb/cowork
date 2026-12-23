@@ -58,13 +58,14 @@ export const claimsScreenAction = (line) => SCREEN_CLAIM.test(String(line || '')
 /* The owner's smoke test 3: "Can you refresh this page" got look_at_screen and "Refreshing the … page", and nothing
    was refreshed. The operator's words that claim a screen action with no action called this exchange are not said: the
    request goes to the computer as a goal (a refresh is the front window's reload, checked by its load). */
+const BARE_CONFIRM = /^(?:(?:yes|yeah|yep|sure|ok(?:ay)?|alright|go ahead|do it|send(?: it)?|sent|submit(?: it)?|confirm(?:ed)?|press enter|hit enter|please|now|that|it)[\s,.!]*){1,4}$/i;
 const LOOKS_ONLY = new Set(['look_at_screen', 'task_steps', 'show_cowork']);
 /** Whether a tool's answer is a question for the person ("Should I keep going?", "… Say yes to go ahead."). */
 export const asksPerson = (result) => /\?["'”’)\s]*$|\bSay yes to go ahead\.?\s*$/i.test(String(result || '').trim());
 
 export async function runOperator({
   request, history, snapshot, widgets = null, taskState = null, context = null, onDetail = null, actions, operate = voiceOperate, maxRounds = MAX_ROUNDS,
-  filler = '', say = null, onRound = null, onCall = null,
+  filler = '', say = null, onRound = null, onCall = null, owns = null, antonAsking = null,
 }) {
   // GPT-Live's own line as it handed the request over ("One moment"): the
   // operator sees it as said, so its answer doesn't say it again. It goes
@@ -95,6 +96,17 @@ export async function runOperator({
   const asked = new Map();
   // Whether a call this exchange acted (anything but a look).
   let acted = false;
+  // Words that belong to the computer run open now (a yes, "send it", "press enter"; smoke test 4: "Send it" went to
+  // ask_anton on an old task, which asked whom to email): the run takes them, no model picks a tool for them.
+  if (owns?.(request) && actions.operate_computer) {
+    let result;
+    try { result = await actions.operate_computer({ goal: fitRequest(request) }, { said: '' }); } catch (err) { result = `That failed: ${err?.message || err}`; }
+    try { onCall?.({ round: 0, name: 'operate_computer', args: { goal: fitRequest(request), why: 'open_run' }, result }); } catch { /* a log never breaks the call */ }
+    if (result && typeof result === 'object' && result.narrated === true) return settle('');
+    return settle(String(result || '').trim());
+  }
+  // What acted this exchange, by name.
+  const ran = [];
   for (let round = 0; round < maxRounds; round += 1) {
     const messages = [...history, ...lead, ...exchange].slice(-MAX_HISTORY);
     let turn;
@@ -110,6 +122,10 @@ export async function runOperator({
       // The server's longer answer (a look at the screen), for showing, not saying.
       if (turn?.detail) onDetail?.(String(turn.detail));
       const words = String(turn?.content || '').trim();
+      // A claim is backed only by its own kind of action: what went to Anton went to Anton, and a question the
+      // computer asked (its send waits on a yes) is said as that question, never as done.
+      if (words && claimsScreenAction(words) && ran.length && ran.every((n) => n === 'ask_anton' || n === 'queue_for_anton')) return settle('I passed that to Anton.');
+      if (words && claimsScreenAction(words) && asked.has('operate_computer')) return settle(asked.get('operate_computer'));
       if (words && !acted && !narrated && claimsScreenAction(words)) {
         const run = actions.operate_computer;
         if (!run) return settle("I haven't done that yet.");
@@ -133,6 +149,14 @@ export async function runOperator({
         return settle(asked.get(call.name));
       }
       let result;
+      // A bare yes is never Anton's unless Anton asked something (smoke test 4).
+      if (call.name === 'ask_anton' && BARE_CONFIRM.test(String(request || '').trim()) && !antonAsking?.()) {
+        result = "Not passed to Anton: nothing there is waiting on a yes. Ask what it's for, in a few words.";
+        try { onCall?.({ round, name: call.name, args: call.arguments || {}, result }); } catch { /* a log never breaks the call */ }
+        exchange.push({ role: 'tool', tool_call_id: call.id, content: result });
+        continue;
+      }
+      ran.push(call.name);
       if (!LOOKS_ONLY.has(call.name)) acted = true;
       const hangUpNow = decided && call.name === 'hang_up';
       try {
