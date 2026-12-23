@@ -34,8 +34,8 @@ export default function StarterRow({ heading, items, more = null, className = ''
 function StarterTile({ item }) {
   const descId = useId();
   return (
-    <button
-      type="button"
+    <Button
+      variant="preview"
       className="gallery-starters__tile"
       onClick={item.onOpen}
       // Named by its title; the description is read as its description.
@@ -45,6 +45,6 @@ function StarterTile({ item }) {
       <span className="gallery-starters__thumb" aria-hidden="true">{item.thumb}</span>
       <span className="gallery-starters__title">{item.title}</span>
       {item.description && <span id={descId} className="gallery-starters__desc">{item.description}</span>}
-    </button>
+    </Button>
   );
 }

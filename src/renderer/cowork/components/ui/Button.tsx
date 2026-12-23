@@ -19,6 +19,8 @@
 //   link          inline text action, inherits the surrounding type by default
 //   quiet-link    truncated card title or compact secondary link (xxs)
 //   disclosure    inline expand/collapse trigger (sm metadata, lg heading)
+//   preview       image or tile sized by its contents
+//   scrim         dismiss a panel by clicking its backdrop
 //   badge         clickable badge or count, sized by the child
 //   hint          focusable tooltip text that inherits surrounding type
 //   menu-item     full-width menu action
@@ -46,6 +48,8 @@ import type { ComponentPropsWithoutRef, ComponentRef } from 'react';
 // These shared controls already own their complete layout, including touch
 // targets and disabled states. Keep the generic .btn chrome and sizes off them.
 const FIXED = {
+  preview: 'preview-trigger',
+  scrim: 'panel-scrim',
   badge: 'badge-trigger',
   hint: 'hint-trigger',
   'menu-item': 'menu-item',

@@ -211,7 +211,7 @@ export function FilesPanel({
 
   return (
     <>
-      <button type="button" className="code-files-scrim" aria-label={t('filesPanel.closeAriaLabel')} onClick={onClose} />
+      <Button variant="scrim" aria-label={t('filesPanel.closeAriaLabel')} onClick={onClose} />
       <aside
         id="code-files-panel"
         className="code-files"

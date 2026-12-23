@@ -1521,6 +1521,23 @@ body[data-theme="dark"] .btn.danger-solid:focus-visible {
 /* Block */
 .btn.block { display: flex; width: 100%; }
 
+/* Preview content supplies its own dimensions, crop and caption. */
+.preview-trigger {
+  max-width: 100%; padding: 0; margin: 0; border: 0; background: transparent;
+  text-align: left; font: inherit; color: inherit; cursor: pointer;
+}
+.preview-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.preview-trigger:disabled { cursor: default; opacity: .6; }
+
+/* Code panels dock on desktop. The browser also supports a floating panel. */
+.panel-scrim {
+  display: none; position: fixed; z-index: 50; inset: 0; border: 0;
+  background: rgba(0, 0, 0, .34); backdrop-filter: blur(2px);
+}
+@media (max-width: 1159px) {
+  .panel-scrim { display: block; }
+}
+
 /* The child badge owns its shape and color. The trigger owns interaction. */
 .badge-trigger, .hint-trigger {
   margin: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit;
@@ -4694,9 +4711,7 @@ html.phone-browser-open .chat-floating-composer .composer-toolbar { padding-top:
   font: 500 var(--text-sm)/1 var(--font-body);
   transition: background var(--dur-hover) ease, border-color var(--dur-hover) ease, color var(--dur-hover) ease;
 }
-button.artifact-ref-pill { cursor: pointer; }
-button.artifact-ref-pill:hover { background: var(--ghost-hover); border-color: color-mix(in srgb, var(--ink) 18%, var(--line)); color: var(--ink); }
-button.artifact-ref-pill:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 2px; }
+.badge-trigger:hover > .artifact-ref-pill { background: var(--ghost-hover); border-color: color-mix(in srgb, var(--ink) 18%, var(--line)); color: var(--ink); }
 .artifact-ref-pill-icon { display: inline-flex; flex-shrink: 0; }
 .artifact-ref-pill-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 
@@ -4742,7 +4757,7 @@ button.artifact-ref-pill:focus-visible { outline: 2px solid color-mix(in srgb, v
   color: var(--ink-2);
   font-size: var(--text-xs);
 }
-.user-turn-bubble button.artifact-ref-pill:hover {
+.user-turn-bubble .badge-trigger:hover > .artifact-ref-pill {
   background: color-mix(in srgb, var(--ink) 8%, var(--surface-raised));
   border-color: color-mix(in srgb, var(--ink) 18%, transparent);
   color: var(--ink);
@@ -4765,7 +4780,7 @@ button.artifact-ref-pill:focus-visible { outline: 2px solid color-mix(in srgb, v
 .gallery-starters__row { display: flex; gap: var(--space-3); overflow-x: auto; padding-bottom: var(--space-1); scrollbar-width: thin; }
 .gallery-starters__tile {
   flex: 0 0 200px; display: flex; flex-direction: column; gap: var(--space-2);
-  padding: 0; border: 0; background: none; text-align: left; cursor: pointer; font: inherit; color: var(--ink);
+  color: var(--ink);
 }
 .gallery-starters__thumb {
   height: 128px; border-radius: var(--r-12); overflow: hidden;

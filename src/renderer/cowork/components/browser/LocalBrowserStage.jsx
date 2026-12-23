@@ -333,16 +333,16 @@ export function LocalBrowserStage({
       {tabs.length > 1 && (
         <span className="browser-panel__tabs">
           {tabs.map((tab) => (
-            <button
+            <Button
               key={tab.id}
-              type="button"
+              variant="subtle" size="xxs"
               className={`browser-panel__tab${tab.active ? ' is-active' : ''}`}
               aria-pressed={tab.active}
               title={tab.url}
               onClick={() => report(browser.activateTab(sessionId, tab.id))}
             >
               {tab.title || hostOf(tab.url) || t('browser.newTab')}
-            </button>
+            </Button>
           ))}
         </span>
       )}

@@ -14,6 +14,7 @@
 // attachment raw URL). The object URL is revoked on unmount / source
 // change so blobs don't leak across re-renders.
 
+import Button from './ui/Button';
 import { useEffect, useRef, useState } from 'react';
 import Ico from './Icons';
 import { Tooltip } from './ui';
@@ -111,14 +112,14 @@ export function AttachmentThumbnail({
   if (onOpen) {
     return (
       <Tooltip content={alt || t('attachmentThumbnail.open')}>
-        <button
-          type="button"
+        <Button
+          variant="preview"
           onClick={onOpen}
           aria-label={alt ? t('attachmentThumbnail.openNamed', { name: alt }) : t('attachmentThumbnail.open')}
-          style={{ ...frameStyle, padding: 0, cursor: 'pointer' }}
+          style={frameStyle}
         >
           {inner}
-        </button>
+        </Button>
       </Tooltip>
     );
   }

@@ -1,6 +1,5 @@
 /* Shared browser pane: the chat's right-hand column while the agent is using
    the browser. Same frame language as Code mode's preview panel. */
-.browser-panel-scrim { display: none; }
 .browser-panel { position: relative; display: flex; min-width: 0; min-height: 0; flex-direction: column; border-left: 1px solid var(--line); background: var(--surface); }
 .browser-panel__header { min-height: 56px; padding: 10px 12px 10px 15px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: var(--space-2-5); }
 .browser-panel__heading { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
@@ -31,8 +30,8 @@ body[data-skin="8bit"] .browser-panel__wait-strip { border-top: 2px solid var(--
 .browser-panel__status { display: flex; align-items: center; gap: var(--space-2); min-height: 30px; padding: 4px 12px 4px 15px; border-bottom: 1px solid var(--line); color: var(--ink-3); font-size: var(--text-sm); overflow: hidden; }
 .browser-panel__site { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
 .browser-panel__tabs { display: flex; gap: var(--space-1); min-width: 0; overflow-x: auto; }
-.browser-panel__tab { flex: 0 0 auto; max-width: 140px; padding: var(--space-0-5) var(--space-2); border: 1px solid var(--line); border-radius: var(--r-sm, 6px); background: transparent; color: var(--ink-3); font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
-.browser-panel__tab.is-active { background: var(--surface-2); color: var(--ink); }
+.btn.browser-panel__tab { display: block; flex: none; max-width: 140px; border-color: var(--line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.btn.browser-panel__tab.is-active { background: var(--surface-2); color: var(--ink); }
 .browser-panel__download { display: inline-flex; align-items: center; gap: var(--space-1); margin-left: auto; white-space: nowrap; }
 /* A download that waits for the person's answer, on its own row: the text
    wraps, and Save and Don't save move under it when the pane is narrow, so
@@ -59,7 +58,7 @@ body[data-skin="8bit"] .browser-panel__wait-strip { border-top: 2px solid var(--
    chat instead of taking a grid column; ChatView switches its grid at the same
    width through useBreakpoint's paneFloats. */
 @media (max-width: 1159.98px) {
-  .browser-panel-scrim { position: fixed; z-index: 50; inset: 0; display: block; border: 0; background: rgba(0, 0, 0, .34); backdrop-filter: blur(2px); }
+  .browser-panel-scrim { display: block; }
   .browser-panel { position: fixed; z-index: 51; top: 9px; right: 9px; bottom: 9px; width: min(92vw, 900px); border: 1px solid var(--line); border-radius: var(--r-xl); box-shadow: var(--sh-3); overflow: hidden; }
 }
 
@@ -81,7 +80,7 @@ body[data-skin="8bit"] .browser-panel__blank-mark,
 body[data-skin="8bit"] .browser-panel__blank-input { border: 2px solid var(--ink); border-radius: 0; }
 
 /* Away from a task (Home, Projects), the pane always floats over the page. */
-.browser-panel-scrim.is-floating { position: fixed; z-index: 50; inset: 0; display: block; border: 0; background: rgba(0, 0, 0, .34); backdrop-filter: blur(2px); }
+.browser-panel-scrim.is-floating { display: block; }
 .browser-panel.is-floating { position: fixed; z-index: 51; top: 9px; right: 9px; bottom: 9px; width: min(92vw, 900px); border: 1px solid var(--line); border-radius: var(--r-xl); box-shadow: var(--sh-3); overflow: hidden; }
 @media (max-width: 700px) {
   .browser-panel.is-floating { top: 0; right: 0; bottom: 0; width: 100vw; border-radius: 0; padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px); }

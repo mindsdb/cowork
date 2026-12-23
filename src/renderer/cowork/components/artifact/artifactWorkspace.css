@@ -317,8 +317,8 @@
     border-radius: var(--r-8);
     background: var(--surface-2);
   }
-  .artifact-visual-pane-tabs button { min-width: 82px; height: 28px; border: 0; border-radius: var(--r); color: var(--ink-3); background: transparent; font: 500 var(--text-xs)/1 var(--font-body); }
-  .artifact-visual-pane-tabs button[aria-selected="true"] { color: var(--ink); background: var(--surface); box-shadow: 0 1px 2px rgba(0, 0, 0, .07); }
+  .artifact-visual-pane-tabs .btn { min-width: 82px; font-size: var(--text-xs); }
+  .artifact-visual-pane-tabs .btn[aria-selected="true"] { color: var(--ink); background: var(--surface); box-shadow: 0 1px 2px rgba(0, 0, 0, .07); }
   .artifact-visual-compare-grid { grid-template-columns: 1fr; }
   .artifact-visual-compare-grid section + section { border-left: 0; }
   .artifact-visual-compare-grid[data-active-pane="before"] [data-comparison-pane="after"],
@@ -468,6 +468,13 @@
 .artifact-quick-edit-queued { display: flex; align-items: center; gap: var(--space-2); min-width: 0; padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2-5); border: 1px dashed var(--line); border-radius: var(--r-lg); background: var(--surface-2); font: var(--text-sm)/1.4 var(--font-body); color: var(--ink-3); }
 .artifact-quick-edit-queued-tag { flex: none; font-weight: 600; font-size: var(--text-xs); color: var(--ink-4); text-transform: uppercase; letter-spacing: .03em; }
 .artifact-quick-edit-queued-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+/* Keep a thumbnail compact until the reader expands it in the comment. */
+.artifact-comment-images { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.artifact-comment-image { width: var(--space-16); align-self: flex-start; }
+.artifact-comment-image.is-large { width: 100%; }
+.artifact-comment-image img { display: block; width: 100%; height: auto; border-radius: var(--r); }
+.artifact-comment-image:not(.is-large) img { aspect-ratio: 1; object-fit: cover; }
+
 /* Editing your own comment right in its inbox card (ENG-4383). */
 .artifact-inline-comment-edit { width: 100%; resize: none; overflow-y: auto; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: var(--r-8); outline: 0; padding: var(--space-1-5) var(--space-2); color: var(--ink); background: var(--surface); font: var(--text-base)/var(--leading-snug) var(--font-body); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 12%, transparent); }
 

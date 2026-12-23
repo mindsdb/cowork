@@ -182,7 +182,7 @@ function AppearancePanel({ theme, disabled = false, onApply, onPreview, autoColo
       <div className="doc-appearance__caption">{t('appearance.themes')}</div>
       <div className="doc-appearance__tiles" role="group" aria-label={t('appearance.themes')}>
         {tiles.map((tile) => (
-          <button key={tile.key} type="button" className="doc-appearance__tile" aria-label={tileName(tile)}
+          <Button key={tile.key} variant="preview" className="doc-appearance__tile" aria-label={tileName(tile)}
             aria-pressed={tile.key === selectedKey} disabled={off}
             style={{
               fontFamily: FONT_STACKS[tile.theme.font],
@@ -193,7 +193,7 @@ function AppearancePanel({ theme, disabled = false, onApply, onPreview, autoColo
             }}>
             <span className="doc-appearance__sample" aria-hidden="true">{t('appearance.sample')}</span>
             <span className="doc-appearance__tile-name" aria-hidden="true">{tileName(tile)}</span>
-          </button>
+          </Button>
         ))}
       </div>
       <hr className="doc-appearance__divider" />
