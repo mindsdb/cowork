@@ -800,6 +800,19 @@ describe('"change it to 4500" on a spreadsheet\'s selected cell', () => {
   });
 });
 
+describe('"open it in a new tab" (E14-03)', () => {
+  it('opens the thing discussed in a new tab, never presses the New Tab button', async () => {
+    const memory = createStepMemory();
+    memory.set({ last_object: { kind: 'link', name: 'Docs' } });
+    const s = { app: 'Chrome', window: 'Acme Docs – Getting started', elements: [{ n: 11, role: 'button', name: 'New Tab' }, { n: 20, role: 'link', name: 'Docs' }] };
+    const act = vi.fn(async (actions) => ({ results: actions.map((a) => ({ id: a.id, status: 'done' })) }));
+    const resolved = resolvePick({ macro: 'click', params: { new_tab: true } }, memory);
+    await runStep(resolved, { see: async () => s, act, memory, os: 'mac', said: 'open it in a new tab', heard: 'open it in a new tab' });
+    expect(act.mock.calls[0][0][0]).toMatchObject({ kind: 'pointer.click', args: { button: 'middle' } });
+    expect(JSON.stringify(act.mock.calls[0][0][0].target)).not.toContain('New Tab');
+  });
+});
+
 describe('a click on a name that is only text inside one row (APP-GMAIL-02)', () => {
   it('presses the row', async () => {
     const s = { app: 'Chrome', window: 'Inbox – Example Mail', elements: [

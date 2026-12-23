@@ -495,7 +495,8 @@ async function see() {
   const windows = (s.windows || []).filter((w) => (w.app === TEST_APP && fixtureOf(w.title)) || (native && w.app === NATIVE.app)).map((w) => ({ ...w, app: w.app === TEST_APP ? fixtureOf(w.title) : w.app, desktop: w.minimized ? null : 1 }));
   const app = s.app === TEST_APP ? fixtureOf(s.window) || 'Chrome' : s.app;
   const foreign = s.app !== TEST_APP && !(native && s.app === NATIVE.app);
-  if (oursFront && !foreign) return { ...s, app: 'Cowork', window: oursFront, front_target: app, elements: [], windows, desktop: 1, foreign: false };
+  // The fixture's own read stays on the side for the checks (what the page showed before the step), never main's.
+  if (oursFront && !foreign) return { ...s, app: 'Cowork', window: oursFront, front_target: app, elements: [], behind: s.elements || [], windows, desktop: 1, foreign: false };
   return { ...s, app, windows, desktop: 1, foreign };
 }
 
@@ -924,7 +925,7 @@ async function main() {
         const turnEvents = events.slice(mark);
         const canon = canonical(res.record || { macro: 'none', params: {} }, pick.place);
         const expect = c.expect[turn.i];
-        const readCheck = (k, v, ctx) => liveCheck(k, v, { state, stateBefore, before, after, line: res.line || '', turnEvents, canon: ctx.canon, tabsDelta, newTitles });
+        const readCheck = (k, v, ctx) => liveCheck(k, v, { state, stateBefore, before: before.behind ? { ...before, elements: before.behind } : before, after, line: res.line || '', turnEvents, canon: ctx.canon, tabsDelta, newTitles });
         // The app sets name a tabbed window by its name in fixtures.md (its first tab's title), whichever of its tabs
         // is showing: a place is that window. The base set names the tab showing, as before.
         const appsWin = FIXTURES.find((f) => f.base === 'BASE_APPS' && f.base === c.start.base && f.tabs);

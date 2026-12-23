@@ -1403,7 +1403,7 @@ export function createComputerNav(deps: NavDeps) {
     if (!('app' in found)) return { went: false };
     const seen = await layoutOf(computer);
     const current = seen?.raw.desktops?.current ?? null;
-    if (!seen || current === null) return { went: false };
+    if (!seen || current === null) { traceMain('go_to_window', { app: found.app.name, raise, went: false, why: seen ? 'no_desktop' : 'no_read' }); return { went: false }; }
     const windows = (seen.raw.everywhere ?? []).filter((w) => namesSameApp(found.app.name, w.app, found.app.bundle));
     const last = deps.focus?.all().reverse().find((p) => namesSameApp(found.app.name, p.app, found.app.bundle));
     const recent = last?.window ?? '';
@@ -1425,8 +1425,9 @@ export function createComputerNav(deps: NavDeps) {
     const blankFront = !!front && !!frontWin && !frontWin.own && namesSameApp(found.app.name, frontWin.app, found.app.bundle) && !String(frontWin.title ?? '').trim()
       && !isStandardWindow(frontWin, shownOn)
       && windows.some((w) => String(w.title ?? '').trim() && isStandardWindow(w, shownOn));
-    const looking = (front && !front.own && !blankFront && namesSameApp(found.app.name, front.app, found.app.bundle))
-      || (shown && namesSameApp(found.app.name, shown.app, '') && windows.some((w) => w.id === shown?.id && w.desktop === current));
+    const looking = !blankFront && ((front && !front.own && namesSameApp(found.app.name, front.app, found.app.bundle))
+      // The window brought up counts only while nothing else came in front since (the person may have clicked away).
+      || (shown && (!front || front.own || namesSameApp(found.app.name, front.app, found.app.bundle)) && namesSameApp(found.app.name, shown.app, '') && windows.some((w) => w.id === shown?.id && w.desktop === current)));
     const target = pickWindow(windows, { words, recent, recentDesktop, current, desktop: named?.number ?? null, displays: shownOn });
     // …and a bring-up of the app in front changes nothing, unless the words name another window.
     // The app's own name is not a window's title ("open Google Chrome" names no "Google …" window), and only the part
@@ -1437,12 +1438,19 @@ export function createComputerNav(deps: NavDeps) {
     const naming = clauses.filter((c) => plainTitleWords(c).some((w) => own.has(w)));
     const said = new Set(plainTitleWords((naming.length ? naming : clauses).join(' ')).filter((w) => !own.has(w)));
     const saysWindow = !!target && plainTitleWords(target.title).some((w) => said.has(w));
-    if (looking && !index && !saysWindow && !/\b(?:other|another|next|previous)\s+desktop\b/i.test(words)) return { went: false, looking: true };
+    if (looking && !index && !saysWindow && !/\b(?:other|another|next|previous)\s+desktop\b/i.test(words)) {
+      traceMain('go_to_window', { app: found.app.name, raise, went: false, why: 'looking', front_untitled: !!frontWin && !String(frontWin.title ?? '').trim(), front_w: frontWin?.width ?? null, front_h: frontWin?.height ?? null, front_x: frontWin?.x ?? null, front_listed: !!topAny && topAny === frontWin, app_windows: windows.length });
+      return { went: false, looking: true };
+    }
     // A read goes only to another desktop's window. A bring-up (`raise`) also raises one on this
     // desktop that isn't the topmost window: the app's other window, or the app behind another.
     const top = (seen.raw.everywhere ?? []).find((w) => w.on_screen && !w.own);
     const here = target?.desktop === current;
-    if (!target || target.desktop === null || (here && (!raise || top?.id === target.id))) return { went: false };
+    if (!target || target.desktop === null || (here && (!raise || top?.id === target.id))) {
+      // Why nothing moved, for the call log (plain values only): the owner-calls go-to that "was already" in front.
+      traceMain('go_to_window', { app: found.app.name, raise, went: false, why: !target ? 'no_window' : target.desktop === null ? 'minimized' : !raise ? 'here' : 'top', window_id: target?.id ?? null, top_id: top?.id ?? null, top_app: top?.app ?? null, app_windows: windows.length });
+      return { went: false };
+    }
     const there = (seen.raw.desktops?.list ?? []).find((d) => d.number === target.desktop) as HelperDesktop;
     deps.focus?.note(await placeNow(computer));
     let went = await moveDesktop(computer, { op: 'window', id: target.id, title: target.title });

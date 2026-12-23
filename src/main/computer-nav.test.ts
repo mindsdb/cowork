@@ -1610,6 +1610,21 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     ops.windows.mockImplementation(async () => ({ ...WINDOWS_SAMPLE, frontmost: { app: 'Terminal', pid: 70, own: false }, windows: (listed ? [blank, real] : [real]).map(({ id: _id, on_screen: _o, desktop: _d, ...w }) => w), desktops: { ...WINDOWS_SAMPLE.desktops, current: 1 }, everywhere: [blank, real] }) as never);
     expect(await nav.bringToFront('Terminal', { words: 'go to terminal' })).toMatchObject({ app: { name: 'Terminal' } });
     expect(desktop).toHaveBeenCalledWith({ op: 'window', id: 901, title: 'Q3 — zsh' });
+    // Brought up once, then the helper window takes the focus again: the next go-to raises the real one again.
+    desktop.mockClear();
+    await nav.bringToFront('Terminal', { words: 'go to terminal' });
+    expect(desktop).toHaveBeenCalledWith({ op: 'window', id: 901, title: 'Q3 — zsh' });
+  });
+
+  it('a window brought up earlier is no longer "looked at" once another app came in front: the go-to raises it again', async () => {
+    const { nav, desktop, focus } = setup(1);
+    focus.note({ app: 'Terminal', window: 'build — zsh', space: 7 });
+    await nav.bringToFront('Terminal', { words: 'bring up my terminal' });
+    // The person clicks Slack's window (same desktop) themselves.
+    await desktop({ op: 'window', id: 103 });
+    desktop.mockClear();
+    await nav.bringToFront('Terminal', { words: 'switch to terminal' });
+    expect(desktop).toHaveBeenCalledWith({ op: 'window', id: 102, title: 'build — zsh' });
   });
 
   it('"bring up my terminal" with Terminal in front already: nothing moves', async () => {

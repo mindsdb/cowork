@@ -443,8 +443,15 @@ export function scrollContinuation(text, last) {
   const dir = last.params?.dir || 'down';
   const pages = typeof last.params?.pages === 'number' ? last.params.pages : SCROLL_AMOUNT[last.params?.amount] || SCROLL_AMOUNT.page;
   const back = { up: 'down', down: 'up', left: 'right', right: 'left' }[dir];
-  if (SCROLL_BACK.test(t)) return { macro: 'scroll', params: { ...last.params, dir: back, pages: /too\s+far|te\s+pasaste/i.test(t) ? pages / 2 : Math.min(pages, SCROLL_AMOUNT.bit), continues: true }, by: 'continuation' };
-  if (SCROLL_MORE.test(t)) return { macro: 'scroll', params: { ...last.params, dir, pages: /\b(?:little|bit|tad|poco)\b/i.test(t) ? SCROLL_AMOUNT.bit : pages, continues: true }, by: 'continuation' };
+  // "A bit" said is a third of a page, as the amount says too.
+  if (SCROLL_BACK.test(t)) {
+    const far = /too\s+far|te\s+pasaste/i.test(t);
+    return { macro: 'scroll', params: { ...last.params, dir: back, pages: far ? pages / 2 : Math.min(pages, SCROLL_AMOUNT.bit), ...(far ? {} : { amount: 'third' }), continues: true }, by: 'continuation' };
+  }
+  if (SCROLL_MORE.test(t)) {
+    const bit = /\b(?:little|bit|tad|poco)\b/i.test(t);
+    return { macro: 'scroll', params: { ...last.params, dir, pages: bit ? SCROLL_AMOUNT.bit : pages, ...(bit ? { amount: 'third' } : {}), continues: true }, by: 'continuation' };
+  }
   return null;
 }
 /* The top line of the pane after a scroll: of what moved (a sidebar that stayed put is not it), the highest. */
@@ -1389,7 +1396,9 @@ export async function runStep(pick, deps) {
   // A click's target, by the shared name rule (the owner's 04:35 call: "click the sidebar channel labeled
   // acmehub_daily_stats" was picked as "Manage my sidebar"): the control the request names wins over a label it doesn't.
   if (macro === 'click' && params.label && params.element_id === undefined && !params.there && !params.nth) {
-    const named = namedTarget(params.label, `${deps.heard || ''} ${deps.said || ''}`, screen.elements || []);
+    // "…in a new tab" says how to open it, never a control to press (E14-03: "open it in a new tab" pressed New Tab).
+    const how = (t) => (params.new_tab ? String(t || '').replace(/\b(?:in|on)\s+(?:a\s+)?new\s+(?:tab|window)\b/gi, ' ') : String(t || ''));
+    const named = namedTarget(params.label, `${how(deps.heard)} ${how(deps.said)}`, screen.elements || []);
     if (named && named !== params.label) params = { ...params, label: named };
   }
   const ctx = { os, app, screen, memory: m };
