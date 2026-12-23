@@ -28,7 +28,7 @@ function ScheduledList({ items, onSelect }) {
             // The rail's row: the same size, inset and hover as a file or
             // artifact row above it.
             className={clsx(
-              'grid w-full grid-cols-[14px_minmax(0,1fr)_auto] items-center gap-2 rounded-card-row px-1 py-1 text-left',
+              'grid w-full grid-cols-[14px_minmax(0,1fr)_auto] items-center gap-2 rounded-card-row px-1 py-1.5 text-left',
               'border-0 bg-transparent [font:inherit]',
               clickable && 'cursor-pointer transition-colors hover:bg-surface-2',
             )}

@@ -53,7 +53,7 @@ function FolderFiles({ state }) {
               key={file.path}
               data-testid="folder-file-row"
               title={file.path}
-              className="grid items-center gap-2 rounded-card-row px-1 py-1 grid-cols-[14px_minmax(0,1fr)]"
+              className="grid items-center gap-2 rounded-card-row px-1 py-1.5 grid-cols-[14px_minmax(0,1fr)]"
             >
               <span className="text-ink-4 inline-flex flex-none">{Ico.doc(14)}</span>
               <span className="block truncate text-sm text-ink min-w-0">{file.path}</span>
@@ -73,7 +73,7 @@ function FolderCard({ folder, expanded, onToggle, onRequestRemove, filesState })
   const { t } = useTranslation('shell');
   return (
     <div className="flex flex-col gap-0.5 rounded-card-row">
-      <div className="group grid items-center gap-1 px-1 py-1 grid-cols-[14px_14px_minmax(0,1fr)_auto]">
+      <div className="group grid items-center gap-1 px-1 py-1.5 grid-cols-[14px_14px_minmax(0,1fr)_auto]">
         <button
           type="button"
           aria-expanded={expanded}
@@ -236,7 +236,7 @@ export function ChatFoldersSection({ conversationId, refreshKey = 0 }) {
 
   return (
     <div className="flex flex-col gap-0.5">
-      <div className="flex items-center justify-between px-1 mb-1">
+      <div className="flex items-center justify-between px-1 mb-1.5">
         <span className="section-label">
           {t('rail.workingFolders.title')}{folders.length > 1 ? ` · ${folders.length}` : ''}
         </span>
@@ -248,7 +248,7 @@ export function ChatFoldersSection({ conversationId, refreshKey = 0 }) {
             disabled={adding}
             onClick={addFolder}
             className={clsx(
-              'inline-flex items-center justify-center h-5 w-5 rounded',
+              'inline-flex items-center justify-center h-5 w-5 -mr-[5px] rounded',
               'text-ink-4 hover:text-ink hover:bg-surface-2',
               'transition-colors bg-transparent border-0 cursor-pointer',
               'disabled:opacity-50 disabled:cursor-wait',
@@ -265,7 +265,7 @@ export function ChatFoldersSection({ conversationId, refreshKey = 0 }) {
           type="button"
           onClick={addFolder}
           className={clsx(
-            'flex items-center gap-2 px-1 py-1 rounded-card-row',
+            'flex items-center gap-2 px-1 py-1.5 rounded-card-row',
             'text-sm text-ink-4 hover:text-ink hover:bg-surface-2',
             'cursor-pointer bg-transparent border-0 text-left',
           )}

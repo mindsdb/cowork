@@ -111,7 +111,7 @@ function MemoryRow({ entry, onOpen }) {
         type="button"
         onClick={onOpen}
         className={clsx(
-          'group grid items-center gap-2 rounded-card-row px-1 py-1 text-left',
+          'group grid items-center gap-2 rounded-card-row px-1 py-1.5 text-left',
           'cursor-pointer transition-colors hover:bg-surface-2',
           'border-0 bg-transparent w-full grid-cols-[14px_minmax(0,1fr)_auto] [font:inherit]'
         )}
@@ -161,7 +161,7 @@ function SessionAttachmentRow({
         : undefined}
       title={titleText}
       className={clsx(
-        'group relative grid items-center gap-2 rounded-card-row px-1 py-1 text-left',
+        'group relative grid items-center gap-2 rounded-card-row px-1 py-1.5 text-left',
         canOpen && 'cursor-pointer transition-colors hover:bg-surface-2',
         'outline-none focus-visible:ring-2 focus-visible:ring-offset-0 focus-visible:ring-accent grid-cols-[14px_minmax(0,1fr)_auto] [font:inherit]'
       )}
@@ -205,7 +205,7 @@ function ContextFileRow({ file, onOpen, onRequestDelete, deletable = true }) {
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen?.(); } }}
       title={`${file.path}${file.size ? ` · ${Math.ceil(file.size / 1024)} KB` : ''}`}
       className={clsx(
-        'group grid items-center gap-2 rounded-card-row px-1 py-1 text-left',
+        'group grid items-center gap-2 rounded-card-row px-1 py-1.5 text-left',
         'cursor-pointer transition-colors hover:bg-surface-2',
         'outline-none focus-visible:ring-2 focus-visible:ring-offset-0 focus-visible:ring-accent grid-cols-[14px_minmax(0,1fr)_auto] [font:inherit]'
       )}
@@ -260,7 +260,7 @@ function ReferenceRow({ file, icon, openNamedLabel, openLabel, onRequestDelete }
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openExternally(); } }}
       title={openNamedLabel}
       className={clsx(
-        'group grid items-center gap-2 rounded-card-row px-1 py-1 text-left',
+        'group grid items-center gap-2 rounded-card-row px-1 py-1.5 text-left',
         'cursor-pointer transition-colors hover:bg-surface-2',
         'outline-none focus-visible:ring-2 focus-visible:ring-offset-0 focus-visible:ring-accent grid-cols-[14px_minmax(0,1fr)_auto] [font:inherit]'
       )}
@@ -684,16 +684,16 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
   if (blockGlobalEmpty) {
     return (
       <div className="flex flex-col gap-0.5">
-        <span className="section-label px-1 mb-1">{t('rail.context.title')}</span>
+        <span className="section-label px-1 mb-2">{t('rail.context.title')}</span>
         <p className="text-sm text-ink-4 px-1 m-0">{t('rail.context.emptyMemories')}</p>
       </div>
     );
   }
 
   return (
-    // gap-5 matches the panel's space between sections: each group here
+    // gap-8 matches the panel's space between sections: each group here
     // reads as one of them.
-    <div className="relative flex flex-col gap-5" {...projectFileDropHandlers}>
+    <div className="relative flex flex-col gap-8" {...projectFileDropHandlers}>
       <FileDropOverlay active={projectFilesDragging} label={t('rail.context.dropToAdd')} />
       {/* All working-folder files. Instructions row is pinned first;
           the rest follow by most-recent-mtime. >10 files gets a
@@ -703,7 +703,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
           reachable on fresh projects too. */}
       {project?.name && (
         <div className="flex flex-col gap-0.5">
-          <div className="flex items-center justify-between px-1 mb-1">
+          <div className="flex items-center justify-between px-1 mb-1.5">
             <span className="section-label">
               {t('rail.context.projectFiles')}{totalProjectFiles > 1 ? ` · ${totalProjectFiles}` : ''}
             </span>
@@ -795,7 +795,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
               type="button"
               onClick={() => fileInputRef.current?.click()}
               className={clsx(
-                'flex items-center gap-2 px-1 py-1 rounded-card-row',
+                'flex items-center gap-2 px-1 py-1.5 rounded-card-row',
                 'text-sm text-ink-4 hover:text-ink hover:bg-surface-2',
                 'cursor-pointer bg-transparent border-0 text-left',
               )}
@@ -864,7 +864,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
 
       {sessionRelevant && (
         <div className="flex flex-col gap-0.5">
-          <div className="flex items-center justify-between px-1 mb-1">
+          <div className="flex items-center justify-between px-1 mb-1.5">
             <span className="section-label">
               {t('rail.context.taskUploads')}{sessionAttachments.length > 1 ? ` · ${sessionAttachments.length}` : ''}
             </span>
@@ -930,7 +930,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
               type="button"
               onClick={() => taskUploadInputRef.current?.click()}
               className={clsx(
-                'flex items-center gap-2 px-1 py-1 rounded-card-row',
+                'flex items-center gap-2 px-1 py-1.5 rounded-card-row',
                 'text-sm text-ink-4 hover:text-ink hover:bg-surface-2',
                 'cursor-pointer bg-transparent border-0 text-left',
               )}
@@ -1036,7 +1036,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
         if (visible.length === 0) return null;
         return (
           <div key={section.scope} className="flex flex-col gap-0.5">
-            <span className="section-label px-1 mb-1">
+            <span className="section-label px-1 mb-2">
               {/* Display label spelled out — "Project" / "Global" on
                   their own read as project metadata, not memory. The
                   vault scope (`section.scope`) is still the canonical

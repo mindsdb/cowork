@@ -56,7 +56,7 @@ export function RailCard({
       // The heading-to-body space opens with the body, so a closed section
       // sits evenly between the rules around it.
       triggerClassName="min-h-0 max-sm:min-h-11 p-0 px-1 rounded-none"
-      panelClassName="pt-1"
+      panelClassName="pt-1.5"
     >
       {body}
     </Collapsible>
