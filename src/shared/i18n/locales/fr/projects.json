@@ -261,7 +261,17 @@
         "19": "Commençons par le commencement…"
       },
       "artifact": "Artefact",
-      "skill": "Compétence"
+      "skill": "Compétence",
+      "memory": {
+        "loadingSkill": "Chargement de la compétence {label}",
+        "loadingASkill": "Chargement d’une compétence",
+        "searchingFor": "Recherche de « {query} » dans les conversations passées",
+        "searching": "Recherche dans les conversations passées",
+        "savingNotes": "Enregistrement de {count, plural, one {# note} other {# notes}} dans la mémoire",
+        "savingText": "Enregistrement dans la mémoire : {text}",
+        "saving": "Enregistrement dans la mémoire"
+      },
+      "contextCompacted": "Anciens messages résumés pour libérer du contexte"
     },
     "compare": {
       "unjudgeable": {
@@ -1052,8 +1062,6 @@
     },
     "noRenamePermission": "Vous n’êtes pas autorisé à renommer ce projet.",
     "renameFailed": "Échec du renommage : {error}",
-    "expandPanel": "Développer le panneau",
-    "collapsePanel": "Réduire le panneau",
     "title": "Projets",
     "allProjects": "Tous les projets",
     "deleting": "Suppression…",

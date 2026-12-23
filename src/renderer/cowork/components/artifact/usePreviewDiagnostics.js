@@ -62,10 +62,26 @@ function httpMessage(data) {
   return `${method} ${url} → ${status}${body ? `: ${body}` : ''}`;
 }
 
+/* A preview listener URL carries a signed capability that reads the
+   artifact's files; reports are shown and sent to the agent without it. */
+function redactCapability(text) {
+  return text.replace(/\/_t\/[^/\s?#]+/g, '/_t/…');
+}
+
 /* Returns null for a type we don't recognize or a report too empty to say
    anything useful. */
 /** @returns {PreviewDiagnostic | null} */
 function normalize(data) {
+  const entry = toDiagnostic(data);
+  if (!entry) return null;
+  entry.message = redactCapability(entry.message);
+  entry.file = redactCapability(entry.file);
+  entry.url = redactCapability(entry.url);
+  return entry;
+}
+
+/** @returns {PreviewDiagnostic | null} */
+function toDiagnostic(data) {
   if (data.type === 'resource') {
     const tag = String(data.tagName || 'resource').toLowerCase();
     const url = String(data.url || '').trim();

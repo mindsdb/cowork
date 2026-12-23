@@ -33,7 +33,7 @@ import UpdatesSection from './UpdatesSection';
 import BackendSection from './BackendSection';
 import AccountSection from './AccountSection';
 import UsageSection from './UsageSection';
-import { SettingsGroup, SettingsLayoutContext, Section, SettingsSectionPanel } from './settingsLayout';
+import { SettingsGroup, SettingsLayoutContext, Section, SettingsSectionPanel, OrgReadOnly, OrgReadOnlyNote } from './settingsLayout';
 import CodingAgentSettingsSection from './CodingAgentSettingsSection';
 import OrgBrandingFields from './OrgBrandingFields';
 import BrowserSettingsSection from './BrowserSettingsSection';
@@ -106,10 +106,10 @@ export function MindsProbeNotice({ notice, usage = null, isBillingOwner = false,
   const { t } = useTranslation('settings');
   const consoleLink = useConsoleLink();
   if (!PLATFORM_UI || !providerTestsAvailable) {
-    return <div className="text-[12px] text-ink-3">{t('providers.unavailable')}</div>;
+    return <div className="text-sm text-ink-3">{t('providers.unavailable')}</div>;
   }
   if (!offersBilling() && ['no_credits', 'plan_limit', 'budget_reached', 'billing_unavailable'].includes(notice.kind)) {
-    return <div className="text-[12px] text-ink-3">{t('providers.unavailable')}</div>;
+    return <div className="text-sm text-ink-3">{t('providers.unavailable')}</div>;
   }
   const byok = <div className="text-ink-3">{t('probe.byok')}</div>;
   // A member can't add funds: the notice asks an admin to, with no link.
@@ -118,7 +118,7 @@ export function MindsProbeNotice({ notice, usage = null, isBillingOwner = false,
     // An empty wallet needs funds as well as the setting (ENG-4707).
     const walletEmpty = balanceKnownEmpty(usage);
     return (
-      <div className="text-[12px] leading-[1.6] grid gap-px">
+      <div className="text-sm leading-relaxed grid gap-px">
         <div>
           <span className="text-danger font-semibold">{t(walletEmpty ? 'probe.planLimitFunds' : 'probe.planLimit')}{' '}</span>
           {/* Only the plan's owner can turn balance use on; anyone else is asked to get them to. */}
@@ -152,7 +152,7 @@ export function MindsProbeNotice({ notice, usage = null, isBillingOwner = false,
   }
   if (notice.kind === 'no_credits') {
     return (
-      <div className="text-[12px] leading-[1.6] grid gap-px">
+      <div className="text-sm leading-relaxed grid gap-px">
         <div>
           <span className="text-danger font-semibold">{t('probe.noCredits')}{' '}</span>
           {asksAdmin && <span className="text-danger">{t('probe.askAdmin')}</span>}
@@ -184,7 +184,7 @@ export function MindsProbeNotice({ notice, usage = null, isBillingOwner = false,
       ? allowanceStopCopy({ resetAt: notice.resetAt, usage })
       : freeServingPausedCopy(notice.resetAt, usage);
     return (
-      <div className="text-[12px] leading-[1.6] grid gap-px">
+      <div className="text-sm leading-relaxed grid gap-px">
         <div>
           <span className="text-danger">{body} </span>
           {offersBilling() && !asksAdmin && <button
@@ -204,7 +204,7 @@ export function MindsProbeNotice({ notice, usage = null, isBillingOwner = false,
   if (notice.kind === 'budget_reached') {
     // Credits do not lift a budget, so the link goes to Budgets, not funds.
     return (
-      <div className="text-[12px] leading-[1.6] grid gap-px">
+      <div className="text-sm leading-relaxed grid gap-px">
         <div>
           <span className="text-danger">{t('probe.budgetReached', { detail: budgetExceededCopy({ usage }) })} </span>
           {/* The test call itself was refused, so this is a denial's link. */}
@@ -216,14 +216,14 @@ export function MindsProbeNotice({ notice, usage = null, isBillingOwner = false,
   }
   if (notice.kind === 'slow_down') {
     return (
-      <div className="text-[12px] leading-[1.6] text-ink-3">
+      <div className="text-sm leading-relaxed text-ink-3">
         {t('probe.slowDown', { sentence: probeRateLimitedSentence() })}
       </div>
     );
   }
   if (notice.kind === 'billing_unavailable') {
     return (
-      <div className="text-[12px] leading-[1.6] text-ink-3">
+      <div className="text-sm leading-relaxed text-ink-3">
         {probePolicyUnavailableSentence()}
       </div>
     );
@@ -260,28 +260,28 @@ export function UnavailableModelHint({ label, restricted, zdr = false, budgetRea
   const usage = useHubUsageContext()?.usage || null;
   const plan = planOf(usage);
   if (!PLATFORM_UI) {
-    return <div className="text-[11.5px] text-ink-3">{t('agent.modelUnavailable', { model: label })}</div>;
+    return <div className="text-sm text-ink-3">{t('agent.modelUnavailable', { model: label })}</div>;
   }
   if (zdr) {
     return (
-      <div className="text-[11.5px] text-ink-3">
+      <div className="text-sm text-ink-3">
         {t('agent.modelZdrRestricted', { model: label })}
       </div>
     );
   }
   if (restricted) {
     return (
-      <div className="text-[11.5px] text-ink-3">
+      <div className="text-sm text-ink-3">
         {t('agent.modelRestricted', { model: label })}
       </div>
     );
   }
   if (!offersBilling()) {
-    return <div className="text-[11.5px] text-ink-3">{t('agent.modelUnavailable', { model: label })}</div>;
+    return <div className="text-sm text-ink-3">{t('agent.modelUnavailable', { model: label })}</div>;
   }
   if (budgetReached) {
     return (
-      <div className="text-[11.5px] text-ink-3">
+      <div className="text-sm text-ink-3">
         {t('agent.modelBudgetReached', { model: label })}{' '}
         <ViewBudgetsLink>{t('agent.viewBudgets')}</ViewBudgetsLink>
       </div>
@@ -298,7 +298,7 @@ export function UnavailableModelHint({ label, restricted, zdr = false, budgetRea
     // One who may add funds themselves keeps that link, so the ask leaves funds out.
     if (asksOwnerForPlan(usage)) {
       return (
-        <div className="text-[11.5px] text-ink-3">
+        <div className="text-sm text-ink-3">
           {t(`${key}${funds && asksAdmin ? 'Funds' : ''}Member`, { model: label, time })}
           {funds && !asksAdmin && (
             <>
@@ -318,7 +318,7 @@ export function UnavailableModelHint({ label, restricted, zdr = false, budgetRea
     }
     const [head, tail = ''] = t(`${key}${funds}`, { model: label, time, link: LINK_TOKEN, funds: FUNDS_TOKEN }).split(FUNDS_TOKEN);
     return (
-      <div className="text-[11.5px] text-ink-3">
+      <div className="text-sm text-ink-3">
         {withLink(head, (
           <button
             type="button"
@@ -346,10 +346,10 @@ export function UnavailableModelHint({ label, restricted, zdr = false, budgetRea
     );
   }
   if (asksAdmin) {
-    return <div className="text-[11.5px] text-ink-3">{t('agent.modelNeedsCreditsMember', { model: label })}</div>;
+    return <div className="text-sm text-ink-3">{t('agent.modelNeedsCreditsMember', { model: label })}</div>;
   }
   return (
-    <div className="text-[11.5px] text-ink-3">
+    <div className="text-sm text-ink-3">
       {withLink(t('agent.modelNeedsCredits', { model: label, link: LINK_TOKEN }), (
         <button
           type="button"
@@ -412,11 +412,9 @@ function BudgetNumberField({ settingKey, value, savedValue, spec, label, setSett
     <div className="flex flex-col items-start gap-1.5">
       <div className="inline-flex items-start gap-2">
         <div className="flex flex-col items-start gap-1">
-          {/* globals.css `.field-input` sets width:100% and loads after the
-              Tailwind layer, so a w-[90px] utility loses the cascade — inline
-              width is the one reliable override here. */}
-          <input
-            className="field-input"
+          {/* Inline width: `.field-input` sets width:100%, and an inline style
+              is the override that doesn't depend on stylesheet order. */}
+          <Input
             style={{ width: 90 }}
             type="number"
             inputMode="decimal"
@@ -430,7 +428,7 @@ function BudgetNumberField({ settingKey, value, savedValue, spec, label, setSett
               : isUnlimited
                 ? toDisplay(resolveBudgetRestore(preToggle, savedValue, spec))
                 : toDisplay(value ?? String(fallback))}
-            onChange={(e) => setSetting(settingKey, toNatural(e.target.value))}
+            onChange={(next) => setSetting(settingKey, toNatural(next))}
             onBlur={(e) => {
               if (value == null) return; // untouched — don't materialize the key
               // Emptying the field reverts to the factory default — clearing
@@ -448,9 +446,9 @@ function BudgetNumberField({ settingKey, value, savedValue, spec, label, setSett
               unit: hasUnit ? 'million' : 'none',
             })}
           />
-          {hasUnit && <span className="text-[11.5px] text-ink-4 whitespace-nowrap">{t('budget.millionTokens')}</span>}
+          {hasUnit && <span className="text-sm text-ink-4 whitespace-nowrap">{t('budget.millionTokens')}</span>}
         </div>
-        <div id={hintId} className="flex flex-col text-[11.5px] text-ink-3">
+        <div id={hintId} className="flex flex-col text-sm text-ink-3">
           {locked ? (
             <span className="whitespace-nowrap">{t('budget.safetyLimit')}</span>
           ) : isUnlimited ? (
@@ -465,7 +463,7 @@ function BudgetNumberField({ settingKey, value, savedValue, spec, label, setSett
       </div>
       {showUnlimited && (
         <div className="flex flex-col items-start gap-1.5">
-          <span className="text-[11px] text-ink-4">{t('budget.or')}</span>
+          <span className="text-xs text-ink-4">{t('budget.or')}</span>
           <label className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
             <Checkbox
               checked={isUnlimited}
@@ -478,7 +476,7 @@ function BudgetNumberField({ settingKey, value, savedValue, spec, label, setSett
               )}
               aria-label={unlimitedLabel}
             />
-            <span className="text-[11.5px] text-ink-3">{unlimitedLabel}</span>
+            <span className="text-sm text-ink-3">{unlimitedLabel}</span>
           </label>
         </div>
       )}
@@ -701,7 +699,7 @@ function ApiKeyInput({ value, onChange, placeholder, disabled, revealName }) {
             <span
               role="status"
               aria-live="polite"
-              className={`absolute bottom-[calc(100%+6px)] left-1/2 py-[3px] px-2 text-[10.5px] font-semibold tracking-[0.04em] uppercase bg-surface-3 border border-solid rounded-md whitespace-nowrap pointer-events-none shadow-sh-2 z-[5] ${copyState === 'failed'
+              className={`absolute bottom-[calc(100%+6px)] left-1/2 py-[3px] px-2 text-xs font-semibold tracking-[0.04em] uppercase bg-surface-3 border border-solid rounded-md whitespace-nowrap pointer-events-none shadow-sh-2 z-[5] ${copyState === 'failed'
                 ? 'text-danger border-[color-mix(in_srgb,var(--danger)_45%,transparent)]'
                 : 'text-accent border-[color-mix(in_srgb,var(--accent)_45%,transparent)]'}`}
               style={{
@@ -830,7 +828,7 @@ function SettingsNav({ section, onSectionChange, serverOnline = true, items = []
             onClick={disabled ? undefined : () => onSectionChange?.(item.id)}
             aria-current={active ? 'page' : undefined}
             aria-disabled={disabled ? 'true' : undefined}
-            className={`w-full flex items-center gap-2 py-2 px-2.5 rounded-[7px] border-0 text-[13px] [font-family:inherit] text-left [transition:background_var(--dur-hover)_ease,color_var(--dur-hover)_ease] ${active
+            className={`w-full flex items-center gap-2 py-2 px-2.5 rounded-[7px] border-0 text-13 [font-family:inherit] text-left [transition:background_var(--dur-hover)_ease,color_var(--dur-hover)_ease] ${active
               ? 'bg-surface-2 text-ink font-semibold'
               : 'bg-transparent text-ink-3 font-normal hover:bg-surface-2 hover:text-ink'} ${disabled
               ? 'opacity-35 pointer-events-none cursor-default'
@@ -961,6 +959,8 @@ export default function SettingsView({
   };
   const orgLocks = look?.lockedByOrg ?? NO_ORG_LOCKS;
   const orgMode = useOrgMode();
+  // Org settings are read-only for a member; an older server that doesn't say stays editable.
+  const orgReadOnly = orgMode && settings?.canManageOrg === false;
   const providerTestsAvailable = providerTestsEnabled(host.isWeb);
   // The `/hub/usage/` view App polls: the probe notice reads it for the
   // allowance copy and the funds link. Null outside the provider (tests).
@@ -1462,7 +1462,7 @@ export default function SettingsView({
     <>
       <div
         role="status" aria-live="polite" aria-atomic="true"
-        className="flex-1 text-[13px] font-medium text-ink-3 inline-flex items-center gap-1.5"
+        className="flex-1 text-13 font-medium text-ink-3 inline-flex items-center gap-1.5"
       >
         {testing && <span aria-hidden="true" className="spinner" style={{ width: 12, height: 12 }} />}
         {!testing && tested && configReady && <span aria-hidden="true" className="text-sage-500 inline-flex">{Ico.check(14)}</span>}
@@ -1563,7 +1563,7 @@ export default function SettingsView({
                 // name or a sensible fallback) — keeps the visual unchanged
                 // while making the row reachable by H/4 navigation.
                 const headingBaseClass =
-                  'm-0 p-0 leading-[1.3] text-base font-semibold text-ink';
+                  'm-0 p-0 leading-tight text-base font-semibold text-ink';
                 const customHeadingText = p.type === 'openai-compatible'
                   ? ((p.name || '').trim() || t('providers.customHeading'))
                   : null;
@@ -1590,7 +1590,7 @@ export default function SettingsView({
                             }}
                           />
                           {nameEmpty && (
-                            <span id={errorId} className="text-[10.5px] text-danger">{t('providers.customName.required')}</span>
+                            <span id={errorId} className="text-xs text-danger">{t('providers.customName.required')}</span>
                           )}
                         </div>
                       );
@@ -1618,7 +1618,7 @@ export default function SettingsView({
                     <div>
                       {titleNode}
                       {PROVIDER_TYPE_DESC[p.type] && (PLATFORM_UI || p.type !== 'minds-cloud') && (
-                        <div className="text-[12px] text-ink-3 mt-1.5 max-w-[380px] leading-[1.45]">
+                        <div className="text-sm text-ink-3 mt-1.5 max-w-[380px] leading-[1.45]">
                           {t(PROVIDER_TYPE_DESC[p.type])}
                         </div>
                       )}
@@ -1628,7 +1628,7 @@ export default function SettingsView({
                     {showKeyInput ? (
                       <div className="grid gap-1.5">
                         {ssoMindsHub ? (
-                          <div className={`flex items-center py-[5px] px-0 ${mobile ? 'justify-start' : 'justify-end'}`}>
+                          <div className={`flex items-center py-1 px-0 ${mobile ? 'justify-start' : 'justify-end'}`}>
                             {statusPill}
                           </div>
                         ) : (
@@ -1653,7 +1653,7 @@ export default function SettingsView({
                           />
                         )}
                         {GET_KEY_URL[p.type] && !ssoMindsHub && (PLATFORM_UI || p.type !== 'minds-cloud') && (
-                          <div className="text-[11.5px] text-ink-3">
+                          <div className="text-sm text-ink-3">
                             {withLink(t('providers.getKey', { link: LINK_TOKEN }), (
                               <Tooltip content={t('providers.openInBrowser', { url: GET_KEY_URL[p.type].replace(/^https?:\/\//, '') })}>
                                 <a
@@ -1667,7 +1667,7 @@ export default function SettingsView({
                           </div>
                         )}
                         {PLATFORM_UI && p.type === 'minds-cloud' && !isSsoConnected && (
-                          <div className="text-[11.5px] text-ink-3">
+                          <div className="text-sm text-ink-3">
                             {t('providers.noAccount')}{' '}
                             <Tooltip content={t('providers.signUpTooltip')}>
                               <a
@@ -1680,7 +1680,7 @@ export default function SettingsView({
                           </div>
                         )}
                         {status === 'fail' && friendlyError && (
-                          <div className="text-[11.5px] text-danger flex items-start gap-1.5">
+                          <div className="text-sm text-danger flex items-start gap-1.5">
                             <span className="shrink-0 mt-px">{Ico.key ? Ico.key(12) : '!'}</span>
                             <span>{friendlyError}</span>
                           </div>
@@ -1688,9 +1688,9 @@ export default function SettingsView({
                       </div>
                     ) : (
                       // Status pill replaces the key input after a test result
-                      <div className={`flex items-center py-[5px] px-0 gap-2.5 ${mobile ? 'justify-start' : 'justify-end'}`}>
+                      <div className={`flex items-center py-1 px-0 gap-2.5 ${mobile ? 'justify-start' : 'justify-end'}`}>
                         {status === 'fail' && friendlyError && (
-                          <span className="text-[11.5px] text-danger">{friendlyError}</span>
+                          <span className="text-sm text-danger">{friendlyError}</span>
                         )}
                         {statusPill}
                       </div>
@@ -1723,7 +1723,7 @@ export default function SettingsView({
                   </div>
                 );
               })}
-              <div className="relative pt-[14px] px-0 pb-1 min-h-[50px]">
+              <div className="relative pt-3.5 px-0 pb-1 min-h-[50px]">
                 {/* Idle: + Add provider button. Fades + slides down when
               the picker opens. */}
                 <Tooltip content={availableTypesForAdd.length === 0 ? t('providers.allConfigured') : t('providers.addAnother')}>
@@ -1732,7 +1732,7 @@ export default function SettingsView({
                     onClick={() => setAddPickerOpen(true)}
                     disabled={availableTypesForAdd.length === 0}
                     title={availableTypesForAdd.length === 0 ? t('providers.allConfigured') : undefined}
-                    className="absolute top-[14px] left-0 inline-flex items-center gap-1.5 [transition:opacity_var(--dur-layout)_ease,transform_var(--dur-layout)_ease]"
+                    className="absolute top-3.5 left-0 inline-flex items-center gap-1.5 [transition:opacity_var(--dur-layout)_ease,transform_var(--dur-layout)_ease]"
                     style={{
                       opacity: addPickerOpen ? 0 : (availableTypesForAdd.length === 0 ? 0.45 : 1),
                       transform: addPickerOpen ? 'translateY(6px)' : 'translateY(0)',
@@ -1745,7 +1745,7 @@ export default function SettingsView({
                 {/* Open: Choose Provider: <chip> <chip> · Cancel.
               Fades + slides up from below as it appears. */}
                 <div
-                  className="flex flex-wrap gap-1.5 items-center absolute top-[14px] left-0 right-0 [transition:opacity_var(--dur-layout)_ease,transform_var(--dur-layout)_ease]"
+                  className="flex flex-wrap gap-1.5 items-center absolute top-3.5 left-0 right-0 [transition:opacity_var(--dur-layout)_ease,transform_var(--dur-layout)_ease]"
                   style={{
                     opacity: addPickerOpen ? 1 : 0,
                     transform: addPickerOpen ? 'translateY(0)' : 'translateY(-6px)',
@@ -1777,6 +1777,7 @@ export default function SettingsView({
           </div>}
           {PLATFORM_UI && <div className={anyProviderConfigured ? 'order-1' : 'order-none'}>
             <SettingsGroup title={t('agent.modelRouter')}>
+              {orgReadOnly && <OrgReadOnlyNote />}
               {(() => {
                 // The default-mode provider is the implicit fallback for
                 // any role that hasn't been explicitly assigned an
@@ -1923,7 +1924,9 @@ export default function SettingsView({
                             {fieldLabel(t('agent.providerLabel'))}
                             <Select
                               value={curType}
+                              disabled={orgReadOnly}
                               onValueChange={(type) => {
+                                if (orgReadOnly) return;
                                 // Seed the first wallet-affordable candidate,
                                 // not the raw pair value: writing a locked
                                 // model on a provider switch converts the
@@ -1968,7 +1971,7 @@ export default function SettingsView({
                             // maker field (so the picker's sections stop being
                             // inferred from the alias) plus the family metadata
                             // that tags the moving aliases "latest".
-                            const modelOptions = buildModelOptions(
+                            const builtOptions = buildModelOptions(
                               curModel, modelList, allowOther, showStalePin, modelEnabled,
                               settings.modelLabels || {},
                               {
@@ -1979,6 +1982,10 @@ export default function SettingsView({
                                 modelCoveredByTier: settings.modelCoveredByTier,
                               },
                             );
+                            // A member can open the picker (effort stays editable) but not change the model.
+                            const modelOptions = orgReadOnly
+                              ? builtOptions.map((o) => ({ ...o, disabled: true }))
+                              : builtOptions;
                             return (
                               <>
                               <label className="grid gap-1">
@@ -1986,6 +1993,7 @@ export default function SettingsView({
                                 <ModelSelect
                                   value={selectValue || firstEnabledModel}
                                   onValueChange={(next) => {
+                                    if (orgReadOnly) return;
                                     if (next === '__custom__') {
                                       setModelInputMode((m) => ({ ...m, [role]: true }));
                                       writeOverride({ providerType: curType, model: curModel || '' });
@@ -2014,6 +2022,7 @@ export default function SettingsView({
                                   <TextInput
                                     value={curModel}
                                     onChange={(v) => writeOverride({ providerType: curType, model: v })}
+                                    disabled={orgReadOnly}
                                     placeholder={t('agent.customModelPlaceholder')}
                                     title={t('agent.customModelHint')}
                                   />
@@ -2036,6 +2045,13 @@ export default function SettingsView({
                                   asksAdmin={asksAdmin}
                                 />
                               )}
+                              {/* A saved pick the server can't run: say what runs instead. */}
+                              {!inputMode && !!curModel && isLocked(curModel) && !!settings.resolvedModels?.[role]
+                                && settings.resolvedModels[role] !== curModel && (
+                                <p className="m-0 text-sm text-ink-3">
+                                  {t('agent.runningInstead', { model: displayModelLabel(settings.resolvedModels[role], settings.modelLabels || {}) })}
+                                </p>
+                              )}
                             </>);
                           })()
                         ) : (
@@ -2044,19 +2060,20 @@ export default function SettingsView({
                             <TextInput
                               value={curModel}
                               onChange={(v) => writeOverride({ providerType: curType, model: v })}
+                              disabled={orgReadOnly}
                               placeholder="model-id"
                               title={t('agent.modelIdHint')}
                             />
                           </label>
                         )}
                         {providerCheckingNotice && (
-                          <div id={providerWarnId} aria-live="polite" className="text-[11.5px] text-ink-3 flex items-center gap-1.5">
+                          <div id={providerWarnId} aria-live="polite" className="text-sm text-ink-3 flex items-center gap-1.5">
                             <Spinner intervalMs={90} />
                             {t('agent.checking', { provider: providerDisplayName(provider) })}
                           </div>
                         )}
                         {providerUnusable && (
-                          <div id={providerWarnId} className="text-[11.5px] text-warning">
+                          <div id={providerWarnId} className="text-sm text-warning">
                             {providerUnconfigured
                               ? (provider
                                 ? t('agent.notConfigured', { provider: providerDisplayName(provider) })
@@ -2085,7 +2102,7 @@ export default function SettingsView({
                     if (orgMode || (minds && providerConfigured(minds))) return null;
                     return (
                       <Section title={t('agent.roles.image')} subtitle={subtitle}>
-                        <div className="text-[11.5px] text-ink-3">
+                        <div className="text-sm text-ink-3">
                           {t('agent.imageModelNeedsMindsHub')}
                         </div>
                       </Section>
@@ -2150,13 +2167,15 @@ export default function SettingsView({
                     {/* The decision model: Jev when signed in to MindsHub for
                         inference, else the organization's own endpoint, for
                         whoever may set it (routing.canSetDecisionModel). */}
-                    <DecisionModelSettingsGroup
-                      embedded
-                      settings={settings}
-                      setSetting={setSetting}
-                      agentLabel={agentLabel || 'Anton'}
-                      mindsConnected={mindsConnected}
-                    />
+                    <OrgReadOnly locked={orgReadOnly} note={false}>
+                      <DecisionModelSettingsGroup
+                        embedded
+                        settings={settings}
+                        setSetting={setSetting}
+                        agentLabel={agentLabel || 'Anton'}
+                        mindsConnected={mindsConnected}
+                      />
+                    </OrgReadOnly>
                   </>
                 );
               })()}
@@ -2246,7 +2265,7 @@ export default function SettingsView({
 
         {(hasBudgetSettings || jevSwitchShown || jevClassify.shown) && (
           <SettingsGroup title={t('advanced.title')} collapsible defaultCollapsed>
-            {hasBudgetSettings && <>
+            {hasBudgetSettings && <OrgReadOnly locked={orgReadOnly}>
             {hasLimitsSwitch && (
               <Section
                 title={t('advanced.limits.title')}
@@ -2311,12 +2330,12 @@ export default function SettingsView({
                 />
               </Section>
             )}
-            </>}
+            </OrgReadOnly>}
             {/* An org-level setting, like the budgets: who may change it is
                 the server's call. Its own condition, so a server without the
                 budget rows still shows it. */}
             {jevSwitchShown && (
-              <Section
+              <OrgReadOnly locked={orgReadOnly} note={!hasBudgetSettings}><Section
                 title={t('advanced.jev.title')}
                 subtitle={zdrStateUnknown
                   ? t('zdrUnknownSubtitle')
@@ -2330,10 +2349,10 @@ export default function SettingsView({
                   onCheckedChange={(v) => setSetting('jevDecisionsEnabled', v)}
                   aria-label={t('advanced.jev.title')}
                 />
-              </Section>
+              </Section></OrgReadOnly>
             )}
             {jevClassify.shown && (
-              <Section
+              <OrgReadOnly locked={orgReadOnly} note={false}><Section
                 title={t('advanced.jevClassify.title')}
                 subtitle={jevClassify.zdr
                   ? t(zdrStateUnknown ? 'zdrUnknownSubtitle' : 'advanced.jevClassify.zdrUnavailable')
@@ -2347,7 +2366,7 @@ export default function SettingsView({
                   onCheckedChange={(v) => setSetting('jevClassifyEnabled', v)}
                   aria-label={t('advanced.jevClassify.title')}
                 />
-              </Section>
+              </Section></OrgReadOnly>
             )}
           </SettingsGroup>
         )}
@@ -2440,13 +2459,13 @@ export default function SettingsView({
       transition: `opacity ${AUTO_SAVE_FADE_MS}ms ease`,
     };
     if (status.state === 'saving') {
-      return <span style={fadeStyle} className="text-[11.5px] text-ink-4 ml-2">{t('autoSave.saving')}</span>;
+      return <span style={fadeStyle} className="text-sm text-ink-4 ml-2">{t('autoSave.saving')}</span>;
     }
     if (status.state === 'error') {
-      return <span style={fadeStyle} className="text-[11.5px] text-danger ml-2">{t('autoSave.failed')}</span>;
+      return <span style={fadeStyle} className="text-sm text-danger ml-2">{t('autoSave.failed')}</span>;
     }
     return (
-      <span style={fadeStyle} className="text-[11.5px] text-[var(--ok)] ml-2 inline-flex items-center gap-1">
+      <span style={fadeStyle} className="text-sm text-[var(--ok)] ml-2 inline-flex items-center gap-1">
         {Ico.check(12)} {t('autoSave.saved')}
       </span>
     );
@@ -2821,7 +2840,7 @@ export default function SettingsView({
             <AutoSaveTag settingKey="navLogo" />
           </div>
           {logoError && (
-            <div className="text-[12px] text-danger mt-1.5">{logoError}</div>
+            <div className="text-sm text-danger mt-1.5">{logoError}</div>
           )}
         </Section>
         {host.isWeb && (
@@ -2848,7 +2867,7 @@ export default function SettingsView({
                 onChange={(e) => { handleFaviconUpload(e.target.files?.[0]); e.target.value = ''; }} />
               <AutoSaveTag settingKey="favicon" />
             </div>
-            {faviconError && <div role="alert" className="text-[12px] text-danger mt-1.5">{faviconError}</div>}
+            {faviconError && <div role="alert" className="text-sm text-danger mt-1.5">{faviconError}</div>}
           </Section>
         )}
             </>

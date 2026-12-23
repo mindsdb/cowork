@@ -212,7 +212,7 @@ export function validateMermaidSource(text, { maxNodes = MERMAID_LIMITS.maxNodes
 // (Mermaid), so neither follows CSS tokens on its own. These read the app's
 // tokens, resolved to concrete colours (a token can be a color-mix()).
 
-const SERIES_TOKENS = ['--accent', '--sage-500', '--warn', '--frost-500', '--danger'];
+const SERIES_TOKENS = ['--accent', '--sage-500', '--warn', '--ink-4', '--danger'];
 
 const SRGB = /^color\(srgb ([\d.e+-]+) ([\d.e+-]+) ([\d.e+-]+)(?: \/ ([\d.e+-]+))?\)$/;
 

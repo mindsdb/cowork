@@ -103,7 +103,7 @@ export function ConfirmModal({
         <ModalBody>
           <div className="grid gap-3">
             {message && <div className="s-body">{message}</div>}
-            {note && <div className="s-body" style={{ color: 'var(--ink-3)' }}>{note}</div>}
+            {note && <div className="s-body text-ink-3">{note}</div>}
             {error && <Alert variant="danger">{error}</Alert>}
           </div>
         </ModalBody>

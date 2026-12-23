@@ -104,12 +104,14 @@
     "verifyFailed": "Die Berechtigung zum Ersetzen dieses geteilten Skills konnte nicht geprüft werden. Versuchen Sie es erneut.",
     "sharingKept": "Der vorhandene Skill wurde überschrieben. Wer ihn nutzen kann, bleibt unverändert: Legen Sie das auf der Seite des Skills fest.",
     "saveFailed": "Der Skill konnte nicht gespeichert werden.",
-    "saved": "Gespeichert",
-    "draft": "Entwurf · nicht gespeichert",
-    "download": "Skill herunterladen",
+    "saved": "Skill · gespeichert",
+    "draft": "Skill-Entwurf · nicht gespeichert",
+    "download": "Herunterladen",
     "saving": "Wird gespeichert…",
     "readOnly": "Schreibgeschützt",
-    "save": "Skill speichern"
+    "save": "Skill speichern",
+    "downloadFile": "{filename} herunterladen",
+    "preview": "Skill-Vorschau: {name}"
   },
   "skillDetail": {
     "you": "Sie",

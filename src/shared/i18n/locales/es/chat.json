@@ -1,12 +1,16 @@
 {
   "cardShell": {
     "notice": "Aviso",
-    "question": "Pregunta"
+    "question": "Pregunta",
+    "answered": "Respondida",
+    "declined": "Rechazada",
+    "noLongerActive": "Ya no está activa",
+    "connection": "Conexión"
   },
   "chatView": {
     "connectIntro": {
       "clickToReopen": "Haz clic para volver a abrir el formulario",
-      "fillOutForm": "Completa el formulario en el panel lateral",
+      "fillOutForm": "Completa el formulario para conectar",
       "cancel": "Cancelar",
       "disconnect": "Desconectar"
     },
@@ -99,7 +103,8 @@
       "attachment": "Adjunto",
       "conversation": "Conversación",
       "agent": "Agente",
-      "server": "Servidor"
+      "server": "Servidor",
+      "error": "Error"
     },
     "cards": {
       "taskStopped": "Tarea detenida",
@@ -212,8 +217,6 @@
       "title": "{who} tiene un problema temporal"
     },
     "header": {
-      "expandPanel": "Expandir panel",
-      "collapsePanel": "Contraer panel",
       "apps": "Apps",
       "connectAppsAndData": "Conectar apps y datos",
       "projects": "Proyectos",
@@ -261,7 +264,8 @@
       "stalledTitle": "La respuesta se detuvo",
       "stalledBody": "{product} dejó de recibir noticias del agente. Es posible que la respuesta siga en curso. Espera a que termine antes de volver a enviar.",
       "serverBusyTitle": "El servidor está ocupado",
-      "coworkUnavailableTitle": "El servidor no responde"
+      "coworkUnavailableTitle": "El servidor no responde",
+      "genericTitle": "Algo salió mal"
     },
     "addon": {
       "sending": "Enviando…",
@@ -461,9 +465,12 @@
     "timedOutTitle": "{count, plural, one {Se agotó el tiempo de # celda; el agente reintentó con pasos más pequeños. Expande para ver cuál.} other {Se agotó el tiempo de # celdas; el agente reintentó con pasos más pequeños. Expande para ver cuáles.}}",
     "timedOutBadge": "{count} sin tiempo",
     "cellTimedOutTitle": "Esta celda se detuvo: se agotó el tiempo o dejó de responder. La próxima celda debería ser más pequeña, o divide el trabajo en varias celdas.",
-    "cellTimedOut": "sin tiempo",
+    "cellTimedOut": "Sin tiempo",
     "cellErrorTitle": "Esta celda terminó con un error.",
-    "artifactBadge": "artefacto"
+    "artifactBadge": "artefacto",
+    "skillBadge": "habilidad",
+    "stepFailed": "Falló",
+    "stepRecovered": "Terminó con un error"
   },
   "phaseProgress": {
     "thinking": {
@@ -554,11 +561,9 @@
       "askRetry": "Pedir al agente que lo reintente",
       "dismiss": "Descartar",
       "preparing": "Preparando formulario…",
-      "specDidNotParse": "No se pudo leer la especificación del formulario.",
-      "useSidePanel": "Usa el panel lateral para pedir al agente que lo reintente.",
-      "openInSidePanel": "Abrir en el panel lateral",
-      "form": "Formulario",
-      "fillItOut": " — complétalo en el panel lateral →"
+      "askToResend": "Pide al agente que envíe el formulario de nuevo.",
+      "open": "Abrir formulario",
+      "enterDetails": "Ingresa los datos de conexión en el formulario."
     },
     "chart": {
       "invalidSpec": "Especificación de gráfico no válida",

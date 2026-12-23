@@ -919,16 +919,16 @@ describe("ChatView shared browser pane, shown only when the person is needed (th
     expect(waitStrip()).toBeNull();
   });
 
-  it('the Electron panel carries the overlay strip too, at 800px, and its button closes it', async () => {
+  it('docks the Electron panel beside the chat at 800px, so the question stays in view without a strip', async () => {
     shell.isWeb = false;
     shell.inApp = true;
     stageHasArea();
     setWidth(800);
     render(<ChatView task={task('ov-6', [asked, live(HELD)])} onSend={vi.fn()} browserOn />);
     await act(async () => {});
-    expect(waitStrip()?.querySelector('p')?.textContent).toBe('Anton has a question waiting in the chat.');
-    fireEvent.click(within(waitStrip()).getByRole('button', { name: 'Go to the question' }));
-    expect(pane()).toBeNull();
+    expect(pane()).not.toBeNull();
+    expect(pane()).not.toHaveClass('is-floating');
+    expect(waitStrip()).toBeNull();
   });
 
   /* The blank pane (no browser open yet) gets the same footer, with its own
@@ -1150,9 +1150,9 @@ describe('ChatView shared browser pane while the column is taken', () => {
   });
 
   it('offers no Expand panel for the docked rail while the column hides it', async () => {
-    const { container } = render(chat('c-rail', turnWith(step(), pageStep)));
+    render(chat('c-rail', turnWith(step(), pageStep)));
     await act(async () => {});
-    await act(async () => { fireEvent.click(within(container.querySelector('.chat-rail-aside')).getByRole('button', { name: 'Collapse panel' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Collapse panel' })); });
     expect(screen.getByRole('button', { name: 'Expand panel' })).toBeInTheDocument();
     await click('Preview');
     expect(screen.queryByRole('button', { name: 'Expand panel' })).toBeNull();

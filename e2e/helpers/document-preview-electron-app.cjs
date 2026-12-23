@@ -5,8 +5,9 @@
  * window, with app.ts's artifact frame registration over IPC), and adds the
  * server token and the window proof to loopback requests with app.ts's own
  * listener (server-token-listener.ts), given this window as the main window,
- * no Minds gate and no Vite dev port. No backend, credentials,
- * onboarding or access to the user's normal app profile. Needs
+ * no Minds gate and no Vite dev port. The listener's gate is app.ts's direct
+ * route gate, off until the spec sets `previewHost.routeGate`. No backend,
+ * credentials, onboarding or access to the user's normal app profile. Needs
  * `npm run build` first, for dist/main.
  */
 const { app, BrowserWindow, ipcMain, shell } = require('electron');
@@ -14,7 +15,7 @@ const path = require('node:path');
 const { guardDocumentPreviewFrames } = require('../../dist/main/main/document-preview-guard.js');
 const { createServerFrameAccess } = require('../../dist/main/main/server-frame-access.js');
 const { mainWindowWebPreferences } = require('../../dist/main/main/main-window-preferences.js');
-const { serverTokenListener } = require('../../dist/main/main/server-token-listener.js');
+const { requireDirectRoute, serverTokenListener } = require('../../dist/main/main/server-token-listener.js');
 const { IPC } = require('../../dist/main/shared/ipc-channels.js');
 
 const serverPort = process.env.PREVIEW_HOST_SERVER_PORT;
@@ -22,7 +23,7 @@ const token = process.env.PREVIEW_HOST_TOKEN;
 const windowProof = process.env.PREVIEW_HOST_WINDOW_PROOF;
 
 /* What the spec reads back through electronApp.evaluate (HostRecord in document-preview-electron.ts). */
-globalThis.previewHost = { navigations: [], initiated: [], openedExternally: [], windowsCreated: 0, framesCreated: [], listenerCalls: [] };
+globalThis.previewHost = { navigations: [], initiated: [], openedExternally: [], windowsCreated: 0, framesCreated: [], listenerCalls: [], routeGate: false, proxyRefusals: 0 };
 
 /* Stands in for the OS browser, so the spec sees anything sent there. */
 const recordExternalOpen = async (url) => { globalThis.previewHost.openedExternally.push(url); };
@@ -58,6 +59,11 @@ app.whenReady().then(async () => {
     globalThis.previewHost.initiated.push({ url: event.url, initiator });
   });
 
+  const routeGate = requireDirectRoute(
+    () => Number(serverPort),
+    (url) => win.webContents.session.resolveProxy(url),
+    () => { globalThis.previewHost.proxyRefusals += 1; },
+  );
   const addServerToken = serverTokenListener({
     access,
     serverPort: () => Number(serverPort),
@@ -65,7 +71,8 @@ app.whenReady().then(async () => {
     windowProof: () => windowProof,
     mainWindow: () => (win.isDestroyed() ? null : win.webContents),
     viteDevPort: null,
-    gate: () => false,
+    viteProxyPort: null,
+    gate: (details, settle) => (globalThis.previewHost.routeGate ? routeGate(details, settle) : false),
   });
   win.webContents.session.webRequest.onBeforeSendHeaders(
     { urls: ['http://127.0.0.1/*', 'http://localhost/*', 'http://*.localhost/*', 'http://0.0.0.0/*', 'http://[::ffff:7f00:1]/*'] },

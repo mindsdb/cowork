@@ -174,19 +174,15 @@ export function ArtifactViewerHeader({
     // Three columns, 1fr auto 1fr (artifactWorkspace.css): the address pill
     // in the true centre, the title and the actions on either side.
     <div
-      className="artifact-viewer-topbar is-centered"
+      className="artifact-viewer-topbar is-centered bg-surface"
       // Full screen on a Mac, the window's buttons are drawn over this
       // corner (artifactWorkspace.css), as over a full screen doc's header.
       data-corner={corner !== undefined
         ? (corner || undefined)
         : (layout?.maximized && host.isElectron && host.isMac() ? 'window' : undefined)}
-      style={{
-      flex: '0 0 auto',
-      borderBottom: '1px solid var(--line)',
-      background: 'var(--surface)',
-    }}>
+      style={{ flex: '0 0 auto', borderBottom: '1px solid var(--line)' }}>
       {/* Left — artifact title. */}
-      <div className="artifact-viewer-title-zone" style={{ minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: 'flex-start' }}>
+      <div className="artifact-viewer-title-zone min-w-0 flex items-center justify-start">
         {onRename ? (
           <>
             {/* The dialog's name stays the artifact's name, not "Rename …". */}
@@ -205,13 +201,8 @@ export function ArtifactViewerHeader({
         ) : (
           <div
             id={titleId}
-            className="s-h3"
+            className="s-h3 text-ink overflow-hidden text-ellipsis whitespace-nowrap min-w-0 pr-3"
             title={title}
-            style={{
-              color: 'var(--ink)',
-              overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-              minWidth: 0, paddingRight: 12,
-            }}
           >{title}</div>
         )}
         {/* The owner's name, "Another member" or "Unknown owner" (ENG-2979,
@@ -225,7 +216,7 @@ export function ArtifactViewerHeader({
       {/* Middle — the artifact's address, with copy and open-in-a-tab. ↗ is
           never a button that opens nothing, nor a tab that would save a file
           instead of showing it. */}
-      <div className="artifact-viewer-mode-zone" style={{ minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+      <div className="artifact-viewer-mode-zone min-w-0 flex items-center justify-center gap-2">
         {shownAddress && (
           <ArtifactAddressPill
             kind={shownAddress.kind}
@@ -247,7 +238,7 @@ export function ArtifactViewerHeader({
 
       {/* Right — preview errors, reporting, publishing, more actions, and close. Stats is
           a layer toggle on the revision line (ENG-4455). */}
-      <div className="artifact-viewer-action-zone" style={{ display: 'flex', flexWrap: 'nowrap', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
+      <div className="artifact-viewer-action-zone flex flex-nowrap items-center justify-end gap-1.5">
         {artifact?.projectId && artifactIdentity(artifact) && (
           <ReportContentButton key={`${artifact.projectId}:${artifactIdentity(artifact)}:${workspace?.currentRevision?.id ?? ''}:${artifact.mtime ?? ''}`}
             trigger={IconButton} artifactTarget={{ projectId: String(artifact.projectId), artifactId: artifactIdentity(artifact) }} />
@@ -289,7 +280,7 @@ export function ArtifactViewerHeader({
           </Tooltip>
         )}
         {!host.isWeb && (
-          <div style={{ display: 'inline-flex', alignItems: 'center' }}>
+          <div className="inline-flex items-center">
             <Button
               size="sm"
               disabled={openDisabled}

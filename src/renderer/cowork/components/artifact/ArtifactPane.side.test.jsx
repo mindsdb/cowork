@@ -195,22 +195,4 @@ describe('ArtifactPane in the chat column', () => {
     renderSide({ onToggleExpand: vi.fn() });
     expect(screen.getByTestId('header')).toHaveAttribute('data-corner', '');
   });
-
-  // The shell floats its open-sidebar button over the main column's corner:
-  // the header starts past it, from where the pane itself starts.
-  it('says where it starts in the window', () => {
-    let observed;
-    vi.stubGlobal('ResizeObserver', class {
-      constructor(cb) { observed = cb; }
-      observe() {}
-      disconnect() {}
-    });
-    try {
-      renderSide({ expanded: true });
-      const pane = screen.getByRole('region', { name: CARD.title });
-      vi.spyOn(pane, 'getBoundingClientRect').mockReturnValue({ left: 20.4 });
-      act(() => observed([{ target: pane }]));
-      expect(pane.style.getPropertyValue('--doc-left')).toBe('20px');
-    } finally { vi.unstubAllGlobals(); }
-  });
 });

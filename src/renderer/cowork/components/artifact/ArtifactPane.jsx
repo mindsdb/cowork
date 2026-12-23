@@ -450,9 +450,8 @@ export function ArtifactPane({
   // resolver or can't reach the chat that created the artifact.
   const repairConversationId = useMemo(
     () => conversationId || (workspace.supported ? allocateConversationId() : ''),
-    // Hosts key the pane per artifact, so another artifact gets its own here by
-    // mounting anew; `artifact?.id` only covers a host that swaps it in place.
-    [artifact?.id, workspace.supported, conversationId],
+    // Another artifact gets its own by mounting anew: hosts key the pane per artifact.
+    [workspace.supported, conversationId],
   );
   // Both are per repair.
   const repairKey = `${workspace.repair?.id}:${artifact?.id}`;
@@ -708,27 +707,29 @@ export function ArtifactPane({
   // The Comments layer drives the comments chrome. Turned on (or restored on
   // open, once comments are available) it opens with the inbox and markers;
   // turned off it leaves comment mode and closes the inbox.
-  useEffect(() => {
-    if (layers.comments && commentsEnabled) {
+  const commentsActive = !!layers.comments && commentsEnabled;
+  const [commentsActiveSeen, setCommentsActiveSeen] = useState(false);
+  if (commentsActiveSeen !== commentsActive) {
+    setCommentsActiveSeen(commentsActive);
+    setCommentsOpen(commentsActive);
+    if (commentsActive) {
       setFeedbackNotice('');
       setMarkersShown(true);
-      setCommentsOpen(true);
       setSidePanel('comments');
-      if (commentModeOnOpenRef.current) {
-        commentModeOnOpenRef.current = false;
-        enterCommentModeWhenReady?.();
-      }
-      return;
+    } else {
+      setSidePanel((current) => (current === 'comments' ? null : current));
+      setTextSelection(null);
+      setDraftAnchor(null);
+      setPickIgnored(false);
+      setExpandedCommentId(null);
     }
+  }
+  useEffect(() => {
+    const enter = commentsActive && commentModeOnOpenRef.current;
     commentModeOnOpenRef.current = false;
-    exitCommentMode();
-    setCommentsOpen(false);
-    setSidePanel((current) => (current === 'comments' ? null : current));
-    setTextSelection(null);
-    setDraftAnchor(null);
-    setPickIgnored(false);
-    setExpandedCommentId(null);
-  }, [layers.comments, commentsEnabled, exitCommentMode, enterCommentModeWhenReady]);
+    if (enter) enterCommentModeWhenReady?.();
+    else if (!commentsActive) exitCommentMode();
+  }, [commentsActive, exitCommentMode, enterCommentModeWhenReady]);
   // A viewer places no comments (ENG-5283). Comment mode can be on before the
   // list says so, or before a write is refused, so it goes off once it does.
   const commentsReadOnly = comments.capabilities?.canComment === false;
@@ -978,15 +979,16 @@ export function ArtifactPane({
   const stats = useArtifactStats(artifact, { enabled: statsOpen });
   // The Stats layer drives the docked slot. It turns off when Stats stops
   // being available, so Stats does not come back and report itself unasked.
+  const statsActive = !!layers.stats && statsAvailable;
+  const [statsActiveSeen, setStatsActiveSeen] = useState(false);
+  if (statsActiveSeen !== statsActive) {
+    setStatsActiveSeen(statsActive);
+    setSidePanel((current) => (statsActive ? 'stats' : current === 'stats' ? null : current));
+  }
   useEffect(() => {
-    if (layers.stats && statsAvailable) {
-      exitCommentMode();
-      setSidePanel('stats');
-      return;
-    }
-    setSidePanel((current) => (current === 'stats' ? null : current));
-    if (layers.stats) setLayer('stats', false);
-  }, [layers.stats, statsAvailable, exitCommentMode, setLayer]);
+    if (statsActive) exitCommentMode();
+    else if (layers.stats) setLayer('stats', false);
+  }, [layers.stats, statsActive, exitCommentMode, setLayer]);
   // One event each time Stats opens, after its first successful load.
   const statsIdentity = artifactIdentity(artifact) || artifact?.id || '';
   const statsTrackedRef = useRef(null);
@@ -1048,25 +1050,31 @@ export function ArtifactPane({
   //     pointed at the artifact's backend port (read lazily from
   //     metadata.json on every request, so a restarted backend on a
   //     new port keeps working).
-  useEffect(() => {
-    if (!artifact) return;
-    if (!hasPreviewSource) {
-      setPreviewUrl('');
-      setTextPreview(null);
-      setErr(disabledReason || t('viewer.noLocalPath'));
-      return;
-    }
-    setLoading(true);
-    setErr('');
+  const loadKey = `${artifact?.path}\n${artifact?.mtime}\n${actionPath}\n${hasPreviewSource}\n${disabledReason}\n${draftPreviewUrl}\n${isText}\n${textExt}\n${isImage}\n${liveAppView}\n${showDocumentPreview}\n${reloadNonce}\n${draftLinkEnabled}\n${orgMode}\n${publishedFrameAddress}`;
+  // What the previous load showed goes as soon as an input changes; the
+  // effect below then starts the next one.
+  const [loadKeySeen, setLoadKeySeen] = useState('');
+  if (loadKeySeen !== loadKey) {
+    setLoadKeySeen(loadKey);
     setPreviewUrl('');
-    setPreviewDoc('');
-    setPreviewKind('');
-    setPreviewFrameName(undefined);
-    setBackendPort(null);
     setTextPreview(null);
-    setDraftLinkExpired(false);
-    setPublishedFailure(null);
-    setPublishedSessionEnded(false);
+    if (hasPreviewSource) {
+      // An image, a live app and a document load themselves.
+      setLoading(isText || !(isImage || liveAppView || showDocumentPreview));
+      setErr('');
+      setPreviewDoc('');
+      setPreviewKind('');
+      setPreviewFrameName(undefined);
+      setBackendPort(null);
+      setDraftLinkExpired(false);
+      setPublishedFailure(null);
+      setPublishedSessionEnded(false);
+    } else {
+      setErr(disabledReason || t('viewer.noLocalPath'));
+    }
+  }
+  useEffect(() => {
+    if (!artifact || !hasPreviewSource) return;
     publishedDeadlineRef.current = 0;
     let cancelled = false;
     const withCommentLayer = commentLayerRequestedRef.current;
@@ -1102,20 +1110,17 @@ export function ArtifactPane({
     if (isImage) {
       // The `imageSrc` hook above does its own fetch keyed on `imageUrl`;
       // nothing to mount server-side for a plain image file.
-      setLoading(false);
       return () => { cancelled = true; };
     }
     if (liveAppView) {
       // Nothing to mount here: LiveAppPanel shows a running app from its own
       // address, or the notice, never the serve route's backend-less copy.
-      setLoading(false);
       return () => { cancelled = true; };
     }
     if (showDocumentPreview) {
       /* DocumentPreview fetches the file and renders it in its own frame. No
          preview URL or document is set and iframeRef stays unattached, so
          usePreviewDiagnostics and the comment bridge never see that frame. */
-      setLoading(false);
       return () => { cancelled = true; };
     }
     // Cache-buster for the iframe so a content change (or just reopening /
@@ -1193,7 +1198,7 @@ export function ArtifactPane({
       clearTimeout(expiry);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [artifact?.path, artifact?.mtime, actionPath, hasPreviewSource, disabledReason, draftPreviewUrl, isText, textExt, isImage, liveAppView, showDocumentPreview, reloadNonce, draftLinkEnabled, orgMode, publishedFrameAddress]);
+  }, [loadKey]);
 
   // A change of a published app's access needs another kind of credential
   // (a link key or a token), so the frame loads again. The access loading
@@ -1775,18 +1780,6 @@ export function ArtifactPane({
     countInChat: (prompt) => countUserPrompts(chatMessages, prompt),
     copies: deckCopies,
   });
-  // Where the pane starts in the window, for a header that clears what the
-  // shell draws in the window's corner (artifactPane.css, data-corner='main').
-  const rootRef = useRef(/** @type {HTMLDivElement | null} */ (null));
-  useEffect(() => {
-    const root = rootRef.current;
-    if (!side || !root || typeof ResizeObserver === 'undefined') return undefined;
-    const ro = new ResizeObserver(() => {
-      root.style.setProperty('--doc-left', `${Math.round(root.getBoundingClientRect().left)}px`);
-    });
-    ro.observe(root);
-    return () => ro.disconnect();
-  }, [side]);
   if (!artifact) return null;
 
   // The bar's "Open in chat" after it handed a message to a chat. In a chat,
@@ -2053,7 +2046,7 @@ export function ArtifactPane({
       pressed: statsOpen,
       onSelect: () => toggleStats(!statsOpen),
     },
-  ].filter(Boolean);
+  ];
   // The address pill: where this artifact can be opened. A published page or
   // a running live app has its own address; a draft has the address the
   // browser-tab action opens, or none until a signed link is minted.
@@ -2222,7 +2215,6 @@ export function ArtifactPane({
 
   return (
     <div
-      ref={rootRef}
       className={`artifact-pane${side ? ' artifact-pane--side' : ''}`}
       role={side ? 'region' : undefined}
       aria-label={side ? title : undefined}

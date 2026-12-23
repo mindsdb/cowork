@@ -171,9 +171,9 @@ describe('shell CSP', () => {
     expect(schemeSources(directive(desktopPage, 'img-src'))).toEqual(['data:', 'blob:']);
   });
 
-  it.each(['frame-src', 'child-src'])('lets the desktop shell frame only its loopback server in %s', (name) => {
+  it.each(['frame-src', 'child-src'])('lets the desktop shell frame only its loopback server and preview listener hosts in %s', (name) => {
     expect(schemeSources(directive(desktopPage, name))).toEqual([]);
-    expect(directive(desktopPage, name)).toEqual(['http://127.0.0.1:*', 'http://localhost:*']);
+    expect(directive(desktopPage, name)).toEqual(['http://127.0.0.1:*', 'http://localhost:*', 'http://*.localhost:*']);
   });
 
   it('lets the desktop shell open the realtime WebSocket to its own server', () => {

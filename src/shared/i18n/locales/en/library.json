@@ -104,12 +104,14 @@
     "verifyFailed": "Could not verify permission to replace this shared skill. Try again.",
     "sharingKept": "Saved over the existing skill. Who can use it didn't change: set it on the skill's page.",
     "saveFailed": "Could not save skill.",
-    "saved": "Saved",
-    "draft": "Draft · not saved",
-    "download": "Download skill",
+    "saved": "Skill · saved",
+    "draft": "Skill draft · not saved",
+    "download": "Download",
     "saving": "Saving…",
     "readOnly": "Read only",
-    "save": "Save skill"
+    "save": "Save skill",
+    "downloadFile": "Download {filename}",
+    "preview": "Preview skill: {name}"
   },
   "skillDetail": {
     "you": "You",

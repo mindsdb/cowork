@@ -10,18 +10,9 @@
   container-type: inline-size;
   container-name: artifact-pane;
 }
-/* Expanded to the main column's edge, with no chat beside it to rule off:
-   clear the shell's open-sidebar button, as an expanded doc does
-   (docPane.css). While the sidebar is folded away the row lifts onto the line
-   of an expanded doc's; what leaves the top padding goes to the bottom, so
-   the header keeps its height. */
+/* Expanded to the main column's edge, with no chat beside it to rule off, as
+   an expanded doc (docPane.css). */
 .artifact-pane--side:has(> .artifact-viewer-topbar[data-corner='main']) { border-left-color: transparent; }
-.artifact-pane--side .artifact-viewer-topbar[data-corner='main'] {
-  --row-lift: min(3.5px, var(--titlebar-safe-left, 0px));
-  padding-top: calc(10px - var(--row-lift));
-  padding-bottom: calc(10px + var(--row-lift));
-  padding-left: max(12px, calc(var(--titlebar-safe-left, 0px) - var(--doc-left, 0px)));
-}
 /* Filling the window on a Mac, the header is the window's title bar: its bare
    stretches drag the window, as a doc's do. */
 .artifact-pane--side .artifact-viewer-topbar[data-corner='window'] { -webkit-app-region: drag; }
