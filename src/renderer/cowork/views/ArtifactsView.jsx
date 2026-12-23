@@ -413,15 +413,11 @@ function ArtifactBubble({ artifact, projects = [], onOpenViewer, onOpenComments,
         <span className="inline-flex shrink-0 text-ink-4">{Ico.folder(14)}</span>
         {canOpenProject ? (
           <Tooltip content={t('artifactsView.openProject', { project: projectLabel(projectMatch) })}>
-            <button
-              type="button"
+            <Button variant="quiet-link" size="xxs"
               onMouseDown={(e) => e.stopPropagation()}
               onClick={(e) => { e.stopPropagation(); onOpenProject(projectMatch); }}
               onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); onOpenProject(projectMatch); } }}
-              className="overflow-hidden text-ellipsis whitespace-nowrap" style={{ all: 'unset', cursor: 'pointer', fontFamily: 'var(--font-body)', fontSize: 'var(--text-sm)', color: 'var(--ink-3)', minWidth: 0, flex: '0 1 auto', transition: 'color var(--dur-hover) ease' }}
-              onMouseOver={(e) => { e.currentTarget.style.color = 'var(--accent)'; e.currentTarget.style.textDecoration = 'underline'; e.currentTarget.style.textUnderlineOffset = '2px'; }}
-              onMouseOut={(e) => { e.currentTarget.style.color = 'var(--ink-3)'; e.currentTarget.style.textDecoration = 'none'; }}
-            >{projectDisplay}</button>
+            >{projectDisplay}</Button>
           </Tooltip>
         ) : (
           <span title={projectDisplay} className="font-[family-name:var(--font-body)] text-sm text-ink-3 min-w-0 flex-[0_1_auto] overflow-hidden text-ellipsis whitespace-nowrap">{projectDisplay}</span>

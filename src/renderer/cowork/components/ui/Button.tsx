@@ -18,6 +18,7 @@
 //   primary       accent, prominent       (filled accent — the main CTA)
 //   link          inline text action, inherits the surrounding type by default
 //   quiet-link    truncated card title or compact secondary link (xxs)
+//   disclosure    inline expand/collapse trigger (sm metadata, lg heading)
 //   menu-item     full-width menu action
 //   meta-pill     compact composer picker
 //   send          composer action slot
@@ -49,7 +50,7 @@ const FIXED = {
   'mobile-section': 'mshell-accordion__head',
 } as const;
 
-export type ButtonVariant = keyof typeof FIXED | 'quiet-link' | 'default' | 'primary' | 'subtle' | 'link' | 'tinted' | 'danger' | 'danger-solid';
+export type ButtonVariant = keyof typeof FIXED | 'disclosure' | 'quiet-link' | 'default' | 'primary' | 'subtle' | 'link' | 'tinted' | 'danger' | 'danger-solid';
 export type ButtonSize = 'xxs' | 'xs' | 'sm' | 'md' | 'lg' | 'xl';
 
 // Extend Base UI's Button props (which include `render`, native button attrs,
@@ -65,7 +66,7 @@ export interface ButtonProps
   className?: string;
 }
 
-const VARIANTS = new Set<ButtonVariant>(['quiet-link', 'default', 'primary', 'subtle', 'link', 'tinted', 'danger', 'danger-solid']);
+const VARIANTS = new Set<ButtonVariant>(['disclosure', 'quiet-link', 'default', 'primary', 'subtle', 'link', 'tinted', 'danger', 'danger-solid']);
 const SIZES = new Set<ButtonSize>(['xxs', 'xs', 'sm', 'md', 'lg', 'xl']);
 
 const Button = forwardRef<ComponentRef<typeof BaseButton>, ButtonProps>(function Button({

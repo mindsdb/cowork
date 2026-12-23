@@ -19,6 +19,7 @@
 // and auto-collapses when the turn finishes — the finished header is a
 // calm one-liner the user can reopen on demand.
 
+import Button from '../ui/Button';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
 import Ico from '../Icons';
@@ -139,16 +140,10 @@ export function ThinkingBlock({
   return (
     <div className="w-full">
       <Tooltip content={isExpanded ? t('thinking.hide') : t('thinking.show')}>
-        <button
-          type="button"
+        <Button variant="disclosure"
           onClick={toggleExpanded}
           aria-expanded={isExpanded}
-          className={clsx(
-            // Only as wide as its label, so hovering empty space beside it does
-            // nothing.
-            'group flex w-fit max-w-full cursor-pointer items-center gap-1 rounded-md py-1 text-left',
-            'border-0 bg-transparent'
-          )}
+          className="group thinking-toggle w-fit max-w-full"
         >
           {isActive ? (
             <WorkingIndicator
@@ -191,7 +186,7 @@ export function ThinkingBlock({
               {t('thinking.timedOutBadge', { count: timedOutCount })}
             </span>
           )}
-        </button>
+        </Button>
       </Tooltip>
 
       {stepsMounted && (hasSteps || (isActive && currentThought?.text)) && (

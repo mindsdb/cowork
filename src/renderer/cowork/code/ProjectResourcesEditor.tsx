@@ -252,14 +252,14 @@ export function ProjectResourcesEditor({
         </div>
       ) : (
         <div className="code-project-choices">
-          <button type="button" className="code-project-choice" disabled={disabled || adding} onClick={() => void addFromComputer()}>
+          <Button variant="default" block className="code-project-choice" disabled={disabled || adding} onClick={() => void addFromComputer()}>
             <span className="code-project-choice__icon" aria-hidden="true">{Ico.folder(16)}</span>
             <span><strong>{adding ? t('projectResources.adding') : t('projectResources.chooseFolder')}</strong><small>{t('projectResources.runsOnThisComputer')}</small></span>
-          </button>
-          <button ref={repositoryTrigger} type="button" className="code-project-choice" disabled={disabled} aria-expanded={repositoryOpen} onClick={() => setRepositoryOpen((value) => !value)}>
+          </Button>
+          <Button variant="default" block ref={repositoryTrigger} className="code-project-choice" disabled={disabled} aria-expanded={repositoryOpen} onClick={() => setRepositoryOpen((value) => !value)}>
             <span className="code-project-choice__icon" aria-hidden="true">{Ico.code(16)}</span>
             <span><strong>{t('projectResources.cloneRepository')}</strong><small>{t('projectResources.runsOnAnyComputer')}</small></span>
-          </button>
+          </Button>
         </div>
       )}
 

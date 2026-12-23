@@ -100,6 +100,7 @@
 //     hatch for typing a model id we don't list, so a search with no
 //     matches must not hide it.
 
+import Button from './ui/Button';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Popover } from '@base-ui/react/popover';
 import { ChevronRight, Check, Split } from 'lucide-react';
@@ -419,22 +420,20 @@ function EffortFooter({
             </p>
             <div className="pb-1">
               {effortOptions.map((lvl) => (
-                <button
+                <Button variant="menu-item"
                   key={lvl}
-                  type="button"
-                  onClick={() => { onPick(lvl); cancelClose(); setFlyoutOpen(false); }}
-                  className="grid grid-cols-[16px_1fr_auto] items-center gap-1.5 w-[calc(100%-8px)] mx-1 px-2.5 py-2 rounded-md appearance-none border-0 bg-transparent font-body text-13 text-ink-2 cursor-pointer select-none outline-none box-border hover:bg-surface-2"
+                  onClick={() => { onPick(lvl); cancelClose(); setFlyoutOpen(false); }} className="effort-option"
                 >
-                  <span className="inline-flex justify-center text-accent">
+                  <span className="inline-flex w-4 shrink-0 justify-center text-accent">
                     {lvl === resolvedEffort && CHECK}
                   </span>
-                  <span className="min-w-0 truncate text-left">{effortLabel(t, lvl)}</span>
+                  <span className="min-w-0 flex-1 truncate text-left">{effortLabel(t, lvl)}</span>
                   {lvl === defaultEffort && (
                     <span className="shrink-0 rounded-full border border-line px-2 py-px text-xs leading-snug text-ink-4 select-none">
                       {t('effort.default')}
                     </span>
                   )}
-                </button>
+                </Button>
               ))}
             </div>
           </Popover.Popup>

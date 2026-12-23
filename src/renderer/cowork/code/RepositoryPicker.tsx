@@ -33,14 +33,14 @@ function RepositoryResults({ connectionName, query, existing, disabled, onChoose
       {matching.map((repository) => {
         const added = existing.includes(repositoryKey(repository.clone_url));
         return <li key={repository.clone_url}>
-          <button type="button" disabled={disabled || added} onClick={() => onChoose(repository)}>
+          <Button variant="menu-item" disabled={disabled || added} onClick={() => onChoose(repository)}>
             <span aria-hidden="true">{Ico.code(14)}</span>
             <span className="code-repository-picker__identity">
               <strong>{repository.full_name}</strong>
               <small>{repository.private ? t('repositoryPicker.private') : t('repositoryPicker.public')}{repository.archived ? t('repositoryPicker.archivedSuffix') : ''}</small>
             </span>
             <span className="code-repository-picker__action">{added ? t('repositoryPicker.added') : t('repositoryPicker.add')}</span>
-          </button>
+          </Button>
         </li>;
       })}
     </ul>

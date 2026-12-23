@@ -394,9 +394,8 @@ export default function ChannelsView() {
               const st = statusByType[p.channel_type];
               const isSelected = p.channel_type === selected?.channel_type;
               return (
-                <button
+                <Button variant="menu-item"
                   key={p.channel_type}
-                  type="button"
                   className={`channels-list-item${isSelected ? ' is-active' : ''}`}
                   aria-current={isSelected || undefined}
                   onClick={() => setSelectedType(p.channel_type)}
@@ -411,7 +410,7 @@ export default function ChannelsView() {
                     configured={st?.configured}
                     orgReady={p.org_ready !== false}
                   />
-                </button>
+                </Button>
               );
             })}
           </nav>

@@ -780,16 +780,11 @@ function SettingsNav({ section, onSectionChange, serverOnline = true, items = []
         return (
           <Fragment key={item.id}>
           {showGroup && <div className="section-label mt-3 first:mt-0 px-2.5 pb-1">{t(`nav.groups.${item.group}`)}</div>}
-          <button
-            type="button"
+          <Button variant="menu-item"
             onClick={disabled ? undefined : () => onSectionChange?.(item.id)}
             aria-current={active ? 'page' : undefined}
             aria-disabled={disabled ? 'true' : undefined}
-            className={`w-full flex items-center gap-2 py-2 px-2.5 rounded-lg border-0 text-13 [font-family:inherit] text-left [transition:background_var(--dur-hover)_ease,color_var(--dur-hover)_ease] ${active
-              ? 'bg-surface-2 text-ink font-semibold'
-              : 'bg-transparent text-ink-3 font-normal hover:bg-surface-2 hover:text-ink'} ${disabled
-              ? 'opacity-35 pointer-events-none cursor-default'
-              : 'cursor-pointer'}`}
+            className="settings-nav-item"
           >
             {icon && (
               <span aria-hidden="true" className="inline-flex shrink-0 text-[color:inherit]">
@@ -797,7 +792,7 @@ function SettingsNav({ section, onSectionChange, serverOnline = true, items = []
               </span>
             )}
             <span>{t(`nav.items.${item.id}`)}</span>
-          </button>
+          </Button>
           </Fragment>
         );
       })}
@@ -2989,14 +2984,12 @@ export default function SettingsView({
     return (
       <SettingsLayoutContext.Provider value={{ mobile: true }}>
         <header className="settings-mobile__top">
-          <button
-            type="button"
-            className="settings-mobile__back"
+          <Button variant="subtle" size="lg" icon className="mobile-header-icon"
             aria-label={inDetail ? t('mobile.back') : t('mobile.close')}
             onClick={() => (inDetail ? onSectionChange?.(null) : onClose?.())}
           >
             {Ico.chevLeft(20)}
-          </button>
+          </Button>
           <div className="settings-mobile__title" id="settings-mobile-title">
             {activeItem ? labelFor(activeItem) : t('nav.title')}
           </div>

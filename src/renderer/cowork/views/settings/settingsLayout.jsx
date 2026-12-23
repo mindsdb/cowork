@@ -1,3 +1,4 @@
+import Button from '../../components/ui/Button';
 import { useContext, createContext, Children, useState } from 'react';
 import Ico from '../../components/Icons';
 import { ToggleGroup } from '../../components/ui/ToggleGroup';
@@ -19,17 +20,15 @@ export function SettingsGroup({ title, description = null, children, collapsible
   const [collapsed, setCollapsed] = useState(collapsible && defaultCollapsed);
   const headingClass = 'section-label m-0';
   const heading = collapsible ? (
-    <button
-      type="button"
+    <Button variant="disclosure"
       onClick={() => setCollapsed((current) => !current)}
       aria-expanded={!collapsed}
-      className="inline-flex items-center gap-1 border-0 bg-transparent p-0 cursor-pointer text-inherit"
     >
       <span className={`inline-flex shrink-0 text-ink-4 transition-transform ${collapsed ? '' : 'rotate-90'}`} aria-hidden="true">
         {Ico.chevRight(12)}
       </span>
       {title}
-    </button>
+    </Button>
   ) : title;
   if (mobile) {
     return (

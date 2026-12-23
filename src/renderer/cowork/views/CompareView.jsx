@@ -1390,12 +1390,10 @@ function SidePane({ label, name, side, task, turns, usage, usageOpen, onToggleUs
             </span>
           </span>
           {cost && (
-            <button
-              type="button"
+            <Button variant="disclosure" size="sm"
               onClick={onToggleUsage}
               aria-expanded={!!usageOpen}
-              aria-label={t('compare.costToggle', { side: label.toUpperCase(), cost: cost.text, open: usageOpen ? 'yes' : 'no' })}
-              className="flex-shrink-0 inline-flex items-center gap-1 border-0 bg-transparent p-0 font-body text-sm text-ink-3 cursor-pointer hover:text-ink"
+              aria-label={t('compare.costToggle', { side: label.toUpperCase(), cost: cost.text, open: usageOpen ? 'yes' : 'no' })} className="shrink-0"
             >
               <span className="font-semibold text-ink tabular-nums">{cost.text}</span>
               <span>{t('compare.total')}</span>
@@ -1405,7 +1403,7 @@ function SidePane({ label, name, side, task, turns, usage, usageOpen, onToggleUs
                 aria-hidden="true"
                 className={`transition-transform ${usageOpen ? 'rotate-180' : ''}`}
               />
-            </button>
+            </Button>
           )}
           {included && <span className="flex-shrink-0 text-sm text-ink-3">{t('compare.includedInPlan')}</span>}
         </div>

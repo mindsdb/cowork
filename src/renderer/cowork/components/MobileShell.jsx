@@ -115,7 +115,7 @@ function AccordionRow({ open, label, count, onToggle, children }) {
 
 function ListRow({ primary, secondary, onClick, badge }) {
   return (
-    <button type="button" className="mshell-row" onClick={onClick}>
+    <Button variant="menu-item" className="mshell-row" onClick={onClick}>
       <span className="mshell-row__text">
         <span className="mshell-row__primary">{primary}</span>
         {secondary && <span className="mshell-row__secondary">{secondary}</span>}
@@ -124,7 +124,7 @@ function ListRow({ primary, secondary, onClick, badge }) {
         <Badge variant="muted" className="min-w-[22px] justify-center font-semibold">{badge}</Badge>
       )}
       <span className="mshell-row__chev">{Ico.chevronRight(14)}</span>
-    </button>
+    </Button>
   );
 }
 
@@ -323,9 +323,9 @@ export default function MobileShell({
         {/* Top-bar "+" removed — the FAB is now the universal create
             entry, so two affordances would just duplicate each other. */}
         {onShowBrowser && (
-          <button type="button" className="mshell__header-action mshell__browser" aria-label={t('shortcuts.showBrowser')} onClick={onShowBrowser}>
+          <Button variant="subtle" size="lg" icon className="mobile-header-icon mshell__browser" aria-label={t('shortcuts.showBrowser')} onClick={onShowBrowser}>
             {Ico.globe(16)}
-          </button>
+          </Button>
         )}
         {callShortcut && !fabCall && (
           <button
@@ -364,8 +364,7 @@ export default function MobileShell({
             aria-hidden="true"
           />
           <div className={`mshell__fab-menu ${fabMenuOpen ? 'is-open' : ''}`} role="menu" /* ds-ignore: speed-dial that grows out of the FAB, with its own scrim and two-line rows */>
-            <button
-              type="button"
+            <Button variant="menu-item"
               role="menuitem"
               className="mshell__fab-menu-item"
               onClick={() => {
@@ -381,9 +380,8 @@ export default function MobileShell({
                   <span className="mshell__fab-menu-secondary">{t('mobile.inProject', { project: fabProject.name })}</span>
                 )}
               </span>
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button variant="menu-item"
               role="menuitem"
               className="mshell__fab-menu-item"
               onClick={() => {
@@ -395,7 +393,7 @@ export default function MobileShell({
               <span className="mshell__fab-menu-text">
                 <span className="mshell__fab-menu-primary">{t('mobile.newProject')}</span>
               </span>
-            </button>
+            </Button>
           </div>
           <button
             type="button"
@@ -441,9 +439,8 @@ export default function MobileShell({
               square border-bottom (matching the section rows) — a border on
               the rounded row button itself curved oddly at the corners. */}
           <div className="mshell-accordion">
-            <button
-              type="button"
-              className={`mshell-row mshell-row--top ${route === 'home' || route === 'task' ? 'is-active' : ''}`}
+            <Button variant="menu-item"
+              className={`mshell-row ${route === 'home' || route === 'task' ? 'is-active' : ''}`}
               onClick={() => handleNavigate('home')}
             >
               <span className="mshell-row__text">
@@ -451,7 +448,7 @@ export default function MobileShell({
                 <span className="mshell-row__secondary">{t('mobile.chatSubtitle')}</span>
               </span>
               <span className="mshell-row__chev">{Ico.chevronRight(14)}</span>
-            </button>
+            </Button>
             {/* The newest chats, under Chat: a Recents line with See all at
                 its end, then the chats on a guide line. See all opens every
                 chat here, so the drawer needs no Tasks section. */}
@@ -470,14 +467,13 @@ export default function MobileShell({
                 </div>
                 <div className="mshell-recent-chats">
                   {(allChats ? tasksList : tasksList.slice(0, RECENT_CHATS)).map((task) => (
-                    <button
+                    <Button variant="menu-item"
                       key={task.id}
-                      type="button"
                       className={`mshell-recent-chat${route === 'task' && currentTask?.id === task.id ? ' is-active' : ''}`}
                       onClick={() => handleTaskTap(task.id)}
                     >
                       {task.title || t('mobile.untitledTask')}
-                    </button>
+                    </Button>
                   ))}
                 </div>
               </div>
@@ -628,9 +624,9 @@ export default function MobileShell({
             <span className="mshell__drawer-account" title={accountUser.email || ''}>
               {accountUser.email || accountUser.name || t('mobile.signedIn')}
             </span>
-            <button type="button" className="mshell__logout" onClick={() => setLogoutOpen(true)}>
+            <Button variant="danger" size="lg" className="shrink-0" onClick={() => setLogoutOpen(true)}>
               {t('mobile.logOut')}
-            </button>
+            </Button>
           </div>
         )}
       </aside>

@@ -51,18 +51,17 @@ function Meta({ entry }) {
 function Row({ entry, onOpen, highlighted = false }) {
   const english = useEnglish();
   return (
-    <button
-      type="button"
+    <Button variant="menu-item"
       data-entry-id={entry.id}
       onClick={onOpen}
-      className={`w-full flex items-center gap-3 p-2 rounded-lg border-0 text-left cursor-pointer font-[inherit] ${highlighted ? 'bg-[var(--surface-raised)]' : 'bg-transparent'} hover:bg-[var(--surface-raised)]`}
+      className={highlighted ? "gallery-entry is-highlighted" : "gallery-entry"}
     >
       <Thumbnail src={entry.thumbnail} className="w-[104px] h-[64px] rounded-md shrink-0" />
       <span className="min-w-0 flex-1 flex flex-col gap-1">
         <span className="text-base font-semibold text-ink leading-snug">{entryText(entry, english).title}</span>
         <Meta entry={entry} />
       </span>
-    </button>
+    </Button>
   );
 }
 

@@ -12,6 +12,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
 import Ico from '../Icons';
 import { Badge } from '../ui';
+import { Switch } from '../ui/Switch';
 import { Modal, ModalBody, ModalHeader, ModalToolbar } from '../ui/Modal';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { CodeBlock } from './CodeBlock';
@@ -379,10 +380,6 @@ function CellView({ cell, index, total, focused = false }) {
   );
 }
 
-// Material-style switch for the "Show code" affordance. Reads as
-// a labelled toggle: the word "Code" with a 32×18 track + 14px
-// thumb to its right. On = accent fill, off = surface-2. Both
-// states inherit theme via CSS variables so dark/light Just Work.
 function CodeToggle({ checked, onChange, isToolCall = false }) {
   const { t } = useTranslation('chat');
   const label = isToolCall ? t('scratchpad.args') : t('scratchpad.code');
@@ -390,30 +387,10 @@ function CodeToggle({ checked, onChange, isToolCall = false }) {
     ? (checked ? t('scratchpad.hideArgs') : t('scratchpad.showArgs'))
     : (checked ? t('scratchpad.hideCode') : t('scratchpad.showCode'));
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={!!checked}
-      aria-label={ariaLabel}
-      onClick={() => onChange?.(!checked)}
-      className="inline-flex items-center gap-2 shrink-0 py-1 px-1.5 bg-transparent border-0 rounded-md cursor-pointer font-[family-name:var(--font-body)] text-sm font-medium text-ink-3 hover:text-ink-2 [transition:color_var(--dur-hover)_ease]"
-    >
+    <label className="inline-flex items-center gap-2 shrink-0 py-1 px-1.5 cursor-pointer font-body text-sm font-medium text-ink-3 hover:text-ink-2">
       <span>{label}</span>
-      <span
-        aria-hidden
-        className="relative inline-block w-8 h-[18px] rounded-full [transition:background_var(--dur-hover)_ease]"
-        style={{
-          background: checked
-            ? 'var(--accent)'
-            : 'color-mix(in srgb, var(--ink) 18%, transparent)',
-        }}
-      >
-        <span
-          className="absolute top-0.5 w-[14px] h-[14px] rounded-full bg-white shadow-[0_1px_2px_rgba(15,16,17,0.18)] [transition:left_var(--dur-hover)_var(--ease-in-out)]"
-          style={{ left: checked ? 16 : 2 }}
-        />
-      </span>
-    </button>
+      <Switch size="sm" checked={!!checked} aria-label={ariaLabel} onCheckedChange={(next) => onChange?.(next)} />
+    </label>
   );
 }
 

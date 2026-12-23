@@ -452,18 +452,15 @@ function MemorySectionList({ heading, files, selected, onSelect, isActive }) {
       {files.length === 0 ? (
         <div className="px-1.5 py-0.5 text-ink-4 text-sm">—</div>
       ) : files.map((file) => (
-        <button
+        <Button variant="menu-item"
           key={file.path}
-          className={`recent-item${selected?.path === file.path ? ' active' : ''} h-auto py-1 px-2.5`}
-          // These three must beat the unlayered `.recent-item` globals rule
-          // (height:26px; padding:0 10px), which wins specificity ties against
-          // Tailwind utilities — so they stay inline. Lets multi-line labels grow.
-          style={{ minHeight: 26 }}
+          className="utility-file"
+          aria-current={selected?.path === file.path || undefined}
           onClick={() => onSelect(file)}
         >
           <span className="text-[var(--primary-700)] inline-flex">{Ico.doc(14)}</span>
           <span className="flex-1 whitespace-normal">{labelCategory(file.category)}</span>
-        </button>
+        </Button>
       ))}
     </div>
   );

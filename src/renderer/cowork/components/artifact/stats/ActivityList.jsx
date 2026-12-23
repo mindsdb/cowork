@@ -8,6 +8,7 @@
 // The open row is the hook's `viewer` (`{ id, data, loading, error }`):
 // opening a row loads that viewer's visits, closing it drops them.
 
+import Button from '../../ui/Button';
 import { useState } from 'react';
 import Ico from '../../Icons';
 import { Select, Tooltip } from '../../ui';
@@ -202,15 +203,11 @@ function ViewerRow({ viewer, open, detail, outline, timing, onToggle, onRetry })
   const hasCompletion = timing && typeof viewer.completion === 'number';
   return (
     <li className="flex flex-col">
-      <button
-        type="button"
+      <Button variant="menu-item"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         onClick={onToggle}
-        className={`flex w-full cursor-pointer items-center gap-2.5 rounded-lg border-0 px-2 py-2
-          text-left font-body transition-colors hover:bg-surface-2 motion-reduce:transition-none
-          focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent
-          ${open ? 'bg-surface-2' : 'bg-transparent'}`}
+        className="activity-toggle"
       >
         <Avatar viewer={viewer} />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -238,7 +235,7 @@ function ViewerRow({ viewer, open, detail, outline, timing, onToggle, onRetry })
         >
           {Ico.chevDown(12)}
         </span>
-      </button>
+      </Button>
       {open && (
         <div id={panelId} role="region" aria-label={viewerName(viewer, t)} className="px-2 pb-3 pt-2">
           <ViewerDetail

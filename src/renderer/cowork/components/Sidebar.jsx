@@ -57,7 +57,7 @@ const shortcut = (key) => `${MOD_LABEL}${key}`;
 function NavItem({ icon, label, tooltip, active, onClick, badge, comingSoon, elementRef }) {
   const { t } = useTranslation('shell');
   const row = (
-    <button
+    <Button variant="menu-item"
       ref={elementRef}
       className={`nav-item${active ? ' active' : ''}`}
       onClick={comingSoon ? undefined : onClick}
@@ -77,7 +77,7 @@ function NavItem({ icon, label, tooltip, active, onClick, badge, comingSoon, ele
       {comingSoon && (
         <Badge variant="muted" size="xs">{t('sidebar.soon')}</Badge>
       )}
-    </button>
+    </Button>
   );
   return tooltip ? <Tooltip content={tooltip} side="right">{row}</Tooltip> : row;
 }
@@ -277,7 +277,7 @@ function RecentItem({ task, onClick, projects, onPin, onUnpin, onRename, onDelet
           className="flex-1 min-w-0"
         />
       ) : (
-      <button className={`recent-item${selected ? ' is-selected' : ''} relative flex-1 min-w-0`} onClick={onClick} aria-label={task.title}>
+      <Button variant="menu-item" className={`recent-item${selected ? ' is-selected' : ''} relative flex-1 min-w-0`} onClick={onClick} aria-label={task.title}>
         <span className={`recent-row__title flex-1 min-w-0${showKebab && !slotAtRest ? ' is-clipped' : ''}`}>
           {task.title || t('recents.untitled')}
           {/* Schedule-group entries — append a muted "· N runs"
@@ -333,7 +333,7 @@ function RecentItem({ task, onClick, projects, onPin, onUnpin, onRename, onDelet
             {Ico.moreVert(14)}
           </span>
         </span>
-      </button>
+      </Button>
       )}
 
       <TaskMenu

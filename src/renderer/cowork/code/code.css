@@ -119,8 +119,8 @@
 .code-taskbar__meta { margin-top: 3px; display: flex; min-width: 0; align-items: center; gap: var(--space-1); overflow: hidden; color: var(--ink-4); font-size: var(--text-xs); white-space: nowrap; }
 .code-taskbar__meta span { overflow: hidden; text-overflow: ellipsis; }
 .btn.link.code-taskbar__origin { min-width: 0; max-width: 210px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.code-taskbar__detail-trigger { min-width: 0; padding: 0; display: inline-flex; align-items: center; gap: var(--space-1); overflow: hidden; border: 0; background: transparent; color: var(--ink-3); cursor: pointer; font: inherit; white-space: nowrap; }
-.code-taskbar__detail-trigger:hover { color: var(--ink); }
+.btn.disclosure.code-taskbar__detail-trigger { overflow: hidden; color: var(--ink-3); white-space: nowrap; }
+.btn.disclosure.code-taskbar__detail-trigger:hover { color: var(--ink); }
 .code-taskbar__detail-trigger:focus-visible { border-radius: var(--r-sm); outline: none; box-shadow: var(--ring); }
 .code-taskbar__detail-trigger span { overflow: hidden; text-overflow: ellipsis; }
 .code-taskbar-details { width: 252px; padding: var(--space-0-5) 0 var(--space-1); display: grid; gap: var(--space-2); }
@@ -212,7 +212,7 @@
 .code-work-picker__filters { min-height: 39px; padding: var(--space-1-5) var(--space-2) 0; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2-5); }
 .code-work-picker__search { width: auto; margin: var(--space-1-5) var(--space-2); }
 .code-work-picker__results { max-height: 218px; padding: 0 var(--space-1-5) var(--space-1); overflow-y: auto; }
-.code-work-picker__results > button { width: 100%; min-height: 44px; padding: var(--space-1-5) var(--space-2); display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); border: 0; border-radius: var(--r); background: transparent; color: var(--ink); cursor: pointer; text-align: left; }
+.code-work-picker__results > .menu-item { min-height: 44px; padding: var(--space-1-5) var(--space-2); display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: var(--space-2); color: var(--ink); }
 .code-work-picker__results > button:hover,
 .code-work-picker__results > button:focus-visible { outline: none; background: var(--surface-2); }
 .code-work-picker__kind { width: 27px; justify-content: center; }
@@ -281,9 +281,9 @@
 .code-activity-group[open] .code-activity-group__chevron { transform: rotate(180deg); }
 .code-activity-group__body { padding: var(--space-1-5) 0 var(--space-0-5); display: grid; gap: 3px; }
 .code-step { min-width: 0; }
-.code-step__head { width: 100%; min-width: 0; padding: 3px 0; display: flex; align-items: center; gap: var(--space-2); border: 0; background: transparent; color: var(--ink-4); font: var(--text-base)/1.45 var(--font-sans); text-align: left; }
+.code-step__head, .btn.disclosure.code-step__head { width: 100%; min-width: 0; padding: 3px 0; display: flex; align-items: center; gap: var(--space-2); border: 0; background: transparent; color: var(--ink-4); font: var(--text-base)/1.45 var(--font-sans); text-align: left; }
 button.code-step__head { cursor: pointer; }
-button.code-step__head:hover { color: var(--ink-3); }
+.btn.disclosure.code-step__head:hover { color: var(--ink-3); }
 button.code-step__head:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r); }
 .code-step__icon { flex: none; display: inline-flex; color: var(--ink-4); }
 .code-step__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -383,15 +383,15 @@ button.code-step__head:focus-visible { outline: 2px solid var(--accent); outline
 .code-composer__actions-spacer { min-width: 5px; flex: 1 1 auto; }
 .code-slash-menu { position: absolute; z-index: 24; right: 0; bottom: calc(100% + 7px); left: 0; max-height: min(390px, 52vh); padding: var(--space-1-5); overflow-y: auto; border: 1px solid var(--line-2); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--sh-3); }
 .code-slash-menu__label { padding: var(--space-1) var(--space-2) var(--space-2); }
-.code-slash-menu button { width: 100%; min-height: 50px; padding: var(--space-2) var(--space-2); display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); border: 0; border-radius: var(--r); background: transparent; color: var(--ink); cursor: pointer; text-align: left; }
+.code-slash-menu .menu-item { min-height: 50px; padding: var(--space-2); display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; gap: var(--space-2); color: var(--ink); }
 .code-slash-menu button:hover,
-.code-slash-menu button.is-selected { background: var(--surface-2); }
+.code-slash-menu button[aria-selected="true"] { background: var(--surface-2); }
 .code-slash-menu button code { color: var(--accent); font: var(--text-xs) var(--font-mono); }
 .code-slash-menu button > span { min-width: 0; display: grid; gap: var(--space-0-5); }
 .code-slash-menu button strong { color: var(--ink-2); font-size: var(--text-sm); font-weight: 620; }
 .code-slash-menu button small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-4); font-size: var(--text-2xs); }
 .code-slash-menu button em { color: var(--ink-4); font: normal var(--text-2xs) var(--font-mono); }
-.code-mention-menu button { min-height: 43px; grid-template-columns: 20px minmax(0, 1fr); }
+.code-mention-menu .menu-item { min-height: 43px; grid-template-columns: 20px minmax(0, 1fr); }
 .code-mention-menu button code { text-align: center; }
 
 /* One discoverable palette for MindsHub skills and agent-native commands. */
@@ -404,7 +404,7 @@ button.code-step__head:focus-visible { outline: 2px solid var(--accent); outline
 .code-command-palette__item { min-height: 48px; display: flex; align-items: stretch; border-radius: var(--r); }
 .code-command-palette__item:hover,
 .code-command-palette__item.is-selected { background: var(--surface-2); }
-.code-command-palette__choose { min-width: 0; min-height: 48px; padding: var(--space-2) var(--space-2); flex: 1; display: grid; grid-template-columns: 108px minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); border: 0; border-radius: var(--r); background: transparent; color: var(--ink); cursor: pointer; text-align: left; }
+.menu-item.code-command-palette__choose { min-width: 0; min-height: 48px; padding: var(--space-2); flex: 1; display: grid; grid-template-columns: 108px minmax(0, 1fr) auto; gap: var(--space-2); color: var(--ink); }
 .code-command-palette__choose code { overflow: hidden; color: var(--accent); text-overflow: ellipsis; white-space: nowrap; font: var(--text-xs) var(--font-mono); }
 .code-command-palette__choose > span { min-width: 0; display: grid; gap: var(--space-0-5); }
 .code-command-palette__choose strong { color: var(--ink-2); font-size: var(--text-xs); font-weight: 620; }
@@ -501,10 +501,7 @@ button.code-step__head:focus-visible { outline: 2px solid var(--accent); outline
 .code-project-list > :first-child.code-project-list__actions { border-top: 0; }
 
 .code-project-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
-.code-project-choice { min-width: 0; padding: var(--space-3); display: flex; align-items: center; gap: var(--space-3); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); color: var(--ink); cursor: pointer; text-align: left; font: inherit; transition: background var(--dur-hover) ease, border-color var(--dur-hover) ease; }
-.code-project-choice:hover { background: var(--surface-2); border-color: var(--line-2); }
-.code-project-choice:focus-visible { outline: 0; box-shadow: 0 0 0 1px var(--accent); }
-.code-project-choice:disabled { cursor: not-allowed; opacity: .55; }
+.btn.code-project-choice { min-width: 0; height: auto; justify-content: flex-start; padding: var(--space-3); gap: var(--space-3); text-align: left; white-space: normal; }
 .code-project-choice__icon { width: 32px; height: 32px; display: inline-grid; flex: none; place-items: center; border-radius: var(--r); background: var(--surface-2); color: var(--ink-3); }
 .code-project-choice > span:last-child { min-width: 0; display: grid; gap: var(--space-0-5); }
 .code-project-choice strong { font-size: var(--text-base); font-weight: 500; }

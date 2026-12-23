@@ -595,9 +595,7 @@ export function QuickEditBar({
               the folded thread doesn't hold a hidden focused button. */}
           <div className="artifact-quick-edit-thread-head">
             <Tooltip content={t('quickEdit.hide')}>
-              <button
-                type="button"
-                className="mini-icon-btn artifact-quick-edit-hide"
+              <Button variant="subtle" size="xxs" icon className="artifact-quick-edit-hide"
                 aria-label={t('quickEdit.hide')}
                 onClick={(e) => {
                   setThreadOpen(false);
@@ -605,7 +603,7 @@ export function QuickEditBar({
                 }}
               >
                 {Ico.chevDown(14)}
-              </button>
+              </Button>
             </Tooltip>
           </div>
           <div className="artifact-quick-edit-thread-inner" ref={threadInnerRef}>

@@ -120,8 +120,7 @@ export function WorkItemPicker({
               <div className="code-work-picker__message">{query.trim() ? t('workItemPicker.noMatches') : t('workItemPicker.noAssigned')}</div>
             )}
             {!loading && !error && items.map((item) => (
-              <button
-                type="button"
+              <Button variant="menu-item"
                 role="option"
                 aria-selected="false"
                 key={`${item.provider}:${item.url}`}
@@ -134,7 +133,7 @@ export function WorkItemPicker({
                   <small>{[item.external_id, item.state, item.assignee].filter(Boolean).join(' · ')}</small>
                 </span>
                 <time>{updatedLabel(item.updated_at)}</time>
-              </button>
+              </Button>
             ))}
           </div>
 

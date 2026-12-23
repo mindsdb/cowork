@@ -16,7 +16,7 @@
 .code-files__crumbs { min-height: 38px; padding: var(--space-2) var(--space-3); display: flex; align-items: center; overflow: hidden; border-bottom: 1px solid var(--line); color: var(--ink-4); font-size: var(--text-xs); }
 .code-files__crumbs span { min-width: 0; display: flex; align-items: center; }
 .code-files__crumbs i { padding: 0 var(--space-1); color: var(--ink-5); font-style: normal; }
-.code-files__entry { width: 100%; min-height: 36px; padding: var(--space-1-5) var(--space-3); display: grid; grid-template-columns: 18px minmax(0, 1fr) 14px; align-items: center; gap: var(--space-2); border: 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 68%, transparent); background: transparent; color: var(--ink-3); cursor: pointer; text-align: left; }
+.menu-item.code-files__entry { min-height: 36px; padding: var(--space-1-5) var(--space-3); display: grid; grid-template-columns: 18px minmax(0, 1fr) 14px; gap: var(--space-2); border-radius: 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 68%, transparent); color: var(--ink-3); }
 .code-files__entry:hover { background: var(--surface-2); color: var(--ink-2); }
 .code-files__entry strong { min-width: 0; overflow: hidden; font-size: var(--text-sm); font-weight: 510; text-overflow: ellipsis; white-space: nowrap; }
 .code-files__entry > span,
@@ -24,7 +24,7 @@
 .code-files__entry.is-parent strong { color: var(--ink-4); }
 .code-files__folder-empty { padding: var(--space-8) var(--space-4); color: var(--ink-5); font-size: var(--text-xs); text-align: center; }
 .code-files__results { padding: var(--space-1) 0; }
-.code-files__results > button { width: 100%; padding: var(--space-2) var(--space-3); display: grid; gap: var(--space-1); border: 0; background: transparent; color: var(--ink-2); cursor: pointer; text-align: left; }
+.code-files__results > .menu-item { padding-inline: var(--space-3); display: grid; gap: var(--space-1); }
 .code-files__results > button:hover { background: var(--surface-2); }
 .code-files__result-path { min-width: 0; overflow: hidden; font: var(--text-xs) var(--font-mono); text-overflow: ellipsis; white-space: nowrap; }
 .code-files__result-path em { margin-right: var(--space-1-5); color: var(--accent); font-family: var(--font-sans); font-style: normal; }

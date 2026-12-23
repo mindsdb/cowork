@@ -756,30 +756,22 @@ a[href],
 }
 
 /* ─── Nav / Sidebar ──────────────────────────────────────────────────────── */
-.nav-item {
-  display: flex; align-items: center; gap: var(--space-2-5);
-  height: 28px; padding: 0 var(--space-2-5); border-radius: var(--r);
-  font-size: var(--text-13); color: var(--ink);
+.menu-item.nav-item {
+  height: 28px; padding-block: 0; color: var(--ink);
   transition: background var(--dur-hover);
-  border: 0; background: transparent;
-  width: 100%; text-align: left;
 }
 .nav-item:hover { background: var(--stone-100); }
 .nav-item.active { background: var(--stone-150); color: var(--ink); font-weight: 500; }
 .nav-item.primary { height: 36px; margin-bottom: var(--space-1); font-size: var(--text-base); }
 .nav-item.primary:hover { background: var(--primary-50); }
 
-.recent-item {
-  display: flex; align-items: center; gap: var(--space-2);
-  height: 26px; padding: 0 var(--space-2-5); border-radius: var(--r);
-  font-size: var(--text-sm); color: var(--ink-2);
-  transition: background var(--dur-hover);
-  width: 100%; white-space: nowrap; overflow: hidden;
-  border: 0; background: transparent;
-  text-align: left;
+.menu-item.recent-item {
+  gap: var(--space-2); height: 26px; padding-block: 0;
+  font-size: var(--text-sm); transition: background var(--dur-hover);
+  white-space: nowrap; overflow: hidden;
 }
-.recent-item:hover { background: var(--stone-100); color: var(--ink); }
-.recent-item.active { background: var(--stone-150); color: var(--ink); }
+.menu-item.utility-file { min-height: 26px; padding-block: var(--space-1); gap: var(--space-2); font-size: var(--text-sm); }
+.menu-item.utility-file[aria-current="true"] { background: var(--stone-150); color: var(--ink); }
 
 /* Subheading and group label everywhere: sidebar groups, page sections,
    settings groups, menu groups, detail labels. Sentence case on the text
@@ -1124,6 +1116,14 @@ button.meta-pill:active { background: var(--ghost-press); }
 .menu-item[aria-pressed="true"] { background: var(--surface-2); color: var(--ink); }
 .menu-item[aria-selected="true"] { background: var(--surface-2); }
 .menu-item.project-create { color: var(--primary-700); }
+.menu-item.effort-option { width: calc(100% - 2 * var(--space-1)); margin-inline: var(--space-1); gap: var(--space-1-5); }
+.menu-item.activity-toggle[aria-expanded="true"], .menu-item.settings-nav-item[aria-current="page"] { background: var(--surface-2); }
+.menu-item.settings-nav-item { gap: var(--space-2); color: var(--ink-3); }
+.menu-item.settings-nav-item:hover { color: var(--ink); }
+.menu-item.settings-nav-item[aria-current="page"] { color: var(--ink); font-weight: 600; }
+.menu-item.settings-nav-item[aria-disabled="true"] { pointer-events: none; opacity: 0.35; cursor: default; }
+.menu-item.gallery-entry { gap: var(--space-3); padding: var(--space-2); font: inherit; }
+.menu-item.gallery-entry:hover, .menu-item.gallery-entry.is-highlighted { background: var(--surface-raised); }
 .menu-item.checked { color: var(--primary-700); font-weight: 500; }
 
 /* ─── Task row ───────────────────────────────────────────────────────────── */
@@ -1522,6 +1522,29 @@ body[data-theme="dark"] .btn.danger-solid:focus-visible {
 .btn.link:hover { text-decoration-thickness: var(--space-0-5); }
 .btn.link:focus-visible, .btn.quiet-link:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .btn.link:disabled { text-decoration: none; }
+
+/* Disclosure labels share the surrounding type and keep their natural width. */
+.btn.disclosure {
+  min-width: 0;
+  height: auto;
+  justify-content: flex-start;
+  gap: var(--space-1);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  text-shadow: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  transform: none;
+}
+.btn.disclosure:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.btn.disclosure.sm { font: var(--text-sm) var(--font-body); color: var(--ink-3); }
+.btn.disclosure.sm:hover { color: var(--ink); }
+.btn.disclosure.lg { font: 600 var(--text-base) var(--font-body); gap: var(--space-2); color: var(--ink); }
+.btn.disclosure.thinking-toggle { padding-block: var(--space-1); }
+.btn.disclosure.rail-card-toggle { width: 100%; min-height: 44px; padding: var(--space-3); }
 
 /* A single-line card action must truncate inside a shrinking flex column. */
 .btn.quiet-link {
@@ -1942,8 +1965,8 @@ body[data-theme="dark"] .onboarding-card {
 /* Collapsible sidebar tracker header — hover affordance in CSS (not React
    state) so it can't get stuck and costs no re-render. Base lives here too
    so the button's inline styles don't out-specify the :hover rule. */
-.onboarding-collapse-toggle { background: transparent; transition: background var(--dur-hover) ease; }
-.onboarding-collapse-toggle:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.btn.disclosure.onboarding-collapse-toggle { width: 100%; align-items: baseline; gap: var(--space-2); padding: var(--space-1) var(--space-1-5); transition: background var(--dur-hover) ease; }
+.btn.disclosure.onboarding-collapse-toggle:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 
 /* Checklist step rows. Ink-tinted hover works on any card background
    (darkens in light mode, lightens in dark). Done rows collapse their
@@ -2951,8 +2974,8 @@ html[data-keyboard] .phone-sheet { padding-bottom: 0; }
 .mshell-recent-chats { padding-left: var(--space-1); border-left: 1px solid var(--line); display: flex; flex-direction: column; }
 .mshell-recent-chat {
   min-height: 44px;
-  display: block; width: 100%; padding: var(--space-2) var(--space-3) var(--space-2) var(--space-2-5); border: 0; border-radius: var(--r-sm, 6px);
-  background: transparent; cursor: pointer; text-align: left; font: inherit; font-size: var(--text-base); color: var(--ink-2);
+  display: block; padding-right: var(--space-3); border-radius: var(--r-sm);
+  font: inherit; font-size: var(--text-base);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; -webkit-tap-highlight-color: transparent;
 }
 /* Alternating, barely there backgrounds, so each recent reads as its own row. */
@@ -3056,14 +3079,6 @@ body[data-skin="8bit"] .mshell-recent-chats { border-left-width: 2px; }
   padding: var(--space-3) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line);
 }
 .mshell__drawer-account { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-sm); color: var(--ink-3); }
-.mshell__logout {
-  flex: 0 0 auto; display: inline-flex; align-items: center; gap: var(--space-1-5); padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--line); border-radius: var(--r-pill); background: transparent; color: var(--ink-2);
-  font: inherit; font-size: var(--text-13); cursor: pointer; -webkit-tap-highlight-color: transparent;
-}
-.mshell__logout:active { background: var(--danger-bg); color: var(--danger); border-color: color-mix(in srgb, var(--danger) 35%, transparent); }
-body[data-skin="8bit"] .mshell__logout { border-radius: 0; border-width: 2px; }
-
 .mshell__drawer-head {
   flex: 0 0 auto;
   height: 52px;
@@ -3112,26 +3127,16 @@ body[data-theme="dark"] .mshell__drawer-title {
 }
 
 /* Rows — used for nav entries, accordion items, drawer top buttons. */
-.mshell-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2-5);
-  width: 100%;
-  text-align: left;
-  background: transparent;
-  border: none;
-  color: var(--ink-2);
+.menu-item.mshell-row {
+  min-height: 48px;
   padding: var(--space-3);
   border-radius: var(--r-12);
-  cursor: pointer;
   font: inherit;
   -webkit-tap-highlight-color: transparent;
   transition: background-color var(--dur-hover) ease;
-  min-height: 48px;
 }
 .mshell-row:active { background: var(--surface-2); }
 .mshell-row.is-active { background: var(--accent-bg); color: var(--ink); }
-.mshell-row--top { padding: var(--space-3); }
 .mshell-row__text {
   flex: 1;
   min-width: 0;
@@ -3249,21 +3254,8 @@ body[data-theme="dark"] .mshell__drawer-title {
   position: relative;
   z-index: 2;
 }
-.settings-mobile__back {
-  width: 40px;
-  height: 40px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  color: var(--ink);
-  border-radius: var(--r-12);
-  -webkit-tap-highlight-color: transparent;
-  transition: background-color var(--dur-hover) ease;
-}
-.settings-mobile__back:active { background: var(--surface-2); }
+.btn[data-workspace-selector] { padding-inline: var(--space-2-5); gap: var(--space-2); }
+.btn.icon.mobile-header-icon { width: 40px; height: 40px; border-radius: var(--r-12); color: var(--ink); }
 .settings-mobile__title {
   flex: 1;
   min-width: 0;
@@ -3379,21 +3371,14 @@ body[data-theme="dark"] .mshell__drawer-title {
     opacity var(--dur-popover-in) var(--ease-out),
     transform var(--dur-popover-in) var(--ease-out);
 }
-.mshell__fab-menu-item {
-  display: flex;
-  align-items: center;
+.menu-item.mshell__fab-menu-item {
+  min-height: 44px;
   gap: var(--space-3);
   padding: var(--space-2-5) var(--space-3);
-  background: transparent;
-  border: none;
   border-radius: var(--r-8);
-  cursor: pointer;
   font: inherit;
-  color: var(--ink-2);
-  text-align: left;
   -webkit-tap-highlight-color: transparent;
   transition: background-color var(--dur-hover) ease;
-  min-height: 44px;
 }
 .mshell__fab-menu-item:active { background: var(--surface-2); }
 .mshell__fab-menu-icon {
@@ -4512,7 +4497,7 @@ body .doc-themed[data-scheme="light"] .doc-code .hljs-addition { color: rgb(20, 
    fixed-height Electron shell). */
 .channels-body { flex: 1; min-height: 0; display: flex; border-top: 1px solid var(--line); }
 .channels-list { flex: 0 0 250px; min-height: 0; overflow-y: auto; padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-1); border-right: 1px solid var(--line); }
-.channels-list-item { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2-5) var(--space-3); border-radius: var(--card-radius-row); border: 1px solid transparent; background: transparent; color: var(--ink); font: inherit; cursor: pointer; text-align: left; }
+.menu-item.channels-list-item { justify-content: space-between; gap: var(--space-2); padding: var(--space-2-5) var(--space-3); border-radius: var(--card-radius-row); border: 1px solid transparent; color: var(--ink); font: inherit; }
 .channels-list-item:hover:not(.is-active) { background: color-mix(in srgb, var(--ink) 5%, transparent); }
 .channels-list-item.is-active { background: color-mix(in srgb, var(--ink) 7%, transparent); border-color: var(--line-2); }
 .channels-list-name { flex: 1; display: flex; flex-direction: column; gap: var(--space-0-5); font-size: var(--text-13); font-weight: 600; min-width: 0; }

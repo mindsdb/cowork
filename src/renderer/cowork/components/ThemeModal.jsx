@@ -14,6 +14,7 @@
  * shown as set by the organization instead of offered.
  */
 
+import Button from './ui/Button';
 import { Modal, ModalHeader, ModalBody } from './ui/Modal';
 import { SKINS, SKIN_LOCKED } from '../../lib/skins';
 import { useTranslation } from '../../lib/i18n';
@@ -22,21 +23,13 @@ const STYLE_OPTIONS = SKINS.filter((s) => s.id !== 'custom'); // Normal / 8-Bit
 
 function Choice({ active, onClick, children }) {
   return (
-    <button
-      type="button"
+    <Button variant={active ? "tinted" : "default"} size="xl"
       onClick={onClick}
       aria-pressed={active}
-      className="flex-1 py-2.5 px-3 rounded-[var(--r-lg)] cursor-pointer text-13 font-semibold tracking-[0.02em] [transition:background_var(--dur-hover),border-color_var(--dur-hover),color_var(--dur-hover)]"
-      style={{
-        // Theme tokens, so a custom background's derived ink and accent
-        // (lib/customTheme.ts) keep these readable.
-        border: active ? '1px solid var(--accent)' : '1px solid var(--line-2)',
-        background: active ? 'var(--accent-bg)' : 'transparent',
-        color: active ? 'var(--accent)' : 'var(--ink)',
-      }}
+      className="flex-1"
     >
       {children}
-    </button>
+    </Button>
   );
 }
 

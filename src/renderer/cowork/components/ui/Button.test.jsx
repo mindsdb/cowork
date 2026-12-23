@@ -29,6 +29,25 @@ describe('Button', () => {
     expect(submit).not.toHaveBeenCalled();
   });
 
+  it('forwards disclosure state and toggles once per keyboard activation', async () => {
+    const user = userEvent.setup();
+    const toggle = vi.fn();
+    const trigger = (expanded) => (
+      <Button variant="disclosure" aria-expanded={expanded} aria-controls="details" onClick={toggle}>
+        Details
+      </Button>
+    );
+    const { rerender } = render(trigger(false));
+    const action = screen.getByRole('button', { expanded: false });
+    expect(action).toHaveAttribute('aria-controls', 'details');
+    await user.tab();
+    await user.keyboard('{Enter}');
+    rerender(trigger(true));
+    expect(screen.getByRole('button', { expanded: true })).toHaveFocus();
+    await user.keyboard(' ');
+    expect(toggle).toHaveBeenCalledTimes(2);
+  });
+
   it('keeps a swapped-out send action out of the tab order', async () => {
     const user = userEvent.setup();
     render(

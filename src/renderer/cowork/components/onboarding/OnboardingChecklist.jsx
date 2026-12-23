@@ -70,9 +70,7 @@ export default function OnboardingChecklist({ onStartChat, onOpenExamples, onOpe
   };
 
   const header = (
-    <button
-      type="button"
-      className="onboarding-collapse-toggle flex items-baseline gap-2 w-full font-[inherit] text-left border-0 cursor-pointer rounded-[var(--r-sm)] py-1 px-1.5"
+    <Button variant="disclosure" className="onboarding-collapse-toggle"
       onClick={() => setCollapsed((c) => !c)}
       aria-expanded={!collapsed}
       aria-controls={STEPS_ID}
@@ -90,7 +88,7 @@ export default function OnboardingChecklist({ onStartChat, onOpenExamples, onOpe
       >
         {Ico.chevDown(14)}
       </span>
-    </button>
+    </Button>
   );
 
   // Always-available close — dismisses the checklist for good without

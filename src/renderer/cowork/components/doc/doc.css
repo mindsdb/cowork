@@ -54,7 +54,7 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
 /* One reset for the doc's own controls and fields; each rule below adds its
    look. It comes first so those rules win at the same specificity. */
 :is(.doc-header__title--editable, .doc-tab, .doc-tab__title, .doc-tabs__hide, .doc-tabs-show__btn, .doc-tabstrip__more,
-  .doc-check, .doc-cellbtn, .doc-slash__item) {
+  .doc-check, .doc-cellbtn) {
   all: unset;
   box-sizing: border-box;
   cursor: pointer;
@@ -605,12 +605,8 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
   animation: doc-in var(--dur-popover-in) var(--ease-out);
 }
 .doc-slash__group { font-size: var(--text-2xs); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-4); padding: var(--space-1-5) var(--space-2) var(--space-1); }
-.doc-slash__item {
-  display: flex; align-items: center; gap: var(--space-2-5); width: 100%;
-  padding: var(--space-1-5) var(--space-2); border-radius: var(--r);
-  font-size: var(--doc-small); color: var(--ink-2);
-}
-.doc-slash__item[data-active="true"] { background: var(--doc-hover); color: var(--ink); }
+.menu-item.doc-slash__item { padding: var(--space-1-5) var(--space-2); font-size: var(--doc-small); }
+.menu-item.doc-slash__item[data-active="true"] { background: var(--doc-hover); color: var(--ink); }
 .doc-slash__icon {
   width: 28px; height: 28px; border-radius: var(--r); flex-shrink: 0;
   display: inline-grid; place-items: center;

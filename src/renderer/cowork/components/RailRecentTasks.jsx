@@ -119,8 +119,7 @@ export default function RailRecentTasks({ icon, label, active = false, tasks, se
             <ul className="m-0 px-1.5 pb-1.5 list-none">
               {tasks.map((task) => (
                 <li key={task.id}>
-                  <button
-                    type="button"
+                  <Button variant="menu-item"
                     className={`recent-item w-full${task.id === selectedId ? ' is-selected' : ''}`}
                     // The whole title on hover, since the row cuts it short.
                     title={task.title || t('recents.untitled')}
@@ -134,7 +133,7 @@ export default function RailRecentTasks({ icon, label, active = false, tasks, se
                         aria-label={t('sidebar.active')}
                       />
                     )}
-                  </button>
+                  </Button>
                 </li>
               ))}
             </ul>
