@@ -22,7 +22,7 @@ enum MapRead {
     static let attributes: [String] = [
         kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute, kAXIdentifierAttribute,
         kAXValueAttribute, kAXPositionAttribute, kAXSizeAttribute, kAXEnabledAttribute, kAXSelectedAttribute,
-        kAXChildrenAttribute, "AXPlaceholderValue", kAXFocusedAttribute,
+        kAXChildrenAttribute, "AXPlaceholderValue", kAXFocusedAttribute, "AXURL",
     ]
     /// Attributes a step may set, asked of each listed element at level 2.
     static let settableAsked: [String] = [kAXValueAttribute, kAXSelectedAttribute, kAXFocusedAttribute, kAXSelectedTextRangeAttribute]
@@ -88,6 +88,11 @@ enum MapRead {
                     let ident = a.string(kAXIdentifierAttribute)
                     if !ident.isEmpty, !ident.hasPrefix("_NS:") { row["ident"] = ElementNaming.capped(ident) }
                     if let value, !value.isEmpty, role != "AXScrollBar" { row["value"] = value }
+                    // A link's address, and a web page's (copy_link): only web http(s) and mail addresses.
+                    if level == 2, role == "AXLink" || role == "AXWebArea", let url = (a.values["AXURL"] as? URL)?.absoluteString,
+                       url.hasPrefix("http://") || url.hasPrefix("https://") || url.hasPrefix("mailto:") {
+                        row["url"] = String(url.prefix(2000))
+                    }
                 }
                 if let f = a.frame { row["frame"] = [Double(f.minX), Double(f.minY), Double(f.width), Double(f.height)].map { $0.rounded() } }
                 if !a.enabled { row["enabled"] = false }

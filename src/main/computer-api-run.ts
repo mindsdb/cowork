@@ -8,6 +8,7 @@
  */
 import { checkCall, frontApp, guardQuestion, verifyCall, type ApiCall, type CallResult } from '../shared/computer-api';
 import { findRef, type ComputerMap, type Frame, type MapElement, type RawSession } from '../shared/computer-map';
+import type { MainKindNav } from './voice-main-kinds';
 import type { RuntimeAction } from './voice-runtime';
 
 /** What the executor needs of main (computer-nav's own functions). */
@@ -28,8 +29,20 @@ export interface ApiNav {
   selectOption: (n: number, option: string) => Promise<Record<string, unknown>>;
   planGiven: (app: string) => Promise<Record<string, unknown>>;
   runActions: (actions: RuntimeAction[], goalId: string) => Promise<Record<string, unknown>>;
+  /** The clipboard, as main's (read, write: never logged). */
+  clipboard: (input: { op: 'read' | 'write'; text?: string }) => Promise<Record<string, unknown>>;
+  /** The volume and a screenshot (voice-system.ts, as main's own system steps), when this build has them. */
+  system?: MainKindNav['system'];
   os: 'mac' | 'win';
 }
+
+/** What a step ran: ok, its error, main's question, and (for a step checked by its own read-back, not the map) the
+ * line and whether it holds. `unsupported`: a tool in the catalog this build doesn't run yet. */
+type Ran = { ok: boolean; error?: string; ask?: string; line?: string; verified?: boolean };
+const UNSUPPORTED: Ran = { ok: false, error: 'unsupported' };
+/** How far a drag or a resize goes, by words. */
+const DRAG_BY: Record<string, number> = { bit: 40, some: 120, lot: 300 };
+const RESIZE_BY: Record<string, number> = { bit: 0.1, some: 0.25, lot: 0.5 };
 
 /** One element of main's own read (plan_given), in the read's own coordinates. */
 interface TableItem { n: number; role: string; label: string; x?: number; y?: number; w?: number; h?: number }
@@ -97,7 +110,7 @@ export function createComputerApi(nav: ApiNav) {
   }
   const keys = (combo: string) => act([{ id: 'l1', kind: 'key.press', args: { combo } } as unknown as RuntimeAction]);
 
-  async function goTo(call: ApiCall, m: ComputerMap): Promise<{ ok: boolean; error?: string; ask?: string } | null> {
+  async function goTo(call: ApiCall, m: ComputerMap): Promise<Ran | null> {
     const a = call.args ?? {};
     const front = frontApp(m)?.name ?? '';
     const win = typeof a.window === 'string' ? findRef(m, a.window) : null;
@@ -122,7 +135,18 @@ export function createComputerApi(nav: ApiNav) {
       case 'window.minimize': case 'window.restore': case 'window.maximize': case 'window.close':
         return fromNav(await nav.windowStep(winName, winTitle, { op: call.tool.slice('window.'.length) }));
       case 'window.move': return fromNav(await nav.windowStep(winName, winTitle, { op: 'move', x: Number(a.x), y: Number(a.y) }));
-      case 'window.resize': return fromNav(await nav.windowStep(winName, winTitle, { op: 'resize', width: Number(a.w), height: Number(a.h) }));
+      case 'window.resize': {
+        // By words: the window's own size now, larger or smaller by a share of it.
+        const by = a.by as { direction?: string; amount?: string } | undefined;
+        const f = win?.window?.frame;
+        if (by && !f) return { ok: false, error: "I can't see that window's size." };
+        const k = by ? 1 + (by.direction === 'smaller' ? -1 : 1) * (RESIZE_BY[String(by.amount)] ?? 0.25) : 1;
+        const width = by && f ? Math.round(f[2] * k) : Number(a.w);
+        const height = by && f ? Math.round(f[3] * k) : Number(a.h);
+        return fromNav(await nav.windowStep(winName, winTitle, { op: 'resize', width, height }));
+      }
+      // A window on every desktop: not yet in this build (the Dock's Options menu, or Cowork's own windows).
+      case 'window.all_desktops': return UNSUPPORTED;
       case 'window.tile': return fromNav(await nav.windowStep(winName, winTitle, { op: 'tile', side: String(a.side) }));
       case 'window.fullscreen': {
         const went = fromNav(await nav.goToWindow(winName, winTitle, { raise: true }));
@@ -199,7 +223,7 @@ export function createComputerApi(nav: ApiNav) {
   }
 
   /** DO: acts on an element of the window in front, each through main's item for it (runActions). */
-  async function doCall(call: ApiCall, m: ComputerMap): Promise<{ ok: boolean; error?: string; ask?: string } | null> {
+  async function doCall(call: ApiCall, m: ComputerMap): Promise<Ran | null> {
     const a = call.args ?? {};
     const e = typeof a.element === 'string' ? findRef(m, a.element)?.element ?? null : null;
     const t = e ? await table() : null;
@@ -228,20 +252,67 @@ export function createComputerApi(nav: ApiNav) {
       }
       // A slider's or a stepper's value, set by Accessibility (no keys).
       case 'set_value': return byItem('element.set', { text: String(a.value ?? ''), background: true });
-      case 'copy': return focusThen([{ id: 'l1', kind: 'key.press', args: { combo: `${mod}+c` } }]);
+      // An element's own text (a link's address), put on the clipboard and read back; else the selection (its key).
+      case 'copy': {
+        if (!e) return focusThen([{ id: 'l1', kind: 'key.press', args: { combo: `${mod}+c` } }]);
+        const text = e.url || e.value || e.label;
+        return text ? copied(text, e.url ? `the link of ${e.label || 'that'}` : `${e.label || 'its'} text`) : { ok: false, error: `${e.label || 'That'} has no text to copy.` };
+      }
+      case 'copy_link': {
+        if (e) return e.url ? copied(e.url, `the link of ${e.label || 'that'}`) : { ok: false, error: `${e.label || 'That'} has no link I can read.` };
+        const page = m.window?.url;
+        return page ? copied(page, "the page's address") : { ok: false, error: "I can't read this page's address." };
+      }
       case 'cut': return focusThen([{ id: 'l1', kind: 'key.press', args: { combo: `${mod}+x` } }]);
       case 'paste': return focusThen([{ id: 'l1', kind: 'key.press', args: { combo: `${mod}+v` } }]);
       case 'select_all': case 'highlight': return focusThen([{ id: 'l1', kind: 'key.press', args: { combo: `${mod}+a` } }]);
       case 'drag': {
         const to = typeof a.to === 'string' ? findRef(m, a.to) : null;
         const toFrame = to?.element?.frame ?? to?.structure?.frame ?? null;
-        if (!e?.frame || !toFrame) return { ok: false, error: 'Drag needs both ends on screen.' };
+        // No target: a way, by a bit, some or a lot ("make the sidebar wider": its divider right by some).
+        const way = !to && typeof a.direction === 'string' ? a.direction : '';
+        if (!e?.frame || (!toFrame && !way)) return { ok: false, error: 'Drag needs both ends on screen.' };
         await table();
         const from = local(m, middle(e.frame).x, middle(e.frame).y);
-        const dest = local(m, middle(toFrame).x, middle(toFrame).y);
+        const d = DRAG_BY[String(a.amount ?? 'some')] ?? DRAG_BY.some;
+        const dest = toFrame ? local(m, middle(toFrame).x, middle(toFrame).y)
+          : { x: from.x + (way === 'right' ? d : way === 'left' ? -d : 0), y: from.y + (way === 'down' ? d : way === 'up' ? -d : 0) };
         return act([{ id: 'l1', kind: 'pointer.drag', target: { point: from }, args: { from, to: dest } } as unknown as RuntimeAction]);
       }
       case 'key': return keys(String(a.keys ?? '').trim().toLowerCase());
+      default: return null;
+    }
+  }
+
+  /** Text on the clipboard, read back: never logged, and the line names what was copied, not its words. */
+  async function copied(text: string, what: string): Promise<Ran> {
+    const put = await nav.clipboard({ op: 'write', text });
+    if (typeof put.error === 'string') return { ok: false, error: put.error };
+    const back = await nav.clipboard({ op: 'read' });
+    const same = typeof back.text === 'string' && back.text === text.slice(0, back.text.length) && back.text.length > 0;
+    return { ok: true, verified: same, line: same ? `Copied ${what}.` : `I copied ${what}, but the clipboard doesn't show it.` };
+  }
+
+  /** SYSTEM: the volume and a screenshot, each said from its own read-back. Do Not Disturb and notifications: not yet. */
+  async function systemCall(call: ApiCall): Promise<Ran | null> {
+    const a = call.args ?? {};
+    switch (call.tool) {
+      case 'system.volume': {
+        if (!nav.system) return UNSUPPORTED;
+        const ask = typeof a.mute === 'boolean' ? { mute: a.mute } : a.step === 'up' || a.step === 'down' ? { step: a.step as 'up' | 'down' } : { level: Math.round(Number(a.level)) };
+        const r = await nav.system.volume(ask);
+        if (!r.ok) return { ok: false, error: r.error };
+        const { volume, muted } = r.system;
+        const held = 'mute' in ask ? muted === ask.mute : 'level' in ask ? volume === ask.level && !muted : true;
+        return { ok: true, verified: held, line: muted ? 'The sound is muted.' : `The volume is at ${volume}.` };
+      }
+      case 'system.screenshot': {
+        // The whole screen, saved where the OS keeps screenshots; to the clipboard or of one window: not yet.
+        if (!nav.system || a.to !== 'file' || a.window) return UNSUPPORTED;
+        const r = await nav.system.screenshot();
+        return r.ok ? { ok: true, verified: true, line: `Saved the screenshot as ${r.system.saved}.` } : { ok: false, error: r.error };
+      }
+      case 'system.do_not_disturb': case 'notification.dismiss': return UNSUPPORTED;
       default: return null;
     }
   }
@@ -259,14 +330,16 @@ export function createComputerApi(nav: ApiNav) {
       if (bad) return { ok: false, verified: false, changed: false, error: bad.error, line: bad.error, digest: before.digest };
       const question = confirmed ? null : guardQuestion(call, before);
       if (question) return { ok: false, verified: false, changed: false, error: 'asked first', line: question, digest: before.digest, ask: question };
-      let ran: { ok: boolean; error?: string; ask?: string } | null;
+      let ran: Ran | null;
       let after: ComputerMap | null = null;
       if (call.tool === 'section.open') ({ ran, after } = await openSection(before, String(call.args?.section)));
-      else ran = (await goTo(call, before)) ?? (await doCall(call, before));
-      if (!ran) return { ok: false, verified: false, changed: false, error: `${call.tool} isn't one I can run.`, line: `${call.tool} isn't one I can run.`, digest: before.digest };
+      else ran = (await goTo(call, before)) ?? (await doCall(call, before)) ?? (await systemCall(call));
+      if (!ran || ran.error === 'unsupported') return { ok: false, verified: false, changed: false, error: 'unsupported', line: `I can't do ${call.tool} here yet.`, digest: before.digest };
       if (ran.ask) return { ok: false, verified: false, changed: false, error: 'held for a yes', line: ran.ask, digest: before.digest, ask: ran.ask };
       if (!after) { const again = await nav.readMap(); after = 'error' in again ? before : again; }
-      return verifyCall(call, before, after, ran);
+      const result = verifyCall(call, before, after, ran);
+      // A step checked by its own read-back (the clipboard, the volume, a file saved) says that, not the map.
+      return ran.ok && typeof ran.line === 'string' ? { ...result, verified: ran.verified === true, line: ran.line } : result;
     },
   };
 }

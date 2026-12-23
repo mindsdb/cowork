@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createComputerTasks } from './computerTasks';
-import { createStepLoop, guardStep, loopState, shortHash, stateDigest, stepActions, stepResult } from './stepLoop';
+import { createStepLoop, guardStep, loopState, optionSaid, shortHash, stateDigest, stepActions, stepResult } from './stepLoop';
 
 /* A chat app made up for the tests (the owner's 10:38 call, its names replaced): a sidebar of channels, a Search
    button that opens a search dialog with a Query field, and results after Return. main is scripted: plan_given reads
@@ -401,5 +401,33 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
     expect(await loop.run('message dana')).toBe('Which Dana, Dana Example or Dana Sample?');
     expect(await loop.answer('Dana Sample')).toBe("There's no Dana Sample here.");
     expect(bodies[1].history[0]).toMatchObject({ call: { tool: 'ask' }, result: { answer: 'Dana Sample', yes: false } });
+  });
+
+  it('a map the server holds goes by its digest; on map_resend it goes whole, once', async () => {
+    const { nav, map } = apiMain();
+    const sent = [];
+    const replies = [
+      { call: { tool: 'scroll', args: { area: 'S1', direction: 'down' } } },
+      { unavailable: true, resend: true },
+      { call: { tool: 'scroll', args: { area: 'S1', direction: 'down' } } },
+      { call: { tool: 'done', args: { evidence: 'scroll:S1', say: 'Scrolled.' } } },
+    ];
+    const next = vi.fn(async (body) => { sent.push(structuredClone(body.map)); return replies.shift(); });
+    expect(await createStepLoop({ nav, next, api: true }).run('scroll down twice')).toBe('Scrolled.');
+    expect(sent).toEqual([map, { digest: 'd' }, map, { digest: 'd' }]);
+  });
+
+  it("an answer to a question with options is the option it means", async () => {
+    expect(optionSaid('the exponential one', ['Square', 'Exponential'])).toBe('Exponential');
+    expect(optionSaid('SQUARE', ['Square', 'Exponential'])).toBe('Square');
+    expect(optionSaid('both', ['Square', 'Exponential'])).toBe('');
+    expect(optionSaid('dana', ['Dana Example', 'Dana Sample'])).toBe('');
+    const { nav } = apiMain();
+    const bodies = [];
+    const replies = [{ call: { tool: 'ask', args: { question: 'Square or Exponential?', options: ['Square', 'Exponential'] } } }, { call: { tool: 'fail', args: { why: 'x' } } }];
+    const loop = createStepLoop({ nav, next: vi.fn(async (b) => { bodies.push(structuredClone(b)); return replies.shift(); }), api: true });
+    await loop.run('pick the function');
+    await loop.answer('the exponential one');
+    expect(bodies[1].history[0].result).toMatchObject({ answer: 'Exponential', said: 'the exponential one' });
   });
 });

@@ -23,7 +23,7 @@ export interface MapDesktop { id: string; index: number; current: boolean; fulls
 export interface MapDisplay { id: string; frame: Frame; main: boolean; desktops: MapDesktop[] }
 export interface MapWindow { ref: string; title: string; desktop: string | null; display: string | null; frame: Frame | null; focused: boolean; minimized: boolean; fullscreen: boolean; on_screen: boolean }
 export interface MapApp { ref: string; name: string; bundle?: string; running: true; front: boolean; hidden: boolean; description?: string; windows: MapWindow[] }
-export type StructureKind = 'window' | 'sidebar' | 'pane' | 'tab_group' | 'tab' | 'section' | 'list' | 'scroll_area' | 'dialog' | 'toolbar' | 'menu_bar' | 'web_area';
+export type StructureKind = 'window' | 'sidebar' | 'pane' | 'tab_group' | 'tab' | 'section' | 'list' | 'scroll_area' | 'dialog' | 'toolbar' | 'menu_bar' | 'web_area' | 'notification';
 export interface MapScroll { first: string; last: string; can_up: boolean; can_down: boolean; visible?: [number, number]; total?: number }
 export interface MapStructure {
   ref: string; kind: StructureKind; label: string; name?: 'sidebar' | 'main' | 'detail'; parent: string | null; frame: Frame | null;
@@ -33,8 +33,10 @@ export interface MapMenu { ref: string; path: string[]; enabled: boolean; shortc
 export interface MapElement {
   ref: string; role: string; label: string; value?: string; frame: Frame | null; enabled: boolean; focused: boolean; selected: boolean;
   in: string | null; actions: string[]; settable: string[]; options?: string[]; date?: string; source: MapSource;
+  /** A link's address (http, https or mailto). */
+  url?: string;
 }
-export interface MapWindowDetail { ref: string; title: string; structure: MapStructure[]; menus: MapMenu[]; elements: MapElement[]; truncated: boolean }
+export interface MapWindowDetail { ref: string; title: string; structure: MapStructure[]; menus: MapMenu[]; elements: MapElement[]; truncated: boolean; /** The page's address, in a browser. */ url?: string }
 export interface ComputerMap {
   version: typeof COMPUTER_MAP_VERSION; today: string; displays: MapDisplay[]; apps: MapApp[]; installed: string[];
   focus: { app: string | null; window: string | null }; window: MapWindowDetail | null; digest: string;
@@ -52,7 +54,7 @@ export interface RawDisplay { id: number | string; x: number; y: number; width_p
 export interface RawNode {
   k: string[]; p: number; role: string; subrole?: string; title?: string; label?: string; placeholder?: string; ident?: string; value?: string;
   frame?: Frame; enabled?: boolean; focused?: boolean; selected?: boolean; actions?: string[]; settable?: string[];
-  scroll_v?: number; scroll_h?: number; rows?: number; visible_rows?: number; children?: number;
+  scroll_v?: number; scroll_h?: number; rows?: number; visible_rows?: number; children?: number; url?: string;
 }
 export interface RawWindowRead { nodes: RawNode[]; menus?: Array<{ path: string[]; enabled: boolean; shortcut?: string; checked?: boolean; submenu?: boolean }>; truncated?: boolean; window_title?: string }
 
@@ -287,7 +289,7 @@ export function buildWindow(read: RawWindowRead, refs: RefTable, { windowRef, to
       ref: refs.ref('E', keyOf(n)), role, label: shown, ...(value ? { value } : {}), frame: n.frame ?? null, enabled: n.enabled !== false,
       focused: Boolean(n.focused), selected: Boolean(n.selected), in: within, actions,
       settable: (n.settable ?? []).map((a) => SETTABLE[a]).filter((a): a is string => Boolean(a)),
-      ...(date ? { date } : {}), source: 'ax',
+      ...(date ? { date } : {}), ...(n.url && n.role === 'AXLink' ? { url: n.url.slice(0, 2000) } : {}), source: 'ax',
     });
   });
   // Scroll areas: what they show, from the elements inside them; can_up/can_down from the scroll bar's value.
@@ -312,7 +314,8 @@ export function buildWindow(read: RawWindowRead, refs: RefTable, { windowRef, to
     ref: refs.ref('M', `${appKey}/${m.path.join('/')}`), path: m.path.map((p) => clip(p, MAP_MOST.label)), enabled: m.enabled !== false,
     ...(m.shortcut ? { shortcut: m.shortcut } : {}), ...(m.checked ? { checked: true } : {}), ...(m.submenu ? { submenu: true } : {}),
   }));
-  return { ref: windowRef, title: clip(read.window_title, MAP_MOST.label), structure: structure.slice(0, MAP_MOST.structure), menus, elements: rankElements(elements), truncated: Boolean(read.truncated) };
+  const page = nodes.find((n) => n.role === 'AXWebArea' && n.url)?.url;
+  return { ref: windowRef, title: clip(read.window_title, MAP_MOST.label), structure: structure.slice(0, MAP_MOST.structure), menus, elements: rankElements(elements), truncated: Boolean(read.truncated), ...(page ? { url: page.slice(0, 2000) } : {}) };
 }
 
 /**
@@ -458,9 +461,9 @@ export const COMPUTER_MAP_SCHEMA = {
       } } },
     } } },
     window: { oneOf: [{ type: 'null' }, { type: 'object', required: ['ref', 'title', 'structure', 'menus', 'elements', 'truncated'], properties: {
-      ref: { type: 'string' }, title: { type: 'string' }, truncated: { type: 'boolean' },
+      ref: { type: 'string' }, title: { type: 'string' }, truncated: { type: 'boolean' }, url: { type: 'string' },
       structure: { type: 'array', items: { type: 'object', required: ['ref', 'kind', 'label', 'parent', 'frame', 'source'], properties: {
-        ref: { type: 'string' }, kind: { enum: ['window', 'sidebar', 'pane', 'tab_group', 'tab', 'section', 'list', 'scroll_area', 'dialog', 'toolbar', 'menu_bar', 'web_area'] },
+        ref: { type: 'string' }, kind: { enum: ['window', 'sidebar', 'pane', 'tab_group', 'tab', 'section', 'list', 'scroll_area', 'dialog', 'toolbar', 'menu_bar', 'web_area', 'notification'] },
         label: { type: 'string' }, name: { enum: ['sidebar', 'main', 'detail'] }, parent: { type: ['string', 'null'] }, frame: { oneOf: [{ $ref: '#/$defs/frame' }, { type: 'null' }] },
         selected: { type: 'boolean' }, focused: { type: 'boolean' }, source: { $ref: '#/$defs/source' },
         scroll: { type: 'object', required: ['first', 'last', 'can_up', 'can_down'], properties: { first: { type: 'string' }, last: { type: 'string' }, can_up: { type: 'boolean' }, can_down: { type: 'boolean' }, visible: { type: 'array', items: { type: 'integer' } }, total: { type: 'integer' } } },
@@ -470,7 +473,7 @@ export const COMPUTER_MAP_SCHEMA = {
         ref: { type: 'string' }, role: { type: 'string' }, label: { type: 'string' }, value: { type: 'string' }, frame: { oneOf: [{ $ref: '#/$defs/frame' }, { type: 'null' }] },
         enabled: { type: 'boolean' }, focused: { type: 'boolean' }, selected: { type: 'boolean' }, in: { type: ['string', 'null'] },
         actions: { type: 'array', items: { type: 'string' } }, settable: { type: 'array', items: { type: 'string' } }, options: { type: 'array', items: { type: 'string' } },
-        date: { type: 'string' }, source: { $ref: '#/$defs/source' },
+        date: { type: 'string' }, url: { type: 'string' }, source: { $ref: '#/$defs/source' },
       } } },
     } }] },
   },

@@ -303,6 +303,18 @@ export function stepResult(step, ran, before, after) {
   return { ok, verified, changed, ...(Object.keys(changes).length ? { changes } : {}), ...(ok ? {} : { error }), line, digest: after?.digest || before.digest };
 }
 
+/** The option an answer means, of a question's options: the same words (case, accents and punctuation aside), else the
+ * one option whose words the answer holds; '' when none or several. */
+export function optionSaid(answer, options) {
+  if (!Array.isArray(options) || !options.length) return '';
+  const fold = (v) => String(v ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const said = fold(answer);
+  const exact = options.find((o) => fold(o) === said);
+  if (exact) return String(exact);
+  const held = options.filter((o) => fold(o) && ` ${said} `.includes(` ${fold(o)} `));
+  return held.length === 1 ? String(held[0]) : '';
+}
+
 const YES = /^\s*(?:yes|yeah|yep|sure|ok(?:ay)?|go ahead|do it|s[ií]|claro|dale|vale)\b/i;
 const NO = /^\s*(?:no|nope|don'?t|stop|cancel|wait)\b/i;
 
@@ -328,7 +340,12 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
       if (r.history.length >= mostSteps || now() - r.started > mostMs) return finish(r, `I stopped after ${r.history.length} steps.${lastLine(r)}`);
       const map = await readMap();
       if (!map) return finish(r, "I can't see the screen right now.");
-      const reply = await Promise.resolve(next({ goal: r.goal, corrections: r.corrections.slice(), run_id: r.id, map, history: r.history.slice(-HISTORY_MOST) })).catch(() => null);
+      // A map the server already holds for this run goes by its digest; on map_resend, whole, once.
+      const ask = (sent) => Promise.resolve(next({ goal: r.goal, corrections: r.corrections.slice(), run_id: r.id, map: sent, history: r.history.slice(-HISTORY_MOST) })).catch(() => null);
+      const same = map.digest && r.sentDigest === map.digest;
+      let reply = await ask(same ? { digest: map.digest } : map);
+      if (same && reply?.resend) reply = await ask(map);
+      if (reply && !reply.unavailable) r.sentDigest = map.digest || null;
       if (stopped() || r.stop) return 'Stopped.';
       const call = reply && !reply.unavailable && reply.call && typeof reply.call.tool === 'string' ? { tool: reply.call.tool, args: reply.call.args && typeof reply.call.args === 'object' ? reply.call.args : {} } : null;
       const by = reply?.by ? String(reply.by) : '';
@@ -451,7 +468,9 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
       if (p.api) {
         // The server reads the answer: a yes to a call it asked about comes back as that call, by "confirmed".
         const yes = YES.test(words) && !NO.test(words);
-        r.history.push({ call: p.ask, ...(p.by ? { by: p.by } : {}), result: { ok: true, verified: true, changed: false, line: 'Asked.', answer: words, yes } });
+        // The options the question named: the answer as the one it means, when it means one.
+        const option = optionSaid(words, p.ask.args?.options);
+        r.history.push({ call: p.ask, ...(p.by ? { by: p.by } : {}), result: { ok: true, verified: true, changed: false, line: 'Asked.', answer: option || words, ...(option ? { said: words } : {}), yes } });
         if (p.ask.args?.confirm && !yes) return finish(r, 'OK, I left it.');
         return loop(r);
       }

@@ -13,18 +13,24 @@ import { findRef, type ComputerMap, type MapElement, type MapStructure, type Map
 
 export const COMPUTER_API_VERSION = 'computer-api.1';
 
-export type ToolGroup = 'go_to' | 'do' | 'end';
+export type ToolGroup = 'go_to' | 'do' | 'system' | 'end';
 export interface ToolSpec { name: string; group: ToolGroup; args: Record<string, ArgSpec>; describe: string }
 export type ArgSpec = { type: 'ref'; of: ReadonlyArray<'app' | 'window' | 'desktop' | 'structure' | 'element' | 'menu'>; optional?: boolean; kinds?: readonly string[] }
   | { type: 'enum'; values: readonly string[]; optional?: boolean }
   | { type: 'text'; optional?: boolean; max?: number }
   | { type: 'number'; optional?: boolean }
   | { type: 'path'; optional?: boolean }
-  | { type: 'call'; optional?: boolean };
+  | { type: 'call'; optional?: boolean }
+  | { type: 'bool'; optional?: boolean }
+  /** A list of short strings (an ask's options). */
+  | { type: 'list'; optional?: boolean; most?: number }
+  /** A resize by words: {direction: larger|smaller, amount: bit|some|lot}. */
+  | { type: 'by'; optional?: boolean };
 
 const W = { type: 'ref', of: ['window'] } as const;
 const E = { type: 'ref', of: ['element'] } as const;
 const EO = { type: 'ref', of: ['element'], optional: true } as const;
+const AMOUNT = { type: 'enum', values: ['bit', 'some', 'lot'], optional: true } as const;
 
 /** The tools, by name. */
 export const TOOLS: readonly ToolSpec[] = [
@@ -43,7 +49,8 @@ export const TOOLS: readonly ToolSpec[] = [
   { name: 'window.fullscreen', group: 'go_to', args: { window: W }, describe: 'Put a window in full screen.' },
   { name: 'window.close', group: 'go_to', args: { window: W }, describe: 'Close a window.' },
   { name: 'window.move', group: 'go_to', args: { window: W, x: { type: 'number' }, y: { type: 'number' } }, describe: 'Move a window.' },
-  { name: 'window.resize', group: 'go_to', args: { window: W, w: { type: 'number' }, h: { type: 'number' } }, describe: 'Resize a window.' },
+  { name: 'window.resize', group: 'go_to', args: { window: W, w: { type: 'number', optional: true }, h: { type: 'number', optional: true }, by: { type: 'by', optional: true } }, describe: 'Resize a window: to w by h, or larger or smaller by a bit, some or a lot.' },
+  { name: 'window.all_desktops', group: 'go_to', args: { window: W, on: { type: 'bool' } }, describe: 'Show a window on every desktop, or only on its own.' },
   { name: 'window.move_to_desktop', group: 'go_to', args: { window: W, desktop: { type: 'ref', of: ['desktop'] } }, describe: 'Move a window to another desktop.' },
   { name: 'window.tile', group: 'go_to', args: { window: W, side: { type: 'enum', values: ['left', 'right', 'top', 'bottom', 'top_left', 'top_right', 'bottom_left', 'bottom_right', 'center'] } }, describe: 'Tile a window to a side.' },
   // GO-TO: in the window.
@@ -67,16 +74,22 @@ export const TOOLS: readonly ToolSpec[] = [
   { name: 'choose', group: 'do', args: { element: E, option: { type: 'text', max: 200 } }, describe: "Choose a pop-up's or a combo box's option." },
   { name: 'toggle', group: 'do', args: { element: E }, describe: 'Flip a checkbox or a switch.' },
   { name: 'set_value', group: 'do', args: { element: E, value: { type: 'text', max: 200 } }, describe: 'Set a slider or a stepper.' },
-  { name: 'copy', group: 'do', args: { element: EO }, describe: 'Copy the selection (or the element).' },
+  { name: 'copy', group: 'do', args: { element: EO }, describe: "Copy an element's text (a link's address), or the selection." },
+  { name: 'copy_link', group: 'do', args: { element: EO }, describe: "Copy an element's link, or the page's address." },
   { name: 'cut', group: 'do', args: { element: EO }, describe: 'Cut the selection.' },
   { name: 'paste', group: 'do', args: { element: EO }, describe: 'Paste.' },
   { name: 'select_all', group: 'do', args: { element: EO }, describe: 'Select all.' },
   { name: 'highlight', group: 'do', args: { element: E }, describe: "Select an element's text." },
-  { name: 'drag', group: 'do', args: { element: E, to: { type: 'ref', of: ['element', 'structure'] } }, describe: 'Drag an element onto another.' },
+  { name: 'drag', group: 'do', args: { element: E, to: { type: 'ref', of: ['element', 'structure'], optional: true }, direction: { type: 'enum', values: ['left', 'right', 'up', 'down'], optional: true }, amount: AMOUNT }, describe: 'Drag an element onto another, or a way by a bit, some or a lot (a divider).' },
   { name: 'key', group: 'do', args: { keys: { type: 'text', max: 40 } }, describe: 'Press keys ("cmd+k", "return").' },
+  // SYSTEM.
+  { name: 'system.volume', group: 'system', args: { level: { type: 'number', optional: true }, step: { type: 'enum', values: ['up', 'down'], optional: true }, mute: { type: 'bool', optional: true } }, describe: 'Set the volume (0-100), step it, or mute it: exactly one.' },
+  { name: 'system.do_not_disturb', group: 'system', args: { on: { type: 'bool' } }, describe: 'Turn Do Not Disturb on or off.' },
+  { name: 'system.screenshot', group: 'system', args: { to: { type: 'enum', values: ['clipboard', 'file'] }, window: { type: 'ref', of: ['window'], optional: true } }, describe: 'Take a screenshot of the screen (or a window on it), to the clipboard or a file.' },
+  { name: 'notification.dismiss', group: 'system', args: { notification: { type: 'ref', of: ['structure'], kinds: ['notification'], optional: true }, all: { type: 'bool', optional: true } }, describe: 'Close a notification, the top one, or all of them.' },
   // END.
   { name: 'done', group: 'end', args: { evidence: { type: 'text', max: 80 }, say: { type: 'text', optional: true, max: 300 } }, describe: 'The goal is met: name the fact that shows it.' },
-  { name: 'ask', group: 'end', args: { question: { type: 'text', max: 300 }, confirm: { type: 'call', optional: true } }, describe: 'Ask the person.' },
+  { name: 'ask', group: 'end', args: { question: { type: 'text', max: 300 }, options: { type: 'list', optional: true, most: 12 }, confirm: { type: 'call', optional: true } }, describe: 'Ask the person.' },
   { name: 'fail', group: 'end', args: { why: { type: 'text', max: 300 } }, describe: "Say it can't be done, and why." },
 ];
 const BY_NAME = new Map(TOOLS.map((t) => [t.name, t]));
@@ -105,6 +118,12 @@ export function checkCall(call: ApiCall, m: ComputerMap): { error: string } | nu
     if (a.type === 'number' && (typeof v !== 'number' || !Number.isFinite(v))) return { error: `${spec.name}: ${name} must be a number.` };
     if (a.type === 'enum' && !a.values.includes(String(v))) return { error: `${spec.name}: ${name} is one of ${a.values.join(', ')}.` };
     if (a.type === 'path' && (!Array.isArray(v) || !v.length || v.some((p) => typeof p !== 'string'))) return { error: `${spec.name}: ${name} is a list of menu titles.` };
+    if (a.type === 'bool' && typeof v !== 'boolean') return { error: `${spec.name}: ${name} is true or false.` };
+    if (a.type === 'list' && (!Array.isArray(v) || v.length > (a.most ?? 12) || v.some((p) => typeof p !== 'string' || p.length > 200))) return { error: `${spec.name}: ${name} is a short list of words.` };
+    if (a.type === 'by') {
+      const by = v as { direction?: unknown; amount?: unknown };
+      if (typeof v !== 'object' || !['larger', 'smaller'].includes(String(by.direction)) || !['bit', 'some', 'lot'].includes(String(by.amount))) return { error: `${spec.name}: ${name} is {direction: larger or smaller, amount: bit, some or lot}.` };
+    }
     if (a.type === 'ref') {
       const ref = String(v);
       const ok = a.of.some((of) => {
@@ -120,6 +139,11 @@ export function checkCall(call: ApiCall, m: ComputerMap): { error: string } | nu
     }
   }
   if (spec.name === 'menu.select' && !args.menu && !args.path) return { error: 'menu.select needs menu or path.' };
+  const given = (k: string) => args[k] !== undefined && args[k] !== null && args[k] !== '';
+  if (spec.name === 'system.volume' && ['level', 'step', 'mute'].filter(given).length !== 1) return { error: 'system.volume takes exactly one of level, step or mute.' };
+  if (spec.name === 'system.volume' && given('level') && (Number(args.level) < 0 || Number(args.level) > 100)) return { error: 'system.volume: level is 0 to 100.' };
+  if (spec.name === 'window.resize' && !given('by') && !(given('w') && given('h'))) return { error: 'window.resize needs w and h, or by.' };
+  if (spec.name === 'drag' && !given('to') && !given('direction')) return { error: 'drag needs to, or a direction.' };
   return null;
 }
 
@@ -299,6 +323,9 @@ export function toolDefinitions(m?: ComputerMap): Array<{ name: string; descript
       else if (a.type === 'number') properties[k] = { type: 'number' };
       else if (a.type === 'path') properties[k] = { type: 'array', items: { type: 'string' } };
       else if (a.type === 'call') properties[k] = { type: 'object' };
+      else if (a.type === 'bool') properties[k] = { type: 'boolean' };
+      else if (a.type === 'list') properties[k] = { type: 'array', items: { type: 'string', maxLength: 200 }, maxItems: a.most ?? 12 };
+      else if (a.type === 'by') properties[k] = { type: 'object', properties: { direction: { type: 'string', enum: ['larger', 'smaller'] }, amount: { type: 'string', enum: ['bit', 'some', 'lot'] } }, required: ['direction', 'amount'] };
       else if (a.type === 'text') properties[k] = { type: 'string', maxLength: a.max ?? 4000 };
       else properties[k] = { type: 'string', ...(m ? { enum: refsFor(m, a) } : {}) };
     }

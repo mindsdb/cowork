@@ -2662,6 +2662,10 @@ describe('voiceConsult (ENG-5770)', () => {
     expect((await voiceNext({ goal: 'x', state: {} })).step.action).toBe('click');
     globalThis.fetch = vi.fn(async () => jsonRes({ call: {} }));
     expect(await voiceNext({ goal: 'x' })).toEqual({ unavailable: true });
+    globalThis.fetch = vi.fn(async () => jsonRes({ detail: { code: 'map_resend', message: 'Send the whole map.' } }, false, 409));
+    expect(await voiceNext({ goal: 'x', map: { digest: 'd1' } })).toEqual({ unavailable: true, resend: true });
+    globalThis.fetch = vi.fn(async () => jsonRes({ detail: 'Conflict' }, false, 409));
+    expect(await voiceNext({ goal: 'x' })).toEqual({ unavailable: true });
   });
 
   it('extracts a read\'s values for the act (POST /voice/extract); a server without it is unavailable', async () => {

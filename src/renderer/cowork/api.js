@@ -3796,7 +3796,10 @@ export async function voiceNext(body) {
     // A step (step-loop.1, over a state) or a tool call (computer-api.1, over a map).
     const ok = answer && typeof answer === 'object' && ((answer.step && typeof answer.step.action === 'string') || (answer.call && typeof answer.call.tool === 'string'));
     return ok ? answer : { unavailable: true };
-  } catch {
+  } catch (err) {
+    // A run's map sent by its digest that the server no longer holds (409 map_resend): the loop sends it whole.
+    const code = err?.code || err?.body?.detail?.code;
+    if (err?.status === 409 && code === 'map_resend') return { unavailable: true, resend: true };
     return { unavailable: true };
   }
 }

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { checkCall, diffMaps, guardQuestion, refsFor, toolDefinitions, TOOLS, verifyCall } from './computer-api';
 import { buildMap, RefTable, type RawNode, type RawWindowRead } from './computer-map';
+// The server's copy of the contract (cowork-server evals/voice_agent/datasets/v2/fixtures/computer_api.json), vendored.
+import served from './__fixtures__/computer_api.json';
 
 const session = (app: string, title: string) => ({
   frontmost: { app, pid: 7 }, running: [{ app, pid: 7 }],
@@ -14,11 +16,37 @@ const mapOf = (app: string, els: Array<Omit<RawNode, 'k' | 'p'>>, refs = new Ref
 
 describe('computer-api.1', () => {
   it('every tool has a group; definitions give each ref argument the map\'s refs as choices', () => {
-    expect(TOOLS.every((t) => ['go_to', 'do', 'end'].includes(t.group))).toBe(true);
+    expect(TOOLS.every((t) => ['go_to', 'do', 'system', 'end'].includes(t.group))).toBe(true);
     const m = mapOf('Chat Example', [{ role: 'AXButton', title: 'Send', actions: ['AXPress'], frame: [1, 1, 9, 9] }]);
     const click = toolDefinitions(m).find((d) => d.name === 'click')!;
     expect((click.input_schema.properties as Record<string, { enum?: string[] }>).element!.enum).toEqual([m.window!.elements[0]!.ref]);
     expect(refsFor(m, { type: 'ref', of: ['desktop'] })).toEqual(['S1']);
+  });
+
+  it("matches the server's computer-api.1: the same tools, groups and argument names", () => {
+    const theirs = (served as { version: string; tools: Record<string, { group: string; args: Record<string, string> }> });
+    expect(theirs.version).toBe('computer-api.1');
+    expect(TOOLS.map((t) => t.name).sort()).toEqual(Object.keys(theirs.tools).sort());
+    for (const t of TOOLS) {
+      expect([t.name, t.group]).toEqual([t.name, theirs.tools[t.name]!.group]);
+      expect([t.name, Object.keys(t.args).sort()]).toEqual([t.name, Object.keys(theirs.tools[t.name]!.args).sort()]);
+    }
+  });
+
+  it('checks the additions: one volume ask, a resize by words or a size, a drag with a way, an ask\'s options', () => {
+    const m = mapOf('Chat Example', [{ role: 'AXButton', title: 'Send', actions: ['AXPress'], frame: [1, 1, 9, 9] }]);
+    const e = m.window!.elements[0]!.ref;
+    const w = m.apps[0]!.windows[0]!.ref;
+    expect(checkCall({ tool: 'system.volume', args: { step: 'up' } }, m)).toBe(null);
+    expect(checkCall({ tool: 'system.volume', args: {} }, m)).toEqual({ error: 'system.volume takes exactly one of level, step or mute.' });
+    expect(checkCall({ tool: 'system.volume', args: { mute: 'yes' } }, m)).toEqual({ error: 'system.volume: mute is true or false.' });
+    expect(checkCall({ tool: 'window.resize', args: { window: w, by: { direction: 'smaller', amount: 'bit' } } }, m)).toBe(null);
+    expect(checkCall({ tool: 'window.resize', args: { window: w, w: 800, h: 600 } }, m)).toBe(null);
+    expect(checkCall({ tool: 'drag', args: { element: e, direction: 'left', amount: 'lot' } }, m)).toBe(null);
+    expect(checkCall({ tool: 'ask', args: { question: 'Which one?', options: ['Square', 'Exponential'] } }, m)).toBe(null);
+    expect(checkCall({ tool: 'ask', args: { question: 'Which one?', options: 'Square' } }, m)).toEqual({ error: 'ask: options is a short list of words.' });
+    const defs = toolDefinitions(m);
+    expect((defs.find((d) => d.name === 'system.volume')!.input_schema.properties as Record<string, { type: string }>).mute!.type).toBe('boolean');
   });
 
   it('checks a call against the map', () => {

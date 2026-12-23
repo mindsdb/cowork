@@ -1799,6 +1799,8 @@ export function createComputerNav(deps: NavDeps) {
       selectOption: (n, option) => selectOption(n, option),
       planGiven: (app) => planGiven(app),
       runActions: (actions, goalId) => runActions(actions, goalId),
+      clipboard: (input) => clipboard(input),
+      ...(deps.system ? { system: deps.system } : {}),
       os: onPc() ? 'win' : 'mac',
     });
     return computerApi.run(call, { confirmed }) as unknown as Promise<Record<string, unknown>>;

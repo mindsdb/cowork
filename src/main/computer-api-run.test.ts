@@ -85,6 +85,7 @@ function world() {
       }
       return ok;
     }),
+    clipboard: vi.fn(async () => ({ ok: true })),
     os: 'mac',
   };
   return { w, nav, read, sent, refs };
@@ -223,7 +224,7 @@ describe('matching a map element to main\'s read', () => {
 /* A made-up form in front (an event editor): a title field, a checkbox, a pop-up, a slider, a Send button, and a
    list to drag onto. main's read numbers the same elements; runActions changes them as the app would. */
 function form() {
-  const f = { title: 'Lunch on Fri', allDay: '0', repeat: 'Never', volume: '3', dragged: false, focused: '' };
+  const f = { title: 'Lunch on Fri', allDay: '0', repeat: 'Never', volume: '3', dragged: false, focused: '', clip: '', level: 30, muted: false };
   const refs = new RefTable();
   const els = (): Array<Omit<RawNode, 'k' | 'p'> & { key: string }> => [
     { key: 'textfield:title', role: 'AXTextField', title: 'Title', value: f.title, focused: f.focused === 'title', frame: [100, 100, 300, 24], settable: ['AXValue'] },
@@ -232,11 +233,12 @@ function form() {
     { key: 'slider:alert volume', role: 'AXSlider', title: 'Alert volume', value: f.volume, frame: [100, 220, 200, 20], settable: ['AXValue'], actions: ['AXIncrement', 'AXDecrement'] },
     { key: 'button:send', role: 'AXButton', title: 'Send', frame: [500, 400, 60, 30], actions: ['AXPress'] },
     { key: 'row:groceries', role: 'AXRow', title: f.dragged ? 'Groceries (1)' : 'Groceries', frame: [600, 100, 200, 24] },
+    { key: 'link:agenda', role: 'AXLink', title: 'Agenda', url: 'https://example.org/agenda', frame: [600, 140, 80, 20], actions: ['AXPress'] },
   ];
   const read = () => buildMap({
     session: { frontmost: { app: 'Calendar Example', pid: 5 }, running: [{ app: 'Calendar Example', pid: 5 }], desktops: { current: 1, list: [{ id: 1, number: 1, display: 1, index: 1 }] }, everywhere: [{ id: 3, pid: 5, app: 'Calendar Example', title: 'New Event', on_screen: true, desktop: 1, x: 0, y: 0, width: 900, height: 600 }] },
     displays: [{ id: 1, x: 0, y: 0, width_pt: 1512, height_pt: 982, main: true }],
-    window: { nodes: [{ k: ['w'], p: -1, role: 'AXWindow', title: 'New Event', frame: [0, 0, 900, 600] }, ...els().map(({ key, ...e }) => ({ k: ['w', key], p: 0, ...e }))], window_title: 'New Event', menus: [] },
+    window: { nodes: [{ k: ['w'], p: -1, role: 'AXWindow', title: 'New Event', frame: [0, 0, 900, 600] }, { k: ['w', 'webarea'], p: 0, role: 'AXWebArea', url: 'https://example.org/event/7', frame: [0, 0, 900, 600] }, ...els().map(({ key, ...e }) => ({ k: ['w', key], p: 0, ...e }))], window_title: 'New Event', menus: [] },
     refs, today: '2026-12-23',
   });
   const items = () => (read().window?.elements ?? []).map((e, i) => ({ n: i + 1, role: e.role === 'popup' ? 'popupbutton' : e.role, label: e.label, x: e.frame![0] + e.frame![2] / 2, y: e.frame![1] + e.frame![3] / 2 }));
@@ -261,6 +263,15 @@ function form() {
       }
       return { results: actions.map((a) => ({ id: a.id, status: 'done' })) };
     }),
+    // The clipboard and the volume, as main's (never logged).
+    clipboard: vi.fn(async (input: { op: string; text?: string }) => { if (input.op === 'write') { f.clip = input.text ?? ''; return { ok: true }; } return { text: f.clip }; }),
+    system: {
+      volume: vi.fn(async (ask: { level?: number; step?: string; mute?: boolean }) => {
+        if (typeof ask.mute === 'boolean') f.muted = ask.mute; else { f.level = typeof ask.level === 'number' ? ask.level : f.level + (ask.step === 'up' ? 10 : -10); f.muted = false; }
+        return { ok: true, system: { volume: f.level, muted: f.muted } };
+      }),
+      screenshot: vi.fn(async () => ({ ok: true, system: { saved: 'Screenshot 2026-12-23 at 12.00.00.png', folder: '/x' } })),
+    },
     os: 'mac' as const,
   } as unknown as ApiNav;
   const ref = (label: string) => read().window!.elements.find((e) => e.label === label || e.label.startsWith(label))!.ref;
@@ -294,7 +305,7 @@ describe('computer-api.1 DO in the window', () => {
     expect(sent).toEqual([]);
     await api.run({ tool: 'click', args: { element: ref('Send') } }, { confirmed: true });
     expect(sent.at(-1)).toMatchObject({ kind: 'element.press', target: { element_id: 5, label: 'Send' } });
-    await api.run({ tool: 'copy', args: { element: ref('Title') } });
+    await api.run({ tool: 'copy' });
     expect(sent.at(-1)).toMatchObject({ kind: 'key.press', args: { combo: 'cmd+c' } });
     await api.run({ tool: 'paste' });
     expect(sent.at(-1)).toMatchObject({ kind: 'key.press', args: { combo: 'cmd+v' } });
@@ -316,5 +327,58 @@ describe('computer-api.1 DO in the window', () => {
     const api = createComputerApi(nav);
     const row = read().window!.elements.find((e) => e.role === 'row')!.ref;
     expect(await api.run({ tool: 'press', args: { element: row } })).toMatchObject({ ok: true, verified: false, line: "I pressed Groceries, but nothing on screen changed." });
+  });
+});
+
+describe('computer-api.1 additions: copy with a target, system steps, drags and resizes by words', () => {
+  it("copy puts an element's text (a link's address) on the clipboard, read back; copy_link the link or the page's address", async () => {
+    const { f, nav, ref } = form();
+    const api = createComputerApi(nav);
+    expect(await api.run({ tool: 'copy', args: { element: ref('Title') } })).toMatchObject({ ok: true, verified: true, line: 'Copied Title text.' });
+    expect(f.clip).toBe('Lunch on Fri');
+    expect(await api.run({ tool: 'copy', args: { element: ref('Agenda') } })).toMatchObject({ verified: true, line: 'Copied the link of Agenda.' });
+    expect(f.clip).toBe('https://example.org/agenda');
+    expect(await api.run({ tool: 'copy_link' })).toMatchObject({ verified: true, line: "Copied the page's address." });
+    expect(f.clip).toBe('https://example.org/event/7');
+    expect(await api.run({ tool: 'copy_link', args: { element: ref('Send') } })).toMatchObject({ ok: false, error: 'Send has no link I can read.' });
+  });
+
+  it('the volume: exactly one of level, step or mute, said from its read-back', async () => {
+    const { nav } = form();
+    const api = createComputerApi(nav);
+    expect(await api.run({ tool: 'system.volume', args: { level: 40 } })).toMatchObject({ ok: true, verified: true, line: 'The volume is at 40.' });
+    expect(await api.run({ tool: 'system.volume', args: { step: 'up' } })).toMatchObject({ line: 'The volume is at 50.' });
+    expect(await api.run({ tool: 'system.volume', args: { mute: true } })).toMatchObject({ verified: true, line: 'The sound is muted.' });
+    expect(await api.run({ tool: 'system.volume', args: { level: 40, mute: true } })).toMatchObject({ ok: false, error: 'system.volume takes exactly one of level, step or mute.' });
+    expect(await api.run({ tool: 'system.volume', args: { level: 140 } })).toMatchObject({ ok: false, error: 'system.volume: level is 0 to 100.' });
+  });
+
+  it('a screenshot to a file is saved and named; what this build lacks answers "unsupported"', async () => {
+    const { nav } = form();
+    const api = createComputerApi(nav);
+    expect(await api.run({ tool: 'system.screenshot', args: { to: 'file' } })).toMatchObject({ ok: true, verified: true, line: 'Saved the screenshot as Screenshot 2026-12-23 at 12.00.00.png.' });
+    for (const call of [{ tool: 'system.screenshot', args: { to: 'clipboard' } }, { tool: 'system.do_not_disturb', args: { on: true } }, { tool: 'notification.dismiss', args: { all: true } }]) {
+      expect(await api.run(call)).toMatchObject({ ok: false, verified: false, error: 'unsupported' });
+    }
+    const bare = createComputerApi({ ...nav, system: undefined });
+    expect(await bare.run({ tool: 'system.volume', args: { step: 'down' } })).toMatchObject({ error: 'unsupported', line: "I can't do system.volume here yet." });
+  });
+
+  it('a drag with no target goes a way by an amount (a divider wider); one with neither is refused', async () => {
+    const { nav, ref, sent } = form();
+    const api = createComputerApi(nav);
+    await api.run({ tool: 'drag', args: { element: ref('Title'), direction: 'right', amount: 'some' } });
+    expect(sent.at(-1)).toMatchObject({ kind: 'pointer.drag', args: { from: { x: 250, y: 112 }, to: { x: 370, y: 112 } } });
+    expect(await api.run({ tool: 'drag', args: { element: ref('Title') } })).toMatchObject({ ok: false, error: 'drag needs to, or a direction.' });
+  });
+
+  it("a window resized by words: its own size, larger or smaller by a share", async () => {
+    const { nav, read } = world();
+    const api = createComputerApi(nav);
+    const notes = read().apps.flatMap((a) => a.windows).find((x) => x.title === 'Groceries')!.ref;
+    await api.run({ tool: 'window.resize', args: { window: notes, by: { direction: 'larger', amount: 'some' } } });
+    expect(nav.windowStep).toHaveBeenLastCalledWith('Notes Example', 'Groceries', { op: 'resize', width: 1000, height: 750 });
+    expect(await api.run({ tool: 'window.resize', args: { window: notes } })).toMatchObject({ ok: false, error: 'window.resize needs w and h, or by.' });
+    expect(await api.run({ tool: 'window.resize', args: { window: notes, by: { direction: 'wider', amount: 'some' } } })).toMatchObject({ ok: false });
   });
 });
