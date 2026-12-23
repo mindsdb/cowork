@@ -1228,9 +1228,20 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
   };
   /* Whether `around`, an element's nearest open dialog, is the page's `dialog` or one
      opened over it: inside it, or after it in the document, as a portalled date popover is.
-     An element of a dialog opened before it (the compose window under a date picker) is not. */
-  const overWindow = (around: Element, dialog: Element): boolean =>
-    around === dialog || (dialog.compareDocumentPosition(around) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+     An element of a dialog opened before it (the compose window under a date picker) is not.
+     A dialog in a shadow root counts by its host in the dialog's own tree: across trees the
+     order the browser reports is arbitrary. */
+  const overWindow = (around: Element, dialog: Element): boolean => {
+    let at: Element = around;
+    while (at.getRootNode() !== dialog.getRootNode()) {
+      const root = at.getRootNode();
+      if (root.nodeType !== 11) return false;
+      at = (root as ShadowRoot).host;
+    }
+    if (at === dialog) return true;
+    const position = dialog.compareDocumentPosition(at);
+    return (position & Node.DOCUMENT_POSITION_DISCONNECTED) === 0 && (position & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+  };
   const dialogAnswer = (chosen: Element): PageDialog => {
     const box = boxOf(chosen);
     const modal = chosen.getAttribute('aria-modal') === 'true' || (tagOf(chosen) === 'dialog' && chosen.matches(':modal'));

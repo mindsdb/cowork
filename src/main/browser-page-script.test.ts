@@ -1278,6 +1278,26 @@ describe('an open dialog', () => {
     expect([entry(nested, '28').in_window, entry(nested, 'To').in_window]).toEqual([true, undefined]);
   });
 
+  it('compares a dialog in a shadow root by its host: one placed before the window is under it, one inside it is in it', () => {
+    document.body.innerHTML = `<div id="banner-host"></div>${COMPOSE}`;
+    const banner = byId('banner-host').attachShadow({ mode: 'open' });
+    banner.innerHTML = '<div role="dialog" aria-label="Cookies"><button id="accept">Accept cookies</button></div>';
+    const picker = byId('compose').appendChild(document.createElement('div'));
+    picker.attachShadow({ mode: 'open' }).innerHTML = '<div role="dialog"><button>29</button></div>';
+    lay();
+    const bannerDialog = banner.querySelector('[role="dialog"]')!;
+    place(bannerDialog, 0, 700, 400, 60);
+    place(banner.getElementById('accept')!, 10, 710, 120, 40);
+    const pickerDialog = picker.shadowRoot!.querySelector('[role="dialog"]')!;
+    place(pickerDialog, 820, 420, 200, 60);
+    place(pickerDialog.querySelector('button')!, 830, 430, 40, 40);
+    (byId('to') as HTMLInputElement).focus();
+    const page = snapshot(freshWorld());
+    expect(page.dialog).toMatchObject({ title: 'New Message' });
+    expect([entry(page, 'Accept cookies').in_dialog, entry(page, 'Accept cookies').in_window]).toEqual([true, undefined]);
+    expect(entry(page, '29').in_window).toBe(true);
+  });
+
   it('gives the popover over the compose window, unless the focus is in the compose window, and modal follows aria-modal', () => {
     document.body.innerHTML = COMPOSE + POPOVER;
     lay();
