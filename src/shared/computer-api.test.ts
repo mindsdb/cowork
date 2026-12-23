@@ -191,6 +191,13 @@ describe('Return in a terminal or a chat open in a browser tab', () => {
     expect(guardQuestion({ tool: 'key', args: { keys: 'return' } }, term)).toBe('Send "git status" to the terminal in demo — zsh — 80×24? Say yes to go ahead.');
     const chat = mapOf('Google Chrome', [{ role: 'AXTextArea', title: 'Message', value: 'see you at three', focused: true, frame: [1, 1, 100, 20] }], new RefTable(), 'Slack – Example Co');
     expect(guardQuestion({ tool: 'key', args: { keys: 'return' } }, chat)).toBe('Send "see you at three" in Slack – Example Co? Say yes to go ahead.');
+    // The chat's or mailbox's own search box only searches: no question. A plain field there still asks.
+    const search = mapOf('Google Chrome', [{ role: 'AXTextField', subrole: 'AXSearchField', title: 'Search acme-example', value: 'budget', focused: true, frame: [1, 1, 100, 20] }], new RefTable(), 'Slack – acme-example');
+    expect(guardQuestion({ tool: 'key', args: { keys: 'return' } }, search)).toBeNull();
+    const mail = mapOf('Google Chrome', [{ role: 'AXTextField', title: 'Search mail', value: 'Example Co invoice', focused: true, frame: [1, 1, 100, 20] }], new RefTable(), 'Inbox (3) – dana@example.com – Gmail');
+    expect(guardQuestion({ tool: 'key', args: { keys: 'return' } }, mail)).toBeNull();
+    const plain = mapOf('Google Chrome', [{ role: 'AXTextField', title: 'Reply', value: 'on my way', focused: true, frame: [1, 1, 100, 20] }], new RefTable(), 'Slack – acme-example');
+    expect(guardQuestion({ tool: 'key', args: { keys: 'return' } }, plain)).toBe('Send "on my way" in Slack – acme-example? Say yes to go ahead.');
     const docs = mapOf('Google Chrome', [{ role: 'AXTextField', title: 'Search', value: 'weather', focused: true, frame: [1, 1, 100, 20] }], new RefTable(), 'Search Example');
     expect(guardQuestion({ tool: 'key', args: { keys: 'return' } }, docs)).toBeNull();
   });

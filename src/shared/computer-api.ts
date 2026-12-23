@@ -324,7 +324,10 @@ export function guardQuestion(call: ApiCall, m: ComputerMap, { lastTyped = '', l
     // Worded as the current path asks it ('Send "<text>" to the terminal?'), and where when it's a page.
     if (inTerminal) return `Send${line ? ` "${clip(line, 120)}"` : ' that'} to the terminal${TERMINALS.test(app) ? '' : ` in ${where(false)}`}? Say yes to go ahead.`;
     const typed = focused ? String(focused.value ?? '').trim() : '';
-    if (typed && inChat) return `Send "${clip(typed, 120)}" in ${where(CHAT.test(app))}? Say yes to go ahead.`;
+    // A chat's or a mailbox's own search box (or the address bar) only searches: its Return is no send (the per-tool
+    // live run asked 'Send "budget"' for Slack's search). A plain field there may still be the composer: it asks.
+    const searchOnly = !!focused && (focused.role === 'searchfield' || focused.role === 'searchbox' || SEARCHY.test(focused.label.trim()) || ADDRESS.test(focused.label.trim()));
+    if (typed && inChat && !searchOnly) return `Send "${clip(typed, 120)}" in ${where(CHAT.test(app))}? Say yes to go ahead.`;
     // Default safe: Return asks unless the field is plainly one where Return only searches or moves on. Title words
     // are only an extra signal: the next web terminal or chat will have another name. A text area, or a field of a
     // role not known here, asks even when it reads empty (a web terminal keeps its line outside its input), and so
