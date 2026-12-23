@@ -2089,7 +2089,7 @@ describe('Work items and the work item page', () => {
     await waitFor(() => expect(line()?.textContent).toBe('Review’s plan is ready'));
     const page = await openFirstItem();
     const row = await page.findByRole('group', { name: 'Plan approval Review’s plan is ready' });
-    expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(['Approve planCtrl↵', 'Details', '']);
+    expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(['Approve planCtrl↵', 'Details']);
   });
 
   it("shows Build's own question compact behind Answer, its plan under the row, and an outside edit's card on its work item's page", async () => {
