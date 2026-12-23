@@ -6,6 +6,7 @@ import {
   FACTORY_TRAY_ANTON_RESPONSE_PATH,
   FACTORY_TRAY_DELIVERY_PATH,
   FACTORY_TRAY_NOTES_PATH,
+  LIBRARY_LINEAR_ROUTES,
   FACTORY_TRAY_SEND_PATH,
   FACTORY_TRAY_PREVIEW_PATH,
   trayCoordinatorPath,
@@ -113,7 +114,8 @@ describe('the tray routes through the server token listener', () => {
   const next = { owner: 'user', orgId: 'org-b', storeRoot: '/org-b' };
   const signedIn = { Authorization: `Bearer ${TOKEN}`, [WINDOW_PROOF_HEADER]: PROOF, [FACTORY_SIGNED_IN_HEADER]: '1' };
 
-  it.each(TRAY_WRITES)('carries the signed-in assertion on %s %s', (method, path) => {
+  const uploadRoutes = LIBRARY_LINEAR_ROUTES.map(({ method, path }) => [method, path.replace('{page_id}', 'pg_1')] as const);
+  it.each([...TRAY_WRITES, ...uploadRoutes])('carries the signed-in assertion on %s %s', (method, path) => {
     const { send } = listener(() => initial, () => false);
     expect(send(method, path)).toEqual([{ requestHeaders: signedIn }]);
   });
@@ -129,7 +131,7 @@ describe('the tray routes through the server token listener', () => {
     expect(send(method, path)).toEqual([{ requestHeaders: { Authorization: `Bearer ${TOKEN}`, [WINDOW_PROOF_HEADER]: PROOF } }]);
   });
 
-  it.each(TRAY_WRITES)('cancels a held %s %s once the store that loaded the page is gone', (method, path) => {
+  it.each([...TRAY_WRITES, ...uploadRoutes])('cancels a held %s %s once the store that loaded the page is gone', (method, path) => {
     let current = initial;
     const gate = vi.fn<RequestGate>(() => false);
     const { send, navigate } = listener(() => current, gate);

@@ -353,3 +353,54 @@ for (const missing of [false, true]) {
     for (const [step, ms] of timings) expect(ms, step).toBeLessThan(2000);
   });
 }
+
+test('a folder page can preview, cancel, and then upload to a selected Linear ticket', async ({ page }) => {
+  await open(page, '?theme=dark&folder=1&linear=local');
+  await page.getByRole('tab', { name: /^Sources/ }).click();
+  await page.getByRole('button', { name: /^design, / }).click();
+  const actions = page.getByRole('button', { name: 'Page actions · Session store' });
+  async function preview() {
+    await actions.click();
+    await page.getByRole('menuitem', { name: 'Upload to Linear…' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByLabel('A ticket or a project', { exact: true }).and(dialog.getByRole('textbox'))).toBeFocused();
+    await expect(dialog.getByRole('button', { name: 'Upload', exact: true })).toBeDisabled();
+    // A title longer than its row wraps. The icon and the status keep their size.
+    const long = dialog.getByRole('button', { name: /NW-140/ });
+    const [icon, status] = await Promise.all([long.locator('svg').boundingBox(), long.locator('small').boundingBox()]);
+    expect(icon!.width).toBeCloseTo(14, 0);
+    expect(status!.height).toBeLessThan(24);
+    // A long image address wraps inside the dialog.
+    await long.click();
+    const alert = dialog.getByRole('alert');
+    await expect(alert).toContainText('images.example.com');
+    expect(await alert.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+    expect((await alert.boundingBox())!.width).toBeLessThanOrEqual((await dialog.boundingBox())!.width);
+    await dialog.getByRole('button', { name: /NW-131/ }).click();
+    await expect(dialog.getByText(/session-flow.png/)).toBeVisible();
+    return dialog;
+  }
+  const first = await preview();
+  await first.getByRole('button', { name: 'Cancel' }).click();
+  const second = await preview();
+  await second.getByRole('button', { name: 'Upload', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'In step' })).toBeVisible();
+  await expect(page.getByText('Open in Linear', { exact: true })).toBeVisible();
+  for (const name of ['Session flow', 'Storage layout']) {
+    const image = page.getByRole('img', { name, exact: true });
+    await expect(image).toBeVisible();
+    await expect.poll(() => image.evaluate(el => (el as HTMLImageElement).naturalWidth)).toBe(520);
+  }
+});
+
+test('a long reason for a failed Linear sync wraps beside its status', async ({ page }) => {
+  await open(page, '?theme=dark&folder=1&linear=long-image');
+  await page.getByRole('tab', { name: /^Sources/ }).click();
+  await page.getByRole('button', { name: /^design, / }).click();
+  await page.getByRole('button', { name: 'Session store', exact: true }).click();
+  const status = page.getByRole('status').filter({ hasText: 'images.example.com' });
+  const [line, box, label] = await Promise.all([status.locator('..').boundingBox(), status.boundingBox(),
+    status.getByText('Couldn’t sync', { exact: true }).boundingBox()]);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(line!.x + line!.width);
+  expect(label!.height).toBeLessThan(24);
+});

@@ -774,17 +774,17 @@ function chooseMainRendererSource(): MainRendererSource {
 
 /* In a packaged run without an active Node inspector (the launch guard's
    exception, launch-guard.ts), a request from the main window to the local
-   server goes out only when the main window's session, the default session,
-   routes it directly (requireDirectRoute in server-token-listener.ts). The
-   gate asks for every such request as the last of the main window's gates
-   (beforeLoopbackRouteCheck), right before the token listener adds the
-   token. Chromium answers with the proxy setting in force when it is asked,
-   so a setting changed while the app runs counts for every request that
-   reaches the gate after the change, including a request that waited on an
-   earlier gate while it changed. The window's first load never waits on the
-   gate. A refused request is canceled and the app keeps running. Built
-   once, so a run logs the refusal once, however many requests and windows
-   it refuses. Null in every other run. */
+   server or its preview listener goes out only when the main window's session,
+   the default session, routes it directly (requireDirectRoute in
+   server-token-listener.ts). The gate asks for every such request as the last
+   of the main window's gates (beforeLoopbackRouteCheck), right before the
+   token listener adds the token. Chromium answers with the proxy setting in
+   force when it is asked, so a setting changed while the app runs counts for
+   every request that reaches the gate after the change, including a request
+   that waited on an earlier gate while it changed. The window's first load
+   never waits on the gate. A refused request is canceled and the app keeps
+   running. Built once, so a run logs the refusal once, however many requests
+   and windows it refuses. Null in every other run. */
 const loopbackRouteGate: RequestGate | null = packagedRun && inspector.url() === undefined
   ? requireDirectRoute(
     getServerPort,
@@ -902,10 +902,10 @@ function createWindow() {
     // (untilServerStartSettles in server-process.ts). Then the Minds gate
     // holds response-creation requests until the resumed credential is
     // ready, and cancels them when it never is. Last, in a packaged run, a
-    // request to the server's address waits for the session's route to it
-    // and is canceled unless that route is direct (loopbackRouteGate). The
-    // route check comes last because a proxy setting can change while a
-    // request waits on the gates before it.
+    // request to the server's address or its preview listener waits for the
+    // session's route to it and is canceled unless that route is direct
+    // (loopbackRouteGate). The route check comes last because a proxy setting
+    // can change while a request waits on the gates before it.
     serverTokenListener({
       access: serverFrameAccess,
       serverPort: getServerPort,
