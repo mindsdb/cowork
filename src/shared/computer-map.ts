@@ -75,6 +75,11 @@ export class RefTable {
     this.byKey.set(full, ref);
     return ref;
   }
+  /** The key a ref was made for (without its prefix), or null. */
+  keyOf(ref: string): string | null {
+    for (const [full, r] of this.byKey) if (r === ref) return full.slice(full.indexOf('|') + 1);
+    return null;
+  }
   get size(): number { return this.byKey.size; }
 }
 

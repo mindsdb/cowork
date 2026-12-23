@@ -1,0 +1,321 @@
+/*
+ * computer-api.1: every action on the computer as a tool call over computer-map.1 (ENG-5836, the rebuild). Two
+ * groups: GO-TO (get somewhere: an app, a desktop, a window, a menu item, a tab, a pane, a section, a dialog
+ * dismissed, a scroll, a page) and DO (act once there: click, type, choose, toggle, copy, drag, keys). A call is
+ * {tool, args, expect?, say?, why?}; its target is a map ref. Every call comes back as a CallResult: ok (it ran),
+ * verified (its own effect shows in the map read after it), changed (the map is another), what changed, a line
+ * that claims nothing beyond the read, and the new digest.
+ *
+ * Pure: the tool catalog, argument checks against a map, the safety guard (sends, deletes, quits and a terminal's
+ * Return are asked first, with what they act on), the diff between two maps and each tool's verify rule.
+ */
+import { findRef, type ComputerMap, type MapElement, type MapStructure, type MapWindow } from './computer-map';
+
+export const COMPUTER_API_VERSION = 'computer-api.1';
+
+export type ToolGroup = 'go_to' | 'do' | 'end';
+export interface ToolSpec { name: string; group: ToolGroup; args: Record<string, ArgSpec>; describe: string }
+export type ArgSpec = { type: 'ref'; of: ReadonlyArray<'app' | 'window' | 'desktop' | 'structure' | 'element' | 'menu'>; optional?: boolean; kinds?: readonly string[] }
+  | { type: 'enum'; values: readonly string[]; optional?: boolean }
+  | { type: 'text'; optional?: boolean; max?: number }
+  | { type: 'number'; optional?: boolean }
+  | { type: 'path'; optional?: boolean }
+  | { type: 'call'; optional?: boolean };
+
+const W = { type: 'ref', of: ['window'] } as const;
+const E = { type: 'ref', of: ['element'] } as const;
+const EO = { type: 'ref', of: ['element'], optional: true } as const;
+
+/** The tools, by name. */
+export const TOOLS: readonly ToolSpec[] = [
+  // GO-TO: the session.
+  { name: 'app.open', group: 'go_to', args: { app: { type: 'text', max: 120 } }, describe: 'Open an app, or bring it to the front.' },
+  { name: 'app.quit', group: 'go_to', args: { app: { type: 'ref', of: ['app'] } }, describe: 'Quit a running app (asked first).' },
+  { name: 'app.hide', group: 'go_to', args: { app: { type: 'ref', of: ['app'] } }, describe: "Hide a running app's windows." },
+  { name: 'desktop.list', group: 'go_to', args: {}, describe: 'The desktops and what is on each (already in the map).' },
+  { name: 'desktop.create', group: 'go_to', args: {}, describe: 'Make a new desktop.' },
+  { name: 'desktop.remove', group: 'go_to', args: { desktop: { type: 'ref', of: ['desktop'] } }, describe: 'Remove a desktop this app made.' },
+  { name: 'desktop.switch', group: 'go_to', args: { desktop: { type: 'ref', of: ['desktop'] } }, describe: 'Go to another desktop.' },
+  { name: 'window.focus', group: 'go_to', args: { window: W }, describe: 'Bring a window to the front, on whatever desktop it is.' },
+  { name: 'window.minimize', group: 'go_to', args: { window: W }, describe: 'Minimize a window.' },
+  { name: 'window.restore', group: 'go_to', args: { window: W }, describe: 'Restore a minimized window.' },
+  { name: 'window.maximize', group: 'go_to', args: { window: W }, describe: 'Fill the screen with a window.' },
+  { name: 'window.fullscreen', group: 'go_to', args: { window: W }, describe: 'Put a window in full screen.' },
+  { name: 'window.close', group: 'go_to', args: { window: W }, describe: 'Close a window.' },
+  { name: 'window.move', group: 'go_to', args: { window: W, x: { type: 'number' }, y: { type: 'number' } }, describe: 'Move a window.' },
+  { name: 'window.resize', group: 'go_to', args: { window: W, w: { type: 'number' }, h: { type: 'number' } }, describe: 'Resize a window.' },
+  { name: 'window.move_to_desktop', group: 'go_to', args: { window: W, desktop: { type: 'ref', of: ['desktop'] } }, describe: 'Move a window to another desktop.' },
+  { name: 'window.tile', group: 'go_to', args: { window: W, side: { type: 'enum', values: ['left', 'right', 'top', 'bottom', 'top_left', 'top_right', 'bottom_left', 'bottom_right', 'center'] } }, describe: 'Tile a window to a side.' },
+  // GO-TO: in the window.
+  { name: 'menu.select', group: 'go_to', args: { menu: { type: 'ref', of: ['menu'], optional: true }, path: { type: 'path', optional: true } }, describe: 'Choose a menu bar item by ref or path.' },
+  { name: 'tab.select', group: 'go_to', args: { tab: { type: 'ref', of: ['structure'], kinds: ['tab'] } }, describe: 'Switch to a tab.' },
+  { name: 'pane.focus', group: 'go_to', args: { pane: { type: 'ref', of: ['structure'], kinds: ['sidebar', 'pane', 'list', 'scroll_area', 'web_area'] } }, describe: 'Put the keyboard focus in a pane.' },
+  { name: 'section.open', group: 'go_to', args: { section: { type: 'ref', of: ['element'] } }, describe: 'Open a sidebar or list item (a channel, a mailbox, a folder): checked by what the window then shows.' },
+  { name: 'dialog.dismiss', group: 'go_to', args: { dialog: { type: 'ref', of: ['structure'], kinds: ['dialog'] }, button: EO }, describe: 'Close a dialog, with one of its buttons or Escape.' },
+  { name: 'scroll', group: 'go_to', args: { area: { type: 'ref', of: ['structure'], kinds: ['sidebar', 'pane', 'list', 'scroll_area', 'web_area'] }, direction: { type: 'enum', values: ['up', 'down', 'left', 'right'] }, amount: { type: 'enum', values: ['bit', 'page', 'top', 'bottom'], optional: true } }, describe: 'Scroll an area.' },
+  { name: 'browser.go', group: 'go_to', args: { url: { type: 'text', max: 2000 } }, describe: 'Open an address in the browser in front.' },
+  { name: 'browser.back', group: 'go_to', args: {}, describe: 'Back a page.' },
+  { name: 'browser.forward', group: 'go_to', args: {}, describe: 'Forward a page.' },
+  { name: 'browser.refresh', group: 'go_to', args: {}, describe: 'Reload the page.' },
+  // DO.
+  { name: 'click', group: 'do', args: { element: E, how: { type: 'enum', values: ['click', 'double', 'right', 'hover'], optional: true } }, describe: 'Click an element.' },
+  { name: 'press', group: 'do', args: { element: E }, describe: "Press an element (its accessibility action)." },
+  { name: 'type', group: 'do', args: { element: EO, text: { type: 'text', max: 4000 } }, describe: 'Type text where the element is (or the focus).' },
+  { name: 'replace', group: 'do', args: { element: E, text: { type: 'text', max: 4000 } }, describe: "Replace a field's text." },
+  { name: 'clear', group: 'do', args: { element: E }, describe: 'Empty a field.' },
+  { name: 'select', group: 'do', args: { element: E }, describe: 'Select a list item.' },
+  { name: 'choose', group: 'do', args: { element: E, option: { type: 'text', max: 200 } }, describe: "Choose a pop-up's or a combo box's option." },
+  { name: 'toggle', group: 'do', args: { element: E }, describe: 'Flip a checkbox or a switch.' },
+  { name: 'set_value', group: 'do', args: { element: E, value: { type: 'text', max: 200 } }, describe: 'Set a slider or a stepper.' },
+  { name: 'copy', group: 'do', args: { element: EO }, describe: 'Copy the selection (or the element).' },
+  { name: 'cut', group: 'do', args: { element: EO }, describe: 'Cut the selection.' },
+  { name: 'paste', group: 'do', args: { element: EO }, describe: 'Paste.' },
+  { name: 'select_all', group: 'do', args: { element: EO }, describe: 'Select all.' },
+  { name: 'highlight', group: 'do', args: { element: E }, describe: "Select an element's text." },
+  { name: 'drag', group: 'do', args: { element: E, to: { type: 'ref', of: ['element', 'structure'] } }, describe: 'Drag an element onto another.' },
+  { name: 'key', group: 'do', args: { keys: { type: 'text', max: 40 } }, describe: 'Press keys ("cmd+k", "return").' },
+  // END.
+  { name: 'done', group: 'end', args: { evidence: { type: 'text', max: 80 }, say: { type: 'text', optional: true, max: 300 } }, describe: 'The goal is met: name the fact that shows it.' },
+  { name: 'ask', group: 'end', args: { question: { type: 'text', max: 300 }, confirm: { type: 'call', optional: true } }, describe: 'Ask the person.' },
+  { name: 'fail', group: 'end', args: { why: { type: 'text', max: 300 } }, describe: "Say it can't be done, and why." },
+];
+const BY_NAME = new Map(TOOLS.map((t) => [t.name, t]));
+export const toolSpec = (name: string): ToolSpec | undefined => BY_NAME.get(name);
+
+export interface ApiCall { tool: string; args?: Record<string, unknown>; expect?: string; say?: string; why?: string }
+export interface MapChanges {
+  title?: [string, string]; front_app?: [string, string]; focus?: string; value?: { ref: string; from: string; to: string };
+  selected?: { ref: string; label: string }; dialog_opened?: string; dialog_closed?: string; scroll?: { area: string; first: string; last: string };
+  desktop?: [string, string]; minimized?: string; restored?: string; fullscreen?: string; windows?: [number, number]; desktops?: [number, number]; running?: [number, number];
+}
+export interface CallResult { ok: boolean; verified: boolean; changed: boolean; changes?: MapChanges; error?: string; line: string; digest: string; answer?: string }
+
+/** A desktop ref's desktop. */
+export function desktopOf(m: ComputerMap, ref: string) { for (const d of m.displays) { const s = d.desktops.find((x) => x.id === ref); if (s) return s; } return null; }
+
+/** The arguments a call names, checked against the map; {error} names what is wrong. */
+export function checkCall(call: ApiCall, m: ComputerMap): { error: string } | null {
+  const spec = toolSpec(String(call?.tool ?? ''));
+  if (!spec) return { error: `There's no tool ${String(call?.tool ?? '')}.` };
+  const args = call.args ?? {};
+  for (const [name, a] of Object.entries(spec.args)) {
+    const v = args[name];
+    if (v === undefined || v === null || v === '') { if (!a.optional) return { error: `${spec.name} needs ${name}.` }; continue; }
+    if (a.type === 'text' && (typeof v !== 'string' || v.length > (a.max ?? 4000))) return { error: `${spec.name}: ${name} must be text.` };
+    if (a.type === 'number' && (typeof v !== 'number' || !Number.isFinite(v))) return { error: `${spec.name}: ${name} must be a number.` };
+    if (a.type === 'enum' && !a.values.includes(String(v))) return { error: `${spec.name}: ${name} is one of ${a.values.join(', ')}.` };
+    if (a.type === 'path' && (!Array.isArray(v) || !v.length || v.some((p) => typeof p !== 'string'))) return { error: `${spec.name}: ${name} is a list of menu titles.` };
+    if (a.type === 'ref') {
+      const ref = String(v);
+      const ok = a.of.some((of) => {
+        if (of === 'desktop') return Boolean(desktopOf(m, ref));
+        const hit = findRef(m, ref);
+        if (!hit) return false;
+        if (of === 'structure') return Boolean(hit.structure) && (!a.kinds || a.kinds.includes(hit.structure!.kind));
+        if (of === 'window') return Boolean(hit.window);
+        if (of === 'app') return Boolean(hit.app) && !hit.window;
+        return Boolean(hit[of]);
+      });
+      if (!ok) return { error: `No ${a.of.join(' or ')} ${ref} on screen now.` };
+    }
+  }
+  if (spec.name === 'menu.select' && !args.menu && !args.path) return { error: 'menu.select needs menu or path.' };
+  return null;
+}
+
+const RISKY = /^(?:send(?: now)?|post|reply|reply all|submit|delete(?: [\p{L} ]{1,20})?|remove|trash|discard|move to trash|empty trash|erase|don'?t save|leave(?: channel)?|archive|enviar|eliminar|borrar)$/iu;
+const TERMINALS = /^(?:terminal|iterm2?|warp|alacritty|kitty|hyper|windows terminal|powershell|command prompt|wezterm|ghostty)$/i;
+const CHAT = /^(?:slack|messages|microsoft teams|teams|discord|whatsapp|telegram|signal|mail|microsoft outlook|outlook)$/i;
+const TEXTY = new Set(['textfield', 'textarea', 'searchfield', 'combobox']);
+
+export const frontApp = (m: ComputerMap) => m.apps.find((a) => a.front) ?? null;
+const element = (m: ComputerMap, ref: unknown): MapElement | undefined => (typeof ref === 'string' ? findRef(m, ref)?.element : undefined);
+const clip = (v: unknown, n: number) => { const s = String(v ?? '').replace(/\s+/g, ' ').trim(); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
+
+/**
+ * The guard: a call that sends, posts, deletes, quits or runs is asked about first, with what it acts on; null for
+ * any other. The question is said as is; the call runs only after a yes.
+ */
+export function guardQuestion(call: ApiCall, m: ComputerMap): string | null {
+  const args = call.args ?? {};
+  const app = frontApp(m)?.name ?? '';
+  const draft = () => (m.window?.elements ?? []).find((e) => TEXTY.has(e.role) && e.value && (e.focused || /message|reply|body|compose|chat|write/i.test(e.label)))?.value;
+  if (call.tool === 'click' || call.tool === 'press' || call.tool === 'dialog.dismiss') {
+    const e = element(m, call.tool === 'dialog.dismiss' ? args.button : args.element);
+    if (!e || !RISKY.test(clip(e.label, 60))) return null;
+    const text = draft();
+    return `${clip(e.label, 60)}${text ? ` "${clip(text, 120)}"` : ''}${app ? ` in ${app}` : ''}? Say yes to go ahead.`;
+  }
+  if (call.tool === 'key' && /^(?:return|enter)$/i.test(String(args.keys ?? '').trim())) {
+    const focused = (m.window?.elements ?? []).find((e) => e.focused);
+    if (TERMINALS.test(app)) return `Run${focused?.value ? ` "${clip(focused.value, 120)}"` : ' that'} in ${app}? Say yes to go ahead.`;
+    if (CHAT.test(app) && focused && TEXTY.has(focused.role) && String(focused.value ?? '').trim()) return `Send "${clip(focused.value, 120)}" in ${app}? Say yes to go ahead.`;
+    return null;
+  }
+  if (call.tool === 'app.quit') {
+    const hit = typeof args.app === 'string' ? findRef(m, args.app)?.app : null;
+    return `Quit ${hit?.name ?? 'that app'}? Unsaved work there may be lost. Say yes to go ahead.`;
+  }
+  if (call.tool === 'desktop.remove') return 'Remove that desktop? Its windows move to another. Say yes to go ahead.';
+  return null;
+}
+
+const allWindows = (m: ComputerMap): MapWindow[] => m.apps.flatMap((a) => a.windows);
+const currentDesktop = (m: ComputerMap) => m.displays.flatMap((d) => d.desktops).find((s) => s.current)?.id ?? '';
+
+/** What changed between two maps (the same RefTable's refs). */
+export function diffMaps(a: ComputerMap, b: ComputerMap): MapChanges {
+  const c: MapChanges = {};
+  const fa = frontApp(a)?.name ?? '';
+  const fb = frontApp(b)?.name ?? '';
+  if (fa !== fb) c.front_app = [fa, fb];
+  const ta = a.window?.title ?? '';
+  const tb = b.window?.title ?? '';
+  if (ta !== tb || (a.focus.window ?? '') !== (b.focus.window ?? '')) c.title = [ta, tb];
+  const foc = (m: ComputerMap) => m.window?.elements.find((e) => e.focused)?.ref ?? '';
+  if (foc(a) !== foc(b) && foc(b)) c.focus = foc(b);
+  const before = new Map((a.window?.elements ?? []).map((e) => [e.ref, e]));
+  for (const e of b.window?.elements ?? []) {
+    const was = before.get(e.ref);
+    if (!c.value && was && (was.value ?? '') !== (e.value ?? '') && TEXTY.has(e.role)) c.value = { ref: e.ref, from: was.value ?? '', to: e.value ?? '' };
+    if (!c.selected && e.selected && was && !was.selected) c.selected = { ref: e.ref, label: e.label };
+  }
+  const sa = new Map((a.window?.structure ?? []).map((s) => [s.ref, s]));
+  for (const s of b.window?.structure ?? []) {
+    const was = sa.get(s.ref);
+    if (!c.selected && s.kind === 'tab' && s.selected && was && !was.selected) c.selected = { ref: s.ref, label: s.label };
+    if (!c.scroll && s.scroll && was?.scroll && (s.scroll.first !== was.scroll.first || s.scroll.last !== was.scroll.last)) c.scroll = { area: s.ref, first: s.scroll.first, last: s.scroll.last };
+  }
+  const dialogs = (m: ComputerMap) => (m.window?.structure ?? []).filter((s) => s.kind === 'dialog');
+  const opened = dialogs(b).find((d) => !dialogs(a).some((x) => x.ref === d.ref));
+  const closed = dialogs(a).find((d) => !dialogs(b).some((x) => x.ref === d.ref));
+  if (opened) c.dialog_opened = opened.label || opened.ref;
+  if (closed) c.dialog_closed = closed.label || closed.ref;
+  const da = currentDesktop(a);
+  const db = currentDesktop(b);
+  if (da !== db) c.desktop = [da, db];
+  const wa = new Map(allWindows(a).map((w) => [w.ref, w]));
+  for (const w of allWindows(b)) {
+    const was = wa.get(w.ref);
+    if (was && !was.minimized && w.minimized) c.minimized = w.ref;
+    if (was && was.minimized && !w.minimized) c.restored = w.ref;
+    if (was && !was.fullscreen && w.fullscreen) c.fullscreen = w.ref;
+  }
+  if (allWindows(a).length !== allWindows(b).length) c.windows = [allWindows(a).length, allWindows(b).length];
+  const ds = (m: ComputerMap) => m.displays.reduce((n, d) => n + d.desktops.length, 0);
+  if (ds(a) !== ds(b)) c.desktops = [ds(a), ds(b)];
+  if (a.apps.length !== b.apps.length) c.running = [a.apps.length, b.apps.length];
+  return c;
+}
+
+const windowOf = (m: ComputerMap, ref: unknown) => (typeof ref === 'string' ? findRef(m, ref)?.window ?? null : null);
+const structureOf = (m: ComputerMap, ref: unknown): MapStructure | null => (typeof ref === 'string' ? findRef(m, ref)?.structure ?? null : null);
+
+/**
+ * Whether a call's own effect shows in the map after it, and a line that says what shows. `ran`: it was sent and
+ * every helper command came back done.
+ */
+export function verifyCall(call: ApiCall, before: ComputerMap, after: ComputerMap, ran: { ok: boolean; error?: string }): CallResult {
+  const c = diffMaps(before, after);
+  const changed = after.digest !== before.digest;
+  const base = { changed, ...(Object.keys(c).length ? { changes: c } : {}), digest: after.digest };
+  if (!ran.ok) return { ok: false, verified: false, ...base, error: ran.error ?? "It didn't run.", line: `That didn't run: ${ran.error ?? 'no answer'}.` };
+  const args = call.args ?? {};
+  const say = (verified: boolean, yes: string, no: string): CallResult => ({ ok: true, verified, ...base, line: verified ? yes : no });
+  const fb = frontApp(after);
+  switch (call.tool) {
+    case 'app.open': {
+      const want = String(args.app ?? '').toLowerCase();
+      const v = Boolean(fb && (fb.name.toLowerCase().includes(want) || want.includes(fb.name.toLowerCase())));
+      return say(v, `${fb?.name} is in front.`, `${fb?.name ?? 'Something else'} is in front, not ${args.app}.`);
+    }
+    case 'app.quit': { const app = findRef(before, String(args.app))?.app; const gone = !after.apps.some((a) => a.ref === app?.ref); return say(gone, `${app?.name} quit.`, `${app?.name} is still running.`); }
+    case 'app.hide': { const app = after.apps.find((a) => a.ref === args.app); return say(Boolean(app?.hidden), `${app?.name} is hidden.`, `${app?.name ?? 'It'} isn't hidden.`); }
+    case 'desktop.list': return say(true, `${after.displays.reduce((n, d) => n + d.desktops.length, 0)} desktops.`, '');
+    case 'desktop.create': return say(Boolean(c.desktops && c.desktops[1] > c.desktops[0]), 'A new desktop is made.', 'No new desktop shows.');
+    case 'desktop.remove': return say(Boolean(c.desktops && c.desktops[1] < c.desktops[0]), 'That desktop is gone.', 'That desktop is still there.');
+    case 'desktop.switch': return say(currentDesktop(after) === args.desktop, `Now on desktop ${desktopOf(after, String(args.desktop))?.index ?? ''}.`.replace(' .', '.'), 'Still on the same desktop.');
+    case 'window.focus': { const w = windowOf(after, args.window); return say(after.focus.window === args.window, `${w?.title || 'That window'} is in front.`, `${after.window?.title || fb?.name || 'Another window'} is in front instead.`); }
+    case 'window.minimize': return say(Boolean(windowOf(after, args.window)?.minimized), 'Minimized.', "It isn't minimized.");
+    case 'window.restore': { const w = windowOf(after, args.window); return say(Boolean(w && !w.minimized), 'Restored.', 'It is still minimized.'); }
+    case 'window.fullscreen': return say(Boolean(windowOf(after, args.window)?.fullscreen), 'In full screen.', "It isn't in full screen.");
+    case 'window.close': return say(!windowOf(after, args.window), 'Closed.', 'The window is still open.');
+    case 'window.maximize': case 'window.move': case 'window.resize': case 'window.tile': {
+      const a = windowOf(before, args.window)?.frame;
+      const b = windowOf(after, args.window)?.frame;
+      const v = Boolean(a && b && a.join() !== b.join());
+      return say(v, `The window is at ${b?.join(', ')}.`, "The window didn't move.");
+    }
+    case 'window.move_to_desktop': { const w = windowOf(after, args.window); return say(w?.desktop === args.desktop, `Moved to desktop ${desktopOf(after, String(args.desktop))?.index ?? ''}.`, "It didn't move to that desktop."); }
+    case 'menu.select': return say(changed, 'Chosen; the window changed.', 'Chosen, but nothing on screen changed.');
+    case 'tab.select': { const t = structureOf(after, args.tab); return say(Boolean(t?.selected), `The ${t?.label} tab is showing.`, "That tab isn't showing."); }
+    case 'pane.focus': { const p = String(args.pane); const f = after.window?.elements.find((e) => e.focused); const v = Boolean(f && (f.in === p || after.window?.structure.find((s) => s.ref === f.in)?.parent === p)); return say(v, 'The focus is in that pane.', 'The focus is elsewhere.'); }
+    case 'section.open': {
+      // Opened means the window shows it: its title changed (or another window), never a highlight alone.
+      const e = element(before, args.section);
+      const v = Boolean(c.title || c.front_app);
+      return say(v, `Now in ${after.window?.title || fb?.name}.`, `I selected ${e?.label ?? 'it'}, but it didn't open: the window still shows ${after.window?.title || 'the same'}.`);
+    }
+    case 'dialog.dismiss': return say(Boolean(c.dialog_closed), 'The dialog closed.', 'The dialog is still open.');
+    case 'scroll': return say(Boolean(c.scroll), `Now showing "${c.scroll?.first}" to "${c.scroll?.last}".`, 'Nothing moved: that may be the end.');
+    case 'browser.go': case 'browser.back': case 'browser.forward': return say(Boolean(c.title), `Now on ${after.window?.title}.`, 'The page looks the same.');
+    case 'browser.refresh': return say(true, 'Reloaded.', '');
+    default: return verifyDo(call, before, after, c, base);
+  }
+}
+
+/** DO tools' verify rules (step 3). */
+function verifyDo(call: ApiCall, before: ComputerMap, after: ComputerMap, c: MapChanges, base: Omit<CallResult, 'ok' | 'verified' | 'line'>): CallResult {
+  const args = call.args ?? {};
+  const say = (verified: boolean, yes: string, no: string): CallResult => ({ ok: true, verified, ...base, line: verified ? yes : no });
+  const target = String(args.element ?? '');
+  const now = element(after, target) ?? (target ? undefined : after.window?.elements.find((e) => e.focused));
+  const was = element(before, target);
+  const text = String(args.text ?? '');
+  switch (call.tool) {
+    case 'click': case 'press': return say(base.changed, `Pressed ${was?.label || 'it'}.`, `I pressed ${was?.label || 'it'}, but nothing on screen changed.`);
+    case 'type': return say(Boolean(now && String(now.value ?? '').includes(text)), `${now?.label || 'The field'} says "${clip(now?.value, 80)}".`, now ? `${now.label || 'The field'} says "${clip(now.value, 80)}".` : `I typed it, but I couldn't check it on screen.`);
+    case 'replace': return say(String(now?.value ?? '').trim() === text.trim(), `${now?.label || 'The field'} says "${clip(now?.value, 80)}".`, `${now?.label || 'The field'} says "${clip(now?.value, 80)}", not "${clip(text, 80)}".`);
+    case 'clear': return say(!String(now?.value ?? '').trim(), `${now?.label || 'The field'} is empty.`, `${now?.label || 'The field'} still says "${clip(now?.value, 80)}".`);
+    case 'select': case 'highlight': return say(Boolean(now?.selected) || base.changed, `${was?.label || 'It'} is selected.`, `${was?.label || 'It'} isn't selected.`);
+    case 'toggle': return say((now?.value ?? '') !== (was?.value ?? ''), `${was?.label} is ${now?.value === '1' ? 'on' : 'off'}.`, `${was?.label} didn't change.`);
+    case 'choose': case 'set_value': { const want = String(args.option ?? args.value ?? ''); const v = String(now?.value ?? '').toLowerCase().includes(want.toLowerCase()); return say(v, `${was?.label || 'It'} is set to ${now?.value}.`, `${was?.label || 'It'} shows ${now?.value || 'something else'}, not ${want}.`); }
+    case 'copy': case 'select_all': return say(true, call.tool === 'copy' ? 'Copied.' : 'Selected all.', '');
+    case 'cut': case 'paste': return say(base.changed, call.tool === 'cut' ? 'Cut.' : 'Pasted.', `I ${call.tool === 'cut' ? 'cut' : 'pasted'}, but nothing on screen changed.`);
+    case 'drag': return say(base.changed, 'Dragged.', 'I dragged it, but nothing on screen changed.');
+    case 'key': return say(base.changed, `Pressed ${args.keys}.`, `Pressed ${args.keys}; nothing on screen changed.`);
+    default: return { ok: true, verified: false, ...base, line: 'Done, unchecked.' };
+  }
+}
+
+/** The tools as JSON-schema tool definitions (name, description, input_schema), for a decider. */
+export function toolDefinitions(m?: ComputerMap): Array<{ name: string; description: string; input_schema: Record<string, unknown> }> {
+  return TOOLS.map((t) => {
+    const properties: Record<string, unknown> = {};
+    const required: string[] = [];
+    for (const [k, a] of Object.entries(t.args)) {
+      if (!a.optional) required.push(k);
+      if (a.type === 'enum') properties[k] = { type: 'string', enum: a.values };
+      else if (a.type === 'number') properties[k] = { type: 'number' };
+      else if (a.type === 'path') properties[k] = { type: 'array', items: { type: 'string' } };
+      else if (a.type === 'call') properties[k] = { type: 'object' };
+      else if (a.type === 'text') properties[k] = { type: 'string', maxLength: a.max ?? 4000 };
+      else properties[k] = { type: 'string', ...(m ? { enum: refsFor(m, a) } : {}) };
+    }
+    return { name: t.name, description: t.describe, input_schema: { type: 'object', properties, required, additionalProperties: false } };
+  });
+}
+
+/** The refs in a map an argument may name. */
+export function refsFor(m: ComputerMap, a: Extract<ArgSpec, { type: 'ref' }>): string[] {
+  const out: string[] = [];
+  for (const of of a.of) {
+    if (of === 'app') out.push(...m.apps.map((x) => x.ref));
+    if (of === 'window') out.push(...allWindows(m).map((x) => x.ref));
+    if (of === 'desktop') out.push(...m.displays.flatMap((d) => d.desktops.map((s) => s.id)));
+    if (of === 'structure') out.push(...(m.window?.structure ?? []).filter((s) => !a.kinds || a.kinds.includes(s.kind)).map((s) => s.ref));
+    if (of === 'element') out.push(...(m.window?.elements ?? []).map((e) => e.ref));
+    if (of === 'menu') out.push(...(m.window?.menus ?? []).filter((x) => !x.submenu).map((x) => x.ref));
+  }
+  return out;
+}

@@ -62,8 +62,11 @@ export function localDay(d: Date): string {
 
 export function createMapReader(deps: MapReaderDeps) {
   const refs = new RefTable();
+  let lastSession: RawSession | null = null;
   return {
     refs,
+    /** The raw session the last read was built from (desktop numbers, window ids), or null. */
+    lastSession: () => lastSession,
     /**
      * The map now: L0 always; at level 1 the focused window's structure and menus, at level 2 its elements too.
      * `structureOnly`: roles, frames and counts alone (a census). Errors come back as {error}.
@@ -73,6 +76,7 @@ export function createMapReader(deps: MapReaderDeps) {
       if (!computer) return { error: 'Computer control is off.' };
       let session: RawSession;
       try { session = await computer.ops.windows() as unknown as RawSession; } catch (e) { return { error: e instanceof Error ? e.message : String(e) }; }
+      lastSession = session;
       const displays: RawDisplay[] = deps.displays().map((d, i) => ({ id: d.id, x: d.x, y: d.y, width_pt: d.width, height_pt: d.height, main: i === 0 }));
       const front = session.frontmost && !session.frontmost.own ? session.frontmost : null;
       let window: RawWindowRead | null = null;

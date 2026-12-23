@@ -50,6 +50,8 @@ import type { RuntimeAction } from './voice-runtime';
 import { STORE_MOST, type VoiceStore } from './voice-store';
 import { cardsFromStore, createCanvasModel } from './voice-canvas';
 import { createMapReader, type MapLevel } from './computer-map-read';
+import { createComputerApi } from './computer-api-run';
+import type { ApiCall } from '../shared/computer-api';
 import { desktopLabel, desktopTarget, desktopsSummary, isStandardWindow, lookTarget, ownWindowShows, pickWindow, runningApps, screenLayout, withOwnName, type DesktopAsk, type DisplayBounds, type HelperAnyWindow, type HelperDesktop, type HelperWindows, type ScreenLayout, type SeenDisplay, type SeenWindow } from './computer-screen';
 
 export const MAX_VALUE_CHARS = 80;
@@ -1777,6 +1779,30 @@ export function createComputerNav(deps: NavDeps) {
     return 'error' in m ? m : { map: m };
   }
 
+  /* computer-api.1 (ENG-5836, the rebuild): a tool call over the map's refs, run through the functions below
+     (bringToFront, goToWindow, windowStep, carryWindow, the desktops, menuPath, runActions), checked by the map
+     read after it. Built lazily: those functions are declared further down. */
+  let computerApi: ReturnType<typeof createComputerApi> | null = null;
+  function apiCall(call: ApiCall, confirmed: boolean): Promise<Record<string, unknown>> {
+    computerApi ??= createComputerApi({
+      readMap: async () => { const m = await mapReader.read({ level: 2 }); return m; },
+      keyOf: (ref) => mapReader.refs.keyOf(ref),
+      lastSession: () => mapReader.lastSession(),
+      bringToFront: (name) => bringToFront(name),
+      goToWindow: (name, words, opts) => goToWindow(name, words, opts),
+      windowStep: (name, words, step) => windowStep(name, words, step),
+      carryWindow: (name, words, to) => carryWindow(name, words, to),
+      makeDesktop: () => makeDesktop(),
+      removeDesktop: (space) => removeDesktop(space),
+      desktop: (ask) => desktop(ask),
+      menuPath: (name, path) => menuPath(name, path),
+      planGiven: (app) => planGiven(app),
+      runActions: (actions, goalId) => runActions(actions, goalId),
+      os: onPc() ? 'win' : 'mac',
+    });
+    return computerApi.run(call, { confirmed }) as unknown as Promise<Record<string, unknown>>;
+  }
+
   async function planGiven(app: string): Promise<Record<string, unknown>> {
     if (!deps.supported()) return notHere;
     const computer = deps.computer();
@@ -2192,7 +2218,7 @@ export function createComputerNav(deps: NavDeps) {
   // Windows key names (ctrl for cmd) for v2's keys on a PC.
   const onPc = (): boolean => (deps.platform ?? process.platform) === 'win32';
   const store = deps.store ?? null;
-  return { store, canvas: deps.canvas ?? null, map, widgetStep, makeDesktop, removeDesktop, backgroundRoute, planGiven, runActions, v2On, fastStep, windowStep, carryWindow, menuPath, tabTo, selectOption, stopActions, attention, clipboard, observe, actBody, confirm, confirmSpoken, askSpoken, askBefore, setAskBefore, showOrb, setShowOrb, aimStage, dismissConfirm, record, screen, look, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
+  return { store, canvas: deps.canvas ?? null, map, apiCall, widgetStep, makeDesktop, removeDesktop, backgroundRoute, planGiven, runActions, v2On, fastStep, windowStep, carryWindow, menuPath, tabTo, selectOption, stopActions, attention, clipboard, observe, actBody, confirm, confirmSpoken, askSpoken, askBefore, setAskBefore, showOrb, setShowOrb, aimStage, dismissConfirm, record, screen, look, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
 }
 
 /** A generating widget's HUD entry as the renderer sent it, checked; null when it isn't one. */
@@ -2381,6 +2407,12 @@ export function registerComputerNav(
     }
     // computer-map.1: L0, plus the focused window's structure (1) and elements (2); `structure_only` for a census.
     if (op === 'map') return nav.map(given.level === 0 || given.level === 1 ? given.level : 2, given.structure_only === true);
+    // computer-api.1: one tool call over the map's refs ({call: {tool, args}, confirmed}); the call is checked there.
+    if (op === 'api_call') {
+      const call = given.call && typeof given.call === 'object' ? given.call as Record<string, unknown> : null;
+      if (!call || typeof call.tool !== 'string') return { error: "That step wasn't one I can take." };
+      return nav.apiCall({ tool: call.tool.slice(0, 40), args: call.args && typeof call.args === 'object' ? call.args as Record<string, unknown> : {} }, given.confirmed === true);
+    }
     if (op === 'plan_given') return nav.planGiven(typeof given.app === 'string' ? given.app.slice(0, 120) : '');
     if (op === 'run_actions') {
       if (!nav.v2On()) return { error: "That step wasn't one I can take." };

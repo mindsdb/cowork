@@ -567,6 +567,17 @@ describe('registerComputerNav', () => {
     expect(n.map).toHaveBeenLastCalledWith(1, true);
   });
 
+  it('passes a computer-api.1 call through, confirmed only when said so; refuses one without a tool', async () => {
+    const { call, mainFrame, nav } = setup();
+    Object.assign(nav, { apiCall: vi.fn(async () => ({ ok: true })) });
+    const n = nav as unknown as Record<string, ReturnType<typeof vi.fn>>;
+    await call(mainFrame, 'api_call', { call: { tool: 'scroll', args: { area: 'S2', direction: 'down' } }, confirmed: 'yes' });
+    expect(n.apiCall).toHaveBeenLastCalledWith({ tool: 'scroll', args: { area: 'S2', direction: 'down' } }, false);
+    await call(mainFrame, 'api_call', { call: { tool: 'app.quit', args: { app: 'A2' } }, confirmed: true });
+    expect(n.apiCall).toHaveBeenLastCalledWith({ tool: 'app.quit', args: { app: 'A2' } }, true);
+    expect(await call(mainFrame, 'api_call', { call: { args: {} } })).toEqual({ error: "That step wasn't one I can take." });
+  });
+
   it("serves the voice feed from the call's store, and nothing without one", async () => {
     const { call, mainFrame, nav } = setup();
     expect(await call(mainFrame, 'feed', {})).toEqual({ groups: [], cards: [] });

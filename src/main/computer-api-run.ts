@@ -1,0 +1,227 @@
+/*
+ * computer-api.1's executor on this computer (ENG-5836, the rebuild): a call over computer-map.1 refs, run through
+ * main's proven primitives, never around them. Apps and windows go through bringToFront, goToWindow (any desktop),
+ * windowStep and carryWindow (the desktop move); desktops through makeDesktop, removeDesktop and desktop; menus
+ * through menuPath; everything pressed, typed or scrolled through runActions (its frontmost-PID check, the action
+ * orb on each target, the verified press with its pointer retry, and main's own confirm for a Send control). The map
+ * is read before and after each call, and the result says only what the read after it shows.
+ */
+import { checkCall, frontApp, guardQuestion, verifyCall, type ApiCall, type CallResult } from '../shared/computer-api';
+import { findRef, type ComputerMap, type Frame, type MapElement, type RawSession } from '../shared/computer-map';
+import type { RuntimeAction } from './voice-runtime';
+
+/** What the executor needs of main (computer-nav's own functions). */
+export interface ApiNav {
+  readMap: () => Promise<ComputerMap | { error: string }>;
+  /** The stable key a ref was made for: a desktop's Space id, a window's number. */
+  keyOf: (ref: string) => string | null;
+  lastSession: () => RawSession | null;
+  bringToFront: (name: string) => Promise<Record<string, unknown>>;
+  goToWindow: (name: string, words: string, opts: { raise: boolean }) => Promise<Record<string, unknown>>;
+  windowStep: (name: string, words: string, step: { op: string; x?: number; y?: number; width?: number; height?: number; side?: string }) => Promise<Record<string, unknown>>;
+  carryWindow: (name: string, words: string, to: number) => Promise<Record<string, unknown>>;
+  makeDesktop: () => Promise<Record<string, unknown>>;
+  removeDesktop: (space?: number) => Promise<Record<string, unknown>>;
+  desktop: (ask: { space?: number; to?: number }) => Promise<Record<string, unknown>>;
+  menuPath: (name: string, path: string[]) => Promise<Record<string, unknown>>;
+  planGiven: (app: string) => Promise<Record<string, unknown>>;
+  runActions: (actions: RuntimeAction[], goalId: string) => Promise<Record<string, unknown>>;
+  os: 'mac' | 'win';
+}
+
+/** One element of main's own read (plan_given), in the read's own coordinates. */
+interface TableItem { n: number; role: string; label: string; x?: number; y?: number; w?: number; h?: number }
+
+const norm = (v: unknown) => String(v ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
+const ROLE_ALIASES: Record<string, string> = { radio: 'radiobutton', popup: 'popupbutton', stepper: 'incrementor', divider: 'statictext', heading: 'statictext' };
+const sameRole = (mapRole: string, tableRole: string) => {
+  const a = ROLE_ALIASES[mapRole] ?? mapRole;
+  return a === tableRole || tableRole.startsWith(a) || a.startsWith(tableRole) || (a === 'tab' && tableRole === 'radiobutton');
+};
+
+/** A global point as the read's display-local point (main's read is per display, in points from its corner). */
+function local(m: ComputerMap, x: number, y: number): { x: number; y: number } {
+  const d = m.displays.find((s) => x >= s.frame[0] && x < s.frame[0] + s.frame[2] && y >= s.frame[1] && y < s.frame[1] + s.frame[3]) ?? m.displays.find((s) => s.main);
+  return d ? { x: Math.round(x - d.frame[0]), y: Math.round(y - d.frame[1]) } : { x: Math.round(x), y: Math.round(y) };
+}
+const middle = (f: Frame) => ({ x: f[0] + f[2] / 2, y: f[1] + f[3] / 2 });
+
+/**
+ * A map element's item in main's read: the same label and kind nearest its middle, else whatever sits at its middle
+ * (within 8 points); null when none.
+ */
+export function matchItem(m: ComputerMap, e: { label: string; role: string; frame: Frame | null }, items: TableItem[]): TableItem | null {
+  const at = e.frame ? local(m, middle(e.frame).x, middle(e.frame).y) : null;
+  const dist = (i: TableItem) => (at && Number.isFinite(i.x) && Number.isFinite(i.y) ? Math.hypot((i.x as number) - at.x, (i.y as number) - at.y) : 1e9);
+  const named = items.filter((i) => norm(i.label) && norm(i.label) === norm(e.label) && sameRole(e.role, i.role)).sort((a, b) => dist(a) - dist(b));
+  if (named[0] && (named.length === 1 || dist(named[0]) < 60)) return named[0];
+  const near = items.filter((i) => dist(i) <= 8).sort((a, b) => dist(a) - dist(b));
+  return near.find((i) => sameRole(e.role, i.role)) ?? near[0] ?? null;
+}
+
+const PAGES: Record<string, number> = { bit: 0.33, page: 1, top: 10, bottom: 10 };
+const comboFor = (os: 'mac' | 'win', mac: string, win: string) => (os === 'win' ? win : mac);
+
+export function createComputerApi(nav: ApiNav) {
+  let seq = 0;
+  const goal = () => `api-${(seq += 1)}`;
+
+  async function table(): Promise<{ items: TableItem[]; table_id: string | null }> {
+    const read = await nav.planGiven('').catch(() => null) as { given?: { stage?: { elements?: TableItem[]; table_id?: string | null } } } | null;
+    return { items: read?.given?.stage?.elements ?? [], table_id: read?.given?.stage?.table_id ?? null };
+  }
+  /** runActions' answer as ran: ok when every result came back done; ask when main holds it for a yes. */
+  async function act(actions: RuntimeAction[]): Promise<{ ok: boolean; error?: string; ask?: string }> {
+    const r = await nav.runActions(actions, goal()).catch((e) => ({ error: e instanceof Error ? e.message : String(e) })) as { results?: Array<{ status: string; error?: string }>; error?: string; ask?: string; stopped?: boolean };
+    if (r.ask) return { ok: false, ask: String(r.ask) };
+    if (r.stopped) return { ok: false, error: 'stopped' };
+    if (r.error) return { ok: false, error: String(r.error) };
+    const results = r.results ?? [];
+    const bad = results.find((x) => x.status !== 'done' && x.status !== 'skipped');
+    return results.length && !bad ? { ok: true } : { ok: false, error: bad?.error ?? "It didn't run." };
+  }
+  const fromNav = (r: Record<string, unknown>): { ok: boolean; error?: string } => (typeof r.error === 'string' ? { ok: false, error: r.error } : r.went === false ? { ok: false, error: "I couldn't get there." } : { ok: true });
+
+  /** A press on a map element: by main's item for it (verified press), else the pointer at its middle. */
+  async function pressEl(m: ComputerMap, e: Pick<MapElement, 'label' | 'role' | 'frame'>, how: 'press' | 'double' | 'right' | 'hover' = 'press') {
+    const t = await table();
+    const item = matchItem(m, e, t.items);
+    if (item && how === 'press') return act([{ id: 'l1', kind: 'element.press', target: { element_id: item.n, ...(t.table_id ? { table_id: t.table_id } : {}), label: e.label } } as unknown as RuntimeAction]);
+    if (!e.frame) return { ok: false, error: `${e.label || 'That'} isn't on screen now.` };
+    const point = local(m, middle(e.frame).x, middle(e.frame).y);
+    const kind = how === 'hover' ? 'pointer.move' : 'pointer.click';
+    const args = how === 'double' ? { count: 2 } : how === 'right' ? { button: 'right' } : {};
+    return act([{ id: 'l1', kind, target: { point, ...(item ? { element_id: item.n } : {}) }, args } as unknown as RuntimeAction]);
+  }
+  const keys = (combo: string) => act([{ id: 'l1', kind: 'key.press', args: { combo } } as unknown as RuntimeAction]);
+
+  async function goTo(call: ApiCall, m: ComputerMap): Promise<{ ok: boolean; error?: string; ask?: string } | null> {
+    const a = call.args ?? {};
+    const front = frontApp(m)?.name ?? '';
+    const win = typeof a.window === 'string' ? findRef(m, a.window) : null;
+    const winName = win?.app?.name ?? '';
+    const winTitle = win?.window?.title ?? '';
+    const space = (ref: unknown) => { const k = typeof ref === 'string' ? nav.keyOf(ref) : null; return k && /^\d+$/.test(k) ? Number(k) : undefined; };
+    switch (call.tool) {
+      case 'app.open': return fromNav(await nav.bringToFront(String(a.app)));
+      case 'app.quit': case 'app.hide': {
+        const app = findRef(m, String(a.app))?.app;
+        if (!app) return { ok: false, error: 'That app is not running.' };
+        return fromNav(await nav.menuPath(app.name, [app.name, `${call.tool === 'app.quit' ? 'Quit' : 'Hide'} ${app.name}`]));
+      }
+      case 'desktop.list': return { ok: true };
+      case 'desktop.create': return fromNav(await nav.makeDesktop());
+      case 'desktop.remove': return fromNav(await nav.removeDesktop(space(a.desktop)));
+      case 'desktop.switch': {
+        const s = space(a.desktop);
+        return s ? fromNav(await nav.desktop({ space: s })) : { ok: false, error: 'No such desktop.' };
+      }
+      case 'window.focus': return fromNav(await nav.goToWindow(winName, winTitle, { raise: true }));
+      case 'window.minimize': case 'window.restore': case 'window.maximize': case 'window.close':
+        return fromNav(await nav.windowStep(winName, winTitle, { op: call.tool.slice('window.'.length) }));
+      case 'window.move': return fromNav(await nav.windowStep(winName, winTitle, { op: 'move', x: Number(a.x), y: Number(a.y) }));
+      case 'window.resize': return fromNav(await nav.windowStep(winName, winTitle, { op: 'resize', width: Number(a.w), height: Number(a.h) }));
+      case 'window.tile': return fromNav(await nav.windowStep(winName, winTitle, { op: 'tile', side: String(a.side) }));
+      case 'window.fullscreen': {
+        const went = fromNav(await nav.goToWindow(winName, winTitle, { raise: true }));
+        if (!went.ok) return went;
+        const view = fromNav(await nav.menuPath(winName, ['View', 'Enter Full Screen']));
+        return view.ok ? view : fromNav(await nav.menuPath(winName, ['Window', 'Enter Full Screen']));
+      }
+      case 'window.move_to_desktop': {
+        const s = space(a.desktop);
+        const number = nav.lastSession()?.desktops?.list.find((d) => d.id === s)?.number;
+        return number ? fromNav(await nav.carryWindow(winName, winTitle, number)) : { ok: false, error: 'No such desktop.' };
+      }
+      case 'menu.select': {
+        const path = typeof a.menu === 'string' ? findRef(m, a.menu)?.menu?.path : Array.isArray(a.path) ? a.path.map(String) : null;
+        return path?.length ? fromNav(await nav.menuPath(front, path)) : { ok: false, error: 'Which menu item?' };
+      }
+      case 'tab.select': {
+        const t = findRef(m, String(a.tab))?.structure;
+        return t ? pressEl(m, { label: t.label, role: 'tab', frame: t.frame }) : { ok: false, error: 'No such tab.' };
+      }
+      case 'pane.focus': {
+        const p = findRef(m, String(a.pane))?.structure;
+        if (!p?.frame) return { ok: false, error: 'No such pane.' };
+        // The first row or field inside it takes the focus by Accessibility: never a click on whatever is there.
+        const t = await table();
+        const pt = (i: TableItem) => ({ x: i.x ?? -1, y: i.y ?? -1 });
+        const box = { ...local(m, p.frame[0], p.frame[1]), w: p.frame[2], h: p.frame[3] };
+        const inside = t.items.filter((i) => { const q = pt(i); return q.x >= box.x && q.x <= box.x + box.w && q.y >= box.y && q.y <= box.y + box.h; });
+        const pick = inside.find((i) => /row|cell|outline|list|textarea|textfield|webarea/.test(i.role)) ?? inside[0];
+        return pick ? act([{ id: 'l1', kind: 'element.focus', target: { element_id: pick.n, ...(t.table_id ? { table_id: t.table_id } : {}) } } as unknown as RuntimeAction]) : { ok: false, error: 'Nothing in that pane takes the focus.' };
+      }
+      case 'section.open': return null; // run by openSection: it checks each press before the next.
+      case 'dialog.dismiss': {
+        const b = typeof a.button === 'string' ? findRef(m, a.button)?.element : null;
+        return b ? pressEl(m, b) : keys('escape');
+      }
+      case 'scroll': {
+        const area = findRef(m, String(a.area))?.structure;
+        if (!area?.frame) return { ok: false, error: 'No such area.' };
+        await table();
+        const point = local(m, middle(area.frame).x, middle(area.frame).y);
+        return act([{ id: 'l1', kind: 'pointer.scroll', target: { point }, args: { direction: String(a.direction), amount: PAGES[String(a.amount ?? 'page')] ?? 1 } } as unknown as RuntimeAction]);
+      }
+      case 'browser.go': return act([
+        { id: 'l1', kind: 'key.press', args: { combo: comboFor(nav.os, 'cmd+l', 'ctrl+l') } }, { id: 'l2', kind: 'key.type', args: { text: String(a.url) } }, { id: 'l3', kind: 'key.press', args: { combo: 'return' } },
+      ] as unknown as RuntimeAction[]);
+      case 'browser.back': return keys(comboFor(nav.os, 'cmd+[', 'alt+left'));
+      case 'browser.forward': return keys(comboFor(nav.os, 'cmd+]', 'alt+right'));
+      case 'browser.refresh': return keys(comboFor(nav.os, 'cmd+r', 'ctrl+r'));
+      default: return null;
+    }
+  }
+
+  /**
+   * A sidebar or list item opened: the element that opens it first (a link or the text inside the row), then the
+   * row itself, each checked by the window then showing something else (the owner's 11:08 call: the row's middle
+   * only highlighted it; the text inside opened it).
+   */
+  async function openSection(m: ComputerMap, ref: string): Promise<{ ran: { ok: boolean; error?: string; ask?: string }; after: ComputerMap | null }> {
+    const row = findRef(m, ref)?.element;
+    if (!row) return { ran: { ok: false, error: 'No such item.' }, after: null };
+    const inner = (m.window?.elements ?? []).filter((e) => e.ref !== row.ref && e.frame && row.frame && middle(e.frame).x >= row.frame[0] && middle(e.frame).x <= row.frame[0] + row.frame[2] && middle(e.frame).y >= row.frame[1] && middle(e.frame).y <= row.frame[1] + row.frame[3]);
+    const tries = [...inner.filter((e) => e.role === 'link'), ...inner.filter((e) => e.role === 'statictext' && norm(e.label) === norm(row.label)), row];
+    let ran: { ok: boolean; error?: string; ask?: string } = { ok: false, error: 'Nothing to press.' };
+    let after: ComputerMap | null = null;
+    for (const t of tries.slice(0, 3)) {
+      ran = await pressEl(m, t);
+      if (ran.ask) return { ran, after: null };
+      const read = await nav.readMap();
+      after = 'error' in read ? null : read;
+      if (after && ((after.window?.title ?? '') !== (m.window?.title ?? '') || frontApp(after)?.ref !== frontApp(m)?.ref)) break;
+    }
+    return { ran, after };
+  }
+
+  async function doCall(call: ApiCall, m: ComputerMap): Promise<{ ok: boolean; error?: string; ask?: string } | null> {
+    void call; void m;
+    return null;
+  }
+
+  return {
+    /**
+     * Runs one call. `confirmed`: the person said yes to this call's question. Returns the result, or {ask} (the
+     * question to say first) when the call is guarded and not yet confirmed.
+     */
+    async run(call: ApiCall, { confirmed = false }: { confirmed?: boolean } = {}): Promise<CallResult & { ask?: string }> {
+      const read = await nav.readMap();
+      if ('error' in read) return { ok: false, verified: false, changed: false, error: read.error, line: read.error, digest: '' };
+      const before = read;
+      const bad = checkCall(call, before);
+      if (bad) return { ok: false, verified: false, changed: false, error: bad.error, line: bad.error, digest: before.digest };
+      const question = confirmed ? null : guardQuestion(call, before);
+      if (question) return { ok: false, verified: false, changed: false, error: 'asked first', line: question, digest: before.digest, ask: question };
+      let ran: { ok: boolean; error?: string; ask?: string } | null;
+      let after: ComputerMap | null = null;
+      if (call.tool === 'section.open') ({ ran, after } = await openSection(before, String(call.args?.section)));
+      else ran = (await goTo(call, before)) ?? (await doCall(call, before));
+      if (!ran) return { ok: false, verified: false, changed: false, error: `${call.tool} isn't one I can run.`, line: `${call.tool} isn't one I can run.`, digest: before.digest };
+      if (ran.ask) return { ok: false, verified: false, changed: false, error: 'held for a yes', line: ran.ask, digest: before.digest, ask: ran.ask };
+      if (!after) { const again = await nav.readMap(); after = 'error' in again ? before : again; }
+      return verifyCall(call, before, after, ran);
+    },
+  };
+}
