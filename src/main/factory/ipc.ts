@@ -8,6 +8,7 @@ import { canEditFactoryStore, factoryEditScope, noOtherServerLeft } from '../ser
 import { dropAccountChatDrafts } from './chat-drafts';
 import { readFactoryCliVersions } from './cli-versions';
 import { readCodexBundledModels } from './codex-models';
+import { openPersonalHarnessSignIn, readPersonalHarnessSignIn } from './personal-harness-sign-in';
 import { captureFactoryLaunchDocument, forgetOwnersExitedFactoryTerminals, launchSidecarTarget } from './launch-wiring';
 import { deleteAllRecords, pendingRecords, type RecordsDeleteDeps } from './records-delete';
 import { revealServerLog } from './server-log-reveal';
@@ -43,6 +44,14 @@ export function registerFactoryHealthIpc(mainWindow: () => BrowserWindow | null)
   ipcMain.handle(IPC.FACTORY_CLI_VERSIONS, (event) => {
     if (!fromMainFrame(mainWindow, event)) throw new Error('refused');
     return readFactoryCliVersions();
+  });
+  ipcMain.handle(IPC.FACTORY_PERSONAL_SIGN_IN_STATUS, (event, harness: unknown) => {
+    if (!fromMainWindowTopFrame(event, mainWindow()) || (harness !== 'claudeOwn' && harness !== 'codexOwn')) throw new Error('refused');
+    return readPersonalHarnessSignIn(harness);
+  });
+  ipcMain.handle(IPC.FACTORY_PERSONAL_SIGN_IN_OPEN, (event, harness: unknown) => {
+    if (!fromMainWindowTopFrame(event, mainWindow()) || (harness !== 'claudeOwn' && harness !== 'codexOwn')) throw new Error('refused');
+    return openPersonalHarnessSignIn(harness);
   });
   ipcMain.handle(IPC.FACTORY_CODEX_MODELS, (event) => {
     if (!fromMainFrame(mainWindow, event)) throw new Error('refused');

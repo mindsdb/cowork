@@ -12,8 +12,8 @@ import './launch-checks.css';
 
 /*
  * The checks before a Claude Code or Codex tab agent starts, and why a
- * launch started nothing. The Start box shows them under itself for Plan, and the
- * next-agent ask under "Before <agent> starts". `agent` is the agent's
+ * launch started nothing. The first agent's card shows them under its picks,
+ * and a later agent's ask under "Before <agent> starts". `agent` is the agent's
  * display name, such as "Build".
  */
 
@@ -236,10 +236,10 @@ type LaunchHarness = AskProposal['harness'] | undefined;
 /* Why a launch failed after the go. A reason the agent's CLI gives names
    that CLI, and Codex refuses a start line for what it holds (codex-args.ts
    isRefusedCodexStartLine), never for naming a command. The sidecar reopens
-   a Claude Code go with work_item_mode_changed when its work item's Mode
-   changed since the click (_claude_mode_changed in cowork-server's
+   a Claude Code or Codex go with work_item_mode_changed when its work item's
+   Mode changed since the click (reopen_changed_permission in cowork-server's
    cowork/factory/launches.py), and an engine go with permission_changed when
-   the Code Project's permission mode changed. */
+   the Code Project changed to or from Read only. */
 function failedReason(reason: AskReopenReason, harness: LaunchHarness, t: Translate): string {
   if (harness === 'codex_tab' && reason === 'start_line_refused') return t('launch.failed.codexStartLineRefused');
   const cli = harness === 'anton' ? t('harnessMenu.anton')
@@ -367,7 +367,7 @@ function AntonVersionRefusal({ refusal }: { refusal: AntonTooOld }) {
     action={openBackendSettings && { label: t('sidebar.openSettings', { ns: 'shell' }), onClick: openBackendSettings }} />;
 }
 
-/* Why a launch started nothing, under the Start box or on the ask. */
+/* Why a launch started nothing, on the first agent's card or on the ask. */
 export function LaunchRefusalNote({ refusal, agent, harness, projectId, onRetry, onStartAnyway, onOwnSignIn }: {
   /* A launch's refusal, or the reason a reopened ask's card names. */
   refusal: LaunchRefusal | { readonly code: 'launch_failed'; readonly reason: AskReopenReason };

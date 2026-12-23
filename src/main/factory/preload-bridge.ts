@@ -32,10 +32,10 @@ export function factoryWorkspaceBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 
     read: () => ipc.invoke(IPC.FACTORY_WORKSPACE_READ),
     save: (scope, layout) => ipc.invoke(IPC.FACTORY_WORKSPACE_SAVE, scope, layout),
     captureClose: active => ipc.invoke(IPC.FACTORY_WORKSPACE_CAPTURE_CLOSE, active),
-    onClosePane(callback) {
+    onCloseTab(callback) {
       const listener = () => callback();
-      ipc.on(IPC.FACTORY_WORKSPACE_CLOSE_PANE, listener);
-      return () => { ipc.removeListener(IPC.FACTORY_WORKSPACE_CLOSE_PANE, listener); };
+      ipc.on(IPC.FACTORY_WORKSPACE_CLOSE_TAB, listener);
+      return () => { ipc.removeListener(IPC.FACTORY_WORKSPACE_CLOSE_TAB, listener); };
     },
   };
 }
@@ -61,6 +61,8 @@ export function factoryHealthBridge(ipc: Pick<IpcRenderer, 'invoke'>): FactoryHe
   return {
     cliVersions: () => ipc.invoke(IPC.FACTORY_CLI_VERSIONS),
     codexModels: () => ipc.invoke(IPC.FACTORY_CODEX_MODELS),
+    personalSignInStatus: (harness) => ipc.invoke(IPC.FACTORY_PERSONAL_SIGN_IN_STATUS, harness),
+    openPersonalSignIn: (harness) => ipc.invoke(IPC.FACTORY_PERSONAL_SIGN_IN_OPEN, harness),
   };
 }
 
@@ -172,7 +174,7 @@ export function factoryChatDraftsBridge(ipc: Pick<IpcRenderer, 'invoke'>): Facto
 export function factorySendQueueBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 'removeListener'>): FactorySendQueueBridge {
   return {
     deliverMail: (sessionId, mailBatchId) => ipc.invoke(IPC.FACTORY_SEND_TYPE, { sessionId, mailBatchId, box: 'mail_delivery' }),
-    deliverSignOff: (sessionId, askId) => ipc.invoke(IPC.FACTORY_SEND_TYPE, { sessionId, askId, box: 'sign_off_delivery' }),
+    deliverSignOff: (sessionId, askId, line) => ipc.invoke(IPC.FACTORY_SEND_TYPE, { sessionId, askId, box: 'sign_off_delivery', ...(line && { line }) }),
     deliverPlanLine: (sessionId, askId, line) => ipc.invoke(IPC.FACTORY_SEND_TYPE, { sessionId, askId, line, box: 'plan_delivery' }),
     askCoordinator: (sessionId, box, workItemId) => ipc.invoke(IPC.FACTORY_SEND_TYPE, { sessionId, workItemId, box }),
     answerKept: (sessionId, askId, kept) => ipc.invoke(IPC.FACTORY_SEND_TYPE, { sessionId, askId, kept, box: 'kept_ask' }),

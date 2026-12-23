@@ -23,7 +23,7 @@ import type { WorkItemSuggestion } from '../../shared/factory-contract';
    draws it, and Build hands off to Review, as
    R7-Asks draws it. Open with `npm run dev:renderer` at
    /factory-next-agent-fixture.html; ?case=review shows Build to Review,
-   ?case=launch Start work to Build on the sync job, R13-Launch's build side,
+   ?case=launch Plan to Build on the sync job, R13-Launch's build side,
    ?theme=dark the dark pass in the Normal style, and ?lng=de another language.
    ?case=card draws the hand-off as the Inbox's card, the way D-NextMore
    draws it, rather than as the work item page's row.
@@ -37,6 +37,12 @@ import type { WorkItemSuggestion } from '../../shared/factory-contract';
    folder is known. The hand-off's card is on a Manual work item,
    so its permission line says Build starts in Claude Code's default mode;
    with &mode=auto the work item is Auto, and the line names auto mode.
+   ?case=codex-tab and ?case=codex-engine draw the hand-off with
+   Build on Codex · your sign-in and on Codex · MindsHub, whose
+   permission line (Details, then Before Build starts) says how the Mode
+   starts it: Manual, or Auto with &mode=auto. On the tab, &managed has an
+   administrator's file turn Codex's asks off, and on the engine &readonly
+   makes the Code Project Read only.
    ?case=draft-pr shows Build's draft PR ask, as the D-DraftPR board
    draws it, and ?case=draft-pr-review Review's, with a PR that merges first
    and the Depends-On line the sidecar adds under the body for it.
@@ -47,13 +53,13 @@ import type { WorkItemSuggestion } from '../../shared/factory-contract';
    ?case=auto-rows draws the same asks as the work item page's rows, with
    the draft PR as its card above them.
    ?case=prepared-a, prepared-b and prepared-c draw the prepared work item's
-   board of Start work's card on a work item the project's coordinator prepared: a, no
-   kind picked, with coord-auth's Small fix and Lean; b, Debug picked in the
+   board of Plan's card on a new work item: a, no kind picked, with coord-auth's Small fix and Lean; b, Debug picked in the
    Start box, with its Sonnet 5.5; c, the Small fix row with no suggestion.
    ?case=prepared-own is a's work item with Codex · your sign-in picked in
    the Start box, which the card keeps under the suggested kind and depth.
-   With &mode=auto, the card is on an Auto work item, so its head shows
-   "Waits on you" beside Start.
+   With &mode=manual or &mode=auto, a prepared card knows its work item's
+   Mode, which its permission line names, and in Auto its foot shows
+   "Needs you" beside Start.
    ?case=prepared-repos is a's card with ENG-5761's Repositories row: the
    work item takes cowork-server and cowork, which coord-auth picked from the
    ticket, of the Project's 17 repositories (PREPARED_REPOSITORIES). Its
@@ -150,19 +156,23 @@ const MODEL_META = { modelEfforts: {
    only an effort its model takes, as every Start does. */
 const PREPARED_META = { modelEfforts: { ...MODEL_META.modelEfforts, 'claude-sonnet-5-5': { efforts: ['low', 'medium', 'high', 'xhigh'] } } };
 
+/* The Codex harness Build starts on, on ?case=codex-tab and ?case=codex-engine. */
+const CODEX_CASES = { 'codex-tab': 'codex_tab', 'codex-engine': 'codex_engine' } as const;
+const codexCase = params.get('case');
+const codexHarness = codexCase === 'codex-tab' || codexCase === 'codex-engine' ? CODEX_CASES[codexCase] : null;
 const review = params.get('case') === 'review';
 const launch = params.get('case') === 'launch';
 const workItemId = review || launch ? SYNC_JOB_ID : LOGIN_TEST_ID;
 /* Build's line opens with the words cowork-server's handoffs._start_line_head
-   writes for a feature's Build on Claude Code, and Start work's note follows
+   writes for a feature's Build on Claude Code, and Plan's note follows
    on its own line. */
 const BUILD_LINE = `Build on work item ${shortWorkItemId(LOGIN_TEST_ID)} (feature). Read it with work_item_get for ${LOGIN_TEST_ID}, `
   + 'and load your Factory skills feature and kickoff-ticket (in Claude Code, cowork-factory:feature and '
-  + 'cowork-factory:kickoff-ticket) and follow them.\nBuild the fix for the flaky login test from Start work’s notes.';
+  + 'cowork-factory:kickoff-ticket) and follow them.\nBuild the fix for the flaky login test from Plan’s notes.';
 /* R13-Launch's line: the head alone, for the sync job, a feature with no ticket. */
 const LAUNCH_LINE = `Build on work item ${shortWorkItemId(SYNC_JOB_ID)} (feature). Read it with work_item_get for ${SYNC_JOB_ID}.`;
 const ask = openAsk('handoff', {
-  kind: 'next_agent', opened_seq: 7, agent_name: review ? 'Build' : 'Start work', project_id: projectId,
+  kind: 'next_agent', opened_seq: 7, agent_name: review ? 'Build' : 'Plan', project_id: projectId,
   opened_at: new Date(Date.now() - 60_000).toISOString(),
   work_item_id: workItemId, session_id: review ? 'build-3f9a1c2e' : launch ? 'start-work-3f9a1c2e' : 'start-work-8b2d4e6f',
   /* The folder Build starts in, so the permission line reads its settings. */
@@ -178,6 +188,13 @@ const ask = openAsk('handoff', {
   },
 });
 
+/* The hand-off with Build on Codex, whose own model and effort it runs on.
+   The Code Project's mode shows on no line unless it is Read only. */
+const codexAsk: FactoryAsk = {
+  ...ask, permission: params.has('readonly') ? { engine_mode: 'read_only', skips_asks: false } : { engine_mode: 'full_access', skips_asks: false },
+  proposal: { ...ask.proposal!, harness: codexHarness ?? 'codex_tab', launch_mode: null, model: null, effort: null, suggestion: undefined },
+};
+
 /* Plan's new attempt, opened by the person's Send back on its draft at
    10:14 AM and held, so it waits on the person's Start (handoff.sent_back
    `waits`). Its start then failed on the project's extra folder
@@ -186,7 +203,7 @@ const SENT_BACK_NOTE = 'Keep the session store as it is. Fix only the cookie par
 const sentBackAt = new Date();
 sentBackAt.setHours(10, 14, 0, 0);
 const sentBackAsk: FactoryAsk = {
-  ...ask, agent_name: 'Start work', summary: 'Ready to build',
+  ...ask, agent_name: 'Plan', summary: 'Ready to build',
   handoff: { kind: 'next', flow_agent: 'start_work', report_written: true, redo_of: 'start-work-8b2d4e6f',
     sent_back: 'waits', sent_back_at: sentBackAt.toISOString() },
   /* The page has no home folder to shorten, so the folder reads as desktop main shows it. */
@@ -199,9 +216,8 @@ const sentBackAsk: FactoryAsk = {
 const heldAsk: FactoryAsk = { ...ask, auto_start_hold: 'kind_own_login', proposal: { ...ask.proposal!, work_kind: 'small_fix' } };
 
 const rowsCase = params.get('case');
-/* Start work's first start, open with no go, as the Start box leaves it
-   while the coordinator prepares the work item, and the work item's kind and
-   coord-auth's suggestion for each prepared case. */
+/* Plan's first start, open with no go, as Create leaves it, and the work
+   item's kind and coord-auth's suggestion for each prepared case. */
 const preparedCase = rowsCase === 'prepared-a' || rowsCase === 'prepared-b' || rowsCase === 'prepared-c' || rowsCase === 'prepared-own'
   || rowsCase === 'prepared-repos' ? rowsCase : null;
 const suggested = (fields: Partial<WorkItemSuggestion>): WorkItemSuggestion => ({
@@ -221,13 +237,13 @@ const ownHarness = rowsCase === 'prepared-own'
   ? { harness: 'codex_tab' as const, launch_mode: null, own_picks: { harness: true, model: false, effort: false } }
   : { harness: 'claude_code' as const, launch_mode: 'own_login' as const };
 const preparedAsk = openAsk('start-work', {
-  kind: 'next_agent', state: 'open', opened_seq: 3, agent_name: 'Start work', project_id: 'p-1', work_item_id: LOGIN_TEST_ID,
-  opened_at: new Date(Date.now() - 60_000).toISOString(), summary: 'Start work', handoff: null, questions: [],
+  kind: 'next_agent', state: 'open', opened_seq: 3, agent_name: 'Plan', project_id: 'p-1', work_item_id: LOGIN_TEST_ID,
+  opened_at: new Date(Date.now() - 60_000).toISOString(), summary: 'Plan', handoff: null, questions: [],
   proposal: { flow_agent: 'start_work', ...ownHarness, model: null, effort: null, ultracode: false,
     start_line: `Start work on work item ${shortWorkItemId(LOGIN_TEST_ID)}.`, proposed_by_session_id: null, proposed_by_name: null },
 });
 const HANDOFF = [
-  'TLDR; Start work wrote the plan for `fee(amount)` in billing_core.py, and Build can start.',
+  'TLDR; Plan wrote the plan for `fee(amount)` in billing_core.py, and Build can start.',
   '',
   '## What Build does',
   '1. Add `fee(amount)` to **billing_core.py**.',
@@ -238,7 +254,7 @@ const HANDOFF = [
   '- Write the report with library_write.',
 ].join('\n');
 const permission = (id: string, command: string, minutes: number) => openAsk(id, {
-  kind: 'permission', opened_seq: 8 + minutes, agent_name: 'Start work', project_id: 'p-1', work_item_id: LOGIN_TEST_ID,
+  kind: 'permission', opened_seq: 8 + minutes, agent_name: 'Plan', project_id: 'p-1', work_item_id: LOGIN_TEST_ID,
   session_id: 'start-14', summary: 'Bash', opened_at: new Date(Date.now() - minutes * 60_000).toISOString(),
   grant: { type: 'command', command, paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] },
 });
@@ -312,27 +328,33 @@ function AutoRows() {
 const BOARD_CARD_TOP = Number(params.get('top')) || 74;
 /* The hand-off's work item's mode: Manual, or Auto with &mode=auto. */
 const handoffMode: WorkItemMode = params.get('mode') === 'auto' ? 'auto' : 'manual';
+/* The prepared card's, which it knows only with &mode. */
+const preparedMode = params.has('mode') ? handoffMode : undefined;
 
 function Fixture() {
   const [ready, setReady] = useState(false);
   useEffect(() => { changeLocale((params.get('lng') || 'en') as AppLocale).then(() => setReady(true)); }, []);
   if (!ready) return null;
   if (preparedCase) {
-    const item = { id: LOGIN_TEST_ID, project_id: 'p-1', repositories: [], ...PREPARED[preparedCase] };
-    const card = <WorkItemStartAsks asks={[preparedAsk]} workItemId={LOGIN_TEST_ID} storeKey="fixture" projectId="p-1" answer={async () => {}}
-      models={MODELS} modelMeta={PREPARED_META} workItem={item} workItemMode={params.get('mode') === 'auto' ? 'auto' : undefined} live />;
+    const item = { id: LOGIN_TEST_ID, project_id: 'p-1', title: 'Fix the flaky login test', notes_page_id: null, item_type: 'work_item' as const,
+      state: 'draft' as const, mode: preparedMode ?? ('manual' as const), repositories: [], ...PREPARED[preparedCase] };
+    const card = <FactoryProjectSettingsProvider connections={[]} defaultEngineId="" defaultModel="" models={[]}
+      modelMeta={{}} skillScopeKey="fixture" onOpenConnectors={() => {}} onOpenSkills={() => {}}><WorkItemStartAsks asks={[preparedAsk]} workItemId={LOGIN_TEST_ID} storeKey="fixture" projectId="p-1" answer={async () => {}}
+      models={MODELS} modelMeta={PREPARED_META} workItem={item} workItemMode={preparedMode} live /></FactoryProjectSettingsProvider>;
     if (params.get('frame') === 'board') {
       return <div style={{ position: 'relative', width: 1440, height: 900, overflow: 'hidden' }} data-shot="board-frame">
         <div style={{ position: 'absolute', left: 895, top: BOARD_CARD_TOP, width: 545, padding: '0 12px', boxSizing: 'border-box' }}>{card}</div>
       </div>;
     }
-    return <main style={{ width: 956, padding: '24px' }} data-shot="prepared-card">{card}</main>;
+    return <main style={{ width: 956, maxWidth: 'calc(100% - 48px)', padding: '24px' }} data-shot="prepared-card">{card}</main>;
   }
   return <main style={{ maxWidth: 1040, margin: '0 auto', padding: '24px' }}>
     {rowsCase === 'auto' ? <AutoCards /> :
     rowsCase === 'auto-rows' ? <AutoRows /> :
     rowsCase === 'five' ? <FactoryAskCards layout="rows" inAgentView asks={five} onAnswer={async () => {}} onOpenTerminal={() => {}} /> :
     rowsCase === 'card' ? <FactoryAskCards asks={[ask]} onAnswer={async () => {}} onOpenTerminal={() => {}} models={MODELS} modelMeta={MODEL_META} /> :
+    codexHarness ? <WorkItemStartAsks asks={[codexAsk]} workItemId={workItemId} storeKey="fixture" projectId={projectId}
+      answer={async () => {}} models={MODELS} modelMeta={MODEL_META} workItemMode={handoffMode} /> :
     rowsCase === 'draft-pr' || draftReview ? <WorkItemStartAsks asks={[draftPr]} workItemId={LOGIN_TEST_ID} storeKey="fixture" projectId="p-1"
       answer={async () => {}} models={MODELS} modelMeta={MODEL_META} /> :
     <WorkItemStartAsks asks={[rowsCase === 'rows' ? { ...ask, summary: HANDOFF } : rowsCase === 'sent-back' ? sentBackAsk : rowsCase === 'auto-held' ? heldAsk : ask]}

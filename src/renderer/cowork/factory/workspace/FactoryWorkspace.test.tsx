@@ -7,23 +7,24 @@ import { host } from '../../../platform/host';
 import { ToastProvider } from '../../components/ui/Toast';
 
 import { FactoryAskCards } from '../asks/FactoryAskCards';
-import { ask, snapshot } from '../inbox/inboxFixtures';
+import { agent, ask, snapshot, workItem } from '../inbox/inboxFixtures';
+import { buildEntries, type InboxEntry } from '../inbox/inboxModel';
 import { FactoryKeysHost } from '../keys/FactoryKeysHost';
 import { reportClosingSaveFailure } from '../library/closingSaveFailures';
 import { setViewEditSave } from '../library/pageEditSaves';
 import { TERMINAL_HEIGHT, terminalHeight } from '../../terminal/panelState';
 import { FactoryWorkspace } from './FactoryWorkspace';
 import { usePanelLook } from './panelVisible';
-import { useWorkspacePanes } from './useWorkspacePanes';
+import { useWorkspaceTabs } from './useWorkspaceTabs';
 import { routeKey, type WorkspaceRoute } from './workspaceModel';
 import type { ViewDescription } from './types';
 import { WorkspaceBarMenu } from './WorkspaceBarMenu';
 
-const plan: WorkspaceRoute = { kind: 'page', id: 'p', title: 'Plan' };
+const plan: WorkspaceRoute = { kind: 'page', id: 'p', title: 'Plan', workItemId: '12' };
 
 /* A page with a work item and a kind, one in the Library with neither, and
    one whose project it names, with no work item. */
-const finding: WorkspaceRoute = { kind: 'page', id: 'f', title: 'Login flake' };
+const finding: WorkspaceRoute = { kind: 'page', id: 'f', title: 'Login flake', workItemId: '12' };
 const looseNote: WorkspaceRoute = { kind: 'page', id: 'n', title: 'Loose note' };
 const projectPlan: WorkspaceRoute = { kind: 'page', id: 'p', title: 'Retry plan' };
 
@@ -31,17 +32,17 @@ const projectPlan: WorkspaceRoute = { kind: 'page', id: 'p', title: 'Retry plan'
    whose breadcrumb names a finding under Fix login, a loose page under the
    Library, and a plan under its project, Auth. */
 function PagesWorkspace() {
-  const panes = useWorkspacePanes('account');
+  const tabs = useWorkspaceTabs('account');
   const describePage = (route: WorkspaceRoute): ViewDescription | undefined => route.id === 'f'
     ? { title: 'Login flake', icon: Lightbulb, workItem: { id: '12', title: 'Fix login' } }
     : route.id === 'n' ? { title: 'Loose note', row: 'library' }
       : route.id === 'p' ? { title: 'Retry plan', project: { id: 'auth', name: 'Auth' } } : describeRoute(route);
   return <>
-    <button onClick={() => panes.open({ kind: 'workItem', id: '12', title: 'Fix login' })}>Open item</button>
-    <button onClick={() => panes.open(finding)}>Open finding</button>
-    <button onClick={() => panes.open(looseNote)}>Open note</button>
-    <button onClick={() => panes.open(projectPlan)}>Open plan page</button>
-    <FactoryWorkspace panes={panes} describeRoute={describePage} renderRoute={route => route.kind === 'page'
+    <button onClick={() => tabs.open({ kind: 'workItem', id: '12', title: 'Fix login' })}>Open item</button>
+    <button onClick={() => tabs.open(finding)}>Open finding</button>
+    <button onClick={() => tabs.open(looseNote)}>Open note</button>
+    <button onClick={() => tabs.open(projectPlan)}>Open plan page</button>
+    <FactoryWorkspace tabs={tabs} describeRoute={describePage} renderRoute={route => route.kind === 'page'
       ? <WorkspaceBarMenu><button type="button">{`More on ${route.title}`}</button></WorkspaceBarMenu>
       : <p>{route.projectId ? `${route.kind} of ${route.projectId}` : route.kind}</p>} />
   </>;
@@ -50,28 +51,29 @@ function PagesWorkspace() {
 /* Build belongs to the work item Fix login, as the side bar and the breadcrumb read it. */
 const describeRoute = (route: WorkspaceRoute): ViewDescription | undefined => route.kind === 'agent'
   ? { title: 'Build', tone: 'accent', workItem: { id: '12', title: 'Fix login' } }
-  : route.kind === 'workItem' ? { title: 'Fix login', workItem: { id: '12', title: 'Fix login' } } : undefined;
+  : route.kind === 'workItem' && route.id === '12' ? { title: 'Fix login', workItem: { id: '12', title: 'Fix login' } } : undefined;
 
-function Workspace({ start = true, keysActive = true, onToggleSidebar = () => {}, onOpenSearch, itemContent = null, shown }: {
+function Workspace({ start = true, keysActive = true, onToggleSidebar = () => {}, onOpenSearch, itemContent = null, shown, entry }: {
   start?: boolean; keysActive?: boolean; onToggleSidebar?: () => void; onOpenSearch?: () => void; itemContent?: ReactNode;
-  shown?: boolean;
+  shown?: boolean; entry?: InboxEntry;
 }) {
-  const panes = useWorkspacePanes('account');
+  const tabs = useWorkspaceTabs('account');
   return <>
-    <button onClick={() => panes.open({ kind: 'workItem', id: '12', title: 'Fix login' })}>Open item</button>
-    <button onClick={() => panes.open(plan)}>Open plan</button>
-    <button onClick={() => panes.open(plan, { otherPane: true })}>Open plan beside</button>
-    <button onClick={() => panes.open({ kind: 'inbox' })}>Open inbox</button>
-    <button onClick={() => panes.open({ kind: 'agents' })}>Open agents</button>
-    {/* The bar offers no Split view, so the tests open the split here. */}
-    <button onClick={() => panes.split()}>Split</button>
-    <FactoryWorkspace panes={panes} keysActive={keysActive} startBox={<p>Composer</p>} shown={shown} describeRoute={describeRoute}
-      onStartWork={start ? () => panes.open({ kind: 'start' }) : undefined}
+    <button onClick={() => tabs.open({ kind: 'workItem', id: '12', title: 'Fix login' })}>Open item</button>
+    <button onClick={() => tabs.open(plan)}>Open plan</button>
+    <button onClick={() => tabs.open({ kind: 'workItem', id: '13', title: 'Fix sync' })}>Open second item</button>
+    <button onClick={() => tabs.open({ kind: 'inbox' })}>Open inbox</button>
+    <button onClick={() => tabs.open({ kind: 'agents' })}>Open agents</button>
+    <FactoryWorkspace tabs={tabs} getTabEntry={id => id === entry?.item.id ? entry : undefined} keysActive={keysActive} shown={shown} describeRoute={describeRoute}
+      onStartWork={start ? () => tabs.open({ kind: 'start' }) : undefined}
       onToggleSidebar={onToggleSidebar} onOpenSearch={onOpenSearch} terminal={<textarea aria-label="Shell" />}
       modeSwitch={<span>Mode switch</span>}
       renderRoute={(route, ctx) => {
+        if (route.kind === 'start') return <p>Composer</p>;
         return route.kind === 'workItem'
-          ? <>{itemContent}<button onClick={() => ctx.open({ kind: 'agent', id: 'a', title: 'Build' })}>Open Build</button></>
+          ? <>{itemContent}
+            <button onClick={() => ctx.open({ kind: 'agent', id: 'a', title: 'Build', workItemId: '12' })}>Open Build</button>
+            <button onClick={() => ctx.workItemTab('activity')}>Subview: {route.tab ?? 'overview'}</button></>
           : <input aria-label={route.title || route.kind} />;
       }} />
   </>;
@@ -87,38 +89,36 @@ function Look({ name }: { name: string }) {
 }
 
 describe('FactoryWorkspace', () => {
-  it('opens on Welcome, with disabled history, the embedded composer, and the switch outside its panel', () => {
+  it('opens on New work item, with disabled history, its box, and the switch outside its panel', () => {
     render(<Workspace start={false} />);
     expect(breadcrumbs()).toHaveLength(1);
-    expect(breadcrumbs()[0]).toHaveTextContent('Welcome');
-    expect(screen.queryByRole('tab')).toBeNull();
-    const panel = view('Welcome');
-    const title = within(panel).getByRole('heading', { name: 'Start your first work item' });
-    expect(title).toBeVisible();
-    expect(title.parentElement).toHaveClass('factory-start-column');
-    expect(title.parentElement).toContainElement(within(panel).getByText('Composer'));
+    expect(breadcrumbs()[0]).toHaveTextContent('New work item');
+    expect(screen.getAllByRole('tab')).toHaveLength(1);
+    expect(screen.getByRole('tab', { name: 'New work item' })).toHaveAttribute('aria-selected', 'true');
+    const panel = view('New work item');
     expect(within(panel).getByText('Composer')).toBeVisible();
     expect(within(panel).queryByText('Mode switch')).toBeNull();
     expect(screen.getByRole('button', { name: 'Back' })).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByRole('button', { name: 'Forward' })).toHaveAttribute('aria-disabled', 'true');
     expect(screen.queryByRole('button', { name: 'Split view' })).toBeNull();
-    expect(screen.queryByRole('button', { name: /Start work/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /New work item/ })).toBeNull();
   });
 
   it('keeps focus on Forward as a step reaches the end of the history, and a press there changes nothing', () => {
     render(<Workspace />);
     fireEvent.click(screen.getByText('Open item'));
+    fireEvent.click(screen.getByText('Open Build'));
     const back = screen.getByRole('button', { name: 'Back' });
     const forward = screen.getByRole('button', { name: 'Forward' });
     fireEvent.click(back);
     act(() => forward.focus());
     fireEvent.click(forward);
-    expect(breadcrumbs()[0]).toHaveTextContent(/^Fix login$/);
+    expect(breadcrumbs()[0]).toHaveTextContent(/^Fix login›Build$/);
     expect(forward).toHaveAttribute('aria-disabled', 'true');
     expect(forward).toHaveFocus();
     fireEvent.click(forward);
     fireEvent.contextMenu(forward);
-    expect(breadcrumbs()[0]).toHaveTextContent(/^Fix login$/);
+    expect(breadcrumbs()[0]).toHaveTextContent(/^Fix login›Build$/);
     fireEvent.click(back);
     fireEvent.contextMenu(back);
     expect(screen.queryByRole('menu')).toBeNull();
@@ -192,7 +192,7 @@ describe('FactoryWorkspace', () => {
     fireEvent.click(screen.getByText('Open item'));
     expect(within(bar).queryByRole('button', { name: /^More on/ })).toBeNull();
     expect(slot).toBeEmptyDOMElement();
-    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Loose note' }));
     expect(within(slot).getByRole('button', { name: 'More on Loose note' })).toBeInTheDocument();
   });
 
@@ -217,76 +217,65 @@ describe('FactoryWorkspace', () => {
     expect(screen.getByRole('dialog')).toBeVisible();
   });
 
-  it('splits with the Inbox in the new pane, routes a list there, and closes the second pane on Cmd-W from either pane', async () => {
-    render(<Workspace />);
-    fireEvent.click(screen.getByText('Split'));
-    expect(breadcrumbs()).toHaveLength(2);
-    expect(breadcrumbs()[1]).toHaveTextContent('Inbox');
-    expect(screen.queryByRole('button', { name: 'Split view' })).toBeNull();
-    press(screen.getByRole('textbox', { name: 'inbox' }), '2');
-    expect(breadcrumbs()[1]).toHaveTextContent('Agents');
-    expect(breadcrumbs()[0]).toHaveTextContent('Welcome');
-    act(() => screen.getByRole('textbox', { name: 'agents' }).focus());
-    press(screen.getByRole('textbox', { name: 'agents' }), 'w');
-    expect(breadcrumbs()).toHaveLength(1);
-    fireEvent.click(screen.getByText('Split'));
-    fireEvent.pointerDown(view('Welcome'));
-    press(document.body, 'w');
-    expect(breadcrumbs()).toHaveLength(1);
-    expect(breadcrumbs()[0]).toHaveTextContent('Welcome');
-    fireEvent.click(screen.getByText('Split'));
-    fireEvent.click(screen.getByRole('button', { name: 'Close the split view' }));
-    expect(breadcrumbs()).toHaveLength(1);
-  });
-
-  it('steps only the active pane on Cmd-[ and Cmd-]', () => {
+  it("keeps a work item's selected subview in its own tab through a close and Undo", () => {
     render(<Workspace />);
     fireEvent.click(screen.getByText('Open item'));
-    fireEvent.click(screen.getByText('Split'));
-    press(screen.getByRole('textbox', { name: 'inbox' }), '2');
-    expect(breadcrumbs()[1]).toHaveTextContent('Agents');
-    press(document.body, '[');
-    expect(breadcrumbs()[1]).toHaveTextContent('Inbox');
-    expect(breadcrumbs()[0]).toHaveTextContent('Fix login');
-    press(document.body, ']');
-    expect(breadcrumbs()[1]).toHaveTextContent('Agents');
-    expect(breadcrumbs()[0]).toHaveTextContent('Fix login');
+    fireEvent.click(within(view('Fix login')).getByRole('button', { name: 'Subview: overview' }));
+    expect(within(view('Fix login')).getByRole('button', { name: 'Subview: activity' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Open second item' }));
+    expect(within(view('Fix sync')).getByRole('button', { name: 'Subview: overview' })).toBeVisible();
+    fireEvent.click(screen.getByRole('tab', { name: 'Fix login' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close Fix login' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(within(view('Fix login')).getByRole('button', { name: 'Subview: activity' })).toBeVisible();
   });
 
-  it('moves a view to the other pane without remounting it, and the first pane steps back', () => {
-    render(<Workspace />);
-    fireEvent.click(screen.getByText('Open item'));
-    fireEvent.click(screen.getByText('Open plan'));
-    const field = screen.getByRole('textbox', { name: 'Plan' });
-    fireEvent.change(field, { target: { value: 'Draft' } });
-    fireEvent.click(screen.getByText('Open plan beside'));
-    expect(breadcrumbs().map(crumb => crumb.textContent)).toEqual(['Fix login', 'Plan']);
-    expect(screen.getByRole('textbox', { name: 'Plan' })).toBe(field);
-    expect(field).toHaveValue('Draft');
-    expect(screen.getByText('Open Build')).toBeVisible();
-    press(field, 'w');
-    expect(screen.queryByRole('textbox', { name: 'Plan' })).toBeNull();
-    expect(breadcrumbs()[0]).toHaveTextContent('Fix login');
+  it('cycles in either direction from a terminal and reopens the closed tab with its own history', () => {
+    const platform = vi.spyOn(host, 'isMac').mockReturnValue(true);
+    try {
+      render(<ToastProvider><Workspace /><div className="xterm"><textarea aria-label="Agent shell" /></div></ToastProvider>);
+      fireEvent.click(screen.getByText('Open item'));
+      fireEvent.click(screen.getByText('Open plan'));
+      fireEvent.click(screen.getByText('Open second item'));
+      const shell = screen.getByRole('textbox', { name: 'Agent shell' });
+      act(() => shell.focus());
+      fireEvent.keyDown(shell, { key: 'Tab', ctrlKey: true, shiftKey: true });
+      expect(view('Plan')).toBeVisible();
+      fireEvent.keyDown(shell, { key: 'Tab', ctrlKey: true });
+      expect(view('Fix sync')).toBeVisible();
+      fireEvent.click(screen.getByRole('tab', { name: 'Fix login' }));
+      press(document.body, 'w');
+      expect(screen.queryByRole('tab', { name: 'Fix login' })).toBeNull();
+      fireEvent.keyDown(document.body, { key: 'T', metaKey: true, shiftKey: true });
+      expect(view('Plan')).toBeVisible();
+      press(document.body, '[');
+      expect(view('Fix login')).toBeVisible();
+      fireEvent.click(screen.getAllByRole('tab')[0]);
+      press(document.body, 'w');
+      expect(screen.getAllByRole('tab')).toHaveLength(3);
+    } finally { platform.mockRestore(); }
   });
 
-  it.each(['pointerUp', 'lostPointerCapture', 'pagehide'] as const)('previews the split until %s, then commits its last width', end => {
-    render(<Workspace />);
-    fireEvent.click(screen.getByText('Split'));
-    const divider = screen.getByRole('separator', { name: 'Resize panes' });
-    const grid = divider.parentElement!;
-    vi.spyOn(grid, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1000, 500));
-    Object.assign(divider, { hasPointerCapture: () => true, setPointerCapture: () => {} });
-    fireEvent.pointerDown(divider, { button: 0, pointerId: 1 });
-    for (const x of [600, 700]) fireEvent.pointerMove(divider, { pointerId: 1, clientX: x });
-    expect(grid.style.getPropertyValue('--factory-pane-fraction')).toBe('50%');
-    expect(grid.style.getPropertyValue('--factory-drag-fraction')).toBe('70%');
-    if (end === 'pagehide') act(() => { window.dispatchEvent(new Event('pagehide')); });
-    else fireEvent[end](divider, { pointerId: 1 });
-    expect(grid.style.getPropertyValue('--factory-drag-fraction')).toBe('');
-    expect(grid.style.getPropertyValue('--factory-pane-fraction')).toBe('70%');
-    fireEvent.keyDown(divider, { key: 'ArrowRight' });
-    expect(grid.style.getPropertyValue('--factory-pane-fraction')).toBe('75%');
-  });
+  it.each([[0, 'Closed.'], [1, 'Build keeps running.'], [2, '2 agents keep running.']] as const)(
+    'closes a background tab with %i running agents and restores its history with Undo', async (count, message) => {
+      const sessions = Array.from({ length: count }, (_, i) => agent(String(i), '12'));
+      const [entry] = buildEntries(snapshot({ sessions, work_items: [workItem(1, {
+        id: '12', title: 'Fix login', session_ids: sessions.map(row => row.session_id),
+      })] }));
+      render(<ToastProvider><Workspace entry={entry} /></ToastProvider>);
+      fireEvent.click(screen.getByText('Open item'));
+      fireEvent.click(screen.getByText('Open plan'));
+      fireEvent.click(screen.getByText('Open second item'));
+      // Hover normally reveals this button. jsdom doesn't calculate CSS hover.
+      const button = document.querySelector<HTMLButtonElement>('button[aria-label="Close Fix login"]')!;
+      fireEvent.click(button);
+      expect(view('Fix sync')).toBeVisible();
+      expect(screen.getByText(message)).toBeVisible();
+      await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+      expect(view('Plan')).toBeVisible();
+      press(document.body, '[');
+      expect(view('Fix login')).toBeVisible();
+    });
 
   it('sizes the Terminal at the height it shares with the panel in Cowork and Code, by keys and by drag', () => {
     act(() => terminalHeight.set(400));
@@ -342,11 +331,12 @@ describe('FactoryWorkspace', () => {
     expect(screen.queryByRole('textbox', { name: 'Your answer' })).toBeNull();
   });
 
-  it('opens Start work on Cmd-N, and handles workspace chords before the shell', () => {
+  it('opens New work item on Cmd-N, and handles workspace chords before the shell', () => {
     const toggle = vi.fn();
     render(<Workspace onToggleSidebar={toggle} />);
+    fireEvent.click(screen.getByText('Open agents'));
     press(document.body, 'n');
-    expect(breadcrumbs()[0]).toHaveTextContent('Start work');
+    expect(breadcrumbs()[0]).toHaveTextContent('New work item');
     const shell = screen.getByRole('textbox', { name: 'Shell' });
     const shellKey = vi.fn();
     shell.addEventListener('keydown', shellKey);
@@ -375,23 +365,16 @@ describe('FactoryWorkspace', () => {
     expect(search).toHaveBeenCalledTimes(3);
   });
 
-  it('puts the breadcrumb right after Forward in each pane\'s bar, with no search field, and opens the search on Cmd-K from either pane', () => {
+  it('puts the breadcrumb after Forward in the shared bar and opens search from either tab', () => {
     const search = vi.fn();
     render(<Workspace onOpenSearch={search} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Open plan beside' }));
-    expect(breadcrumbs()).toHaveLength(2);
-    for (const crumb of breadcrumbs()) {
-      const bar = crumb.parentElement!;
-      const history = within(bar).getByRole('group', { name: 'History' });
-      expect(history.lastElementChild).toBe(within(bar).getByRole('button', { name: 'Forward' }));
-      expect(history.nextElementSibling).toBe(crumb);
-      expect(within(bar).queryByRole('button', { name: /^Search/ })).toBeNull();
-    }
-    const bar = (pane: number) => breadcrumbs()[pane].parentElement!;
-    for (const pane of [0, 1]) {
-      fireEvent.pointerDown(bar(pane));
-      expect(bar(pane)).toHaveAttribute('data-active', 'true');
-      press(document.body, 'k');
+    for (const opener of ['Open item', 'Open second item']) {
+      fireEvent.click(screen.getByText(opener));
+      const [crumb] = breadcrumbs();
+      const bar = within(crumb.parentElement!);
+      expect(bar.getByRole('group', { name: 'History' }).nextElementSibling).toBe(crumb);
+      expect(bar.queryByRole('button', { name: /^Search/ })).toBeNull();
+      press(crumb, 'k');
     }
     expect(search).toHaveBeenCalledTimes(2);
   });
@@ -399,7 +382,7 @@ describe('FactoryWorkspace', () => {
   it('leaves the modal in charge of workspace chords', () => {
     render(<><Workspace /><div role="dialog" aria-modal="true"><input aria-label="Modal input" /></div></>);
     expect(press(screen.getByRole('textbox', { name: 'Modal input' }), 'w')).toBe(true);
-    expect(view('Welcome')).toBeVisible();
+    expect(view('New work item')).toBeVisible();
   });
 
   it('keeps macOS Control+B in both terminal surfaces while Command+B toggles the sidebar', () => {
@@ -460,10 +443,10 @@ describe('FactoryWorkspace', () => {
   it('leaves workspace shortcuts untouched while Factory is inactive', () => {
     render(<Workspace keysActive={false} />);
     expect(press(screen.getByRole('textbox', { name: 'Shell' }), '1')).toBe(true);
-    expect(breadcrumbs()[0]).toHaveTextContent('Welcome');
+    expect(breadcrumbs()[0]).toHaveTextContent('New work item');
   });
 
-  it('steps Back and Forward through one history across work items, agents and pages, and keeps each view as the user left it', () => {
+  it('steps Back and Forward through a work item’s agents and pages in its own tab, and keeps each view as the user left it', () => {
     render(<Workspace />);
     fireEvent.click(screen.getByText('Open item'));
     fireEvent.click(screen.getByText('Open Build'));
@@ -498,17 +481,12 @@ describe('FactoryWorkspace', () => {
       act(() => { vi.advanceTimersByTime(1); });
       const menu = screen.getByRole('menu', { name: 'Back to' });
       expect(within(menu).getAllByRole('menuitem').map(item => item.textContent))
-        .toEqual(['BuildFix login', 'Fix loginWork item', 'Welcome']);
+        .toEqual(['BuildFix login', 'Fix loginWork item']);
       expect(back).toHaveAttribute('aria-expanded', 'true');
       fireEvent.click(within(menu).getByRole('menuitem', { name: /^Fix login/ }));
       expect(screen.getByText('Open Build')).toBeVisible();
       expect(screen.queryByRole('menu')).toBeNull();
       fireEvent.contextMenu(back);
-      const again = screen.getByRole('menu');
-      expect(within(again).getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Welcome']);
-      /* Escape closes the menu and leaves the pane where it was. */
-      fireEvent.keyDown(again, { key: 'Escape' });
-      act(() => { vi.runOnlyPendingTimers(); });
       expect(screen.queryByRole('menu')).toBeNull();
       expect(screen.getByText('Open Build')).toBeVisible();
       expect(screen.getByRole('button', { name: 'Forward' })).not.toHaveAttribute('aria-disabled', 'true');
@@ -517,7 +495,7 @@ describe('FactoryWorkspace', () => {
     }
   });
 
-  it('marks the Inbox\'s breadcrumb with its glyph and an "Inbox options" menu of Start work alone, with no Split view', async () => {
+  it('marks the Inbox\'s breadcrumb with its glyph and an "Inbox options" menu of New work item alone, with no Split view', async () => {
     vi.useFakeTimers();
     try {
       render(<Workspace />);
@@ -532,7 +510,7 @@ describe('FactoryWorkspace', () => {
       const menu = screen.getByRole('menu', { name: 'Inbox options' });
       expect(more).toHaveAttribute('aria-expanded', 'true');
       expect(within(menu).getAllByRole('menuitem').map(item => item.textContent?.replace(/⌘.*$|Ctrl.*$/, '')))
-        .toEqual(['Start work']);
+        .toEqual(['New work item']);
       /* Escape closes the menu and leaves the Inbox in view. */
       fireEvent.keyDown(menu, { key: 'Escape' });
       act(() => { vi.runOnlyPendingTimers(); });
@@ -540,10 +518,10 @@ describe('FactoryWorkspace', () => {
       expect(breadcrumbs()[0]).toHaveTextContent('Inbox');
       expect(screen.queryByRole('button', { name: 'Split view' })).toBeNull();
       fireEvent.click(more);
-      fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: /Start work/ }));
+      fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: /New work item/ }));
       act(() => { vi.runOnlyPendingTimers(); });
       expect(breadcrumbs()).toHaveLength(1);
-      expect(breadcrumbs()[0]).toHaveTextContent('Start work');
+      expect(breadcrumbs()[0]).toHaveTextContent('New work item');
     } finally {
       vi.useRealTimers();
     }
@@ -556,18 +534,17 @@ describe('FactoryWorkspace', () => {
     expect(screen.queryByRole('button', { name: 'Inbox options' })).toBeNull();
   });
 
-  /* An open split still closes, from its second pane's bar. */
-  it('draws no Split view button on either pane, and closes an open split from the second pane\'s bar', () => {
+  it('opens two work items in one workspace without a split control', () => {
     render(<Workspace />);
-    expect(screen.queryByRole('button', { name: 'Split view' })).toBeNull();
-    fireEvent.click(screen.getByText('Open plan beside'));
-    expect(breadcrumbs()).toHaveLength(2);
-    expect(screen.queryByRole('button', { name: 'Split view' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Close the split view' }));
+    fireEvent.click(screen.getByText('Open item'));
+    fireEvent.click(screen.getByText('Open second item'));
+    expect(screen.getAllByRole('tab')).toHaveLength(3);
     expect(breadcrumbs()).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: /split view/i })).toBeNull();
+    expect(screen.queryByRole('separator', { name: /pane/i })).toBeNull();
   });
 
-  it('draws no Inbox glyph or "Inbox options" on Welcome, a work item\'s page or the Agents list', () => {
+  it('draws no Inbox glyph or "Inbox options" on New work item, a work item\'s page or the Agents list', () => {
     render(<Workspace />);
     const none = () => {
       expect(screen.queryByRole('button', { name: 'Inbox options' })).toBeNull();
@@ -665,12 +642,12 @@ describe('FactoryWorkspace', () => {
   });
 
   it('isolates account switches and ignores a previous account’s restore callback', () => {
-    const { result, rerender } = renderHook(({ key }) => useWorkspacePanes(key), { initialProps: { key: 'a' } });
+    const { result, rerender } = renderHook(({ key }) => useWorkspaceTabs(key), { initialProps: { key: 'a' } });
     act(() => result.current.open({ kind: 'page', id: 'a-page' }));
     const old = result.current;
     rerender({ key: 'b' });
     rerender({ key: 'a' });
     act(() => old.replaceLayout(old.layout));
-    expect(result.current.route.kind).toBe('welcome');
+    expect(result.current.route.kind).toBe('start');
   });
 });

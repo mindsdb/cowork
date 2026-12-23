@@ -753,14 +753,14 @@ const _SIZES = {
   // chat defaults (and a comfortable line-height) for an elegant
   // reading column without sacrificing readability.
   dense: {
-    root: 'markdown-content space-y-2 break-words text-[12.5px] leading-[1.65] text-ink-2',
-    p: 'font-body text-[12.5px] leading-[1.65] text-ink-2 my-0 first:mt-0 last:mb-0',
+    root: 'markdown-content space-y-2 break-words text-sm leading-[1.65] text-ink-2',
+    p: 'font-body text-sm leading-[1.65] text-ink-2 my-0 first:mt-0 last:mb-0',
     h1: 's-h3 text-ink mt-3.5 mb-1.5',
-    h2: 'font-display text-[14px] font-semibold text-ink mt-3 mb-1.5',
-    h3: 'font-display text-[12px] font-semibold text-ink-3 mt-2.5 mb-1',
-    ul: 'list-disc pl-5 my-1.5 text-[12.5px] leading-[1.65] text-ink-2 space-y-1',
-    ol: 'list-decimal pl-5 my-1.5 text-[12.5px] leading-[1.65] text-ink-2 space-y-1',
-    blockquote: 'border-l-2 border-line pl-3 italic text-ink-3 my-2 text-[12.5px]',
+    h2: 'font-display text-base font-semibold text-ink mt-3 mb-1.5',
+    h3: 'font-display text-sm font-semibold text-ink-3 mt-2.5 mb-1',
+    ul: 'list-disc pl-5 my-1.5 text-sm leading-[1.65] text-ink-2 space-y-1',
+    ol: 'list-decimal pl-5 my-1.5 text-sm leading-[1.65] text-ink-2 space-y-1',
+    blockquote: 'border-l-2 border-line pl-3 italic text-ink-3 my-2 text-sm',
     li: 'text-ink-2 marker:text-ink-4',
     strong: 'font-semibold text-ink',
     em: 'italic text-ink-2',
@@ -774,11 +774,11 @@ const _SIZES = {
   // `markdown-steps` root class in globals.css; tables are compact and
   // scroll sideways; images are not rendered.
   steps: {
-    root: 'markdown-content markdown-steps space-y-1 break-words text-[12.5px] leading-[1.5]',
+    root: 'markdown-content markdown-steps space-y-1 break-words text-sm leading-normal',
     p: 'my-0',
-    h1: 'text-[12.5px] font-semibold my-0',
-    h2: 'text-[12.5px] font-semibold my-0',
-    h3: 'text-[12.5px] font-semibold my-0',
+    h1: 'text-sm font-semibold my-0',
+    h2: 'text-sm font-semibold my-0',
+    h3: 'text-sm font-semibold my-0',
     ul: 'list-disc pl-4 my-0',
     ol: 'list-decimal pl-5 my-0',
     blockquote: 'border-l-2 border-line pl-2 italic my-0',
@@ -788,7 +788,7 @@ const _SIZES = {
     hr: 'my-1.5 border-t border-line opacity-25',
     table: {
       wrap: 'my-0 overflow-x-auto',
-      table: 'border-collapse text-[12px] leading-[1.4]',
+      table: 'border-collapse text-sm leading-snug',
       th: 'border-0 border-b border-solid border-line pl-0 pr-3 py-0.5 text-left font-semibold whitespace-nowrap',
       td: 'border-0 border-solid border-line pl-0 pr-3 py-0.5 align-top',
     },
@@ -805,6 +805,43 @@ export function MarkdownPlainText({ children }) {
       <p className={`${_SIZES.default.p} whitespace-pre-wrap`}>{children}</p>
     </div>
   );
+}
+
+// Insert host controls after sanitization, using only source lines assigned by the reader.
+// A changed paragraph or list item keeps its original rendered links, marks and line address.
+function rehypeReaderAnnotations(annotations) {
+  return tree => {
+    const blocks = [];
+    function collect(parent) {
+      for (const node of parent.children || []) {
+        const line = node.properties?.dataLine;
+        if (line) blocks.push({ line, node, parent });
+        collect(node);
+      }
+    }
+    collect(tree);
+    let block = 0;
+    for (const [index, annotation] of annotations.entries()) {
+      while (block + 1 < blocks.length && blocks[block + 1].line <= annotation.from) block++;
+      const target = blocks[block];
+      const slot = { type: 'element', tagName: 'cowork-reader-annotation', properties: {}, data: { index }, children: [] };
+      if (!target) { tree.children.push(slot); continue; }
+      const { node, parent, line } = target;
+      const exact = annotation.from === line && annotation.to === node.position?.end?.line;
+      const position = parent.children.indexOf(node);
+      if (exact && node.tagName === 'li') {
+        slot.children = node.children;
+        node.children = [slot];
+      } else if (exact && node.tagName === 'p') {
+        slot.children = [node];
+        parent.children.splice(position, 1, slot);
+      } else if (node.tagName === 'li') {
+        node.children.push(slot);
+      } else {
+        parent.children.splice(position + (line <= annotation.from ? 1 : 0), 0, slot);
+      }
+    }
+  };
 }
 
 // Memoized because react-markdown re-runs its whole parse pipeline on every
@@ -888,6 +925,7 @@ export const MarkdownContent = memo(function MarkdownContent({
      line's number: the reader draws it in bold as a paragraph of its own
      right before that block (rehypeLineLabels). */
   lineLabels = null,
+  annotations,
 }) {
   const rootRef = useRef(null);
   /* Read at click time, so a parent passing fresh callbacks every render
@@ -1128,7 +1166,7 @@ export const MarkdownContent = memo(function MarkdownContent({
       if (href.startsWith('engram:')) {
         return (
           <span
-            className="inline-flex items-baseline gap-1 align-middle ml-1 mr-0.5 rounded-md border border-line bg-surface-2 px-1.5 py-[1px] text-xs text-ink-3 leading-[1.4] no-underline"
+            className="inline-flex items-baseline gap-1 align-middle ml-1 mr-0.5 rounded-md border border-line bg-surface-2 px-1.5 py-[1px] text-xs text-ink-3 leading-snug no-underline"
             // Strip the children's <a> wrapper styling — react-markdown
             // hands us the linkified text as plain text children, so
             // we render straight into the chip.
@@ -1221,7 +1259,13 @@ export const MarkdownContent = memo(function MarkdownContent({
     },
   };
   }, [id, complete, conversationId, sz, variant, formsOn, chartsOn, codeOverflowCue, animateStreamingWords, loadImage]);
-  const shownComponents = useMemo(() => (reader ? readerComponents(components, readerPageId) : components), [reader, components, readerPageId]);
+  const shownComponents = useMemo(() => {
+    if (!reader) return components;
+    const passages = readerComponents(components, readerPageId);
+    if (!annotations?.length) return passages;
+    return { ...passages, 'cowork-reader-annotation': ({ node, children }) =>
+      annotations[node.data.index].render(node.children.length ? children : null) };
+  }, [reader, components, readerPageId, annotations]);
 
   return (
     <div ref={rootRef} className={`${sz.root}${streaming ? ' is-streaming' : ''}`}>
@@ -1237,6 +1281,7 @@ export const MarkdownContent = memo(function MarkdownContent({
         rehypePlugins={[
           [rehypeSanitize, sanitizeSchema],
           ...(reader ? readerPlugins(lineLabels, asWritten) : []),
+          ...(reader && annotations?.length ? [[rehypeReaderAnnotations, annotations]] : []),
           ...(asWritten ? [] : [[rehypeKatex, _KATEX_OPTIONS]]),
         ]}
         components={shownComponents}

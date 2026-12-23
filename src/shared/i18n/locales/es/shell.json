@@ -105,10 +105,6 @@
     "progress": {
       "title": "Progreso"
     },
-    "card": {
-      "collapse": "Contraer",
-      "expand": "Expandir"
-    },
     "showMore": {
       "less": "Mostrar menos",
       "more": "+ {count} más"
@@ -144,6 +140,10 @@
       "haveCopyTitle": "Ya tienes una copia. Elimínala para volver a duplicar la app.",
       "duplicateAriaLabel": "Duplicar {name}",
       "duplicatedToast": "Duplicada en este proyecto."
+    },
+    "toggle": {
+      "collapse": "Contraer panel",
+      "expand": "Expandir panel"
     },
     "workingFolders": {
       "title": "Carpetas de trabajo",
@@ -271,8 +271,8 @@
     "compareHint": "Modo Comparar: compara cómo rinden los modelos en una tarea",
     "factory": "Factory",
     "factoryHint": "Modo Factory: ejecuta agentes en elementos de trabajo",
-    "factoryWaiting": "Algo te está esperando",
-    "factoryWaitingName": "Factory, algo te está esperando"
+    "factoryWaiting": "Algo te necesita",
+    "factoryWaitingName": "Factory, algo te necesita"
   },
   "search": {
     "label": "Buscar en {product}",
@@ -283,7 +283,8 @@
       "artifact": "Artefactos",
       "attachment": "Adjuntos",
       "schedule": "Programaciones",
-      "pin": "Fijados"
+      "pin": "Fijados",
+      "codeTask": "Tareas de código"
     },
     "recentTasks": "Tareas recientes",
     "failed": "La búsqueda falló.",
@@ -335,7 +336,6 @@
   },
   "userMenu": {
     "switchOrgFailed": "No pudimos cambiar de organización. Vuelve a intentarlo.",
-    "changingOrg": "Cambiando de organización",
     "organization": "Organización",
     "account": "Cuenta",
     "plan": "{tier, select, free {Plan gratuito} plus {Plan Plus} pro {Plan Pro} other {Tu plan}}",
@@ -358,6 +358,9 @@
     "runs": "{count, plural, one {# ejecución} other {# ejecuciones}}",
     "agentWorking": "{agent} está trabajando en esta tarea",
     "active": "Activa",
+    "updatedUnseen": "Actualizada desde la última vez que la abriste",
+    "finishedUnseen": "Terminó desde la última vez que la abriste",
+    "failedUnseen": "Falló desde la última vez que la abriste",
     "taskMenu": "Menú de la tarea",
     "scheduledTask": "Tarea programada",
     "expand": "Expandir barra lateral",
@@ -399,6 +402,7 @@
     },
     "settings": "Configuración",
     "openSettings": "Abrir configuración",
+    "close": "Cerrar barra lateral",
     "more": "Más",
     "viewAll": "Ver todo →"
   },

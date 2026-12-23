@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://console.mindshub.ai https://console.staging.mindshub.ai; connect-src 'self' ws://localhost:* http://127.0.0.1:* http://localhost:* https://us.i.posthog.com https://mindsdb.github.io https://console.mindshub.ai https://console.staging.mindshub.ai; frame-src http://127.0.0.1:* http://localhost:*; child-src http://127.0.0.1:* http://localhost:*" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://console.mindshub.ai https://console.staging.mindshub.ai; connect-src 'self' ws://localhost:* ws://127.0.0.1:* http://127.0.0.1:* http://localhost:* https://us.i.posthog.com https://mindsdb.github.io https://console.mindshub.ai https://console.staging.mindshub.ai; frame-src http://127.0.0.1:* http://localhost:*; child-src http://127.0.0.1:* http://localhost:*" />
     <title>MindsHub Cowork</title>
     <link rel="stylesheet" href="./gravity-field/gravity-field.css" />
     <!-- Boot veil: a solid layer in the page background of the saved theme,
@@ -42,6 +42,9 @@
     </script>
     <!-- Painted first, on top of everything, then fades out (see <style>). -->
     <div id="boot-veil"></div>
+    <!-- Over the veil: the "Switching to {org}" screen when this load ends an
+         organization switch (lib/orgSwitch.ts). -->
+    <script src="./org-switch-veil.js"></script>
     <!-- Animated background canvas — fixed full-window, zero z-index,
          pointer-events:none. The React root sits above with z-index:1. -->
     <canvas id="gravity-field-bg" class="gravity-field" aria-hidden="true"></canvas>

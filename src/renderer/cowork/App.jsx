@@ -2,7 +2,7 @@ import ProjectPicker from './components/ProjectPicker';
 import { diagnostic } from '../../shared/diagnostics';
 import { planFailureFields } from './lib/subscriptionPlan';
 import { deckCopyLineKey, parseDeckCopyPrompt } from './lib/deckExport';
-import { lazy, Suspense, useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
+import { lazy, Suspense, useState, useEffect, useEffectEvent, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import Ico from './components/Icons';
 import MoveToProjectModal from './components/MoveToProjectModal';
@@ -31,12 +31,15 @@ import AppShell from './components/AppShell';
 import { dialogOwnsFactoryKeys, factoryTerminalOwnsControl } from './factory/keys/factoryKeys';
 import { FactoryViewContent } from './factory/workspace/FactoryViewContent';
 import { useFactoryWindow } from './factory/workspace/useFactoryWindow';
-import { FactoryStartBox } from './factory/start/FactoryStartBox';
 import { usePageUpdateStart } from './factory/start/pageUpdateStart';
-import { useTodoStart } from './factory/start/todoStart';
 import { CaptureDialog } from './factory/capture/CaptureDialog';
 import { useModelMenuSync } from './factory/start/modelMenuSync';
 import { useCoordinatorOnEntry } from './factory/coordinator/useCoordinatorOnEntry';
+import AppTitlebar from './components/AppTitlebar';
+import WorkspaceModeSwitch from './components/WorkspaceModeSwitch';
+import { overlayAppRegion } from './lib/appRegion';
+import { shortcutLabel } from './lib/shortcut';
+import { AppHeaderProvider, AppHeaderScope } from './components/appHeader';
 import { ConfirmModal } from './components/ConfirmModal';
 import { DeleteTaskWork, confirmedTaskWork, hasTaskWorkNote, removalWarning } from './components/DeleteTaskWork';
 import { ProjectDeleteImpactNote, OTHERS_WORK, useProjectDeleteImpact } from './components/project/ProjectDeleteImpactNote';
@@ -46,13 +49,13 @@ import { ToastProvider, useToastManager } from './components/ui/Toast';
 import HomeView from './views/HomeView';
 import GalleryColumn from './components/gallery/GalleryColumn';
 import { composerPrefillHandler } from './lib/composerPrefill';
-import { FINISHED_MAX, FINISHED_SEEN_KEY, finishedSummary, forgetContinueCard, pickFinishedTasks, touchedAtTurnEnd } from './lib/finishedTasks';
+import { orgSwitchLanded } from '../lib/orgSwitch';
+import { FINISHED_MAX, FINISHED_SEEN_KEY, finishedSummary, forgetContinueCard, pickFinishedTasks, sidebarFinishedMarks, touchedAtTurnEnd } from './lib/finishedTasks';
 import { changedSinceSeen, useSeenMarks } from './hooks/useSeenMarks';
 import { useHomeGallery } from './components/gallery/useHomeGallery';
 import { homeGalleryInputs, homeGalleryProps } from './components/gallery/homeGalleryWiring';
 import { siteLinkWaiting } from './lib/consoleHandoff';
 import GalleryStarters from './components/gallery/GalleryStarters';
-import WorkspaceModeSwitch from './components/WorkspaceModeSwitch';
 import DesktopOfferModal from './components/DesktopOfferModal';
 import { desktopOfferAvailable } from './lib/desktopOffer';
 import { galleryOffered, releasesUseCase } from './components/gallery/galleryRules';
@@ -88,6 +91,7 @@ import { requestSkillsLibrarySkill } from './factory/skills/skillsLibraryRequest
 import { useCodeModeLifecycle } from './code/useCodeModeLifecycle';
 import { WorkspaceSearchModal } from './factory/search/WorkspaceSearchModal';
 import { useFactorySearchStore } from './factory/search/useFactorySearchQuery';
+import { codeTaskHits } from './code/searchHits';
 import { projectLabel } from './lib/projectLabel';
 import ConnectorPicker from './components/connector/ConnectorPicker';
 import ServerOfflineHelpModal from './components/ServerOfflineHelpModal';
@@ -105,6 +109,7 @@ import { setForm as setDataVaultForm, getForm as getDataVaultForm, clearForm as 
 import { extractFormSpec } from './components/datavault/parseFormSpec';
 import { host } from '../platform/host';
 import { applyFavicon, applyNavTitleColor, applyOrgFavicon } from '../lib/navBranding';
+import { navBrand } from './lib/sidebarBrand';
 import { getAgentLabel } from './lib/agentLabel';
 import { resolveTaskProject } from './lib/resolveTaskProject';
 import { canRunProject, canUseSharedResource, findDefaultProject, findPersonalProject } from './lib/sharedResourceAccess';
@@ -126,7 +131,8 @@ import {
 import { clearDraftAttachments, getDraftAttachments, reloadDraftAttachmentsAfterPurge, setDraftAttachments } from './lib/draftAttachments';
 import { connectEmail, returnToChat, useReturnToConnectors } from './hooks/useReturnToConnectors';
 import { useDraftAttachments } from './hooks/useDraftAttachments';
-import { useBreakpoint } from './hooks/useBreakpoint';
+import { useBreakpoint, useWindowWidth } from './hooks/useBreakpoint';
+import { DockedPanelsProvider, panelCrowdsSidebar, useDockedPanels } from './lib/dockedPanels';
 import { useBrowseAvailable } from './hooks/useBrowseAvailable';
 import { useGoogleDrivePicker } from './hooks/useGoogleDrivePicker';
 import { useNotionPagePicker } from './hooks/useNotionPagePicker';
@@ -140,9 +146,10 @@ import { FactorySideBar, START_WORK_SHORTCUT } from './factory/workspace/Factory
 import { FactoryRail } from './factory/workspace/FactoryRail';
 import { useFactoryWorkspace } from './factory/workspace/useFactoryWorkspace';
 import { factoryCountsOf, hasCount, waitingCoordinatorProject } from './factory/workspace/counts';
-import { InboxEntriesProvider, InboxReconnectingLine, InboxSidebarSection, InboxSnapshotProvider, useIgnoredEnvLines } from './factory/inbox/FactoryInbox';
+import { InboxReconnectingLine, InboxSidebarSection, InboxSnapshotProvider, useIgnoredEnvLines } from './factory/inbox/FactoryInbox';
 import { factoryFooterReconnecting, setFactoryServiceAnswering, useFactoryAccount } from './factory/account/useFactoryAccount';
 import { FactorySignInProvider } from './factory/account/FactorySignIn';
+import { HarnessAccountProvider, useAntonRouteReread, useAntonSignInRoute } from './factory/account/HarnessAccountSignIn';
 import { WorkItemLifecycleHost } from './factory/inbox/WorkItemLifecycleHost';
 import { WorkItemRemindHost } from './factory/inbox/WorkItemRemindHost';
 import { FactoryWorkItemActions } from './factory/keys/workItemActions';
@@ -310,6 +317,7 @@ const CONNECT_FOLLOWUPS = [
 
 /* Translate in the `app` namespace at the moment the text is needed. */
 const tApp = (key, vars) => i18n.t(key, { ns: 'app', ...vars });
+const tShell = (key, vars) => i18n.t(key, { ns: 'shell', ...vars });
 
 /**
  * Renames a chat the server has just titled from `sent`. A chat whose title
@@ -619,14 +627,7 @@ function describeReferenceAttachments(reference, notionTexts) {
     .filter(Boolean).join('\n\n');
 }
 
-const ACCENT_VARS = {
-  aqua:  {},
-  ocean: { '--primary-700': '#276F86', '--primary-600': '#3796B3', '--primary-500': '#53AECA', '--primary-400': '#48BEE3', '--primary-300': '#71CDE9', '--primary-50': '#E2F5FD' },
-  sage:  { '--primary-700': '#3D6159', '--primary-600': '#4D7A70', '--primary-500': '#5D9287', '--primary-400': '#78BAAC', '--primary-300': '#84CCBD', '--primary-50': '#D3F9F0' },
-  stone: { '--primary-700': '#3A464B', '--primary-600': '#55666D', '--primary-500': '#64777E', '--primary-400': '#7D95A1', '--primary-300': '#A0BECA', '--primary-50': '#EBF2F5' },
-};
-
-// Open the data-vault side panel for a form the agent just streamed.
+// Open the data-vault form modal for a form the agent just streamed.
 // Called from the stream `onDone` handlers — the deterministic, fires-
 // exactly-once-per-turn place to do this. We can't rely on the
 // in-markdown MarkdownCode path: by the time the streamed block is
@@ -812,6 +813,7 @@ function AppCore() {
   // Whether this session's settings have arrived from the server, so a choice
   // that depends on them (such as the models an operator offers) is final.
   const [settingsLoaded, setSettingsLoaded] = useState(false);
+  const { route: antonRoute, begin: beginAntonRead, invalidate: invalidateAntonRead } = useAntonSignInRoute();
   const [appearancePreview, setAppearancePreview] = useState({});
   const appearanceSettings = { ...settings, ...appearancePreview };
   const previewAppearance = useCallback((key, value) => {
@@ -2642,6 +2644,7 @@ function AppCore() {
     };
   }, [refreshMindsModels, readVoiceStatus, endCallForZdr, noteZdrRead]);
   const { isMobile, isNarrow } = useBreakpoint();
+  const windowWidth = useWindowWidth();
 
   // iOS/Android auto-zoom workaround: toggle the viewport meta tag around
   // text-input focus so mobile browsers don't leave the app magnified.
@@ -2658,13 +2661,13 @@ function AppCore() {
   // sidebar starts as the rail and shows only what starting a task needs,
   // the gallery opens, and New task drops the project picker and mode switch.
   const firstRun = useFirstRun({ tasks, tasksStatus });
-  // Nav-shell layout state (collapsed rail, off-canvas popout, collapsible
-  // routes, and the derived popout flag) lives in useSidebarNav.
+  // Nav-shell layout state (collapsed rail, off-canvas popout, and the
+  // derived popout flag) lives in useSidebarNav.
   const {
     sidebarCollapsed, setSidebarCollapsed,
     navPopoutOpen, setNavPopoutOpen,
     sidebarPopout,
-  } = useSidebarNav({ isNarrow, firstRun });
+  } = useSidebarNav({ isNarrow, firstRun, alwaysDocked: !host.isWeb });
   const orgMode = useOrgMode();
   // The org's branding: hosted org mode only. Read at startup, on
   // an org switch or sign-in, and each time Settings opens; never polled.
@@ -2757,13 +2760,17 @@ function AppCore() {
   // that passes its check a moment later stays absent until a reload.
   usePendingDatasourceRefresh(datasourceConnectors, refreshDatasourceConnectors, orgMode);
 
-  // Routes that allow the sidebar to be collapsed via Cmd+B. Read via
-  // a ref so the keydown listener (mounted once) sees the live route
-  // without needing to rebind on every navigation.
+  // The live route, read via a ref so callbacks bound once (deletion
+  // settlement below) see it without rebinding on every navigation.
   const routeRef = useRef('home');
-  // Global keyboard shortcuts. Cmd/Ctrl+B toggles the sidebar in a Cowork
-  // task or anywhere in Code; Cmd/Ctrl+K opens search; Cmd/Ctrl+N starts a
-  // new task.
+  // Cmd+B opens the drawer in the narrow band, where the docked sidebar's
+  // collapsed state has no visible effect; a ref for the mount-once listener.
+  // Cmd+B's handler is registered once; it toggles through this.
+  const toggleSidebarRef = useRef(() => {});
+  const sidebarPopoutRef = useRef(sidebarPopout);
+  sidebarPopoutRef.current = sidebarPopout;
+  // Global keyboard shortcuts. Cmd/Ctrl+B toggles the sidebar; Cmd/Ctrl+K
+  // opens search; Cmd/Ctrl+N starts a new task.
   useEffect(() => {
     const onKey = (e) => {
       const mod = e.metaKey || e.ctrlKey;
@@ -2779,7 +2786,8 @@ function AppCore() {
       if (key === 'b') {
         // The sidebar collapses to its icon rail on every route (ENG-4923).
         e.preventDefault();
-        setSidebarCollapsed((c) => !c);
+        if (sidebarPopoutRef.current) setNavPopoutOpen((open) => !open);
+        else toggleSidebarRef.current();
       } else if (key === 'k') {
         e.preventDefault();
         setSearchOpen(true);
@@ -2794,7 +2802,7 @@ function AppCore() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [setSidebarCollapsed]);
+  }, [setNavPopoutOpen, setSidebarCollapsed]);
 
   // After a *mouse* click on a button, drop its keyboard focus so a later
   // stray Space/Enter doesn't re-trigger that button (e.g. clicking
@@ -3034,7 +3042,23 @@ function AppCore() {
   // The docked sidebar collapses to its icon rail on every route, in Cowork
   // and Code alike (ENG-4923). Narrow/tablet layouts keep the overlay drawer.
   const sidebarCanCollapse = !sidebarPopout;
-  const sidebarCollapsedEffective = sidebarCanCollapse && sidebarCollapsed;
+  // Desktop docks every right-hand panel. In a window too narrow for the
+  // sidebar, the panel and a readable page, the sidebar steps down to its
+  // rail while the panel is open, leaving the saved choice alone. Expanding it
+  // then keeps it open until the room comes back.
+  const dockedPanels = useDockedPanels();
+  const panelCrowds = !host.isWeb && !isMobile && panelCrowdsSidebar(windowWidth, dockedPanels.widest);
+  const [openThoughCrowded, setOpenThoughCrowded] = useState(false);
+  if (openThoughCrowded && !panelCrowds) setOpenThoughCrowded(false);
+  const sidebarCollapsedEffective = sidebarCanCollapse && (sidebarCollapsed || (panelCrowds && !openThoughCrowded));
+  const toggleSidebarCollapsed = () => {
+    if (panelCrowds && !sidebarCollapsed) {
+      setOpenThoughCrowded((open) => !open);
+      return;
+    }
+    setSidebarCollapsed((c) => !c);
+  };
+  toggleSidebarRef.current = toggleSidebarCollapsed;
   const [activeTaskId, setActiveTaskId] = useState(initialNav.activeTaskId);
   // Long-running destructive requests must reconcile against wherever the
   // user navigated while they were in flight, not the render that launched
@@ -3163,7 +3187,9 @@ function AppCore() {
 
   // Load data from server on mount
   const refreshData = useCallback(() => {
-    fetchHealth().then((h) => {
+    const recordAntonRoute = beginAntonRead();
+    const healthRead = fetchHealth();
+    healthRead.then((h) => {
       setHealth(h);
       logServerVersions(h);
       const online = h.status === 'ok';
@@ -3229,10 +3255,17 @@ function AppCore() {
         noteZdrRead(data.routing, settingsAskedAt, settingsScope);
         setSettings((prev) => ({ ...prev, ...data }));
         setSettingsLoaded(true);
+        void healthRead.then(h => recordAntonRoute(data, h));
       }
     });
     readVoiceStatus();
-  }, [refreshSchedules, reloadArtifacts, readVoiceStatus, warmTranscript, noteZdrRead]);
+  }, [refreshSchedules, reloadArtifacts, readVoiceStatus, warmTranscript, noteZdrRead, beginAntonRead]);
+
+  // A switch carried across its reload holds its cover until the sidebar has
+  // the new organization's tasks and projects, so the app never shows empty.
+  useEffect(() => {
+    if (tasksStatus !== 'loading' && projectsLoaded) orgSwitchLanded();
+  }, [tasksStatus, projectsLoaded]);
 
   useEffect(() => {
     refreshData();
@@ -3327,6 +3360,7 @@ function AppCore() {
   const saveSettings = useCallback(async (patch) => {
     const savedAt = Date.now();
     const savedScope = zdrScopeRef.current;
+    const recordAntonRoute = beginAntonRead();
     const result = await updateSettings(patch);
     // Only acknowledged writes or a successful canonical read enter App state.
     // Drafts and failed-read fallback values never become committed settings.
@@ -3334,11 +3368,12 @@ function AppCore() {
     setSettings((prev) => ({ ...prev, ...(result.settings || result.committedPatch) }));
     fetchHealth().then((h) => {
       setHealth(h);
+      recordAntonRoute(result.settings, h);
       // Main's pushed state, where there is one, says whether the backend runs.
       if (!host.pushesServerState) setServerOnline(h.status === 'ok');
     });
     return result;
-  }, [noteZdrRead, setServerOnline]);
+  }, [noteZdrRead, setServerOnline, beginAntonRead]);
   // A held step's card can turn Approve browser steps off (its Skip approvals).
   useEffect(() => setBrowserSettingSaver(saveSettings), [saveSettings]);
 
@@ -3590,7 +3625,7 @@ function AppCore() {
         }));
         if (finalContent) {
           persistTurnState(taskId, finalAssistantMessageId, finalSteps, finalStartedAt);
-          // Open the side panel if the agent streamed a connect form.
+          // Open the form modal if the agent streamed a connect form.
           openStreamedForm(taskId, finalContent);
         }
         reloadArtifactsAfterTurn();
@@ -3938,8 +3973,6 @@ function AppCore() {
   // Back on Connectors from a connect: which card glows ({ known } or { name }).
   const [connectorsHighlight, setConnectorsHighlight] = useState(null);
   const clearConnectorsHighlight = useCallback(() => setConnectorsHighlight(null), []);
-  // Leaving Connectors ends it, so it never replays on the next visit.
-  if (connectorsHighlight && route !== 'customize') setConnectorsHighlight(null);
   // Cancel a modify-flow task: drop the synthetic chat task we
   // just created and route back to the Connect Apps and Data page.
   // Modify tasks are always tmp- (we never persist them server-
@@ -4016,6 +4049,34 @@ function AppCore() {
   // started before an earlier one is dismissed doesn't clobber the first
   // task's origin.
   const connectOriginsRef = useRef(new Map());
+  // The connect chat Factory's Connectors page handed to Cowork, { taskId,
+  // connected }: closing its form or finishing it goes back to that page.
+  const factoryConnectChatRef = useRef(null);
+  // Moving on to Factory or Code while the chat works ends its return, so its
+  // form never takes the window from the page the user is on.
+  useEffect(() => {
+    if (effectiveWorkspaceMode !== 'cowork') factoryConnectChatRef.current = null;
+  }, [effectiveWorkspaceMode]);
+  const showFactoryConnectors = (highlight = null) => {
+    factoryConnectChatRef.current = null;
+    setConnectorsHighlight(highlight);
+    changeWorkspace('factory');
+    workspaceTabs.open({ kind: 'connectors' });
+  };
+  // A connect that runs as a chat shows in Cowork. `connected` names what the
+  // connect makes, when Factory's Connectors page started it.
+  const sendConnectChat = (text, connected = null) => {
+    if (!connected) return sendFromApp(text);
+    const taskId = allocateConversationId();
+    factoryConnectChatRef.current = { taskId, connected };
+    changeWorkspace('cowork');
+    return sendFromApp(text, { conversationId: taskId, placeholderId: taskId, project: factoryWindowProject });
+  };
+  // Building a custom connector is a chat too, from the picker or its cloud offer.
+  const buildCustomConnector = (name) => sendConnectChat(
+    buildCustomConnectorRequest(name),
+    effectiveWorkspaceMode === 'factory' ? { known: connectKnownRef.current } : null,
+  );
 
   // Dismiss a connect form. For a not-yet-connected throwaway connect task,
   // drop the task and restore the origin route/task; otherwise just clear
@@ -4032,25 +4093,51 @@ function AppCore() {
       setRoute(origin.route);
       connectOriginsRef.current.delete(taskId);
     }
+    if (factoryConnectChatRef.current?.taskId === taskId) showFactoryConnectors();
   };
 
   // A connect started on Connectors goes back there once it succeeds.
   useReturnToConnectors({
     route,
     taskId: activeTaskId,
+    // The form of Factory's connect chat comes from the agent, with no return
+    // of its own.
+    chatTarget: (taskId) => {
+      const chat = factoryConnectChatRef.current;
+      return chat?.taskId === taskId ? { ...chat.connected, factory: { route: 'task', taskId } } : null;
+    },
+    // Moving on from that chat ends its return, except to a connect the chat
+    // itself opened.
+    onLeave: (left, next) => {
+      if (factoryConnectChatRef.current?.taskId === left && connectOriginsRef.current.get(next)?.taskId !== left) {
+        factoryConnectChatRef.current = null;
+      }
+    },
     onReturn: (target) => {
+      // The connect task gets its server id when the success message is
+      // sent, often during a fetch below; under either id it is the same
+      // task, and the person is still on it.
+      const connectTask = activeTaskIdRef.current;
+      const onConnectTask = () => {
+        const active = activeTaskIdRef.current;
+        return active === connectTask
+          || tasksRef.current.some((t) => t.id === active && t.renamedFrom === connectTask);
+      };
+      // Connected from Factory: its Connectors page, while Cowork goes back
+      // to the page and task it was on.
+      if (target?.factory) {
+        const { factory: origin, ...connected } = target;
+        showFactoryConnectors(connected);
+        void refreshConnectors().then(() => {
+          if (!onConnectTask()) return;
+          setActiveTaskId(origin.taskId);
+          setRoute(origin.route);
+        });
+        return;
+      }
       // Connected from a chat's next step: back to that chat, where the step
       // waits to be clicked again.
       if (target?.chat) {
-        // The connect task gets its server id when the success message is
-        // sent, often during the fetch below; under either id it is the same
-        // task, and the person is still on it.
-        const connectTask = activeTaskIdRef.current;
-        const onConnectTask = () => {
-          const active = activeTaskIdRef.current;
-          return active === connectTask
-            || tasksRef.current.some((t) => t.id === active && t.renamedFrom === connectTask);
-        };
         returnToChat(target.chat, {
           refresh: refreshConnectors,
           isCurrent: () => routeRef.current === 'task' && onConnectTask(),
@@ -4087,6 +4174,15 @@ function AppCore() {
     // Snapshot the origin now, before we switch into the connect task below.
     const originRoute = route;
     const originTaskId = activeTaskId;
+    const connected = existingName || editingConnection
+      ? { name: existingName || editingConnection.name, engine: connector.id }
+      : { known: connectKnownRef.current };
+    // What Factory's Connectors page shows once this connects: a connect it
+    // started, or one opened from the chat it handed to Cowork.
+    const factoryChat = factoryConnectChatRef.current;
+    const factoryConnected = returnToChat ? null
+      : effectiveWorkspaceMode === 'factory' ? connected
+        : originRoute === 'task' && factoryChat?.taskId === originTaskId ? factoryChat.connected : null;
 
     let full = null;
     try {
@@ -4104,7 +4200,8 @@ function AppCore() {
     const chatBlocked = !hasLiteralForm && !mayConnectThroughChat({ orgMode, connector });
     // With no project picked, the person's default (ENG-5823), not the org's
     // General. `general` is left only for a desktop with no project at all.
-    const connectProject = runnableSelectedProject || findDefaultProject(runnableProjects);
+    // From Factory, its own project, so Factory stays on it.
+    const connectProject = (factoryConnected && factoryWindowProject) || runnableSelectedProject || findDefaultProject(runnableProjects);
 
     setTasks((prev) => [{
       id: tempId,
@@ -4192,11 +4289,8 @@ function AppCore() {
         // Connected from Connect Apps and Data (ENG-5106): once it succeeds,
         // back there, where the one made glows, rather than staying in the
         // connect task (useReturnToConnectors).
-        ...(originRoute === 'customize' ? {
-          _return_to_connectors: existingName || editingConnection
-            ? { name: existingName || editingConnection.name, engine: connector.id }
-            : { known: connectKnownRef.current },
-        } : {}),
+        ...(factoryConnected ? { _return_to_connectors: { ...factoryConnected, factory: { route: originRoute, taskId: originTaskId } } }
+          : originRoute === 'customize' ? { _return_to_connectors: connected } : {}),
         ...(returnToChat && originRoute === 'task' && originTaskId ? { _return_to_connectors: { chat: originTaskId } } : {}),
       };
       connectKnownRef.current = null;
@@ -4218,7 +4312,10 @@ function AppCore() {
       // No registry entry — fall back to the chat-agent flow. This IS a real
       // connect attempt (anton drives it), so there's no throwaway task to
       // return from.
-      Promise.resolve().then(() => sendFromApp(`Connect ${label}`));
+      Promise.resolve().then(() => sendConnectChat(`Connect ${label}`, factoryConnected));
+    } else if (factoryConnected) {
+      // The refusal shows in the connect task, so Cowork comes forward with it.
+      changeWorkspace('cowork');
     }
     return tempId;
   };
@@ -4289,18 +4386,20 @@ function AppCore() {
     setSettingsOpen,
     refreshData,
   });
-  const codeAccountUser = useAccountUser(ssoConnected);
+  const [accountSessionRead, setAccountSessionRead] = useState({ state: 'unknown' });
+  const codeAccountUser = useAccountUser(ssoConnected, { onSessionRead: setAccountSessionRead });
   // The org's name as the project header shows it, for what the voice call
   // says about who can see a project ("everyone at Acme", ENG-5823).
   const callOrgName = useSharingOrgName(orgMode);
   // Start the person's browser pod as soon as their web session opens
-  // (lib/browserWarmUp.js), not when a task first needs it.
+  // (lib/browserWarmUp.ts), not when a task first needs it.
   const warmAccount = codeAccountUser?.sub ?? null;
   useEffect(() => {
     if (!host.isWeb || !warmAccount) return undefined;
     return warmBrowserForSession({ warm: warmBrowser, readStatus: readBrowseStatus });
   }, [warmAccount]);
   const codeSkillScopeKey = skillScopeKey(codeAccountUser);
+  useAntonRouteReread({ begin: beginAntonRead, invalidate: invalidateAntonRead }, accountSessionRead, codeSkillScopeKey);
   useLayoutEffect(() => {
     workspaceScope.current = codeSkillScopeKey;
     // A pick made while the native account identity was loading belongs to the
@@ -4313,19 +4412,22 @@ function AppCore() {
   }, [codeSkillScopeKey]);
   const localWorkspaceMode = workspaceChoice?.scope === codeSkillScopeKey ? workspaceChoice.mode : undefined;
   const libraryRequests = useLibraryRequests(codeSkillScopeKey);
-  // Factory's search query for this account: the search modal edits it, and each pane bar's field shows it.
+  // Factory's search query for this account: the search modal edits it, and each workspace bar's field shows it.
   const factorySearch = useFactorySearchStore(codeSkillScopeKey);
   const factoryKeysActive = factoryModeEnabled && effectiveWorkspaceMode === 'factory' && !settingsOpen;
-  const { panes: workspacePanes, inbox: factoryInbox, items: workspaceItems, restore: factoryRestore,
+  const { tabs: workspaceTabs, inbox: factoryInbox, items: workspaceItems, restore: factoryRestore,
     view: activeFactoryView, itemId: factoryItemId, notificationsUnavailable: factoryNotificationsUnavailable,
     navigationKey: factoryNavigationKey, openAsk } = useFactoryWindow({
     scope: codeSkillScopeKey, enabled: factoryModeEnabled, selectedMode: localWorkspaceMode, active: factoryKeysActive,
     // A notification, an ask or an agent's open brings Factory forward on a
-    // place of its own, which the coordinator's entry leaves on screen.
-    bringToFront: () => { coordinatorEntry.arriveWithDestination(); setSettingsOpen(false); changeWorkspace('factory'); },
+    // place of its own, not on New work item as a click on Factory does.
+    bringToFront: () => { setSettingsOpen(false); changeWorkspace('factory'); },
     dismissDrawer: () => { if (sidebarPopout) setNavPopoutOpen(false); },
     revealSidebar: () => sidebarPopout ? setNavPopoutOpen(true) : setSidebarCollapsed(false),
   });
+  // Leaving Connectors ends the glow, so it never replays on the next visit.
+  const connectorsShown = effectiveWorkspaceMode === 'factory' ? workspaceTabs.route.kind === 'connectors' : route === 'customize';
+  if (connectorsHighlight && !connectorsShown) setConnectorsHighlight(null);
   useEffect(() => {
     if (!factoryRestore.ready || resumedWorkspace.current) return;
     if (!localWorkspaceMode) {
@@ -4340,9 +4442,9 @@ function AppCore() {
   }, [codeSkillScopeKey, factoryRestore.ready, factoryRestore.mode, localWorkspaceMode, factoryModeEnabled, codeModeEnabled, mountFactory, codeFixtureActive]);
   const ignoredEnvLines = useIgnoredEnvLines(factoryModeEnabled, serverOnline);
   const [startUpdate, setStartUpdate] = useState(null);
-  // A new object each time Start work (⌘N) runs, so the Start view's box takes the caret once.
+  // A new object each time New work item (⌘N) opens, so its box takes the caret once.
   const [startFocus, setStartFocus] = useState(null);
-  // In Factory the Terminal draws in the workspace's slot below its panes.
+  // In Factory the Terminal draws in the workspace's slot below its tabs.
   const { shown: terminalShown } = useTerminalPanel();
   const [terminalSlot, setTerminalSlot] = useState(null);
   const terminalInFactory = effectiveWorkspaceMode === 'factory' && terminalShown && terminalAvailable(factoryAvailable, host.userTerminal);
@@ -4461,6 +4563,13 @@ function AppCore() {
     [tasks, inFlightSet, homeSeen, taskOnScreen],
   );
   const finishedTasks = useMemo(() => unseenFinished.slice(0, FINISHED_MAX), [unseenFinished]);
+  // Sidebar marks persist until seen; Home alone limits how old its rows are.
+  const sidebarFinished = useMemo(() => sidebarFinishedMarks(pickFinishedTasks(tasks, {
+    inFlight: inFlightSet,
+    isUnseen: (t) => t.id !== taskOnScreen && changedSinceSeen(homeSeen, t.id, t.updatedAt),
+    max: Infinity,
+    maxAgeDays: Infinity,
+  })), [tasks, inFlightSet, homeSeen, taskOnScreen]);
   // The startup warm-up reads only the newest conversations, and scheduled
   // runs count among them, so a listed task can sit past it and never load.
   // Read those transcripts here, once each, merged as the warm-up merges
@@ -4648,13 +4757,15 @@ function AppCore() {
   // last section (it has no list) but resets the mobile surface to its section
   // list — hence the isMobile-gated null. Single home for this rule so the
   // call sites don't each re-spell it.
+  const focusFactoryTab = workspaceTabs.focus;
   const openSettings = useCallback((section = null, from = 'other') => {
+    if (effectiveWorkspaceMode === 'factory') focusFactoryTab('home');
     setKindsEntry(null);
     setSettingsOpenedFrom(from);
     if (section) setSettingsSection(section);
     else if (isMobile) setSettingsSection(null);
     setSettingsOpen(true);
-  }, [isMobile]);
+  }, [isMobile, effectiveWorkspaceMode, focusFactoryTab]);
   const openBackendSettings = useCallback(() => openSettings('backend'), [openSettings]);
 
   const openProjectKinds = useCallback((projectId, focusKind) => {
@@ -4682,11 +4793,7 @@ function AppCore() {
   };
 
   // The "Talk to your Mac" menu-bar item's Settings: the Agent page, where its group lives.
-  useEffect(() => host.computerControl.onOpenSettings(() => {
-    setSettingsOpenedFrom('other');
-    setSettingsSection('agent');
-    setSettingsOpen(true);
-  }), []);
+  useEffect(() => host.computerControl.onOpenSettings(() => openSettings('agent')), [openSettings]);
 
   // A link into Settings (?settings=appearance&section=branding, captured in
   // web-main.tsx before login): open that page once, scrolled to that part.
@@ -4750,9 +4857,9 @@ function AppCore() {
   const factoryOnScreenProjectId = () => {
     const itemProject = factoryItemId && factoryInbox.latest.find(({ item }) => item.id === factoryItemId)?.item.project_id;
     if (itemProject) return itemProject;
-    if (workspacePanes.route?.kind !== 'agent') return null;
-    const session = factoryInbox.load.snapshot?.sessions.find(row => row.session_id === workspacePanes.route.id);
-    const workItemId = workspaceItems.receipts.get(workspacePanes.route.id)?.workItemId;
+    if (workspaceTabs.route?.kind !== 'agent') return null;
+    const session = factoryInbox.load.snapshot?.sessions.find(row => row.session_id === workspaceTabs.route.id);
+    const workItemId = workspaceItems.receipts.get(workspaceTabs.route.id)?.workItemId;
     return session?.project_id ?? factoryInbox.latest.find(({ item }) => item.id === workItemId)?.item.project_id ?? null;
   };
   const coworkSourceProjectId = () => {
@@ -4762,7 +4869,7 @@ function AppCore() {
   };
   const factorySourceProjectId = () => factorySourceProject({
     onScreen: factoryOnScreenProjectId(),
-    route: workspacePanes.route?.kind !== 'library' && workspacePanes.route?.kind !== 'start' ? workspacePanes.route?.projectId : null,
+    route: workspaceTabs.route?.kind !== 'library' && workspaceTabs.route?.kind !== 'start' ? workspaceTabs.route?.projectId : null,
     picked: factoryPickedProjectId,
     cowork: coworkSourceProjectId,
   }, canRunProjectId);
@@ -4772,11 +4879,12 @@ function AppCore() {
   const windowSourceProjectId = factorySourceProject({ picked: factoryPickedProjectId, cowork: coworkSourceProjectId }, canRunProjectId);
   const factoryWindowProjectId = windowSourceProjectId && canRunProjectId(windowSourceProjectId) ? windowSourceProjectId
     : findDefaultProject(runnableProjects)?.id ?? null;
+  const factoryWindowProject = runnableProjects.find((project) => project.id === factoryWindowProjectId) ?? null;
   // A work item, an agent or a coordinator from another project, opened by a
   // link, a notification or ⌘K, switches the window to its project, so the
   // switcher names what shows and the lists list it.
   const factoryFollowProjectId = effectiveWorkspaceMode === 'factory'
-    ? factoryOnScreenProjectId() ?? (workspacePanes.route?.kind === 'coordinator' ? workspacePanes.route.projectId ?? null : null)
+    ? factoryOnScreenProjectId() ?? (workspaceTabs.route?.kind === 'coordinator' ? workspaceTabs.route.projectId ?? null : null)
     : null;
   const factoryFollows = factoryFollowProjectId !== null && factoryFollowProjectId !== factoryWindowProjectId && canRunProjectId(factoryFollowProjectId);
   useEffect(() => {
@@ -4798,16 +4906,36 @@ function AppCore() {
   const startFactoryWork = () => {
     if (sidebarPopout) setNavPopoutOpen(false);
     setStartFocus({});
-    workspacePanes.open({ kind: 'start', projectId: factorySourceProjectId() ?? undefined });
+    workspaceTabs.open({ kind: 'start', projectId: factorySourceProjectId() ?? undefined });
   };
-  // "Update it with an agent" and a to-do's Start open the Start view on
+  // A click on Factory opens New work item in the first tab, over the saved
+  // tabs once they load (useWorkspaceTabs replays it). A relaunch into Factory
+  // and a notification keep their own place, so they only change the mode. The
+  // switch ignores a click on the workspace it already shows.
+  const enterFactory = () => {
+    changeWorkspace('factory');
+    startFactoryWork();
+  };
+  // New work item on screen from a pick made while the native account identity
+  // was loading goes with that pick to the first resolved store, in front of
+  // its saved tabs. A view the user opened after it does not.
+  const pickedStart = localWorkspaceMode === 'factory' && workspaceTabs.route.kind === 'start';
+  const startBeforeScope = useRef({ scope: codeSkillScopeKey, pickedStart });
+  const reopenStart = useEffectEvent(() => {
+    workspaceTabs.open({ kind: 'start', projectId: factorySourceProjectId() ?? undefined });
+  });
+  useLayoutEffect(() => {
+    const before = startBeforeScope.current;
+    startBeforeScope.current = { scope: codeSkillScopeKey, pickedStart };
+    if (before.scope === 'signed-out' && codeSkillScopeKey !== 'signed-out' && before.pickedStart) reopenStart();
+  }, [codeSkillScopeKey, pickedStart]);
+  // "Update it with an agent" and a tray's start line open the Start view on
   // their project, and only that view's box gets the opening.
   const openStartTab = (projectId, opening) => {
     setStartUpdate({ store: codeSkillScopeKey, opening });
-    workspacePanes.open({ kind: 'start', projectId });
+    workspaceTabs.open({ kind: 'start', projectId });
   };
   usePageUpdateStart(codeSkillScopeKey, openStartTab);
-  useTodoStart(codeSkillScopeKey, openStartTab);
   // Cmd/Ctrl+N follows the workspace on screen while preserving the latest
   // Cowork new-task closure (which captures fresh setRoute/setTasks).
   useEffect(() => {
@@ -4815,12 +4943,12 @@ function AppCore() {
       ? openNewCodingTask
       : effectiveWorkspaceMode === 'factory' ? startFactoryWork : newTask;
   });
-  // Factory's side bar opens its views in Factory's own pane, never through
+  // Factory's side bar opens its views in Factory's first tab, never through
   // navigate(), which would return the window to Cowork.
   const openFactoryView = (view) => {
     if (sidebarPopout) setNavPopoutOpen(false);
     if (view === 'inbox') factoryInbox.showList();
-    else workspacePanes.open({ kind: view, projectId: view === 'library' ? factorySourceProjectId() ?? undefined : undefined });
+    else workspaceTabs.open({ kind: view, projectId: view === 'library' ? factorySourceProjectId() ?? undefined : undefined });
   };
   // Factory's Coordinator row opens the coordinator of the window's project,
   // which the side bar's switcher names.
@@ -4833,23 +4961,19 @@ function AppCore() {
     (projectId) => (factoryWindowProjectId === null || projectId === factoryWindowProjectId) && canRunProjectId(projectId), factoryWindowProjectId);
   const openFactoryCoordinator = () => {
     if (sidebarPopout) setNavPopoutOpen(false);
-    if (waitingCoordinatorProjectId) workspacePanes.open({ kind: 'coordinator', projectId: waitingCoordinatorProjectId, section: 'chat' });
-    else if (coordinatorProjectId) workspacePanes.open({ kind: 'coordinator', projectId: coordinatorProjectId });
+    if (waitingCoordinatorProjectId) workspaceTabs.open({ kind: 'coordinator', projectId: waitingCoordinatorProjectId, section: 'chat' });
+    else if (coordinatorProjectId) workspaceTabs.open({ kind: 'coordinator', projectId: coordinatorProjectId });
   };
-  /* The Start box's line that says a coordinator didn't start opens that
-     project's coordinator page. */
-  const openFactoryCoordinatorFor = (projectId) => {
-    if (sidebarPopout) setNavPopoutOpen(false);
-    if (canRunProjectId(projectId)) workspacePanes.open({ kind: 'coordinator', projectId });
-  };
-  /* Factory's Project settings sends its Connections and Skills buttons to
-     Cowork's own Connect Apps and Data and Skills pages, closing Settings on
-     the way as openFactoryProject does. A skill's read-only view names the
+  /* Factory's Project settings and Start box open Factory's own Connectors
+     page while Factory is on screen, and Cowork's from Settings over another
+     workspace. Skills open on Cowork's page. Both close Settings on the way as
+     openFactoryProject does. A skill's read-only view names the
      skill, and the Skills page opens on it, with its Adapt dialog when the
      view's Adapt asked. */
   const openFactoryConnectors = () => {
     setSettingsOpen(false);
-    navigate('customize');
+    if (effectiveWorkspaceMode === 'factory') openFactoryView('connectors');
+    else navigate('customize');
   };
   const openFactorySkills = (label, options) => {
     setSettingsOpen(false);
@@ -5140,7 +5264,7 @@ function AppCore() {
   // `meta.docRequest` is a request sent from elsewhere ("Edit with agent"
   // from the library), naming the doc it is about.
   const handleSendFromHome = async (text, meta) => {
-    if (!canRunProject(meta?.project) || (route === 'projects' && !canRunProject(selectedProject))) {
+    if (!canRunProject(meta?.project) || (route === 'projects' && !meta?.project && !canRunProject(selectedProject))) {
       throw new Error(tApp('tasks.ownerOnly'));
     }
     if (meta?.harness === 'claude-code') {
@@ -5515,7 +5639,7 @@ function AppCore() {
         // sidecar in localStorage.
         if (finalContent) {
           persistTurnState(finalId, finalAssistantMessageId, finalSteps, finalStartedAt);
-          // If the agent streamed a connect form, open the side panel
+          // If the agent streamed a connect form, open the form modal
           // now (keyed to the resolved conversation id the panel reads).
           openStreamedForm(finalId, finalContent);
         }
@@ -6555,11 +6679,11 @@ function AppCore() {
       .map((t) => ({ id: t.id, title: t.title }));
   }, [tasks, currentTask]);
   /* Show browser from Home or Projects: the task view's pane, beside the page
-     on a wide screen and over it otherwise, so the page stays usable. On the
+     (on the web, over it when the window is narrow), so the page stays usable. On the
      web it shows at once, with the start page, while the browser opens. */
   // The Use Case Gallery takes the docked spot beside Home, so a browser
   // opened there floats over the page instead of hiding the gallery.
-  const offTaskPaneFloats = isNarrow || isMobile || !(route === 'home' || route === 'projects') || (route === 'home' && gallery.open);
+  const offTaskPaneFloats = (host.isWeb && isNarrow) || isMobile || !(route === 'home' || route === 'projects') || (route === 'home' && gallery.open);
   const offTaskPaneProps = {
     floating: offTaskPaneFloats,
     taskKey: route,
@@ -6641,8 +6765,7 @@ function AppCore() {
   const besideGallery = (view) => (
     <div className={`flex-1 min-h-0 ${galleryDocked ? 'grid grid-cols-[minmax(0,1fr)_minmax(340px,440px)]' : 'flex flex-col'}`}>
       <div className="min-w-0 min-h-0 flex-1 flex flex-col">{view}</div>
-      {/* Inset like the sidebar, so the two read as a pair of columns. */}
-      {galleryDocked && <div className="min-h-0 flex flex-col py-[9px] pr-[9px]">{galleryColumn}</div>}
+      {galleryDocked && galleryColumn}
     </div>
   );
   // An ended voice call only shows its card: the call button dismisses it and starts anew.
@@ -7490,6 +7613,7 @@ function AppCore() {
       // scheduled, settings, etc.) the user expects to stay where
       // they were and just see the row disappear from the list.
       if (route === 'task') setRoute('home');
+      if (factoryConnectChatRef.current?.taskId === taskId) showFactoryConnectors();
     }
     // Skip the server call for tasks that never got persisted (still
     // wearing a tmp- id from before the first stream chunk arrived).
@@ -8414,7 +8538,22 @@ function AppCore() {
     }
   };
 
+  // Cmd+K: the server's Cowork results, then the Code tasks it doesn't know.
+  const searchEverything = useCallback(async (query) => {
+    const data = await searchCowork(query);
+    if (!codeModeEnabled || host.isWeb) return data;
+    const hits = codeTaskHits(codingSessions, query, {
+      untitled: tApp('sidebarSessions.untitled', { ns: 'code' }),
+      archivedLabel: tApp('sidebarSessions.archived', { ns: 'code' }),
+    });
+    return { ...data, results: [...(data?.results || []), ...hits] };
+  }, [codeModeEnabled, codingSessions]);
   const handleSearchSelect = (result) => {
+    if (result.type === 'code-task') {
+      changeWorkspace('code');
+      selectCodingSession(result.id);
+      return;
+    }
     setWorkspaceMode('cowork');
     if (result.type === 'task' || (result.type === 'pin' && result.route === 'task')) {
       selectTask(result.id, 'search');
@@ -8431,8 +8570,7 @@ function AppCore() {
     }
   };
 
-  const { showDots, accentVariant } = settings;
-  const accentCss = ACCENT_VARS[accentVariant] || {};
+  const { showDots } = settings;
   // appStyle + mainBg deliberately transparent so the gravity-field
   // canvas painted behind the React root is the visible background.
   // Individual views can supply their own surface (HomeView is fully
@@ -8442,22 +8580,19 @@ function AppCore() {
 
   const mainBg = 'transparent';
 
-  // One shell-owned top inset the content header uses to clear the macOS
-  // traffic lights and the floating open-sidebar button when neither is
-  // covered by a docked sidebar: the tablet band (640–900, sidebar is an
-  // off-canvas popout). Reserving
-  // the space on TOP (not the left) keeps every header's title/crumb aligned
-  // with the body beneath it and uses the full width, instead of shoving the
-  // header right into a lopsided gutter. Both the lights and the hamburger
-  // sit within the top ~44px, so 52 clears them on either platform (web has
-  // no lights but still floats the hamburger). Exposed as `--titlebar-safe-top`
-  // on <main> and consumed by PageHeader / view headers.
-  // A collapsed sidebar is a rail that still covers the traffic lights and
-  // holds the expand control (ENG-4923), so it exposes neither.
-  // A phone has neither: MobileShell's top bar sits above the content, so
-  // the inset there is only an empty band over the chat.
-  const contentChromeExposed = sidebarPopout && !isMobile;
-  const titlebarSafeTop = contentChromeExposed ? 52 : 0;
+  // Where the sidebar's head row starts. macOS Electron draws the traffic
+  // lights inside the window (hiddenInset), so it starts past them;
+  // Windows/Linux keep the native frame above the window and web has no
+  // controls.
+  const titlebarLightsInset = !host.isWeb && host.isMac() ? 86 : 18;
+  // The brand row heading the sidebar.
+  const sidebarBrand = {
+    ...navBrand(look.navTitle, look.logo),
+    // The org's logo is a wordmark: a wider box than a logo from Settings.
+    logoWide: look.logoSource === 'org',
+    // The org chose logo only: no name, not even the product's.
+    titleHidden: look.navTitleHidden,
+  };
 
   // Model Router isn't a real catalog model — Composer.jsx injects its own
   // pinned row directly, so it must not also get merged in here or it'd
@@ -8474,17 +8609,13 @@ function AppCore() {
   useModelMenuSync({ enabled: factoryModeEnabled, models: factoryModels, modelMeta: factoryModelMeta,
     streamOpens: factoryInbox.load.streamOpens });
   // Entering Factory, a launch straight into it included, or picking a
-  // project there opens the project's Coordinator page and starts or resumes
-  // its coordinator (useCoordinatorOnEntry).
-  const coordinatorEntry = useCoordinatorOnEntry({
+  // project there starts or resumes the project's coordinator
+  // (useCoordinatorOnEntry).
+  useCoordinatorOnEntry({
     storeKey: codeSkillScopeKey,
     ready: effectiveWorkspaceMode === 'factory' && factoryRestore.ready && factoryInbox.load.snapshot !== null,
     projectId: coordinatorProjectId ?? null,
     catalog: { models: factoryModels, modelMeta: factoryModelMeta },
-    route: workspacePanes.route,
-    open: workspacePanes.open,
-    // A relaunch that brought back a pane on a page leaves the panes as they came back.
-    restoredPlace: factoryRestore.restoredPlace,
   });
   const modelOptions = selectedModel && selectedModel.id !== MODEL_ROUTER_ID && !models.some((m) => m.id === selectedModel.id)
     ? [selectedModel, ...models]
@@ -8553,16 +8684,15 @@ function AppCore() {
     } : null,
   };
 
-  // The Cowork | Compare | Code switch (ENG-4923), drawn by each new-task
-  // screen under its box, opposite its project picker. Shown with the sidebar
-  // open too (ENG-5106): Compare Models lives here, not in the sidebar's
-  // Agent Context group. On the web, Code only offers the desktop app.
+  // The Cowork | Compare | Code switch, in the sidebar's top row. On the web,
+  // Code only offers the desktop app.
   const codeSwitchable = !host.isWeb && codeModeEnabled;
   const codeOffered = !codeSwitchable && desktopOfferAvailable();
   const switchToMode = (next) => {
-    // Factory's bar and the switch to Factory change workspace only, so the
-    // user lands back on the Cowork task or Code session they left.
-    if (next === 'factory' || (effectiveWorkspaceMode === 'factory' && (next === 'cowork' || next === 'code'))) {
+    if (next === 'factory') { enterFactory(); return; }
+    // Factory's bar changes workspace only, so the user lands back on the
+    // Cowork task or Code session they left.
+    if (effectiveWorkspaceMode === 'factory' && (next === 'cowork' || next === 'code')) {
       changeWorkspace(next);
       return;
     }
@@ -8578,7 +8708,7 @@ function AppCore() {
     setHomeCompare(next === 'compare');
     navigate('home');
   };
-  const factoryRouteKind = workspacePanes.route?.kind;
+  const factoryRouteKind = workspaceTabs.route?.kind;
   const factorySidebarView = factoryRouteKind === 'workItem' ? 'inbox' : factoryRouteKind;
   // The lists show the window's project alone (projectScope); the pages that
   // show one item keep the whole Inbox.
@@ -8586,21 +8716,41 @@ function AppCore() {
   const factoryScope = windowScope(factoryWindowProjectId, canRunProjectId);
   const factoryListInbox = scopeInbox(factoryInbox, factoryScope, factoryNow);
   const factoryCounts = factoryCountsOf({ ...factoryListInbox, load: scopeLoad(factoryInbox.load, factoryScope) }, waitingCoordinatorProjectId);
-  // The switcher picks the window's project, and the page in the active pane
-  // follows: a coordinator, the Library or Start work opens the new project's,
+  // The switcher picks the window's project, and the page in the active tab
+  // follows: a coordinator, the Library or New work item opens the new project's,
   // and a work item, an agent or a page of the old project gives way to the Inbox.
   const switchFactoryProject = (projectId) => {
     if (sidebarPopout) setNavPopoutOpen(false);
     pickFactoryProject(codeSkillScopeKey, projectId);
-    const kind = workspacePanes.route?.kind;
-    if (kind === 'coordinator' || kind === 'library' || kind === 'start') workspacePanes.open({ kind, projectId });
+    const kind = workspaceTabs.route?.kind;
+    if (kind === 'coordinator' || kind === 'library' || kind === 'start') workspaceTabs.open({ kind, projectId });
     else if (kind === 'workItem' || kind === 'agent' || kind === 'page') factoryInbox.showList();
   };
+  // Factory's Projects page shows Cowork's grid, where a card picks the
+  // window's project. Factory can't run a project shared without its tasks.
+  const pickFactoryProjectCard = (project) => {
+    if (canRunProject(project)) switchFactoryProject(project.id);
+    else toastManager.add({ type: 'danger', title: tApp('tasks.ownerOnly') });
+  };
+  const createFactoryProject = async ({ name }) => {
+    const latest = await fetchProjects();
+    if (!Array.isArray(latest)) return;
+    setProjects(latest);
+    const created = latest.find((project) => project.name === name);
+    if (created) switchFactoryProject(created.id);
+  };
+  const factoryProjectsShown = effectiveWorkspaceMode === 'factory' && factoryRouteKind === 'projects';
+  useEffect(() => {
+    if (!factoryProjectsShown) return;
+    fetchProjects().then((data) => { if (Array.isArray(data)) setProjects(data); }).catch(() => {});
+  }, [factoryProjectsShown]);
   const factoryProjectSwitcher = <FactoryProjectSwitcher projects={runnableProjects} projectId={factoryWindowProjectId}
-      needs={openAsksByProject(factoryInbox.load.snapshot, factoryNow)} onPick={switchFactoryProject} />;
+      needs={openAsksByProject(factoryInbox.load.snapshot, factoryNow)} onPick={switchFactoryProject} onSettings={() => focusFactoryTab('home')} />;
+  const openWorkItemIds = useMemo(() => new Set(workspaceTabs.layout.tabs.slice(1)
+    .map(tab => tab.key.slice('workItem:'.length))), [workspaceTabs.layout.tabs]);
   const factorySideBar = {
     view: factorySidebarView,
-    views: { inbox: true, agents: true, library: true },
+    views: { inbox: true, agents: true, library: true, projects: true, connectors: true },
     counts: factoryCounts,
     onOpen: openFactoryView,
     rowActive: { inbox: factoryRouteKind === 'inbox' && activeFactoryView.kind === 'list', coordinator: factoryRouteKind === 'coordinator' },
@@ -8611,19 +8761,56 @@ function AppCore() {
       active={factorySidebarView === 'inbox'} keysActive={factoryKeysActive}
       visible={factoryKeysActive && (!sidebarPopout || navPopoutOpen)} envLines={ignoredEnvLines}
       notificationsUnavailable={factoryNotificationsUnavailable} startShortcut={START_WORK_SHORTCUT}
-      selection={{ workItemId: factoryItemId, agentId: factoryRouteKind === 'agent' ? workspacePanes.route.id : undefined,
-        pageId: factoryRouteKind === 'page' ? workspacePanes.route.id : undefined }}
-      onOpen={workspacePanes.open} />,
+      selection={{ workItemId: factoryItemId, agentId: factoryRouteKind === 'agent' ? workspaceTabs.route.id : undefined,
+        pageId: factoryRouteKind === 'page' ? workspaceTabs.route.id : undefined }}
+      openWorkItemIds={openWorkItemIds} />,
     status: <InboxReconnectingLine stale={factoryListInbox.load.stale} />,
   };
-  const startProps = (projectId, sourceView, pageUpdate = null, focusRequest = null) => ({
+  const startProps = (projectId, pageUpdate = null, focusRequest = null) => ({
     embedded: true, projects: runnableProjects, projectsLoaded, storeKey: codeSkillScopeKey, onOpenSkills: openFactorySkills, focusRequest,
     onOpenConnectors: openFactoryConnectors, onOpenProjectConnections: openFactoryProject,
     connectors: connectorsLoaded ? connectors : null,
-    onOpenCoordinator: openFactoryCoordinatorFor, onOpenItem: (id) => factoryInbox.showItem(id),
+    onOpenItem: (id) => factoryInbox.showItem(id),
     initialProjectId: projectId ?? findDefaultProject(runnableProjects)?.id ?? null,
-    models: factoryModels, modelMeta: factoryModelMeta, onStarted: (id, agent) => workspaceItems.started(sourceView, id, agent), pageUpdate,
+    models: factoryModels, modelMeta: factoryModelMeta, pageUpdate,
   });
+  const connectorsPage = (onConnectNew) => (
+    <CustomizeView
+      connectors={connectors}
+      onEditDatasource={(connection) =>
+        handleConnectorPicked({ id: connection.engine, label: connection.engine }, { editingConnection: connection })}
+      onConnectionsSynced={(next) =>
+        setConnectors(Array.isArray(next) ? next : [])}
+      onOpenSettings={(section) => openSettings(section)}
+      onConnectNew={onConnectNew}
+      onReconnect={(spec, opts) => { connectKnownRef.current = null; handleConnectorPicked(spec, opts); }}
+      highlight={connectorsHighlight}
+      onHighlightDone={clearConnectorsHighlight}
+      agentLabel={agentLabel}
+    />
+  );
+  // Factory's Projects and Connectors are Cowork's own pages, and null is any
+  // other view. They mount only while they show, so neither reads or opens a
+  // dialog behind another view.
+  const factoryCoworkPage = (kind, visible) => {
+    if (kind !== 'projects' && kind !== 'connectors') return null;
+    if (!visible || effectiveWorkspaceMode !== 'factory') return <></>;
+    if (kind === 'connectors') return connectorsPage(handleStartConnectChat);
+    return (
+      <ProjectsView
+        projects={projects}
+        loading={!projectsLoaded}
+        tasks={tasks}
+        scheduled={scheduled}
+        onPickProject={pickFactoryProjectCard}
+        onCreateProject={createFactoryProject}
+        onDeleteProject={handleDeleteProject}
+        onMakeDefaultProject={handleMakeDefaultProject}
+        deletingProjectKeys={deletingProjectKeys}
+        agentLabel={agentLabel}
+      />
+    );
+  };
   const startViewUpdate = startUpdate?.store === codeSkillScopeKey ? startUpdate.opening : null;
   // New task in Compare starts a comparison and opens it, its local files
   // going to both sides (Drive and Notion picks stay with New task).
@@ -8646,20 +8833,38 @@ function AppCore() {
       return false;
     }
   };
-  const modeSwitch = !isMobile && (codeSwitchable || codeOffered || showCompare) ? (
+  // The switch's value: Compare is New task with two models, or a comparison.
+  const workspaceSwitchValue = effectiveWorkspaceMode !== 'cowork'
+    ? effectiveWorkspaceMode
+    : route === 'compare' || (route === 'home' && homeCompare) ? 'compare' : 'cowork';
+  const showWorkspaceSwitch = !isMobile && (codeSwitchable || codeOffered || showCompare);
+  // From the sidebar's switch, Cowork and Code keep you where you were in
+  // each; Compare, and leaving it, go through New task.
+  const changeWorkspaceFromSwitch = (next) => {
+    if (next === 'factory') {
+      enterFactory();
+      return;
+    }
+    if (next === 'compare' || workspaceSwitchValue === 'compare' || (next === 'code' && codeOffered)) {
+      switchToMode(next);
+      return;
+    }
+    changeWorkspace(next);
+  };
+  // The same switch over a Factory view while the sidebar is collapsed.
+  const modeSwitch = showWorkspaceSwitch ? (
     <WorkspaceModeSwitch
-      iconOnly
       withCompare={showCompare}
       withFactory={codeSwitchable && factoryModeEnabled}
       factoryDot={hasCount(factoryInbox.openAskCount)}
       codeOffersDesktop={codeOffered}
-      value={effectiveWorkspaceMode !== 'cowork' ? effectiveWorkspaceMode : route === 'compare' || (route === 'home' && homeCompare) ? 'compare' : 'cowork'}
-      onChange={switchToMode}
+      value={workspaceSwitchValue}
+      onChange={changeWorkspaceFromSwitch}
     />
   ) : null;
 
-  // Desktop corner button. Each Appearance switch gates only its own control
-  // (ENG-3201): both on opens Display settings, one on flips just that one.
+  // Desktop sidebar-footer button. Each Appearance switch gates only its own
+  // control: both on opens Display settings, one on flips just that one.
   const displayToggle = (() => {
     switch (displayToggleMode(appearanceSettings, look.lockedByOrg)) {
       case 'menu':
@@ -8691,15 +8896,12 @@ function AppCore() {
   // `route`-keyed view switch plus the router's <Outlet/>; handed to the router
   // via context.
   const shell = (
+    <DockedPanelsProvider register={dockedPanels.register}>
+    <AppHeaderProvider>
     <div data-sidebar-rail={railVoiceCall ? (!host.isWeb && host.isMac() ? 'lights' : '') : undefined} style={{
-      ...appStyle, ...accentCss,
-      display: 'flex', gap: 9, padding: 9,
+      ...appStyle,
+      display: 'flex',
       position: 'relative',
-      // Make the whole window draggable. Buttons/inputs/textareas stay
-      // clickable via the global `no-drag` rule in globals.css. Scrollable
-      // surfaces, <main>, the composer, etc. opt out below so they don't
-      // intercept drag on their own surface.
-      WebkitAppRegion: 'drag',
     }}>
       {/*
         Sidebar — a docked flex item across the whole desktop + tablet range
@@ -8718,36 +8920,12 @@ function AppCore() {
             position: 'fixed', inset: 0, zIndex: 100,
             background: 'rgba(0,0,0,0.35)',
             backdropFilter: 'blur(2px)',
-            // Only opt out of the window drag region while the scrim is
-            // actually up — it's a full-viewport `inset: 0` box, so leaving
-            // it permanently `no-drag` (as when this only fired for the
-            // rare narrow band) killed dragging the whole window the
-            // moment Coding Mode made this common, even while invisible:
-            // Electron computes the drag region from app-region CSS, not
-            // from opacity/pointer-events. Closed, it just inherits the
-            // ancestor `drag` region again.
-            WebkitAppRegion: navPopoutOpen ? 'no-drag' : 'drag',
+            WebkitAppRegion: overlayAppRegion(navPopoutOpen),
             opacity: navPopoutOpen ? 1 : 0,
             pointerEvents: navPopoutOpen ? 'auto' : 'none',
             transition: 'opacity var(--dur-layout) var(--ease-out)',
           }}
         />
-      )}
-
-      {/* This corner control stays about appearance only. Code is reached
-          through the workspace switch, and turned off in Settings. */}
-      {!isMobile && displayToggle && (
-        <div className={`floating-toggle-row [-webkit-app-region:no-drag]${isNarrow ? ' floating-toggle-row--top-right' : ''}`}>
-          <Tooltip content={displayToggle.label}>
-            <button
-              onClick={displayToggle.onClick}
-              aria-label={displayToggle.label}
-              className="floating-toggle"
-            >
-              {displayToggle.icon}
-            </button>
-          </Tooltip>
-        </div>
       )}
 
       {!isMobile && (
@@ -8756,8 +8934,8 @@ function AppCore() {
           // Popout: off-canvas fixed drawer, slid in on navPopoutOpen. Same
           // timing as the scrim above. Docked (display:contents)
           // otherwise — a wide desktop viewport with Coding Mode off.
-          position: 'fixed', top: 9, bottom: 9, left: 9, zIndex: 101,
-          transform: navPopoutOpen ? 'translateX(0)' : 'translateX(calc(-100% - 18px))',
+          position: 'fixed', top: 0, bottom: 0, left: 0, zIndex: 101,
+          transform: navPopoutOpen ? 'translateX(0)' : 'translateX(-100%)',
           transition: 'transform var(--dur-layout) var(--ease-out)',
           willChange: 'transform',
           WebkitAppRegion: 'no-drag',
@@ -8772,6 +8950,7 @@ function AppCore() {
           onRetryTasks={refreshData}
           pins={pins}
           inFlightIds={inFlightSet}
+          finishedMarks={sidebarFinished}
           onPeekTasks={refreshTaskList}
           scheduledCount={scheduled.length}
           projectsCount={projects.length}
@@ -8781,7 +8960,11 @@ function AppCore() {
             ? null
             : (route === 'task' ? null : (route === 'schedule-detail' ? 'scheduled' : route))}
           activeWorkspace={effectiveWorkspaceMode}
-          showWorkspaceSwitch={codeModeEnabled}
+          workspaceSwitchValue={workspaceSwitchValue}
+          showWorkspaceSwitch={showWorkspaceSwitch}
+          codeOffersDesktop={codeOffered}
+          showCodeInSwitch={codeSwitchable || codeOffered}
+          onWorkspaceChange={changeWorkspaceFromSwitch}
           activeCodeRoute={effectiveWorkspaceMode === 'code'
             ? codeManagementRoute
             : null}
@@ -8804,7 +8987,6 @@ function AppCore() {
           factoryRail={<FactoryRail {...factorySideBar} onOpenSearch={() => setSearchOpen(true)} />}
           showFactory={factoryModeEnabled}
           factoryDot={hasCount(factoryInbox.openAskCount)}
-          onWorkspaceChange={changeWorkspace}
           onSelectTask={(id) => selectTask(id, 'sidebar')}
           onNewTask={newTask}
           onSelectCodingSession={selectCodingSession}
@@ -8821,9 +9003,13 @@ function AppCore() {
           onOpenDisplaySettings={() => setThemeModalOpen(true)}
           collapsed={sidebarCollapsedEffective}
           terminalToggle={terminalAvailable(factoryAvailable, host.userTerminal)}
+          popout={sidebarPopout}
+          lightsInset={titlebarLightsInset}
+          brand={sidebarBrand}
+          displayToggle={displayToggle}
           onToggleCollapsed={sidebarPopout
             ? () => setNavPopoutOpen(false)
-            : (sidebarCanCollapse ? () => setSidebarCollapsed((c) => !c) : undefined)}
+            : (sidebarCanCollapse ? toggleSidebarCollapsed : undefined)}
           onPinTask={handlePinTask}
           onUnpinTask={handleUnpinTask}
           onRenameTask={handleRenameTask}
@@ -8839,11 +9025,7 @@ function AppCore() {
           serverBusy={serverBusy}
           serverBusyKind={serverBusyKind}
           showCounters={appearanceSettings.showCounters === true}
-          navTitle={look.navTitle}
-          navLogo={look.logo}
           navRailIcon={look.railIcon}
-          navLogoWide={look.logoSource === 'org'}
-          navTitleHidden={look.navTitleHidden}
           updateBanner={updateBanner}
           onUpdateAction={handleUpdateAction}
           onDismissUpdate={dismissShellUpdate}
@@ -8893,17 +9075,25 @@ function AppCore() {
       </div>
       )}
 
+      {/* The content column: its titlebar row (the view's header) over the
+          routed view. */}
+      <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+      {!isMobile && (
+        <AppTitlebar
+          onOpenDrawer={sidebarPopout ? () => setNavPopoutOpen(true) : null}
+          openDrawerLabel={tShell('appShell.openSidebar')}
+          shortcut={shortcutLabel('B')}
+        />
+      )}
       <AppShell
         isMobile={isMobile}
         mainBg={mainBg}
-        titlebarSafeTop={titlebarSafeTop}
-        showFloatingHamburger={sidebarPopout && !navPopoutOpen}
-        onOpenSidebar={() => setNavPopoutOpen(true)}
         mobileShellProps={mobileShellProps}
       >
         {/* Sync the active Cowork route to the address bar even while its
             workspace panel is temporarily hidden behind Code Mode. */}
         <Outlet />
+        <AppHeaderScope active={effectiveWorkspaceMode === 'cowork'}>
         <div
           className="workspace-mode-panel"
           hidden={effectiveWorkspaceMode !== 'cowork'}
@@ -8917,7 +9107,6 @@ function AppCore() {
         {route === 'home' && besideOffTask(besideGallery(
           <HomeView
             firstRun={firstRun}
-            modeSwitch={modeSwitch}
             onComposeTask={offerMobileTaskNotifications}
             greeting={look.greeting}
             showDots={showDots}
@@ -9076,7 +9265,7 @@ function AppCore() {
             onMoveTaskToProject={handleOpenMoveModal}
             onStop={() => handleStopStream({ taskId: currentTask?.id })}
             onSubmitDataVaultForm={handleSubmitDataVaultForm}
-            onNavigateToConnectors={() => navigate('customize')}
+            onNavigateToConnectors={openFactoryConnectors}
             onConnectCustomConnector={(connector) => { void handleConnectorPicked(connector); }}
             onDismissConnectForm={handleConnectFormDismiss}
             onCancelModify={handleCancelModify}
@@ -9343,21 +9532,9 @@ function AppCore() {
         )}
 
 
-        {route === 'customize' && (
-          <CustomizeView
-            connectors={connectors}
-            onEditDatasource={(connection) =>
-              handleConnectorPicked({ id: connection.engine, label: connection.engine }, { editingConnection: connection })}
-            onConnectionsSynced={(next) =>
-              setConnectors(Array.isArray(next) ? next : [])}
-            onOpenSettings={(section) => openSettings(section)}
-            onConnectNew={handleStartConnectChat}
-            onReconnect={(spec, opts) => { connectKnownRef.current = null; handleConnectorPicked(spec, opts); }}
-            highlight={connectorsHighlight}
-            onHighlightDone={clearConnectorsHighlight}
-            agentLabel={agentLabel}
-          />
-        )}
+        {/* While another workspace is on screen this page is hidden, so it
+            gets no picker to open over that workspace on its own. */}
+        {route === 'customize' && connectorsPage(effectiveWorkspaceMode === 'cowork' ? handleStartConnectChat : undefined)}
 
         {/* The Skills page shows the team skills of Factory's picked project,
             while Cowork can still run it, as Factory's own views take it. */}
@@ -9399,6 +9576,7 @@ function AppCore() {
           />
         )}
         </div>
+        </AppHeaderScope>
 
         {factoryAvailable && factoryInbox.load.snapshot && <WorkItemLifecycleHost key={JSON.stringify([codeSkillScopeKey, factoryInbox.load.snapshot.epoch])}
           storeKey={JSON.stringify([codeSkillScopeKey, factoryInbox.load.snapshot.epoch])} inbox={factoryInbox} showPending={factoryKeysActive} />}
@@ -9412,10 +9590,11 @@ function AppCore() {
         {factoryKeysActive && <InboxSnapshotProvider value={factoryInbox.load.snapshot}>
           <CaptureDialog key={'capture:' + codeSkillScopeKey} storeKey={codeSkillScopeKey} projects={runnableProjects}
             defaultProjectId={factorySourceProjectId() ?? findDefaultProject(runnableProjects)?.id ?? null}
-            onOpenItem={id => factoryInbox.showItem(id, 'todo')} />
+            onOpenItem={factoryInbox.showAdded} />
         </InboxSnapshotProvider>}
 
         {codeModeEnabled && codeWorkspaceMounted && (
+          <AppHeaderScope active={effectiveWorkspaceMode === 'code'}>
           <div
             className="workspace-mode-panel"
             hidden={effectiveWorkspaceMode !== 'code'}
@@ -9430,7 +9609,6 @@ function AppCore() {
               sessions={codingSessions}
               selectedId={activeCodingSessionId}
               newTask={codeNewTask}
-              modeSwitch={modeSwitch}
               projectsOpen={codeProjectsOpen}
               tasksOpen={codeTasksOpen}
               tasksProjectId={codeTasksProjectId}
@@ -9459,9 +9637,11 @@ function AppCore() {
             />
             </Suspense>
           </div>
+          </AppHeaderScope>
         )}
 
         {factoryModeEnabled && factoryMounted && (
+          <AppHeaderScope active={effectiveWorkspaceMode === 'factory'}>
           <div
             className="workspace-mode-panel"
             hidden={effectiveWorkspaceMode !== 'factory'}
@@ -9471,23 +9651,22 @@ function AppCore() {
               {i18n.t('workspace.layoutUnavailable', { ns: 'factory' })}
               <Button size="sm" onClick={factoryRestore.retry}>{i18n.t('load.retry', { ns: 'factoryInbox' })}</Button>
             </div>}
-            <FactoryWorkspace panes={workspacePanes} keysActive={factoryKeysActive} describeRoute={workspaceItems.describe}
+            <FactoryWorkspace tabs={workspaceTabs} getTabEntry={id => factoryInbox.latest.find(entry => entry.item.id === id)} keysActive={factoryKeysActive} describeRoute={workspaceItems.describe}
               shown={effectiveWorkspaceMode === 'factory'} modeSwitch={sidebarCollapsedEffective ? modeSwitch : null}
               onStartWork={startFactoryWork} onOpenList={openFactoryView} onOpenSearch={() => setSearchOpen(true)} onToggleSidebar={() => sidebarPopout ? setNavPopoutOpen(value => !value) : setSidebarCollapsed(value => !value)}
-              startBox={factoryKeysActive ? <InboxSnapshotProvider value={factoryInbox.load.snapshot}><InboxEntriesProvider value={factoryInbox.latest}>
-                <FactoryStartBox {...startProps(factorySourceProjectId(), 'welcome')} />
-              </InboxEntriesProvider></InboxSnapshotProvider> : null}
-              renderRoute={(location, context) => <FactoryViewContent route={location} context={context} keysActive={factoryKeysActive}
+              renderRoute={(location, context) => factoryCoworkPage(location.kind, context.visible) ?? <FactoryViewContent route={location} context={context} keysActive={factoryKeysActive}
                 inbox={factoryListInbox} projectScope={factoryScope} storeKey={codeSkillScopeKey} serverOnline={serverOnline}
                 requests={libraryRequests} loadProjects={loadLibraryProjects} models={factoryModels} modelMeta={factoryModelMeta}
-                projectName={id => projects.find(project => project.id === id)?.name} startProps={startProps(location.projectId, context.viewKey, location.kind === 'start' ? startViewUpdate : null,
+                projectName={id => projects.find(project => project.id === id)?.name} startProps={startProps(location.projectId ?? (location.kind === 'start' ? factorySourceProjectId() : undefined), location.kind === 'start' ? startViewUpdate : null,
                   location.kind === 'start' ? startFocus : null)}
+                onStarted={(id, agent) => workspaceItems.started(context.viewKey, id, agent)}
                 canOpenCoordinator={canRunProjectId} onOpenArtifact={openFactoryArtifact}
                 receipt={workspaceItems.receipts.get(location.id)} onOutcome={workspaceItems.report}
                 onOpenMemories={() => navigate('memory')} />}
               terminal={terminalInFactory ? <div ref={setTerminalSlot} className="user-terminal-slot" /> : null}
             />
           </div>
+          </AppHeaderScope>
         )}
 
         {/* Settings modal — rendered over whatever route is active */}
@@ -9551,7 +9730,7 @@ function AppCore() {
               title={tSettings('nav.title')}
               onClose={() => setSettingsOpen(false)}
               right={(
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                <div className="inline-flex items-center gap-2">
                   {/* Language from any section, not only Appearance (ENG-4149). */}
                   <LanguageHeaderSelect />
                   {!ssoConnected && host.isElectron && (
@@ -9559,16 +9738,7 @@ function AppCore() {
                   <button
                     type="button"
                     onClick={async () => { setSettingsOpen(false); await handleSsoSignIn(); }}
-                    style={{
-                      display: 'inline-flex', alignItems: 'center', gap: 6,
-                      padding: '5px 11px', borderRadius: 7,
-                      border: '1px solid var(--border-subtle)',
-                      background: 'transparent',
-                      color: 'var(--ink-3)',
-                      fontFamily: 'var(--font-body)', fontSize: 12.5,
-                      cursor: 'pointer', flexShrink: 0,
-                      transition: 'background var(--dur-hover) ease, color var(--dur-hover) ease, border-color var(--dur-hover) ease',
-                    }}
+                    className="inline-flex items-center gap-1.5 py-1 px-3 shrink-0" style={{ borderRadius: 7, border: '1px solid var(--line)', background: 'transparent', color: 'var(--ink-3)', fontFamily: 'var(--font-body)', fontSize: 12.5, cursor: 'pointer', transition: 'background var(--dur-hover) ease, color var(--dur-hover) ease, border-color var(--dur-hover) ease' }}
                     onMouseOver={(e) => { e.currentTarget.style.background = 'var(--surface-2)'; e.currentTarget.style.color = 'var(--ink)'; }}
                     onMouseOut={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--ink-3)'; }}
                   >{tSettings('header.signIn')}</button>
@@ -9626,11 +9796,12 @@ function AppCore() {
         <UserTerminalDock available={terminalAvailable(factoryAvailable, host.userTerminal)} project={terminalProject} projects={runnableProjects}
           slot={effectiveWorkspaceMode === 'factory' ? terminalSlot : undefined} />
       </AppShell>
-      <WorkspaceSearchModal factory={effectiveWorkspaceMode === 'factory'} accountKey={codeSkillScopeKey} openView={workspacePanes.open}
+      </div>
+      <WorkspaceSearchModal factory={effectiveWorkspaceMode === 'factory'} accountKey={codeSkillScopeKey} openView={workspaceTabs.open}
         factoryModels={factoryModels} factorySnapshot={factoryInbox.load.snapshot} searchStore={factorySearch}
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
-        onSearch={searchCowork}
+        onSearch={searchEverything}
         onSelect={handleSearchSelect}
         recents={searchOpen && effectiveWorkspaceMode !== 'factory' ? searchRecents(tasks, projects) : undefined}
       />
@@ -9673,7 +9844,7 @@ function AppCore() {
           setComingSoonOffer(desktopOnlyOffer({
             connector: c, customMatch, canBuild,
             connect: (connector) => { void handleConnectorPicked(connector); },
-            build: (name) => sendFromApp(buildCustomConnectorRequest(name)),
+            build: buildCustomConnector,
           }));
           setComingSoonConnectorId(c?.id || null);
           setComingSoonFeature(label);
@@ -9684,7 +9855,7 @@ function AppCore() {
         }}
         onBuildCustom={(query) => {
           setConnectorPickerOpen(false);
-          sendFromApp(buildCustomConnectorRequest(query));
+          buildCustomConnector(query);
         }}
       />
 
@@ -9861,26 +10032,17 @@ function AppCore() {
           onClose={cancelDriveAccountChoice}
         />
         <ModalBody>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div className="flex flex-col gap-1.5">
             {(driveAccountChoice?.connections || []).map((c) => (
               <button
                 key={c.name}
                 type="button"
                 onClick={() => resolveDriveAccountChoice(c)}
-                style={{
-                  display: 'flex', alignItems: 'center', gap: 10,
-                  padding: '10px 12px', borderRadius: 8,
-                  border: '1px solid var(--border-subtle)',
-                  background: 'var(--surface)',
-                  color: 'var(--ink)',
-                  fontFamily: 'var(--font-body)', fontSize: 13.5,
-                  cursor: 'pointer', textAlign: 'left',
-                  transition: 'background var(--dur-hover) ease',
-                }}
+                className="flex items-center gap-2.5 py-2.5 px-3" style={{ borderRadius: 8, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--ink)', fontFamily: 'var(--font-body)', fontSize: 13.5, cursor: 'pointer', textAlign: 'left', transition: 'background var(--dur-hover) ease' }}
                 onMouseOver={(e) => { e.currentTarget.style.background = 'var(--surface-2)'; }}
                 onMouseOut={(e) => { e.currentTarget.style.background = 'var(--surface)'; }}
               >
-                <span style={{ color: 'var(--ink-3)', display: 'inline-flex', flexShrink: 0 }}>{Ico.googleDrive(16)}</span>
+                <span className="text-ink-3 shrink-0" style={{ display: 'inline-flex' }}>{Ico.googleDrive(16)}</span>
                 <span>{c.display_name || c.name}</span>
               </button>
             ))}
@@ -9919,6 +10081,8 @@ function AppCore() {
         />
       )}
     </div>
+    </AppHeaderProvider>
+    </DockedPanelsProvider>
   );
 
   // Hand the shell + nav state + URL→state handlers to the router; CoworkLayout
@@ -9965,7 +10129,10 @@ function AppCore() {
                     <AgentResumeProvider scope={codeSkillScopeKey}>
                       {/* Factory's signed-out lines offer Cowork's own sign-in. */}
                       <FactorySignInProvider signIn={host.isElectron ? handleSsoSignIn : undefined}>
-                        <CoworkRouterProvider router={routerRef.current} />
+                        <HarnessAccountProvider session={accountSessionRead} factoryAccount={factoryAccount}
+                          route={serverOnline ? antonRoute : 'unknown'}>
+                          <CoworkRouterProvider router={routerRef.current} />
+                        </HarnessAccountProvider>
                       </FactorySignInProvider>
                     </AgentResumeProvider>
                   </FactoryProjectSettingsProvider>

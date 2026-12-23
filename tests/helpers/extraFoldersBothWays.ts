@@ -10,7 +10,9 @@
    extra_folders field reads at every commit as that commit's desktop main
    reads it. Each answer sends auto_memory_directory as null, which
    e60f7004e's parsers drop and the head's launcher writes nowhere, so the
-   field changes no launch at either commit.
+   field changes no launch at either commit. A Codex answer asks first, as
+   every Codex go does, and the base column's asked nothing, since it was
+   captured before they did.
 
    This module imports at run time only what e60f7004e had, apart from types,
    which no run loads, so src/main/factory/extra-folders-both-ways.test.ts
@@ -43,7 +45,7 @@ import { claudeConfigLocations, readClaudePermissionKeys } from '../../src/main/
    - work_item_one_repository: a Build on its work item's branch, in one
      repository's worktree.
    - work_item_two_repositories: Start work, in the first repository's
-     worktree, with the second's on --add-dir.
+     worktree, with the second's as an added folder.
    - plain_folder: Start work in a Project with no repository, in the
      Project's own folder, which has no worktree id.
    - coordinator_remotes: the coordinator in a worktree per repository.
@@ -162,7 +164,7 @@ function goBody(shape: ExtraFolderShape, sessionId: string, folders: Folders, si
     model: codex ? 'gpt-6-astra' : 'claude-sonnet-5-5', effort: 'high', ultracode: false, mode: 'manual', permission_mode: null,
     start_line: build ? 'Build.' : 'Start work item 12.', memory_md: '# Rules\n', auto_memory_directory: null,
     plugin_skills: codex ? [] : [{ name: 'findings-format', markdown: '# Save your findings\n', files: [] }], sideload_locked: false,
-    library_folders: [], read_folders: [], ...folderField(sidecar, folders),
+    library_folders: [], read_folders: [], ...(codex && { ask_first: true }), ...folderField(sidecar, folders),
   };
 }
 
@@ -172,7 +174,7 @@ function relaunchBody(shape: ExtraFolderShape, sessionId: string, folders: Folde
     session_id: sessionId, launch_seq: 42, name: 'start-work-12', flow_agent: 'start_work', work_item_id: '00000012-0000-4000-8000-000000000012',
     cwd: folders.worktree, worktree: 'wt_1', extra_dirs: [folders.other], effort: 'high', resume_effort: 'high', ultracode: false,
     resume_model: null, permission_pick: null, permission_mode: null, memory_md: '# Rules\n', auto_memory_directory: null, tab_open: true, ports: {},
-    sideload_locked: false, trust_step: false, ask_first: false, pick_hint: null, library_folders: [], read_folders: [], ...folderField(sidecar, folders),
+    sideload_locked: false, trust_step: false, ask_first: isCodex(shape), pick_hint: null, library_folders: [], read_folders: [], ...folderField(sidecar, folders),
   };
   if (!isCodex(shape)) {
     return {
@@ -189,7 +191,7 @@ function relaunchBody(shape: ExtraFolderShape, sessionId: string, folders: Folde
 }
 
 /* The sidecar's prepare answer: the first entry is the working folder, and
-   the rest go to --add-dir. */
+   the rest are the agent's added folders. */
 function preparedFolders(shape: ExtraFolderShape, folders: Folders): PreparedWorktree[] {
   const worktree = (worktreeId: string, path: string): PreparedWorktree => ({
     worktreeId, resourceId: `res_${worktreeId}`, path, commit: 'abc1234', sourceDirty: false, reused: false,
@@ -209,12 +211,12 @@ function preparedFolders(shape: ExtraFolderShape, folders: Folders): PreparedWor
    Cowork's folder trusted wherever the read names one. */
 function codexConfig(folderNamed: boolean): CodexLaunchConfig {
   const reading: CodexPermissionReading = {
-    harness: 'codex_tab', approvalPolicy: null, sandboxMode: null, defaultPermissions: null, fileKeys: [], unknown: null, adminFile: null,
-    managed: null, configFile: '/nonexistent/.codex/config.toml', rulesFile: '/nonexistent/.codex/rules/default.rules', codexHomeFromEnv: false,
+    harness: 'codex_tab', approvalPolicy: null, sandboxMode: null, defaultPermissions: null, unknown: null, adminFile: null,
+    managed: null, configFile: '/nonexistent/.codex/config.toml', codexHomeFromEnv: false,
   };
   return {
     userExporter: false, askServers: [], apps: [], folderTrust: folderNamed ? 'trusted' : null, unloadedServer: null,
-    privateUrlServer: null, reservedServers: [], managedSkipsAsks: null, retiredSetting: null, invalidSetting: null, reading,
+    privateUrlServer: null, reservedServers: [], managedSkipsAsks: null, retiredSetting: null, invalidSetting: null, reading, writableRoots: [],
   };
 }
 
@@ -285,6 +287,7 @@ async function captureOne(shape: ExtraFolderShape, sidecar: SidecarFolders, pare
     },
   };
   const deps: FactoryLauncherDeps = {
+    installSendGate: () => {},
     client: client as unknown as LaunchClient,
     projectChecks: async () => [],
     preflight: async (harness) => runLaunchPreflight({

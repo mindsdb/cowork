@@ -1,5 +1,5 @@
 import { useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, MessageCircle } from 'lucide-react';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import type { FactoryAgentInfo, LaunchResult } from '../../../../shared/factory-launch';
 import { claudeEffortLevels, startHarnessPath, type StartCatalog } from '../start/StartPicks';
@@ -14,7 +14,7 @@ import { effortLabel } from '../../code/reasoning';
 import { ActionBar, shortcutHint, type ActionBarProps, type ActionSpec } from '../../components/ui/ActionBar';
 import Button from '../../components/ui/Button';
 import { Tooltip } from '../../components/ui/Tooltip';
-import { Textarea } from '../../components/ui/Input';
+import { Input, Textarea } from '../../components/ui/Input';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
 import { oneLineText } from '../../../../shared/factory-one-line';
 import {
@@ -53,14 +53,14 @@ import { openFactoryAgentPage } from '../agent/agentPage';
 import { agentTitle } from '../agents/agentsLabels';
 import { closedAt } from './useAnswerHistory';
 import { useFactoryMemorySample } from '../useFactoryMemorySample';
-import { clockTime, dateTitle, dayLabel, pickParts, type Translate } from '../inbox/inboxLabels';
+import { answerTimeLabel, dateTitle, dayLabel, pickParts, type Translate } from '../inbox/inboxLabels';
 import { useNow } from '../inbox/useNow';
 import type { AnsweredPick, FlowAgent, WorkKind } from '../../../../shared/factory-contract';
 import { writesCode } from '../../../../shared/factory-worktree';
 import { isOneOf } from '../../../../shared/factory-contract';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { useWorkItemActions } from '../keys/workItemActions';
-import { askFirstPick, chooseNextPick, dropSignOffStart, requestSignOffStart, useChosenNextPick, type SignOffStartRequest } from './signOffStarts';
+import { chooseNextPick, dropSignOffStart, requestSignOffStart, useChosenNextPick, type SignOffStartRequest } from './signOffStarts';
 import { SignOffBefore, useSignOffChecks } from './SignOffBefore';
 import { folderStoppedRedo, SentBackCards } from './SentBackCards';
 import { dropStopHereFailure, recordStopHereFailure, type StopHereFailureCause } from './stopHereFailures';
@@ -71,6 +71,7 @@ import {
 import './ask-cards.css';
 import '../start/start-box.css';
 import { AskCardsInFull } from './askCardsInFull';
+import { AskCardCompact } from './askCardCompact';
 import { StageLineContext } from './stageLine';
 
 export interface AskCardProps extends StartCatalog {
@@ -131,16 +132,21 @@ export interface AskCardProps extends StartCatalog {
    the next agent starts. */
 type DetailsTab = 'text' | 'checks';
 
+/* The seconds left until `expiresAt`, or null while the ask has none. A held
+   question gets its deadline while its card is on screen, so a new deadline
+   reads the clock at once, before the first paint. */
 function useDeadline(expiresAt: string | null) {
   const [now, setNow] = useState(Date.now);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!expiresAt) return;
     const deadline = Date.parse(expiresAt);
-    const timer = setInterval(() => {
+    const tick = () => {
       const time = Date.now();
       setNow(time);
       if (time >= deadline) clearInterval(timer);
-    }, 1000);
+    };
+    const timer = setInterval(tick, 1000);
+    tick();
     return () => clearInterval(timer);
   }, [expiresAt]);
   return expiresAt ? Math.max(0, Math.ceil((Date.parse(expiresAt) - now) / 1000)) : null;
@@ -460,7 +466,9 @@ function startedGo(recovery: ProposalRecovery | undefined): (LaunchOpening & { s
 }
 
 /* A past time on an ask card, as dayLabel writes it, with the full date and
-   time on hover: "today, 1:14 AM", "Tue, Dec 1" or "Dec 1, 2025". It reads
+   time on hover: "today, 1:14 AM", "Tue, Dec 1" or "Dec 1, 2025", or, in
+   the work item's answers column (`clockToday`), as answerTimeLabel writes
+   it: "10:52 AM", "Mon" or "Nov 30". It reads
    the clock each minute, so a card that stays open past midnight moves
    "today" to the weekday. `words` puts the day in a line, such as "Expired
    {time}". */
@@ -469,8 +477,7 @@ function PastTime({ at, className, words, clockToday = false }: {
 }) {
   const now = useNow(60_000);
   const locale = currentLocale();
-  const day = clockToday && new Date(at).toDateString() === new Date(now).toDateString()
-    ? clockTime(at, locale) : dayLabel(at, now, locale);
+  const day = clockToday ? answerTimeLabel(at, now, locale) : dayLabel(at, now, locale);
   const fullDate = dateTitle(at, locale);
   return <time className={className} dateTime={at} title={fullDate} aria-label={clockToday ? fullDate : undefined}>{words ? words(day) : day}</time>;
 }
@@ -696,8 +703,12 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
   /* Whether this copy's live region holds the minute warning. */
   const announcedMinute = useRef(false);
   const cardElement = useRef<HTMLElement>(null);
-  /* In the stage row's popover, Escape closes the popover. */
+  /* The stage row's asked card, in its popover or at the Chat's end, never
+     folds on Escape: in the popover, Escape closes the popover. */
   const inPopover = useContext(AskCardsInFull);
+  /* The stage row's Answer popover and the work item page's Chat tab ask for
+     the compact look of a lone one-pick question (compact, below). */
+  const compactHost = useContext(AskCardCompact);
   const open = ask.state === 'open';
   /* The sidecar refused an answer to this ask as moved_on: the agent's own
      view answered first. useFactoryAsks keeps the mark while the ask stays
@@ -934,10 +945,20 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
   });
 
   const pageQuestion = isPageQuestion(ask);
+  /* In a host that asks for it, a lone question that takes one pick and
+     sends on it draws as the stage's boards draw it: "Build asks" with its
+     wait, its options as boxes two to a row, and a one-line typed answer that
+     sends on Enter, with no Send answer. A set, a several-pick question and
+     every other ask keep the full card, as does every other layout. So does
+     a question the agent's own view answered or whose time ran out, whose
+     line then says so. */
+  const compact = compactHost && layout === 'card' && open && !tabOnly && !movedOn && !elapsed && !ask.secret && !ask.sent_at && ask.kind === 'question'
+    && !pageQuestion && ask.questions.length === 1 && !ask.questions[0].multi_select
+    && (engine || anton || isAgentQuestion(ask) || hookQuestion);
   const pageId = ask.page_id;
   const openFinding = pageQuestion && pageId && onOpenPage ? () => onOpenPage({
     id: pageId, title: ask.page_title ?? '', projectId: ask.project_id, ...(ask.line != null && { line: ask.line }),
-  }, false) : null;
+  }) : null;
   /* An opening's preview names no title until the snapshot read brings it,
      so its source line leaves the title out; a page with an empty title reads as untitled. */
   const pageTitle = ask.page_title == null ? null : ask.page_title || t('asks.pageQuestion.untitled');
@@ -994,6 +1015,8 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
   const sentBackCards = proposal && open && ask.handoff?.kind === 'next'
     ? <SentBackCards ask={ask} agent={proposal.proposal.flow_agent} onEditNote={editNote} /> : null;
   const handoff = ask.handoff;
+  /* The note the user sent the work back with, when there is one. */
+  const sentBackNote = handoff?.note?.trim();
   const next = handoff?.kind === 'next' ? ask.proposal : null;
   /* "Plan suggests these picks", beside "Start Build?" on the same
      baseline, while the hand-off's proposal names the agent that suggested
@@ -1043,8 +1066,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
   const nextPicks = nextAgent && !tabOnly && !ask.secret ? <NextPicksPill agent={nextAgent} pick={shownNextPick} suggestion={signedOffSuggestion}
     onPick={pick => chooseNextPick(ask, pick)} disabled={!canAnswer} models={models} modelMeta={modelMeta}
     before={nextChecks && shownNextPick && <SignOffBefore ask={ask} nextAgent={nextAgent} agent={t('writers.' + nextAgent, { ns: 'factoryLibrary' })}
-      pick={shownNextPick} checks={nextChecks} workKind={workKind} workItemMode={workItemMode}
-      onAskFirst={on => chooseNextPick(ask, askFirstPick(shownNextPick, on))} />} /> : null;
+      pick={shownNextPick} checks={nextChecks} workKind={workKind} workItemMode={workItemMode} />} /> : null;
   const actions: ActionBarProps = {};
   /* A sign-off's buttons where `then` names what they lead to, which the
      card, its row and its Details draw in the hand-off's order
@@ -1076,6 +1098,11 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
        Not now closes the card again. */
     actions.secondary = { label: t('asks.notNow'), disabled: !canAnswer,
       onClick: () => void send({ decision: 'not_now', opened_seq: openedSeq, memory_level: memoryLevel }) };
+  } else if (open && !tabOnly && !ask.secret && ask.kind === 'skill_stop' && hasOpeningSequence(openedSeq)) {
+    actions.primary = {
+      label: t('agent.continue.button'), shortcut: 'Meta+Enter', disabled: !canAnswer,
+      onClick: () => void send({ decision: 'continue_step', opened_seq: openedSeq }),
+    };
   } else if (open && !tabOnly && !ask.secret && ask.kind === 'permission') {
     /* ⌘↵ is always Allow once. A plain Deny stops a Claude Code agent, as
        its Terminal's No does, and Deny with a note lets it go on with the
@@ -1156,7 +1183,8 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
       actions.tertiary = openAgent;
     } else if (openAgent) actions.secondary = openAgent;
   } else if (open && !tabOnly && !ask.secret && ask.kind === 'question') {
-    actions.primary = { label: t('asks.sendAnswer'), shortcut: answerShortcut, disabled: !complete || !canAnswer,
+    /* A compact question sends on a pick or on Enter in its typed answer. */
+    if (!compact) actions.primary = { label: t('asks.sendAnswer'), shortcut: answerShortcut, disabled: !complete || !canAnswer,
       onClick: () => void send({ answers: ask.questions.map((_, index) => replyAt(index)) }) };
     /* More time sits beside the answer while Anton still waits, bordered as
        D-Expiry draws it. */
@@ -1185,10 +1213,18 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
           onClick: () => editingNote ? void send({ decision: 'send_back', opened_seq: openedSeq, note }) : setEditingNote(true) };
       }
     } else if (handoff.kind === 'ended') {
-      if (ask.proposal) actions.primary = { label: t('startBox.start'), shortcut: 'Meta+Enter', disabled: !canAnswer,
-        onClick: () => void send({ decision: 'start', opened_seq: openedSeq, memory_level: memoryLevel }) };
-      actions.secondary = { label: t('handoff.rerun'), disabled: !canAnswer,
-        onClick: () => void send({ decision: 'rerun', opened_seq: openedSeq, memory_level: memoryLevel }) };
+      const rerun = () => void send({ decision: 'rerun', opened_seq: openedSeq, memory_level: memoryLevel });
+      if (ask.proposal) {
+        actions.primary = { label: t('startBox.start'), shortcut: 'Meta+Enter', disabled: !canAnswer,
+          onClick: () => void send({ decision: 'start', opened_seq: openedSeq, memory_level: memoryLevel }) };
+        actions.secondary = { label: t('handoff.rerun'), disabled: !canAnswer, onClick: rerun };
+      } else if (inLine) {
+        /* At the end of the stage line, as WI-Linear-a5-Rerun draws it, Run
+           again is the stage's one action, and ⌘↵ presses it. */
+        actions.primary = { label: t('handoff.rerun'), shortcut: 'Meta+Enter', disabled: !canAnswer, onClick: rerun };
+      } else {
+        actions.secondary = { label: t('handoff.rerun'), disabled: !canAnswer, onClick: rerun };
+      }
     } else if (handoff.kind === 'sign_off') {
       const draftMissing = handoff.flow_agent === 'start_work' && !ask.summary.trim();
       /* The primary names what Sign off leads to, such as Start build, and
@@ -1232,8 +1268,9 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
       /* In Details, Esc closes the popup (Modal). A plan's line is the plan
          folded: Escape there has nothing to close. A draft PR card and a
          Linear card never fold: what they would publish always shows. In
-         the stage row's popover, Esc closes the popover. */
-      if (row || planLine || draftPr || linear || chatDraft || inPopover) return;
+         the stage row's popover, Esc closes the popover. A compact card
+         has no line to fold into. */
+      if (row || planLine || draftPr || linear || chatDraft || inPopover || compact) return;
       event.preventDefault();
       event.stopPropagation();
       setFolded(true);
@@ -1588,6 +1625,33 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
                  pick names the option's value where Anton gives one. */
               if ((engine || anton || ((agentQuestion || hookQuestion) && ask.questions.length === 1)) && !question.multi_select) {
                 const sendsOnPick = ask.questions.length === 1;
+                if (compact) return <fieldset key={index} className="factory-ask__question" disabled={!canAnswer}
+                  aria-labelledby={samePrompt ? radioGroupId + '-summary' : undefined}>
+                  {!samePrompt && <><legend>{shortLine(question.text)}</legend><LegendText text={question.text} /></>}
+                  {question.options.length > 0 && <div className="factory-ask__compact-options">{question.options.map((option, optionIndex) => {
+                    const optionId = `${radioGroupId}-${index}-${optionIndex}`;
+                    const suggested = question.suggested === option.label;
+                    return <button key={option.label} type="button" className="factory-ask__compact-option" disabled={!canAnswer}
+                      {...optionNaming(optionId, option, suggested)} onClick={() => {
+                        const selected = { index, values: [optionValue(option)], text: null };
+                        setReply(selected);
+                        void send({ answers: [selected] });
+                      }}><OptionText id={optionId} option={option} suggested={suggested} /></button>;
+                  })}</div>}
+                  {/* Enter sends the typed answer, as a pick sends its option.
+                      Shift+Enter and a composing input method's Enter don't. */}
+                  {takesTypedAnswer(question) && <Input className="factory-ask__compact-input text-sm" value={reply.text ?? ''}
+                    aria-label={t('asks.yourAnswer')} placeholder={t('asks.compact.typeSomething')}
+                    onChange={text => setReply({ index, values: [], text })}
+                    onKeyDown={event => {
+                      if (event.key !== 'Enter' || event.shiftKey || event.altKey || event.repeat || event.nativeEvent.isComposing
+                        || event.nativeEvent.keyCode === 229) return;
+                      event.preventDefault();
+                      event.stopPropagation();
+                      const text = reply.text ?? '';
+                      if (text.trim()) void send({ answers: [{ index, values: [], text }] });
+                    }} />}
+                </fieldset>;
                 return <fieldset key={index} className="factory-ask__question" disabled={!canAnswer}
                   aria-labelledby={samePrompt ? radioGroupId + '-summary' : undefined}>
                   {!samePrompt && <><legend>{shortLine(question.text)}</legend><LegendText text={question.text} /></>}
@@ -1665,7 +1729,6 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
 
   if (history) {
     const answer = historyAnswer(ask, t, models);
-    const sentBackNote = ask.handoff?.note?.trim();
     const at = closedAt(ask);
     /* A Claude Code agent's own plan shows in Details as it was approved or
        sent back, and its row, like a question's, reads the plan's first line
@@ -1761,8 +1824,16 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
     const rowGrant = errorMessage === null && ask.kind === 'permission' && headings.grant ? ask.grant : null;
     const grantLine = rowGrant ? grantQuestion(rowGrant, t, otherPaths) : null;
     const rowLabel = rowGrant && lonePath(rowGrant) !== null ? nodeText(grantLine) : undefined;
-    const rowText: ReactNode = errorMessage ?? grantLine ?? repositoryLine ?? antonHeading ?? oneLine(hookLine ?? detailsText ?? asked ?? summary);
-    const rowTitle = errorMessage ?? (ask.kind === 'permission' && headings.grant ? undefined
+    /* A Send back's redo, kept as a Start until its agent runs, says in
+       Cowork's words what happens next, from the agent's name and the note
+       the user sent it back with. It never shows the hand-off's summary,
+       whose words and page ids are the agent's; Details keeps it whole. */
+    const sentBackRow = Boolean(handoff?.sent_back) && proposalShown;
+    const redoAgent = sentBackRow && proposal ? t('writers.' + proposal.proposal.flow_agent, { ns: 'factoryLibrary' }) : null;
+    const sentBackLine = redoAgent === null ? null : sentBackNote ? t('handoff.sentBackLine', { agent: redoAgent, note: sentBackNote })
+      : t('handoff.sentBackLineNoNote', { agent: redoAgent });
+    const rowText: ReactNode = errorMessage ?? sentBackLine ?? grantLine ?? repositoryLine ?? antonHeading ?? oneLine(hookLine ?? detailsText ?? asked ?? summary);
+    const rowTitle = errorMessage ?? sentBackLine ?? (ask.kind === 'permission' && headings.grant ? undefined
       : repositoryLine ?? antonHeading ?? oneLineText(hookLine ?? detailsText ?? asked ?? summary));
     /* An error's Details opens where its failure and Retry show: a Start's
        on the Before tab, and an answer's beside the answer. */
@@ -1849,7 +1920,8 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
        row that says why the answers are off, show in place of a Claude Code
        plan's input state. */
     const rowNote = errorMessage !== null ? null : startOff ? <StartOffNote />
-      : status !== 'open' ? <span className="factory-ask-row__state">{t(terminalInDetails ? 'asks.rows.terminalTab' : 'asks.states.' + status)}</span>
+      /* A redo waits on its Start, so it shows no state, such as its closed sign-off's Answered. */
+      : status !== 'open' && !sentBackRow ? <span className="factory-ask-row__state">{t(terminalInDetails ? 'asks.rows.terminalTab' : 'asks.states.' + status)}</span>
       : sandboxNote ? <Tooltip content={sandboxNote} side="top" align="start" className="break-words">
         <span id={rowNoteId} className="factory-ask-row__note">{sandboxNote}</span></Tooltip>
       : heldLine ? null : planInputState;
@@ -1877,12 +1949,13 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
       {heldLine}
       {!detailsOpen && <AskRowRefusal ask={ask} />}
     </div> : <>
-      <AskRow tone={errorMessage !== null ? 'error' : 'ask'} icon={<AskRowIcon kind={ask.kind} tone={errorMessage !== null ? 'error' : 'ask'} pageQuestion={pageQuestion} />}
+      <AskRow tone={errorMessage !== null ? 'error' : 'ask'}
+        icon={<AskRowIcon kind={ask.kind} tone={errorMessage !== null ? 'error' : 'ask'} pageQuestion={pageQuestion} sentBack={sentBackRow} />}
         kind={rowKind} text={rowText} label={rowLabel} title={rowTitle} description={estimate} note={<>{tag && <AutoTag kind={tag} />}{rowNote}</>}
         reason={errorMessage === null ? repositoryReason ?? undefined : undefined}
         supplement={heldLine || autoHold ? <>{heldLine}{autoHold}</> : undefined} onDetails={repositoryAdd ? undefined : openDetails} rowRef={rowElement} onKeyDown={rowKey}
         data={{ ...cardIdentity, 'data-factory-ask-kind': ask.kind, 'data-plan-row': ask.kind === 'plan_review' || estimate ? '' : undefined,
-          'data-tagged': tag ? '' : undefined }}
+          'data-tagged': tag ? '' : undefined, 'data-sent-back': sentBackRow ? '' : undefined }}
         live={<div ref={liveRegion} role="status" aria-live="polite" className="sr-only" />}>
         {buttons}
       </AskRow>
@@ -1945,8 +2018,12 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
      line, since any agent on the work item may ask and nothing else on the
      card names it. Neither card folds, and their line is plain text. */
   const cardClass = linear ? 'factory-ask factory-ask--linear' : draftPr ? 'factory-ask factory-ask--draft-pr' : anton && !open ? 'factory-ask factory-ask--closed'
-    : planLive || planOpenText ? 'factory-ask factory-ask--plan' : 'factory-ask';
+    : planLive || planOpenText ? 'factory-ask factory-ask--plan' : compact ? 'factory-ask factory-ask--compact'
+    : ask.kind === 'permission' ? 'factory-ask factory-ask--permission' : 'factory-ask';
   const textUnder = headings.handoffText ?? headings.questionText;
+  /* Who a compact card names: the agent as the line names it, else its kind
+     where the row is known. A card that knows no agent names the question. */
+  const compactAsker = compact ? agent || (agentRow && agentTitle(t, agentRow)) || ask.agent_name : null;
   return (<>
     <div role="presentation" className="contents"
       onFocus={event => { if (event.target === cardElement.current) setFolded(false); }}
@@ -1963,6 +2040,12 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
               <PlanLineWait openedAt={ask.opened_at} />
             </div> : <p className="factory-ask__line">{asker}</p>}
           </TaggedLine> : (draftPr || linear) ? (linear || status !== 'open' || tag) && <TaggedLine kind={tag}><p className="factory-ask__line">{line}</p></TaggedLine>
+            /* A compact card names who asks, with its wait at the right, in
+               place of the line that folds the card. */
+            : compact ? <TaggedLine kind={tag}><p className="factory-ask__compact-head">
+              <MessageCircle aria-hidden size={13} strokeWidth={1.8} />
+              <span>{compactAsker ? t('asks.compact.asks', { agent: compactAsker }) : kind}</span><PlanLineWait openedAt={ask.opened_at} />
+            </p></TaggedLine>
             : <TaggedLine kind={tag}><button type="button" ref={summaryButton} aria-expanded={!folded} onClick={() => {
               if (planLive && !folded) focusPlanCard.current = true;
               setFolded(!folded);

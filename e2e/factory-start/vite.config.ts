@@ -18,7 +18,8 @@ export default defineConfig({
     outDir: path.resolve(__dirname, '../../node_modules/.cache/factory-start'),
     emptyOutDir: true,
     rollupOptions: {
-      input: [path.join(renderer, 'factory-workspace-fixture.html'), path.join(renderer, 'coordinator-panel-fixture.html')],
+      input: [path.join(renderer, 'factory-workspace-fixture.html'), path.join(renderer, 'coordinator-panel-fixture.html'),
+        path.join(renderer, 'visual-fixtures/factory-work-items.html')],
       // Each fixture's desktop-bridge stand-in must run before platform/host reads it,
       // and without this a shared chunk can run first.
       output: { strictExecutionOrder: true },

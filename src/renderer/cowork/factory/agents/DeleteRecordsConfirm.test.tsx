@@ -39,8 +39,7 @@ describe("Delete records…'s confirm", () => {
       + 'A running agent asks you to stop it first.');
     expect(note).toBeVisible();
     // ConfirmModal's own note, as Delete all's confirm and the D-Delete board draw it: muted, 12px under the message.
-    expect(note).toHaveClass('s-body');
-    expect(note.style.color).toBe('var(--ink-3)');
+    expect(note).toHaveClass('s-body', 'text-ink-3');
     expect(dialog.getByRole('button', { name: 'Cancel' })).toBeEnabled();
     expect(remove).toBeEnabled();
     expect(dialog.queryByRole('textbox')).toBeNull();

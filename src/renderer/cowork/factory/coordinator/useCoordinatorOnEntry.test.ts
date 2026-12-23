@@ -6,10 +6,8 @@ const host = vi.hoisted(() => ({
   launch: vi.fn(), resumeStopped: vi.fn(), supportsHostedClaude: vi.fn(), agents: vi.fn(), logCoordinatorBring: vi.fn(),
 }));
 const account = vi.hoisted(() => ({ signedOut: false }));
-/* Desktop main's saved workspace, which the restore reads at launch. */
-const workspaceHost = vi.hoisted(() => ({ read: vi.fn(), save: vi.fn(), captureClose: vi.fn(), onClosePane: vi.fn() }));
 vi.mock('../../../platform/host', async importOriginal => ({
-  ...await importOriginal<typeof import('../../../platform/host')>(), factoryLaunch: host, factoryWorkspace: workspaceHost,
+  ...await importOriginal<typeof import('../../../platform/host')>(), factoryLaunch: host,
 }));
 vi.mock('../account/useFactoryAccount', async importOriginal => ({
   ...await importOriginal<typeof import('../account/useFactoryAccount')>(), useFactorySignedOut: () => account.signedOut,
@@ -24,9 +22,6 @@ import { storeComposerPick } from './composerPick';
 import { readCoordinator, startCoordinator } from './coordinatorApi';
 import { heldCoordinatorStart, releaseCoordinatorStart } from './heldStart';
 import { useCoordinatorOnEntry, type CoordinatorOnEntryOptions } from './useCoordinatorOnEntry';
-import { savedWorkspace, type SavedWorkspace } from '../../../../shared/factory-workspace';
-import { useWorkspacePanes } from '../workspace/useWorkspacePanes';
-import { useWorkspaceRestore } from '../workspace/useWorkspaceRestore';
 
 const STORE = 'alice-store';
 const ALPHA = 'a0000000-0000-4000-8000-000000000001';
@@ -45,9 +40,8 @@ function coordinator(state: FactoryCoordinatorSession['state'], more: Partial<Fa
 let reads: Record<string, { coordinator: FactoryCoordinatorSession | null; lifecycle?: CoordinatorLifecycle | null }>;
 
 function render(initial: Partial<CoordinatorOnEntryOptions> = {}) {
-  const open = vi.fn();
   const base: CoordinatorOnEntryOptions = {
-    storeKey: STORE, ready: false, projectId: ALPHA, catalog: {}, route: { kind: 'welcome' }, open, restoredPlace: false,
+    storeKey: STORE, ready: false, projectId: ALPHA, catalog: {},
   };
   const hook = renderHook((options: CoordinatorOnEntryOptions) => useCoordinatorOnEntry(options), { initialProps: { ...base, ...initial } });
   let current = { ...base, ...initial };
@@ -55,7 +49,7 @@ function render(initial: Partial<CoordinatorOnEntryOptions> = {}) {
     current = { ...current, ...next };
     hook.rerender(current);
   };
-  return { open, update, hook };
+  return { update };
 }
 /* Lets the reads and the bring run to their end. */
 const settle = () => act(() => new Promise<void>(resolve => { setTimeout(resolve, 0); }));
@@ -88,7 +82,6 @@ beforeEach(() => {
   host.agents.mockResolvedValue([]);
   host.launch.mockResolvedValue({ ok: true, agent: { sessionId: 's1', workItemId: null } });
   host.resumeStopped.mockResolvedValue({ ok: true });
-  workspaceHost.save.mockResolvedValue(undefined);
   vi.mocked(readStartPrefill).mockRejectedValue(new TypeError('Failed to fetch'));
   vi.mocked(startCoordinator).mockResolvedValue(started);
   reads = {};
@@ -99,12 +92,11 @@ beforeEach(() => {
 });
 
 describe('entering Factory', () => {
-  it('opens the project’s Coordinator page and starts its coordinator once', async () => {
-    const { open, update } = render();
+  it('starts the project’s coordinator once', async () => {
+    const { update } = render();
     await settle();
     expect(readCoordinator).not.toHaveBeenCalled();
     update({ ready: true });
-    expect(open).toHaveBeenCalledExactlyOnceWith({ kind: 'coordinator', projectId: ALPHA });
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(startCoordinator).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ project_id: ALPHA }));
     /* A render again, the window's focus or a new project on screen with no pick brings nothing more. */
@@ -113,16 +105,14 @@ describe('entering Factory', () => {
     update({ projectId: BETA });
     await settle();
     expect(readCoordinator).toHaveBeenCalledOnce();
-    expect(open).toHaveBeenCalledOnce();
   });
 
   it('waits for a project, then brings that one', async () => {
-    const { open, update } = render({ ready: true, projectId: null });
+    const { update } = render({ ready: true, projectId: null });
     await settle();
     expect(readCoordinator).not.toHaveBeenCalled();
     update({ projectId: BETA });
     await waitFor(() => expect(startCoordinator).toHaveBeenCalledOnce());
-    expect(open).toHaveBeenCalledExactlyOnceWith({ kind: 'coordinator', projectId: BETA });
     expect(readCoordinator).toHaveBeenCalledExactlyOnceWith(BETA, expect.any(AbortSignal));
   });
 
@@ -135,83 +125,14 @@ describe('entering Factory', () => {
     await waitFor(() => expect(readCoordinator).toHaveBeenCalledTimes(2));
   });
 
-  it('leaves the page alone when the pane already shows it', async () => {
-    const { open } = render({ ready: true, route: { kind: 'coordinator', projectId: ALPHA } });
-    await waitFor(() => expect(startCoordinator).toHaveBeenCalledOnce());
-    expect(open).not.toHaveBeenCalled();
-  });
-
-  it('brings the coordinator but leaves the place a notification opened', async () => {
-    const { open, update, hook } = render();
-    hook.result.current.arriveWithDestination();
-    update({ ready: true, route: { kind: 'workItem', id: 'w1' } });
-    await waitFor(() => expect(startCoordinator).toHaveBeenCalledOnce());
-    expect(open).not.toHaveBeenCalled();
-    /* The next entry opens the page again. */
-    update({ ready: false });
-    update({ ready: true });
-    expect(open).toHaveBeenCalledExactlyOnceWith({ kind: 'coordinator', projectId: ALPHA });
-  });
-
-  /* The notification's own entry never came while Factory was signed out,
-     so the entry after the sign-in opens the page. */
-  it('opens the page on the entry after a notification clicked while signed out', async () => {
-    account.signedOut = true;
-    const { open, update, hook } = render();
-    hook.result.current.arriveWithDestination();
-    update({ ready: true, route: { kind: 'workItem', id: 'w1' } });
-    await settle();
-    expect(open).not.toHaveBeenCalled();
-    account.signedOut = false;
-    update({ ready: true });
-    expect(open).toHaveBeenCalledExactlyOnceWith({ kind: 'coordinator', projectId: ALPHA });
-    await waitFor(() => expect(startCoordinator).toHaveBeenCalledOnce());
-  });
-
-  /* A sign-out before the entry came leaves the notification's place with
-     no entry of its own, so the entry after the sign-in opens the page. */
-  it('opens the page on the entry after a sign-out that came between a notification and its entry', async () => {
-    const { open, update, hook } = render();
-    hook.result.current.arriveWithDestination();
-    account.signedOut = true;
-    update({ route: { kind: 'workItem', id: 'w1' } });
-    account.signedOut = false;
-    update({ ready: true });
-    expect(open).toHaveBeenCalledExactlyOnceWith({ kind: 'coordinator', projectId: ALPHA });
-    await waitFor(() => expect(startCoordinator).toHaveBeenCalledOnce());
-  });
-
-  /* An entry with no project to bring leaves the notification's place unused,
-     so the entry after it opens the page. */
-  it('opens the page on the entry after one that had no project', async () => {
-    const { open, update, hook } = render({ projectId: null });
-    hook.result.current.arriveWithDestination();
-    update({ ready: true });
-    await settle();
-    update({ ready: false, projectId: ALPHA });
-    update({ ready: true });
-    expect(open).toHaveBeenCalledExactlyOnceWith({ kind: 'coordinator', projectId: ALPHA });
-  });
-
-  /* A notification clicked while Factory is on screen makes no entry, so the next entry opens the page. */
-  it('opens the page on the next entry after a notification clicked inside Factory', async () => {
-    const { open, update, hook } = render({ ready: true });
-    await waitFor(() => expect(startCoordinator).toHaveBeenCalledOnce());
-    hook.result.current.arriveWithDestination();
-    update({ ready: false });
-    update({ ready: true });
-    expect(open).toHaveBeenCalledTimes(2);
-  });
-
   it.each([
     ['while Factory is signed out', () => { account.signedOut = true; }],
     ['in a shell that runs no Claude Code tab', () => { host.supportsHostedClaude.mockReturnValue(false); }],
   ])('does nothing %s', async (_label, arrange) => {
     arrange();
-    const { open } = render({ ready: true });
+    render({ ready: true });
     pickFactoryProject(STORE, BETA);
     await settle();
-    expect(open).not.toHaveBeenCalled();
     expect(readCoordinator).not.toHaveBeenCalled();
   });
 
@@ -235,14 +156,13 @@ describe('entering Factory', () => {
         stage: 'review' as const, stopped_at: null, note: null } };
     }],
     ['a read that failed', 'read_failed', () => { vi.mocked(readCoordinator).mockRejectedValue(new Error('offline')); }],
-  ])('opens the page and brings nothing for %s', async (_label, bring, arrange) => {
+  ])('brings nothing for %s', async (_label, bring, arrange) => {
     arrange();
     const unhandled = unhandledRejections();
-    const { open } = render({ ready: true });
+    render({ ready: true });
     await waitFor(() => expect(host.logCoordinatorBring).toHaveBeenCalledExactlyOnceWith({ trigger: 'entry', projectId: ALPHA, bring }));
     await settle();
     expect(readCoordinator).toHaveBeenCalledOnce();
-    expect(open).toHaveBeenCalledExactlyOnceWith({ kind: 'coordinator', projectId: ALPHA });
     expect(host.resumeStopped).not.toHaveBeenCalled();
     expect(startCoordinator).not.toHaveBeenCalled();
     expect(host.launch).not.toHaveBeenCalled();
@@ -268,78 +188,20 @@ describe('entering Factory', () => {
   });
 });
 
-/* The window as App.jsx wires it: the panes, the restore of the saved layout,
-   and the entry once the restore and the Inbox's first snapshot answered. */
-function mountWindow(layout: SavedWorkspace | null) {
-  workspaceHost.read.mockResolvedValue({ scope: STORE, layout });
-  return renderHook(({ inFactory }: { inFactory: boolean }) => {
-    const panes = useWorkspacePanes(STORE);
-    const restore = useWorkspaceRestore({ enabled: true, scopeKey: STORE, layout: panes.layout, replaceLayout: panes.replaceLayout });
-    useCoordinatorOnEntry({
-      storeKey: STORE, ready: inFactory && restore.ready, projectId: ALPHA, catalog: {}, route: panes.route, open: panes.open,
-      restoredPlace: restore.restoredPlace,
-    });
-    return { panes, restore };
-  }, { initialProps: { inFactory: true } });
-}
-const restored = (right: SavedWorkspace['panes'][number]['history'][number]) => savedWorkspace({
-  panes: [{ history: [{ kind: 'workItem', id: 'w1' }], index: 0 }, { history: [right], index: 0 }], activePane: 1, splitFraction: .5,
-});
-
-describe('entering Factory after a relaunch', () => {
-  it('brings the coordinator and keeps the page the restore brought back in the right pane', async () => {
-    const { result } = mountWindow(restored({ kind: 'page', id: 'page-1' }));
-    await waitFor(() => expect(startCoordinator).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ project_id: ALPHA })));
-    expect(result.current.panes.route).toEqual({ kind: 'page', id: 'page-1' });
-    expect(result.current.panes.layout.panes.map(pane => pane.history)).toEqual([[{ kind: 'workItem', id: 'w1' }], [{ kind: 'page', id: 'page-1' }]]);
-  });
-
-  it('opens the Coordinator page on the next entry, after the user left Factory', async () => {
-    const { result, rerender } = mountWindow(restored({ kind: 'page', id: 'page-1' }));
-    await waitFor(() => expect(startCoordinator).toHaveBeenCalledOnce());
-    rerender({ inFactory: false });
-    rerender({ inFactory: true });
-    expect(result.current.panes.route).toEqual({ kind: 'coordinator', projectId: ALPHA });
-  });
-
-  it('opens the Coordinator page on a fresh start, with no saved layout', async () => {
-    const { result } = mountWindow(null);
-    await waitFor(() => expect(result.current.panes.route).toEqual({ kind: 'coordinator', projectId: ALPHA }));
-    await waitFor(() => expect(startCoordinator).toHaveBeenCalledOnce());
-  });
-
-  it('opens the Coordinator page over a saved layout that shows only the welcome', async () => {
-    const { result } = mountWindow(savedWorkspace({ panes: [{ history: [{ kind: 'welcome' }], index: 0 }], activePane: 0, splitFraction: .5 }));
-    await waitFor(() => expect(result.current.restore.restoredPanes).toBe(1));
-    await waitFor(() => expect(result.current.panes.route).toEqual({ kind: 'coordinator', projectId: ALPHA }));
-  });
-});
-
 describe('picking a project', () => {
-  it('brings the picked project’s coordinator and opens its page', async () => {
-    const { open } = render({ ready: true, route: { kind: 'coordinator', projectId: ALPHA } });
+  it('brings the picked project’s coordinator', async () => {
+    render({ ready: true });
     await waitFor(() => expect(startCoordinator).toHaveBeenCalledOnce());
     act(() => pickFactoryProject(STORE, BETA));
-    expect(open).toHaveBeenCalledExactlyOnceWith({ kind: 'coordinator', projectId: BETA });
     await waitFor(() => expect(startCoordinator).toHaveBeenCalledTimes(2));
     expect(startCoordinator).toHaveBeenLastCalledWith(expect.objectContaining({ project_id: BETA }));
   });
 
-  it.each(['welcome', 'start'] as const)('brings the picked project’s coordinator but keeps the %s Start box on screen', async kind => {
-    const { open } = render({ ready: true, route: { kind } });
-    await waitFor(() => expect(startCoordinator).toHaveBeenCalledOnce());
-    open.mockClear();
-    act(() => pickFactoryProject(STORE, BETA));
-    await waitFor(() => expect(startCoordinator).toHaveBeenCalledTimes(2));
-    expect(open).not.toHaveBeenCalled();
-  });
-
   it('brings nothing for a pick that followed the work on screen to its project', async () => {
-    const { open } = render({ ready: true, route: { kind: 'coordinator', projectId: ALPHA } });
+    render({ ready: true });
     await waitFor(() => expect(startCoordinator).toHaveBeenCalledOnce());
     act(() => pickFactoryProject(STORE, BETA, { source: 'follow' }));
     await settle();
-    expect(open).not.toHaveBeenCalled();
     expect(readCoordinator).toHaveBeenCalledOnce();
     expect(startCoordinator).toHaveBeenCalledOnce();
   });
@@ -358,7 +220,7 @@ describe('picking a project', () => {
       if (projectId === ALPHA) await new Promise<void>(resolve => { answerAlpha = resolve; });
       return { project_id: projectId, name: 'coord', coordinator: null, replies: [], started: [] };
     });
-    render({ ready: true, route: { kind: 'coordinator', projectId: ALPHA } });
+    render({ ready: true });
     await waitFor(() => expect(readCoordinator).toHaveBeenCalledOnce());
     act(() => pickFactoryProject(STORE, BETA));
     await waitFor(() => expect(startCoordinator).toHaveBeenCalledOnce());
@@ -377,7 +239,7 @@ describe('picking a project again', () => {
       if (answers.length < 2) await new Promise<void>(resolve => { answers.push(resolve); });
       return { project_id: projectId, name: 'coord', coordinator: null, replies: [], started: [] };
     });
-    render({ ready: true, route: { kind: 'coordinator', projectId: ALPHA } });
+    render({ ready: true });
     await waitFor(() => expect(answers).toHaveLength(1));
     act(() => pickFactoryProject(STORE, BETA));
     await waitFor(() => expect(answers).toHaveLength(2));
@@ -393,7 +255,7 @@ describe('picking a project again', () => {
       await new Promise<void>(resolve => { answerStart = resolve; });
       return started;
     });
-    render({ ready: true, route: { kind: 'coordinator', projectId: ALPHA } });
+    render({ ready: true });
     await waitFor(() => expect(startCoordinator).toHaveBeenCalledOnce());
     vi.mocked(startCoordinator).mockResolvedValue(started);
     reads[BETA] = { coordinator: coordinator('working') };
@@ -406,11 +268,10 @@ describe('picking a project again', () => {
 });
 
 describe('the payer of a start with no click', () => {
-  it('starts nothing on the user’s own sign-in, and opens the page with its start card', async () => {
+  it('starts nothing on the user’s own sign-in, whose start card waits on the Coordinator page', async () => {
     cardGoesOn(ALPHA, 'own_login');
-    const { open } = render({ ready: true });
+    render({ ready: true });
     await waitFor(() => expect(host.logCoordinatorBring).toHaveBeenCalledExactlyOnceWith({ trigger: 'entry', projectId: ALPHA, bring: 'own_sign_in' }));
-    expect(open).toHaveBeenCalledExactlyOnceWith({ kind: 'coordinator', projectId: ALPHA });
     expect(startCoordinator).not.toHaveBeenCalled();
     expect(host.launch).not.toHaveBeenCalled();
   });
@@ -443,21 +304,20 @@ describe('the payer of a start with no click', () => {
 
 describe('a launch warning', () => {
   /* The entry acknowledges no warning: the go waits held for the page's
-     Start anyway, which the open page shows. */
+     Start anyway. */
   it('holds the go for the page’s Start anyway', async () => {
     const warning = { code: 'claude_below_2_1_337', level: 'warning', detail: { version: '2.1.283' } } as const;
     host.launch.mockResolvedValue({ ok: false, refusal: { code: 'checks', checks: [warning] } });
-    const { open } = render({ ready: true });
+    render({ ready: true });
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(host.launch).toHaveBeenCalledExactlyOnceWith('coordinator-ask', undefined, { checkContext: { projectId: ALPHA, flowAgent: 'coordinator' } });
-    expect(open).toHaveBeenCalledExactlyOnceWith({ kind: 'coordinator', projectId: ALPHA });
     expect(heldCoordinatorStart(ALPHA)).toEqual({ askId: 'coordinator-ask', pick: expect.objectContaining({ launch_mode: 'mindshub' }) });
   });
 });
 
 describe('the bring’s desktop.log line', () => {
   it('names the entry or the pick that made it', async () => {
-    const { update } = render({ ready: true, route: { kind: 'coordinator', projectId: ALPHA } });
+    const { update } = render({ ready: true });
     await waitFor(() => expect(host.logCoordinatorBring).toHaveBeenCalledExactlyOnceWith({ trigger: 'entry', projectId: ALPHA, bring: 'start' }));
     reads[BETA] = { coordinator: coordinator('working') };
     act(() => pickFactoryProject(STORE, BETA));

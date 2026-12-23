@@ -59,7 +59,9 @@ import {
 import i18n, { useTranslation } from '../../lib/i18n';
 import { useRequestedSkill } from '../factory/skills/skillsLibraryRequest';
 import { useSkillLayers } from '../factory/skills/useSkillLayers';
-import { useSkillDependenciesSupported } from '../factory/skills/skillDependencies';
+import { SKILL_DEPENDENCIES_MARKER, SKILL_STAGE_STEPS_MARKER } from '../../../shared/factory-contract';
+import { servesFactoryApiMarker } from '../factory/factoryVersion';
+import { useFactoryVersion } from '../factory/useFactoryVersion';
 import {
   replacedByManagedLabel, replacedByTeamLabels, replacedByYoursLabels, teamSkillClaimsFactoryName,
 } from '../factory/skills/skillLayerLabels';
@@ -177,7 +179,7 @@ function SkillTile() {
   return (
     <span
       aria-hidden="true"
-      className="inline-grid h-6 w-6 shrink-0 place-items-center rounded-[6px] border border-solid border-line bg-surface-2 font-mono text-[12px] font-semibold text-ink-3"
+      className="inline-grid h-6 w-6 shrink-0 place-items-center rounded-md border border-solid border-line bg-surface-2 font-mono text-sm font-semibold text-ink-3"
     >{Ico.cube(12)}</span>
   );
 }
@@ -429,7 +431,7 @@ function BuiltinSection({ count, open, onToggle, children }) {
           aria-expanded={open}
           aria-controls={open ? listId : undefined}
           onClick={onToggle}
-          className="inline-flex min-w-0 cursor-pointer items-center gap-2 rounded-[6px] border-0 bg-transparent p-0 font-body text-base font-semibold text-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
+          className="inline-flex min-w-0 cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent p-0 font-body text-base font-semibold text-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
         >
           <span className="inline-flex text-ink-4" aria-hidden="true">{Ico.cube(14)}</span>
           <span>{t('skillDetail.builtIn')}</span>
@@ -505,10 +507,10 @@ function UploadSkillModal({ open, onClose, onSaved, onError, canShare = false })
             {file ? (
               <>
                 <span className="text-accent">{Ico.upload(32)}</span>
-                <span className="text-[13.5px] font-[family-name:var(--font-body)] text-ink-2 font-medium">
+                <span className="text-base font-[family-name:var(--font-body)] text-ink-2 font-medium">
                   {file.name}
                 </span>
-                <span className="text-[12px] font-[family-name:var(--font-body)] text-ink-4">
+                <span className="text-sm font-[family-name:var(--font-body)] text-ink-4">
                   {t('skills.upload.sizeKb', { size: (file.size / 1024).toFixed(1) })}
                 </span>
                 <Button
@@ -521,7 +523,7 @@ function UploadSkillModal({ open, onClose, onSaved, onError, canShare = false })
             ) : (
               <>
                 <span className="text-ink-4">{Ico.upload(32)}</span>
-                <span className="text-[13.5px] font-[family-name:var(--font-body)] text-ink-3">
+                <span className="text-base font-[family-name:var(--font-body)] text-ink-3">
                   {t('skills.upload.dropHint')}
                 </span>
               </>
@@ -536,9 +538,9 @@ function UploadSkillModal({ open, onClose, onSaved, onError, canShare = false })
           </div>
 
           {/* File requirements */}
-          <div className="text-[12px] leading-[16px] text-ink-3 font-[family-name:var(--font-body)]">
+          <div className="text-sm leading-[16px] text-ink-3 font-[family-name:var(--font-body)]">
             <div className="font-medium mb-1">{t('skills.upload.requirements')}</div>
-            <ul className="m-0 pl-[18px]">
+            <ul className="m-0 pl-5">
               <li>{t('skills.upload.requirementMd')}</li>
               <li>{t('skills.upload.requirementZip')}</li>
             </ul>
@@ -620,7 +622,9 @@ function SkillsPage({ onCreateWithCowork, onTryInChat, factoryEnabled = false, p
      answers `unavailable` on a sidecar without this build's Factory API.
      Until it is ready, `layers` is null and every row looks as before. */
   const { load: layersLoad, reload: reloadLayers } = useSkillLayers({ projectId: null, enabled: !host.isWeb });
-  const factoryReferences = useSkillDependenciesSupported(factoryEnabled && !host.isWeb);
+  const { result: factoryVersion } = useFactoryVersion({ enabled: factoryEnabled && !host.isWeb });
+  const factoryReferences = servesFactoryApiMarker(factoryVersion, SKILL_DEPENDENCIES_MARKER);
+  const supportsStageSteps = servesFactoryApiMarker(factoryVersion, SKILL_STAGE_STEPS_MARKER);
   const layers = layersLoad.status === 'ready' ? layersLoad.layers : null;
   /* The team sources bound to Factory's picked Project. Web never reads
      them, and a sidecar without the team skill folders marker answers
@@ -1220,7 +1224,7 @@ function SkillsPage({ onCreateWithCowork, onTryInChat, factoryEnabled = false, p
   };
 
   return (
-    <div className="scroll-clean flex-1 overflow-y-auto pb-10">
+    <div className="scroll-clean titlebar-fade titlebar-fade--page flex-1 overflow-y-auto pb-10">
       {selected ? (
         // ── Detail view ────────────────────────────────────────────────────
         <>
@@ -1252,7 +1256,7 @@ function SkillsPage({ onCreateWithCowork, onTryInChat, factoryEnabled = false, p
                   </Button>
                 )}
                 {editsSelected && (
-                  <Button ref={editButtonRef} variant="default" onClick={() => startEdit(selected)} aria-label={t('skills.editNamed', { name: selected.label })} title={t('skills.menu.edit')}>
+                  <Button ref={editButtonRef} variant="default" onClick={() => startEdit(selected)} aria-label={t('skills.editNamed', { name: selected.label })}>
                     {Ico.edit(14)}
                     {t('skills.menu.edit')}
                   </Button>
@@ -1265,18 +1269,18 @@ function SkillsPage({ onCreateWithCowork, onTryInChat, factoryEnabled = false, p
               <div className="flex flex-col gap-2 empty:hidden">
                 {!orgSharingOn && <SharedResourceAttribution resource={selected} />}
                 {orgSharingOn && !canEditSkill(selected) && !selected.isBuiltin && !canAdaptSkill(selected) && (
-                  <p className="m-0 text-[12px] text-ink-3" role="note">
+                  <p className="m-0 text-sm text-ink-3" role="note">
                     {selectedSharedBy ? t('skills.sharedByPrefix', { email: selectedSharedBy }) : ''}
                     {readOnlyOrgNote(selected)}
                   </p>
                 )}
                 {!orgSharingOn && !canUseSharedResource(selected, 'canEdit') && !canAdaptSkill(selected) && (
-                  <p className="m-0 text-[12px] text-ink-3" role="note">
+                  <p className="m-0 text-sm text-ink-3" role="note">
                     {readOnlyNote(selected)}
                   </p>
                 )}
                 {!orgSharingOn && isOwnSharedSkill(selected) && (
-                  <p className="m-0 text-[12px] text-ink-3" role="note">
+                  <p className="m-0 text-sm text-ink-3" role="note">
                     {t('skillModal.ownSharedChangeNote')}
                   </p>
                 )}
@@ -1434,6 +1438,7 @@ function SkillsPage({ onCreateWithCowork, onTryInChat, factoryEnabled = false, p
         adapt={adaptForm}
         adaptTeamItemId={adaptTeamItemId}
         factoryReferences={factoryReferences}
+        supportsStageSteps={supportsStageSteps}
         // A saved adapt moves focus itself, to the Edit button above.
         finalFocus={() => focusEditFor.current === null}
         projects={projects}

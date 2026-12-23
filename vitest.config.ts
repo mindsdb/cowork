@@ -52,7 +52,7 @@ export default defineConfig({
         // keeps a broken deploy from overwriting a browser's saved style.
         'src/renderer/lib/skins.ts': { statements: 91, branches: 97 },
         // The style lock's hold on the corner and phone top-bar buttons.
-        'src/renderer/cowork/lib/displayToggle.js': { statements: 100, branches: 100 },
+        'src/renderer/cowork/lib/displayToggle.ts': { statements: 100, branches: 100 },
         'src/main/server-process.ts': { statements: 60, branches: 45 },
         // The sign-out sequence and the sidecar restart it no longer waits for.
         // Pinned for the same reason as the entries above: the ordering has no
@@ -72,7 +72,7 @@ export default defineConfig({
         // What a comparison treats as the same question, a finished turn and a
         // continued side's cut-off. A wrong answer here reads as a plausible
         // screen, so the tests that pin it stay pinned.
-        'src/renderer/cowork/lib/compareSides.js': { statements: 98, branches: 93 },
+        'src/renderer/cowork/lib/compareSides.ts': { statements: 98, branches: 93 },
         // The liveness decision and its store. Pinned for the same reason as the
         // entries above: these exist because a stale artifact card shipped, and
         // the value is entirely in the branch table that proves each fail-open

@@ -14,6 +14,13 @@
     "message": "消息"
   },
   "harnessMenu": {
+    "signedIn": "已登录",
+    "signedOut": "未登录",
+    "cannotCheck": "无法检查登录状态",
+    "signIn": "登录",
+    "checking": "正在检查登录状态…",
+    "signInFailed": "登录未完成。请重试。",
+    "signInTo": "登录 {harness}",
     "whoRuns": "由谁运行{agent}",
     "chatAgent": "此聊天",
     "claude": "Claude",
@@ -49,8 +56,8 @@
       "notesHelp": "从资料库页面发送笔记后收到回复。",
       "parts": "部分工作完成",
       "partsHelp": "当 Build 将工作拆分为多个部分时。",
-      "badge": "显示等待回应的请求数",
-      "badgeHelp": "规则卡片不会阻塞工作，因此不计入总数。",
+      "badge": "有请求等待你回应时显示圆点",
+      "badgeHelp": "规则卡片不会阻塞工作，因此不会显示圆点。",
       "loadFailed": "无法加载通知设置。",
       "saveFailed": "无法保存更改，请重试。"
     },
@@ -114,6 +121,8 @@
     "sentBackDraft": "{agent} 的草稿已退回",
     "sentBackWork": "{agent} 的工作已退回",
     "sentBackRow": "已退回",
+    "sentBackLine": "{agent} 将按你的备注重新启动：“{note}”",
+    "sentBackLineNoNote": "{agent} 将按相同的选择重新启动。",
     "startAgain": "重新启动 {agent}",
     "sentBack": {
       "group": "你的备注以及 {agent} 未启动的原因",
@@ -206,9 +215,7 @@
     },
     "approvedPickUnavailable": "当前模型或运行环境不支持已批准的设置。",
     "prefillUnavailable": "无法加载初始设置。",
-    "newDraft": "开始另一个工作项",
-    "proposalChanged": "启动请求已更改。请检查选项，然后再次点击“开始”。",
-    "title": "开始工作",
+    "title": "新建工作项",
     "description": "描述工作内容，或粘贴 Linear 或 GitHub 的议题链接",
     "placeholder": "修复不稳定的登录测试",
     "kind": "工作类型",
@@ -216,9 +223,10 @@
     "noKind": "由“规划”决定",
     "noKindName": "类型：由“规划”决定",
     "noKindLead": "未选择类型时，“规划”会在交接时提议一个类型，你可以在工作项页面上更改。",
+    "noKindShort": "由“规划”提议",
     "offReasons": {
-      "project": "选择一个项目以开始。",
-      "text": "描述工作内容以开始。"
+      "project": "选择一个项目以创建工作项。",
+      "text": "描述工作内容以创建工作项。"
     },
     "model": "模型",
     "effort": "推理强度",
@@ -234,11 +242,14 @@
     "projectReadFailedBody": "在 Cowork 读取这些仓库之前，开始按钮保持关闭。",
     "preparing": "正在准备",
     "start": "开始",
+    "create": "创建",
     "runsOn": "运行于",
     "retry": "重试",
-    "createFailed": "无法开始此工作项。请重试。",
-    "signedOut": "请登录 Cowork 以开始工作。",
+    "newDraft": "编写另一个工作项",
+    "createFailed": "无法创建此工作项。请重试。",
+    "signedOut": "请登录 Cowork 以创建工作项。",
     "answerFailed": "无法启动此智能体。请重试。",
+    "proposalChanged": "启动请求已更改。请检查选项，然后再次点击“开始”。",
     "kindLabels": {
       "feature": "功能",
       "small_fix": "小修复",
@@ -257,14 +268,14 @@
     "errors": {
       "projectUnavailable": "请选择可用的项目，然后重试。",
       "signIn": "请登录 Cowork，然后重试。",
-      "reopen": "请在 Cowork 窗口中重新打开工作启动表单，然后重试。",
+      "reopen": "请在 Cowork 窗口中重新打开“新建工作项”，然后重试。",
       "invalidInput": "请检查描述和项目的代码仓库设置，然后重试。",
       "existingItem": "此请求已关联到一个工作项。请从收件箱打开它。",
-      "updatePageNotFound": "此页面已不在资料库中。删除页面地址即可在没有该页面的情况下开始。",
-      "updatePageNotInText": "页面地址已不在文本中，智能体将在没有该页面的情况下开始。请把地址加回去，然后点击“开始”。",
+      "updatePageNotFound": "此页面已不在资料库中。删除页面地址即可在没有该页面的情况下创建工作项。",
+      "updatePageNotInText": "页面地址已不在文本中，智能体将在没有该页面的情况下开始。请把地址加回去，然后点击“创建”。",
       "notADraftTodo": "此待办事项已开始或已关闭。",
       "todoGone": "此待办事项已不存在。",
-      "modeChanged": "此框显示项目的模式后，该模式已更改，因此未启动任何内容。请检查模式，然后点击“开始”。"
+      "modeChanged": "此框显示项目的模式后，该模式已更改，因此未创建任何内容。请检查模式，然后点击“创建”。"
     },
     "prFixRefusals": {
       "pr_link_missing": "粘贴你的 PR 链接，即可使用“修复我的 PR”。",
@@ -282,38 +293,27 @@
       "invalid_argument": "无法保存此待办事项的笔记：资料库拒绝了该文本。"
     },
     "todo": {
-      "starts": "开始待办事项：{title}",
-      "drop": "不带此待办事项开始",
-      "open": "打开",
-      "noteUnreadable": "无法读取此待办事项的笔记。请重试。"
+      "noteUnreadable": "无法读取此待办事项的笔记。请重试。",
+      "modeChanged": "页面显示此待办事项的模式后，该模式已更改，因此未启动任何内容。请检查模式，然后点击“开始”。"
     },
     "editInSkills": "在“技能”中编辑",
     "forThisProject": "仅限此项目",
-    "coordinator": {
-      "starts": "“开始”还会启动 {project} 的协调者。",
-      "resumes": "“开始”还会恢复 {project} 的协调者。",
-      "missed": "{project} 的协调者没有启动。",
-      "openPage": "打开它的页面来启动它。",
-      "changed": "{project} 的协调者状态已更改。请查看“开始”的工具提示，然后点击“开始”。",
-      "unprepared": "未能将新工作告知 {project} 的协调者。仍可启动“规划”。",
-      "prepares": "{project} 的协调者会在“规划”启动之前准备新工作。",
-      "suggests": "{project} 的协调者建议使用这些选项。"
-    },
     "mode": {
       "menu": "此工作项的模式",
       "pill": "模式：{mode}",
       "foot": "你的选择会保留用于此项目。",
       "notes": {
-        "manual": "每个请求都会等你处理。",
+        "manual": "每个请求都需要你处理。",
         "auto": "Claude Code 的 auto 模式会决定它能决定的请求。Linear、GitHub 和 push 仍会等你处理。"
       }
-    }
+    },
+    "cloneBodyNamed": "{agent} 在本地副本中工作，而这台 Mac 上还没有以下仓库的副本：{repositories}。在克隆之前，开始按钮保持关闭。"
   },
   "trySample": {
     "title": "用示例试一试",
-    "body": "将公开仓库 mindsdb/factory-sample 克隆到 {folder}，为它创建一个示例项目，并在 Start 框中填入一个小修复。如果你在 github.com 上只有一个 GitHub 账户，示例项目也会获得该账户。在你点击 Start 之前不会开始任何工作。",
+    "body": "将公开仓库 mindsdb/factory-sample 克隆到 {folder}，为它创建一个示例项目，并在此框中填入一个小修复。如果你在 github.com 上只有一个 GitHub 账户，示例项目也会获得该账户。在你点击“创建”之前不会创建任何工作项。",
     "cloning": "正在将 mindsdb/factory-sample 克隆到 {folder}…",
-    "ready": "示例位于 {folder}，Start 框中已填入该项目上的一个小修复。准备好后点击 Start。",
+    "ready": "示例位于 {folder}，此框中已填入该项目上的一个小修复。准备好后点击“创建”。",
     "account": "Cowork 已将你的 GitHub 账户 {account} 添加到示例项目，项目中的智能体和任务会用它访问 GitHub。你可以在项目设置中更改该账户。",
     "failed": "无法准备示例。未创建任何项目。",
     "button": "试一试",
@@ -455,7 +455,7 @@
       }
     },
     "rows": {
-      "waiting": "{count, plural, other {# 项等待你处理}}",
+      "waiting": "{count, plural, other {# 项需要你处理}}",
       "order": "· 错误优先，其次是请求，最新的在前",
       "details": "详情",
       "startOff": "无法开始",
@@ -479,6 +479,10 @@
     "deny": "拒绝",
     "sendAnswer": "发送答复",
     "yourAnswer": "你的答复",
+    "compact": {
+      "asks": "{agent} 提问",
+      "typeSomething": "输入内容"
+    },
     "timeLeft": "剩余时间：{time}",
     "refused": "一个答复来自此窗口外部。Cowork 已拒绝该答复。",
     "planRefused": "此计划收到来自窗口外部的批准。Cowork 已拒绝，计划仍在等待你的决定。",
@@ -496,6 +500,7 @@
       "question": "问题",
       "plan_review": "计划批准",
       "next_agent": "下一个智能体",
+      "skill_stop": "步骤审批",
       "sign_off": "签核",
       "reaches_people": "会影响其他人",
       "repository_add": "仓库",
@@ -699,13 +704,18 @@
     },
     "autoTag": {
       "answers": "由 Auto 回答",
-      "waits": "等待你处理"
+      "waits": "需要你处理"
     },
     "kept": {
       "cut": {
         "restart": "你回答之前智能体已重启，因此不再等待。",
         "quit": "你回答之前智能体已被 Cowork 停止，因此不再等待。",
-        "timeout": "智能体在十分钟后不再等待。"
+        "timeout": "你回答之前，智能体已不再等待。"
+      },
+      "refusals": {
+        "agent_stopped": "此智能体已停止。请在它的聊天中发送一条消息以恢复它，然后重试。",
+        "folder_moved": "另一个智能体正在使用此智能体的文件夹。请打开此智能体的聊天以取回文件夹，然后重试。",
+        "queue_full": "此智能体的消息队列已满。请在队列有空位后重试。"
       },
       "heading": {
         "plan": "计划的批准被中断了",
@@ -791,7 +801,7 @@
     "zoomDiagramNamed": "放大示意图：{alt}",
     "actualSize": "实际大小",
     "needsWord": {
-      "open": "等待你的答复",
+      "open": "需要你处理",
       "answered": "已答复"
     }
   },
@@ -1106,11 +1116,14 @@
   "agent": {
     "position": "第 {position} 个智能体，共 {total} 个",
     "signOffStep": {
-      "open": "签核，等待你处理。打开签核。",
+      "open": "签核需要你处理。打开签核。",
       "signedOff": "已签核 {time}"
     },
     "continue": {
       "label": "继续 {agent}",
+      "skillHead": "你已于 {time} 批准此步骤。{agent} 仍处于空闲状态。",
+      "skillLine": "选择“继续”将让 {agent} 恢复当前阶段。",
+      "skillNotDue": "{agent} 已完成此步骤并继续运行。",
       "head": "你在 {time} 签核了，{agent} 还没有开始下一轮。",
       "line": "继续会向 {agent} 发送签核时发送的那一行，让它开始下一轮。",
       "button": "继续",
@@ -1153,7 +1166,6 @@
     "close": "关闭 {agent} 的页面",
     "running": "运行中",
     "exited": "已退出，代码 {code}",
-    "ended": "已结束",
     "restarting": "正在重启",
     "resume": "恢复",
     "resumeAgent": "恢复 {agent}",
@@ -1162,8 +1174,8 @@
     "trustHooksResume": "只有在 Codex 信任 Cowork 的钩子之后，它才会在每次 git push 和 GitHub 写入之前询问你。请在 Codex 中选择“Trust all and continue”，或在 /hooks 中信任它们，然后点击“恢复”。“恢复”会继续其对话。",
     "trustHooksNotListed": "Codex 的钩子已关闭或未加载：Codex 没有列出 Cowork 的任何钩子，因此无法在 git push 或 GitHub 写入之前询问你。请在 Codex 的 config.toml 中开启钩子，然后点击“启动”。Codex 打开时没有开始行。",
     "trustHooksNotListedResume": "Codex 的钩子已关闭或未加载：Codex 没有列出 Cowork 的任何钩子，因此无法在 git push 或 GitHub 写入之前询问你。请在 Codex 的 config.toml 中开启钩子，然后点击“恢复”。“恢复”会继续其对话。",
-    "trustHooksNoWriteAsks": "只有在 Codex 信任 Cowork 的钩子之后，它才会运行这些钩子。请在 Codex 中选择“Trust all and continue”，或在 /hooks 中信任它们，然后点击“启动”。Cowork 没有为此代理创建工作树，因此在这里 Codex 不会在 git push 或 GitHub 写入之前询问你。Codex 打开时没有开始行。",
-    "trustHooksNoWriteAsksResume": "只有在 Codex 信任 Cowork 的钩子之后，它才会运行这些钩子。请在 Codex 中选择“Trust all and continue”，或在 /hooks 中信任它们，然后点击“恢复”。Cowork 没有为此代理创建工作树，因此在这里 Codex 不会在 git push 或 GitHub 写入之前询问你。“恢复”会继续其对话。",
+    "trustHooksNoWriteAsks": "只有在 Codex 信任 Cowork 的钩子之后，它才会运行这些钩子。请在 Codex 中选择“Trust all and continue”，或在 /hooks 中信任它们，然后点击“启动”。Cowork 没有为此代理创建工作树，因此 Cowork 针对 git push 和 GitHub 写入的规则在这里不适用。哪些操作会询问你，由 Codex 的沙盒和你自己的 Codex 规则决定。Codex 打开时没有开始行。",
+    "trustHooksNoWriteAsksResume": "只有在 Codex 信任 Cowork 的钩子之后，它才会运行这些钩子。请在 Codex 中选择“Trust all and continue”，或在 /hooks 中信任它们，然后点击“恢复”。Cowork 没有为此代理创建工作树，因此 Cowork 针对 git push 和 GitHub 写入的规则在这里不适用。哪些操作会询问你，由 Codex 的沙盒和你自己的 Codex 规则决定。“恢复”会继续其对话。",
     "startAgainFailed": "无法启动此智能体。",
     "startAgainUntrusted": "Codex 尚未信任 Cowork 的钩子。请在 Codex 中信任它们，然后重试。",
     "startAgainNotListed": "Codex 的钩子仍处于关闭或未加载状态。请在 Codex 的 config.toml 中开启钩子，然后重试。",
@@ -1382,7 +1394,7 @@
       "spawn_failed": "{cli} 没有启动",
       "branch_missing": "Cowork 在这次启动前没有创建工作项的分支",
       "port_name_reserved": "项目的端口名称会替换代理所需的变量",
-      "permission_changed": "此卡片显示后，代码项目的权限模式已更改",
+      "permission_changed": "此卡片打开后，本次启动所用的权限设置已更改",
       "work_item_mode_changed": "此卡片显示后，工作项的模式已更改",
       "own_login_changed": "其运行环境现在位于 MindsHub 之外。点击“启动”即可运行",
       "sideload_unconfirmed": "它会在没有技能和 Cowork 工具的情况下启动，而这次启动没有显示原因。请点击“启动”以查看警告",
@@ -1392,22 +1404,20 @@
   },
   "workspace": {
     "inboxOptions": "收件箱选项",
-    "closeSplit": "关闭拆分视图",
-    "resizePanes": "调整窗格大小",
     "resizeTerminal": "调整终端大小",
     "workItem": "工作项",
     "agent": "智能体",
     "page": "资料库页面",
     "reconnecting": "正在重新连接 Cowork… 列表保留上次加载的内容。",
     "signIn": "登录",
-    "restored": "{count, plural, other {已恢复 # 个窗格。}}",
-    "restoredWithTerminals": "已恢复 {count, plural, other {# 个窗格}}和{terminals, plural, other {# 个终端}}。",
+    "restored": "{count, plural, other {已恢复 # 个标签页。}}",
+    "restoredWithTerminals": "已恢复 {count, plural, other {# 个标签页}}和{terminals, plural, other {# 个终端}}。",
     "restoredTerminals": "{count, plural, other {已恢复 # 个终端。}}",
     "gone": "{count, plural, other {由于对应项目已删除，已移除 # 个视图。}}",
     "layoutUnavailable": "无法读取或保存工作区布局。",
     "shortcuts": "收件箱 {inbox} · 智能体 {agents} · 资料库 {library} · 隐藏侧边栏 {sidebar}",
     "label": "Factory",
-    "startWork": "开始工作",
+    "new": "新建",
     "agents": "智能体",
     "coordinator": "协调员",
     "rowNotOnBuild": "{label}：此版本尚未提供",
@@ -1420,8 +1430,13 @@
     "backTo": "返回到",
     "history": "历史记录",
     "whereYouAre": "当前位置",
-    "welcome": "欢迎",
-    "welcomeTitle": "开始你的第一个工作项"
+    "tabs": "标签页",
+    "closeTab": "关闭{title}",
+    "moreTabs": "还有 {count} 个",
+    "tabClosed": "标签页已关闭。",
+    "agentKeepsRunning": "{agent} 仍在运行。",
+    "agentsKeepRunning": "{count} 个代理仍在运行。",
+    "tabHistory": "此标签页的历史记录"
   },
   "parts": {
     "asks": "{count, plural, other {# 个问题}}",
@@ -1445,8 +1460,7 @@
       "done": "完成 {value}",
       "failed": "失败 {value}",
       "dropped": "已放弃 {value}",
-      "combined": "已合并 {value}",
-      "ended": "已结束 {value}"
+      "combined": "已合并 {value}"
     },
     "group": {
       "count": "{shown, number} / {total, number}",
@@ -1482,6 +1496,7 @@
       "stop_pending_ask": "此工具运行结束后停止",
       "stop_pending_limit": "正在等待停止。如果终端显示“Continuing automatically”，请在该终端中按 Esc 键取消。",
       "stopped_then_sent": "已停止，随后发送了你的下一条消息",
+      "stopped_then_peer_message": "已停止，随后收到另一个会话发来的消息",
       "stopped": "已停止",
       "stopping_wrap_up": "正在停止… 正在写备注",
       "stop_wrap_up_waits_ask": "收尾正在等待此请求",
@@ -1729,17 +1744,16 @@
     "afterStopped": "停止后",
     "contextFull": "卡住或上下文已满时",
     "replaceReasons": {
-      "four_hours": "它已运行 4 小时或更久。",
       "compacted": "它的上下文已满，已被压缩。",
       "second_start": "再次启动时，发现此项目的协调员已在运行。",
       "proposed": "协调员请求被替换。"
     },
-    "waitsOnYou": "协调员正在等待你的回复",
+    "waitsOnYou": "协调员，需要你处理",
     "restartTitle": "从笔记重新启动协调员？",
     "restartBody": "协调员已于 {time} 停止。重新启动后会从它的最新笔记继续。",
     "stoppedAt": "已于 {time} 停止",
     "replaceTitle": "替换协调员？",
-    "replaceBody": "新协调员将从旧协调员的笔记开始工作，旧协调员随即结束。你的工作项不会改变。",
+    "replaceBody": "新协调员将从旧协调员的笔记接手，旧协调员随即结束。你的工作项不会改变。",
     "replace": "替换",
     "keepThisOne": "保留这个",
     "openNote": "打开笔记",
@@ -1953,7 +1967,7 @@
     "for": "适用于",
     "allProjects": "你的所有项目",
     "editSkills": "在“技能”中编辑",
-    "intro": "每种工作类型都对应一项技能。你可以在对应行使用与启动框相同的菜单，设置“规划”的选项，以及新工作项的初始模式。但如果项目的启动框保留了模式选择，则以该选择为准。",
+    "intro": "每种工作类型都对应一项技能。你可以在对应行使用与“新建工作项”相同的菜单，设置“规划”的选项，以及新工作项的初始模式。但如果“新建工作项”为该项目保留了模式选择，则以该选择为准。",
     "projectPriority": "此项目的设置优先于你为所有项目设置的同类型选项。",
     "enginePriority": "此处的设置优先于项目的代码模式默认设置。",
     "kind": "类型",
@@ -2017,43 +2031,30 @@
       "bad_shape": "权限：未知，因为 {file} 不包含 Claude Code 预期的设置。Claude Code 会跳过该文件，因此在你修复它之前，智能体无法启动。",
       "unreadable": "权限：未知，因为 Cowork 无法读取 {file}。在你修复它之前，智能体无法启动。"
     },
-    "codexLine": "权限：{setting}，来自你的 Codex 设置。",
-    "codexDefaults": "权限：Codex 的默认值，因为你的 Codex 设置未设置任何权限键。",
     "codexUnknown": "权限：未知，因为 Cowork 无法读取 {file}。",
     "codexLegacyProfile": "权限：未知，因为 Codex 不再支持 {file} 中的 {setting}，有它时无法启动。",
     "codexUnclear": "Cowork 无法确定此设置允许什么。",
     "codexManaged": "由管理员设置的 {file} 在 {keys} 上的优先级高于 {userFile}。",
-    "codexManagedApproval": "由管理员设置的 {file} 在 {keys} 上的优先级高于 {userFile}。它的 {setting} 的优先级也高于“在收件箱中为此智能体请求”。",
-    "codexManagedProfile": "即使选择“在收件箱中为此智能体请求”，Codex 仍会以 {setting} 运行 {agent}。由管理员设置的 {file} 的优先级高于 Cowork 传入的沙盒。",
+    "codexManagedApproval": "由管理员设置的 {file} 在 {keys} 上的优先级高于 {userFile}。它的 {setting} 的优先级也高于 Cowork 启动智能体时传入的值。",
+    "codexManagedProfile": "Codex 会以 {setting} 运行 {agent}。由管理员设置的 {file} 的优先级高于 Cowork 传入的沙盒。",
     "codexManagedProfileAfterGo": "批准计划后，Codex 仍会以 {setting} 运行 {agent}。由管理员设置的 {file} 的优先级高于 {after}。",
-    "codexManagedSandbox": "选择“在收件箱中为此智能体请求”后，Codex 会以只读方式运行 {agent}。管理员在 {file} 中设置了 {setting}，因此 Codex 会以只读方式运行其他任何沙盒。",
+    "codexManagedSandbox": "Codex 会以只读方式运行 {agent}。管理员在 {file} 中设置了 {setting}，因此 Codex 会以只读方式运行其他任何沙盒。",
     "codexManagedSandboxAfterGo": "批准计划后，Codex 仍会以只读方式运行 {agent}。管理员在 {file} 中设置了 {setting}，因此 Codex 会以只读方式运行其他任何沙盒。",
-    "engineLine": "权限：在你批准计划之前为{readOnly}（计划模式），之后为 {mode}，来自代码项目的设置。",
-    "engineReadOnly": "权限：{mode}，因为 {agent} 不修改代码。",
-    "recommended": "{agent} 的推荐设置：{setting}。",
-    "recommendedUntilGo": "{agent} 的推荐设置：{setting}，你批准计划后为 {after}。",
-    "codexSkipsAsks": "此智能体在没有 Codex 请求的情况下运行，因此收件箱不会收到它的请求，但它的 Linear 和 GitHub 工具以及 {push} 仍会先请求。",
-    "codexSkipsAsksRefuses": "此智能体在没有 Codex 请求的情况下运行，因此收件箱不会收到它的请求。Codex 会拒绝它的 Linear 和 GitHub 工具、{push} 以及 {gh} 的写入。",
-    "codexSkipsAsksUnclear": "此智能体在没有 Codex 请求的情况下运行，因此收件箱不会收到它的请求。",
-    "codexFullAccess": "此智能体在没有 Codex 请求的情况下运行，因此收件箱不会收到它的请求。它的 Linear 和 GitHub 工具会直接运行而不请求，Codex 会拒绝 {push} 和 {gh} 的写入。",
-    "engineSkipsAsks": "此智能体在没有 Codex 请求的情况下运行，因此收件箱不会收到它的请求。它的 {gh} 和 {push} 会直接运行而不请求。",
-    "engineReviewer": "改由 Codex 的审核智能体允许或拒绝每个请求。",
     "antonApprovalOff": "Anton 的写入审批（{approval}）已关闭，因此此智能体的写入会在收件箱中没有卡片的情况下运行，Auto 不会启动它。",
     "antonApprovalUnchecked": "Anton 的写入审批会让一些它无法检查的写入在没有卡片的情况下运行（{unchecked} 不是 {all}），因此 Auto 不会启动此智能体。",
     "antonApprovalUnread": "Cowork 无法读取 Anton 的写入审批，因此 Auto 不会启动此智能体。",
     "untrusted": "Codex 不再支持 {setting}，有它时无法启动。请将其从 {file} 中删除。",
     "untrustedSystem": "Codex 不再支持 {file} 设置的 {setting}，有它时无法启动。请在 {userFile} 中设置 {key}，它的优先级高于该文件。",
     "untrustedManaged": "Codex 不再支持 {file} 设置的 {setting}，有它时无法启动。只有管理员可以更改该文件。",
-    "askInInbox": "在收件箱中为此智能体请求",
     "askInInboxClaude": "{agent} 以 Claude Code 的 default 模式启动，因此其权限请求会进入收件箱。",
     "autoModeClaude": "{agent} 以 Claude Code 的 auto 模式启动，由该模式决定它能决定的请求。Linear、GitHub 和 push 仍会在收件箱中请求。",
-    "askInInboxCodex": "这会让 {agent} 以先请求的权限运行，仅限此智能体。你的 Codex 设置保持不变。",
-    "askInInboxEngine": "这会让 {agent} 以“{mode}”运行，仅限此智能体。代码项目的模式保持不变。",
-    "copySetting": "复制设置",
-    "copyFailed": "无法复制设置。请选中上方的行并自行复制。",
-    "pasteConfig": "将此内容粘贴到 {file} 的开头，使其成为所有智能体的默认设置。",
-    "pasteConfigReplace": "将 {file} 中的 {keys} 替换为这些行。",
-    "pasteRules": "将此内容粘贴到 {file}，Codex 将不再在这些 Git 命令前请求。"
+    "codexAsks": "{agent} 在沙盒之外运行任何内容之前都会先请求，但你自己的 Codex 规则允许的内容除外。其请求会进入收件箱。",
+    "codexAuto": "{agent} 的启动方式与手动模式相同：在沙盒之外运行任何内容之前都会先请求，但你自己的 Codex 规则允许的内容除外。其请求会进入收件箱。",
+    "codexManagedNever": "{agent} 在没有 Codex 请求的情况下运行，因此收件箱不会收到它的请求。管理员设置了 {setting}。",
+    "engineAsks": "在你批准计划之前，{agent} 以只读方式运行。之后，它在沙盒之外运行任何内容之前都会先请求，其请求会进入收件箱。",
+    "engineAuto": "{agent} 的启动方式与手动模式相同：如果 MindsHub 上的 Codex 自行答复自己的请求，它也可能批准 push。计划获批之前，它以只读方式运行；之后，其请求会进入收件箱。",
+    "engineReadOnlyAgent": "{agent} 不修改代码，因此以只读方式运行。对于它在沙盒之外运行内容的请求，Cowork 会直接拒绝，不会询问你。",
+    "engineReadOnlyProject": "代码项目为只读，因此 {agent} 也以只读方式运行。对于它在沙盒之外运行内容的请求，Cowork 会直接拒绝，不会询问你。"
   },
   "coordinatorPage": {
     "views": "协调者视图",
@@ -2061,17 +2062,17 @@
     "load": {
       "title": "负载",
       "headline": "{count, plural, other {# 个智能体正在运行}}",
-      "waiting": "{count} 个在等你",
+      "waiting": "{count, plural, other {# 个需要你处理}}",
       "none": "没有运行中的",
       "running": "{count, plural, other {# 个正在运行}}",
       "withWaiting": "{running}，{waiting}",
-      "waitingSome": "{waiting} 个在等你",
-      "waitingOne": "在等你",
-      "waitingBoth": "都在等你",
-      "waitingAll": "都在等你",
+      "waitingSome": "{waiting, plural, other {# 个需要你处理}}",
+      "waitingOne": "需要你处理",
+      "waitingBoth": "都需要你处理",
+      "waitingAll": "全部需要你处理",
       "openHarness": "{harness}：{line}。在智能体列表中显示这些智能体",
       "memory": "内存压力：{level}",
-      "note": "统计正在工作或在等你的智能体。空闲和已停止的智能体以及协调者不计入。"
+      "note": "统计正在工作或需要你处理的智能体。空闲和已停止的智能体以及协调者不计入。"
     },
     "properties": {
       "title": "属性",
@@ -2166,7 +2167,7 @@
     "titleField": "待办事项标题",
     "placeholder": "需要做什么？",
     "escHint": "按 Esc 会保留你输入的内容，供下次使用",
-    "startWork": "开始工作",
+    "addAndOpen": "添加并打开",
     "add": "添加",
     "priority": "优先级",
     "due": "截止",

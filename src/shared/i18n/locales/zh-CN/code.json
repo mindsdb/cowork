@@ -532,7 +532,7 @@
     "network": {
       "title": "网络访问",
       "includedWithFullAccess": "完全访问权限已包含此项。",
-      "description": "允许命令访问外部服务。"
+      "description": "允许命令无需询问即可访问任何网站。"
     },
     "webSearch": {
       "title": "网页搜索",
@@ -878,9 +878,6 @@
     "sort": "排序",
     "priority": "优先级",
     "lastUpdated": "最近更新",
-    "searchPlaceholder": "查找任务",
-    "searchAriaLabel": "查找编程任务",
-    "noMatch": "没有与搜索匹配的编程任务。",
     "empty": "开始一个编程任务后，它的对话和更改都会保存在这里。",
     "pinned": "已置顶",
     "archived": "已归档"
@@ -978,6 +975,15 @@
       "needsYou": "{count, plural, other {# 个任务需要你处理 →}}",
       "on": "通知已开启",
       "off": "离开时通知我"
+    },
+    "bell": {
+      "needsYou": "{count, plural, other {# 个任务需要你处理}}",
+      "triggerNeedsYou": "代码：{count, plural, other {# 个任务需要你处理}}",
+      "menuLabel": "代码待处理",
+      "trigger": "代码通知",
+      "none": "没有需要你处理的代码任务",
+      "untitled": "未命名任务",
+      "onHint": "开"
     }
   },
   "catalog": {
@@ -1161,9 +1167,6 @@
     "apply": "应用到任务"
   },
   "workItemPicker": {
-    "justNow": "刚刚",
-    "hours": "{count} 小时",
-    "days": "{count} 天",
     "ariaLabel": "从现有工作开始",
     "title": "从工作项开始",
     "searchSubtitle": "搜索议题和拉取请求",
@@ -1205,7 +1208,10 @@
       "tool": "{count, plural, other {使用了 # 个工具}}",
       "plan": "更新了计划",
       "compact": "压缩了上下文",
-      "retry": "{count, plural, other {重试了 # 次}}"
+      "retry": "{count, plural, other {重试了 # 次}}",
+      "error": "{count, plural, other {遇到 # 个错误}}",
+      "web": "{count, plural, other {搜索了 # 次网页}}",
+      "denied": "{count, plural, other {拒绝了 # 项操作}}"
     },
     "askedForApproval": "请求了批准",
     "thoughtItThrough": "已思考",
@@ -1226,7 +1232,9 @@
       "listing": "正在列出文件",
       "running": "正在运行 {command}",
       "reconnecting": "正在重新连接…",
-      "thinking": "正在思考…"
+      "thinking": "正在思考…",
+      "searchingWebFor": "正在网上搜索“{query}”",
+      "searchingWeb": "正在搜索网页"
     },
     "step": {
       "edited": "编辑了",
@@ -1250,7 +1258,17 @@
       "filesWord": "文件",
       "ran": "运行了",
       "created": "创建了",
-      "deleted": "删除了"
+      "deleted": "删除了",
+      "somethingWentWrong": "出了点问题",
+      "searchedWebFor": "在网上搜索了",
+      "searchedWeb": "已搜索网页",
+      "searchedPageFor": "在 {page} 中搜索了",
+      "searchedThePageFor": "在页面中搜索了",
+      "opened": "打开了",
+      "aPage": "一个页面",
+      "denied": "已拒绝",
+      "deniedChange": "已拒绝更改",
+      "failedChange": "无法更改"
     }
   },
   "presentation": {
@@ -1270,12 +1288,6 @@
       "answerNeeded": "需要回答",
       "reviewPlan": "审阅计划",
       "planning": "规划中"
-    },
-    "relative": {
-      "now": "刚刚",
-      "minutes": "{count} 分钟",
-      "hours": "{count} 小时",
-      "days": "{count} 天"
     },
     "replaces": "替代 {skills}"
   },
@@ -1297,7 +1309,6 @@
     "defaultEffort": "默认推理强度"
   },
   "timeline": {
-    "failed": "失败",
     "exitCode": "退出代码 {code}",
     "failedCount": "{count, plural, other {# 项失败}}",
     "workedFor": "工作了 {duration}",
@@ -1315,7 +1326,6 @@
       "preparing": "智能体正在制定计划…"
     },
     "childWork": {
-      "ariaLabel": "Codex 并行工作",
       "label": "并行工作",
       "worker": "Codex 工作单元",
       "working": "工作中",
@@ -1403,6 +1413,8 @@
     "queued": "{count, plural, =0 {已排队} other {已排队 · # 个文件}}",
     "steerAriaLabel": "用排队的第 {position} 条指令引导",
     "steer": "引导",
+    "sendAriaLabel": "发送排队的第一条指令",
+    "send": "发送",
     "removeAriaLabel": "移除排队的第 {position} 条指令"
   },
   "mentionMenu": {
@@ -1542,10 +1554,7 @@
     "openIsolatedCopy": "打开隔离副本",
     "forkTask": "复刻任务",
     "taskSettings": "任务设置",
-    "detailsMenuAriaLabel": "工作副本和任务详情",
-    "showDetailsAriaLabel": "显示 {label} 的任务详情",
     "details": {
-      "title": "任务配置",
       "files": "文件",
       "branch": "分支",
       "computer": "电脑",
@@ -1567,8 +1576,11 @@
     "files": "文件",
     "terminal": "终端",
     "reviewChanges": "审阅更改",
-    "review": "审阅",
     "taskActionsAriaLabel": "编程任务操作",
+    "allTasksIn": "{name} 中的所有任务",
+    "allTasks": "所有任务",
+    "detailsMenuShortAriaLabel": "任务详情",
+    "showDetailsShortAriaLabel": "显示任务详情",
     "localFolder": "{count, plural, =1 {本地 · 你的文件夹} other {本地 · 你的 # 个文件夹}}",
     "openYourFolder": "打开你的文件夹"
   },
@@ -1650,11 +1662,20 @@
       "elevated": {
         "label": "提升的权限",
         "question": "批准需要提升权限的操作？"
+      },
+      "site": {
+        "label": "网站",
+        "question": "连接到此网站？"
       }
     },
     "deny": "拒绝",
     "alwaysAllow": "始终允许",
     "alwaysAllowTooltip": "允许本次操作，并在此任务剩余时间内允许下方所列的命令",
+    "site": {
+      "allowForTask": "在此任务中允许",
+      "allowForTaskTooltip": "在此任务的剩余时间内允许此网站",
+      "note": "命令可以向此网站发送数据，包括其可读取的文件。“允许一次”在本轮结束前有效。"
+    },
     "label": "需要批准",
     "kind": "批准",
     "allowOnce": "允许一次",
@@ -1667,12 +1688,14 @@
     },
     "grant": {
       "files": "允许后将写入这些文件：",
+      "filesUnnamed": "Codex 没有说明它要更改哪些文件。",
       "change": {
         "add": "创建",
         "update": "编辑",
         "delete": "删除"
       },
       "writeRoot": "Codex 还请求在本任务剩余时间内写入此文件夹中的任意位置：",
+      "command": "此命令请求以下访问权限：",
       "paths": "允许后，代理在本轮中获得以下访问权限：",
       "access": {
         "read": "读取",
@@ -1716,10 +1739,19 @@
       "inPlaceUnsupportedPlatform": "此平台暂不支持在原始文件夹中工作。请选择工作树。",
       "inPlaceOtherComputer": "其他计算机上的任务在隔离的工作树中运行。请选择工作树。",
       "sharedRepository": "两个项目文件夹位于同一个仓库中，因此不能都直接在文件夹中工作。请选择工作树。",
-      "gitUnavailable": "在 Windows 上运行代码任务需要 Git。请安装 Git for Windows，然后重新检查。如果选择了自定义安装位置，请将 Git 添加到 PATH 并重启应用。"
+      "gitUnavailable": "在 Windows 上运行代码任务需要 Git。请安装 Git for Windows，然后重新检查。如果选择了自定义安装位置，请将 Git 添加到 PATH 并重启应用。",
+      "windowsSandboxSetup": "Code 需要管理员批准一次，才能在 Windows 上设置沙盒。"
     },
+    "setupLocal": "设置本地模式",
+    "setupNotice": "无需 Git 即可在此文件夹中工作。Windows 可能会请求管理员批准。",
+    "setupDetail": "每轮操作期间，离线沙盒会临时访问上级文件夹的属性。",
+    "setupRequired": "请先设置本地模式，才能在此文件夹中工作。",
+    "setupFailed": "Windows 沙盒设置失败。请检查 Windows 提示并重试。",
+    "gitOptional": "使用工作树需要安装 Git。",
+    "sandboxOnly": "请为本地模式选择使用沙盒的权限级别。",
     "installGitWindows": "安装 Git for Windows",
     "checkAgain": "重新检查",
-    "checkFailed": "无法检查 Git 是否可用。请重试。"
+    "checkFailed": "无法检查 Git 是否可用。请重试。",
+    "setupSandbox": "设置沙盒"
   }
 }

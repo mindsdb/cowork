@@ -751,6 +751,18 @@ describe("the line of a Codex tab writer's plan, which Continue sends", () => {
     expect(continueLine(sentBack, build, null, [], false)).toEqual({ askId: 'plan-1', line: 'keep_planning', at: sentBack[1].at });
   });
 
+  it('continues an answered skill stop in the same stage, then retires it when another gate opens', () => {
+    const earlier = planAnswer('build', 'plan-1', 'approve_review_edits');
+    const stop = event('ask.opened', 'build', { ask_id: 'design', kind: 'skill_stop', skill_step_id: 'design' });
+    const answer = event('ask.answered', 'build', { ask_id: 'design', decision: 'continue_step', continue_line: true });
+    expect(continueLine([...earlier, stop], build, 'design', [], false)).toBeNull();
+    expect(continueLine([...earlier, stop, answer], build, 'design', [], false)).toEqual({ askId: 'design', line: 'skill_stop', at: answer.at });
+    expect(continueLine([...earlier, stop, answer], build, 'code', [], false)).toBeNull();
+    expect(continueLine([...earlier, stop, answer, ...planAnswer('build', 'plan-2', null)], build, 'design', [], false)).toBeNull();
+    const handoff = event('ask.opened', 'build', { ask_id: 'handoff', kind: 'sign_off' });
+    expect(continueLine([...earlier, stop, answer, handoff], build, 'design', [], false)).toBeNull();
+  });
+
   it('names the Sign off’s line first while the agent stands at its Sign-off step', () => {
     const events = [...planAnswer('build', 'plan-1', 'approve_review_edits'), ...signOff('build', 'so-1', 'sign_off', true)];
     expect(continueLine(events, build, 'sign_off', [], false)).toEqual({ askId: 'so-1', line: 'sign_off', at: events[3].at });

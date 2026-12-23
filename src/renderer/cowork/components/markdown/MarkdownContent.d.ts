@@ -26,7 +26,15 @@ export interface MarkdownFigure {
   sources: MarkdownFigureSource[];
 }
 
+/** A reader control next to a span of the source, with its original rendered passage when it spans one block. */
+export interface ReaderAnnotation {
+  from: number;
+  to: number;
+  render: (original: ReactNode) => ReactNode;
+}
+
 export interface MarkdownContentProps {
+  annotations?: readonly ReaderAnnotation[];
   text?: string;
   id?: string;
   complete?: boolean;
@@ -59,7 +67,7 @@ export interface MarkdownContentProps {
   /** The Library page whose headings and source lines offer a copyable address. */
   readerPageId?: string;
   /* Opens a `library:` link in the reader; without it such a link is inert. */
-  onLibraryLink?: ((href: string, otherPane?: boolean) => void) | null;
+  onLibraryLink?: ((href: string) => void) | null;
   /* With `reader`, a label by line number, drawn in bold as a paragraph of its own before the block on that line. */
   lineLabels?: ReadonlyMap<number, string> | null;
 }

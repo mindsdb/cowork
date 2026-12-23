@@ -1,6 +1,6 @@
 /* The Start box, as the canvas draws it (Main and C-StartBox): the description
    sits in Cowork's composer frame with the project and the kind under it as
-   unfilled pills, and a foot holds the agent's picks and Start. */
+   unfilled pills, and a foot holds the agent's picks and Create. */
 
 .factory-start__text {
   display: block;
@@ -92,7 +92,7 @@
   padding-inline: 14px;
 }
 
-/* The Start box's foot: "Runs on", the agent's picks and Start, 12px under
+/* The Start box's foot: "Runs on", the agent's picks and Create, 12px under
    the body's row. Its margins take back the frame's padding, so its rule
    and its fill run from edge to edge of the frame and end in the frame's
    bottom corners, inside its 1px border. The rule and the fill are those of
@@ -110,7 +110,9 @@
 }
 
 /* The picks wrap as one group, so Start takes a line of its own, at the
-   right, as soon as the picks and Start no longer fit on one. */
+   right, as soon as the picks and Start no longer fit on one. In a Details
+   popup's foot, Start leads the buttons group to that line instead. */
+.factory-ask-details__actions .factory-start__agent-picks,
 .factory-start__picks--wrap .factory-start__agent-picks,
 .factory-start__foot .factory-start__agent-picks {
   display: flex;
@@ -119,6 +121,11 @@
   align-items: center;
   gap: 8px 6px;
   min-width: 0;
+}
+
+/* The Details foot keeps its 8 px between pills, as WI-HandOff-FixRow draws it. */
+.factory-ask-details__actions .factory-start__agent-picks {
+  gap: 8px;
 }
 
 .factory-start__picks--wrap .factory-start__go,
@@ -161,53 +168,6 @@
   min-width: 0;
 }
 
-/* "Starts to-do: <title>" with ×, the to-do a Start turns into the work
-   item. It keeps its whole title: one wider than the box wraps inside the
-   pill, which grows taller. × drops the to-do. */
-.factory-start__todo {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 4px;
-  max-width: 100%;
-  min-height: 28px;
-  padding: 3px 4px 3px 8px;
-  border: 1px solid var(--line-2);
-  border-radius: 7px;
-  color: var(--ink-2);
-  font-size: 12.5px;
-}
-
-.factory-start__todo-title {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.factory-start__todo-drop {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  border: 0;
-  border-radius: 5px;
-  background: none;
-  color: var(--ink-3);
-  cursor: pointer;
-}
-
-.factory-start__todo-drop:hover:not(:disabled) {
-  background: var(--surface-2);
-  color: var(--ink);
-}
-
-.factory-start__todo-drop:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
 /* The project picker's wrapper sits straight in the body's row. It keeps the
    width of its whole name, up to the width of the row. */
 .factory-start__project {
@@ -228,7 +188,7 @@
   flex: none;
 }
 
-/* In the Start box's foot Start is as tall as the picks beside it, over
+/* In the Start box's foot Create is as tall as the picks beside it, over
    the small button's 28px. */
 .factory-start__foot .btn.factory-start__go {
   height: 30px;
@@ -236,9 +196,9 @@
 }
 
 /* Every pick is the board's pill: no fill, a --line-2 border, 30px tall, in
-   the Start box, in the coordinator's composer, on Start work's card on a prepared work item, on the
-   card, in its Details popup's action row, in a plan's Effort row and in a
-   sign-off's next stage's picks popover. */
+   the Start box, in the coordinator's composer, on a new work item's first
+   agent's card, on a hand-off's card, in its Details popup's action row, in a
+   plan's Effort row and in a sign-off's next stage's picks popover. */
 :is(.factory-start__context, .factory-start__foot, .factory-coordinator-picks, .factory-wi-prepared__picks) .meta-pill,
 :is(.factory-start__context, .factory-start__foot, .factory-coordinator-picks, .factory-wi-prepared__picks) [role="combobox"],
 :is(.factory-start__picks, .factory-ask-details__actions, .factory-ask__plan-picks, .factory-ask__next-picks-popup) .meta-pill,
@@ -326,11 +286,9 @@
   text-align: start;
 }
 
-/* A line under Start that names a skill the first agent runs in place of the
-   built-in, in the board's quiet line style. The box's column puts 12px
-   between its parts, so each line pulls up 4px to sit 8px under the part
-   above it, as the board's lines sit. */
-.factory-start__skill-line {
+/* The line under the box while an image is on its way, 8px under the box
+   inside the column's 12px gap. */
+.factory-start__saving {
   margin: -4px 0 0;
   padding-left: 14px;
   line-height: 1.5;
@@ -521,30 +479,6 @@
   display: block;
   margin: 6px 4px 0;
   animation: fadein-up var(--dur-layout) var(--ease-out) both;
-}
-
-/* The line under the box that says the project's coordinator didn't start. */
-/* The box's column puts its own 12px gap above the line, so the line pulls
-   up to start its text 11.5px under the box, as the board draws it. */
-.factory-start__coordinator {
-  margin: -6.5px 0 0;
-  padding-left: 14px;
-  line-height: 1.5;
-  color: var(--ink-3);
-  font-size: 12.5px;
-}
-
-.factory-start__coordinator-open {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--factory-link-ink);
-  font: inherit;
-  cursor: pointer;
-}
-
-.factory-start__coordinator-open:hover {
-  text-decoration: underline;
 }
 
 /* The Suggested tag, inside the effort pill between the level and the

@@ -18,7 +18,7 @@ const columns: readonly (readonly KeyGroup[])[] = [
     rows: [
       ['keys.destinations', '⌘', '1', '2', '3'],
       ['keys.searchAll', '⌘', 'K'],
-      ['keys.startWork', '⌘', 'N'],
+      ['keys.newWorkItem', '⌘', 'N'],
       ['keys.capture', 'C'],
       ['keys.captureText', '⇧', 'C'],
       ['keys.oldestAsk', 'A'],
@@ -49,13 +49,20 @@ const columns: readonly (readonly KeyGroup[])[] = [
       ['keys.remind', 'Z'],
       ['selection.clear', 'esc'],
     ],
+  }, {
+    title: 'keys.tabs',
+    rows: [
+      ['keys.closeTab', '⌘', 'W'],
+      ['keys.reopenTab', '⌘', '⇧', 'T'],
+      ['keys.nextTab', '⌃', 'Tab'],
+      ['keys.previousTab', '⌃', '⇧', 'Tab'],
+    ],
   }],
   [
     {
       title: 'keys.item',
       rows: [
         ['keys.rename', 'F2'],
-        ['keys.startTodo', 'S'],
         ['fields.priority', 'P'],
         ['fields.due', 'D'],
         ['keys.close', 'E'],
@@ -72,12 +79,10 @@ const columns: readonly (readonly KeyGroup[])[] = [
       ],
     },
     {
-      title: 'keys.panes',
+      title: 'keys.historyTerminal',
       rows: [
         ['keys.back', '⌘', '['],
         ['keys.forward', '⌘', ']'],
-        ['keys.closePane', '⌘', 'W'],
-        ['keys.otherPane', '⌘', 'click'],
         ['keys.toggleTerminal', '⌘', 'J'],
         ['keys.newTerminal', '⌘', 'T'],
         ['keys.leaveTerminal', '⌘', 'esc'],

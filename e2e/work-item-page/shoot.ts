@@ -17,12 +17,14 @@ import { expect, test, type Page } from '@playwright/test';
 const BOARD_TIME = new Date('2026-12-01T11:02:00-05:00');
 const OUT = process.env.WORK_ITEM_SHOTS ?? resolve(__dirname, '../../test-results/work-item-page-shots');
 
-type Tab = 'Overview' | 'Terminal' | 'Chat' | 'Details';
+type Tab = 'Overview' | 'Terminal' | 'Chat' | 'Details' | 'Activity';
 
 interface Shot {
   board: string;
   scene: string;
   tab: Tab;
+  /* The board's clock, when it is not BOARD_TIME. */
+  time?: Date;
   width?: number;
   height?: number;
   /* What the board has open or scrolled before the shot. */
@@ -33,6 +35,13 @@ const openAnswer = async (page: Page) => {
   await page.getByRole('button', { name: 'Answer', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'What Build asks' })).toBeVisible();
 };
+
+/* The page's More menu, then Close: the dialog as the close's check fills it. */
+async function openClose(page: Page) {
+  await page.locator('.factory-wi').getByRole('button', { name: 'More' }).click();
+  await page.getByRole('menuitem', { name: /^Close/ }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+}
 
 const SHOTS: Shot[] = [
   { board: 'WI-A3-Overview', scene: 'wi-asks', tab: 'Overview', before: openAnswer },
@@ -49,9 +58,14 @@ const SHOTS: Shot[] = [
       await expect(page.getByRole('dialog', { name: 'Build’s picks' })).toBeVisible();
     },
   },
-  /* Build's three steps fit the board's line, so nothing folds there: the
-     board's seven need skill steps (ENG-5796). The fold opens in the
-     narrower shot after it, where Build's done steps fold. */
+  {
+    board: 'WI-A2-Steps', scene: 'wi-design-stop', tab: 'Overview',
+    before: async page => {
+      await page.getByRole('button', { name: 'Answer', exact: true }).click();
+      await expect(page.getByRole('dialog', { name: 'What Plan asks' })).toBeVisible();
+    },
+  },
+  /* The two shots show the seven completed steps folded and expanded. */
   { board: 'WI-A5-HandOff-Long', scene: 'wi-handoff-long', tab: 'Overview' },
   {
     board: 'WI-A5-HandOff-Long-Fold', scene: 'wi-handoff-long', tab: 'Overview', width: 1200,
@@ -75,6 +89,8 @@ const SHOTS: Shot[] = [
     },
   },
   { board: 'WI-A2-Stopped', scene: 'wi-stopped', tab: 'Overview' },
+  /* Review ended without a hand-off at 11:13 AM, on the board's 11:14 AM. */
+  { board: 'WI-Linear-a5-Rerun-eng4813', scene: 'rerun', tab: 'Overview', time: new Date('2026-12-01T11:14:00-05:00') },
   { board: 'WI-A2-Chat', scene: 'wi-no-terminal', tab: 'Overview' },
   { board: 'WI-A2-Details', scene: 'wi-asks', tab: 'Details', height: 1480 },
   {
@@ -104,6 +120,20 @@ const SHOTS: Shot[] = [
     },
   },
   { board: 'C-PartsLinear', scene: 'parts-linear', tab: 'Details', height: 1000 },
+  /* Build sent back with a note: the strip at the top of the left pane, over
+     Your answers on this work item on Activity, and over the session window
+     on Overview, where it sits in the same place. */
+  {
+    board: 'WI-SentBack-Strip', scene: 'wi-sent-back', tab: 'Activity',
+    before: async page => {
+      await expect(page.getByRole('region', { name: 'Your answers on this work item' }).getByRole('listitem')).toHaveCount(4);
+    },
+  },
+  { board: 'WI-SentBack-Strip-Overview', scene: 'wi-sent-back', tab: 'Overview' },
+  { board: 'R10-Close-States-eng5781', scene: 'wi-review-sign-off', tab: 'Overview', height: 1040, before: openClose },
+  /* Build signed off, before Review starts: no board draws it. */
+  { board: 'Stages-SignedOff', scene: 'wi-signed-off', tab: 'Overview' },
+  { board: 'Stages-SignedOff-Details', scene: 'wi-signed-off', tab: 'Details' },
 ];
 
 /* The first load compiles the page's modules on a cold server. */
@@ -118,7 +148,7 @@ test.beforeAll(async ({ browser }, testInfo) => {
 for (const shot of SHOTS) {
   test(shot.board, async ({ page }) => {
     await page.setViewportSize({ width: shot.width ?? 1440, height: shot.height ?? 960 });
-    await page.clock.setFixedTime(BOARD_TIME);
+    await page.clock.setFixedTime(shot.time ?? BOARD_TIME);
     await page.goto('/?scene=' + shot.scene);
     await expect(page.locator('.factory-stage-row')).toBeVisible({ timeout: 20_000 });
     /* The document opens in place for typing once it loads. */

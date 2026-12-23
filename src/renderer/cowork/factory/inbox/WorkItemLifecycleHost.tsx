@@ -4,7 +4,6 @@ import { factoryLaunch } from '../../../platform/host';
 import { agentNamesTogether } from '../agents/agentNames';
 import { useToastManager } from '../../components/ui/Toast';
 import { useWorkItemActions, type ConfirmedAsk, type LifecycleActions } from '../keys/workItemActions';
-import { requestTodoStart } from '../start/todoStart';
 import { initialChoice, WorkItemCloseDialog, type CloseDialogState } from './WorkItemCloseDialog';
 import { lifecycleJournal, type LifecycleOperation, type PendingCheck, type SelectedStop } from './workItemLifecycleJournal';
 import { canMoveWorkItem, isOpenWorkItem, runningAgents, stopKey } from './inboxModel';
@@ -363,6 +362,12 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
     });
   }
 
+  /* The listed agents the confirm keeps running, by session. */
+  function keptRunning(state: CloseDialogState): string[] {
+    const stopped = new Set(chosenStops(state).map(stop => stop.session_id));
+    return state.check.running_agents.map(agent => agent.session_id).filter(id => !stopped.has(id));
+  }
+
   function update(operation: LifecycleOperation, accepted?: CloseDialogState, replayOnly = false) {
     const journaled = !operation.pending || Boolean(operation.confirmation_token);
     /* A Close whose ask already asked for it confirms on its first check,
@@ -383,14 +388,16 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
        item is already closed, and a replay of a saved request move nothing. */
     const moving = !replayOnly && (!operation.pending || (operation.pending.reason === 'merge' && operation.confirmation_token !== null));
     const moves = moving ? closeMoves(operation.action, operation.ids, itemOf, new Date().toISOString()) : NO_MOVES;
-    /* The agents the confirm stops keep no item under In progress from the
-       click, as once they end; Keep running leaves its agent's item there.
-       A first click's running agents bring the confirm, so they keep no item
-       under In progress until it opens, and its answer puts their Stops back
-       with the move. */
-    const stops = operation.confirmation_token ? operation.stops : operation.ids.flatMap(id => {
+    /* The agents that end with the close keep no item under In progress from
+       the click: those the confirm stops, and those at rest, which the check
+       never lists. Keep running leaves its agent's item there. A first
+       click's running agents bring the confirm, so they keep no item under
+       In progress until it opens, and its answer puts their Stops back with
+       the move. */
+    const kept = new Set(accepted ? keptRunning(accepted) : []);
+    const stops = operation.confirmation_token && !accepted ? operation.stops : operation.ids.flatMap(id => {
       const entry = entryOf(id);
-      return entry ? runningAgents(entry) : [];
+      return entry ? runningAgents(entry).filter(agent => !kept.has(agent.session_id)) : [];
     });
     const shown: Shown = { moves, stopping: moves.size ? stops.map(stop => stopKey(stop.session_id, stop.launch_seq)) : [] };
     run(signal => journal.exclusively(operation.operation_id, replayOnly, async () => {
@@ -441,8 +448,9 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
            the agents it keeps running get their Stops back. */
         if (confirmed && !accepted && check.confirmation_token && foundOnly(check, confirmed)) {
           confirmedClose = state;
-          const stopping = new Set(chosenStops(state).map(stop => stopKey(stop.session_id, stop.launch_seq)));
-          unshow({ moves: NO_MOVES, stopping: shown.stopping.filter(key => !stopping.has(key)) });
+          const kept = new Set(keptRunning(state));
+          unshow({ moves: NO_MOVES, stopping: check.running_agents.filter(agent => kept.has(agent.session_id))
+            .map(agent => stopKey(agent.session_id, agent.launch_seq)) });
         } else {
           putBack(shown);
           openDialog(state);
@@ -528,16 +536,12 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
       },
       /* A to-do's Done: the sidecar moves a Draft to-do with no checks, so no dialog opens. */
       markDone: id => { if (itemOf(id)?.item_type === 'todo' && allowed([id], 'done')) begin('done', [id]); },
-      start: id => {
-        const item = itemOf(id);
-        if (item?.item_type === 'todo' && item.state === 'draft') requestTodoStart(item);
-      },
     };
   });
   useLayoutEffect(() => {
     registerLifecycle?.({ close: (ids, handoff, confirmed) => commands.current?.close(ids, handoff, confirmed) ?? false, drop: ids => commands.current?.drop(ids),
       reopen: id => commands.current?.reopen(id), inspect: id => commands.current?.inspect(id),
-      markDone: id => commands.current?.markDone(id), start: id => commands.current?.start(id) });
+      markDone: id => commands.current?.markDone(id) });
     return () => registerLifecycle?.(undefined);
   }, [registerLifecycle]);
 

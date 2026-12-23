@@ -47,6 +47,7 @@ interface TrayCardBodyProps {
   path: string;
   project: string;
   workItem: string | null;
+  showUserAddedNotice: boolean;
   onOpenThread?: (sendId: string) => void;
 }
 
@@ -98,7 +99,7 @@ const notesHeadOf = (focus: TrayFocus) => focus.find('[data-tray-notes]');
 /* The card's tray. The tray's tab names what it shows open: "sent" unfolds
    Sent, and "notes" folds it, since the notes always show. Sent shows only
    once it holds a send, or while its tab is open (sentShown). */
-export function TrayCardBody({ tray, path, project, workItem, onOpenThread }: TrayCardBodyProps) {
+export function TrayCardBody({ tray, path, project, workItem, showUserAddedNotice, onOpenThread }: TrayCardBodyProps) {
   const { t } = useTranslation('factory');
   const { t: library } = useTranslation('factoryLibrary');
   const snapshot = useInboxSnapshot();
@@ -154,7 +155,8 @@ export function TrayCardBody({ tray, path, project, workItem, onOpenThread }: Tr
         {library('trayDelivery.coordinatorReplacingNotice', { project })}
       </p>}
       <NotesTab tray={tray} path={path} focus={focus} />
-      {tray.notes.rows && tray.writer.kind === 'none' && <p className="m-0 text-[12.5px] text-ink-2">{library('trayDelivery.noWriter')}</p>}
+      {showUserAddedNotice && tray.notes.rows && tray.writer.kind === 'none' &&
+        <p className="m-0 text-[12.5px] text-ink-2">{library('trayDelivery.noWriter')}</p>}
       {tray.connected && tray.noteCount > 0 && <TraySendOptions tray={tray} project={project} workItem={workItem} />}
       <SendFooter tray={tray} writer={writer} onSend={send} />
       {sentShown(tray) && <div data-tray-sent="">

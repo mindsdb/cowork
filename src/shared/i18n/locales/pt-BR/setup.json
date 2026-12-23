@@ -1,27 +1,30 @@
 {
   "install": {
-    "title": "CARREGANDO MUNDO",
-    "subtitle": "instalando o motor",
-    "spriteTitle": "Instalando",
-    "preparing": "Preparando a instalação…",
+    "title": "Configurando o {product}",
+    "estimate": "Isso costuma levar alguns minutos.",
     "steps": {
-      "xcode": "Ferramentas de linha de comando do Xcode",
-      "git": "Verificar / instalar git",
-      "uv": "Instalar uv (gerenciador de pacotes Python)",
-      "coworkServer": "Instalar cowork-server",
-      "verify": "Verificar a instalação",
-      "server": "Iniciar o servidor"
+      "xcode": "Ferramentas de desenvolvedor",
+      "git": "Git",
+      "uv": "Ambiente Python",
+      "coworkServer": "Motor do Cowork",
+      "verify": "Verificando se tudo funciona",
+      "server": "Iniciando o Cowork"
     },
+    "stepState": {
+      "done": "Concluído",
+      "current": "Instalando…",
+      "failed": "Falhou"
+    },
+    "stepOf": "Etapa {current} de {total}",
+    "stoppedAt": "Parou na etapa {current} de {total}",
     "failedAt": "Falhou em:",
-    "tryAgain": "TENTAR DE NOVO",
-    "consoleIdle": "> sequência de inicialização iniciada…",
-    "cancel": "CANCELAR INSTALAÇÃO",
-    "cancelling": "CANCELANDO…",
+    "tryAgain": "Tentar de novo",
+    "cancel": "Cancelar",
+    "cancelling": "Cancelando…",
     "cancelled": "Instalação cancelada.",
     "cancellingLog": "Cancelando a instalação...",
-    "doneSpriteTitle": "Instalação concluída",
-    "done": "INSTALAÇÃO CONCLUÍDA!",
-    "launching": "Abrindo seu espaço de trabalho…"
+    "launching": "Abrindo seu espaço de trabalho…",
+    "waitingForOutput": "Aguardando a saída…"
   },
   "legal": {
     "terms": "Termos de Serviço",
@@ -107,14 +110,13 @@
       },
       "oneMoment": "Um momento…",
       "createAccount": "Criar uma conta grátis",
-      "signIn": "Entrar",
       "haveAccount": "Já tenho uma conta",
       "apiKeyLabel": "Chave de API do MindsHub",
       "connecting": "Conectando…",
       "connect": "Conectar",
       "noAccount": "Não tem conta?",
       "createOne": "Crie uma grátis →",
-      "verifyBefore": "Já verificou seu e-mail? Quase lá: clique em",
+      "verifyBefore": "Já verificou seu e-mail? Escolha",
       "verifyAfter": "para concluir. Não precisa se cadastrar de novo.",
       "useOwnKey": "Usar sua própria chave de API",
       "or": "ou"

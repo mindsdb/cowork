@@ -159,15 +159,11 @@
     "tryAgain": "Intentar de nuevo"
   },
   "shell": {
-    "welcome": "Te damos la bienvenida a {product}",
     "setupErrorTitle": "No se pudo terminar la configuración",
     "setupErrorBody": "Tu proveedor está guardado, pero no pudimos aplicar tu modelo. Revisa tu conexión e inténtalo de nuevo.",
     "retrying": "Reintentando…",
     "retry": "Reintentar",
     "tryAgain": "Intentar de nuevo",
-    "switchToLight": "Cambiar al tema claro",
-    "switchToDark": "Cambiar al tema oscuro",
-    "toggleTheme": "Cambiar el tema de color",
     "dismiss": "Descartar",
     "dismissUntilNextLaunch": "Descartar hasta el próximo inicio",
     "serviceUnconfiguredTitle": "El servicio aún no está configurado",
@@ -331,7 +327,16 @@
   "bootStatus": {
     "downloading": "Descargando la última actualización…",
     "finishing": "Terminando…",
-    "installing": "Instalando la actualización — Cowork se volverá a abrir…"
+    "installing": "Instalando la actualización — Cowork se volverá a abrir…",
+    "signingIn": "Iniciando sesión…",
+    "starting": "Iniciando el motor…",
+    "workspace": "Cargando tu espacio de trabajo…"
+  },
+  "orgSwitch": {
+    "loading": "Cargando los proyectos, tareas y conexiones de {org}…",
+    "settingUp": "Configurando tu espacio de trabajo…",
+    "signingIn": "Iniciando sesión en {org}…",
+    "title": "Cambiando a {org}"
   },
   "orgs": {
     "personal": "Personal"

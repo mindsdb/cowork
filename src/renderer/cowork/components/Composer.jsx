@@ -18,7 +18,7 @@ import {
 import { buildModelPickerOptions, modelRouterStatus, offeredModels, splitRouterOptions } from '../lib/modelPickerOptions';
 import { MODEL_REFRESH_TTL_MS } from '../lib/modelRefresh';
 import ModelSelect, { routerDetailFields } from './ModelSelect.jsx';
-import Select from './ui/Select.jsx';
+import Select from './ui/Select';
 import {
   MODEL_DEFAULT_VALUE, effortLevelsFor, effortOptions, operatorEffortOptions, resolveEffort,
 } from '../code/reasoning';
@@ -72,7 +72,7 @@ function TaskModeChip({ mode, onClear }) {
   return (
     <button
       type="button"
-      className="group inline-flex h-7 cursor-pointer items-center gap-[6px] rounded-full px-[11px] border border-solid border-[color-mix(in_srgb,var(--accent)_28%,transparent)] bg-[var(--primary-50)] text-[var(--primary-700)] [font-family:inherit] text-[13px] font-medium dark:border-[color-mix(in_srgb,var(--accent)_40%,transparent)] dark:text-accent [transition:background_var(--dur-hover)_ease,border-color_var(--dur-hover)_ease,transform_var(--dur-hover)_var(--ease-out)] animate-chip-in active:scale-[0.96] motion-reduce:active:transform-none [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[color-mix(in_srgb,var(--accent)_16%,var(--surface-0))] [@media(hover:hover)_and_(pointer:fine)]:hover:border-[color-mix(in_srgb,var(--accent)_45%,transparent)]"
+      className="group inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-3 border border-solid border-[color-mix(in_srgb,var(--accent)_28%,transparent)] bg-accent-bg text-accent-2 [font-family:inherit] text-13 font-medium dark:border-[color-mix(in_srgb,var(--accent)_40%,transparent)] dark:text-accent [transition:background_var(--dur-hover)_ease,border-color_var(--dur-hover)_ease,transform_var(--dur-hover)_var(--ease-out)] animate-chip-in active:scale-[0.96] motion-reduce:active:transform-none [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[color-mix(in_srgb,var(--accent)_16%,var(--surface))] [@media(hover:hover)_and_(pointer:fine)]:hover:border-[color-mix(in_srgb,var(--accent)_45%,transparent)]"
       aria-label={t('composer.removeMode', { mode: mode.chipNoun || mode.chipLabel })}
       onClick={onClear}
     >
@@ -115,7 +115,7 @@ function ModelsPendingPill({ unavailable, onRetry, onFocusLost }) {
         aria-busy={unavailable ? undefined : 'true'}
         onClick={() => onRetry?.()}
       >
-        <span className="flex items-center gap-[8px] min-w-0">
+        <span className="flex items-center gap-2 min-w-0">
           <ProviderIcon maker="mindshub" className="text-ink-2" />
           <span className="truncate">{t(unavailable ? 'composer.model.unavailable' : 'composer.model.loading')}</span>
         </span>
@@ -126,8 +126,6 @@ function ModelsPendingPill({ unavailable, onRetry, onFocusLost }) {
 }
 
 export default function Composer({
-  // Drawn at the end of the row under the box, opposite the project picker.
-  metaEnd = null,
   onSend,
   project,
   onProjectChange,
@@ -216,6 +214,9 @@ export default function Composer({
   // Who can see the project, beside its name in the read-only chip
   // (ENG-5823): the host's compact ProjectAccessTag, so it matches the header.
   metaProjectTag = null,
+  // The read-only row without the project's own pill, for a page that is
+  // already the project: only its access tag and trailing text show.
+  metaHideProject = false,
   // When true, the send button is replaced with a stop button that
   // calls onStop (cancel the in-flight stream + scratchpad).
   streaming = false,
@@ -1212,7 +1213,7 @@ export default function Composer({
                       {item.label}
                     </span>
                     {item.hint && (
-                      <span className="text-ink-3 text-[11.5px] truncate max-w-[46%]">
+                      <span className="text-ink-3 text-sm truncate max-w-[46%]">
                         {item.hint}
                       </span>
                     )}
@@ -1439,15 +1440,16 @@ export default function Composer({
               </button>
               </Tooltip>
               {docOutput && (
-                <button
-                  type="button"
-                  className="ml-1 inline-flex items-center gap-1 h-6 px-2 rounded-md border border-solid border-line bg-accent-bg text-accent-2 text-xs font-medium cursor-pointer"
-                  aria-label={t('composer.docOutput.remove')}
-                  title={t('composer.docOutput.title')}
-                  onClick={() => setDocOutput(false)}
-                >
-                  {Ico.doc(12)} {t('composer.docOutput.chip')} {Ico.close(12)}
-                </button>
+                <Tooltip content={t('composer.docOutput.title')}>
+                  <button
+                    type="button"
+                    className="ml-1 inline-flex items-center gap-1 h-6 px-2 rounded-md border border-solid border-line bg-accent-bg text-accent-2 text-xs font-medium cursor-pointer"
+                    aria-label={t('composer.docOutput.remove')}
+                    onClick={() => setDocOutput(false)}
+                  >
+                    {Ico.doc(12)} {t('composer.docOutput.chip')} {Ico.close(12)}
+                  </button>
+                </Tooltip>
               )}
               {openMenu === 'attach' && (
                 <div
@@ -1509,11 +1511,7 @@ export default function Composer({
                   )}
                   {browserSwitch && (
                     <div
-                      className="menu-item flex-nowrap"
-                      style={{
-                        // cascade-forced: legacy .menu-item sets cursor:pointer.
-                        cursor: 'default',
-                      }}
+                      className="menu-item flex-nowrap cursor-default"
                       title={t('composer.menu.browserTitle', { agent: browserSwitch.agentLabel })}
                       onMouseDown={(e) => e.stopPropagation()}
                     >
@@ -1567,12 +1565,12 @@ export default function Composer({
                         inert={!connectorsOpen || undefined}
                       >
                         {connectors.length > 0 && (
-                          <div className="pt-1.5 px-[14px] pb-1 text-[11px] text-ink-4 leading-[1.5]">
+                          <div className="pt-1.5 px-3.5 pb-1 text-xs text-ink-4 leading-normal">
                             {t('composer.menu.connectorsHint')}
                           </div>
                         )}
                         {connectors.length === 0 ? (
-                          <div className="py-2 px-[14px] text-sm text-ink-3">
+                          <div className="py-2 px-3.5 text-sm text-ink-3">
                             {noConnectorsBefore}
                             {onNavigateToConnectors ? (
                               <button
@@ -1595,16 +1593,7 @@ export default function Composer({
                             return (
                               <div
                                 key={c.datasourceId != null ? `datasource:${c.datasourceId}` : `${c.engine}:${c.name}`}
-                                className="menu-item flex-nowrap"
-                                style={{
-                                  // cascade-forced: legacy .menu-item sets
-                                  // padding:8px 10px + cursor:pointer; same-
-                                  // property Tailwind utilities would lose
-                                  // to it (loads after Tailwind).
-                                  paddingLeft: 12,
-                                  paddingRight: 12,
-                                  cursor: 'default',
-                                }}
+                                className="menu-item flex-nowrap pl-3 pr-3 cursor-default"
                                 onMouseDown={(e) => e.stopPropagation()}
                               >
                                 <span className="flex-[1_1_120px] min-w-0">
@@ -1634,7 +1623,7 @@ export default function Composer({
                     </div>
                   </div>
                   {error && (
-                    <div className="py-[6px] px-[14px] text-[12px] text-[var(--danger-600,_#b3261e)]">{error}</div>
+                    <div className="py-1.5 px-3.5 text-sm text-[var(--danger-600,_#b3261e)]">{error}</div>
                   )}
                 </div>
               )}
@@ -1685,7 +1674,7 @@ export default function Composer({
                       only the trailing glyph differs (gear, not a caret),
                       so this reads as "the model pill" that happens to open
                       Settings, not as an unrelated control. */}
-                  <span className="flex items-center gap-[8px] min-w-0">
+                  <span className="flex items-center gap-2 min-w-0">
                     <ProviderIcon maker="other" className="text-ink-2" />
                     <span className="truncate">{modelRouterLabel()}</span>
                   </span>
@@ -1868,11 +1857,13 @@ export default function Composer({
           {metaReadOnly ? (
             <>
               <span className="flex min-w-0 flex-wrap items-center gap-x-1">
-                <span className="meta-pill" title={t('composer.project.fixed')}>
-                  {Ico.folder(14)}
-                  <span>{project ? projectLabel(project) : t('composer.project.none')}</span>
-                  {metaProjectTag}
-                </span>
+                {metaHideProject ? metaProjectTag : (
+                  <span className="meta-pill" title={t('composer.project.fixed')}>
+                    {Ico.folder(14)}
+                    <span>{project ? projectLabel(project) : t('composer.project.none')}</span>
+                    {metaProjectTag}
+                  </span>
+                )}
                 {metaTrailing}
               </span>
             </>
@@ -1899,7 +1890,6 @@ export default function Composer({
           {showHarnessPicker && <ChatHarnessMenu wrapper={wrapRef} value={codingHarness} onChange={setCodingHarness} />}
           {/* Opposite the project picker: Home's Cowork | Compare | Code
               switch while the sidebar is folded (ENG-4923). */}
-          {metaEnd && <span className="ml-auto inline-flex">{metaEnd}</span>}
         </div>
       )}
 

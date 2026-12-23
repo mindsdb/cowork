@@ -4,13 +4,16 @@
  *
  *   [-m <model>] [-c model_reasoning_effort="<level>"]
  *   [--sandbox <mode> | -c default_permissions="<profile>"] [--ask-for-approval on-request]   (ask first)
+ *   [-c sandbox_workspace_write.network_access=false]                 (beside --sandbox workspace-write)
+ *   [-c sandbox_workspace_write.writable_roots=["<dir>", ...]]        (beside --sandbox: folderArgs())
  *   -c approvals_reviewer="user"
  *   -c apps._default.approvals_reviewer="user"
  *   -c apps.<app>.approvals_reviewer="user"                           (each app the config read names)
  *   -c apps.<app>.links.<link>.approvals_reviewer="user"              (each link its table names)
  *   -c mcp_servers.cowork.command="<cowork home>/bin/cowork-mcp"
  *   -c mcp_servers.cowork.args=["<session folder>"]
- *   -c mcp_servers.cowork.tool_timeout_sec=600
+ *   -c mcp_servers.cowork.tool_timeout_sec=86400
+ *   -c mcp_servers.cowork.env.COWORK_MCP_TOOL_TIMEOUT="86400"
  *   -c mcp_servers.cowork.default_tools_approval_mode="approve"
  *   -c mcp_servers.cowork.tools.<write tool>.approval_mode="prompt"     (each Cowork write tool)
  *   [-c mcp_servers.<server>.command="<command>" | -c mcp_servers.<server>.url="<url>"]
@@ -29,7 +32,7 @@
  *   -c shell_environment_policy.set.<token name>=""                  (each token name)
  *   [-c otel.exporter=... -c otel.headers_helper=... -c otel.tool_result.max_bytes=0]
  *   -c hooks.<Event>=[...]                                            (CODEX_HOOK_DEFINITIONS)
- *   [--add-dir <dir>]... --no-daemon -- <start line>                 (the other worktrees, then the Project's extra folders)
+ *   --no-daemon -- <start line>
  *
  * Every value after `-c` is TOML, so Codex never falls back to reading it as
  * a raw string. Codex 0.175.0 splits a `-c` key on every dot, quoted or not,
@@ -88,6 +91,8 @@ import {
   CODEX_QUESTION_TOOL,
   COWORK_MCP_SERVER,
   COWORK_SESSION_FOLDER_ENV,
+  COWORK_TOOL_TIMEOUT_ENV,
+  COWORK_TOOL_TIMEOUT_SECONDS,
   COWORK_WRITE_TOOLS,
   isOneOf,
   MAX_HOOK_BYTES,
@@ -104,7 +109,6 @@ import type { SessionTelemetry } from './session-settings';
 
 /* The bridge's hook mode, which Codex's PermissionRequest hook calls. */
 export const COWORK_HOOKS_SERVER = 'cowork_hooks';
-export const COWORK_TOOL_TIMEOUT_SECONDS = 600;
 export const OBSERVATIONAL_CODEX_HOOK_TIMEOUT_SECONDS = 3;
 /* The CLI estimates one token per four encoded bytes when deciding whether to
    spill hook context. Keep every memory response runCodexHook accepts inline. */
@@ -173,13 +177,19 @@ export interface CodexSessionInput {
      too, and sends its asks to the user. */
   readonly apps: readonly CodexApp[];
   readonly telemetry: SessionTelemetry;
-  /* The other repositories' worktrees, each passed as --add-dir. */
+  /* The other repositories' worktrees, each a writable root. */
   readonly extraDirs: readonly string[];
   /* The Project's extra folders the launcher checked, without any that is
-     the working folder or a worktree, each passed as --add-dir after
-     extraDirs. */
+     the working folder or a worktree, each a writable root after extraDirs. */
   readonly extraFolders: readonly string[];
-  /* codexAskFirstArgs() for an agent the user asked to ask first, else none. */
+  /* The writable roots of the user's own Codex config
+     (CodexLaunchConfig.writableRoots), which folderArgs() repeats ahead of
+     the session's folders, or null when `askFirst` passes no --sandbox and
+     so the launch passes no folder. */
+  readonly ownRoots: readonly string[] | null;
+  /* codexAskFirstArgs() for an agent whose go recorded ask_first, as every
+     new Codex go does. None for an agent an older go started without it,
+     when a restore or a Resume brings it back. */
   readonly askFirst: readonly string[];
 }
 
@@ -459,16 +469,22 @@ function reviewerArgs(apps: readonly CodexApp[]): string[] {
   ];
 }
 
-/* "Ask in the Inbox for this agent": the agent's recommended setting
+/* An ask-first launch: the agent's recommended setting
    (codexRecommendation() in factory-permission.ts) for this launch only,
    with on-request approvals. null, where Cowork recommends none, passes
-   on-request alone. config.toml stays as the user set it. An administrator's
+   on-request alone. config.toml stays as the user set it. The writing
+   sandbox keeps the network off, as the :workspace profile that
+   codexPermissionsCommand() types does: with the user's own
+   `network_access = true`, a script could push with no ask. An administrator's
    managed file can keep its own profile, or hold the sandbox to read-only,
    in place of the one these pass (codexManagedSandbox() in
    factory-permission.ts). */
 export function codexAskFirstArgs(setting: CodexSetting | null): string[] {
   const sandbox = setting === null ? []
-    : setting.kind === 'sandbox' ? ['--sandbox', setting.sandboxMode]
+    : setting.kind === 'sandbox' ? [
+      '--sandbox', setting.sandboxMode,
+      ...(setting.sandboxMode === 'workspace-write' ? config('sandbox_workspace_write.network_access', 'false') : []),
+    ]
       : config('default_permissions', tomlString(setting.defaultPermissions));
   return [...sandbox, '--ask-for-approval', 'on-request'];
 }
@@ -509,19 +525,41 @@ function hooksServerArgs(accountHome: string): string[] {
   ];
 }
 
-function sessionArgs(input: CodexSessionInput): string[] {
-  if (!isAbsolute(input.accountHome) || !isAbsolute(input.sessionFolder)) throw new Error('Codex paths must be absolute');
+/* The folders past the working one that the agent may write once its sandbox
+   is workspace-write, as the sandbox's own list. Codex 0.173.0 to 0.179.0
+   take the list on a launch and a resume, and keep it out of use while the
+   sandbox is read-only, so an agent that starts read-only gets the folders
+   when `/permissions :workspace` follows its plan's approval. They refuse
+   --add-dir beside a read-only sandbox, and 0.178.0 and later refuse it on
+   every resume.
+
+   The list replaces the user's own `writable_roots` and the folders Codex
+   saved with the conversation, so it repeats the first, and a resume passes
+   it even when it is empty: a folder taken off the Project is then no longer
+   writable. A launch with no folder leaves the user's config alone. With no
+   --sandbox the list passes nothing, since Codex ignores it beside
+   default_permissions and forgets the saved folders, and alone it resets the
+   conversation's sandbox. */
+function folderArgs(input: CodexSessionInput, resumes: boolean): string[] {
   const added = [...input.extraDirs, ...input.extraFolders];
   for (const dir of added) {
-    if (!isAbsolute(dir) || dir.includes('\0')) throw new Error('Each --add-dir must be an absolute path');
+    if (!isAbsolute(dir) || dir.includes('\0')) throw new Error('Each added folder must be an absolute path');
   }
+  if (input.ownRoots === null || (added.length === 0 && !resumes)) return [];
+  return config('sandbox_workspace_write.writable_roots', tomlArray([...new Set([...input.ownRoots, ...added])]));
+}
+
+function sessionArgs(input: CodexSessionInput, resumes: boolean): string[] {
+  if (!isAbsolute(input.accountHome) || !isAbsolute(input.sessionFolder)) throw new Error('Codex paths must be absolute');
   const mcp = tomlString(coworkMcpPath(input.accountHome));
-  const args = [
+  return [
     ...input.askFirst,
+    ...folderArgs(input, resumes),
     ...reviewerArgs(input.apps),
     ...config(`mcp_servers.${COWORK_MCP_SERVER}.command`, mcp),
     '-c', codexSessionArg(input.sessionFolder),
     ...config(`mcp_servers.${COWORK_MCP_SERVER}.tool_timeout_sec`, String(COWORK_TOOL_TIMEOUT_SECONDS)),
+    ...config(`mcp_servers.${COWORK_MCP_SERVER}.env.${COWORK_TOOL_TIMEOUT_ENV}`, tomlString(String(COWORK_TOOL_TIMEOUT_SECONDS))),
     ...config(`mcp_servers.${COWORK_MCP_SERVER}.default_tools_approval_mode`, '"approve"'),
     ...COWORK_WRITE_TOOLS.flatMap((tool) => config(`mcp_servers.${COWORK_MCP_SERVER}.tools.${tool}.approval_mode`, '"prompt"')),
     ...askServerArgs(input.askServers),
@@ -542,10 +580,8 @@ function sessionArgs(input: CodexSessionInput): string[] {
     ...CODEX_TOKEN_ENV_NAMES.flatMap((name) => config(`shell_environment_policy.set.${name}`, '""')),
     ...telemetryArgs(input.accountHome, input.telemetry),
     ...codexHookDefinitions(input.accountHome),
+    '--no-daemon',
   ];
-  for (const dir of added) args.push('--add-dir', dir);
-  args.push('--no-daemon');
-  return args;
 }
 
 /* Callers pass the options alone: a start line after `--` is the prompt,
@@ -567,7 +603,7 @@ export function buildCodexArgs(input: CodexLaunchInput): CodexArgsResult {
   const effort = effortArgs(input.effort);
   if (!effort.ok) return effort;
   const model = input.model === null ? [] : ['-m', input.model];
-  return { ok: true, args: [...checked([...model, ...effort.args, ...sessionArgs(input)]), '--', input.startLine] };
+  return { ok: true, args: [...checked([...model, ...effort.args, ...sessionArgs(input, false)]), '--', input.startLine] };
 }
 
 export function buildCodexResumeArgs(input: CodexResumeInput): CodexArgsResult {
@@ -585,7 +621,7 @@ export function buildCodexResumeArgs(input: CodexResumeInput): CodexArgsResult {
   const model = modelName === null ? [] : ['-m', modelName];
   if (input.cwd !== undefined && (!isAbsolute(input.cwd) || input.cwd.includes('\0'))) throw new Error('A reopen\'s -C must be an absolute path');
   const folder = input.cwd === undefined ? [] : ['-C', input.cwd];
-  const options = checked(['resume', ...model, ...effort.args, ...sessionArgs(input), ...folder]);
+  const options = checked(['resume', ...model, ...effort.args, ...sessionArgs(input, true), ...folder]);
   if (input.prompt === undefined) return { ok: true, args: [...options, ...(id === null ? [] : [id])] };
   if (id === null) throw new Error('A reopen\'s prompt needs the conversation\'s id');
   return { ok: true, args: [...options, '--', id, input.prompt] };

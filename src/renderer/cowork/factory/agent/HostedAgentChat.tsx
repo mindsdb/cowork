@@ -5,7 +5,8 @@
  * mode's user bubbles, steps are Code mode's step rows, and replies render
  * as Code mode's answers do.
  *
- * Drafts awaiting approval follow the transcript in the same column. The
+ * Drafts awaiting approval follow the transcript in the same column, and so
+ * does the question a work item's stage row asks, above the composer. The
  * page keeps other asks in its strip. A note under an item and its Open
  * Terminal link explain what the Chat can't show. The Chat never types into
  * the agent's terminal: its composer, at the foot (HostedAgentComposer.tsx),
@@ -28,7 +29,8 @@
  */
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Check } from 'lucide-react';
-import type { ClaudeTrustWaitFolder, HostedHarness } from '../../../../shared/factory-contract';
+import { declaredLabel } from '../agentSteps';
+import type { ClaudeTrustWaitFolder, HostedHarness, StageStepDefinition } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
 import type { Translate } from '../../../../shared/i18n/translate';
 import { ChatScroller } from '../../components/chat/ChatScroller';
@@ -37,22 +39,26 @@ import { useStickToBottom } from '../../components/chat/useStickToBottom';
 import { MarkdownContent } from '../../components/markdown/MarkdownContent';
 import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
-import type { StepIcon } from '../../code/activitySummary';
-import { Step, StepHead } from '../../code/EventTimeline';
+import { inDetail } from '../../code/EventTimeline';
+import { StepRow } from '../../components/steps/StepRow';
+import type { StepIconName } from '../../components/steps/stepIcons';
 import '../../code/code.css';
 import { trustAnswerLabel } from '../agents/terminalPromptText';
-import { clockTime, dateTitle, dayLabel, stepWords } from '../inbox/inboxLabels';
+import { clockTime, dateTitle, dayLabel, stepTimeLabel, stepWords } from '../inbox/inboxLabels';
+import { workWordKey } from '../inbox/stageState';
 import type { WatchCause } from '../inbox/inboxModel';
 import { useNow } from '../inbox/useNow';
 import { PartTime } from '../parts';
 import { ClaudeTrustWaitQuestion } from '../projects/ClaudeTrustWait';
 import { StaleBar } from '../StaleBar';
-import { chatModel, type ChatItem, type ChatNote, type ChatStep, type CoworkLineKind } from './chatModel';
+import { chatModel, type ChatItem, type ChatNote, type ChatStep } from './chatModel';
 import { ChatOutline } from './ChatOutline';
+import { CoworkLine } from './CoworkLine';
 import { useSessionEvents, type StorePosition } from './useSessionEvents';
 import './hosted-chat.css';
 
 export interface HostedAgentChatProps {
+  definitions?: readonly StageStepDefinition[];
   sessionId: string;
   harness: HostedHarness;
   /* The agent's title, as its page names it: "Build". */
@@ -81,7 +87,8 @@ export interface HostedAgentChatProps {
   active: boolean;
   /* Selects the page's Terminal section. */
   onOpenTerminal: () => void;
-  /* Mount point for the agent page's draft cards, after its transcript. */
+  /* Mount point for the cards that follow the transcript: the agent page's
+     drafts, or the stage row's asked card on a work item's page. */
   draftSlot?: (node: HTMLDivElement | null) => void;
   /* Drawn under the chat: the agent's composer. */
   footer?: ReactNode;
@@ -116,18 +123,8 @@ const NOTE_KEYS: Readonly<Record<HostedHarness, Readonly<Record<ChatNote, string
   },
 };
 
-const LINE_KEYS: Readonly<Record<CoworkLineKind, string>> = {
-  wrap_up: 'agent.chatView.lines.wrapUp',
-  unseen_prompt: 'agent.chatView.lines.unseenPrompt',
-  mail: 'agent.chatView.lines.mail',
-  peer_message: 'agent.chatView.lines.peerMessage',
-  task_notification: 'agent.chatView.lines.taskNotification',
-  resume: 'agent.chatView.lines.resume',
-  start_line: 'agent.chatView.lines.started',
-};
-
 /* Each tool's icon, as Code mode's step rows draw the same work. */
-const TOOL_ICONS: Readonly<Partial<Record<string, StepIcon>>> = {
+const TOOL_ICONS: Readonly<Partial<Record<string, StepIconName>>> = {
   Bash: 'command', shell: 'command', exec_command: 'command', local_shell: 'command',
   Read: 'read', Edit: 'edit', MultiEdit: 'edit', Write: 'edit', NotebookEdit: 'edit', apply_patch: 'edit',
   Grep: 'search', Glob: 'search', WebSearch: 'search', LS: 'list', TodoWrite: 'plan', ExitPlanMode: 'plan',
@@ -206,17 +203,14 @@ export function ChatEntry({ item, harness, agentName, now, onOpenTerminal }: Cha
         {notes}
       </div>;
     case 'cowork_line':
-      return <div className="factory-chat__line" data-seq={item.seq}>
-        <p className="factory-chat__line-text">{t(LINE_KEYS[item.line], { agent: agentName })}</p>
-        {item.text !== null && <p className="factory-chat__line-prompt">{item.text}</p>}
-        {notes}
-      </div>;
+      return <CoworkLine line={item.line} agentName={agentName} text={item.text} seq={item.seq}>{notes}</CoworkLine>;
     case 'step':
       return <div className="factory-chat__step" data-seq={item.seq}>
-        <Step failed={!item.success} detail={stepDetail(item)} head={<StepHead icon={TOOL_ICONS[item.tool] ?? 'tool'} verb={item.tool}
+        <StepRow className="code-step" icon={TOOL_ICONS[item.tool] ?? 'tool'} verb={item.tool}
           target={item.scope === null ? item.summary : t('agent.chatView.searchIn', { pattern: item.summary, path: item.scope })}
-          failed={!item.success}
-          extra={item.subagent ? <span className="factory-chat__subagent">{t('agent.chatView.subagent')}</span> : undefined} />} />
+          status={item.success ? 'done' : 'failed'}
+          extra={item.subagent ? <span className="factory-chat__subagent">{t('agent.chatView.subagent')}</span> : undefined}
+          detail={inDetail(stepDetail(item))} />
         {notes}
       </div>;
     case 'reply':
@@ -243,16 +237,16 @@ export function ChatEntry({ item, harness, agentName, now, onOpenTerminal }: Cha
 /* A step's header over its run of items: "✓ Build plan Done 10:18 AM" for
    a step the agent left, at the time the next step began, and "Code Needs
    you" for the current one. */
-function StepHeader({ step, endedAt, current, state, now }: {
-  step: string; endedAt: string | null; current: boolean; state: string | null; now: number;
+function StepHeader({ step, label, endedAt, current, state, now }: {
+  step: string; label: string | null; endedAt: string | null; current: boolean; state: string | null; now: number;
 }) {
   const { t, i18n } = useTranslation('factoryInbox');
   return <h3 className="factory-chat__step-head" data-current={current || undefined}>
     {endedAt !== null ? <Check aria-hidden size={12} className="factory-chat__step-check" /> : <span aria-hidden className="factory-chat__step-dot" />}
-    <span className="factory-chat__step-name">{t('steps.' + step, { defaultValue: stepWords(step) })}</span>
+    <span className="factory-chat__step-name">{label ?? t('steps.' + step, { defaultValue: stepWords(step) })}</span>
     {endedAt !== null
-      ? <span className="factory-chat__step-state">{t('workItemPage.steps.done')}{' '}
-        <span title={dateTitle(endedAt, i18n.language)}>{dayLabel(endedAt, now, i18n.language)}</span></span>
+      ? <span className="factory-chat__step-state">{t(workWordKey('done'))}{' '}
+        <span title={dateTitle(endedAt, i18n.language)}>{stepTimeLabel(endedAt, now, i18n.language)}</span></span>
       : state && <span className="factory-chat__step-state">{state}</span>}
   </h3>;
 }
@@ -278,7 +272,7 @@ function Placeholders() {
 
 export function HostedAgentChat({
   sessionId, harness, agentName, watchLevel, watchCause, terminalPrompt, trustWait, recordsDeleted, store, active, onOpenTerminal, footer,
-  stepState = null, outlineRail = true, draftSlot,
+  definitions, stepState = null, outlineRail = true, draftSlot,
 }: HostedAgentChatProps) {
   const { t, i18n } = useTranslation('factory');
   /* The Project whose trust question Answer opened, which stays open
@@ -335,7 +329,7 @@ export function HostedAgentChat({
       ? <Fragment key={group.seq}>{group.items.map(entry)}</Fragment>
       /* The run holds its header, so the header sticks only while the run is in view. */
       : <section key={group.seq} className="factory-chat__group">
-        <StepHeader step={group.step} endedAt={group.endedAt} current={index === groups.length - 1} state={stepState} now={now} />
+        <StepHeader step={group.step} label={declaredLabel(definitions, group.step)} endedAt={group.endedAt} current={index === groups.length - 1} state={stepState} now={now} />
         {/* The run's first item is the report that opened it, which the header stands for. */}
         {group.items.slice(1).map(entry)}
       </section>);

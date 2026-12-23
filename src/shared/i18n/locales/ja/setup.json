@@ -1,27 +1,30 @@
 {
   "install": {
-    "title": "ワールドを読み込み中",
-    "subtitle": "エンジンをインストールしています",
-    "spriteTitle": "インストール中",
-    "preparing": "インストールを準備中…",
+    "title": "{product}をセットアップ中",
+    "estimate": "通常は数分で完了します。",
     "steps": {
-      "xcode": "Xcodeコマンドラインツール",
-      "git": "gitの確認とインストール",
-      "uv": "uv（Pythonパッケージマネージャー）のインストール",
-      "coworkServer": "cowork-serverのインストール",
-      "verify": "インストールの確認",
-      "server": "サーバーの起動"
+      "xcode": "開発者ツール",
+      "git": "Git",
+      "uv": "Python ランタイム",
+      "coworkServer": "Cowork エンジン",
+      "verify": "動作を確認中",
+      "server": "Cowork を起動中"
     },
+    "stepState": {
+      "done": "完了",
+      "current": "インストール中…",
+      "failed": "失敗"
+    },
+    "stepOf": "ステップ {current}/{total}",
+    "stoppedAt": "ステップ {current}/{total} で停止しました",
     "failedAt": "失敗したステップ：",
     "tryAgain": "再試行",
-    "consoleIdle": "> 起動シーケンスを開始しました…",
-    "cancel": "インストールをキャンセル",
+    "cancel": "キャンセル",
     "cancelling": "キャンセル中…",
     "cancelled": "インストールをキャンセルしました。",
     "cancellingLog": "インストールをキャンセルしています...",
-    "doneSpriteTitle": "セットアップ完了",
-    "done": "セットアップ完了！",
-    "launching": "ワークスペースを起動しています…"
+    "launching": "ワークスペースを起動しています…",
+    "waitingForOutput": "出力を待っています…"
   },
   "legal": {
     "terms": "利用規約",
@@ -107,7 +110,6 @@
       },
       "oneMoment": "少々お待ちください…",
       "createAccount": "無料アカウントを作成",
-      "signIn": "サインイン",
       "haveAccount": "すでにアカウントをお持ちの方",
       "apiKeyLabel": "MindsHub APIキー",
       "connecting": "接続中…",
@@ -115,7 +117,7 @@
       "noAccount": "アカウントをお持ちでない場合",
       "createOne": "無料で作成 →",
       "verifyBefore": "メールアドレスの確認は済みましたか？あとは",
-      "verifyAfter": "をクリックするだけです。再登録は不要です。",
+      "verifyAfter": "を選ぶだけで完了です。再登録は不要です。",
       "useOwnKey": "自分の API キーを使う",
       "or": "または"
     }

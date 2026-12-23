@@ -7,14 +7,23 @@
  *
  * - Working: "● Build · Code · Working" with Stop at the right, and nothing
  *   else.
- * - Asks: "● Build asks: <question>" with Answer, which opens the host's ask
- *   cards (`answers`) in a popover, and Stop at the right. The steps row
- *   sits under it, and its "Code · Needs you" step opens the same popover.
- *   The question never shows inside or over the terminal.
+ * - Asks: "● Build asks: <question>" with Answer, which opens that ask's
+ *   card alone in a popover, and Stop at the right. The steps row sits under
+ *   it, and its "Code · Needs you" step opens the same popover. While the
+ *   popover is closed and the Chat tab shows, the card sits at the chat's
+ *   end (`chatSlot`, StageAnswer). The question never shows inside or over
+ *   the terminal. The work item's other open asks show under the row.
  * - Needs you, with no ask here (a prompt in the agent's terminal):
  *   "● Build · Code · Needs you" with Stop, over the steps.
- * - Stopped: "● Build · Code · Stopped" with Resume, over the steps.
- * - Idle or ended: the stage, its step and its state, over the steps.
+ * - Stopped: "● Build · Code · Stopped" with Resume ⌘↵, over the steps.
+ * - Ended without a hand-off: "● Review · Fix plan · Stopped", then "Review
+ *   ended without a hand-off.", with the ended card's Run again ⌘↵ at the
+ *   line's end (StageLine), over the steps.
+ * - Sent back, while the redo waits on its Start: "● Build · Code · Sent
+ *   back" over the steps, with no action: the redo's row in the strip holds
+ *   Start.
+ * - Idle or ended: "● Build · Done" once the stage is done, else
+ *   "● Build · Code · Stopped", over the steps.
  * - Hand-off, while a sign-off ask waits: the stage's name, then the
  *   hand-off line (the done steps, then the waiting Sign-off step). A
  *   sign-off that says what its answers lead to (`handoff.then`) ends the
@@ -25,18 +34,27 @@
  *   controls wrap under it, at its end. Any other sign-off's row sits under
  *   the line, and its Sign-off step goes to that row.
  *
- * When a steps line has no room for every step, the done steps at its start
- * fold into one "✓ 7 steps" chip that opens their list. The line measures a
- * hidden copy of itself against its room (ResizeObserver), unless the caller
- * says whether the steps fit (`stepsFit`). Stop is the Agents row's graceful
- * stop (useStopRequests), which writes a note so the stage can resume, and
- * Resume is the note Resume (NoteResumeButton). Both wait for a live Inbox
- * stream.
+ * - Before the first agent's Start: "● Plan · Needs you", named for the
+ *   agent the card starts on the kind it shows (NameFirstAgentContext), on a
+ *   Draft to-do as on a new work item. It has no steps and no action, since
+ *   that card holds Start.
+ *
+ * The host's cards show as the page's strip: in the slot the page gives
+ * (`cardsSlot`), at the top of its left pane, or under the line when the
+ * caller gives none.
+ *
+ * Each done step reads "Done" and when it finished. Two or more done steps
+ * at a line's start fold into one "✓ 7 steps Done 10:55 AM" chip, the last
+ * one's time, that opens their list with each step's time. Stop is the
+ * Agents row's graceful stop (useStopRequests), which writes a note so the
+ * stage can resume, and Resume is the note Resume (NoteResumeButton). Both
+ * wait for a live Inbox stream. ⌘↵ in the row presses its Resume.
  */
-import { useId, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
+import { useId, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from 'react';
 import { Popover } from '@base-ui/react/popover';
 import { ArrowRight, Check, ChevronDown, ChevronRight } from 'lucide-react';
-import type { WorkItemEvent } from '../../../../shared/factory-contract';
+import { firstAgentFor, type FlowAgent, type WorkItemEvent } from '../../../../shared/factory-contract';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
@@ -49,16 +67,23 @@ import { useHostedAgent } from '../agent/useHostedAgent';
 import { useRelaunch } from '../agent/useRelaunch';
 import { agentTitle, offersStop } from '../agents/agentsLabels';
 import { askAgentRow, askHeadings, keptHeading } from '../asks/askHeading';
-import { AskCardsInFull } from '../asks/askCardsInFull';
+import type { FactoryAsk } from '../asks/types';
 import { AskRowRefusal } from '../asks/AskRefusal';
+import { isRowStartKey } from '../asks/AskRow';
 import { focusAsk } from '../asks/focusAsk';
+import { StageAnswerContext, type StageAnswer } from '../asks/stageAnswer';
 import { endsStageLine, StageLineContext, type StageLine } from '../asks/stageLine';
-import { dotState, StateDot, type DotState } from '../parts';
+import { StateDot } from '../parts';
 import { NoteResumeButton, offersNoteResume } from '../resume/NoteResumeButton';
 import { StopNowResult, useStopRequests } from '../useStopNow';
-import { dateTitle, dayLabel, partsCountWords, stepWords, type Translate } from './inboxLabels';
-import type { InboxAgent, InboxEntry } from './inboxModel';
+import { declaredLabel } from '../agentSteps';
+import { NameFirstAgentContext } from './firstAgentName';
+import { isPreparedStart } from './PreparedStartCard';
+import { dateTitle, partsCountWords, stepTimeLabel, stepWords } from './inboxLabels';
+import { isDraftTodo, openingKind, type InboxAgent, type InboxEntry } from './inboxModel';
 import { doneRun, stageRowView, type StageRowView, type StageStep } from './stageRowView';
+import { workDot, workWordKey } from './stageState';
+import { shortcutHint } from '../../components/ui/ActionBar';
 import { useNow } from './useNow';
 import './work-item-stage-row.css';
 
@@ -67,67 +92,102 @@ export interface WorkItemStageRowProps {
   entry: InboxEntry;
   /* currentAgent(entry), the one session that runs. */
   agent: InboxAgent | undefined;
+  /* The agent whose launch runs before it joins (useStartingAgent). */
+  starting?: FlowAgent | null;
   /* The work item's history events (useWorkItemHistory), oldest first; empty until loaded. */
   events: readonly WorkItemEvent[];
-  /* The host's ask cards for this work item: shown in the Answer popover, and in the hand-off slot. */
+  windowSkillStops?: readonly FactoryAsk[];
+  /* The host's ask cards for this work item, under the row. The asked
+     ask's card draws in the Answer popover or the Chat tab, and a line's
+     sign-off or ended card at the line's end. */
   answers: ReactNode;
   /* The Inbox stream is live; Stop and Resume wait on it. */
   live: boolean;
-  /* Whether every step fits on its line. Unset, the line measures itself. */
-  stepsFit?: boolean;
+  /* Where the host's cards draw: the page's strip at the top of its left
+     pane. Null while that slot mounts, so the cards mount once, in the
+     slot. Unset, they draw under the line. */
+  cardsSlot?: HTMLElement | null;
+  /* The end of the Chat tab's transcript while the Chat tab shows, where the
+     asked ask's card sits while the popover is closed; else null. */
+  chatSlot?: HTMLElement | null;
   /* The notification that opened the page, once the host lists the open ask
-     it names. While the row asks, the popover opens on the answers, where
-     the cards list the named one first, once per notification. */
+     it names. While the row asks that ask, or the notification names none,
+     the popover opens on it, once per notification. Another ask's card
+     stays under the row, where the cards list the named one first. */
   notification?: WorkItemNotification;
 }
 
 export type WorkItemNotification = Extract<FactoryNotificationTarget, { kind: 'agent' | 'work-item' }>;
 
-export function WorkItemStageRow({ entry, agent, events, answers, live, stepsFit, notification }: WorkItemStageRowProps) {
+export function WorkItemStageRow({ entry, agent, starting = null, events, windowSkillStops, answers, live, cardsSlot, chatSlot = null, notification }: WorkItemStageRowProps) {
   const { t } = useTranslation('factoryInbox');
   const { t: factoryT } = useTranslation('factory');
   const row = useRef<HTMLDivElement>(null);
   /* The ask whose answers the popover shows, so a new ask opens closed. */
   const [answering, setAnswering] = useState<string | null>(null);
-  const view = stageRowView(entry, agent, events);
+  /* The popover's box, where the asked ask's card draws while it is open. */
+  const [answerBox, setAnswerBox] = useState<HTMLDivElement | null>(null);
+  const view = stageRowView(entry, agent, events, windowSkillStops);
   /* The notification already acted on. */
   const [notified, setNotified] = useState<WorkItemNotification | undefined>(undefined);
   if (notification && notification !== notified && view?.mode === 'asks') {
     setNotified(notification);
-    setAnswering(view.ask.ask_id);
+    if (!notification.askId || notification.askId === view.ask.ask_id) setAnswering(view.ask.ask_id);
   }
   /* The line's end, where a sign-off that says what it leads to draws its
      controls, and what opens that sign-off's Details. */
   const [lineEnd, setLineEnd] = useState<HTMLDivElement | null>(null);
   const openDetails = useRef<(() => void) | null>(null);
-  const lineAsk = view?.mode === 'handoff' && endsStageLine(view.ask) ? view.ask : null;
+  /* The agent the first agent's card names, while the card shows. */
+  const [named, setNamed] = useState<FlowAgent | null>(null);
+  const lineAsk = (view?.mode === 'handoff' || view?.mode === 'ended') && endsStageLine(view.ask) ? view.ask : null;
   const stageLine: StageLine | null = lineAsk ? { ask: lineAsk, end: lineEnd, openDetails } : null;
-  /* With no session, the work item has no stage to name, but the host's
-     cards still show: a Start proposal, a change card's Undo, a setup
-     retry. Each card draws nothing when it has nothing to show. */
-  if (!view) return <div className="factory-stage-row" data-mode="none">
-    <div className="factory-stage-row__cards">{answers}</div>
-  </div>;
+  /* With no session, the host's cards still show: a Start proposal, a
+     change card's Undo, a setup retry. Each card draws nothing when it has
+     nothing to show. The line names the first agent while its card waits,
+     and while its launch runs. */
+  if (!view) {
+    const first = starting ?? named ?? waitingFirstAgent(entry);
+    const state = starting ? 'working' : 'needs_you';
+    const cards = <div className="factory-stage-row__cards">
+      <NameFirstAgentContext.Provider value={setNamed}>{answers}</NameFirstAgentContext.Provider>
+    </div>;
+    return <>
+      {first && <div className="factory-stage-row" data-mode={state} role="region" aria-label={t('stageRow.label')}>
+        <div className="factory-stage-row__line"><p className="factory-stage-row__words">
+          <StateDot state={workDot(state)} />
+          <b className="factory-stage-row__stage">{t('agents.' + first)}</b>
+          <Dot /><span className="factory-stage-row__state">{t(workWordKey(state))}</span>
+        </p></div>
+      </div>}
+      {cardsSlot === undefined ? <div className="factory-stage-row" data-mode="none">{cards}</div> : cardsSlot && createPortal(cards, cardsSlot)}
+    </>;
+  }
   const stage = agentTitle(t, view.agent);
   /* A split's count after the state: "1 of 2 parts done", or "1 failed". */
   const { parts } = entry.progress;
-  const stepName = view.step ? t('steps.' + view.step, { defaultValue: stepWords(view.step) }) : null;
-  /* "Needs you" is the one phrase for a wait on the user, whatever prompt holds the agent. */
-  const stateWord = view.mode === 'needs_you' ? t('agentStates.needs_you') : stateWords(t, view.agent);
+  /* A done stage names no step: its agent may still finish one after Sign-off. */
+  const stepName = view.step && view.state !== 'done'
+    ? declaredLabel(view.agent.stage_steps, view.step) ?? t('steps.' + view.step, { defaultValue: stepWords(view.step) }) : null;
+  const stateWord = t(workWordKey(view.state));
 
   let line: ReactNode;
   let onOpenStep: (() => void) | undefined;
+  let stageAnswer: StageAnswer | null = null;
   if (view.mode === 'handoff') {
     const { ask } = view;
     /* The Sign-off step opens the sign-off's Details where the line holds
        its controls, and otherwise goes to its row under the line. */
     onOpenStep = () => {
       if (stageLine && openDetails.current) openDetails.current();
-      else if (row.current) focusAsk(row.current, ask, ask.storeEpoch ?? 0);
+      else {
+        const scope = cardsSlot ?? row.current;
+        if (scope) focusAsk(scope, ask, ask.storeEpoch ?? 0);
+      }
     };
     line = <div className="factory-stage-row__line" data-ends={stageLine ? 'handoff' : undefined}>
       <b className="factory-stage-row__stage">{stage}</b>
-      <StepsLine steps={view.steps} stage={stage} stateWord={stateWord} fit={stepsFit} onOpenStep={onOpenStep}
+      <StepsLine steps={view.steps} stage={stage} stateWord={stateWord} onOpenStep={onOpenStep}
         opens={stageLine ? 'details' : 'row'} />
       {stageLine && <div ref={setLineEnd} className="factory-stage-row__end" />}
     </div>;
@@ -135,6 +195,7 @@ export function WorkItemStageRow({ entry, agent, events, answers, live, stepsFit
     const { ask, cutOff } = view;
     const open = answering === ask.ask_id;
     onOpenStep = () => setAnswering(ask.ask_id);
+    stageAnswer = { ask, slot: open ? answerBox : chatSlot ?? answerBox };
     /* Cut-off requests read as their count, and a lone one as its card's
        heading. The popover then lists them newest first, under the count. */
     const question = cutOff > 1 ? t('stageRow.cutOff', { count: cutOff })
@@ -143,62 +204,88 @@ export function WorkItemStageRow({ entry, agent, events, answers, live, stepsFit
     line = <div className="factory-stage-row__line">
       <p className="factory-stage-row__words">
         <StateDot state="needs_you" />
-        <b className="factory-stage-row__asker">{t('stageRow.asks', { stage })}</b>
-        <span className="factory-stage-row__question">{question}</span>
+        {ask.kind === 'skill_stop' ? <>
+          <b className="factory-stage-row__stage">{stage}</b><Dot />
+          <span>{stepName}</span><Dot /><span>{t(workWordKey('needs_you'))}</span>
+        </> : <>
+          <span className="factory-stage-row__asker">{t('stageRow.asks', { stage })}</span>
+          <span className="factory-stage-row__question">{question}</span>
+        </>}
       </p>
       <AnswerPopover stage={stage} open={open} onOpenChange={next => setAnswering(next ? ask.ask_id : null)}>
         {cutOff > 1 && <p className="factory-stage-row__cut-head">
           <span className="factory-stage-row__cut-count">{t('stageRow.cutOff', { count: cutOff })}</span><Dot /><span>{t('stageRow.newestFirst')}</span>
         </p>}
-        <AskCardsInFull.Provider value={ask}>{answers}</AskCardsInFull.Provider>
+        <div ref={setAnswerBox} className="factory-stage-row__answer-box" />
       </AnswerPopover>
       <div className="factory-stage-row__actions"><StopAction key={view.agent.session_id} agent={view.agent} live={live} /></div>
     </div>;
   } else {
-    line = <div className="factory-stage-row__line">
+    const workingSteps = view.mode === 'working' ? view.expandedSteps : undefined;
+    line = <div className="factory-stage-row__line" data-ends={view.mode === 'ended' && stageLine ? 'ended' : undefined}>
       <p className="factory-stage-row__words">
-        <StateDot state={stageDot(view)} />
+        <StateDot state={workDot(view.state === 'sent_back' ? 'stopped' : view.state, view.agent)} />
         <b className="factory-stage-row__stage">{stage}</b>
-        {stepName && <><Dot /><span>{stepName}</span></>}
+        {stepName && <><Dot />{workingSteps
+          ? <WorkingSteps steps={workingSteps} stage={stage} current={stepName} />
+          : <span>{stepName}</span>}</>}
         <Dot /><span className="factory-stage-row__state">{stateWord}</span>
+        {workingSteps && !stepName && <WorkingSteps steps={workingSteps} stage={stage} current={null} />}
         {parts && <span className="factory-stage-row__parts">{partsCountWords(t, parts)}</span>}
+        {view.mode === 'ended' && <span className="factory-stage-row__why">{factoryT('handoff.ended', { agent: stage })}</span>}
       </p>
       <div className="factory-stage-row__actions">
         {view.mode === 'working' || view.mode === 'needs_you'
           ? <StopAction key={view.agent.session_id} agent={view.agent} live={live} />
-          : <ResumeAction agent={view.agent} name={stage} live={live} />}
+          : view.mode === 'ended' ? stageLine && <div ref={setLineEnd} className="factory-stage-row__end" />
+            : view.mode === 'sent_back' ? null : <ResumeAction agent={view.agent} name={stage} live={live} />}
       </div>
     </div>;
   }
 
-  return <div ref={row} className="factory-stage-row" data-mode={view.mode} role="region" aria-label={t('stageRow.label')}>
+  /* ⌘↵ anywhere in a stopped or ended stage's row presses its one action:
+     Resume, or the ended card's Run again at the line's end. A hand-off
+     line's Start takes the key only from its own controls (FactoryAskCard's
+     row key). */
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (!view || !KEYED_MODES.has(view.mode) || !isRowStartKey(event)) return;
+    const action = row.current?.querySelector<HTMLButtonElement>(`.factory-stage-row__actions button[aria-keyshortcuts="${STAGE_KEY}"]:not(:disabled)`);
+    if (!action) return;
+    event.preventDefault();
+    action.click();
+  }
+
+  /* The host's cards that apply show in the strip: the rows of a sign-off
+     whose buttons the line doesn't draw, another agent's ask, an ask of this
+     agent's that the words don't name, a Send back's redo, or a change
+     card's Undo. The asked ask's card draws in the popover or the Chat tab
+     (StageAnswer), and a line's sign-off or ended card at the line's end
+     (StageLine), from here. */
+  const cards = <div className={view.mode === 'handoff' && !stageLine ? 'factory-stage-row__cards factory-stage-row__handoff' : 'factory-stage-row__cards'}>
+    <StageAnswerContext.Provider value={stageAnswer}>
+      <StageLineContext.Provider value={stageLine}>{answers}</StageLineContext.Provider>
+    </StageAnswerContext.Provider>
+  </div>;
+
+  /* The key handler sits on a presentation wrapper that draws no box
+     (display: contents), as FactoryAskCard's stage line does, so the
+     region keeps its role and its place in the page's column. */
+  return <div role="presentation" className="contents" onKeyDown={onKeyDown}><div ref={row} className="factory-stage-row" data-mode={view.mode} data-state={view.state} role="region" aria-label={t('stageRow.label')}>
     {line}
     {view.mode !== 'working' && view.mode !== 'handoff' && <div className="factory-stage-row__steps-row">
-      <StepsLine steps={view.steps} stage={stage} stateWord={stateWord} fit={stepsFit}
+      <StepsLine steps={view.steps} stage={stage} stateWord={stateWord}
         onOpenStep={view.mode === 'asks' ? onOpenStep : undefined} />
     </div>}
     {view.mode === 'asks' && <AskRowRefusal ask={view.ask} />}
-    {/* A question's answers sit behind Answer. In every other state the
-        host's cards that apply show under the line: the rows of a sign-off
-        whose buttons the line doesn't draw, and otherwise another agent's
-        ask or a change card's Undo. A sign-off that says what it leads to
-        draws its buttons at the line's end (StageLine), from here. */}
-    {view.mode !== 'asks' && <div className={view.mode === 'handoff' && !stageLine ? 'factory-stage-row__cards factory-stage-row__handoff' : 'factory-stage-row__cards'}>
-      <StageLineContext.Provider value={stageLine}>{answers}</StageLineContext.Provider>
-    </div>}
-  </div>;
+    {cardsSlot === undefined ? cards : cardsSlot && createPortal(cards, cardsSlot)}
+  </div></div>;
 }
 
-/* The agent's state in words: its own state, else its group. */
-function stateWords(t: Translate, agent: InboxAgent): string {
-  return agent.state ? t('agentStates.' + agent.state) : t('groups.' + agent.group, { ns: 'factoryAgents' });
-}
-
-/* The stage's dot: its agent's state, else Needs you while it waits on you. */
-function stageDot(view: StageRowView): DotState {
-  if (view.mode === 'needs_you') return 'needs_you';
-  if (view.agent.state) return dotState(view.agent.state);
-  return view.mode === 'stopped' ? 'stopped' : view.mode === 'working' ? 'working' : 'idle';
+/* The first agent whose Start the work item waits on, as its card opens, or
+   null: a Draft to-do has that card with no ask, and a work item while its
+   first ask is open. */
+function waitingFirstAgent({ item, asks }: InboxEntry): FlowAgent | null {
+  return isDraftTodo(item) || asks.some(isPreparedStart) ? firstAgentFor(openingKind(item)) : null;
 }
 
 function Dot() {
@@ -208,21 +295,30 @@ function Dot() {
 /* The layer that closes a popover on a press anywhere else, which Electron's
    drag region and an iframe would swallow, and the popover's box. Both sit
    below the Details modal (80), so its buttons receive pointer events. */
-function StagePopover({ open, onOpenChange, trigger, label, className, children }: {
+function StagePopover({ open, onOpenChange, trigger, label, className, align = 'start', sideOffset = 6, children }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   trigger: ReactElement;
   label: string;
   className: string;
+  /* Which edge of the trigger the popover lines up with. */
+  align?: 'start' | 'end';
+  sideOffset?: number;
   children: ReactNode;
 }) {
   return <>
     {open && <OutsidePressLayer onPress={() => onOpenChange(false)} zIndex={78} />}
-    <Popover.Root open={open} onOpenChange={onOpenChange}>
+    {/* The layer above takes every outside press. Base UI's own would also
+        close the popover on a press in the Details modal of a card that
+        StageCard portals in, since the modal is no React child of it. */}
+    <Popover.Root open={open} onOpenChange={(next, details) => {
+      if (!next && details.reason === 'outside-press') return;
+      onOpenChange(next);
+    }}>
       <Popover.Trigger render={trigger} />
       {/* Kept mounted, so an answer typed into a card survives a close. */}
       <Popover.Portal keepMounted>
-        <Popover.Positioner side="bottom" align="start" sideOffset={6} style={{ zIndex: 79 }}>
+        <Popover.Positioner side="bottom" align={align} sideOffset={sideOffset} style={{ zIndex: 79 }}>
           <Popover.Popup className={'factory-popup factory-stage-row__popup ' + className} aria-label={label}>{children}</Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
@@ -230,7 +326,9 @@ function StagePopover({ open, onOpenChange, trigger, label, className, children 
   </>;
 }
 
-/* Answer, which opens the host's ask cards under it. */
+/* Answer, which opens the asked card under it, 8px below and lined up with
+   its right edge, as WI-A3-Overview's CSS places it (`.apop`: right 0, top
+   100% + 8px). */
 function AnswerPopover({ stage, open, onOpenChange, children }: {
   stage: string;
   open: boolean;
@@ -239,7 +337,7 @@ function AnswerPopover({ stage, open, onOpenChange, children }: {
 }) {
   const { t } = useTranslation('factoryInbox');
   return <StagePopover open={open} onOpenChange={onOpenChange} label={t('stageRow.answersLabel', { stage })}
-    className="factory-stage-row__answers"
+    className="factory-stage-row__answers" align="end" sideOffset={8}
     trigger={<Button size="sm" className="factory-stage-row__answer">{t('stageRow.answer')}<ChevronDown aria-hidden size={12} /></Button>}>
     {children}
   </StagePopover>;
@@ -266,6 +364,11 @@ function StopAction({ agent, live }: { agent: InboxAgent; live: boolean }) {
   </>;
 }
 
+/* The key a stopped or ended stage's action takes (onKeyDown), as a row's
+   primary does (RowButton). */
+const STAGE_KEY = 'Meta+Enter';
+const KEYED_MODES: ReadonlySet<StageRowView['mode']> = new Set(['stopped', 'resting', 'ended']);
+
 /* Resume, as the agent's page offers it. A row the note Resume covers
    (offersNoteResume) opens the agent's resume note before anything
    relaunches. A hosted tab whose process exited without Cowork asking, on a
@@ -278,41 +381,26 @@ function ResumeAction({ agent, name, live }: { agent: InboxAgent; name: string; 
   const { hosted } = useHostedAgent(hostedHarness ? agent.session_id : null, true);
   const mindsHubAccess = useMindsHubAccess(agent.project_id).get(agent.session_id);
   const resume = useRelaunch(agent.session_id, hosted?.launchSeq, 'resumeAgent');
+  const hint = <kbd aria-hidden="true" className="factory-stage-row__kbd">{shortcutHint(STAGE_KEY)}</kbd>;
+  const label = <>{t('agent.resume')}{hint}</>;
   if (offersNoteResume(agent)) {
-    if (!live) return <Button size="sm" variant="tinted" disabled>{t('agent.resume')}</Button>;
-    return <NoteResumeButton agent={agent} name={name} variant="tinted" />;
+    if (!live) return <Button size="sm" variant="primary" disabled>{label}</Button>;
+    return <NoteResumeButton agent={agent} name={name} variant="primary" hint={hint} keyShortcuts={STAGE_KEY} />;
   }
   if (!agentExit(hosted, agent, Boolean(mindsHubAccess)).resumable) return null;
   return <>
     {resume.failed && <span className="factory-stage-row__failed" role="alert">{resumeFailedLine(resume, t)}</span>}
-    <Button size="sm" variant="tinted" disabled={!live || resume.pending} onClick={() => void resume.relaunch()}>{t('agent.resume')}</Button>
+    <Button size="sm" variant="primary" aria-keyshortcuts={STAGE_KEY} disabled={!live || resume.pending}
+      onClick={() => void resume.relaunch()}>{label}</Button>
   </>;
 }
 
-/* Whether the full line, measured from its hidden copy, fits its room. It
-   reads true until the first measure, and where ResizeObserver is missing. */
-function useStepsFit(room: RefObject<HTMLDivElement | null>, full: RefObject<HTMLOListElement | null>, measure: boolean): boolean {
-  const [fits, setFits] = useState(true);
-  useLayoutEffect(() => {
-    const box = room.current;
-    const copy = full.current;
-    if (!measure || !box || !copy || typeof ResizeObserver === 'undefined') return undefined;
-    /* The observer calls back once as it starts, then on each change of either size. */
-    const observer = new ResizeObserver(() => setFits(copy.scrollWidth <= box.clientWidth));
-    observer.observe(box);
-    observer.observe(copy);
-    return () => observer.disconnect();
-  }, [room, full, measure]);
-  return fits;
-}
-
-/* A steps line: each step's chip with an arrow between, and, with no room
-   for them all, the done steps at its start folded into one chip. */
-function StepsLine({ steps, stage, stateWord, fit, onOpenStep, opens = 'row' }: {
+/* A steps line: each step's chip with an arrow between, and two or more
+   done steps at its start folded into one chip. */
+function StepsLine({ steps, stage, stateWord, onOpenStep, opens = 'row' }: {
   steps: readonly StageStep[];
   stage: string;
   stateWord: string;
-  fit: boolean | undefined;
   /* Opens what the waiting step waits on; unset, the step is no button. */
   onOpenStep: (() => void) | undefined;
   /* What the waiting Sign-off step opens, which its name says: the
@@ -320,20 +408,11 @@ function StepsLine({ steps, stage, stateWord, fit, onOpenStep, opens = 'row' }: 
   opens?: SignOffOpens;
 }) {
   const { t } = useTranslation('factoryInbox');
-  const room = useRef<HTMLDivElement>(null);
-  const full = useRef<HTMLOListElement>(null);
-  const measured = useStepsFit(room, full, fit === undefined);
   const label = useStepLabel();
   const run = doneRun(steps);
-  const folded = !(fit ?? measured) && run > 1 ? run : 0;
+  const folded = run > 1 ? run : 0;
   const shown = steps.slice(folded);
-  return <div ref={room} className="factory-stage-row__steps-room">
-    {fit === undefined && <ol ref={full} className="factory-stage-row__steps factory-stage-row__steps--copy" aria-hidden="true" inert>
-      {steps.map((step, index) => <li key={step.name}>
-        {index > 0 && <ArrowRight aria-hidden size={12} />}
-        <StepChip step={step} label={label(step)} stateWord={stateWord} onOpen={onOpenStep} opens={opens} />
-      </li>)}
-    </ol>}
+  return <div className="factory-stage-row__steps-room">
     <ol className="factory-stage-row__steps" aria-label={t('stageRow.stepsOf', { stage })}>
       {folded > 0 && <li><DoneFold steps={steps.slice(0, folded)} stage={stage} /></li>}
       {shown.map((step, index) => <li key={step.name} aria-current={isCurrent(step) ? 'step' : undefined}>
@@ -355,8 +434,21 @@ function useStepLabel(): (step: StageStep) => string {
   const now = useNow();
   const locale = currentLocale();
   return step => step.mark === 'signed_off' && step.at
-    ? factoryT('agent.signOffStep.signedOff', { time: dayLabel(step.at, now, locale) })
-    : t('steps.' + step.name, { defaultValue: stepWords(step.name) });
+    ? factoryT('agent.signOffStep.signedOff', { time: stepTimeLabel(step.at, now, locale) })
+    : step.label ?? t('steps.' + step.name, { defaultValue: stepWords(step.name) });
+}
+
+/* A done step's "Done 10:18 AM", as Chat's step headers read it, with the
+   full date on hover; nothing when the history holds no time. */
+function DoneAt({ at, bare = false }: { at: string | null; bare?: boolean }) {
+  const { t } = useTranslation('factoryInbox');
+  const now = useNow();
+  const locale = currentLocale();
+  if (!at) return null;
+  const time = stepTimeLabel(at, now, locale);
+  return <span className="factory-stage-row__done-at" title={dateTitle(at, locale)}>
+    {bare ? time : `${t(workWordKey('done'))} ${time}`}
+  </span>;
 }
 
 type SignOffOpens = 'row' | 'details';
@@ -374,15 +466,20 @@ function StepChip({ step, label, stateWord, onOpen, opens = 'row' }: {
 }) {
   const { t } = useTranslation('factoryInbox');
   const title = step.mark === 'signed_off' && step.at ? dateTitle(step.at, currentLocale()) : undefined;
-  if (step.mark === 'done' || step.mark === 'signed_off') {
+  if (step.mark === 'signed_off') {
     return <span className="factory-stage-row__step" data-mark={step.mark} title={title}><Check aria-hidden size={12} />{label}</span>;
   }
+  if (step.mark === 'done') {
+    return <span className="factory-stage-row__step" data-mark="done"><Check aria-hidden size={12} />{label}<DoneAt at={step.at} /></span>;
+  }
   if (step.mark === 'waiting' || step.mark === 'needs_you') {
-    const words = step.mark === 'waiting' ? <b>{label}</b> : <><b>{label}</b>{t('agentStates.needs_you')}</>;
+    const words = step.mark === 'waiting' ? <b>{label}</b> : <><b>{label}</b>{t(workWordKey('needs_you'))}</>;
     if (!onOpen) return <span className="factory-stage-row__step" data-mark={step.mark}>{words}</span>;
     return <button type="button" className="factory-stage-row__step" data-mark={step.mark} onClick={onOpen}
       aria-label={t(step.mark === 'waiting' ? OPEN_SIGN_OFF[opens] : 'stageRow.openAsk', { step: label })}>
-      {words}<ChevronRight aria-hidden size={12} />
+      {/* A step that needs you points to its ask; the waiting Sign-off, at the
+          hand-off line's start, draws its name alone, as WI-A5-HandOff does. */}
+      {words}{step.mark === 'needs_you' && <ChevronRight aria-hidden size={12} />}
     </button>;
   }
   if (step.mark === 'stopped') {
@@ -391,19 +488,44 @@ function StepChip({ step, label, stateWord, onOpen, opens = 'row' }: {
   return <span className="factory-stage-row__step" data-mark={step.mark}>{label}</span>;
 }
 
-/* The done steps folded into one "✓ 7 steps" chip, which opens their list. */
+/* A running stage keeps its one-line layout. The current step opens the order
+   pinned at launch, even while the agent hasn't reached its first custom step. */
+function WorkingSteps({ steps, stage, current }: { steps: readonly StageStep[]; stage: string; current: string | null }) {
+  const { t } = useTranslation('factoryInbox');
+  const label = useStepLabel();
+  const [open, setOpen] = useState(false);
+  const title = t('stageRow.stepsOf', { stage });
+  return <StagePopover open={open} onOpenChange={setOpen} label={title} className="factory-stage-row__fold"
+    trigger={<button className="factory-stage-row__step" type="button" aria-label={title}>
+      {current}<ChevronDown aria-hidden size={12} />
+    </button>}>
+    <p className="factory-stage-row__fold-heading">{title}</p>
+    <ol className="factory-stage-row__fold-list">
+      {steps.map(step => <li key={step.name} aria-current={isCurrent(step) ? 'step' : undefined}>
+        <span className="factory-stage-row__fold-name">{label(step)}</span>
+        {step.mark === 'done' || step.mark === 'signed_off' ? t(workWordKey('done')) : step.mark === 'current' && t(workWordKey('working'))}
+      </li>)}
+    </ol>
+  </StagePopover>;
+}
+
+/* The done steps folded into one "✓ 7 steps Done 10:55 AM" chip, the last
+   one's time, which opens their list, each step with its time. */
 function DoneFold({ steps, stage }: { steps: readonly StageStep[]; stage: string }) {
   const { t } = useTranslation('factoryInbox');
   const label = useStepLabel();
   const [open, setOpen] = useState(false);
-  return <StagePopover open={open} onOpenChange={setOpen} label={t('stageRow.stepsOf', { stage })} className="factory-stage-row__fold"
-    trigger={<button type="button" className="factory-stage-row__step" data-mark="done"
+  const last = steps[steps.length - 1];
+  return <StagePopover open={open} onOpenChange={setOpen} label={t('stageRow.stepsOf', { stage })} className="factory-stage-row__fold factory-stage-row__fold--done"
+    trigger={<button type="button" className="factory-stage-row__step factory-stage-row__step--fold" data-mark="done"
       aria-label={t('stageRow.doneStepsLabel', { count: steps.length })}>
-      <Check aria-hidden size={12} />{t('stageRow.doneSteps', { count: steps.length })}<ChevronDown aria-hidden size={12} />
+      <Check aria-hidden size={12} />{t('stageRow.doneSteps', { count: steps.length })}
+      {last.mark === 'done' && <DoneAt at={last.at} />}<ChevronDown aria-hidden size={12} />
     </button>}>
     <p className="factory-stage-row__fold-heading">{t('stageRow.stepsOf', { stage })}</p>
     <ul className="factory-stage-row__fold-list">
-      {steps.map(step => <li key={step.name}><Check aria-hidden size={12} />{label(step)}</li>)}
+      {steps.map(step => <li key={step.name}><Check aria-hidden size={12} />
+        <span className="factory-stage-row__fold-name">{label(step)}</span>{step.mark === 'done' && <DoneAt at={step.at} bare />}</li>)}
     </ul>
   </StagePopover>;
 }

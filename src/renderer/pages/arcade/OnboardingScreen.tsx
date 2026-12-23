@@ -967,7 +967,8 @@ export default function OnboardingScreen({
           <h2 className="m-0 font-display text-[18px] font-semibold leading-[1.3] text-ink">{t('onboarding.minds.title')}</h2>
           <p className="m-0 text-sm leading-normal text-ink-3">
             {phase === 'signup-verify'
-              ? <>{t('onboarding.minds.verifyBefore')} <b>{t('onboarding.minds.signIn')}</b> {t('onboarding.minds.verifyAfter')}</>
+              // Name the button below by its own label so the nudge can't drift from it.
+              ? <>{t('onboarding.minds.verifyBefore')} <b>{t('onboarding.minds.haveAccount')}</b> {t('onboarding.minds.verifyAfter')}</>
               : t('onboarding.minds.managedBy')}
           </p>
         </div>

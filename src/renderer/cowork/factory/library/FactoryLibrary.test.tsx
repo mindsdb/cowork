@@ -2859,7 +2859,7 @@ it('opens a Library list row in the workspace without changing the list view', a
   const open = vi.fn();
   render(<FactoryLibrary projects={[project]} serverOnline onOpenPage={open} />);
   fireEvent.click(await screen.findByRole('button', { name: summary.title }));
-  expect(open).toHaveBeenCalledExactlyOnceWith({ id: summary.page_id, title: summary.title, projectId: summary.project_id }, false);
+  expect(open).toHaveBeenCalledExactlyOnceWith({ id: summary.page_id, title: summary.title, projectId: summary.project_id, workItemId: FIX_LOGIN });
   expect(screen.getByRole('tab', { name: 'All 1' })).toBeVisible();
 });
 
@@ -3757,8 +3757,8 @@ it('opens a linked page whose first read the sidecar refuses in its own tab, nam
   await settle();
   fireEvent.click(link);
   await waitFor(() => expect(props.onOpenPage).toHaveBeenCalledOnce());
-  expect(props.onOpenPage).toHaveBeenCalledWith({ id: 'p2', title: 'notes.md', projectId: 'auth', line: 3 }, false);
-  expect(props.onOpenPage.mock.calls[0]).toHaveLength(2);
+  expect(props.onOpenPage).toHaveBeenCalledWith({ id: 'p2', title: 'notes.md', projectId: 'auth', line: 3 });
+  expect(props.onOpenPage.mock.calls[0]).toHaveLength(1);
   expect(screen.queryByText("Couldn't open this page")).toBeNull();
 });
 
@@ -3774,8 +3774,8 @@ it('opens the page a relative link leads to in its own tab when the sidecar refu
   await settle();
   fireEvent.click(link);
   await waitFor(() => expect(props.onOpenPage).toHaveBeenCalledOnce());
-  expect(props.onOpenPage).toHaveBeenCalledWith({ id: 'p2', title: 'notes.md', projectId: 'auth' }, false);
-  expect(props.onOpenPage.mock.calls[0]).toHaveLength(2);
+  expect(props.onOpenPage).toHaveBeenCalledWith({ id: 'p2', title: 'notes.md', projectId: 'auth' });
+  expect(props.onOpenPage.mock.calls[0]).toHaveLength(1);
   expect(screen.queryByText("Couldn't open this page")).toBeNull();
 });
 

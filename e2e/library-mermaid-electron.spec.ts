@@ -28,15 +28,16 @@ test('the Library diagram frame cannot contact the local server or carry its cre
       expect(server.requests.filter(request => request.path === '/mermaid/legend/image.png')).toEqual([]);
 
       /* Exercise the name-based Electron guard independently of the stricter
-         frame CSP. This plain srcdoc sends a harmless request to the fake server. */
+         frame CSP. This plain srcdoc tries a harmless request to the fake server. */
       const marked = await mountFrame(host.page, {
         id: 'credential-check', name: PREVIEW_FRAME_NAME, sandbox: 'allow-scripts', srcdoc: '<p>Credential check</p>',
       });
       const probe = '/mermaid/frame-control';
-      await marked.evaluate(url => fetch(url, { mode: 'no-cors' }).then(() => undefined), server.origin + probe);
-      expect(server.requests.filter(request => request.path === probe)).toEqual([
-        { path: probe, authorized: false, proved: false },
-      ]);
+      /* The credential listener cancels a request from a frame the shell
+         doesn't own (server-frame-access.ts), so it never reaches the server. */
+      const sent = await marked.evaluate(url => fetch(url, { mode: 'no-cors' }).then(() => 'sent', () => 'cancelled'), server.origin + probe);
+      expect(sent).toBe('cancelled');
+      expect(server.requests.filter(request => request.path === probe)).toEqual([]);
     } finally {
       await host.close();
     }

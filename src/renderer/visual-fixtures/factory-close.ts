@@ -1,5 +1,6 @@
 import { workItem } from '../cowork/factory/inbox/inboxFixtures';
-import { canMoveWorkItem, INACTIVE_SESSION_STATES, isOpenWorkItem, type InboxSnapshot } from '../cowork/factory/inbox/inboxModel';
+import { holdsAgent } from '../cowork/factory/asks/types';
+import { canMoveWorkItem, INACTIVE_SESSION_STATES, isOpenWorkItem, type InboxAgent, type InboxSnapshot } from '../cowork/factory/inbox/inboxModel';
 import type { CloseCheck } from '../cowork/factory/inbox/workItemLifecycle';
 
 export const CLOSE_BOARDS = ['R10-Close', 'R10-All', 'C-Done', 'R10-Select'];
@@ -60,18 +61,22 @@ export function closeResponse(path: string, init: RequestInit | undefined, snaps
       (ask.work_item_id == null && ask.session_id !== null && item.session_ids.includes(ask.session_id)))) && (action === 'done' || ask.kind === 'next_agent'));
   /* The selected work items as the answer carries them, as they stand when it reads them. */
   const rows = () => selected.map(item => ({ ...item, dropped_from: item.dropped_from ?? null }));
+  /* An open ask of the agent's own holds it for the user. An Idle agent that none holds is at rest, so the
+     close ends it and lists it nowhere. */
+  const waits = (agent: InboxAgent) => snapshot.open_asks.some(ask => holdsAgent(ask, agent.session_id));
   const checked: CloseCheck = {
     kind: 'transition', closed: false, dropped: false, needs_confirm: false, results: rows(),
     open_asks: withdrawn.filter(ask => action === 'done' && !(ask.kind === 'next_agent' && ask.handoff && !ask.handoff.redo_of)).map(ask => ({
       ask_id: ask.ask_id, work_item_id: ask.work_item_id ?? selected.find(item => ask.session_id !== null && item.session_ids.includes(ask.session_id))!.id,
-      summary: ask.ask_id === 'plan' ? 'Build’s plan waits on you.' : ask.summary,
+      session_id: ask.session_id, summary: ask.ask_id === 'plan' ? 'Build’s plan needs you.' : ask.summary,
     })),
     running_agents: selected.flatMap<CloseCheck['running_agents'][number]>(item => snapshot.sessions.filter(agent => agent.project_id === item.project_id &&
       item.session_ids.includes(agent.session_id) && (agent.work_item_id === null || agent.work_item_id === item.id) &&
-      agent.state && !INACTIVE_SESSION_STATES.has(agent.state)).map(agent => ({
+      agent.state && !INACTIVE_SESSION_STATES.has(agent.state) && (agent.state !== 'idle' || waits(agent))).map(agent => ({
         session_id: agent.session_id, work_item_id: item.id, name: agent.flow_agent === 'build' ? 'Build' : agent.name,
         harness: agent.harness ?? 'claude_code', launch_seq: agent.launch_seq,
         stop_capability: agent.launch_seq && agent.state && stopStates.has(agent.state) ? 'graceful' : null,
+        doing: agent.group === 'needs_you' || waits(agent) ? 'needs_you' : 'working',
       }))),
     uncommitted_files: dirty && selected.length ? ['retry-sync', 'retry-sync-part-2'].map(branch => ({
       work_item_id: selected[0].id, repo: 'sync', branch, path: 'scratch.txt',

@@ -12,12 +12,26 @@ import type { LifecycleOperation, PendingCheck } from './workItemLifecycleJourna
 
 export type CloseAction = 'done' | 'drop';
 type ScopedFinding = { work_item_id: string };
-export interface CheckedAgent extends ScopedFinding { session_id: string; name: string; harness: string; launch_seq: number | null; stop_capability: 'graceful' | null }
+/* What a listed agent does. Mirrors AgentDoing in cowork-server's
+   cowork/factory/lifecycle_contracts.py. */
+const AGENT_DOING = ['working', 'needs_you'] as const;
+/* An agent the close would leave behind: it works, waits on the user, or has
+   work of its own still to come. Mirrors RunningAgent there. */
+export interface CheckedAgent extends ScopedFinding {
+  session_id: string;
+  name: string;
+  harness: string;
+  launch_seq: number | null;
+  stop_capability: 'graceful' | null;
+  doing: (typeof AGENT_DOING)[number];
+}
 /* An open ask the close withdraws. Mirrors OpenAsk in cowork-server's
    cowork/factory/lifecycle_contracts.py. */
 export interface CheckedAsk extends ScopedFinding {
   ask_id: string;
   summary: string;
+  /* The agent that asks, or null for an ask no agent opened. */
+  session_id: string | null;
   /* A draft PR ask's push and PR, from which the close dialog words the
      ask's question in the window's language; missing on every other ask. */
   draft_pr?: DraftPr;
@@ -103,12 +117,12 @@ function undoUntil(value: unknown): string | null {
 function checkedAsks(value: unknown): CheckedAsk[] {
   if (!Array.isArray(value)) throw new MalformedBody();
   return value.map(entry => {
-    const { work_item_id, ask_id, summary, draft_pr, linear_kind, question_texts } = record(entry);
+    const { work_item_id, ask_id, summary, session_id, draft_pr, linear_kind, question_texts } = record(entry);
     if (typeof work_item_id !== 'string' || typeof ask_id !== 'string' || typeof summary !== 'string') throw new MalformedBody();
     const draftPr = parseDraftPr(draft_pr);
     const linearKind = linear_kind == null ? null : oneOf(LINEAR_WRITE_KINDS, linear_kind);
     const questionTexts = optionalTexts(question_texts);
-    return { work_item_id, ask_id, summary, ...(draftPr && { draft_pr: draftPr }), ...(linearKind && { linear_kind: linearKind }),
+    return { work_item_id, ask_id, summary, session_id: session_id == null ? null : text(session_id), ...(draftPr && { draft_pr: draftPr }), ...(linearKind && { linear_kind: linearKind }),
       ...(questionTexts && { question_texts: questionTexts }) };
   });
 }
@@ -122,7 +136,8 @@ function checkedAgents(value: unknown): CheckedAgent[] {
     const capability = row.stop_capability;
     if (capability !== null && capability !== 'graceful') throw new MalformedBody();
     return { stop_capability: capability, work_item_id: text(row.work_item_id), session_id: text(row.session_id),
-      name: text(row.name), harness: text(row.harness), launch_seq: seq };
+      name: text(row.name), harness: text(row.harness), launch_seq: seq,
+      doing: row.doing === undefined ? 'working' : oneOf(AGENT_DOING, row.doing) };
   });
 }
 

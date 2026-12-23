@@ -6,8 +6,8 @@ import { IPC } from '../../shared/ipc-channels';
 import { savedWorkspace, type SavedWorkspace } from '../../shared/factory-workspace';
 import { fromMainWindowTopFrame } from './sender-frame';
 
-/* Version 2 saves each pane's history of views. */
-const WORKSPACE_FILE_VERSION = 2;
+/* Version 3 saves one fixed tab and one tab per open work item. */
+const WORKSPACE_FILE_VERSION = 3;
 
 interface WorkspaceAccount {
   root: string;
@@ -28,9 +28,8 @@ function readEntries(file: string): WorkspaceEntry[] {
     throw error;
   }
   const document = JSON.parse(data);
-  /* Version 1 saved tab lists, which no build reads now: the window opens as
-     on a first launch, and the next save replaces the file. */
-  if (document?.version === 1) return [];
+  /* The previous formats stored arbitrary view tabs or split panes. Both start fresh. */
+  if (document?.version === 1 || document?.version === 2) return [];
   if (document?.version !== WORKSPACE_FILE_VERSION || !Array.isArray(document.workspaces)) throw new Error('Unrecognized Factory workspace file');
   return document.workspaces.map((entry: WorkspaceEntry) => {
     if (!entry || (entry.orgId !== null && typeof entry.orgId !== 'string')) throw new Error('Invalid Factory workspace account');
@@ -85,7 +84,7 @@ export function bindWorkspaceClose(window: BrowserWindow, platform: NodeJS.Platf
     const close = platform === 'darwin' ? key.meta && !key.control : key.control && !key.meta;
     if (!close) return;
     event.preventDefault();
-    if (key.type === 'keyDown' && !key.isAutoRepeat) window.webContents.send(IPC.FACTORY_WORKSPACE_CLOSE_PANE);
+    if (key.type === 'keyDown' && !key.isAutoRepeat) window.webContents.send(IPC.FACTORY_WORKSPACE_CLOSE_TAB);
   });
   return (enabled: boolean) => { active = enabled; };
 }

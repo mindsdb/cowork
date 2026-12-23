@@ -261,7 +261,17 @@
         "19": "Una cosa alla volta…"
       },
       "artifact": "Artefatto",
-      "skill": "Competenza"
+      "skill": "Competenza",
+      "memory": {
+        "loadingSkill": "Caricamento della competenza {label}",
+        "loadingASkill": "Caricamento di una competenza",
+        "searchingFor": "Ricerca di \"{query}\" nelle conversazioni precedenti",
+        "searching": "Ricerca nelle conversazioni precedenti",
+        "savingNotes": "Salvataggio di {count, plural, one {# nota} other {# note}} nella memoria",
+        "savingText": "Salvataggio nella memoria: {text}",
+        "saving": "Salvataggio nella memoria"
+      },
+      "contextCompacted": "Messaggi meno recenti riassunti per liberare contesto"
     },
     "compare": {
       "unjudgeable": {
@@ -1064,8 +1074,6 @@
     },
     "noRenamePermission": "Non hai l’autorizzazione per rinominare questo progetto.",
     "renameFailed": "Rinomina non riuscita: {error}",
-    "expandPanel": "Espandi pannello",
-    "collapsePanel": "Comprimi pannello",
     "title": "Progetti",
     "allProjects": "Tutti i progetti",
     "deleting": "Eliminazione…",

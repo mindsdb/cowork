@@ -1,27 +1,30 @@
 {
   "install": {
-    "title": "월드 로딩 중",
-    "subtitle": "엔진을 설치하는 중",
-    "spriteTitle": "설치 중",
-    "preparing": "설치 준비 중…",
+    "title": "{product} 설정 중",
+    "estimate": "보통 몇 분 정도 걸립니다.",
     "steps": {
-      "xcode": "Xcode 명령줄 도구",
-      "git": "git 확인 / 설치",
-      "uv": "uv 설치(Python 패키지 관리자)",
-      "coworkServer": "cowork-server 설치",
-      "verify": "설치 확인",
-      "server": "서버 시작"
+      "xcode": "개발자 도구",
+      "git": "Git",
+      "uv": "Python 런타임",
+      "coworkServer": "Cowork 엔진",
+      "verify": "모두 작동하는지 확인 중",
+      "server": "Cowork 시작 중"
     },
+    "stepState": {
+      "done": "완료",
+      "current": "설치하는 중…",
+      "failed": "실패"
+    },
+    "stepOf": "{total}단계 중 {current}단계",
+    "stoppedAt": "{total}단계 중 {current}단계에서 중지됨",
     "failedAt": "실패한 단계:",
     "tryAgain": "다시 시도",
-    "consoleIdle": "> 부팅 시퀀스 시작됨…",
-    "cancel": "설치 취소",
+    "cancel": "취소",
     "cancelling": "취소하는 중…",
     "cancelled": "설치가 취소되었습니다.",
     "cancellingLog": "설치를 취소하는 중...",
-    "doneSpriteTitle": "설정 완료",
-    "done": "설정 완료!",
-    "launching": "워크스페이스를 여는 중…"
+    "launching": "워크스페이스를 여는 중…",
+    "waitingForOutput": "출력을 기다리는 중…"
   },
   "legal": {
     "terms": "서비스 약관",
@@ -107,7 +110,6 @@
       },
       "oneMoment": "잠시만 기다려 주세요…",
       "createAccount": "무료 계정 만들기",
-      "signIn": "로그인",
       "haveAccount": "이미 계정이 있습니다",
       "apiKeyLabel": "MindsHub API 키",
       "connecting": "연결하는 중…",
@@ -115,7 +117,7 @@
       "noAccount": "계정이 없으신가요?",
       "createOne": "무료로 만들기 →",
       "verifyBefore": "이메일 인증을 마치셨나요? 이제",
-      "verifyAfter": "버튼만 누르면 완료됩니다. 다시 가입할 필요는 없습니다.",
+      "verifyAfter": "를 선택하면 완료됩니다. 다시 가입할 필요는 없습니다.",
       "useOwnKey": "내 API 키 사용",
       "or": "또는"
     }

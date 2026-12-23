@@ -29,8 +29,8 @@ export function useLibraryThreads(pageId: string, headVersion: number, connected
     } catch {
       return failed;
     } finally {
-      /* Another pane can still show this page after the originating pane
-         closes. Let the issued write settle, then invalidate that page. */
+      /* The user may have reopened the page since issuing this write.
+         Invalidate it when the write settles. */
       window.dispatchEvent(new CustomEvent(THREAD_CHANGED, { detail: pageId }));
       if (!signal.aborted) tray.sends.reload();
     }

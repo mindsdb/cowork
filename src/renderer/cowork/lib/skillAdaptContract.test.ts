@@ -63,7 +63,7 @@ describe('the adapt contract', () => {
     // A renamed or added field fails here before it fails the paired test.
     expectTypeOf<keyof SkillAdaptation>().toEqualTypeOf<'form' | 'state' | 'adaptedFrom' | 'current'>();
     expectTypeOf<keyof SkillUpdate>().toEqualTypeOf<'diff' | 'current'>();
-    expectTypeOf<keyof SkillAdaptRequest>().toEqualTypeOf<'form' | 'declarative' | 'factoryAgents' | 'factoryRequires' | 'teamItemId'>();
+    expectTypeOf<keyof SkillAdaptRequest>().toEqualTypeOf<'form' | 'declarative' | 'factoryAgents' | 'factoryRequires' | 'factorySteps' | 'teamItemId'>();
   });
 
   it('starts a thin body on the header line and a blank line, and a copy on the whole text', () => {

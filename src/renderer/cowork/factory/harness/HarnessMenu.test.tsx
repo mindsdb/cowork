@@ -3,14 +3,27 @@ import { join } from 'node:path';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
-import type { FactoryCliVersions } from '../../../../shared/factory-cli';
-import { HarnessMenu } from './HarnessMenu';
+import type { FactoryCliVersions, HarnessSignInState, PersonalHarness } from '../../../../shared/factory-cli';
+import en from '../../../../shared/i18n/locales/en/factory.json';
+import { ChatHarnessMenu } from './ChatHarnessMenu';
+import { HarnessMenu, HarnessPanel } from './HarnessMenu';
 import type { HarnessAvailability, HarnessPath } from './harnessOptions';
+
+const personalSignInStatus = vi.hoisted(() => vi.fn<(path: PersonalHarness) => Promise<HarnessSignInState>>());
+const openPersonalSignIn = vi.hoisted(() => vi.fn<(path: PersonalHarness) => Promise<boolean>>());
+const account = vi.hoisted(() => ({
+  mindsHub: 'signed_in' as HarnessSignInState, anton: 'signed_in' as HarnessSignInState,
+  signIn: vi.fn<() => Promise<void>>(),
+}));
+const shell = vi.hoisted(() => ({ supportsSignIn: true }));
+vi.mock('../account/HarnessAccountSignIn', () => ({ useHarnessAccountSignIn: () => account }));
 
 const cliVersions = vi.hoisted(() => vi.fn<() => Promise<FactoryCliVersions>>());
 vi.mock('../../../platform/host', async importOriginal => {
   const actual = await importOriginal<typeof import('../../../platform/host')>();
-  return { ...actual, host: { ...actual.host, factoryHealth: { cliVersions } } };
+  return { ...actual, host: { ...actual.host, factoryHealth: {
+    cliVersions, get personalSignInStatus() { return shell.supportsSignIn ? personalSignInStatus : undefined; }, openPersonalSignIn,
+  } } };
 });
 
 const entries = [
@@ -35,7 +48,7 @@ const rowEntries = new Map<HarnessPath, (typeof entries)[number]>(entries.map(en
    own after the help. */
 function rowDescription(path: HarnessPath, missingCli?: string) {
   const [, , payer, help] = rowEntries.get(path)!;
-  return payer + ' ' + (missingCli ? help + '\n' + missingCli : help);
+  return payer + ' ' + (missingCli ? help + '\n' + missingCli : help) + ' Signed in';
 }
 /* A row's tooltip, found by its text outside the row's hidden copy. */
 async function tooltip(text: string) {
@@ -44,6 +57,12 @@ async function tooltip(text: string) {
 
 beforeEach(() => {
   cliVersions.mockReset().mockResolvedValue(installed);
+  personalSignInStatus.mockReset().mockResolvedValue('signed_in');
+  openPersonalSignIn.mockReset().mockResolvedValue(true);
+  account.mindsHub = 'signed_in';
+  account.anton = 'signed_in';
+  account.signIn.mockReset().mockResolvedValue(undefined);
+  shell.supportsSignIn = true;
 });
 
 function renderMenu(availability: HarnessAvailability = allPaths, value: HarnessPath | null = 'claudeOwn') {
@@ -68,7 +87,7 @@ it('orders every shipped path and gives each its payer, its help as a tooltip, a
     expect(within(rows[index]).getByText(payer, { exact: true })).toBeVisible();
     expect(within(rows[index]).getByText(help, { exact: true })).not.toBeVisible();
     expect(rows[index]).not.toHaveAttribute('title');
-    expect(rows[index]).toHaveAccessibleDescription(payer + ' ' + help);
+    expect(rows[index]).toHaveAccessibleDescription(rowDescription(path));
     expect(rows[index]).toHaveAttribute('aria-checked', String(path === 'claudeOwn'));
   }
   for (const [index, [path, label]] of entries.entries()) {
@@ -95,7 +114,7 @@ it.each([
       expect(within(rows[index]).getByText(label, { exact: true })).toBeVisible();
       if (label === 'Claude') {
         expect(within(rows[index]).getByText('your Claude plan')).toBeVisible();
-        expect(rows[index]).toHaveAccessibleDescription('your Claude plan Runs your own Claude Code in a terminal, on your own sign-in.');
+        expect(rows[index]).toHaveAccessibleDescription(rowDescription('claudeOwn'));
       }
     }
   },
@@ -193,7 +212,7 @@ it('keeps the chat composer\'s visible "Agents" word and plain harness name', ()
    missing CLI in the row's title. */
 it("shows chat's help as a visible line under each row and names a missing CLI in the row's title", async () => {
   cliVersions.mockResolvedValueOnce({ claude: installed.claude, codex: missing.codex });
-  render(<div className="composer-frame"><HarnessMenu availability={allPaths} agent="this chat" value="claudeOwn" onChange={vi.fn()} help="line" /></div>);
+  render(<div className="composer-frame"><HarnessMenu availability={allPaths} agent="this chat" value="claudeOwn" onChange={vi.fn()} help="line" showSignIn={false} /></div>);
   await userEvent.click(screen.getByRole('button', { name: /^Agents\b/ }));
   const menu = await screen.findByRole('menu', { name: 'Who runs this chat' });
   const rows = within(menu).getAllByRole('menuitemradio');
@@ -207,6 +226,134 @@ it("shows chat's help as a visible line under each row and names a missing CLI i
   expect(rows[0]).not.toHaveAttribute('title');
 });
 
+it('activates Codex sign-in with the keyboard, independently of the selected Claude row', async () => {
+  personalSignInStatus.mockImplementation(async path => path === 'claudeOwn' ? 'signed_in' : 'signed_out');
+  const onChange = renderMenu();
+  expect(personalSignInStatus).not.toHaveBeenCalled();
+  const menu = await openMenu();
+  const codex = within(menu).getByRole('menuitemradio', { name: 'Codex · your sign-in' });
+  expect(await within(codex).findByText('Not signed in')).toBeVisible();
+  expect(personalSignInStatus.mock.calls).toEqual([['claudeOwn'], ['codexOwn']]);
+  expect(within(menu).getAllByText('Signed in')).toHaveLength(4);
+  const action = within(menu).getByRole('menuitem', { name: /Sign in.*Codex/ });
+  act(() => codex.focus());
+  await userEvent.keyboard('{ArrowDown}');
+  expect(action).toHaveFocus();
+  personalSignInStatus.mockResolvedValue('signed_in');
+  await userEvent.keyboard('{Enter}');
+  expect(openPersonalSignIn).toHaveBeenCalledExactlyOnceWith('codexOwn');
+  expect(account.signIn).not.toHaveBeenCalled();
+  expect(onChange).not.toHaveBeenCalled();
+  expect(await within(codex).findByText('Signed in')).toBeVisible();
+  expect(within(menu).queryByRole('menuitem')).toBeNull();
+
+  await userEvent.keyboard('{Escape}');
+  personalSignInStatus.mockImplementation(async path => path === 'claudeOwn' ? 'signed_out' : 'signed_in');
+  const reopened = await openMenu();
+  const claude = within(reopened).getByRole('menuitemradio', { name: 'Claude · your sign-in' });
+  expect(await within(claude).findByText('Not signed in')).toBeVisible();
+  expect(claude).toHaveAttribute('aria-checked', 'true');
+});
+
+it('lets a canceled sign-in be retried and never changes the current harness', async () => {
+  personalSignInStatus.mockResolvedValue('signed_out');
+  openPersonalSignIn.mockResolvedValueOnce(false);
+  const onChange = renderMenu({ paths: ['codexOwn'], terminalTabs: true }, null);
+  const menu = await openMenu();
+  const action = await within(menu).findByRole('menuitem', { name: /Sign in.*Codex/ });
+  await userEvent.click(action);
+  expect(await within(menu).findByRole('alert')).toHaveTextContent(en.harnessMenu.signInFailed);
+  expect(personalSignInStatus.mock.calls.every(([path]) => path === 'codexOwn')).toBe(true);
+  await userEvent.click(await within(menu).findByRole('menuitem', { name: /Sign in.*Codex/ }));
+  expect(openPersonalSignIn).toHaveBeenCalledTimes(2);
+  expect(onChange).not.toHaveBeenCalled();
+});
+
+it('opens Cowork sign-in from a signed-out MindsHub row and leaves an unknown Anton route unactionable', async () => {
+  account.mindsHub = 'signed_out';
+  account.anton = 'unknown';
+  const onChange = renderMenu({ paths: ['codexMindsHub', 'anton'], terminalTabs: false }, 'anton');
+  const menu = await openMenu();
+  expect(within(within(menu).getByRole('menuitemradio', { name: 'Anton' })).getByText(en.harnessMenu.cannotCheck)).toBeVisible();
+  const action = within(menu).getByRole('menuitem', { name: /Sign in.*Codex/ });
+  await userEvent.click(action);
+  expect(account.signIn).toHaveBeenCalledOnce();
+  expect(personalSignInStatus).not.toHaveBeenCalled();
+  expect(openPersonalSignIn).not.toHaveBeenCalled();
+  expect(onChange).not.toHaveBeenCalled();
+});
+
+it('drops an earlier opening’s late result after the next probe fails', async () => {
+  let finishOldRead!: (value: HarnessSignInState) => void;
+  personalSignInStatus.mockReturnValueOnce(new Promise(resolve => { finishOldRead = resolve; }))
+    .mockRejectedValueOnce(new Error('unavailable'));
+  renderMenu({ paths: ['claudeOwn'], terminalTabs: true });
+  const original = await openMenu();
+  expect(within(original).getByText(en.harnessMenu.checking)).toBeVisible();
+  await userEvent.keyboard('{Escape}');
+  const menu = await openMenu();
+  await act(async () => finishOldRead('signed_out'));
+  expect(personalSignInStatus).toHaveBeenCalledTimes(2);
+  expect(await within(menu).findByText(en.harnessMenu.cannotCheck)).toBeVisible();
+  expect(within(menu).queryByRole('menuitem')).toBeNull();
+});
+
+it("offers Sign in on the panel's signed-out row, which picks nothing, and re-reads the state once it finishes", async () => {
+  personalSignInStatus.mockImplementation(async path => path === 'claudeOwn' ? 'signed_in' : 'signed_out');
+  const onChange = vi.fn();
+  render(<HarnessPanel availability={allPaths} agent="Build" value="claudeOwn" onChange={onChange} />);
+  const group = screen.getByRole('radiogroup', { name: 'Who runs Build' });
+  const codex = within(group).getByRole('radio', { name: 'Codex · your sign-in' });
+  expect(await within(codex).findByText('Not signed in')).toBeVisible();
+  expect(within(group).getAllByText('Signed in')).toHaveLength(4);
+  expect(within(group).getByRole('radio', { name: 'Claude · your sign-in' })).toHaveAccessibleDescription(rowDescription('claudeOwn'));
+  // The arrows skip the button and stay on the radios. Tab reaches it.
+  const claude = within(group).getByRole('radio', { name: 'Claude · your sign-in' });
+  claude.focus();
+  await userEvent.keyboard('{End}{Home}');
+  expect(onChange.mock.calls).toEqual([['anton'], ['claudeOwn']]);
+  expect(claude).toHaveFocus();
+  onChange.mockClear();
+  await userEvent.tab();
+  expect(within(group).getByRole('button', { name: /Sign in.*Codex/ })).toHaveFocus();
+  openPersonalSignIn.mockResolvedValueOnce(false);
+  await userEvent.keyboard('{Enter}');
+  expect(await within(group).findByRole('alert')).toHaveTextContent(en.harnessMenu.signInFailed);
+  personalSignInStatus.mockResolvedValue('signed_in');
+  await userEvent.click(await within(group).findByRole('button', { name: /Sign in.*Codex/ }));
+  expect(await within(codex).findByText('Signed in')).toBeVisible();
+  expect(openPersonalSignIn.mock.calls).toEqual([['codexOwn'], ['codexOwn']]);
+  expect(within(group).queryByRole('button')).toBeNull();
+  expect(within(group).queryByRole('alert')).toBeNull();
+  expect(onChange).not.toHaveBeenCalled();
+});
+
+it("opens Cowork sign-in from the panel's signed-out MindsHub row", async () => {
+  account.mindsHub = 'signed_out';
+  render(<HarnessPanel availability={{ paths: ['codexMindsHub', 'anton'], terminalTabs: false }} agent="Build" value="anton" onChange={vi.fn()} />);
+  await userEvent.click(screen.getByRole('button', { name: /Sign in.*Codex/ }));
+  expect(account.signIn).toHaveBeenCalledOnce();
+  expect(openPersonalSignIn).not.toHaveBeenCalled();
+});
+
+it('shows an inconclusive personal state on shells without the probe', async () => {
+  shell.supportsSignIn = false;
+  renderMenu({ paths: ['claudeOwn'], terminalTabs: true });
+  const menu = await openMenu();
+  expect(within(menu).getByText(en.harnessMenu.cannotCheck)).toBeVisible();
+  expect(within(menu).queryByRole('menuitem')).toBeNull();
+  expect(personalSignInStatus).not.toHaveBeenCalled();
+});
+
+it('never probes personal sign-in in ordinary Cowork chat', async () => {
+  render(<ChatHarnessMenu wrapper={{ current: null }} value="anton" onChange={vi.fn()} />);
+  await userEvent.click(screen.getByRole('button', { name: 'Agents Anton' }));
+  const menu = await screen.findByRole('menu', { name: 'Who runs this chat' });
+  expect(within(menu).getAllByRole('menuitemradio')).toHaveLength(2);
+  expect(personalSignInStatus).not.toHaveBeenCalled();
+  expect(within(menu).queryByText('Signed in')).toBeNull();
+});
+
 it('maps each Start path to its harness and back, and reads no harness as Claude Code', async () => {
   const { pathHarness, startPath } = await import('./harnessOptions');
   const { START_HARNESSES } = await import('../../../../shared/factory-contract');
@@ -217,22 +364,27 @@ it('maps each Start path to its harness and back, and reads no harness as Claude
   expect(pathHarness('claudeMindsHub')).toBe('claude_code');
 });
 
-/* WI-A5-HandOff: a picks panel's harness row is 32px, as a menu's row is:
-   16px lines in the row's 8px padding. A button's own line height,
-   normal, made each of the five rows 33px and the panel 333px, not 328px.
-   The payer's smaller words sit on the name's baseline, and at a 16px line
-   they reached half a pixel below it, so the payer takes a 12px line. */
-it("draws a picks panel's harness rows 32px tall: 16px lines in the row's 8px padding", () => {
+/* WI-A5-HandOff: a picks panel's harness row is 52px: the name and the payer,
+   then the sign-in state, on 16px lines 4px apart in the row's 8px padding.
+   A button's own line height, normal, adds about 1px a line. The payer's
+   smaller words sit on the name's baseline, and at a 16px line they reached
+   half a pixel below it, so the payer takes a 12px line. */
+it("draws a picks panel's harness rows 52px tall: two 16px lines, 4px apart, in the row's 8px padding", () => {
   const css = readFileSync(join(__dirname, 'harness-menu.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   const rules = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].map(([, selector, body]) => ({ selector: selector.trim(), body }));
   const body = (selector: string) => rules.filter(rule => rule.selector === selector).map(rule => rule.body).join(';');
-  expect(body('.harness-panel__rows > .harness-menu__row')).toMatch(/\bline-height: 16px;/);
+  expect(body('.harness-panel__rows .harness-menu__row')).toMatch(/\bline-height: 16px;/);
   expect(body('.harness-menu__row')).toMatch(/\bpadding: 8px 10px;/);
-  expect(body('.harness-panel__rows > .harness-menu__row .harness-menu__payer')).toMatch(/\bline-height: 12px;/);
-  /* No other rule sets the line height of a row or of the words on its line:
+  expect(body('.harness-panel__rows .harness-menu__line')).toMatch(/\bgap: 4px 8px;/);
+  expect(body('.harness-panel__rows .harness-menu__row .harness-menu__payer')).toMatch(/\bline-height: 12px;/);
+  /* The state takes the whole second line, so a row keeps its height as its check ends. */
+  expect(body('.harness-panel__rows .harness-menu__status')).toMatch(/\bflex-basis: 100%;/);
+  expect(body('.harness-panel__rows .harness-menu__status > span')).toMatch(/\bline-height: 16px;/);
+  /* No other rule sets the line height of a row or of the words on its lines:
      the help under a row's name shows only in Cowork chat's menu, and the
      heading sits above the rows. */
   expect(rules.filter(rule => /\bline-height:/.test(rule.body)).map(rule => rule.selector))
-    .toEqual(['.harness-menu__details', '.harness-panel__rows > .harness-menu__row',
-      '.harness-panel__rows > .harness-menu__row .harness-menu__payer', '.harness-panel .harness-menu__heading']);
+    .toEqual(['.harness-menu__details', '.harness-panel__rows .harness-menu__row',
+      '.harness-panel__rows .harness-menu__row .harness-menu__payer', '.harness-panel .harness-menu__heading',
+      '.harness-panel__rows .harness-menu__status > span']);
 });

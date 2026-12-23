@@ -27,7 +27,7 @@
  * - git's pushes (`push`, `send-pack`, `http-push`, `subtree push`) after
  *   up to two of git's options before the subcommand: one that takes no
  *   value (GIT_PLAIN_OPTIONS), or `-C`, `--git-dir` or `--work-tree` naming
- *   the worktree, `.`, an `--add-dir` folder or one of their `.git`;
+ *   the worktree, `.`, an added folder or one of their `.git`;
  * - gh's groups where every command asks (GH_ASK_GROUPS) and gh's writes
  *   (GH_WRITE_COMMANDS), bare or with `-R`/`--repo` naming a GitHub remote
  *   of the worktree's repository before the group or between its words;
@@ -51,11 +51,12 @@
  * Codex 0.175.0 also matches a program at any other path by its name, which
  * `codex execpolicy check` doesn't.) What neither reads, such as a git or gh
  * alias, a gh extension or a program that pushes for itself, runs with no
- * ask unless the sandbox stops it. Under `workspace-write` with Codex's
- * default `network_access = false` the sandbox keeps it off the network,
- * unless a user rule allows a broader prefix such as `["gh"]`, whose
- * `allow` then runs it. Under `danger-full-access`, or with network access
- * on, it runs.
+ * ask unless the sandbox stops it. Under `workspace-write` with
+ * `network_access = false`, which an ask-first launch passes
+ * (codexAskFirstArgs() in codex-args.ts) and is Codex's default, the sandbox
+ * keeps it off the network, unless a user rule allows a broader prefix such
+ * as `["gh"]`, whose `allow` then runs it. Under `danger-full-access`, or
+ * with network access on, it runs.
  *
  * The files go only into a Cowork worktree: a folder the sidecar made whose
  * `.git` is a linked worktree's pointer file. A Project's own folder, the
@@ -97,7 +98,7 @@ export interface CodexPromptRule {
 export interface CodexRulesLaunch {
   /* Codex's working folder: the agent's worktree. */
   readonly worktree: string;
-  /* The folders the agent gets with --add-dir. */
+  /* The folders the agent gets past its working one. */
   readonly extraDirs: readonly string[];
   /* The absolute folders of the tab environment's PATH. */
   readonly pathDirs: readonly string[];
@@ -232,7 +233,7 @@ export interface CodexRulesRequest {
   readonly folder: string;
   /* Whether the sidecar made the folder (the row names a worktree). */
   readonly sidecarMade: boolean;
-  /* The folders the agent gets with --add-dir. */
+  /* The folders the agent gets past its working one. */
   readonly extraDirs: readonly string[];
   /* The tab's environment: the PATH the rules name, and git's. */
   readonly env: Readonly<Record<string, string>>;

@@ -41,11 +41,18 @@ vi.mock('../../hooks/useAccountUser', () => ({ useAccountUser: () => ({ name: 'A
 vi.mock('../library/LibraryPage', async importOriginal => ({
   ...await importOriginal<typeof import('../library/LibraryPage')>(), WorkItemDescription: vi.fn(() => <></>),
 }));
-/* The stage row draws the open asks it gets as its answers, and the session
-   window and the messages stand in as one box each: their own tests cover them. */
-vi.mock('./WorkItemStageRow', () => ({
-  WorkItemStageRow: vi.fn(({ answers }: { answers?: ReactNode }) => <div data-testid="stage-row">{answers}</div>),
-}));
+/* The stage row draws the open asks it gets as its answers, into the page's
+   strip as the real row does (cardsSlot), and the session window and the
+   messages stand in as one box each: their own tests cover them. */
+vi.mock('./WorkItemStageRow', async () => {
+  const { createPortal } = await import('react-dom');
+  return {
+    WorkItemStageRow: vi.fn(({ answers, cardsSlot }: { answers?: ReactNode; cardsSlot?: HTMLElement | null }) =>
+      <div data-testid="stage-row">{cardsSlot === undefined ? answers : cardsSlot && createPortal(answers, cardsSlot)}</div>),
+  };
+});
+/* The strip at the top of the left pane, where the stage row draws the asks. */
+const strip = () => document.querySelector<HTMLElement>('.factory-wi__strip')!;
 vi.mock('./WorkItemSession', () => ({ WorkItemSession: vi.fn(() => <div data-testid="session" />) }));
 vi.mock('../agent/AgentMessages', () => ({ AgentMessages: vi.fn(({ name }: { name: string }) => <p>{`Messages of ${name}`}</p>) }));
 beforeEach(() => {
@@ -231,6 +238,8 @@ describe("the work item page in Linear's layout", () => {
     expect(Array.from(chips.children, chip => chip.textContent)).toEqual(['Priority: High', 'FeatureKind: Feature', 'Branch: ' + BRANCH]);
     expect(within(chips).getByText('Feature')).toHaveAttribute('aria-hidden', 'true');
     expect(chips.querySelector('.factory-work-priority')).toHaveAttribute('data-priority', '2');
+    /* A long branch is cut in its chip, so the chip's tooltip reads the whole name. */
+    expect(chips.querySelector('.factory-wi-chips__branch')).toHaveAttribute('title', BRANCH);
   });
 
   it('leaves out a chip the work item has no value for', () => {
@@ -243,14 +252,18 @@ describe("the work item page in Linear's layout", () => {
      waits on you, the agents, the Findings card, Properties and the other
      cards, then Details under its end. The page holds them in the narrow
      page's order, so focus meets them as that page draws them. */
-  it('puts the asks in the stage row, the session window on the left, and the document, then the agents and the cards, on the right', () => {
+  it('puts the asks in the strip over the session window on the left, and the document, then the agents and the cards, on the right', async () => {
     const onOpenPage = vi.fn();
-    page({ onOpenPage }, { notes_page_id: 'note' });
-    const stage = screen.getByTestId('stage-row');
-    const asks = within(stage).getByRole('region', { name: 'Plan review' });
+    const head = { ...version(finding.head_version, 'build', 5, { page_id: finding.page_id }), body_markdown: '' };
+    vi.mocked(authFetch).mockImplementation(async url => url.endsWith('/pages/f1/versions/1')
+      ? Response.json(head) : new Response(null, { status: 404 }));
+    page({ onOpenPage }, { notes_page_id: 'note', findings_page_id: finding.page_id });
+    const asks = within(strip()).getByRole('region', { name: 'Plan review' });
+    expect(strip().parentElement!.firstElementChild).toBe(strip());
+    expect(strip().parentElement).toHaveClass('factory-wi__left');
     const session = screen.getByTestId('session');
     const overview = screen.getByRole('tabpanel');
-    const waits = screen.getByRole('region', { name: 'What waits on you' });
+    const waits = screen.getByRole('region', { name: 'What needs you' });
     const right = screen.getByRole('complementary', { name: 'The agents, the findings and the details' });
     const agents = within(right).getByRole('region', { name: 'Agents' });
     const findings = within(right).getByRole('group', { name: 'Findings' });
@@ -263,17 +276,17 @@ describe("the work item page in Linear's layout", () => {
     expect(within(waits).queryByRole('region', { name: 'Plan review' })).toBeNull();
     expect(session.closest('.factory-wi__session')).not.toBeNull();
     expect(overview.closest('.factory-wi__side')).toBe(right.closest('.factory-wi__side'));
-    expect(Array.from(right.querySelectorAll('.factory-group-bar__name'), node => node.textContent)).toEqual(['Needs you', 'Idle', 'Ended']);
+    expect(Array.from(right.querySelectorAll('.factory-group-bar__name'), node => node.textContent)).toEqual(['Needs you', 'Done']);
     expect(Array.from(right.querySelectorAll('.factory-row'), node => node.getAttribute('aria-label'))).toEqual([
-      'Build · Claude · your sign-in · Opus 5.5 · Xhigh · Ultracode · 1 ask · Waiting on you · Waiting 2 min',
-      'Answer · Anton · Opus 5.5 · Idle · Idle 3 min', expect.stringMatching(/^Plan · Claude · your sign-in · Opus 5.5 · High · Ended · Ended today, 11:20\sAM$/),
+      'Build · Claude · your sign-in · Opus 5.5 · Xhigh · Ultracode · 1 ask · Needs you · Waiting 2 min',
+      expect.stringMatching(/^Answer · Anton · Opus 5.5 · Done · Done today, 11:57\sAM$/), expect.stringMatching(/^Plan · Claude · your sign-in · Opus 5.5 · High · Done · Done today, 11:20\sAM$/),
     ]);
     /* The finding shows once, in the card, never under its writer. */
     expect(within(agents).queryByRole('button', { name: /^Where the sync job retries/ })).toBeNull();
-    expect(within(findings).getByRole('button', { name: /^Where the sync job retries, by Build, today, / })).toBeVisible();
+    expect(await within(findings).findByRole('button', { name: /^Where the sync job retries In the Library · NW-128 Last changed by Build, \d+:\d{2}/ })).toBeVisible();
     expect(Array.from(right.querySelectorAll('.factory-panel-card__toggle b'), node => node.textContent))
-      .toEqual(['Findings', 'Properties', 'Steps', 'Time and cost', 'Activity']);
-    expect(within(findings).getByRole('button', { expanded: true })).toHaveAccessibleName('Findings 1 page');
+      .toEqual(['Findings', 'Properties', 'Stages', 'Time and cost', 'Activity']);
+    expect(within(findings).getByRole('button', { expanded: true })).toHaveAccessibleName('Findings');
     expect(within(overview).queryByRole('complementary')).toBeNull();
     /* Overview's document is the Description bare, in place, with no card. */
     expect(vi.mocked(WorkItemDescription).mock.calls.every(([props]) => props.inPlace === true)).toBe(true);
@@ -301,7 +314,7 @@ describe("the work item page in Linear's layout", () => {
     page({ asks: <FactoryAskCards layout="rows" asks={[permission]} onAnswer={vi.fn()} onOpenTerminal={vi.fn()} /> }, {}, [permission]);
     expect(screen.queryAllByRole('button', { name: 'Details' })).toEqual([]);
     expect(screen.getByRole('tab', { name: 'Details' })).toBeVisible();
-    const row = within(screen.getByTestId('stage-row')).getByRole('group', { name: /Run npm test\?$/ });
+    const row = within(strip()).getByRole('group', { name: /Run npm test\?$/ });
     expect(within(row).getByRole('button', { name: /^Details / })).toHaveAccessibleName('Details Permission Run npm test?');
   });
 
@@ -315,20 +328,20 @@ describe("the work item page in Linear's layout", () => {
     page();
     const states = Array.from(document.querySelectorAll('.factory-wi-agent__state'), node => node.textContent);
     const signedOff = new Date(minutesAgo(45)).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' });
-    expect(states).toEqual(['Waiting on you', 'Idle', 'Signed off today, ' + signedOff]);
-    expect(screen.getByRole('button', { name: /^Build · .* · Waiting on you · / })).not.toHaveTextContent('Build plan');
+    expect(states).toEqual(['Needs you', 'Done', 'Signed off today, ' + signedOff]);
+    expect(screen.getByRole('button', { name: /^Build · .* · Needs you · / })).not.toHaveTextContent('Build plan');
   });
 
   /* Until the history loads, nothing says whether an agent was signed off,
      so a row that could read Signed off reads nothing; a failed read says
      so over the agents, with its Retry. */
-  it("reads no sign-off, Done or Idle before the history loads, and says over the agents when it can't load", async () => {
+  it("reads no sign-off or Done before the history loads, and says over the agents when it can't load", async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const retry = vi.fn();
     vi.mocked(useWorkItemHistory).mockReturnValue({ events: [], loaded: false, sends: [], comments: [], failed: true, commentsFailure: null, retry });
     page();
     const states = () => Array.from(document.querySelectorAll('.factory-wi-agent__state'), node => node.textContent);
-    expect(states()).toEqual(['Waiting on you', '', '']);
+    expect(states()).toEqual(['Needs you', '', '']);
     const right = screen.getByRole('complementary');
     const alert = within(right).getByRole('alert');
     expect(alert).toHaveTextContent('Couldn’t load this work item’s activity.');
@@ -432,8 +445,8 @@ describe("the work item page in Linear's layout", () => {
     expect(retryPages).toHaveBeenCalledOnce();
   });
 
-  /* A failed comments read with none landed says so, as the to-do page's
-     comments do, so a to-do's comments never read as none. */
+  /* A failed comments read with none landed says so, so a to-do's comments
+     never read as none. */
   it('says the comments could not load, with Retry only for a failure a later try can fix', async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const retryHistory = vi.fn();
@@ -492,7 +505,8 @@ describe("the work item page in Linear's layout", () => {
     expect(today).toHaveAttribute('title', expect.stringMatching(fullDate));
     expect(today).toHaveAccessibleName(fullDate);
     const yesterday = rows()[1].querySelector('time');
-    expect(yesterday).toHaveTextContent(/^Thu, Dec 3$/);
+    /* The 64px time column reads the weekday alone within the week. */
+    expect(yesterday).toHaveTextContent(/^Thu$/);
     expect(yesterday).toHaveAttribute('datetime', plan.closed_at);
     expect(yesterday).toHaveAccessibleName(/^Thursday, December 3, 2026(?:,| at) 12:00\sPM$/);
     expect(card.compareDocumentPosition(within(panel).getByRole('group', { name: 'Show' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -888,21 +902,23 @@ describe("the work item page in Linear's layout", () => {
     expect(libraryReads).toEqual(['pages of ' + ID]);
   });
 
-  it("opens a Claude Code agent on its Terminal and a finding in this pane, and each in the other pane with ⌘", async () => {
+  it("opens a Claude Code agent on its Terminal and a finding in its work item with a plain click or ⌘-click", async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const onOpenAgent = vi.fn();
     const onOpenPage = vi.fn();
-    page({ onOpenAgent, onOpenPage });
+    page({ onOpenAgent, onOpenPage }, { findings_page_id: finding.page_id });
     await user.click(screen.getByRole('button', { name: /^Build · / }));
-    expect(onOpenAgent).toHaveBeenLastCalledWith('build', { terminal: true, otherPane: false });
-    await user.click(screen.getByRole('button', { name: /^Where the sync job retries, / }));
-    expect(onOpenPage).toHaveBeenLastCalledWith({ id: 'f1', title: 'Where the sync job retries', projectId: 'p1' }, false);
+    expect(onOpenAgent).toHaveBeenLastCalledWith('build', { terminal: true });
+    const findingButton = screen.getByRole('button', { name: /^Where the sync job retries In the Library · NW-128/ });
+    await user.click(findingButton);
+    expect(onOpenPage).toHaveBeenLastCalledWith({ id: 'f1', title: 'Where the sync job retries', projectId: 'p1', workItemId: ID });
     await user.keyboard('{Meta>}');
     await user.click(screen.getByRole('button', { name: /^Answer/ }));
-    await user.click(screen.getByRole('button', { name: /^Where the sync job retries, / }));
+    await user.click(findingButton);
     await user.keyboard('{/Meta}');
-    expect(onOpenAgent).toHaveBeenLastCalledWith('anton', { terminal: false, otherPane: true });
-    expect(onOpenPage).toHaveBeenLastCalledWith({ id: 'f1', title: 'Where the sync job retries', projectId: 'p1' }, true);
+    expect(onOpenAgent).toHaveBeenLastCalledWith('anton', { terminal: false });
+    expect(onOpenPage).toHaveBeenCalledTimes(2);
+    expect(onOpenPage).toHaveBeenLastCalledWith({ id: 'f1', title: 'Where the sync job retries', projectId: 'p1', workItemId: ID });
   });
 
   it('opens on Overview, with the tabs Overview, Terminal, Chat, Details, Activity and Messages in that order', () => {
@@ -915,21 +931,46 @@ describe("the work item page in Linear's layout", () => {
   });
 
   /* The stage row is one node outside every panel, so a switch never draws it
-     again, and it gets the current agent, the history's events and the asks. */
-  it('draws the stage row once, outside the tabs\' panels, as the same node on every tab', async () => {
+     again, and it gets the current agent, the history's events and the asks.
+     Its asks draw in the strip at the top of the left pane, outside every
+     panel too, so they stay the same nodes, with their typed text, on every
+     tab (WI-SentBack-Strip). */
+  it('draws the stage row once, outside the tabs\' panels, and its asks in the left pane\'s strip, as the same nodes on every tab', async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     page();
     const stage = screen.getByTestId('stage-row');
     expect(screen.getAllByTestId('stage-row')).toHaveLength(1);
     expect(stage.closest('[role="tabpanel"]')).toBeNull();
-    expect(within(stage).getByRole('region', { name: 'Plan review' })).toBeVisible();
+    const asks = within(strip()).getByRole('region', { name: 'Plan review' });
+    expect(asks).toBeVisible();
+    expect(strip().closest('[role="tabpanel"]')).toBeNull();
     expect(vi.mocked(WorkItemStageRow).mock.lastCall?.[0]).toMatchObject({ agent: expect.objectContaining({ session_id: 'build' }),
       events: [], live: false });
+    /* By identity: a deep match walks the whole DOM tree under the node. */
+    expect(vi.mocked(WorkItemStageRow).mock.lastCall?.[0].cardsSlot).toBe(strip());
     for (const name of ['Terminal', 'Chat', 'Details', 'Activity', 'Messages', 'Overview']) {
       await user.click(screen.getByRole('tab', { name }));
       expect(screen.getByTestId('stage-row')).toBe(stage);
       expect(screen.getByRole('tablist').compareDocumentPosition(stage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(within(strip()).getByRole('region', { name: 'Plan review' })).toBe(asks);
     }
+  });
+
+  /* On Activity the strip opens the left pane, over Your answers on this work
+     item and the timeline, on the same edges; the right pane opens with its
+     own parts (WI-SentBack-Strip). */
+  it('puts the strip over the Activity panel, its answers card and its timeline, in the left pane', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    page();
+    await user.click(screen.getByRole('tab', { name: 'Activity' }));
+    const panel = screen.getByRole('tabpanel', { name: 'Activity' });
+    const card = within(panel).getByRole('region', { name: 'Your answers on this work item' });
+    expect(panel.firstElementChild).toBe(card);
+    const left = strip().parentElement!;
+    expect(left.contains(panel)).toBe(true);
+    expect(strip().compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(strip()).getByRole('region', { name: 'Plan review' })).toBeVisible();
+    expect(left.contains(screen.getByRole('complementary', { name: 'The agents, the findings and the details' }))).toBe(false);
   });
 
   /* One session window, moved by the layout, so the terminal never starts
@@ -1080,7 +1121,7 @@ describe('a reminded work item page', () => {
 describe("the work item's Manual / Auto switch", () => {
   const modeGroup = () => screen.getByRole('group', { name: 'Mode' });
   const option = (name: 'Manual' | 'Auto') => within(modeGroup()).getByRole('button', { name });
-  const note = 'Auto answers only what opens from now on, and only on MindsHub. On your own sign-in or key, what reaches the Inbox still waits on you. On any sign-in, each Claude Code agent that starts from now on runs in Claude Code’s auto mode, which decides the asks it can. Linear, GitHub and push still wait on you. Auto starts the next agent only if the proposal and the kind’s row (or the default when that row is unavailable) both select a MindsHub harness. It can still approve plans, sign off, and answer questions with a suggested option for agents running on MindsHub.';
+  const note = 'Auto answers only what opens from now on, and only on MindsHub. On your own sign-in or key, what reaches the Inbox still needs you. On any sign-in, each Claude Code agent that starts from now on runs in Claude Code’s auto mode, which decides the asks it can. Linear, GitHub and push still need you. Auto starts the next agent only if the proposal and the kind’s row (or the default when that row is unavailable) both select a MindsHub harness. It can still approve plans, sign off, and answer questions with a suggested option for agents running on MindsHub.';
   const patches = () => vi.mocked(authFetch).mock.calls.filter(([, init]) => init?.method === 'PATCH');
 
   it('sits in the title row, before Remind me later, and PATCHes the mode the user picks', async () => {

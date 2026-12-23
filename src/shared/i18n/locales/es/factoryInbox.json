@@ -34,10 +34,11 @@
     "droppedRunning": "{count, plural, one {Descartado, # agente sigue en ejecución} other {Descartado, # agentes siguen en ejecución}}",
     "unpushed": "Rama con commits sin enviar: {branch}",
     "checkFailed": "Cowork no pudo comprobar todos los cambios locales. Vuelve a intentarlo antes de continuar.",
-    "openCount": "{count, plural, one {Queda un asunto pendiente} other {Quedan # asuntos pendientes}}",
+    "openCount": "{count, plural, one {Queda # asunto pendiente} other {Quedan # asuntos pendientes}}",
     "running": "{name} sigue en ejecución.",
+    "needsYou": "{name} te necesita.",
     "stopHelp": "El agente escribe una nota sobre su progreso y luego finaliza.",
-    "keepHelp": "El elemento de trabajo permanece en «En curso» hasta que finalice el agente.",
+    "keepHelp": "El elemento de trabajo sigue abierto hasta que finalice {name}.",
     "closeHelp": "Al cerrar, se retiran las solicitudes abiertas. El elemento de trabajo pasa a «Hecho» y se puede reabrir.",
     "dropHelp": "Se descarta el elemento de trabajo. Puedes deshacer esta acción.",
     "closeWaits": "Podrás cerrar cuando Cowork vuelva a conectarse.",
@@ -69,10 +70,9 @@
     "list": "En una lista",
     "item": "En un elemento de trabajo",
     "ask": "En una solicitud",
-    "panes": "Historial, paneles y terminal",
     "destinations": "Bandeja de entrada, agentes y biblioteca",
     "searchAll": "Buscar en todo",
-    "startWork": "Iniciar trabajo",
+    "newWorkItem": "Nuevo elemento de trabajo",
     "capture": "Capturar un pendiente",
     "captureText": "Capturar el texto seleccionado",
     "highlight": "Resaltar el texto seleccionado",
@@ -91,18 +91,21 @@
     "drop": "Descartar",
     "remind": "Recordármelo más tarde",
     "rename": "Cambiar el nombre",
-    "startTodo": "Empezar a trabajar en un pendiente",
     "approve": "Aprobar o continuar",
     "nextButton": "Ir al siguiente botón",
     "dismissAsk": "Cerrar sin responder",
     "back": "Atrás",
     "forward": "Adelante",
-    "closePane": "Cerrar la vista dividida",
-    "otherPane": "Abrir un enlace en el otro panel",
     "toggleTerminal": "Mostrar u ocultar la terminal",
     "newTerminal": "Nueva pestaña de terminal",
     "leaveTerminal": "Salir de la terminal",
-    "click": "clic"
+    "click": "clic",
+    "tabs": "Pestañas",
+    "closeTab": "Cerrar la pestaña",
+    "reopenTab": "Volver a abrir la última pestaña cerrada",
+    "nextTab": "Pestaña siguiente",
+    "previousTab": "Pestaña anterior",
+    "historyTerminal": "Historial y Terminal"
   },
   "selection": {
     "cannotClose": "La acción Cerrar no está disponible para {titles}.",
@@ -133,7 +136,7 @@
   },
   "inbox": "Bandeja de entrada",
   "sidebar": {
-    "openInSplit": "Abrir en vista dividida"
+    "openTab": "Abierto en una pestaña"
   },
   "workItems": "Elementos de trabajo",
   "groups": {
@@ -158,7 +161,7 @@
   "row": {
     "took": "Hecho · tardó {took}",
     "tookWithEstimate": "Hecho · tardó {took}, estimación de {estimate}",
-    "waitsOnYou": "Te espera",
+    "waitsOnYou": "Te necesita",
     "waiting": "esperando {time}",
     "running": "en ejecución {time}",
     "idleSince": "Inactivo desde {day}",
@@ -197,7 +200,7 @@
     "retry": "Reintentar",
     "empty": "Aún no hay elementos de trabajo.",
     "emptyStart": "Empieza uno con {shortcut}.",
-    "emptyDescription": "Un elemento de trabajo aparece aquí cuando empiezas a trabajar en el cuadro de inicio.",
+    "emptyDescription": "Un elemento de trabajo aparece aquí cuando creas uno en Nuevo elemento de trabajo.",
     "noneInTab": "No hay elementos de trabajo en «{tab}».",
     "stale": "Reconectando… Se muestra la bandeja de entrada tal como se cargó por última vez",
     "staleAsOf": "Reconectando… Se muestra la bandeja de entrada tal como estaba a las {time}",
@@ -330,6 +333,15 @@
     "failed": "Fallido",
     "done": "Finalizado"
   },
+  "workStates": {
+    "needs_you": "Te necesita",
+    "working": "Trabajando",
+    "stopped": "Detenido",
+    "done": "Hecho",
+    "idle": "Inactivo",
+    "sent_back": "Devuelto",
+    "not_started": "Sin empezar"
+  },
   "prStates": {
     "draft": "borrador",
     "open": "abierta",
@@ -346,10 +358,11 @@
     "partsFailed": "{count} con error",
     "segment": {
       "done": "{agent} hecho",
-      "waiting": "{agent} te espera",
-      "running": "{agent} en ejecución",
-      "idle": "{agent} inactivo",
-      "next": "{agent} a continuación"
+      "needs_you": "{agent} te necesita",
+      "working": "{agent} trabajando",
+      "stopped": "{agent} detenido",
+      "sent_back": "{agent} devuelto",
+      "not_started": "{agent} a continuación"
     },
     "barWithStep": "{step}. {states}",
     "signedOff": "Con visto bueno"
@@ -456,7 +469,7 @@
     "views": "Vistas del elemento de trabajo",
     "overview": "Resumen",
     "rightHalf": "Los agentes, los hallazgos y los detalles",
-    "waits": "Lo que espera tu respuesta",
+    "waits": "Lo que te necesita",
     "findingsFailed": "No se pudieron cargar los hallazgos de este elemento de trabajo.",
     "descriptionFailed": "No se pudo cargar el historial de la descripción.",
     "loadError": "No se pudo cargar este elemento de trabajo.",
@@ -469,14 +482,16 @@
       "description": "Descripción",
       "findings": "Hallazgos",
       "properties": "Propiedades",
-      "steps": "Pasos",
+      "stages": "Etapas",
       "cost": "Tiempo y coste"
     },
     "findings": {
-      "list": "Páginas, las más recientes primero",
-      "rowBy": "{title}, de {agent}, {date}",
-      "row": "{title}, {date}",
-      "count": "{count, plural, one {# página} other {# páginas}}"
+      "changedBy": "Último cambio de {author}, {date}",
+      "plan": "Plan",
+      "decisions": "Decisiones",
+      "log": "Historial de cambios",
+      "stage": "Hallazgos de {stage}",
+      "linked": "En Linear con {ticket}"
     },
     "properties": {
       "due": "Vence",
@@ -488,13 +503,8 @@
       "createdBy": "{day}, por ti",
       "createdByAgent": "{day}, por {agent}"
     },
-    "steps": {
-      "none": "Aún no hay pasos.",
-      "done": "Hecho",
-      "notStarted": "Sin empezar",
-      "waitsOnYou": "Espera por ti",
-      "waitsOnYouStep": "{step} · espera por ti",
-      "current": "En curso"
+    "stages": {
+      "none": "Aún no hay etapas."
     },
     "cost": {
       "work": "Trabajo",
@@ -610,10 +620,9 @@
     },
     "startCard": {
       "kind": "Tipo",
-      "start": "Iniciar trabajo",
-      "failed": "No se pudo iniciar Planificación. Inténtalo de nuevo.",
-      "kindChanged": "El tipo de trabajo cambió a {kind}, así que no se inició nada. Revisa las opciones y haz clic en Iniciar trabajo.",
-      "kindCleared": "Se quitó el tipo de trabajo, así que no se inició nada. Revisa las opciones y haz clic en Iniciar trabajo.",
+      "failed": "No se pudo iniciar {agent}. Inténtalo de nuevo.",
+      "kindChanged": "El tipo de trabajo cambió a {kind}, así que no se inició nada. Revisa las opciones y haz clic en Iniciar.",
+      "kindCleared": "Se quitó el tipo de trabajo, así que no se inició nada. Revisa las opciones y haz clic en Iniciar.",
       "noReopen": "La tarjeta no se volvió a abrir con el nuevo tipo de trabajo, así que no se inició nada. Inténtalo de nuevo.",
       "repositories": {
         "label": "Repositorios",
@@ -624,11 +633,15 @@
         "search": "Buscar repositorios…",
         "more": "{count, plural, one {+ # repositorio más} other {+ # repositorios más}}",
         "count": "{count} de {total}",
-        "picked": "{count} de {total} · elegidos por la coordinación {from, select, ticket {a partir del ticket} start_text {a partir de tu texto de inicio} other {a partir del contexto del proyecto}}",
-        "mixed": "{count} de {total} · {picked} elegidos por la coordinación {from, select, ticket {a partir del ticket} start_text {a partir de tu texto de inicio} other {a partir del contexto del proyecto}}, {yours} por ti",
         "fixed": "{agent} ya está preparando las carpetas de estos repositorios, así que ahora no pueden cambiar.",
         "failed": "Cowork no pudo guardar los repositorios. Vuelve a intentarlo.",
-        "noReopen": "La tarjeta no se volvió a abrir con los nuevos repositorios, así que no se inició nada. Vuelve a intentarlo."
+        "noReopen": "La tarjeta no se volvió a abrir con los nuevos repositorios, así que no se inició nada. Vuelve a intentarlo.",
+        "addToProject": "Añadir repositorio…"
+      },
+      "does": {
+        "start_work": "Planificación lee el elemento de trabajo y redacta un plan para tu visto bueno.",
+        "pr_review": "Revisión de PR lee la pull request y redacta una revisión para tu visto bueno.",
+        "review": "Revisión lee tu pull request y redacta un plan de correcciones para tu visto bueno."
       }
     },
     "planLine": {
@@ -642,23 +655,12 @@
       "none": "Aún no hay sesión, así que no hay mensajes."
     }
   },
-  "todoPage": {
+  "todo": {
     "markDone": "Marcar como hecho",
     "markDoneWaits": "Podrás marcar como hecho cuando Cowork vuelva a conectarse.",
-    "meta": "Pendiente · {project} · añadido {day}",
-    "startWork": "Iniciar trabajo",
-    "more": "Más acciones",
-    "note": "Nota",
-    "comments": "Comentarios",
-    "commentsCount": "Comentarios {count}",
     "addComment": "Añadir un comentario",
     "commentFailed": "No se pudo añadir el comentario. Tu texto sigue aquí.",
     "commentsFailed": "No se pudieron cargar los comentarios.",
-    "hint": "Un pendiente no ejecuta agentes. Iniciar trabajo abre el cuadro de inicio con esta nota ya escrita, y ahí eliges el tipo de trabajo.",
-    "loadError": "No se pudo cargar este pendiente.",
-    "missing": "Este pendiente no está en la bandeja de entrada.",
-    "stale": "Reconectando… Se muestra el pendiente tal como se cargó por última vez",
-    "staleAsOf": "Reconectando… a las {time}",
     "source": {
       "key": "Capturado con C, {day}",
       "from": "Capturado de {source}, {day}",
@@ -666,22 +668,14 @@
       "chat": "Capturado del chat de {source}, {day}",
       "aPage": "una página de la biblioteca",
       "anAgent": "un agente"
-    },
-    "suggestion": {
-      "by": "Sugerido por {coordinator}:",
-      "depths": {
-        "lean": "Ligero",
-        "thorough": "Exhaustivo"
-      }
-    },
-    "hintSuggested": "Un pendiente no ejecuta agentes. Iniciar trabajo abre el cuadro de inicio con esta nota ya escrita y la selección que sugiere {coordinator}."
+    }
   },
   "filters": {
     "kind": {
       "label": "Tipo"
     },
     "step": {
-      "label": "Paso"
+      "label": "Etapa"
     },
     "project": {
       "label": "Proyecto"
@@ -713,7 +707,7 @@
   "changes": {
     "label": "Cambios que propone el coordinador",
     "appliedLabel": "Cambios aplicados",
-    "heading": "Plan · espera por ti",
+    "heading": "Cambios · Te necesita",
     "applied": "Aplicados: {applied} de {total}",
     "dismiss": "Descartar",
     "apply": "Aplicar selección",
@@ -785,6 +779,7 @@
       "next_agent_ended": "{agent} terminó sin hacer el traspaso",
       "next_agent_sent_back": "{agent} está revisando",
       "sign_off": "{agent} pide tu visto bueno",
+      "skill_stop": "{agent} necesita tu aprobación para continuar este paso",
       "reaches_people": "{agent} pide: {target}",
       "draft_pr": "{agent} pide hacer push de {target} y abrir una PR en borrador en {repo}",
       "linear_ticket": "{agent} pide crear el ticket de Linear de este elemento de trabajo",

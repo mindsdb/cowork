@@ -282,7 +282,7 @@ export default function ProjectRepositories({ project, connections, onNavigateTo
     {questionShown && <ClaudeTrustQuestion projectName={project.name} rows={trustRows} opensItself={!answering}
       onSave={trust.save} onStale={trust.reread} onClose={closeQuestion} />}
     {(probeFailed || (supportsConnections && resources)) && (
-      <RailCard title={tFactory('connections.title')} defaultOpen keepMounted>
+      <RailCard title={tFactory('connections.title')} defaultOpen>
         {probeFailed && <div className="grid gap-2">
           <Alert variant="danger">{tFactory('connections.loadFailed')}</Alert>
           <Button size="sm" onClick={retryProbe}>{t('repositoryPicker.tryAgain')}</Button>

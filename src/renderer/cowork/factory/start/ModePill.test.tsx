@@ -32,7 +32,7 @@ const startBoxCss = readFileSync(join(__dirname, 'start-box.css'), 'utf8').repla
 /* The utilities the app's Tailwind build makes for the Select's classes. */
 let utilities = '';
 beforeAll(async () => {
-  const select = readFileSync(join(__dirname, '../../components/ui/Select.jsx'), 'utf8');
+  const select = readFileSync(join(__dirname, '../../components/ui/Select.tsx'), 'utf8');
   const tailwindConfig = loadConfig(join(__dirname, '../../../../../tailwind.config.js'));
   const built = await postcss([tailwindcss({ ...tailwindConfig, content: [{ raw: select, extension: 'jsx' }] })])
     .process('@tailwind utilities;', { from: undefined });
@@ -63,8 +63,8 @@ afterEach(() => {
   delete document.body.dataset.theme;
 });
 
-const MANUAL_NOTE = 'Waits on you at every ask.';
-const AUTO_NOTE = 'Claude Code’s auto mode decides the asks it can. Linear, GitHub and push still wait on you.';
+const MANUAL_NOTE = 'Needs you at every ask.';
+const AUTO_NOTE = 'Claude Code’s auto mode decides the asks it can. Linear, GitHub and push still need you.';
 const FOOT = 'Your pick stays for this project.';
 const pill = () => screen.getByRole('combobox', { name: 'Mode for this work item' });
 

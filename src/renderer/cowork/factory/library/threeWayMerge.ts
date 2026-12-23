@@ -143,7 +143,7 @@ function wholeChange(base: readonly string[], side: readonly string[], start: nu
    the end, they could place that paragraph on the other side of the blank
    line, with an unchanged line between the two sides' changes, and the merge
    would write it twice. */
-function lineChanges(base: readonly string[], side: readonly string[]): LineChange[] {
+export function lineChanges(base: readonly string[], side: readonly string[]): LineChange[] {
   let start = 0;
   while (start < base.length && start < side.length && base[start] === side[start]) start += 1;
   if (start === base.length && start === side.length) return [];

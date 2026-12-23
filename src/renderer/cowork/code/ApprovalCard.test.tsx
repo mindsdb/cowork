@@ -46,6 +46,50 @@ describe('ApprovalCard', () => {
     expect(screen.getByText('/w/docs').closest('p')).toHaveTextContent(
       'Codex also asks to write anywhere in this folder for the rest of the task: /w/docs',
     );
+    expect(screen.queryByText('Codex didn’t name the files it wants to change.')).toBeNull();
+  });
+
+  /* Codex sends a patch's files only on the thread's first run, so a file
+     change on a resumed thread, as after a plan's approval, names none. */
+  it.each([
+    ['no grant', null],
+    ['a folder alone', { paths: [], network: false, write_root: '/w/docs', other: null, files: [] }],
+  ])('says Codex named no files on a file change with %s', (_case, grant) => {
+    render(<ApprovalCard
+      approval={{ ...approval, kind: 'file_change', detail: 'Edit the docs', allow_session: false, session_rule: null, grant }}
+      busy={false}
+      onDecision={vi.fn()}
+    />);
+    expect(screen.getByText('Codex didn’t name the files it wants to change.')).toBeInTheDocument();
+    expect(screen.queryByText('Allow writes these files:')).toBeNull();
+  });
+
+  it('asks about a site by name and offers it for the turn or the task', () => {
+    const onDecision = vi.fn();
+    render(<ApprovalCard
+      approval={{ ...approval, kind: 'site', title: 'Connect to a site', detail: 'A command wants to connect to example.net.',
+        cwd: null, session_rule: 'example.net' }}
+      busy={false}
+      onDecision={onDecision}
+    />);
+    expect(screen.getByRole('heading', { name: 'Connect to this site?' })).toBeInTheDocument();
+    expect(screen.getByText('example.net')).toBeInTheDocument();
+    expect(screen.queryByText(/every command that starts with/)).not.toBeInTheDocument();
+    screen.getByRole('button', { name: 'Allow once' }).click();
+    screen.getByRole('button', { name: 'Allow for this task' }).click();
+    expect(onDecision.mock.calls.map((call) => call[0])).toEqual(['approve_once', 'approve_session']);
+  });
+
+  it('describes the access requested by a command without promising a grant', () => {
+    render(<ApprovalCard
+      approval={{ ...approval, allow_session: false, session_rule: null,
+        grant: { network: true, write_root: null, other: null, files: [], paths: [] } }}
+      busy={false}
+      onDecision={vi.fn()}
+    />);
+    expect(screen.getByText('This command requests the following access:')).toBeInTheDocument();
+    expect(screen.getByText('Network access')).toBeInTheDocument();
+    expect(screen.queryByText('Allow gives the agent this access for this turn:')).not.toBeInTheDocument();
   });
 
   it('lists the network and each path an access request grants, and shows the rest as Codex sent it', () => {
@@ -69,6 +113,7 @@ describe('ApprovalCard', () => {
   it('shows no grant for a command, whose card shows the command itself', () => {
     render(<ApprovalCard approval={approval} busy={false} onDecision={vi.fn()} />);
     expect(screen.queryByText('Allow writes these files:')).toBeNull();
+    expect(screen.queryByText('Codex didn’t name the files it wants to change.')).toBeNull();
     expect(screen.queryByText('Allow gives the agent this access for this turn:')).toBeNull();
   });
 

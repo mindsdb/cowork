@@ -105,12 +105,14 @@
     "factoryBuiltin": "{name} 是 Factory 的内置技能。请在“技能”中自定义它，或用其他名称保存你的版本。",
     "sharingKept": "已覆盖保存现有技能。使用者未发生变化：请在技能页面上设置。",
     "saveFailed": "无法保存技能。",
-    "saved": "已保存",
-    "draft": "草稿 · 未保存",
-    "download": "下载技能",
+    "saved": "技能 · 已保存",
+    "draft": "技能草稿 · 未保存",
+    "download": "下载",
     "saving": "正在保存…",
     "readOnly": "只读",
-    "save": "保存技能"
+    "save": "保存技能",
+    "downloadFile": "下载 {filename}",
+    "preview": "预览技能：{name}"
   },
   "skillDetail": {
     "you": "你",
@@ -140,6 +142,10 @@
       "none": "无",
       "invalidName": "名称最多 64 个字符。使用小写字母和数字，词与词之间用一个连字符分隔。",
       "invalidAgents": "请检查为各智能体指定的技能名称。",
+      "steps": "步骤",
+      "stepsHelp": "用逗号分隔各个步骤。添加 (stop) 即可等待答复。",
+      "inheritSteps": "使用继承的步骤",
+      "invalidSteps": "请按“id: 标签”格式输入每个步骤，或使用内置工作步骤的 ID 指定位置。",
       "invalidRequires": "请用逗号分隔技能名称。每个名称最多 64 个字符，使用小写字母和数字，词与词之间用一个连字符分隔。"
     },
     "noEditPermission": "你无权编辑此共享技能。",

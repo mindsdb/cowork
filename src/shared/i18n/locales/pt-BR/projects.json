@@ -261,7 +261,17 @@
         "19": "Uma coisa de cada vez…"
       },
       "artifact": "Artefato",
-      "skill": "Habilidade"
+      "skill": "Habilidade",
+      "memory": {
+        "loadingSkill": "Carregando a habilidade {label}",
+        "loadingASkill": "Carregando uma habilidade",
+        "searchingFor": "Pesquisando \"{query}\" em conversas anteriores",
+        "searching": "Pesquisando em conversas anteriores",
+        "savingNotes": "Salvando {count, plural, one {# nota} other {# notas}} na memória",
+        "savingText": "Salvando na memória: {text}",
+        "saving": "Salvando na memória"
+      },
+      "contextCompacted": "Mensagens antigas resumidas para liberar contexto"
     },
     "compare": {
       "unjudgeable": {
@@ -1064,8 +1074,6 @@
     },
     "noRenamePermission": "Você não tem permissão para renomear este projeto.",
     "renameFailed": "Não foi possível renomear: {error}",
-    "expandPanel": "Expandir painel",
-    "collapsePanel": "Recolher painel",
     "title": "Projetos",
     "allProjects": "Todos os projetos",
     "deleting": "Excluindo…",

@@ -480,13 +480,13 @@ describe('LibraryReader follows links to other pages', () => {
     expect(notice).not.toHaveTextContent('Page not found');
   });
 
-  it.each([true, false])('opens a link in the requested workspace pane and keeps this reader in place (%s)', async otherPane => {
+  it.each([true, false])('opens a link through the workspace and keeps this reader in place (%s)', async modified => {
     const open = vi.fn();
     const { container } = render(<LibraryReader pageId="pg_find" text={PAGE} loadPage={loadPage} onOpenPage={open} />);
     const source = reader(container);
     source.scrollTop = 130;
-    await act(async () => { fireEvent.click(screen.getByText('other'), { metaKey: otherPane }); });
-    expect(open).toHaveBeenCalledExactlyOnceWith({ pageId: 'pg_other', text: OTHER }, { line: 3, heading: undefined }, otherPane);
+    await act(async () => { fireEvent.click(screen.getByText('other'), { metaKey: modified }); });
+    expect(open).toHaveBeenCalledExactlyOnceWith({ pageId: 'pg_other', text: OTHER }, { line: 3, heading: undefined });
     expect(source.dataset.pageId).toBe('pg_find');
     expect(source.scrollTop).toBe(130);
   });
@@ -584,7 +584,7 @@ describe('LibraryReader follows a heading link by its slug', () => {
     const open = vi.fn();
     render(<LibraryReader pageId="pg_readme" text={README} loadPage={loadPage} loadRelativePage={loadRelativePage} onOpenPage={open} />);
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Install it' })); });
-    expect(open).toHaveBeenCalledExactlyOnceWith({ pageId: 'pg_setup', text: SETUP }, { line: undefined, heading: 'doc-install' }, false);
+    expect(open).toHaveBeenCalledExactlyOnceWith({ pageId: 'pg_setup', text: SETUP }, { line: undefined, heading: 'doc-install' });
   });
 
   it('opens the page at its top and says the section is not there for a heading it lacks', async () => {
@@ -628,7 +628,7 @@ describe('LibraryReader follows a heading link by its slug', () => {
     const open = vi.fn();
     render(<LibraryReader pageId="pg_readme" text={WORDS} loadPage={loadPage} loadRelativePage={loadSteps} onOpenPage={open} />);
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Steps' })); });
-    expect(open).toHaveBeenCalledExactlyOnceWith({ pageId: 'pg_setup', text: STEPS }, { line: undefined, heading: 'doc-install-steps' }, false);
+    expect(open).toHaveBeenCalledExactlyOnceWith({ pageId: 'pg_setup', text: STEPS }, { line: undefined, heading: 'doc-install-steps' });
   });
 });
 
@@ -703,7 +703,7 @@ describe('LibraryReader reads a Markdown link\'s doc- fragment as GitHub does', 
     render(<LibraryReader pageId="pg_readme" text={README} loadPage={loadPage} loadRelativePage={loadSetup} onOpenPage={open} />);
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Setup tools' })); });
     expect(open).toHaveBeenCalledExactlyOnceWith({ pageId: 'pg_setup', text: SETUP },
-      { line: undefined, heading: 'doc-doc-tools', fallbackHeading: 'doc-tools' }, false);
+      { line: undefined, heading: 'doc-doc-tools', fallbackHeading: 'doc-tools' });
   });
 });
 
@@ -774,11 +774,11 @@ describe('Library reader "Needs your word" items', () => {
       '- [q2] Is 100 runs on CI too slow for every PR?', // 4
       '  **Answer (user):** Only on PRs that touch login.', // 5
       '', // 6
-      'Each of these waits on you in the Inbox, and your answer is written back here.', // 7
+      'Each of these needs you in the Inbox, and your answer is written back here.', // 7
       '', // 8
       '## How I checked', // 9
       '', // 10
-      'Each of these waits on you in the Inbox, and your answer is written back here.', // 11
+      'Each of these needs you in the Inbox, and your answer is written back here.', // 11
     ].join('\n');
     const { container } = render(<LibraryReader pageId="pg_find" text={page} loadPage={loadPage} />);
     const box = container.querySelector('[data-needs-word-section]') as HTMLElement;
@@ -837,7 +837,7 @@ describe('Library reader "Needs your word" items', () => {
     ].join('\n');
     const { container } = render(<LibraryReader pageId="pg_find" text={page} loadPage={loadPage} />);
     const hidden = (line: number) => Array.from(container.querySelectorAll(`li[data-line="${line}"] .sr-only`), node => node.textContent?.trim());
-    expect(hidden(3)).toContain('Waiting on you');
+    expect(hidden(3)).toContain('Needs you');
     expect(hidden(4)).toContain('Answered');
     await userEvent.setup().click(screen.getByRole('button', { name: 'Copy address to line 3' }));
     expect(await navigator.clipboard.readText()).toBe('[Should part a wait for the session store fix?](library:pg_find#L3)');

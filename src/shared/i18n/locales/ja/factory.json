@@ -19,7 +19,7 @@
     "for": "対象",
     "allProjects": "すべてのプロジェクト",
     "editSkills": "スキルで編集",
-    "intro": "作業の種類ごとにスキルがあります。各行では、開始ボックスと同じメニューで「計画」の選択と、新しい作業項目の開始モードを設定します。ただし、プロジェクトの開始ボックスで選んだモードが引き継がれている場合は、そちらが優先されます。",
+    "intro": "作業の種類ごとにスキルがあります。各行では、「新規作業項目」と同じメニューで「計画」の選択と、新しい作業項目の開始モードを設定します。ただし、「新規作業項目」で選んだモードがプロジェクトに引き継がれている場合は、そちらが優先されます。",
     "projectPriority": "このプロジェクトに設定した行が、全プロジェクト用の行より優先されます。",
     "enginePriority": "この行は、プロジェクトのコードモードの既定値より優先されます。",
     "kind": "種類",
@@ -78,6 +78,13 @@
     }
   },
   "harnessMenu": {
+    "signedIn": "サインイン済み",
+    "signedOut": "未サインイン",
+    "cannotCheck": "サインイン状態を確認できません",
+    "signIn": "サインイン",
+    "checking": "サインイン状態を確認中…",
+    "signInFailed": "サインインが完了しませんでした。もう一度お試しください。",
+    "signInTo": "{harness} にサインイン",
     "whoRuns": "{agent}の実行元",
     "chatAgent": "このチャット",
     "claude": "Claude",
@@ -113,8 +120,8 @@
       "notesHelp": "ライブラリのページから送ったメモへの回答を知らせます。",
       "parts": "一部の作業が完了したとき",
       "partsHelp": "Buildが作業を複数のパートに分けた場合に通知します。",
-      "badge": "応答待ちの依頼数を表示",
-      "badgeHelp": "ルールカードは作業を止めないため、件数には含まれません。",
+      "badge": "応答待ちの依頼がある間、ドットを表示",
+      "badgeHelp": "ルールカードは作業を止めないため、ドットは表示されません。",
       "loadFailed": "通知設定を読み込めませんでした。",
       "saveFailed": "変更を保存できませんでした。もう一度お試しください。"
     },
@@ -178,6 +185,8 @@
     "sentBackDraft": "{agent} の下書きが差し戻されました",
     "sentBackWork": "{agent} の作業が差し戻されました",
     "sentBackRow": "差し戻し",
+    "sentBackLine": "{agent} はあなたのメモで再開します:「{note}」",
+    "sentBackLineNoNote": "{agent} は同じ選択で再開します。",
     "startAgain": "{agent} をもう一度開始",
     "sentBack": {
       "group": "メモと {agent} が開始しなかった理由",
@@ -260,8 +269,6 @@
     "suggestedTip": "おすすめ。{tip}",
     "selectedSuggested": "選択中：{level} · おすすめ",
     "selectedSuggestedTip": "選択中：{level} · おすすめ。{tip}",
-    "editInSkills": "スキルで編集",
-    "forThisProject": "このプロジェクト用",
     "prefillSource": {
       "kind_of_work_table": "この作業の種類の既定値",
       "project_default": "このプロジェクトのコード設定の既定値",
@@ -272,9 +279,7 @@
     },
     "approvedPickUnavailable": "現在のモデルまたは実行環境では、承認済みの設定を使用できません。",
     "prefillUnavailable": "開始時の設定を読み込めませんでした。",
-    "newDraft": "別の作業項目を開始",
-    "proposalChanged": "起動リクエストが変更されました。選択内容を確認し、もう一度「開始」をクリックしてください。",
-    "title": "作業を開始",
+    "title": "新規作業項目",
     "description": "作業内容を入力するか、LinearまたはGitHubのIssueのリンクを貼り付けてください",
     "placeholder": "不安定なログインテストを修正する",
     "kind": "作業の種類",
@@ -282,9 +287,10 @@
     "noKind": "「計画」が決定",
     "noKindName": "種類：「計画」が決定",
     "noKindLead": "種類を選ばない場合は、「計画」が引き継ぎ時に種類を提案します。提案された種類は作業項目のページで変更できます。",
+    "noKindShort": "「計画」が提案します",
     "offReasons": {
-      "project": "開始するにはプロジェクトを選択してください。",
-      "text": "開始するには作業内容を入力してください。"
+      "project": "作業項目を作成するにはプロジェクトを選択してください。",
+      "text": "作成するには作業内容を入力してください。"
     },
     "model": "モデル",
     "effort": "推論の強度",
@@ -300,11 +306,14 @@
     "projectReadFailedBody": "Coworkがリポジトリを読み込めるまで開始できません。",
     "preparing": "準備中",
     "start": "開始",
+    "create": "作成",
     "runsOn": "実行環境",
     "retry": "再試行",
-    "createFailed": "この作業項目を開始できませんでした。もう一度お試しください。",
-    "signedOut": "作業を開始するにはCoworkにサインインしてください。",
+    "newDraft": "別の作業項目を書く",
+    "createFailed": "この作業項目を作成できませんでした。もう一度お試しください。",
+    "signedOut": "作業項目を作成するにはCoworkにサインインしてください。",
     "answerFailed": "このエージェントを開始できませんでした。もう一度お試しください。",
+    "proposalChanged": "起動リクエストが変更されました。選択内容を確認し、もう一度「開始」をクリックしてください。",
     "kindLabels": {
       "feature": "機能開発",
       "small_fix": "小規模な修正",
@@ -323,14 +332,14 @@
     "errors": {
       "projectUnavailable": "利用可能なプロジェクトを選んで、もう一度お試しください。",
       "signIn": "Coworkにサインインして、もう一度お試しください。",
-      "reopen": "Coworkのウィンドウで作業開始画面を開き直して、もう一度お試しください。",
+      "reopen": "Coworkのウィンドウで「新規作業項目」を開き直して、もう一度お試しください。",
       "invalidInput": "説明とプロジェクトのリポジトリ設定を確認して、もう一度お試しください。",
       "existingItem": "このリクエストにはすでに作業項目が関連付けられています。受信トレイから開いてください。",
-      "updatePageNotFound": "このページはもうライブラリにありません。ページなしで開始するには、ページのアドレスを削除してください。",
-      "updatePageNotInText": "ページのアドレスがテキストにないため、エージェントはこのページなしで開始されます。アドレスを戻してから、「開始」をクリックしてください。",
+      "updatePageNotFound": "このページはもうライブラリにありません。ページなしで作業項目を作成するには、ページのアドレスを削除してください。",
+      "updatePageNotInText": "ページのアドレスがテキストにないため、エージェントはこのページなしで開始されます。アドレスを戻してから、「作成」をクリックしてください。",
       "notADraftTodo": "このToDoはすでに開始されたか閉じられています。",
       "todoGone": "このToDoはもうありません。",
-      "modeChanged": "このボックスに表示された後でプロジェクトのモードが変わったため、何も開始されませんでした。モードを確認してから、「開始」をクリックしてください。"
+      "modeChanged": "このボックスに表示された後でプロジェクトのモードが変わったため、何も作成されませんでした。モードを確認してから、「作成」をクリックしてください。"
     },
     "prFixRefusals": {
       "pr_link_missing": "「自分のPRを修正」を使うには、自分のPRへのリンクを貼り付けてください。",
@@ -348,36 +357,27 @@
       "invalid_argument": "このToDoのメモを保存できません（ライブラリがテキストを受け付けませんでした）。"
     },
     "todo": {
-      "starts": "ToDoを開始: {title}",
-      "drop": "このToDoなしで開始",
-      "open": "開く",
-      "noteUnreadable": "このToDoのメモを読み込めませんでした。もう一度お試しください。"
+      "noteUnreadable": "このToDoのメモを読み込めませんでした。もう一度お試しください。",
+      "modeChanged": "ページに表示された後でこのToDoのモードが変わったため、何も開始されませんでした。モードを確認してから、「開始」をクリックしてください。"
     },
-    "coordinator": {
-      "starts": "「開始」は {project} のコーディネーターも起動します。",
-      "resumes": "「開始」は {project} のコーディネーターも再開します。",
-      "missed": "{project} のコーディネーターは起動しませんでした。",
-      "openPage": "ページを開いて起動してください。",
-      "changed": "{project} のコーディネーターの状態が変わりました。「開始」のツールチップを確認してから、「開始」をクリックしてください。",
-      "unprepared": "{project} のコーディネーターに新しい作業を伝えられませんでした。「計画」は引き続き開始できます。",
-      "prepares": "{project} のコーディネーターが、「計画」が始まる前に新しい作業を準備します。",
-      "suggests": "{project} のコーディネーターがこの設定を提案しています。"
-    },
+    "editInSkills": "スキルで編集",
+    "forThisProject": "このプロジェクト用",
     "mode": {
       "menu": "この作業項目のモード",
       "pill": "モード：{mode}",
       "foot": "選んだモードはこのプロジェクトで引き継がれます。",
       "notes": {
-        "manual": "質問のたびにあなたの対応を待ちます。",
+        "manual": "質問のたびにあなたの対応が必要です。",
         "auto": "Claude Code の auto モードが、判断できる質問を判断します。Linear、GitHub、push は引き続きあなたの対応を待ちます。"
       }
-    }
+    },
+    "cloneBodyNamed": "{agent}はローカルのコピーで作業しますが、次のリポジトリはまだこのMacにありません：{repositories}。クローンするまで開始できません。"
   },
   "trySample": {
     "title": "サンプルで試す",
-    "body": "公開リポジトリ mindsdb/factory-sample を {folder} にクローンし、そのサンプルプロジェクトを作成して、Start ボックスに小さな修正を入力します。github.com の GitHub アカウントが 1 つだけの場合は、そのアカウントもサンプルプロジェクトに追加します。Start をクリックするまで何も始まりません。",
+    "body": "公開リポジトリ mindsdb/factory-sample を {folder} にクローンし、そのサンプルプロジェクトを作成して、このボックスに小さな修正を入力します。github.com の GitHub アカウントが 1 つだけの場合は、そのアカウントもサンプルプロジェクトに追加します。「作成」をクリックするまで何も作成されません。",
     "cloning": "mindsdb/factory-sample を {folder} にクローンしています…",
-    "ready": "サンプルは {folder} にあり、Start ボックスにはそのプロジェクトでの小さな修正が入っています。準備ができたら Start をクリックしてください。",
+    "ready": "サンプルは {folder} にあり、このボックスにはそのプロジェクトでの小さな修正が入っています。準備ができたら「作成」をクリックしてください。",
     "account": "Cowork はサンプルプロジェクトに GitHub アカウント {account} を追加しました。プロジェクトのエージェントとタスクはこのアカウントで GitHub にアクセスします。アカウントはプロジェクト設定で変更できます。",
     "failed": "サンプルを準備できませんでした。プロジェクトは作成されていません。",
     "button": "試す",
@@ -519,7 +519,7 @@
       }
     },
     "rows": {
-      "waiting": "{count, plural, other {#件があなたの対応待ち}}",
+      "waiting": "{count, plural, other {#件 対応が必要}}",
       "order": "· エラーが先、次に質問、新しい順",
       "details": "詳細",
       "startOff": "開始できません",
@@ -543,6 +543,10 @@
     "deny": "拒否",
     "sendAnswer": "回答を送信",
     "yourAnswer": "あなたの回答",
+    "compact": {
+      "asks": "{agent} からの質問",
+      "typeSomething": "何か入力"
+    },
     "timeLeft": "残り時間：{time}",
     "refused": "このウィンドウの外部から回答が届きました。Coworkは拒否しました。",
     "planRefused": "このプランに対する承認がウィンドウの外部から届きました。Coworkは拒否しました。プランは引き続きあなたの判断を待っています。",
@@ -560,6 +564,7 @@
       "question": "質問",
       "plan_review": "プランの承認",
       "next_agent": "次のエージェント",
+      "skill_stop": "ステップの承認",
       "sign_off": "最終承認",
       "reaches_people": "他の人に届く操作",
       "repository_add": "リポジトリ",
@@ -763,13 +768,18 @@
     },
     "autoTag": {
       "answers": "Auto が回答します",
-      "waits": "あなたの対応待ち"
+      "waits": "対応が必要"
     },
     "kept": {
       "cut": {
         "restart": "回答する前にエージェントが再起動したため、待機をやめました。",
         "quit": "回答する前にエージェントが Cowork によって停止されたため、待機をやめました。",
-        "timeout": "エージェントは10分後に待機をやめました。"
+        "timeout": "エージェントは、回答する前に待機をやめました。"
+      },
+      "refusals": {
+        "agent_stopped": "このエージェントは停止されています。チャットでメッセージを送って再開してから、もう一度お試しください。",
+        "folder_moved": "別のエージェントがこのエージェントのフォルダーを使用しています。このエージェントのチャットを開いてフォルダーを取り戻してから、もう一度お試しください。",
+        "queue_full": "このエージェントのメッセージキューがいっぱいです。空きができたら、もう一度お試しください。"
       },
       "heading": {
         "plan": "プランの承認が中断されました",
@@ -855,7 +865,7 @@
     "zoomDiagramNamed": "図を拡大：{alt}",
     "actualSize": "実際のサイズ",
     "needsWord": {
-      "open": "あなたの回答待ち",
+      "open": "対応が必要",
       "answered": "回答済み"
     }
   },
@@ -1170,11 +1180,14 @@
   "agent": {
     "position": "エージェント {position} / {total}",
     "signOffStep": {
-      "open": "最終承認、あなたの対応待ち。最終承認を開きます。",
+      "open": "最終承認で対応が必要です。最終承認を開きます。",
       "signedOff": "最終承認済み {time}"
     },
     "continue": {
       "label": "{agent} を続行",
+      "skillHead": "{time} にこのステップを承認しました。{agent} はまだ待機中です。",
+      "skillLine": "「続ける」を押すと、{agent} が同じステージを再開します。",
+      "skillNotDue": "{agent} はすでにこのステップを完了しています。",
       "head": "{time} に最終承認しましたが、{agent} はまだ次のターンを始めていません。",
       "line": "続行すると、最終承認時に送られる行を {agent} に送り、次のターンを始めさせます。",
       "button": "続行",
@@ -1217,7 +1230,6 @@
     "close": "{agent}のページを閉じる",
     "running": "実行中",
     "exited": "コード{code}で終了しました",
-    "ended": "終了済み",
     "restarting": "再起動中",
     "resume": "再開",
     "resumeAgent": "{agent} を再開",
@@ -1226,8 +1238,8 @@
     "trustHooksResume": "CodexがCoworkのフックを信頼している場合にのみ、git pushとGitHubへの書き込みの前に毎回確認されます。Codexで「Trust all and continue」を選ぶか、/hooksで信頼してから、「再開」をクリックしてください。「再開」をクリックすると、その会話の続きから始まります。",
     "trustHooksNotListed": "Codexのフックがオフになっているか、読み込まれていません。CodexにCoworkのフックが1つも表示されないため、git pushやGitHubへの書き込みの前に確認できません。Codexのconfig.tomlでフックをオンにしてから、「開始」をクリックしてください。Codexは開始行なしで開きました。",
     "trustHooksNotListedResume": "Codexのフックがオフになっているか、読み込まれていません。CodexにCoworkのフックが1つも表示されないため、git pushやGitHubへの書き込みの前に確認できません。Codexのconfig.tomlでフックをオンにしてから、「再開」をクリックしてください。「再開」をクリックすると、その会話の続きから始まります。",
-    "trustHooksNoWriteAsks": "CodexはCoworkのフックを信頼した場合にのみ実行します。Codexで「Trust all and continue」を選ぶか、/hooksで信頼してから、「開始」をクリックしてください。Coworkはこのエージェント用のワークツリーを作成していないため、ここではgit pushやGitHubへの書き込みの前にCodexは確認しません。Codexは開始行なしで開きました。",
-    "trustHooksNoWriteAsksResume": "CodexはCoworkのフックを信頼した場合にのみ実行します。Codexで「Trust all and continue」を選ぶか、/hooksで信頼してから、「再開」をクリックしてください。Coworkはこのエージェント用のワークツリーを作成していないため、ここではgit pushやGitHubへの書き込みの前にCodexは確認しません。「再開」をクリックすると、その会話の続きから始まります。",
+    "trustHooksNoWriteAsks": "CodexはCoworkのフックを信頼した場合にのみ実行します。Codexで「Trust all and continue」を選ぶか、/hooksで信頼してから、「開始」をクリックしてください。Coworkはこのエージェント用のワークツリーを作成していないため、git pushとGitHubへの書き込みに関するCoworkのルールはここでは適用されません。何を確認するかは、Codexのサンドボックスとあなた自身のCodexのルールが決めます。Codexは開始行なしで開きました。",
+    "trustHooksNoWriteAsksResume": "CodexはCoworkのフックを信頼した場合にのみ実行します。Codexで「Trust all and continue」を選ぶか、/hooksで信頼してから、「再開」をクリックしてください。Coworkはこのエージェント用のワークツリーを作成していないため、git pushとGitHubへの書き込みに関するCoworkのルールはここでは適用されません。何を確認するかは、Codexのサンドボックスとあなた自身のCodexのルールが決めます。「再開」をクリックすると、その会話の続きから始まります。",
     "startAgainFailed": "このエージェントを開始できませんでした。",
     "startAgainUntrusted": "CodexはまだCoworkのフックを信頼していません。Codexで信頼してから、もう一度お試しください。",
     "startAgainNotListed": "Codexのフックはまだオフになっているか、読み込まれていません。Codexのconfig.tomlでオンにしてから、もう一度お試しください。",
@@ -1446,7 +1458,7 @@
       "spawn_failed": "{cli}が開始しませんでした",
       "branch_missing": "Coworkはこの開始の前に作業項目のブランチを作成しませんでした",
       "port_name_reserved": "プロジェクトのポート名が、エージェントに必要な変数を置き換えてしまいます",
-      "permission_changed": "このカードの表示後に、コードプロジェクトの権限モードが変更されました",
+      "permission_changed": "カードが開いた後に、この開始に使う権限設定が変更されました",
       "work_item_mode_changed": "このカードの表示後に、作業項目のモードが変更されました",
       "own_login_changed": "実行環境が現在 MindsHub の外にあります。「開始」をクリックして起動してください",
       "sideload_unconfirmed": "スキルとCoworkのツールなしで開始されるところでしたが、この開始ではその理由が表示されていませんでした。「開始」をクリックすると警告が表示されます",
@@ -1456,22 +1468,20 @@
   },
   "workspace": {
     "inboxOptions": "受信トレイのオプション",
-    "closeSplit": "分割表示を閉じる",
-    "resizePanes": "ペインのサイズを変更",
     "resizeTerminal": "ターミナルのサイズを変更",
     "workItem": "作業項目",
     "agent": "エージェント",
     "page": "ライブラリのページ",
     "reconnecting": "Cowork に再接続しています… リストには最後に読み込んだ内容が表示されます。",
     "signIn": "サインイン",
-    "restored": "{count, plural, other {# 個のペインを復元しました。}}",
-    "restoredWithTerminals": "{count, plural, other {# 個のペイン}}と{terminals, plural, other {# 個のターミナル}}を復元しました。",
+    "restored": "{count, plural, other {# 個のタブを復元しました。}}",
+    "restoredWithTerminals": "{count, plural, other {# 個のタブ}}と{terminals, plural, other {# 個のターミナル}}を復元しました。",
     "restoredTerminals": "{count, plural, other {# 個のターミナルを復元しました。}}",
     "gone": "{count, plural, other {項目が削除されたため、# 個のビューを削除しました。}}",
     "layoutUnavailable": "ワークスペースのレイアウトを読み込めないか、保存できませんでした。",
     "shortcuts": "受信トレイ {inbox} · エージェント {agents} · ライブラリ {library} · サイドバーを隠す {sidebar}",
     "label": "Factory",
-    "startWork": "作業開始",
+    "new": "新規",
     "agents": "エージェント",
     "coordinator": "コーディネーター",
     "rowNotOnBuild": "{label}：このビルドではまだ使えません",
@@ -1484,8 +1494,13 @@
     "backTo": "戻り先",
     "history": "履歴",
     "whereYouAre": "現在の場所",
-    "welcome": "ようこそ",
-    "welcomeTitle": "最初の作業項目を始めましょう"
+    "tabs": "タブ",
+    "closeTab": "「{title}」を閉じる",
+    "moreTabs": "他 {count} 件",
+    "tabClosed": "タブを閉じました。",
+    "agentKeepsRunning": "{agent} は引き続き実行中です。",
+    "agentsKeepRunning": "{count} 個のエージェントは引き続き実行中です。",
+    "tabHistory": "このタブの履歴"
   },
   "parts": {
     "asks": "{count, plural, other {質問 #件}}",
@@ -1509,8 +1524,7 @@
       "done": "完了 {value}",
       "failed": "失敗 {value}",
       "dropped": "破棄 {value}",
-      "combined": "統合済み {value}",
-      "ended": "終了 {value}"
+      "combined": "統合済み {value}"
     },
     "group": {
       "count": "{shown, number} / {total, number}",
@@ -1546,6 +1560,7 @@
       "stop_pending_ask": "このツールの完了後に停止します",
       "stop_pending_limit": "停止待ちです。ターミナルに「Continuing automatically」と表示されたら、そこでEscキーを押してキャンセルしてください。",
       "stopped_then_sent": "停止後、次のメッセージを送信しました",
+      "stopped_then_peer_message": "停止後、別のセッションからメッセージが届きました",
       "stopped": "停止済み",
       "stopping_wrap_up": "停止中… メモを書いています",
       "stop_wrap_up_waits_ask": "締めくくりはこのリクエストを待っています",
@@ -1793,17 +1808,16 @@
     "afterStopped": "停止した後",
     "contextFull": "応答できないか、コンテキストがいっぱいのとき",
     "replaceReasons": {
-      "four_hours": "4時間以上実行されています。",
       "compacted": "コンテキストがいっぱいになり、圧縮されました。",
       "second_start": "2回目の開始時に、このプロジェクトのコーディネーターはすでに実行中でした。",
       "proposed": "コーディネーターが交代を求めました。"
     },
-    "waitsOnYou": "コーディネーターが応答を待っています",
+    "waitsOnYou": "コーディネーター、対応が必要",
     "restartTitle": "メモからコーディネーターを再開しますか？",
     "restartBody": "{time} に停止しました。再開すると最後のメモから作業を続けます。",
     "stoppedAt": "{time} に停止",
     "replaceTitle": "コーディネーターを交代しますか？",
-    "replaceBody": "新しいコーディネーターが前任のメモから作業を開始し、前任は終了します。作業項目は変わりません。",
+    "replaceBody": "新しいコーディネーターが前任のメモを引き継ぎ、前任は終了します。作業項目は変わりません。",
     "replace": "交代",
     "keepThisOne": "このまま続ける",
     "openNote": "メモを開く",
@@ -2017,43 +2031,30 @@
       "bad_shape": "権限: 不明。{file} に Claude Code が想定する設定が含まれていません。Claude Code はこのファイルをスキップするため、修正するまでエージェントは開始できません。",
       "unreadable": "権限: 不明。Cowork が {file} を読み取れません。修正するまでエージェントは開始できません。"
     },
-    "codexLine": "権限: {setting}（Codex の設定より）。",
-    "codexDefaults": "権限: Codex のデフォルト。Codex の設定で権限キーが設定されていません。",
     "codexUnknown": "権限: 不明。Cowork が {file} を読み取れませんでした。",
     "codexLegacyProfile": "権限: 不明。Codex は {file} の {setting} をサポートしなくなり、これがあると起動しません。",
     "codexUnclear": "この設定で何が許可されるかを Cowork は判断できません。",
     "codexManaged": "管理者が設定する {file} は、{keys} について {userFile} より優先されます。",
-    "codexManagedApproval": "管理者が設定する {file} は、{keys} について {userFile} より優先されます。その {setting} は「このエージェントは受信トレイで確認する」よりも優先されます。",
-    "codexManagedProfile": "「このエージェントは受信トレイで確認する」を選んでも、Codex は {agent} を {setting} で実行します。管理者が設定する {file} は、Cowork が渡すサンドボックスより優先されます。",
+    "codexManagedApproval": "管理者が設定する {file} は、{keys} について {userFile} より優先されます。その {setting} は、Cowork がエージェントの起動時に渡す値よりも優先されます。",
+    "codexManagedProfile": "Codex は {agent} を {setting} で実行します。管理者が設定する {file} は、Cowork が渡すサンドボックスより優先されます。",
     "codexManagedProfileAfterGo": "プランの承認後も、Codex は {agent} を {setting} で実行します。管理者が設定する {file} は {after} より優先されます。",
-    "codexManagedSandbox": "「このエージェントは受信トレイで確認する」を選ぶと、Codex は {agent} を読み取り専用で実行します。管理者が {file} で {setting} を設定しているため、Codex はそれ以外のサンドボックスを読み取り専用で実行します。",
+    "codexManagedSandbox": "Codex は {agent} を読み取り専用で実行します。管理者が {file} で {setting} を設定しているため、Codex はそれ以外のサンドボックスを読み取り専用で実行します。",
     "codexManagedSandboxAfterGo": "プランの承認後も、Codex は {agent} を読み取り専用で実行します。管理者が {file} で {setting} を設定しているため、Codex はそれ以外のサンドボックスを読み取り専用で実行します。",
-    "engineLine": "権限: プランを承認するまでは{readOnly}（プランモード）、その後は {mode}（コードプロジェクトの設定より）。",
-    "engineReadOnly": "権限: {mode}。{agent}はコードを変更しません。",
-    "recommended": "{agent}の推奨: {setting}。",
-    "recommendedUntilGo": "{agent}の推奨: {setting}、プランを承認したら {after}。",
-    "codexSkipsAsks": "このエージェントは Codex の確認なしで実行されるため、受信トレイにリクエストは届きません。ただし、Linear と GitHub のツールと {push} は引き続き先に確認します。",
-    "codexSkipsAsksRefuses": "このエージェントは Codex の確認なしで実行されるため、受信トレイにリクエストは届きません。Codex は Linear と GitHub のツール、{push}、{gh} の書き込みを拒否します。",
-    "codexSkipsAsksUnclear": "このエージェントは Codex の確認なしで実行されるため、受信トレイにリクエストは届きません。",
-    "codexFullAccess": "このエージェントは Codex の確認なしで実行されるため、受信トレイにリクエストは届きません。Linear と GitHub のツールは確認なしで実行され、Codex は {push} と {gh} の書き込みを拒否します。",
-    "engineSkipsAsks": "このエージェントは Codex の確認なしで実行されるため、受信トレイにリクエストは届きません。{gh} と {push} は確認なしで実行されます。",
-    "engineReviewer": "代わりに Codex のレビュー担当エージェントが各リクエストを許可または拒否します。",
     "antonApprovalOff": "Anton の書き込み承認（{approval}）がオフのため、このエージェントの書き込みは受信トレイのカードなしで実行されます。そのため Auto はこのエージェントを起動しません。",
     "antonApprovalUnchecked": "Anton の書き込み承認は、確認できない一部の書き込みをカードなしで実行させます（{unchecked} が {all} ではありません）。そのため Auto はこのエージェントを起動しません。",
     "antonApprovalUnread": "Cowork は Anton の書き込み承認を読み取れないため、Auto はこのエージェントを起動しません。",
     "untrusted": "Codex は {setting} をサポートしなくなったため、これがあると起動しません。{file} から削除してください。",
     "untrustedSystem": "Codex は {file} が設定している {setting} をサポートしなくなったため、これがあると起動しません。そのファイルより優先される {userFile} で {key} を設定してください。",
     "untrustedManaged": "Codex は {file} が設定している {setting} をサポートしなくなったため、これがあると起動しません。そのファイルを変更できるのは管理者だけです。",
-    "askInInbox": "このエージェントは受信トレイで確認する",
     "askInInboxClaude": "{agent}は Claude Code の default モードで起動するため、権限の確認は受信トレイに届きます。",
     "autoModeClaude": "{agent}は Claude Code の auto モードで起動し、判断できる権限の確認はこのモードが判断します。Linear、GitHub、push は引き続き受信トレイで確認します。",
-    "askInInboxCodex": "このエージェントに限り、{agent}を先に確認する権限で実行します。Codex の設定は変更されません。",
-    "askInInboxEngine": "このエージェントに限り、{agent}を「{mode}」で実行します。コードプロジェクトのモードは変更されません。",
-    "copySetting": "設定をコピー",
-    "copyFailed": "設定をコピーできませんでした。上の行を選択して、手動でコピーしてください。",
-    "pasteConfig": "これを {file} の先頭に貼り付けると、すべてのエージェントのデフォルトになります。",
-    "pasteConfigReplace": "{file} の {keys} をこれらの行に置き換えてください。",
-    "pasteRules": "これを {file} に貼り付けると、Codex はこれらの Git コマンドの前に確認しなくなります。"
+    "codexAsks": "{agent}は、あなた自身のCodexのルールが許可するものを除き、サンドボックスの外で何かを実行する前に確認します。その確認は受信トレイに届きます。",
+    "codexAuto": "{agent}は手動モードと同じように起動します。あなた自身のCodexのルールが許可するものを除き、サンドボックスの外で何かを実行する前に確認します。その確認は受信トレイに届きます。",
+    "codexManagedNever": "{agent}は Codex の確認なしで実行されるため、受信トレイに確認は届きません。管理者が {setting} を設定しています。",
+    "engineAsks": "{agent}は、あなたがプランを承認するまで読み取り専用で実行されます。その後は、サンドボックスの外で何かを実行する前に確認し、その確認は受信トレイに届きます。",
+    "engineAuto": "{agent}は手動モードと同じように起動します。MindsHub の Codex が自分の確認に自分で答えると、push も承認できてしまうためです。プランが承認されるまでは読み取り専用で実行され、その後の確認は受信トレイに届きます。",
+    "engineReadOnlyAgent": "{agent}はコードを変更しないため、読み取り専用で実行されます。サンドボックスの外で何かを実行するリクエストは、Cowork が確認なしで拒否します。",
+    "engineReadOnlyProject": "コードプロジェクトが読み取り専用のため、{agent}も読み取り専用で実行されます。サンドボックスの外で何かを実行するリクエストは、Cowork が確認なしで拒否します。"
   },
   "coordinatorPage": {
     "views": "コーディネーターの表示",
@@ -2061,17 +2062,17 @@
     "load": {
       "title": "負荷",
       "headline": "{count, plural, other {# 個のエージェントが実行中}}",
-      "waiting": "{count} 件があなたを待っています",
+      "waiting": "{count, plural, other {# 件で対応が必要}}",
       "none": "実行中なし",
       "running": "{count, plural, other {# 個が実行中}}",
       "withWaiting": "{running}、{waiting}",
-      "waitingSome": "{waiting} 個があなたを待っています",
-      "waitingOne": "あなたを待っています",
-      "waitingBoth": "どちらもあなたを待っています",
-      "waitingAll": "すべてあなたを待っています",
+      "waitingSome": "{waiting, plural, other {# 件で対応が必要}}",
+      "waitingOne": "対応が必要",
+      "waitingBoth": "どちらも対応が必要",
+      "waitingAll": "すべて対応が必要",
       "openHarness": "{harness}: {line}。エージェント一覧でこれらのエージェントを表示",
       "memory": "メモリプレッシャー: {level}",
-      "note": "作業中またはあなたを待っているエージェントを数えます。待機中・停止済みのエージェントとコーディネーターは数えません。"
+      "note": "作業中または対応が必要なエージェントを数えます。待機中・停止済みのエージェントとコーディネーターは数えません。"
     },
     "properties": {
       "title": "プロパティ",
@@ -2166,7 +2167,7 @@
     "titleField": "ToDoのタイトル",
     "placeholder": "何をする必要がありますか？",
     "escHint": "Escを押すと、入力した内容が次回のために残ります",
-    "startWork": "作業開始",
+    "addAndOpen": "追加して開く",
     "add": "追加",
     "priority": "優先度",
     "due": "期限",

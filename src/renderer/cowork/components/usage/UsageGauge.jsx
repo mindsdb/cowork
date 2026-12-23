@@ -181,15 +181,15 @@ function LimitRow({ limit, gauge, copy }) {
   // Dimmed by colour, not opacity, so the reason it is paused stays readable.
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex justify-between text-[13px]">
+      <div className="flex justify-between text-13">
         <span className={waiting ? 'text-ink-3' : 'text-ink'}>{name}</span>
         <span className={`tabular-nums font-medium ${tone === 'danger' ? 'text-danger' : tone === 'warn' ? 'text-warning-text' : waiting ? 'text-ink-3' : 'text-ink-2'}`}>
           {waiting ? copy.t('usageGauge.limitPaused') : copy.left(limit.fractionLeft)}
         </span>
       </div>
       <Meter value={limit.fractionLeft} tone={METER_TONE[tone]} label={name} valueText={waiting ? copy.t('usageGauge.waitingOn', { window: limit.waitingOn }) : undefined} className="h-1" />
-      {waiting && <span className="text-[11.5px] text-ink-3">{copy.t('usageGauge.waitingOn', { window: limit.waitingOn })}</span>}
-      {time && <span className="text-[11.5px] text-ink-3">{copy.t('usageGauge.moreAvailableAt', { time })}</span>}
+      {waiting && <span className="text-sm text-ink-3">{copy.t('usageGauge.waitingOn', { window: limit.waitingOn })}</span>}
+      {time && <span className="text-sm text-ink-3">{copy.t('usageGauge.moreAvailableAt', { time })}</span>}
     </div>
   );
 }
@@ -260,9 +260,9 @@ export function UsagePanel({ gauge, onManage, Title = 'div' }) {
   return (
     <div className="flex flex-col">
       <div className="px-4 pt-3 pb-2.5 border-b border-t-0 border-x-0 border-solid border-line">
-        <div className="text-[11px] font-medium text-ink-3">{t('usageGauge.source.label')}</div>
-        <Title className="m-0 mt-0.5 text-[13.5px] font-semibold text-ink">{source}</Title>
-        {sourceSub && <div className="mt-0.5 text-[12px] text-ink-3">{sourceSub}</div>}
+        <div className="text-xs font-medium text-ink-3">{t('usageGauge.source.label')}</div>
+        <Title className="m-0 mt-0.5 text-base font-semibold text-ink">{source}</Title>
+        {sourceSub && <div className="mt-0.5 text-sm text-ink-3">{sourceSub}</div>}
       </div>
       {gauge.limits.length > 0 && !outside && (
         <div className="px-4 py-3 flex flex-col gap-3">
@@ -270,22 +270,22 @@ export function UsagePanel({ gauge, onManage, Title = 'div' }) {
             <LimitRow key={limit.window} limit={limit} gauge={gauge} copy={copy} />
           ))}
           {shownWindows(gauge.limits) && (
-            <div className="text-[11.5px] leading-[1.45] text-ink-3">{t('usageGauge.limitsExplained', { windows: shownWindows(gauge.limits) })}</div>
+            <div className="text-sm leading-[1.45] text-ink-3">{t('usageGauge.limitsExplained', { windows: shownWindows(gauge.limits) })}</div>
           )}
         </div>
       )}
       {gauge.mixedBlocked && copy.showsMoney && (
-        <div className="mx-4 mb-3 py-2 px-2.5 rounded-lg bg-danger-bg text-danger-text text-[12px] leading-[1.45]">
+        <div className="mx-4 mb-3 py-2 px-2.5 rounded-lg bg-danger-bg text-danger-text text-sm leading-[1.45]">
           {t(gauge.balanceUseOff ? 'usageGauge.mixedBlockedBalanceOffNote' : 'usageGauge.mixedBlockedNote', { model: copy.names(gauge.paidModels), other: copy.names(gauge.coveredModels) })}
         </div>
       )}
       {stops && gauge.cantPayKnown && copy.showsMoney && askLine && (
-        <div className="mx-4 mb-3 py-2 px-2.5 rounded-lg bg-warning-bg text-warning-text text-[12px] leading-[1.45]">
+        <div className="mx-4 mb-3 py-2 px-2.5 rounded-lg bg-warning-bg text-warning-text text-sm leading-[1.45]">
           {t(askLine)}
         </div>
       )}
       {gauge.balance && copy.showsMoney && (
-        <div className="px-4 py-2.5 flex justify-between items-baseline border-t border-b-0 border-x-0 border-solid border-line text-[13px]">
+        <div className="px-4 py-2.5 flex justify-between items-baseline border-t border-b-0 border-x-0 border-solid border-line text-13">
           <span className="text-ink">{t('usageGauge.balance')}</span>
           <span className={`tabular-nums font-medium ${(gauge.balancePays && gauge.tone === 'danger') || (stops && gauge.balance.empty) ? 'text-danger' : gauge.balancePays && gauge.tone === 'warn' ? 'text-warning-text' : 'text-ink'}`}>
             {formatUsd(gauge.balance.usd)}
@@ -314,8 +314,8 @@ function GaugeError({ Title = 'div' }) {
   const ctx = useHubUsageContext();
   return (
     <div className="px-4 py-3 flex flex-col gap-2">
-      <Title className="m-0 text-[13.5px] font-semibold text-ink">{t('usageGauge.error.title')}</Title>
-      <div className="text-[12px] text-ink-3">{t('usageGauge.error.body')}</div>
+      <Title className="m-0 text-base font-semibold text-ink">{t('usageGauge.error.title')}</Title>
+      <div className="text-sm text-ink-3">{t('usageGauge.error.body')}</div>
       {ctx?.refresh && (
         <div className="flex justify-end">
           <Button
@@ -440,7 +440,7 @@ export function UsageGaugeBar({ onManage }) {
             className={`usage-gauge__bar [-webkit-app-region:no-drag]${open ? ' bg-surface-2' : ''}`}
             aria-label={label}
           >
-            <span className="flex justify-between items-center gap-2 w-full text-[12px]">
+            <span className="flex justify-between items-center gap-2 w-full text-sm">
               <span className="text-ink-2 font-medium truncate">{title}</span>
               {(gauge.balancePays || gauge.mixed) && <span className={`usage-gauge__badge is-inline is-${gauge.badgeTone}`} aria-hidden="true">$</span>}
             </span>
@@ -452,7 +452,7 @@ export function UsageGaugeBar({ onManage }) {
                 className={gauge.tightest.fractionLeft <= 0 && gauge.willStop ? 'h-1 bg-danger' : 'h-1'}
               />
             )}
-            {sub && <span className="text-[11.5px] text-ink-3 truncate w-full text-left">{sub}</span>}
+            {sub && <span className="text-sm text-ink-3 truncate w-full text-left">{sub}</span>}
           </button>
         )}
       />

@@ -51,10 +51,10 @@ function reading(fields: Partial<ClaudePermissionReading> = {}): ClaudePermissio
   return { harness: 'claude_code', unreadable: null, autoModeDisabled: false, configDirFromEnv: false, ...fields };
 }
 
-/* A Codex reading whose agent runs without Codex's asks, so its line offers "Ask in the Inbox". */
+/* A Codex reading whose own settings skip Codex's asks, which the Mode's start outranks. */
 const CODEX_SKIPS_ASKS: CodexPermissionReading = { harness: 'codex_tab', approvalPolicy: 'never', sandboxMode: 'danger-full-access', defaultPermissions: null,
-  fileKeys: ['approval_policy', 'sandbox_mode'], unknown: null, adminFile: null, managed: null, configFile: '/Users/dev/.codex/config.toml',
-  rulesFile: '/Users/dev/.codex/rules/default.rules', codexHomeFromEnv: false };
+  unknown: null, adminFile: null, managed: null, configFile: '/Users/dev/.codex/config.toml',
+  codexHomeFromEnv: false };
 
 function signOff(then: Partial<SignOffThen> = {}, project = 'p1'): FactoryAsk {
   return ask('sign-off', {
@@ -143,16 +143,18 @@ describe("Before Build starts in a sign-off's picks menu", () => {
     expect(primary()).toBeEnabled();
   });
 
-  it('carries "Ask in the Inbox for this agent" on the pill\'s pick, so the window\'s start sends it', async () => {
+  it("names how the Mode starts a Codex pick, over the user's own settings, offers no pick beside it, and sends no ask_first", async () => {
     host.readPermission.mockImplementation(async ({ harness }) => harness === 'codex_tab' ? CODEX_SKIPS_ASKS : reading());
     const request = vi.spyOn(signOffStarts, 'requestSignOffStart');
     render(card());
     const menu = await openMenu();
     await userEvent.click(menu.getByRole('radio', { name: 'Codex · your sign-in' }));
-    await userEvent.click(await menu.findByRole('button', { name: 'Ask in the Inbox for this agent' }));
+    expect(await menu.findByText('Build asks before it runs anything outside its sandbox, except what your own Codex rules allow. Its asks come to the Inbox.')).toBeVisible();
+    expect(menu.queryByRole('button', { name: 'Ask in the Inbox for this agent' })).toBeNull();
     await userEvent.keyboard('{Escape}');
     await userEvent.click(primary());
-    expect(request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ pick: expect.objectContaining({ harness: 'codex_tab', ask_first: true }) }));
+    expect(request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ pick: expect.objectContaining({ harness: 'codex_tab' }) }));
+    expect(request.mock.calls[0][0].pick).not.toHaveProperty('ask_first');
   });
 });
 

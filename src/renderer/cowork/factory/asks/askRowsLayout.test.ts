@@ -8,9 +8,11 @@
    scrolls in its own box, so the card's buttons stay in view with no fill,
    with the card's own gap under the box and a fade at each edge that cuts
    it, and a next-agent card's fold of it takes no width from its words and
-   leaves the tray its cap. A Linear card keeps its buttons on that edge as a
-   draft PR card does, and breaks a word longer than its line. A History row
-   keeps a failure reason's line breaks and shows four lines of it. */
+   leaves the tray its cap. A permission's lasting choice is as tall as the
+   card's small buttons and grows when it wraps. A Linear card keeps its
+   buttons on that edge as a draft PR card does, and breaks a word longer
+   than its line. A History row keeps a failure reason's line breaks and
+   shows four lines of it. */
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -42,6 +44,23 @@ describe('the rows of open asks', () => {
     expect(pill.get('height')).toBe('30px');
     expect(pill.get('min-width')).toBe('0');
     expect(startBox).toContain(`${picks} .meta-pill,\n${picks} [role="combobox"] {`);
+  });
+
+  /* Details' foot wraps by group, as WI-HandOff-FixRow draws it: the picks
+     wrap inside their own flex box, and the buttons group (a fix, Not now,
+     Start) keeps to the right of its line, so Start ends the foot's last
+     line and no button starts a line at the left. */
+  it("wraps Details' foot by group: the picks at the left, and the fix, Not now and Start together at the right", () => {
+    const group = declarations(startBox, '.factory-ask-details__actions .factory-start__agent-picks');
+    expect(group.get('gap')).toBe('8px');
+    expect(startBox).toMatch(/\.factory-ask-details__actions \.factory-start__agent-picks,\n[^{]*\{[^}]*display: flex;[^}]*flex: 1 1 auto;[^}]*flex-wrap: wrap;[^}]*min-width: 0;/);
+    const buttons = declarations(asks, '.factory-ask-details__buttons');
+    expect(buttons.get('display')).toBe('flex');
+    expect(buttons.get('flex-wrap')).toBe('wrap');
+    expect(buttons.get('justify-content')).toBe('flex-end');
+    expect(buttons.get('margin-left')).toBe('auto');
+    expect(buttons.get('gap')).toBe('8px');
+    expect(asks).not.toContain('.factory-ask-details__actions .factory-start__spacer');
   });
 
   /* A sign-off's hand-off, as the hand-off board (3c) draws it: the way
@@ -110,15 +129,44 @@ describe('the rows of open asks', () => {
     expect(declarations(asks, '.factory-ask-rows__list > * + *').get('border-top')).toBe('1px solid var(--surface-3)');
   });
 
-  it("draws a sign-off row's kind in the waiting text color, and every other kind muted", () => {
+  it("draws a sign-off's and a Send back's kind in the waiting text color, and every other kind muted", () => {
     expect(declarations(asks, '.factory-ask-row__kind').get('color')).toBe('var(--ink-3)');
     expect(declarations(asks, '.factory-ask-row[data-factory-ask-kind="sign_off"]:not([data-tone="error"]) .factory-ask-row__kind').get('color'))
       .toBe('var(--warning-text)');
-    /* No other rule colors the kind, so nothing else can win over these two. */
+    expect(declarations(asks, '.factory-ask-row[data-sent-back]:not([data-tone="error"]) .factory-ask-row__kind').get('color'))
+      .toBe('var(--warning-text)');
+    /* No other rule colors the kind, so nothing else can win over these. */
     expect([...asks.matchAll(/\n([^\n{]*\.factory-ask-row__kind[^\n{]*) \{[^}]*\bcolor:/g)].map(rule => rule[1])).toEqual([
       '.factory-ask-row__kind',
       '.factory-ask-row[data-factory-ask-kind="sign_off"]:not([data-tone="error"]) .factory-ask-row__kind',
+      '.factory-ask-row[data-sent-back]:not([data-tone="error"]) .factory-ask-row__kind',
     ]);
+  });
+
+  /* WI-SentBack-Strip: the icon and "Sent back" span the words' and the
+     buttons' lines and center on both, the buttons start at the words' left
+     edge, and any other part takes a line of its own under them. */
+  it("lays a Send back's redo out on two columns in the work item page's strip, and in no other list", () => {
+    const row = '.factory-wi__strip .factory-ask-row[data-sent-back]';
+    const grid = declarations(asks, row);
+    expect([grid.get('display'), grid.get('grid-template-columns'), grid.get('align-items')])
+      .toEqual(['grid', 'auto auto minmax(0, 1fr)', 'center']);
+    expect([grid.get('gap'), grid.get('padding')]).toEqual(['10px', '14px 16px']);
+    const parts = declarations(asks, row + ' > *');
+    expect([parts.get('grid-column'), parts.get('justify-self')]).toEqual(['3', 'start']);
+    expect(declarations(asks, row + ' > .factory-ask-row__icon').get('grid-area')).toBe('1 / 1 / 3 / 2');
+    const kind = declarations(asks, row + ' > .factory-ask-row__kind');
+    expect([kind.get('grid-area'), kind.get('width'), kind.get('min-width'), kind.get('max-width'), kind.get('margin-inline-end')])
+      .toEqual(['1 / 2 / 3 / 3', 'auto', '0', '84px', '4px']);
+    const text = declarations(asks, row + ' > .factory-ask-row__text');
+    expect([text.get('grid-row'), text.get('max-width'), text.get('white-space'), text.get('line-height')])
+      .toEqual(['1', '100%', 'normal', '1.5']);
+    const controls = declarations(asks, row + ' > .factory-ask-row__controls');
+    expect([controls.get('grid-row'), controls.get('gap')]).toEqual(['2', '6px']);
+    /* Outside the strip the mark sets only the kind's color. */
+    const elsewhere = [...asks.matchAll(/\n([^\n{]*\.factory-ask-row\[data-sent-back\][^\n{]*) \{/g)].map(rule => rule[1])
+      .filter(selector => !selector.startsWith('.factory-wi__strip '));
+    expect(elsewhere).toEqual(['.factory-ask-row[data-sent-back]:not([data-tone="error"]) .factory-ask-row__kind']);
   });
 
   it('draws the count in amber over the dark theme rule for b', () => {
@@ -249,7 +297,8 @@ describe('the rows of open asks', () => {
     ]);
     const place = (selector: string) => bases.findIndex(([other]) => other === selector);
     for (const [selector, basis] of bases) {
-      if (!/^\d/.test(basis!) || selector!.includes('[data-plan-row]')) continue;
+      /* A plan's line draws no path. */
+      if (!/^\d/.test(basis!) || /\[data-plan-row\]/.test(selector!)) continue;
       const like = selector!.replace(/\.factory-ask-row__text$/, PATH_LINE);
       expect(place(like), like).toBeGreaterThan(place(selector!));
     }
@@ -439,7 +488,7 @@ describe('a draft PR card above the rows', () => {
     const actions = declarations(asks, sticky);
     expect(actions.get('position')).toBe('sticky');
     expect(actions.get('bottom')).toBe('0');
-    expect(actions.get('background')).toBe('color-mix(in srgb, var(--warning) 6%, var(--surface-0))');
+    expect(actions.get('background')).toBe('color-mix(in srgb, var(--warning) 6%, var(--surface))');
     /* Wrapped onto a line of their own, the buttons' fill spans the card; beside the text, the text takes the free space. */
     expect(actions.get('flex-grow')).toBe('1');
     expect(declarations(asks, '.factory-ask--draft-pr > .code-decision-tray > .factory-ask__body').get('flex-grow')).toBe('1000');
@@ -579,5 +628,30 @@ describe("a row with its agent's reason", () => {
     expect([reason.get('color'), reason.get('font-size')]).toEqual(['var(--ink-3)', '12px']);
     expect([reason.get('white-space'), reason.get('overflow'), reason.get('text-overflow')]).toEqual(['nowrap', 'hidden', 'ellipsis']);
     expect(declarations(asks, '.factory-ask-row[data-has-reason] > .factory-ask-row__controls').get('flex-wrap')).toBe('nowrap');
+  });
+});
+
+describe("a permission's lasting choices", () => {
+  it("sit in the board's box, with its gaps and its command text", () => {
+    expect(declarations(asks, '.factory-ask--permission > .code-decision-tray').get('padding')).toBe('10px 12px');
+    expect(declarations(asks, '.factory-ask--permission :is(.factory-ask__body, .factory-ask__rest)').get('gap')).toBe('8px');
+    expect(declarations(asks, '.factory-ask--permission .code-decision-tray__question code').get('font-size')).toBe('12.5px');
+    expect(declarations(asks, '.factory-ask--permission .factory-ask__permission-choices legend').get('margin-bottom')).toBe('8px');
+  });
+
+  it("are as tall as the card's small buttons, and grow with 3px above and below a choice that wraps", () => {
+    const buttons = readCss('src/renderer/cowork/styles/globals.css');
+    const choice = declarations(asks, '.factory-ask__permission-choice .btn');
+    expect(choice.get('min-height')).toBe(declarations(buttons, '.btn.sm').get('height'));
+    expect(choice.get('padding-block')).toBe('3px');
+    expect(choice.has('height')).toBe(false);
+    expect(declarations(asks, '.factory-ask__choices .btn').get('height')).toBe('auto');
+  });
+
+  it('draw their code at 11.5px under a quiet line that keeps its contrast in the light theme', () => {
+    const code = declarations(asks, '.factory-ask__permission-choice .btn code');
+    expect([code.get('font-family'), code.get('font-size')]).toEqual(['var(--font-mono)', '11.5px']);
+    expect(declarations(asks, '.factory-ask .factory-ask__permission-scope').get('color')).toBe('var(--ink-3)');
+    expect(declarations(asks, 'body:not([data-theme="dark"]) .factory-ask .factory-ask__permission-scope').get('color')).toBe('var(--ink-2)');
   });
 });

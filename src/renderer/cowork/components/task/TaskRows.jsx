@@ -8,7 +8,7 @@ import { projectLabel } from '../../lib/projectLabel';
 import Ico from '../Icons';
 import { Badge, Button, Tooltip } from '../ui';
 import { OverflowMenu } from '../OverflowMenu';
-import { relativeAge } from '../../lib/formatTime';
+import { localDate, relativeAge } from '../../lib/formatTime';
 import { ItemActions, ListItem, StatusDot } from '../collection';
 import i18n, { useTranslation } from '../../../lib/i18n';
 import { scheduleRunResolver } from '../../lib/scheduleRuns';
@@ -103,7 +103,7 @@ export function TaskRow({
           {project && <ProjectMeta label={project.label} onOpen={project.onOpen} />}
           {status && <StatusDot tone={status.tone}>{status.label}</StatusDot>}
           {age
-            ? <time dateTime={new Date(stamp).toISOString()} title={new Date(stamp).toLocaleString()} className="whitespace-nowrap">{age}</time>
+            ? <time dateTime={new Date(stamp).toISOString()} title={localDate(stamp)} className="whitespace-nowrap">{age}</time>
             : <span>—</span>}
         </span>
       )}
@@ -156,7 +156,7 @@ export function ScheduleGroupRow({ schedule, runs = [], projects, onOpenSchedule
       leading={Ico.schedule(16)}
       title={schedule?.title || latest?.title || t('taskRows.scheduledTask')}
       badges={(
-        <Badge variant="accent" size="sm" className="shrink-0 uppercase tracking-[0.06em]">
+        <Badge variant="accent" size="sm" className="shrink-0 text-sm">
           {t('taskRows.runs', { count: runCount })}
         </Badge>
       )}

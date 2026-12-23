@@ -2,7 +2,7 @@ import { agent, ask, snapshot, workItem } from '../cowork/factory/inbox/inboxFix
 import type { FactoryAsk } from '../cowork/factory/asks/types';
 import type { InboxWorkItem } from '../cowork/factory/inbox/inboxModel';
 import type { PageDetail } from '../cowork/factory/library/pages';
-import { initialWorkspace, restoredLayout, workspaceReducer, type WorkspaceRoute } from '../cowork/factory/workspace/workspaceModel';
+import { initialWorkspace, workspaceReducer, type WorkspaceRoute } from '../cowork/factory/workspace/workspaceModel';
 import { savedWorkspace } from '../../shared/factory-workspace';
 import { SYNC_JOB_BRANCH, SYNC_JOB_ID } from './factory-sample-ids';
 
@@ -33,7 +33,7 @@ export const CODEX_ASK_CASES = ['held', 'tab', 'plan'] as const;
 export type CodexAskCase = typeof CODEX_ASK_CASES[number];
 const CODEX_HOLD_MS = 30_000;
 export function codexAsk(codexCase: CodexAskCase, openedAt: number): FactoryAsk {
-  const opening = { session_id: 'codex-start', work_item_id: retry.id, agent_name: 'Start work', harness: 'codex_tab' as const,
+  const opening = { session_id: 'codex-start', work_item_id: retry.id, agent_name: 'Plan', harness: 'codex_tab' as const,
     source: 'hook' as const, opened_seq: 20, opened_at: new Date(openedAt).toISOString() };
   if (codexCase === 'plan') return ask('codex-plan', { ...opening, kind: 'question', summary: 'request_user_input', answerable_in: ['tab'] });
   const held = codexCase === 'held';
@@ -44,7 +44,7 @@ export function codexAsk(codexCase: CodexAskCase, openedAt: number): FactoryAsk 
 }
 /* The sync job at Plan, whose Codex tab waits on the ask. */
 export function codexSample(codexCase: CodexAskCase, openedAt: number) {
-  const startWork = agent('codex-start', retry.id, { harness: 'codex_tab', name: 'Start work', flow_agent: 'start_work',
+  const startWork = agent('codex-start', retry.id, { harness: 'codex_tab', name: 'Plan', flow_agent: 'start_work',
     group: 'needs_you', state: 'needs_you', line_code: 'needs_you', state_since: new Date(openedAt).toISOString(),
     pick: { model: 'gpt-6.1-sol', effort: 'high' } });
   return snapshot({
@@ -56,7 +56,7 @@ export function codexSample(codexCase: CodexAskCase, openedAt: number) {
 
 /* The R14 workspace boards' side bar: the login test, its Review waiting
    on a fix plan for 34 minutes, above the sync job's Build, waiting 2
-   minutes after its Start work finished; then three work items in
+   minutes after its Plan finished; then three work items in
    progress, the Anton question idle and two to-dos. n3b's sync job waits
    on its code, the others' on its plan, and G-MoveTab lists one fewer in
    progress and to-do. */
@@ -78,8 +78,8 @@ export const detailsSample = snapshot({ ...sample, work_items: [{ ...retry,
   prs: [{ repo: 'mindsdb/cowork-server', number: 812, branch: 'feat/add-retry-sync-job', session_id: 'build', linked_by: 'branch',
     merge_after: [], state: 'draft', ci: 'passing' }],
   created_at: lastWeekday(1) }, ...sample.work_items.slice(1)] });
-const loginStart = agent('login-start', login.id, { name: 'Start work', flow_agent: 'start_work', group: 'ended', state: 'done' });
-const retryStart = agent('retry-start', retry.id, { name: 'Start work', flow_agent: 'start_work', group: 'ended', state: 'done' });
+const loginStart = agent('login-start', login.id, { name: 'Plan', flow_agent: 'start_work', group: 'ended', state: 'done' });
+const retryStart = agent('retry-start', retry.id, { name: 'Plan', flow_agent: 'start_work', group: 'ended', state: 'done' });
 const loginBuild = agent('login-build', login.id, { group: 'ended', state: 'done' });
 const loginReview = { ...review, group: 'needs_you' as const, state: 'needs_you' as const, state_since: minutesBefore(34) };
 const running = ([
@@ -94,9 +94,11 @@ const running = ([
 /* To-dos lists the older to-do first. The flake's was added last Tuesday and
    the deploy key's on the Monday before it, so the key's stays first on every
    day of the week. */
+/* A to-do has no kind of work until its Start. */
+const NO_KIND = { work_kind: null, work_kind_fixed: false };
 const todos = [
-  workItem(40, { title: 'Rotate the staging deploy key', item_type: 'todo', state: 'draft', flow_step: null, agent_step: null, created_at: lastWeekday(2, 1) }),
-  workItem(41, { title: 'Look into the login test flake', item_type: 'todo', state: 'draft', flow_step: null, agent_step: null, created_at: lastWeekday(2) }),
+  workItem(40, { ...NO_KIND, title: 'Rotate the staging deploy key', item_type: 'todo', state: 'draft', flow_step: null, agent_step: null, created_at: lastWeekday(2, 1) }),
+  workItem(41, { ...NO_KIND, title: 'Look into the login test flake', item_type: 'todo', state: 'draft', flow_step: null, agent_step: null, created_at: lastWeekday(2) }),
 ];
 export function boardSample(board: string) {
   const fewer = board === 'G-MoveTab' ? 1 : 0;
@@ -104,7 +106,7 @@ export function boardSample(board: string) {
   const state = snapshot({
     ...sample,
     work_items: [{ ...retry, agent_step: board === 'R14-Nav-n3b' ? 'code' : 'plan', session_ids: ['retry-start', 'build'] }, { ...login, flow_step: 'review', agent_step: 'fix_plan',
-      session_ids: ['login-start', 'login-build', 'review'] }, question, ...shownRunning.map(row => row.item), ...todos.slice(0, todos.length - fewer)],
+      session_ids: ['login-start', 'login-build', 'review'] }, question, ...shownRunning.map(row => row.item), ...todos.slice(0, todos.length - fewer), ...(board === 'R14-Tabs-Overflow' ? [exportItem, cli] : [])],
     sessions: [{ ...build, state_since: minutesBefore(2) }, retryStart, loginStart, loginBuild, loginReview, anton, ...shownRunning.map(row => row.agent)],
     open_asks: [{ ...sample.open_asks[0], opened_at: minutesBefore(2), ...(board === 'R10-Close' && {
       kind: 'plan_review' as const, source: 'hook' as const, harness: 'claude_code' as const,
@@ -128,8 +130,13 @@ export function boardSample(board: string) {
     open_asks: state.open_asks.filter(ask => !ask.work_item_id || !hours.has(ask.work_item_id)),
   };
 }
+const exportItem = workItem(36, { title: 'The export times out on big projects' });
+const cli = workItem(42, { title: 'Add a --version flag to the CLI' });
+export const WORK_ITEM_TAB_BOARDS = ['R14-Tabs', 'R14-Tabs-Overflow', 'R14-Tabs-Close', 'R14-Split', 'R14-Light',
+  'R14-Relaunch', 'G-MoveTab', 'SideBar-RowMenu', 'RT4-After-Two-v3', 'R11-Keys', 'REF-Keys'];
+
 /* The boards that draw this side bar. */
-export const SIDE_BAR_BOARDS = ['R14-Nav-n3b', 'R14-Tabs', 'R14-OpenB', 'R14-Split', 'R14-Relaunch', 'R14-Light', 'G-MoveTab'];
+export const SIDE_BAR_BOARDS = ['R14-Nav-n3b', 'R14-OpenB', ...WORK_ITEM_TAB_BOARDS];
 
 /* The to-do boards, in the Normal style on R14's side bar: R10-Todo opens
    the deploy key's to-do page, ST-Pages-Todo the same page with ?load=error
@@ -154,7 +161,7 @@ export const CAPTURE_QUOTE = 'run the login test 50 times before review';
 export const CAPTURE_TITLE = 'Run the login test 50 times before review tomorrow';
 export const CAPTURE_SOURCE = 'From the finding Login flake: the cookie parser throws… · on Fix the flaky login test';
 /* The to-do the "To-do added" toast names, as Capture's Add returns it. */
-export const capturedTodo = workItem(42, { title: 'Run the login test 50 times before review', item_type: 'todo', state: 'draft',
+export const capturedTodo = workItem(42, { ...NO_KIND, title: 'Run the login test 50 times before review', item_type: 'todo', state: 'draft',
   flow_step: null, agent_step: null });
 
 function page(id: string, title: string, body: string, kind: PageDetail['kind'], item = retry): PageDetail {
@@ -196,25 +203,49 @@ export const navigationPages = [
   ...samplePages,
 ];
 
-/* Each board's panes, as the steps the user took to reach them. */
+/* Each board's tabs, as the steps the user took to reach them. */
 export function boardLayout(board: string) {
   let layout = initialWorkspace();
   if (board === 'Main' || board === 'Terminal') return layout;
   const itemA: WorkspaceRoute = { kind: 'workItem', id: retry.id, title: retry.title };
   const itemB: WorkspaceRoute = { kind: 'workItem', id: login.id, title: login.title };
-  const finding: WorkspaceRoute = { kind: 'page', id: 'finding', title: samplePages[1].title };
-  const plan: WorkspaceRoute = { kind: 'page', id: 'plan', title: samplePages[0].title };
+  const finding: WorkspaceRoute = { kind: 'page', id: 'finding', workItemId: login.id, title: samplePages[1].title };
+  const plan: WorkspaceRoute = { kind: 'page', id: 'plan', workItemId: retry.id, title: samplePages[0].title };
   const open = (route: WorkspaceRoute, options = {}) => { layout = workspaceReducer(layout, { type: 'open', route, options }); };
   if (board === 'R14-Nav-n3b') {
-    /* The board's history starts at the login test, with no Welcome before it. */
-    const history: WorkspaceRoute[] = [itemB, { kind: 'agent', id: 'login-build' }, { kind: 'agent', id: 'build' },
-      { kind: 'agent', id: 'review', section: 'terminal' }];
-    return restoredLayout({ panes: [{ history, index: history.length - 1 }], activePane: 0, splitFraction: layout.splitFraction });
+    open(itemA);
+    open({ kind: 'agent', id: 'build', workItemId: retry.id });
+    open(itemB);
+    open({ kind: 'agent', id: 'login-build', workItemId: login.id });
+    open({ kind: 'agent', id: 'review', section: 'terminal', workItemId: login.id });
+    return layout;
+  }
+  if (WORK_ITEM_TAB_BOARDS.includes(board)) {
+    const speed = running[1].item;
+    const tray = running[0].item;
+    const names = board === 'R14-Tabs-Overflow' ? [login, retry, speed, tray, running[2].item, exportItem, ...todos, cli]
+      : board === 'R14-Relaunch' ? [login, speed, retry] : board === 'R14-Split' ? [retry, login]
+      : board === 'G-MoveTab' ? [login, retry, tray, speed] : board === 'R14-Tabs-Close' ? [retry, login, speed, tray]
+      : board === 'SideBar-RowMenu' ? [login, retry, tray] : board === 'RT4-After-Two-v3' ? [login]
+      : board === 'R11-Keys' || board === 'REF-Keys' ? [] : [retry, login, speed];
+    open({ kind: 'inbox' });
+    for (const row of names) open({ kind: 'workItem', id: row.id, title: row.title });
+    if (board === 'R14-Split') {
+      open(plan);
+      open({ kind: 'agent', id: 'build', workItemId: retry.id, section: 'terminal' });
+    } else if (board === 'R14-Tabs' || board === 'R14-Tabs-Close') {
+      open({ kind: 'agent', id: 'login-build', title: 'Build', workItemId: login.id, section: 'terminal' });
+    } else if (board === 'G-MoveTab') {
+      layout = workspaceReducer(layout, { type: 'move', key: 'workItem:' + tray.id, beforeKey: 'workItem:' + retry.id });
+      open(itemB);
+    } else if (board === 'R14-Light' || board === 'R14-Relaunch' || board === 'RT4-After-Two-v3') open(itemB);
+    else open({ kind: 'inbox' });
+    return layout;
   }
   const first: WorkspaceRoute = board === 'G-AntonTab' ? { kind: 'workItem', id: question.id, title: question.title } : itemA;
   open(first);
   if (board === 'G-AntonTab') {
-    open({ kind: 'agent', id: 'answer' });
+    open({ kind: 'agent', id: 'answer', workItemId: question.id });
     return layout;
   }
   if (board === 'R10-Close') return layout;
@@ -223,7 +254,7 @@ export function boardLayout(board: string) {
      open the flake's finding. */
   if (board === 'R10-Todo' || board === 'ST-Pages-Todo') return layout;
   if (board === 'R11-Capture' || board === 'R8-Reader') {
-    open({ kind: 'page', id: 'flake', title: todoPages[0].title });
+    open({ kind: 'page', id: 'flake', workItemId: login.id, title: todoPages[0].title });
     return layout;
   }
   if (board === 'C-Done' || board === 'C-Done-Todo') {
@@ -236,41 +267,36 @@ export function boardLayout(board: string) {
   }
   /* Build's page, whose History tab the fixture picks (RT2-After-Fold-v4). */
   if (board === 'RT2-History') {
-    open({ kind: 'agent', id: 'build' });
+    open({ kind: 'agent', id: 'build', workItemId: retry.id });
     return layout;
   }
   /* The sync job's page alone, whose Details the fixture opens, or in
      Linear's layout. */
   if (board === 'C-Details' || LINEAR_BOARDS.includes(board)) return layout;
   open(itemB);
-  if (board === 'R14-Tabs' || board === 'R14-Light' || board === 'R14-OpenB') {
+  if (board === 'R14-OpenB') {
     open(finding);
-    open({ kind: 'agent', id: 'review' });
-    open(board === 'R14-OpenB' ? itemB : itemA);
-  } else if (board === 'R14-Relaunch' || board === 'R14-Split' || board === 'G-MoveTab') {
-    if (board === 'R14-Relaunch') open(finding);
-    open(itemA);
-    if (board === 'R14-Split') open({ kind: 'agent', id: 'build' });
-    open(board === 'G-MoveTab' ? finding : plan, { otherPane: true });
+    open({ kind: 'agent', id: 'review', workItemId: login.id });
+    open(itemB);
   } else if (board === 'R14-AgentChat') {
     open(itemA);
-    open({ kind: 'agent', id: 'build' });
+    open({ kind: 'agent', id: 'build', workItemId: retry.id });
   }
   return layout;
 }
 
-/* A board's layout as the desktop saves it: each pane's history and the step it shows. */
+/* A board's layout as the desktop saves it: each tab's history and the step it shows. */
 export function savedBoard(board: string) {
   return savedWorkspace(boardLayout(board));
 }
 
 /* WI-Linear-a4, WI-Linear-a-Activity and WI-Linear-a-History: the sync job
-   on its own page. Start work finished with one finding, Build waits on its
+   on its own page. Plan finished with one finding, Build waits on its
    plan with one finding and Ultracode on, and an Anton agent sits idle. The
    costs add up to the board's $3.78. RT2-History is Build's page on the same
    sample. */
 export const LINEAR_BOARDS = ['WI-Linear-a4', 'WI-Linear-a-Activity', 'WI-Linear-a-History', 'RT2-History'];
-const linearStart = agent('retry-start', retry.id, { name: 'Start work', flow_agent: 'start_work', group: 'ended', state: 'done',
+const linearStart = agent('retry-start', retry.id, { name: 'Plan', flow_agent: 'start_work', group: 'ended', state: 'done',
   pick: { model: 'claude-opus-5-5', effort: 'high', launch_mode: 'own_login' }, launched_at: minutesBefore(70), state_since: minutesBefore(32) });
 const linearBuild = agent('build', retry.id, { group: 'needs_you', state: 'needs_you', launched_at: minutesBefore(32),
   state_since: minutesBefore(2), pick: { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: true, launch_mode: 'own_login' } });
@@ -305,7 +331,7 @@ export function changedSample(sample: typeof linearSample): typeof linearSample 
   };
 }
 /* The sync job's answered asks, newest close first, as the answers route
-   pages them: Start work's picks and its sign-off sent back with a note, and
+   pages them: Plan's picks and its sign-off sent back with a note, and
    two of Build's permissions allowed once. */
 export const linearAnswers = [
   ask('build-write', { session_id: 'build', work_item_id: retry.id, agent_name: 'Build', state: 'answered', decision: 'allow_once',
@@ -314,13 +340,13 @@ export const linearAnswers = [
   ask('build-bash', { session_id: 'build', work_item_id: retry.id, agent_name: 'Build', state: 'answered', decision: 'allow_once',
     opened_seq: 13, answered_at: minutesBefore(9), closed_at: minutesBefore(9), summary: 'Run pytest tests/sync?',
     grant: { type: 'command', command: 'pytest tests/sync', paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] } }),
-  ask('start-sign-off', { kind: 'sign_off', session_id: 'retry-start', work_item_id: retry.id, agent_name: 'Start work', source: 'sidecar',
+  ask('start-sign-off', { kind: 'sign_off', session_id: 'retry-start', work_item_id: retry.id, agent_name: 'Plan', source: 'sidecar',
     state: 'answered', decision: 'send_back', opened_seq: 11, answered_at: minutesBefore(40), closed_at: minutesBefore(40),
-    summary: 'Sign off Start work’s ticket draft?', answerable_in: ['inbox'],
+    summary: 'Sign off Plan’s ticket draft?', answerable_in: ['inbox'],
     handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: true, note: 'Name the retry limit in the ticket.' } }),
-  { ...ask('start-picks', { kind: 'next_agent', session_id: 'retry-start', work_item_id: retry.id, agent_name: 'Start work', source: 'sidecar',
+  { ...ask('start-picks', { kind: 'next_agent', session_id: 'retry-start', work_item_id: retry.id, agent_name: 'Plan', source: 'sidecar',
     state: 'answered', decision: 'start', opened_seq: 10, answered_at: minutesBefore(70), closed_at: minutesBefore(70),
-    summary: 'Start work runs on?', answerable_in: ['inbox'] }),
+    summary: 'Plan runs on?', answerable_in: ['inbox'] }),
   go_pick: { flow_agent: 'start_work', harness: 'claude_code', launch_mode: 'own_login', model: 'claude-sonnet-5-5', effort: 'medium',
     ultracode: false, mode: 'manual', permission_mode: null } },
 ];
@@ -337,7 +363,7 @@ export const linearPages: PageDetail[] = [
   { ...page('calls-api', 'Where the sync job calls the API', '## Where it calls\n\nThe sync job calls the API once per batch.', 'findings'),
     updated_at: minutesBefore(20) },
   { ...page('gives-up', 'The sync job gives up after one timeout', '## What I found\n\nThe sync job stops after its first timeout.', 'findings'),
-    writer_name: 'Start work', writer_flow_agent: 'start_work', writer_session_id: 'retry-start', updated_at: lastWeekday(1) },
+    writer_name: 'Plan', writer_flow_agent: 'start_work', writer_session_id: 'retry-start', updated_at: lastWeekday(1) },
   { ...page('note', 'Add retry to the sync job', DESCRIPTION + '\n\n- ' + BUILD_NOTE, 'note'), version: 2, head_version: 2 },
 ];
 /* The description's two versions: yours from Monday, and Build's note, which

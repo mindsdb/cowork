@@ -34,10 +34,11 @@
     "droppedRunning": "{count, plural, one {Dropped, # agent still running} other {Dropped, # agents still running}}",
     "unpushed": "Unpushed branch: {branch}",
     "checkFailed": "Cowork could not check all local changes. Try again before continuing.",
-    "openCount": "{count, plural, one {One thing is still open} other {# things are still open}}",
+    "openCount": "{count, plural, one {# thing is still open} other {# things are still open}}",
     "running": "{name} is still running.",
+    "needsYou": "{name} needs you.",
     "stopHelp": "It writes a note on where it is, then ends.",
-    "keepHelp": "The work item stays under In progress until the agent ends.",
+    "keepHelp": "The work item stays open until {name} ends.",
     "closeHelp": "Closing withdraws the open asks. The work item moves to Done, and you can reopen it.",
     "dropHelp": "The work item is dropped. You can undo the drop.",
     "closeWaits": "Close waits until Cowork reconnects.",
@@ -69,10 +70,9 @@
     "list": "In a list",
     "item": "On a work item",
     "ask": "On an ask",
-    "panes": "History, panes and the Terminal",
     "destinations": "Inbox, Agents, Library",
     "searchAll": "Search everything",
-    "startWork": "Start work",
+    "newWorkItem": "New work item",
     "capture": "Capture a to-do",
     "captureText": "Capture the selected text",
     "highlight": "Highlight the selected text",
@@ -91,18 +91,21 @@
     "drop": "Drop",
     "remind": "Remind me later",
     "rename": "Rename",
-    "startTodo": "Start work on a to-do",
     "approve": "Approve, or go on",
     "nextButton": "Move to the next button",
     "dismissAsk": "Close it without answering",
     "back": "Back",
     "forward": "Forward",
-    "closePane": "Close the split view",
-    "otherPane": "Open a link in the other pane",
     "toggleTerminal": "Show or hide the Terminal",
     "newTerminal": "New terminal tab",
     "leaveTerminal": "Leave the terminal",
-    "click": "click"
+    "click": "click",
+    "tabs": "Tabs",
+    "closeTab": "Close the tab",
+    "reopenTab": "Reopen the last closed tab",
+    "nextTab": "Next tab",
+    "previousTab": "Previous tab",
+    "historyTerminal": "History and the Terminal"
   },
   "selection": {
     "cannotClose": "Close is unavailable for {titles}.",
@@ -133,7 +136,7 @@
   },
   "inbox": "Inbox",
   "sidebar": {
-    "openInSplit": "Open in split view"
+    "openTab": "Open in a tab"
   },
   "workItems": "Work items",
   "groups": {
@@ -158,7 +161,7 @@
   "row": {
     "took": "Done · took {took}",
     "tookWithEstimate": "Done · took {took}, estimate {estimate}",
-    "waitsOnYou": "Waits on you",
+    "waitsOnYou": "Needs you",
     "waiting": "waiting {time}",
     "running": "running {time}",
     "idleSince": "Idle since {day}",
@@ -197,7 +200,7 @@
     "retry": "Retry",
     "empty": "No work items yet.",
     "emptyStart": "Start one with {shortcut}.",
-    "emptyDescription": "A work item shows here when you start work in the Start box.",
+    "emptyDescription": "A work item shows here once you create one in New work item.",
     "noneInTab": "No work items in {tab}.",
     "stale": "Reconnecting… showing the Inbox as last loaded",
     "staleAsOf": "Reconnecting… showing the Inbox as of {time}",
@@ -330,6 +333,15 @@
     "failed": "Failed",
     "done": "Ended"
   },
+  "workStates": {
+    "needs_you": "Needs you",
+    "working": "Working",
+    "stopped": "Stopped",
+    "done": "Done",
+    "idle": "Idle",
+    "sent_back": "Sent back",
+    "not_started": "Not started"
+  },
   "prStates": {
     "draft": "draft",
     "open": "open",
@@ -346,10 +358,11 @@
     "partsFailed": "{count} failed",
     "segment": {
       "done": "{agent} done",
-      "waiting": "{agent} waits on you",
-      "running": "{agent} running",
-      "idle": "{agent} idle",
-      "next": "{agent} next"
+      "needs_you": "{agent} needs you",
+      "working": "{agent} working",
+      "stopped": "{agent} stopped",
+      "sent_back": "{agent} sent back",
+      "not_started": "{agent} next"
     },
     "barWithStep": "{step}. {states}",
     "signedOff": "Signed off"
@@ -456,7 +469,7 @@
     "views": "Work item views",
     "overview": "Overview",
     "rightHalf": "The agents, the findings and the details",
-    "waits": "What waits on you",
+    "waits": "What needs you",
     "findingsFailed": "Couldn’t load this work item’s findings.",
     "descriptionFailed": "Couldn’t load the description’s history.",
     "loadError": "Couldn’t load this work item.",
@@ -469,14 +482,16 @@
       "description": "Description",
       "findings": "Findings",
       "properties": "Properties",
-      "steps": "Steps",
+      "stages": "Stages",
       "cost": "Time and cost"
     },
     "findings": {
-      "list": "Pages, newest first",
-      "rowBy": "{title}, by {agent}, {date}",
-      "row": "{title}, {date}",
-      "count": "{count, plural, one {# page} other {# pages}}"
+      "changedBy": "Last changed by {author}, {date}",
+      "plan": "Plan",
+      "decisions": "Decisions",
+      "log": "Change log",
+      "stage": "{stage}’s findings",
+      "linked": "On Linear with {ticket}"
     },
     "properties": {
       "due": "Due",
@@ -488,13 +503,8 @@
       "createdBy": "{day}, by you",
       "createdByAgent": "{day}, by {agent}"
     },
-    "steps": {
-      "none": "No steps yet.",
-      "done": "Done",
-      "notStarted": "Not started",
-      "waitsOnYou": "Waiting on you",
-      "waitsOnYouStep": "{step} · waiting on you",
-      "current": "In progress"
+    "stages": {
+      "none": "No stages yet."
     },
     "cost": {
       "work": "Work",
@@ -606,14 +616,13 @@
       "pick": "Pick one in Project settings"
     },
     "mode": {
-      "autoNote": "Auto answers only what opens from now on, and only on MindsHub. On your own sign-in or key, what reaches the Inbox still waits on you. On any sign-in, each Claude Code agent that starts from now on runs in Claude Code’s auto mode, which decides the asks it can. Linear, GitHub and push still wait on you. Auto starts the next agent only if the proposal and the kind’s row (or the default when that row is unavailable) both select a MindsHub harness. It can still approve plans, sign off, and answer questions with a suggested option for agents running on MindsHub."
+      "autoNote": "Auto answers only what opens from now on, and only on MindsHub. On your own sign-in or key, what reaches the Inbox still needs you. On any sign-in, each Claude Code agent that starts from now on runs in Claude Code’s auto mode, which decides the asks it can. Linear, GitHub and push still need you. Auto starts the next agent only if the proposal and the kind’s row (or the default when that row is unavailable) both select a MindsHub harness. It can still approve plans, sign off, and answer questions with a suggested option for agents running on MindsHub."
     },
     "startCard": {
       "kind": "Kind",
-      "start": "Start work",
-      "failed": "Couldn’t start Plan. Try again.",
-      "kindChanged": "The kind of work changed to {kind}, so nothing started. Check the picks, then click Start work.",
-      "kindCleared": "The kind of work was cleared, so nothing started. Check the picks, then click Start work.",
+      "failed": "Couldn’t start {agent}. Try again.",
+      "kindChanged": "The kind of work changed to {kind}, so nothing started. Check the picks, then click Start.",
+      "kindCleared": "The kind of work was cleared, so nothing started. Check the picks, then click Start.",
       "noReopen": "The card didn’t reopen on the new kind of work, so nothing started. Try again.",
       "repositories": {
         "label": "Repositories",
@@ -624,11 +633,15 @@
         "search": "Search repositories…",
         "more": "{count, plural, one {+ # more repository} other {+ # more repositories}}",
         "count": "{count} of {total}",
-        "picked": "{count} of {total} · picked by the coordinator {from, select, ticket {from the ticket} start_text {from your Start text} other {from the project’s Context}}",
-        "mixed": "{count} of {total} · {picked} picked by the coordinator {from, select, ticket {from the ticket} start_text {from your Start text} other {from the project’s Context}}, {yours} by you",
         "fixed": "{agent} is already preparing the folders of these repositories, so they can’t change now.",
         "failed": "Cowork couldn’t save the repositories. Try again.",
-        "noReopen": "The card didn’t reopen with the new repositories, so nothing started. Try again."
+        "noReopen": "The card didn’t reopen with the new repositories, so nothing started. Try again.",
+        "addToProject": "Add repository…"
+      },
+      "does": {
+        "start_work": "Plan reads the work item and drafts a plan for your sign-off.",
+        "pr_review": "PR review reads the pull request and drafts a review for your sign-off.",
+        "review": "Review reads your pull request and drafts a fix plan for your sign-off."
       }
     },
     "planLine": {
@@ -642,23 +655,12 @@
       "none": "No session yet, so no messages."
     }
   },
-  "todoPage": {
+  "todo": {
     "markDone": "Mark done",
     "markDoneWaits": "Mark done waits until Cowork reconnects.",
-    "meta": "To-do · {project} · added {day}",
-    "startWork": "Start work",
-    "more": "More actions",
-    "note": "Note",
-    "comments": "Comments",
-    "commentsCount": "Comments {count}",
     "addComment": "Add a comment",
     "commentFailed": "Couldn’t add the comment. Your text is still here.",
     "commentsFailed": "Couldn’t load the comments.",
-    "hint": "A to-do runs no agents. Start work opens the Start box with this note filled in, and you pick its kind of work there.",
-    "loadError": "Couldn’t load this to-do.",
-    "missing": "This to-do isn’t in the Inbox.",
-    "stale": "Reconnecting… showing the to-do as last loaded",
-    "staleAsOf": "Reconnecting… as of {time}",
     "source": {
       "key": "Captured with C, {day}",
       "from": "Captured from {source}, {day}",
@@ -666,22 +668,14 @@
       "chat": "Captured from {source}’s chat, {day}",
       "aPage": "a Library page",
       "anAgent": "an agent"
-    },
-    "suggestion": {
-      "by": "Suggested by {coordinator}:",
-      "depths": {
-        "lean": "Lean",
-        "thorough": "Thorough"
-      }
-    },
-    "hintSuggested": "A to-do runs no agents. Start work opens the Start box with this note filled in and {coordinator}’s suggested picks in place."
+    }
   },
   "filters": {
     "kind": {
       "label": "Kind"
     },
     "step": {
-      "label": "Step"
+      "label": "Stage"
     },
     "project": {
       "label": "Project"
@@ -713,7 +707,7 @@
   "changes": {
     "label": "Changes the coordinator proposes",
     "appliedLabel": "Changes applied",
-    "heading": "Plan · waits on you",
+    "heading": "Changes · Needs you",
     "applied": "Applied, {applied} of {total}",
     "dismiss": "Dismiss",
     "apply": "Apply selected",
@@ -785,6 +779,7 @@
       "next_agent_ended": "{agent} ended without a hand-off",
       "next_agent_sent_back": "{agent} is revising",
       "sign_off": "{agent} asks for your sign-off",
+      "skill_stop": "{agent} needs your approval to continue this step",
       "reaches_people": "{agent} asks to {target}",
       "draft_pr": "{agent} asks to push {target} and open a draft PR on {repo}",
       "linear_ticket": "{agent} asks to create this work item’s Linear ticket",

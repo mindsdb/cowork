@@ -2,12 +2,12 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { codingApi, type CodingSession } from '../../code/api';
+import { codingApi, type CodingEvent, type CodingSession } from '../../code/api';
 import { useCodingSession } from '../../code/useCodingSession';
 import { factoryLaunch, factoryTray } from '../../../platform/host';
 import { readComposerDraft, resetComposerDrafts, writeComposerDraft } from '../../code/composerDrafts';
 import { bindTrayReopenDraft, forgetTrayReopenDraftsInMemory, resetTrayReopenDrafts, trayReopenDraft } from '../library/trayReopenDrafts';
-import { ask } from '../inbox/inboxFixtures';
+import { ask, keptAsk } from '../inbox/inboxFixtures';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import { EngineAgentChat, EngineAgentRecordsDeleted } from './EngineAgentChat';
 import type { EngineAgentInfo } from '../../../../shared/factory-launch';
@@ -39,7 +39,7 @@ function Chat(props: Omit<ComponentProps<typeof EngineAgentChat>, 'authority'>) 
 const modelMeta = { modelEfforts: { 'model-one': { efforts: ['low', 'high'] }, 'model-two': { efforts: ['low', 'high', 'max'] } } };
 function show(overrides: Partial<CodingSession> = {}, selected = agent, inbox?: Pick<FactoryInbox, 'asks' | 'answer' | 'latest'>) {
   vi.mocked(useCodingSession).mockReturnValue({
-    session: { ...session, ...overrides }, events: [], latestEvents: {}, diff: [], git: null, loading: false, error: '',
+    session: { ...session, ...overrides }, events: [], latestEvents: {}, diff: [], git: null, loading: false, error: '', reviewError: '',
     refresh: vi.fn(async () => {}), refreshReview: vi.fn(async () => {}),
   });
   return render(<Chat agent={selected} inbox={inbox} modelMeta={modelMeta} />);
@@ -51,6 +51,33 @@ beforeEach(() => {
   vi.spyOn(codingApi, 'steer').mockResolvedValue(session);
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); resetComposerDrafts(); resetTrayReopenDrafts(); });
+
+const START = 'Start work on work item 00000012 (feature). Read it with work_item_get.';
+function message(seq: number, text: string): CodingEvent {
+  return { schema_version: 1, seq, timestamp: '2026-12-01T10:00:00Z', type: 'user_message', title: 'You', text, phase: 'completed', data: {} };
+}
+function showEvents(events: CodingEvent[]) {
+  vi.mocked(useCodingSession).mockReturnValue({
+    session, events, latestEvents: {}, diff: [], git: null, loading: false, error: '', reviewError: '',
+    refresh: vi.fn(async () => {}), refreshReview: vi.fn(async () => {}),
+  });
+  return render(<Chat agent={agent} modelMeta={modelMeta} />).container;
+}
+
+it.each([['no note', '', null], ['a note', '\nKeep the old API.', 'Keep the old API.']])(
+  "opens with the agent's start, with %s, and draws a later message as the user's bubble", (_case, added, note) => {
+    const chat = showEvents([message(1, START + added), message(2, 'Run the tests')]);
+    const start = screen.getByText('Plan started').closest('.factory-chat__line');
+    expect(start?.querySelector('.factory-chat__line-prompt')?.textContent ?? null).toBe(note);
+    expect(chat).not.toHaveTextContent('work_item_get');
+    expect([...chat.querySelectorAll('.user-turn-bubble')].map(bubble => bubble.textContent)).toEqual(['Run the tests']);
+  });
+
+it("draws the first message a trimmed log still holds as the user's bubble", () => {
+  const chat = showEvents([message(41, 'Run the tests')]);
+  expect(screen.queryByText('Plan started')).toBeNull();
+  expect(chat.querySelector('.user-turn-bubble')).toHaveTextContent('Run the tests');
+});
 
 it('suspends the coding session while its agent chat is hidden and resumes it on return', () => {
   const view = show();
@@ -82,6 +109,19 @@ it('answers a Factory MCP question in its owning Chat while the coding engine ha
   expect(screen.queryByRole('button', { name: 'Right' })).toBeNull();
 });
 
+it('shows its own open kept question in its Chat and answers it there', async () => {
+  const own = { harness: 'codex_engine' as const, session_id: agent.sessionId, work_item_id: agent.workItemId };
+  const answer = vi.fn<FactoryInbox['answer']>().mockResolvedValue(undefined);
+  show({ project_id: 'p1' }, agent, { asks: [
+    keptAsk('kept', {}, { ...own, opened_seq: 20 }), keptAsk('closed', {}, { ...own, opened_seq: 21, state: 'answered' }),
+    keptAsk('other', {}, { ...own, opened_seq: 22, session_id: 's2' }),
+  ], answer, latest: [] });
+  expect(screen.getAllByRole('heading', { name: 'Which database should the export read?' })).toHaveLength(1);
+  await userEvent.click(screen.getByRole('button', { name: 'SQLite' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Send answer' }));
+  expect(answer).toHaveBeenCalledExactlyOnceWith('kept', { decision: 'answer', answers: [{ index: 0, values: ['SQLite'] }] });
+});
+
 it("shows the questions on its own pages in its Chat and opens the finding at the item", async () => {
   const question = ask('page-question', { session_id: agent.sessionId, work_item_id: agent.workItemId, kind: 'question', opened_seq: 11,
     answerable_in: ['inbox'], summary: 'Ship both together?', questions: [{ text: 'Ship both together?', options: [], multi_select: false, is_other: true }],
@@ -94,7 +134,7 @@ it("shows the questions on its own pages in its Chat and opens the finding at th
   expect(screen.getByRole('heading', { name: 'Ship both together?' })).toBeVisible();
   expect(screen.queryByText('Other session')).toBeNull();
   await userEvent.click(screen.getByRole('button', { name: 'Open the finding' }));
-  expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'pg_plan', title: 'Release plan', projectId: 'p1', line: 9 }, false);
+  expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'pg_plan', title: 'Release plan', projectId: 'p1', line: 9 });
 });
 
 it('leaves an engine question to its native card and still shows the agent’s MCP question', () => {
@@ -323,6 +363,21 @@ it('lets a writer the person paused in Read only switch back', async () => {
   await user.click(screen.getByRole('option', { name: 'Ask for approval' }));
   await waitFor(() => expect(codingApi.updateSession).toHaveBeenCalledWith(agent.sessionId, { permission_mode: 'supervised' }));
 });
+/* The plan's approval keeps a permission picked while the agent plans, so the
+   pick goes to the sidecar alone, with no other setting beside it. */
+it.each([
+  ['between its turns', 'completed'],
+  ['while a turn runs', 'running'],
+] as const)('sends only the permission the person picks for a writer that plans, %s', async (_when, status) => {
+  const user = userEvent.setup();
+  vi.spyOn(factoryLaunch, 'worktreeAuthority').mockResolvedValue({ kind: 'ok', value: AUTHORIZED });
+  show({ task_mode: 'plan', permission_mode: 'supervised', status }, { ...agent, flowAgent: 'build' });
+  expect(screen.getByText('When building:')).toBeVisible();
+  await user.click(screen.getByRole('combobox', { name: 'Coding permissions' }));
+  await user.click(screen.getByRole('option', { name: 'Full access' }));
+  await waitFor(() => expect(codingApi.updateSession).toHaveBeenCalledExactlyOnceWith(agent.sessionId, { permission_mode: 'full_access' }));
+  expect(codingApi.turn).not.toHaveBeenCalled();
+});
 it('keeps the saved permission after the sidecar refuses a change', async () => {
   const user = userEvent.setup();
   vi.mocked(codingApi.updateSession).mockRejectedValueOnce(new Error('Permission refused'));
@@ -347,7 +402,7 @@ it.each([
 it('offers a retry when history is available but the requested session still cannot load', async () => {
   const refresh = vi.fn(async () => {});
   vi.mocked(useCodingSession).mockReturnValue({
-    session: null, events: [], latestEvents: {}, diff: [], git: null, loading: false, error: '',
+    session: null, events: [], latestEvents: {}, diff: [], git: null, loading: false, error: '', reviewError: '',
     refresh, refreshReview: vi.fn(async () => {}),
   });
   render(<Chat agent={agent} />);

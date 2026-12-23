@@ -159,15 +159,11 @@
     "tryAgain": "다시 시도"
   },
   "shell": {
-    "welcome": "{product}에 오신 것을 환영합니다",
     "setupErrorTitle": "설정을 완료하지 못했습니다",
     "setupErrorBody": "공급자는 저장되었지만 모델을 적용하지 못했습니다. 연결을 확인한 후 다시 시도하세요.",
     "retrying": "다시 시도하는 중…",
     "retry": "다시 시도",
     "tryAgain": "다시 시도",
-    "switchToLight": "라이트 테마로 전환",
-    "switchToDark": "다크 테마로 전환",
-    "toggleTheme": "색상 테마 전환",
     "dismiss": "닫기",
     "dismissUntilNextLaunch": "다음 실행 때까지 숨기기",
     "serviceUnconfiguredTitle": "서비스가 아직 구성되지 않았습니다",
@@ -331,7 +327,16 @@
   "bootStatus": {
     "downloading": "최신 업데이트 다운로드 중…",
     "finishing": "마무리하는 중…",
-    "installing": "업데이트 설치 중 — Cowork가 다시 열립니다…"
+    "installing": "업데이트 설치 중 — Cowork가 다시 열립니다…",
+    "signingIn": "로그인 중…",
+    "starting": "엔진 시작 중…",
+    "workspace": "작업 공간 불러오는 중…"
+  },
+  "orgSwitch": {
+    "loading": "{org}의 프로젝트, 작업, 연결 불러오는 중…",
+    "settingUp": "작업 공간 설정 중…",
+    "signingIn": "{org}에 로그인 중…",
+    "title": "{org}(으)로 전환 중"
   },
   "orgs": {
     "personal": "개인"

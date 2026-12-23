@@ -1,0 +1,30 @@
+  m=92
+  m=93
+  m=94
+  m=91
+  m=92
+  m=93
+  m=94
+  m=95
+  m=96
+  m=97
+  m=98
+  m=99
+  m=100
+
+✻ Brewed for 2s · done 5:18 PM
+
+❯ Say done.
+
+⏺ done
+
+✻ Worked for 0s · done 5:18 PM
+
+※ recap: Goal: start work item 9, the terminal demo that counts numbers, by getting your Approve or Revise on the draft ticket. You
+  declined that ask and sent counting requests instead, so next I'll re-ask for approval, unless you tell me what to change. (turn off
+  recaps in /config)
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── start-work-9 ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

@@ -5,9 +5,11 @@
  * bell and More at its end (Rename, Remind me later, Combine and Versions of
  * the page, then the stage's End, such as "End Build", which opens that
  * agent's sign-off by hand, then Close and Drop). Under it, one quiet row of
- * chips: the priority, the kind of work and the branch. Then Auto's note and
- * a failed switch's line, then a reminded work item's chip and Clear
- * reminder.
+ * chips: the priority, the kind of work and the branch. A to-do opens on the
+ * same page: its chips are its priority and due date, which edit it, its More
+ * holds Mark done in place of Close, its first agent's card starts it, and its
+ * Activity takes comments. Then Auto's note and a failed switch's line, then
+ * a reminded work item's chip and Clear reminder.
  *
  * Under them, the tabs Overview, Terminal, Chat, Details, Activity and
  * Messages (view pills), Overview first and open by default. A page opens on
@@ -90,9 +92,9 @@ import { WorkItemDescription, type DescriptionFrame, type OpenLibraryTab } from 
 import { Chip, PanelCard, PillsRow, standingWordsKey, StateDot, ViewPill, WorkKindChip, type DotState } from '../parts';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import {
-  askWorkItemId, canMoveWorkItem, canRemindWorkItem, isOpenWorkItem, type EntryStanding, type InboxAgent, type InboxEntry, type InboxWorkItem,
+  askWorkItemId, canMoveWorkItem, canRemindWorkItem, isDraftTodo, isOpenWorkItem, type EntryStanding, type InboxAgent, type InboxEntry, type InboxWorkItem,
 } from './inboxModel';
-import { duration, priorityLabel, remindedWhen, retainedLabel } from './inboxLabels';
+import { dueDayLabel, duration, priorityLabel, remindedWhen, retainedLabel } from './inboxLabels';
 import { PriorityMark } from './PriorityMark';
 import { REMIND_ANCHOR_ATTRIBUTE } from './WorkItemRemindHost';
 import { workItemFileRead, workItemPagesRead, type InboxLoad } from './useFactoryInbox';
@@ -104,22 +106,24 @@ import {
   useWorkItemControlCalls,
   type WorkItemControl,
 } from './WorkItemControls';
-import { CostCard, StepsCard } from './WorkItemPanel';
+import { CostCard, StagesCard } from './WorkItemPanel';
 import { WorkItemModeLine, WorkItemModeSwitch, useWorkItemMode } from './WorkItemMode';
-import { WorkItemProperties, type PropertyRequest } from './WorkItemProperties';
+import { DueEditor, PriorityEditor, PropertyEditorFailure, usePropertyEditor, WorkItemProperties, type PropertyRequest } from './WorkItemProperties';
+import { useStartingAgent } from './useStartingAgent';
 import { WorkItemSession, type SessionInbox } from './WorkItemSession';
 import { WorkItemStageRow, type WorkItemNotification } from './WorkItemStageRow';
 import { WorkItemTitle, type WorkItemTitleHandle } from './WorkItemTitle';
+import { TodoCommentField } from './TodoCommentField';
 import { createSavedStartOpeners, SavedStartFrameContext, type SavedStartFrame } from './savedStartFrame';
 import { useAccountLine } from './useAccountLine';
 import { useNow } from './useNow';
 import { useDescriptionChanges, useWorkItemPages } from './useWorkItemReads';
 import { useHeldWhileHidden } from '../workspace/workspaceViewContext';
 import { useWorkItemHistory } from './useWorkItemHistory';
-import { closeCard, currentAgent, showsDraftFrame, signOffAgent, startCard, waitsForTicket } from './workItemControlView';
+import { awaitsNextAgent, closeCard, currentAgent, showsDraftFrame, signOffAgent, startCard, waitsForTicket } from './workItemControlView';
 import { WorkItemPlanLine } from './WorkItemPlanLine';
 import {
-  activityEntries, agentGroups, costSummary, creatorAgent, stepRows, ticketSource, versionAgent, workItemFindings, type ActivityFilter,
+  activityEntries, agentGroups, costSummary, creatorAgent, stageCardRows, ticketSource, versionAgent, workItemFindings, type ActivityFilter,
   type BlockLabel, type DescriptionChange,
 } from './workItemView';
 import { SafeCodeExternalLink } from '../../code/SafeCodeExternalLink';
@@ -149,10 +153,10 @@ export interface WorkItemPageProps {
   titleOf: (id: string) => string | undefined;
   projectName?: (id: string) => string | undefined;
   onOpenPage?: OpenLibraryTab;
-  /* Opens an agent's page in this pane, or with `otherPane` in the other,
-     on its Terminal with `terminal`. Absent: the agent opens in the active
-     pane through the workspace's agent event. */
-  onOpenAgent?: (sessionId: string, options: { terminal: boolean; otherPane: boolean }) => void;
+  /* Opens an agent's page in its work item's tab. */
+  onOpenAgent?: (sessionId: string, options: { terminal: boolean }) => void;
+  /* Capture just added this to-do, so the page waits for the read that lists it. */
+  justAdded?: boolean;
   /* Goes back a step, from a page whose work item didn't load or is missing. */
   onBack?: () => void;
   navigationActive?: boolean;
@@ -221,10 +225,26 @@ function WorkItemChips({ item }: { item: InboxWorkItem }) {
       <span className="sr-only">{t('fields.priority')}: </span>{priority}
     </Chip>}
     {item.work_kind && <WorkKindChip kind={item.work_kind} />}
-    {item.branch && <Chip className="factory-wi-chips__branch">
+    {item.branch && <Chip className="factory-wi-chips__branch" title={item.branch}>
       <span className="sr-only">{t('fields.branch')}: </span><code>{item.branch}</code>
     </Chip>}
   </div>;
+}
+
+/* A to-do's row: its priority and due date, which edit it with the
+   Properties card's editors, "Set due date" while it has none. */
+function TodoChips({ item }: { item: InboxWorkItem }) {
+  const { t, i18n } = useTranslation('factoryInbox');
+  const now = useNow();
+  const editor = usePropertyEditor(item);
+  const due = item.due ? t('row.due', { date: dueDayLabel(t, item.due, now, i18n.language) }) : t('selection.setDue');
+  return <>
+    <div className="factory-wi-chips">
+      <PriorityEditor editor={editor} className="factory-chip factory-wi-chips__edit" />
+      <DueEditor editor={editor} className="factory-chip factory-wi-chips__edit" label={due} icon={false} />
+    </div>
+    <PropertyEditorFailure editor={editor} />
+  </>;
 }
 
 function Lines({ items }: { items: ReactNode[] }) {
@@ -248,10 +268,10 @@ function CopyValue({ value }: { value: string }) {
    Terminal, a Codex engine agent on its chat with its receipt, any other
    on its page. */
 function openAgentFrom(onOpenAgent: WorkItemPageProps['onOpenAgent']): OpenAgent {
-  return (agent: InboxAgent, otherPane: boolean) => {
+  return (agent: InboxAgent) => {
     const terminal = agent.harness === 'claude_code';
     if (onOpenAgent) {
-      onOpenAgent(agent.session_id, { terminal, otherPane });
+      onOpenAgent(agent.session_id, { terminal });
       return;
     }
     if (terminal) openFactoryAgentTerminal(agent.session_id);
@@ -263,8 +283,8 @@ function openAgentFrom(onOpenAgent: WorkItemPageProps['onOpenAgent']): OpenAgent
 }
 
 /* A page with no item to show: one line as its title and, unless it loads,
-   Retry and Back under it, on the title's edge. A to-do's page uses it too. */
-export function NoItemPage({ title, load, onBack }: {
+   Retry and Back under it, on the title's edge. */
+function NoItemPage({ title, load, onBack }: {
   title: string; load: Pick<InboxLoad, 'loading' | 'retry'> | undefined; onBack: (() => void) | undefined;
 }) {
   const { t } = useTranslation('factoryInbox');
@@ -277,8 +297,12 @@ export function NoItemPage({ title, load, onBack }: {
   </div>;
 }
 
-export function WorkItemPage({ entry, load, onBack, ...rest }: WorkItemPageProps) {
+export function WorkItemPage({ entry, load, onBack, justAdded = false, ...rest }: WorkItemPageProps) {
   const { t } = useTranslation('factoryInbox');
+  /* Until a snapshot newer than the one at hand when the page opened also
+     leaves out a to-do Capture just added, the page waits for it rather than
+     call it missing. */
+  const [openedAt] = useState(() => load?.snapshot?.as_of_seq ?? null);
   if (!entry) {
     /* A failed read says so once, in the alert, on the edges the page's title takes. */
     if (load?.failed && !load.snapshot) return <div className="box-border w-full px-8 pt-[max(28px,var(--titlebar-safe-top,0px))] max-sm:px-3.5 max-sm:pt-4">
@@ -289,7 +313,7 @@ export function WorkItemPage({ entry, load, onBack, ...rest }: WorkItemPageProps
     </div>;
     /* A read that left the dropped items out can't say the item is gone, so
        the page waits for the read that asks for them (FactoryInboxMain). */
-    const waiting = load?.loading || load?.snapshot?.left_out.includes('dropped');
+    const waiting = load?.loading || (load?.snapshot && (load.snapshot.left_out.includes('dropped') || (justAdded && openedAt !== null && load.snapshot.as_of_seq <= openedAt)));
     return <NoItemPage title={waiting ? t('load.loading') : t('page.missing')} load={load} onBack={onBack} />;
   }
   return <LoadedWorkItemPage entry={entry} load={load} {...rest} />;
@@ -364,16 +388,24 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   useEffect(() => {
     if (visible && tab !== routeTab) reportTab(tab);
   }, [visible, tab, routeTab]);
+  /* The Chat tab's transcript end, where the stage row's asked card sits. */
+  const [chatEnd, setChatEnd] = useState<HTMLDivElement | null>(null);
   /* The More menu's Versions of the page, for the Details tab's Description:
      it counts up on each ask and drops to 0 once Details hides, so the next
      visit to Details opens no panel by itself. */
   const [versionsRequest, setVersionsRequest] = useState(0);
   if (tab !== 'details' && versionsRequest !== 0) setVersionsRequest(0);
   const [propertiesOpen, setPropertiesOpen] = useState(true);
+  /* The strip's slot at the top of the left pane, where the stage row draws its cards. */
+  const [strip, setStrip] = useState<HTMLDivElement | null>(null);
   const [request, setRequest] = useState<PropertyRequest | null>(null);
   const [filter, setFilter] = useState<ActivityFilter>('all');
   const { item } = entry;
+  const todo = item.item_type === 'todo';
   const snapshot = load?.snapshot;
+  const windowSkillStops = useMemo(() => inbox?.asks.filter(ask => ask.kind === 'skill_stop' && ask.work_item_id === item.id
+    && ask.project_id === item.project_id && ask.storeEpoch === snapshot?.epoch),
+  [inbox?.asks, item.id, item.project_id, snapshot?.epoch]);
   /* P and D unfold the Properties card, then ask it for its editor. The
      Terminal and Chat tabs draw no cards, so the page goes to Overview,
      which keeps the session window in view. */
@@ -403,6 +435,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   const costs = useMemo(() => snapshot?.session_costs ?? [], [snapshot?.session_costs]);
   const cost = useMemo(() => costSummary(entry, costs), [entry, costs]);
   const creator = useMemo(() => creatorAgent(item, snapshot?.sessions ?? []), [item, snapshot?.sessions]);
+  const findingsPage = findings.find(page => page.page_id === item.findings_page_id);
   const activity = useMemo(() => activityEntries(entry, findings, description.value, creator, { events, sends, comments }),
     [entry, findings, description.value, creator, events, sends, comments]);
   /* A comment's mark is the signed-in user's initials. */
@@ -431,6 +464,11 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   /* The agent whose plan's line the page follows, once the history read. */
   const lineAgent = timeline.loaded ? agent : undefined;
   const draftFrame = showsDraftFrame(entry);
+  /* The strip's card says what the page waits on, so no line says it has no session. */
+  const awaitsStart = awaitsNextAgent(entry) || isDraftTodo(item);
+  /* While a Start's launch runs, the stage row says so and the Draft's frame
+     hides, so the page offers no second Start. */
+  const starting = useStartingAgent(item.id, inbox?.asks, snapshot);
   /* While the Draft's frame shows, it stands in its saved Start's place, and
      the saved Start's own Start waits on the stream as the frame's does. */
   const frame = useMemo((): SavedStartFrame | null => (draftFrame ? { ...savedStarts, live } : null), [draftFrame, savedStarts, live]);
@@ -470,7 +508,9 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
     signOffBy ? [{ id: 'end-stage', label: t('workItemPage.more.endStage', { agent: agentTitle(t, signOffBy) }),
       disabled: !live || calls.busy !== null, onClick: () => calls.signOff(signOffBy) }] : [],
     [
-      ...lifecycle.close && canMoveWorkItem(item, 'done') ? [{ id: 'close', label: t('keys.close'), hint: 'E', disabled: !live,
+      ...todo && lifecycle.markDone && canMoveWorkItem(item, 'done') ? [{ id: 'mark-done', label: t('todo.markDone'), hint: 'E', disabled: !live,
+        title: live ? undefined : t('todo.markDoneWaits'), onClick: () => lifecycle.markDone?.(item.id) }] : [],
+      ...!todo && lifecycle.close && canMoveWorkItem(item, 'done') ? [{ id: 'close', label: t('keys.close'), hint: 'E', disabled: !live,
         title: live ? undefined : t('lifecycle.closeWaits'), onClick: () => lifecycle.close?.([item.id]) }] : [],
       ...lifecycle.drop && canMoveWorkItem(item, 'drop') ? [{ id: 'drop', label: t('keys.drop'), hint: 'X', danger: true, disabled: !live,
         title: live ? undefined : t('lifecycle.dropWaits'), onClick: () => lifecycle.drop?.([item.id]) }] : [],
@@ -479,13 +519,15 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   const moreItems = moreGroups.filter(group => group.length > 0)
     .flatMap((group, index): MenuItem[] => (index > 0 ? [{ id: 'separator-' + index, separator: true }, ...group] : group));
   const openAgent = openAgentFrom(onOpenAgent);
-  const openFinding: OpenFinding = (page, otherPane) =>
-    onOpenPage?.({ id: page.page_id, title: page.title, projectId: page.project_id }, otherPane);
+  const openFinding: OpenFinding = (page, line) =>
+    onOpenPage?.({ id: page.page_id, title: page.title, projectId: page.project_id, workItemId: entry.item.id, ...(line ? { line } : {}) });
   const ticket = ticketSource(item)?.ref;
+  /* A Draft to-do waits on its Start, though the lists keep it under To-dos. */
+  const standing: EntryStanding = isDraftTodo(item) ? 'needs_you' : entry.standing;
   const meta = <>
     {ticket && <span className="factory-wi-title__meta">{ticket}</span>}
-    <span className="factory-wi-title__state" data-standing={entry.standing}>
-      <StateDot state={STANDING_DOTS[entry.standing]} />{retainedLabel(t, entry) ?? t(standingWordsKey(entry.standing))}
+    <span className="factory-wi-title__state" data-standing={standing}>
+      <StateDot state={STANDING_DOTS[standing]} />{retainedLabel(t, entry) ?? t(standingWordsKey(standing))}
     </span>
   </>;
   const details: [string, ReactNode][] = [
@@ -503,6 +545,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   /* The Description's own props, which both of its tabs share. */
   const descriptionProps = item.notes_page_id ? {
     notesPageId: item.notes_page_id, fileRead, onOpenPage, navigationActive, visible, connected, changes: description.value, agents: entry.agents,
+    agentsEdit: !todo,
   } : null;
   const noDescription = <p className="factory-wi-empty">{t('workItemPage.description.none')}</p>;
   const startNode = start && <StartCard view={start} live={live} busy={calls.busy === 'start'} notice={lineFor('start', startSubject(start))}
@@ -515,7 +558,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
           {remindable && <RemindLaterButton onClick={() => lifecycle.remind?.([item.id])} />}
           <WorkItemMoreMenu items={moreItems} />
         </>} />
-      <WorkItemChips item={item} />
+      {todo ? <TodoChips item={item} /> : <WorkItemChips item={item} />}
       <WorkItemModeLine control={mode} />
       <Reminder entry={entry} />
       <PillsRow label={t('workItemPage.views')}>
@@ -527,45 +570,54 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
         <ViewPill value="messages">{t('agent.messages', { ns: 'factory' })}</ViewPill>
       </PillsRow>
       <SavedStartFrameContext.Provider value={frame}>
-        <WorkItemStageRow entry={entry} agent={agent} events={events} answers={asks} live={live} notification={notification} />
+        <WorkItemStageRow entry={entry} agent={agent} starting={starting} events={events} windowSkillStops={windowSkillStops} answers={asks} live={live} cardsSlot={strip} notification={notification}
+          chatSlot={tab === 'chat' ? chatEnd : null} />
         {notice}
         <div className="factory-wi__body">
-          {/* The session window, on every tab: the layout shows it on
-              Overview, Terminal and Chat, and keeps it mounted on the rest. */}
-          <div className="factory-wi__session">
-            {!agent && startNode}
-            {!agent && draftFrame && <DraftStartFrame workKind={item.work_kind} live={live} busy={calls.busy === 'draft'}
-              notice={lineFor('draft', item.id)} onStart={() => calls.startDraft(item.work_kind)} />}
-            {!agent && timeline.loaded && !start && !draftFrame && <p className="factory-wi-empty">{t('workItemPage.session.none')}</p>}
-            <WorkItemSession item={item} agent={agent} view={tab === 'chat' ? 'chat' : 'terminal'} active={visible && SESSION_TABS.has(tab)}
-              focused={navigationActive !== false}
-              load={load} models={models} modelMeta={modelMeta} onOpenPage={onOpenPage} onViewChange={setTab} inbox={inbox} />
-          </div>
-          <div className="factory-wi__main">
-            <BaseTabs.Panel value="details" className="factory-wi__panel select-text">
-              {descriptionProps
-                ? <LabeledDescription {...descriptionProps} fill versionsRequest={versionsRequest} frame={parts => <DescriptionCard {...parts} />} />
-                : <div className="factory-wi-description">
-                  <PanelCard title={t('workItemPage.cards.description')}>{noDescription}</PanelCard>
-                </div>}
-            </BaseTabs.Panel>
-            <BaseTabs.Panel value="activity" className="factory-wi__panel select-text">
-              <WorkItemAnswers key={JSON.stringify([item.project_id, item.id, snapshot?.epoch])} entry={entry}
-                windowAsks={inbox?.asks ?? entry.asks} epoch={snapshot?.epoch} fileRead={load?.fileRead}
-                visible={visible} models={models} modelMeta={modelMeta} onOpenPage={onOpenPage} />
-              {description.failed && <NoticeLine text={t('workItemPage.descriptionFailed')} retry={description.retry} />}
-              {timeline.failed && <NoticeLine text={t('workItemPage.activityFailed')} retry={timeline.retry} />}
-              {timeline.commentsFailure && <NoticeLine text={t('todoPage.commentsFailed')}
-                retry={timeline.commentsFailure.retry ? timeline.retry : undefined} />}
-              <ActivityView entries={activity} filter={filter} onFilter={setFilter} models={models}
-                onOpenFinding={openFinding} userInitials={userInitials} />
-            </BaseTabs.Panel>
-            <BaseTabs.Panel value="messages" className="factory-wi__panel select-text">
-              {agent
-                ? <AgentMessages key={JSON.stringify([item.project_id, snapshot?.epoch, agent.session_id])} sessionId={agent.session_id}
-                  name={agentTitle(t, agent)} agent={agent} active={visible && tab === 'messages'} openConversation={() => setTab('chat')} />
-                : <p className="factory-wi-empty">{t('workItemPage.messages.none')}</p>}
-            </BaseTabs.Panel>
+          {/* The left pane: the strip of what waits on you, at its top on
+              every tab, then the session window or the tab's body. The
+              stage row draws its cards into the strip, which never moves
+              between tabs, so they mount once. */}
+          <div className="factory-wi__left">
+            <div ref={setStrip} className="factory-wi__strip" />
+            {/* The session window, on every tab: the layout shows it on
+                Overview, Terminal and Chat, and keeps it mounted on the rest. */}
+            <div className="factory-wi__session">
+              {!agent && startNode}
+              {!agent && draftFrame && !starting && <DraftStartFrame workKind={item.work_kind} live={live} busy={calls.busy === 'draft'}
+                notice={lineFor('draft', item.id)} onStart={() => calls.startDraft(item.work_kind)} />}
+              {!agent && timeline.loaded && !start && !draftFrame && !awaitsStart && !starting && <p className="factory-wi-empty">{t('workItemPage.session.none')}</p>}
+              <WorkItemSession item={item} agent={agent} view={tab === 'chat' ? 'chat' : 'terminal'} active={visible && SESSION_TABS.has(tab)}
+                focused={navigationActive !== false}
+                load={load} models={models} modelMeta={modelMeta} onOpenPage={onOpenPage} onViewChange={setTab} inbox={inbox} chatEnd={setChatEnd} />
+            </div>
+            <div className="factory-wi__main">
+              <BaseTabs.Panel value="details" className="factory-wi__panel select-text">
+                {descriptionProps
+                  ? <LabeledDescription {...descriptionProps} fill versionsRequest={versionsRequest} frame={parts => <DescriptionCard {...parts} />} />
+                  : <div className="factory-wi-description">
+                    <PanelCard title={t('workItemPage.cards.description')}>{noDescription}</PanelCard>
+                  </div>}
+              </BaseTabs.Panel>
+              <BaseTabs.Panel value="activity" className="factory-wi__panel select-text">
+                <WorkItemAnswers key={JSON.stringify([item.project_id, item.id, snapshot?.epoch])} entry={entry}
+                  windowAsks={inbox?.asks ?? entry.asks} epoch={snapshot?.epoch} fileRead={load?.fileRead}
+                  visible={visible} models={models} modelMeta={modelMeta} onOpenPage={onOpenPage} />
+                {description.failed && <NoticeLine text={t('workItemPage.descriptionFailed')} retry={description.retry} />}
+                {timeline.failed && <NoticeLine text={t('workItemPage.activityFailed')} retry={timeline.retry} />}
+                {timeline.commentsFailure && <NoticeLine text={t('todo.commentsFailed')}
+                  retry={timeline.commentsFailure.retry ? timeline.retry : undefined} />}
+                {todo && <TodoCommentField id={item.id} onAdded={timeline.retry} />}
+                <ActivityView entries={activity} filter={filter} onFilter={setFilter} models={models}
+                  onOpenFinding={openFinding} userInitials={userInitials} />
+              </BaseTabs.Panel>
+              <BaseTabs.Panel value="messages" className="factory-wi__panel select-text">
+                {agent
+                  ? <AgentMessages key={JSON.stringify([item.project_id, snapshot?.epoch, agent.session_id])} sessionId={agent.session_id}
+                    name={agentTitle(t, agent)} agent={agent} active={visible && tab === 'messages'} openConversation={() => setTab('chat')} />
+                  : <p className="factory-wi-empty">{t('workItemPage.messages.none')}</p>}
+              </BaseTabs.Panel>
+            </div>
           </div>
           <div className="factory-wi__side">
             {/* The document stays mounted on every tab, so an edit in it
@@ -593,12 +645,14 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
                 </div>
                 <div className="factory-wi__cards">
                   {pages.failed && <NoticeLine text={t('workItemPage.findingsFailed')} retry={pages.retry} />}
-                  <WorkItemFindings pages={findings} agents={entry.agents} onOpenFinding={openFinding} />
+                  {findingsPage && <WorkItemFindings key={findingsPage.page_id} page={findingsPage} workItemId={item.id}
+                    ticket={item.sources.find(source => source.provider === 'linear')?.ref} agents={entry.agents}
+                    onOpenFinding={openFinding} refresh={fileRead} />}
                   <PanelCard title={t('workItemPage.cards.properties')} open={propertiesOpen} onOpenChange={setPropertiesOpen}>
                     <WorkItemProperties item={item} projectName={projectName?.(item.project_id)} creator={creator}
                       request={request} onRequestHandled={() => setRequest(null)} />
                   </PanelCard>
-                  <PanelCard title={t('workItemPage.cards.steps')}><StepsCard rows={stepRows(entry)} /></PanelCard>
+                  <PanelCard title={t('workItemPage.cards.stages')}><StagesCard rows={stageCardRows(entry)} /></PanelCard>
                   <PanelCard title={t('workItemPage.cards.cost')}><CostCard summary={cost} /></PanelCard>
                   {tab !== 'activity' && <PanelCard title={t('workItemPage.activity.title')} action={<button type="button" className="factory-panel-card__action"
                     onClick={() => setTab('activity')}>{t('workItemPage.activity.seeAll')}</button>}>

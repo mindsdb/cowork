@@ -6,9 +6,7 @@ interface Props {
   children: ReactNode;
 }
 
-/* The centered column that holds the Start box, on the Welcome tab and the
-   Start work tab alike, so the two screens keep one layout: the heading, then
-   the box, as Main-TryIt-a and C-StartBox-k8a draw it. */
+/* The centered column that holds the Start box: the heading, then the box. */
 export function FactoryStartColumn({ title, children }: Props) {
   return (
     <div className="factory-start-column">

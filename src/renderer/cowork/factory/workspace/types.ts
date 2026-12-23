@@ -3,21 +3,22 @@ import type { LucideProps } from 'lucide-react';
 import type { StatusTone } from '../../components/collection/StatusDot';
 import type { WorkItemTab } from '../../../../shared/factory-workspace';
 
-import type { WorkspacePanes } from './useWorkspacePanes';
+import type { WorkspaceTabs } from './useWorkspaceTabs';
+import type { InboxEntry } from '../inbox/inboxModel';
 import type { OpenOptions, WorkspaceRoute } from './workspaceModel';
 
 /** The side bar rows that open something. Coordinator opens the Chat of a coordinator that waits on the user, else its project's coordinator page. */
-export type FactoryRow = 'inbox' | 'agents' | 'library' | 'coordinator';
+export type FactoryRow = 'inbox' | 'agents' | 'library' | 'coordinator' | 'projects' | 'connectors';
 
-/** A list a row opens in the main pane. */
+/** A list a row opens in the main area. */
 export type FactoryPage = Exclude<FactoryRow, 'coordinator'>;
 
-/** What the main pane shows: Welcome, or one row's view. */
-export type FactoryView = 'welcome' | FactoryPage;
+/** What the main area shows: New work item, or one row's view. */
+export type FactoryView = 'start' | FactoryPage;
 
 /**
  * The views on this build. A view's own ticket adds its entry with one line; a row whose
- * entry is missing shows disabled and opens nothing. A true entry advertises a feature whose content comes from the pane's host.
+ * entry is missing shows disabled and opens nothing. A true entry advertises a feature whose content comes from the workspace host.
  */
 export type FactoryViews = Partial<Record<FactoryPage, ReactElement | true>>;
 
@@ -32,20 +33,22 @@ export interface FactoryCounts {
   coordinatorWaiting?: boolean;
   /** Open asks: the Inbox row's count and the amber dot on Factory in the switch. */
   openAsks?: number | null;
-  /** Running agents: the Agents row's count. */
+  /** Running agents: the Agents row's count, and its cyan dot on the rail. */
   agents?: number | null;
+  /** The running agents in Needs you: the Agents row's amber dot on the rail. */
+  agentsWaiting?: number | null;
 }
 
 export interface FactorySideBarProps {
-  /** The current main-pane view, so its row shows as open. */
+  /** The current workspace view, so its row shows as open. */
   view: FactoryView;
   views: FactoryViews;
   counts?: FactoryCounts;
-  /** Opens a row's view in the main pane. Called only for rows whose view is on the build. */
+  /** Opens a row's view in the main area. Called only for rows whose view is on the build. */
   onOpen: (view: FactoryPage) => void;
   /** Overrides whether a row shows as open, for a view with pages of its own, such as the Inbox's list. */
   rowActive?: Partial<Record<FactoryRow, boolean>>;
-  /** Start work, from the Start box's ticket. Absent: no Start work item. */
+  /** Opens New work item. Absent: no New button. */
   onStartWork?: () => void;
   /** Opens the coordinator's page. Absent: the row is disabled. */
   onOpenCoordinator?: () => void;
@@ -62,20 +65,20 @@ export interface FactoryRailProps extends FactorySideBarProps {
 }
 
 export interface ViewRenderContext {
-  pane: number;
+  tabKey: string;
   /** The view's key, which a page edit marks and saves under. */
   viewKey: string;
   pageOpen?: number;
   visible: boolean;
   active: boolean;
-  /** Opens a view from this one, in this pane, or with `otherPane` in the other. */
+  /** Opens a view from this one, in its owning tab. */
   open: (route: WorkspaceRoute, options?: OpenOptions) => void;
-  /** Back in this pane, or the Inbox when the pane has nothing before. */
+  /** Back in this tab, or the Inbox when this is its first step. */
   back: () => void;
   removePage: (id: string) => void;
-  /** Keeps the tab a work item's page shows on this view's step, in place, so a relaunch opens the page on it. */
+  /** Remembers the work item's selected subview on this history step for relaunch. */
   workItemTab: (tab: WorkItemTab) => void;
-  /** Opens Factory's search, as the pane bar's search field does. Absent when the workspace has no search. */
+  /** Opens Factory's search, from the current view. Absent when the workspace has no search. */
   openSearch?: () => void;
 }
 
@@ -98,7 +101,8 @@ export interface ViewDescription {
 }
 
 export interface FactoryWorkspaceProps {
-  panes: WorkspacePanes;
+  tabs: WorkspaceTabs;
+  getTabEntry?: (id: string) => InboxEntry | undefined;
   renderRoute: (route: WorkspaceRoute, context: ViewRenderContext) => ReactNode;
   describeRoute?: (route: WorkspaceRoute) => ViewDescription | undefined;
   keysActive?: boolean;
@@ -107,7 +111,6 @@ export interface FactoryWorkspaceProps {
   onOpenSearch?: () => void;
   onStartWork?: () => void;
   modeSwitch?: ReactNode;
-  startBox?: ReactNode;
   terminal?: ReactNode;
   /* Whether the workspace's mode panel shows. App keeps the workspace
      mounted, hidden, while another workspace mode is on screen. */

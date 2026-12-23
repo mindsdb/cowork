@@ -104,7 +104,7 @@ function KindRow({ kind, row, projectId, skill, onOpenSkill, onStored, focusHarn
     <SkillCell kind={kind} skill={skill} onOpenSkill={onOpenSkill} />
     <td title={engineHint}>
       {row ? <div className="work-picks-controls" aria-description={engineHint}>
-        <HarnessMenu availability={availability} agent={t('startBox.title')} value={option?.path ?? null} disabled={busy}
+        <HarnessMenu availability={availability} agent={t('agents.start_work', { ns: 'factoryInbox' })} value={option?.path ?? null} disabled={busy}
           focusOnMount={focusHarness} rowLabel={t(option?.label ?? 'harnessMenu.' + (path ?? familyLabel))} onChange={next => {
             if (next !== path) harnessSwitch.change(next);
           }} onOpenChange={harnessSwitch.onOpenChange} />

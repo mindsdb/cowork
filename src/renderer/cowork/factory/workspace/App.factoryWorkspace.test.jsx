@@ -18,6 +18,8 @@ const spies = vi.hoisted(() => ({
   /* The agents main's launch registry holds, as Electron answers them. */
   hostedAgents: [],
   account: null,
+  /* A token refresh still on its way, which each token read waits for. */
+  tokenRefresh: null,
   organization: null,
   readWorkspace: vi.fn(),
   saveWorkspace: vi.fn(),
@@ -85,6 +87,7 @@ vi.mock('../../api', async (importOriginal) => ({
   fetchRecommendedModels: vi.fn(async () => []),
   fetchConnector: vi.fn(async () => ({})),
   fetchSavedConnection: vi.fn(async () => ({})),
+  createProject: vi.fn(async (name) => ({ name })),
   updateSettings: vi.fn(async () => ({})),
   recordTaskVisit: vi.fn(async () => ({})),
 }));
@@ -108,11 +111,11 @@ vi.mock('../../../platform/host', async (importOriginal) => {
       serverDiagnostics: vi.fn(async () => ({})),
       getShellUpdate: vi.fn(async () => null),
     },
-    getAccessToken: vi.fn(async () => spies.account && ('header.' + btoa(JSON.stringify({ sub: spies.account, activate_organization: spies.organization && { id: spies.organization } })) + '.sig')),
+    getAccessToken: vi.fn(async () => (await spies.tokenRefresh, spies.account) && ('header.' + btoa(JSON.stringify({ sub: spies.account, activate_organization: spies.organization && { id: spies.organization } })) + '.sig')),
     factoryLaunch: { ...actual.factoryLaunch, agents: async () => spies.hostedAgents,
       endAgent: spies.endAgent, stopNow: spies.stopNow, stopAllNow: spies.stopAllNow,
       supportsHostedClaude: () => spies.hostedClaude, launch: spies.launch, resumeStopped: spies.resumeStopped },
-    factoryWorkspace: { read: spies.readWorkspace, save: spies.saveWorkspace, captureClose: vi.fn(async () => {}), onClosePane: () => () => {} },
+    factoryWorkspace: { read: spies.readWorkspace, save: spies.saveWorkspace, captureClose: vi.fn(async () => {}), onCloseTab: () => () => {} },
     getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
     isElectron: false,
   };
@@ -182,7 +185,8 @@ vi.mock('../library/FactoryLibrary', async () => {
     },
   };
 });
-vi.mock('../../hooks/useBreakpoint', () => ({
+vi.mock('../../hooks/useBreakpoint', async (importOriginal) => ({
+  ...await importOriginal(),
   useBreakpoint: () => ({ isMobile: false, isNarrow: spies.narrow, paneFloats: false }),
 }));
 vi.mock('../agent/AgentTerminal', () => ({
@@ -241,16 +245,16 @@ async function switchProject(user, name) {
   await user.click(within(sideBarFoot()).getByRole('button', { name: /^Project: / }));
   await user.click(await screen.findByRole('menuitem', { name: new RegExp(`^${name}`) }));
 }
-const welcome = () => screen.queryByRole('heading', { name: 'Start your first work item' });
+const newWorkItem = () => screen.queryByRole('heading', { name: 'New work item' });
 /* The view the workspace shows, by its name. A view kept hidden behind another step has no role. */
 const shownView = (name) => {
   const [view, ...more] = screen.getAllByRole('region', { name }).filter(region => region.classList.contains('factory-workspace__panel'));
   expect(more).toEqual([]);
   return view;
 };
-/* The active pane's breadcrumb, which names its work item or list, then its view. */
+/* The active tab's breadcrumb, which names its work item or list, then its view. */
 const breadcrumb = () => screen.getAllByRole('navigation', { name: 'Where you are' })[0];
-const paneBack = () => within(screen.getAllByRole('group', { name: 'History' })[0]).getByRole('button', { name: 'Back' });
+const tabBack = () => within(screen.getAllByRole('group', { name: 'History' })[0]).getByRole('button', { name: 'Back' });
 // The panel itself, hidden or not: role queries skip a hidden panel.
 const factoryPanel = () => document.querySelector('.factory-workspace');
 const groups = () => within(factoryNav()).getByRole('region', { name: 'Inbox' });
@@ -280,6 +284,7 @@ beforeEach(() => {
   spies.hostedAgents = [];
   window.history.replaceState(null, '', '/');
   spies.account = null;
+  spies.tokenRefresh = null;
   spies.organization = null;
   spies.readWorkspace.mockReset();
   spies.saveWorkspace.mockReset().mockResolvedValue(undefined);
@@ -320,8 +325,9 @@ afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 const holdsFocus = target => document.activeElement === target || document.activeElement === target.closest('[data-work-item-id]');
 
 describe('Factory on the switch', { timeout: 30_000 }, () => {
-  it('restores the last Factory work item when the sidecar becomes available', async () => {
+  it('restores the last Factory work item when the sidecar and hosted coordinator become available', async () => {
     spies.account = 'alice';
+    spies.hostedClaude = true;
     const item = workItem(7, { id: 'saved-item', title: 'Saved work' });
     spies.inboxState = snapshot({ work_items: [item] });
     const layout = workspaceReducer(initialWorkspace(), { type: 'open', route: { kind: 'workItem', id: item.id }, options: {} });
@@ -348,7 +354,7 @@ describe('Factory on the switch', { timeout: 30_000 }, () => {
   });
 
   // A fresh home has no saved Factory window yet.
-  it('opens a fresh home on Cowork, and Factory\'s first open on Welcome with the Start box on General', async () => {
+  it('opens a fresh home on Cowork, and Factory\'s first open on New work item with the Start box on General', async () => {
     spies.account = 'alice';
     let finishRead;
     spies.readWorkspace.mockImplementation(() => new Promise(resolve => { finishRead = resolve; }));
@@ -364,7 +370,7 @@ describe('Factory on the switch', { timeout: 30_000 }, () => {
 
     await userEvent.click(toFactory);
     expect(await screen.findByRole('heading', { name: 'Start in general-id' }, BOOT)).toBeVisible();
-    expect(welcome()).toBeVisible();
+    expect(newWorkItem()).toBeVisible();
     await waitFor(() => expect(spies.saveWorkspace).toHaveBeenCalledWith('alice-store', expect.objectContaining({ mode: 'factory' })));
   });
 
@@ -461,17 +467,17 @@ describe('Factory on the switch', { timeout: 30_000 }, () => {
     expect(screen.queryByRole('button', { name: /^Factory/ })).toBeNull();
   });
 
-  it('opens on Welcome with Factory\'s side bar and no amber dot', async () => {
+  it('opens on New work item with Factory\'s side bar and no amber dot', async () => {
     const user = userEvent.setup();
     render(<App />);
-    expect(welcome()).toBeNull();
+    expect(newWorkItem()).toBeNull();
 
     await user.click(await factorySwitch());
 
-    expect(welcome()).toBeVisible();
-    expect(shownView('Welcome')).toBeVisible();
+    expect(newWorkItem()).toBeVisible();
+    expect(shownView('New work item')).toBeVisible();
     const nav = factoryNav();
-    for (const name of ['Inbox', 'Agents', 'Library', 'Coordinator']) {
+    for (const name of ['Inbox', 'Agents', 'Library', 'Coordinator', 'Projects', 'Connectors']) {
       expect(within(nav).getByRole('button', { name })).not.toHaveAttribute('aria-disabled');
     }
     expect(screen.getByRole('button', { name: 'Back' })).toHaveAttribute('aria-disabled', 'true');
@@ -481,12 +487,13 @@ describe('Factory on the switch', { timeout: 30_000 }, () => {
     expect(settings).toBeVisible();
     expect(within(nav).getByRole('button', { name: 'Coordinator' }).compareDocumentPosition(settings)
       & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // Start work sits above the rows, and the Start box on the Welcome tab.
-    expect(within(nav).getAllByRole('button', { name: /Start work/ })).toHaveLength(1);
+    // New sits above the rows, and the Start box on the page in the first tab.
+    expect(within(nav).getAllByRole('button', { name: /^New work item/ })).toHaveLength(1);
+    expect(within(nav).getByText('New')).toBeVisible();
     expect(screen.getByRole('heading', { name: 'Start in general-id' })).toBeVisible();
-    expect(screen.queryByRole('img', { name: 'Something waits on you' })).toBeNull();
-    // Cowork's own navigation is not on screen in Factory.
-    expect(screen.queryByRole('button', { name: 'Projects' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Factory, something needs you' })).toBeNull();
+    // Cowork's own navigation is not on screen in Factory: these are Factory's rows alone.
+    expect(screen.getAllByRole('button', { name: 'Projects' })).toEqual([within(nav).getByRole('button', { name: 'Projects' })]);
   });
 
   it('keeps a Cowork draft across a switch to Factory and back', async () => {
@@ -523,7 +530,7 @@ describe('Factory on the switch', { timeout: 30_000 }, () => {
     expect(spies.codeUnmounts).toBe(0);
   });
 
-  it('keeps Factory mounted across switches, on the view it was left on', async () => {
+  it('keeps Factory mounted across switches, and opens New work item over the view it was left on', async () => {
     const user = userEvent.setup();
     render(<App />);
     await user.click(await factorySwitch());
@@ -534,6 +541,8 @@ describe('Factory on the switch', { timeout: 30_000 }, () => {
     expect(screen.getByText(/Library project:/)).not.toBeVisible();
     await user.click(await factorySwitch());
 
+    expect(shownView('New work item')).toBeVisible();
+    await user.click(tabBack());
     expect(screen.getByText(/Library project:/)).toBeVisible();
     expect(shownView('Library')).toBeVisible();
   });
@@ -563,7 +572,7 @@ describe('Factory on the switch', { timeout: 30_000 }, () => {
     fireEvent.keyDown(window, { key: 'n', ctrlKey: true });
 
     expect(await screen.findByRole('heading', { name: 'Start in other-id' })).toBeVisible();
-    expect(shownView('Start work')).toBeVisible();
+    expect(shownView('New work item')).toBeVisible();
     expect(screen.getAllByRole('button', { name: /^Factory/ })[0]).toHaveAttribute('aria-pressed', 'true');
     // Cowork's new task would have left the task for Home behind Factory.
     await user.click(await workspace('Cowork'));
@@ -601,7 +610,7 @@ describe('Factory on the switch', { timeout: 30_000 }, () => {
     const view = render(<App />);
     const composer = await openHomeComposer(user);
     await user.click(await factorySwitch());
-    expect(welcome()).toBeVisible();
+    expect(newWorkItem()).toBeVisible();
 
     spies.codeModeEnabled = false;
     view.rerender(<App />);
@@ -621,7 +630,7 @@ describe('Factory on the switch', { timeout: 30_000 }, () => {
 // The amber dot and the Inbox count read the Inbox's open-ask count, the
 // Dock badge's, which App loads while Factory is offered, even unopened.
 describe('the open-ask count', { timeout: 30_000 }, () => {
-  const dotted = () => screen.queryAllByRole('img', { name: 'Something waits on you' });
+  const dotted = () => screen.queryAllByRole('button', { name: 'Factory, something needs you' });
 
   it('shows 1 on Inbox and the dot on Factory in Cowork, Code and Factory', async () => {
     spies.inboxState = fourGroups();
@@ -639,7 +648,7 @@ describe('the open-ask count', { timeout: 30_000 }, () => {
 
     // Folded, Factory's bar draws the icon-only switch, which names the waiting.
     foldSideBar();
-    expect(await screen.findByRole('button', { name: 'Factory, something waits on you' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Factory, something needs you' })).toBeVisible();
   });
 
   it.each([
@@ -720,7 +729,7 @@ describe('the takeover of the interim Factory hooks', { timeout: 30_000 }, () =>
     await user.click(await factorySwitch());
     expect(await within(groups()).findByText('A asks')).toBeVisible();
     expect(within(factoryNav()).getByRole('button', { name: 'Inbox, 1 open ask' })).toHaveTextContent('1');
-    expect(screen.queryAllByRole('img', { name: 'Something waits on you' })).toHaveLength(1);
+    expect(screen.queryAllByRole('button', { name: 'Factory, something needs you' })).toHaveLength(1);
   });
 
   it('names an agent by its kind in search, from the agents the Inbox lists', async () => {
@@ -755,7 +764,7 @@ describe('the takeover of the interim Factory hooks', { timeout: 30_000 }, () =>
     expect(window.location.pathname).toBe('/');
     fireEvent.click(within(list).getByRole('tab', { name: /^Done/ }));
     fireEvent.click(await within(groups()).findByText('B runs'));
-    fireEvent.click(paneBack());
+    fireEvent.click(screen.getByRole('tab', { name: 'Inbox' }));
     expect(within(list).getByRole('tab', { name: /^Done/ })).toHaveAttribute('aria-selected', 'true');
     fireEvent.click(inboxRow());
     expect(within(screen.getByRole('tablist', { name: 'Work items' })).getByRole('tab', { name: /^Open/ })).toHaveAttribute('aria-selected', 'true');
@@ -864,8 +873,8 @@ describe('the takeover of the interim Factory hooks', { timeout: 30_000 }, () =>
       const sidebar = within(groups());
       fireEvent.click(await sidebar.findByText('B runs'));
       fireEvent.click(await sidebar.findByText('A asks'));
-      /* Back returns the pane to B, the work item the keys then act on. */
-      fireEvent.click(paneBack());
+      /* Selecting B's tab returns the keyboard controls to B. */
+      fireEvent.click(screen.getByRole('tab', { name: 'B runs' }));
       await waitFor(() => expect(breadcrumb()).toHaveTextContent(/^B runs$/));
       const pane = within(document.querySelector('[data-factory-key-view]'));
       const dueChip = pane.getByRole('button', { name: 'Due: Set due date' });
@@ -895,7 +904,7 @@ describe('the takeover of the interim Factory hooks', { timeout: 30_000 }, () =>
       await waitFor(() => expect(screen.getByRole('dialog', { name: 'Due date' })).toBeVisible());
       expect(pane.getByTitle('Set priority (P)')).toBeVisible();
       expect(pane.getByTitle('Set due date (D)')).toBeVisible();
-      expect(pane.getByTitle('Rename (F2)')).toBeVisible();
+      expect(pane.getByTitle(/Rename \(F2\)$/)).toBeVisible();
       /* The key's click moves the item at once, and the confirm puts it back as
          it opens, so a list draws the item's row anew: `targetOf` reads it
          each time, and Cancel gives the focus back to the item's row. */
@@ -1070,30 +1079,15 @@ describe('Factory\'s side bar in the window', { timeout: 30_000 }, () => {
     expect(await screen.findByText('Library project: code-project')).toBeVisible();
   });
 
-  it('closes the narrow window\'s drawer when a Factory row opens its view', async () => {
-    spies.narrow = true;
-    const user = userEvent.setup();
-    render(<App />);
-    const hamburger = await screen.findByRole('button', { name: 'Open sidebar' });
-    await user.click(hamburger);
-    await user.click(await factorySwitch());
-    await user.click(hamburger);
-    expect(hamburger).toHaveStyle({ opacity: '0' });
-
-    await user.click(within(factoryNav()).getByRole('button', { name: 'Library' }));
-
-    await waitFor(() => expect(hamburger).toHaveStyle({ opacity: '1' }));
-  });
-
-  it('opens the Library as a step after Welcome, and Back returns to Welcome', async () => {
+  it('opens the Library as a step after New work item, and Back returns there', async () => {
     const user = userEvent.setup();
     render(<App />);
     await user.click(await factorySwitch());
     await user.click(within(factoryNav()).getByRole('button', { name: 'Library' }));
     expect(shownView('Library')).toBeVisible();
-    expect(screen.queryByRole('region', { name: 'Welcome' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'New work item' })).toBeNull();
     await user.keyboard('{Control>}[[{/Control}');
-    expect(shownView('Welcome')).toBeVisible();
+    expect(shownView('New work item')).toBeVisible();
   });
 
   it('keeps a Cowork draft and the Code workspace across 30 seconds in Factory', async () => {
@@ -1111,7 +1105,7 @@ describe('Factory\'s side bar in the window', { timeout: 30_000 }, () => {
     fireEvent.click(factoryButton);
     await act(async () => { vi.advanceTimersByTime(30_000); });
     vi.useRealTimers();
-    expect(welcome()).toBeVisible();
+    expect(newWorkItem()).toBeVisible();
 
     await user.click(await workspace('Cowork'));
     expect(document.querySelector('textarea')).toBe(composer);
@@ -1136,8 +1130,14 @@ describe('Factory\'s side bar in the window', { timeout: 30_000 }, () => {
 
     await user.click(within(groups()).getByRole('button', { name: /A asks/ }));
     await waitFor(() => expect(breadcrumb()).toHaveTextContent(/^A asks$/));
-    await user.click(paneBack());
+    await user.click(within(groups()).getByRole('button', { name: /B runs/ }));
     await waitFor(() => expect(breadcrumb()).toHaveTextContent('B runs›Build'));
+    await user.click(inboxRow());
+    const list = within(await screen.findByTestId('factory-work-items'));
+    await user.click(await list.findByRole('button', { name: 'B runs' }));
+    await waitFor(() => expect(breadcrumb()).toHaveTextContent('B runs›Build'));
+    await user.click(tabBack());
+    expect(breadcrumb()).toHaveTextContent(/^B runs$/);
 
     expect(spies.endAgent).not.toHaveBeenCalled();
     expect(spies.stopNow).not.toHaveBeenCalled();
@@ -1147,13 +1147,13 @@ describe('Factory\'s side bar in the window', { timeout: 30_000 }, () => {
 });
 
 // ENG-4519's Start box, taken over from Cowork's side bar into Factory.
-describe('Start work in Factory', { timeout: 30_000 }, () => {
+describe('New work item in Factory', { timeout: 30_000 }, () => {
   const launched = {
     sessionId: 'session-2', name: 'Start B', flowAgent: 'start_work', workItemId: workItemUuid(2),
     cliVersion: null, model: null, effort: null, ultracode: false, permissionMode: null,
     cwd: '/project', commit: null, running: true, exitCode: null,
   };
-  const startWork = () => within(factoryNav()).getByRole('button', { name: /^Start work/ });
+  const startWork = () => within(factoryNav()).getByRole('button', { name: /^New work item/ });
 
   it.each([
     ['a Cowork task', 'other-id'],
@@ -1178,18 +1178,18 @@ describe('Start work in Factory', { timeout: 30_000 }, () => {
     }
     await user.click(startWork());
     expect(await screen.findByRole('heading', { name: `Start in ${expected}` })).toBeVisible();
-    expect(shownView('Start work')).toBeVisible();
+    expect(shownView('New work item')).toBeVisible();
   });
 
-  it('lays out Start work as Welcome is laid out: one column with the heading, the lead and the box', async () => {
+  it('lays out New work item as one column with the heading and the box', async () => {
     spies.inboxState = fourGroups();
     const user = userEvent.setup();
     render(<App />);
     await user.click(await factorySwitch());
     await user.click(startWork());
     const box = await screen.findByRole('heading', { name: 'Start in general-id' });
-    const panel = shownView('Start work');
-    const title = within(panel).getByRole('heading', { level: 1, name: 'Start work' });
+    const panel = shownView('New work item');
+    const title = within(panel).getByRole('heading', { level: 1, name: 'New work item' });
     const column = title.parentElement;
     expect(column).toHaveClass('factory-start-column');
     /* The heading, then the box, with no lead line between them. */
@@ -1197,7 +1197,7 @@ describe('Start work in Factory', { timeout: 30_000 }, () => {
     expect(within(column).queryByText(/^Say what you want done\./)).toBeNull();
   });
 
-  it('asks the Start box to take the caret each time Start work runs', async () => {
+  it('asks the Start box to take the caret each time New work item opens', async () => {
     spies.inboxState = fourGroups();
     const user = userEvent.setup();
     render(<App />);
@@ -1237,35 +1237,18 @@ describe('Start work in Factory', { timeout: 30_000 }, () => {
     await user.click(await factorySwitch());
     await user.click(startWork());
     await screen.findByRole('heading', { name: 'Start in other-id' });
-    const { onStarted, projects } = spies.startBox.mock.lastCall[0];
+    const { onOpenItem, projects } = spies.startBox.mock.lastCall[0];
     expect(projects.map((project) => project.id)).toEqual(['general-id', 'other-id']);
     spies.hostedAgents = [launched];
-    act(() => onStarted(workItemUuid(2), launched));
+    act(() => onOpenItem(workItemUuid(2)));
     /* The work item's page opens on its Overview, where the new session
        shows beside the document, and Back from it shows the Start box. */
     expect(await screen.findByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByRole('heading', { name: 'Start in other-id' })).toBeNull();
     expect(shownView('B runs')).toBeVisible();
     expect(breadcrumb()).not.toHaveTextContent('›');
-    await user.click(paneBack());
+    await user.click(screen.getByRole('tab', { name: 'New work item' }));
     expect(await screen.findByRole('heading', { name: 'Start in other-id' })).toBeVisible();
-  });
-
-  it('discards a receipt that comes back after the user moved on', async () => {
-    spies.inboxState = fourGroups();
-    const user = userEvent.setup();
-    render(<App />);
-    await user.click(await factorySwitch());
-    await user.click(startWork());
-    await screen.findByRole('heading', { name: 'Start in general-id' });
-    const previousVisit = spies.startBox.mock.lastCall[0];
-    await user.click(inboxRow());
-    await user.click(startWork());
-
-    act(() => previousVisit.onStarted(workItemUuid(2), launched));
-
-    expect(breadcrumb()).toHaveTextContent(/^Start work$/);
-    expect(screen.queryByText('Terminal session-2')).toBeNull();
   });
 });
 
@@ -1288,7 +1271,7 @@ describe('Factory\'s keys', { timeout: 30_000 }, () => {
     })];
     return state;
   };
-  const startWork = () => within(factoryNav()).getByRole('button', { name: /^Start work/ });
+  const startWork = () => within(factoryNav()).getByRole('button', { name: /^New work item/ });
 
   it('opens the Keys sheet from Factory\'s Library and leaves Cowork\'s keys alone', async () => {
     const user = userEvent.setup();
@@ -1343,7 +1326,7 @@ describe('Factory\'s keys', { timeout: 30_000 }, () => {
     expect(shownView('B runs')).toBeVisible();
   });
 
-  it.each(['Start work', "a started work item's Terminal"])('opens Keys from %s, and A focuses the oldest proposal on its work item', async (origin) => {
+  it.each(['New work item', "a started work item's Terminal"])('opens Keys from %s, and A focuses the oldest proposal on its work item', async (origin) => {
     spies.inboxState = withProposal();
     const user = userEvent.setup();
     render(<App />);
@@ -1351,9 +1334,9 @@ describe('Factory\'s keys', { timeout: 30_000 }, () => {
     await within(groups()).findByText('B runs');
     await user.click(startWork());
     await screen.findByRole('heading', { name: /Start in/ });
-    if (origin !== 'Start work') {
+    if (origin !== 'New work item') {
       spies.hostedAgents = [launched];
-      act(() => spies.startBox.mock.lastCall[0].onStarted(workItemUuid(2), launched));
+      act(() => spies.startBox.mock.lastCall[0].onOpenItem(workItemUuid(2)));
       const terminal = await screen.findByRole('tab', { name: 'Terminal' });
       act(() => terminal.focus());
     }
@@ -1380,6 +1363,139 @@ describe('Factory\'s keys', { timeout: 30_000 }, () => {
     expect(fireEvent.keyDown(document.body, { key: '?', shiftKey: true })).toBe(true);
     expect(screen.queryByRole('dialog', { name: 'Keys' })).toBeNull();
     expect(fireEvent.keyDown(document.body, { key: 'a' })).toBe(true);
+  });
+});
+
+describe('entering Factory', { timeout: 30_000 }, () => {
+  const saved = (route) => workspaceReducer(initialWorkspace(), { type: 'open', route, options: {} });
+  const item = workItem(7, { id: 'saved-item', title: 'Saved work' });
+
+  it('holds New work item until the saved tabs load, and leaves the open work item\'s tab behind it', async () => {
+    spies.account = 'alice';
+    spies.inboxState = snapshot({ work_items: [item] });
+    let finishRead;
+    spies.readWorkspace.mockImplementation(() => new Promise(resolve => { finishRead = resolve; }));
+    render(<App />);
+    await waitFor(() => expect(spies.readWorkspace).toHaveBeenCalled());
+    await userEvent.click(await factorySwitch());
+    await act(async () => finishRead({ scope: 'alice-store', layout: { ...saved({ kind: 'workItem', id: item.id }), mode: 'cowork' } }));
+    expect(await screen.findByRole('tab', { name: 'Saved work' })).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByRole('tab', { name: 'New work item' })).toHaveAttribute('aria-selected', 'true');
+    expect(shownView('New work item')).toBeVisible();
+    expect(spies.saveWorkspace.mock.lastCall[1]).toMatchObject({ mode: 'factory', activeTab: 'home' });
+  });
+
+  describe('from a click made before the account identity resolves', () => {
+    const clickThenResolve = async (beforeResolve = async () => {}) => {
+      let finishRefresh;
+      spies.account = 'alice';
+      spies.tokenRefresh = new Promise(resolve => { finishRefresh = resolve; });
+      spies.inboxState = snapshot({ work_items: [item] });
+      spies.readWorkspace.mockResolvedValue({ scope: 'alice-store', layout: { ...saved({ kind: 'workItem', id: item.id }), mode: 'cowork' } });
+      const user = userEvent.setup();
+      render(<App />);
+      await user.click(await factorySwitch());
+      expect(shownView('New work item')).toBeVisible();
+      await beforeResolve(user);
+      expect(spies.readWorkspace).not.toHaveBeenCalled();
+      await act(async () => finishRefresh());
+      return screen.findByRole('tab', { name: 'Saved work', hidden: true });
+    };
+
+    it('keeps New work item in front of the account\'s saved tabs', async () => {
+      const tab = await clickThenResolve();
+      expect(document.documentElement.dataset.workspace).toBe('factory');
+      expect(tab).toHaveAttribute('aria-selected', 'false');
+      expect(shownView('New work item')).toBeVisible();
+    });
+
+    it.each([
+      ['opened another view', async (user) => user.click(within(factoryNav()).getByRole('button', { name: 'Library' })), 'factory'],
+      ['left Factory', async (user) => user.click(await workspace('Cowork')), 'cowork'],
+    ])('leaves the saved place alone once the user %s', async (_name, move, mode) => {
+      const tab = await clickThenResolve(move);
+      expect(document.documentElement.dataset.workspace).toBe(mode);
+      expect(tab).toHaveAttribute('aria-selected', 'true');
+    });
+  });
+
+  it('does nothing on a click on Factory while Factory is on screen', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await factorySwitch());
+    await user.click(within(factoryNav()).getByRole('button', { name: 'Library' }));
+    await user.click(await factorySwitch());
+    expect(shownView('Library')).toBeVisible();
+    expect(breadcrumb()).toHaveTextContent(/^Library$/);
+  });
+
+  it('keeps a notification\'s own place, with no New work item in front', async () => {
+    spies.inboxState = fourGroups();
+    render(<App />);
+    await factorySwitch();
+    await waitFor(() => expect(spies.openNotification).toBeTypeOf('function'));
+    act(() => spies.openNotification({ kind: 'work-item', workItemId: workItemUuid(2) }));
+    expect(await screen.findByRole('heading', { name: 'B runs' })).toBeVisible();
+    expect(document.documentElement.dataset.workspace).toBe('factory');
+    expect(screen.getByRole('tab', { name: 'New work item' })).toHaveAttribute('aria-selected', 'false');
+  });
+
+  it.each([
+    /* A project of its own tells the saved step from the fresh window's. */
+    ['welcome', { projectId: other.id }, 'New work item'], ['projects', {}, 'Projects'], ['connectors', {}, 'Connect Apps and Data'],
+  ])('relaunches into Factory on a saved %s page', async (kind, place, title) => {
+    spies.account = 'alice';
+    const layout = { tabs: [{ key: 'home', history: [{ kind, ...place }], index: 0 }], activeTab: 'home', mode: 'factory' };
+    spies.readWorkspace.mockResolvedValue({ scope: 'alice-store', layout });
+    render(<App />);
+    await waitFor(() => expect(document.documentElement.dataset.workspace).toBe('factory'), BOOT);
+    expect(await waitFor(() => shownView(title))).toBeVisible();
+  });
+});
+
+describe('Factory\'s Projects page', { timeout: 30_000 }, () => {
+  const openProjects = async (user) => {
+    render(<App />);
+    await user.click(await factorySwitch());
+    await user.click(within(factoryNav()).getByRole('button', { name: 'Projects' }));
+    return waitFor(() => shownView('Projects'));
+  };
+  const switcher = (name) => within(sideBarFoot()).findByRole('button', { name: new RegExp(`^Project: ${name}`) });
+
+  it('makes a clicked card\'s project Factory\'s own, and stays on the page', async () => {
+    const user = userEvent.setup();
+    const page = await openProjects(user);
+    expect(await switcher(general.name)).toBeVisible();
+    await user.click(await within(page).findByText(other.name));
+    expect(await switcher(other.name)).toBeVisible();
+    expect(shownView('Projects')).toBeVisible();
+    expect(within(page).getByText(general.name)).toBeVisible();
+    expect(document.documentElement.dataset.workspace).toBe('factory');
+    await user.click(within(factoryNav()).getByRole('button', { name: /^New work item/ }));
+    expect(await screen.findByRole('heading', { name: 'Start in other-id' })).toBeVisible();
+  });
+
+  it('refuses a project the user can\'t run, and keeps Factory\'s project', async () => {
+    const shared = { id: 'shared-id', name: 'handbook', path: '/projects/handbook', shared: true, capabilities: { canRun: false } };
+    spies.fetchProjects.mockResolvedValue([general, other, shared]);
+    const user = userEvent.setup();
+    const page = await openProjects(user);
+    await user.click(await within(page).findByText('handbook'));
+    expect(await switcher(general.name)).toBeVisible();
+    expect(shownView('Projects')).toBeVisible();
+  });
+
+  it('uses a project the user creates there', async () => {
+    const made = { id: 'made-id', name: 'launch', path: '/projects/launch' };
+    const user = userEvent.setup();
+    const page = await openProjects(user);
+    await user.click(within(page).getByRole('button', { name: /new project/i }));
+    const dialog = await screen.findByRole('dialog', { name: /new project/i });
+    spies.fetchProjects.mockResolvedValue([general, other, made]);
+    await user.type(within(dialog).getAllByRole('textbox')[0], 'launch');
+    await user.click(within(dialog).getByRole('button', { name: /^create/i }));
+    expect(await switcher('launch')).toBeVisible();
+    expect(shownView('Projects')).toBeVisible();
   });
 });
 
@@ -1435,24 +1551,7 @@ describe('leaving and coming back to Factory', { timeout: 30_000 }, () => {
     expect(spies.codeNewTask.at(-1)).toBeFalsy();
   });
 
-  it('closes the narrow window\'s drawer when a group row opens its work item', async () => {
-    spies.narrow = true;
-    spies.inboxState = fourGroups();
-    const user = userEvent.setup();
-    render(<App />);
-    const hamburger = await screen.findByRole('button', { name: 'Open sidebar' }, BOOT);
-    await user.click(hamburger);
-    await user.click(await factorySwitch());
-    await user.click(hamburger);
-    expect(hamburger).toHaveStyle({ opacity: '0' });
-
-    await user.click(await within(groups()).findByText('B runs'));
-
-    await waitFor(() => expect(hamburger).toHaveStyle({ opacity: '1' }));
-    expect(await screen.findByRole('heading', { name: 'B runs' })).toBeInTheDocument();
-  });
-
-  it('opens the coordinator\'s page from its row, marks the row while it shows, and Back returns to Welcome', async () => {
+  it('opens the coordinator\'s page from its row, marks the row while it shows, and Back returns to New work item', async () => {
     const user = userEvent.setup();
     render(<App />);
     await user.click(await factorySwitch());
@@ -1471,7 +1570,7 @@ describe('leaving and coming back to Factory', { timeout: 30_000 }, () => {
 
     await user.click(screen.getByRole('button', { name: 'Back' }));
 
-    expect(await waitFor(() => shownView('Welcome'))).toBeVisible();
+    expect(await waitFor(() => shownView('New work item'))).toBeVisible();
     expect(row).not.toHaveAttribute('aria-current');
     expect(row).not.toHaveClass('active');
   });
@@ -1493,7 +1592,7 @@ describe('leaving and coming back to Factory', { timeout: 30_000 }, () => {
     expect(within(sideBarFoot()).getByRole('button', { name: `Project: ${general.name}. 1 ask waits in other projects. Switch project` })).toBeVisible();
 
     await switchProject(user, other.name);
-    await user.click(await within(factoryNav()).findByRole('button', { name: 'Coordinator, waits on you' }));
+    await user.click(await within(factoryNav()).findByRole('button', { name: 'Coordinator, needs you' }));
     const page = await waitFor(() => shownView('Coordinator'));
     expect(within(page).getAllByTitle(other.name)[0]).toBeVisible();
     expect(within(page).getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
@@ -1502,7 +1601,7 @@ describe('leaving and coming back to Factory', { timeout: 30_000 }, () => {
     // The row opens the waiting coordinator's Chat again, though the user left its page on the Terminal.
     await user.click(within(factoryNav()).getByRole('button', { name: /^Agents/ }));
     await waitFor(() => expect(shownView('Agents')).toBeVisible());
-    await user.click(within(factoryNav()).getByRole('button', { name: 'Coordinator, waits on you' }));
+    await user.click(within(factoryNav()).getByRole('button', { name: 'Coordinator, needs you' }));
     const again = await waitFor(() => shownView('Coordinator'));
     expect(within(again).getAllByTitle(other.name)[0]).toBeVisible();
     await waitFor(() => expect(within(again).getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true'));
@@ -1517,7 +1616,7 @@ describe('leaving and coming back to Factory', { timeout: 30_000 }, () => {
     render(<App />);
     await user.click(await factorySwitch());
 
-    const row = await within(factoryNav()).findByRole('button', { name: 'Coordinator, waits on you' });
+    const row = await within(factoryNav()).findByRole('button', { name: 'Coordinator, needs you' });
     expect(row).not.toHaveAttribute('aria-disabled');
     await user.click(row);
 
@@ -1541,11 +1640,11 @@ describe('leaving and coming back to Factory', { timeout: 30_000 }, () => {
     const pane = shownView('Agents');
     // Open counts the working and the idle agent.
     expect(await within(pane).findByRole('tab', { name: /^Open\s*2$/ })).toBeVisible();
-    /* Agents opened twice is two steps in the pane's history, with one view mounted. */
+    /* Agents opened twice is two steps in the tab's history, with one view mounted. */
     expect(document.querySelectorAll('.factory-workspace__panel[aria-label="Agents"]')).toHaveLength(1);
   });
 
-  it('opens the Agents list from the Agents row, on the Inbox\'s snapshot, and keeps it across a switch to Cowork', async () => {
+  it('opens the Agents list from the Agents row, on the Inbox\'s snapshot, and keeps it a step behind New work item across a switch to Cowork', async () => {
     spies.inboxState = fourGroups();
     const user = userEvent.setup();
     render(<App />);
@@ -1553,7 +1652,7 @@ describe('leaving and coming back to Factory', { timeout: 30_000 }, () => {
     await user.click(within(factoryNav()).getByRole('button', { name: /^Agents/ }));
 
     expect(shownView('Agents')).toBeVisible();
-    expect(welcome()).toBeNull();
+    expect(newWorkItem()).toBeNull();
     const panel = shownView('Agents');
     expect(await within(panel).findByRole('tablist', { name: 'Agent views' })).toBeVisible();
     // The list draws the agents the Inbox's snapshot names.
@@ -1561,6 +1660,8 @@ describe('leaving and coming back to Factory', { timeout: 30_000 }, () => {
 
     await user.click(await workspace('Cowork'));
     await user.click(await factorySwitch());
+    expect(shownView('New work item')).toBeVisible();
+    await user.click(tabBack());
     expect(shownView('Agents')).toBeVisible();
   });
 
@@ -1658,10 +1759,14 @@ describe('a notification click', { timeout: 30_000 }, () => {
     expect(await screen.findByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByRole('tab', { name: 'Chat', selected: true })).toBeNull();
     expect(await screen.findByRole('heading', { name: 'B runs' })).toBeVisible();
-    /* The notification opens the stage row's answers, where the proposal shows once, as its full card. */
-    const answers = within(await screen.findByRole('dialog', { name: 'What Build asks' }));
-    expect(await answers.findByRole('heading', { name: 'Review this change' })).toBeVisible();
-    expect(screen.getAllByRole('heading', { name: 'Review this change' })).toHaveLength(1);
+    /* The proposal is not the stage's own question, so its row shows once,
+       in the strip at the top of the left pane where the stage row draws its
+       cards, and the stage row's answers stay closed. */
+    await screen.findByRole('region', { name: 'Stage' });
+    const strip = document.querySelector('.factory-wi__strip');
+    expect(await within(strip).findByRole('group', { name: /Review this change/ })).toBeVisible();
+    expect(screen.getAllByRole('group', { name: /^Next agent Review this change/ })).toHaveLength(1);
+    expect(screen.queryByRole('dialog', { name: 'What Build asks' })).toBeNull();
   });
 
   it('opens Work items from the folded side bar, and unfolds it only for Needs you', async () => {
@@ -1680,26 +1785,6 @@ describe('a notification click', { timeout: 30_000 }, () => {
     const needsYou = await screen.findByRole('list', { name: 'Needs you' });
     expect(needsYou).toHaveTextContent('A asks');
     expect(sidebar).not.toHaveClass('collapsed');
-  });
-
-  it('opens the narrow window\'s drawer only for Needs you', async () => {
-    spies.narrow = true;
-    spies.inboxState = fourGroups();
-    render(<App />);
-    const hamburger = await screen.findByRole('button', { name: 'Open sidebar' });
-    await waitFor(() => expect(spies.openNotification).toBeTypeOf('function'));
-
-    act(() => spies.openNotification({ kind: 'inbox', needsYou: false }));
-    expect(await screen.findByRole('tablist', { name: 'Work items' })).toBeVisible();
-    expect(hamburger).toHaveStyle({ opacity: '1' });
-
-    act(() => spies.openNotification({ kind: 'inbox', needsYou: true }));
-    await waitFor(() => expect(hamburger).toHaveStyle({ opacity: '0' }));
-    expect(await screen.findByRole('list', { name: 'Needs you' })).toHaveTextContent('A asks');
-    const preference = window.localStorage.getItem('cowork.sidebarCollapsed');
-    fireEvent.keyDown(window, { key: 'b', metaKey: true });
-    await waitFor(() => expect(hamburger).toHaveStyle({ opacity: '1' }));
-    expect(window.localStorage.getItem('cowork.sidebarCollapsed')).toBe(preference);
   });
 
   it('keeps an in-view Needs you ask new until the Settings modal uncovers its row', async () => {
@@ -1916,6 +2001,23 @@ describe("the side bar's project switcher", { timeout: 30_000 }, () => {
   };
   const switcherNames = (name) => within(sideBarFoot()).getByRole('button', { name: new RegExp(`^Project: ${name}\\.`) });
 
+  it('keeps New work item in the fixed tab for a project with work and returns to an open item after changing projects', async () => {
+    spies.inboxState = twoProjects();
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await factorySwitch());
+    await switchProject(user, general.name);
+    await within(groups()).findByText('A asks');
+    expect(shownView('New work item')).toBeVisible();
+    await user.click(await within(groups()).findByText('A asks'));
+    await switchProject(user, other.name);
+    await user.click(await within(groups()).findByText('B runs'));
+    await user.click(screen.getByRole('tab', { name: 'A asks' }));
+    await waitFor(() => expect(switcherNames(general.name)).toBeVisible());
+    expect(shownView('A asks')).toBeVisible();
+    expect(screen.getByRole('tab', { name: 'B runs' })).toHaveAttribute('aria-selected', 'false');
+  });
+
   it('moves the Inbox, Agents and Coordinator pages to the picked project together, and names it in the side bar', async () => {
     spies.inboxState = twoProjects();
     const user = userEvent.setup();
@@ -1948,14 +2050,14 @@ describe("the side bar's project switcher", { timeout: 30_000 }, () => {
     await user.click(await factorySwitch());
     await switchProject(user, other.name);
     await waitFor(() => expect(within(factoryNav()).getByRole('button', { name: 'Inbox' })).not.toHaveTextContent(/\d/));
-    expect(screen.queryAllByRole('img', { name: 'Something waits on you' })).toHaveLength(1);
+    expect(screen.queryAllByRole('button', { name: 'Factory, something needs you' })).toHaveLength(1);
     expect(within(sideBarFoot()).getByRole('button', { name: `Project: ${other.name}. 1 ask waits in other projects. Switch project` })).toBeVisible();
     await switchProject(user, general.name);
     expect(await within(factoryNav()).findByRole('button', { name: 'Inbox, 1 open ask' })).toBeVisible();
     await switchProject(user, other.name);
     // Folded, the icon-only switch still names the wait in the other project.
     foldSideBar();
-    expect(await screen.findByRole('button', { name: 'Factory, something waits on you' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Factory, something needs you' })).toBeVisible();
   });
 
   it("gives way to the Inbox when the work item on screen belongs to the project the user leaves", async () => {
@@ -2009,18 +2111,18 @@ describe('the coordinator on entering Factory', { timeout: 30_000 }, () => {
   });
   const settled = () => act(() => new Promise(resolve => { setTimeout(resolve, 0); }));
 
-  it('opens the Coordinator page and starts its coordinator once on a click into Factory, and nothing more on focus', async () => {
+  it('starts the project\'s coordinator once on a click into Factory, stays on New work item, and starts nothing more on focus', async () => {
     const user = userEvent.setup();
     render(<App />);
     await user.click(await factorySwitch());
     await waitFor(() => expect(spies.launch).toHaveBeenCalledOnce());
     expect(spies.startCoordinator).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ project_id: general.id }));
     expect(spies.launch).toHaveBeenCalledWith('coord-ask', undefined, { checkContext: { projectId: general.id, flowAgent: 'coordinator' } });
-    expect(await waitFor(() => shownView('Coordinator'))).toBeVisible();
-    expect(welcome()).toBeNull();
     fireEvent.focus(window);
     await settled();
     expect(spies.startCoordinator).toHaveBeenCalledOnce();
+    expect(shownView('New work item')).toBeVisible();
+    expect(screen.queryByRole('region', { name: 'Coordinator' })).toBeNull();
   });
 
   it('does the same on a launch straight into Factory, once its window is restored', async () => {
@@ -2033,7 +2135,9 @@ describe('the coordinator on entering Factory', { timeout: 30_000 }, () => {
     expect(spies.startCoordinator).not.toHaveBeenCalled();
     await act(async () => finishRead({ scope: 'alice-store', layout: { ...initialWorkspace(), mode: 'factory' } }));
     await waitFor(() => expect(spies.startCoordinator).toHaveBeenCalledOnce());
-    expect(await waitFor(() => shownView('Coordinator'))).toBeVisible();
+    await settled();
+    expect(shownView('New work item')).toBeVisible();
+    expect(screen.queryByRole('region', { name: 'Coordinator' })).toBeNull();
   });
 
   it("brings nothing more when the user opens another project's work item", async () => {
@@ -2050,7 +2154,7 @@ describe('the coordinator on entering Factory', { timeout: 30_000 }, () => {
     expect(spies.startCoordinator).toHaveBeenCalledOnce();
   });
 
-  it('opens Welcome and brings nothing in a shell that runs no Claude Code tab', async () => {
+  it('opens New work item and brings nothing in a shell that runs no Claude Code tab', async () => {
     spies.hostedClaude = false;
     const user = userEvent.setup();
     render(<App />);

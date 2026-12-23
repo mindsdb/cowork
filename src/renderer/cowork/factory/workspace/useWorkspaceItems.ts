@@ -2,18 +2,18 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { FactoryAgentInfo } from '../../../../shared/factory-launch';
 import { factoryLaunch } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
-import { useRestoredPanes } from './useRestoredPanes';
+import { useRestoredTabs } from './useRestoredTabs';
 import { onFactoryAgentPageSelection } from '../agent/agentPage';
 import { agentTitle } from '../agents/agentsLabels';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
-import { agentTone } from '../inbox/WorkItemAgents';
+import { agentWork, workTone } from '../inbox/stageState';
 import { pageGroup } from '../library/pages';
 import { LIBRARY_KIND_ICONS } from '../parts/kindIcons';
 import { FACTORY_ROW_GLYPHS } from './FactorySideBar';
 import { WorkItemGlyph } from '../parts/glyphs';
 import type { ViewDescription } from './types';
 import { activeView, routeKey, type WorkspaceRoute } from './workspaceModel';
-import type { WorkspacePanes } from './useWorkspacePanes';
+import type { WorkspaceTabs } from './useWorkspaceTabs';
 
 /* A Codex tab's trust step shows only in its Terminal, so its view opens
    there. Every other launch opens on Chat. */
@@ -21,60 +21,63 @@ function opensOnTerminal(agent: FactoryAgentInfo): boolean {
   return agent.harness === 'codex_tab' && agent.trustStep === true;
 }
 
-export function useWorkspaceItems(scope: string, panes: WorkspacePanes, inbox: FactoryInbox, restoredPanes: number | null, active: boolean,
+export function useWorkspaceItems(scope: string, tabs: WorkspaceTabs, inbox: FactoryInbox, restoredTabs: readonly string[] | null, active: boolean,
   enabled: boolean, bringToFront: () => void) {
   const { t } = useTranslation('factory');
-  const restored = useRestoredPanes(scope, panes, inbox, restoredPanes, active, enabled);
+  const restored = useRestoredTabs(scope, tabs, inbox, restoredTabs, active, enabled);
   const [items, setItems] = useState(() => ({ scope, receipts: new Map<string, FactoryAgentInfo>() }));
   if (scope !== items.scope) setItems({ scope, receipts: new Map() });
-  const { open } = panes;
-  const shownView = activeView(panes.layout);
+  const { open } = tabs;
+  const shownView = activeView(tabs.layout);
   const visit = useMemo(() => ({ scope, active, key: routeKey(shownView), route: shownView }), [scope, active, shownView]);
   const current = useRef(visit);
   useLayoutEffect(() => { current.current = visit; }, [visit]);
   function remember(agent: FactoryAgentInfo) {
     setItems(previous => previous.scope === scope ? { ...previous, receipts: new Map(previous.receipts).set(agent.sessionId, agent) } : previous);
   }
-  const live = useRef({ openAgent, remember });
-  function openAgent(id: string, terminalOnly: boolean) {
+  const openedAgent = shownView.kind === 'agent' ? shownView.id : undefined;
+  const coordinatorVisible = shownView.kind === 'coordinator' || Boolean(openedAgent &&
+    (items.receipts.get(openedAgent)?.flowAgent ?? inbox.load.snapshot?.sessions.find(row => row.session_id === openedAgent)?.flow_agent) === 'coordinator');
+  const live = useRef({ openAgent, remember, coordinatorVisible });
+  function openAgent(id: string, terminalOnly: boolean, workItemId?: string | null) {
     bringToFront();
-    open({ kind: 'agent', id, ...(terminalOnly && { section: 'terminal' as const }) });
+    open({ kind: 'agent', id, ...(workItemId && { workItemId }), ...(terminalOnly && { section: 'terminal' as const }) });
   }
-  useLayoutEffect(() => { live.current = { openAgent, remember }; });
+  useLayoutEffect(() => { live.current = { openAgent, remember, coordinatorVisible }; });
   useEffect(() => {
     if (!enabled) return;
     const unselect = onFactoryAgentPageSelection((target, terminalOnly = false) => {
       if (!target) return;
       if (typeof target !== 'string') live.current.remember(target);
-      live.current.openAgent(typeof target === 'string' ? target : target.sessionId, terminalOnly);
+      live.current.openAgent(typeof target === 'string' ? target : target.sessionId, terminalOnly, typeof target === 'string' ? undefined : target.workItemId);
     });
     const unsubscribe = factoryLaunch.onOpened(agent => {
       /* Work-item launches navigate through the initiating card's receipt. */
       if (agent.workItemId) return;
       live.current.remember(agent);
-      /* On a Library page, a coordinator starts or resumes for a send to it
-         (bringCoordinatorForSend). The user stays on the page they sent
-         from, whose Sent row says where the send waits. */
-      if (agent.flowAgent === 'coordinator' && current.current.route.kind === 'page') return;
+      /* The coordinator can start in the background on entry or for a Library
+         send. Its broadcast must keep the user's destination. Only the
+         coordinator's own view presents its terminal. */
+      if (agent.flowAgent === 'coordinator' && !live.current.coordinatorVisible) return;
       live.current.openAgent(agent.sessionId, opensOnTerminal(agent));
     });
     return () => { unselect(); unsubscribe(); };
   }, [enabled, scope]);
-  /* A start opens in its view's pane while the view still shows. From the
-     Start box, Welcome or the Inbox list, it opens its work item's page, on
-     Overview, where the new session shows beside the document. On the work
-     item's own page, the page stays on the tab the user is on, and its
-     session window takes the new session. From an agent's own page, the new
-     agent's page opens in its place. */
+  /* A start navigates while its source view still shows. From the Inbox
+     list, it opens its work item's page, on Overview, where the new session
+     shows beside the document. On the work item's own
+     page, the page stays on the tab the user is on, and its session window
+     takes the new session. From an agent's own page, the new agent's page
+     opens in its place. */
   function started(sourceKey: string, id: string, agent: FactoryAgentInfo) {
     if (!active || current.current !== visit || visit.key !== sourceKey || id !== agent.workItemId) return;
     remember(agent);
     const kind = visit.route.kind;
-    if (kind === 'start' || kind === 'welcome' || kind === 'inbox') {
+    if (kind === 'inbox') {
       if (!inbox.latest.some(entry => entry.item.id === id)) inbox.load.retry();
       open({ kind: 'workItem', id });
     } else if (kind === 'agent') {
-      open({ kind: 'agent', id: agent.sessionId, ...(opensOnTerminal(agent) && { section: 'terminal' as const }) });
+      open({ kind: 'agent', id: agent.sessionId, workItemId: id, ...(opensOnTerminal(agent) && { section: 'terminal' as const }) });
     }
   }
   function workItemOf(id: string | undefined) {
@@ -86,13 +89,15 @@ export function useWorkspaceItems(scope: string, panes: WorkspacePanes, inbox: F
       case 'workItem':
         return { title: workItemOf(route.id)?.title ?? restored.title(route) ?? route.title, workItem: workItemOf(route.id), icon: WorkItemGlyph };
       case 'agent': {
-        const row = inbox.load.snapshot?.sessions.find(agent => agent.session_id === route.id);
+        const { snapshot } = inbox.load;
+        const row = snapshot?.sessions.find(agent => agent.session_id === route.id);
+        const tone = row && workTone(agentWork(row, snapshot?.work_items.find(item => item.id === row.work_item_id) ?? null, snapshot?.open_asks ?? []), row);
         const receipt = route.id ? items.receipts.get(route.id) : undefined;
         const agent = row ?? (receipt ? { name: receipt.name ?? '', flow_agent: receipt.flowAgent } : null);
         const name = agent ? agentTitle(t, agent) : restored.title(route) ?? route.title;
-        if (agent?.flow_agent === 'coordinator') return { title: t('workspace.coordinator'), row: 'agents', agentId: route.id, tone: row && agentTone(row) };
-        const workItem = workItemOf(row?.work_item_id ?? receipt?.workItemId ?? undefined);
-        return { title: name, tone: row && agentTone(row), agentId: route.id, ...(workItem ? { workItem } : { row: 'agents' }) };
+        if (agent?.flow_agent === 'coordinator') return { title: t('workspace.coordinator'), row: 'agents', agentId: route.id, tone };
+        const workItem = workItemOf(row?.work_item_id ?? receipt?.workItemId ?? route.workItemId);
+        return { title: name, tone, agentId: route.id, ...(workItem ? { workItem } : { row: 'agents' }) };
       }
       case 'page': {
         const page = restored.page(route);
@@ -106,6 +111,8 @@ export function useWorkspaceItems(scope: string, panes: WorkspacePanes, inbox: F
       }
       case 'library':
         return { row: 'library', icon: FACTORY_ROW_GLYPHS.library };
+      case 'projects': case 'connectors':
+        return { row: route.kind, icon: FACTORY_ROW_GLYPHS[route.kind] };
       case 'agents':
         return { row: 'agents' };
       case 'coordinator':
@@ -116,5 +123,5 @@ export function useWorkspaceItems(scope: string, panes: WorkspacePanes, inbox: F
         return { title: route.title };
     }
   }
-  return { started, report: restored.report, describe, receipts: items.receipts };
+  return { started, report: restored.report, describe, receipts: items.receipts, reports: restored.reports };
 }

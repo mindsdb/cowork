@@ -5,8 +5,8 @@
 // and marks the row's notices read. State and
 // polling live in useNotices; this only draws them.
 //
-// The bell stays while the server has notices, read or not, so the history is
-// one click away; the badge shows only while something is unread. Arrow keys
+// The bell shows whenever the server offers notices, even with none yet, so
+// the history is one click away; the badge shows only while something is unread. Arrow keys
 // move between the panel's buttons.
 //
 // `useNoticeMenuItems` gives the same groups as plain menu rows, for the
@@ -31,9 +31,9 @@ const UNREAD_DOT = <span className="inline-block w-[6px] h-[6px] rounded-full bg
 const NO_DOT = <span className="inline-block w-[6px]" aria-hidden="true" />;
 
 const SECTION_LOOK = {
-  needs: { icon: MessageCircleQuestion, tile: 'bg-warning-bg text-warning', action: 'answer' },
-  problems: { icon: CircleAlert, tile: 'bg-danger-bg text-danger', action: 'viewRuns' },
-  finished: { icon: CircleCheck, tile: 'bg-success-bg text-success', action: 'open' },
+  needs: { icon: MessageCircleQuestion, tile: 'bg-warning-bg text-warning' },
+  problems: { icon: CircleAlert, tile: 'bg-danger-bg text-danger' },
+  finished: { icon: CircleCheck, tile: 'bg-success-bg text-success' },
 };
 
 export { badgeText };
@@ -50,7 +50,7 @@ function groupWords(group, t) {
 
 function Status({ listStatus, t }) {
   if (listStatus === 'failed') {
-    return <p className="m-0 px-4 py-5 text-[12.5px] text-ink-3">{t('notices.loadFailed')}</p>;
+    return <p className="m-0 px-4 py-5 text-sm text-ink-3">{t('notices.loadFailed')}</p>;
   }
   if (listStatus === 'ready') {
     return (
@@ -72,18 +72,18 @@ function NoticeRow({ group, section, onOpen, t }) {
   const age = relativeAge(group.notice.createdAt);
   const textId = `notice-row-${group.key}`;
   return (
-    <li className={`flex items-start gap-[10px] px-4 py-[10px] ${group.recovered ? 'opacity-60' : ''}`}>
+    <li className={`flex items-start gap-2.5 px-4 py-2.5 ${group.recovered ? 'opacity-60' : ''}`}>
       <span className="shrink-0 flex mt-[11px]">{group.unread > 0 ? UNREAD_DOT : NO_DOT}</span>
-      <span className={`shrink-0 inline-flex items-center justify-center w-[28px] h-[28px] rounded-[8px] ${look.tile}`} aria-hidden="true">
+      <span className={`shrink-0 inline-flex items-center justify-center w-[28px] h-[28px] rounded-lg ${look.tile}`} aria-hidden="true">
         <Icon of={look.icon} size={16} />
       </span>
-      <span id={textId} className="flex-1 min-w-0 flex flex-col gap-[2px]">
-        <span className={`text-[13px] leading-snug [overflow-wrap:anywhere] ${group.unread > 0 ? 'text-ink' : 'text-ink-2'}`}>
+      <span id={textId} className="flex-1 min-w-0 flex flex-col gap-0.5">
+        <span className={`text-13 leading-snug [overflow-wrap:anywhere] ${group.unread > 0 ? 'text-ink' : 'text-ink-2'}`}>
           {group.unread > 0 && <span className="sr-only">{t('notices.unread')} </span>}
           <span className="font-semibold">{name}</span>
           {phrase && ` ${phrase}`}
         </span>
-        <span className="text-[11.5px] text-ink-4">
+        <span className="text-sm text-ink-4">
           {group.recovered ? `${t('notices.recovered')} · ${age}` : age}
         </span>
       </span>
@@ -95,16 +95,21 @@ function NoticeRow({ group, section, onOpen, t }) {
         aria-describedby={textId}
         onClick={() => onOpen(group)}
       >
-        {t(`notices.action.${look.action}`)}
+        {t(`notices.action.${openFor(section, group).action}`)}
       </Button>
     </li>
   );
 }
 
-// A problem row opens its schedule's run history; anything else, or a
-// problem without a schedule, opens what the notice points at.
-function viewFor(section, group) {
-  return section === 'problems' && group.notice.target?.scheduleId ? { view: 'schedule' } : undefined;
+// What a row's action opens, and the label saying so. A problem row opens its
+// schedule's run history; anything else, or a problem without a schedule,
+// opens what the notice points at, so it must not promise runs.
+function openFor(section, group) {
+  if (section === 'needs') return { action: 'answer' };
+  if (section === 'problems' && group.notice.target?.scheduleId) {
+    return { action: 'viewRuns', view: { view: 'schedule' } };
+  }
+  return { action: 'open' };
 }
 
 // Up and Down step through the panel's buttons, wrapping at the ends.
@@ -136,22 +141,22 @@ export function useNoticeMenuItems({
         id: group.key,
         icon: group.unread > 0 ? UNREAD_DOT : NO_DOT,
         label: (
-          <span className={`flex flex-col min-w-0 max-w-[250px] gap-[2px] ${group.recovered ? 'opacity-60' : ''}`}>
+          <span className={`flex flex-col min-w-0 max-w-[250px] gap-0.5 ${group.recovered ? 'opacity-60' : ''}`}>
             <span className={`whitespace-normal leading-snug ${group.unread > 0 ? 'text-ink' : 'text-ink-3'}`}>
               {group.unread > 0 && <span className="sr-only">{t('notices.unread')} </span>}
               <span className="font-semibold">{name}</span>
               {phrase && ` ${phrase}`}
             </span>
-            <span className="text-[11.5px] text-ink-4">{relativeAge(group.notice.createdAt)}</span>
+            <span className="text-sm text-ink-4">{relativeAge(group.notice.createdAt)}</span>
           </span>
         ),
-        onClick: () => openNotice?.(group.notice, group.notices, viewFor(section, group)),
+        onClick: () => openNotice?.(group.notice, group.notices, openFor(section, group).view),
       };
     }),
   ]);
 
   const items = [
-    { heading: <span className="text-[12px] font-semibold text-ink-3">{t('notices.title')}</span> },
+    { heading: <span className="text-sm font-semibold text-ink-3">{t('notices.title')}</span> },
     ...(body.length > 0 ? body : [{ heading: <Status listStatus={listStatus} t={t} /> }]),
   ];
   if (body.length > 0) {
@@ -214,8 +219,8 @@ export default function NoticeBell({
             style={{ width: 'min(400px, 92vw)', maxHeight: 'min(560px, var(--available-height, 560px))' }}
             onKeyDown={moveFocus}
           >
-            <div className="flex items-center justify-between gap-2 py-[10px] px-4 border-b border-t-0 border-x-0 border-solid border-line">
-              <Popover.Title className="m-0 text-[14px] font-semibold text-ink">{t('notices.title')}</Popover.Title>
+            <div className="flex items-center justify-between gap-2 py-2.5 px-4 border-b border-t-0 border-x-0 border-solid border-line">
+              <Popover.Title className="m-0 text-base font-semibold text-ink">{t('notices.title')}</Popover.Title>
               <Button size="xs" variant="subtle" disabled={unreadCount === 0} onClick={() => markAllRead?.()}>
                 {t('notices.markAllRead')}
               </Button>
@@ -236,7 +241,7 @@ export default function NoticeBell({
                         t={t}
                         onOpen={(g) => {
                           setOpen(false);
-                          openNotice?.(g.notice, g.notices, viewFor(section, g));
+                          openNotice?.(g.notice, g.notices, openFor(section, g).view);
                         }}
                       />
                     ))}

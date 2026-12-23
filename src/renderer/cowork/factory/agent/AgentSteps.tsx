@@ -4,7 +4,7 @@
  * The row shows the steps its page passes, in their order, whatever they
  * are: a done step carries a check, and the current one the warning mark.
  * The Sign-off step shows its sign-off's state. While a sign-off ask of
- * the agent waits, the step is a button that reads "Sign-off Waiting on
+ * the agent waits, the step is a button that reads "Sign-off Needs
  * you" and opens that ask's card: it reveals the card and focuses it, and
  * answers nothing. Once the user signed the agent off, the step is a done
  * step that reads "Signed off" with the answer's time today, its weekday
@@ -18,7 +18,8 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Check, ChevronRight } from 'lucide-react';
-import type { WorkItemEvent } from '../../../../shared/factory-contract';
+import { answeredSkillStops, declaredLabel } from '../agentSteps';
+import type { StageStepDefinition, WorkItemEvent } from '../../../../shared/factory-contract';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import { focusAsk, focusAskOnceMounted } from '../asks/focusAsk';
 import type { FactoryAsk } from '../asks/types';
@@ -27,6 +28,7 @@ import { dateTitle, dayLabel } from '../inbox/inboxLabels';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import { useNow } from '../inbox/useNow';
 import { useWorkItemHistory } from '../inbox/useWorkItemHistory';
+import { workWordKey } from '../inbox/stageState';
 import { signedOffAt } from '../inbox/workItemControlView';
 import type { WorkItem } from '../workItems';
 
@@ -38,6 +40,8 @@ export interface AgentSignOff {
   openAsks: readonly Pick<FactoryAsk, 'session_id' | 'state' | 'kind'>[];
   /* The agent's open sign-off ask, whose card the page shows, or undefined. */
   waitingAsk: FactoryAsk | undefined;
+  waitingStep?: FactoryAsk;
+  approvedStops?: ReadonlyMap<string, string | null>;
   /* When the user signed the agent off (signedOffAt), or null. */
   signedOffAt: string | null;
 }
@@ -61,7 +65,13 @@ export function useAgentSignOff({ sessionId, item, load, asks }: {
   const openAsks = useMemo(() => [...asks, ...(snapshotAsks ?? [])], [asks, snapshotAsks]);
   const waitingAsk = item ? asks.find(ask => ask.state === 'open' && ask.kind === 'sign_off' && ask.session_id === sessionId
     && ask.work_item_id === item.id && ask.project_id === item.project_id) : undefined;
-  return { events: history.events, openAsks, waitingAsk, signedOffAt: item ? signedOffAt(history.events, sessionId) : null };
+  const epoch = load.snapshot?.epoch;
+  const approvedStops = useMemo(() => answeredSkillStops(history.events, sessionId,
+    asks.filter(ask => ask.work_item_id === item?.id && ask.project_id === item?.project_id && ask.storeEpoch === epoch)),
+  [history.events, sessionId, asks, item?.id, item?.project_id, epoch]);
+  const waitingStep = item ? asks.find(ask => ask.state === 'open' && ask.kind === 'skill_stop' && ask.session_id === sessionId
+    && ask.work_item_id === item.id && ask.project_id === item.project_id && !approvedStops.has(ask.skill_step_id ?? '')) : undefined;
+  return { events: history.events, openAsks, waitingAsk, waitingStep, approvedStops, signedOffAt: item ? signedOffAt(history.events, sessionId) : null };
 }
 
 /* The open ask a click on the Sign-off step focuses: a new request per
@@ -70,18 +80,18 @@ interface FocusRequest {
   ask: FactoryAsk;
 }
 
-export function AgentSteps({ steps, current, signOff, onOpenAsk }: {
+export function AgentSteps({ steps, definitions, current, signOff, onOpenAsk }: {
   /* The agent's steps, in their order. */
   steps: readonly string[];
+  definitions?: readonly StageStepDefinition[];
   /* The step the agent is at, or null when the page marks none. */
   current: string | null;
-  signOff: Pick<AgentSignOff, 'waitingAsk' | 'signedOffAt'>;
+  signOff: Pick<AgentSignOff, 'waitingAsk' | 'signedOffAt' | 'waitingStep' | 'approvedStops'>;
   /* Reveals the ask's card, showing the section that holds it. */
   onOpenAsk: (ask: FactoryAsk) => void;
 }) {
   const { t } = useTranslation('factory');
   const { t: translateInbox } = useTranslation('factoryInbox');
-  const { t: translateAgents } = useTranslation('factoryAgents');
   const list = useRef<HTMLOListElement>(null);
   const [focusing, setFocusing] = useState<FocusRequest | null>(null);
   /* The card may mount only after the section it sits in shows, as an
@@ -103,13 +113,15 @@ export function AgentSteps({ steps, current, signOff, onOpenAsk }: {
   const locale = currentLocale();
 
   function step(name: string, index: number) {
-    if (name === 'sign_off' && waitingAsk) {
-      return <button type="button" className="factory-agent-tab__step" data-waiting aria-label={t('agent.signOffStep.open')}
+    const label = declaredLabel(definitions, name) ?? translateInbox('steps.' + name);
+    const pending = name === 'sign_off' ? waitingAsk : signOff.waitingStep?.skill_step_id === name ? signOff.waitingStep : undefined;
+    if (pending) {
+      return <button type="button" className="factory-agent-tab__step" data-waiting aria-label={name === 'sign_off' ? t('agent.signOffStep.open') : translateInbox('stageRow.openAsk', { step: label })}
         onClick={() => {
-          onOpenAsk(waitingAsk);
-          setFocusing({ ask: waitingAsk });
+          onOpenAsk(pending);
+          setFocusing({ ask: pending });
         }}>
-        <b>{t('asks.kinds.sign_off')}</b>{translateAgents('state.needs_you')}<ChevronRight aria-hidden size={12} />
+        <b>{label}</b>{translateInbox(workWordKey('needs_you'))}<ChevronRight aria-hidden size={12} />
       </button>;
     }
     if (name === 'sign_off' && signedAt) {
@@ -118,14 +130,14 @@ export function AgentSteps({ steps, current, signOff, onOpenAsk }: {
         <Check aria-hidden size={12} />{t('agent.signOffStep.signedOff', { time: dayLabel(signedAt, now, locale) })}
       </span>;
     }
-    const complete = index < doneBefore;
+    const complete = index < doneBefore || signOff.approvedStops?.has(name) === true;
     return <span className="factory-agent-tab__step" data-complete={complete || undefined}>
-      {complete && <Check aria-hidden size={12} />}{translateInbox('steps.' + name)}
+      {complete && <Check aria-hidden size={12} />}{label}
     </span>;
   }
 
   return <ol ref={list} className="factory-agent-tab__steps">{steps.map((name, index) =>
-    <li key={name} aria-current={name === current ? 'step' : undefined}>
+    <li key={name} aria-current={name === current && !signOff.approvedStops?.has(name) ? 'step' : undefined}>
       {index > 0 && <ArrowRight aria-hidden size={12} />}
       {step(name, index)}
     </li>)}</ol>;

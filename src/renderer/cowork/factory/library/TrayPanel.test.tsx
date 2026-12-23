@@ -1373,14 +1373,33 @@ describe('the page’s writer', () => {
     expect(trayCard()).not.toHaveTextContent('build-1');
   });
 
-  it('turns Send and Cmd+Enter off for a page with no writer, and says why', async () => {
-    sidecar({ notes: [RUNS], writer: null });
-    const view = await show({ summary: { ...SUMMARY, writer_session_id: null, writer_flow_agent: null } });
+  it.each(['note', 'findings'] as const)('turns Send and Cmd+Enter off for a user-added %s page with no writer, and says why', async kind => {
+    const summary = { ...SUMMARY, kind, writer_session_id: null, writer_flow_agent: null };
+    sidecar({ pages: { pg: detail(summary) }, notes: [RUNS], writer: null });
+    const view = await show({ summary });
     const panel = await openTray();
     expect(panel.getByText('No agent wrote this page. You added it, so notes go to the coordinator.')).toBeInTheDocument();
     expect(panel.getByRole('button', { name: /^Send/ })).toBeDisabled();
     await sendFromReader(view.container);
     expect(traySend).not.toHaveBeenCalled();
+  });
+
+  it('keeps a seeded findings document unattributed and addresses notes to its first contributor', async () => {
+    const summary = { ...SUMMARY, writer_session_id: null, writer_flow_agent: null, head_version: 1 };
+    const seeded = { ...detail(summary, 1, '## Findings\n'), is_findings_document: true };
+    const store = sidecar({ pages: { pg: seeded }, writer: null });
+    const view = await show({ summary, opened: seeded });
+    const panel = await openTray();
+    expect(await panel.findByText('No notes yet.')).toBeVisible();
+    expect(panel.queryByText(/You added it/)).toBeNull();
+
+    store.writer = START_WORK;
+    const contributed = { ...seeded, version: 2, head_version: 2, body_markdown: BODY };
+    store.notes = [note('n1', anchor('runs passed', 3, { version: 2 }))];
+    store.pages.pg = contributed;
+    view.again({ summary: contributed, opened: contributed, changed: 1 });
+    expect(await panel.findByRole('button', { name: 'Send to Build' })).toBeEnabled();
+    expect(panel.queryByText(/You added it/)).toBeNull();
   });
 
   it('preserves the byline when the recorded writer no longer has a launch', async () => {
@@ -1507,7 +1526,7 @@ describe('the page’s writer', () => {
     fireEvent.click(panel.getByText('Recipient', { selector: 'summary' }));
     expect(panel.getByRole('radio', { name: /The agent on Fix the flaky login test/ })).toBeChecked();
     fireEvent.click(panel.getByRole('radio', { name: /^Coordinator/ }));
-    fireEvent.click(panel.getByRole('radio', { name: 'Start new work from these notes' }));
+    fireEvent.click(panel.getByRole('radio', { name: 'New work item from these notes' }));
     fireEvent.change(panel.getByRole('textbox', { name: 'Add a summary (optional)' }), { target: { value: 'Check the race' } });
     await sendFromReader(view.container);
     expect(traySend).toHaveBeenCalledWith(expect.objectContaining({ to: 'coordinator', intent: 'start_line', summary: 'Check the race' }));
@@ -1528,7 +1547,7 @@ describe('the page’s writer', () => {
     const intents = within(panel.getByRole('radiogroup', { name: 'What to ask' }));
     act(() => intents.getByRole('radio', { name: 'Discuss' }).focus());
     await user.keyboard('{ArrowRight}');
-    expect(intents.getByRole('radio', { name: 'Start new work from these notes' })).toBeChecked();
+    expect(intents.getByRole('radio', { name: 'New work item from these notes' })).toBeChecked();
     await sendFromReader(view.container);
     expect(traySend).toHaveBeenCalledWith(expect.objectContaining({ to: 'coordinator', intent: 'start_line' }));
   });
@@ -1694,7 +1713,7 @@ describe('the page’s writer', () => {
     expect(choices).toHaveLength(4);
     for (const choice of choices) expect(choice).toHaveAttribute('aria-disabled', 'true');
     await user.click(panel.getByRole('radio', { name: /^Coordinator/ }));
-    await user.click(panel.getByRole('radio', { name: 'Start new work from these notes' }));
+    await user.click(panel.getByRole('radio', { name: 'New work item from these notes' }));
     expect(panel.getByRole('radio', { name: /^Build/ })).toBeChecked();
     expect(panel.getByRole('radio', { name: 'Discuss' })).toBeChecked();
     await act(async () => finish({ kind: 'failed', failure: 'page_check_failed' }));
@@ -1724,7 +1743,7 @@ describe('the page’s writer', () => {
     const panel = await openTray();
     fireEvent.click(panel.getByText('Recipient', { selector: 'summary' }));
     fireEvent.click(panel.getByRole('radio', { name: /^Coordinator/ }));
-    fireEvent.click(panel.getByRole('radio', { name: 'Start new work from these notes' }));
+    fireEvent.click(panel.getByRole('radio', { name: 'New work item from these notes' }));
     fireEvent.change(panel.getByRole('textbox', { name: 'Add a summary (optional)' }), { target: { value: 'First batch' } });
     await sendFromReader(view.container);
     await waitFor(() => expect(panel.queryByRole('textbox', { name: 'Add a summary (optional)' })).toBeNull());

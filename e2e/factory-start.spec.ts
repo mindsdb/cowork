@@ -46,7 +46,7 @@ async function expectWholePicks(frame: Locator, project: string) {
     expect(own.x, `${label} starts inside the box`).toBeGreaterThanOrEqual(outer.x);
     expect(own.x + own.width, `${label} ends inside the box`).toBeLessThanOrEqual(outer.x + outer.width);
   }
-  const start = await box(frame.getByRole('button', { name: /^Start/ }));
+  const start = await box(frame.getByRole('button', { name: /^Create/ }));
   expect(start.x + start.width).toBeLessThanOrEqual(outer.x + outer.width);
   expect(start.y + start.height).toBeLessThanOrEqual(outer.y + outer.height);
 }
@@ -76,12 +76,12 @@ test('a 680px Start box shows every pick whole: the project and the kind under t
   const [project, kind, harness, model, effort] = await Promise.all(picks(frame, 'cowork-server').map(({ pick }) => box(pick)));
   const foot = await box(frame.locator('.factory-start__foot'));
   const runsOn = await box(frame.getByText('Runs on', { exact: true }));
-  const start = await box(frame.getByRole('button', { name: /^Start/ }));
+  const start = await box(frame.getByRole('button', { name: /^Create/ }));
   /* The body: the project and the kind on one line under the text, over the foot. */
   expect(project.y).toBeGreaterThanOrEqual(text.y + text.height);
   expect(kind.y).toBe(project.y);
   expect(project.y + project.height).toBeLessThanOrEqual(foot.y);
-  /* The foot: one line from edge to edge of the box, Runs on, the three picks, then Start at its right end. */
+  /* The foot: one line from edge to edge of the box, Runs on, the three picks, then Create at its right end. */
   const outer = await box(frame);
   expect(Math.round(foot.width)).toBe(678);
   expect(Math.round(foot.y + foot.height)).toBe(Math.round(outer.y + outer.height) - 1);
@@ -98,6 +98,98 @@ test('a 680px Start box shows every pick whole: the project and the kind under t
   expect(Math.round(outer.height)).toBe(157);
 });
 
+/* The kind menu as C-KindMenu-K1-Scroll draws it: 340px wide, hung 6px under
+   the kind pill from its left edge, never over it, at most 380px tall, with the
+   heading and Edit in Skills in place while the kinds scroll between them. */
+async function openKindMenu(page: Page, frame: Locator) {
+  const pill = frame.locator('.factory-start__kind');
+  await pill.focus();
+  await page.keyboard.press('ArrowDown');
+  const list = page.getByRole('listbox');
+  await expect(list).toBeVisible();
+  const popup = page.locator('.shadow-sh-popup');
+  /* The popup scales in from its pill. */
+  await expect.poll(async () => Math.round((await box(popup)).width)).toBe(340);
+  /* The kinds scroll in their own box, which ends where Edit in Skills' foot starts. */
+  const rows = list.locator('> div').first();
+  return { pill, list, popup, rows };
+}
+
+const active = (page: Page) => page.locator('[role="option"][data-highlighted]');
+
+async function pressUntilActive(page: Page, key: string, name: RegExp) {
+  for (let presses = 0; presses < 20 && !(await active(page).textContent() ?? '').match(name); presses += 1) await page.keyboard.press(key);
+  await expect(active(page)).toHaveText(name);
+}
+
+test('the kind menu hangs under its pill, 340px wide and at most 380px tall, and keeps the active kind in view between its heading and Edit in Skills', async ({ page }) => {
+  const frame = await openStartBox(page, 680);
+  const { pill, list, popup, rows } = await openKindMenu(page, frame);
+  const [pillBox, popupBox] = [await box(pill), await box(popup)];
+  expect(Math.round(popupBox.x)).toBe(Math.round(pillBox.x));
+  expect(Math.round(popupBox.y - (pillBox.y + pillBox.height))).toBe(6);
+  expect(popupBox.height).toBeLessThanOrEqual(380);
+  await shot('kind-menu-open', page.locator('.factory-start-column').locator('..'));
+
+  /* One line per option: the name, its flow at the right, nothing cut. */
+  const feature = page.getByRole('option', { name: /^Feature/ });
+  await expect(feature).toContainText('Plan \u2192 Build \u2192 Review');
+  expect(Math.round((await box(feature)).height)).toBe(32);
+  expect(await cuts(list)).toEqual([]);
+  await expect(page.getByRole('option', { name: /^Plan decides/ })).toHaveAttribute('title', /^With no kind picked/);
+
+  const heading = page.getByText('Kind of work', { exact: true });
+  const edit = page.getByRole('option', { name: /Edit in Skills/ });
+  const headingTop = (await box(heading)).y;
+  await pressUntilActive(page, 'ArrowDown', /^General/);
+  const [general, editBox, rowsBox] = [await box(active(page)), await box(edit), await box(rows)];
+  expect(rowsBox.y + rowsBox.height).toBeLessThanOrEqual(editBox.y);
+  expect(general.y).toBeGreaterThanOrEqual(rowsBox.y - 1);
+  expect(general.y + general.height).toBeLessThanOrEqual(rowsBox.y + rowsBox.height + 1);
+  expect(editBox.y + editBox.height).toBeLessThanOrEqual(popupBox.y + popupBox.height);
+  expect((await box(heading)).y).toBe(headingTop);
+  expect(await rows.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+  await shot('kind-menu-general', page.locator('.factory-start-column').locator('..'));
+  await page.keyboard.press('ArrowDown');
+  await expect(active(page)).toHaveText(/Edit in Skills/);
+
+  /* Up again to the top: each active kind shows whole under the heading. */
+  await pressUntilActive(page, 'ArrowUp', /^Feature/);
+  expect((await box(active(page))).y).toBeGreaterThanOrEqual((await box(rows)).y - 1);
+  await page.keyboard.press('Home');
+  await expect(active(page)).toHaveText(/^Plan decides/);
+  await page.keyboard.press('s');
+  await expect(active(page)).toHaveText(/^Small fix/);
+  await page.keyboard.press('s');
+  await expect(active(page)).toHaveText(/^Security/);
+  await page.keyboard.press('Enter');
+  await expect(list).toBeHidden();
+  await expect(pill).toHaveText(/^Kind: Security/);
+
+  /* Reopened, the checked kind shows whole, and Esc hands focus back to the pill. */
+  await openKindMenu(page, frame);
+  const checked = page.getByRole('option', { name: /^Security/ });
+  await expect(checked).toHaveAttribute('aria-selected', 'true');
+  const reopenedRows = await box(rows);
+  const checkedBox = await box(checked);
+  expect(checkedBox.y).toBeGreaterThanOrEqual(reopenedRows.y - 1);
+  expect(checkedBox.y + checkedBox.height).toBeLessThanOrEqual(reopenedRows.y + reopenedRows.height + 1);
+  await page.keyboard.press('Escape');
+  await expect(list).toBeHidden();
+  await expect(pill).toBeFocused();
+});
+
+test('in a short window the kind menu gets shorter and still opens under its pill', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 600 });
+  const frame = await openStartBox(page, 680);
+  const { pill, popup } = await openKindMenu(page, frame);
+  const [pillBox, popupBox] = [await box(pill), await box(popup)];
+  expect(popupBox.y).toBeGreaterThanOrEqual(pillBox.y + pillBox.height);
+  expect(popupBox.y + popupBox.height).toBeLessThanOrEqual(600);
+  expect(popupBox.height).toBeLessThan(380);
+  await expect(page.getByRole('option', { name: /Edit in Skills/ })).toBeInViewport({ ratio: 1 });
+});
+
 test('a 480px Start box keeps its body and its foot, and the foot wraps with nothing cut', async ({ page }) => {
   const frame = await openStartBox(page, 480);
   await shot('start-box-480', page.locator('.factory-start-column'));
@@ -105,9 +197,9 @@ test('a 480px Start box keeps its body and its foot, and the foot wraps with not
   const foot = await box(frame.locator('.factory-start__foot'));
   const [project, , harness] = await Promise.all(picks(frame, 'cowork-server').map(({ pick }) => box(pick)));
   const runsOn = await box(frame.getByText('Runs on', { exact: true }));
-  const start = await box(frame.getByRole('button', { name: /^Start/ }));
+  const start = await box(frame.getByRole('button', { name: /^Create/ }));
   expect(project.y + project.height).toBeLessThanOrEqual(foot.y);
-  /* As a hand-off's card wraps: the label, the picks under it, and Start at the right of the last line. */
+  /* As a hand-off's card wraps: the label, the picks under it, and Create at the right of the last line. */
   expect(runsOn.y + runsOn.height).toBeLessThanOrEqual(harness.y);
   expect(start.y).toBeGreaterThanOrEqual(harness.y + harness.height);
   expect(Math.round(foot.x + foot.width - (start.x + start.width))).toBe(14);
@@ -407,7 +499,7 @@ for (const [width, themes] of [[1080, ['light', 'dark']], [960, ['light']], [760
       await expect(permission.getByRole('button', { name: 'Allow once' })).toBeEnabled();
       await expect(replace.getByRole('button', { name: 'Replace' })).toBeEnabled();
       await expect(replace.getByRole('button', { name: 'Keep this one' })).toBeEnabled();
-      await expect(replace).toContainText('It has been running for 4 hours or more.');
+      await expect(replace).toContainText('Its context filled up and was compacted.');
       await expect(restart.getByRole('button', { name: 'Restart' })).toBeEnabled();
       await expect(restart.getByRole('button', { name: 'Leave it stopped' })).toBeEnabled();
       await expect(restart.getByText(/^Written by/)).toBeVisible();
@@ -470,4 +562,57 @@ test("a coordinator request row keeps its hint beside it, its failure in view an
   expect(await cuts(replace)).toEqual([]);
   expect(await replace.evaluate(row => row.contains(document.activeElement)), 'the focus stays in the row').toBe(true);
   await shot('inbox-coordinator-request-failed', replace);
+});
+
+test('Factory work-item tabs cycle from the running agent terminal and reopen with their history', async ({ page }) => {
+  await page.goto('/visual-fixtures/factory-work-items.html?scene=wi-working&board=R14-Tabs');
+  const strip = page.locator('.factory-tabs');
+  const login = strip.getByRole('tab', { name: 'Fix the flaky login test' });
+  const speed = strip.getByRole('tab', { name: 'Speed up the test suite' });
+  await expect(login).toHaveAttribute('aria-selected', 'true');
+  const terminal = page.locator('[data-factory-key-view] .xterm-helper-textarea');
+  await terminal.focus();
+  await expect(terminal).toBeFocused();
+  await page.keyboard.press('Control+Tab');
+  await expect(speed).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Control+Shift+Tab');
+  await expect(login).toHaveAttribute('aria-selected', 'true');
+  const bar = page.getByRole('navigation', { name: 'Where you are' });
+  await expect(bar).toContainText('Build');
+  await strip.getByRole('button', { name: 'Close Fix the flaky login test' }).click();
+  await expect(login).toHaveCount(0);
+  const notice = page.getByText('Build keeps running.', { exact: true });
+  await expect(notice).toBeVisible();
+  await expect(notice).toHaveCSS('font-size', '13px');
+  await expect(notice).toHaveCSS('font-weight', '400');
+  await page.keyboard.press('Meta+Shift+t');
+  await expect(login).toHaveAttribute('aria-selected', 'true');
+  await expect(bar).toContainText('Build');
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(bar).toContainText('Fix the flaky login test');
+  await expect(bar).not.toContainText('Build');
+  const firstItem = strip.locator('.factory-tabs__item').first();
+  await speed.locator('..').dragTo(firstItem, { targetPosition: { x: 1, y: 10 } });
+  await expect(strip.getByRole('tab').nth(1)).toHaveAttribute('aria-label', 'Speed up the test suite');
+});
+
+test('the overflow menu lists the hidden work items and selecting one focuses its existing tab', async ({ page }) => {
+  await page.setViewportSize({ width: 1320, height: 950 });
+  await page.goto('/visual-fixtures/factory-work-items.html?scene=wi-working&board=R14-Tabs-Overflow');
+  const hidden = page.getByRole('menuitem', { name: /Add a --version flag to the CLI/ });
+  await expect(hidden).toBeVisible();
+  await expect(hidden).toHaveCSS('padding-top', '7px');
+  await expect(page.getByRole('button', { name: /^\d+ more$/ })).toHaveCSS('font-size', '12px');
+  await hidden.click();
+  const strip = page.locator('.factory-tabs');
+  await expect(strip.getByRole('tab', { name: 'Add a --version flag to the CLI' })).toHaveAttribute('aria-selected', 'true');
+  expect(await strip.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+});
+
+test('restoring three work items and two terminals shows their counts in the restore notice', async ({ page }) => {
+  await page.goto('/visual-fixtures/factory-work-items.html?scene=wi-working&board=R14-Relaunch');
+  const notice = page.getByRole('heading', { name: 'Your 3 tabs and 2 terminals are back.' });
+  await expect(notice).toBeVisible();
+  await expect(notice).toHaveCSS('line-height', '19.5px');
+  await expect(page.locator('.factory-tabs').getByRole('tab')).toHaveCount(4);
 });

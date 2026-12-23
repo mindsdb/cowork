@@ -1,5 +1,5 @@
 import type { WindowSpan } from '../../../../shared/factory-input';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { EngineAgentInfo, LaunchResult } from '../../../../shared/factory-launch';
 import { ENGINE_RECORDS_DELETED, type FactoryStartPick } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
@@ -19,7 +19,7 @@ import { agentTitle } from '../agents/agentsLabels';
 import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
-import { isAgentQuestion, isExternalWriteAsk, isPageQuestion } from '../asks/types';
+import { isAgentQuestion, isExternalWriteAsk, isPageQuestion, type FactoryAsk } from '../asks/types';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import {
@@ -27,6 +27,8 @@ import {
   type TrayReopenDraft,
 } from '../library/trayReopenDrafts';
 import { openFactoryAgentTerminal } from './agentPage';
+import { startLineNote } from './chatModel';
+import { CoworkLine } from './CoworkLine';
 import { StartPicks, type StartCatalog } from '../start/StartPicks';
 
 const NO_COMMANDS: EngineCommand[] = [];
@@ -39,12 +41,13 @@ export function EngineAgentRecordsDeleted() {
   return <p role="status" className="m-0 px-4 py-3 text-ink-2">{t('line.recordsDeleted')}</p>;
 }
 
-export function EngineAgentChat({ agent, inbox, authority, active = true, announce = true, onOpenTerminal = openFactoryAgentTerminal, onOpenPage, onOutcome, models, modelMeta }: StartCatalog & {
+export function EngineAgentChat({ agent, inbox, revealedAsk, authority, active = true, announce = true, onOpenTerminal = openFactoryAgentTerminal, onOpenPage, onOutcome, models, modelMeta }: StartCatalog & {
   agent: EngineAgentInfo;
   /* Who holds a writer's branch's folder, as the agent's page reads it once
      for its Chat and its Continue. */
   authority: ReturnType<typeof useWorktreeAuthority>;
   inbox?: Pick<FactoryInbox, 'asks' | 'answer' | 'latest'> & Partial<Pick<FactoryInbox, 'showItem'>>;
+  revealedAsk?: FactoryAsk;
   active?: boolean;
   announce?: boolean;
   onOpenTerminal?: (sessionId: string) => void;
@@ -70,6 +73,9 @@ export function EngineAgentChat({ agent, inbox, authority, active = true, announ
   const latest = useRef({ pick, session });
   useLayoutEffect(() => { latest.current = { pick, session }; });
   const name = agentTitle(writer, { name: agent.name ?? '', flow_agent: agent.flowAgent });
+  /* The task's first prompt is the agent's start line, which Cowork wrote. */
+  const renderStartLine = useCallback((line: string) =>
+    <CoworkLine line="start_line" agentName={name} text={startLineNote(line)} />, [name]);
   /* A Proposed tray send whose Reopen opened this Chat put its notes in the
      composer. Their Send reopens the agent (trayReopenDrafts.ts), and an
      edit makes them a normal draft. The reopen takes the branch back
@@ -142,8 +148,8 @@ export function EngineAgentChat({ agent, inbox, authority, active = true, announ
   }
   const owned = session?.id === agent.sessionId && session.factory_owned === true;
   /* The agent's open asks; its page's History keeps the closed ones. */
-  const cards = inbox?.asks.filter(ask => ask.state === 'open' && (ask.handoff || (isAgentQuestion(ask) && ask.harness === 'codex_engine')
-    || isPageQuestion(ask) || isExternalWriteAsk(ask))
+  const cards = inbox?.asks.filter(ask => ask.state === 'open' && (ask.handoff || ask.kind === 'skill_stop' || ask.kind === 'kept_ask'
+    || (isAgentQuestion(ask) && ask.harness === 'codex_engine') || isPageQuestion(ask) || isExternalWriteAsk(ask))
     && ask.session_id === agent.sessionId && ask.project_id === session?.project_id && ask.work_item_id === agent.workItemId);
   const writing = writesCode(agent.flowAgent);
   const mayWrite = !writing || (authority.call?.kind === 'ok' && authority.call.value.authorized);
@@ -158,14 +164,14 @@ export function EngineAgentChat({ agent, inbox, authority, active = true, announ
     {!owned && session && <Alert role="alert" variant="danger" className="mx-[22px] mt-3">{t('agent.openFailed')}</Alert>}
     {owned && <div className="code-workspace">
       <section className="code-conversation">
-        <EventTimeline session={session} events={detail.events} latestEvents={detail.latestEvents} />
+        <EventTimeline session={session} events={detail.events} latestEvents={detail.latestEvents} renderStartLine={renderStartLine} />
         <div className="code-composer-dock">
           {writing && <ReclaimWorktree sessionId={agent.sessionId} name={name} call={authority.call} refresh={authority.refresh} />}
           <PromptQueue items={session.queued_instructions ?? []} busy={busy || !mayWrite}
             active={isActiveStatus(session.status) && !session.pending_approval && !session.pending_question}
             onSteer={id => perform(() => codingApi.steerQueued(session.id, id)).catch(() => {})}
             onRemove={id => perform(() => codingApi.removeQueued(session.id, id)).catch(() => {})} />
-          {inbox && cards && <FactoryAskCards retainStarts inAgentView announce={announce} onOpenWorkItem={inbox.showItem} asks={cards} onAnswer={inbox.answer} onOutcome={onOutcome} models={models} modelMeta={modelMeta}
+          {inbox && cards && <FactoryAskCards revealedAsk={revealedAsk} retainStarts inAgentView announce={announce} onOpenWorkItem={inbox.showItem} asks={cards} onAnswer={inbox.answer} onOutcome={onOutcome} models={models} modelMeta={modelMeta}
             agentName={() => name} workItemTitle={(id, project) =>
               inbox.latest.find(entry => entry.item.id === id && entry.item.project_id === project)?.item.title}
             workItemMode={(id, project) =>

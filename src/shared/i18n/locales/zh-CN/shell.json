@@ -105,10 +105,6 @@
     "progress": {
       "title": "进度"
     },
-    "card": {
-      "collapse": "收起",
-      "expand": "展开"
-    },
     "showMore": {
       "less": "收起",
       "more": "还有 {count} 项"
@@ -144,6 +140,10 @@
       "haveCopyTitle": "你已有一个副本。删除它后才能再次复制此应用。",
       "duplicateAriaLabel": "创建 {name} 的副本",
       "duplicatedToast": "已复制到此项目。"
+    },
+    "toggle": {
+      "collapse": "收起面板",
+      "expand": "展开面板"
     },
     "workingFolders": {
       "title": "工作文件夹",
@@ -271,8 +271,8 @@
     "compareHint": "对比模式：比较模型在任务上的表现",
     "factory": "Factory",
     "factoryHint": "Factory 模式：让智能体处理工作项",
-    "factoryWaiting": "有事项等待你处理",
-    "factoryWaitingName": "Factory，有事项等待你处理"
+    "factoryWaiting": "有事项需要你处理",
+    "factoryWaitingName": "Factory，有事项需要你处理"
   },
   "search": {
     "label": "搜索 {product}",
@@ -283,7 +283,8 @@
       "artifact": "产物",
       "attachment": "附件",
       "schedule": "定时",
-      "pin": "置顶"
+      "pin": "置顶",
+      "codeTask": "代码任务"
     },
     "recentTasks": "最近任务",
     "failed": "搜索失败。",
@@ -335,7 +336,6 @@
   },
   "userMenu": {
     "switchOrgFailed": "无法切换组织。请重试。",
-    "changingOrg": "正在切换组织",
     "organization": "组织",
     "account": "账户",
     "plan": "{tier, select, free {免费套餐} plus {Plus 套餐} pro {Pro 套餐} other {你的套餐}}",
@@ -358,6 +358,9 @@
     "runs": "{count, plural, other {# 次运行}}",
     "agentWorking": "{agent} 正在处理此任务",
     "active": "进行中",
+    "updatedUnseen": "自你上次打开后已更新",
+    "finishedUnseen": "自你上次打开后已完成",
+    "failedUnseen": "自你上次打开后已失败",
     "taskMenu": "任务菜单",
     "scheduledTask": "定时任务",
     "expand": "展开边栏",
@@ -399,6 +402,7 @@
     },
     "settings": "设置",
     "openSettings": "打开设置",
+    "close": "关闭边栏",
     "more": "更多",
     "viewAll": "查看全部 →"
   },

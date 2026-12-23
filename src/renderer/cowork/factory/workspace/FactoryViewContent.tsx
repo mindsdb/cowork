@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import type { ComponentProps } from 'react';
 import { useTranslation } from '../../../lib/i18n';
+import type { FactoryAgentInfo } from '../../../../shared/factory-launch';
 import type { ArtifactViewerArtifact } from '../../components/artifact';
 import { FactoryInboxMain, InboxEntriesProvider, InboxSnapshotProvider, WorkItemOpenerProvider } from '../inbox/FactoryInbox';
 import type { FactoryInbox, InboxView } from '../inbox/useFactoryInbox';
@@ -15,7 +16,7 @@ import { StartCatalogProvider } from '../start/startCatalog';
 import { FactoryStartColumn } from './FactoryStartColumn';
 import { scopeLoad, type ProjectScope } from './projectScope';
 import type { FactoryWorkspaceProps } from './types';
-import type { Outcome, Report } from './useRestoredPanes';
+import type { Outcome, Report } from './useRestoredTabs';
 import type { WorkspaceRoute } from './workspaceModel';
 
 export function inboxViewFor(route: WorkspaceRoute | undefined, list: InboxView, epoch?: number): InboxView {
@@ -23,10 +24,10 @@ export function inboxViewFor(route: WorkspaceRoute | undefined, list: InboxView,
   const current = target?.kind === 'inbox' || target?.storeEpoch === undefined || target.storeEpoch === epoch;
   if (target && !current && epoch !== undefined) return { kind: 'list', tab: 'open' };
   if (route?.kind === 'workItem' && route.id) {
-    /* The route keeps no item type, so the Inbox's own view of the same item lends its. */
-    const itemType = list.kind === 'item' && list.id === route.id ? list.itemType : undefined;
+    /* The route doesn't say that Capture just added the to-do, so the Inbox's own view of it does. */
+    const justAdded = list.kind === 'item' && list.id === route.id && list.justAdded;
     return { kind: 'item', id: route.id, notification: current && (target?.kind === 'agent' || target?.kind === 'work-item') ? target : undefined,
-      ...(itemType && { itemType }) };
+      ...(justAdded && { justAdded }) };
   }
   return { kind: 'list', tab: route?.listTab ?? (list.kind === 'list' ? list.tab : 'open'), notification: target?.kind === 'inbox' ? target : undefined };
 }
@@ -52,6 +53,8 @@ interface Props {
   modelMeta: StartProps['modelMeta'];
   projectName: (id: string) => string | undefined;
   startProps: StartProps;
+  /* An agent's launch from a card on this view. */
+  onStarted: (workItemId: string, agent: FactoryAgentInfo) => void;
   onOpenMemories: () => void;
   canOpenCoordinator?: (projectId: string) => boolean;
   /* Opens an artifact in Cowork's Artifacts view, from an Anton agent's row. */
@@ -60,14 +63,14 @@ interface Props {
   receipt?: ComponentProps<typeof FactoryAgentTab>['receipt'];
 }
 
-/** The view a pane shows for one step of its history. Every view reads the
+/** The view a tab shows for one step of its history. Every view reads the
     Inbox snapshot: an agent named only by its session gets its kind there. */
 export function FactoryViewContent(props: Props) {
   return <InboxSnapshotProvider value={props.inbox.load.snapshot}><RouteView {...props} /></InboxSnapshotProvider>;
 }
 
 function RouteView({ route, context, inbox, projectScope = null, keysActive, storeKey, serverOnline, requests, loadProjects,
-  models, modelMeta, projectName, startProps, onOpenMemories, canOpenCoordinator, onOpenArtifact, onOutcome, receipt }: Props) {
+  models, modelMeta, projectName, startProps, onStarted, onOpenMemories, canOpenCoordinator, onOpenArtifact, onOutcome, receipt }: Props) {
   const { t } = useTranslation('factory');
   const { visible, back, open } = context;
   const isItem = route.kind === 'workItem';
@@ -83,10 +86,10 @@ function RouteView({ route, context, inbox, projectScope = null, keysActive, sto
   useEffect(() => {
     if (isItem && itemOutcome) onOutcome(route, { outcome: itemOutcome });
   }, [isItem, itemOutcome, onOutcome, route]);
-  const onPage: OpenLibraryTab = (target, otherPane, detail) => {
+  const onPage: OpenLibraryTab = (target, detail) => {
     const next = { ...target, kind: 'page' as const, ...(detail?.work_item_id && { workItemId: detail.work_item_id }) };
     if (detail) requests.seedPage(next, detail, load.snapshot?.epoch);
-    open(next, { otherPane });
+    open(next);
   };
   const onAgent = (id: string, terminalOnly = false) => open({ kind: 'agent', id, ...(terminalOnly && { section: 'terminal' as const }) });
   /* With an ask, the page opens with it in view, as a notification's click
@@ -106,11 +109,10 @@ function RouteView({ route, context, inbox, projectScope = null, keysActive, sto
   switch (route.kind) {
     case 'inbox':
     case 'workItem':
-      return <FactoryInboxMain inbox={{ ...inbox, view: inboxViewFor(route, inbox.view, load.snapshot?.epoch), showItem: onItem,
-        showList: inbox.showList,
+      return <FactoryInboxMain inbox={{ ...inbox, view: inboxViewFor(route, inbox.view, load.snapshot?.epoch),
         showTab: tab => open({ kind: 'inbox', listTab: tab }) }}
-        models={models} modelMeta={modelMeta} onStarted={startProps.onStarted} onOpenPage={onPage} navigationActive={context.active && keysActive}
-        onOpenAgent={(id, { terminal, otherPane }) => open({ kind: 'agent', id, ...(terminal && { section: 'terminal' as const }) }, { otherPane })}
+        models={models} modelMeta={modelMeta} onStarted={onStarted} onOpenPage={onPage} navigationActive={context.active && keysActive}
+        onOpenAgent={(id, { terminal }) => open({ kind: 'agent', id, workItemId: route.id, ...(terminal && { section: 'terminal' as const }) })}
         projectName={projectName} storeKey={storeKey} onOpenMemories={onOpenMemories} onBack={back}
         visible={visible && keysActive} connected={serverOnline && !load.stale && !load.failed}
         workItemTab={route.tab} onWorkItemTab={context.workItemTab} />;
@@ -129,7 +131,7 @@ function RouteView({ route, context, inbox, projectScope = null, keysActive, sto
     case 'agent':
       return route.id && <FactoryAgentTab sessionId={route.id} navigation={route} section={route.section} notification={route.notification} active={visible && keysActive} focused={context.active && keysActive}
         inbox={{ ...inbox, showItem: onItem }} receipt={receipt} models={models} modelMeta={modelMeta}
-        onStarted={startProps.onStarted} onOutcome={report} onBack={back} onOpenPage={onPage} />;
+        onStarted={onStarted} onOutcome={report} onBack={back} onOpenPage={onPage} />;
     // A Library page's tray reads its writer's state from the Inbox snapshot,
     // and the list's group bars each work item's standing from its entries.
     case 'library':
@@ -145,14 +147,8 @@ function RouteView({ route, context, inbox, projectScope = null, keysActive, sto
           active={visible && keysActive} focused={context.active && keysActive} requests={requests} serverOnline={serverOnline} onOpenPage={onPage} onList={onList}
           epoch={load.snapshot?.epoch} onRemoved={context.removePage} onBack={back} onOutcome={reportPage} />
       </StartCatalogProvider></WorkItemOpenerProvider>;
-    /* The Start box reads the coordinator's watch level and a to-do's
-       suggestion from the Inbox snapshot. A sent Start's pill shows its work
-       item's mode from the Inbox's entries, so a switch on the work item's
-       page shows here too. */
     case 'start':
-      return <FactoryStartColumn title={t('workspace.startWork')}><InboxEntriesProvider value={inbox.latest}>
-        <FactoryStartBox key={route.projectId} {...startProps} standalone />
-      </InboxEntriesProvider></FactoryStartColumn>;
+      return <FactoryStartColumn title={t('startBox.title')}><FactoryStartBox key={route.projectId} {...startProps} /></FactoryStartColumn>;
     default:
       return null;
   }

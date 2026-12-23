@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ask } from '../inbox/inboxFixtures';
-import { focusAsk, focusAskOnceMounted } from './focusAsk';
+import { focusAsk, focusAskOnceMounted, focusOpenAsk } from './focusAsk';
 
 /* A card with the attributes FactoryAskCard sets, focusable as the card is. */
 function card(attributes: Record<string, string>, parent: HTMLElement = document.body): HTMLElement {
@@ -67,7 +67,28 @@ describe('focusAsk', () => {
 /* MutationObserver delivers its records in a microtask. */
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));
 
+it('focusOpenAsk focuses the open card of an ask known only by its id, whatever its opening', () => {
+  card({ ...OPEN, 'data-factory-ask-state': 'answered' });
+  card({ ...OPEN, 'data-factory-ask': 'ask-8' });
+  expect(focusOpenAsk('ask-7')).toBe(false);
+  const match = card({ ...OPEN, 'data-factory-opening': 'seq:9' });
+  expect(focusOpenAsk('ask-7')).toBe(true);
+  expect(document.activeElement).toBe(match);
+});
+
 describe('focusAskOnceMounted', () => {
+  it('waits through the repeats of a key still held, and ends on a new press', async () => {
+    const onEnd = vi.fn();
+    focusAskOnceMounted(() => focusOpenAsk('ask-7'), onEnd);
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, repeat: true, bubbles: true }));
+    expect(onEnd).not.toHaveBeenCalled();
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true }));
+    expect(onEnd).toHaveBeenCalledOnce();
+    const element = card(OPEN);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(document.activeElement).not.toBe(element);
+  });
+
   it('focuses a card that mounts after the wait starts, and ends once', async () => {
     const onEnd = vi.fn();
     focusAskOnceMounted(() => focusAsk(document.body, target, 1), onEnd);

@@ -59,7 +59,7 @@ describe('Factory ask notifications in desktop main', () => {
     expect(d.banners[0]).toMatchObject({ title: 'Retry sync', body: 'Build asks to run make deploy' });
     d.banners[0].click();
     expect(d.open).toHaveBeenLastCalledWith({ kind: 'agent', workItemId: 'w1', sessionId: 's', storeEpoch: 1, openedSeq: 1, askId: first.ask_id });
-    expect(d.setBadge).toHaveBeenLastCalledWith(1);
+    expect(d.setBadge).toHaveBeenLastCalledWith(true);
     const writes = d.setBadge.mock.calls.length;
     d.banners[0].shown();
     expect(d.setBadge).toHaveBeenCalledTimes(writes + 1);
@@ -68,13 +68,13 @@ describe('Factory ask notifications in desktop main', () => {
     d.notifier.onEvent(opened(second));
     expect(d.banners[0].close).toHaveBeenCalledOnce();
     expect(d.banners[1]).toMatchObject({ title: '2 asks from 2 work items', body: 'Retry sync, Repair login' });
-    expect(d.setBadge).toHaveBeenLastCalledWith(2);
+    expect(d.setBadge).toHaveBeenLastCalledWith(true);
     d.banners[1].click();
     expect(d.open).toHaveBeenLastCalledWith({ kind: 'inbox', needsYou: true });
     d.notifier.onSnapshot(state(5, []));
     d.banners[1].click();
     expect(d.open).toHaveBeenLastCalledWith({ kind: 'inbox', needsYou: false });
-    expect(d.setBadge).toHaveBeenLastCalledWith(0);
+    expect(d.setBadge).toHaveBeenLastCalledWith(false);
     const late = ask(6);
     d.advance(10_001);
     d.notifier.onSnapshot(state(6, [late]));
@@ -83,7 +83,7 @@ describe('Factory ask notifications in desktop main', () => {
     expect(d.banners[1].close).not.toHaveBeenCalled();
   });
 
-  it('opens lifecycle offers in Chat, groups projects in the Inbox and updates the writing badge', () => {
+  it('opens lifecycle offers in Chat, groups projects in the Inbox and updates the Dock dot for a draft being written', () => {
     const d = desktop();
     const first = ask(1, { kind: 'coordinator_replace', session_id: 'old', work_item_id: null });
     const second = ask(2, { kind: 'coordinator_restart', session_id: 'other', project_id: 'other', work_item_id: null });
@@ -96,12 +96,12 @@ describe('Factory ask notifications in desktop main', () => {
     d.banners[1].click();
     expect(d.open).toHaveBeenLastCalledWith({ kind: 'inbox', needsYou: true });
     d.notifier.onSnapshot(state(3, [{ ...first, coordinator_writing: true }]));
-    expect(d.setBadge).toHaveBeenLastCalledWith(0);
+    expect(d.setBadge).toHaveBeenLastCalledWith(false);
     d.notifier.onSnapshot(state(4, [first]));
-    expect(d.setBadge).toHaveBeenLastCalledWith(1);
+    expect(d.setBadge).toHaveBeenLastCalledWith(true);
   });
 
-  it('uses one notification and one badge unit for a coordinator proposal, including after adding another row', () => {
+  it('uses one notification and one Dock dot for a coordinator proposal, including after adding another row', () => {
     const d = desktop();
     const proposal = ask(8, { kind: 'work_item_change', session_id: 'coord', agent_name: 'Coordinator', work_item_id: null });
     const changes = ['priority', 'combine', 'split'];
@@ -115,26 +115,26 @@ describe('Factory ask notifications in desktop main', () => {
     /* The change card shows in the coordinator's Chat, so its click opens there. */
     expect(d.open).toHaveBeenCalledWith({ kind: 'coordinator', projectId: 'general', storeEpoch: 1, openedSeq: 8, askId: proposal.ask_id,
       sessionId: 'coord', section: 'chat' });
-    expect(d.setBadge).toHaveBeenLastCalledWith(1);
+    expect(d.setBadge).toHaveBeenLastCalledWith(true);
     d.notifier.onEvent(event(10, 'ask.withdrawn', { ask_id: '[redacted]', opened_seq: 8 }));
-    expect(d.setBadge).toHaveBeenLastCalledWith(0);
+    expect(d.setBadge).toHaveBeenLastCalledWith(false);
   });
 
   /* The Inbox lists a coordinator's request to end with the requests that no
      work item's row carries, so the Dock counts it. No agent's request to end
      posts a banner. */
-  it("counts a coordinator's request to end on the Dock with no banner, and leaves a work item agent's out", () => {
+  it("lights the Dock dot for a coordinator's request to end with no banner, and leaves a work item agent's out", () => {
     const d = desktop();
     const ending = ask(3, { kind: 'session_close', session_id: 'coord', work_item_id: null, summary: 'End coord-general?' });
     const owned = ask(4, { kind: 'session_close', summary: 'End build-1?' });
     const bySession = ask(5, { kind: 'session_close', work_item_id: null, summary: 'End build-1?' });
     d.notifier.onSnapshot(state(3, [ending]));
     d.notifier.onEvent(opened(ending));
-    expect(d.setBadge).toHaveBeenLastCalledWith(1);
+    expect(d.setBadge).toHaveBeenLastCalledWith(true);
     d.notifier.onSnapshot(state(5, [owned, bySession]));
     d.notifier.onEvent(opened(owned));
     d.notifier.onEvent(opened(bySession));
-    expect(d.setBadge).toHaveBeenLastCalledWith(0);
+    expect(d.setBadge).toHaveBeenLastCalledWith(false);
     expect(d.banners).toHaveLength(0);
   });
 
@@ -206,7 +206,7 @@ describe('Factory ask notifications in desktop main', () => {
     d.notifier.onEvent(opened(first));
     expect(d.banners).toEqual([]);
     expect(d.open).not.toHaveBeenCalled();
-    expect(d.setBadge).toHaveBeenLastCalledWith(1);
+    expect(d.setBadge).toHaveBeenLastCalledWith(true);
     d.focus(false);
     d.muteAsks();
     d.badgeEnabled(false);
@@ -214,10 +214,10 @@ describe('Factory ask notifications in desktop main', () => {
     d.notifier.onSnapshot(state(2, [first, next]));
     d.notifier.onEvent(opened(next));
     expect(d.banners).toEqual([]);
-    expect(d.setBadge).toHaveBeenLastCalledWith(0);
+    expect(d.setBadge).toHaveBeenLastCalledWith(false);
     d.badgeEnabled(true);
     d.notifier.refreshBadge();
-    expect(d.setBadge).toHaveBeenLastCalledWith(2);
+    expect(d.setBadge).toHaveBeenLastCalledWith(true);
   });
 
   it('resumes without posting closed, Auto-answered or duplicated openings, and matches a reopened ID by generation', () => {
@@ -231,11 +231,11 @@ describe('Factory ask notifications in desktop main', () => {
     d.notifier.onEvent(opened(reopened));
     expect(d.banners).toHaveLength(1);
     d.notifier.onEvent(event(12, 'ask.withdrawn', { ask_id: reopened.ask_id, opened_seq: 5 }));
-    expect(d.setBadge).toHaveBeenLastCalledWith(1);
+    expect(d.setBadge).toHaveBeenLastCalledWith(true);
     d.notifier.onEvent(event(13, 'ask.expired', { opened_seq: 10 }));
-    expect(d.setBadge).toHaveBeenLastCalledWith(0);
+    expect(d.setBadge).toHaveBeenLastCalledWith(false);
     d.notifier.onSnapshot(state(12, [reopened]));
-    expect(d.setBadge).toHaveBeenLastCalledWith(0);
+    expect(d.setBadge).toHaveBeenLastCalledWith(false);
     const restored = ask(2);
     d.notifier.onSnapshot(state(2, [restored], 2));
     expect(d.banners).toHaveLength(1);
@@ -248,13 +248,13 @@ describe('Factory ask notifications in desktop main', () => {
     expect(d.banners[1].title).toBe('Retry sync');
   });
 
-  it('counts a kept card on the Dock and posts no banner for it', () => {
+  it('lights the Dock dot for a kept card and posts no banner for it', () => {
     const d = desktop();
     const kept = ask(1, { kind: 'kept_ask', summary: 'Which database should the export read?' });
     d.notifier.onSnapshot(state(1, [kept]));
     d.notifier.onEvent(opened(kept));
     expect(d.banners).toHaveLength(0);
-    expect(d.setBadge).toHaveBeenLastCalledWith(1);
+    expect(d.setBadge).toHaveBeenLastCalledWith(true);
   });
 
   it('keeps rule cards, outside edits and routine events quiet and hides secret question text', () => {
@@ -265,7 +265,7 @@ describe('Factory ask notifications in desktop main', () => {
     d.notifier.onEvent(opened(edit));
     d.notifier.onEvent(event(3, 'turn.ended'));
     expect(d.banners).toHaveLength(0);
-    expect(d.setBadge).toHaveBeenLastCalledWith(0);
+    expect(d.setBadge).toHaveBeenLastCalledWith(false);
     const secret = ask(4, { kind: 'question', secret: true, summary: 'Private question' });
     d.notifier.onSnapshot(state(4, [secret]));
     d.notifier.onEvent(opened(secret));
@@ -521,7 +521,7 @@ describe('Factory ask notifications in desktop main', () => {
     expect(d.banners.map(n => n.body)).toEqual([body]);
   });
 
-  it('names the coordinator that proposed an agent, on its work item, with one badge unit per card', () => {
+  it('names the coordinator that proposed an agent, on its work item, and keeps the Dock dot lit', () => {
     const d = desktop();
     const proposal = { harness: 'claude_code', launch_mode: 'own_login', proposed_by_session_id: 'coord-1' };
     const later = ask(1, { ask_id: 'propose-build', kind: 'next_agent', session_id: null, agent_name: null, summary: 'Build' });
@@ -536,20 +536,20 @@ describe('Factory ask notifications in desktop main', () => {
     expect(d.banners[0]).toMatchObject({ title: 'Retry sync', body: 'Coordinator proposes Build' });
     d.banners[0].click();
     expect(d.open).toHaveBeenLastCalledWith({ kind: 'work-item', workItemId: 'w1', storeEpoch: 1, openedSeq: 1, askId: 'propose-build' });
-    expect(d.setBadge).toHaveBeenLastCalledWith(1);
+    expect(d.setBadge).toHaveBeenLastCalledWith(true);
 
     d.advance(10_001);
     d.notifier.onSnapshot(snapshot(2, [later, first]));
     d.notifier.onEvent(opened(first, { proposal: { ...proposal, flow_agent: 'start_work', proposed_by_name: 'coord-alpha' } }));
     expect(d.banners[1]).toMatchObject({ title: 'Repair login', body: 'Coordinator proposes Plan' });
-    expect(d.setBadge).toHaveBeenLastCalledWith(2);
+    expect(d.setBadge).toHaveBeenLastCalledWith(true);
 
     /* The launch name may be missing; the coordinator's kind still names it. */
     d.advance(10_001);
     d.notifier.onSnapshot(snapshot(3, [later, first, unnamed]));
     d.notifier.onEvent(opened(unnamed, { proposal: { ...proposal, flow_agent: 'review', proposed_by_name: null } }));
     expect(d.banners[2].body).toBe('Coordinator proposes Review');
-    expect(d.setBadge).toHaveBeenLastCalledWith(3);
+    expect(d.setBadge).toHaveBeenLastCalledWith(true);
   });
 
   it('keeps an exact burst count and a short preview and finds the last remaining member', () => {
@@ -568,36 +568,49 @@ describe('Factory ask notifications in desktop main', () => {
     expect(d.open).toHaveBeenLastCalledWith({ kind: 'inbox', needsYou: false });
   });
 
-  it('leaves the asks of a work item reminded later out of the Dock count until its reminder clears', () => {
+  it('clears the Dock dot while the only ask waits on a work item reminded later, and lights it once the reminder clears', () => {
     const d = desktop();
-    d.notifier.onSnapshot({ ...state(5, [ask(4), ask(5, { work_item_id: 'w2' })]),
-      work_items: [{ id: 'w1', title: 'Retry sync', snoozed_until: '2026-12-15T09:00:00Z' }, { id: 'w2', title: 'Repair login' }] });
-    expect(d.setBadge).toHaveBeenLastCalledWith(1);
-    d.notifier.onEvent({ ...event(6, 'work_item.changed', { snoozed_until: { old: '2026-12-15T09:00:00Z', new: null } }), work_item_id: 'w1' });
-    expect(d.setBadge).toHaveBeenLastCalledWith(2);
-    d.notifier.onEvent({ ...event(7, 'work_item.changed', { snoozed_until: { old: null, new: '2026-12-16T09:00:00Z' } }), work_item_id: 'w2' });
-    expect(d.setBadge).toHaveBeenLastCalledWith(1);
-    d.notifier.onEvent({ ...event(8, 'work_item.changed', { title: { old: 'Repair login', new: 'Repair the login' } }), work_item_id: 'w2' });
-    expect(d.setBadge).toHaveBeenLastCalledWith(1);
+    d.notifier.onSnapshot({ ...state(4, [ask(4)]),
+      work_items: [{ id: 'w1', title: 'Retry sync', snoozed_until: '2026-12-15T09:00:00Z' }] });
+    expect(d.setBadge).toHaveBeenLastCalledWith(false);
+    d.notifier.onEvent({ ...event(5, 'work_item.changed', { snoozed_until: { old: '2026-12-15T09:00:00Z', new: null } }), work_item_id: 'w1' });
+    expect(d.setBadge).toHaveBeenLastCalledWith(true);
+    d.notifier.onEvent({ ...event(6, 'work_item.changed', { snoozed_until: { old: null, new: '2026-12-16T09:00:00Z' } }), work_item_id: 'w1' });
+    expect(d.setBadge).toHaveBeenLastCalledWith(false);
+    d.notifier.onEvent({ ...event(7, 'work_item.changed', { title: { old: 'Retry sync', new: 'Retry the sync' } }), work_item_id: 'w1' });
+    expect(d.setBadge).toHaveBeenLastCalledWith(false);
   });
 
   /* The sidecar releases a reminder that came due a few seconds after its
-     time, and the Dock counts its asks from the due time, as the window does. */
-  it('counts the asks of a work item whose reminder came due before the sidecar released it', () => {
+     time, and the Dock takes its asks from the due time, as the window does. */
+  it('lights the Dock dot for a work item whose reminder came due before the sidecar released it', () => {
     const d = desktop();
     const due = new Date(15_000).toISOString();
-    d.notifier.onSnapshot({ ...state(5, [ask(4), ask(5, { work_item_id: 'w2' })]),
-      work_items: [{ id: 'w1', title: 'Retry sync', snoozed_until: new Date(9_000).toISOString() }, { id: 'w2', title: 'Repair login' }] });
-    expect(d.setBadge).toHaveBeenLastCalledWith(2);
-    d.notifier.onEvent({ ...event(6, 'work_item.changed', { snoozed_until: { old: null, new: due } }), work_item_id: 'w2' });
-    expect(d.setBadge).toHaveBeenLastCalledWith(1);
+    d.notifier.onSnapshot({ ...state(4, [ask(4)]),
+      work_items: [{ id: 'w1', title: 'Retry sync', snoozed_until: new Date(9_000).toISOString() }] });
+    expect(d.setBadge).toHaveBeenLastCalledWith(true);
+    d.notifier.onEvent({ ...event(5, 'work_item.changed', { snoozed_until: { old: null, new: due } }), work_item_id: 'w1' });
+    expect(d.setBadge).toHaveBeenLastCalledWith(false);
     d.advance(5_000);
-    d.notifier.onSnapshot({ ...state(7, [ask(4), ask(5, { work_item_id: 'w2' })]),
-      work_items: [{ id: 'w1', title: 'Retry sync' }, { id: 'w2', title: 'Repair login', snoozed_until: due }] });
-    expect(d.setBadge).toHaveBeenLastCalledWith(2);
+    d.notifier.onSnapshot({ ...state(6, [ask(4)]), work_items: [{ id: 'w1', title: 'Retry sync', snoozed_until: due }] });
+    expect(d.setBadge).toHaveBeenLastCalledWith(true);
     /* An event that arrives after its reminder came due, as on a stream that caught up late, takes nothing away. */
-    d.notifier.onEvent({ ...event(8, 'work_item.changed', { snoozed_until: { old: null, new: new Date(12_000).toISOString() } }), work_item_id: 'w1' });
-    expect(d.setBadge).toHaveBeenLastCalledWith(2);
+    d.notifier.onEvent({ ...event(7, 'work_item.changed', { snoozed_until: { old: null, new: new Date(12_000).toISOString() } }), work_item_id: 'w1' });
+    expect(d.setBadge).toHaveBeenLastCalledWith(true);
+  });
+
+  it('writes the Dock once while asks wait, clears it after the last answer, and does both again for a new ask', () => {
+    const d = desktop();
+    const first = ask(1), second = ask(2);
+    d.notifier.onSnapshot(state(1, [first]));
+    d.notifier.onSnapshot(state(2, [first, second]));
+    d.notifier.onEvent(event(3, 'ask.answered', { opened_seq: 1 }));
+    expect(d.setBadge.mock.calls).toEqual([[true]]);
+    d.notifier.onEvent(event(4, 'ask.answered', { opened_seq: 2 }));
+    expect(d.setBadge.mock.calls).toEqual([[true], [false]]);
+    d.notifier.onSnapshot(state(5, [ask(5)]));
+    d.notifier.onEvent(event(6, 'ask.answered', { opened_seq: 5 }));
+    expect(d.setBadge.mock.calls).toEqual([[true], [false], [true], [false]]);
   });
 
   it('shows the failure notice once and keeps the Dock clear through later changes', () => {
@@ -611,30 +624,30 @@ describe('Factory ask notifications in desktop main', () => {
     expect(d.onFailed).toHaveBeenCalledOnce();
     const second = ask(2);
     d.notifier.onSnapshot(state(2, [first, second]));
-    expect(d.setBadge).toHaveBeenLastCalledWith(0);
+    expect(d.setBadge).toHaveBeenLastCalledWith(false);
     d.notifier.onEvent(opened(second));
     d.banners[1].shown();
     d.banners[0].failed();
     expect(d.onAvailable).toHaveBeenCalledOnce();
-    expect(d.setBadge).toHaveBeenLastCalledWith(2);
+    expect(d.setBadge).toHaveBeenLastCalledWith(true);
   });
 
-  it('returns the Dock count when macOS allows notifications again, and notifies a later failure', () => {
+  it('returns the Dock dot when macOS allows notifications again, and notifies a later failure', () => {
     const d = desktop();
     const first = ask(1);
     const second = ask(2);
     d.notifier.onSnapshot(state(2, [first, second]));
     d.notifier.onEvent(opened(first));
     d.banners[0].failed();
-    expect(d.setBadge).toHaveBeenLastCalledWith(0);
+    expect(d.setBadge).toHaveBeenLastCalledWith(false);
     d.notifier.permissionRestored();
-    expect(d.setBadge).toHaveBeenLastCalledWith(2);
+    expect(d.setBadge).toHaveBeenLastCalledWith(true);
     expect(d.onAvailable).not.toHaveBeenCalled();
     d.advance(60_000);
     d.notifier.onEvent(opened(second));
     d.banners[1].failed();
     expect(d.onFailed).toHaveBeenCalledTimes(2);
-    expect(d.setBadge).toHaveBeenLastCalledWith(0);
+    expect(d.setBadge).toHaveBeenLastCalledWith(false);
   });
 
   it('leaves the Dock alone when nothing had failed', () => {

@@ -105,12 +105,14 @@
     "factoryBuiltin": "{name} est une compétence intégrée de Factory. Adaptez-la dans Compétences, ou enregistrez la vôtre sous un autre nom.",
     "sharingKept": "La compétence existante a été remplacée. Les personnes qui peuvent l’utiliser n’ont pas changé : modifiez-les sur la page de la compétence.",
     "saveFailed": "Impossible d’enregistrer la compétence.",
-    "saved": "Enregistrée",
-    "draft": "Brouillon · non enregistré",
-    "download": "Télécharger la compétence",
+    "saved": "Compétence · enregistrée",
+    "draft": "Brouillon de compétence · non enregistré",
+    "download": "Télécharger",
     "saving": "Enregistrement…",
     "readOnly": "Lecture seule",
-    "save": "Enregistrer la compétence"
+    "save": "Enregistrer la compétence",
+    "downloadFile": "Télécharger {filename}",
+    "preview": "Aperçu de la compétence : {name}"
   },
   "skillDetail": {
     "you": "Vous",
@@ -140,6 +142,10 @@
       "none": "Aucune",
       "invalidName": "Utilisez au plus 64 caractères parmi les lettres minuscules et les chiffres. Séparez les mots par un seul trait d’union.",
       "invalidAgents": "Vérifiez les noms des compétences attribuées aux agents.",
+      "steps": "Étapes",
+      "stepsHelp": "Séparez les étapes par des virgules. Ajoutez (stop) pour attendre une réponse.",
+      "inheritSteps": "Utiliser les étapes héritées",
+      "invalidSteps": "Saisissez chaque étape sous la forme id: Libellé ou utilisez l’identifiant d’une étape de travail intégrée pour la positionner.",
       "invalidRequires": "Séparez les noms par des virgules. Chaque nom peut compter jusqu’à 64 caractères parmi les lettres minuscules, les chiffres et les traits d’union simples entre les mots."
     },
     "noEditPermission": "Vous n’êtes pas autorisé à modifier cette compétence partagée.",

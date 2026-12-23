@@ -16,6 +16,7 @@ import { useSavedStartFrame } from './savedStartFrame';
 import { useDescriptionChanges, useWorkItemPages } from './useWorkItemReads';
 import { useWorkItemHistory } from './useWorkItemHistory';
 import { WorkItemPage } from './WorkItemPage';
+import { WorkItemStageRow } from './WorkItemStageRow';
 
 const settings = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock('../../api', () => ({ authFetch: vi.fn(), fetchFactoryProjectConnections: vi.fn(), submitAnswer: vi.fn(), BASE: 'http://localhost/api/v1' }));
@@ -106,6 +107,8 @@ interface Scene {
   item?: Partial<InboxWorkItem>;
   sessions?: InboxAgent[];
   openAsks?: FactoryAsk[];
+  /* The window's asks, such as one a Start's launch runs for. */
+  windowAsks?: FactoryAsk[];
   events?: WorkItemEvent[];
   live?: boolean;
   actions?: WorkItemActions;
@@ -113,7 +116,7 @@ interface Scene {
   unread?: boolean;
 }
 
-function element({ item = {}, sessions = [startWork, idleBuild], openAsks = [], events = [], live = true, actions = {}, unread = false }: Scene,
+function element({ item = {}, sessions = [startWork, idleBuild], openAsks = [], windowAsks = [], events = [], live = true, actions = {}, unread = false }: Scene,
   asks = <Cards asks={openAsks} />) {
   const state: InboxSnapshot = snapshot({
     work_items: [workItem(12, { id: ID, title: 'Add retry to the sync job', work_kind: 'feature', flow_step: 'build',
@@ -123,7 +126,8 @@ function element({ item = {}, sessions = [startWork, idleBuild], openAsks = [], 
   vi.mocked(useWorkItemHistory).mockReturnValue({ events: unread ? [] : events, loaded: !unread, sends: [], comments: [], failed: false, commentsFailure: null, retry: vi.fn() });
   const load = { snapshot: state, loading: false, failed: false, stale: !live, live, retry: vi.fn(), fileRead: 1 };
   return <WorkItemActionsProvider value={actions}>
-    <WorkItemPage entry={buildEntries(state)[0]} load={load} titleOf={() => undefined} models={undefined} asks={asks} />
+    <WorkItemPage entry={buildEntries(state)[0]} load={load} titleOf={() => undefined} models={undefined} asks={asks}
+      inbox={{ asks: windowAsks, answer: vi.fn(), latest: [] }} />
   </WorkItemActionsProvider>;
 }
 
@@ -133,7 +137,7 @@ function page(scene: Scene = {}) {
 }
 
 /* What waits on the user, which leads the right side under Overview's document. */
-const overview = () => screen.getByRole('region', { name: 'What waits on you' });
+const overview = () => screen.getByRole('region', { name: 'What needs you' });
 
 describe('the Start card', () => {
   const signedOff: Scene = { item: { prs: [PR] }, events: SIGNED_OFF };
@@ -875,6 +879,21 @@ describe("a Draft's frame", () => {
     await waitFor(() => expect(screen.getByRole('group', { name: 'Start Plan?' })).toHaveFocus());
     expect(screen.queryByText('No agent yet.')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
+  });
+
+  /* The ask closes with its answer, and Plan joins once its launch made its
+     session. The saved Start keeps its place, so its open Details stay. */
+  it("hides its Start while this window's Start launches, and shows it again when no agent joined", () => {
+    const launching = ask('first-1', { kind: 'next_agent', work_item_id: ID, opened_seq: 3, state: 'answered', submitting: true,
+      proposal: { flow_agent: 'start_work', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false, start_line: '',
+        repositories: [], work_kind: 'small_fix', proposed_by_session_id: null, proposed_by_name: null } });
+    const { rerender } = render(element({ ...draft, windowAsks: [launching] }, <SavedStart open={vi.fn()} />));
+    expect(screen.queryByText('No agent yet.')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
+    expect(vi.mocked(WorkItemStageRow).mock.lastCall?.[0].starting).toBe('start_work');
+    expect(screen.getByTestId('framed')).toHaveTextContent('framed');
+    rerender(element(draft, <SavedStart open={vi.fn()} />));
+    expect(screen.getByText('No agent yet.')).toBeVisible();
   });
 
   it('draws no frame on a Draft whose first-start ask is open', () => {

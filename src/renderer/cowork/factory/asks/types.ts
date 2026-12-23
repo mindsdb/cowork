@@ -3,7 +3,7 @@ import {
   ANTON_REOPEN_REASONS, EDIT_REOPEN_REASONS, KIND_CHANGED_REOPEN, CLAUDE_EFFORT_LEVELS, ENGINE_PERMISSION_MODES, EVENT_SOURCES, FLOW_AGENTS, LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, REPORT_WRITTEN_KIND, START_HARNESSES,
   WORK_KINDS, harnessOffers, isOneOf, isServiceHarness, proposesFirstAgent, readDraftPr, type AnswerRefusal, type AnsweredPick, type AntonReopenReason, type ClaudeEffortLevel, type DraftPr, type EditReopenReason,
   type EnginePermissionMode, type HarnessEffort, type CoordinatorLifecycleKind, type FactoryEventSource, type FlowAgent, type KeptAction,
-  type KeptCut, type KeptDismiss, type LinearWriteKind, type MemoryLevel, type PlanRestart, type RepositoryAddRequest, type SendRecordReason,
+  type KeptCut, type KeptDismiss, type KeptLine, type LinearWriteKind, type MemoryLevel, type PlanRestart, type RepositoryAddRequest, type SendRecordReason,
   type ProposalLaunchMode, type StandardKind, type StartHarness, type StartOwnPicks, type TrayReopenGoAnswer, type WorkKind, type WorkItemChangeOutcome, type WorkItemChangeRefusal,
 } from '../../../../shared/factory-contract';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
@@ -16,7 +16,7 @@ import type { WorkItem } from '../workItems';
 import type { SuggestedPick } from '../start/suggestedPick';
 
 /** The card's fields from the sidecar's open_asks projection. */
-export type AskKind = 'permission' | 'question' | 'plan_review' | 'next_agent' | 'sign_off'
+export type AskKind = 'permission' | 'question' | 'plan_review' | 'next_agent' | 'sign_off' | 'skill_stop'
   | 'reaches_people' | 'repository_add' | 'rule_proposal' | 'work_item_change' | 'memory_change' | 'session_close' | 'kept_ask'
   | CoordinatorLifecycleKind;
 export type AskState = 'open' | 'answered' | 'answered_in_tab' | 'withdrawn' | 'expired';
@@ -34,19 +34,20 @@ export type AskState = 'open' | 'answered' | 'answered_in_tab' | 'withdrawn' | '
 export const ASK_TERMINAL_REASONS = ['still_asks'] as const;
 export type AskTerminalReason = typeof ASK_TERMINAL_REASONS[number];
 /** Mirrored in cowork-server's cowork/factory/ask_records.py as
- * ReplaceReason. Why a coordinator's Replace is offered: it ran for four
- * hours, its context was compacted, the user started a coordinator while it
- * ran, or it proposed its own replacement. */
-export const REPLACE_REASONS = ['four_hours', 'compacted', 'second_start', 'proposed'] as const;
+ * ReplaceReason. The coordinator's context was compacted, the user started
+ * a coordinator while it ran, or it proposed its own replacement. */
+export const REPLACE_REASONS = ['compacted', 'second_start', 'proposed'] as const;
 export type ReplaceReason = typeof REPLACE_REASONS[number];
 /** Why the sidecar reopened a next-agent ask, for the reasons its card
  * names: a launch that ended after its go (LAUNCH_FAILED_REASONS, which
  * stays paired with the launch failures desktop main posts), an unused
- * "Codex · MindsHub" go whose Code Project's permission mode changed after
- * the ask showed it, or an unused go Auto recorded whose harness came to run
- * on the person's own sign-in or provider key (`own_login_changed`), or an
- * unused Claude Code go whose work item's Mode gives another permission mode
- * than the go recorded (`work_item_mode_changed`), both cowork-server's
+ * "Codex · MindsHub" go whose Code Project changed to or from Read only
+ * after the ask opened, or an unused go Auto recorded whose harness came to
+ * run on the person's own sign-in or provider key (`own_login_changed`), or an
+ * unused go its work item's Mode no longer fits (`work_item_mode_changed`):
+ * a Codex go recorded in the other Mode than the work item now holds, or a
+ * Claude Code go whose work item's Mode now gives its model another
+ * permission mode than the go recorded. Both are cowork-server's
  * NotStartedReason in cowork/factory/auto_mode.py. The
  * sidecar sends the reason as free text and reopens an ask for other reasons
  * too, which the card doesn't name, Anton's refusals of an unused go among
@@ -56,7 +57,7 @@ export const ASK_REOPEN_REASONS = [...LAUNCH_FAILED_REASONS, 'permission_changed
 export type AskReopenReason = typeof ASK_REOPEN_REASONS[number];
 /** The sidecar reopened a first start with no go on the work item's new kind
  * (`reopen_for_kind` in cowork-server's cowork/factory/first_start.py). The
- * card names no failure for it: Start work's card that waits for the user's
+ * card names no failure for it: the first agent's card that waits for the user's
  * Start stays that card (PreparedStartCard). */
 export { KIND_CHANGED_REOPEN };
 /** Any other reason the sidecar reopened the ask for, which this build
@@ -246,7 +247,7 @@ export type KeptShown =
   | { shows: 'linear_write'; linear_kind: LinearWriteKind; summary: string };
 
 /** Mirrored as KeptAsk in cowork-server's cowork/factory/ask_records.py: a
- * `kept_ask` card's copy of the ask a restart, a quit or the ten-minute
+ * `kept_ask` card's copy of the ask a restart, a quit or the time
  * limit cut off, and what the card offers. `actions` always holds
  * `dismiss`; `answer` comes only with a question the agent can still take an
  * answer for, and then `answer_max_chars` bounds the typed text of all
@@ -350,6 +351,7 @@ export interface FactoryAsk {
   /** The durable opening's position, available for stores with structural event correlation. */
   opened_seq?: number | null;
   kind: AskKind;
+  skill_step_id?: string | null;
   coordinator_writing?: boolean;
   harness?: 'claude_code' | 'codex_tab' | 'codex_engine' | 'anton' | null;
   /** What opened the ask: "mcp" for the Factory MCP tool, "engine" for the coding engine's own broker.
@@ -624,8 +626,8 @@ export type AskProposal = HarnessEffort & {
    * picks" off, when the agent suggested nothing, and on a coordinator's
    * proposal. */
   suggestion?: ProposalSuggestion;
-  /** Which of these picks the user made in the Start box, on Start work's
-   * card while the coordinator prepares the work item. The card keeps those
+  /** Which of these picks the user made in New work item, on the first
+   * agent's card while it waits for Start. The card keeps those
    * over the kind's row and the coordinator's suggestion (PreparedStartCard).
    * Missing when the user made none, and on every other proposal. */
   own_picks?: StartOwnPicks;
@@ -637,9 +639,12 @@ export interface ProposalSuggestion {
   readonly pick: SuggestedPick;
 }
 
-/** The Code Project's permission mode a "Codex · MindsHub" agent runs in,
- * read by the sidecar when it projects the ask, and whether that mode skips
- * the Inbox's asks, which stops Auto. Mirrored in cowork-server's
+/** The Code Project's permission mode, read by the sidecar when it projects
+ * the ask, or `read_only` for a "Codex · MindsHub" agent that writes no code.
+ * The card names the Mode's setting, so it reads `engine_mode` alone, for
+ * Read only. The sidecar always sends `skips_asks` as false, and no card
+ * reads it. The field stays because parseAskPermission, here and in an older
+ * window, refuses an ask's permission without it. Mirrored in cowork-server's
  * cowork/factory/permission_contracts.py. */
 export interface AskPermission {
   engine_mode: EnginePermissionMode;
@@ -775,6 +780,24 @@ export function isExternalWriteAsk(ask: FactoryAsk): boolean {
  * queues_inbox_answers read; sidecarContract.test.ts pairs the two. */
 export function openedAhead(ask: Pick<FactoryAsk, 'kind' | 'source'>): boolean {
   return ask.kind === 'reaches_people' && ask.source === 'sidecar';
+}
+
+/** The ask kinds whose open ask makes the sidecar hold a send to its agent:
+ * WAITING_ASK_KINDS in cowork-server's cowork/factory/session_state.py,
+ * which fill the blocking asks that writer_answer in cowork/factory/tray.py
+ * reads. A hand-off's next-agent card and an agent's own request to end wait
+ * on the user in the Inbox (BLOCKING_ASK_KINDS), but never hold a send. */
+export const WAITING_ASK_KINDS: ReadonlySet<AskKind> = new Set<AskKind>([
+  'permission', 'question', 'plan_review', 'sign_off', 'skill_stop', 'reaches_people', 'repository_add',
+]);
+
+/** Whether an ask holds the agent on the user: an open one of
+ * WAITING_ASK_KINDS that carries no page_id and no proposal, and that Cowork
+ * didn't open ahead of its agent (openedAhead), as session_state's _ask skips
+ * a Library page's question, a proposal's card and the sub-issues' card. */
+export function holdsAgent(ask: FactoryAsk, sessionId: string): boolean {
+  return ask.state === 'open' && ask.session_id === sessionId && WAITING_ASK_KINDS.has(ask.kind)
+    && !ask.page_id && !ask.proposal && !openedAhead(ask);
 }
 
 /** A draft PR ask: a `reaches_people` ask that carries its push and PR. */
@@ -1083,7 +1106,7 @@ export function isEndedCard(ask: FactoryAsk): boolean {
  * (signOffAsk) and goes to its row, as the agent page lists it
  * (agentPageAsks). */
 export function isWorkItemCard(ask: FactoryAsk): boolean {
-  return Boolean(ask.handoff) || ask.kind === 'sign_off' || isAgentQuestion(ask) || isPageQuestion(ask) || isEngineAsk(ask) || isAntonAsk(ask)
+  return Boolean(ask.handoff) || ask.kind === 'sign_off' || ask.kind === 'skill_stop' || isAgentQuestion(ask) || isPageQuestion(ask) || isEngineAsk(ask) || isAntonAsk(ask)
     || Boolean(agentProposal(ask)) || isExternalWriteAsk(ask) || isRepositoryAddAsk(ask) || ask.kind === 'kept_ask';
 }
 
@@ -1267,6 +1290,7 @@ export interface RepositoryAddAnswer { decision: 'allow_once' | 'deny' }
 
 /** What the Factory's answer route takes. */
 export type FactoryAnswerBody = PermissionAnswer
+  | { decision: 'continue_step'; opened_seq: number }
   | DraftPrAnswer | RepositoryAddAnswer | ({ decision: 'allow_once' } & LinearTicketDraft)
   | QuestionAnswer | LaunchAnswer | HandoffDecision | PlanAnswer
   | { decision: 'keep' | 'revert'; external_version_id: string }
@@ -1275,9 +1299,9 @@ export type FactoryAnswerBody = PermissionAnswer
   | ChangeAnswer
   /* A Proposed tray send's Reopen, the go its writer_reopen ask records. */
   | TrayReopenGoAnswer
-  /* Dismiss on a kept card. Its Ask again and Answer go through desktop
-     main's send instead (KeptLine). */
-  | KeptDismiss;
+  /* Dismiss on a kept card, and a Codex engine agent's Ask again or Answer.
+     A hosted agent's go through desktop main's send instead. */
+  | KeptDismiss | KeptLine;
 
 /** A change card's answer, told from a rule card's by its rows' `apply`. */
 export function isChangeAnswer(body: AskAnswer): body is ChangeAnswer {

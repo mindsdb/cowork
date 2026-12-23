@@ -79,6 +79,15 @@ window.antontron = hosted || restore || quit || folder ? {
   factoryLaunch: { readMemory: async () => ({ level: 'normal', swap: '0.00M' }) },
 } : {};
 
+if (params.get('board') === 'SideBar-RowMenu') {
+  window.antontron.factoryLaunch = {
+    async stop(sessionId, launchSeq, workItemId) {
+      const { stopRowMenuAgent } = await import('./factory-workspace');
+      return stopRowMenuAgent(sessionId, launchSeq, workItemId);
+    },
+  };
+}
+
 /* ?layers: Code's writes start the sidecar first (ensureCodeService), and it runs. */
 if (params.has('layers')) window.antontron.serverStart = async () => ({ running: true });
 
@@ -97,8 +106,8 @@ if (new URLSearchParams(window.location.search).get('board') === 'R14-Relaunch')
     },
     save: async () => {},
     captureClose: async () => {},
-    onClosePane: () => () => {},
+    onCloseTab: () => () => {},
   };
-  /* Three terminal tabs came back with the panes, as the board's toast counts them. */
-  window.antontron.userTerminal = { restoredCount: async () => 3 };
+  /* Two terminals came back with the work item tabs, as the board's toast counts them. */
+  window.antontron.userTerminal = { restoredCount: async () => 2 };
 }

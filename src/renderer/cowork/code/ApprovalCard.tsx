@@ -12,6 +12,7 @@ const KINDS: Record<string, { key: string; icon: () => React.ReactNode }> = {
   command: { key: 'command', icon: () => Ico.code(12) },
   file_change: { key: 'fileChange', icon: () => Ico.edit(12) },
   network_or_permission: { key: 'network', icon: () => Ico.globe(12) },
+  site: { key: 'site', icon: () => Ico.globe(12) },
   elevated_action: { key: 'elevated', icon: () => Ico.lock(12) },
 };
 
@@ -22,8 +23,9 @@ const KINDS: Record<string, { key: string; icon: () => React.ReactNode }> = {
  * Allow once (filled, Enter). Always allow names the words it keeps, and when
  * they cover any code its first click arms it and a second click sends it.
  * The card shows what a click grants (`approval.grant`): the files a file
- * change writes and the folder it asks to write under, and the paths and
- * network an access request asks for.
+ * change writes, or that Codex named none, and the folder it asks to write
+ * under, and the paths and network an access request asks for, or a command
+ * asks to run with.
  */
 export function ApprovalCard({
   approval,
@@ -45,17 +47,21 @@ export function ApprovalCard({
   const grant = approval.grant;
   const files = grant?.files ?? [];
   const rule = approval.allow_session ? approval.session_rule : null;
-  const warning = rule ? approval.session_warning : null;
+  // A site's card is about the site alone, so its second answer names the task and needs no rule or second click.
+  const isSite = approval.kind === 'site';
+  const warning = rule && !isSite ? approval.session_warning : null;
+  const alwaysLabel = t(isSite ? 'approval.site.allowForTask' : 'approval.alwaysAllow');
   const always: ActionSpec | null = rule
     ? {
-      label: armed ? `${t('approval.alwaysAllow')} · ${t('approval.confirm')}` : t('approval.alwaysAllow'),
+      label: armed ? `${alwaysLabel} · ${t('approval.confirm')}` : alwaysLabel,
       disabled: busy,
       tone: armed ? 'danger' : 'default',
-      tooltip: t('approval.alwaysAllowTooltip'),
+      tooltip: t(isSite ? 'approval.site.allowForTaskTooltip' : 'approval.alwaysAllowTooltip'),
       describedBy: warning ? warningId : undefined,
       onClick: () => { if (warning && !armed) setArmedId(approval.id); else decide('approve_session'); },
     }
     : null;
+  const risk = isSite ? t('approval.site.note') : approval.risk;
   return (
     <DecisionTray
       label={t('approval.label')}
@@ -63,7 +69,7 @@ export function ApprovalCard({
       icon={kind?.icon() || Ico.lock(12)}
       aside={approval.cwd && <span className="code-decision-tray__aside" title={approval.cwd}>{compactPath(approval.cwd)}</span>}
       actions={{
-        leading: approval.risk && <p className="code-decision-tray__note" title={approval.risk}>{approval.risk}</p>,
+        leading: risk && <p className="code-decision-tray__note" title={risk}>{risk}</p>,
         tertiary: always && deny,
         secondary: always || deny,
         primary: { label: t('approval.allowOnce'), disabled: busy, shortcut: 'Enter', onClick: () => decide('approve_once') },
@@ -75,17 +81,18 @@ export function ApprovalCard({
       }}
     >
       <h2 className="code-decision-tray__question">{(kind && t(`approval.kinds.${kind.key}.question`)) || approval.title || t('approval.fallbackQuestion')}</h2>
-      {approval.detail && <pre className="code-decision-tray__detail">{approval.detail}</pre>}
+      {approval.detail && <pre className="code-decision-tray__detail">{isSite && rule ? rule : approval.detail}</pre>}
       {files.length > 0 && (
         <div className="code-decision-tray__grant">
           <p>{t('approval.grant.files')}</p>
           <ul>{files.map((file, index) => <li key={`${index}:${file.path}`}>{t(`approval.grant.change.${file.kind}`)} <code>{file.path}</code></li>)}</ul>
         </div>
       )}
+      {approval.kind === 'file_change' && files.length === 0 && <p className="code-decision-tray__grant">{t('approval.grant.filesUnnamed')}</p>}
       {grant?.write_root && <p className="code-decision-tray__grant">{t('approval.grant.writeRoot')} <code>{grant.write_root}</code></p>}
       {grant && (grant.network || grant.paths.length > 0) && (
         <div className="code-decision-tray__grant">
-          <p>{t('approval.grant.paths')}</p>
+          <p>{t(approval.kind === 'command' ? 'approval.grant.command' : 'approval.grant.paths')}</p>
           <ul>
             {grant.network && <li>{t('approval.grant.network')}</li>}
             {grant.paths.map((path, index) => (
@@ -100,7 +107,7 @@ export function ApprovalCard({
           <pre className="code-decision-tray__detail">{grant.other}</pre>
         </div>
       )}
-      {rule && <p className="code-decision-tray__rule">{t('approval.alwaysAllowKeeps')} <code>{rule}</code></p>}
+      {rule && !isSite && <p className="code-decision-tray__rule">{t('approval.alwaysAllowKeeps')} <code>{rule}</code></p>}
       {warning && <p id={warningId} className="code-decision-tray__warning">{t(`approval.warnings.${warning}`)}</p>}
     </DecisionTray>
   );

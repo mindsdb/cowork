@@ -238,9 +238,24 @@ describe('the ask-first keys of the launch read', () => {
     return codexAskFirstArgs(codexRecommendation('answer', config.reading)?.start ?? null);
   };
 
+  /* Codex 0.173.0 to 0.179.0 saved these roots for the same three forms. */
+  it('reads writable_roots as Codex does: the highest file’s list, ~ from home, a relative path from that file’s folder', async () => {
+    const roots = (list: string) => `[sandbox_workspace_write]\nwritable_roots = ${list}\n`;
+    const user = await readCodexLaunchConfig({ HOME }, HOME, null, memoryFiles({
+      [SYSTEM]: roots('["/opt/shared"]'), [CONFIG]: roots('["/Users/me/cache", "~/notes", "../src"]'),
+    }));
+    expect(user?.writableRoots).toEqual(['/Users/me/cache', `${HOME}/notes`, `${HOME}/src`]);
+    const project = { [CONFIG]: `${roots('["/Users/me/cache"]')}${trusted}`, [FILE]: roots('["../../later"]') };
+    expect((await readCodexLaunchConfig({}, HOME, folder, memoryFiles(project)))?.writableRoots).toEqual(['/later']);
+    expect((await readCodexLaunchConfig({}, HOME, { cwd: '/elsewhere', mainCheckoutRoot: null }, memoryFiles(project)))?.writableRoots)
+      .toEqual(['/Users/me/cache']);
+    expect((await readCodexLaunchConfig({}, HOME, null, memoryFiles({ [CONFIG]: '[sandbox_workspace_write]\nnetwork_access = true\n' })))?.writableRoots)
+      .toEqual([]);
+  });
+
   it('takes default_permissions from the system file, so the ask-first args name a permissions profile', async () => {
     const read = await readCodexLaunchConfig({}, HOME, null, memoryFiles({ [SYSTEM]: 'default_permissions = ":workspace"\n' }));
-    expect(read?.reading).toMatchObject({ defaultPermissions: ':workspace', fileKeys: [], unknown: null, adminFile: null });
+    expect(read?.reading).toMatchObject({ defaultPermissions: ':workspace', unknown: null, adminFile: null });
     expect(answerArgs(read)).toEqual(['-c', 'default_permissions=":read-only"', '--ask-for-approval', 'on-request']);
   });
 
@@ -249,7 +264,7 @@ describe('the ask-first keys of the launch read', () => {
       [SYSTEM]: 'approval_policy = "never"\ndefault_permissions = ":workspace"\n',
       [CONFIG]: 'approval_policy = "on-request"\n',
     }));
-    expect(read?.reading).toMatchObject({ approvalPolicy: 'on-request', defaultPermissions: ':workspace', fileKeys: ['approval_policy'], adminFile: null });
+    expect(read?.reading).toMatchObject({ approvalPolicy: 'on-request', defaultPermissions: ':workspace', adminFile: null });
   });
 
   it('lets a trusted folder’s project file outrank the user’s and the system file’s, its default_permissions over the user’s sandbox_mode', async () => {
@@ -259,7 +274,7 @@ describe('the ask-first keys of the launch read', () => {
       [FILE]: 'approval_policy = "on-request"\ndefault_permissions = ":workspace"\n',
     }));
     expect(read?.reading).toMatchObject({
-      approvalPolicy: 'on-request', sandboxMode: null, defaultPermissions: ':workspace', fileKeys: ['sandbox_mode'], adminFile: null,
+      approvalPolicy: 'on-request', sandboxMode: null, defaultPermissions: ':workspace', adminFile: null,
     });
     expect(answerArgs(read)).toEqual(['-c', 'default_permissions=":read-only"', '--ask-for-approval', 'on-request']);
   });
@@ -1291,9 +1306,10 @@ describe('the launch’s config checks', () => {
       userExporter: false, askServers: [], apps: [], folderTrust: 'trusted', unloadedServer: null, privateUrlServer: null, reservedServers: [],
       managedSkipsAsks: null, retiredSetting: null, invalidSetting: null,
       reading: {
-        harness: 'codex_tab', approvalPolicy: null, sandboxMode: null, defaultPermissions: null, fileKeys: [], unknown: null, adminFile: null,
-        managed: null, configFile: CONFIG, rulesFile: `${HOME}/.codex/rules/default.rules`, codexHomeFromEnv: false,
+        harness: 'codex_tab', approvalPolicy: null, sandboxMode: null, defaultPermissions: null, unknown: null, adminFile: null,
+        managed: null, configFile: CONFIG, codexHomeFromEnv: false,
       },
+      writableRoots: [],
       ...over,
     };
   }

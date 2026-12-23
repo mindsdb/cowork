@@ -85,6 +85,7 @@ import {
   toolsFrom,
   type CustomMcpSignIn,
   type CustomMcpWebAnswer,
+  type CustomMcpWebData,
 } from '../cowork/lib/customMcpWebConnect';
 
 
@@ -124,6 +125,19 @@ export const homeDir: string = (isElectron && bridge.homeDir) || '';
    files in the default app. */
 export const supportsDocumentPreview: boolean =
   isWeb || bridge.supportsDocumentPreview === true;
+
+/* Whether this shell gives an artifact frame only its own artifact's server
+   routes, by the name it registers for the frame. An older shell, and the
+   web, have no registration: their frames mount without a name. */
+export const registersArtifactFrames: boolean =
+  isElectron && typeof bridge.registerArtifactFrame === 'function';
+
+/* The name to mount an artifact frame at `url` with, or null when the shell
+   grants that URL nothing (it names no artifact route of the local server).
+   Only where registersArtifactFrames is true. */
+export function registerArtifactFrame(url: string): Promise<string | null> {
+  return bridge.registerArtifactFrame(url);
+}
 
 /* Whether this shell hosts the in-app browser: Electron's own Chromium, shown
    natively in the browser pane. Only a desktop shell whose preload reports
@@ -1042,8 +1056,9 @@ export const factoryChatDrafts = factoryChatDraftsHost(isElectron ? bridge.facto
 
 /* Types the fixed Sign off line into the hosted tab of `sessionId`, for the
    person's Sign off on the answered sign-off `askId`. */
-export async function deliverFactorySignOff(sessionId: string, askId: string) {
-  return factorySendQueue.deliverSignOff?.(sessionId, askId) ?? { kind: 'failed', failure: 'unavailable' } as const;
+export async function deliverFactorySignOff(sessionId: string, askId: string, line?: 'skill_stop') {
+  if (!factorySendQueue.deliverSignOff) return { kind: 'failed', failure: 'unavailable' } as const;
+  return line ? factorySendQueue.deliverSignOff(sessionId, askId, line) : factorySendQueue.deliverSignOff(sessionId, askId);
 }
 
 /* Types the line of the user's answer to a Codex tab writer's plan, its
@@ -1909,7 +1924,7 @@ async function customMcpRequest(
     });
     const { handleOrganizationBoundaryResponse } = await import('../cowork/lib/organizationRequestBoundary');
     if (handleOrganizationBoundaryResponse(res)) return { ok: false, code: 'organization_changed', reason: '' };
-    let data: unknown = null;
+    let data: CustomMcpWebData = null;
     if (res.status !== 204) {
       try {
         data = await res.json();
@@ -2001,14 +2016,14 @@ export async function customMcpConnect(opts: CustomMcpConnectOpts): Promise<Cust
   if (!started.ok) return started;
   const status = started.data?.status;
   if (status === 'confirm_login_hosts') {
-    const loginHosts = Array.isArray(started.data.login_hosts) ? started.data.login_hosts.map(String) : [];
+    const loginHosts = Array.isArray(started.data!.login_hosts) ? started.data!.login_hosts.map(String) : [];
     return { ok: false, code: 'confirm_login_hosts', loginHosts };
   }
   const name = typeof started.data?.name === 'string' ? started.data.name : '';
-  if (status === 'connected') return connectedFrom(started.data, name);
+  if (status === 'connected') return connectedFrom(started.data!, name);
   if (status !== 'pending' || !signIn) return { ok: false, code: 'unreadable_response', reason: '' };
-  const finished = await customMcpWebSignIn(signIn, started.data);
-  return finished.ok ? connectedFrom(finished.data, name) : finished;
+  const finished = await customMcpWebSignIn(signIn, started.data!);
+  return finished.ok ? connectedFrom(finished.data!, name) : finished;
 }
 
 export async function customMcpSummary(id: string): Promise<CustomMcpSummaryResult> {
@@ -2064,12 +2079,12 @@ export async function customMcpReconnect(id: string, confirmedLoginHosts?: strin
   if (!started.ok) return started;
   const status = started.data?.status;
   if (status === 'confirm_login_hosts') {
-    const loginHosts = Array.isArray(started.data.login_hosts) ? started.data.login_hosts.map(String) : [];
+    const loginHosts = Array.isArray(started.data!.login_hosts) ? started.data!.login_hosts.map(String) : [];
     return { ok: false, code: 'confirm_login_hosts', loginHosts };
   }
   if (status === 'connected') return { ok: true };
   if (status !== 'pending' || !signIn) return { ok: false, code: 'unreadable_response', reason: '' };
-  const finished = await customMcpWebSignIn(signIn, started.data);
+  const finished = await customMcpWebSignIn(signIn, started.data!);
   return finished.ok ? { ok: true } : finished;
 }
 
@@ -2938,6 +2953,8 @@ export const host = {
   codeModeAvailable,
   homeDir,
   supportsDocumentPreview,
+  registersArtifactFrames,
+  registerArtifactFrame,
   supportsInAppBrowser,
   supportsComputerControl,
   computerHelperMissing,

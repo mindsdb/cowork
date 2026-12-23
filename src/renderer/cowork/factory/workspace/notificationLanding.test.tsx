@@ -66,7 +66,7 @@ function Workspace() {
     bringToFront: () => {}, dismissDrawer: () => {}, revealSidebar: () => {} });
   useLayoutEffect(() => { handle.current = factory; });
   const { inbox } = factory;
-  return <FactoryWorkspace panes={factory.panes} keysActive renderRoute={(route, context) => route.kind === 'agent' && route.id
+  return <FactoryWorkspace tabs={factory.tabs} keysActive renderRoute={(route, context) => route.kind === 'agent' && route.id
     ? <FactoryAgentTab sessionId={route.id} navigation={route} section={route.section} notification={route.notification}
       active={context.visible} focused={context.active} inbox={inbox} onOutcome={() => {}} onBack={context.back} />
     : <FactoryInboxMain inbox={{ ...inbox, view: inboxViewFor(route, inbox.view, inbox.load.snapshot?.epoch) }} storeKey="account-1" />} />;
@@ -131,7 +131,7 @@ const earlier = ask('earlier', { kind: 'sign_off', session_id: 'b1', work_item_i
   summary: 'Check the lexer.', handoff });
 
 interface Landing {
-  /* The view the active pane shows, and how many steps its history holds. */
+  /* The view the active tab shows, and how many steps its history holds. */
   route: string | null;
   steps: number;
   /* The ask cards on screen, in order. */
@@ -175,18 +175,18 @@ async function land(name: string, { asks, harness, ownView = false, target = {},
   if (ownView) {
     /* The agent's view is a step back, behind the Inbox. */
     act(() => {
-      handle.current!.panes.open({ kind: 'agent', id: 'b1' });
-      handle.current!.panes.open({ kind: 'inbox' });
+      handle.current!.tabs.open({ kind: 'agent', id: 'b1' });
+      handle.current!.tabs.open({ kind: 'inbox' });
     });
   }
   if (!early) click();
   /* Wait for the clicked card when it comes, then let the page settle. */
   await waitFor(() => expect(cards()).toContain('clicked'), { timeout: 500 }).catch(() => {});
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
-  const { layout, route } = handle.current!.panes;
+  const { layout, route } = handle.current!.tabs;
   observed[name] = {
     route: route ? routeKey(route) : null,
-    steps: layout.panes[layout.activePane].history.length,
+    steps: layout.tabs.find(tab => tab.key === layout.activeTab)!.history.length,
     cards: cards(),
   };
   return observed[name];
@@ -203,9 +203,9 @@ describe('an agent ask notification', () => {
        Either page shows the clicked card first. */
     const onAgent = opensAgent(harness, kind);
     expect(landing.route).toBe(onAgent ? 'agent:b1' : 'workItem:' + workItemUuid(2));
-    /* Welcome, then the agent and the Inbox when the case opens them, then
-       the click's own step. */
-    expect(landing.steps).toBe(ownView ? 4 : 2);
+    /* The Inbox lives in the first tab. Reopening the agent at its notification
+       can add a step when its section changes. */
+    expect(landing.steps).toBe(ownView ? 3 : onAgent ? 2 : 1);
     expect(landing.cards).toEqual(['clicked', 'earlier']);
   });
 

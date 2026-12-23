@@ -151,8 +151,6 @@ export function useNewTaskDraft({
   const [sourceContexts, setSourceContextsState] = useState<SourceContext[]>([]);
   const generatedSourcePrompt = useRef('');
   const sourcePromptEdited = useRef(false);
-  const [draggingFiles, setDraggingFiles] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const modelRefreshedAt = useRef(-Infinity);
   const promptRef = useRef<HTMLTextAreaElement>(null);
   const selectedProject = projects.find((project) => project.id === selectedProjectId) || null;
@@ -202,20 +200,27 @@ export function useNewTaskDraft({
     })();
     return () => { modeRequest.current += 1; };
   }, [selectedProjectKey, workspaceModeComputer, workspaceModeFolder, workspaceModeKey]);
-  const recheckWorkspaceModes = async () => {
+  const recheckWorkspaceModes = async (setup?: 'local' | 'sandbox') => {
     if (!currentModeResponse || currentModeResponse.checking) return;
     const request = ++modeRequest.current;
     setModeResponse({ ...currentModeResponse, checking: true, error: '' });
     try {
-      const options = await codingApi.workspaceModes(selectedProjectKey, workspaceModeComputer, workspaceModeFolder);
+      const options = setup === 'local'
+        ? await codingApi.setupWindowsLocal(workspaceModeFolder, selectedProjectKey ?? undefined)
+        : setup === 'sandbox'
+          ? await codingApi.setupWindowsSandboxForFolder(workspaceModeFolder, selectedProjectKey ?? undefined)
+          : await codingApi.workspaceModes(selectedProjectKey, workspaceModeComputer, workspaceModeFolder);
       if (request !== modeRequest.current || activeModeKey.current !== workspaceModeKey) return;
       setModeResponse({ key: workspaceModeKey, options, known: true });
+      if (setup === 'local' && options.windows_local_ready && options.supported.includes('in_place')) {
+        setExplicitWorkspaceMode({ key: workspaceModeKey, mode: 'in_place' });
+      }
       setGitInitialization(null);
     } catch {
       // A retry failure must not turn a known missing prerequisite into the
       // older-server fallback, which would enable Start without Git.
       if (request === modeRequest.current && activeModeKey.current === workspaceModeKey) {
-        setModeResponse({ ...currentModeResponse, checking: false, error: i18n.t('workspaceMode.checkFailed', { ns: 'code' }) });
+        setModeResponse({ ...currentModeResponse, checking: false, error: i18n.t(setup ? 'workspaceMode.setupFailed' : 'workspaceMode.checkFailed', { ns: 'code' }) });
       }
     }
   };
@@ -511,11 +516,15 @@ export function useNewTaskDraft({
   const selectedEngine = engines.find((engine) => engine.id === engineId);
   const selectedEngineAvailable = selectedEngine?.available === true;
   const workspaceLoading = selectedProject ? foldersLoading || startChecking : standaloneFolderLoading;
-  const modeIssue = currentModeResponse?.known && (workspaceModeOptions.supported.length === 0
+  const needsSetup = workspaceModeOptions.windows_local_setup && !workspaceModeOptions.supported.length;
+  const unsafeLocal = workspaceModeOptions.windows_local_ready && workspaceMode === 'in_place' && permissionMode === 'full_access';
+  const modeIssue = unsafeLocal ? i18n.t('workspaceMode.sandboxOnly', { ns: 'code' })
+    : needsSetup ? i18n.t('workspaceMode.setupRequired', { ns: 'code' })
+    : currentModeResponse?.known && (workspaceModeOptions.supported.length === 0
     || (!!repositorySetup && !workspaceModeOptions.supported.includes('worktree')))
     ? worktreeUnavailableText(workspaceModeOptions) || inPlaceUnavailableText(workspaceModeOptions) || i18n.t('workspaceMode.unavailable', { ns: 'code' })
     : '';
-  const initializeOnStart = !!selectedProject && workspaceModeOptions.supported.length === 0
+  const initializeOnStart = !needsSetup && !!selectedProject && workspaceModeOptions.supported.length === 0
     && workspaceModeOptions.can_initialize_git === true;
   const workspaceIssue = (selectedProject ? folderIssue : standaloneFolderIssue) || (initializeOnStart ? '' : modeIssue);
   const workspaceSelected = !!selectedProject || !!standaloneFolderPath;
@@ -714,9 +723,6 @@ export function useNewTaskDraft({
     setAttachments,
     sourceContexts,
     setSourceContexts,
-    draggingFiles,
-    setDraggingFiles,
-    fileInputRef,
     promptRef,
     modelOptions,
     refreshModels,

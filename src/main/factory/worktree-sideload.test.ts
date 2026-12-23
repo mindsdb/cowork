@@ -68,7 +68,12 @@ function readConfig(): { projects?: Record<string, { mcpServers?: Record<string,
   return existsSync(configFile) ? JSON.parse(readFileSync(configFile, 'utf8')) : {};
 }
 
-/* `claude mcp add|remove --scope local cowork` as Claude Code 2.1.337 runs
+/* The shared entry as the add writes it: a tab that loads it waits 24 hours on a call, and its bridge knows. */
+const ENTRY = JSON.stringify({
+  type: 'stdio', command: COWORK_MCP, args: [], timeout: 86_400_000, env: { COWORK_MCP_TOOL_TIMEOUT: '86400' },
+});
+
+/* `claude mcp add-json|remove --scope local cowork` as Claude Code 2.1.337 runs
    them: the entry goes under the main checkout's real path, or the folder's
    own outside a repository. */
 const runClaude = vi.fn<SideloadDeps['runClaude']>(async (_claude, args, cwd) => {
@@ -76,9 +81,9 @@ const runClaude = vi.fn<SideloadDeps['runClaude']>(async (_claude, args, cwd) =>
   const config = readConfig();
   const projects = config.projects ?? {};
   const servers = projects[project]?.mcpServers ?? {};
-  if (args[1] === 'add') {
+  if (args[1] === 'add-json') {
     if (servers.cowork) return false;
-    servers.cowork = { type: 'stdio', command: args.at(-1), args: [], env: {} };
+    servers.cowork = JSON.parse(args.at(-1)!);
   } else {
     if (!servers.cowork) return false;
     delete servers.cowork;
@@ -266,8 +271,8 @@ describe('a locked delivery', () => {
     expect(readFileSync(join(wt1, '.claude/skills', `${prefix}findings-format`, '.gitignore'), 'utf8')).toBe('*\n');
     expect(git(wt1, 'status', '--porcelain')).toBe('');
     expect(runClaude).toHaveBeenCalledTimes(1);
-    expect(runClaude.mock.calls[0].slice(1, 3)).toEqual([['mcp', 'add', '--scope', 'local', 'cowork', '--', COWORK_MCP], wt1]);
-    expect(readConfig().projects?.[project()]?.mcpServers?.cowork).toEqual({ type: 'stdio', command: COWORK_MCP, args: [], env: {} });
+    expect(runClaude.mock.calls[0].slice(1, 3)).toEqual([['mcp', 'add-json', '--scope', 'local', 'cowork', ENTRY], wt1]);
+    expect(readConfig().projects?.[project()]?.mcpServers?.cowork).toEqual(JSON.parse(ENTRY));
     expect(await readLocalEntry(configFile, project(), COWORK_MCP)).toBe('ours');
   });
 
@@ -475,7 +480,7 @@ describe('a private folder', () => {
     expect(skillFolders(folder)).toEqual([`${prefix}findings-format`, `${prefix}start-work`]);
     expect(tracked).not.toHaveBeenCalled();
     expect(mainCheckoutRoot).not.toHaveBeenCalled();
-    expect(runClaude.mock.calls.map(([, args, cwd]) => [args, cwd])).toEqual([[['mcp', 'add', '--scope', 'local', 'cowork', '--', COWORK_MCP], folder]]);
+    expect(runClaude.mock.calls.map(([, args, cwd]) => [args, cwd])).toEqual([[['mcp', 'add-json', '--scope', 'local', 'cowork', ENTRY], folder]]);
     expect(await readLocalEntry(configFile, realpathSync(folder), COWORK_MCP)).toBe('ours');
   });
 
@@ -492,7 +497,7 @@ describe('a private folder', () => {
     const gone = join(root, 'gone');
     writeFileSync(configFile, JSON.stringify({ projects: { [gone]: { mcpServers: { cowork: { type: 'stdio', command: COWORK_MCP, args: [] } } } } }));
     expect(await delivery().deliver(request(SESSION_A, folder))).toBe('local_entry');
-    expect(runClaude.mock.calls.map(([, args, cwd]) => [args[1], cwd])).toEqual([['add', folder]]);
+    expect(runClaude.mock.calls.map(([, args, cwd]) => [args[1], cwd])).toEqual([['add-json', folder]]);
     expect(readConfig().projects?.[gone]?.mcpServers?.cowork).toBeDefined();
   });
 
@@ -502,7 +507,7 @@ describe('a private folder', () => {
     const inside = join(repo, 'nested', 'private');
     mkdirSync(inside, { recursive: true });
     expect(await delivery().deliver(request(SESSION_A, inside))).toBe('none');
-    expect(runClaude.mock.calls.map(([, args, cwd]) => [args[1], cwd])).toEqual([['add', inside], ['remove', inside]]);
+    expect(runClaude.mock.calls.map(([, args, cwd]) => [args[1], cwd])).toEqual([['add-json', inside], ['remove', inside]]);
     expect(await readLocalEntry(configFile, project(), COWORK_MCP)).toBe('absent');
     expect(skillFolders(inside)).toEqual([]);
   });
@@ -519,7 +524,7 @@ describe('an entry Claude Code filed under another folder', () => {
     const sideload = delivery({
       runClaude: async (claude, args, cwd, tabEnv) => {
         const ran = await runClaude(claude, args, cwd, tabEnv);
-        if (cwd === inside && args[1] === 'add') await held;
+        if (cwd === inside && args[1] === 'add-json') await held;
         return ran;
       },
     });
@@ -620,7 +625,7 @@ describe('the shared entry under load and failure', () => {
     expect(await Promise.all([
       sideload.deliver(request(SESSION_A, join(root, 'wt1'))), sideload.deliver(request(SESSION_B, join(root, 'wt2'))),
     ])).toEqual(['local_entry', 'local_entry']);
-    expect(runClaude.mock.calls.filter(([, args]) => args[1] === 'add')).toHaveLength(1);
+    expect(runClaude.mock.calls.filter(([, args]) => args[1] === 'add-json')).toHaveLength(1);
   });
 
   it('starts the agent without the tools when the add fails, and takes its skills back out', async () => {

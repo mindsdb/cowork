@@ -3,16 +3,18 @@ import type { BeforeSendResponse, OnBeforeSendHeadersListenerDetails } from 'ele
 import {
   ASK_MORE_TIME_PATH, DEFAULT_PICK_FAMILIES, ERROR_CODE_HEADER, FACTORY_COORDINATOR_PATH, FACTORY_DEFAULT_PICKS_PATH,
   FACTORY_INBOX_IN_VIEW_PATH, FACTORY_KIND_OF_WORK_PATH, FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_MEMORY_FOLDER_PATH,
-  FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH, FACTORY_REPOSITORY_FACT_REMOVE_PATH, FACTORY_REPOSITORY_MEMORY_PATH,
+  FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH, FACTORY_PROJECT_MESSAGE_SESSIONS_PATH,
+  FACTORY_REPOSITORY_FACT_REMOVE_PATH, FACTORY_REPOSITORY_MEMORY_PATH,
   FACTORY_SEARCH_PATH, FACTORY_SIGNED_IN_ROUTES, FACTORY_TODOS_PATH, FACTORY_TRAY_ANTON_RESPONSE_PATH, FACTORY_WORK_ITEM_READ_PATH,
   FACTORY_WORK_ITEM_SNOOZE_PATH, FACTORY_WORK_ITEMS_PATH, factoryStandardPath, isLibraryCreatePath, RECORDS_DELETE_CLEANUP_FAILED,
   SESSION_CONTINUE_PATH, SESSION_PICKS_PATH, SESSION_RECORDS_PATH, REPOSITORY_IMPORT_ADD_PATH, REPOSITORY_IMPORT_PREVIEW_PATH,
   STANDARD_KINDS, WORK_KINDS,
 } from '../shared/factory-contract';
 import { FACTORY_SIGNED_IN_HEADER, WINDOW_PROOF_HEADER } from '../shared/server-launch';
-import type { DocumentPreviewGuard, GuardedFrame } from './document-preview-guard';
+import type { GuardedFrame } from './document-preview-guard';
 import { documentStoreRequest, trayStoreRequest } from './factory/library-document';
 import { routesThroughProxy } from './loopback-proxy';
+import type { FrameAccess, ServerFrameAccess } from './server-frame-access';
 import type { FactoryEditScope } from './server-process';
 import { noteHeldRequest } from './window-request-log';
 
@@ -25,23 +27,25 @@ import { noteHeldRequest } from './window-request-log';
  *
  * The local server here means 127.0.0.1 at the server's port, or an /api/
  * path on Vite's port when the renderer is served from Vite. A request to
- * `localhost` at the server's port gets neither header.
+ * another loopback name at the server's port (isServerAlias) gets neither
+ * header, and one from any frame the shell doesn't own is cancelled, as is
+ * one from an artifact frame outside its own routes.
  *
- * The bearer goes on every request to the local server from a frame the
- * document preview guard allows, and on a GET of the preview-asset route from
- * a frame inside the project HTML preview frame: the server requires the
- * bearer on every route, and that frame loads the previewed file and its
- * relative assets from there. The proof goes only on a fetch or
- * XMLHttpRequest (Electron's `xhr` resource type) from the main window's own
- * top-level frame, and the listener removes any proof header every other
- * request to the local server carries. A frame inside the window, an image, a
+ * The bearer goes on every request to the local server from a shell window's
+ * top-level frame, and on a request an artifact frame or the project HTML
+ * preview frame makes within its own routes (server-frame-access.ts). Every
+ * other request to the local server is cancelled, a request with no frame
+ * included: a service or shared worker's has none. The proof goes
+ * only on a fetch or XMLHttpRequest (Electron's `xhr` resource type) from the
+ * main window's own top-level frame, and the listener removes any proof
+ * header every other request to the local server carries. A frame inside the window, an image, a
  * navigation, a download, another window and a request with no frame all go
  * without it. So does any request when a field the rule reads is missing or
  * unreadable, or when the main window is gone.
  *
  * It reads two things at different times, on purpose:
  *
- * - It asks the guard about `details.frame`, and checks whether the request
+ * - It asks about `details.frame`, and checks whether the request
  *   comes from the main window's top-level frame, as soon as the request
  *   arrives, before the gate can hold it. Electron resolves `details.frame`
  *   when it is read, and a read after a wait can find the frame gone.
@@ -80,7 +84,7 @@ export type SettleHeldRequest = (ready: boolean) => void;
 
 export interface ServerTokenListenerDeps {
   /* Decides which frames' requests may carry the token. */
-  readonly guard: DocumentPreviewGuard;
+  readonly access: Pick<ServerFrameAccess, 'accessFor'>;
   /* The sidecar's port, read for each request. */
   readonly serverPort: () => number;
   /* The server launch's bearer token, or null when no server was launched. */
@@ -166,6 +170,7 @@ const SESSION_CONTINUE_ROUTE = routePattern(SESSION_CONTINUE_PATH, '{session_id}
 const ASK_MORE_TIME_ROUTE = routePattern(ASK_MORE_TIME_PATH, '{ask_id}');
 const LIBRARY_FOLDER_LISTING_ROUTE = routePattern(FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, '{project_id}');
 const LIBRARY_FOLDER_PLAN_ROUTE = routePattern(FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH, '{project_id}');
+const MESSAGE_SESSIONS_ROUTE = routePattern(FACTORY_PROJECT_MESSAGE_SESSIONS_PATH, '{project_id}');
 const REPOSITORY_IMPORT_PREVIEW_ROUTE = routePattern(REPOSITORY_IMPORT_PREVIEW_PATH, '{project_id}');
 const REPOSITORY_IMPORT_ADD_ROUTE = routePattern(REPOSITORY_IMPORT_ADD_PATH, '{project_id}');
 const WORK_ITEM_SNOOZE_ROUTE = routePattern(FACTORY_WORK_ITEM_SNOOZE_PATH, '{work_item_id}');
@@ -187,7 +192,8 @@ const WORK_ITEM_DELETE_ROUTE = /^\/api\/v1\/factory\/work-items\/[0-9a-f]{8}-[0-
    agent's row, Capture's Add, the Undo that deletes the to-do it added and
    a comment on a to-do (cowork-server's work item routes, which check the
    account through start_owner), Save on a Project's Extra folders row, which widens what
-   every agent of the Project can write, Settings' saves and clears of a
+   every agent of the Project can write, the save of the Claude Code sessions
+   a Project's agents may message, Settings' saves and clears of a
    standard and the memory folder (cowork-server's
    cowork/factory/standards_routes.py, which checks the account through
    start_owner), Memories' repository facts and their Remove, a running
@@ -207,6 +213,7 @@ function isFactorySessionRequest(method: string, path: string): boolean {
       || /^\/api\/v1\/factory\/asks\/[^/]+\/(?:hunks|rules\/\d+\/source|memory-change\/diff)$/.test(path);
   }
   if (method === 'PUT' && /^\/api\/v1\/factory\/projects\/[^/]+\/extra-folders$/.test(path)) return true;
+  if (method === 'PUT' && MESSAGE_SESSIONS_ROUTE.test(path)) return true;
   // The Inbox's writes: Remind me later, and the agent pages in view.
   if (method === 'PUT' && (WORK_ITEM_SNOOZE_ROUTE.test(path) || path === FACTORY_INBOX_IN_VIEW_PATH)) return true;
   if (method === 'PUT' || method === 'DELETE') {
@@ -325,6 +332,17 @@ export function sessionRecordsDeleted(
   try { return decodeURIComponent(encoded); } catch { return null; }
 }
 
+/* Whether the URL names the server's port by another loopback name, where a
+   frame could reach the server's routes that need no token. Chromium resolves
+   `localhost` and every `*.localhost` name to loopback, with or without a
+   trailing dot, and connects 0.0.0.0 and the IPv4-mapped 127.0.0.1 there
+   too. app.ts's filter must name each of these hosts. */
+function isServerAlias(url: URL, serverPort: number): boolean {
+  if (url.port !== String(serverPort)) return false;
+  const host = url.hostname.replace(/\.$/, '');
+  return host === 'localhost' || host.endsWith('.localhost') || host === '0.0.0.0' || host === '[::ffff:7f00:1]';
+}
+
 export type RequestGate = ServerTokenListenerDeps['gate'];
 
 /* A gate that holds every request to the server's address while `untilSettled`
@@ -409,12 +427,17 @@ export function gatesInOrder(first: RequestGate, second: RequestGate): RequestGa
   };
 }
 
-const PREVIEW_ASSET_PATH = '/api/v1/projects/preview-asset/';
-
-/* Whether the request reads the project preview-asset route. URL parsing has
-   already resolved any dot segments in the path. */
-function isPreviewAssetRead(method: string, url: URL): boolean {
-  return method === 'GET' && url.pathname.startsWith(PREVIEW_ASSET_PATH);
+/* Whether a request with this access goes out with the token, and whether it
+   goes out at all. */
+function decide(access: FrameAccess, method: string, url: URL): { send: boolean; token: boolean } {
+  switch (access.kind) {
+    case 'shell': return { send: true, token: true };
+    case 'scoped': {
+      const allowed = access.allows(method, url);
+      return { send: allowed, token: allowed };
+    }
+    default: return { send: false, token: false };
+  }
 }
 
 /* Whether a signed-in request may carry the assertion as it goes out: the
@@ -440,9 +463,8 @@ function removeHeader(headers: Record<string, string>, name: string): void {
 
 export function serverTokenListener(deps: ServerTokenListenerDeps): ServerTokenListener {
   return (details, callback) => {
-    const tokenAllowed = deps.guard.mayCarryServerToken(details.frame);
-    const previewAssetsOnly = !tokenAllowed && deps.guard.mayReadPreviewAssets(details.frame);
-    const proofAllowed = tokenAllowed && isMainWindowFetch(details, deps.mainWindow);
+    const access = deps.access.accessFor(details.frame, details.webContentsId);
+    const proofAllowed = access.kind === 'shell' && isMainWindowFetch(details, deps.mainWindow);
     let url: URL | null;
     try { url = new URL(details.url); } catch { url = null; }
     const documentRequest = proofAllowed && url ? documentStoreRequest(url.pathname, details.method) : null;
@@ -454,31 +476,43 @@ export function serverTokenListener(deps: ServerTokenListenerDeps): ServerTokenL
     const arrivalScope = signedInRequest ? deps.factoryEditScope() : null;
     const sessionDocument = sessionRequest ? deps.factoryLaunchDocumentScope() : null;
     const forward = () => {
-      if (url && isSidecarCall(url, deps)) {
-        // Bound requests use the store that supplied the document's data.
-        if (mayUseDocumentStore ? !mayUseDocumentStore() : documentRequest === 'write') {
+      const toServer = url !== null && isSidecarCall(url, deps);
+      /* A `localhost` name is cancelled by the same rule but never gets the
+         token. An artifact frame may still use one within its own routes:
+         in dev the renderer points a fullstack app's frame at the window's
+         own host name. */
+      if (url && (toServer || isServerAlias(url, deps.serverPort()))) {
+        const decision = decide(access, details.method, url);
+        if (!decision.send) {
           callback({ cancel: true });
           return;
         }
-        removeHeader(details.requestHeaders, WINDOW_PROOF_HEADER);
-        removeHeader(details.requestHeaders, FACTORY_SIGNED_IN_HEADER);
-        // A read begun signed out must still receive a 401 if a signed-in
-        // sidecar starts while it waits. It cannot supply unbound store data.
-        if (documentRequest === 'read' && !mayUseDocumentStore) {
-          removeHeader(details.requestHeaders, 'Authorization');
-          callback({ requestHeaders: details.requestHeaders });
-          return;
-        }
-        const token = tokenAllowed || (previewAssetsOnly && isPreviewAssetRead(details.method, url)) ? deps.token() : null;
-        if (token) {
-          details.requestHeaders['Authorization'] = `Bearer ${token}`;
-          const proof = proofAllowed ? deps.windowProof() : null;
-          if (proof) {
-            details.requestHeaders[WINDOW_PROOF_HEADER] = proof;
-            // The sidecar checks this on its Factory write routes. No route
-            // spelling or signed-in user identifier travels in the assertion.
-            if (signedInRequest && mayAssertSignedIn(deps, arrivalScope) && (!sessionRequest || sessionDocument?.())) {
-              details.requestHeaders[FACTORY_SIGNED_IN_HEADER] = '1';
+        if (toServer) {
+          // Bound requests use the store that supplied the document's data.
+          if (mayUseDocumentStore ? !mayUseDocumentStore() : documentRequest === 'write') {
+            callback({ cancel: true });
+            return;
+          }
+          removeHeader(details.requestHeaders, WINDOW_PROOF_HEADER);
+          removeHeader(details.requestHeaders, FACTORY_SIGNED_IN_HEADER);
+          // A read begun signed out must still receive a 401 if a signed-in
+          // sidecar starts while it waits. It cannot supply unbound store data.
+          if (documentRequest === 'read' && !mayUseDocumentStore) {
+            removeHeader(details.requestHeaders, 'Authorization');
+            callback({ requestHeaders: details.requestHeaders });
+            return;
+          }
+          const token = decision.token ? deps.token() : null;
+          if (token) {
+            details.requestHeaders['Authorization'] = `Bearer ${token}`;
+            const proof = proofAllowed ? deps.windowProof() : null;
+            if (proof) {
+              details.requestHeaders[WINDOW_PROOF_HEADER] = proof;
+              // The sidecar checks this on its Factory write routes. No route
+              // spelling or signed-in user identifier travels in the assertion.
+              if (signedInRequest && mayAssertSignedIn(deps, arrivalScope) && (!sessionRequest || sessionDocument?.())) {
+                details.requestHeaders[FACTORY_SIGNED_IN_HEADER] = '1';
+              }
             }
           }
         }

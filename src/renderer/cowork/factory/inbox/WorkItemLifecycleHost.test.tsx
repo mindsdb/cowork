@@ -6,7 +6,6 @@ import { authFetch } from '../../api';
 import { factoryLaunch } from '../../../platform/host';
 import { ToastProvider } from '../../components/ui/Toast';
 import { FactoryWorkItemActions, useWorkItemActions, WorkItemBulkBar } from '../keys/workItemActions';
-import { requestTodoStart } from '../start/todoStart';
 import { WorkItemLifecycleHost } from './WorkItemLifecycleHost';
 import { buildEntries, type InboxEntry, type InboxSnapshot, type InboxWorkItem } from './inboxModel';
 import { MalformedBody } from '../health/parseHelpers';
@@ -15,7 +14,6 @@ import { parseWorkItemCloseCheck, type CloseCheck, type UnpushedBranch } from '.
 import { usePendingMoves, withMoves } from './useFactoryInbox';
 
 vi.mock('../../api', () => ({ BASE: '/api/v1', authFetch: vi.fn() }));
-vi.mock('../start/todoStart', () => ({ requestTodoStart: vi.fn() }));
 vi.mock('../../../platform/host', async importOriginal => ({
   ...await importOriginal<typeof import('../../../platform/host')>(),
   factoryLaunch: { stop: vi.fn(), stopNow: vi.fn() },
@@ -44,10 +42,10 @@ function reply(fields: Partial<Answer> = {}) {
 }
 const findings: Partial<Answer> = {
   needs_confirm: true, confirmation_token: 'checked-1',
-  open_asks: [{ work_item_id: ids[0], ask_id: 'plan-12', summary: 'Plan waits for approval' }],
+  open_asks: [{ work_item_id: ids[0], ask_id: 'plan-12', session_id: null, summary: 'Plan waits for approval' }],
   running_agents: [
-    { work_item_id: ids[0], session_id: 'build-12', name: 'Build', harness: 'claude_code', launch_seq: 32, stop_capability: 'graceful' },
-    { work_item_id: ids[1], session_id: 'answer-14', name: 'Answer', harness: 'anton', launch_seq: 34, stop_capability: 'graceful' },
+    { work_item_id: ids[0], session_id: 'build-12', name: 'Build', harness: 'claude_code', launch_seq: 32, stop_capability: 'graceful', doing: 'working' },
+    { work_item_id: ids[1], session_id: 'answer-14', name: 'Answer', harness: 'anton', launch_seq: 34, stop_capability: 'graceful', doing: 'working' },
   ],
   uncommitted_files: ['part-a', 'part-b'].map(branch => ({ work_item_id: ids[0], repo: 'sync', branch, path: 'scratch.txt' })),
   unpushed_branches: [{ work_item_id: ids[1], repo: 'queue', branch: 'retry-a', commits: 1, compare_error: null }],
@@ -92,7 +90,7 @@ beforeEach(() => {
 it('names each running agent by its kind, and tells two Builds on one work item apart', async () => {
   const sessions = [agent('b1', ids[0], { name: 'build-8cb51212' }), agent('b2', ids[0], { name: 'build-8cb51212-b' })];
   reply({ ...findings, running_agents: sessions.map((row, index) => ({ work_item_id: ids[0], session_id: row.session_id, name: row.name,
-    harness: 'claude_code' as const, launch_seq: 40 + index, stop_capability: 'graceful' as const })) });
+    harness: 'claude_code' as const, launch_seq: 40 + index, stop_capability: 'graceful' as const, doing: 'working' as const })) });
   render(host(latest, false, 'account-a', true, snapshot({ work_items: items, sessions })));
   fireEvent.click(screen.getByTitle('Close (E)'));
   const dialog = await screen.findByRole('dialog');
@@ -106,7 +104,7 @@ it('names each running agent by its kind, and tells two Builds on one work item 
 it('names the Build whose stop failed as the dialog named it, beside the Build the user kept', async () => {
   const sessions = [agent('b1', ids[0], { name: 'build-8cb51212' }), agent('b2', ids[0], { name: 'build-8cb51212-b' })];
   const running_agents = sessions.map((row, index) => ({ work_item_id: ids[0], session_id: row.session_id, name: row.name,
-    harness: 'claude_code' as const, launch_seq: 40 + index, stop_capability: 'graceful' as const }));
+    harness: 'claude_code' as const, launch_seq: 40 + index, stop_capability: 'graceful' as const, doing: 'working' as const }));
   reply({ ...findings, uncommitted_files: [], unpushed_branches: [], running_agents });
   reply({ running_agents });
   vi.mocked(factoryLaunch.stop).mockResolvedValue(false);
@@ -144,7 +142,7 @@ it('cancels the whole selection at the file warning before any Stop, and rereads
 /* The check's asks carry no harness, and the sidecar gives a Codex tab's Plan
    mode question the tool's name as its summary. */
 it("names a Codex tab's Plan mode question as its card does, not by its tool's name", async () => {
-  reply({ ...findings, open_asks: [{ work_item_id: ids[0], ask_id: 'codex-question', summary: 'request_user_input' }] });
+  reply({ ...findings, open_asks: [{ work_item_id: ids[0], ask_id: 'codex-question', session_id: null, summary: 'request_user_input' }] });
   mount();
   fireEvent.click(screen.getByTitle('Close (E)'));
   const dialog = await screen.findByRole('dialog');
@@ -156,8 +154,8 @@ it("names a Codex tab's Plan mode question as its card does, not by its tool's n
    own question's texts, since its summary is its tool's name. */
 it("names a Claude Code agent's own question by its text, or their count, not by its tool's name", async () => {
   reply({ ...findings, open_asks: [
-    { work_item_id: ids[0], ask_id: 'claude-question', summary: 'AskUserQuestion', question_texts: ['Which checks run?'] },
-    { work_item_id: ids[0], ask_id: 'claude-questions', summary: 'AskUserQuestion', question_texts: ['Which checks run?', 'Which branch?'] },
+    { work_item_id: ids[0], ask_id: 'claude-question', session_id: null, summary: 'AskUserQuestion', question_texts: ['Which checks run?'] },
+    { work_item_id: ids[0], ask_id: 'claude-questions', session_id: null, summary: 'AskUserQuestion', question_texts: ['Which checks run?', 'Which branch?'] },
   ] });
   mount();
   fireEvent.click(screen.getByTitle('Close (E)'));
@@ -168,7 +166,7 @@ it("names a Claude Code agent's own question by its text, or their count, not by
 });
 
 it("asks a draft PR ask's question from its push and PR, with the branch as code, in the window's language", async () => {
-  reply({ needs_confirm: true, confirmation_token: 'checked-1', open_asks: [{ work_item_id: ids[0], ask_id: 'draft-12',
+  reply({ needs_confirm: true, confirmation_token: 'checked-1', open_asks: [{ work_item_id: ids[0], ask_id: 'draft-12', session_id: null,
     summary: 'Push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork into staging?', draft_pr: DRAFT_PR }] });
   mount();
   fireEvent.click(screen.getByTitle('Close (E)'));
@@ -185,9 +183,39 @@ it("asks a draft PR ask's question from its push and PR, with the branch as code
   }
 });
 
+it("lists an agent that waits on the user once, as needing the user, with its own ask folded in and its name in Keep's note", async () => {
+  const build = { ...findings.running_agents![0], doing: 'needs_you' as const };
+  reply({ needs_confirm: true, confirmation_token: 'checked-1', running_agents: [build],
+    open_asks: [{ work_item_id: ids[0], ask_id: 'question-12', session_id: 'build-12', summary: 'Retry 3 or 5 times?' }] });
+  mount();
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  const dialog = await screen.findByRole('dialog');
+  expect(within(dialog).getByText('1 thing is still open')).toBeVisible();
+  expect(within(dialog).getAllByRole('listitem').map(row => row.textContent)).toEqual(['Build needs you.']);
+  expect(within(dialog).getByRole('radiogroup')).toHaveAccessibleName('Build needs you.');
+  expect(within(dialog).getByText('The work item stays open until Build ends.')).toBeVisible();
+});
+
+it("counts an ask of no listed agent on its own, beside an agent that works", async () => {
+  reply({ needs_confirm: true, confirmation_token: 'checked-1', running_agents: [findings.running_agents![0]],
+    open_asks: [{ work_item_id: ids[0], ask_id: 'plan-12', session_id: 'plan-1', summary: 'Plan waits for approval' }] });
+  mount();
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  const dialog = await screen.findByRole('dialog');
+  expect(within(dialog).getByText('2 things are still open')).toBeVisible();
+  expect(within(dialog).getAllByRole('listitem').map(row => row.textContent)).toEqual(['Plan waits for approval', 'Build is still running.']);
+});
+
+it('reads an agent from a sidecar that names no reason as working, and refuses a reason it does not know', async () => {
+  const body = await response({ running_agents: [findings.running_agents![0]] }).json() as { running_agents: Record<string, unknown>[] };
+  const [{ doing: _doing, ...unnamed }] = body.running_agents;
+  expect(parseWorkItemCloseCheck({ ...body, running_agents: [unnamed] }).running_agents[0].doing).toBe('working');
+  expect(() => parseWorkItemCloseCheck({ ...body, running_agents: [{ ...unnamed, doing: 'resting' }] })).toThrow(MalformedBody);
+});
+
 it('reads what a Linear ask writes from the check, and refuses a write it does not know', async () => {
-  const linear = { work_item_id: ids[0], ask_id: 'ticket-12', summary: 'Create the Linear ticket', linear_kind: 'ticket' } as const;
-  const other = { work_item_id: ids[0], ask_id: 'plan-12', summary: 'Plan waits for approval' };
+  const linear = { work_item_id: ids[0], ask_id: 'ticket-12', session_id: null, summary: 'Create the Linear ticket', linear_kind: 'ticket' } as const;
+  const other = { work_item_id: ids[0], ask_id: 'plan-12', session_id: null, summary: 'Plan waits for approval' };
   const body = await response({ open_asks: [linear, other] }).json() as Record<string, unknown>;
   expect(parseWorkItemCloseCheck(body).open_asks).toEqual([linear, other]);
   expect(() => parseWorkItemCloseCheck({ ...body, open_asks: [{ ...linear, linear_kind: 'comment' }] })).toThrow(MalformedBody);
@@ -424,7 +452,7 @@ it.each([
 ])("reads a close check whose question's texts are %s as a failed check", async (_, texts) => {
   const check = await response(findings).json() as CloseCheck;
   vi.mocked(authFetch).mockResolvedValueOnce(Response.json({
-    ...check, open_asks: [{ work_item_id: ids[0], ask_id: 'claude-question', summary: 'AskUserQuestion', question_texts: texts }],
+    ...check, open_asks: [{ work_item_id: ids[0], ask_id: 'claude-question', session_id: null, summary: 'AskUserQuestion', question_texts: texts }],
   }));
   mount();
   fireEvent.click(screen.getByTitle('Close (E)'));
@@ -437,7 +465,7 @@ it.each([
 it('reads null question texts as none, so the ask keeps its summary', async () => {
   const check = await response(findings).json() as CloseCheck;
   vi.mocked(authFetch).mockResolvedValueOnce(Response.json({
-    ...check, open_asks: [{ work_item_id: ids[0], ask_id: 'plan-12', summary: 'Plan waits for approval', question_texts: null }],
+    ...check, open_asks: [{ work_item_id: ids[0], ask_id: 'plan-12', session_id: null, summary: 'Plan waits for approval', question_texts: null }],
   }));
   mount();
   fireEvent.click(screen.getByTitle('Close (E)'));
@@ -609,7 +637,7 @@ function changesCheck(unpushed: UnpushedBranch[], files = true): Partial<Answer>
 const sent = () => vi.mocked(authFetch).mock.calls.map(([, init]) => JSON.parse(String(init?.body)) as Record<string, unknown>);
 
 /* Stop here's confirm is the only one when Close finds nothing but the open sign-off and the agent that asks it. */
-const signOffAsk = { work_item_id: ids[0], ask_id: 'sign-off-12', summary: 'Build waits for its sign-off' };
+const signOffAsk = { work_item_id: ids[0], ask_id: 'sign-off-12', session_id: null, summary: 'Build waits for its sign-off' };
 const signingAgent = findings.running_agents![0];
 it('confirms the close of a Stop here with no dialog when its checks find only the sign-off and its agent, and stops that agent', async () => {
   reply({ needs_confirm: true, confirmation_token: 'checked-1', open_asks: [signOffAsk], running_agents: [signingAgent], results: [items[0]] });
@@ -657,7 +685,7 @@ it("passes over the signed-off stage's earlier attempt too, and stops both", asy
 
 it.each<[string, Partial<Answer>]>([
   ['another running agent', { running_agents: [signingAgent, { ...signingAgent, session_id: 'review-12', name: 'Review', launch_seq: 33 }] }],
-  ['another open ask', { open_asks: [signOffAsk, { work_item_id: ids[0], ask_id: 'permission-12', summary: 'Build asks to run make' }] }],
+  ['another open ask', { open_asks: [signOffAsk, { work_item_id: ids[0], ask_id: 'permission-12', session_id: null, summary: 'Build asks to run make' }] }],
   ['uncommitted files', { uncommitted_files: findings.uncommitted_files }],
   ['an unpushed branch', { unpushed_branches: [{ work_item_id: ids[0], repo: 'queue', branch: 'retry-a', commits: 1, compare_error: null }] }],
 ])("still shows a Stop here's checks for %s, with the sign-off among them", async (_label, more) => {
@@ -874,12 +902,11 @@ it("replays a Delete whose answer was lost with keep_branches false", async () =
 
 const todo = workItem(16, { item_type: 'todo', state: 'draft', title: 'Check the flaky login test' });
 
-/* The to-do's Mark done, Start work and Drop, as its page and keys run them. */
+/* The to-do's Mark done and Drop, as its page and keys run them. */
 function TodoButtons({ id = todo.id }: { id?: string }) {
   const actions = useWorkItemActions();
   return <>
     <button onClick={() => actions.markDone?.(id)}>Mark done</button>
-    <button onClick={() => actions.start?.(id)}>Start work</button>
     <button onClick={() => actions.drop?.([id])}>Drop to-do</button>
   </>;
 }
@@ -918,21 +945,16 @@ it('drops a Draft to-do with no dialog', async () => {
   expect(urls()).toEqual(['/api/v1/factory/work-items/' + todo.id + '/drop']);
 });
 
-it("opens the Start box on a Draft to-do's Start work, and leaves Mark done and Start to Draft to-dos", () => {
+it('leaves Mark done to Draft to-dos', () => {
   const view = render(todoHost());
-  fireEvent.click(screen.getByRole('button', { name: 'Start work' }));
-  expect(requestTodoStart).toHaveBeenCalledExactlyOnceWith(todo);
   const done = { ...todo, state: 'done' as const, closed_reason: 'done' as const };
-  /* A Draft work item has a Start box of its own, so its Start opens none here. */
   const draftWorkItem = { ...items[0], state: 'draft' as const, flow_step: 'start_work' as const, agent_step: null };
   for (const [entries, id] of [[buildEntries(snapshot({ work_items: [items[0]] })), items[0].id],
     [buildEntries(snapshot({ work_items: [draftWorkItem] })), items[0].id],
     [buildEntries(snapshot({ work_items: [done] })), todo.id]] as const) {
     view.rerender(todoHost(entries, id));
     fireEvent.click(screen.getByRole('button', { name: 'Mark done' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Start work' }));
   }
-  expect(requestTodoStart).toHaveBeenCalledTimes(1);
   expect(authFetch).not.toHaveBeenCalled();
 });
 

@@ -13,6 +13,9 @@ const transitionMock = vi.hoisted(() => ({ prepareForOrganizationReload: vi.fn()
 vi.mock('../lib/organizationTransition', () => transitionMock);
 
 import { useMindsOrgs } from './useMindsOrgs';
+import { ORG_SWITCH_KEY, readCarriedOrgSwitch } from '../../lib/orgSwitch';
+import * as orgSwitch from '../../lib/orgSwitch';
+import { setOrgIcons } from '../lib/orgIcons';
 import { subscribeOrganizationChanges } from '../lib/organizationChanges';
 import { getDraft, setDraft, __resetDraftsForTests } from '../lib/draftStore';
 
@@ -554,6 +557,64 @@ describe('useMindsOrgs', () => {
 // Desktop does not share the web reload path. Its budget ends in "staying put
 // and refusing tokens", which in a desktop window is wedged, and it returns
 // before the in-app refresh signal mounted readers depend on.
+describe('useMindsOrgs switch cover', () => {
+  beforeEach(() => { sessionStorage.clear(); });
+
+  it('covers the switch and carries it across a queued reload', async () => {
+    const begin = vi.spyOn(orgSwitch, 'beginOrgSwitch');
+    transitionMock.prepareForOrganizationReload.mockReturnValue(true);
+    hostMock.mindshubSwitchOrg.mockResolvedValue({ ok: true, reloadRequired: true, activeOrgId: PERSONAL.id });
+    const { result } = renderHook(() => useMindsOrgs(account('user-1')));
+    await waitFor(() => expect(result.current.activeOrg).toEqual(ACME));
+
+    await act(async () => { await result.current.switchOrg(PERSONAL.id); });
+
+    expect(begin).toHaveBeenCalledWith(
+      { id: PERSONAL.id, name: 'Personal', iconUrl: null },
+      { id: ACME.id, name: 'acme.example', iconUrl: null },
+    );
+    expect(readCarriedOrgSwitch()).toMatchObject({ to: { name: 'Personal' }, from: { name: 'acme.example' }, step: 'loading' });
+  });
+
+  it('marks the target from the icon store or its own icon, with no source when the active one is unlisted', async () => {
+    const NAMELESS = { id: 'org-x', iconUrl: 'https://auth.example/x.png' };
+    hostMock.mindshubListOrgs.mockResolvedValue({ orgs: [ACME, NAMELESS], activeOrgId: 'org-gone' });
+    hostMock.mindshubSwitchOrg.mockReturnValue(new Promise(() => {}));
+    setOrgIcons({ [ACME.id]: 'https://auth.example/acme.png' });
+    const { result } = renderHook(() => ({ orgs: useMindsOrgs(account('user-1')), cover: orgSwitch.useOrgSwitch() }));
+    await waitFor(() => expect(result.current.orgs.orgs).toHaveLength(2));
+
+    act(() => { void result.current.orgs.switchOrg(ACME.id); });
+    expect(result.current.cover).toMatchObject({ to: { iconUrl: 'https://auth.example/acme.png' }, from: null });
+    act(() => { void result.current.orgs.switchOrg(NAMELESS.id); });
+    expect(result.current.cover?.to).toEqual({ id: 'org-x', name: '', iconUrl: 'https://auth.example/x.png' });
+    act(() => { orgSwitch.endOrgSwitch(); setOrgIcons({}); });
+    // An organization the list doesn't name has nothing to show; the switch still runs.
+    act(() => { void result.current.orgs.switchOrg('org-unlisted'); });
+    expect(result.current.cover).toBeNull();
+  });
+
+  it.each([
+    ['refused', { ok: false, error: 'Nothing changed.' }],
+    ['out of reload budget', { ok: true, reloadRequired: true }],
+  ])('takes the cover down when the switch is %s', async (_, answer) => {
+    transitionMock.prepareForOrganizationReload.mockReturnValue(false);
+    let settle;
+    hostMock.mindshubSwitchOrg.mockReturnValue(new Promise((resolve) => { settle = resolve; }));
+    const { result } = renderHook(() => ({ orgs: useMindsOrgs(account('user-1')), cover: orgSwitch.useOrgSwitch() }));
+    await waitFor(() => expect(result.current.orgs.activeOrg).toEqual(ACME));
+
+    let pending;
+    act(() => { pending = result.current.orgs.switchOrg(PERSONAL.id); });
+    expect(result.current.cover).toMatchObject({ step: 'signingIn', to: { id: PERSONAL.id } });
+
+    await act(async () => { settle(answer); await pending; });
+
+    expect(result.current.cover).toBeNull();
+    expect(sessionStorage.getItem(ORG_SWITCH_KEY)).toBeNull();
+  });
+});
+
 describe('useMindsOrgs on desktop', () => {
   let reload;
 

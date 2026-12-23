@@ -60,7 +60,7 @@ export function useSignOffChecks({ ask, nextAgent, pick }: {
   return { permission: view, hold: reading !== null && settingsStopStart(reading) };
 }
 
-export function SignOffBefore({ ask, nextAgent, agent, pick, checks, workKind, workItemMode, onAskFirst }: {
+export function SignOffBefore({ ask, nextAgent, agent, pick, checks, workKind, workItemMode }: {
   ask: FactoryAsk;
   nextAgent: FlowAgent;
   /** The next agent's name, as "Build". */
@@ -69,9 +69,6 @@ export function SignOffBefore({ ask, nextAgent, agent, pick, checks, workKind, w
   checks: SignOffChecks;
   workKind: WorkKind | null;
   workItemMode: WorkItemMode | undefined;
-  /** Keeps "Ask in the Inbox for this agent" on the pill's pick, which the
-   * window's start sends. */
-  onAskFirst: (on: boolean) => void;
 }) {
   const { t } = useTranslation('factory');
   const startLineLabel = useId();
@@ -94,9 +91,7 @@ export function SignOffBefore({ ask, nextAgent, agent, pick, checks, workKind, w
     <p className="factory-ask__next-start-heading" id={headingId}>{t('launch.before', { agent })}</p>
     <div className="factory-ask__next-start" role="group" aria-labelledby={headingId}>
     {branch.active && <BranchLine line={branch} agent={agent} projectId={ask.project_id} launching={false} readOnly />}
-    {checks.permission && <PermissionLine key={checks.permission.kind === 'engine' ? 'engine' : checks.permission.reading.harness}
-      view={checks.permission} flowAgent={nextAgent} agent={agent} workItemMode={workItemMode} model={pick.model}
-      askFirst={pick.ask_first === true} onAskFirst={onAskFirst} disabled={false} />}
+    {checks.permission && <PermissionLine view={checks.permission} flowAgent={nextAgent} agent={agent} workItemMode={workItemMode} model={pick.model} />}
     {opening && <WorktreeCheck call={preview.call} agent={agent} onHolderEnded={preview.refresh} />}
     {line && <div className="factory-ask__next-start-line">
       <div className="factory-ask__next-start-line-head">

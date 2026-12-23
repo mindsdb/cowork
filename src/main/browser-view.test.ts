@@ -1,8 +1,9 @@
 import type { BrowserWindow, Session, WebContents } from 'electron';
-import { describe, expect, it, vi } from 'vitest';
-import { ANTON_REQUEST_TIMEOUT_MS, parseStepRequest, type StepRequest } from '../shared/browser-contract';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ANTON_REQUEST_TIMEOUT_MS, parseStepRequest, STEP_TIMEOUT_MS, type StepRequest } from '../shared/browser-contract';
 import type { TabHooks } from './browser-sessions';
 import { PAGE_READ_TIMEOUT_MS, PAGE_WORLD_ID } from './browser-page-script';
+import { PageRequests } from './browser-requests';
 
 /* A WebContentsView whose page answers the isolated-world reads the tab sends. */
 const electron = vi.hoisted(() => {
@@ -15,6 +16,9 @@ const electron = vi.hoisted(() => {
     destroyed = false;
     url = 'about:blank';
     world: unknown[] = [];
+    /* What the page answers to a `changes` request. */
+    changes = 0;
+    id = 7;
     mainFrame = { framesInSubtree: [] as unknown[] };
     navigationHistory = { canGoBack: () => false, canGoForward: () => false, goBack: vi.fn(), goForward: vi.fn() };
     debugger = {
@@ -43,7 +47,9 @@ const electron = vi.hoisted(() => {
     loadURL = vi.fn(async (url: string) => { this.url = url; });
     getURL() { return this.url; }
     getTitle() { return 'Title'; }
-    isLoading() { return false; }
+    loading = false;
+    isLoading() { return this.loading; }
+    stop = vi.fn(() => { this.loading = false; });
     isDestroyed() { return this.destroyed; }
     close() { this.destroyed = true; }
     reload = vi.fn();
@@ -53,11 +59,12 @@ const electron = vi.hoisted(() => {
       const code = scripts[0].code;
       if (code.includes('"kind":"viewport"')) return { width: 800, height: 600 };
       if (code.includes('"kind":"locate"')) {
-        return { found: true, box: { x: 10, y: 10, width: 100, height: 20 }, shown: true, inViewport: true, secret: false, disabled: false, tag: 'button', viewport: { width: 800, height: 600 } };
+        return { found: true, box: { x: 10, y: 10, width: 100, height: 20 }, shown: true, inViewport: true, covered: false, secret: false, disabled: false, tag: 'button', viewport: { width: 800, height: 600 } };
       }
       if (code.includes('"kind":"focusedSecret"')) return { secret: false };
       if (code.includes('"kind":"watch"')) return { ok: true };
-      return { url: this.url, title: 'Title', scroll: { y: 0, height: 600, viewport: 600 }, elements: [], text: '', truncated: false, frames: [], boxes: [], viewport: { width: 800, height: 600 } };
+      if (code.includes('"kind":"changes"')) return { count: this.changes };
+      return { url: this.url, title: 'Title', scroll: { y: 0, height: 600, viewport: 600 }, elements: [], text: '', truncated: false, frames: [], boxes: [], grids: [], sections: [], cards: [], viewport: { width: 800, height: 600 } };
     });
   }
   class WebContentsView {
@@ -80,7 +87,7 @@ vi.mock('electron', () => ({ WebContentsView: electron.WebContentsView, nativeIm
 const diagnostics = vi.hoisted(() => ({ diagnostic: vi.fn() }));
 vi.mock('../shared/diagnostics', () => diagnostics);
 
-const { ElectronTab, NAVIGATION_WAIT_MS } = await import('./browser-view');
+const { ElectronTab, NAVIGATION_WAIT_MS, POST_STEP_WAIT_MS, QUIET_HOLD_MS, STEP_REQUEST_MS } = await import('./browser-view');
 const { setUserTerminalAvailable } = await import('./factory/user-terminal-keys');
 const { IPC } = await import('../shared/ipc-channels');
 
@@ -116,12 +123,23 @@ function setup(popupAllowed = false) {
     login: vi.fn(),
     download: vi.fn(),
     personHolds: vi.fn(() => false),
+    humanHolds: vi.fn(() => false),
     sessionId: vi.fn(() => 't-a'),
   };
-  const ctx = { window: () => window as unknown as BrowserWindow, session: () => ({}) as Session, register: vi.fn() };
+  /* The profile's request events, which the test sends itself. */
+  const net: Record<'send' | 'done' | 'fail', (details: object) => void> = { send: () => {}, done: () => {}, fail: () => {} };
+  const requestSession = {
+    webRequest: {
+      onSendHeaders: (listener: (details: object) => void) => { net.send = listener; },
+      onCompleted: (listener: (details: object) => void) => { net.done = listener; },
+      onErrorOccurred: (listener: (details: object) => void) => { net.fail = listener; },
+    },
+  };
+  const requests = new PageRequests(requestSession as unknown as Session);
+  const ctx = { window: () => window as unknown as BrowserWindow, session: () => ({}) as Session, register: vi.fn(), requests: () => requests };
   const tab = new ElectronTab(ctx, hooks, 'https://a.test/');
   const view = window.contentView.addChildView.mock.calls[0][0] as InstanceType<typeof electron.WebContentsView>;
-  return { tab, hooks, window, view, contents: view.webContents as Contents, ctx };
+  return { tab, hooks, window, view, contents: view.webContents as Contents, ctx, net };
 }
 
 describe('ElectronTab', () => {
@@ -497,5 +515,492 @@ describe('ElectronTab', () => {
     expect(contents.destroyed).toBe(true);
     tab.show({ x: 1, y: 2, width: 3, height: 4 });
     expect(view.bounds).toEqual({ x: -799, y: -699, width: 800, height: 700 });
+  });
+});
+
+describe('a read Electron holds behind a loading page', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    diagnostics.diagnostic.mockClear();
+  });
+
+  /* The page reached the given point of its load and still loads; its first
+     snapshot runs only once its loading stops. */
+  function loadingPage(contents: Contents, domReady: boolean): void {
+    contents.loading = true;
+    for (const listener of contents.listeners['did-navigate']) listener();
+    if (domReady) for (const listener of contents.listeners['dom-ready']) listener();
+    const original = contents.executeJavaScriptInIsolatedWorld.getMockImplementation()!;
+    let held = true;
+    contents.executeJavaScriptInIsolatedWorld.mockImplementation((world: number, scripts: Array<{ code: string }>) => {
+      const code = scripts[0].code;
+      if (code.includes('"kind":"quiet"')) return Promise.resolve<unknown>({ capped: false }) as ReturnType<typeof original>;
+      if (code.includes('"kind":"snapshot"') && held) {
+        held = false;
+        return new Promise((resolve) => {
+          contents.stop.mockImplementation(() => {
+            contents.loading = false;
+            resolve(original(world, scripts));
+          });
+        }) as ReturnType<typeof original>;
+      }
+      return original(world, scripts);
+    });
+  }
+
+  it('stops a document past dom-ready that still loads, reads the page again once quiet, and says it was stopped', async () => {
+    const { tab, contents } = setup();
+    loadingPage(contents, true);
+    vi.useFakeTimers();
+    const reading = tab.read(100);
+    await vi.advanceTimersByTimeAsync(1_999);
+    expect(contents.stop).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(reading).resolves.toMatchObject({ stopped: true });
+    expect(contents.stop).toHaveBeenCalledTimes(1);
+    expect(worldCalls(contents, 'snapshot')).toHaveLength(2);
+    expect(worldCalls(contents, 'quiet')[0][1][0].code).toContain('"maxMs":1000');
+    expect(diagnostics.diagnostic).toHaveBeenCalledWith('main.browser-view', 'INFO', 'browser_view_stopped_held_load');
+    // Every read of this document says so; the next document starts clean.
+    await expect(tab.read(100)).resolves.toMatchObject({ stopped: true });
+    for (const listener of contents.listeners['did-navigate']) listener();
+    expect(await tab.read(100)).not.toHaveProperty('stopped');
+  });
+
+  it('never stops loading once a navigation to a new document started, though the old one was past dom-ready', async () => {
+    const { tab, contents } = setup();
+    loadingPage(contents, true);
+    // A search that commits late: no did-navigate comes before the read limit.
+    for (const listener of contents.listeners['did-start-navigation']) listener({ isMainFrame: true, isSameDocument: false });
+    vi.useFakeTimers();
+    const failed = expect(tab.read(100)).rejects.toMatchObject({ code: 'page_busy' });
+    await vi.advanceTimersByTimeAsync(PAGE_READ_TIMEOUT_MS);
+    await failed;
+    expect(contents.stop).not.toHaveBeenCalled();
+  });
+
+  it('never stops loading while a person holds the browser', async () => {
+    const { tab, contents, hooks } = setup();
+    vi.mocked(hooks.humanHolds).mockReturnValue(true);
+    loadingPage(contents, true);
+    vi.useFakeTimers();
+    const failed = expect(tab.read(100)).rejects.toMatchObject({ code: 'page_busy' });
+    await vi.advanceTimersByTimeAsync(PAGE_READ_TIMEOUT_MS);
+    await failed;
+    expect(contents.stop).not.toHaveBeenCalled();
+  });
+
+  it('never stops a document before its dom-ready, and answers page_busy at the read limit', async () => {
+    const { tab, contents } = setup();
+    loadingPage(contents, false);
+    vi.useFakeTimers();
+    const reading = tab.read(100);
+    const failed = expect(reading).rejects.toMatchObject({ code: 'page_busy' });
+    await vi.advanceTimersByTimeAsync(PAGE_READ_TIMEOUT_MS);
+    await failed;
+    expect(contents.stop).not.toHaveBeenCalled();
+  });
+});
+
+describe('the wait after a step', () => {
+  /* The page's quiet requests answer through `answer`; every other request as before. */
+  function quietWith(contents: Contents, answer: () => Promise<unknown>): void {
+    const original = contents.executeJavaScriptInIsolatedWorld.getMockImplementation()!;
+    contents.executeJavaScriptInIsolatedWorld.mockImplementation((world: number, scripts: Array<{ code: string }>) =>
+      (scripts[0].code.includes('"kind":"quiet"') ? answer() as ReturnType<typeof original> : original(world, scripts)));
+  }
+
+  const startNavigation = (contents: Contents, isMainFrame = true, isSameDocument = false) => {
+    for (const listener of contents.listeners['did-start-navigation']) listener({ isMainFrame, isSameDocument });
+  };
+  const domReady = (contents: Contents) => {
+    for (const listener of contents.listeners['dom-ready']) listener();
+  };
+
+  /* Runs a step to its end under fake timers; `during` runs while it runs. */
+  async function step(tab: InstanceType<typeof ElectronTab>, body: Record<string, unknown> = { action: 'click', element: 1 }, during = () => {}) {
+    const running = tab.act(stepOf(body));
+    during();
+    await vi.advanceTimersByTimeAsync(5_000);
+    await running;
+  }
+
+  /* Starts the wait; the getter tells whether it ended. */
+  function settle(tab: InstanceType<typeof ElectronTab>): () => boolean {
+    let ended = false;
+    void tab.settleAfterStep().then(() => { ended = true; });
+    return () => ended;
+  }
+
+  afterEach(() => {
+    vi.useRealTimers();
+    diagnostics.diagnostic.mockClear();
+  });
+
+  it('still waits after a click whose element it scrolled to and waited for mid-step', async () => {
+    const { tab, contents } = setup();
+    quietWith(contents, async () => ({ capped: false }));
+    const original = contents.executeJavaScriptInIsolatedWorld.getMockImplementation()!;
+    let locates = 0;
+    contents.executeJavaScriptInIsolatedWorld.mockImplementation((world: number, scripts: Array<{ code: string }>) => {
+      if (!scripts[0].code.includes('"kind":"locate"')) return original(world, scripts);
+      locates += 1;
+      const inViewport = locates > 1;
+      return original(world, scripts).then((answer) => ({ ...answer, inViewport, box: { x: 10, y: inViewport ? 10 : 2000, width: 100, height: 20 } })) as ReturnType<typeof original>;
+    });
+    vi.useFakeTimers();
+    await step(tab);
+    const midStep = worldCalls(contents, 'quiet');
+    expect(midStep).toHaveLength(1);
+    expect(midStep[0][1][0].code).toContain('"maxMs":1000');
+    const ended = settle(tab);
+    await vi.advanceTimersByTimeAsync(150);
+    // The wait after the step runs its own first round, minimum included.
+    const quiets = worldCalls(contents, 'quiet');
+    expect(quiets).toHaveLength(2);
+    expect(quiets[1][1][0].code).toContain('"again":false');
+    expect(ended()).toBe(true);
+  });
+
+  it("waits for the new document's dom-ready, then for a quiet page", async () => {
+    const { tab, contents } = setup();
+    let quieted: (result: unknown) => void = () => {};
+    quietWith(contents, () => new Promise((resolve) => { quieted = resolve; }));
+    vi.useFakeTimers();
+    await step(tab, undefined, () => startNavigation(contents));
+    const ended = settle(tab);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(worldCalls(contents, 'quiet')).toHaveLength(0);
+    domReady(contents);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(worldCalls(contents, 'quiet')).toHaveLength(1);
+    expect(ended()).toBe(false);
+    quieted({ capped: false });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ended()).toBe(true);
+  });
+
+  it('does not wait again for a dom-ready that came during the step', async () => {
+    const { tab, contents } = setup();
+    quietWith(contents, async () => ({ capped: false }));
+    vi.useFakeTimers();
+    await step(tab, undefined, () => {
+      startNavigation(contents);
+      domReady(contents);
+    });
+    const ended = settle(tab);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(worldCalls(contents, 'quiet')).toHaveLength(1);
+    expect(ended()).toBe(true);
+  });
+
+  it('ignores a page that was loading before the step and a subframe that loads, and waits only for a quiet page', async () => {
+    const { tab, contents } = setup();
+    quietWith(contents, async () => ({ capped: false }));
+    vi.useFakeTimers();
+    startNavigation(contents);
+    await step(tab, undefined, () => {
+      domReady(contents);
+      startNavigation(contents, false);
+      startNavigation(contents, true, true);
+    });
+    const ended = settle(tab);
+    await vi.advanceTimersByTimeAsync(149);
+    expect(worldCalls(contents, 'quiet')).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(worldCalls(contents, 'quiet')).toHaveLength(1);
+    expect(ended()).toBe(true);
+  });
+
+  it('switches to the new document when a main-frame navigation starts while the page settles', async () => {
+    const { tab, contents } = setup();
+    const answers: Array<(result: unknown) => void> = [];
+    quietWith(contents, () => new Promise((resolve) => { answers.push(resolve); }));
+    vi.useFakeTimers();
+    await step(tab);
+    const ended = settle(tab);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(worldCalls(contents, 'quiet')).toHaveLength(1);
+    startNavigation(contents);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(ended()).toBe(false);
+    domReady(contents);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(worldCalls(contents, 'quiet')).toHaveLength(2);
+    answers[1]({ capped: false });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ended()).toBe(true);
+  });
+
+  it('stops waiting for a navigation that ends without a document, such as a download', async () => {
+    const { tab, contents } = setup();
+    quietWith(contents, async () => ({ capped: false }));
+    vi.useFakeTimers();
+    await step(tab, undefined, () => startNavigation(contents));
+    const ended = settle(tab);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(ended()).toBe(false);
+    for (const listener of contents.listeners['did-stop-loading']) listener();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(worldCalls(contents, 'quiet')).toHaveLength(1);
+    expect(ended()).toBe(true);
+  });
+
+  it('ends at POST_STEP_WAIT_MS when the new document never gets to dom-ready', async () => {
+    const { tab, contents } = setup();
+    vi.useFakeTimers();
+    await step(tab, undefined, () => startNavigation(contents));
+    const ended = settle(tab);
+    await vi.advanceTimersByTimeAsync(POST_STEP_WAIT_MS - 1);
+    expect(ended()).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(ended()).toBe(true);
+    expect(worldCalls(contents, 'quiet')).toHaveLength(0);
+  });
+
+  it("waits only what is left of the step's budget, so step and wait end inside STEP_TIMEOUT_MS", async () => {
+    const { tab, contents } = setup();
+    vi.useFakeTimers();
+    const running = tab.act(stepOf({ action: 'wait', ms: 30_000 }));
+    startNavigation(contents);
+    await vi.advanceTimersByTimeAsync(30_000);
+    await running;
+    const ended = settle(tab);
+    const left = STEP_TIMEOUT_MS - 30_000;
+    expect(left).toBeLessThan(POST_STEP_WAIT_MS);
+    await vi.advanceTimersByTimeAsync(left - 1);
+    expect(ended()).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(ended()).toBe(true);
+  });
+
+  it('ends a quiet request Electron holds at main\'s own timer', async () => {
+    const { tab, contents } = setup();
+    quietWith(contents, () => new Promise(() => {}));
+    vi.useFakeTimers();
+    await step(tab);
+    const ended = settle(tab);
+    await vi.advanceTimersByTimeAsync(150 + QUIET_HOLD_MS - 1);
+    expect(ended()).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(ended()).toBe(true);
+    expect(diagnostics.diagnostic).not.toHaveBeenCalled();
+  });
+
+  it('logs a quiet wait that ended at its cap', async () => {
+    const { tab, contents } = setup();
+    quietWith(contents, async () => ({ capped: true }));
+    vi.useFakeTimers();
+    await step(tab);
+    const ended = settle(tab);
+    await vi.advanceTimersByTimeAsync(150);
+    expect(ended()).toBe(true);
+    expect(diagnostics.diagnostic).toHaveBeenCalledWith('main.browser-view', 'INFO', 'browser_view_quiet_cap');
+  });
+
+  it('never fails when the quiet request fails, and logs it', async () => {
+    const { tab, contents } = setup();
+    quietWith(contents, async () => { throw new Error('Script failed to execute'); });
+    vi.useFakeTimers();
+    await step(tab);
+    const settling = tab.settleAfterStep();
+    await vi.advanceTimersByTimeAsync(150);
+    await expect(settling).resolves.toBeUndefined();
+    expect(diagnostics.diagnostic).toHaveBeenCalledWith('main.browser-view', 'INFO', 'browser_view_post_step_wait_failed', expect.any(Error));
+  });
+
+  it('waits for a fetch the step started, then for the page to go quiet again', async () => {
+    const { tab, contents, net } = setup();
+    quietWith(contents, async () => ({ capped: false }));
+    vi.useFakeTimers();
+    await step(tab);
+    net.send({ id: 1, webContentsId: 7, resourceType: 'xhr' });
+    const ended = settle(tab);
+    await vi.advanceTimersByTimeAsync(799);
+    expect(worldCalls(contents, 'quiet')).toHaveLength(1);
+    expect(ended()).toBe(false);
+    net.done({ id: 1 });
+    await vi.advanceTimersByTimeAsync(0);
+    const quiets = worldCalls(contents, 'quiet');
+    expect(quiets).toHaveLength(2);
+    // Only the first round keeps the minimum for a debounced fetch.
+    expect(quiets[0][1][0].code).toContain('"again":false');
+    expect(quiets[1][1][0].code).toContain('"again":true');
+    expect(ended()).toBe(true);
+  });
+
+  it('counts no request that starts after the page first went quiet, such as tracking after a redraw', async () => {
+    const { tab, contents, net } = setup();
+    quietWith(contents, () => new Promise((resolve) => setTimeout(() => resolve({ capped: false }), 300)));
+    vi.useFakeTimers();
+    await step(tab);
+    net.send({ id: 1, webContentsId: 7, resourceType: 'xhr' });
+    const ended = settle(tab);
+    // The first quiet ends at 450 ms: 150 ms for a navigation, then 300 ms.
+    await vi.advanceTimersByTimeAsync(500);
+    net.send({ id: 2, webContentsId: 7, resourceType: 'xhr' });
+    net.done({ id: 1 });
+    await vi.advanceTimersByTimeAsync(299);
+    expect(ended()).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(worldCalls(contents, 'quiet')).toHaveLength(2);
+    expect(ended()).toBe(true);
+  });
+
+  it('counts the requests of a new document from its own start to its own first quiet', async () => {
+    const { tab, contents, net } = setup();
+    quietWith(contents, () => new Promise((resolve) => setTimeout(() => resolve({ capped: false }), 300)));
+    vi.useFakeTimers();
+    await step(tab);
+    net.send({ id: 1, webContentsId: 7, resourceType: 'xhr' });
+    const ended = settle(tab);
+    // The first document went quiet at 450 ms, held by request 1.
+    await vi.advanceTimersByTimeAsync(500);
+    startNavigation(contents);
+    // A new document ends the old one's requests.
+    net.done({ id: 1 });
+    await vi.advanceTimersByTimeAsync(100);
+    net.send({ id: 2, webContentsId: 7, resourceType: 'xhr' });
+    domReady(contents);
+    await vi.advanceTimersByTimeAsync(300);
+    const quiets = worldCalls(contents, 'quiet');
+    expect(quiets).toHaveLength(2);
+    expect(quiets[1][1][0].code).toContain('"again":false');
+    expect(ended()).toBe(false);
+    net.done({ id: 2 });
+    await vi.advanceTimersByTimeAsync(300);
+    expect(ended()).toBe(true);
+  });
+
+  it('waits for a results query that takes longer than 1 s', async () => {
+    const { tab, contents, net } = setup();
+    quietWith(contents, async () => ({ capped: false }));
+    vi.useFakeTimers();
+    await step(tab);
+    net.send({ id: 1, webContentsId: 7, resourceType: 'xhr' });
+    const ended = settle(tab);
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(ended()).toBe(false);
+    net.done({ id: 1 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ended()).toBe(true);
+  });
+
+  it('stops waiting for a request that never answers once it is STEP_REQUEST_MS old', async () => {
+    const { tab, contents, net } = setup();
+    quietWith(contents, async () => ({ capped: false }));
+    vi.useFakeTimers();
+    await step(tab);
+    net.send({ id: 1, webContentsId: 7, resourceType: 'mainFrame' });
+    const ended = settle(tab);
+    await vi.advanceTimersByTimeAsync(STEP_REQUEST_MS - 1);
+    expect(ended()).toBe(false);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(ended()).toBe(true);
+  });
+
+  it('counts no request from before the step, no ping and none of another tab', async () => {
+    const { tab, contents, net } = setup();
+    quietWith(contents, async () => ({ capped: false }));
+    vi.useFakeTimers();
+    net.send({ id: 1, webContentsId: 7, resourceType: 'xhr' });
+    await vi.advanceTimersByTimeAsync(1);
+    // A short step, so the request from before it is far from its age limit.
+    const running = tab.act(stepOf({ action: 'wait', ms: 1 }));
+    await vi.advanceTimersByTimeAsync(1);
+    await running;
+    net.send({ id: 2, webContentsId: 7, resourceType: 'ping' });
+    net.send({ id: 3, webContentsId: 8, resourceType: 'xhr' });
+    net.send({ id: 4, webContentsId: 7, resourceType: 'image' });
+    const ended = settle(tab);
+    await vi.advanceTimersByTimeAsync(150);
+    expect(worldCalls(contents, 'quiet')).toHaveLength(1);
+    expect(ended()).toBe(true);
+  });
+
+  describe('requests that only report on the page', () => {
+    /* Runs a step whose wait holds on `url` until that request's age limit;
+       `during` runs halfway through the hold. Answers how long the wait took. */
+    async function holdOn(tab: InstanceType<typeof ElectronTab>, net: { send: (details: object) => void }, id: number, url: string, during = () => {}) {
+      await step(tab);
+      net.send({ id, webContentsId: 7, resourceType: 'xhr', url });
+      const started = Date.now();
+      const ended = settle(tab);
+      while (!ended()) {
+        await vi.advanceTimersByTimeAsync(50);
+        if (Date.now() - started === 1_500) during();
+      }
+      return Date.now() - started;
+    }
+
+    it('stops counting the endpoint of a request to another host that held the wait to its age limit while the page did not change', async () => {
+      const { tab, contents, net } = setup();
+      quietWith(contents, async () => ({ capped: false }));
+      vi.useFakeTimers();
+      expect(await holdOn(tab, net, 1, 'https://events.other.test/v1/report?x=1')).toBeGreaterThanOrEqual(STEP_REQUEST_MS);
+      expect(diagnostics.diagnostic).toHaveBeenCalledWith('main.browser-view', 'INFO', 'browser_view_request_learned_background');
+      // The same endpoint with another query no longer holds the next step's wait.
+      expect(await holdOn(tab, net, 2, 'https://events.other.test/v1/report?x=2')).toBeLessThan(1_000);
+    });
+
+    it('keeps counting a request the page changed during', async () => {
+      const { tab, contents, net } = setup();
+      quietWith(contents, async () => ({ capped: false }));
+      vi.useFakeTimers();
+      await holdOn(tab, net, 1, 'https://api.other.test/search', () => { contents.changes += 1; });
+      expect(await holdOn(tab, net, 2, 'https://api.other.test/search')).toBeGreaterThanOrEqual(STEP_REQUEST_MS);
+    });
+
+    it("never learns a request to the page's own host, which may bring the step's results", async () => {
+      const { tab, contents, net } = setup();
+      quietWith(contents, async () => ({ capped: false }));
+      vi.useFakeTimers();
+      await holdOn(tab, net, 1, 'https://a.test/dml/graphql');
+      expect(await holdOn(tab, net, 2, 'https://a.test/dml/graphql')).toBeGreaterThanOrEqual(STEP_REQUEST_MS);
+    });
+
+    it('learns nothing when the page does not give its change count', async () => {
+      const { tab, contents, net } = setup();
+      quietWith(contents, async () => ({ capped: false }));
+      const original = contents.executeJavaScriptInIsolatedWorld.getMockImplementation()!;
+      contents.executeJavaScriptInIsolatedWorld.mockImplementation((world: number, scripts: Array<{ code: string }>) =>
+        (scripts[0].code.includes('"kind":"changes"') ? new Promise(() => {}) as ReturnType<typeof original> : original(world, scripts)));
+      vi.useFakeTimers();
+      await holdOn(tab, net, 1, 'https://events.other.test/v1/report');
+      expect(await holdOn(tab, net, 2, 'https://events.other.test/v1/report')).toBeGreaterThanOrEqual(STEP_REQUEST_MS);
+    });
+
+    it('never counts a request to a telemetry endpoint', async () => {
+      const { tab, contents, net } = setup();
+      quietWith(contents, async () => ({ capped: false }));
+      vi.useFakeTimers();
+      expect(await holdOn(tab, net, 1, 'https://sink.other.test/v1/sink')).toBeLessThan(1_000);
+      expect(await holdOn(tab, net, 2, 'https://otel.other.test/v1/Traces/')).toBeLessThan(1_000);
+    });
+  });
+
+  it('ends a wait for requests at once when the person takes over', async () => {
+    const { tab, contents, net } = setup();
+    quietWith(contents, async () => ({ capped: false }));
+    vi.useFakeTimers();
+    await step(tab);
+    net.send({ id: 1, webContentsId: 7, resourceType: 'xhr' });
+    const ended = settle(tab);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(ended()).toBe(false);
+    tab.abortInput();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ended()).toBe(true);
+  });
+
+  it('ends at once when the person takes over', async () => {
+    const { tab, contents } = setup();
+    vi.useFakeTimers();
+    await step(tab, undefined, () => startNavigation(contents));
+    const ended = settle(tab);
+    await vi.advanceTimersByTimeAsync(100);
+    tab.abortInput();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ended()).toBe(true);
   });
 });

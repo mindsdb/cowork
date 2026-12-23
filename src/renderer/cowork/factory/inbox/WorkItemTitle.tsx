@@ -80,7 +80,7 @@ export function WorkItemTitle({ item, navigationActive, onSaved, meta, actions, 
   if (!editing) return <div className="factory-wi-title">
     <h1 className="factory-wi-title__heading">
       <button type="button" ref={button} className="factory-wi-title__name"
-        title={t('keys.rename') + ' (F2)'} aria-keyshortcuts="F2" onClick={open}>{item.title}</button>
+        title={`${item.title}\n${t('keys.rename')} (F2)`} aria-keyshortcuts="F2" onClick={open}>{item.title}</button>
     </h1>
     {meta}
     {actions && <span className="factory-wi-title__actions">{actions}</span>}

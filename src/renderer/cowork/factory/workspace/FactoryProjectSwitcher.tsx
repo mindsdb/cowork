@@ -31,13 +31,14 @@ export interface FactoryProjectSwitcherProps {
   /** The open asks that need the user, by project. */
   needs: ReadonlyMap<string, number>;
   onPick: (projectId: string) => void;
+  onSettings?: () => void;
 }
 
 function NeedsCount({ count, label }: { count: number; label: string }) {
   return <span className="tabular-nums text-[11px] font-semibold text-warning" aria-label={label}>{count}</span>;
 }
 
-export function FactoryProjectSwitcher({ projects, projectId, needs, onPick }: FactoryProjectSwitcherProps) {
+export function FactoryProjectSwitcher({ projects, projectId, needs, onPick, onSettings }: FactoryProjectSwitcherProps) {
   const { t } = useTranslation('factory');
   /* Project settings open through the window's provider; a test of the switcher alone has none, and the row leaves. */
   const onOpenProjectSettings = useOpenFactoryProjectSettingsIfMounted();
@@ -67,7 +68,7 @@ export function FactoryProjectSwitcher({ projects, projectId, needs, onPick }: F
       id: 'project-settings',
       icon: <Icon of={FolderCog} size={14} />,
       label: t('projectSwitcher.projectSettings'),
-      onClick: () => onOpenProjectSettings(open.id),
+      onClick: () => { onSettings?.(); onOpenProjectSettings(open.id); },
     }] : []),
   ];
   const trigger = (

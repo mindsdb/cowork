@@ -424,6 +424,14 @@ describe('ArtifactViewerBody published app preview', () => {
     expect(frame.getAttribute('sandbox')).toBe('allow-scripts allow-popups allow-forms allow-modals');
   });
 
+  it('mounts the frame with the name the loader registered for it, and none without one', () => {
+    const { unmount } = render(renderBody('preview', { kind: 'static', frameName: 'cowork-artifact-frame-1' }));
+    expect(screen.getByTitle('Deck preview').getAttribute('name')).toBe('cowork-artifact-frame-1');
+    unmount();
+    render(renderBody('preview', { kind: 'static' }));
+    expect(screen.getByTitle('Deck preview').getAttribute('name')).toBeNull();
+  });
+
   it('offers a reload and the published page when the preview may load later', () => {
     const openExternal = vi.spyOn(host, 'openExternal').mockImplementation(() => {});
     const onReload = vi.fn();

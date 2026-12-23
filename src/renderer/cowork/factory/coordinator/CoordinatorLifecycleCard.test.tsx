@@ -139,7 +139,7 @@ describe('Coordinator lifecycle cards', () => {
     const open = vi.fn();
     show({ ...replace, kind: 'coordinator_restart', stopped_at: note.written_at, note }, open);
     fireEvent.click(screen.getByRole('button', { name: 'Open its note' }));
-    expect(open).toHaveBeenCalledExactlyOnceWith({ id: note.page_id, projectId: 'auth', title: 'Note' }, false);
+    expect(open).toHaveBeenCalledExactlyOnceWith({ id: note.page_id, projectId: 'auth', title: 'Note' });
     fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
     await waitFor(() => expect(host.continueStoppedAgent).toHaveBeenCalledExactlyOnceWith('old', 'reviewed', []));
     expect(host.replaceCoordinator).not.toHaveBeenCalled();
@@ -171,7 +171,6 @@ describe('Coordinator lifecycle cards', () => {
   });
 
   it.each([
-    ['four_hours', 'It has been running for 4 hours or more.'],
     ['compacted', 'Its context filled up and was compacted.'],
     ['second_start', 'A second start found this project’s coordinator already running.'],
     ['proposed', 'The coordinator asked to be replaced.'],

@@ -40,6 +40,7 @@ import { VersionHistory } from './VersionHistory';
 import { useVersionList } from './useVersionList';
 import { LoadError } from './LoadError';
 import { PagePanel } from './PagePanel';
+import { FindingsSyncLine, useFindingsClash, useFindingsSync } from './FindingsSync';
 import { PageOutline } from './PageOutline';
 import { useConfirm } from '../../components/ConfirmModal';
 import { useLibraryThreads } from './useLibraryThreads';
@@ -65,7 +66,7 @@ export function focusLibraryHeading(container: HTMLElement | null) {
   }
 }
 
-function usePage(pageId: string, refreshRead?: number, summary?: PageSummary, opened?: PageDetail, onMissing?: (id: string) => void) {
+function usePage(pageId: string, refreshRead?: number, summary?: PageSummary, opened?: PageDetail, onMissing?: (id: string) => void, visible = true) {
   const missing = useRef(onMissing);
   useLayoutEffect(() => { missing.current = onMissing; }, [onMissing]);
   const projectId = summary?.project_id;
@@ -84,12 +85,14 @@ function usePage(pageId: string, refreshRead?: number, summary?: PageSummary, op
   }
   const [attempt, requestAgain] = useReducer(n => n + 1, 0);
   const readSinceOpen = useRef<PageDetail | undefined>(undefined);
+  const active = opened?.is_findings_document || page?.is_findings_document ? visible : true;
   useEffect(() => {
     /* Use the linked page's initial read until a newer head or a file state
        invalidates it. A link that later disappears needs a fresh read too.
        A list row of a file Cowork hadn't read says version 0, which the
        read that took version 1 is already newer than. */
-    if (opened && opened !== readSinceOpen.current && opened.version >= (headVersion ?? 0)
+    if (!active) return;
+    if (opened && !opened.is_findings_document && opened !== readSinceOpen.current && opened.version >= (headVersion ?? 0)
       && (opened.file_state === 'link') === fileLink && (opened.file_state === 'missing') === fileMissing
       && refreshRead === undefined && !attempt) return;
     readSinceOpen.current = opened;
@@ -105,11 +108,11 @@ function usePage(pageId: string, refreshRead?: number, summary?: PageSummary, op
       if (!controller.signal.aborted) setFailure(readFailure(cause));
     });
     return () => controller.abort();
-  }, [pageId, projectId, headVersion, fileLink, fileMissing, attempt, opened, refreshRead]);
-  function retry() {
+  }, [pageId, projectId, headVersion, fileLink, fileMissing, attempt, opened, refreshRead, active]);
+  const retry = useCallback(() => {
     setFailure(null);
     requestAgain();
-  }
+  }, []);
   return { page, failure, retry, loadedAt };
 }
 
@@ -293,6 +296,7 @@ function useSwitchFocus(holder: RefObject<HTMLSpanElement | null>, editing: unkn
 
 // Use this field on the work-item page when its notes_page_id is populated.
 export interface LibraryTabTarget {
+  workItemId?: string;
   id: string;
   /* The page's title and project, as the opener knows them. A link to a
      page whose first read the sidecar refused may know only the page's id. */
@@ -307,7 +311,7 @@ export interface LibraryTabTarget {
   sendId?: string;
 }
 
-export type OpenLibraryTab = (page: LibraryTabTarget, otherPane: boolean, detail?: PageDetail) => void;
+export type OpenLibraryTab = (page: LibraryTabTarget, detail?: PageDetail) => void;
 
 type WorkItemDescriptionProps = DescriptionProps & (
   | {
@@ -389,7 +393,7 @@ function Description({
   const links = useRef<AbortController | null>(null);
   const [linkError, setLinkError] = useState<'pageNotFound' | 'pageLoadFailed' | null>(null);
   useLayoutEffect(() => () => links.current?.abort(), [navigationActive]);
-  async function openNoteLink(href: string, otherPane = false) {
+  async function openNoteLink(href: string) {
     if (!page || !onOpenPage) return;
     const absolute = parseLibraryHref(href, page.page_id);
     const relative = absolute ? null : parseRelativeLibraryHref(href);
@@ -410,14 +414,14 @@ function Description({
           : target && await readRelativeLinkPage(page.project_id, target, controller.signal);
       if (controller.signal.aborted) return;
       if (detail) {
-        onOpenPage({ id: detail.page_id, title: detail.title, projectId: detail.project_id, ...place }, otherPane, detail);
+        onOpenPage({ id: detail.page_id, title: detail.title, projectId: detail.project_id, ...place }, detail);
       } else setLinkError('pageNotFound');
     } catch (error) {
       if (controller.signal.aborted) return;
       /* A page whose first read the sidecar refused opens in its own tab,
          which reads it and says why. */
       const refusedId = refusedLinkPageId(error, absolute?.pageId);
-      if (refusedId) onOpenPage({ id: refusedId, ...place }, otherPane);
+      if (refusedId) onOpenPage({ id: refusedId, ...place });
       else setLinkError('pageLoadFailed');
     }
   }
@@ -623,7 +627,7 @@ export function LibraryPage({
 }: LibraryPageProps) {
   const { t } = useTranslation('factoryLibrary');
   const { t: tReader } = useTranslation('factory');
-  const { page, failure, retry, loadedAt } = usePage(initial.page_id, refreshRead, initial, opened, onMissing);
+  const { page, failure, retry, loadedAt } = usePage(initial.page_id, refreshRead, initial, opened, onMissing, visible);
   const error = failure !== null;
   const stopped = page?.watcher_stopped;
   /* The version the page's first read showed, which the line about a saved
@@ -637,6 +641,15 @@ export function LibraryPage({
   if (page && firstRead?.pageId !== page.page_id) setFirstRead({ pageId: page.page_id, version: page.version });
   const firstVersion = page && firstRead?.pageId === page.page_id ? firstRead.version : null;
   const headVersion = page?.version ?? initial.head_version;
+  const canonicalItem = page?.is_findings_document ? page.work_item_id : null;
+  const inbox = useInboxSnapshot();
+  const source = canonicalItem ? inbox?.work_items.find(item => item.id === canonicalItem)?.sources.find(link => link.provider === 'linear') : undefined;
+  const sync = useFindingsSync(canonicalItem, initial.page_id, headVersion, visible, connected, source?.url);
+  const clash = useFindingsClash(sync, canonicalItem, initial.page_id);
+  const linearHead = sync.state?.common_version;
+  useEffect(() => {
+    if (visible && linearHead != null && linearHead > headVersion) retry();
+  }, [visible, linearHead, headVersion, retry]);
   /* A first read the sidecar refused because Cowork can't keep the file of a
      page with no version yet. */
   const firstReadRefused = !page && failure?.kind === 'refused' ? failure.refusal : null;
@@ -734,7 +747,6 @@ export function LibraryPage({
     const copied = await copyText(libraryMarkdownAddress(summary.page_id, summary.title));
     setCopyFailedFor(copied ? null : summary.page_id);
   }
-  const inbox = useInboxSnapshot();
   // The list also refreshes when a work item is renamed without a new report version.
   const agent = agentNameOf(t, inbox?.sessions ?? [], {
     sessionId: summary.writer_session_id, name: summary.writer_name ?? '', flowAgent: summary.writer_flow_agent, projectId: summary.project_id,
@@ -924,9 +936,7 @@ export function LibraryPage({
     const released = () => { buttonDown = false; };
     const dropped = (event: FocusEvent) => {
       if (event.relatedTarget !== null || buttonDown || !document.hasFocus()) return;
-      /* The page listens only while its pane is active, and a press on the
-         other pane's bar makes that pane active first, so a bar here is the
-         page's own. */
+      /* The active editor retakes focus when the workspace bar loses it. */
       if (event.target instanceof Element && event.target.closest('.factory-workspace__bar')) editHandle.current?.focus();
     };
     document.addEventListener('mousedown', pressed, true);
@@ -1035,7 +1045,7 @@ export function LibraryPage({
         {!headerInReader && <div className="library-reader-column max-h-[50%] shrink-0 overflow-y-auto">{header}</div>}
         <div className="flex min-h-0 flex-1">
           <div className={diffInPage ? 'hidden' : 'flex min-h-0 flex-1 flex-col select-text'}>
-            {page ? <LibraryReader pageId={page.page_id} text={page.body_markdown} path={page.path} version={page.version}
+            {page ? <LibraryReader pageId={page.page_id} text={page.body_markdown} path={page.path} version={page.version} annotations={clash.annotations}
               tray={{ ...tray.reader, threads: threadList.threads, canPlaceThreads: !error && showsHead && !history && !diffInPage && visible, threadTarget, onToggle: togglePanel,
                 onOpenVersion: version => setHistory({ pageId: page.page_id, version }) }} header={headerInReader ? header : null}
               attachmentName={page.kind === 'source' ? page.attachment?.name : undefined} loadPage={loadTarget}
@@ -1048,15 +1058,15 @@ export function LibraryPage({
               line={returned ? null : line} heading={returned ? null : heading} fallbackHeading={returned ? null : fallbackHeading}
               navigation={navigation}
               navigationActive={navigationActive} visible={visible}
-              onOpenPage={onOpenPage ? ({ detail }, fragment, otherPane) => onOpenPage({
+              onOpenPage={onOpenPage ? ({ detail }, fragment) => onOpenPage({
                 id: detail.page_id, title: detail.title, projectId: detail.project_id, ...fragment,
-              }, otherPane, detail) : undefined}
-              onOpenRefusedPage={onOpenPage ? (id, fragment, otherPane) => {
+              }, detail) : undefined}
+              onOpenRefusedPage={onOpenPage ? (id, fragment) => {
                 /* A page with no version yet is a file a listing found, so
                    the shown project's list names its title and project when
                    the link stays in that project. */
                 const row = listedPages?.find(listedPage => listedPage.page_id === id);
-                onOpenPage({ id, ...(row && { title: row.title, projectId: row.project_id }), ...fragment }, otherPane);
+                onOpenPage({ id, ...(row && { title: row.title, projectId: row.project_id }), ...fragment });
               } : undefined}
               onOpenThread={showThread} onDisplayPage={showLinkedPage} />
               : !error && <p role="status" className="library-reader-column">{t('loading')}</p>}
@@ -1130,6 +1140,9 @@ export function LibraryPage({
       {onList && <PageHeader crumbs={[{ label: t('title'), onClick: onList }]} onBack={onBack} className="pl-4" />}
       <BaseTabs.Root className="library-page__views" value={view} onValueChange={value => showView(value as PageView)}>
         {titleRow}
+        {canonicalItem && <FindingsSyncLine key={canonicalItem} itemId={canonicalItem} sync={sync}
+          editBase={edit?.mark && versionList.versions?.some(version => version.version === linearHead && version.actor.provider === 'linear')
+            ? edit.baseVersion : undefined} />}
         {/* Mark unread's and Archive's failures, under the title row that
             Read and Edit share. */}
         <div className="library-page-lines select-text">{markError}</div>
@@ -1142,6 +1155,10 @@ export function LibraryPage({
         </PillsRow>
         {/* Page stays mounted while Activity shows, so the reader keeps its scroll. */}
         <BaseTabs.Panel value="page" keepMounted className="library-page__main" data-panel={panelOpen ? 'open' : 'closed'}>
+          {clash.notice}
+          {edit && !edit.mark && clash.annotations.length > 0 && <div className="library-findings-clash__editor">
+            {clash.annotations.map(annotation => <div key={annotation.from}>{annotation.render(null)}</div>)}
+          </div>}
           {edit ? editColumn(edit) : readColumn()}
         </BaseTabs.Panel>
         <BaseTabs.Panel ref={activityView} value="activity" className="library-page__main library-page__activity">
@@ -1158,6 +1175,7 @@ export function LibraryPage({
       </div>
     </article>
     {panelOpen && <PagePanel id={panelId} summary={summary} headVersion={headVersion} writer={agent || null} agent={agent || null} versions={versionList}
+      linear={canonicalItem && (sync.state?.destination?.ticket || (sync.state?.state === 'local' ? t('findingsSync.noTicket') : null))}
       writerContext={page && summary.writer_session_id && (page.writer_context !== undefined || error) ? <>
         {!connected ? t('trayDelivery.reconnecting', { time: clockTime(loadedAt) })
           : error || !page?.writer_context || page.writer_context === 'unknown'
@@ -1178,6 +1196,7 @@ export function LibraryPage({
             </li>)}
           </ul>}
           <TrayCardBody key={summary.page_id} tray={tray} path={summary.path} project={summary.project_name || summary.project_id}
+            showUserAddedNotice={page !== null && !page.is_findings_document}
             workItem={summary.work_item_title || summary.work_item_id} onOpenThread={openMarginThread} />
         </>,
       }} />}

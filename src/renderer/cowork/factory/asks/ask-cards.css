@@ -18,7 +18,7 @@
   flex-wrap: wrap;
   gap: 4px 12px;
   padding: 8px 12px;
-  background: color-mix(in srgb, var(--warning) 6%, var(--surface-0));
+  background: color-mix(in srgb, var(--warning) 6%, var(--surface));
 }
 
 .factory-ask__toggle, .factory-ask__link {
@@ -178,7 +178,7 @@
 /* "Auto answers this" is the Suggested tag, which sits at the line's end
    here rather than 4px after a pill's label. */
 .factory-start__suggested.factory-ask__auto-tag { margin-left: auto; }
-/* "Waits on you" is the Inbox board's amber "you" tag: the warning fill,
+/* "Needs you" is the Inbox board's amber "you" tag: the warning fill,
    10.5px at weight 600 on a 16px line, 4px corners and padding 0 5px. Its
    text is the surface, as the rail's amber count draws it, and the board's
    #1a1300 in Normal Dark. */
@@ -264,11 +264,16 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
 .factory-ask__choices:has(.factory-ask__option small) .btn { justify-content: flex-start; }
 /* A permission's lasting choices read as a list, one per row from the card's
    left edge, each with its warning under it, as the agent's own prompt lists
-   them. */
+   them. A one-line choice is as tall as the card's small buttons, and a
+   choice that wraps grows with 3px above and below its text. */
 .factory-ask__permission-choices .factory-ask__choices { flex-direction: column; align-items: stretch; }
 .factory-ask__permission-choice { display: grid; gap: 2px; min-width: 0; }
-.factory-ask__permission-choice .btn { justify-content: flex-start; text-align: start; }
-.factory-ask__permission-choice .btn code,
+.factory-ask__permission-choice .btn { min-height: 28px; padding-block: 3px; justify-content: flex-start; text-align: start; }
+.factory-ask__permission-choice .btn code { font-family: var(--font-mono); font-size: 11.5px; }
+/* How long the choices last. --ink-3 falls below WCAG AA on the amber tint in
+   the light theme, so the line takes --ink-2 there. */
+.factory-ask .factory-ask__permission-scope { color: var(--ink-3); }
+body:not([data-theme="dark"]) .factory-ask .factory-ask__permission-scope { color: var(--ink-2); }
 .factory-ask__arguments dt { font-family: var(--font-mono); }
 .factory-ask .factory-ask__permission-warning { margin: 0; color: var(--warning-text); font-size: 12px; line-height: 1.35; }
 /* A tool's arguments by name, a patch, and why a request is hidden. */
@@ -291,6 +296,68 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
    margins, so its answer keeps the lone question's 10px gap above. */
 .factory-ask .factory-ask__answer-label { display: grid; gap: 4px; color: var(--ink-2); font-size: 12px; line-height: 1.5; }
 .factory-ask .code-question .factory-ask__answer-label { margin-top: 10px; }
+/* A lone one-pick question in the stage row's Answer popover and the work
+   item page's Chat tab, as the stage boards draw it in Normal Dark: "Build
+   asks" in the amber of --warning-text (#FDE68A in the dark theme) at 11.5px
+   and weight 600, with the wait at the right of that line; the question at
+   13px; the options as boxes two to a row, each 48px tall at least, with a
+   1px --line-2 border (#2A3957 in Normal Dark) and 6px corners, the label
+   over its description; and a one-line typed answer under them. */
+.factory-ask__compact-head {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  color: var(--warning-text);
+  font: 600 11.5px/1.5 var(--font-sans);
+  overflow-wrap: anywhere;
+}
+.factory-ask__compact-head .factory-ask__wait { margin-left: auto; color: var(--ink-3); font-weight: 400; }
+/* The speech mark before "Build asks" and the hourglass take the amber dot's
+   ink (`.qx .qh svg`, #FBBF24 in Normal Dark). */
+.factory-ask__compact-head svg { flex: none; color: var(--warning); }
+/* --ink-3 falls below WCAG AA on the card's tint in the light theme, as the
+   plan line's wait does, so the wait takes --ink-2 there. */
+body:not([data-theme="dark"]) .factory-ask__compact-head .factory-ask__wait { color: var(--ink-2); }
+.factory-ask--compact .code-decision-tray__question { font-size: 13px; }
+.factory-ask__compact-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+/* The options and the typed answer sit 6px apart, as in the board's one
+   grid (`.qab.full`). */
+.factory-ask--compact .factory-ask__question { gap: 6px; }
+/* An option, as the board's `.qab .opd`: 5px by 10px, its label in 12px at
+   500 over its description in 11.5px, both in the body ink. */
+.factory-ask__compact-option {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 44px;
+  padding: 5px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  background: none;
+  color: var(--ink-2);
+  font: 500 12px/1.5 var(--font-sans);
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.factory-ask__compact-option:hover:not(:disabled) { background: var(--surface-2); }
+.factory-ask__compact-option:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.factory-ask__compact-option:disabled { cursor: default; opacity: 0.5; }
+.factory-ask .factory-ask__compact-option small { font-size: 11.5px; font-weight: 400; line-height: 1.35; color: var(--ink-2); }
+/* The typed answer, as the board's `.qt`: 30px, 6px corners, the field's
+   fill and 12.5px text. */
+.factory-ask .factory-ask__compact-input {
+  height: 30px;
+  min-height: 30px;
+  padding: 0 10px;
+  border-color: var(--line-2);
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 12.5px;
+}
 /* D-Expiry's closed row: a fainter frame sets it apart from an open card,
    and its text and button keep full strength. Dimming the whole row would
    drop its 12px --ink-3 line below WCAG AA contrast in both themes. */
@@ -314,6 +381,12 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
 .factory-ask--expired h3 { margin-bottom: 2px; color: var(--ink); font-size: 13.5px; font-weight: 500; }
 .factory-ask--expired h3 code { font-family: var(--font-mono); font-size: 12px; }
 .factory-ask--expired .btn { flex-shrink: 0; }
+/* A permission card, with the box, gaps and command text that
+   R7-Permission-Choices draws, so its lines break where the board's do. */
+.factory-ask--permission > .code-decision-tray { padding: 10px 12px; }
+.factory-ask--permission :is(.factory-ask__body, .factory-ask__rest) { gap: 8px; }
+.factory-ask--permission .code-decision-tray__question code { font-size: 12.5px; }
+.factory-ask--permission .factory-ask__permission-choices legend { margin-bottom: 8px; }
 /* When it expired, then a longer question's Details, which wraps under it. */
 .factory-ask__expired-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
 /* An answered page question, folded into one line beside Open the finding. */
@@ -335,7 +408,7 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
 .factory-ask__refusal {
   padding: 6px 8px;
   border-radius: var(--r-md);
-  background: color-mix(in srgb, var(--warning) 8%, var(--surface-0));
+  background: color-mix(in srgb, var(--warning) 8%, var(--surface));
 }
 /* A refused answer under its ask's row or one-line plan, as
    C-Refusals-Line draws it. The red fill and border are the board's, as a
@@ -395,7 +468,7 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
   resize: vertical;
   border: 1px solid var(--border-01);
   border-radius: var(--r-md);
-  background: var(--surface-0);
+  background: var(--surface);
   color: var(--ink);
   font: inherit;
 }
@@ -447,7 +520,7 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
   bottom: 0;
   z-index: 1;
   flex-grow: 1;
-  background: color-mix(in srgb, var(--warning) 6%, var(--surface-0));
+  background: color-mix(in srgb, var(--warning) 6%, var(--surface));
 }
 .factory-ask--draft-pr > .code-decision-tray > .factory-ask__body { flex-grow: 1000; }
 .factory-ask--draft-pr .factory-ask__body,
@@ -587,7 +660,7 @@ body:not([data-theme="dark"]) :is(.factory-ask__plan-pick-label, .factory-ask__p
   padding: 8px 10px;
   border-color: var(--line);
   border-radius: 8px;
-  background: var(--surface-0);
+  background: var(--surface);
   font: 400 12.5px/1.45 var(--font-sans);
   resize: none;
 }
@@ -632,7 +705,7 @@ body:not([data-theme="dark"]) .factory-ask__keys { color: var(--ink-2); }
 body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { color: var(--ink-2); }
 
 /* The agent page's and the work item page's open asks and errors, one row
-   each (AskRow), as RT3-After-Rows draws them: "N waiting on you", then the
+   each (AskRow), as RT3-After-Rows draws them: "N need you", then the
    rows in one box. */
 .factory-ask-rows { display: grid; gap: 0; min-width: 0; container: factory-ask-rows / inline-size; }
 .factory-ask-rows__head { margin: 0; padding: 0 2px 6px; color: var(--ink-3); font-size: 12px; }
@@ -680,8 +753,10 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 .factory-ask-row[data-tone="error"] .factory-ask-row__icon { color: var(--danger); }
 .factory-ask-row__icon[data-kind="permission"] { color: var(--warning); }
 .factory-ask-row__kind { flex: none; width: 84px; overflow: hidden; color: var(--ink-3); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
-/* A sign-off waits on the person, so its kind takes the waiting text color, as the step strip's waiting state and the "N waiting on you" count do. */
+/* A sign-off waits on the person, so its kind takes the waiting text color, as the step strip's waiting state and the "N need you" count do. */
 .factory-ask-row[data-factory-ask-kind="sign_off"]:not([data-tone="error"]) .factory-ask-row__kind { color: var(--warning-text); }
+/* A Send back's redo waits on its Start, so its "Sent back" takes the same color. */
+.factory-ask-row[data-sent-back]:not([data-tone="error"]) .factory-ask-row__kind { color: var(--warning-text); }
 .factory-ask-row__text { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
 .factory-ask-row__controls { display: contents; }
 .factory-ask__estimate { color: var(--ink-2); overflow-wrap: anywhere; }
@@ -725,6 +800,23 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 :where(.factory-ask-rows) .factory-ask-row:not([data-tagged]) .factory-ask-row__note { margin-inline-end: auto; }
 .factory-ask-rows .factory-ask-row .factory-ask-row__note { flex-grow: 1; }
 :where(.factory-ask-rows) .factory-ask-row__controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; max-width: 100%; }
+/* A Send back's redo in the work item page's strip, as WI-SentBack-Strip
+   draws it: the icon and "Sent back" centered on the words and the buttons
+   together, and Start and Details 10px under the words, on their left edge.
+   Any other part, such as "Start is off", an Auto tag or a held start's
+   explanation, takes a line of its own under the buttons. */
+.factory-wi__strip .factory-ask-row[data-sent-back] {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+}
+.factory-wi__strip .factory-ask-row[data-sent-back] > * { grid-column: 3; justify-self: start; }
+.factory-wi__strip .factory-ask-row[data-sent-back] > .factory-ask-row__icon { grid-area: 1 / 1 / 3 / 2; }
+.factory-wi__strip .factory-ask-row[data-sent-back] > .factory-ask-row__kind { grid-area: 1 / 2 / 3 / 3; width: auto; min-width: 0; max-width: 84px; margin-inline-end: 4px; }
+.factory-wi__strip .factory-ask-row[data-sent-back] > .factory-ask-row__text { grid-row: 1; max-width: 100%; white-space: normal; line-height: 1.5; }
+.factory-wi__strip .factory-ask-row[data-sent-back] > .factory-ask-row__controls { grid-row: 2; gap: 6px; }
 /* A sign-off's hand-off (HandOffActions) on its row, its card and its
    Details, as the hand-off board (3c) draws it: the way back, Revise and
    Stop here, as one quiet pair in --ink-2 parted by a dot, then a rule 14px
@@ -1209,8 +1301,8 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
   font: 12px var(--font-mono, ui-monospace, monospace);
 }
 .factory-ask-details__text a { color: color-mix(in srgb, var(--accent) 65%, var(--ink)); text-decoration: none; }
-/* The card's action row at the popup's foot: the picks, a refusal's fix,
-   Not now and Start, or the card's own buttons. */
+/* The card's action row at the popup's foot: the picks and the buttons
+   group (a refusal's fix, Not now and Start), or the card's own buttons. */
 .factory-ask-details__actions {
   display: flex;
   flex: none;
@@ -1223,7 +1315,16 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
   color: var(--ink-3);
   font-size: 12px;
 }
-.factory-ask-details__actions .factory-start__spacer { flex: 1 1 auto; }
+/* A start's fixes, Not now and Start: one group at the right of the foot,
+   on the picks' line when both fit and on a line of its own when not. */
+.factory-ask-details__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
 /* Over the theme's body[data-theme] .btn.default. */
 .factory-ask-details__actions .factory-ask-details__fix.btn.default { border-color: color-mix(in srgb, var(--accent) 50%, transparent); color: color-mix(in srgb, var(--accent) 65%, var(--ink)); }
 

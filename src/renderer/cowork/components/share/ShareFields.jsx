@@ -45,7 +45,7 @@ export const GENERAL_KEY = 'general';
 
 const NONE = Object.freeze([]);
 const ROW_LIST = 'm-0 flex min-w-0 list-none flex-col p-0';
-const ICON_BUTTON = 'inline-grid shrink-0 place-items-center w-[28px] h-[28px] rounded-[6px] bg-transparent border-0 cursor-pointer text-ink-4 hover:bg-surface-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2';
+const ICON_BUTTON = 'inline-grid shrink-0 place-items-center w-[28px] h-[28px] rounded-md bg-transparent border-0 cursor-pointer text-ink-4 hover:bg-surface-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2';
 
 /* What a row says while its save runs, or after it failed. */
 function RowStatus({ rowKey, status }) {
@@ -81,7 +81,7 @@ function RowError({ rowKey, status }) {
 function RoleControl({ kind, role, name, editable, onChange, disabled }) {
   const { t } = useTranslation('artifacts');
   if (!editable) {
-    return <span className="shrink-0 font-body text-[12.5px] text-ink-3" data-testid="share-role">{roleLabel(kind, role)}</span>;
+    return <span className="shrink-0 font-body text-sm text-ink-3" data-testid="share-role">{roleLabel(kind, role)}</span>;
   }
   return (
     <Select
@@ -135,7 +135,7 @@ function OwnerRow({ owner, kind, accountUser }) {
   return (
     <RecipientRow
       item={item}
-      trailing={<span className="shrink-0 font-body text-[12.5px] text-ink-3" data-testid="share-role">{roleLabel(kind, SHARE_ROLE.OWNER)}</span>}
+      trailing={<span className="shrink-0 font-body text-sm text-ink-3" data-testid="share-role">{roleLabel(kind, SHARE_ROLE.OWNER)}</span>}
     />
   );
 }
@@ -167,7 +167,7 @@ function GeneralAccessRow({
   if (state.general === GENERAL_ACCESS.ORG && rolesOn) {
     role = orgRoleFixed ? (
       <span className="flex items-center gap-1">
-        <span className="font-body text-[12.5px] text-ink-3" data-testid="share-org-role">{orgRoleFixed.label}</span>
+        <span className="font-body text-sm text-ink-3" data-testid="share-org-role">{orgRoleFixed.label}</span>
         <Tooltip content={orgRoleFixed.hint}>
           <button type="button" aria-label={orgRoleFixed.hint} className={ICON_BUTTON}>{Ico.info(12)}</button>
         </Tooltip>
@@ -189,11 +189,11 @@ function GeneralAccessRow({
   // right of the row.
   return (
     <div className="flex min-w-0 flex-col" data-testid="share-general-access">
-      <div className="flex min-w-0 items-center gap-2.5 py-[6px] px-2">
+      <div className="flex min-w-0 items-center gap-2.5 py-1.5 px-2">
         <span aria-hidden="true" className="inline-grid shrink-0 place-items-center w-[28px] h-[28px] rounded-full border border-solid border-line bg-surface-2 text-ink-3">{label.icon(14)}</span>
         <div className="flex min-w-0 flex-1 flex-col items-start">
           {readOnly ? (
-            <span className="truncate font-body text-[13px] font-medium text-ink">{label.title}</span>
+            <span className="truncate font-body text-13 font-medium text-ink">{label.title}</span>
           ) : (
             <Select
               variant="quiet"
@@ -205,7 +205,7 @@ function GeneralAccessRow({
               disabled={busy || state.website}
             />
           )}
-          {label.info && <span className="font-body text-[12px] leading-[16px] text-ink-3" data-testid="share-general-info">{label.info}</span>}
+          {label.info && <span className="font-body text-sm leading-[16px] text-ink-3" data-testid="share-general-info">{label.info}</span>}
         </div>
         <span className="flex shrink-0 items-center gap-1">
           <RowStatus rowKey={GENERAL_KEY} status={status} />
@@ -326,28 +326,28 @@ export function ShareFields({
         </div>
       )}
       <section aria-label={t('shareDialog.peopleWithAccess')} className="flex min-w-0 flex-col">
-        <h3 className="m-0 mb-1 px-2 font-body text-[12px] font-semibold text-ink-3">{t('shareDialog.peopleWithAccess')}</h3>
+        <h3 className="m-0 mb-1 px-2 font-body text-sm font-semibold text-ink-3">{t('shareDialog.peopleWithAccess')}</h3>
         <ul className={ROW_LIST} data-testid="share-people">
           {owner && <OwnerRow owner={owner} kind={kind} accountUser={accountUser} />}
           {yourRole && !owner?.you && (
             <RecipientRow
               item={{ key: 'you', kind: 'person', primary: t('shareDialog.you', { name: accountUser?.name || accountUser?.email || unknownPerson() }), secondary: null, person: accountUser || {} }}
-              trailing={rolesOn ? <span className="shrink-0 font-body text-[12.5px] text-ink-3" data-testid="share-your-role">{roleLabel(kind, yourRole)}</span> : null}
+              trailing={rolesOn ? <span className="shrink-0 font-body text-sm text-ink-3" data-testid="share-your-role">{roleLabel(kind, yourRole)}</span> : null}
             />
           )}
           {rows}
         </ul>
         {listWithheld && (
-          <p className="m-0 mt-1 px-2 font-body text-[12px] text-ink-3" role="note">{t('publish.sharedWith.listWithheld')}</p>
+          <p className="m-0 mt-1 px-2 font-body text-sm text-ink-3" role="note">{t('publish.sharedWith.listWithheld')}</p>
         )}
         {link && !readOnly && (
-          <p className="m-0 mt-1 px-2 font-body text-[12px] text-ink-3" role="note">
+          <p className="m-0 mt-1 px-2 font-body text-sm text-ink-3" role="note">
             {t('shareDialog.linkPeopleNote', { org: orgNameOrGeneric(orgName) })}
           </p>
         )}
       </section>
       <div className="border-t border-b-0 border-x-0 border-solid border-line pt-3">
-        <h3 className="m-0 mb-1 px-2 font-body text-[12px] font-semibold text-ink-3">{t('shareDialog.generalAccess')}</h3>
+        <h3 className="m-0 mb-1 px-2 font-body text-sm font-semibold text-ink-3">{t('shareDialog.generalAccess')}</h3>
         <GeneralAccessRow
           kind={kind}
           state={state}

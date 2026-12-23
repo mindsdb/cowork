@@ -43,6 +43,11 @@ describe('waitForMet', () => {
     expect(pageChanged(page(els(3)), page(els(3, 3)))).toBe(true);
   });
 
+  it('compares a read without the order of its elements, which changes as they cross the viewport', () => {
+    const els = [{ id: 1, role: 'link', name: 'A' }, { id: 2, role: 'link', name: 'B' }];
+    expect(pageKey(page(els))).toBe(pageKey(page([els[1], els[0]])));
+  });
+
   it('never puts a value in what it compares', () => {
     expect(pageKey(page([{ id: 4, role: 'textbox', name: 'Name', value: 'secret-ish' }]))).not.toContain('secret-ish');
   });

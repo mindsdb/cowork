@@ -97,7 +97,7 @@ export function CoordinatorNoteByline({ note, projectId, agentName, inline = fal
 
 /* Open its note: the coordinator's note in the Library, from the card or the Inbox's row. */
 export function openCoordinatorNote(onOpenPage: OpenLibraryTab | undefined, note: ResumeNote | null, projectId: string, title: string) {
-  if (note) onOpenPage?.({ id: note.page_id, projectId, title }, false);
+  if (note) onOpenPage?.({ id: note.page_id, projectId, title });
 }
 
 interface Props {

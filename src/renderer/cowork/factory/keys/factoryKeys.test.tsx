@@ -11,7 +11,7 @@ import { EditorView } from '@codemirror/view';
 import { host } from '../../../platform/host';
 import MarkdownEditor from '../../components/markdown/MarkdownEditor';
 import { FactoryWorkspace } from '../workspace/FactoryWorkspace';
-import { useWorkspacePanes } from '../workspace/useWorkspacePanes';
+import { useWorkspaceTabs } from '../workspace/useWorkspaceTabs';
 import { factoryEditorOwnsFormatKey } from './factoryKeys';
 
 interface WorkspaceProps {
@@ -21,10 +21,10 @@ interface WorkspaceProps {
 
 /* The Factory workspace with a Library page open in the Markdown editor. */
 function Workspace({ onStartWork, onToggleSidebar }: WorkspaceProps) {
-  const panes = useWorkspacePanes('account');
+  const tabs = useWorkspaceTabs('account');
   return <>
-    <button onClick={() => panes.open({ kind: 'page', id: 'pg_1', title: 'Plan' })}>Open plan</button>
-    <FactoryWorkspace panes={panes} keysActive startBox={<p>Composer</p>} onStartWork={onStartWork}
+    <button onClick={() => tabs.open({ kind: 'page', id: 'pg_1', title: 'Plan' })}>Open plan</button>
+    <FactoryWorkspace tabs={tabs} keysActive onStartWork={onStartWork}
       onToggleSidebar={onToggleSidebar} terminal={<textarea aria-label="Shell" />}
       modeSwitch={<span>Mode switch</span>}
       renderRoute={() => <MarkdownEditor initialText={'one\ntwo\nthree'} separator={'\n'} docKey="pg_1"

@@ -1,27 +1,30 @@
 {
   "install": {
-    "title": "CARICAMENTO DEL MONDO",
-    "subtitle": "installazione del motore",
-    "spriteTitle": "Installazione",
-    "preparing": "Preparazione dell’installazione…",
+    "title": "Configurazione di {product}",
+    "estimate": "Di solito richiede qualche minuto.",
     "steps": {
-      "xcode": "Strumenti da riga di comando di Xcode",
-      "git": "Verifica / installa git",
-      "uv": "Installa uv (gestore di pacchetti Python)",
-      "coworkServer": "Installa cowork-server",
-      "verify": "Verifica l’installazione",
-      "server": "Avvia il server"
+      "xcode": "Strumenti per sviluppatori",
+      "git": "Git",
+      "uv": "Runtime Python",
+      "coworkServer": "Motore di Cowork",
+      "verify": "Verifica del funzionamento",
+      "server": "Avvio di Cowork"
     },
+    "stepState": {
+      "done": "Fatto",
+      "current": "Installazione…",
+      "failed": "Non riuscito"
+    },
+    "stepOf": "Passaggio {current} di {total}",
+    "stoppedAt": "Interrotto al passaggio {current} di {total}",
     "failedAt": "Errore in:",
-    "tryAgain": "RIPROVA",
-    "consoleIdle": "> sequenza di avvio iniziata…",
-    "cancel": "ANNULLA INSTALLAZIONE",
-    "cancelling": "ANNULLAMENTO…",
+    "tryAgain": "Riprova",
+    "cancel": "Annulla",
+    "cancelling": "Annullamento…",
     "cancelled": "Installazione annullata.",
     "cancellingLog": "Annullamento dell’installazione...",
-    "doneSpriteTitle": "Configurazione completata",
-    "done": "CONFIGURAZIONE COMPLETATA!",
-    "launching": "Avvio della tua area di lavoro…"
+    "launching": "Avvio della tua area di lavoro…",
+    "waitingForOutput": "In attesa dell’output…"
   },
   "legal": {
     "terms": "Termini di servizio",
@@ -107,14 +110,13 @@
       },
       "oneMoment": "Un momento…",
       "createAccount": "Crea un account gratuito",
-      "signIn": "Accedi",
       "haveAccount": "Ho già un account",
       "apiKeyLabel": "Chiave API MindsHub",
       "connecting": "Connessione…",
       "connect": "Connetti",
       "noAccount": "Non hai un account?",
       "createOne": "Creane uno gratis →",
-      "verifyBefore": "Hai verificato l’email? Manca solo un clic: premi",
+      "verifyBefore": "Hai verificato l’email? Scegli",
       "verifyAfter": "per finire. Non serve registrarti di nuovo.",
       "useOwnKey": "Usa la tua chiave API",
       "or": "oppure"

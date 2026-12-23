@@ -1566,7 +1566,7 @@ describe('the launch IPC', () => {
       }
       Object.assign(server, { owner: 'a1', orgId: 'org1', storeRoot: '/org1' });
       const first = store.read();
-      const layout = { panes: [{ history: [{ kind: 'welcome' }], index: 0 }], activePane: 0, splitFraction: 0.4 };
+      const layout = { tabs: [{ key: 'home', history: [{ kind: 'start' }], index: 0 }], activeTab: 'home' };
       store.save(first.scope, layout);
       expect(accountRoot).toHaveBeenCalledWith({ kind: 'signed-in', accountId: 'a1' });
       contents.emit('did-navigate');
@@ -2575,6 +2575,20 @@ describe("the app launcher's trust write", () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+});
+
+it.skipIf(process.platform === 'win32')("installs a send gate that runs this build's compiled helper", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'send-gate-wiring-'));
+  try {
+    registerFactoryLaunchIpc(() => null);
+    if (!wiring.deps) throw new Error('the app launcher was not built');
+    wiring.deps.installSendGate(home);
+    const script = fs.readFileSync(path.join(home, 'bin', 'cowork-send-gate'), 'utf8');
+    expect(script).toContain(path.join(__dirname, 'cowork-hook.js'));
+    expect(script).toContain(process.execPath);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
 });
 
 describe("the app launcher's editor mode reader", () => {

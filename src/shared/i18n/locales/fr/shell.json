@@ -105,10 +105,6 @@
     "progress": {
       "title": "Progression"
     },
-    "card": {
-      "collapse": "Réduire",
-      "expand": "Développer"
-    },
     "showMore": {
       "less": "Afficher moins",
       "more": "+ {count} de plus"
@@ -144,6 +140,10 @@
       "haveCopyTitle": "Vous en avez déjà une copie. Supprimez-la pour dupliquer à nouveau l’app.",
       "duplicateAriaLabel": "Dupliquer {name}",
       "duplicatedToast": "Dupliquée dans ce projet."
+    },
+    "toggle": {
+      "collapse": "Réduire le panneau",
+      "expand": "Développer le panneau"
     },
     "workingFolders": {
       "title": "Dossiers de travail",
@@ -271,8 +271,8 @@
     "compareHint": "Mode Comparer : comparez les modèles sur une tâche",
     "factory": "Factory",
     "factoryHint": "Mode Factory : faites travailler des agents sur des éléments de travail",
-    "factoryWaiting": "Quelque chose vous attend",
-    "factoryWaitingName": "Factory, quelque chose vous attend"
+    "factoryWaiting": "Quelque chose a besoin de vous",
+    "factoryWaitingName": "Factory, quelque chose a besoin de vous"
   },
   "search": {
     "label": "Rechercher dans {product}",
@@ -283,7 +283,8 @@
       "artifact": "Artefacts",
       "attachment": "Pièces jointes",
       "schedule": "Planifications",
-      "pin": "Épinglés"
+      "pin": "Épinglés",
+      "codeTask": "Tâches de code"
     },
     "recentTasks": "Tâches récentes",
     "failed": "Échec de la recherche.",
@@ -335,7 +336,6 @@
   },
   "userMenu": {
     "switchOrgFailed": "Impossible de changer d’organisation. Veuillez réessayer.",
-    "changingOrg": "Changement d’organisation",
     "organization": "Organisation",
     "account": "Compte",
     "plan": "{tier, select, free {Forfait gratuit} plus {Forfait Plus} pro {Forfait Pro} other {Votre forfait}}",
@@ -358,6 +358,9 @@
     "runs": "{count, plural, one {# exécution} other {# exécutions}}",
     "agentWorking": "{agent} travaille sur cette tâche",
     "active": "Active",
+    "updatedUnseen": "Mise à jour depuis votre dernière ouverture",
+    "finishedUnseen": "Terminée depuis votre dernière ouverture",
+    "failedUnseen": "Échouée depuis votre dernière ouverture",
     "taskMenu": "Menu de la tâche",
     "scheduledTask": "Tâche planifiée",
     "expand": "Développer la barre latérale",
@@ -399,6 +402,7 @@
     },
     "settings": "Paramètres",
     "openSettings": "Ouvrir les paramètres",
+    "close": "Fermer la barre latérale",
     "more": "Plus",
     "viewAll": "Tout voir →"
   },

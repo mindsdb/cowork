@@ -143,10 +143,10 @@ describe('UserMenu — dropdown (ENG-1545 curated items)', () => {
     }
   });
 
-  it('drops the items curated away (Profile / General / Documentation / theme toggle)', () => {
+  it('drops the items curated away (Profile / General / Documentation)', () => {
     renderMenu(<UserMenu user={user} />);
     openMenu();
-    for (const label of [/^Profile$/, /^General$/, /Documentation/, /Dark mode/, /Light mode/]) {
+    for (const label of [/^Profile$/, /^General$/, /Documentation/, /dark mode/i, /light mode/i]) {
       expect(screen.queryByRole('menuitem', { name: label })).toBeNull();
     }
   });
@@ -516,10 +516,10 @@ describe('UserMenu — organization picker', () => {
     }
   });
 
-  it('acknowledges the click on the row that was clicked, before the switch lands', async () => {
-    // A desktop switch takes a second or more — a Keycloak round trip, a token
-    // exchange and a sidecar restart — and the menu used to close on the click,
-    // so that second looked like nothing had happened and people clicked again.
+  it('steps aside for the switch cover, without moving the check onto a row that can still be refused', async () => {
+    // The switch puts up its own full-window cover, so the menu closes on the
+    // click. Nothing is applied optimistically: the host decides whether the
+    // switch happened.
     let settle;
     orgsMock.switchOrg.mockReturnValue(new Promise((resolve) => { settle = resolve; }));
     withOrgs([ACME, PERSONAL], ACME);
@@ -527,28 +527,7 @@ describe('UserMenu — organization picker', () => {
     openMenu();
     fireEvent.click(screen.getByRole('menuitem', { name: /Personal/ }));
 
-    // The menu is still on screen to carry it, and the row says it is working.
-    expect(await screen.findByRole('status', { name: 'Changing organization' })).toBeInTheDocument();
-    expect(screen.getByRole('menuitem', { name: /Personal/ })).toBeInTheDocument();
-
-    settle({ ok: true, reloadRequired: true });
-    await waitFor(() =>
-      expect(screen.queryByRole('status', { name: 'Changing organization' })).toBeNull());
-  });
-
-  it('acknowledges progress without moving the check onto a row that can still be refused', async () => {
-    // Nothing is applied optimistically: the host decides whether the switch
-    // happened. Painting the answer here is how the app ends up disagreeing
-    // with the organization its requests are scoped to.
-    let settle;
-    orgsMock.switchOrg.mockReturnValue(new Promise((resolve) => { settle = resolve; }));
-    withOrgs([ACME, PERSONAL], ACME);
-    renderMenu(<UserMenu user={user} />);
-    openMenu();
-    fireEvent.click(screen.getByRole('menuitem', { name: /Personal/ }));
-    await screen.findByRole('status', { name: 'Changing organization' });
-
-    // The one the app is actually working in is still the one named.
+    await waitFor(() => expect(screen.queryByRole('menuitem', { name: /Personal/ })).toBeNull());
     expect(screen.getByRole('button', { name: /Hazem Ahmed/ }).textContent).toContain('acme.example');
     settle({ ok: false, error: 'Nothing changed.' });
     expect(await screen.findByText('Nothing changed.')).toBeInTheDocument();

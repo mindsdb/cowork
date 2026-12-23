@@ -10,11 +10,10 @@ import { ruleItemsPhrase } from '../asks/ruleItemCounts';
 import { flowFor } from '../flow';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { catalogModelName, modelName } from '../agent/agentPage';
-import { harnessName } from '../harness/harnessName';
 import type { PartTimeKind } from '../parts/PartTime';
 import { host } from '../../../platform/host';
 import { displayFolder } from '../../terminal/userTerminalLabels';
-import type { InboxAgent, InboxEntry, NewLine } from './inboxModel';
+import type { InboxEntry, NewLine } from './inboxModel';
 import type { PartsCount, ProgressSegment } from './progress';
 
 export type Translate = (key: string, vars?: Record<string, unknown>) => string;
@@ -79,6 +78,24 @@ export function dayLabel(at: string, now: number, locale: string): string {
   return formatDate(when, locale, date);
 }
 
+/* A past time in the work item's answers column, which is 64px wide:
+   the clock time alone on the same calendar day, "10:52 AM", the weekday
+   alone within the week, "Mon", else the date, "Nov 30". */
+export function answerTimeLabel(at: string, now: number, locale: string): string {
+  const when = new Date(at);
+  const daysBack = -daysUntil(calendarDate(when.getTime()), now);
+  if (daysBack === 0) return clockTime(at, locale);
+  if (daysBack >= 1 && daysBack <= 6) return formatDate(when, locale, { weekday: 'short' });
+  return formatDate(when, locale, { month: 'short', day: 'numeric', ...(when.getFullYear() !== new Date(now).getFullYear() && { year: '2-digit' }) });
+}
+
+/* When a step finished, as the stage row and Chat's step heads read it:
+   the clock time alone on the same calendar day, "10:18 AM", else as
+   dayLabel reads it, "Sat, Dec 12". */
+export function stepTimeLabel(at: string, now: number, locale: string): string {
+  return daysUntil(calendarDate(new Date(at).getTime()), now) === 0 ? clockTime(at, locale) : dayLabel(at, now, locale);
+}
+
 /* The full date and time, for a time's hover: "Saturday, December 12, 2026
    at 9:02 PM". A time that doesn't parse reads "Invalid Date" rather than
    throwing, as Intl.DateTimeFormat's format() would. */
@@ -99,13 +116,6 @@ export function dayHeading(at: string, now: number, locale: string): string {
   const when = new Date(at);
   const otherYear = when.getFullYear() !== new Date(now).getFullYear();
   return formatDate(when, locale, { weekday: 'short', month: 'short', day: 'numeric', ...(otherYear && { year: 'numeric' }) });
-}
-
-/* Whether an agent waits on something other than the user: an idle one that
-   waits outside Cowork, as for CI, or one at a usage limit, which does
-   nothing until the limit resets. Both read "Waiting". */
-export function waitsElsewhere(agent: Pick<InboxAgent, 'state' | 'group'>): boolean {
-  return agent.group !== 'needs_you' && (agent.state === 'waiting_outside' || agent.state === 'limit_reached');
 }
 
 /* The local calendar date of `now`, as a due date is written: "2026-12-04". */
@@ -158,14 +168,14 @@ export function stepLabel(t: Translate, entry: InboxEntry): string | null {
   const { state, work_kind: kind } = entry.item;
   const signedOff = state === 'done' && agent !== null && kind !== null && flowFor(kind).at(-1) === agent;
   const stepText = signedOff ? t('progress.signedOff')
-    : step && step !== agent ? t('steps.' + step, { defaultValue: stepWords(step) }) : null;
+    : step && step !== agent ? entry.progress.label ?? t('steps.' + step, { defaultValue: stepWords(step) }) : null;
   const shown = [agent && t('agents.' + agent), stepText].filter((part): part is string => Boolean(part));
   return shown.length ? shown.join(' · ') : null;
 }
 
 /* Build's parts count: "1 of 3 parts done", or "1 failed" in place of the
    count while a part has failed. The side bar's label, the stage row and the
-   Steps card all word it here. */
+   Stages card all word it here. */
 export function partsCountWords(t: Translate, parts: PartsCount): string {
   return parts.failed > 0
     ? t('progress.partsFailed', { count: parts.failed })
@@ -180,7 +190,7 @@ export function progressLabel(t: Translate, entry: InboxEntry): string | null {
 }
 
 /* The bar's name for screen readers and its tooltip, in the shared states'
-   words: "Start work done, Build waits on you, Review next". */
+   words: "Start work done, Build needs you, Review next". */
 export function barLabel(t: Translate, segments: readonly ProgressSegment[]): string {
   return formatList(segments.map(segment => t('progress.segment.' + segment.state, { agent: t('agents.' + segment.agent) })));
 }
@@ -363,18 +373,4 @@ export function pickParts({ harness, model, harnessName, effortName }: AgentPick
   models: readonly ModelPickerSource[] | undefined): (string | null)[] {
   if (harness === 'anton') return [antonPicks(model, models)];
   return [harnessName, model ? modelName(model) : null, effortName];
-}
-
-/* "Build · Claude · MindsHub · Opus 5.5 · High · Working". The harness and the
-   effort use the names the harness menu and the model picker show; the model
-   reads as the Agents row names it. An Anton agent's line reads "answer-3f9a1c2e ·
-   Anton · Sonnet 5.5 · Idle" (pickParts). */
-export function agentLine(t: Translate, agent: InboxAgent, models: readonly ModelPickerSource[] | undefined): string {
-  const harness = harnessName(t, agent.harness, agent.pick?.launch_mode);
-  const effort = agent.pick?.effort ? t('effort.levels.' + agent.pick.effort, { ns: 'models', defaultValue: agent.pick.effort }) : null;
-  const picks = pickParts({ harness: agent.harness, model: agent.pick?.model, harnessName: harness, effortName: effort }, models);
-  const parts = [agent.name, ...picks,
-    agent.pick?.ultracode ? t('fields.ultracode') : null,
-    agent.state ? t('agentStates.' + agent.state) : null];
-  return parts.filter(Boolean).join(' · ');
 }

@@ -6,8 +6,7 @@
    Cowork theme token or a Factory part token (parts/parts.css). Every left
    edge in the left column sits on its 22px gutter.
 
-   The page measures its own width, so a split pane under 900px draws one
-   column, as a narrow window does. */
+   The page measures its own width, so a view under 900px draws one column. */
 
 .factory-wi {
   display: flex;
@@ -27,15 +26,19 @@
 
 /* The title row: the title, then the ticket in the muted ink, then the
    state once, with its dot, and its buttons at its end, 12px inside the
-   column as WI-Linear-a5 draws them. A long title wraps onto more lines
-   beside them. */
+   column as WI-Linear-a5 draws them. A long title takes two lines and ends
+   in an ellipsis, as WI-A4-Working draws it, and the parts after it stay
+   on its first line, 5px under the row's top as the board sets them. */
 .factory-wi-title {
   display: flex;
   flex: none;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
   min-width: 0;
   padding: 14px 12px 4px 22px;
+}
+.factory-wi-title > :is(.factory-wi-title__meta, .factory-wi-title__state, .factory-wi-title__actions) {
+  margin-top: 5px;
 }
 /* While the title is edited, as R10-Edit-Line draws it: the field and its
    hint in a column about 560px wide, which gives way in a narrow page, then
@@ -61,8 +64,12 @@
   overflow-wrap: anywhere;
 }
 .factory-wi-title__name {
+  display: -webkit-box;
   max-width: 100%;
   overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   padding: 0;
   border: 0;
   border-radius: 4px;
@@ -139,9 +146,43 @@
 .factory-wi-chips:empty {
   display: none;
 }
+/* A to-do's chips are buttons, which open the Priority menu and the Due calendar. */
+.factory-wi-chips__edit {
+  font-family: inherit;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.factory-wi-chips__edit:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  color: var(--ink);
+}
+.factory-wi-chips__edit:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.factory-wi-chips__edit:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.factory-wi-chips + .factory-wi-props__form {
+  margin: 0;
+  padding: 0 22px 6px;
+}
+/* The branch keeps one line, at most 360px and never wider than the row,
+   and ends in an ellipsis; its tooltip reads the whole name. The chip's own
+   class holds every chip to its content's width, so this rule names both. */
+.factory-chip.factory-wi-chips__branch {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: min(100%, 360px);
+}
 .factory-wi-chips__branch code {
+  min-width: 0;
+  overflow: hidden;
   color: var(--ink-2);
   font: 11.5px var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* The page's body under the tabs and the stage row, with a rule on its top
@@ -173,13 +214,35 @@
 .factory-wi:is([data-tab="details"], [data-tab="activity"], [data-tab="messages"]) .factory-wi__session {
   display: none;
 }
+/* The left pane: the strip of what waits on you, then the session window
+   or the tab's body under it, which fills the rest. */
+.factory-wi__left {
+  display: flex;
+  grid-area: left;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.factory-wi__left > :is(.factory-wi__session, .factory-wi__main) { flex: 1; }
+/* The strip (WI-SentBack-Strip): "1 needs you" and its rows, 14px under the
+   rule on the pane's 22px edges, so its box lines up with Your answers and
+   the timeline under it. Hidden while no card draws anything. */
+.factory-wi__strip {
+  flex: none;
+  padding: 14px 22px 0;
+}
+.factory-wi__strip:not(:has(.factory-stage-row__cards > :not(:empty))) {
+  display: none;
+}
+.factory-wi__strip > .factory-stage-row__cards { margin: 0; }
+.factory-wi__strip > .factory-stage-row__handoff { padding-bottom: 0; }
+
 /* The session window fills its column, 14px under the rule and on the 22px
    gutter, and scrolls inside itself. With no session, the column scrolls
    the Start card or the Draft's frame in its place, so a tall one keeps its
    Start in reach. */
 .factory-wi__session {
   display: flex;
-  grid-area: left;
   flex-direction: column;
   gap: 12px;
   min-width: 0;
@@ -192,7 +255,6 @@
    and never hands its scroll on to the side. */
 .factory-wi__main {
   display: flex;
-  grid-area: left;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
@@ -214,18 +276,19 @@
 .factory-wi__panel .factory-answers__head { color: var(--ink); }
 .factory-wi__panel .factory-answer__question { white-space: normal; overflow-wrap: anywhere; }
 
-/* In the work item’s split pane the time, agent and kind, question, and state
+/* In a narrow work item the time, agent and kind, question, and state
    share one row. A row with Details puts its button below the state. At phone
    widths the shared history list gives the question its own line. */
 @container factory-answers (min-width: 480px) {
-  /* Each row gives the question the space its own state chip leaves. A
-     clock takes 58px and an older date can take more to name the day. */
+  /* Each row gives the question the space its own state chip leaves. The
+     time takes a fixed 64px, as WI-SentBack-Strip draws it, so every
+     question starts on one edge, whether its time reads "Mon" or
+     "10:52 AM". */
   .factory-wi__panel .factory-answers__list { display: block; }
   .factory-wi__panel .factory-answer {
-    grid-template-columns: minmax(58px, max-content) 56px minmax(0, 1fr) fit-content(142px);
+    grid-template-columns: 64px 56px minmax(0, 1fr) fit-content(142px);
     column-gap: 12px;
   }
-  .factory-wi__panel .factory-answer__time { max-width: 120px; }
   .factory-wi__panel .factory-answer__asked,
   .factory-wi__panel .factory-answer__chip { grid-area: auto; }
   .factory-wi__panel .factory-answer > :last-child:empty { display: none; }
@@ -347,7 +410,7 @@
   mask-composite: exclude;
 }
 
-/* What waits on you, the agents and the cards, on the panel surface, with
+/* What needs you, the agents and the cards, on the panel surface, with
    their cards 12px in. Under Overview's document a rule starts them. What
    waits on you sits 18px down, then the rest, with the agents 14px under
    what waits on you, or 18px down when nothing waits. */
@@ -458,7 +521,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.factory-wi-agent__state[data-state="waiting"] {
+.factory-wi-agent__state:is([data-state="needs_you"], [data-state="sent_back"]) {
   color: var(--warning-text);
 }
 /* From 660px of list, the chips sit beside the name while both fit, and move
@@ -625,19 +688,8 @@
   font-size: 11.5px;
 }
 
-/* The Findings card: a row per page, 40px tall and one link, with the
-   page glyph, the title on one line, and under it the agent that wrote it
-   and its date. Its hover fill reaches 6px past the text. The head's count
-   is 12px, as a group bar's is. */
 .factory-wi__cards .factory-panel-card__count {
   font-size: 12px;
-}
-.factory-wi-findings {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 .factory-wi-findings__row {
   display: grid;
@@ -645,9 +697,8 @@
   align-content: center;
   column-gap: 8px;
   width: calc(100% + 12px);
-  height: 40px;
   margin: 0 -6px;
-  padding: 0 6px;
+  padding: 4px 6px 6px;
   border: 0;
   border-radius: 6px;
   background: none;
@@ -664,7 +715,7 @@
   outline-offset: -2px;
 }
 .factory-wi-findings__icon {
-  grid-row: 1 / span 2;
+  grid-row: 1 / span 3;
   align-self: start;
   margin-top: 2.5px;
   color: var(--ink-3);
@@ -686,16 +737,55 @@
   color: var(--ink-3);
   font-size: 12px;
   line-height: 17px;
-  white-space: nowrap;
+  flex-wrap: wrap;
+  align-items: center;
+  white-space: normal;
 }
-.factory-wi-findings__writer {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.factory-wi-findings__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
-.factory-wi-findings__meta time {
-  flex: none;
+.factory-wi-findings__status[data-state="synced"] svg {
+  color: var(--success);
 }
+.factory-wi-findings__status[data-state="conflict"] {
+  color: var(--warning-text);
+}
+.factory-wi-findings__status[data-state="conflict"]::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warning);
+}
+.factory-wi-findings__status[data-state="unavailable"] {
+  color: var(--danger-text);
+}
+.factory-wi-findings__sections {
+  display: flex;
+  flex-wrap: wrap;
+  padding: 0;
+  margin: 2px 0 2px 22px;
+  list-style: none;
+}
+.factory-wi-findings__sections li + li::before {
+  margin: 0 7px;
+  color: var(--ink-3);
+  content: '·';
+}
+.factory-wi-findings__sections button {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 20px;
+  cursor: pointer;
+}
+.factory-wi-findings__sections button:hover { text-decoration: underline; }
+.factory-wi-findings__sections button span { color: var(--ink-3); }
 
 /* Under 900px of page, one column that scrolls as one, in the page's own
    order: the session window or the tab's body, then the side. The session
@@ -709,7 +799,8 @@
     flex-direction: column;
     overflow-y: auto;
   }
-  .factory-wi__session {
+  .factory-wi__left,
+  .factory-wi__left > .factory-wi__session {
     flex: none;
     height: auto;
     overflow: visible;
@@ -717,11 +808,11 @@
   .factory-wi__session:has(> .factory-wi-session) {
     height: min(640px, 70vh);
   }
-  .factory-wi:is([data-tab="terminal"], [data-tab="chat"]) .factory-wi__session {
+  .factory-wi:is([data-tab="terminal"], [data-tab="chat"]) :is(.factory-wi__left, .factory-wi__session) {
     flex: 1;
     height: auto;
   }
-  .factory-wi__main,
+  .factory-wi__left > .factory-wi__main,
   .factory-wi__panel,
   .factory-wi__side {
     flex: none;
@@ -881,11 +972,11 @@
   border-color: var(--ok);
   background: var(--ok);
 }
-.factory-wi-step[data-state="waiting"] .factory-wi-step__mark {
+.factory-wi-step:is([data-state="needs_you"], [data-state="sent_back"], [data-state="stopped"]) .factory-wi-step__mark {
   border-color: var(--warning);
   background: linear-gradient(135deg, var(--warning) 50%, transparent 50%);
 }
-.factory-wi-step[data-state="current"] .factory-wi-step__mark {
+.factory-wi-step[data-state="working"] .factory-wi-step__mark {
   border-color: var(--accent);
   background: linear-gradient(135deg, var(--accent) 50%, transparent 50%);
 }
@@ -894,7 +985,7 @@
   color: var(--ink-3);
   font-size: 12px;
 }
-.factory-wi-step[data-state="waiting"] .factory-wi-step__state {
+.factory-wi-step:is([data-state="needs_you"], [data-state="sent_back"]) .factory-wi-step__state {
   color: var(--warning-text);
 }
 
@@ -1107,8 +1198,19 @@
   gap: 8px;
   min-width: 0;
 }
-/* A to-do comment's words, kept as the user wrote them, as the to-do's page
-   shows them (.factory-todo-comment__body). */
+/* A to-do's comment field, over its timeline. */
+.factory-wi-comment {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+}
+.factory-wi-comment__error {
+  margin: 0;
+  color: var(--danger-text);
+  font-size: 12.5px;
+}
+/* A to-do comment's words, kept as the user wrote them. */
 .factory-wi-event__body {
   margin: 0;
   color: var(--ink);

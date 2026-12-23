@@ -56,6 +56,7 @@ import { StartLine } from '../start/StartLine';
 import type { StartCatalog } from '../start/StartPicks';
 import { ReclaimWorktree, useWorktreeAuthority } from '../start/WorktreeCheck';
 import { stoppedStartAgain, type InboxAgent, type InboxEntry } from './inboxModel';
+import { agentWork, workWordKey } from './stageState';
 import type { FactoryInbox } from './useFactoryInbox';
 import type { WorkItemPageProps } from './WorkItemPage';
 import './work-item-session.css';
@@ -88,6 +89,10 @@ export interface WorkItemSessionProps {
   /* Shows the page's view of the window, for a chat note's Open Terminal.
      Absent: the note opens the agent's own page on its Terminal. */
   onViewChange?: (view: SessionView) => void;
+  /* Takes the end of a hosted agent's chat transcript, above its composer,
+     where the stage row's asked card sits while the Chat tab shows
+     (StageAnswer). */
+  chatEnd?: (node: HTMLDivElement | null) => void;
 }
 
 export function WorkItemSession(props: WorkItemSessionProps): JSX.Element | null {
@@ -115,7 +120,7 @@ function SessionInfoLine({ agent, hosted, branch, models }: {
   </p>;
 }
 
-function SessionWindow({ item, agent, view, active, focused = true, load, models, modelMeta, onOpenPage, inbox, onViewChange }: WorkItemSessionProps & { agent: InboxAgent }) {
+function SessionWindow({ item, agent, view, active, focused = true, load, models, modelMeta, onOpenPage, inbox, onViewChange, chatEnd }: WorkItemSessionProps & { agent: InboxAgent }) {
   const { t } = useTranslation('factory');
   const { t: translateInbox } = useTranslation('factoryInbox');
   const { t: translateAgents } = useTranslation('factoryAgents');
@@ -179,10 +184,10 @@ function SessionWindow({ item, agent, view, active, focused = true, load, models
     chat = <EngineAgentChat agent={engine} active={chatShows} announce={chatShows} models={catalog} modelMeta={modelMeta} inbox={inbox}
       authority={authority} onOpenPage={onOpenPage} />;
   } else if (hostedHarness) {
-    chat = <HostedAgentChat sessionId={sessionId} harness={hostedHarness} agentName={title} watchLevel={agent.watch_level}
+    chat = <HostedAgentChat definitions={agent.stage_steps} sessionId={sessionId} harness={hostedHarness} agentName={title} watchLevel={agent.watch_level}
       watchCause={agent.watch_cause} terminalPrompt={terminalPromptText(translateAgents, agent)} trustWait={trustWait} recordsDeleted={agent.records_deleted}
-      store={load?.snapshot ?? null} active={chatShows} onOpenTerminal={openTerminal} outlineRail={false}
-      stepState={agent.state ? translateInbox('agentStates.' + agent.state) : null}
+      store={load?.snapshot ?? null} active={chatShows} onOpenTerminal={openTerminal} outlineRail={false} draftSlot={chatEnd}
+      stepState={agent.state ? translateInbox(workWordKey(agentWork(agent, item, load?.snapshot?.open_asks ?? []))) : null}
       footer={<HostedAgentComposer sessionId={sessionId} harness={hostedHarness} agentName={title} live={live} projectId={agent.project_id}
         picksHeld={false} row={agent} hosted={hosted} models={catalog} modelMeta={modelMeta} />} />;
   } else if (agent.harness === 'anton') {

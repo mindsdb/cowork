@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
-import { MarkdownContent } from '../../components/markdown/MarkdownContent';
+import { MarkdownContent, type ReaderAnnotation } from '../../components/markdown/MarkdownContent';
 import { ProjectFileCard } from './ProjectFileCard';
 import { parseLibraryHref, parseRelativeLibraryHref, ProjectFileLinkContext } from '../../components/markdown/markdownReader';
 import { useTranslation } from '../../../lib/i18n';
@@ -51,13 +51,13 @@ export interface LibraryReaderProps<TPage extends LibraryPageText = LibraryPageT
   loadPage: (pageId: string) => Promise<TPage | null>;
   loadRelativePage?: (path: string, fromPageId: string) => Promise<TPage | null>;
   /* A workspace opens the resolved page in a tab and leaves this reader in place. */
-  onOpenPage?: (page: TPage, fragment: LinkPlace, otherPane: boolean) => void;
+  onOpenPage?: (page: TPage, fragment: LinkPlace) => void;
   /* A workspace opens a page whose first read the sidecar refused
      (firstReadRefusal), by its id: the one a `library:` link names, or the
      one a relative link's path led to (RefusedLinkPage). The tab reads the
      page and says why. Without it, the reader says it couldn't open the
      page. */
-  onOpenRefusedPage?: (pageId: string, fragment: LinkPlace, otherPane: boolean) => void;
+  onOpenRefusedPage?: (pageId: string, fragment: LinkPlace) => void;
   /* A thread address on the shown page, `library:<page_id>#snd_<id>`: the
      host brings that send's thread into view. */
   onOpenThread?: (sendId: string) => void;
@@ -76,6 +76,7 @@ export interface LibraryReaderProps<TPage extends LibraryPageText = LibraryPageT
   /* The host's page header, drawn at the top of the text column, so it
      scrolls away with the page. */
   header?: ReactNode;
+  annotations?: readonly ReaderAnnotation[];
 }
 
 interface Target {
@@ -277,7 +278,7 @@ function keepReadingPlace(container: HTMLElement, column: HTMLElement, place: Pl
    through `onShowPage`. */
 export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
   pageId, text, attachmentName, path, version, line = null, heading = null, fallbackHeading = null, loadPage, loadRelativePage, initialScrollTop, onScrollPosition, onOpenPage,
-  onOpenRefusedPage, onOpenThread, navigation, navigationActive = true, visible = true, onDisplayPage, onShowPage = null, header, tray = null,
+  onOpenRefusedPage, onOpenThread, navigation, navigationActive = true, visible = true, onDisplayPage, onShowPage = null, header, annotations, tray = null,
 }: LibraryReaderProps<TPage>) {
   const { t } = useTranslation('factory');
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -438,7 +439,7 @@ export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
     }
   };
 
-  const openLink = useCallback((href: string, otherPane = false) => {
+  const openLink = useCallback((href: string) => {
     const absolute = parseLibraryHref(href, page.pageId);
     const relative = absolute ? null : parseRelativeLibraryHref(href);
     const parsed = absolute ?? relative;
@@ -451,7 +452,7 @@ export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
     const openTarget = () => setTarget(prev => ({
       line: parsed.line, heading: parsed.heading, fallbackHeading: parsed.fallbackHeading, seq: prev.seq + 1,
     }));
-    if (absolute?.pageId === page.pageId && (!otherPane || !host.current.onOpenPage)) {
+    if (absolute?.pageId === page.pageId) {
       setNotice(null);
       if (parsed.sendId) host.current.onOpenThread?.(parsed.sendId);
       else openTarget();
@@ -473,7 +474,7 @@ export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
       setNotice(null);
       if (host.current.onOpenPage) {
         host.current.onScrollPosition?.(previousScrollTop);
-        host.current.onOpenPage(loaded, place, otherPane);
+        host.current.onOpenPage(loaded, place);
         return;
       }
       setPage(loaded);
@@ -486,7 +487,7 @@ export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
       if (refusedId && openRefused) {
         setNotice(null);
         host.current.onScrollPosition?.(scrollRef.current?.scrollTop ?? 0);
-        openRefused(refusedId, place, otherPane);
+        openRefused(refusedId, place);
         return;
       }
       setNotice({ kind: 'pageLoadFailed', address: href });
@@ -516,7 +517,8 @@ export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
                 <ProjectFileLinkContext.Provider value={renderFile}>
                   <LibraryImageContext.Provider value={pageImages}>
                     <ImageZoomProvider pageId={page.pageId} container={scrollRef}>
-                      <MarkdownContent text={page.text} reader readerPageId={page.pageId} onLibraryLink={openLink} />
+                      <MarkdownContent text={page.text} reader readerPageId={page.pageId} onLibraryLink={openLink}
+                        annotations={page.pageId === pageId && annotations?.length ? annotations : undefined} />
                     </ImageZoomProvider>
                   </LibraryImageContext.Provider>
                 </ProjectFileLinkContext.Provider>

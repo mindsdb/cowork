@@ -105,10 +105,6 @@
     "progress": {
       "title": "Avanzamento"
     },
-    "card": {
-      "collapse": "Comprimi",
-      "expand": "Espandi"
-    },
     "showMore": {
       "less": "Mostra meno",
       "more": "+ altri {count}"
@@ -144,6 +140,10 @@
       "haveCopyTitle": "Hai già una copia. Eliminala per duplicare di nuovo l’app.",
       "duplicateAriaLabel": "Duplica {name}",
       "duplicatedToast": "Duplicata in questo progetto."
+    },
+    "toggle": {
+      "collapse": "Comprimi pannello",
+      "expand": "Espandi pannello"
     },
     "workingFolders": {
       "title": "Cartelle di lavoro",
@@ -271,8 +271,8 @@
     "compareHint": "Modalità Confronta: confronta i modelli su un’attività",
     "factory": "Factory",
     "factoryHint": "Modalità Factory: fai lavorare gli agenti sugli elementi di lavoro",
-    "factoryWaiting": "Qualcosa ti aspetta",
-    "factoryWaitingName": "Factory, qualcosa ti aspetta"
+    "factoryWaiting": "Qualcosa ha bisogno di te",
+    "factoryWaitingName": "Factory, qualcosa ha bisogno di te"
   },
   "search": {
     "label": "Cerca in {product}",
@@ -283,7 +283,8 @@
       "artifact": "Artefatti",
       "attachment": "Allegati",
       "schedule": "Pianificazioni",
-      "pin": "Fissati"
+      "pin": "Fissati",
+      "codeTask": "Attività di codice"
     },
     "recentTasks": "Attività recenti",
     "failed": "Ricerca non riuscita.",
@@ -335,7 +336,6 @@
   },
   "userMenu": {
     "switchOrgFailed": "Impossibile cambiare organizzazione. Riprova.",
-    "changingOrg": "Cambio organizzazione",
     "organization": "Organizzazione",
     "account": "Account",
     "plan": "{tier, select, free {Piano gratuito} plus {Piano Plus} pro {Piano Pro} other {Il tuo piano}}",
@@ -358,6 +358,9 @@
     "runs": "{count, plural, one {# esecuzione} other {# esecuzioni}}",
     "agentWorking": "{agent} sta lavorando a questa attività",
     "active": "Attive",
+    "updatedUnseen": "Aggiornata dall’ultima volta che l’hai aperta",
+    "finishedUnseen": "Completata dall'ultima volta che l'hai aperta",
+    "failedUnseen": "Non riuscita dall'ultima volta che l'hai aperta",
     "taskMenu": "Menu attività",
     "scheduledTask": "Attività pianificata",
     "expand": "Espandi barra laterale",
@@ -399,6 +402,7 @@
     },
     "settings": "Impostazioni",
     "openSettings": "Apri Impostazioni",
+    "close": "Chiudi barra laterale",
     "more": "Altro",
     "viewAll": "Visualizza tutto →"
   },

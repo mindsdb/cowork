@@ -512,7 +512,7 @@ describe('the hosted agent stops before an account or organization change', () =
    process inside quitAndInstall before the drain clears the marker. */
 describe('the run marker on a shell update install', () => {
   const source = readFileSync(resolve(__dirname, '../shell-auto-update-runtime.ts'), 'utf-8');
-  const start = source.indexOf('export async function installShellAutoUpdate(');
+  const start = source.indexOf('async function queueShellInstall(');
   const end = start < 0 ? -1 : source.indexOf('\n}\n', start);
   const install = end > start ? source.slice(start, end) : '';
 
@@ -554,34 +554,27 @@ describe('the hosted agent page in the renderer', () => {
   const content = readFileSync(resolve(__dirname, '../../renderer/cowork/factory/workspace/FactoryViewContent.tsx'), 'utf-8');
 
   it('opens Factory agents in the view content mounted by the workspace', () => {
-    expect(app).toContain('<FactoryWorkspace panes={workspacePanes}');
+    expect(app).toContain('<FactoryWorkspace tabs={workspaceTabs}');
     expect(app).toContain('<FactoryViewContent route={location}');
     expect(content).toContain('<FactoryAgentTab sessionId={route.id}');
   });
 
-  it("opens Start work from a Library page's Update it with an agent, with the opening on that view alone", () => {
+  it("opens New work item from a Library page's Update it with an agent, with the opening on that view alone", () => {
     expect(app).toContain("import { usePageUpdateStart } from './factory/start/pageUpdateStart';");
-    // A to-do's Start opens the Start view the same way.
     expect(app).toContain(`
   const openStartTab = (projectId, opening) => {
     setStartUpdate({ store: codeSkillScopeKey, opening });
-    workspacePanes.open({ kind: 'start', projectId });
+    workspaceTabs.open({ kind: 'start', projectId });
   };
   usePageUpdateStart(codeSkillScopeKey, openStartTab);
-  useTodoStart(codeSkillScopeKey, openStartTab);
 `);
     expect(app).toContain('const startViewUpdate = startUpdate?.store === codeSkillScopeKey ? startUpdate.opening : null;');
-    expect(app).toContain("startProps={startProps(location.projectId, context.viewKey, location.kind === 'start' ? startViewUpdate : null,\n"
+    expect(app).toContain("startProps={startProps(location.projectId ?? (location.kind === 'start' ? factorySourceProjectId() : undefined), location.kind === 'start' ? startViewUpdate : null,\n"
       + "                  location.kind === 'start' ? startFocus : null)}");
-    // Both Start boxes read the coordinator's watch level and a to-do's suggestion from the snapshot, and a sent Start's mode from the entries.
-    expect(app).toContain("startBox={factoryKeysActive ? <InboxSnapshotProvider value={factoryInbox.load.snapshot}><InboxEntriesProvider value={factoryInbox.latest}>\n"
-      + "                <FactoryStartBox {...startProps(factorySourceProjectId(), 'welcome')} />\n"
-      + '              </InboxEntriesProvider></InboxSnapshotProvider> : null}');
-    // Start work and ⌘N give the Start view's box a new focus request; the Welcome box gets none.
-    expect(app).toContain("    setStartFocus({});\n    workspacePanes.open({ kind: 'start', projectId: factorySourceProjectId() ?? undefined });");
-    // The seed goes to the Start view's draft, which only a standalone box reads.
-    expect(content).toContain("case 'start':\n      return <FactoryStartColumn title={t('workspace.startWork')}><InboxEntriesProvider value={inbox.latest}>\n"
-      + "        <FactoryStartBox key={route.projectId} {...startProps} standalone />\n      </InboxEntriesProvider></FactoryStartColumn>;");
+    // New and ⌘N give the page's box a new focus request.
+    expect(app).toContain("    setStartFocus({});\n    workspaceTabs.open({ kind: 'start', projectId: factorySourceProjectId() ?? undefined });");
+    // The box reads the coordinator's watch level from the snapshot around every view.
+    expect(content).toContain("case 'start':\n      return <FactoryStartColumn title={t('startBox.title')}><FactoryStartBox key={route.projectId} {...startProps} /></FactoryStartColumn>;");
   });
 
   it("gives every view the Inbox snapshot, so each names an agent by its kind and the tray's Send menu reads its writer's state, and the Library list its entries, so a group bar shows its work item's standing", () => {

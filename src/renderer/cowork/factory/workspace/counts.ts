@@ -1,5 +1,5 @@
 import { isCoordinatorRequest } from '../../../../shared/factory-notifications';
-import { countActiveAgents, isCoordinator } from '../agents/agentsModel';
+import { agentsLoad, isCoordinator } from '../agents/agentsModel';
 import { isPageQuestion, type FactoryAsk } from '../asks/types';
 import type { InboxAgent, InboxSnapshot } from '../inbox/inboxModel';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
@@ -13,14 +13,21 @@ export function hasCount(n: number | null | undefined): n is number {
 /**
  * Factory's counts, read from the Inbox the window loads whenever Factory is
  * offered (useFactoryWindow), so the switch's dot stays live in Cowork and Code.
- * The open-ask count is the Dock badge's: countOpenFactoryAsks over the same
- * snapshot. The agents count waits for the first snapshot. The Coordinator
+ * The open-ask count is the one that lights the Dock's dot: countOpenFactoryAsks
+ * over the same snapshot. The agents counts wait for the first snapshot: the running agents
+ * and, among them, the ones in Needs you, from one agentsLoad pass. The Coordinator
  * row's dot shows while `waitingProject`, waitingCoordinatorProject's answer,
  * names a project, which the row then opens.
  */
 export function factoryCountsOf(inbox: Pick<FactoryInbox, 'openAskCount' | 'load'>, waitingProject?: string | null): FactoryCounts {
   const snapshot = inbox.load.snapshot;
-  return { ...(waitingProject && { coordinatorWaiting: true }), openAsks: inbox.openAskCount, agents: snapshot ? countActiveAgents(snapshot.sessions) : null };
+  const load = snapshot ? agentsLoad(snapshot.sessions) : null;
+  return {
+    ...(waitingProject && { coordinatorWaiting: true }),
+    openAsks: inbox.openAskCount,
+    agents: load?.running ?? null,
+    agentsWaiting: load?.waiting ?? null,
+  };
 }
 
 /* A coordinator's request that waits on the user while its agent doesn't

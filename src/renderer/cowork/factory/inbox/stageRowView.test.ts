@@ -21,6 +21,18 @@ function event(seq: number, kind: string, data: Record<string, unknown>): WorkIt
 const marks = (view: StageRowView | null) => (view && 'steps' in view ? view.steps.map(step => step.name + ':' + step.mark) : null);
 
 describe('the stage row view', () => {
+  it('finishes an answered skill stop before the next step report without signing off the stage', () => {
+    const row = agent('build', ID, { group: 'idle', state: 'idle', stage_steps: [
+      { id: 'plan', label: null, kind: 'stop' }, { id: 'ux', label: 'Design', kind: 'stop' },
+      { id: 'code', label: null, kind: 'work' }, { id: 'sign_off', label: null, kind: 'stop' },
+    ] });
+    const opened = event(1, 'ask.opened', { kind: 'skill_stop', ask_id: 'q1', skill_step_id: 'ux' });
+    const answered = event(2, 'ask.answered', { ask_id: 'q1', decision: 'continue_step' });
+    const view = stageRowView(entryOf(row, { agent_step: 'ux' }), row, [opened, answered]);
+    expect(marks(view)).toEqual(['plan:done', 'ux:done', 'code:todo', 'sign_off:todo']);
+    expect(view && 'steps' in view && view.steps[1]).toEqual({ name: 'ux', label: 'Design', mark: 'done', at: answered.at });
+  });
+
   it('has no row without an agent', () => {
     expect(stageRowView(entryOf(working), undefined, [])).toBeNull();
   });
@@ -95,16 +107,123 @@ describe('the stage row view', () => {
       event(1, 'ask.opened', { ask_id: 's1', kind: 'sign_off' }),
       event(2, 'ask.answered', { ask_id: 's1', decision: 'sign_off' }),
     ];
-    const view = stageRowView(entryOf(idle, { agent_step: 'sign_off' }), idle, events);
-    expect(view?.mode).toBe('resting');
+    const view = stageRowView(entryOf(idle, { agent_step: 'sign_off', done_stage_session: 'build' }), idle, events);
+    expect(view).toMatchObject({ mode: 'resting', state: 'done' });
     expect(view && 'steps' in view && view.steps[2]).toEqual({ name: 'sign_off', mark: 'signed_off', at: events[1].at });
   });
 });
 
 describe('the steps', () => {
   it('counts the done run at the start of the line', () => {
-    const steps = stageSteps(['reproduce', 'find_cause', 'plan_fix', 'fix', 'sign_off'], 'sign_off', null, true, 'current');
+    const steps = stageSteps(['reproduce', 'find_cause', 'plan_fix', 'fix', 'sign_off'], { current: 'sign_off', currentMark: 'current', waiting: true });
     expect(doneRun(steps)).toBe(4);
-    expect(doneRun(stageSteps(['plan', 'code', 'sign_off'], 'plan', null, false, 'current'))).toBe(0);
+    expect(doneRun(stageSteps(['plan', 'code', 'sign_off'], { current: 'plan', currentMark: 'current' }))).toBe(0);
+  });
+});
+
+/* A step report: the work item's step moves from `old` to `next`. */
+function moved(seq: number, old: string | null, next: string, extra: Record<string, unknown> = {}): WorkItemEvent {
+  return { ...event(seq, 'work_item.changed', { agent_step: { old, new: next }, ...extra }), session_id: null };
+}
+
+function launching(seq: number, sessionId: string): WorkItemEvent {
+  return { ...event(seq, 'session.launching', {}), session_id: sessionId };
+}
+
+const times = (view: StageRowView | null) => (view && 'steps' in view ? view.steps.map(step => step.name + ':' + (step.at ?? '-')) : null);
+
+describe("the steps' times", () => {
+  it('gives each done step the time its agent moved on from it', () => {
+    const waiting = agent('build', ID, { group: 'needs_you', state: 'needs_you', line_code: null });
+    const question = ask('q1', { kind: 'question', session_id: 'build', work_item_id: ID });
+    const events = [launching(1, 'build'), moved(2, null, 'plan'), moved(3, 'plan', 'code')];
+    const view = stageRowView({ ...entryOf(waiting), asks: [question] }, waiting, events);
+    expect(times(view)).toEqual([`plan:${events[2].at}`, 'code:-', 'sign_off:-']);
+  });
+
+  it("leaves out an earlier Build's step of the same name, and the stage's own hand-over", () => {
+    const stopped = agent('build-2', ID, { group: 'stopped', state: 'stopped', action_code: 'resume' });
+    const events = [
+      launching(1, 'build-1'), moved(2, 'plan', 'code'),
+      moved(3, 'sign_off', 'plan', { flow_step: { old: 'review', new: 'build' } }),
+      launching(4, 'build-2'),
+    ];
+    const view = stageRowView(entryOf(stopped, { agent_step: 'code', session_ids: ['build-2'] }), stopped, events);
+    expect(marks(view)).toEqual(['plan:done', 'code:stopped', 'sign_off:todo']);
+    expect(times(view)).toEqual(['plan:-', 'code:-', 'sign_off:-']);
+  });
+
+  it('reads the done steps of the hand-off line with their times', () => {
+    const idle = agent('build', ID, { group: 'idle', state: 'idle' });
+    const signOff = ask('s1', { kind: 'sign_off', session_id: 'build', work_item_id: ID });
+    const events = [launching(1, 'build'), moved(2, 'plan', 'code'), moved(3, 'code', 'sign_off')];
+    const view = stageRowView({ ...entryOf(idle, { agent_step: 'sign_off' }), asks: [signOff] }, idle, events);
+    expect(times(view)).toEqual([`plan:${events[1].at}`, `code:${events[2].at}`, 'sign_off:-']);
+  });
+
+  it("marks every step of a signed-off Review done once its agent ended at the last one", () => {
+    const ended = agent('review', ID, { flow_agent: 'review', group: 'ended', state: 'done', state_since: minutesAgo(1) });
+    const events = [
+      launching(1, 'review'), moved(2, 'fix_plan', 'push_fixes'), moved(3, 'push_fixes', 'sign_off'),
+      { ...event(4, 'ask.opened', { ask_id: 's1', kind: 'sign_off' }), session_id: 'review' },
+      { ...event(5, 'ask.answered', { ask_id: 's1', decision: 'sign_off' }), session_id: 'review' },
+      moved(6, 'sign_off', 'ask_for_reviews'),
+    ];
+    const view = stageRowView(entryOf(ended, { flow_step: 'review', agent_step: 'ask_for_reviews', done_stage_session: 'review' }), ended, events);
+    expect(view).toMatchObject({ mode: 'resting', state: 'done' });
+    expect(marks(view)).toEqual(['fix_plan:done', 'push_fixes:done', 'sign_off:signed_off', 'ask_for_reviews:done']);
+    expect(times(view)).toEqual([`fix_plan:${events[1].at}`, `push_fixes:${events[2].at}`, `sign_off:${events[4].at}`,
+      `ask_for_reviews:${ended.state_since}`]);
+  });
+
+  it("marks an idle agent's current step stopped while its stage isn't signed off", () => {
+    const idle = agent('build', ID, { group: 'idle', state: 'idle' });
+    const view = stageRowView(entryOf(idle), idle, []);
+    expect(view).toMatchObject({ mode: 'resting', state: 'stopped' });
+    expect(marks(view)).toEqual(['plan:done', 'code:stopped', 'sign_off:todo']);
+  });
+
+  it("marks every step done for a signed-off Build whose agent sits idle at an earlier step", () => {
+    const idle = agent('build', ID, { group: 'idle', state: 'idle' });
+    const view = stageRowView(entryOf(idle, { done_stage_session: 'build' }), idle, []);
+    expect(view).toMatchObject({ mode: 'resting', state: 'done' });
+    expect(marks(view)).toEqual(['plan:done', 'code:done', 'sign_off:done']);
+  });
+});
+
+describe("a Send back's redo", () => {
+  const redo = (session: string, sentBack: 'starts' | 'waits') => ask('r1', { kind: 'next_agent', session_id: session, work_item_id: ID,
+    handoff: { kind: 'next', flow_agent: 'build', report_written: true, sent_back: sentBack } });
+
+  it("reads a redo that waits on the user's Start as sent back, its current step stopped", () => {
+    const stopped = agent('build', ID, { group: 'stopped', state: 'stopped', action_code: 'resume' });
+    const view = stageRowView({ ...entryOf(stopped), asks: [redo('build', 'waits')] }, stopped, []);
+    expect(view).toMatchObject({ mode: 'sent_back', step: 'code', ask: { ask_id: 'r1' } });
+    expect(marks(view)).toEqual(['plan:done', 'code:stopped', 'sign_off:todo']);
+  });
+
+  it('leaves a redo that starts at once, a running agent and another agent\'s redo to their own modes', () => {
+    const stopped = agent('build', ID, { group: 'stopped', state: 'stopped', action_code: 'resume' });
+    expect(stageRowView({ ...entryOf(stopped), asks: [redo('build', 'starts')] }, stopped, [])?.mode).toBe('stopped');
+    expect(stageRowView({ ...entryOf(stopped), asks: [redo('plan', 'waits')] }, stopped, [])?.mode).toBe('stopped');
+    expect(stageRowView({ ...entryOf(working), asks: [redo('build', 'waits')] }, working, [])?.mode).toBe('working');
+  });
+});
+
+describe('an agent that ended without a hand-off', () => {
+  it('reads its ended card as the ended mode, its current step stopped', () => {
+    const ended = agent('review', ID, { flow_agent: 'review', group: 'ended', state: 'done' });
+    const card = ask('e1', { kind: 'next_agent', session_id: 'review', work_item_id: ID,
+      handoff: { kind: 'ended', flow_agent: 'review', report_written: false } });
+    const view = stageRowView({ ...entryOf(ended, { flow_step: 'review', agent_step: 'fix_plan' }), asks: [card] }, ended, []);
+    expect(view).toMatchObject({ mode: 'ended', step: 'fix_plan', ask: { ask_id: 'e1' } });
+    expect(marks(view)).toEqual(['fix_plan:stopped', 'push_fixes:todo', 'sign_off:todo', 'ask_for_reviews:todo']);
+  });
+
+  it("leaves another agent's ended card out", () => {
+    const ended = agent('review', ID, { flow_agent: 'review', group: 'ended', state: 'done' });
+    const card = ask('e1', { kind: 'next_agent', session_id: 'plan', work_item_id: ID,
+      handoff: { kind: 'ended', flow_agent: 'start_work', report_written: false } });
+    expect(stageRowView({ ...entryOf(ended, { flow_step: 'review', agent_step: 'fix_plan' }), asks: [card] }, ended, [])?.mode).toBe('resting');
   });
 });

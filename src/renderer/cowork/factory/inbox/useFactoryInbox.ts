@@ -97,16 +97,15 @@ export type InboxView =
   | { kind: 'list'; tab: WorkItemsTab; notification?: Extract<FactoryNotificationTarget, { kind: 'inbox' }> }
   | {
     kind: 'item'; id: string; notification?: Extract<FactoryNotificationTarget, { kind: 'agent' | 'work-item' }>;
-    /* The item's type, when the opener knows it: Capture's Open names a
-       to-do the snapshot may not list yet, so its page opens as a to-do's. */
-    itemType?: WorkItem['item_type'];
+    /* Capture just added the to-do, so the snapshot may not list it yet. */
+    justAdded?: boolean;
   };
 const OPEN_LIST: InboxView = { kind: 'list', tab: 'open' };
 
 /* An agent's ask notification, which opens the agent where its page shows
    the ask: an Anton agent's Chat, or a Claude Code agent's Terminal with the
-   ask's card above it. It opens in place in its work item's tab, or in its
-   own tab (useFactoryWindow). The Inbox's own view stays as it was. */
+   ask's card above it. It opens in its work item's tab (useFactoryWindow).
+   The Inbox's own view stays as it was. */
 export interface AgentOpening {
   kind: 'agent';
   sessionId: string;
@@ -201,7 +200,9 @@ export interface FactoryInbox {
   view: InboxView;
   showTab: (tab: WorkItemsTab) => void;
   showList: () => void;
-  showItem: (id: string, itemType?: WorkItem['item_type']) => void;
+  showItem: (id: string) => void;
+  /* Opens the to-do Capture just added, which the snapshot may not list yet. */
+  showAdded: (id: string) => void;
   /* Clears the work item's New mark when it has one: the entry stops showing
      New at once, and the next snapshot confirms it. The workspace calls it on
      every open of the work item's page (useFactoryWindow). */
@@ -548,8 +549,8 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
     openRef.current(next);
   }, [store]);
   const showList = useCallback(() => show(OPEN_LIST), [show]);
-  const showItem = useCallback((id: string, itemType?: WorkItem['item_type']) =>
-    show({ kind: 'item', id, ...(itemType && { itemType }) }), [show]);
+  const showItem = useCallback((id: string) => show({ kind: 'item', id }), [show]);
+  const showAdded = useCallback((id: string) => show({ kind: 'item', id, justAdded: true }), [show]);
 
   const showNotification = useCallback((target: FactoryNotificationTarget) => {
     const known = latestRef.current;
@@ -589,7 +590,7 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
 
   return {
     load, asks, answer, autoStarts, undoRuleSave, chips, setChips, openAskCount, newAskCount, markAsksSeen, showNotification, entries: shown, latest,
-    listSnapshot: held ?? latestSnapshot, listRestored, pendingUpdates, applyUpdates, holdHandlers, releaseList, view, showList, showTab, showItem, markRead,
+    listSnapshot: held ?? latestSnapshot, listRestored, pendingUpdates, applyUpdates, holdHandlers, releaseList, view, showList, showTab, showItem, showAdded, markRead,
     pendingMoves, moveItems, clearMoves, windowAsks,
   };
 }

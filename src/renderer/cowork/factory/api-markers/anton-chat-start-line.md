@@ -1,0 +1,1 @@
+The first question of an Anton agent's chat carries the go's start line as `start_line` in the conversation's items. Its first line is Cowork's words, and the lines after it are the note the person added.

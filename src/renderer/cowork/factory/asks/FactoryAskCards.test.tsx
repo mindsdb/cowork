@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FactoryAskCards } from './FactoryAskCards';
-import { AskCardsInFull } from './askCardsInFull';
+import { StageAnswerContext } from './stageAnswer';
 import { AnswerHistoryList } from './AnswerHistory';
 import { approvablePlan, FactoryAskCard } from './FactoryAskCard';
 import { factoryLaunch } from '../../../platform/host';
@@ -124,13 +124,13 @@ describe('Factory ask cards', () => {
     expect(failure).toHaveTextContent("Next agent didn't start: Codex didn't start.");
   });
 
-  it('says the Code Project’s permission mode changed on an engine go the sidecar reopened', () => {
+  it('says the start’s permission settings changed on an engine go the sidecar reopened', () => {
     render(list([{ ...base, grant: null, kind: 'next_agent', launch_failure_reason: 'permission_changed',
       handoff: { kind: 'ended', flow_agent: 'build', report_written: false },
       proposal: { flow_agent: 'review', harness: 'codex_engine', launch_mode: null, model: null, effort: null, ultracode: false,
         start_line: '', proposed_by_session_id: null, proposed_by_name: null } }]));
     const failure = screen.getAllByRole('alert').find(alert => alert.textContent?.includes("didn't start:"));
-    expect(failure).toHaveTextContent("didn't start: the Code Project's permission mode changed after this card showed it.");
+    expect(failure).toHaveTextContent("didn't start: the permission settings this start uses changed after the card opened.");
   });
 
   /* The sidecar reopens a Claude Code go whose work item's Mode changed
@@ -281,11 +281,14 @@ describe('Factory ask cards', () => {
     const parts: FactoryAsk = { ...base, ask_id: 'parts', kind: 'reaches_people', source: 'sidecar', grant: null,
       repeatedly_asking: true, answerable_in: ['inbox'], linear_write: { kind: 'sub_issues', team: 'ENG', parent: 'ENG-12', priority: 2,
         parts: [{ label: 'a', title: 'Retry the sync', description: 'Keep retries bounded.' }] } };
-    render(<AskCardsInFull.Provider value={parts}>
+    /* The stage row's Answer box, as WorkItemStageRow passes it. */
+    const slot = document.body.appendChild(document.createElement('div'));
+    render(<StageAnswerContext.Provider value={{ ask: parts, slot }}>
       <FactoryAskCards layout="rows" asks={[parts]} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} />
-    </AskCardsInFull.Provider>);
-    expect(screen.getByRole('heading', { name: 'Start work is asking repeatedly' })).toBeVisible();
-    const card = within(screen.getByRole('article'));
+    </StageAnswerContext.Provider>);
+    const answer = within(slot);
+    expect(answer.getByRole('heading', { name: 'Start work is asking repeatedly' })).toBeVisible();
+    const card = within(answer.getByRole('article'));
     const part = card.getByRole('listitem');
     expect(part).toBeVisible();
     expect(part).toHaveTextContent('a · Retry the sync. Keep retries bounded.');
@@ -296,18 +299,22 @@ describe('Factory ask cards', () => {
     expect(onAnswer).not.toHaveBeenCalled();
     await userEvent.keyboard('{Control>}{Enter}{/Control}');
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('parts', { decision: 'allow_once' });
+    slot.remove();
   });
 
   it('shows the proposed PR body beside Allow once when the draft represents the repeated group in Answer', () => {
     const draft = draftPrAsk('draft', { session_id: 'build', repeatedly_asking: true });
-    render(<AskCardsInFull.Provider value={draft}>
+    const slot = document.body.appendChild(document.createElement('div'));
+    render(<StageAnswerContext.Provider value={{ ask: draft, slot }}>
       <FactoryAskCards layout="rows" asks={[draft]} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} />
-    </AskCardsInFull.Provider>);
-    expect(screen.getByRole('heading', { name: 'Build is asking repeatedly' })).toBeVisible();
-    const card = within(screen.getByRole('article'));
+    </StageAnswerContext.Provider>);
+    const answer = within(slot);
+    expect(answer.getByRole('heading', { name: 'Build is asking repeatedly' })).toBeVisible();
+    const card = within(answer.getByRole('article'));
     expect(card.getByText(DRAFT_PR.title)).toBeVisible();
     for (const paragraph of DRAFT_PR.body.split('\n\n')) expect(card.getByText(paragraph)).toBeVisible();
     expect(card.getByRole('button', { name: 'Allow once' })).toBeEnabled();
+    slot.remove();
   });
 
   it('stops the repeatedly asking agent through desktop and keeps its ask open for an answer', async () => {
@@ -403,6 +410,20 @@ describe('Factory ask cards', () => {
     act(() => vi.advanceTimersByTime(1000));
     expect(screen.getByRole('status')).toHaveTextContent('About a minute remains for Start work · Permission');
     expect(screen.getByText(/Time left: 59/)).toBeVisible();
+  });
+
+  it('shows no time on a held question, and the full time as soon as its ten minutes start', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(base.opened_at));
+    const view = render(list([{ ...base, expires_at: null }]));
+    expect(screen.queryByText(/Time left/)).toBeNull();
+    act(() => vi.advanceTimersByTime(3 * 3_600_000));
+    expect(screen.queryByText(/Time left/)).toBeNull();
+    /* The card has been on screen for three hours, and its first frame with a deadline reads the clock again. */
+    view.rerender(list([{ ...base, expires_at: new Date(Date.now() + 600_000).toISOString() }]));
+    expect(screen.getByText(/Time left: 10/)).toBeVisible();
+    act(() => vi.advanceTimersByTime(61_000));
+    expect(screen.getByText(/Time left: 9/)).toBeVisible();
   });
 
   it('sends indexed multi-select and free-text answers; secret questions offer no answer box', async () => {
@@ -1807,7 +1828,7 @@ describe("a finding's question card", () => {
   it("opens the finding at its item's line while open, and reads the answer back on one line once answered", async () => {
     const view = render(cards(pageQuestion));
     await userEvent.click(screen.getByRole('button', { name: 'Open the finding' }));
-    expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'pg_plan', title: 'Release plan', projectId: 'demo', line: 9 }, false);
+    expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'pg_plan', title: 'Release plan', projectId: 'demo', line: 9 });
     view.rerender(cards({ ...pageQuestion, state: 'answered', answer_text: 'Both together.' }));
     expect(view.container.querySelector('article p')).toHaveTextContent(
       /^Answered · Ship the retry and the log line together\? You: Both together\. Written back to the finding\. · From the finding Release plan · Needs your word · Build asks$/);
@@ -2746,7 +2767,7 @@ describe('a sign-off that says what it leads to', () => {
       expect(radios.map(radio => radio.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false', 'false', 'false']);
       /* The help is each row's tooltip, never its title, and describes the row from a hidden copy. */
       expect(radios.filter(radio => radio.hasAttribute('title'))).toEqual([]);
-      expect(radios[0]).toHaveAccessibleDescription('your Claude plan Runs your own Claude Code in a terminal, on your own sign-in.');
+      expect(radios[0]).toHaveAccessibleDescription('your Claude plan Runs your own Claude Code in a terminal, on your own sign-in. Sign-in can’t be checked');
       expect(radios.map(radio => radio.tabIndex)).toEqual([0, -1, -1, -1, -1]);
       /* The arrows move to the next or the previous row and check it, and Home to the first. */
       const checked = () => within(rows).getAllByRole('radio').map(radio => radio.getAttribute('aria-checked'));
