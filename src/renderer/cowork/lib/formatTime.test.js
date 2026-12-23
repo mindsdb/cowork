@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { dayAndTime, relativeAge, relativeTime } from './formatTime';
+import { changeLocale } from '../../lib/i18n';
+import { compactAge, dayAndTime, localDate, relativeAge, relativeTime } from './formatTime';
 
 // Both helpers diff against Date.now() — pin the clock so results don't
 // depend on when the suite runs. TZ=UTC comes from tests/setup-env.ts.
@@ -36,6 +37,11 @@ describe('relativeAge', () => {
 
   it('accepts epoch-millis numbers as well as ISO strings', () => {
     expect(relativeAge(NOW.getTime() - 5 * 60_000)).toBe('5m ago');
+  });
+
+  it('drops "ago" in the compact form', () => {
+    expect(compactAge(secondsAgo(5 * 60))).toBe('5m');
+    expect(compactAge(secondsAgo(2 * 86400))).toBe('2d');
   });
 });
 
@@ -85,5 +91,17 @@ describe('dayAndTime', () => {
   it('adds the year to a day in another year', () => {
     expect(dayAndTime('2025-07-03T11:02:00Z')).toBe('Jul 3, 2025, 11:02 AM');
     expect(dayAndTime('2026-01-01T00:00:00Z')).toBe('Jan 1, 12:00 AM');
+  });
+});
+
+describe('localDate', () => {
+  it('follows the app language, not the computer\'s', async () => {
+    await changeLocale('de');
+    try {
+      expect(localDate('2026-10-21T12:00:00Z', { dateStyle: 'medium' })).toBe('21.10.2026');
+    } finally {
+      await changeLocale('en');
+    }
+    expect(localDate('not a date')).toBeNull();
   });
 });

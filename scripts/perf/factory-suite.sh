@@ -43,6 +43,6 @@ if [[ "$agents" == "true" ]]; then
 else
   if $idle && [[ -n "$PID" ]]; then python3 "$HERE/idle-cpu.py" "$PID" 60 | tee "perf-results/$LABEL-idle-cpu.txt"; fi
   if $actions; then
-    node "$HERE/factory-lag.mjs" "$PORT" "$LABEL" 5 "kind menu: open,kind menu: pick Small fix,kind menu: pick Feature,mode menu: open,model menu: open,effort menu: open,paste a Linear URL,press Start,go to Inbox,go to Agents,go to Library,back to Start work"
+    node "$HERE/factory-lag.mjs" "$PORT" "$LABEL" 5 "kind menu: open,kind menu: pick Small fix,kind menu: pick Feature,mode menu: open,model menu: open,effort menu: open,paste a Linear URL,press Start,go to Inbox,go to Agents,go to Library,back to New work item"
   fi
 fi

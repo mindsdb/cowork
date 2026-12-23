@@ -947,9 +947,9 @@ describe('TerminalView', () => {
   });
 
   it('paints the background a box around it sets, and the app background elsewhere', async () => {
-    document.body.style.setProperty('--surface-0', '#0E1626');
+    document.body.style.setProperty('--surface', '#0E1626');
     const box = document.head.appendChild(document.createElement('style'));
-    box.textContent = '.boxed, .boxed * { --surface-0: #05080f; }';
+    box.textContent = '.boxed, .boxed * { --surface: #05080f; }';
     try {
       const boxed = render(<TerminalView source={source(page([], 0))} label="claude" className="screen boxed" foreground="--ink" />);
       await waitFor(() => expect(xterm.onData).not.toBeNull());
@@ -960,7 +960,7 @@ describe('TerminalView', () => {
       await waitFor(() => expect(xterm.onData).not.toBeNull());
       expect(xterm.options.theme).toMatchObject({ background: '#0E1626' });
     } finally {
-      document.body.style.removeProperty('--surface-0');
+      document.body.style.removeProperty('--surface');
       box.remove();
     }
   });

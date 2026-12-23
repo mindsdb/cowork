@@ -24,7 +24,7 @@ function Workspace({ onStartWork, onToggleSidebar }: WorkspaceProps) {
   const tabs = useWorkspaceTabs('account');
   return <>
     <button onClick={() => tabs.open({ kind: 'page', id: 'pg_1', title: 'Plan' })}>Open plan</button>
-    <FactoryWorkspace tabs={tabs} keysActive startBox={<p>Composer</p>} onStartWork={onStartWork}
+    <FactoryWorkspace tabs={tabs} keysActive onStartWork={onStartWork}
       onToggleSidebar={onToggleSidebar} terminal={<textarea aria-label="Shell" />}
       modeSwitch={<span>Mode switch</span>}
       renderRoute={() => <MarkdownEditor initialText={'one\ntwo\nthree'} separator={'\n'} docKey="pg_1"

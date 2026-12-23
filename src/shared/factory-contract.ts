@@ -3580,7 +3580,7 @@ export const SEND_RECORD_TEXT_MAX_CHARS = TRAY_TYPED_MAX_CHARS;
    (`sign_off_delivery`), the approval or Keep planning of a Codex tab
    writer's plan (`plan_delivery`), the Start box's Start that asks the
    project's coordinator to prepare the new work item
-   (`coordinator_prepare`), Capture's Add or Start work that asks it to
+   (`coordinator_prepare`), Capture's Add or Add and open that asks it to
    suggest picks for the new to-do (`coordinator_suggest`), and a kept
    card's Ask again or Answer (`kept_ask`), whose line the sidecar builds. */
 export const SEND_BOXES = [
@@ -4816,11 +4816,11 @@ export interface FactoryStartRequest {
   /** The Library page the work item's first agent may update. Sent only when
    *  the user chose "Update it with an agent" on that page, and never null. */
   readonly update_page_id?: string;
-  /** The Draft to-do this Start turns into a work item, in place. Sent only
-   *  when the Start box opened on a to-do; without it, Start makes a new item. */
+  /** The Draft to-do this Create turns into a work item, in place. Sent only
+   *  for a to-do's Start; without it, Create makes a new item. */
   readonly work_item_id?: string;
-  /** The to-do's note version the Start box read its text from. Sent only
-   *  with `work_item_id`. The sidecar saves the Start text as the note on this
+  /** The to-do's note version `text` was read from. Sent only
+   *  with `work_item_id`. The sidecar saves the text as the note on this
    *  base, so a newer edit to the note is kept beside it rather than lost. */
   readonly note_base_version?: number;
   /** The mode the Mode pill picked. Sent only when the person picked one:
@@ -4836,15 +4836,14 @@ export interface FactoryStartRequest {
    *  START_MODE_CHANGED and makes nothing, so the box reads the mode again
    *  before a Start. A request that sends `mode` doesn't send this. */
   readonly shown_mode?: WorkItemMode;
-  /** True when the project's coordinator prepares the new work item: the
-   *  sidecar creates the Draft and opens Start work's Next agent ask with no
-   *  go, and the window types the prepare line into the coordinator. False
-   *  records the click as the go, and Start work starts at once. A request
-   *  saved before the field reads as false. */
+  /** True, as the window always sends it: the sidecar creates the work item
+   *  and opens its first agent's Next agent ask with no go, with or without a
+   *  coordinator, so the agent starts on the user's Start there. The sidecar
+   *  reads a request without it as the go itself. */
   readonly coordinator_prepares?: boolean;
-  /** Which of `pick`'s picks the user made. Start work's card opens on them
-   *  and keeps them over the coordinator's suggestion. Sent only with
-   *  `coordinator_prepares`, and only when the user made one. */
+  /** Which of `pick`'s picks the user made. The first agent's card opens on
+   *  them and keeps them over the coordinator's suggestion. Sent only when the
+   *  user made one. */
   readonly own_picks?: StartOwnPicks;
 }
 
@@ -4871,7 +4870,7 @@ export interface SnapshotWorkItemOrigin extends WorkItemOrigin {
 }
 
 /* Mirrored as TodoCapture in cowork-server's cowork/factory/work_item_contracts.py.
-   Capture's Add and Start work post it to FACTORY_TODOS_PATH. The sidecar
+   Capture's Add and Add and open post it to FACTORY_TODOS_PATH. The sidecar
    quotes `quote` in the to-do's note under a source-text label, after `note`
    (a tray row's note), and links the origin's line. */
 export const FACTORY_TODOS_PATH = '/api/v1/factory/work-items/todos';
@@ -5030,10 +5029,11 @@ export interface CoordinatorLifecycle {
    coordinator runs. */
 export const COORDINATOR_RUNNING = 'coordinator_running' satisfies GoRefusal;
 
-/* Mirrored in cowork-server's cowork/factory/contract.py: the 409's `reason`
-   of a Start whose `coordinator_prepares` asks for no go on a project that
-   has no coordinator session at all. The sidecar makes nothing for it. */
-export const NO_COORDINATOR = 'no_coordinator';
+/* Mirrored in cowork-server's cowork/factory/contract.py: the 422's `reason`
+   of a Start's answer while a repository its work item holds has no checkout
+   on this computer. The body's `repositories` names each one, and no go is
+   recorded. */
+export const REPOSITORY_NOT_CLONED = 'repository_not_cloned';
 
 /* Mirrored in cowork-server's cowork/factory/contract.py: the 409's `reason`
    of a Start that sends no Mode pick and names the mode its pill showed

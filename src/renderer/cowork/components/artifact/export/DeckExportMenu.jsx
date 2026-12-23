@@ -63,7 +63,7 @@ export function DeckExportMenu({ formats, making, chatBusy, notice, onExport }) 
         className={notice
           ? cn(
             'absolute right-0 top-[calc(100%+6px)] z-[5] w-max max-w-[280px]',
-            'rounded-card-row bg-surface shadow-sh-popup px-3 py-2 font-body text-[12.5px] leading-snug',
+            'rounded-card-row bg-surface shadow-sh-popup px-3 py-2 font-body text-sm leading-snug',
             notice.tone === 'error' ? 'text-danger' : 'text-ink-2',
           )
           : undefined}

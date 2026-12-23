@@ -270,9 +270,6 @@ export default function DocPane({
     const ro = new ResizeObserver(([e]) => {
       const { width } = e.contentRect;
       setRoom(width < NARROW ? 'narrow' : width < NARROW + SIDE_PANEL ? 'tight' : 'wide');
-      // Where the pane starts in the window, for a header that clears what the
-      // shell draws in the window's corner (docPane.css, data-corner='main').
-      e.target.style.setProperty('--doc-left', `${Math.round(e.target.getBoundingClientRect().left)}px`);
     });
     ro.observe(rootRef.current);
     return () => ro.disconnect();
@@ -887,6 +884,8 @@ export default function DocPane({
                 onEditThread={comments.editThread}
                 onCreate={createComment}
                 onReply={comments.reply}
+                onEditReply={comments.editReply}
+                onDeleteReply={comments.deleteReply}
                 loadImage={loadCommentImage}
                 onHoverThread={setHoveredId}
                 onLeaveThread={() => setHoveredId(null)}

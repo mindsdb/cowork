@@ -80,6 +80,25 @@ function splitOf(build: InboxAgent, parts: [InboxAgent, WorkItemPart['state']][]
   }))[0];
 }
 
+describe('the stage row before the first agent’s Start', () => {
+  it.each([
+    ['its own kind', { work_kind: 'debug' as const }, 'Plan'],
+    ['the kind the coordinator suggests', { work_kind: null, suggestion: { work_kind: 'pr_review' as const, model: null, depth: null, reason: 'It reviews a pull request.',
+      coordinator_name: 'coord-general', stored_at: minutesAgo(5) } }, 'PR review'],
+  ])('names the agent of %s on a to-do', (_label, item, name) => {
+    const [entry] = buildEntries(snapshot({ work_items: [workItem(12, { item_type: 'todo', state: 'draft', ...item })] }));
+    show({ entry, agent: undefined });
+    expect(region()).toHaveTextContent(name + '·Needs you');
+  });
+
+  it('says the agent is starting while its launch runs', () => {
+    const [entry] = buildEntries(snapshot({ work_items: [workItem(12, { state: 'draft', work_kind: 'debug' })] }));
+    show({ entry, agent: undefined, starting: 'start_work' });
+    expect(region()).toHaveTextContent('Plan·Starting');
+    expect(region().querySelector('.factory-dot')).toHaveAttribute('data-state', 'working');
+  });
+});
+
 describe("a split Build's stage row", () => {
   const partAgent = (label: string, fields: Partial<InboxAgent>) => agent('build-' + label, ID, { part_label: label, line_code: null, ...fields });
 

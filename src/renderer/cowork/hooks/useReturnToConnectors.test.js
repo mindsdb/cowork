@@ -62,6 +62,39 @@ describe('back to Connectors after a connect started there (ENG-5106)', () => {
   });
 });
 
+describe('back to Connectors from a chat that makes the connection itself', () => {
+  const target = { known: [], factory: { route: 'task', taskId: 'conv-1' } };
+  const chatTarget = (id) => (id === 'conv-1' ? target : null);
+
+  it("returns once that chat's own form succeeds, and not from another chat's", async () => {
+    const onReturn = vi.fn();
+    setForm('conv-1', { form_id: 'f1', title: 'Connect Acme' });
+    setForm('conv-2', { form_id: 'f2', title: 'Connect Gmail' });
+    const view = renderHook((props) => useReturnToConnectors(props), {
+      initialProps: { route: 'task', taskId: 'conv-2', onReturn, chatTarget },
+    });
+    act(() => { patchForm('conv-2', { form_id: 'f2', _is_success: true }); });
+    await flush();
+    expect(onReturn).not.toHaveBeenCalled();
+    view.rerender({ route: 'task', taskId: 'conv-1', onReturn, chatTarget });
+    act(() => { patchForm('conv-1', { form_id: 'f1', _is_success: true }); });
+    await flush();
+    expect(onReturn).toHaveBeenCalledExactlyOnceWith(target);
+    expect(getForm('conv-1')).toBeNull();
+  });
+
+  it('says which task the person moved to, and null for another page', () => {
+    const onLeave = vi.fn();
+    const props = { route: 'task', taskId: 'conv-1', onReturn: vi.fn(), onLeave };
+    const view = renderHook((next) => useReturnToConnectors(next), { initialProps: props });
+    expect(onLeave).not.toHaveBeenCalled();
+    view.rerender({ ...props, taskId: 'conv-2' });
+    expect(onLeave).toHaveBeenLastCalledWith('conv-1', 'conv-2');
+    view.rerender({ ...props, taskId: 'conv-2', route: 'home' });
+    expect(onLeave).toHaveBeenLastCalledWith('conv-2', null);
+  });
+});
+
 describe('back to the chat a connect started from', () => {
   it('opens the chat only once the connections are fetched, so its step sees the new one', async () => {
     const order = [];

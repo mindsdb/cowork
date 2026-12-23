@@ -64,11 +64,12 @@ function Workspace({ start = true, keysActive = true, onToggleSidebar = () => {}
     <button onClick={() => tabs.open({ kind: 'workItem', id: '13', title: 'Fix sync' })}>Open second item</button>
     <button onClick={() => tabs.open({ kind: 'inbox' })}>Open inbox</button>
     <button onClick={() => tabs.open({ kind: 'agents' })}>Open agents</button>
-    <FactoryWorkspace tabs={tabs} getTabEntry={id => id === entry?.item.id ? entry : undefined} keysActive={keysActive} startBox={<p>Composer</p>} shown={shown} describeRoute={describeRoute}
+    <FactoryWorkspace tabs={tabs} getTabEntry={id => id === entry?.item.id ? entry : undefined} keysActive={keysActive} shown={shown} describeRoute={describeRoute}
       onStartWork={start ? () => tabs.open({ kind: 'start' }) : undefined}
       onToggleSidebar={onToggleSidebar} onOpenSearch={onOpenSearch} terminal={<textarea aria-label="Shell" />}
       modeSwitch={<span>Mode switch</span>}
       renderRoute={(route, ctx) => {
+        if (route.kind === 'start') return <p>Composer</p>;
         return route.kind === 'workItem'
           ? <>{itemContent}
             <button onClick={() => ctx.open({ kind: 'agent', id: 'a', title: 'Build', workItemId: '12' })}>Open Build</button>
@@ -88,22 +89,19 @@ function Look({ name }: { name: string }) {
 }
 
 describe('FactoryWorkspace', () => {
-  it('opens on Welcome, with disabled history, the embedded composer, and the switch outside its panel', () => {
+  it('opens on New work item, with disabled history, its box, and the switch outside its panel', () => {
     render(<Workspace start={false} />);
     expect(breadcrumbs()).toHaveLength(1);
-    expect(breadcrumbs()[0]).toHaveTextContent('Welcome');
+    expect(breadcrumbs()[0]).toHaveTextContent('New work item');
     expect(screen.getAllByRole('tab')).toHaveLength(1);
-    const panel = view('Welcome');
-    const title = within(panel).getByRole('heading', { name: 'Start your first work item' });
-    expect(title).toBeVisible();
-    expect(title.parentElement).toHaveClass('factory-start-column');
-    expect(title.parentElement).toContainElement(within(panel).getByText('Composer'));
+    expect(screen.getByRole('tab', { name: 'New work item' })).toHaveAttribute('aria-selected', 'true');
+    const panel = view('New work item');
     expect(within(panel).getByText('Composer')).toBeVisible();
     expect(within(panel).queryByText('Mode switch')).toBeNull();
     expect(screen.getByRole('button', { name: 'Back' })).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByRole('button', { name: 'Forward' })).toHaveAttribute('aria-disabled', 'true');
     expect(screen.queryByRole('button', { name: 'Split view' })).toBeNull();
-    expect(screen.queryByRole('button', { name: /Start work/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /New work item/ })).toBeNull();
   });
 
   it('keeps focus on Forward as a step reaches the end of the history, and a press there changes nothing', () => {
@@ -333,11 +331,12 @@ describe('FactoryWorkspace', () => {
     expect(screen.queryByRole('textbox', { name: 'Your answer' })).toBeNull();
   });
 
-  it('opens Start work on Cmd-N, and handles workspace chords before the shell', () => {
+  it('opens New work item on Cmd-N, and handles workspace chords before the shell', () => {
     const toggle = vi.fn();
     render(<Workspace onToggleSidebar={toggle} />);
+    fireEvent.click(screen.getByText('Open agents'));
     press(document.body, 'n');
-    expect(breadcrumbs()[0]).toHaveTextContent('Start work');
+    expect(breadcrumbs()[0]).toHaveTextContent('New work item');
     const shell = screen.getByRole('textbox', { name: 'Shell' });
     const shellKey = vi.fn();
     shell.addEventListener('keydown', shellKey);
@@ -383,7 +382,7 @@ describe('FactoryWorkspace', () => {
   it('leaves the modal in charge of workspace chords', () => {
     render(<><Workspace /><div role="dialog" aria-modal="true"><input aria-label="Modal input" /></div></>);
     expect(press(screen.getByRole('textbox', { name: 'Modal input' }), 'w')).toBe(true);
-    expect(view('Welcome')).toBeVisible();
+    expect(view('New work item')).toBeVisible();
   });
 
   it('keeps macOS Control+B in both terminal surfaces while Command+B toggles the sidebar', () => {
@@ -444,7 +443,7 @@ describe('FactoryWorkspace', () => {
   it('leaves workspace shortcuts untouched while Factory is inactive', () => {
     render(<Workspace keysActive={false} />);
     expect(press(screen.getByRole('textbox', { name: 'Shell' }), '1')).toBe(true);
-    expect(breadcrumbs()[0]).toHaveTextContent('Welcome');
+    expect(breadcrumbs()[0]).toHaveTextContent('New work item');
   });
 
   it('steps Back and Forward through a work item’s agents and pages in its own tab, and keeps each view as the user left it', () => {
@@ -496,7 +495,7 @@ describe('FactoryWorkspace', () => {
     }
   });
 
-  it('marks the Inbox\'s breadcrumb with its glyph and an "Inbox options" menu of Start work alone, with no Split view', async () => {
+  it('marks the Inbox\'s breadcrumb with its glyph and an "Inbox options" menu of New work item alone, with no Split view', async () => {
     vi.useFakeTimers();
     try {
       render(<Workspace />);
@@ -511,7 +510,7 @@ describe('FactoryWorkspace', () => {
       const menu = screen.getByRole('menu', { name: 'Inbox options' });
       expect(more).toHaveAttribute('aria-expanded', 'true');
       expect(within(menu).getAllByRole('menuitem').map(item => item.textContent?.replace(/⌘.*$|Ctrl.*$/, '')))
-        .toEqual(['Start work']);
+        .toEqual(['New work item']);
       /* Escape closes the menu and leaves the Inbox in view. */
       fireEvent.keyDown(menu, { key: 'Escape' });
       act(() => { vi.runOnlyPendingTimers(); });
@@ -519,10 +518,10 @@ describe('FactoryWorkspace', () => {
       expect(breadcrumbs()[0]).toHaveTextContent('Inbox');
       expect(screen.queryByRole('button', { name: 'Split view' })).toBeNull();
       fireEvent.click(more);
-      fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: /Start work/ }));
+      fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: /New work item/ }));
       act(() => { vi.runOnlyPendingTimers(); });
       expect(breadcrumbs()).toHaveLength(1);
-      expect(breadcrumbs()[0]).toHaveTextContent('Start work');
+      expect(breadcrumbs()[0]).toHaveTextContent('New work item');
     } finally {
       vi.useRealTimers();
     }
@@ -545,7 +544,7 @@ describe('FactoryWorkspace', () => {
     expect(screen.queryByRole('separator', { name: /pane/i })).toBeNull();
   });
 
-  it('draws no Inbox glyph or "Inbox options" on Welcome, a work item\'s page or the Agents list', () => {
+  it('draws no Inbox glyph or "Inbox options" on New work item, a work item\'s page or the Agents list', () => {
     render(<Workspace />);
     const none = () => {
       expect(screen.queryByRole('button', { name: 'Inbox options' })).toBeNull();
@@ -649,6 +648,6 @@ describe('FactoryWorkspace', () => {
     rerender({ key: 'b' });
     rerender({ key: 'a' });
     act(() => old.replaceLayout(old.layout));
-    expect(result.current.route.kind).toBe('welcome');
+    expect(result.current.route.kind).toBe('start');
   });
 });

@@ -208,9 +208,7 @@
     },
     "approvedPickUnavailable": "As opções aprovadas não estão disponíveis com o modelo ou o ambiente de execução atual.",
     "prefillUnavailable": "Não foi possível carregar as escolhas iniciais.",
-    "newDraft": "Iniciar outro item de trabalho",
-    "proposalChanged": "A solicitação de início mudou. Confira as opções e clique em Iniciar novamente.",
-    "title": "Iniciar trabalho",
+    "title": "Novo item de trabalho",
     "description": "Descreva o trabalho ou cole o link de uma issue do Linear ou do GitHub",
     "placeholder": "Corrigir o teste de login instável",
     "kind": "Tipo de trabalho",
@@ -220,8 +218,8 @@
     "noKindLead": "Sem um tipo escolhido, Planejamento propõe um ao passar o trabalho adiante, e você pode alterá-lo na página do item de trabalho.",
     "noKindShort": "Planejamento propõe um",
     "offReasons": {
-      "project": "Escolha um projeto para iniciar.",
-      "text": "Descreva o trabalho para iniciar."
+      "project": "Escolha um projeto para criar o item de trabalho.",
+      "text": "Descreva o trabalho para criá-lo."
     },
     "model": "Modelo",
     "effort": "Esforço",
@@ -237,11 +235,14 @@
     "projectReadFailedBody": "Iniciar fica desativado até que o Cowork consiga lê-los.",
     "preparing": "Preparando",
     "start": "Iniciar",
+    "create": "Criar",
     "runsOn": "Roda com",
     "retry": "Tentar novamente",
-    "createFailed": "Não foi possível iniciar este item de trabalho. Tente novamente.",
-    "signedOut": "Entre no Cowork para iniciar o trabalho.",
+    "newDraft": "Escrever outro item de trabalho",
+    "createFailed": "Não foi possível criar este item de trabalho. Tente novamente.",
+    "signedOut": "Entre no Cowork para criar um item de trabalho.",
     "answerFailed": "Não foi possível iniciar este agente. Tente novamente.",
+    "proposalChanged": "A solicitação de início mudou. Confira as opções e clique em Iniciar novamente.",
     "kindLabels": {
       "feature": "Funcionalidade",
       "small_fix": "Pequena correção",
@@ -260,14 +261,14 @@
     "errors": {
       "projectUnavailable": "Escolha um projeto disponível e tente novamente.",
       "signIn": "Entre no Cowork e tente novamente.",
-      "reopen": "Abra novamente o formulário de início na janela do Cowork e tente de novo.",
+      "reopen": "Abra “Novo item de trabalho” novamente na janela do Cowork e tente de novo.",
       "invalidInput": "Confira a descrição e as configurações dos repositórios do projeto e tente novamente.",
       "existingItem": "Esta solicitação já pertence a um item de trabalho. Abra-o pela caixa de entrada.",
-      "updatePageNotFound": "Esta página não está mais na biblioteca. Remova o endereço dela para iniciar sem ela.",
-      "updatePageNotInText": "O endereço da página não está mais no texto, então o agente iniciaria sem ela. Adicione o endereço de volta e clique em Iniciar.",
+      "updatePageNotFound": "Esta página não está mais na biblioteca. Remova o endereço dela para criar o item de trabalho sem ela.",
+      "updatePageNotInText": "O endereço da página não está mais no texto, então o agente iniciaria sem ela. Adicione o endereço de volta e clique em Criar.",
       "notADraftTodo": "Este afazer já foi iniciado ou fechado.",
       "todoGone": "Este afazer não existe mais.",
-      "modeChanged": "O modo do projeto mudou depois que esta caixa o mostrou, então nada foi iniciado. Confira o modo e clique em Iniciar."
+      "modeChanged": "O modo do projeto mudou depois que esta caixa o mostrou, então nada foi criado. Confira o modo e clique em Criar."
     },
     "prFixRefusals": {
       "pr_link_missing": "Cole um link para o seu PR para usar Corrigir meu PR.",
@@ -285,23 +286,11 @@
       "invalid_argument": "Não é possível salvar a nota deste afazer: a biblioteca recusou o texto."
     },
     "todo": {
-      "starts": "Inicia o afazer: {title}",
-      "drop": "Iniciar sem este afazer",
-      "open": "Abrir",
-      "noteUnreadable": "Não foi possível ler a nota deste afazer. Tente novamente."
+      "noteUnreadable": "Não foi possível ler a nota deste afazer. Tente novamente.",
+      "modeChanged": "O modo deste afazer mudou depois que a página o mostrou, então nada foi iniciado. Confira o modo e clique em Iniciar."
     },
     "editInSkills": "Editar em Habilidades",
     "forThisProject": "para este projeto",
-    "coordinator": {
-      "starts": "Iniciar também inicia o coordenador de {project}.",
-      "resumes": "Iniciar também retoma o coordenador de {project}.",
-      "missed": "O coordenador de {project} não foi iniciado.",
-      "openPage": "Abra a página dele para iniciá-lo.",
-      "changed": "O coordenador de {project} mudou. Confira a dica de Iniciar e clique em Iniciar.",
-      "unprepared": "O coordenador de {project} não recebeu o trabalho novo. Você ainda pode iniciar Planejamento.",
-      "prepares": "O coordenador de {project} prepara o trabalho novo antes de Planejamento começar.",
-      "suggests": "O coordenador de {project} sugere estas escolhas."
-    },
     "mode": {
       "menu": "Modo deste item de trabalho",
       "pill": "Modo: {mode}",
@@ -310,13 +299,14 @@
         "manual": "Aguarda você em cada solicitação.",
         "auto": "O modo auto do Claude Code decide as solicitações que pode. Linear, GitHub e push ainda aguardam você."
       }
-    }
+    },
+    "cloneBodyNamed": "{agent} trabalha em uma cópia local, e este Mac ainda não tem nenhuma de: {repositories}. Iniciar fica desativado até que tenha."
   },
   "trySample": {
     "title": "Experimente com um exemplo",
-    "body": "Clona o repositório público mindsdb/factory-sample em {folder}, cria um projeto de exemplo com ele e preenche a caixa Start com uma pequena correção. Se você tem uma só conta do GitHub no github.com, o projeto de exemplo também recebe essa conta. Nada começa até você clicar em Start.",
+    "body": "Clona o repositório público mindsdb/factory-sample em {folder}, cria um projeto de exemplo com ele e preenche esta caixa com uma pequena correção. Se você tem uma só conta do GitHub no github.com, o projeto de exemplo também recebe essa conta. Nada é criado até você clicar em Criar.",
     "cloning": "Clonando mindsdb/factory-sample em {folder}…",
-    "ready": "O exemplo está em {folder}, e a caixa Start tem uma pequena correção no projeto dele. Clique em Start quando estiver pronto.",
+    "ready": "O exemplo está em {folder}, e esta caixa tem uma pequena correção no projeto dele. Clique em Criar quando estiver pronto.",
     "account": "O Cowork adicionou sua conta do GitHub {account} ao projeto de exemplo, então os agentes e as tarefas dele acessam o GitHub com ela. Você pode trocar a conta nas Configurações do projeto.",
     "failed": "Não foi possível preparar o exemplo. Nenhum projeto foi criado.",
     "button": "Experimentar",
@@ -1417,7 +1407,7 @@
     "layoutUnavailable": "Não foi possível ler ou salvar o layout do espaço de trabalho.",
     "shortcuts": "Caixa de entrada {inbox} · Agentes {agents} · Biblioteca {library} · Ocultar barra lateral {sidebar}",
     "label": "Factory",
-    "startWork": "Iniciar trabalho",
+    "new": "Novo",
     "agents": "Agentes",
     "coordinator": "Coordenação",
     "rowNotOnBuild": "{label}: ainda não está nesta versão",
@@ -1430,8 +1420,6 @@
     "backTo": "Voltar para",
     "history": "Histórico",
     "whereYouAre": "Onde você está",
-    "welcome": "Boas-vindas",
-    "welcomeTitle": "Comece seu primeiro item de trabalho",
     "tabs": "Abas",
     "closeTab": "Fechar {title}",
     "moreTabs": "Mais {count}",
@@ -1969,7 +1957,7 @@
     "for": "Para",
     "allProjects": "todos os seus projetos",
     "editSkills": "Editar em Habilidades",
-    "intro": "Cada tipo é uma habilidade. A linha define as escolhas de Planejamento usando os mesmos menus da caixa de início e o modo em que um novo item de trabalho começa, a menos que a caixa de início do projeto tenha guardado uma escolha de modo.",
+    "intro": "Cada tipo é uma habilidade. A linha define as escolhas de Planejamento usando os mesmos menus de Novo item de trabalho e o modo em que um novo item de trabalho começa, a menos que Novo item de trabalho tenha guardado uma escolha de modo para o projeto.",
     "projectPriority": "A linha deste projeto tem prioridade sobre sua linha para todos os projetos.",
     "enginePriority": "Esta linha tem prioridade sobre o padrão do modo Código do projeto.",
     "kind": "Tipo",
@@ -2169,7 +2157,7 @@
     "titleField": "Título do afazer",
     "placeholder": "O que precisa ser feito?",
     "escHint": "Esc guarda o que você digitou para a próxima vez",
-    "startWork": "Iniciar trabalho",
+    "addAndOpen": "Adicionar e abrir",
     "add": "Adicionar",
     "priority": "Prioridade",
     "due": "Vence",

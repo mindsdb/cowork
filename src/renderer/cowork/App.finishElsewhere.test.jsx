@@ -112,6 +112,7 @@ describe('a turn finishing', () => {
 
     await finishTurn(streams.opened.newSession[0], 'conv-new');
     expect(screen.getByText('Chat task: Build a stock page')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Finished since you last opened it')).toBeNull();
   });
 
   it('leaves another conversation on screen when a follow-up finishes', async () => {
@@ -124,5 +125,11 @@ describe('a turn finishing', () => {
     await openTask(user, 'Sales task');
     await finishTurn(streams.opened.send[0], 'conv-a');
     expect(screen.getByText('Chat task: Sales task')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Finished since you last opened it')).toBeInTheDocument();
+
+    await openTask(user, 'Stock task');
+    await waitFor(() => expect(screen.queryByLabelText('Finished since you last opened it')).toBeNull());
+    await openTask(user, 'Sales task');
+    expect(screen.queryByLabelText('Finished since you last opened it')).toBeNull();
   });
 });

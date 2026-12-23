@@ -1,3 +1,5 @@
+import type Ico from '../Icons';
+
 // Task modes for the home composer (ENG-1594). Each mode is a pill under the
 // composer; picking one shows a removable chip in the composer toolbar, swaps
 // the placeholder, and surfaces that mode's sample prompts. Picking a sample
@@ -78,7 +80,7 @@ export interface TaskModeSample {
 /** A way to begin with a use case, offered in the Use Case Gallery. */
 export interface TaskModeStart {
   id: string;
-  icon: string;
+  icon: keyof typeof Ico;
   label: string;
   description: string;
   heading?: string;
@@ -107,7 +109,7 @@ export interface TaskMode {
   chipLabel: string;
   chipNoun?: string;
   summary?: string;
-  icon: string;
+  icon: keyof typeof Ico;
   placeholder: string;
   instruction: string;
   rule?: string;

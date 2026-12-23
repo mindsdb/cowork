@@ -4,7 +4,7 @@ export type WorkItemTab = typeof WORK_ITEM_TABS[number];
 
 /** The layout persisted in desktop main. View contents and terminal output stay with their owners. */
 export interface WorkspaceLocation {
-  kind: 'welcome' | 'inbox' | 'agents' | 'library' | 'start' | 'workItem' | 'agent' | 'page' | 'coordinator';
+  kind: 'inbox' | 'agents' | 'library' | 'projects' | 'connectors' | 'start' | 'workItem' | 'agent' | 'page' | 'coordinator';
   id?: string;
   projectId?: string;
   workItemId?: string;
@@ -71,8 +71,12 @@ function location(value: unknown): WorkspaceLocation {
   const kind = value.kind;
   let route: WorkspaceLocation;
   switch (kind) {
-    case 'welcome': case 'inbox': case 'agents': case 'library': case 'start':
+    case 'inbox': case 'agents': case 'library': case 'projects': case 'connectors': case 'start':
       route = { kind };
+      break;
+    /* A saved layout can name the start page 'welcome'. It opens New work item. */
+    case 'welcome':
+      route = { kind: 'start' };
       break;
     case 'workItem': case 'agent': case 'page':
       if (!text(value.id)) return invalid();

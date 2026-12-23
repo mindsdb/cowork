@@ -70,6 +70,7 @@ import { useArtifactComments, useArtifactCommentLayer } from './comments';
 // Imported past the index so a test that mocks './comments' keeps the real
 // posting and image upload, which used to live in this file.
 import { useCommentActions } from './comments/useCommentActions';
+import { useFrameEventGate } from './comments/frameEventGate';
 import { ArtifactRevisionBar } from './workspace/ArtifactRevisionBar';
 import { unpublishedChanges } from './workspace/unpublishedChanges';
 import { useArtifactWorkspace } from './workspace/useArtifactWorkspace';
@@ -215,6 +216,8 @@ export function ArtifactViewer({
   // layer is server-injected only on the static serve path, so the pin/mode
   // affordance and the activation flag are gated on this.
   const [previewKind, setPreviewKind] = useState('');
+  // The name the frame mounts with (useArtifactFrameName).
+  const [previewFrameName, setPreviewFrameName] = useState(undefined);
   // Whether the iframe has finished its first paint — drives the loading
   // placeholder so it lingers past "URL is ready" until content is visible.
   const [iframeReady, setIframeReady] = useState(false);
@@ -499,9 +502,9 @@ export function ArtifactViewer({
   const commentReportId = _akParts.slice(1).join('/') || '';
 
   // Iframe handle + shared comments state. One `useArtifactComments` instance
-  // backs BOTH the Comments panel and the on-artifact marker layer (injected by
-  // cowork-server) — `useArtifactCommentLayer` bridges to that layer over
-  // postMessage. Both stay dormant when comments are disabled.
+  // backs the Comments panel; `useArtifactCommentLayer` pushes the pins to the
+  // layer cowork-server injects into the frame and takes picks and pin clicks
+  // back. Both stay dormant when comments are disabled.
   const iframeRef = useRef(null);
   // Reset key, not a URL: the srcdoc branch swaps `previewDoc` and leaves
   // `previewUrl` empty, so keying on the URL alone would carry the previous
@@ -573,11 +576,11 @@ export function ArtifactViewer({
     return text.length > 60 ? `${text.slice(0, 60)}…` : text;
   }, [blockedBy?.commentThreadId, comments.threads]);
 
-  // Every resolve, from the Comments panel and from the on-artifact pin popover
-  // alike, releases whatever repair was waiting on that thread. Resolving is
-  // the decision the accept-or-reject rule was protecting, and a path that
-  // skips this is the wedge itself. Release after the resolve, never before:
-  // a released repair can no longer be decided.
+  // Every resolve, from every card in the comments panel, releases whatever
+  // repair was waiting on that thread. Resolving is the decision the
+  // accept-or-reject rule was protecting, and a path that skips this is the
+  // wedge itself. Release after the resolve, never before: a released repair
+  // can no longer be decided.
   const setCommentStatus = useCallback(async (threadId, nextStatus) => {
     const ok = await comments.setStatus(threadId, nextStatus);
     if (ok && nextStatus === 'resolved') {
@@ -585,8 +588,8 @@ export function ArtifactViewer({
     }
     return ok;
   }, [comments, workspace]);
-  // Comments and replies from a composer here or the on-artifact layer, with
-  // their images (useCommentActions).
+  // Comments and replies from the comments panel's composers, with their
+  // images (useCommentActions).
   const {
     create: createArtifactComment,
     reply: replyToComment,
@@ -595,31 +598,71 @@ export function ArtifactViewer({
     revisionId: workspace.currentRevision?.id || null,
     onError: setErr,
   });
-  // The injected layer owns the on-artifact UI (pins, hover highlight, thread
-  // popovers) and reports mode changes; this hook pushes the thread list down
-  // and exposes the imperative controls the toolbar and Comments panel use. Marker
-  // visibility rides the pushed list (Hide comment ⇒ empty list ⇒ no pins),
-  // so it works against the layer without a server change.
+  // The comments panel's composer, pinned to an element picked on the page.
+  // The page only proposes it; the person writes and posts from the panel.
+  const [draftAnchor, setDraftAnchor] = useState(null);
+  const draftHasContentRef = useRef(false);
+  // A pick was dropped because the composer holds a draft: the panel says so.
+  const [pickIgnored, setPickIgnored] = useState(false);
+  const [expandedCommentId, setExpandedCommentId] = useState(null);
+  // Another artifact in the same viewer: the anchor and the opened card
+  // belonged to the previous one.
+  const [commentStateKey, setCommentStateKey] = useState(artifactKey);
+  if (commentStateKey !== artifactKey) {
+    setCommentStateKey(artifactKey);
+    setDraftAnchor(null);
+    setPickIgnored(false);
+    setExpandedCommentId(null);
+  }
+  const canCommentRef = useRef(true);
+  useInsertionEffect(() => {
+    canCommentRef.current = comments.capabilities?.canComment !== false;
+  });
+  // Picks and pin clicks the page reports while the pointer is over the
+  // panel, or faster than a person clicks, are the page's own (frameEventGate).
+  const allowFrameEvent = useFrameEventGate({ panelSelector: '.artifact-comments-panel' });
+  // A pick from the page never replaces a draft being written: the page
+  // could otherwise re-pin the person's words to another element.
+  const onCommentPick = useCallback(({ selector, label }) => {
+    if (!canCommentRef.current || !allowFrameEvent()) return;
+    if (draftHasContentRef.current) {
+      setPickIgnored(true);
+      return;
+    }
+    setDraftAnchor({ selector, label });
+  }, [allowFrameEvent]);
+  const onCommentOpen = useCallback((id) => {
+    if (allowFrameEvent()) setExpandedCommentId(id);
+  }, [allowFrameEvent]);
+  const onCommentDraftChange = useCallback((hasContent) => {
+    draftHasContentRef.current = hasContent;
+    if (!hasContent) setPickIgnored(false);
+  }, []);
+  const clearDraftAnchor = useCallback(() => setDraftAnchor(null), []);
+
+  // The injected layer draws pins and reports picks and pin clicks; this hook
+  // pushes pins down and exposes the controls the toolbar and Comments panel use.
+  // Nothing the frame sends writes: the artifact's own code shares that frame.
   const layer = useArtifactCommentLayer(iframeRef, {
     threads: comments.threads,
-    viewer: comments.viewer,
-    // Only accept mutation intents from the artifact frame while the user has
-    // explicitly opened review controls. Agent-produced scripts otherwise get
-    // no ambient path to act through the owner's comment session.
-    // A live app's pane holds the app's own code and no comment layer, so no
-    // frame there may drive comments.
+    // A live app's pane holds the app's own code and no comment layer.
     enabled: open && commentsEnabled && commentsOpen && !liveAppView && frameHasOurShim,
     hasLayer: frameHasOurShim,
     markersVisible: commentsOpen && markersShown,
-    onCreate: createArtifactComment,
-    onReply: replyToComment,
-    onStatus: setCommentStatus,
-    onEditThread: comments.editThread,
-    onDeleteThread: comments.deleteThread,
-    onEditReply: comments.editReply,
-    onDeleteReply: comments.deleteReply,
-    loadImage: readCommentImage,
+    frameKey: previewUrl || previewDoc || null,
+    reloadKey: reloadNonce,
+    onPick: onCommentPick,
+    onOpen: onCommentOpen,
   });
+  const { setDraft: setLayerDraft } = layer;
+  useEffect(() => {
+    setLayerDraft?.(draftAnchor?.selector || null);
+  }, [draftAnchor, setLayerDraft]);
+  const createFromPanel = useCallback(async (input) => {
+    const ok = await createArtifactComment(input);
+    if (ok && input?.selector) setDraftAnchor(null);
+    return ok;
+  }, [createArtifactComment]);
 
   // One switch for the whole comments chrome. Opening resets to the default
   // sub-state (markers on, no side panel); closing also drops the iframe out of
@@ -677,6 +720,9 @@ export function ArtifactViewer({
     setCommentsOpen(false);
     setSidePanel((current) => (current === 'comments' ? null : current));
     setTextSelection(null);
+    setDraftAnchor(null);
+    setPickIgnored(false);
+    setExpandedCommentId(null);
   }, [open, layers.comments, commentsEnabled, exitCommentMode, enterCommentModeWhenReady]);
   // A viewer places no comments (ENG-5283). Comment mode can be on before the
   // list says so, or before a write is refused, so it goes off once it does.
@@ -1013,6 +1059,7 @@ export function ArtifactViewer({
     setPreviewUrl('');
     setPreviewDoc('');
     setPreviewKind('');
+    setPreviewFrameName(undefined);
     setBackendPort(null);
     setTextPreview(null);
     setDraftLinkExpired(false);
@@ -1104,6 +1151,7 @@ export function ArtifactViewer({
       .then((source) => {
         if (cancelled) return;
         setPreviewKind(source.kind);
+        setPreviewFrameName(source.frameName);
         const noteKind = source.awaitingPublish ? 'awaiting' : source.publishedFallback ? 'fallback' : '';
         setDraftNote(noteKind ? { for: `${artifact?.path}|${publishedFrameAddress}`, kind: noteKind } : null);
         // A published app's frame never takes a comment layer, so there is
@@ -2070,6 +2118,7 @@ export function ArtifactViewer({
     url: previewUrl,
     doc: previewDoc,
     kind: previewKind,
+    frameName: previewFrameName,
     // Only while the error on screen is still the one the load failed with.
     publishedFailure: publishedFailure && err === publishedFailure.message
       ? { reason: publishedFailure.reason, url: publishedAddress }
@@ -2102,6 +2151,14 @@ export function ArtifactViewer({
     onStatus: setCommentStatus,
     onAddressWithAgent: addressCommentWithAgent,
     onCreate: createArtifactComment,
+    onReply: replyToComment,
+    onCreateFromPanel: createFromPanel,
+    draftAnchor,
+    pickIgnored,
+    clearDraftAnchor,
+    onDraftChange: onCommentDraftChange,
+    expandedCommentId,
+    setExpandedCommentId,
     loadCommentImage: readCommentImage,
     // Comments sent to the "Ask for a change" bar: the one it is on, and
     // those waiting their turn.

@@ -1,8 +1,8 @@
 // Cmd+K search. A `Modal` (Base UI Dialog: focus trap + restore, Esc and
 // outside-press close) around a `Command` list (Base UI Autocomplete: arrow
-// keys, hover highlight, Enter opens). Results come from the server
-// (`onSearch` = api.searchCowork) and are grouped by type in order of first
-// appearance, keeping the server's ranking inside each group.
+// keys, hover highlight, Enter opens). Results come from `onSearch` (the
+// server's, then the window's Code tasks) and are grouped by type in order of
+// first appearance, keeping each source's ranking inside its group.
 import { useCallback, useMemo, useState } from 'react';
 import { useSearchLookup } from './useSearchLookup';
 import Ico from './Icons';
@@ -22,6 +22,7 @@ const TYPES = {
   attachment: { label: 'search.types.attachment', icon: Ico.attach },
   schedule: { label: 'search.types.schedule', icon: Ico.clock },
   pin: { label: 'search.types.pin', icon: Ico.pin },
+  'code-task': { label: 'search.types.codeTask', icon: Ico.code },
 };
 
 function groupByType(results, t) {
@@ -79,8 +80,8 @@ export default function SearchModal({ open, onClose, onSearch, onSelect, recents
                 <CommandItem key={`${result.type}-${result.id}`} value={result} onClick={() => choose(result)}>
                   <span className="inline-flex shrink-0 text-ink-3">{(TYPES[result.type]?.icon || Ico.list)(15)}</span>
                   <span className="flex flex-col min-w-0 flex-1">
-                    <span className="truncate text-[13.5px] font-medium text-ink">{result.title}</span>
-                    {result.subtitle && <span className="truncate text-[12px] text-ink-4">{result.subtitle}</span>}
+                    <span className="truncate text-base font-medium text-ink">{result.title}</span>
+                    {result.subtitle && <span className="truncate text-sm text-ink-4">{result.subtitle}</span>}
                   </span>
                 </CommandItem>
               )}

@@ -1,7 +1,7 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ANSWER_REFUSALS, CODEX_START_LINE_SHELL, type FactoryStateInclude, COORDINATOR_LIFECYCLE_KINDS, HOSTED_HARNESSES, isOneOf,
-  START_DRAFT_SIGN_OFF_REFUSALS, type AnswerReceipt, type AnswerRefusal, type ContinueLine, type FactoryEventSource,
+  REPOSITORY_NOT_CLONED, START_DRAFT_SIGN_OFF_REFUSALS, type AnswerReceipt, type AnswerRefusal, type ContinueLine, type FactoryEventSource,
   type StartDraftSignOffRefusal,
 } from '../../../../shared/factory-contract';
 import type { WorktreeTarget } from '../../../../shared/factory-worktree';
@@ -9,7 +9,7 @@ import type { BranchTarget } from '../../../../shared/factory-branch';
 import type { CodexCheckout } from '../../../../shared/factory-launch';
 import { sharedTranslator } from '../../../lib/i18n';
 import { parseRefusalBody, readRefusalObject } from '../../lib/httpRefusal';
-import { MindsHubCostRecordsPending, StartRequestError, StartSignInRequired, startRefusal } from '../start/startRequest';
+import { MindsHubCostRecordsPending, RepositoryNotCloned, StartRequestError, StartSignInRequired, startRefusal } from '../start/startRequest';
 import { launchHarness, readFirstStart, readLaunchOpening, samePick } from '../start/firstStart';
 import type { ShownChecks } from '../start/useHostedPreflight';
 import { deliverFactoryPlanLine, deliverFactorySignOff, factoryLaunch } from '../../../platform/host';
@@ -154,6 +154,10 @@ export class StartAnswerRefused extends Error {
   }
 }
 
+/* The sidecar refused the answer since its ask opened again after the opening
+   the answer names. */
+export const isAskReopened = (cause: unknown) => cause instanceof StartAnswerRefused && cause.bodyReason === 'ask_reopened';
+
 /* The sidecar refused a Start's answer with 409 `go_changed`, so it recorded
    no go for it: its go no longer holds, such as an engine pick whose Code
    Project's mode changed since the card showed it. The card says so in its
@@ -171,9 +175,11 @@ export class StartGoChanged extends StartRequestError {
     the sidecar refuses with a 409 because it can't give the agent a code
     worktree throws a StartRequestError in the card's words, and one whose go
     no longer holds throws StartGoChanged. Any other 409 to a Start throws
-    StartAnswerRefused with the body's reason. A Codex tab's Start whose start
-    line Codex would run as a shell command throws a StartRequestError asking
-    for an edit. Every other refusal throws AskAnswerRefused. */
+    StartAnswerRefused with the body's reason. A Start whose work item holds a
+    repository with no checkout on this computer throws RepositoryNotCloned,
+    which names each one. A Codex tab's Start whose start line Codex would run
+    as a shell command throws a StartRequestError asking for an edit. Every
+    other refusal throws AskAnswerRefused. */
 export async function postFactoryAnswer(askId: string, answer: FactoryAnswerBody, signal: AbortSignal): Promise<AnswerReceipt> {
   const response = await authFetch(BASE + askRoute(askId, 'answer'), {
     method: 'POST',
@@ -206,6 +212,9 @@ export async function postFactoryAnswer(askId: string, answer: FactoryAnswerBody
     if ('pick' in answer && response.status === 422 && body?.detail === CODEX_START_LINE_SHELL) {
       throw new StartRequestError(sharedTranslator('factory')('handoff.invalidStartLine'));
     }
+    if ('pick' in answer && response.status === 422 && body?.reason === REPOSITORY_NOT_CLONED) {
+      throw new RepositoryNotCloned(Array.isArray(body.repositories) ? body.repositories.filter(name => typeof name === 'string') : []);
+    }
     const named = (value: unknown) => (typeof value === 'string' ? value : null);
     throw new AskAnswerRefused(response.status, named(body?.detail), answerRefusal(response.status, body), named(body?.reason));
   }
@@ -223,6 +232,9 @@ async function ruleRefusal(response: Response) {
     none, which the sidecar records as an answer from the agent's own tab. */
 export interface AnswerOptions {
   source?: AnswerSource;
+  /** The work item of an ask the view just had opened, whose launch follows
+      the answer even when the store hasn't read the ask yet. */
+  workItemId?: string;
 }
 
 /* Posts an Anton ask's answer to Anton's own route and returns the receipt
@@ -497,7 +509,9 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
   const [workItemChanges] = useState(() => new WorkItemFrameCounter());
   const refresh = useRef<() => void>(() => {});
   const receivedAnswer = useRef<(result: AnswerReceipt, body: AskAnswer) => void>(() => {});
-  const sending = useRef(new Set<string>());
+  /* The answers on their way, by ask id: the opening each one answers, which an ask that a failed launch
+     opened again doesn't share with its earlier openings. */
+  const sending = useRef(new Map<string, FactoryAsk['opened_seq']>());
   /* The open asks whose answer the sidecar refused as moved_on, by
      askProjectionKey. The store keeps the mark rather than the card, so a card
      mounted again, as after the user leaves its page and comes back, keeps its
@@ -622,7 +636,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
        `published` text. No receipt or event carries it back either, so it
        closes the card the same way. */
     const sentTickets = new Map<string, LinearTicketDraft>();
-    sending.current = new Set();
+    sending.current = new Map();
     movedOn.current = new Set();
     antonSent.current = new Map();
     synchronized.current = false;
@@ -695,7 +709,9 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
         const restartTypes = kept?.outcome.kind === 'answer_failed' && kept.outcome.restart
           && ask.state === 'answered' && ask.decision === 'plan_accepted' && ask.answered_in !== 'auto';
         const untypedNote = restartTypes ? undefined : kept;
-        return { ...ask, storeEpoch: epoch, disconnected: !synchronized.current, ...(untypedNote && { untypedNote }) };
+        /* A Start's ask closes with its answer, before its launch ends. */
+        return { ...ask, storeEpoch: epoch, disconnected: !synchronized.current, ...(sending.current.has(ask.ask_id) && sending.current.get(ask.ask_id) === ask.opened_seq && { submitting: true }),
+          ...(untypedNote && { untypedNote }) };
       })));
     }
 
@@ -885,7 +901,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
             answerController = new AbortController();
             activeAnswerSignal.current = answerController.signal;
             answerEpoch.current = snapshot.epoch;
-            sending.current = new Set();
+            sending.current = new Map();
             movedOn.current = new Set();
             antonSent.current = new Map();
             /* At the epoch this view already read, the restore only took
@@ -1112,7 +1128,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
   }, [sendQueue]);
 
   const answer = useCallback(async (askId: string, body: AskAnswer, shownChecks?: ShownChecks, branch?: BranchTarget, worktree?: WorktreeTarget,
-    codexCheckouts?: readonly CodexCheckout[], { source }: AnswerOptions = {}) => {
+    codexCheckouts?: readonly CodexCheckout[], { source, workItemId: openedOn }: AnswerOptions = {}) => {
     const signal = activeAnswerSignal.current;
     const epoch = answerEpoch.current;
     if (activeStore.current !== store || !signal || signal.aborted || epoch === undefined) throw new AnswerNotSent('Factory store changed');
@@ -1121,9 +1137,9 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
       if ('decision' in body && body.decision === 'start') throw new AnswerNotSent('Launch already in progress');
       return;
     }
-    sending.current.add(askId);
-    showPending.current();
     const opening = openById.current(askId);
+    sending.current.set(askId, 'opened_seq' in body ? body.opened_seq : opening?.opened_seq);
+    showPending.current();
     /* A Claude Code agent's own plan, whose note keeps the input added to
        Approve plan when Cowork doesn't type it, and that input. */
     const plan = opening && isHookPlan(opening) ? planNoteTarget(store.key, epoch, askProjectionKey(opening)) : null;
@@ -1147,7 +1163,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
         return;
       }
       const submitted = 'pick' in body ? body : null;
-      const workItemId = opening?.work_item_id;
+      const workItemId = opening?.work_item_id ?? openedOn;
       if (submitted && workItemId && branch && opening?.handoff?.kind === 'next') {
         const launched = await factoryLaunch.launch(askId, undefined, {
           expectedOpenedSeq: submitted.opened_seq, ...shownChecks, branch, branchApproval: submitted, ...(worktree && { worktree }),
