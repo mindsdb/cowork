@@ -218,8 +218,8 @@
       "tryInChat": "Probar en el chat",
       "edit": "Editar",
       "noEditPermission": "No tienes permiso para editar esta habilidad.",
-      "uninstall": "Desinstalar",
-      "noUninstallPermission": "No tienes permiso para desinstalar esta habilidad."
+      "remove": "Quitar",
+      "noRemovePermission": "No tienes permiso para quitar esta habilidad."
     },
     "sharedAriaLabel": "Compartida: {name}",
     "moreActionsFor": "Más acciones para {name}",

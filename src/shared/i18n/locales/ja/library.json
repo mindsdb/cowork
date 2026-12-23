@@ -218,8 +218,8 @@
       "tryInChat": "チャットで試す",
       "edit": "編集",
       "noEditPermission": "このスキルを編集する権限がありません。",
-      "uninstall": "アンインストール",
-      "noUninstallPermission": "このスキルをアンインストールする権限がありません。"
+      "remove": "削除",
+      "noRemovePermission": "このスキルを削除する権限がありません。"
     },
     "sharedAriaLabel": "共有中：{name}",
     "moreActionsFor": "{name}のその他の操作",

@@ -218,8 +218,8 @@
       "tryInChat": "Prova in chat",
       "edit": "Modifica",
       "noEditPermission": "Non hai l’autorizzazione per modificare questa competenza.",
-      "uninstall": "Disinstalla",
-      "noUninstallPermission": "Non hai l’autorizzazione per disinstallare questa competenza."
+      "remove": "Rimuovi",
+      "noRemovePermission": "Non hai l’autorizzazione per rimuovere questa competenza."
     },
     "sharedAriaLabel": "Condivisa: {name}",
     "moreActionsFor": "Altre azioni per {name}",

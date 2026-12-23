@@ -141303,38 +141303,72 @@
       "text": "f39bfbd214f4"
     }
   },
-  "library:skills.menu.noUninstallPermission": {
+  "library:skills.menu.noRemovePermission": {
     "de": {
-      "from": "0283140fc098",
-      "text": "d25279ce5ac6"
+      "from": "2004b30702b2",
+      "text": "1ddcb164e83c"
     },
     "es": {
-      "from": "0283140fc098",
-      "text": "748b9f03ff38"
+      "from": "2004b30702b2",
+      "text": "c491850f7172"
     },
     "fr": {
-      "from": "0283140fc098",
-      "text": "99f35654f445"
+      "from": "2004b30702b2",
+      "text": "d0999749c51d"
     },
     "it": {
-      "from": "0283140fc098",
-      "text": "f83f27e09378"
+      "from": "2004b30702b2",
+      "text": "8838a252cf63"
     },
     "ja": {
-      "from": "0283140fc098",
-      "text": "a0058ac05a6c"
+      "from": "2004b30702b2",
+      "text": "4b17b61063b2"
     },
     "ko": {
-      "from": "0283140fc098",
+      "from": "2004b30702b2",
       "text": "986cc4cdfd8f"
     },
     "pt-BR": {
-      "from": "0283140fc098",
-      "text": "50812ff18302"
+      "from": "2004b30702b2",
+      "text": "c2de78f28f65"
     },
     "zh-CN": {
-      "from": "0283140fc098",
-      "text": "b68d32124e1a"
+      "from": "2004b30702b2",
+      "text": "fb7a73b74a91"
+    }
+  },
+  "library:skills.menu.remove": {
+    "de": {
+      "from": "c3812fc4acb8",
+      "text": "3828375a2d45"
+    },
+    "es": {
+      "from": "c3812fc4acb8",
+      "text": "f039f4a8c975"
+    },
+    "fr": {
+      "from": "c3812fc4acb8",
+      "text": "41e22ed93372"
+    },
+    "it": {
+      "from": "c3812fc4acb8",
+      "text": "fd69f0d7f263"
+    },
+    "ja": {
+      "from": "c3812fc4acb8",
+      "text": "e9653dc3edcb"
+    },
+    "ko": {
+      "from": "c3812fc4acb8",
+      "text": "ab6625092d13"
+    },
+    "pt-BR": {
+      "from": "c3812fc4acb8",
+      "text": "a3037dc71a43"
+    },
+    "zh-CN": {
+      "from": "c3812fc4acb8",
+      "text": "6135d4159e89"
     }
   },
   "library:skills.menu.tryInChat": {
@@ -141369,40 +141403,6 @@
     "zh-CN": {
       "from": "cd0c20c5e2f7",
       "text": "7652a38b6a36"
-    }
-  },
-  "library:skills.menu.uninstall": {
-    "de": {
-      "from": "fe199528850a",
-      "text": "22d6c6ecbe84"
-    },
-    "es": {
-      "from": "fe199528850a",
-      "text": "dc131ad4e22f"
-    },
-    "fr": {
-      "from": "fe199528850a",
-      "text": "0110aeb8195d"
-    },
-    "it": {
-      "from": "fe199528850a",
-      "text": "e7cbdd5ca34d"
-    },
-    "ja": {
-      "from": "fe199528850a",
-      "text": "0612e88f2939"
-    },
-    "ko": {
-      "from": "fe199528850a",
-      "text": "ab6625092d13"
-    },
-    "pt-BR": {
-      "from": "fe199528850a",
-      "text": "dc131ad4e22f"
-    },
-    "zh-CN": {
-      "from": "fe199528850a",
-      "text": "06bc14b60f35"
     }
   },
   "library:skills.moreActions": {
@@ -199441,6 +199441,108 @@
     "zh-CN": {
       "from": "0b009a87da36",
       "text": "0bdd1e2d65a8"
+    }
+  },
+  "settingsTools:computers.revokeMessage": {
+    "de": {
+      "from": "3f9c51438309",
+      "text": "d80f40942807"
+    },
+    "es": {
+      "from": "3f9c51438309",
+      "text": "f1053719cf70"
+    },
+    "fr": {
+      "from": "3f9c51438309",
+      "text": "5cafd92453a2"
+    },
+    "it": {
+      "from": "3f9c51438309",
+      "text": "af55eb83a76b"
+    },
+    "ja": {
+      "from": "3f9c51438309",
+      "text": "29dad75e464e"
+    },
+    "ko": {
+      "from": "3f9c51438309",
+      "text": "c0d30775709a"
+    },
+    "pt-BR": {
+      "from": "3f9c51438309",
+      "text": "8c170b885102"
+    },
+    "zh-CN": {
+      "from": "3f9c51438309",
+      "text": "2b80f16e0023"
+    }
+  },
+  "settingsTools:computers.revokeTitle": {
+    "de": {
+      "from": "a98f6f59041b",
+      "text": "91e52e9406fb"
+    },
+    "es": {
+      "from": "a98f6f59041b",
+      "text": "d3cfe973f244"
+    },
+    "fr": {
+      "from": "a98f6f59041b",
+      "text": "2d00eb32e5ab"
+    },
+    "it": {
+      "from": "a98f6f59041b",
+      "text": "7ba8169a4512"
+    },
+    "ja": {
+      "from": "a98f6f59041b",
+      "text": "32a6418f8f8c"
+    },
+    "ko": {
+      "from": "a98f6f59041b",
+      "text": "7882a9131d2e"
+    },
+    "pt-BR": {
+      "from": "a98f6f59041b",
+      "text": "e0fa19de10e9"
+    },
+    "zh-CN": {
+      "from": "a98f6f59041b",
+      "text": "8c8617bf4626"
+    }
+  },
+  "settingsTools:computers.revoking": {
+    "de": {
+      "from": "1a36f21b3cfe",
+      "text": "e1417f849166"
+    },
+    "es": {
+      "from": "1a36f21b3cfe",
+      "text": "60973b18d3c7"
+    },
+    "fr": {
+      "from": "1a36f21b3cfe",
+      "text": "7fa885538aba"
+    },
+    "it": {
+      "from": "1a36f21b3cfe",
+      "text": "c01180acd53e"
+    },
+    "ja": {
+      "from": "1a36f21b3cfe",
+      "text": "d9bdfcdd971e"
+    },
+    "ko": {
+      "from": "1a36f21b3cfe",
+      "text": "6a61874ec148"
+    },
+    "pt-BR": {
+      "from": "1a36f21b3cfe",
+      "text": "cbd104a6df06"
+    },
+    "zh-CN": {
+      "from": "1a36f21b3cfe",
+      "text": "d32f69ae73d3"
     }
   },
   "settingsTools:computers.save": {

@@ -218,8 +218,8 @@
       "tryInChat": "Essayer dans le chat",
       "edit": "Modifier",
       "noEditPermission": "Vous n’êtes pas autorisé à modifier cette compétence.",
-      "uninstall": "Désinstaller",
-      "noUninstallPermission": "Vous n’êtes pas autorisé à désinstaller cette compétence."
+      "remove": "Retirer",
+      "noRemovePermission": "Vous n’êtes pas autorisé à retirer cette compétence."
     },
     "sharedAriaLabel": "Partagée : {name}",
     "moreActionsFor": "Plus d’actions pour {name}",

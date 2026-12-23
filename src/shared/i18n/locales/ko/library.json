@@ -218,8 +218,8 @@
       "tryInChat": "채팅에서 사용해 보기",
       "edit": "편집",
       "noEditPermission": "이 스킬을 편집할 권한이 없습니다.",
-      "uninstall": "제거",
-      "noUninstallPermission": "이 스킬을 제거할 권한이 없습니다."
+      "remove": "제거",
+      "noRemovePermission": "이 스킬을 제거할 권한이 없습니다."
     },
     "sharedAriaLabel": "공유됨: {name}",
     "moreActionsFor": "{name} 추가 작업",

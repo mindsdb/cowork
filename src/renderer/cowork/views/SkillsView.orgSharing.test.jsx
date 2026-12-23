@@ -409,7 +409,7 @@ describe('SkillsView with sharing in MindsHub mode', () => {
     expect(screen.queryByTestId('skill-access-tag')).toBeNull();
   });
 
-  it('offers no Share, Edit or Uninstall on a skill the caller cannot edit', async () => {
+  it('offers no Share, Edit or Remove on a skill the caller cannot edit', async () => {
     const user = userEvent.setup();
     await renderPage([sharedWithEveryone]);
     await waitFor(() => expect(section('Shared by others')).toBeInTheDocument());
@@ -419,7 +419,7 @@ describe('SkillsView with sharing in MindsHub mode', () => {
 
     expect(screen.getByRole('menuitem', { name: /Try in chat/ })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: /Edit/ })).toBeNull();
-    expect(screen.queryByRole('menuitem', { name: /Uninstall/ })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: /Remove/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Share' })).toBeNull();
     // Nor turn it off for everyone; only for the caller.
     expect(screen.queryByRole('menuitem', { name: /for everyone/ })).toBeNull();

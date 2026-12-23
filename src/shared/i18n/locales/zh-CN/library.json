@@ -218,8 +218,8 @@
       "tryInChat": "在聊天中试用",
       "edit": "编辑",
       "noEditPermission": "你无权编辑此技能。",
-      "uninstall": "卸载",
-      "noUninstallPermission": "你无权卸载此技能。"
+      "remove": "移除",
+      "noRemovePermission": "你无权移除此技能。"
     },
     "sharedAriaLabel": "已分享：{name}",
     "moreActionsFor": "{name} 的更多操作",

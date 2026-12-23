@@ -218,8 +218,8 @@
       "tryInChat": "Im Chat ausprobieren",
       "edit": "Bearbeiten",
       "noEditPermission": "Sie sind nicht berechtigt, diesen Skill zu bearbeiten.",
-      "uninstall": "Deinstallieren",
-      "noUninstallPermission": "Sie sind nicht berechtigt, diesen Skill zu deinstallieren."
+      "remove": "Entfernen",
+      "noRemovePermission": "Sie sind nicht berechtigt, diesen Skill zu entfernen."
     },
     "sharedAriaLabel": "Geteilt: {name}",
     "moreActionsFor": "Weitere Aktionen für {name}",
