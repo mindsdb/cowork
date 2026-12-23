@@ -7174,6 +7174,9 @@ describe('a Codex tab', () => {
   const TOKENS = { COWORK_SESSION_TOKEN: 'm'.repeat(43), COWORK_HOOK_TOKEN: 'h'.repeat(43), COWORK_TELEMETRY_TOKEN: 't'.repeat(43) };
   const ASK_SERVERS: readonly CodexAskServer[] = [{ name: 'linear', tools: ['get_issue'], scope: { kind: 'config' } }];
   const ASK_FIRST = ['--sandbox', 'read-only', '--ask-for-approval', 'on-request'];
+  /* The `-c` value that names a tab's folders past its working one. */
+  const rootsArg = (...folders: string[]) => `sandbox_workspace_write.writable_roots=[${folders.map((folder) => `"${folder}"`).join(',')}]`;
+  const namesRoots = (args: readonly string[]) => args.some((arg) => arg.startsWith('sandbox_workspace_write.writable_roots='));
   /* The worktree's rules each Codex start writes. */
   const RULES = { folder: WORKTREE, sidecarMade: true, extraDirs: [OTHER_WORKTREE], env: expect.objectContaining({ PATH: '/usr/bin' }) };
 
@@ -7183,7 +7186,7 @@ describe('a Codex tab', () => {
     return {
       userExporter: false, askServers: ASK_SERVERS, apps: [],
       folderTrust: folder === null ? null : 'trusted', unloadedServer: null, privateUrlServer: null, reservedServers: [], managedSkipsAsks: null,
-      retiredSetting: null, invalidSetting: null, reading: READING, ...over,
+      retiredSetting: null, invalidSetting: null, reading: READING, writableRoots: [], ...over,
     };
   }
 
@@ -7371,7 +7374,7 @@ describe('a Codex tab', () => {
     const [start] = h.hosts[0].started;
     expect(start.cwd).toBe(WORKTREE);
     expect(start.args.slice(0, 4)).toEqual(['-m', 'gpt-6-astra', '-c', 'model_reasoning_effort="high"']);
-    expect(start.args.slice(-5)).toEqual(['--add-dir', OTHER_WORKTREE, '--no-daemon', '--', 'Start work item 00000012.']);
+    expect(start.args.slice(-3)).toEqual(['--no-daemon', '--', 'Start work item 00000012.']);
     expect(start.args).toContain('mcp_servers.linear.default_tools_approval_mode="prompt"');
     expect(start.args).toContain('approvals_reviewer="user"');
     expect(start.args).toContain(`mcp_servers.cowork.args=["${ACCOUNT_HOME}/factory/sessions/${SESSION}"]`);
@@ -7868,12 +7871,13 @@ describe('a Codex tab', () => {
     expect(h.client.launchFailed).toHaveBeenCalledWith(SESSION, 'config_unreadable', undefined, undefined);
   });
 
-  it('starts a coordinator in its first worktree and adds the others before --no-daemon and its start line', async () => {
-    const { h, launcher } = codexHarness({ answer: { flow_agent: 'coordinator', work_item_id: null, name: 'coord-auth', start_line: 'You coordinate auth.' } });
+  it('starts a coordinator in its first worktree and names the others as writable roots', async () => {
+    const { h, launcher } = codexHarness({ answer: { ask_first: true, flow_agent: 'coordinator', work_item_id: null, name: 'coord-auth', start_line: 'You coordinate auth.' } });
     expect((await launcher.launch('ask_coord', undefined, { harness: 'codex_tab' })).ok).toBe(true);
     const [start] = h.hosts[0].started;
     expect(start.cwd).toBe(WORKTREE);
-    expect(start.args.slice(-5)).toEqual(['--add-dir', OTHER_WORKTREE, '--no-daemon', '--', 'You coordinate auth.']);
+    expect(start.args).toContain(rootsArg(OTHER_WORKTREE));
+    expect(start.args.slice(-3)).toEqual(['--no-daemon', '--', 'You coordinate auth.']);
   });
 
   it('passes the shell’s CODEX_HOME to Codex and to the config read unchanged', async () => {
@@ -8248,12 +8252,15 @@ describe('a Codex tab', () => {
 
   it.each([
     { profile: null, flags: ['--sandbox', 'workspace-write', '-c', 'sandbox_workspace_write.network_access=false'] },
-    { profile: ':read-only', flags: ['-c', 'default_permissions=":workspace"'] },
-  ] as const)('resumes an approved writer in the user’s settings format ($profile)', async ({ profile, flags }) => {
+    { profile: ':read-only', extraDirs: [], flags: ['-c', 'default_permissions=":workspace"'] },
+    /* A profile takes no folder list, so the other worktree needs the sandbox. */
+    { profile: ':read-only', flags: ['--sandbox', 'workspace-write', '-c', 'sandbox_workspace_write.network_access=false'] },
+  ] as const)('resumes an approved writer in the user’s settings format ($profile, $flags)', async ({ profile, flags, ...folders }) => {
     const conversation = '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31';
     const { h, codex, launcher } = codexHarness({
       relaunch: (id) => ({ ok: true, answer: codexRelaunched({
         session_id: id, flow_agent: 'build', harness_session_id: conversation, ask_first: true, plan_approved: true,
+        ...('extraDirs' in folders && { extra_dirs: folders.extraDirs }),
       }) }),
     });
     vi.mocked(codex.config).mockImplementation(async (_env, folder) =>
@@ -8357,27 +8364,54 @@ describe('a Codex tab', () => {
 
   it("passes the Project's extra folders after the worktrees and into the push rules, at a go and a restore, and none to the trust step", async () => {
     const { h, codex, launcher } = codexHarness({
-      answer: { extra_folders: [NOTES, PROMPTS] },
+      answer: { ask_first: true, extra_folders: [NOTES, PROMPTS] },
       relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, extra_folders: [NOTES] }) }),
     });
     expect((await launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
     const go = h.hosts[0].started[0].args;
-    expect(go.slice(go.indexOf('--add-dir'))).toEqual([
-      '--add-dir', OTHER_WORKTREE, '--add-dir', NOTES, '--add-dir', PROMPTS, '--no-daemon', '--', 'Start work item 00000012.',
-    ]);
+    /* Codex exits on --add-dir beside the read-only sandbox a go starts in. */
+    const at = go.indexOf('--sandbox');
+    expect(go.slice(at, at + 6)).toEqual([...ASK_FIRST, '-c', rootsArg(OTHER_WORKTREE, NOTES, PROMPTS)]);
+    expect(go).not.toContain('--add-dir');
     expect(codex.writeRules).toHaveBeenLastCalledWith({ ...RULES, extraDirs: [OTHER_WORKTREE, NOTES, PROMPTS] });
     expect(vi.mocked(h.client.putHostedTab).mock.calls[0][1].extra_dirs).toEqual([OTHER_WORKTREE]);
     expect(h.deps.folderExists).toHaveBeenCalledWith(PROMPTS);
 
-    const restored = codexHarness({ relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, extra_folders: [NOTES] }) }) });
+    const restored = codexHarness({
+      relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, ask_first: true, extra_folders: [NOTES] }) }),
+    });
     expect(await restored.launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
     const resume = restored.h.hosts[0].started[0].args;
-    expect(resume.slice(resume.indexOf('--add-dir'))).toEqual(['--add-dir', OTHER_WORKTREE, '--add-dir', NOTES, '--no-daemon']);
+    expect(resume).toContain(rootsArg(OTHER_WORKTREE, NOTES));
+    expect(resume).not.toContain('--add-dir');
     expect(restored.codex.writeRules).toHaveBeenCalledExactlyOnceWith({ ...RULES, extraDirs: [OTHER_WORKTREE, NOTES] });
 
     const trust = codexHarness({ codex: codexDeps({ hooks: 'untrusted' }), answer: { extra_folders: [NOTES] } });
     expect((await trust.launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
     expect(trust.h.hosts[0].started[0].args).not.toContain('--add-dir');
+    expect(namesRoots(trust.h.hosts[0].started[0].args)).toBe(false);
+  });
+
+  /* Codex applies writable_roots under a sandbox alone, so a user of
+     default_permissions gets the folders once a resume passes one, and none
+     of the roots their config holds for a sandbox they don't use. */
+  it('keeps the user’s own writable roots beside the folders, except for a user of default_permissions', async () => {
+    for (const { defaultPermissions, approved, roots } of [
+      { defaultPermissions: null, approved: false, roots: ['/Users/me/cache', OTHER_WORKTREE] },
+      { defaultPermissions: ':workspace', approved: false, roots: null },
+      { defaultPermissions: ':workspace', approved: true, roots: [OTHER_WORKTREE] },
+    ] as const) {
+      const { h, codex, launcher } = codexHarness({ relaunch: (id) => ({ ok: true, answer: codexRelaunched({
+        session_id: id, flow_agent: 'build', harness_session_id: '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31', ask_first: true, plan_approved: approved,
+      }) }) });
+      vi.mocked(codex.config).mockImplementation(async (_env, folder) =>
+        codexConfig(folder, { reading: { ...READING, defaultPermissions }, writableRoots: ['/Users/me/cache'] }));
+      expect(await launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
+      const { args } = h.hosts[0].started[0];
+      if (roots === null) expect(namesRoots(args)).toBe(false);
+      else expect(args).toContain(rootsArg(...roots));
+      expect(args.includes('--sandbox')).toBe(roots !== null);
+    }
   });
 
   /* A Codex tab runs with the login shell's environment too, so its go,
