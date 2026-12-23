@@ -46,6 +46,9 @@ describe('the eval port to computer-api.1', () => {
   it('finds a sidebar row over the same words in the main pane, and real controls before text', () => {
     expect(findElement(MAP, 'acmehub daily stats')?.ref).toBe('E1');
     expect(findElement(MAP, 'Cancel', { within: new Set(['S4']) })?.ref).toBe('E5');
+    // A row that holds the words before text that reads them exactly (a mail's sender inside its row).
+    const inbox = { ...MAP, window: { ...MAP.window, elements: [{ ref: 'R1', role: 'statictext', label: 'Kenzie Example', in: 'S2', actions: [] }, { ref: 'R2', role: 'row', label: 'Kenzie Example, Lunch on Friday?', in: 'S2', actions: ['press'] }] } };
+    expect(findElement(inbox, 'kenzie example')?.ref).toBe('R2');
     expect(findArea(MAP, 'channels')?.ref).toBe('S1');
     expect(findArea(MAP, '')?.ref).toBe('S2');
   });

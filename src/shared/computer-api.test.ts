@@ -93,6 +93,27 @@ describe('computer-api.1', () => {
   });
 });
 
+describe('tab.select in a browser', () => {
+  const page = (title: string, refs: RefTable): ReturnType<typeof buildMap> => buildMap({
+    session: session('Google Chrome', title), displays: [{ id: 1, x: 0, y: 0, width_pt: 1200, height_pt: 900 }], refs, today: '2026-12-23',
+    window: { window_title: title, menus: [], nodes: [
+      { k: ['w'], p: -1, role: 'AXWindow', title, frame: [0, 0, 1000, 800] },
+      { k: ['w', 'tg'], p: 0, role: 'AXTabGroup', frame: [0, 0, 1000, 30] },
+      { k: ['w', 'tg', 't1'], p: 1, role: 'AXRadioButton', subrole: 'AXTabButton', title: 'Inbox – Example Co', frame: [0, 0, 200, 30] },
+      { k: ['w', 'tg', 't2'], p: 1, role: 'AXRadioButton', subrole: 'AXTabButton', title: 'Google', frame: [200, 0, 200, 30] },
+    ] },
+  });
+  it("shows the tab when the window's title becomes the tab's, though the strip marks none selected", () => {
+    const refs = new RefTable();
+    const before = page('Inbox – Example Co - Google Chrome', refs);
+    const tab = before.window!.structure.find((x) => x.kind === 'tab' && x.label === 'Google')?.ref;
+    expect(tab).toBeTruthy();
+    const after = page('Google - Google Chrome', refs);
+    expect(verifyCall({ tool: 'tab.select', args: { tab } }, before, after, { ok: true })).toMatchObject({ verified: true, line: 'The Google tab is showing.' });
+    expect(verifyCall({ tool: 'tab.select', args: { tab } }, before, before, { ok: true })).toMatchObject({ verified: false });
+  });
+});
+
 describe('section.open on a page that keeps its title', () => {
   // A chat page: sidebar rows, and a main pane whose heading names the channel shown. The title never changes.
   const page = (heading: string, focusRow: number, refs: RefTable): ReturnType<typeof buildMap> => buildMap({

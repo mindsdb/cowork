@@ -173,6 +173,7 @@ export function startsWithWord(words: readonly string[]): RegExp {
   return new RegExp(`^[^\\p{L}\\p{N}]*(?:${alts.join('|')})(?![\\p{L}\\p{N}])`, 'iu');
 }
 const REPLY_ONLY = /^[^\p{L}\p{N}]*(?:reply(?:\s+all)?|responder(?:\s+a\s+todos)?)[^\p{L}\p{N}]*$/iu;
+const foldTitle = (v: string) => v.toLowerCase().replace(/\s+/g, ' ').trim();
 const RISKY = startsWithWord([...GUARD_WORDS.sends, ...GUARD_WORDS.deletes, ...GUARD_WORDS.spends]);
 const TERMINALS = /^(?:terminal|iterm2?|warp|alacritty|kitty|hyper|windows terminal|powershell|command prompt|wezterm|ghostty)$/i;
 const CHAT = /^(?:slack|messages|microsoft teams|teams|discord|whatsapp|telegram|signal|mail|microsoft outlook|outlook)$/i;
@@ -444,7 +445,13 @@ export function verifyCall(call: ApiCall, before: ComputerMap, after: ComputerMa
     }
     case 'window.move_to_desktop': { const w = windowOf(after, args.window); return say(w?.desktop === args.desktop, `Moved to desktop ${desktopOf(after, String(args.desktop))?.index ?? ''}.`, "It didn't move to that desktop."); }
     case 'menu.select': return say(changed, 'Chosen; the window changed.', 'Chosen, but nothing on screen changed.');
-    case 'tab.select': { const t = structureOf(after, args.tab); return say(Boolean(t?.selected), `The ${t?.label} tab is showing.`, "That tab isn't showing."); }
+    case 'tab.select': {
+      // A browser's tab shows as the window's title (its tab strip may not mark the selected one): either counts.
+      const t = structureOf(after, args.tab) ?? structureOf(before, args.tab);
+      const label = foldTitle(t?.label ?? '');
+      const titled = Boolean(label && foldTitle(after.window?.title ?? '').startsWith(label) && foldTitle(before.window?.title ?? '') !== foldTitle(after.window?.title ?? ''));
+      return say(Boolean(structureOf(after, args.tab)?.selected) || titled, `The ${t?.label} tab is showing.`, "That tab isn't showing.");
+    }
     case 'pane.focus': { const p = String(args.pane); const f = after.window?.elements.find((e) => e.focused); const v = Boolean(f && (f.in === p || after.window?.structure.find((s) => s.ref === f.in)?.parent === p)); return say(v, 'The focus is in that pane.', 'The focus is elsewhere.'); }
     case 'section.open': {
       // Opened means the window shows it: its title changed (or another window), never a highlight alone.

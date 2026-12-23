@@ -17,11 +17,12 @@ export function findElement(map, label, { roles = null, within = null } = {}) {
   const want = norm(label);
   if (!want) return null;
   const els = (map?.window?.elements ?? []).filter((e) => CONTROL.has(e.role) && (!roles || roles.has(e.role)) && (!within || within.has(e.in)));
-  const rank = (e) => (e.role === 'statictext' ? 1 : 0);
-  const exact = els.filter((e) => norm(e.label) === want).sort((a, b) => rank(a) - rank(b));
-  if (exact.length) return exact[0];
-  const holds = els.filter((e) => norm(e.label).includes(want)).sort((a, b) => rank(a) - rank(b) || a.label.length - b.label.length);
-  return holds[0] ?? null;
+  // A control by those words, exact first, before any text that reads them: a mail's sender is text inside its row,
+  // and the row is what opens it (pass 10: the sender's name pressed, the mail's subject never said).
+  const text = (e) => e.role === 'statictext';
+  const exact = els.filter((e) => norm(e.label) === want);
+  const holds = els.filter((e) => norm(e.label).includes(want)).sort((a, b) => a.label.length - b.label.length);
+  return exact.find((e) => !text(e)) ?? holds.find((e) => !text(e)) ?? exact[0] ?? holds[0] ?? null;
 }
 
 /** The field a pick names: a text field, or a sheet's cell ("cell B6" is the cell labelled B6). */
