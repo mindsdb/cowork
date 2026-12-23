@@ -940,7 +940,7 @@ it('reads a version that names what it did as the saver, bold, then what it did 
 /* "You" takes another verb form than an agent's name in these languages. */
 it.each([
   ['en', ['You restored version 1', 'You saved version 1']],
-  ['de', ['Sie haben Version 1 wiederhergestellt', 'Sie haben Version 1 gespeichert']],
+  ['de', ['Sie stellten Version 1 wieder her', 'Sie haben Version 1 gespeichert']],
   ['es', ['Tú restauraste la versión 1', 'Tú guardaste la versión 1']],
   ['fr', ['Vous avez restauré la version 1', 'Vous avez enregistré la version 1']],
   ['it', ['Tu hai ripristinato la versione 1', 'Tu hai salvato la versione 1']],
