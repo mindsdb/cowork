@@ -1513,6 +1513,13 @@ body[data-theme="dark"] .btn.danger-solid:focus-visible {
 .btn.icon.xxs { width: 22px; }
 .btn.icon.lg { width: 36px; }
 
+/* The delete target occupies the timestamp slot without changing row width. */
+.btn.icon.context-file-delete {
+  width: 100%; height: 100%; justify-content: flex-end; border: 0;
+  color: var(--ink-4); transition: opacity var(--dur-hover) ease;
+}
+.btn.context-file-delete:hover { background: transparent; color: var(--danger); }
+
 /* Align tree expanders with the fixed icon column and help with its label. */
 .btn.icon.folder-disclosure, .btn.icon.schedule-help { width: var(--space-4); height: var(--space-4); flex: none; }
 .btn.icon.folder-disclosure:disabled { cursor: default; pointer-events: auto; }
@@ -1520,6 +1527,26 @@ body[data-theme="dark"] .btn.danger-solid:focus-visible {
 
 /* Block */
 .btn.block { display: flex; width: 100%; }
+
+/* Tabs and editable values inherit their container's typography. Keep the
+   reset below title, rail and cell styles in specificity. */
+:where(.tab-trigger, .inline-edit-trigger) {
+  all: unset;
+  box-sizing: border-box;
+  cursor: pointer;
+}
+:where(.tab-trigger, .inline-edit-trigger):focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 1px;
+}
+:where(.tab-trigger, .inline-edit-trigger):disabled { cursor: default; opacity: .6; }
+.scratchpad-tab {
+  position: relative; display: inline-flex; align-items: center; flex: none; gap: var(--space-2);
+  padding: var(--space-2-5) var(--space-3); color: var(--ink-3);
+  font: 500 var(--text-sm) var(--font-display); letter-spacing: 0;
+  transition: color var(--dur-hover) ease;
+}
+.scratchpad-tab:hover { color: var(--ink-2); }
+.scratchpad-tab[aria-pressed="true"] { color: var(--ink); }
 
 /* Preview content supplies its own dimensions, crop and caption. */
 .preview-trigger {
@@ -2293,20 +2320,9 @@ body .first-artifact-tip .btn:focus-visible { box-shadow: 0 0 0 2px var(--surfac
 .usage-gauge__coin.is-warn { border-color: var(--warning); color: var(--warning-text); background: var(--warning-bg); }
 .usage-gauge__coin.is-danger { border-color: var(--danger); color: var(--danger-text); background: var(--danger-bg); }
 .usage-gauge__coin.is-error { border-style: dashed; border-color: var(--ink-3); color: var(--ink-3); background: transparent; }
-.usage-gauge__bar {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--space-1);
-  width: 100%;
-  padding: var(--space-2) var(--space-2-5);
-  border: 0;
-  border-radius: var(--r-8);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
+.menu-item.usage-gauge__bar {
+  flex-direction: column; align-items: stretch; gap: var(--space-1);
+  border-radius: var(--r-8); color: inherit; font: inherit;
 }
 .usage-gauge__bar:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
 .usage-gauge__bar:focus-visible, .usage-gauge__rail-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -2438,9 +2454,9 @@ body[data-skin="8bit"] .sidebar-rail__inbox > span { border-radius: 0; }
 }
 .menu-item.update-banner-action { padding: 0; gap: var(--space-2); font: inherit; }
 .menu-item.update-banner-action:hover { background: transparent; }
-.backend-status-control {
-  display: inline-flex;
-  align-items: center;
+.menu-item.update-banner { font: inherit; }
+.menu-item.update-banner:disabled { cursor: default; }
+.menu-item.backend-status-control {
   gap: var(--space-2);
   padding: var(--space-1) var(--space-2-5) var(--space-1) var(--space-2);
   background: var(--surface-2);
@@ -2449,21 +2465,14 @@ body[data-skin="8bit"] .sidebar-rail__inbox > span { border-radius: 0; }
   /* Default: muted (offline) palette. Overridden by .is-on / .is-busy below. */
   --status-label-color: var(--ink-3);
   --status-value-color: var(--ink-3);
-  /* Reset button defaults — the pill is rendered as a <button> so it can
-     open the server-help modal on click. */
-  font: inherit;
-  color: inherit;
-  text-align: left;
-  cursor: default;
+  font: inherit; color: inherit;
+  transition: background var(--dur-hover) ease, border-color var(--dur-hover) ease;
 }
-/* Clickable variant — hovers brighten the surface a touch so the user
-   senses the affordance without the pill changing shape. */
-.backend-status-control.is-clickable { cursor: pointer; transition: background var(--dur-hover) ease, border-color var(--dur-hover) ease; }
-.backend-status-control.is-clickable:hover {
+.menu-item.backend-status-control:hover {
   background: var(--surface-3);
   border-color: var(--line-2);
 }
-body[data-theme="dark"] .backend-status-control.is-clickable:hover {
+body[data-theme="dark"] .backend-status-control:hover {
   background: color-mix(in srgb, var(--bg) 78%, var(--accent));
 }
 .backend-status-control.is-on   { --status-label-color: var(--ink-2); --status-value-color: var(--accent); }

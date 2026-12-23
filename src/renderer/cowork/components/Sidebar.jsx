@@ -1174,14 +1174,14 @@ export default function Sidebar({
 
           // One clickable pill; an in-flight download/install renders it disabled.
           const pill = (
-            <button
-              type="button"
+            <Button
+              variant="menu-item"
               onClick={updateBanner.action ? () => onUpdateAction?.(updateBanner.action) : undefined}
               disabled={updateBanner.disabled}
-              className={`${box} font-[inherit] cursor-pointer disabled:cursor-default [transition:background_var(--dur-hover)_ease]`}
+              className={`${box} update-banner [transition:background_var(--dur-hover)_ease]`}
             >
               {dot}{label}{action}
-            </button>
+            </Button>
           );
           // A `hint` says how the update lands without a click (ENG-2764).
           return updateBanner.hint
@@ -1226,10 +1226,10 @@ export default function Sidebar({
           {showsStatusPill ? (
               <>
                 <Tooltip content={t('sidebar.status.details')}>
-                  <button
-                    type="button"
+                  <Button
+                    variant="menu-item"
                     className={
-                      'backend-status-control is-clickable flex-1 [-webkit-app-region:no-drag]' +
+                      'backend-status-control flex-1 [-webkit-app-region:no-drag]' +
                       (serverBusy ? ' is-busy' : '')
                     }
                     onClick={onShowServerHelp}
@@ -1249,7 +1249,7 @@ export default function Sidebar({
                         <span className="status-text__faded">{t('sidebar.status.offline')}</span>
                       )}
                     </span>
-                  </button>
+                  </Button>
                 </Tooltip>
                 <Tooltip content={t('sidebar.settings')}>
                   <Button variant="subtle" size="xxs" icon

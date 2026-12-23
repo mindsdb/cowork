@@ -183,11 +183,11 @@ export function TabStrip({ tabs, activeId, onSelect, idBase, onAdd, unseen, edit
             {renaming === tab.id ? (
               <StripRenameBox tab={tab} label={t('tabs.name')} onDone={(v) => rename(tab, v)} onCancel={() => setRenaming(null)} />
             ) : (
-              <button type="button" className="doc-tab" {...tabProps(idBase, tab, activeId)} onClick={() => onSelect(tab.id)}
+              <Button variant="tab" className="doc-tab" {...tabProps(idBase, tab, activeId)} onClick={() => onSelect(tab.id)}
                 onDoubleClick={() => editable && setRenaming(tab.id)}>
                 <span className="doc-tab__title">{tab.title}</span>
                 {unseen?.has(tab.id) && tab.id !== activeId && <span className="doc-tab__dot" aria-label={t('tabs.changed')} />}
-              </button>
+              </Button>
             )}
             {editable && (
               <span className="doc-tab__more">
@@ -257,7 +257,7 @@ export function TabRail({ tabs, activeId, unseen, editable, onSelect, apply, idB
                 onBlur={(e) => rename(tab, e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setRenaming(null); }} />
             ) : (
-              <button type="button" className="doc-tab__title" {...tabProps(idBase, tab, activeId)}>{tab.title}</button>
+              <Button variant="tab" className="doc-tab__title" {...tabProps(idBase, tab, activeId)}>{tab.title}</Button>
             )}
             {unseen.has(tab.id) && tab.id !== activeId && <span className="doc-tab__dot" aria-label={t('tabs.changed')} />}
             {editable && (

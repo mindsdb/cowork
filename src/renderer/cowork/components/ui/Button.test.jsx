@@ -5,6 +5,8 @@ import Button from './Button';
 
 describe('Button', () => {
   it.each([
+    ['tab', 'tab-trigger'],
+    ['inline-edit', 'inline-edit-trigger'],
     ['preview', 'preview-trigger'],
     ['scrim', 'panel-scrim'],
     ['badge', 'badge-trigger'],

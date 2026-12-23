@@ -434,8 +434,8 @@ export function UsageGaugeBar({ onManage }) {
         side="top"
         align="start"
         renderTrigger={({ label, open }) => (
-          <button
-            type="button"
+          <Button
+            variant="menu-item"
             className={`usage-gauge__bar [-webkit-app-region:no-drag]${open ? ' bg-surface-2' : ''}`}
             aria-label={label}
           >
@@ -452,7 +452,7 @@ export function UsageGaugeBar({ onManage }) {
               />
             )}
             {sub && <span className="text-sm text-ink-3 truncate w-full text-left">{sub}</span>}
-          </button>
+          </Button>
         )}
       />
     </div>

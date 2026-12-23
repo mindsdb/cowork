@@ -79,7 +79,7 @@ function StatusCell({ value, column, editable, onChange }) {
         open={open}
         onOpenChange={onOpenChange}
         ariaLabel={t('table.setValue', { column: column.name })}
-        trigger={<button type="button" className="doc-cellbtn" aria-label={value ? t('table.cellValue', { column: column.name, value }) : t('table.cellEmpty', { column: column.name })}>{chip}</button>}
+        trigger={<Button variant="inline-edit" className="doc-cellbtn" aria-label={value ? t('table.cellValue', { column: column.name, value }) : t('table.cellEmpty', { column: column.name })}>{chip}</Button>}
         items={[
           ...(column.options || []).map((o) => ({
             key: o.name,
@@ -136,7 +136,7 @@ function DateCell({ value, editable, onChange }) {
   return (
     <div className="doc-td">
       {editable
-        ? <button type="button" className="doc-cellbtn" onClick={() => setEditing(true)} aria-label={label ? t('table.dateValue', { value: label }) : t('table.dateEmpty')}>{label || <span className="text-ink-5">—</span>}</button>
+        ? <Button variant="inline-edit" className="doc-cellbtn" onClick={() => setEditing(true)} aria-label={label ? t('table.dateValue', { value: label }) : t('table.dateEmpty')}>{label || <span className="text-ink-5">—</span>}</Button>
         : label}
     </div>
   );

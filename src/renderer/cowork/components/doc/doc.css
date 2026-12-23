@@ -53,8 +53,7 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
 
 /* One reset for the doc's own controls and fields; each rule below adds its
    look. It comes first so those rules win at the same specificity. */
-:is(.doc-header__title--editable, .doc-tab, .doc-tab__title,
-  .doc-check, .doc-cellbtn) {
+:is(.doc-tab, .doc-tab__title):where(:not(button)), .doc-check {
   all: unset;
   box-sizing: border-box;
   cursor: pointer;

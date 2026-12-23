@@ -44,20 +44,11 @@
     "src/renderer/computer/ComputerWidget.jsx": 1,
     "src/renderer/cowork/code/DiffPatchView.tsx": 1,
     "src/renderer/cowork/code/FilesPanel.tsx": 1,
-    "src/renderer/cowork/code/TaskTerminal.tsx": 1,
-    "src/renderer/cowork/components/EditableHeaderTitle.jsx": 1,
-    "src/renderer/cowork/components/Sidebar.jsx": 2,
     "src/renderer/cowork/components/VoiceOrb.jsx": 1,
-    "src/renderer/cowork/components/artifact/ViewerModeRail.jsx": 1,
     "src/renderer/cowork/components/artifact/stats/PageBars.jsx": 1,
     "src/renderer/cowork/components/chat/TurnMinimap.tsx": 1,
     "src/renderer/cowork/components/collection/itemParts.tsx": 1,
-    "src/renderer/cowork/components/doc/DocTabs.jsx": 2,
-    "src/renderer/cowork/components/doc/TableBlock.jsx": 2,
     "src/renderer/cowork/components/doc/TextBlock.jsx": 1,
-    "src/renderer/cowork/components/markdown/FigureMark.jsx": 1,
-    "src/renderer/cowork/components/rail/ContextCard.jsx": 1,
-    "src/renderer/cowork/components/thinking/ScratchpadModal.jsx": 1,
-    "src/renderer/cowork/components/usage/UsageGauge.jsx": 1
+    "src/renderer/cowork/components/markdown/FigureMark.jsx": 1
   }
 }

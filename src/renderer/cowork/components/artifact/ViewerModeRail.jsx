@@ -13,6 +13,7 @@
 // have no pressed state. A disabled action stays focusable and hoverable
 // (`aria-disabled`, not `disabled`), so its tooltip can say why.
 
+import Button from '../ui/Button';
 import { useId, useRef } from 'react';
 import { Tooltip } from '../ui';
 
@@ -67,8 +68,8 @@ export function ViewerModeRail({ label, tabs, panelId, actions = [], tools = [] 
             </span>
           )}
         >
-          <button
-            type="button"
+          <Button
+            variant="subtle" icon
             className={isAction ? 'artifact-mode-rail-tab artifact-mode-rail-action' : 'artifact-mode-rail-tab'}
             data-mode={isAction ? undefined : entry.id}
             data-action={isAction ? entry.id : undefined}
@@ -81,7 +82,7 @@ export function ViewerModeRail({ label, tabs, panelId, actions = [], tools = [] 
             onClick={entry.disabled || !entry.onSelect ? undefined : entry.onSelect}
           >
             {entry.icon}
-          </button>
+          </Button>
         </Tooltip>
         {describedBy && <span id={describedBy} className="sr-only">{entry.description}</span>}
         {entry.badge > 0 && (

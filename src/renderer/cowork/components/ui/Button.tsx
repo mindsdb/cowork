@@ -19,6 +19,8 @@
 //   link          inline text action, inherits the surrounding type by default
 //   quiet-link    truncated card title or compact secondary link (xxs)
 //   disclosure    inline expand/collapse trigger (sm metadata, lg heading)
+//   tab           tab label sized by its strip or rail
+//   inline-edit   title or cell that opens an editor in place
 //   preview       image or tile sized by its contents
 //   scrim         dismiss a panel by clicking its backdrop
 //   badge         clickable badge or count, sized by the child
@@ -48,6 +50,8 @@ import type { ComponentPropsWithoutRef, ComponentRef } from 'react';
 // These shared controls already own their complete layout, including touch
 // targets and disabled states. Keep the generic .btn chrome and sizes off them.
 const FIXED = {
+  tab: 'tab-trigger',
+  'inline-edit': 'inline-edit-trigger',
   preview: 'preview-trigger',
   scrim: 'panel-scrim',
   badge: 'badge-trigger',

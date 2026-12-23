@@ -101,18 +101,18 @@
    beside the side panel. */
 .artifact-mode-rail { flex: 0 0 44px; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding: var(--space-2) 0; border-left: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 94%, var(--surface-2)); }
 .artifact-mode-rail-item { position: relative; display: inline-flex; }
-.artifact-mode-rail-tab { width: 32px; height: 32px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-8); color: var(--ink-3); background: transparent; cursor: pointer; transition: background var(--dur-hover) ease, color var(--dur-hover) ease; }
-.artifact-mode-rail-tab:hover { background: var(--ghost-hover); color: var(--ink); }
-.artifact-mode-rail-tab[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 13%, var(--surface)); color: var(--accent); }
-.artifact-mode-rail-tab[aria-pressed="true"]:hover { background: color-mix(in srgb, var(--accent) 19%, var(--surface)); }
+.btn.artifact-mode-rail-tab { border-radius: var(--r-8); }
+.btn.artifact-mode-rail-tab[aria-disabled="true"] { pointer-events: auto; }
+.btn.artifact-mode-rail-tab[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 13%, var(--surface)); color: var(--accent); }
+.btn.artifact-mode-rail-tab[aria-pressed="true"]:hover { background: color-mix(in srgb, var(--accent) 19%, var(--surface)); }
 .artifact-mode-rail-tab:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 1px; }
 .artifact-mode-rail-actions { margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); }
-.artifact-mode-rail-action[aria-disabled="true"] { opacity: .45; cursor: default; }
-.artifact-mode-rail-action[aria-disabled="true"]:hover { background: transparent; color: var(--ink-3); }
+.btn.artifact-mode-rail-action[aria-disabled="true"] { opacity: .45; cursor: default; }
+.btn.artifact-mode-rail-action[aria-disabled="true"]:hover { background: transparent; color: var(--ink-3); }
 /* The voice call's button (a rail tool) while a call is on: accent, like the
    app's other call buttons, and not dimmed though it does nothing then. */
-.artifact-mode-rail-action[data-live] { color: var(--accent); background: var(--accent-bg); opacity: 1; }
-.artifact-mode-rail-action[data-live]:hover { color: var(--accent); background: var(--accent-bg); }
+.btn.artifact-mode-rail-action[data-live] { color: var(--accent); background: var(--accent-bg); opacity: 1; }
+.btn.artifact-mode-rail-action[data-live]:hover { color: var(--accent); background: var(--accent-bg); }
 /* The call's card inside the viewer, which covers the floating one: above
    the ask bar, the width of the viewer's content. */
 .artifact-viewer-call { flex-shrink: 0; padding: var(--space-2) var(--space-3) 0; }
@@ -479,7 +479,7 @@
 .artifact-inline-comment-edit { width: 100%; resize: none; overflow-y: auto; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: var(--r-8); outline: 0; padding: var(--space-1-5) var(--space-2); color: var(--ink); background: var(--surface); font: var(--text-base)/var(--leading-snug) var(--font-body); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 12%, transparent); }
 
 /* The reset has zero specificity, so `.s-h3` keeps the title's type. */
-:where(.artifact-viewer-title--editable, .artifact-viewer-title-input) {
+:where(.artifact-viewer-title-input) {
   all: unset;
   box-sizing: border-box;
 }

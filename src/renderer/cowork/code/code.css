@@ -420,8 +420,8 @@ button.code-step__head:focus-visible { outline: 2px solid var(--accent); outline
 .code-terminal__tab { position: relative; min-width: 88px; max-width: 170px; height: 29px; display: flex; flex: 0 1 auto; align-items: center; border: 1px solid transparent; border-radius: var(--r); color: var(--ink-3); }
 .code-terminal__tab:hover { background: var(--surface-1); color: var(--ink-2); }
 .code-terminal__tab.is-active { border-color: var(--line); background: var(--surface-2); color: var(--ink); }
-.code-terminal__tab > button[role="tab"] { min-width: 0; height: 27px; padding: 0 var(--space-6) 0 var(--space-2); display: flex; flex: 1; align-items: center; gap: var(--space-2); overflow: hidden; border: 0; border-radius: var(--r); background: transparent; color: inherit; cursor: default; font: 590 var(--text-2xs) var(--font-sans); text-align: left; }
-.code-terminal__tab > button[role="tab"] > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.code-terminal__tab > .tab-trigger { min-width: 0; height: 27px; padding: 0 var(--space-6) 0 var(--space-2); display: flex; flex: 1; align-items: center; gap: var(--space-2); overflow: hidden; border-radius: var(--r); cursor: default; font: 590 var(--text-2xs) var(--font-sans); text-align: left; }
+.code-terminal__tab > .tab-trigger > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .code-terminal__tab > input { width: 100%; height: 25px; margin: 1px; padding: 0 var(--space-6) 0 var(--space-2); border: 1px solid var(--accent); border-radius: var(--r); outline: none; background: var(--surface); color: var(--ink); font: 590 var(--text-2xs) var(--font-sans); }
 .code-terminal__tab-close { position: absolute; z-index: 1; right: 3px; opacity: 0; }
 .code-terminal__tab:hover .code-terminal__tab-close,

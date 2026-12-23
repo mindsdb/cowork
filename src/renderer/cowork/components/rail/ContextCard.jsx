@@ -222,7 +222,10 @@ function ContextFileRow({ file, onOpen, onRequestDelete, deletable = true }) {
       role="button"
       tabIndex={0}
       onClick={onOpen}
-      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen?.(); } }}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen?.(); }
+      }}
       title={`${file.path}${file.size ? ` · ${Math.ceil(file.size / 1024)} KB` : ''}`}
       className={clsx(
         'group grid items-center gap-2 rounded-card-row px-1 py-1 text-left',
@@ -250,8 +253,8 @@ function ContextFileRow({ file, onOpen, onRequestDelete, deletable = true }) {
         ) : null}
         {canDelete && (
           <Tooltip content={t('rail.context.deleteFile')}>
-            <button
-              type="button"
+            <Button
+              variant="subtle" icon
               aria-label={t('rail.context.deleteFileAriaLabel', { name: file.path || file.name })}
               onClick={(e) => {
                 // Don't let the click bubble up to the row — that
@@ -260,16 +263,10 @@ function ContextFileRow({ file, onOpen, onRequestDelete, deletable = true }) {
                 e.stopPropagation();
                 onRequestDelete(file);
               }}
-              className={clsx(
-                'absolute inset-0 inline-flex items-center justify-end',
-                'opacity-0 group-hover:opacity-100 focus-visible:opacity-100',
-                'transition-opacity rounded',
-                'text-ink-4 hover:text-danger',
-                'bg-transparent border-0 cursor-pointer p-0',
-              )}
+              className="context-file-delete absolute inset-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
             >
               {Ico.trash(14)}
-            </button>
+            </Button>
           </Tooltip>
         )}
       </span>
