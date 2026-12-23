@@ -794,13 +794,22 @@ describe('a press that brings up the app\'s own question about sending (Save, th
 });
 
 describe('"send them, yes" while main holds the send question', () => {
-  const s = { app: 'Chrome', window: 'Calendar', elements: [{ n: 2, role: 'button', name: 'Send' }] };
-  const run = async (said) => {
+  // The app's own question: the invitations dialog over the calendar.
+  const s = { app: 'Chrome', window: 'Calendar', elements: [{ n: 2, role: 'button', name: 'Send', label: 'Send', dialog: 'Send invitation emails?' }], dialog: { text: 'Send invitation emails?', buttons: ["Don't send", 'Send'] } };
+  const run = async (said, screen = s) => {
     const act = vi.fn(async (actions, opts) => (opts?.confirm || actions.some((a) => a.confirm) ? { results: actions.map((a) => ({ id: a.id, status: 'done' })) } : { results: [], ask: 'Send', label: 'Send' }));
     const memory = createStepMemory();
-    const r = await runStep({ macro: 'click', params: { label: 'Send' } }, { see: async () => s, act, memory, os: 'mac', said, voiceAsk: vi.fn(async () => ({ ok: true })), permit: vi.fn() });
+    const r = await runStep({ macro: 'click', params: { label: 'Send' } }, { see: async () => screen, act, memory, os: 'mac', said, voiceAsk: vi.fn(async () => ({ ok: true })), permit: vi.fn() });
     return { r, act };
   };
+  it('never skips the send question for a message written or dictated (mail, chat): it still asks once', async () => {
+    const mail = { app: 'Chrome', window: 'Inbox – Example Mail', elements: [{ n: 2, role: 'button', name: 'Send' }, { n: 3, role: 'textarea', name: 'Message Body', value: 'Looks good, ship it' }] };
+    const { r, act } = await run('send it, yes', mail);
+    expect(r).toMatchObject({ asks: true });
+    expect(act).toHaveBeenCalledTimes(1);
+    const slack = { app: 'Slack', window: 'Slack – acme-example', elements: [{ n: 2, role: 'button', name: 'Send' }, { n: 3, role: 'textarea', name: 'Message #general', value: 'on my way' }] };
+    expect((await run('yes send it', slack)).r).toMatchObject({ asks: true });
+  });
   it('the yes said with it is the yes: no second question', async () => {
     const { r, act } = await run('send them, yes');
     expect(r.asks).not.toBe(true);

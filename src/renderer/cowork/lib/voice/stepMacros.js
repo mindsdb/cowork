@@ -1770,8 +1770,11 @@ export async function runStep(pick, deps) {
     const held = asked ? await Promise.resolve(deps.voiceAsk?.(`c${asked.n}`)).catch(() => null) : null;
     if (held?.ok) {
       memory.set({ offer: { macro, params: { ...params, confirmed: true }, place: { app } }, question: { kind: 'yes_no' } });
-      // "Send them, yes": the yes is said in the same breath as the press, so it is that yes (never one heard before).
-      if (SAID_YES.test(String(deps.said || ''))) return runStep({ macro: 'yes', params: {} }, deps);
+      // "Send them, yes" to the app's own question (its dialog, about something already made, such as invitations):
+      // the yes said in the same breath is that yes. Never for a message the voice wrote or the person dictated
+      // (mail, chat, a terminal): there the words are read back and asked about once, whatever was said with it.
+      const appAsks = screen.dialog && !screen.dialog.system && (screen.dialog.buttons || []).some((b) => same(b, ran.ask));
+      if (appAsks && SAID_YES.test(String(deps.said || ''))) return runStep({ macro: 'yes', params: {} }, deps);
       return out({ ok: true, asks: true, line: `${quote(ran.ask)}${app ? ` in ${app}` : ''}? Say yes to go ahead.`, macro: 'confirm', params: { action: 'press', target: String(ran.ask), app } });
     }
   }
