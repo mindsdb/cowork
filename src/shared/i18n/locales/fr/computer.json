@@ -80,6 +80,8 @@
     "yourProvider": "votre fournisseur",
     "askBeforeTitle": "Demander avant de",
     "askBeforeHelp": "{agent} clique et tape sans demander, sauf pour ce que vous activez ici. Il demande alors une fois, à l'écran et à voix haute.",
+    "showOrbTitle": "Afficher l’orbe pendant l’action",
+    "showOrbHelp": "Pendant que {agent} utilise votre ordinateur à la voix, un petit orbe vole vers ce qu’il va cliquer ou remplir, et montre ce qu’il y fait.",
     "askDelete": "Supprimer quelque chose",
     "askBuy": "Acheter ou payer",
     "askSend": "Envoyer, publier ou appeler",

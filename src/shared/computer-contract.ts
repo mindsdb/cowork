@@ -13,6 +13,7 @@
  */
 
 import type { DockItem, DockOp } from './widget-dock';
+import type { AimStage } from './voice-aim';
 import { scrubTerminalLine } from './secret-scrub';
 
 /** GET /healthz's `version`, and the registration's. Bumped with any shape change, in every repo. */
@@ -620,6 +621,10 @@ export type WidgetEvent =
   | { kind: 'state'; state: WidgetState; label: string }
   | { kind: 'preview'; x: number; y: number; label: string }
   | { kind: 'cancel_preview' }
+  /** The action orb (voice-aim.ts): to (x, y) over `ms`, showing `stage`; with no point, `stage` where it is. */
+  | { kind: 'aim'; stage: AimStage; label: string; ms: number; x?: number; y?: number; dir?: 'up' | 'down' | 'left' | 'right'; from?: { x: number; y: number } }
+  /** The voice steps ended: how, then the action orb goes home (at once on a stop). */
+  | { kind: 'aim_end'; how: 'done' | 'stuck' | 'stopped' | 'ask' }
   /** The minimized widgets (widget-dock.ts), for the orb's pip and its hover list. */
   | { kind: 'dock'; items: DockItem[] }
   /** A widget was just minimized from (x, y) (widget pixels): its dot flies into the orb. */

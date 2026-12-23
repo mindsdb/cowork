@@ -80,6 +80,8 @@
     "yourProvider": "your provider",
     "askBeforeTitle": "Ask before",
     "askBeforeHelp": "{agent} clicks and types without asking, except for what you turn on here. Then it asks once, on screen and out loud.",
+    "showOrbTitle": "Show the orb while acting",
+    "showOrbHelp": "While {agent} uses your computer by voice, a small orb flies to what it is about to click or type in, and shows what it does there.",
     "askDelete": "Deleting something",
     "askBuy": "Buying or paying",
     "askSend": "Sending, posting or calling",

@@ -80,6 +80,8 @@
     "yourProvider": "tu proveedor",
     "askBeforeTitle": "Preguntar antes de",
     "askBeforeHelp": "{agent} hace clic y escribe sin preguntar, salvo en lo que actives aquí. Entonces pregunta una vez, en pantalla y en voz alta.",
+    "showOrbTitle": "Mostrar el orbe al actuar",
+    "showOrbHelp": "Mientras {agent} usa tu ordenador por voz, un pequeño orbe vuela hasta lo que va a pulsar o donde va a escribir, y muestra lo que hace allí.",
     "askDelete": "Eliminar algo",
     "askBuy": "Comprar o pagar",
     "askSend": "Enviar, publicar o llamar",

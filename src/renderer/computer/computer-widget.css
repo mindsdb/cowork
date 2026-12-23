@@ -298,3 +298,47 @@ body[data-skin="8bit"] .cw-boot-ring { stroke-linecap: butt; }
   .cw-boot .cw-boot-ring { animation: cw-boot-fade 150ms linear both; filter: none; }
   .cw-boot--ending .cw-boot-ring { animation-direction: reverse; }
 }
+
+/* The action orb (ActionOrb.jsx): a smaller orb in the bear orb's look, out to what a voice step touches, showing
+   what the step does there (data-action), click-through, over everything. Reduced motion: no motion, still colours. */
+.cw-action {
+  position: absolute; z-index: 5; display: flex; align-items: center; gap: var(--space-2);
+  transform: translate(-13px, -13px); pointer-events: none;
+}
+.cw-action-orb {
+  position: relative; width: 26px; height: 26px; border-radius: 50%; flex: none;
+  background: var(--cw-surface, var(--surface)); border: 1.5px solid var(--accent, #1F9CB0);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, .3), 0 0 10px color-mix(in srgb, var(--accent, #1F9CB0) 45%, transparent);
+}
+.cw-action-fill { position: absolute; inset: 5px; border-radius: 50%; background: var(--accent, #1F9CB0); opacity: .85; }
+.cw-action-orb::after {
+  content: ''; position: absolute; inset: -2px; border-radius: 50%; border: 2px solid var(--accent, #1F9CB0); opacity: 0; pointer-events: none;
+}
+.cw-action[data-flying="true"] .cw-action-orb { box-shadow: 0 3px 10px rgba(0, 0, 0, .3), 0 0 16px color-mix(in srgb, var(--accent, #1F9CB0) 70%, transparent); }
+.cw-action[data-action="click"] .cw-action-orb::after { animation: cw-act-ping 420ms ease-out both; }
+.cw-action[data-action="double"] .cw-action-orb::after { animation: cw-act-ping 260ms ease-out 2 both; }
+.cw-action[data-action="type"] .cw-action-fill { animation: cw-act-type 700ms steps(2, jump-none) infinite; }
+.cw-action[data-action="scroll"] .cw-action-fill { animation: cw-act-scroll 600ms ease-in-out infinite; --dx: 0px; --dy: 4px; }
+.cw-action[data-action="scroll"][data-dir="up"] .cw-action-fill { --dy: -4px; }
+.cw-action[data-action="scroll"][data-dir="left"] .cw-action-fill { --dx: -4px; --dy: 0px; }
+.cw-action[data-action="scroll"][data-dir="right"] .cw-action-fill { --dx: 4px; --dy: 0px; }
+.cw-action[data-action="drag"] .cw-action-orb { transform: scale(1.15); border-style: dashed; }
+.cw-action[data-action="look"] .cw-action-orb::after { opacity: .9; border-color: transparent; border-top-color: var(--accent, #1F9CB0); animation: cw-act-spin 900ms linear infinite; }
+.cw-action[data-action="think"] .cw-action-orb::after { opacity: .8; border-style: dashed; animation: cw-act-spin 1.6s linear infinite; }
+.cw-action[data-action="ask"] .cw-action-orb { animation: cw-act-ask 900ms ease-in-out infinite; }
+.cw-action[data-action="done"] .cw-action-fill { background: var(--success, #2fa36b); }
+.cw-action[data-action="done"] .cw-action-orb { border-color: var(--success, #2fa36b); }
+.cw-action[data-action="stuck"] .cw-action-fill { background: var(--warning, #d9a22b); }
+.cw-action[data-action="stuck"] .cw-action-orb { border-color: var(--warning, #d9a22b); animation: cw-act-shake 360ms ease-in-out both; }
+.cw-action[data-action="home"] .cw-action-orb { transform: scale(.8); }
+@keyframes cw-act-ping { from { opacity: .9; transform: scale(1); } to { opacity: 0; transform: scale(2.1); } }
+@keyframes cw-act-type { 50% { opacity: .35; } }
+@keyframes cw-act-scroll { 50% { transform: translate(var(--dx), var(--dy)); } }
+@keyframes cw-act-spin { to { transform: rotate(360deg); } }
+@keyframes cw-act-ask { 50% { transform: translateY(-4px); } }
+@keyframes cw-act-shake { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+body[data-skin="8bit"] .cw-action-orb, body[data-skin="8bit"] .cw-action-fill { border-radius: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .cw-action .cw-action-orb, .cw-action .cw-action-fill, .cw-action .cw-action-orb::after { animation: none; transform: none; }
+  .cw-action[data-action="look"] .cw-action-orb::after, .cw-action[data-action="think"] .cw-action-orb::after { opacity: .6; }
+}

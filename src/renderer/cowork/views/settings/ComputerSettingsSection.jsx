@@ -16,6 +16,7 @@ import { productName } from '../../../lib/deploymentBrand';
 const HELPER_BUILD_COMMAND = 'swift build -c release --product CoworkComputerHelper --package-path native/computer-helper';
 const WINDOWS_HELPER_BUILD_COMMAND = 'bash scripts/build-computer-helper-windows.sh x64';
 import { setAskBefore, useAskBefore } from '../../lib/voice/computerAskPrefs';
+import { setShowOrb, useShowOrb } from '../../lib/voice/computerShowOrb';
 import { ASK_CATEGORIES } from '../../../../shared/voice-risky-actions';
 
 /* Settings > Agent > Computer control ("Talk to your Mac", ENG-5748; "Talk to
@@ -148,6 +149,7 @@ export default function ComputerSettingsSection({ settings, setSetting, agentLab
   const [server, setServer] = useState(null);
   const [rechecking, setRechecking] = useState(false);
   const askBefore = useAskBefore();
+  const showOrb = useShowOrb();
 
   // This Mac's permissions, read again (main answers from macOS, or from the running helper).
   const readDesktop = useCallback(async () => {
@@ -281,6 +283,9 @@ export default function ComputerSettingsSection({ settings, setSetting, agentLab
               />
             </Section>
           ))}
+          <Section title={t('settings.showOrbTitle')} subtitle={t('settings.showOrbHelp', { agent: agentLabel })}>
+            <Switch checked={showOrb} onCheckedChange={setShowOrb} aria-label={t('settings.showOrbTitle')} />
+          </Section>
           {asks.map((kind) => {
             const granted = status?.permissions?.[kind] === true;
             return (

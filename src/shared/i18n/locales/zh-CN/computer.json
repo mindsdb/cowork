@@ -80,6 +80,8 @@
     "yourProvider": "你的提供商",
     "askBeforeTitle": "执行前询问",
     "askBeforeHelp": "{agent} 会直接点击和输入，不再询问；只有你在这里打开的操作，会在屏幕上并出声询问一次。",
+    "showOrbTitle": "操作时显示光球",
+    "showOrbHelp": "{agent} 通过语音使用你的电脑时，一个小光球会飞到它要点击或输入的位置，并显示它在那里做什么。",
     "askDelete": "删除内容",
     "askBuy": "购买或付款",
     "askSend": "发送、发布或拨打电话",

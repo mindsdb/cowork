@@ -110533,6 +110533,74 @@
       "text": "7006efe4bcf8"
     }
   },
+  "computer:settings.showOrbHelp": {
+    "de": {
+      "from": "66e2e6fe7fc4",
+      "text": "dcaf4b18dc6b"
+    },
+    "es": {
+      "from": "66e2e6fe7fc4",
+      "text": "bbf13d5249ce"
+    },
+    "fr": {
+      "from": "66e2e6fe7fc4",
+      "text": "2a31868d8615"
+    },
+    "it": {
+      "from": "66e2e6fe7fc4",
+      "text": "2b24ab22b572"
+    },
+    "ja": {
+      "from": "66e2e6fe7fc4",
+      "text": "eb3ed1adb972"
+    },
+    "ko": {
+      "from": "66e2e6fe7fc4",
+      "text": "df2fbdcbe994"
+    },
+    "pt-BR": {
+      "from": "66e2e6fe7fc4",
+      "text": "f0624bab3361"
+    },
+    "zh-CN": {
+      "from": "66e2e6fe7fc4",
+      "text": "5f9e09e5a6ee"
+    }
+  },
+  "computer:settings.showOrbTitle": {
+    "de": {
+      "from": "1fcbeb5850b4",
+      "text": "d553b83cee3b"
+    },
+    "es": {
+      "from": "1fcbeb5850b4",
+      "text": "a6be1a3f0d7f"
+    },
+    "fr": {
+      "from": "1fcbeb5850b4",
+      "text": "33e44eadccae"
+    },
+    "it": {
+      "from": "1fcbeb5850b4",
+      "text": "ce29e80fdaa6"
+    },
+    "ja": {
+      "from": "1fcbeb5850b4",
+      "text": "06b118dccb4d"
+    },
+    "ko": {
+      "from": "1fcbeb5850b4",
+      "text": "5a427f4b9e98"
+    },
+    "pt-BR": {
+      "from": "1fcbeb5850b4",
+      "text": "38cc8d1c969f"
+    },
+    "zh-CN": {
+      "from": "1fcbeb5850b4",
+      "text": "3a4c171fed9e"
+    }
+  },
   "computer:settings.stopControls": {
     "de": {
       "from": "29aec0881721",

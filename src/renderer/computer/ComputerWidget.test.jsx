@@ -391,3 +391,25 @@ describe('the dock of minimized widgets', () => {
     now.mockRestore();
   });
 });
+
+// The action orb (the owner's design): the bear orb stays home; a smaller orb flies to the step, and to Anton's preview.
+describe('the action orb in the widget', () => {
+  it("main's aim shows it at the target; a preview flies it, never the bear orb; a stop hides it", () => {
+    const mm = vi.spyOn(window, 'matchMedia').mockImplementation((q) => ({ matches: q.includes('reduce'), media: q, addEventListener: () => {}, removeEventListener: () => {} }));
+    let send = () => {};
+    control.onWidgetEvent.mockImplementation((cb) => { send = cb; return () => {}; });
+    render(<ComputerWidget />);
+    control.onWidgetEvent.mockImplementation(() => () => {});
+    act(() => send({ kind: 'aim', stage: 'click', label: 'Bold', ms: 550, x: 120, y: 80 }));
+    return vi.waitFor(() => expect(document.querySelector('.cw-action')?.getAttribute('data-action')).toBe('click')).then(() => {
+      act(() => send({ kind: 'aim_end', how: 'stopped' }));
+      expect(document.querySelector('.cw-action')).toBeNull();
+      act(() => send({ kind: 'preview', x: 200, y: 90, label: 'Weekly numbers' }));
+      return vi.waitFor(() => expect(document.querySelector('.cw-action-label')?.textContent).toBe('Weekly numbers'));
+    }).then(() => {
+      // The bear orb stayed home.
+      expect(document.querySelector('.cw-shell').classList.contains('is-away')).toBe(false);
+      mm.mockRestore();
+    });
+  });
+});

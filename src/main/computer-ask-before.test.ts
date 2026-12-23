@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createAskBeforeStore } from './computer-ask-before';
+import { createAskBeforeStore, createShowOrbStore } from './computer-ask-before';
 
 describe('the Ask before switches, kept by main', () => {
   it('start at deleting and sending, keep a change, and survive a bad file', () => {
@@ -12,5 +12,12 @@ describe('the Ask before switches, kept by main', () => {
     expect(createAskBeforeStore('/x/computer-ask-before.json', io as never).get()).toEqual({ delete: true, buy: true, send: false });
     saved = '{not json';
     expect(createAskBeforeStore('/x/f', io as never).get()).toEqual({ delete: true, buy: false, send: true });
+  });
+  it('the orb switch is on until turned off, and kept', () => {
+    let saved = '';
+    const io = { readFileSync: vi.fn(() => { if (!saved) throw new Error('ENOENT'); return saved; }), writeFileSync: vi.fn((_f, text) => { saved = String(text); }) };
+    expect(createShowOrbStore('/x/o', io as never).get()).toBe(true);
+    createShowOrbStore('/x/o', io as never).set(false);
+    expect(createShowOrbStore('/x/o', io as never).get()).toBe(false);
   });
 });

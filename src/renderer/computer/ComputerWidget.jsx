@@ -14,6 +14,7 @@ import { clampHome, isDrag, ORB, placement, readHome, writeHome } from './home';
 import { levelMeter, widgetVoiceAvailable } from './widgetTurn';
 import { DockDots, DockPanel, useDockFlights, useDockHover } from './WidgetDock';
 import { OrbBootRing, useOrbBoot } from './OrbBoot';
+import { ActionOrb, useActionOrb } from './ActionOrb';
 import { dockItemsOf } from '../../shared/widget-dock';
 import './computer-widget.css';
 
@@ -155,6 +156,8 @@ export default function ComputerWidget() {
   const [dock, setDock] = useState([]);
   const dockHover = useDockHover(dock.length);
   const dockFlights = useDockFlights(home, reducedMotion);
+  // The action orb: out of the bear orb to each voice step's target, and to Anton's preview; the bear orb stays home.
+  const actionOrb = useActionOrb(home, reducedMotion);
   // A minimized widget back: its dot flies out of the orb to its spot, then its window shows and unfolds.
   const restoreDocked = async (item) => {
     dockHover.close();
@@ -255,6 +258,14 @@ export default function ComputerWidget() {
       dockFlights.flyIn({ x: event.x, y: event.y });
       return;
     }
+    if (event.kind === 'aim') {
+      actionOrb.aim(event);
+      return;
+    }
+    if (event.kind === 'aim_end') {
+      actionOrb.end(event.how);
+      return;
+    }
     if (event.kind === 'call') {
       const { call } = event;
       callLevels.user = call.userLevel;
@@ -267,7 +278,7 @@ export default function ComputerWidget() {
       return;
     }
     dispatch({ type: 'event', event });
-  }), [t, dockFlights]);
+  }), [t, dockFlights, actionOrb]);
 
   // ---- Home: where the person put the orb, kept on screen when the window changes size. ----
   useEffect(() => {
@@ -297,8 +308,11 @@ export default function ComputerWidget() {
   // ---- The flight. ----
   // The flight starts from wherever the orb is when the target changes.
   const preview = model.preview;
+  // Anton's preview flies the action orb (the owner's design): the bear orb never leaves home for it.
+  const flyPreview = actionOrb.preview;
+  useEffect(() => { flyPreview(preview); }, [preview, flyPreview]);
   useEffect(() => {
-    const target = preview ?? home;
+    const target = home;
     // While the person drags the orb it follows the pointer, no flight.
     const plan = planFlight(orbAtRef.current ?? home, target, reducedMotion() || drag.current?.moving === true);
     const started = performance.now();
@@ -309,7 +323,7 @@ export default function ComputerWidget() {
     };
     flight.current = requestAnimationFrame(step);
     return () => cancelAnimationFrame(flight.current);
-  }, [preview, home, setOrbAt]);
+  }, [home, setOrbAt]);
 
   // ---- The call's level in the rings: the person's while they talk, Anton's while he speaks. ----
   const speaking = model.phase === 'listening' || model.call?.agentSpeaking === true;
@@ -406,7 +420,7 @@ export default function ComputerWidget() {
   }, [focusWanted, orbAt, home, model.phase, answerShows, model.confirm, model.typing, pillShows, dockHover.open]);
 
   // The orb flies to a target, and back home: until it lands, the flying one shows.
-  const atHome = !model.preview && Math.hypot(orbAt.x - home.x, orbAt.y - home.y) < 1;
+  const atHome = Math.hypot(orbAt.x - home.x, orbAt.y - home.y) < 1;
   const place = placement(home, window.innerWidth, window.innerHeight);
 
   /* Drag the orb anywhere: a press that moves 4 px or more is a drag, which
@@ -452,10 +466,10 @@ export default function ComputerWidget() {
   return (
     <div className="cw-root" data-phase={model.phase}>
       <DockDots dots={dockFlights.dots} />
+      <ActionOrb orb={actionOrb.orb} />
       {!atHome && (
         <div className="cw-orb-flying" style={{ left: orbAt.x - ORB / 2, top: orbAt.y - ORB / 2 }} aria-hidden="true">
           <span className="voice-orb is-working"><span className="voice-orb__fill" /><OrbIcon icon={brandIcon} /></span>
-          {model.preview?.label && <span className="cw-preview-label">{model.preview.label}</span>}
         </div>
       )}
       <div
@@ -534,7 +548,7 @@ export default function ComputerWidget() {
           <button
             ref={orbRef}
             type="button"
-            className={`voice-orb cw-orb${model.phase === 'thinking' || model.phase === 'working' ? ' is-working' : ''}${dockFlights.absorbing ? ' is-absorbing' : ''}`}
+            className={`voice-orb cw-orb${model.phase === 'thinking' || model.phase === 'working' ? ' is-working' : ''}${dockFlights.absorbing || actionOrb.merging ? ' is-absorbing' : ''}`}
             data-phase={model.connecting ? 'connecting' : model.phase}
             data-call={callOn ? 'on' : 'off'}
             data-boot={boot.stage}

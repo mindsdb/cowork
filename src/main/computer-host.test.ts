@@ -689,3 +689,36 @@ describe('the widget\'s turn', () => {
     await h.stop();
   });
 });
+
+// The action orb (voice-aim.ts): main tells the widget where each step acts, waits out the flight, and how it ended.
+describe('the action orb', () => {
+  it('sends each target in widget pixels and waits its flight; a chained step flies on; an end, then a stop', async () => {
+    const { h, widget } = host();
+    const waited: number[] = [];
+    const wait = async (ms: number) => { waited.push(ms); };
+    await h.aim({ stage: 'click', point: { x: 110, y: 220 }, label: 'Bold' }, wait);
+    expect(widget.sendEvent).toHaveBeenLastCalledWith({ kind: 'aim', stage: 'click', label: 'Bold', ms: 550, x: 100, y: 200 });
+    await h.aim({ stage: 'type', point: { x: 610, y: 220 }, label: '' }, wait);
+    expect(widget.sendEvent).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'aim', stage: 'type', x: 600, y: 200, ms: 278 }));
+    // From the last target: quicker, by the distance.
+    expect(waited).toEqual([550, 278]);
+    // A look: shown where it is, no flight.
+    await h.aim({ stage: 'look', point: null, label: '' }, wait);
+    expect(widget.sendEvent).toHaveBeenLastCalledWith({ kind: 'aim', stage: 'look', label: '', ms: 0 });
+    h.aimEnd('done');
+    expect(widget.sendEvent).toHaveBeenLastCalledWith({ kind: 'aim_end', how: 'done' });
+    h.aimEnd('stopped');
+    expect(widget.sendEvent).toHaveBeenLastCalledWith({ kind: 'aim_end', how: 'stopped' });
+    // After a stop, nothing is out: an end says nothing.
+    widget.sendEvent.mockClear();
+    h.aimEnd('done');
+    expect(widget.sendEvent).not.toHaveBeenCalled();
+  });
+
+  it('never flies while the person hid the widget', async () => {
+    const { h, widget } = host();
+    (widget as unknown as { visible: boolean }).visible = false;
+    await h.aim({ stage: 'click', point: { x: 1, y: 1 }, label: '' }, async () => {});
+    expect(widget.sendEvent).not.toHaveBeenCalledWith(expect.objectContaining({ kind: 'aim' }));
+  });
+});

@@ -20,7 +20,7 @@ import { setUpdateNotifier, recreateVenvIfUnsupportedPython, repairServerInstall
 import { recordUpdatePhase, registerUpdateJournalHandlers } from './update-journal';
 import { registerKeepAwakeHandlers } from './keep-awake';
 import { createAppCatalog, openApp as openComputerApp, registerComputerActions } from './computer-actions';
-import { createAskBeforeStore } from './computer-ask-before';
+import { createAskBeforeStore, createShowOrbStore } from './computer-ask-before';
 import { callLogPath, createComputerNav, createFocusHistory, registerComputerNav } from './computer-nav';
 import { createVoiceV2, voiceV2Enabled } from './voice-v2';
 import { createVoiceStore } from './voice-store';
@@ -2060,6 +2060,7 @@ function setupIPC() {
   registerKeepAwakeHandlers();
   // Settings › Computer control › Ask before, kept here so a risky click is never allowed by what the window says.
   const computerAskBefore = createAskBeforeStore(path.join(app.getPath('userData'), 'computer-ask-before.json'));
+  const computerShowOrb = createShowOrbStore(path.join(app.getPath('userData'), 'computer-show-orb.json'));
   // The installed apps, read at start and every 10 minutes: open_app and the call's computer tasks pick from them.
   const appCatalog = computerOs ? createAppCatalog(computerOs) : null;
   appCatalog?.start();
@@ -2195,6 +2196,12 @@ function setupIPC() {
     askBefore: () => computerAskBefore.get(),
     voiceStepMode: () => /^(?:1|true)$/i.test(process.env.COWORK_VOICE_STEP_MODE ?? ''),
     saveAskBefore: (ask) => computerAskBefore.set(ask),
+    // The action orb: out of the widget orb to each voice step's target, while "Show the orb while acting" is on.
+    showOrb: () => computerShowOrb.get(),
+    saveShowOrb: (on) => computerShowOrb.set(on),
+    aim: (aim) => (computerShowOrb.get() ? computerControl.aim(aim) : Promise.resolve()),
+    aimEnd: (how) => computerControl.aimEnd(how),
+    aimStage: (stage) => { if (computerShowOrb.get()) computerControl.aimStage(stage); },
     dryRun: process.env.COWORK_COMPUTER_DRY_RUN === '1',
     // switch_app: the same matching and launch as open_app.
     openApp: (name) => openComputerApp(name, computerActionDeps()),

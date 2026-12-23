@@ -1291,6 +1291,29 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     expect((await nav.runActions([{ id: 'c', lane: 'fg', kind: 'element.press', target: { element_id: 3 } }], 'g')).results).toEqual([{ id: 'c', status: 'done' }]);
   });
 
+  // The action orb (voice-aim.ts): it flies to each step's target before the step runs; how the steps ended, then home.
+  it('the action orb flies to a step before it runs, shows how the steps ended, and a stop hides it', async () => {
+    const order: string[] = [];
+    const aim = vi.fn(async (a: { stage: string; point: unknown }) => { order.push(`aim:${a.stage}`); });
+    const aimEnd = vi.fn((how: string) => { order.push(`end:${how}`); });
+    const { nav, ops } = setup(1, { aim, aimEnd });
+    ops.act.mockImplementation((async (b: { commands: unknown[] }) => { order.push('act'); return { results: b.commands.map(() => ({ ok: true })) }; }) as never);
+    const items = [{ n: 3, role: 'button', name: 'Bold', x: 40, y: 50 }];
+    ops.observe.mockResolvedValue({ ...OBSERVED, elements: { ...OBSERVED.elements, app: 'TextEdit', items } } as never);
+    await nav.planGiven('TextEdit');
+    await nav.runActions([{ id: 'c', lane: 'fg', kind: 'element.press', target: { element_id: 3 } }], 'g');
+    expect(aim).toHaveBeenCalledWith(expect.objectContaining({ stage: 'click', point: { x: 40, y: 50 }, label: '' }));
+    expect(order.indexOf('aim:click')).toBeLessThan(order.indexOf('act'));
+    expect(order.at(-1)).toBe('end:done');
+    // A step with nowhere to go flies nowhere, and ends nothing.
+    aim.mockClear(); aimEnd.mockClear();
+    await nav.runActions([{ id: 'k', lane: 'fg', kind: 'key.press', args: { combo: 'return' } }], 'g');
+    expect(aim).not.toHaveBeenCalled();
+    expect(aimEnd).not.toHaveBeenCalled();
+    nav.stopActions();
+    expect(aimEnd).toHaveBeenLastCalledWith('stopped');
+  });
+
   it("P3: gives the planner its view, runs its actions in order through actBody and main's tools, and records them", async () => {
     const { createVoiceStore } = await import('./voice-store');
     const store = createVoiceStore({ now: () => 1 });

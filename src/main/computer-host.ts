@@ -27,6 +27,7 @@
  */
 
 import type { DockItem, DockOp } from '../shared/widget-dock';
+import { AIM_REST_MS, aimFlightMs, type AimOf } from '../shared/voice-aim';
 import * as fs from 'fs';
 import { randomBytes } from 'crypto';
 import type { BrowserWindow, IpcMain, IpcMainEvent, IpcMainInvokeEvent, Menu, MenuItemConstructorOptions } from 'electron';
@@ -675,6 +676,44 @@ export class ComputerHost {
   }
 
   // ---- The widget -------------------------------------------------------------------
+
+  /* The action orb (voice-aim.ts): out of the widget orb to each voice step's target, the step running as it
+     lands; home again after the last. Where it last went, in widget pixels, and when the steps ended: a step
+     soon after flies on from there. Never when the person hid the widget. */
+  private aimAt: { x: number; y: number } | null = null;
+  private aimEndedAt = 0;
+
+  async aim(aim: AimOf & { label: string }, wait: (ms: number) => Promise<void> = (ms) => new Promise((r) => { setTimeout(r, ms); })): Promise<void> {
+    const widget = this.deps.widget;
+    if (!widget.open || !widget.visible) return;
+    const local = (p: { x: number; y: number }) => { const g = this.fromHelper(p.x, p.y); return widget.toLocal(g.gx, g.gy); };
+    if (!aim.point) {
+      if (this.aimAt) widget.sendEvent({ kind: 'aim', stage: aim.stage, label: aim.label, ms: 0 });
+      return;
+    }
+    const at = local(aim.point);
+    if (!at) return;
+    const out = this.aimAt && (this.aimEndedAt === 0 || Date.now() - this.aimEndedAt < AIM_REST_MS) ? this.aimAt : null;
+    const ms = aimFlightMs(out, at);
+    const from = aim.from ? local(aim.from) : null;
+    this.aimAt = at;
+    this.aimEndedAt = 0;
+    widget.sendEvent({ kind: 'aim', stage: aim.stage, label: aim.label, ms, x: at.x, y: at.y, ...(aim.dir ? { dir: aim.dir } : {}), ...(from ? { from } : {}) });
+    if (ms > 0) await wait(ms);
+  }
+
+  /** The steps ended: how, shown where the orb is; it goes home on its own after AIM_REST_MS. A stop hides it at once. */
+  aimEnd(how: 'done' | 'stuck' | 'stopped' | 'ask'): void {
+    if (!this.aimAt && how !== 'stopped') return;
+    this.deps.widget.sendEvent({ kind: 'aim_end', how });
+    this.aimEndedAt = Date.now();
+    if (how === 'stopped') this.aimAt = null;
+  }
+
+  /** A stage shown where the orb is, while it's out. */
+  aimStage(stage: 'think' | 'ask' | 'look'): void {
+    if (this.aimAt && Date.now() - this.aimEndedAt < AIM_REST_MS) this.deps.widget.sendEvent({ kind: 'aim', stage, label: '', ms: 0 });
+  }
 
   private setActing(busy: boolean): void {
     this.touchTurn();

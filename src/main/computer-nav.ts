@@ -36,6 +36,7 @@ import type { DesktopRegistry } from './voice-desktops';
 import { anchorsFrom, demonstration, personFilled, repeatDemonstration, type DemoStep } from './voice-teach';
 import type { PageElement, PageSnapshot, StepRequest } from '../shared/browser-contract';
 import { ComputerError } from '../shared/computer-contract';
+import { aimOf, type AimOf } from '../shared/voice-aim';
 import { ASK_BEFORE_DEFAULTS, askBeforeOf, asksBefore, isMessageBox, isRiskyControl, postsMessage, riskCategory, type AskBefore } from '../shared/voice-risky-actions';
 import type { ComputerOps } from './computer-bridge';
 import { appNames, namesSameApp, NOT_ON_THIS_COMPUTER, resolveApp, type AppMatchOptions, type InstalledApp } from './computer-actions';
@@ -188,6 +189,15 @@ export interface NavDeps {
   platform?: NodeJS.Platform;
   /** The call's context store (voice-store.ts), with v2 on. */
   store?: VoiceStore | null;
+  /** The action orb (voice-aim.ts): flies to a step's target before the step runs; resolves as it lands. */
+  aim?: (aim: AimOf & { label: string }) => Promise<void>;
+  /** The steps ended: the orb shows how, then goes home into the widget orb. */
+  aimEnd?: (how: 'done' | 'stuck' | 'stopped' | 'ask') => void;
+  /** A stage the orb shows where it is (the step picker thinking, a question asked out loud). */
+  aimStage?: (stage: 'think' | 'ask' | 'look') => void;
+  /** "Show the orb while acting" (Settings › Computer control), kept by main; on by default. */
+  showOrb?: () => boolean;
+  saveShowOrb?: (on: boolean) => void;
 }
 
 /** A place the person was: the app, its front window's title, a browser's shown tab, and its desktop's Space id (contract v1.8). */
@@ -1691,6 +1701,12 @@ export function createComputerNav(deps: NavDeps) {
       if (!consented) return { results, ask: 'That needs your screen for a moment. Shall I take it now?' };
     }
     const tools = { bringToFront, goToWindow, windowStep, carryWindow, menuPath, tabTo, tabs, selectOption, desktop, focusBack, clipboard, observe, screen, look, ...(deps.system ? { system: deps.system } : {}) } as unknown as MainKindNav;
+    let aimed = false;
+    const ran = await runEach();
+    // The orb, when it flew: how the steps ended, then home.
+    if (aimed && !ran.stopped) deps.aimEnd?.(ran.ask ? 'ask' : ran.results.some((r) => r.status !== 'done' && r.status !== 'skipped') ? 'stuck' : 'done');
+    return ran;
+  async function runEach(): Promise<{ results: typeof results; stopped?: boolean; ask?: unknown }> {
     for (const action of actions.slice(0, 12)) {
       // The person said stop since this began: nothing more of it runs.
       if (stops !== began) return { results, stopped: true };
@@ -1717,6 +1733,17 @@ export function createComputerNav(deps: NavDeps) {
         results.push({ id: action.id, status: 'skipped', error: 'the person filled that one' });
         deps.store?.write({ kind: 'result', by: 'executor', goal_id, result: { id: action.id, status: 'skipped' } });
         continue;
+      }
+      // The action orb flies to where this step acts, and the step runs as it lands (never on the background lane).
+      if (deps.aim && !background) {
+        const item = table && n !== null ? table.items.get(n) : undefined;
+        const focused = table ? [...table.items.values()].find((i) => i.focused) : undefined;
+        const aim = aimOf(action, item ? { x: item.x, y: item.y } : null, focused ? { x: focused.x, y: focused.y } : null);
+        if (aim) {
+          aimed = true;
+          await deps.aim({ ...aim, label: typeof action.target?.label === 'string' ? action.target.label.slice(0, 80) : '' }).catch(() => {});
+          if (stops !== began) { deps.aimEnd?.('stopped'); return { results, stopped: true }; }
+        }
       }
       const commands = helperCommands(pointedAt(action, table, n), { n, win: onPc() });
       let answer: Record<string, unknown>;
@@ -1784,6 +1811,7 @@ export function createComputerNav(deps: NavDeps) {
     }
     return { results };
   }
+  }
 
   /* The app in front, by name, and whether it is this one: for a task that
      follows the person to the app they brought up. No permission asked. */
@@ -1807,6 +1835,12 @@ export function createComputerNav(deps: NavDeps) {
   }
 
   const askBefore = (): AskBefore => deps.askBefore?.() ?? ASK_BEFORE_DEFAULTS;
+  const showOrb = (): boolean => deps.showOrb?.() ?? true;
+  function setShowOrb(on: boolean): boolean {
+    deps.saveShowOrb?.(on);
+    return showOrb();
+  }
+  const aimStage = (stage: 'think' | 'ask' | 'look'): void => { deps.aimStage?.(stage); };
   function setAskBefore(ask: AskBefore): AskBefore {
     deps.saveAskBefore?.(ask);
     return askBefore();
@@ -1942,14 +1976,14 @@ export function createComputerNav(deps: NavDeps) {
     };
   }
 
-  const stopActions = (): { ok: true } => { stops += 1; deps.v2?.kill('stop'); return { ok: true }; };
+  const stopActions = (): { ok: true } => { stops += 1; deps.v2?.kill('stop'); deps.aimEnd?.('stopped'); return { ok: true }; };
   // Phase 6: the background lane's routing, for the renderer's plan loop.
   const backgroundRoute = (goal: string) => ({ background: BACKGROUND_WORDS.test(goal), connector: BACKGROUND_WORDS.test(goal) && connectorFirst(goal), consented: /\b(?:when I'?m done|when you can)\b/i.test(goal) });
   const v2On = (): boolean => Boolean(deps.v2);
   // Windows key names (ctrl for cmd) for v2's keys on a PC.
   const onPc = (): boolean => (deps.platform ?? process.platform) === 'win32';
   const store = deps.store ?? null;
-  return { store, canvas: deps.canvas ?? null, widgetStep, makeDesktop, removeDesktop, backgroundRoute, planGiven, runActions, v2On, fastStep, windowStep, carryWindow, menuPath, tabTo, selectOption, stopActions, attention, clipboard, observe, actBody, confirm, confirmSpoken, askSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
+  return { store, canvas: deps.canvas ?? null, widgetStep, makeDesktop, removeDesktop, backgroundRoute, planGiven, runActions, v2On, fastStep, windowStep, carryWindow, menuPath, tabTo, selectOption, stopActions, attention, clipboard, observe, actBody, confirm, confirmSpoken, askSpoken, askBefore, setAskBefore, showOrb, setShowOrb, aimStage, dismissConfirm, record, screen, look, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
 }
 
 /** A generating widget's HUD entry as the renderer sent it, checked; null when it isn't one. */
@@ -2013,6 +2047,12 @@ export function registerComputerNav(
     if (op === 'voice_ask') return nav.askSpoken(typeof given.target === 'string' ? given.target.slice(0, 20) : '');
     // Settings › Computer control › Ask before: kept by main.
     if (op === 'ask_before') return { ask: nav.askBefore() };
+    if (op === 'show_orb') return { on: nav.showOrb() };
+    if (op === 'set_show_orb') return { on: nav.setShowOrb(given.on !== false) };
+    if (op === 'aim_stage') {
+      if (given.stage === 'think' || given.stage === 'ask' || given.stage === 'look') nav.aimStage(given.stage);
+      return { ok: true };
+    }
     if (op === 'set_ask_before') return { ask: nav.setAskBefore(askBeforeOf(given.ask)) };
     if (op === 'confirm') {
       return nav.confirm(

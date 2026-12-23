@@ -27,6 +27,7 @@ vi.mock('../../api', () => ({ fetchComputerStatus: vi.fn() }));
 
 import ComputerSettingsSection, { ComputerHelperNotBuilt, PermissionState, RECHECK_MS, RECHECK_TRIES, allReady } from './ComputerSettingsSection';
 import { getAskBefore, resetAskBeforeForTests } from '../../lib/voice/computerAskPrefs';
+import { resetShowOrbForTests } from '../../lib/voice/computerShowOrb';
 import { host } from '../../../platform/host';
 import { fetchComputerStatus } from '../../api';
 
@@ -36,6 +37,8 @@ beforeEach(() => {
   vi.mocked(host.computerControl.requestPermission).mockClear();
   window.localStorage.removeItem('cowork.computerAskBefore');
   resetAskBeforeForTests();
+  window.localStorage.removeItem('cowork.computerShowOrb');
+  resetShowOrbForTests();
 });
 
 const onSettings = { computerControlEnabled: true, planningProvider: 'minds_cloud' };
@@ -67,6 +70,18 @@ describe('Settings > Computer control', () => {
     expect(host.computerNav).toHaveBeenLastCalledWith('set_ask_before', { ask: { delete: false, buy: true, send: false } });
     expect(del).toHaveAttribute('aria-checked', 'false');
     expect(buy).toHaveAttribute('aria-checked', 'true');
+  });
+
+  // The action orb: on by default, saved to main at once.
+  it('shows the orb while acting by default; turning it off saves at once, to main and on this device', async () => {
+    render(<ComputerSettingsSection settings={onSettings} setSetting={vi.fn()} providerName="MindsHub" agentLabel="Anton" />);
+    const orb = screen.getByRole('switch', { name: 'Show the orb while acting' });
+    expect(orb).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByText(/While Anton uses your computer by voice, a small orb flies/)).toBeInTheDocument();
+    await userEvent.click(orb);
+    expect(orb).toHaveAttribute('aria-checked', 'false');
+    expect(host.computerNav).toHaveBeenLastCalledWith('set_show_orb', { on: false });
+    expect(window.localStorage.getItem('cowork.computerShowOrb')).toBe('off');
   });
 
   it('hides "Ask before" while computer control is off', () => {

@@ -80,6 +80,8 @@
     "yourProvider": "Ihr Anbieter",
     "askBeforeTitle": "Vorher fragen",
     "askBeforeHelp": "{agent} klickt und tippt, ohne zu fragen, außer bei dem, was du hier einschaltest. Dann fragt {agent} einmal, auf dem Bildschirm und laut.",
+    "showOrbTitle": "Orb beim Handeln anzeigen",
+    "showOrbHelp": "Während {agent} deinen Computer per Sprache bedient, fliegt eine kleine Kugel zu dem, was gleich angeklickt oder beschrieben wird, und zeigt, was dort passiert.",
     "askDelete": "Etwas löschen",
     "askBuy": "Kaufen oder bezahlen",
     "askSend": "Senden, posten oder anrufen",
