@@ -13,6 +13,7 @@ import { planFlight, pointAt } from './flight';
 import { clampHome, isDrag, ORB, placement, readHome, writeHome } from './home';
 import { levelMeter, widgetVoiceAvailable } from './widgetTurn';
 import { DockDots, DockPanel, useDockFlights, useDockHover } from './WidgetDock';
+import { OrbBootRing, useOrbBoot } from './OrbBoot';
 import { dockItemsOf } from '../../shared/widget-dock';
 import './computer-widget.css';
 
@@ -374,6 +375,9 @@ export default function ComputerWidget() {
   const captionShows = useFade(captionKey, caption?.ms ?? 0);
   // The call's controls, as on the app's voice card: Mute, End, and Stop while a computer task runs.
   const micOn = model.call?.micOn !== false;
+  // The ring boots as a call starts and shrinks to a dot as it ends; with no call, no ring, border or shadow.
+  const callOn = inCall || model.connecting === true;
+  const boot = useOrbBoot(callOn, model.call?.phase === 'live', reducedMotion);
   const taskRuns = inCall && ['running', 'waiting_confirm', 'waiting_help'].includes(model.call?.task?.status);
   // The bubble beside the orb: the call (its wave and its controls, the same size whatever happens) or the typed field.
   const pillShows = model.typing || inCall;
@@ -532,6 +536,8 @@ export default function ComputerWidget() {
             type="button"
             className={`voice-orb cw-orb${model.phase === 'thinking' || model.phase === 'working' ? ' is-working' : ''}${dockFlights.absorbing ? ' is-absorbing' : ''}`}
             data-phase={model.connecting ? 'connecting' : model.phase}
+            data-call={callOn ? 'on' : 'off'}
+            data-boot={boot.stage}
             aria-label={`${model.typing ? t('orb.closeType') : t('orb.type')}${dock.length ? `. ${t('dock.label', { count: dock.length })}` : ''}`}
             // The dock's list unfurls on hover or focus; Escape folds it.
             aria-expanded={dock.length ? dockHover.open : undefined}
@@ -552,6 +558,7 @@ export default function ComputerWidget() {
             <span className="cw-ring" aria-hidden="true" />
             <span className="cw-ring cw-ring--2" aria-hidden="true" />
             <span className="voice-orb__fill" aria-hidden="true" />
+            <OrbBootRing stage={boot.stage} still={boot.still} />
             <OrbIcon icon={brandIcon} />
             {dock.length > 0 && <span className="cw-pip" aria-hidden="true">{dock.length}</span>}
           </button>

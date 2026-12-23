@@ -70,6 +70,7 @@ describe('the widget\'s voice is the app\'s call', () => {
     await vi.waitFor(() => expect(control.onTalk).toHaveBeenCalledTimes(2));
     // Main hears that voice is available, so its talk key starts the call.
     expect(control.setVoiceAvailable).toHaveBeenLastCalledWith(true);
+    expect(document.querySelector('.cw-orb').getAttribute('data-call')).toBe('off');
     act(() => talk('down'));
     act(() => talk('up'));
     // Main handed the call its start on the key's down edge: the widget sends nothing.
@@ -79,8 +80,14 @@ describe('the widget\'s voice is the app\'s call', () => {
     const call = { phase: 'starting', micOn: true, handsFree: true, agentSpeaking: false, working: false, user: '', agent: '', userLevel: 0, agentLevel: 0, notice: '', task: null, agentName: 'Anton', detail: '', pending: false };
     act(() => send({ kind: 'call', call }));
     expect(screen.getByText('Connecting')).toBeInTheDocument();
+    // The ring boots as the call starts; with no call the orb had no border, ring or shadow (data-call off).
+    const orb = document.querySelector('.cw-orb');
+    expect(orb.getAttribute('data-call')).toBe('on');
+    expect(orb.querySelector('.cw-boot')).not.toBeNull();
     act(() => send({ kind: 'call', call: { ...call, phase: 'live' } }));
     expect(screen.getByText('Listening')).toBeInTheDocument();
+    // Live before the dashes gathered: they fuse at once.
+    expect(orb.getAttribute('data-boot')).toBe('quick');
     fireEvent.click(screen.getByRole('button', { name: 'End call' }));
     expect(control.callControl).toHaveBeenLastCalledWith('end');
     control.onTalk.mockImplementation(() => () => {});

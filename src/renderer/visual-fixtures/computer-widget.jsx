@@ -11,7 +11,7 @@ import ComputerWidget from '../computer/ComputerWidget';
    its events pushed in by computer-widget-fixture.html's stand-in bridge.
    Open with `npm run dev:renderer` at /computer-widget-fixture.html?state=working;
    add &theme=dark, &skin=8bit. States: idle, listening, working, speaking,
-   confirm, help, error, done, typing, dock (&hover=1: its list), dockin (a dot flying into the orb). */
+   confirm, help, error, done, typing, dock (&hover=1: its list), dockin (a dot flying into the orb), boot (the ring booting), bootend (and ending). */
 
 const call = (over = {}) => ({
   phase: 'live', micOn: true, handsFree: true, agentSpeaking: false, working: false, user: '', agent: '',
@@ -39,6 +39,9 @@ const STATES = {
     { id: 3, title: 'Y = SIN(X) // UPDATING', status: 'updating', steps: 2 },
     { id: 4, title: 'Zeta signups', status: 'failed', steps: 1 },
   ] }],
+  // The ring booting as a call starts (frames at 0.3-1.8 s), and shrinking to a dot as it ends (&end=1).
+  boot: [{ kind: 'call', call: call({ phase: 'starting' }) }],
+  bootend: [{ kind: 'call', call: call() }, { kind: 'call', call: call({ phase: 'idle' }), after: 2200 }],
   dockin: [{ kind: 'dock', items: [{ id: 2, title: 'Weekly numbers · Dec 14–20', status: 'ready', steps: 0 }] }, { kind: 'dock_in', id: 2, x: 260, y: 180 }],
 };
 
@@ -52,8 +55,8 @@ document.getElementById('backdrop').style.background = params.get('theme') === '
 void whenI18nReady().then(() => {
   createRoot(document.getElementById('root')).render(<StrictMode><ComputerWidget /></StrictMode>);
   const events = STATES[params.get('state') || 'idle'] || [];
-  // After the widget subscribed.
-  setTimeout(() => events.forEach((e) => window.__widgetEmit(e)), 50);
+  // After the widget subscribed; an event with `after` comes that much later.
+  events.forEach(({ after = 0, ...e }) => setTimeout(() => window.__widgetEmit(e), 50 + after));
   // The pointer over the orb: the dock's list unfurls.
   if (params.get('hover') === '1') setTimeout(() => document.querySelector('.cw-orb')?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true })), 150);
 });
