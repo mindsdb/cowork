@@ -453,7 +453,7 @@ describe('lineTone', () => {
     for (const code of ['failed', 'failed_exit', 'trust_not_accepted', 'managed_settings_rejected'] as const) {
       expect(lineTone(code)).toBe('failure');
     }
-    for (const code of ['interrupted', 'limit_reached', 'waiting_outside', 'wait_ended', 'stopped_then_sent', 'stopped_then_peer_message', 'archived'] as const) {
+    for (const code of ['interrupted', 'not_back', 'limit_reached', 'waiting_outside', 'wait_ended', 'stopped_then_sent', 'stopped_then_peer_message', 'archived'] as const) {
       expect(lineTone(code)).toBe('plain');
     }
     expect(lineTone(null)).toBe('plain');

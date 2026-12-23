@@ -115,6 +115,7 @@
     "turnCut": "Its turn was cut off before it finished. Send a message to continue.",
     "failed": "Failed",
     "failedExit": "Failed: it exited with code {code}",
+    "notBack": "Couldn’t come back",
     "trustNotAccepted": "Failed: trust not accepted",
     "managedSettingsRejected": "Claude Code exits when your organization’s managed settings are rejected",
     "taskDeleted": "Its task was deleted",
