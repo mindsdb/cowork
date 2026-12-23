@@ -519,7 +519,7 @@ function ProjectDetail({
           onDelete={() => onDelete?.(project)}
         />
 
-        <div data-scroll="true" className="titlebar-fade titlebar-fade--page row-start-2 min-h-0 overflow-y-auto overflow-x-hidden px-7 max-sm:px-3.5 max-sm:pt-4 pb-[60px] bg-transparent [-webkit-app-region:no-drag]">
+        <div data-scroll="true" className="titlebar-fade titlebar-fade--page row-start-2 min-h-0 overflow-y-auto overflow-x-hidden px-8 max-sm:px-3.5 max-sm:pt-4 pb-[60px] bg-transparent [-webkit-app-region:no-drag]">
           {/* Composer caps itself at --composer-max-width (640px by default);
               widen it to match the task list below. */}
           <div className="max-w-[720px] mx-auto flex flex-col gap-7 [--composer-max-width:720px]">
