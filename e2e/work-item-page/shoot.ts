@@ -51,8 +51,14 @@ const SHOTS: Shot[] = [
       await expect(page.getByRole('dialog', { name: 'Build’s picks' })).toBeVisible();
     },
   },
-  /* Build's two done steps fold, as the board's seven do (seven need skill
-     steps, ENG-5796). The fold opens in the shot after it. */
+  {
+    board: 'WI-A2-Steps', scene: 'wi-design-stop', tab: 'Overview',
+    before: async page => {
+      await page.getByRole('button', { name: 'Answer', exact: true }).click();
+      await expect(page.getByRole('dialog', { name: 'What Plan asks' })).toBeVisible();
+    },
+  },
+  /* The two shots show the seven completed steps folded and expanded. */
   { board: 'WI-A5-HandOff-Long', scene: 'wi-handoff-long', tab: 'Overview' },
   {
     board: 'WI-A5-HandOff-Long-Fold', scene: 'wi-handoff-long', tab: 'Overview', width: 1200,

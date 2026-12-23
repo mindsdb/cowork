@@ -147,7 +147,7 @@ const SEND_BACK_START: SenderAnswer = { decision: 'send_back_start' };
    for the opening either, so the agent never starts on a pick the person
    didn't choose. */
 export function senderAnswer(ask: FactoryAsk): SenderAnswer | null {
-  if (ask.state !== 'open') return null;
+  if (ask.state !== 'open' || ask.kind === 'skill_stop') return null;
   const signedOff = signOffStartFor(ask);
   if (signedOff) return { decision: 'sign_off_start', signOffAskId: signedOff.ask_id, pick: signedOff.pick };
   if (ask.auto) return heldNextPick(ask) ? null : ask.auto;

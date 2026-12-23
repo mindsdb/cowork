@@ -190,7 +190,7 @@ export function isFactoryNotificationEvent(value: unknown): value is FactoryNoti
    agent's ask to add a repository to its work item (`repository_add`),
    which holds the agent as a question does. */
 const countedKinds = new Set([
-  'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people', 'repository_add', 'work_item_change', 'kept_ask',
+  'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'skill_stop', 'reaches_people', 'repository_add', 'work_item_change', 'kept_ask',
   ...COORDINATOR_LIFECYCLE_KINDS,
 ]);
 

@@ -59,7 +59,9 @@ import {
 import i18n, { useTranslation } from '../../lib/i18n';
 import { useRequestedSkill } from '../factory/skills/skillsLibraryRequest';
 import { useSkillLayers } from '../factory/skills/useSkillLayers';
-import { useSkillDependenciesSupported } from '../factory/skills/skillDependencies';
+import { SKILL_DEPENDENCIES_MARKER, SKILL_STAGE_STEPS_MARKER } from '../../../shared/factory-contract';
+import { servesFactoryApiMarker } from '../factory/factoryVersion';
+import { useFactoryVersion } from '../factory/useFactoryVersion';
 import {
   replacedByManagedLabel, replacedByTeamLabels, replacedByYoursLabels, teamSkillClaimsFactoryName,
 } from '../factory/skills/skillLayerLabels';
@@ -620,7 +622,9 @@ function SkillsPage({ onCreateWithCowork, onTryInChat, factoryEnabled = false, p
      answers `unavailable` on a sidecar without this build's Factory API.
      Until it is ready, `layers` is null and every row looks as before. */
   const { load: layersLoad, reload: reloadLayers } = useSkillLayers({ projectId: null, enabled: !host.isWeb });
-  const factoryReferences = useSkillDependenciesSupported(factoryEnabled && !host.isWeb);
+  const { result: factoryVersion } = useFactoryVersion({ enabled: factoryEnabled && !host.isWeb });
+  const factoryReferences = servesFactoryApiMarker(factoryVersion, SKILL_DEPENDENCIES_MARKER);
+  const supportsStageSteps = servesFactoryApiMarker(factoryVersion, SKILL_STAGE_STEPS_MARKER);
   const layers = layersLoad.status === 'ready' ? layersLoad.layers : null;
   /* The team sources bound to Factory's picked Project. Web never reads
      them, and a sidecar without the team skill folders marker answers
@@ -1434,6 +1438,7 @@ function SkillsPage({ onCreateWithCowork, onTryInChat, factoryEnabled = false, p
         adapt={adaptForm}
         adaptTeamItemId={adaptTeamItemId}
         factoryReferences={factoryReferences}
+        supportsStageSteps={supportsStageSteps}
         // A saved adapt moves focus itself, to the Edit button above.
         finalFocus={() => focusEditFor.current === null}
         projects={projects}

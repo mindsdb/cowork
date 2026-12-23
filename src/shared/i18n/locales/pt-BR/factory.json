@@ -500,6 +500,7 @@
       "question": "Pergunta",
       "plan_review": "Aprovação do plano",
       "next_agent": "Próximo agente",
+      "skill_stop": "Aprovação da etapa",
       "sign_off": "Validação",
       "reaches_people": "Chega a outras pessoas",
       "repository_add": "Repositório",
@@ -1115,6 +1116,9 @@
     },
     "continue": {
       "label": "Continuar {agent}",
+      "skillHead": "Você aprovou esta etapa às {time}. {agent} ainda está inativo.",
+      "skillLine": "Continuar instrui {agent} a retomar a mesma fase.",
+      "skillNotDue": "{agent} já passou desta etapa.",
       "head": "Você validou ({time}), e {agent} ainda não começou o próximo turno.",
       "line": "Continuar envia a {agent} a linha que uma validação envia, para que o próximo turno comece.",
       "button": "Continuar",

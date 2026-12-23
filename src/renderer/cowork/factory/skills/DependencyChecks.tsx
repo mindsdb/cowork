@@ -6,11 +6,15 @@ import type { useSkillPreview } from './skillDependencies';
 
 type PreviewRead = ReturnType<typeof useSkillPreview>['read'];
 
+export function needsSkillWarningConfirmation(warning: FactorySkillPreview['warnings'][number]): boolean {
+  return warning.code !== 'skill_disabled' && warning.code !== 'skill_step_invalid' && warning.code !== 'skill_step_reserved';
+}
+
 export function skillPreviewGate(gate: LaunchGate, read: PreviewRead): LaunchGate {
   if (read.status === 'unsupported' || gate === 'refused') return gate;
   if (read.status === 'failed' || (read.status === 'ready' && read.value.refusal)) return 'refused';
   if (read.status !== 'ready' || gate === 'waiting') return 'waiting';
-  return read.value.warnings.some(w => w.code !== 'skill_disabled') ? 'warned' : gate;
+  return read.value.warnings.some(needsSkillWarningConfirmation) ? 'warned' : gate;
 }
 
 /* Only the two roots name role overrides on a Start card. Required helpers appear in the tree and the pinned list. */

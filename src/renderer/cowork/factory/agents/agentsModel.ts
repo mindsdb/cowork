@@ -10,7 +10,7 @@
  * share one source of each rule.
  */
 import { agentStep } from '../../../../shared/factory-worktree';
-import { shownStep } from '../agentSteps';
+import { declaredLabel, shownStep } from '../agentSteps';
 import type { FactoryAsk } from '../asks/types';
 import { flowFor } from '../flow';
 import {
@@ -167,7 +167,7 @@ export function viewCounts(list: AgentsList): Record<AgentsView, number> {
 /* What a row's step column says: the agent's own step, "Signed off" for a
    step before the work item's current one, "Sent back" for a step after it,
    or nothing. */
-export type RowStep = { kind: 'step'; step: string } | { kind: 'signed_off' } | { kind: 'sent_back' } | null;
+export type RowStep = { kind: 'step'; step: string; label?: string } | { kind: 'signed_off' } | { kind: 'sent_back' } | null;
 
 /* An ended session of a step whose row shows another session of it. */
 export interface AgentsAttempt {
@@ -211,7 +211,10 @@ function flowOf(entry: InboxEntry): readonly string[] {
    step that no agent runs any more reads as shownStep says. */
 function rowStep(entry: InboxEntry, flow: readonly string[], agent: InboxAgent): RowStep {
   const step = shownStep(agent.flow_agent, entry.item.work_kind, agentStep(entry.item, entry.agents, agent));
-  if (step !== null) return { kind: 'step', step };
+  if (step !== null) {
+    const label = declaredLabel(agent.stage_steps, step);
+    return { kind: 'step', step, ...(label && { label }) };
+  }
   const at = flow.indexOf(agent.flow_agent);
   if (at < 0) return null;
   if (entry.item.state === 'done') return { kind: 'signed_off' };
