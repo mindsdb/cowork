@@ -2447,6 +2447,40 @@
       "text": "f6dc6a110d09"
     }
   },
+  "app:deleteProject.coordinatorStops": {
+    "de": {
+      "from": "f39422c7c5e1",
+      "text": "2191c3311904"
+    },
+    "es": {
+      "from": "f39422c7c5e1",
+      "text": "8924694a1b5c"
+    },
+    "fr": {
+      "from": "f39422c7c5e1",
+      "text": "282ebc3ed6e9"
+    },
+    "it": {
+      "from": "f39422c7c5e1",
+      "text": "8235b7288c2f"
+    },
+    "ja": {
+      "from": "f39422c7c5e1",
+      "text": "00832c546d70"
+    },
+    "ko": {
+      "from": "f39422c7c5e1",
+      "text": "e28f9f2f5b68"
+    },
+    "pt-BR": {
+      "from": "f39422c7c5e1",
+      "text": "038bc9ebce4b"
+    },
+    "zh-CN": {
+      "from": "f39422c7c5e1",
+      "text": "224888f22f2f"
+    }
+  },
   "app:deleteProject.failed": {
     "de": {
       "from": "fa23f9aced64",

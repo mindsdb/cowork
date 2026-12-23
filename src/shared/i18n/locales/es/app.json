@@ -130,6 +130,7 @@
     "messageExternal": "Se eliminarán el proyecto y sus conversaciones. Tu carpeta {path} se queda donde está y tus propios archivos no se tocan. Cowork quita los enlaces a habilidades que añadió en skills/, aunque su carpeta .anton/ queda dentro de ella. Esto no se puede deshacer.",
     "message": "Se eliminarán del disco todas las conversaciones, la salida del scratchpad, la memoria y los artefactos de este proyecto. Esto no se puede deshacer.",
     "messageShared": "Tus conversaciones, resultados del scratchpad, memoria y artefactos de este proyecto se eliminarán del disco. Esto no se puede deshacer.",
+    "coordinatorStops": "El coordinador de este proyecto está en ejecución. Al eliminar el proyecto, se detiene.",
     "confirm": "Eliminar proyecto",
     "failed": "No se pudo eliminar este proyecto. No se quitó nada; inténtalo de nuevo."
   },

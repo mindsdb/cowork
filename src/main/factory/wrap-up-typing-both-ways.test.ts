@@ -114,6 +114,7 @@ async function run(cell: Cell): Promise<Outcome> {
     connect: () => ({ origin: 'http://localhost:1033', headers: { Authorization: 'test' }, generation: '1', storeKey: 'store', current: () => true }),
     fetch, claudeRow: () => row, terminal: () => (cell.terminal === false ? null : terminal), typingTurns: createTypingTurns(),
     releaseStoppedWriter: async (_holder, release) => release(), endClosedAgent: async () => ({ ok: true }),
+    endCoordinator: async () => ({ ok: true }),
   });
   await stops.ready();
   stops.clear();

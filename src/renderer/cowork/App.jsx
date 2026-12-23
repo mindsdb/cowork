@@ -157,7 +157,8 @@ import { FactoryWorkItemActions } from './factory/keys/workItemActions';
 import { FactoryKeysHost } from './factory/keys/FactoryKeysHost';
 import { factorySourceProject, pickFactoryProject, useFactoryProject } from './factory/factoryProject';
 import { FactoryProjectSwitcher } from './factory/workspace/FactoryProjectSwitcher';
-import { openAsksByProject, scopeInbox, scopeLoad, windowScope } from './factory/workspace/projectScope';
+import { coordinatorOf } from './factory/agents/agentsModel';
+import { openAsksByProject, scopeInbox, scopeLoad, windowScope, withoutCoordinatorsOf } from './factory/workspace/projectScope';
 import { skillScopeKey } from './lib/accountUser';
 import { legacyVerdictForSession, purgeStaleAccountState, shouldReloadForAccountChange } from './lib/accountLocalState';
 import { reset as resetOnboardingProgress } from './components/onboarding/onboardingStore';
@@ -1384,6 +1385,8 @@ function AppCore() {
   // What deleting it does with other people's work in it (ENG-4943).
   const [deleteOthersWork, setDeleteOthersWork] = useState(OTHERS_WORK.RETURN);
   const deleteImpactMembers = useProjectDeleteImpact(pendingDeleteProject);
+  // The projects this window deleted, whose coordinators leave Factory's lists with them.
+  const [deletedProjectIds, setDeletedProjectIds] = useState(() => new Set());
   /* Keys (id, else name) of the projects whose DELETE is on the wire. The
      server cascades every conversation in the project, so the round trip runs
      long enough that a card left untouched reads as "nothing happened" and
@@ -4441,7 +4444,7 @@ function AppCore() {
   // Factory's search query for this account: the search modal edits it, and each workspace bar's field shows it.
   const factorySearch = useFactorySearchStore(codeSkillScopeKey);
   const factoryKeysActive = factoryModeEnabled && effectiveWorkspaceMode === 'factory' && !settingsOpen;
-  const { tabs: workspaceTabs, inbox: factoryInbox, items: workspaceItems, restore: factoryRestore,
+  const { tabs: workspaceTabs, inbox: wholeFactoryInbox, items: workspaceItems, restore: factoryRestore,
     view: activeFactoryView, itemId: factoryItemId, notificationsUnavailable: factoryNotificationsUnavailable,
     navigationKey: factoryNavigationKey, openAsk } = useFactoryWindow({
     scope: codeSkillScopeKey, enabled: factoryModeEnabled, selectedMode: localWorkspaceMode, active: factoryKeysActive,
@@ -4451,6 +4454,7 @@ function AppCore() {
     dismissDrawer: () => { if (sidebarPopout) setNavPopoutOpen(false); },
     revealSidebar: () => sidebarPopout ? setNavPopoutOpen(true) : setSidebarCollapsed(false),
   });
+  const factoryInbox = useMemo(() => withoutCoordinatorsOf(wholeFactoryInbox, deletedProjectIds), [wholeFactoryInbox, deletedProjectIds]);
   // Leaving Connectors ends the glow, so it never replays on the next visit.
   const connectorsShown = effectiveWorkspaceMode === 'factory' ? workspaceTabs.route.kind === 'connectors' : route === 'customize';
   if (connectorsHighlight && !connectorsShown) setConnectorsHighlight(null);
@@ -4986,6 +4990,9 @@ function AppCore() {
   // and the row opens whichever coordinator waits.
   const waitingCoordinatorProjectId = waitingCoordinatorProject(factoryInbox.load.snapshot,
     (projectId) => (factoryWindowProjectId === null || projectId === factoryWindowProjectId) && canRunProjectId(projectId), factoryWindowProjectId);
+  const coordinatorToDelete = pendingDeleteProject?.id
+    && coordinatorOf(factoryInbox.load.snapshot?.sessions ?? [], pendingDeleteProject.id);
+  const deleteStopsCoordinator = !!coordinatorToDelete && !['stopped', 'ended'].includes(coordinatorToDelete.group);
   const openFactoryCoordinator = () => {
     if (sidebarPopout) setNavPopoutOpen(false);
     if (waitingCoordinatorProjectId) workspaceTabs.open({ kind: 'coordinator', projectId: waitingCoordinatorProjectId, section: 'chat' });
@@ -8238,6 +8245,7 @@ function AppCore() {
     doomedTaskIds.forEach((id) => { clearDraft(id); clearDraftAttachments(id); });
     doomedTaskIds.forEach((id) => addons.forgetConversation(id));
     // The server confirmed deletion, so it is now safe to update local state.
+    if (project.id) setDeletedProjectIds((prev) => new Set(prev).add(project.id));
     setProjects((prev) => prev.filter((p) => p.name !== project.name));
     setTasks((prev) => prev.filter((t) =>
       t.projectName !== project.name && t.projectPath !== project.path
@@ -10012,11 +10020,14 @@ function AppCore() {
         // Other members' work in it is given back to them unless the owner
         // chooses to delete it too (ENG-4943).
         note={pendingDeleteProject ? (
-          <ProjectDeleteImpactNote
-            members={deleteImpactMembers}
-            choice={deleteOthersWork}
-            onChoiceChange={setDeleteOthersWork}
-          />
+          <>
+            {deleteStopsCoordinator && <p>{tApp('deleteProject.coordinatorStops')}</p>}
+            <ProjectDeleteImpactNote
+              members={deleteImpactMembers}
+              choice={deleteOthersWork}
+              onChoiceChange={setDeleteOthersWork}
+            />
+          </>
         ) : null}
         confirmLabel={tApp('deleteProject.confirm')}
         cancelLabel={tApp('common.keep')}

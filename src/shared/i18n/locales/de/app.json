@@ -130,6 +130,7 @@
     "messageExternal": "Das Projekt und seine Unterhaltungen werden entfernt. Ihr Ordner {path} bleibt, wo er ist, und Ihre eigenen Dateien darin bleiben unberührt. Cowork entfernt die Skill-Links, die es in skills/ angelegt hat; der Cowork-Ordner .anton/ verbleibt jedoch darin. Dies kann nicht rückgängig gemacht werden.",
     "message": "Alle Unterhaltungen, Scratchpad-Ausgaben, Gedächtnisinhalte und Artefakte dieses Projekts werden vom Datenträger entfernt. Dies kann nicht rückgängig gemacht werden.",
     "messageShared": "Deine Unterhaltungen, Scratchpad-Ausgaben, Erinnerungen und Artefakte in diesem Projekt werden von der Festplatte entfernt. Das kann nicht rückgängig gemacht werden.",
+    "coordinatorStops": "Der Koordinator dieses Projekts läuft. Wenn du das Projekt löschst, wird er gestoppt.",
     "confirm": "Projekt löschen",
     "failed": "Dieses Projekt konnte nicht gelöscht werden. Es wurde nichts entfernt; versuchen Sie es erneut."
   },

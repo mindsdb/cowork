@@ -1721,6 +1721,13 @@ export function factoryWorkItemClosed(): void {
   void agentStops?.ready();
 }
 
+/* The notifier stream read a new snapshot, as it does at Cowork's start and
+   once a project was deleted: the Stop poll learns which deleted projects'
+   coordinators it still has to end. */
+export function factorySnapshotRead(): void {
+  void agentStops?.ready();
+}
+
 /* The newest agent-list read of a Claude Code agent this app launched, or
    null. A fresh read starts a poll and waits for the first poll after the call
    that reads the agent's config folder. */

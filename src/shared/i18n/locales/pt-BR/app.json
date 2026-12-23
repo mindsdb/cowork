@@ -130,6 +130,7 @@
     "messageExternal": "O projeto e suas conversas serão removidos. Sua pasta {path} continua onde está e seus próprios arquivos nela não são alterados. O Cowork remove os links para habilidades que adicionou em skills/, embora a pasta .anton/ do Cowork fique dentro dela. Isso não pode ser desfeito.",
     "message": "Todas as conversas, saídas do scratchpad, memória e artefatos deste projeto serão removidos do disco. Isso não pode ser desfeito.",
     "messageShared": "Suas conversas, saídas do scratchpad, memória e artefatos deste projeto serão removidos do disco. Isso não pode ser desfeito.",
+    "coordinatorStops": "O coordenador deste projeto está em execução. Ao excluir o projeto, ele para.",
     "confirm": "Excluir projeto",
     "failed": "Não foi possível excluir este projeto. Nada foi removido; tente novamente."
   },
