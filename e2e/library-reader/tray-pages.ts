@@ -43,7 +43,7 @@ export interface TrayFixture {
 
 const PAGE_ID = 'page-findings';
 const PROJECT_ID = 'project-alpha';
-const WRITER = { session_id: 'session-1', agent_name: 'Start work', harness: 'claude_code' } as const;
+const WRITER = { session_id: 'session-1', agent_name: 'Plan', harness: 'claude_code' } as const;
 
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 

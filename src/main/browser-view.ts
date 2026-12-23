@@ -34,6 +34,7 @@ import { type AgentInput, type Pacing, type Point, realPacing, runStep, type Ste
 import {
   challengesFrom,
   type ChangeCount,
+  type FieldMark,
   type FocusFieldResult,
   type FocusResult,
   type LocateResult,
@@ -46,8 +47,11 @@ import {
   type QuietResult,
   type RawSnapshot,
   type SelectResult,
+  type SliderReading,
+  type SliderTrack,
   type Suggestions,
   type TypingFocus,
+  type TypingTarget,
 } from './browser-page-script';
 import { browserViewPreferences, guardNavigation, navigationAllowed, refusedDestination } from './browser-profile';
 import type { PageRequests } from './browser-requests';
@@ -447,8 +451,12 @@ export class ElectronTab implements TabView {
         typingFocus: (id) => inStep<TypingFocus>({ kind: 'typingFocus', id }),
         suggestions: (id) => inStep<Suggestions>({ kind: 'suggestions', id }),
         focusField: (id, select) => inStep<FocusFieldResult>({ kind: 'focusField', id, select }),
+        markFields: (id) => inStep<FieldMark>({ kind: 'markFields', id }),
+        typingTarget: (id, select) => inStep<TypingTarget>({ kind: 'typingTarget', id, select }),
         focus: (id, editing) => inStep<FocusResult>({ kind: 'focus', id, editing }),
         select: (id, values) => inStep<SelectResult>({ kind: 'select', id, values }),
+        slider: (id) => inStep<SliderReading>({ kind: 'slider', id }),
+        sliderTrack: (id) => inStep<SliderTrack>({ kind: 'sliderTrack', id }),
         viewport: () => inStep<{ width: number; height: number }>({ kind: 'viewport' }),
         atPoint: (at) => inStep<PointControl>({ kind: 'atPoint', x: at.x, y: at.y }),
       },

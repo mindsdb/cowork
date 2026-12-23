@@ -1146,8 +1146,8 @@ describe('the hand-off from the click through the sender', () => {
   function Window({ first, after, start }: { first: FactoryAsk; after: (body: unknown) => FactoryAsk[]; start: AnswerPath }) {
     const [asks, setAsks] = useState<FactoryAsk[]>([first]);
     useAutoAnswers(asks, start, true);
-    const onAnswer: FactoryAskCardsProps['onAnswer'] = async (askId, body, ...rest) => {
-      if (askId !== first.ask_id) return 'more_time' in body ? undefined : start(askId, body, ...rest);
+    const onAnswer: FactoryAskCardsProps['onAnswer'] = async (askId, body, checks, branch, worktree, checkouts) => {
+      if (askId !== first.ask_id) return 'more_time' in body ? undefined : start(askId, body, checks, branch, worktree, checkouts);
       setAsks(after(body));
     };
     return <FactoryAskCards asks={asks} onAnswer={onAnswer} onOpenTerminal={vi.fn()} />;

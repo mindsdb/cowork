@@ -9,7 +9,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Ico from './Icons';
-import { Tooltip } from './ui';
+import { Input, Tooltip } from './ui';
 import NewProjectModal from './project/NewProjectModal';
 import { projectLabel, projectMatches, projectNamed } from '../lib/projectLabel';
 import { useTranslation } from '../../lib/i18n';
@@ -191,36 +191,34 @@ export default function ProjectPicker({
         >
           {/* Search input — sticky header (first flex
               child of a non-scrolling container). */}
-          <div className="pt-1 px-[6px] pb-[6px]">
-            <div className="flex items-center gap-[6px] bg-surface-2 border border-solid border-line rounded-md py-1 px-2">
-              <span className="inline-flex text-ink-3">{Ico.folder(14)}</span>
-              <input
-                ref={projectSearchRef}
-                type="text"
-                value={projectSearch}
-                onChange={(e) => {
-                  setProjectSearch(e.target.value);
-                  setProjectMenuError('');
-                }}
-                placeholder={onCreateProject ? t('projectPicker.searchOrCreate') : t('projectPicker.searchProjects')}
-                disabled={projectMenuBusy}
-                spellCheck={false}
-                autoCapitalize="none"
-                autoCorrect="off"
-                onKeyDown={(e) => {
-                  e.stopPropagation();
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    submitProjectSearch();
-                  } else if (e.key === 'Escape') {
-                    e.preventDefault();
-                    if (_projectSearchTrimmed) setProjectSearch('');
-                    else setOpen(false);
-                  }
-                }}
-                className="flex-1 min-w-0 bg-transparent border-0 outline-none text-ink text-[13px]"
-              />
-            </div>
+          <div className="pt-1 px-1.5 pb-1.5">
+            <Input
+              size="sm"
+              leading={Ico.folder(14)}
+              ref={projectSearchRef}
+              type="text"
+              value={projectSearch}
+              onChange={(next) => {
+                setProjectSearch(next);
+                setProjectMenuError('');
+              }}
+              placeholder={onCreateProject ? t('projectPicker.searchOrCreate') : t('projectPicker.searchProjects')}
+              disabled={projectMenuBusy}
+              spellCheck={false}
+              autoCapitalize="none"
+              autoCorrect="off"
+              onKeyDown={(e) => {
+                e.stopPropagation();
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  submitProjectSearch();
+                } else if (e.key === 'Escape') {
+                  e.preventDefault();
+                  if (_projectSearchTrimmed) setProjectSearch('');
+                  else setOpen(false);
+                }
+              }}
+            />
           </div>
 
           {/* Filtered project list — only scrollable region. */}
@@ -234,11 +232,11 @@ export default function ProjectPicker({
               >
                 <span className="inline-flex text-ink-4">{Ico.folder(14)}</span>
                 <span className="flex-1 truncate">{noneLabel}</span>
-                {!project && <span className="text-[var(--primary-700)]">{Ico.check(14)}</span>}
+                {!project && <span className="text-accent-2">{Ico.check(14)}</span>}
               </button>
             )}
             {_filteredProjects.length === 0 ? (
-              <div className="py-[10px] px-3 text-[12px] text-ink-3">
+              <div className="py-2.5 px-3 text-sm text-ink-3">
                 {_projectSearchTrimmed
                   ? t('projectPicker.noMatch', { query: _projectSearchTrimmed })
                   : t('projectPicker.noProjects')}
@@ -246,7 +244,7 @@ export default function ProjectPicker({
             ) : sections.map((section) => (
               <div key={section.id} role={section.title ? 'group' : undefined} aria-label={section.title || undefined}>
                 {section.title && (
-                  <div className="pt-1.5 pb-0.5 px-3 text-[11px] font-semibold text-ink-3" data-testid="picker-section">
+                  <div className="pt-1.5 pb-0.5 px-3 text-xs font-semibold text-ink-3" data-testid="picker-section">
                     {section.title}
                   </div>
                 )}
@@ -259,7 +257,7 @@ export default function ProjectPicker({
                     <span className="inline-flex text-ink-2">{Ico.folder(14)}</span>
                     <span className="flex-1 truncate">{projectLabel(p)}</span>
                     {sharingTagOf(p)}
-                    {project?.name === p.name && <span className="text-[var(--primary-700)]">{Ico.check(14)}</span>}
+                    {project?.name === p.name && <span className="text-accent-2">{Ico.check(14)}</span>}
                   </button>
                 ))}
               </div>
@@ -297,9 +295,9 @@ export default function ProjectPicker({
                 // cascade-forced: legacy .menu-item sets color at
                 // rest; a same-property Tailwind utility would
                 // lose to it (loads after Tailwind).
-                style={{ color: 'var(--primary-700)' }}
+                style={{ color: 'var(--accent-2)' }}
               >
-                <span className="inline-flex text-[var(--primary-700)]">{Ico.plus(14)}</span>
+                <span className="inline-flex text-accent-2">{Ico.plus(14)}</span>
                 <span className="flex-1 truncate">
                   {projectMenuBusy
                     ? t('projectPicker.creating')
@@ -312,7 +310,7 @@ export default function ProjectPicker({
           )}
 
           {projectMenuError && (
-            <div className="py-[6px] px-[10px] text-[11.5px] text-danger border-t border-x-0 border-b-0 border-solid border-line">
+            <div className="py-1.5 px-2.5 text-sm text-danger border-t border-x-0 border-b-0 border-solid border-line">
               {projectMenuError}
             </div>
           )}

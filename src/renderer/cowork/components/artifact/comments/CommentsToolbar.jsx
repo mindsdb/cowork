@@ -10,7 +10,7 @@ import { ModeSwitch } from '../ModeSwitch';
 import { useTranslation } from '../../../../lib/i18n';
 
 export function CommentsToolbar({
-  mode,           // comment-placement mode active in the iframe (layer echo)
+  mode,           // comment-placement mode, as the renderer holds it
   onChangeMode,   // (on: boolean) => void
 }) {
   const { t } = useTranslation('artifacts');

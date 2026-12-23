@@ -27,7 +27,7 @@ const SCREEN_BLOCKERS: Readonly<Record<ScreenBlocker, true>> = {
 /* Every failure, so a new one fails the type check here until it is named. */
 const SEND_FAILURES: Readonly<Record<TraySendFailure, true>> = { not_main_frame: true, page_check_failed: true, unavailable: true };
 
-const HELD = { kind: 'returned', sendId: 'send-held', agentName: 'Start work', staleNoteIds: [] } as const;
+const HELD = { kind: 'returned', sendId: 'send-held', agentName: 'Plan', staleNoteIds: [] } as const;
 const STOPS: Readonly<Record<string, TraySendOutcome>> = {
   cleared: { ...HELD, reason: 'not_delivered', detail: 'stopped' },
   leftover: { ...HELD, reason: 'input_not_clear', detail: 'stopped', leftover: true },

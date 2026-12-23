@@ -23,7 +23,7 @@ describe('the work item tab strip', () => {
     const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(500);
     try {
       render(<Strip />);
-      expect(screen.getAllByRole('tab').map(tab => tab.getAttribute('aria-label'))).toEqual(['welcome', 'Item 1', 'Item 2', 'Item 3']);
+      expect(screen.getAllByRole('tab').map(tab => tab.getAttribute('aria-label'))).toEqual(['start', 'Item 1', 'Item 2', 'Item 3']);
       await userEvent.click(screen.getByRole('button', { name: '2 more' }));
       expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Item 4', 'Item 5']);
       await userEvent.click(screen.getByRole('menuitem', { name: 'Item 5' }));
@@ -34,7 +34,7 @@ describe('the work item tab strip', () => {
 
   it('moves a dragged work item before another and keeps the first tab fixed', () => {
     render(<Strip />);
-    const home = screen.getByRole('tab', { name: 'welcome' });
+    const home = screen.getByRole('tab', { name: 'start' });
     expect(home).not.toHaveAttribute('draggable', 'true');
     const drag = screen.getByRole('tab', { name: 'Item 4' }).parentElement!;
     const target = screen.getByRole('tab', { name: 'Item 2' }).parentElement!;
@@ -44,6 +44,6 @@ describe('the work item tab strip', () => {
     const drop = new MouseEvent('drop', { clientX: 30, bubbles: true, cancelable: true });
     fireEvent(target, drop);
     expect(screen.getAllByRole('tab').map(tab => tab.getAttribute('aria-label')))
-      .toEqual(['welcome', 'Item 1', 'Item 4', 'Item 2', 'Item 3', 'Item 5']);
+      .toEqual(['start', 'Item 1', 'Item 4', 'Item 2', 'Item 3', 'Item 5']);
   });
 });

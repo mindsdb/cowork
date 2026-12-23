@@ -1,12 +1,16 @@
 {
   "cardShell": {
     "notice": "お知らせ",
-    "question": "質問"
+    "question": "質問",
+    "answered": "回答済み",
+    "declined": "拒否しました",
+    "noLongerActive": "終了しています",
+    "connection": "接続"
   },
   "chatView": {
     "connectIntro": {
       "clickToReopen": "クリックしてフォームを再度開く",
-      "fillOutForm": "サイドパネルのフォームに入力してください",
+      "fillOutForm": "接続するにはフォームに入力してください",
       "cancel": "キャンセル",
       "disconnect": "接続を解除"
     },
@@ -97,7 +101,8 @@
       "attachment": "添付ファイル",
       "conversation": "会話",
       "agent": "エージェント",
-      "server": "サーバー"
+      "server": "サーバー",
+      "error": "エラー"
     },
     "cards": {
       "taskStopped": "タスクを停止しました",
@@ -210,8 +215,6 @@
       "title": "{who}で一時的な問題が発生しています"
     },
     "header": {
-      "expandPanel": "パネルを展開",
-      "collapsePanel": "パネルを折りたたむ",
       "apps": "アプリ",
       "connectAppsAndData": "アプリとデータを接続",
       "projects": "プロジェクト",
@@ -259,7 +262,8 @@
       "stalledTitle": "応答が止まっています",
       "stalledBody": "{product}がエージェントからの応答を受信できなくなりました。回答はまだ処理中の可能性があります。完了を待ってから再送信してください。",
       "serverBusyTitle": "サーバーが混み合っています",
-      "coworkUnavailableTitle": "サーバーが応答していません"
+      "coworkUnavailableTitle": "サーバーが応答していません",
+      "genericTitle": "問題が発生しました"
     },
     "addon": {
       "sending": "送信中…",
@@ -486,7 +490,10 @@
     "cellTimedOutTitle": "このセルは、タイムアウトしたか応答がなくなったため停止されました。次のセルを小さくするか、作業を複数のセルに分けてください。",
     "cellTimedOut": "タイムアウト",
     "cellErrorTitle": "このセルはエラーで終了しました。",
-    "artifactBadge": "アーティファクト"
+    "artifactBadge": "アーティファクト",
+    "skillBadge": "スキル",
+    "stepFailed": "失敗",
+    "stepRecovered": "エラーで終了"
   },
   "phaseProgress": {
     "thinking": {
@@ -577,11 +584,9 @@
       "askRetry": "エージェントに再試行を依頼",
       "dismiss": "閉じる",
       "preparing": "フォームを準備中…",
-      "specDidNotParse": "フォームの仕様を解析できませんでした。",
-      "useSidePanel": "サイドパネルからエージェントに再試行を依頼してください。",
-      "openInSidePanel": "サイドパネルで開く",
-      "form": "フォーム",
-      "fillItOut": " — サイドパネルで入力してください →"
+      "askToResend": "フォームをもう一度送信するようエージェントに依頼してください。",
+      "open": "フォームを開く",
+      "enterDetails": "フォームに接続情報を入力してください。"
     },
     "chart": {
       "invalidSpec": "グラフの仕様が無効です",

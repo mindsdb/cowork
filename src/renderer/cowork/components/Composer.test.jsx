@@ -1403,4 +1403,11 @@ describe('Composer — project access on the chip (ENG-5823)', () => {
     renderComposer({ metaReadOnly: true });
     expect(screen.queryByTestId('chip-tag')).toBeNull();
   });
+
+  it('can drop the project pill and keep its tag, for a page that is the project', () => {
+    const project = { name: '_general-1', display_label: 'My workspace' };
+    renderComposer({ project, projects: [project], metaReadOnly: true, metaHideProject: true, metaProjectTag: <span data-testid="chip-tag">Only you</span> });
+    expect(screen.queryByText('My workspace')).toBeNull();
+    expect(screen.getByTestId('chip-tag')).toBeInTheDocument();
+  });
 });

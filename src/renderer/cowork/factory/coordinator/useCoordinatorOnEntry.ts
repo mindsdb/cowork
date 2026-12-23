@@ -1,16 +1,15 @@
 /*
  * Entering Factory, or picking a project there, is the user's go on that
- * project's coordinator: it opens the project's Coordinator page and starts
- * or resumes its coordinator with no click (bringCoordinatorWithNoClick).
+ * project's coordinator: it starts or resumes that coordinator with no click
+ * (bringCoordinatorWithNoClick). The page on screen stays: only the user opens
+ * the Coordinator page.
  *
  * An entry is Factory turning ready on screen: a click into Factory, or a
  * launch straight into it once its window is restored and the Inbox's first
  * snapshot loaded, while Factory is signed in and the shell runs Claude Code
  * tabs. It brings the coordinator of the project the Coordinator row opens on
- * at that moment, once. An entry that follows a notification, or a restore
- * that brought back a tab on a place of its own, brings the coordinator and
- * leaves that place on screen. A pick is a project the user picks in a
- * Start box's chip or on the Coordinator page's switcher (pickFactoryProject)
+ * at that moment, once. A pick is a project the user picks in the Start box's
+ * chip, on the Projects page or in the side bar's switcher (pickFactoryProject)
  * while Factory is ready; it brings the picked project's coordinator and drops the
  * bring of the project the user left if that one sent nothing yet. Nothing
  * else brings one: not the window's focus, not an agent tab that opens, and
@@ -31,7 +30,6 @@ import { factoryLaunch } from '../../../platform/host';
 import { useFactorySignedOut } from '../account/useFactoryAccount';
 import { onFactoryProjectPicked } from '../factoryProject';
 import type { StartCatalog } from '../start/StartPicks';
-import type { WorkspaceRoute } from '../workspace/workspaceModel';
 import { bringCoordinatorWithNoClick } from './coordinatorOnStart';
 
 export interface CoordinatorOnEntryOptions {
@@ -44,56 +42,20 @@ export interface CoordinatorOnEntryOptions {
   readonly projectId: string | null;
   /* The menus the coordinator's start card offers, as the Start box gets them. */
   readonly catalog: StartCatalog;
-  /* The workspace already has a destination to keep when Factory opens. */
-  readonly keepEntryView?: boolean;
-  /* What the active tab shows. */
-  readonly route: WorkspaceRoute | null;
-  /* Opens a route in the workspace. */
-  readonly open: (route: WorkspaceRoute) => void;
-  /* A restore with a saved destination brings the coordinator in the
-     background on the next entry. */
-  readonly restoredPlace: boolean;
 }
 
-export interface CoordinatorOnEntry {
-  /* Says the next entry opens a place of its own, such as a notification's
-     or an ask's, so it brings the coordinator but leaves the page it opened.
-     It counts only for an entry that comes while Factory is signed in. */
-  readonly arriveWithDestination: () => void;
-}
-
-function showsStartBox(route: WorkspaceRoute | null): boolean {
-  return route?.kind === 'welcome' || route?.kind === 'start';
-}
-
-export function useCoordinatorOnEntry({
-  storeKey, ready, projectId, catalog, route, open, keepEntryView, restoredPlace,
-}: CoordinatorOnEntryOptions): CoordinatorOnEntry {
+export function useCoordinatorOnEntry({ storeKey, ready, projectId, catalog }: CoordinatorOnEntryOptions): void {
   const signedOut = useFactorySignedOut();
   const hosted = factoryLaunch.supportsHostedClaude();
   const active = ready && !signedOut && hosted;
-  /* Each entry's number, the last entry that brought a coordinator, and
-     whether the next entry opens a place of its own. */
-  const entry = useRef({ seq: 0, brought: 0, active: false, destination: false });
-  /* An entry can come now: Factory is signed in in a shell that runs Claude
-     Code tabs. */
-  const canEnter = useRef(false);
-  useEffect(() => {
-    canEnter.current = !signedOut && hosted;
-  });
+  /* Each entry's number, and the last entry that brought a coordinator. */
+  const entry = useRef({ seq: 0, brought: 0, active: false });
   const bringing = useRef<AbortController | null>(null);
-  /* A restore that brought back a place says the next entry's destination,
-     once per restore. It runs before the entry's effect below, so a restore
-     that answers in the render Factory turns ready in still counts. */
-  useEffect(() => {
-    if (restoredPlace && !entry.current.active && canEnter.current) entry.current.destination = true;
-  }, [restoredPlace]);
 
-  const bring = useEffectEvent((trigger: CoordinatorBringTrigger, target: string, opensPage: boolean) => {
+  const bring = useEffectEvent((trigger: CoordinatorBringTrigger, target: string) => {
     bringing.current?.abort();
     const controller = new AbortController();
     bringing.current = controller;
-    if (opensPage && !(route?.kind === 'coordinator' && route.projectId === target)) open({ kind: 'coordinator', projectId: target });
     void bringCoordinatorWithNoClick(target, storeKey, catalog, controller.signal).then(bring => {
       factoryLaunch.logCoordinatorBring?.({ trigger, projectId: target, bring });
     }).catch(() => {});
@@ -102,12 +64,7 @@ export function useCoordinatorOnEntry({
   useEffect(() => {
     const state = entry.current;
     if (!active) {
-      /* A destination this entry left unused, as with no project to bring,
-         belongs to no later entry. */
-      if (state.active) state.destination = false;
       state.active = false;
-      /* A destination said while Factory can't enter belongs to no entry. */
-      if (!canEnter.current) state.destination = false;
       return;
     }
     if (!state.active) {
@@ -116,32 +73,22 @@ export function useCoordinatorOnEntry({
     }
     if (projectId === null || state.brought === state.seq) return;
     state.brought = state.seq;
-    const destination = state.destination;
-    state.destination = false;
-    bring('entry', projectId, !destination && !keepEntryView);
-  }, [active, signedOut, projectId, keepEntryView]);
+    bring('entry', projectId);
+  }, [active, projectId]);
 
-  /* A pick opens the picked project's page too, except over a Start box,
-     whose draft stays on screen. The Coordinator page's switcher opens the
-     same page, which the workspace shows once. A pick that followed the work item,
-     the agent or the coordinator on screen is no go. */
+  /* A pick that followed the work item, the agent or the coordinator on
+     screen is no go. */
   const picked = useEffectEvent((target: string) => {
     if (!active) {
       factoryLaunch.logCoordinatorBring?.({ trigger: 'pick', projectId: target, bring: 'not_ready' });
       return;
     }
     entry.current.brought = entry.current.seq;
-    bring('pick', target, !showsStartBox(route));
+    bring('pick', target);
   });
   useEffect(() => onFactoryProjectPicked(storeKey, (target, pick) => {
     if (pick.source !== 'follow') picked(target);
   }), [storeKey]);
 
   useEffect(() => () => bringing.current?.abort(), []);
-
-  return {
-    arriveWithDestination: () => {
-      if (!entry.current.active && canEnter.current) entry.current.destination = true;
-    },
-  };
 }

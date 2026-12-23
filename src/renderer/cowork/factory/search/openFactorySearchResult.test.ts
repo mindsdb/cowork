@@ -32,7 +32,7 @@ describe('opening Factory search results in the workspace', () => {
     act(() => openFactorySearchResult(item, result.current.open));
     expect(result.current.route).toMatchObject({ kind: 'agent', id: agent.id });
     expect(result.current.layout.tabs.map(tab => tab.history.map(routeKey))).toEqual([
-      ['welcome', 'page:' + page.id], ['workItem:' + item.id, 'agent:' + agent.id],
+      ['start', 'page:' + page.id], ['workItem:' + item.id, 'agent:' + agent.id],
     ]);
   });
 
@@ -49,10 +49,10 @@ describe('opening Factory search results in the workspace', () => {
     const stopped: FactoryAgentHit = { ...agent, harness, state: 'stopped', group: 'stopped' };
     act(() => openFactorySearchResult(stopped, result.current.open));
     act(() => result.current.history(-1));
-    expect(result.current.route.kind).toBe('welcome');
+    expect(result.current.route.kind).toBe('start');
     act(() => openFactorySearchResult(stopped, result.current.open));
     expect(result.current.route).toEqual({ kind: 'agent', id: stopped.id });
-    expect(result.current.layout.tabs[0].history.map(routeKey)).toEqual(['welcome', 'agent:' + stopped.id]);
+    expect(result.current.layout.tabs[0].history.map(routeKey)).toEqual(['start', 'agent:' + stopped.id]);
   });
 
   it('reveals an ended agent in Agents and opens a message from that agent on its sender’s page', () => {

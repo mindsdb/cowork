@@ -2008,7 +2008,8 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
      line, since any agent on the work item may ask and nothing else on the
      card names it. Neither card folds, and their line is plain text. */
   const cardClass = linear ? 'factory-ask factory-ask--linear' : draftPr ? 'factory-ask factory-ask--draft-pr' : anton && !open ? 'factory-ask factory-ask--closed'
-    : planLive || planOpenText ? 'factory-ask factory-ask--plan' : compact ? 'factory-ask factory-ask--compact' : 'factory-ask';
+    : planLive || planOpenText ? 'factory-ask factory-ask--plan' : compact ? 'factory-ask factory-ask--compact'
+    : ask.kind === 'permission' ? 'factory-ask factory-ask--permission' : 'factory-ask';
   const textUnder = headings.handoffText ?? headings.questionText;
   /* Who a compact card names: the agent as the line names it, else its kind
      where the row is known. A card that knows no agent names the question. */

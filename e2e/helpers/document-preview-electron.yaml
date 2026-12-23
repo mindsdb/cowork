@@ -1,22 +1,26 @@
 # Frames the token checks in e2e/document-preview-electron.spec.ts mount in the
 # host window. Each frame requests image.png and fetches data.txt from its own
-# folder on the loopback test server (/f/<id>/), and `token` says whether both
-# requests must arrive with the server's Authorization header. The server
-# answers image.png only to requests that carry the token, so `token` also says
-# whether the image loads.
+# folder on the loopback test server, shaped like an artifact's draft folder
+# (/api/v1/artifacts/drafts/e2e/<id>/). `token` says whether both requests
+# must arrive with the server's Authorization header; a frame without the
+# token has every request to the server cancelled, so none arrives. The server
+# answers image.png only to requests that carry the token, so `token` also
+# says whether the image loads.
 #
 #   previewName  the frame carries PREVIEW_FRAME_NAME and no content policy, so
 #                the check exercises the main process's rule alone.
+#   register     the host page registers the folder's index.html over IPC, as
+#                the renderer does for an artifact frame, and mounts the frame
+#                with the name it gets back.
 #   load         src: the frame navigates to the folder's index.html, the way
 #                the HTML viewer loads an artifact on desktop.
 #                srcdoc: the frame's document is written in. Its image and
 #                fetch come first in the document, ahead of any other script.
 #   base         the srcdoc document carries an absolute <base> at the folder
 #                and asks for relative URLs. It stands in for the Edit-mode
-#                visual editor's frame as the main process sees it: no name,
-#                srcdoc, allow-scripts. The real editor's base is the
-#                server-relative draft URL under the shell's own policy, so
-#                this row checks the token rule, not the editor's images.
+#                visual editor's frame as the main process sees it: srcdoc,
+#                allow-scripts, registered for the draft its leftover files
+#                load from.
 #   sandbox      the frame's sandbox attribute, as each surface sets it.
 tokenFrames:
   - id: preview
@@ -25,11 +29,22 @@ tokenFrames:
     load: srcdoc
     token: false
   - id: html-viewer
+    register: true
     sandbox: allow-scripts allow-popups allow-forms allow-modals
     load: src
     token: true
+  - id: unregistered-viewer
+    sandbox: allow-scripts allow-popups allow-forms allow-modals
+    load: src
+    token: false
   - id: visual-editor
+    register: true
     sandbox: allow-scripts
     load: srcdoc
     base: true
     token: true
+  - id: unregistered-srcdoc
+    sandbox: allow-scripts
+    load: srcdoc
+    base: true
+    token: false

@@ -57,8 +57,8 @@ describe('ConnectIntroBubble (via ChatView)', () => {
     expect(getForm(TASK_ID)).toEqual(SPEC);
 
     // With the form open there is nothing to re-open: the card goes inert.
-    expect(screen.queryByRole('button', { name: /re-open the form/ })).not.toBeInTheDocument();
-    expect(screen.getByText(/Fill out the form on the side panel/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /re-open the form/, hidden: true })).not.toBeInTheDocument();
+    expect(screen.getByText('Fill out the form to connect')).toBeInTheDocument();
   });
 
   it.each([['Enter', '{Enter}'], ['Space', ' ']])('re-opens the form from the keyboard with %s', async (_, key) => {
@@ -73,8 +73,8 @@ describe('ConnectIntroBubble (via ChatView)', () => {
   it('is not interactive when no form spec was cached', () => {
     render(<ChatView task={taskWith([intro()])} />);
     expect(screen.getByText('Connect PostgreSQL')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /re-open the form/ })).not.toBeInTheDocument();
-    expect(screen.getByText(/Fill out the form on the side panel/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /re-open the form/, hidden: true })).not.toBeInTheDocument();
+    expect(screen.getByText('Fill out the form to connect')).toBeInTheDocument();
   });
 
   it('has no Cancel or Disconnect outside modify mode', () => {
