@@ -7,6 +7,7 @@ import { typedKeys } from './terminal-typing';
 import { type StopConnection, type StopPromptContext, type StopPromptResult, typeStopPrompt, validStopSessionId } from './agent-stop';
 import type { ResumeDispatch } from './resume-nonterminal';
 import { type FactoryLauncher, TYPING_CLOCK, type TypingTerminal } from './launcher';
+import { HELD_GO_HOOK_WAIT_MS } from './plan-restart';
 import { isRecord, readRecentPrompts, recentPromptsOf, type TypingTurns } from './tray-send';
 
 const STALE: ContinueResult = { ok: false, reason: 'stale' };
@@ -126,6 +127,10 @@ export function createAgentResume(deps: ResumeDependencies) {
   let offer: { connection: StopConnection; preview: ResumePreview } | null = null;
   let previewRequest = 0;
   const active = new Set<string>();
+  /* How many times the user stopped every agent. A Resume that began before
+     the latest one types nothing, since its agent isn't running a turn that
+     the stop could end. */
+  let stopAlls = 0;
   /* An Enter may have landed even when the receipt was lost. A repeat click
      can reconcile it but never sends the same prompt twice. */
   const submitted = new Map<string, PendingReceipt>();
@@ -178,8 +183,8 @@ export function createAgentResume(deps: ResumeDependencies) {
     return readResumeSignal(deps.fetch, connection, id, typing);
   }
 
-  function waitForReady(connection: StopConnection, point: Submission): Promise<ResumeSignal | null> {
-    return waitForHookReady({ fetch: deps.fetch, now, sleep }, connection, point);
+  function waitForReady(connection: StopConnection, point: Submission, waitMs: number): Promise<ResumeSignal | null> {
+    return waitForHookReady({ fetch: deps.fetch, now, sleep }, connection, point, waitMs);
   }
 
   /* Types `text` as the user's prompt into launch `launchSeq` of the agent
@@ -307,12 +312,16 @@ export function createAgentResume(deps: ResumeDependencies) {
     return result.draft && !result.unclear ? 'unsent_text' : 'terminal_busy';
   }
 
-  async function deliver(connection: StopConnection, target: ResumeTarget, preview: ResumePreview, edits: readonly ResumeEdit[], coordinatorPrompt?: string): Promise<ContinueResult> {
+  /* `connection` stops being current once the user stops every agent, so
+     nothing starts or types after it. `receipts` doesn't, so a prompt whose
+     Enter landed before the stop still gets its receipt. */
+  async function deliver(connection: StopConnection, receipts: StopConnection, target: ResumeTarget, preview: ResumePreview, edits: readonly ResumeEdit[], coordinatorPrompt?: string): Promise<ContinueResult> {
     const id = target.session_id;
     const key = JSON.stringify([connection.storeKey, id]);
     let uncertain = false;
     let point: Submission = { sessionId: id, launchSeq: target.launch_seq, turnSeq: target.turn_seq };
     const before = await signal(connection, id);
+    if (!connection.current()) return UNAVAILABLE;
     if (!before || before.launch_seq !== target.launch_seq || before.turn_seq !== target.turn_seq) return STALE;
     if (target.state === 'done' || target.replacement) {
       const startLine = target.note ? undefined : edits.find(edit => edit.session_id === id)?.markdown;
@@ -322,17 +331,18 @@ export function createAgentResume(deps: ResumeDependencies) {
           || !await deps.stopPrevious(target, target.harness, connection.current) || !connection.current()) return UNAVAILABLE;
       }
       if (target.replacement && !await missing(connection, target)) return STALE;
-      const fresh = await deps.launchContinuation(connection, target, preview, startLine);
+      const fresh = await deps.launchContinuation(receipts, target, preview, startLine);
       if (!fresh) return UNAVAILABLE;
       if ('ok' in fresh) return fresh;
       point = fresh;
     } else if (target.harness === 'codex_engine' || target.harness === 'anton') {
-      const accepted = await deps.deliverNonterminal(connection, target);
+      const accepted = await deps.deliverNonterminal(receipts, target);
       if (!accepted) return UNAVAILABLE;
       uncertain = accepted.uncertain === true;
       point = { ...point, nativeTurnId: accepted.nativeTurnId };
     } else {
       const harness = target.harness;
+      let hookWaitMs = SIGNAL_WAIT_MS;
       let process = deps.launcher.resumeProcess(id);
       if (process && (process.resumeSeq !== target.launch_seq || (process.info.harness ?? 'claude_code') !== harness)) return STALE;
       if (!process?.info.running) {
@@ -340,8 +350,18 @@ export function createAgentResume(deps: ResumeDependencies) {
         const result = await deps.launcher.relaunch(id, {
           ...(target.launch_mode === 'mindshub' && { hostedProjectId: target.project_id }),
           seq: target.launch_seq, intent: 'resume', harness: target.harness, announce: false, confirmationCurrent: connection.current,
+          /* The agent stays Stopped until the prompt below starts its turn,
+             so the read under the turn lock still finds the target the user
+             reviewed. A Codex tab gets no prompt after a relaunch. */
+          ...(harness === 'claude_code' && { promptFollows: true }),
         });
         if (!result.ok && !(harness === 'codex_tab' && result.reason === 'exited')) return result.reason === 'stale_launch' ? STALE : UNAVAILABLE;
+        /* The launch takes the go of a plan the user approved, which
+           plan-restart.ts types. That line sets the agent to work, so this
+           Resume types nothing beside it. */
+        if (result.ok && result.heldGo) return manual(id);
+        /* The new process reopens the whole conversation before its first hook. */
+        hookWaitMs = HELD_GO_HOOK_WAIT_MS;
         process = deps.launcher.resumeProcess(id);
         if (harness === 'codex_tab') {
           /* A refusal can beat registration or arrive just after it. Show
@@ -359,7 +379,8 @@ export function createAgentResume(deps: ResumeDependencies) {
       const terminal = deps.launcher.typingTerminal(id, connection.current);
       if (!terminal) return manual(id);
       const mark = terminal.inputMark();
-      const ready = await waitForReady(connection, point);
+      const ready = await waitForReady(connection, point, hookWaitMs);
+      if (!ready && terminal.typedSince(mark)) return held(id, 'terminal_busy');
       if (!ready || (!target.conversation_empty && ready.harness_session_id !== target.harness_session_id)) return manual(id);
       if (harness === 'claude_code') await waitOutLastKey(connection, terminal, mark);
       const slot = { afterEnter: false, entered: false };
@@ -386,7 +407,7 @@ export function createAgentResume(deps: ResumeDependencies) {
     }
     const pending: PendingReceipt = { sourceLaunch: target.launch_seq, sourceTurn: target.turn_seq, point, uncertain, coordinatorPrompt };
     submitted.set(key, pending);
-    const receipt = acknowledge(connection, key, pending);
+    const receipt = acknowledge(receipts, key, pending);
     // Direct Send owns the draft. Once Enter landed, it can clear the box
     // while the original submission continues reconciling its receipt.
     return coordinatorPrompt !== undefined ? OK : receipt;
@@ -396,6 +417,13 @@ export function createAgentResume(deps: ResumeDependencies) {
     const entry = offer;
     if (!entry?.connection.current() || entry.preview.agent.session_id !== id || entry.preview.revision !== revision) return STALE;
     const { connection, preview } = entry;
+    const begun = stopAlls;
+    const untilStopAll: StopConnection = { ...connection, current: () => stopAlls === begun && connection.current() };
+    /* A Resume that Stop all cut off before its prompt went out has nothing
+       to show in a terminal. The box reads the still Stopped agent again. */
+    const settled = (key: string, result: ContinueResult): ContinueResult =>
+      !result.ok && stopAlls !== begun && !submitted.has(key) && (result.reason === 'open_terminal' || result.reason === 'unavailable')
+        ? STALE : result;
     if (coordinatorPrompt !== undefined && (textRefusal(coordinatorPrompt) || typedKeys(coordinatorPrompt) !== coordinatorPrompt
       || preview.agent.flow_agent !== 'coordinator' || preview.agent.state !== 'stopped' || preview.agent.replacement || preview.coordinator
       || (preview.agent.harness !== 'claude_code' && preview.agent.harness !== 'codex_tab') || edits.length)) return STALE;
@@ -448,9 +476,9 @@ export function createAgentResume(deps: ResumeDependencies) {
       if (!connection.current() || !isResumePreview(confirmed, id) || confirmed.coordinator?.session_id !== preview.coordinator?.session_id) return STALE;
       let actual = replace ? { ...confirmed, agent: { ...confirmed.agent, replacement: true } } : confirmed;
       if (actual.coordinator) {
-        const coordinator = await deliver(connection, actual.coordinator, actual, edits);
+        const key = JSON.stringify([connection.storeKey, actual.coordinator.session_id]);
+        const coordinator = settled(key, await deliver(untilStopAll, connection, actual.coordinator, actual, edits));
         if (!coordinator.ok) {
-          const key = JSON.stringify([connection.storeKey, actual.coordinator.session_id]);
           const pending = submitted.get(key);
           if (pending) pendingCoordinators.set(workerKey, { key, pending });
           return coordinator;
@@ -462,7 +490,7 @@ export function createAgentResume(deps: ResumeDependencies) {
         })) return STALE;
         actual = replace ? { ...current, agent: { ...current.agent, replacement: true } } : current;
       }
-      const result = await deliver(connection, actual.agent, actual, edits, coordinatorPrompt);
+      const result = settled(workerKey, await deliver(untilStopAll, connection, actual.agent, actual, edits, coordinatorPrompt));
       if (result.ok && offer === entry) offer = null;
       return result;
     } catch { return UNAVAILABLE; }
@@ -511,5 +539,10 @@ export function createAgentResume(deps: ResumeDependencies) {
     } catch { return { kind: 'failed' }; }
   }
 
-  return { previewStoppedAgent, continueStoppedAgent, replaceCoordinator, typeWhenReady, reopenTarget };
+  /* The user stopped every agent. The sidecar stops the agents that run, and
+     an agent a Resume is starting still reads Stopped there, so that Resume
+     ends here. */
+  function cancelForStopAll(): void { stopAlls++; }
+
+  return { previewStoppedAgent, continueStoppedAgent, replaceCoordinator, typeWhenReady, reopenTarget, cancelForStopAll };
 }

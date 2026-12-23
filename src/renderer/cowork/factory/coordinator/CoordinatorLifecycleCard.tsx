@@ -136,9 +136,11 @@ export function CoordinatorLifecycleCard({ card, projectId, replaceReason, agent
   const note = card.note;
   const paused = usePausedAgent(card.session_id);
   /* The Terminal took nothing, so Open Terminal takes Leave it stopped's
-     place, and that goes in the ⋯ menu. */
+     place, and that goes in the ⋯ menu. Only a reconnect turns it off there:
+     another click clears the error, which brings it back beside Restart. */
   const held = error !== null && error !== 'failed';
-  const leave = { label: t(paused ? 'coordinator.leavePaused' : 'coordinator.leaveStopped'), disabled: inactive, onClick: () => { void act('cancel'); } };
+  const leave = { label: t(paused ? 'coordinator.leavePaused' : 'coordinator.leaveStopped'), disabled: inactive,
+    offReason: t('asks.reconnecting'), onClick: () => { void act('cancel'); } };
   return <section aria-labelledby={title} className="flex flex-col gap-1.5 rounded-card border border-solid border-line-2 bg-surface px-3.5 py-3">
     <span className="text-[11px] font-semibold text-ink-3">{restart ? t(paused ? 'coordinator.afterPaused' : 'coordinator.afterStopped') : replaceReasonText(t, replaceReason)}</span>
     <h3 id={title} className="m-0 text-[13.5px] font-semibold text-ink">{t(restart ? 'coordinator.restartTitle' : 'coordinator.replaceTitle')}</h3>
@@ -161,7 +163,7 @@ export function CoordinatorLifecycleCard({ card, projectId, replaceReason, agent
         <Button type="button" size="sm" variant="primary" disabled={inactive} onClick={() => { void act('restart'); }}>{t('userTerminal.restart')}</Button>
         {held ? <OpenHeldTerminal sessionId={card.session_id} />
           : <Button type="button" size="sm" disabled={leave.disabled} onClick={leave.onClick}>{leave.label}</Button>}
-        <MoreMenu items={[held && leave, { label: t('coordinator.openNote'), disabled: !note || !onOpenPage, offReason: note ? undefined : t('coordinator.noNote'),
+        <MoreMenu items={[held && leave, onOpenPage && { label: t('coordinator.openNote'), disabled: !note, offReason: t('coordinator.noNote'),
           onClick: () => openCoordinatorNote(onOpenPage, note, projectId, agents('resumeNote.note')) }]} />
       </>}
       {!restart && card.stage === 'offer' && <>

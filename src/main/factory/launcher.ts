@@ -687,7 +687,12 @@ export interface FactoryLauncher {
 
 /* A confirmed note may open only the Codex terminal this attempt spawned,
    even when its process exited before the registration write finished. */
-type HostedRelaunchResult = ResumeResult & { readonly codexLaunchSeq?: number };
+type HostedRelaunchResult = ResumeResult & {
+  readonly codexLaunchSeq?: number;
+  /* Set for a Resume whose prompt would follow (RelaunchOptions.promptFollows):
+     the launch takes the go of an approved plan, whose line `heldPlanGo` types. */
+  readonly heldGo?: boolean;
+};
 
 export interface RelaunchOptions {
   /** Project profile of a previous Claude · MindsHub launch. */
@@ -696,6 +701,9 @@ export interface RelaunchOptions {
      the window still owns the connection it confirmed with. */
   readonly confirmationCurrent?: () => boolean;
   readonly launchMode?: 'own_login' | 'mindshub';
+  /* A confirmed Resume types its prompt once the process is ready
+     (RelaunchRequest.prompt_follows). Absent on a relaunch that types none. */
+  readonly promptFollows?: boolean;
   /* `restore` after Cowork closed, `resume` after the process exited alone,
      `reopen` after End agent, `start_again` after a Codex tab's trust step
      or a Claude Code tab's folder-trust prompt. */
@@ -3316,6 +3324,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         ...(setup && { first_run_setup: true }),
         ...(options.launchMode && { launch_mode: options.launchMode }),
         ...(shellEffortOverride && { shell_effort_override: shellEffortOverride }),
+        ...(options.promptFollows && { prompt_follows: true }),
       }, seq).then(result => (result.ok ? { ...result, send: undefined } : result)));
     let seq = options.seq;
     let relaunched = await ask(seq);
@@ -3625,6 +3634,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       mindsHubNotices.delete(sessionId);
       if (answer.held_plan_go) {
         deps.heldPlanGo?.({ sessionId, launchSeq: answer.launch_seq, go: answer.held_plan_go });
+        if (options.promptFollows) return { ok: true, heldGo: true };
       }
       return { ok: true };
     } catch (error) {

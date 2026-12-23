@@ -251,6 +251,7 @@ import {
   MODEL_ID_PATTERN,
   OTLP_PATH,
   PERMISSION_MODE_FLAGS, PLAN_RESTART_UNAVAILABLE, AUTO_DECLINED, HELD_PLAN_GO_MODES, START_DRAFT_SIGN_OFF_REFUSALS,
+  FINDINGS_WRITE_REFUSAL,
   PLUGIN_SKILL_NAME_PATTERN,
   PLUGIN_SKILLS_MAX,
   PLUGIN_SKILL_FILES_MAX,
@@ -675,10 +676,10 @@ describe('the factory contract with the sidecar', () => {
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("matches the paired sidecar's codes that refuse Start work's Sign off", () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
       'import json',
-      'from cowork.factory.contract import START_DRAFT_SIGN_OFF_REFUSALS',
-      'print(json.dumps(sorted(START_DRAFT_SIGN_OFF_REFUSALS)))',
+      'from cowork.factory.contract import START_DRAFT_SIGN_OFF_REFUSALS, FINDINGS_WRITE_REFUSAL_STATUS, FINDINGS_WRITE_REFUSAL_DETAIL',
+      'print(json.dumps([sorted(START_DRAFT_SIGN_OFF_REFUSALS), dict(status=FINDINGS_WRITE_REFUSAL_STATUS, detail=FINDINGS_WRITE_REFUSAL_DETAIL)]))',
     ].join('\n')], { encoding: 'utf8' });
-    expect(JSON.parse(output)).toEqual([...START_DRAFT_SIGN_OFF_REFUSALS].sort());
+    expect(JSON.parse(output)).toEqual([[...START_DRAFT_SIGN_OFF_REFUSALS].sort(), FINDINGS_WRITE_REFUSAL]);
   }, 30_000);
 
   it("keeps a Start's page only while its text holds the page's library: address", () => {
@@ -1657,7 +1658,7 @@ describe('the factory launch contract with the sidecar', () => {
       ...tab, session_id: '5d1e7a2b-3c4d-4e5f-8a6b-7c8d9e0f1a2b', name: 'build-13', harness: 'codex_tab', harness_session_id: codexId,
     } satisfies RestorableTab;
     const list = { tabs: [tab, coordinator, codexTab] } satisfies RestorableTabs;
-    const request = { intent: 'resume', skill_paging: true, launch_mode: 'own_login', harness_version: '2.1.336', telemetry: 'cowork', shell_effort_override: 'high', first_run_setup: true } satisfies RelaunchRequest;
+    const request = { intent: 'resume', skill_paging: true, launch_mode: 'own_login', harness_version: '2.1.336', telemetry: 'cowork', shell_effort_override: 'high', first_run_setup: true, prompt_follows: true } satisfies RelaunchRequest;
     const bare = { intent: 'restore', harness_version: null, telemetry: 'user_exporter' } satisfies RelaunchRequest;
     const hostedRestore = { ...bare, launch_mode: 'mindshub' } satisfies RelaunchRequest;
     const shared = {
@@ -1711,6 +1712,7 @@ describe('the factory launch contract with the sidecar', () => {
       '    assert set(body) == set(model.model_fields), (model.__name__, tuple(body), tuple(model.model_fields))',
       'assert not RelaunchRequest.model_validate(bare).skill_paging',
       'assert RelaunchRequest.model_validate(request).skill_paging',
+      'assert not RelaunchRequest.model_validate(bare).prompt_follows',
       'assert RelaunchRequest.model_validate(hosted_restore).launch_mode == "mindshub"',
       'relaunch = TypeAdapter(RelaunchAnswer)',
       'dumps = []',

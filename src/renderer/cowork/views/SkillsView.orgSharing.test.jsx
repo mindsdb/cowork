@@ -349,7 +349,7 @@ describe('SkillsView with sharing in MindsHub mode', () => {
     expect(api.setSkillEnabledForMe).not.toHaveBeenCalled();
     expect(within(row).getByRole('switch', { name: 'Turn on: Anton can use this skill' })).toBeInTheDocument();
     // The row stays a row: the switch never opens the skill.
-    expect(screen.queryByTestId('skill-detail-header')).toBeNull();
+    expect(screen.queryByTestId('skill-properties')).toBeNull();
   });
 
   it("doesn't say the team and everyone sections are applied to every task", async () => {
@@ -389,10 +389,6 @@ describe('SkillsView with sharing in MindsHub mode', () => {
     expect(within(row('forecast-review')).getByText('Shared by ana@acme.com')).toBeInTheDocument();
     expect(tag('brand-voice')).toHaveTextContent('Everyone at Acme');
     expect(within(row('weekly-report')).queryByText(/Shared by/)).toBeNull();
-
-    // Beside the skill's name, as on a project, not in the badges under it.
-    // Its tag was its only badge, so no badge row is left under it.
-    expect(within(row('weekly-report')).queryByTestId('skill-badges')).toBeNull();
 
     await user.hover(tag('weekly-report'));
     expect(await screen.findByText('Shared with Platform')).toBeInTheDocument();
@@ -597,11 +593,10 @@ describe('SkillsView with sharing in MindsHub mode', () => {
       await renderPage([mine]);
       await user.click(screen.getByText('weekly-report'));
 
-      const header = screen.getByTestId('skill-detail-header');
-      expect(within(header).getByRole('heading', { level: 1, name: 'weekly-report' })).toBeInTheDocument();
+      const header = screen.getByRole('heading', { level: 1, name: 'weekly-report' }).closest('header');
       expect(within(header).getByText('Mine.')).toBeInTheDocument();
-      // The audience is said once, in the properties, not as a header badge.
-      expect(within(header).queryByText(/Platform/)).toBeNull();
+      // The audience is said once, in the properties.
+      expect(within(header).getAllByText(/Platform/)).toHaveLength(1);
       const actions = within(header).getByRole('group', { name: 'Skill actions' });
       expect(within(actions).getByRole('button', { name: 'Shared' })).toBeInTheDocument();
       expect(within(actions).getByRole('button', { name: 'Edit weekly-report' })).toBeInTheDocument();
@@ -676,14 +671,14 @@ describe('SkillsView with sharing in MindsHub mode', () => {
       expect(screen.getByTestId('skill-meta-always-on')).toHaveTextContent('Always on');
     });
 
-    it('renders the instructions as markdown with no card, and says when there are none', async () => {
+    it('renders the instructions as markdown to copy, and says when there are none', async () => {
       const user = userEvent.setup();
       await renderPage([{ ...mine, declarative: '## Steps\n\n1. Gather the numbers' }, { ...yours, declarative: '' }]);
       await user.click(screen.getByText('weekly-report'));
       expect(screen.getByRole('heading', { level: 2, name: 'Instructions' })).toBeInTheDocument();
-      const body = screen.getByTestId('skill-instructions');
+      const body = screen.getByTestId('prompt-text');
       expect(within(body).getByRole('heading', { name: 'Steps' })).toBeInTheDocument();
-      expect(body.className).not.toMatch(/\bborder\b/);
+      expect(screen.getByRole('button', { name: 'Copy: Instructions' })).toBeInTheDocument();
 
       await user.click(screen.getByRole('button', { name: 'Skills' }));
       await user.click(screen.getByText('daily-notes'));

@@ -5,7 +5,8 @@
 // ActionBar draws one for its `overflow`. A row that isn't an ActionBar ends
 // with its own. An item is a Menu item or an ActionSpec: its shortcut shows at
 // the item's end, and while it is off, why (`offReason`) shows under its
-// label, whole. Nothing shows with no items.
+// label, whole. An item that can be off has to pass `offReason`, so a caller
+// says why or passes undefined on purpose. Nothing shows with no items.
 //
 //   <Button size="sm">Resolve</Button>
 //   <MoreMenu items={[onTakeBack && { label: 'Back to tray', onClick: onTakeBack }]} />
@@ -21,16 +22,18 @@ import { Icon, type IconSize } from './Icon';
 import Menu, { type MenuItem } from './Menu';
 
 export type MoreMenuSize = 'xs' | 'sm' | 'md';
-/** A Menu item that also takes what an ActionSpec has. */
-export interface MoreMenuItem extends MenuItem {
+interface MoreMenuItemBase extends Omit<MenuItem, 'disabled'> {
   tone?: 'default' | 'danger';
-  busy?: boolean;
   /** An `aria-keyshortcuts` value, e.g. "Meta+Enter". The owning surface handles the key. */
   shortcut?: string;
-  /** Why the action is off. */
-  offReason?: string;
   describedBy?: string;
 }
+/** An action that is never off. */
+interface AlwaysOn { disabled?: false; busy?: false; offReason?: undefined }
+/** An action that can be off, and why it is while it is. */
+interface CanBeOff { disabled?: boolean; busy?: boolean; offReason: string | undefined }
+/** A Menu item that also takes what an ActionSpec has. */
+export type MoreMenuItem = MoreMenuItemBase & (AlwaysOn | CanBeOff);
 /** Falsy entries are skipped so callers can write `cond && item`, and a list
  * inside the list joins it. */
 export type MoreMenuItems = readonly (MoreMenuItem | MoreMenuItems | false | null | undefined)[];

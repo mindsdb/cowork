@@ -18,7 +18,7 @@
    shows there as a link. `&file=long` gives the page a file name as long as
    a saved finding's, and `&context=unknown` gives its writer a context Cowork
    can't read, whose line carries Retry. versions-pages.ts
-   describes `?versions`, tray-pages.ts `?tray`, images-pages.ts
+   describes `?versions`, which `&panel=1` lists in the Versions panel alone, tray-pages.ts `?tray`, images-pages.ts
    `?scenario=images`, needs-word-pages.tsx `?scenario=needs-word` and
    `?scenario=question-card`, and editor-pages.ts `?editor` and `?proof`. An
    `?editor` page drops focus from a button a mouse clicks, as the app's shell
@@ -26,6 +26,7 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { LibraryPage } from '../../src/renderer/cowork/factory/library/LibraryPage';
+import { VersionsPanel } from '../../src/renderer/cowork/factory/library/VersionsPanel';
 import { changeLocale } from '../../src/renderer/lib/i18n';
 import { SUPPORTED_LOCALES } from '../../src/shared/i18n/locales';
 import { FactoryStartBox, type PageUpdateOpening } from '../../src/renderer/cowork/factory/start/FactoryStartBox';
@@ -207,6 +208,8 @@ function Harness() {
     const landed = clock?.landAfterOpening();
     if (landed) setState(landed);
   };
+  if (params.get('panel') === '1') return <VersionsPanel pageId={state.summary.page_id} headVersion={state.summary.head_version} connected={connected}
+    readOnlyReason={null} agent={null} writerSessionId={null} onCompare={() => {}} onRestored={() => {}} onFileRefused={() => {}} />;
   return <LibraryPage summary={state.summary} written={state.written} listed connected={connected} onList={() => {}} onLinkedPage={() => {}} onDisplayed={displayed}
     /* Mark unread shows enabled on a page the fixture marks read, as on the reader boards. */
     onMarkUnread={() => {}} markDisabled={false} markError={null} />;

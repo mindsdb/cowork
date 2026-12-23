@@ -1,4 +1,5 @@
 {
+  "actionBusy": "Aguarda o fim da última ação.",
   "search": {
     "label": "Pesquisar na Factory",
     "hint": "Pesquise itens de trabalho, agentes, páginas da Biblioteca e assuntos de mensagens.",
@@ -115,6 +116,7 @@
     "estimate": "{low} a {high} horas",
     "estimateOne": "{hours, plural, one {# hora} other {# horas}}",
     "noteLimit": "Use no máximo 4.000 caracteres.",
+    "noteFirst": "Escreva uma nota primeiro.",
     "openWorkItem": "Abrir item de trabalho",
     "invalidStartLine": "Edite a linha de início antes de iniciar este agente.",
     "ended": "{agent} terminou sem repassar o trabalho.",

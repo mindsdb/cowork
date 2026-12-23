@@ -955,8 +955,9 @@ for (const { popup, fixes, kept, below, picksWrap } of [
 
 /* The shared parts board's Button row: at most two buttons, then ⋯, on one
    line at one height, inside the row, at a narrow pane's width and at a
-   wide one's, also with the longer words of another language. */
-for (const layout of ['rows', 'cards'] as const) for (const width of [400, 860]) for (const language of ['en', 'de']) {
+   wide one's, also with the longer words of another language. At 300px, the
+   narrowest, the longest languages' primaries may end in an ellipsis. */
+for (const layout of ['rows', 'cards'] as const) for (const [width, languages] of [[300, ['es', 'it']], [400, ['en', 'de']], [860, ['en', 'de']]] as const) for (const language of languages) {
   test(`every ask's buttons keep one line and one height as ${layout} in a ${width}px pane, in ${language}`, async ({ page }) => {
     await page.addInitScript(lang => localStorage.setItem('cowork.language', lang), language);
     await open(page, `button-rows&layout=${layout}`, width);
@@ -982,13 +983,13 @@ for (const layout of ['rows', 'cards'] as const) for (const width of [400, 860])
           words.selectNodeContents(button);
           return words.getBoundingClientRect().height > button.getBoundingClientRect().height;
         }).map(button => button.textContent),
-        primaryWhole: [...line.querySelectorAll('.btn.primary')].every(button => button.scrollWidth <= button.clientWidth),
+        primaryWhole: [...line.querySelectorAll('.btn.primary, .btn.primary > .truncate')].every(words => words.scrollWidth <= words.clientWidth),
       };
     }));
     expect(rows.length).toBeGreaterThanOrEqual(9);
     for (const { name, answers, ...row } of rows) {
       expect.soft(answers, name!).toBeLessThanOrEqual(2);
-      expect.soft(row, name!).toEqual({ lines: 1, heights: [28], inside: true, wrapped: [], primaryWhole: true });
+      expect.soft(row, name!).toEqual({ lines: 1, heights: [28], inside: true, wrapped: [], primaryWhole: width === 300 ? expect.any(Boolean) : true });
     }
   });
 }

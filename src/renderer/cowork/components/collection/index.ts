@@ -19,6 +19,7 @@ export { useSelection, toggleId, selectedAmong, selectionState } from './useSele
 export type { Selection } from './useSelection';
 export { SelectionBar, SelectToggle } from './SelectionBar';
 export type { SelectionAction } from './SelectionBar';
+export { Facts, Fact } from './Facts';
 export { StatusDot } from './StatusDot';
 export type { StatusTone } from './StatusDot';
 export { CollectionState } from './CollectionState';

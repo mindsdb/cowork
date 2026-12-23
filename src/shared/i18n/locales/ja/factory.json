@@ -1,4 +1,5 @@
 {
+  "actionBusy": "前の操作が終わるまで待機します。",
   "search": {
     "label": "Factory を検索",
     "hint": "作業項目、エージェント、ライブラリのページ、メッセージの件名を検索します。",
@@ -179,6 +180,7 @@
     "estimate": "{low}～{high} 時間",
     "estimateOne": "{hours, plural, other {# 時間}}",
     "noteLimit": "4,000 文字以内で入力してください。",
+    "noteFirst": "先にメモを入力してください。",
     "openWorkItem": "作業項目を開く",
     "invalidStartLine": "このエージェントを開始する前に開始行を編集してください。",
     "ended": "{agent} は引き継ぎを行わずに終了しました。",

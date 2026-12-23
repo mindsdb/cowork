@@ -9,7 +9,6 @@
     "ariaLabel": "Revisar cambios",
     "closeAriaLabel": "Cerrar panel de revisión",
     "resizeAriaLabel": "Cambiar tamaño del panel de revisión",
-    "eyebrow": "Resultado de la tarea",
     "title": "Revisar cambios",
     "tabsAriaLabel": "Secciones de revisión",
     "tabs": {
@@ -28,7 +27,6 @@
       "description": "Los cambios en archivos se reunirán aquí mientras el agente trabaja."
     },
     "deliver": {
-      "heading": "Entregar esta tarea",
       "project": "Proyecto",
       "branch": "Rama",
       "openOriginalFolder": "Abrir carpeta original",
@@ -61,7 +59,6 @@
       "title": "Aplicar localmente",
       "tooltip": "Copiar los cambios revisados a las carpetas originales",
       "applied": "Aplicado",
-      "appliedNotice": "Estos cambios revisados se aplicaron a las carpetas de origen.",
       "nothingToApply": "Esta tarea ya trabaja en la carpeta seleccionada, así que no hay nada que aplicar."
     },
     "git": {
@@ -122,7 +119,6 @@
     "ariaLabel": "Archivos de la tarea",
     "closeAriaLabel": "Cerrar panel de archivos",
     "resizeAriaLabel": "Cambiar tamaño del panel de archivos",
-    "eyebrow": "Contexto de la tarea",
     "title": "Archivos",
     "folderMenuAriaLabel": "Carpeta del proyecto",
     "resourceAriaLabel": "Recurso: {name}",
@@ -158,7 +154,6 @@
   "previewPanel": {
     "ariaLabel": "Vista previa en vivo",
     "closeAriaLabel": "Cerrar vista previa",
-    "eyebrow": "Acción del proyecto",
     "title": "Vista previa",
     "reloadAriaLabel": "Recargar vista previa",
     "openInBrowserAriaLabel": "Abrir vista previa en el navegador",
@@ -535,12 +530,10 @@
       "description": "Permitir que los comandos accedan a cualquier sitio web sin preguntar."
     },
     "webSearch": {
-      "title": "Búsqueda web",
-      "description": "Deja que el agente de código busque en la web cuando sea útil."
+      "title": "Búsqueda web"
     },
     "folders": {
       "title": "Carpetas adicionales",
-      "description": "Deja que esta tarea trabaje en carpetas locales relacionadas.",
       "add": "Agregar carpeta",
       "removeAriaLabel": "Quitar la carpeta adicional {path}"
     },
@@ -686,7 +679,6 @@
       "edit": "Editar",
       "delete": "Eliminar",
       "projectCount": "{count, plural, one {# proyecto} other {# proyectos}}",
-      "available": "Disponible",
       "disabled": "Desactivada",
       "sourceFilter": "Fuente",
       "itemCount": "{count, plural, one {# elemento} other {# elementos}}",
@@ -694,9 +686,7 @@
       "sourceDetails": "Detalles de la fuente",
       "sourceUnavailable": "Fuente no disponible: ábrela para ver los detalles.",
       "noItemsMatch": "Ningún elemento coincide con esta búsqueda.",
-      "noSharedItems": "No se encontraron elementos compartidos.",
-      "personalDescription": "Habilidades personales disponibles en el modo Code",
-      "builtInDescription": "Habilidades de ingeniería mantenidas por MindsHub"
+      "noSharedItems": "No se encontraron elementos compartidos."
     },
     "errors": {
       "updateProjects": "No se pudieron actualizar las habilidades del proyecto.",
@@ -786,11 +776,6 @@
       "included": "{count} incluidas",
       "none": "No hay habilidades de Code disponibles"
     },
-    "footer": {
-      "selected": "{count} seleccionadas para este proyecto",
-      "maintained": "{count, plural, one {# habilidad mantenida incluida automáticamente} other {# habilidades mantenidas incluidas automáticamente}}",
-      "default": "Elige la guía que debe recibir cada tarea"
-    },
     "loadingEngineering": "Cargando habilidades de ingeniería…",
     "search": "Buscar habilidades de Code",
     "loading": "Cargando habilidades…",
@@ -803,10 +788,6 @@
     "title": "Conectores",
     "subtitle": "Conecta tus herramientas de desarrollo una vez y agrégalas a cualquier proyecto de Code.",
     "ariaLabel": "Conectores de Code",
-    "providers": {
-      "github": "Empieza desde issues, crea pull requests en borrador y sigue revisiones y checks.",
-      "linear": "Empieza desde issues de Linear y publica allí el progreso."
-    },
     "usage": {
       "none": "No lo usa ningún proyecto",
       "used": "Usado en {count, plural, one {# proyecto} other {# proyectos}}"
@@ -829,8 +810,7 @@
       "reconnect": "{count, plural, one {# cuenta · reconectar} other {# cuentas · reconectar}}",
       "connectedCount": "{count} conectadas",
       "notConnected": "Sin conectar",
-      "reconnectNeeded": "Requiere reconexión",
-      "connected": "Conectado"
+      "reconnectNeeded": "Requiere reconexión"
     },
     "connecting": "Conectando…",
     "addAccount": "Agregar cuenta",
@@ -906,7 +886,6 @@
       "status": "Estado"
     },
     "allTasks": "Todas las tareas",
-    "projectSubtitle": "Tareas de código de este proyecto.",
     "projectActions": "Acciones de {name}",
     "newTask": "Nueva tarea",
     "search": "Buscar tareas",
@@ -1138,7 +1117,6 @@
     "branchExists": "Esa rama ya existe. Elige un nombre nuevo para la rama de la tarea.",
     "remoteCheckFailed": "No se pudieron revisar las ramas remotas.",
     "retryApply": "{message} Aplica de nuevo para reintentar.",
-    "newTask": "Nueva tarea",
     "title": "Repositorios y carpetas",
     "remoteNotice": "Elige esta computadora para definir ramas de tarea e incluir cambios locales. La selección de recursos funciona en cualquier computadora.",
     "branchLabel": "Nueva rama para esta tarea",
@@ -1162,7 +1140,6 @@
     "refresh": "Actualizar",
     "localChanges": "Cambios locales",
     "committedTitle": "Iniciar desde el código confirmado",
-    "committedHint": "Deja los cambios locales en esta computadora.",
     "includeTitle": "Incluir mis cambios locales",
     "includeHint": "Cópialos en esta tarea. Conserva los originales.",
     "count": "{repositories, plural, one {# repositorio} other {# repositorios}} · {folders, plural, one {# carpeta} other {# carpetas}}",
@@ -1421,13 +1398,11 @@
     "removeAriaLabel": "Quitar la instrucción en cola {position}"
   },
   "mentionMenu": {
-    "ariaLabel": "Archivos de la tarea",
-    "label": "Archivos y carpetas de esta tarea"
+    "ariaLabel": "Archivos de la tarea"
   },
   "composerAddMenu": {
     "ariaLabel": "Agregar",
     "triggerAriaLabel": "Agregar al prompt",
-    "heading": "Agregar",
     "planMode": "Modo plan",
     "planUnavailable": "Disponible cuando termine el turno actual",
     "files": "Archivos y carpetas",

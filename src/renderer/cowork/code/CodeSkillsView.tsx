@@ -15,7 +15,6 @@ import {
   FilterChips,
   FilterMenu,
   FilterRow,
-  ItemActions,
   ListGroup,
   ListItem,
   ListNotice,
@@ -314,18 +313,15 @@ export function CodeSkillsView({ projects }: { projects: CodeProject[] }) {
       description={[item.description || item.path, item.kind === 'standard' ? t('skills.factoryOnly') : ''].filter(Boolean).join(' · ')}
       onActivate={() => setDetailItem(item)}
       activateLabel={t('skills.view.viewItem', { name: item.name })}
-      meta={<>
-        <span className="max-sm:hidden">{kindLabel(item, t)}</span>
-        {item.origin === 'team' ? (
-          <ItemActions>
-            <Button size="sm" variant="subtle" onClick={() => setProjectItem(item)}>
-              {item.enabled_project_ids.length ? t('skills.view.projectCount', { count: item.enabled_project_ids.length }) : t('skills.projects.title')}
-            </Button>
-          </ItemActions>
-        ) : <span>{item.enabled ? t('skills.view.available') : t('skills.view.disabled')}</span>}
-      </>}
+      // Available is the normal state, so it shows nothing.
+      state={item.origin !== 'team' && !item.enabled ? { tone: 'muted', label: t('skills.view.disabled') } : undefined}
+      context={kindLabel(item, t)}
       // Delete is its own flow beside Edit, not a button inside the editor.
-      actions={item.origin === 'personal'
+      actions={item.origin === 'team'
+        ? <Button size="sm" variant="subtle" onClick={() => setProjectItem(item)}>
+            {item.enabled_project_ids.length ? t('skills.view.projectCount', { count: item.enabled_project_ids.length }) : t('skills.projects.title')}
+          </Button>
+        : item.origin === 'personal'
         ? <OverflowMenu
             label={t('skills.view.moreActions', { name: item.name })}
             icon={Ico.more(14)}
@@ -425,10 +421,10 @@ export function CodeSkillsView({ projects }: { projects: CodeProject[] }) {
             </ListGroup>;
           })}
           {(filter === 'all' || filter === 'personal') && personal.length > 0 && (
-            <ListGroup title={groupTitle(t('skills.origin.personal'))} description={t('skills.view.personalDescription')} meta={personal.length}>{rows(personal)}</ListGroup>
+            <ListGroup title={groupTitle(t('skills.origin.personal'))} meta={personal.length}>{rows(personal)}</ListGroup>
           )}
           {(filter === 'all' || filter === 'built_in') && builtIn.length > 0 && (
-            <ListGroup title={groupTitle('MindsHub')} description={t('skills.view.builtInDescription')} meta={builtIn.length}>{rows(builtIn)}</ListGroup>
+            <ListGroup title={groupTitle('MindsHub')} meta={builtIn.length}>{rows(builtIn)}</ListGroup>
           )}
         </CollectionState>
       </div>

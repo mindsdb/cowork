@@ -286,6 +286,7 @@ function CommentCard({ drafts, placed, tray, actions, sends, cli, picking, onPic
   /* The card's two buttons are Resolve and, before it, Retry or Re-anchor. With both, Re-anchor goes in the ⋯ menu. */
   const unplaced = placementKey !== null && failedAttempt === placementKey;
   const reanchor = { label: t(choosing ? 'history.cancel' : 'margin.reanchor'), disabled: disabled || !onPick || thread.state !== 'orphaned',
+    offReason: tray.connected ? busy ? factory('actionBusy') : t('margin.reanchorWaits') : factory('asks.reconnecting'),
     onClick: () => onPick?.(choosing ? null : thread) };
 
   return <SendThreadCard sendId={id} passages={[{ note_id: id, anchor, note: null }]} writer="" reply={null}>

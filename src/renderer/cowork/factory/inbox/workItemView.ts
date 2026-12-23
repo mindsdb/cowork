@@ -9,7 +9,8 @@
  * blocks that agents added. WorkItemPage draws it.
  */
 import {
-  LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, isOneOf, type FlowAgent, type TraySendRow, type WorkItemComment, type WorkItemEvent,
+  LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, REPORT_WRITTEN_KIND, isOneOf,
+  type FlowAgent, type TraySendRow, type WorkItemComment, type WorkItemEvent,
 } from '../../../../shared/factory-contract';
 import { normalizeLineBreaks } from '../../components/markdown/markdownEditorText';
 import { isEndedCard, type FactoryAsk } from '../asks/types';
@@ -570,10 +571,25 @@ export function activityEntries(entry: Pick<InboxEntry, 'item' | 'agents' | 'ask
       ];
     }),
     ...past,
-    /* The shared document starts with the work item. Its writer names the latest contributing agent. */
-    ...findings.filter(page => page.page_id !== entry.item.findings_page_id || page.writer_session_id)
-      .map((page): ActivityEntry => ({ type: 'finding', key: 'finding:' + page.page_id, at: page.updated_at,
-        page, agent: pageAgent(page, agents) })),
+    ...findings.flatMap((page): ActivityEntry[] => {
+      // A personal or Linear edit changes updated_at but keeps the last contributing
+      // agent. Anchor their activity to their own report in the item's event history.
+      let at = page.updated_at;
+      if (page.page_id === entry.item.findings_page_id) {
+        if (!page.writer_session_id) return [];
+        let saved: string | undefined;
+        for (let index = history.events.length - 1; index >= 0; index--) {
+          const event = history.events[index];
+          if (event.kind === REPORT_WRITTEN_KIND && event.session_id === page.writer_session_id && event.data.page_id === page.page_id) {
+            saved = event.at;
+            break;
+          }
+        }
+        if (!saved) return [];
+        at = saved;
+      }
+      return [{ type: 'finding', key: 'finding:' + page.page_id, at, page, agent: pageAgent(page, agents) }];
+    }),
     ...description.map(({ version, blocks }): ActivityEntry => ({ type: 'description', key: 'description:' + version.version,
       at: version.created_at, version, added: blocks[0]?.quote ?? null, agent: versionAgent(version, agents) })),
     { type: 'created', key: 'created', at: entry.item.created_at, agent: creator },

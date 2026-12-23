@@ -3,7 +3,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { MoreMenu } from './MoreMenu';
+import { MoreMenu, type MoreMenuItem } from './MoreMenu';
 
 const open = () => userEvent.click(screen.getByRole('button', { name: 'More actions' }));
 
@@ -52,6 +52,14 @@ describe('MoreMenu', () => {
     expect(item).toHaveTextContent('Stop hereNo report written');
     await userEvent.click(item);
     expect(onClick).not.toHaveBeenCalled();
+  });
+
+  it('takes no item that can be off without a reason, or undefined in its place', () => {
+    /* @ts-expect-error An item that can be off names why. */
+    const silent: MoreMenuItem = { label: 'Clear', disabled: true };
+    const said: MoreMenuItem = { label: 'Clear', disabled: true, offReason: undefined };
+    render(<MoreMenu items={[silent, said]} />);
+    expect(screen.getByRole('button', { name: 'More actions' })).toBeVisible();
   });
 
   it('draws an ActionSpec’s danger tone in red', async () => {

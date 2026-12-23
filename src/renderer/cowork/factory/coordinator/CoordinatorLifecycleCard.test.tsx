@@ -7,7 +7,7 @@ import type { ReplaceReason } from '../asks/types';
 import { agent, snapshot } from '../inbox/inboxFixtures';
 import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
 import { CoordinatorLifecycleCard, restartCoordinator } from './CoordinatorLifecycleCard';
-import { pickMore } from '../asks/askRowsTesting';
+import { openMore, pickMore } from '../asks/askRowsTesting';
 
 const host = vi.hoisted(() => ({ coordinatorLifecycle: vi.fn(), replaceCoordinator: vi.fn(), continueStoppedAgent: vi.fn(),
   supportsHostedClaude: vi.fn(), readMemory: vi.fn(), preflight: vi.fn(), projectChecks: vi.fn(),
@@ -156,6 +156,20 @@ describe('Coordinator lifecycle cards', () => {
     expect(openFactoryAgentTerminal).toHaveBeenCalledExactlyOnceWith('old');
     await pickMore('Leave it stopped');
     await waitFor(() => expect(host.coordinatorLifecycle).toHaveBeenCalledWith(expect.objectContaining({ session_id: 'old', action: 'cancel' })));
+  });
+
+  it('says in the ⋯ menu that Leave it stopped waits for the window to reconnect', async () => {
+    host.continueStoppedAgent.mockResolvedValue({ ok: false, reason: 'unsent_text', session_id: 'old' });
+    const card = { ...replace, kind: 'coordinator_restart' as const, stopped_at: note.written_at, note };
+    const view = show(card);
+    fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
+    await screen.findByRole('button', { name: 'Open Terminal' });
+    view.rerender(<CoordinatorLifecycleCard card={card} projectId="auth" replaceReason={null} storeKey="store" agentName="coord-auth"
+      harness="claude_code" disabled onChanged={() => {}} />);
+    /* A window that opens no pages offers no Open its note. */
+    const items = (await openMore()).getAllByRole('menuitem');
+    expect(items.map(item => item.textContent)).toEqual(['Leave it stoppedReconnecting to Cowork…']);
+    expect(items[0]).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('a newer note invalidates the displayed edits', async () => {

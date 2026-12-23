@@ -7,7 +7,7 @@ import { factoryLaunch } from '../../../platform/host';
 import { FactoryAskCard, type AskCardProps } from './FactoryAskCard';
 import { FactoryAskCards } from './FactoryAskCards';
 import { AskCardsInFull } from './askCardsInFull';
-import { openDetails, pickMore } from './askRowsTesting';
+import { openDetails, openMore, pickMore } from './askRowsTesting';
 import type { FactoryAsk, KeptAsk } from './types';
 import { AskAnswerRefused } from './useFactoryAsks';
 import { agent, keptAsk, snapshot } from '../inbox/inboxFixtures';
@@ -255,6 +255,15 @@ describe('a kept card', () => {
     await pickMore('Dismiss');
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('kept-q', { decision: 'dismiss' });
     expect(answerKept).not.toHaveBeenCalled();
+  });
+
+  it('says in the ⋯ menu that Dismiss waits while another answer goes out', async () => {
+    answerKept.mockReturnValue(new Promise(() => {}));
+    card(keptAsk('kept-q'));
+    await userEvent.click(screen.getByRole('button', { name: 'Ask again' }));
+    const item = (await openMore()).getByRole('menuitem', { name: /^Dismiss/ });
+    expect(item).toHaveAttribute('aria-disabled', 'true');
+    expect(item).toHaveTextContent('DismissWaits for the last action to finish.');
   });
 
   it('reads Sent while its line waits, says why, and still offers Dismiss', () => {

@@ -23,7 +23,7 @@ const NO_CLOSE = () => {};
 
 /**
  * @param {{
- *   hint: import('react').ReactNode,
+ *   hint?: import('react').ReactNode,
  *   actions?: import('react').ReactNode,
  *   below?: import('react').ReactNode,
  *   footer?: import('react').ReactNode,
@@ -35,7 +35,7 @@ const NO_CLOSE = () => {};
  *   children?: import('react').ReactNode,
  * }} props
  */
-export function BrowserFrame({ hint, actions = null, below = null, footer = null, stageRef, onClose, floating = false, extraActions = null, dock = null, children }) {
+export function BrowserFrame({ hint = null, actions = null, below = null, footer = null, stageRef, onClose, floating = false, extraActions = null, dock = null, children }) {
   const close = dock ? (dock.collapsed ? NO_CLOSE : dock.onToggle) : onClose;
   const { t } = useTranslation('chat');
   useEffect(() => {
@@ -78,7 +78,7 @@ export function BrowserFrame({ hint, actions = null, below = null, footer = null
             <span className="browser-panel__icon">{Ico.globe(14)}</span>
             <div className="browser-panel__heading-text">
               <div className="browser-panel__title">{t('browser.title')}</div>
-              <div className="browser-panel__hint">{hint}</div>
+              {hint && <div className="browser-panel__hint">{hint}</div>}
             </div>
           </div>
           <div className="browser-panel__actions">

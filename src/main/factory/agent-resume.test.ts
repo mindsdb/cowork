@@ -34,6 +34,9 @@ function harness(agent = target('worker'), coordinator: ResumeTarget | null = nu
   const onReceipt = vi.fn<(id: string) => number>(() => 204);
   const signals = new Map<string, ResumeSignal>();
   const typingContext = vi.fn<(id: string) => Record<string, unknown>>(() => ({ asked_since_prompt: false, recent_prompts: [] }));
+  /* The agents a relaunch left waiting at their prompt, as the sidecar leaves
+     one whose relaunch says no prompt follows. It refuses to preview them. */
+  const idle = new Set<string>();
   const processes = new Map<string, { info: HostedAgentInfo; relaunched: boolean; resumeSeq: number }>();
   for (const who of [agent, coordinator]) {
     if (!who) continue;
@@ -62,10 +65,12 @@ function harness(agent = target('worker'), coordinator: ResumeTarget | null = nu
     if (suffix === 'confirm' && JSON.parse(String(init?.body)).revision !== preview.revision) return new Response(null, { status: 409 });
     if (suffix === '' && id === agent.session_id && agent.state === 'done'
       && !url.searchParams.has('missing_transcript') && url.searchParams.get('reopen') !== 'true') return new Response(null, { status: 409 });
-    return Response.json(preview);
+    if (suffix === '' && idle.has(id)) return Response.json({ detail: 'not_resumable' }, { status: 409 });
+    return Response.json(preview.coordinator && idle.has(preview.coordinator.session_id) ? { ...preview, coordinator: null } : preview);
   };
   const terminal = (id: string) => ({ id, inputMark: () => 0, typedSince: () => false, keyAgeMs: () => Infinity, running: () => true, write: vi.fn(async () => false) }) as unknown as TypingTerminal;
-  const relaunch = vi.fn<ResumeDependencies['launcher']['relaunch']>(async (id) => {
+  const relaunch = vi.fn<ResumeDependencies['launcher']['relaunch']>(async (id, options) => {
+    if (!options.promptFollows) idle.add(id);
     const prior = processes.get(id)!;
     processes.set(id, { ...prior, info: { ...prior.info, running: true, launchSeq: 13 }, relaunched: true, resumeSeq: 13 });
     signals.set(id, { ...signals.get(id)!, launch_seq: 13, turn_seq: 0 });
@@ -317,6 +322,154 @@ describe('explicit resume from a note', () => {
     expect(h.relaunch).toHaveBeenCalledOnce();
   });
 
+  /* The process of a Stopped agent is gone after Cowork restarted, so Resume
+     starts it again before it types. */
+  function afterRestart(agent = target('worker'), coordinator: ResumeTarget | null = null) {
+    const h = harness(agent, coordinator);
+    for (const [id, process] of h.processes) h.processes.set(id, { ...process, info: { ...process.info, running: false } });
+    return h;
+  }
+
+  it.each([
+    ['a worker', target('worker')],
+    ['a worker without a note', target('worker', { note: null, input: 'continue' })],
+    ['an Interrupted worker', target('worker', { state: 'interrupted', note: null, input: 'continue' })],
+    ['a coordinator', target('worker', { flow_agent: 'coordinator', work_item_id: null })],
+  ])('starts the process of %s again after a restart, says its prompt follows, then types it once', async (_, agent) => {
+    const h = afterRestart(agent);
+    await h.previewStoppedAgent('worker');
+    expect(await Promise.all([h.click(), h.click()])).toEqual([{ ok: true }, { ok: false, reason: 'stale' }]);
+    expect(h.relaunch).toHaveBeenCalledExactlyOnceWith('worker', expect.objectContaining({ intent: 'resume', promptFollows: true }));
+    expect(h.events.filter(event => event.startsWith('Enter'))).toEqual(['Enter worker: ' + agent.input]);
+    expect(h.receipts).toEqual([{ launch_seq: 13, turn_seq: 1 }]);
+  });
+
+  it('starts a stopped coordinator and then its worker again after a restart, and types into each', async () => {
+    const h = afterRestart(target('worker'), target('coord', { flow_agent: 'coordinator' }));
+    await h.previewStoppedAgent('worker');
+    expect(await h.click()).toEqual({ ok: true });
+    expect(h.events.filter(event => event.startsWith('Enter') || event.endsWith('receipt'))).toEqual([
+      'Enter coord: Continue from your resume card.', 'POST coord/receipt',
+      'Enter worker: Continue from your resume card.', 'POST worker/receipt',
+    ]);
+  });
+
+  it('types nothing after a restart once the user typed in the Terminal, says why, and lets the next click go on', async () => {
+    const h = afterRestart();
+    let keys = false;
+    const typing = h.deps.launcher.typingTerminal;
+    vi.spyOn(h.deps.launcher, 'typingTerminal').mockImplementation((id, current) => {
+      const terminal = typing(id, current);
+      return terminal && { ...terminal, typedSince: () => keys };
+    });
+    h.signals.set('worker', { ...h.signals.get('worker')!, hook_ready: false });
+    vi.mocked(h.deps.sleep!).mockImplementationOnce(async () => {
+      keys = true;
+      h.signals.set('worker', { ...h.signals.get('worker')!, hook_ready: true });
+    });
+    await h.previewStoppedAgent('worker');
+    expect(await h.click()).toEqual({ ok: false, reason: 'terminal_busy', session_id: 'worker' });
+    expect(typeStopPrompt).not.toHaveBeenCalled();
+    expect(h.receipts).toEqual([]);
+    /* The box stays open on the agent, which is still Stopped, and reads its
+       note again. The process now runs, so the next click only types. */
+    keys = false;
+    expect(await h.previewStoppedAgent('worker')).toMatchObject({ agent: { state: 'stopped', launch_seq: 13 } });
+    expect(await h.click()).toEqual({ ok: true });
+    expect(h.relaunch).toHaveBeenCalledOnce();
+    expect(h.events.filter(event => event.startsWith('Enter'))).toHaveLength(1);
+  });
+
+  /* The worker's process starts, and its first hook reports ready after `readyAfterMs`. */
+  function slowStart(readyAfterMs: number, onSleep: () => void = () => {}) {
+    const h = afterRestart();
+    let slept = 0;
+    const start = h.relaunch.getMockImplementation()!;
+    h.relaunch.mockImplementation(async (id, options) => {
+      const result = await start(id, options);
+      h.signals.set(id, { ...h.signals.get(id)!, hook_ready: false });
+      return result;
+    });
+    const sleep = vi.mocked(h.deps.sleep!).getMockImplementation()!;
+    vi.mocked(h.deps.sleep!).mockImplementation(async ms => {
+      await sleep(ms);
+      slept += ms;
+      onSleep();
+      if (slept >= readyAfterMs) h.signals.set('worker', { ...h.signals.get('worker')!, hook_ready: true });
+    });
+    return h;
+  }
+
+  it('waits past 20 seconds for the first hook of a process it started, as a long conversation reopens', async () => {
+    const h = slowStart(45_000);
+    await h.previewStoppedAgent('worker');
+    expect(await h.click()).toEqual({ ok: true });
+    expect(h.events.filter(event => event.startsWith('Enter'))).toHaveLength(1);
+  });
+
+  it('opens the Terminal when the process it started reports no hook in a minute', async () => {
+    const h = slowStart(Infinity);
+    await h.previewStoppedAgent('worker');
+    expect(await h.click()).toEqual({ ok: false, reason: 'open_terminal', session_id: 'worker' });
+    expect(typeStopPrompt).not.toHaveBeenCalled();
+  });
+
+  it('says the user typed in the Terminal when no hook came either', async () => {
+    const h = slowStart(Infinity);
+    const typing = h.deps.launcher.typingTerminal;
+    vi.spyOn(h.deps.launcher, 'typingTerminal').mockImplementation((id, current) => {
+      const terminal = typing(id, current);
+      return terminal && { ...terminal, typedSince: () => true };
+    });
+    await h.previewStoppedAgent('worker');
+    expect(await h.click()).toEqual({ ok: false, reason: 'terminal_busy', session_id: 'worker' });
+  });
+
+  it("leaves the typing to an approved plan's line when the launch takes its go", async () => {
+    const h = afterRestart();
+    const start = h.relaunch.getMockImplementation()!;
+    h.relaunch.mockImplementation(async (id, options) => ({ ...await start(id, options), ok: true as const, heldGo: true }));
+    await h.previewStoppedAgent('worker');
+    expect(await h.click()).toEqual({ ok: false, reason: 'open_terminal', session_id: 'worker' });
+    expect(typeStopPrompt).not.toHaveBeenCalled();
+    expect(h.receipts).toEqual([]);
+  });
+
+  it('types nothing once the user stopped every agent while the process started, and lets the next click go on', async () => {
+    let stop: (() => void) | null = null;
+    const h = slowStart(1_000, () => { stop?.(); stop = null; });
+    stop = h.cancelForStopAll;
+    await h.previewStoppedAgent('worker');
+    expect(await h.click()).toEqual({ ok: false, reason: 'stale' });
+    expect(typeStopPrompt).not.toHaveBeenCalled();
+    h.signals.set('worker', { ...h.signals.get('worker')!, hook_ready: true });
+    expect(await h.previewStoppedAgent('worker')).toMatchObject({ agent: { state: 'stopped' } });
+    expect(await h.click()).toEqual({ ok: true });
+    expect(h.relaunch).toHaveBeenCalledOnce();
+  });
+
+  it('starts neither agent once the user stopped every agent during the confirmation', async () => {
+    const h = afterRestart(target('worker'), target('coord', { flow_agent: 'coordinator' }));
+    await h.previewStoppedAgent('worker');
+    const click = h.click();
+    h.cancelForStopAll();
+    expect(await click).toEqual({ ok: false, reason: 'stale' });
+    expect(h.relaunch).not.toHaveBeenCalled();
+  });
+
+  it('still records the receipt of a prompt that went out before the user stopped every agent', async () => {
+    const h = afterRestart();
+    const type = vi.mocked(typeStopPrompt).getMockImplementation()!;
+    vi.mocked(typeStopPrompt).mockImplementationOnce(async (...args) => {
+      const result = await type(...args);
+      h.cancelForStopAll();
+      return result;
+    });
+    await h.previewStoppedAgent('worker');
+    expect(await h.click()).toEqual({ ok: true });
+    expect(h.receipts).toHaveLength(1);
+  });
+
   it('opens a relaunched Codex terminal for manual continuation without inserting text', async () => {
     const h = harness(target('worker', { harness: 'codex_tab' }));
     const proc = h.processes.get('worker')!;
@@ -339,6 +492,7 @@ describe('explicit resume from a note', () => {
     await h.previewStoppedAgent('worker');
     expect(await h.click()).toEqual({ ok: false, reason: 'open_terminal', session_id: 'worker' });
     expect(h.relaunch).toHaveBeenCalledExactlyOnceWith('worker', expect.objectContaining({ seq: 12, intent: 'resume' }));
+    expect(h.relaunch.mock.calls[0]![1]).not.toHaveProperty('promptFollows');
     expect(typeStopPrompt).not.toHaveBeenCalled();
   });
 

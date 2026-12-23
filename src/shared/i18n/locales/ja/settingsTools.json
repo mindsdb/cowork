@@ -96,7 +96,6 @@
     "unavailable": "利用不可",
     "codeModeTitle": "コードモード",
     "enableCodeMode": "コードモードを有効にする",
-    "enabledSubtitle": "このコンピュータでコードを利用できます。",
     "disabledSubtitle": "このコンピュータ上で、エージェントと一緒にコードのビルド、テスト、レビューを行えます。",
     "groupTitle": "コーディングエージェント",
     "agentTitle": "エージェント",

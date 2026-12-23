@@ -1,6 +1,8 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { axeViolations } from './helpers/axe';
+import { buttonRow } from './helpers/button-row';
 import { workItemUuid } from '../src/renderer/cowork/factory/inbox/inboxFixtures';
+import { SUPPORTED_LOCALES } from '../src/shared/i18n/locales';
 import { QUEUE_ITEMS } from './factory-parts/queueFixture';
 
 /* Factory's shared parts at the boards' sizes, and the pane bar's search
@@ -745,10 +747,64 @@ test.describe("a Claude Code agent's own plan and question", () => {
       const words = row.locator('.factory-ask__next-picks-text');
       await expect(words).toHaveCSS('text-overflow', 'ellipsis');
       const fits = (element: Element) => element.scrollWidth <= element.clientWidth;
-      expect(await row.getByRole('button', { name: /^Start build/ }).evaluate(fits)).toBe(true);
+      expect(await row.getByRole('button', { name: /^Start build/ }).locator('> span').evaluate(fits)).toBe(true);
       if (whole) expect(await words.evaluate(fits)).toBe(true);
     });
   }
+
+  /* A plan's row at 300px, in every language: its two buttons stay inside the
+     line, and an approval too long for it ends in an ellipsis. */
+  for (const lang of SUPPORTED_LOCALES) {
+    test(`the narrowest plan row keeps its approval and Details inside it, in ${lang}`, async ({ page }) => {
+      await openAgent(page, `?case=plan-cards&lng=${lang}`);
+      await expect(page.locator('html')).toHaveAttribute('lang', lang);
+      const buttons = page.locator('[data-state="4 · Narrowest: the row"] .factory-ask-row .factory-ask__buttons');
+      await expect(buttons.getByRole('button')).toHaveCount(2);
+      await expect.poll(async () => await buttonRow(buttons.getByRole('button'), buttons)).toMatchObject({ lines: 1, heights: [28], inside: true });
+      const approval = buttons.locator('.btn.primary');
+      await expect(approval.locator('kbd')).toBeInViewport({ ratio: 1 });
+      const words = approval.locator('span');
+      await expect(words).toHaveCSS('text-overflow', 'ellipsis');
+      if (lang === 'en') expect(await words.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    });
+  }
+
+  /* The narrowest hand-off row, 300px, in every language: Start build is
+     whole, and Revise either has room for words or is the first item in ⋯. */
+  for (const lang of SUPPORTED_LOCALES) {
+    test(`the narrowest hand-off row loses neither Start build nor Revise plan, in ${lang}`, async ({ page }) => {
+      await openAgent(page, `?case=plan-cards&lng=${lang}`);
+      await expect(page.locator('html')).toHaveAttribute('lang', lang);
+      const row = page.locator('[data-state="17 · Narrowest: the hand-off row"] .factory-ask-row');
+      await expect(row.locator('.factory-ask__next-picks')).toContainText('Opus');
+      const buttons = row.locator('.factory-ask__buttons');
+      /* Inside the line of buttons, not only inside the row's own padding. */
+      await expect.poll(async () => await buttonRow(buttons.getByRole('button'), buttons)).toMatchObject({ lines: 1, heights: [28], inside: true });
+      expect(await buttons.locator('.btn.primary > span').evaluate(words => words.scrollWidth <= words.clientWidth)).toBe(true);
+      const revise = buttons.locator('.factory-ask__revise');
+      const inRow = await revise.count() === 1;
+      if (inRow) expect((await box(revise)).width).toBeGreaterThanOrEqual(48);
+      await buttons.locator('.btn.icon').click();
+      const items = page.getByRole('menuitem');
+      await expect(items).toHaveCount(inRow ? 2 : 3);
+      if (inRow) return;
+      await items.first().click();
+      await expect(page.getByRole('dialog').getByRole('textbox')).toBeFocused();
+    });
+  }
+
+  /* The font may arrive after the row, and be narrower than the one before it. */
+  test('a hand-off row that folded brings Revise plan back once its words have room', async ({ page }) => {
+    await openAgent(page, '?case=plan-cards');
+    const row = page.locator('[data-state="17 · Narrowest: the hand-off row"] .factory-ask-row');
+    const revise = row.getByRole('button', { name: 'Revise plan' });
+    await expect(revise).toBeVisible();
+    const start = row.getByRole('button', { name: /^Start build/ });
+    await start.evaluate(element => { element.style.letterSpacing = '2px'; });
+    await expect(revise).toHaveCount(0);
+    await start.evaluate(element => { element.style.letterSpacing = ''; });
+    await expect(revise).toBeVisible();
+  });
 
   /* WI-A5-HandOff: Build's picks panel hangs 8px under the joined control,
      its right edge in line with Start build, at the board's 372px, and holds
@@ -965,8 +1021,8 @@ test.describe("Project settings' folder rows keep each button's label whole", ()
   /* Each language's two Save labels, so a run that fell back to English fails. */
   const saves: Record<string, readonly [string, string]> = {
     en: ['Save folder…', 'Save extra folders'],
-    de: ['Ordner speichern…', 'Zusätzliche Ordner speichern'],
-    fr: ['Enregistrer le dossier…', 'Enregistrer les dossiers supplémentaires'],
+    de: ['Ordner speichern…', 'Ordner speichern'],
+    fr: ['Enregistrer le dossier…', 'Enregistrer les dossiers'],
   };
 
   for (const [lang, [librarySave, extraSave]] of Object.entries(saves)) {

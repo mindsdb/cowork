@@ -155,7 +155,6 @@
     "shareCreateFailed": "Se creó la habilidad, pero no se pudo compartir: {reason}. Puedes compartirla desde el menú de la habilidad.",
     "editTitle": "Editar habilidad",
     "addTitle": "Agregar una habilidad",
-    "subtitle": "Escribe un nombre, una descripción e instrucciones para la habilidad.",
     "ownSharedChangeNote": "Está compartida, así que tus cambios llegan a todos con quienes se comparte en su próxima respuesta.",
     "label": "Etiqueta",
     "description": "Descripción",
@@ -192,14 +191,12 @@
       "noPermission": "No tienes permiso para activar o desactivar esta habilidad.",
       "ownSharedHint": "{label}. Activarla o desactivarla la cambia para todos con quienes se comparte."
     },
-    "updatedAge": "Actualizada {age}",
     "replacedRowName": "{name}, {line}",
     "sharedBy": "Compartida por {email}",
     "sharedByPrefix": "Compartida por {email}. ",
     "upload": {
       "failed": "No se pudo subir la habilidad.",
       "title": "Subir archivos de habilidad",
-      "subtitle": "Sube un archivo .md o .skill para importar una habilidad.",
       "sizeKb": "{size} KB",
       "dropHint": "Arrastra y suelta o haz clic para subir",
       "requirements": "Requisitos del archivo",
@@ -396,7 +393,6 @@
     "secretSaved": "•••••••• guardado",
     "sharepoint": {
       "title": "Clave y sitios",
-      "intro": "Cambia la clave de la app o los sitios que esta conexión puede leer. {product} verifica la clave con Microsoft antes de guardar.",
       "edit": "Editar clave y sitios"
     },
     "toolAccess": {
@@ -525,7 +521,8 @@
     "legacy": "Guardada por una versión anterior. Desconéctala y vuelve a conectarla.",
     "activateLabel": "{action, select, view {Ver} reconnect {Reconectar} other {Administrar}} {title}: {subtitle}{hint}",
     "removing": "Quitando…",
-    "settingsLabel": "Configuración de {title}: {subtitle}"
+    "reconnect": "Volver a conectar",
+    "actionsLabel": "Más opciones para {title}: {subtitle}"
   },
   "datasource": {
     "failed": "Eso no funcionó.",
@@ -706,8 +703,7 @@
     "formCrashed": "El panel del formulario falló:",
     "theProvider": "el proveedor",
     "hero": {
-      "authorize": "Autorizar con {provider}",
-      "helper": "Abre la autorización de {provider} en tu navegador: un clic para conectar."
+      "authorize": "Autorizar con {provider}"
     },
     "howToLink": "¿Cómo hacerlo?",
     "pending": {
@@ -841,9 +837,7 @@
     "title": "Agregar un servidor MCP",
     "subtitle": "Cuando el servidor pide iniciar sesión, lo haces en su propia página de inicio de sesión.",
     "name": "Nombre",
-    "nameHelp": "Cómo aparece esta conexión en Anton.",
     "url": "URL del servidor",
-    "urlHelp": "La dirección https del servidor.",
     "advanced": "Avanzado",
     "clientId": "ID de cliente",
     "clientIdHelp": "Solo para un servidor que no registra apps por sí mismo.",

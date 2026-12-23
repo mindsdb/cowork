@@ -757,6 +757,9 @@ const PROVIDER_TYPE_DESC = {
   gemini: 'providers.desc.gemini',
   'openai-compatible': 'providers.desc.openaiCompatible',
 };
+// The row already names the provider and asks for its key, so these two
+// keep their description for the add menu's tooltip only.
+const TOOLTIP_ONLY_DESC = new Set(['anthropic', 'openai']);
 
 const GET_KEY_URL = {
   'minds-cloud': MINDS_API_KEY_URL,
@@ -1671,7 +1674,7 @@ export default function SettingsView({
                     {/* Left: name + description */}
                     <div>
                       {titleNode}
-                      {PROVIDER_TYPE_DESC[p.type] && (PLATFORM_UI || p.type !== 'minds-cloud') && (
+                      {PROVIDER_TYPE_DESC[p.type] && !TOOLTIP_ONLY_DESC.has(p.type) && (PLATFORM_UI || p.type !== 'minds-cloud') && (
                         <div className="text-sm text-ink-3 mt-1.5 max-w-[380px] leading-[1.45]">
                           {t(PROVIDER_TYPE_DESC[p.type])}
                         </div>
