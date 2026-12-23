@@ -72,6 +72,8 @@
     "updated": "更新时间",
     "seeAll": "查看全部",
     "savedVersion": "{who} 保存了版本 {version}",
+    "youSavedVersion": "{who} 保存了版本 {version}",
+    "youRestoredVersion": "{who} 还原了版本 {version}",
     "editedPage": "{who} 编辑了页面 · 版本 {version}",
     "activityLine": "{who} {detail}",
     "openVersion": "打开版本 {version}",

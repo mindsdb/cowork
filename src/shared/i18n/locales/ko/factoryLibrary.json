@@ -72,6 +72,8 @@
     "updated": "업데이트",
     "seeAll": "모두 보기",
     "savedVersion": "{who} 버전 {version} 저장함",
+    "youSavedVersion": "{who} 버전 {version} 저장함",
+    "youRestoredVersion": "{who} 버전 {version} 복원함",
     "editedPage": "{who} 페이지 편집함 · 버전 {version}",
     "activityLine": "{who} {detail}",
     "openVersion": "버전 {version} 열기",

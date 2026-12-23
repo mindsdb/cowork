@@ -72,6 +72,8 @@
     "updated": "更新日時",
     "seeAll": "すべて表示",
     "savedVersion": "{who} がバージョン{version}を保存",
+    "youSavedVersion": "{who} がバージョン{version}を保存",
+    "youRestoredVersion": "{who} がバージョン{version}を復元",
     "editedPage": "{who} がページを編集 · バージョン{version}",
     "activityLine": "{who} {detail}",
     "openVersion": "バージョン{version}を開く",
