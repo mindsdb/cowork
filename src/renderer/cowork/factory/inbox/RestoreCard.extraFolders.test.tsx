@@ -67,7 +67,8 @@ const CARD: RestoreCardData = {
 };
 
 const AGENTS: Record<string, RestoreNoticeAgent> = {
-  s1: { name: 'build-12', flowAgent: 'build', workItemTitle: 'Add retry to the sync job', projectLabel: 'auth', projectId: 'p-auth' },
+  s1: { name: 'build-12', flowAgent: 'build', workItemTitle: 'Add retry to the sync job', projectLabel: 'auth', projectId: 'p-auth', state: 'working' },
+  s2: { name: 'review-12', flowAgent: 'review', workItemTitle: 'Speed up the test suite', projectLabel: 'auth', projectId: 'p-auth', state: 'idle' },
   s3: { name: 'coord-auth', flowAgent: 'coordinator', workItemTitle: null, projectLabel: 'auth', projectId: 'p-auth' },
   s4: { name: 'build-14', flowAgent: 'build', workItemTitle: 'Document the Library tray', projectLabel: 'docs', projectId: 'p-docs' },
 };
@@ -102,6 +103,19 @@ describe('RestoreCard and the extra folder notices', () => {
     ]);
     await userEvent.click(within(rows[2]).getByRole('button', { name: 'Project settings' }));
     expect(launch.openProjectSettings).toHaveBeenCalledExactlyOnceWith('p-auth');
+  });
+
+  it('prefers a newer refusal over the folder warning after a retry', async () => {
+    launch.restoreCard.mockResolvedValue({ ...CARD, agents: [{ ...CARD.agents[0], previousLaunchSeq: 7 }] });
+    launch.extraFoldersUnavailable.mockResolvedValue([{ sessionId: 's1', folder: NOTES }]);
+    const listed = (launchSeq: number): RestoreNoticeAgent => ({
+      ...AGENTS.s1, launchSeq, state: 'stopped', lineCode: 'not_back', canResume: true,
+    });
+    const view = render(<RestoreCard noticeAgent={() => listed(7)} />);
+    expect(await screen.findByRole('button', { name: 'Retry' })).toBeEnabled();
+    view.rerender(<RestoreCard noticeAgent={() => listed(8)} />);
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Resume Build' })).toBeEnabled();
   });
 
   /* The Library folder check stops a restore whose config folder is, holds

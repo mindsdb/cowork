@@ -5,6 +5,8 @@ import { createRoot } from 'react-dom/client';
 import '../cowork/styles/globals.css';
 import '../styles.css';
 import '../cowork/styles/tailwind.css';
+import AppTitlebar from '../cowork/components/AppTitlebar';
+import { AppHeaderProvider } from '../cowork/components/appHeader';
 import Sidebar from '../cowork/components/Sidebar';
 import { ToastProvider } from '../cowork/components/ui/Toast';
 import type { ConnectorConnection } from '../cowork/api';
@@ -40,6 +42,7 @@ import {
 import { FINDING_ID, isScene, LOGIN_ID, PROJECT_ID, SCENE_REPOSITORY, sceneOf } from './factory-work-item-scenes';
 import { FINDINGS_SYNC_STATES, isOneOf } from '../../shared/factory-contract';
 import { FindingsStates, partsState } from './factory-findings-states';
+import { versionListOf } from '../cowork/factory/library/versionListFixtures';
 
 /* ENG-4813's work item page boards, drawn by the app's own parts in the
    Normal style in Dark: the side bar, its rail, and the sync job's page in
@@ -201,7 +204,7 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
   /* The versions of the page the scene's versions name: the sync job's description, or the library scene's finding. */
   const pageVersions = versions ? scene.versions.filter(row => row.page_id === versions[1]) : [];
   if (versions && pageVersions.length > 0) {
-    if (versions[2] === undefined) return answer({ versions: pageVersions });
+    if (versions[2] === undefined) return answer(versionListOf(pageVersions));
     const row = pageVersions.find(candidate => candidate.version === Number(versions[2]));
     return row ? answer({ ...row, body_markdown: scene.versionBody(row.version, row.page_id) }) : answer({ detail: 'not_found' }, 404);
   }
@@ -309,6 +312,7 @@ function useTabBoardAction(ready: boolean) {
 }
 
 function Fixture() {
+  const [collapsed, setCollapsed] = useState(false);
   const [terminalSlot, setTerminalSlot] = useState<HTMLElement | null>(null);
   const relaunch = tabBoard === 'R14-Relaunch';
   useEffect(() => { if (relaunch) terminalPanel.show(); }, [relaunch]);
@@ -356,11 +360,12 @@ function Fixture() {
         factoryFooterNotice={inbox.load.stale ? t('workspace.reconnecting') : null}
         factoryBody={<FactorySideBar {...sideBar} />}
         factoryRail={<FactoryRail {...sideBar} onOpenSearch={() => {}} />}
-        collapsed={false}
-        onToggleCollapsed={() => {}}
+        collapsed={collapsed}
+        onToggleCollapsed={() => setCollapsed(value => !value)}
         onOpenSearch={() => {}}
       />
       <main style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+        <AppTitlebar />
         <FactoryWorkspace tabs={tabs} getTabEntry={id => inbox.latest.find(entry => entry.item.id === id)} describeRoute={items.describe}
           renderRoute={(shown, context) => <FactoryViewContent route={shown} context={context} inbox={inbox} keysActive
             storeKey="fixture" serverOnline={!inbox.load.stale} requests={requests} loadProjects={async () => [projectRow]}
@@ -387,7 +392,7 @@ createRoot(document.getElementById('root')!, {
       <FactoryProjectSettingsProvider connections={CONNECTIONS} defaultEngineId="" defaultModel="" models={[]} modelMeta={{}}
         skillScopeKey="fixture" onOpenConnectors={() => {}} onOpenSkills={() => {}}>
         <FactoryWorkItemActions>
-          <LaterActions>{scene.findingsSync && params.get('view') === 'states' ? <FindingsStates /> : <Fixture />}</LaterActions>
+          <LaterActions>{scene.findingsSync && params.get('view') === 'states' ? <FindingsStates /> : <AppHeaderProvider><Fixture /></AppHeaderProvider>}</LaterActions>
         </FactoryWorkItemActions>
       </FactoryProjectSettingsProvider>
     </ToastProvider>

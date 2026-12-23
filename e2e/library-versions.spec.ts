@@ -90,3 +90,29 @@ test('compares an older version with the head as one change per edited paragraph
   await page.getByRole('tab', { name: 'Page' }).click();
   await expect(reader).toBeVisible();
 });
+
+test('shows a run of the user’s saves as one entry, and its whole change in one diff', async ({ page }) => {
+  await page.goto('/?versions=runs');
+  const card = page.getByRole('group', { name: 'Activity' });
+  await expect(card.locator('.library-activity__what')).toHaveText([
+    'You edited the page · version 9', 'Build saved version 8', 'You edited the page · version 7',
+  ]);
+  /* A long summary cuts off, so its entry's time stays inside the card. */
+  await card.locator('.library-activity__what').first().evaluate(line => { line.textContent = 'A long summary '.repeat(20); });
+  const [cardBox, timeBox] = [await card.boundingBox(), await card.locator('time').first().boundingBox()];
+  expect(timeBox!.x + timeBox!.width).toBeLessThan(cardBox!.x + cardBox!.width);
+  await page.getByRole('tab', { name: 'Activity' }).click();
+  const panel = page.getByRole('tabpanel', { name: 'Activity' });
+  await expect(panel.getByRole('listitem').locator('span > span:first-child')).toHaveText([
+    'Version 9', 'Version 8', 'Version 7', 'Version 4', 'Version 3', 'Version 2', 'Version 1',
+  ]);
+  /* The run that holds the head offers its diff and nothing else. */
+  await panel.getByRole('button', { name: /^Version 9/ }).click();
+  await expect(panel.getByRole('button', { name: 'Show diff' })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Compare with yours' })).toHaveCount(0);
+  await panel.getByRole('button', { name: /^Version 7/ }).click();
+  await panel.getByRole('button', { name: 'Show diff' }).click();
+  await expect(page.getByRole('textbox', { name: 'Version 7 · You' })).toContainText('It drifts at night.');
+  await expect(page.getByRole('textbox', { name: 'Version 4 · Build' })).not.toContainText('It drifts');
+  expect(await tintedRuns(page.locator('.cm-merge-b .cm-line'))).toBe(1);
+});

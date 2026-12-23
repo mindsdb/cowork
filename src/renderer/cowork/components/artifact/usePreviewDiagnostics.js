@@ -215,10 +215,8 @@ export function usePreviewDiagnostics(iframeRef, { enabled = true, resetKey = ''
   // whose own meta CSP blocks inline script): the previewed document changed,
   // so the previous document's errors are no longer about anything on screen.
   //
-  // `enabled` is in here too because the viewer stays mounted when it closes
-  // (ArtifactViewer.jsx:594-608 returns null but keeps its hooks). Without it,
-  // reopening the same artifact would flash the previous session's error
-  // button until the mount effect swapped the preview URL.
+  // `enabled` is in here too: with no frame that reports here (none mounted,
+  // or a published app's), there is nothing on screen the errors are about.
   const [shownFor, setShownFor] = useState({ enabled, resetKey });
   if (shownFor.enabled !== enabled || shownFor.resetKey !== resetKey) {
     setShownFor({ enabled, resetKey });

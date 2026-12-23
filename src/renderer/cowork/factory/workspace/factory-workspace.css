@@ -239,6 +239,10 @@ body[data-theme="dark"] .factory-workspace__bar {
   display: flex;
   align-items: center;
 }
+/* The switch's own bottom padding would make it taller than the bar and push it into the tab strip. */
+.factory-workspace__switch > .workspace-mode-switcher {
+  padding-bottom: 0;
+}
 
 /* The "Back to" menu: its label, the space beside a step with no state dot, and the keys under the steps. */
 .factory-workspace__menu-label {
@@ -346,21 +350,39 @@ body[data-theme="dark"] .factory-workspace__bar {
 }
 .factory-workspace__terminal { flex: 0 1 auto; min-height: 0; overflow: auto; }
 
+/* While the title bar row holds the tab strip, the row is 48px tall: the
+   tabs sit on its bottom line, so their text centers 32px from the window's
+   top, level with the macOS window controls and the side bar's head. */
+.app-titlebar:has(> .app-titlebar__slot > .factory-titlebar) { height: 48px; }
+.app-titlebar__view.factory-titlebar { align-items: stretch; padding: 0; }
+.app-titlebar .factory-tabs { height: 100%; }
+/* The web drawer's button, level with the tabs, on the strip's own ground. */
+.app-titlebar:has(> .app-titlebar__slot > .factory-titlebar) > .app-titlebar__lead {
+  box-sizing: border-box;
+  padding-top: 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--factory-tabs-bg);
+}
+
+body { --factory-tabs-bg: var(--surface); }
+body[data-theme="dark"] { --factory-tabs-bg: #080d18; }
+
 .factory-tabs {
   --tab-active-bg: var(--surface-2);
   display: flex;
   align-items: flex-end;
   gap: 2px;
-  flex: none;
+  flex: 1;
+  box-sizing: border-box;
   min-width: 0;
   height: 34px;
   padding: 0 8px;
   border-bottom: 1px solid var(--line);
-  background: var(--surface);
+  background: var(--factory-tabs-bg);
   color: var(--ink-3);
   font: 400 12.5px/1.5 var(--font-sans);
 }
-body[data-theme="dark"] .factory-tabs { --tab-active-bg: #0b1322; background: #080d18; }
+body[data-theme="dark"] .factory-tabs { --tab-active-bg: #0b1322; }
 .factory-tabs button { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .factory-tabs__item, .factory-tabs button.factory-tabs__home {
   display: inline-flex;
@@ -374,6 +396,8 @@ body[data-theme="dark"] .factory-tabs { --tab-active-bg: #0b1322; background: #0
   border-bottom: 0;
   border-radius: 8px 8px 0 0;
   position: relative;
+  /* The row drags the window. A tab drags to its new place instead. */
+  -webkit-app-region: no-drag;
 }
 .factory-tabs[data-overflow] .factory-tabs__item { flex: 0 0 120px; }
 .factory-tabs button.factory-tabs__home { flex: none; min-width: 0; width: 40px; padding: 0; justify-content: center; }
@@ -401,7 +425,7 @@ body[data-theme="dark"] .factory-tabs { --tab-active-bg: #0b1322; background: #0
 .factory-tabs__close { display: none; flex: none; width: 20px; height: 20px; padding: 0; margin-left: 4px; border-radius: 5px; place-items: center; }
 .factory-tabs__item:is([data-selected], :hover, :focus-within) .factory-tabs__close { display: grid; }
 .factory-tabs button.factory-tabs__close:hover, .factory-tabs__more:hover { background: var(--surface-3); }
-.factory-tabs button.factory-tabs__more { display: flex; flex: none; gap: 4px; align-items: center; align-self: center; margin-left: auto; padding: 0 6px 0 8px; height: 24px; border-radius: 6px; white-space: nowrap; font-size: 12px; font-weight: 500; }
+.factory-tabs button.factory-tabs__more { display: flex; flex: none; gap: 4px; align-items: center; margin: 0 0 4.5px auto; padding: 0 6px 0 8px; height: 24px; border-radius: 6px; white-space: nowrap; font-size: 12px; font-weight: 500; }
 .factory-tabs__menu [role="menuitem"] { padding-block: 7px; border-radius: 7px; }
 
 .factory-sidebar__open-tab {

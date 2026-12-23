@@ -647,6 +647,48 @@ test('Factory work-item tabs cycle from the running agent terminal and reopen wi
   await expect(strip.getByRole('tab').nth(1)).toHaveAttribute('aria-label', 'Speed up the test suite');
 });
 
+for (const theme of ['dark', 'light']) {
+  test(`the tab strip fills the title bar row, level with the window controls, in ${theme}`, async ({ page }) => {
+    await page.goto(`/visual-fixtures/factory-work-items.html?scene=wi-working&board=R14-Tabs&theme=${theme}`);
+    const strip = page.locator('.app-titlebar .factory-tabs');
+    const tab = strip.getByRole('tab', { name: 'Fix the flaky login test' });
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+    /* Desktop main centers the macOS window controls 32px from the window's top. */
+    const frame = page.locator('[data-shot="window"]');
+    const levels = async () => {
+      const top = (await box(frame)).y;
+      const row = await box(strip);
+      expect(row.y).toBe(top);
+      expect((await box(page.locator('.factory-workspace__bar'))).y).toBe(row.y + row.height);
+      for (const text of await strip.locator('.factory-tabs__pick > span:first-of-type').all()) {
+        const { y, height } = await box(text);
+        expect(Math.abs(y + height / 2 - top - 32)).toBeLessThanOrEqual(2);
+      }
+    };
+    await levels();
+    await shot(`tab-strip-${theme}`, frame);
+    await page.getByRole('button', { name: 'Collapse sidebar' }).click();
+    await expect(page.locator('.sidebar-rail')).toBeVisible();
+    await levels();
+    await shot(`tab-strip-rail-${theme}`, frame);
+    /* The empty strip moves the window. A tab, its close button and the list tab act on the pointer. */
+    const region = (locator: Locator) => locator.evaluate(element => getComputedStyle(element).getPropertyValue('-webkit-app-region'));
+    expect(await region(page.locator('.app-titlebar'))).toBe('drag');
+    expect(await region(strip)).not.toBe('no-drag');
+    for (const part of ['.factory-tabs__item', '.factory-tabs__pick', '.factory-tabs__close', '.factory-tabs__home']) {
+      expect(await region(strip.locator(part).first()), part).toBe('no-drag');
+    }
+  });
+}
+
+test('the title bar row keeps its 64px without the tab strip', async ({ page }) => {
+  await page.goto('/visual-fixtures/factory-work-items.html?scene=wi-working&board=R14-Tabs');
+  const row = page.locator('.app-titlebar');
+  await expect(row).toHaveCSS('height', '48px');
+  await page.locator('.factory-titlebar').evaluate(element => element.classList.remove('factory-titlebar'));
+  await expect(row).toHaveCSS('height', '64px');
+});
+
 test('the overflow menu lists the hidden work items and selecting one focuses its existing tab', async ({ page }) => {
   await page.setViewportSize({ width: 1320, height: 950 });
   await page.goto('/visual-fixtures/factory-work-items.html?scene=wi-working&board=R14-Tabs-Overflow');

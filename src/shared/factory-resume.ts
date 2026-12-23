@@ -74,9 +74,11 @@ export function isCoordinatorReplacement(value: unknown): value is CoordinatorRe
 }
 export interface ResumeEdit { readonly session_id: string; readonly markdown: string }
 /* Why Resume typed nothing into the agent's Terminal: `unsent_text` when its
-   box holds text nobody sent, and `terminal_busy` when it can't take input
-   for another reason, such as an open dialog or a key pressed meanwhile. */
-export const RESUME_HOLDS = ['unsent_text', 'terminal_busy'] as const;
+   box holds text nobody sent, `prompt_unknown` when Cowork can't tell what
+   the prompt holds until the user sends one there, as with vim's keys, and
+   `terminal_busy` when it can't take input for another reason, such as an
+   open dialog or a key pressed meanwhile. */
+export const RESUME_HOLDS = ['unsent_text', 'terminal_busy', 'prompt_unknown'] as const;
 export type ResumeHold = (typeof RESUME_HOLDS)[number];
 export interface HeldResume { readonly ok: false; readonly reason: ResumeHold; readonly session_id: string }
 export type ContinueResult = { readonly ok: true } | HeldResume |

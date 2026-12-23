@@ -3752,9 +3752,10 @@ function AppCore() {
   const selectTask = (id, from) => {
     if (from && id && !(route === 'task' && activeTaskId === id)) trackTaskOpened(from);
     if (sidebarPopout) setNavPopoutOpen(false);
-    // A doc waiting to dock beside another chat (one that never showed) is
-    // not brought up later, when that chat is opened for something else.
-    setDocToDock((d) => (d && ![d.taskId, d.placeholderId].includes(id) ? null : d));
+    // A doc or an artifact waiting to dock beside another chat (one that never
+    // showed) is not brought up later, when that chat is opened for something
+    // else.
+    setToDock((d) => (d && ![d.taskId, d.placeholderId].includes(id) ? null : d));
     setWorkspaceMode('cowork');
     setActiveTaskId(id);
     setRoute('task');
@@ -3762,7 +3763,7 @@ function AppCore() {
   // Nor once the person leaves the chat page before that chat showed.
   const lastRoute = useRef(route);
   useEffect(() => {
-    if (lastRoute.current === 'task' && route !== 'task') setDocToDock(null);
+    if (lastRoute.current === 'task' && route !== 'task') setToDock(null);
     lastRoute.current = route;
   }, [route]);
   const selectTaskRef = useRef(selectTask);
@@ -3787,11 +3788,11 @@ function AppCore() {
     if (task) void handleSendInTask(words, null, { targetTask: task });
   };
   useEffect(() => host.onWidgetAsk?.((ask) => widgetAskRef.current?.(ask)) ?? undefined, []);
-  // A preview's Open chat (lib/originChat): shows a chat, a doc's preview
-  // docked beside it, and says beforehand whether it can be opened.
+  // A preview's Open chat (lib/originChat): shows a chat, the previewed doc or
+  // artifact docked beside it, and says beforehand whether it can be opened.
   const originChat = useMemo(() => ({
     open: (id, { dock } = {}) => {
-      if (dock) setDocToDock({ taskId: id, ...dock });
+      if (dock) setToDock({ taskId: id, ...dock });
       selectTaskRef.current(id, 'artifact');
     },
     check: (id) => checkOriginChat(id, {
@@ -7159,7 +7160,9 @@ function AppCore() {
   // far and the text about to go out, before it does. `conversationId`: the
   // chat an earlier ask from the same preview went to, which a doc with no
   // chat of its own joins again rather than starting one per ask.
-  const [docToDock, setDocToDock] = useState(null); // { taskId, artifact, tabId? }, until that chat shows it
+  // { taskId, placeholderId?, artifact, tabId?, view? }: a doc or an artifact to
+  // open beside that chat once it shows.
+  const [toDock, setToDock] = useState(null);
   const editDocWithAgent = async ({
     artifact, message, docRequest, attachments = [], onTurnEnd, inBackground = false, onChat, conversationId = null,
   }) => {
@@ -7185,7 +7188,7 @@ function AppCore() {
       // the doc goes beside that one.
       const id = allocateConversationId();
       const placeholderId = `tmp-${Date.now()}`;
-      if (!inBackground) setDocToDock({ taskId: id, placeholderId, artifact });
+      if (!inBackground) setToDock({ taskId: id, placeholderId, artifact });
       onChat?.(id, [], message);
       return sendUntilTurnEnd({
         taskId: id, onTurnEnd, queueWatch: callQueueWatchRef.current,
@@ -7208,7 +7211,7 @@ function AppCore() {
     // below when no turn starts.
     markOptimisticConversation(chatId);
     if (!inBackground) {
-      setDocToDock({ taskId: chatId, artifact });
+      setToDock({ taskId: chatId, artifact });
       selectTask(chatId);
     }
     onChat?.(chatId, loaded.messages || [], message);
@@ -9230,8 +9233,8 @@ function AppCore() {
             onAddQueuedToTask={(itemId) => addons.handleAddQueuedToTask(currentTask?.id, itemId)}
             onMoveAddonToQueue={(addonId, text, decidedBy) => addons.handleMoveAddonToQueue(currentTask?.id, addonId, text, decidedBy)}
             onResendQueued={(itemId) => addons.handleResendQueued(currentTask?.id, itemId)}
-            dockDoc={docToDock && [docToDock.taskId, docToDock.placeholderId].includes(currentTask.id) ? docToDock : null}
-            onDocDocked={() => setDocToDock(null)}
+            dockItem={toDock && [toDock.taskId, toDock.placeholderId].includes(currentTask.id) ? toDock : null}
+            onItemDocked={() => setToDock(null)}
             onBack={() => {
               // Returning home = "new task in this project". Pre-select
               // the task's project so the home composer is ready to go.

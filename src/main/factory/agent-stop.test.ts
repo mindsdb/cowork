@@ -28,7 +28,7 @@ const wrapUp = { ...cmd, how: 'wrap_up' };
 const TYPED_AT = '2026-12-05T00:00:12.345Z';
 const ENTERED: StopPromptResult = { kind: 'entered', writtenAt: TYPED_AT };
 const DRAFT: StopPromptResult = { kind: 'not_typed', draft: true };
-const UNCLEAR: StopPromptResult = { kind: 'not_typed', draft: true, unclear: true };
+const UNCLEAR: StopPromptResult = { kind: 'not_typed', draft: true, unclear: 'passing' };
 const TYPED_NOT_SENT: StopPromptResult = { kind: 'typed_not_sent' };
 
 function harness(commands = [cmd]) {
@@ -1083,6 +1083,7 @@ describe('typeStopPrompt', () => {
     ['a screen it cannot read', { screen: async () => ({ kind: 'unread', reason: 'timeout' }) as const }, STOP_PROMPT_NOT_TYPED],
     ['a prompt the user typed into', { promptInput: () => ({ kind: 'draft' as const }) }, DRAFT],
     ['a prompt that is not clear', { promptInput: () => ({ kind: 'not_clear' as const, cause: 'recalled' as const }) }, UNCLEAR],
+    ["a prompt vim's keys hold", { promptInput: () => ({ kind: 'not_clear' as const, cause: 'vim_keys' as const }) }, { kind: 'not_typed', draft: true, unclear: 'lasting' }],
   ] as const)('types nothing for %s', async (_name, change, expected) => {
     const t = promptTerminal();
     await expect(typeStopPrompt({ ...t.terminal, ...change }, 'claude_code', WRAP_UP_TEXT, t.clock, NO_PROMPT)).resolves.toEqual(expected);

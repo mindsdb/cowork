@@ -417,6 +417,8 @@
     "csvShownOfTotal": "全{total, number}行のうち最初の{count, number}行を表示しています。"
   },
   "header": {
+    "expandColumn": "拡大表示",
+    "showChat": "チャットを表示",
     "showInFinder": "Finderで表示",
     "downloadPageOnly": "ページのみダウンロード",
     "showInFolder": "フォルダで表示",
@@ -987,5 +989,8 @@
     "linkSettingsHint": "パスワードとその他のリンク設定",
     "moreSettings": "その他の設定",
     "advancedSettings": "詳細設定"
+  },
+  "column": {
+    "resize": "アーティファクトのサイズを変更"
   }
 }

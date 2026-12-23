@@ -52,6 +52,26 @@ function press(target: Element, type: 'click' | 'auxclick', button: number) {
   return { cancelled: event.defaultPrevented, reached };
 }
 
+describe('a link that names a definition', () => {
+  const LINK = '[docs]: https://example.test/docs';
+
+  it.each([
+    ['a table', `| Source |\n| --- |\n| [the docs][Docs] |\n\nAfter.\n\n${LINK}\n`, 5],
+    ['Needs your word', `## Needs your word\n\n- [q1] Are [the docs][docs] right?\n\n## After\n\n${LINK}\n`, 5],
+  ])('draws as a link in %s, from a definition below it', (_name, text, line) => {
+    const view = mountText(text, line);
+    const drawn = view.contentDOM.querySelector('.cm-lp-block');
+    expect(drawn?.querySelector('a[href="https://example.test/docs"]')?.textContent).toContain('the docs');
+    expect(drawn?.textContent).not.toContain('[docs]');
+    expect(view.state.sliceDoc()).toBe(text);
+  });
+
+  it('keeps the Needs your word box around the section', () => {
+    const view = mountText(`## Needs your word\n\n- [q1] Are [the docs][docs] right?\n\n## After\n\n${LINK}\n`, 5);
+    expect(view.contentDOM.querySelector('.cm-lp-block [data-needs-word-section] [data-needs-word]')).not.toBeNull();
+  });
+});
+
 describe('a link inside a drawn block', () => {
   const text = '| Source | Runs |\n| --- | --- |\n| [docs](https://example.test/docs) | 3 |\n\nAfter.\n';
 

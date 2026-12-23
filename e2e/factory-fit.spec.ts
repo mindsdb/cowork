@@ -492,6 +492,58 @@ test("the side bar's notice sits over the account and the icons, which keep thei
   await expectInside(foot);
 });
 
+/* A token's payload, as far as the footer reads it. */
+const ACCOUNT_TOKEN = ['{}', JSON.stringify({ sub: 'user-1', name: 'Alexandra Morgan-Fitzgerald', activate_organization: { id: 'org-1', name: 'Northwind Traders' } }), '']
+  .map(part => Buffer.from(part).toString('base64url')).join('.');
+
+/* The side bar is 268px wide in a 1,100px window and 344px in a 1,440px one. */
+for (const [window, sidebar] of [[1100, 268], [1440, 344]] as const) {
+  for (const [state, token, query, names] of [
+    ['signed in', ACCOUNT_TOKEN, 'foot', [/Alexandra/, 'Use the light theme', /^Terminal/]],
+    ['signed out', null, 'foot', ['Settings', 'Use the light theme', /^Terminal/]],
+    ["signed out with Cowork's service stopped", null, 'foot&offline', [/^Backend/, 'Settings', 'Use the light theme', /^Terminal/]],
+  ] as const) {
+    test(`the side bar's footer keeps its buttons on one line at ${sidebar}px, ${state}`, async ({ page }) => {
+      await page.addInitScript(value => { Object.assign(globalThis, { antontron: { getAccessToken: async () => value } }); }, token);
+      await page.setViewportSize({ width: window, height: 900 });
+      await open(page, query, 1080);
+      const row = page.locator('.anton-sidebar__footer-row').filter({ has: page.getByRole('button', { name: /^Terminal/ }) });
+      for (const name of names) await expect(row.getByRole('button', { name })).toBeVisible();
+      await shot(page, `foot-${sidebar}-${state.replace(/\W+/g, '-')}`, page.locator('.anton-sidebar__footer'));
+      expect((await box(page.locator('aside'))).width).toBe(sidebar);
+
+      const buttons = await Promise.all(names.map(name => box(row.getByRole('button', { name }))));
+      buttons.slice(1).forEach((next, index) => {
+        expect(next.x).toBeGreaterThanOrEqual(right(buttons[index]));
+        expect(Math.abs(next.y + next.height / 2 - buttons[index].y - buttons[index].height / 2)).toBeLessThanOrEqual(1);
+      });
+      await expectInside(row);
+
+      /* Terminal looks like the button beside it, at rest and under the pointer, and stays lit while its panel shows. */
+      const look = (name: string | RegExp) => row.getByRole('button', { name }).evaluate(element => {
+        const { backgroundColor, color, width, height, borderTopWidth, borderTopLeftRadius } = getComputedStyle(element);
+        return { backgroundColor, color, width, height, borderTopWidth, borderTopLeftRadius };
+      });
+      /* Colors fade in over the hover's transition; compare them once it ends. */
+      const settled = async (name: string | RegExp) => {
+        await row.getByRole('button', { name }).evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)));
+        return look(name);
+      };
+      const rest = await settled('Use the light theme');
+      expect(rest.backgroundColor).toBe('rgba(0, 0, 0, 0)');
+      expect(await settled(/^Terminal/)).toEqual(rest);
+      await row.getByRole('button', { name: 'Use the light theme' }).hover();
+      const hovered = await settled('Use the light theme');
+      expect(hovered.backgroundColor).not.toBe(rest.backgroundColor);
+      await row.getByRole('button', { name: /^Terminal/ }).hover();
+      expect(await settled(/^Terminal/)).toEqual(hovered);
+      await row.getByRole('button', { name: /^Terminal/ }).click();
+      await page.mouse.move(0, 0);
+      expect(await settled(/^Terminal/)).toEqual(hovered);
+    });
+  }
+}
+
 test("a hosted agent's Chat gives each prompt its line in the rail", async ({ page }) => {
   await open(page, 'chat', WIDE);
   const entries = page.locator('.factory-chat-outline__entry');

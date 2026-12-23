@@ -505,6 +505,54 @@ test.describe('preview listener frames', () => {
     ]);
   });
 
+  test("keeps two fullstack apps' storage, cookies and documents apart", async () => {
+    const sandbox = 'allow-scripts allow-same-origin allow-popups allow-forms allow-modals';
+    const mountApp = (label: string) => mountFrame(host.page, { id: `frame-${label}`, sandbox, src: listenerUrl(label, 'app.html') });
+    const first = await mountApp('app1');
+    const second = await mountApp('app2');
+
+    const cookie = 'login=first; Path=/; SameSite=None; Secure';
+    expect(await first.evaluate((value) => {
+      localStorage.setItem('owner', 'first');
+      document.cookie = value;
+      document.cookie = `shared=first; Domain=localhost; Path=/; SameSite=None; Secure`;
+      return [localStorage.getItem('owner'), document.cookie];
+    }, cookie)).toEqual(['first', 'login=first']);
+
+    expect(await second.evaluate(() => {
+      const read = (get: () => unknown) => { try { return get(); } catch (error) { return (error as Error).name; } };
+      const siblings = Array.from({ length: window.parent.frames.length }, (_, i) => window.parent.frames[i]).filter((frame) => frame !== window);
+      return {
+        owner: localStorage.getItem('owner'),
+        cookie: document.cookie,
+        siblings: [...new Set(siblings.map((frame) => read(() => frame.localStorage.getItem('owner'))))],
+      };
+    })).toEqual({ owner: null, cookie: '', siblings: ['SecurityError'] });
+
+    const processes = await host.app.evaluate(({ BrowserWindow }, urls) => {
+      const { mainFrame } = BrowserWindow.getAllWindows()[0].webContents;
+      return urls.map((url) => mainFrame.framesInSubtree.find((candidate) => candidate.url === url)?.osProcessId);
+    }, [listenerUrl('app1', 'app.html'), listenerUrl('app2', 'app.html')]);
+    expect(processes[0]).toBeGreaterThan(0);
+    expect(processes[1]).toBeGreaterThan(0);
+    expect(processes[0]).not.toBe(processes[1]);
+
+    /* A sandboxed frame inside the app still reads the app's API. */
+    const nested = await first.evaluate((url) => new Promise((resolve) => {
+      window.addEventListener('message', (event) => resolve(event.data), { once: true });
+      const frame = document.createElement('iframe');
+      frame.setAttribute('sandbox', 'allow-scripts');
+      frame.srcdoc = `<script>fetch('${url}').then((r) => r.status, (e) => e.name).then((v) => parent.postMessage(v, '*'))</script>`;
+      document.body.append(frame);
+    }), listenerUrl('app1', 'data.json'));
+    expect(nested).toBe(200);
+
+    const probe = '/api/v1/app-probe';
+    const fetched = await first.evaluate((url) => fetch(url, { mode: 'no-cors' }).then(() => 'sent', (error: Error) => error.name), `${server.origin}${probe}`);
+    expect(fetched).toBe('TypeError');
+    expect(requestsUnder(probe)).toEqual([]);
+  });
+
   test('a preview listener frame never reaches the API port', async () => {
     const probe = '/api/v1/listener-probe/';
     const frame = await mountListenerFrame('listener-probe', 'a1', 'probe.html');

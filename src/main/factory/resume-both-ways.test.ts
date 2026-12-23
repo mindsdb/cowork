@@ -67,13 +67,23 @@ const FREE: Readonly<Record<string, Case>> = {
   'Stop now before the agent answered the last Resume': { steps: [{ stop: ESC }, INTERRUPTED, LONG_AGO], box: INPUT, presses: [CTRL_U] },
   'the same, when the last Resume typed its other text': { steps: [{ stop: ESC }, INTERRUPTED, LONG_AGO], box: 'continue', presses: [CTRL_U] },
   'no key at all, as after a plain Stop': { steps: [LONG_AGO] },
+  'a command sent after Stop now': { steps: [{ stop: ESC }, INTERRUPTED, LONG_AGO, { user: '/model opus' }, { user: '\r' }, LONG_AGO] },
+  'the same, typed key by key': { steps: [{ stop: ESC }, INTERRUPTED, LONG_AGO, ...[...'/cost'].map(user => ({ user })), { user: '\r' }, LONG_AGO] },
+  'a shell command sent after Stop now': { steps: [{ stop: ESC }, INTERRUPTED, LONG_AGO, { user: '!git status' }, { user: '\r' }, LONG_AGO] },
+  'a command sent after a plain Stop': { steps: [LONG_AGO, { user: '/model opus' }, { user: '\r' }, LONG_AGO] },
+  'words cleared with Ctrl+C after a plain Stop': { steps: [LONG_AGO, { user: 'also check the tests' }, { user: CTRL_C }, LONG_AGO] },
+  'a command cleared with Ctrl+C after Stop now': { steps: [{ stop: ESC }, INTERRUPTED, { user: '/model' }, { user: CTRL_C }, LONG_AGO] },
+  'a command cleared with Ctrl+C after a plain Stop': { steps: [LONG_AGO, { user: '/model' }, { user: CTRL_C }, LONG_AGO] },
 };
+
+/* The FREE cases the base already resumed. */
+const BASE_RESUMED = ['no key at all, as after a plain Stop', 'a command sent after a plain Stop'];
 
 interface HeldCase extends Case {
   readonly reason: ResumeHold;
 }
 
-/* The user's text, a dialog, a command line, vim keys or a key still being
+/* The user's text, a dialog, a command not sent, vim keys or a key still being
    drawn, so Resume types nothing and says which. */
 const HOLDS: Readonly<Record<string, HeldCase>> = {
   'words typed after Stop now': { reason: 'unsent_text', steps: [{ stop: ESC }, INTERRUPTED, { user: 'also check the tests' }, LONG_AGO], box: 'also check the tests' },
@@ -84,10 +94,15 @@ const HOLDS: Readonly<Record<string, HeldCase>> = {
   'a key while Resume waits': { reason: 'terminal_busy', steps: [{ stop: ESC }, INTERRUPTED, { wait: 2_000 }], duringWait: 'w' },
   'a dialog on screen': { reason: 'terminal_busy', steps: [{ stop: ESC }, INTERRUPTED, LONG_AGO], footer: DIALOG_FOOTER },
   'a dialog the hooks still hold open': { reason: 'terminal_busy', steps: [{ stop: ESC }, QUESTION, LONG_AGO] },
-  'a command line': { reason: 'terminal_busy', steps: [{ stop: ESC }, INTERRUPTED, { user: '/model' }, LONG_AGO] },
+  'a command not sent': { reason: 'unsent_text', steps: [{ stop: ESC }, INTERRUPTED, { user: '/model' }, LONG_AGO], box: '/model' },
+  'a command its Enter left in the box': { reason: 'unsent_text', steps: [{ stop: ESC }, INTERRUPTED, { user: '/model' }, { user: '\r' }, LONG_AGO], box: '/model ' },
+  'the picker a sent command opened': { reason: 'terminal_busy', steps: [{ stop: ESC }, INTERRUPTED, { user: '/model' }, { user: '\r' }, LONG_AGO], footer: DIALOG_FOOTER },
+  'a slash typed after Stop now, then deleted': { reason: 'prompt_unknown', steps: [{ stop: ESC }, INTERRUPTED, { user: '/' }, { user: BACKSPACE }, LONG_AGO] },
+  'words Ctrl+C left in the box': { reason: 'unsent_text', steps: [LONG_AGO, { user: 'also check the tests' }, { user: CTRL_C }, LONG_AGO], box: 'also check the tests' },
+  'an open paste after a command, then Enter': { reason: 'terminal_busy', steps: [{ stop: ESC }, INTERRUPTED, { user: '/model' }, { user: '\x1b[200~half' }, { user: '\r' }, LONG_AGO] },
   'an open paste': { reason: 'terminal_busy', steps: [{ stop: ESC }, INTERRUPTED, { user: '\x1b[200~half' }, LONG_AGO] },
-  'vim, left in normal mode': { reason: 'terminal_busy', steps: [{ stop: ESC }, INTERRUPTED, LONG_AGO], editorMode: 'vim', footer: '' },
-  'vim, back in insert mode': { reason: 'terminal_busy', steps: [{ stop: ESC }, INTERRUPTED, { user: 'i' }, LONG_AGO], editorMode: 'vim', footer: INSERT_FOOTER },
+  'vim, left in normal mode': { reason: 'prompt_unknown', steps: [{ stop: ESC }, INTERRUPTED, LONG_AGO], editorMode: 'vim', footer: '' },
+  'vim, back in insert mode': { reason: 'prompt_unknown', steps: [{ stop: ESC }, INTERRUPTED, { user: 'i' }, LONG_AGO], editorMode: 'vim', footer: INSERT_FOOTER },
 };
 
 interface Outcome {
@@ -163,7 +178,7 @@ async function playResume({ steps, box = '', later, duringWait, footer = NORMAL_
   const preview: ResumePreview = { revision: 'v1', agent: target, coordinator: null };
   const deps: ResumeDependencies = {
     launcher: {
-      resumeProcess: () => ({ info: { running: true, sessionId: SESSION, launchSeq: 12, harness: 'claude_code' } as HostedAgentInfo, relaunched: false }),
+      resumeProcess: () => ({ info: { running: true, sessionId: SESSION, launchSeq: 12, harness: 'claude_code' } as HostedAgentInfo, relaunched: false, resumeSeq: 12 }),
       relaunch: vi.fn(), typingTerminal: () => terminal as unknown as TypingTerminal,
     },
     connect: () => ({ origin: 'http://127.0.0.1:26866', headers: {}, generation: 'one', storeKey: 'u/o', current: () => true }),
@@ -220,6 +235,6 @@ describe('Resume into a Claude Code tab, both ways', () => {
     const freed = Object.keys(head).filter(name => base[name].typed.length === 0 && head[name].typed.length > 0);
     const newlyHeld = Object.keys(head).filter(name => base[name].typed.length > 0 && head[name].typed.length === 0);
     expect(newlyHeld).toEqual([]);
-    expect(freed).toEqual(Object.keys(FREE).filter(name => name !== 'no key at all, as after a plain Stop'));
+    expect(freed).toEqual(Object.keys(FREE).filter(name => !BASE_RESUMED.includes(name)));
   });
 });

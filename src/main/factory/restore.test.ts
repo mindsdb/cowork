@@ -484,6 +484,18 @@ describe('the restore card', () => {
     }]]);
   });
 
+  it('records the launch before a Codex restore unless this run already holds the tab', async () => {
+    const h = harness({
+      listed: () => ({ ok: true, tabs: [row({ harness: 'codex_tab' }), { ...COORDINATOR_ROW, harness: 'codex_tab' }] }),
+      overrides: { unexpectedClose: () => closed, holdsSession: id => id === COORDINATOR },
+    });
+    await createFactoryRestore(h.deps).run();
+    const [restored, held] = h.cards[0][1].agents;
+    expect(restored).toMatchObject({ back: 'back', previousLaunchSeq: 7 });
+    expect(held.back).toBe('back_idle');
+    expect(held).not.toHaveProperty('previousLaunchSeq');
+  });
+
   it('offers no continuation for an older list or an agent that was idle under an ask', async () => {
     for (const interrupted_step of [undefined, false]) {
       const h = harness({ listed: () => ({ ok: true, tabs: [row({ state: 'needs_you', interrupted_step })] }),
