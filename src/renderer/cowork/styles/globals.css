@@ -484,7 +484,8 @@ textarea,
 html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; }
 body {
   font-family: var(--font-sans);
-  font-size: 16px;
+  /* The primary body size, so text with no size of its own matches the UI. */
+  font-size: var(--text-base);
   line-height: 1.5;
   color: var(--ink-2);
   -webkit-font-smoothing: antialiased;
