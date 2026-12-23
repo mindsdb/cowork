@@ -13,6 +13,7 @@ const keepScreenAwake = vi.hoisted(() => vi.fn());
 vi.mock('../../../platform/host', () => ({ host: { keepScreenAwake } }));
 
 import { startVoiceSession } from '../../api';
+import { START_WAIT_MS } from './speechArbiter';
 import {
   ABANDONED_CONNECT_MS, BARGE_CONFIRM_MS, BARGE_HOLD_MS, BARGE_LEVEL, createBargeIn, ANALYZE_MAX_MS, CUT_OFF_CLOSE_MS, AWAY_MS, FOLD_MS, IDLE_MS, LINGER_MS, MAX_SPOKEN_CHARS, STOP_SETTLE_MS, callTiming, keepsScreenOn, levelOf, useVoiceCall, voiceCallRunning, voiceStartFailure, REPEAT_MS, requestFor, freshPending, claimsScreenAction, bareAcknowledgement, ACK_WAIT_MS, undelegatedRequest, asksSomething, SCREEN_CLAIM_RULE, danglingEnd, continuesRequest, WATCHDOG_MS, DANGLING_WAIT_MS, TURN_END_MS,
   HOLD_CONTEXT_MS, INJECTION_INCOMPLETE, REINJECT_WAIT_MS, injectionToRetry, trimInjection,
@@ -396,6 +397,25 @@ describe('a voice call', () => {
 
   // ENG-5836, the owner's 03:34 call (made-up names): the question's whole instruction was logged as said, its recall
   // failed (missing_required_parameter: no delegation_id), the recalled line played, and the question was never said.
+  it('replay 05:25: a result GPT-Live never starts is sent once more, as plain instructions', async () => {
+    const onAsk = vi.fn(async () => 'I clicked it, but nothing changed on screen.');
+    const logged = [];
+    await started({ onAsk, context: () => '', onSpeechLog: (e) => logged.push(e) });
+    act(() => {
+      peer.channel.emit({ type: 'session.started' });
+      peer.channel.emit({ type: 'session.output_transcript.delta', delta: 'Hi.' });
+      peer.channel.emit({ type: 'session.input_transcript.delta', delta: 'Click on Acme Hub daily stats.' });
+      peer.channel.emit({ type: 'session.delegation.created', delegation: { id: 'item_r', target: 'client' } });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+    await waitFor(() => expect(peer.channel.sent.some((e) => e.delegation_id === 'item_r')).toBe(true));
+    // Nothing plays: no response for it, ever.
+    await act(async () => { await vi.advanceTimersByTimeAsync(START_WAIT_MS + 100); });
+    expect(logged).toContainEqual(expect.objectContaining({ event: 'speech_retry', source: 'delegation-result' }));
+    const again = peer.channel.sent.filter((e) => e.type === 'session.instructions.append').at(-1);
+    expect(again).toMatchObject({ delegation_id: null });
+    expect(again.content).toContain('"I clicked it, but nothing changed on screen."');
+  });
   it('a question in an answer: said is only its words; asked again plainly when something else played in its place', async () => {
     const QUESTION = "I couldn't get to Acme Hub daily stats in Slack. Do you mean acmehub daily stats or acmehub payments?";
     const onAsk = vi.fn(async () => `${QUESTION} Ask the person that, in their words, and wait.`);
@@ -465,7 +485,8 @@ describe('a voice call', () => {
       peer.channel.emit({ type: 'session.delegation.created', delegation: { id: 'item_c', target: 'client' } });
     });
     await act(async () => { await vi.advanceTimersByTimeAsync(800); });
-    await act(async () => { first('Slack is open.'); await vi.advanceTimersByTimeAsync(5000); });
+    // Nothing plays here: "Chrome is in front." is sent once more (as instructions) before the overtaken one closes.
+    await act(async () => { first('Slack is open.'); await vi.advanceTimersByTimeAsync(2 * START_WAIT_MS + 1000); });
     await waitFor(() => expect(peer.channel.sent.filter((e) => e.type === 'session.commentary.append')).toHaveLength(2));
     const slack = peer.channel.sent.find((e) => e.delegation_id === 'item_s');
     const chrome = peer.channel.sent.find((e) => e.delegation_id === 'item_c');

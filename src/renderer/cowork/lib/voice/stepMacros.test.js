@@ -854,6 +854,18 @@ describe('step-macros.7: the first apps', () => {
     await runStep(memory.get().offer, { see: async () => s, act, memory, os: 'mac', permit: vi.fn() });
     expect(act.mock.calls[1][0].map((a) => a.args?.combo)).toEqual(['return']);
   });
+  it('the server\'s confirm send in a terminal (cowork-server 801f11919) is the one question, then the words and one Return', async () => {
+    const s = { app: 'Terminal', window: 'demo — zsh — 80×24', elements: [{ n: 1, role: 'terminal', name: 'shell', focused: true }] };
+    const act = vi.fn(async (actions) => ({ results: actions.map((a) => ({ id: a.id, status: 'done' })) }));
+    const memory = createStepMemory();
+    const asked = await runStep({ macro: 'confirm', params: { action: 'send', text: 'git status', app: 'Terminal' } }, { see: async () => s, act, memory, os: 'mac', voiceAsk: vi.fn(async () => ({ ok: true })) });
+    expect(asked).toMatchObject({ asks: true, line: 'Send "git status" to the terminal?' });
+    expect(act.mock.calls.flatMap((c) => c[0]).filter((a) => a.kind === 'key.press')).toEqual([]);
+    await runStep(memory.get().offer, { see: async () => s, act, memory, os: 'mac', permit: vi.fn() });
+    const sent = act.mock.calls.flatMap((c) => c[0]);
+    expect(sent.filter((a) => a.kind === 'key.type').map((a) => a.args.text)).toEqual(['git status']);
+    expect(sent.filter((a) => a.kind === 'key.press').map((a) => a.args.combo)).toEqual(['return']);
+  });
   it('the request says when a process runs in the front terminal and when the editor\'s palette is open', () => {
     expect(terminalRunning({ app: 'Terminal', window: 'demo — npm — 80×24' })).toBe(true);
     expect(terminalRunning({ app: 'Terminal', window: 'demo — zsh — 80×24' })).toBe(false);

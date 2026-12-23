@@ -907,7 +907,10 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     // Only the words go to the voice, never what a line tells the operator (ENG-5836, the owner's 15:12 call: "Slack's up.
     // Say only that, in a few words, then wait for what they say next." was handed to the voice whole).
     else if (asks) reply('result', words, { said: words, asks: true, retry: true, resendContent: `Ask the person this now, in their words, and wait for their answer: "${words}"` });
-    else reply('result', words, { said: words, again: asksAgain(request), stale: () => delegations.current !== mine });
+    // A result that never started (the owner's 05:25 call: GPT-Live never spoke "I clicked it, but nothing changed", and
+    // with its delegation never answered as far as it knew, it went deaf for the rest of the call): sent once more, as
+    // plain instructions (speechArbiter rule 9).
+    else reply('result', words, { said: words, again: asksAgain(request), stale: () => delegations.current !== mine, retry: true, resendContent: `Say this now, in a few words, then wait for what they say next: "${words}"` });
     // The person asked to hang up (hangUpAfterAnswer): the goodbye, then the card's X.
     if (asking.hangUpAfter && !asking.goodbye) {
       await afterLineRef.current?.(asking);

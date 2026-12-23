@@ -807,7 +807,7 @@ export const STEP_MACROS = {
   none: { cat: '-', place: false, steps: () => [], check: () => ({}) },
 };
 
-export const WIDGET_MACROS = ['widget_show', 'widget_close', 'widget_move', 'widget_scroll', 'widget_click', 'widget_set', 'widget_change'];
+export const WIDGET_MACROS = ['widget_show', 'widget_close', 'widget_move', 'widget_scroll', 'widget_click', 'widget_set', 'widget_change', 'widget_minimize', 'widget_restore'];
 export const META_MACROS = ['repeat', 'undo', 'correct', 'recheck', 'stop', 'go_on', 'yes', 'no', 'scope', 'ask', 'anton'];
 
 /* ---------------------------------------------------------------- picks: referents, corrections, spellings */
@@ -1157,6 +1157,13 @@ export async function runStep(pick, deps) {
   }
   if (pick.macro === 'confirm') {
     let p = pick.params || {};
+    // Dictated words to send in a terminal (cowork-server 801f11919: confirm {action: 'send', text, app}): the words go
+    // in, and the terminal guard asks the one question ('Send "<text>" to the terminal?') before Return.
+    if (p.action === 'send' && p.text && !p.confirmed) {
+      const shown = await Promise.resolve(deps.see()).catch(() => null);
+      const app = p.app || shown?.app || '';
+      if (isTerminal(app, (shown?.elements || []).find((e) => e.focused)?.name || '')) return runStep({ macro: 'type_text', params: { text: String(p.text), submit: true, payload: true }, place: pick.place }, deps);
+    }
     // The thing named loosely ("the go no go meeting"): the one item on screen whose name holds those words, by its
     // own name (up to its first comma: a calendar chip's "Launch go/no-go, 4:00 PM, …").
     if (p.target && p.action !== 'send') {

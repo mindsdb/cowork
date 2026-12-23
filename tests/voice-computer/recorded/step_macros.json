@@ -1,6 +1,6 @@
 {
- "version": "step-macros.9",
- "description": "Step-by-step mode: one spoken instruction = one named macro + params. The server picks (no planning); the client brings the place up, runs the macro visibly (fg lane only), checks it, and says what the check saw. Place params are optional: absent = the call memory's last place, else the front window. step-macros.3 adds optional params only (counts, find/replace, directions, targets, sort order, a draft-only widget ask, group DMs); a .2 pick is a valid .3 pick. step-macros.4 adds widget_set: a control inside our widget page set to a value. step-macros.5 adds set_value count (zoom in twice: step up, count 2) and makes drag's what optional (absent = the selection). step-macros.6 adds widget_click of (bar|legend|row|button) and look target (dialog|last_object|last_message|results), both optional. step-macros.7 adds type_text submit (Return after typing: run a terminal command, put a value in a cell, go to a cell from the Name box), optional. step-macros.8 adds click of event and click when (now|today), both optional: a calendar event by its name, and which of its showings. step-macros.9 adds browse new_tab (open a new tab first, then the address), optional.",
+ "version": "step-macros.12",
+ "description": "Step-by-step mode: one spoken instruction = one named macro + params. The server picks (no planning); the client brings the place up, runs the macro visibly (fg lane only), checks it, and says what the check saw. Place params are optional: absent = the call memory's last place, else the front window. step-macros.3 adds optional params only (counts, find/replace, directions, targets, sort order, a draft-only widget ask, group DMs); a .2 pick is a valid .3 pick. step-macros.4 adds widget_set: a control inside our widget page set to a value. step-macros.5 adds set_value count (zoom in twice: step up, count 2) and makes drag's what optional (absent = the selection). step-macros.6 adds widget_click of (bar|legend|row|button) and look target (dialog|last_object|last_message|results), both optional. step-macros.7 adds type_text submit (Return after typing: run a terminal command, put a value in a cell, go to a cell from the Name box), optional. step-macros.8 adds click of event and click when (now|today), both optional: a calendar event by its name, and which of its showings. step-macros.9 adds browse new_tab (open a new tab first, then the address), optional. step-macros.10 adds type_text and replace_text compose: words that describe the text instead of being it (\"tell her I'm running late\", \"write a nice reply thanking her\") come as compose with no text; the client says it is writing, gets the text from /voice/consult kind \"compose\" (the person's model) and types that. type_text text is absent only with compose. step-macros.11 adds context.pointed ({name, role, app}: the control under the pointer, sent when the words point) and confirm action create (with what and label: \"Create <what>?\", then the label pressed on yes), leave and send_invites, as the rules already ask them. step-macros.12 adds widget_minimize (to the dock, kept: \"minimize/hide/put away the widget\", never a close) and widget_restore (back from the dock; no title = the one minimized last), and context.widgets_minimized ([{title, status}], newest last).",
  "pick_reply": {
   "macro": "a name below, or one of the meta macros",
   "params": "object per the macro's params",
@@ -103,9 +103,10 @@
   "type_text": {
    "cat": "E15",
    "params": {
-    "text": "string (exact words; \"it\" = memory's last value)",
+    "text": "string? (exact words; \"it\" = memory's last value; absent only with compose)",
     "field": "string?",
-    "submit": "bool? (press Return after typing)"
+    "submit": "bool? (press Return after typing)",
+    "compose": "object? ({instruction, to?, kind?: message|email|reply, lang?}: the text to write, from /voice/consult kind compose)"
    }
   },
   "replace_text": {
@@ -113,7 +114,8 @@
    "params": {
     "text": "string? (absent = clear)",
     "field": "string?",
-    "find": "string? (replace only this part of the field)"
+    "find": "string? (replace only this part of the field)",
+    "compose": "object? ({instruction, to?, kind?, lang?}: the draft rewritten, from /voice/consult kind compose)"
    }
   },
   "edit_text": {
@@ -270,6 +272,18 @@
     "all": "bool?"
    }
   },
+  "widget_minimize": {
+   "cat": "W",
+   "params": {
+    "title": "string? (absent = the widget in view)"
+   }
+  },
+  "widget_restore": {
+   "cat": "W",
+   "params": {
+    "title": "string? (absent = the one minimized last)"
+   }
+  },
   "widget_move": {
    "cat": "W",
    "params": {
@@ -313,13 +327,15 @@
   "confirm": {
    "cat": "client",
    "params": {
-    "action": "quit|close_window|send|delete_message|rename|trash|empty_trash|close_tab",
+    "action": "quit|close_window|send|delete_message|rename|trash|empty_trash|close_tab|create|leave|send_invites",
     "target": "string?",
     "to": "string?",
     "text": "string?",
     "app": "string?",
     "window": "string?",
-    "reason": "string?"
+    "reason": "string?",
+    "what": "string? (create: what is created, \"a new channel\")",
+    "label": "string? (create: the control pressed on yes)"
    },
    "means": "a destructive step asked first (rule 9); nothing destructive runs"
   },
@@ -432,7 +448,9 @@
     "offer": "{macro, params}",
     "question": "{kind: either_or|yes_no|name, options?}",
     "confirmed_names": "[string]"
-   }
+   },
+   "pointed": "{name, role, app}? the control under the pointer, when the words point (\"this one\", \"right here\")",
+   "widgets_minimized": "[{title, status?: ready|compiling|updating|failed}]? (or titles) the app's widgets minimized to the dock, newest last"
   }
  }
 }
