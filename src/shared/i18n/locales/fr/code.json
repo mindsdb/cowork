@@ -532,7 +532,7 @@
     "network": {
       "title": "Accès réseau",
       "includedWithFullAccess": "Inclus avec l’accès complet.",
-      "description": "Autoriser les commandes à joindre des services externes."
+      "description": "Autoriser les commandes à accéder à n’importe quel site web sans demander."
     },
     "webSearch": {
       "title": "Recherche web",
@@ -878,9 +878,6 @@
     "sort": "Trier",
     "priority": "Priorité",
     "lastUpdated": "Dernière mise à jour",
-    "searchPlaceholder": "Trouver une tâche",
-    "searchAriaLabel": "Trouver une tâche de code",
-    "noMatch": "Aucune tâche de code ne correspond à votre recherche.",
     "empty": "Lancez une tâche de code pour retrouver ici sa conversation et ses modifications.",
     "pinned": "Épinglées",
     "archived": "Archivées"
@@ -978,6 +975,15 @@
       "needsYou": "{count, plural, one {# tâche vous attend →} other {# tâches vous attendent →}}",
       "on": "Notifications activées",
       "off": "M’avertir en mon absence"
+    },
+    "bell": {
+      "needsYou": "{count, plural, one {# tâche vous attend} other {# tâches vous attendent}}",
+      "triggerNeedsYou": "Code : {count, plural, one {# tâche vous attend} other {# tâches vous attendent}}",
+      "menuLabel": "Alertes Code",
+      "trigger": "Notifications Code",
+      "none": "Aucune tâche Code ne vous attend",
+      "untitled": "Tâche sans titre",
+      "onHint": "Activé"
     }
   },
   "catalog": {
@@ -1161,9 +1167,6 @@
     "apply": "Appliquer à la tâche"
   },
   "workItemPicker": {
-    "justNow": "À l’instant",
-    "hours": "{count} h",
-    "days": "{count} j",
     "ariaLabel": "Partir d’un travail existant",
     "title": "Partir d’un travail",
     "searchSubtitle": "Rechercher des tickets et des pull requests",
@@ -1205,7 +1208,10 @@
       "tool": "a utilisé {count, plural, one {# outil} other {# outils}}",
       "plan": "a mis à jour le plan",
       "compact": "a compacté le contexte",
-      "retry": "{count, plural, one {a réessayé une fois} other {a réessayé # fois}}"
+      "retry": "{count, plural, one {a réessayé une fois} other {a réessayé # fois}}",
+      "error": "{count, plural, one {a rencontré une erreur} other {a rencontré # erreurs}}",
+      "web": "{count, plural, one {a effectué une recherche sur le Web} other {a effectué # recherches sur le Web}}",
+      "denied": "{count, plural, one {# action refusée} other {# actions refusées}}"
     },
     "askedForApproval": "A demandé une approbation",
     "thoughtItThrough": "A mûrement réfléchi",
@@ -1226,7 +1232,9 @@
       "listing": "Liste des fichiers",
       "running": "Exécution de {command}",
       "reconnecting": "Reconnexion…",
-      "thinking": "Réflexion…"
+      "thinking": "Réflexion…",
+      "searchingWebFor": "Recherche de {query} sur le Web",
+      "searchingWeb": "Recherche sur le Web"
     },
     "step": {
       "edited": "A modifié",
@@ -1250,7 +1258,17 @@
       "filesWord": "les fichiers",
       "ran": "A exécuté",
       "created": "A créé",
-      "deleted": "A supprimé"
+      "deleted": "A supprimé",
+      "somethingWentWrong": "Une erreur s’est produite",
+      "searchedWebFor": "A recherché sur le Web",
+      "searchedWeb": "A effectué une recherche sur le Web",
+      "searchedPageFor": "A recherché dans {page}",
+      "searchedThePageFor": "A recherché dans la page",
+      "opened": "A ouvert",
+      "aPage": "une page",
+      "denied": "Refusé :",
+      "deniedChange": "Modification refusée :",
+      "failedChange": "Impossible de modifier"
     }
   },
   "presentation": {
@@ -1270,12 +1288,6 @@
       "answerNeeded": "Réponse requise",
       "reviewPlan": "Relire le plan",
       "planning": "Planification"
-    },
-    "relative": {
-      "now": "maintenant",
-      "minutes": "{count} min",
-      "hours": "{count} h",
-      "days": "{count} j"
     },
     "replaces": "remplace {skills}"
   },
@@ -1297,7 +1309,6 @@
     "defaultEffort": "Niveau par défaut"
   },
   "timeline": {
-    "failed": "Échec",
     "exitCode": "Code de sortie {code}",
     "failedCount": "{count, plural, one {# en échec} other {# en échec}}",
     "workedFor": "A travaillé pendant {duration}",
@@ -1315,7 +1326,6 @@
       "preparing": "L’agent prépare un plan…"
     },
     "childWork": {
-      "ariaLabel": "Travail parallèle de Codex",
       "label": "Travail parallèle",
       "worker": "Processus Codex",
       "working": "En cours",
@@ -1544,10 +1554,7 @@
     "openIsolatedCopy": "Ouvrir la copie isolée",
     "forkTask": "Dupliquer la tâche",
     "taskSettings": "Paramètres de la tâche",
-    "detailsMenuAriaLabel": "Copie de travail et détails de la tâche",
-    "showDetailsAriaLabel": "Afficher les détails de la tâche pour {label}",
     "details": {
-      "title": "Configuration de la tâche",
       "files": "Fichiers",
       "branch": "Branche",
       "computer": "Ordinateur",
@@ -1569,8 +1576,11 @@
     "files": "Fichiers",
     "terminal": "Terminal",
     "reviewChanges": "Relire les modifications",
-    "review": "Relire",
     "taskActionsAriaLabel": "Actions de la tâche de code",
+    "allTasksIn": "Toutes les tâches de {name}",
+    "allTasks": "Toutes les tâches",
+    "detailsMenuShortAriaLabel": "Détails de la tâche",
+    "showDetailsShortAriaLabel": "Afficher les détails de la tâche",
     "localFolder": "{count, plural, one {Local · votre dossier} other {Local · vos # dossiers}}",
     "openYourFolder": "Ouvrir votre dossier"
   },
@@ -1652,11 +1662,20 @@
       "elevated": {
         "label": "Accès élevé",
         "question": "Approuver l’action avec privilèges élevés ?"
+      },
+      "site": {
+        "label": "Site web",
+        "question": "Se connecter à ce site ?"
       }
     },
     "deny": "Refuser",
     "alwaysAllow": "Toujours autoriser",
     "alwaysAllowTooltip": "Autoriser maintenant, ainsi que les commandes indiquées ci-dessous pour le reste de cette tâche",
+    "site": {
+      "allowForTask": "Autoriser pour cette tâche",
+      "allowForTaskTooltip": "Autoriser ce site pour le reste de cette tâche",
+      "note": "Les commandes peuvent envoyer des données à ce site, y compris les fichiers qu’elles peuvent lire. Autoriser une fois vaut jusqu’à la fin de ce tour."
+    },
     "label": "Approbation requise",
     "kind": "Approbation",
     "allowOnce": "Autoriser une fois",
@@ -1675,6 +1694,7 @@
         "delete": "Supprimer"
       },
       "writeRoot": "Codex demande aussi à écrire n’importe où dans ce dossier pour le reste de la tâche :",
+      "command": "Cette commande demande les autorisations suivantes :",
       "paths": "Autoriser donne à l’agent cet accès pour ce tour :",
       "access": {
         "read": "Lecture",
@@ -1718,10 +1738,19 @@
       "inPlaceUnsupportedPlatform": "Le travail dans le dossier d’origine n’est pas encore disponible sur cette plateforme. Choisissez Worktree.",
       "inPlaceOtherComputer": "Les tâches sur un autre ordinateur s’exécutent dans un worktree isolé. Choisissez Worktree.",
       "sharedRepository": "Deux dossiers du projet sont dans le même dépôt, ils ne peuvent donc pas tous les deux travailler directement dans le dossier. Choisissez Worktree.",
-      "gitUnavailable": "Les tâches de code sous Windows nécessitent Git. Installez Git pour Windows, puis vérifiez à nouveau. Si vous avez choisi un emplacement d’installation personnalisé, ajoutez Git au PATH et redémarrez l’app."
+      "gitUnavailable": "Les tâches de code sous Windows nécessitent Git. Installez Git pour Windows, puis vérifiez à nouveau. Si vous avez choisi un emplacement d’installation personnalisé, ajoutez Git au PATH et redémarrez l’app.",
+      "windowsSandboxSetup": "Code a besoin de l’approbation d’un administrateur, une seule fois, pour configurer son bac à sable sous Windows."
     },
+    "setupLocal": "Configurer Local",
+    "setupNotice": "Travaillez dans ce dossier sans Git. Windows peut demander une autorisation administrateur.",
+    "setupDetail": "À chaque tour, le bac à sable hors ligne accède temporairement aux attributs des dossiers parents.",
+    "setupRequired": "Configurez Local pour travailler dans ce dossier.",
+    "setupFailed": "Échec de la configuration du bac à sable Windows. Vérifiez la demande de Windows et réessayez.",
+    "gitOptional": "Installez Git pour les Worktrees.",
+    "sandboxOnly": "Choisissez un niveau d’autorisation avec bac à sable pour Local.",
     "installGitWindows": "Installer Git pour Windows",
     "checkAgain": "Vérifier à nouveau",
-    "checkFailed": "Impossible de vérifier la disponibilité de Git. Réessayez."
+    "checkFailed": "Impossible de vérifier la disponibilité de Git. Réessayez.",
+    "setupSandbox": "Configurer le bac à sable"
   }
 }

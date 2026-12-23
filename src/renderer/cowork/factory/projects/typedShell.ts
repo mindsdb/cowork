@@ -1,6 +1,5 @@
-// The type for the plain-JS project label the pane uses. projectLabel.js ships
-// no .d.ts, and the factory's files stay in this folder, so the type sits here.
-// @ts-expect-error projectLabel.js ships no declaration file.
+// Types for the plain-JS helpers the pane uses. connectionIdentity.js ships no
+// .d.ts, and the factory's files stay in this folder, so the type sits here.
 import { projectLabel as untypedProjectLabel } from '../../lib/projectLabel';
 import type { ConnectorConnection } from '../../api';
 // @ts-expect-error connectionIdentity.js ships no declaration file.

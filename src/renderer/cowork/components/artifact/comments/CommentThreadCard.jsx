@@ -1,10 +1,9 @@
 // One comment thread card, matching the published viewer (Figma 515-2287).
-// A SUMMARY of the thread, not the conversation: avatar + name + relative
-// time (+ edited), the text clamped to 4 lines, and a footer with the reply
-// count and its location context. The full thread (replies, editing) lives
-// in the on-artifact popover, reached by clicking the card or pressing Enter
-// or Space on its text (onFocus); with no popover (a doc), the card opens to
-// hold the replies itself (`onReply`).
+// Collapsed, a SUMMARY of the thread: avatar + name + relative time
+// (+ edited), the text clamped to 4 lines, and a footer with the reply count
+// and its location context. Clicked (or opened from its pin on the page) it
+// holds the whole thread: the text, the replies with edit and delete for your
+// own, and a box to reply (`onReply`).
 //
 // Hover highlights the anchored element in the iframe (onHover/onLeave).
 // Owner actions remain visible so they are usable from touch and keyboard.
@@ -20,6 +19,7 @@ import { Tooltip } from '../../ui';
 import OverflowMenu from '../../OverflowMenu';
 import { CheckCircleIcon, DotsIcon, InfoIcon } from './icons';
 import i18n, { useTranslation } from '../../../../lib/i18n';
+import { localDate } from '../../../lib/formatTime';
 
 const tr = (key, vars) => i18n.t(key, { ns: 'artifacts', ...vars });
 
@@ -65,25 +65,69 @@ function commentTimeAgo(epochSeconds) {
   if (diff < 3600) return tr('comments.card.minutesAgo', { count: Math.round(diff / 60) });
   if (diff < 86400) return tr('comments.card.hoursAgo', { count: Math.round(diff / 3600) });
   if (diff < 2592000) return tr('comments.card.daysAgo', { count: Math.round(diff / 86400) });
-  try { return new Date(ts * 1000).toLocaleDateString(); } catch { return ''; }
+  return localDate(ts * 1000, { year: 'numeric', month: 'numeric', day: 'numeric' }) ?? '';
 }
 
 
 // Editing your own comment in its card (ENG-4383): the words only, in a box
-// that grows with them. Enter or focus leaving saves, Shift+Enter breaks the
-// line, Escape cancels. Clicks inside don't reach the card (which would go to
-// the comment on the page).
+// that grows with them. Enter, or leaving for the rest of the app, saves;
+// Shift+Enter breaks the line, Escape cancels. Clicks inside don't reach the
+// card (which would go to the comment on the page).
 function InlineCommentEdit({ words, onSave, onCancel }) {
   const { t } = useTranslation('artifacts');
   const [value, setValue] = useState(words);
   const ref = useRef(null);
   const doneRef = useRef(false);
+  // The words as typed: a save decided after unmount must not see the
+  // first render's value.
+  const valueRef = useRef(words);
+  // A blur whose save is still being decided.
+  const leaveTimerRef = useRef(0);
+  // The window lost focus since this box last had it. A frame can take focus
+  // and hand it straight back to this window (parent.focus()) before the save
+  // runs, so the active element alone can't tell.
+  const leftWindowRef = useRef(false);
+  useEffect(() => {
+    const onWindowBlur = () => { leftWindowRef.current = true; };
+    window.addEventListener('blur', onWindowBlur);
+    return () => window.removeEventListener('blur', onWindowBlur);
+  }, []);
   const finish = (save) => {
     if (doneRef.current) return;
     doneRef.current = true;
-    if (save) onSave(value.trim());
+    if (save) onSave(valueRef.current.trim());
     else onCancel();
   };
+  // A page in the preview can take focus with window.focus(). That is not
+  // the person leaving the box, so the edit stays open, unsaved. Switching to
+  // another app leaves it open too.
+  const saveUnlessFrameTookFocus = () => {
+    leaveTimerRef.current = 0;
+    if (leftWindowRef.current || document.activeElement?.tagName === 'IFRAME') return;
+    finish(true);
+  };
+  useEffect(() => {
+    // A press anywhere else in the app is the person leaving the box, even
+    // after focus went to the preview and no blur is left to fire. The page
+    // in the cross-origin preview cannot dispatch events into this document.
+    const onPointerDown = (event) => {
+      if (ref.current && !ref.current.contains(event.target)) finish(true);
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => document.removeEventListener('pointerdown', onPointerDown, true);
+  // finish reads only refs and the save callback from when editing began.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => () => {
+    // Unmounted while a blur was being decided: the person clicked elsewhere
+    // in the app (another card), so decide now. Unmounted with no blur (the
+    // card folded under the box, which the page can cause): no save.
+    if (!leaveTimerRef.current) return;
+    window.clearTimeout(leaveTimerRef.current);
+    saveUnlessFrameTookFocus();
+  // Runs once, on unmount; the refs carry the live state.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => {
     const node = ref.current;
     if (!node) return;
@@ -104,8 +148,12 @@ function InlineCommentEdit({ words, onSave, onCancel }) {
       value={value}
       rows={1}
       onClick={(event) => event.stopPropagation()}
-      onChange={(event) => setValue(event.target.value)}
-      onBlur={() => finish(true)}
+      onChange={(event) => { valueRef.current = event.target.value; setValue(event.target.value); }}
+      onFocus={() => { leftWindowRef.current = false; }}
+      onBlur={() => {
+        window.clearTimeout(leaveTimerRef.current);
+        leaveTimerRef.current = window.setTimeout(saveUnlessFrameTookFocus, 0);
+      }}
       onKeyDown={(event) => {
         if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish(false); }
         else if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent?.isComposing) {
@@ -136,20 +184,71 @@ function AuthorLine({ email, at, children }) {
 }
 
 // A thread held in its card: the replies in order, then a box to add one.
-// Clicks inside stay here rather than going to the card.
-function ThreadReplies({ thread, loadImage, onReply, canComment = true }) {
+// Your own reply edits in place (Enter or clicking away saves) or is deleted
+// after the panel's confirmation. Clicks inside stay here rather than going
+// to the card.
+function ThreadReplies({
+  thread, viewer, loadImage, onReply, onEditReply, onRequestDelete, canComment = true,
+}) {
   const { t } = useTranslation('artifacts');
+  const [editingId, setEditingId] = useState(null);
   return (
     <div role="presentation" className="flex flex-col gap-2 pl-3 border-l border-line" onClick={(event) => event.stopPropagation()}>
       {threadReplies(thread).map((reply, index) => {
         const { body, images } = parseCommentText(reply?.text || '');
         const email = replyAuthorEmail(reply);
+        const mine = canComment && !!reply?.id && viewerCanEdit(reply, viewer);
+        const editing = editingId === reply?.id;
         return (
-          <div key={reply?.id || index} className="flex flex-col gap-1">
-            <div className="flex items-center gap-[6px] min-w-0">
-              <AuthorLine email={email} at={reply?.created_at} />
+          <div key={reply?.id || index} className="group/reply flex flex-col gap-1">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <AuthorLine email={email} at={reply?.created_at}>
+                {reply?.edited_at && <span className="text-xs text-ink-4"> {t('comments.card.edited')}</span>}
+              </AuthorLine>
+              {mine && (
+                <span className="ml-auto flex items-center gap-1.5 shrink-0">
+                  {onEditReply && !editing && (
+                    <Tooltip content={t('comments.card.edit')}>
+                      <button
+                        type="button"
+                        className="mini-icon-btn shrink-0 opacity-0 group-hover/reply:opacity-100 focus-visible:opacity-100 transition-opacity"
+                        aria-label={t('comments.card.edit')}
+                        onClick={() => setEditingId(reply.id)}
+                      >
+                        {Ico.edit(12)}
+                      </button>
+                    </Tooltip>
+                  )}
+                  {onRequestDelete && (
+                    <OverflowMenu
+                      label={t('comments.card.more')}
+                      width={145}
+                      icon={<DotsIcon />}
+                      size="sm"
+                      items={[{
+                        label: t('common.delete'),
+                        icon: Ico.trash(14),
+                        danger: true,
+                        onClick: () => onRequestDelete({ threadId: thread.id, replyId: reply.id }),
+                      }]}
+                    />
+                  )}
+                </span>
+              )}
             </div>
-            <div className="text-base leading-[20px] text-ink whitespace-pre-wrap break-words">{body}</div>
+            {editing ? (
+              <InlineCommentEdit
+                words={body}
+                onCancel={() => setEditingId(null)}
+                onSave={async (words) => {
+                  setEditingId(null);
+                  if (words === body.trim() || (!words && !images.length)) return;
+                  await onEditReply(thread.id, reply.id, composeCommentText(words, images));
+                }}
+              />
+            ) : (
+              <div className="text-base leading-[20px] text-ink whitespace-pre-wrap break-words">{body}</div>
+            )}
             <CommentImages images={images} loadImage={loadImage} />
           </div>
         );
@@ -182,7 +281,7 @@ export function CommentThreadCard({
   agentQueued = false,
   onStatus,
   onAddressWithAgent,
-  onRequestDelete, // ({ threadId }) → panel confirms + dispatches
+  onRequestDelete, // ({ threadId, replyId? }) → panel confirms + dispatches
   onHover,
   onLeave,
   onFocus,
@@ -191,10 +290,12 @@ export function CommentThreadCard({
   // `(threadId, text) => Promise<boolean>`: saves an edit of your own comment
   // made right here (ENG-4383); absent, the card offers none.
   onEditThread = null,
-  // `(threadId, text, images) => Promise<boolean>`: where there is no
-  // on-artifact popover (a doc), the card holds the thread itself: while
-  // `expanded`, its replies and a box to reply.
+  // `(threadId, text, images) => Promise<boolean>`: while `expanded`, the card
+  // holds its thread: its replies and a box to reply.
   onReply = null,
+  // `(threadId, replyId, text) => Promise<boolean>`: saves an edit of your own
+  // reply; absent, replies offer none.
+  onEditReply = null,
   expanded = false,
 }) {
   // The text's image markers become thumbnails under the words (ENG-4410).
@@ -230,10 +331,11 @@ export function CommentThreadCard({
       ].join(' ')}
       onMouseEnter={() => !unanchored && !hidden && onHover?.(thread.id)}
       onMouseLeave={() => !unanchored && !hidden && onLeave?.(thread.id)}
+      data-thread-id={thread.id}
       onClick={() => onFocus?.(thread.id)}
     >
       {/* Head: avatar · name · time (+edited) */}
-      <div className="flex items-center gap-[6px] min-w-0">
+      <div className="flex items-center gap-1.5 min-w-0">
         <AuthorLine email={email} at={thread.created_at || thread.updated_at}>
           {thread.payload?.edited_at && (
             <span className="text-xs text-ink-4"> {t('comments.card.edited')}</span>
@@ -253,7 +355,7 @@ export function CommentThreadCard({
         )}
       </div>
 
-      {/* Text — clamped to 4 lines; the full text lives in the thread popover.
+      {/* Text — clamped to 4 lines; the full text shows when the card holds its thread.
           Your own comment edits right here: Enter or clicking away saves,
           Escape cancels, and its images stay as they are. */}
       {editing ? (
@@ -282,33 +384,41 @@ export function CommentThreadCard({
       <CommentImages images={images} loadImage={loadImage} />
 
       {holdsThread && (
-        <ThreadReplies thread={thread} loadImage={loadImage} onReply={onReply} canComment={canComment} />
+        <ThreadReplies
+          thread={thread}
+          viewer={viewer}
+          loadImage={loadImage}
+          onReply={onReply}
+          onEditReply={onEditReply}
+          onRequestDelete={onRequestDelete}
+          canComment={canComment}
+        />
       )}
 
       {/* Foot: reply count and plain-language location context. */}
       {(repliesTxt || unanchored || hidden || pinned) && (
         <div className="flex items-center justify-between min-h-[16px]">
-          <span className="text-[12px] leading-[16px] text-ink-4">{repliesTxt}</span>
+          <span className="text-sm leading-[16px] text-ink-4">{repliesTxt}</span>
           {hidden ? (
             <Tooltip content={t('comments.card.hiddenTip')}>
-              <span className="inline-flex items-center gap-1 px-[2px] rounded-[4px]
-                bg-surface-2 text-ink-3 text-[12px] leading-[16px] cursor-default">
+              <span className="inline-flex items-center gap-1 px-0.5 rounded
+                bg-surface-2 text-ink-3 text-sm leading-[16px] cursor-default">
                 <InfoIcon />
                 <span>{t('comments.card.notVisible')}</span>
               </span>
             </Tooltip>
           ) : unanchored ? (
             <Tooltip content={general ? t('comments.card.generalTip') : t('comments.card.unattachedTip')}>
-              <span className="inline-flex items-center gap-1 px-[2px] rounded-[4px]
-                bg-surface-2 text-ink-3 text-[12px] leading-[16px] cursor-default">
+              <span className="inline-flex items-center gap-1 px-0.5 rounded
+                bg-surface-2 text-ink-3 text-sm leading-[16px] cursor-default">
                 <InfoIcon />
                 <span>{general ? t('comments.card.general') : t('comments.card.notAttached')}</span>
               </span>
             </Tooltip>
           ) : pinned ? (
             <Tooltip content={t('comments.card.pinnedTip')}>
-              <span className="inline-flex items-center gap-1 px-[2px] rounded-[4px]
-                bg-surface-2 text-ink-3 text-[12px] leading-[16px] cursor-default">
+              <span className="inline-flex items-center gap-1 px-0.5 rounded
+                bg-surface-2 text-ink-3 text-sm leading-[16px] cursor-default">
                 {Ico.pin(12)}
                 <span>{t('comments.card.pinned')}</span>
               </span>

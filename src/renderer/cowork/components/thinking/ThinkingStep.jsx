@@ -1,44 +1,25 @@
-// One row inside the expanded ThinkingBlock. Vertical-line "rail" on
-// the left, icon, label, optional duration on the right.
+// One row inside the expanded ThinkingBlock. This file is Cowork's adapter
+// onto the shared StepRow: it turns a responseStreamAdapter step into row
+// props and leaves the drawing to StepRow (shared with Code Mode).
 //
-// Adapted from mdb-ai's ThinkingStep.jsx — without jotai. We don't need
-// the side-panel scratchpad navigation here either; click handling is
-// delegated via onActivate, which the parent can wire up when ready.
+// Click handling is delegated via onActivate; the block passes it only to
+// rows that open something (see isActivatableStep in lib/stepTargets.js).
 
-import { useEffect, useState } from 'react';
 import clsx from 'clsx';
-import { StepIcon } from './StepIcon';
+import { StepRow } from '../steps/StepRow';
 import { useTypedText } from './FirstTake';
 import { stepDisplayLabel } from '../../lib/responseStreamAdapter';
-import i18n, { useTranslation } from '../../../lib/i18n';
+import { formatDuration } from '../../lib/duration';
+import { useTranslation } from '../../../lib/i18n';
 import { MarkdownContent } from '../markdown/MarkdownContent';
 import { BROWSER_APPROVAL_BADGE } from '../../lib/browserStepPrompt';
 import { BROWSER_HANDOVER_BADGE } from '../../lib/browserHandOverPrompt';
 import BrowserStepPills from '../BrowserStepPills';
 
-const DOT_FRAMES = ['.', '..', '...', '..', '.'];
-function TextDots() {
-  const [idx, setIdx] = useState(0);
-  useEffect(() => {
-    const id = setInterval(() => setIdx((i) => (i + 1) % DOT_FRAMES.length), 400);
-    return () => clearInterval(id);
-  }, []);
-  // Match the step label's 12.5px. Without an explicit size the dots
-  // inherit the 16px body font-size, which makes an in-progress row's line
-  // box ~5px taller than the same row once it settles (label 12.5px) — so
-  // the block visibly jumps every time a step starts or finishes. Sizing
-  // the dots to the label keeps the row height constant across states.
-  return <span className="inline-block w-5 text-ink-4 text-[12.5px] leading-[1.5]">{DOT_FRAMES[idx]}</span>;
-}
-
-function formatStepDuration(startedAt, completedAt) {
-  if (!startedAt || !completedAt) return null;
-  const seconds = Math.floor((completedAt - startedAt) / 1000);
-  if (seconds < 60) return i18n.t('duration.seconds', { ns: 'chat', seconds });
-  const m = Math.floor(seconds / 60);
-  const s = seconds % 60;
-  return i18n.t('duration.minutesSeconds', { ns: 'chat', minutes: m, seconds: s });
-}
+// Rows that mark a moment rather than timed work, which always read "0s", and
+// a tool's step line: fullstack generation runs steps in parallel, so "time
+// until the next line" is not how long the step took (ENG-2981).
+const UNTIMED_BADGES = new Set(['ToolProgress', 'Artifact', 'Skill', 'Connector', 'Compaction']);
 
 // The opening Note's stand-in phrase types out like streamed text would.
 function TypedStandIn({ text }) {
@@ -86,6 +67,41 @@ function NoteText({ text, live }) {
   );
 }
 
+/** Map a thinking step onto the shared step status vocabulary.
+ *  A killed cell failed; a cell or tool that ended with an error is
+ *  `recovered`, because the agent usually retries and moves on. */
+function thinkingStepStatus(step, t) {
+  if (step?.status === 'in_progress') return { status: 'running' };
+  if (step?.cellStatus === 'timeout') {
+    return {
+      status: 'failed',
+      label: t('thinking.cellTimedOut'),
+      title: t('thinking.cellTimedOutTitle'),
+    };
+  }
+  if (step?.cellStatus === 'error') return { status: 'recovered', title: t('thinking.cellErrorTitle') };
+  return { status: 'done' };
+}
+
+/** The duration shown on a settled row, or null. */
+function thinkingStepDuration(step) {
+  if (!step || step.status === 'in_progress' || UNTIMED_BADGES.has(step.badge)) return null;
+  return step.startedAt && step.completedAt ? formatDuration(step.completedAt - step.startedAt) : null;
+}
+
+/** A browser step's pills after its label: the site and action of a held step
+ *  the person answered, or the site and reason of a hand-over that ended. */
+function stepPills(step) {
+  if (step.badge === BROWSER_APPROVAL_BADGE && step.data?.pills) {
+    return <BrowserStepPills pills={step.data.pills} size="xs" className="shrink" />;
+  }
+  if (step.badge === BROWSER_HANDOVER_BADGE && step.data?.reason) {
+    const site = step.data.site || '';
+    return <BrowserStepPills pills={{ url: site, site, action: step.data.reason }} size="xs" className="shrink" />;
+  }
+  return null;
+}
+
 export function ThinkingStep({
   step,
   isFirst = false,
@@ -93,106 +109,27 @@ export function ThinkingStep({
   onActivate,
 }) {
   const { t } = useTranslation('chat');
-  const isInProgress = step.status === 'in_progress';
+  const { status, label, title } = thinkingStepStatus(step, t);
   const isNote = step.badge === 'Note';
-  const duration = formatStepDuration(step.startedAt, step.completedAt);
-
   return (
-    <div
-      className={clsx(
-        'group flex gap-1.5',
-        onActivate && 'cursor-pointer'
-      )}
-      onClick={onActivate ? () => onActivate(step) : undefined}
-    >
-      {/* Left rail — vertical line + circular marker. */}
-      <div className="flex w-4 flex-col items-center">
-        <div className={clsx('w-px flex-1', isFirst ? 'bg-transparent' : 'bg-line-2')} />
-        <div
-          className={clsx(
-            'my-0.5 flex h-4 w-4 flex-none items-center justify-center rounded-full',
-            isInProgress ? 'bg-surface-2' : 'bg-surface-2/60'
-          )}
-        >
-          <StepIcon type={step.icon} size={12} />
-        </div>
-        <div className={clsx('w-px flex-1', isLast ? 'bg-transparent' : 'bg-line-2')} />
-      </div>
-
-      {/* Right column — label + meta */}
-      <div
-        className={clsx(
-          'flex min-w-0 flex-1 items-center justify-between rounded-md py-1.5',
-          'transition-colors duration-hover group-hover:bg-surface-2/60'
-        )}
-      >
-        <div className="flex min-w-0 items-center gap-1.5 px-1">
-          {isNote && !step.standIn ? (
-            // A Note shows all of Anton's text rather than cutting it off
-            // mid-thought; the colour is the row's, the size the steps'.
-            <NoteText text={step.label} live={isInProgress} />
-          ) : (
-            <span
-              className={clsx(
-                isNote ? 'whitespace-pre-wrap break-words' : 'truncate',
-                'text-[12.5px]',
-                isInProgress ? 'text-ink' : 'text-ink-3'
-              )}
-              title={stepDisplayLabel(step)}
-            >
-              {step.standIn ? <TypedStandIn text={step.standIn} /> : step.label}
-            </span>
-          )}
-          {isInProgress && <TextDots />}
-          {/* A held browser step the person answered: its site and action. */}
-          {step.badge === BROWSER_APPROVAL_BADGE && step.data?.pills ? (
-            <BrowserStepPills pills={step.data.pills} size="xs" className="shrink" />
-          ) : null}
-          {/* A browser hand-over that ended: its site and reason. */}
-          {step.badge === BROWSER_HANDOVER_BADGE && step.data?.reason ? (
-            <BrowserStepPills
-              pills={{ url: step.data.site || '', site: step.data.site || '', action: step.data.reason }}
-              size="xs"
-              className="shrink"
-            />
-          ) : null}
-        </div>
-        <div className="ml-2 flex flex-none items-center gap-2 pr-1">
-          {step.cellStatus === 'timeout' && (
-            <span
-              className="rounded-md border border-line bg-surface-2 px-1.5 py-px text-[10px] uppercase tracking-wider text-danger"
-              title={t('thinking.cellTimedOutTitle')}
-            >
-              {t('thinking.cellTimedOut')}
-            </span>
-          )}
-          {/* Errors are routine while the agent recovers, so the dot dims
-              rather than alarms, but it stays: a failed step must not read
-              as a clean one once the turn moves on. */}
-          {step.cellStatus === 'error' && (
-            <span
-              data-testid="step-error-dot"
-              className="h-1.5 w-1.5 flex-none rounded-full bg-yellow-400"
-              style={{ animation: 'step-error-dot-settle 4s ease-out forwards' }}
-              title={t('thinking.cellErrorTitle')}
-            />
-          )}
-          {step.badge === 'Artifact' && (
-            <span className="rounded-md border border-line bg-surface-2 px-1.5 py-px text-[10px] uppercase tracking-wider text-ink-4">
-              {t('thinking.artifactBadge')}
-            </span>
-          )}
-          {/* The duration is always the last, fixed-width slot, empty when
-              there is nothing to show, so every row's time sits on the same
-              right edge whatever badges come before it (ENG-4196).
-              No duration on a tool's step line: fullstack generation runs
-              steps in parallel, so "time until the next line" is not how
-              long the step took (ENG-2981). */}
-          <span data-testid="step-duration" className="w-10 text-right text-[11px] text-ink-4">
-            {!isInProgress && duration && step.badge !== 'ToolProgress' ? duration : null}
-          </span>
-        </div>
-      </div>
-    </div>
+    <StepRow
+      variant="timeline"
+      icon={step.icon}
+      target={step.standIn ? <TypedStandIn text={step.standIn} /> : step.label}
+      title={stepDisplayLabel(step)}
+      // A Note shows all of Anton's text rather than cutting it off
+      // mid-thought; the colour is the row's, the size the steps'.
+      wrap={isNote}
+      content={isNote && !step.standIn ? <NoteText text={step.label} live={status === 'running'} /> : null}
+      labelExtra={stepPills(step)}
+      status={status}
+      statusLabel={label}
+      statusTitle={title}
+      duration={thinkingStepDuration(step)}
+      tag={step.badge === 'Skill' ? t('thinking.skillBadge') : step.badge === 'Artifact' ? t('thinking.artifactBadge') : undefined}
+      first={isFirst}
+      last={isLast}
+      onActivate={onActivate ? () => onActivate(step) : undefined}
+    />
   );
 }

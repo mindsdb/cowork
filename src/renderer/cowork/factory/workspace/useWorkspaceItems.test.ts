@@ -62,7 +62,7 @@ it("opens the next agent alone, in the tab of its source, from an agent's own pa
   expect(result.current.tabs.layout.activeTab).toBe('workItem:12');
   expect(steps(result.current.tabs.layout)).toEqual(['workItem:12', 'agent:build', 'agent:review']);
   expect(result.current.tabs.route).toEqual({ kind: 'agent', id: 'review', workItemId: '12' });
-  expect(steps(result.current.tabs.layout, 'home')).toEqual(['welcome']);
+  expect(steps(result.current.tabs.layout, 'home')).toEqual(['start']);
 });
 
 it("opens nothing from another work item's page", () => {
@@ -100,19 +100,12 @@ it('asks main for the restored terminal count only while Factory is on', () => {
   expect(terminals.restoredCount).toHaveBeenCalledOnce();
 });
 
-it.each(['welcome', 'start'] as const)('opens the work item on its own after a start from %s', source => {
-  const { result } = mount();
-  if (source === 'start') act(() => result.current.tabs.open({ kind: 'start' }));
-  act(() => result.current.items.started(source, '12', next));
-  expect(steps(result.current.tabs.layout)).toEqual(['workItem:12']);
-  expect(result.current.tabs.route).toEqual({ kind: 'workItem', id: '12' });
-});
-
 it('names an agent after its receipt and its work item, and a coordinator under the Agents row', () => {
   const opened = vi.spyOn(factoryLaunch, 'onOpened');
   try {
     const { result } = mount();
-    act(() => result.current.items.started('welcome', '12', next));
+    act(() => result.current.tabs.open({ kind: 'inbox' }));
+    act(() => result.current.items.started('inbox', '12', next));
     expect(result.current.items.describe({ kind: 'agent', id: 'review' })).toMatchObject({ agentId: 'review', workItem: { id: '12' } });
     const coordinator: HostedAgentInfo = { ...next, sessionId: 'coord-1', workItemId: null, flowAgent: 'coordinator' };
     act(() => opened.mock.lastCall![0](coordinator));
@@ -198,6 +191,7 @@ it("opens a coordinator's trust-step launch on Terminal from its broadcast", () 
   try {
     const { result } = mount();
     const coordinator: HostedAgentInfo = { ...next, harness: 'codex_tab', sessionId: 'coord-1', workItemId: null, flowAgent: 'coordinator' };
+    act(() => result.current.tabs.open({ kind: 'coordinator', projectId: 'p1' }));
     act(() => opened.mock.lastCall![0]({ ...coordinator, trustStep: true }));
     expect(result.current.tabs.route).toEqual({ kind: 'agent', id: 'coord-1', section: 'terminal' });
     act(() => opened.mock.lastCall![0]({ ...coordinator, sessionId: 'coord-2' }));
@@ -208,7 +202,7 @@ it("opens a coordinator's trust-step launch on Terminal from its broadcast", () 
 });
 
 it.each([
-  { kind: 'page', id: 'f' }, { kind: 'inbox' }, { kind: 'agent', id: 'mine', workItemId: '12' }, { kind: 'agent', id: 'unowned' },
+  { kind: 'start' }, { kind: 'page', id: 'f' }, { kind: 'inbox' }, { kind: 'agent', id: 'mine', workItemId: '12' }, { kind: 'agent', id: 'unowned' },
 ] as const)('keeps the selected $kind on screen when a background coordinator opens', route => {
   const opened = vi.spyOn(factoryLaunch, 'onOpened');
   try {

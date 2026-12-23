@@ -18,7 +18,7 @@ import { readStartPrefill } from '../start/startRequest';
 import { readCoordinator, startCoordinator } from './coordinatorApi';
 import {
   bringCoordinator, bringCoordinatorForSend, coordinatorBringing, coordinatorStep, coordinatorTakesLine, failedLaunchKey, noClickStep, onCoordinatorBringing,
-  readCoordinatorOnStart, replaceHoldsSends, sameCoordinatorStep, startAsCoordinatorBring, useCoordinatorOnStart, type CoordinatorRead,
+  readCoordinatorOnStart, replaceHoldsSends, startAsCoordinatorBring, useCoordinatorOnStart, type CoordinatorRead,
 } from './coordinatorOnStart';
 import { heldCoordinatorStart } from './heldStart';
 
@@ -73,13 +73,13 @@ describe('coordinatorStep', () => {
 describe('coordinatorTakesLine', () => {
   const claude = { ...session, harness: 'claude_code' as const };
   it.each([
-    ['a coordinator Start starts', { step: { kind: 'start' as const }, coordinator: null }, null, true],
+    ['a coordinator the bring starts', { step: { kind: 'start' as const }, coordinator: null }, null, true],
     ['an idle Claude Code coordinator', { step: null, coordinator: { ...claude, state: 'idle' as const } }, 'full', true],
     ['a working Claude Code coordinator', { step: null, coordinator: { ...claude, state: 'working' as const } }, 'full', true],
     ['a Codex tab coordinator Cowork watches fully', { step: null, coordinator: { ...session, state: 'idle' as const } }, 'full', true],
-    ['a Stopped coordinator Start resumes', { step: { kind: 'resume' as const, session: claude }, coordinator: claude }, 'full', true],
+    ['a Stopped coordinator the bring resumes', { step: { kind: 'resume' as const, session: claude }, coordinator: claude }, 'full', true],
     ['a Codex tab coordinator at telemetry', { step: null, coordinator: { ...session, state: 'idle' as const } }, 'telemetry', false],
-    ['a Stopped Codex tab coordinator at telemetry that Start resumes', { step: { kind: 'resume' as const, session }, coordinator: session },
+    ['a Stopped Codex tab coordinator at telemetry that the bring resumes', { step: { kind: 'resume' as const, session }, coordinator: session },
       'telemetry', false],
     ['a Stopped coordinator whose process still runs', { step: null, coordinator: claude }, 'full', false],
     ['a coordinator on its way to Stopped', { step: null, coordinator: { ...claude, state: 'stopping' as const } }, 'full', false],
@@ -102,20 +102,6 @@ describe('useCoordinatorOnStart', () => {
     host.agents.mockResolvedValue([]);
     host.onOpened.mockReturnValue(() => {});
     vi.mocked(readCoordinator).mockRejectedValue(new Error('offline'));
-  });
-
-  /* A failed read at the click answers the tooltip's step with no
-     coordinator: the click brings that step, and only a start of one
-     prepares the work item. */
-  it.each([
-    ['a start', { kind: 'start' as const }, true],
-    ['a resume', { kind: 'resume' as const, session }, false],
-    ['no step', null, false],
-  ])('answers the tooltip’s %s with no coordinator when the read at the click fails', async (_label, shown, prepares) => {
-    const { result } = renderHook(() => useCoordinatorOnStart(PROJECT));
-    const answer = await result.current.confirm(shown, new AbortController().signal);
-    expect(answer).toEqual({ step: shown, coordinator: null });
-    expect(coordinatorTakesLine(answer!, null)).toBe(prepares);
   });
 
   it('reads a failed read as no step and no coordinator', async () => {
@@ -144,21 +130,6 @@ describe('useCoordinatorOnStart', () => {
   });
 });
 
-describe('sameCoordinatorStep', () => {
-  const resume = { kind: 'resume' as const, session };
-  it.each([
-    ['no step and no step', null, null, true],
-    ['a start and a start', { kind: 'start' as const }, { kind: 'start' as const }, true],
-    ['a resume of the same launch, failed since', resume, { kind: 'resume' as const, session: { ...session, state: 'failed' as const } }, true],
-    ['no step and a start', null, { kind: 'start' as const }, false],
-    ['a start and a resume', { kind: 'start' as const }, resume, false],
-    ['a resume of another launch', resume, { kind: 'resume' as const, session: { ...session, launch_seq: 8 } }, false],
-  ])('answers for %s', (_label, a, b, same) => {
-    expect(sameCoordinatorStep(a, b)).toBe(same);
-    expect(sameCoordinatorStep(b, a)).toBe(same);
-  });
-});
-
 describe('bringCoordinator', () => {
   const started = { kind: 'started' as const, receipt: { proposal_ask_id: 'coordinator-ask', name: 'coord-alpha' } };
 
@@ -176,7 +147,7 @@ describe('bringCoordinator', () => {
     vi.mocked(readStartPrefill).mockResolvedValue(recommended);
     vi.mocked(startCoordinator).mockResolvedValue(started);
     host.launch.mockResolvedValue({ ok: true, agent: { sessionId: 's1', workItemId: null } });
-    await expect(bringCoordinator(PROJECT, { kind: 'start' }, [], catalog)).resolves.toBe(true);
+    await expect(bringCoordinator(PROJECT, { kind: 'start' }, catalog)).resolves.toBe(true);
     expect(readStartPrefill).toHaveBeenCalledExactlyOnceWith(PROJECT, null, expect.any(AbortSignal), 'claude_code');
     expect(startCoordinator).toHaveBeenCalledExactlyOnceWith({ request_id: expect.any(String), project_id: PROJECT, pick: opus, memory_level: null });
   });
@@ -194,7 +165,7 @@ describe('bringCoordinator', () => {
     vi.mocked(startCoordinator).mockResolvedValue(started);
     host.launch.mockResolvedValue({ ok: true, agent: { sessionId: 's1', workItemId: null } });
     const lower = { ...catalog, modelMeta: { ...catalog.modelMeta, modelEfforts: { 'opus-5-5': { efforts: ['low', 'medium'] } } } };
-    await expect(bringCoordinator(PROJECT, { kind: 'start' }, [], lower)).resolves.toBe(true);
+    await expect(bringCoordinator(PROJECT, { kind: 'start' }, lower)).resolves.toBe(true);
     expect(startCoordinator).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ pick: { ...opus, effort: null } }));
   });
 
@@ -203,15 +174,15 @@ describe('bringCoordinator', () => {
     vi.mocked(readStartPrefill).mockResolvedValue(recommended);
     vi.mocked(startCoordinator).mockResolvedValue(started);
     host.launch.mockResolvedValueOnce({ ok: false, refusal: { code: 'checks', checks: [] } });
-    await expect(bringCoordinator(project, { kind: 'start' }, [], catalog)).resolves.toBe(false);
+    await expect(bringCoordinator(project, { kind: 'start' }, catalog)).resolves.toBe(false);
     expect(heldCoordinatorStart(project)).toEqual({ askId: 'coordinator-ask', pick: opus });
     /* A second refusal holds the same go, still with its pick. */
     host.launch.mockResolvedValueOnce({ ok: false, refusal: { code: 'checks', checks: [] } });
-    await expect(bringCoordinator(project, { kind: 'start' }, [], catalog)).resolves.toBe(false);
+    await expect(bringCoordinator(project, { kind: 'start' }, catalog)).resolves.toBe(false);
     expect(heldCoordinatorStart(project)).toEqual({ askId: 'coordinator-ask', pick: opus });
     expect(readStartPrefill).toHaveBeenCalledOnce();
     host.launch.mockResolvedValueOnce({ ok: true, agent: { sessionId: 's1', workItemId: null } });
-    await expect(bringCoordinator(project, { kind: 'start' }, [], catalog)).resolves.toBe(true);
+    await expect(bringCoordinator(project, { kind: 'start' }, catalog)).resolves.toBe(true);
     expect(heldCoordinatorStart(project)).toBeNull();
   });
 
@@ -221,16 +192,6 @@ describe('bringCoordinator', () => {
     await expect(bringCoordinator(PROJECT, { kind: 'resume', session: saved })).resolves.toBe(true);
     expect(host.resumeStopped).toHaveBeenCalledExactlyOnceWith(session.session_id, {
       launchSeq: session.launch_seq, harness: 'claude_code', ...(launch_mode === 'mindshub' && { hostedProjectId: PROJECT }),
-    });
-  });
-
-  it('launches with the warnings the Start box showed, so only one it didn’t show holds the go', async () => {
-    const warning = { code: 'claude_below_2_1_337', level: 'warning', detail: { version: '2.1.283' } } as const;
-    vi.mocked(startCoordinator).mockResolvedValue(started);
-    host.launch.mockResolvedValue({ ok: true, agent: { sessionId: 's1', workItemId: null } });
-    await expect(bringCoordinator(PROJECT, { kind: 'start' }, [warning])).resolves.toBe(true);
-    expect(host.launch).toHaveBeenCalledExactlyOnceWith('coordinator-ask', undefined, {
-      acknowledgedWarnings: [warning], checkContext: { projectId: PROJECT, flowAgent: 'coordinator' },
     });
   });
 
@@ -472,7 +433,7 @@ describe('bringCoordinator for one project at a time', () => {
   it('sends nothing once its signal aborts before the start', async () => {
     const project = 'c4f1a2b3-0000-4000-8000-000000000012';
     const controller = new AbortController();
-    const bring = bringCoordinator(project, { kind: 'start' }, [], {}, controller.signal);
+    const bring = bringCoordinator(project, { kind: 'start' }, {}, controller.signal);
     controller.abort();
     await expect(bring).resolves.toBe(false);
     expect(startCoordinator).not.toHaveBeenCalled();
@@ -482,7 +443,7 @@ describe('bringCoordinator for one project at a time', () => {
   it('sends no resume once its signal aborted', async () => {
     const controller = new AbortController();
     controller.abort();
-    await expect(bringCoordinator(PROJECT, { kind: 'resume', session }, [], {}, controller.signal)).resolves.toBe(false);
+    await expect(bringCoordinator(PROJECT, { kind: 'resume', session }, {}, controller.signal)).resolves.toBe(false);
     expect(host.resumeStopped).not.toHaveBeenCalled();
   });
 
@@ -494,7 +455,7 @@ describe('bringCoordinator for one project at a time', () => {
     expect(heldCoordinatorStart(project)).not.toBeNull();
     const controller = new AbortController();
     controller.abort();
-    await expect(bringCoordinator(project, { kind: 'start' }, [], {}, controller.signal)).resolves.toBe(false);
+    await expect(bringCoordinator(project, { kind: 'start' }, {}, controller.signal)).resolves.toBe(false);
     expect(host.launch).toHaveBeenCalledOnce();
   });
 
@@ -503,7 +464,7 @@ describe('bringCoordinator for one project at a time', () => {
     vi.mocked(startCoordinator).mockResolvedValue(started);
     host.launch.mockResolvedValue({ ok: true, agent: { sessionId: 's1', workItemId: null } });
     const controller = new AbortController();
-    const left = bringCoordinator(project, { kind: 'start' }, [], {}, controller.signal);
+    const left = bringCoordinator(project, { kind: 'start' }, {}, controller.signal);
     const joined = bringCoordinator(project, { kind: 'start' });
     controller.abort();
     await expect(left).resolves.toBe(false);
@@ -512,32 +473,13 @@ describe('bringCoordinator for one project at a time', () => {
     expect(host.launch).toHaveBeenCalledOnce();
   });
 
-  /* Entering Factory acknowledges no warning, so its go waits held; a Start
-     box click that showed the warning and joined it launches that go. */
-  it('launches the go a joined bring held on a warning this Start acknowledged', async () => {
-    const project = 'c4f1a2b3-0000-4000-8000-000000000015';
-    const warning = { code: 'claude_below_2_1_337', level: 'warning', detail: { version: '2.1.283' } } as const;
-    vi.mocked(startCoordinator).mockResolvedValue(started);
-    host.launch.mockResolvedValueOnce({ ok: false, refusal: { code: 'checks', checks: [warning] } })
-      .mockResolvedValueOnce({ ok: true, agent: { sessionId: 's1', workItemId: null } });
-    const entry = bringCoordinator(project, { kind: 'start' });
-    const click = bringCoordinator(project, { kind: 'start' }, [warning]);
-    await expect(entry).resolves.toBe(false);
-    await expect(click).resolves.toBe(true);
-    expect(startCoordinator).toHaveBeenCalledOnce();
-    expect(host.launch.mock.calls).toEqual([
-      ['coordinator-ask', undefined, { checkContext: { projectId: project, flowAgent: 'coordinator' } }],
-      ['coordinator-ask', undefined, { acknowledgedWarnings: [warning], checkContext: { projectId: project, flowAgent: 'coordinator' } }],
-    ]);
-  });
-
   /* The sidecar recorded the go, so the left project's page shows Start for
      it rather than a launch on a project the user left. */
   it('launches nothing and holds the go when its signal aborts while the start is on its way', async () => {
     const project = 'c4f1a2b3-0000-4000-8000-000000000016';
     const answer = heldAnswer();
     const controller = new AbortController();
-    const bring = bringCoordinator(project, { kind: 'start' }, [], {}, controller.signal);
+    const bring = bringCoordinator(project, { kind: 'start' }, {}, controller.signal);
     await vi.waitFor(() => expect(startCoordinator).toHaveBeenCalledOnce());
     controller.abort();
     answer();

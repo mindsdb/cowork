@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const hostMock = vi.hoisted(() => ({
@@ -118,5 +118,63 @@ describe('BackendSection', () => {
     render(<BackendSection serverOnline {...controls} />);
     expect(await screen.findByText('restarted fine')).toBeInTheDocument();
     expect(screen.queryByText(/Traceback: boom/)).not.toBeInTheDocument();
+  });
+});
+
+describe('BackendSection live log', () => {
+  beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
+  afterEach(() => vi.useRealTimers());
+
+  it('shows new log lines without a manual refresh and stops polling on close', async () => {
+    hostMock.host.serverDiagnostics.mockReset()
+      .mockResolvedValueOnce(({ ...DIAG, recentLog: 'line one' }))
+      .mockResolvedValue(({ ...DIAG, recentLog: 'line one\nline two' }));
+    const { unmount } = render(<BackendSection onStartServer={() => {}} onStopServer={() => {}} />);
+
+    expect(await screen.findByText('line one')).toBeInTheDocument();
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+    expect(await screen.findByText(/line two/)).toBeInTheDocument();
+
+    unmount();
+    const calls = hostMock.host.serverDiagnostics.mock.calls.length;
+    await act(async () => { await vi.advanceTimersByTimeAsync(9000); });
+    expect(hostMock.host.serverDiagnostics).toHaveBeenCalledTimes(calls);
+  });
+
+  it('keeps the last log when a poll fails', async () => {
+    hostMock.host.serverDiagnostics.mockReset()
+      .mockResolvedValueOnce(({ ...DIAG, recentLog: 'still here' }))
+      .mockRejectedValue(new Error('ipc down'));
+    render(<BackendSection onStartServer={() => {}} onStopServer={() => {}} />);
+
+    expect(await screen.findByText('still here')).toBeInTheDocument();
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+    expect(hostMock.host.serverDiagnostics.mock.calls.length).toBeGreaterThan(1);
+    expect(screen.getByText('still here')).toBeInTheDocument();
+  });
+
+  it('follows the tail at the bottom and stays put once the reader scrolls up', async () => {
+    const geometry = (el, scrollTop) => {
+      Object.defineProperty(el, 'scrollHeight', { configurable: true, value: 1000 });
+      Object.defineProperty(el, 'clientHeight', { configurable: true, value: 200 });
+      el.scrollTop = scrollTop;
+    };
+    hostMock.host.serverDiagnostics.mockReset()
+      .mockResolvedValueOnce(({ ...DIAG, recentLog: 'first' }))
+      .mockResolvedValue(({ ...DIAG, recentLog: 'first\nsecond' }));
+    render(<BackendSection onStartServer={() => {}} onStopServer={() => {}} />);
+    const pre = (await screen.findByText('first')).closest('pre');
+
+    geometry(pre, 800);
+    fireEvent.scroll(pre);
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+    expect(pre.scrollTop).toBe(1000);
+
+    geometry(pre, 100);
+    fireEvent.scroll(pre);
+    hostMock.host.serverDiagnostics.mockResolvedValue(({ ...DIAG, recentLog: 'first\nsecond\nthird' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+    expect(await screen.findByText(/third/)).toBeInTheDocument();
+    expect(pre.scrollTop).toBe(100);
   });
 });

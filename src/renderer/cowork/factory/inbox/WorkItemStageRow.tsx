@@ -33,6 +33,11 @@
  *   controls wrap under it, at its end. Any other sign-off's row sits under
  *   the line, and its Sign-off step goes to that row.
  *
+ * - Before the first agent's Start: "● Plan · Needs you", named for the
+ *   agent the card starts on the kind it shows (NameFirstAgentContext), on a
+ *   Draft to-do as on a new work item. It has no steps and no action, since
+ *   that card holds Start.
+ *
  * The host's cards show as the page's strip: in the slot the page gives
  * (`cardsSlot`), at the top of its left pane, or under the line when the
  * caller gives none.
@@ -48,7 +53,7 @@ import { createPortal } from 'react-dom';
 import { useId, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from 'react';
 import { Popover } from '@base-ui/react/popover';
 import { ArrowRight, Check, ChevronDown, ChevronRight } from 'lucide-react';
-import type { WorkItemEvent } from '../../../../shared/factory-contract';
+import { firstAgentFor, type FlowAgent, type WorkItemEvent } from '../../../../shared/factory-contract';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
@@ -69,8 +74,10 @@ import { endsStageLine, StageLineContext, type StageLine } from '../asks/stageLi
 import { dotState, StateDot, type DotState } from '../parts';
 import { NoteResumeButton, offersNoteResume } from '../resume/NoteResumeButton';
 import { StopNowResult, useStopRequests } from '../useStopNow';
+import { NameFirstAgentContext } from './firstAgentName';
+import { isPreparedStart } from './PreparedStartCard';
 import { dateTitle, partsCountWords, stepTimeLabel, stepWords, type Translate } from './inboxLabels';
-import type { InboxAgent, InboxEntry } from './inboxModel';
+import { isDraftTodo, openingKind, type InboxAgent, type InboxEntry } from './inboxModel';
 import { doneRun, stageRowView, type StageRowView, type StageStep } from './stageRowView';
 import { shortcutHint } from '../../components/ui/ActionBar';
 import { useNow } from './useNow';
@@ -81,6 +88,8 @@ export interface WorkItemStageRowProps {
   entry: InboxEntry;
   /* currentAgent(entry), the one session that runs. */
   agent: InboxAgent | undefined;
+  /* The agent whose launch runs before it joins (useStartingAgent). */
+  starting?: FlowAgent | null;
   /* The work item's history events (useWorkItemHistory), oldest first; empty until loaded. */
   events: readonly WorkItemEvent[];
   /* The host's ask cards for this work item, under the row. The asked
@@ -105,7 +114,7 @@ export interface WorkItemStageRowProps {
 
 export type WorkItemNotification = Extract<FactoryNotificationTarget, { kind: 'agent' | 'work-item' }>;
 
-export function WorkItemStageRow({ entry, agent, events, answers, live, cardsSlot, chatSlot = null, notification }: WorkItemStageRowProps) {
+export function WorkItemStageRow({ entry, agent, starting = null, events, answers, live, cardsSlot, chatSlot = null, notification }: WorkItemStageRowProps) {
   const { t } = useTranslation('factoryInbox');
   const { t: factoryT } = useTranslation('factory');
   const row = useRef<HTMLDivElement>(null);
@@ -124,15 +133,30 @@ export function WorkItemStageRow({ entry, agent, events, answers, live, cardsSlo
      controls, and what opens that sign-off's Details. */
   const [lineEnd, setLineEnd] = useState<HTMLDivElement | null>(null);
   const openDetails = useRef<(() => void) | null>(null);
+  /* The agent the first agent's card names, while the card shows. */
+  const [named, setNamed] = useState<FlowAgent | null>(null);
   const lineAsk = (view?.mode === 'handoff' || view?.mode === 'ended') && endsStageLine(view.ask) ? view.ask : null;
   const stageLine: StageLine | null = lineAsk ? { ask: lineAsk, end: lineEnd, openDetails } : null;
-  /* With no session, the work item has no stage to name, but the host's
-     cards still show: a Start proposal, a change card's Undo, a setup
-     retry. Each card draws nothing when it has nothing to show. */
+  /* With no session, the host's cards still show: a Start proposal, a
+     change card's Undo, a setup retry. Each card draws nothing when it has
+     nothing to show. The line names the first agent while its card waits,
+     and while its launch runs. */
   if (!view) {
-    const cards = <div className="factory-stage-row__cards">{answers}</div>;
-    if (cardsSlot !== undefined) return cardsSlot && createPortal(cards, cardsSlot);
-    return <div className="factory-stage-row" data-mode="none">{cards}</div>;
+    const first = starting ?? named ?? waitingFirstAgent(entry);
+    const state = starting ? 'starting' : 'needs_you';
+    const cards = <div className="factory-stage-row__cards">
+      <NameFirstAgentContext.Provider value={setNamed}>{answers}</NameFirstAgentContext.Provider>
+    </div>;
+    return <>
+      {first && <div className="factory-stage-row" data-mode={starting ? 'working' : 'needs_you'} role="region" aria-label={t('stageRow.label')}>
+        <div className="factory-stage-row__line"><p className="factory-stage-row__words">
+          <StateDot state={starting ? 'working' : 'needs_you'} />
+          <b className="factory-stage-row__stage">{t('agents.' + first)}</b>
+          <Dot /><span className="factory-stage-row__state">{t('agentStates.' + state)}</span>
+        </p></div>
+      </div>}
+      {cardsSlot === undefined ? <div className="factory-stage-row" data-mode="none">{cards}</div> : cardsSlot && createPortal(cards, cardsSlot)}
+    </>;
   }
   const stage = agentTitle(t, view.agent);
   /* A split's count after the state: "1 of 2 parts done", or "1 failed". */
@@ -244,6 +268,13 @@ export function WorkItemStageRow({ entry, agent, events, answers, live, cardsSlo
     {view.mode === 'asks' && <AskRowRefusal ask={view.ask} />}
     {cardsSlot === undefined ? cards : cardsSlot && createPortal(cards, cardsSlot)}
   </div></div>;
+}
+
+/* The first agent whose Start the work item waits on, as its card opens, or
+   null: a Draft to-do has that card with no ask, and a work item while its
+   first ask is open. */
+function waitingFirstAgent({ item, asks }: InboxEntry): FlowAgent | null {
+  return isDraftTodo(item) || asks.some(isPreparedStart) ? firstAgentFor(openingKind(item)) : null;
 }
 
 /* The agent's state in words: its own state, else its group. */

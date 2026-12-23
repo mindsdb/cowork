@@ -1,5 +1,6 @@
-// On a project's page, who made the project sits beside its name under the
-// composer ("general · Created by you · <date>"), not above the composer.
+// On a project's page, who made the project sits under the composer
+// ("Created by you · <date>"), not above it. The page is the project, so the
+// row drops the project's own pill, and goes when it has nothing to say.
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 
@@ -14,10 +15,14 @@ vi.mock('../api', () => ({
   fetchArtifacts: vi.fn(async () => []),
   countNonEmptyMemory: vi.fn(() => 0),
 }));
-vi.mock('../components/rail', () => ({ WorkingFolderBox: () => null, ContextBox: () => null, ScheduledBox: () => null }));
-// The composer's meta row, reduced to the project name and what it is handed.
+vi.mock('../components/rail', async (importOriginal) => ({
+  ...(await importOriginal()), WorkingFolderBox: () => null, ContextBox: () => null, ScheduledBox: () => null }));
+// The composer's meta row, reduced to the project's pill (unless hidden) and
+// what it is handed.
 vi.mock('../components/Composer', () => ({
-  default: ({ project, metaTrailing }) => <div data-testid="meta-row">{project.name}{metaTrailing}</div>,
+  default: ({ project, metaTrailing, metaHideProject, hideMeta }) => (hideMeta ? null : (
+    <div data-testid="meta-row">{metaHideProject ? null : project.name}{metaTrailing}</div>
+  )),
 }));
 vi.mock('../components/task', () => ({ TaskList: () => null }));
 vi.mock('../components/project/NewProjectModal', () => ({ default: () => null }));
@@ -41,12 +46,18 @@ describe('ProjectsView project page attribution', () => {
     render(<ProjectsView projects={[p]} selectedProject={p} />);
     const row = screen.getByTestId('meta-row');
     expect(await screen.findByText(/Created by you/)).toBeInTheDocument();
-    expect(row.textContent).toMatch(/^general· Created by you· /);
+    expect(row.textContent).toMatch(/^Created by you· /);
   });
 
   it('names another creator', async () => {
     const p = project({ userId: 'u2', email: 'ana@example.com' });
     render(<ProjectsView projects={[p]} selectedProject={p} />);
     expect(screen.getByTestId('meta-row')).toHaveTextContent('Created by ana@example.com');
+  });
+
+  it('drops the row when there is no one to name', () => {
+    const p = { id: 'p1', name: 'general', path: '/projects/general' };
+    render(<ProjectsView projects={[p]} selectedProject={p} />);
+    expect(screen.queryByTestId('meta-row')).not.toBeInTheDocument();
   });
 });

@@ -177,7 +177,7 @@ export const FileDropOverlay = memo(function FileDropOverlay({ active, label, bu
       }}
     >
       <div
-        className="inline-flex items-center gap-[10px] py-3 px-[18px] rounded-[10px] bg-surface border border-solid border-line shadow-[0_8px_28px_rgba(0,0,0,0.18)] font-[family-name:var(--font-body)] text-base font-semibold [transition:transform_var(--dur-hover)_var(--ease-out)]"
+        className="inline-flex items-center gap-2.5 py-3 px-5 rounded-[10px] bg-surface border border-solid border-line shadow-[0_8px_28px_rgba(0,0,0,0.18)] font-[family-name:var(--font-body)] text-base font-semibold [transition:transform_var(--dur-hover)_var(--ease-out)]"
         style={{
           color: error ? '#C2453B' : 'var(--ink)',
           transform: visible ? 'translateY(0)' : 'translateY(6px)',

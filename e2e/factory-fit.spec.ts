@@ -28,6 +28,8 @@ const overlap = (a: Awaited<ReturnType<typeof box>>, b: Awaited<ReturnType<typeo
 async function open(page: Page, query: string, width: number) {
   await page.goto(`/?part=${query}&width=${width}`);
   await expect(page.locator('body[data-ready]')).toBeAttached();
+  // Inter swaps in when it loads (font-display: swap); measure after it has.
+  await page.evaluate(() => document.fonts.ready);
 }
 
 async function shot(page: Page, name: string, area = page.getByTestId('pane')) {
@@ -641,8 +643,8 @@ for (const [query, label] of [['sidebar&name=long&elsewhere=1', 'the longest nam
       const dot = await box(trigger.locator('[data-factory-project-elsewhere]'));
       expect(right(dot)).toBeLessThanOrEqual(chevron.x);
     }
-    /* The switcher sits below Start work and above the footer's line, over the account row. */
-    expect((await box(trigger)).y).toBeGreaterThan(bottom(await box(sidebar.getByRole('button', { name: /^Start work/ }))));
+    /* The switcher sits below New work item and above the footer's line, over the account row. */
+    expect((await box(trigger)).y).toBeGreaterThan(bottom(await box(sidebar.getByRole('button', { name: /^New work item/ }))));
     expect(bottom(await box(trigger))).toBeLessThanOrEqual((await box(sidebar.locator('.anton-sidebar__footer'))).y);
     const dir = process.env.FACTORY_FIT_SHOTS;
     if (dir) await sidebar.screenshot({ path: `${dir}/sidebar-${query.includes('long') ? 'long' : 'short'}.png` });

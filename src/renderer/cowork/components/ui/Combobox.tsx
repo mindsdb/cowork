@@ -235,7 +235,7 @@ export function Combobox({
         style={{ width, minWidth, ...style }}
         {...rest}
       >
-        <span className="flex items-center gap-[8px] min-w-0">
+        <span className="flex items-center gap-2 min-w-0">
           {renderValue ? renderValue(selected) : (
             <span className={cn('truncate', !selected && 'text-ink-4')}>
               {selected ? selected.label : placeholder}
@@ -276,12 +276,12 @@ export function Combobox({
                 `border-solid` alone would resurrect the UA's `medium`
                 width on the sides `border-b` doesn't touch, drawing a fat
                 box around the whole row. */}
-            <div className="flex items-center gap-[8px] px-[12px] py-[9px] border-solid border-line border-b border-t-0 border-x-0 text-ink-4">
+            <div className="flex items-center gap-2 px-3 py-2 border-solid border-line border-b border-t-0 border-x-0 text-ink-4">
               {SEARCH}
               <BaseCombobox.Input
                 placeholder={searchPlaceholder}
                 aria-label={searchAriaLabel}
-                className="flex-1 min-w-0 border-0 bg-transparent p-0 outline-none font-body text-[13px] text-ink placeholder:text-ink-4"
+                className="flex-1 min-w-0 border-0 bg-transparent p-0 outline-none font-body text-13 text-ink placeholder:text-ink-4"
               />
             </div>
             {/* Base UI keeps this root element mounted at all times (needed
@@ -290,7 +290,7 @@ export function Combobox({
                 guard the padding alone renders as a blank strip above the
                 results. `:empty` only matches when there are truly no
                 child nodes, which is exactly the has-results case here. */}
-            <BaseCombobox.Empty className="empty:p-0 px-[14px] py-[10px] text-[12.5px] text-ink-4">
+            <BaseCombobox.Empty className="empty:p-0 px-3.5 py-2.5 text-sm text-ink-4">
               {emptyText}
             </BaseCombobox.Empty>
             <BaseCombobox.List
@@ -307,13 +307,13 @@ export function Combobox({
                 footer
                   ? 'max-h-[min(280px,calc(var(--available-height,320px)-84px))]'
                   : 'max-h-[min(320px,calc(var(--available-height,320px)-44px))]',
-                'overflow-y-auto overscroll-contain py-[4px] outline-none empty:p-0',
+                'overflow-y-auto overscroll-contain py-1 outline-none empty:p-0',
               )}
             >
               {(group) => (
                 <BaseCombobox.Group key={group.key} items={group.items} className={group.className}>
                   {group.name && (
-                    <BaseCombobox.GroupLabel className="pt-[8px] px-[14px] pb-[3px] text-[11.5px] text-ink-4 select-none">
+                    <BaseCombobox.GroupLabel className="pt-2 px-3.5 pb-[3px] text-sm text-ink-4 select-none">
                       {group.name}
                     </BaseCombobox.GroupLabel>
                   )}
@@ -326,13 +326,13 @@ export function Combobox({
                         aria-description={item.description ?? item.info}
                         title={item.info ? undefined : item.title ?? (typeof item.label === 'string' ? (item.note ? `${item.label} (${item.note})` : item.label) : undefined)}
                         className={cn(
-                          'grid items-center gap-[6px]',
+                          'grid items-center gap-1.5',
                           // A row with a `detail` keeps its short name whole
                           // and lets the detail take, and give up, the room.
                           item.detail ? 'grid-cols-[16px_auto_minmax(0,1fr)]'
                             : (item.icon || item.tag || item.action) ? 'grid-cols-[16px_1fr_auto]' : 'grid-cols-[16px_1fr]',
-                          'w-[calc(100%-8px)] mx-[4px] px-[10px] py-[7px] rounded-[5px]',
-                          'text-[13px] text-ink-2 cursor-pointer select-none outline-none box-border',
+                          'w-[calc(100%-8px)] mx-1 px-2.5 py-2 rounded-[5px]',
+                          'text-13 text-ink-2 cursor-pointer select-none outline-none box-border',
                           'data-[highlighted]:bg-surface-2',
                           'data-[disabled]:opacity-55 data-[disabled]:cursor-not-allowed',
                         )}
@@ -344,7 +344,7 @@ export function Combobox({
                             shows in full on hover (the row's title). The
                             popup is wide enough that a locked row's tag
                             plus action still leaves room for the name. */}
-                        <span className="flex min-w-0 items-center gap-[5px]">
+                        <span className="flex min-w-0 items-center gap-1">
                           <span className="min-w-0 truncate whitespace-nowrap">
                             {item.label}
                             {item.note && <span className="text-ink-4"> ({item.note})</span>}
@@ -358,17 +358,17 @@ export function Combobox({
                           )}
                         </span>
                         {(item.icon || item.tag || item.action || item.detail) && (
-                          <span className={cn('flex items-center gap-[6px]', item.detail ? 'min-w-0 justify-end' : 'shrink-0')}>
+                          <span className={cn('flex items-center gap-1.5', item.detail ? 'min-w-0 justify-end' : 'shrink-0')}>
                             {/* What the row stands for right now (Model
                                 Router: the model it will run), quiet beside
                                 its name, ending in an ellipsis if long. */}
                             {item.detail && (
-                              <span className={cn('min-w-0 truncate text-[12px]', item.detailWarning ? 'text-warning-text' : 'text-ink-4')}>
+                              <span className={cn('min-w-0 truncate text-sm', item.detailWarning ? 'text-warning-text' : 'text-ink-4')}>
                                 {item.detail}
                               </span>
                             )}
                             {item.tag && (
-                              <span className="rounded-full border border-line px-[7px] py-[1px] text-[10.5px] leading-[15px] text-ink-4 select-none">
+                              <span className="rounded-full border border-line px-2 py-[1px] text-xs leading-[15px] text-ink-4 select-none">
                                 {item.tag}
                               </span>
                             )}

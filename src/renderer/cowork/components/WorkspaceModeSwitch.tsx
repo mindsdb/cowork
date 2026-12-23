@@ -7,27 +7,26 @@ import { useTranslation } from '../../lib/i18n';
 
 export type WorkspaceMode = 'cowork' | 'code' | 'compare' | 'factory';
 
+// Icons only, each named by its tooltip and aria-label, in the sidebar's top
+// row.
 export function WorkspaceModeSwitch({
   value,
   onChange,
-  codeTag,
-  iconOnly = false,
   codeOffersDesktop = false,
   withCompare = false,
+  withCode = true,
   withFactory = false,
   factoryDot = false,
 }: {
   value: WorkspaceMode;
   onChange: (value: WorkspaceMode) => void;
-  /** Shown after the Code label, e.g. where Code only opens an offer. */
-  codeTag?: React.ReactNode;
-  /** Icons only, each named by its tooltip (the collapsed sidebar's floating switch). */
-  iconOnly?: boolean;
   /** Code only offers the desktop app here (the web build): say so on hover. */
   codeOffersDesktop?: boolean;
-  /** A third option between them, Compare Models (ENG-4923; icon-only switch). */
+  /** A third option between them, Compare Models. */
   withCompare?: boolean;
-  /** A last option, Factory, in both variants. */
+  /** Code, unless this build can neither run it nor offer the desktop app. */
+  withCode?: boolean;
+  /** A last option, Factory. */
   withFactory?: boolean;
   /** Something in Factory waits on the user: an amber dot on the Factory option. */
   factoryDot?: boolean;
@@ -40,15 +39,9 @@ export function WorkspaceModeSwitch({
     compare: t('workspaceMode.compareHint'),
     factory: t('workspaceMode.factoryHint'),
   };
-  // The labeled option names the dot in its content. The icon-only option is
-  // named by its aria-label, which replaces its content, so the waiting state
-  // goes into that name and the dot itself stays silent.
-  const dot = factoryDot
-    ? <span className="workspace-mode-switch__dot" role="img" aria-label={t('workspaceMode.factoryWaiting')} />
-    : null;
+  // An option is named by its aria-label, which replaces its content, so the
+  // waiting state goes into that name and the dot itself stays silent.
   const silentDot = factoryDot ? <span className="workspace-mode-switch__dot" aria-hidden="true" /> : null;
-  // Three labeled options in a 240px sidebar need the same room as a tag beside Code.
-  const tagged = Boolean(codeTag) || (withFactory && !iconOnly);
   return (
     <div className="workspace-mode-switcher">
       <ToggleGroup
@@ -56,17 +49,15 @@ export function WorkspaceModeSwitch({
         onValueChange={(next) => {
           if (
             next === 'cowork'
-            || next === 'code'
+            || (withCode && next === 'code')
             || (withCompare && next === 'compare')
             || (withFactory && next === 'factory')
           ) onChange(next);
         }}
         aria-label={t('workspace.label')}
-        className={tagged ? 'workspace-mode-switch workspace-mode-switch--tagged' : 'workspace-mode-switch'}
-        // A tag beside Code needs the room: in a 240px sidebar, Japanese only
-        // fits on one line with tighter sides.
-        itemPadding={iconOnly ? '5px 7px' : tagged ? '5px 6px' : undefined}
-        options={iconOnly ? [
+        className="workspace-mode-switch"
+        itemPadding="5px 7px"
+        options={[
           { value: 'cowork', label: null, icon: Ico.mindsdb(16), 'aria-label': 'Cowork', tooltip: hints.cowork },
           ...(withCompare ? [{
             value: 'compare',
@@ -75,26 +66,12 @@ export function WorkspaceModeSwitch({
             'aria-label': t('sidebar.nav.compare'),
             tooltip: hints.compare,
           }] : []),
-          { value: 'code', label: null, icon: Ico.code(16), 'aria-label': t('workspaceMode.code'), tooltip: hints.code },
+          ...(withCode ? [{ value: 'code', label: null, icon: Ico.code(16), 'aria-label': t('workspaceMode.code'), tooltip: hints.code }] : []),
           ...(withFactory ? [{
             value: 'factory',
             label: null,
             icon: <span className="workspace-mode-switch__icon"><Icon of={Factory} size={16} />{silentDot}</span>,
             'aria-label': factoryDot ? t('workspaceMode.factoryWaitingName') : t('workspaceMode.factory'),
-            tooltip: hints.factory,
-          }] : []),
-        ] : [
-          { value: 'cowork', label: 'Cowork', icon: Ico.mindsdb(14), tooltip: hints.cowork },
-          {
-            value: 'code',
-            label: codeTag ? <>{t('workspaceMode.code')}{codeTag}</> : t('workspaceMode.code'),
-            icon: Ico.code(14),
-            tooltip: hints.code,
-          },
-          ...(withFactory ? [{
-            value: 'factory',
-            label: <span className="workspace-mode-switch__label">{t('workspaceMode.factory')}{dot}</span>,
-            icon: <Icon of={Factory} size={14} />,
             tooltip: hints.factory,
           }] : []),
         ]}

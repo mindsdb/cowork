@@ -3,6 +3,7 @@ import Ico from '../components/Icons';
 import Button from '../components/ui/Button';
 import EmptyState from '../components/ui/EmptyState';
 import { ToggleGroup } from '../components/ui/ToggleGroup';
+import { SidePanel } from '../components/SidePanel';
 import { getApiOrigin } from '../../platform/host';
 import { safeCodeExternalUrl } from './developerTools';
 import { openCodeExternalUrl } from './shellLinks';
@@ -52,10 +53,16 @@ export function PreviewPanel({
   if (!open) return null;
 
   return (
-    <>
-      <button type="button" className="code-preview-scrim" aria-label={t('previewPanel.closeAriaLabel')} onClick={onClose} />
-      <aside id="code-preview-panel" className="code-preview" aria-label={t('previewPanel.ariaLabel')}>
-        <header className="code-preview__header">
+    <SidePanel
+      id="code-preview-panel"
+      className="code-preview"
+      aria-label={t('previewPanel.ariaLabel')}
+      width="48%"
+      floatWidth={820}
+      onDismiss={onClose}
+      dismissLabel={t('previewPanel.closeAriaLabel')}
+    >
+        <header className="side-panel__header code-preview__header">
           <div>
             <div className="section-label">{t('previewPanel.eyebrow')}</div>
             <div className="code-preview__title">{t('previewPanel.title')}</div>
@@ -104,7 +111,6 @@ export function PreviewPanel({
             />
           )}
         </div>
-      </aside>
-    </>
+    </SidePanel>
   );
 }

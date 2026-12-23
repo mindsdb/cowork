@@ -19,8 +19,8 @@ import { BASE } from '../api';
    (openTraySends.ts, through followFactoryEvents), and a text send
    record's change, which Chat and the coordinator's panel follow
    (useSendRecords, through followFactoryEvents), and a comment on a to-do,
-   which changes no Inbox field and which the to-do's page follows (TodoPage,
-   through followFactoryEvents). The stream itself hands every frame to each
+   which changes no Inbox field and which its page's history follows
+   (useWorkItemHistory). The stream itself hands every frame to each
    view that listens. A view that shows costs follows the telemetry through
    useFactoryAsks' followUsage. */
 export const IGNORED_FRAME_KINDS: ReadonlySet<string> = new Set([

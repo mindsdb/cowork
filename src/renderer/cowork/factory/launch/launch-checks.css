@@ -1,4 +1,4 @@
-/* The launch checks and refusals under the Start box and on the next-agent ask. */
+/* The launch checks and refusals on the first agent's card and on the next-agent ask. */
 .factory-launch-checks {
   display: grid;
   gap: 6px;
@@ -63,7 +63,7 @@
   max-height: 160px;
   overflow: auto;
   border-radius: var(--r-md, 6px);
-  background: var(--surface-1, var(--surface-0));
+  background: var(--surface-1, var(--surface));
   color: var(--ink);
   font: 400 12px/1.4 var(--font-mono, ui-monospace, monospace);
   white-space: pre-wrap;

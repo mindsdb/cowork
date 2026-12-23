@@ -26,6 +26,7 @@ function declarations(css: string, selector: string): Map<string, string> {
 const queue = readCss('src/renderer/cowork/factory/queue/send-queue.css');
 const code = readCss('src/renderer/cowork/code/code.css');
 const globals = readCss('src/renderer/cowork/styles/globals.css');
+const workItem = readCss('src/renderer/cowork/factory/inbox/work-item-session.css');
 
 describe('a queued item’s row in a narrow bar', () => {
   it('keeps the items’ one column inside the bar', () => {
@@ -125,10 +126,20 @@ describe('the Terminal’s least height in an agent’s tab', () => {
     expect(agent.indexOf('.factory-agent-tab__terminal-panel:has(> .factory-agent__lines) {')).toBeGreaterThan(floorAt);
     expect(declarations(agent, '.factory-agent-tab__terminal-panel:has(> .factory-send-queue--terminal)').get('--factory-agent-queue-room'))
       .toBe('calc(1rem + var(--factory-agent-queue-min))');
-    /* The first item's words row and its button row, 28 px each with the
-       item's 10 px gap between them, inside the bar's padding and border.
-       At a Terminal's usual width the buttons wrap under the words. */
-    expect(tab().get('--factory-agent-queue-min')).toBe('calc(2 * 28px + 10px + 2 * 8px + 2px)');
+    /* The first item whole: three lines of words, the item's 10 px gap and
+       its 28 px button row, which wraps under the words at a Terminal's
+       usual width, then its reason line and its Send now line, each one
+       line at the body's 1.5 line height, inside the bar's padding and
+       border. A held item whose words wrap to three lines shows why it
+       waits with no scrolling. */
+    expect(tab().get('--factory-agent-queue-min'))
+      .toBe('calc(3 * 1.5 * 12.5px + 10px + 28px + 1.5 * 12px + 1.5 * 11.5px + 2 * 8px + 2px)');
+    expect(declarations(queue, '.factory-send-queue').get('font-size')).toBe('12.5px');
+    expect(declarations(queue, '.factory-send-queue__line').get('font-size')).toBe('12px');
+    expect(declarations(queue, '.factory-send-queue__off').get('font-size')).toBe('11.5px');
+    /* The page's own body rule, at the start of a line, not a rule whose
+       selector ends in `body`, such as `.modal-body`. */
+    expect(declarations(globals, '\nbody').get('line-height')).toBe('1.5');
     const item = declarations(queue, '.factory-send-queue .code-prompt-queue__item');
     expect(item.get('min-height')).toBe('28px');
     expect(item.get('gap')).toBe('10px');
@@ -161,5 +172,23 @@ describe('the Terminal’s least height in an agent’s tab', () => {
     expect(bar.get('min-height')).toBe('calc-size(max-content, min(size, var(--factory-agent-queue-min)))');
     expect(bar.get('max-height')).toBe('40%');
     expect(bar.get('overflow-y')).toBe('auto');
+  });
+
+  /* On a work item's page the bar sits in the session's foot, which caps
+     itself at 40% and scrolls. The bar's own 40% then resolved against the
+     foot, so a held item's reason line sat below a scroll, and the floor's
+     variable was unset there. */
+  it('keeps the first item’s reason line in view at the foot of a work item’s Terminal', () => {
+    const session = declarations(workItem, '.factory-wi-session');
+    expect(session.get('--factory-agent-queue-min')).toBe(tab().get('--factory-agent-queue-min'));
+    expect(session.get('--factory-agent-terminal-min')).toBe(tab().get('--factory-agent-terminal-min'));
+    const foot = declarations(workItem, '.factory-wi-session__foot');
+    expect(foot.get('max-height')).toBe('40%');
+    expect(foot.get('overflow-y')).toBe('auto');
+    expect(declarations(workItem, '.factory-wi-session__foot:has(> .factory-send-queue--terminal)').get('min-height'))
+      .toBe('calc-size(max-content, min(size, var(--factory-agent-queue-min)))');
+    const bar = declarations(workItem, '.factory-wi-session__foot > .factory-send-queue--terminal');
+    expect(bar.get('max-height')).toBe('none');
+    expect(bar.get('overflow-y')).toBe('visible');
   });
 });

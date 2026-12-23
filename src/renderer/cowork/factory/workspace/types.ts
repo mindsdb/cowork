@@ -8,13 +8,13 @@ import type { InboxEntry } from '../inbox/inboxModel';
 import type { OpenOptions, WorkspaceRoute } from './workspaceModel';
 
 /** The side bar rows that open something. Coordinator opens the Chat of a coordinator that waits on the user, else its project's coordinator page. */
-export type FactoryRow = 'inbox' | 'agents' | 'library' | 'coordinator';
+export type FactoryRow = 'inbox' | 'agents' | 'library' | 'coordinator' | 'projects' | 'connectors';
 
 /** A list a row opens in the main area. */
 export type FactoryPage = Exclude<FactoryRow, 'coordinator'>;
 
-/** What the main area shows: Welcome, or one row's view. */
-export type FactoryView = 'welcome' | FactoryPage;
+/** What the main area shows: New work item, or one row's view. */
+export type FactoryView = 'start' | FactoryPage;
 
 /**
  * The views on this build. A view's own ticket adds its entry with one line; a row whose
@@ -48,7 +48,7 @@ export interface FactorySideBarProps {
   onOpen: (view: FactoryPage) => void;
   /** Overrides whether a row shows as open, for a view with pages of its own, such as the Inbox's list. */
   rowActive?: Partial<Record<FactoryRow, boolean>>;
-  /** Start work, from the Start box's ticket. Absent: no Start work item. */
+  /** Opens New work item. Absent: no New button. */
   onStartWork?: () => void;
   /** Opens the coordinator's page. Absent: the row is disabled. */
   onOpenCoordinator?: () => void;
@@ -111,7 +111,6 @@ export interface FactoryWorkspaceProps {
   onOpenSearch?: () => void;
   onStartWork?: () => void;
   modeSwitch?: ReactNode;
-  startBox?: ReactNode;
   terminal?: ReactNode;
   /* Whether the workspace's mode panel shows. App keeps the workspace
      mounted, hidden, while another workspace mode is on screen. */

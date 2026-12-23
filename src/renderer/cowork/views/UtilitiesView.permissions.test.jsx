@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 const api = vi.hoisted(() => ({
@@ -342,7 +343,8 @@ describe('UtilitiesView own memory on a deployment that saves it on its own', ()
     expect(screen.getByRole('note')).toHaveTextContent('Yours alone. Cowork saves this on its own');
     expect(screen.getByRole('note')).not.toHaveTextContent('organization admin');
     expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Edit' })).toHaveAttribute('title', expect.not.stringContaining('shared'));
+    await userEvent.hover(screen.getByRole('button', { name: 'Edit' }).parentElement);
+    expect(await screen.findByText('Cowork saves this memory on its own, so it can\'t be edited.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     const confirm = await screen.findByRole('dialog', { name: /^Delete .* memory\?$/ });
     fireEvent.click(within(confirm).getByRole('button', { name: 'Delete' }));

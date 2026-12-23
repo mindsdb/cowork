@@ -11,7 +11,8 @@ vi.mock('../api', () => ({
   fetchArtifacts: vi.fn(async () => []),
   countNonEmptyMemory: vi.fn(() => 0),
 }));
-vi.mock('../components/rail', () => ({
+vi.mock('../components/rail', async (importOriginal) => ({
+  ...(await importOriginal()),
   WorkingFolderBox: () => null,
   ContextBox: () => null,
   ScheduledBox: ({ items }) => <ul data-testid="scheduled">{items.map((s) => <li key={s.id}>{s.title}</li>)}</ul>,

@@ -168,7 +168,7 @@ export default function CodingAgentSettingsSection({
         </Section>
         {error && (
           <Section title={t('codingAgent.connectionStatus')}>
-            <div className="text-[12px] text-danger">{error}</div>
+            <div className="text-sm text-danger">{error}</div>
           </Section>
         )}
       </SettingsGroup>
@@ -190,7 +190,7 @@ export default function CodingAgentSettingsSection({
             menuLabel={t('codingAgent.shellMenuLabel')}
             ariaLabel={t('codingAgent.shellAriaLabel')}
           />
-          {shellError && <div className="mt-2 text-[12px] text-danger">{shellError}</div>}
+          {shellError && <div className="mt-2 text-sm text-danger">{shellError}</div>}
         </Section>
       </SettingsGroup>
     </SettingsSectionPanel>

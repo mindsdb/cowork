@@ -60,7 +60,8 @@ test('Factory can pick Codex on your sign-in, and says when its CLI is missing',
   await expect(own).toHaveAccessibleDescription(/The Codex CLI isn't installed on this computer Sign-in can’t be checked$/);
   await own.click();
   await expect(page.getByRole('button', { name: /^Agents.*Codex · your sign-in$/ })).toBeVisible();
-  await expect(page.getByRole('alert').filter({ hasText: "The Codex CLI isn't installed on this computer" })).toBeVisible();
+  // Create starts no agent, so the box needs no CLI. The first agent's card checks for it before its Start.
+  await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
 for (const installed of [true, false]) {

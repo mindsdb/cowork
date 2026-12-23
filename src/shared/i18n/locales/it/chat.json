@@ -1,12 +1,16 @@
 {
   "cardShell": {
     "notice": "Avviso",
-    "question": "Domanda"
+    "question": "Domanda",
+    "answered": "Risposta inviata",
+    "declined": "Rifiutata",
+    "noLongerActive": "Non più attiva",
+    "connection": "Connessione"
   },
   "chatView": {
     "connectIntro": {
       "clickToReopen": "Fai clic per riaprire il modulo",
-      "fillOutForm": "Compila il modulo nel pannello laterale",
+      "fillOutForm": "Compila il modulo per connetterti",
       "cancel": "Annulla",
       "disconnect": "Disconnetti"
     },
@@ -97,7 +101,8 @@
       "attachment": "Allegato",
       "conversation": "Conversazione",
       "agent": "Agente",
-      "server": "Server"
+      "server": "Server",
+      "error": "Errore"
     },
     "cards": {
       "taskStopped": "Attività interrotta",
@@ -210,8 +215,6 @@
       "title": "{who} ha un problema temporaneo"
     },
     "header": {
-      "expandPanel": "Espandi pannello",
-      "collapsePanel": "Comprimi pannello",
       "apps": "App",
       "connectAppsAndData": "Connetti app e dati",
       "projects": "Progetti",
@@ -259,7 +262,8 @@
       "stalledTitle": "La risposta si è bloccata",
       "stalledBody": "{product} non riceve più notizie dall’agente. La risposta potrebbe essere ancora in corso. Attendi che finisca prima di inviare di nuovo.",
       "serverBusyTitle": "Il server è occupato",
-      "coworkUnavailableTitle": "Il server non risponde"
+      "coworkUnavailableTitle": "Il server non risponde",
+      "genericTitle": "Qualcosa è andato storto"
     },
     "addon": {
       "sending": "Invio in corso…",
@@ -484,9 +488,12 @@
     "timedOutTitle": "{count, plural, one {Tempo scaduto per # cella: l’agente ha riprovato con passaggi più piccoli. Espandi per vedere quale.} other {Tempo scaduto per # celle: l’agente ha riprovato con passaggi più piccoli. Espandi per vedere quali.}}",
     "timedOutBadge": "{count} con tempo scaduto",
     "cellTimedOutTitle": "Questa cella è stata interrotta perché è scaduto il tempo o ha smesso di rispondere. La cella successiva dovrebbe essere più piccola, oppure suddividi il lavoro in più celle.",
-    "cellTimedOut": "tempo scaduto",
+    "cellTimedOut": "Tempo scaduto",
     "cellErrorTitle": "Questa cella è terminata con un errore.",
-    "artifactBadge": "artefatto"
+    "artifactBadge": "artefatto",
+    "skillBadge": "competenza",
+    "stepFailed": "Non riuscito",
+    "stepRecovered": "Terminato con un errore"
   },
   "phaseProgress": {
     "thinking": {
@@ -577,11 +584,9 @@
       "askRetry": "Chiedi all’agente di riprovare",
       "dismiss": "Ignora",
       "preparing": "Preparazione del modulo…",
-      "specDidNotParse": "Impossibile interpretare la specifica del modulo.",
-      "useSidePanel": "Usa il pannello laterale per chiedere all’agente di riprovare.",
-      "openInSidePanel": "Apri nel pannello laterale",
-      "form": "Modulo",
-      "fillItOut": " — compilalo nel pannello laterale →"
+      "askToResend": "Chiedi all’agente di inviare di nuovo il modulo.",
+      "open": "Apri modulo",
+      "enterDetails": "Inserisci i dati di connessione nel modulo."
     },
     "chart": {
       "invalidSpec": "Specifica del grafico non valida",
