@@ -1,11 +1,11 @@
+import { agentWork } from '../inbox/stageState';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { sharedTranslator } from '../../../lib/i18n';
 import { agent, minutesAgo, NOW } from '../inbox/inboxFixtures';
-import type { Translate } from '../inbox/inboxLabels';
 import { LINE_CODES, TOOLS_CAUSES, WRAP_UP_CAUSES, type InboxAgent, type SessionCost } from '../inbox/inboxModel';
 import {
   agentTitle, costAlone, costCell, harnessLabel, lineTone, offersStop, offersStopNow, pickLine, recordsLine, rowLabel, rowStateTime,
-  stateLine, stateWord, stepText, STOP_LINES, stopLineAction, terminalPromptLine, toolsLine, trustWaitFolder, watchLine, workItemLabel, writtenPage,
+  stateLine, stepText, STOP_LINES, stopLineAction, terminalPromptLine, toolsLine, trustWaitFolder, watchLine, workItemLabel, writtenPage,
 } from './agentsLabels';
 import type { ClaudeTrustWaitFolder } from '../../../../shared/factory-contract';
 
@@ -114,7 +114,7 @@ describe('stateLine for an agent whose chat was deleted', () => {
   it('says so in plain ink, beside how long ago it ended', () => {
     expect(stateLine(t, inbox, deleted, NOW, 'en')).toBe('Its chat was deleted');
     expect(lineTone('chat_deleted')).toBe('plain');
-    expect(rowStateTime(t, inbox, deleted, NOW, 'en')).toMatchObject({ word: 'Ended', time: '30 min' });
+    expect(rowStateTime(t, inbox, deleted, 'done', NOW, 'en')).toMatchObject({ word: 'Done', time: '30 min' });
   });
 });
 
@@ -171,15 +171,11 @@ describe('stateLine for a Codex tab', () => {
     expect(stateLine(t, inbox, { ...tab, line_code: 'model_request_failed' }, NOW, 'en')).toBe('Model request failed, Codex may retry');
   });
 
-  it('reads one ended agent with its own singular line, never the plural group heading', () => {
-    const ended: InboxAgent = { ...tab, group: 'ended', state: 'done', line_code: 'ended_by_user' };
-    const keys: Translate = key => key;
-    expect(stateLine(keys, inbox, ended, NOW, 'en')).toBe('line.endedByUser');
-    expect(stateLine(t, inbox, ended, NOW, 'en')).toBe('Ended');
-    /* An ordinary exit 0 reads Done, which the row's "Ended" and its time
-       already say, so its row has no line of its own. */
+  it("gives an ended agent no line of its own, since its row's word says Done", () => {
+    const ended: InboxAgent = { ...tab, group: 'ended', state: 'done', state_since: minutesAgo(5) };
+    expect(stateLine(t, inbox, { ...ended, line_code: 'ended_by_user' }, NOW, 'en')).toBeNull();
     expect(stateLine(t, inbox, { ...ended, line_code: 'done' }, NOW, 'en')).toBeNull();
-    expect(rowStateTime(t, inbox, { ...ended, line_code: 'done', state_since: minutesAgo(5) }, NOW, 'en')).toMatchObject({ word: 'Ended', time: '5 min' });
+    expect(rowStateTime(t, inbox, ended, 'done', NOW, 'en')).toMatchObject({ word: 'Done', time: '5 min' });
   });
 });
 
@@ -310,54 +306,23 @@ describe('stateLine at a usage limit', () => {
   });
 });
 
-describe('stateWord', () => {
-  const ITEM = '00000001-0000-4000-8000-000000000001';
-
-  it('reads each group as one word', () => {
-    expect(stateWord(t, agent('n1', ITEM, { group: 'needs_you', state: 'needs_you' }))).toBe('Waiting on you');
-    expect(stateWord(t, agent('w1', ITEM, { group: 'working', state: 'working' }))).toBe('Working');
-    expect(stateWord(t, agent('i1', ITEM, { group: 'idle', state: 'idle' }))).toBe('Idle');
-    expect(stateWord(t, agent('s1', ITEM, { group: 'stopped', state: 'stopped' }))).toBe('Stopped');
-    expect(stateWord(t, agent('e1', ITEM, { group: 'ended', state: 'done' }))).toBe('Ended');
-  });
-
-  it('reads a failed agent as Failed in whichever group the sidecar files it', () => {
-    expect(stateWord(t, agent('f1', ITEM, { group: 'stopped', state: 'failed' }))).toBe('Failed');
-    expect(stateWord(t, agent('f2', ITEM, { group: 'ended', state: 'failed' }))).toBe('Failed');
-  });
-
-  it('reads an idle agent that waits outside Cowork as Waiting, and a prompt in its terminal as Waiting on you', () => {
-    expect(stateWord(t, agent('o1', ITEM, { group: 'idle', state: 'waiting_outside' }))).toBe('Waiting');
-    expect(stateWord(t, agent('t1', ITEM, { group: 'needs_you', state: 'waiting_on_trust' }))).toBe('Waiting on you');
-  });
-
-  it('reads an agent at a usage limit as Waiting, though the sidecar files it with the working ones', () => {
-    expect(stateWord(t, agent('l1', ITEM, { group: 'working', state: 'limit_reached' }))).toBe('Waiting');
-  });
-
-  it('reads an agent the caller says waits on the user as Waiting on you, whatever else it waits on', () => {
-    expect(stateWord(t, { group: 'needs_you', state: 'waiting_outside' })).toBe('Waiting on you');
-    expect(stateWord(t, { group: 'needs_you', state: 'limit_reached' })).toBe('Waiting on you');
-  });
-});
-
 describe('rowStateTime', () => {
   const ITEM = '00000001-0000-4000-8000-000000000001';
-  const read = (row: InboxAgent) => rowStateTime(t, inbox, row, NOW, 'en');
+  const read = (row: InboxAgent) => rowStateTime(t, inbox, row, agentWork(row, null, []), NOW, 'en');
 
   it('says how long the agent has been in its state, with the same meaning on every row', () => {
     expect(read(agent('w1', ITEM, { state_since: new Date(NOW - 30_000).toISOString() }))).toMatchObject({ word: 'Working', time: 'just now' });
     expect(read(agent('n1', ITEM, { group: 'needs_you', state: 'needs_you', line_code: 'needs_you', state_since: minutesAgo(34) })))
-      .toMatchObject({ word: 'Waiting on you', time: '34 min' });
+      .toMatchObject({ word: 'Needs you', time: '34 min' });
     expect(read(agent('i1', ITEM, { group: 'idle', state: 'idle', line_code: 'idle', state_since: minutesAgo(52) })))
-      .toMatchObject({ word: 'Idle', time: '52 min' });
+      .toMatchObject({ word: 'Stopped', time: '52 min' });
   });
 
   it('reads a stopped and an ended row as a duration under a day, like every other row', () => {
     expect(read(agent('s1', ITEM, { group: 'stopped', state: 'stopped', line_code: 'stopped', state_since: minutesAgo(180) })))
       .toMatchObject({ word: 'Stopped', time: '3 h' });
     expect(read(agent('e1', ITEM, { group: 'ended', state: 'done', line_code: 'done', state_since: minutesAgo(14) })))
-      .toMatchObject({ word: 'Ended', time: '14 min' });
+      .toMatchObject({ word: 'Done', time: '14 min' });
   });
 
   it('switches from a duration to the day the state began at 24 hours', () => {
@@ -382,12 +347,12 @@ describe('rowStateTime', () => {
   });
 
   it('says when an agent at a usage limit last sent anything once an hour has passed without news', () => {
-    /* An agent at a limit waits, whichever group the sidecar files it in. */
-    expect(read(atLimit(null, { state_since: minutesAgo(12), last_signal_at: minutesAgo(12) }))).toMatchObject({ word: 'Waiting', time: '12 min' });
-    expect(read(atLimit(null, { state_since: minutesAgo(90), last_signal_at: minutesAgo(59) }))).toMatchObject({ word: 'Waiting', time: '1 h' });
+    /* An agent at a limit reads Working: it waits on no one here. */
+    expect(read(atLimit(null, { state_since: minutesAgo(12), last_signal_at: minutesAgo(12) }))).toMatchObject({ word: 'Working', time: '12 min' });
+    expect(read(atLimit(null, { state_since: minutesAgo(90), last_signal_at: minutesAgo(59) }))).toMatchObject({ word: 'Working', time: '1 h' });
     for (const minutes of [60, 61]) {
       expect(read(atLimit(null, { state_since: minutesAgo(90), last_signal_at: minutesAgo(minutes) })))
-        .toMatchObject({ word: 'Waiting', time: `no news since ${today(minutesAgo(minutes))}` });
+        .toMatchObject({ word: 'Working', time: `no news since ${today(minutesAgo(minutes))}` });
     }
     /* With no signal yet, its news is its entry into the state. */
     expect(read(atLimit(null, { state_since: minutesAgo(90), last_signal_at: null })).time).toBe(`no news since ${today(minutesAgo(90))}`);
@@ -414,9 +379,9 @@ describe('stepText and rowLabel', () => {
   });
 
   it('joins the title, the state and its time, the step and the picks for a screen reader, leaving out what a row lacks', () => {
-    const state = { word: 'Waiting on you', time: '34 min', title: '' };
+    const state = { word: 'Needs you', time: '34 min', title: '' };
     expect(rowLabel({ title: 'Review', state, step: 'Fix plan', picks: 'Claude Code · Opus 5.5' }))
-      .toBe('Review · Waiting on you · 34 min · Fix plan · Claude Code · Opus 5.5');
+      .toBe('Review · Needs you · 34 min · Fix plan · Claude Code · Opus 5.5');
     expect(rowLabel({ title: 'Answer', state: { word: 'Working', time: '4 min', title: '' }, step: null, picks: null })).toBe('Answer · Working · 4 min');
   });
 });
@@ -488,7 +453,7 @@ describe('lineTone', () => {
     for (const code of ['failed', 'failed_exit', 'trust_not_accepted', 'managed_settings_rejected'] as const) {
       expect(lineTone(code)).toBe('failure');
     }
-    for (const code of ['interrupted', 'limit_reached', 'waiting_outside', 'wait_ended', 'stopped_then_sent', 'archived'] as const) {
+    for (const code of ['interrupted', 'limit_reached', 'waiting_outside', 'wait_ended', 'stopped_then_sent', 'stopped_then_peer_message', 'archived'] as const) {
       expect(lineTone(code)).toBe('plain');
     }
     expect(lineTone(null)).toBe('plain');
@@ -515,7 +480,7 @@ describe("the lines of Stop's wrap-up", () => {
     const monday = minutesAgo(3 * 24 * 60);
     const wrote = stopped({ line_code: 'stopped_wrote_note', state_since: monday });
     expect(line(wrote)).toBe('Stopped Tue, Dec 1 · wrote its note');
-    expect(rowStateTime(t, inbox, wrote, NOW, 'en').time).toBe('Tue, Dec 1');
+    expect(rowStateTime(t, inbox, wrote, 'stopped', NOW, 'en').time).toBe('Tue, Dec 1');
   });
 
   it('says an agent stopped without a note', () => {
@@ -583,7 +548,7 @@ describe("the lines of a stop that hasn't finished, and the button beside one", 
   it('holds no line of an agent that works, waits, stopped or ended', () => {
     const others = LINE_CODES.filter(code => !STOP_LINES.has(code));
     for (const code of ['working', 'needs_you', 'starting', 'limit_reached', 'idle', 'stopped', 'stopped_wrote_note', 'stopped_no_note',
-      'stopped_then_sent', 'interrupted', 'interrupted_step', 'failed', 'done'] as const) {
+      'stopped_then_sent', 'stopped_then_peer_message', 'interrupted', 'interrupted_step', 'failed', 'done'] as const) {
       expect(others, code).toContain(code);
     }
   });
@@ -684,26 +649,26 @@ describe('a Claude Code agent waiting on its folder-trust prompt', () => {
   const line = (row: InboxAgent) => [stateLine(t, inbox, row, NOW, 'en'), terminalPromptLine(t, row)];
 
   it('names the first folder it waits to trust, on its row and in its Chat', () => {
-    expect(line(waiting())).toEqual(['Waiting to trust mindsdb/anton', 'Waiting to trust mindsdb/anton']);
+    expect(line(waiting())).toEqual(['Needs you to trust mindsdb/anton', 'Needs you to trust mindsdb/anton']);
   });
 
   it('counts the folders it asks about after the first, in the locale’s plural', () => {
     const cowork = { ...ANTON, name: 'mindsdb/cowork-server' };
-    expect(line(waiting({}, cowork, 2))).toEqual(Array(2).fill('Waiting to trust mindsdb/cowork-server and 2 more folders'));
-    expect(terminalPromptLine(t, waiting({}, cowork, 1))).toBe('Waiting to trust mindsdb/cowork-server and 1 more folder');
+    expect(line(waiting({}, cowork, 2))).toEqual(Array(2).fill('Needs you to trust mindsdb/cowork-server and 2 more folders'));
+    expect(terminalPromptLine(t, waiting({}, cowork, 1))).toBe('Needs you to trust mindsdb/cowork-server and 1 more folder');
   });
 
   it("names a folder the Project's question can't answer by its path, since its name is only the last part", () => {
-    expect(line(waiting({}, DOCS))).toEqual(Array(2).fill('Waiting to trust /Users/me/code/cowork/docs'));
+    expect(line(waiting({}, DOCS))).toEqual(Array(2).fill('Needs you to trust /Users/me/code/cowork/docs'));
   });
 
   it('names the repository a folder sits inside by the name the sidecar gives it, never by its checkout path', () => {
     const docs = { ...DOCS, inside: '/Users/me/code/cowork', inside_name: 'mindsdb/cowork' };
-    expect(line(waiting({}, docs))).toEqual(Array(2).fill('Waiting to trust /Users/me/code/cowork/docs, inside mindsdb/cowork'));
+    expect(line(waiting({}, docs))).toEqual(Array(2).fill('Needs you to trust /Users/me/code/cowork/docs, inside mindsdb/cowork'));
     expect(terminalPromptLine(t, waiting({}, docs, 2)))
-      .toBe('Waiting to trust /Users/me/code/cowork/docs, inside mindsdb/cowork, and 2 more folders');
+      .toBe('Needs you to trust /Users/me/code/cowork/docs, inside mindsdb/cowork, and 2 more folders');
     /* A copy with the checkout's path and no name, as the spawn receipt's, names no repository. */
-    expect(terminalPromptLine(t, waiting({}, { ...DOCS, inside: '/Users/me/code/cowork' }))).toBe('Waiting to trust /Users/me/code/cowork/docs');
+    expect(terminalPromptLine(t, waiting({}, { ...DOCS, inside: '/Users/me/code/cowork' }))).toBe('Needs you to trust /Users/me/code/cowork/docs');
   });
 
   it("keeps today's line for a Claude Code row whose spawn named no folder, and for a Codex row", () => {

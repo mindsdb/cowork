@@ -29,6 +29,7 @@ import { FactoryKeysHost } from '../cowork/factory/keys/FactoryKeysHost';
 import { terminalPanel } from '../cowork/terminal/panelState';
 import { UserTerminalDock } from '../cowork/terminal/UserTerminalPanel';
 import { initialWorkspace, workspaceReducer } from '../cowork/factory/workspace/workspaceModel';
+import { closeResponse } from './factory-close';
 import { boardLayout, boardSample, WORK_ITEM_TAB_BOARDS } from './factory-workspace-samples';
 import { useTranslation } from '../lib/i18n';
 import type { PageSave } from '../cowork/factory/library/pages';
@@ -153,6 +154,8 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     if (path === route || path === route + '/retry') return answer(scene.findingsSync);
     if (path === `/api/v1/factory/library/pages/${scene.findingsSync.page_id}/threads`) return answer([]);
   }
+  const closed = closeResponse(path, init, scene.snapshot, false);
+  if (closed) return Promise.resolve(closed);
   if (path.endsWith(`/factory/work-items/${scene.workItemId}/events`)) {
     const after = Number(url.searchParams.get('after') ?? 0);
     const events: WorkItemEventsPage = { items: scene.events.filter(row => row.seq > after), as_of_seq: 40, epoch: scene.snapshot.epoch,

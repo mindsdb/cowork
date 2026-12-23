@@ -303,7 +303,7 @@
       "pill": "Modo: {mode}",
       "foot": "Sua escolha fica salva para este projeto.",
       "notes": {
-        "manual": "Aguarda você em cada solicitação.",
+        "manual": "Precisa de você em cada solicitação.",
         "auto": "O modo auto do Claude Code decide as solicitações que pode. Linear, GitHub e push ainda aguardam você."
       }
     },
@@ -704,7 +704,7 @@
     },
     "autoTag": {
       "answers": "O Auto responde esta",
-      "waits": "Aguarda você"
+      "waits": "Precisa de você"
     },
     "kept": {
       "cut": {
@@ -796,7 +796,7 @@
     "zoomDiagramNamed": "Ampliar diagrama: {alt}",
     "actualSize": "Tamanho real",
     "needsWord": {
-      "open": "Aguardando você",
+      "open": "Precisa de você",
       "answered": "Respondida"
     }
   },
@@ -1111,7 +1111,7 @@
   "agent": {
     "position": "Agente {position} de {total}",
     "signOffStep": {
-      "open": "Validação, aguardando você. Abra a validação.",
+      "open": "A validação precisa de você. Abra a validação.",
       "signedOff": "Validado {time}"
     },
     "continue": {
@@ -1161,7 +1161,6 @@
     "close": "Fechar a página de {agent}",
     "running": "Em execução",
     "exited": "Encerrado com o código {code}",
-    "ended": "Encerrado",
     "restarting": "Reiniciando",
     "resume": "Retomar",
     "resumeAgent": "Retomar {agent}",
@@ -1456,8 +1455,7 @@
       "done": "Concluído {value}",
       "failed": "Falhou {value}",
       "dropped": "Descartado {value}",
-      "combined": "Combinado {value}",
-      "ended": "Encerrado {value}"
+      "combined": "Combinado {value}"
     },
     "group": {
       "count": "{shown, number} / {total, number}",
@@ -1493,6 +1491,7 @@
       "stop_pending_ask": "vai parar quando esta ferramenta terminar",
       "stop_pending_limit": "Parada pendente. Se o terminal mostrar “Continuing automatically”, pressione Esc nele para cancelar.",
       "stopped_then_sent": "Parou e depois enviou sua próxima mensagem",
+      "stopped_then_peer_message": "Parou e depois chegou uma mensagem de outra sessão",
       "stopped": "Parado",
       "stopping_wrap_up": "Parando… escrevendo sua nota",
       "stop_wrap_up_waits_ask": "O encerramento aguarda esta solicitação",
@@ -1744,7 +1743,7 @@
       "second_start": "Um segundo início encontrou o coordenador deste projeto já em execução.",
       "proposed": "O coordenador pediu para ser substituído."
     },
-    "waitsOnYou": "Coordenador aguardando sua resposta",
+    "waitsOnYou": "Coordenador, precisa de você",
     "restartTitle": "Reiniciar o coordenador a partir da nota?",
     "restartBody": "Ele parou ({time}). Ao reiniciar, ele continua a partir da última nota.",
     "stoppedAt": "Parou ({time})",
@@ -2058,17 +2057,17 @@
     "load": {
       "title": "Carga",
       "headline": "{count, plural, one {# agente em execução} other {# agentes em execução}}",
-      "waiting": "{count} esperando por você",
+      "waiting": "{count, plural, one {# precisa de você} other {# precisam de você}}",
       "none": "nenhum em execução",
       "running": "{count, plural, other {# em execução}}",
       "withWaiting": "{running}, {waiting}",
-      "waitingSome": "{waiting} esperando por você",
-      "waitingOne": "esperando por você",
-      "waitingBoth": "ambos esperando por você",
-      "waitingAll": "todos esperando por você",
+      "waitingSome": "{waiting, plural, one {# precisa de você} other {# precisam de você}}",
+      "waitingOne": "precisa de você",
+      "waitingBoth": "ambos precisam de você",
+      "waitingAll": "todos precisam de você",
       "openHarness": "{harness}: {line}. Mostrar esses agentes na lista de agentes",
       "memory": "Pressão de memória: {level}",
-      "note": "Conta os agentes que trabalham ou esperam por você. Agentes inativos e parados e o coordenador não contam."
+      "note": "Conta os agentes que trabalham ou precisam de você. Agentes inativos e parados e o coordenador não contam."
     },
     "properties": {
       "title": "Propriedades",

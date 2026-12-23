@@ -36,7 +36,8 @@ import type { FindingsSyncState } from '../../shared/factory-contract';
 
 /* The scenes of ENG-5776's boards, each a state of Build's stage, or of
    Plan's before it. */
-const FLAKY_SCENES = ['wi-design-stop', 'wi-working', 'wi-asks', 'wi-handoff', 'wi-handoff-long', 'wi-stopped', 'wi-no-terminal', 'wi-sent-back'] as const;
+const FLAKY_SCENES = ['wi-design-stop', 'wi-working', 'wi-asks', 'wi-handoff', 'wi-handoff-long', 'wi-stopped', 'wi-no-terminal', 'wi-sent-back',
+  'wi-signed-off', 'wi-review-sign-off'] as const;
 type FlakySceneName = (typeof FLAKY_SCENES)[number];
 
 export const SCENES = ['start', 'plan-handoff', 'draft', 'more', 'due', 'account', 'activity', 'project', 'rerun', 'close', 'findings', 'library',
@@ -300,7 +301,7 @@ function baseScene(): Scene {
 /* The sync job's Build split into parts, at 11:02 AM. `parts` is
    WI-Linear-a5-Parts-eng5362: Build and its part a work, part b finished at
    10:17 AM. `parts-failed` is C-Parts: part c stopped at 10:24 AM on two
-   failing tests, and Build waits on you. `parts-linear` is C-PartsLinear,
+   failing tests, and Build needs you. `parts-linear` is C-PartsLinear,
    C-Parts with each part's Linear sub-issue. Ask about retry limits ended,
    as the boards draw it. */
 function partsScene(name: 'parts' | 'parts-failed' | 'parts-linear'): Scene {
@@ -352,7 +353,7 @@ function partsScene(name: 'parts' | 'parts-failed' | 'parts-linear'): Scene {
 function startScene(): Scene {
   const base = baseScene();
   const rest = others(tue(10, 28));
-  const item: InboxWorkItem = { ...retry, agent_step: 'sign_off',
+  const item: InboxWorkItem = { ...retry, agent_step: 'sign_off', done_stage_session: 'build',
     close_handoff: { session_id: 'build', sign_off_seq: 20, next_agent: 'review', handoff_seq: null }, prs: [{ repo: 'mindsdb/cowork', number: 812, branch: 'feat/add-retry-sync-job',
     session_id: 'build', linked_by: 'branch' as const, merge_after: [], state: 'draft' as const, ci: 'passing' as const }] };
   const idleBuild = { ...build, group: 'idle' as const, state: 'idle' as const, state_since: tue(11, 0) };
@@ -376,7 +377,7 @@ function planHandoffScene(): Scene {
   const rest = others(tue(10, 28));
   const plan = { ...retryStart, group: 'idle' as const, state: 'idle' as const, state_since: tue(11, 0) };
   const item: InboxWorkItem = { ...retry, work_kind: 'small_fix', flow_step: 'start_work', agent_step: 'sign_off', session_ids: [plan.session_id],
-    start_sign_off: { session_id: plan.session_id, linear_ticket_due: false },
+    done_stage_session: plan.session_id, start_sign_off: { session_id: plan.session_id, linear_ticket_due: false },
     close_handoff: { session_id: plan.session_id, sign_off_seq: 20, next_agent: 'build', handoff_seq: 22 } };
   const next = ask('start-build', { session_id: plan.session_id, work_item_id: item.id, agent_name: 'Plan', kind: 'next_agent',
     opened_seq: 22, opened_at: tue(11, 0), answerable_in: ['inbox'], summary: 'Add a retry with backoff.', source: 'sidecar',
@@ -397,7 +398,7 @@ function rerunScene(): Scene {
   const start = startScene();
   const rest = others(tue(10, 28));
   const startItem = start.snapshot.work_items[0];
-  const item: InboxWorkItem = { ...startItem, close_handoff: null, flow_step: 'review', agent_step: 'fix_plan', session_ids: [...retry.session_ids, 'retry-review'],
+  const item: InboxWorkItem = { ...startItem, close_handoff: null, done_stage_session: null, flow_step: 'review', agent_step: 'fix_plan', session_ids: [...retry.session_ids, 'retry-review'],
     updated_at: tue(11, 13) };
   const idleBuild = { ...build, group: 'idle' as const, state: 'idle' as const, state_since: tue(11, 0) };
   const reviewAgent = agent('retry-review', retry.id, {
@@ -437,7 +438,7 @@ function closeScene(): Scene {
   return {
     ...rerun,
     snapshot: { ...rerun.snapshot, work_items: rerun.snapshot.work_items.map(row => (row.id === retry.id
-      ? { ...row, agent_step: 'sign_off' as const, updated_at: tue(11, 15) } : row)),
+      ? { ...row, agent_step: 'sign_off' as const, done_stage_session: 'retry-review', updated_at: tue(11, 15) } : row)),
     open_asks: rerun.snapshot.open_asks.filter(row => row.ask_id !== 'ended-review') },
     events: [
       ...rerun.events.filter(row => row.seq < 25),
@@ -1208,6 +1209,41 @@ function flakyScene(name: FlakySceneName): Scene {
       terminal = null;
       coding = REVIEW_CODING;
       break;
+    /* Build signed off and at rest, before Review starts: Plan and Build are
+       done, and a close lists neither. */
+    case 'wi-signed-off':
+      item = { ...flaky, agent_step: 'sign_off', done_stage_session: flakyBuild.session_id };
+      agents = [{ ...flakyBuild, group: 'idle', state: 'idle', line_code: 'idle', state_since: tue(11, 1) }, flakyPlan];
+      asks = [ask('next-review', {
+        kind: 'next_agent', source: 'sidecar', session_id: flakyBuild.session_id, work_item_id: flaky.id, agent_name: 'Build',
+        handoff: { kind: 'next', flow_agent: 'build', report_written: true },
+        proposal: { flow_agent: 'review', ...nextPick, start_line: 'Review work item 1.', proposed_by_session_id: null, proposed_by_name: null },
+        answerable_in: ['inbox'], opened_at: tue(11, 1), opened_seq: 18, summary: signOff.summary,
+      })];
+      events = [...events, ...[
+        stepMoved(16, tue(10, 55), 'code', 'sign_off'),
+        event(17, 'ask.opened', tue(11, 0), flakyBuild.session_id, { ask_id: signOff.ask_id, kind: 'sign_off', handoff: { kind: 'sign_off', flow_agent: 'build' } }),
+        event(18, 'ask.answered', tue(11, 1), flakyBuild.session_id, { ask_id: signOff.ask_id, decision: 'sign_off' }, 'window'),
+      ].map(row => ({ ...row, work_item_id: flaky.id }))];
+      terminal = flakyTerminal('handoff');
+      break;
+    /* Review at its sign-off, as R10-Close-States-eng5781 draws it behind the
+       Close dialog: the dialog lists Review alone, once. */
+    case 'wi-review-sign-off': {
+      const review = agent(REVIEW_ID, flaky.id, { name: 'Review', flow_agent: 'review', group: 'needs_you', state: 'needs_you', line_code: 'needs_you',
+        pick: { model: 'claude-opus-5-5', effort: 'high', launch_mode: 'own_login' }, launched_at: tue(10, 50), state_since: tue(11, 0),
+        last_signal_at: tue(11, 0), launch_seq: 16 });
+      item = { ...flaky, flow_step: 'review', agent_step: 'sign_off' };
+      agents = [review, { ...flakyBuild, group: 'idle', state: 'idle', line_code: 'idle', state_since: tue(10, 48) }, flakyPlan];
+      asks = [ask('review-sign-off', {
+        kind: 'sign_off', source: 'sidecar', session_id: REVIEW_ID, work_item_id: flaky.id, agent_name: 'Review',
+        handoff: { kind: 'sign_off', flow_agent: 'review', report_written: true }, answerable_in: ['inbox'], opened_at: tue(11, 0), opened_seq: 17,
+        summary: 'Review is done: it closed one gap in the fix.',
+      })];
+      events = [...events, { ...launching(16, tue(10, 50), REVIEW_ID, 'Review', 'review', 'claude-opus-5-5', 'high'), work_item_id: flaky.id }];
+      terminal = flakyTerminal('handoff', review);
+      break;
+    }
     /* Build sent back with a note, its redo kept as a Start while a launch
        check holds it, as WI-SentBack-Strip draws it. The hand-off's summary
        names its finding by page id, which the row never shows. The answers
@@ -1301,7 +1337,9 @@ export function sceneOf(name: SceneName, options: SceneOptions = {}): Scene {
     case 'wi-handoff-long':
     case 'wi-stopped':
     case 'wi-no-terminal':
-    case 'wi-sent-back': return flakyScene(name);
+    case 'wi-sent-back':
+    case 'wi-signed-off':
+    case 'wi-review-sign-off': return flakyScene(name);
   }
 }
 

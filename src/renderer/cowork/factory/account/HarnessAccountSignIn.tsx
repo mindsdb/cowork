@@ -1,6 +1,8 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { HarnessSignInState } from '../../../../shared/factory-cli';
 import { isMindsBaseUrl } from '../../../../shared/minds-endpoint';
+import { onMindsHubCredentialChanged } from '../../../platform/host';
+import { fetchHealth, fetchSettings } from '../../api';
 import type { AccountSessionRead } from '../../hooks/useAccountUser';
 import { providerValueToType } from '../../lib/settingsTransform';
 import { useFactorySignIn } from './FactorySignIn';
@@ -62,7 +64,8 @@ export function antonSignInRoute(settings: ProviderSettings | null, health: Prov
 
 /** Use the settings and health responses from the same App refresh or save.
  * A read from an earlier account, organization or refresh cannot supply the
- * next menu's status. This starts no request of its own. */
+ * next menu's status. This starts no request of its own; useAntonRouteReread
+ * does, where App reads nothing. */
 export function useAntonSignInRoute() {
   const generation = useRef(0);
   const [route, setRoute] = useState<AntonRoute>('unknown');
@@ -74,6 +77,30 @@ export function useAntonSignInRoute() {
   }, []);
   const invalidate = useCallback(() => { generation.current++; setRoute('unknown'); }, []);
   return { route, begin, invalidate };
+}
+
+/** Reads the route again at the two changes App's own refresh doesn't follow:
+ * another account or organization, whose route the last one's can't stand in
+ * for, and a new MindsHub credential in the local server, such as none once
+ * the session ends. The second usually lands after the first, and only then
+ * does health answer for the new account. */
+export function useAntonRouteReread({ begin, invalidate }: Pick<ReturnType<typeof useAntonSignInRoute>, 'begin' | 'invalidate'>,
+  session: AccountSessionRead, scope: string): void {
+  const lastScope = useRef<string | null>(null);
+  const reread = useCallback(async () => {
+    const record = begin();
+    const [settings, health] = await Promise.all([fetchSettings(), fetchHealth()]);
+    record(settings, health ?? {});
+  }, [begin]);
+  useLayoutEffect(() => {
+    if (session.state === 'unknown') return;
+    const changed = lastScope.current !== null && lastScope.current !== scope;
+    lastScope.current = scope;
+    if (!changed) return;
+    invalidate();
+    void reread();
+  }, [session.state, scope, invalidate, reread]);
+  useEffect(() => onMindsHubCredentialChanged(() => { void reread(); }), [reread]);
 }
 
 export function HarnessAccountProvider({ children, session, factoryAccount, route }: HostedAccount & { children: ReactNode }) {

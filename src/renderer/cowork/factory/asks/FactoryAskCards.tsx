@@ -49,7 +49,7 @@ export interface FactoryAskCardsProps extends Pick<AskCardProps, 'onAnswer' | 'o
   workItemMode?: (workItemId: string, projectId: string) => WorkItemMode | undefined;
   onOpenAgent?: (sessionId: string, projectId: string) => void;
   /** `rows`: each open ask, and each kept Start that failed, as one row
-   * under "N waiting on you", errors first and then asks, newest first, but
+   * under "N need you", errors first and then asks, newest first, but
    * for an ask held behind an earlier one (queue_blocked_by), which follows
    * that ask's row, the oldest of the asks it holds first. A closed ask
    * leaves the list, since the page's History holds it. The agent page and

@@ -385,7 +385,7 @@ describe('a closed Linear ask', () => {
     expect(details.queryByText(ticket.title)).toBeNull();
     expect(details.queryByRole('textbox')).toBeNull();
     expect(details.queryByRole('button', EDIT)).toBeNull();
-    expect(details.queryByText(/waits on you/)).toBeNull();
+    expect(details.queryByText(/needs you/)).toBeNull();
   });
 
   it('shows every part or change in Details', async () => {
