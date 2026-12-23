@@ -342,6 +342,10 @@ describe('the dock of minimized widgets', () => {
     expect(document.querySelector('.cw-dock')).not.toBeNull();
     fireEvent.keyDown(orb, { key: 'Escape' });
     expect(document.querySelector('.cw-dock')).toBeNull();
+    // Escape from one of its buttons closes it too.
+    fireEvent.focus(orb);
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Close Weekly numbers' }), { key: 'Escape' });
+    expect(document.querySelector('.cw-dock')).toBeNull();
     vi.useRealTimers();
   });
   it('restores one (its spot, then shown), and closes one; with nothing minimized there is no pip and no list', async () => {

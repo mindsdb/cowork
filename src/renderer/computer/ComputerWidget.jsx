@@ -464,7 +464,7 @@ export default function ComputerWidget() {
         )}
         {model.confirm && <ConfirmPill key={model.confirm.id} confirm={model.confirm} onAnswer={answerConfirm} onHover={hoverConfirm} />}
         {dockHover.open && (
-          <DockPanel id="cw-dock" items={dock} onRestore={(item) => void restoreDocked(item)} onClose={closeDocked} onEnter={dockHover.enter} onLeave={dockHover.leave} onEscape={() => { dockHover.close(); orbRef.current?.focus(); }} />
+          <DockPanel id="cw-dock" items={dock} onRestore={(item) => void restoreDocked(item)} onClose={closeDocked} onEnter={dockHover.enter} onLeave={dockHover.leave} onEscape={() => { orbRef.current?.focus(); dockHover.close(); }} />
         )}
         <div className="cw-row">
           {/* The caption slot: one line, beside the widget, never moving it (it is out of the flow).

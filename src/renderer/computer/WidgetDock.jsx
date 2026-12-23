@@ -74,6 +74,8 @@ export function useDockHover(count) {
 /** The list of minimized widgets, unfurled from the orb. */
 export function DockPanel({ id, items, onRestore, onClose, onEnter, onLeave, onEscape }) {
   const { t } = useTranslation('computer');
+  // Escape from any of its buttons closes it (the buttons take keys; the list itself is no control).
+  const escape = (e) => { if (e.key === 'Escape') onEscape(); };
   return (
     <section
       id={id}
@@ -81,7 +83,6 @@ export function DockPanel({ id, items, onRestore, onClose, onEnter, onLeave, onE
       aria-label={t('dock.label', { count: items.length })}
       onPointerEnter={onEnter}
       onPointerLeave={onLeave}
-      onKeyDown={(e) => { if (e.key === 'Escape') onEscape(); }}
     >
       <span className="cw-dock-corner cw-dock-corner--tl" aria-hidden="true" />
       <span className="cw-dock-corner cw-dock-corner--br" aria-hidden="true" />
@@ -92,7 +93,7 @@ export function DockPanel({ id, items, onRestore, onClose, onEnter, onLeave, onE
           const title = dockTitle(item.title) || t('dock.untitled');
           return (
             <li key={item.id} className="cw-dock-item" data-status={item.status} style={{ '--i': i }}>
-              <button type="button" className="cw-dock-open" onClick={() => onRestore(item)} aria-label={t('dock.restore', { title, status: t(`dock.status.${item.status}`) })}>
+              <button type="button" className="cw-dock-open" onClick={() => onRestore(item)} onKeyDown={escape} aria-label={t('dock.restore', { title, status: t(`dock.status.${item.status}`) })}>
                 <span className="cw-dock-dot-status" aria-hidden="true" />
                 <span className="cw-dock-name">{title}</span>
                 <span className="cw-dock-state" aria-hidden="true">{`// ${t(`dock.status.${item.status}`)}`}</span>
@@ -100,7 +101,7 @@ export function DockPanel({ id, items, onRestore, onClose, onEnter, onLeave, onE
                   <span className="cw-dock-bar" aria-hidden="true"><span style={{ width: `${Math.round(progressShare(item.steps) * 100)}%` }} /></span>
                 )}
               </button>
-              <button type="button" className="cw-dock-close" onClick={() => onClose(item)} aria-label={t('dock.close', { title })}>×</button>
+              <button type="button" className="cw-dock-close" onClick={() => onClose(item)} onKeyDown={escape} aria-label={t('dock.close', { title })}>×</button>
             </li>
           );
         })}
