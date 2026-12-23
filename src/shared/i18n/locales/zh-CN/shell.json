@@ -452,8 +452,6 @@
   },
   "home": {
     "greetingFallback": "来，先搞定待办清单上的一件事",
-    "active": "你的任务",
-    "clearActive": "清除",
     "connectProvider": {
       "title": "连接提供商，开始对话",
       "operatorTitle": "需要设置提供商",
@@ -476,7 +474,8 @@
       "stopped": "你在这个任务完成前停止了它。",
       "failed": "这个任务没有完成。"
     },
-    "compareHelp": "比较会把你的任务同时交给两个模型。它们各自在文件副本上并排工作，方便你看出哪个做得更好。选好两个模型后再发送。"
+    "compareHelp": "两个模型并排完成同一项任务，各自在文件副本上工作。",
+    "allUseCases": "全部用例"
   },
   "logout": {
     "title": "退出 {product} 登录？",

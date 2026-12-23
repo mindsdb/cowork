@@ -452,8 +452,6 @@
   },
   "home": {
     "greetingFallback": "Let's knock something off your list",
-    "active": "Your tasks",
-    "clearActive": "Clear",
     "connectProvider": {
       "title": "Connect a provider to start chatting",
       "operatorTitle": "Provider setup is required",
@@ -476,7 +474,8 @@
       "stopped": "You stopped this task before it finished.",
       "failed": "This task didn’t finish."
     },
-    "compareHelp": "Compare gives your task to two models at once. Each works on its own copy of the files, side by side, so you can see which does it better. Pick the two models, then send."
+    "compareHelp": "Two models do the same task side by side, each on its own copy of the files.",
+    "allUseCases": "All use cases"
   },
   "logout": {
     "title": "Sign out of {product}?",

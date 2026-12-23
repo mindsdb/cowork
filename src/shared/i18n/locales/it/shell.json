@@ -452,8 +452,6 @@
   },
   "home": {
     "greetingFallback": "Togliamo qualcosa dalla tua lista",
-    "active": "Le tue attività",
-    "clearActive": "Cancella",
     "connectProvider": {
       "title": "Connetti un provider per iniziare a chattare",
       "operatorTitle": "È necessario configurare un provider",
@@ -476,7 +474,8 @@
       "stopped": "Hai interrotto questa attività prima che finisse.",
       "failed": "Questa attività non è stata completata."
     },
-    "compareHelp": "Confronta affida la tua attività a due modelli contemporaneamente. Ognuno lavora sulla propria copia dei file, fianco a fianco, così vedi quale fa meglio. Scegli i due modelli, poi invia."
+    "compareHelp": "Due modelli svolgono la stessa attività fianco a fianco, ognuno sulla propria copia dei file.",
+    "allUseCases": "Tutti i casi d'uso"
   },
   "logout": {
     "title": "Uscire da {product}?",

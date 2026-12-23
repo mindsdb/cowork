@@ -309,7 +309,7 @@
     }
   },
   "composer": {
-    "placeholder": "안녕하세요, 오늘은 무엇을 도와드릴까요?",
+    "placeholder": "작업을 설명해 주세요",
     "removeMode": "{mode} 모드 제거",
     "attachment": {
       "connector": "커넥터",

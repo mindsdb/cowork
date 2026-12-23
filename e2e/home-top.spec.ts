@@ -2,9 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 
 /*
  * Home's top strip holds the welcome notice for a sign-up from Desktop, centred,
- * and the buttons at the top right: the plan offer and Use Case Gallery. The
+ * and the button at the top right: the plan offer. The
  * notice's close button has to stay the thing under the pointer at every pane
- * width, whatever the plan and however long the language makes the buttons.
+ * width, whatever the plan and however long the language makes the button.
  */
 const WIDTHS = [480, 640, 820, 950, 1100, 1260, 1440];
 // The notice is the status line that carries a close button; the page has others.

@@ -309,7 +309,7 @@
     }
   },
   "composer": {
-    "placeholder": "こんにちは。今日は何をお手伝いしましょうか？",
+    "placeholder": "タスクを入力してください",
     "removeMode": "{mode}モードを解除",
     "attachment": {
       "connector": "コネクタ",

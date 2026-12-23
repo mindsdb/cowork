@@ -309,7 +309,7 @@
     }
   },
   "composer": {
-    "placeholder": "Hola, jefe. ¿En qué te puedo ayudar hoy?",
+    "placeholder": "Describe una tarea",
     "removeMode": "Quitar el modo {mode}",
     "attachment": {
       "connector": "Conector",

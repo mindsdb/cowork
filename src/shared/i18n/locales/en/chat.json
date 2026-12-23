@@ -309,7 +309,7 @@
     }
   },
   "composer": {
-    "placeholder": "Hi Boss, how can I help you today?",
+    "placeholder": "Describe a task",
     "removeMode": "Remove {mode} mode",
     "attachment": {
       "connector": "Connector",

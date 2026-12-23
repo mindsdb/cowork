@@ -452,8 +452,6 @@
   },
   "home": {
     "greetingFallback": "Was erledigen wir als Nächstes?",
-    "active": "Deine Aufgaben",
-    "clearActive": "Leeren",
     "connectProvider": {
       "title": "Verbinden Sie einen Anbieter, um zu chatten",
       "operatorTitle": "Anbieter muss eingerichtet werden",
@@ -476,7 +474,8 @@
       "stopped": "Sie haben diese Aufgabe gestoppt, bevor sie fertig war.",
       "failed": "Diese Aufgabe wurde nicht abgeschlossen."
     },
-    "compareHelp": "Vergleichen gibt deine Aufgabe zwei Modellen gleichzeitig. Jedes arbeitet an seiner eigenen Kopie der Dateien, Seite an Seite, damit du siehst, welches es besser macht. Wähle die beiden Modelle und sende dann."
+    "compareHelp": "Zwei Modelle erledigen dieselbe Aufgabe nebeneinander, jedes an seiner eigenen Kopie der Dateien.",
+    "allUseCases": "Alle Anwendungsfälle"
   },
   "logout": {
     "title": "Von {product} abmelden?",

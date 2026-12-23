@@ -5,6 +5,7 @@
 // Home reads those transcripts itself. Opening a task takes it off the list.
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 // Each test renders the whole App, which takes 3 to 5 s on a CI runner, so the
 // default 5 s budget leaves too little room on a busy one.
@@ -42,6 +43,12 @@ const scheduledRuns = Array.from({ length: 60 }, (_, i) => row(`run-${i}`, 2 * H
    test can move its clock past a settle time instead of sleeping through it. */
 async function wait(ms) {
   await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+}
+
+/* Hovers a task's sidebar row, for the hint a finished one shows. */
+async function hoverSidebarRow(title) {
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  await user.hover(await screen.findByRole('button', { name: title }));
 }
 
 beforeEach(() => {
@@ -83,8 +90,8 @@ describe('a finished task the warm-up never read', () => {
     render(<App />);
     await waitFor(() => expect(onItems).toBeTypeOf('function'));
     await waitFor(() => expect(screen.getAllByLabelText('Updated since you last opened it')).toHaveLength(5));
-    // Home still lists only the three recent tasks, and does not fetch old transcripts.
-    await waitFor(() => expect(screen.getAllByTestId('home-finished-task')).toHaveLength(3), { timeout: 5000 });
+    // Only the newest few get their transcripts read; old ones wait for the warm-up.
+    await waitFor(() => expect(spies.fetchSession).toHaveBeenCalledWith('recent-0'), { timeout: 5000 });
     expect(spies.fetchSession).not.toHaveBeenCalledWith('failed-old');
     expect(spies.fetchSession).not.toHaveBeenCalledWith('stopped-old');
     act(() => {
@@ -96,20 +103,20 @@ describe('a finished task the warm-up never read', () => {
     expect(screen.queryByLabelText('Finished since you last opened it')).toBeNull();
   });
 
-  it('reads the task itself and lists it, saying how it ended', async () => {
+  it('reads the task itself, and its sidebar row says how it ended', async () => {
     render(<App />);
-    const card = await screen.findByTestId('home-finished-task', {}, { timeout: 5000 });
-    expect(card).toHaveTextContent('Quarterly budget review');
-    expect(card).toHaveTextContent('Your spending is on track for the quarter.');
+    await screen.findByLabelText('Finished since you last opened it', {}, { timeout: 5000 });
+    await hoverSidebarRow('Quarterly budget review');
+    expect(await screen.findByText('Your spending is on track for the quarter.')).toBeInTheDocument();
     expect(spies.fetchSession).toHaveBeenCalledWith('own');
   });
 
-  it('still lists the task when that read fails, and reads it once', async () => {
+  it('still marks the task when that read fails, and reads it once', async () => {
     spies.fetchSession.mockReset().mockResolvedValue(null);
     render(<App />);
     await waitFor(() => expect(spies.fetchSession).toHaveBeenCalledWith('own'));
     await wait(300);
-    expect(await screen.findByTestId('home-finished-task', {}, { timeout: 5000 })).toHaveTextContent('Quarterly budget review');
+    expect(await screen.findByLabelText('Updated since you last opened it', {}, { timeout: 5000 })).toBeInTheDocument();
     expect(spies.fetchSession).toHaveBeenCalledTimes(1);
   });
 
@@ -132,8 +139,7 @@ describe('a finished task the warm-up never read', () => {
         { role: 'assistant', id: 'a1', content: 'Rent is your largest cost this quarter.' },
       ], { hasMoreMessages: false, messagesCursor: null });
     });
-    const card = await screen.findByTestId('home-finished-task', {}, { timeout: 5000 });
-    expect(card).toHaveTextContent('Rent is your largest cost this quarter.');
+    await screen.findByLabelText('Finished since you last opened it', {}, { timeout: 5000 });
     await act(async () => {
       finishRead({
         ...ownTask,
@@ -143,13 +149,14 @@ describe('a finished task the warm-up never read', () => {
         messagesCursor: null,
       });
     });
-    expect(screen.getByTestId('home-finished-task')).toHaveTextContent('Rent is your largest cost this quarter.');
-    expect(screen.getByTestId('home-finished-task')).not.toHaveTextContent('An older page');
+    await hoverSidebarRow('Quarterly budget review');
+    expect(await screen.findByText('Rent is your largest cost this quarter.')).toBeInTheDocument();
+    expect(screen.queryByText(/An older page/)).toBeNull();
   });
 
   it('reads the task once, not again after it loads', async () => {
     render(<App />);
-    await screen.findByTestId('home-finished-task', {}, { timeout: 5000 });
+    await screen.findByLabelText('Finished since you last opened it', {}, { timeout: 5000 });
     await wait(300);
     expect(spies.fetchSession.mock.calls.filter(([id]) => id === 'own')).toHaveLength(1);
   });
@@ -166,28 +173,12 @@ describe('a finished task the warm-up never read', () => {
 /* ENG-5106: the Continue card hid a task only once dismissed, so opening it
    changed nothing and it came back on every visit to Home. */
 describe('a finished task the person opens', () => {
-  it('leaves the list once the person has had it open', async () => {
+  it('loses its mark once the person has had it open', async () => {
     render(<App />);
-    const listed = await screen.findByTestId('home-finished-task', {}, { timeout: 5000 });
-    fireEvent.click(listed);
+    await screen.findByLabelText('Finished since you last opened it', {}, { timeout: 5000 });
+    fireEvent.click(screen.getByRole('button', { name: 'Quarterly budget review' }));
     await waitFor(() => expect(window.location.pathname).not.toBe('/'));
-    act(() => { window.history.back(); });
     fireEvent.click(await screen.findByRole('button', { name: /new task/i }));
-    await screen.findByRole('button', { name: /^Clear$/ }).catch(() => null);
-    await waitFor(() => expect(screen.queryByTestId('home-finished-task')).toBeNull());
+    await waitFor(() => expect(screen.queryByLabelText('Finished since you last opened it')).toBeNull());
   }, 20_000);
-});
-
-/* Found in review: Clear marked only the rows on screen, so older unseen
-   tasks moved straight up into the list. */
-describe('Clear on Home', () => {
-  it('marks every unseen finished task, not only the ones listed', async () => {
-    const own = Array.from({ length: 5 }, (_, i) => row(`own-${i}`, (3 + i) * HOUR, { title: `Own task ${i}` }));
-    spies.fetchSessions.mockReset().mockResolvedValue(own);
-    spies.fetchSession.mockReset().mockResolvedValue(null);
-    render(<App />);
-    await waitFor(() => expect(screen.getAllByTestId('home-finished-task')).toHaveLength(3), { timeout: 5000 });
-    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
-    await waitFor(() => expect(screen.queryByTestId('home-finished-task')).toBeNull());
-   }, 20_000);
 });

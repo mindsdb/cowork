@@ -452,8 +452,6 @@
   },
   "home": {
     "greetingFallback": "Vamos riscar algo da sua lista",
-    "active": "Suas tarefas",
-    "clearActive": "Limpar",
     "connectProvider": {
       "title": "Conecte um provedor para começar a conversar",
       "operatorTitle": "É preciso configurar um provedor",
@@ -476,7 +474,8 @@
       "stopped": "Você interrompeu esta tarefa antes de terminar.",
       "failed": "Esta tarefa não terminou."
     },
-    "compareHelp": "Comparar entrega sua tarefa a dois modelos ao mesmo tempo. Cada um trabalha na própria cópia dos arquivos, lado a lado, para você ver qual se sai melhor. Escolha os dois modelos e envie."
+    "compareHelp": "Dois modelos fazem a mesma tarefa lado a lado, cada um na própria cópia dos arquivos.",
+    "allUseCases": "Todos os casos de uso"
   },
   "logout": {
     "title": "Sair do {product}?",

@@ -309,7 +309,7 @@
     }
   },
   "composer": {
-    "placeholder": "Bonjour chef, comment puis-je vous aider aujourd’hui ?",
+    "placeholder": "Décrivez une tâche",
     "removeMode": "Retirer le mode {mode}",
     "attachment": {
       "connector": "Connecteur",

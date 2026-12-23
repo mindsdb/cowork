@@ -309,7 +309,7 @@
     }
   },
   "composer": {
-    "placeholder": "Ciao capo, come posso aiutarti oggi?",
+    "placeholder": "Descrivi un'attività",
     "removeMode": "Rimuovi modalità {mode}",
     "attachment": {
       "connector": "Connettore",

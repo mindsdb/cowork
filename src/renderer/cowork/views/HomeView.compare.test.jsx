@@ -1,5 +1,5 @@
 // New task in Compare (ENG-5106): the same New task, with two model pickers
-// in the model pill's place and a help card under the box.
+// in the model pill's place and a caption line under the box.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -48,10 +48,10 @@ beforeEach(() => {
 });
 
 describe('New task in Compare', () => {
-  it('shows two model pickers and the help card, and starts the comparison instead of a task', async () => {
+  it('shows two model pickers and the caption, and starts the comparison instead of a task', async () => {
     const onStart = vi.fn(async () => true);
     const props = renderHome({ compare: { onStart } });
-    expect(screen.getByText(/Compare gives your task to two models/)).toBeInTheDocument();
+    expect(screen.getByText(/Two models do the same task side by side/)).toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Choose model' })).toBeNull();
 
     const user = userEvent.setup();
@@ -102,7 +102,7 @@ describe('New task in Compare', () => {
 
   it('is plain New task outside Compare', () => {
     renderHome();
-    expect(screen.queryByText(/Compare gives your task to two models/)).toBeNull();
+    expect(screen.queryByText(/Two models do the same task side by side/)).toBeNull();
     expect(screen.queryByLabelText('Model A')).toBeNull();
   });
 });
