@@ -374,7 +374,7 @@
   },
   "trySample": {
     "title": "샘플로 체험하기",
-    "body": "공개 저장소 mindsdb/factory-sample을 {folder}에 클론하고, 그 위에 샘플 프로젝트를 만든 뒤 이 상자에 작은 수정 작업을 채웁니다. github.com의 GitHub 계정이 하나뿐이면 그 계정도 샘플 프로젝트에 추가합니다. 만들기를 클릭하기 전에는 아무것도 만들어지지 않습니다.",
+    "body": "공개 저장소 mindsdb/factory-sample을 {folder}에 클론하고, 그 위에 샘플 프로젝트를 만든 뒤 이 상자에 작은 수정 작업을 채웁니다. github.com의 GitHub 계정이 하나뿐이면 그 계정도 샘플 프로젝트에 추가합니다. 만들기를 클릭하기 전에는 작업 항목이 만들어지지 않습니다.",
     "cloning": "mindsdb/factory-sample을 {folder}에 클론하는 중…",
     "ready": "샘플이 {folder}에 있고, 이 상자에 해당 프로젝트의 작은 수정 작업이 들어 있습니다. 준비되면 만들기를 클릭하세요.",
     "account": "Cowork가 샘플 프로젝트에 GitHub 계정 {account}을(를) 추가했습니다. 프로젝트의 에이전트와 작업은 이 계정으로 GitHub에 접근합니다. 계정은 프로젝트 설정에서 변경할 수 있습니다.",

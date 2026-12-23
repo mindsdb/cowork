@@ -113,7 +113,7 @@ import { useStartingAgent } from './useStartingAgent';
 import { WorkItemSession, type SessionInbox } from './WorkItemSession';
 import { WorkItemStageRow, type WorkItemNotification } from './WorkItemStageRow';
 import { WorkItemTitle, type WorkItemTitleHandle } from './WorkItemTitle';
-import { TodoCommentField } from './TodoCommentField';
+import { TodoCommentField, useTodoComment } from './TodoCommentField';
 import { createSavedStartOpeners, SavedStartFrameContext, type SavedStartFrame } from './savedStartFrame';
 import { useAccountLine } from './useAccountLine';
 import { useNow } from './useNow';
@@ -426,6 +426,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   const description = useDescriptionChanges(item.notes_page_id, fileRead);
   const change = useWorkItemFrameCounts(load?.workItemChanges, item.id);
   const timeline = useWorkItemHistory(item.id, snapshot?.epoch, load?.live ?? false, change);
+  const comment = useTodoComment(item.id, timeline.retry);
   const { events, sends, comments } = timeline;
   const findings = useMemo(() => workItemFindings(entry, pages.value), [entry, pages.value]);
   /* Before the history's first read, whether the user signed an agent off is
@@ -607,7 +608,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
                 {timeline.failed && <NoticeLine text={t('workItemPage.activityFailed')} retry={timeline.retry} />}
                 {timeline.commentsFailure && <NoticeLine text={t('todo.commentsFailed')}
                   retry={timeline.commentsFailure.retry ? timeline.retry : undefined} />}
-                {todo && <TodoCommentField id={item.id} onAdded={timeline.retry} />}
+                {todo && <TodoCommentField comment={comment} />}
                 <ActivityView entries={activity} filter={filter} onFilter={setFilter} models={models}
                   onOpenFinding={openFinding} userInitials={userInitials} />
               </BaseTabs.Panel>

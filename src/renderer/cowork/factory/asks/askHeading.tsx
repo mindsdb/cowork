@@ -228,7 +228,7 @@ export interface AskHeadings {
      Null on a one-line question, and on an ask of any other kind. */
   questionText: string | null;
   /* What the card draws as Markdown under the question of a hand-off whose
-     summary holds more than one line, such as the draft Start work submits
+     summary holds more than one line, such as the draft Plan submits
      for sign-off: the summary, without its first line when the question
      says that line (textUnderOneLine), so the card says it once. Null when
      the question says all of the summary, on an ask whose question isn't

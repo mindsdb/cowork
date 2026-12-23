@@ -1932,7 +1932,7 @@ describe('Work items and the work item page', () => {
     render(<Window />);
     await openStream();
     const page = await openFirstItem();
-    /* The Start box's open first start, with no go, is Start work's card while the coordinator prepares the work item. */
+    /* A Create's open first start, with no go, is Plan's card while the coordinator prepares the work item. */
     expect(await page.findByRole('region', { name: 'Plan' })).toBeVisible();
     const reads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => url.split('?')[0].endsWith('/factory/state')).length;
     const prior = reads();

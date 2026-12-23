@@ -1253,7 +1253,7 @@ it('sends the user’s note only from sign-off and shows no Start on a final sum
   expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
 });
 
-it('lets Start work send the draft back with a note and keeps PR review at Sign off', async () => {
+it('lets Plan send the draft back with a note and keeps PR review at Sign off', async () => {
   const draft: FactoryAsk = { ...base, grant: null, kind: 'sign_off', opened_seq: 16, summary: 'Draft for the docs.',
     handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false } };
   const view = render(list([{ ...draft, summary: '' }]));
@@ -1269,10 +1269,10 @@ it('lets Start work send the draft back with a note and keeps PR review at Sign 
   expect(screen.queryByRole('button', { name: 'Send back' })).toBeNull();
 });
 
-/* Start work's draft may be 65,536 characters, and it enters the work item's
+/* Plan's draft may be 65,536 characters, and it enters the work item's
    description as written when the user signs off, so every form of the
    sign-off shows all of it. */
-it("shows a Start work draft of 60,000 characters whole on the sign-off's card, in its row's Details and in History", async () => {
+it("shows a Plan draft of 60,000 characters whole on the sign-off's card, in its row's Details and in History", async () => {
   const steps = Array.from({ length: 1_579 }, (_, index) => `Step ${String(index + 1).padStart(4, '0')}: retry the sync job again.`);
   const summary = steps.join('\n\n');
   expect(summary).toHaveLength(60_000);
@@ -1306,7 +1306,7 @@ it("shows a Start work draft of 60,000 characters whole on the sign-off's card, 
   expect(shown(history)).toEqual(steps);
 });
 
-it("leaves out No report written on a Start work sign-off that carries a draft, on its card and in Details, and keeps it on Build's", async () => {
+it("leaves out No report written on a Plan sign-off that carries a draft, on its card and in Details, and keeps it on Build's", async () => {
   const draft: FactoryAsk = { ...base, grant: null, kind: 'sign_off', agent_name: 'Start work', opened_seq: 16,
     summary: '# Add retry to the sync job\n\nThe sync job fails on the first 503.',
     handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false } };
@@ -1347,7 +1347,7 @@ it("keeps a one-line sign-off's summary as the card's question, as written", () 
 });
 
 it("names a longer hand-off by its one line and draws the rest of its summary under it as Markdown", async () => {
-  /* Start work's draft is a whole ticket, which the user reads before the sign-off. */
+  /* Plan's draft is a whole ticket, which the user reads before the sign-off. */
   const summary = '# Add retry to the sync job\n\nThe sync job fails on the first `503`.\n\n## Acceptance\n\n- The job retries three times.\n- Each wait is logged.';
   const draft: FactoryAsk = { ...base, grant: null, kind: 'sign_off', opened_seq: 16, summary,
     handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false } };
