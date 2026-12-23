@@ -359,7 +359,7 @@
     "history": "Historial de compartidos"
   },
   "connectionCard": {
-    "disconnectTitle": "¿Desconectar {engine}/{name}?",
+    "disconnectTitle": "¿Desconectar {name}?",
     "disconnectShared": "Está compartida, así que todos con quienes se comparte también la pierden. Una nueva conexión no puede usar su nombre hasta que tu operador deje de compartirla.",
     "customTitle": "{title} (conector personalizado)",
     "repairHint": ". Guardada por una versión anterior. Desconéctala y vuelve a conectarla.",

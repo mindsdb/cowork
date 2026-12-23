@@ -123013,36 +123013,36 @@
   },
   "library:connectionCard.disconnectTitle": {
     "de": {
-      "from": "13188e5daa0f",
-      "text": "13af3e5a57de"
+      "from": "1fa7a806237b",
+      "text": "8606a90b40a0"
     },
     "es": {
-      "from": "13188e5daa0f",
-      "text": "9517014490e9"
+      "from": "1fa7a806237b",
+      "text": "7b1a75034e08"
     },
     "fr": {
-      "from": "13188e5daa0f",
-      "text": "97b75972a095"
+      "from": "1fa7a806237b",
+      "text": "08c915c89b66"
     },
     "it": {
-      "from": "13188e5daa0f",
-      "text": "5aa9a6a73681"
+      "from": "1fa7a806237b",
+      "text": "8d761ae7784d"
     },
     "ja": {
-      "from": "13188e5daa0f",
-      "text": "14fe78c50c94"
+      "from": "1fa7a806237b",
+      "text": "0e7ebadb577f"
     },
     "ko": {
-      "from": "13188e5daa0f",
-      "text": "0aa221c7d579"
+      "from": "1fa7a806237b",
+      "text": "73f9199d1c19"
     },
     "pt-BR": {
-      "from": "13188e5daa0f",
-      "text": "10d18345d19c"
+      "from": "1fa7a806237b",
+      "text": "f7d0393e2e39"
     },
     "zh-CN": {
-      "from": "13188e5daa0f",
-      "text": "e1b773e14e6d"
+      "from": "1fa7a806237b",
+      "text": "7a703a4dc603"
     }
   },
   "library:connectionCard.legacy": {

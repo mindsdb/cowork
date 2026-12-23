@@ -65,11 +65,10 @@ export function ConnectionLabel({ connection, title, subtitle }) {
    it for them too. The operator's share stays listed under its name, and
    cowork-server refuses a new connection under that name until the operator
    stops sharing it. */
-export function disconnectPrompt({ engine, name, shared }) {
-  const title = i18n.t('connectionCard.disconnectTitle', { ns: 'library', engine, name });
-  return shared
-    ? { title, message: i18n.t('connectionCard.disconnectShared', { ns: 'library' }) }
-    : { title };
+export function disconnectPrompt({ name, shared }) {
+  const title = i18n.t('connectionCard.disconnectTitle', { ns: 'library', name });
+  const messageKey = shared ? 'connectionCard.disconnectShared' : 'datasource.removeMessage';
+  return { title, message: i18n.t(messageKey, { ns: 'library' }) };
 }
 
 /* `onShare` puts a Share button on the card (a database connection the caller
@@ -81,7 +80,6 @@ function useConnectionSlots({
   const [busy, setBusy] = useState(false);
   const [confirm, confirmModal] = useConfirm();
   const engine = connection.engine || 'unknown';
-  const name = connection.name || connection.slug || 'unnamed';
   const { title, subtitle } = connectionIdentity(connection);
   const legacy = isLegacyEngine(engine);
   // The activator's own label is all a screen reader hears for the item.
@@ -117,10 +115,16 @@ function useConnectionSlots({
   const openDetails = typeof onModify === 'function' ? () => onModify(connection) : undefined;
 
   const handleRemove = async () => {
-    const prompt = disconnectPrompt({ engine, name, shared });
+    const prompt = disconnectPrompt({ name: title, shared });
+    // Two accounts of one app share a title, so the message names the account.
     const message = isDatasourceRow(connection)
       ? t('connectionCard.removeDatasource', { name: subtitle })
-      : prompt.message;
+      : (
+        <>
+          {subtitle && <div className="mb-1 font-medium text-ink break-words">{subtitle}</div>}
+          {prompt.message}
+        </>
+      );
     if (!(await confirm({ ...prompt, message, confirmLabel: t('connectionCard.disconnect'), destructive: true }))) return;
     setBusy(true);
     try {
