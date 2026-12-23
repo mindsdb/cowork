@@ -348,5 +348,11 @@
   "Escalation to the person's planning model happens inside the call; by and model say which answered.",
   "A tool the client's build lacks answers ok:false with error unsupported; the loop moves on.",
   "The map may be sent as {digest} alone when the run's last full map had that digest; the server answers 409 {code: map_resend} when it doesn't hold it, and the client resends the full map once."
- ]
+ ],
+ "guard_words": {
+  "sends": ["send", "send now", "post", "submit", "reply", "reply all", "publish", "share", "enviar", "envía", "envia", "publicar"],
+  "deletes": ["delete", "remove", "trash", "move to trash", "empty trash", "discard", "erase", "don't save", "dont save", "leave", "leave channel", "archive", "eliminar", "borrar"],
+  "spends": ["pay", "buy", "book", "purchase", "place order", "confirm purchase", "confirm payment", "confirm booking"],
+  "commits": ["save", "done", "update", "create", "ok", "guardar", "listo", "hecho", "actualizar", "crear", "aceptar"]
+ }
 }

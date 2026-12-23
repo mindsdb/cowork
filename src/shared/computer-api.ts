@@ -99,6 +99,8 @@ export interface ApiCall { tool: string; args?: Record<string, unknown>; expect?
 export interface MapChanges {
   title?: [string, string]; front_app?: [string, string]; focus?: string; value?: { ref: string; from: string; to: string };
   selected?: { ref: string; label: string }; dialog_opened?: string; dialog_closed?: string; scroll?: { area: string; first: string; last: string };
+  /** Something new on screen: how many elements appeared, and the first one's words (search results, a reply). */
+  content?: { added: number; first: string };
   desktop?: [string, string]; minimized?: string; restored?: string; fullscreen?: string; windows?: [number, number]; desktops?: [number, number]; running?: [number, number];
 }
 export interface CallResult { ok: boolean; verified: boolean; changed: boolean; changes?: MapChanges; error?: string; line: string; digest: string; answer?: string }
@@ -350,6 +352,9 @@ export function diffMaps(a: ComputerMap, b: ComputerMap): MapChanges {
     if (!c.value && was && (was.value ?? '') !== (e.value ?? '') && TEXTY.has(e.role)) c.value = { ref: e.ref, from: was.value ?? '', to: e.value ?? '' };
     if (!c.selected && e.selected && was && !was.selected) c.selected = { ref: e.ref, label: e.label };
   }
+  // Elements that weren't there (refs follow an element across reads): the first with words names what appeared.
+  const added = (b.window?.elements ?? []).filter((e) => !before.has(e.ref) && (e.label || e.value));
+  if (added.length) c.content = { added: added.length, first: clip(added[0]!.label || added[0]!.value, 80) };
   const sa = new Map((a.window?.structure ?? []).map((s) => [s.ref, s]));
   for (const s of b.window?.structure ?? []) {
     const was = sa.get(s.ref);
@@ -450,6 +455,7 @@ export function changeWords(c: MapChanges, after: ComputerMap): string {
   if (c.value) parts.push(`${clip(label(c.value.ref), 40)} says "${clip(c.value.to, 60)}"`);
   if (c.selected) parts.push(`${clip(c.selected.label, 60)} is selected`);
   if (c.windows) parts.push(c.windows[1] > c.windows[0] ? 'a window opened' : 'a window closed');
+  if (c.content && !c.title && !c.dialog_opened) parts.push(`${c.content.added === 1 ? 'new on screen' : `${c.content.added} new things on screen, first`}: "${c.content.first}"`);
   return parts.join('; ');
 }
 

@@ -220,6 +220,9 @@ describe('Return after typed text asks by default', () => {
 });
 
 describe("the guard's words: one list, both sides", () => {
+  it("is the server's list (computer_api.json guard_words)", () => {
+    expect((served as unknown as { guard_words: unknown }).guard_words).toEqual(GUARD_WORDS);
+  });
   it('holds every word of both sides', () => {
     expect(GUARD_WORDS.spends).toContain('book');
     expect(GUARD_WORDS.deletes).toContain('archive');
@@ -232,5 +235,25 @@ describe("the guard's words: one list, both sides", () => {
   it("a terminal whose input reads empty is asked about with the text last typed", () => {
     const term = mapOf('Terminal', [{ role: 'AXTextArea', title: 'shell', value: '', focused: true, frame: [1, 1, 100, 20] }], new RefTable(), 'demo — zsh');
     expect(guardQuestion({ tool: 'key', args: { keys: 'return' } }, term, { lastTyped: 'git status' })).toBe('Run "git status" in Terminal? Say yes to go ahead.');
+  });
+});
+
+describe('element refs across a title change', () => {
+  it("stay the same, so the diff sees a field's new value on a page that retitled itself", () => {
+    const refs = new RefTable();
+    const a = mapOf('Search Example', [{ role: 'AXTextField', title: 'Search', value: '', focused: true, frame: [1, 1, 60, 20] }], refs, 'Search');
+    const b = mapOf('Search Example', [{ role: 'AXTextField', title: 'Search', value: 'weather', focused: true, frame: [1, 1, 60, 20] }], refs, 'weather – Results');
+    expect(b.window!.elements[0]!.ref).toBe(a.window!.elements[0]!.ref);
+    expect(diffMaps(a, b).value).toMatchObject({ from: '', to: 'weather' });
+  });
+});
+
+describe('something new on screen', () => {
+  it('a search whose results appear in the page (the title kept) is said with what appeared', () => {
+    const refs = new RefTable();
+    const a = mapOf('Search Example', [{ role: 'AXTextField', title: 'Search', value: 'weather', focused: true, frame: [1, 1, 60, 20] }], refs, 'Search');
+    const b = mapOf('Search Example', [{ role: 'AXTextField', title: 'Search', value: 'weather', focused: true, frame: [1, 1, 60, 20] }, { role: 'AXLink', title: 'Lisbon weather – Weather Example', frame: [1, 40, 200, 20] }, { role: 'AXLink', title: 'Porto weather', frame: [1, 70, 200, 20] }], refs, 'Search');
+    expect(diffMaps(a, b).content).toEqual({ added: 2, first: 'Lisbon weather – Weather Example' });
+    expect(verifyCall({ tool: 'key', args: { keys: 'return' } }, a, b, { ok: true })).toMatchObject({ verified: true, line: 'Pressed return: 2 new things on screen, first: "Lisbon weather – Weather Example".' });
   });
 });

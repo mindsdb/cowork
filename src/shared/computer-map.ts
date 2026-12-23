@@ -239,7 +239,9 @@ const inside = (f: Frame | undefined | null, box: Frame | undefined | null): boo
  */
 export function buildWindow(read: RawWindowRead, refs: RefTable, { windowRef, today, appKey }: { windowRef: string; today: string; appKey: string }): MapWindowDetail {
   const nodes = read.nodes ?? [];
-  const keyOf = (n: RawNode) => `${appKey}/${n.k.join('/')}`;
+  // Keyed by the window's own ref, not its first path key (its role and title): a page whose title changes keeps
+  // its elements' refs, so a step's diff can follow them (every element was new to the diff after a title change).
+  const keyOf = (n: RawNode) => `${appKey}/${windowRef}/${n.k.slice(1).join('/')}`;
   const structRef = new Map<number, string>();
   const structure: MapStructure[] = [];
   const nearest = (i: number): string | null => {
