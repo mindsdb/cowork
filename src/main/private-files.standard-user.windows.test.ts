@@ -73,7 +73,7 @@ describe.skipIf(process.platform !== 'win32' || workDir === undefined)('as a sta
     expect(next.closedThisRun).toBe(false);
     expect(next.recordChecked).toBeUndefined();
     const { user } = await readWindowsOwners([mindshub]);
-    expect(listOf(mindshub)).toMatch(/^D:PAI/);
+    expect(listOf(mindshub)).toMatch(/^D:P(?:AI)?\(/);
     for (const entry of [mindshub, settings]) {
       const sids = sidsOf(listOf(entry));
       expect(sids).toContain(user);

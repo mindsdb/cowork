@@ -743,12 +743,13 @@ describe.skipIf(!onWindows).each([
       setListAsGiven(sealed, `D:PAI${own}`);
       setListAsGiven(session, `D:AI(A;ID;FA;;;LS)(A;ID;FA;;;SY)(A;ID;FA;;;BA)(A;ID;FA;;;${user})`);
       for (const entry of [config, session]) expect(listOf(entry)).toMatch(INHERITED_GRANT_TO_ANOTHER_ACCOUNT);
-      expect(listOf(config)).toMatch(/^D:PAI/m);
+      // SetFileSecurity can return P without AI. Only P marks a protected list.
+      expect(listOf(config)).toMatch(/^D:P(?:AI)?\(/m);
 
       await ensureTaskWorktree(repo, 'example');
 
       for (const entry of [config, sealed, session]) expect(listOf(entry)).not.toMatch(GRANTED_TO_ANOTHER_ACCOUNT);
-      expect(listOf(config)).toMatch(/^D:PAI/m);
+      expect(sddlIsOwnerOnly(listOf(config), user)).toBe(true);
       expect(fs.readFileSync(session, 'utf8')).toBe('{}');
       expect(fs.existsSync(path.join(config, '.hard-links-cut'))).toBe(true);
     } finally {
@@ -912,9 +913,10 @@ describe.skipIf(!onWindows).each([
 
       const sddl = listOf(session);
       expect(sddl).not.toContain('NO_ACCESS_CONTROL');
-      expect(sddl).toMatch(new RegExp(`\\(A;ID;FA;;;(${escaped(user)}|LA)\\)`));
+      // Some runners retain the parent’s OI and CI flags on a file.
+      expect(sddl).toMatch(new RegExp(`\\(A;(?:OICI)?ID;FA;;;(${escaped(user)}|LA)\\)`));
       expect(sddl).not.toMatch(/\(A;[^()]*;;;(WD|S-1-1-0)\)/);
-      expect(listOf(sealed)).toMatch(/^D:PAI/m);
+      expect(sddlIsOwnerOnly(listOf(sealed), user)).toBe(true);
       expect(fs.readFileSync(session, 'utf8')).toBe('{}');
     } finally {
       fs.rmSync(repo, { recursive: true, force: true });

@@ -166,8 +166,8 @@ jobs:
       # The runner's own account is elevated, so the step above shows nothing
       # about what an account with no administrator rights may do. This step
       # makes a local standard account, runs the owner-only list's apply and
-      # the removal of a grant below it as that account through a scheduled
-      # task, and then reads the lists itself: the folder's must be protected,
+      # the removal of a grant below it as that account in a child process,
+      # and then reads the lists itself: the folder's must be protected,
       # and each must hold only SYSTEM, Administrators and that account.
       - name: Apply the owner-only list and remove a grant below it as a standard account
         shell: powershell
@@ -190,8 +190,7 @@ jobs:
           $node = (Get-Command node).Source
           $log = Join-Path $out 'vitest.log'
           $runner = Join-Path $out 'run.cmd'
-          # cmd exits with vitest's status, and Task Scheduler records that
-          # status as the task's last result.
+          # Return Vitest's exit code to the parent process.
           Set-Content -LiteralPath $runner -Encoding ascii -Value @(
             '@echo off',
             "set `"PATH=$(Split-Path $node);%PATH%`"",
@@ -200,24 +199,34 @@ jobs:
             "`"$node`" node_modules\vitest\vitest.mjs run --project main src/main/private-files.standard-user.windows.test.ts > `"$log`" 2>&1",
             'exit %ERRORLEVEL%'
           )
-          $task = 'cowork-standard-account-check'
-          $action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\cmd.exe" -Argument "/c `"$runner`""
-          Register-ScheduledTask -TaskName $task -Action $action -User $name -Password $password -RunLevel Limited | Out-Null
-          Start-ScheduledTask -TaskName $task
-          # Until the task has run, its last result reads 0x41303 (not yet
-          # run) or 0x41301 (running). A logon Windows refuses, such as one
-          # without the batch logon right, ends the task at once, with the
-          # reason as its result.
-          $deadline = (Get-Date).AddMinutes(10)
-          do {
-            Start-Sleep -Seconds 5
-            $state = (Get-ScheduledTask -TaskName $task).State
-            $result = (Get-ScheduledTaskInfo -TaskName $task).LastTaskResult
-            $ended = $state -ne 'Running' -and $state -ne 'Queued' -and $result -ne 0x41303 -and $result -ne 0x41301
-          } until ($ended -or (Get-Date) -gt $deadline)
-          if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log }
-          if (-not $ended) { throw ("The check as $name did not finish within ten minutes: the task is {0}, with last result 0x{1:X8}" -f $state, $result) }
-          if ($result -ne 0) { throw ("The check as $name failed with result 0x{0:X8}" -f $result) }
+          # A fresh local user can log on normally, but a hosted runner may
+          # withhold batch logon rights. Keep the user unprivileged and run
+          # directly with that user's profile. Leave the environment unset so
+          # Windows supplies the test user's paths instead of the runner's.
+          $start = [System.Diagnostics.ProcessStartInfo]::new()
+          $start.FileName = Join-Path $env:SystemRoot 'System32\cmd.exe'
+          $start.Arguments = '/d /s /c ""{0}""' -f $runner
+          $start.WorkingDirectory = $work
+          $start.UseShellExecute = $false
+          $start.LoadUserProfile = $true
+          $start.UserName = $name
+          $start.Domain = $env:COMPUTERNAME
+          $start.Password = ConvertTo-SecureString $password -AsPlainText -Force
+          $process = [System.Diagnostics.Process]::Start($start)
+          try {
+              if (-not $process.WaitForExit(600000)) {
+                  $process.Kill()
+                  throw "The standard account's run did not finish within 10 minutes"
+              }
+              if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log }
+              if ($process.ExitCode -ne 0) {
+                  throw "The standard account's run exited with status $($process.ExitCode)"
+              }
+          }
+          finally {
+              $process.Dispose()
+              $start.Password.Dispose()
+          }
           $mindshub = Join-Path $work '.claude-mindshub'
           $allowed = @('SY', 'S-1-5-18', 'BA', 'S-1-5-32-544', $sid)
           foreach ($entry in @($mindshub, (Join-Path $mindshub 'config\settings.json'))) {

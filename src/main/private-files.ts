@@ -7472,17 +7472,19 @@ export async function volumeKeepsAccessLists(dir: string): Promise<boolean> {
   const mode = (await runPowerShell(LANGUAGE_MODE_SCRIPT, {})).trim();
   if (!LANGUAGE_MODES.has(mode)) throw new Error('Windows did not report the PowerShell language mode');
   if (mode !== 'FullLanguage') {
-    // The Storage module does not need Add-Type. Only a positive identification
-    // of a filesystem without ACLs can relax the check.
+    // Ask about the resolved directory itself, including for an 8.3 temp
+    // path or a volume mounted below a drive root. MSFT_Volume.FileSystem
+    // is the filesystem name. FileSystemType is a numeric enumeration.
     try {
+      const real = await fs.promises.realpath(dir);
       const fileSystem = (await runPowerShell(
-        'Get-Volume -FilePath $env:COWORK_PRIVATE_DIR -ErrorAction Stop | Select-Object -ExpandProperty FileSystemType',
-        { COWORK_PRIVATE_DIR: dir },
+        'Get-Volume -FilePath $env:COWORK_PRIVATE_DIR -ErrorAction Stop | Select-Object -ExpandProperty FileSystem -ErrorAction Stop',
+        { COWORK_PRIVATE_DIR: real },
       )).trim();
-      if (/^(?:FAT|FAT32|exFAT)$/i.test(fileSystem)) return false;
+      if (/^(?:FAT|FAT16|FAT32|exFAT)$/i.test(fileSystem)) return false;
       if (/^(?:NTFS|ReFS)$/i.test(fileSystem)) return true;
-    } catch {
-      // Unknown capability is a refusal, not a drive without ACLs.
+    } catch (cause) {
+      throw new PrivateFolderError('constrained-language', dir, { cause });
     }
     throw new PrivateFolderError('constrained-language', dir);
   }

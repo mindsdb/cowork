@@ -283,7 +283,9 @@ describe.skipIf(!canActAsAnotherAccount)('another account and a tightened home (
 
     expect(modeOf(root)).toBe(0o755);
     expect(diagnostics.events).toContain('private_files_could_not_pin_account_root');
-    expect(() => createPrivateAccountRoot(home, 'b')).toThrow(/Account root is on another device/);
+    // Linux checks mount IDs first. Without fdinfo, the device check catches the same tmpfs.
+    expect(() => createPrivateAccountRoot(home, 'b')).toThrow(/^Account (?:directory is on another mount|root is on another device)$/);
+    expect(modeOf(root)).toBe(0o755);
   });
 
   it('refuses an account root another account owns', () => {

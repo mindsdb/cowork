@@ -3810,23 +3810,27 @@ describe('tightenHomeOnce', () => {
    * bits, the marker included, and the marker counts once a probe file the
    * pass makes beside it shows that (`.cowork-mode-probe-<12 hex digits>`). A
    * home whose real path is 992 bytes puts that probe at exactly 1,024 bytes.
-   * Before macOS 27 the kernel would cut its `/.vol` path short, and make and
-   * remove a file under another name. There the pass makes no probe, as where
-   * it can't make one, so the marker doesn't count: the pass runs, and records
-   * its marker at the second name. Elsewhere the probe shows that the
-   * filesystem keeps no modes, and the marker counts. */
-  it('makes no mode probe under a name the kernel would cut short in a home of 992 bytes, and then counts no marker with group or other bits', async () => {
+   * Older macOS kernels would truncate the `/.vol` lookup. Without file
+   * IDs, even newer kernels reject the full path. If the probe cannot run,
+   * the pass invalidates the stale marker before walking and reuses the
+   * first name on success. Otherwise the probe confirms the original marker. */
+  it.each(process.platform === 'darwin' ? [true, false] : [true])('checks the mode probe at the 992-byte home boundary (volume IDs resolve: %s)', async (volumeIdsResolve) => {
     const { deepHome, top, inHome } = deepHomeOf(992);
-    write(path.join(deepHome, PRIVATE_MODES_MARKER), 0o600, MARKER_BODY);
+    const marker = write(path.join(deepHome, PRIVATE_MODES_MARKER), 0o600, MARKER_BODY);
+    control.volumeIdsResolve = volumeIdsResolve;
     control.widenModes = true;
     try {
-      if (process.platform === 'darwin' && !volumeReachesPastPathMax(deepHome)) {
-        expect(await tightenHomeOnce(deepHome, LINUX)).toMatchObject({ kind: 'tightened' });
-        expect(inHome('ls -A').split('\n').filter(Boolean).sort()).toEqual([PRIVATE_MODES_MARKER, `${PRIVATE_MODES_MARKER}.done`]);
-        return;
-      }
-      expect(await tightenHomeOnce(deepHome, LINUX)).toEqual({ kind: 'already-tightened' });
+      const probeFits = process.platform !== 'darwin' || (volumeIdsResolve && volumeReachesPastPathMax(deepHome));
+      const result = await tightenHomeOnce(deepHome, LINUX);
+      expect(result.kind).toBe(probeFits ? 'already-tightened' : 'tightened');
       expect(inHome('ls -A').split('\n').filter(Boolean)).toEqual([PRIVATE_MODES_MARKER]);
+      const body = fs.readFileSync(marker, 'utf8');
+      if (probeFits) {
+        expect(body).toBe(MARKER_BODY);
+      } else {
+        expect(body).not.toBe(MARKER_BODY);
+        expect(JSON.parse(body)).toEqual({ tightenedAt: expect.any(String) });
+      }
     } finally {
       spawnSync('rm', ['-rf', top]);
     }
@@ -10479,6 +10483,7 @@ describe('restrictToOwnerOnWindows', () => {
      * names no cause, as a run that times out. */
     restoreFailsWith?: number;
     languageMode?: string;
+    volumeFileSystem?: string;
     keepsAccessLists?: boolean | null;
     duringApply?: () => void;
     /* What another account does while an owner read runs, before Get-Acl
@@ -10521,7 +10526,7 @@ describe('restrictToOwnerOnWindows', () => {
    * what it set is recorded in `restores`. The link owner read answers with each link's own owner,
    * the user's unless `linkOwners` names another. Only the full System32
    * paths answer. */
-  function windowsTools({ user = USER, owners = {}, probeOwner = user ?? USER, ownerReadFails = false, powershellBlocked = false, powershellTimesOut = false, powershellBusy = false, saved = INHERITED, lists = {}, applyFails = false, restoreFailsFor, restoreFailsWith, languageMode = 'FullLanguage', keepsAccessLists = null, duringApply, duringOwnerRead, linkOwners = {}, linkOwnerReadFails = false, linkOwnerReadOutput }: Tools = {}): void {
+  function windowsTools({ user = USER, owners = {}, probeOwner = user ?? USER, ownerReadFails = false, powershellBlocked = false, powershellTimesOut = false, powershellBusy = false, saved = INHERITED, lists = {}, applyFails = false, restoreFailsFor, restoreFailsWith, languageMode = 'FullLanguage', volumeFileSystem, keepsAccessLists = null, duringApply, duringOwnerRead, linkOwners = {}, linkOwnerReadFails = false, linkOwnerReadOutput }: Tools = {}): void {
     const restoredForReadback = new Map<string, string>();
     execFile.mockImplementation((cmd: string, args: string[], opts: { env?: Record<string, string> }, cb: (err: Error | null, stdout?: string) => void) => {
       if (cmd === ICACLS && args.includes('/save')) {
@@ -10561,6 +10566,7 @@ describe('restrictToOwnerOnWindows', () => {
       }
       if (powershellScript(args).includes('Win32_UserAccount')) return cb(null, `${MACHINE_DOMAIN}\r\n`);
       if (opts.env?.COWORK_PRIVATE_DIR === undefined) return cb(null, `${languageMode}\r\n`);
+      if (volumeFileSystem !== undefined) return cb(null, `${volumeFileSystem}\r\n`);
       if (keepsAccessLists === null) return cb(new Error('powershell failed'));
       return cb(null, keepsAccessLists ? 'True\r\n' : 'False\r\n');
     });
@@ -11133,7 +11139,7 @@ describe('restrictToOwnerOnWindows', () => {
 
     it.each([
       ['Windows can’t say whether the volume keeps access lists', { keepsAccessLists: null }],
-      ['PowerShell runs in Constrained Language mode, which can’t ask', { languageMode: 'ConstrainedLanguage', keepsAccessLists: false }],
+      ['Get-Volume cannot identify the filesystem under Constrained Language', { languageMode: 'ConstrainedLanguage', volumeFileSystem: 'Unknown' }],
     ])('refuses it as another account’s when %s', async (_case, tools: Tools) => {
       const dir = mindshub();
       windowsTools({ owners: { [dir]: ANOTHER_ACCOUNT }, probeOwner: ANOTHER_ACCOUNT, ...tools });
@@ -11308,7 +11314,7 @@ describe('restrictToOwnerOnWindows', () => {
    * rather than another account. */
   it('refuses an unknown volume under Constrained Language even when Everyone owns it', async () => {
     const dir = mindshub();
-    windowsTools({ owners: { [dir]: 'WD' }, probeOwner: 'WD', applyFails: true, keepsAccessLists: false, languageMode: 'ConstrainedLanguage' });
+    windowsTools({ owners: { [dir]: 'WD' }, probeOwner: 'WD', applyFails: true, volumeFileSystem: 'Unknown', languageMode: 'ConstrainedLanguage' });
 
     const refusal = await refusalOf(restrictToOwnerOnWindows(dir, WINDOWS));
 
@@ -11446,14 +11452,42 @@ describe('restrictToOwnerOnWindows', () => {
     expect(warnings(KEEPS_NO_MODES)).toHaveLength(1);
   });
 
-  /* The volume's flag needs Add-Type, which Constrained Language mode refuses.
-   * The refusal says so, rather than the plain access-list one. */
+  it.each([
+    ['NTFS', true], ['ReFS', true], ['FAT', false], ['FAT16', false], ['FAT32', false], ['exFAT', false],
+  ] as const)('asks for the filesystem name on the exact resolved path under Constrained Language (%s)', async (volumeFileSystem, keeps) => {
+    const short = String.raw`C:\Users\RUNNER~1\mounted\project`;
+    const resolved = String.raw`C:\Users\runneradmin\mounted\project`;
+    control.reparsePoints.set(short, resolved);
+    windowsTools({ languageMode: 'ConstrainedLanguage', volumeFileSystem });
+
+    expect(await volumeKeepsAccessLists(short)).toBe(keeps);
+    expect(volumeQuestions()).toHaveLength(1);
+    const [, args, opts] = volumeQuestions()[0];
+    const script = powershellScript(args as string[]);
+    expect(script).toContain('Get-Volume -FilePath $env:COWORK_PRIVATE_DIR');
+    expect(script).toMatch(/-ExpandProperty FileSystem(?:\s|$)/);
+    expect((opts as { env: Record<string, string> }).env.COWORK_PRIVATE_DIR).toBe(resolved);
+  });
+
+  it.each(['Unknown', '', '14', 'NTFS\r\nexFAT'])('refuses an unrecognized or ambiguous Get-Volume answer %j', async (volumeFileSystem) => {
+    const dir = mindshub();
+    windowsTools({ languageMode: 'ConstrainedLanguage', volumeFileSystem });
+    await expect(volumeKeepsAccessLists(dir)).rejects.toMatchObject({ refusal: 'constrained-language', entry: dir });
+  });
+
+  it('refuses an unresolved path without querying its drive letter', async () => {
+    const dir = path.join(mindshub(), 'missing');
+    windowsTools({ languageMode: 'ConstrainedLanguage', volumeFileSystem: 'exFAT' });
+    await expect(volumeKeepsAccessLists(dir)).rejects.toMatchObject({ refusal: 'constrained-language', entry: dir });
+    expect(volumeQuestions()).toEqual([]);
+  });
+
   it.each([
     ['the owners can’t be read', { ownerReadFails: true }],
     ['icacls fails', { applyFails: true }],
   ])('refuses an unknown volume when %s and the Storage cmdlet cannot identify it under Constrained Language', async (_case, tools: Tools) => {
     const dir = mindshub();
-    windowsTools({ ...tools, languageMode: 'ConstrainedLanguage', keepsAccessLists: false });
+    windowsTools({ ...tools, languageMode: 'ConstrainedLanguage' });
 
     const refusal = await refusalOf(restrictToOwnerOnWindows(dir, WINDOWS));
 
