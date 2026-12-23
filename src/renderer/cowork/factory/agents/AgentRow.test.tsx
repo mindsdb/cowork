@@ -712,13 +712,13 @@ describe("an Agents row's Stop and its wrap-up lines", () => {
     expect(screen.getByRole('status')).toHaveTextContent('Stop requested');
   });
 
-  it('drops "Stop requested" once the agent has stopped, and keeps it gone after a resume', async () => {
+  it.each(['stopped', 'failed', 'interrupted', 'done'] as const)('drops "Stop requested" once the agent reads %s, and keeps it gone after a resume', async (state) => {
     vi.spyOn(factoryLaunch, 'stopNow').mockResolvedValue(true);
     const working = { ...build, group: 'working', state: 'working', line_code: 'working' } as const;
     const view = render(rowOf(working));
     await userEvent.click(within(await openMenu()).getByRole('menuitem', { name: 'Stop now' }));
     expect(screen.getByText('Stop requested')).toBeVisible();
-    view.rerender(rowOf({ ...build, group: 'stopped', state: 'stopped', line_code: 'stopped', action_code: 'resume' }));
+    view.rerender(rowOf({ ...build, group: 'stopped', state, line_code: 'stopped', action_code: 'resume' }));
     expect(screen.queryByText('Stop requested')).toBeNull();
     view.rerender(rowOf(working));
     expect(screen.queryByText('Stop requested')).toBeNull();

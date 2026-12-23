@@ -489,7 +489,10 @@ export function PageEditSession({
      and `---`, `Intro`, `---` is a rule and a heading in the reader. The
      outline reads the text as the editor draws it, so a front matter block
      lists no heading. */
-  const frontmatter = livePreview && yamlFrontmatterEnd(splitLines(file.text).map(withoutLastLineBreak)) > 0;
+  const frontmatter = useMemo(
+    () => livePreview && yamlFrontmatterEnd(splitLines(file.text).map(withoutLastLineBreak)) > 0,
+    [livePreview, file.text],
+  );
   const headingOptions = useMemo((): HeadingOptions => ({ frontmatter }), [frontmatter]);
   /* The editor's text, which the saver and a merge read. It keeps the last
      text after the editor closes. */

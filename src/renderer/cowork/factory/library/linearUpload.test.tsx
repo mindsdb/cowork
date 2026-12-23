@@ -12,6 +12,7 @@ import { PageLinearSync, usePageLinearSync } from './PageLinearSync';
 import { UploadRefusal, uploadProblem } from './linearUpload';
 import { UploadLinearDialog } from './UploadLinearDialog';
 import type { PageSummary } from './pages';
+import { versionListOf } from './versionListFixtures';
 
 /* The main window's hide and show signal, which the app's visibility joins with the document's own state. */
 vi.mock('../../../platform/host', async original => {
@@ -226,7 +227,7 @@ it('refreshes the open reader when its next status poll sees a version imported 
     if (path.endsWith('/linear-sync')) return Response.json({ ...linked, common_version: head });
     if (path.endsWith('/pages/page')) return Response.json({ ...opened, head_version: head, version: head,
       body_markdown: head === 1 ? opened.body_markdown : remoteText });
-    if (path.endsWith('/versions')) return Response.json({ versions: [] });
+    if (path.endsWith('/versions')) return Response.json(versionListOf([]));
     return emptyTrayAnswer(url) ?? Response.json({}, { status: 404 });
   });
   // Advance the reader's own poll. No focus event, stream notice, navigation or edit occurs.
@@ -351,7 +352,7 @@ it('names no Linear ticket in Properties for a page whose approval stopped', asy
     if (path.endsWith('/factory/version')) return Response.json({ factory_api_version: '0123456789ab', factory_api_markers: ['library-linear-upload'] });
     if (path.endsWith('/linear-sync')) return Response.json(status);
     if (path.endsWith('/pages/page')) return Response.json(opened);
-    if (path.endsWith('/versions')) return Response.json({ versions: [] });
+    if (path.endsWith('/versions')) return Response.json(versionListOf([]));
     return emptyTrayAnswer(url) ?? Response.json({}, { status: 404 });
   });
   render(<LibraryPage summary={summary} opened={opened} listed connected onDisplayed={() => {}} onLinkedPage={() => {}}

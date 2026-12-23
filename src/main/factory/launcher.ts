@@ -537,7 +537,9 @@ export const TYPING_CLOCK: TypingClock = {
 };
 
 export interface FactoryLauncher {
-  resumeProcess(sessionId: string): { readonly info: HostedAgentInfo; readonly relaunched: boolean } | null;
+  /* A failed setup can close another launch without replacing the exited
+     tab. Its terminal belongs to info.launchSeq and the note to resumeSeq. */
+  resumeProcess(sessionId: string): { readonly info: HostedAgentInfo; readonly relaunched: boolean; readonly resumeSeq: number } | null;
   stopTerminal(sessionId: string): StopTerminal | null;
   /** While the exact stopped writer is frozen, let its closed item give up the checkout. False asks for a retry. */
   releaseStoppedWriter(holder: CleanupHolder, release: () => Promise<boolean>): Promise<boolean>;
@@ -625,7 +627,7 @@ export interface FactoryLauncher {
   /* Starts the session's agent again from its row in the session's newest
      launch, `seq`. Refused while the session has a live process or a start
      under way, and while Cowork quits or stops its agents. */
-  relaunch(sessionId: string, options: RelaunchOptions): Promise<ResumeResult>;
+  relaunch(sessionId: string, options: RelaunchOptions): Promise<HostedRelaunchResult>;
   /* The launch and config folders of the current scope's Claude Code or
      Codex tab of the session that exited, or null when this run holds
      none, as after a restart. */
@@ -670,6 +672,10 @@ export interface FactoryLauncher {
      a switch stopped them. */
   stopCount(): number;
 }
+
+/* A confirmed note may open only the Codex terminal this attempt spawned,
+   even when its process exited before the registration write finished. */
+type HostedRelaunchResult = ResumeResult & { readonly codexLaunchSeq?: number };
 
 export interface RelaunchOptions {
   /** Project profile of a previous Claude · MindsHub launch. */
@@ -1236,7 +1242,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
   const relaunches = new Map<string, Promise<ResumeResult>>();
   /* The launch a failed relaunch closed, per session, which is then the
      session's newest: the next relaunch names it (newestSeq). */
-  const closedRelaunchSeqs = new Map<string, number>();
+  const closedRelaunchSeqs = new Map<string, { readonly scope: string; readonly seq: number }>();
   /* The restores one of the Project's extra folders or the Library folder
      check stopped, per session, with the store each belongs to. Memory only:
      the folders never go to disk or a log. */
@@ -3113,7 +3119,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
   /* The session's newest launch this run knows of: `seq`, or a later one a
      failed relaunch closed. A relaunch names it. */
   function newestSeq(sessionId: string, seq: number): number {
-    return Math.max(seq, closedRelaunchSeqs.get(sessionId) ?? 0);
+    const closed = closedRelaunchSeqs.get(sessionId);
+    return closed && closed.scope === deps.currentScope() ? Math.max(seq, closed.seq) : seq;
   }
 
   /* Whether a tab of this run holds the session's live process. */
@@ -3177,7 +3184,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     if (end === 'ended') {
       steps.push(release(sessionId, scope, launchSeq));
     } else {
-      closedRelaunchSeqs.set(sessionId, launchSeq);
+      closedRelaunchSeqs.set(sessionId, { scope, seq: launchSeq });
       const exit: HostedTabExit = { quitting: end === 'kept', exit_code: null };
       steps.push(write('row/' + JSON.stringify([scope, sessionId, launchSeq]), scope, async () => {
         if (deps.currentScope() !== scope) return false;
@@ -3188,7 +3195,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     return Promise.allSettled(steps).then(() => {});
   }
 
-  async function relaunchAgent(scope: string, sessionId: string, options: RelaunchOptions, abort: AbortController): Promise<ResumeResult> {
+  async function relaunchAgent(scope: string, sessionId: string, options: RelaunchOptions, abort: AbortController): Promise<HostedRelaunchResult> {
     /* Logs why nothing relaunched. `status` is the restore route's, when
        its answer is the reason. */
     const logNo = (reason: Exclude<ResumeFailure, 'mindshub_unavailable'>, status: number | null): void => {
@@ -3389,6 +3396,9 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
          route never puts back: one that is missing stops the relaunch here,
          before any token. The worktrees' realpaths come after foldersBack. */
       await checkExtraFolders(sessionId, answerFolders);
+      /* A later failure can leave Codex Stopped with Resume. A folder that
+         passed both checks no longer needs Retry on the restore card. */
+      if (answer.harness === 'codex_tab' && restoreStopNotices.get(sessionId)?.scope === scope) restoreStopNotices.delete(sessionId);
       const accountHome = deps.accountHome();
       if (!accountHome) throw new LaunchStepFailed('spawn_failed');
       assertActive();
@@ -3436,7 +3446,11 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           scope, askId: null, launchSeq: answer.launch_seq, registration, accountHome, folder, tokens, env: withPorts.env,
           telemetryChoice, codex: { ...codexRead, trustStep }, codexPath: launch.cliPath, memoryMd: answer.memory_md, rewrite: true,
           afterTrust: answer.trust_step ? 'start_again' : 'resume',
-          askFirstAgent: answer.ask_first ? answer.flow_agent : null,
+          /* A sidecar predating ask_first can return false or omit it.
+             Always choose a sandbox or profile on resume. Otherwise Codex
+             can restore a writable folder the Project no longer lists.
+             Only a verified current plan can start a writer approved. */
+          askFirstAgent: answer.flow_agent,
           planApproved: answer.plan_approved && (intent === 'restore' || intent === 'resume'),
           args: startLine !== null
             ? codexGoArgs({ model: answer.model, effort: answer.effort, start_line: startLine })
@@ -3460,9 +3474,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         await spawned.registrationWrite;
         if (spawned.tab.rowState === 'superseded') return no('superseded');
         if (endedSessions.has(sessionId)) return no('ended');
-        if (spawned.tab.exit) return no('exited');
-        restoreStopNotices.delete(sessionId);
-        return { ok: true };
+        const result: ResumeResult = spawned.tab.exit ? no('exited') : { ok: true };
+        return options.confirmationCurrent ? { ...result, codexLaunchSeq: answer.launch_seq } : result;
       }
       const tabEnv = answer.launch_mode === 'mindshub'
         ? await hostedEnvironment(registration, answer.project_id, answer.cwd, withPorts.env, epoch, telemetryChoice)
@@ -3659,7 +3672,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     return !result.ok && result.reason === 'unavailable' ? { ok: false, reason: 'unavailable_after_stop' } : result;
   }
 
-  async function relaunch(sessionId: string, options: RelaunchOptions): Promise<ResumeResult> {
+  async function relaunch(sessionId: string, options: RelaunchOptions): Promise<HostedRelaunchResult> {
     const scope = deps.currentScope();
     if (!scope || stopping || deps.quitting()) return { ok: false, reason: 'unavailable' };
     // A second window may see the sidecar's End before its reply reaches this process.
@@ -3671,12 +3684,14 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       return relaunch(sessionId, options);
     }
     if (holds(sessionId)) return { ok: false, reason: 'running' };
+    const seq = newestSeq(sessionId, options.seq);
+    if (options.confirmationCurrent && seq !== options.seq) return { ok: false, reason: 'stale_launch' };
     /* End agent marks the session for this run. A Resume or a reopen asks
        the sidecar again, which refuses an agent End rules out. */
     if (options.intent !== 'restore') endedSessions.delete(sessionId);
     const abort = new AbortController();
     preparing.set(sessionId, abort);
-    const attempt = relaunchAgent(scope, sessionId, { ...options, seq: newestSeq(sessionId, options.seq) }, abort);
+    const attempt = relaunchAgent(scope, sessionId, { ...options, seq }, abort);
     relaunches.set(sessionId, attempt);
     try {
       return await attempt;
@@ -3877,7 +3892,9 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     },
     resumeProcess(sessionId) {
       const tab = currentTab(sessionId);
-      return tab ? { info: tab.info, relaunched: tab.askId === null } : null;
+      if (!tab) return null;
+      const resumeSeq = tab.exit ? newestSeq(sessionId, tab.launchSeq) : tab.launchSeq;
+      return { info: tab.info, relaunched: tab.askId === null, resumeSeq };
     },
     stopTerminal(sessionId) {
       const tab = currentTab(sessionId);

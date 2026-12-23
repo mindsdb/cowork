@@ -2,11 +2,13 @@
    outside Cowork, for the Versions panel and the diff in a real browser.
    `?versions=1` opens it at version 4. `?versions=raced` opens it at version
    6, then lands two saves from one base and names the second as the list's
-   stream does, so the page shows the raced line. `?versions=fails` makes the
-   version list fail. The version, list and restore routes answer here as the
+   stream does, so the page shows the raced line. `?versions=runs` adds four
+   saves the user typed, the first three as one run and the last above Build's
+   next version. `?versions=fails` makes the version list fail. The version, list and restore routes answer here as the
    sidecar does, and the folder group's level read answers an empty level. */
 import { folderLevelAnswer } from '../../src/renderer/cowork/factory/library/folderTreeFixtures';
-import { defaultPreferences, type PageSummary, type PageVersionDetail, type WrittenVersion } from '../../src/renderer/cowork/factory/library/pages';
+import { defaultPreferences, type PageSummary, type PageVersionDetail, type PageVersionRun, type WrittenVersion } from '../../src/renderer/cowork/factory/library/pages';
+import { versionListOf } from '../../src/renderer/cowork/factory/library/versionListFixtures';
 
 const FIRST = '# Clock test\n\nThe clock drifts.\n\nThe cause is unknown.\n\n## What I recommend\n\nWatch it for a day.\n';
 const SECOND = FIRST.replace('The cause is unknown.', 'The cause is the NTP poll.');
@@ -60,6 +62,14 @@ export function clockFixture(params: URLSearchParams): ClockFixture | null {
     save(BUILD, FOURTH + '\nSecond take.\n', 1, { base_version: 6 });
     later.push(...versions.splice(6));
   }
+  let runs: PageVersionRun[] = [];
+  if (mode === 'runs') {
+    const typed = ['It ', 'It drifts ', 'It drifts at night.'].map(text => FOURTH + '\n' + text + '\n');
+    typed.forEach((body, index) => save(YOU, body, 30 - index));
+    save(BUILD, typed[2] + '\nChecked again.\n', 12);
+    save(YOU, typed[2] + '\nChecked again, twice.\n', 3);
+    runs = [{ first_version: 9, last_version: 9, base_version: 8 }, { first_version: 5, last_version: 7, base_version: 4 }];
+  }
   const head = () => versions[versions.length - 1];
   const summary: PageSummary = {
     page_id: PAGE_ID, project_id: 'project-cowork', project_name: 'cowork', kind: 'findings', title: 'Clock test',
@@ -98,7 +108,7 @@ export function clockFixture(params: URLSearchParams): ClockFixture | null {
     }
     if (path === base + '/versions') {
       if (mode === 'fails') return Response.json({}, { status: 503 });
-      return Response.json({ versions: versions.map(({ body_markdown: _, ...row }) => row).reverse() });
+      return Response.json(versionListOf(versions.map(({ body_markdown: _, ...row }) => row).reverse(), runs));
     }
     const [, number, restore] = path.slice(base.length).match(/^\/versions\/(\d+)(\/restore)?$/) ?? [];
     const found = versions.find(row => row.version === Number(number));

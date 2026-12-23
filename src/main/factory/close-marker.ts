@@ -212,12 +212,14 @@ export function createCloseMarker(deps: CloseMarkerDeps): CloseMarker {
 
 function parseRestoreCardAgent(value: unknown): RestoreCardAgent | null {
   if (!isRecord(value)) return null;
-  const { sessionId, name, flowAgent, workItemTitle, projectLabel, back } = value;
+  const { sessionId, name, flowAgent, workItemTitle, projectLabel, back, previousLaunchSeq } = value;
   if (typeof sessionId !== 'string' || !SESSION_ID_PATTERN.test(sessionId) || typeof name !== 'string') return null;
   if (!isOneOf(FLOW_AGENTS, flowAgent) || !isOneOf(RESTORE_CARD_BACKS, back)) return null;
   if ((workItemTitle !== null && typeof workItemTitle !== 'string') || (projectLabel !== null && typeof projectLabel !== 'string')) return null;
   if (value.interrupted !== undefined && typeof value.interrupted !== 'boolean') return null;
-  return { sessionId, name, flowAgent, workItemTitle, projectLabel, back, ...(value.interrupted === true && { interrupted: true }) };
+  if (previousLaunchSeq !== undefined && (typeof previousLaunchSeq !== 'number' || !Number.isSafeInteger(previousLaunchSeq) || previousLaunchSeq < 1)) return null;
+  return { sessionId, name, flowAgent, workItemTitle, projectLabel, back,
+    ...(previousLaunchSeq !== undefined && { previousLaunchSeq }), ...(value.interrupted === true && { interrupted: true }) };
 }
 
 /* A stored card, only when every field has its type, since the window draws it. */

@@ -115,15 +115,6 @@ export function wellFormed(text: string): string {
 export const FRONTMATTER_OPEN = /^---[ \t\r]*$/;
 export const FRONTMATTER_CLOSE = /^(?:---|\.\.\.)[ \t\r]*$/;
 
-/* The index of the first line after a closed front matter block that opens
-   the text. 0 for text that opens with no such block, or with one that
-   never closes. */
-export function linesAfterFrontmatter(lines: readonly string[]): number {
-  if (lines.length === 0 || !FRONTMATTER_OPEN.test(lines[0])) return 0;
-  for (let index = 1; index < lines.length; index += 1) if (FRONTMATTER_CLOSE.test(lines[index])) return index + 1;
-  return 0;
-}
-
 /* The lines of a front matter block that read as YAML: a key and a colon at
    the line's start, a list item, an indented line under either, or a `#`
    comment. A carriage return may end each line. */

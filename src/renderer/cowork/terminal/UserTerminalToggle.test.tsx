@@ -26,6 +26,20 @@ describe('UserTerminalToggle', () => {
     expect(button).toHaveAttribute('aria-pressed', 'false');
   });
 
+  it("takes the footer's own button style, lit while the Terminal shows, and the rail's style on the rail", () => {
+    const footer = render(<UserTerminalToggle />);
+    const button = screen.getByRole('button', { name: 'Terminal (⌘J)' });
+    expect(button).toHaveClass('anton-sidebar__footer-btn');
+    expect(button).not.toHaveClass('is-on');
+    act(() => terminalPanel.show());
+    expect(button).toHaveClass('is-on');
+    footer.unmount();
+    render(<UserTerminalToggle rail />);
+    const railButton = screen.getByRole('button', { name: 'Terminal (⌘J)' });
+    expect(railButton).toHaveClass('icon-btn', 'sidebar-rail__btn', 'active');
+    expect(railButton).not.toHaveClass('anton-sidebar__footer-btn');
+  });
+
   it('asks the panel to take focus each time it shows', () => {
     const before = terminalPanel.get().focusRequest;
     terminalPanel.show();

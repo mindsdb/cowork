@@ -417,6 +417,8 @@
     "csvShownOfTotal": "전체 {total, number}행 중 처음 {count, number}행을 표시합니다."
   },
   "header": {
+    "expandColumn": "확장",
+    "showChat": "채팅 표시",
     "showInFinder": "Finder에서 보기",
     "downloadPageOnly": "페이지만 다운로드",
     "showInFolder": "폴더에서 보기",
@@ -987,5 +989,8 @@
     "linkSettingsHint": "비밀번호 및 기타 링크 설정",
     "moreSettings": "설정 더 보기",
     "advancedSettings": "고급 설정"
+  },
+  "column": {
+    "resize": "아티팩트 크기 조정"
   }
 }

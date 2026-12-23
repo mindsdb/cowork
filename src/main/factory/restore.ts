@@ -202,13 +202,13 @@ export function createFactoryRestore(deps: FactoryRestoreDeps): FactoryRestore {
          a body that couldn't be read can pass at a later try. */
       return listed.status !== null && listed.status >= 400 && listed.status < 500 ? 'done' : 'list_failed';
     }
-    const back = new Map<string, boolean>();
+    const back = new Map<string, 'held' | 'relaunched'>();
     let retryMissing = false;
     const restorePass: RestorePass = { shellRead: false };
     for (const row of listed.tabs) {
       if (cut()) return 'cut';
       if (deps.holdsSession(row.session_id)) {
-        back.set(row.session_id, true);
+        back.set(row.session_id, 'held');
         continue;
       }
       // A deliberately stopped tab remains closed. Its old PID can disprove
@@ -219,7 +219,6 @@ export function createFactoryRestore(deps: FactoryRestoreDeps): FactoryRestore {
       }
       if (!row.inspect_only && !await stopPreviousAgent(row, deps, () => !cut())) {
         if (cut()) return 'cut';
-        back.set(row.session_id, false);
         continue;
       }
       if (cut()) return 'cut';
@@ -229,7 +228,6 @@ export function createFactoryRestore(deps: FactoryRestoreDeps): FactoryRestore {
         if (missing) {
           if (deps.holdsSession(row.session_id)) continue;
           if (!await deps.reportMissingTranscript(row)) retryMissing = true;
-          back.set(row.session_id, false);
           continue;
         }
       }
@@ -238,7 +236,7 @@ export function createFactoryRestore(deps: FactoryRestoreDeps): FactoryRestore {
         intent: 'restore', harness: row.harness, announce: false, seq: row.launch_seq, restorePass,
         ...(row.launch_mode === 'mindshub' && row.project_id && { hostedProjectId: row.project_id }),
       });
-      back.set(row.session_id, result.ok);
+      if (result.ok) back.set(row.session_id, 'relaunched');
     }
     if (cut()) return 'cut';
     const result = retryMissing ? 'list_failed' : 'done';
@@ -252,8 +250,10 @@ export function createFactoryRestore(deps: FactoryRestoreDeps): FactoryRestore {
         agentCount: restored.length,
         agents: restored.map((row) => ({
           sessionId: row.session_id, name: row.name, flowAgent: row.flow_agent, workItemTitle: row.work_item_title,
-          projectLabel: row.project_label, back: cardBack(row, back.get(row.session_id) === true),
-          ...(back.get(row.session_id) === true && row.interrupted_step === true && { interrupted: true }),
+          projectLabel: row.project_label, back: cardBack(row, back.has(row.session_id)),
+          /* A tab this run already holds can be on the listed launch itself. */
+          ...(row.harness === 'codex_tab' && back.get(row.session_id) !== 'held' && { previousLaunchSeq: row.launch_seq }),
+          ...(back.has(row.session_id) && row.interrupted_step === true && { interrupted: true }),
         })),
       });
     }

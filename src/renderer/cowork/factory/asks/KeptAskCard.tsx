@@ -31,12 +31,15 @@ import type { SendRefusal, SendTypeOutcome } from '../../../../shared/factory-se
 import { answerFactoryKeptAsk } from '../../../platform/host';
 import { FAILURE_LINES, REASON_LINES, REFUSAL_LINES, type SendFailure } from '../queue/queueModel';
 import type { Translate } from '../inbox/inboxLabels';
+import { useInboxSnapshot } from '../inbox/inboxSnapshot';
+import { NoteResumeButton, offersNoteResume } from '../resume/NoteResumeButton';
 import { LegendText, OptionText, optionNaming } from './AskText';
 import { AskDetails, AskRow, AskRowActions, AskRowIcon, DetailsActions, useKeptContent } from './AskRow';
 import type { AskCardProps } from './FactoryAskCard';
 import { keptAnswerItems, keptAnswersValid, keptTypedChars } from './keptAnswers';
 import { PlanBox } from './PlanAsk';
 import { AskCardsInFull } from './askCardsInFull';
+import { useKeptReplyDraft } from './askDrafts';
 import { keptHeading, shortLine, slot, withSlots } from './askHeading';
 import { askProjectionKey, shownKind, takesTypedAnswer, type KeptAsk, type QuestionReply } from './types';
 import { AskAnswerRefused } from './useFactoryAsks';
@@ -126,14 +129,15 @@ function KeptBody({ ask, kept, agent, onAnswer, onErrorChange, layout, label, li
   const [folded, setFolded] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const detailsContent = useKeptContent();
-  const [replies, setReplies] = useState<QuestionReply[]>([]);
+  const [edits, setEdits] = useState<QuestionReply[]>([]);
+  const [heldReplies, holdReplies] = useKeptReplyDraft(ask);
+  const replies = heldReplies ?? edits;
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
   /* A failure holds for the card as it was when the click failed: once the
      card reads Sent, comes back from Sent or closes, the failure is gone. */
   const settled = `${ask.state}|${ask.sent_at ?? ''}`;
   const [failed, setFailed] = useState<{ at: string; failure: KeptFailure } | null>(null);
-  const failure = failed?.at === settled ? failed.failure : null;
   /* The click Retry sends again after it failed. */
   const lastClick = useRef<(() => Promise<void>) | null>(null);
   const groupId = useId();
@@ -143,6 +147,20 @@ function KeptBody({ ask, kept, agent, onAnswer, onErrorChange, layout, label, li
   const sessionId = ask.session_id;
   /* Ask again and Answer type into the card's agent, so they need its session. */
   const clickable = open && !sent && sessionId !== null;
+  const snapshot = useInboxSnapshot();
+  const current = snapshot && (ask.storeEpoch === undefined || ask.storeEpoch === snapshot.epoch)
+    ? snapshot.sessions.find(row => row.session_id === sessionId && row.project_id === ask.project_id) : null;
+  /* A stopped tab can still take queued lines. Only main knows that a
+     failed restore left no local tab at all. After that refusal offer
+     the note, then leave delivery to a new click on the resumed agent. */
+  const stoppedTab = current?.harness === 'codex_tab' && current.state === 'stopped' && current.line_code === 'not_back';
+  const needsTab = clickable && heldReplies !== undefined && stoppedTab;
+  const failure = failed?.at === settled ? failed.failure : needsTab ? 'no_agent' : null;
+  const resume = needsTab && offersNoteResume(current)
+    ? <NoteResumeButton agent={current} name={agentName} variant="primary" className="self-start justify-self-start" /> : null;
+  useEffect(() => {
+    if ((!open || sent) && heldReplies !== undefined) holdReplies(undefined);
+  }, [open, sent, heldReplies, holdReplies]);
   const canClick = clickable && !busy;
   const offer = answerOffer(kept);
   const answering = offer !== null && clickable;
@@ -165,6 +183,12 @@ function KeptBody({ ask, kept, agent, onAnswer, onErrorChange, layout, label, li
     setBusy(true);
     try {
       const outcome = await run();
+      if (outcome === 'no_agent' && stoppedTab) {
+        holdReplies(replies);
+        setFailed(null);
+        return;
+      }
+      if (outcome === null && heldReplies !== undefined) holdReplies(undefined);
       setFailed(outcome === null ? null : { at: settled, failure: outcome });
     } finally {
       sending.current = false;
@@ -206,7 +230,9 @@ function KeptBody({ ask, kept, agent, onAnswer, onErrorChange, layout, label, li
   const askAgain = kept.actions.includes('ask_again') ? { label: t('asks.kept.askAgain'), disabled: !canClick, onClick: () => sendLine({ decision: 'ask_again' }) } : null;
   const dismissAction = open && kept.actions.includes('dismiss') ? { label: t('asks.kept.dismiss'), disabled: busy, onClick: () => answerRoute({ decision: 'dismiss' }) } : null;
   const actions: ActionBarProps = {};
-  if (answering) {
+  if (needsTab) {
+    actions.secondary = dismissAction && { ...dismissAction, outlined: true };
+  } else if (answering) {
     actions.primary = { label: t('asks.sendAnswer'), disabled: !canClick || !answerReady, onClick: () => sendLine({ decision: 'answer', answers }) };
     actions.secondary = askAgain;
     actions.tertiary = dismissAction;
@@ -223,12 +249,14 @@ function KeptBody({ ask, kept, agent, onAnswer, onErrorChange, layout, label, li
   const headingId = groupId + '-summary';
   const roomLeft = answering && offer ? offer.maxChars - typed : null;
   const holdReason = sent && kept.send_hold && isOneOf(TRAY_HOLD_REASONS, kept.send_hold) ? kept.send_hold : null;
-  const offerLine = clickable
+  const offerLine = clickable && !needsTab
     ? t('asks.kept.offer.' + (shown.shows === 'plan' ? 'plan' : shown.shows === 'questions' ? (answering ? 'answer' : 'askAgain') : shown.shows))
     : null;
 
   function setReply(reply: QuestionReply) {
-    setReplies(current => [...current.filter(item => item.index !== reply.index), reply]);
+    const next = [...replies.filter(item => item.index !== reply.index), reply];
+    if (heldReplies !== undefined) holdReplies(next);
+    else setEdits(next);
   }
 
   const questions = shown.shows === 'questions' && shown.questions.map((question, index) => {
@@ -299,6 +327,7 @@ function KeptBody({ ask, kept, agent, onAnswer, onErrorChange, layout, label, li
     {offerLine && <p className="factory-ask__quiet factory-ask__kept-offer">{offerLine}</p>}
     {holdReason && <p className="factory-ask__quiet">{t(REASON_LINES[holdReason], { agent: agentName })}</p>}
     {failure && <p role="alert">{failureLine(failure, t, agentName)}</p>}
+    {resume}
   </>;
 
   if (row) {
@@ -311,7 +340,7 @@ function KeptBody({ ask, kept, agent, onAnswer, onErrorChange, layout, label, li
        where the question's fields and Send answer wait, as a live
        question's row does. */
     const buttons = errorText !== null
-      ? retry && <Button size="sm" disabled={busy} onClick={() => void lastClick.current?.()}>{t('asks.rows.retry')}</Button>
+      ? resume ?? (retry && <Button size="sm" disabled={busy} onClick={() => void lastClick.current?.()}>{t('asks.rows.retry')}</Button>)
       : <>
         {answering
           ? <AskRowActions actions={{ secondary: askAgain }} primary={false} secondary />

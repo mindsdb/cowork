@@ -17,6 +17,7 @@ import { useTranslation } from '../../../lib/i18n';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import { agentTitle } from '../agents/agentsLabels';
 import { agentNameOf, agentNamesTogether } from '../agents/agentNames';
+import { offersNoteResume } from '../resume/NoteResumeButton';
 import { askAgentRow } from '../asks/askHeading';
 import { WorkItemChangeReceipts } from '../asks/CoordinatorChangeCard';
 import { MemoryChangeCard } from '../asks/MemoryChangeCard';
@@ -101,8 +102,9 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
       const workItem = agent.work_item_id === null ? undefined
         : inbox.latest.find(entry => entry.item.id === agent.work_item_id && entry.item.project_id === agent.project_id);
       return { name: agent.name, flowAgent: agent.flow_agent, workItemTitle: workItem?.item.title ?? null,
-        projectLabel: projectName?.(agent.project_id) ?? null, projectId: agent.project_id, state: agent.state,
-        lineCode: agent.line_code };
+        projectLabel: projectName?.(agent.project_id) ?? null, projectId: agent.project_id,
+        state: load.live ? agent.state : null, lineCode: agent.line_code, launchSeq: agent.launch_seq,
+        canResume: offersNoteResume(agent) };
     };
     const latestItem = (id: string, projectId: string) =>
       inbox.latest.find(entry => entry.item.id === id && entry.item.project_id === projectId)?.item;

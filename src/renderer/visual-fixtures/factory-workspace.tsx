@@ -49,6 +49,7 @@ import { useWorkspaceTabs } from '../cowork/factory/workspace/useWorkspaceTabs';
 import { activeView } from '../cowork/factory/workspace/workspaceModel';
 import { FactoryWorkspace } from '../cowork/factory/workspace/FactoryWorkspace';
 import type { FactorySideBarProps, FactoryView } from '../cowork/factory/workspace/types';
+import { versionListOf } from '../cowork/factory/library/versionListFixtures';
 
 /* Factory on Cowork's switch: the side bar, its rail, New work item with its
    box, and the Inbox. ?board names a canvas board, whose tabs open as the
@@ -428,7 +429,7 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
   if (/\/factory\/library\/pages\/[^/]+\/read$/.test(path)) return answer({});
   const version = linear ? /\/factory\/library\/pages\/note\/versions\/(\d+)$/.exec(path) : null;
   if (version) return answer({ ...linearVersions.find(row => row.version === Number(version[1])), body_markdown: linearVersionBody(Number(version[1])) });
-  if (path.endsWith('/factory/library/versions') || path.endsWith('/versions')) return answer({ versions: linear ? linearVersions : [] });
+  if (path.endsWith('/factory/library/versions') || path.endsWith('/versions')) return answer(versionListOf(linear ? linearVersions : []));
   if (path.endsWith('/projects/' + project.id)) return answer(layersCase ? codeProject : project);
   if (layersCase) {
     /* Unified projects, as Factory's server answers, so Project settings names Repositories. */

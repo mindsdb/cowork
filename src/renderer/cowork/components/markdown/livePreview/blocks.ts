@@ -4,13 +4,15 @@ import { Decoration, EditorView, type DecorationSet } from '@codemirror/view';
 
 import { looksLikeYamlKey, yamlFrontmatterEnd } from '../markdownEditorText';
 import { readNeedsYourWord } from '../needsYourWord';
-import { caretTouches, userCaret } from './caretSpan';
+import { caretTouches, pointerGesture, settledSelection, userCaret } from './caretSpan';
+import { mathIn } from './inlineMarks';
 import { BlockWidget, type BlockContent } from './widgets';
 
 /* The blocks live preview draws as widgets. Only top-level blocks count: a
    table, a Mermaid fence or an image inside a list item or a quote stays as
    source, because a widget there would also hide the item's marker or the
-   quote's `>` on each of its lines. */
+   quote's `>` on each of its lines. A block inside display math stays as
+   source too, since the reader draws the math. */
 export type LiveBlockKind = 'properties' | 'mermaid' | 'image' | 'table' | 'needsWord';
 
 export interface LiveBlock {
@@ -83,9 +85,53 @@ function mermaidBlock(state: EditorState, node: SyntaxNode): FoundBlock | null {
   return { kind: 'mermaid', ...range, content: { kind: 'mermaid', source: state.sliceDoc(range.from, range.to) } };
 }
 
+/* A link definition of the page, `[label]: address "title"`. */
+interface LinkDefinition {
+  /* Its label in brackets, as foldLabels writes it. */
+  label: string;
+  text: string;
+}
+
+/* The nodes a link definition can sit in. */
+const DEFINITION_HOLDERS: ReadonlySet<string> = /*@__PURE__*/ new Set([
+  'Document', 'Blockquote', 'BulletList', 'OrderedList', 'ListItem',
+]);
+
+/* `text` with its labels as Markdown compares them: any run of blanks and
+   line breaks is one space, none stands beside a bracket, and case doesn't
+   count. */
+function foldLabels(text: string): string {
+  return text.replace(/\s+/g, ' ').replace(/\[ | \]/g, edge => edge.trim()).toLowerCase().toUpperCase();
+}
+
+/* The page's link definitions, in text order. A footnote's `[^1]: …` can
+   parse as one and is left out, since a widget draws no footnotes. */
+function linkDefinitions(state: EditorState, tree: Tree): readonly LinkDefinition[] {
+  const definitions: LinkDefinition[] = [];
+  tree.iterate({
+    enter: (ref) => {
+      if (ref.name !== 'LinkReference') return DEFINITION_HOLDERS.has(ref.name);
+      const label = ref.node.getChild('LinkLabel');
+      const url = ref.node.getChild('URL');
+      if (!label || !url || state.sliceDoc(label.from, label.from + 2) === '[^') return false;
+      const title = ref.node.getChild('LinkTitle');
+      const written = [label, url, title].map(part => (part ? state.sliceDoc(part.from, part.to) : ''));
+      definitions.push({ label: foldLabels(written[0]), text: `${written[0]}: ${written[1]} ${written[2]}`.trimEnd() });
+      return false;
+    },
+  });
+  return definitions;
+}
+
+/* The definitions whose label `source` holds in brackets, one on each line. */
+function definitionsIn(source: string, definitions: readonly LinkDefinition[]): string {
+  const folded = foldLabels(source);
+  return definitions.filter(({ label }) => folded.includes(label)).map(({ text }) => text).join('\n');
+}
+
 function tableBlock(state: EditorState, node: SyntaxNode): FoundBlock {
   const range = lineRange(state.doc, node.from, node.to);
-  return { kind: 'table', ...range, content: { kind: 'table', source: state.sliceDoc(range.from, range.to) } };
+  return { kind: 'table', ...range, content: { kind: 'table', source: state.sliceDoc(range.from, range.to), definitions: '' } };
 }
 
 /* A paragraph whose only content is one inline image, `![alt](src "title")`,
@@ -195,7 +241,27 @@ function needsWordBlock(state: EditorState, headings: ReadonlySet<number>): Foun
   if (last === section.heading) return null;
   const from = doc.line(section.heading).from;
   const to = doc.line(last).to;
-  return { kind: 'needsWord', from, to, content: { kind: 'needsWord', source: state.sliceDoc(from, to) } };
+  return { kind: 'needsWord', from, to, content: { kind: 'needsWord', source: state.sliceDoc(from, to), definitions: '' } };
+}
+
+/* Whether display math that opens above `pos` runs on past it. Math that
+   opens in a list item or a quote ends with it in the reader, and mathIn
+   reads it on to a closing `$$` or the text's end, so it doesn't count. */
+function insideMath(state: EditorState, pos: number): boolean {
+  return mathIn(state, pos, pos).some(({ from, to }) =>
+    from < pos && to > pos && !state.sliceDoc(state.doc.lineAt(from).from, from).trim());
+}
+
+/* The blocks with the page's link definitions given to each table and
+   section that uses one. The definitions are read only when one can. */
+function withDefinitions(state: EditorState, tree: Tree, blocks: readonly FoundBlock[]): readonly FoundBlock[] {
+  let definitions: readonly LinkDefinition[] | null = null;
+  return blocks.map((block) => {
+    const { content } = block;
+    if (!('definitions' in content) || !content.source.includes('[')) return block;
+    definitions ??= linkDefinitions(state, tree);
+    return { ...block, content: { ...content, definitions: definitionsIn(content.source, definitions) } };
+  });
 }
 
 /* The closed blocks of the text, in order, none overlapping. It walks only
@@ -209,8 +275,10 @@ function readBlocks(state: EditorState, tree: Tree): readonly FoundBlock[] {
   for (let node = tree.topNode.firstChild; node; node = node.nextSibling) {
     if (partial && node.to >= tree.length) break;
     const block = topLevelBlock(state, node);
+    if (!block && node.name !== 'ATXHeading2') continue;
+    if (insideMath(state, node.from)) continue;
     if (block) blocks.push(block);
-    else if (node.name === 'ATXHeading2') headings.add(state.doc.lineAt(node.from).number);
+    else headings.add(state.doc.lineAt(node.from).number);
   }
   const needsWord = needsWordBlock(state, headings);
   if (!needsWord) return blocks;
@@ -221,7 +289,7 @@ function readBlocks(state: EditorState, tree: Tree): readonly FoundBlock[] {
 function scanBlocks(state: EditorState, tree: Tree): BlockScan {
   const cached = blockScans.get(tree);
   if (cached && cached.doc === state.doc) return cached;
-  const found = readBlocks(state, tree);
+  const found = withDefinitions(state, tree, readBlocks(state, tree));
   const scan: BlockScan = { doc: state.doc, found, blocks: found.map(({ kind, from, to }) => ({ kind, from, to })) };
   blockScans.set(tree, scan);
   return scan;
@@ -239,11 +307,12 @@ export function findBlocks(state: EditorState, tree: Tree = syntaxTree(state)): 
    while any selection reaches strictly inside it, which happens when the
    parse finds the block after code put the caret there, and while a caret
    sits at the end of a block that ends the text, which no caret can get
-   past without a change to the text. */
+   past without a change to the text. While the main button is down, the
+   selection from before the press counts (settledSelection). */
 export function showsSource(state: EditorState, block: LiveBlock): boolean {
   if (caretTouches(state, block.from, block.to)) return true;
   const endsText = block.to === state.doc.length;
-  return state.selection.ranges.some(range => (range.from < block.to && range.to > block.from)
+  return settledSelection(state).ranges.some(range => (range.from < block.to && range.to > block.from)
     || (endsText && range.head === block.to));
 }
 
@@ -258,12 +327,13 @@ function drawBlocks(state: EditorState): DecorationSet {
 
 /* The block widgets. Block decorations can't come from a view plugin, so
    they come from this field, which draws again when the text, its parse,
-   the selection or the user's caret changes. */
+   the selection, the press or the user's caret changes. */
 export const liveBlocks = /*@__PURE__*/ StateField.define<DecorationSet>({
   create: drawBlocks,
   update(value, tr) {
     const changed = tr.docChanged || tr.startState.selection !== tr.state.selection
       || syntaxTree(tr.startState) !== syntaxTree(tr.state)
+      || tr.startState.field(pointerGesture, false) !== tr.state.field(pointerGesture, false)
       || tr.startState.field(userCaret, false) !== tr.state.field(userCaret, false);
     return changed ? drawBlocks(tr.state) : value;
   },

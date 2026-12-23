@@ -89,7 +89,9 @@
       "openLinkTooltip": "Ouvrir le lien de l'artefact dans un nouvel onglet",
       "updatedSeeBelow": "Ceci a été mis à jour. Consultez la dernière version ci-dessous.",
       "previewThisVersion": "Prévisualiser cette version",
-      "hideVersionPreview": "Masquer cette version"
+      "hideVersionPreview": "Masquer cette version",
+      "showing": "Affiché",
+      "kindOpen": "{kind} · ouvert à côté de la discussion"
     },
     "kinds": {
       "provider": "Fournisseur",
@@ -531,14 +533,17 @@
     "duration": "durée :",
     "arguments": "Arguments",
     "code": "Code",
-    "args": "Args",
     "packages": "paquets :",
     "output": "Sortie",
     "stderr": "Stderr",
-    "hideArgs": "Masquer les args",
-    "showArgs": "Afficher les args",
-    "hideCode": "Masquer le code",
-    "showCode": "Afficher le code"
+    "showMore": "Afficher plus",
+    "showLess": "Afficher moins",
+    "copyCode": "Copier le code",
+    "copyArguments": "Copier les arguments",
+    "copyOutput": "Copier la sortie",
+    "copyStderr": "Copier stderr",
+    "copied": "Copié",
+    "copyFailed": "Impossible de copier"
   },
   "figure": {
     "kinds": {

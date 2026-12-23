@@ -319,8 +319,8 @@
  *   while a hook's dialog is open reads under the dialog's rule below. A
  *   counter with no monotonic clock (RedirectCounterDeps.monotonicNow), or a
  *   send with no mark, holds every such key.
- * - The user's Send now on an input_not_clear hold
- *   (SendContext.screenOverKeys) reads the prompt clear when the send's
+ * - The user's Send now on an input_not_clear hold, and the user's Resume
+ *   (SendContext.screenOverKeys), read the prompt clear when the send's
  *   screen shows the box clear while the writer is idle and nothing came in
  *   the tab within KEY_ECHO_MS before the send's input mark: no key of the
  *   user's, no stop key, no word or Enter of Cowork's, and no dialog a hook
@@ -332,7 +332,9 @@
  *   window keeps Send now off for it. Text or a paste that starts with `/`
  *   or `!` after the prompt went not clear counts as such a line, since the
  *   counter no longer follows the line there. A counter with no monotonic
- *   clock, or a send with no mark, holds too.
+ *   clock, or a send with no mark, holds too. For Resume alone
+ *   (SendContext.screenOverLines), an Enter or a Ctrl+C after such a line ends its hold,
+ *   and a line Ctrl+C may have emptied reads as `interrupt`, not a draft.
  * - A confirmed submit is an Enter whose run, the printable text and pastes
  *   typed just before it with Backspace, Ctrl+J and Ctrl+U applied, has the
  *   digest of one of the writer's recent prompts that reached the sidecar no
@@ -554,8 +556,15 @@ export interface SendContext {
      SEND_NOW_HELD_CAUSES names came since the last clean point, once
      nothing came in the tab within KEY_ECHO_MS before the send's input mark
      (sinceMarkMs): a key, Cowork's words or Enter, or a dialog's open or
-     close. Absent for every other send. */
+     close. Resume sets it too (agent-stop.ts's StopPromptContext). Absent
+     for every other send. */
   readonly screenOverKeys?: boolean;
+  /* Resume's, beside screenOverKeys: the screen also answers for a `/` or
+     `!` line once an Enter or a Ctrl+C came after it, and for a line Ctrl+C may have
+     emptied. The screen shows a line that stayed in the box as text, an open
+     picker as a menu and shell mode by its glyph, so none of them reads
+     clear. Absent for every other send. */
+  readonly screenOverLines?: boolean;
   /* The caller reads the tab's screen for this send and types only where
      it reads clear (claude-screen.ts's `clear` verdict), as tray-send.ts's
      typeInto and agent-stop.ts's typeStopPrompt do. Keys that went to a
@@ -977,6 +986,8 @@ interface Reading {
   /* The writer's launch set bypassPermissions, where Shift+Tab may open a
      dialog no hook reports. */
   readonly bypassLaunch: boolean;
+  /* SendContext.screenOverLines. */
+  readonly screenOverLines: boolean;
   /* A recalled key at or before this time, on the counter's monotonic
      clock, came at least KEY_ECHO_MS before the send's input mark, so the
      box the send's screen read shows clear while the writer is idle would
@@ -1913,10 +1924,13 @@ function notClear(cause: NotClearCause): PromptInput {
 
 /* The prompt goes not clear, with the first cause it met, and the first
    cause Send now's screen answer never types over, wherever it comes
-   (Reading.heldCause). */
+   (Reading.heldCause). For Resume, whose `command` ends at an Enter
+   or a Ctrl+C (endCommand), a later such cause takes its place, so that key
+   can't end an open paste's hold. */
 function makeDirty(reading: Reading, cause: NotClearCause): void {
   reading.dirty ??= cause;
-  if (isOneOf(SEND_NOW_HELD_CAUSES, cause)) reading.heldCause ??= cause;
+  if (!isOneOf(SEND_NOW_HELD_CAUSES, cause)) return;
+  if (reading.heldCause === null || (reading.screenOverLines && reading.heldCause === 'command')) reading.heldCause = cause;
 }
 
 /* Until when Up may take a confirmed submit back out of Claude Code's queue:
@@ -2156,6 +2170,17 @@ function readSubmit(reading: Reading, event: Extract<PromptEvent, { kind: 'enter
     if (enter !== 'not_clear') return;
   }
   if (prompt) submitted(reading, prompt);
+  else if (reading.screenOverLines && event.kind === 'enter') endCommand(reading);
+}
+
+/* An Enter or a Ctrl+C after a `/` or `!` line the counter couldn't follow
+   sent it or cleared it, or left it in the box for the screen to show
+   (SendContext.screenOverLines). The prompt stays not clear, under a cause
+   the screen answers for. */
+function endCommand(reading: Reading): void {
+  if (reading.heldCause !== 'command') return;
+  reading.heldCause = null;
+  if (reading.dirty === 'command') reading.dirty = 'edit';
 }
 
 /* Drops the line Ctrl+C may have left once it reads as the line itself. */
@@ -2323,6 +2348,7 @@ function readEvent(reading: Reading, event: PromptEvent, prompt: RecentPrompt | 
       else if (reading.dirty !== null) readUnfollowed(reading, event);
       else if (reading.picker !== null && !isCoworkWrite(event)) readPickerKey(reading, reading.picker, event);
       else readFollowed(reading, event);
+      if (reading.screenOverLines && event.kind === 'interrupt') endCommand(reading);
   }
 }
 
@@ -2352,6 +2378,7 @@ function readPrompt(events: readonly PromptEvent[], context: PromptContext, echo
   const reading: Reading = {
     dirty: null, line: emptyLine(), alt: null, soloPrefix: 0, stash: false, dialog: false, dialogKeys: false, picker: null, search: false, keyAnswers: null,
     unconfirmed: false, queueUntil: -Infinity, bypassLaunch: context.permissionMode === BYPASS_PERMISSIONS, echoedBy, heldCause: null,
+    screenOverLines: context.screenOverLines === true,
   };
   /* The latest Esc a later one may pair with. An Esc an Interrupt reported
      stopping the turn, or one that answered a dialog, was consumed and pairs
@@ -2392,6 +2419,7 @@ function answerOf(reading: Reading, context: PromptContext): PromptInput {
   if (reading.search) return notClear('recalled');
   if (reading.dialogKeys && !context.screenGated) return notClear('dialog');
   if (reading.picker !== null && !context.screenGated) return notClear(reading.picker);
+  if (reading.screenOverLines && reading.alt !== null && reading.line.text === '') return notClear('interrupt');
   const lines = linesOf(reading);
   if (lines.some(isSlashLine)) return notClear('command');
   if (lines.some(holdsCoworkWords)) return notClear('cowork_words');
