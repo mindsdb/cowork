@@ -53,7 +53,7 @@ import { createMapReader, type MapLevel } from './computer-map-read';
 import { createComputerApi } from './computer-api-run';
 import { dragShare, type ApiCall } from '../shared/computer-api';
 import { sameStableTitle } from '../shared/computer-map';
-import { desktopLabel, desktopTarget, desktopsSummary, isStandardWindow, lookTarget, ownWindowShows, pickWindow, runningApps, screenLayout, withOwnName, type DesktopAsk, type DisplayBounds, type HelperAnyWindow, type HelperDesktop, type HelperWindows, type ScreenLayout, type SeenDisplay, type SeenWindow } from './computer-screen';
+import { desktopLabel, desktopTarget, desktopsSummary, frontWindowId, isStandardWindow, lookTarget, ownWindowShows, pickWindow, runningApps, screenLayout, withOwnName, type DesktopAsk, type DisplayBounds, type HelperAnyWindow, type HelperDesktop, type HelperWindows, type ScreenLayout, type SeenDisplay, type SeenWindow } from './computer-screen';
 
 export const MAX_VALUE_CHARS = 80;
 export const MAX_LABEL_CHARS = 120;
@@ -1867,7 +1867,7 @@ export function createComputerNav(deps: NavDeps) {
     return {
       given: {
         stage: {
-          app: table?.app ?? front?.app ?? app, window: front?.title ?? '', window_id: (seen?.raw.everywhere ?? []).find((w) => w.on_screen && !w.own)?.id ?? null, table_id: table?.table_id ?? null,
+          app: table?.app ?? front?.app ?? app, window: front?.title ?? '', window_id: frontWindowId(seen?.raw.everywhere ?? [], front), table_id: table?.table_id ?? null,
           elements: table ? [...table.items.values()].slice(0, 400).map((i) => ({ n: i.n, role: i.role, label: clip(i.name, MAX_LABEL_CHARS), ...(i.secure ? {} : i.value ? { value: clip(i.value, 200) } : {}), ...(i.enabled === false ? { enabled: false } : {}), ...(i.focused ? { focused: true } : {}), ...(i.dialog ? { dialog: clip(i.dialog, 200) } : {}), ...(Number.isFinite(i.y) ? { y: Math.round(i.y) } : {}), ...(Number.isFinite(i.x) ? { x: Math.round(i.x) } : {}),
             // Its size (the step loop's frames and scroll areas, ENG-5836 step-loop.1).
             ...(Number.isFinite(i.w) && (i.w ?? 0) > 0 ? { w: Math.round(i.w as number) } : {}), ...(Number.isFinite(i.h) && (i.h ?? 0) > 0 ? { h: Math.round(i.h as number) } : {}),

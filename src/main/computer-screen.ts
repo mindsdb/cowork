@@ -287,11 +287,31 @@ export function visibleFractions(windows: HelperWindow[], displays: DisplayBound
   });
 }
 
+/**
+ * Which window is in front: the topmost one a person uses. A tiny window (a status bubble, a hover card's sliver) is
+ * passed over, and so is an untitled one when its app has a titled window of a window's size under it (pass 13: the
+ * browser's untitled bubble on top made the front window "", so its place, its window ref and its steps were wrong).
+ * An app whose only window is untitled keeps it; with no window a person uses, the topmost. -1 with no windows.
+ */
+export function frontWindowIndex(windows: HelperWindow[]): number {
+  if (!windows.length) return -1;
+  const sized = (w: HelperWindow) => !(typeof w.width === 'number' && typeof w.height === 'number') || (w.width >= WINDOW_MIN.width && w.height >= WINDOW_MIN.height);
+  const titled = (w: HelperWindow) => Boolean(String(w.title ?? '').trim());
+  const i = windows.findIndex((w, k) => sized(w) && (titled(w) || !windows.slice(k + 1).some((u) => u.pid === w.pid && sized(u) && titled(u))));
+  return i >= 0 ? i : 0;
+}
+
+/** The front window's id: the on-screen window that is the front one (its app and title), else the topmost on screen. */
+export function frontWindowId(everywhere: HelperAnyWindow[], front: { app: string; title: string } | null | undefined): number | null {
+  const mine = everywhere.filter((w) => w.on_screen && !w.own);
+  return (front ? mine.find((w) => w.app === front.app && w.title === front.title) : undefined)?.id ?? mine[0]?.id ?? null;
+}
+
 /** The screen as the person sees it: the frontmost window, the other visible ones, and the displays, active first. */
 export function screenLayout(read: HelperWindows, displays: DisplayBounds[], fractions = visibleFractions(read.windows || [], displays)): ScreenLayout {
   const windows = read.windows || [];
-  // The topmost normal window is the one in front; with none, the active app.
-  const frontIndex = windows.length ? 0 : -1;
+  // The topmost window a person uses is the one in front; with none, the active app.
+  const frontIndex = frontWindowIndex(windows);
   const frontWindow = frontIndex >= 0 ? windows[frontIndex] : null;
   const front = frontWindow
     ? { app: frontWindow.app, title: frontWindow.title || '', own: frontWindow.own, display: displayOf(frontWindow, displays) }
