@@ -72,6 +72,8 @@
     "updated": "Updated",
     "seeAll": "See all",
     "savedVersion": "{who} saved version {version}",
+    "youSavedVersion": "{who} saved version {version}",
+    "youRestoredVersion": "{who} restored version {version}",
     "editedPage": "{who} edited the page · version {version}",
     "activityLine": "{who} {detail}",
     "openVersion": "Open version {version}",
