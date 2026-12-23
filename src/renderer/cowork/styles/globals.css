@@ -655,10 +655,17 @@ input, textarea { font-family: inherit; }
 .side-panel__resize:focus-visible { outline: none; box-shadow: 2px 0 0 var(--accent); }
 .side-panel.is-floating .side-panel__resize { display: none; }
 
-.rail-section + .rail-section {
-  border-top: 1px solid var(--line);
-  padding-top: 12px;
-}
+/* The right panel sets its rows and labels at the sidebar's 13px, a step
+   above the 12px secondary text elsewhere. */
+.rail-panel { --text-sm: 13px; }
+
+/* Right-panel sections read like the sidebar's groups: no rule between them,
+   space does the grouping, and a section's chevron shows only while its
+   heading is hovered or focused. */
+.rail-section .lucide-chevron-right { opacity: 0; transition: opacity var(--dur-hover) ease; }
+.rail-section > button:hover .lucide-chevron-right,
+.rail-section > button:focus-visible .lucide-chevron-right,
+.rail-section > button:not([data-panel-open]) .lucide-chevron-right { opacity: 1; }
 
 /* The brand row at the top of the sidebar: the logo and the product's name,
    with the sidebar's width to itself. A name longer than the row fades out
@@ -4101,18 +4108,6 @@ body[data-theme="dark"] .mshell__drawer-title {
   .chat-artifact-card__actions { margin: var(--space-2) var(--space-3) var(--space-2-5) 0; }
 }
 
-/* ─── Chat-view accent damping ───────────────────────────────────────────────
-   The Progress-panel done markers hard-filled the raw bright --accent and read
-   as glare in dark mode. They now follow the canonical primary logic: opaque
-   accent in light, a deeper accent in dark. */
-
-/* Progress-panel done marker: keep the brand --accent fill in light, but in
-   dark drop to the deeper --accent-3 so a column of checks reads as a quiet
-   reference instead of a string of neon dots. */
-body[data-theme="dark"] .phase-check-done {
-  background-color: var(--accent-3);
-  border-color: var(--accent-3);
-}
 /* ─── Shared turn-action toolbar ──────────────────────────────────────────
    Horizontal row of icon buttons below both user and assistant messages.
    Hidden at rest, revealed on hover of the parent turn. `.is-last` keeps

@@ -236,8 +236,8 @@ export function ChatFoldersSection({ conversationId, refreshKey = 0 }) {
 
   return (
     <div className="flex flex-col gap-0.5">
-      <div className="flex items-center justify-between px-1 mb-1">
-        <span className="font-display text-xs font-semibold uppercase tracking-widest text-ink-4">
+      <div className="flex items-center justify-between px-1 mb-1.5">
+        <span className="section-label">
           {t('rail.workingFolders.title')}{folders.length > 1 ? ` · ${folders.length}` : ''}
         </span>
         <Tooltip content={t('rail.workingFolders.add')}>
@@ -248,7 +248,7 @@ export function ChatFoldersSection({ conversationId, refreshKey = 0 }) {
             disabled={adding}
             onClick={addFolder}
             className={clsx(
-              'inline-flex items-center justify-center h-5 w-5 rounded',
+              'inline-flex items-center justify-center h-5 w-5 -mr-[5px] rounded',
               'text-ink-4 hover:text-ink hover:bg-surface-2',
               'transition-colors bg-transparent border-0 cursor-pointer',
               'disabled:opacity-50 disabled:cursor-wait',

@@ -558,7 +558,7 @@ export function WorkingFolderLive({
     : 'grid-cols-[14px_minmax(0,1fr)_auto]';
 
   return (
-    <div className="pt-2">
+    <div className="pt-1">
       {rowError && (
         <p className="text-sm px-1 pb-0.5 text-danger">
           {rowError}
@@ -647,21 +647,10 @@ export function WorkingFolderLive({
                   ) : (
                     <span className="text-sm text-ink truncate">{title}</span>
                   )}
-                  {/* Trailing slot: timestamp normally, kebab on hover
-                      or while THIS row's menu is open. Shared-slot
-                      trick keeps row width stable. */}
+                  {/* Trailing slot: the kebab, shown on hover or while
+                      THIS row's menu is open. No time: the panel lists what
+                      the task made, not when. */}
                   <span className="relative inline-flex items-center justify-end flex-none min-w-[22px]">
-                    <span className={clsx(
-                      'text-sm text-ink-4 transition-opacity',
-                      'group-hover:opacity-0',
-                      menuOpen && 'opacity-0',
-                    )}>
-                      {/* Server pre-formats `updated` as a phrase like
-                          "updated 3h ago" — strip the redundant leading
-                          "updated " so the column reads as a timestamp
-                          rather than a sentence. */}
-                      {String(a.updated || '').replace(/^updated\s+/i, '')}
-                    </span>
                     {/* `contents` keeps the trigger positioned against the slot;
                         the handlers stop menu clicks and keys, which bubble
                         through the portal, from also opening the row. */}
@@ -677,11 +666,8 @@ export function WorkingFolderLive({
                         icon={Ico.moreVert(14)}
                         width={180}
                         items={menuItemsFor(a)}
-                        // `justify-end` (not center) pins the kebab to the
-                        // right edge of the trailing slot, flush with where
-                        // the project-files trash icon lands; the artifact
-                        // timestamp ("3h ago") is wider than the project-file
-                        // one ("3h"), so a centered kebab floated left.
+                        // `justify-end` pins the kebab to the right edge,
+                        // flush with the project-files trash icon.
                         triggerClassName={clsx(
                           'absolute inset-0 inline-flex items-center justify-end',
                           menuOpen ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100',
