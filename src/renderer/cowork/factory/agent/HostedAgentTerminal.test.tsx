@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SessionEvent } from '../../../../shared/factory-contract';
+import type { SessionEvent, TurnOpener } from '../../../../shared/factory-contract';
 import type { HostedAgentInfo } from '../../../../shared/factory-launch';
 import { HostedAgentTerminal } from './HostedAgentTerminal';
 import { useSessionEvents } from './useSessionEvents';
@@ -32,9 +32,9 @@ const build: HostedAgentInfo = {
 };
 
 /* A turn the agent's events hold at `seq`. */
-const turn = (seq: number): SessionEvent => ({
+const turn = (seq: number, opened_by: TurnOpener = 'user'): SessionEvent => ({
   seq, at: '2026-12-15T12:00:00Z', session_id: SESSION, harness: 'claude_code', source: 'hook', prompt_id: null, partial_fields: [],
-  kind: 'turn.started', data: { turn_index: 1, opened_by: 'user', prompt: GO, spans: [], command: null },
+  kind: 'turn.started', data: { turn_index: 1, opened_by, prompt: GO, spans: [], command: null },
 });
 
 let events: SessionEvent[] = [];
@@ -65,6 +65,17 @@ describe("the Terminal's note of a plan's go that Cowork didn't type", () => {
     const view = render(<HostedAgentTerminal agent={build} />);
     expect(screen.getByText(NOTE)).toBeVisible();
     events = [turn(30), turn(44)];
+    view.rerender(<HostedAgentTerminal agent={{ ...build }} />);
+    expect(screen.queryByText(NOTE)).toBeNull();
+  });
+
+  /* The sidecar still holds the go then, and nothing types it again. */
+  it("keeps the go while only another session's messages started turns in its launch, and clears it on the next prompt", () => {
+    events = [turn(30), turn(44, 'peer_message'), turn(47, 'peer_message')];
+    const view = render(<HostedAgentTerminal agent={build} />);
+    expect(screen.getByText(NOTE)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Copy' })).toBeVisible();
+    events = [...events, turn(50)];
     view.rerender(<HostedAgentTerminal agent={{ ...build }} />);
     expect(screen.queryByText(NOTE)).toBeNull();
   });

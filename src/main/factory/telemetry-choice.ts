@@ -17,8 +17,8 @@
  * their config folder. Managed settings are the com.anthropic.claudecode
  * profile on macOS, the user's own before the machine's, then the files
  * managedConfigFiles() lists. Project and local settings can't turn
- * telemetry on or route it, so they aren't read. Server-managed settings come
- * with the user's sign-in, which Cowork never reads.
+ * telemetry on or route it, so they aren't read. Server-managed settings
+ * aren't read for this choice either.
  *
  * The choice uses only enablement, selectors and destination keys. A hosted
  * tab can also inherit the personal exporter's OTEL options in its process
@@ -33,10 +33,10 @@
  * hooks still report.
  */
 
-import { execFile } from 'node:child_process';
-import * as os from 'os';
 import * as path from 'path';
-import { diskConfigFiles, managedConfigFiles, parseClaudeConfig, readConfigBytes } from './permission-keys';
+import {
+  diskConfigFiles, isObject, isTruthy, managedConfigFiles, managedProfileFiles, parseClaudeConfig, settingsValue, type ManagedProfileSources,
+} from './permission-keys';
 import type { TelemetryChoice } from '../../shared/factory-contract';
 import { sanitizedParentEnv } from '../agent-env';
 import { envKey, managedSettingsDir } from '../coding-resume';
@@ -63,11 +63,10 @@ type SettingsLayer =
 
 /* The largest settings file read, as in coding-resume.ts: 1 MiB. */
 const SETTINGS_FILE_LIMIT = 1024 * 1024;
-const PROFILE_NAME = 'com.anthropic.claudecode.plist';
 /* Errors that mean no file is there to apply. */
 const ABSENT_CODES = new Set(['ENOENT']);
 
-export interface TelemetrySources {
+export interface TelemetrySources extends ManagedProfileSources {
   /* The tab's environment, from buildTabEnv() in launch-env.ts. */
   readonly tabEnv: Readonly<Record<string, string>>;
   /* The user's Claude Code config folder, whose settings.json is read:
@@ -75,28 +74,6 @@ export interface TelemetrySources {
      environment. */
   readonly configDir: string;
   readonly managedDir?: string;
-  readonly platform?: NodeJS.Platform;
-  /* The folder macOS keeps managed preferences profiles in. */
-  readonly preferencesDir?: string;
-  readonly plistAsJson?: (bytes: Buffer) => Promise<string>;
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-/* Claude Code reads a truthy variable as 1, true, yes or on, in any case.
-   Reading more values as on than it does only leaves the block out more
-   often, the safe side. */
-function isTruthy(value: string | undefined): boolean {
-  return value !== undefined && ['1', 'true', 'yes', 'on'].includes(value.trim().toLowerCase());
-}
-
-/* A settings "env" value as Claude Code would put it in the environment. */
-function settingsValue(value: unknown): string | undefined {
-  if (typeof value === 'string') return value;
-  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
-  return undefined;
 }
 
 /* The telemetry keys' values in a settings "env" block. Windows names ignore case,
@@ -131,10 +108,13 @@ function layerFromJson(text: string, file: string, platform: NodeJS.Platform, in
   return { ok: true, values };
 }
 
-async function readSettingsLayer(file: string, platform: NodeJS.Platform, includeExporterEnv = false): Promise<SettingsLayer> {
+async function readSettingsLayer(
+  file: string, platform: NodeJS.Platform, includeExporterEnv = false,
+  readText = (maxBytes: number) => diskConfigFiles.readText(file, maxBytes),
+): Promise<SettingsLayer> {
   let text: string;
   try {
-    text = await diskConfigFiles.readText(file, SETTINGS_FILE_LIMIT);
+    text = await readText(SETTINGS_FILE_LIMIT);
   } catch (error) {
     if (ABSENT_CODES.has((error as NodeJS.ErrnoException).code ?? '')) return { ok: true, values: {} };
     return { ok: false, reason: 'unreadable', file };
@@ -142,41 +122,11 @@ async function readSettingsLayer(file: string, platform: NodeJS.Platform, includ
   return layerFromJson(text, file, platform, includeExporterEnv);
 }
 
-/* Convert the bytes already read from the pinned file. plutil must never
-   reopen an untrusted pathname. */
-function plistJson(bytes: Buffer): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const child = execFile('/usr/bin/plutil', ['-convert', 'json', '-o', '-', '--', '-'],
-      { timeout: 3000, maxBuffer: SETTINGS_FILE_LIMIT }, (error, stdout) => error ? reject(error) : resolve(stdout));
-    child.stdin?.on('error', reject);
-    child.stdin?.end(bytes);
-  });
-}
-
-async function readProfileLayer(file: string, convert: (bytes: Buffer) => Promise<string>, platform: NodeJS.Platform): Promise<SettingsLayer> {
-  let bytes: Buffer;
-  try {
-    bytes = await readConfigBytes(file, SETTINGS_FILE_LIMIT);
-  } catch (error) {
-    if (ABSENT_CODES.has((error as NodeJS.ErrnoException).code ?? '')) return { ok: true, values: {} };
-    return { ok: false, reason: 'unreadable', file };
-  }
-  try {
-    const json = await convert(bytes);
-    return layerFromJson(json, file, platform);
-  } catch {
-    return { ok: false, reason: 'unreadable', file };
-  }
-}
-
 /* The managed and user settings layers, highest first. */
 async function settingsLayers(sources: TelemetrySources, platform: NodeJS.Platform, user?: SettingsLayer): Promise<SettingsLayer[]> {
   const layers: SettingsLayer[] = [];
-  if (platform === 'darwin') {
-    const base = sources.preferencesDir ?? '/Library/Managed Preferences';
-    for (const folder of [path.join(base, os.userInfo().username), base]) {
-      layers.push(await readProfileLayer(path.join(folder, PROFILE_NAME), sources.plistAsJson ?? plistJson, platform));
-    }
+  for (const profile of managedProfileFiles({ ...sources, platform })) {
+    layers.push(await readSettingsLayer(profile.path, platform, false, profile.readText));
   }
   const managedDir = sources.managedDir ?? managedSettingsDir(platform);
   let managedFiles: string[];

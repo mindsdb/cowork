@@ -54,7 +54,8 @@ import { callSidecar, readJson, type SidecarTarget } from './launch-client';
 import type { TypingTerminal } from './launcher';
 import { fromFirstKey, messageRefusal } from './terminal-typing';
 import {
-  heldOnScreen, holdReasonOf, isRecord, parseTraySendAnswer, readRecentPrompts, type TabScreen, type TextTypingResult, type TrayHold, type TrayTyping,
+  heldOnScreen, holdReasonOf, isRecord, listedIdle, parseTraySendAnswer, readRecentPrompts,
+  type TabScreen, type TextTypingResult, type TrayHold, type TrayTyping,
 } from './tray-send';
 
 /*
@@ -1130,13 +1131,13 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
   async function clearOnScreen(entry: Entry, terminal: TypingTerminal, screen: TabScreen, readFrom: number): Promise<boolean> {
     if (!screen.clear) return false;
     const turn = screen.turn?.turn ?? null;
-    const idle = turn === null ? (await deps.readAgent(entry.sessionId))?.status === 'idle' : turn === 'idle';
-    if (!idle) return false;
+    const listed = await deps.readAgent(entry.sessionId);
+    if (turn === null ? listed?.status !== 'idle' : turn !== 'idle') return false;
     /* A Codex tab's composer stands for its prompt (localHold). */
     if (terminal.harness === 'codex_tab') return true;
     const input = terminal.promptInput({
       askedSincePrompt: false, editorMode: await terminal.editorMode(), screenIdleClear: true, screenGated: true,
-      sinceMarkMs: deps.clock.now() - readFrom, recentPrompts: [],
+      sinceMarkMs: deps.clock.now() - readFrom, recentPrompts: [], listedIdle: listedIdle(listed),
     });
     return input.kind === 'clear';
   }

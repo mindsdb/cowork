@@ -37,6 +37,7 @@ function readHit(value: unknown): FactorySearchHit {
         writer_name: nullableText(row.writer_name ?? null), writer_is_user: row.writer_is_user ?? false };
     case 'message':
       return { ...base, type, sender_id: text(row.sender_id), sender_name: text(row.sender_name), recipient_name: nullableText(row.recipient_name),
+        recipient_fallback: row.recipient_fallback == null ? null : oneOf(['claude_session'] as const, row.recipient_fallback),
         work_item_title: nullableText(row.work_item_title), created_at: text(row.created_at) };
   }
 }

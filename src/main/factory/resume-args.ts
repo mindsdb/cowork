@@ -4,7 +4,8 @@
  *
  *   --name <name> --resume <harness session id>
  *   --settings <folder>/settings.json --mcp-config <folder>/mcp.json
- *   --plugin-dir <folder>/plugin --append-system-prompt-file <folder>/memory.md
+ *   --plugin-dir <folder>/plugin [--disallowedTools SendMessage,SendFile]
+ *   --append-system-prompt-file <folder>/memory.md
  *   [--model <id>] [--effort <level>] [--permission-mode <mode>] [--add-dir <dir>]...
  *
  * --resume takes the model of the conversation's last reply, so a resume
@@ -30,6 +31,9 @@
  * list stands now (RelaunchAnswer.extra_folders, which the launcher checked
  * and stripped of any worktree), so a folder taken off the list is gone from
  * the relaunch.
+ *
+ * --disallowedTools goes in where the send gate can't hold, as on a first
+ * launch (launch-args.ts).
  *
  * Neither list carries `--` or a start line, so claude opens the conversation
  * and waits at its prompt: nothing starts a turn until the user types. A
@@ -64,6 +68,8 @@ export interface ClaudeResumeArgsInput {
   readonly extraDirs: readonly string[];
   readonly coworkTools: CoworkTools;
   readonly pluginDisabled?: boolean;
+  /* As ClaudeSessionArgsInput.sendGateHolds. */
+  readonly sendGateHolds: boolean;
 }
 
 /* `ultracode` says where Ultracode goes: settings.json carries
@@ -78,7 +84,7 @@ export function buildClaudeResumeArgs(input: ClaudeResumeArgsInput): ClaudeArgsR
     ultracode: input.resumeEffort !== null && input.ultracode,
     permissionMode: input.permissionMode,
     extraDirs: input.extraDirs,
-    coworkTools: input.coworkTools, pluginDisabled: input.pluginDisabled,
+    coworkTools: input.coworkTools, pluginDisabled: input.pluginDisabled, sendGateHolds: input.sendGateHolds,
   });
 }
 
@@ -96,6 +102,8 @@ export interface ClaudeFreshArgsInput {
   readonly extraDirs: readonly string[];
   readonly coworkTools: CoworkTools;
   readonly pluginDisabled?: boolean;
+  /* As ClaudeSessionArgsInput.sendGateHolds. */
+  readonly sendGateHolds: boolean;
 }
 
 export function buildClaudeFreshArgs(input: ClaudeFreshArgsInput): ClaudeArgsResult {
@@ -108,7 +116,7 @@ export function buildClaudeFreshArgs(input: ClaudeFreshArgsInput): ClaudeArgsRes
     ultracode: input.effort !== null && input.ultracode,
     permissionMode: input.permissionMode,
     extraDirs: input.extraDirs,
-    coworkTools: input.coworkTools, pluginDisabled: input.pluginDisabled,
+    coworkTools: input.coworkTools, pluginDisabled: input.pluginDisabled, sendGateHolds: input.sendGateHolds,
   });
 }
 
@@ -164,6 +172,8 @@ export interface RelaunchArgsInput {
   /* How this relaunch gives the agent Cowork's tools (sideloadDelivery). */
   readonly coworkTools: CoworkTools;
   readonly pluginDisabled?: boolean;
+  /* As ClaudeSessionArgsInput.sendGateHolds. */
+  readonly sendGateHolds: boolean;
   /* The Project's extra folders the launcher checked, without any that is
      the working folder or a worktree, passed with --add-dir after
      answer.extra_dirs. */
@@ -201,12 +211,12 @@ export function buildRelaunchArgs(input: RelaunchArgsInput): RelaunchArgsResult 
     ? buildClaudeFreshArgs({
       name: answer.name, harnessSessionId, sessionFolder: input.sessionFolder, model: answer.model,
       effort: answer.resume_effort, ultracode: answer.ultracode, permissionMode, extraDirs,
-      coworkTools: input.coworkTools, pluginDisabled: input.pluginDisabled,
+      coworkTools: input.coworkTools, pluginDisabled: input.pluginDisabled, sendGateHolds: input.sendGateHolds,
     })
     : buildClaudeResumeArgs({
       name: answer.name, harnessSessionId, sessionFolder: input.sessionFolder, resumeEffort: answer.resume_effort,
       resumeModel: answer.resume_model, ultracode: answer.ultracode, permissionMode, extraDirs,
-      coworkTools: input.coworkTools, pluginDisabled: input.pluginDisabled,
+      coworkTools: input.coworkTools, pluginDisabled: input.pluginDisabled, sendGateHolds: input.sendGateHolds,
     });
   if (!result.ok) return result;
   return { ...result, args: prompt === undefined ? result.args : [...result.args, '--', prompt], harnessSessionId, fresh, permissionMode };
