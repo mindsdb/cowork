@@ -10,6 +10,7 @@
 // actions line up down the list however wide each row's own are, and a column
 // no row uses takes no room. A row is one line; a description or meta adds a
 // second. Keep a list to one kind: all one line or all two.
+// Titles are 14px and everything beside or under them is 13px.
 // Slots are the same as <ItemCard>'s; see itemParts.tsx.
 
 import { forwardRef } from 'react';
@@ -45,9 +46,9 @@ export function ListGroup({
             {/* The kit sets the title's size and weight; a caller's heading
                 element keeps its semantics and inherits the look. */}
             <span className="min-w-0 truncate font-body text-base font-semibold text-ink [&>*]:m-0 [&>*]:text-[length:inherit] [&>*]:font-[inherit]">{title}</span>
-            {description && <span className="truncate text-sm text-ink-4">{description}</span>}
+            {description && <span className="truncate text-13 text-ink-4">{description}</span>}
           </div>
-          {meta && <span className="shrink-0 text-sm text-ink-4">{meta}</span>}
+          {meta && <span className="shrink-0 text-13 text-ink-4">{meta}</span>}
           {actions}
         </header>
       )}
@@ -125,7 +126,7 @@ export const ListItem = forwardRef<HTMLElement, ListItemProps>(function ListItem
         </div>
         {(description || meta) && (
           // The description truncates; a long unbroken meta word wraps rather than widening the row.
-          <div className="flex min-w-0 items-center gap-2 font-body text-sm text-ink-3">
+          <div className="flex min-w-0 items-center gap-2 font-body text-13 text-ink-3">
             {description && <span className="min-w-0 truncate">{description}</span>}
             {meta && <span className="flex min-w-0 flex-wrap items-center gap-x-2 [overflow-wrap:anywhere]">{meta}</span>}
           </div>
@@ -134,11 +135,11 @@ export const ListItem = forwardRef<HTMLElement, ListItemProps>(function ListItem
       </div>
       {/* Dropped in a narrow list: the title keeps the room. */}
       {context && (
-        <div className="col-start-3 max-w-[16rem] truncate pl-6 font-body text-sm text-ink-3 [@container(max-width:560px)]:hidden">
+        <div className="col-start-3 max-w-[16rem] truncate pl-6 font-body text-13 text-ink-3 [@container(max-width:560px)]:hidden">
           {context}
         </div>
       )}
-      {time && <div className="col-start-4 whitespace-nowrap pl-6 text-right font-body text-sm text-ink-4">{time}</div>}
+      {time && <div className="col-start-4 whitespace-nowrap pl-6 text-right font-body text-13 text-ink-4">{time}</div>}
       {actions && <ItemActions className="col-start-5 justify-end pl-3">{actions}</ItemActions>}
     </Comp>
   );
