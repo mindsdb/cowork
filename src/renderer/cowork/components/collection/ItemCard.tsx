@@ -49,7 +49,7 @@ export const ItemCard = forwardRef<HTMLElement, ItemCardProps>(function ItemCard
     >
       <div className="flex min-h-7 min-w-0 items-center gap-2">
         {/* The checkbox, else the state, else the icon: as in a row. */}
-        <ItemLeading leading={leading} state={state} select={select} />
+        <ItemLeading leading={leading} state={state} select={select} fixed={false} />
         <ItemTitle
           title={title}
           onActivate={onActivate}
@@ -65,8 +65,10 @@ export const ItemCard = forwardRef<HTMLElement, ItemCardProps>(function ItemCard
       {description && <div className="line-clamp-2 font-body text-sm leading-normal text-ink-3">{description}</div>}
       {children}
       {(context || meta || time) && (
-        <div className="mt-auto flex min-w-0 items-center gap-3 pt-1 font-body text-sm text-ink-4">
-          {context && <span className="min-w-0 truncate text-ink-3">{context}</span>}
+        // Wraps rather than squeezing: a card is narrow, and its footer can
+        // hold a count, who made it and when.
+        <div className="mt-auto flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 pt-1 font-body text-xs text-ink-4 [overflow-wrap:anywhere]">
+          {context && <span className="min-w-0 max-w-full truncate text-ink-3">{context}</span>}
           {meta}
           {time && <span className="ml-auto shrink-0 whitespace-nowrap">{time}</span>}
         </div>

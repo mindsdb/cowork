@@ -146,15 +146,18 @@ export function ItemStateGlyph({ state }: { state: ItemState }) {
   );
 }
 
-/** The leading slot: the select checkbox, else the state, else the icon. */
-export function ItemLeading({ leading, state, select }: Pick<ItemSlots, 'leading' | 'state' | 'select'>) {
+/** The leading slot: the select checkbox, else the state, else the icon.
+    A row gives it a fixed width so titles line up down the list; a card
+    stands alone, so it keeps its own width and the title its room. */
+export function ItemLeading({ leading, state, select, fixed = true }: Pick<ItemSlots, 'leading' | 'state' | 'select'> & { fixed?: boolean }) {
+  const slot = fixed ? 'w-6 justify-center' : '';
   if (select) {
     return (
-      <ItemActions className="w-6 justify-center">
+      <ItemActions className={slot}>
         <Checkbox size="sm" checked={select.checked} onCheckedChange={select.onChange} aria-label={select.label} />
       </ItemActions>
     );
   }
-  if (state) return <span className="inline-flex w-6 shrink-0 justify-center"><ItemStateGlyph state={state} /></span>;
-  return leading ? <span className="inline-flex w-6 shrink-0 justify-center text-ink-4">{leading}</span> : null;
+  if (state) return <span className={cn('inline-flex shrink-0', slot)}><ItemStateGlyph state={state} /></span>;
+  return leading ? <span className={cn('inline-flex shrink-0 text-ink-4', slot)}>{leading}</span> : null;
 }
