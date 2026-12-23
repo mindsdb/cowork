@@ -1,11 +1,12 @@
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 import type { HostedHarness } from '../../shared/factory-contract';
-import { SESSION_RESUME_PATH, SESSION_RESUME_SIGNAL_PATH, SESSION_RESUME_CONFIRM_PATH, SESSION_RESUME_RECEIPT_PATH, type ContinueResult, type CoordinatorReplacement, isResumePreview, isResumeSignal, type ResumeEdit, type ResumePreview, type ResumeSignal, type ResumeTarget } from '../../shared/factory-resume';
+import { KEY_ECHO_MS } from '../../shared/factory-send-queue';
+import { RESUME_INPUTS, SESSION_RESUME_PATH, SESSION_RESUME_SIGNAL_PATH, SESSION_RESUME_CONFIRM_PATH, SESSION_RESUME_RECEIPT_PATH, type ContinueResult, type CoordinatorReplacement, isResumePreview, isResumeSignal, type ResumeEdit, type ResumeHold, type ResumePreview, type ResumeSignal, type ResumeTarget } from '../../shared/factory-resume';
 import { textRefusal } from './send-queue';
 import { typedKeys } from './terminal-typing';
-import { type StopConnection, type StopPromptContext, typeStopPrompt, validStopSessionId } from './agent-stop';
+import { type StopConnection, type StopPromptContext, type StopPromptResult, typeStopPrompt, validStopSessionId } from './agent-stop';
 import type { ResumeDispatch } from './resume-nonterminal';
-import { type FactoryLauncher, TYPING_CLOCK } from './launcher';
+import { type FactoryLauncher, TYPING_CLOCK, type TypingTerminal } from './launcher';
 import { isRecord, readRecentPrompts, recentPromptsOf, type TypingTurns } from './tray-send';
 
 const STALE: ContinueResult = { ok: false, reason: 'stale' };
@@ -217,6 +218,7 @@ export function createAgentResume(deps: ResumeDependencies) {
   }
 
   const manual = (id: string): ContinueResult => ({ ok: false, reason: 'open_terminal', session_id: id });
+  const held = (id: string, reason: ResumeHold): ContinueResult => ({ ok: false, reason, session_id: id });
   const openAgent = (id: string): ContinueResult => ({ ok: false, reason: 'open_agent', session_id: id });
 
   function rejectedReceipt(response: Response | null): boolean {
@@ -287,6 +289,23 @@ export function createAgentResume(deps: ResumeDependencies) {
       && current.note?.version === reviewed.note?.version && current.note?.page_id === reviewed.note?.page_id;
   }
 
+  /* The screen answers for the key log only once the last key had KEY_ECHO_MS
+     to show (redirects.ts's SendContext.screenOverKeys), and a Resume can
+     come right after Stop now's own key, so it waits out the rest. A key
+     that comes meanwhile ends the wait, and the check under the turn lock refuses it. */
+  async function waitOutLastKey(connection: StopConnection, terminal: TypingTerminal, mark: number): Promise<void> {
+    while (connection.current() && terminal.running() && !terminal.typedSince(mark)) {
+      const left = KEY_ECHO_MS - terminal.keyAgeMs();
+      if (left <= 0) return;
+      await sleep(left);
+    }
+  }
+
+  function holdOf(result: Exclude<StopPromptResult, { kind: 'entered' }>): ResumeHold {
+    if (result.kind === 'typed_not_sent') return 'unsent_text';
+    return result.draft && !result.unclear ? 'unsent_text' : 'terminal_busy';
+  }
+
   async function deliver(connection: StopConnection, target: ResumeTarget, preview: ResumePreview, edits: readonly ResumeEdit[], coordinatorPrompt?: string): Promise<ContinueResult> {
     const id = target.session_id;
     const key = JSON.stringify([connection.storeKey, id]);
@@ -332,7 +351,8 @@ export function createAgentResume(deps: ResumeDependencies) {
       if (!terminal) return manual(id);
       const mark = terminal.inputMark();
       const ready = await waitForReady(connection, point);
-      if (!ready || (!target.conversation_empty && ready.harness_session_id !== target.harness_session_id) || terminal.typedSince(mark)) return manual(id);
+      if (!ready || (!target.conversation_empty && ready.harness_session_id !== target.harness_session_id)) return manual(id);
+      if (harness === 'claude_code') await waitOutLastKey(connection, terminal, mark);
       const slot = { afterEnter: false, entered: false };
       const result = await deps.turns.take(id, slot, async () => {
         const current = await readPreview(connection, preview.agent.session_id, preview.agent.replacement ? '?missing_transcript=true' : '');
@@ -348,11 +368,12 @@ export function createAgentResume(deps: ResumeDependencies) {
           typedSince: (m: number) => !connection.current() || terminal.typedSince(m) || terminal.typedSince(mark),
           write: (data: string) => connection.current() ? terminal.write(data) : Promise.resolve(false as const),
         };
-        const result = await typeStopPrompt(guarded, harness, coordinatorPrompt ?? target.input, TYPING_CLOCK, seen.prompt);
+        const result = await typeStopPrompt(guarded, harness, coordinatorPrompt ?? target.input, TYPING_CLOCK, { ...seen.prompt, screenOverKeys: true, ownTexts: RESUME_INPUTS });
         slot.entered = result.kind === 'entered';
         return result;
       });
-      if (result?.kind !== 'entered') return manual(id);
+      if (!result) return terminal.typedSince(mark) ? held(id, 'terminal_busy') : manual(id);
+      if (result.kind !== 'entered') return held(id, holdOf(result));
     }
     const pending: PendingReceipt = { sourceLaunch: target.launch_seq, sourceTurn: target.turn_seq, point, uncertain, coordinatorPrompt };
     submitted.set(key, pending);

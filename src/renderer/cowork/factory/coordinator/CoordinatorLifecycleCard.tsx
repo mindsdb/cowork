@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from 'react';
 import type { CoordinatorLifecycle, HostedHarness } from '../../../../shared/factory-contract';
-import type { ContinueResult, ResumeNote, ResumePreview } from '../../../../shared/factory-resume';
+import { isHeldResume, type ContinueResult, type ResumeHold, type ResumeNote, type ResumePreview } from '../../../../shared/factory-resume';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import { factoryLaunch } from '../../../platform/host';
 import { clearDraft, getDraft, setDraft } from '../../lib/draftStore';
@@ -31,13 +31,15 @@ function openManual(result: ContinueResult | undefined, sessionId: string): bool
   return true;
 }
 
-/** Restart and a direct message both continue the stopped conversation. */
-export async function restartCoordinator(id: string, projectId: string, note: ResumeNote | null, prompt?: string): Promise<'sent' | 'opened' | 'failed'> {
+/** Restart and a direct message both continue the stopped conversation. A
+ * hold names why the coordinator's Terminal took nothing. */
+export async function restartCoordinator(id: string, projectId: string, note: ResumeNote | null, prompt?: string): Promise<'sent' | 'opened' | 'failed' | ResumeHold> {
   const preview = await factoryLaunch.previewStoppedAgent?.(id);
   if (!matchesNote(preview, projectId, id, note) || preview.agent.replacement) return 'failed';
   const result = prompt === undefined ? await factoryLaunch.continueStoppedAgent?.(id, preview.revision, [])
     : await factoryLaunch.promptStoppedCoordinator?.(id, preview.revision, prompt);
   if (openManual(result, id)) return 'opened';
+  if (isHeldResume(result)) return result.reason;
   return result?.ok ? 'sent' : 'failed';
 }
 
@@ -46,27 +48,28 @@ export type LifecycleAction = 'restart' | 'replace' | 'cancel';
 /* A Restart, Replace or Cancel on one Restart or Replace card. Cancel is
    Keep this one on a Replace and Leave it stopped on a Restart, and closes
    the offer. One runs at a time, a click while one runs does nothing, and
-   one that fails sets `error` until the next. Restart restarts from the note
+   one that fails sets `error` until the next: `failed`, or why the
+   coordinator's Terminal took nothing. Restart restarts from the note
    the card shows: a newer note fails it (matchesNote). Each place that
    offers Restart or Replace acts through it. */
 export function useLifecycleAction(card: CoordinatorLifecycle, projectId: string, disabled: boolean, onChanged: () => void) {
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<'failed' | ResumeHold | null>(null);
   async function act(action: LifecycleAction) {
     if (pending.current || disabled) return;
     pending.current = true;
     setBusy(true);
-    setError(false);
+    setError(null);
     try {
-      let ok: boolean | undefined;
       if (action === 'restart') {
-        ok = (await restartCoordinator(card.session_id, projectId, card.note)) !== 'failed';
+        const restarted = await restartCoordinator(card.session_id, projectId, card.note);
+        setError(restarted === 'sent' || restarted === 'opened' ? null : restarted);
       } else {
-        ok = await factoryLaunch.coordinatorLifecycle?.({ project_id: projectId, session_id: card.session_id, ask_id: card.ask_id, action });
+        const ok = await factoryLaunch.coordinatorLifecycle?.({ project_id: projectId, session_id: card.session_id, ask_id: card.ask_id, action });
+        setError(ok ? null : 'failed');
       }
-      setError(!ok);
-    } catch { setError(true); }
+    } catch { setError('failed'); }
     finally {
       pending.current = false;
       setBusy(false);
@@ -135,7 +138,8 @@ export function CoordinatorLifecycleCard({ card, projectId, replaceReason, agent
     {restart && note && <CoordinatorNoteByline note={note} projectId={projectId} agentName={agentName} />}
     {card.stage === 'review' && !restart && note && <ReplacementReview card={card} note={note} projectId={projectId}
       agentName={agentName} harness={harness} storeKey={storeKey} disabled={inactive} onChanged={onChanged} />}
-    {error && <p role="alert" className="m-0 text-sm text-danger">{t('coordinator.actionFailed')}</p>}
+    {error && <p role="alert" className="m-0 text-sm text-danger">
+      {error === 'failed' ? t('coordinator.actionFailed') : agents('resumeNote.held.' + error, { agent: agentName })}</p>}
     <div className="flex flex-wrap items-center justify-end gap-2 empty:hidden">
       {/* Leave it stopped and Keep this one close the offer: the stopped
           coordinator stays stopped, and the running one goes on. */}

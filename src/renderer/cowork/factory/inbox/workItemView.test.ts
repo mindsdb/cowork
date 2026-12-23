@@ -248,6 +248,26 @@ describe("a page's writer", () => {
     const entries = activityEntries(entryOf(), [gone], []);
     expect(entries.find(row => row.type === 'finding')?.agent).toEqual({ name: 'review-12', flow_agent: 'review' });
   });
+
+  it.each([1, 2])('keeps a shared page with no agent contribution out of the findings activity at version %i', head_version => {
+    const entry = entryOf();
+    const shared = page('shared', null, 1, { head_version });
+    const legacy = page('older-report', null, 2);
+    const item = { ...entry.item, findings_page_id: shared.page_id };
+    const comment = { ...send('s1', 'build', 1), page_id: shared.page_id };
+    const entries = activityEntries({ ...entry, item }, [shared, legacy], [], undefined,
+      { events: [], sends: [comment], comments: [] });
+    expect(entries.filter(row => row.type === 'finding').map(row => row.page.page_id)).toEqual([legacy.page_id]);
+    expect(entries.find(row => row.type === 'comment')?.page).toEqual({ on: 'page', title: shared.title });
+  });
+
+  it('shows the contributing agent on the work item’s shared findings page', () => {
+    const entry = entryOf();
+    const shared = page('shared', build.session_id, 1, { head_version: 3 });
+    const item = { ...entry.item, findings_page_id: shared.page_id };
+    const entries = activityEntries({ ...entry, item }, [shared], []);
+    expect(entries.find(row => row.type === 'finding')).toMatchObject({ page: shared, agent: build });
+  });
 });
 
 describe('the Stages card', () => {

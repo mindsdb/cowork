@@ -469,10 +469,12 @@
       "cost": "時間とコスト"
     },
     "findings": {
-      "list": "ページ、新しい順",
-      "rowBy": "{title}、{agent} 作成、{date}",
-      "row": "{title}、{date}",
-      "count": "{count, plural, other {# 件のページ}}"
+      "changedBy": "最終更新者: {author}（{date}）",
+      "plan": "計画",
+      "decisions": "決定事項",
+      "log": "変更履歴",
+      "stage": "{stage}の調査結果",
+      "linked": "Linear の {ticket} に添付"
     },
     "properties": {
       "due": "期限",

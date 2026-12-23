@@ -49,7 +49,7 @@ const VERSION_FIELDS = {
 const WRITE_RESULT_FIELDS = {
   page_id: true, version: true, concurrent_with: true,
 } satisfies Record<keyof PageWriteResult, true>;
-const ACTOR_FIELDS = { kind: true, id: true, name: true } satisfies Record<keyof PageActor, true>;
+const ACTOR_FIELDS = { kind: true, id: true, name: true, provider: true } satisfies Record<keyof PageActor, true>;
 const PAGE_LIST_FIELDS = { pages: true, watcher_stopped: true } satisfies Record<keyof PageList, true>;
 /* A level of the project's own Library folder, and a folder in it, as the folder group reads them. */
 const FOLDER_LEVEL_FIELDS = {
@@ -243,7 +243,7 @@ SAVE_REFUSAL_DETAILS = {"too_large": {"size": 1, "limit": 1}}
 def first_read_refusal(code):
     # The page route's answer, in a desktop launch, to a first read that its
     # store refuses with code.
-    return answer(routes.read_library_page, "get_page", LibraryError(code))
+    return refusal(routes.read_library_page, "get_page", code)
 
 def save_refusal(code):
     return answer(

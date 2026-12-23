@@ -114,6 +114,7 @@
     "turnCut": "本轮在完成前被中断。发送消息即可继续。",
     "failed": "失败",
     "failedExit": "失败：以代码 {code} 退出",
+    "notBack": "无法恢复运行",
     "trustNotAccepted": "失败：未接受信任",
     "managedSettingsRejected": "拒绝你所在组织的托管设置时，Claude Code 会退出",
     "taskDeleted": "其任务已被删除",
@@ -260,6 +261,10 @@
     "stale": "笔记或智能体状态已更改。请查看最新版本后再继续。",
     "unavailable": "无法恢复此智能体。",
     "wrongWriter": "写下此页面的智能体已无法接收这些笔记。",
+    "held": {
+      "unsent_text": "未向 {agent} 发送任何内容。其终端中有未发送的文本。请在终端中发送或删除该文本，然后重试。",
+      "terminal_busy": "未向 {agent} 发送任何内容。其终端目前无法接收输入。请查看终端显示的内容，然后重试。"
+    },
     "replacement": "会话记录已丢失。请在此工作项的同一步骤启动新智能体。",
     "endedTranscriptGone": "{agent} 的会话记录已丢失，无法重新打开。",
     "loading": "正在读取恢复笔记…"

@@ -5,6 +5,8 @@ import {
   FACTORY_WORK_ITEM_COMMENTS_PATH, FACTORY_WORK_ITEMS_PATH, isOneOf, isWorkItemSnoozeRefusal, TODO_REFUSALS, type FlowAgent, type InboxInViewReport,
   type SourceLink, type TodoCapture, type WorkItemComment, type WorkItemMode, type SnapshotWorkItemOrigin, type WorkItemReadRequest,
   type WorkItemSnoozeRequest, type WorkKind,
+  WORK_ITEM_FINDINGS_SYNC_PATH, WORK_ITEM_FINDINGS_RESOLVE_PATH, WORK_ITEM_FINDINGS_RETRY_PATH,
+  type FindingsSyncConsent, type FindingsSyncResolution, type FindingsSyncState,
 } from '../../../shared/factory-contract';
 import { underBase, type ContractPath } from './contractRoute';
 import { MalformedBody, record, text } from './health/parseHelpers';
@@ -76,6 +78,8 @@ export interface WorkItem {
   priority: 0 | 1 | 2 | 3 | 4;
   due: string | null;
   notes_page_id: string | null;
+  /** The shared findings page. Older sidecars omit this field. */
+  findings_page_id?: string | null;
   mode: WorkItemMode;
   prompts: { text: string; session_id: string; saved_at: string }[];
   combined_into: string | null;
@@ -179,6 +183,22 @@ const itemPath = (id: string) => `${underBase(FACTORY_WORK_ITEMS_PATH)}/${encode
     path segment. */
 export function workItemPath(contractPath: ContractPath<`factory/work-items/{work_item_id}/${string}`>, id: string): string {
   return underBase(contractPath).replace('{work_item_id}', encodeURIComponent(id));
+}
+
+export function readFindingsSync(id: string, signal?: AbortSignal): Promise<FindingsSyncState> {
+  return send(workItemPath(WORK_ITEM_FINDINGS_SYNC_PATH, id), { method: 'GET', signal });
+}
+
+export function setFindingsSyncConsent(id: string, consent: FindingsSyncConsent): Promise<FindingsSyncState> {
+  return send(workItemPath(WORK_ITEM_FINDINGS_SYNC_PATH, id), { method: 'PUT', body: JSON.stringify(consent) });
+}
+
+export function retryFindingsSync(id: string): Promise<FindingsSyncState> {
+  return send(workItemPath(WORK_ITEM_FINDINGS_RETRY_PATH, id), { method: 'POST' });
+}
+
+export function resolveFindingsSync(id: string, resolution: FindingsSyncResolution): Promise<FindingsSyncState> {
+  return send(workItemPath(WORK_ITEM_FINDINGS_RESOLVE_PATH, id), { method: 'POST', body: JSON.stringify(resolution) });
 }
 
 /** Omitted fields keep their values. An empty repository selection clears the list. */

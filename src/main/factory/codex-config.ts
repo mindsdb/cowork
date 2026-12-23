@@ -116,13 +116,13 @@ import { parse as parseToml, TomlDate } from 'smol-toml';
 import { diagnostic } from '../../shared/diagnostics';
 import { COWORK_MCP_SERVER } from '../../shared/factory-contract';
 import type { CodexSettingFix, CodexSettingRefusal, LaunchCheck } from '../../shared/factory-launch-checks';
-import type { CodexConfigKey, CodexPermissionReading } from '../../shared/factory-permission';
+import { CODEX_PROFILES, type CodexConfigKey, type CodexPermissionReading } from '../../shared/factory-permission';
 import { codexUrlMayHoldSecret, COWORK_HOOKS_SERVER, isCodexKeyPart } from './codex-args';
 import type { IncludedFile } from './git-read';
 import { argsNameLinearOrGitHub, diskConfigFiles, envHome, errorCode, isLinearOrGitHubServer, isMissingConfig, type ConfigFiles } from './permission-keys';
 import {
   CODEX_ADMIN_FILES, CODEX_CONFIG_MAX_BYTES, CodexConfigUnreadable, codexLocations, codexPermissionKeys, codexPermissionReading,
-  readCodexConfigText, validBaseRef, type CodexAdminFiles, type CodexKeyLayer, type CodexKeysRead, type CodexLayerKind, type GitBlobReader,
+  mergeTables, readCodexConfigText, validBaseRef, type CodexAdminFiles, type CodexKeyLayer, type CodexKeysRead, type CodexLayerKind, type GitBlobReader,
 } from './permission-reading';
 
 /* Where Codex defines a server, which names the `-c` path that reaches it. */
@@ -236,6 +236,9 @@ export interface CodexLaunchConfig {
   /* `sandbox_workspace_write.writable_roots` of the same files, as absolute
      paths (ownWritableRoots()). */
   readonly writableRoots: readonly string[];
+  /* The default_permissions profile of the same files that may carry a
+     session's added folders (folderProfileOf()), or null. */
+  readonly folderProfile: string | null;
 }
 
 /* A key of the managed file, as a dotted path, and the file. */
@@ -848,6 +851,32 @@ function ownWritableRoots(layers: readonly CodexKeyLayer[], fileOf: (layer: Code
   return [];
 }
 
+/* The user's named default_permissions profile, when an agent whose plan the
+   user approved may run under it with the session's folders added: one that
+   reaches :workspace through each `extends`, so it writes the working folder
+   as Cowork's own setting does, and whose name fits a -c key. A repository
+   never picks or widens it: a project file (`project`) that sets
+   default_permissions or any [permissions] table leaves none, also in a
+   folder Codex has no trust entry for, since "Trust and continue" loads the
+   file. An administrator's own default_permissions, which the launch can't
+   outrank, leaves none either. */
+function folderProfileOf(layers: readonly CodexKeyLayer[], project: string | null, reading: CodexPermissionReading): string | null {
+  const name = reading.defaultPermissions;
+  if (name === null || !/^[A-Za-z0-9]/.test(name) || !isCodexKeyPart(name)) return null;
+  if (reading.managed?.keys.includes('default_permissions')) return null;
+  const tableOf = (text: string | null) => (text === null ? null : parsed(text)) ?? {};
+  if ((['default_permissions', 'permissions'] as const).some((key) => own(tableOf(project), key) !== undefined)) return null;
+  const profiles = own(layers.map((layer) => tableOf(layer.text)).reduce(mergeTables), 'permissions');
+  const seen = new Set<string>();
+  for (let next: unknown = name; typeof next === 'string' && !seen.has(next);) {
+    if (next === CODEX_PROFILES['workspace-write']) return name;
+    seen.add(next);
+    const profile = isTable(profiles) ? own(profiles, next) : undefined;
+    next = isTable(profile) ? own(profile, 'extends') : undefined;
+  }
+  return null;
+}
+
 /* The launch's read: the system file, the user's config.toml and the
    managed file once each, the enabled plugins' servers, and, when `folder`
    names the tab's folder or the worktree the go will make, its trust and its
@@ -873,6 +902,9 @@ export async function readCodexLaunchConfig(
     let folderTrust: CodexFolderTrust | null = null;
     let unloadedServer: CodexProjectServer | null = null;
     let privateUrlServer: CodexProjectServer | null = null;
+    /* The text of the project file Codex loads, or loads once the user
+       trusts the folder, or null. */
+    let projectSource: string | null = null;
     /* The project file whose keys the merge takes, or null. */
     let keyProjectFile: string | null = null;
     if (folder !== null) {
@@ -882,6 +914,7 @@ export async function readCodexLaunchConfig(
       folderTrust = read.folderTrust;
       const project = source === null ? null : codexLaunchConfig(source);
       if (source !== null && project === null) return null;
+      if (folderTrust !== 'untrusted') projectSource = source;
       /* The server names the system, user and managed layers define, which
          every load of Codex holds. */
       const lower = new Set([...layers, managed.file].flatMap((layer) => [...layer.serverTools.keys()]));
@@ -925,6 +958,7 @@ export async function readCodexLaunchConfig(
     const askServers = mergeServers(servers, layers);
     const managedTable = managed.source === null ? null : parsed(managed.source);
     const skipped = managedTable === null ? null : managedSkipsAsks(managedTable, askServers);
+    const reading = codexPermissionReading(keys, where, admin);
     return {
       userExporter: system.file.userExporter || user.file.userExporter || managed.file.userExporter,
       askServers,
@@ -936,8 +970,9 @@ export async function readCodexLaunchConfig(
       managedSkipsAsks: skipped === null ? null : { file: admin.managed, setting: skipped },
       retiredSetting: retiredSetting(keys, fileOf),
       invalidSetting: invalidSetting(keys, fileOf),
-      reading: codexPermissionReading(keys, where, admin),
+      reading,
       writableRoots: ownWritableRoots(keyLayers, fileOf, envHome(env, homeDir)),
+      folderProfile: folderProfileOf(keyLayers, projectSource, reading),
     };
   } catch (error) {
     if (error instanceof CodexConfigUnreadable) return null;

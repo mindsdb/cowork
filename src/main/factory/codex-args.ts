@@ -100,7 +100,7 @@ import {
   OTLP_PATH,
   TRAY_CODEX_TAB_PROMPT_MAX_BYTES,
 } from '../../shared/factory-contract';
-import { CODEX_PROFILES, type CodexSetting } from '../../shared/factory-permission';
+import { CODEX_PROFILES, type CodexOwnProfileSetting, type CodexSetting } from '../../shared/factory-permission';
 import { isRefusedCodexStartLine, LONE_SURROGATE } from '../../shared/factory-start-line';
 import type { CodexApp, CodexAskServer } from './codex-config';
 import { CODEX_SHELL_TOOL } from './codex-shell-check';
@@ -187,6 +187,10 @@ export interface CodexSessionInput {
      the session's folders, or null when `askFirst` passes no --sandbox and
      so the launch passes no folder. */
   readonly ownRoots: readonly string[] | null;
+  /* The user's own profile (CodexLaunchConfig.folderProfile) the tab starts
+     under or moves to after the go on its plan, which takes the folders in
+     place of the sandbox's list, or null. */
+  readonly folderProfile: string | null;
   /* codexAskFirstArgs() for an agent whose go recorded ask_first, as every
      new Codex go does. None for an agent an older go started without it,
      when a restore or a Resume brings it back. */
@@ -479,13 +483,13 @@ function reviewerArgs(apps: readonly CodexApp[]): string[] {
    managed file can keep its own profile, or hold the sandbox to read-only,
    in place of the one these pass (codexManagedSandbox() in
    factory-permission.ts). */
-export function codexAskFirstArgs(setting: CodexSetting | null): string[] {
+export function codexAskFirstArgs(setting: CodexSetting | CodexOwnProfileSetting | null): string[] {
   const sandbox = setting === null ? []
     : setting.kind === 'sandbox' ? [
       '--sandbox', setting.sandboxMode,
       ...(setting.sandboxMode === 'workspace-write' ? config('sandbox_workspace_write.network_access', 'false') : []),
     ]
-      : config('default_permissions', tomlString(setting.defaultPermissions));
+      : config('default_permissions', tomlString(setting.kind === 'profile' ? setting.defaultPermissions : setting.profile));
   return [...sandbox, '--ask-for-approval', 'on-request'];
 }
 
@@ -493,13 +497,15 @@ export function codexAskFirstArgs(setting: CodexSetting | null): string[] {
    with codexAskFirstArgs(setting) starts it: `/permissions` with the
    default_permissions profile that the setting names, or the one its
    sandbox maps to, its approval policy, and the user as the reviewer of its
-   asks. It ends with a space, which closes the value list Codex opens at
+   asks. The user's own profile carries the folders the launch gave it
+   (folderArgs()). It ends with a space, which closes the value list Codex opens at
    the cursor and which would take the Enter (codex-screens.json's
    permissions-line and permissions-line-space). Cowork types it into a
    Codex tab that started in its agent's ask-first setting once the user
    approves the agent's plan, before the approval's line (tray-send.ts). */
-export function codexPermissionsCommand(setting: CodexSetting): string {
-  const profile = setting.kind === 'profile' ? setting.defaultPermissions : CODEX_PROFILES[setting.sandboxMode];
+export function codexPermissionsCommand(setting: CodexSetting | CodexOwnProfileSetting): string {
+  const profile = setting.kind === 'own_profile' ? setting.profile
+    : setting.kind === 'profile' ? setting.defaultPermissions : CODEX_PROFILES[setting.sandboxMode];
   return `/permissions ${profile} --approval-policy=${setting.approvalPolicy} --reviewer=user `;
 }
 
@@ -539,11 +545,22 @@ function hooksServerArgs(accountHome: string): string[] {
    writable. A launch with no folder leaves the user's config alone. With no
    --sandbox the list passes nothing, since Codex ignores it beside
    default_permissions and forgets the saved folders, and alone it resets the
-   conversation's sandbox. */
+   conversation's sandbox.
+
+   The user's own profile takes the folders in its `workspace_roots`, for
+   this process alone: Codex adds them to the ones the profile lists, keeps
+   them out of use while the tab is read-only, and saves none with the
+   conversation. */
 function folderArgs(input: CodexSessionInput, resumes: boolean): string[] {
   const added = [...input.extraDirs, ...input.extraFolders];
   for (const dir of added) {
     if (!isAbsolute(dir) || dir.includes('\0')) throw new Error('Each added folder must be an absolute path');
+  }
+  if (input.folderProfile !== null) {
+    assertKeyParts([input.folderProfile]);
+    if (added.length === 0) return [];
+    const roots = [...new Set(added)].map((folder) => `${tomlString(folder)}=true`);
+    return config(`permissions.${input.folderProfile}.workspace_roots`, `{${roots.join(', ')}}`);
   }
   if (input.ownRoots === null || (added.length === 0 && !resumes)) return [];
   return config('sandbox_workspace_write.writable_roots', tomlArray([...new Set([...input.ownRoots, ...added])]));

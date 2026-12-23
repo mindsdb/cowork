@@ -308,6 +308,14 @@ export type CodexSetting =
   | { readonly kind: 'sandbox'; readonly sandboxMode: CodexSandboxMode; readonly approvalPolicy: 'on-request' }
   | { readonly kind: 'profile'; readonly defaultPermissions: CodexProfile; readonly approvalPolicy: 'on-request' };
 
+/* The user's own named default_permissions profile, which takes a folder list
+   where the built-in :workspace takes none (codexFolderSetting()). */
+export interface CodexOwnProfileSetting {
+  readonly kind: 'own_profile';
+  readonly profile: string;
+  readonly approvalPolicy: 'on-request';
+}
+
 export interface CodexRecommendation {
   readonly harness: 'codex_tab';
   readonly start: CodexSetting;
@@ -376,18 +384,24 @@ export function codexRecommendation(agent: PermissionAgent, reading: CodexPermis
   };
 }
 
-/* `setting` for a tab with folders past its working one. A `:workspace`
-   profile gives an agent no such folder, so it goes as the workspace-write
-   sandbox, which writes the same places and takes a folder list
-   (folderArgs() in src/main/factory/codex-args.ts). An administrator's own
-   default_permissions stays, since --sandbox would outrank it. A profile
-   that starts read-only stays too: after the go on the plan,
-   `/permissions :workspace` gives a user of default_permissions the working
-   folder alone, and the agent asks before it writes in another, until a
-   restore or a Resume starts it with this setting. */
-export function codexFolderSetting(setting: CodexSetting, reading: CodexPermissionReading): CodexSetting {
+/* `setting` for a tab with folders past its working one, at its start or
+   after the go on its plan. A `:workspace` profile gives an agent no such
+   folder. The user's own named profile does (`ownProfile`,
+   CodexLaunchConfig.folderProfile), so the agent runs under it, with its
+   network rules. With none it goes as the workspace-write sandbox, which
+   writes the same places and takes a folder list (folderArgs() in
+   src/main/factory/codex-args.ts). A running Codex can't move to that
+   sandbox: after the go, `/permissions :workspace` gives a user of a
+   built-in profile the working folder alone, and the agent asks before it
+   writes in another, until a restore or a Resume starts it with this
+   setting. An administrator's own default_permissions stays, since
+   --sandbox would outrank it, and a profile that starts read-only stays. */
+export function codexFolderSetting(
+  setting: CodexSetting, reading: CodexPermissionReading, ownProfile: string | null,
+): CodexSetting | CodexOwnProfileSetting {
   if (setting.kind !== 'profile' || setting.defaultPermissions !== CODEX_PROFILES['workspace-write']) return setting;
   if (reading.managed?.keys.includes('default_permissions')) return setting;
+  if (ownProfile !== null) return { kind: 'own_profile', profile: ownProfile, approvalPolicy: setting.approvalPolicy };
   return { kind: 'sandbox', sandboxMode: 'workspace-write', approvalPolicy: setting.approvalPolicy };
 }
 

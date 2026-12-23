@@ -19,9 +19,12 @@ export interface StopNowOptions {
   interruptPending?: boolean;
 }
 
-/* Stop and Stop now for one agent, sharing the state of the latest request. */
-export function useStopRequests(sessionId: string) {
+/* Stop and Stop now for one agent, sharing the state of the latest request.
+   `stopped` says the agent reads Stopped: an accepted request is over then,
+   so its line goes and stays gone once the agent resumes. */
+export function useStopRequests(sessionId: string, stopped = false) {
   const [state, setState] = useState<StopNowState>('ready');
+  if (stopped && state === 'accepted') setState('ready');
   async function send(request: () => Promise<boolean>) {
     setState('sending');
     try {
