@@ -647,9 +647,9 @@ button:hover > * > .code-activity-group__copy,
 .code-delivery-repository__override .code-delivery-repository__override-panel { padding-top: var(--space-1-5); display: grid; gap: var(--space-1-5); }
 .code-pr-card { padding: var(--space-2); display: grid; gap: var(--space-2); border: 1px solid var(--line); border-radius: var(--r); background: var(--bg); }
 .code-pr-card > header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
-.code-pr-card > header a { min-width: 0; padding: 0; overflow: hidden; color: var(--accent); cursor: pointer; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; font: 600 10.5px var(--font-sans); }
-.code-pr-card > header a:hover { text-decoration: underline; }
-.code-pr-card > header > span { padding: var(--space-0-5) var(--space-1-5); border-radius: 5px; background: var(--surface-2); color: var(--ink-3); font-size: 8.5px; white-space: nowrap; }
+.code-pr-card > header > .btn-link,
+.code-pr-detail-item > div > .btn-link { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.code-pr-card > header > span[data-state] { padding: var(--space-0-5) var(--space-1-5); border-radius: 5px; background: var(--surface-2); color: var(--ink-3); font-size: 8.5px; white-space: nowrap; }
 .code-pr-card > header > span[data-state="merged"] { background: var(--success-bg); color: var(--success-text); }
 .code-pr-card__title { color: var(--ink-2); font-size: var(--text-xs); }
 .code-pr-card__meta { display: flex; gap: var(--space-2); flex-wrap: wrap; color: var(--ink-4); font-size: 8.5px; }
@@ -658,14 +658,10 @@ button:hover > * > .code-activity-group__copy,
 .code-pr-card > footer { display: flex; justify-content: flex-end; gap: var(--space-1); flex-wrap: wrap; }
 .code-pr-details { border-top: 1px solid var(--line); }
 .code-pr-details .code-pr-details__list { padding-top: 0; display: grid; }
-.code-pr-detail-item { padding: 7px 1px; display: grid; gap: var(--space-1); border-top: 1px solid var(--line); }
+/* 4px at each side keeps a link's focus ring inside the Collapsible's clip box. */
+.code-pr-detail-item { padding: 7px var(--space-1); display: grid; gap: var(--space-1); border-top: 1px solid var(--line); }
 .code-pr-detail-item > div { min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
-.code-pr-detail-item > div > a,
-.code-pr-detail-item > div > span { min-width: 0; padding: 0; overflow: hidden; color: var(--ink-3); text-align: left; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; font: 580 9.5px var(--font-sans); }
-.code-pr-detail-item > div > a { cursor: pointer; }
-.code-pr-detail-item > div > a:hover { color: var(--accent); text-decoration: underline; }
-.code-pr-detail-item > div > span[aria-disabled="true"] { cursor: default; }
-.code-pr-detail-item > div > small { max-width: 48%; overflow: hidden; color: var(--ink-4); text-overflow: ellipsis; white-space: nowrap; font-size: 8.5px; }
+.code-pr-detail-item > div > small { flex: none; max-width: 48%; overflow: hidden; color: var(--ink-4); text-overflow: ellipsis; white-space: nowrap; font-size: 8.5px; }
 .code-pr-detail-item[data-state="passing"] > div > small { color: var(--ok); }
 .code-pr-detail-item[data-state="failing"] > div > small { color: var(--danger); }
 .code-pr-detail-item > p { margin: 0; overflow: hidden; color: var(--ink-4); font-size: 8.8px; line-height: 1.45; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }

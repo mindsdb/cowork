@@ -1,4 +1,5 @@
 import { test, expect, type Locator } from '@playwright/test';
+import { buttonRow } from './helpers/button-row';
 
 /* A quiet stream lets the fixture show the list read when the window opens. */
 test('shows a project watcher stop and the file and writer notices in the reader', async ({ page }) => {
@@ -60,7 +61,10 @@ test('compares an older version with the head as one change per edited paragraph
   expect(panelBox!.x).toBe(readerBox!.x);
   expect(panelBox!.y).toBe(readerBox!.y);
   await panel.getByRole('button', { name: /^Version 3/ }).click();
-  await panel.getByRole('button', { name: 'Compare with yours' }).click();
+  const compare = panel.getByRole('button', { name: 'Compare with yours' });
+  const row = await buttonRow(compare.locator('..').getByRole('button'), panel);
+  expect(row).toEqual({ answers: 2, lines: 1, heights: [28], inside: true, wrapped: [] });
+  await compare.click();
 
   const before = page.locator('.cm-merge-a');
   const after = page.locator('.cm-merge-b');
@@ -106,12 +110,14 @@ test('shows a run of the user’s saves as one entry, and its whole change in on
   await expect(panel.getByRole('listitem').locator('span > span:first-child')).toHaveText([
     'Version 9', 'Version 8', 'Version 7', 'Version 4', 'Version 3', 'Version 2', 'Version 1',
   ]);
-  /* The run that holds the head offers its diff and nothing else. */
+  /* The run that holds the head offers its diff and nothing else. An earlier
+     run offers it in its ⋯ menu. */
   await panel.getByRole('button', { name: /^Version 9/ }).click();
   await expect(panel.getByRole('button', { name: 'Show diff' })).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Compare with yours' })).toHaveCount(0);
   await panel.getByRole('button', { name: /^Version 7/ }).click();
-  await panel.getByRole('button', { name: 'Show diff' }).click();
+  await panel.getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: 'Show diff' }).click();
   await expect(page.getByRole('textbox', { name: 'Version 7 · You' })).toContainText('It drifts at night.');
   await expect(page.getByRole('textbox', { name: 'Version 4 · Build' })).not.toContainText('It drifts');
   expect(await tintedRuns(page.locator('.cm-merge-b .cm-line'))).toBe(1);

@@ -2,13 +2,13 @@
  * The controls a sign-off shows when the sidecar says what its answers lead
  * to (`handoff.then`): the primary button named for what Sign off does, such
  * as "Start build", the next stage's picks pill joined to it, Revise named
- * for the stage it runs again, and Stop here with its confirm. The ask card,
- * its row, the work item page's stage line and its Details draw them in one
- * order (HandOffActions). The row's and the line's Revise open its note in a
+ * for the stage it runs again, and Stop here with its confirm, in the ⋯
+ * menu. The ask card, its row, the work item page's stage line and its
+ * Details draw them in one order (HandOffActions). The row's and the line's Revise open its note in a
  * popover under it (RevisePopover). A list of asks shows the error row of a
  * Stop here whose work item didn't close (useStopHereFailureRows).
  */
-import { Fragment, useId, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { useId, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { Popover } from '@base-ui/react/popover';
 import { ChevronDown } from 'lucide-react';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
@@ -17,6 +17,7 @@ import type { FactoryStartPick, FlowAgent, WorkKind } from '../../../../shared/f
 import { FLEXIBLE_ULTRACODE_CLAUDE_CODE_VERSION, isOlderVersion } from '../../../../shared/factory-cli';
 import type { ActionSpec } from '../../components/ui/ActionBar';
 import Button from '../../components/ui/Button';
+import { MoreMenu, type MoreMenuItems } from '../../components/ui/MoreMenu';
 import { cn } from '../../lib/cn';
 import { Textarea } from '../../components/ui/Input';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../../components/ui/Modal';
@@ -155,16 +156,15 @@ export function NextPicksPill({ agent, pick, suggestion, onPick, disabled, befor
   </Popover.Root>;
 }
 
-/** What a sign-off's hand-off offers, where `then` names it: the way back,
- * Revise and Stop here, each where the sign-off offers it, and the way
+/** What a sign-off's hand-off offers, where `then` names it: Revise and
+ * Stop here, each where the sign-off offers it, and the way
  * forward, the primary named for what Sign off leads to, with the next
  * stage's picks pill where it starts a next agent. */
 export interface HandOff {
-  revise: ActionSpec | null;
+  revise: (ActionSpec & { label: string }) | null;
   /* Revise's note, which the row's and the line's Revise open in a popover
      (RevisePopover); null where the sign-off offers no Revise. */
   note: ReviseNote | null;
-  stopHere: ActionSpec | null;
   picks: ReactNode;
   primary: ActionSpec;
 }
@@ -184,64 +184,47 @@ export interface ReviseNote {
   onSend: () => void;
 }
 
-/** A sign-off's buttons, in the order of the hand-off board (3c), on its
- * card, its row and its Details: the way back as one quiet pair, "Revise
- * plan · Stop here", then a rule, then the way forward as one control, the
- * picks pill joined to the primary, "Claude · Opus 5.5 · High ▾ | Start
- * build ⌘↵". With no pill, where the agent's own work goes on after its
- * Sign off, the primary stands alone in its own look. Where the row can't
- * hold both, the way forward wraps to its own line at the end, and the rule
- * before it hides. The pill's words shorten with an ellipsis down to its
- * minimum, and the primary is never cut (ask-cards.css). `describedBy` names
- * the line every button points at. With `notePopover`, as on a row and the
- * stage line, Revise opens its note in a popover under it (RevisePopover);
- * the card and Details open their own note box. Nothing shows with no
- * hand-off. */
-export function HandOffActions({ handOff, ...props }: HandOffGroupProps & { handOff: HandOff | null }) {
-  return handOff ? <HandOffGroup handOff={handOff} {...props} /> : null;
-}
-
-interface HandOffGroupProps {
+interface HandOffButtonProps {
+  handOff: HandOff | null;
+  /* The line the button points at. */
   describedBy?: string;
-  className?: string;
-  notePopover?: boolean;
 }
 
-function HandOffGroup({ handOff: { revise, note, stopHere, picks, primary }, describedBy, className, notePopover = false }: HandOffGroupProps & { handOff: HandOff }) {
-  const group = useRef<HTMLDivElement>(null);
-  const [wrapped, setWrapped] = useState(false);
-  /* The way forward has wrapped when it starts below the way back. */
-  useLayoutEffect(() => {
-    const element = group.current;
-    if (!element || typeof ResizeObserver === 'undefined') return;
-    const measure = () => {
-      const back = element.querySelector('.factory-ask__way-back');
-      const ahead = element.querySelector('.factory-ask__ahead');
-      setWrapped(back !== null && ahead !== null && ahead.getBoundingClientRect().top >= back.getBoundingClientRect().bottom);
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-  /* Each keyed by its button, so a Revise that comes or goes leaves Stop
-     here's button and its focus in place. */
-  const back = [revise && { key: 'revise', action: revise }, stopHere && { key: 'stop-here', action: stopHere }]
-    .filter((button): button is { key: string; action: ActionSpec } => button !== null);
+/** A hand-off's first answer, Revise. With `notePopover`, as on a row and
+ * the stage line, it opens its note in a popover under it (RevisePopover);
+ * the card and Details open their own note box. Nothing shows where the
+ * sign-off offers no Revise. */
+export function HandOffRevise({ handOff, describedBy, notePopover = false }: HandOffButtonProps & { notePopover?: boolean }) {
+  if (!handOff?.revise) return null;
+  const { revise, note } = handOff;
+  if (notePopover && note) return <RevisePopover label={revise.label} note={note} describedBy={describedBy} />;
+  return <Button size="sm" variant="subtle" className="factory-ask__revise" disabled={revise.disabled} title={revise.label} aria-describedby={describedBy}
+    onClick={revise.onClick}><span className="truncate">{revise.label}</span></Button>;
+}
+
+/** A hand-off's second answer, the way forward as one control: the picks
+ * pill joined to the primary, "Claude · Opus 5.5 · High ▾ | Start build ⌘↵".
+ * With no pill, where the agent's own work goes on after its Sign off, the
+ * primary stands alone in its own look. */
+export function HandOffForward({ handOff, describedBy }: HandOffButtonProps) {
+  if (!handOff) return null;
+  const { picks, primary } = handOff;
   const forward = <RowButton action={primary} primary describedBy={describedBy} />;
-  return <div ref={group} className={cn('factory-ask__handoff', className)} data-wrapped={wrapped ? '' : undefined}>
-    {back.length > 0 && <span className="factory-ask__way-back">
-      {back.map(({ key, action }, index) => <Fragment key={key}>
-        {index > 0 && <span aria-hidden className="factory-ask__way-back-dot">·</span>}
-        {key === 'revise' && notePopover && note ? <RevisePopover label={action.label} note={note} describedBy={describedBy} />
-          : <Button size="sm" variant="subtle" className="min-w-0" disabled={action.disabled} aria-describedby={describedBy}
-            onClick={action.onClick}><span className="truncate">{action.label}</span></Button>}
-      </Fragment>)}
-    </span>}
-    <span className="factory-ask__ahead">
-      {back.length > 0 && <span aria-hidden className="factory-ask__handoff-rule" />}
-      {picks ? <span className="factory-ask__way-forward">{picks}{forward}</span> : forward}
-    </span>
+  return picks ? <span className="factory-ask__way-forward">{picks}{forward}</span> : forward;
+}
+
+/** A sign-off's row of buttons on its card and in its Details, in the order
+ * of the shared parts board's Button row: Revise, the way forward, then the
+ * ⋯ menu with `overflow`: Stop here, and the way to the agent. A row and the
+ * stage line draw the same two answers in AskButtons. They keep one line:
+ * the pill's words shorten with an ellipsis down to its minimum, then
+ * Revise's, and the primary is never cut (ask-cards.css). */
+export function HandOffActions({ handOff, className, overflow = [] }: { handOff: HandOff | null; className?: string; overflow?: MoreMenuItems }) {
+  if (!handOff) return null;
+  return <div className={cn('factory-ask__buttons', className)}>
+    <HandOffRevise handOff={handOff} />
+    <HandOffForward handOff={handOff} />
+    <MoreMenu side="top" items={overflow} />
   </div>;
 }
 
@@ -252,7 +235,7 @@ function HandOffGroup({ handOff: { revise, note, stopHere, picks, primary }, des
  * press outside close it, and the note stays (askDrafts). The line's other
  * buttons stay as they are meanwhile. A chord typed in the note stays in it,
  * so the row's ⌘↵ never signs off from the note. */
-function RevisePopover({ label, note, describedBy }: { label: ReactNode; note: ReviseNote; describedBy?: string }) {
+function RevisePopover({ label, note, describedBy }: { label: string; note: ReviseNote; describedBy?: string }) {
   const { t } = useTranslation('factory');
   const [open, setOpen] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -262,8 +245,8 @@ function RevisePopover({ label, note, describedBy }: { label: ReactNode; note: R
   return <>
     {open && <OutsidePressLayer onPress={() => setOpen(false)} zIndex={89} />}
     <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger render={<Button size="sm" variant="subtle" className="min-w-0 factory-ask__revise" disabled={!note.canAnswer}
-        aria-describedby={describedBy}><span className="truncate">{label}</span></Button>} />
+      <Popover.Trigger render={<Button size="sm" variant="subtle" toggle className="factory-ask__revise" disabled={!note.canAnswer}
+        title={label} aria-describedby={describedBy}><span className="truncate">{label}</span></Button>} />
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="start" sideOffset={8} collisionPadding={12} style={{ zIndex: 90 }}>
           <Popover.Popup className="factory-popup factory-ask__revise-popup" aria-label={note.label} initialFocus={field}

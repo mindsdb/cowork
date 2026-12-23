@@ -1,5 +1,7 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ClaudeTrustWaitFolder } from '../../../../shared/factory-contract';
 import type { FactoryMemoryReading } from '../../../../shared/factory-launch';
@@ -240,9 +242,16 @@ describe("the coordinator's page", () => {
     const toggle = screen.getByRole('button', { name: 'Details' });
     expect(toggle).toHaveAttribute('aria-pressed', 'true');
     expect(toggle).toHaveAttribute('title', 'Details');
+    expect(toggle).toHaveClass('btn', 'subtle', 'sm', 'icon', 'btn-toggle');
     await user.click(toggle);
     expect(screen.queryByRole('complementary', { name: 'Details' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Details' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('hides the toggle with the panel in a narrow pane, whichever stylesheet loads last', () => {
+    /* happy-dom does no layout, so the rule is locked as written: two classes beat the display that .btn sets. */
+    const css = readFileSync(resolve(process.cwd(), 'src/renderer/cowork/factory/coordinator/coordinator-page.css'), 'utf8');
+    expect(css).toMatch(/@container \(max-width: 760px\) \{[^}]*\.factory-coordinator-page \.factory-coordinator-page__toggle \{\s*display: none;/);
   });
 });
 

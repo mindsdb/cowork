@@ -6,6 +6,7 @@ import { ChevronLeft, ChevronRight, Folder, MoreHorizontal } from 'lucide-react'
 import { useTranslation } from '../../../lib/i18n';
 import { StatusDot } from '../../components/collection/StatusDot';
 import { AppHeader } from '../../components/appHeader';
+import Button from '../../components/ui/Button';
 import Menu, { type MenuItem } from '../../components/ui/Menu';
 import Kbd from '../../components/ui/Kbd';
 import { useToastManager } from '../../components/ui/Toast';
@@ -296,7 +297,7 @@ export function FactoryWorkspace({ tabs, getTabEntry, renderRoute, describeRoute
           : undefined;
     return <nav className="factory-workspace__crumb" aria-label={t('workspace.whereYouAre')}>
       {parent && <><Icon of={parent.icon} size={14} className="factory-workspace__crumb-icon" aria-hidden="true" />
-        <button type="button" className="factory-workspace__crumb-link" onClick={parent.open}>{parent.name}</button>
+        <Button variant="link" className="factory-workspace__crumb-link" onClick={parent.open}>{parent.name}</Button>
         <span className="factory-workspace__crumb-sep" aria-hidden="true">›</span></>}
       {hereIcon && <Icon of={hereIcon} size={14} aria-hidden="true"
         className={`factory-workspace__crumb-icon${route.kind === 'inbox' ? ' factory-workspace__crumb-icon--inbox' : ''}`} />}

@@ -17,6 +17,7 @@ const COWORK = 'src/renderer/cowork';
    and `use` names the component to pick instead. A copy is written as the
    import or the role it is: '@base-ui/react/menu', 'role="menu"'. */
 const UI_COMPONENTS = {
+  '@base-ui/react/button': 'Button',
   '@base-ui/react/tabs': 'Tabs',
   'role="tablist"': 'Tabs',
   '@base-ui/react/menu': 'Menu',

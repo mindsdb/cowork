@@ -8,6 +8,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import { SafeCodeExternalLink } from '../../code/SafeCodeExternalLink';
+import Button from '../../components/ui/Button';
 import { openFactoryAgentPage } from '../agent/agentPage';
 import { agentTitle } from '../agents/agentsLabels';
 import type { OpenLibraryTab } from '../library/LibraryPage';
@@ -74,9 +75,9 @@ function SourceLine({ item, agents, onOpenPage, onOpenAgent }: TodoSourceProps) 
   if (origin?.page_id) {
     const line = origin.line;
     const name = page && onOpenPage
-      ? <button type="button" className="factory-wi-prepared__source" onClick={() => onOpenPage({
+      ? <Button variant="link" onClick={() => onOpenPage({
         id: page.page_id, title: page.title, projectId: page.project_id, line: line ?? undefined,
-      }, page)}>{page.title}</button>
+      }, page)}>{page.title}</Button>
       : page?.title ?? t('todo.source.aPage');
     return slotted(line === null
       ? t('todo.source.from', { source: SOURCE_SLOT, day })
@@ -88,13 +89,13 @@ function SourceLine({ item, agents, onOpenPage, onOpenAgent }: TodoSourceProps) 
     const open = () => onOpenAgent
       ? onOpenAgent(sessionId, { terminal: false }) : openFactoryAgentPage(sessionId);
     const name = agent
-      ? <button type="button" className="factory-wi-prepared__source" onClick={open}>{agentTitle(t, agent)}</button>
+      ? <Button variant="link" onClick={open}>{agentTitle(t, agent)}</Button>
       : t('todo.source.anAgent');
     return slotted(t('todo.source.chat', { source: SOURCE_SLOT, day }), name);
   }
   if (origin?.url) {
     return slotted(t('todo.source.from', { source: SOURCE_SLOT, day }),
-      <SafeCodeExternalLink value={origin.url} className="factory-wi-prepared__source">{urlHost(origin.url)}</SafeCodeExternalLink>);
+      <SafeCodeExternalLink value={origin.url} className="btn-link">{urlHost(origin.url)}</SafeCodeExternalLink>);
   }
   return t('todo.source.key', { day });
 }

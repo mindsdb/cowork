@@ -657,7 +657,14 @@ test.describe("a Claude Code agent's own plan and question", () => {
     });
     /* Opens a frame's row's Details, with neither the pointer nor the focus on a box. */
     const details = async (frame: string, name: string) => {
-      await page.locator(`[data-state="${frame}"] .factory-ask-row`).getByRole('button', { name: /^Details / }).click();
+      const row = page.locator(`[data-state="${frame}"] .factory-ask-row`);
+      /* Details is a button beside one answer, and in ⋯ after two. */
+      const button = row.getByRole('button', { name: /^Details / });
+      if (await button.count()) await button.click();
+      else {
+        await row.getByRole('button', { name: /^More actions / }).click();
+        await page.getByRole('menuitem', { name: 'Details' }).click();
+      }
       const dialog = page.getByRole('dialog', { name });
       await expect(dialog).toBeVisible();
       await page.mouse.move(0, 0);
@@ -709,65 +716,39 @@ test.describe("a Claude Code agent's own plan and question", () => {
     }
   });
 
-  /* The hand-off board's order (3c): Revise plan · Stop here, a rule, then
-     Build's picks joined to Start build ⌘↵, then the row's Details. */
-  test('a 300px hand-off row wraps the joined control under Revise plan · Stop here, with no overlap, the pill at its minimum or wider, and Start build whole', async ({ page }) => {
-    await openAgent(page, '?case=plan-cards');
-    const row = page.locator('[data-state="17 · Narrowest: the hand-off row"] .factory-ask-row');
-    const pill = row.getByRole('button', { name: /’s picks: / });
-    await expect(pill).toContainText('Claude · Opus 5.5 · High');
-    const bounds = await box(row);
-    const names = ['Revise plan', 'Stop here', /’s picks: /, /^Start build/, 'Details'];
-    const parts: Awaited<ReturnType<typeof box>>[] = [];
-    for (const name of names) {
-      const button = row.getByRole('button', { name });
-      await expect(button).toBeVisible();
-      const part = await box(button);
-      expect.soft(part.x, String(name)).toBeGreaterThanOrEqual(bounds.x);
-      expect.soft(part.x + part.width, String(name)).toBeLessThanOrEqual(bounds.x + bounds.width);
-      expect.soft(part.y + part.height, String(name)).toBeLessThanOrEqual(bounds.y + bounds.height);
-      parts.push(part);
-    }
-    /* No two parts overlap. */
-    for (const [index, a] of parts.entries()) for (const [other, b] of parts.entries()) {
-      if (other <= index) continue;
-      const apart = a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
-      expect.soft(apart, `${String(names[index])} and ${String(names[other])}`).toBe(true);
-    }
-    const [revise, stop, picks, start] = parts;
-    /* The pair keeps one line, and the joined control takes its own line under it, at the row's end. */
-    expect(revise.y).toBeCloseTo(stop.y, 0);
-    expect(revise.x + revise.width).toBeLessThanOrEqual(stop.x);
-    expect(picks.y).toBeGreaterThanOrEqual(stop.y + stop.height);
-    expect(start.x).toBeCloseTo(picks.x + picks.width, 0);
-    expect(start.y).toBeCloseTo(picks.y, 0);
-    const handOff = await box(row.locator('.factory-ask__handoff'));
-    expect(start.x + start.width).toBeCloseTo(handOff.x + handOff.width, 0);
-    await expect(row.locator('.factory-ask__handoff-rule')).toHaveCSS('visibility', 'hidden');
-    /* The pill keeps its minimum width and cuts its words, and Start build is never cut. */
-    const minimum = parseFloat(await style(pill, 'min-width'));
-    expect(minimum).toBeGreaterThan(0);
-    expect(picks.width).toBeGreaterThanOrEqual(minimum);
-    const words = row.locator('.factory-ask__next-picks-text');
-    await expect(words).toHaveCSS('text-overflow', 'ellipsis');
-    await expect(words).toHaveCSS('white-space', 'nowrap');
-    const startButton = row.getByRole('button', { name: /^Start build/ });
-    expect(await startButton.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
-  });
-
-  test('a 680px hand-off row keeps Revise plan · Stop here, the rule and the joined control on one line', async ({ page }) => {
-    await openAgent(page, '?case=plan-cards');
-    const row = page.locator('[data-state="18 · The hand-off row"] .factory-ask-row');
-    await expect(row.getByRole('button', { name: /’s picks: / })).toContainText('Claude · Opus 5.5 · High');
-    const parts = [];
-    for (const name of ['Revise plan', 'Stop here', /’s picks: /, /^Start build/]) parts.push(await box(row.getByRole('button', { name })));
-    const [revise, stop, picks, start] = parts;
-    for (const part of parts) expect(part.y + part.height / 2).toBeCloseTo(revise.y + revise.height / 2, 0);
-    expect(revise.x + revise.width).toBeLessThanOrEqual(stop.x);
-    expect(stop.x + stop.width).toBeLessThan(picks.x);
-    expect(start.x).toBeCloseTo(picks.x + picks.width, 0);
-    await expect(row.locator('.factory-ask__handoff-rule')).toHaveCSS('visibility', 'visible');
-  });
+  /* The board's Button row: Revise plan, Build's picks joined to Start build
+     ⌘↵, then ⋯ with Stop here and Details, on one line at every width. */
+  for (const [state, whole] of [['17 · Narrowest: the hand-off row', false], ['18 · The hand-off row', true]] as const) {
+    test(`${state} keeps one line of whole buttons at one height`, async ({ page }) => {
+      await openAgent(page, '?case=plan-cards');
+      const row = page.locator(`[data-state="${state}"] .factory-ask-row`);
+      const pill = row.getByRole('button', { name: /’s picks: / });
+      await expect(pill).toContainText('Claude · Opus 5.5 · High');
+      const bounds = await box(row);
+      const parts: Awaited<ReturnType<typeof box>>[] = [];
+      for (const name of ['Revise plan', /’s picks: /, /^Start build/, /^More actions/]) {
+        const part = await box(row.getByRole('button', { name }));
+        expect.soft(part.height, String(name)).toBe(28);
+        expect.soft(part.y, String(name)).toBeCloseTo(parts[0]?.y ?? part.y, 0);
+        expect.soft(part.x + part.width, String(name)).toBeLessThanOrEqual(bounds.x + bounds.width);
+        parts.push(part);
+      }
+      const [revise, picks, start, more] = parts;
+      expect(revise.x).toBeGreaterThanOrEqual(bounds.x);
+      expect(picks.x - (revise.x + revise.width)).toBeCloseTo(6, 0);
+      expect(start.x).toBeCloseTo(picks.x + picks.width, 0);
+      expect(more.x - (start.x + start.width)).toBeCloseTo(6, 0);
+      /* The pill keeps its minimum width and cuts its words, and Start build is never cut. */
+      const minimum = parseFloat(await style(pill, 'min-width'));
+      expect(minimum).toBeGreaterThan(0);
+      expect(picks.width).toBeGreaterThanOrEqual(minimum);
+      const words = row.locator('.factory-ask__next-picks-text');
+      await expect(words).toHaveCSS('text-overflow', 'ellipsis');
+      const fits = (element: Element) => element.scrollWidth <= element.clientWidth;
+      expect(await row.getByRole('button', { name: /^Start build/ }).evaluate(fits)).toBe(true);
+      if (whole) expect(await words.evaluate(fits)).toBe(true);
+    });
+  }
 
   /* WI-A5-HandOff: Build's picks panel hangs 8px under the joined control,
      its right edge in line with Start build, at the board's 372px, and holds
@@ -1211,6 +1192,25 @@ test.describe('the shared parts in both CSS orders', () => {
     height: '22px', ...padding('0px', '8px'), ...border('var(--line-2)'), ...radius('6px'),
     'background-color': 'transparent', color: 'var(--ink-2)', ...INHERITED_FONT, 'font-size': '12px', 'white-space': 'nowrap',
   };
+
+  /* A text link: the accent, darker in light, 12.5px, with no box and no line until the pointer
+     or the keyboard is on it. */
+  const LINK: Look = {
+    ...padding('0px', '0px'), ...sides(side => `border-${side}-width`, '0px'), 'background-color': 'transparent', 'box-shadow': 'none',
+    color: 'var(--link-ink)', ...INHERITED_FONT, 'font-weight': '400', 'font-size': '12.5px',
+    'text-decoration-line': 'none', cursor: 'pointer', opacity: '1',
+  };
+  const LINK_HOVER: Look = { ...LINK, 'text-decoration-line': 'underline', 'text-underline-offset': '2px' };
+  const LINK_FOCUS: Look = { ...LINK_HOVER, ...RING };
+
+  /* A small quiet Button, with no line and no fill at rest. */
+  const QUIET: Look = {
+    display: 'flex', 'align-items': 'center', 'justify-content': 'center', height: '28px', ...border('transparent'), ...radius('6px'),
+    'background-color': 'transparent', 'box-shadow': 'none', color: 'var(--ink-3)',
+    'font-family': 'var(--font-sans)', 'font-size': '12px', 'font-weight': '500', cursor: 'pointer', opacity: '1',
+  };
+  const TOGGLE: Look = { ...QUIET, width: '28px', ...padding('0px', '0px') };
+  const TOGGLE_ON: Look = { ...TOGGLE, 'background-color': 'var(--surface-3)', color: 'var(--ink)' };
   const mix = (color: string, percent: number) => `color-mix(in srgb, ${color} ${percent}%, transparent)`;
 
   const ORDERS = [
@@ -1224,7 +1224,7 @@ test.describe('the shared parts in both CSS orders', () => {
         /* Vite names each style element after its file, in load order. */
         const files = await page.locator('style[data-vite-dev-id]').evaluateAll(styles =>
           styles.map(element => element.getAttribute('data-vite-dev-id')!.split('/').pop()));
-        for (const file of ['globals.css', 'parts.css', 'work-item-page.css']) {
+        for (const file of ['globals.css', 'parts.css', 'work-item-page.css', 'change-card.css', 'tray.css']) {
           expect(files).toContain(file);
           expect(files.indexOf('tailwind.css') > files.indexOf(file)).toBe(order.tailwindLast);
         }
@@ -1299,6 +1299,61 @@ test.describe('the shared parts in both CSS orders', () => {
           ...sides(side => `border-${side}-width`, '0px'), ...radius('9999px'), 'background-color': 'var(--surface-2)', color: 'var(--ink-2)',
           'font-family': 'var(--font-body)', 'font-size': '11px', 'font-weight': '500', 'white-space': 'nowrap',
         });
+      });
+
+      test('a text link at rest, under the pointer, on the keyboard and disabled', async ({ page }) => {
+        const links = page.getByTestId('shared-links');
+        const retry = links.getByRole('button', { name: 'Retry' });
+        const undo = links.getByRole('button', { name: 'Undo' });
+        await expectLook(retry, LINK);
+        /* #22D3EE in dark. In light, #1F9CB0 at 65% over the ink #0E0F10, which reads at 6:1 on white. */
+        const ink = channels(await style(retry, 'color')).map(Math.round);
+        expect(ink).toEqual(theme === 'dark' ? [0x22, 0xD3, 0xEE, 1] : [25, 107, 120, 1]);
+        await expectLook(undo, { ...LINK, opacity: '0.55', cursor: 'not-allowed' });
+        await retry.hover();
+        await expectLook(retry, LINK_HOVER);
+        await page.mouse.move(0, 0);
+        await expectLook(retry, LINK);
+        await retry.press('Shift');
+        await expect(retry).toBeFocused();
+        await expectLook(retry, LINK_FOCUS);
+        /* It sits in the sentence, on the one 21px line. Its smaller text on the
+           sentence's baseline adds under a pixel. */
+        expect(Math.abs((await box(links)).height - (21 + 2 * EDGE))).toBeLessThan(1);
+      });
+
+      test('a change card keeps the look of a small button and of a text link', async ({ page }) => {
+        const card = page.getByTestId('shared-card-link');
+        await expectLook(card.getByRole('button', { name: 'Dismiss' }), { height: '28px', 'font-size': '12px' });
+        const undo = card.getByRole('button', { name: 'Undo' });
+        await expectLook(undo, LINK);
+        await undo.hover();
+        await expectLook(undo, LINK_HOVER);
+        await undo.press('Shift');
+        await expectLook(undo, LINK_FOCUS);
+      });
+
+      test('an icon toggle at rest and while it is on', async ({ page }) => {
+        const toggles = page.getByTestId('shared-toggles');
+        const off = toggles.getByRole('button', { name: 'Off' });
+        await expectLook(off, TOGGLE);
+        for (const name of ['Pressed', 'Open', 'Filtered']) await expectLook(toggles.getByRole('button', { name }), TOGGLE_ON);
+        await off.hover();
+        await expectLook(off, { ...TOGGLE, 'background-color': 'var(--ghost-hover)', color: 'var(--ink)' });
+        const pressed = toggles.getByRole('button', { name: 'Pressed' });
+        await pressed.hover();
+        await expectLook(pressed, TOGGLE_ON);
+      });
+
+      test("the selection toolbar's buttons", async ({ page }) => {
+        const toolbar = page.getByTestId('shared-toolbar').getByRole('toolbar');
+        const buttons = await toolbar.getByRole('button').all();
+        expect(buttons).toHaveLength(4);
+        for (const button of buttons) await expectLook(button, { ...QUIET, ...padding('0px', '10px'), 'column-gap': '4px' });
+        await buttons[1].hover();
+        await expectLook(buttons[1], { ...QUIET, 'background-color': 'var(--ghost-hover)', color: 'var(--ink)' });
+        /* One row: 28px buttons, 4px of padding and a 1px line around them. */
+        expect((await box(toolbar)).height).toBe(28 + 2 * (4 + 1));
       });
 
       test("Cowork's gallery pills are the same box", async ({ page }) => {

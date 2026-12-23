@@ -143989,6 +143989,40 @@
       "text": "d1ed38baf4f9"
     }
   },
+  "factory:coordinator.noNote": {
+    "de": {
+      "from": "1c2d8bd7dbfd",
+      "text": "c71d704cea98"
+    },
+    "es": {
+      "from": "1c2d8bd7dbfd",
+      "text": "7a2054f7e807"
+    },
+    "fr": {
+      "from": "1c2d8bd7dbfd",
+      "text": "f0b1e9a11f73"
+    },
+    "it": {
+      "from": "1c2d8bd7dbfd",
+      "text": "2e9152dc1915"
+    },
+    "ja": {
+      "from": "1c2d8bd7dbfd",
+      "text": "a006feaaac2d"
+    },
+    "ko": {
+      "from": "1c2d8bd7dbfd",
+      "text": "de8498b99705"
+    },
+    "pt-BR": {
+      "from": "1c2d8bd7dbfd",
+      "text": "051073df9409"
+    },
+    "zh-CN": {
+      "from": "1c2d8bd7dbfd",
+      "text": "87174528a478"
+    }
+  },
   "factory:coordinator.none": {
     "de": {
       "from": "2cafd82b21cb",
@@ -172005,40 +172039,6 @@
       "text": "20eb573cdd08"
     }
   },
-  "factory:standards.clearRow": {
-    "de": {
-      "from": "c83ca98005e2",
-      "text": "f94b6c775957"
-    },
-    "es": {
-      "from": "c83ca98005e2",
-      "text": "47981454d125"
-    },
-    "fr": {
-      "from": "c83ca98005e2",
-      "text": "adc15fed9f40"
-    },
-    "it": {
-      "from": "c83ca98005e2",
-      "text": "3ecb2eb54163"
-    },
-    "ja": {
-      "from": "c83ca98005e2",
-      "text": "a584252dcf0e"
-    },
-    "ko": {
-      "from": "c83ca98005e2",
-      "text": "34375c69120e"
-    },
-    "pt-BR": {
-      "from": "c83ca98005e2",
-      "text": "10e9010739d4"
-    },
-    "zh-CN": {
-      "from": "c83ca98005e2",
-      "text": "598eef621a5e"
-    }
-  },
   "factory:standards.coding.text": {
     "de": {
       "from": "4d01d8ffa208",
@@ -173125,6 +173125,40 @@
     "zh-CN": {
       "from": "3c2adc88f4c9",
       "text": "ea5d9df7a3d3"
+    }
+  },
+  "factory:standards.moreRow": {
+    "de": {
+      "from": "f608d3348f5f",
+      "text": "e0558bf4da14"
+    },
+    "es": {
+      "from": "f608d3348f5f",
+      "text": "2dadd712a238"
+    },
+    "fr": {
+      "from": "f608d3348f5f",
+      "text": "da71ac9962c0"
+    },
+    "it": {
+      "from": "f608d3348f5f",
+      "text": "1faea0d42132"
+    },
+    "ja": {
+      "from": "f608d3348f5f",
+      "text": "85e9cc4342b3"
+    },
+    "ko": {
+      "from": "f608d3348f5f",
+      "text": "7a99e1abf579"
+    },
+    "pt-BR": {
+      "from": "f608d3348f5f",
+      "text": "a9e155b02df2"
+    },
+    "zh-CN": {
+      "from": "f608d3348f5f",
+      "text": "083833f1a1f2"
     }
   },
   "factory:standards.none": {

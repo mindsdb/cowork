@@ -1,6 +1,7 @@
 import { useId, useState, type ReactNode } from 'react';
 import { WORK_KINDS, type FactorySkillPreview, type WorkKind } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
+import Button from '../../components/ui/Button';
 import Select from '../../components/ui/Select';
 import { SkillRefusal } from '../launch/LaunchChecks';
 import { resolvedLayerBadge } from '../skills/skillLayerLabels';
@@ -47,7 +48,7 @@ export function KindSkillTree({ projectId, revision }: { projectId: string | nul
       options={WORK_KINDS.map(value => ({ value, label: factory('startBox.kindLabels.' + value) }))}
       onValueChange={next => { if (WORK_KINDS.some(value => value === next)) setKind(next as WorkKind); }} />
     {read.status === 'loading' && <p role="status">{t('view.loading')}</p>}
-    {read.status === 'failed' && <p role="alert">{t('view.loadFailed')} <button type="button" onClick={reload}>{t('view.retry')}</button></p>}
+    {read.status === 'failed' && <p role="alert">{t('view.loadFailed')} <Button variant="link" onClick={reload}>{t('view.retry')}</Button></p>}
     {read.status === 'ready' && <ul><li><code>{rootName}</code> {root && <span>{badge(root)}</span>}
       <ul>
         {read.value.map(({ agent, preview }) => {

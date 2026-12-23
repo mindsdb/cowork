@@ -9,15 +9,14 @@
 .resume-note__head { justify-content: space-between; border-bottom: 1px solid var(--line-2); }
 .resume-note__head h2, .resume-note__top h3 { margin: 0; font-size: 14px; line-height: 1.4; font-weight: 600; }
 .resume-note__head h2 { font-size: 14.5px; letter-spacing: -.012em; }
-.resume-note__close, .resume-note__edit { appearance: none; background: transparent; border: 0; font-family: inherit; cursor: pointer; }
+.resume-note__close { appearance: none; background: transparent; border: 0; font-family: inherit; cursor: pointer; }
 .resume-note__close:disabled { cursor: default; }
 .resume-note__close { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 5px; color: var(--ink-2); }
-.resume-note__close:hover, .resume-note__edit:hover { background: var(--surface-2); }
+.resume-note__close:hover { background: var(--surface-2); }
 .resume-note__body { min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .resume-note__section { padding: 14px 16px; }
 .resume-note__section + .resume-note__section, .resume-note__foot { border-top: 1px solid var(--line-2); }
 .resume-note__top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.resume-note__edit { color: var(--accent); font-size: 12px; padding: 3px 5px; border-radius: 4px; }
 .resume-note__byline { margin: 3px 0 0; color: var(--ink-3); font-size: 12px; line-height: 1.45; }
 .resume-note__changed { color: var(--warning-text); font-size: 12px; margin: 5px 0 0; }
 .resume-note__explain, .resume-note__status { margin: 8px 0 0; font-size: 13px; }

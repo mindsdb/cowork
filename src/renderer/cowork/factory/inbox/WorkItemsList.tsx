@@ -337,9 +337,9 @@ export function WorkItemsList({ inbox, notice, projectName = () => undefined, re
               requests={tabRequests} />
             {list.hidden > 0 && <p className="factory-work-hidden">
               {t('filters.hidden', { count: list.hidden })}
-              <button type="button" className="factory-work-hidden__clear" onClick={clear}>
+              <Button variant="link" className="factory-work-hidden__clear" onClick={clear}>
                 {t('filters.clear')}<Icon of={X} size={12} />
-              </button>
+              </Button>
             </p>}
           </CollectionState>
           {shown > 0 && children}

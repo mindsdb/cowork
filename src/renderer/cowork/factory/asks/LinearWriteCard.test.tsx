@@ -10,6 +10,7 @@ import { parseLinearWrite } from '../inbox/inboxModel';
 import type { AnswerAsk } from '../start/ProposalStart';
 import { type LinearWrite, type FactoryAsk } from './types';
 import { AskAnswerRefused } from './useFactoryAsks';
+import { openMore, pickMore } from './askRowsTesting';
 
 const ticket = { kind: 'ticket', team: 'ENG', priority: 1, title: 'Retry the sync', description: 'Keep retries bounded.' } as const;
 const parts = { kind: 'sub_issues', team: 'ENG', priority: 2, parent: 'ENG-12', parts: [
@@ -53,10 +54,11 @@ describe('Linear write approval', () => {
   it('shares the full draft between cards and sends the text of the clicked copy', async () => {
     const answer = vi.fn();
     render(<>{list(ticket, answer, { work_item_id: 'shared' })}{list(ticket, answer, { work_item_id: 'shared' })}</>);
-    const [agent, inbox] = screen.getAllByRole('article').map(card => within(card));
+    const [agentCard, inboxCard] = screen.getAllByRole('article');
+    const [agent, inbox] = [within(agentCard), within(inboxCard)];
     expect(agent.getByText('Team: ENG · Priority: Urgent')).toBeVisible();
     expect(inbox.getByText(ticket.description)).toBeVisible();
-    await userEvent.click(agent.getByRole('button', EDIT));
+    await pickMore('Edit the draft', agentCard);
     expect(agent.getByRole('textbox', { name: 'Title' })).toHaveFocus();
     await userEvent.clear(agent.getByRole('textbox', { name: 'Title' }));
     expect(inbox.getByRole('button', CREATE)).toBeDisabled();
@@ -204,25 +206,28 @@ describe("a Linear card's keys and buttons", () => {
       expect(answer).toHaveBeenCalledExactlyOnceWith('write', { decision: 'allow_once' });
     });
 
-  it("points every button at the line that names the agent's earlier ask while that ask holds the card", () => {
+  it("points every button at the line that names the agent's earlier ask while that ask holds the card", async () => {
     render(list(ticket, vi.fn(), { session_id: 'b1', queue_blocked: true }));
-    for (const name of ['Create the ticket', 'Edit the draft', 'Not now']) {
+    for (const name of ['Create the ticket', 'Not now']) {
       const button = screen.getByRole('button', { name });
       expect(button).toBeDisabled();
       expect(button).toHaveAccessibleDescription('Answer Build’s earlier ask first.');
     }
+    const edit = (await openMore()).getByRole('menuitem', { name: /^Edit the draft/ });
+    expect(edit).toHaveAttribute('aria-disabled', 'true');
+    /* The menu says why in the item's own words. */
+    expect(edit).toHaveTextContent('Edit the draftAnswer Build’s earlier ask first.');
   });
 
   it("goes back to the agent's draft, and sends it as the agent wrote it", async () => {
     const answer = vi.fn();
     render(list(ticket, answer));
-    expect(screen.queryByRole('button', { name: 'Use the agent’s draft' })).toBeNull();
-    await userEvent.click(screen.getByRole('button', EDIT));
+    await pickMore('Edit the draft');
     setField('Title', 'My title');
-    await userEvent.click(screen.getByRole('button', { name: 'Use the agent’s draft' }));
+    await pickMore('Use the agent’s draft');
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.getByText(ticket.title)).toBeVisible();
-    expect(screen.getByRole('button', EDIT)).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'More actions' })).toHaveFocus();
     await userEvent.click(screen.getByRole('button', CREATE));
     expect(answer).toHaveBeenCalledExactlyOnceWith('write', { decision: 'allow_once', title: ticket.title, description: ticket.description });
   });
@@ -230,7 +235,7 @@ describe("a Linear card's keys and buttons", () => {
   it('keeps the focus and the text of the field that sent the ticket, which takes no edits meanwhile', async () => {
     let fail: (cause: Error) => void = () => {};
     render(list(ticket, () => new Promise<void>((_, reject) => { fail = reject; }), { work_item_id: 'field' }));
-    await userEvent.click(screen.getByRole('button', EDIT));
+    await pickMore('Edit the draft');
     setField('Title', 'My title');
     await userEvent.keyboard('{Control>}{Enter}{/Control}');
     const title = screen.getByRole('textbox', { name: 'Title' });
@@ -262,7 +267,7 @@ describe("a ticket's edited text", () => {
       { ask_id: askId, opened_seq: openedSeq, session_id: 'kept', work_item_id: 'item-12', harness: 'codex_tab' });
     const cards = (asks: FactoryAsk[]) => <FactoryAskCards asks={asks} onAnswer={vi.fn()} onOpenTerminal={vi.fn()} layout="rows" />;
     const { rerender } = render(cards([opening('hook-1', 41, ticket)]));
-    await userEvent.click(screen.getByRole('button', EDIT));
+    await pickMore('Edit the draft');
     setField('Title', 'My title');
     setField('Description', 'Ten minutes of rewriting.');
 
@@ -291,7 +296,7 @@ describe("a ticket's edited text", () => {
     const opening = (sessionId: string, openedSeq: number) =>
       list(ticket, answer, { session_id: sessionId, work_item_id: 'sent-' + name, opened_seq: openedSeq });
     const { rerender } = render(opening('plan-1', 41));
-    await userEvent.click(screen.getByRole('button', EDIT));
+    await pickMore('Edit the draft');
     setField('Title', 'My title');
     await userEvent.click(screen.getByRole('button', { name }));
     expect(answer).toHaveBeenCalledOnce();
@@ -306,7 +311,7 @@ describe("a ticket's edited text", () => {
     ['Description', 65_536, 'Use 65,536 characters or fewer in the description.'],
   ] as const)('holds Create the ticket while the %s is over %i characters, and says so at the field', async (name, limit, words) => {
     render(list(ticket, vi.fn(), { work_item_id: 'limit-' + name }));
-    await userEvent.click(screen.getByRole('button', EDIT));
+    await pickMore('Edit the draft');
     const field = screen.getByRole('textbox', { name });
     /* Python counts this character once, and a UTF-16 length counts it twice. */
     setField(name, '\u{1D4B3}'.repeat(limit));
@@ -324,7 +329,7 @@ describe("a ticket's edited text", () => {
     [409, 'linear_changed', /This card is out of date\. Choose Not now, then ask the agent to show it again\./],
   ] as const)('stays in the form after a %i %s, whose message says what to do', async (status, reason, words) => {
     render(list(ticket, async () => { throw new AskAnswerRefused(status, null, null, reason); }, { work_item_id: reason }));
-    await userEvent.click(screen.getByRole('button', EDIT));
+    await pickMore('Edit the draft');
     setField('Description', 'Rotate the old token first.');
     await userEvent.click(screen.getByRole('button', CREATE));
     expect(await screen.findByRole('alert')).toHaveTextContent(words);

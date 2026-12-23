@@ -203,9 +203,9 @@ export function WorkItemBulkBar({ ids, onClear, titleOf, blockedTitles, todos = 
   return <div data-work-item-selection="" className="sticky bottom-1 z-10 mx-auto mt-5 flex max-w-full flex-col items-center gap-1.5 pb-1">
     {ids.length > 0 && <div role="group" aria-label={count} aria-busy={busy || undefined}
       className="flex flex-wrap items-center gap-1.5 rounded-xl border border-solid border-[var(--line-2)] bg-surface-2 py-2 ps-3.5 pe-2 shadow-lg">
-      <button type="button" disabled={busy} aria-label={t('selection.clear')} title={t('selection.clear')}
+      <Button variant="link" disabled={busy} aria-label={t('selection.clear')} title={t('selection.clear')}
         aria-keyshortcuts="Escape" onClick={onClear}
-        className="me-1 cursor-pointer rounded border-0 bg-transparent p-0 text-[13px] font-medium text-ink focus-visible:outline-accent">{count}</button>
+        className="me-1">{count}</Button>
       <Menu trigger={<Button size="sm" disabled={busy} title={t('selection.setPriority')}>{t('selection.priority')}<ChevronDown aria-hidden size={14} /></Button>}
         ariaLabel={t('selection.priority')} items={PRIORITIES.map(priority => ({
           id: String(priority),

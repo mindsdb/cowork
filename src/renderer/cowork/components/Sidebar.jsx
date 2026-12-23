@@ -2,7 +2,7 @@ import { PLATFORM_UI } from '../../lib/deployment';
 import { cn } from '../lib/cn';
 import { useEffect, useRef, useState } from 'react';
 import Ico from './Icons';
-import { Spinner, Badge, Input, Tooltip, Menu, Collapsible } from './ui';
+import { Spinner, Badge, Button, Input, Tooltip, Menu, Collapsible } from './ui';
 import { TaskMenu } from './TaskMenu';
 import { useRevealOnHover } from '../hooks/useRevealOnHover';
 import { host } from '../../platform/host';
@@ -1077,14 +1077,13 @@ export default function Sidebar({
             <div role="alert" className="px-2.5 py-3 text-xs text-ink-2">
               <div>{t('sidebar.loadFailed')}</div>
               {onRetryTasks && (
-                <button
-                  type="button"
+                <Button
+                  variant="link"
+                  className="mt-1"
                   onClick={onRetryTasks}
-                  className="mt-1 bg-transparent border-0 p-0 underline cursor-pointer text-xs"
-                  style={{ color: 'inherit' }}
                 >
                   {t('loadStatus.retry')}
-                </button>
+                </Button>
               )}
             </div>
           )}

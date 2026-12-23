@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FactoryAskCards } from './FactoryAskCards';
 import type { FactoryAsk } from './types';
+import { openMore } from './askRowsTesting';
 
 /* Every answer a card offers, by kind of ask and grant, so a change to how a
    card looks can't add or drop a way to answer it. The same table holds at
@@ -117,13 +118,23 @@ const ANSWERS = ['Allow once', 'Deny', 'Deny with a note', 'Don’t ask again fo
   'Approve plan', 'Sign off', 'Send back', 'Run again', 'Start', 'Not now', 'Open Terminal', 'Open the agent',
   'Postgres', 'MySQL', 'Approve', 'More time', 'Keep planning', 'Open the plan', 'Approve fix plan', 'Approve build plan'];
 
-/* Each offered answer, with "off" when it shows but can't be clicked. */
-function answers(ask: FactoryAsk): string[] {
+/* Each offered answer, on a button or in the ⋯ menu, with "off" when it
+   shows but can't be clicked. At most two are buttons, beside a question's
+   or a permission's choices. */
+async function answers(ask: FactoryAsk): Promise<string[]> {
   render(<FactoryAskCards asks={[ask]} workItemTitle={() => 'Add retry to the sync job'} onAnswer={vi.fn(async () => {})}
     onOpenTerminal={vi.fn()} onOpenAgent={vi.fn()} />);
-  const card = within(screen.getByRole('article'));
-  return ANSWERS.flatMap(name => card.queryAllByRole('button', { name }).map(button =>
-    (button as HTMLButtonElement).disabled ? `${name} (off)` : name));
+  const article = screen.getByRole('article');
+  const card = within(article);
+  const offered = ANSWERS.flatMap(name => card.queryAllByRole('button', { name }).map(button =>
+    ({ name, off: (button as HTMLButtonElement).disabled })));
+  if (card.queryByRole('button', { name: 'More actions' })) {
+    /* An item's label is its first line, over why it is off. */
+    for (const item of (await openMore(article)).getAllByRole('menuitem')) {
+      offered.push({ name: (item.querySelector('span > span') ?? item.firstElementChild)!.textContent!, off: item.getAttribute('aria-disabled') === 'true' });
+    }
+  }
+  return offered.sort((a, b) => ANSWERS.indexOf(a.name) - ANSWERS.indexOf(b.name)).map(({ name, off }) => off ? `${name} (off)` : name);
 }
 
 afterEach(() => { vi.restoreAllMocks(); });
@@ -173,8 +184,8 @@ describe('the answers each ask card offers', () => {
     hookPlanAccepted: [],
     coordinatorPlan: ['Approve plan', 'Open the agent', 'Keep planning'],
     coordinatorQuestion: ['Send answer (off)', 'Exponential', 'Every 30 s'],
-  }))('%s', (name, expected) => {
-    expect(answers(fixtures[name])).toEqual(expected);
+  }))('%s', async (name, expected) => {
+    expect(await answers(fixtures[name])).toEqual(expected);
   });
 });
 

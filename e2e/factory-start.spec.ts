@@ -88,14 +88,14 @@ test('a 680px Start box shows every pick whole: the project and the kind under t
   for (const part of [harness, model, effort]) {
     expect(part.y).toBeGreaterThanOrEqual(foot.y);
     expect(part.y).toBe(harness.y);
-    expect(part.height).toBe(30);
+    expect(part.height).toBe(28);
   }
   expect(runsOn.x + runsOn.width).toBeLessThanOrEqual(harness.x);
   expect(harness.x + harness.width).toBeLessThanOrEqual(model.x);
   expect(model.x + model.width).toBeLessThanOrEqual(effort.x);
   expect(effort.x + effort.width).toBeLessThanOrEqual(start.x);
   expect(Math.round(outer.x + outer.width - (start.x + start.width))).toBe(15);
-  expect(Math.round(outer.height)).toBe(157);
+  expect(Math.round(outer.height)).toBe(153);
 });
 
 /* The kind menu as C-KindMenu-K1-Scroll draws it: 340px wide, hung 6px under
@@ -290,7 +290,7 @@ test('a project name wider than the Start box wraps inside its pick', async ({ p
   const frame = await openStartBox(page, 480, name);
   await shot('start-box-long-project', page.locator('.factory-start-column'));
   await expectWholePicks(frame, name);
-  expect((await box(frame.locator('.factory-start__project .meta-pill'))).height).toBeGreaterThan(30);
+  expect((await box(frame.locator('.factory-start__project .meta-pill'))).height).toBeGreaterThan(28);
 });
 
 for (const width of [1440, 3840]) {
@@ -497,10 +497,10 @@ for (const [width, themes] of [[1080, ['light', 'dark']], [960, ['light']], [760
       const restart = row(/^Restart the coordinator from its note\?/);
       const question = row(/Which comes first/);
       await expect(permission.getByRole('button', { name: 'Allow once' })).toBeEnabled();
-      await expect(replace.getByRole('button', { name: 'Replace' })).toBeEnabled();
+      await expect(replace.getByRole('button', { name: 'Replace', exact: true })).toBeEnabled();
       await expect(replace.getByRole('button', { name: 'Keep this one' })).toBeEnabled();
       await expect(replace).toContainText('Its context filled up and was compacted.');
-      await expect(restart.getByRole('button', { name: 'Restart' })).toBeEnabled();
+      await expect(restart.getByRole('button', { name: 'Restart', exact: true })).toBeEnabled();
       await expect(restart.getByRole('button', { name: 'Leave it stopped' })).toBeEnabled();
       await expect(restart.getByText(/^Written by/)).toBeVisible();
       /* Every hover hint is the app's own, beside its words: no native title, which macOS may draw at the window's top left. */

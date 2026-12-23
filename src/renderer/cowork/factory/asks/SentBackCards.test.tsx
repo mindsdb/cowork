@@ -85,6 +85,8 @@ describe("a Send back's redo on the work item page", () => {
     const folder = card.getByText(displayFolder(FOLDER, platformHost.homeDir), { selector: 'code' });
     expect(folder.closest('p')).toHaveTextContent(
       `One of the project’s extra folders is missing, moved or can’t be read: ${displayFolder(FOLDER, platformHost.homeDir)}. Start Plan again once the folder is back.`);
+    expect(card.getByRole('button', { name: 'Open project settings' })).toHaveClass('btn', 'primary', 'sm');
+    expect(card.getByRole('button', { name: 'Edit the note' })).toHaveClass('btn', 'default', 'sm');
     await userEvent.click(card.getByRole('button', { name: 'Open project settings' }));
     expect(settings.open).toHaveBeenCalledExactlyOnceWith('p1');
     /* The red card says it once: the reopened ask's own refusal card stays away. */

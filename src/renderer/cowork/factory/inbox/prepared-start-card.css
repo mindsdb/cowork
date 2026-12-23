@@ -95,22 +95,3 @@
   line-height: 1.45;
   color: var(--ink-3);
 }
-/* The page, agent or address a to-do was captured from reads as a link
-   inside its line. */
-.factory-wi-prepared__source {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--accent);
-  font: inherit;
-  text-decoration: none;
-  cursor: pointer;
-}
-.factory-wi-prepared__source:hover {
-  text-decoration: underline;
-}
-.factory-wi-prepared__source:focus-visible {
-  border-radius: 3px;
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}

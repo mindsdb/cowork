@@ -221,8 +221,9 @@ export default function UpdatesSection({
                     <strong>{osCappedNotice.title}.</strong> {osCappedNotice.body}
                   </Alert>
                 )}
-                <button
-                  type="button"
+                <Button
+                  variant="link"
+                  className="self-start"
                   onClick={() => {
                     setShowVersionDetails((v) => !v);
                     // Hiding the panel unmounts the Copy button below — treat
@@ -230,10 +231,9 @@ export default function UpdatesSection({
                     // copy" isn't waiting the next time details are reopened.
                     setVersionCopyState('idle');
                   }}
-                  className="self-start bg-transparent border-none p-0 cursor-pointer text-accent text-sm"
                 >
                   {showVersionDetails ? t('updates.currentVersion.hideDetails') : t('updates.currentVersion.showDetails')}
-                </button>
+                </Button>
                 {showVersionDetails && (
                   <div className="flex flex-col gap-1 font-[family-name:var(--font-mono)] text-sm py-2 px-2.5 border border-solid border-line rounded-lg bg-surface-glass">
                     {rows.map(([k, v]) => (
