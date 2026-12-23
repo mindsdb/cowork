@@ -73,6 +73,8 @@ const loadHtmlPreview = vi.hoisted(() => vi.fn(async () => ({ kind: 'static', do
 vi.mock('./htmlPreviewSource', async (importOriginal) => ({ ...(await importOriginal()), loadHtmlPreview }));
 
 import { ArtifactViewer } from './ArtifactViewer';
+import { HtmlPreviewError } from './htmlPreviewSource';
+import { host } from '../../../platform/host';
 import { viewerSession } from './viewerSession';
 import { previewArtifact } from '../../api';
 import { loadArtifactSource, renameArtifact } from '../../lib/artifactWorkspaceApi';
@@ -134,6 +136,17 @@ describe('ArtifactViewer after the split', () => {
     expect(await screen.findByRole('dialog', { name: 'Discard changes?' })).toBeInTheDocument();
     expect(editor()).toHaveValue(EDITED_TEXT);
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('opens a running app in the browser when its preview fails', async () => {
+    loadHtmlPreview.mockRejectedValueOnce(new HtmlPreviewError('Preview proxy unavailable', { stage: 'mount', port: 5000 }));
+    const app = { title: 'App', ext: '.html', type: 'fullstack-stateless-app', path: '/p/app/static/index.html' };
+    render(<ArtifactViewer open artifact={app} onClose={vi.fn()} />);
+
+    expect(await screen.findByText('Preview proxy unavailable')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Open' }));
+
+    expect(host.openExternal).toHaveBeenCalledWith('http://127.0.0.1:5000');
   });
 
   it('keeps one mount while an id-less artifact changes', async () => {

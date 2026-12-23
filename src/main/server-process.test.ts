@@ -2632,8 +2632,8 @@ describe('the security settings in the sidecar launch environment', () => {
     }
   });
 
-  it('lets the server pick the preview port when the preferred one is the API port', () => {
-    expect(preferredPreviewPort(bandPort('|preview'))).toBe(0);
+  it('takes the next preview port when the preferred one is the API port', () => {
+    expect(preferredPreviewPort(bandPort('|preview'))).toBe(bandPort('|preview') + 1);
     expect(preferredPreviewPort(PORT)).toBe(bandPort('|preview'));
   });
 

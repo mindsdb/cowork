@@ -1194,6 +1194,7 @@ export function ArtifactPane({
         if (e?.stage === 'draft-link' && await withdrawDraftLinks(e.cause)) return;
         if (cancelled) return;
         setDraftNote(null);
+        if (e?.port != null) setBackendPort(e.port);
         if (e?.stage === 'published' && e.reason) setPublishedFailure({ reason: e.reason, message: e.message });
         setErr(e?.message || t('viewer.loadFailed'));
       })

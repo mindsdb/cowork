@@ -171,14 +171,6 @@ describe('a registered artifact frame', () => {
     expect(lets(snapshot, 'GET', '/api/v1/artifacts/preview-asset/t2/a.png')).toBe(false);
   });
 
-  it('sends anything to its own proxy prefix only', () => {
-    const { access, mount } = setup();
-    const app = access.accessFor(mount(`${SERVER}/api/v1/artifacts/proxy/p1/`), MAIN_ID);
-    expect(lets(app, 'POST', '/api/v1/artifacts/proxy/p1/api/items')).toBe(true);
-    expect(lets(app, 'DELETE', '/api/v1/artifacts/proxy/p1/api/items/3')).toBe(true);
-    expect(lets(app, 'GET', '/api/v1/artifacts/proxy/p2/')).toBe(false);
-  });
-
   it('passes its access to every frame inside it', () => {
     const { access, mount, create } = setup();
     const inner = create(create(mount(DRAFT)));
@@ -226,6 +218,7 @@ describe('registration', () => {
 
   it.each([
     ['a URL that names no artifact route', `${SERVER}/api/v1/conversations`],
+    ["a fullstack app's proxy route", `${SERVER}/api/v1/artifacts/proxy/p1/`],
     ['a published app', 'https://apps.example.com/_t/credential/'],
     ['a draft URL with an escaped slash', `${SERVER}/api/v1/artifacts/drafts/local%2Fa1/x/index.html`],
     ['a draft URL with no artifact', `${SERVER}/api/v1/artifacts/drafts/local/`],
