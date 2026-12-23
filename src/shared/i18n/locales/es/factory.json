@@ -208,9 +208,7 @@
     },
     "approvedPickUnavailable": "Las opciones aprobadas no están disponibles con el modelo o el entorno de ejecución actual.",
     "prefillUnavailable": "No se pudo cargar la selección inicial.",
-    "newDraft": "Iniciar otro elemento de trabajo",
-    "proposalChanged": "La solicitud de inicio ha cambiado. Revisa las opciones y vuelve a pulsar Iniciar.",
-    "title": "Iniciar trabajo",
+    "title": "Nuevo elemento de trabajo",
     "description": "Describe el trabajo o pega un enlace a una incidencia de Linear o GitHub",
     "placeholder": "Arreglar la prueba de inicio de sesión inestable",
     "kind": "Tipo de trabajo",
@@ -220,8 +218,8 @@
     "noKindLead": "Si no eliges un tipo, Planificación propone uno al entregar el trabajo, y puedes cambiarlo en la página del elemento de trabajo.",
     "noKindShort": "Planificación propone uno",
     "offReasons": {
-      "project": "Elige un proyecto para empezar.",
-      "text": "Describe el trabajo para empezar."
+      "project": "Elige un proyecto para crear el elemento de trabajo.",
+      "text": "Describe el trabajo para crearlo."
     },
     "model": "Modelo",
     "effort": "Esfuerzo",
@@ -237,11 +235,14 @@
     "projectReadFailedBody": "Iniciar seguirá desactivado hasta que Cowork pueda leerlos.",
     "preparing": "Preparando",
     "start": "Iniciar",
+    "create": "Crear",
     "runsOn": "Se ejecuta con",
     "retry": "Reintentar",
-    "createFailed": "No se pudo iniciar este elemento de trabajo. Inténtalo de nuevo.",
-    "signedOut": "Inicia sesión en Cowork para empezar a trabajar.",
+    "newDraft": "Escribir otro elemento de trabajo",
+    "createFailed": "No se pudo crear este elemento de trabajo. Inténtalo de nuevo.",
+    "signedOut": "Inicia sesión en Cowork para crear un elemento de trabajo.",
     "answerFailed": "No se pudo iniciar este agente. Inténtalo de nuevo.",
+    "proposalChanged": "La solicitud de inicio ha cambiado. Revisa las opciones y vuelve a pulsar Iniciar.",
     "kindLabels": {
       "feature": "Funcionalidad",
       "small_fix": "Corrección menor",
@@ -260,14 +261,14 @@
     "errors": {
       "projectUnavailable": "Elige un proyecto disponible y vuelve a intentarlo.",
       "signIn": "Inicia sesión en Cowork y vuelve a intentarlo.",
-      "reopen": "Vuelve a abrir la opción de iniciar trabajo en la ventana de Cowork e inténtalo de nuevo.",
+      "reopen": "Vuelve a abrir «Nuevo elemento de trabajo» en la ventana de Cowork e inténtalo de nuevo.",
       "invalidInput": "Revisa la descripción y la configuración de los repositorios del proyecto y vuelve a intentarlo.",
       "existingItem": "Esta solicitud ya pertenece a un elemento de trabajo. Ábrelo desde la bandeja de entrada.",
-      "updatePageNotFound": "Esta página ya no está en la biblioteca. Quita su dirección para iniciar sin ella.",
-      "updatePageNotInText": "La dirección de la página ya no está en el texto, así que el agente se iniciaría sin ella. Vuelve a añadirla y haz clic en Iniciar.",
+      "updatePageNotFound": "Esta página ya no está en la biblioteca. Quita su dirección para crear el elemento de trabajo sin ella.",
+      "updatePageNotInText": "La dirección de la página ya no está en el texto, así que el agente se iniciaría sin ella. Vuelve a añadirla y haz clic en Crear.",
       "notADraftTodo": "Este pendiente ya se inició o se cerró.",
       "todoGone": "Este pendiente ya no existe.",
-      "modeChanged": "El modo del proyecto cambió después de que este cuadro lo mostrara, así que no se inició nada. Revisa el modo y haz clic en Iniciar."
+      "modeChanged": "El modo del proyecto cambió después de que este cuadro lo mostrara, así que no se creó nada. Revisa el modo y haz clic en Crear."
     },
     "prFixRefusals": {
       "pr_link_missing": "Pega un enlace a tu PR para usar Corregir mi PR.",
@@ -285,23 +286,11 @@
       "invalid_argument": "No se puede guardar la nota de este pendiente: la biblioteca rechazó el texto."
     },
     "todo": {
-      "starts": "Inicia el pendiente: {title}",
-      "drop": "Iniciar sin este pendiente",
-      "open": "Abrirlo",
-      "noteUnreadable": "No se pudo leer la nota de este pendiente. Inténtalo de nuevo."
+      "noteUnreadable": "No se pudo leer la nota de este pendiente. Inténtalo de nuevo.",
+      "modeChanged": "El modo de este pendiente cambió después de que la página lo mostrara, así que no se inició nada. Revisa el modo y haz clic en Iniciar."
     },
     "editInSkills": "Editar en Habilidades",
     "forThisProject": "para este proyecto",
-    "coordinator": {
-      "starts": "Iniciar también inicia el coordinador de {project}.",
-      "resumes": "Iniciar también reanuda el coordinador de {project}.",
-      "missed": "El coordinador de {project} no se inició.",
-      "openPage": "Abre su página para iniciarlo.",
-      "changed": "El coordinador de {project} ha cambiado. Revisa la descripción emergente de Iniciar y haz clic en Iniciar.",
-      "unprepared": "El coordinador de {project} no recibió el trabajo nuevo. Aún puedes iniciar Planificación.",
-      "prepares": "El coordinador de {project} prepara el trabajo nuevo antes de que empiece Planificación.",
-      "suggests": "El coordinador de {project} sugiere esta selección."
-    },
     "mode": {
       "menu": "Modo de este elemento de trabajo",
       "pill": "Modo: {mode}",
@@ -310,13 +299,14 @@
         "manual": "Te espera en cada solicitud.",
         "auto": "El modo auto de Claude Code decide las solicitudes que puede. Linear, GitHub y push siguen esperándote."
       }
-    }
+    },
+    "cloneBodyNamed": "{agent} trabaja en una copia local, y este Mac aún no tiene ninguna de: {repositories}. Iniciar seguirá desactivado hasta que la tenga."
   },
   "trySample": {
     "title": "Pruébalo con un ejemplo",
-    "body": "Clona el repositorio público mindsdb/factory-sample en {folder}, crea un proyecto de ejemplo con él y rellena el cuadro Start con una corrección pequeña. Si tienes una sola cuenta de GitHub en github.com, el proyecto de ejemplo también la recibe. No empieza nada hasta que hagas clic en Start.",
+    "body": "Clona el repositorio público mindsdb/factory-sample en {folder}, crea un proyecto de ejemplo con él y rellena este cuadro con una corrección pequeña. Si tienes una sola cuenta de GitHub en github.com, el proyecto de ejemplo también la recibe. No se crea nada hasta que hagas clic en Crear.",
     "cloning": "Clonando mindsdb/factory-sample en {folder}…",
-    "ready": "El ejemplo está en {folder} y el cuadro Start tiene una corrección pequeña en su proyecto. Haz clic en Start cuando quieras.",
+    "ready": "El ejemplo está en {folder} y este cuadro tiene una corrección pequeña en su proyecto. Haz clic en Crear cuando quieras.",
     "account": "Cowork añadió tu cuenta de GitHub {account} al proyecto de ejemplo, así que sus agentes y tareas acceden a GitHub con ella. Puedes cambiar la cuenta en Configuración del proyecto.",
     "failed": "No se pudo preparar el ejemplo. No se creó ningún proyecto.",
     "button": "Probar",
@@ -1412,7 +1402,7 @@
     "layoutUnavailable": "No se pudo leer o guardar la disposición del espacio de trabajo.",
     "shortcuts": "Bandeja de entrada {inbox} · Agentes {agents} · Biblioteca {library} · Ocultar la barra lateral {sidebar}",
     "label": "Factory",
-    "startWork": "Iniciar trabajo",
+    "new": "Nuevo",
     "agents": "Agentes",
     "coordinator": "Coordinación",
     "rowNotOnBuild": "{label}: aún no está en esta versión",
@@ -1425,8 +1415,6 @@
     "backTo": "Volver a",
     "history": "Historial",
     "whereYouAre": "Dónde estás",
-    "welcome": "Bienvenida",
-    "welcomeTitle": "Empieza tu primer elemento de trabajo",
     "tabs": "Pestañas",
     "closeTab": "Cerrar {title}",
     "moreTabs": "{count} más",
@@ -1964,7 +1952,7 @@
     "for": "Para",
     "allProjects": "todos tus proyectos",
     "editSkills": "Editar en Habilidades",
-    "intro": "Cada tipo es una habilidad. Su fila define las opciones de Planificación con los mismos menús que el cuadro de inicio, y el modo en que comienza un nuevo elemento de trabajo, salvo que el cuadro de inicio del proyecto haya guardado una elección de modo.",
+    "intro": "Cada tipo es una habilidad. Su fila define las opciones de Planificación con los mismos menús que Nuevo elemento de trabajo, y el modo en que comienza un nuevo elemento de trabajo, salvo que Nuevo elemento de trabajo haya guardado una elección de modo para el proyecto.",
     "projectPriority": "La fila de este proyecto tiene prioridad sobre tu fila para todos los proyectos.",
     "enginePriority": "Esta fila tiene prioridad sobre la configuración predeterminada del modo Código del proyecto.",
     "kind": "Tipo",
@@ -2164,7 +2152,7 @@
     "titleField": "Título del pendiente",
     "placeholder": "¿Qué hay que hacer?",
     "escHint": "Esc guarda lo que escribiste para la próxima vez",
-    "startWork": "Iniciar trabajo",
+    "addAndOpen": "Añadir y abrir",
     "add": "Añadir",
     "priority": "Prioridad",
     "due": "Vence",

@@ -23,7 +23,7 @@ import { PLATFORM_UI } from '../../lib/deployment';
  * disable while a switch is in flight and a refusal gets a written response.
  */
 
-import { useState } from 'react';
+import { useImperativeHandle, useState } from 'react';
 import {
   ArrowUpRight,
   BookOpen,
@@ -32,7 +32,6 @@ import {
   CircleHelp,
   CreditCard,
   Download,
-  EllipsisVertical,
   KeyRound,
   Languages,
   LogOut,
@@ -134,7 +133,7 @@ function PlanStatus({ upgrade, placement = null, className = '' }) {
   const { t } = useTranslation('shell');
   if (!upgrade.eligible || !upgrade.plan?.tier) return null;
   return (
-    <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-ink-3 ${className}`}>
+    <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-3 ${className}`}>
       <span>{t('userMenu.plan', { tier: upgrade.plan.tier })}</span>
       {placement && upgrade.tier && (
         <button
@@ -157,19 +156,23 @@ function PlanStatus({ upgrade, placement = null, className = '' }) {
    placement, so the upgrade series stays one line across the move. */
 export function SidebarPlanStatus() {
   const upgrade = useUpgradeOffer();
-  return <PlanStatus upgrade={upgrade} placement="account_row" className="justify-end pl-2 pr-[18px] pt-1" />;
+  return <PlanStatus upgrade={upgrade} placement="account_row" className="justify-end pl-2 pr-5 pt-1" />;
 }
 
 // `compact`: the avatar alone, for the collapsed sidebar's icon rail
 // (ENG-4923); the menu then opens to the right of it.
 // `onOpenAppearance` opens Display settings (theme and style) from the menu.
-export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = false }) {
+// `buttonRef` exposes the account button, for a caller that needs to return
+// focus to it.
+export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = false, buttonRef = null }) {
   const { t } = useTranslation('shell');
   const upgrade = useUpgradeOffer();
   const language = useLanguagePicker();
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [triggerEl, setTriggerEl] = useState(null);
+  // Hands the caller whichever trigger is mounted (row or compact avatar).
+  useImperativeHandle(buttonRef, () => triggerEl, [triggerEl]);
   const { loggingOut, waitNote, logout } = useLogout();
   const { orgs, activeOrg, switching, switchOrg } = useMindsOrgs(user);
   // Observe the source organization before landing can record a new intent.
@@ -303,11 +306,11 @@ export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = fal
         <div className="flex items-center gap-2.5 min-w-0 py-1">
           <Avatar key={user.picture || 'initials'} user={user} size={32} />
           <div className="min-w-0">
-            <div className="text-[13px] font-semibold text-ink truncate" title={displayName}>
+            <div className="text-13 font-semibold text-ink truncate" title={displayName}>
               {displayName}
             </div>
             {user.email && user.email !== displayName && (
-              <div className="text-[12px] text-ink-3 truncate" title={user.email}>{user.email}</div>
+              <div className="text-sm text-ink-3 truncate" title={user.email}>{user.email}</div>
             )}
             {/* The folded rail shows the avatar alone, so the plan lives here. */}
             {compact && <PlanStatus upgrade={upgrade} className="mt-1" />}
@@ -398,7 +401,7 @@ export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = fal
           initials fallback after the account picture changes. */}
       <Avatar key={user.picture || 'initials'} user={user} />
       <span className="min-w-0 flex-1 flex items-baseline gap-1.5 whitespace-nowrap">
-        <span className="min-w-0 truncate text-[13px] font-medium text-ink">{displayName}</span>
+        <span className="min-w-0 truncate text-13 font-medium text-ink">{displayName}</span>
         {activeOrgName && (
           <>
             <span aria-hidden="true" className="text-ink-4">·</span>
@@ -409,12 +412,9 @@ export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = fal
                 <OrgIcon iconUrl={iconFor(activeOrg)} label={activeOrgName} size={14} fallback={false} />
               </span>
             )}
-            <span className="min-w-0 truncate text-[13px] text-ink-3">{activeOrgName}</span>
+            <span className="min-w-0 truncate text-13 text-ink-3">{activeOrgName}</span>
           </>
         )}
-      </span>
-      <span className="inline-flex shrink-0 text-ink-3">
-        <Icon of={EllipsisVertical} size={16} />
       </span>
     </button>
   );

@@ -19,7 +19,7 @@
     "for": "대상",
     "allProjects": "내 모든 프로젝트",
     "editSkills": "스킬에서 편집",
-    "intro": "각 작업 유형은 하나의 스킬입니다. 각 행에서 시작 상자와 같은 메뉴로 ‘기획’에 사용할 설정과 새 작업 항목의 시작 모드를 선택합니다. 단, 프로젝트의 시작 상자에서 선택한 모드가 유지되어 있으면 그 모드가 우선합니다.",
+    "intro": "각 작업 유형은 하나의 스킬입니다. 각 행에서 ‘새 작업 항목’과 같은 메뉴로 ‘기획’에 사용할 설정과 새 작업 항목의 시작 모드를 선택합니다. 단, ‘새 작업 항목’에서 선택한 모드가 프로젝트에 유지되어 있으면 그 모드가 우선합니다.",
     "projectPriority": "이 프로젝트에 설정한 행이 모든 프로젝트에 적용되는 내 행보다 우선합니다.",
     "enginePriority": "이 행이 프로젝트의 코드 모드 기본값보다 우선합니다.",
     "kind": "유형",
@@ -262,8 +262,6 @@
     "suggestedTip": "추천. {tip}",
     "selectedSuggested": "선택됨: {level} · 추천",
     "selectedSuggestedTip": "선택됨: {level} · 추천. {tip}",
-    "editInSkills": "스킬에서 편집",
-    "forThisProject": "이 프로젝트용",
     "prefillSource": {
       "kind_of_work_table": "이 작업 유형의 기본값",
       "project_default": "이 프로젝트의 코드 설정 기본값",
@@ -274,9 +272,7 @@
     },
     "approvedPickUnavailable": "현재 모델 또는 실행 환경에서는 승인한 설정을 사용할 수 없습니다.",
     "prefillUnavailable": "시작 설정을 불러오지 못했습니다.",
-    "newDraft": "다른 작업 항목 시작",
-    "proposalChanged": "시작 요청이 변경되었습니다. 선택한 내용을 확인한 후 시작을 다시 클릭하세요.",
-    "title": "작업 시작",
+    "title": "새 작업 항목",
     "description": "작업을 설명하거나 Linear 또는 GitHub 이슈 링크를 붙여넣으세요",
     "placeholder": "불안정한 로그인 테스트 수정",
     "kind": "작업 유형",
@@ -286,8 +282,8 @@
     "noKindLead": "유형을 선택하지 않으면 ‘기획’이 인계할 때 유형을 제안하며, 작업 항목 페이지에서 변경할 수 있습니다.",
     "noKindShort": "‘기획’이 제안합니다",
     "offReasons": {
-      "project": "시작하려면 프로젝트를 선택하세요.",
-      "text": "시작하려면 작업을 설명하세요."
+      "project": "작업 항목을 만들려면 프로젝트를 선택하세요.",
+      "text": "작업 항목을 만들려면 작업을 설명하세요."
     },
     "model": "모델",
     "effort": "추론 강도",
@@ -303,11 +299,14 @@
     "projectReadFailedBody": "Cowork가 저장소를 읽을 때까지 시작이 꺼져 있습니다.",
     "preparing": "준비 중",
     "start": "시작",
+    "create": "만들기",
     "runsOn": "실행 환경",
     "retry": "다시 시도",
-    "createFailed": "이 작업 항목을 시작할 수 없습니다. 다시 시도하세요.",
-    "signedOut": "작업을 시작하려면 Cowork에 로그인하세요.",
+    "newDraft": "다른 작업 항목 작성",
+    "createFailed": "이 작업 항목을 만들 수 없습니다. 다시 시도하세요.",
+    "signedOut": "작업 항목을 만들려면 Cowork에 로그인하세요.",
     "answerFailed": "이 에이전트를 시작할 수 없습니다. 다시 시도하세요.",
+    "proposalChanged": "시작 요청이 변경되었습니다. 선택한 내용을 확인한 후 시작을 다시 클릭하세요.",
     "kindLabels": {
       "feature": "기능",
       "small_fix": "간단한 수정",
@@ -326,14 +325,14 @@
     "errors": {
       "projectUnavailable": "사용 가능한 프로젝트를 선택하고 다시 시도하세요.",
       "signIn": "Cowork에 로그인한 후 다시 시도하세요.",
-      "reopen": "Cowork 창에서 작업 시작 화면을 다시 열고 시도하세요.",
+      "reopen": "Cowork 창에서 ‘새 작업 항목’을 다시 열고 시도하세요.",
       "invalidInput": "설명과 프로젝트의 저장소 설정을 확인한 후 다시 시도하세요.",
       "existingItem": "이 요청에 해당하는 작업 항목이 이미 있습니다. 받은 편지함에서 여세요.",
-      "updatePageNotFound": "이 페이지는 더 이상 라이브러리에 없습니다. 페이지 없이 시작하려면 페이지 주소를 삭제하세요.",
-      "updatePageNotInText": "페이지 주소가 더 이상 텍스트에 없어 에이전트가 페이지 없이 시작됩니다. 주소를 다시 넣은 다음 시작을 클릭하세요.",
+      "updatePageNotFound": "이 페이지는 더 이상 라이브러리에 없습니다. 페이지 없이 작업 항목을 만들려면 페이지 주소를 삭제하세요.",
+      "updatePageNotInText": "페이지 주소가 더 이상 텍스트에 없어 에이전트가 페이지 없이 시작됩니다. 주소를 다시 넣은 다음 만들기를 클릭하세요.",
       "notADraftTodo": "이 할 일은 이미 시작되었거나 닫혔습니다.",
       "todoGone": "이 할 일은 더 이상 없습니다.",
-      "modeChanged": "이 상자에 표시된 뒤 프로젝트의 모드가 바뀌어 아무것도 시작하지 않았습니다. 모드를 확인한 후 시작을 클릭하세요."
+      "modeChanged": "이 상자에 표시된 뒤 프로젝트의 모드가 바뀌어 아무것도 만들지 않았습니다. 모드를 확인한 후 만들기를 클릭하세요."
     },
     "prFixRefusals": {
       "pr_link_missing": "내 PR 수정을 사용하려면 내 PR의 링크를 붙여 넣으세요.",
@@ -351,21 +350,11 @@
       "invalid_argument": "이 할 일의 메모를 저장할 수 없습니다. 라이브러리가 텍스트를 거부했습니다."
     },
     "todo": {
-      "starts": "할 일 시작: {title}",
-      "drop": "이 할 일 없이 시작",
-      "open": "열기",
-      "noteUnreadable": "이 할 일의 메모를 읽을 수 없습니다. 다시 시도하세요."
+      "noteUnreadable": "이 할 일의 메모를 읽을 수 없습니다. 다시 시도하세요.",
+      "modeChanged": "페이지에 표시된 뒤 이 할 일의 모드가 바뀌어 아무것도 시작하지 않았습니다. 모드를 확인한 후 시작을 클릭하세요."
     },
-    "coordinator": {
-      "starts": "시작을 누르면 {project}의 코디네이터도 시작됩니다.",
-      "resumes": "시작을 누르면 {project}의 코디네이터도 다시 시작됩니다.",
-      "missed": "{project}의 코디네이터가 시작되지 않았습니다.",
-      "openPage": "페이지를 열어 시작하세요.",
-      "changed": "{project}의 코디네이터 상태가 바뀌었습니다. 시작의 도구 설명을 확인한 후 시작을 클릭하세요.",
-      "unprepared": "{project}의 코디네이터에게 새 작업을 전달하지 못했습니다. ‘기획’은 그대로 시작할 수 있습니다.",
-      "prepares": "{project}의 코디네이터가 ‘기획’이 시작되기 전에 새 작업을 준비합니다.",
-      "suggests": "{project}의 코디네이터가 이 선택을 제안합니다."
-    },
+    "editInSkills": "스킬에서 편집",
+    "forThisProject": "이 프로젝트용",
     "mode": {
       "menu": "이 작업 항목의 모드",
       "pill": "모드: {mode}",
@@ -374,13 +363,14 @@
         "manual": "요청마다 내 응답을 기다립니다.",
         "auto": "Claude Code의 auto 모드가 결정할 수 있는 요청을 결정합니다. Linear, GitHub, push는 계속 내 응답을 기다립니다."
       }
-    }
+    },
+    "cloneBodyNamed": "{agent}은(는) 로컬 사본에서 작업하는데, 다음 저장소가 아직 이 Mac에 없습니다: {repositories}. 복제할 때까지 시작이 꺼져 있습니다."
   },
   "trySample": {
     "title": "샘플로 체험하기",
-    "body": "공개 저장소 mindsdb/factory-sample을 {folder}에 클론하고, 그 위에 샘플 프로젝트를 만든 뒤 Start 상자에 작은 수정 작업을 채웁니다. github.com의 GitHub 계정이 하나뿐이면 그 계정도 샘플 프로젝트에 추가합니다. Start를 클릭하기 전에는 아무것도 시작되지 않습니다.",
+    "body": "공개 저장소 mindsdb/factory-sample을 {folder}에 클론하고, 그 위에 샘플 프로젝트를 만든 뒤 이 상자에 작은 수정 작업을 채웁니다. github.com의 GitHub 계정이 하나뿐이면 그 계정도 샘플 프로젝트에 추가합니다. 만들기를 클릭하기 전에는 아무것도 만들어지지 않습니다.",
     "cloning": "mindsdb/factory-sample을 {folder}에 클론하는 중…",
-    "ready": "샘플이 {folder}에 있고, Start 상자에 해당 프로젝트의 작은 수정 작업이 들어 있습니다. 준비되면 Start를 클릭하세요.",
+    "ready": "샘플이 {folder}에 있고, 이 상자에 해당 프로젝트의 작은 수정 작업이 들어 있습니다. 준비되면 만들기를 클릭하세요.",
     "account": "Cowork가 샘플 프로젝트에 GitHub 계정 {account}을(를) 추가했습니다. 프로젝트의 에이전트와 작업은 이 계정으로 GitHub에 접근합니다. 계정은 프로젝트 설정에서 변경할 수 있습니다.",
     "failed": "샘플을 준비하지 못했습니다. 프로젝트는 만들어지지 않았습니다.",
     "button": "체험하기",
@@ -1476,7 +1466,7 @@
     "layoutUnavailable": "작업공간 레이아웃을 읽거나 저장할 수 없습니다.",
     "shortcuts": "받은편지함 {inbox} · 에이전트 {agents} · 라이브러리 {library} · 사이드바 숨기기 {sidebar}",
     "label": "Factory",
-    "startWork": "작업 시작",
+    "new": "새로 만들기",
     "agents": "에이전트",
     "coordinator": "코디네이터",
     "rowNotOnBuild": "{label}: 이 빌드에서는 아직 사용할 수 없습니다",
@@ -1489,8 +1479,6 @@
     "backTo": "돌아갈 위치",
     "history": "기록",
     "whereYouAre": "현재 위치",
-    "welcome": "환영합니다",
-    "welcomeTitle": "첫 작업 항목을 시작하세요",
     "tabs": "탭",
     "closeTab": "{title} 닫기",
     "moreTabs": "{count}개 더 보기",
@@ -2164,7 +2152,7 @@
     "titleField": "할 일 제목",
     "placeholder": "무엇을 해야 하나요?",
     "escHint": "Esc를 누르면 입력한 내용이 다음을 위해 남습니다",
-    "startWork": "작업 시작",
+    "addAndOpen": "추가하고 열기",
     "add": "추가",
     "priority": "우선순위",
     "due": "기한",

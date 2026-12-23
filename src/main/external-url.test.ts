@@ -65,7 +65,7 @@ describe('isSelfReload', () => {
     // while being silently broken in packaged builds only.
     const source = fs.readFileSync(path.join(__dirname, 'app.ts'), 'utf-8');
     expect(source).toMatch(/isSelfReload\(url,\s*mainWindow\?\.webContents\.getURL\(\)\)/);
-    const guard = source.slice(source.indexOf("on('will-navigate'"));
+    const guard = source.slice(source.indexOf("mainWindow.webContents.on('will-navigate'"));
     expect(guard.indexOf('isSelfReload')).toBeLessThan(guard.indexOf('event.preventDefault()'));
   });
 });

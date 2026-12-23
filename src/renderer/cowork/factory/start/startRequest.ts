@@ -1,7 +1,7 @@
 import { authFetch } from '../../api';
 import { factoryRouteUrl } from '../factoryRead';
 import {
-  FACTORY_ASSERTION_REQUIRED, FACTORY_SIGNED_IN_ACCOUNT_REQUIRED, FACTORY_START_PREFILL_PATH, FACTORY_WORK_ITEMS_PATH, NO_COORDINATOR, PR_FIX_REFUSALS, START_MODE_CHANGED,
+  FACTORY_ASSERTION_REQUIRED, FACTORY_SIGNED_IN_ACCOUNT_REQUIRED, FACTORY_START_PREFILL_PATH, FACTORY_WORK_ITEMS_PATH, PR_FIX_REFUSALS, START_MODE_CHANGED,
   START_REFUSALS as UPDATE_PAGE_REFUSALS, TODO_NOTE_REFUSALS,
   type FactoryStartAnswer, type FactoryStartPick, type FactoryStartReceipt, type FactoryStartRequest, type MemoryLevel, type PrFixRefusal, type StartHarness, type StartOwnPicks,
   type StartPrefill, type StartRefusal as UpdatePageRefusal, type TodoNoteRefusal, type TodoRefusal, type WorkKind,
@@ -25,7 +25,7 @@ export class StartRequestError extends Error {}
    can't save the Start text as its note. */
 export type TodoStartRefusal = Extract<TodoRefusal, 'not_a_draft_todo'> | 'todo_gone' | TodoNoteRefusal;
 
-/* The sidecar refused the Start request, so nothing was made. `refusal` names
+/* The sidecar refused the Create, so nothing was made. `refusal` names
    a refusal of the request's `update_page_id` or `work_item_id`, which a retry
    with the same page or to-do repeats. */
 export class StartCreateRefused extends StartRequestError {
@@ -42,15 +42,14 @@ export class MindsHubCostRecordsPending extends StartCreateRefused {
   constructor() { super(t('mindsHubLaunch.costPending')); }
 }
 
-/* The sidecar refused a Start that asks for no go, since the project has no
-   coordinator session at all to prepare the work item, and made nothing. The
-   Start box sends the Start again without the wait, as when the coordinator
-   can't start. */
-export class NoCoordinatorRefused extends StartCreateRefused {
-  constructor(project: string) { super(t('startBox.coordinator.missed', { project })); }
+/* The sidecar refused a Start's answer while a repository its work item holds
+   has no checkout on this computer (REPOSITORY_NOT_CLONED), and recorded no
+   go. `repositories` names each one, for the card's clone notice. */
+export class RepositoryNotCloned extends StartRequestError {
+  constructor(readonly repositories: readonly string[]) { super(t('startBox.cloneRequired')); }
 }
 
-/* The sidecar refused a Start that sent the mode its Mode pill showed
+/* The sidecar refused a Create that sent the mode its Mode pill showed
    (`shown_mode`), since the work item would start in another mode, as after a
    pick in another Start box of the project (START_MODE_CHANGED). The sidecar
    made nothing. The Start box reads the project's mode again, and the next
@@ -60,7 +59,7 @@ export class StartModeChanged extends StartCreateRefused {
 }
 
 /* The sidecar refused a Fix my PR because of the pasted PR. The Start box
-   shows it under the box and keeps Start off until the draft changes. */
+   shows it under the box and keeps Create off until the draft changes. */
 export class PrFixRefused extends StartCreateRefused {
   constructor(message: string, readonly reason: PrFixRefusal) { super(message); }
 }
@@ -76,40 +75,29 @@ export interface StartDraftRequest {
   memoryLevel: MemoryLevel | null;
   /** The page an "Update it with an agent" draft still names. */
   updatePageId?: string;
-  /** The Draft to-do whose Start opened the draft. */
+  /** The Draft to-do that becomes the work item. */
   workItemId?: string;
-  /** The to-do's note version the draft's text was read from. */
+  /** The to-do's note version `text` was read from. */
   noteBaseVersion?: number;
-  /** The project's coordinator prepares the new work item, so the sidecar
-   *  opens Start work's card with no go. */
-  coordinatorPrepares?: boolean;
-  /** Which of `pick`'s picks the user made, which Start work's card keeps. */
+  /** Which of `pick`'s picks the user made, which the first agent's card
+   *  keeps. */
   ownPicks?: StartOwnPicks;
 }
 
-/** The body a draft's Start sends, with a new request id. It carries
+/** The body a draft's Create sends, with a new request id. The sidecar opens
+    the first agent's card with no go (`coordinator_prepares`). It carries
     `update_page_id` only for a page's grant, and `work_item_id` only for a
     to-do's Start, which turns that to-do into the work item in place, with
-    the note version the draft read as `note_base_version`. It carries
-    `coordinator_prepares` only when the project's coordinator prepares the
-    work item, and `own_picks` only beside it, since any other Start launches
-    `pick` itself. */
+    the note version its text was read from as `note_base_version`. */
 export function startRequestBody(draft: StartDraftRequest): FactoryStartRequest {
   return {
     request_id: crypto.randomUUID(), project_id: draft.projectId, text: draft.text, work_kind: draft.kind,
     pick: draft.pick, opening: draft.opening, memory_level: draft.memoryLevel,
-    ...(draft.coordinatorPrepares && { coordinator_prepares: true, ...(draft.ownPicks && { own_picks: draft.ownPicks }) }),
+    coordinator_prepares: true, ...(draft.ownPicks && { own_picks: draft.ownPicks }),
     ...(draft.updatePageId !== undefined && { update_page_id: draft.updatePageId }),
     ...(draft.workItemId !== undefined && { work_item_id: draft.workItemId }),
     ...(draft.workItemId !== undefined && draft.noteBaseVersion !== undefined && { note_base_version: draft.noteBaseVersion }),
   };
-}
-
-/** The same Start as `request` with no wait for the coordinator: a new
-    request id, so the sidecar takes it as a new click, and the go recorded. */
-export function withoutPreparing(request: FactoryStartRequest): FactoryStartRequest {
-  const { coordinator_prepares: _prepares, own_picks: _own, ...rest } = request;
-  return { ...rest, request_id: crypto.randomUUID() };
 }
 
 /* With no kind, cowork-server's `resolve_start_prefill` skips the
@@ -143,7 +131,7 @@ export async function readStartPrefill(projectId: string | null, kind: WorkKind 
    start the user tries again. */
 export type StartRefusal =
   | 'request_conflict' | 'sign_in' | 'reopen' | 'project_unavailable' | 'clone_required' | 'invalid_input'
-  | 'mindshub_cost_records_pending' | typeof NO_COORDINATOR | typeof START_MODE_CHANGED | UpdatePageRefusal | TodoStartRefusal | PrFixRefusal;
+  | 'mindshub_cost_records_pending' | typeof START_MODE_CHANGED | UpdatePageRefusal | TodoStartRefusal | PrFixRefusal;
 
 export function startRefusal(status: number, text: string, todoStart = false): StartRefusal | null {
   const { code, message, body } = parseRefusalBody(text);
@@ -152,7 +140,6 @@ export function startRefusal(status: number, text: string, todoStart = false): S
   const noteRefusal = TODO_NOTE_REFUSALS.find(code => code === reason);
   if (todoStart && status === 409 && noteRefusal) return noteRefusal;
   if (status === 409 && reason === 'mindshub_cost_records_pending') return reason;
-  if (status === 409 && reason === NO_COORDINATOR) return NO_COORDINATOR;
   if (status === 409 && reason === START_MODE_CHANGED) return START_MODE_CHANGED;
   const prRefusal = PR_FIX_REFUSALS.find(code => code === reason);
   if (status === 409 && prRefusal) return prRefusal;
@@ -169,7 +156,6 @@ export function startRefusal(status: number, text: string, todoStart = false): S
 
 const CREATE_REFUSALS: Record<StartRefusal, string> = {
   mindshub_cost_records_pending: 'mindsHubLaunch.costPending',
-  no_coordinator: 'startBox.coordinator.missed',
   mode_changed: 'startBox.errors.modeChanged',
   request_conflict: 'startBox.errors.existingItem',
   sign_in: 'startBox.errors.signIn',
@@ -202,7 +188,6 @@ function createRefusal(status: number, text: string, project: string, todoStart:
   const refusal = startRefusal(status, text, todoStart);
   if (refusal === 'sign_in') return new StartSignInRequired();
   if (refusal === 'mindshub_cost_records_pending') return new MindsHubCostRecordsPending();
-  if (refusal === NO_COORDINATOR) return new NoCoordinatorRefused(project);
   if (refusal === START_MODE_CHANGED) return new StartModeChanged();
   if (!refusal) return new StartRequestError(t('startBox.createFailed'));
   if (refusal === 'request_conflict') return new StartRequestError(t(CREATE_REFUSALS[refusal]));

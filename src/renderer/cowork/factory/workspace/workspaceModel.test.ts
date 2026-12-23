@@ -43,13 +43,23 @@ describe('Factory work-item tabs', () => {
     }
   });
 
-  it('replaces fresh Welcome once when work exists, preserving the active work item', () => {
-    const ready = run(open(item), { type: 'initializeInbox' });
-    expect(steps(ready, 'home')).toEqual(['inbox']);
-    expect(activeView(ready)).toBe(item);
-    expect(after(ready, { type: 'initializeInbox' })).toBe(ready);
-    const visited = run(open({ kind: 'agents' }));
-    expect(after(visited, { type: 'initializeInbox' })).toBe(visited);
+  it('keeps one New work item step for a repeated open, and moves it to another project in place', () => {
+    const fresh = run();
+    expect(steps(fresh)).toEqual(['start']);
+    expect(after(fresh, open({ kind: 'start' }))).toBe(fresh);
+    const library = after(fresh, open({ kind: 'library' }), open({ kind: 'start' }));
+    expect(steps(library)).toEqual(['start', 'library', 'start']);
+    const moved = after(library, open({ kind: 'start', projectId: 'p2' }));
+    expect(steps(moved)).toHaveLength(3);
+    expect(activeView(moved)).toEqual({ kind: 'start', projectId: 'p2' });
+  });
+
+  it('restores two saved New work item steps in a row as one', () => {
+    const saved = savedWorkspace({ tabs: [{ key: 'home', history: [{ kind: 'welcome' }, { kind: 'start' }, { kind: 'projects' }], index: 2 }], activeTab: 'home' });
+    const restored = restoredLayout(saved!);
+    expect(steps(restored)).toEqual(['start', 'projects']);
+    expect(activeView(restored)).toEqual({ kind: 'projects' });
+    expect(activeView(after(restored, { type: 'history', delta: -1 }))).toEqual({ kind: 'start' });
   });
 
   it('closes and reopens the specific tab with its history, and keeps focus when closing the background tab', () => {
@@ -128,7 +138,7 @@ describe('Factory work-item tabs', () => {
     const claimed = run(open({ kind: 'page', id: 'p8' }), resolve);
     expect(activeView(claimed)).toEqual(page);
     expect(steps(claimed)).toEqual([owner, 'page:p8']);
-    expect(steps(claimed, 'home')).toEqual(['welcome']);
+    expect(steps(claimed, 'home')).toEqual(['start']);
     expect(after(claimed, resolve)).toBe(claimed);
     const coordinator = after(claimed, open({ ...agent, section: 'terminal' }), resolve);
     expect(coordinator.activeTab).toBe('home');

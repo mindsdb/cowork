@@ -857,12 +857,23 @@ export function promptHooksRowOver(above: readonly string[]): boolean {
   return PROMPT_HOOKS_ROW.test(runningRowOf(above) ?? '');
 }
 
-/* The last row of text over the box. */
+/* Claude Code's recap of the session, which it can draw after a finished
+   turn's row, as "※ recap: Goal: …", its words wrapping onto rows indented
+   two blanks under it and ending "(turn off recaps in /config)". */
+const RECAP_ROW = /^※ recap: /u;
+
+/* The last row of text over the box, past a recap block that sits under
+   it: the recap's row and the indented rows its words wrap onto, so a
+   finished turn under a recap still shows its row here. */
 function lastRowOver(above: readonly string[]): string | null {
+  let last = -1;
   for (let y = above.length - 1; y >= 0; y -= 1) {
-    if (above[y] !== '') return above[y];
+    if (above[y] === '') continue;
+    if (RECAP_ROW.test(above[y])) return lastRowOver(above.slice(0, y));
+    if (last === -1) last = y;
+    if (!above[y].startsWith('  ')) break;
   }
-  return null;
+  return last === -1 ? null : above[last];
 }
 
 /* What the screen says of the writer's turn, under the module header's rules:

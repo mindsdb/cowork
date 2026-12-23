@@ -79,7 +79,7 @@ it("opens an Anton coordinator's ask on its project's coordinator page", async (
   } satisfies FactoryNotificationTarget;
   act(() => result.current.inbox.showNotification(target));
   expect(result.current.tabs.route).toMatchObject({ kind: 'coordinator', projectId: 'p1', notification: target });
-  expect(steps(result.current.tabs.layout)).toEqual(['welcome', 'coordinator:p1']);
+  expect(steps(result.current.tabs.layout)).toEqual(['start', 'coordinator:p1']);
 });
 
 it("opens an Anton agent's ask clicked before the first snapshot at once, and the snapshot moves nothing after", async () => {
@@ -97,7 +97,7 @@ it("opens an Anton agent's ask clicked before the first snapshot at once, and th
   await act(async () => { answerRead(); });
   await waitFor(() => expect(result.current.inbox.load.snapshot).not.toBeNull());
   expect(result.current.tabs.route).toEqual({ kind: 'agents' });
-  expect(steps(result.current.tabs.layout)).toEqual(['welcome', 'agents']);
+  expect(steps(result.current.tabs.layout)).toEqual(['start', 'agents']);
 });
 
 it('drops the step an Anton ask opened before the first snapshot when that snapshot is from a newer store', async () => {
@@ -131,12 +131,12 @@ it('opens an answered-notes notification on its Library page as one step, with t
   const target = { kind: 'library-thread', pageId: 'pg_one', sendId: 'snd_' + 'e'.repeat(32), storeEpoch: 1 } satisfies FactoryNotificationTarget;
   act(() => result.current.inbox.showNotification(target));
   expect(result.current.tabs.route).toEqual({ kind: 'page', id: 'pg_one', sendId: target.sendId, notification: target });
-  expect(steps(result.current.tabs.layout)).toEqual(['welcome', 'page:pg_one']);
+  expect(steps(result.current.tabs.layout)).toEqual(['start', 'page:pg_one']);
   // A second click on the page the pane shows lands in place, naming the newer send.
   const newer = { ...target, sendId: 'snd_' + 'f'.repeat(32) };
   act(() => result.current.inbox.showNotification(newer));
   expect(result.current.tabs.route).toMatchObject({ kind: 'page', id: 'pg_one', sendId: newer.sendId });
-  expect(steps(result.current.tabs.layout)).toEqual(['welcome', 'page:pg_one']);
+  expect(steps(result.current.tabs.layout)).toEqual(['start', 'page:pg_one']);
 });
 
 it('opens the Inbox list for an answered-notes notification from an older store', async () => {
@@ -157,7 +157,7 @@ it("lands every open of a coordinator's agent on its project's coordinator page,
   act(() => result.current.tabs.open({ kind: 'agent', id: 'coord-1', section: 'terminal' }));
   expect(result.current.tabs.route).toEqual({ kind: 'coordinator', projectId: 'p2', section: 'terminal' });
   /* Both steps are the one view coordinator:p2, so the pane mounts one page and the coordinator's Terminal shows once. */
-  expect(steps(result.current.tabs.layout)).toEqual(['welcome', 'coordinator:p2', 'coordinator:p2']);
+  expect(steps(result.current.tabs.layout)).toEqual(['start', 'coordinator:p2', 'coordinator:p2']);
 });
 
 it("turns a coordinator's agent step into its page once the snapshot lists it, so Back lands on the page", async () => {
@@ -173,9 +173,9 @@ it("turns a coordinator's agent step into its page once the snapshot lists it, s
   /* Before the first snapshot, Cowork can't tell a coordinator from an agent. */
   act(() => result.current.tabs.open({ kind: 'agent', id: 'coord-1', section: 'terminal' }));
   act(() => result.current.tabs.open({ kind: 'workItem', id: workItemUuid(1) }));
-  expect(steps(result.current.tabs.layout, 'home')).toEqual(['welcome', 'agent:coord-1']);
+  expect(steps(result.current.tabs.layout, 'home')).toEqual(['start', 'agent:coord-1']);
   await act(async () => { answerRead(); });
-  await waitFor(() => expect(steps(result.current.tabs.layout, 'home')).toEqual(['welcome', 'coordinator:p2']));
+  await waitFor(() => expect(steps(result.current.tabs.layout, 'home')).toEqual(['start', 'coordinator:p2']));
   act(() => result.current.tabs.focus('home'));
   expect(result.current.tabs.route).toEqual({ kind: 'coordinator', projectId: 'p2', section: 'terminal' });
 });

@@ -94,7 +94,7 @@ it('drops a restored home page that is gone without treating the fixed tab as a 
   const unowned: WorkspaceRoute = { kind: 'page', id: 'standalone' };
   const { result } = boot(open(initialWorkspace(), unowned));
   act(() => result.current.restore.report(unowned, { outcome: 'missing' }));
-  expect(result.current.tabs.route?.kind).toBe('welcome');
+  expect(result.current.tabs.route?.kind).toBe('start');
   expect(toasts.add).not.toHaveBeenCalled();
 });
 

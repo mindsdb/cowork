@@ -23,7 +23,6 @@ const renderHome = (overrides = {}) => render(
     serverOnline
     skipIntro
     onPrefill={vi.fn()}
-    modeSwitch={<button type="button">Mode switch</button>}
     {...overrides}
   />,
 );
@@ -34,16 +33,14 @@ beforeEach(() => {
 });
 
 describe('New task on a first visit', () => {
-  it('hides the project picker and the mode switch', () => {
+  it('hides the project picker', () => {
     renderHome({ firstRun: true });
-    expect(screen.queryByRole('button', { name: 'Mode switch' })).toBeNull();
     expect(document.querySelector('.meta-row')).toBeNull();
     expect(screen.getByRole('textbox')).toBeInTheDocument();
   });
 
-  it('shows both again past the first visit', () => {
+  it('shows it again past the first visit', () => {
     renderHome();
-    expect(screen.getByRole('button', { name: 'Mode switch' })).toBeInTheDocument();
     expect(document.querySelector('.meta-row')).not.toBeNull();
   });
 });

@@ -105,10 +105,6 @@
     "progress": {
       "title": "Progreso"
     },
-    "card": {
-      "collapse": "Contraer",
-      "expand": "Expandir"
-    },
     "showMore": {
       "less": "Mostrar menos",
       "more": "+ {count} más"
@@ -144,6 +140,10 @@
       "haveCopyTitle": "Ya tienes una copia. Elimínala para volver a duplicar la app.",
       "duplicateAriaLabel": "Duplicar {name}",
       "duplicatedToast": "Duplicada en este proyecto."
+    },
+    "toggle": {
+      "collapse": "Contraer panel",
+      "expand": "Expandir panel"
     },
     "workingFolders": {
       "title": "Carpetas de trabajo",
@@ -283,7 +283,8 @@
       "artifact": "Artefactos",
       "attachment": "Adjuntos",
       "schedule": "Programaciones",
-      "pin": "Fijados"
+      "pin": "Fijados",
+      "codeTask": "Tareas de código"
     },
     "recentTasks": "Tareas recientes",
     "failed": "La búsqueda falló.",
@@ -357,6 +358,9 @@
     "runs": "{count, plural, one {# ejecución} other {# ejecuciones}}",
     "agentWorking": "{agent} está trabajando en esta tarea",
     "active": "Activa",
+    "updatedUnseen": "Actualizada desde la última vez que la abriste",
+    "finishedUnseen": "Terminó desde la última vez que la abriste",
+    "failedUnseen": "Falló desde la última vez que la abriste",
     "taskMenu": "Menú de la tarea",
     "scheduledTask": "Tarea programada",
     "expand": "Expandir barra lateral",
@@ -398,6 +402,7 @@
     },
     "settings": "Configuración",
     "openSettings": "Abrir configuración",
+    "close": "Cerrar barra lateral",
     "more": "Más",
     "viewAll": "Ver todo →"
   },

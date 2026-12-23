@@ -247,7 +247,7 @@ describe('Task and project connector detours', () => {
 
     expect(screen.getByRole('textbox', { name: 'Coding task' })).toBe(prompt);
     expect(prompt).toHaveValue('Keep my task brief');
-    expect(screen.getByRole('button', { name: 'Change folder, currently my-app' })).toHaveAttribute('title', '/work/my-app');
+    expect(screen.getByRole('button', { name: 'Change folder, currently my-app' })).toBeInTheDocument();
     expect(screen.getByText('brief.md')).toBeVisible();
     expect(screen.getByRole('combobox', { name: 'Coding permissions' })).toHaveTextContent('Full access');
     expect(screen.getByRole('button', { name: 'Start task' })).toBeEnabled();

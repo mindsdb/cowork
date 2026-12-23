@@ -248,7 +248,7 @@ describe('ArtifactViewer draft HTML preview (org-mode 401 fix)', () => {
 
     await screen.findByTitle('Launch brief');
     expect(loadArtifactDraftDocument).toHaveBeenCalledWith(
-      expect.stringContaining('__antonComments=1'),
+      expect.stringContaining('__antonComments=2'),
     );
   });
 
@@ -531,7 +531,7 @@ describe('ArtifactViewer draft preview through a signed link', () => {
     const src = new URL(frame.getAttribute('src'));
     expect(`${src.origin}${src.pathname}`).toBe(LINK);
     expect(src.searchParams.get('v')).toBeTruthy();
-    expect(src.searchParams.get('__antonComments')).toBe('1');
+    expect(src.searchParams.get('__antonComments')).toBe('2');
     expect(createDraftLink).toHaveBeenCalledWith('proj-1', artifact.id);
     expect(loadArtifactDraftDocument).not.toHaveBeenCalled();
   });
