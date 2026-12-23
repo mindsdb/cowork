@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { BrowserWindow } from 'electron';
 import type { DockItem } from '../shared/widget-dock';
-import { WIDGET_MIN_HEIGHT, createWidgetCanvas, fitHeight, registerWidgetWindow, widgetCanvasWindowOptions, widgetCommand, widgetInputLine, widgetInputScript, widgetIntent, widgetReopen, windowNumberOf } from './voice-widgets';
+import { FIT_MOST, WIDGET_MIN_HEIGHT, createWidgetCanvas, fitHeight, registerWidgetWindow, widgetCanvasWindowOptions, widgetCommand, widgetInputLine, widgetInputScript, widgetIntent, widgetReopen, windowNumberOf } from './voice-widgets';
 import { DISPLAY } from '../../tests/voice-computer/lib/widgets-spec';
 import { FakeWindow, fakeCanvas } from '../../tests/voice-computer/lib/widgets-spec';
 
@@ -86,6 +86,16 @@ describe('a widget window of its own (ENG-5836, the owner\'s feedback)', () => {
     expect(made[0].bounds.width).toBe(480);
     canvas.windowOp(made[0].webContents.id, 'fit', { height: 9000 });
     expect(made[0].bounds.height).toBe(Math.floor(DISPLAY.height * 0.8));
+  });
+
+  it('a page whose height follows its window asks to fit again and again: at most FIT_MOST a second, never a loop on the main thread', () => {
+    const { canvas, made } = fakeCanvas();
+    canvas.show(card('summary', 'Summary'));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const answers = Array.from({ length: 30 }, (_, i) => canvas.windowOp(made[0].webContents.id, 'fit', { height: i % 2 ? 640 : 610 }));
+    expect(answers.filter((a) => a.ok)).toHaveLength(FIT_MOST);
+    expect(warn.mock.calls.filter((c) => String(c[0]).includes('widget_fit_loop'))).toHaveLength(1);
+    warn.mockRestore();
   });
 
   it('the header: close closes it (its card stays in the feed); a page that is no widget gets nothing', () => {

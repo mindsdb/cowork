@@ -8,6 +8,7 @@
  *
  * Each widget is a card in the voice feed too, and stays one after its window closes.
  */
+import { healthLog } from './app-health';
 import type { BrowserWindow, BrowserWindowConstructorOptions, Rectangle, WebPreferences } from 'electron';
 import { IPC } from '../shared/ipc-channels';
 import type { DockItem, DockOp } from '../shared/widget-dock';
@@ -73,6 +74,8 @@ export function fitHeight(content: number, workArea: Rect): number | null {
 }
 
 /** What a widget's page asks of its own window. */
+/** The most fits a widget window takes in a second (a page that follows its own window's height loops). */
+export const FIT_MOST = 8;
 export type WidgetWindowOp = 'fit' | 'close' | 'ask' | 'open' | 'focus' | 'blur' | 'minimize' | 'move';
 export interface WidgetWindowCard { card_id?: string; goal_id?: string; title?: string; kind?: string; artifact?: WidgetCard['artifact']; generating?: boolean; version?: string; updating?: boolean }
 
@@ -193,6 +196,9 @@ export function createWidgetCanvas(deps: WidgetCanvasDeps) {
   const about = new Map<number, { kind: string; title?: string }>();
   // Which widget a page is, by its webContents id; and the card it shows (for "Ask about this" and "Open in Cowork").
   const byContents = new Map<number, number>();
+  // Each window's fits in the last second, and the windows logged as asking too often.
+  const fits = new Map<number, number[]>();
+  const fitLoops = new Set<number>();
   const cards = new Map<number, WidgetWindowCard>();
   // The widgets shown this run, newest last, kept after their window closes: "open the widget again" (the owner's
   // 22:07 call) shows the last one, or the one named, again.
@@ -369,6 +375,16 @@ export function createWidgetCanvas(deps: WidgetCanvasDeps) {
       if (op === 'fit') {
         const height = fitHeight(args.height as number, deps.workArea());
         if (height === null) return { ok: false };
+        // A page whose height follows its window's (a scrollbar that comes and goes, a 100vh body) asks again and
+        // again: each a native resize on the main thread, enough to freeze the app (the owner's dev app, 05:44). At
+        // most FIT_MOST a second per window; the rest are dropped, logged once.
+        const t = deps.now();
+        const recent = (fits.get(id) ?? []).filter((at) => t - at < 1000);
+        if (recent.length >= FIT_MOST) {
+          if (!fitLoops.has(id)) { fitLoops.add(id); healthLog({ event: 'widget_fit_loop', window: id, fits_per_s: recent.length }); }
+          return { ok: false, height };
+        }
+        fits.set(id, [...recent, t]);
         const b = win.getBounds();
         if (b.height === height) return { ok: true, height };
         const out = model.act({ kind: 'window.resize', target: { window_id: id }, args: { width: b.width, height } }, ctx());

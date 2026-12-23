@@ -78,7 +78,7 @@ function useHeaderDrag() {
   };
 }
 
-export function WidgetChrome({ title, children, contentRef, askable = true, status = 'live' }: { title: string; children: ReactNode; contentRef?: RefObject<HTMLDivElement | null>; askable?: boolean; status?: 'live' | 'working' | 'failed' }) {
+export function WidgetChrome({ title, children, contentRef, askable = true, status = 'live', fill = false }: { title: string; children: ReactNode; contentRef?: RefObject<HTMLDivElement | null>; askable?: boolean; status?: 'live' | 'working' | 'failed'; fill?: boolean }) {
   const { t } = useTranslation('computer');
   const header = useHeaderDrag();
   const [fold, setFold] = useState<Fold>('none');
@@ -140,7 +140,7 @@ export function WidgetChrome({ title, children, contentRef, askable = true, stat
       <span className="aw-corner aw-corner--tr" aria-hidden="true" />
       <span className="aw-corner aw-corner--bl" aria-hidden="true" />
       <span className="aw-corner aw-corner--br" aria-hidden="true" />
-      <div ref={contentRef} className="flex min-h-0 flex-1 flex-col">
+      <div ref={contentRef} className="aw-content">
         {/* A drag moves the window; a double-click opens it in Cowork (the ↗ button does too); a click does nothing. */}
         <header className="aw-header" data-testid="widget-header" {...header}>
           <span className={`aw-dot${status === 'working' ? ' aw-dot--working' : status === 'failed' ? ' aw-dot--failed' : ''}`} aria-hidden="true" />
@@ -168,7 +168,7 @@ export function WidgetChrome({ title, children, contentRef, askable = true, stat
             <button type="submit" className="aw-icon" aria-label={t('widgetWindow.askSend')} title={t('widgetWindow.askSend')}><SendHorizontal aria-hidden="true" /></button>
           </form>
         )}
-        <div className="aw-body">{children}</div>
+        <div className={`aw-body${fill ? ' aw-body--fill' : ''}`}>{children}</div>
       </div>
     </main>
   );
@@ -190,6 +190,23 @@ function useStickToBottom(dep: unknown) {
   useLayoutEffect(() => {
     const el = ref.current;
     if (el && stuck.current) el.scrollTop = el.scrollHeight;
+  }, [dep]);
+  // An entry that grows in place, wraps once the fonts land, or animates in changes the height after the render: the
+  // list follows on the next frame after any of it (the owner's screenshot: the newest step cut off below the fold).
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    let frame = 0;
+    const follow = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => { frame = 0; if (stuck.current) el.scrollTop = el.scrollHeight; });
+    };
+    const grew = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(follow);
+    const changed = typeof MutationObserver === 'undefined' ? null : new MutationObserver(follow);
+    grew?.observe(el);
+    for (const li of el.children) grew?.observe(li);
+    changed?.observe(el, { childList: true, subtree: true, characterData: true });
+    return () => { grew?.disconnect(); changed?.disconnect(); if (frame) cancelAnimationFrame(frame); };
   }, [dep]);
   const onScroll = () => {
     const el = ref.current;
@@ -219,12 +236,15 @@ function HudStream({ lines, failed, action }: { lines: HudLine[]; failed: string
       {lines.length > 0 && <span className="aw-gen-time">{clock(lines[0].t)}</span>}
       <ol className="aw-gen-lines" ref={ref} onScroll={onScroll} data-testid="widget-hud-lines">
         {!lines.length && !failed && <li className="aw-gen-line aw-gen-line--idle"><span className="aw-gen-time">--:--:--</span>{t('widgetWindow.waiting')}</li>}
-        {lines.map((l) => (
-          <li key={l.key} className={`aw-gen-line aw-gen-line--${l.kind}`} data-status={l.status} title={clock(l.t)}>
-            <span className="aw-gen-glyph" aria-hidden="true">{l.icon ? <StepGlyph name={l.icon} size={12} /> : <span className="aw-gen-tick" />}</span>
-            <span className="aw-gen-text">{l.text}{l.status === 'running' && <TextDots />}</span>
-          </li>
-        ))}
+        {lines.map((l, i) => {
+          const status = shownStatus(l, i === lines.length - 1, Boolean(failed));
+          return (
+            <li key={l.key} className={`aw-gen-line aw-gen-line--${l.kind}`} data-status={status} title={clock(l.t)}>
+              <span className="aw-gen-glyph" aria-hidden="true">{l.icon ? <StepGlyph name={l.icon} size={12} /> : <span className="aw-gen-tick" />}</span>
+              <span className="aw-gen-text">{lineText(l.text, status)}{status === 'running' && <TextDots />}</span>
+            </li>
+          );
+        })}
       </ol>
       {failed && (
         <div className="aw-gen-failed" role="alert">
@@ -235,6 +255,17 @@ function HudStream({ lines, failed, action }: { lines: HudLine[]; failed: string
     </>
   );
 }
+
+/* Only the newest entry can still be running (the owner's screenshot: "Loading the … skill.." kept its dots after a
+   later step began); on a failure none is. */
+export const shownStatus = (l: HudLine, newest: boolean, failed: boolean): HudLine['status'] => (l.status === 'running' && (!newest || failed) ? 'done' : l.status);
+/* An entry's words without dots of their own at the end: the running one gets the animated dots, a done one none
+   ("Loading the skill..", "Building it…"). One sentence's period stays. */
+export const lineText = (text: string, status: HudLine['status']) => {
+  const t = String(text || '');
+  if (!/(?:\.{2,}|…)\s*$/.test(t) && !(status === 'running' && /\.\s*$/.test(t))) return t;
+  return t.replace(/\s*(?:\.{2,}|…|\.)\s*$/, '');
+};
 
 /**
  * A progress update as the HUD keeps it: a step's entry put in place by its key (its words and how it stands
@@ -247,6 +278,9 @@ export const withUpdate = (was: { lines: HudLine[]; failed: string }, u: WidgetP
     const e = u.entry;
     const at = was.lines.findIndex((l) => l.key === e.key);
     if (at >= 0) return { ...was, lines: was.lines.map((l, i) => (i === at ? { ...l, text: e.text, kind: e.kind, icon: e.icon, status: e.status } : l)) };
+    // The same message again right after itself (its message and final steps both carry it): one entry.
+    const prev = was.lines.at(-1);
+    if (prev && e.kind === 'message' && prev.kind === 'message' && prev.text.trim() === String(e.text || '').trim()) return { ...was, lines: was.lines.map((l, i) => (i === was.lines.length - 1 ? { ...l, status: e.status } : l)) };
     return { ...was, lines: [...was.lines, { key: e.key, t, text: e.text, kind: e.kind, icon: e.icon, status: e.status }].slice(-60) };
   }
   const line = String(u.line || '').trim();
@@ -264,12 +298,26 @@ export function GeneratingWidget({ title }: { title: string }) {
   const [hud, setHud] = useState<{ lines: HudLine[]; failed: string }>({ lines: [], failed: '' });
   useEffect(() => onWidgetProgress((u: WidgetProgress) => setHud((was) => withUpdate(was, u, t('widgetWindow.failed')))), [t]);
   return (
-    <WidgetChrome title={hud.failed ? failedTitle(title) : title} askable={false} status={hud.failed ? 'failed' : 'working'}>
+    <WidgetChrome title={hud.failed ? failedTitle(title) : title} askable={false} status={hud.failed ? 'failed' : 'working'} fill>
       <section className={`aw-gen${hud.failed ? ' aw-gen--failed' : ''}`} aria-live="polite" data-testid="widget-generating">
         <HudStream lines={hud.lines} failed={hud.failed} action={{ label: t('widgetWindow.close'), run: () => { void widgetWindow('close'); } }} />
       </section>
     </WidgetChrome>
   );
+}
+
+/* A height that flips back to one asked a moment ago (a scrollbar that comes and goes as the window fits, the owner's
+   dev app froze at 05:44) settles on the larger of the two, once, and then asks nothing more until the page changes
+   by itself. `asked`: the heights asked lately, newest last (kept here). Null: nothing to ask. */
+export function settleFit(asked: { height: number; at: number }[], height: number, now: number): number | null {
+  const lately = asked.filter((a) => now - a.at < 1000);
+  asked.splice(0, asked.length, ...lately);
+  const flips = lately.filter((a) => Math.abs(a.height - height) < 2).length;
+  if (flips >= 2) return null;
+  const answer = flips === 1 ? Math.max(height, ...lately.map((a) => a.height)) : height;
+  if (lately.at(-1)?.height === answer) return null;
+  asked.push({ height: answer, at: now });
+  return answer;
 }
 
 /** The widget in its own window: the HUD panel around its live frame. The window's height follows the content's. */
@@ -279,14 +327,17 @@ export default function ArtifactWidget({ card }: { card: WidgetPageCard | null }
     const el = contentRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return undefined;
     let last = 0;
+    const asked: { height: number; at: number }[] = [];
     // The panel's natural height: the header, the ask row when open, and the whole widget (not the scroll box it
     // sits in), plus the panel's borders.
     const natural = (c: Element) => (c.classList.contains('aw-body') ? (c.firstElementChild as HTMLElement | null)?.scrollHeight ?? 0 : (c as HTMLElement).offsetHeight);
     const fit = () => {
       const height = Math.ceil([...el.children].reduce((sum, c) => sum + natural(c), 0)) + 2;
       if (height <= 2 || Math.abs(height - last) < 2) return;
-      last = height;
-      void widgetWindow('fit', { height });
+      const settled = settleFit(asked, height, Date.now());
+      if (settled === null) return;
+      last = settled;
+      void widgetWindow('fit', { height: settled });
     };
     const watch = new ResizeObserver(fit);
     const observeAll = () => {

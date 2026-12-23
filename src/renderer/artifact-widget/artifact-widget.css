@@ -76,7 +76,15 @@ body[data-theme='light'] {
 .aw-field:focus { border-color: var(--aw-line); box-shadow: 0 0 0 2px var(--aw-hover); }
 
 /* The widget itself: it scrolls inside past 80% of the screen (main fits the window to it up to there). */
+/* The panel's content (header, ask row, body): a column the panel's height bounds. Its own rule, never utility classes
+   this window's CSS may not carry (the owner's screenshot: as a plain block it grew with the steps, the body never
+   got a height to scroll in, and the panel cut the newest step off below its fold). */
+.aw-content { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .aw-body { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--aw-line) transparent; }
+/* The window being made: its body never scrolls; the HUD fills it and its list of steps is what scrolls (the owner's
+   screenshot: the body overflowed, the list never had a scrollbar of its own, and the newest step sat below the fold). */
+.aw-body--fill { overflow: hidden; display: flex; flex-direction: column; }
+.aw-body--fill > .aw-gen { flex: 1; height: auto; min-height: 0; }
 .aw-body::-webkit-scrollbar { width: 6px; height: 6px; }
 .aw-body::-webkit-scrollbar-thumb { background: var(--aw-line); border-radius: 3px; }
 .aw-body::-webkit-scrollbar-track { background: transparent; }
@@ -108,6 +116,8 @@ body[data-theme='light'] {
 .aw-gen-glyph { flex: none; display: grid; place-items: center; width: 15px; height: 15px; margin-top: 1px; color: var(--aw-cyan, #5ee7ff); }
 .aw-gen-tick { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
 .aw-gen-text { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+/* A finished tool, skill or code step is dimmed, as in the chat's timeline; messages stay in full. */
+.aw-gen-line--tool[data-status='done'], .aw-gen-line--skill[data-status='done'], .aw-gen-line--code[data-status='done'] { opacity: 0.6; }
 .aw-gen-text .text-ink-4 { color: var(--aw-ink-2); }
 /* A finished tool step steps back; Anton's words and the running step don't. */
 .aw-gen-line[data-status='done']:is(.aw-gen-line--skill, .aw-gen-line--code, .aw-gen-line--tool) { color: var(--aw-ink-2); }

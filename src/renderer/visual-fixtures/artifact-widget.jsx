@@ -10,7 +10,7 @@ import { GeneratingWidget, WidgetChrome } from '../artifact-widget/ArtifactWidge
    caps title and icon buttons, the ask row) around a stand-in widget, over a desktop-like backdrop. Open with
    `npm run dev:renderer` at /artifact-widget-fixture.html; add ?theme=light, &ask=1 (the ask row open),
    &title=… (a long one truncates), &generating=1 (W4: the widget being made, with made-up progress; &failed=1 ends it
-   in a failure), &fill=… (W3: a change said by voice, typed into the ask row). The header's asks land in
+   in a failure), &fill=… (W3: a change said by voice, typed into the ask row), &many=1 (forty steps, for the list's scrolling), &window=1 (the panel filling the page, as in its own window). The header's asks land in
    window.__widgetAsks (the fixture's stand-in bridge). */
 
 const params = new URLSearchParams(window.location.search);
@@ -39,7 +39,7 @@ void whenI18nReady().then(() => {
   createRoot(document.getElementById('root')).render(
     <StrictMode>
       <div style={{ position: 'fixed', inset: 0, background: 'linear-gradient(135deg, #1d2b4a 0%, #4b2a52 50%, #233f3c 100%)' }} />
-      <div style={{ position: 'absolute', left: 40, top: 40, width: 420, height: 300 }}>
+      <div style={params.get('window') === '1' ? { position: 'fixed', inset: 0 } : { position: 'absolute', left: 40, top: 40, width: 420, height: 300 }}>
         {params.get('generating') === '1'
           ? <GeneratingWidget title={params.get('title') || 'ACME · 2-WEEK PERFORMANCE // COMPILING'} />
           : <WidgetChrome title={title}><Sample /></WidgetChrome>}
@@ -67,7 +67,14 @@ void whenI18nReady().then(() => {
   if (params.get('generating') === '1') {
     const t0 = Date.UTC(2026, 11, 22, 3, 50, 4);
     if (params.get('lines') === '1') PROGRESS.forEach((line, i) => setTimeout(() => window.__widgetFeed.progress.forEach((cb) => cb({ line, t: t0 + i * 2300 })), 200 + i * 150));
-    else ENTRIES.forEach((entry, i) => setTimeout(() => window.__widgetFeed.progress.forEach((cb) => cb({ entry, status: 'running', t: t0 + i * 2300 })), 200 + i * 120));
+    else if (params.get('many') === '1') {
+      // &many=1: forty steps, each code step growing in place before it ends (&slow=1: a quarter second apart).
+      const gap = params.get('slow') === '1' ? 250 : 40;
+      const many = Array.from({ length: 40 }, (_, i) => (i % 3 === 0
+        ? [{ key: `m${i}`, kind: 'message', icon: 'note', text: `Step ${i + 1}: checking the next part of the price data before drawing it.`, status: 'done' }]
+        : [{ key: `c${i}`, kind: 'code', icon: 'code', text: `Fetch prices ${i + 1}`, status: 'running' }, { key: `c${i}`, kind: 'code', icon: 'code', text: `Fetch prices ${i + 1} for ACME and ZETA, two weeks of daily closes`, status: i === 39 ? 'running' : 'done' }])).flat();
+      many.forEach((entry, i) => setTimeout(() => window.__widgetFeed.progress.forEach((cb) => cb({ entry, status: 'running', t: t0 + i * 1000 })), 200 + i * gap));
+    } else ENTRIES.forEach((entry, i) => setTimeout(() => window.__widgetFeed.progress.forEach((cb) => cb({ entry, status: 'running', t: t0 + i * 2300 })), 200 + i * 120));
     if (params.get('failed') === '1') setTimeout(() => window.__widgetFeed.progress.forEach((cb) => cb({ status: 'failed', reason: 'The price source timed out.' })), 1000);
   }
   if (params.get('fill')) setTimeout(() => window.__widgetFeed.fill.forEach((cb) => cb({ text: params.get('fill') })), 300);

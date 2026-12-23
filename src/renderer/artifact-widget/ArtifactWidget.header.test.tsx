@@ -131,13 +131,29 @@ describe('W4: the generating window', () => {
     expect(items).toHaveLength(3);
     expect(items[0]).toHaveTextContent("I'll check whether Acme and Zeta are public.");
     expect(items[0].getAttribute('data-status')).toBe('done');
-    expect(items[1].getAttribute('data-status')).toBe('running');
+    // A later step began: the skill shows as done, never with the running dots (the owner's screenshot).
+    expect(items[1].getAttribute('data-status')).toBe('done');
+    expect(items[1].querySelector('.aw-gen-text')!.children).toHaveLength(0);
     expect(items[2]).toHaveClass('aw-gen-line--code');
     expect(items[2].getAttribute('data-status')).toBe('done');
     // Its time is the first it came at.
     expect(items[0].getAttribute('title')).toBe('03:50:07');
     // The bar counts steps, never words.
     expect(Number(screen.getByRole('progressbar').getAttribute('aria-valuenow'))).toBe(Math.round(progressShare(3) * 100));
+  });
+  it('dots only on the running newest entry, none of its own; the same message twice in a row is one entry', () => {
+    render(<ArtifactWidget card={making} />);
+    const send = (entry: Record<string, unknown>) => act(() => progress.at(-1)!({ entry, status: 'running', t: Date.UTC(2026, 11, 22, 3, 50, 7) }));
+    send({ key: 'm1', kind: 'message', icon: 'note', text: "I'll build these as two separate widgets.", status: 'done' });
+    send({ key: 'm1-final', kind: 'message', icon: 'note', text: "I'll build these as two separate widgets.", status: 'done' });
+    send({ key: 's1', kind: 'skill', icon: 'cube', text: 'Loading the inline-pages skill..', status: 'done' });
+    send({ key: 't1', kind: 'tool', icon: 'globe', text: 'Fetch prices...', status: 'running' });
+    const items = within(screen.getByTestId('widget-hud-lines')).getAllByRole('listitem');
+    expect(items).toHaveLength(3);
+    expect(items[0]).toHaveTextContent("I'll build these as two separate widgets.");
+    expect(items[1].querySelector('.aw-gen-text')!.textContent).toBe('Loading the inline-pages skill');
+    expect(items[2].querySelector('.aw-gen-text')!.firstChild!.textContent).toBe('Fetch prices');
+    expect(items[2].getAttribute('data-status')).toBe('running');
   });
   it('an older shell\'s lines still come one each, and a step\'s failure is no window failure', () => {
     render(<ArtifactWidget card={making} />);

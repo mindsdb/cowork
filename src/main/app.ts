@@ -148,6 +148,7 @@ const DEV_HELPER_OS = computerOsOf(process.platform) !== null && !app.isPackaged
 import { spawn as spawnProcess } from 'child_process';
 import { markDownloaded } from './download-quarantine';
 import { secondLaunchHandler, whyLockRefused } from './single-instance';
+import { watchAllContents, watchMainLag } from './app-health';
 
 /* One Cowork per build kind. A second launch hands over to the first window and
    exits before it is ready, so it never starts a server of its own or stops the
@@ -2295,6 +2296,10 @@ async function purgeHttpCacheOnUpgrade(): Promise<void> {
 // One line per startup step up to [channels], so the stdout of a startup that
 // dies natively names the last step it reached.
 diagnostic("main.app", "INFO", "boot_modules_loaded", '[boot] modules loaded');
+
+// Why the app stopped answering, if it does: every window's renderer, and the main thread's stalls (app-health).
+watchAllContents(app);
+watchMainLag();
 
 app.whenReady().then(async () => {
   diagnostic("main.app", "INFO", "boot_app_ready", '[boot] app ready');
