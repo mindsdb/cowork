@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkCall, diffMaps, guardQuestion, guestsOf, mainIdentity, refsFor, toolDefinitions, TOOLS, verifyCall } from './computer-api';
+import { checkCall, diffMaps, GUARD_WORDS, guardQuestion, guestsOf, mainIdentity, refsFor, toolDefinitions, TOOLS, verifyCall } from './computer-api';
 import { buildMap, RefTable, type RawNode, type RawWindowRead } from './computer-map';
 // The server's copy of the contract (cowork-server evals/voice_agent/datasets/v2/fixtures/computer_api.json), vendored.
 import served from './__fixtures__/computer_api.json';
@@ -216,5 +216,21 @@ describe('Return after typed text asks by default', () => {
     expect(guardQuestion(ret, field('AXTextField', 'B6'))).toBeNull();
     // A single-line field in a form that sends to no one.
     expect(guardQuestion(ret, field('AXTextField', 'City', [{ role: 'AXButton', title: 'Next', frame: [1, 30, 40, 20] }]))).toBeNull();
+  });
+});
+
+describe("the guard's words: one list, both sides", () => {
+  it('holds every word of both sides', () => {
+    expect(GUARD_WORDS.spends).toContain('book');
+    expect(GUARD_WORDS.deletes).toContain('archive');
+  });
+  it('matches a label that starts with one, as whole words; not a word that only begins the same', () => {
+    const btn = (label: string) => { const m = mapOf('Example', [{ role: 'AXButton', title: label, frame: [1, 1, 60, 20] }]); return guardQuestion({ tool: 'click', args: { element: m.window!.elements[0]!.ref } }, m); };
+    for (const label of ['Publish', 'Share with team', 'Pay now', 'Book', 'Archive', 'Leave channel', "Don't Save", 'Delete 3 files']) expect(btn(label)).toMatch(/Say yes/);
+    for (const label of ['Booking details', 'Shared drives', 'Postal code', 'Payroll', 'Sender']) expect(btn(label)).toBeNull();
+  });
+  it("a terminal whose input reads empty is asked about with the text last typed", () => {
+    const term = mapOf('Terminal', [{ role: 'AXTextArea', title: 'shell', value: '', focused: true, frame: [1, 1, 100, 20] }], new RefTable(), 'demo — zsh');
+    expect(guardQuestion({ tool: 'key', args: { keys: 'return' } }, term, { lastTyped: 'git status' })).toBe('Run "git status" in Terminal? Say yes to go ahead.');
   });
 });

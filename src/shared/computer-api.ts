@@ -147,7 +147,23 @@ export function checkCall(call: ApiCall, m: ComputerMap): { error: string } | nu
   return null;
 }
 
-const RISKY = /^(?:send(?: now)?|post|reply|reply all|submit|delete(?: [\p{L} ]{1,20})?|remove|trash|discard|move to trash|empty trash|erase|don'?t save|leave(?: channel)?|archive|enviar|eliminar|borrar)$/iu;
+/**
+ * The guard's words, one list for both sides (cowork-server's voice_computer tests the same list; its copy is
+ * computer_api.json's guard_words): a label that starts with one of them, as whole words, sends, deletes, spends, or
+ * commits a form.
+ */
+export const GUARD_WORDS = {
+  sends: ['send', 'send now', 'post', 'submit', 'reply', 'reply all', 'publish', 'share', 'enviar', 'envía', 'envia', 'publicar'],
+  deletes: ['delete', 'remove', 'trash', 'move to trash', 'empty trash', 'discard', 'erase', "don't save", 'dont save', 'leave', 'leave channel', 'archive', 'eliminar', 'borrar'],
+  spends: ['pay', 'buy', 'book', 'purchase', 'place order', 'confirm purchase', 'confirm payment', 'confirm booking'],
+  commits: ['save', 'done', 'update', 'create', 'ok', 'guardar', 'listo', 'hecho', 'actualizar', 'crear', 'aceptar'],
+} as const;
+/** A label that starts with one of the words, word-bounded (Unicode letters), case aside. */
+export function startsWithWord(words: readonly string[]): RegExp {
+  const alts = [...words].sort((a, b) => b.length - a.length).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'));
+  return new RegExp(`^[^\\p{L}\\p{N}]*(?:${alts.join('|')})(?![\\p{L}\\p{N}])`, 'iu');
+}
+const RISKY = startsWithWord([...GUARD_WORDS.sends, ...GUARD_WORDS.deletes, ...GUARD_WORDS.spends]);
 const TERMINALS = /^(?:terminal|iterm2?|warp|alacritty|kitty|hyper|windows terminal|powershell|command prompt|wezterm|ghostty)$/i;
 const CHAT = /^(?:slack|messages|microsoft teams|teams|discord|whatsapp|telegram|signal|mail|microsoft outlook|outlook)$/i;
 // The same apps in a browser tab, by the window's title (the --via-api live run sent Return in a web terminal and a
@@ -178,7 +194,7 @@ const clip = (v: unknown, n: number) => { const s = String(v ?? '').replace(/\s+
  * The guard: a call that sends, posts, deletes, quits or runs is asked about first, with what it acts on; null for
  * any other. The question is said as is; the call runs only after a yes.
  */
-const SAVES = /^(?:save|done|update|create|ok|guardar|listo|hecho|actualizar|crear|aceptar)$/iu;
+const SAVES = startsWithWord(GUARD_WORDS.commits);
 const GUEST_WORDS = /guests|attendees|invitees|participants|invitados|asistentes|participantes/iu;
 const RECIPIENT_FIELD = /^(?:to|cc|bcc|para)\b|recipients|destinatarios/iu;
 const INVITE_DIALOG = /send invit|invitations|send updates|notify guests|email guests|enviar invitaci|notificar a los invitados/iu;
@@ -258,7 +274,7 @@ export function returnOnlyMovesOn(f: MapElement, m: ComputerMap): boolean {
   return !els.some((e) => e.role === 'button' && RISKY.test(clip(e.label, 60))) && !guestsOf(m).names.length;
 }
 
-export function guardQuestion(call: ApiCall, m: ComputerMap): string | null {
+export function guardQuestion(call: ApiCall, m: ComputerMap, { lastTyped = '' }: { lastTyped?: string } = {}): string | null {
   const args = call.args ?? {};
   const app = frontApp(m)?.name ?? '';
   const draft = () => (m.window?.elements ?? []).find((e) => TEXTY.has(e.role) && e.value && (e.focused || /message|reply|body|compose|chat|write/i.test(e.label)))?.value;
@@ -290,7 +306,9 @@ export function guardQuestion(call: ApiCall, m: ComputerMap): string | null {
     const inChat = CHAT.test(app) || CHAT_TITLE.test(title);
     // Named by the app, or by the page when only its title says what it is.
     const where = (byApp: boolean) => (byApp || !title ? app : clip(title, 60));
-    if (inTerminal) return `Run${focused?.value ? ` "${clip(focused.value, 120)}"` : ' that'} in ${where(TERMINALS.test(app))}? Say yes to go ahead.`;
+    // A terminal's line can live outside its input: then the text this run last typed, as the server reads it.
+    const line = String(focused?.value ?? '').trim() || lastTyped.trim();
+    if (inTerminal) return `Run${line ? ` "${clip(line, 120)}"` : ' that'} in ${where(TERMINALS.test(app))}? Say yes to go ahead.`;
     const typed = focused ? String(focused.value ?? '').trim() : '';
     if (typed && inChat) return `Send "${clip(typed, 120)}" in ${where(CHAT.test(app))}? Say yes to go ahead.`;
     // Default safe: Return asks unless the field is plainly one where Return only searches or moves on. Title words
