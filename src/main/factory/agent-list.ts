@@ -27,7 +27,8 @@
  *
  * Each poll reads every posted process's screen from its tab's pty host
  * mirror while the runs go, and claude-screen.ts's readScreenDialog reads the
- * dialog on it: `permission` with the tool's label, cut to
+ * dialog on it: `permission` with the tool's label and the name of the
+ * teammate or subagent whose dialog it is, each cut to
  * AGENT_VIEW_SCREEN_TOOL_MAX_CHARS, or `unreadable`. A permission dialog
  * posts whatever the row says. An `unreadable` dialog posts while the
  * process's row reads `waiting` for something other than "dialog open"
@@ -44,11 +45,12 @@
  * panel blocks nothing. A screen read that found no
  * dialog, or a dialog the row doesn't let through, posts a null screen. A
  * tab whose screen can't be read for as long as its pty host lasts (no
- * mirror, a dropped mirror or a host that is gone) posts a null screen too,
- * since the sidecar holds a Terminal-only ask open while its last reading
- * shows a dialog. A read that fails only this once, a timeout or a read
- * that throws, leaves the screen out of that session, so the sidecar keeps
- * its last reading.
+ * mirror, a dropped mirror or a host that is gone) posts a null screen with
+ * screen_lost, since the sidecar holds a Terminal-only ask open while its
+ * last reading shows a dialog, and screen_lost tells it the dialog may still
+ * show. A read that fails only this once, a timeout or a read that throws,
+ * leaves the screen out of that session, so the sidecar keeps its last
+ * reading.
  *
  * The poll keeps the newest read of each session: the row's status and what
  * it waits for, with the sidecar's turn. agent-stop.ts reads it before a
@@ -246,14 +248,16 @@ interface AgentViewPost {
 
 /* What a poll's screen read found: the dialog that blocks the agent and
    its shape (claude-screen.ts's readDialogShape), each null when the screen
-   shows none or the tab has no screen to read. */
+   shows none or the tab has no screen to read, and whether the tab has no
+   screen to read (`lost`). */
 export interface ScreenDialogRead {
   readonly dialog: AgentViewScreen | null;
   readonly shape: DialogShape | null;
+  readonly lost: boolean;
 }
 
 /* A tab with no screen to read for as long as its pty host lasts. */
-const NO_SCREEN_DIALOG: ScreenDialogRead = { dialog: null, shape: null };
+const NO_SCREEN_DIALOG: ScreenDialogRead = { dialog: null, shape: null, lost: true };
 
 /* The screen dialog a session posts: a permission dialog whatever the row
    says. An `unreadable` one posts while the row says the agent waits for
@@ -274,13 +278,16 @@ function postedScreen(row: AgentListRow | null, read: ScreenDialogRead, posted: 
     const redraw = posted !== null && shape !== null && sameDialogShape(posted, shape);
     if (panel || !(row?.status === 'waiting' || redraw)) return null;
   }
-  return { dialog: dialog.dialog, tool: dialog.tool === null ? null : boundedText(dialog.tool, AGENT_VIEW_SCREEN_TOOL_MAX_CHARS) };
+  const bounded = (text: string | null) => (text === null ? null : boundedText(text, AGENT_VIEW_SCREEN_TOOL_MAX_CHARS));
+  return { dialog: dialog.dialog, tool: bounded(dialog.tool), agent: bounded(dialog.agent) };
 }
 
 /* One session of an agent-view post: the process, its spawn time, its row
    and the dialog on its screen (postedScreen, given the shape of the dialog
    the session last posted in its launch, or null), with the tool's label
-   cut to its bound, or no screen at all when this one read failed. */
+   and the agent's name cut to their bound; a null screen with screen_lost
+   when the tab has no screen to read; or no screen at all when this one
+   read failed. */
 export function agentViewSession(
   claude: ClaudeProcess, row: AgentListRow | null, read: ScreenDialogRead | undefined, posted: DialogShape | null,
 ): AgentViewSession {
@@ -289,19 +296,22 @@ export function agentViewSession(
     spawned_at: new Date(claude.spawnedAt).toISOString(),
     row: row && { status: row.status, waiting_for: row.waitingFor },
   };
-  return read === undefined ? session : { ...session, screen: postedScreen(row, read, posted) };
+  if (read === undefined) return session;
+  if (read.lost) return { ...session, screen: null, screen_lost: true };
+  return { ...session, screen: postedScreen(row, read, posted) };
 }
 
 /* The dialog that blocks the agent on the process's screen and its shape,
    each null when none shows or when the tab has no screen to read for as
-   long as its pty host lasts (ScreenUnread), or undefined when the read
-   timed out or threw. A lasting failure must read null: the sidecar keeps
-   its last reading while the screen is left out, and a held dialog would
-   keep its Terminal-only ask open after the user answered it. */
+   long as its pty host lasts (ScreenUnread, read as `lost`), or undefined
+   when the read timed out or threw. A lasting failure must post a screen,
+   null with screen_lost: the sidecar keeps its last reading while the
+   screen is left out, and a held dialog would keep its Terminal-only ask
+   open after the user answered it. */
 export async function screenDialog(claude: ClaudeProcess): Promise<ScreenDialogRead | undefined> {
   try {
     const read = await claude.readScreen();
-    if (read.kind === 'read') return { dialog: readScreenDialog(read.screen), shape: readDialogShape(read.screen) };
+    if (read.kind === 'read') return { dialog: readScreenDialog(read.screen), shape: readDialogShape(read.screen), lost: false };
     return read.reason === 'timeout' ? undefined : NO_SCREEN_DIALOG;
   } catch {
     return undefined;

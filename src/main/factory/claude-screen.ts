@@ -202,8 +202,10 @@ export type { ScreenBlocker };
  *   "Do you want to …?" under a header that names its tool, as "Do you want
  *   to create new1.txt?" under "Create file" or "Do you want to overwrite
  *   existing.txt?" under "Overwrite file". A question too long for its row
- *   wraps onto up to three rows under it, as an Edit of a long file name
- *   does at 60 columns, and every rule reads it with those rows joined.
+ *   wraps onto the rows under it, as an Edit of a long file name does at 60
+ *   columns, or onto five rows and more at 29 and 40 columns, and every
+ *   rule reads it with those rows joined, up to the row that ends with "?"
+ *   and never past the first choice.
  *   The question is the asking row nearest over the dialog's first choice,
  *   since a tall dialog's content rows can read as a question too.
  *   With no rule row and no header that names a tool, the header is off the
@@ -217,16 +219,31 @@ export type { ScreenBlocker };
  *   command", "NotebookEdit" under "Edit notebook"); under "Tool use", an
  *   MCP tool's "<server> — <tool>" from the row under it, or the tool its
  *   "This tool:" row over the question names ("WebSearch" for "Web
- *   Search"). With the header off the screen, the tool comes from that
+ *   Search"). A window too narrow for the MCP tool's row cuts it with "…",
+ *   and the label reads as drawn, "…" included, as "rec4-srv — Publish V…"
+ *   at 29 columns, less a start of " Tool:" only while a start of the
+ *   tool's title stays. With the header off the screen, the tool comes from that
  *   "This tool:" row, from a question that names it, or for Bash from a
- *   choice that offers a rule for its commands. A choice whose rule names an
- *   MCP tool's "<server> — <tool>", as Claude Code 2.1.348 offers one, is no
- *   Bash rule; a subject that holds " — " names one unless it holds a
- *   double quote, which only a Bash command's quoted words carry. It is
- *   null when the screen
- *   shows none of these, as under a header Factory has no tool for, or a
- *   Bash dialog taller than the screen that offers no rule for its
- *   commands. Over a box, only this dialog reads: tray-send.ts presses
+ *   choice that offers a rule for its commands, in Claude Code's older
+ *   words ("don't ask again for <commands> commands in <folder>") or its
+ *   newer ones ("don’t ask again for: git commit *"). A choice whose rule
+ *   names an MCP tool's "<server> — <tool>", as Claude Code 2.1.348 offers
+ *   one, is no Bash rule; a subject that holds " — " outside its quoted
+ *   words names one, since a Bash command holds it only inside quotes, as
+ *   `echo 'Build — done'`. A quoted word starts after a blank and ends
+ *   before a blank, a comma or the subject's end, so the apostrophes of
+ *   "Bob's tools — Get user's profile" quote nothing. It is null when the screen shows none of these,
+ *   as under a header Factory has no tool for, or a Bash dialog taller than
+ *   the screen that offers no rule for its commands. `agent` is the name
+ *   the header draws for the teammate or subagent whose dialog it is, as
+ *   "worker3" for " Edit file · from the worker3 agent" or
+ *   "general-purpose" for a subagent's, or for the same header drawn in two
+ *   columns at 29 columns, " Edit    · from the worker3" over " file
+ *   agent", or with only its last words wrapped under the agent's column,
+ *   " Edit file · from the worker3" over "           agent". A key hint the
+ *   header sets off by two blanks or more is never part of the name. It is
+ *   null for the agent's own dialog, and when the header is
+ *   off the screen. Over a box, only this dialog reads: tray-send.ts presses
  *   Cowork's own words out from under any other over a box that holds
  *   text, and a dialog over a box that just emptied takes the box's place
  *   a moment later, where it reads as any dialog in the box's place does.
@@ -240,7 +257,9 @@ export type { ScreenBlocker };
  *   /export, by the title row on top of the panel under its rule, and the
  *   server detail view and the tool list that /mcp opens from its server list, by their
  *   top rows and the panel's key row under them, which ends "esc to go
- *   back". Another panel a slash command opens reads `unreadable` too.
+ *   back"; the tool list's count can say how many tools Claude Code turned
+ *   off, as "41 tools · 2 turned off by Claude Code". `tool` and `agent`
+ *   are null. Another panel a slash command opens reads `unreadable` too.
  *   Claude Code 2.1.355 lists the agent as waiting for "dialog open" while
  *   any such panel shows, even over a busy agent, and agent-list.ts never
  *   posts `unreadable` while the agent's row waits for "dialog open".
@@ -540,62 +559,92 @@ interface QuestionTool {
 /* Claude Code's tool permission dialog as 2.1.355 draws it in the box's
    place (readScreenDialog): its header one blank in, as " Tool use" or
    " Bash command", with " · from the worker3 agent" after it for a
-   teammate's or a background agent's, and on the same row a key hint set
-   off by blanks, as "ctrl+x r to report unwanted prompt"; then its question
-   with its first numbered choice under it, the selection cursor on it or
-   not. The question is the asking row nearest over that choice
-   (questionRowOf), since a tall dialog's content rows can read as one. The question is " Do you want to proceed?", or under a header that
-   names its tool one of that tool's own: " Do you want to create
-   new1.txt?" (Create file), " Do you want to overwrite existing.txt?"
-   (Overwrite file, Write over a file that exists), " Do you want to make
-   this edit to existing.txt?" (Edit file), " Do you want to make this edit to
-   nb.ipynb?" (Edit notebook) and " Do you want to allow Claude to fetch
-   this content?" (Fetch). `headerTools` gives the label of a tool whose
-   header names it, and `questionTools` the label of a tool whose own
-   question names it, for a dialog whose header is off the screen. Under
-   "Tool use", an MCP tool's row reads "<server> — <tool> Tool: (MCP)", as
-   "Claude Docs — Create doc, tab, or comment Tool: (MCP)", and the row
-   right over the question reads " │ This tool: <label>", as " │ This tool:
-   Web Search" for WebSearch, whose label `toolUseTools` maps to the tool's
-   name. A Bash dialog's second choice can offer a rule for its commands,
-   as " 2. Yes, and don't ask again for touch a.txt commands in <folder>",
-   wrapped onto rows six blanks in; Claude Code 2.1.3xx offered the same
-   words for an MCP tool, under its " About the <label> Tool:" row
+   teammate's or a subagent's, as " · from the general-purpose agent", and
+   on the same row a key hint set off by blanks, as "ctrl+x r to report
+   unwanted prompt" (`header`, whose second group is the agent's name). A
+   window too narrow for that row, as 29 columns, draws the header in two
+   columns instead, the title's words down the first and the agent's words
+   down the second, which starts at the same column on each row and sits two
+   blanks or more right of the title's first row (`headerColumns`, read by
+   headerOf), as " Edit    · from the worker3" over " file    agent". A
+   window a few columns too narrow keeps the title whole and wraps only the
+   agent's last words, under the column one blank right of the title
+   (`headerAgentWrap`), as " Edit file · from the worker3" over
+   "           agent". The agent's words on each row run to the first two
+   blanks (`agentWords`), so a key hint is none of them. Then
+   comes its question with its first numbered choice under it, the
+   selection cursor on it or not. The question is the asking row nearest
+   over that choice (questionRowOf), since a tall dialog's content rows can
+   read as one. The question is " Do you want to proceed?", or under a
+   header that names its tool one of that tool's own: " Do you want to
+   create new1.txt?" (Create file), " Do you want to overwrite
+   existing.txt?" (Overwrite file, Write over a file that exists), " Do you
+   want to make this edit to existing.txt?" (Edit file), " Do you want to
+   make this edit to nb.ipynb?" (Edit notebook) and " Do you want to allow
+   Claude to fetch this content?" (Fetch). `headerTools` gives the label of
+   a tool whose header names it, and `questionTools` the label of a tool
+   whose own question names it, for a dialog whose header is off the
+   screen. Under "Tool use", an MCP tool's row reads "<server> — <tool>
+   Tool: (MCP)", as "Claude Docs — Create doc, tab, or comment Tool: (MCP)"
+   (`mcpTool`). A window too narrow for that row cuts "<server> — <tool>
+   Tool:" with "…" before " (MCP)", as "rec4-srv — Publish V… (MCP)" at 29
+   columns (`mcpCutTool`): the label reads as drawn, "…" included, less a
+   start of " Tool:" before the "…" (`mcpCutToolWord`) while " — " and a
+   start of the tool's title stay, so it stays the start of the whole
+   label. Otherwise those letters are the title's own and stay, as "Linear
+   Workspa — T…", and a cut right after " —" keeps the mark's blank, as
+   "srv — …". The row right over the question reads " │ This tool: <label>", as
+   " │ This tool: Web Search" for WebSearch, whose label `toolUseTools` maps
+   to the tool's name. A Bash dialog's second choice can offer a rule for
+   its commands, as " 2. Yes, and don't ask again for touch a.txt commands
+   in <folder>", wrapped onto rows six blanks in, or in Claude Code 2.1.355's
+   newer words " 2. Yes, and don’t ask again for: git commit *", with a
+   curly apostrophe and a colon (`bashRules`). Claude Code 2.1.3xx offered
+   the first words for an MCP tool, under its " About the <label> Tool:" row
    (`mcpAbout`), with the tool's "<server> — <tool>" label as the rule's
    subject, as " 2. Yes, and don't ask again for probe — Ping Note commands
-   in <folder>". No Bash rule in the recordings holds " — " (`mcpLabelGap`),
-   so a subject that holds it names an MCP tool even when a tall dialog took
-   the "About" row off the top. A compound command's rule quotes each
-   command that holds quotes or other marks, as `touch busy#.txt and "echo
-   \"exit=$?\""`, and no MCP label holds a double quote, so a subject that
-   holds one is a Bash rule even with " — " in it; a Bash command whose
-   rule shows " — " and no double quote reads with no tool. A question too long for its row wraps onto the rows under
-   it, one blank in (`questionStart`, `questionWrap`, up to
-   `questionRowsMax` rows in all), as an Edit of a long file name at 60
-   columns does (questionAt). AskUserQuestion draws its question two blanks in under
-   "  Ask · Proceed", or under "  Ask  Proceed   Target   Submit" when it
-   asks more than one, a row no permission dialog draws (`askUserQuestion`).
-   Its choices sit two blanks in too, as "  ❯ 1. Yes", and so do an MCP
-   server's request for input's question and choices. `question`,
-   `toolQuestion` and `firstChoice` take only a permission dialog's one
-   blank, which tells the dialogs apart even when a tall AskUserQuestion's
-   "Ask · Proceed" row went off the top. */
+   in <folder>". A Bash rule's subject holds " — " (`mcpLabelGap`) only
+   inside a quoted command, as `touch 'tall — 1.txt'` or `touch a.txt and
+   "echo \"Build — done\""`, so a subject that holds it outside quotes
+   names an MCP tool even when a tall dialog took the "About" row off the
+   top. A quoted word (`quoted`) starts after a blank or at the subject's
+   start and ends before a blank, a comma or the subject's end, as
+   `touch 'tall — 2.txt', …`, so an apostrophe inside a word, as in
+   "Bob's tools — Get user's profile", opens no quote. A question too long for its row wraps onto the rows under it, one
+   blank in (`questionStart`, `questionWrap`), as an Edit of a long file
+   name does at 60 columns, or onto five rows and more at 29 and 40
+   columns, up to the row that ends with "?" and never past the first
+   choice (questionAt). AskUserQuestion draws its question two blanks in
+   under "  Ask · Proceed", or under "  Ask  Proceed   Target   Submit" when
+   it asks more than one, a row no permission dialog draws
+   (`askUserQuestion`). Its choices sit two blanks in too, as "  ❯ 1. Yes",
+   and so do an MCP server's request for input's question and choices.
+   `question`, `toolQuestion` and `firstChoice` take only a permission
+   dialog's one blank, which tells the dialogs apart even when a tall
+   AskUserQuestion's "Ask · Proceed" row went off the top. */
 const PERMISSION_DIALOG = {
-  header: /^ (\S.*?)(?: · from the .+? agent)?(?: {2,}\S.*)?$/u,
+  header: /^ (\S.*?)(?: · from the (.+?) agent)?(?: {2,}\S.*)?$/u,
+  headerColumns: /^ (\S.*?) {2,}(· from the\b.*)$/u,
+  headerAgentWrap: /^ (\S.*?) (· from the\b.*)$/u,
+  agentWords: /^\S+(?: \S+)*/u,
+  agent: /^· from the (.+) agent$/u,
   question: /^ Do you want to proceed\?$/u,
   toolQuestion: /^ Do you want to \S.*\?$/u,
   questionStart: /^ Do you want to\b/u,
   questionWrap: /^ \S/u,
-  questionRowsMax: 4,
   firstChoice: /^ (?:❯ | {2})1\. \S/u,
   choice: /^ {1,3}(?:❯ )?\d+\. (\S.*)$/u,
   choiceWrap: /^ {5,}\S/u,
   toolUse: 'Tool use',
   mcpTool: /^ (\S.*?) Tool: \(MCP\)$/u,
+  mcpCutTool: /^ (\S.*?)… \(MCP\)$/u,
+  mcpCutToolWord: / (?:T(?:o(?:o(?:l:?)?)?)?)?$/u,
+  cutMark: '…',
   thisTool: /^ │ This tool: (\S.*)$/u,
   mcpAbout: /^ About the .+ Tool:$/u,
-  bashRule: /^Yes, and don't ask again for (.+) commands in\b/u,
+  bashRules: [/^Yes, and don['’]t ask again for (.+) commands in\b/u, /^Yes, and don['’]t ask again for: (.+)$/u] as readonly RegExp[],
   mcpLabelGap: ' — ',
+  quoted: /(?<=^|\s)(?:'[^']*'|"(?:[^"\\]|\\.)*")(?=[\s,]|$)/gu,
   askUserQuestion: /^ {2}Ask(?: · | {2,})\S/u,
   headerTools: new Map([
     ['Bash command', 'Bash'], ['Create file', 'Write'], ['Overwrite file', 'Write'], ['Edit file', 'Edit'], ['Edit notebook', 'NotebookEdit'],
@@ -646,7 +695,8 @@ const PANEL_TITLES: readonly RegExp[] = [
    each under its rule: a server's detail view, whose top rows are the
    server's name, "  MCP server" and its "  Status:" row, and the server's
    tool list, whose top rows are "  Tools for <server>" and its count of
-   tools. Each ends in the panel's own key row, which ends "esc to go back".
+   tools, as "  43 tools" or "  41 tools · 2 turned off by Claude Code".
+   Each ends in the panel's own key row, which ends "esc to go back".
    A detail view's first row is the server's name, which can read anything,
    so the rows under it carry the mark. An MCP server's request for input and AskUserQuestion end in a key row
    of their own that ends "esc to cancel", under the rows the server or the
@@ -655,7 +705,7 @@ const MCP_PANEL_VIEWS = {
   keys: /^ {2}\S.* · esc to go back$/u,
   tops: [
     [/^ {2}\S/u, /^ {2}MCP server$/u, /^ {2}Status: +\S/u],
-    [/^ {2}Tools for \S/u, /^ {2}\d+ tools?$/u],
+    [/^ {2}Tools for \S/u, /^ {2}\d+ tools?(?: · \S.*)?$/u],
   ] as readonly (readonly RegExp[])[],
 } as const;
 
@@ -1029,12 +1079,14 @@ function rowsUnderLowestRule(texts: readonly string[], cols: number): DialogRows
    joins the next row with nothing, and any other row joins it with a blank,
    as the both-ways labeler joins them. Each row under the first is one
    blank in and no numbered choice, and the question ends at the first row
-   that ends with "?". */
+   that ends with "?", however many rows that takes: at 29 columns a long
+   file name wraps the question onto six rows. The first choice bounds it,
+   since a choice row ends the question. */
 function questionAt({ rows, cols }: DialogRows, y: number): string {
   const first = rows[y] ?? '';
   if (!PERMISSION_DIALOG.questionStart.test(first) || first.endsWith('?')) return first;
   let text = first;
-  for (let next = y + 1; next < Math.min(rows.length, y + PERMISSION_DIALOG.questionRowsMax); next += 1) {
+  for (let next = y + 1; next < rows.length; next += 1) {
     const row = rows[next];
     if (!PERMISSION_DIALOG.questionWrap.test(row) || PERMISSION_DIALOG.choice.test(row)) return first;
     text += ([...rows[next - 1]].length >= cols - 2 ? '' : ' ') + row.trim();
@@ -1043,16 +1095,18 @@ function questionAt({ rows, cols }: DialogRows, y: number): string {
   return first;
 }
 
-/* Whether a choice offers a rule for Bash commands: its subject names no
-   MCP tool's "<server> — <tool>" label. A subject names one when it holds
-   " — " (PERMISSION_DIALOG.mcpLabelGap) and no double quote, since Claude
-   Code quotes a command of a compound command's rule that holds quotes or
-   other marks, as `touch a.txt and "echo \"Build — done\""`, and no MCP
-   label holds one. */
+/* Whether a choice offers a rule for Bash commands, in either of Claude
+   Code's wordings (PERMISSION_DIALOG.bashRules), whose subject names no MCP
+   tool's "<server> — <tool>" label. A subject names one when it holds " — "
+   (PERMISSION_DIALOG.mcpLabelGap) outside its quoted words
+   (PERMISSION_DIALOG.quoted), since a Bash command holds " — " only inside
+   quotes, as `touch 'tall — 1.txt'` or `touch a.txt and "echo \"Build —
+   done\""`, and an MCP label sets its server's name off from its tool's
+   title with it. */
 function offersBashRule(choice: string): boolean {
-  const subject = PERMISSION_DIALOG.bashRule.exec(choice)?.[1];
+  const subject = PERMISSION_DIALOG.bashRules.map((rule) => rule.exec(choice)?.[1]).find((words) => words !== undefined);
   if (subject === undefined) return false;
-  return !subject.includes(PERMISSION_DIALOG.mcpLabelGap) || subject.includes('"');
+  return !subject.replace(PERMISSION_DIALOG.quoted, '').includes(PERMISSION_DIALOG.mcpLabelGap);
 }
 
 /* Each numbered choice's words from the first choice among `rows` on, with
@@ -1107,27 +1161,124 @@ function questionRowOf(dialog: DialogRows, asks: (asked: string) => boolean): nu
   return first;
 }
 
+/* A permission dialog's header (PERMISSION_DIALOG.header): its title, the
+   name of the teammate or subagent whose dialog it is, or null for the
+   agent's own, and how many of the dialog's rows of text it takes. */
+interface DialogHeader {
+  readonly title: string;
+  readonly agent: string | null;
+  readonly rows: number;
+}
+
+/* Whether `title` is a header Factory knows (PERMISSION_DIALOG.headerTools
+   or "Tool use"), or the first words of one. */
+function startsKnownTitle(title: string): boolean {
+  return [...PERMISSION_DIALOG.headerTools.keys(), PERMISSION_DIALOG.toolUse].some((known) => known === title || known.startsWith(`${title} `));
+}
+
+/* The header that starts a dialog's rows of text (`shown`), on one row or in
+   two columns. In two columns the agent's column starts where "· from the"
+   starts on the first row, two blanks or more right of the title
+   (PERMISSION_DIALOG.headerColumns), or one blank right of a whole title
+   when a window a few columns too narrow for the header's row wraps only
+   the agent's last words (PERMISSION_DIALOG.headerAgentWrap), as " Edit
+   file · from the worker3" over "           agent" (columnsHeaderOf). That
+   one-blank form counts only for a title Factory knows (startsKnownTitle)
+   whose agent's words end in "agent", and otherwise the first row reads as
+   a header on one row, as it did before the agent's words wrapped. */
+function headerOf(shown: readonly string[]): DialogHeader {
+  const first = shown[0] ?? '';
+  const row = PERMISSION_DIALOG.header.exec(first);
+  const oneRow: DialogHeader = { title: row?.[1] ?? '', agent: row?.[2] ?? null, rows: 1 };
+  const columns = PERMISSION_DIALOG.headerColumns.exec(first);
+  if (columns) return columnsHeaderOf(shown, columns[1], first.length - columns[2].length);
+  if (oneRow.agent !== null) return oneRow;
+  const wrapped = PERMISSION_DIALOG.headerAgentWrap.exec(first);
+  if (!wrapped || !startsKnownTitle(wrapped[1])) return oneRow;
+  const header = columnsHeaderOf(shown, wrapped[1], first.length - wrapped[2].length);
+  return header.agent === null ? oneRow : header;
+}
+
+/* A header in two columns whose title starts with `title` and whose agent's
+   column starts at column `at` on each row. Each row from the first holds
+   the next of the title's words left of that column and the next of the
+   agent's words from it on, until the agent's words end in "agent". The
+   agent's words on a row start at the column and run to the first two
+   blanks (PERMISSION_DIALOG.agentWords), so a key hint the row sets off by
+   blanks, as a background subagent's "ctrl+x r to report unwanted prompt",
+   is none of them, and a row whose column starts with a blank holds none.
+   A row whose text runs across the column, as the dialog's first row of
+   content, ends the header, and so does a row with none of the agent's
+   words before they end. A row after they end that holds only a title word
+   still belongs to the header while the title it makes starts a header
+   Factory knows (startsKnownTitle). */
+function columnsHeaderOf(shown: readonly string[], title: string, at: number): DialogHeader {
+  const agentAt = (row: string) => PERMISSION_DIALOG.agentWords.exec(row.slice(at))?.[0] ?? '';
+  const titles = [title];
+  const agent = [agentAt(shown[0] ?? '')];
+  let y = 1;
+  for (; y < shown.length; y += 1) {
+    const row = shown[y];
+    if (row.length > at && row[at - 1] !== ' ') break;
+    const left = row.slice(0, at).trim();
+    const right = agentAt(row);
+    const agentEnded = PERMISSION_DIALOG.agent.test(agent.join(' '));
+    if (agentEnded ? right !== '' || !startsKnownTitle([...titles, left].join(' ')) : right === '') break;
+    if (left !== '') titles.push(left);
+    if (right !== '') agent.push(right);
+  }
+  return { title: titles.join(' '), agent: PERMISSION_DIALOG.agent.exec(agent.join(' '))?.[1] ?? null, rows: y };
+}
+
+/* The label an MCP tool's row under "Tool use" draws (PERMISSION_DIALOG.mcpTool),
+   or the part of it a narrow window left, "…" included (mcpCutTool). A cut
+   drops the start of " Tool:" before the "…" (mcpCutToolWord) while the
+   label left still holds " — " and a start of the tool's title, so it stays
+   the start of the whole label. When dropping it would leave no start of
+   the title, the letters before the "…" are the title's own, as " Linear
+   Workspa — T… (MCP)", and the label reads as drawn; a cut right after the
+   " —" keeps the blank the mark is drawn with, as "srv — …", so the label
+   still names an MCP tool. */
+function mcpToolOf(row: string): string | undefined {
+  const whole = PERMISSION_DIALOG.mcpTool.exec(row)?.[1];
+  if (whole !== undefined) return whole;
+  const drawn = PERMISSION_DIALOG.mcpCutTool.exec(row)?.[1];
+  if (drawn === undefined) return undefined;
+  const label = drawn.replace(PERMISSION_DIALOG.mcpCutToolWord, '');
+  if (label.includes(PERMISSION_DIALOG.mcpLabelGap)) return `${label}${PERMISSION_DIALOG.cutMark}`;
+  const gap = PERMISSION_DIALOG.mcpLabelGap.trimEnd();
+  return `${drawn.endsWith(gap) ? `${drawn} ` : drawn}${PERMISSION_DIALOG.cutMark}`;
+}
+
 /* The permission dialog among a dialog's rows (PERMISSION_DIALOG), with its
-   tool label, or null when the rows don't show one. Each rule that reads
-   the question reads it with its wrapped rows joined (questionAt).
-   `overText` says the rows sit over an input box that holds text, where
-   the header-off rules never apply. */
+   tool label and the agent its header names (headerOf), or null when the
+   rows don't show one. Each rule that reads the question reads it with its
+   wrapped rows joined (questionAt). `overText` says the rows sit over an
+   input box that holds text, where the header-off rules never apply. The
+   agent counts only where the header shows: under a rule, or as a header
+   that names its tool or reads "Tool use". */
 function readPermissionDialog(dialog: DialogRows, overText: boolean): AgentViewScreen | null {
   const { rows, ruled } = dialog;
   if (rows.some((row) => PERMISSION_DIALOG.askUserQuestion.test(row))) return null;
-  const [header, next] = rows.filter((row) => row !== '');
-  const title = PERMISSION_DIALOG.header.exec(header ?? '')?.[1] ?? '';
+  const shownRows = rows.filter((row) => row !== '');
+  const header = headerOf(shownRows);
+  const { title } = header;
   const named = PERMISSION_DIALOG.headerTools.get(title) ?? null;
-  const headerOff = !overText && !ruled && named === null && title !== PERMISSION_DIALOG.toolUse;
+  const headerShows = ruled || named !== null || title === PERMISSION_DIALOG.toolUse;
+  const headerOff = !overText && !headerShows;
   const asks = (asked: string) => PERMISSION_DIALOG.question.test(asked)
     || (named !== null && PERMISSION_DIALOG.toolQuestion.test(asked))
     || (headerOff && PERMISSION_DIALOG.questionTools.some(({ words }) => words.test(asked)));
   const question = questionRowOf(dialog, asks);
   if (question === -1) return null;
-  const mcpTool = title === PERMISSION_DIALOG.toolUse ? PERMISSION_DIALOG.mcpTool.exec(next ?? '')?.[1] : undefined;
+  const mcpTool = title === PERMISSION_DIALOG.toolUse ? mcpToolOf(shownRows[header.rows] ?? '') : undefined;
   const shown = PERMISSION_DIALOG.thisTool.exec(rows[question - 1] ?? '')?.[1];
   const thisTool = shown === undefined ? undefined : PERMISSION_DIALOG.toolUseTools.get(shown) ?? shown;
-  return { dialog: 'permission', tool: named ?? mcpTool ?? thisTool ?? (headerOff ? headerOffTool(dialog, question) : null) };
+  return {
+    dialog: 'permission',
+    tool: named ?? mcpTool ?? thisTool ?? (headerOff ? headerOffTool(dialog, question) : null),
+    agent: headerShows ? header.agent : null,
+  };
 }
 
 /* The rows of the dialog that may block the agent (readScreenDialog), and
@@ -1170,7 +1321,7 @@ export function readScreenDialog(screen: ScreenSnapshot): AgentViewScreen | null
   const title = dialog.rows.find((row) => row !== '');
   if (dialog.ruled && title !== undefined && PANEL_TITLES.some((marker) => marker.test(title))) return null;
   if (showsMcpPanelView(dialog)) return null;
-  return dialog.rows.some((row) => DIALOG_MARKERS.some((marker) => marker.test(row))) ? { dialog: 'unreadable', tool: null } : null;
+  return dialog.rows.some((row) => DIALOG_MARKERS.some((marker) => marker.test(row))) ? { dialog: 'unreadable', tool: null, agent: null } : null;
 }
 
 /* What tells one dialog from another across its redraws, for agent-list.ts's

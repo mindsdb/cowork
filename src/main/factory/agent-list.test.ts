@@ -30,6 +30,7 @@ beforeAll(async () => {
   SCREENS.set('overwrite-header-off', await dialogScreen('overwrite', DIALOG_OFFSETS.overwrite['100x24'].headerOff, '100x24'));
   SCREENS.set('mcp-server-detail', await dialogScreen('mcp-panel-views', DIALOG_OFFSETS.mcpPanelViews.claudeAi));
   SCREENS.set('mcp-tool-list', await dialogScreen('mcp-panel-views', DIALOG_OFFSETS.mcpPanelViews.toolList));
+  SCREENS.set('teammate-edit-29', await dialogScreen('teammate', DIALOG_OFFSETS.teammate['29x30'].edit, '29x30'));
 });
 const shows = (name: string) => async (): Promise<ScreenRead> => ({ kind: 'read', screen: SCREENS.get(name)! });
 
@@ -192,6 +193,7 @@ describe('the agent-list poll', () => {
     await vi.advanceTimersByTimeAsync(5_000);
     expect(h.posts[0].sessions).toEqual([{
       session_id: agent.sessionId, launch_seq: 41, pid: 4241, spawned_at: '2026-12-06T09:29:01.000Z', row: null, screen: null,
+      screen_lost: true,
     }]);
     expect(await h.list.read(agent.sessionId)).toBeNull();
     h.rows.set(agent.pid, { pid: agent.pid, status: 'busy' });
@@ -470,11 +472,11 @@ describe('the agent-list poll', () => {
     h.rows.set(elicitation.pid, { pid: elicitation.pid, status: 'waiting', waitingFor: 'input needed' });
     await vi.advanceTimersByTimeAsync(5_000);
     expect(h.posts[0].sessions.map(s => [s.session_id, s.row?.status ?? null, s.screen])).toEqual([
-      [connector.sessionId, null, { dialog: 'permission', tool: 'Claude Docs — Create doc, tab, or comment' }],
-      [bash.sessionId, 'waiting', { dialog: 'permission', tool: 'Bash' }],
-      [elicitation.sessionId, 'waiting', { dialog: 'unreadable', tool: null }],
+      [connector.sessionId, null, { dialog: 'permission', tool: 'Claude Docs — Create doc, tab, or comment', agent: null }],
+      [bash.sessionId, 'waiting', { dialog: 'permission', tool: 'Bash', agent: null }],
+      [elicitation.sessionId, 'waiting', { dialog: 'unreadable', tool: null, agent: null }],
       [idle.sessionId, 'busy', null],
-      [busyBash.sessionId, 'busy', { dialog: 'permission', tool: 'Bash' }],
+      [busyBash.sessionId, 'busy', { dialog: 'permission', tool: 'Bash', agent: null }],
     ]);
   });
 
@@ -493,7 +495,7 @@ describe('the agent-list poll', () => {
     await vi.advanceTimersByTimeAsync(5_000);
     expect(h.posts[0].sessions.map(s => [s.row?.status ?? null, s.screen])).toEqual([
       [status, null],
-      ['waiting', { dialog: 'unreadable', tool: null }],
+      ['waiting', { dialog: 'unreadable', tool: null, agent: null }],
     ]);
   });
 
@@ -509,7 +511,7 @@ describe('the agent-list poll', () => {
     await vi.advanceTimersByTimeAsync(5_000);
     expect(h.posts[0].sessions.map(s => [s.row, s.screen])).toEqual([
       [{ status: 'waiting', waiting_for: 'dialog open' }, null],
-      [{ status: 'waiting', waiting_for: 'input needed' }, { dialog: 'unreadable', tool: null }],
+      [{ status: 'waiting', waiting_for: 'input needed' }, { dialog: 'unreadable', tool: null, agent: null }],
     ]);
   });
 
@@ -552,8 +554,41 @@ describe('the agent-list poll', () => {
     await vi.advanceTimersByTimeAsync(5_000);
     /* The tip posted null, so the redraw after it posts null too. */
     expect(h.posts.map(post => post.sessions[0].screen)).toEqual([
-      { dialog: 'permission', tool: 'Bash' }, null, null, { dialog: 'unreadable', tool: null },
+      { dialog: 'permission', tool: 'Bash', agent: null }, null, null, { dialog: 'unreadable', tool: null, agent: null },
     ]);
+  });
+
+  /* The both-ways recording r09-teammate-busy-leader's frame 373, with the
+     scratch folder's path replaced: the screen right after the teammate's
+     dialog closed, while the leader's row still read "permission prompt"
+     for up to 0.45 s. The critic's typed tip (TIP) and the transcript view
+     with no rule over its footer match no recorded screen; the real ones
+     read as no dialog under any row. */
+  const R09_AFTER_DIALOG: ScreenSnapshot = {
+    cols: 120,
+    rows: [' ▐▛███▛█   Claude Code v2.1.355', '▝▜██████▀  Haiku 5.5 with medium effort · Claude Ultra',
+      ' ▝▝   ▝▝   /tmp/cowork-fixtures/claude-code-2.1.355/screens/xxxxxxxxxxxxxxxxxxxxx/proj-team', '', '',
+      '❯ Create an agent team. Spawn one teammate named worker3 and tell it to run the Bash command touch busy3.txt in the',
+      '  current directory and report back. Right after spawning it, in the same turn, run the Bash command sleep 30 yourself',
+      "  in the foreground, then wait for worker3's report.", '', '⏺ Agent(Spawn worker3 teammate)', '', '  Bash(sleep 30)', '  ⎿  Running… (12s)',
+      '     (ctrl+b to run in background)', '', '✢ Swirling… (4s · ↓ 732 tokens)', '', '─'.repeat(120), '❯', '─'.repeat(120),
+      '  ⏸ manual mode on · esc to interrupt · ↓ to manage', '', '  ⏺ main',
+      '  ◯ worker3  Spawn worker3 teammate                                                               13s · ↓ 25.6k tokens']
+      .map(text => [{ text, dim: false }]),
+  };
+
+  it('posts null for the recorded screen right after a teammate\u2019s dialog closed, under the row that still waits for it', async () => {
+    let read: () => Promise<ScreenRead> = shows('bash-permission');
+    const agent = claude(1, {}, () => read());
+    const h = harness();
+    h.spawn(agent);
+    h.rows.set(agent.pid, { pid: agent.pid, status: 'waiting', waitingFor: 'permission prompt' });
+    await vi.advanceTimersByTimeAsync(5_000);
+    read = async () => ({ kind: 'read', screen: R09_AFTER_DIALOG });
+    await vi.advanceTimersByTimeAsync(5_000);
+    h.rows.set(agent.pid, { pid: agent.pid, status: 'waiting', waitingFor: 'input needed' });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.posts.map(post => post.sessions[0].screen)).toEqual([{ dialog: 'permission', tool: 'Bash', agent: null }, null, null]);
   });
 
   /* The both-ways recording r02's request for input: the row turned from
@@ -566,7 +601,7 @@ describe('the agent-list poll', () => {
     await vi.advanceTimersByTimeAsync(5_000);
     h.rows.set(agent.pid, { pid: agent.pid, status: 'busy' });
     await vi.advanceTimersByTimeAsync(5_000);
-    expect(h.posts.map(post => post.sessions[0].screen)).toEqual([{ dialog: 'unreadable', tool: null }, { dialog: 'unreadable', tool: null }]);
+    expect(h.posts.map(post => post.sessions[0].screen)).toEqual([{ dialog: 'unreadable', tool: null, agent: null }, { dialog: 'unreadable', tool: null, agent: null }]);
   });
 
   /* Claude Code's row can lag the screen by a poll or more, so a dialog
@@ -587,7 +622,7 @@ describe('the agent-list poll', () => {
     read = redraw;
     await vi.advanceTimersByTimeAsync(5_000);
     expect(h.posts.map(post => post.sessions[0].screen)).toEqual([
-      { dialog: 'permission', tool: 'Bash' }, { dialog: 'unreadable', tool: null }, { dialog: 'unreadable', tool: null }, null, null,
+      { dialog: 'permission', tool: 'Bash', agent: null }, { dialog: 'unreadable', tool: null, agent: null }, { dialog: 'unreadable', tool: null, agent: null }, null, null,
     ]);
   });
 
@@ -602,7 +637,7 @@ describe('the agent-list poll', () => {
     read = redraw;
     h.rows.delete(agent.pid);
     await vi.advanceTimersByTimeAsync(5_000);
-    expect(h.posts.map(post => post.sessions[0].screen)).toEqual([{ dialog: 'permission', tool: 'Bash' }, undefined, { dialog: 'unreadable', tool: null }]);
+    expect(h.posts.map(post => post.sessions[0].screen)).toEqual([{ dialog: 'permission', tool: 'Bash', agent: null }, undefined, { dialog: 'unreadable', tool: null, agent: null }]);
   });
 
   /* The sidecar holds only the screens it took, so a dialog it refused, or
@@ -625,14 +660,14 @@ describe('the agent-list poll', () => {
     read = redraw;
     h.staleConnection(false);
     await vi.advanceTimersByTimeAsync(5_000);
-    expect(h.posts.map(post => post.sessions[0].screen)).toEqual([null, { dialog: 'permission', tool: 'Bash' }, null, null]);
+    expect(h.posts.map(post => post.sessions[0].screen)).toEqual([null, { dialog: 'permission', tool: 'Bash', agent: null }, null, null]);
     /* A 200 whose answer isn't valid still took the screen. */
     read = shows('bash-permission');
     h.answer(() => new Response('not json', { status: 200 }));
     await vi.advanceTimersByTimeAsync(5_000);
     read = redraw;
     await vi.advanceTimersByTimeAsync(5_000);
-    expect(h.posts.slice(4).map(post => post.sessions[0].screen)).toEqual([{ dialog: 'permission', tool: 'Bash' }, { dialog: 'unreadable', tool: null }]);
+    expect(h.posts.slice(4).map(post => post.sessions[0].screen)).toEqual([{ dialog: 'permission', tool: 'Bash', agent: null }, { dialog: 'unreadable', tool: null, agent: null }]);
   });
 
   /* A panel the user's own keys open, as one no title rule names, reads
@@ -663,7 +698,7 @@ describe('the agent-list poll', () => {
     read = redraw;
     h.rows.set(agent.pid, { pid: agent.pid, status: 'busy' });
     await vi.advanceTimersByTimeAsync(5_000);
-    expect(h.posts.map(post => post.sessions[0].screen)).toEqual([{ dialog: 'permission', tool: 'Bash' }, null, null]);
+    expect(h.posts.map(post => post.sessions[0].screen)).toEqual([{ dialog: 'permission', tool: 'Bash', agent: null }, null, null]);
   });
 
   it('starts a new launch or a new process of a session with no posted dialog', async () => {
@@ -673,7 +708,7 @@ describe('the agent-list poll', () => {
     const h = harness();
     h.spawn(first, other);
     await vi.advanceTimersByTimeAsync(5_000);
-    expect(h.posts[0].sessions[0].screen).toEqual({ dialog: 'permission', tool: 'Bash' });
+    expect(h.posts[0].sessions[0].screen).toEqual({ dialog: 'permission', tool: 'Bash', agent: null });
     read = redraw;
     const relaunched: ClaudeProcess = { ...first, launchSeq: first.launchSeq + 1, pid: first.pid + 100, readScreen: () => read() };
     /* The same launch in a process of its own. */
@@ -689,7 +724,7 @@ describe('the agent-list poll', () => {
     h.spawn(respawned);
     await vi.advanceTimersByTimeAsync(5_000);
     expect(h.posts.slice(2).map(post => post.sessions.find(s => s.session_id === first.sessionId)?.screen)).toEqual([
-      { dialog: 'permission', tool: 'Bash' }, null,
+      { dialog: 'permission', tool: 'Bash', agent: null }, null,
     ]);
   });
 
@@ -699,7 +734,7 @@ describe('the agent-list poll', () => {
     const h = harness();
     h.spawn(header, headerOff);
     await vi.advanceTimersByTimeAsync(5_000);
-    expect(h.posts[0].sessions.map(s => s.screen)).toEqual([{ dialog: 'permission', tool: 'Write' }, { dialog: 'permission', tool: 'Write' }]);
+    expect(h.posts[0].sessions.map(s => s.screen)).toEqual([{ dialog: 'permission', tool: 'Write', agent: null }, { dialog: 'permission', tool: 'Write', agent: null }]);
   });
 
   it('posts a null screen for the views /mcp opens from its server list, under any row', async () => {
@@ -729,19 +764,48 @@ describe('the agent-list poll', () => {
     ['gives no mirror', NO_MIRROR],
     ['lost its mirror', async () => ({ kind: 'unread', reason: 'mirror_dropped' })],
     ['lost its host', async () => ({ kind: 'unread', reason: 'host_gone' })],
-  ])('posts a null screen for a tab whose screen read %s, after a poll that read its dialog', async (_case, lasting) => {
+  ])('posts a null screen with screen_lost for a tab whose screen read %s, after a poll that read its dialog', async (_case, lasting) => {
     let read: () => Promise<ScreenRead> = shows('mcp-permission-held');
     const agent = claude(1, {}, () => read());
     const h = harness();
     h.spawn(agent);
     h.rows.set(agent.pid, { pid: agent.pid, status: 'waiting', waitingFor: 'permission prompt' });
     await vi.advanceTimersByTimeAsync(5_000);
-    expect(h.posts[0].sessions[0].screen).toEqual({ dialog: 'permission', tool: 'Claude Docs — Guide' });
+    expect(h.posts[0].sessions[0].screen).toEqual({ dialog: 'permission', tool: 'Claude Docs — Guide', agent: null });
     read = lasting;
     h.rows.set(agent.pid, { pid: agent.pid, status: 'busy' });
     await vi.advanceTimersByTimeAsync(5_000);
     expect(h.posts[1].sessions[0]).toEqual({ session_id: agent.sessionId, launch_seq: 41, pid: 4241, spawned_at: '2026-12-06T09:29:01.000Z',
-      row: { status: 'busy', waiting_for: null }, screen: null });
+      row: { status: 'busy', waiting_for: null }, screen: null, screen_lost: true });
+  });
+
+  /* screen_lost goes only with a tab that has no screen to read: a read
+     that found no dialog, or a dialog the row doesn't let through, sends a
+     null screen alone. */
+  it('sends no screen_lost with a screen it read, whether it found a dialog or none', async () => {
+    const asking = claude(1, {}, shows('bash-permission'));
+    const idle = claude(2, {}, shows('idle'));
+    const panel = claude(3, {}, shows('elicitation'));
+    const h = harness();
+    h.spawn(asking, idle, panel);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.posts[0].sessions.map(s => [s.screen?.dialog ?? null, 'screen_lost' in s])).toEqual([['permission', false], [null, false], [null, false]]);
+  });
+
+  /* The both-ways critic's recording m3 at 29 columns: a teammate's Edit,
+     whose header Claude Code draws in two columns. */
+  it('posts the name of the teammate whose dialog shows, and cuts it to its bound', async () => {
+    const teammate = claude(1, {}, shows('teammate-edit-29'));
+    const long = `${'w'.repeat(199)}😀`;
+    const screen = { cols: 120, rows: [`${'─'.repeat(120)}`, ` Bash command · from the ${long} agent`, ' Create a.txt', '', ' Do you want to proceed?',
+      ' ❯ 1. Yes'].map(text => [{ text, dim: false }]) };
+    const named = claude(2, {}, async () => ({ kind: 'read', screen }));
+    const h = harness();
+    h.spawn(teammate, named);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.posts[0].sessions.map(s => s.screen)).toEqual([
+      { dialog: 'permission', tool: 'Edit', agent: 'worker3' }, { dialog: 'permission', tool: 'Bash', agent: 'w'.repeat(199) },
+    ]);
   });
 
   it.each<[string, () => Promise<ScreenRead>]>([
@@ -760,7 +824,7 @@ describe('the agent-list poll', () => {
     expect(left).toEqual({ session_id: failing.sessionId, launch_seq: 41, pid: 4241, spawned_at: '2026-12-06T09:29:01.000Z',
       row: { status: 'busy', waiting_for: null } });
     expect('screen' in left).toBe(false);
-    expect(read.screen).toEqual({ dialog: 'permission', tool: 'Claude Docs — Guide' });
+    expect(read.screen).toEqual({ dialog: 'permission', tool: 'Claude Docs — Guide', agent: null });
     /* A read that found no dialog still sends null. */
     expect('screen' in empty && empty.screen).toBeNull();
     expect(await h.list.read(failing.sessionId)).toMatchObject({ status: 'busy' });
@@ -774,7 +838,7 @@ describe('the agent-list poll', () => {
     const h = harness();
     h.spawn(agent);
     await vi.advanceTimersByTimeAsync(5_000);
-    expect(h.posts[0].sessions[0].screen).toEqual({ dialog: 'permission', tool: 'a'.repeat(199) });
+    expect(h.posts[0].sessions[0].screen).toEqual({ dialog: 'permission', tool: 'a'.repeat(199), agent: null });
   });
 
   it('logs a failed post once, with its HTTP status or the error\u2019s type alone, and again only after a post succeeds', async () => {

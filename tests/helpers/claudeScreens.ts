@@ -408,11 +408,24 @@ export function suggestionScreen(size: SuggestionSize, state: SuggestionState): 
    of files whose long names wrap each dialog's question onto a second row,
    cut mid-name where the row ends, as " Do you want to make this edit to
    a_quite_long_file_name_fo" over " r_the_wrapped_question_probe_number_one.
-   txt?". */
+   txt?".
+
+   The both-ways critic's fourth recordings of 23 Dec 2026, cut at the frame
+   end of their last case: `narrow-long-names` at 29x30 and 40x30, an Edit,
+   a Write that creates and a Write that overwrites, each of a file whose
+   name of 100 characters or more wraps the question onto five or six rows,
+   and then an MCP tool's dialog, whose " <server> — <tool> Tool: (MCP)" row
+   the window cuts with "…"; `teammate` at 29x30 and 40x30, a teammate's Edit
+   and Bash dialogs, whose header 29 columns draw in two columns, " Edit
+   · from the worker3" over " file    agent"; and `tall-bash-emdash` at
+   100x24, Bash dialogs taller than the screen whose rules quote " — " in
+   single quotes, " … touch 'tall — 1.txt', … commands in", and offer
+   Claude Code 2.1.355's newer words, " Yes, and don’t ask again for: git
+   commit *". */
 export type DialogRecording = 'mcp-permission-held' | 'mcp-permission-write' | 'mcp-permission-rui' | 'bash-permission' | 'elicitation'
   | 'askuserquestion-proceed' | 'unknown-headers' | 'tall-write-edit' | 'tall-bash' | 'slash-panels-idle' | 'slash-panels-busy'
-  | 'overwrite' | 'mcp-panel-views' | 'narrow-wrap';
-export type DialogSize = '120x32' | '100x24' | '60x24';
+  | 'overwrite' | 'mcp-panel-views' | 'narrow-wrap' | 'narrow-long-names' | 'teammate' | 'tall-bash-emdash';
+export type DialogSize = '120x32' | '100x24' | '60x24' | '40x30' | '29x30';
 
 /* Each case's frame end in its recording, at each size it was recorded at. */
 export const DIALOG_OFFSETS = {
@@ -435,6 +448,20 @@ export const DIALOG_OFFSETS = {
   /* The Edit dialog's first frame and the frame that drew its diff, and the
      Write dialog's frame. */
   narrowWrap: { edit: 22350, editDiff: 23694, write: 41098 },
+  /* Each dialog's first frame, the Edit dialog's next frame, and the MCP
+     dialog's first and last frames. */
+  narrowLongNames: {
+    '29x30': { edit: 18430, editNext: 19378, create: 36496, overwrite: 59672, mcp: 71986, mcpLast: 72403 },
+    '40x30': { edit: 21681, editNext: 22668, create: 40503, overwrite: 69374, mcp: 82574, mcpLast: 82974 },
+  },
+  /* The teammate's Edit dialog, at 29 columns also the frame that drew its
+     diff, and its Bash dialog. */
+  teammate: {
+    '29x30': { edit: 20025, editDiff: 20893, bash: 24033 },
+    '40x30': { edit: 22639, bash: 26866 },
+  },
+  /* The rule that quotes " — ", and the rule in the newer words. */
+  tallBashEmdash: { quoted: 18066, newerWords: 39075 },
 } as const;
 
 /* A dialog recording's bytes, and its screen at the end or at `offset`. */

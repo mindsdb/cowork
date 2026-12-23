@@ -3976,8 +3976,9 @@ export interface AgentViewRow {
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. The longest tool
-   label one screen read carries. Desktop main cuts it at this many UTF-16
-   code units and keeps the text well-formed, as it cuts waiting_for. */
+   label, and the longest agent name, one screen read carries. Desktop main
+   cuts each at this many UTF-16 code units and keeps the text well-formed,
+   as it cuts waiting_for. */
 export const AGENT_VIEW_SCREEN_TOOL_MAX_CHARS = 200;
 /* Mirrored in cowork-server's cowork/factory/contract.py as
    AgentViewScreenDialog. The dialog that blocks the agent on its tab's
@@ -3997,9 +3998,16 @@ export type AgentViewScreenDialog = typeof AGENT_VIEW_SCREEN_DIALOGS[number];
 export interface AgentViewScreen {
   readonly dialog: AgentViewScreenDialog;
   /* The label Claude Code draws for the tool a permission dialog asks about,
-     as "Bash" or "Claude Docs — Create doc, tab, or comment"; null when the
-     screen shows none desktop main can read, and always for `unreadable`. */
+     as "Bash" or "Claude Docs — Create doc, tab, or comment", or the part of
+     an MCP tool's label a narrow window left, "…" included, as "rec4-srv —
+     Publish V…"; null when the screen shows none desktop main can read, and
+     always for `unreadable`. */
   readonly tool: string | null;
+  /* The name Claude Code draws in a permission dialog's header for the
+     teammate or subagent that asks, as "worker3" for " Edit file · from the
+     worker3 agent"; null for the agent's own dialog, when the header is off
+     the screen, and always for `unreadable`. */
+  readonly agent: string | null;
 }
 
 export interface AgentViewSession {
@@ -4021,11 +4029,16 @@ export interface AgentViewSession {
      screen keeps posting through a redraw while the row lags; any other
      `unreadable` reading, a dialog of another shape included, posts null.
      null: desktop main read the screen and no dialog that blocks the agent
-     shows, or the tab has no screen to read for as long as its pty host
-     lasts (no mirror, a dropped mirror or a host that is gone). Left out:
+     shows, or, with screen_lost, the tab has no screen to read. Left out:
      this one read timed out or threw, and the sidecar keeps its last
      reading. */
   readonly screen?: AgentViewScreen | null;
+  /* true, with a null screen: the tab has no screen to read for as long as
+     its pty host lasts (no mirror, a dropped mirror or a host that is
+     gone). Left out otherwise, which the sidecar reads as false, so a null
+     screen without it means desktop main read the screen and found no
+     dialog. */
+  readonly screen_lost?: boolean;
 }
 
 export interface AgentViewRequest {
