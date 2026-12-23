@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { fakeScrollBox, type FakeScrollBox } from '../../../../../tests/helpers/scrollBox';
 import { fakeFactoryAccount } from '../../../../../tests/helpers/factoryAccount';
+import { pickQueuedAction } from '../../../../../tests/helpers/queuedActions';
 import { expectTurnedOff, expectTurnedOn } from '../../../../../tests/helpers/turnedOff';
 import { host as platformHost } from '../../../platform/host';
 import { FactorySignInProvider } from '../account/FactorySignIn';
@@ -1692,8 +1693,7 @@ describe('with a running coordinator', () => {
   /* Below full watch the text may wait until the user acts, so its line
      names the coordinator row's watch cause. */
   it.each([
-    ['a watch cause', { watch_level: 'agent_list', watch_cause: 'no_hooks' }, 'Waits until Cowork can tell when Coordinator takes '
-      + 'input: Cowork’s hooks don’t reach it. Restart Coordinator once that’s fixed, or Send now.'],
+    ['a watch cause', { watch_level: 'agent_list', watch_cause: 'no_hooks' }, 'Waits until Coordinator’s turn ends.'],
     ['a sidecar restart', { watch_level: 'none', watch_cause: 'sidecar_restarted' },
       'Waits until Coordinator is idle in its tab with no dialog: Cowork restarted while it ran.'],
   ] as const)('says why a queued text waits for its coordinator, with %s', async (_label, fields, line) => {
@@ -1920,7 +1920,7 @@ describe('with a running coordinator', () => {
       ? { kind: 'removed', text: 'also log the wait' } : { kind: 'taken' }));
     renderWith(queue);
     const list = await screen.findByRole('region', { name: 'Queued for Coordinator:' });
-    await userEvent.click(within(list).getByRole('button', { name: 'Remove' }));
+    await pickQueuedAction(list, 'Remove');
     await queue.push({ queues: [], returned: [] });
     expect(box()).toHaveValue('also log the wait');
     expect(footLine()).toHaveTextContent('Removed from the queue. Your text is back in the box.');

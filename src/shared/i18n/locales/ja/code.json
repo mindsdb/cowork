@@ -622,7 +622,8 @@
     "kind": {
       "instructions": "指示",
       "workflow": "ワークフロー",
-      "skill": "スキル"
+      "skill": "スキル",
+      "standard": "標準"
     },
     "factoryOnly": "Factory のエージェントだけが読み込みます。",
     "unversioned": "バージョンなし",
@@ -650,6 +651,7 @@
     "projects": {
       "title": "プロジェクトを選択",
       "subtitle": "選択したコードプロジェクトのタスクで利用できるようにします。",
+      "instructionsSubtitle": "選択したコードプロジェクトのタスクで利用できるようにします。それらのプロジェクトの Factory のエージェントもすべて読み込みます。",
       "folders": "{count, plural, other {#個のフォルダ}}",
       "empty": "チームのスキルを割り当てるには、先にコードプロジェクトを作成してください。"
     },
@@ -665,7 +667,7 @@
     },
     "view": {
       "title": "スキル",
-      "subtitle": "あなたのワークフローとチームのエンジニアリング標準を、コードタスクですぐに使えます。",
+      "subtitle": "あなたのワークフローとチームのスキルを、コードタスクですぐに使えます。",
       "addPersonal": "個人スキルを追加",
       "searchPlaceholder": "スキルを検索",
       "noMatch": "検索に一致するスキルはありません。",

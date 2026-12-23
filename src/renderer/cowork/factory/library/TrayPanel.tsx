@@ -17,7 +17,7 @@ import { useNow } from '../inbox/useNow';
 import { acceptsFactoryShortcut } from '../keys/factoryKeys';
 import { openCapture } from '../capture/captureStore';
 import { StaleBar } from '../StaleBar';
-import { NoticeLine, OffLine, QueuedActions, QueuedNotesEditor, useEditButton, useOffLine, type QueueAct } from '../queue/QueuedItem';
+import { NoticeLine, OffLine, QueuedActions, QueuedNotesEditor, useMoreButton, useOffLine, type QueueAct } from '../queue/QueuedItem';
 import { findItem, useSendQueue } from '../queue/sendQueueStore';
 import {
   fileName, handleSession, isOpenSend, quoteContext, trayAgentName, type TrayRecipient,
@@ -291,6 +291,7 @@ const SCREEN_WORDS: Readonly<Record<ScreenBlocker, string>> = {
   no_mirror: 'tray.screen.noMirror',
   mirror_dropped: 'tray.screen.mirrorDropped',
   host_gone: 'tray.screen.hostGone',
+  tool_waits: 'tray.reasons.input_not_clear',
 };
 
 /* The screen holds whose words empty the input, or restart the agent, which
@@ -794,7 +795,7 @@ function QueuedSend({ send, act, typing }: { send: TraySendRow; act: QueueAct; t
   const { store, state } = useSendQueue();
   const snapshot = useInboxSnapshot();
   const [editing, setEditing] = useState(false);
-  const editButton = useEditButton(editing);
+  const moreButton = useMoreButton(editing);
   const [notes, setNotes] = useState(send.notes);
   if (send.state === 'queued' && send.notes !== notes) setNotes(send.notes);
   const item = findItem(state.snapshot, send.send_id);
@@ -813,9 +814,9 @@ function QueuedSend({ send, act, typing }: { send: TraySendRow; act: QueueAct; t
     {editing
       ? <QueuedNotesEditor id={send.send_id} notes={notes} onDone={() => setEditing(false)} act={act} />
       : !typing && <>
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex gap-1.5">
           <QueuedActions id={send.send_id} reason={reason} screen={item?.screen} cause={item?.cause}
-            sendNowOff={item?.sendNowOff} off={off} markdown={markdown} onEdit={edit} editButton={editButton} act={act} />
+            sendNowOff={item?.sendNowOff} off={off} markdown={markdown} onEdit={edit} moreButton={moreButton} act={act} />
         </div>
         <OffLine line={off} />
       </>}

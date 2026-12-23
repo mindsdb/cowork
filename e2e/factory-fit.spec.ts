@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
+import { axeViolations } from './helpers/axe';
 
 /* What Factory's parts hold fits inside their boxes, with the longest words
    they show, in a whole window's pane and in a split's. happy-dom has no
@@ -124,7 +125,7 @@ async function openAskPage(page: Page, scene: string, width: number) {
       constructor() { super(); queueMicrotask(() => this.onopen?.()); }
       close() {}
     } as unknown as typeof EventSource;
-    Object.assign(window, { antontron: { factoryChatDrafts: {
+    Object.assign(window, { antontron: { ...window.antontron, factoryChatDrafts: {
       read: async () => ({ kind: 'read', text: '' }),
       write: async () => false,
     } } });
@@ -779,5 +780,128 @@ for (const { popup, fixes, kept, below, picksWrap } of [
     expect(edges.pickLines > 1).toBe(picksWrap);
     for (const pickLeft of edges.pickLefts) expect(Math.abs(pickLeft - edges.left)).toBeLessThanOrEqual(1);
     await expectInside(foot);
+  });
+}
+
+/* A work item's Terminal in a panel `height` px tall, with `items` texts in
+   its agent's send queue while another agent holds its folder: the foot
+   under it, since the hidden Chat's composer shows the queue too. The
+   launcher stub stands in for desktop main, which the page reads as it
+   loads. */
+async function sessionFoot(page: Page, { items, height, width, more = '' }: { items: number; height: number; width: number; more?: string }) {
+  await hostTerminal(page, 'b0000000-0000-4000-8000-000000000001', { held: true });
+  await open(page, `session-foot&items=${items}&height=${height}${more}`, width);
+  const foot = page.locator('.factory-wi-session__foot');
+  await expect(foot.getByRole('button', { name: 'Resume agent' })).toBeAttached();
+  await expect(foot.locator('[data-queued-id]')).toHaveCount(items);
+  await expect(page.locator('.factory-agent__terminal .xterm')).toBeAttached();
+  await shot(page, `session-foot-${items}-${width}x${height}${more.replace(/\W+/g, '-')}`);
+  return foot;
+}
+
+/* Desktop main's launcher as it hosts a Claude Code tab for `sessionId`,
+   whose folder another agent holds when `held`. The page reads it as it
+   loads. */
+async function hostTerminal(page: Page, sessionId: string, { held = false } = {}) {
+  await page.addInitScript(({ sessionId, held }) => {
+    const quiet = () => () => {};
+    Object.assign(window, { antontron: { ...window.antontron, factoryLaunch: {
+      agents: async () => [{
+        sessionId, launchSeq: 1, name: 'build-3b2f6a9e', flowAgent: 'build', workItemId: null,
+        harness: 'claude_code', cliVersion: '2.1.337', model: 'claude-opus-5-5', effort: 'high', ultracode: false, permissionMode: null,
+        cwd: '/work/fix-flaky-login-test', commit: null, running: true, exitCode: null,
+      }],
+      page: async () => ({ items: [], firstSeq: 1, nextSeq: 1, status: 'running', exitCode: null }),
+      worktreeAuthority: async () => ({ kind: 'ok', value: !held ? { authorized: true } : {
+        authorized: false, held_by: 'review-3b2f6a9e', holder_session_id: 'b0000000-0000-4000-8000-000000000002', holder_busy: false,
+        holder_background: false, holder_state_since: null,
+      } }),
+      setVisible: async () => {}, resize: () => {}, write: () => {}, onData: quiet, onExit: quiet, onOpened: quiet, onRelaunched: quiet,
+    } } });
+  }, { sessionId, held });
+}
+
+/* A held message under an agent's Terminal and the ask it may wait on, over
+   that Terminal: the Terminal gives its rows first, so both show. */
+for (const [width, height] of [[900, 650], [520, 700], [400, 760]] as const) {
+  test(`a queued message leaves the agent's open ask whole over its Terminal in a ${width} by ${height}px pane`, async ({ page }) => {
+    await hostTerminal(page, '2ed04e18-0000-4000-8000-000000000001');
+    await openAskPage(page, `terminal&height=${height}&queue=Run+the+unit+tests.`, width);
+    await expect(page.locator('.factory-agent__terminal .xterm')).toBeAttached();
+    const cards = await box(page.locator('.factory-agent-tab__cards'));
+    const row = await box(page.locator('.factory-agent-tab__cards [data-factory-ask="terminal"]'));
+    const bar = await box(page.locator('.factory-send-queue--terminal'));
+    const reason = await box(page.locator('.factory-send-queue--terminal .factory-send-queue__line'));
+    await shot(page, `agent-ask-over-queue-${width}x${height}`);
+    expect(row.y).toBeGreaterThanOrEqual(cards.y);
+    expect(bottom(row)).toBeLessThanOrEqual(bottom(cards) + 1);
+    expect(bottom(reason)).toBeLessThanOrEqual(bottom(bar));
+    expect(bottom(bar)).toBeLessThanOrEqual(height);
+    expect((await box(page.locator('.factory-agent__terminal'))).height, 'the Terminal keeps its least height')
+      .toBeGreaterThanOrEqual(8 * 21 + 2 * 14 + 2 - 1);
+  });
+}
+
+/* The bar is the foot's first child and keeps its content's height, so the
+   foot scrolls the rest: a bar that shrank drew its items past its border,
+   and a block over it pushed the reason line under the foot's edge. */
+for (const height of [360, 420, 520]) {
+  for (const width of [400, 620]) {
+    test(`a held item in a work item's Terminal foot shows why it waits in a ${width} by ${height}px panel`, async ({ page }) => {
+      const foot = await sessionFoot(page, { items: 1, height, width });
+      expect((await box(foot.locator('.factory-send-queue__text'))).height, 'the words keep three lines').toBeGreaterThanOrEqual(3 * 18.75 - 1);
+      const reason = foot.getByText('Waits while Factory pauses Build.');
+      expect(bottom(await box(reason))).toBeLessThanOrEqual(bottom(await box(foot)));
+      expect(bottom(await box(reason)), 'the shortest panel lets the foot run past it').toBeLessThanOrEqual(height);
+    });
+
+    test(`three queued items stay inside the bar's border in a ${width} by ${height}px panel`, async ({ page }) => {
+      const foot = await sessionFoot(page, { items: 3, height, width });
+      const last = foot.locator('[data-queued-id]').last();
+      expect(bottom(await box(last))).toBeLessThanOrEqual(bottom(await box(foot.locator('.factory-send-queue--terminal'))));
+    });
+  }
+}
+
+/* A held item at a Terminal's foot (R14-QueueReason): its words whole, then
+   why it waits, then its one row of buttons, with nothing cut and nothing
+   between the words and the reason. Words past eight lines scroll in their
+   own box, and in a short panel the box keeps fewer lines, so the reason
+   and the buttons stay in view. */
+for (const { name, width, height, more, lines, whole } of [
+  { name: 'shows whole at 400px', width: 400, height: 760, more: '', lines: 6, whole: true },
+  { name: 'shows whole at 860px', width: 860, height: 760, more: '', lines: 3, whole: true },
+  { name: 'scrolls its words past eight lines', width: 400, height: 860, more: '&words=long', lines: 8, whole: false },
+  { name: 'keeps three lines of its words in a short panel', width: 400, height: 450, more: '&words=long', lines: 3, whole: false },
+]) {
+  test(`a held item in a work item's Terminal foot ${name}`, async ({ page }) => {
+    const foot = await sessionFoot(page, { items: 1, height, width, more: `&hold=dialog${more}` });
+    const words = foot.locator('.factory-send-queue__text');
+    const size = await words.evaluate(element => ({ shown: element.clientHeight, all: element.scrollHeight }));
+    expect(size.shown).toBeGreaterThanOrEqual(lines * 18.75 - 1);
+    expect(size.shown).toBeLessThanOrEqual(lines * 18.75 + 1);
+    expect(size.all <= size.shown + 1).toBe(whole);
+    const reason = await box(foot.getByText('Waits until Cowork finds the input box in Build’s tab.', { exact: false }));
+    const off = await box(foot.getByText('Send now stays off while a permission or trust dialog is open.'));
+    expect(reason.y - bottom(await box(words))).toBeCloseTo(4, 0);
+    expect(off.y).toBeCloseTo(bottom(reason), 0);
+    const sendNow = await box(foot.getByRole('button', { name: 'Send now' }));
+    const menu = await box(foot.getByRole('button', { name: 'More for this message' }));
+    expect(menu.y).toBe(sendNow.y);
+    expect([sendNow.height, menu.height, menu.width]).toEqual([28, 28, 28]);
+    if (width === 400) expect(sendNow.y).toBeGreaterThanOrEqual(bottom(off));
+    const end = bottom(await box(foot));
+    expect(bottom(off)).toBeLessThanOrEqual(end);
+    expect(bottom(menu), 'the buttons need no scroll').toBeLessThanOrEqual(end);
+    expect(end, 'the foot stays inside the panel').toBeLessThanOrEqual(height + 1);
+    await expectInside(foot);
+    expect(await axeViolations(page, '.factory-send-queue')).toEqual([]);
+    /* Words that scroll are a tab stop, so the keyboard can scroll them;
+       words that fit take none. */
+    expect(await words.getAttribute('tabindex')).toBe(whole ? null : '0');
+    if (whole) return;
+    await words.focus();
+    await page.keyboard.press('End');
+    await expect.poll(() => words.evaluate(element => element.scrollTop + element.clientHeight >= element.scrollHeight - 1)).toBe(true);
   });
 }
