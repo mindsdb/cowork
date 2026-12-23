@@ -81,6 +81,18 @@ export interface FactorySignedInRoute {
   readonly mainOnly?: true;
 }
 
+/** The Library window and desktop main share the page-upload routes in cowork/factory/library_linear_routes.py. */
+export const LIBRARY_LINEAR_PATH = '/api/v1/factory/library/pages/{page_id}/linear-sync';
+export const LIBRARY_LINEAR_ROUTES = [
+  { method: 'GET', path: LIBRARY_LINEAR_PATH },
+  { method: 'POST', path: LIBRARY_LINEAR_PATH + '/confirm' },
+  { method: 'POST', path: LIBRARY_LINEAR_PATH + '/preview' },
+  { method: 'POST', path: LIBRARY_LINEAR_PATH + '/resolve' },
+  { method: 'POST', path: LIBRARY_LINEAR_PATH + '/retry' },
+  { method: 'POST', path: LIBRARY_LINEAR_PATH + '/stop' },
+  { method: 'GET', path: LIBRARY_LINEAR_PATH + '/targets' },
+] as const;
+
 /* Mirrored as FACTORY_SIGNED_IN_ROUTES in cowork-server's
    cowork/factory/contract.py, sorted by path and then method, and checked
    against it in factory-contract.test.ts. A route is here when it takes its
@@ -114,6 +126,7 @@ export const FACTORY_SIGNED_IN_ROUTES: readonly FactorySignedInRoute[] = [
   { method: 'POST', path: '/api/v1/factory/library/pages' },
   { method: 'POST', path: '/api/v1/factory/library/pages/attachment' },
   { method: 'GET', path: '/api/v1/factory/library/pages/attachment/availability' },
+  ...LIBRARY_LINEAR_ROUTES,
   { method: 'POST', path: '/api/v1/factory/library/pages/{page_id}/threads' },
   { method: 'PATCH', path: '/api/v1/factory/library/pages/{page_id}/threads/{thread_id}' },
   { method: 'POST', path: '/api/v1/factory/library/tray/notes' },
