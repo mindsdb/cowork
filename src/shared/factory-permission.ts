@@ -361,13 +361,13 @@ export function retiredApprovalPolicy(reading: CodexPermissionReading): boolean 
 }
 
 /* The recommendation, or null where Cowork has none: on a file it couldn't
-   read, whose form is unknown, and on the retired policy, unless the system
-   file sets it, which the user's config.toml can outrank. A user
+   read, whose form is unknown, and on the retired policy, which Codex won't
+   start with whichever file sets it. A user
    whose sandbox comes from default_permissions gets the profile form, except
    where the sandbox form tightens a managed profile (namesProfile()). */
 export function codexRecommendation(agent: PermissionAgent, reading: CodexPermissionReading): CodexRecommendation | null {
   if (reading.unknown !== null) return null;
-  if (retiredApprovalPolicy(reading) && reading.adminFile?.layer !== 'system') return null;
+  if (retiredApprovalPolicy(reading)) return null;
   const { start, afterPlanGo } = CODEX_SANDBOXES[agent];
   return {
     harness: 'codex_tab',

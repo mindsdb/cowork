@@ -1688,6 +1688,7 @@
     },
     "grant": {
       "files": "Autoriser écrit ces fichiers :",
+      "filesUnnamed": "Codex n’a pas indiqué quels fichiers il veut modifier.",
       "change": {
         "add": "Créer",
         "update": "Modifier",

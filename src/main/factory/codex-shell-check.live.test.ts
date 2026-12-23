@@ -249,7 +249,7 @@ describe.skipIf(codexPath === null)('the shell check, as Codex runs it', () => {
   }
 
   const DOTTED_CALL: ModelCall = { namespace: 'mcp__x', name: 'a_b', arguments: '{}' };
-  /* On-request approvals, as an agent asked to ask first runs: under full
+  /* On-request approvals, as an agent whose go recorded ask_first runs: under full
      access with approvals off, Codex runs every tool with no ask. */
   const ON_REQUEST = ['-c', 'approval_policy="on-request"'];
 
