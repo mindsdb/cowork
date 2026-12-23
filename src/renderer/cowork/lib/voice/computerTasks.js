@@ -22,6 +22,8 @@ import { BROWSER_WORDS, MOVE_SAID_MAX, appsAsked, forOperator, helpAnswer, isAct
 import { likeness } from './speechArbiter';
 import { createNarrator } from './narrator';
 import { confirmReply } from './stepLoop';
+import { isOwnApp as isOwnWindow } from './stepMacros';
+import { STOCK_SHORT_NAME, STOCK_WORDMARK } from '../../../../shared/product-name';
 import { goalPlace, stuckQuestion } from './stuck';
 import { arrivedAt, closestPlaces, placeLabels, resolvePlace, sayLabel, spokenPlace } from './placeNames';
 
@@ -240,6 +242,22 @@ const STAY_AFTER_MOVE_MS = 5 * 60_000;
    GPT-Live never made. An answer heard to the request's question goes to it at once; GPT-Live's hand-back of the
    same answer, within this long, is that answer (never a second run). */
 export const ANSWER_HEARD_MS = 20_000;
+// Cowork itself, by name: this app (its stock names, shared/product-name.ts; "<Brand> Cowork"), or Anton.
+const spokenName = (name) => name.trim().split(/\s+/).map((w) => w.replace(/[^\p{L}\p{N}]/gu, '').replace(/(\p{Ll})(\p{Lu})/gu, '$1\\s*$2')).join('\\s+');
+const COWORK_WORDS = `(?:${spokenName(STOCK_WORDMARK)}(?:\\s+${spokenName(STOCK_SHORT_NAME)})?|${spokenName(STOCK_SHORT_NAME)})`;
+const COWORK_APP = new RegExp(`^\\s*(?:the\\s+)?${COWORK_WORDS}(?:\\s+app)?\\s*$`, 'iu');
+// Words that go to it: "open Cowork", "… on MindsHub", "bring up the Cowork app" (a mention alone isn't a place).
+const COWORK_PLACE = new RegExp(`\\b(?:open|bring\\s+up|show(?:\\s+me)?|go\\s+(?:back\\s+)?to|switch\\s+to|on|in)\\s+(?:the\\s+)?${COWORK_WORDS}\\b`, 'iu');
+/** Whether an app named, or the words, mean this app itself. */
+const namesCowork = (app, words = '') => {
+  const named = String(app || '').trim();
+  const said = String(words || '').trim();
+  return Boolean(named && (isOwnApp(named) || isOwnWindow(named) || COWORK_APP.test(named))) || (said.length <= 300 && COWORK_PLACE.test(said));
+};
+// Cowork's own work: connectors (connected apps and data), widgets, its settings.
+const COWORK_WORK = /\b(?:widgets?|connect(?:ed|ing|ion|ions|or|ors)?\b|integrations?|apps and data|settings|preferences)/i;
+// Something new to type or say into a field: "type X", "write X", "reply X"; never "type it again" (a correction).
+const NEW_TO_TYPE = /(?:^|[.,!?;]\s*|\b(?:all right|alright|ok(?:ay)?|now|then|so|and)\s*,?\s+)(?:type|write|reply|respond)\s*[,:]?\s+(?!(?:it|that|this|them|again|in|out|back|the same)\b)["'\p{L}\p{N}]/iu;
 // Words about a run's send, misheard ones included ("sent", "Resender", "it is not sent", "press enter").
 const RUN_WORDS = /^\W*(?:(?:no|yes|yeah|okay|ok)[\s,.!]+)?(?:it(?:'s| is| was)?\s+(?:not\s+)?sent|not sent|re-?send(?:er)?|sen[dt]|(?:press|hit)\s+(?:the\s+)?(?:enter|return)|enter|return)\b/i;
 /* ENG-5836, the owner's 03:34 call: "Okay" to "Do you mean A or B?" was taken as the answer, replanned with, and
@@ -838,15 +856,31 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     return '';
   }
 
+  // Whether words start a new request rather than talk about the open run: never a yes, a no, a word about its
+  // send; a request for another app than the run's (the app the operator names), or for Cowork's own work.
+  const startsNew = (text, app = '') => {
+    if (!stepLoop?.open?.()) return false;
+    const said = String(text || '').trim();
+    if (!said) return false;
+    // "All right. Type, I like that. Do it" (smoke test 6): something new to type is a new run, whatever yes it holds.
+    if (NEW_TO_TYPE.test(said)) return true;
+    if (confirmReply(said) === 'yes' || isBareAck(said) || RUN_WORDS.test(said) || saysNo(said)) return false;
+    const runApp = String(stepLoop.openApp?.() || '').toLowerCase();
+    if (runApp && app && String(app).toLowerCase() !== runApp) return true;
+    return COWORK_WORK.test(said) && said.split(/\s+/).length >= 4;
+  };
   self = {
     /** A request the person made in the call (the operator's input), kept a few minutes as the objective (simple mode). */
     /** Whether these words belong to the computer run open now (working, waiting on its question, or just sent): a
      * yes, a send, Return, or a word about whether it sent. They go to the run, never to Anton or another tool. */
+    /** Whether these words are a new request rather than something about the open run. */
+    startsNew: (text, app = '') => startsNew(text, app),
     /** Whether the computer run waits on the person's yes (what it asks about is not done). */
     waitingOnYes: () => Boolean(stepLoop?.parked?.()),
     owns(text) {
       if (!stepLoop?.open?.() || isActive(task)) return false;
       const words = String(text || '').trim();
+      if (startsNew(words)) return false;
       return confirmReply(words) === 'yes' || isBareAck(words) || RUN_WORDS.test(words);
     },
     noteRequest(text) {
@@ -895,6 +929,19 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
          question resumes it; anything else is a run of its own. */
       if (stepLoop && !isActive(task)) {
         const text = withInputs(goal, inputs);
+        // Cowork itself (this app, by its name): never a computer run, never "which window" (smoke test 5). Its own
+        // work (connectors, widgets, settings) goes back to the operator, which routes it; a bring-up shows Cowork.
+        if (namesCowork(app, goal)) {
+          log?.({ intent: 'cowork_named', local: true, work: COWORK_WORK.test(text) });
+          if (COWORK_WORK.test(text)) return { notScreen: true, text: "That's Cowork's own work, not something on the screen." };
+          return showApp ? showApp() : "Cowork's up.";
+        }
+        // A new request (another app, a new thing to type, Cowork's work) starts its own run, even while one watches
+        // its send: an open run takes only what is about it (smoke tests 5 and 6).
+        if (startsNew(text, app)) {
+          log?.({ intent: 'step_loop_new', local: true });
+          return stepLoop.run(text, { app: app || stepLoop.openApp?.() || '' });
+        }
         if (stepLoop.running()) {
           // A yes before the question (smoke test 4: "Send it" while the text was typed) answers the send it asks
           // next; other words join the run as a correction. The goal stays the run's.
@@ -1306,13 +1353,16 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       // The Stop control or a takeover (main's stop_task), never words: logged, and said as such.
       if (planning) { planning.stopped = 'control'; void Promise.resolve(nav('stop_actions', {})).catch(() => null); }
       stopAnton('control');
+      stepLoop?.stop();
       onStop?.();
       log?.({ intent: 'stop_task', by: 'control', task: Boolean(task && isActive(task)), plan: Boolean(planning) });
       if (task && isActive(task)) stopTask(task, note);
     },
-    /** The call ended: the task stops with it. */
+    /** The call ended: the task stops with it, and so does any computer run (a run waiting on its question never
+     * takes the next call's words). */
     end() {
       clearTimeout(partialTimer);
+      stepLoop?.stop();
       if (task && isActive(task)) stopTask(task, 'The call ended.');
       release();
     },

@@ -60,6 +60,17 @@ export const claimsScreenAction = (line) => SCREEN_CLAIM.test(String(line || '')
    request goes to the computer as a goal (a refresh is the front window's reload, checked by its load). */
 const BARE_CONFIRM = /^(?:(?:yes|yeah|yep|sure|ok(?:ay)?|alright|go ahead|do it|send(?: it)?|sent|submit(?: it)?|confirm(?:ed)?|press enter|hit enter|please|now|that|it)[\s,.!]*){1,4}$/i;
 const LOOKS_ONLY = new Set(['look_at_screen', 'task_steps', 'show_cowork']);
+/* The computer handed a request back as not screen work (the simple decider's not_screen, or Cowork named): the
+   operator routes it, told so once (the server's guard reads "not screen work"). Called again in the same exchange,
+   operate_computer isn't run: the person is asked which. */
+export const NOT_SCREEN_ASK = 'Should Anton do that, or should I do it on your screen?';
+const isNotScreen = (result) => Boolean(result && typeof result === 'object' && result.notScreen === true);
+/** The tool result the operator reads for a request handed back. */
+export function notScreenNote(result) {
+  const why = String(result?.text || '').trim();
+  const said = why === 'cowork_app' ? "that's Cowork itself (open it with show_cowork)" : why.replace(/[.\s]+$/, '');
+  return `Not screen work${said ? `: ${said}` : ''}. Use ask_anton for Cowork's own work (connectors, widgets, Anton's tasks) or show_cowork to open Cowork; don't call operate_computer for it again.`;
+}
 /** Whether a tool's answer is a question for the person ("Should I keep going?", "… Say yes to go ahead."). */
 export const asksPerson = (result) => /\?["'”’)\s]*$|\bSay yes to go ahead\.?\s*$/i.test(String(result || '').trim());
 
@@ -98,12 +109,21 @@ export async function runOperator({
   let acted = false;
   // Words that belong to the computer run open now (a yes, "send it", "press enter"; smoke test 4: "Send it" went to
   // ask_anton on an old task, which asked whom to email): the run takes them, no model picks a tool for them.
+  // Whether the computer handed this request back as not screen work.
+  let handedBack = false;
   if (owns?.(request) && actions.operate_computer) {
     let result;
     try { result = await actions.operate_computer({ goal: fitRequest(request) }, { said: '' }); } catch (err) { result = `That failed: ${err?.message || err}`; }
     try { onCall?.({ round: 0, name: 'operate_computer', args: { goal: fitRequest(request), why: 'open_run' }, result }); } catch { /* a log never breaks the call */ }
-    if (result && typeof result === 'object' && result.narrated === true) return settle('');
-    return settle(String(result || '').trim());
+    if (isNotScreen(result)) {
+      // Handed back: the rounds below route it, the note in their exchange.
+      handedBack = true;
+      exchange.push({ role: 'assistant', content: '', tool_calls: [asCall({ id: 'open-run', name: 'operate_computer', arguments: { goal: fitRequest(request) } })] });
+      exchange.push({ role: 'tool', tool_call_id: 'open-run', content: notScreenNote(result) });
+    } else {
+      if (result && typeof result === 'object' && result.narrated === true) return settle('');
+      return settle(String(result || '').trim());
+    }
   }
   // What acted this exchange, by name.
   const ran = [];
@@ -127,11 +147,13 @@ export async function runOperator({
       if (words && claimsScreenAction(words) && ran.length && ran.every((n) => n === 'ask_anton' || n === 'queue_for_anton')) return settle('I passed that to Anton.');
       if (words && claimsScreenAction(words) && asked.has('operate_computer')) return settle(asked.get('operate_computer'));
       if (words && !acted && !narrated && claimsScreenAction(words)) {
+        if (handedBack) return settle(NOT_SCREEN_ASK);
         const run = actions.operate_computer;
         if (!run) return settle("I haven't done that yet.");
         let result;
         try { result = await run({ goal: fitRequest(request) }, { said: '' }); } catch (err) { result = `That failed: ${err?.message || err}`; }
         try { onCall?.({ round, name: 'operate_computer', args: { goal: fitRequest(request), why: 'unbacked_claim' }, result }); } catch { /* a log never breaks the call */ }
+        if (isNotScreen(result)) return settle(NOT_SCREEN_ASK);
         if (result && typeof result === 'object' && result.narrated === true) return settle('');
         return settle(String(result || '').trim() || "I haven't done that yet.");
       }
@@ -149,6 +171,11 @@ export async function runOperator({
         return settle(asked.get(call.name));
       }
       let result;
+      // Handed back once already: never bounced to the screen again; the person says which.
+      if (call.name === 'operate_computer' && handedBack) {
+        try { onCall?.({ round, name: call.name, args: call.arguments || {}, result: 'held: handed back as not screen work' }); } catch { /* a log never breaks the call */ }
+        return settle(NOT_SCREEN_ASK);
+      }
       // A bare yes is never Anton's unless Anton asked something (smoke test 4).
       if (call.name === 'ask_anton' && BARE_CONFIRM.test(String(request || '').trim()) && !antonAsking?.()) {
         result = "Not passed to Anton: nothing there is waiting on a yes. Ask what it's for, in a few words.";
@@ -170,6 +197,10 @@ export async function runOperator({
       }
       // The dev call log: each call and what it answered (onCall redacts what was typed).
       try { onCall?.({ round, name: call.name, args: call.arguments || {}, result }); } catch { /* a log never breaks the call */ }
+      if (isNotScreen(result)) {
+        handedBack = true;
+        result = notScreenNote(result);
+      }
       // A result the computer task speaks for ({text, narrated: true}): no round after it, so nothing more is said.
       if (result && typeof result === 'object' && result.narrated === true) {
         narrated = true;

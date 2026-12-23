@@ -833,6 +833,8 @@ function AppCore() {
   const startWidgetUpdateRef = useRef(() => {});
   // Cowork to the front, unless a widget window shows for the call's work (W4: never over the widget).
   const showCoworkRef = useRef(() => host.runComputerAction('show_cowork', {}));
+  // What the operator knows of Cowork's own side (smoke test 5): the person's connections, and whether widgets float.
+  const coworkContextRef = useRef(() => null);
   const refreshFloatingWidgetsRef = useRef(async () => {});
   /* "Open the widget (about X) again" when main has shown none this run: the widget a task made, floated again; the
      call's task and its work first, then a task whose title has the words (the owner's 03:50: "about this performance"). */
@@ -6037,6 +6039,11 @@ function AppCore() {
     }
     return host.runComputerAction('show_cowork', {});
   };
+  // The person's connections (names and kinds; connected or not) and whether widgets float, for the operator.
+  coworkContextRef.current = () => ({
+    connectors: composerConnectors.slice(0, 80).map((c) => ({ name: String(c.name || ''), kind: String(c.engine || ''), connected: !c.status || c.status === 'connected' })),
+    widgets: Boolean(voiceV2Ref.current && getVoicePrefs().floatingWidgets),
+  });
   startWidgetUpdateRef.current = (taskId, change) => {
     if (!taskId || !voiceV2Ref.current || !getVoicePrefs().floatingWidgets) return;
     updatingWidgetRef.current.add(String(taskId));
@@ -6376,6 +6383,7 @@ function AppCore() {
       return {
         ...(ready ? { screen, work: describeWork({ tasks: tasksRef.current, currentTask: callScreenRef.current.currentTask }) } : {}),
         installed_apps: await appListRef.current.get(),
+        cowork: coworkContextRef.current(),
       };
     } : null,
     actions: callActions,

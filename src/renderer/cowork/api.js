@@ -3727,6 +3727,8 @@ export async function voiceOperate(messages, snapshot, widgets, taskState, extra
       ...(extra?.screen ? { screen: extra.screen } : {}),
       ...(extra?.work ? { work: extra.work } : {}),
       ...(extra?.installed_apps?.length ? { installed_apps: extra.installed_apps } : {}),
+      // Cowork's own side (smoke test 5): the person's connections ({name, kind, connected}) and whether widgets float.
+      ...(extra?.cowork ? { cowork: extra.cowork } : {}),
       timezone: localTimeZone() || undefined,
     }),
     onHeaders: (headers) => {

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createComputerTasks } from './computerTasks';
-import { runOperator } from './operator';
-import { confirmReply, createStepLoop, sentLine, evidenceMoved, HISTORY_READ_CHARS, readsFitted, guardStep, loopState, optionSaid, shortHash, stateDigest, stepActions, stepResult } from './stepLoop';
+import { NOT_SCREEN_ASK, runOperator } from './operator';
+import { confirmReply, createStepLoop, SEND_ASK, SENT_EARLY, sendCallFor, sendsToo, sentLine, evidenceMoved, HISTORY_READ_CHARS, readsFitted, guardStep, loopState, optionSaid, shortHash, stateDigest, stepActions, stepResult } from './stepLoop';
 
 /* A chat app made up for the tests (the owner's 10:38 call, its names replaced): a sidebar of channels, a Search
    button that opens a search dialog with a Query field, and results after Return. main is scripted: plan_given reads
@@ -557,7 +557,8 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
     function call(clock) {
       const { t, nav } = terminal(clock);
       const next = server();
-      const loop = createStepLoop({ nav, next, api: true, decider: 'simple', ...clock });
+      const told = vi.fn();
+      const loop = createStepLoop({ nav, next, api: true, decider: 'simple', say: told, ...clock });
       const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), stepLoop: loop, fastPath: () => true });
       const actions = { operate_computer: vi.fn((args) => tasks.operateNow({ goal: args.goal, app: 'Terminal' })), ask_anton: vi.fn(async () => 'Sent to Anton in "Hey, build me a hello world".') };
       // The model would hand a bare "Send it" to Anton's old task (what it did in the call).
@@ -568,7 +569,7 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
         return { content: '', route: 'llm', tool_calls: [words === GOAL ? { id: 'c1', name: 'operate_computer', arguments: { goal: words, app: 'Terminal' } } : { id: 'c2', name: 'ask_anton', arguments: { request: words, task_id: 't-old' } }] };
       });
       const say = (request) => runOperator({ request, history: [], snapshot: () => 'Home', actions, operate, owns: (w) => tasks.owns(w), antonAsking: () => false });
-      return { t, nav, next, loop, tasks, actions, say };
+      return { t, nav, next, loop, tasks, actions, say, told };
     }
 
     it('"Send it" heard while it types answers the send it asks next: one Return, confirmed, watched, and a short report', async () => {
@@ -582,12 +583,15 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
       // The run takes it (its own words come when it's done): nothing is said for it here.
       expect(await c.say('Send it')).toBe('');
       release();
-      expect(await first).toBe('Sent. Claude replied with four experiments.');
+      // The reply streams: said as started, then reported once it settles, once (smoke test 6).
+      expect(await first).toBe(SENT_EARLY);
+      await vi.waitFor(() => expect(c.told).toHaveBeenCalledWith('Sent. Claude replied with four experiments.'));
+      expect(c.told).toHaveBeenCalledTimes(1);
       expect(c.t.returns).toEqual([true]);
       expect(c.actions.ask_anton).not.toHaveBeenCalled();
-      // The ask was answered by the yes said before it; the send was watched until the reply stopped streaming.
+      // The client's own ask was answered by the yes said before it; the send was watched until the reply stopped.
       const bodies = c.next.mock.calls.map(([b]) => b);
-      expect(bodies.at(-1).history.find((h) => h.call.tool === 'ask').result).toMatchObject({ yes: true, said_before: true });
+      expect(bodies.at(-1).history.find((h) => h.call.tool === 'ask')).toMatchObject({ by: 'client', call: { args: { question: SEND_ASK } }, result: { yes: true, said_before: true } });
       expect(bodies.at(-1).history.at(-1).result.after).toMatchObject({ settled: true, cleared: true, moved: true });
       expect(bodies.at(-1).history.at(-1).result.after.items.map((i) => i.text)).toContain('Four experiments: A, B, C, D.');
       expect(bodies.every((b) => b.goal === GOAL)).toBe(true);
@@ -600,14 +604,17 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
       const c = call(clock);
       const lines = [];
       lines.push(await c.say(GOAL));
-      expect(lines[0]).toBe(`Send "${QUESTION}" to the terminal? Say yes to go ahead.`);
+      // Asked at once after typing, here, with no server round (smoke test 6).
+      expect(lines[0]).toBe(SEND_ASK);
+      expect(c.next).toHaveBeenCalledTimes(1);
       for (const heard of ['Resender', 'sent']) await c.tasks.heard(heard);
       expect(c.nav.mock.calls.some(([op]) => op === 'fast_step')).toBe(false);
       lines.push(await c.say('It is not sent'));
       expect(lines[1]).toBe(`Send "${QUESTION}" to the terminal? Say yes to go ahead.`);
       expect(c.t.returns).toEqual([]);
       lines.push(await c.say('Yes, you need to press enter, you need to type that and press enter at the end, the enter key'));
-      expect(lines[2]).toBe('Sent. Claude replied with four experiments.');
+      expect(lines[2]).toBe(SENT_EARLY);
+      await vi.waitFor(() => expect(c.told).toHaveBeenCalledWith('Sent. Claude replied with four experiments.'));
       expect(c.t.returns).toEqual([true]);
       expect(c.actions.ask_anton).not.toHaveBeenCalled();
       // Nothing said "sent" before the Return ran, and nothing about sharing or email.
@@ -615,6 +622,67 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
       expect(lines.some((l) => /email|share/i.test(l))).toBe(false);
       expect(c.next.mock.calls.every(([b]) => b.goal === GOAL)).toBe(true);
       expect(c.next.mock.calls.at(-1)[0].corrections).toEqual(['It is not sent']);
+    });
+
+    it('smoke test 6 replay: "… and send that" types and sends with no question; a new "type …" mid-watch is a new run that types it', async () => {
+      const clock = fakeClock();
+      const { t, nav: inner } = terminal(clock);
+      // Mid-watch: the window reads after the send wait until the new words came.
+      let open;
+      const gate = new Promise((res) => { open = res; });
+      let after = 0;
+      let holding = true;
+      const nav = vi.fn(async (op, args) => {
+        if (op === 'map' && holding && t.sentAt !== null) { after += 1; if (after > 3) await gate; }
+        return inner(op, args);
+      });
+      const next = vi.fn(async (body) => {
+        const last = body.history.at(-1);
+        if (!body.history.length) return { call: { tool: 'type', args: { element: 'E1', text: /i like that/i.test(body.goal) ? 'I like that' : QUESTION } }, by: 'planning' };
+        if (last.result?.after) return { call: { tool: 'answer', args: { text: 'Sent. Claude replied with four experiments.' } }, by: 'planning' };
+        return { call: { tool: 'fail', args: { why: 'unexpected' } }, by: 'planning' };
+      });
+      const told = vi.fn();
+      const loop = createStepLoop({ nav, next, api: true, decider: 'simple', say: told, ...clock });
+      const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), stepLoop: loop, fastPath: () => true });
+      const operate_computer = vi.fn((args) => tasks.operateNow({ goal: args.goal, app: args.app || '' }));
+      const operate = vi.fn(async (messages) => (messages.at(-1).role === 'tool' ? { content: '', tool_calls: [] } : { content: '', route: 'llm', tool_calls: [{ id: 'c1', name: 'operate_computer', arguments: { goal: String(messages.at(-1).content), app: 'Terminal' } }] }));
+      const say = (request) => runOperator({ request, history: [], snapshot: () => 'Home', actions: { operate_computer }, operate, owns: (w) => tasks.owns(w) });
+      const SEND_TOO = `go to terminal and type ${QUESTION} and send that`;
+      expect(sendsToo(SEND_TOO)).toBe(true);
+      expect(sendsToo("type it but don't send it")).toBe(false);
+      // Typed, then Return at once: no question, one server round only (the type).
+      expect(await say(SEND_TOO)).toBe(SENT_EARLY);
+      expect(t.returns).toEqual([true]);
+      expect(next).toHaveBeenCalledTimes(1);
+      // The watch holds nothing: the next words aren't the old run's, and a new "type …" starts its own run.
+      expect(loop.running()).toBe(false);
+      const NEW = 'All right. Type, I like that. Do it';
+      expect(tasks.owns(NEW)).toBe(false);
+      holding = false;
+      expect(await say(NEW)).toBe(SEND_ASK);
+      expect(t.line).toBe('I like that');
+      const runs = new Set(next.mock.calls.map(([b]) => b.run_id));
+      expect(runs.size).toBe(2);
+      expect(next.mock.calls.at(-1)[0].goal).toBe(NEW);
+      // The old run let go when the new one started: its report is never said, now or later.
+      open();
+      await new Promise((res) => { setTimeout(res, 20); });
+      expect(told).not.toHaveBeenCalled();
+      // The yes sends the new text; a correction still belongs to the run ("No, type it again" is no new run).
+      expect(tasks.startsNew('No, type it again', 'Terminal')).toBe(false);
+      expect(await say('Yes')).toBe(SENT_EARLY);
+      expect(t.sent).toEqual([QUESTION, 'I like that']);
+    });
+
+    it('the field that sends: a terminal and a chat box press Return, a mail body clicks Send, a search field none', () => {
+      const map = (app, el, extra = []) => ({ apps: [{ name: app, front: true }], window: { title: 'w', elements: [el, ...extra] } });
+      expect(sendCallFor(map('Terminal', { ref: 'E1', role: 'textarea', label: 'shell' }), 'E1')).toEqual({ tool: 'key', args: { keys: 'return' } });
+      expect(sendCallFor(map('Slack', { ref: 'E1', role: 'textarea', label: 'Message #acmehub_daily_stats' }), 'E1')).toEqual({ tool: 'key', args: { keys: 'return' } });
+      expect(sendCallFor(map('Mail', { ref: 'E1', role: 'webarea', label: 'message body' }, [{ ref: 'E9', role: 'button', label: 'Send' }]), 'E1')).toEqual({ tool: 'click', args: { element: 'E9' } });
+      expect(sendCallFor(map('Google Chrome', { ref: 'E1', role: 'textarea', label: 'Write your prompt' }, [{ ref: 'E9', role: 'button', label: 'Send message' }]), 'E1')).toEqual({ tool: 'click', args: { element: 'E9' } });
+      expect(sendCallFor(map('Google Chrome', { ref: 'E1', role: 'textfield', label: 'Search' }, [{ ref: 'E9', role: 'button', label: 'Send' }]), 'E1')).toBeNull();
+      expect(sendCallFor(map('Notes', { ref: 'E1', role: 'textarea', label: 'note' }), 'E1')).toBeNull();
     });
 
     it('a reply still streaming at the cap is said as still running; a bare yes never goes to Anton unless Anton asked', async () => {
@@ -630,6 +698,84 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
       const asking = vi.fn().mockResolvedValueOnce({ content: '', tool_calls: [{ id: 'a', name: 'ask_anton', arguments: { request: 'Send it', task_id: 't-old' } }] }).mockResolvedValueOnce({ content: "Okay, it's sent.", tool_calls: [] });
       expect(await runOperator({ request: 'Send it', history: [], snapshot: () => 'Home', actions: { ask_anton: ask }, operate: asking, antonAsking: () => true })).toBe('I passed that to Anton.');
       expect(ask).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('smoke test 5: a new request is not swallowed by an old run; Cowork work goes back to the operator', () => {
+    const ret = { tool: 'key', args: { keys: 'return' } };
+    // A terminal run left waiting on its question (made up), as the call before left it.
+    function parkedTerminal({ showApp = vi.fn(async () => "Cowork's up.") } = {}) {
+      const { nav } = apiMain();
+      const next = vi.fn(async (body) => (body.goal.startsWith('ask the chat') ? { call: ret, by: 'planning' } : { call: { tool: 'fail', args: { why: 'x' } }, by: 'planning' }));
+      const loop = createStepLoop({ nav, next, api: true, decider: 'simple', ...fakeClock() });
+      const tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), stepLoop: loop, showApp });
+      return { nav, next, loop, tasks, showApp };
+    }
+    const WIDGET = 'Hey, can you create a widget that checks my email, um, go to connected apps and data on Minds Hub... and... let\'s connect my email first';
+
+    it('Cowork work named while a terminal run waits goes back to the operator, never into that run; ask_anton takes it', async () => {
+      const c = parkedTerminal();
+      await c.tasks.operateNow({ goal: 'ask the chat what to run', app: 'Terminal' });
+      expect(c.loop.parked()).toBe(true);
+      const calls = c.next.mock.calls.length;
+      const back = await c.tasks.operateNow({ goal: WIDGET, app: 'Example Cowork' });
+      expect(back).toMatchObject({ notScreen: true });
+      expect(c.next.mock.calls.length).toBe(calls);
+      // The operator: its next round routes it to Anton with the note; a second operate_computer is never run.
+      const ask_anton = vi.fn(async () => 'Anton is on it.');
+      const operate_computer = vi.fn(async (a) => c.tasks.operateNow({ goal: a.goal, app: 'Example Cowork' }));
+      const operate = vi.fn()
+        .mockResolvedValueOnce({ content: '', route: 'llm', tool_calls: [{ id: 'o1', name: 'operate_computer', arguments: { goal: WIDGET } }] })
+        .mockResolvedValueOnce({ content: '', route: 'llm', tool_calls: [{ id: 'a1', name: 'ask_anton', arguments: { request: WIDGET } }] })
+        .mockResolvedValueOnce({ content: 'Anton is on it.', tool_calls: [] });
+      expect(await runOperator({ request: WIDGET, history: [], snapshot: () => 'Home', actions: { operate_computer, ask_anton }, operate })).toBe('Anton is on it.');
+      expect(String(operate.mock.calls[1][0].at(-1).content)).toMatch(/^Not screen work/);
+      expect(ask_anton).toHaveBeenCalledTimes(1);
+      const bounce = vi.fn()
+        .mockResolvedValueOnce({ content: '', route: 'llm', tool_calls: [{ id: 'o1', name: 'operate_computer', arguments: { goal: WIDGET } }] })
+        .mockResolvedValueOnce({ content: '', route: 'llm', tool_calls: [{ id: 'o2', name: 'operate_computer', arguments: { goal: WIDGET } }] });
+      expect(await runOperator({ request: WIDGET, history: [], snapshot: () => 'Home', actions: { operate_computer, ask_anton }, operate: bounce })).toBe(NOT_SCREEN_ASK);
+      expect(operate_computer).toHaveBeenCalledTimes(2);
+    });
+
+    it('a request for another app starts its own run; a yes or a correction still goes to the open one', async () => {
+      const c = parkedTerminal();
+      await c.tasks.operateNow({ goal: 'ask the chat what to run', app: 'Terminal' });
+      const first = c.next.mock.calls[0][0].run_id;
+      await c.tasks.operateNow({ goal: 'Go to connected apps and data and connect Gmail first', app: 'Google Chrome' });
+      const last = c.next.mock.calls.at(-1)[0];
+      expect(last.goal).toBe('Go to connected apps and data and connect Gmail first');
+      expect(last.run_id).not.toBe(first);
+      expect(c.tasks.startsNew('yes', 'Terminal')).toBe(false);
+      expect(c.tasks.startsNew('No, type it again', 'Terminal')).toBe(false);
+    });
+
+    it("a call's end, or Stop, clears a run left waiting, so the next call's words start fresh", async () => {
+      const c = parkedTerminal();
+      await c.tasks.operateNow({ goal: 'ask the chat what to run', app: 'Terminal' });
+      c.tasks.end();
+      expect(c.loop.parked()).toBe(false);
+      await c.tasks.operateNow({ goal: 'ask the chat what to run', app: 'Terminal' });
+      c.tasks.stop();
+      expect(c.loop.parked()).toBe(false);
+    });
+
+    it('bringing up MindsHub Cowork itself shows Cowork, never "which window", and runs nothing', async () => {
+      const c = parkedTerminal();
+      for (const app of ['Example Cowork', 'Cowork']) expect(await c.tasks.operateNow({ goal: 'bring it up', app })).toBe("Cowork's up.");
+      expect(await c.tasks.operateNow({ goal: 'open Minds Hub', app: '' })).toBe("Cowork's up.");
+      // A mention that isn't a place stays the computer's.
+      expect(await c.tasks.operateNow({ goal: 'ask the chat what to run about cowork tests', app: 'Terminal' })).not.toBe("Cowork's up.");
+      expect(c.showApp).toHaveBeenCalledTimes(3);
+    });
+
+    it("the decider's not_screen ends the run and hands it back: nothing left open", async () => {
+      const { nav } = apiMain();
+      const next = vi.fn(async () => ({ call: { tool: 'not_screen', args: { why: 'cowork_app' } }, by: 'rules' }));
+      const loop = createStepLoop({ nav, next, api: true, decider: 'simple', ...fakeClock() });
+      expect(await loop.run('bring up the app')).toEqual({ notScreen: true, text: 'cowork_app' });
+      expect(loop.open()).toBe(false);
+      expect(loop.resumable()).toBe(false);
     });
   });
 

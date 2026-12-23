@@ -10,6 +10,7 @@
  */
 
 import { CHAT_APPS } from './placeNames';
+import { isMessageBox, isTerminal, postsMessage } from '../../../../shared/voice-risky-actions';
 
 /** The budget of one run: steps and time. */
 export const LOOP_MOST_STEPS = 15;
@@ -390,6 +391,33 @@ export const PRE_APPROVED_MS = 60_000;
 const STREAMS = /\b(?:terminal|iterm2?|warp|ghostty|kitty|alacritty|wezterm|hyper|claude|slack|messages|discord|teams|whatsapp|telegram|signal)\b/i;
 // A question that asks to send what this run typed (a terminal's Return, a chat's send): 'Send "…" …?'.
 const SENDS_TYPED = /^Send\s+"/;
+/* The owner's smoke test 6: after typing into a field that sends (a terminal, a chat or mail message box, a text
+   field beside a Send button), the run asks at once, here, with no server round; a yes presses Return or the Send
+   button. A request that says to send it too ("… and send that") is that yes, so nothing is asked. */
+export const SEND_ASK = 'Done. Want me to send it?';
+const SEND_TOO = /\b(?:and|then)\s+(?:send|submit|post|run)\b|\b(?:and|then)\s+(?:press|hit)\s+(?:enter|return)\b/i;
+const NO_SEND = /\b(?:don'?t|do not|without|never|not)\s+(?:send|submit|post|run|press(?:ing)?\s+(?:enter|return)|hit(?:ting)?\s+(?:enter|return))/i;
+/** Whether a request says to send what it types, and doesn't say not to. */
+export const sendsToo = (goal) => SEND_TOO.test(String(goal || '')) && !NO_SEND.test(String(goal || ''));
+const SEND_BUTTON = /^send(?:\s+(?:message|now|it))?$/i;
+const COMPOSER = /\b(?:message|prompt|reply|chat|ask|write)\b/i;
+/** The call that sends what was typed into `ref` in the map's window, or null when the field doesn't send. */
+export function sendCallFor(map, ref) {
+  const w = map?.window;
+  if (!w) return null;
+  const app = (map.apps || []).find((x) => x.front)?.name || '';
+  const elements = Array.isArray(w.elements) ? w.elements : [];
+  const el = elements.find((e) => e.ref === ref) || null;
+  if (isTerminal(app, el?.label || '')) return { tool: 'key', args: { keys: 'return' } };
+  if (!el) return null;
+  const button = elements.find((e) => /button/i.test(String(e.role || '')) && SEND_BUTTON.test(String(e.label || '').trim()));
+  const click = button ? { tool: 'click', args: { element: button.ref } } : null;
+  if (isMessageBox(app, el.role, el.label, w.title)) return postsMessage(app, 'return', w.title) ? { tool: 'key', args: { keys: 'return' } } : click;
+  return click && (/text\s*area/i.test(String(el.role || '')) || COMPOSER.test(String(el.label || ''))) ? click : null;
+}
+const REPLIES = /\b(?:claude|chatgpt|gemini|copilot)\b/i;
+// What's said when a streaming reply starts after a send: the report comes once it settles.
+export const SENT_EARLY = "Sent. It's replying; I'll tell you what it says.";
 /** The plain report of a watched send, when the server's answer doesn't come (the server's own fallback words). */
 export function sentLine(after) {
   if (!after) return 'Sent.';
@@ -421,6 +449,8 @@ export function readsFitted(history) {
 
 export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, now = () => Date.now(), stopped = () => false, mostSteps = LOOP_MOST_STEPS, mostMs = LOOP_MOST_MS, api = false, decider = '', sleep = (ms) => new Promise((res) => { setTimeout(res, ms); }) }) {
   let run = null;
+  // Runs started, so two in the same millisecond still have their own ids.
+  let runs = 0;
   let parked = null;
   // The last run that ended short of done, and when: a reaction to its line goes on with it.
   let ended = null;
@@ -449,6 +479,7 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
       if (same && reply?.resend) reply = await ask(map);
       if (reply && !reply.unavailable) r.sentDigest = map.digest || null;
       if (stopped() || r.stop) return 'Stopped.';
+      if (r.superseded) return 'Sent.';
       const call = reply && !reply.unavailable && reply.call && typeof reply.call.tool === 'string' ? { tool: reply.call.tool, args: reply.call.args && typeof reply.call.args === 'object' ? reply.call.args : {} } : null;
       const by = reply?.by ? String(reply.by) : '';
       log?.({ intent: 'step_loop', run: r.id, n: r.history.length + 1, action: call?.tool || null, by: by || null, model: reply?.model || null, escalated: Boolean(reply?.escalated) });
@@ -459,8 +490,18 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
         return finish(r, finalLine(r, call.args.say || 'Done.'), true);
       }
       if (call.tool === 'fail') return finish(r, finalLine(r, call.args.why || "I couldn't do that."));
+      // Not screen work (Cowork's connectors, widgets, Anton's tasks): handed back to the operator, which routes it.
+      if (call.tool === 'not_screen') {
+        finish(r, '', true);
+        ended = null;
+        return { notScreen: true, text: clip(String(call.args.why || '').trim() || "That isn't on the screen.", 300) };
+      }
       // Simple mode's answer, from what was read or noted (the server holds it to that): the run's last words.
-      if (call.tool === 'answer') return finish(r, clip(call.args.text || (r.sent ? sentLine(r.sent) : "I couldn't find that."), ANSWER_MOST), true);
+      if (call.tool === 'answer') {
+        const text = clip(call.args.text || (r.sent ? sentLine(r.sent) : "I couldn't find that."), ANSWER_MOST);
+        // A run that reported its send never says that report again (smoke test 6: "Sent. …" twice).
+        return finish(r, r.reported && spoken(text) === spoken(r.reported) ? 'Nothing new since.' : text, true);
+      }
       if (call.tool === 'ask') { if (await preApproved(r, call, by)) continue; return parkApi(r, call, by); }
       // After a watched send the server's answer is the report; anything else ends the run with the plain one.
       if (r.sent && !['answer', 'done', 'fail'].includes(call.tool)) return finish(r, sentLine(r.sent), true);
@@ -469,8 +510,12 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
       // Confirmed only when the server gives back the very call the person just said yes to.
       const last = r.history.at(-1);
       const confirmed = by === 'confirmed' && last?.call?.tool === 'ask' && last.result?.yes === true && sameCall(last.call.args?.confirm, call);
-      // A confirmed send of what this run typed: the output area read before, to tell what's new after.
-      const sending = confirmed && SENDS_TYPED.test(String(last.call.args?.question || '')) ? await outputNow(map) : null;
+      // A confirmed send of what this run typed: run and watched, never holding the conversation.
+      if (confirmed && SENDS_TYPED.test(String(last.call.args?.question || ''))) {
+        const line = await sendTyped(r, call, by);
+        if (line != null) return line;
+        continue;
+      }
       const result = await runCall(call, confirmed);
       if (result.ask) {
         const ask = { tool: 'ask', args: { question: result.ask, confirm: call } };
@@ -478,15 +523,22 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
         return parkApi(r, ask, by, result);
       }
       if (call.tool === 'type' || call.tool === 'replace') r.typedInto = typeof call.args.element === 'string' ? call.args.element : r.typedInto;
-      if (sending && result.ok) { result.after = await watchSend(sending, r.typedInto); r.sent = result.after; }
       r.history.push({ call, ...(by ? { by } : {}), result });
+      // Typed into a field that sends: asked here at once ("Done. Want me to send it?"), or sent when already said.
+      const send = call.tool === 'type' && result.ok && !NO_SEND.test(r.goal) ? sendCallFor(map, call.args.element) : null;
+      if (send) {
+        const ask = { tool: 'ask', args: { question: SEND_ASK, confirm: send } };
+        if (!(await preApproved(r, ask, 'client'))) return parkApi(r, ask, 'client', { local: true });
+        const line = await sendTyped(r, send, 'confirmed');
+        if (line != null) return line;
+      }
     }
   }
   /* A yes said before the question (pre-approval) answers a question that sends what this run typed, once: the
      person said it plainly, so it isn't asked again. Any other question still asks. */
   async function preApproved(r, ask, by) {
-    const yes = r.approved && now() - r.approved.at < PRE_APPROVED_MS ? r.approved : null;
-    if (!yes || !ask.args?.confirm || !SENDS_TYPED.test(String(ask.args.question || ''))) return false;
+    const yes = r.approved && (r.approved.standing || now() - r.approved.at < PRE_APPROVED_MS) ? r.approved : null;
+    if (!yes || !ask.args?.confirm || !(SENDS_TYPED.test(String(ask.args.question || '')) || ask.args.question === SEND_ASK)) return false;
     r.approved = null;
     log?.({ intent: 'step_loop_pre_approved', run: r.id });
     r.history.push({ call: ask, ...(by ? { by } : {}), result: { ok: true, verified: true, changed: false, line: 'Asked.', answer: yes.text, yes: true, said_before: true } });
@@ -505,25 +557,60 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
   }
   async function outputNow(map) {
     const ref = outputArea(map);
-    return { ref, before: await readHere(ref), digest: map?.digest || '', streams: STREAMS.test(`${(map?.apps || []).find((x) => x.front)?.name || ''} ${map?.window?.title || ''}`) };
+    const app = (map?.apps || []).find((x) => x.front)?.name || '';
+    // `replies`: something answers what was sent (a terminal's program, an assistant's chat), so its start is said.
+    return { ref, before: await readHere(ref), digest: map?.digest || '', streams: STREAMS.test(`${app} ${map?.window?.title || ''}`), replies: isTerminal(app) || REPLIES.test(map?.window?.title || '') };
+  }
+  /* Sends what this run typed (the confirmed call) and watches the window. The run stops holding the conversation the
+     moment it sends: new words start their own run, and only words about this one go on with it. A streaming reply
+     (a terminal, a chat) is said as started (SENT_EARLY) and reported once it settles, by one more server round,
+     said once. Null: the run goes on (its report round, or a send that didn't land); else the run's line. */
+  async function sendTyped(r, call, by) {
+    const sending = await outputNow(await readMap());
+    const result = await runCall(call, true);
+    if (result.ask || !result.ok) {
+      r.history.push({ call, ...(by ? { by } : {}), result: result.ask ? { ok: false, verified: false, changed: false, error: 'held for a yes', line: result.ask } : result });
+      return null;
+    }
+    const entry = { call, ...(by ? { by } : {}), result };
+    r.history.push(entry);
+    if (run === r) run = null;
+    r.watch = (r.watch || 0) + 1;
+    const token = r.watch;
+    const gone = () => r.stop || r.superseded || stopped() || r.watch !== token;
+    ended = { run: r, at: now(), sent: true };
+    const w = { started: now(), digest: sending.digest, moved: false, still: now(), map: null };
+    const first = await watchSend(sending, r.typedInto, { w, early: sending.replies, gone });
+    if (gone()) return 'Sent.';
+    const report = async (after) => { result.after = after; r.sent = after; return loopApi(r); };
+    if (!first?.early) { result.after = first; r.sent = first; return null; }
+    log?.({ intent: 'step_loop_sent_early', run: r.id });
+    void (async () => {
+      const after = await watchSend(sending, r.typedInto, { w, gone });
+      if (!after || gone()) return;
+      const line = await report(after);
+      if (gone() || typeof line !== 'string' || !line) return;
+      say?.(line);
+    })().catch(() => {});
+    entry.early = true;
+    return SENT_EARLY;
   }
   /* Watches the window after a send until it settles, then reads what's new in its output area: {settled, cleared,
-     moved, items, ms}. The items go to the server's planning model only (the run's history), never logged. */
-  async function watchSend(sending, typedInto) {
-    const started = now();
+     moved, items, ms}. The items go to the server's planning model only (the run's history), never logged. `early`:
+     back at the first change ({early: true}), the watch `w` kept to go on with; `gone`: null once the run moved on. */
+  async function watchSend(sending, typedInto, { w = { started: now(), digest: sending.digest, moved: false, still: now(), map: null }, early = false, gone = () => false } = {}) {
     const cap = sending.streams ? SEND_STREAM_MS : SEND_WATCH_MS;
-    let digest = sending.digest;
-    let moved = false;
-    let still = now();
-    let map;
     let settled = false;
     for (;;) {
       await sleep(SEND_POLL_MS);
-      map = await readMap();
-      if (map?.digest && map.digest !== digest) { digest = map.digest; moved = true; still = now(); }
-      if (now() - still >= SEND_SETTLE_MS && (moved || now() - started >= SEND_MIN_MS)) { settled = true; break; }
-      if (now() - started >= cap || stopped()) break;
+      if (gone()) return null;
+      w.map = await readMap();
+      if (w.map?.digest && w.map.digest !== w.digest) { w.digest = w.map.digest; w.moved = true; w.still = now(); }
+      if (now() - w.still >= SEND_SETTLE_MS && (w.moved || now() - w.started >= SEND_MIN_MS)) { settled = true; break; }
+      if (early && w.moved) return { early: true };
+      if (now() - w.started >= cap || stopped()) break;
     }
+    const { map, moved, started } = w;
     const key = (i) => `${i.divider ?? ''}|${i.author ?? ''}|${i.time ?? ''}|${i.text}`;
     const had = new Set(sending.before.map(key));
     const items = (await readHere(outputArea(map) || sending.ref)).filter((i) => !had.has(key(i)));
@@ -547,8 +634,8 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
     const read = Array.isArray(got.items) ? { items: got.items, ...(Array.isArray(got.dividers) ? { dividers: got.dividers } : {}), ...(got.reached ? { reached: String(got.reached) } : {}), ...(got.cut ? { cut: true } : {}) } : {};
     return { ok: got.ok === true, verified: got.verified === true, changed: got.changed === true, ...(got.changes ? { changes: got.changes } : {}), ...(got.error ? { error: String(got.error) } : {}), line: String(got.line || got.error || ''), ...read };
   }
-  function parkApi(r, ask, by) {
-    parked = { run: r, api: true, ask, ...(by ? { by } : {}) };
+  function parkApi(r, ask, by, { local = false } = {}) {
+    parked = { run: r, api: true, ask, ...(by ? { by } : {}), ...(local ? { local: true } : {}) };
     run = null;
     return clip(ask.args?.question || 'Which one?', 300);
   }
@@ -601,9 +688,12 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
 
   function finish(r, line, done = false) {
     if (run === r) run = null;
+    // A run another took over from (a new request while it watched its send): nothing of it stays open.
+    if (r.superseded) return line;
     // A run that sent and said what happened stays open: the next words go on with it (the owner: "so more work can
     // continue"); one that ended short stays open for a "yeah".
     ended = (!done || r.sent) && !r.stop && !stopped() ? { run: r, at: now(), ...(r.sent ? { sent: true } : {}) } : null;
+    if (done && r.sent) r.reported = line;
     log?.({ intent: 'step_loop_end', run: r.id, steps: r.history.length, done, ms: now() - r.started });
     return line;
   }
@@ -632,9 +722,15 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
     parked: () => Boolean(parked),
     /** A new goal: a run of its own (any question left waiting is dropped). */
     async run(goal, { app = '', corrections = [] } = {}) {
+      // A run still going stops, and one watching its send lets go: one run at a time.
+      if (run) run.stop = true;
+      if (ended?.run) ended.run.superseded = true;
       parked = null;
       ended = null;
-      const r = { id: `loop-${now().toString(36)}`, goal: clip(goal, 2000), app, corrections: corrections.map((c) => clip(c, 500)), history: [], said: new Set(), started: now(), stop: false };
+      runs += 1;
+      const r = { id: `loop-${now().toString(36)}${runs > 1 ? `-${runs}` : ''}`, goal: clip(goal, 2000), app, corrections: corrections.map((c) => clip(c, 500)), history: [], said: new Set(), started: now(), stop: false };
+      // "… and send that": the yes to its send, said with the request (smoke test 6), good for this run's send.
+      if (sendsToo(goal)) r.approved = { at: now(), text: clip(goal, 300), standing: true };
       run = r;
       return loop(r);
     },
@@ -647,6 +743,8 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
     },
     /** Whether a run that sent is open just now (its next words go on with it). */
     continues: () => Boolean(ended?.sent && !run && !parked && now() - ended.at < LOOP_RESUME_MS),
+    /** The app of the run open now (working, waiting, or just sent), '' when none. */
+    openApp: () => String((run || parked?.run || (ended?.sent ? ended.run : null))?.app || ''),
     /** Whether a run is open: working, waiting on its question, or just sent. */
     open: () => Boolean(run || parked || (ended?.sent && now() - ended.at < LOOP_RESUME_MS)),
     /** Words said while a run goes on: they join the goal, and the run takes them at its next step. */
@@ -675,6 +773,11 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
         if (reply === 'no') return leftIt(r);
         // A no with an instruction: the run goes on with it as a correction, nothing run on the no.
         if (reply === 'correction') r.corrections.push(words);
+        // The run's own question after typing ("Done. Want me to send it?"): the yes sends it here.
+        if (p.local && yes) {
+          const line = await sendTyped(r, p.ask.args.confirm, 'confirmed');
+          if (line != null) return line;
+        }
         return loop(r);
       }
       r.history.push({ step: p.ask, result: { ok: true, verified: true, changed: false, line: 'Asked.', answer: words }, ...(p.by ? { by: p.by } : {}) });
@@ -700,6 +803,8 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
       ended = null;
       if (!e || run || parked) return null;
       const r = e.run;
+      // A watch still going for its send lets go: the run goes on from here.
+      r.watch = (r.watch || 0) + 1;
       if (String(text || '').trim()) r.corrections.push(clip(text, 500));
       // A fresh allowance of steps and time; the steps so far stay in its history.
       r.started = now();
@@ -708,6 +813,6 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
       run = r;
       return loop(r);
     },
-    stop() { if (run) run.stop = true; parked = null; ended = null; },
+    stop() { if (run) run.stop = true; if (ended?.run) ended.run.stop = true; parked = null; ended = null; },
   };
 }
