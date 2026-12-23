@@ -1,9 +1,10 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import yaml from 'js-yaml';
 import { describe, expect, it } from 'vitest';
+import { FIXTURE_GROUPS, REST_GROUP, suitesInGroup } from '../../e2e/helpers/fixture-configs';
 
 interface WorkflowStep {
   id?: string;
@@ -129,6 +130,30 @@ function expectCompleteReleaseInventory(jobs: Record<string, WorkflowJob>, args:
     expect(overrides.find(entry => entry.startsWith(name + '=')) ?? `${name}=ubuntu-latest`).toBe(`${name}=${runner}`);
   }
 }
+
+describe('browser fixture groups', () => {
+  const suites = readdirSync(new URL('../../', import.meta.url))
+    .flatMap(file => /^playwright\.(.+)\.config\.ts$/.exec(file)?.slice(1) ?? []).map(name => ({ name }));
+  const groups = [...Object.keys(FIXTURE_GROUPS), REST_GROUP];
+  const names = (group?: string) => suitesInGroup(suites, group).map(({ name }) => name);
+
+  it('gives every group a machine in CI', () => {
+    expect(unit['browser-fixtures'].strategy!.matrix).toEqual({ group: groups });
+    const run = unit['browser-fixtures'].steps!.find(step => step.run?.startsWith('npm run test:fixtures'))!;
+    expect(run.env!.FIXTURE_GROUP).toBe('${{ matrix.group }}');
+  });
+
+  it('runs every suite in exactly one group, a suite that no group names included', () => {
+    expect(groups.flatMap(names).sort()).toEqual(names().sort());
+    expect(suitesInGroup([...suites, { name: 'brand-new' }], REST_GROUP)).toContainEqual({ name: 'brand-new' });
+  });
+
+  it('refuses a group that does not exist, a suite with no config, and a suite in two groups', () => {
+    expect(() => suitesInGroup(suites, 'libary-reader')).toThrow(/No browser fixture group is named libary-reader/);
+    expect(() => suitesInGroup(suites, undefined, { pages: ['home-topp'] })).toThrow(/no config: home-topp/);
+    expect(() => suitesInGroup(suites, REST_GROUP, { a: ['modal'], b: ['modal'] })).toThrow(/more than once: modal/);
+  });
+});
 
 const GITHUB_STUB = 'gh() { echo "$RESPONSE"; }';
 

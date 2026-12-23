@@ -12,4 +12,8 @@ export default defineConfig({
   cacheDir: path.resolve(__dirname, '../../node_modules/.vite', path.basename(__dirname)),
   server: { host: '127.0.0.1', port: 5382, strictPort: true, fs: { allow: [path.resolve(__dirname, '../..')] } },
   resolve: { alias: { '@shared': path.resolve(__dirname, '../../src/shared') } },
+  /* The suite runs against a built preview: the dev server's per-module page
+     loads cost seconds each on a CI runner. */
+  build: { outDir: path.resolve(__dirname, '../../dist/e2e-factory-fit'), emptyOutDir: true },
+  preview: { host: '127.0.0.1', port: 5382, strictPort: true },
 });

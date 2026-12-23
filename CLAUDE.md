@@ -68,6 +68,7 @@ npm run test:coverage        # + enforces coverage floors (vitest.config.ts)
 npm run test:e2e             # Playwright Electron boot smoke (needs npm run build)
 npx playwright test --config playwright.document-preview.config.ts  # document preview suite (web harness + Electron; electron project needs npm run build)
 npm run test:fixtures        # every browser fixture suite (playwright.<name>.config.ts pointing at e2e/) in Chromium
+FIXTURE_GROUP=factory npm run test:fixtures  # one of the groups CI runs side by side (FIXTURE_GROUPS in e2e/helpers/fixture-configs.ts)
 npm run check:cowork-purity  # no direct window.antontron outside platform/host.ts
 npm run lint                 # lint:src + lint:tooling + lint:a11y, below
 npm run lint:src             # ESLint on src/: React hooks + React Compiler rules, typescript-eslint
