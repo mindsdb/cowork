@@ -21,7 +21,7 @@ import { runComputerTask, stuckContext } from './computerNav';
 import { BROWSER_WORDS, MOVE_SAID_MAX, appsAsked, forOperator, helpAnswer, isActive, routeIntent, saysNo, saysStop, spokenValue, switchTask } from './intent';
 import { likeness } from './speechArbiter';
 import { createNarrator } from './narrator';
-import { confirmReply } from './stepLoop';
+import { confirmReply, heldReply } from './stepLoop';
 import { isOwnApp as isOwnWindow } from './stepMacros';
 import { STOCK_SHORT_NAME, STOCK_WORDMARK } from '../../../../shared/product-name';
 import { goalPlace, stuckQuestion } from './stuck';
@@ -242,6 +242,12 @@ const STAY_AFTER_MOVE_MS = 5 * 60_000;
    GPT-Live never made. An answer heard to the request's question goes to it at once; GPT-Live's hand-back of the
    same answer, within this long, is that answer (never a second run). */
 export const ANSWER_HEARD_MS = 20_000;
+// The grace on a yes: polled this often, its quiet tail after the line, and how long a line may take at most.
+export const GRACE_POLL_MS = 100;
+export const GRACE_TAIL_MS = 500;
+const GRACE_START_MS = 1200;
+const GRACE_WORD_MS = 450;
+const GRACE_MOST_MS = 6000;
 // Cowork itself, by name: this app (its stock names, shared/product-name.ts; "<Brand> Cowork"), or Anton.
 const spokenName = (name) => name.trim().split(/\s+/).map((w) => w.replace(/[^\p{L}\p{N}]/gu, '').replace(/(\p{Ll})(\p{Lu})/gu, '$1\\s*$2')).join('\\s+');
 const COWORK_WORDS = `(?:${spokenName(STOCK_WORDMARK)}(?:\\s+${spokenName(STOCK_SHORT_NAME)})?|${spokenName(STOCK_SHORT_NAME)})`;
@@ -314,7 +320,7 @@ export const ROUTED_MATCH = 0.34;
 // Words that say nothing of which request it was.
 const COMMON = new Set(['the', 'and', 'for', 'with', 'that', 'this', 'please', 'can', 'you', 'actually', 'instead', 'just', 'now', 'then', 'open', 'want', 'like', 'what', 'how']);
 
-export function createComputerTasks({ nav, decide, openApp, resolveApp = null, tell, endCall, askBefore = undefined, showApp = null, onFinished = null, consult = null, consultOutcome = null, extract = null, record = null, log = null, fastPath = null, plan = null, routeV2 = null, resolveV2 = null, nextV2 = null, turnV2 = null, thinkV2 = null, callSince = null, reopenWidget = null, askAnton = null, onStop = null, stepTurn = null, stepLoop = null }) {
+export function createComputerTasks({ nav, decide, openApp, resolveApp = null, tell, endCall, askBefore = undefined, showApp = null, onFinished = null, consult = null, consultOutcome = null, extract = null, record = null, log = null, fastPath = null, plan = null, routeV2 = null, resolveV2 = null, nextV2 = null, turnV2 = null, thinkV2 = null, callSince = null, reopenWidget = null, askAnton = null, onStop = null, stepTurn = null, stepLoop = null, spokeAt = null, classifyConfirm = null, graceClock = null }) {
   let task = null;
   // A stop also stops what main is running now (v2 kills it within a tick; v1 has nothing between steps).
   const stopTask = (t, note, opts) => {
@@ -856,6 +862,47 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     return '';
   }
 
+  /* The grace on a yes (the owner: "say ok, sending it, and if right before you do send it the meaning hasn't changed,
+     then do send it"): the line is said, and what the person says while it plays and GRACE_TAIL_MS after is read.
+     Nothing heard: proceed, no call. A plain hold ("wait", "actually", "delete that"): stop or change, no call. Else
+     one quick check (POST /voice/v2/confirm, the decisions model's choice); no answer is no proceed. */
+  let graceHeard = null;
+  const graceNow = graceClock?.now ?? (() => Date.now());
+  const graceSleep = graceClock?.sleep ?? ((ms) => new Promise((res) => { setTimeout(res, ms); }));
+  async function confirmGrace({ action, question = '', yes = '', said }) {
+    const heardNow = [];
+    graceHeard = heardNow;
+    const started = graceNow();
+    try {
+      tell?.(`Say exactly this now, once, and nothing more: "${said}"`, { source: 'grace', priority: 2, said, event: `grace:${started}` });
+      // Until the line has played and GRACE_TAIL_MS of quiet after it; at most about its length, spoken.
+      const cap = started + Math.min(GRACE_MOST_MS, GRACE_START_MS + said.split(/\s+/).length * GRACE_WORD_MS);
+      let spoke = false;
+      for (;;) {
+        await graceSleep(GRACE_POLL_MS);
+        const at = spokeAt?.() || 0;
+        if (at > started) spoke = true;
+        if (spoke && graceNow() - at >= GRACE_TAIL_MS) break;
+        if (graceNow() >= cap + GRACE_TAIL_MS) break;
+      }
+    } finally {
+      graceHeard = null;
+    }
+    if (!heardNow.length) return { choice: 'proceed' };
+    const words = heardNow.join(' ').slice(0, 1000);
+    const held = heldReply(words);
+    if (held) return { choice: held, words };
+    const got = classifyConfirm ? await Promise.resolve(classifyConfirm({ action, question, yes, said, heard: heardNow.slice(-6).map((h) => h.slice(0, 500)) })).catch(() => null) : null;
+    const choice = ['proceed', 'stop', 'change'].includes(got?.choice) ? got.choice : null;
+    log?.({ intent: 'grace_check', choice: choice || 'failed' });
+    return choice ? { choice, words } : { choice: 'failed', words };
+  }
+  /** Words heard while a grace line plays: the grace's, and nothing else's. */
+  const tookForGrace = (said) => {
+    if (!graceHeard) return false;
+    if (said && graceHeard.at(-1) !== said) graceHeard.push(said);
+    return true;
+  };
   // Whether words start a new request rather than talk about the open run: never a yes, a no, a word about its
   // send; a request for another app than the run's (the app the operator names), or for Cowork's own work.
   const startsNew = (text, app = '') => {
@@ -873,6 +920,8 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
     /** A request the person made in the call (the operator's input), kept a few minutes as the objective (simple mode). */
     /** Whether these words belong to the computer run open now (working, waiting on its question, or just sent): a
      * yes, a send, Return, or a word about whether it sent. They go to the run, never to Anton or another tool. */
+    /** The grace on a yes, for the step loop: {choice: 'proceed' | 'stop' | 'change' | 'failed', words?}. */
+    confirmGrace,
     /** Whether these words are a new request rather than something about the open run. */
     startsNew: (text, app = '') => startsNew(text, app),
     /** Whether the computer run waits on the person's yes (what it asks about is not done). */
@@ -881,6 +930,11 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       if (!stepLoop?.open?.() || isActive(task)) return false;
       const words = String(text || '').trim();
       if (startsNew(words)) return false;
+      // "Thank you", "Great", "OK" after a run sent (smoke test 8): the voice answers them; a run takes none of them
+      // unless it's working or waiting on its question.
+      if (isReaction(words) && !stepLoop.parked() && !stepLoop.running()) return false;
+      // Waiting on "Want me to send it?": a reply that holds it off or changes it is the run's too (smoke test 7).
+      if (stepLoop.asksToSend?.() && words) return true;
       return confirmReply(words) === 'yes' || isBareAck(words) || RUN_WORDS.test(words);
     },
     noteRequest(text) {
@@ -929,6 +983,8 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
          question resumes it; anything else is a run of its own. */
       if (stepLoop && !isActive(task)) {
         const text = withInputs(goal, inputs);
+        // Said while a yes's grace line plays: the grace reads it (the voice may hand it over too).
+        if (tookForGrace(String(goal || '').trim())) return narrated('');
         // Cowork itself (this app, by its name): never a computer run, never "which window" (smoke test 5). Its own
         // work (connectors, widgets, settings) goes back to the operator, which routes it; a bring-up shows Cowork.
         if (namesCowork(app, goal)) {
@@ -951,7 +1007,14 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
         }
         if (stepLoop.parked()) return stepLoop.answer(text).then((line) => line ?? 'Going on with that.');
         // A run that sent and said what happened: the next words go on with it, its goal kept.
-        if (stepLoop.continues?.()) return stepLoop.resume(text);
+        if (stepLoop.continues?.()) {
+          // A pleasantry after a send ("Thank you") is no word about it: the run stays as it is, its report its own.
+          if (isReaction(goal)) {
+            log?.({ intent: 'step_loop_reaction', local: true, sent: true });
+            return 'Nothing is waiting on that. Answer in a few words.';
+          }
+          return stepLoop.resume(text);
+        }
         // Simple mode: words that steer toward the question still open ("Yes, if you scroll down") go on with its run,
         // or start one for that question with them as its correction; the question stays the goal until answered.
         if (stepLoop.simple && isElaboration(goal)) {
@@ -1197,6 +1260,9 @@ export function createComputerTasks({ nav, decide, openApp, resolveApp = null, t
       const said = String(utterance || '').trim();
       if (!said) return Promise.resolve({ tool: null });
       noteSpoken(said, true);
+      if (tookForGrace(said)) { log?.({ intent: 'grace_heard', local: true }); return Promise.resolve({ tool: null }); }
+      // The step loop's late report keeps short once the person has moved on.
+      stepLoop?.noteHeard?.();
       // P4: the conversation on the store (v2 on): what the person said, for the planner and the feed.
       if (fastPath?.()) void Promise.resolve(nav('store_write', { kind: 'utterance', by: 'conversation', text: said })).catch(() => null);
       clearTimeout(partialTimer);

@@ -321,6 +321,10 @@ const NO = /^\s*(?:no|nope|don'?t|stop|cancel|wait)\b/i;
 // Words that ask for the step the question held ("Can you just press enter", "send it"), not negated.
 const GO_ON = /\b(?:go ahead|do it|send it|submit(?: it)?|run it|(?:press|hit|push|tap)\s+(?:the\s+)?(?:enter|return|send|it)|click (?:it|send))\b/i;
 const NEGATED = /\b(?:don'?t|do not|never|not)\s+(?:\w+\s+)?(?:go|do|send|submit|run|press|hit|push|tap|click)\b/i;
+// Words that hold the step off or change it first: never a yes, whatever yes comes with them.
+const HOLD = /\b(?:before\s+(?:you|it|we|i|sending|that|doing)|after\s+(?:i|you|we)|until|later|in\s+a\s+(?:sec|second|minute|moment)|wait|hold\s+on|hang\s+on|hold\s+off|actually|instead|rather|first|delete|erase|clear|remove|undo|change|edit|fix|rewrite|retype|replace|add|also|as\s+well|but|don'?t|do\s+not|not\s+yet|stop|cancel|never\s*mind|scratch\s+that)\b/i;
+// An instruction to change the text first: a correction, never a plain no.
+const EDITS = /\b(?:delete|erase|clear|remove|undo|change|edit|fix|rewrite|retype|replace|add|type|write|instead|first)\b/i;
 // A no that only stops: nothing after it but these.
 const ONLY_NO = /^(?:no|nope|don'?t|stop|cancel|wait|leave it|never ?mind|forget it|thanks?|thank you|not now|not yet|please|okay|ok|[\s,.!])*$/i;
 
@@ -331,10 +335,37 @@ const ONLY_NO = /^(?:no|nope|don'?t|stop|cancel|wait|leave it|never ?mind|forget
  */
 export function confirmReply(text) {
   const words = String(text || '').trim();
+  // A yes counts only when the reply, read whole, approves the step now (smoke test 7: "Yes, before you send it, can
+  // you actually type … delete what you have there" was sent). Holding off, or any change asked for, is a correction:
+  // the run goes on with it and asks again. When in doubt, it asks again; it never sends.
+  if (HOLD.test(words)) return ONLY_NO.test(words) || (NEGATED.test(words) && !EDITS.test(words)) ? 'no' : 'correction';
   if (GO_ON.test(words) && !NEGATED.test(words)) return 'yes';
   if (YES.test(words) && !NO.test(words)) return 'yes';
   if (!NO.test(words)) return 'correction';
   return ONLY_NO.test(words) || NEGATED.test(words) ? 'no' : 'correction';
+}
+
+/** Words said after a yes that hold it off: 'stop' (a no), 'change' (something to change first), or null. */
+export function heldReply(text) {
+  const words = String(text || '').trim();
+  if (!words || !HOLD.test(words)) return null;
+  return ONLY_NO.test(words) || (NEGATED.test(words) && !EDITS.test(words)) ? 'stop' : 'change';
+}
+
+/* The owner's grace on a yes: "OK, sending it." is said before the guarded step runs; what the person says while it
+   plays (and a moment after) can still stop it or change it. The line for each kind of step. */
+const GRACE_LINES = { send: 'OK, sending it.', delete: 'OK, deleting it.', buy: 'OK, buying it.', commit: 'OK, committing it.', act: 'OK, doing it.' };
+export const PRE_APPROVED_LINE = 'Typed it. Sending now.';
+const STOPPED_LINES = { send: "OK, I won't send it.", delete: "OK, I won't delete it.", buy: "OK, I won't buy it.", commit: "OK, I won't commit it.", act: "OK, I won't do it." };
+export const ASK_AGAIN = 'Sorry, should I still go ahead?';
+/** The kind of guarded step a question asks about. */
+export function graceAction(question, call) {
+  const q = String(question || '');
+  if (/\bdelet|\bremov|\btrash/i.test(q)) return 'delete';
+  if (/\bbuy|\bpurchas|\bpay\b|\border\b/i.test(q)) return 'buy';
+  if (/\bcommit\b/i.test(q)) return 'commit';
+  if (/\bsend|\brun\b|\bpost\b/i.test(q) || q === SEND_ASK || call?.tool === 'key') return 'send';
+  return 'act';
 }
 
 /**
@@ -397,8 +428,10 @@ const SENDS_TYPED = /^Send\s+"/;
 export const SEND_ASK = 'Done. Want me to send it?';
 const SEND_TOO = /\b(?:and|then)\s+(?:send|submit|post|run)\b|\b(?:and|then)\s+(?:press|hit)\s+(?:enter|return)\b/i;
 const NO_SEND = /\b(?:don'?t|do not|without|never|not)\s+(?:send|submit|post|run|press(?:ing)?\s+(?:enter|return)|hit(?:ting)?\s+(?:enter|return))/i;
-/** Whether a request says to send what it types, and doesn't say not to. */
-export const sendsToo = (goal) => SEND_TOO.test(String(goal || '')) && !NO_SEND.test(String(goal || ''));
+// A send said with a hold on it ("… and send it, but wait for me", "before you send it …"): asked, not sent.
+const SEND_HELD = /\b(?:before\s+(?:you\s+)?send|wait|hold\s+on|hang\s+on|not\s+yet|first|but|after\s+i)\b/i;
+/** Whether a request says to send what it types, and doesn't say not to or to wait. */
+export const sendsToo = (goal) => SEND_TOO.test(String(goal || '')) && !NO_SEND.test(String(goal || '')) && !SEND_HELD.test(String(goal || ''));
 const SEND_BUTTON = /^send(?:\s+(?:message|now|it))?$/i;
 const COMPOSER = /\b(?:message|prompt|reply|chat|ask|write)\b/i;
 /** The call that sends what was typed into `ref` in the map's window, or null when the field doesn't send. */
@@ -417,7 +450,19 @@ export function sendCallFor(map, ref) {
 }
 const REPLIES = /\b(?:claude|chatgpt|gemini|copilot)\b/i;
 // What's said when a streaming reply starts after a send: the report comes once it settles.
+// Past this after "Sent. It's replying…", with the person talking since, the report is its first sentence only.
+export const LATE_REPORT_MS = 10_000;
 export const SENT_EARLY = "Sent. It's replying; I'll tell you what it says.";
+/* The report after "Sent. It's replying…" (smoke test 8: a plain "Sent." 20 s later, out of the blue): only what it
+   adds, the reply's summary or that it's still running, never "Sent" again; nothing when it adds nothing. Late, with
+   the person talking since, its first sentence only. */
+export function lateReport(line, { late = false } = {}) {
+  const text = typeof line === 'string' ? line.trim() : '';
+  const rest = text.replace(/^sent\b[\s.;,:!—–-]*/i, '').trim();
+  if (!rest || /^but i don'?t see a change yet\.?$/i.test(rest) || /^there'?s new output on screen\.?$/i.test(rest)) return '';
+  const said = rest.charAt(0).toUpperCase() + rest.slice(1);
+  return late ? clip(said.split(/(?<=[.!?])\s+/)[0], 120) : said;
+}
 /** The plain report of a watched send, when the server's answer doesn't come (the server's own fallback words). */
 export function sentLine(after) {
   if (!after) return 'Sent.';
@@ -447,11 +492,13 @@ export function readsFitted(history) {
   return out;
 }
 
-export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, now = () => Date.now(), stopped = () => false, mostSteps = LOOP_MOST_STEPS, mostMs = LOOP_MOST_MS, api = false, decider = '', sleep = (ms) => new Promise((res) => { setTimeout(res, ms); }) }) {
+export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, now = () => Date.now(), stopped = () => false, mostSteps = LOOP_MOST_STEPS, mostMs = LOOP_MOST_MS, api = false, decider = '', grace = null, sleep = (ms) => new Promise((res) => { setTimeout(res, ms); }) }) {
   let run = null;
   // Runs started, so two in the same millisecond still have their own ids.
   let runs = 0;
   let parked = null;
+  // When the person last spoke (computerTasks.heard): a late report keeps short once they've moved on.
+  let heardAt = 0;
   // The last run that ended short of done, and when: a reaction to its line goes on with it.
   let ended = null;
   const read = async (app = '') => loopState(await Promise.resolve(nav('plan_given', { app })).catch(() => null));
@@ -486,6 +533,8 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
       if (!call) return finish(r, `I couldn't get the next step.${lastLine(r)}`);
       // A done is said only with its evidence: a fact this run's own steps changed (the server holds it to the same).
       if (call.tool === 'done') {
+        // The server's "already reported" for a send this run reported (done, evidence "sent"): never said again.
+        if (String(call.args.evidence ?? '') === 'sent' && (r.reported || r.sent)) return finish(r, r.reported ? 'Nothing new since.' : clip(call.args.say || sentLine(r.sent), 300), true);
         if (!evidenceMoved(String(call.args.evidence ?? ''), r.history, r.goal)) return finish(r, `I did those steps, but I can't see that it's done.${lastLine(r)}`);
         return finish(r, finalLine(r, call.args.say || 'Done.'), true);
       }
@@ -512,9 +561,15 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
       const confirmed = by === 'confirmed' && last?.call?.tool === 'ask' && last.result?.yes === true && sameCall(last.call.args?.confirm, call);
       // A confirmed send of what this run typed: run and watched, never holding the conversation.
       if (confirmed && SENDS_TYPED.test(String(last.call.args?.question || ''))) {
-        const line = await sendTyped(r, call, by);
+        const asked = last.call.args?.question || '';
+        const line = await sendTyped(r, call, by, { question: asked, yes: last.result.answer || '', before: last.result.said_before === true });
         if (line != null) return line;
         continue;
+      }
+      // Any other guarded step said yes to (a delete, a purchase): its grace first.
+      if (confirmed) {
+        const held = await graced(r, call, { question: last.call.args?.question || '', yes: last.result.answer || '' });
+        if (held != null) return held;
       }
       const result = await runCall(call, confirmed);
       if (result.ask) {
@@ -529,7 +584,7 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
       if (send) {
         const ask = { tool: 'ask', args: { question: SEND_ASK, confirm: send } };
         if (!(await preApproved(r, ask, 'client'))) return parkApi(r, ask, 'client', { local: true });
-        const line = await sendTyped(r, send, 'confirmed');
+        const line = await sendTyped(r, send, 'confirmed', { question: SEND_ASK, yes: r.history.at(-1)?.result?.answer || '', before: true });
         if (line != null) return line;
       }
     }
@@ -565,7 +620,30 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
      moment it sends: new words start their own run, and only words about this one go on with it. A streaming reply
      (a terminal, a chat) is said as started (SENT_EARLY) and reported once it settles, by one more server round,
      said once. Null: the run goes on (its report round, or a send that didn't land); else the run's line. */
-  async function sendTyped(r, call, by) {
+  /* The grace on a yes (the owner's refinement): the step's line said first, the words heard while it plays read
+     (grace, computerTasks.confirmGrace). Null: go on and run it; else the run's line (it stopped, changes, or asks
+     again). Without `grace` (tests, no call), it runs at once. */
+  async function graced(r, call, { question = '', yes = '', before = false } = {}) {
+    if (!grace) return null;
+    const action = graceAction(question, call);
+    const said = before ? PRE_APPROVED_LINE : GRACE_LINES[action];
+    const got = await Promise.resolve(grace({ action, question: clip(question, 300), yes: clip(yes, 300), said })).catch(() => null);
+    const choice = got?.choice;
+    log?.({ intent: 'step_loop_grace', run: r.id, action, choice: choice || 'failed', heard: Boolean(got?.words) });
+    if (choice === 'proceed') return null;
+    const ask = r.history.findLast((h) => h.call?.tool === 'ask');
+    if (ask?.result) { ask.result.yes = false; if (got?.words) ask.result.changed_mind = clip(got.words, 300); }
+    if (choice === 'stop') return leftIt(r, STOPPED_LINES[action]);
+    if (choice === 'change') {
+      r.corrections.push(clip(got.words || '', 500));
+      return loopApi(r);
+    }
+    // No answer from the check: never sent on a doubt; asked again.
+    return parkApi(r, { tool: 'ask', args: { question: ASK_AGAIN, confirm: call } }, 'client', { local: true });
+  }
+  async function sendTyped(r, call, by, { question = '', yes = '', before = false } = {}) {
+    const held = await graced(r, call, { question, yes, before });
+    if (held != null) return held;
     const sending = await outputNow(await readMap());
     const result = await runCall(call, true);
     if (result.ask || !result.ok) {
@@ -585,11 +663,12 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
     const report = async (after) => { result.after = after; r.sent = after; return loopApi(r); };
     if (!first?.early) { result.after = first; r.sent = first; return null; }
     log?.({ intent: 'step_loop_sent_early', run: r.id });
+    const saidAt = now();
     void (async () => {
       const after = await watchSend(sending, r.typedInto, { w, gone });
       if (!after || gone()) return;
-      const line = await report(after);
-      if (gone() || typeof line !== 'string' || !line) return;
+      const line = lateReport(await report(after), { late: now() - saidAt > LATE_REPORT_MS && heardAt > saidAt });
+      if (gone() || !line) return;
       say?.(line);
     })().catch(() => {});
     entry.early = true;
@@ -698,8 +777,8 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
     return line;
   }
   // A no to its question ends the run for good: nothing to go on with.
-  function leftIt(r) {
-    const line = finish(r, 'OK, I left it.');
+  function leftIt(r, said = 'OK, I left it.') {
+    const line = finish(r, said);
     ended = null;
     return line;
   }
@@ -720,6 +799,10 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
     simple: decider === 'simple',
     running: () => Boolean(run),
     parked: () => Boolean(parked),
+    /** The person spoke just now. */
+    noteHeard() { heardAt = now(); },
+    /** Whether the run waits on its own "Done. Want me to send it?": the reply, whatever it says, is the run's. */
+    asksToSend: () => Boolean(parked?.local),
     /** A new goal: a run of its own (any question left waiting is dropped). */
     async run(goal, { app = '', corrections = [] } = {}) {
       // A run still going stops, and one watching its send lets go: one run at a time.
@@ -775,13 +858,21 @@ export function createStepLoop({ nav, next, os = 'mac', say = null, log = null, 
         if (reply === 'correction') r.corrections.push(words);
         // The run's own question after typing ("Done. Want me to send it?"): the yes sends it here.
         if (p.local && yes) {
-          const line = await sendTyped(r, p.ask.args.confirm, 'confirmed');
+          const line = await sendTyped(r, p.ask.args.confirm, 'confirmed', { question: p.ask.args.question, yes: words });
           if (line != null) return line;
         }
         return loop(r);
       }
       r.history.push({ step: p.ask, result: { ok: true, verified: true, changed: false, line: 'Asked.', answer: words }, ...(p.by ? { by: p.by } : {}) });
       const reply = p.ask.confirm_step ? confirmReply(words) : null;
+      if (reply === 'yes' && grace) {
+        // The grace on a yes, as in the API path: said first, then what was heard meanwhile decides.
+        const action = graceAction(p.ask.question, null);
+        const got = await Promise.resolve(grace({ action, question: clip(p.ask.question || '', 300), yes: words, said: GRACE_LINES[action] })).catch(() => null);
+        if (got?.choice === 'stop') return leftIt(r, STOPPED_LINES[action]);
+        if (got?.choice === 'change') { r.corrections.push(clip(got.words || '', 500)); return loop(r); }
+        if (got?.choice !== 'proceed') return park(r, { ...p.ask, question: ASK_AGAIN }, null, true);
+      }
       if (reply === 'yes') {
         await Promise.resolve(nav('confirm_spoken', {})).catch(() => null);
         const view = await read('');

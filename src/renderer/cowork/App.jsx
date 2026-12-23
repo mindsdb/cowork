@@ -1036,7 +1036,12 @@ function AppCore() {
         nav: (op, args) => host.computerNav(op, args), next: aimThinking(voiceNext), os: host.computerOs() === 'win32' ? 'win' : 'mac', api: host.voiceComputerApi, decider: host.voiceDecider,
         say: (line) => callNeedsSeenRef.current.voiceCall?.tell(`Say exactly this now, once, and nothing more: "${line}"`, { source: 'step-loop', priority: 2, said: line, ack: true, ackWithin: 1500, event: `step-loop:${Date.now()}` }),
         log: import.meta.env.DEV ? (row) => sendDevText(host.computerNav, 'route_log', row) : null,
+        // A yes's grace: "OK, sending it." said, the words heard while it plays read, before the step runs.
+        grace: (asked) => computerTasksRef.current?.confirmGrace(asked) ?? { choice: 'failed' },
       }) : null,
+      // When the voice last spoke, and the quick check of words said after a yes (POST /voice/v2/confirm).
+      spokeAt: () => callNeedsSeenRef.current.voiceCall?.spokeAt?.() ?? 0,
+      classifyConfirm: (body) => voiceV2('confirm', body),
       // Step-by-step mode, only when the shell was started with COWORK_VOICE_STEP_MODE=1.
       // A stuck step consults the person's reasoning model once (POST /voice/consult, kind "step"); "One moment." when slow.
       stepTurn: host.voiceStepMode && !host.voiceLoop ? createStepTurns({

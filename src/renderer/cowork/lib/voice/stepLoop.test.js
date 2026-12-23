@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createComputerTasks } from './computerTasks';
 import { NOT_SCREEN_ASK, runOperator } from './operator';
-import { confirmReply, createStepLoop, SEND_ASK, SENT_EARLY, sendCallFor, sendsToo, sentLine, evidenceMoved, HISTORY_READ_CHARS, readsFitted, guardStep, loopState, optionSaid, shortHash, stateDigest, stepActions, stepResult } from './stepLoop';
+import { ASK_AGAIN, confirmReply, createStepLoop, lateReport, PRE_APPROVED_LINE, SEND_ASK, SENT_EARLY, sendCallFor, sendsToo, sentLine, evidenceMoved, HISTORY_READ_CHARS, readsFitted, guardStep, loopState, optionSaid, shortHash, stateDigest, stepActions, stepResult } from './stepLoop';
 
 /* A chat app made up for the tests (the owner's 10:38 call, its names replaced): a sidebar of channels, a Search
    button that opens a search dialog with a Query field, and results after Return. main is scripted: plan_given reads
@@ -569,7 +569,7 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
         return { content: '', route: 'llm', tool_calls: [words === GOAL ? { id: 'c1', name: 'operate_computer', arguments: { goal: words, app: 'Terminal' } } : { id: 'c2', name: 'ask_anton', arguments: { request: words, task_id: 't-old' } }] };
       });
       const say = (request) => runOperator({ request, history: [], snapshot: () => 'Home', actions, operate, owns: (w) => tasks.owns(w), antonAsking: () => false });
-      return { t, nav, next, loop, tasks, actions, say, told };
+      return { t, nav, next, loop, tasks, actions, say, told, operate };
     }
 
     it('"Send it" heard while it types answers the send it asks next: one Return, confirmed, watched, and a short report', async () => {
@@ -585,7 +585,7 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
       release();
       // The reply streams: said as started, then reported once it settles, once (smoke test 6).
       expect(await first).toBe(SENT_EARLY);
-      await vi.waitFor(() => expect(c.told).toHaveBeenCalledWith('Sent. Claude replied with four experiments.'));
+      await vi.waitFor(() => expect(c.told).toHaveBeenCalledWith('Claude replied with four experiments.'));
       expect(c.told).toHaveBeenCalledTimes(1);
       expect(c.t.returns).toEqual([true]);
       expect(c.actions.ask_anton).not.toHaveBeenCalled();
@@ -597,6 +597,10 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
       expect(bodies.every((b) => b.goal === GOAL)).toBe(true);
       // The run stays open: the next words go on with it, goal kept.
       expect(c.loop.continues()).toBe(true);
+      // The server's "already reported" (done, evidence "sent"), or the same report again: never said twice.
+      c.next.mockImplementationOnce(async () => ({ call: { tool: 'done', args: { evidence: 'sent', say: '' } }, by: 'rules' }));
+      expect(await c.loop.resume('and?')).toBe('Nothing new since.');
+      expect(c.loop.continues()).toBe(false);
     });
 
     it('the ask, then "Resender", "sent", "It is not sent", "Yes, press enter": one Return, confirmed; no Anton, no false sent, goal kept', async () => {
@@ -614,7 +618,7 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
       expect(c.t.returns).toEqual([]);
       lines.push(await c.say('Yes, you need to press enter, you need to type that and press enter at the end, the enter key'));
       expect(lines[2]).toBe(SENT_EARLY);
-      await vi.waitFor(() => expect(c.told).toHaveBeenCalledWith('Sent. Claude replied with four experiments.'));
+      await vi.waitFor(() => expect(c.told).toHaveBeenCalledWith('Claude replied with four experiments.'));
       expect(c.t.returns).toEqual([true]);
       expect(c.actions.ask_anton).not.toHaveBeenCalled();
       // Nothing said "sent" before the Return ran, and nothing about sharing or email.
@@ -673,6 +677,158 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
       expect(tasks.startsNew('No, type it again', 'Terminal')).toBe(false);
       expect(await say('Yes')).toBe(SENT_EARLY);
       expect(t.sent).toEqual([QUESTION, 'I like that']);
+    });
+
+    it('smoke test 7: a yes that holds the send off or asks for a change never sends; the run takes it as a correction and asks again', async () => {
+      const OWNER = 'Yes, before you send it, can you actually type as well as run... actually, delete what you have there, delete what you have there';
+      const holds = [OWNER, 'Yes, wait', 'Yes but change it to tomorrow', 'Yeah, first add a period', 'Okay, hold on', 'Yes, actually no', 'Sure, delete that and type hello instead',
+        'Yes, before you send it, fix the typo', "Go ahead, but don't send it yet", 'Send it after I check it', 'Yes, also add the date', 'Yes, scratch that'];
+      for (const reply of holds) expect(confirmReply(reply), reply).not.toBe('yes');
+      for (const reply of ['Yes', 'Yes, send it', 'Go ahead', 'Yes, you need to press enter, you need to type that and press enter at the end, the enter key', 'Do it']) expect(confirmReply(reply), reply).toBe('yes');
+      expect(confirmReply("No, don't send it")).toBe('no');
+      expect(confirmReply("Don't send it, delete it first")).toBe('correction');
+      expect(sendsToo('type hello and send that')).toBe(true);
+      for (const goal of ['type hello and send it, but wait for me', 'type hello, first check it, then send it', 'type hello and send it after I read it']) expect(sendsToo(goal), goal).toBe(false);
+      // The call: typed, asked at once; the owner's reply never presses Return, goes to the run as a correction, and
+      // the run asks again before any send.
+      const clock = fakeClock();
+      const c = call(clock);
+      expect(await c.say(GOAL)).toBe(SEND_ASK);
+      const before = c.next.mock.calls.length;
+      const line = await c.say(OWNER);
+      expect(c.t.returns).toEqual([]);
+      expect(c.next.mock.calls.length).toBeGreaterThan(before);
+      expect(c.next.mock.calls[before][0].corrections).toEqual([OWNER]);
+      expect(c.next.mock.calls[before][0].history.find((h) => h.call.tool === 'ask').result.yes).toBe(false);
+      expect(line).toMatch(/\?/);
+      // A held yes said while it types is no pre-approval either.
+      const typing = createStepLoop({ nav: c.nav, next: vi.fn(() => new Promise(() => {})), api: true, ...fakeClock() });
+      void typing.run('type hello in the terminal');
+      await vi.waitFor(() => expect(typing.running()).toBe(true));
+      const tasks = createComputerTasks({ nav: c.nav, decide: vi.fn(), openApp: vi.fn(), tell: vi.fn(() => true), endCall: vi.fn(), stepLoop: typing });
+      const preApprove = vi.spyOn(typing, 'preApprove');
+      await tasks.operateNow({ goal: 'Yes, wait', app: 'Terminal' });
+      expect(preApprove).not.toHaveBeenCalled();
+    });
+
+    it('smoke test 8: "Thank you" after "Sent. It\'s replying" never touches the run, and the report adds only what it adds, once', async () => {
+      // The call: pre-approved send, said as replying, then "Thank you" while it watches.
+      const clock = fakeClock();
+      const c = call(clock);
+      const SEND_TOO = `${GOAL} and send it`;
+      c.operate.mockImplementation(async (messages) => (messages.at(-1).role === 'tool' ? { content: '', tool_calls: [] } : { content: '', route: 'llm', tool_calls: [{ id: 'c1', name: 'operate_computer', arguments: { goal: String(messages.at(-1).content), app: 'Terminal' } }] }));
+      expect(await c.say(SEND_TOO)).toBe(SENT_EARLY);
+      for (const thanks of ['Thank you', 'Thanks!', 'Great', 'Cool', 'OK']) {
+        expect(c.tasks.owns(thanks), thanks).toBe(false);
+        expect(await c.tasks.operateNow({ goal: thanks, app: 'Terminal' })).toBe('Nothing is waiting on that. Answer in a few words.');
+      }
+      // The report, once settled: the reply's summary without "Sent" again.
+      await vi.waitFor(() => expect(c.told).toHaveBeenCalledTimes(1));
+      expect(c.told).toHaveBeenCalledWith('Claude replied with four experiments.');
+      expect(c.t.returns).toEqual([true]);
+    });
+
+    it('a late report with nothing to add says nothing; one after the person moved on is its first sentence', async () => {
+      for (const plain of ['Sent.', "Sent, but I don't see a change yet.", "Sent. There's new output on screen.", '']) expect(lateReport(plain), plain).toBe('');
+      expect(lateReport("Sent; it's still running. Want me to keep watching?")).toBe("It's still running. Want me to keep watching?");
+      const two = 'Sent. Claude replied with four experiments. It asks whether to start the first.';
+      expect(lateReport(two)).toBe('Claude replied with four experiments. It asks whether to start the first.');
+      expect(lateReport(two, { late: true })).toBe('Claude replied with four experiments.');
+      // In the loop: a plain "Sent." after "It's replying" is never said.
+      const clock = fakeClock();
+      const { nav } = terminal(clock);
+      const next = vi.fn(async (body) => (!body.history.length ? { call: { tool: 'type', args: { element: 'E1', text: QUESTION } }, by: 'planning' } : { call: { tool: 'answer', args: { text: 'Sent.' } }, by: 'planning' }));
+      const told = vi.fn();
+      const loop = createStepLoop({ nav, next, api: true, say: told, ...clock });
+      expect(await loop.run(`${GOAL} and send it`)).toBe(SENT_EARLY);
+      await vi.waitFor(() => expect(next).toHaveBeenCalledTimes(2));
+      await new Promise((res) => { setTimeout(res, 20); });
+      expect(told).not.toHaveBeenCalled();
+    });
+
+    describe("the owner's grace on a yes: \"OK, sending it.\" first, the words said while it plays read before the send", () => {
+      // The call with the grace wired as App wires it: the line told, the voice speaking 800 ms, words heard meanwhile.
+      function graced(clock, { during = null, classify = vi.fn(async () => ({ unavailable: true })) } = {}) {
+        const { t, nav } = terminal(clock);
+        const next = server();
+        let spoke = 0;
+        const lines = [];
+        let tasks;
+        const tell = vi.fn((content, item) => {
+          if (item?.source !== 'grace') return true;
+          lines.push(item.said);
+          spoke = clock.now() + 800;
+          if (during) void tasks.heard(during);
+          return true;
+        });
+        const loop = createStepLoop({ nav, next, api: true, decider: 'simple', grace: (a) => tasks.confirmGrace(a), say: vi.fn(), ...clock });
+        tasks = createComputerTasks({ nav, decide: vi.fn(), openApp: vi.fn(), tell, endCall: vi.fn(), stepLoop: loop, spokeAt: () => spoke, classifyConfirm: classify, graceClock: clock });
+        return { t, next, loop, tasks, lines, classify };
+      }
+      const OWNER = 'Yes, before you send it, can you actually type as well as run... actually, delete what you have there, delete what you have there';
+
+      it('yes, then silence: the line, then the send right after it, with no check', async () => {
+        const clock = fakeClock();
+        const c = graced(clock);
+        expect(await c.tasks.operateNow({ goal: GOAL, app: 'Terminal' })).toBe(SEND_ASK);
+        const at = clock.now();
+        expect(await c.tasks.operateNow({ goal: 'Yes', app: 'Terminal' })).toBe(SENT_EARLY);
+        expect(c.lines).toEqual(['OK, sending it.']);
+        expect(c.t.returns).toEqual([true]);
+        expect(c.classify).not.toHaveBeenCalled();
+        // Sent within the line and its half-second tail.
+        expect(c.t.sentAt - at).toBeLessThan(2500);
+      });
+
+      it('yes, then "wait, no" while it plays: nothing sent, and said so', async () => {
+        const c = graced(fakeClock(), { during: 'wait, no' });
+        await c.tasks.operateNow({ goal: GOAL, app: 'Terminal' });
+        expect(await c.tasks.operateNow({ goal: 'Yes', app: 'Terminal' })).toBe("OK, I won't send it.");
+        expect(c.t.returns).toEqual([]);
+        expect(c.classify).not.toHaveBeenCalled();
+        expect(c.loop.open()).toBe(false);
+      });
+
+      it('yes, then "actually change it to tomorrow": the change goes to the run, which asks again before any send', async () => {
+        const c = graced(fakeClock(), { during: 'actually change it to tomorrow' });
+        await c.tasks.operateNow({ goal: GOAL, app: 'Terminal' });
+        const before = c.next.mock.calls.length;
+        await c.tasks.operateNow({ goal: 'Yes', app: 'Terminal' });
+        expect(c.t.returns).toEqual([]);
+        expect(c.next.mock.calls[before][0].corrections).toEqual(['actually change it to tomorrow']);
+        expect(c.next.mock.calls[before][0].history.find((h) => h.call.tool === 'ask').result).toMatchObject({ yes: false, changed_mind: 'actually change it to tomorrow' });
+      });
+
+      it('the owner\'s "Yes, before you send it… delete" is no yes at all: no grace line, a correction', async () => {
+        const c = graced(fakeClock());
+        await c.tasks.operateNow({ goal: GOAL, app: 'Terminal' });
+        await c.tasks.operateNow({ goal: OWNER, app: 'Terminal' });
+        expect(c.lines).toEqual([]);
+        expect(c.t.returns).toEqual([]);
+        expect(c.next.mock.calls.at(-1)[0].corrections).toEqual([OWNER]);
+      });
+
+      it('words the check must read, and it fails: nothing sent, asked again; its proceed sends', async () => {
+        const c = graced(fakeClock(), { during: 'mm, the Northwind one' });
+        await c.tasks.operateNow({ goal: GOAL, app: 'Terminal' });
+        expect(await c.tasks.operateNow({ goal: 'Yes', app: 'Terminal' })).toBe(ASK_AGAIN);
+        expect(c.classify).toHaveBeenCalledWith({ action: 'send', question: SEND_ASK, yes: 'Yes', said: 'OK, sending it.', heard: ['mm, the Northwind one'] });
+        expect(c.t.returns).toEqual([]);
+        const ok = graced(fakeClock(), { during: 'yeah go', classify: vi.fn(async () => ({ choice: 'proceed' })) });
+        await ok.tasks.operateNow({ goal: GOAL, app: 'Terminal' });
+        expect(await ok.tasks.operateNow({ goal: 'Yes', app: 'Terminal' })).toBe(SENT_EARLY);
+        expect(ok.t.returns).toEqual([true]);
+      });
+
+      it('"… and send that": the same grace, said as "Typed it. Sending now."', async () => {
+        const c = graced(fakeClock());
+        expect(await c.tasks.operateNow({ goal: `${GOAL} and send that`, app: 'Terminal' })).toBe(SENT_EARLY);
+        expect(c.lines).toEqual([PRE_APPROVED_LINE]);
+        expect(c.t.returns).toEqual([true]);
+        const held = graced(fakeClock(), { during: 'no wait' });
+        expect(await held.tasks.operateNow({ goal: `${GOAL} and send that`, app: 'Terminal' })).toBe("OK, I won't send it.");
+        expect(held.t.returns).toEqual([]);
+      });
     });
 
     it('the field that sends: a terminal and a chat box press Return, a mail body clicks Send, a search field none', () => {
@@ -767,6 +923,12 @@ describe('the loop over the world map (computer-api.1, COWORK_VOICE_COMPUTER_API
       // A mention that isn't a place stays the computer's.
       expect(await c.tasks.operateNow({ goal: 'ask the chat what to run about cowork tests', app: 'Terminal' })).not.toBe("Cowork's up.");
       expect(c.showApp).toHaveBeenCalledTimes(3);
+    });
+
+    it('a send the server reports as already reported (done, evidence "sent") is never said again', async () => {
+      const { nav } = apiMain();
+      const loop = createStepLoop({ nav, next: vi.fn(async () => ({ call: { tool: 'done', args: { evidence: 'sent', say: '' } }, by: 'rules' })), api: true, ...fakeClock() });
+      expect(await loop.run('x')).toBe("I did those steps, but I can't see that it's done.");
     });
 
     it("the decider's not_screen ends the run and hands it back: nothing left open", async () => {

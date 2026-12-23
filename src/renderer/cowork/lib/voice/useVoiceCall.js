@@ -1550,6 +1550,8 @@ export function useVoiceCall({ onAsk, context, recap = null, busy, onAway, updat
     phase, notice, needsCredits, captions, agentSpeaking, working, micOn, meters, closing, voice, previewing,
     lingering, analyzing, start, end, cutOff, hangUp, hangUpAfterAnswer, toggleMic, setMic, announce, switchVoice, preview, signOff, callBack, isOn, armAway, resume, giveUpdate,
     tell, personSpeaking,
+    // When the voice last spoke (its audio's text), for a line that waits until it has been said.
+    spokeAt: () => spoke.current,
     dismiss: () => { setPhase('idle'); setNotice(''); setNeedsCredits(false); },
   };
 }
