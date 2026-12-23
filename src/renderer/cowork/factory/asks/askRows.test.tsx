@@ -513,6 +513,13 @@ describe("a row's Details", () => {
     const details = await openDetails();
     const text = details.getByRole('tab', { name: 'Hand-off' });
     const before = details.getByRole('tab', { name: 'Before Answer starts' });
+    /* One tab stop, and no panel named: both tabs share the content under them. */
+    expect([text.tabIndex, before.tabIndex]).toEqual([0, -1]);
+    for (const tab of [text, before]) {
+      expect(tab).not.toHaveAttribute('aria-controls');
+      /* The same view pill as every other row of views. */
+      expect(tab).toHaveClass('h-[26px]', 'px-2.5', 'rounded-[7px]');
+    }
     text.focus();
     await user.keyboard('{ArrowRight}');
     expect(before).toHaveAttribute('aria-selected', 'true');

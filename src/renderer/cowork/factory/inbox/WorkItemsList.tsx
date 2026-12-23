@@ -18,7 +18,6 @@ import { useId, type MouseEvent, type ReactNode } from 'react';
 import {
   CalendarX, Check, CircleAlert, Folder, GitPullRequest, ListChecks, ScrollText, Shapes, SignalHigh, X,
 } from 'lucide-react';
-import { Tabs as BaseTabs } from '@base-ui/react/tabs';
 import { useWorkItemActions, WorkItemBulkBar } from '../keys/workItemActions';
 import { WorkItemSelectAll, useWorkItemListKeys, type WorkItemListKeys } from './useWorkItemListKeys';
 import { formatList, useTranslation } from '../../../lib/i18n';
@@ -28,6 +27,7 @@ import { Icon } from '../../components/ui/Icon';
 import './WorkItemsList.css';
 import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
+import { Tabs, TabPanel } from '../../components/ui/Tabs';
 import Ico from '../../components/Icons';
 import {
   Chip, ChipIcon, DenseRow, FilterBar, FilterMenu, GroupBar, PartTime, PillsRow, ViewPill, WorkKindChip, AttentionChip,
@@ -320,12 +320,12 @@ export function WorkItemsList({ inbox, notice, projectName = () => undefined, re
     {load.failed && !load.snapshot
       ? <Alert variant="danger" role="alert"
         actions={<Button size="sm" variant="subtle" onClick={load.retry}>{t('load.retry')}</Button>}>{t('load.listError')}</Alert>
-      : <BaseTabs.Root value={tab} onValueChange={value => inbox.showTab(value as WorkItemsTab)} className="flex flex-col min-h-0 flex-1">
+      : <Tabs value={tab} onValueChange={value => inbox.showTab(value as WorkItemsTab)} className="flex flex-col min-h-0 flex-1">
         <PillsRow label={t('workItems')} actions={<FilterMenu menu={menu} {...filters} />}>
           {WORK_ITEMS_TABS.map(key => <ViewPill key={key} value={key} count={counts[key]}>{t(TAB_KEYS[key])}</ViewPill>)}
         </PillsRow>
         {chips.length > 0 && <FilterBar menu={menu} {...filters} />}
-        <BaseTabs.Panel value={tab} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+        <TabPanel bare value={tab} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
           {load.stale && <StaleBar size="list">{staleLine(t, load, i18n.language, LIST_STALE)}</StaleBar>}
           {shown === 0 && children}
           {/* The Dropped and All pills wait for the read with the dropped items, so they neither say "none" nor draw part of the list. */}
@@ -343,7 +343,7 @@ export function WorkItemsList({ inbox, notice, projectName = () => undefined, re
             </p>}
           </CollectionState>
           {shown > 0 && children}
-        </BaseTabs.Panel>
-      </BaseTabs.Root>}
+        </TabPanel>
+      </Tabs>}
   </div>;
 }

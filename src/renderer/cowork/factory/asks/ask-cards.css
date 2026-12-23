@@ -1235,27 +1235,10 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
   outline: none;
 }
 .factory-ask-details__tabs {
-  display: flex;
   flex: none;
-  gap: 6px;
   padding: 12px 18px;
   border-bottom: 1px solid var(--line);
 }
-.factory-ask-details__tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 11px;
-  border: 1px solid var(--line-2);
-  border-radius: 7px;
-  background: none;
-  color: var(--ink-2);
-  font-size: 12.5px;
-  cursor: pointer;
-}
-.factory-ask-details__tab[aria-selected="true"] { border-color: var(--ink-5); background: var(--surface-3); color: var(--ink); }
-.factory-ask-details__tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .factory-ask-details__refused { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border: 1px solid var(--line-2); border-radius: 6px; color: var(--danger-text); font-size: 11.5px; }
 /* A kept Start's failure and why Auto held the start, between the tabs and
    the panel, at the panel's own margin. */

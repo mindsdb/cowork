@@ -37,8 +37,8 @@ export function EffortChip({ harness, level }: EffortChipProps) {
   const name = effortLabel(level);
   const label = t(ultra ? 'parts.effort.labelCodex' : 'parts.effort.label', { level: name, filled, total: METER_STEPS });
   return (
-    <Chip className={ultra ? 'factory-chip--ultra' : undefined}>
-      <span className="factory-meter" aria-hidden="true">
+    <Chip className={ultra ? 'text-[color:var(--factory-ultracode-ink)]' : undefined}>
+      <span className={cn('factory-meter', ultra && 'factory-meter--ultra')} aria-hidden="true">
         {Array.from({ length: METER_STEPS }, (_, step) => (
           <span key={step} className={cn('factory-meter__step', step < filled && 'factory-meter__step--filled')} />
         ))}

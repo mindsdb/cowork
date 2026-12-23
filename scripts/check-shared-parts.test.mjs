@@ -1,0 +1,126 @@
+import assert from 'node:assert/strict';
+import { join, resolve } from 'node:path';
+import { test } from 'node:test';
+import { ESLint } from 'eslint';
+import { SHARED_PART_EXCEPTIONS } from '../eslint.config.mjs';
+import { checkCopies, checkFilesExist, findCopies } from './check-shared-parts.mjs';
+
+const ROOT = resolve(import.meta.dirname, '..');
+const COWORK = 'src/renderer/cowork';
+const eslint = new ESLint({ cwd: ROOT });
+
+/* The shared-parts messages ESLint gives for sample text at a renderer path. */
+async function lint(file, code) {
+  const [result] = await eslint.lintText(code, { filePath: join(ROOT, COWORK, file) });
+  assert.deepEqual(result.messages.filter((message) => message.fatal), []);
+  return result.messages.filter((message) => message.ruleId === 'shared-parts/one-copy').map((message) => message.message);
+}
+
+const failing = [
+  ['a tabs import', 'factory/New.tsx', "import { Tabs } from '@base-ui/react/tabs';", /@base-ui\/react\/tabs .*Use Tabs from components\/ui/],
+  ['a menu import', 'factory/New.tsx', "import { Menu } from '@base-ui/react/menu';", /@base-ui\/react\/menu .*Use Menu from components\/ui/],
+  ['the whole library', 'views/New.jsx', "import { Tabs } from '@base-ui/react';", /@base-ui\/react draws/],
+  ['a re-export', 'factory/new.ts', "export { Tabs } from '@base-ui/react/tabs';", /@base-ui\/react\/tabs/],
+  ['a dynamic import', 'factory/new.ts', "export const load = () => import('@base-ui/react/tabs');", /@base-ui\/react\/tabs/],
+  ['a tablist', 'views/New.jsx', 'export const a = <div role="tablist" />;', /role="tablist" .*Use Tabs/],
+  ['a menu role', 'factory/New.tsx', "export const a = <div role={'menu'} />;", /role="menu" .*Use Menu/],
+  ['a static xterm import', 'factory/new.ts', "import { Terminal } from '@xterm/xterm';\nexport const a = new Terminal();", /@xterm\/xterm .*TerminalView/],
+  ['a dynamic xterm import', 'factory/new.ts', "export const load = () => import('@xterm/xterm');", /@xterm\/xterm .*SHARED_PART_EXCEPTIONS/],
+  ["a file of xterm's", 'factory/new.ts', "import { Terminal } from '@xterm/xterm/lib/xterm.js';\nexport const a = new Terminal();", /@xterm\/xterm\/lib\/xterm\.js .*TerminalView/],
+  ['xterm inside components/ui', 'components/ui/New.tsx', "export const load = () => import('@xterm/xterm');", /@xterm\/xterm/],
+  ['a menu role inside terminal', 'terminal/New.tsx', 'export const a = <div role="menu" />;', /role="menu"/],
+];
+for (const [name, file, code, message] of failing) {
+  test(`ESLint refuses ${name}`, async () => {
+    const messages = await lint(file, code);
+    assert.equal(messages.length, 1);
+    assert.match(messages[0], message);
+  });
+}
+
+const passing = [
+  ['a type-only xterm import', 'factory/new.ts', "import type { Terminal } from '@xterm/xterm';\nexport type A = Terminal;"],
+  ['an inline type-only xterm import', 'factory/new.ts', "import { type Terminal } from '@xterm/xterm';\nexport type A = Terminal;"],
+  ['an xterm type in an annotation', 'factory/new.ts', "export let a: import('@xterm/xterm').Terminal | null = null;"],
+  ["xterm's stylesheet", 'factory/new.ts', "import '@xterm/xterm/css/xterm.css';"],
+  ['a role in a comment or a selector', 'factory/New.tsx', "// role=\"menu\" and role=\"tablist\"\nexport const a = document.querySelector('[role=\"menu\"], [role=\"tablist\"]');"],
+  ['another role', 'factory/New.tsx', 'export const a = <div role="group" />;'],
+  ['Base UI inside components/ui', 'components/ui/New.tsx', "import { Tabs } from '@base-ui/react/tabs';\nexport const a = <Tabs.Root role=\"tablist\" />;"],
+  ['xterm inside terminal', 'terminal/new.ts', "export const load = () => import('@xterm/xterm');"],
+  ['a test file', 'factory/New.test.tsx', "import { Tabs } from '@base-ui/react/tabs';\nexport const a = <Tabs.Root />;"],
+];
+for (const [name, file, code] of passing) {
+  test(`ESLint passes ${name}`, async () => assert.deepEqual(await lint(file, code), []));
+}
+
+test('an exception covers only the copy it names', async () => {
+  const file = 'components/NoticeBell.jsx';
+  const popover = "import { Popover } from '@base-ui/react/popover';\n";
+  assert.deepEqual(await lint(file, popover), []);
+  for (const other of ["import { Tabs } from '@base-ui/react/tabs';", "import { Menu } from '@base-ui/react/menu';", 'export const a = <div role="menu" />;']) {
+    assert.equal((await lint(file, popover + other)).length, 1, other);
+  }
+});
+
+test('ESLint refuses an exception whose file no longer has the copy', async () => {
+  const messages = await lint('components/NoticeBell.jsx', 'export const a = 1;');
+  assert.equal(messages.length, 1);
+  assert.match(messages[0], /no longer has @base-ui\/react\/popover.*SHARED_PART_EXCEPTIONS/);
+});
+
+test('an exception for a deleted file fails', () => {
+  const [{ copy, files }] = SHARED_PART_EXCEPTIONS;
+  assert.deepEqual(checkFilesExist([{ copy, files }], () => true), []);
+  const problems = checkFilesExist([{ copy, files }], (file) => file !== files[0]);
+  assert.equal(problems.length, 1);
+  assert.ok(problems[0].startsWith(`${files[0]}: no longer exists`));
+});
+
+test('tabs have no import exception', () => {
+  assert.equal(SHARED_PART_EXCEPTIONS.some(({ copy }) => copy === '@base-ui/react/tabs'), false);
+});
+
+const names = (css) => findCopies('a.css', css).map(({ name }) => name);
+
+test('the CSS check finds a box on each part, however the rule is written', () => {
+  for (const part of ['pill', 'chip', 'badge', 'tag']) {
+    const copies = findCopies('a.css', `\n.x-${part} { border-radius: 6px; }`);
+    assert.deepEqual(copies, [{ file: 'a.css', line: 2, name: `x-${part}`, part }]);
+    assert.match(checkCopies(copies, [])[0], new RegExp(`^a\\.css:2: \\.x-${part} .*components/ui.*EXCEPTIONS`));
+  }
+  for (const declaration of ['border: 0', 'border-color: red', 'background: none', 'background-color: red', 'height: 1px', 'min-height: 1px', 'block-size: 1px', 'padding-left: 1px', 'font-size: 1px', 'font: inherit']) {
+    assert.deepEqual(names(`.x__chip { ${declaration}; }`), ['x__chip'], declaration);
+  }
+  for (const selector of ['.row > .chip', '.row>.chip:hover', 'span.chip.is-on', '.chip--warn', ':is(.chip, .row)', '.chip:not(:has(.x))', '.chip[title="a b"]', '.row, .chip']) {
+    assert.deepEqual(names(`${selector} { height: 1px; }`), ['chip'], selector);
+  }
+  assert.deepEqual(names('.chip { @media (width < 1px) { height: 1px; } }'), ['chip']);
+  assert.deepEqual(names('.row { &.x-tag { height: 1px; } }'), ['x-tag']);
+  assert.deepEqual(names('.x-tag { &:hover { height: 1px; } }'), ['x-tag']);
+});
+
+test('the CSS check passes what is no box on a part', () => {
+  for (const css of [
+    '.x-chip { color: red; display: flex; gap: 4px; }',
+    '.x-chip svg { height: 12px; }',
+    '.x-chip .label { padding: 0; }',
+    '.x-chip::before { height: 6px; }',
+    '.x-chip:before { height: 6px; }',
+    '.x-chip { &:after { height: 6px; } }',
+    '.row:has(.x-chip) { padding: 0; }',
+    '.row:not(.x-chip) { padding: 0; }',
+    '.x-chip-icon, .x-chips, .chipper, .xChip { height: 12px; }',
+    '/* .x-chip { height: 1px; } */',
+  ]) assert.deepEqual(names(css), [], css);
+});
+
+test('a CSS exception covers its class in its files, and fails once the box is gone', () => {
+  const copies = findCopies('a.css', '.x-chip { height: 1px; }');
+  const exception = { name: 'x-chip', files: ['a.css'], reason: 'A sample.' };
+  assert.deepEqual(checkCopies(copies, [exception]), []);
+  assert.equal(checkCopies(findCopies('b.css', '.x-chip { height: 1px; }').concat(copies), [exception]).length, 1);
+  assert.equal(checkCopies(copies.concat(findCopies('a.css', '.y-chip { height: 1px; }')), [exception]).length, 1);
+  const stale = checkCopies(findCopies('a.css', '.x-chip { color: red; }'), [exception]);
+  assert.equal(stale.length, 1);
+  assert.match(stale[0], /^a\.css: no longer gives \.x-chip a box/);
+});

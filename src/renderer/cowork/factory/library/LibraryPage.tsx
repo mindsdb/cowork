@@ -1,12 +1,12 @@
 import {
   useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject,
 } from 'react';
-import { Tabs as BaseTabs } from '@base-ui/react/tabs';
 import { Info } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
 import Kbd from '../../components/ui/Kbd';
+import { Tabs, TabPanel } from '../../components/ui/Tabs';
 import { ToggleGroup } from '../../components/ui/ToggleGroup';
 import Ico from '../../components/Icons';
 import OverflowMenu from '../../components/OverflowMenu';
@@ -1138,7 +1138,7 @@ export function LibraryPage({
       {files.confirmModal}
       {/* The crumb's own 6 px inline padding puts its text on the 22 px edge. */}
       {onList && <PageHeader crumbs={[{ label: t('title'), onClick: onList }]} onBack={onBack} className="pl-4" />}
-      <BaseTabs.Root className="library-page__views" value={view} onValueChange={value => showView(value as PageView)}>
+      <Tabs className="library-page__views" value={view} onValueChange={value => showView(value as PageView)}>
         {titleRow}
         {canonicalItem && <FindingsSyncLine key={canonicalItem} itemId={canonicalItem} sync={sync}
           editBase={edit?.mark && versionList.versions?.some(version => version.version === linearHead && version.actor.provider === 'linear')
@@ -1154,14 +1154,14 @@ export function LibraryPage({
           <ViewPill value="activity">{t('pageView.activity')}</ViewPill>
         </PillsRow>
         {/* Page stays mounted while Activity shows, so the reader keeps its scroll. */}
-        <BaseTabs.Panel value="page" keepMounted className="library-page__main" data-panel={panelOpen ? 'open' : 'closed'}>
+        <TabPanel bare value="page" keepMounted className="library-page__main" data-panel={panelOpen ? 'open' : 'closed'}>
           {clash.notice}
           {edit && !edit.mark && clash.annotations.length > 0 && <div className="library-findings-clash__editor">
             {clash.annotations.map(annotation => <div key={annotation.from}>{annotation.render(null)}</div>)}
           </div>}
           {edit ? editColumn(edit) : readColumn()}
-        </BaseTabs.Panel>
-        <BaseTabs.Panel ref={activityView} value="activity" className="library-page__main library-page__activity">
+        </TabPanel>
+        <TabPanel bare ref={activityView} value="activity" className="library-page__main library-page__activity">
           {view === 'activity' && (pageDiff
             ? <div className="flex min-h-0 flex-1 flex-col">{pageDiff}</div>
             : <VersionHistory pageId={summary.page_id} headVersion={headVersion} list={versionList} connected={connected}
@@ -1170,8 +1170,8 @@ export function LibraryPage({
               onCompare={(before, after) => setDiff({ pageId: summary.page_id, before, after })}
               onOpen={edit ? undefined : version => setHistory({ pageId: summary.page_id, version })}
               onRestored={retry} onFileRefused={retry} />)}
-        </BaseTabs.Panel>
-      </BaseTabs.Root>
+        </TabPanel>
+      </Tabs>
       </div>
     </article>
     {panelOpen && <PagePanel id={panelId} summary={summary} headVersion={headVersion} writer={agent || null} agent={agent || null} versions={versionList}

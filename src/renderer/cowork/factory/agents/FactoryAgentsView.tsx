@@ -33,7 +33,6 @@
  * Try again, or with Dismiss when the sidecar couldn't find the agent.
  */
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { Tabs as BaseTabs } from '@base-ui/react/tabs';
 import { Check, ListTodo, SlidersHorizontal, Square, SquareTerminal } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { cn } from '../../lib/cn';
@@ -44,6 +43,7 @@ import { OverflowMenu } from '../../components/OverflowMenu';
 import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
+import { Tabs } from '../../components/ui/Tabs';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import type { FactoryAsk } from '../asks/types';
 import { useAnswerHistory } from '../asks/useAnswerHistory';
@@ -469,7 +469,7 @@ export function FactoryAgentsView({
   const coordinatorsFolded = folds.isFolded(COORDINATOR_GROUP);
 
   return <section aria-label={t('title')} className="factory-agents w-full min-w-0 overflow-y-auto pb-9">
-    <BaseTabs.Root value={view} onValueChange={value => pick(value as AgentsView)}>
+    <Tabs value={view} onValueChange={value => pick(value as AgentsView)}>
       <PillsRow label={t('views.label')} actions={<>
         <Button size="sm" onClick={() => setStoppingAll(true)}><Icon of={Square} size={12} />{t('stopAll.action')}</Button>
         <FilterMenu menu={menu} disabled={disableFilters} {...filters} />
@@ -480,7 +480,7 @@ export function FactoryAgentsView({
           {t('views.' + name)}
         </ViewPill>)}
       </PillsRow>
-    </BaseTabs.Root>
+    </Tabs>
     {/* The saved filters show while they can't change, and take no press. */}
     {anyFilterSet(filters.properties) && <div className={cn(disableFilters && 'factory-agents__filters--off')} inert={disableFilters || undefined}>
       <FilterBar menu={menu} {...filters} />

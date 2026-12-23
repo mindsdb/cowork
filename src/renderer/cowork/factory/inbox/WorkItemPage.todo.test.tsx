@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FACTORY_WORK_ITEMS_PATH, type WorkItemComment } from '../../../../shared/factory-contract';
 import { authFetch } from '../../api';
+import { badgeVariants } from '../../components/ui/Badge';
 import { ToastProvider } from '../../components/ui/Toast';
 import { askCoordinator } from '../coordinator/askCoordinator';
 import { FactoryKeysHost } from '../keys/FactoryKeysHost';
@@ -154,6 +155,7 @@ describe("a to-do's page", () => {
     expect(page().querySelector('.factory-wi-title__state')).toHaveTextContent('Needs you');
     expect(within(chips()).getByRole('button', { name: 'Priority: High' })).toBeVisible();
     const due = within(chips()).getByRole('button', { name: 'Due Tue' });
+    for (const chip of within(chips()).getAllByRole('button')) expect(chip).toHaveClass(...badgeVariants({ shape: 'chip' }).split(' '));
     await userEvent.click(due);
     const calendar = await screen.findByRole('dialog', { name: 'Due date' });
     expect(within(calendar).getByRole('grid')).toHaveAccessibleName('December 2026');
