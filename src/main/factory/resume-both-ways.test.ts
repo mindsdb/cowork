@@ -123,7 +123,7 @@ async function play(counter: RedirectCounter, steps: readonly Step[], wait: (ms:
     else if ('stop' in step) await counter.input(SESSION, step.stop, { typedByCowork: true, asKey: true });
     else counter.claudeHook(SESSION, {
       notificationType: null, source: null, reason: null, via: null, toolName: null, toolUseId: null, toolCall: null, agentId: null,
-      startedAt: 0, promptHead: null, ...step.hook,
+      startedAt: 0, promptHead: null, peerPrompt: false, ...step.hook,
     });
   }
 }

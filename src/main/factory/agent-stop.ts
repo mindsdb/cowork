@@ -83,7 +83,7 @@ export type StopKeyReceipt = TerminalWriteReceipt;
    Resume's own prompts: a stop before the agent answered makes Claude Code
    put the interrupted prompt back in the box, and a box that holds exactly
    one of these holds nothing of the user's. */
-export type StopPromptContext = Pick<SendContext, 'askedSincePrompt' | 'recentPrompts' | 'screenOverKeys' | 'screenOverLines'>
+export type StopPromptContext = Pick<SendContext, 'askedSincePrompt' | 'recentPrompts' | 'screenOverKeys' | 'screenOverLines' | 'listedIdle'>
   & { readonly ownTexts?: readonly string[] };
 
 /*
@@ -509,7 +509,12 @@ export function createAgentStops(deps: StopDependencies) {
   }
 
   async function usableClaude(connection: BoundConnection, cmd: StopCommand, fresh: boolean) {
-    const row = await readClaude(cmd.session_id, fresh);
+    let row = await readClaude(cmd.session_id, fresh);
+    /* The kept reading can be from before the turn the key is for, so only a
+       new one refuses the stop. */
+    if (!fresh && (!row || !sameTurn(cmd, row) || row.waitingFor || row.status === 'idle')) {
+      row = await readClaude(cmd.session_id, true);
+    }
     if (!connection.current()) { await report(connection, cmd, 'unconfirmed'); return null; }
     if (!row) { await report(connection, cmd, 'no_row'); return null; }
     if (!sameTurn(cmd, row)) { await report(connection, cmd, 'unconfirmed'); return null; }
@@ -571,7 +576,7 @@ export function createAgentStops(deps: StopDependencies) {
     if (claude && !await idleClaude(connection, cmd)) return;
     if (!connection.current()) { await report(connection, cmd, 'unconfirmed'); return; }
     const typing = await terminal.typePrompt(WRAP_UP_TEXT, {
-      askedSincePrompt: cmd.asked_since_prompt, recentPrompts: recentPromptsOf(cmd.recent_prompts),
+      askedSincePrompt: cmd.asked_since_prompt, recentPrompts: recentPromptsOf(cmd.recent_prompts), listedIdle: claude,
     });
     if (typing.kind === 'not_typed') {
       await report(connection, cmd, 'unconfirmed', undefined, typing.draft ? { reason: 'draft' } : {});

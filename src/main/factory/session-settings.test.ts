@@ -63,7 +63,7 @@ function input(overrides: Partial<SessionSettingsInput> = {}): SessionSettingsIn
     accountHome: HOME,
     sessionFolder: FOLDER,
     claudeVersion: '2.1.337',
-    hooksMayBeOff: false,
+    sendGateHolds: true,
     configFolders: CLAUDE_CONFIG,
     asks: { rules: buildAskRules(['linear']), readGate: null },
     telemetry: { choice: 'cowork', sidecarPort: 47_831, token: TOKEN },
@@ -154,25 +154,23 @@ describe('buildSessionSettings', () => {
     }
   });
 
-  it('adds the send gate from Claude Code 2.1.295, with the hooks pinned on and other computers kept apart', () => {
-    for (const claudeVersion of ['2.1.295', '2.1.337']) {
-      const settings = buildSessionSettings(input({ claudeVersion }));
-      expect(settings.hooks.PreToolUse!.slice(1), claudeVersion).toEqual([SEND_GATE]);
-      expect(settings).toMatchObject({ disableAllHooks: false, isolatePeerMachines: true });
-      expect(settings.permissions).not.toHaveProperty('deny');
-    }
+  it('adds the send gate where it holds, with the hooks pinned on and other computers kept apart', () => {
+    const settings = buildSessionSettings(input());
+    expect(settings.hooks.PreToolUse!.slice(1)).toEqual([SEND_GATE]);
+    expect(settings).toMatchObject({ disableAllHooks: false, isolatePeerMachines: true });
+    expect(settings.permissions).not.toHaveProperty('deny');
     expect(SEND_GATE.matcher).toBe('^(SendMessage|SendFile)$');
     expect(SEND_GATE.hooks[0]).toMatchObject({ timeout: 10, onFailure: 'block' });
   });
 
-  it('denies SendMessage and SendFile, and pins nothing, where the send gate can’t hold', () => {
-    for (const off of [{ claudeVersion: '2.1.294' }, { claudeVersion: null }, { hooksMayBeOff: true }]) {
-      const settings = buildSessionSettings(input(off));
-      expect(settings.hooks.PreToolUse, JSON.stringify(off)).toHaveLength(1);
-      expect(settings.permissions.deny).toEqual(['SendMessage', 'SendFile']);
-      expect(settings).not.toHaveProperty('disableAllHooks');
-      expect(settings).not.toHaveProperty('isolatePeerMachines');
-    }
+  /* isolatePeerMachines still asks before a message to another computer on a
+     Claude Code that drops both denies. */
+  it('denies SendMessage and SendFile, pins no hook on, and still keeps other computers apart where the send gate can’t hold', () => {
+    const settings = buildSessionSettings(input({ sendGateHolds: false }));
+    expect(settings.hooks.PreToolUse).toHaveLength(1);
+    expect(settings.permissions.deny).toEqual(['SendMessage', 'SendFile']);
+    expect(settings).not.toHaveProperty('disableAllHooks');
+    expect(settings.isolatePeerMachines).toBe(true);
     expect(SEND_TOOLS).toEqual(['SendMessage', 'SendFile']);
   });
 
