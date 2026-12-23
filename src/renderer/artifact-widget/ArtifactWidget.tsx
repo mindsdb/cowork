@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
 import { ExternalLink, MessageCircle, SendHorizontal, X } from 'lucide-react';
 import { ArtifactInlinePreview } from '../cowork/components/artifact/ArtifactInlinePreview';
-import { onWidgetFill, onWidgetProgress, widgetWindow, type WidgetProgress } from '../platform/host';
+import { onWidgetFill, onWidgetProgress, widgetWindow, type HudEntry, type WidgetProgress } from '../platform/host';
+import { StepGlyph } from '../cowork/components/steps/stepIcons';
+import { TextDots } from '../cowork/components/steps/StepRow';
 import { useTranslation } from '../lib/i18n';
 
 /** The card main put in the page's query: the artifact to show and its title. */
@@ -108,21 +110,40 @@ export function WidgetChrome({ title, children, contentRef, askable = true, stat
   );
 }
 
-/** A progress line as the generating HUD shows it: its time (hh:mm:ss) and its words. */
-export interface HudLine { t: number; line: string }
+/**
+ * An entry of the generating HUD (the owner's retest: one entry per step that grows in place, as the chat's step
+ * timeline): its key, its kind and glyph (the chat's own), its words, how it stands, and when it first came.
+ */
+export interface HudLine { key: string; t: number; text: string; kind: HudEntry['kind']; icon: string; status: HudEntry['status'] }
 const clock = (t: number) => new Date(t).toISOString().slice(11, 19);
-/** How full the progress bar is after `n` updates: it fills toward the end and never claims done before the widget. */
+/** How full the progress bar is after `n` steps: it fills toward the end and never claims done before the widget. */
 export const progressShare = (n: number) => Math.min(0.92, 1 - 0.85 ** (n + 1));
+
+/** A list that follows its newest entry while the person is at its bottom; scrolled up, it stays where they are. */
+function useStickToBottom(dep: unknown) {
+  const ref = useRef<HTMLOListElement>(null);
+  const stuck = useRef(true);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el && stuck.current) el.scrollTop = el.scrollHeight;
+  }, [dep]);
+  const onScroll = () => {
+    const el = ref.current;
+    if (el) stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < 8;
+  };
+  return { ref, onScroll };
+}
 
 /**
  * W4 (the owner's 03:50 smoke test): the widget's window while it is being made: the task's own progress as a HUD
- * stream (monospaced, timestamped), a scan accent, a pulsing status dot and a bar; the real widget loads in its place.
+ * stream (monospaced), a scan accent, a pulsing status dot and a bar; the real widget loads in its place.
  * On failure: the reason, and the close button.
  */
-/** The HUD stream: the bar while it works, the timestamped lines, and on failure the reason with one button. */
+/** The HUD stream: the bar while it works, the steps as a timeline, and on failure the reason with one button. */
 function HudStream({ lines, failed, action }: { lines: HudLine[]; failed: string; action: { label: string; run: () => void } }) {
   const { t } = useTranslation('computer');
   const share = progressShare(lines.length);
+  const { ref, onScroll } = useStickToBottom(lines);
   return (
     <>
       <div className="aw-gen-scan" aria-hidden="true" />
@@ -131,10 +152,14 @@ function HudStream({ lines, failed, action }: { lines: HudLine[]; failed: string
           <span style={{ width: `${Math.round(share * 100)}%` }} />
         </div>
       )}
-      <ol className="aw-gen-lines">
+      {lines.length > 0 && <span className="aw-gen-time">{clock(lines[0].t)}</span>}
+      <ol className="aw-gen-lines" ref={ref} onScroll={onScroll} data-testid="widget-hud-lines">
         {!lines.length && !failed && <li className="aw-gen-line aw-gen-line--idle"><span className="aw-gen-time">--:--:--</span>{t('widgetWindow.waiting')}</li>}
-        {lines.map((l, i) => (
-          <li key={`${l.t}-${i}`} className="aw-gen-line"><span className="aw-gen-time">{clock(l.t)}</span>{l.line}</li>
+        {lines.map((l) => (
+          <li key={l.key} className={`aw-gen-line aw-gen-line--${l.kind}`} data-status={l.status} title={clock(l.t)}>
+            <span className="aw-gen-glyph" aria-hidden="true">{l.icon ? <StepGlyph name={l.icon} size={12} /> : <span className="aw-gen-tick" />}</span>
+            <span className="aw-gen-text">{l.text}{l.status === 'running' && <TextDots />}</span>
+          </li>
         ))}
       </ol>
       {failed && (
@@ -147,11 +172,21 @@ function HudStream({ lines, failed, action }: { lines: HudLine[]; failed: string
   );
 }
 
-/** A progress update as the HUD keeps it: a line added, or the failure's reason. */
-const withUpdate = (was: { lines: HudLine[]; failed: string }, u: WidgetProgress, failedText: string) => {
-  if (u.status === 'failed') return { ...was, failed: String(u.reason || failedText) };
+/**
+ * A progress update as the HUD keeps it: a step's entry put in place by its key (its words and how it stands
+ * change, its time stays the first), an older shell's line added, or the failure's reason.
+ */
+export const withUpdate = (was: { lines: HudLine[]; failed: string }, u: WidgetProgress, failedText: string) => {
+  if (u.status === 'failed' && !u.entry) return { ...was, failed: String(u.reason || failedText) };
+  const t = u.t ?? Date.now();
+  if (u.entry) {
+    const e = u.entry;
+    const at = was.lines.findIndex((l) => l.key === e.key);
+    if (at >= 0) return { ...was, lines: was.lines.map((l, i) => (i === at ? { ...l, text: e.text, kind: e.kind, icon: e.icon, status: e.status } : l)) };
+    return { ...was, lines: [...was.lines, { key: e.key, t, text: e.text, kind: e.kind, icon: e.icon, status: e.status }].slice(-60) };
+  }
   const line = String(u.line || '').trim();
-  return line ? { ...was, lines: [...was.lines, { t: u.t ?? Date.now(), line }].slice(-60) } : was;
+  return line ? { ...was, lines: [...was.lines, { key: `line-${t}-${was.lines.length}`, t, text: line, kind: 'other' as const, icon: '', status: 'done' as const }].slice(-60) } : was;
 };
 const failedTitle = (title: string) => title.replace(/\s*\/\/\s*(?:COMPILING|UPDATING)$/i, ' // FAILED');
 

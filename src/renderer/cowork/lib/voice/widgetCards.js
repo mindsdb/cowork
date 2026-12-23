@@ -104,20 +104,30 @@ export function generatingTitle(request, produces = null) {
   return `${[head, right].filter(Boolean).join(' · ')} // COMPILING`.toUpperCase().slice(0, 56);
 }
 
+/* A step's kind in the generating HUD, from the chat timeline's own icon names (responseStreamAdapter.js, the glyphs
+   of components/steps/stepIcons.tsx): Anton's words, a skill, code, another tool. */
+const KIND_OF_ICON = { note: 'message', question: 'message', cube: 'skill', code: 'code', command: 'code' };
+const stepStatus = (s) => (s?.status === 'failed' || s?.status === 'error' ? 'failed' : !s?.status || s.status === 'in_progress' ? 'running' : 'done');
+
 /**
- * A task's steps as progress lines for its generating window, each once (and again when it ends or fails): the
- * new lines since `sent` (a Set of keys this keeps), oldest first.
+ * A task's steps as entries for its generating window (the owner's HUD retest: a message that streams in is one
+ * entry that grows, never a new line per chunk). Each step is keyed by its id, else its place; only the entries new
+ * or changed since `sent` (a Map of key → what was sent, kept here) come back, oldest first, as upserts
+ * {key, kind, icon, text, status}.
  */
 export function progressLines(steps, sent) {
   const out = [];
   (steps || []).forEach((s, i) => {
-    const label = String(s?.label || s?.badge || '').replace(/\s+/g, ' ').trim();
-    if (!label) return;
-    const ended = s.status === 'failed' || s.status === 'error' ? 'failed' : s.status === 'in_progress' ? '' : s.status ? 'done' : '';
-    const key = `${i}:${label}:${ended}`;
-    if (sent.has(key)) return;
-    sent.add(key);
-    out.push(`${label.slice(0, 160)}${ended === 'failed' ? ' — failed' : ended === 'done' ? ' — done' : ''}`);
+    const text = String(s?.label || s?.badge || '').replace(/\s+/g, ' ').trim();
+    if (!text) return;
+    const key = String(s.id ?? `#${i}`);
+    const icon = typeof s.icon === 'string' ? s.icon : '';
+    const status = stepStatus(s);
+    const entry = { key, kind: KIND_OF_ICON[icon] || (icon ? 'tool' : 'other'), icon, text: text.slice(0, 600), status };
+    const sig = `${entry.text}\u0000${status}`;
+    if (sent.get(key) === sig) return;
+    sent.set(key, sig);
+    out.push(entry);
   });
   return out;
 }

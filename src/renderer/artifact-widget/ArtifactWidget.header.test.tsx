@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const { fills, progress } = vi.hoisted(() => ({ fills: [] as ((f: { text: string; send?: boolean }) => void)[], progress: [] as ((u: unknown) => void)[] }));
@@ -9,7 +9,7 @@ vi.mock('../cowork/components/artifact/ArtifactInlinePreview', () => ({
   ArtifactInlinePreview: ({ maxHeight }: { maxHeight: number }) => <div data-testid="frame" data-max={maxHeight} />,
 }));
 
-const { default: ArtifactWidget } = await import('./ArtifactWidget');
+const { default: ArtifactWidget, progressShare } = await import('./ArtifactWidget');
 const card = { title: 'Weekly numbers', artifact: { path: '/w/weekly.html' } };
 
 beforeEach(() => widgetWindow.mockClear());
@@ -116,6 +116,59 @@ describe('W4: the generating window', () => {
     expect(screen.getByText('03:50:07')).toBeInTheDocument();
     expect(screen.getByText('Drawing the chart')).toBeInTheDocument();
     expect(Number(screen.getByRole('progressbar').getAttribute('aria-valuenow'))).toBeGreaterThan(0);
+  });
+  // The owner's retest: a streamed message made a new line per chunk ("I'll" / "I'll check whether…" / …).
+  it('a step that grows is one entry, updated in place; its end changes its look, not the list', () => {
+    render(<ArtifactWidget card={making} />);
+    const send = (entry: Record<string, unknown>, t = Date.UTC(2026, 11, 22, 3, 50, 7)) => act(() => progress.at(-1)!({ entry, status: 'running', t }));
+    send({ key: 'note-1', kind: 'message', icon: 'note', text: "I'll", status: 'running' });
+    send({ key: 'note-1', kind: 'message', icon: 'note', text: "I'll check whether Acme", status: 'running' }, Date.UTC(2026, 11, 22, 3, 50, 9));
+    send({ key: 'note-1', kind: 'message', icon: 'note', text: "I'll check whether Acme and Zeta are public.", status: 'done' });
+    send({ key: 's2', kind: 'skill', icon: 'cube', text: 'Loading the inline-pages skill', status: 'running' });
+    send({ key: 's3', kind: 'code', icon: 'code', text: 'Look up tickers', status: 'running' });
+    send({ key: 's3', kind: 'code', icon: 'code', text: 'Look up tickers', status: 'done' });
+    const items = within(screen.getByTestId('widget-hud-lines')).getAllByRole('listitem');
+    expect(items).toHaveLength(3);
+    expect(items[0]).toHaveTextContent("I'll check whether Acme and Zeta are public.");
+    expect(items[0].getAttribute('data-status')).toBe('done');
+    expect(items[1].getAttribute('data-status')).toBe('running');
+    expect(items[2]).toHaveClass('aw-gen-line--code');
+    expect(items[2].getAttribute('data-status')).toBe('done');
+    // Its time is the first it came at.
+    expect(items[0].getAttribute('title')).toBe('03:50:07');
+    // The bar counts steps, never words.
+    expect(Number(screen.getByRole('progressbar').getAttribute('aria-valuenow'))).toBe(Math.round(progressShare(3) * 100));
+  });
+  it('an older shell\'s lines still come one each, and a step\'s failure is no window failure', () => {
+    render(<ArtifactWidget card={making} />);
+    act(() => progress.at(-1)!({ line: 'Reading prices' }));
+    act(() => progress.at(-1)!({ entry: { key: 'x', kind: 'tool', icon: 'globe', text: 'Fetch', status: 'failed' }, status: 'running' }));
+    expect(within(screen.getByTestId('widget-hud-lines')).getAllByRole('listitem')).toHaveLength(2);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+  it('follows the newest entry while at the bottom, and stops following once scrolled up', () => {
+    render(<ArtifactWidget card={making} />);
+    const list = screen.getByTestId('widget-hud-lines');
+    let height = 500;
+    Object.defineProperty(list, 'scrollHeight', { configurable: true, get: () => height });
+    Object.defineProperty(list, 'clientHeight', { configurable: true, get: () => 100 });
+    act(() => progress.at(-1)!({ entry: { key: 'a', kind: 'message', icon: 'note', text: 'one', status: 'running' } }));
+    expect(list.scrollTop).toBe(500);
+    height = 700;
+    act(() => progress.at(-1)!({ entry: { key: 'a', kind: 'message', icon: 'note', text: 'one, grown', status: 'running' } }));
+    expect(list.scrollTop).toBe(700);
+    // The person scrolls up: it stays.
+    list.scrollTop = 100;
+    fireEvent.scroll(list);
+    height = 900;
+    act(() => progress.at(-1)!({ entry: { key: 'b', kind: 'code', icon: 'code', text: 'two', status: 'running' } }));
+    expect(list.scrollTop).toBe(100);
+    // Back at the bottom: it follows again.
+    list.scrollTop = 800;
+    fireEvent.scroll(list);
+    height = 1000;
+    act(() => progress.at(-1)!({ entry: { key: 'c', kind: 'code', icon: 'code', text: 'three', status: 'running' } }));
+    expect(list.scrollTop).toBe(1000);
   });
   it('on failure: the reason and a close button', async () => {
     render(<ArtifactWidget card={making} />);

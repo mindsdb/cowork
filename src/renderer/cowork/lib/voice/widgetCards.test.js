@@ -74,11 +74,22 @@ describe('the generating widget window', () => {
     expect(generatingTitle('x', { kind: 'widget', title: 'Acme revenue by region' })).toBe('ACME · REVENUE BY // COMPILING');
     expect(generatingTitle('make a widget').endsWith('// COMPILING')).toBe(true);
   });
-  it('streams each step once, and again when it ends', () => {
-    const sent = new Set();
-    expect(progressLines([{ label: 'Reading prices', status: 'in_progress' }], sent)).toEqual(['Reading prices']);
-    expect(progressLines([{ label: 'Reading prices', status: 'in_progress' }], sent)).toEqual([]);
-    expect(progressLines([{ label: 'Reading prices', status: 'done' }, { label: 'Drawing', status: 'failed' }, { status: 'done' }], sent)).toEqual(['Reading prices — done', 'Drawing — failed']);
+  it('streams each step as one entry by its id: again only when its words or its state change', () => {
+    const sent = new Map();
+    expect(progressLines([{ id: 's1', icon: 'code', label: 'Reading prices', status: 'in_progress' }], sent)).toEqual([{ key: 's1', kind: 'code', icon: 'code', text: 'Reading prices', status: 'running' }]);
+    expect(progressLines([{ id: 's1', icon: 'code', label: 'Reading prices', status: 'in_progress' }], sent)).toEqual([]);
+    expect(progressLines([{ id: 's1', icon: 'code', label: 'Reading prices', status: 'completed' }, { label: 'Drawing', status: 'failed' }, { status: 'done' }], sent))
+      .toEqual([{ key: 's1', kind: 'code', icon: 'code', text: 'Reading prices', status: 'done' }, { key: '#1', kind: 'other', icon: '', text: 'Drawing', status: 'failed' }]);
+  });
+  // The owner's retest: a streamed message made a new line per chunk.
+  it('a message that streams in is the same entry, growing', () => {
+    const sent = new Map();
+    const note = (label, status = 'in_progress') => [{ id: 'note-1', icon: 'note', label, status }, { id: 'c1', icon: 'cube', label: 'Loading the inline-pages skill', status: 'in_progress' }];
+    const first = progressLines(note("I'll"), sent);
+    const grown = progressLines(note("I'll check whether Acme"), sent);
+    expect(first.map((e) => e.key)).toEqual(['note-1', 'c1']);
+    expect(grown).toEqual([{ key: 'note-1', kind: 'message', icon: 'note', text: "I'll check whether Acme", status: 'running' }]);
+    expect(first[1].kind).toBe('skill');
   });
   it('finds the task a widget named again came from (03:50: "the widget about this performance")', () => {
     const tasks = [{ id: 'a', title: 'Weekly signups' }, { id: 'b', title: "Create a widget about Acme's stock performance over the past two weeks." }];

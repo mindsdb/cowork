@@ -1390,6 +1390,10 @@ describe('desktops: looking across and moving between them (contract v1.8, ENG-5
     // W4: a generating window for a task, its progress, and Cowork kept behind it.
     expect(await passed({ senderFrame: 'main' }, 'widget_generating', { goal_id: 't-new', title: 'ACME // COMPILING' })).toEqual({ ok: true });
     expect(await passed({ senderFrame: 'main' }, 'widget_progress', { goal_id: 't-new', lines: ['Reading prices'] })).toEqual({ ok: true });
+    // Entries: each a step, updated in place by its key; the older lines that come beside them are not sent twice.
+    expect(await passed({ senderFrame: 'main' }, 'widget_progress', { goal_id: 't-new', entries: [{ key: 'note-1', kind: 'message', icon: 'note', text: "I'll check", status: 'running' }, { key: 'bad' }], lines: ["I'll check"] })).toEqual({ ok: true });
+    const hud = made.at(-1)!.sent.filter((m: { channel: string }) => m.channel === 'voice:widget-progress').slice(-1);
+    expect(hud).toEqual([{ channel: 'voice:widget-progress', payload: expect.objectContaining({ entry: { key: 'note-1', kind: 'message', icon: 'note', text: "I'll check", status: 'running' } }) }]);
     expect(await passed({ senderFrame: 'main' }, 'widget_shows_for', { goal_id: 't-new' })).toEqual({ shows: true });
     expect(ops.act).not.toHaveBeenCalled();
     expect(v2.act).not.toHaveBeenCalled();

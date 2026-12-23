@@ -47,11 +47,25 @@ void whenI18nReady().then(() => {
     </StrictMode>,
   );
   if (params.get('ask') === '1') setTimeout(() => document.querySelector('[aria-label="Ask about this"]')?.click(), 50);
-  // Made-up progress, as a task's steps would come.
+  // Made-up progress, as a task's steps come: Anton's words streaming into one entry, a skill, code steps that end
+  // (dimmed), and the one running last. &lines=1: the older shell's shape, a line each.
+  const said = "I'll check whether Acme and Zeta are listed, then pull the price data and build the widget.";
+  const ENTRIES = [
+    { key: 'note-1', kind: 'message', icon: 'note', text: "I'll", status: 'running' },
+    { key: 'note-1', kind: 'message', icon: 'note', text: said.slice(0, 40), status: 'running' },
+    { key: 'note-1', kind: 'message', icon: 'note', text: said, status: 'done' },
+    { key: 's2', kind: 'skill', icon: 'cube', text: 'Loading the inline-pages skill', status: 'done' },
+    { key: 's3', kind: 'code', icon: 'code', text: 'Look up tickers and price history', status: 'running' },
+    { key: 's3', kind: 'code', icon: 'code', text: 'Look up tickers and price history', status: 'done' },
+    { key: 's4', kind: 'code', icon: 'code', text: 'Try another price source', status: 'done' },
+    { key: 'note-2', kind: 'message', icon: 'note', text: 'Both are listed: Acme as ACME and Zeta as ZETA. Next I need daily closes for both.', status: 'done' },
+    { key: 's5', kind: 'code', icon: 'code', text: 'Fetch daily price history for ACME, ZETA', status: 'running' },
+  ];
   const PROGRESS = ['Reading the price history', 'Reading the price history — done', 'Computing daily change', 'Drawing the 2-week chart'];
   if (params.get('generating') === '1') {
     const t0 = Date.UTC(2026, 11, 22, 3, 50, 4);
-    PROGRESS.forEach((line, i) => setTimeout(() => window.__widgetFeed.progress.forEach((cb) => cb({ line, t: t0 + i * 2300 })), 200 + i * 150));
+    if (params.get('lines') === '1') PROGRESS.forEach((line, i) => setTimeout(() => window.__widgetFeed.progress.forEach((cb) => cb({ line, t: t0 + i * 2300 })), 200 + i * 150));
+    else ENTRIES.forEach((entry, i) => setTimeout(() => window.__widgetFeed.progress.forEach((cb) => cb({ entry, status: 'running', t: t0 + i * 2300 })), 200 + i * 120));
     if (params.get('failed') === '1') setTimeout(() => window.__widgetFeed.progress.forEach((cb) => cb({ status: 'failed', reason: 'The price source timed out.' })), 1000);
   }
   if (params.get('fill')) setTimeout(() => window.__widgetFeed.fill.forEach((cb) => cb({ text: params.get('fill') })), 300);

@@ -31,7 +31,7 @@
 import * as path from 'path';
 import { attentionEntry, createAttention } from './computer-attention';
 import { BACKGROUND_WORDS, connectorFirst, createScreenGate, takesScreen } from './voice-background';
-import { nameWords as nameWordsList, widgetCommand, widgetInputLine, widgetIntent, widgetReopen, type VoiceWidgetCanvas, type WidgetCard, type WidgetInput, type WidgetIntent } from './voice-widgets';
+import { HUD_KINDS, nameWords as nameWordsList, widgetCommand, widgetInputLine, widgetIntent, widgetReopen, type HudEntry, type VoiceWidgetCanvas, type WidgetCard, type WidgetInput, type WidgetIntent } from './voice-widgets';
 import type { DesktopRegistry } from './voice-desktops';
 import { anchorsFrom, demonstration, personFilled, repeatDemonstration, type DemoStep } from './voice-teach';
 import type { PageElement, PageSnapshot, StepRequest } from '../shared/browser-contract';
@@ -1952,6 +1952,15 @@ export function createComputerNav(deps: NavDeps) {
   return { store, canvas: deps.canvas ?? null, widgetStep, makeDesktop, removeDesktop, backgroundRoute, planGiven, runActions, v2On, fastStep, windowStep, carryWindow, menuPath, tabTo, selectOption, stopActions, attention, clipboard, observe, actBody, confirm, confirmSpoken, askSpoken, askBefore, setAskBefore, dismissConfirm, record, screen, look, apps, resolve, browser, front, bringToFront, focusBack, rememberResult, recentResults, devLog, tabs, notePlace, desktop, goToWindow };
 }
 
+/** A generating widget's HUD entry as the renderer sent it, checked; null when it isn't one. */
+export function hudEntryOf(value: unknown): HudEntry | null {
+  const v = value as Record<string, unknown> | null;
+  if (!v || typeof v !== 'object' || typeof v.key !== 'string' || !v.key || typeof v.text !== 'string' || !v.text.trim()) return null;
+  const kind = HUD_KINDS.find((k) => k === v.kind) ?? 'other';
+  const status = v.status === 'done' || v.status === 'failed' ? v.status : 'running';
+  return { key: v.key.slice(0, 80), kind, icon: typeof v.icon === 'string' ? v.icon.slice(0, 20) : '', text: v.text.slice(0, 600), status };
+}
+
 /** What the call says after a fast step: what happened, in a few words. */
 export function fastLine(kind: string, args: Record<string, unknown>, app: string): string {
   const it = app || 'it';
@@ -2157,9 +2166,12 @@ export function registerComputerNav(
       const canvas = nav.canvas;
       const goalId = typeof given.goal_id === 'string' ? given.goal_id.slice(0, 80) : '';
       if (!canvas || !goalId) return { ok: false };
-      const lines = Array.isArray(given.lines) ? given.lines.filter((l): l is string => typeof l === 'string').slice(0, 20) : [];
+      // Entries (a step's own, updated in place as it grows and ends); else the older shape, one line each.
+      const entries = Array.isArray(given.entries) ? given.entries.map(hudEntryOf).filter((e): e is HudEntry => e !== null).slice(0, 40) : [];
+      const lines = !entries.length && Array.isArray(given.lines) ? given.lines.filter((l): l is string => typeof l === 'string').slice(0, 20) : [];
       const status = given.status === 'done' || given.status === 'failed' ? given.status : undefined;
       let ok = false;
+      for (const entry of entries) ok = canvas.progress(goalId, { entry, status: 'running' }) || ok;
       for (const line of lines) ok = canvas.progress(goalId, { line: line.slice(0, 200), status: 'running' }) || ok;
       if (status) ok = canvas.progress(goalId, { status, ...(typeof given.reason === 'string' ? { reason: given.reason.slice(0, 300) } : {}) }) || ok;
       return { ok };

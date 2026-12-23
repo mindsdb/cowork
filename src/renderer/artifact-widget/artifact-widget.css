@@ -93,14 +93,27 @@ body[data-theme='light'] {
 /* W4: the generating HUD (the widget being made). */
 .aw-dot--working { animation: aw-pulse 1.2s ease-in-out infinite; }
 .aw-dot--failed { background: #ff5d6c; box-shadow: 0 0 8px #ff5d6c; }
-.aw-gen { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px 14px; min-height: 200px; overflow: hidden; font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
+.aw-gen { position: relative; box-sizing: border-box; height: 100%; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px 14px; min-height: 200px; overflow: hidden; font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
 .aw-gen-scan { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, transparent 0%, rgba(94, 231, 255, 0.10) 48%, rgba(94, 231, 255, 0.22) 50%, transparent 52%); background-size: 100% 220%; animation: aw-scan 2.6s linear infinite; }
 .aw-gen-bar { height: 3px; background: rgba(94, 231, 255, 0.12); border-radius: 2px; overflow: hidden; }
 .aw-gen-bar > span { display: block; height: 100%; background: linear-gradient(90deg, rgba(94, 231, 255, 0.5), #5ee7ff); box-shadow: 0 0 8px #5ee7ff; transition: width 400ms ease-out; }
-.aw-gen-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 11px; line-height: 1.45; color: var(--aw-ink); }
-.aw-gen-line { display: flex; gap: 10px; animation: aw-line-in 240ms ease-out both; }
+/* The steps as the chat's timeline: a glyph per kind on a thin rail, the words wrapping beside it; an entry grows in
+   place. The list scrolls, following its newest entry while the person is at the bottom. */
+.aw-gen-lines {
+  list-style: none; margin: 0; padding: 0 4px 0 0; display: flex; flex-direction: column; gap: 6px; font-size: 11px; line-height: 1.45; color: var(--aw-ink);
+  flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--aw-line) transparent;
+}
+.aw-gen-line { position: relative; display: flex; gap: 10px; animation: aw-line-in 240ms ease-out both; }
+.aw-gen-line:not(:last-child)::before { content: ''; position: absolute; left: 7px; top: 18px; bottom: -6px; width: 1px; background: var(--aw-hair); }
+.aw-gen-glyph { flex: none; display: grid; place-items: center; width: 15px; height: 15px; margin-top: 1px; color: var(--aw-cyan, #5ee7ff); }
+.aw-gen-tick { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.aw-gen-text { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.aw-gen-text .text-ink-4 { color: var(--aw-ink-2); }
+/* A finished tool step steps back; Anton's words and the running step don't. */
+.aw-gen-line[data-status='done']:is(.aw-gen-line--skill, .aw-gen-line--code, .aw-gen-line--tool) { color: var(--aw-ink-2); }
+.aw-gen-line[data-status='failed'] .aw-gen-glyph { color: #ff5d6c; }
 .aw-gen-line--idle { opacity: 0.6; }
-.aw-gen-time { flex: none; color: var(--aw-cyan, #5ee7ff); opacity: 0.8; }
+.aw-gen-time { flex: none; font-size: 10px; color: var(--aw-ink-2); }
 .aw-gen-failed { display: flex; flex-direction: column; gap: 8px; font-size: 12px; color: #ffb3ba; }
 .aw-gen-failed p { margin: 0; }
 .aw-gen-close { align-self: flex-start; font: inherit; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; padding: 4px 10px; color: var(--aw-ink); background: transparent; border: 1px solid var(--aw-line); border-radius: 2px; cursor: pointer; }

@@ -27,7 +27,10 @@ export interface WidgetCard extends Omit<ShowRequest, 'id'> {
 /** One line of a generating widget's progress, or its end: the window's HUD stream (IPC.VOICE_WIDGET_PROGRESS).
  * `overlay: 'start'` (with `title`): a change to a widget that is already on screen began; its page lays the HUD over the
  * widget it shows until the new version replaces it, or the change fails and the old one stays. */
-export interface WidgetProgress { line?: string; t?: number; status?: 'running' | 'done' | 'failed'; reason?: string; overlay?: 'start'; title?: string }
+/** One step in a generating widget's HUD, kept by its key and updated in place (the renderer's progressLines). */
+export const HUD_KINDS = ['message', 'skill', 'code', 'tool', 'other'] as const;
+export interface HudEntry { key: string; kind: typeof HUD_KINDS[number]; icon: string; text: string; status: 'running' | 'done' | 'failed' }
+export interface WidgetProgress { line?: string; entry?: HudEntry; t?: number; status?: 'running' | 'done' | 'failed'; reason?: string; overlay?: 'start'; title?: string }
 
 /** The window's construction options. Pure, so a test pins them: a frameless panel that never activates on show. */
 export function widgetCanvasWindowOptions(bounds: Rectangle, webPreferences: WebPreferences): BrowserWindowConstructorOptions {

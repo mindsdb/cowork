@@ -2045,8 +2045,9 @@ function AppCore() {
       if (tid) liveStepsRef.current[tid] = steps;
       // W4: a widget being made for this task: its generating window streams the task's own steps.
       const sent = tid ? generatingRef.current.get(String(tid)) : null;
-      const lines = sent ? progressLines(steps, sent) : [];
-      if (lines.length) void host.computerNav?.('widget_progress', { goal_id: String(tid), lines })?.catch?.(() => {});
+      const entries = sent ? progressLines(steps, sent) : [];
+      // `lines` for a shell older than entries (one line each); a newer one takes the entries alone.
+      if (entries.length) void host.computerNav?.('widget_progress', { goal_id: String(tid), entries, lines: entries.map((e) => `${e.text.slice(0, 160)}${e.status === 'failed' ? ' — failed' : e.status === 'done' ? ' — done' : ''}`) })?.catch?.(() => {});
     });
     void approveCardsForPerson({
       taskIds, steps, seen: autoApprovedRef.current, isWeb: host.isWeb, submit: submitAnswer, readAsks: readApproveStepsHere,
@@ -6022,7 +6023,7 @@ function AppCore() {
   startWidgetUpdateRef.current = (taskId, change) => {
     if (!taskId || !voiceV2Ref.current || !getVoicePrefs().floatingWidgets) return;
     updatingWidgetRef.current.add(String(taskId));
-    generatingRef.current.set(String(taskId), new Set());
+    generatingRef.current.set(String(taskId), new Map());
     void Promise.resolve(host.computerNav?.('widget_generating', { goal_id: String(taskId), title: updatingTitle(change) })).catch(() => {});
   };
   refreshFloatingWidgetsRef.current = async (ids, error) => {
@@ -6048,7 +6049,7 @@ function AppCore() {
   /* W4: a request that will make a widget opens its window now, a generating HUD streaming the task's progress. */
   const startGenerating = (taskId, request, produces) => {
     if (!taskId || !voiceV2Ref.current || !getVoicePrefs().floatingWidgets || !makesWidget(request, produces)) return;
-    generatingRef.current.set(String(taskId), new Set());
+    generatingRef.current.set(String(taskId), new Map());
     void Promise.resolve(host.computerNav?.('widget_generating', { goal_id: String(taskId), title: generatingTitle(request, produces) })).catch(() => {});
   };
   const callActions = {
