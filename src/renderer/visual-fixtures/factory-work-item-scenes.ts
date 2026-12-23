@@ -22,6 +22,7 @@
  */
 import { agent, ask, keptAsk, snapshot, workItem } from '../cowork/factory/inbox/inboxFixtures';
 import type { InboxAgent, InboxSnapshot, InboxWorkItem } from '../cowork/factory/inbox/inboxModel';
+import type { WorkItemRepository } from '../cowork/factory/workItems';
 import type { FactoryAsk } from '../cowork/factory/asks/types';
 import type { PageDetail, PageVersion } from '../cowork/factory/library/pages';
 import type { FactoryProjectConnections } from '../cowork/api';
@@ -42,7 +43,7 @@ const FLAKY_SCENES = ['wi-design-stop', 'wi-long-steps', 'wi-working', 'wi-asks'
 type FlakySceneName = (typeof FLAKY_SCENES)[number];
 
 export const SCENES = ['start', 'plan-handoff', 'draft', 'more', 'due', 'account', 'activity', 'project', 'rerun', 'close', 'findings', 'library',
-  'repo-ask', 'cut-off', 'parts', 'parts-failed', 'parts-linear', 'findings-document', ...FLAKY_SCENES] as const;
+  'repo-ask', 'repo-bases', 'repo-prs', 'repo-parts', 'cut-off', 'parts', 'parts-failed', 'parts-linear', 'findings-document', ...FLAKY_SCENES] as const;
 export type SceneName = (typeof SCENES)[number];
 
 export function isScene(value: string | null): value is SceneName {
@@ -62,6 +63,8 @@ export interface Scene {
   versions: PageVersion[];
   versionBody: (version: number, pageId?: string) => string;
   findingsSync?: FindingsSyncState;
+  /* All the Project's repositories, including ones the work item didn't take. */
+  projectRepositories?: WorkItemRepository[];
   /* The Project's connections read, or null for a 404. */
   connections: FactoryProjectConnections | null;
   /* The tray of the Library page the scene opens, or null for a 404. */
@@ -347,6 +350,30 @@ function partsScene(name: 'parts' | 'parts-failed' | 'parts-linear'): Scene {
       event(15, 'session.ended', tue(10, 17), 'build-b', { reason: 'exit' }),
       launching(16, tue(10, 50), 'build-a', 'Build', 'build', 'claude-opus-5-5', 'high')],
   };
+}
+
+/* The Project also holds a second queue, so the queue PR needs its
+   owner. A PR linked by the user can belong to a repository outside it. */
+function repositoryScene(name: 'repo-bases' | 'repo-prs' | 'repo-parts'): Scene {
+  const base = name === 'repo-prs' ? startScene() : name === 'repo-parts' ? partsScene('parts') : baseScene();
+  const [job, ...others] = base.snapshot.work_items;
+  const repository = (repo: string, branch: string): WorkItemRepository => ({
+    resource_id: 'res-' + repo, repo, base_branch: branch, tier_key: 'github.com/' + repo,
+    branch_created_at: name === 'repo-bases' ? null : mon(9, 52),
+  });
+  const sync = repository('northwind-labs/sync', 'main');
+  const queue = repository('northwind-labs/queue', 'release/2.x');
+  const projectRepositories = [queue, repository('northwind-tools/queue', 'main'), sync];
+  const parts = job.parts.map(part => ({ ...part, repository_ids: part.label === 'a'
+    ? [sync.resource_id, queue.resource_id] : [sync.resource_id] }));
+  const prs: InboxWorkItem['prs'] = name === 'repo-prs' ? [
+    { ...job.prs[0], repo: queue.repo, state: 'open', ci: 'pending' },
+    { ...job.prs[0], repo: sync.repo, number: 41 },
+    { ...job.prs[0], repo: 'northwind-docs/synchronization-integration-compatibility-notes', number: 19,
+      branch: 'docs/retry', linked_by: 'user', state: 'merged', ci: 'none' },
+  ] : [];
+  const item = { ...job, repositories: [sync, queue], parts, prs };
+  return { ...base, projectRepositories, snapshot: { ...base.snapshot, work_items: [item, ...others] } };
 }
 
 /* WI-Linear-a5-Start: Build signed off and idle since 11:00 AM with PR #812,
@@ -1323,6 +1350,9 @@ export function sceneOf(name: SceneName, options: SceneOptions = {}): Scene {
     case 'findings-document': return findingsDocumentScene(baseScene(), options.findingsState);
     case 'library': return libraryScene(options);
     case 'repo-ask': return repoAskScene();
+    case 'repo-bases':
+    case 'repo-prs':
+    case 'repo-parts': return repositoryScene(name);
     case 'cut-off': return cutOffScene();
     case 'start': return startScene();
     case 'plan-handoff': return planHandoffScene();

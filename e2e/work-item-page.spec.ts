@@ -768,6 +768,59 @@ test("fits each agent's state in its 168px column in French, the longest words",
   expect(cut).toEqual([]);
 });
 
+async function openRepositoryProperties(page: Page, scene: string, width = 1440) {
+  await page.setViewportSize({ width, height: 1610 });
+  await page.clock.setFixedTime(WI_TIME);
+  await page.goto('/?scene=' + scene);
+  const card = page.locator('.factory-wi-props');
+  await expect(card).toBeVisible({ timeout: 20_000 });
+  await showTab(page, 'Details');
+  await card.scrollIntoViewIfNeeded();
+  await page.evaluate(() => document.fonts.ready);
+  return {
+    card,
+    branch: card.locator('dt:text-is("Branch") + dd'),
+    repositories: card.locator('dt:text-is("Repositories") + dd .factory-wi-props__line'),
+    prs: card.locator('dt:text-is("PR") + dd'),
+  };
+}
+
+test('shows each base in Properties before the work branch exists there, with no PR yet', async ({ page }) => {
+  const { branch, repositories, prs } = await openRepositoryProperties(page, 'repo-bases');
+  await expect(branch).toHaveText('feat/add-retry-sync-job');
+  await expect(repositories).toHaveText(['sync from main', 'queue from release/2.x']);
+  await expect(prs).toHaveText('None yet');
+});
+
+test('lists each part branch under just the repositories it touches in Properties', async ({ page }) => {
+  const { repositories } = await openRepositoryProperties(page, 'repo-parts');
+  await expect(repositories).toHaveText([
+    'sync on feat/add-retry-sync-job', 'Part a on feat/add-retry-sync-job-a', 'Part b on feat/add-retry-sync-job-b',
+    'queue on feat/add-retry-sync-job', 'Part a on feat/add-retry-sync-job-a',
+  ]);
+});
+
+test('keeps each PR link with its state and CI in Properties, even in a narrow card', async ({ page }) => {
+  const { card, prs } = await openRepositoryProperties(page, 'repo-prs', 600);
+  const lines = prs.locator('.factory-wi-props__line');
+  const docs = 'northwind-docs/synchronization-integration-compatibility-notes';
+  await expect(lines).toHaveText([
+    'northwind-labs/queue#812 · open · CI pending', 'sync#41 · draft · CI passing', docs + '#19 · merged · CI none',
+  ]);
+  const links = prs.getByRole('link');
+  await expect(links).toHaveText(['northwind-labs/queue#812', 'sync#41', docs + '#19']);
+  expect(await links.evaluateAll(nodes => nodes.map(node => node.getAttribute('href')))).toEqual([
+    'https://github.com/northwind-labs/queue/pull/812', 'https://github.com/northwind-labs/sync/pull/41',
+    'https://github.com/' + docs + '/pull/19',
+  ]);
+  const clipped = await card.locator('.factory-wi-props__list, .factory-wi-props__line, .factory-wi-props__line > *')
+    .evaluateAll(nodes => nodes.filter(node => node.scrollWidth > node.clientWidth).map(node => node.textContent));
+  expect(clipped).toEqual([]);
+  const rows = await Promise.all((await lines.all()).map(box));
+  expect(rows[1].y).toBeGreaterThanOrEqual(rows[0].y + rows[0].height);
+  expect(rows[2].y).toBeGreaterThanOrEqual(rows[1].y + rows[1].height);
+});
+
 test('puts the caption 10px under the Details tab\'s Description in Read and in Edit', async ({ page }) => {
   await openDetails(page, 1440, 1610);
   expect(await captionGap(page)).toBeCloseTo(10, 0);

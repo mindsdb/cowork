@@ -53,6 +53,8 @@ import { versionListOf } from '../cowork/factory/library/versionListFixtures';
    and &comment=none leaves out the comment whose thread takes a margin.
    On the project scene, &token=refused shows the GitHub permission warning under Personal.
    On findings, &chips=full gives Plan, Build and Review all four chips.
+   On Details, repo-bases, repo-parts and repo-prs show the Properties card
+   before branch creation, during a split Build and after linking PRs.
    Remind me later comes from the app's own host (WorkItemRemindHost), and
    ?actions=later adds the Combine action that the app's providers don't
    offer yet.
@@ -92,14 +94,15 @@ document.body.classList.add('gf-theme-' + document.body.dataset.theme);
 const projectRow = { id: PROJECT_ID, name: sceneName === 'project' ? 'beta' : 'general', resources: [] };
 /* The coding projects read that R12's dialog fills its fields from. */
 const codeProject: CodeProject = {
-  schema_version: 1, id: PROJECT_ID, name: 'beta', folders: [], connections: [
+  schema_version: 1, id: PROJECT_ID, name: scene.projectRepositories ? projectRow.name : 'beta', folders: [], connections: [
     { provider: 'github', name: 'Northwind work', label: 'Northwind work' },
     { provider: 'github', name: 'Personal', label: 'Personal' },
     { provider: 'linear', name: 'Northwind', label: 'Northwind' },
   ],
-  resources: [{ id: SCENE_REPOSITORY.resource_id, name: SCENE_REPOSITORY.repo, kind: 'repository', commands: [],
-    source_url: 'https://github.com/mindsdb/cowork.git', provider: 'github', repository: SCENE_REPOSITORY.repo, connector_name: null,
-    default_branch: 'staging', checkout_strategy: 'worktree' }],
+  resources: (scene.projectRepositories ?? [SCENE_REPOSITORY]).map(({ resource_id, repo, base_branch }) => ({
+    id: resource_id, name: repo, kind: 'repository', commands: [], source_url: 'https://github.com/' + repo + '.git',
+    provider: 'github', repository: repo, connector_name: null, default_branch: base_branch, checkout_strategy: 'worktree',
+  })),
   environment: { variables: {}, port_names: [] }, default_engine_id: '', default_model: '', permission_mode: 'supervised',
   created_at: '2026-11-30T13:38:00.000Z', updated_at: '2026-11-30T13:38:00.000Z',
 };
@@ -212,6 +215,7 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     return scene.connections ? answer(scene.connections) : answer({ detail: 'not_found' }, 404);
   }
   if (path.endsWith('/api/v1/coding/projects')) return answer({ items: [codeProject], unified_projects: true });
+  if (scene.projectRepositories && path === '/api/v1/coding/projects/' + PROJECT_ID) return answer(codeProject);
   if (path.endsWith(`/projects/${PROJECT_ID}`)) return answer(projectRow);
   if (path === FACTORY_START_PREFILL_PATH) {
     return answer({
