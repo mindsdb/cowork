@@ -1,5 +1,5 @@
 import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -10,6 +10,7 @@ import {
   diskConfigFiles,
   argsNameLinearOrGitHub,
   isLinearOrGitHubServer,
+  launchHooksMayBeOff,
   pluginToolServerName,
   readClaudePermissionKeys,
   readClaudeSettingsKeys,
@@ -42,6 +43,24 @@ function fakeFiles(files: Readonly<Record<string, FakeFile>>): ConfigFiles & { r
 }
 
 const json = (value: unknown): string => JSON.stringify(value);
+
+/* Managed settings that keep the hooks a launch passes from running, and
+   ones that don't: cowork-server's hooks_locked follows the same cases for
+   the three managed keys. */
+const STOPPING: ReadonlyArray<Readonly<Record<string, unknown>>> = [
+  { disableAllHooks: true },
+  { allowManagedHooksOnly: true }, { allowManagedHooksOnly: 'true' }, { allowManagedHooksOnly: 1 }, { allowManagedHooksOnly: '' },
+  { strictPluginOnlyCustomization: true }, { strictPluginOnlyCustomization: ['skills', 'hooks'] }, { strictPluginOnlyCustomization: 'hooks' },
+  { strictPluginOnlyCustomization: 'false' }, { strictPluginOnlyCustomization: {} },
+  { env: { CLAUDE_CODE_SAFE_MODE: '1' } }, { env: { CLAUDE_CODE_SAFE_MODE: true } },
+];
+const HARMLESS: ReadonlyArray<Readonly<Record<string, unknown>>> = [
+  {}, { disableAllHooks: false }, { disableAllHooks: 'true' }, { disableAllHooks: 1 },
+  { allowManagedHooksOnly: false }, { allowManagedHooksOnly: 'false' }, { allowManagedHooksOnly: null },
+  { strictPluginOnlyCustomization: false }, { strictPluginOnlyCustomization: null }, { strictPluginOnlyCustomization: [] },
+  { strictPluginOnlyCustomization: ['skills'] },
+  { env: { CLAUDE_CODE_SAFE_MODE: '0' } }, { env: { CLAUDE_CODE_SAFE_MODE: false } }, { env: 'CLAUDE_CODE_SAFE_MODE=1' },
+];
 
 const HOME = '/Users/tester';
 const WORKTREE = '/w/repo-wt';
@@ -156,6 +175,82 @@ describe('readClaudePermissionKeys', () => {
       expect(hooksMayBeOff(keys.settings.filter((file) => file.scope === 'project' || file.scope === 'user'))).toBe(false);
       expect(hooksMayBeOff([])).toBe(false);
     });
+
+    it.each(STOPPING)('counts a managed file that holds %j as one that stops hooks', async (settings) => {
+      const keys = await readClaudePermissionKeys(sources({ [`${MANAGED}/managed-settings.json`]: json(settings) }));
+      expect(keys.settings[0].disablesHooks).toBe(true);
+      expect(keys.managedElsewhereStopsHooks).toBe(false);
+    });
+
+    it.each(HARMLESS)('counts no managed file that holds %j', async (settings) => {
+      const keys = await readClaudePermissionKeys(sources({ [`${MANAGED}/managed-settings.json`]: json(settings) }));
+      expect(keys.settings[0].disablesHooks).toBe(false);
+    });
+
+    it('takes a lock from managed files alone, and safe mode from the env of managed and user files alone', async () => {
+      const text = json({ allowManagedHooksOnly: true, strictPluginOnlyCustomization: true });
+      const safe = json({ env: { CLAUDE_CODE_SAFE_MODE: '1' } });
+      const paths = {
+        managed: `${MANAGED}/managed-settings.json`, local: `${MAIN}/.claude/settings.local.json`,
+        project: `${WORKTREE}/.claude/settings.json`, user: `${HOME}/.claude/settings.json`,
+      };
+      const stopping = async (file: string) => {
+        const keys = await readClaudePermissionKeys(sources(Object.fromEntries(Object.values(paths).map((path) => [path, file]))));
+        return keys.settings.filter(({ disablesHooks }) => disablesHooks).map(({ scope }) => scope);
+      };
+      expect(await stopping(text)).toEqual(['managed']);
+      expect(await stopping(safe)).toEqual(['managed', 'user']);
+    });
+  });
+
+  /* Managed settings Claude Code reads from elsewhere than the managed
+     files. None of them can stop a launch, whatever state it is in. */
+  describe('managed settings outside the settings files', () => {
+    const REMOTE = `${HOME}/.claude/remote-settings.json`;
+    const PREFERENCES = '/Library/Managed Preferences';
+    const MACHINE_PROFILE = `${PREFERENCES}/com.anthropic.claudecode.plist`;
+    const USER_PROFILE = `${PREFERENCES}/${userInfo().username}/com.anthropic.claudecode.plist`;
+    /* A profile's bytes here are the JSON plutil would give. */
+    const read = async (files: Readonly<Record<string, FakeFile>>, overrides: Partial<PermissionKeysSources> = {}) => {
+      const fake = fakeFiles(files);
+      const keys = await readClaudePermissionKeys(sources({}, {
+        files: { ...fake, readBytes: async (path, maxBytes) => Buffer.from(await fake.readText(path, maxBytes)) },
+        platform: 'darwin', plistAsJson: async (bytes) => bytes.toString(), ...overrides,
+      }));
+      expect(keys.unreadable).toEqual([]);
+      expect(keys.settings).toEqual([]);
+      return keys.managedElsewhereStopsHooks;
+    };
+
+    it.each([['the cached server settings', REMOTE], ['the machine’s profile', MACHINE_PROFILE], ['the user’s profile', USER_PROFILE]])(
+      'reads %s by the managed files’ rule, and counts one it can’t read or parse', async (_name, path) => {
+        for (const settings of STOPPING) expect(await read({ [path]: json(settings) }), json(settings)).toBe(true);
+        for (const settings of HARMLESS) expect(await read({ [path]: json(settings) }), json(settings)).toBe(false);
+        for (const broken of ['', '{"allowManagedHooksOnly":', '[]', 'null', { code: 'EACCES' }, { code: 'EFBIG' }, { code: 'ELOOP' }]) {
+          expect(await read({ [path]: broken }), json(broken)).toBe(true);
+        }
+      },
+    );
+
+    it('is false with none of them there', async () => {
+      expect(await read({})).toBe(false);
+    });
+
+    it('reads the cache of the config folder the tab runs with', async () => {
+      const moved = claudeConfigLocations({ CLAUDE_CONFIG_DIR: '/cfg' }, HOME);
+      expect(await read({ '/cfg/remote-settings.json': json({ allowManagedHooksOnly: true }) }, moved)).toBe(true);
+      expect(await read({ [REMOTE]: json({ allowManagedHooksOnly: true }) }, moved)).toBe(false);
+    });
+
+    it('counts a profile plutil can’t convert, even when plutil itself is missing', async () => {
+      const failing = async (): Promise<string> => { throw Object.assign(new Error('spawn /usr/bin/plutil ENOENT'), { code: 'ENOENT' }); };
+      expect(await read({ [MACHINE_PROFILE]: 'bplist00' }, { plistAsJson: failing })).toBe(true);
+      expect(await read({}, { plistAsJson: failing })).toBe(false);
+    });
+
+    it('reads no profile on another platform', async () => {
+      expect(await read({ [MACHINE_PROFILE]: json({ allowManagedHooksOnly: true }) }, { platform: 'linux' })).toBe(false);
+    });
   });
 
   describe('the local and project files around the home folder', () => {
@@ -215,11 +310,12 @@ describe('readClaudePermissionKeys', () => {
     });
   });
 
-  it('reads the user’s settings file through its links, and every other file with none followed', async () => {
+  it('reads the config folder’s settings.json and remote-settings.json through their links, and every other file with none followed', async () => {
     const files = fakeFiles({});
     await readClaudePermissionKeys(sources({}, { files }));
-    expect(files.options.get(`${HOME}/.claude/settings.json`)).toEqual({ followLinks: true });
-    for (const [path, options] of files.options) if (path !== `${HOME}/.claude/settings.json`) expect(options, path).toBeUndefined();
+    const linked = [`${HOME}/.claude/settings.json`, `${HOME}/.claude/remote-settings.json`];
+    for (const path of linked) expect(files.options.get(path), path).toEqual({ followLinks: true });
+    for (const [path, options] of files.options) if (!linked.includes(path)) expect(options, path).toBeUndefined();
   });
 
   it('reads the settings files alone for the permission line, and no .claude.json, .mcp.json or plugin file', async () => {
@@ -435,7 +531,9 @@ describe('readClaudePermissionKeys', () => {
     it('treats a missing file as absent and a non-directory ancestor as unreadable', async () => {
       const files = { [`${HOME}/.claude/settings.json`]: { code: 'ENOENT' }, [`${WORKTREE}/.mcp.json`]: { code: 'ENOTDIR' } };
       const keys = await readClaudePermissionKeys(sources(files));
-      expect(keys).toEqual({ settings: [], mcpServers: [], unreadable: [{ path: `${WORKTREE}/.mcp.json`, reason: 'io_error' }] });
+      expect(keys).toEqual({
+        settings: [], mcpServers: [], unreadable: [{ path: `${WORKTREE}/.mcp.json`, reason: 'io_error' }], managedElsewhereStopsHooks: false,
+      });
     });
 
     it('names .claude.json and keeps its user servers when one project entry has the wrong shape', async () => {
@@ -503,12 +601,35 @@ describe('readClaudePermissionKeys', () => {
         `${WORKTREE}/.claude/settings.local.json`,
         `${WORKTREE}/.claude/settings.json`,
         `${HOME}/.claude/settings.json`,
+        `${HOME}/.claude/remote-settings.json`,
         `${HOME}/.claude.json`,
         `${WORKTREE}/.mcp.json`,
         `${MANAGED}/managed-mcp.json`,
         `${PLUGINS}/installed_plugins.json`,
       ].sort(),
     );
+  });
+});
+
+describe('launchHooksMayBeOff', () => {
+  const on = { keys: { settings: [], managedElsewhereStopsHooks: false }, hooksLocked: false, tabEnv: {} };
+
+  it('is true for each source alone', () => {
+    const file: SettingsFileKeys = {
+      scope: 'user', path: '/user/settings.json', enabledPlugins: {}, disablesAutoMode: false, disablesHooks: true,
+      permissions: { defaultMode: null, allow: [], ask: [], deny: [] },
+    };
+    expect(launchHooksMayBeOff({ ...on, keys: { ...on.keys, settings: [file] } })).toBe(true);
+    expect(launchHooksMayBeOff({ ...on, keys: { ...on.keys, managedElsewhereStopsHooks: true } })).toBe(true);
+    expect(launchHooksMayBeOff({ ...on, hooksLocked: true })).toBe(true);
+    for (const value of ['1', 'true', 'YES', ' on ']) expect(launchHooksMayBeOff({ ...on, tabEnv: { CLAUDE_CODE_SAFE_MODE: value } }), value).toBe(true);
+  });
+
+  it('is false with none of them, and for a safe mode variable that is off', () => {
+    expect(launchHooksMayBeOff(on)).toBe(false);
+    for (const value of ['0', 'false', 'no', 'off', '', '2', undefined]) {
+      expect(launchHooksMayBeOff({ ...on, tabEnv: { CLAUDE_CODE_SAFE_MODE: value } }), String(value)).toBe(false);
+    }
   });
 });
 
@@ -786,6 +907,34 @@ describe('diskConfigFiles', () => {
     });
     expect(keys.mcpServers).toEqual([]);
     expect(keys.unreadable).toEqual([{ path: expect.stringMatching(/\/plugins\/cache\/tools\/linear\/1\.0\.0\/\.claude-plugin\/plugin\.json$/), reason: 'io_error' }]);
+  });
+
+  it('reads remote-settings.json in a ~/.claude that dotfiles link into place', async () => {
+    const folders = {
+      ...claudeConfigLocations({}, dir), workingFolder: null, mainCheckoutRoot: null, managedDir: join(dir, 'managed'),
+      preferencesDir: join(dir, 'preferences'), files: diskConfigFiles,
+    };
+    await mkdir(join(dir, 'dotfiles', 'claude'), { recursive: true });
+    await symlink(join(dir, 'dotfiles', 'claude'), join(dir, '.claude'));
+    expect((await readClaudePermissionKeys(folders)).managedElsewhereStopsHooks).toBe(false);
+    await writeFile(join(dir, 'dotfiles', 'claude', 'remote-settings.json'), json({ allowManagedHooksOnly: true }));
+    expect(await readClaudePermissionKeys(folders)).toEqual({ settings: [], mcpServers: [], unreadable: [], managedElsewhereStopsHooks: true });
+  });
+
+  it.skipIf(process.platform !== 'darwin')('reads a macOS profile with plutil, and counts one plutil can’t convert', async () => {
+    const preferencesDir = join(dir, 'preferences');
+    await mkdir(preferencesDir);
+    const stopped = async (dict: string) => {
+      await writeFile(join(preferencesDir, 'com.anthropic.claudecode.plist'), `<plist version="1.0"><dict>${dict}</dict></plist>`);
+      const keys = await readClaudePermissionKeys({
+        ...claudeConfigLocations({}, dir), workingFolder: null, mainCheckoutRoot: null, managedDir: join(dir, 'managed'), preferencesDir, files: diskConfigFiles,
+      });
+      expect(keys.unreadable).toEqual([]);
+      return keys.managedElsewhereStopsHooks;
+    };
+    expect(await stopped('<key>strictPluginOnlyCustomization</key><array><string>hooks</string></array>')).toBe(true);
+    expect(await stopped('<key>allowManagedHooksOnly</key><false/>')).toBe(false);
+    expect(await stopped('<key>allowManagedHooksOnly</key>')).toBe(true);
   });
 
   it('reads a user settings file that dotfiles link into place, and refuses a link in the repository', async () => {

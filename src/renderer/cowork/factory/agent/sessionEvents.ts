@@ -136,6 +136,14 @@ export function parseSessionEventsPage(value: unknown): SessionEventsPage {
   return { items, as_of_seq: count(body.as_of_seq), epoch: count(body.epoch), more: body.more };
 }
 
+/** Whether a turn that started after `seq` took a plan's held go away, as
+ * the user's own prompt and Cowork's typed go do. Only a turn that another
+ * session's message opened (`peer_message`) leaves the go held, which is
+ * also how cowork-server's plan_picks.py reads it. */
+export function tookHeldGo(events: readonly SessionEvent[], seq: number): boolean {
+  return events.some(event => event.kind === 'turn.started' && event.seq > seq && event.data.opened_by !== 'peer_message');
+}
+
 /* What one `factory-event` frame means to one session's Chat: an event of
    its own to keep, a frame of anything else whose seq it has passed, with
    whether it names the session, as its own events of other kinds do, or a

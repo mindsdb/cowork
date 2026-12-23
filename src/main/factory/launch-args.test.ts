@@ -37,6 +37,7 @@ function input(overrides: Partial<ClaudeArgsInput> = {}): ClaudeArgsInput {
     permissionMode: null,
     extraDirs: [],
     coworkTools: 'flags',
+    sendGateHolds: true,
     startLine: 'Start work on the linked issue',
     ...overrides,
   };
@@ -59,7 +60,7 @@ const VALUE_OPTIONS = new Set([
   '--name', '-n', '--session-id', '--resume', '-r', '--settings', '--plugin-dir', '--append-system-prompt-file', '--model',
   '--effort', '--permission-mode',
 ]);
-const VARIADIC_OPTIONS = new Set(['--mcp-config', '--add-dir']);
+const VARIADIC_OPTIONS = new Set(['--mcp-config', '--add-dir', '--disallowedTools']);
 
 function operands(argv: readonly string[]): string[] {
   const found: string[] = [];
@@ -113,6 +114,20 @@ describe('buildClaudeArgs', () => {
     expect(locked).not.toContain('--mcp-config');
     expect(locked).toEqual(args(full).filter((arg, at, all) => ![arg, all[at - 1]].some((a) => a === '--plugin-dir' || a === '--mcp-config')));
     expect(operands(locked)).toEqual(['Start work on the linked issue']);
+  });
+
+  /* --disallowedTools takes every argument after it up to the next option, so
+     it holds one value and a flag follows it whatever else a launch passes. */
+  it.each(['flags', 'local_entry', 'none'] as const)('takes both send tools away where the send gate can’t hold, and swallows nothing, for %s', (coworkTools) => {
+    for (const picks of [{}, { model: 'opus', effort: 'high', permissionMode: 'default', extraDirs: ['/w/one', '/w/two'] }]) {
+      const held = args({ ...picks, coworkTools });
+      const denied = args({ ...picks, coworkTools, sendGateHolds: false });
+      expect(held).not.toContain('--disallowedTools');
+      const at = denied.indexOf('--disallowedTools');
+      expect(denied.slice(at, at + 3)).toEqual(['--disallowedTools', 'SendMessage,SendFile', '--append-system-prompt-file']);
+      expect([...denied.slice(0, at), ...denied.slice(at + 2)]).toEqual(held);
+      expect(operands(denied)).toEqual(['Start work on the linked issue']);
+    }
   });
 
   it('adds model, effort, permission mode and one --add-dir per extra repository before --', () => {
@@ -278,6 +293,7 @@ describe('buildClaudeArgs', () => {
 describe("a relaunch's argument lists", () => {
   const relaunch = {
     name: 'build-12b', harnessSessionId: HARNESS_ID, sessionFolder: FOLDER, permissionMode: 'default', extraDirs: ['/w/one', '/w/two'], coworkTools: 'flags',
+    sendGateHolds: true,
   } as const;
 
   it('give claude no prompt on a resume', () => {

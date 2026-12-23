@@ -2,7 +2,10 @@
    can measure that their text and buttons stay inside their boxes, which
    happy-dom can't lay out. `?part` names the part, and `width` sets the width
    of the pane around it (1080 by default, a work item's page at 1,440). The
-   Normal look in Dark is the default, as the boards draw it.
+   Normal look in Dark is the default, as the boards draw it. `spacing` widens
+   every letter by that many pixels: Linux draws the same font a little wider
+   than macOS, and other languages have longer words, so a line that only just
+   fits here wraps there.
    body[data-ready] is set once the part shows. */
 import { Suspense, type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -35,6 +38,12 @@ if (!Part) throw new Error(`no part "${part}"; the parts are ${Object.keys(PARTS
 document.body.setAttribute('data-theme', params.get('theme') === 'light' ? 'light' : 'dark');
 document.body.setAttribute('data-skin', 'normal');
 document.body.style.background = 'var(--surface)';
+const spacing = Number(params.get('spacing') ?? 0);
+if (spacing) {
+  const wide = document.createElement('style');
+  wide.textContent = `* { letter-spacing: ${spacing}px !important; }`;
+  document.head.append(wide);
+}
 
 await whenI18nReady();
 createRoot(document.getElementById('root')!).render(
