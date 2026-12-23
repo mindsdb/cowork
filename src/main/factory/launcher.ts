@@ -91,7 +91,7 @@ import {
   type SessionTelemetry,
 } from './session-settings';
 import { TerminalBuffer } from './terminal-buffer';
-import { mayTakeBack, type EditorMode, type PromptInput, type RedirectCounter, type SendContext, type TakeBackKey } from './redirects';
+import { mayTakeBack, type EditorMode, type PendingTools, type PromptInput, type RedirectCounter, type SendContext, type TakeBackKey } from './redirects';
 import { RESTORE_WATCHES_MAX, type RestoreArm, type RestoreReportKind } from './restore-watch';
 import type { ClaudeHookSeen } from './cowork-hook';
 import { ENTER_WRITE_WINDOW_MS } from './hook-relay';
@@ -435,20 +435,19 @@ export interface FactoryLauncherDeps {
   readonly agentProcesses?: Pick<AgentProcesses, 'sweep' | 'started' | 'exited'>;
   readonly redirects: Pick<RedirectCounter,
     'input' | 'forget' | 'pause' | 'promptInput' | 'keyAgeMs' | 'inputMark' | 'keysSince' | 'stopKeysSince' | 'userKeysSince' | 'coworkEnterRefused'
-    | 'coworkWordsPressedOut' | 'watchTakeBack' | 'resize' | 'submitHeld' | 'toolPending' | 'coworkEnterSent'>;
+    | 'coworkWordsPressedOut' | 'watchTakeBack' | 'resize' | 'submitHeld' | 'toolPending' | 'pendingTools' | 'hooksSeen' | 'coworkEnterSent'>;
   /* The editor mode Claude Code's settings set for a tab (editor-mode.ts). */
   readonly readEditorMode: (request: EditorModeRequest) => Promise<EditorMode>;
   readonly quitting: () => boolean;
   readonly emit: (event: LauncherEvent) => void;
   /* Called when the session's current tab ended outside a quit or a stop
-     that keeps its row, with `resumable` as ended() computes it and
-     `comesBack` as comesBack() reads the tab, and when End agent ended the
-     agent, with both false, once the sidecar recorded the end. The send
-     queue (send-queue.ts) keeps a resumable agent's items and drains the
-     others. The Chat's unsent text (chat-drafts.ts) stays while the agent
-     comes back, as a trust step's Start or Resume brings it back, and goes
-     otherwise. A call may repeat for one end. */
-  readonly agentEnded?: (sessionId: string, resumable: boolean, comesBack: boolean) => void;
+     that keeps its row, with `comesBack` as comesBack() reads the tab, and
+     when End agent ended the agent, with false, once the sidecar recorded
+     the end. While the agent comes back, as a trust step's Start or Resume
+     brings it back, its send queue (send-queue.ts) keeps its items and the
+     Chat keeps its unsent text (chat-drafts.ts). Otherwise the queue drains
+     and the text goes. A call may repeat for one end. */
+  readonly agentEnded?: (sessionId: string, comesBack: boolean) => void;
   /* Called when a `claude` spawns or exits, so the agent-list poll
      (agent-list.ts) starts and stops with them. */
   readonly claudeProcessesChanged?: () => void;
@@ -502,6 +501,12 @@ export interface TypingTerminal extends TypingTarget {
      Cowork's stop key or a dialog's open or close, which typedSince counts
      (redirects.ts's userKeysSince). */
   userKeysSince(mark: number): boolean;
+  /* The tool calls toolPending reads pending now (redirects.ts's
+     pendingTools). */
+  pendingTools(): PendingTools;
+  /* Whether a hook of this tab's reached desktop main since its launch
+     (redirects.ts's hooksSeen). */
+  hooksSeen(): boolean;
   /* Cowork's own Ctrl+U presses emptied this tab's box of its words, as the
      screen read after a press showed (tray-send.ts's pressOutCoworkWords),
      so the prompt log drops them (redirects.ts's coworkWordsPressedOut). */
@@ -571,6 +576,13 @@ export interface FactoryLauncher {
      doesn't come back (comesBack): no restore, Resume or trust step's Start
      again waits for it. False while this run holds no such tab. */
   endedForGood(sessionId: string): boolean;
+  /* Whether the session's agent comes to a tab that gives no terminal to
+     type into (typingTerminal), so its messages wait in the send queue: the
+     tab exited and offers Resume, or it is at Codex's trust step, which
+     runs or waits for its Start or Resume. */
+  comesBack(sessionId: string): boolean;
+  /* Whether the session's tab runs Codex's trust step now. */
+  runsTrustStep(sessionId: string): boolean;
   setVisible(sessionId: string, visible: boolean): Promise<void>;
   /* Ends the agent for good after the user's confirm: the sidecar records the
      end first, then a hosted agent's process stops and its worktrees go.
@@ -1816,10 +1828,12 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     const quitting = deps.quitting() || cause === 'kept' || cause === 'relaunch';
     /* A quitting receipt says when Cowork hung up the process, before the
        hang-up below, so the sidecar keeps the asks the dying process closed
-       from then on as kept cards. */
+       from then on as kept cards. A relaunch's says so, so the sidecar keeps
+       the tab's queued sends for the process that follows. */
     tab.exit = {
       quitting, exit_code: exitCode, pid: tab.row.pid,
       ...(quitting && { hung_up_at: new Date(deps.wallNow?.() ?? Date.now()).toISOString() }),
+      ...(cause === 'relaunch' && !deps.quitting() && { relaunching: true }),
     };
     tab.buffer.finish(exitCode);
     const current = tabs.get(sessionId) === tab;
@@ -1833,7 +1847,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     if (cause !== 'relaunch') markPlanRestart(tab, null);
     tab.info = { ...tab.info, running: false, exitCode, resumable };
     if (current && tab.rowState === 'confirmed' && deps.currentScope() === tab.scope) deps.emit({ type: 'exit', sessionId, exitCode, resumable });
-    if (current && !quitting) deps.agentEnded?.(sessionId, resumable, comesBack(tab));
+    if (current && !quitting) deps.agentEnded?.(sessionId, comesBack(tab));
     const host = tab.host;
     tab.host = null;
     tab.env = {};
@@ -2322,7 +2336,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       ...(spawn.planGo !== undefined && { planGo: spawn.planGo }),
       readFolders: spawn.readFolders ?? [],
     };
-    deps.redirects.forget(sessionId);
+    deps.redirects.forget(sessionId, spawn.info.cliVersion);
     deps.redirects.resize(sessionId, INITIAL_COLS);
     ownedTab = tab;
     void deps.agentProcesses?.started(pid, sessionId);
@@ -3074,7 +3088,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     endedSessions.add(sessionId);
     /* The agent can't come back, so its send queue drains before its
        process stops, whatever state its tab is in. */
-    deps.agentEnded?.(sessionId, false, false);
+    deps.agentEnded?.(sessionId, false);
     restoreStopNotices.delete(sessionId);
     mindsHubNotices.delete(sessionId);
     // The end closed the launch, so the sidecar answers a launch failure still
@@ -3202,7 +3216,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       steps.push(release(sessionId, scope, launchSeq));
     } else {
       closedRelaunchSeqs.set(sessionId, { scope, seq: launchSeq });
-      const exit: HostedTabExit = { quitting: end === 'kept', exit_code: null };
+      const kept = end === 'kept';
+      const exit: HostedTabExit = { quitting: kept, exit_code: null, ...(kept && !stopping && !deps.quitting() && { relaunching: true }) };
       steps.push(write('row/' + JSON.stringify([scope, sessionId, launchSeq]), scope, async () => {
         if (deps.currentScope() !== scope) return false;
         const result = await deps.client.hostedTabExit(sessionId, exit, launchSeq);
@@ -3687,7 +3702,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
        resumes its own conversation instead. */
     const options = { harness: 'claude_code', announce: true, seq: tab.launchSeq } as const;
     const started = await relaunch(sessionId, { ...options, intent: 'start_again' });
-    const result = started.ok || started.reason !== 'not_startable_again' ? started : await relaunch(sessionId, { ...options, intent: 'resume' });
+    const result = orLeftToComeBack(tab, started.ok || started.reason !== 'not_startable_again'
+      ? started : await relaunch(sessionId, { ...options, intent: 'resume' }));
     return !result.ok && result.reason === 'unavailable' ? { ok: false, reason: 'unavailable_after_stop' } : result;
   }
 
@@ -3745,6 +3761,23 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     if (current && current !== tab) markPlanRestart(current, null);
   }
 
+  /* Whether a tab whose process ended for a relaunch that started none is
+     still its agent's: no newer launch replaced it, the user didn't end the
+     agent, and Cowork isn't quitting. */
+  function leftWithNoProcess(tab: HostedTab): boolean {
+    const { sessionId } = tab.info;
+    return tabs.get(sessionId) === tab && tab.rowState === 'confirmed' && tab.exit !== null && !endedSessions.has(sessionId)
+      && !stopping && !deps.quitting();
+  }
+
+  /* The result of a Start again, or of a Resume after MindsHub access
+     ended. The stop before it told nobody, since a start follows it. With none, the tab's queued sends wait for the next Start or
+     Resume, and no longer for what the ended process showed. */
+  function orLeftToComeBack(tab: HostedTab, result: ResumeResult): ResumeResult {
+    if (!result.ok && leftWithNoProcess(tab)) deps.agentEnded?.(tab.info.sessionId, comesBack(tab));
+    return result;
+  }
+
   /* Leaves a tab that endForRelaunch ended, and whose relaunch started no
      process, as one whose process exited alone: its page offers Resume, and
      its queued sends wait for it (agentEnded). The sidecar takes that Resume,
@@ -3752,10 +3785,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
      launch replaced, an agent the user ended, or a quit. */
   function offerResume(tab: HostedTab): void {
     const { sessionId } = tab.info;
-    if (tabs.get(sessionId) !== tab || tab.rowState !== 'confirmed' || !tab.exit || endedSessions.has(sessionId) || stopping || deps.quitting()) return;
+    if (!leftWithNoProcess(tab)) return;
     tab.info = { ...tab.info, resumable: true };
     if (deps.currentScope() === tab.scope) deps.emit({ type: 'exit', sessionId, exitCode: tab.info.exitCode, resumable: true });
-    deps.agentEnded?.(sessionId, true, true);
+    deps.agentEnded?.(sessionId, true);
   }
 
   function currentTab(sessionId: string): HostedTab | undefined {
@@ -3881,6 +3914,15 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     endedForGood(sessionId) {
       const tab = currentTab(sessionId);
       return tab !== undefined && !tab.info.running && !comesBack(tab);
+    },
+    comesBack(sessionId) {
+      const tab = currentTab(sessionId);
+      if (!tab) return false;
+      return tab.info.resumable === true || (tab.info.trustStep === true && tab.info.running) || (leftWithNoProcess(tab) && comesBack(tab));
+    },
+    runsTrustStep(sessionId) {
+      const tab = currentTab(sessionId);
+      return tab?.info.trustStep === true && tab.info.running;
     },
     page(sessionId, after) { return currentTab(sessionId)?.buffer.page(after) ?? null; },
     forgetExitedTerminals(sessionId) {
@@ -4018,6 +4060,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         inputMark: () => deps.redirects.inputMark(),
         typedSince: (mark) => deps.redirects.keysSince(sessionId, mark),
         toolPending: () => deps.redirects.toolPending(sessionId),
+        pendingTools: () => deps.redirects.pendingTools(sessionId),
+        hooksSeen: () => deps.redirects.hooksSeen(sessionId),
         write(data) {
           if (!running() || paused()) return Promise.resolve(false);
           const enter = data.includes('\r');
@@ -4102,10 +4146,11 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       const seq = currentNotice?.launchSeq ?? (tab?.info.mindsHubAccessEnded ? tab.launchSeq : undefined);
       if (!seq) return { ok: false, reason: 'not_resumable' };
       if (tab?.info.mindsHubAccessEnded && !await endForRelaunch(tab, scope)) return { ok: false, reason: 'unavailable' };
-      return relaunch(sessionId, {
+      const result = await relaunch(sessionId, {
         intent: currentNotice?.intent ?? 'resume', harness: 'claude_code', announce: true, seq, launchMode: mode,
         hostedProjectId: currentNotice?.hostedProjectId ?? tab?.hostedProjectId,
       });
+      return tab ? orLeftToComeBack(tab, result) : result;
     },
     async restartAgent(sessionId, launchSeq, picks) {
       const scope = deps.currentScope();
@@ -4196,7 +4241,9 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
            worktrees stay for the start that follows. */
         if (tab.host && tab.exit === null) await ended(tab, null, 'kept');
       }
-      return relaunch(sessionId, { intent: tab.afterTrust ?? 'start_again', harness: 'codex_tab', announce: true, seq: tab.launchSeq });
+      return orLeftToComeBack(tab, await relaunch(sessionId, {
+        intent: tab.afterTrust ?? 'start_again', harness: 'codex_tab', announce: true, seq: tab.launchSeq,
+      }));
     },
     /* relaunch() holds the guards: a quit, a stop or another store answers
        unavailable, and a tab that runs or a start under way answers running.

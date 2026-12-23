@@ -343,33 +343,11 @@
 .factory-agent-tab__sections { padding-inline: 20px; }
 .factory-agent-tab__empty { margin: 4px 22px; }
 
-/* A hosted agent's Terminal keeps at least eight rows, whatever stacks
-   above or below it. Claude Code draws its input as a rule row, the glyph
-   row and a second rule row over a footer of up to three rows, with the
-   turn's status row and a blank row over the box: eight rows. With fewer,
-   the box's top rule leaves the screen, the screen check (claude-screen.ts)
-   finds no input box, and a queued send holds. The floor stops there, so
-   the queue bar under the Terminal keeps the room for its buttons. A row
-   is at most 21 px (terminalFont.ts), and xterm's padding and the box's
-   border add 30 px. The queue bar at the Terminal's foot keeps its first
-   item whole: its words, up to their three lines of 12.5 px text at the
-   body's 1.5 line height, its 28 px row of buttons, which wraps under the
-   words at a Terminal's usual width with the item's 10 px gap between
-   them, then the line that says why the item waits (12 px) and the line
-   that says why Send now stays off (11.5 px), inside the bar's padding and
-   border (send-queue.css). So a held item shows why it waits with no
-   scrolling. A heading that stacks over the items in a narrower bar, or a
-   reason that wraps, pushes the last line past that floor, and the bar
-   scrolls to it. */
-.factory-agent-tab {
-  --factory-agent-terminal-min: calc(8 * 21px + 2 * 14px + 2px);
-  --factory-agent-queue-min: calc(3 * 1.5 * 12.5px + 10px + 28px + 1.5 * 12px + 1.5 * 11.5px + 2 * 8px + 2px);
-}
-
 /* The open and answered cards between the line and the Terminal take at
-   most 45% of the sections' height, and give way, scrolling inside, when
-   the Terminal's panel needs the room. */
+   most 45% of the sections' height, and give way first, scrolling inside,
+   when the Terminal's panel needs the room. */
 .factory-agent-tab__cards {
+  flex-shrink: 1000;
   min-height: 0;
   max-height: 45%;
   margin-inline: 22px;
@@ -396,13 +374,14 @@
 /* While the Terminal's panel holds the Terminal, the panel never gets
    shorter than its top padding, the Terminal's least height and its box's
    bottom margin. While a queue bar shows, it also holds the bar's first
-   item's words and buttons and the bar's margins, and while the setup
+   item down to its reason and the bar's margins, and while the setup
    script's output or a Codex tab's own lines show, their padding. As room
    runs out, the Terminal gives rows first, down to its least height, then
-   those lines and the queue bar, down to their padding and the first
-   item's buttons, then the cards. A panel with no Terminal, such as while
-   the registry loads, holds no floor. The rules that set the two rooms
-   come after this one, so they win. */
+   those lines and the queue bar, down to their padding and the first item
+   whole (the panel's basis, which leaves one open ask its room), then the
+   cards, and last the bar again, down to the first item's reason. A panel
+   with no Terminal, such as while the registry loads, holds no floor. The
+   rules that set the rooms come after this one, so they win. */
 .factory-agent-tab__terminal-panel:has(.factory-agent__terminal) {
   --factory-agent-queue-room: 0px;
   --factory-agent-lines-room: 0px;
@@ -410,7 +389,15 @@
 }
 
 .factory-agent-tab__terminal-panel:has(> .factory-send-queue--terminal) {
+  /* What stands over the panel with one open ask in a 400px pane: the
+     section tabs, and "1 needs you" over an ask of four lines. */
+  --factory-agent-ask-room: 188px;
   --factory-agent-queue-room: calc(1rem + var(--factory-agent-queue-min));
+  container-type: size;
+  flex-basis: min(
+    calc(0.75rem + var(--factory-agent-terminal-min) + 18px + 1rem + var(--factory-agent-queue-item) + var(--factory-agent-lines-room, 0px)),
+    calc(100% - var(--factory-agent-ask-room))
+  );
 }
 
 .factory-agent-tab__terminal-panel:has(> .factory-agent__lines) {

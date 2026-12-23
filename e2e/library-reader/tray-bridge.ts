@@ -21,7 +21,7 @@ import { factoryTrayHost as shellTray } from '../../src/renderer/platform/factor
 /* Every blocker, so a new one fails the type check here until it is named. */
 const SCREEN_BLOCKERS: Readonly<Record<ScreenBlocker, true>> = {
   unrecognized: true, mode: true, insert_unseen: true, interrupting_enter: true, dialog: true, menu: true, esc_hint: true,
-  prompt_hooks: true, unread: true, no_mirror: true, mirror_dropped: true, host_gone: true,
+  prompt_hooks: true, unread: true, no_mirror: true, mirror_dropped: true, host_gone: true, tool_waits: true,
 };
 
 /* Every failure, so a new one fails the type check here until it is named. */

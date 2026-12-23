@@ -3,7 +3,7 @@
    the ids to find each item. */
 import { agent } from '../../src/renderer/cowork/factory/inbox/inboxFixtures';
 import type { InboxAgent } from '../../src/renderer/cowork/factory/inbox/inboxModel';
-import type { QueuedItem, QueuedText, SendQueueSnapshot } from '../../src/shared/factory-send-queue';
+import type { QueuedText, SendQueueSnapshot } from '../../src/shared/factory-send-queue';
 
 export const QUEUE_SESSION = '5d1e7c2a-8b3f-4a69-9c0d-2e4f6a8b0c13';
 /* Desktop main names the agent by its handle, after its work item's short
@@ -53,20 +53,4 @@ export const QUEUE_SNAPSHOT: SendQueueSnapshot = {
     ],
   }],
   returned: [],
-};
-
-/* An item with nothing that keeps its Send now off with a line of its own:
-   no latest check's read, and a `/` line in place of a dialog cause, whose
-   reason line is the same. */
-function withoutOffLine(item: QueuedItem): QueuedItem {
-  const { sendNowOff, ...rest } = item;
-  return rest.cause === 'dialog' ? { ...rest, cause: 'command' } : rest;
-}
-
-/* The same queue with no off lines: each item keeps its id, its words and
-   its reason line. The spec measures an item's buttons here, to check that
-   its off line leaves them where they are. */
-export const QUEUE_TWIN_SNAPSHOT: SendQueueSnapshot = {
-  ...QUEUE_SNAPSHOT,
-  queues: QUEUE_SNAPSHOT.queues.map(queue => ({ ...queue, items: queue.items.map(withoutOffLine) })),
 };

@@ -194,11 +194,12 @@ function holdsAgent(group: WorkItemGroup, sessionId: string | undefined): boolea
     || row.attempts.some(attempt => attempt.agent.session_id === sessionId));
 }
 
-const SKIPS_ROW_KEYS = 'input, textarea, select, [contenteditable="true"], [aria-haspopup]';
+const SKIPS_ROW_KEYS = 'input, textarea, select, [contenteditable="true"], [aria-haspopup], .factory-send-queue__text';
 
 /* Up and Down move the focus to the row after or before the one that holds
    it, across the groups, onto that row's name. A control that uses the
-   arrows itself, such as a text field or a menu's button, keeps them, and a
+   arrows itself, such as a text field, a menu's button or a queued
+   message's words that scroll, keeps them, and a
    key pressed with a modifier keeps its own meaning. A key from a menu or a
    dialog comes from no row, so it moves nothing. */
 function moveBetweenRows(event: KeyboardEvent<HTMLElement>) {

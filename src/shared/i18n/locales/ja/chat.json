@@ -533,14 +533,17 @@
     "duration": "所要時間：",
     "arguments": "引数",
     "code": "コード",
-    "args": "引数",
     "packages": "パッケージ：",
     "output": "出力",
     "stderr": "Stderr",
-    "hideArgs": "引数を非表示",
-    "showArgs": "引数を表示",
-    "hideCode": "コードを非表示",
-    "showCode": "コードを表示"
+    "showMore": "もっと見る",
+    "showLess": "折りたたむ",
+    "copyCode": "コードをコピー",
+    "copyArguments": "引数をコピー",
+    "copyOutput": "出力をコピー",
+    "copyStderr": "Stderrをコピー",
+    "copied": "コピーしました",
+    "copyFailed": "コピーできませんでした"
   },
   "figure": {
     "kinds": {

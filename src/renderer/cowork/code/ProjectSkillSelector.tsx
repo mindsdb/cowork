@@ -6,6 +6,7 @@ import Button from '../components/ui/Button';
 import { Checkbox } from '../components/ui/Checkbox';
 import Input from '../components/ui/Input';
 import type { ProjectSkillSource, SkillLibraryItem } from './api';
+import { STANDARD_PATHS } from './skillKind';
 import { skillSupersedesHint } from './presentation';
 
 /* Whether a project's switched-on team items include `path` of `sourceId`. */
@@ -133,10 +134,10 @@ export function ProjectSkillSelector({
     }
     return [...result.entries()];
   }, [visibleTeamItems]);
-  const standardsOn = items.filter((item) => (
-    item.kind === 'standard' && item.source_id && includesPath(selected, item.source_id, item.path)
-  )).length;
-  const selectedCount = selected.reduce((total, source) => total + source.enabled_paths.length, 0) - standardsOn;
+  /* By path, since the library that names each item's kind may still be loading or have failed to load. */
+  const selectedCount = selected.reduce(
+    (total, source) => total + source.enabled_paths.filter((path) => !STANDARD_PATHS.has(path)).length, 0,
+  );
   const selectedNames = teamItems
     .filter((item) => item.source_id && includesPath(selected, item.source_id, item.path))
     .map((item) => item.name);

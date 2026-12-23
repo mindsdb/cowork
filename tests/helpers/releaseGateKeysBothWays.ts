@@ -379,6 +379,8 @@ class KeyTab implements TypingTerminal {
   userKeysSince(mark: number) { return this.counter.userKeysSince(SESSION, mark); }
   coworkWordsPressedOut() { this.counter.coworkWordsPressedOut(SESSION); }
   toolPending() { return this.counter.toolPending(SESSION); }
+  pendingTools() { return this.counter.pendingTools(SESSION); }
+  hooksSeen() { return this.counter.hooksSeen(SESSION); }
   async inputHold(): Promise<InputHold | null> { return null; }
 }
 
@@ -454,6 +456,7 @@ function keyRig(r: KeyRow, shown: ScreenSnapshot): KeyRig {
     fetch: fetch as unknown as typeof globalThis.fetch,
     sidecar: () => TARGET,
     terminal: () => tab,
+    trustStep: () => false,
     readAgent,
     typingTurns: createTypingTurns(),
     clock: typingClock,
@@ -465,7 +468,7 @@ function keyRig(r: KeyRow, shown: ScreenSnapshot): KeyRig {
     },
   });
   queue = createSendQueue({
-    sidecar, storeSidecar: () => sidecar, typing, terminal: () => tab, resumable: () => false, readAgent, clock,
+    sidecar, storeSidecar: () => sidecar, typing, terminal: () => tab, comesBack: () => false, trustStep: () => false, readAgent, clock,
     scope: () => 'account:org', newRecordId: () => RECORD_ID, newAttemptId: () => `ra_${'2'.padStart(32, '0')}`, push: () => {},
   });
   return { tab, counter, typing, queue, clock, deliveries };

@@ -230,9 +230,12 @@ function SessionWindow({ item, agent, view, active, focused = true, load, models
       {hostedHarness && <div className="factory-wi-session__pane factory-wi-session__terminal" hidden={shown !== 'terminal'}>{terminal}</div>}
       <div className="factory-wi-session__pane factory-wi-session__chat" hidden={shown !== 'chat'}>{chat}</div>
     </div>
-    {/* The Cowork parts a terminal needs, under its box, never over it. A
-        chat's composer holds its own queue. */}
+    {/* The Cowork parts a terminal needs, under its box, never over it. The
+        queue comes first, so no other part pushes a held item's reason under
+        the foot's edge (work-item-session.css). A chat's composer holds its
+        own queue. */}
     {hostedHarness && shown === 'terminal' && <div className="factory-wi-session__foot">
+      <SendQueueList sessionId={sessionId} session={agent} className="factory-send-queue--terminal" />
       {hosted?.harness === 'codex_tab' && trustStep && <TrustStep startAgain={startAgain} hooksNotListed={hosted.hooksNotListed === true}
         noWriteAsks={hosted.noWriteAsks === true} resumes={hosted.resumesConversation === true} />}
       {stoppedTrustStep !== null && <TrustStep startAgain={startAgain} resumes={stoppedTrustStep.intent === 'resume'} />}
@@ -246,7 +249,6 @@ function SessionWindow({ item, agent, view, active, focused = true, load, models
         <StartLine text={untypedGo} />
       </div>}
       {hostedWriter && <ReclaimWorktree sessionId={sessionId} name={title} call={authority.call} refresh={authority.refresh} />}
-      <SendQueueList sessionId={sessionId} session={agent} className="factory-send-queue--terminal" />
     </div>}
   </section>;
 }

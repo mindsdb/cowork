@@ -150,7 +150,8 @@ function SkillProjectsModal({
       <ModalHeader
         id="skill-projects-title"
         title={item?.name || t('skills.projects.title')}
-        subtitle={item?.kind === 'standard' ? t('skills.factoryOnly') : t('skills.projects.subtitle')}
+        subtitle={item?.kind === 'standard' ? t('skills.factoryOnly')
+          : item?.kind === 'instructions' ? t('skills.projects.instructionsSubtitle') : t('skills.projects.subtitle')}
         onClose={onClose}
       />
       <ModalBody padding="0">

@@ -18,6 +18,7 @@ import {
   type PromptContext,
   type PromptInput,
   type RecentPrompt,
+  type RedirectCounter,
   type RedirectCounterDeps,
   type RedirectResult,
   type TakeBackKey,
@@ -2877,6 +2878,52 @@ describe('the tool marks', () => {
     expect(counter.toolPending('s1')).toBe(false);
   });
 
+  it('says whether a call that was pending at the ask still is, and not whether another one is', () => {
+    const { counter } = harness();
+    const none = counter.pendingTools('s1');
+    counter.claudeHook('s1', pre('toolu_1'));
+    counter.claudeHook('s1', pre(null));
+    const both = counter.pendingTools('s1');
+    expect(none.waiting()).toBe(false);
+    expect(both.waiting()).toBe(true);
+    counter.claudeHook('s1', hookSeen('PostToolUse', null, { toolUseId: 'toolu_1' }));
+    expect(both.waiting()).toBe(true);
+    /* A later call with no id of its own is another call. */
+    counter.claudeHook('s1', hookSeen('PostToolUse', null, { toolUseId: null }));
+    counter.claudeHook('s1', pre(null));
+    expect(counter.toolPending('s1')).toBe(true);
+    expect(both.waiting()).toBe(false);
+    const last = counter.pendingTools('s1');
+    counter.forget('s1');
+    expect(last.waiting()).toBe(false);
+  });
+
+  it("ends the writer's own pending calls with its turn, and neither a subagent's nor a later one", () => {
+    const { counter } = harness();
+    counter.claudeHook('s1', pre('toolu_1'));
+    const writers = counter.pendingTools('s1');
+    counter.claudeHook('s1', pre('toolu_2'));
+    writers.writerTurnEnded();
+    expect(writers.waiting()).toBe(false);
+    expect(counter.toolPending('s1')).toBe(true);
+    counter.claudeHook('s1', hookSeen('PostToolUse', null, { toolUseId: 'toolu_2' }));
+    expect(counter.toolPending('s1')).toBe(false);
+    counter.claudeHook('s1', hookSeen('PreToolUse', null, { toolUseId: 'toolu_3', agentId: 'agent_a' }));
+    const subagents = counter.pendingTools('s1');
+    subagents.writerTurnEnded();
+    expect(subagents.waiting()).toBe(true);
+  });
+
+  it("knows a tab whose hooks reach desktop main from the launch's first hook to its end", () => {
+    const { counter } = harness();
+    expect(counter.hooksSeen('s1')).toBe(false);
+    counter.claudeHook('s1', hookSeen('SessionStart', null));
+    expect(counter.hooksSeen('s1')).toBe(true);
+    expect(counter.hooksSeen('s2')).toBe(false);
+    counter.forget('s1', '2.1.355');
+    expect(counter.hooksSeen('s1')).toBe(false);
+  });
+
   /* A background subagent or a teammate goes on after the writer's turn
      ends, and its tool can still open a dialog in the tab. */
   it.each(['Stop', 'StopFailure', 'Interrupt'])("clears only the writer's own marks at the writer's %s, so an agent's call stays pending", (event) => {
@@ -3013,22 +3060,219 @@ describe('the tool marks', () => {
     expect(counter.toolPending('s1')).toBe(false);
   });
 
+  const CLEAR: PromptInput = { kind: 'clear' };
+  const DIALOG: PromptInput = { kind: 'not_clear', cause: 'dialog' };
+
+  /* Opens an ask in the tab, and answers how its run through the relay ends. */
+  function ask(counter: RedirectCounter, hook: ClaudeHookSeen): (how: HookRunEnd) => Promise<void> {
+    let settle: (how: HookRunEnd) => void = () => undefined;
+    counter.claudeHook('s1', hook, new Promise<HookRunEnd>((resolve) => { settle = resolve; }));
+    return async (how) => {
+      settle(how);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    };
+  }
+
+  /* A counter whose tab runs a Claude Code that applies the first answer to a
+     permission at once. */
+  function answersAtOnce() {
+    const made = harness();
+    made.counter.forget('s1', '2.1.350');
+    return made;
+  }
+
   /* Cowork's Inbox answers a permission through the hook, so no key closes
      its dialog: the answer does, and the prompt reads clear while the
      allowed tool runs. An ask with no decision leaves the dialog open. */
   it.each<[HookRunEnd, PromptInput]>([
-    ['answered', { kind: 'clear' }],
-    ['cancelled', { kind: 'clear' }],
-    ['no_decision', { kind: 'not_clear', cause: 'dialog' }],
+    ['answered', CLEAR],
+    ['cancelled', CLEAR],
+    ['no_decision', DIALOG],
   ])("closes the dialog of an ask whose run ended %s, before the tool's report", async (end, input) => {
+    const { counter } = answersAtOnce();
+    counter.claudeHook('s1', preOf('toolu_1', 'call-1'));
+    const close = ask(counter, asked('call-1'));
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(DIALOG);
+    await close(end);
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(input);
+  });
+
+  /* Claude Code before 2.1.350 waits for every PermissionRequest hook before
+     it applies an answer, so another hook of the user's can keep the dialog
+     on screen after the Inbox's answer. */
+  it.each<[string | null, PromptInput]>([
+    ['2.1.350', CLEAR],
+    ['2.2.0', CLEAR],
+    ['2.1.349', DIALOG],
+    ['2.1.337', DIALOG],
+    [null, DIALOG],
+  ])("closes an answered ask's dialog at the answer from Claude Code 2.1.350 on, and else at the tool's report (%s)", async (version, input) => {
+    const { counter } = harness();
+    counter.forget('s1', version);
+    counter.claudeHook('s1', preOf('toolu_1', 'call-1'));
+    const close = ask(counter, asked('call-1'));
+    await close('answered');
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(input);
+    counter.claudeHook('s1', hookSeen('PostToolUse', null, { toolUseId: 'toolu_1', toolCall: 'call-1' }));
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(CLEAR);
+  });
+
+  it('closes the dialog of an ask Claude Code left before any answer in every version', async () => {
+    const { counter } = harness();
+    counter.forget('s1', '2.1.348');
+    counter.claudeHook('s1', preOf('toolu_1', 'call-1'));
+    await ask(counter, asked('call-1'))('cancelled');
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(CLEAR);
+  });
+
+  it('reads Down and Enter in a dialog that outlives the Inbox answer as keys of the dialog, not of the prompt', async () => {
+    const { counter, typeChunks } = harness();
+    counter.forget('s1', '2.1.348');
+    counter.claudeHook('s1', preOf('toolu_1', 'call-1'));
+    await ask(counter, asked('call-1'))('answered');
+    await typeChunks('s1', DOWN, '\r');
+    expect(counter.promptInput('s1', { ...PROMPT_CONTEXT, screenGated: true })).toEqual(CLEAR);
+  });
+
+  it('forgets the version with the session, so the next launch starts with none', async () => {
+    const { counter } = answersAtOnce();
+    counter.forget('s1');
+    counter.claudeHook('s1', preOf('toolu_1', 'call-1'));
+    await ask(counter, asked('call-1'))('answered');
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(DIALOG);
+  });
+
+  /* The agent runs one tool twice at once with the same input, and both
+     calls ask. No PermissionRequest names its call, so only its own run
+     tells the two apart. */
+  it.each([['first', 0], ['second', 1]] as const)('closes only its own dialog when the %s of two identical asks is answered', async (_name, answered) => {
+    const { counter } = answersAtOnce();
+    counter.claudeHook('s1', preOf('toolu_1', 'call-1'));
+    counter.claudeHook('s1', preOf('toolu_2', 'call-1'));
+    const closes = [ask(counter, asked('call-1')), ask(counter, asked('call-1'))];
+    await closes[answered]('answered');
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(DIALOG);
+    expect(counter.toolPending('s1')).toBe(true);
+    /* The allowed twin's own report leaves the other's dialog open too. */
+    counter.claudeHook('s1', hookSeen('PostToolUse', null, { toolUseId: `toolu_${answered + 1}`, toolCall: 'call-1' }));
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(DIALOG);
+    expect(counter.toolPending('s1')).toBe(true);
+    await closes[1 - answered]('answered');
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(CLEAR);
+    expect(counter.toolPending('s1')).toBe(false);
+  });
+
+  it("closes only the reported call's dialog of two identical asks answered in the tab", async () => {
     const { counter } = harness();
     counter.claudeHook('s1', preOf('toolu_1', 'call-1'));
-    let close: (how: HookRunEnd) => void = () => undefined;
-    counter.claudeHook('s1', asked('call-1'), new Promise<HookRunEnd>((resolve) => { close = resolve; }));
-    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual({ kind: 'not_clear', cause: 'dialog' });
-    close(end);
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(input);
+    counter.claudeHook('s1', preOf('toolu_2', 'call-1'));
+    ask(counter, asked('call-1'));
+    ask(counter, asked('call-1'));
+    counter.claudeHook('s1', hookSeen('PostToolUse', null, { toolUseId: 'toolu_1', toolCall: 'call-1' }));
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(DIALOG);
+    counter.claudeHook('s1', hookSeen('PostToolUse', null, { toolUseId: 'toolu_2', toolCall: 'call-1' }));
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(CLEAR);
+  });
+
+  it.each([['first', 0], ['second', 1]] as const)('keeps the other dialog open when the %s of two asks for different calls is answered', async (_name, answered) => {
+    const { counter } = answersAtOnce();
+    counter.claudeHook('s1', preOf('toolu_1', 'call-1'));
+    counter.claudeHook('s1', preOf('toolu_2', 'call-2'));
+    const closes = [ask(counter, asked('call-1')), ask(counter, asked('call-2'))];
+    await closes[answered]('answered');
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(DIALOG);
+    counter.claudeHook('s1', hookSeen('PostToolUse', null, { toolUseId: `toolu_${answered + 1}`, toolCall: `call-${answered + 1}` }));
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(DIALOG);
+    await closes[1 - answered]('answered');
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(CLEAR);
+  });
+
+  /* A key in the tab answers one of two open asks and the Inbox the other. */
+  it('reads the prompt clear once the Inbox answered the first of two asks and a key the second', async () => {
+    const { counter, typeChunks } = answersAtOnce();
+    counter.claudeHook('s1', preOf('toolu_1', 'call-1'));
+    counter.claudeHook('s1', preOf('toolu_2', 'call-2'));
+    const closeFirst = ask(counter, asked('call-1'));
+    ask(counter, asked('call-2'));
+    await closeFirst('answered');
+    await typeChunks('s1', '1');
+    expect(counter.promptInput('s1', { ...PROMPT_CONTEXT, askedSincePrompt: true })).toEqual(CLEAR);
+  });
+
+  it('reads the prompt clear once a key answered the first of two asks and the Inbox the second', async () => {
+    const { counter, typeChunks } = answersAtOnce();
+    counter.claudeHook('s1', preOf('toolu_1', 'call-1'));
+    counter.claudeHook('s1', preOf('toolu_2', 'call-2'));
+    const closeFirst = ask(counter, asked('call-1'));
+    const closeSecond = ask(counter, asked('call-2'));
+    await typeChunks('s1', '1');
+    expect(counter.promptInput('s1', { ...PROMPT_CONTEXT, askedSincePrompt: true })).toEqual(DIALOG);
+    /* The hook of the ask the key answered goes on running, as a subagent's
+       does, and its end then closes nothing more. */
+    await closeSecond('answered');
+    expect(counter.promptInput('s1', { ...PROMPT_CONTEXT, askedSincePrompt: true })).toEqual(CLEAR);
+    await closeFirst('cancelled');
+    expect(counter.promptInput('s1', { ...PROMPT_CONTEXT, askedSincePrompt: true })).toEqual(CLEAR);
+  });
+
+  it("keeps the writer's dialog open when a subagent's ask is answered, and the subagent's when the writer's is", async () => {
+    for (const answered of [0, 1]) {
+      const { counter } = answersAtOnce();
+      counter.claudeHook('s1', preOf('toolu_1', 'call-1'));
+      counter.claudeHook('s1', preOf('toolu_2', 'call-1', 'Bash', 'agent_a'));
+      const closes = [ask(counter, asked('call-1')), ask(counter, { ...asked('call-1'), agentId: 'agent_a' })];
+      await closes[answered]('answered');
+      expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(DIALOG);
+      await closes[1 - answered]('answered');
+      expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(CLEAR);
+    }
+  });
+
+  /* A hook of the user's own that rewrites the tool's input gives the ask
+     another digest than its PreToolUse's, so no mark matches it. */
+  it("closes the dialog of an ask that matches no call's mark at the end of its own run", async () => {
+    const { counter } = answersAtOnce();
+    counter.claudeHook('s1', preOf('toolu_1', 'call-1'));
+    const closeUnmarked = ask(counter, asked('call-9'));
+    const closeMarked = ask(counter, asked('call-1'));
+    await closeUnmarked('answered');
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(DIALOG);
+    await closeMarked('answered');
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(CLEAR);
+  });
+
+  it("leaves a dialog open at the end of a run that isn't a permission ask's", async () => {
+    const { counter } = answersAtOnce();
+    await ask(counter, hookSeen('Elicitation'))('cancelled');
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(DIALOG);
+  });
+
+  it.each(['AskUserQuestion', 'ExitPlanMode'])("counts one key at the Inbox's answer to an %s, and none at its later report", async (tool) => {
+    const { counter } = answersAtOnce();
+    counter.claudeHook('s1', preOf('toolu_1', 'call-1', tool));
+    const close = ask(counter, { ...asked('call-1'), toolName: tool });
+    const opened = counter.inputMark();
+    await close('answered');
+    expect(counter.keysSince('s1', opened)).toBe(true);
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(CLEAR);
+    const closed = counter.inputMark();
+    counter.claudeHook('s1', hookSeen('PostToolUse', null, { toolUseId: 'toolu_1', toolCall: 'call-1' }));
+    expect(counter.keysSince('s1', closed)).toBe(false);
+  });
+
+  it("closes nothing of a relaunch's when a run of the launch before it ends", async () => {
+    const { counter } = answersAtOnce();
+    counter.claudeHook('s1', preOf('toolu_1', 'call-1'));
+    const closeOld = ask(counter, asked('call-1'));
+    counter.forget('s1', '2.1.350');
+    counter.claudeHook('s1', preOf('toolu_1', 'call-1'));
+    const closeNew = ask(counter, asked('call-1'));
+    await closeOld('answered');
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(DIALOG);
+    expect(counter.toolPending('s1')).toBe(true);
+    await closeNew('answered');
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual(CLEAR);
+    expect(counter.toolPending('s1')).toBe(false);
   });
 
   /* Claude Code 2.1.337 goes on running a subagent's PermissionRequest hook
