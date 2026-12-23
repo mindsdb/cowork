@@ -107,18 +107,24 @@ describe('FactoryWorkspace', () => {
     expect(row.getByRole('tab', { name: 'Fix login' })).toHaveAttribute('aria-selected', 'true');
   });
 
-  it("names a page's work item in its new tab when only the page knows the item", async () => {
+  it.each([
+    ['in the first tab', looseNote, ['Loose note', 'Dropped work']],
+    ["in its work item's tab", { ...looseNote, workItemId: '40' }, ['New work item', 'Dropped work']],
+  ])("names a page's work item in its tab when only the page knows the item and opens %s", async (_place, note, names) => {
     function Page() {
       const tabs = useWorkspaceTabs('account');
       return <>
-        <button onClick={() => tabs.open(looseNote)}>Open note</button>
+        <button onClick={() => tabs.open(note)}>Open note</button>
         <FactoryWorkspace tabs={tabs} renderRoute={route => <p>{route.kind}</p>}
           describeRoute={route => route.kind === 'page' ? { title: 'Loose note', workItem: { id: '40', title: 'Dropped work' } } : undefined} />
       </>;
     }
     render(<Page />);
     await userEvent.click(screen.getByRole('button', { name: 'Open note' }));
+    const shown = () => screen.getAllByRole('tab').map(tab => tab.getAttribute('aria-label'));
+    if (note.workItemId) expect(shown()).toEqual(names);
     await userEvent.click(within(screen.getAllByRole('navigation', { name: 'Where you are' })[0]).getByRole('button', { name: 'Dropped work' }));
+    expect(shown()).toEqual(names);
     expect(screen.getByRole('tab', { name: 'Dropped work' })).toHaveAttribute('aria-selected', 'true');
   });
 

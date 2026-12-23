@@ -106,7 +106,7 @@ export function useWorkspaceItems(scope: string, tabs: WorkspaceTabs, inbox: Fac
         /* A page with no work item names its project once the page reports
            it, and the Library until then. */
         return { title: page?.title ?? route.title, ...(group && { icon: LIBRARY_KIND_ICONS[group] }), ...(workItem
-          ? { workItem: { ...workItem, title: workItem.title ?? page?.workItem?.title } }
+          ? { workItem: { ...workItem, title: workItem.title ?? (page?.workItem ? page.workItem.title : route.workItemTitle) } }
           : page?.project ? { project: page.project } : { row: 'library' }) };
       }
       case 'library':

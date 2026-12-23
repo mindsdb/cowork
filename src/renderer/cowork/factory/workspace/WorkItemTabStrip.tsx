@@ -65,8 +65,11 @@ export function WorkItemTabStrip({ tabs, getTabEntry, describeRoute, title, clos
   function itemInfo(tab: WorkspaceTab) {
     const id = tab.key.slice('workItem:'.length);
     const entry = getTabEntry?.(id);
-    const route = tab.history.find(step => step.kind === 'workItem' && step.id === id);
-    const name = entry?.item.title ?? title(route ?? { kind: 'workItem', id });
+    const steps = tab.history.filter(step => step.kind === 'workItem');
+    const route = steps.find(step => step.title) ?? steps[0];
+    /* A tab that opens on one of the item's Library pages starts at a step with no title, so that page names it. */
+    const name = entry?.item.title ?? route?.title
+      ?? tab.history.map(step => describeRoute?.(step)?.workItem?.title).find(Boolean) ?? title(route ?? { kind: 'workItem', id });
     const glyph = WORK_KIND_ICONS[entry?.item.work_kind ?? route?.workKind ?? 'general'];
     const dot = entry?.standing === 'needs_you' || entry?.standing === 'in_progress'
       ? <StateDot state={standingDot(entry.standing)} /> : null;

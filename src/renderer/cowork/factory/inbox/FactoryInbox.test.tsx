@@ -2395,7 +2395,7 @@ it("opens the work item's page from its title in a Library page's Properties", a
   const title = within(properties).getByRole('button', { name: 'Fix login' });
   expect(title).toHaveClass('library-props__link');
   await userEvent.click(title);
-  expect(open).toHaveBeenCalledWith(workItemUuid(12));
+  expect(open).toHaveBeenCalledWith(workItemUuid(12), 'Fix login');
   expect(within(properties).getByText('Plan')).toBeVisible();
 });
 
