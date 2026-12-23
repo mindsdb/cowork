@@ -622,7 +622,8 @@
     "kind": {
       "instructions": "指令",
       "workflow": "工作流",
-      "skill": "技能"
+      "skill": "技能",
+      "standard": "规范"
     },
     "factoryOnly": "只有 Factory 智能体会加载它。",
     "unversioned": "无版本",
@@ -650,6 +651,7 @@
     "projects": {
       "title": "选择项目",
       "subtitle": "让所选代码项目中的任务可以使用此内容。",
+      "instructionsSubtitle": "让所选代码项目中的任务可以使用此内容。这些项目中的所有 Factory 智能体也会加载它。",
       "folders": "{count, plural, other {# 个文件夹}}",
       "empty": "请先创建代码项目，再分配团队技能。"
     },
@@ -665,7 +667,7 @@
     },
     "view": {
       "title": "技能",
-      "subtitle": "你的工作流和团队的工程规范，随时可用于代码任务。",
+      "subtitle": "你的工作流和团队的技能，随时可用于代码任务。",
       "addPersonal": "添加个人技能",
       "searchPlaceholder": "搜索技能",
       "noMatch": "没有与搜索匹配的技能。",

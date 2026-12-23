@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import type { StandardKind } from '../../../shared/factory-contract';
 import { sharedTranslator } from '../../lib/i18n';
 import type { SkillLibraryItem } from './api';
 import { kindLabel } from './skillKind';
@@ -11,6 +12,7 @@ const KINDS: readonly (readonly [Pick<SkillLibraryItem, 'kind' | 'standard'>, st
   [{ kind: 'standard', standard: 'coding' }, 'Coding standards'],
   [{ kind: 'standard', standard: 'writing' }, 'Writing register'],
   [{ kind: 'standard', standard: 'review' }, 'Review rules'],
+  [{ kind: 'standard', standard: 'testing' as StandardKind }, 'Standard'],
 ];
 
 describe('kindLabel', () => {

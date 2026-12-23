@@ -202,7 +202,7 @@ When the source's branch moves on, its row shows **Update available**. Click **S
 - **Codex · MindsHub**: when the agent's runtime next opens.
 - **Anton**: at the agent's next turn.
 
-**Save changes** and **Apply** refuse a standard or an instruction file that agents can't load, and the message names the file. A file can hold up to 96,000 bytes of UTF-8 text, and a project's instruction files can hold up to 120,000 bytes together. If Cowork can't read a switched-on file when an agent starts, the agent starts anyway and tells you which file is missing before it changes anything.
+**Save changes** refuses a standard or an instruction file that agents can't load, and the message names the file. **Apply** refuses one only when the update changes it, so an old file in one project never holds back the update for the others. A file can hold up to 96,000 bytes of UTF-8 text, and a project's instruction files can hold up to 120,000 bytes together. If Cowork can't read a switched-on file in a source it still has, the agent starts anyway and tells you which file is missing before it changes anything. If the source itself is gone from this Mac, its files are left out with no message, so reconnect it in Code's Skills Library. If Cowork can't read its list of sources, no agent in the project starts until it can.
 
 ## 11. Use your team's standards
 
@@ -318,7 +318,7 @@ Factory's own parts reach agents on every harness: your standards, the skills, s
 - **Codex · MindsHub** runs on Cowork's own Codex folder.
 - **Anton** loads none of your Claude Code or Codex setup.
 
-So put a rule that every agent must follow in your writing register, and not only in your `CLAUDE.md`. Every tool of a GitHub or Linear MCP server asks you first, reads included.
+So put a rule that every agent must follow in your team source's `AGENTS.md`, and not only in your own `CLAUDE.md` ([Use your team's standards](#11-use-your-teams-standards)). Your own writing register reaches every agent too, but it replaces your team's whole file, so start it from the team's text. Every tool of a GitHub or Linear MCP server asks you first, reads included.
 
 ## When something goes wrong
 
