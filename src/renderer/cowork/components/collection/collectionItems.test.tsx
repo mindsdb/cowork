@@ -28,6 +28,14 @@ describe.each([
     }
   });
 
+  it('puts the select checkbox in place of the leading icon', () => {
+    const { rerender } = render(<Item leading={<span>logo</span>} title="Gmail" />);
+    expect(screen.getByText('logo')).toBeInTheDocument();
+    rerender(<Item leading={<span>logo</span>} title="Gmail" select={{ checked: false, onChange: () => {}, label: 'Select Gmail' }} />);
+    expect(screen.getByRole('checkbox', { name: 'Select Gmail' })).toBeInTheDocument();
+    expect(screen.queryByText('logo')).not.toBeInTheDocument();
+  });
+
   it('opens from a real button named by the title, or by activateLabel', async () => {
     const user = userEvent.setup();
     const onActivate = vi.fn();

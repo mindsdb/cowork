@@ -156,7 +156,7 @@ export function ScheduleGroupRow({ schedule, runs = [], projects, onOpenSchedule
       leading={Ico.schedule(16)}
       title={schedule?.title || latest?.title || t('taskRows.scheduledTask')}
       badges={(
-        <Badge variant="accent" size="sm" className="shrink-0 uppercase tracking-[0.06em]">
+        <Badge variant="accent" size="sm" className="shrink-0 text-sm">
           {t('taskRows.runs', { count: runCount })}
         </Badge>
       )}

@@ -32,13 +32,17 @@ const trackVariants = cva(
   }
 );
 
+// On, the thumb sits as far in from the track's right edge as it does from the
+// left when off: the track's width less the thumb and that 2px inset. Written
+// as that sum so it can't drift onto a spacing step (an 18px left became 20px
+// once and ran the thumb into the edge).
 const thumbVariants = cva(
   'block rounded-full bg-white shadow-sm transition-[left] duration-hover absolute top-0.5',
   {
     variants: {
       size: {
-        sm: 'h-3.5 w-3.5 left-0.5 data-[checked]:left-4',
-        md: 'h-[18px] w-[18px] left-0.5 data-[checked]:left-5',
+        sm: 'h-3.5 w-3.5 left-0.5 data-[checked]:left-[calc(100%-14px-2px)]',
+        md: 'h-[18px] w-[18px] left-0.5 data-[checked]:left-[calc(100%-18px-2px)]',
       },
       mixed: {
         true: '',
@@ -89,8 +93,8 @@ export function Switch({
       disabled={disabled}
       className={cn(
         trackVariants({ size }),
-        checked ? 'bg-[var(--primary-700)]'
-          : mixed ? 'bg-[color-mix(in_srgb,var(--primary-700)_50%,transparent)]'
+        checked ? 'bg-[var(--accent-solid)]'
+          : mixed ? 'bg-[color-mix(in_srgb,var(--accent-solid)_50%,transparent)]'
             : 'bg-[var(--stone-300)]',
         disabled && 'cursor-not-allowed opacity-50',
         className,

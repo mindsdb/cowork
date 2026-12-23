@@ -626,13 +626,6 @@ function describeReferenceAttachments(reference, notionTexts) {
     .filter(Boolean).join('\n\n');
 }
 
-const ACCENT_VARS = {
-  aqua:  {},
-  ocean: { '--primary-700': '#276F86', '--primary-600': '#3796B3', '--primary-500': '#53AECA', '--primary-400': '#48BEE3', '--primary-300': '#71CDE9', '--primary-50': '#E2F5FD' },
-  sage:  { '--primary-700': '#3D6159', '--primary-600': '#4D7A70', '--primary-500': '#5D9287', '--primary-400': '#78BAAC', '--primary-300': '#84CCBD', '--primary-50': '#D3F9F0' },
-  stone: { '--primary-700': '#3A464B', '--primary-600': '#55666D', '--primary-500': '#64777E', '--primary-400': '#7D95A1', '--primary-300': '#A0BECA', '--primary-50': '#EBF2F5' },
-};
-
 // Open the data-vault form modal for a form the agent just streamed.
 // Called from the stream `onDone` handlers — the deterministic, fires-
 // exactly-once-per-turn place to do this. We can't rely on the
@@ -8568,8 +8561,7 @@ function AppCore() {
     }
   };
 
-  const { showDots, accentVariant } = settings;
-  const accentCss = ACCENT_VARS[accentVariant] || {};
+  const { showDots } = settings;
   // appStyle + mainBg deliberately transparent so the gravity-field
   // canvas painted behind the React root is the visible background.
   // Individual views can supply their own surface (HomeView is fully
@@ -8898,7 +8890,7 @@ function AppCore() {
     <DockedPanelsProvider register={dockedPanels.register}>
     <AppHeaderProvider>
     <div data-sidebar-rail={railVoiceCall ? (!host.isWeb && host.isMac() ? 'lights' : '') : undefined} style={{
-      ...appStyle, ...accentCss,
+      ...appStyle,
       display: 'flex',
       position: 'relative',
     }}>

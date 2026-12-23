@@ -17,7 +17,7 @@ export function RailShowMore({ hiddenCount, expanded, onToggle }: RailShowMorePr
       type="button"
       aria-expanded={expanded}
       onClick={onToggle}
-      className="ml-1 mt-1 self-start text-xs text-ink-3 hover:text-ink underline-offset-2 hover:underline cursor-pointer bg-transparent border-0 p-0"
+      className="ml-1 mt-1 self-start text-sm text-ink-3 hover:text-ink underline-offset-2 hover:underline cursor-pointer bg-transparent border-0 p-0"
     >
       {expanded ? t('rail.showMore.less') : t('rail.showMore.more', { count: hiddenCount })}
     </button>

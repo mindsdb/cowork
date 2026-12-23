@@ -34,7 +34,7 @@ function FolderFiles({ state }) {
   if (!state || state.loading) {
     return <p className="text-sm text-ink-4 px-1 pb-0.5">{t('rail.workingFolders.loadingFiles')}</p>;
   }
-  const errorLine = state.error ? <p className="text-xs px-1 pb-0.5 text-danger">{state.error}</p> : null;
+  const errorLine = state.error ? <p className="text-sm px-1 pb-0.5 text-danger">{state.error}</p> : null;
   if (state.error && state.files.length === 0) return errorLine;
   // A cut listing may hold no visible files at all, so it is never "empty".
   if (state.files.length === 0 && !state.truncated) {
@@ -90,7 +90,7 @@ function FolderCard({ folder, expanded, onToggle, onRequestRemove, filesState })
         <span className="min-w-0" title={folder.path}>
           <span className="block truncate text-sm text-ink">{folder.name || folder.path}</span>
           {!folder.available && (
-            <span className="block text-xs text-ink-4">{t('rail.workingFolders.unavailable')}</span>
+            <span className="block text-sm text-ink-4">{t('rail.workingFolders.unavailable')}</span>
           )}
         </span>
         <Tooltip content={t('rail.workingFolders.removeTooltip')}>
@@ -258,8 +258,8 @@ export function ChatFoldersSection({ conversationId, refreshKey = 0 }) {
           </button>
         </Tooltip>
       </div>
-      {actionError && <p className="text-xs px-1 pb-0.5 text-danger">{actionError}</p>}
-      {loadError && <p className="text-xs px-1 pb-0.5 text-danger">{loadError}</p>}
+      {actionError && <p className="text-sm px-1 pb-0.5 text-danger">{actionError}</p>}
+      {loadError && <p className="text-sm px-1 pb-0.5 text-danger">{loadError}</p>}
       {listState === 'ready' && !loadError && folders.length === 0 && !adding && (
         <button
           type="button"
