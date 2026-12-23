@@ -11,3 +11,4 @@ export interface PortDeps {
 export function findElement(map: unknown, label: unknown, opts?: { roles?: Set<string> | null; within?: Set<string> | null }): { ref: string; label: string; role: string } | null;
 export function findArea(map: unknown, area: unknown): { ref: string; kind: string; name?: string } | null;
 export function createApiPort(deps: PortDeps): { ported(macro: string): boolean; step(pick: PortPick): Promise<PortResult | null> };
+export function findField(map: unknown, words: unknown): { ref: string; label: string; role: string } | null;

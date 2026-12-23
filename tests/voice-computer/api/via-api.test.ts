@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createApiPort, findArea, findElement } from './via-api.mjs';
+import { createApiPort, findArea, findElement, findField } from './via-api.mjs';
+import { found, needOf } from '../map/accuracy.mjs';
 
 // A made-up chat window's map (computer-map.1): a sidebar of channels, a main pane, a search box and a dialog.
 const MAP = {
@@ -21,6 +22,7 @@ const MAP = {
       { ref: 'E4', role: 'checkbox', label: 'Mute', in: 'S2', actions: ['press'], value: '1' },
       { ref: 'E5', role: 'button', label: 'Cancel', in: 'S4', actions: ['press'] },
       { ref: 'E6', role: 'button', label: 'Cancel', in: 'S2', actions: ['press'] },
+      { ref: 'E7', role: 'cell', label: 'B6', in: 'S2', actions: [], settable: ['value'] },
     ],
   },
 };
@@ -46,6 +48,13 @@ describe('the eval port to computer-api.1', () => {
     expect(findElement(MAP, 'Cancel', { within: new Set(['S4']) })?.ref).toBe('E5');
     expect(findArea(MAP, 'channels')?.ref).toBe('S1');
     expect(findArea(MAP, '')?.ref).toBe('S2');
+  });
+
+  it('a sheet cell is a field ("cell B6"), and map accuracy asks the map for what a case names', () => {
+    expect(findField(MAP, 'cell B6')?.ref).toBe('E7');
+    expect(found(MAP, needOf({ macro: 'type_text', params: { field: 'cell B6', text: '42' } }))).toBe(true);
+    expect(found(MAP, needOf({ macro: 'open_conversation', params: { name: 'launch-q1' } }))).toBe(false);
+    expect(needOf({ macro: 'window_state', params: {} })).toBeNull();
   });
 
   it('opens a channel by its sidebar row', async () => {

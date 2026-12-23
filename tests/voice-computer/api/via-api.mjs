@@ -23,6 +23,11 @@ export function findElement(map, label, { roles = null, within = null } = {}) {
   return holds[0] ?? null;
 }
 
+/** The field a pick names: a text field, or a sheet's cell ("cell B6" is the cell labelled B6). */
+export function findField(map, words) {
+  return findElement(map, words, { roles: FIELD }) || findElement(map, String(words ?? '').replace(/^cell\s+/i, ''), { roles: new Set(['cell']) });
+}
+
 /** A structure's refs under (and including) one structure. */
 function under(map, ref) {
   const all = map?.window?.structure ?? [];
@@ -80,14 +85,14 @@ export function createApiPort(deps) {
       return e ? [{ tool: 'click', args: { element: e.ref, ...(p.count === 2 ? { how: 'double' } : p.button === 'right' ? { how: 'right' } : {}) } }] : { line: `There's no ${p.label} on screen.` };
     },
     async type_text(p, map) {
-      const f = p.field ? findElement(map, p.field, { roles: FIELD }) : null;
+      const f = p.field ? findField(map, p.field) : null;
       const calls = [{ tool: 'type', args: { ...(f ? { element: f.ref } : {}), text: String(p.text ?? '') } }];
       if (p.submit) calls.push({ tool: 'key', args: { keys: 'return' } });
       return calls;
     },
     async replace_text(p, map) {
       const els = map.window?.elements ?? [];
-      const f = (p.field && findElement(map, p.field, { roles: FIELD })) || els.find((e) => e.focused && FIELD.has(e.role));
+      const f = (p.field && findField(map, p.field)) || els.find((e) => e.focused && FIELD.has(e.role));
       return f ? [{ tool: 'replace', args: { element: f.ref, text: String(p.text ?? '') } }] : { line: 'Which field?' };
     },
     async submit() { return [{ tool: 'key', args: { keys: 'return' } }]; },
